@@ -200,7 +200,7 @@ fn decor(p: Plate) -> Node {
 /// dark wood.
 pub fn mounted(pic: Pic, cut: bool) -> Node {
     let mut under = vec![column(vec![full("oak.dark")]).pad(3.0, 3.0).fill()];
-    let p = if cut { full(pic) } else { whole(pic, 1.0, 1.0).fill() };
+    let p = if cut { full(pic) } else { picture(pic, 1.0, 1.0).fitted(Fit::Land).fill() };
     under.push(column(vec![p]).pad(4.0, 4.0).fill());
     under.push(decor(Plate::Field));
     stack(under)
@@ -307,7 +307,7 @@ pub fn line(i: &Item, chosen: bool, w: f32) -> Node {
         kids.push(coin(&i.badge, 42.0));
     }
     if let Some(p) = i.pic.filter(|_| pictured(i, w)) {
-        kids.push(picture(p, 72.0, 46.0).spare());
+        kids.push(skin::thumb(i, p, 72.0, 46.0).spare());
     }
     let name = short(&i.name, 28.0, room, if below(i, w) { 1 } else { 2 });
     let mut names = vec![label(&name).lines(2)];
@@ -326,7 +326,7 @@ pub fn line(i: &Item, chosen: bool, w: f32) -> Node {
     }
     let mut n = press(i.id, row(kids)).plate(Plate::Row).chosen(chosen);
     (n.hold, n.off) = (i.hold, i.locked);
-    n.help(if i.help.is_empty() && *name != *i.name { &i.name } else { &i.help })
+    skin::trimmed(i, n).help(if i.help.is_empty() && *name != *i.name { &i.name } else { &i.help })
 }
 
 /// A card of the shelf: a picture with its name below. `told`: what there is
@@ -341,7 +341,7 @@ pub fn card(i: &Item, chosen: bool, told: bool, w: f32, sign: &str) -> Node {
     if let Some(p) = i.pic {
         // what is not open yet is still dark
         let shut = i.sign == Some(Sign::Lock) || i.locked;
-        over.push(inside(if shut { full(p).tone(Tone::Is([255, 255, 255, 90])) } else { full(p) }));
+        over.push(inside(if shut { full(p).tone(Tone::Is([255, 255, 255, 90])) } else { full(p).fitted(if i.map { Fit::Land } else { Fit::Cover }) }));
     } else if sign_of(i) != Some(Sign::Lock) {
         let size = (w * 0.44).min(120.0);
         over.push(whole(&*format!("oak.emblem-{sign}"), size, size).anchor(0.5, 0.5));
@@ -696,6 +696,30 @@ pub fn story(slot: &str, title: &str, text: &str, pic: Option<Node>, all: bool, 
     column(kids).gap(8.0).wide()
 }
 
+/// Beside a list: whoever goes from one to the next finds everything where it was, and only what
+/// there is to read moves. `pictured`: some of them have a picture, so the others leave its place.
+pub fn steady_story(slot: &str, title: &str, text: &str, pic: Option<Node>, pictured: bool, (w, h): (f32, f32), finger: f32) -> Node {
+    // (a window is at least so high)
+    let window = 2.0 * finger.max(64.0);
+    let left = h - 107.0;
+    let high = (w * 0.5).min(left * 0.48).min(left - window - 14.0);
+    let own = id(slot).at(id(title).0 as usize);
+    let name = column(vec![head(title).lines(2)]).pad(INSET, 0.0).height(Len::Units(96.0));
+    let words = rich(text.trim()).pad(INSET, 0.0);
+    if high < if pictured { 130.0 } else { 0.0 } {
+        // little room: all of it moves together
+        let pic = pictured.then(|| pic.unwrap_or_else(space).wide().height(Len::Units((h * 0.5).min(w * 0.5).max(130.0))));
+        let all = column(pic.into_iter().chain([name, words]).collect()).gap(8.0);
+        return scroll(own, all).wide().height(Len::Units(h - 2.0));
+    }
+    let mut kids = Vec::new();
+    if pictured {
+        kids.push(pic.unwrap_or_else(space).wide().height(Len::Units(high)));
+    }
+    kids.extend([name, scroll(own, words).tall()]);
+    column(kids).gap(8.0).wide().height(Len::Units(h - 2.0))
+}
+
 /// Our letters are wider than those the columns were measured with.
 fn column_w(w: Len) -> Len {
     match w {
@@ -731,7 +755,7 @@ fn table(p: &People, w: f32) -> (Vec<f32>, f32) {
 
 /// The least width of a table, of a board with room for `w`.
 pub fn table_w(p: &People, w: f32) -> f32 {
-    table(p, w).0.iter().sum::<f32>() + 70.0
+    table(p, w).0.iter().sum::<f32>() + 84.0
 }
 
 /// Everything about one of many people.

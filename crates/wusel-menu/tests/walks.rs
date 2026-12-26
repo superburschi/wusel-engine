@@ -2,7 +2,7 @@
 
 //! What people do with the pages, step by step.
 
-use crate::desk;
+use crate::{desk, looks};
 use desk::{Desk, screens};
 use std::path::PathBuf;
 use wusel_input::{device::PadButton as B, key::Key};
@@ -165,6 +165,8 @@ fn what_is_shown_is_taken() {
         let text = |slot: &str| {
             page.parts.iter().find(|p| p.slot == slot).map_or(String::new(), |p| match &p.body {
                 Body::Story { title, .. } => title.to_string(),
+                // (a button says it as its help, where it has no line of its own)
+                Body::Items(l) if l.items[0].note.is_empty() => l.items[0].help.to_string(),
                 Body::Items(l) => l.items[0].note.to_string(),
                 _ => String::new(),
             })
@@ -2523,6 +2525,144 @@ fn a_number_is_compared_with_its_balance() {
     assert!(!text.contains("Original"), "the balance is what it was made from: {text}");
 }
 
+/// Whoever points with a mouse sees what they are at: what can be pressed there answers, and nothing
+/// has a frame around it, least of all a row of tabs. With a controller or keys the frame is there,
+/// until the mouse moves again.
+#[test]
+fn only_buttons_and_keys_have_a_frame() {
+    for skin in ["paper", "night"] {
+        let mut d = Desk::new(skin, "en", HD, sample::many());
+        for kind in ["start", "free", "maps", "campaigns", "options", "presets", "saves", "online", "help", "numbers"] {
+            d.show(kind);
+            d.wait(0.5);
+            for (n, y) in (20..1080).step_by(53).enumerate() {
+                for x in (n * 37 % 90 + 10..1920).step_by(90) {
+                    d.cursor(x as f32, y as f32);
+                    d.wait(0.02);
+                    assert_eq!(d.ui.ringed(), [], "{skin} {kind} at {x}, {y}");
+                }
+            }
+        }
+        d.show("options");
+        d.wait(0.5);
+        d.key(Key::ArrowDown);
+        d.wait(0.3);
+        assert_eq!(d.ui.ringed().len(), 1, "{skin}: keys show where one is");
+        d.cursor(700.0, 500.0);
+        d.cursor(900.0, 560.0);
+        d.wait(0.3);
+        assert_eq!(d.ui.ringed(), [], "{skin}: the mouse has moved");
+    }
+}
+
+/// Whoever goes through a list finds every button where it was, however much there is to say about
+/// each, in every look.
+#[test]
+fn nothing_beside_a_list_moves() {
+    let mut wrong = Vec::new();
+    for look in looks::LOOKS {
+        for screen in [HD, Screen::new(1366.0, 768.0), Screen::new(2560.0, 1440.0)] {
+            let mut d = Desk::new(if look == "paper" { look } else { "night" }, "en", screen, sample::many());
+            looks::wear(&mut d, look, "en");
+            // one map has much to say, one nothing
+            let maps: Vec<PathBuf> = d.menu.world.maps.iter().filter_map(|m| m.path().map(PathBuf::from)).collect();
+            for (n, path) in maps.iter().enumerate() {
+                let title = if n % 3 == 0 { "A valley with a name that is a good deal longer than that of all the others" } else { "" };
+                let text = if n % 2 == 0 { "The river has two arms, and whoever holds the bridge holds the land. ".repeat(40) } else { String::new() };
+                d.menu.described(&mut d.ui, path, Some(wusel_catalog::Description { title: title.into(), text, tips: String::new() }));
+            }
+            for kind in ["maps", "saves", "replays", "presets", "plans"] {
+                d.show(kind);
+                d.wait(0.5);
+                let page = d.menu.shown();
+                let Some(Body::Items(list)) = page.part("list") else { continue };
+                let mut first: Option<Vec<(String, wusel_ui::geom::Rect)>> = None;
+                for i in list.items.iter().skip(1).take(6) {
+                    let name = d.menu.name_of(i.id).to_string();
+                    d.say(&name, What::Press);
+                    d.wait(0.5);
+                    if d.menu.page() != kind {
+                        break;
+                    }
+                    let of = |b: Option<&Body>| if let Some(Body::Items(l)) = b { l.items.iter().map(|i| i.id).collect() } else { Vec::new() };
+                    let now = d.menu.shown();
+                    let mut ids: Vec<_> = of(now.part("act"));
+                    ids.extend(of(now.part("more")));
+                    ids.extend(["behind:filter", "behind:*", "behind:act", "behind:more"].map(id));
+                    let places: Vec<_> = ids.into_iter().filter_map(|i| Some((d.menu.name_of(i).to_string(), d.ui.rect(i)?))).collect();
+                    match &first {
+                        None => first = Some(places),
+                        Some(f) if *f != places => {
+                            wrong.push(format!("{look} {} × {} {kind}, {name}: {places:?} instead of {f:?}", screen.w, screen.h));
+                            break;
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whoever has many to choose between presses the name and sees all of them, on a page and in a
+/// sheet over it; with few of them there are only the arrows.
+#[test]
+fn a_long_choice_opens_a_list() {
+    let mut d = desk(sample::many());
+    // over the page: the filters of the maps
+    d.show("maps");
+    d.wait(0.3);
+    d.click("behind:filter");
+    d.wait(0.3);
+    let at = |d: &Desk| {
+        let page = d.menu.shown();
+        let Some(Body::Options(all)) = page.part("filter") else { panic!("no filters") };
+        let Some(Value::Choice { at, .. }) = all.iter().find(|e| e.id == id("filter:players")).map(|e| e.value.clone()) else { panic!("no choice") };
+        at
+    };
+    assert_eq!(at(&d), 0);
+    d.click("filter:players");
+    let list = id("choose").at(0);
+    assert!(d.ui.is_open(list) && d.ui.is_open("behind"), "the list lies over the filters");
+    d.say_on(list, "choice:4", What::Press);
+    assert!(!d.ui.is_open(list) && d.ui.is_open("behind") && at(&d) == 4);
+    // on the page itself, wherever there is one
+    let mut seen = 0;
+    for kind in ["free", "generator", "duel", "options", "presets", "editor", "numbers"] {
+        d.show(kind);
+        d.wait(0.3);
+        let page = d.menu.shown();
+        let few = page.parts.iter().flat_map(|p| if let Body::Options(all) = &p.body { all.to_vec() } else { Vec::new() });
+        for e in few {
+            if let Value::Choice { names, .. } = &e.value {
+                assert!(names.len() <= 4 || page.opens.contains(&e.id), "{kind}: {}", e.name);
+                assert!(names.len() > 4 || !page.lists.contains(&e.id), "{kind}: {}", e.name);
+                seen += usize::from(page.lists.contains(&e.id));
+            }
+        }
+    }
+    assert!(seen > 0);
+}
+
+/// The columns of the maps say what they are, and sort the list.
+#[test]
+fn the_heads_of_the_maps_sort_them() {
+    let mut d = desk(sample::many());
+    d.show("maps");
+    d.wait(0.3);
+    let players = |d: &Desk| match d.menu.shown().part("list") {
+        Some(Body::Items(l)) => l.items.iter().map(|i| i.cells[0].parse::<u32>().unwrap()).collect::<Vec<_>>(),
+        _ => Vec::new(),
+    };
+    let by_name = players(&d);
+    d.click("sort:players");
+    let sorted = players(&d);
+    assert!(sorted.is_sorted_by(|a, b| a >= b) && sorted != by_name, "{sorted:?}");
+    d.click("sort:players");
+    assert_eq!(players(&d), by_name, "once more: by name");
+}
+
 /// All five tribes stand side by side on a screen held upright too: the names go above the values.
 #[test]
 fn five_tribes_are_compared_on_a_screen_held_upright() {
@@ -3241,14 +3381,32 @@ fn an_original_menu_as_it_was() {
     // the same maps in one list, and what they are for is a small choice
     let mut d = desk(sample::original(GameId::S4));
     d.show("maps");
-    assert_eq!(tabs(&d, "tabs"), (vec!["Maps".to_string(), "Random map".into()], 0));
+    assert!(d.menu.shown().part("tabs").is_none(), "it was said before that it is to be one of these");
     assert_eq!(tabs(&d, "kind").0, ["All", "Single player", "Multiplayer", "Own maps"]);
     assert_eq!(names(&d, "list").len(), single.len() + several.len() + own.len());
     d.say("map-kind", What::Choose(3));
     assert_eq!(names(&d, "list"), own);
-    d.say("folders", What::Choose(1));
-    d.say("folders", What::Choose(0));
+    // more of them above the list, in the line of what it shows
+    assert_eq!(names(&d, "more"), ["More maps"]);
+    d.wait(0.3);
+    let (more, search) = (d.ui.rect(id("sources")).unwrap(), d.ui.rect(id("search")).unwrap());
+    assert!((more.center().1 - search.center().1).abs() < 2.0, "{more:?} beside {search:?}");
+    d.click("sources");
+    assert_eq!(d.menu.page(), "sources");
+    d.key(Key::Escape);
+    d.wait(0.5);
     assert_eq!((d.menu.page(), names(&d, "list")), ("maps", own));
+    // whoever wants the other kind goes back to where both are, and is not asked again there either
+    d.menu.open(&mut d.ui, "start");
+    d.wait(0.3);
+    d.click("single");
+    d.wait(0.3);
+    d.click("generator");
+    d.wait(0.3);
+    assert!(d.menu.shown().part("folders").is_none());
+    d.key(Key::Escape);
+    d.wait(0.5);
+    assert!(names(&d, "main").contains(&"Maps".into()));
 
     // Settlers II has an entry for each campaign
     let old = names(&desk(sample::untidy(GameId::S2)), "main");
@@ -3687,9 +3845,17 @@ fn a_chosen_game_does_not_change_what_random_maps_begin_with() {
         d.show("maps");
         let random = match d.menu.shown().part("tabs") {
             Some(Body::Pick(p)) => p.names.iter().position(|n| &**n == "Random map").expect("a tab for them"),
-            _ => panic!("no tabs"),
+            _ => usize::MAX,
         };
-        d.say("folders", What::Choose(random));
+        if random < usize::MAX {
+            d.say("folders", What::Choose(random));
+        } else {
+            d.menu.open(&mut d.ui, "start");
+            d.wait(0.3);
+            d.click("single");
+            d.wait(0.3);
+            d.click("generator");
+        }
         assert_eq!(d.menu.page(), "map-key");
         let key = d.client.done.iter().rev().find_map(|o| if let Out::MakeKey(k) = o { Some(*k) } else { None });
         let Some(MapKey::S4(key)) = key else { panic!("there is a picture at once") };
@@ -3930,7 +4096,7 @@ fn saves_of_another_build() {
     d.show("saves");
     d.wait(0.2);
     assert!(d.reads("Launcher build") && d.reads("your own savegames"));
-    assert!(d.menu.shown().item("rename".into()).is_none());
+    assert!(d.menu.shown().item("rename".into()).is_none_or(|i| i.locked));
     let signs: Vec<Option<Sign>> = match d.menu.shown().part("list") {
         Some(Body::Items(l)) => l.items.iter().map(|i| i.sign).collect(),
         _ => Vec::new(),
