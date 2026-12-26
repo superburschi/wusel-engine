@@ -1211,9 +1211,9 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
     kids.push(match (side("main").or(side("list")), side("story")) {
         // (a row opens what it tells of where both have no room beside each other)
         (Some(list), Some(story)) if inner.w >= 1000.0 => {
-            row(vec![skin::part(&list.body, &inner).width(Len::Fill(1.0)), tale(story).width(Len::Fill(1.35))]).gap(20.0).fill()
+            row(vec![centre(list, page, &inner).width(Len::Fill(1.0)), tale(story).width(Len::Fill(1.35))]).gap(20.0).fill()
         }
-        (Some(list), _) => skin::part(&list.body, &inner).fill(),
+        (Some(list), _) => centre(list, page, &inner).fill(),
         (None, Some(story)) => column(vec![tale(story)]).fill(),
         _ => space().fill(),
     });
