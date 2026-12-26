@@ -671,6 +671,7 @@
  "Whoever chooses a game at the first start comes to its own menu in its colours, without another question; one menu for all games is among the options": "首次启动时选择一款游戏，会直接进入该游戏自己配色的菜单，不再提出其他问题；所有游戏共用的菜单可在选项中找到",
  "Between a match and the menu the screen is no longer black: the last picture of the match stays, darkened, until the menu is there. At the start of the program, and until the match behind the menu is loaded, a blurred piece of land is seen": "对局与菜单之间屏幕不再变黑：对局的最后一幅画面会变暗并保留，直到菜单出现。程序启动时以及菜单背后的对局加载完成之前，会显示模糊的风景",
  "In the menu of all games the campaigns and lessons of the game chosen last stand first, and a campaign with one mission says \"0 of 1 mission\".": "在所有游戏的菜单中，最近选择的游戏的战役和教程排在最前面；只有一个任务的战役显示“已完成 0/1 个任务”。",
+ "Settlers IV: \"Game saved\" and other notes about what has just been done no longer count as messages that wait for you.": "《工人物语4》：“游戏已保存”以及其他关于刚刚完成之事的提示，不再算作等待你处理的消息。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

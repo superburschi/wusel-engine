@@ -48,6 +48,8 @@ pub struct Msg {
     /// Apart from the chat (`news.rs`): nothing to do about it any more, where it comes from, and
     /// how often somebody has gone there.
     pub done: bool,
+    /// It only says what has just been done or is so now: nobody has to look at it.
+    pub passing: bool,
     pub spots: Vec<Spot>,
     pub visits: usize,
 }
@@ -193,7 +195,15 @@ impl Ui {
     /// How something is now: said anew, also if it was so before.
     pub fn push_state(&mut self, text: String) {
         self.script.messages.retain(|m| m.text != text);
-        self.push_message(text, None, false);
+        self.push_message(text.clone(), None, false);
+        self.let_pass(&text);
+    }
+
+    /// The newest message, if it is this one, counts nowhere as waiting for somebody.
+    fn let_pass(&mut self, text: &str) {
+        if let Some(m) = self.script.messages.last_mut().filter(|m| m.text == text) {
+            m.passing = true;
+        }
     }
 
     /// It is no longer so. The window that opened for it alone closes.
@@ -291,6 +301,12 @@ impl Ui {
         self.push_msg(text, None, 165, false, true);
     }
 
+    /// The same for something that went well: it is seen, and that is all.
+    pub fn push_done(&mut self, text: String) {
+        self.push_forced(text.clone());
+        self.let_pass(&text);
+    }
+
     fn push_msg(&mut self, text: String, pos: Option<Pos>, icon: u16, permanent: bool, forced: bool) {
         if text.trim().is_empty() {
             return;
@@ -319,6 +335,7 @@ impl Ui {
             hidden: false,
             tick,
             done: false,
+            passing: false,
             spots: Vec::new(),
             visits: 0,
         });

@@ -3865,6 +3865,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
         }
         None => savegame::save_with(&path, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk),
     };
+    let well = result.is_ok();
     let msg = match result {
         Ok(()) => {
             log::info!("saved {}", path.display());
@@ -3879,7 +3880,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
             tr!("game-save-failed", error = format!("{e:#}").as_str())
         }
     };
-    sc.ui.push_forced(msg.clone());
+    if well { sc.ui.push_done(msg.clone()) } else { sc.ui.push_forced(msg.clone()) }
     sc.ui.refresh_saves();
     msg
 }
@@ -4250,9 +4251,7 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
         Some(ui::UiEvent::SaveAs(name)) => {
             let path = savegame::path_of(&name, scene.session.running());
             match scene.save(&path) {
-                Ok(()) => scene
-                    .ui
-                    .push_message(tr!("game-saved", name = name.as_str()), None, false),
+                Ok(()) => scene.ui.push_done(tr!("game-saved", name = name.as_str())),
                 Err(e) => log::warn!("{e:#}"),
             }
             scene.ui.refresh_saves();
