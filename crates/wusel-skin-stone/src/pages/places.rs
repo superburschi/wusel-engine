@@ -51,7 +51,7 @@ impl Build<'_> {
             // a small picture beside the names, where the others talk below it
             let small = talks("chat") && body_h < 270.0 + 270.0 + high;
             left.extend(l.items.iter().map(|i| self.map_card(i, small)));
-            spare -= if small { MAP_LOW + 8.0 } else { 270.0 };
+            spare -= if small { l.items.iter().map(map_low).fold(0.0, f32::max) + 8.0 } else { 270.0 };
         }
         if talks("chat") {
             spare -= 330.0;
@@ -259,7 +259,7 @@ impl Build<'_> {
         let names = row(names).gap(14.0).pad(8.0, 2.0);
         let n = if small {
             let inside = row(vec![over.width(Len::Units(150.0)), names.wide()]).gap(6.0).align(Align::Stretch, Align::Start).fill();
-            press(i.id, inside).height(Len::Units(MAP_LOW))
+            press(i.id, inside).height(Len::Units(map_low(i)))
         } else {
             press(i.id, column(vec![over, names]).gap(6.0).fill()).height(Len::Fill(1.4)).least(0.0, 260.0)
         };
@@ -416,6 +416,12 @@ impl Build<'_> {
 
 /// A map with its names beside it.
 const MAP_LOW: f32 = 180.0;
+
+/// With the flask and its word the note has a second line, also below a name of two lines.
+fn map_low(i: &Item) -> f32 {
+    if i.sign.is_some() { MAP_LOW + 18.0 } else { MAP_LOW }
+}
+
 /// Units of a place's card that are not for the name: the head, and what is around both.
 const SEAT_REST: f32 = 244.0;
 /// More places than anybody looks at one by one.
