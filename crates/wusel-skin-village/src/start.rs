@@ -36,11 +36,16 @@ fn weight(i: &Item) -> Board {
 /// A board with its posts. What to do with it stands in its first child.
 /// `large`: there is room for larger letters.
 fn board(i: &Item, l: &Layout, finger: f32, large: bool) -> Node {
+    board_at(i, i.id, l, finger, large)
+}
+
+/// The same at the place of `at`.
+fn board_at(i: &Item, at: Id, l: &Layout, finger: f32, large: bool) -> Node {
     let w = weight(i);
     let small = |t: &str| rich(&format!("*{}*", t.replace('*', "\\*"))).role(Role::Body).tone(Tone::Is(CREAM));
     // a long name is put on two lines, so that neighbours keep apart (on the signpost there are
     // others below)
-    let most = if i.id == id("news") { 200.0 } else { 300.0 };
+    let most = if at == id("news") { 200.0 } else { 300.0 };
     let two = match w {
         Board::Small if wide(&i.name, 30.0) > 190.0 => halved(&i.name, 30.0),
         Board::Dark if wide(&i.name, 27.0) > most => halved(&i.name, 27.0),
@@ -63,7 +68,7 @@ fn board(i: &Item, l: &Layout, finger: f32, large: bool) -> Node {
         words.push(note(&i.note).centered().lines(1).role(Role::Body));
     }
     let mut kids = vec![column(words).gap(0.0).align(Align::Stretch, Align::Center).wide()];
-    if w == Board::Dark && i.id == id("news") {
+    if w == Board::Dark && at == id("news") {
         kids.insert(0, sign(Sign::Star, 24.0).tone(Tone::Is(crate::color::GOLD)));
     }
     let (plate, chosen, high, x, legs): (_, _, f32, _, _) = match w {
@@ -72,17 +77,18 @@ fn board(i: &Item, l: &Layout, finger: f32, large: bool) -> Node {
         Board::Small => (Plate::Tab, false, if large { 52.0 } else { 48.0 }, 4.0, 16.0),
         Board::Dark => (Plate::Bubble, false, 44.0, 4.0, 13.0),
     };
-    let mut b = press(i.id, row(kids).gap(8.0).fill()).plate(plate).chosen(chosen).pad(x, -8.0);
+    let mut b = press(at, row(kids).gap(8.0).fill()).plate(plate).chosen(chosen).pad(x, -8.0);
     b.h = Len::Units((high + if two.is_some() { 34.0 } else { 0.0 }).max(finger));
     (b.key, b.hold, b.first, b.off) = (i.key, i.hold, i.first, i.locked);
     // what the first one does stands on it
     if w != Board::Gold {
         b = b.help(if i.help.is_empty() { &i.note } else { &i.help });
     }
-    let b = skin::led(b, l);
+    let mut b = skin::led(b, l);
+    b.id = i.id;
     let post = || picture("village.post", 11.0, legs).height(Len::Units(legs));
     // those at the mast hang there
-    if w == Board::Dark && l.place(i.id).is_some_and(|p| p.line.is_none()) {
+    if w == Board::Dark && l.place(at).is_some_and(|p| p.line.is_none()) {
         return b;
     }
     let far = if w == Board::Gold { 46.0 } else { 26.0 };
@@ -114,7 +120,13 @@ pub fn arrange(scene: &Rc<Scene>, page: &Page, room: &Room) -> Option<Node> {
                         kids.push((i.id, stack(vec![board(i, l, room.finger, large).anchor(0.5, 0.9)])));
                         continue;
                     }
-                    if l.place(i.id).is_none_or(|p| p.at.is_none()) {
+                    let known = |of: Id| l.place(of).is_some_and(|p| p.at.is_some());
+                    // whatever there is to tell is told at one place
+                    if p.slot == "news" && !known(i.id) && known(id("news")) {
+                        kids.push((id("news"), board_at(i, id("news"), l, room.finger, large)));
+                        continue;
+                    }
+                    if !known(i.id) {
                         rest.push(i.clone());
                         continue;
                     }

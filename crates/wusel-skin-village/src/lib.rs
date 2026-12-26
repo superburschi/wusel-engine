@@ -269,6 +269,9 @@ mod tests {
             v.touched.set(finger > 44.0);
             let page = Page::new("start", "start", "Wusel Engine").with("main", items(&["campaigns", "free"])).with("more", items(&["online", "saves", "options", "people", "extras", "quit"]));
             assert!(start::arrange(v.start(), &page, &room).is_some(), "{w} x {h}");
+            // and there is room for something that has to be said, whatever it is
+            let page = page.with("news", items(&["something-new"]));
+            assert!(start::arrange(v.start(), &page, &room).is_some(), "{w} x {h}, and something new");
         }
     }
 
