@@ -18,12 +18,13 @@ use std::rc::Rc;
 use wgpu::TextureView;
 use winit::event::{ElementState, TouchPhase, WindowEvent};
 use wusel_input::action::{Action, Context, Use};
-use wusel_input::bindings::Slot;
+use wusel_input::bindings::{Bindings, Slot};
+use wusel_input::chord::Chord;
 use wusel_input::device::{Event, EventKind};
 use wusel_input::devices::Devices;
 use wusel_input::hints::Hints;
 use wusel_input::input::{Input, Out};
-use wusel_input::key::Mods;
+use wusel_input::key::{Key, Mods};
 use wusel_input::kind::PadKind;
 use wusel_input::mapper::{Act, Phase, key_inputs};
 use wusel_match::GameId;
@@ -418,6 +419,12 @@ fn action_of(c: Control) -> Option<Action> {
     })
 }
 
+/// What a key stands for in `c`. The menu does not ask which other keys are down.
+fn meant(bindings: &Bindings, c: Context, key: Key, ch: Option<char>, mods: Mods) -> Vec<(Action, Use, Chord)> {
+    let mods = if c == Context::Menu { Mods::NONE } else { mods };
+    bindings.find(c, &key_inputs(key, ch), mods, &[])
+}
+
 /// All there is to press.
 fn all_of(v: &dyn Timeline) -> Vec<Control> {
     v.list().into_iter().chain(v.buttons()).collect()
@@ -552,11 +559,7 @@ impl Playback {
         for Event { kind, .. } in self.keys.poll() {
             let EventKind::Key { key, ch, down, repeat } = kind else { continue };
             let mods = Mods::ALL.into_iter().map(|(m, _)| m).filter(|m| self.keys.holds(*m)).fold(Mods::NONE, Mods::with);
-            // (a replay has never asked which other keys are down)
-            let find = |c: Context| {
-                let mods = if c == Context::Past { mods } else { Mods::NONE };
-                self.input.player(0).bindings.find(c, &key_inputs(key, ch), mods, &[])
-            };
+            let find = |c: Context| meant(&self.input.player(0).bindings, c, key, ch, mods);
             let armed: &[Context] = if v.is_armed() { &[Context::Lab] } else { &[] };
             let own = armed.iter().chain(v.contexts()).find_map(|c| find(*c).first().map(|f| (*c, f.0, f.1)));
             // (a key held down goes on and on through the time, but does not switch things)
@@ -925,5 +928,20 @@ fn part_of(row: &lab::Row) -> (&'static str, Body) {
             };
             ("chart", Body::Own(Rc::new(draw)))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wusel_input::action::Actions;
+    use wusel_input::defaults::{Game, Profile};
+
+    #[test]
+    fn keys_with_others_held() {
+        let bindings = Bindings::new(Profile::new(Game::S4), &Actions::new());
+        let of = |key, mods| meant(&bindings, Context::Replay, key, None, mods).first().map(|f| f.0);
+        assert_eq!([of(Key::KeyR, Mods::SHIFT), of(Key::KeyR, Mods::NONE)], [Some(Action::Film), None]);
+        assert_eq!([of(Key::Space, Mods::NONE), of(Key::Space, Mods::SHIFT)], [Some(Action::Pause); 2]);
     }
 }
