@@ -6533,7 +6533,7 @@ fn the_choice_of_a_game_lies_on_a_picture() {
 }
 
 /// Where one chooses the game each has a sign of ours; with the option those that are here have
-/// their own name from their files.
+/// their own icon or name from the player's files.
 #[test]
 fn every_game_has_a_sign() {
     for own in [false, true] {
