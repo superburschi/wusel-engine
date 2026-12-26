@@ -674,6 +674,7 @@
  "Between a match and the menu the screen is no longer black: the last picture of the match stays, darkened, until the menu is there. At the start of the program, and until the match behind the menu is loaded, a blurred piece of land is seen": "对局与菜单之间屏幕不再变黑：对局的最后一幅画面会变暗并保留，直到菜单出现。程序启动时以及菜单背后的对局加载完成之前，会显示模糊的风景",
  "The Settlers IV: with the HD patch its films are shown instead of the old ones": "《工人物语4》：安装 HD 补丁后，播放其中的影片来代替旧影片",
  "The Settlers I: a castle begins with five free settlers, as in the original, not six": "工人物语1：城堡开局时有五名空闲居民，与原版一致，而不是六名",
+ "The Settlers IV: the pioneers of the new computer players keep their land in one piece and leave no holes in it; on the large map there are no more patches of dots beside their borders": "《工人物语4》：新电脑玩家的拓荒者会让领地连成一片，不再留下空洞；大地图上其边界旁不再有成片的小点",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
