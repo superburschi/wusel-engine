@@ -1195,27 +1195,40 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
     let (w, h) = (room.w, room.h);
     let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { &l.items[..] } else { &[] };
     let narrow = w < 1100.0;
+    // (on a phone every line counts: whoever has come knows what the page is, so its sides stand there)
+    let names = |b: &Body| if let Body::Pick(k) = b { k.names.iter().map(|n| broad_as(n)).sum::<f32>() + 20.0 } else { 0.0 };
+    let sides: Vec<&Body> = ["tabs", "device"].iter().filter_map(|s| page.part(s)).collect();
+    let taken = sides.iter().copied().map(names).sum::<f32>() + 520.0;
+    let few = low && taken <= w;
     let mut report = Vec::new();
     for i in items("report") {
-        // (its key stands beside it, where there is one)
-        if !i.note.is_empty() && !narrow {
+        // (its key stands on it, or beside it where it is only one line high)
+        if !i.note.is_empty() && low && if few { taken + 220.0 <= w } else { !narrow } {
             report.push(note(&i.note).width(Len::Fit));
         }
         report.push(button(i, low).least(if narrow { 0.0 } else { 300.0 }, 0.0));
     }
-    let mut kids = vec![match h < 800.0 {
+    let mut picks: Vec<Node> = sides.iter().map(|b| skin::part(b, room)).collect();
+    let search = page.part("search").map(|b| skin::part(b, room));
+    let mut kids = vec![match low || h < 800.0 {
         // (as the savegames: a large name and the button beside it would take two lines)
         true => {
             let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
-            row([head(&page.title).wide()].into_iter().chain(report).chain([close]).collect()).gap(14.0)
+            let first = if few && !picks.is_empty() { picks.drain(..).chain([space().wide()]).collect() } else { vec![head(&page.title).wide()] };
+            row(first.into_iter().chain(report).chain([close]).collect()).gap(14.0)
         }
         false => skin::heading(page, report),
     }];
-    let search = page.part("search").map(|b| skin::part(b, room));
-    let picks: Vec<Node> = ["tabs", "device"].iter().filter_map(|s| page.part(s)).map(|b| skin::part(b, room)).collect();
     // (what they look for is found on all sides at once)
-    let line = if picks.is_empty() { search.into_iter().collect() } else { picks.into_iter().chain([space().wide()]).chain(search).collect() };
-    kids.push(turning(line).gap(if low { 10.0 } else { 20.0 }));
+    let mut foot: Vec<Node> = items("act").iter().chain(items("more")).map(|i| button(i, true)).collect();
+    if few {
+        foot.push(space().wide());
+        foot.extend(search);
+    } else {
+        let line = if picks.is_empty() { search.into_iter().collect() } else { picks.into_iter().chain([space().wide()]).chain(search).collect() };
+        // (in one line they begin and end where the list does)
+        kids.push(if narrow { turning(line) } else { row(line) }.gap(if low { 10.0 } else { 20.0 }));
+    }
     let inner = Room { w: w - 60.0, h: h - if low { 200.0 } else { 300.0 }, ..*room };
     let side = |slot| page.parts.iter().find(|p| p.slot == slot);
     let tale = |p: &Part| skin::part(&p.body, &inner);
@@ -1228,9 +1241,8 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
         (None, Some(story)) => column(vec![tale(story)]).fill(),
         _ => space().fill(),
     });
-    let foot: Vec<Node> = items("act").iter().chain(items("more")).map(|i| button(i, true)).collect();
     if !foot.is_empty() {
-        kids.push(turning(foot).gap(12.0));
+        kids.push(if few && w >= 1500.0 { row(foot) } else { turning(foot) }.gap(12.0));
     }
     kids
 }
