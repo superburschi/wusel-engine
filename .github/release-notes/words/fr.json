@@ -769,5 +769,6 @@
  "Whoever has given one of these keys to something else keeps it there": "Si tu as donné l'une de ces touches à autre chose, elle y reste",
  "Settlers III: the space bar goes to the last message, as in Settlers IV": "Settlers III : la barre d'espace mène au dernier message, comme dans Settlers IV",
  "A screenshot is on Ctrl+F10, too: beside F12, a slip cost a minute of the match": "Une capture d'écran se fait aussi avec Ctrl+F10 : à côté de F12, une faute de frappe coûtait une minute de partie",
- "The settings during a match have no key any more (it was Shift+F12): they are in the game menu, and Controls can give them one": "Les réglages pendant la partie n'ont plus de touche (c'était Maj+F12) : ils sont dans le menu du jeu, et « Commandes » permet de leur en donner une"
+ "The settings during a match have no key any more (it was Shift+F12): they are in the game menu, and Controls can give them one": "Les réglages pendant la partie n'ont plus de touche (c'était Maj+F12) : ils sont dans le menu du jeu, et « Commandes » permet de leur en donner une",
+ "One key instead of two: End compares everybody in the match, and in Settlers III and IV N goes on to the next place; the keys from before still work": "Une touche au lieu de deux : Fin compare tout le monde dans la partie et, dans Settlers III et IV, N va au lieu suivant ; les anciennes touches fonctionnent toujours"
 }

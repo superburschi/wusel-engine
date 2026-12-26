@@ -357,7 +357,7 @@ fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
     [
         ("full", "global.fullscreen", "F11", ""),
         ("chains", "match.chains", "Shift+F1", ""),
-        ("standing", "match.standing", "Shift+F8", ""),
+        ("standing", "match.standing", "End", ""),
         ("help", "match.help", "F1", ""),
         ("report", "global.report", "F2", ""),
         ("places", "match.building_sites", "Space", ""),
@@ -834,7 +834,7 @@ mod tests {
     fn texts_say_a_key_once() {
         let of = |layout| labels_of(&Set::of_games(&Controls::default(), layout, &GAMES)).into_iter().map(|l| l.1).collect::<Vec<_>>();
         assert_eq!(of(SAME), [
-            "F11", "Shift + F1", "Shift + F8", "F1", "F2", "Space", "F8", "F7", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
+            "F11", "Shift + F1", "End", "F1", "F2", "Space", "F8", "F7", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
         ]);
         // (that of Widelands has another key for it)
         assert!(of(Layout::default())[0].starts_with("F11 ("), "{:?}", of(Layout::default()));

@@ -120,7 +120,7 @@ pub const TABLE: &[Function] = &[
     f("match.go_home", "Home, 'h'", "PadDown", ""),
     f("match.last_place", "'b'", "PadRightTrigger+PadLeft", "PadNorth+PadLeft")
         .named(&["match.s2_last_place", "match.s3_last_place", "match.s4_last_place", "match.wl_last_place"]),
-    f("match.next_place", "Shift+'b'", "PadRightTrigger+PadRight", "PadNorth+PadRight")
+    f("match.next_place", "'n', Shift+'b'", "PadRightTrigger+PadRight", "PadNorth+PadRight")
         .named(&["match.s3_next_place", "match.s4_next_place"]),
     // the game
     f("match.game_menu", "F10", "PadMenu", "PadMenu"),
@@ -152,7 +152,7 @@ pub const TABLE: &[Function] = &[
     f("match.messages", "'n'", "PadLeft", ""),
     f("match.players", "F6", "", "").named(&["match.s4_players", "match.wl_players"]),
     f("match.statistics", "F8", "PadLeftTrigger+PadView", ""),
-    f("match.standing", "Shift+F8", "PadRightTrigger+PadRightStick", ""),
+    f("match.standing", "End, Shift+F8", "PadRightTrigger+PadRightStick", ""),
     // buildings
     f("match.building_sites", "Space", "PadRight", "PadNorth").alone("KeyQ"),
     f("match.build_menu", "", "PadNorth", "PadNorth"),

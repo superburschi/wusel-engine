@@ -769,5 +769,6 @@
  "Whoever has given one of these keys to something else keeps it there": "如果你已把其中某个按键用于其他功能，则保持不变",
  "Settlers III: the space bar goes to the last message, as in Settlers IV": "Settlers III：空格键跳到最近一条消息，与 Settlers IV 相同",
  "A screenshot is on Ctrl+F10, too: beside F12, a slip cost a minute of the match": "也可用 Ctrl+F10 截图：在 F12 旁边按错会让对局快进一分钟",
- "The settings during a match have no key any more (it was Shift+F12): they are in the game menu, and Controls can give them one": "对局中的设置不再有按键（原为 Shift+F12）：可在游戏菜单中打开，也可在“操作”中自行指定按键"
+ "The settings during a match have no key any more (it was Shift+F12): they are in the game menu, and Controls can give them one": "对局中的设置不再有按键（原为 Shift+F12）：可在游戏菜单中打开，也可在“操作”中自行指定按键",
+ "One key instead of two: End compares everybody in the match, and in Settlers III and IV N goes on to the next place; the keys from before still work": "一个按键代替两个：End 比较对局中的所有玩家，在 Settlers III 和 IV 中 N 前往下一个地点；原来的按键仍然有效"
 }

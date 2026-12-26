@@ -769,5 +769,6 @@
  "Whoever has given one of these keys to something else keeps it there": "Если вы назначили одну из этих клавиш на что-то другое, она там и останется",
  "Settlers III: the space bar goes to the last message, as in Settlers IV": "Settlers III: пробел переходит к последнему сообщению, как в Settlers IV",
  "A screenshot is on Ctrl+F10, too: beside F12, a slip cost a minute of the match": "Снимок экрана делает и Ctrl+F10: рядом с F12 промах стоил минуты игры",
- "The settings during a match have no key any more (it was Shift+F12): they are in the game menu, and Controls can give them one": "У настроек во время игры больше нет клавиши (была Shift+F12): они в меню игры, а назначить клавишу можно в разделе «Управление»"
+ "The settings during a match have no key any more (it was Shift+F12): they are in the game menu, and Controls can give them one": "У настроек во время игры больше нет клавиши (была Shift+F12): они в меню игры, а назначить клавишу можно в разделе «Управление»",
+ "One key instead of two: End compares everybody in the match, and in Settlers III and IV N goes on to the next place; the keys from before still work": "Одна клавиша вместо двух: End сравнивает всех в игре, а в Settlers III и IV N ведёт к следующему месту; прежние клавиши тоже работают"
 }

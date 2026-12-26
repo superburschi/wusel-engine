@@ -47,6 +47,8 @@ const LATE: &[(&str, &str)] = &[
     ("match.s3_panel_large", "Ctrl+F3"),
     ("match.last_message", "Space"),
     ("global.screenshot", "Ctrl+F10"),
+    ("match.next_place", "'n'"),
+    ("match.standing", "End"),
 ];
 
 /// An action with the keys that the player has given it.
