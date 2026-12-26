@@ -764,5 +764,6 @@
  "Windows: a new installation puts an icon on the desktop, too; the page of the setup behind the gear can leave it out": "Windows：全新安装也会在桌面放置图标；可在齿轮后的页面中取消",
  "Settlers II: the building help shows no swords any more, as in the original; whoever wants to see where military buildings may stand turns on \"Help with military buildings\" in the settings": "《工人物语2》：建造提示不再显示剑，与原版一致；想查看哪里可以建军事建筑的玩家可在选项中打开",
  "The Settlers IV: the films before the missions of the Dark Tribe and the Trojans and the closing films of the Trojans are shown again.": "《工人物语4》：黑暗部落和特洛伊人任务之前的影片以及特洛伊人的结尾影片重新播放。",
- "Films in the menu: any key, any button of the mouse or a controller and a tap end them, and they also play when the menu has the sounds of another game.": "菜单中的影片：按任意键、鼠标或手柄的任意按钮或轻触屏幕即可结束；菜单使用其他游戏的声音时也能播放。"
+ "Films in the menu: any key, any button of the mouse or a controller and a tap end them, and they also play when the menu has the sounds of another game.": "菜单中的影片：按任意键、鼠标或手柄的任意按钮或轻触屏幕即可结束；菜单使用其他游戏的声音时也能播放。",
+ "The Settlers II, campaigns: the briefing and the later pages of a mission always open, also if the window was hidden or a minute ahead was played meanwhile. The diary names the buildings that are still missing, and a message says where it is.": "《工人物语2》战役：任务简报和之后的页面总会打开，即使窗口曾被隐藏或期间快进了一分钟。日记会列出仍然缺少的建筑，并有消息说明日记在哪里。"
 }

@@ -45,7 +45,7 @@ use wusel_input::seat::{KeyboardMouse, SeatEvent};
 use wusel_looks::s1::S1Look;
 use wusel_looks::wardrobe::{Fetched, Folders, Own, Wardrobe};
 use wusel_s2::State;
-use wusel_s2::campaign::HUMAN;
+use wusel_s2::campaign::{HUMAN, Page};
 use wusel_s2::commands::{Command, Refused};
 use wusel_s2::figures::Role;
 use wusel_s2::data::Quality;
@@ -513,21 +513,27 @@ impl Table {
 
     /// The state was replaced: a savegame, or a match that was put right again.
     pub fn reset(&mut self, state: &State) {
+        // (the same story, only put right or further on: what nobody has read yet is still to be read)
+        let goes_on = state.now() >= self.seen && self.shared.book.is_of(state);
         self.seen = state.now();
         for desk in &mut self.shared.desks {
             desk.letters.reset(state);
             desk.wishes = Default::default();
         }
         self.shared.desks.resize_with(state.players.len(), Default::default);
-        self.shared.book.read(state);
+        if !goes_on {
+            self.shared.book.read(state);
+        }
         for viewer in &mut self.shared.viewers {
             viewer.eyes.look_everywhere(state);
             viewer.minis.forget();
         }
         for place in &mut self.places {
             place.sent = None;
-            place.pages.clear();
-            place.reading = false;
+            if !goes_on {
+                place.pages.clear();
+                place.reading = false;
+            }
             place.worlds.values_mut().for_each(|w| w.follow = None);
         }
     }
@@ -782,6 +788,7 @@ impl Table {
             self.seen = state.now();
             self.look(state);
             self.listen(state, before);
+            self.mission_goes_on(state);
         }
         self.news(state, notes);
         for i in 0..self.places.len() {
@@ -1214,6 +1221,30 @@ impl Table {
         }
     }
 
+    /// What has happened in the mission since the last picture. The match keeps its notes only for a
+    /// moment, and longer than that passes where somebody goes a minute ahead or nobody sees the
+    /// window: the mission itself forgets nothing.
+    fn mission_goes_on(&mut self, state: &State) {
+        for page in state.diary() {
+            self.write_page(state, &page);
+        }
+    }
+
+    /// A new page opens for whoever plays the mission, and there are letters about what it allows.
+    fn write_page(&mut self, state: &State, page: &Page) {
+        if self.shared.book.number(page).is_some() {
+            return;
+        }
+        let n = self.shared.book.add(page);
+        let mine = |p: &&mut Place| p.seat.player == Some(HUMAN);
+        self.places.iter_mut().filter(mine).for_each(|p| p.pages.push_back(n));
+        let letters = &mut self.shared.desks[HUMAN as usize].letters;
+        for &typ in page.allows {
+            let news = ui::News::NewBuilding(names::building_shown(typ));
+            letters.write(letters::seconds(state), ui::MessageKind::Economy, news, None);
+        }
+    }
+
     fn news<'n>(&mut self, state: &State, notes: impl IntoIterator<Item = &'n Note>) {
         let mut notes = notes.into_iter().peekable();
         if notes.peek().is_none() {
@@ -1254,16 +1285,8 @@ impl Table {
                         }
                     }
                 }
-                Note::Mission(page) => {
-                    let n = self.shared.book.add(page);
-                    let mine = |p: &&mut Place| p.seat.player == Some(HUMAN);
-                    self.places.iter_mut().filter(mine).for_each(|p| p.pages.push_back(n));
-                    let letters = &mut self.shared.desks[HUMAN as usize].letters;
-                    for &typ in page.allows {
-                        let news = ui::News::NewBuilding(names::building_shown(typ));
-                        letters.write(letters::seconds(state), ui::MessageKind::Economy, news, None);
-                    }
-                }
+                // (the page of a lost mission is only here)
+                Note::Mission(page) => self.write_page(state, page),
                 Note::Defeated { player } => {
                     let text = format!("{} {}", name(*player as usize), Word::Defeated.get(language));
                     self.places.iter_mut().for_each(|p| p.say(clock, text.clone()));
