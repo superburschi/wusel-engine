@@ -530,7 +530,7 @@ impl Ui {
     }
 
     /// A name is taken: let go where it was it switches its group, and pulled it goes elsewhere.
-    pub(super) fn take_name(&mut self, part: Part) {
+    pub(super) fn hold_name(&mut self, part: Part) {
         self.modern.below.pull = Some(Pull { part, from: self.pointer, pulled: false });
     }
 

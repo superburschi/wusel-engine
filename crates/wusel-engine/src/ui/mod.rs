@@ -1345,7 +1345,7 @@ impl Ui {
                 Some(Local::Good(good)) => self.choose_good(good),
                 Some(Local::Page(page)) => self.open_page(page),
                 Some(Local::Fold) => self.fold_task(),
-                Some(Local::Below(part)) => self.take_name(part),
+                Some(Local::Below(part)) => self.hold_name(part),
                 Some(Local::Corner { open }) => self.keep_view(open),
                 Some(Local::CloseView) => self.keep_view(false),
                 Some(Local::Customise) => self.customise(),

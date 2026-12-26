@@ -150,7 +150,7 @@ impl Ui {
                 self.text.draw_styled(device, queue, &mut cache.atlas, batch, &e.text, e.font, r, align, true, k, true, !e.on);
                 if !e.on {
                     let long = self.text.line_width(&e.text, e.font) * k;
-                    let left = if align == Align::Center { r[0] + (r[2] - long) / 2.0 } else { r[0] };
+                    let left = if matches!(align, Align::Center) { r[0] + (r[2] - long) / 2.0 } else { r[0] };
                     batch.push_rect(white, [(left - 2.0).round(), y + (h / 2.0).round(), (long + 4.0).round(), 1.0], STRUCK);
                 }
                 if held || over {
