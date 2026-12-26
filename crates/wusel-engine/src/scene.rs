@@ -809,6 +809,15 @@ pub struct Scene {
     batch: Batch,
     /// The row of cells that each of its sprites belongs to, `u32::MAX`: above everything.
     rows: Vec<u32>,
+    /// What stays where it is, as it is drawn from far away; the last picture was one of those.
+    far: Option<Box<crate::far::Far>>,
+    from_afar: bool,
+    /// The ground of the view as well ([`crate::far_ground`]).
+    ground_from_afar: bool,
+    /// What is drawn now is the window's view.
+    in_window: bool,
+    /// Every picture is put together as near (`WUSEL_NO_FAR`, to compare the two).
+    pub never_far: bool,
     /// The other games in a match with them.
     guests: Option<crate::among::Guests>,
     /// The replay shows what a player of one of them sees.
@@ -940,6 +949,10 @@ impl World4<'_> {
     /// The own things in front of a row of cells, up to another one.
     fn cells(&self, pass: &mut wgpu::RenderPass, after: Option<i32>, upto: Option<i32>) {
         let s = self.scene;
+        if let Some(far) = s.far.as_ref().filter(|_| s.from_afar) {
+            let others = |pass: &mut wgpu::RenderPass, which| s.sprite_pipe.draw_some(pass, self.atlas, &s.batch, which);
+            return far.draw(pass, after, upto, &s.rows, others);
+        }
         let end = |row: i32| s.rows.partition_point(|&r| r <= row.max(0) as u32);
         let which = after.map_or(0, end)..upto.map_or(s.batch.len(), end);
         s.sprite_pipe.draw_some(pass, self.atlas, &s.batch, which);
@@ -953,7 +966,12 @@ impl wusel_gpu::Other for World4<'_> {
         // (the view is in pixels of the interface, the land is drawn in those of the screen: they
         // differ as soon as the panel is not at its usual size)
         let (camera, screen) = s.on_screen(w, h);
-        s.land_pipe.draw(&self.gpu.queue, pass, &s.land, camera.matrix(screen.0, screen.1), s.land_rect(w, h));
+        let (view, part) = (camera.matrix(screen.0, screen.1), s.land_rect(w, h));
+        if s.ground_from_afar && !s.in_window {
+            s.land_pipe.draw_painted(&self.gpu.queue, pass, &s.land, view, part);
+        } else {
+            s.land_pipe.draw(&self.gpu.queue, pass, &s.land, view, part);
+        }
         if let Some(guests) = &s.guests {
             guests.flat(pass);
         }
@@ -1148,6 +1166,11 @@ impl Scene {
             sprite_pipe,
             batch: Batch::default(),
             rows: Vec::new(),
+            far: None,
+            from_afar: false,
+            ground_from_afar: false,
+            in_window: false,
+            never_far: std::env::var_os("WUSEL_NO_FAR").is_some(),
             guests,
             sight: None,
             acc_ms: 0.0,
@@ -1632,6 +1655,9 @@ impl Scene {
     pub(crate) fn forget(&mut self) {
         self.world_version = u64::MAX;
         self.tree_falls = Default::default();
+        if let Some(far) = &mut self.far {
+            far.forget();
+        }
         self.marker_scan = (None, 0, 0);
     }
 
@@ -1950,8 +1976,19 @@ impl Scene {
         let key = world.ground_version.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ fog_version;
         let due = forced || self.land_refreshed.elapsed() > std::time::Duration::from_millis(100);
         let fog = self.mil.fog.as_ref();
-        if self.land.update(&gpu.device, parts, key, due, |i| tile_of(world, fog, i)) {
+        // (whoever comes from far away sees the land as from there until its triangles are ready)
+        let far = self.camera.zoom * self.enlarged < crate::far_ground::BELOW && !self.never_far && self.land_pipe.can_paint(&gpu.device, &self.land);
+        let needs = match (far, self.ground_from_afar) {
+            (true, _) => landscape::Needs::Nothing,
+            (_, true) => landscape::Needs::Soon,
+            _ => landscape::Needs::All,
+        };
+        if self.land.update(&gpu.device, parts, needs, key, due, |i| tile_of(world, fog, i)) {
             self.land_refreshed = std::time::Instant::now();
+        }
+        self.ground_from_afar = far || needs == landscape::Needs::Soon && !self.land.is_whole();
+        if self.ground_from_afar && let Some(view) = parts.first() {
+            self.land_pipe.paint(gpu, &mut self.land, *view);
         }
     }
 
@@ -3173,6 +3210,98 @@ impl Scene {
         crate::fps::lap(5);
     }
 
+    /// From far away the trees and all else that stays where it is come from the card
+    /// ([`crate::far`]); returns whether they do.
+    fn far_away(&mut self, gpu: &Gpu, whose: &Whose, rows: (i32, i32), view: [[f32; 4]; 4]) -> bool {
+        // (the fields and border posts of who looks like a people of Settlers III are not among them)
+        let zoom = self.zoom();
+        if zoom >= crate::far::BELOW || self.never_far || !whose.nobody() {
+            return false;
+        }
+        let far = self.far.get_or_insert_with(|| Box::new(crate::far::Far::new(&gpu.device, self.land_pipe.format)));
+        let g = self.session.game();
+        let there = far.follow(gpu, g, self.mil.fog.as_ref(), &self.spots, &self.sprites.worn, &mut self.sets, &mut self.tree_falls, rows, zoom, fog_tint_at);
+        if there {
+            far.prepare(gpu, view, zoom, g.tick);
+        }
+        there
+    }
+
+    /// Trees, stones, plants and waves of the visible area (animated).
+    fn standing(&mut self, gpu: &Gpu, whose: &Whose, rows: (i32, i32), xmin: &impl Fn(i32) -> i32, cols: i32, draws: &mut Vec<Draw>) {
+        // map objects of the visible area (animated)
+        let world = &self.session.game().world;
+        let tick = self.session.game().tick;
+        // water waves: per cell before the deco object
+        let mut waves = Vec::new();
+        let mil = &self.mil;
+        {
+            objects::wave_sprites(
+                &gpu.device,
+                &gpu.queue,
+                &mut self.sprites,
+                &mut self.sets,
+                world,
+                &self.spots.waves,
+                rows,
+                xmin,
+                cols,
+                tick,
+                |x, y| mil.fog_at(Pos::new(x, y)),
+                &mut waves,
+            );
+        }
+        draws.extend(waves.into_iter().filter_map(|(p, fog)| {
+            Some(Draw {
+                sprite: p.sprite,
+                at: p.at,
+                order: p.order,
+                fraction: 1.0,
+                tint: fog_tint(fog)?,
+            })
+        }));
+        let mut objs = Vec::new();
+        objects::deco_sprites(
+            &gpu.device,
+            &gpu.queue,
+            &mut self.sprites,
+            &mut self.sets,
+            world,
+            &self.spots.objects,
+            rows,
+            xmin,
+            cols,
+            tick,
+            &mut self.tree_falls,
+            |p, i| fog_tint(mil.fog_at(p)).is_none() || planted(world, whose, i).is_some(),
+            &mut objs,
+        );
+        // the fields of who looks like a people of Settlers III
+        for y in if whose.nobody() { 0..0 } else { rows.0..rows.1 } {
+            for &x in self.spots.objects.row(y, xmin(y), xmin(y) + cols) {
+                let (p, i) = (Pos::new(x, y), (y * world.w + x) as usize);
+                let Some((plant, tint)) = planted(world, whose, i).zip(fog_tint(mil.fog_at(p))) else {
+                    continue;
+                };
+                let at = landscape::point_pos(x as u32, y as u32, world.height[i]);
+                let spot = Spot { at, order: (y as u32 * 4, x as u32), tint, color: 0 };
+                if let Some(mut brush) = Brush::new(&mut self.sprites, gpu, draws) {
+                    brush.plant(spot, plant, guise::there(p, tick as f32));
+                }
+            }
+        }
+        draws.extend(objs.into_iter().filter_map(|p| {
+            let cell = Pos::new(p.order.1 as i32, (p.order.0 / 4) as i32);
+            Some(Draw {
+                sprite: p.sprite,
+                at: p.at,
+                order: p.order,
+                fraction: 1.0,
+                tint: fog_tint(mil.fog_at(cell))?,
+            })
+        }));
+    }
+
     /// The land and everything on it, as the camera sees it.
     fn prepare_world(&mut self, gpu: &Gpu, w: u32, h: u32) {
         if self.blind {
@@ -3190,81 +3319,12 @@ impl Scene {
         crate::fps::lap(1);
         let (rows, xmin, cols) = self.visible_cells(w, h);
         self.spots.follow(self.session.game());
-        {
-            // map objects of the visible area (animated)
-            let whose = Whose::of(self.session.running(), &mut self.sprites);
-            let world = &self.session.game().world;
-            let tick = self.session.game().tick;
-            // water waves: per cell before the deco object
-            let mut waves = Vec::new();
-            let mil = &self.mil;
-            {
-                objects::wave_sprites(
-                    &gpu.device,
-                    &gpu.queue,
-                    &mut self.sprites,
-                    &mut self.sets,
-                    world,
-                    &self.spots.waves,
-                    rows,
-                    &xmin,
-                    cols,
-                    tick,
-                    |x, y| mil.fog_at(Pos::new(x, y)),
-                    &mut waves,
-                );
-            }
-            draws.extend(waves.into_iter().filter_map(|(p, fog)| {
-                Some(Draw {
-                    sprite: p.sprite,
-                    at: p.at,
-                    order: p.order,
-                    fraction: 1.0,
-                    tint: fog_tint(fog)?,
-                })
-            }));
-            let mut objs = Vec::new();
-            objects::deco_sprites(
-                &gpu.device,
-                &gpu.queue,
-                &mut self.sprites,
-                &mut self.sets,
-                world,
-                &self.spots.objects,
-                rows,
-                &xmin,
-                cols,
-                tick,
-                &mut self.tree_falls,
-                |p, i| fog_tint(mil.fog_at(p)).is_none() || planted(world, &whose, i).is_some(),
-                &mut objs,
-            );
-            // the fields of who looks like a people of Settlers III
-            for y in if whose.nobody() { 0..0 } else { rows.0..rows.1 } {
-                for &x in self.spots.objects.row(y, xmin(y), xmin(y) + cols) {
-                    let (p, i) = (Pos::new(x, y), (y * world.w + x) as usize);
-                    let Some((plant, tint)) = planted(world, &whose, i).zip(fog_tint(mil.fog_at(p))) else {
-                        continue;
-                    };
-                    let at = landscape::point_pos(x as u32, y as u32, world.height[i]);
-                    let spot = Spot { at, order: (y as u32 * 4, x as u32), tint, color: 0 };
-                    if let Some(mut brush) = Brush::new(&mut self.sprites, gpu, &mut draws) {
-                        brush.plant(spot, plant, guise::there(p, tick as f32));
-                    }
-                }
-            }
-            draws.extend(objs.into_iter().filter_map(|p| {
-                let cell = Pos::new(p.order.1 as i32, (p.order.0 / 4) as i32);
-                Some(Draw {
-                    sprite: p.sprite,
-                    at: p.at,
-                    order: p.order,
-                    fraction: 1.0,
-                    tint: fog_tint(mil.fog_at(cell))?,
-                })
-            }));
+        let whose = Whose::of(self.session.running(), &mut self.sprites);
+        self.from_afar = self.far_away(gpu, &whose, rows, view);
+        if !self.from_afar {
+            self.standing(gpu, &whose, rows, &xmin, cols, &mut draws);
+            self.border_stones(gpu, rows, &xmin, cols, &mut draws);
         }
-        self.border_stones(gpu, rows, &xmin, cols, &mut draws);
         self.effects(gpu, &mut draws);
         self.work_area_rings(gpu, &mut draws);
         self.house_rings(gpu, &mut draws);

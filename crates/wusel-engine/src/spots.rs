@@ -51,7 +51,7 @@ impl<T: Clone + PartialEq> Cells<T> {
                 }
             }
         }
-        self.seen = land.clone();
+        self.seen.clone_from(land);
     }
 
     /// Those of a row from one column up to another one, from left to right.
