@@ -670,6 +670,9 @@
  "Whoever chooses a game at the first start comes to its own menu in its colours; the one interface for all games can be chosen beside it": "首次启动时选择一款游戏，会进入该游戏自己配色的菜单；旁边仍可选择所有游戏统一的界面",
  "Whoever chooses a game at the first start comes to its own menu in its colours, without another question; one menu for all games is among the options": "首次启动时选择一款游戏，会直接进入该游戏自己配色的菜单，不再提出其他问题；所有游戏共用的菜单可在选项中找到",
  "Between a match and the menu the screen is no longer black: the last picture of the match stays, darkened, until the menu is there. At the start of the program, and until the match behind the menu is loaded, a blurred piece of land is seen": "对局与菜单之间屏幕不再变黑：对局的最后一幅画面会变暗并保留，直到菜单出现。程序启动时以及菜单背后的对局加载完成之前，会显示模糊的风景",
+ "The Settlers IV: Saving, savegames, settings, help and leaving a match are on one page of the panel, in words. The small button above it saves at once, and leaving asks one question": "《工人物语4》：保存、存档、设置、帮助和离开对局都在面板的同一页上，用文字写明。上方的小按钮可立即保存，离开时只问一个问题",
+ "The Settlers IV: The savegames of a match open beside the panel, in the look of the statistics": "《工人物语4》：对局的存档在面板旁打开，外观与统计页面相同",
+ "\"Go on as a simulation\" in the menu of a match is called \"Try things freely\"": "对局菜单中的“作为模拟继续”现在叫“自由尝试”",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

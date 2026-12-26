@@ -26,6 +26,7 @@ pub mod keys;
 mod leaves;
 mod map_sign;
 mod map_size;
+mod match_page;
 mod menu_names;
 mod military;
 pub mod news;
@@ -179,6 +180,13 @@ pub(super) enum Local {
     Stay,
     Leave,
     SaveAndLeave,
+    /// The menu of the match, and what leads on from there (`match_page.rs`).
+    Menu,
+    SaveNow,
+    Saves { load: bool },
+    Options,
+    HelpLine,
+    AskToLeave,
     /// How often the match is saved by itself: the next of the choices.
     Autosave,
     /// So many people more or fewer (`fifty.rs`).
@@ -256,6 +264,8 @@ pub enum UiEvent {
     Clicked,
     QuitToMenu,
     SaveAndQuit,
+    /// Save it under the name that would be proposed; it goes on.
+    SaveNow,
     /// The page with all savegames, over the match; `load`: to load one.
     Saves { load: bool },
     /// Centre the view on a map cell (message icon).
@@ -471,6 +481,16 @@ pub struct Ui {
     pub watches: bool,
     /// What whoever leaves now has not saved.
     pub(crate) leaving: crate::home::saving::Question,
+    /// What can be done with this match.
+    pub(crate) ways: crate::home::saving::Ways,
+    /// The key for the help, and at which state of the options that was looked up.
+    help_key: Option<(u32, Option<String>)>,
+    /// The tabs of the match stand in the middle of their row.
+    centred: bool,
+    /// The button for saving is held since then.
+    saving_since: Option<Instant>,
+    /// Since when the page asks whether to leave.
+    asked_since: Option<Instant>,
     /// Volumes before muting with the on/off toggles.
     audio_saved: (u8, u8),
     player: u8,
@@ -572,6 +592,7 @@ impl Ui {
         hospital::add(&mut dat);
         sites::add(&mut dat);
         settings_pages::add(&mut dat);
+        match_page::add(&mut dat);
         let (texts, tooltip_names) = crate::settings::load_texts(game_dir);
         let tname = |id: u16| -> &str {
             tooltip_names
@@ -708,6 +729,11 @@ impl Ui {
             economy: false,
             watches: false,
             leaving: Default::default(),
+            ways: Default::default(),
+            help_key: None,
+            centred: false,
+            saving_since: None,
+            asked_since: None,
             view_center: None,
             minimap_mask: panels::first_marks(),
             zoom_wish: None,
@@ -1050,6 +1076,8 @@ impl Ui {
             self.press_tooltip(bar, name);
         } else if page == settings_pages::OWN {
             self.press_settings_tab();
+        } else if page == match_page::PAGE {
+            self.press_tooltip(self.bar, match_page::TAB);
         }
     }
 
@@ -1066,7 +1094,7 @@ impl Ui {
         self.press_tooltip(0, name);
         self.close_slot(3);
         // an economic contest shows its goods there
-        self.pages.insert(bar, if bar == 8 && self.economy { 77 } else { page });
+        self.pages.insert(bar, if bar == 8 && self.economy && page != match_page::PAGE { 77 } else { page });
         self.open_bar(bar, page);
     }
 
@@ -1274,10 +1302,16 @@ impl Ui {
                 Some(Local::SwitchLook) => return Some(UiEvent::SwitchLook),
                 Some(Local::Settings) => return Some(UiEvent::Settings),
                 Some(Local::Report) => return Some(UiEvent::Report),
+                Some(Local::Leave | Local::SaveAndLeave | Local::GiveUp) if self.just_asked() => {}
                 Some(Local::GiveUp) => return Some(UiEvent::GiveUp),
                 Some(Local::Stay) => self.show_main_tab(tables::MAIN_TABS[0]),
                 Some(Local::Leave) => return Some(UiEvent::QuitToMenu),
                 Some(Local::SaveAndLeave) => return Some(UiEvent::SaveAndQuit),
+                Some(Local::Menu) => self.open_menu(),
+                Some(Local::SaveNow) => return Some(self.save_match(false)),
+                Some(Local::Saves { load }) => return Some(UiEvent::Saves { load }),
+                Some(Local::Options) => self.show_main_tab(tables::MAIN_TABS[4]),
+                Some(Local::AskToLeave) => self.ask_to_leave(),
                 Some(Local::Autosave) => self.autosave_click(),
                 Some(Local::Many { page, by }) => {
                     self.hold(Some((page, by)));
@@ -1300,7 +1334,7 @@ impl Ui {
                 Some(Local::ToolSooner(sooner)) => self.move_tool(sooner),
                 Some(Local::TryThings) => return Some(UiEvent::TryThings),
                 Some(Local::Standing) => return Some(UiEvent::Standing),
-                Some(Local::Help) => return Some(UiEvent::Help),
+                Some(Local::Help | Local::HelpLine) => return Some(UiEvent::Help),
                 None => {}
             }
             return Some(match e.goto {
@@ -1345,6 +1379,11 @@ impl Ui {
                 if let Some(s) = self.ctl(c, track) {
                     s.value = Some(v);
                 }
+                Some(UiEvent::Clicked)
+            }
+            2 if self.waits_for_long(c, &self.tname(k.tooltip).to_string()) => {
+                self.held = Some(Held::Button(c, k.id));
+                self.set_pressed(c, k.id, true);
                 Some(UiEvent::Clicked)
             }
             // (20: a field to write in)
