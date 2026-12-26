@@ -810,6 +810,27 @@ mod tests {
         assert!(!f2("s4.keys.match.pause = F2", SAME, "s3"));
     }
 
+    /// No minute passes and no match gets faster because Shift was held: that is another key, even
+    /// where it does nothing. Characters that need Shift still work.
+    #[test]
+    fn shift_does_not_change_the_time() {
+        use wusel_input::key::Key;
+        let k = keys_with("", SAME);
+        for tag in ["s2", "s3", "s4", "wl"] {
+            let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
+            let does = |input, mods| s.bindings.find(Context::Match, &[input], mods, &[]).into_iter().map(|f| f.0).collect::<Vec<_>>();
+            for key in [Key::F9, Key::F12, Key::NumpadAdd, Key::NumpadSubtract] {
+                let input = Input::Key(key);
+                assert_eq!((does(input, Mods::NONE).len(), does(input, Mods::SHIFT)), (1, vec![]), "{tag} {key:?}");
+            }
+            assert_eq!(does(Input::Char('+'), Mods::SHIFT), [Action::Faster], "{tag}");
+        }
+        // a player's own key with Shift is one
+        let k = keys_with("s3.keys.match.s3_skip_minute = Shift+F12", SAME);
+        let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
+        assert_eq!(s3.bindings.find(Context::Match, &[Input::Key(Key::F12)], Mods::SHIFT, &[]).len(), 1);
+    }
+
     /// The player's own keys go before those that came later, without a clash.
     #[test]
     fn own_keys_stay_when_new_ones_come() {

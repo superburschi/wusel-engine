@@ -265,8 +265,16 @@ pub fn bindings(
     }
     let mut b = b.as_defaults();
     changes.apply(&mut b, actions);
+    // (with the original's keys alone they do what they did there)
+    if layout.same || extras {
+        let time = |i: &&ActionInfo| i.id == "match.s2_speed" || TIME.iter().any(|t| of(t).is_some_and(|f| f.is(&i.id)));
+        b.be_exact(actions.list().iter().filter(time).map(|i| (i.context, i.action)).collect());
+    }
     b
 }
+
+/// What changes the speed or the time of the match: no slip of a finger does that.
+const TIME: [&str; 4] = ["match.skip_minute", "match.faster", "match.slower", "match.normal_speed"];
 
 /// The functions themselves with their keys, for a page that changes them for all games at
 /// once ([`Whose::All`](crate::controls::Whose::All)).

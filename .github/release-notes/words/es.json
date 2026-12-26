@@ -770,5 +770,6 @@
  "Settlers III: the space bar goes to the last message, as in Settlers IV": "Settlers III: la barra espaciadora lleva al último mensaje, como en Settlers IV",
  "A screenshot is on Ctrl+F10, too: beside F12, a slip cost a minute of the match": "Una captura de pantalla se hace también con Ctrl+F10: junto a F12, un desliz costaba un minuto de partida",
  "The settings during a match have no key any more (it was Shift+F12): they are in the game menu, and Controls can give them one": "Los ajustes durante la partida ya no tienen tecla (era Mayús+F12): están en el menú del juego, y en «Controles» se les puede dar una",
- "One key instead of two: End compares everybody in the match, and in Settlers III and IV N goes on to the next place; the keys from before still work": "Una tecla en lugar de dos: Fin compara a todos en la partida y, en Settlers III y IV, N pasa al siguiente lugar; las teclas de antes siguen funcionando"
+ "One key instead of two: End compares everybody in the match, and in Settlers III and IV N goes on to the next place; the keys from before still work": "Una tecla en lugar de dos: Fin compara a todos en la partida y, en Settlers III y IV, N pasa al siguiente lugar; las teclas de antes siguen funcionando",
+ "A key that skips a minute or changes the speed does nothing while Shift is held, so Shift+F12 costs nobody a minute": "Una tecla que salta un minuto o cambia la velocidad no hace nada con Mayús pulsada; así, Mayús+F12 no le cuesta un minuto a nadie"
 }

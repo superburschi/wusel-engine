@@ -738,6 +738,8 @@ mod tests {
             let inputs = [Some(Input::Key(key)), labels.char_of(key).map(Input::Char)];
             assert_eq!(k.pressed(&inputs.into_iter().flatten().collect::<Vec<_>>(), mods, false), [action], "{key:?} {mods:?}");
         }
+        // (Shift+F12 was another key once: it costs nobody a minute)
+        assert_eq!(k.pressed(&[Input::Key(Key::F12)], SHIFT, false), []);
         // without the original's many keys only what it has a key for
         let few = keys(Rules { more: false, ..rules });
         assert_eq!(few.pressed(&[Input::Key(Key::Tab)], NONE, false), []);

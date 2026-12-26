@@ -17,6 +17,8 @@ pub struct Bindings {
     profile: Profile,
     /// In the order of `Actions::list`, defaults and changes together.
     rows: Vec<Row>,
+    /// These have only the keys of the list: Shift+F12 is not F12.
+    exact: Vec<(Context, Action)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,7 +85,7 @@ fn same_input(a: Input, b: Input, labels: &Labels) -> bool {
 
 impl Bindings {
     pub fn new(profile: Profile, actions: &Actions) -> Bindings {
-        let mut b = Bindings { profile, rows: Vec::new() };
+        let mut b = Bindings { profile, rows: Vec::new(), exact: Vec::new() };
         b.refresh(actions);
         b
     }
@@ -132,6 +134,11 @@ impl Bindings {
         self
     }
 
+    /// With Shift held these do nothing, unless a chord asks for it.
+    pub(crate) fn be_exact(&mut self, actions: Vec<(Context, Action)>) {
+        self.exact = actions;
+    }
+
     pub fn chords(&self, c: Context, a: Action) -> &[Chord] {
         self.row(c, a).map_or(&[], |r| &r.chords)
     }
@@ -164,7 +171,8 @@ impl Bindings {
                 && mods.has(chord.mods)
                 // the system's own shortcuts are not ours
                 && (!mods.has(Mods::SUPER) || chord.mods.has(Mods::SUPER) || chord.input.is_pad())
-                && chord.holds().all(|h| hold.contains(&h));
+                && chord.holds().all(|h| hold.contains(&h))
+                && !(mods.has(Mods::SHIFT) && !chord.mods.has(Mods::SHIFT) && self.exact.contains(&(c, action)) && !with_shift(chord.input));
             if !fits {
                 continue;
             }
@@ -329,6 +337,11 @@ impl Bindings {
         }
         v
     }
+}
+
+/// Shift may be held for this one all the same: some keyboards have + and − only with it.
+fn with_shift(input: Input) -> bool {
+    input.is_pad() || matches!(input, Input::Char(c) if !c.is_alphanumeric())
 }
 
 /// Whoever presses the one also presses the other on such a keyboard.
