@@ -38,6 +38,7 @@ pub mod hd;
 pub mod headless;
 pub mod edition;
 pub mod whereabouts;
+mod absent;
 mod ahead;
 pub mod goal;
 pub mod front;
@@ -922,8 +923,10 @@ pub fn launch_game(
     let rules = if is_mission { rules } else { wusel_match::changed_rules(&rules, &l.changes) };
     // (the menu of Settlers IV has modes of its own, only the usual one leaves the goal open)
     let is_free = !is_mission && !setup.tutorial && matches!(l.mode, None | Some(1));
+    let tweaks = options::tweaks();
+    setup.united = tweaks.united_scripts;
     let mut game = wusel_game::game::Game::from_map_with(&map, rules, setup)?;
-    game.tweaks = options::tweaks();
+    game.tweaks = tweaks;
     if is_mission {
         // (nobody has agreed on anything there)
         game.tweaks.agreed = Default::default();
@@ -1829,6 +1832,19 @@ fn on_buttons(r: &mut Running, t: &winit::event::Touch) -> Vec<winit::event::Tou
     rest
 }
 
+/// A tap on the line that says who is still loading: the host does not wait for them any longer, and
+/// nothing below the line is touched.
+fn on_loading_line(r: &mut Running, event: WindowEvent) -> WindowEvent {
+    let WindowEvent::Touch(t) = event else { return event };
+    let size = (r.config.width, r.config.height);
+    if !r.touch.taps_line(&t, size, panel_size::scale_of(size)) {
+        return event;
+    }
+    let session = r.table.as_mut().map(|t| &mut t.session).or(r.scene.as_mut().map(|s| &mut s.session));
+    let phase = if session.is_some_and(|s| s.go_on_without()) { winit::event::TouchPhase::Cancelled } else { t.phase };
+    WindowEvent::Touch(winit::event::Touch { phase, ..t })
+}
+
 /// Advance the game (and every view of a split screen).
 fn advance_scene(r: &mut Running, ms: f32) {
     check_views(r);
@@ -2127,6 +2143,7 @@ impl ApplicationHandler for App {
             r.window.request_redraw();
             return;
         }
+        let event = if self.in_view || self.of_finger { event } else { on_loading_line(r, event) };
         if r.table.is_some() {
             table_event(r, el, event);
             return;
@@ -2485,7 +2502,7 @@ fn watch_scene(r: &mut Running, dt: f32) {
     let (size, rects) = ((r.config.width, r.config.height), r.layout().views);
     let scale = if r.is_split() { 1.0 } else { upscale::factor(r.config.height).max(1.0) };
     let mut puts = Vec::new();
-    let below = r.scene.as_mut().and_then(|sc| {
+    let reach = r.scene.as_mut().and_then(|sc| {
         sc.session.keep_past();
         sc.ui.bar_tells_time = false;
         let mut time = sc.session.timeline(&mut sc.net.local_paused)?;
@@ -2498,20 +2515,30 @@ fn watch_scene(r: &mut Running, dt: f32) {
         }
         drop(time);
         sc.ui.bar_tells_time = bar.tells_time();
-        Some(bar.bottom() / scale)
+        Some(bar.reach().map(|v| v / scale))
     });
-    let Some(below) = below else {
+    let Some(reach) = reach else {
         r.bar = None;
+        if let Some(sc) = r.scene.as_mut() {
+            sc.without_bar();
+        }
         #[cfg(not(target_os = "android"))]
         r.pad.before.clear();
         return;
+    };
+    let compares = match r.scene.as_mut().map(|sc| &mut sc.session) {
+        Some(session::Session::Replay(v)) => std::mem::take(&mut v.compares),
+        _ => false,
     };
     if let Some(sc) = r.scene.as_mut() {
         // (over a panel: whoever has something in hand cannot do anything there)
         if !puts.is_empty() && !sc.put_here(r.cursor.0 as f32, r.cursor.1 as f32) {
             sc.put_away();
         }
-        split::look_along(sc, &mut r.views, &rects, below, dt);
+        split::look_along(sc, &mut r.views, &rects, reach, dt);
+    }
+    if compares {
+        home::over::open(r, home::over::Goal::Statistics);
     }
 }
 
@@ -2747,6 +2774,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
             None => return,
         },
         table::Out::Settings => return home::over::open(r, home::over::Goal::Settings),
+        table::Out::Standing => return home::over::open(r, home::over::Goal::Statistics),
         table::Out::TryThings => return t.session.try_things(false),
         table::Out::Report { player, area } => {
             let part = home::over::share(area, (r.config.width, r.config.height));
@@ -2848,6 +2876,12 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Settings => {
             if !home::over::ask(r, home::over::Goal::Settings) {
+                return;
+            }
+            tr!("settings-coming")
+        }
+        table::Out::Standing => {
+            if !home::over::ask(r, home::over::Goal::Statistics) {
                 return;
             }
             tr!("settings-coming")
@@ -4069,6 +4103,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
             home::over::ask_give_up(r, player);
         }
         ui::UiEvent::Settings => home::over::open(r, home::over::Goal::Settings),
+        ui::UiEvent::Standing => home::over::open(r, home::over::Goal::Statistics),
         ui::UiEvent::TryThings => {
             if let Some(sc) = r.scene.as_mut() {
                 sc.session.try_things(false);

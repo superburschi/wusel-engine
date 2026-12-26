@@ -308,25 +308,6 @@ fn a_tribe_of_another_game() {
     assert_eq!(started(&d).expect("a match has begun").place(own).unwrap().tribe, Some(vikings));
 }
 
-/// Somebody points at a time on the curves and reads the numbers of then.
-#[test]
-fn numbers_of_a_time() {
-    let mut d = desk(sample::full());
-    d.show("result");
-    let point = |x| What::Point { at: (x, 0.3), grip: Grip::Over };
-    let own = |d: &Desk| ["3400", "2880", "2400", "1600"].map(|n| d.reads(n));
-    d.say("table", What::Choose(3));
-    d.wait(0.5);
-    assert!(d.reads("Time: 1:28:00") && own(&d) == [false; 4]);
-    d.say("chart", point(0.5));
-    d.wait(0.5);
-    assert!(d.reads("Time: 44:00") && own(&d) == [true; 4]);
-    // the same time on the next one, as shares
-    d.say("table", What::Choose(5));
-    d.wait(0.5);
-    assert!(d.reads("Time: 44:00") && ["33 %", "28 %", "23 %", "16 %"].iter().all(|n| d.reads(n)));
-}
-
 /// The host gives a computer player and themself a handicap; the option decides whether anybody has one.
 #[test]
 fn a_handicap_for_somebody() {
@@ -415,7 +396,7 @@ fn another_computer_player_and_its_tribes() {
     assert!(d.reads("Gudrun the Quick"), "{:?}", d.texts());
     d.click("ai:gudrun");
     // (to know the map is said, but not called cheating)
-    assert!(who(&d, 2).contains("Gudrun the Quick") && !who(&d, 2).contains("cheats"), "{}", who(&d, 2));
+    assert!(who(&d, 2).contains("Gudrun the Quick") && !who(&d, 2).contains('*'), "{}", who(&d, 2));
     assert!(d.reads("It does not cheat, but:") && d.reads("knows the whole map"));
     assert!(d.reads("only a behaviour of its own"));
     let s = d.menu.world.setup.clone().unwrap();
@@ -431,7 +412,7 @@ fn another_computer_player_and_its_tribes() {
     d.push(1, B::Right);
     d.wait(0.3);
     assert_eq!(d.menu.world.setup.as_ref().unwrap().place(2).unwrap().computer.as_ref().unwrap().cheats, [Cheat::Sight, Cheat::Goods]);
-    assert!(d.reads("It cheats:") && d.reads("gets goods for nothing") && who(&d, 2).contains("cheats"), "{}", who(&d, 2));
+    assert!(d.reads("It cheats:") && d.reads("gets goods for nothing") && who(&d, 2).contains('*'), "{}", who(&d, 2));
     // one that does not cheat, unless people let it
     d.click(&format!("ai:{}@2", usual.ai));
     assert!(d.reads("It does not cheat."));
@@ -442,7 +423,7 @@ fn another_computer_player_and_its_tribes() {
     assert!(who(&d, 2).contains("peaceful"), "{}", who(&d, 2));
     d.click("cheat:sight");
     assert_eq!(d.menu.world.setup.as_ref().unwrap().place(2).unwrap().computer.as_ref().unwrap().cheats, [Cheat::Sight]);
-    assert!(!who(&d, 2).contains("cheats") && d.reads("It does not cheat, but:"));
+    assert!(!who(&d, 2).contains('*') && d.reads("It does not cheat, but:"));
     d.push(1, B::East);
     assert!(!d.ui.is_open("seat"));
     d.click("begin");
@@ -459,7 +440,8 @@ fn guests_see_who_cheats() {
     (c.ai, c.name, c.cheats) = ("not-here".into(), "Stranger".into(), vec![Cheat::Mines, Cheat::Strength]);
     let mut d = desk(w);
     d.show("free");
-    assert!(who(&d, 4).contains("Stranger") && who(&d, 4).contains("cheats"), "{}", who(&d, 4));
+    assert!(who(&d, 4).contains("Stranger") && who(&d, 4).contains('*'), "{}", who(&d, 4));
+    assert!(d.menu.shown().note.contains("*\u{a0}cheats"), "the page says what the star means");
     d.click("who:4");
     assert!(d.reads("its mines never run dry") && d.reads("its soldiers fight better"));
 }
@@ -2431,6 +2413,30 @@ fn a_number_is_compared_with_its_balance() {
     assert!(!text.contains("Original"), "the balance is what it was made from: {text}");
 }
 
+/// All five tribes stand side by side on a screen held upright too: the names go above the values.
+#[test]
+fn five_tribes_are_compared_on_a_screen_held_upright() {
+    for language in ["en", "de", "fr", "es", "ru", "zh-Hans"] {
+        for screen in [Screen::new(1080.0, 2400.0).touched(15.7), Screen::new(1600.0, 2560.0).touched(10.4)] {
+            let mut w = sample::many();
+            let n = w.numbers.iter_mut().find(|n| n.tag == "s4").unwrap();
+            let dark: Vec<_> = n.stats.iter().filter(|s| s.tribe == Some(0)).cloned().map(|s| wusel_stats::Stat { tribe: Some(3), ..s }).collect();
+            n.stats.extend(dark);
+            n.tribes = vec![0, 1, 2, 3, 4];
+            let mut d = Desk::new("paper", language, screen, w);
+            d.show("compare");
+            d.wait(0.5);
+            assert_eq!(d.ui.problems(), Vec::<String>::new(), "{language}");
+            let page = d.menu.shown();
+            let Some(Body::People(p)) = page.part("people") else { panic!("no table") };
+            assert_eq!(p.columns.len(), 6);
+            for c in &p.columns[1..] {
+                assert!(d.ui.texts().iter().any(|t| t.text == c.title), "{language}: {} is not there", c.title);
+            }
+        }
+    }
+}
+
 /// An option can give a game other usual numbers: the page shows them as such, and what is
 /// changed lies on top.
 #[test]
@@ -2742,6 +2748,29 @@ fn groups_of_maps() {
     d.menu.world.library.retain(|o| !o.scripted && !o.random && !o.single_player);
     d.menu.refresh(&mut d.ui);
     assert!(filters(&d).len() == 4 && !filters(&d).contains(&"filter:special".into()));
+}
+
+/// All maps of a group with one press: those that may be loaded and are not here.
+#[test]
+fn a_whole_group() {
+    let mut d = desk(sample::full());
+    d.show("library");
+    let ids = |d: &Desk, fits: &dyn Fn(&Offer) -> bool| {
+        let of = d.menu.world.library.iter().filter(|o| o.group == "Duels" && fits(o));
+        of.map(|o| o.id.clone()).collect::<Vec<_>>()
+    };
+    let to_load = ids(&d, &|o| o.press && matches!(o.state, OfferState::Away | OfferState::Failed(_)));
+    let on_page = ids(&d, &|o| o.state == OfferState::Linked);
+    let there = ids(&d, &|o| matches!(o.state, OfferState::Here { .. }));
+    assert!(to_load.len() > 1 && !on_page.is_empty() && !there.is_empty());
+    d.click("download-all");
+    assert_eq!(d.asked(|o| matches!(o, Out::Download(_))), to_load.len());
+    assert!(to_load.iter().all(|id| d.asked(|o| *o == Out::Download(id.clone())) == 1));
+    assert_eq!(ids(&d, &|o| o.state == OfferState::Loading(0.0)), to_load);
+    assert_eq!((ids(&d, &|o| o.state == OfferState::Linked), ids(&d, &|o| matches!(o.state, OfferState::Here { .. }))), (on_page, there));
+    // and the same button stops it
+    d.click("stop-all");
+    assert_eq!(d.asked(|o| matches!(o, Out::StopDownload(_))), to_load.len());
 }
 
 /// The list of the community comes from the web while somebody is at the page already.
@@ -3344,6 +3373,14 @@ fn a_map_from_a_key() {
     assert_eq!(last(&d).to_string(), "LSGN5SF0");
     d.click("copy");
     assert_eq!(d.client.clipboard, "LSGN5SF0", "the original takes it, too");
+    // larger than the original offers: a text of ours instead of its key, until somebody has one of those
+    d.say("key-size", What::Choose(16));
+    assert_eq!((last(&d).size(), last(&d).to_string().as_str()), (2048, "LGGN5SF04"));
+    assert!(d.reads("larger than in the original") && !d.reads("or in The Settlers IV"));
+    d.click("copy");
+    assert_eq!(d.client.clipboard, "LGGN5SF04");
+    d.say("key-text", What::Text("LSGN5SF0".into()));
+    assert_eq!(last(&d).size(), 1024);
     // something else can be typed, but not be played on
     d.say("key-text", What::Text("LSGN".into()));
     assert!(d.reads("no key of a map"));
@@ -3575,6 +3612,18 @@ fn saving_a_match() {
     d.say("folder:Green Valley", What::Press);
     let shown = d.menu.shown();
     assert!(shown.item("overwrite".into()).is_some() && shown.item("load".into()).is_none());
+    // whether somebody cheated is said there too
+    for network in [true, false] {
+        d.menu.world.saves.iter_mut().for_each(|s| s.cheated = false);
+        d.menu.world.saving = Some(Saving { network, ..sample::saving() });
+        d.menu.refresh(&mut d.ui);
+        d.wait(0.3);
+        assert!(!d.reads("With cheats"));
+        d.menu.world.saves.iter_mut().filter(|s| s.network == network).for_each(|s| s.cheated = true);
+        d.menu.refresh(&mut d.ui);
+        d.wait(0.3);
+        assert!(d.reads("With cheats"), "network: {network}");
+    }
 }
 
 /// Another build on this machine has savegames, too: they can be loaded and, after a question that says
@@ -5514,6 +5563,80 @@ fn nobody_is_sent_away_after_a_match() {
     assert!(d.reads("To the campaign"));
     d.click("away");
     assert_eq!(left(&d), [0, 1]);
+}
+
+/// After a match one page tells it all: who won, everybody's numbers, one of them in the course of
+/// the match, and what everybody had at the moment somebody points at. The replay goes from there.
+#[test]
+fn the_statistics_can_be_read_and_lead_into_the_replay() {
+    use wusel_ui::ui::Grip;
+    let mut world = sample::full();
+    if let Some(r) = &mut world.result {
+        (r.text, r.rewatch) = (String::new(), true);
+    }
+    let mut d = desk(world);
+    d.show("result");
+    assert!(["Victory for Player 1", "Vikings", "Out at 1:28:10", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{:?}", d.texts());
+    // (from a minute before it was decided, if nobody chose a moment)
+    assert!(d.reads("Replay from 1:27:10"));
+    let point = |d: &mut Desk, x: f32, grip: Grip| {
+        d.say("moment", What::Point { at: (x, 0.5), grip });
+        d.wait(0.3);
+    };
+    // half of 5321 seconds: the numbers of the nearest minute
+    point(&mut d, 0.5, Grip::Over);
+    assert!(d.reads("44:00") && !d.reads("Replay from 44:00"), "{:?}", d.texts());
+    point(&mut d, 0.5, Grip::Down);
+    point(&mut d, 0.5, Grip::Up);
+    assert!(d.reads("Replay from 44:00"));
+    d.click("rewatch");
+    assert_eq!(d.asked(|o| *o == Out::WatchFrom("replay-1".into(), 44 * 60)), 1);
+    // another number, and without one of them
+    assert_eq!(d.menu.curves_now(), ("Settlers", vec![1, 2, 3, 4]));
+    d.say("subject", What::Choose(2));
+    assert_eq!(d.menu.curves_now(), ("Land", vec![1, 2, 3, 4]));
+    d.click("score:2");
+    assert_eq!(d.menu.curves_now(), ("Land", vec![1, 3, 4]));
+    d.click("score:2");
+    assert_eq!(d.menu.curves_now().1.len(), 4);
+    // the same moment as shares of the whole, one press away and back
+    let percents = |d: &Desk| d.ui.texts().iter().filter(|t| t.text.ends_with('%')).count();
+    let before = percents(&d);
+    d.click("more");
+    d.wait(0.3);
+    assert_eq!(d.menu.curves_now().0, "Share of land");
+    assert!(d.reads("44:00") && percents(&d) >= before + 4, "{:?}", d.texts());
+    d.click("more");
+    assert_eq!(d.menu.curves_now().0, "Land");
+    // what people do; another number begins with its curves
+    d.say("subject", What::Choose(0));
+    d.click("more");
+    d.wait(0.3);
+    assert!(d.menu.curves_now().0 == "Occupations" && d.reads("Priests"), "{:?}", d.texts());
+    d.say("subject", What::Choose(1));
+    assert_eq!(d.menu.curves_now().0, "Soldiers");
+    // (where only one thing has room they follow the numbers)
+    let all = d.menu.world.result.as_ref().unwrap().courses.len();
+    d.say("table", What::Choose(all + 1));
+    assert_eq!(d.menu.curves_now().0, "Occupations");
+    d.say("table", What::Choose(0));
+    assert_eq!(d.menu.curves_now().0, "Settlers");
+}
+
+/// Of a hundred the leading ones are shown and whoever sits here, all of them on request.
+#[test]
+fn the_curves_of_a_crowd() {
+    let mut d = desk(sample::crowd_world());
+    d.show("result");
+    let shown = |d: &Desk| d.menu.curves_now().1;
+    let first = shown(&d);
+    assert!(first.len() == 8 && first.contains(&1), "{first:?}");
+    d.click("score:1");
+    assert!(shown(&d).len() == 7 && !shown(&d).contains(&1));
+    d.click("curves:all");
+    assert_eq!(shown(&d).len(), 100);
+    d.click("curves:best");
+    assert_eq!(shown(&d), first);
 }
 
 /// Whoever may cheat gets to everybody in the match, and from there to all that can be done for

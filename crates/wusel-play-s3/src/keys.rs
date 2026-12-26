@@ -111,6 +111,7 @@ const TABLE: &[Line] = {
         (A(SwitchLook), "F7", "", None, "PadLeftTrigger+PadRight", ""),
         (A(RelationColours), "", "Shift+F2", None, "", ""),
         (A(Chains), "Shift+F1", "", None, "", ""),
+        (A(Standing), "Shift+F8", "", None, "PadRightTrigger+PadRightStick", ""),
         (A(Select), "MouseLeft", "", Some("Space"), "PadSouth", "PadSouth, PadRightTrigger"),
         (A(SelectMore), "Shift+MouseLeft", "", Some("Shift+Space"), "PadLeftTrigger+PadSouth", ""),
         (O(Own::SelectKind), "Alt+MouseLeft", "", Some("Alt+Space"), "PadRightTrigger+PadSouth", ""),

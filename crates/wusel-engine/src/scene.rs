@@ -924,10 +924,10 @@ pub struct Scene {
     pub name: Option<String>,
     /// The other people at this screen, by player.
     pub company: Vec<(u8, String)>,
-    /// Which of the people at this screen has the view (of a replay), and so far down the bar of
-    /// that reaches into it.
+    /// Which of the people at this screen has the view (of a replay), and so far to the
+    /// right and down the bar of that reaches into it.
     place: usize,
-    below: f32,
+    reach: [f32; 2],
     /// The match is at another time than before, and the others at this screen do not know yet.
     pub(crate) jumped: bool,
     /// Tells scenes apart (split screen: the views follow one game).
@@ -1217,7 +1217,7 @@ impl Scene {
             name: None,
             company: Vec::new(),
             place: 0,
-            below: 0.0,
+            reach: [0.0; 2],
             jumped: false,
             uid: NEXT_SCENE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         };
@@ -1230,7 +1230,14 @@ impl Scene {
         let start = s.session.game().players.get(usize::from(player).saturating_sub(1)).map(|p| p.start);
         s.window_at(start.unwrap_or(cp));
         s.recall();
+        s.known_talk(s.session.chat().len());
         s
+    }
+
+    /// So many lines of the chat were said before this match began.
+    pub fn known_talk(&mut self, lines: usize) {
+        self.net.before = lines;
+        self.ui.known_talk(lines);
     }
 
     /// The match comes from a savegame, or was going on before this screen was there: the curves
@@ -1597,7 +1604,10 @@ impl Scene {
         // (heard also while the window is not drawn)
         self.look_for_signals();
         self.listen_to_scripts();
-        self.net.autosave(&self.session, self.texture_set);
+        if self.net.autosave_due(&self.session) {
+            let desk = self.desk();
+            self.net.autosave(&self.session, self.texture_set, desk);
+        }
     }
 
     /// The match is at another time now: what follows it tick by tick begins anew.
@@ -3488,7 +3498,7 @@ impl Scene {
             let heard = heard.into_iter().map(|n| (n, self.ui.said_at(n))).collect::<Vec<_>>();
             self.net.rows(&self.session, &heard, &mut self.ui.text, w)
         };
-        if let Some(area) = crate::netui::NetUi::chat_area(rows.len(), w, self.below) {
+        if let Some(area) = crate::netui::NetUi::chat_area(rows.len(), w, self.reach[1]) {
             self.ui.draw_talk_ground((&gpu.device, &gpu.queue), &mut self.sprites, &mut self.sets, &mut self.ui_batch, area);
         }
         self.net.draw(
@@ -3501,7 +3511,7 @@ impl Scene {
             &mut self.ui_batch,
             w,
             h,
-            self.below,
+            self.reach[1],
         );
         if let Some(msg) = self.session.banner() {
             self.ui.text.draw(

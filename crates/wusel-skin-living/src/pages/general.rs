@@ -55,7 +55,8 @@ fn sort(page: &Page) -> Sorted<'_> {
             (Body::Items(_), "more") => s.more.push(p),
             (Body::Items(l), "bar") if l.items.iter().any(|i| i.progress.is_some()) => bars.push(p),
             (Body::Items(l), "main") if l.items.len() > 1 && l.items.iter().all(|i| i.rank == Rank::Main) => s.ways.extend(l.items.iter()),
-            (Body::Items(l), _) if !l.items.is_empty() && l.items.iter().all(|i| i.rank != Rank::Normal) => {
+            // (what can be done is no list, whatever its buttons weigh)
+            (Body::Items(l), slot) if !l.items.is_empty() && (slot == "act" || l.items.iter().all(|i| i.rank != Rank::Normal)) => {
                 s.act.extend(l.items.iter().map(|i| (p.slot, i)));
             }
             _ => s.centre.push(p),
@@ -448,6 +449,8 @@ fn body(page: &Page, p: &Part, (room, wide): (&Room, f32), alone: bool) -> Node 
         Body::Options(o) => options_wide(key, o, room),
         Body::People(t) => table(t),
         Body::Story { title, text, pic } => story(key, title, text, *pic, page, (alone, room.h)),
+        // (without the name of the page and the row with what can be done)
+        Body::Own(f) if page.is_broad() => f(&Room { w: wide, h: room.h - if room.h < 820.0 { 200.0 } else { 330.0 }, ..*room }),
         Body::Own(f) => f(room),
         b => wusel_ui::skin::part(b, room),
     }

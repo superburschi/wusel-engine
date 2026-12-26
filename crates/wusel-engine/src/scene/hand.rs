@@ -610,6 +610,7 @@ impl Scene {
                 Some(text) => self.ui.push_state(text),
                 None => return Pressed::Nothing,
             },
+            Action::Standing if crate::options::may_compare() => return Pressed::Event(UiEvent::Standing),
             Action::Chains if crate::options::may_open_chains() => {
                 let shown = self.ui.building_shown().and_then(|id| self.session.game().entities.building(id));
                 return Pressed::Event(UiEvent::Chains(shown.map(|b| wusel_game::ids::building::canonical(b.btype))));

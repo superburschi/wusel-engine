@@ -7,6 +7,7 @@
 use crate::{
     geom::{Rect, Sides},
     node::{Align, Id, Kind, Len, Node, Rows},
+    parts,
     scene::{Board, part_boards},
     screen::Measures,
     text::{Fonts, Laid, Quickly, Style},
@@ -69,8 +70,8 @@ pub struct Tree {
 pub fn is_control(k: &Kind) -> bool {
     match k {
         Kind::Switch(_) | Kind::Slider { .. } | Kind::Field { .. } | Kind::Choice { .. } | Kind::Keys { .. } | Kind::Plot(_) => true,
+        Kind::Chart(c) => c.reads,
         Kind::Rows(r) => r.count > 0,
-        Kind::Chart(c) => c.pointed,
         Kind::Carousel { stops, .. } => !stops.is_empty(),
         _ => false,
     }
@@ -749,7 +750,12 @@ impl Lay<'_> {
         let m = self.m;
         let kids = self.kids(i);
         let turned = self.turned(i, w);
-        match &self.t.items[i].node.kind {
+        let node = &self.t.items[i].node;
+        // (somebody says how low it may get where others need the room)
+        if matches!(node.kind, Kind::Table(_) | Kind::Chart(_)) && matches!(node.h, Len::Fill(_)) && node.least_h > 0.0 {
+            return m.px(node.least_h);
+        }
+        match &node.kind {
             Kind::Row { .. } if turned => self.upright(i, w),
             Kind::Row { .. } => {
                 let ws = self.row_widths(i, w);
@@ -757,8 +763,13 @@ impl Lay<'_> {
             }
             Kind::Column => self.upright(i, w),
             Kind::Stack => {
+                // (a bubble over a chart comes and goes: nothing moves for it)
+                let chart = kids.first().is_some_and(|k| matches!(self.t.items[*k].node.kind, Kind::Chart(_)));
                 let mut h = 0.0f32;
                 for &k in kids.iter() {
+                    if chart && self.t.items[k].node.plate == Some(Plate::Bubble) {
+                        continue;
+                    }
                     let kw = self.across(i, k, w);
                     h = h.max(self.height(k, kw));
                 }
@@ -951,6 +962,12 @@ impl Lay<'_> {
             }
             Kind::Column => self.place_column(i, inner),
             Kind::Stack => {
+                // (a bubble over a chart stands beside the moment somebody looks at)
+                let looked = kids.first().and_then(|k| match &self.t.items[*k].node.kind {
+                    Kind::Chart(c) => c.at.map(|x| (c.clone(), x)),
+                    _ => None,
+                });
+                let looked = looked.map(|(c, x)| (parts::chart(&c, inner, self.m, self.fonts).area, x));
                 for &k in kids.iter() {
                     let w = self.across(i, k, inner.w);
                     // `fill` means both ways; `Fit` is as large as needed
@@ -961,7 +978,17 @@ impl Lay<'_> {
                         _ => self.height(k, w).min(inner.h),
                     };
                     let (ax, ay) = self.t.items[k].node.anchor;
-                    self.place(k, inner.anchor(w, h, ax, ay));
+                    let mut at = inner.anchor(w, h, ax, ay);
+                    if let (Some((field, x)), Some(Plate::Bubble)) = (&looked, self.t.items[k].node.plate) {
+                        let (x, gap) = (field.x + x * field.w, self.m.px(18.0));
+                        let left = if x > field.center().0 { x - gap - w } else { x + gap };
+                        at.x = left.min(inner.right() - w).max(inner.x).floor();
+                        // (nor over the words of the marks and the times, if it has room between them)
+                        let gap = self.m.px(6.0);
+                        let low = if h + 2.0 * gap <= field.h { field.bottom() - gap } else { inner.bottom() };
+                        at.y = at.y.max(field.y + gap).min(low - h).max(inner.y).floor();
+                    }
+                    self.place(k, at);
                 }
             }
             Kind::Grid { .. } => {
@@ -1174,6 +1201,11 @@ impl Lay<'_> {
         let bar = self.m.bar + self.m.px(8.0);
         let room = inner.w - row_pad.wide() - bar;
         let mut shown = vec![true; cols.len()];
+        let kept: Vec<f32> = cols.iter().zip(&sizes).filter(|(c, _)| c.drop == 0).map(|(_, s)| s.0).collect();
+        let above = cols.first().is_some_and(|c| c.above) && cols.len() > 1 && kept.iter().sum::<f32>() + gap * kept.len().saturating_sub(1) as f32 > room;
+        if above {
+            shown[0] = false;
+        }
         let widths = loop {
             let of: Vec<(f32, f32, f32, f32)> = (0..cols.len())
                 .filter(|c| shown[*c])
@@ -1212,6 +1244,14 @@ impl Lay<'_> {
             }
             let cells = self.kids(*r);
             let pad = self.t.items[*r].pad;
+            // what stands on a line of its own (its title says nothing there)
+            let head = match cells.first() {
+                Some(k) if above && n > 0 => {
+                    let least = if self.t.items[*k].can_focus() { self.m.target } else { 0.0 };
+                    self.height(*k, room).max(least)
+                }
+                _ => 0.0,
+            };
             let mut h = 0.0f32;
             for (c, k) in cells.iter().enumerate().take(cols.len()) {
                 if shown[c] {
@@ -1220,17 +1260,21 @@ impl Lay<'_> {
             }
             h += pad.high();
             let least = if n == 0 { 0.0 } else { self.m.px(self.t.items[*r].node.least_h).max(self.m.target) };
-            h = h.max(least);
+            h = h.max(least) + head;
             self.t.items[*r].rect = Rect::new(inner.x, y, inner.w - bar, h);
             for (c, k) in cells.iter().enumerate() {
+                let alone = c == 0 && head > 0.0;
                 let here = c < cols.len() && shown[c];
                 for j in self.t.inside(*k) {
-                    self.t.items[j].gone = !here;
+                    self.t.items[j].gone = !here && !alone;
                 }
-                if here {
-                    let ch = self.height(*k, at[c].1).min(h - pad.high());
-                    let ch = if self.t.items[*k].can_focus() { h - pad.high() } else { ch };
-                    let cy = y + pad.top + ((h - pad.high() - ch) / 2.0).floor();
+                if alone {
+                    self.place(*k, Rect::new(inner.x + row_pad.left, y + pad.top, room, head));
+                } else if here {
+                    let high = h - pad.high() - head;
+                    let ch = self.height(*k, at[c].1).min(high);
+                    let ch = if self.t.items[*k].can_focus() { high } else { ch };
+                    let cy = y + pad.top + head + ((high - ch) / 2.0).floor();
                     self.place(*k, Rect::new(at[c].0, cy, at[c].1, ch));
                 }
             }

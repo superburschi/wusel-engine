@@ -133,6 +133,8 @@ pub enum Action {
     RelationColours,
     /// The page that shows what is made of what.
     Chains,
+    /// The page that compares everybody in the match.
+    Standing,
     // match
     Select,
     SelectMore,
@@ -349,6 +351,7 @@ const PANELS: &[Row] = &[
     (Action::SwitchLook, "switch_look", "Other graphics, and back", Use::Press),
     (Action::RelationColours, "relation_colours", "Friend and enemy colours", Use::Press),
     (Action::Chains, "chains", "Production chains", Use::Press),
+    (Action::Standing, "standing", "Statistics of the match", Use::Press),
     (Action::Messages, "messages", "Messages", Use::Press),
     (Action::LastMessage, "last_message", "Go to the last message", Use::Press),
     (Action::GoHome, "go_home", "Go to the first building", Use::Press),
