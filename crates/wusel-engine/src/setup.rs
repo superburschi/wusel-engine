@@ -275,9 +275,9 @@ pub fn state() -> Installing {
     }
 }
 
-/// Whether it is in the start menu and on the desktop, or would be put there: only in the menu.
+/// Whether it is in the start menu and on the desktop, or would be put there: in both.
 fn entries(there: Option<&Installed>) -> (bool, bool) {
-    there.map_or((true, false), |t| (t.in_menu, t.on_desktop))
+    there.map_or((true, cfg!(windows)), |t| (t.in_menu, t.on_desktop))
 }
 
 /// `--to <folder>`
