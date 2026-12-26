@@ -68,6 +68,9 @@ impl Step {
     }
 }
 
+/// Those on strike walk like this with their signs. Who stands shows the first picture of it.
+const WITH_A_SIGN: &str = "C_STRIKE2";
+
 /// Is this movement a way of walking? Nobody does it on the spot.
 pub(crate) fn walks(movement: u16) -> bool {
     static WALKS: OnceLock<Vec<bool>> = OnceLock::new();
@@ -75,7 +78,7 @@ pub(crate) fn walks(movement: u16) -> bool {
         let mut walks = Vec::new();
         for (at, name) in MOVEMENTS.iter().filter_map(|(at, name)| Some((usize::try_from(*at).ok()?, name))) {
             walks.resize(walks.len().max(at + 1), false);
-            walks[at] |= name.contains("_WALK");
+            walks[at] |= name.contains("_WALK") || *name == WITH_A_SIGN;
         }
         walks
     });
@@ -137,10 +140,10 @@ mod tests {
     #[test]
     fn walking_is_known_by_its_name() {
         let named = |n: &str| MOVEMENTS.iter().find(|m| m.1 == n).unwrap().0 as u16;
-        for n in ["S_WALK", "S_WALK_GLOWSTEEL", "C_WALK", "SME_WALK_GOLDORE"] {
+        for n in ["S_WALK", "S_WALK_GLOWSTEEL", "C_WALK", "SME_WALK_GOLDORE", "C_STRIKE2"] {
             assert!(walks(named(n)), "{n}");
         }
-        for n in ["S_WORK", "S_COOL_STEEL", "S_PICKUP_COAL", "C_IDLE1"] {
+        for n in ["S_WORK", "S_COOL_STEEL", "S_PICKUP_COAL", "C_IDLE1", "C_STRIKE1"] {
             assert!(!walks(named(n)), "{n}");
         }
         assert!(!walks(0) && !walks(u16::MAX));

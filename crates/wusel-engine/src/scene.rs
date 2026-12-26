@@ -2111,14 +2111,18 @@ impl Scene {
                         let own = g.rules().frames(e.tribe, i32::from(s.anim), i32::from(s.dir)).max(1) as usize;
                         disguise::in_the_middle(age % own, own, frames)
                     } else if anim_job {
-                        step.map_or(age % frames, |step| step.picture(age, frames))
+                        // (a sign for the strike is raised once, and stays up)
+                        let own = if s.strike { age.min(frames - 1) } else { age % frames };
+                        step.map_or(own, |step| step.picture(age, frames))
                     } else {
                         0
                     };
                     let at = work::place(g, e, s, tick_f);
                     let order = (e.pos.y as u32 * 4 + 1, e.pos.x as u32);
                     if let Some(people) = whose.get(colour) {
-                        let m = guise::moment(tick_f, anim_start, frames, moving, anim_job, step.is_some_and(work::Step::puts_down));
+                        // (Settlers III has a movement for those without a bed)
+                        let works = anim_job || s.strike;
+                        let m = guise::moment(tick_f, anim_start, frames, moving, works, step.is_some_and(work::Step::puts_down));
                         let pose = wusel_looks::s3_for_s4::pose(stype, anim, carrying, people, m);
                         let spot = Spot { at, order, tint, color: colour.saturating_sub(1) };
                         let mut draws = Vec::new();

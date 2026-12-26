@@ -732,6 +732,7 @@
  "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "加载页面只在知道进度时才显示进度条，不再显示一直空着的进度条",
  "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "报告写入文件后，可以用按钮在文件夹中显示它、复制它的路径，并打开 GitHub 上可以提交它的页面",
  "Settlers IV: a chosen building site has the frame round it, as a finished building has and as in the original, from the moment it is marked out.": "《工人物语4》：选中的工地从划定地基起就会显示选择框，与建成的建筑及原版一致。",
+ "Settlers IV: settlers on strike raise their sign once and stand still with it, as in the original. They walked on the spot all the time.": "《工人物语4》：罢工的居民举起牌子后会站着不动，与原版一致。以前他们会一直原地踏步。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

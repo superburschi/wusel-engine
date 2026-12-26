@@ -201,7 +201,8 @@ impl S4Look {
                     _ => "C_STRIKE2",
                 };
                 let frames = self.animation(self.tribe, idle, dir)?;
-                (frames, once(frames, done))
+                // (the last one is walking with the sign: whoever stands shows its first picture)
+                (frames, if what.action == Action::HomelessIdle { 0 } else { once(frames, done) })
             }
             Action::Action1 | Action::Action2 | Action::Action3 => {
                 let Some(w) = work_of(what.kind, what.action, what.good) else {
