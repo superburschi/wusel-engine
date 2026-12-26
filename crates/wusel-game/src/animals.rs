@@ -919,24 +919,24 @@ impl Game {
     }
 
     /// Fish migration of the world-time cursor (step 2): one unit moves from
-    /// a fish cell to a neighbouring water cell that already holds fish. The
-    /// neighbour is chosen without a random draw (open question 1):
-    /// direction `(cell + tick) mod 6`.
-    pub(crate) fn migrate_fish(&mut self, i: usize) {
+    /// a fish cell to a neighbouring cell of the sea (no river) that already
+    /// holds fish, chosen by chance. (A mistake of the original is not made
+    /// again: a sixteenth fish in a cell makes all of them disappear there.
+    /// Here a cell with 15 is full.)
+    pub fn migrate_fish(&mut self, i: usize) {
         let r = self.world.resource[i];
         if r >> 4 != 0 || r & 15 == 0 {
             return;
         }
         let p = self.world.pos(i);
-        let d = ((i as u32).wrapping_add(self.tick) % 6) as usize;
-        let c = p.offset(DIRS[d].0, DIRS[d].1);
+        let (dx, dy) = DIRS[(self.rng.next() & 0xFF) as usize % 6];
+        let c = p.offset(dx, dy);
         if !self.world.inside(c) {
             return;
         }
         let j = self.world.idx(c);
         let q = self.world.resource[j];
-        let fam = self.world.ground[j] >> 4;
-        if (fam == 0 || fam == 6) && q >> 4 == 0 && q & 15 > 0 && q & 15 < 15 {
+        if self.world.ground[j] <= 8 && q >> 4 == 0 && q & 15 > 0 && q & 15 < 15 {
             self.world.resource[i] = r - 1;
             self.world.resource[j] = q + 1;
         }

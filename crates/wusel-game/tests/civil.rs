@@ -315,6 +315,32 @@ fn fish_migration_keeps_the_total() {
     }
 }
 
+#[test]
+fn fish_move_by_chance_and_stay_in_the_sea() {
+    let Some(mut g) = game(ROMAN) else { return };
+    let all = |g: &Game, c: Pos, is: &dyn Fn(u8) -> bool| DIRS.iter().all(|&(x, y)| g.world.inside(c.offset(x, y)) && is(g.world.ground[g.world.idx(c.offset(x, y))]));
+    let at = (0..g.world.cells() as usize).map(|i| g.world.pos(i)).find(|&c| g.world.ground[g.world.idx(c)] < 8 && all(&g, c, &|g| g < 8)).expect("sea");
+    let around: Vec<usize> = DIRS.iter().map(|&(x, y)| g.world.idx(at.offset(x, y))).collect();
+    let middle = g.world.idx(at);
+    // (always the same tick: only chance tells where one goes)
+    let goes = |g: &mut Game, there: u8| {
+        around.iter().for_each(|&i| g.world.resource[i] = there);
+        g.world.resource[middle] = 5;
+        g.migrate_fish(middle);
+        assert_eq!(around.iter().chain([&middle]).map(|&i| u32::from(g.world.resource[i])).sum::<u32>(), 5 + 6 * u32::from(there));
+        around.iter().position(|&i| g.world.resource[i] != there)
+    };
+    let seen: std::collections::BTreeSet<_> = (0..200).map(|_| goes(&mut g, 1)).collect();
+    assert_eq!(seen, (0..6).map(Some).collect(), "to every side");
+    // nobody goes where no fish are, nor where there is no room
+    assert!((0..50).all(|_| goes(&mut g, 0).is_none()));
+    assert!((0..50).all(|_| goes(&mut g, 15).is_none()));
+    // nor up a river
+    let river = around[0];
+    g.world.ground[river] = 0x60;
+    assert!((0..200).all(|_| goes(&mut g, 1) != Some(0)));
+}
+
 // ------------------------------------------------------------- specialists
 
 /// While he works (movements that begin with `trade`, walking apart), he looks to `side`.
