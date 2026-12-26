@@ -30,6 +30,7 @@ pub mod critters;
 pub mod cursor;
 mod debug_view;
 mod desktop;
+mod desk_window;
 pub mod dates;
 pub mod look;
 pub mod game_flow;
@@ -313,12 +314,16 @@ fn apply_display(r: &Running, fullscreen: Option<bool>) {
     if !r.growing.get() {
         r.window.set_resizable(options::on("resizable_window"));
     }
+    let screen = options::value("screen");
+    if r.screen.replace(screen) != screen {
+        desk_window::change_screen(&r.window);
+    }
 }
 
 /// Fullscreen, or a window. The first time that is a maximized one, unless somebody wants it in a
 /// size; after that the system knows how large it was.
 fn fill_screen(r: &Running, on: bool) {
-    r.window.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
+    r.window.set_fullscreen(on.then(|| desk_window::whole(&r.window)));
     if !on && r.maximize.take() {
         r.window.set_resizable(true);
         r.window.set_maximized(true);
@@ -1051,6 +1056,10 @@ pub struct Running {
     pointer_hidden: bool,
     /// It stands still while the map is dragged.
     hold: hold::Hold,
+    /// What the player wants of the window beside others.
+    desk: desk_window::Desk,
+    /// The screen it was put on, a value of the option `screen`.
+    screen: std::cell::Cell<i32>,
     /// The on-screen keyboard is requested (a text field has the focus).
     pub ime: bool,
     /// Cut-scenes playing over the menu or before the game.
@@ -1130,7 +1139,9 @@ impl App {
         // (a setup is a window of its own among the others)
         let small = setup::wanted() && !self.args.sized;
         let maximized = !self.args.sized && !small && !cfg!(target_os = "android");
-        let screen = el.primary_monitor().or_else(|| el.available_monitors().next());
+        let all = desk_window::screens(el.available_monitors());
+        let own = desk_window::chosen(&all).filter(|_| !cfg!(target_os = "android"));
+        let screen = own.clone().or_else(|| el.primary_monitor()).or_else(|| all.first().cloned());
         if small {
             let k = screen.as_ref().map_or(1.0, |s| s.scale_factor());
             self.args.size = ((SETUP.0 * k) as u32, (SETUP.1 * k) as u32);
@@ -1142,9 +1153,14 @@ impl App {
         {
             self.args.size = fitting(self.args.size, screen.size());
         }
+        let mut attributes = own_attributes();
+        if let Some(own) = &own {
+            let size = winit::dpi::PhysicalSize::new(self.args.size.0, self.args.size.1);
+            attributes = attributes.with_position(desk_window::middle(own, size));
+        }
         let window = Arc::new(
             el.create_window(
-                own_attributes()
+                attributes
                     .with_title("Wusel Engine")
                     .with_inner_size(winit::dpi::PhysicalSize::new(
                         self.args.size.0,
@@ -1154,7 +1170,7 @@ impl App {
                     .with_fullscreen(
                         self.args
                             .fullscreen
-                            .then_some(winit::window::Fullscreen::Borderless(None)),
+                            .then(|| winit::window::Fullscreen::Borderless(own.clone())),
                     )
                     .with_resizable(options::on("resizable_window") || maximized || small || cfg!(target_os = "android"))
                     // the platform may keep the window hidden at first
@@ -1294,6 +1310,8 @@ impl App {
             paused_by_suspend: false,
             pointer_hidden: false,
             hold: hold::Hold::default(),
+            desk: Default::default(),
+            screen: options::value("screen").into(),
             ime: false,
             entering: Default::default(),
             video: None,
@@ -1919,6 +1937,9 @@ impl ApplicationHandler for App {
         }
         if let Some(there) = self.run.as_mut().and_then(hold::push) {
             self.pointer_at(el, there);
+        }
+        if let Some(r) = self.run.as_mut() {
+            desk_window::look(r);
         }
         // a tap on a text field: the keyboard comes up right away
         if let Some(r) = self.run.as_mut() {

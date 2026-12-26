@@ -190,6 +190,24 @@ pub const OPTIONS: &[Opt] = &[
     ),
     personal("resizable_window", C::Display, ALL, Kind::Switch, [0, 1, 1]),
     personal("fullscreen_key", C::Display, ALL, Kind::Switch, [1, 1, 1]),
+    // (from left to right; only those that are there are offered)
+    personal(
+        "screen",
+        C::Display,
+        ALL,
+        Kind::Choice(&[
+            ("system", "opt-screen-system"),
+            ("1", "opt-screen-1"),
+            ("2", "opt-screen-2"),
+            ("3", "opt-screen-3"),
+            ("4", "opt-screen-4"),
+        ]),
+        [0, 0, 0],
+    ),
+    // (free while the match is paused, and in the menus)
+    personal("keep_pointer", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
+    // (never a match with others)
+    personal("pause_away", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     personal(
         "hd_graphics",
         C::Display,

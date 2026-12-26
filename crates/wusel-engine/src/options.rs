@@ -74,6 +74,10 @@ pub fn offered(o: &Opt) -> bool {
         "menus_tidy" | "menus_drawn" => value("menu") == 0,
         // these looks have no evening
         "menu_hour" => !(0..=3).contains(&value("menu")),
+        // (a Mac has nothing to keep a pointer in a window)
+        "keep_pointer" => !cfg!(any(target_os = "android", target_os = "macos")),
+        "pause_away" => !cfg!(target_os = "android"),
+        "screen" => !cfg!(target_os = "android") && crate::desk_window::sizes().len() > 1,
         "fullscreen" | "resizable_window" | "fullscreen_key" | "controller" | "split_screen" => !cfg!(target_os = "android"),
         _ => true,
     }
@@ -83,6 +87,7 @@ pub fn offered(o: &Opt) -> bool {
 pub fn choices(o: &Opt) -> usize {
     match (o.kind, o.key) {
         (Kind::Choice(_), "pointer") if crate::hd::folder().is_none() => 3,
+        (Kind::Choice(words), "screen") => words.len().min(1 + crate::desk_window::sizes().len()),
         (Kind::Choice(words), _) => words.len(),
         _ => 0,
     }
@@ -102,6 +107,10 @@ pub fn label(o: &Opt, v: i32) -> String {
     let v = there(o, o.clean(v));
     match o.kind {
         Kind::Switch => tr!(if v != 0 { "sp-on" } else { "sp-off" }),
+        Kind::Choice(words) if o.key == "screen" && v > 0 => {
+            let size = crate::desk_window::sizes().get(v as usize - 1).map(|(w, h)| format!(" ({w} × {h})"));
+            tr!(words[v as usize].1) + &size.unwrap_or_default()
+        }
         Kind::Choice(words) => tr!(words[v as usize].1),
         Kind::Volume => format!("{} %", v * 10),
         Kind::Language => language(v).1.to_string(),

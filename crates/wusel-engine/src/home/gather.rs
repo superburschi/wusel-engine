@@ -190,6 +190,11 @@ pub fn options() -> Vec<Opt> {
         games: o.games.iter().filter_map(|g| game_of(tag_of(*g))).collect(),
         kind: match o.kind {
             Kind::Switch => OptKind::Switch,
+            // (which of them it is tells its size)
+            Kind::Choice(words) if o.key == "screen" => {
+                let named = |(v, w): (usize, &wusel_options::Word)| Named::is(w.0, &options::label(o, v as i32));
+                OptKind::Choice(words[..options::choices(o)].iter().enumerate().map(named).collect())
+            }
             Kind::Choice(words) => OptKind::Choice(words[..options::choices(o)].iter().map(|w| Named::key(w.0, w.1)).collect()),
             Kind::Language => OptKind::Choice(settings::LANGUAGES.iter().map(|l| Named::is(l.1, l.1)).collect()),
             Kind::Volume => OptKind::Amount { from: 0, to: 100, step: 10, unit: "%".into() },
