@@ -1,9 +1,8 @@
 name: Release
 
-# Every push to main is a release for every platform: the GitHub release
-# (the standalone game: LAN and direct-IP multiplayer, its own updater) and the
-# same version on warpzone.gg (the game with the Warpzone layer, installed and
-# updated by the Warpzone launcher).
+# Every push to main is a release for every platform: the GitHub release (which
+# keeps itself up to date) and the same program on warpzone.gg (installed and
+# updated by Warpzone's launcher).
 #
 # A commit that is to go out next may be pushed to `candidate` while its tests still run: all
 # packages are built there, and nothing is published. When the same commit comes to main, they are
@@ -113,12 +112,13 @@ jobs:
           . "$HOME/.cargo/env"
           .github/scripts/set-version.sh "$V"
           export WUSEL_HISTORY=history.json
-          cargo build --release -p wusel-engine -p wusel-tool -p wusel-warpzone
+          cargo build --release -p wusel-tool -p wusel-warpzone
       - name: Package
         run: |
           d=wusel-engine-$V-linux-x86_64
           mkdir -p "$d"
-          cp target/release/wusel-engine "$d/"
+          # (one program for everybody; `wusel-engine` itself is the one without Warpzone)
+          cp target/release/wusel-engine-wz "$d/wusel-engine"
           cp LICENSE NOTICE.md packaging/README.txt "$d/"
           cp assets/fonts/LICENSE "$d/LICENSE-fonts"
           # (the same program: by this name it installs itself)
@@ -132,8 +132,9 @@ jobs:
           cp target/release/wusel-tool LICENSE NOTICE.md "$d/"
           cp packaging/tools.txt "$d/README.txt"
           tar -czf "$d.tar.gz" "$d"
-      - name: Package (Warpzone)
+      - name: Package (for Warpzone's launcher)
         run: |
+          # (the same program, with the library that switches between games without a pause)
           .github/scripts/fetch-libwarpzone.sh x86_64-linux-gnu
           d=wusel-engine-wz-$V-linux-x86_64
           mkdir -p "$d/licenses/libwarpzone"
@@ -204,8 +205,10 @@ jobs:
         run: |
           .github/scripts/set-version.sh "$V"
           export WUSEL_HISTORY=history.json
-          cargo build --release -p wusel-engine -p wusel-tool -p wusel-warpzone
-          python .github/scripts/stack.py target/release/{wusel-engine,wusel-tool,wusel-engine-wz}.exe
+          cargo build --release -p wusel-tool -p wusel-warpzone
+          # (one program for everybody; `wusel-engine` itself is the one without Warpzone)
+          mv target/release/wusel-engine-wz.exe target/release/wusel-engine.exe
+          python .github/scripts/stack.py target/release/{wusel-engine,wusel-tool}.exe
       - name: Package
         shell: pwsh
         run: |
@@ -235,13 +238,12 @@ jobs:
       - name: Fetch libwarpzone
         shell: bash
         run: .github/scripts/fetch-libwarpzone.sh x86_64-windows-gnu
-      - name: Package (Warpzone)
+      - name: Package (for Warpzone's launcher)
         shell: pwsh
         run: |
           $d = "wusel-engine-wz-$env:V-windows-x86_64"
           New-Item -ItemType Directory -Force "$d/licenses/libwarpzone" | Out-Null
-          Copy-Item target/release/wusel-engine-wz.exe "$d/wusel-engine.exe"
-          Copy-Item target/libwarpzone/warpzone.dll, LICENSE, NOTICE.md, README.md, warpzone/NOTICE-libwarpzone.md $d
+          Copy-Item target/release/wusel-engine.exe, target/libwarpzone/warpzone.dll, LICENSE, NOTICE.md, README.md, warpzone/NOTICE-libwarpzone.md $d
           Copy-Item target/libwarpzone/licenses/* "$d/licenses/libwarpzone/"
           Copy-Item assets/fonts/LICENSE "$d/LICENSE-fonts"
           Compress-Archive -Path $d -DestinationPath "$d.zip"
@@ -338,12 +340,12 @@ jobs:
         run: |
           .github/scripts/set-version.sh "$V"
           export WUSEL_HISTORY=history.json
-          cargo build --release -p wusel-engine
+          cargo build --release -p wusel-warpzone
       - name: Package (PortMaster layout)
         run: |
           p=stage/wuselengine
           mkdir -p "$p"
-          cp target/release/wusel-engine "$p/"
+          cp target/release/wusel-engine-wz "$p/wusel-engine"
           cp packaging/portmaster/port.json packaging/portmaster/README.md packaging/portmaster/gameinfo.xml packaging/portmaster/screenshot.png "$p/"
           cp LICENSE NOTICE.md "$p/"
           cp "packaging/portmaster/Wusel Engine.sh" stage/
