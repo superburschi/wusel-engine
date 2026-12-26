@@ -568,7 +568,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         "briefing" => journey::briefing(page, &mut parts, &within, theme),
         _ => None,
     };
-    let body = match &*page.kind {
+    let mut body = match &*page.kind {
         _ if roomy.is_some() => roomy.unwrap_or_default(),
         _ if quiet && &*page.kind != "free" => alone(page, &mut parts, room),
         // a table and all rules next to each other need more
@@ -581,6 +581,12 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         _ if is_held(room) => 10.0,
         _ => 16.0,
     };
+    // (what stands beside the name may fall below it: with the same distance as every other line)
+    if theme.same_frame
+        && let Some(n) = body.first_mut().filter(|n| matches!(n.kind, Kind::Row { turns: true }))
+    {
+        n.gap = Some(gap);
+    }
     let all = column(body).gap(gap).fill();
     let mut all = if theme.panels { all.plate(Plate::Panel) } else { all };
     if fills(page, room, theme) {
