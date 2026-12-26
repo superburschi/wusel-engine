@@ -290,7 +290,8 @@ fn no_gaps_at_any_zoom() {
         };
         let light = |p: &[u8], x: i32, y: i32| p[((y * width + x) * 4) as usize..][..3].iter().copied().max().unwrap();
         let once = seen(1.0);
-        for zoom in [1.1, 1.25, 1.5, 1.7, 2.0, 2.25, 2.4, 2.5, 3.0, 3.3, 3.5] {
+        // (beside a round number the screen's pixels come nearest to the border between two of the land)
+        for zoom in [1.1, 1.25, 1.5, 1.7, 2.0, 2.25, 2.4, 2.5, 2.501, 3.0, 3.001, 3.334, 3.5] {
             let now = seen(zoom);
             let foreign = |x: i32, y: i32| {
                 let of = |v: i32, i: usize| middle[i] + ((v - middle[i]) as f32 / zoom).floor() as i32;
