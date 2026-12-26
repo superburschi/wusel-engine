@@ -45,12 +45,14 @@ pub struct Function {
     alone: Option<&'static str>,
     /// Controller for strategy games; controller as a mouse.
     pads: [&'static str; 2],
+    /// Besides, in the games that need it for nothing else.
+    also: &'static str,
     /// It has no key, but a game whose original has one keeps that.
     kept: bool,
 }
 
 const fn f(id: &'static str, keys: &'static str, pad: &'static str, mouse: &'static str) -> Function {
-    Function { id, names: &[], keys, alone: None, pads: [pad, mouse], kept: false }
+    Function { id, names: &[], keys, alone: None, pads: [pad, mouse], also: "", kept: false }
 }
 
 impl Function {
@@ -60,6 +62,10 @@ impl Function {
 
     const fn named(self, names: &'static [&'static str]) -> Self {
         Self { names, ..self }
+    }
+
+    const fn also(self, keys: &'static str) -> Self {
+        Self { also: keys, ..self }
     }
 
     const fn kept(self) -> Self {
@@ -118,7 +124,8 @@ pub const TABLE: &[Function] = &[
         .named(&["match.s3_next_place", "match.s4_next_place"]),
     // the game
     f("match.game_menu", "F10", "PadMenu", "PadMenu"),
-    f("match.settings", "Shift+F12", "", "").named(&["match.s2_settings", "match.s3_settings", "match.s4_settings"]),
+    // (they stand in the game menu, and whoever wants a key for them gives it one)
+    f("match.settings", "", "", "").named(&["match.s2_settings", "match.s3_settings", "match.s4_settings"]),
     f("match.help", "F1", "PadRightTrigger+PadLeftStick", "PadNorth+PadLeftTrigger")
         .named(&["match.s2_keyboard", "match.s3_help", "match.s4_manual", "match.wl_help"]),
     f("match.chains", "Shift+F1", "", ""),
@@ -132,7 +139,7 @@ pub const TABLE: &[Function] = &[
     f("match.skip_minute", "F9, F12", "PadRightTrigger+PadMenu", "PadNorth+PadRightTrigger")
         .named(&["match.s2_skip_minute", "match.s3_skip_minute", "match.s4_skip_minute", "match.wl_skip_minute"]),
     f("global.fullscreen", "F11, Alt+Enter", "", "PadView"),
-    f("global.screenshot", "PrintScreen, Ctrl+F12", "", ""),
+    f("global.screenshot", "PrintScreen, Ctrl+F10, Ctrl+F12", "", ""),
     f("global.report", REPORT, "", ""),
     // together
     f("match.chat", "Enter, NumpadEnter", "", ""),
@@ -140,7 +147,8 @@ pub const TABLE: &[Function] = &[
     f("match.ping", "'j'", "PadLeftStick", "PadLeftStick"),
     f("match.ping_attack", "Ctrl+'j'", "PadLeftTrigger+PadLeftStick", "PadNorth+PadLeftStick"),
     f("match.ping_defend", "Shift+'j'", "PadLeftTrigger+PadRightStick", "PadNorth+PadRightStick"),
-    f("match.last_message", "'l'", "PadUp", "PadNorth+PadDown").named(&["match.last_message", "match.wl_news_place"]),
+    f("match.last_message", "'l'", "PadUp", "PadNorth+PadDown").named(&["match.last_message", "match.wl_news_place"])
+        .also("Space"),
     f("match.messages", "'n'", "PadLeft", ""),
     f("match.players", "F6", "", "").named(&["match.s4_players", "match.wl_players"]),
     f("match.statistics", "F8", "PadLeftTrigger+PadView", ""),
@@ -321,7 +329,7 @@ fn same(b: &mut Bindings, original: &Bindings, actions: &Actions, off: &dyn Fn(&
     // the original's keys, where they are free (a minute cannot be taken back: the key for it
     // does nothing else, not even where nobody can skip one)
     let minute = of("match.skip_minute").map_or_else(Vec::new, |f| read(f.keys));
-    for (context, action) in set {
+    for &(context, action) in &set {
         let mut chords = b.chords(context, action).to_vec();
         if chords.iter().any(is_key) || kept.contains(&(context, action)) {
             let written = |c: &Chord| c.label(&labels, PadKind::default());
@@ -331,6 +339,14 @@ fn same(b: &mut Bindings, original: &Bindings, actions: &Actions, off: &dyn Fn(&
                 }
             }
             b.set(context, action, &chords);
+        }
+    }
+    // and what is free now
+    for i in here().filter(|i| b.profile().extras && set.contains(&(i.context, i.action))).collect::<Vec<_>>() {
+        for c in of(&i.id).map_or_else(Vec::new, |f| read(f.also)) {
+            if b.chords(i.context, i.action).iter().any(is_key) && b.clashes(i.context, i.action, c, &labels).is_empty() {
+                b.add(i.context, i.action, c);
+            }
         }
     }
 }
@@ -369,7 +385,7 @@ mod tests {
     fn every_line_can_be_read_and_has_its_own_name() {
         let mut names = std::collections::BTreeSet::new();
         for f in TABLE {
-            for list in [f.keys, f.alone.unwrap_or(""), f.pads[0], f.pads[1]] {
+            for list in [f.keys, f.also, f.alone.unwrap_or(""), f.pads[0], f.pads[1]] {
                 assert!(list.is_empty() || Chord::parse_list(list).is_some_and(|c| !c.is_empty()), "{}: {list}", f.id);
             }
             assert!(names.insert(f.id), "{} twice", f.id);

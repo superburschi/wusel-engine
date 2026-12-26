@@ -45,6 +45,8 @@ const LATE: &[(&str, &str)] = &[
     ("menu.extra", "F6"),
     ("match.s3_panel_medium", "Ctrl+F2"),
     ("match.s3_panel_large", "Ctrl+F3"),
+    ("match.last_message", "Space"),
+    ("global.screenshot", "Ctrl+F10"),
 ];
 
 /// An action with the keys that the player has given it.
@@ -401,7 +403,7 @@ mod tests {
     #[test]
     fn late_keys_are_somebodys() {
         for (id, keys) in LATE {
-            assert!(id.starts_with("match.s") || Actions::new().by_id(id).is_some(), "{id}");
+            assert!(alike::of(id).is_some() || Actions::new().by_id(id).is_some(), "{id}");
             assert!(Chord::parse_list(keys).is_some_and(|k| !k.is_empty()), "{id}: {keys}");
         }
     }

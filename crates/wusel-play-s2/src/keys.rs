@@ -118,7 +118,7 @@ const TABLE: &[Line] = {
         (O(Own::Music), "F10", "", None, "", ""),
         (O(Own::Quit), "Alt+'q'", "", None, "", ""),
         (O(Own::Bar), "", "", None, "PadMenu", ""),
-        (O(Own::Settings), "", "Shift+F12", None, "", ""),
+        (O(Own::Settings), "", "", None, "", ""),
         // (F9 opens a file in the original, and F12 its menu: with the keys of the original this has
         // another one, with those of all games it is on both)
         (O(Own::SkipMinute), "", "Ctrl+F12", None, "", ""),

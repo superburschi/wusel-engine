@@ -766,5 +766,8 @@
  "Windows: whoever has installed the game without an icon on the desktop is asked once at the start whether to put one there": "Windows：如果安装游戏时没有桌面图标，启动时会询问一次是否要放一个",
  "F2 reports a mistake from everywhere: in the menus, in a match and while one loads (Ctrl+F11 still does); a page's main button is on F6 instead": "F2 可在任何地方报告错误：菜单中、对局中以及加载时（Ctrl+F11 仍然有效）；页面的主按钮改为 F6",
  "Settlers III: Ctrl+F1, Ctrl+F2 and Ctrl+F3 choose the small, medium and large panel; with the original's keys it is F1 to F3 as before": "Settlers III：Ctrl+F1、Ctrl+F2 和 Ctrl+F3 选择小、中、大面板；使用原版按键时仍为 F1 至 F3",
- "Whoever has given one of these keys to something else keeps it there": "如果你已把其中某个按键用于其他功能，则保持不变"
+ "Whoever has given one of these keys to something else keeps it there": "如果你已把其中某个按键用于其他功能，则保持不变",
+ "Settlers III: the space bar goes to the last message, as in Settlers IV": "Settlers III：空格键跳到最近一条消息，与 Settlers IV 相同",
+ "A screenshot is on Ctrl+F10, too: beside F12, a slip cost a minute of the match": "也可用 Ctrl+F10 截图：在 F12 旁边按错会让对局快进一分钟",
+ "The settings during a match have no key any more (it was Shift+F12): they are in the game menu, and Controls can give them one": "对局中的设置不再有按键（原为 Shift+F12）：可在游戏菜单中打开，也可在“操作”中自行指定按键"
 }

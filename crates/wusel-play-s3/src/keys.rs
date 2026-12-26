@@ -162,7 +162,7 @@ const TABLE: &[Line] = {
         (A(TeamChat), "F6", "Shift+Enter", None, "", ""),
         (A(QuickSave), "", "Ctrl+'s'", None, "", ""),
         (O(Own::SkipMinute), "F9", "F12", None, "PadRightTrigger+PadMenu", ""),
-        (O(Own::Settings), "", "Shift+F12", None, "", ""),
+        (O(Own::Settings), "", "", None, "", ""),
         (O(Own::Help), "", "Ctrl+F1", None, "PadRightTrigger+PadLeftStick", ""),
         (O(Own::Panel(0)), "F1", "", None, "", ""),
         (O(Own::Panel(1)), "F2", "", None, "", ""),
@@ -393,6 +393,18 @@ mod tests {
             for key in [Key::F9, Key::F12] {
                 let does = keys.bindings(PadStyle::Strategy, true, false).find(Context::Match, &[Input::Key(key)], Mods::NONE, &[]);
                 assert_eq!(does.iter().map(|f| f.0).collect::<Vec<_>>(), [keys.action(Own::SkipMinute)], "{key:?} {:?}", keys.layout);
+            }
+        }
+    }
+
+    /// As in Settlers IV, where the original has it: to the last message.
+    #[test]
+    fn space_goes_to_the_last_message() {
+        use wusel_input::{chord::Input, key::{Key, Mods}};
+        for keys in all().into_iter().filter(|k| k.layout.same) {
+            for (alone, action) in [(false, Action::LastMessage), (true, Action::Select)] {
+                let does = keys.bindings(PadStyle::Strategy, true, alone).find(Context::Match, &[Input::Key(Key::Space)], Mods::NONE, &[]);
+                assert_eq!(does.iter().map(|f| f.0).collect::<Vec<_>>(), [action], "{alone} {:?}", keys.layout);
             }
         }
     }
