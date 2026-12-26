@@ -483,12 +483,12 @@ fn open_old(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
     let track = film.sound.zip(audio.device_rate());
     let (atx, arx) = sync_channel::<Vec<f32>>(64);
     let stream = track.and_then(|_| audio.play_stream(arx));
+    let mut to_device = track.filter(|_| stream.is_some()).map(|(s, rate)| (s.channels, Resampler::new(s.rate, rate)));
     let (tx, rx) = sync_channel::<Picture>(6);
     let name = path.display().to_string();
     std::thread::Builder::new()
         .name("video".into())
         .spawn(move || {
-            let mut to_device = track.filter(|_| stream.is_some()).map(|(s, rate)| (s.channels, Resampler::new(s.rate, rate)));
             let mut pcm = Vec::new();
             loop {
                 pcm.clear();
@@ -502,8 +502,12 @@ fn open_old(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
                     }
                 }
                 match picture {
-                    Ok(Some(p)) if tx.send(p).is_ok() => {}
-                    Ok(_) => return,
+                    Ok(Some(p)) => {
+                        if tx.send(p).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(None) => return,
                     Err(e) => return log::warn!("video {name}: {e:#}"),
                 }
             }
