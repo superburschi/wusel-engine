@@ -231,7 +231,7 @@ impl Look {
         let badge = all.iter().map(|i| about(&i.badge, 28.0) + 8.0).fold(46.0, f32::max);
         let pictures = all.iter().any(|i| i.pic.is_some());
         let (mut below, mut lines, mut noted) = (false, 1.0f32, false);
-        for i in all {
+        for i in all.iter() {
             let taken = 90.0
                 + if i.badge.is_empty() { 0.0 } else { badge + 16.0 }
                 + if pictures { 100.0 } else { 0.0 }
@@ -241,7 +241,7 @@ impl Look {
             let name = about(&i.name, 28.0);
             below |= cells == 0.0 && !i.note.is_empty() && name + about(&i.note, 25.0) + 16.0 > wide - taken;
             noted |= !i.note.is_empty();
-            if name > wide - taken {
+            if cells == 0.0 && name > wide - taken {
                 lines = 2.0;
             }
         }
@@ -261,7 +261,7 @@ fn line(i: &Item, chosen: bool, look: Look, columns: &[Head]) -> Node {
     } else if look.pictures {
         kids.push(space().width(Len::Units(84.0)).height(Len::Fit).spare());
     }
-    let mut names = vec![label(&i.name).lines(2)];
+    let mut names = vec![if columns.is_empty() { label(&i.name).lines(2) } else { label(&i.name).brief() }];
     if look.below && !i.note.is_empty() {
         names.push(note(&i.note));
     }

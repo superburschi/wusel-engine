@@ -911,8 +911,11 @@ impl<'a> Maker<'a> {
                     let mut pic = *pic;
                     if right_here && !quiet && self.page.is_steady() {
                         let (pic, pictured) = (pic.map(|x| mounted(x, cut)), self.page.is_pictured());
-                        let make = Box::new(move |h| steady_story(p.slot, title, text, pic, pictured, (w, h)));
-                        right.push(Piece { slot: p.slot, body: Some(&p.body), make, least: 190.0, grows: 2.0, rank: 0, most: f32::MAX });
+                        let finger = self.room.finger;
+                        // (its window has room at least)
+                        let least = 190.0f32.max(2.0 * finger + 6.0);
+                        let make = Box::new(move |h| steady_story(p.slot, title, text, pic, pictured, (w, h), finger));
+                        right.push(Piece { slot: p.slot, body: Some(&p.body), make, least, grows: 2.0, rank: 0, most: f32::MAX });
                         continue;
                     }
                     if let (Some(x), true) = (pic, quiet) {

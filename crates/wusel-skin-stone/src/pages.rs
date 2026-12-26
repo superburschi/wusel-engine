@@ -279,7 +279,8 @@ fn line(i: &Item, chosen: bool, marks: bool, pics: bool, turns: bool, columns: &
     } else if pics {
         kids.push(space().width(Len::Units(THUMB.0)).height(Len::Units(THUMB.1)).spare());
     }
-    kids.push(label(&i.name).lines(if turns { 2 } else { 1 }).wide());
+    let name = label(&i.name).lines(if turns { 2 } else { 1 }).wide();
+    kids.push(if columns.is_empty() { name } else { name.brief() });
     if let Some(p) = i.progress {
         kids.push(progress(p).width(Len::Units(150.0)).spare());
     }
@@ -543,16 +544,18 @@ impl Build<'_> {
         let place = |w: f32, h: f32| pic.map_or_else(space, |p| land(p, badge, w, h));
         let pictured = self.page.is_pictured();
         let words = |lines: Node| column(vec![lines, rich(text)]).gap(8.0);
-        let left = (high - 96.0 - 190.0).min(self.h * 0.26).min(280.0);
-        if left < 110.0 && pictured {
+        // a title of two lines, a window for the text, what is around them
+        let left = (high - 92.0 - 2.0 * self.finger.max(64.0) - 76.0).min(self.h * 0.26).min(280.0);
+        if left < if pictured { 110.0 } else { 0.0 } {
             // low: the words beside the picture, or below it where that is not wide either
-            if wide > 520.0 && high > 200.0 {
+            if pictured && wide > 520.0 && high > 200.0 {
                 let words = scroll(own, words(head(title).lines(2)).pad(4.0, 2.0)).width(Len::Fill(1.0)).tall();
                 let pic = place(1.0, 100.0).width(Len::Units((wide - 52.0) * 0.44)).tall();
                 return column(vec![row(vec![pic, words]).gap(12.0).align(Align::Stretch, Align::Start).fill()]).plate(Plate::Panel).pad(-6.0, -4.0);
             }
             let h = (high * 0.4).max(90.0);
-            let all = column(vec![place(100.0, h).wide().height(Len::Units(h)), words(head(title).lines(2).steady())]).gap(8.0).pad(6.0, 4.0);
+            let pic = pictured.then(|| place(100.0, h).wide().height(Len::Units(h)));
+            let all = column(pic.into_iter().chain([words(head(title).lines(2).steady())]).collect()).gap(8.0).pad(6.0, 4.0);
             return column(vec![scroll(own, all).tall()]).plate(Plate::Panel).pad(-6.0, -4.0);
         }
         let words = column(vec![head(title).lines(2).steady(), scroll(own, rich(text))]).gap(8.0).pad(16.0, 8.0).fill();

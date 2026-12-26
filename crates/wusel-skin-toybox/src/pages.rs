@@ -249,7 +249,8 @@ fn line(i: &Item, chosen: bool, marks: bool, turns: bool, columns: &[Head]) -> N
     if let Some(p) = i.pic {
         kids.push(if i.map { framed(p, 84.0, 52.0).fitted(Fit::Land) } else { framed(p, 74.0, 46.0) }.spare());
     }
-    kids.push(label(&i.name).lines(if turns { 2 } else { 1 }).wide());
+    let name = label(&i.name).lines(if turns { 2 } else { 1 }).wide();
+    kids.push(if columns.is_empty() { name } else { name.brief() });
     if let Some(p) = i.progress {
         kids.push(progress(p).width(Len::Units(150.0)).spare());
     }
@@ -469,10 +470,12 @@ impl Build<'_> {
         let how = if ["maps", "library", "plans"].contains(&&*self.page.kind) { Fit::Land } else { Fit::Cover };
         let place = |h: f32| pic.map_or_else(space, |p| framed(p, 100.0, h).fitted(how)).wide().height(Len::Units(h));
         let pictured = self.page.is_pictured();
-        let left = (high - 96.0 - 200.0).min(self.h * 0.26).min(280.0);
+        // a title of two lines, a window for the text, what is around them
+        let left = (high - 92.0 - 2.0 * self.finger.max(64.0) - 76.0).min(self.h * 0.26).min(280.0);
         let name = head(title).lines(2).steady();
-        if left < 110.0 && pictured {
-            let all = column(vec![place((high * 0.4).max(90.0)), name, rich(text)]).gap(8.0).pad(8.0, 4.0);
+        if left < if pictured { 110.0 } else { 0.0 } {
+            let pic = pictured.then(|| place((high * 0.4).max(90.0)));
+            let all = column(pic.into_iter().chain([name, rich(text)]).collect()).gap(8.0).pad(8.0, 4.0);
             return column(vec![scroll(own, all).tall()]).plate(Plate::Card);
         }
         let words = column(vec![name, scroll(own, rich(text))]).gap(8.0).pad(14.0, 6.0).fill();

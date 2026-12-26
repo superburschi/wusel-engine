@@ -649,7 +649,7 @@ impl Build<'_> {
 
     /// Little room: the middle, the button of the page, and one for the rest.
     fn tight(&self, middle: Vec<&Part>, mut rest: Rest) -> Node {
-        let middle: Vec<Part> = middle.into_iter().map(|p| p.within(self.inner() - 60.0)).collect();
+        let middle: Vec<Part> = middle.into_iter().map(|p| p.within(if self.tiny() { 0.0 } else { self.inner() - 60.0 })).collect();
         let middle: Vec<&Part> = middle.iter().collect();
         rest.0.retain(|p| !p.opens_itself());
         let mut kids = Vec::new();

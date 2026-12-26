@@ -698,16 +698,25 @@ pub fn story(slot: &str, title: &str, text: &str, pic: Option<Node>, all: bool, 
 
 /// Beside a list: whoever goes from one to the next finds everything where it was, and only what
 /// there is to read moves. `pictured`: some of them have a picture, so the others leave its place.
-pub fn steady_story(slot: &str, title: &str, text: &str, pic: Option<Node>, pictured: bool, (w, h): (f32, f32)) -> Node {
+pub fn steady_story(slot: &str, title: &str, text: &str, pic: Option<Node>, pictured: bool, (w, h): (f32, f32), finger: f32) -> Node {
+    // (a window is at least so high)
+    let window = 2.0 * finger.max(64.0);
     let left = h - 107.0;
-    let high = (w * 0.5).min(left * 0.48);
+    let high = (w * 0.5).min(left * 0.48).min(left - window - 14.0);
+    let own = id(slot).at(id(title).0 as usize);
+    let name = column(vec![head(title).lines(2)]).pad(INSET, 0.0).height(Len::Units(96.0));
+    let words = rich(text.trim()).pad(INSET, 0.0);
+    if high < if pictured { 100.0 } else { 0.0 } {
+        // little room: all of it moves together
+        let pic = pictured.then(|| pic.unwrap_or_else(space).wide().height(Len::Units((h * 0.5).min(w * 0.5).max(90.0))));
+        let all = column(pic.into_iter().chain([name, words]).collect()).gap(8.0);
+        return column(vec![scroll(own, all).tall()]).wide().height(Len::Units(h - 2.0));
+    }
     let mut kids = Vec::new();
-    if pictured && high > 100.0 {
+    if pictured {
         kids.push(pic.unwrap_or_else(space).wide().height(Len::Units(high)));
     }
-    kids.push(column(vec![head(title).lines(2)]).pad(INSET, 0.0).height(Len::Units(96.0)));
-    let own = id(slot).at(id(title).0 as usize);
-    kids.push(scroll(own, rich(text.trim()).pad(INSET, 0.0)).tall());
+    kids.extend([name, scroll(own, words).tall()]);
     column(kids).gap(8.0).wide().height(Len::Units(h - 2.0))
 }
 

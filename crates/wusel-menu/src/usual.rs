@@ -217,6 +217,9 @@ fn turning_line(i: &Item, chosen: bool, most: u16, columns: &[Head]) -> Node {
     // (that something is still being tried out has to be read in a narrow list, too)
     let below = most > 1 && i.sign == Some(Sign::Trial) && i.progress.is_none() && !i.note.is_empty();
     kids.push(if below { column(vec![name, note(&i.note).lines(2)]).gap(0.0) } else { name }.width(Len::Fill(1.6)));
+    if let (false, Some(n)) = (columns.is_empty(), kids.last_mut()) {
+        n.brief = true;
+    }
     let cells = skin::cells(i, columns);
     match i.progress {
         _ if below => {}
@@ -360,7 +363,7 @@ fn story(title: &Rc<str>, text: &Rc<str>, pic: Option<wusel_ui::draw::Pic>, high
 /// where it was. What there is to read moves in a window of its own, and begins at its top.
 fn steady_story((title, text, pic): (&Rc<str>, &Rc<str>, Option<wusel_ui::draw::Pic>), page: &Page, room: &Room) -> Node {
     // (with little room the picture moves with the words, or two lines of these would be left)
-    let low = room.h < 1000.0 || is_held(room);
+    let low = room.h < if room.finger > 64.0 { 1250.0 } else { 1040.0 } || is_held(room);
     let roomy = room.h >= 1200.0;
     let high = if low || roomy { story_high(room, room.h < 820.0) } else { 150.0 };
     let mut kids: Vec<Node> = Vec::new();
@@ -644,6 +647,8 @@ fn centre(p: &Part, page: &Page, room: &Room) -> Node {
             let all = l.items.iter().map(|i| button(i, room.h < 820.0).wide()).collect();
             grid(300.0, 3, all)
         }
+        // (with very large letters every line counts: no heads)
+        Body::Items(l) if room.h < 640.0 => lines(l, 0.0),
         Body::Items(l) => lines(l, if page.part("story").is_some() && room.w >= 1250.0 { room.w * 0.66 } else { room.w } - 40.0),
         Body::People(t) => scroll(page.id.at(3), skin::people(t).height(Len::Fit)),
         Body::Own(f) if page.is_broad() => {

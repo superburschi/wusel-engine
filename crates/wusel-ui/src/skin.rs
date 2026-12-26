@@ -571,7 +571,8 @@ fn columned(i: &Item, chosen: bool, columns: &[Head]) -> Node {
     if let Some(p) = i.pic {
         kids.push(thumb(i, p, 78.0, 48.0).spare());
     }
-    kids.push(label(&i.name).wide());
+    let name = label(&i.name).wide();
+    kids.push(if columns.is_empty() { name } else { name.brief() });
     let lock = i.locked.then(|| sign(Sign::Lock, 32.0));
     if let Some(n) = cells(i, columns) {
         // (no sign pushes the columns aside)

@@ -196,12 +196,12 @@ impl Menu {
         });
         items.sorted = m.filter[5] == 0;
         // (as wide as their names and as "1024 × 1024")
-        let wide = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 27.0 } else { 15.0 }).sum::<f32>() + 6.0;
+        let wide = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 32.0 } else { 18.0 }).sum::<f32>() + 6.0;
         let head = |(n, (key, least)): (usize, (&str, f32))| {
             let name = self.t(&format!("filter-sort-{n}"));
             Head { id: self.id(&format!("sort:{key}")), wide: wide(&name).max(least), name: name.into(), sorts: m.filter[5] == n }
         };
-        items.titles = [("name", 0.0), ("players", 60.0), ("size", 160.0)].into_iter().enumerate().map(head).collect();
+        items.titles = [("name", 0.0), ("players", 60.0), ("size", 190.0)].into_iter().enumerate().map(head).collect();
         items
     }
 
