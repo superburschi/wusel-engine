@@ -728,6 +728,7 @@ mod tests {
             (Key::F9, NONE, o(Own::SkipMinute)),
             (Key::F12, NONE, o(Own::SkipMinute)),
             (Key::F12, CTRL, A::Screenshot),
+            (Key::F2, NONE, A::Report),
             (Key::F11, CTRL, A::Report),
             (Key::PrintScreen, NONE, A::Screenshot),
             (Key::F12, SHIFT, o(Own::Settings)),

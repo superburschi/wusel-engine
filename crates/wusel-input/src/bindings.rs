@@ -223,6 +223,14 @@ impl Bindings {
         }
     }
 
+    /// This key is another action's: neither what is set nor what `reset` leads back to has it.
+    pub(crate) fn give_up(&mut self, c: Context, a: Action, chord: Chord) {
+        if let Some(r) = self.row_mut(c, a) {
+            r.chords.retain(|x| *x != chord);
+            r.defaults.retain(|x| *x != chord);
+        }
+    }
+
     /// Bind it here and take it away from every action it would clash with.
     pub fn take(&mut self, c: Context, a: Action, old: Option<Chord>, chord: Chord, labels: &Labels) {
         for hit in self.clashes(c, a, chord, labels) {
