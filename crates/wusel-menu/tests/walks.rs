@@ -4662,6 +4662,27 @@ fn nothing_comes_along() {
     assert_eq!(d.asked(|o| *o == Out::Installing(Install { portable: false })), 1);
 }
 
+/// Whoever has no icon on the desktop is asked once, on the first page; "no" and "back" are answers.
+#[test]
+fn an_icon_on_the_desktop() {
+    for (answer, on) in [("answer:0", false), ("answer:1", true)] {
+        let mut d = desk(World { keeping: Keeping { asks_desktop: true, ..Keeping::default() }, ..sample::full() });
+        d.show("options");
+        d.menu.ask_desktop(&mut d.ui);
+        assert!(!d.ui.is_open("message"));
+        d.menu.open(&mut d.ui, "start");
+        d.wait(0.5);
+        d.menu.ask_desktop(&mut d.ui);
+        d.wait(0.4);
+        assert!(d.ui.is_open("message"));
+        d.click(answer);
+        assert_eq!((d.asked(|o| *o == Out::DesktopIcon(on)), d.asked(|o| *o == Out::DesktopIcon(!on))), (1, 0));
+        d.wait(0.5);
+        d.menu.ask_desktop(&mut d.ui);
+        assert!(!d.ui.is_open("message"));
+    }
+}
+
 /// After everything was copied beside the program: asked once whether the old place may go.
 #[test]
 fn the_old_place() {

@@ -672,6 +672,9 @@ impl Menu {
         if then == Then::Away {
             return self.out(Out::Away([Away::Stay, Away::Leave, Away::Save][answer.min(2)]));
         }
+        if then == Then::Desktop {
+            return self.out(Out::DesktopIcon(answer > 0));
+        }
         if then == Then::Read {
             return self.news_seen();
         }
@@ -680,7 +683,7 @@ impl Menu {
         }
         let typed = text.trim().to_string();
         match then {
-            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Read => {}
+            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Read | Then::Desktop => {}
             Then::Do(all) => all.into_iter().for_each(|o| self.out(o)),
             Then::Source(id) => self.show_source(ui, &id),
             Then::Update => self.take_update(ui),

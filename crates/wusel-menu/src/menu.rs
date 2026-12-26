@@ -179,6 +179,8 @@ pub(crate) enum Then {
     Nothing,
     /// The last answer is "yes": do this.
     Do(Vec<Out>),
+    /// Whether there shall be an icon on the desktop: "no" is an answer, too.
+    Desktop,
     /// Back from the page `free`: the first answer keeps the place in the room.
     Leave,
     /// Take the program off the computer: with everything of the player's, or without it.

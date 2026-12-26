@@ -41,6 +41,7 @@ pub(super) fn keeping(over_match: bool) -> Keeping {
     let beside = home::program_folder().map(|p| p.join(home::PORTABLE));
     let mut k = Keeping { here: shown(paths::user_dir()), beside: beside.map(shown).unwrap_or_default(), ..Keeping::default() };
     k.is_beside = home::is_portable();
+    k.asks_desktop = !over_match && crate::setup::asks_desktop().is_some();
     if !k.is_beside {
         k.off = why_not(over_match);
         k.can_install = !over_match && crate::setup::can_install();
@@ -155,6 +156,14 @@ impl Home {
                 Ok(()) => log::info!("{} is gone", old.folder.display()),
                 Err(e) => self.error(&tr!("cleanup-failed", why = e.to_string().as_str())),
             }
+        }
+    }
+
+    /// Somebody has said whether they want an icon on the desktop.
+    pub(super) fn desktop_icon(&mut self, on: bool) {
+        let Some(folder) = crate::setup::asks_desktop() else { return };
+        if let Err(e) = wusel_setup::decide_desktop(&folder, on) {
+            self.error(&tr!("desktop-failed", why = e.to_string().as_str()));
         }
     }
 
