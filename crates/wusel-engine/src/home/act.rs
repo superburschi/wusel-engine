@@ -709,7 +709,7 @@ impl Home {
             "language" => self.speak(),
             "join_copies" => self.games_changed(),
             "test_versions" => crate::updater::look_anew(),
-            "fullscreen" => self.acts.push(Act::Display),
+            "fullscreen" | "screen" => self.acts.push(Act::Display),
             "fx_volume" | "music_volume" | "work_volume" | "own_music" => {
                 if let Some(n) = &mut self.noise {
                     n.set_levels();

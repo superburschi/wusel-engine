@@ -791,6 +791,8 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
     match o.key {
         "language" => crate::settings::LANGUAGES.iter().position(|l| l.0 == s.language).unwrap_or(0) as i32,
         "fullscreen" => s.fullscreen.or(crate::platform::get().defaults().fullscreen).unwrap_or(true) as i32,
+        "screen" => s.screen.into(),
+        "keep_pointer" => s.keep_pointer as i32,
         "menu_size" => s.menu_size.into(),
         "colour_filter" => s.colour_filter.into(),
         "long_help" => s.ext_tips as i32,
@@ -818,6 +820,8 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
     match o.key {
         "language" => s.language = language(v).0,
         "fullscreen" => s.fullscreen = Some(on),
+        "screen" => s.screen = o.clean(v) as u8,
+        "keep_pointer" => s.keep_pointer = on,
         "menu_size" => s.menu_size = o.clean(v) as u8,
         "colour_filter" => s.colour_filter = o.clean(v) as u8,
         "long_help" => s.ext_tips = on,

@@ -144,6 +144,19 @@ impl Opt {
 pub const OPTIONS: &[Opt] = &[
     global("language", Kind::Listed),
     global("fullscreen", Kind::Switch),
+    // (from left to right; only those that are there are offered)
+    global(
+        "screen",
+        Kind::Choice(&[
+            ("system", "opt-screen-system"),
+            ("1", "opt-screen-1"),
+            ("2", "opt-screen-2"),
+            ("3", "opt-screen-3"),
+            ("4", "opt-screen-4"),
+        ]),
+    ),
+    // (free while the match is paused, and in the menus)
+    global("keep_pointer", Kind::Switch),
     // how large everything on the pages is: a matter of this screen and of somebody's eyes
     global("menu_size", Kind::Choice(&[("small", "opt-size-small"), ("normal", "opt-size-normal"), ("large", "opt-size-large"), ("largest", "opt-size-largest")])),
     // … and the whole picture for those who mix up some colours
@@ -213,22 +226,6 @@ pub const OPTIONS: &[Opt] = &[
     ),
     personal("resizable_window", C::Display, ALL, Kind::Switch, [0, 1, 1]),
     personal("fullscreen_key", C::Display, ALL, Kind::Switch, [1, 1, 1]),
-    // (from left to right; only those that are there are offered)
-    personal(
-        "screen",
-        C::Display,
-        ALL,
-        Kind::Choice(&[
-            ("system", "opt-screen-system"),
-            ("1", "opt-screen-1"),
-            ("2", "opt-screen-2"),
-            ("3", "opt-screen-3"),
-            ("4", "opt-screen-4"),
-        ]),
-        [0, 0, 0],
-    ),
-    // (free while the match is paused, and in the menus)
-    personal("keep_pointer", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     // (never a match with others)
     personal("pause_away", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     personal(

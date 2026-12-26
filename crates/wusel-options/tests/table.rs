@@ -149,8 +149,6 @@ fn shared_or_personal() {
         "menu_match",
         "menu_hour",
         "resizable_window",
-        "screen",
-        "keep_pointer",
         "pause_away",
         "fullscreen_key",
         "hd_graphics",
