@@ -60,6 +60,8 @@ const DONE: u16 = 4;
 
 /// Its place is where the group goes later: the group itself is what the script shows if it is asked.
 const GROUP: &str = "TUT_02_011_N";
+/// The first text about the place for a house.
+const PLACING: &str = "01-010";
 /// The script says these where it only waits until somebody has read the text, and at the end.
 const GO_ON: [&str; 2] = ["TUT_NEXT", "TUT_01_SPACE_NEXT"];
 const END: &str = "TUT_END";
@@ -71,6 +73,8 @@ const PAUSE: &str = "TUT_08_024_R";
 fn own_words(name: &str, window: bool, touch: bool) -> Option<String> {
     let (id, kind) = name.strip_prefix("TUT_")?.rsplit_once('_')?;
     let id = id.replace('_', "-") + if kind == "N" { "-n" } else { "" };
+    // (of the two taps that build a house there is only one without the preview)
+    let touch = touch && (id != PLACING || crate::options::on("placement_preview"));
     let ways = [(window, "window"), (touch, "fingers")];
     ways.into_iter().filter(|w| w.0).map(|(_, way)| format!("lesson-{way}-{id}")).find(|key| crate::tr::has(key)).map(|key| crate::tr::text(&key))
 }
