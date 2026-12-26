@@ -1715,7 +1715,8 @@ pub enum Picture {
     /// `symmetry` (`wusel_map::pattern`).
     Symmetry(String, String),
     Honour(String),
-    /// The name of a game as it writes it itself: `s2`.
+    /// A game (`s2`) from the player's own files: the icon of their edition, or its name as it writes it
+    /// itself.
     Game(String),
     /// Our own sign for it ([`crate::choice::drawing`]); `false`: the game is not here.
     Sign(String, bool),

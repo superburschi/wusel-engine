@@ -767,5 +767,6 @@
  "The list of tribes is in groups that say by whose rules each tribe plays, and the player's line says it as well": "部族列表分组显示，说明每个部族按哪款游戏的规则进行；玩家一行也会显示",
  "Settlers I, II and Widelands are marked as experimental; tribes of Settlers II on maps of III and IV, and tribes that only look different, are in the list with \"Show experimental things\"": "《工人物语1》、《工人物语2》和 Widelands 标为实验性；在 III 和 IV 的地图上使用 II 的部族，以及仅外观不同的部族，需打开“显示实验性内容”才会出现在列表中",
  "Windows: a new installation puts an icon on the desktop, too; the page of the setup behind the gear can leave it out": "Windows：全新安装也会在桌面放置图标；可在齿轮后的页面中取消",
- "Settlers II: the building help shows no swords any more, as in the original; whoever wants to see where military buildings may stand turns on \"Help with military buildings\" in the settings": "《工人物语2》：建造提示不再显示剑，与原版一致；想查看哪里可以建军事建筑的玩家可在选项中打开"
+ "Settlers II: the building help shows no swords any more, as in the original; whoever wants to see where military buildings may stand turns on \"Help with military buildings\" in the settings": "《工人物语2》：建造提示不再显示剑，与原版一致；想查看哪里可以建军事建筑的玩家可在选项中打开",
+ "With \"Logos and pictures of the games\" the page where one chooses a game shows the large picture of your own edition, if you have the History Edition or one from GOG": "启用“游戏自己的标志和图片”后，如果你拥有 History Edition 或 GOG 版本，选择游戏的页面会显示你所拥有版本的大图"
 }

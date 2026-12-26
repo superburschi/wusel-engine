@@ -20,6 +20,7 @@
 //! | [`board`] | what all games need: places on a page, the button of a page |
 //! | [`letters`] | a font made of the small pictures the older games have for letters |
 //! | [`i`], [`ii`], [`iii`], [`iv`] | Settlers I to IV |
+//! | [`icon`] | the picture that the player's own edition of a game has on a desktop |
 //! | [`moss`] | the calm ground of the board of Settlers IV |
 //! | [`wl`] | Widelands |
 #![forbid(unsafe_code)]
@@ -29,6 +30,7 @@ pub mod board;
 pub mod calm;
 pub mod coat;
 pub mod i;
+pub mod icon;
 pub mod ii;
 pub mod iii;
 pub mod iv;
@@ -133,7 +135,13 @@ pub fn theme_of(game: GameId) -> &'static str {
     }
 }
 
-/// Its name as it writes it itself, to choose it by. `fine`: as [`Original::fine`].
+/// What it is chosen by: the icon of the player's own edition ([`icon`]), or else its name ([`logo`]).
+/// `copies`: where it is, the copy in use first.
+pub fn emblem(game: GameId, copies: &[PathBuf], language: &str, fine: bool) -> Option<Image> {
+    icon::of(game, copies).or_else(|| logo(game, copies.first()?, language, fine))
+}
+
+/// Its name as it writes it itself. `fine`: as [`Original::fine`].
 pub fn logo(game: GameId, folder: &Path, language: &str, fine: bool) -> Option<Image> {
     let made = match game {
         GameId::S4 => iv::logo(folder, language == "de", fine),

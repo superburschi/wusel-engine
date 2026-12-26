@@ -108,7 +108,7 @@ fn line(r: Role) -> f32 {
     (t.size * t.line).ceil()
 }
 
-/// One game: its name as it writes it itself, or in our letters if it is not here.
+/// One game: its picture (a sign of ours, or its own icon or name) and its name in our letters below.
 fn game(i: &Item, chosen: bool, high: f32, notes: u16) -> Node {
     let mut kids = match i.pic {
         Some(p) => {
