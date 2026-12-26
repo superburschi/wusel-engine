@@ -198,8 +198,20 @@ impl Preset {
 
     /// A line of text with everything in it. `engine`: the version of the
     /// engine, for the reader's report.
+    ///
+    /// Personal options ([`Opt::personal`]) that are as in the preset it was made from are left
+    /// out: every reader fills them in the same way, and the line has to fit into a message.
     pub fn to_text(&self, engine: &str) -> String {
-        wusel_share::encode(wusel_share::Kind::Preset, engine, &self.to_data())
+        let mut data = self.to_data();
+        if let Some(Value::Object(values)) = data.get_mut("values") {
+            let base = self.base.min(RECOMMENDED);
+            for o in OPTIONS.iter().filter(|o| o.in_presets() && o.personal) {
+                if self.value(o) == o.presets[base] && !self.kept.values.contains_key(o.key) {
+                    values.remove(o.key);
+                }
+            }
+        }
+        wusel_share::encode(wusel_share::Kind::Preset, engine, &data)
     }
 
     pub(crate) fn to_data(&self) -> Value {
@@ -328,7 +340,8 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
             continue;
         }
         let unread = kept.values.contains_key(o.key);
-        if !unread {
+        // (a code leaves personal ones out on purpose)
+        if !unread && !(o.personal && missing == Missing::AsBefore) {
             report.missing.push(o.key);
         }
         // (a rule with a word nobody here knows is the original's in a file too:

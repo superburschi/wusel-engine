@@ -290,6 +290,32 @@ fn both_names_of_a_preset() {
     assert_eq!((f.0.load(&own.id).unwrap().custom, f.0.load("classic").unwrap().custom), (true, false));
 }
 
+/// A code has a personal option only if it differs from the preset it was made from. Any release reads
+/// the same out of it, and a file has them all.
+#[test]
+fn personal_options_in_a_code() {
+    for base in 0..3 {
+        for o in OPTIONS.iter().filter(|o| o.in_presets() && o.personal) {
+            let mut p = Preset::own("Mine", base);
+            let mentioned = |p: &Preset| {
+                let data = wusel_share::find(&p.to_text("0.6.0")).unwrap().data;
+                OPTIONS.iter().filter(|o| o.personal && !data["values"][o.key].is_null()).map(|o| o.key).collect::<Vec<_>>()
+            };
+            assert!(mentioned(&p).is_empty(), "{}", o.key);
+            let other = o.step(p.value(o), 1);
+            p.set(o, other);
+            assert_eq!(mentioned(&p), [o.key]);
+            let (q, report) = from_text(&p.to_text("0.6.0")).unwrap();
+            assert_eq!((q.value(o), report.missing.len()), (other, 0), "{}", o.key);
+            assert!(OPTIONS.iter().filter(|o| o.in_presets()).all(|o| q.value(o) == p.value(o)), "{}", o.key);
+        }
+    }
+    let f = Folder::new("personal");
+    let id = f.0.add(Preset::own("Mine", 2)).unwrap().id;
+    let file = f.json(&id);
+    assert!(OPTIONS.iter().filter(|o| o.in_presets()).all(|o| !file["values"][o.key].is_null()));
+}
+
 /// What a code does not mention came later.
 #[test]
 fn missing_entries() {
@@ -303,7 +329,7 @@ fn missing_entries() {
         };
         assert_eq!(p.value(o), expected, "{}", o.key);
     }
-    assert_eq!(report.missing.len(), OPTIONS.iter().filter(|o| o.in_presets()).count() - 1);
+    assert_eq!(report.missing.len(), OPTIONS.iter().filter(|o| o.in_presets() && !o.personal).count() - 1);
     // and stays so when it is passed on
     let (again, report) = from_text(&p.to_text("0.3.0")).unwrap();
     assert!(again.differences(&p).is_empty() && report.missing.is_empty());
