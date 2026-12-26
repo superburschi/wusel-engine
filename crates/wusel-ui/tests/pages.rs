@@ -116,6 +116,28 @@ fn long_help_can_be_switched_off() {
     }
 }
 
+/// A page begins at something, but with the mouse only what the pointer is at is explained.
+#[test]
+fn help_is_about_what_the_mouse_is_at() {
+    let mut d = Desk::new(SKINS[0], "en", HD);
+    d.show(KINDS[0]);
+    d.ui.open_sheet("one", column(vec![press(id("only"), label("Only"))]), None, Place::Center);
+    d.wait(0.5);
+    let (x, y) = d.at("only");
+    d.click(x, y);
+    // the next one opens with nothing where the pointer rests
+    d.ui.close("one");
+    let button = |name: &str, about: &str| press(id(name), label(name)).help(about);
+    let kids = vec![label("Words").height(Len::Units(400.0)), button("first", "About the first").first(), button("second", "About the second")];
+    d.ui.open_sheet("two", column(kids), None, Place::Center);
+    d.wait(3.0);
+    assert!(!d.ui.explained("About the first") && !d.ui.explained("About the second"));
+    let (x, y) = d.at("second");
+    d.cursor(x, y);
+    d.wait(3.0);
+    assert!(d.ui.explained("About the second"));
+}
+
 /// A page may be as high as the window. Shown as a sheet, it goes without the paper above and
 /// below it instead of moving as a whole.
 #[test]
