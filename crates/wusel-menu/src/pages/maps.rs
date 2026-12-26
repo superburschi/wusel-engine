@@ -41,8 +41,6 @@ enum Tab {
     Folder(usize),
     /// The page for random maps.
     Random,
-    /// The page for more of them.
-    More,
 }
 
 fn is_in(m: &MapEntry, (kind, origin): (usize, usize)) -> bool {
@@ -94,21 +92,27 @@ impl Menu {
     }
 
     fn map_tabs(&self) -> Vec<Tab> {
-        if self.world.only.is_none() {
+        // (whoever comes here has pressed "maps" or "random map" before: only where all is as that game
+        // had it are both beside its folders, as there)
+        if self.world.only.is_none() || self.tidy() {
             return Vec::new();
         }
         let folders = self.folders();
-        let mut tabs: Vec<Tab> = match self.tidy() || folders.len() < 2 {
+        let mut tabs: Vec<Tab> = match folders.len() < 2 {
             true => vec![Tab::Folder(0)],
             false => folders.into_iter().map(Tab::Folder).collect(),
         };
-        if self.world.can.generator && !self.at.maps.for_editor && !self.games_with_maps().is_empty() {
+        if self.random_apart() {
             // before one's own, as there
             let at = tabs.iter().position(|t| *t == Tab::Folder(OWN)).unwrap_or(tabs.len());
             tabs.insert(at, Tab::Random);
         }
-        tabs.push(Tab::More);
         tabs
+    }
+
+    /// In the menu of one game random maps are never among the others.
+    fn random_apart(&self) -> bool {
+        self.world.only.is_some() && self.world.can.generator && !self.at.maps.for_editor && !self.games_with_maps().is_empty()
     }
 
     /// The tabs of the maps, on their page and on that for random ones. None if there is only one.
@@ -118,7 +122,6 @@ impl Menu {
         let at = tabs.iter().position(|t| *t == now).unwrap_or(0);
         let names = tabs.iter().map(|t| match t {
             Tab::Random => self.t("generator"),
-            Tab::More => self.t("library"),
             Tab::Folder(0) => self.t("filter-what-1"),
             Tab::Folder(n) => self.folder_name(*n),
         });
@@ -129,7 +132,6 @@ impl Menu {
     pub(crate) fn take_folder(&mut self, ui: &mut Ui, n: usize, random: bool) {
         match self.map_tabs().get(n) {
             Some(Tab::Random) if !random => self.open_random(ui),
-            Some(Tab::More) => self.more_maps(ui),
             Some(Tab::Folder(n)) => {
                 // (the tab of all maps leaves their kind as it is)
                 if *n > 0 {
@@ -141,12 +143,6 @@ impl Menu {
             }
             _ => {}
         }
-    }
-
-    /// What can be loaded and what is found elsewhere.
-    fn more_maps(&mut self, ui: &mut Ui) {
-        (self.at.sources.tab, self.at.sources.list) = (sources::Tab::Of(Group::Maps), List::default());
-        self.open(ui, "sources");
     }
 
     fn set_folder(&mut self, n: usize) {
@@ -178,8 +174,8 @@ impl Menu {
         let mut items = self.kept("map-list", &m.list, || {
             let (filter, sort) = self.map_filter();
             let own = self.map_kind().1;
-            // (random ones have their own tab)
-            let apart = self.map_tabs().contains(&Tab::Random);
+            // (random ones have their own page)
+            let apart = self.random_apart();
             // (a source may be gone, or switched off, since it was chosen)
             let origin = self.map_sources().into_iter().find(|s| s.id == m.origin);
             let from = |x: &MapEntry| origin.is_none_or(|s| self.origin(x).is_some_and(|o| o.source == s.id));
@@ -296,19 +292,15 @@ impl Menu {
             p = p.with("act", Body::Items(Items::new("map-act", act)));
         }
         let mut more = Vec::new();
-        if self.world.can.generator && !self.games_with_maps().is_empty() && !self.map_tabs().contains(&Tab::Random) {
+        if self.world.can.generator && !self.games_with_maps().is_empty() && !self.random_apart() {
             more.push(self.small("generator", "generator", Some(Sign::Dice)));
             if self.can_key() && !m.for_editor {
                 more.push(self.small("map-key", "map-key", Some(Sign::Dice)));
             }
         }
-        // (in the menu of one game it is the last of the tabs)
-        if self.world.only.is_none() {
-            more.push(self.small("sources", "library", None));
-        }
-        if !more.is_empty() {
-            p = p.with("more", self.small_items("map-more", more));
-        }
+        // what can be loaded and what is found elsewhere
+        more.push(self.small("sources", "library", None));
+        p = p.with("more", self.small_items("map-more", more));
         p.hint(Action::Confirm, &self.t("hint-choose")).hint(Action::Search, &self.t("search"))
     }
 
@@ -424,7 +416,10 @@ impl Menu {
                 let from = chosen.and_then(|n| Some(self.origin(self.map_named(&n)?)?.source.clone()));
                 return from.into_iter().for_each(|id| self.show_source(ui, &id));
             }
-            (What::Press, "sources") => self.more_maps(ui),
+            (What::Press, "sources") => {
+                (self.at.sources.tab, self.at.sources.list) = (sources::Tab::Of(Group::Maps), List::default());
+                self.open(ui, "sources");
+            }
             (What::Press, "edit" | "folder") => {
                 let items = self.map_items();
                 let chosen = self.chosen_row(&items, &self.at.maps.list);

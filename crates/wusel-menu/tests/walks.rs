@@ -3361,7 +3361,7 @@ fn an_original_menu_as_it_was() {
         _ => panic!("no {slot}"),
     };
     d.show("maps");
-    let folders = ["Single player", "Multiplayer", "Random map", "Own maps", "More maps"];
+    let folders = ["Single player", "Multiplayer", "Random map", "Own maps"];
     assert_eq!(tabs(&d, "tabs"), (folders.map(String::from).to_vec(), 0));
     let single = names(&d, "list");
     d.say("folders", What::Choose(1));
@@ -3377,25 +3377,32 @@ fn an_original_menu_as_it_was() {
     // the same maps in one list, and what they are for is a small choice
     let mut d = desk(sample::original(GameId::S4));
     d.show("maps");
-    assert_eq!(tabs(&d, "tabs"), (vec!["Maps".to_string(), "Random map".into(), "More maps".into()], 0));
+    assert!(d.menu.shown().part("tabs").is_none(), "it was said before that it is to be one of these");
     assert_eq!(tabs(&d, "kind").0, ["All", "Single player", "Multiplayer", "Own maps"]);
     assert_eq!(names(&d, "list").len(), single.len() + several.len() + own.len());
     d.say("map-kind", What::Choose(3));
     assert_eq!(names(&d, "list"), own);
-    d.say("folders", What::Choose(1));
-    d.say("folders", What::Choose(0));
-    assert_eq!((d.menu.page(), names(&d, "list")), ("maps", own));
-    // more of them behind the last tab, and nothing but the map beside the list
-    assert!(d.menu.shown().part("more").is_none());
-    d.say("folders", What::Choose(2));
+    // more of them above the list, in the line of what it shows
+    assert_eq!(names(&d, "more"), ["More maps"]);
+    d.wait(0.3);
+    let (more, search) = (d.ui.rect(id("sources")).unwrap(), d.ui.rect(id("search")).unwrap());
+    assert!((more.center().1 - search.center().1).abs() < 2.0, "{more:?} beside {search:?}");
+    d.click("sources");
     assert_eq!(d.menu.page(), "sources");
     d.key(Key::Escape);
     d.wait(0.5);
-    assert_eq!((d.menu.page(), tabs(&d, "tabs").1), ("maps", 0));
-    // the tabs are as wide as the list
-    let list = d.menu.shown().parts.iter().find_map(|p| if let Body::Items(l) = &p.body { (p.slot == "list").then_some(l.id) } else { None });
-    let (over, list) = (d.ui.rect(id("folders")).unwrap(), d.ui.rect(list.unwrap()).unwrap());
-    assert!((over.w - list.w).abs() < 30.0 && over.bottom() <= list.y + 1.0, "{over:?} over {list:?}");
+    assert_eq!((d.menu.page(), names(&d, "list")), ("maps", own));
+    // whoever wants the other kind goes back to where both are, and is not asked again there either
+    d.menu.open(&mut d.ui, "start");
+    d.wait(0.3);
+    d.click("single");
+    d.wait(0.3);
+    d.click("generator");
+    d.wait(0.3);
+    assert!(d.menu.shown().part("folders").is_none());
+    d.key(Key::Escape);
+    d.wait(0.5);
+    assert!(names(&d, "main").contains(&"Maps".into()));
 
     // Settlers II has an entry for each campaign
     let old = names(&desk(sample::untidy(GameId::S2)), "main");
@@ -3830,9 +3837,17 @@ fn a_chosen_game_does_not_change_what_random_maps_begin_with() {
         d.show("maps");
         let random = match d.menu.shown().part("tabs") {
             Some(Body::Pick(p)) => p.names.iter().position(|n| &**n == "Random map").expect("a tab for them"),
-            _ => panic!("no tabs"),
+            _ => usize::MAX,
         };
-        d.say("folders", What::Choose(random));
+        if random < usize::MAX {
+            d.say("folders", What::Choose(random));
+        } else {
+            d.menu.open(&mut d.ui, "start");
+            d.wait(0.3);
+            d.click("single");
+            d.wait(0.3);
+            d.click("generator");
+        }
         assert_eq!(d.menu.page(), "map-key");
         let key = d.client.done.iter().rev().find_map(|o| if let Out::MakeKey(k) = o { Some(*k) } else { None });
         let Some(MapKey::S4(key)) = key else { panic!("there is a picture at once") };

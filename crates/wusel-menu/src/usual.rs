@@ -767,7 +767,7 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
     let low = room.h < 820.0;
     let mut right = Vec::new();
     // beside a list of maps there is only what belongs to the chosen one: what the list shows is
-    // chosen above it, and other lists of maps are its tabs
+    // chosen above it
     let of_maps = &*page.kind == "maps" && page.part("list").is_some();
     if of_maps && !low && room.w >= 1400.0 {
         for p in parts.take_if(|p| ["kind", "filter"].contains(&p.slot)) {
@@ -775,6 +775,12 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
                 Body::Pick(k) => skin::pick(&Pick { name: "".into(), ..k.clone() }).least(240.0, 0.0),
                 b => opens(p.slot, b).least(240.0, 0.0),
             });
+        }
+        // (one button has room there, too)
+        for p in parts.take_if(|p| p.slot == "more" && count(&p.body) == 1) {
+            if let Body::Items(l) = &p.body {
+                right.extend(l.items.iter().map(|i| button(i, true)));
+            }
         }
     }
     for slot in ["search", "code"] {
