@@ -23,7 +23,7 @@ pub struct Watched {
     pub folder: PathBuf,
     /// Id of the known source, or [`crate::index::OWN`].
     pub source: String,
-    /// `maps`, or `graphics` or `music` of the game.
+    /// `maps`, or `graphics`, `music` or `instruments` of the game.
     pub what: String,
     /// `s1` … `wl`; empty for maps, which may be of several.
     pub game: String,
@@ -117,6 +117,8 @@ pub(crate) fn places(folders: &Folders, kept: &Kept) -> (Vec<PathBuf>, Vec<PathB
 pub const MAPS: &str = "maps";
 pub const GRAPHICS: &str = "graphics";
 pub const MUSIC: &str = "music";
+/// A SoundFont, for the notes of the games.
+pub const INSTRUMENTS: &str = "instruments";
 
 /// Folders of a pack that stay out: in it, or in the one folder it consists of.
 fn left_out(known: &Known, folder: &Path) -> Vec<PathBuf> {

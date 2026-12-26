@@ -279,6 +279,7 @@ fn know_packs(library: &Library) {
     let first = |g| library.graphics(g).into_iter().next();
     *PACKS.lock().unwrap_or_else(PoisonError::into_inner) = [first(Graphics::Ground), first(Graphics::S3)];
     records::use_own(library.music(GameId::S2));
+    records::use_instruments(library.instruments());
     hd::use_folders(library.graphics(Graphics::Hd), library.is_on(HD));
 }
 
@@ -332,6 +333,7 @@ fn in_words(what: What, source: Option<&str>) -> (String, &'static str) {
         What::Game(g) => (tr!("found-game", game = game(g).as_str()), tag(g)),
         What::Graphics(g) => (tr!("found-graphics", game = game(g.game()).as_str()), tag(g.game())),
         What::Music => (tr!("found-music", game = game(GameId::S2).as_str()), "s2"),
+        What::Instruments => (tr!("found-instruments"), "s2"),
         What::Maps if campaign => (tr!("found-campaign"), known_tag(source)),
         What::Maps => (tr!("found-maps"), known_tag(source)),
         What::Archives => (tr!("found-archives"), known_tag(source)),
@@ -542,6 +544,7 @@ fn told(name: &str, got: &Got) -> String {
         What::Game(g) => tr!("hand-game", game = crate::tr::text(&format!("page-game-{}", tag(g))).as_str()),
         What::Graphics(_) => tr!("hand-graphics", name = name),
         What::Music => tr!("hand-music", name = name),
+        What::Instruments => tr!("hand-instruments", name = name),
         _ if campaign => tr!("hand-campaign", name = name, n = maps),
         _ if maps == 1 => tr!("hand-map", name = name),
         _ => tr!("hand-maps", name = name, n = maps),

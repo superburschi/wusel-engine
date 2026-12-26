@@ -41,6 +41,8 @@ pub enum What {
     Graphics(Graphics),
     /// Recordings for The Settlers II: the image of its CD, or files in a folder.
     Music,
+    /// A SoundFont: instruments for the games whose music is notes.
+    Instruments,
     /// Maps of any game, also a campaign.
     Maps,
     /// An add-on for Widelands without maps, which we cannot use yet.
@@ -129,6 +131,10 @@ pub fn look<S: AsRef<str>>(files: &[S]) -> Option<Seen> {
     if let Some(at) = sheets.find_map(|f| Some(&f[..place(f)]).filter(|at| image(at))) {
         return seen(What::Music, &own(at));
     }
+    // (a SoundFont often has a piece with it, to show how it sounds)
+    if let Some(f) = low.iter().filter(|f| is_font(f)).min_by_key(|f| place(f)) {
+        return seen(What::Instruments, &own(&f[..place(f)]));
+    }
     // the folder with the most of them; of equal ones the first
     let mut discs: Vec<(usize, &str)> = Vec::new();
     for at in low.iter().filter(|f| has_ending(f, &RECORDINGS)).map(|f| &f[..place(f)]) {
@@ -171,6 +177,11 @@ fn is_image(name: &str) -> bool {
 /// One of the files of a CD.
 pub fn is_disc(name: &str) -> bool {
     is_sheet(name) || is_image(name)
+}
+
+/// A SoundFont that `wusel_sound` can read.
+pub fn is_font(name: &str) -> bool {
+    has_ending(name, &["sf2", "sf3"]) && !name.rsplit('/').next().unwrap_or(name).starts_with("._")
 }
 
 /// A file of music, or of a CD with music.
@@ -238,6 +249,7 @@ mod tests {
         assert_eq!(of(&["SETTLERS2.gog", "SETTLERS2.ins"]), music(""));
         assert_eq!(of(&["Discs/S2/CD.cue", "Discs/S2/cd.BIN", "Discs/a.mp3"]), music("Discs/S2/"));
         assert_eq!(of(&["cover.jpg", "Rip/02.mp3", "Rip/03.MP3", "x/1.ogg"]), music("Rip/"));
+        assert_eq!(of(&["demo.mp3", "GM/Big.SF2", "GM/readme.txt"]), Some((What::Instruments, "GM/".into())));
         assert_eq!(of(&["a/b.map", "a/1.mp3"]), Some((What::Maps, "".into())));
         for nothing in [&["cd.cue", "other/cd.bin"][..], &["SETTLERS2.gog"], &["paks/readme.txt"], &["holiday.jpg", "letter.odt"], &[], &["mygfx/siedler3_xx.dat"], &["xtex5.lbm"]] {
             assert_eq!(of(nothing), None, "{nothing:?}");

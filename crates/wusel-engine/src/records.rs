@@ -6,10 +6,12 @@
 use crate::options;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use wusel_library::recognise;
 use wusel_match::{GameId, files, lends};
 use wusel_sound::{
     Game,
     music::{self, Instruments, Piece, Source},
+    soundfont,
     speaker::{Settings as Levels, Speaker},
 };
 
@@ -24,6 +26,19 @@ fn own(id: GameId) -> Vec<PathBuf> {
     if id == GameId::S2 { OWN.lock().unwrap_or_else(PoisonError::into_inner).clone() } else { Vec::new() }
 }
 
+/// The player's SoundFont: its number for [`Instruments::Added`].
+static FONT: Mutex<Option<u32>> = Mutex::new(None);
+
+/// `folders`: those that have one, the newest first.
+pub fn use_instruments(folders: Vec<PathBuf>) {
+    let font = |f: &PathBuf| {
+        let files = std::fs::read_dir(f).into_iter().flatten().flatten().map(|e| e.path());
+        files.filter(|p| recognise::is_font(&p.to_string_lossy()) && p.is_file()).min()
+    };
+    let number = folders.iter().find_map(font).map(|p| soundfont::add(&p));
+    *FONT.lock().unwrap_or_else(PoisonError::into_inner) = number;
+}
+
 /// Where it is looked for first; another answer means that there may be other music now.
 pub fn place(id: GameId) -> Option<PathBuf> {
     own(id).into_iter().next().or_else(|| lends::music(id))
@@ -31,10 +46,12 @@ pub fn place(id: GameId) -> Option<PathBuf> {
 
 /// What the option `s2_music` says.
 fn chosen() -> (Source, Instruments) {
+    let font = *FONT.lock().unwrap_or_else(PoisonError::into_inner);
+    let instruments = font.map_or(Instruments::Auto, Instruments::Added);
     match options::value("s2_music") {
-        1 => (Source::Midi, Instruments::Own),
+        1 => (Source::Midi, instruments),
         2 => (Source::Midi, Instruments::Card),
-        _ => (Source::Auto, Instruments::Auto),
+        _ => (Source::Auto, instruments),
     }
 }
 

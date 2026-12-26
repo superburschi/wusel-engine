@@ -141,6 +141,8 @@ pub struct Holding {
     pub source: String,
     pub title: String,
     pub kind: Sort,
+    /// Of sounds: a SoundFont, not recordings.
+    pub instruments: bool,
     /// `s1` … `wl`; empty for nothing.
     pub game: String,
     pub folder: PathBuf,
@@ -484,10 +486,19 @@ impl Library {
         self.of_kind(Sort::Sounds, game)
     }
 
+    /// Folders with a SoundFont for the notes of the games, the newest first.
+    pub fn instruments(&self) -> Vec<PathBuf> {
+        self.those(|h| h.instruments)
+    }
+
     fn of_kind(&self, kind: Sort, game: GameId) -> Vec<PathBuf> {
-        let mut all = self.shared.lock().holdings();
         let game = facts::game_name(game);
-        all.retain(|h| h.kind == kind && h.game == game && !h.gone && self.is_on(&h.source));
+        self.those(|h| h.kind == kind && h.game == game && !h.instruments)
+    }
+
+    fn those(&self, fits: impl Fn(&Holding) -> bool) -> Vec<PathBuf> {
+        let mut all = self.shared.lock().holdings();
+        all.retain(|h| fits(h) && !h.gone && self.is_on(&h.source));
         all.sort_by_key(|h| std::cmp::Reverse(h.since));
         all.into_iter().map(|h| h.folder).collect()
     }
@@ -601,12 +612,13 @@ impl Inner {
                 title: i.entry.title.show(Language::English).into(),
                 kind: match known::find(source).map(|k| k.kind) {
                     _ if is(kept::GRAPHICS) => Sort::Pictures,
-                    _ if is(kept::MUSIC) => Sort::Sounds,
+                    _ if is(kept::MUSIC) || is(kept::INSTRUMENTS) => Sort::Sounds,
                     Some(k) if !matches!(k, Sort::Pictures | Sort::Sounds) => k,
                     _ if i.entry.kind == Kind::Campaign => Sort::Campaign,
                     _ if matches!(i.entry.kind, Kind::Data | Kind::AddOn) => Sort::AddOns,
                     _ => Sort::Maps,
                 },
+                instruments: is(kept::INSTRUMENTS),
                 game: i.entry.game.clone(),
                 folder: i.folder.clone(),
                 watched: i.watched,
@@ -620,7 +632,7 @@ impl Inner {
         });
         let kind = |w: &kept::Watched| match &*w.what {
             kept::GRAPHICS => Some(Sort::Pictures),
-            kept::MUSIC => Some(Sort::Sounds),
+            kept::MUSIC | kept::INSTRUMENTS => Some(Sort::Sounds),
             _ => None,
         };
         let others = self.kept.watched.iter().filter_map(|w| Some((w, kind(w)?))).map(|(w, kind)| Holding {
@@ -628,6 +640,7 @@ impl Inner {
             source: w.source.clone(),
             title: w.folder.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             kind,
+            instruments: w.what == kept::INSTRUMENTS,
             game: w.game.clone(),
             folder: w.folder.clone(),
             watched: true,

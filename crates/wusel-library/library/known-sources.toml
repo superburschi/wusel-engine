@@ -7,7 +7,7 @@
 # names what in the list of the library it is.
 #
 #   id         never changes again: files and progress of players refer to it
-#   kind       pictures, maps, campaign, add-ons
+#   kind       pictures, sounds, maps, campaign, add-ons
 #   games      s1, s2, s3, s4, wl
 #   name       as its makers write it
 #   page       where to find it. https if the site has it; if not, say
@@ -165,6 +165,27 @@ fr = "Un autre sol pour les terres vertes de The Settlers II. La page réunit to
 es = "Otro suelo para las tierras verdes de The Settlers II. La página reúne todos los juegos de texturas conocidos."
 ru = "Другая земля для зелёных краёв The Settlers II. На странице собраны все известные наборы картинок земли."
 zh-Hans = "为《工人物语2》的绿地换一种地面。该页面收集了所有已知的地面贴图。"
+
+# ---- music ---------------------------------------------------------------
+
+[[source]]
+id = "built-in-instruments"
+kind = "sounds"
+games = ["s1", "s2"]
+name = "MuseScore General"
+page = "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/"
+people = ["S. Christian Collins", "Michael Cowgill", "Frank Wen"]
+licence = "MIT"
+permission = "licence"
+built_in = true
+steps = ["nothing"]
+[source.about]
+en = "The instruments that play the music of The Settlers I and II where the game has only its notes: a selection from the SoundFont MuseScore General, made smaller. They come with the program."
+de = "Die Instrumente, die die Musik von Die Siedler I und II spielen, wo das Spiel nur ihre Noten hat: eine verkleinerte Auswahl aus der SoundFont MuseScore General. Sie gehören zum Programm."
+fr = "Les instruments qui jouent la musique de The Settlers I et II quand le jeu n'en a que les notes : une sélection réduite de la SoundFont MuseScore General. Ils sont fournis avec le programme."
+es = "Los instrumentos que tocan la música de The Settlers I y II cuando el juego solo tiene sus notas: una selección reducida de la SoundFont MuseScore General. Vienen con el programa."
+ru = "Инструменты, которые играют музыку The Settlers I и II там, где в игре есть только её ноты: уменьшенная выборка из SoundFont MuseScore General. Они входят в программу."
+zh-Hans = "当游戏里只有乐谱时，用来演奏《工人物语》1 和 2 音乐的乐器：从 SoundFont MuseScore General 中精选并压缩。随程序提供。"
 
 # ---- maps ----------------------------------------------------------------
 

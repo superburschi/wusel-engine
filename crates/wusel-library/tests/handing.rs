@@ -201,6 +201,15 @@ fn games_and_graphics() {
     let at = got.folder.unwrap();
     assert!(at.starts_with(&folder.0) && at.join("02.mp3").is_file() && at.join("03.ogg").is_file() && !at.join("cover.exe").exists());
     assert!(library.music(GameId::S2).contains(&at) && library.graphics(Graphics::Ground).len() == 1);
+    // instruments for the notes: a file, or one in an archive; not everything with this name
+    let font = b"RIFF\x04\0\0\0sfbk";
+    let got = give(&library, from.file("GM.sf2", font)).unwrap();
+    assert_eq!((got.what, got.folder.unwrap().join("GM.sf2").is_file()), (What::Instruments, true));
+    assert_eq!(give(&library, from.file("other.sf2", b"RIFF\x04\0\0\0WAVE")), Err(Error::Unknown));
+    let got = give(&library, from.file("fonts.zip", &zip(&[("x/Big.sf3", &font[..]), ("x/demo.mp3", b"mp3")]))).unwrap();
+    let at = got.folder.unwrap();
+    assert!(at.join("Big.sf3").is_file() && !at.join("demo.mp3").exists());
+    assert_eq!((library.instruments().len(), library.music(GameId::S2).len()), (2, 2));
     // an add-on without maps
     let addon = zip(&[("Zwerge.wad/addon", &b"name=Zwerge"[..]), ("Zwerge.wad/tribes/x.lua", b"x")]);
     assert_eq!(give(&library, from.file("Zwerge.zip", &addon)), Err(Error::AddOn));

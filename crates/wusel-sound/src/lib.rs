@@ -7,6 +7,7 @@
 //! | [`mixer`], [`desk`] | voices, groups, streams, fades; the output device, or none |
 //! | [`decode`], [`cd`] | MP3 and Ogg files, audio tracks of a CD image, resampling |
 //! | [`midi`], [`timbre`], [`fm`], [`own`] | MIDI with the sound of an AdLib card or of our own synthesizer |
+//! | [`soundfont`], [`sampler`], [`space`] | MIDI with recorded instruments; hall and chorus |
 //! | [`music`] | pieces of each game, lists, the jukebox |
 //! | [`bank`] | the sound effects of each game |
 //! | [`s1`], [`s2`], [`s3`] | tables: which action makes which sound when |
@@ -77,7 +78,10 @@ pub mod own;
 pub mod s1;
 pub mod s2;
 pub mod s3;
+pub mod sampler;
 pub mod signal;
+pub mod soundfont;
+pub mod space;
 pub mod speaker;
 pub mod spectrum;
 pub mod timbre;

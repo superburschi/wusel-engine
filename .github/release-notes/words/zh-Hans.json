@@ -765,5 +765,7 @@
  "Settlers II: the building help shows no swords any more, as in the original; whoever wants to see where military buildings may stand turns on \"Help with military buildings\" in the settings": "《工人物语2》：建造提示不再显示剑，与原版一致；想查看哪里可以建军事建筑的玩家可在选项中打开",
  "Settlers II: the menu plays the music of the CD, too, if another copy of the game has it, as matches have done already": "《工人物语2》：如果另一份游戏里有 CD 音乐，菜单现在也会播放它，和对局中一样",
  "Settlers II: your own recordings of the music can be added on the page \"Games and add-ons\": the image of the CD (.cue or .ins with its .bin or .gog), without the game it belongs to, or a folder with MP3 or Ogg files": "《工人物语2》：可以在“游戏与附加内容”页面添加自己的音乐录音：CD 映像（.cue 或 .ins 以及对应的 .bin 或 .gog，不需要所属的游戏），或包含 MP3 或 Ogg 文件的文件夹",
- "Settlers II: the settings say which music there is and where better music comes from, and let you choose between recordings, instruments and an old sound card": "《工人物语2》：设置会说明有哪些音乐、更好的音乐从哪里来，并可在录音、乐器和老式声卡之间选择"
+ "Settlers II: the settings say which music there is and where better music comes from, and let you choose between recordings, instruments and an old sound card": "《工人物语2》：设置会说明有哪些音乐、更好的音乐从哪里来，并可在录音、乐器和老式声卡之间选择",
+ "Settlers I and II: the music that exists only as notes (MIDI) is played by recorded instruments now: strings, horns, flutes, choir and drums from the SoundFont MuseScore General": "《工人物语》1 和 2：只有乐谱（MIDI）的音乐现在由录制的乐器演奏：来自 SoundFont MuseScore General 的弦乐、圆号、长笛、合唱和鼓",
+ "Settlers I and II: a SoundFont of your own (.sf2 or .sf3) can play the music; add it on the page \"Games and add-ons\"": "《工人物语》1 和 2：你自己的 SoundFont（.sf2 或 .sf3）也可以演奏音乐；在“游戏与附加内容”页面添加即可"
 }

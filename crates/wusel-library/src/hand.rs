@@ -112,6 +112,18 @@ impl Hand<'_> {
                 let folder = path.parent().filter(|f| !f.as_os_str().is_empty()).ok_or(Error::Unknown)?;
                 self.disc(order, folder)
             }
+            FileKind::Other if recognise::is_font(&low) => {
+                let mut head = [0; 12];
+                fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).map_err(|_| Error::Unknown)?;
+                if &head[..4] != b"RIFF" || &head[8..] != b"sfbk" {
+                    return Err(Error::Unknown);
+                }
+                let seen = Seen { what: What::Instruments, at: String::new() };
+                let parcel = self.parcel(order, name.clone(), facts::number_of(path)?, &[&name], seen);
+                let work = self.folders.work(Kind::Data)?;
+                let files = vec![copy_one(path, &name, work.path(), unpack::safe_path(&name), Limits::LARGE)?];
+                self.data(parcel, work, files)
+            }
             FileKind::Other if !has_ending(&name, &ENDINGS) => Err(Error::Unknown),
             _ => {
                 let work = self.folders.work(Kind::Map)?;
@@ -132,7 +144,7 @@ impl Hand<'_> {
         let fits = |k: &&Known| match seen.what {
             What::Graphics(_) => k.kind == Sort::Pictures && game.is_none_or(|g| k.games.iter().any(|x| x == g)),
             What::Game(_) => false,
-            What::Music => k.kind == Sort::Sounds,
+            What::Music | What::Instruments => k.kind == Sort::Sounds,
             _ => !matches!(k.kind, Sort::Pictures | Sort::Sounds),
         };
         let from = order.source.as_deref().and_then(known::find).filter(fits);
@@ -154,7 +166,7 @@ impl Hand<'_> {
                 self.open_inner(&work, &mut files)?;
                 self.maps(parcel, work, files)
             }
-            What::Game(_) | What::Graphics(_) | What::Music => {
+            What::Game(_) | What::Graphics(_) | What::Music | What::Instruments => {
                 let work = self.folders.work(Kind::Data)?;
                 let first = names.iter().find(|n| is_picture(n)).map_or("", |n| store::before(n));
                 let pick = |f: &str| wanted(&parcel.seen, first, f);
@@ -224,12 +236,13 @@ impl Hand<'_> {
                 let watched = watched(kept::GRAPHICS, game_name(g.game()), at.clone());
                 Ok(Got { folder: Some(at), watched: Some(watched), ..got(parcel.seen.what, 0) })
             }
-            What::Music if !order.copy => {
+            What::Music | What::Instruments if !order.copy => {
                 let at = folder.join(&parcel.seen.at);
-                let watched = watched(kept::MUSIC, game_name(GameId::S2), at.clone());
-                Ok(Got { folder: Some(at), watched: Some(watched), ..got(What::Music, 0) })
+                let what = if parcel.seen.what == What::Music { kept::MUSIC } else { kept::INSTRUMENTS };
+                let watched = watched(what, game_name(GameId::S2), at.clone());
+                Ok(Got { folder: Some(at), watched: Some(watched), ..got(parcel.seen.what, 0) })
             }
-            What::Graphics(_) | What::Music => {
+            What::Graphics(_) | What::Music | What::Instruments => {
                 let first = names.iter().find(|n| is_picture(n)).map_or("", |n| store::before(n));
                 let (work, files) = copy(&|f| wanted(&parcel.seen, first, f), Kind::Data, Limits::LARGE)?;
                 self.data(parcel, work, files)
@@ -366,6 +379,7 @@ impl Hand<'_> {
             What::Game(g) => (g, "game"),
             What::Graphics(g) => (g.game(), "graphics"),
             What::Music => (GameId::S2, kept::MUSIC),
+            What::Instruments => (GameId::S2, kept::INSTRUMENTS),
             _ => return Err(Error::Unknown),
         };
         if files.is_empty() {
@@ -450,9 +464,10 @@ fn wanted(seen: &Seen, first: &str, path: &str) -> Option<String> {
         What::Graphics(Graphics::Ground | Graphics::S3) => {
             (is_picture(path) && store::before(path) == first).then(|| path[first.len()..].to_ascii_lowercase())
         }
-        What::Music => {
+        What::Music | What::Instruments => {
             let at = store::before(path);
-            (at.eq_ignore_ascii_case(&seen.at) && recognise::is_music(path)).then(|| path[at.len()..].to_string())
+            let fits = if seen.what == What::Music { recognise::is_music(path) } else { recognise::is_font(path) };
+            (at.eq_ignore_ascii_case(&seen.at) && fits).then(|| path[at.len()..].to_string())
         }
         _ => {
             // the same folder may be written in two ways
