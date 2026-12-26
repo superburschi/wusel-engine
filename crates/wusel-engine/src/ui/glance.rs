@@ -882,7 +882,7 @@ impl Ui {
     pub(super) fn no_room_below(&self) -> bool {
         // (the original's overview begins where the panel ends; with fewer pages it can be elsewhere)
         let Some(k) = self.container(tables::OVERVIEW) else { return false };
-        let left = self.screen.1 as i32 - if self.is_modern() { self.pages_end() } else { i32::from(k.y) };
+        let left = self.screen.1 as i32 - if self.has_boxes() { self.pages_end() } else { i32::from(k.y) };
         if below::is_asked(Part::Numbers) {
             // (one number is the least)
             let inner = [0, 0, super::edges::WIDTH as i32 - FRAME - RIGHT, left - 2 * FRAME];

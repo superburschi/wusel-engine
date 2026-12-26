@@ -158,7 +158,10 @@ impl Plan {
 
 #[derive(Default)]
 pub(super) struct Modern {
+    /// The pages are ours: fewer, each with all that belongs together.
     on: bool,
+    /// What stands below the panel is ours.
+    boxes: bool,
     laid: HashMap<usize, Laid>,
     /// The page whose trade is chosen: its arrows are there.
     trade: usize,
@@ -197,6 +200,11 @@ impl Ui {
     /// The panel has fewer pages.
     pub(super) fn is_modern(&self) -> bool {
         self.modern.on
+    }
+
+    /// What is below the panel is ours (`below.rs`): also in a lesson, whose pages are the original's.
+    pub(super) fn has_boxes(&self) -> bool {
+        self.modern.boxes
     }
 
     /// The pages that are open together with this one, itself among them, and first the one that has
@@ -265,12 +273,13 @@ impl Ui {
     /// Once per frame, first of all: the option may have changed, also during a match. (The texts of
     /// a lesson name the pages and buttons of the original.)
     pub(super) fn settle_modern(&mut self) {
-        let on = wanted() && !self.script.tutorial_game;
-        if on == self.modern.on {
+        let boxes = wanted();
+        let on = boxes && !self.script.tutorial_game;
+        if (on, boxes) == (self.modern.on, self.modern.boxes) {
             return self.settle_below();
         }
         let page = self.pages.get(&self.bar).copied().filter(|page| self.is_open(*page) && self.asked.is_none());
-        self.modern = Modern { on, trade: BASIC, figures: FIGHTS, ..Modern::default() };
+        self.modern = Modern { on, boxes, trade: BASIC, figures: FIGHTS, ..Modern::default() };
         if let Some(page) = page {
             if let Some(slot) = self.container(page).map(|c| c.slot) {
                 self.close_slot(slot);
@@ -356,9 +365,15 @@ impl Ui {
     /// Once per frame, when the pages are filled: where everything stands.
     pub(super) fn arrange(&mut self, g: &Game) {
         self.modern.laid.clear();
-        if !self.modern.on {
-            return;
+        if self.modern.on {
+            self.arrange_pages(g);
         }
+        if self.modern.boxes {
+            self.arrange_below();
+        }
+    }
+
+    fn arrange_pages(&mut self, g: &Game) {
         for bar in BARS {
             if self.is_open(bar) {
                 self.lay_tabs(bar);
@@ -376,7 +391,6 @@ impl Ui {
             Some(TASK | PLAYERS) => self.lay_match(),
             _ => {}
         }
-        self.arrange_below();
     }
 
     /// The same page at another place.

@@ -353,7 +353,7 @@ impl Ui {
 
     /// The option for the stocks was changed at the bar or in its list.
     pub(super) fn follow_stocks(&mut self) {
-        if self.is_modern() {
+        if self.has_boxes() {
             self.keep_below(with_stocks(self.modern.below.lines.clone(), glance::view()));
         }
         self.tell_room_below();
@@ -361,7 +361,7 @@ impl Ui {
 
     /// This group is wanted.
     pub(super) fn wants(&self, part: Part) -> bool {
-        if self.is_modern() {
+        if self.has_boxes() {
             self.modern.below.lines.iter().any(|l| l.part == part && l.on)
         } else {
             asked(part, options())
@@ -371,15 +371,15 @@ impl Ui {
     /// Once per frame, before anything asks for them.
     pub(super) fn settle_below(&mut self) {
         let now = options();
-        (self.modern.below.lines, self.modern.below.corner) = match self.is_modern() {
+        (self.modern.below.lines, self.modern.below.corner) = match self.has_boxes() {
             true => read(&kept(), now).unwrap_or_else(|| (lines_of(now), false)),
             false => (Vec::new(), false),
         };
-        if !self.is_modern() {
+        if !self.has_boxes() {
             (self.modern.below.lead, self.modern.below.editing) = (None, false);
         }
         let [numbers, groups] = [Part::Numbers, Part::Groups].map(|p| self.wants(p));
-        self.glance.settle(numbers, groups, self.is_modern());
+        self.glance.settle(numbers, groups, self.has_boxes());
     }
 
     /// Where a group has its place now.
@@ -516,7 +516,7 @@ impl Ui {
         for part in [Part::Overview, Part::View] {
             let Some(c) = part.container() else { continue };
             let Some((slot, bottom)) = self.container(c).map(|k| (k.slot, i64::from(k.y) + i64::from(k.height))) else { continue };
-            let there = if self.is_modern() {
+            let there = if self.has_boxes() {
                 self.below_at(part).is_some() || part == Part::View && self.view_in_land().is_some()
             } else {
                 bottom <= i64::from(self.screen.1) && self.wants(part) && !(part == Part::View && self.glance.takes_window())

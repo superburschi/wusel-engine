@@ -853,6 +853,54 @@ fn the_panel_changes_during_a_match() {
     TRIED.set(false);
 }
 
+/// In a lesson, too, whose pages are the original's, the three groups stand below the panel with their
+/// pencil. Without this panel there is what the original has.
+#[test]
+fn boxes_below_in_a_lesson() {
+    use super::below::{KEPT, Part};
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let mut g = Game::from_map(&map, rules).unwrap();
+    let (_, groups) = everything(&mut g);
+    g.mil.players[0].groups.resize(10, Vec::new());
+    g.mil.players[0].groups[1].clone_from(&groups[0]);
+    let sound = crate::audio::Settings::default();
+    crate::options::EVERY.set(Some(crate::glance::PANEL));
+    for lesson in [false, true] {
+        let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
+        (ui.screen, ui.script.tutorial_game) = ((1280, 1024), lesson);
+        // (a lesson allows only a few buttons, and those are not among them)
+        ui.script.allowed = lesson.then(Vec::new);
+        ui.open_tab(1, 0);
+        for modern in [true, false, true] {
+            TRIED.set(modern);
+            KEPT.take();
+            (0..2).for_each(|_| ui.update(&g, 1, &sound));
+            let order: Vec<Part> = ui.modern.below.placed.iter().map(|p| p.part).collect();
+            let pencil = ui.extras.iter().find(|e| e.clickable() && e.local == Some(Local::Customise)).map(|e| e.rect);
+            let about = format!("lesson {lesson}, modern {modern}");
+            assert_eq!(ui.is_modern(), modern && !lesson, "{about}");
+            assert_eq!(pencil.is_some(), modern, "{about}");
+            assert!(ui.is_open(tables::OVERVIEW), "{about}");
+            let Some([x, y, w, h]) = pencil else {
+                assert!(order.is_empty(), "{about}");
+                continue;
+            };
+            assert_eq!(order, [Part::Overview, Part::View, Part::Groups], "{about}");
+            for editing in [true, false] {
+                ui.click(x + w / 2.0, y + h / 2.0);
+                ui.mouse_up(x + w / 2.0, y + h / 2.0);
+                ui.update(&g, 1, &sound);
+                let names = ui.extras.iter().filter(|e| matches!(e.local, Some(Local::Below(_)))).count();
+                assert_eq!(names, if editing { 3 } else { 0 }, "{about}");
+            }
+        }
+    }
+    crate::options::EVERY.set(None);
+    TRIED.set(false);
+}
+
 /// With fewer pages three groups stand below them. The pencil in the first line of the first one leaves
 /// only their names: a click there takes one away or brings it back, and pulling changes the order.
 #[test]

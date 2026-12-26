@@ -96,7 +96,7 @@ impl Ui {
             return None;
         }
         let panel = self.open.iter().filter_map(|d| self.container(d.container)).filter(|c| PANEL.contains(&c.slot));
-        let end = if self.is_modern() { self.below_end() as f32 } else { f32::from(panel.map(|c| c.y + c.height).max()?) };
+        let end = if self.has_boxes() { self.below_end() as f32 } else { f32::from(panel.map(|c| c.y + c.height).max()?) };
         let left = self.screen.1 as f32 - end;
         (left > 0.0).then_some([0.0, end, WIDTH, left])
     }

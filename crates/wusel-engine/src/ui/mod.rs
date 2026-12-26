@@ -1066,7 +1066,7 @@ impl Ui {
         let [x, y, w, h] = tables::WINDOW_RECT;
         // (as large as its box is)
         let laid = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1]].map(|v| v as u32);
-        let [w, h] = if self.is_modern() { laid } else { [w, h] };
+        let [w, h] = if self.has_boxes() { laid } else { [w, h] };
         Some([k.x as u32 + x, k.y as u32 + y, w, h])
     }
 
@@ -1660,7 +1660,7 @@ impl Ui {
                 } else {
                     batch.push_rect(&white, area, [0, 0, 0, 128]);
                 }
-            } else if ci == tables::WINDOW && self.is_modern() && self.container(ci).is_some_and(|own| [own.width, own.height] != [c.width, c.height]) {
+            } else if ci == tables::WINDOW && self.has_boxes() && self.container(ci).is_some_and(|own| [own.width, own.height] != [c.width, c.height]) {
                 self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
                 if let Some(picture) = self.window_rect() {
                     let [x, y, w, h] = picture.map(|v| v as f32);
