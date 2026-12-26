@@ -17,7 +17,6 @@ use wusel_game::entity::{Entity, Kind};
 use wusel_game::fog::Fog;
 use wusel_game::game::Game;
 use wusel_game::grid::Pos;
-use wusel_game::world::World;
 use wusel_match::mixed::{Somebody, What};
 use wusel_players::Numbers;
 
@@ -173,13 +172,36 @@ const PART_TIME: Duration = Duration::from_nanos(1_000_000_000 / PARTS as u64);
 /// People of the other games in the match are looked up every so many parts.
 const OTHERS: u32 = 8;
 
-/// Something on a pixel that covers the land.
+/// Something on a pixel that covers the land, as it was last seen.
 #[derive(Clone, Copy)]
 struct Mark {
-    /// The part it was last seen in.
+    /// In which part.
     seen: u32,
-    /// Somebody or a house: not covered by borders.
-    object: bool,
+    /// On which cell: of several that share the pixel it is always the first one that shows, or
+    /// the pixel would change its colour all the time where two borders meet. Soldiers come
+    /// before everybody else.
+    order: u32,
+    color: [u8; 3],
+}
+
+impl Mark {
+    /// Nothing there, for a map that is so many parts old.
+    const fn none(parts: u32) -> Self {
+        Self { seen: parts.wrapping_sub(PARTS), order: 0, color: [0; 3] }
+    }
+
+    /// Seen in the last round.
+    const fn fresh(self, parts: u32) -> bool {
+        parts.wrapping_sub(self.seen) < PARTS
+    }
+}
+
+/// What covers a pixel's land: a border, and above it somebody or a house.
+type Marks = [Mark; 2];
+
+/// The colour of a pixel that something covers.
+fn shows(marks: &Marks, parts: u32) -> Option<[u8; 3]> {
+    marks.iter().rev().find(|m| m.fresh(parts)).map(|m| m.color)
 }
 
 /// What the small map shows, and to whom.
@@ -296,7 +318,7 @@ pub struct Minimap {
     pub shape: Shape,
     /// RGBA: land and marks, without the numbers.
     picture: Vec<u8>,
-    marks: Vec<Option<Mark>>,
+    marks: Vec<Marks>,
     /// Parts renewed so far.
     parts: u32,
     due: Instant,
@@ -316,7 +338,7 @@ impl Minimap {
         Self {
             shape,
             picture: shape.empty(),
-            marks: vec![None; (shape.n * shape.n) as usize],
+            marks: vec![[Mark::none(0); 2]; (shape.n * shape.n) as usize],
             parts: 0,
             due: Instant::now(),
             drawn: None,
@@ -334,7 +356,7 @@ impl Minimap {
         // (somebody who looks away for a while has one round to catch up with, not all)
         let parts = if drawn != self.drawn {
             self.drawn = drawn;
-            self.marks.fill(None);
+            self.marks.fill([Mark::none(self.parts); 2]);
             self.numbers = None;
             self.due = now;
             PARTS
@@ -355,7 +377,7 @@ impl Minimap {
             let still = |s: &&Somebody| !shown.live || s.what == What::Building;
             for s in others().iter().filter(still).filter(|s| world.inside(s.at) && shown.fog_at(s.at) < 3) {
                 if let Some(color) = shown.dot(s.what, s.player) {
-                    changed |= self.mark(world, s.at, color, true);
+                    changed |= self.mark((world.w, world.h), s.at, color, true);
                 }
             }
         }
@@ -366,17 +388,15 @@ impl Minimap {
                 for x in (px..world.w).step_by(8) {
                     let p = Pos::new(x, y);
                     if let Some((color, object)) = shown.on(p) {
-                        changed |= self.mark(world, p, color, object);
+                        changed |= self.mark((world.w, world.h), p, color, object);
                     }
                 }
             }
             for j in (py..n).step_by(8) {
                 for i in (px..n).step_by(8) {
-                    let mark = &mut self.marks[(j * n + i) as usize];
-                    if mark.is_none_or(|m| self.parts.wrapping_sub(m.seen) >= PARTS) {
-                        *mark = None;
-                        changed |= self.put(i, j, shown.land(n, i, j));
-                    }
+                    // (somebody has gone: the border below them, or the land)
+                    let color = shows(&self.marks[(j * n + i) as usize], self.parts);
+                    changed |= self.put(i, j, color.unwrap_or_else(|| shown.land(n, i, j)));
                 }
             }
             self.parts = self.parts.wrapping_add(1);
@@ -413,21 +433,27 @@ impl Minimap {
         changed
     }
 
-    fn mark(&mut self, world: &World, p: Pos, color: [u8; 3], object: bool) -> bool {
+    /// Somebody, a house (`object`) or a border on a cell of a land of this size; whether the
+    /// picture is another one now.
+    fn mark(&mut self, (w, h): (i32, i32), p: Pos, color: [u8; 3], object: bool) -> bool {
         let n = self.shape.n;
+        let harmless = object && color == q565(OTHER.map(i32::from));
+        let new = Mark { seen: self.parts, order: u32::from(harmless) << 31 | (p.y * w + p.x) as u32, color };
         let at = |v: i32, size: i32| ((v as f32 * (n as f32 / size as f32)).round() as i32).min(n - 1);
-        let (i0, j0) = (at(p.x, world.w), at(p.y, world.h));
+        let (i0, j0) = (at(p.x, w), at(p.y, h));
         // (on a large map a cell has several pixels)
-        let (i1, j1) = ((n - 1) / world.w + 1, (n - 1) / world.h + 1);
+        let (i1, j1) = ((n - 1) / w + 1, (n - 1) / h + 1);
         let mut changed = false;
         for (i, j) in (j0..(j0 + j1).min(n)).flat_map(|j| (i0..(i0 + i1).min(n)).map(move |i| (i, j))) {
-            let mark = &mut self.marks[(j * n + i) as usize];
-            // whoever was seen on this pixel in this round stays on top of borders
-            if !object && mark.is_some_and(|m| m.object && self.parts.wrapping_sub(m.seen) < PARTS) {
+            let marks = &mut self.marks[(j * n + i) as usize];
+            let mark = &mut marks[usize::from(object)];
+            if mark.fresh(new.seen) && mark.order < new.order {
                 continue;
             }
-            *mark = Some(Mark { seen: self.parts, object });
-            changed |= self.put(i, j, color);
+            *mark = new;
+            if let Some(color) = shows(marks, new.seen) {
+                changed |= self.put(i, j, color);
+            }
         }
         changed
     }
@@ -521,6 +547,66 @@ mod tests {
                 let [x, y] = shape.spot((320, 320), p);
                 let found = shape.cell_at((320, 320), x, y).unwrap();
                 assert!((found.x - p.x).abs() <= 3 && (found.y - p.y).abs() <= 3, "{shape:?}: {p:?} is {found:?}");
+            }
+        }
+    }
+
+    /// Two borders side by side on a land with several cells to a pixel: whichever is looked at,
+    /// the picture stays as it is. When one of them goes, the other one shows.
+    #[test]
+    fn borders_that_meet_are_quiet() {
+        let land = (512, 512);
+        let (red, blue) = ([248, 0, 0], [0, 0, 248]);
+        let (a, b) = (Pos::new(200, 200), Pos::new(201, 200));
+        let mut map = Minimap::default();
+        let at = |v: i32| (v as f32 * (N as f32 / 512.0)).round() as i32;
+        assert_eq!(at(a.x), at(b.x), "one pixel");
+        let (x, y) = SMALL.screen(at(a.x), at(a.y));
+        let shown = |map: &Minimap| map.picture[((y * SMALL.w as i32 + x) * 4) as usize..][..3].to_vec();
+        map.mark(land, b, blue, false);
+        map.mark(land, a, red, false);
+        assert_eq!(shown(&map), red);
+        for _ in 0..5 {
+            map.parts += PARTS / 2;
+            assert!(!map.mark(land, b, blue, false));
+            map.parts += PARTS / 2;
+            assert!(!map.mark(land, a, red, false));
+        }
+        // somebody on it covers both, a soldier before a carrier, whoever is looked at last
+        let other = q565(OTHER.map(i32::from));
+        for (p, color) in [(a, other), (b, OWN), (a, other)] {
+            map.mark(land, p, color, true);
+        }
+        assert_eq!(shown(&map), OWN);
+        assert!(!map.mark(land, a, red, false));
+        map.parts += PARTS;
+        map.mark(land, b, blue, false);
+        assert_eq!(shown(&map), blue);
+    }
+
+    /// The map of a match in which nothing happens does not change once it is drawn.
+    #[test]
+    fn a_match_that_stands_still_has_a_still_map() {
+        use wusel_formats::{install, map::MapFile};
+        let Some(folder) = install::find() else { return };
+        let Ok(file) = MapFile::open(&folder.join("Map/Multiplayer/Issos Brawl.map")) else { return };
+        let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&folder, false).unwrap());
+        let mut game = Game::from_map(&file, rules).unwrap();
+        // two countries side by side, their border along the middle of the land
+        let w = game.world.w;
+        for i in 0..game.world.cells() {
+            game.world.owner[i] = if (i as i32 % w) < w / 2 { 1 } else { 2 };
+        }
+        game.rebuild_border();
+        let worn = Worn::default();
+        for (mask, live, shape) in [(7, true, SMALL), (7, false, SMALL), (15, true, SMALL), (7, true, Shape::large(2)), (15, false, Shape::large(3))] {
+            let shown = Shown { game: &game, me: 1, viewer: None, fog: None, mask, live, numbered: false, worn: &worn };
+            let mut map = Minimap::new(shape);
+            let mut now = Instant::now();
+            assert!(map.update(&shown, now, Vec::new).is_some());
+            for step in 0..40 {
+                now += PART_TIME * 7;
+                assert!(map.update(&shown, now, Vec::new).is_none(), "{mask} {live} {shape:?}: step {step}");
             }
         }
     }
