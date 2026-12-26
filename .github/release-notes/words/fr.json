@@ -769,5 +769,6 @@
  "Help (F1) is now a window beside the panel: how it works, the controls and what is on the screen": "L'aide (F1) est maintenant une fenêtre à côté du panneau : comment ça marche, les commandes et ce qui est à l'écran",
  "The button to report a mistake stands at the top of the help, with its key beside it": "Le bouton pour signaler une erreur est en haut de l'aide, avec sa touche à côté",
  "What did not work can be copied, or sent to us with one button": "Ce qui n'a pas marché peut être copié, ou nous être envoyé avec un bouton",
- "The button for a report on the front pages is now called \"Report a bug\"": "Sur les pages d'accueil, le bouton pour nous écrire s'appelle maintenant « Signaler un bug »"
+ "The button for a report on the front pages is now called \"Report a bug\"": "Sur les pages d'accueil, le bouton pour nous écrire s'appelle maintenant « Signaler un bug »",
+ "The intro film of a game can be started right on its front page": "L'introduction d'un jeu se lance directement depuis sa page d'accueil"
 }
