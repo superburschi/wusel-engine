@@ -774,5 +774,6 @@
  "In a new match by chance each team has every tribe before one comes twice, and the other side has the same ones": "Dans une nouvelle partie au hasard, chaque équipe a tous les peuples avant qu'un seul ne revienne deux fois, et l'autre camp a les mêmes",
  "Changing a setting during a mission or lesson changes your own preset again and no longer replaces it with a copy of the preset of the campaigns": "Changer un réglage pendant une mission ou une leçon modifie de nouveau votre propre préréglage, qui n'est plus remplacé par une copie de celui des campagnes",
  "With the mouse a page that has just opened no longer explains its first button although the pointer is somewhere else": "Avec la souris, une page qui vient de s’ouvrir n’explique plus son premier bouton alors que le pointeur est ailleurs",
- "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "La page de chargement ne montre une barre que si l’avancement est connu, et plus une barre qui reste vide"
+ "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "La page de chargement ne montre une barre que si l’avancement est connu, et plus une barre qui reste vide",
+ "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "Quand un rapport a été écrit dans un fichier, des boutons le montrent dans son dossier, copient son chemin et ouvrent la page GitHub où le transmettre"
 }

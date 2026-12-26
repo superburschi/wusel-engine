@@ -774,5 +774,6 @@
  "In a new match by chance each team has every tribe before one comes twice, and the other side has the same ones": "В новой партии по жребию в каждой команде есть все народы, прежде чем один повторится, и у другой стороны они те же",
  "Changing a setting during a mission or lesson changes your own preset again and no longer replaces it with a copy of the preset of the campaigns": "Изменение настройки во время миссии или урока снова меняет ваш собственный набор и больше не заменяет его копией набора для кампаний",
  "With the mouse a page that has just opened no longer explains its first button although the pointer is somewhere else": "При игре мышью только что открытая страница больше не объясняет свою первую кнопку, если указатель находится в другом месте",
- "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "Страница загрузки показывает полосу, только если известно, сколько уже загружено, а пустой полосы больше нет"
+ "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "Страница загрузки показывает полосу, только если известно, сколько уже загружено, а пустой полосы больше нет",
+ "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "Когда сообщение записано в файл, кнопки показывают его в папке, копируют путь к нему и открывают страницу на GitHub, где его можно передать"
 }
