@@ -1258,6 +1258,7 @@ beside-failed = No se pudo copiar: { $why }. Todo sigue como estaba.
 beside-old-rest = En { $folder } hay algo que solo está ahí: eso se queda.
 cleanup-done = Vuelve a haber { $size } libres.
 cleanup-failed = No se pudo borrar todo: { $why }
+desktop-failed = No hay ningún icono en el escritorio: { $why }
 setup-running = Wusel Engine se está ejecutando. Ciérralo primero y vuelve a intentarlo.
 setup-closed = No se puede escribir en { $folder }. Elige otra carpeta.
 setup-full = El disco está lleno.

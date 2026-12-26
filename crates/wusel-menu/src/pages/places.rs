@@ -82,6 +82,18 @@ impl Menu {
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::OldPlace(true)])));
     }
 
+    /// Whoever has installed the program before there was an icon on the desktop is asked once, on the
+    /// first page.
+    pub fn ask_desktop(&mut self, ui: &mut Ui) {
+        if self.page() != "start" || !self.sheets.is_empty() || self.world.first {
+            return;
+        }
+        if std::mem::take(&mut self.world.keeping.asks_desktop) {
+            let q = self.question("desktop", "desktop-text", &["no", "desktop-yes"]);
+            self.over(ui, None, Place::Center, Over::Ask(q, Then::Desktop));
+        }
+    }
+
     /// The name of something that can go, with its size.
     fn spare_name(&self, l: &Lies) -> String {
         let name = self.tw(&format!("spare-{}", kind(l)), &[("name", &l.name)]);

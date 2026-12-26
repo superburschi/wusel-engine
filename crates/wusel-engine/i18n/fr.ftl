@@ -1258,6 +1258,7 @@ beside-failed = La copie a échoué : { $why }. Rien n’a changé.
 beside-old-rest = Quelque chose dans { $folder } n’existe que là : cela reste.
 cleanup-done = { $size } sont de nouveau libres.
 cleanup-failed = Tout n’a pas pu être supprimé : { $why }
+desktop-failed = Il n’y a pas d’icône sur le bureau : { $why }
 setup-running = Wusel Engine est en cours d’exécution. Ferme-le d’abord, puis réessaie.
 setup-closed = Impossible d’écrire dans { $folder }. Choisis un autre dossier.
 setup-full = Le disque est plein.

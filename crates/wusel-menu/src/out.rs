@@ -307,6 +307,8 @@ pub enum Out {
     /// Somebody was asked about the place where everything was before (`Keeping::old`); `true`: it
     /// may go.
     OldPlace(bool),
+    /// The answer to whether there shall be an icon on the desktop (`Keeping::asks_desktop`).
+    DesktopIcon(bool),
 }
 
 /// What the pages `places` and `cleanup` ask for.

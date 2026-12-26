@@ -48,6 +48,11 @@ pub(crate) fn entries(of: &Installed) -> Vec<PathBuf> {
     all.into_iter().filter(|(to, what)| wusel_files::replace(to, what).inspect_err(|e| log::warn!("{}: {e}", to.display())).is_ok()).map(|e| e.0).collect()
 }
 
+/// (where a desktop shows icons at all, it wants to be asked about each)
+pub(crate) fn on_desktop(_: &Installed) -> Option<PathBuf> {
+    None
+}
+
 fn text(program: &Path) -> String {
     let start = quoted(&program.display().to_string());
     let folder = escaped(&program.parent().unwrap_or(program).display().to_string());

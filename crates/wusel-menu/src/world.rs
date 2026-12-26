@@ -355,6 +355,9 @@ pub struct Keeping {
     pub progress: Option<f32>,
     /// Where everything was before, and how large that is, if nobody has said yet whether it may go.
     pub old: Option<(String, u64)>,
+    /// The program is installed without an icon on the desktop, and nobody has said yet whether
+    /// they want one.
+    pub asks_desktop: bool,
 }
 
 /// What this machine can bear, for warnings only.

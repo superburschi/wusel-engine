@@ -1256,6 +1256,7 @@ beside-failed = 复制失败：{ $why }。一切保持原样。
 beside-old-rest = { $folder } 里有只存在于那里的内容：它们会保留。
 cleanup-done = 已腾出 { $size }。
 cleanup-failed = 无法全部删除：{ $why }
+desktop-failed = 桌面上没有图标：{ $why }
 setup-running = Wusel Engine 正在运行。请先关闭它，然后再试一次。
 setup-closed = 无法写入 { $folder }。请选择其他文件夹。
 setup-full = 磁盘已满。

@@ -1261,6 +1261,7 @@ beside-failed = Скопировать не удалось: { $why }. Всё о�
 beside-old-rest = В { $folder } есть то, чего нет больше нигде: это остаётся.
 cleanup-done = Снова свободно { $size }.
 cleanup-failed = Удалить удалось не всё: { $why }
+desktop-failed = Значка на рабочем столе нет: { $why }
 setup-running = Wusel Engine сейчас запущен. Сначала закрой его, потом попробуй ещё раз.
 setup-closed = В папку { $folder } нельзя ничего записать. Выбери другую.
 setup-full = На диске нет места.
