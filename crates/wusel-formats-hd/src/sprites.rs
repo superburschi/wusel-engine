@@ -138,6 +138,28 @@ impl Store {
     }
 }
 
+/// The pictures of an archive as pages with one picture each. Only for small sets: all are read at
+/// once.
+fn loose(pak: &Pak) -> Option<(Sheets, Vec<Store>)> {
+    if pak.pictures.is_empty() || pak.pictures.len() > 64 {
+        return None;
+    }
+    let (mut sheets, mut pages) = (Sheets { pages: Vec::new(), frames: Vec::new() }, Vec::new());
+    for &number in pak.pictures.keys().filter(|n| **n < 4096) {
+        let Ok(Some(p)) = pak.picture(number) else { continue };
+        let (width, height) = (p.width, p.height);
+        let page = Page { file: pak.path.clone(), width, height };
+        let rect = Rect { x: 0, y: 0, w: width, h: height };
+        let frame = Frame { page: pages.len() as u16, rect, turned: false, canvas: (width, height), trim: (0, 0) };
+        let at = number as usize;
+        sheets.frames.resize(sheets.frames.len().max(at + 1), None);
+        sheets.frames[at] = Some(frame);
+        sheets.pages.push(page.clone());
+        pages.push(Store { page, blocks: OnceLock::from(Some(compress(&p))) });
+    }
+    Some((sheets, pages))
+}
+
 enum Masks {
     None,
     Sheets(Sheets, Vec<Store>, Strength),
@@ -158,7 +180,14 @@ impl Sprites {
     /// pictures.
     pub fn open(hd: &HdFolder, size: Size, own: &GfxFile, other: Option<&GfxFile>) -> Result<Self> {
         let set = own.number;
-        let sheets = hd.sheets(set, size, false)?;
+        let (sheets, pages) = match hd.sheets(set, size, false) {
+            Ok(sheets) => {
+                let pages = Store::all(&sheets);
+                (sheets, pages)
+            }
+            // a few small sets are archives with a file for each picture
+            Err(e) => hd.pak(set, size, false, None).ok().and_then(|p| loose(&p)).ok_or(e)?,
+        };
         let other = other.filter(|o| partner(set) == Some(o.number));
         let masks = if let Ok(m) = hd.sheets(set, size, true) {
             let pages = Store::all(&m);
@@ -166,7 +195,7 @@ impl Sprites {
         } else {
             hd.pak(set, size, true, None).map_or(Masks::None, Masks::Pak)
         };
-        Ok(Self { pages: Store::all(&sheets), masks, places: place_all(&sheets, own, other), sheets })
+        Ok(Self { pages, masks, places: place_all(&sheets, own, other), sheets })
     }
 
     /// Read a page now that would take long at its first use (a PNG file); `false` when there is

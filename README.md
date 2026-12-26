@@ -189,7 +189,7 @@ handhelds, and environment variables that name a folder.
   Egyptians, Asians, Amazons and Romans of III in IV, with their own buildings, drinks, special
   fighters, war machines and spells. The **Dark Tribe** can be played, too.
 - **HD graphics** of Settlers IV, if you have the [HD patch](https://settlers4-hd.com/) (it also
-  comes with [Settlers United](https://settlers-united.com/en/)) in your game's folder.
+  comes with [Settlers United](https://settlers-united.com/en/)) in your game's folder: its films, too.
 
 ### <img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/emblem-people.webp" width="44" align="center" alt=""> Together
 

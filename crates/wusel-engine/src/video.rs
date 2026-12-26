@@ -1,11 +1,13 @@
 //! The films of the games, read by our own decoders (`wusel_formats::film`) on a background thread,
 //! shown letterboxed in the window, their sound played as a mixer stream. Whatever somebody presses
-//! ends a film.
+//! ends a film. With HD graphics their films are played instead of those of Settlers IV ([`film`]).
+
+mod film;
 
 use crate::audio::music::Resampler;
 use crate::audio::Audio;
 use crate::gpu::Gpu;
-use wusel_formats::film::{Film, Picture};
+use wusel_formats::film::{self as films, Picture};
 use wusel_input::device::{EventKind, TouchPhase};
 use wusel_input::key::Key;
 use wusel_match::{GameId, files};
@@ -88,6 +90,33 @@ pub fn path(game_dir: &Path, i: usize) -> Option<PathBuf> {
     let en_in_video = en.replace("VideoEN/", "Video/");
     let copies = wusel_match::lends::films(GameId::S4, game_dir, crate::settings::language().0);
     copies.iter().find_map(|copy| [first, en, &en_in_video, de].into_iter().find_map(|rel| crate::audio::music::find_ci(copy, rel)))
+}
+
+/// The same video in HD, if the player has it and wants HD graphics.
+fn fine(video: &Path) -> Option<PathBuf> {
+    // (only Settlers IV has any: other games call their films by the same names)
+    if !has_ending(video, "bik") || crate::options::value("hd_graphics") <= 0 {
+        return None;
+    }
+    // a folder for each language, and `ALL`
+    let movies = crate::audio::music::resolve_ci(&crate::hd::folder()?.root, "movies")?;
+    let language = match crate::settings::language().0 {
+        1 => "DE",
+        2 => "FR",
+        _ => "EN",
+    };
+    finer_names(video.file_stem()?.to_str()?, language).iter().find_map(|n| crate::audio::music::find_ci(&movies, n))
+}
+
+/// Where a video may lie among the films in HD: by its own name or that of another language, but
+/// only as somebody who speaks this one understands it.
+fn finer_names(video: &str, language: &str) -> Vec<String> {
+    let stem = |name: &str| Path::new(name).file_stem().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+    let of = NAMES.iter().map(|(de, en, fr)| [stem(de), stem(en), stem(fr)]).find(|n| n.iter().any(|n| n.eq_ignore_ascii_case(video)));
+    let mut names = vec![video.to_owned()];
+    names.extend(of.into_iter().flatten().filter(|n| !n.eq_ignore_ascii_case(video)));
+    names.dedup();
+    [language, "ALL"].iter().flat_map(|f| names.iter().map(move |n| format!("{f}/{n}.mp4"))).collect()
 }
 
 /// The film that comes before a mission, both named as the menu names them (`s4:dark`, `1`): whoever
@@ -207,6 +236,15 @@ pub fn ends_it(e: &EventKind) -> bool {
     }
 }
 
+/// How the pictures of a video are to be shown.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Look {
+    /// Width and height as they are seen: the points of some films are not square.
+    shape: (u32, u32),
+    /// The colours are those of films in HD, not those of television before.
+    bt709: bool,
+}
+
 /// Plays a queue of videos.
 pub struct Player {
     queue: VecDeque<PathBuf>,
@@ -217,9 +255,14 @@ pub struct Player {
 }
 
 struct Playing {
-    size: Size,
+    width: u32,
+    height: u32,
+    look: Look,
     /// In seconds.
     length: f64,
+    /// Once so many seconds have passed since the last picture there was, it is over, whatever its
+    /// length: the file is broken.
+    patience: f64,
     start: Instant,
     rx: Receiver<Picture>,
     /// Next decoded picture, waiting for its time.
@@ -306,7 +349,7 @@ impl Player {
     /// Draw the current picture into `view` (`w`×`h`), letterboxed.
     pub fn render(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, view: &wgpu::TextureView, w: u32, h: u32) {
         let gfx = self.gfx.get_or_insert_with(|| Gfx::new(gpu, format));
-        let mut have = false;
+        let mut look = None;
         if let Some(p) = self.cur.as_mut() {
             let now = p.start.elapsed().as_secs_f64();
             let mut latest = None;
@@ -316,9 +359,8 @@ impl Player {
                         Ok(pic) => p.next = Some(pic),
                         Err(TryRecvError::Empty) => break,
                         Err(TryRecvError::Disconnected) => {
-                            // no more will come: the last one stays its time (a broken file may have
-                            // ended long before)
-                            p.done = now >= p.length.min(p.shown.unwrap_or(0.0) + 1.0);
+                            // no more will come: the last one stays its time
+                            p.done = now >= p.length.min(p.shown.unwrap_or(0.0) + p.patience);
                             break;
                         }
                     }
@@ -328,11 +370,11 @@ impl Player {
                 latest = Some(pic);
             }
             if let Some(pic) = latest {
-                gfx.upload(gpu, p.size, &pic);
+                gfx.upload(gpu, p.width, p.height, &pic);
             }
-            have = p.shown.is_some();
+            look = p.shown.map(|_| p.look);
         }
-        gfx.draw(gpu, view, w, h, have);
+        gfx.draw(gpu, view, w, h, look);
     }
 }
 
@@ -364,24 +406,80 @@ pub fn shot(gpu: &Gpu, format: wgpu::TextureFormat, spec: &str, view: &wgpu::Tex
         }
         Err(_) => PathBuf::from(file),
     };
-    let mut film = Film::open(std::fs::read(&path)?)?;
+    let mut gfx = Gfx::new(gpu, format);
+    if has_ending(&path, "mp4") {
+        let film = film::Film::open(&path)?;
+        let (tx, rx) = sync_channel(2);
+        let last = (frame as u32).min(film.frames - 1);
+        let pic = std::thread::scope(|s| {
+            let decoded = s.spawn(|| film.pictures(None, &{ tx }));
+            let pic = rx.iter().nth(last as usize);
+            drop(rx);
+            decoded.join().map_err(|_| anyhow::anyhow!("the decoder panicked"))??;
+            pic.ok_or_else(|| anyhow::anyhow!("picture {last} is missing"))
+        })?;
+        gfx.upload(gpu, film.width, film.height, &pic);
+        gfx.draw(gpu, view, w, h, Some(film.look));
+        return Ok(());
+    }
+    let mut film = films::Film::open(std::fs::read(&path)?)?;
     let (mut pic, mut pcm) = (None, Vec::new());
     for _ in 0..=frame {
         let Some(next) = film.next(&mut pcm)? else { break };
         pic = Some(next);
         pcm.clear();
     }
-    let mut gfx = Gfx::new(gpu, format);
     if let Some(p) = &pic {
-        gfx.upload(gpu, Size::of(&film), p);
+        gfx.upload(gpu, film.width as u32, film.height as u32, p);
     }
-    gfx.draw(gpu, view, w, h, pic.is_some());
+    gfx.draw(gpu, view, w, h, pic.map(|_| look_of(&film)));
     Ok(())
 }
 
+fn has_ending(path: &Path, ending: &str) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ending))
+}
+
+/// Of a film that came with its game.
+fn look_of(film: &films::Film) -> Look {
+    Look { shape: (film.shape.0 as u32, film.shape.1 as u32), bt709: false }
+}
+
+/// Begins with a video, in HD where that is possible.
 fn open(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
-    let mut film = Film::open(std::fs::read(path)?)?;
-    let (size, length) = (Size::of(&film), film.length);
+    if has_ending(path, "mp4") {
+        return open_fine(path, audio);
+    }
+    if let Some(film) = fine(path) {
+        match open_fine(&film, audio) {
+            Ok(p) => return Ok(p),
+            Err(e) => log::warn!("video {}: {e:#}", film.display()),
+        }
+    }
+    open_old(path, audio)
+}
+
+fn open_fine(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
+    let film = film::Film::open(path)?;
+    let (width, height, look, length) = (film.width, film.height, film.look, f64::from(film.frames) / film.fps);
+    let (tx, rx) = sync_channel::<Picture>(6);
+    // the sound is read by itself: neither waits for the other
+    let sound = audio.device_rate().map(|rate| crate::audio::music::spawn_decoder(path.to_owned(), 0.0, rate));
+    let stream = sound.and_then(|s| audio.play_stream(s));
+    let start = Instant::now() + Duration::from_millis(40);
+    let name = path.display().to_string();
+    std::thread::Builder::new().name("video".into()).spawn(move || {
+        if let Err(e) = film.pictures(Some(start), &tx) {
+            log::warn!("video {name}: {e:#}");
+        }
+    })?;
+    // (where the computer is too slow for them the last pictures may be missing, the sound is not)
+    Ok(Playing { width, height, look, length, patience: f64::INFINITY, start, rx, next: None, shown: None, done: false, stream })
+}
+
+fn open_old(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
+    let mut film = films::Film::open(std::fs::read(path)?)?;
+    let (width, height, look, length) = (film.width as u32, film.height as u32, look_of(&film), film.length);
     let track = film.sound.zip(audio.device_rate());
     let (atx, arx) = sync_channel::<Vec<f32>>(64);
     let stream = track.and_then(|_| audio.play_stream(arx));
@@ -410,7 +508,8 @@ fn open(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
                 }
             }
         })?;
-    Ok(Playing { size, length, start: Instant::now() + Duration::from_millis(40), rx, next: None, shown: None, done: false, stream })
+    let start = Instant::now() + Duration::from_millis(40);
+    Ok(Playing { width, height, look, length, patience: 1.0, start, rx, next: None, shown: None, done: false, stream })
 }
 
 const SHADER: &str = r#"
@@ -439,7 +538,7 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs(i: Out) -> @location(0) vec4<f32> {
-    // BT.601, limited range
+    // limited range; the numbers are those of BT.601
     let y = (textureSample(ty, samp, i.uv).r - 16.0 / 255.0) * (255.0 / 219.0);
     let u = (textureSample(tu, samp, i.uv).r - 128.0 / 255.0) * (255.0 / 224.0);
     let v = (textureSample(tv, samp, i.uv).r - 128.0 / 255.0) * (255.0 / 224.0);
@@ -449,39 +548,23 @@ fn fs(i: Out) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// Of the pictures, and the shape in which they are shown.
-#[derive(Clone, Copy)]
-struct Size {
-    pixels: (u32, u32),
-    shape: (u32, u32),
-}
-
-impl Size {
-    fn of(film: &Film) -> Size {
-        Size { pixels: (film.width as u32, film.height as u32), shape: (film.shape.0 as u32, film.shape.1 as u32) }
-    }
-}
+/// The numbers of BT.601 in the shader, and those of BT.709 in their places.
+const COLOURS: [(&str, &str); 4] = [("1.402", "1.5748"), ("0.344136", "0.187324"), ("0.714136", "0.468124"), ("1.772", "1.8556")];
 
 struct Gfx {
-    pipeline: wgpu::RenderPipeline,
+    /// For BT.601 and BT.709.
+    pipelines: [wgpu::RenderPipeline; 2],
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// For pictures and colours of these sizes.
     tex: Option<([wgpu::Texture; 3], wgpu::BindGroup, [(u32, u32); 2])>,
-    shape: (u32, u32),
 }
 
 impl Gfx {
     fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
         let dev = &gpu.device;
-        let module = dev.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("video"),
-            source: wgpu::ShaderSource::Wgsl(if format.is_srgb() {
-                SHADER.into()
-            } else {
-                SHADER.replace("to_linear(rgb)", "rgb").into()
-            }),
-        });
+        let shader = if format.is_srgb() { SHADER.to_owned() } else { SHADER.replace("to_linear(rgb)", "rgb") };
+        let fine = COLOURS.iter().fold(shader.clone(), |s, (old, new)| s.replace(old, new));
         let tex_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -511,30 +594,36 @@ impl Gfx {
             bind_group_layouts: &[Some(&layout)],
             ..Default::default()
         });
-        let pipeline = dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("video"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
+        let pipelines = [shader, fine].map(|source| {
+            let module = dev.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("video"),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            });
+            dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("video"),
+                layout: Some(&pl),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
         });
         let sampler = dev.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("video"),
@@ -543,17 +632,15 @@ impl Gfx {
             ..Default::default()
         });
         Gfx {
-            pipeline,
+            pipelines,
             layout,
             sampler,
             tex: None,
-            shape: (1, 1),
         }
     }
 
-    fn upload(&mut self, gpu: &Gpu, size: Size, pic: &Picture) {
-        self.shape = size.shape;
-        let ((w, h), (cw, ch)) = (size.pixels, (pic.colour.0 as u32, pic.colour.1 as u32));
+    fn upload(&mut self, gpu: &Gpu, w: u32, h: u32, pic: &Picture) {
+        let (cw, ch) = (pic.colour.0 as u32, pic.colour.1 as u32);
         if self.tex.as_ref().is_none_or(|t| t.2 != [(w, h), (cw, ch)]) {
             let mk = |w: u32, h: u32| {
                 gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -624,7 +711,7 @@ impl Gfx {
         }
     }
 
-    fn draw(&self, gpu: &Gpu, view: &wgpu::TextureView, w: u32, h: u32, have: bool) {
+    fn draw(&self, gpu: &Gpu, view: &wgpu::TextureView, w: u32, h: u32, look: Option<Look>) {
         let mut enc = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("video") });
@@ -645,10 +732,10 @@ impl Gfx {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            if let (true, Some((_, bg, _))) = (have, self.tex.as_ref()) {
-                let (x, y, sw, sh) = letterbox(self.shape.0, self.shape.1, w, h);
+            if let (Some(look), Some((_, bg, _))) = (look, self.tex.as_ref()) {
+                let (x, y, sw, sh) = letterbox(look.shape.0, look.shape.1, w, h);
                 pass.set_viewport(x, y, sw, sh, 0.0, 1.0);
-                pass.set_pipeline(&self.pipeline);
+                pass.set_pipeline(&self.pipelines[usize::from(look.bt709)]);
                 pass.set_bind_group(0, bg, &[]);
                 pass.draw(0..3, 0..1);
             }
@@ -672,6 +759,16 @@ mod tests {
     fn letterbox_centres() {
         assert_eq!(letterbox(640, 480, 1920, 1080), (240.0, 0.0, 1440.0, 1080.0));
         assert_eq!(letterbox(640, 480, 640, 480), (0.0, 0.0, 640.0, 480.0));
+    }
+
+    #[test]
+    fn films_in_hd_are_found_by_the_names_of_all_languages() {
+        assert_eq!(finer_names("Vorintro_US", "EN"), ["EN/Vorintro_US.mp4", "EN/S4.mp4", "ALL/Vorintro_US.mp4", "ALL/S4.mp4"]);
+        assert_eq!(finer_names("BB_Logo", "DE"), ["DE/BB_Logo.mp4", "ALL/BB_Logo.mp4"]);
+        assert_eq!(finer_names("own", "FR"), ["FR/own.mp4", "ALL/own.mp4"]);
+        // (the intro of Settlers I has the name of a film of IV)
+        assert!(["intro.wmv", "INTRO.SMK", "Intro.avi"].iter().all(|n| fine(Path::new(n)).is_none()));
+        assert!(COLOURS.iter().all(|(old, _)| SHADER.matches(old).count() == 1));
     }
 
     /// Every film of a campaign belongs to one of its missions, by the names that the campaigns have.

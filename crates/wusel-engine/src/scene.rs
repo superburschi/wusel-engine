@@ -950,7 +950,10 @@ impl wusel_gpu::Other for World4<'_> {
     fn land(&self, pass: &mut wgpu::RenderPass) {
         let s = self.scene;
         let (w, h) = s.view;
-        s.land_pipe.draw(&self.gpu.queue, pass, &s.land, s.on_screen(w, h).0.matrix(w, h), s.land_rect(w, h));
+        // (the view is in pixels of the interface, the land is drawn in those of the screen: they
+        // differ as soon as the panel is not at its usual size)
+        let (camera, screen) = s.on_screen(w, h);
+        s.land_pipe.draw(&self.gpu.queue, pass, &s.land, camera.matrix(screen.0, screen.1), s.land_rect(w, h));
         if let Some(guests) = &s.guests {
             guests.flat(pass);
         }
