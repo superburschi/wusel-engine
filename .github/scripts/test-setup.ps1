@@ -55,7 +55,7 @@ Check "installs ($([math]::Round((Get-Item $Setup).Length / 1MB)) MB)" ((Run $Se
 "        in $([math]::Round($w.Elapsed.TotalSeconds, 1)) s"
 Check "the files" ((Files $folder | Sort-Object) -join " " -eq "installed.json LICENSE LICENSE-fonts NOTICE.md README.txt wusel-engine.exe")
 Files $folder | ForEach-Object { "        $_" }
-Check "in the start menu, not on the desktop" ((Test-Path $links[0]) -and -not (Test-Path $links[1]))
+Check "in the start menu and on the desktop" ((Test-Path $links[0]) -and (Test-Path $links[1]))
 $shell = New-Object -ComObject WScript.Shell
 Check "that leads to the program" ($shell.CreateShortcut($links[0]).TargetPath -eq $program -and $shell.CreateShortcut($links[0]).WorkingDirectory -eq $folder)
 Check "both where somebody wants that" ((Run $Setup "--silent --desktop") -eq 0 -and (Test-Path $links[0]) -and $shell.CreateShortcut($links[1]).TargetPath -eq $program)

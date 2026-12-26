@@ -22,6 +22,8 @@ pub(super) enum Sign {
     /// A box opens, or folds up.
     Up,
     Down,
+    /// To where it was before.
+    Back,
     /// It gets large, or smaller again.
     Larger,
     Smaller,
@@ -88,6 +90,7 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Done => stroke(at, [-0.72, 0.12], [-0.22, 0.62], [0.15, 0.2]).min(stroke(at, [-0.22, 0.62], [0.74, -0.62], [0.2, 0.15])),
         Sign::Up => arrow(at, -0.34),
         Sign::Down => arrow([x, -y], -0.34),
+        Sign::Back => arrow([y, x], -0.34),
         // (up to a line, or down from it: two arrows would be those that turn the pages of a list)
         Sign::Larger => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow(at, -0.12)),
         Sign::Smaller => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow([x, -y], -0.7)),

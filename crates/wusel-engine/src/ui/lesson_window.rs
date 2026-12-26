@@ -70,9 +70,14 @@ const PAUSE: &str = "TUT_08_024_R";
 
 /// Our own words in place of a text of the original: some speak of its two lines, and many of the
 /// mouse. `None`: it is as good here.
-fn own_words(name: &str, window: bool, touch: bool) -> Option<String> {
+pub(super) fn own_words(name: &str, window: bool, touch: bool) -> Option<String> {
     let (id, kind) = name.strip_prefix("TUT_")?.rsplit_once('_')?;
-    let id = id.replace('_', "-") + if kind == "N" { "-n" } else { "" };
+    let id = match kind {
+        // (that is its second line, which the window has a button for)
+        "NEXT" => "next".to_string(),
+        "N" => id.replace('_', "-") + "-n",
+        _ => id.replace('_', "-"),
+    };
     // (of the two taps that build a house there is only one without the preview)
     let touch = touch && (id != PLACING || crate::options::on("placement_preview"));
     let ways = [(window, "window"), (touch, "fingers")];
@@ -143,8 +148,6 @@ const CORNERS: [[bool; 2]; 4] = [[true, false], [true, true], [false, false], [f
 pub struct LessonWindow {
     /// Number of the lesson, and how many there are.
     pub lesson: Option<(usize, usize)>,
-    /// The names of the texts that are there now.
-    pub names: [String; 2],
     /// It is won: only then the script lets go.
     pub won: bool,
     said: Vec<Step>,
@@ -241,8 +244,8 @@ impl Ui {
 
     /// What stands there of one of the two texts of a lesson.
     pub(super) fn lesson_text(&self, name: &str, text: &str) -> String {
-        let own = || own_words(name, self.has_lesson_window(), self.touch);
-        same_language().then(own).flatten().unwrap_or_else(|| text.to_string())
+        let own = || own_words(name, self.has_lesson_window(), self.touch || self.script.finger > 0.0);
+        (!text.is_empty() && same_language()).then(own).flatten().unwrap_or_else(|| text.to_string())
     }
 
     /// Somebody takes hold of the window with a finger, which moves the land everywhere else.
@@ -305,7 +308,7 @@ impl Ui {
                 return Some(UiEvent::TutorialReset);
             }
             Press::Show => {
-                if self.lesson.names[1] == GROUP {
+                if self.script.tutorial_names[1] == GROUP {
                     return Some(UiEvent::TutorialReset);
                 }
                 self.lesson.shown = Some(Instant::now());
@@ -340,7 +343,7 @@ impl Ui {
             self.lesson.area = None;
             return;
         }
-        let now = Step { names: self.lesson.names.clone(), texts: self.script.tutorial.clone() };
+        let now = Step { names: self.script.tutorial_names.clone(), texts: self.script.tutorial.clone() };
         if self.lesson.hear(now) {
             self.script.sounds.push(DONE);
         }
