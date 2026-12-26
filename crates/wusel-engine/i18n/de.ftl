@@ -1729,6 +1729,7 @@ lesson-number = Lektion { $n } von { $of }
 lesson-before = { $head } (vorher)
 lesson-done = Geschafft!
 lesson-go-on = Weiter
+lesson-wait = Einen Moment …
 lesson-key = { $name } (Leertaste)
 lesson-show = Zeig es mir
 lesson-back = Zurück

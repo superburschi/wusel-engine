@@ -53,6 +53,8 @@ const PATIENCE: Duration = Duration::from_millis(500);
 /// So long a task that is done stays there with its tick, and so long a button is shown.
 const PRAISE: Duration = Duration::from_secs(4);
 const SHOWN: Duration = Duration::from_millis(2700);
+/// So long the script may say nothing before "Go on" makes way for words.
+const DEAF: Duration = Duration::from_millis(600);
 /// A step further, among the sounds of the interface.
 const DONE: u16 = 4;
 
@@ -118,6 +120,8 @@ enum Press {
     Fold,
     /// The script goes on.
     Next,
+    /// It would not yet: words in the place of that button.
+    Wait,
     /// To older texts, and to newer ones.
     Back(bool),
     /// The script says it again, and shows the view it speaks of.
@@ -154,6 +158,8 @@ pub struct LessonWindow {
     drawn: Vec<([f32; 4], Press)>,
     /// Where the place is on the screen, if it is in the view.
     pub place: Option<[f32; 2]>,
+    /// Since when the script would not go on if it were asked.
+    deaf: Option<Instant>,
     /// The arrow in the panel, and the place, in the size and the direction they were drawn in.
     signs: std::collections::HashMap<(Mark, u32), SpriteRef>,
 }
@@ -177,6 +183,16 @@ impl LessonWindow {
             }
             _ => false,
         }
+    }
+
+    /// The script goes on if somebody asks for it, or not.
+    pub fn listens(&mut self, yes: bool) {
+        if yes { self.deaf = None } else { self.deaf.get_or_insert_with(Instant::now); }
+    }
+
+    /// It has not listened for a while. (Between two steps that is so for a moment, too.)
+    fn waits(&self) -> bool {
+        self.deaf.is_some_and(|since| since.elapsed() > DEAF)
     }
 
     /// Another match, or another moment of it.
@@ -271,6 +287,7 @@ impl Ui {
                 self.lesson.back = 0;
             }
             Press::Next => return Some(UiEvent::TutorialNext),
+            Press::Wait => return Some(UiEvent::Nothing),
             Press::Back(older) => {
                 let most = self.lesson.said.len().saturating_sub(1);
                 self.lesson.back = if older { (self.lesson.back + 1).min(most) } else { self.lesson.back.saturating_sub(1) };
@@ -356,6 +373,7 @@ impl Ui {
 
         // the buttons, in rows
         let mut buttons: Vec<(Press, String, bool)> = Vec::new();
+        let go_on = self.with_key(tr!("lesson-go-on"));
         if ended {
             if self.lesson.lesson.is_some_and(|(n, of)| n < of) {
                 buttons.push((Press::Away(Way::Next), tr!("lesson-next-one"), true));
@@ -366,7 +384,8 @@ impl Ui {
             if back > 0 {
                 buttons.push((Press::Back(false), tr!("lesson-newer"), true));
             } else if step.waits() {
-                buttons.push((Press::Next, self.with_key(tr!("lesson-go-on")), true));
+                let waits = self.lesson.waits();
+                buttons.push(if waits { (Press::Wait, tr!("lesson-wait"), false) } else { (Press::Next, go_on.clone(), true) });
             } else if self.script.marker.is_some() || self.script.world_cursor.is_some() {
                 buttons.push((Press::Show, tr!("lesson-show"), true));
             }
@@ -381,7 +400,12 @@ impl Ui {
         let mut rows: Vec<Vec<(Press, String, bool, f32)>> = vec![Vec::new()];
         let mut used = 0.0;
         for (press, name, first) in buttons {
-            let long = (self.text.line_width(&name, NAME) * k + 2.0 * BESIDE * k).ceil().min(inner);
+            let mut long = self.text.line_width(&name, NAME);
+            // (the others stay where they are when it goes on)
+            if matches!(press, Press::Next | Press::Wait) {
+                long = long.max(self.text.line_width(&go_on, NAME)).max(self.text.line_width(&tr!("lesson-wait"), NAME));
+            }
+            let long = (long * k + 2.0 * BESIDE * k).ceil().min(inner);
             if used > 0.0 && used + gap + long > inner {
                 rows.push(Vec::new());
                 used = 0.0;
@@ -468,7 +492,9 @@ impl Ui {
             let mut from = left;
             for (press, name, first, long) in row {
                 let at = [from.round(), top.round(), long, button];
-                self.draw_button(gpu, cache, sets, batch, white, at, first, over(at, self));
+                if press != Press::Wait {
+                    self.draw_button(gpu, cache, sets, batch, white, at, first, over(at, self));
+                }
                 self.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, &name, NAME, at, Align::Center, true, k);
                 self.lesson.drawn.push((at, press));
                 from += long + gap;
@@ -575,6 +601,19 @@ mod tests {
         assert!(w.said.last().unwrap().is_end() && w.said.last().unwrap().task().is_none());
         w.begin(Some((2, 12)));
         assert!(w.said.is_empty() && w.done.is_none());
+    }
+
+    #[test]
+    fn it_waits_while_the_script_does_not_listen() {
+        let mut w = LessonWindow::default();
+        w.listens(false);
+        assert!(!w.waits(), "only for a moment");
+        let long_ago = Instant::now().checked_sub(2 * DEAF).unwrap();
+        w.deaf = Some(long_ago);
+        w.listens(false);
+        assert!(w.waits() && w.deaf == Some(long_ago));
+        w.listens(true);
+        assert!(!w.waits());
     }
 
     #[test]

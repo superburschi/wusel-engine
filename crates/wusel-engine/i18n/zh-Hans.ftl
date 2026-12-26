@@ -1728,6 +1728,7 @@ lesson-number = 第 { $n } 课，共 { $of } 课
 lesson-before = { $head }（之前）
 lesson-done = 完成！
 lesson-go-on = 继续
+lesson-wait = 请稍候……
 lesson-key = { $name }（空格键）
 lesson-show = 指给我看
 lesson-back = 返回

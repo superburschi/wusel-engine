@@ -1733,6 +1733,7 @@ lesson-number = Урок { $n } из { $of }
 lesson-before = { $head } (раньше)
 lesson-done = Готово!
 lesson-go-on = Дальше
+lesson-wait = Минутку…
 lesson-key = { $name } (пробел)
 lesson-show = Покажи
 lesson-back = Назад

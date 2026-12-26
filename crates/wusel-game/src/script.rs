@@ -365,6 +365,12 @@ impl ScriptState {
         self.local_player.max(1)
     }
 
+    /// Whether a lesson goes on now if somebody asks for it. The scripts of all twelve hold that in
+    /// a variable of their own, and hear nothing while a house is being built, for example.
+    pub fn lesson_listens(&self) -> bool {
+        !self.lua.as_ref().is_some_and(|l| matches!(l.get_global("gSpaceOk"), Value::Num(n) if n == 0.0))
+    }
+
     /// Number of player slots N.
     pub fn players(&self) -> u8 {
         self.setup.slots.len() as u8

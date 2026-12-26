@@ -1729,6 +1729,7 @@ lesson-number = Lesson { $n } of { $of }
 lesson-before = { $head } (before)
 lesson-done = Done!
 lesson-go-on = Go on
+lesson-wait = One moment …
 lesson-key = { $name } (space bar)
 lesson-show = Show me
 lesson-back = Back
