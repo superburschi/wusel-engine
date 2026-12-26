@@ -240,43 +240,21 @@ fn gardeners_green_dark_land_and_farms_collapse() {
             .count()
     };
     let d0 = near_dark(&g);
+    // They go on where they are and so away from the walls. Now and then each of them is sent to
+    // another cell there that is still dark, as a player would.
+    let left = |g: &Game| -> Vec<Pos> { g.ground_around(farm).into_iter().filter(|&c| g.is_dark(c)).collect() };
     let mut collapsed = false;
-    for _ in 0..60 {
+    for _ in 0..40 {
         run(&mut g, 100);
         if !g.entities.get(farm).is_some_and(|e| e.alive) {
             collapsed = true;
             break;
         }
-        // gardeners whose work area (around the reachable cell nearest the
-        // order) has no dark land left are sent to the farm's remaining dark
-        // land, as a player would
-        let idle: Vec<Id> = ids
-            .iter()
-            .copied()
-            .filter(|&s| g.entities.settler(s).is_some_and(|s| s.is_idle()))
-            .collect();
-        let dark_left = Spiral::get()
-            .up_to(5)
-            .iter()
-            .map(|e| fp.offset(e.dx as i32, e.dy as i32))
-            .find(|&c| g.is_dark(c) && g.world.inside(c) && !g.world.blocked(c));
-        if let (false, Some(to)) = (idle.is_empty(), dark_left) {
-            g.step(&[(
-                1,
-                Command::MoveSpecialists {
-                    player: 1,
-                    ids: idle,
-                    to,
-                },
-            )]);
-        }
-        if !g.entities.get(farm).is_some_and(|e| e.alive) {
-            collapsed = true;
-            break;
-        }
+        let orders: Vec<_> = ids.iter().zip(left(&g)).map(|(&id, to)| (1, Command::MoveSpecialists { player: 1, ids: vec![id], to })).collect();
+        g.step(&orders);
     }
     assert!(near_dark(&g) < d0, "gardeners turned no land green");
-    assert!(collapsed, "the farm did not collapse");
+    assert!(collapsed, "the farm still stands, dark beside it: {:?}, gardeners: {:?}", left(&g), ids.iter().map(|&i| g.entities.get(i).map(|e| e.pos)).collect::<Vec<_>>());
     assert_eq!(g.farms_destroyed(1), 1);
     // the slave working there is free again: a Viking carrier
     assert_eq!(g.servants_freed(1), 1);
@@ -320,10 +298,10 @@ fn a_farm_falls_with_the_last_dark_cell_around_its_walls() {
     assert_eq!(around.len(), 24);
     let stands = |g: &Game| g.entities.get(farm).is_some_and(|e| e.alive);
     let at = pos(&g, farm);
-    // all land far and wide is green, but one cell at the walls
+    // all land far and wide is green, but one cell at the walls (nobody gets below those)
     for e in Spiral::get().up_to(14) {
         let c = at.offset(e.dx as i32, e.dy as i32);
-        if c != around[0] {
+        if c != around[0] && !g.world.blocked(c) {
             g.gardener_heals(c, 1);
         }
     }
