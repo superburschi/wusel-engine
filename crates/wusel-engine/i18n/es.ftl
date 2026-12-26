@@ -1747,6 +1747,7 @@ lesson-fingers-01-005 = Primero, la vista: pon un dedo sobre el terreno y arrás
 lesson-fingers-01-006-n = ¡Bien! También puedes hacer zum: pon dos dedos sobre el terreno y sepáralos o júntalos.
 lesson-fingers-01-006 = Tómate un poco de tiempo para acostumbrarte a mover la vista y a hacer zum.
 lesson-fingers-01-009-n = ¡Toca la cabaña del leñador en el menú del juego!
+lesson-fingers-01-010 = Los puntos del terreno muestran lo bueno que es el suelo: cuanto más verdes, menos trabajo para los niveladores. Toca el lugar: primero ves la casa allí y con un segundo toque se construye.
 lesson-fingers-01-013-n = ¡Toca el aserradero!
 lesson-fingers-02-011 = ¡Muy bien! Ahora vuelve a mover la vista atrás. Mantén un dedo quieto un momento arriba a la izquierda del grupo y luego arrastra para trazar un marco.
 lesson-fingers-02-011-n = ¡Traza el marco alrededor de todo el grupo y levanta el dedo!

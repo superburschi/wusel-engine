@@ -149,7 +149,9 @@ impl Scene {
         let Some(mut edge) = at_edge(p, seen, side * 0.6) else {
             let wide = (52.0 + 16.0 * swing) * k;
             ui.draw_mark(on, cache, batch, Mark::Ring, p, [wide, wide * 0.62], 255);
-            ui.draw_mark(on, cache, batch, Mark::towards([0.0, 1.0]), [p[0], p[1] - side * 0.62 - 12.0 * k * swing], [side; 2], 255);
+            // (the arrow is above it, or below it where the view ends)
+            let (off, way) = (side * 0.62 + 12.0 * k * swing, if p[1] - side * 1.35 > seen[1] { 1.0 } else { -1.0 });
+            ui.draw_mark(on, cache, batch, Mark::towards([0.0, way]), [p[0], p[1] - off * way], [side; 2], 255);
             ui.draw_lesson_button(on, cache, batch, p);
             return;
         };

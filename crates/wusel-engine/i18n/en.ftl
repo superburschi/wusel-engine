@@ -1746,6 +1746,7 @@ lesson-fingers-01-005 = First, the view: put a finger on the land and pull it th
 lesson-fingers-01-006-n = Good! You can zoom as well: put two fingers on the land and move them apart or together.
 lesson-fingers-01-006 = Take a little time to get used to moving the view and zooming.
 lesson-fingers-01-009-n = Tap the Woodcutter's Hut in the Command Center!
+lesson-fingers-01-010 = The dots in the land show how good the ground is: the greener, the less work for the Diggers. Tap the place: first you see the house there, a second tap builds it.
 lesson-fingers-01-013-n = Tap the Sawmill!
 lesson-fingers-02-011 = Very good. Now move the view back. Hold a finger still for a moment above and to the left of the group, then pull it to draw a rectangle.
 lesson-fingers-02-011-n = Draw the rectangle around the whole group, then lift your finger!

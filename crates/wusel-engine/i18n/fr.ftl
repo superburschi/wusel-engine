@@ -1747,6 +1747,7 @@ lesson-fingers-01-005 = D'abord la vue : posez un doigt sur le terrain et tirez-
 lesson-fingers-01-006-n = Bien ! Vous pouvez aussi zoomer : posez deux doigts sur le terrain, puis écartez-les ou rapprochez-les.
 lesson-fingers-01-006 = Prenez un peu de temps pour vous habituer à déplacer la vue et à zoomer.
 lesson-fingers-01-009-n = Touchez la hutte de bûcheron dans le menu du jeu !
+lesson-fingers-01-010 = Les points sur le terrain montrent la qualité du sol : plus ils sont verts, moins il y a de terrassement. Touchez l'endroit : vous y voyez d'abord la maison, et un second toucher la construit.
 lesson-fingers-01-013-n = Touchez la scierie !
 lesson-fingers-02-011 = Très bien ! Ramenez maintenant la vue. Gardez un doigt immobile un instant en haut à gauche du groupe, puis tirez pour tracer un cadre.
 lesson-fingers-02-011-n = Tracez le cadre autour de tout le groupe, puis levez le doigt !

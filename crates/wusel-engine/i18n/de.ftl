@@ -1746,6 +1746,7 @@ lesson-fingers-01-005 = Zuerst zur Ansicht: Legen Sie einen Finger auf das Land 
 lesson-fingers-01-006-n = Gut! Sie können auch zoomen: Legen Sie zwei Finger auf das Land und ziehen Sie sie auseinander oder zusammen.
 lesson-fingers-01-006 = Nehmen Sie sich nun ein wenig Zeit, um sich mit dem Verschieben und Zoomen vertraut zu machen.
 lesson-fingers-01-009-n = Tippen Sie im Spielmenü auf die Holzfällerhütte!
+lesson-fingers-01-010 = Die Punkte im Land zeigen, wie gut der Boden ist: Je grüner, desto weniger müssen die Planierer arbeiten. Tippen Sie auf die Stelle: Zuerst sehen Sie das Haus dort, ein zweites Tippen baut es.
 lesson-fingers-01-013-n = Tippen Sie auf das Sägewerk!
 lesson-fingers-02-011 = Sehr gut! Schieben Sie die Ansicht nun wieder zurück. Halten Sie einen Finger links oberhalb der Gruppe einen Moment still und ziehen Sie dann einen Rahmen auf.
 lesson-fingers-02-011-n = Ziehen Sie den Rahmen um die ganze Gruppe und heben Sie den Finger wieder!
