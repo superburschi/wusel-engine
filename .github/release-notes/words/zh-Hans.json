@@ -728,6 +728,9 @@
  "The page \"Which game?\" shows a land in which every game has its piece, right below its sign: a castle, a harbour with ships, a forest with a clearing, a desert with pyramids and the land of the Dark Tribe": "“选择哪款游戏？”页面展示了一片土地，每款游戏在自己的标志下方都有一处景色：城堡、停着船只的港口、带空地的森林、有金字塔的沙漠，以及黑暗部族的土地",
  "With \"Logos and pictures of the games\" the page where one chooses a game shows the large picture of your own edition, if you have the History Edition or one from GOG": "启用“游戏自己的标志和图片”后，如果你拥有 History Edition 或 GOG 版本，选择游戏的页面会显示你所拥有版本的大图",
  "Stone look: in a small window the words beside the picture of the map have enough room again when the flask of something experimental stands there": "石质外观：在小窗口中，当地图图片旁显示实验性内容的烧瓶标志时，旁边的文字又有足够的空间了",
+ "With the mouse a page that has just opened no longer explains its first button although the pointer is somewhere else": "使用鼠标时，刚打开的页面不再在指针位于别处时解释它的第一个按钮",
+ "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "加载页面只在知道进度时才显示进度条，不再显示一直空着的进度条",
+ "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "报告写入文件后，可以用按钮在文件夹中显示它、复制它的路径，并打开 GitHub 上可以提交它的页面",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
