@@ -480,7 +480,7 @@ pub const OPTIONS: &[Opt] = &[
     local("edge_scroll", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
     local("drag_land", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     // (before there was a third way, 0 and 1 were off and on)
-    local("drag_hides_pointer", C::Interface, ALL, DRAG_POINTER, [0, 2, 2]),
+    local("drag_hides_pointer", C::Interface, ALL, DRAG_POINTER, [0, 1, 1]),
     local("editor_mouse", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local(
         "side_columns",
@@ -541,8 +541,8 @@ pub const OPTIONS: &[Opt] = &[
         C::Gameplay,
         &[S4],
         Kind::Choice(&[ORIGINAL, ("close", "opt-sign-room-close"), ("far", "opt-sign-room-far")]),
-        // (close, as they stay there)
-        [0, 0, 1],
+        // (as in the original: a mountain full of them is hard to read)
+        [0, 0, 0],
     ),
     // (network games: whoever plays alone can always use them, as in the originals)
     rule("cheats", C::Gameplay, ALL, Kind::Switch, [0, 0, 0]),
