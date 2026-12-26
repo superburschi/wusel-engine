@@ -494,6 +494,8 @@ pub struct Ui {
     centred: bool,
     /// The button for saving is held since then.
     saving_since: Option<Instant>,
+    /// Since when the page asks whether to leave.
+    asked_since: Option<Instant>,
     /// Volumes before muting with the on/off toggles.
     audio_saved: (u8, u8),
     player: u8,
@@ -737,6 +739,7 @@ impl Ui {
             help_key: None,
             centred: false,
             saving_since: None,
+            asked_since: None,
             view_center: None,
             minimap_mask: panels::first_marks(),
             zoom_wish: None,
@@ -1307,6 +1310,7 @@ impl Ui {
                 Some(Local::SwitchLook) => return Some(UiEvent::SwitchLook),
                 Some(Local::Settings) => return Some(UiEvent::Settings),
                 Some(Local::Report) => return Some(UiEvent::Report),
+                Some(Local::Leave | Local::SaveAndLeave | Local::GiveUp) if self.just_asked() => {}
                 Some(Local::GiveUp) => return Some(UiEvent::GiveUp),
                 Some(Local::Stay) => self.show_main_tab(tables::MAIN_TABS[0]),
                 Some(Local::Leave) => return Some(UiEvent::QuitToMenu),
@@ -1315,7 +1319,7 @@ impl Ui {
                 Some(Local::SaveNow) => return Some(self.save_match(false)),
                 Some(Local::Saves { load }) => return Some(UiEvent::Saves { load }),
                 Some(Local::Options) => self.show_main_tab(tables::MAIN_TABS[4]),
-                Some(Local::AskToLeave) => self.open_page(34),
+                Some(Local::AskToLeave) => self.ask_to_leave(),
                 Some(Local::Autosave) => self.autosave_click(),
                 Some(Local::Many { page, by }) => {
                     self.hold(Some((page, by)));
