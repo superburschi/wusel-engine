@@ -10,7 +10,7 @@ use crate::{
     world::*,
 };
 use std::rc::Rc;
-use wusel_catalog::{Campaign, Mission, Progress, campaigns::{Difficulty, Kind}};
+use wusel_catalog::{Campaign, Mission, Progress, campaigns::{Difficulty, Films, Kind}};
 use wusel_input::action::Action;
 use wusel_options::{BUILTIN, RECOMMENDED, VANILLA, VANILLA_PLUS};
 use wusel_ui::{
@@ -336,12 +336,16 @@ impl Menu {
                 note = Menu::line(&[&hard, &time]);
             }
             let missing = m.path().is_none();
+            let films = self.films_of(c, m);
+            let film = films.before || films.after;
             let item = Item {
                 badge: (n + 1).to_string().into(),
+                help: if film { Menu::line(&[&note, &self.t("mission-has-film")]).into() } else { "".into() },
                 note: note.into(),
                 pic: self.pic(Picture::Mission(c.id.clone(), m.id.clone())),
                 sign: win.is_some().then_some(Sign::Check),
                 steps: Some((u16::from(win.is_some()), 1)),
+                mark: film.then_some(Sign::Play),
                 place: m.place.map(|(x, y)| (x as f32 / 640.0, y as f32 / 480.0)),
                 ..Item::new(self.id(&format!("mission:{}", m.id)), &self.cat(&m.title))
             };
@@ -417,6 +421,9 @@ impl Menu {
         let land = self.pic(Picture::Briefing(c.id.clone(), m.id.clone()));
         let story = Body::Story { title: self.t("briefing").into(), text: self.told_of(c, m, self.at.tips).into(), pic: None };
         let mut act = vec![self.main("play", "play", Some(Sign::Flag))];
+        let films = self.films_of(c, m);
+        act.extend(films.before.then(|| self.small("film", "mission-film", Some(Sign::Play))));
+        act.extend(films.after.then(|| self.small("film-won", "mission-film-won", Some(Sign::Play))));
         if self.world.can.people > 1 || self.world.can.lan {
             act.push(self.small("together", "campaign-together", Some(Sign::Person)));
         }
@@ -446,6 +453,11 @@ impl Menu {
             p = p.with("more", Body::Items(Items::new("briefing-more", more)));
         }
         p.first(self.id("play")).hint(Action::Extra, &self.t("play"))
+    }
+
+    /// The films of a mission that can be seen now: the one for whoever has won it is no secret after that.
+    fn films_of(&self, c: &Campaign, m: &Mission) -> Films {
+        Films { after: m.films.after && self.world.progress.win(&c.id, &m.id).is_some(), ..m.films }
     }
 
     /// Go to this mission, if it can be played.
@@ -485,6 +497,14 @@ impl Menu {
                 self.at.campaign.difficulty = self.campaign_open().and_then(|c| c.difficulties.get(*n).copied());
             }
             (What::Press, "play" | "together") => self.play(ui, name == "together"),
+            (What::Press, "film" | "film-won") => {
+                let Some((c, _, m)) = self.mission_open() else { return };
+                let film = Out::Film { campaign: c.id.clone(), mission: m.id.clone(), won: name == "film-won" };
+                if self.world.speaking {
+                    self.out(Out::Speak(None));
+                }
+                self.out(film);
+            }
             (What::Press, "tips") => self.at.tips = !self.at.tips,
             // (whoever does not want to hear one hears none of the others by itself)
             (What::Press, "listen") => {

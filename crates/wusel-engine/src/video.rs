@@ -82,7 +82,13 @@ pub fn path(game_dir: &Path, i: usize) -> Option<PathBuf> {
 /// starts it from there sees it first. `None`: it has none, nobody wants to see any, or nothing here
 /// can show it.
 pub fn before(campaign: &str, mission: &str) -> Option<Vec<PathBuf>> {
-    let place = place_of(campaign, mission).filter(|_| enabled())?;
+    of(campaign, mission, false).filter(|_| enabled())
+}
+
+/// The same for whoever asks for it, even if films do not come by themselves; `won`: the one for
+/// those who have won this mission.
+pub fn of(campaign: &str, mission: &str, won: bool) -> Option<Vec<PathBuf>> {
+    let place = place_of(campaign, mission, won)?;
     let files = match place {
         Place::First(game) => match intro(game)? {
             Intro::Ours(files) => files,
@@ -109,10 +115,15 @@ enum Place {
     Table(usize),
 }
 
-fn place_of(campaign: &str, mission: &str) -> Option<Place> {
+fn place_of(campaign: &str, mission: &str, won: bool) -> Option<Place> {
     match (campaign.split_once(':')?, mission) {
-        (("s4", id), n) => before_mission(id, n.parse::<usize>().ok()?.checked_sub(1)?).map(Place::Table),
-        (("s2", "roman"), "1") => Some(Place::First(GameId::S2)),
+        (("s4", id), n) => {
+            let film = if won { after_win } else { before_mission };
+            // (the only one with films that has another name there)
+            let id = if id == "trojan" { "ao_trojan" } else { id };
+            film(id, n.parse::<usize>().ok()?.checked_sub(1)?).map(Place::Table)
+        }
+        (("s2", "roman"), "1") if !won => Some(Place::First(GameId::S2)),
         _ => None,
     }
 }
@@ -707,19 +718,23 @@ mod tests {
     #[test]
     fn films_by_the_names_of_the_menu() {
         use wusel_catalog::{Language, campaigns};
-        let places = |game| -> Vec<(String, Option<Place>)> {
+        let places = |game, won| -> Vec<(String, Option<Place>)> {
             let all = campaigns::of(game, None, Language::English);
-            all.iter().flat_map(|c| c.missions.iter().map(|m| (m.map.name.clone(), place_of(&c.id, &m.id)))).collect()
+            all.iter().flat_map(|c| c.missions.iter().map(|m| (m.map.name.clone(), place_of(&c.id, &m.id, won)))).collect()
         };
-        let four = places(GameId::S4);
-        assert_eq!(four.iter().filter(|p| p.1.is_some()).count(), 5);
-        for (map, place) in four {
-            let known = crate::campaign::of_map(Path::new(&map)).and_then(|(c, i)| before_mission(c.id, i));
-            assert_eq!(place, known.map(Place::Table), "{map}");
+        for (won, count) in [(false, 5), (true, 3)] {
+            let four = places(GameId::S4, won);
+            assert_eq!(four.iter().filter(|p| p.1.is_some()).count(), count);
+            for (map, place) in four {
+                let film = |c: &str, i| if won { after_win(c, i) } else { before_mission(c, i) };
+                let known = crate::campaign::of_map(Path::new(&map)).and_then(|(c, i)| film(c.id, i));
+                assert_eq!(place, known.map(Place::Table), "{map}");
+            }
         }
-        let two: Vec<_> = places(GameId::S2).into_iter().filter(|p| p.1.is_some()).collect();
+        assert!(places(GameId::S2, true).iter().all(|p| p.1.is_none()));
+        let two: Vec<_> = places(GameId::S2, false).into_iter().filter(|p| p.1.is_some()).collect();
         assert_eq!(two, [("DATA/MAPS/MISS200.WLD".to_string(), Some(Place::First(GameId::S2)))]);
-        assert_eq!([("s4:dark", "0"), ("dark", "1"), ("s4:dark", "x")].map(|(c, m)| place_of(c, m)), [None, None, None]);
+        assert_eq!([("s4:dark", "0"), ("dark", "1"), ("s4:dark", "x")].map(|(c, m)| place_of(c, m, false)), [None, None, None]);
     }
 
     #[test]

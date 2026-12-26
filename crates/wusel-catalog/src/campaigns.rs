@@ -95,6 +95,8 @@ pub struct Mission {
     pub tips: Option<Text>,
     /// Somebody reads the story aloud: the file with that, in the player's language.
     pub speech: Option<PathBuf>,
+    /// Those that belong to it and can be shown here; the client knows them.
+    pub films: Films,
     pub tribe: Option<String>,
     pub map: MissionMap,
     /// Missions (numbers in [`Campaign::missions`]) of which one must be won
@@ -103,6 +105,13 @@ pub struct Mission {
     pub after: Vec<usize>,
     /// Place on the campaign's picture (Settlers II's world: 640 x 480).
     pub place: Option<(u16, u16)>,
+}
+
+/// The films of a mission: one before it, and one for whoever has won it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Films {
+    pub before: bool,
+    pub after: bool,
 }
 
 /// The file of a mission, or what stands for it (Settlers I, [`crate::worlds`]).
@@ -176,6 +185,7 @@ fn mission(number: usize, title: Text, map: MissionMap) -> Mission {
         task: None,
         tips: None,
         speech: None,
+        films: Films::default(),
         tribe: None,
         map,
         after: if number > 1 { vec![number - 2] } else { Vec::new() },

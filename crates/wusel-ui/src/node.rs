@@ -754,6 +754,33 @@ impl Node {
         self.kids.iter_mut().for_each(|k| k.open_with(names));
     }
 
+    /// What can be pressed with one of these names has this sign: a line at its end over the other signs,
+    /// anything else in the middle of its upper edge, for signs of many kinds stand in the corners.
+    /// Where a look has put it somewhere itself ([`besides`]) it stays.
+    pub(crate) fn mark(&mut self, all: &Rc<[(Id, Sign)]>) {
+        if let Kind::Rows(r) = &mut self.kind {
+            // (they are made when they are seen)
+            let (row, all) = (r.row.clone(), all.clone());
+            r.row = Rc::new(move |n| {
+                let mut row = row(n);
+                row.mark(&all);
+                row
+            });
+        }
+        match all.iter().find(|(id, _)| self.press && *id == self.id) {
+            Some((id, s)) if !self.has_mark(*id) => {
+                let (x, y) = if matches!(self.kind, Kind::Row { .. }) { (1.0, -6.0) } else { (0.5, 4.0) };
+                self.kids.push(besides(*id, *s).lies((x, 0.0), (x, 0.0), (0.0, y)));
+            }
+            Some(_) => {}
+            None => self.kids.iter_mut().for_each(|k| k.mark(all)),
+        }
+    }
+
+    fn has_mark(&self, of: Id) -> bool {
+        self.kids.iter().any(|k| k.means == of || k.has_mark(of))
+    }
+
     pub fn new(kind: Kind) -> Node {
         Node {
             id: Id::NONE,
@@ -1261,6 +1288,14 @@ pub fn seat(n: usize) -> Node {
         *color = None;
     }
     d
+}
+
+/// The small sign for what an item has besides ([`Item::mark`](crate::page::Item::mark)): it can be
+/// told from what is below it whatever that is.
+pub fn besides(of: Id, s: Sign) -> Node {
+    let dot = Node::new(Kind::Disc { color: Some([24, 22, 26, 235]), text: "".into() }).fill();
+    let sign = sign(s, 16.0).tone(Tone::Is([255, 250, 238, 255])).anchor(0.5, 0.5);
+    stack(vec![dot, sign]).width(Len::Units(28.0)).height(Len::Units(28.0)).means(of)
 }
 
 pub fn sign(s: Sign, size: f32) -> Node {

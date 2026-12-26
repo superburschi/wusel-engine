@@ -5,6 +5,7 @@
 use crate::desk;
 use desk::{Desk, screens};
 use std::path::PathBuf;
+use wusel_catalog::campaigns::Films;
 use wusel_input::{device::PadButton as B, key::Key};
 use wusel_match::{
     GameId,
@@ -4981,6 +4982,42 @@ fn a_briefing() {
     d.click("play");
     assert_eq!(d.asked(|o| matches!(o, Out::Mission { mission, .. } if mission == "8")), 1);
     assert!(!d.menu.world.speaking);
+}
+
+/// The films of a campaign can be seen at any time: the button is beside "play", and a sign in the list
+/// says which missions have one. That for the winner of a mission is there when it is won.
+#[test]
+fn films_of_a_campaign() {
+    let mut world = sample::full();
+    let c = world.campaigns.iter_mut().find(|c| c.id == "s4:dark").unwrap();
+    for (n, m) in c.missions.iter_mut().enumerate() {
+        m.films = Films { before: [0, 7].contains(&n), after: [1, 7].contains(&n) };
+    }
+    // (seven of them are won)
+    let mut d = desk(world);
+    d.menu.open_campaign(&mut d.ui, "s4:dark");
+    d.wait(0.3);
+    let page = d.menu.shown();
+    let Some(Body::Items(l)) = page.part("main") else { panic!("no missions") };
+    let marked: Vec<usize> = l.items.iter().enumerate().filter(|(_, i)| i.mark == Some(Sign::Play)).map(|(n, _)| n + 1).collect();
+    assert_eq!(marked, [1, 2, 8]);
+    let buttons = |d: &Desk| -> Vec<bool> {
+        let page = d.menu.shown();
+        let Some(Body::Items(l)) = page.part("act") else { panic!("nothing to press") };
+        ["film", "film-won"].map(|b| l.items.iter().any(|i| i.id == id(b))).to_vec()
+    };
+    for (mission, there) in [("1", [true, false]), ("2", [false, true]), ("3", [false, false]), ("8", [true, false])] {
+        d.say(&format!("mission:{mission}"), What::Press);
+        d.wait(0.5);
+        assert_eq!((d.menu.page(), &*buttons(&d)), ("briefing", &there[..]), "{mission}");
+        for (button, won) in [("film", false), ("film-won", true)].into_iter().zip(there).filter(|x| x.1).map(|x| x.0) {
+            d.click(button);
+            assert_eq!(d.asked(|o| *o == Out::Film { campaign: "s4:dark".into(), mission: mission.into(), won }), 1);
+            assert_eq!((d.menu.page(), d.menu.world.speaking), ("briefing", false));
+        }
+        d.click("back");
+        d.wait(0.5);
+    }
 }
 
 /// What has been won goes into a file, and comes from one.
