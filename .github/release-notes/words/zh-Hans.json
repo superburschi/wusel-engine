@@ -764,5 +764,6 @@
  "Settlers I, II and Widelands are marked as experimental; tribes of Settlers II on maps of III and IV, and tribes that only look different, are in the list with \"Show experimental things\"": "《工人物语1》、《工人物语2》和 Widelands 标为实验性；在 III 和 IV 的地图上使用 II 的部族，以及仅外观不同的部族，需打开“显示实验性内容”才会出现在列表中",
  "Windows: a new installation puts an icon on the desktop, too; the page of the setup behind the gear can leave it out": "Windows：全新安装也会在桌面放置图标；可在齿轮后的页面中取消",
  "Settlers II: the building help shows no swords any more, as in the original; whoever wants to see where military buildings may stand turns on \"Help with military buildings\" in the settings": "《工人物语2》：建造提示不再显示剑，与原版一致；想查看哪里可以建军事建筑的玩家可在选项中打开",
- "Stone look: what a player still lacks for a match, such as a game or the same version, has room on their plate in a small window, too": "石质外观：玩家开局前还缺少的内容（如某款游戏或相同版本）在小窗口中也能完整显示在其牌子上"
+ "Stone look: what a player still lacks for a match, such as a game or the same version, has room on their plate in a small window, too": "石质外观：玩家开局前还缺少的内容（如某款游戏或相同版本）在小窗口中也能完整显示在其牌子上",
+ "In the largest letters the words below a page's name take a second line instead of running past its edge.": "使用最大字号时，页面名称下方的文字会换到第二行，不再超出边缘。"
 }
