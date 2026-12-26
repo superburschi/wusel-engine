@@ -763,5 +763,6 @@
  "Settlers I, II and Widelands are marked as experimental; tribes of Settlers II on maps of III and IV, and tribes that only look different, are in the list with \"Show experimental things\"": "《工人物语1》、《工人物语2》和 Widelands 标为实验性；在 III 和 IV 的地图上使用 II 的部族，以及仅外观不同的部族，需打开“显示实验性内容”才会出现在列表中",
  "Windows: a new installation puts an icon on the desktop, too; the page of the setup behind the gear can leave it out": "Windows：全新安装也会在桌面放置图标；可在齿轮后的页面中取消",
  "Settlers II: the building help shows no swords any more, as in the original; whoever wants to see where military buildings may stand turns on \"Help with military buildings\" in the settings": "《工人物语2》：建造提示不再显示剑，与原版一致；想查看哪里可以建军事建筑的玩家可在选项中打开",
- "In the largest letters the words below a page's name take a second line instead of running past its edge.": "使用最大字号时，页面名称下方的文字会换到第二行，不再超出边缘。"
+ "In the largest letters the words below a page's name take a second line instead of running past its edge.": "使用最大字号时，页面名称下方的文字会换到第二行，不再超出边缘。",
+ "Whoever starts the game with `--debug` finds \"Test match\" in the main menu: a new random map with two teams of computer players, one of them in your place, begins at once, with all of the land seen, cheats allowed and any speed.": "用 `--debug` 启动游戏时，主菜单中会出现“测试对局”：立即开始一张新的随机地图，两支电脑玩家队伍，其中一名坐在你的位置，全图可见，允许作弊，任意速度。"
 }
