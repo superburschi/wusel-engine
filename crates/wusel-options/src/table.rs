@@ -439,7 +439,7 @@ pub const OPTIONS: &[Opt] = &[
             ("building", "opt-military-aid-building"),
             ("attack", "opt-military-aid-attack"),
         ]),
-        [0, 0, 1],
+        [0, 0, 0],
     ),
     local("soldier_health", C::Interface, &[S2], Kind::Switch, [0, 0, 1]),
     local("computer_thoughts", C::Interface, &[S2], Kind::Switch, [0, 0, 0]),
