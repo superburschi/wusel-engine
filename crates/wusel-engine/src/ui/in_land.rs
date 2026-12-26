@@ -2,14 +2,12 @@
 
 //! With fewer pages in the side panel (option `modern_panel`) the second view of the map is a window
 //! over the land at its lower right, and only when somebody wants it: the eye at a message opens it
-//! with the place that the message is about, while the main view stays where it is. Its cross closes
-//! it. The page of the interface can keep it open, or put it below the panel as the original has it.
+//! with the place that the message is about, while the main view stays where it is. It has the same
+//! name and the same signs as its box in the panel (`below.rs`): one puts it there, the cross closes it.
 
-use super::below::Part;
+use super::below::{HEAD, Part};
 use super::edges::WIDTH;
-use super::plate::Look;
-use super::signs::Sign;
-use super::{Extra, Local, Ui, tables};
+use super::{Ui, tables};
 use wusel_formats::guidat::{Container, Control};
 use wusel_game::grid::Pos;
 
@@ -20,7 +18,7 @@ const WIDE: std::ops::RangeInclusive<f32> = 210.0..=320.0;
 /// So much of the land beside the panel it may take.
 const PART: f32 = 0.3;
 /// What is around the picture on both sides, and above and below it.
-pub(super) const AROUND: [f32; 2] = [36.0, 66.0];
+pub(super) const AROUND: [f32; 2] = [36.0, 66.0 + HEAD as f32];
 /// How high the picture is for its width.
 const SHAPE: f32 = 0.7;
 
@@ -68,13 +66,12 @@ impl Ui {
         let Some(r) = place(screen, WIDTH, &taken) else { return };
         let Some(own) = self.container(tables::WINDOW) else { return };
         let [x, y, w, h] = r.map(|v| v as u16);
-        // (the magnifiers stay on the left, and the cross takes the place of the crosshair)
-        let moved = |k: &Control| Control { x: if k.id == tables::CROSSHAIR { w - 84 } else { k.x }, ..k.clone() };
+        // (the magnifiers stay on the left, and the crosshair on the right)
+        let moved = |k: &Control| Control { x: if k.id == tables::CROSSHAIR { w - (own.width - k.x) } else { k.x }, y: k.y + HEAD as u16, ..k.clone() };
         let page = Container { x, y, width: w, height: h, background: 0, controls: own.controls.iter().map(moved).collect(), index: own.index, slot: own.slot, flags: own.flags };
         self.lay_as_it_is(tables::WINDOW, page);
         self.modern.below.in_land = Some(r);
-        let cross = [r[0] + r[2] - 48.0, r[1] + 14.0, 30.0, 30.0];
-        self.extras.push(Extra { look: Look::Sign(Sign::Cross), tip: Some(tr!("ui-view-close")), ..Extra::local(cross, "", Local::CloseView) });
+        self.name_box(Part::View, [r[0], r[1], r[2]], true);
     }
 
     /// It is open or not, until somebody says something else.

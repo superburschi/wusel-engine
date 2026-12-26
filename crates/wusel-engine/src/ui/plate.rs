@@ -30,6 +30,8 @@ pub(crate) enum Look {
     Line,
     /// A sign of ours; with words, both stand in a box of their own.
     Sign(Sign),
+    /// The line that is left of a closed box: a box of its own with the name, and what opens it.
+    Shut,
 }
 
 /// The page in whose ground it lies, and where (x, y, width, height).
@@ -65,6 +67,7 @@ pub(super) fn room(e: &Extra) -> [f32; 4] {
         Look::Switch => SWITCH.2 + 2.0,
         Look::Choice => CHOICE.2 + 4.0,
         Look::Sign(_) => 26.0,
+        Look::Shut => return [x + 13.0, y, w - 55.0, h],
         Look::Plate if !e.clear && (e.clickable() || e.on) => return [x + 5.0, y, w - 10.0, h],
         _ => return [x + 3.0, y, w - 6.0, h],
     };
@@ -133,6 +136,12 @@ impl Ui {
                     continue;
                 }
             }
+            if e.look == Look::Shut {
+                // (the stone about it lies on that of its neighbours)
+                self.draw_box((device, queue), cache, sets, batch, [x, y - 4.0, w, h + 7.0]);
+                let colour = if over { signs::BRIGHT } else { signs::GOLD };
+                self.signs.draw((device, queue), cache, batch, Sign::Down, colour, [x + w - 34.0, y + ((h - 15.0) / 2.0).round(), 15.0, 15.0]);
+            }
             if e.look == Look::Line {
                 for (i, colour) in GOLD.into_iter().enumerate() {
                     batch.push_rect(white, [x, y + i as f32, w, 1.0], colour);
@@ -145,7 +154,7 @@ impl Ui {
             }
             // (its own picture and where it stands)
             let mark = match e.look {
-                Look::Plate | Look::Level(_) | Look::Line | Look::Sign(_) => None,
+                Look::Plate | Look::Level(_) | Look::Line | Look::Sign(_) | Look::Shut => None,
                 Look::Switch | Look::Choice => {
                     let (off, on, wide) = if e.look == Look::Switch { SWITCH } else { CHOICE };
                     Some((if e.on { on } else { off }, [x, y + ((h - wide) / 2.0).round()]))

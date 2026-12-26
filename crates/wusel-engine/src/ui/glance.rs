@@ -188,6 +188,8 @@ struct Drawn {
     buttons: Vec<(Area, Press)>,
     /// Of the bar: what brings the overview in the panel back instead of it.
     back: Option<Area>,
+    /// With fewer pages in the panel: what closes the bar to a line there.
+    shut: Option<Area>,
     /// Of the block: what opens the list, and the groups with their numbers.
     more: Option<Area>,
     groups: Vec<(Area, u8)>,
@@ -420,7 +422,7 @@ impl Glance {
                 return Some((rect(*there), Some(rect(list.area))));
             }
         }
-        let mut own = drawn.cells.iter().chain(drawn.groups.iter().map(|g| &g.0)).chain(&drawn.more).chain(&drawn.back);
+        let mut own = drawn.cells.iter().chain(drawn.groups.iter().map(|g| &g.0)).chain(&drawn.more).chain(&drawn.back).chain(&drawn.shut);
         let in_bands = on(&drawn.bands, (x, y));
         let thing = own.find(|c| on(c, (x, y))).unwrap_or(if in_bands { &drawn.bands } else { &drawn.area });
         Some((rect(*thing), (!drawn.below && !in_bands).then(|| rect(drawn.area))))
@@ -435,6 +437,17 @@ impl Glance {
     /// On the arrow that leads back to the panel.
     fn on_back(&self, at: (f32, f32)) -> bool {
         self.drawn.as_ref().and_then(|d| d.back).is_some_and(|b| on(&b, at))
+    }
+
+    /// On one of the signs of the bar: the one that opens its box in the panel, or the one that leaves
+    /// only a line of it there (false).
+    pub(super) fn on_ends(&self, at: (f32, f32)) -> Option<bool> {
+        let drawn = self.drawn.as_ref()?;
+        [(drawn.back, true), (drawn.shut, false)].into_iter().find_map(|(area, open)| area.is_some_and(|a| on(&a, at)).then_some(open))
+    }
+
+    pub(super) fn close_list(&mut self) {
+        self.open = false;
     }
 
     /// How far down the bar in the corner goes.
@@ -674,8 +687,9 @@ impl Ui {
         if !self.glance.covers(x, y) {
             return None;
         }
-        if self.glance.on_back((x, y)) {
-            return Some((1 << 40 | 1 << 29, tr!("counters-back")));
+        if let Some(open) = self.glance.on_ends((x, y)) {
+            let name = if open { tr!("counters-back") } else { tr!("ui-view-close") };
+            return Some((1 << 40 | 1 << 29 | u64::from(!open), name));
         }
         let buttons = self.glance.drawn.iter().flat_map(|d| &d.buttons);
         if let Some((i, b)) = buttons.enumerate().find(|(_, b)| on(&b.0, (x, y))) {
@@ -826,34 +840,34 @@ impl Ui {
     pub(super) fn numbers_high(&mut self, room: i32) -> [i32; 2] {
         let shown = self.glance.shown();
         let (numbers, widest) = self.sorts(&shown);
+        let room = room - below::HEAD;
         let end = |high: i32| {
             let b = block(within_box([0, 0, super::edges::WIDTH as i32, high]), numbers, widest, 0)?;
             Some((b.cells.len(), b.end() + FRAME))
         };
         let Some((there, all)) = end(room) else { return [0; 2] };
         if there < shown.len() {
-            return [all; 2];
+            return [all + below::HEAD; 2];
         }
         let (mut few, mut enough) = (0, all);
         while few + 1 < enough {
             let middle = (few + enough) / 2;
             if end(middle).is_some_and(|e| e.0 == shown.len()) { enough = middle } else { few = middle }
         }
-        [all, enough]
+        [all, enough].map(|high| high + below::HEAD)
     }
 
     /// The same of the groups; nothing without any.
     pub(super) fn groups_high(&self) -> [i32; 2] {
         let groups = self.glance.groups.len() as i32;
-        BESIDE.map(|row| if groups > 0 { (groups + row - 1) / row * GROUP + 2 * FRAME } else { 0 })
+        BESIDE.map(|row| if groups > 0 { (groups + row - 1) / row * GROUP + 2 * FRAME + below::HEAD } else { 0 })
     }
 
     /// The box with the groups: where it is, and where they are.
     fn draw_groups(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) -> Option<(Area, Vec<(Area, u8)>)> {
         let p = self.below_at(Part::Groups)?;
-        let area = [0, p.y, super::edges::WIDTH as i32, p.high];
+        let area = [0, p.y + below::HEAD, super::edges::WIDTH as i32, p.high - below::HEAD];
         let row = if p.high >= self.groups_high()[0] { BESIDE[0] } else { BESIDE[1] };
-        self.draw_box(gpu, cache, sets, batch, rect(area));
         let groups = self.glance.groups.clone();
         let all = bands(within_box(area), groups.len(), row);
         for (&at, band) in all.iter().zip(&groups) {
@@ -862,7 +876,9 @@ impl Ui {
             }
             self.draw_band(gpu, cache, sets, batch, white, rect(at), band);
         }
-        Some((area, all.into_iter().zip(groups.iter().map(|b| b.n)).collect()))
+        // (above them are the box's own signs)
+        let inner = [area[0], area[1] + FRAME, area[2], area[3] - FRAME];
+        Some((inner, all.into_iter().zip(groups.iter().map(|b| b.n)).collect()))
     }
 
     /// The option `stock_view` puts something below the panel, but the window ends before it.
@@ -872,10 +888,10 @@ impl Ui {
         let left = self.screen.1 as i32 - if self.is_modern() { self.pages_end() } else { i32::from(k.y) };
         if below::is_asked(Part::Numbers) {
             // (one number is the least)
-            let inner = [0, 0, super::edges::WIDTH as i32 - FRAME - RIGHT, left - 2 * FRAME];
+            let inner = [0, 0, super::edges::WIDTH as i32 - FRAME - RIGHT, left - 2 * FRAME - if self.is_modern() { below::HEAD } else { 0 }];
             block(inner, [1, 0, 0], 0, 0).is_none()
         } else {
-            below::is_asked(Part::Overview) && left < i32::from(k.height)
+            below::is_asked(Part::Overview) && left < if self.is_modern() { below::OVERVIEW_HIGH } else { i32::from(k.height) }
         }
     }
 
@@ -884,7 +900,7 @@ impl Ui {
     fn draw_block(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) -> bool {
         let boxes = self.glance.boxes;
         let place = if boxes {
-            self.below_at(Part::Numbers).map(|p| [0, p.y, super::edges::WIDTH as i32, p.high])
+            self.below_at(Part::Numbers).map(|p| [0, p.y + below::HEAD, super::edges::WIDTH as i32, p.high - below::HEAD])
         } else {
             self.rest().map(|r| r.map(|v| v as i32))
         };
@@ -894,7 +910,7 @@ impl Ui {
         let (numbers, widest) = self.sorts(&shown);
         let Some(all) = block(within_box(area), numbers, widest, groups.len()) else { return false };
         // (where the panel goes on to the lower edge it has its ground already)
-        if boxes || self.ground().is_none() {
+        if !boxes && self.ground().is_none() {
             area[3] = all.end() + FRAME - area[1];
             self.draw_box(gpu, cache, sets, batch, rect(area));
         }
@@ -934,6 +950,10 @@ impl Ui {
                 outline(batch, white, rect(at), UNDER);
             }
             self.draw_band(gpu, cache, sets, batch, white, rect(at), band);
+        }
+        if boxes {
+            // (above it are the box's own signs)
+            (area[1], area[3]) = (area[1] + FRAME, area[3] - FRAME);
         }
         let shown_groups = all.groups.iter().copied().zip(groups.iter().map(|b| b.n)).collect();
         let mut drawn = Drawn { area, cells: all.cells, below: true, more: Some(all.more), groups: shown_groups, ..Drawn::default() };
@@ -1025,7 +1045,10 @@ impl Ui {
         let left = (self.map_shape().w as f32).min(w / 2.0);
         let right = buttons.map_or(w, |b| b[0] - 4.0);
         let people = shown.iter().take_while(|c| !c.what.is_good()).count();
-        let back = sizes.pic + sizes.gap;
+        let one = sizes.pic + sizes.gap;
+        // (with fewer pages the bar has the two signs that every box has)
+        let two = self.is_modern();
+        let back = if two { 2 * one } else { one };
         let room = Room { right: right as i32, top: 0, width: (right - left) as i32 - back, height: h };
         let mut bar = places::bar(room, sizes, &numbers, people, time);
         // (below the sign of the peace, where the two would lie on each other)
@@ -1038,11 +1061,15 @@ impl Ui {
         for line in places::sign(sign) {
             batch.push_rect(white, rect(line), [230, 210, 160, 255]);
         }
-        let to_panel = [x - back, y, back, high];
-        let [px, py, pw, ph] = rect(to_panel);
-        let plate = [px + 2.0, py + 2.0, pw - 4.0, ph - 4.0];
-        self.draw_button(gpu, cache, sets, batch, white, plate, false, on(&to_panel, self.pointer));
-        self.glance.signs.draw(gpu, cache, batch, Sign::Back, signs::GOLD, [px + 5.0, py + 5.0, pw - 10.0, ph - 10.0]);
+        let to_panel = [x - back, y, one, high];
+        let shut = two.then_some([x - one, y, one, high]);
+        for (area, sign) in [(Some(to_panel), if two { Sign::Smaller } else { Sign::Back }), (shut, Sign::Cross)] {
+            let Some(area) = area else { continue };
+            let [px, py, pw, ph] = rect(area);
+            let plate = [px + 2.0, py + 2.0, pw - 4.0, ph - 4.0];
+            self.draw_button(gpu, cache, sets, batch, white, plate, false, on(&area, self.pointer));
+            self.glance.signs.draw(gpu, cache, batch, sign, signs::GOLD, [px + 5.0, py + 5.0, pw - 10.0, ph - 10.0]);
+        }
         let pull = self.glance.pull.filter(|p| p.pulled);
         let hover = self.pointer;
         for (i, (&cell, count)) in cells.iter().zip(&shown).enumerate() {
@@ -1057,7 +1084,7 @@ impl Ui {
         if let (Some(at), Some(clock)) = (at_time, clock) {
             self.text.draw(device, queue, &mut cache.atlas, batch, &clock, NUMBER, rect(at), Align::Center, true, false);
         }
-        let mut drawn = Drawn { area, cells, clock: true, back: Some(to_panel), ..Drawn::default() };
+        let mut drawn = Drawn { area, cells, clock: true, back: Some(to_panel), shut, ..Drawn::default() };
         if self.glance.open {
             // below the bar and the buttons for fingers
             let top = buttons.map_or(0, |b| (b[1] + b[3]) as i32).max(area[1] + area[3]) + 4;

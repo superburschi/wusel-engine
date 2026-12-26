@@ -27,8 +27,6 @@ pub(crate) enum Sign {
     /// It gets large, or smaller again.
     Larger,
     Smaller,
-    /// A box is folded up.
-    Folded,
     /// Something can be pulled to another place.
     Grip,
     /// A window closes.
@@ -104,7 +102,6 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
             let lens = (x.hypot(y - 0.56) - 1.12).max(x.hypot(y + 0.56) - 1.12);
             ((lens + 0.12).abs() - 0.12).min(x.hypot(y) - 0.26)
         }
-        Sign::Folded => arrow([y, -x], -0.34),
         Sign::Grip => [-0.55, 0.0, 0.55].into_iter().fold(f32::MAX, |d, c| d.min(plate(at, [0.0, c], [0.8, 0.12], 0.08))),
         // (of those that are not reached only the foot is there)
         Sign::Level(full) => (0..3).fold(f32::MAX, |d, i| {

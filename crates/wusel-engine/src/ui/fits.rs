@@ -382,11 +382,12 @@ fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
         Local::Standing => return None,
         Local::WorkArea(_) | Local::SetUp(_) | Local::ToolSooner(_) => return None,
         Local::ShamanCast(_) | Local::TradePick(_) | Local::Target { .. } | Local::Targets | Local::Ware(_) | Local::Free | Local::Take(_) | Local::Many { .. } | Local::Chains(_) => return None,
-        Local::Good(_) | Local::Page(_) | Local::Fold | Local::Below(..) | Local::Reset { .. } | Local::Turn { .. } | Local::Corner { .. } | Local::CloseView => return None,
+        Local::Good(_) | Local::Page(_) | Local::Fold | Local::Below(..) | Local::Reset { .. } | Local::Turn { .. } | Local::Corner { .. } => return None,
     };
     let inside = |c: &&Container| within(e.rect, [c.x, c.y, c.width, c.height].map(f32::from));
     let page = ui.open.iter().rev().filter_map(|d| ui.page(d.container)).find(inside);
-    Some((what, page.map_or(usize::MAX, |c| c.index)))
+    // (pages that are open together are one)
+    Some((what, page.map_or(usize::MAX, |c| ui.lead(c.index))))
 }
 
 /// Whoever looks for something finds it at one place, and only there: no button is on two pages.
@@ -489,11 +490,20 @@ fn fewer_pages_have_all_buttons() {
                 }
             });
             pages[usize::from(modern)] = known.len();
+            if modern {
+                // whatever can be shared out has its button among the goods
+                ui.open_page(27);
+                ui.update(&g, 1, &crate::audio::Settings::default());
+                let shared = ui.container(26).unwrap().controls.iter().filter(|k| k.kind == 2 && k.width == 32);
+                for good in shared.map(|k| ui.button_good[&k.image]) {
+                    assert!(ui.extras.iter().any(|e| e.local == Some(Local::Good(good))), "tribe {tribe}: no button for good {good}");
+                }
+            }
         }
         let [before, now] = &seen;
         // (the goods are buttons of ours there, and so is what is on our page; the rest of that is among
         // all settings)
-        let missing: Vec<_> = before.keys().filter(|(c, id)| !now.contains_key(&(*c, *id)) && !(*c == 26 && (776..=782).contains(id)) && *c != super::settings_pages::OWN).collect();
+        let missing: Vec<_> = before.keys().filter(|(c, id)| !now.contains_key(&(*c, *id)) && !(*c == 26 && matches!(id, 776..=782 | 2880)) && *c != super::settings_pages::OWN).collect();
         assert!(missing.is_empty(), "tribe {tribe}: cannot be reached any more: {missing:?}");
         let twice: Vec<_> = now.iter().filter(|(k, places)| places.len() > 1 && before.get(k).is_none_or(|b| b.len() == 1)).collect();
         assert!(twice.is_empty(), "tribe {tribe}: at several places: {twice:?}");
@@ -515,13 +525,14 @@ fn the_panel_changes_during_a_match() {
     let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
     let sound = crate::audio::Settings::default();
     ui.open_page(26);
-    for (modern, both) in [(false, false), (true, true), (true, true), (false, false)] {
+    // (whoever goes back finds the page that was the first of the two)
+    for (modern, there) in [(false, [true, false]), (true, [true; 2]), (true, [true; 2]), (false, [false, true])] {
         TRIED.set(modern);
         ui.bar = 5;
         ui.pages.insert(5, 26);
         ui.open_page(26);
         ui.update(&g, 1, &sound);
-        assert!(ui.is_open(26) && ui.is_open(27) == both, "{modern}");
+        assert_eq!([26, 27].map(|c| ui.is_open(c)), there, "{modern}");
     }
     TRIED.set(true);
     ui.update(&g, 1, &sound);
@@ -611,14 +622,40 @@ fn boxes_below_fewer_pages() {
     frame(&mut ui);
     assert_eq!(order(&ui)[0], (Part::View, false));
     // the line with the name opens it again
-    let line = ui.extras.iter().find(|e| e.rect[1] >= 600.0 && e.local == Some(Local::Below(Part::Overview, Do::Fold))).unwrap().rect;
-    ui.click(line[0] + 40.0, line[1] + 5.0);
+    let line = ui.extras.iter().find(|e| e.local == Some(Local::Below(Part::Overview, Do::Fold))).unwrap().clone();
+    assert!(line.look == super::plate::Look::Shut && !line.text.is_empty());
+    ui.click(line.rect[0] + 40.0, line.rect[1] + 5.0);
     frame(&mut ui);
     assert!(ui.modern.below.placed.iter().all(|p| p.part != Part::Overview || !p.folded));
     // as in the original, on a high screen
     press(&mut ui, Local::Reset { original: true });
     assert_eq!(order(&ui), [(Part::Overview, false), (Part::View, false)]);
-    assert_eq!([tables::OVERVIEW, tables::WINDOW].map(|c| ui.page(c).unwrap().y), [600, 768]);
+    assert_eq!([tables::OVERVIEW, tables::WINDOW].map(|c| ui.page(c).unwrap().y), [600, 774]);
+    // every box has its name and its cross at the same place, and a larger form if there is one
+    let head = |ui: &Ui, part: Part, what: Do| ui.extras.iter().find(|e| e.local == Some(Local::Below(part, what))).map(|e| e.rect);
+    for (part, y) in [(Part::Overview, 600.0), (Part::View, 774.0)] {
+        let [cross, out] = [Do::Fold, Do::Out].map(|what| head(&ui, part, what).unwrap());
+        assert_eq!([cross[0], cross[1] - y, out[0], out[1] - y], [173.0, 5.0, 153.0, 5.0], "{part:?}");
+    }
+    // 800 pixels are enough for the overview and the line of the closed view, and 1024 for both
+    press(&mut ui, Local::Below(Part::View, Do::Fold));
+    ui.screen = (1280, 800);
+    frame(&mut ui);
+    assert_eq!(order(&ui), [(Part::Overview, false), (Part::View, true)]);
+    ui.screen = (1280, 1024);
+    press(&mut ui, Local::Below(Part::View, Do::Fold));
+    let [_, y, _, high] = ui.window_rect().unwrap();
+    assert!(order(&ui) == [(Part::Overview, false), (Part::View, false)] && high > 100 && y + high < 1024);
+    // out over the land it has the same signs: one puts it back, the other leaves the line
+    for (what, folded) in [(Do::Back, false), (Do::Shut, true)] {
+        press(&mut ui, Local::Below(Part::View, Do::Out));
+        let land = ui.view_in_land().unwrap();
+        let cross = head(&ui, Part::View, Do::Shut).unwrap();
+        assert!(order(&ui) == [(Part::Overview, false)] && [land[0] + land[2] - cross[0], cross[1] - land[1]] == [37.0, 5.0]);
+        press(&mut ui, Local::Below(Part::View, what));
+        assert!(ui.view_in_land().is_none() && order(&ui) == [(Part::Overview, false), (Part::View, folded)]);
+    }
+    press(&mut ui, Local::Below(Part::View, Do::Fold));
     // and on a low one
     ui.screen = (1024, 640);
     frame(&mut ui);
@@ -640,12 +677,12 @@ fn boxes_below_fewer_pages() {
     assert!(ui.covers(x + 5.0, y + 5.0) && !ui.covers(land[0] - 5.0, land[1] - 5.0));
     let page = ui.page(tables::WINDOW).unwrap().clone();
     let at = |k: &Control| [f32::from(page.x + k.x), f32::from(page.y + k.y), f32::from(k.width), f32::from(k.height)];
-    let cross = ui.extras.iter().find(|e| e.local == Some(Local::CloseView)).unwrap().rect;
+    let cross = ui.extras.iter().find(|e| e.local == Some(Local::Below(Part::View, Do::Shut))).unwrap().rect;
     let buttons: Vec<Rect> = page.controls.iter().map(at).chain([cross]).collect();
     assert!(buttons.len() == 5 && buttons.iter().enumerate().all(|(i, a)| within(*a, land) && !meet(*a, [x, y, w, h]) && buttons[i + 1..].iter().all(|b| !meet(*a, *b))), "{buttons:?}");
     ui.click(x + 9.0, y + 9.0);
     assert!(ui.window.jump);
-    press(&mut ui, Local::CloseView);
+    press(&mut ui, Local::Below(Part::View, Do::Shut));
     assert!(ui.window_rect().is_none() && !ui.is_open(tables::WINDOW));
     // the page keeps it open, and it is there only once
     press(&mut ui, Local::Corner { open: true });

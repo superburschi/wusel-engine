@@ -180,7 +180,6 @@ pub(super) enum Local {
     Reset { original: bool },
     /// The second view of the map is over the land, or not (`in_land.rs`).
     Corner { open: bool },
-    CloseView,
     /// This option gets that value.
     Turn { key: &'static str, to: i32 },
     /// Of the chosen specialists only those of this line (`units.rs`).
@@ -1034,8 +1033,12 @@ impl Ui {
     /// Where the second view of the map is (x, y, width, height), if there is one.
     pub fn window_rect(&self) -> Option<[u32; 4]> {
         let k = self.page(tables::WINDOW).filter(|_| self.is_open(tables::WINDOW))?;
-        let [x, y, w, h] = tables::WINDOW_RECT;
-        let [w, h] = self.view_in_land().map_or([w, h], |r| [r[2] - in_land::AROUND[0], r[3] - in_land::AROUND[1]].map(|v| v as u32));
+        let [x, mut y, mut w, mut h] = tables::WINDOW_RECT;
+        if self.is_modern() {
+            // (as large as its box is, and below the name)
+            y += below::HEAD as u32;
+            [w, h] = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1]].map(|v| v as u32);
+        }
         Some([k.x as u32 + x, k.y as u32 + y, w, h])
     }
 
@@ -1273,6 +1276,13 @@ impl Ui {
             return Some(UiEvent::SelectGroup(group));
         }
         let view = crate::glance::view();
+        if self.is_modern() {
+            if let Some(open) = self.glance.on_ends((x, y)) {
+                self.glance.close_list();
+                self.bar_to_box(open);
+                return Some(UiEvent::Clicked);
+            }
+        }
         if self.glance.click(x, y) {
             if crate::glance::view() != view {
                 self.follow_stocks();
@@ -1313,7 +1323,6 @@ impl Ui {
                 Some(Local::Fold) => self.fold_task(),
                 Some(Local::Below(part, what)) => self.do_below(part, what),
                 Some(Local::Corner { open }) => self.keep_view(open),
-                Some(Local::CloseView) => self.keep_view(false),
                 Some(Local::Reset { original }) => self.reset_below(original),
                 Some(Local::Turn { key: "stock_view", .. }) => self.turn_bar(),
                 Some(Local::Turn { key, to }) => crate::options::choose([(key, to)]),
@@ -1618,8 +1627,16 @@ impl Ui {
                 } else {
                     batch.push_rect(&white, area, [0, 0, 0, 128]);
                 }
-            } else if let Some(area) = self.view_in_land().filter(|_| ci == tables::WINDOW) {
-                self.draw_box((device, queue), cache, sets, batch, area);
+            } else if ci == tables::OVERVIEW && self.is_modern() {
+                // (its own ground, with the lines on it, begins below the name)
+                self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
+                let own = sets.get(self.set).and_then(|gfx| cache.get(device, queue, gfx, c.background.into(), 0));
+                if let Some(s) = own {
+                    let [x, y, w, h] = below::GROUND;
+                    batch.push_part(&s, [x, y, w, h], [cx + x, cy + y + below::OWN_HEAD[0] as f32, w, h], [255; 4]);
+                }
+            } else if ci == tables::WINDOW && self.is_modern() {
+                self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
                 if let Some(picture) = self.window_rect() {
                     let [x, y, w, h] = picture.map(|v| v as f32);
                     glance::outline(batch, &white, [x - 1.0, y - 1.0, w + 2.0, h + 2.0], glance::UNDER);
@@ -1798,6 +1815,12 @@ impl Ui {
             }
         }
         self.draw_rest((device, queue), cache, sets, batch);
+        for part in [below::Part::Numbers, below::Part::Groups] {
+            // (what is in them comes later, their names and signs before that)
+            if let Some(p) = self.below_at(part) {
+                self.draw_box((device, queue), cache, sets, batch, [0.0, p.y as f32, edges::WIDTH, p.high as f32]);
+            }
+        }
         if let Some(beside) = self.wares.beside {
             self.draw_box((device, queue), cache, sets, batch, beside);
             pics.extend(self.wares.houses.iter().map(|&(house, at)| (house, at, false)));

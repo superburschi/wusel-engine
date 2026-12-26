@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What stands below the side panel with fewer pages (option `modern_panel`), and the page where the
-//! player says so: boxes that can be there or not, in any order, open or folded up to a line with
-//! their name. Without that option two other ones say what is there (`stock_view`, `second_view`),
+//! player says so: boxes that can be there or not, in any order. All of them work the same way: at the
+//! top the name and at its end a cross, which leaves only a line with the name; a click on that line
+//! opens the box again where it was. What can be larger has an arrow beside the cross that brings it
+//! out over the land (the numbers as the bar at the top, the second view as a window), and there the
+//! same two signs put it back or close it. Without that option two other ones say what is there (`stock_view`, `second_view`),
 //! and with it they do so until somebody has changed something on the page.
 
 use super::edges::WIDTH;
@@ -62,13 +65,31 @@ pub(crate) enum Do {
     /// There or not.
     Turn,
     Fold,
+    /// Out over the land, larger; and back from there, open or as a line.
+    Out,
+    Back,
+    Shut,
     /// It is taken, to be pulled to another place; let go where it was, it goes one down.
     Take,
 }
 
 /// So high is a line with a name, on the page and below the panel.
 pub(super) const ROW: u16 = 19;
-const FOLDED: i32 = 22;
+/// (with it and the overview the panel ends at 800)
+const FOLDED: i32 = 26;
+/// So much of a box its name takes, above what was there without it.
+pub(super) const HEAD: i32 = 16;
+/// The game's own boxes have some room at the top already.
+pub(super) const OWN_HEAD: [i32; 2] = [10, 16];
+/// What of the overview's ground is within its frame, below where the name is.
+pub(super) const GROUND: [f32; 4] = [13.0, 16.0, 181.0, 138.0];
+/// The overview has some at the bottom, too.
+pub(super) const OVERVIEW_HIGH: i32 = 174;
+/// The least the second view has.
+const VIEW_LEAST: i32 = 190;
+/// A sign at the end of a name, and how far it is from the right edge of the box.
+const SIGN: f32 = 21.0;
+const FROM_RIGHT: f32 = 37.0;
 /// The first line of the page.
 const FIRST: u16 = 45;
 
@@ -110,6 +131,10 @@ fn with_stocks(mut lines: Vec<Line>, stocks: i32) -> Vec<Line> {
             _ => continue,
         }
         l.folded &= !l.on;
+    }
+    // (which of the two was there before the bar is of no use any more)
+    if stocks != glance::CORNER {
+        lines.iter_mut().filter(|l| !l.on).for_each(|l| l.folded = false);
     }
     lines.sort_by_key(|l| !(l.on && matches!(l.part, Part::Numbers | Part::Overview)));
     lines
@@ -203,6 +228,8 @@ struct Wish {
     folded: bool,
     all: i32,
     least: i32,
+    /// Anything between the two is good, too.
+    any: bool,
 }
 
 /// From this height on, one below the other, in the order of the player. Those without room are left
@@ -219,7 +246,7 @@ fn stack(top: i32, room: i32, wishes: &[Wish]) -> Vec<Placed> {
     let mut y = top;
     let place = |w: Wish| {
         let more = w.all - w.least;
-        let high = if more <= left { w.all } else { w.least };
+        let high = if more <= left { w.all } else if w.any { w.least + left } else { w.least };
         left -= high - w.least;
         y += high;
         Placed { part: w.part, folded: w.folded, y: y - high, high }
@@ -273,9 +300,54 @@ impl Ui {
         let bar = !glance::bar();
         let mut lines = self.modern.below.lines.clone();
         if bar {
+            // (the bar knows which of them it stands for: that one is folded, though it is not there)
+            let numbers = lines.iter().any(|l| l.part == Part::Numbers && l.on);
             lines = with_stocks(lines, glance::CORNER);
+            lines.iter_mut().filter(|l| l.part == Part::Numbers).for_each(|l| l.folded = numbers);
         }
         self.keep_stocks(bar, lines);
+    }
+
+    /// The bar goes, and the box that it stood for is back in the panel: open, or closed to a line.
+    pub(super) fn bar_to_box(&mut self, open: bool) {
+        let numbers = self.modern.below.lines.iter().any(|l| l.part == Part::Numbers && !l.on && l.folded);
+        let (part, stocks) = if numbers { (Part::Numbers, glance::NUMBERS) } else { (Part::Overview, glance::PANEL) };
+        let mut lines = with_stocks(self.modern.below.lines.clone(), stocks);
+        lines.iter_mut().filter(|l| l.part == part).for_each(|l| l.folded = !open);
+        self.keep_stocks(false, lines);
+        self.tell_room_below();
+    }
+
+    /// The second view leaves the land for its box in the panel: open, or closed to a line.
+    fn view_to_box(&mut self, open: bool) {
+        (self.modern.below.corner, self.modern.below.looks) = (false, false);
+        let mut lines = self.modern.below.lines.clone();
+        lines.iter_mut().filter(|l| l.part == Part::View).for_each(|l| (l.on, l.folded) = (true, !open));
+        self.keep_below(lines);
+    }
+
+    /// There would be room for the second view in the panel if it were the only box.
+    pub(super) fn view_has_room(&self) -> bool {
+        self.screen.1 as i32 - self.pages_end() >= VIEW_LEAST
+    }
+
+    /// The name of a box, and the signs at its end, `out`: it is over the land.
+    pub(super) fn name_box(&mut self, part: Part, [x, y, w]: [f32; 3], out: bool) {
+        let at = |n: f32| [x + w - FROM_RIGHT - (SIGN - 1.0) * n, y + 5.0, SIGN, SIGN];
+        let room = self.view_has_room();
+        self.extras.push(Extra { font: 11, ..Extra::label([x + 10.0, y + 7.0, w - 68.0, 17.0], part.name()) });
+        let mut sign = |n: f32, sign, tip, what| {
+            self.extras.push(Extra { look: Look::Sign(sign), tip: Some(tip), ..Extra::local(at(n), "", Local::Below(part, what)) });
+        };
+        sign(0.0, Sign::Cross, tr!("ui-view-close"), if out { Do::Shut } else { Do::Fold });
+        if out {
+            if room {
+                sign(1.0, Sign::Smaller, tr!("counters-back"), Do::Back);
+            }
+        } else if part != Part::Groups {
+            let tip = if part == Part::View { tr!("ui-below-out-view") } else { tr!("ui-below-out-bar") };
+            sign(1.0, Sign::Larger, tip, Do::Out);
+        }
     }
 
     /// The option for the stocks was changed at the bar or in its list.
@@ -313,30 +385,36 @@ impl Ui {
         for l in self.modern.below.lines.clone().into_iter().filter(|l| l.on) {
             let [all, least] = match l.part.container() {
                 _ if l.folded => [FOLDED; 2],
-                Some(c) => [self.container(c).map_or(0, |c| c.height.into()); 2],
+                Some(tables::OVERVIEW) => [OVERVIEW_HIGH; 2],
+                Some(c) => [self.container(c).map_or(0, |c| i32::from(c.height) + HEAD), VIEW_LEAST],
                 None if l.part == Part::Groups => self.groups_high(),
                 None => self.numbers_high(room),
             };
             // (without a group there is nothing to show)
             if all > 0 {
-                wishes.push(Wish { part: l.part, folded: l.folded, all, least });
+                wishes.push(Wish { part: l.part, folded: l.folded, all, least, any: l.part == Part::View });
             }
         }
         let placed = stack(top, room, &wishes);
         self.modern.below.end = placed.last().map_or(top, |p| p.y + p.high);
         self.modern.below.placed = placed;
-        for part in [Part::Overview, Part::View] {
+        for (part, down) in [Part::Overview, Part::View].into_iter().zip(OWN_HEAD) {
             let Some(c) = part.container() else { continue };
             if let (Some(p), Some(own)) = (self.below_at(part), self.container(c)) {
-                let page = Container { y: p.y as u16, ..own.clone() };
+                let mut page = Container { y: p.y as u16, height: p.high as u16, ..own.clone() };
+                page.controls.iter_mut().for_each(|k| k.y += down as u16);
                 self.lay_as_it_is(c, page);
             }
         }
         self.arrange_view();
         self.open_below();
-        for p in self.modern.below.placed.clone().into_iter().filter(|p| p.folded) {
-            let words = Extra::local([0.0, p.y as f32, WIDTH, p.high as f32], p.part.name(), Local::Below(p.part, Do::Fold));
-            self.extras.push(Extra { look: Look::Sign(Sign::Folded), tip: Some(tr!("ui-below-open")), ..words });
+        for p in self.modern.below.placed.clone() {
+            if p.folded {
+                let words = Extra::local([0.0, p.y as f32, WIDTH, p.high as f32], p.part.name(), Local::Below(p.part, Do::Fold));
+                self.extras.push(Extra { look: Look::Shut, tip: Some(tr!("ui-below-open")), ..words });
+            } else {
+                self.name_box(p.part, [0.0, p.y as f32, WIDTH], false);
+            }
         }
     }
 
@@ -394,9 +472,7 @@ impl Ui {
             };
             let of = |what| Local::Below(l.part, what);
             let place = |left: f32, wide: f32| [x + left, top, wide, f32::from(ROW - 1)];
-            self.extras.push(Extra { look: Look::Switch, on: l.on, tip: Some(tip), ..Extra::local(place(0.0, 134.0), l.part.name(), of(Do::Turn)) });
-            let (sign, tip) = if l.folded { (Sign::Folded, tr!("ui-below-open")) } else { (Sign::Down, tr!("ui-below-fold")) };
-            self.extras.push(Extra { look: Look::Sign(sign), off: !l.on, tip: Some(tip), ..Extra::local(place(135.0, 19.0), "", of(Do::Fold)) });
+            self.extras.push(Extra { look: Look::Switch, on: l.on, tip: Some(tip), ..Extra::local(place(0.0, 154.0), l.part.name(), of(Do::Turn)) });
             let held = pull.is_some_and(|p| p.0 == l.part);
             self.extras.push(Extra { look: Look::Sign(Sign::Grip), on: held, tip: Some(tr!("ui-below-pull")), ..Extra::local(place(156.0, 20.0), "", of(Do::Take)) });
         }
@@ -407,7 +483,7 @@ impl Ui {
         let Some(l) = lines.iter_mut().find(|l| l.part == part) else { return };
         match what {
             Do::Turn => {
-                l.on = !l.on;
+                (l.on, l.folded) = (!l.on, false);
                 let on = l.on;
                 if part == Part::View && on {
                     // (there is one)
@@ -421,6 +497,14 @@ impl Ui {
                 }
             }
             Do::Fold => l.folded = !l.folded,
+            Do::Out if part == Part::View => return self.keep_view(true),
+            Do::Out => return self.turn_bar(),
+            Do::Back | Do::Shut if part == Part::View => {
+                // (one that only a message has opened goes as it came)
+                let came = what == Do::Shut && !self.modern.below.corner;
+                return if came { self.keep_view(false) } else { self.view_to_box(what == Do::Back) };
+            }
+            Do::Back | Do::Shut => return self.bar_to_box(what == Do::Back),
             Do::Take => {
                 self.modern.below.pull = Some((part, self.pointer.1, false));
                 return;
@@ -477,7 +561,7 @@ mod tests {
     use super::*;
 
     fn wish(part: Part, all: i32, least: i32) -> Wish {
-        Wish { part, folded: false, all, least }
+        Wish { part, folded: false, all, least, any: false }
     }
 
     /// Without a word from the player it is what the options say, and what the player says stays until
@@ -531,6 +615,18 @@ mod tests {
         lines.iter_mut().for_each(|l| l.folded = true);
         let back = with_stocks(lines, glance::PANEL);
         assert_eq!((back[0].part, back[0].on, back[0].folded), (Part::Overview, true, false));
+    }
+
+    /// The second view takes what is left, but never less than it needs.
+    #[test]
+    fn the_view_takes_the_rest() {
+        let all = [wish(Part::Overview, 174, 174), Wish { any: true, ..wish(Part::View, 272, 190) }];
+        for (room, high) in [(480, Some(272)), (446, Some(272)), (424, Some(250)), (364, Some(190)), (363, None)] {
+            assert_eq!(stack(600, room, &all).get(1).map(|p| p.high), high, "{room}");
+        }
+        // (on a screen 800 high: the overview, and the line of the view)
+        let shut = Wish { folded: true, ..wish(Part::View, FOLDED, FOLDED) };
+        assert_eq!(stack(600, 200, &[all[0], shut]).len(), 2);
     }
 
     /// One below the other within the room, and nothing that is in the way of what comes first.
