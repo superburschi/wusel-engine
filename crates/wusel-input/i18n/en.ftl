@@ -59,6 +59,7 @@ action-match-zoom-in = Zoom in
 action-match-zoom-out = Zoom out
 action-match-zoom-reset = Normal zoom
 action-match-switch-look = Other graphics, and back
+action-match-relation-colours = Colours of friends and enemies
 action-match-chains = Production chains
 
 # Match: orders

@@ -204,6 +204,8 @@ fn shared_or_personal() {
         "road_preview",
         "building_places",
         "place_colours",
+        // who is whose friend, everybody can look up
+        "relation_colours",
         // the colours say the same
         "player_numbers",
         // F7 shows it to anybody

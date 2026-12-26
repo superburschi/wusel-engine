@@ -300,6 +300,18 @@ pub const OPTIONS: &[Opt] = &[
         Kind::Choice(&[ORIGINAL, ("clear", "opt-place-colours-clear"), ("blind", "opt-place-colours-blind")]),
         [0, 0, 0],
     ),
+    // (a key goes through the choices)
+    personal(
+        "relation_colours",
+        C::Interface,
+        ALL,
+        Kind::Choice(&[
+            ("off", "sp-off"),
+            ("relation", "opt-relation-colours-relation"),
+            ("sides", "opt-relation-colours-sides"),
+        ]),
+        [0, 0, 0],
+    ),
     // (with the usual colours it begins at nine players)
     local(
         "player_numbers",

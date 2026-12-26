@@ -689,6 +689,15 @@ pub fn switch_pictures(stage: Stage) -> Option<Shown> {
     Some(now)
 }
 
+/// A key goes on to the next choice of this option, and from the last one to the first: its value now.
+/// (`None`: nothing beyond the original is wanted at all.)
+pub fn turn(key: &str) -> Option<i32> {
+    let o = find(key).filter(|_| !forced_vanilla())?;
+    let next = (value(key) + 1) % choices(o).max(1) as i32;
+    choose([(key, next)]);
+    Some(value(key))
+}
+
 /// These pictures for one match, as if somebody had pressed the key for them; `None` when it is
 /// over: what was shown before comes back.
 pub fn lend(pictures: Option<(Pictures, Shown)>) {

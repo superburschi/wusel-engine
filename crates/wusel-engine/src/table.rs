@@ -36,6 +36,7 @@ use wusel_match::signals::Signal;
 use wusel_match::{GameId, Match, Order};
 use winit::event::{DeviceEvent, DeviceId, WindowEvent};
 use wusel_gpu::{Camera, Other, WorldView};
+use wusel_players::color::By;
 use wusel_players::marks::Mark;
 
 /// When a player's number is to be seen beside the colour.
@@ -45,6 +46,15 @@ pub(crate) fn numbers() -> wusel_players::Show {
         0 => Show::Never,
         1 => Show::Alike,
         _ => Show::Always,
+    }
+}
+
+/// What the colours of the players on the land say.
+pub(crate) fn colors_by() -> By {
+    match value("relation_colours") {
+        0 => By::Player,
+        1 => By::Relation,
+        _ => By::Side,
     }
 }
 
@@ -137,6 +147,8 @@ pub enum Out {
     /// Other pictures instead of the original's, or those again
     /// ([`crate::pictures`]).
     SwitchLook,
+    /// Everybody in the colours of friends and enemies, or in their own.
+    RelationColours,
     /// The player changed them in the game's own window.
     Volumes(Volumes),
     Fullscreen,
@@ -371,6 +383,17 @@ pub trait Land: Send {
     /// [`Table::frame`].
     fn look(&mut self, m: &Match, eyes: &[([f32; 2], f32)], dt: f32, part: f32, size: (u32, u32));
     fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match);
+}
+
+/// Turns the page of what the colours on the land say, with a key: what it is now, for a line on the
+/// screen. `None`: the match looks as the original does.
+pub(crate) fn turn_colors() -> Option<String> {
+    let by = crate::options::turn("relation_colours")?;
+    Some(match by {
+        0 => tr!("colours-now-own"),
+        1 => tr!("colours-now-relation"),
+        _ => tr!("colours-now-sides"),
+    })
 }
 
 /// The colour a player has in the game that is played.

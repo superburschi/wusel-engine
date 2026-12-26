@@ -59,6 +59,7 @@ action-match-zoom-in = Acercar
 action-match-zoom-out = Alejar
 action-match-zoom-reset = Zoom normal
 action-match-switch-look = Otros gráficos y vuelta
+action-match-relation-colours = Colores de amigos y enemigos
 action-match-chains = Cadenas de producción
 
 # Match: orders

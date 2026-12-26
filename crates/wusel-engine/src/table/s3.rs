@@ -54,6 +54,7 @@ pub struct Screen {
     files: Vec<PathBuf>,
     /// [`savegame::written`] when they were read.
     written: u32,
+    told: crate::worn::Told,
     /// Seconds until the volumes are looked at again: other screens can
     /// change them.
     levels_in: f32,
@@ -151,6 +152,7 @@ impl Screen {
             watches: false,
             files: Vec::new(),
             written: savegame::written(),
+            told: Default::default(),
             levels_in: 0.0,
             strangers_in: 0.0,
             goal_in: 0.0,
@@ -227,6 +229,7 @@ impl Screen {
             s3::Out::Covered { seat, done } => Out::Covered(seat, done),
             s3::Out::Help(asked) => Out::Help(asked),
             s3::Out::SwitchLook => Out::SwitchLook,
+            s3::Out::RelationColours => Out::RelationColours,
             s3::Out::Fullscreen => Out::Fullscreen,
             s3::Out::Screenshot => Out::Screenshot,
             s3::Out::Report { player, area } => Out::Report { player: player.map(|p| p + 1), area },
@@ -442,6 +445,9 @@ impl Table for Screen {
 
     fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match) {
         let Some(state) = m.s3() else { return };
+        if let Some(colors) = self.told.again(m, self.table.viewers(), rgb) {
+            self.table.wear(|p| colors(p.map(|p| p + 1)));
+        }
         self.table.render(gpu, target, size, state);
         self.listen();
     }
@@ -585,7 +591,12 @@ fn who(m: &Match, player: u8, names: &BTreeMap<u8, String>) -> Who {
 }
 
 pub(super) fn color(m: &Match, player: u8) -> [u8; 3] {
-    let n = usize::from(m.color(player));
+    rgb(m, m.color(player))
+}
+
+/// The colour with this number.
+fn rgb(m: &Match, n: u8) -> [u8; 3] {
+    let n = usize::from(n);
     let own = OWN_COLORS.get(n).copied().flatten().filter(|_| m.mixed().is_none());
     own.map_or_else(|| player_color(n), wusel_formats_s3::contents::ui::player_color)
 }

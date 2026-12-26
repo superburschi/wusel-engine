@@ -119,6 +119,55 @@ pub fn too_similar(colors: &[[u8; 3]]) -> bool {
     })
 }
 
+/// What a player's colour says to whoever looks at the land.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum By {
+    /// Who somebody is: the colour they chose.
+    #[default]
+    Player,
+    /// What they are to me: blue is my own, green are allies, red is everybody else.
+    Relation,
+    /// The same, but every side against me has a colour of its own.
+    Side,
+}
+
+/// Numbers of colours ([`color`]): blue, green and red.
+const OWN: u8 = 1;
+const ALLIES: u8 = 2;
+const ENEMIES: u8 = 0;
+/// For one side against me after the other, none like blue or green; then those that nobody chose a
+/// name for, and the rest last.
+const SIDES: [u8; 12] = [ENEMIES, 5, 3, 4, 7, 9, 8, 13, 16, 11, 18, 19];
+
+/// The numbers of the colours in which everybody is drawn, in the order of the players. `chosen`: what they
+/// wear, `me`: whose eyes it is seen with (counted from 0; `None`: nobody who plays, who has no
+/// friends and no enemies), `allied`: whether two of them are on one side now.
+pub fn drawn(by: By, chosen: &[u8], me: Option<usize>, allied: impl Fn(usize, usize) -> bool) -> Vec<u8> {
+    let own = |p: usize| match me {
+        Some(me) if me == p => Some(OWN),
+        Some(me) if allied(me, p) => Some(ALLIES),
+        _ => None,
+    };
+    let all = 0..chosen.len();
+    match (by, me) {
+        (By::Player, _) | (By::Relation, None) => chosen.to_vec(),
+        (By::Relation, _) => all.map(|p| own(p).unwrap_or(ENEMIES)).collect(),
+        (By::Side, _) => {
+            let first: &[u8] = if me.is_some() { &[] } else { &[OWN] };
+            let named = 0..FIRST.len() as u8;
+            let more = named.end..crate::MOST as u8;
+            let rest = move |n: &u8| !SIDES.contains(n) && ![OWN, ALLIES].contains(n);
+            let mut free = first.iter().copied().chain(SIDES).chain(more).chain(named.filter(rest));
+            let mut out: Vec<u8> = Vec::with_capacity(chosen.len());
+            for p in all {
+                let known = own(p).or_else(|| (0..p).find(|q| own(*q).is_none() && allied(*q, p)).map(|q| out[q]));
+                out.push(known.or_else(|| free.next()).unwrap_or(ENEMIES));
+            }
+            out
+        }
+    }
+}
+
 /// Black or white, whatever is easier to read on this colour.
 pub fn ink(color: [u8; 3]) -> [u8; 3] {
     if seen(color)[0] > 640 { [0; 3] } else { [255; 3] }
@@ -143,6 +192,25 @@ mod tests {
         assert!((2..=8).all(|n| !too_similar(&all[..n])) && (9..=250).all(|n| too_similar(&all[..n])));
         assert!(closest(64).0 >= 50, "{:?}", closest(64));
         assert!(closest(250).0 >= 25, "{:?}", closest(250));
+    }
+
+    #[test]
+    fn friend_and_foe() {
+        // two and four against one and three, five alone
+        let sides = [1, 2, 1, 2, 3];
+        let allied = |a: usize, b: usize| sides[a] == sides[b];
+        let chosen = [7, 6, 5, 4, 3];
+        let ask = |by, me| drawn(by, &chosen, me, allied);
+        assert_eq!(ask(By::Player, Some(1)), chosen);
+        assert_eq!(ask(By::Relation, Some(1)), [ENEMIES, OWN, ENEMIES, ALLIES, ENEMIES]);
+        assert_eq!(ask(By::Side, Some(1)), [ENEMIES, OWN, ENEMIES, ALLIES, SIDES[1]]);
+        // whoever only looks on has no friends, but sees who belongs together
+        assert_eq!(ask(By::Relation, None), chosen);
+        assert_eq!(ask(By::Side, None), [OWN, ENEMIES, OWN, ENEMIES, SIDES[1]]);
+        // a full match without sides: no two alike, and nobody like me
+        let many = drawn(By::Side, &[0; crate::MOST], Some(9), |a, b| a == b);
+        assert_eq!(many.iter().filter(|c| **c == OWN).count(), 1);
+        assert!(many.iter().collect::<BTreeSet<_>>().len() >= crate::MOST - 1);
     }
 
     #[test]

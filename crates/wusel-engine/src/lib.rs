@@ -2631,6 +2631,10 @@ fn table_wish(r: &mut Running, wish: table::Out) {
             Some(text) => Ok(text),
             None => return,
         },
+        table::Out::RelationColours => match table::turn_colors() {
+            Some(text) => Ok(text),
+            None => return,
+        },
         table::Out::Settings => return home::over::open(r, home::over::Goal::Settings),
         table::Out::Report { player, area } => {
             let part = home::over::share(area, (r.config.width, r.config.height));
@@ -2718,6 +2722,10 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
         table::Out::SwitchLook => match pictures::switch_lands(&sc.session.running().games()) {
+            Some(text) => text,
+            None => return,
+        },
+        table::Out::RelationColours => match table::turn_colors() {
             Some(text) => text,
             None => return,
         },

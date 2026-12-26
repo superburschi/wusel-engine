@@ -211,6 +211,19 @@ impl Shared {
         self.options.numbers.now(self.who.iter().map(|w| w.color))
     }
 
+    /// See [`crate::Table::wear`].
+    pub fn wear(&mut self, colors: impl Fn(Option<u8>) -> Vec<[u8; 3]>) {
+        for viewer in &mut self.viewers {
+            let mut other = false;
+            for (player, color) in viewer.eyes.scene.players.iter_mut().zip(colors(viewer.player)) {
+                other |= std::mem::replace(&mut player.color, color) != color;
+            }
+            if other {
+                viewer.minis.forget();
+            }
+        }
+    }
+
     /// Another match: nothing of the last one stays.
     pub fn begin(&mut self, state: &State) {
         // Every player has a name, also one nobody told about.

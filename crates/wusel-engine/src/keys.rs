@@ -140,6 +140,7 @@ const TABLE: &[Line] = {
         (A(ZoomOut), "WheelDown, PageDown, NumpadAdd", "", "PadLeftBumper", ""),
         (A(ZoomReset), "", "NumpadDivide", "", "PadRightStick"),
         (A(SwitchLook), "", "", "", ""),
+        (A(RelationColours), "", "Shift+F8", "", ""),
         (A(Chains), "", "", "", ""),
         (A(Select), "MouseLeft", "", "PadSouth, PadRightTrigger", ""),
         (A(SelectMore), "Ctrl+MouseLeft", "", "", ""),

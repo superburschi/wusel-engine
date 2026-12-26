@@ -797,6 +797,10 @@ pub struct Scene {
     sharpen: wusel_gpu::sharpen::Sharpen,
     sets: Sets,
     tree_falls: objects::TreeFalls,
+    /// The colours in which the player sees everybody, and what they were found for: what they are to
+    /// say, whose eyes, and when (friends become enemies).
+    seen: crate::worn::Worn,
+    seen_for: Option<(wusel_players::color::By, Option<u8>, u32)>,
     sprite_pipe: SpritePipeline,
     pub(crate) world_version: u64,
     batch: Batch,
@@ -1130,6 +1134,8 @@ impl Scene {
             sharpen: Default::default(),
             sets,
             tree_falls: Default::default(),
+            seen: Default::default(),
+            seen_for: None,
             sprite_pipe,
             batch: Batch::default(),
             rows: Vec::new(),
@@ -3057,6 +3063,7 @@ impl Scene {
             sight.look(&mut self.mil.fog, mixed, self.player - 1);
         }
         self.view = (w, h);
+        self.wear();
         let mut parts = vec![self.land_rect(w, h)];
         if !self.bare {
             self.ui.screen = (w, h);
@@ -3226,6 +3233,7 @@ impl Scene {
         self.rows.resize(self.batch.len(), u32::MAX);
         if let Some(guests) = &mut self.guests {
             guests.listen(self.audio.is_heard().then_some(self.audio.settings));
+            guests.wear(&self.seen.all());
             guests.prepare(gpu, self.session.running(), &camera, screen, self.mil.fog.as_ref(), self.acc_ms);
         }
         self.sprites.finer = false;
@@ -3233,10 +3241,24 @@ impl Scene {
             .prepare(&gpu.device, &gpu.queue, &self.batch, view);
     }
 
-    /// Whether everybody's number is to be seen beside their colour.
+    /// Everybody on the land in the colour that the player wants to see. (The sprites are lent from
+    /// one view of a split screen to the next.)
+    fn wear(&mut self) {
+        let m = self.session.running();
+        let now = (crate::table::colors_by(), self.viewer(), m.tick() / 16);
+        if self.seen_for.replace(now) != Some(now) {
+            self.seen = crate::worn::Worn::seen(m, now.0, now.1);
+        }
+        if self.sprites.worn != self.seen {
+            self.sprites.wear(self.seen.clone());
+        }
+    }
+
+    /// Whether everybody's number is to be seen beside their colour. (Friends are alike because
+    /// somebody wants them to be.)
     fn numbered(&self) -> bool {
         let g = self.session.game();
-        let playing = (0..g.players.len()).map(|p| self.sprites.worn.rgb(p as u8));
+        let playing = (0..g.players.len()).map(|p| self.ui.worn.rgb(p as u8));
         crate::table::numbers().now(playing)
     }
 

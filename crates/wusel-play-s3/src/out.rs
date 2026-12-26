@@ -47,6 +47,8 @@ pub enum Out {
     /// Other pictures instead of the original's, or those again: with
     /// [`crate::Table::set_options`].
     SwitchLook,
+    /// Everybody in the colours of friends and enemies, or in their own: with [`crate::Table::wear`].
+    RelationColours,
     Fullscreen,
     Screenshot,
     /// Write to the makers of the program. `area`: of the window, theirs who asked.

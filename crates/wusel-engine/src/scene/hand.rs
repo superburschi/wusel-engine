@@ -561,6 +561,10 @@ impl Scene {
             }
             Action::Halt => self.stop_vehicles(),
             Action::SwitchLook if crate::options::may_switch_pictures() => return Pressed::Event(UiEvent::SwitchLook),
+            Action::RelationColours => match crate::table::turn_colors() {
+                Some(text) => self.ui.push_state(text),
+                None => return Pressed::Nothing,
+            },
             Action::Chains if crate::options::may_open_chains() => {
                 let shown = self.ui.building_shown().and_then(|id| self.session.game().entities.building(id));
                 return Pressed::Event(UiEvent::Chains(shown.map(|b| wusel_game::ids::building::canonical(b.btype))));
