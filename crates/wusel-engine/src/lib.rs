@@ -70,6 +70,7 @@ mod my_start;
 pub mod notice;
 pub mod options;
 pub mod outside;
+mod records;
 pub mod remembered;
 pub mod rooms;
 pub mod objects;

@@ -291,6 +291,7 @@ fn shared_or_personal() {
         "button_hints",
         "rumble",
         "stereo_effects",
+        "s2_music",
         "few_equal_sounds",
     ];
     for o in OPTIONS.iter().filter(|o| o.in_presets()) {

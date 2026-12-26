@@ -711,7 +711,7 @@ impl Home {
     }
 
     /// Another look may be that of another game.
-    fn sound_like_the_look(&mut self) {
+    pub(super) fn sound_like_the_look(&mut self) {
         if self.awake && !self.noise.as_ref().is_some_and(|n| n.fits(self.look.which)) {
             // (the old one ends first: there is one device)
             self.noise = None;

@@ -14,6 +14,8 @@ use std::sync::OnceLock;
 #[serde(rename_all = "kebab-case")]
 pub enum Sort {
     Pictures,
+    /// Music, and instruments for it.
+    Sounds,
     Maps,
     Campaign,
     AddOns,

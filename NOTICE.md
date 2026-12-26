@@ -213,3 +213,17 @@ and the files beside it (`su/`), so that maps with scripts for it can be played,
 terms.
 
     Copyright (c) 2021 Settlers United
+
+## MuseScore General — MIT License
+
+`crates/wusel-sound/instruments/general.sf3`, the instruments that play the notes of The Settlers I
+and II, is a selection from the SoundFont MuseScore General 0.2,
+https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/, made by the script beside it:
+only what those pieces need, compressed again. The licence with all acknowledgements is in
+`crates/wusel-sound/instruments/LICENSE.md`.
+
+    FluidR3 (original version) by Frank Wen, Copyright (c) 2000-2002, 2008
+    Mono conversion (FluidR3Mono) by Michael Cowgill, Copyright (c) 2014-2017
+    Adaptation for MuseScore_General.sf2 by S. Christian Collins, Copyright (c) 2018-2019
+    Temple Blocks instrument provided by Ethan Winer, Copyright (c) 2002
+    Drumline Cymbals provided by Michael Schorsch, Copyright (c) 2016
