@@ -62,6 +62,7 @@ action-match-zoom-reset = Zoom normal
 action-match-switch-look = Autres graphismes et retour
 action-match-relation-colours = Couleurs des amis et ennemis
 action-match-chains = Chaînes de production
+action-match-standing = Statistiques de la partie
 
 # Match: orders
 action-match-select = Choisir, tracer un cadre

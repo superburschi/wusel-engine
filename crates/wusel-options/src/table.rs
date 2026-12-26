@@ -304,6 +304,7 @@ pub const OPTIONS: &[Opt] = &[
     local("zoom_to_pointer", C::Display, &[S4], Kind::Switch, [0, 1, 1]),
     local("match_settings", C::Interface, &[S1, S2, S3, S4], Kind::Switch, [0, 1, 1]),
     local("chains_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
+    local("match_statistics", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("help_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     // (before there was a third way, 0 and 1 were off and on)
     local("explain_beside", C::Interface, &[S4], EXPLAIN, [0, 2, 2]),
@@ -331,7 +332,6 @@ pub const OPTIONS: &[Opt] = &[
     local("vehicle_details", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("keys", C::Interface, ALL, Kind::Choice(&[ORIGINAL, ("same", "opt-keys-same")]), [0, 1, 1]),
     local("wasd_scroll", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
-    local("match_statistics", C::Interface, &[S3], Kind::Switch, [0, 0, 0]),
     local("window_comfort", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("quick_orders", C::Interface, &[S1, S2], Kind::Switch, [0, 1, 1]),
     local("road_preview", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
@@ -555,6 +555,10 @@ pub const OPTIONS: &[Opt] = &[
     rule("big_selection", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("make_way", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("sturdy_computers", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
+    // (only of such computer players)
+    rule("computer_towers", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
+    rule("computer_pioneers", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
+    rule("computer_provoked", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     // (a tribe more to choose: nothing changes for whoever does not)
     rule("dark_tribe", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("archers_retreat", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
@@ -581,6 +585,8 @@ pub const OPTIONS: &[Opt] = &[
     rule("priests_place", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("healed_leave", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("houses_heal", C::Gameplay, &[S4], Kind::Switch, [0, 0, 0]),
+    // (only maps that need it notice)
+    rule("united_scripts", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     local("game_speed", C::Gameplay, ALL, Kind::Switch, [0, 1, 1]),
     local("turn_back", C::Gameplay, ALL, Kind::Switch, [0, 0, 1]),
     local("after_match", C::Gameplay, ALL, Kind::Switch, [0, 1, 1]),
@@ -1081,9 +1087,11 @@ pub const GROUPS: &[Group] = &[
             ("goal", &["goal", "goal_time"]),
             ("peace", &["peace_time", "match_speed"]),
             ("players", &["guests", "experimental", "dark_tribe", "more_tribes", "same_tribes", "cheats"]),
+            ("computers", &["computer_towers", "computer_pioneers"]),
         ],
         more: &[
             "random_peace",
+            "computer_provoked",
             "peace_axis",
             "peaceful",
             "treaties",

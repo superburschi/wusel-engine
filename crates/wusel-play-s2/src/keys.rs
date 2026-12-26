@@ -78,6 +78,7 @@ const TABLE: &[Line] = {
         (A(SwitchLook), "F7", "", None, "PadLeftTrigger+PadRight", ""),
         (A(RelationColours), "", "Shift+F2", None, "", ""),
         (A(Chains), "Shift+F1", "", None, "", ""),
+        (A(Standing), "Shift+F8", "", None, "PadLeftTrigger+PadLeftBumper", ""),
         (A(Select), "MouseLeft", "", Some("Space"), "PadSouth, PadRightTrigger", "PadSouth, PadRightTrigger"),
         (A(Order), "MouseRight", "", Some("KeyE"), "PadWest", "PadEast, PadLeftTrigger"),
         (A(Cancel), "Escape, Alt+'w'", "BrowserBack", None, "PadEast", "PadWest"),

@@ -781,6 +781,10 @@ impl Match {
             let all = self.samples();
             Arc::make_mut(&mut self.chronicle).add(minute, all);
         }
+        let ms = u64::from(self.tick_ms());
+        if (u64::from(tick) * ms) % 1000 < ms {
+            self.write_ends(false);
+        }
         if let Part::Wl(g) = &self.part
             && self.diary.wants(g.time)
         {
@@ -799,7 +803,9 @@ impl Match {
         }
         if tick == 1 {
             let heads: Vec<(u8, ai::Head)> = (0u8..).zip(&self.computers).filter_map(|(i, c)| Some((i, c.as_ref()?.head()?))).collect();
-            heads.into_iter().for_each(|(i, head)| self.give_head(i, head));
+            let better = self.s4().is_some_and(|g| g.tweaks.sturdy_computers && !g.script.setup.campaign);
+            let own: Vec<(u8, ai::Head)> = (0..self.players()).filter(|_| better).filter_map(|i| Some((i, self.computer(i + 1)?.own_head()?))).collect();
+            heads.into_iter().chain(own).for_each(|(i, head)| self.give_head(i, head));
         }
     }
 
@@ -882,25 +888,6 @@ impl Match {
         }
     }
 
-    /// Whether two players (from 1) stand together now. Everybody does with themselves.
-    pub fn allied(&self, a: u8, b: u8) -> bool {
-        if a == 0 || b == 0 || a == b {
-            return a == b;
-        }
-        let of_s4 = |g: &Game| g.alliance(a) == g.alliance(b);
-        let of_s3 = |g: &S3| g.read().is_some_and(|r| r.same_team(a - 1, b - 1));
-        match &self.part {
-            Part::S4(g) => of_s4(g),
-            Part::S2(g) => usize::from(a.max(b)) <= g.players.len() && g.is_ally(a - 1, b - 1),
-            Part::S3(g) => of_s3(g),
-            Part::Wl(g) => {
-                let team = |p: u8| g.players.get(usize::from(p)).map(|p| p.team).filter(|t| *t != 0);
-                team(a).is_some() && team(a) == team(b)
-            }
-            Part::Mixed(m) => m.s3().filter(|_| m.plays_s3(a)).map_or_else(|| of_s4(&m.s4), of_s3),
-        }
-    }
-
     /// What a player plays.
     pub fn tribe(&self, player: u8) -> Tribe {
         let at = usize::from(player).wrapping_sub(1);
@@ -937,7 +924,7 @@ impl Match {
         self.guest_computer(player).cloned().or_else(|| match self.s4() {
             Some(g) if g.ai_level(player) > 0 => {
                 let level = g.ai_level(player);
-                let chosen = self.seat(player).filter(|c| c.level == level).cloned();
+                let chosen = self.seat(player).filter(|c| c.level_by_rules() == Some(level)).cloned();
                 Some(chosen.unwrap_or_else(|| Computer::new(ai::S4_OWN, level)))
             }
             _ => None,
@@ -952,7 +939,7 @@ impl Match {
     /// The computer player on a seat if it is not part of the rules, but
     /// somebody has to run it (see [`ai::Crew`]).
     pub fn guest_computer(&self, player: u8) -> Option<&Computer> {
-        self.seat(player).filter(|c| c.ai != ai::S4_OWN)
+        self.seat(player).filter(|c| c.level_by_rules().is_none())
     }
 
     /// What was chosen for a seat, if it is more than the rules know themselves.
@@ -973,12 +960,14 @@ impl Match {
     /// Let a computer player have a seat, or give it to people (`None`),
     /// before the match runs. Afterwards it takes an [`Order::Computer`].
     pub fn set_computer(&mut self, player: u8, computer: Option<Computer>) {
-        let own = computer.as_ref().filter(|c| c.ai == ai::S4_OWN).map(|c| c.level);
+        let own = computer.as_ref().and_then(Computer::level_by_rules);
+        let classic = computer.as_ref().is_some_and(|c| c.ai == ai::S4_CLASSIC);
         if let Some(g) = self.s4_mut().filter(|g| !g.is_guest(player)) {
+            g.set_ai_classic(player, classic);
             g.set_ai(player, own.unwrap_or(0));
         }
         // (the rules know their own by its level; only the match knows about gifts)
-        self.set_guest_computer(player, computer.filter(|c| own.is_none() || !c.gifts.is_empty() || c.head().is_some()));
+        self.set_guest_computer(player, computer.filter(|c| own.is_none() || classic || !c.gifts.is_empty() || c.head().is_some()));
     }
 
     /// The third level of the campaigns of Settlers IV: a mission's computer players are hard ones
@@ -1198,9 +1187,12 @@ impl Match {
     /// Give a match whose state was read by itself what [`Match::extras`] had.
     /// Its rules get the changed numbers.
     pub fn set_extras(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let (extras, chronicle, diary, _) = Extras::read(bytes)?;
+        let (extras, chronicle, diary, format) = Extras::read(bytes)?;
         self.add(extras);
         (self.chronicle, self.diary) = (Arc::new(chronicle), Arc::new(diary));
+        if format < chronicle::COMPLETE {
+            self.begin_late();
+        }
         Ok(())
     }
 
@@ -1275,6 +1267,9 @@ impl Match {
         };
         m.add(extras);
         (m.chronicle, m.diary) = (Arc::new(chronicle), Arc::new(diary));
+        if format < chronicle::COMPLETE {
+            m.begin_late();
+        }
         Ok(m)
     }
 }
@@ -1322,7 +1317,7 @@ fn s4_orders(computers: &[Option<Computer>], orders: &[(u8, Order)]) -> Vec<(u8,
 /// steer the one of the rules depends on the cheats that its seat shows to everybody, not on
 /// what its host says.
 fn allowed(computers: &[Option<Computer>], c: &S4Command) -> Option<S4Command> {
-    let seat = |player: u8| computers.get(usize::from(player).checked_sub(1)?)?.as_ref().filter(|c| c.ai != ai::S4_OWN);
+    let seat = |player: u8| computers.get(usize::from(player).checked_sub(1)?)?.as_ref().filter(|c| c.level_by_rules().is_none());
     let mut c = c.clone();
     match &mut c {
         S4Command::SteerAi { player, steer, .. } => {
@@ -1368,6 +1363,23 @@ mod tests {
             b.step(&[]);
         }
         assert_eq!((a.tick(), a.state_hash(), a.quick_hash()), (251, b.state_hash(), b.quick_hash()));
+        assert_eq!(a.part_hashes(), b.part_hashes());
+    }
+
+    /// What is written down for the statistics is never read by the rules: a machine that has
+    /// lost all of it plays the same match, with the same check sums.
+    #[test]
+    fn the_chronicle_changes_nothing() {
+        let Some((mut a, book)) = small_match() else { return };
+        let mut b = Match::from_bytes(&a.to_bytes(), &book).unwrap();
+        let minutes = 3 * 60_000 / a.tick_ms();
+        for _ in 0..=minutes {
+            a.step(&[]);
+            b.step(&[]);
+            b.chronicle = Arc::default();
+        }
+        assert!(a.chronicle().curve(1, chronicle::Number::Land).count() > 2, "nothing was written down");
+        assert_eq!((a.state_hash(), a.quick_hash()), (b.state_hash(), b.quick_hash()));
         assert_eq!(a.part_hashes(), b.part_hashes());
     }
 

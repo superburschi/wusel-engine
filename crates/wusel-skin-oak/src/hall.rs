@@ -661,7 +661,7 @@ impl<'a> Maker<'a> {
         // what is told is told on the right, unless something large is there
         let story_right = !(table || set || own);
         // a page of its own kind gets both leaves
-        let alone = own && parts.iter().all(|p| matches!(p.body, Body::Own(_) | Body::Explain(_)));
+        let alone = self.page.is_broad() || own && parts.iter().all(|p| matches!(p.body, Body::Own(_) | Body::Explain(_)));
         // a table that needs more than a board as well
         let right_w = s.inner(s.w * 0.6);
         let broad = parts.iter().any(|p| matches!(&p.body, Body::People(x) if table_w(x, right_w) > right_w));
@@ -933,7 +933,13 @@ impl<'a> Maker<'a> {
                     act = Some(if single { (self.act_line(l), self.act_h(l)) } else { self.acts(l, w) });
                 }
                 Body::Items(l) if l.items.len() == 1 && !matches!(p.slot, "main" | "list") && l.items[0].pic.is_some() && l.items[0].progress.is_none() => {
-                    left.push(piece(self.portrait(&l.items[0], s.inner(if single { s.w } else { wl })), if s.h < 720.0 { 160.0 } else { 230.0 }, 3.0, 2));
+                    // (the carved frame needs some height to look like one)
+                    let least = match s.h {
+                        ..560.0 => 160.0,
+                        ..720.0 => 192.0,
+                        _ => 230.0,
+                    };
+                    left.push(piece(self.portrait(&l.items[0], s.inner(if single { s.w } else { wl })), least, 3.0, 2));
                 }
                 Body::Items(l) if !buttons(l) => {
                     let placed = if p.slot == "main" { self.on_picture() } else { None };
