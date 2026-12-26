@@ -727,6 +727,7 @@
  "On phones and tablets the first tap with a chosen building always shows it first, also when the pictures come slowly: before, it could be built at once.": "在手机和平板上，选好建筑后的第一次点击总是先显示它，画面较慢时也是如此：以前可能会立即建造。",
  "The page \"Which game?\" shows a land in which every game has its piece, right below its sign: a castle, a harbour with ships, a forest with a clearing, a desert with pyramids and the land of the Dark Tribe": "“选择哪款游戏？”页面展示了一片土地，每款游戏在自己的标志下方都有一处景色：城堡、停着船只的港口、带空地的森林、有金字塔的沙漠，以及黑暗部族的土地",
  "With \"Logos and pictures of the games\" the page where one chooses a game shows the large picture of your own edition, if you have the History Edition or one from GOG": "启用“游戏自己的标志和图片”后，如果你拥有 History Edition 或 GOG 版本，选择游戏的页面会显示你所拥有版本的大图",
+ "Stone look: in a small window the words beside the picture of the map have enough room again when the flask of something experimental stands there": "石质外观：在小窗口中，当地图图片旁显示实验性内容的烧瓶标志时，旁边的文字又有足够的空间了",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
