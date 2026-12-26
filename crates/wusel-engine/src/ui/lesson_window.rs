@@ -55,6 +55,23 @@ const DONE: u16 = 4;
 /// The script says these where it only waits until somebody has read the text, and at the end.
 const GO_ON: [&str; 2] = ["TUT_NEXT", "TUT_01_SPACE_NEXT"];
 const END: &str = "TUT_END";
+/// It waits here as well, but the second text stays what it was.
+const PAUSE: &str = "TUT_08_024_R";
+
+/// Our own words in place of a text of the original: some speak of its two lines, and many of the
+/// mouse. `None`: it is as good here.
+fn own_words(name: &str, window: bool, touch: bool) -> Option<String> {
+    let (id, kind) = name.strip_prefix("TUT_")?.rsplit_once('_')?;
+    let id = id.replace('_', "-") + if kind == "N" { "-n" } else { "" };
+    let ways = [(window, "window"), (touch, "fingers")];
+    ways.into_iter().filter(|w| w.0).map(|(_, way)| format!("lesson-{way}-{id}")).find(|key| crate::tr::has(key)).map(|key| crate::tr::text(&key))
+}
+
+/// Our words are in the language of the game's texts, too.
+fn same_language() -> bool {
+    let n = crate::settings::language().0;
+    n == 0 || crate::tr::tag_for(n) != "en"
+}
 
 fn is_wanted() -> bool {
     crate::options::on("lesson_window")
@@ -69,7 +86,7 @@ struct Step {
 
 impl Step {
     fn waits(&self) -> bool {
-        GO_ON.contains(&self.names[1].as_str())
+        GO_ON.contains(&self.names[1].as_str()) || self.names[0] == PAUSE
     }
 
     fn is_end(&self) -> bool {
@@ -193,6 +210,19 @@ impl Ui {
         is_wanted() && self.script.tutorial_game && self.script.tutorial.iter().any(|t| !t.is_empty())
     }
 
+    /// What stands there of one of the two texts of a lesson.
+    pub(super) fn lesson_text(&self, name: &str, text: &str) -> String {
+        let own = || own_words(name, self.has_lesson_window(), self.touch);
+        same_language().then(own).flatten().unwrap_or_else(|| text.to_string())
+    }
+
+    /// Somebody takes hold of the window with a finger, which moves the land everywhere else.
+    pub(crate) fn lesson_grab(&mut self, x: f32, y: f32) -> bool {
+        let Some(a) = self.lesson_area().filter(|a| self.touch && inside(*a, (x, y))) else { return false };
+        self.lesson.pulled = Some([a[0] - x, a[1] - y]);
+        true
+    }
+
     /// It is won, and the window says so and asks where to go.
     pub(crate) fn lesson_tells_the_end(&self) -> bool {
         self.lesson.won && self.has_lesson_window()
@@ -258,7 +288,7 @@ impl Ui {
         }
     }
 
-    pub(super) fn lesson_let_go(&mut self) {
+    pub(crate) fn lesson_let_go(&mut self) {
         self.lesson.pulled = None;
     }
 
@@ -279,7 +309,10 @@ impl Ui {
         }
         self.lesson.done.take_if(|(_, since)| since.elapsed() > PRAISE);
         let back = self.lesson.back.min(self.lesson.said.len().saturating_sub(1));
-        let Some(step) = self.lesson.said.iter().nth_back(back).cloned() else { return };
+        let Some(mut step) = self.lesson.said.iter().nth_back(back).cloned() else { return };
+        for n in 0..2 {
+            step.texts[n] = self.lesson_text(&step.names[n], &step.texts[n]);
+        }
         let ended = back == 0 && (step.is_end() || self.lesson.won);
 
         let k = self.lesson_letters();
@@ -536,6 +569,15 @@ mod tests {
         assert!(w.said.last().unwrap().is_end() && w.said.last().unwrap().task().is_none());
         w.begin(Some((2, 12)));
         assert!(w.said.is_empty() && w.done.is_none());
+    }
+
+    #[test]
+    fn fingers_are_not_told_of_the_mouse() {
+        assert_eq!(own_words("TUT_01_005_R", true, false), None);
+        assert!(own_words("TUT_01_005_R", false, true).is_some());
+        assert!(own_words("TUT_01_006_N", true, true) != own_words("TUT_01_006_R", true, true));
+        assert!(own_words("TUT_01_001_R", true, false).is_some() && own_words("TUT_01_001_R", false, true).is_none());
+        assert_eq!([own_words("TUT_NEXT", true, true), own_words("GUI_X", true, true), own_words("", true, true)], [None, None, None]);
     }
 
     #[test]

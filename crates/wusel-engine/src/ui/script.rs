@@ -907,7 +907,8 @@ impl Ui {
             // (a finger that is gone points at nothing)
             let mouse = !self.touch;
             let over = |y0: f32, h: f32| mouse && px >= r[0] + 1.0 && px < r[0] + r[2] && py >= y0 && py < y0 + h;
-            for (i, t) in self.script.tutorial.clone().iter().enumerate() {
+            let texts = [0, 1].map(|n: usize| self.lesson_text(&self.lesson.names[n], &self.script.tutorial[n]));
+            for (i, t) in texts.iter().enumerate() {
                 let (y0, h, font) = if i == 0 { (r[1], 68.0 * k, 11) } else { (r[1] + 68.0 * k, 30.0 * k, 14) };
                 let font = if over(y0, h) { 13 } else { font };
                 let lh = crate::text::TextRenderer::line_height(font) * k;
