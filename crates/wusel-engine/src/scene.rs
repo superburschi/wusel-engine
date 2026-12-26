@@ -812,6 +812,10 @@ pub struct Scene {
     /// What stays where it is, as it is drawn from far away; the last picture was one of those.
     far: Option<Box<crate::far::Far>>,
     from_afar: bool,
+    /// The ground of the view as well ([`crate::far_ground`]).
+    ground_from_afar: bool,
+    /// What is drawn now is the window's view.
+    in_window: bool,
     /// Every picture is put together as near (`WUSEL_NO_FAR`, to compare the two).
     pub never_far: bool,
     /// The other games in a match with them.
@@ -959,7 +963,12 @@ impl wusel_gpu::Other for World4<'_> {
     fn land(&self, pass: &mut wgpu::RenderPass) {
         let s = self.scene;
         let (w, h) = s.view;
-        s.land_pipe.draw(&self.gpu.queue, pass, &s.land, s.on_screen(w, h).0.matrix(w, h), s.land_rect(w, h));
+        let (view, part) = (s.on_screen(w, h).0.matrix(w, h), s.land_rect(w, h));
+        if s.ground_from_afar && !s.in_window {
+            s.land_pipe.draw_painted(&self.gpu.queue, pass, &s.land, view, part);
+        } else {
+            s.land_pipe.draw(&self.gpu.queue, pass, &s.land, view, part);
+        }
         if let Some(guests) = &s.guests {
             guests.flat(pass);
         }
@@ -1156,6 +1165,8 @@ impl Scene {
             rows: Vec::new(),
             far: None,
             from_afar: false,
+            ground_from_afar: false,
+            in_window: false,
             never_far: std::env::var_os("WUSEL_NO_FAR").is_some(),
             guests,
             sight: None,
@@ -1961,8 +1972,19 @@ impl Scene {
         let key = world.ground_version.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ fog_version;
         let due = forced || self.land_refreshed.elapsed() > std::time::Duration::from_millis(100);
         let fog = self.mil.fog.as_ref();
-        if self.land.update(&gpu.device, parts, key, due, |i| tile_of(world, fog, i)) {
+        // (whoever comes from far away sees the land as from there until its triangles are ready)
+        let far = self.camera.zoom * self.enlarged < crate::far_ground::BELOW && !self.never_far && self.land_pipe.can_paint(&gpu.device, &self.land);
+        let needs = match (far, self.ground_from_afar) {
+            (true, _) => landscape::Needs::Nothing,
+            (_, true) => landscape::Needs::Soon,
+            _ => landscape::Needs::All,
+        };
+        if self.land.update(&gpu.device, parts, needs, key, due, |i| tile_of(world, fog, i)) {
             self.land_refreshed = std::time::Instant::now();
+        }
+        self.ground_from_afar = far || needs == landscape::Needs::Soon && !self.land.is_whole();
+        if self.ground_from_afar && let Some(view) = parts.first() {
+            self.land_pipe.paint(gpu, &mut self.land, *view);
         }
     }
 

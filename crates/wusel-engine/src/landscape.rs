@@ -3,10 +3,13 @@
 
 use bytemuck::{Pod, Zeroable};
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::{Arc, OnceLock};
 use wusel_formats::landtex::{self, LandTextures};
-use wusel_formats_hd::ground;
+use wusel_formats_hd::{ground, picture::Picture};
 use wusel_formats::map::{Landscape, Tile};
 use wgpu::util::DeviceExt;
+use wusel_threads::pool;
+use crate::far_ground::FarGround;
 
 /// Screen size of one map step at zoom 1.0: 24 px across, 12 px per
 /// row, each height unit lifts 0.0515625·24 px.
@@ -61,9 +64,24 @@ fn planar_uv(x: u32, y: u32) -> [f32; 2] {
     ]
 }
 
-/// One map triangle. `pts` are the map points in this order
-/// (A: T3, T2, T1; B: T4, T3, T1); `odd_wedge[i]` is the wedge used when
-/// point i is the odd one out.
+/// The corners of a triangle, and the wedge used when each of them is the odd one out.
+type Corners = ([(u32, u32); 3], [usize; 3]);
+
+/// The two triangles of a quad: A (pointing up; odd T1→0, T3→2, T2→4) with T3, T2, T1, and
+/// B (pointing down; odd T3→3, T1→5, T4→1) with T4, T3, T1.
+fn triangles(x: u32, y: u32) -> [Corners; 2] {
+    [([(x + 1, y + 1), (x, y + 1), (x, y)], [2, 4, 0]), ([(x + 1, y), (x + 1, y + 1), (x, y)], [1, 3, 5])]
+}
+
+/// The page of a triangle, and where on it.
+fn look(land: &Landscape, quad_x: u32, pts: [(u32, u32); 3], odd_wedge: [usize; 3]) -> (u8, [[f32; 2]; 3]) {
+    let types = paths(pts.map(|(x, y)| ground_shown(land.tile(x, y))));
+    let (page, uvs) = choose(types, quad_x, pts, odd_wedge);
+    let dark = page < 22 && pts.iter().any(|&(x, y)| land.tile(x, y).dark_land());
+    (if dark { page + 22 } else { page }, uvs)
+}
+
+/// One map triangle, see [`triangles`].
 fn triangle(
     land: &Landscape,
     quad_x: u32,
@@ -71,11 +89,7 @@ fn triangle(
     odd_wedge: [usize; 3],
     out: &mut Vec<Vertex>,
 ) {
-    let types = paths(pts.map(|(x, y)| shown(land.tile(x, y))));
-    let (mut page, uvs) = choose(types, quad_x, pts, odd_wedge);
-    if pts.iter().any(|&(x, y)| land.tile(x, y).dark_land()) && page < 22 {
-        page += 22;
-    }
+    let (page, uvs) = look(land, quad_x, pts, odd_wedge);
     for (i, &(x, y)) in pts.iter().enumerate() {
         let h = land.tile(x, y).height;
         let lit = vertex_colours(land, x, y);
@@ -91,7 +105,7 @@ fn triangle(
 
 /// The ground of a corner as it is drawn: paths only where somebody looks, in the fog
 /// there is grass.
-fn shown(t: Tile) -> u8 {
+fn ground_shown(t: Tile) -> u8 {
     let fog = usize::from((t.flags >> 3) & 7);
     if matches!(t.terrain, DUSTY | PAVED) && FOG_SHADE[fog] <= 59 { GRASS } else { t.terrain }
 }
@@ -189,7 +203,7 @@ fn vertex_colours(land: &Landscape, x: u32, y: u32) -> ([f32; 3], [f32; 3]) {
 }
 
 /// Cells per chunk side.
-const CHUNK: u32 = 64;
+pub(crate) const CHUNK: u32 = 64;
 
 /// So many chunks are ready at once, as many as a map of 1024×1024 has (about
 /// a megabyte each). Larger land is built where somebody looks.
@@ -198,6 +212,19 @@ const KEPT: usize = 256;
 /// has fewer. Far zoomed out there are hundreds: all at once would be a jolt, so they follow each
 /// other without a pause.
 const AT_ONCE: usize = 24;
+
+/// So many chunks are built for one picture while there is something else to show.
+const BESIDES: usize = 32;
+
+/// Whether the triangles of a part of the land are needed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    All,
+    /// Little by little: until they are there it is shown as from far away.
+    Soon,
+    /// It is seen from far away ([`LandscapePipeline::paint`]).
+    Nothing,
+}
 
 struct Chunk {
     /// The triangles and their number; `None`: not built, or put away.
@@ -218,8 +245,12 @@ pub struct LandscapeMesh {
     land: Landscape,
     /// Per chunk: the caller's change key when its cells were last scanned.
     scanned: Vec<u64>,
-    /// Per chunk: a cell it is built from changed since it was built.
+    /// Per chunk: a cell it is built from changed since it was built, and since it was painted as
+    /// it looks from far away.
     dirty: Vec<bool>,
+    dirty_far: Vec<bool>,
+    /// All chunks that were wanted last are there.
+    whole: bool,
     /// Per chunk: scanned by the previous update (in or next to the view).
     near: Vec<bool>,
     /// The chunk whose turn it is to be looked at again.
@@ -245,22 +276,9 @@ fn chunk_mesh(device: &wgpu::Device, land: &Landscape, cx: u32, cy: u32) -> Chun
     let mut verts = Vec::with_capacity((CHUNK * CHUNK * 6) as usize);
     for y in cy * CHUNK..((cy + 1) * CHUNK).min(land.h - 1) {
         for x in cx * CHUNK..((cx + 1) * CHUNK).min(land.w - 1) {
-            // A (pointing up): odd T1→0, T3→2, T2→4; emitted T3, T2, T1
-            triangle(
-                land,
-                x,
-                [(x + 1, y + 1), (x, y + 1), (x, y)],
-                [2, 4, 0],
-                &mut verts,
-            );
-            // B (pointing down): odd T3→3, T1→5, T4→1; emitted T4, T3, T1
-            triangle(
-                land,
-                x,
-                [(x + 1, y), (x + 1, y + 1), (x, y)],
-                [1, 3, 5],
-                &mut verts,
-            );
+            for (pts, odd_wedge) in triangles(x, y) {
+                triangle(land, x, pts, odd_wedge, &mut verts);
+            }
         }
     }
     let mut bounds = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
@@ -286,14 +304,14 @@ impl LandscapeMesh {
     pub fn new(device: &wgpu::Device, land: Landscape) -> Self {
         let per_row = land.w.div_ceil(CHUNK);
         let count = per_row * land.h.div_ceil(CHUNK);
-        let chunk = |i: u32| {
-            let (cx, cy) = (i % per_row, i / per_row);
+        let chunk = |i: usize| {
+            let (cx, cy) = (i as u32 % per_row, i as u32 / per_row);
             match count as usize <= KEPT {
                 true => chunk_mesh(device, &land, cx, cy),
                 false => Chunk { mesh: None, bounds: chunk_bounds(&land, cx, cy), seen: 0 },
             }
         };
-        let chunks = (0..count).map(chunk).collect::<Vec<_>>();
+        let chunks = pool::map(count as usize, chunk);
         let n = chunks.len();
         Self {
             chunks,
@@ -301,6 +319,8 @@ impl LandscapeMesh {
             land,
             scanned: vec![UNSCANNED; n],
             dirty: vec![false; n],
+            dirty_far: vec![false; n],
+            whole: false,
             near: vec![false; n],
             turn: 0,
             time: 0,
@@ -310,7 +330,7 @@ impl LandscapeMesh {
     /// Take over these cells: for whoever knows what has changed. Then
     /// `rebuild` takes the place of `update`.
     pub fn change(&mut self, cells: impl Iterator<Item = usize>, mut tile: impl FnMut(usize) -> Tile) {
-        take_changes(&mut self.land, self.per_row, cells, &mut tile, &mut self.dirty);
+        take_changes(&mut self.land, self.per_row, cells, &mut tile, [&mut self.dirty, &mut self.dirty_far]);
     }
 
     /// Look at every chunk's cells again when it is next in view.
@@ -326,8 +346,9 @@ impl LandscapeMesh {
     /// neighbours (whose cells form the view chunks' border) are scanned:
     /// a full-map pass cost a phone several ms a frame in a busy game.
     /// Far zoomed out only [`AT_ONCE`] of them are in each picture, one after the other.
-    /// Returns whether a throttled scan ran, and none is left.
-    pub fn update(&mut self, device: &wgpu::Device, parts: &[[f32; 4]], key: u64, due: bool, mut tile: impl FnMut(usize) -> Tile) -> bool {
+    /// Returns whether a throttled scan ran, and none is left. `first`: what the first of the parts
+    /// needs, the others need all.
+    pub fn update(&mut self, device: &wgpu::Device, parts: &[[f32; 4]], first: Needs, key: u64, due: bool, mut tile: impl FnMut(usize) -> Tile) -> bool {
         let pr = self.per_row;
         let n = self.chunks.len();
         let rows = n as u32 / pr;
@@ -361,9 +382,23 @@ impl LandscapeMesh {
             let (w, h) = (self.land.w, self.land.h);
             let cells = (cy * CHUNK..((cy + 1) * CHUNK).min(h))
                 .flat_map(move |y| (cx * CHUNK..((cx + 1) * CHUNK).min(w)).map(move |x| (y * w + x) as usize));
-            take_changes(&mut self.land, pr, cells, &mut tile, &mut self.dirty);
+            take_changes(&mut self.land, pr, cells, &mut tile, [&mut self.dirty, &mut self.dirty_far]);
         }
-        self.rebuild_these(device, &visible);
+        self.time += 1;
+        if first != Needs::All {
+            let mut others = vec![false; n];
+            for &rect in parts.iter().skip(1) {
+                others.iter_mut().zip(self.visible(rect)).for_each(|(v, here)| *v |= here);
+            }
+            self.rebuild_these(device, &others, usize::MAX);
+        }
+        match first {
+            Needs::All => self.rebuild_these(device, &visible, usize::MAX),
+            Needs::Soon => self.rebuild_these(device, &visible, BESIDES),
+            Needs::Nothing => {}
+        }
+        let there = |(chunk, wanted): (&Chunk, &bool)| !wanted || chunk.mesh.is_some();
+        self.whole = self.chunks.iter().zip(&visible).all(there);
         self.near = near;
         self.turn = next.unwrap_or(0);
         scanned > 0 && next.is_none()
@@ -373,23 +408,37 @@ impl LandscapeMesh {
     /// changed.
     pub fn rebuild(&mut self, device: &wgpu::Device, rect: [f32; 4]) {
         let visible = self.visible(rect);
-        self.rebuild_these(device, &visible);
+        self.time += 1;
+        self.rebuild_these(device, &visible, usize::MAX);
+    }
+
+    /// All triangles are there for what was in view in the last update.
+    pub fn is_whole(&self) -> bool {
+        self.whole
+    }
+
+    /// The chunks in this part, row by row.
+    fn numbers(&self, rect: [f32; 4]) -> impl Iterator<Item = usize> {
+        self.chunks.iter().enumerate().filter(move |(_, c)| overlaps(c.bounds, rect)).map(|(n, _)| n)
     }
 
     fn visible(&self, rect: [f32; 4]) -> Vec<bool> {
         self.chunks.iter().map(|c| overlaps(c.bounds, rect)).collect()
     }
 
-    fn rebuild_these(&mut self, device: &wgpu::Device, which: &[bool]) {
-        self.time += 1;
-        for i in (0..self.chunks.len()).filter(|&i| which[i]) {
-            if self.dirty[i] || self.chunks[i].mesh.is_none() {
-                self.dirty[i] = false;
-                let (cx, cy) = (i as u32 % self.per_row, i as u32 / self.per_row);
-                self.chunks[i] = chunk_mesh(device, &self.land, cx, cy);
+    /// At most so many of them.
+    fn rebuild_these(&mut self, device: &wgpu::Device, which: &[bool], most: usize) {
+        let wanted = |i: &usize| which[*i];
+        let todo: Vec<usize> = (0..self.chunks.len()).filter(wanted).filter(|&i| self.dirty[i] || self.chunks[i].mesh.is_none()).take(most).collect();
+        // (some at a time, so that they need not all be in memory twice)
+        for some in todo.chunks(64) {
+            let (land, per_row) = (&self.land, self.per_row);
+            let made = pool::map(some.len(), |n| chunk_mesh(device, land, some[n] as u32 % per_row, some[n] as u32 / per_row));
+            for (&i, chunk) in some.iter().zip(made) {
+                (self.chunks[i], self.dirty[i]) = (chunk, false);
             }
-            self.chunks[i].seen = self.time;
         }
+        (0..self.chunks.len()).filter(wanted).for_each(|i| self.chunks[i].seen = self.time);
         let kept = self.chunks.iter().filter(|c| c.mesh.is_some()).count();
         if kept > KEPT {
             // those nobody has seen for the longest time go first
@@ -407,13 +456,13 @@ fn overlaps(b: [f32; 4], r: [f32; 4]) -> bool {
 }
 
 /// Copy the changed ones of `cells` into `land` and mark the chunks built
-/// from them (`per_row` chunks a row) in `dirty`.
+/// from them (`per_row` chunks a row) in both `dirty`.
 fn take_changes(
     land: &mut Landscape,
     per_row: u32,
     cells: impl Iterator<Item = usize>,
     tile: &mut impl FnMut(usize) -> Tile,
-    dirty: &mut [bool],
+    dirty: [&mut [bool]; 2],
 ) {
     let w = land.w;
     let key = |t: &Tile| [t.height, t.terrain, t.sub, t.flags];
@@ -426,7 +475,7 @@ fn take_changes(
             let (x, y) = (i as u32 % w, i as u32 / w);
             for cy in [y.saturating_sub(1) / CHUNK, y / CHUNK] {
                 for cx in [x.saturating_sub(1) / CHUNK, x / CHUNK] {
-                    dirty[(cy * per_row + cx) as usize] = true;
+                    dirty.iter_mut().for_each(|d| d[(cy * per_row + cx) as usize] = true);
                 }
             }
         }
@@ -436,6 +485,8 @@ fn take_changes(
 pub struct LandscapePipeline {
     /// What it draws into.
     pub(crate) format: wgpu::TextureFormat,
+    /// The land as it is drawn from far away, once somebody was there.
+    far: Option<FarGround>,
     pipeline: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
@@ -475,12 +526,129 @@ pub fn sets_to_choose() -> bool {
 struct Pages {
     view: wgpu::TextureView,
     sampler: wgpu::Sampler,
+    /// The same from far away.
+    means: Arc<Means>,
+}
+
+/// Parts of a page side by side whose mean colour is known.
+const PARTS: usize = 16;
+
+/// The ground's pages from far away: the mean colours of small parts of each, as shown values.
+pub(crate) struct Means(Vec<[[f32; 3]; PARTS * PARTS]>);
+
+impl Means {
+    /// `pages`: each `size` pixels wide and high, the first `size`² of what it has.
+    fn of(size: u32, pages: &[Vec<u8>]) -> Self {
+        Self(pool::map(pages.len(), |n| {
+            let mut page = Picture { width: size, height: size, rgba: pages[n][..(size * size * 4) as usize].to_vec() };
+            // (what lies between the hexagons is never seen)
+            ground::fill_gaps(n, &mut page);
+            let part = (size as usize / PARTS).max(1);
+            std::array::from_fn(|i| {
+                let (x0, y0) = (i % PARTS * part, i / PARTS * part);
+                let mut sum = [0.0; 3];
+                for y in y0..y0 + part {
+                    for p in page.rgba[(y * size as usize + x0) * 4..][..part * 4].chunks_exact(4) {
+                        (0..3).for_each(|c| sum[c] += light(p[c]));
+                    }
+                }
+                sum.map(|s| f32::from(shown(s / (part * part) as f32)) / 255.0)
+            })
+        }))
+    }
+
+    fn at(&self, page: u8, [u, v]: [f32; 2]) -> [f32; 3] {
+        let part = |c: f32| (c.rem_euclid(1.0) * PARTS as f32) as usize % PARTS;
+        self.0.get(usize::from(page)).map_or([0.0; 3], |p| p[part(v) * PARTS + part(u)])
+    }
+
+    /// Of a triangle on a page.
+    fn triangle(&self, page: u8, uvs: [[f32; 2]; 3]) -> [f32; 3] {
+        let middle: [f32; 2] = std::array::from_fn(|c| (uvs[0][c] + uvs[1][c] + uvs[2][c]) / 3.0);
+        let mut sum = self.at(page, middle);
+        for corner in uvs {
+            let here = self.at(page, std::array::from_fn(|c| (corner[c] + middle[c]) / 2.0));
+            (0..3).for_each(|c| sum[c] += here[c]);
+        }
+        sum.map(|s| s / 4.0)
+    }
+}
+
+/// Linear light of a shown value.
+pub(crate) fn light(shown: u8) -> f32 {
+    static LIGHT: OnceLock<[f32; 256]> = OnceLock::new();
+    LIGHT.get_or_init(|| {
+        std::array::from_fn(|v| {
+            let v = v as f32 / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        })
+    })[usize::from(shown)]
+}
+
+/// The shown value of linear light.
+pub(crate) fn shown(light: f32) -> u8 {
+    const STEPS: usize = 8192;
+    static SHOWN: OnceLock<Vec<u8>> = OnceLock::new();
+    let all = SHOWN.get_or_init(|| {
+        let of = |n: usize| {
+            let l = n as f32 / STEPS as f32;
+            let v = if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+            (v * 255.0).round() as u8
+        };
+        (0..=STEPS).map(of).collect()
+    });
+    all[((light * STEPS as f32).round() as usize).min(STEPS)]
+}
+
+/// Tells what colour the cells of a map have from far away.
+pub(crate) struct Ground<'a> {
+    land: &'a Landscape,
+    means: &'a Means,
+    /// The light of each brightness and fog, once it has been asked for.
+    lit: Vec<Option<Lit>>,
+}
+
+/// Diffuse and specular colour.
+type Lit = ([f32; 3], [f32; 3]);
+
+impl<'a> Ground<'a> {
+    pub fn new(land: &'a Landscape, means: &'a Means) -> Self {
+        Self { land, means, lit: vec![None; 256] }
+    }
+
+    fn lit(&mut self, x: u32, y: u32) -> Lit {
+        let t = self.land.tile(x, y);
+        let n = usize::from(t.brightness() << 3 | (t.flags >> 3) & 7);
+        *self.lit[n].get_or_insert_with(|| vertex_colours(self.land, x, y))
+    }
+
+    /// The two triangles between this point of the map and the next ones, as a shown colour.
+    pub fn cell(&mut self, x: u32, y: u32) -> [u8; 3] {
+        // (there are none beyond the last points)
+        let (x, y) = (x.min(self.land.w - 2), y.min(self.land.h - 2));
+        let mut sum = [0.0; 3];
+        for (pts, odd_wedge) in triangles(x, y) {
+            let (page, uvs) = look(self.land, x, pts, odd_wedge);
+            let colour = self.means.triangle(page, uvs);
+            let lit = pts.map(|(x, y)| self.lit(x, y));
+            for c in 0..3 {
+                let (diffuse, spec) = lit.iter().fold((0.0, 0.0), |sum, l| (sum.0 + l.0[c] / 3.0, sum.1 + l.1[c] / 3.0));
+                sum[c] += light_of((colour[c] * diffuse + spec).clamp(0.0, 1.0));
+            }
+        }
+        sum.map(|s| shown(s / 2.0))
+    }
+}
+
+fn light_of(shown: f32) -> f32 {
+    light((shown * 255.0).round() as u8)
 }
 
 impl Pages {
     /// `pages`: each with its `levels`, as shown values (not sRGB: the shader works with those).
     /// Smaller levels go with smooth pixels; the original has neither.
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, size: u32, levels: u32, pages: &[Vec<u8>]) -> Self {
+        let means = Arc::new(Means::of(size, pages));
         let texture = device.create_texture_with_data(
             queue,
             &wgpu::TextureDescriptor {
@@ -516,7 +684,7 @@ impl Pages {
             anisotropy_clamp: if levels > 1 { 2 } else { 1 },
             ..Default::default()
         });
-        Self { view, sampler }
+        Self { view, sampler, means }
     }
 
     fn bind(&self, device: &wgpu::Device, layout: &wgpu::BindGroupLayout, globals: &wgpu::Buffer) -> wgpu::BindGroup {
@@ -642,6 +810,7 @@ impl LandscapePipeline {
         let bind = pages.bind(device, &layout, &globals);
         Self {
             format,
+            far: None,
             pipeline,
             globals,
             layout,
@@ -751,6 +920,30 @@ impl LandscapePipeline {
         self.coming.is_some()
     }
 
+    /// Whether the land can be drawn as from far away. Before [`LandscapeMesh::update`].
+    pub fn can_paint(&mut self, device: &wgpu::Device, mesh: &LandscapeMesh) -> bool {
+        if !self.far.as_ref().is_some_and(|f| f.fits(&mesh.land)) {
+            self.far = FarGround::new(device, self.format, &mesh.land);
+        }
+        self.far.is_some()
+    }
+
+    /// Paints what has changed in this part of a map that is seen from far away.
+    pub fn paint(&mut self, gpu: &crate::gpu::Gpu, mesh: &mut LandscapeMesh, visible: [f32; 4]) {
+        let means = self.fine.as_ref().map_or(&self.plain.0, |f| &f.0).means.clone();
+        if let Some(far) = &mut self.far {
+            let which: Vec<usize> = mesh.numbers(visible).collect();
+            far.paint(gpu, &mesh.land, which, &mut mesh.dirty_far, &means, self.version);
+        }
+    }
+
+    /// What [`Self::paint`] has painted.
+    pub fn draw_painted(&self, queue: &wgpu::Queue, pass: &mut wgpu::RenderPass<'_>, mesh: &LandscapeMesh, view: [[f32; 4]; 4], visible: [f32; 4]) {
+        if let Some(far) = &self.far {
+            far.draw(queue, pass, mesh.numbers(visible), view);
+        }
+    }
+
     pub fn draw(
         &self,
         queue: &wgpu::Queue,
@@ -782,7 +975,9 @@ mod tests {
         let changes = |land: &mut Landscape, raised: Vec<usize>| {
             let mut dirty = [false; 4];
             let mut tile = |i: usize| Tile { height: raised.contains(&i) as u8, ..Tile::default() };
-            take_changes(land, 2, 0..(size * size) as usize, &mut tile, &mut dirty);
+            let mut far = dirty;
+            take_changes(land, 2, 0..(size * size) as usize, &mut tile, [&mut dirty, &mut far]);
+            assert_eq!(dirty, far);
             dirty
         };
         assert_eq!(changes(&mut land, vec![]), [false; 4]);
@@ -804,7 +999,40 @@ mod tests {
         assert_eq!(paths([DUSTY, GRASS, DUSTY]), [DUSTY, GRASS, DUSTY]);
         // in the fog of war there are none
         let tile = |terrain, fog: u8| Tile { terrain, flags: fog << 3, ..Tile::default() };
-        assert_eq!([0, 2, 3, 6].map(|fog| shown(tile(DUSTY, fog))), [DUSTY, DUSTY, GRASS, GRASS]);
-        assert_eq!(shown(tile(48, 6)), 48);
+        assert_eq!([0, 2, 3, 6].map(|fog| ground_shown(tile(DUSTY, fog))), [DUSTY, DUSTY, GRASS, GRASS]);
+        assert_eq!(ground_shown(tile(48, 6)), 48);
+    }
+
+    /// From far away a cell has the colour of what is painted on it, in the same light.
+    #[test]
+    fn cells_have_the_colour_of_their_ground() {
+        let size = 8u32;
+        // every page in one colour, that of water half black and half white
+        let page = |n: usize| {
+            let dot = |i: usize| match n {
+                4 => [if i % 2 == 0 { 0 } else { 255 }; 3],
+                _ => [(n * 5) as u8; 3],
+            };
+            (0..256 * 256).flat_map(|i| dot(i).into_iter().chain([255])).collect::<Vec<u8>>()
+        };
+        let pages: Vec<Vec<u8>> = (0..landtex::PAGES).map(page).collect();
+        let means = Means::of(256, &pages);
+        let cell = |terrain: u8, sub: u8, fog: u8, at: (u32, u32)| {
+            let tile = Tile { terrain, sub, flags: fog << 3, ..Tile::default() };
+            let land = Landscape { w: size, h: size, tiles: vec![tile; (size * size) as usize] };
+            Ground::new(&land, &means).cell(at.0, at.1)
+        };
+        // (8: as bright as the picture is)
+        let (sand, water) = (48, 7);
+        assert_eq!(cell(sand, 8, 0, (3, 3)), [35; 3]);
+        assert_eq!(cell(sand, 8, 0, (7, 7)), [35; 3], "the last one is as the one before");
+        assert_eq!(cell(sand, 8 | 0x40, 0, (1, 6)), [145; 3], "dark land has pages of its own");
+        assert_eq!(cell(water, 8, 0, (0, 0)), [188; 3], "half of the light");
+        assert_eq!(cell(sand, 8, 7, (3, 3)), [0; 3]);
+        let [fog, light] = [1, 0].map(|fog| cell(water, 8, fog, (2, 2))[0]);
+        assert!(fog < light && fog > 100, "{fog}");
+        // the lightest slope: red is added to it
+        let [r, g, b] = cell(sand, 15, 0, (3, 3));
+        assert!(r > g && g > b && b > 35, "{r} {g} {b}");
     }
 }

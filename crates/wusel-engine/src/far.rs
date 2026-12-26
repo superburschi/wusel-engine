@@ -352,6 +352,10 @@ impl Land<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::Scene;
+    use crate::session::Session;
+    use crate::shot;
+    use wusel_match::{GameId, files};
 
     #[test]
     fn in_turns_with_houses() {
@@ -365,5 +369,94 @@ mod tests {
         assert_eq!(turns(3..90, 0..4, &rows, 4), [(3..4, 0..1), (4..8, 1..3), (8..12, 3..4), (12..90, 4..4)]);
         // only a part, for the things of another game between them
         assert_eq!(turns(6..8, 1..3, &rows, 4), [(6..8, 1..3), (8..8, 3..3)]);
+    }
+
+    const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+    const SIZE: (u32, u32) = (960, 540);
+
+    /// A view of the whole land, without fog.
+    fn scene(gpu: &Gpu, game: Game, ground: u32, zoom: f32) -> Scene {
+        let mut s = Scene::new(gpu, FORMAT, Session::local(game.into(), 1), ground, None, zoom).unwrap();
+        s.watch_only();
+        s.never_far = false;
+        let w = &s.session.game().world;
+        s.camera.center = point_pos(w.w as u32 / 2, w.h as u32 / 2, 0);
+        s
+    }
+
+    fn picture(gpu: &Gpu, s: &mut Scene) -> Vec<u8> {
+        shot::pixels(gpu, FORMAT, SIZE, |view, w, h| {
+            crate::until_loaded(|| {
+                s.render(gpu, view, w, h);
+                s.loading()
+            })
+        })
+        .unwrap()
+    }
+
+    /// The colours of squares of 12×12 dots.
+    fn squares(picture: &[u8]) -> Vec<[f32; 3]> {
+        const SIDE: usize = 12;
+        let wide = SIZE.0 as usize;
+        let square = |n: usize| {
+            let (x0, y0) = (n % (wide / SIDE) * SIDE, n / (wide / SIDE) * SIDE);
+            let mut sum = [0.0; 3];
+            for (x, y) in (0..SIDE * SIDE).map(|i| (x0 + i % SIDE, y0 + i / SIDE)) {
+                (0..3).for_each(|c| sum[c] += f32::from(picture[(y * wide + x) * 4 + c]) / (SIDE * SIDE) as f32);
+            }
+            sum
+        };
+        (0..wide / SIDE * (SIZE.1 as usize / SIDE)).map(square).collect()
+    }
+
+    /// The land looks as it does when all of it is put together for the picture, and what has
+    /// changed since the picture before is as if nobody had looked before.
+    #[test]
+    fn as_near_and_as_new() {
+        let Some(folder) = files::folder(GameId::S4) else { return };
+        let Ok(rules) = wusel_game::rules::Rules::load(&folder, false) else { return };
+        let Ok(map) = wusel_formats::map::MapFile::open(&folder.join("Map/Multiplayer/Rush Me.map")) else { return };
+        let Ok(gpu) = Gpu::new(None, Gpu::instance(None)) else {
+            eprintln!("no graphics adapter: skipped");
+            return;
+        };
+        let game = Game::from_map(&map, std::sync::Arc::new(rules)).unwrap();
+        let ground = map.texture_set().into();
+        // only the trees, then the ground too
+        for zoom in [0.19, 0.09] {
+            let mut far = scene(&gpu, game.clone(), ground, zoom);
+            let first = picture(&gpu, &mut far);
+            far.never_far = true;
+            far.forget();
+            let near = picture(&gpu, &mut far);
+            far.never_far = false;
+            assert!(first == picture(&gpu, &mut far), "{zoom}: the same as before");
+            let apart: Vec<f32> = squares(&first).iter().zip(squares(&near)).flat_map(|(a, b)| (0..3).map(move |c| (a[c] - b[c]).abs())).collect();
+            let (mean, most) = (apart.iter().sum::<f32>() / apart.len() as f32, apart.iter().copied().fold(0.0, f32::max));
+            println!("{zoom}: apart {mean:.2} on average, {most:.1} at most");
+            assert!(mean < 4.0 && most < 40.0, "{zoom}: {mean} {most}");
+
+            // some ticks later, with land raised, trees gone and others there
+            let m = far.session.running_mut().unwrap();
+            (0..30).for_each(|_| _ = m.step(&[]));
+            let w = &mut m.s4_mut().unwrap().world;
+            let trees: Vec<usize> = (0..w.cells()).filter(|i| wusel_game::nature::is_tree(w.deco[*i])).collect();
+            let kind = w.deco[trees[0]];
+            trees.iter().step_by(3).for_each(|i| w.deco[*i] = 0);
+            for y in 0..20 {
+                let i = w.idx(Pos::new(w.w / 2 + y, w.h / 2 + y));
+                (w.deco[i], w.deco_stage[i], w.height[i]) = (kind, 3, w.height[i].saturating_add(40));
+                w.ground_changed(i);
+            }
+            let later = m.s4().unwrap().clone();
+            // (changes of the land follow ten times a second)
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            (0..9).for_each(|_| _ = picture(&gpu, &mut far));
+            let now = picture(&gpu, &mut far);
+            assert!(now != first);
+            let new = picture(&gpu, &mut scene(&gpu, later, ground, zoom));
+            let other = now.iter().zip(&new).filter(|(a, b)| a != b).count();
+            assert_eq!(other, 0, "{zoom}: other than as new");
+        }
     }
 }
