@@ -674,6 +674,7 @@
  "Settlers IV: \"Game saved\" and other notes about what has just been done no longer count as messages that wait for you.": "《工人物语4》：“游戏已保存”以及其他关于刚刚完成之事的提示，不再算作等待你处理的消息。",
  "Settlers IV: if nobody can be trained because the last carriers of that land always stay carriers, the arrows for more say so.": "《工人物语4》：如果因为该领地最后的搬运工必须一直保留而无法训练任何人，“增加”箭头会说明原因。",
  "Menus: a question shows only its own answers. Two of the styles had a button \"Close\" as well that did the same as the first answer.": "菜单：提问窗口现在只显示它自己的回答。有两种风格此前还多出一个“关闭”按钮，作用与第一个回答相同。",
+ "Menu, style \"Oak\": a few missions or maps with long names get larger cards, so that no name is cut where there is room for all of them.": "菜单“橡木”风格：任务或地图数量较少而名称较长时，卡片会变大，只要全部放得下，名称就不会被截断。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
