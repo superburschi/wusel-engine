@@ -84,6 +84,7 @@ pub fn can() -> Can {
         folders: true,
         files: true,
         downloads: true,
+        test_match: crate::options::started_with_debug(),
         phone,
         people: if phone { 1 } else { wusel_match::setup::MAX_LOCAL },
     }
@@ -319,7 +320,8 @@ pub fn presets(w: &mut World) {
     w.presets = built_in.chain(balances).map(|p| (p, 0)).chain(own.presets).map(|(p, time)| show(&p, time)).collect();
     deleted.sort_by(|a, b| b.1.cmp(&a.1));
     w.deleted = deleted.iter().map(|(p, time)| show(p, *time)).collect();
-    let active = options::effective().id;
+    // (in a mission, too, whose rules are those of another one: the pages change the player's own)
+    let active = options::own().id;
     w.preset = w.presets.iter().position(|p| p.id == active).unwrap_or(options::RECOMMENDED);
     log::info!("{} presets and {} deleted ones are read after {:?}", w.presets.len(), w.deleted.len(), begun.elapsed());
 }

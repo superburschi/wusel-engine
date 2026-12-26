@@ -14,7 +14,8 @@
 //!
 //! It puts itself in the start menu, and on the desktop only if somebody wants that. Over an older
 //! one the entries stay as they are (`--menu`, `--no-desktop` … change that). A newer one that is
-//! there already stays (`--older`: it goes back to this version).
+//! there already stays (`--older`: it goes back to this version). Who has an older one without the
+//! icon, and has never said anything about it, is asked once by the menu ([`asks_desktop`]).
 //!
 //! With a window it looks for the newest release while people read, and offers that one instead of
 //! itself: it is loaded, checked like an update, and installs itself (as above, without a window).
@@ -280,6 +281,18 @@ fn entries(there: Option<&Installed>) -> (bool, bool) {
     there.map_or((true, cfg!(windows)), |t| (t.in_menu, t.on_desktop))
 }
 
+/// The installed program that is running, if nobody has ever said whether it is to have an icon on
+/// the desktop. Not where everything is in one folder, or where a launcher looks after the program.
+pub fn asks_desktop() -> Option<PathBuf> {
+    let ours = cfg!(windows) && !wanted() && !home::is_portable() && !crate::platform::get().manages_updates() && crate::releases::beside().is_none();
+    let there = Installed::read(&home::program_folder().filter(|_| ours)?)?;
+    is_open(&there).then_some(there.folder)
+}
+
+fn is_open(there: &Installed) -> bool {
+    !there.on_desktop && !there.desktop_decided
+}
+
 /// `--to <folder>`
 fn wanted_folder() -> Option<PathBuf> {
     std::env::args_os().skip_while(|a| a != "--to").nth(1).filter(|f| !f.is_empty()).map(PathBuf::from)
@@ -345,7 +358,11 @@ fn let_it_install(newer: &Newer, wish: &Wish, tell: &dyn Fn(f32)) -> Result<Path
     if wish.portable {
         c.arg("--portable");
     } else {
-        c.args([flags(wish.in_menu, "--menu", "--no-menu"), flags(wish.on_desktop, "--desktop", "--no-desktop")]);
+        c.arg(flags(wish.in_menu, "--menu", "--no-menu"));
+        // (as it is already: nobody has decided anything about it)
+        if wish.on_desktop != entries(wusel_setup::installed().as_ref()).1 {
+            c.arg(flags(wish.on_desktop, "--desktop", "--no-desktop"));
+        }
     }
     let end = c.status()?;
     _ = std::fs::remove_dir_all(&own);
@@ -436,6 +453,9 @@ fn silent(mode: Mode) -> Result<()> {
     let folder = wanted_folder().unwrap_or_else(usual);
     let (in_menu, on_desktop) = ((in_menu || has("--menu")) && !has("--no-menu"), (on_desktop || has("--desktop")) && !has("--no-desktop"));
     let (program, _) = install(&Wish { folder, portable, in_menu, on_desktop }, None, &|_| {})?;
+    if !portable && (has("--desktop") || has("--no-desktop")) {
+        wusel_setup::note_decided(program.parent().unwrap_or(&program))?;
+    }
     println!("installed {VERSION}: {}", program.display());
     Ok(())
 }
@@ -452,6 +472,16 @@ mod tests {
         for no in ["wusel-engine", "wusel-engine-0.5.1300", "setup", "my-setup"] {
             assert!(!is_setup(no), "{no}");
         }
+    }
+
+    #[test]
+    fn asked_about_the_desktop_once() {
+        let there = |on_desktop, decided| {
+            let mut i = Installed::default();
+            (i.on_desktop, i.desktop_decided) = (on_desktop, decided);
+            is_open(&i)
+        };
+        assert_eq!([there(false, false), there(true, false), there(false, true), there(true, true)], [true, false, false, false]);
     }
 
     /// Whoever begins afresh keeps nothing of the old settings but where the games are.

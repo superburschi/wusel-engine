@@ -299,6 +299,11 @@ pub fn forced_vanilla() -> bool {
     crate::platform::get().vanilla()
 }
 
+/// The preset the player has chosen, which the pages show and change.
+pub fn own() -> Preset {
+    if forced_vanilla() { Preset::builtin(VANILLA) } else { active() }
+}
+
 /// The preset whose values apply now.
 pub fn effective() -> Preset {
     if forced_vanilla() { Preset::builtin(VANILLA) } else { with_active(|a| applied(a).into_owned()) }

@@ -88,6 +88,8 @@ impl Menu {
             return;
         }
         let Some(one) = self.world.one.take() else { return };
+        // (one thing at a time: what else would open by itself does so at the next start)
+        (self.world.news_opens, self.world.keeping.asks_desktop) = (false, false);
         // (nothing may be said to be here that is not)
         let all = match (one.second, one.achievements) {
             (Some(Second::App), _) => "one-app",
@@ -104,6 +106,18 @@ impl Menu {
         let q = Question { text: lines.join("\n\n"), ..self.question("one", "", answers) };
         self.out(Out::One(false));
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::One(true)])));
+    }
+
+    /// Whoever has installed the program before there was an icon on the desktop is asked once, on the
+    /// first page.
+    pub fn ask_desktop(&mut self, ui: &mut Ui) {
+        if self.page() != "start" || !self.sheets.is_empty() || self.world.first {
+            return;
+        }
+        if std::mem::take(&mut self.world.keeping.asks_desktop) {
+            let q = self.question("desktop", "desktop-text", &["no", "desktop-yes"]);
+            self.over(ui, None, Place::Center, Over::Ask(q, Then::Desktop));
+        }
     }
 
     /// The name of something that can go, with its size.

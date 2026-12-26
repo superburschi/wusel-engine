@@ -909,6 +909,15 @@ impl<'a> Maker<'a> {
                     let w = s.inner(if right_here { wr } else if single { s.w } else { wl });
                     let cut = matches!(&*self.page.kind, "campaign" | "campaigns" | "saves" | "replays" | "loading");
                     let mut pic = *pic;
+                    if right_here && !quiet && self.page.is_steady() {
+                        let (pic, pictured) = (pic.map(|x| mounted(x, cut)), self.page.is_pictured());
+                        let finger = self.room.finger;
+                        // (its window has room at least)
+                        let least = 190.0f32.max(2.0 * finger + 6.0);
+                        let make = Box::new(move |h| steady_story(p.slot, title, text, pic, pictured, (w, h), finger));
+                        right.push(Piece { slot: p.slot, body: Some(&p.body), make, least, grows: 2.0, rank: 0, most: f32::MAX });
+                        continue;
+                    }
                     if let (Some(x), true) = (pic, quiet) {
                         left.push(Piece { slot: "picture", body: None, make: Box::new(move |h| column(vec![mounted(x, false).height(Len::Units(h.min(w * 0.72)))]).align(Align::Stretch, Align::Center)), least: 200.0, grows: 1.0, rank: 1, most: f32::MAX });
                         pic = None;

@@ -141,6 +141,8 @@ pub struct Holding {
     pub source: String,
     pub title: String,
     pub kind: Sort,
+    /// Of sounds: a SoundFont, not recordings.
+    pub instruments: bool,
     /// `s1` … `wl`; empty for nothing.
     pub game: String,
     pub folder: PathBuf,
@@ -476,9 +478,27 @@ impl Library {
 
     /// Folders with graphics in place of a game's own, the newest first.
     pub fn graphics(&self, which: Graphics) -> Vec<PathBuf> {
+        self.of_kind(Sort::Pictures, which.game())
+    }
+
+    /// Folders with recordings to be played in place of a game's own music, the newest first.
+    pub fn music(&self, game: GameId) -> Vec<PathBuf> {
+        self.of_kind(Sort::Sounds, game)
+    }
+
+    /// Folders with a SoundFont for the notes of the games, the newest first.
+    pub fn instruments(&self) -> Vec<PathBuf> {
+        self.those(|h| h.instruments)
+    }
+
+    fn of_kind(&self, kind: Sort, game: GameId) -> Vec<PathBuf> {
+        let game = facts::game_name(game);
+        self.those(|h| h.kind == kind && h.game == game && !h.instruments)
+    }
+
+    fn those(&self, fits: impl Fn(&Holding) -> bool) -> Vec<PathBuf> {
         let mut all = self.shared.lock().holdings();
-        let game = facts::game_name(which.game());
-        all.retain(|h| h.kind == Sort::Pictures && h.game == game && !h.gone && self.is_on(&h.source));
+        all.retain(|h| fits(h) && !h.gone && self.is_on(&h.source));
         all.sort_by_key(|h| std::cmp::Reverse(h.since));
         all.into_iter().map(|h| h.folder).collect()
     }
@@ -585,18 +605,20 @@ impl Inner {
     fn holdings(&self) -> Vec<Holding> {
         let copies = self.installed.iter().map(|i| {
             let source = source_of(&i.entry);
-            let graphics = i.entry.unlocks.iter().any(|u| u.what == "graphics");
+            let is = |what: &str| i.entry.unlocks.iter().any(|u| u.what == what);
             Holding {
                 id: i.entry.id.clone(),
                 source: source.into(),
                 title: i.entry.title.show(Language::English).into(),
                 kind: match known::find(source).map(|k| k.kind) {
-                    _ if graphics => Sort::Pictures,
-                    Some(k) if k != Sort::Pictures => k,
+                    _ if is(kept::GRAPHICS) => Sort::Pictures,
+                    _ if is(kept::MUSIC) || is(kept::INSTRUMENTS) => Sort::Sounds,
+                    Some(k) if !matches!(k, Sort::Pictures | Sort::Sounds) => k,
                     _ if i.entry.kind == Kind::Campaign => Sort::Campaign,
                     _ if matches!(i.entry.kind, Kind::Data | Kind::AddOn) => Sort::AddOns,
                     _ => Sort::Maps,
                 },
+                instruments: is(kept::INSTRUMENTS),
                 game: i.entry.game.clone(),
                 folder: i.folder.clone(),
                 watched: i.watched,
@@ -608,11 +630,17 @@ impl Inner {
                 loaded: i.entry.get.is_some(),
             }
         });
-        let graphics = self.kept.watched.iter().filter(|w| w.what == kept::GRAPHICS).map(|w| Holding {
+        let kind = |w: &kept::Watched| match &*w.what {
+            kept::GRAPHICS => Some(Sort::Pictures),
+            kept::MUSIC | kept::INSTRUMENTS => Some(Sort::Sounds),
+            _ => None,
+        };
+        let others = self.kept.watched.iter().filter_map(|w| Some((w, kind(w)?))).map(|(w, kind)| Holding {
             id: w.folder.to_string_lossy().into_owned(),
             source: w.source.clone(),
             title: w.folder.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-            kind: Sort::Pictures,
+            kind,
+            instruments: w.what == kept::INSTRUMENTS,
             game: w.game.clone(),
             folder: w.folder.clone(),
             watched: true,
@@ -623,7 +651,7 @@ impl Inner {
             campaign: false,
             loaded: false,
         });
-        copies.chain(graphics).collect()
+        copies.chain(others).collect()
     }
 
     /// The version the list has now, or the newest installed one.

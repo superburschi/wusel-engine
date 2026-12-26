@@ -70,6 +70,21 @@ fn there_and_gone_again() {
     assert_eq!(installed(), None, "nothing tells about it");
     install(&wish, "0.5.2", &|_| {}).unwrap();
 
+    // the desktop: what is new has been decided, what is from before the question has not, and no
+    // update or setup over it changes that; the answer stays
+    let decided = || Installed::read(&folder).unwrap().desktop_decided;
+    assert!(decided());
+    let mark = folder.join("installed.json");
+    let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&mark).unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("desktop_decided").unwrap();
+    fs::write(&mark, old.to_string()).unwrap();
+    assert!(!decided());
+    install(&wish, "0.5.2", &|_| {}).unwrap();
+    assert!(!decided(), "nobody was asked");
+    wusel_setup::decide_desktop(&folder, false).unwrap();
+    install(&wish, "0.5.2", &|_| {}).unwrap();
+    assert!(decided() && !installed().unwrap().on_desktop);
+
     // what an update brought, what is the player's, what can be made again
     wusel_setup::note_files(&folder, &["wusel-tool".into(), "extra/new.txt".into(), "README.txt".into()]);
     for f in ["wusel-tool", "extra/new.txt", "wusel-engine.old", "wusel-engine.1.old", "games/s4/map.map"] {

@@ -52,6 +52,9 @@ pub struct Installed {
     pub version: String,
     pub in_menu: bool,
     pub on_desktop: bool,
+    /// Somebody has said whether they want the icon on the desktop. (Not what an older setup or
+    /// one without a window has done by itself.)
+    pub desktop_decided: bool,
     /// The files of these entries.
     entries: Vec<PathBuf>,
     /// What updates have put here, as seen from this folder.
@@ -168,8 +171,11 @@ fn install_from(own: &Path, wish: &Wish, version: &str, tell: &dyn Fn(f32)) -> R
         std::fs::create_dir_all(to.join(home::PORTABLE))?;
         return Ok(program);
     }
+    // (whoever has one already, here or in another folder, may never have been asked about the desktop)
+    let known = Installed::read(to).or_else(installed);
+    let decided = wish.on_desktop || known.is_none_or(|k| k.desktop_decided || k.on_desktop);
     let before = Installed::read(to).unwrap_or_default();
-    let mut now = Installed { version: version.into(), in_menu: wish.in_menu, on_desktop: wish.on_desktop, folder: to.into(), ..before.clone() };
+    let mut now = Installed { version: version.into(), in_menu: wish.in_menu, on_desktop: wish.on_desktop, desktop_decided: decided, folder: to.into(), ..before.clone() };
     now.entries = system::entries(&now);
     for old in before.entries.iter().filter(|e| !now.entries.contains(e)) {
         _ = delete(old);
@@ -187,6 +193,26 @@ pub fn refresh(version: &str) {
     if let Err(e) = now.write().and_then(|()| system::sign_up(&now)) {
         log::warn!("{MARK}: {e}");
     }
+}
+
+/// Somebody has said whether the program in this folder is to have an icon on the desktop. The
+/// answer is kept, also if there can be none.
+pub fn decide_desktop(folder: &Path, on: bool) -> std::io::Result<()> {
+    let mut now = Installed::read(folder).ok_or(ErrorKind::NotFound)?;
+    now.desktop_decided = true;
+    let icon = if on && !now.on_desktop { system::on_desktop(&now) } else { None };
+    let failed = on && !now.on_desktop && icon.is_none();
+    now.on_desktop |= icon.is_some();
+    now.entries.extend(icon.filter(|i| !now.entries.contains(i)));
+    now.write()?;
+    if failed { Err(std::io::Error::other("no icon on the desktop")) } else { Ok(()) }
+}
+
+/// Whoever has installed it without a window has said it with an argument.
+pub fn note_decided(folder: &Path) -> std::io::Result<()> {
+    let mut now = Installed::read(folder).ok_or(ErrorKind::NotFound)?;
+    now.desktop_decided = true;
+    now.write()
 }
 
 /// An update has put these files there, as seen from the folder.

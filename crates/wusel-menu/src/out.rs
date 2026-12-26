@@ -54,6 +54,9 @@ pub enum Out {
     Start(Box<Setup>),
     /// The same, with the panel for whoever tries things in it (alone).
     Simulate(Box<Setup>),
+    /// The same as a test match: all land is seen, and at the place of whoever sits here there is a
+    /// computer player, too. They can give orders all the same.
+    TestMatch(Box<Setup>),
     /// Let these armies fight so many times by the rules in force, beside the pages: how it stands
     /// goes to `World::duel`.
     Duel { armies: Box<[Army; 2]>, place: Place, runs: u32 },
@@ -275,8 +278,10 @@ pub enum Out {
     KeepBeside,
     /// End here and begin again with the page `setup` (`World::keeping`).
     Install,
-    /// The player has seen what is new.
+    /// The player has read what is new.
     NewsSeen,
+    /// It has opened by itself: once is enough for this version, read or not.
+    NewsTold,
     Welcomed,
     Extra,
     StopLoading,
@@ -313,6 +318,8 @@ pub enum Out {
     /// Somebody was told that there is only one program now (`World::one`); `true`: the second one,
     /// which is installed, may go.
     One(bool),
+    /// The answer to whether there shall be an icon on the desktop (`Keeping::asks_desktop`).
+    DesktopIcon(bool),
 }
 
 /// What the pages `places` and `cleanup` ask for.

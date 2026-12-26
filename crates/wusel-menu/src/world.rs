@@ -154,6 +154,8 @@ pub struct World {
     pub update_came: bool,
     /// What every version brought, newest first.
     pub news: Vec<News>,
+    /// What is new since the last time has not opened by itself yet, and may.
+    pub news_opens: bool,
     /// Keys of the options that the page `welcome` asks about: what the program
     /// may do by itself.
     pub welcome: Vec<String>,
@@ -359,6 +361,9 @@ pub struct Keeping {
     pub progress: Option<f32>,
     /// Where everything was before, and how large that is, if nobody has said yet whether it may go.
     pub old: Option<(String, u64)>,
+    /// The program is installed without an icon on the desktop, and nobody has said yet whether
+    /// they want one.
+    pub asks_desktop: bool,
 }
 
 /// There were two builds of the engine, one with a launcher's service and one without it. Now there is
@@ -424,6 +429,8 @@ pub struct Can {
     pub files: bool,
     /// We can look through the player's downloads if they want that.
     pub downloads: bool,
+    /// Somebody looks for mistakes (`--debug`): the start page has the test match.
+    pub test_match: bool,
     /// A phone or tablet: the games come from a computer.
     pub phone: bool,
     /// Most people at this screen.
@@ -449,6 +456,7 @@ impl Default for Can {
             folders: true,
             files: true,
             downloads: true,
+            test_match: false,
             phone: false,
             people: 12,
         }
@@ -672,6 +680,8 @@ pub struct Lends {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Group {
     Pictures,
+    /// Music and what plays it.
+    Sounds,
     #[default]
     Maps,
     Campaigns,
@@ -1217,19 +1227,23 @@ pub struct Lookup {
     pub game: String,
     /// The name of the window or page that was open.
     pub open: String,
-    /// What was on the screen, in the order of reading.
+    /// What was on the screen, in the order of reading; first what they pointed at.
     pub seen: Vec<Sight>,
+    /// They pointed at the first of [`Self::seen`].
+    pub pointed: bool,
     /// The kind of building (its name in the rules) whose window was open.
     pub house: Option<String>,
     /// Titles (or nothing) and texts.
     pub goal: Vec<(String, String)>,
+    /// That is a goal of its own, as in a mission: not the one that every match has.
+    pub own_goal: bool,
+    /// What the map or the mission is called.
+    pub map: String,
     /// The options of the match that are not as in the original, as in [`Preset::value`].
     pub rules: Vec<(String, i32)>,
     /// Of every game in the match, for the tribes in it, and what is changed.
     pub numbers: Vec<(Numbers, Changes)>,
     pub tables: Vec<Table>,
-    /// The messages with their time in seconds, if it is known; the oldest first.
-    pub log: Vec<(Option<u32>, String)>,
     /// The game came with a manual that can be opened here.
     pub manual: bool,
 }
@@ -1471,6 +1485,8 @@ pub struct Generator {
     pub presets: Vec<(Named, BTreeMap<String, Setting>)>,
     /// What the page of each game began with in earlier releases ([`crate::memory::BEGINNING`]).
     pub former: Vec<BTreeMap<String, Setting>>,
+    /// What the page of each game begins with.
+    pub first: Vec<BTreeMap<String, Setting>>,
     /// The largest maps are too much for this device: its pages begin with less.
     pub modest: bool,
     pub state: Net,
@@ -1845,6 +1861,11 @@ impl World {
     /// Somebody can have a new version now that was not there when they came.
     pub fn is_new(&self) -> bool {
         self.update_came && matches!(self.update, Update::Ready(_) | Update::There(_))
+    }
+
+    /// There is something new that nobody has read.
+    pub fn is_unread(&self) -> bool {
+        self.news.iter().any(|n| n.new)
     }
 
     pub fn installed(&self, tag: &str) -> bool {

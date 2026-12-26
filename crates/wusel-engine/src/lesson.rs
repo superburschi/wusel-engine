@@ -6,6 +6,7 @@
 use crate::gpu::Gpu;
 use crate::scene::Scene;
 use crate::ui::Context;
+use crate::ui::lesson_window::Mark;
 use wusel_game::game::Command;
 use wusel_game::grid::Pos;
 use wusel_game::screen::{News, Question};
@@ -18,6 +19,8 @@ pub(crate) const AGAIN: u16 = 1711;
 const PANEL: f32 = 210.0;
 /// So many ticks after an answer it is given again, if it did not arrive.
 const PATIENCE: u32 = 50;
+/// Within so many ticks the script has an answer to somebody who goes on.
+const AT_ONCE: u32 = 12;
 
 /// The colour of the sign at the place a lesson speaks of, and what is around it on light ground.
 const SIGN: [u8; 4] = [80, 220, 255, 230];
@@ -41,6 +44,26 @@ fn at_edge([x, y]: [f32; 2], [x0, y0, x1, y1]: [f32; 4], from_edge: f32) -> Opti
     Some(([mx + dx * k, my + dy * k], [dx / far, dy / far]))
 }
 
+/// When somebody went on in a lesson. Whoever presses twice at once has read one text, not two: the
+/// script would pass over a step, and wait for ever for a house that it never asked for.
+#[derive(Default)]
+pub(crate) struct GoneOn(Option<u32>);
+
+impl GoneOn {
+    fn may(&mut self, tick: u32) -> bool {
+        if self.0.is_some_and(|last| tick.checked_sub(last).is_some_and(|ticks| ticks < AT_ONCE)) {
+            return false;
+        }
+        self.0 = Some(tick);
+        true
+    }
+
+    /// The script has said something else.
+    pub(crate) fn heard(&mut self) {
+        self.0 = None;
+    }
+}
+
 /// An answer, and the tick it was given.
 pub(crate) struct Said {
     what: Question,
@@ -57,6 +80,10 @@ impl Scene {
     /// Something was pressed or opened: the lessons wait for it.
     pub(crate) fn tell_script(&mut self, news: News) {
         if self.flow.info.tutorial.is_some() && self.speaks() {
+            let tick = self.game().tick;
+            if matches!(news, News::Space | News::Button(NEXT)) && !self.flow.gone_on.may(tick) {
+                return;
+            }
             self.session.command(self.player, Command::Screen { player: self.player, news });
         }
     }
@@ -105,6 +132,9 @@ impl Scene {
         let seen = self.ui.lesson_view([x, y, x + wide, y + high], p);
         // (as many times larger for a finger as the text)
         let k = self.ui.lesson_letters();
+        if self.ui.has_lesson_window() {
+            return self.draw_place(gpu, p, seen, k);
+        }
         let Some((at, way)) = at_edge(p, seen, FROM_EDGE * k).filter(|_| crate::options::on("long_help")) else {
             let r = 14.0 + 6.0 * beat;
             for q in [
@@ -134,6 +164,37 @@ impl Scene {
         }
     }
 
+    /// The same with the window of a lesson: signs that are seen on every ground, and beside it.
+    fn draw_place(&mut self, gpu: &Gpu, p: [f32; 2], mut seen: [f32; 4], k: f32) {
+        let on = (&gpu.device, &gpu.queue);
+        let (cache, batch, ui) = (&mut self.sprites, &mut self.ui_batch, &mut self.ui);
+        let beat = ui.beat(1.3);
+        // (up and down, softly)
+        let swing = (beat * std::f32::consts::TAU).sin() * 0.5 + 0.5;
+        let side = 52.0 * k;
+        let Some(mut edge) = at_edge(p, seen, side * 0.6) else {
+            let wide = (52.0 + 16.0 * swing) * k;
+            ui.draw_mark(on, cache, batch, Mark::Ring, p, [wide, wide * 0.62], 255);
+            // (the arrow is above it, or below it where the view ends)
+            let (off, way) = (side * 0.62 + 12.0 * k * swing, if p[1] - side * 1.35 > seen[1] { 1.0 } else { -1.0 });
+            ui.draw_mark(on, cache, batch, Mark::towards([0.0, way]), [p[0], p[1] - off * way], [side; 2], 255);
+            ui.draw_lesson_button(on, cache, batch, p);
+            return;
+        };
+        if let Some([x, y, w, h]) = ui.lesson_area() {
+            let near = |[ax, ay]: [f32; 2]| ax > x - side && ax < x + w + side && ay > y - side && ay < y + h + side;
+            if near(edge.0) {
+                // (at the edge of what is left above or below it)
+                let above = y + h / 2.0 > (seen[1] + seen[3]) / 2.0;
+                if above { seen[3] = y } else { seen[1] = y + h }
+                edge = at_edge(p, seen, side * 0.6).unwrap_or(edge);
+            }
+        }
+        let (at, way) = edge;
+        let at = [0, 1].map(|i| at[i] - way[i] * 10.0 * k * swing);
+        ui.draw_mark(on, cache, batch, Mark::towards(way), at, [side * 1.15; 2], 255);
+    }
+
     /// Is this place in the view, beside the panel?
     fn sees(&self, p: Pos) -> bool {
         let w = &self.game().world;
@@ -152,6 +213,19 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_press_is_no_second_step() {
+        let mut gone_on = GoneOn::default();
+        assert!(gone_on.may(0));
+        assert!(!gone_on.may(0) && !gone_on.may(AT_ONCE - 1));
+        // as soon as there is something new to read, or if nothing came
+        gone_on.heard();
+        assert!(gone_on.may(3) && !gone_on.may(4));
+        assert!(gone_on.may(3 + AT_ONCE));
+        // (an older moment of the match)
+        assert!(gone_on.may(1));
+    }
 
     #[test]
     fn a_place_out_of_the_view_has_its_sign_at_the_edge() {
