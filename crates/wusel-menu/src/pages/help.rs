@@ -145,24 +145,30 @@ impl Menu {
         Some(Item { pic: t.pic, sign: Some(Sign::House), ..self.look_row(&format!("{HOUSE}{h}"), &t.name, &t.note) })
     }
 
-    /// How it works: what is asked for, what was open, the chapters about the game, and what is
-    /// not as in the original.
+    /// How it works: what is asked for (a goal that every match has comes after the chapters), what
+    /// was open, the chapters about the game, and what is not as in the original.
     fn rows_how(&self, l: &Lookup) -> Vec<Item> {
         // (the one about the building that was open is what they want to know)
         let near = l.house.as_ref().and_then(|h| book::about(&l.game, h)).map(|c| c.id);
         let (near, others): (Vec<_>, Vec<_>) = self.chapter_hits(&l.game, "").into_iter().partition(|(c, _)| Some(c.id) == near);
         let chapters = near.into_iter().chain(others).map(|(c, w)| Item { id: self.id(&format!("{BOOK}{}", c.id)), ..self.book_row(c, w) });
         let rules = (!l.rules.is_empty()).then(|| Item { sign: Some(Sign::Gear), ..self.look_row(RULES, &self.t("help-rules"), &l.rules.len().to_string()) });
-        self.rows_of_goals(l).into_iter().chain(self.row_of_house(l)).chain(chapters).chain(rules).chain(self.rows_of_changes(l)).collect()
+        let (first, last) = if l.own_goal { (self.rows_of_goals(l), Vec::new()) } else { (Vec::new(), self.rows_of_goals(l)) };
+        first.into_iter().chain(self.row_of_house(l)).chain(chapters).chain(last).chain(rules).chain(self.rows_of_changes(l)).collect()
     }
 
+    /// First what they pointed at, else the building that was open, and then all that is seen.
     fn rows_here(&self, l: &Lookup) -> Vec<Item> {
         let house = self.row_of_house(l);
         let seen = l.seen.iter().enumerate().map(|(n, s)| Item {
             pic: s.pictured.then(|| self.pic(Picture::Seen(n))).flatten(),
             ..self.look_row(&format!("{SEEN}{n}"), &s.name, brief(&s.name, &s.note))
         });
-        house.into_iter().chain(seen).collect()
+        let mut out: Vec<Item> = seen.collect();
+        if let Some(house) = house {
+            out.insert(usize::from(l.pointed).min(out.len()), house);
+        }
+        out
     }
 
     /// The keys of the game that is played: those that all games have first, then its own. In the
@@ -201,10 +207,17 @@ impl Menu {
         known.map(|(f, _)| self.look_row(&format!("{FINGER}{f}"), &self.t(&format!("finger-{f}")), &self.t(&format!("finger-{f}-short")))).collect()
     }
 
+    /// What a goal is called: by its own name, but not by that of the map.
+    fn goal_name(&self, l: &Lookup, title: &str) -> String {
+        if title.is_empty() || title == l.map { self.t("help-goal") } else { title.into() }
+    }
+
     fn rows_of_goals(&self, l: &Lookup) -> Vec<Item> {
         let goal = |(n, (title, text)): (usize, &(String, String))| {
-            let title = if title.is_empty() { self.t("help-goal") } else { title.clone() };
-            Item { sign: Some(Sign::Flag), ..self.look_row(&format!("{GOAL}{n}"), &title, brief(&title, text)) }
+            let name = self.goal_name(l, title);
+            let of_map = title.is_empty() || *title == l.map;
+            let note = if of_map && !l.map.is_empty() { &*l.map } else { brief(&name, text) };
+            Item { sign: Some(Sign::Flag), ..self.look_row(&format!("{GOAL}{n}"), &name, note) }
         };
         l.goal.iter().enumerate().map(goal).collect()
     }
@@ -376,7 +389,7 @@ impl Menu {
         }
         if let Some(n) = of(GOAL).and_then(|n| n.parse::<usize>().ok()) {
             let (title, text) = l.goal.get(n).cloned().unwrap_or_default();
-            return words(&if title.is_empty() { self.t("help-goal") } else { title }, &text);
+            return words(&self.goal_name(l, &title), &text);
         }
         if let Some((key, value)) = of(RULE).and_then(|k| l.rules.iter().find(|r| r.0 == k)) {
             let Some(o) = self.world.options.iter().find(|o| o.key == *key) else { return Tale::default() };

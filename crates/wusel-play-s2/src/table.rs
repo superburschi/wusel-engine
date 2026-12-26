@@ -976,6 +976,8 @@ impl Table {
         }
         asked.house = place.open_house().and_then(|at| game.house(at)).map(|h| format!("{:?}", h.kind));
         asked.goal = game.mission().map(|m| (String::new(), m.whole())).into_iter().collect();
+        asked.own_goal = !asked.goal.is_empty();
+        asked.point(place.pointer);
         asked
     }
 

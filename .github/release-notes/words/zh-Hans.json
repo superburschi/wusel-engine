@@ -772,5 +772,6 @@
  "The button for a report on the front pages is now called \"Report a bug\"": "首页上用于反馈的按钮现在叫“报告错误”",
  "The intro film of a game can be started right on its front page": "可以直接在游戏首页播放该游戏的片头",
  "The way to another game stands below the name of the game, no longer over it": "切换游戏的按钮现在位于游戏名称下方，不再盖住它",
- "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "按键图标使用玩家键盘上的文字，例如德语的“Bild ↑”“Pos1”“Strg”和“Umschalt”"
+ "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "按键图标使用玩家键盘上的文字，例如德语的“Bild ↑”“Pos1”“Strg”和“Umschalt”",
+ "Help (F1) begins with the goal only where a match has one of its own, and \"On the screen\" with what the mouse points at": "只有对局有自己的目标时，帮助（F1）才以目标开头；“屏幕上”则从鼠标所指的内容开始"
 }

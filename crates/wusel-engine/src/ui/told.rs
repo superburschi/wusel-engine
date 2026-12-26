@@ -146,9 +146,11 @@ impl Ui {
             out.open = self.building_name(b.btype);
             out.house = super::rule_name(building::plain(b.btype));
         }
-        // what was opened last comes first: that is what somebody asks about
-        for d in self.open.iter().rev() {
-            let Some(c) = self.container(d.container) else { continue };
+        // the page that is open comes first, and then what leads to others and is always there
+        const PAGE: u16 = 3;
+        let mut open: Vec<_> = self.open.iter().rev().filter_map(|d| Some((d, self.container(d.container)?))).collect();
+        open.sort_by_key(|(_, c)| c.slot != PAGE);
+        for (d, c) in open {
             for k in &c.controls {
                 let own = d.ctl.get(&k.id);
                 if own.is_some_and(|s| s.hidden) || k.state & 0x08 != 0 || !super::can_be_pointed_at(k.kind) {
@@ -162,7 +164,8 @@ impl Ui {
                 out.see(at, scale, &name, &note);
             }
         }
-        for e in self.extras.iter().filter(|e| e.clickable()) {
+        // (whoever reads this has found the "?")
+        for e in self.extras.iter().filter(|e| e.clickable() && !matches!(e.local, Some(Local::Help))) {
             let name = e.tip.clone().or_else(|| e.local.and_then(|l| self.name_of_button(l))).unwrap_or_else(|| e.text.clone());
             out.see(e.rect, scale, &name, "");
         }
@@ -170,6 +173,8 @@ impl Ui {
         if !self.script.goal.is_empty() {
             out.goal.push((String::new(), self.script.goal.join("\n")));
         }
+        out.own_goal = self.script.tutorial_game || !self.script.goal.is_empty();
+        out.point((area[0] as f32 + self.pointer.0 * scale, area[1] as f32 + self.pointer.1 * scale));
         out
     }
 }

@@ -772,5 +772,6 @@
  "The button for a report on the front pages is now called \"Report a bug\"": "Sur les pages d'accueil, le bouton pour nous écrire s'appelle maintenant « Signaler un bug »",
  "The intro film of a game can be started right on its front page": "L'introduction d'un jeu se lance directement depuis sa page d'accueil",
  "The way to another game stands below the name of the game, no longer over it": "Le passage à un autre jeu se trouve sous le nom du jeu, et non plus dessus",
- "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "Les touches portent les mots du clavier du joueur : « Page ↑ », « Début », « Suppr » et « Maj »"
+ "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "Les touches portent les mots du clavier du joueur : « Page ↑ », « Début », « Suppr » et « Maj »",
+ "Help (F1) begins with the goal only where a match has one of its own, and \"On the screen\" with what the mouse points at": "L'aide (F1) ne commence par le but que si la partie en a un à elle, et « À l'écran » par ce que montre la souris"
 }

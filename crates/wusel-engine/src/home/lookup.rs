@@ -19,6 +19,8 @@ use wusel_menu::world::{Lookup, Numbers, Sight, Table, tag};
 /// All that is known without reading files.
 pub struct Question {
     asked: Asked,
+    /// What the map or the mission is called.
+    map: String,
     game: GameId,
     /// Of every game in the match the numbers of the tribes that play, the own one first.
     numbers: Vec<(GameId, Vec<u8>, Changes)>,
@@ -31,11 +33,13 @@ pub struct Question {
 const CHOOSING: [&str; 4] = ["start_choose", "start_time", "start_apart", "start_secret"];
 
 impl Question {
-    pub fn of(session: &Session, mut asked: Asked) -> Self {
+    pub fn of(session: &Session, mut asked: Asked, map: &str) -> Self {
         let m = session.running();
         let tribes = wusel_chains::tribes_in(m, asked.player.unwrap_or(0));
         let games = m.games();
         let game = tribes.first().map(|t| t.game).or(games.first().copied()).unwrap_or(GameId::S4);
+        // (a mission may say what is asked for only in its story)
+        asked.own_goal |= m.race().is_some() || options::campaign();
         asked.goal = goals(session, std::mem::take(&mut asked.goal), asked.player);
         let of_game = |g: GameId| (g, tribes.iter().filter(|t| t.game == g).map(|t| t.number).collect(), m.changes(g).clone());
         let differs = |(key, v): (String, i32)| {
@@ -46,6 +50,7 @@ impl Question {
             Some((key, gather::shown(o, v)))
         };
         Self {
+            map: map.into(),
             game,
             numbers: games.into_iter().map(of_game).collect(),
             book: Rulebook { s4: m.s4().map(Game::rules), ..Rulebook::default() },
@@ -81,8 +86,11 @@ impl Question {
             game: tag(self.game).into(),
             open: self.asked.open,
             seen: seen.collect(),
+            pointed: self.asked.pointed,
             house: self.asked.house,
             goal: self.asked.goal,
+            own_goal: self.asked.own_goal,
+            map: self.map,
             rules: self.rules,
             numbers,
             tables,

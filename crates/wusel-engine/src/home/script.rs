@@ -143,13 +143,13 @@ impl Played {
                 let asked = (0..10).find_map(|_| t.frame(FRAME, size).into_iter().find_map(wish)).context("F1 opens no help")?;
                 t.finish(gpu);
                 t.render(gpu, &sheet.view(), size);
-                super::over::help(&t.session, *asked.clone(), super::over::share(asked.area, size))
+                super::over::help(&t.session, *asked.clone(), &t.title, super::over::share(asked.area, size))
             }
             On::Scene(s) => {
                 let [x, y, w, h] = crate::split::layout(s.views.len() + 1, s.beside.as_ref(), size.0, size.1).views[0];
                 s.render(gpu, &sheet.view(), size.0, size.1);
                 let asked = s.scene.ui.asked(s.scene.game(), [0, 0, w, h], crate::panel_size::scale_of((w, h)));
-                super::over::help(&s.scene.session, asked, super::over::share([x, y, w, h], size))
+                super::over::help(&s.scene.session, asked, &s.scene.flow.info.title, super::over::share([x, y, w, h], size))
             }
         };
         if let Goal::Help(help) = &mut goal {

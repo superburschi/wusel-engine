@@ -772,5 +772,6 @@
  "The button for a report on the front pages is now called \"Report a bug\"": "Кнопка для сообщения на начальных страницах теперь называется «Нашли ошибку?»",
  "The intro film of a game can be started right on its front page": "Вступительный ролик игры можно запустить прямо с её начальной страницы",
  "The way to another game stands below the name of the game, no longer over it": "Переход к другой игре стоит под названием игры, а не поверх него",
- "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "Клавиши подписаны так, как на клавиатуре игрока, например по-немецки «Bild ↑», «Pos1», «Strg» и «Umschalt»"
+ "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "Клавиши подписаны так, как на клавиатуре игрока, например по-немецки «Bild ↑», «Pos1», «Strg» и «Umschalt»",
+ "Help (F1) begins with the goal only where a match has one of its own, and \"On the screen\" with what the mouse points at": "Справка (F1) начинается с цели, только если у партии она своя, а «На экране» — с того, на что указывает мышь"
 }

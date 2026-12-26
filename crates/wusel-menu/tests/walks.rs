@@ -5407,6 +5407,27 @@ fn everything_one_can_look_up() {
     assert_eq!(d.asked(|o| matches!(o, Out::Manual(_))), 1);
 }
 
+/// A goal comes first where a match has one of its own, and what somebody points at before all else
+/// that is on the screen.
+#[test]
+fn the_help_begins_with_what_they_want_to_know() {
+    let first = |change: fn(&mut wusel_menu::world::Lookup), part: usize| {
+        let mut d = asked_for_help(HD);
+        change(d.menu.world.lookup.as_mut().unwrap());
+        d.say("part", What::Choose((part + 1) % 3));
+        d.say("part", What::Choose(part));
+        d.wait(0.3);
+        let Some(Body::Items(l)) = d.menu.shown().part("list").cloned() else { panic!("no list") };
+        (l.items[0].id, l.items[0].name.to_string(), l.items[0].note.to_string())
+    };
+    let (_, name, note) = first(|_| (), 0);
+    assert_eq!((&*name, &*note), ("Goal of this match", "The quiet valley"));
+    let (row, ..) = first(|l| (l.own_goal, l.house) = (false, None), 0);
+    assert_eq!(row, id("look:book:s4.begin"));
+    assert_eq!(first(|_| (), 2).0, id("look:house:SAWMILL"));
+    assert_eq!(first(|l| l.pointed = true, 2).0, id("look:seen:0"));
+}
+
 #[test]
 fn one_search_for_all_help() {
     let mut d = asked_for_help(HD);

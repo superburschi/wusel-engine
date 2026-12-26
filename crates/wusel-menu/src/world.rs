@@ -1193,12 +1193,18 @@ pub struct Lookup {
     pub game: String,
     /// The name of the window or page that was open.
     pub open: String,
-    /// What was on the screen, in the order of reading.
+    /// What was on the screen, in the order of reading; first what they pointed at.
     pub seen: Vec<Sight>,
+    /// They pointed at the first of [`Self::seen`].
+    pub pointed: bool,
     /// The kind of building (its name in the rules) whose window was open.
     pub house: Option<String>,
     /// Titles (or nothing) and texts.
     pub goal: Vec<(String, String)>,
+    /// That is a goal of its own, as in a mission: not the one that every match has.
+    pub own_goal: bool,
+    /// What the map or the mission is called.
+    pub map: String,
     /// The options of the match that are not as in the original, as in [`Preset::value`].
     pub rules: Vec<(String, i32)>,
     /// Of every game in the match, for the tribes in it, and what is changed.

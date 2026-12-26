@@ -2761,7 +2761,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&t.session, *asked, part);
+            let goal = home::over::help(&t.session, *asked, &t.title, part);
             return home::over::open(r, goal);
         }
         table::Out::Order(..) | table::Out::Say(_) | table::Out::Tell(..) | table::Out::Pause(_) | table::Out::Speed(_) | table::Out::Skip(_) => return,
@@ -2866,7 +2866,7 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&sc.session, *asked, part);
+            let goal = home::over::help(&sc.session, *asked, &sc.flow.info.title, part);
             if !home::over::ask(r, goal) {
                 return;
             }
@@ -4075,7 +4075,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
         ui::UiEvent::Help => {
             let Some(sc) = r.scene.as_ref() else { return false };
             let asked = sc.ui.asked(sc.game(), [0, 0, r.config.width, r.config.height], r.scale);
-            let goal = home::over::help(&sc.session, asked, r.part);
+            let goal = home::over::help(&sc.session, asked, &sc.flow.info.title, r.part);
             home::over::open(r, goal);
         }
         ui::UiEvent::LoadSave(p) => load_into(r, &p),
