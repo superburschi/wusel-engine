@@ -2111,6 +2111,10 @@ mod tests {
         for tribe in [0, 1, 2, 4] {
             let mut ui = Ui::new(&dir, tribe, rules.names()).unwrap();
             let [x, y, w, h] = told::PLACE.map(|v| v as i32);
+            // (the shadow of a sign ends a little before its place does, so that the "?" needs more than what
+            // lies between the places of the two signs above it)
+            let [upper, lower] = [610, 611].map(|id| ui.container(0).unwrap().controls.iter().find(|k| k.id == id).map(|k| (i32::from(k.y), i32::from(k.y + k.height))).unwrap());
+            assert!(y - lower.1 >= lower.0 - upper.1 + 4, "tribe {tribe}: the \"?\" at {y}, the signs {upper:?}, {lower:?}");
             for main in 0..3 {
                 for nth in 0..5 {
                     ui.open_tab(main, nth);
