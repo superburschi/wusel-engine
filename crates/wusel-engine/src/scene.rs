@@ -317,7 +317,7 @@ fn worker_patch(
 /// pictures of Settlers III it has; then only goods and worker are left to do.
 #[allow(clippy::too_many_arguments)]
 fn building_overlays(
-    pub(crate) sprites: &mut SpriteCache,
+    sprites: &mut SpriteCache,
     sets: &mut Sets,
     gpu: &Gpu,
     g: &Game,
@@ -524,7 +524,7 @@ fn building_overlays(
 /// Mini flag or standard + emblem of an inhabited building.
 #[allow(clippy::too_many_arguments)]
 fn draw_flag(
-    pub(crate) sprites: &mut SpriteCache,
+    sprites: &mut SpriteCache,
     sets: &mut Sets,
     gpu: &Gpu,
     g: &Game,
@@ -576,7 +576,7 @@ fn draw_flag(
 
 #[allow(clippy::too_many_arguments)]
 fn vehicle_draws(
-    pub(crate) sprites: &mut SpriteCache,
+    sprites: &mut SpriteCache,
     sets: &mut Sets,
     gpu: &Gpu,
     g: &Game,
@@ -687,7 +687,7 @@ const KOPTER_LIFT: f32 = 40.0;
 /// (set 37 job 11), lifted while flying.
 #[allow(clippy::too_many_arguments)]
 fn kopter_draws(
-    pub(crate) sprites: &mut SpriteCache,
+    sprites: &mut SpriteCache,
     sets: &mut Sets,
     gpu: &Gpu,
     g: &Game,
@@ -972,7 +972,7 @@ pub struct Parts {
     player: u8,
     data: std::path::PathBuf,
     texture_set: u32,
-    pub(crate) sprites: SpriteCache,
+    sprites: SpriteCache,
     sprite_pipe: SpritePipeline,
     ui_pipe: SpritePipeline,
     ui: crate::ui::Ui,
