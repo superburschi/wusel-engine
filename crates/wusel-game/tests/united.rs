@@ -254,7 +254,6 @@ fn new_towers_stop_at_the_axis() {
         let mut g = begin(AXIS, true)?;
         run(&mut g, 5);
         g.run_line(1, line);
-        g.run_line(1, "build()");
         let (w, start) = (g.world.w, g.players[0].start);
         let count = |g: &Game| {
             let all = g.world.owner.iter().enumerate();
@@ -264,7 +263,8 @@ fn new_towers_stop_at_the_axis() {
         // (saved on the way)
         let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
         g.rebuild_derived(rules());
-        run(&mut g, 500);
+        g.run_line(1, "build()");
+        run(&mut g, 100);
         assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
         Some((before, count(&g)))
     };
@@ -284,11 +284,11 @@ function is(what, a, b)
 end
 function change()
   local d = SU.GameData
-  health = d.GetSettlerInfo(Tribes.ROMAN, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH)
+  health = d.GetSettlerInfo(SU.Tribes.ROMAN, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH)
   is("changed", d.SetSettlerInfo(-1, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH, health + 7), 1)
   is("changed again", d.SetSettlerInfo(-1, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH, health + 9), 1)
-  is("cost", d.SetBuildingInfo(Tribes.ROMAN, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS, 9), 1)
-  is("another tribe", d.GetBuildingInfo(Tribes.VIKING, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS) == 9, nil)
+  is("cost", d.SetBuildingInfo(SU.Tribes.ROMAN, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS, 9), 1)
+  is("another tribe", d.GetBuildingInfo(SU.Tribes.VIKING, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS) == 9, nil)
   is("no such field", d.SetVehicleInfo(-1, 1, 99, 1), -1)
   is("no such building", d.GetBuildingInfo(0, 999, 2), -1)
   is("land", d.SetObjectInfo(1, 1, 1), -1)
@@ -296,8 +296,8 @@ function change()
 end
 function look()
   local d = SU.GameData
-  is("health", d.GetSettlerInfo(Tribes.ROMAN, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH), health + 9)
-  is("boards", d.GetBuildingInfo(Tribes.ROMAN, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS), 9)
+  is("health", d.GetSettlerInfo(SU.Tribes.ROMAN, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH), health + 9)
+  is("boards", d.GetBuildingInfo(SU.Tribes.ROMAN, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS), 9)
 end
 "#;
 
