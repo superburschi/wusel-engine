@@ -265,6 +265,7 @@ impl Home {
             // (the look follows, see `Home::change_look`)
             Out::Original(g) => settings::update(|s| s.original = Some(wusel_menu::world::tag(g).into())),
             Out::Intro(g) => self.acts.push(Act::Intro(g)),
+            Out::Film { campaign, mission, won } => self.film = video::of(&campaign, &mission, won),
             Out::Manual(g) => _ = files::folder(g).is_some_and(|f| outside::manual(&f)),
             Out::AskAccess => super::folders::ask_access(),
             Out::Rescan => {
@@ -844,11 +845,22 @@ mod tests {
         h.mission = Some(dark("2"));
         h.serve(Out::Next);
         assert_eq!(h.film.take(), film("3"), "after the one before it");
+        h.mission = Some(dark("2"));
         h.serve(Out::Next);
         assert_eq!(h.film, None, "they have seen that");
         h.serve(go("3"));
         assert_eq!(h.film.take(), film("3"), "from its page always");
         h.serve(Out::OpenMission { campaign: "s4:dark".into(), mission: "1".into(), difficulty: None });
         assert_eq!(h.film, None, "others are waiting in the room");
+
+        // whoever asks for one sees it, also that after a mission
+        settings::update(|s| s.show_videos = false);
+        let ask = |mission: &str, won| Out::Film { campaign: "s4:dark".into(), mission: mission.into(), won };
+        h.serve(ask("1", false));
+        assert_eq!(h.film.take(), video::of("s4:dark", "1", false));
+        h.serve(ask("12", true));
+        assert_eq!(h.film.take().is_some(), files::folder(GameId::S4).and_then(|f| video::path(&f, 6)).is_some());
+        let films = |id: &str| h.menu.world.campaigns.iter().find(|c| c.id == "s4:dark").unwrap().mission(id).unwrap().films;
+        assert_eq!(["1", "2"].map(|m| films(m).before), [true, false]);
     }
 }

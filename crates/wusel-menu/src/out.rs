@@ -184,6 +184,8 @@ pub enum Out {
     Original(GameId),
     /// Show the film this game begins with ([`GameFiles::intro`](crate::world::GameFiles::intro)).
     Intro(GameId),
+    /// Show the film of this mission once more, before it or (`won`) after it (`Mission::films`).
+    Film { campaign: String, mission: String, won: bool },
     /// Open the manual that came with this game ([`GameFiles::manual`](crate::world::GameFiles::manual)).
     Manual(GameId),
     /// Wait for a key or button and bind it to this control; put its id into

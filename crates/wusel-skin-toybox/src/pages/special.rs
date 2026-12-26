@@ -466,6 +466,7 @@ impl Build<'_> {
         let mut kids = vec![picture(&*format!("toy.stone.{name}"), size, h)];
         let role = if size > 100.0 { Role::Title } else { Role::Label };
         kids.push(label(&i.badge).role(role).centered().tone(Tone::Is(ink)).width(Len::Units(size * 0.7)).anchor(0.5, 0.42));
+        kids.extend(i.mark.map(|s| besides(i.id, s).anchor(0.94, 0.04)));
         let mut n = press(i.id, stack(kids)).plate(Plate::Page).chosen(chosen);
         (n.first, n.hold) = (i.first, i.hold);
         // a stone that is still shut can be looked at, but says so

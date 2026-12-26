@@ -148,6 +148,9 @@ pub struct Item {
     pub help: Rc<str>,
     pub pic: Option<Pic>,
     pub sign: Option<Sign>,
+    /// Something more it has, such as a film: a small sign on it. It is the same in all looks, and
+    /// none of them has to care; one that knows a better place for it puts it there ([`besides`](crate::node::besides)).
+    pub mark: Option<Sign>,
     /// A few letters in a corner, such as the number of the game.
     pub badge: Rc<str>,
     pub progress: Option<f32>,

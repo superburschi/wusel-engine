@@ -12,7 +12,7 @@ use crate::savegame::Head;
 use crate::{dates, releases, replay, savegame, settings, updater, whatsnew};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use wusel_catalog::{Campaign, Language, MapEntry};
+use wusel_catalog::{Campaign, Language, MapEntry, campaigns::Films};
 use wusel_library::widelands;
 use wusel_match::setup::Tribe;
 use wusel_match::{GameId, copies, files};
@@ -351,6 +351,12 @@ fn kept_preset(p: &Preset) -> options::Preset {
 pub fn campaigns(language: Language) -> Vec<Campaign> {
     let mut all = wusel_catalog::campaigns::all(language);
     all.retain(|c| c.game != GameId::S4 || !super::folders::lacks_exe());
+    for c in &mut all {
+        for m in &mut c.missions {
+            let film = |won| crate::video::of(&c.id, &m.id, won).is_some();
+            m.films = Films { before: film(false), after: film(true) };
+        }
+    }
     all
 }
 
