@@ -188,7 +188,8 @@ mod tests {
             .replace("{like}", "")
             .replace("{what} `", "nothing has a function `")
             .replace("{most} {what}", "9 goals")
-            .replace("{instead}", "");
+            .replace("{instead}", "")
+            .replace("{} has to stand", "mode{{ … }} has to stand");
         let (mut out, mut left) = (String::new(), form.replace("{{", "\u{1}").replace("}}", "\u{2}"));
         while let Some((before, after)) = left.split_once('{') {
             let after = after.split_once('}').unwrap().1;
