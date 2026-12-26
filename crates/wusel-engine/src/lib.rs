@@ -3972,6 +3972,8 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 return true;
             }
         }
+        // (the match says how that went)
+        ui::UiEvent::SaveNow => drop(home::saving::save_now(r)),
         ui::UiEvent::Saves { load } => home::saving::open(r, load),
         ui::UiEvent::GoTo(p) => {
             if let Some(sc) = r.scene.as_mut() {
@@ -4247,7 +4249,8 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
         Some(ui::UiEvent::Hearers) => scene.net.next_hearers(&scene.session),
         Some(ui::UiEvent::WriteTo(to)) => scene.net.to = to,
         Some(ui::UiEvent::FindSettler(t, m)) => scene.find_settlers(t, m),
-        Some(ui::UiEvent::SaveAs(name)) => {
+        Some(ev @ (ui::UiEvent::SaveAs(_) | ui::UiEvent::SaveNow)) => {
+            let name = if let ui::UiEvent::SaveAs(name) = ev { name } else { savegame::suggest(&scene.flow.info.title) };
             let path = savegame::path_of(&name, scene.session.running());
             match scene.save(&path) {
                 Ok(()) => scene
