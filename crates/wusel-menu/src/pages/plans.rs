@@ -216,9 +216,7 @@ impl Menu {
                 let (own, star) = if let Some(Row::Own(p)) = &chosen { (true, p.star) } else { (false, false) };
                 act.extend([
                     self.small_if(own, "star", if star { "preset-unstar" } else { "plan-star" }, Some(Sign::Star)),
-                    self.small_if(own, "share", "preset-share", None),
-                    self.small_if(own, "rename", "rename", None),
-                    self.small_if(own, "delete", "delete", Some(Sign::Cross)),
+                    self.small_if(own, "behind:plan-rest", "presets-other", None),
                 ]);
             }
             if !act.is_empty() {
@@ -234,6 +232,14 @@ impl Menu {
             .with("help", Body::Explain(2))
             .hint(Action::Confirm, &self.t("hint-choose"))
             .hint(Action::Search, &self.t("search"))
+    }
+
+    /// What is seldom done with a match that has a name, as a sheet.
+    pub(crate) fn plan_rest_sheet(&self) -> Option<Page> {
+        let Row::Own(p) = self.chosen_row(&self.plan_items(), &self.at.plans.list).and_then(|n| self.plan_at(&n))? else { return None };
+        let rest = vec![self.small("share", "preset-share", None), self.small("rename", "rename", None), self.small("delete", "delete", Some(Sign::Cross))];
+        let first = rest[0].id;
+        Some(Page::new("behind", "behind", &p.name).with("act", self.small_items("plan-rest", rest)).first(first))
     }
 
     pub(crate) fn on_plans(&mut self, ui: &mut Ui, e: &Event, name: &str) {
