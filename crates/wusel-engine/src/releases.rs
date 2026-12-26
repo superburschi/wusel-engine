@@ -98,14 +98,15 @@ pub fn way(version: &str, replay: bool) -> Way {
     if updater::status().version() == Some(version) && updater::enabled() {
         return Way::Update;
     }
-    way_in(&dir(), version)
+    way_in(&dir(), version, platform::get().older_packages().is_some())
 }
 
-fn way_in(dir: &Path, version: &str) -> Way {
+/// `platform`: only one with the platform in it will do.
+fn way_in(dir: &Path, version: &str, platform: bool) -> Way {
     if !is_version(version) || updater::newer(OLDEST, version) {
         return Way::Instead(tr!("release-too-old"));
     }
-    if Kept::read(&dir.join(version)).is_some() { Way::Here } else { Way::Fetch }
+    if Kept::read(&dir.join(version)).is_some_and(|k| k.platform || !platform) { Way::Here } else { Way::Fetch }
 }
 
 pub fn needs(version: &str, replay: bool) -> Needs {
@@ -122,6 +123,9 @@ struct Kept {
     sha256: String,
     /// Unix seconds.
     used: i64,
+    /// Our platform is in it, too (`Platform::older_packages`), or there is none with it.
+    #[serde(default)]
+    platform: bool,
 }
 
 impl Kept {
@@ -194,14 +198,16 @@ fn fetch(dir: &Path, version: &str, watch: &mut dyn FnMut(f32) -> bool) -> Resul
         Some(ureq::Error::StatusCode(404)) => anyhow::anyhow!("{}", tr!("release-not-there", version = version)),
         _ => e,
     })?;
-    let package = updater::Package::of(&release, suffix).map_err(|_| anyhow::anyhow!("{}", tr!("release-not-there", version = version)))?;
+    let start = platform::get().older_packages();
+    let package = start.and_then(|s| updater::Package::named(&release, s, suffix).ok()).map_or_else(|| updater::Package::of(&release, suffix), Ok);
+    let package = package.map_err(|_| anyhow::anyhow!("{}", tr!("release-not-there", version = version)))?;
     let folder = dir.join(version);
     std::fs::create_dir_all(&folder)?;
     if package.missing(&folder, None).is_some() {
         anyhow::bail!("{}", tr!("lib-disk-full"));
     }
     let file = package.fetch(&folder, watch)?;
-    let done = take_in(&folder, &file);
+    let done = take_in(&folder, &file, start.is_some());
     let _ = std::fs::remove_file(&file);
     let _ = std::fs::remove_file(folder.join("SHA256SUMS"));
     done?;
@@ -211,7 +217,7 @@ fn fetch(dir: &Path, version: &str, watch: &mut dyn FnMut(f32) -> bool) -> Resul
 }
 
 /// Unpacks a package that has been checked.
-fn take_in(folder: &Path, package: &Path) -> Result<()> {
+fn take_in(folder: &Path, package: &Path, platform: bool) -> Result<()> {
     let (new, program) = (folder.join("new"), folder.join("program"));
     let _ = std::fs::remove_dir_all(&new);
     updater::unpack(package, &new)?;
@@ -221,7 +227,7 @@ fn take_in(folder: &Path, package: &Path) -> Result<()> {
         std::fs::remove_dir_all(&program)?;
     }
     std::fs::rename(&new, &program)?;
-    Kept { program: Path::new("program").join(inside), sha256, used: now() }.write(folder)
+    Kept { program: Path::new("program").join(inside), sha256, used: now(), platform }.write(folder)
 }
 
 fn now() -> i64 {
@@ -269,6 +275,7 @@ fn furnish(home: &Path) -> Result<()> {
     // the same player: a place in a match is kept for the one who has left it
     crate::lan::identity();
     let mut files = vec![(own.join("player-id"), "player-id".into()), (own.join("controls.txt"), "controls.txt".into()), (player.join("options.cfg"), "options.cfg".into())];
+    files.extend(platform::get().note().map(|n| (own.join(n), n.into())));
     let presets = std::fs::read_dir(own.join("presets")).into_iter().flatten().flatten();
     files.extend(presets.map(|e| (e.path(), Path::new("presets").join(e.file_name()))).filter(|f| f.0.is_file()));
     std::fs::create_dir_all(home.join("presets"))?;
@@ -440,18 +447,20 @@ mod tests {
     #[test]
     fn a_release_is_fetched_once() {
         let d = temporary("once");
-        assert_eq!(way_in(&d, "0.5.1083"), Way::Fetch);
-        assert!(matches!(way_in(&d, "0.2.9"), Way::Instead(_)));
-        assert!(matches!(way_in(&d, "../0.5.1"), Way::Instead(_)));
+        assert_eq!(way_in(&d, "0.5.1083", false), Way::Fetch);
+        assert!(matches!(way_in(&d, "0.2.9", false), Way::Instead(_)));
+        assert!(matches!(way_in(&d, "../0.5.1", false), Way::Instead(_)));
         let make = |version: &str, used: i64| {
             let folder = d.join(version);
             std::fs::create_dir_all(folder.join("program/top")).unwrap();
             std::fs::create_dir_all(folder.join("home/saves")).unwrap();
             std::fs::write(folder.join("program/top/wusel-engine"), "x").unwrap();
-            Kept { program: "program/top/wusel-engine".into(), sha256: String::new(), used }.write(&folder).unwrap();
+            Kept { program: "program/top/wusel-engine".into(), sha256: String::new(), used, platform: false }.write(&folder).unwrap();
         };
         make("0.5.1083", 5);
-        assert_eq!(way_in(&d, "0.5.1083"), Way::Here);
+        assert_eq!(way_in(&d, "0.5.1083", false), Way::Here);
+        // it came before anybody wanted to play on the platform's service: it cannot join there
+        assert_eq!(way_in(&d, "0.5.1083", true), Way::Fetch);
         // the three used last stay, and one with savegames we cannot load leaves those here
         for (n, v) in ["0.5.1100", "0.5.1200", "0.5.1300", "99.0.1", "99.0.2"].iter().enumerate() {
             make(v, n as i64);

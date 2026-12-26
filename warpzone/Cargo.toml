@@ -28,6 +28,7 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 libloading = "0.8"
 wgpu = "30.0.1"
 winit = "0.30.13"
+wusel-catalog = { path = "../crates/wusel-catalog" }
 wusel-engine = { path = "../crates/wusel-engine" }
 wusel-formats = { path = "../crates/wusel-formats" }
 wusel-game = { path = "../crates/wusel-game" }

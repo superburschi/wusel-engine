@@ -194,6 +194,8 @@ pub struct World {
 pub struct Report {
     /// This build can send none and writes a file instead.
     pub to_file: bool,
+    /// The server it goes to: people read that before they send anything.
+    pub to: String,
     /// They are signed in, so an answer reaches them.
     pub account: bool,
     /// The program ended by itself the last time, and nobody has said yet what they did.
@@ -1249,8 +1251,24 @@ pub struct Control {
     pub others: Option<String>,
 }
 
+/// How it is with the service for matches over the internet.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Service {
+    /// This program has none, only the local network.
+    #[default]
+    None,
+    /// Nobody here has said yet that they want it: `Menu::ask_online` asks them. `about` says who
+    /// runs it and what goes there; `name` is what they could be called there, if it asks for one.
+    New { about: String, name: Option<String> },
+    On,
+    /// Switched off (the option `online_service`).
+    Off,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Online {
+    /// The one for matches over the internet.
+    pub service: Service,
     pub state: Net,
     pub rooms: Vec<Room>,
     pub friends: Vec<Friend>,

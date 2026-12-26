@@ -35,7 +35,7 @@ pub(super) struct Reporting {
 
 /// What the pages know before anybody presses.
 pub(super) fn world() -> Report {
-    Report { to_file: !report::can_send(), account: has_account(), crashed: crashed::last().is_some(), waiting: waiting(), ..Report::default() }
+    Report { to_file: !report::can_send(), to: crate::platform::get().reports_go_to(), account: has_account(), crashed: crashed::last().is_some(), waiting: waiting(), ..Report::default() }
 }
 
 /// Whoever is known where the report goes is asked nothing about an answer.

@@ -89,6 +89,9 @@ pub enum Out {
     /// A new account with this name, or the code of one on another machine.
     NewAccount(String),
     LinkAccount(String),
+    /// They want to play over the internet, under this name (empty: the one the service knows): open
+    /// it, and say in `World::online` how it is then.
+    GoOnline(String),
     // ---- savegames and replays ----
     Load(String),
     /// Host a saved network game: its players get their places back.

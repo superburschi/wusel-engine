@@ -75,6 +75,11 @@ pub fn is_on() -> bool {
     ON.load(Ordering::Relaxed)
 }
 
+/// There is no contact with Warpzone any more.
+pub fn off() {
+    ON.store(false, Ordering::Relaxed);
+}
+
 fn enabled() -> bool {
     // vanilla mode: no sync prompts (the original has no accounts)
     // (nor does a start with files of its own tell the account about them)

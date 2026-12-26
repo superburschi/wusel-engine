@@ -620,11 +620,15 @@ impl Menu {
         }
         let door = r.plan.map_or(Door::Here, |p| p.door);
         if r.asked && door != Door::Here && self.world.lobby.door == Door::Here && self.door_names().iter().any(|d| d.0 == door) {
-            self.set_door(door);
+            match self.asks_first(door) {
+                true => self.ask_online(ui, vec![Out::Door(door)]),
+                false => self.set_door(door),
+            }
         }
     }
 
-    fn set_door(&mut self, door: Door) {
+    /// (Only what [`Menu::asks_first`] does not hold back.)
+    pub(crate) fn set_door(&mut self, door: Door) {
         let before = std::mem::replace(&mut self.world.lobby, Lobby { door, ..Lobby::default() }).door;
         self.out(Out::Door(door));
         self.door_moved(before);
@@ -1481,8 +1485,10 @@ impl Menu {
                 }
             }
             (What::Choose(n), "open") => {
-                if let Some(door) = self.door_names().get(*n).map(|d| d.0) {
-                    self.set_door(door);
+                match self.door_names().get(*n).map(|d| d.0) {
+                    Some(door) if self.asks_first(door) => self.ask_online(ui, vec![Out::Door(door)]),
+                    Some(door) => self.set_door(door),
+                    None => {}
                 }
             }
             (What::Choose(n), "computers") if host => self.choose_strength(*n),

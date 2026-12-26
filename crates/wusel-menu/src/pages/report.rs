@@ -113,7 +113,7 @@ impl Menu {
         let main = Body::Own(Rc::new(move |room: &Room| words.arrange(room)));
 
         // who reads it stands there before anything is sent, not only as a help
-        let mut said = vec![self.t(if r.to_file { "report-who-file" } else { "report-who" })];
+        let mut said = vec![if r.to_file { self.t("report-who-file") } else { self.tw("report-who", &[("server", &r.to)]) }];
         if r.collecting {
             said.push(self.t("report-collecting"));
         } else if !along.is_empty() {

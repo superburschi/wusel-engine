@@ -83,6 +83,7 @@ pub fn offered(o: &Opt) -> bool {
         // (what is installed has asked before)
         "desktop_entry" => crate::desktop::offered(),
         "offer_warpzone" => crate::platform::get().offers_warpzone(),
+        "online_service" => crate::platform::get().online().is_some(),
         "join_copies" => GameId::ALL.into_iter().any(|g| wusel_match::files::folders(g).len() > 1),
         "hd_graphics" | "hd_ground" | "hd_memory" => crate::hd::folder().is_some(),
         "graphics_packs" => crate::home::sources::has_packs(),
@@ -786,6 +787,7 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
         "show_changelog" => s.show_changelog as i32,
         "crash_reports" => s.crash_reports as i32,
         "offer_warpzone" => s.offer_warpzone as i32,
+        "online_service" => s.online_service as i32,
         "join_copies" => s.join_copies as i32,
         "guests" => s.guests as i32,
         _ => 0,
@@ -810,6 +812,7 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
         "show_changelog" => s.show_changelog = on,
         "crash_reports" => s.crash_reports = on,
         "offer_warpzone" => s.offer_warpzone = on,
+        "online_service" => s.online_service = on,
         "join_copies" => {
             s.join_copies = on;
             wusel_match::lends::join(on);

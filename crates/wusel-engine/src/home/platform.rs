@@ -87,7 +87,14 @@ impl Home {
         let Some(done) = self.signing.as_ref().and_then(|r| r.try_recv().ok()) else { return };
         self.signing = None;
         self.loaded();
-        // everything that is the player's is another one's now
+        self.other_player();
+        if let Err(why) = done {
+            self.error(&why);
+        }
+    }
+
+    /// Everything that is the player's is another one's now.
+    pub(super) fn other_player(&mut self) {
         let w = &mut self.menu.world;
         (w.options, w.numbers, w.progress) = (gather::options(), gather::numbers(w.language), super::progress());
         gather::presets(w);
@@ -100,9 +107,6 @@ impl Home {
         w.replays = gather::replays();
         self.saves_changed();
         self.speak();
-        if let Err(why) = done {
-            self.error(&why);
-        }
     }
 
     // ---- savegames ----

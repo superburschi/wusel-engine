@@ -73,6 +73,8 @@ pub struct Settings {
     pub crash_reports: bool,
     /// Tell of the Warpzone build where one opens or joins a match, until it is refused.
     pub offer_warpzone: bool,
+    /// Matches over the internet through the platform's service, if it has one.
+    pub online_service: bool,
     /// What the copy in use of a game lacks is read from another one (`wusel_match::lends`).
     pub join_copies: bool,
     /// The active options preset (`options::Preset::id`).
@@ -145,6 +147,7 @@ impl Default for Settings {
             fullscreen: None,
             crash_reports: true,
             offer_warpzone: true,
+            online_service: true,
             join_copies: true,
             preset: crate::options::DEFAULT.into(),
             controller: true,
@@ -326,6 +329,7 @@ impl Settings {
                 "fullscreen" => s.fullscreen = flag.or(s.fullscreen),
                 "crash_reports" => s.crash_reports = flag.unwrap_or(s.crash_reports),
                 "offer_warpzone" => s.offer_warpzone = flag.unwrap_or(s.offer_warpzone),
+                "online_service" => s.online_service = flag.unwrap_or(s.online_service),
                 "join_copies" => s.join_copies = flag.unwrap_or(s.join_copies),
                 "preset" => {
                     let id: String = v.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(40).collect();
@@ -408,6 +412,7 @@ impl Settings {
         }
         kv("crash_reports", (self.crash_reports as u8).to_string());
         kv("offer_warpzone", (self.offer_warpzone as u8).to_string());
+        kv("online_service", (self.online_service as u8).to_string());
         kv("join_copies", (self.join_copies as u8).to_string());
         kv("preset", self.preset.clone());
         kv("controller", (self.controller as u8).to_string());
@@ -804,6 +809,7 @@ crash_reports = 0
             fullscreen: Some(true),
             crash_reports: false,
             offer_warpzone: false,
+            online_service: false,
             join_copies: false,
             preset: "my-game".into(),
             controller: false,
