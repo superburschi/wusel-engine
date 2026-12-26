@@ -35,6 +35,7 @@ mod pictures;
 mod places;
 mod platform;
 pub mod playback;
+pub mod strip;
 mod hit;
 mod hotkeys;
 mod release;

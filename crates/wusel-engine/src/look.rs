@@ -60,28 +60,103 @@ fn name(session: &Session, player: u8) -> String {
     }
 }
 
-/// The line that says whom one sees, and changes it; none where nobody may be looked at.
-pub fn title(session: &Session, now: Option<u8>) -> Option<String> {
-    if !may(session) || others(session).is_empty() {
-        return None;
-    }
-    let Some(player) = now else { return Some(tr!("debug-look")) };
-    let number = player.to_string();
-    Some(tr!("debug-look-at", player = number.as_str(), name = name(session, player).as_str()))
+/// Whose view this is, for the strip of the debug view.
+pub struct Whom {
+    /// Number and colour; none for the whole map of a replay.
+    pub plate: Option<(u8, [u8; 4])>,
+    pub name: String,
+    /// There are others to look at.
+    pub turns: bool,
 }
 
-/// What there is to say about a player.
-pub fn about(session: &Session, player: u8) -> Vec<String> {
+pub fn whom(session: &Session, now: Option<u8>) -> Whom {
+    let m = session.running();
+    let player = now.or((!session.is_replay()).then(|| session.player())).filter(|p| (1..=m.players()).contains(p));
+    let turns = may(session) && !others(session).is_empty();
+    let Some(player) = player else { return Whom { plate: None, name: tr!("replay-whole-map"), turns } };
+    let [r, g, b] = crate::table::color(m, player);
+    let number = player.to_string();
+    let name = tr!("debug-look-at", player = number.as_str(), name = name(session, player).as_str());
+    Whom { plate: Some((player, [r, g, b, 255])), name, turns }
+}
+
+/// What a building is called in the game's own texts, by its name in the rules.
+pub type Names<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// The names of the rules in a line, as people read them.
+fn named(line: &str, names: Names) -> String {
+    let is_name = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(c) = rest.chars().next() {
+        let end = rest.find(|c| !is_name(c)).unwrap_or(rest.len());
+        if end == 0 {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+            continue;
+        }
+        let word = &rest[..end];
+        let name = if word.len() > 2 && c.is_ascii_uppercase() { names(word) } else { None };
+        out.push_str(name.as_deref().unwrap_or(word));
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// A line of the computer player of Settlers IV ([`Match::own_plans`]) in the language of the people
+/// here. What is not known stays as it is.
+fn plan(line: &str, names: Names) -> String {
+    let numbers = || line.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<i64>().ok()).collect::<Vec<_>>();
+    if line.starts_with("squads: ")
+        && let [_, home, _, defence, _, attack] = numbers()[..]
+    {
+        return tr!("debug-plan-squads", home = home, defence = defence, attack = attack);
+    }
+    if line.ends_with(" men on the way into towers")
+        && let [men] = numbers()[..]
+    {
+        return tr!("debug-plan-towers", men = men);
+    }
+    if let Some(rest) = line.strip_prefix("attack: ")
+        && let [.., _, all] = numbers()[..]
+        && line.ends_with(" so far")
+    {
+        let state = match rest.split(',').next() {
+            Some("sneaks up") => tr!("debug-attack-sneaks"),
+            Some("on the way") => tr!("debug-attack-comes"),
+            Some("fights") => tr!("debug-attack-fights"),
+            _ => tr!("debug-attack-none"),
+        };
+        return tr!("debug-plan-attack", state = state.as_str(), all = all);
+    }
+    let heads: [(&str, fn() -> String); 8] = [
+        ("base ", || tr!("debug-plan-base")),
+        ("planned: ", || tr!("debug-plan-planned")),
+        ("then: ", || tr!("debug-plan-then")),
+        ("shall have: ", || tr!("debug-plan-wants")),
+        ("no place for: ", || tr!("debug-plan-no-place")),
+        ("wants more land: ", || tr!("debug-plan-land")),
+        ("alarm: only ", || tr!("debug-plan-alarm")),
+        ("looks for places: ", || tr!("debug-plan-looks")),
+    ];
+    match heads.iter().find_map(|(head, said)| Some((line.strip_prefix(head)?, said))) {
+        Some((rest, said)) => format!("{} {}", said(), named(rest, names)),
+        None => named(line, names),
+    }
+}
+
+/// What there is to say about a player, and what a computer player has in mind.
+pub fn about(session: &Session, player: u8, names: Names) -> [Vec<String>; 2] {
     let m = session.running();
     let mut lines = numbers(m, player);
     let sites = m.sites(player);
     if !sites.is_empty() {
-        lines.push(tr!("debug-sites", sites = sites.join(", ").as_str()));
+        lines.push(tr!("debug-sites", sites = named(&sites.join(", "), names).as_str()));
     }
     let plans = match m.computer(player) {
         None => Vec::new(),
         Some(_) => {
-            let mut plans = m.own_plans(player);
+            let mut plans: Vec<String> = m.own_plans(player).iter().map(|l| plan(l, names)).collect();
             match session.plans(player) {
                 Some(more) => plans.extend(more),
                 // (that of Settlers IV thinks everywhere)
@@ -91,11 +166,7 @@ pub fn about(session: &Session, player: u8) -> Vec<String> {
             plans
         }
     };
-    if !plans.is_empty() {
-        lines.push(tr!("debug-plans"));
-        lines.extend(plans);
-    }
-    lines
+    [lines, plans]
 }
 
 fn numbers(m: &Match, player: u8) -> Vec<String> {
@@ -210,6 +281,18 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plans_are_read_by_people() {
+        let names = |word: &str| (word == "SAWMILL").then(|| "Saw mill".to_owned());
+        assert_eq!(named("SAWMILL 2 (12, 14), TOWN_3 1 (3, 4) …", &names), "Saw mill 2 (12, 14), TOWN_3 1 (3, 4) …");
+        crate::tr::SPOKEN.set(Some("en"));
+        assert_eq!(plan("planned: SAWMILL 1 (3, 4)", &names), format!("{} Saw mill 1 (3, 4)", tr!("debug-plan-planned")));
+        let squads = plan("squads: at home 1 (4 men), defence 2 (10 men), attack 0 (0 men)", &names);
+        assert!(squads.contains("10") && squads.contains('4') && !squads.contains("squads:"), "{squads}");
+        assert!(plan("attack: fights, player 3 at (4, 5), chance 1310, 7 so far", &names).contains('7'));
+        assert_eq!(plan("something new", &names), "something new");
+    }
 
     #[test]
     fn everybody_has_a_turn() {

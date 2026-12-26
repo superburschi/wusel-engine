@@ -2570,22 +2570,30 @@ fn look_further(r: &mut Running, back: bool) {
     }
 }
 
+/// About how wide the panel at the left edge is, in pixels. (Only Settlers III and IV have one.)
+fn left_of(session: &session::Session, (_, h): (u32, u32)) -> f32 {
+    if session.running().games().contains(&wusel_match::GameId::S3) { h as f32 * 0.3 } else { 0.0 }
+}
+
 /// The page for whoever looks for a fault, over the match.
 fn draw_debug(r: &mut Running, view: &wgpu::TextureView) {
     let (size, looks) = ((r.config.width, r.config.height), looks(r));
     if looks.plays && looks.at.is_some() && !r.debug.is_there() {
         look_at(r, None);
     }
-    let (session, under) = if let Some(t) = &r.table {
+    let bar = r.table.as_ref().map_or(r.bar.as_ref(), |t| t.playback.as_ref());
+    let (top, right) = (bar.map_or(0.0, |b| b.lower()), bar.and_then(|b| b.side()));
+    if let Some(t) = &r.table {
         let games = t.session.running().games();
         let at = t.node_at(0, r.mouse.0 as f32, r.mouse.1 as f32);
-        (&t.session, games.first().zip(at).map(|(&game, at)| debug_view::Under { game, at }))
+        let under = games.first().zip(at).map(|(&game, at)| debug_view::Under { game, at });
+        let beside = debug_view::Beside { top, left: left_of(&t.session, size), right, ..debug_view::Beside::NOTHING };
+        r.debug.draw(&r.gpu, r.format, view, size, &t.session, under, looks, beside);
     } else if let Some(sc) = &r.scene {
-        (&sc.session, debug_view::Under::of_scene(sc, r.cursor))
-    } else {
-        return;
-    };
-    r.debug.draw(&r.gpu, r.format, view, size, session, under, looks);
+        let times = if r.is_split() { 1.0 } else { upscale::factor(size.1).max(1.0) };
+        let beside = debug_view::Beside { top, left: ui::PANEL_WIDTH * sc.enlarged * times, right, names: &|word| sc.ui.called(word) };
+        r.debug.draw(&r.gpu, r.format, view, size, &sc.session, debug_view::Under::of_scene(sc, r.cursor), looks, beside);
+    }
 }
 
 /// A match could not begin: the menu says why.
@@ -3017,7 +3025,7 @@ fn without_window(args: Args) -> Result<()> {
                 let games = t.session.running().games();
                 let at = t.node_at(0, w as f32 / 2.0, h as f32 / 2.0);
                 let under = games.first().zip(at).map(|(&game, at)| debug_view::Under { game, at });
-                debug.draw(&gpu, format, view, (w, h), &t.session, under, debug_view::Looks { may: t.may_look(), at: t.looks_at(), plays: true, speed: t.speed_now() });
+                debug.draw(&gpu, format, view, (w, h), &t.session, under, debug_view::Looks { may: t.may_look(), at: t.looks_at(), plays: true, speed: t.speed_now() }, debug_view::Beside { left: left_of(&t.session, (w, h)), ..debug_view::Beside::NOTHING });
             });
         }
         let mut debug = debug_view::DebugView::for_picture();
@@ -3441,7 +3449,7 @@ fn without_window(args: Args) -> Result<()> {
             });
             let middle = (f64::from(w) / 2.0, f64::from(h) / 2.0);
             let looks = debug_view::Looks { may: scene.may_look(), at: scene.looks_at(), plays: true, speed: scene.speed_now() };
-            debug.draw(&gpu, format, view, (w, h), &scene.session, debug_view::Under::of_scene(&scene, middle), looks);
+            debug.draw(&gpu, format, view, (w, h), &scene.session, debug_view::Under::of_scene(&scene, middle), looks, debug_view::Beside { left: ui::PANEL_WIDTH * scene.enlarged, names: &|word| scene.ui.called(word), ..debug_view::Beside::NOTHING });
             if cursor::painted() {
                 let id = Some(cursor::choose(&scene, cursor::Input { scrolling: scene.scrolling, ..Default::default() }));
                 let mut pointer = cursor::Cursors::default();
