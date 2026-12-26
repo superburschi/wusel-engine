@@ -333,7 +333,7 @@ const PANELS: &[Row] = &[
     (Action::NextTab, "next_tab", "Next page of the panel", Use::Press),
     (Action::Details, "details", "Details", Use::Press),
     (Action::SwitchLook, "switch_look", "Other graphics, and back", Use::Press),
-    (Action::RelationColours, "relation_colours", "Colours of friends and enemies", Use::Press),
+    (Action::RelationColours, "relation_colours", "Friend and enemy colours", Use::Press),
     (Action::Chains, "chains", "Production chains", Use::Press),
     (Action::Messages, "messages", "Messages", Use::Press),
     (Action::LastMessage, "last_message", "Go to the last message", Use::Press),
