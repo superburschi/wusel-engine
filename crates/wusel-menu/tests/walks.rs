@@ -4099,6 +4099,19 @@ fn every_way_to_a_report_asks_first() {
     assert_eq!(d.asked(|o| *o == Out::AskReport), 1);
 }
 
+/// The first page says once what the pictures are drawn with instead, and leads to the option.
+#[test]
+fn a_start_without_a_picture() {
+    let mut d = desk(sample::full());
+    d.menu.world.drawn_with = Some("OpenGL".into());
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.3);
+    assert!(d.reads("drawn with OpenGL"), "{:?}", d.texts());
+    d.click("drawn-with");
+    d.wait(0.3);
+    assert_eq!((d.menu.page(), d.menu.world.drawn_with.is_none()), ("options", true));
+}
+
 /// Every part can be taken away by itself and all of them with one tick, and what somebody chose
 /// is remembered for problems and ideas.
 #[test]

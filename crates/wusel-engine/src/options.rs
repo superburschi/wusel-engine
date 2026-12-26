@@ -69,6 +69,7 @@ pub fn offered(o: &Opt) -> bool {
         "hd_graphics" | "hd_ground" | "hd_memory" => crate::hd::folder().is_some(),
         "graphics_packs" => crate::home::sources::has_packs(),
         "sound_output" => crate::outputs::offered(),
+        "graphics" => choices(o) > 1,
         "ground_set" => crate::landscape::sets_to_choose(),
         "look_tribes" => wusel_match::files::folder(GameId::S3).is_some(),
         // what the own menu of a game is like
@@ -88,6 +89,7 @@ pub fn offered(o: &Opt) -> bool {
 pub fn choices(o: &Opt) -> usize {
     match (o.kind, o.key) {
         (Kind::Choice(_), "pointer") if crate::hd::folder().is_none() => 3,
+        (Kind::Choice(_), "graphics") => crate::interface::choices(),
         (Kind::Choice(words), "screen") => words.len().min(1 + crate::desk_window::sizes().len()),
         (Kind::Choice(words), _) => words.len(),
         _ => 0,
@@ -112,6 +114,7 @@ pub fn label(o: &Opt, v: i32) -> String {
             let size = crate::desk_window::sizes().get(v as usize - 1).map(|(w, h)| format!(" ({w} × {h})"));
             tr!(words[v as usize].1) + &size.unwrap_or_default()
         }
+        Kind::Choice(_) if o.key == "graphics" && v == 0 => crate::interface::by_itself(),
         Kind::Choice(words) => tr!(words[v as usize].1),
         Kind::Volume => format!("{} %", v * 10),
         Kind::Listed if o.key == "sound_output" => crate::outputs::names().into_iter().nth(v as usize).unwrap_or_default(),
@@ -777,6 +780,7 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
         "work_volume" => (a.work as i32 + 5) / 10,
         "own_music" => a.user_mp3 as i32,
         "sound_output" => crate::outputs::value(s),
+        "graphics" => crate::interface::value(s),
         "controller" => s.controller as i32,
         "auto_updates" => s.auto_updates as i32,
         "desktop_entry" => crate::desktop::is_on() as i32,
@@ -801,6 +805,7 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
         "work_volume" => s.work = Some((v * 10) as u8),
         "own_music" => s.user_mp3 = Some(on),
         "sound_output" => crate::outputs::choose(v, s),
+        "graphics" => crate::interface::choose(v, s),
         "controller" => s.controller = on,
         "auto_updates" => s.auto_updates = on,
         "desktop_entry" => crate::desktop::set(on),

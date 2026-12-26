@@ -573,5 +573,6 @@
  "Friend and foe at a glance: with Shift+F8 or the option “Colours of friends and enemies” you are blue, allies green and enemies red, or every side has a colour of its own. In all games, on the land and on the small map.": "敌友一目了然：按 Shift+F8 或使用选项“敌友颜色”，你显示为蓝色，盟友为绿色，敌人为红色，或每个阵营各用一种颜色。适用于所有游戏的地面和小地图。",
  "New options for the window: which screen the game is on, keep the pointer in the window during a match, and pause while you are in another window.": "新的窗口选项：游戏显示在哪个屏幕、对局中将指针限制在窗口内，以及切换到其他窗口时暂停。",
  "Windows and macOS: choose the device you hear the games with (“Sound output”). One you have chosen stays chosen while it is unplugged.": "Windows 和 macOS：可选择用哪个设备听游戏的声音（“声音输出设备”）。所选设备即使拔下也保持选中。",
- "For people who mix up colours: “Help with colours” changes the whole picture so that red and green, or blue and yellow, can be told apart.": "为容易混淆颜色的人准备：“颜色辅助”会改变整个画面，让红色与绿色、或蓝色与黄色能够分辨。"
+ "For people who mix up colours: “Help with colours” changes the whole picture so that red and green, or blue and yellow, can be told apart.": "为容易混淆颜色的人准备：“颜色辅助”会改变整个画面，让红色与绿色、或蓝色与黄色能够分辨。",
+ "If a start hangs before the first picture, the next one draws with another graphics interface by itself and says so. You can also choose it: Vulkan, OpenGL or Direct3D 12. Computers without Vulkan can play now, with OpenGL.": "如果启动在第一幅画面之前卡住，下次启动会自动换用另一种图形接口并告诉你。也可以自行选择：Vulkan、OpenGL 或 Direct3D 12。没有 Vulkan 的电脑现在可以用 OpenGL 游玩。"
 }

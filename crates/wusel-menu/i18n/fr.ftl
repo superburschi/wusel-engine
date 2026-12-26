@@ -1633,3 +1633,5 @@ page-report-again = Revenir au texte
 page-report-done = Terminé
 page-report-crashed = Le jeu s’est arrêté tout seul la dernière fois. En parler ?
 page-report-crashed-help = Raconte ce que tu faisais juste avant. Le journal et la partie de ce moment peuvent être joints.
+page-drawn-with = Les images sont maintenant dessinées avec { $name }
+page-drawn-with-help = Le dernier démarrage n'est pas arrivé jusqu'à la première image. Si c'est lent ou mal affiché, choisis autre chose dans les options.

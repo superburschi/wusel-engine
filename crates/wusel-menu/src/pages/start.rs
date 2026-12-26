@@ -103,6 +103,10 @@ impl Menu {
         if w.report.crashed {
             return Some(Item { help: self.t("report-crashed-help").into(), ..named(self.small("report", "report", Some(Sign::Flag)), &self.t("report-crashed")) });
         }
+        if let Some(with) = &w.drawn_with {
+            let text = self.tw("drawn-with", &[("name", with)]);
+            return Some(Item { help: self.t("drawn-with-help").into(), ..named(self.small("drawn-with", "options", Some(Sign::Gear)), &text) });
+        }
         let text = match &w.update {
             Update::Ready(v) if w.is_new() => self.tw("news-update", &[("version", v)]),
             Update::Closed(v) => self.tw("news-there", &[("version", v)]),
@@ -158,6 +162,11 @@ impl Menu {
             "continue" => self.out_alone(ui, Out::Continue),
             "extra" => self.out(Out::Extra),
             "report" => self.out(Out::AskReport),
+            "drawn-with" => {
+                self.world.drawn_with = None;
+                let name = self.theirs("opt-graphics");
+                self.open_option(ui, &name);
+            }
             "intro" => {
                 if let Some(g) = self.world.only {
                     self.out(Out::Intro(g));

@@ -1632,3 +1632,5 @@ page-report-again = Zurück zum Text
 page-report-done = Fertig
 page-report-crashed = Das Spiel ist letztes Mal von selbst zu Ende gegangen. Erzählen?
 page-report-crashed-help = Erzähl, was du kurz davor getan hast. Das Protokoll und die Partie von damals können mit.
+page-drawn-with = Die Bilder werden jetzt mit { $name } gezeichnet
+page-drawn-with-help = Der letzte Start kam nicht bis zum ersten Bild. Ist es so langsam oder sieht etwas falsch aus, wähle in den Einstellungen etwas anderes.

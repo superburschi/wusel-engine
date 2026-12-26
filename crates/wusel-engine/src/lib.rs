@@ -62,6 +62,7 @@ pub mod notice;
 pub mod options;
 mod outputs;
 mod eyes;
+mod interface;
 pub mod outside;
 pub mod remembered;
 pub mod rooms;
@@ -973,6 +974,7 @@ pub struct Running {
     /// The last picture taken from it was not shown (yet), see [`next_frame`].
     unshown: bool,
     filter: eyes::Filter,
+    started: interface::Begun,
     pub config: wgpu::SurfaceConfiguration,
     pub gpu: Gpu,
     pub format: wgpu::TextureFormat,
@@ -1189,9 +1191,7 @@ impl App {
             let middle = |all: u32, own: u32, part: i32| (all as i32 - own as i32).max(0) / part;
             window.set_outer_position(winit::dpi::PhysicalPosition::new(at.x + middle(all.width, own.width, 2), at.y + middle(all.height, own.height, 3)));
         }
-        let instance = Gpu::instance(Some(Box::new(el.owned_display_handle())));
-        let surface = instance.create_surface(window.clone())?;
-        let gpu = Gpu::new(Some(&surface), instance)?;
+        let (surface, gpu, started) = interface::open(&window, el)?;
         crash::set_adapter(&gpu.name);
         let caps = surface.get_capabilities(&gpu.adapter);
         let format = caps
@@ -1265,6 +1265,7 @@ impl App {
             surface: Some(surface),
             unshown: false,
             filter: Default::default(),
+            started,
             config,
             gpu,
             format,
@@ -1849,6 +1850,8 @@ impl ApplicationHandler for App {
     /// is saved and paused, sound is muted; `resumed` undoes it.
     fn suspended(&mut self, _el: &ActiveEventLoop) {
         let Some(r) = self.run.as_mut() else { return };
+        // (it may be ended there without a word)
+        r.started.over();
         r.surface = None;
         if let Some(h) = r.home.as_mut() {
             h.mute(true);
@@ -2535,6 +2538,7 @@ fn next_frame(r: &mut Running) -> Option<eyes::Frame> {
 fn show(r: &mut Running, frame: eyes::Frame) {
     paint_pointer(r, &frame.view);
     frame.present(r);
+    r.started.seen();
     r.unshown = false;
 }
 

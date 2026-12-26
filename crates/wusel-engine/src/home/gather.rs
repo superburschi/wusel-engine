@@ -194,8 +194,8 @@ pub fn options() -> Vec<Opt> {
         games: o.games.iter().filter_map(|g| game_of(tag_of(*g))).collect(),
         kind: match o.kind {
             Kind::Switch => OptKind::Switch,
-            // (which of them it is tells its size)
-            Kind::Choice(words) if o.key == "screen" => {
+            // (which of them it is tells its size, or what it is now)
+            Kind::Choice(words) if ["screen", "graphics"].contains(&o.key) => {
                 let named = |(v, w): (usize, &wusel_options::Word)| Named::is(w.0, &options::label(o, v as i32));
                 OptKind::Choice(words[..options::choices(o)].iter().enumerate().map(named).collect())
             }
@@ -214,7 +214,7 @@ pub fn options() -> Vec<Opt> {
         value: shown(o, options::value(o.key)),
         rule: o.scope == Scope::Rule,
         lobby: o.scope == Scope::Rule,
-        restart: false,
+        restart: o.key == "graphics",
         off: (locked && o.scope == Scope::Rule).then(|| tr!("opt-host-rules")),
         lacks: lacks(o),
         peoples: peoples(o),

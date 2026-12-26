@@ -482,6 +482,7 @@ impl Home {
                 modes_folder: Some(gather::modes_folder()),
                 recent: bench::recent(),
                 extra: crate::platform::get().main_button(),
+                drawn_with: crate::interface::instead().map(Into::into),
                 plans: remembered::plans(),
                 ..settings.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
             }

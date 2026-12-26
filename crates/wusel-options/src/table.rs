@@ -143,6 +143,16 @@ pub const OPTIONS: &[Opt] = &[
     global("menu_size", Kind::Choice(&[("small", "opt-size-small"), ("normal", "opt-size-normal"), ("large", "opt-size-large"), ("largest", "opt-size-largest")])),
     // … and the whole picture for those who mix up some colours
     global("colour_filter", Kind::Choice(&[("off", "sp-off"), ("red-green", "opt-colour-filter-red-green"), ("blue-yellow", "opt-colour-filter-blue-yellow")])),
+    // what the system draws with (which there are: see the engine)
+    global(
+        "graphics",
+        Kind::Choice(&[
+            ("system", "opt-graphics-system"),
+            ("vulkan", "opt-graphics-vulkan"),
+            ("gl", "opt-graphics-gl"),
+            ("dx12", "opt-graphics-dx12"),
+        ]),
+    ),
     global("fx_volume", Kind::Volume),
     global("music_volume", Kind::Volume),
     global("work_volume", Kind::Volume),

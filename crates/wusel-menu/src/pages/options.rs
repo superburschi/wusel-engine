@@ -362,6 +362,12 @@ impl Menu {
         self.open(ui, "options");
     }
 
+    /// The one with this name, as if somebody had looked for it.
+    pub(crate) fn open_option(&mut self, ui: &mut Ui, name: &str) {
+        self.at.options = Options { text: name.into(), ..Options::default() };
+        self.open(ui, "options");
+    }
+
     /// Whoever comes back begins with the few again, not with what was looked for.
     pub(crate) fn left_options(&mut self) {
         let group = std::mem::take(&mut self.at.options.group);

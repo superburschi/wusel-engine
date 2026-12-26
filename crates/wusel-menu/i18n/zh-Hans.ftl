@@ -1624,3 +1624,5 @@ page-report-again = 返回文字
 page-report-done = 完成
 page-report-crashed = 上次游戏自行退出了。告诉我们？
 page-report-crashed-help = 告诉我们你之前在做什么。当时的日志和对局可以一并附上。
+page-drawn-with = 现在使用 { $name } 绘制画面
+page-drawn-with-help = 上次启动没有显示出第一幅画面。如果现在很慢或显示不正常，请在选项中选择另一个。

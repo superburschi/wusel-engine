@@ -158,6 +158,8 @@ pub struct World {
     pub edition: Option<Edition>,
     /// A button of the platform on the start page: name and help.
     pub extra: Option<(String, String)>,
+    /// The last start got no picture: what everything is drawn with now.
+    pub drawn_with: Option<String>,
 
     pub loading: Loading,
     pub result: Option<Outcome>,

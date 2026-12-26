@@ -28,6 +28,10 @@ pub struct Settings {
     pub user_mp3: Option<bool>,
     /// The device to hear with; `None`: as the system says.
     pub sound_output: Option<wusel_sound::device::Output>,
+    /// The interface to draw with (a word of the option `graphics`); empty: as the system says.
+    pub graphics: String,
+    /// Those with which a start got nowhere, see `interface`.
+    pub graphics_failed: Vec<String>,
     pub ext_tips: bool,
     /// "Show messages" (PopupAllMsgs): new messages pop the window open.
     pub show_messages: bool,
@@ -111,6 +115,8 @@ impl Default for Settings {
             work: None,
             user_mp3: None,
             sound_output: None,
+            graphics: String::new(),
+            graphics_failed: Vec::new(),
             ext_tips: true,
             show_messages: true,
             border_scroll: false,
@@ -288,6 +294,8 @@ impl Settings {
                 "music_volume" => s.music = num.map(|n| n.clamp(0, 100) as u8),
                 "work_volume" => s.work = num.map(|n| n.clamp(0, 100) as u8),
                 "user_mp3" => s.user_mp3 = flag,
+                "graphics" => s.graphics = v.into(),
+                "graphics_failed" => s.graphics_failed = v.split_whitespace().map(Into::into).collect(),
                 "sound_output" => s.sound_output = Some(wusel_sound::device::Output { id: v.into(), name: v.into() }),
                 "sound_output_name" => {
                     if let Some(o) = &mut s.sound_output {
@@ -376,6 +384,12 @@ impl Settings {
             kv("user_mp3", (v as u8).to_string());
         }
         // (the name after it: read in this order)
+        if !self.graphics.is_empty() {
+            kv("graphics", self.graphics.clone());
+        }
+        if !self.graphics_failed.is_empty() {
+            kv("graphics_failed", self.graphics_failed.join(" "));
+        }
         if let Some(o) = &self.sound_output {
             kv("sound_output", o.id.clone());
             kv("sound_output_name", o.name.clone());
@@ -754,6 +768,8 @@ mod tests {
             work: Some(70),
             user_mp3: Some(true),
             sound_output: Some(wusel_sound::device::Output { id: "wasapi:{0.0.0}.{a=b}".into(), name: "Headphones (USB)".into() }),
+            graphics: "gl".into(),
+            graphics_failed: vec!["first".into(), "vulkan".into()],
             ext_tips: false,
             show_messages: true,
             border_scroll: true,
