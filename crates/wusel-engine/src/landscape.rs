@@ -462,7 +462,7 @@ fn take_changes(
     per_row: u32,
     cells: impl Iterator<Item = usize>,
     tile: &mut impl FnMut(usize) -> Tile,
-    dirty: [&mut [bool]; 2],
+    mut dirty: [&mut [bool]; 2],
 ) {
     let w = land.w;
     let key = |t: &Tile| [t.height, t.terrain, t.sub, t.flags];

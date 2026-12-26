@@ -375,8 +375,8 @@ mod tests {
     const SIZE: (u32, u32) = (960, 540);
 
     /// A view of the whole land, without fog.
-    fn scene(gpu: &Gpu, game: Game, ground: u32, zoom: f32) -> Scene {
-        let mut s = Scene::new(gpu, FORMAT, Session::local(game.into(), 1), ground, None, zoom).unwrap();
+    fn scene(gpu: &Gpu, game: Game, zoom: f32) -> Scene {
+        let mut s = Scene::new(gpu, FORMAT, Session::local(game.into(), 1), 2, None, zoom).unwrap();
         s.watch_only();
         s.never_far = false;
         let w = &s.session.game().world;
@@ -421,10 +421,9 @@ mod tests {
             return;
         };
         let game = Game::from_map(&map, std::sync::Arc::new(rules)).unwrap();
-        let ground = map.texture_set().into();
         // only the trees, then the ground too
         for zoom in [0.19, 0.09] {
-            let mut far = scene(&gpu, game.clone(), ground, zoom);
+            let mut far = scene(&gpu, game.clone(), zoom);
             let first = picture(&gpu, &mut far);
             far.never_far = true;
             far.forget();
@@ -454,7 +453,7 @@ mod tests {
             (0..9).for_each(|_| _ = picture(&gpu, &mut far));
             let now = picture(&gpu, &mut far);
             assert!(now != first);
-            let new = picture(&gpu, &mut scene(&gpu, later, ground, zoom));
+            let new = picture(&gpu, &mut scene(&gpu, later, zoom));
             let other = now.iter().zip(&new).filter(|(a, b)| a != b).count();
             assert_eq!(other, 0, "{zoom}: other than as new");
         }

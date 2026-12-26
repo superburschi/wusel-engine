@@ -169,7 +169,7 @@ impl Dry {
             self.count = (0..now.len().div_ceil(wide)).step_by(4).flat_map(row).filter(|&i| !ground::is_water(now[i])).count();
             self.width = width;
         } else {
-            for (i, was, is) in self.ground.differences(now).filter(|d| counts(d.0)) {
+            for (_, was, is) in self.ground.differences(now).filter(|d| counts(d.0)) {
                 self.count += usize::from(!ground::is_water(*is));
                 self.count -= usize::from(!ground::is_water(*was));
             }
