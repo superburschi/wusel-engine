@@ -49,7 +49,7 @@
 //! | Settlers II, edge of the view | everything that is drawn is equally loud | the same, but fades within 48 pixels outside of the view |
 //! | Settlers II, left and right | mono | mono; stereo as an option |
 //! | Settlers II, equal sounds | three at a time | the same; those that begin in the same frame are one |
-//! | Settlers II, music | Return to the Roots plays lists the player makes | the tracks of the CD if there is one, else the 14 pieces, one after the other |
+//! | Settlers II, music | Return to the Roots plays lists the player makes | the tracks of the CD if there is one, else recordings in the folder, else the 14 pieces, one after the other |
 //! | Settlers III, left and right | JSettlers mixes them up in the middle half of the screen | the right way round, and softer |
 //! | Settlers III, speed | JSettlers plays at 20500 Hz | at the rate in the file (22050 Hz) |
 //! | Settlers III, landscape | JSettlers looks at points of the map | chance decides by what the view contains ([`ear::Nature`]) |

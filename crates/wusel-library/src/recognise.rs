@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What somebody has handed over, told by the files in it: a whole game,
-//! graphics that stand in for those of a game, maps, or an add-on. The name of
+//! graphics or music that stand in for those of a game, maps, or an add-on. The name of
 //! the file or folder says nothing here.
 
 use crate::facts::game_name;
@@ -39,6 +39,8 @@ pub enum What {
     /// A whole game with its files.
     Game(GameId),
     Graphics(Graphics),
+    /// Recordings for The Settlers II: the image of its CD, or files in a folder.
+    Music,
     /// Maps of any game, also a campaign.
     Maps,
     /// An add-on for Widelands without maps, which we cannot use yet.
@@ -121,6 +123,23 @@ pub fn look<S: AsRef<str>>(files: &[S]) -> Option<Seen> {
     if low.iter().any(|f| f.ends_with(".wad/addon") || f == "addon") {
         return seen(What::AddOn, "");
     }
+    let place = |f: &String| f.rfind('/').map_or(0, |i| i + 1);
+    let mut sheets = low.iter().filter(|f| is_sheet(f));
+    let image = |at: &str| low.iter().any(|f| f.starts_with(at) && place(f) == at.len() && is_image(f));
+    if let Some(at) = sheets.find_map(|f| Some(&f[..place(f)]).filter(|at| image(at))) {
+        return seen(What::Music, &own(at));
+    }
+    // the folder with the most of them; of equal ones the first
+    let mut discs: Vec<(usize, &str)> = Vec::new();
+    for at in low.iter().filter(|f| has_ending(f, &RECORDINGS)).map(|f| &f[..place(f)]) {
+        match discs.iter_mut().find(|d| d.1 == at) {
+            Some(d) => d.0 += 1,
+            None => discs.push((1, at)),
+        }
+    }
+    if let Some((_, at)) = discs.into_iter().rev().max_by_key(|d| d.0) {
+        return seen(What::Music, &own(at));
+    }
     if low.iter().any(|f| has_ending(f, &["zip", "7z"])) {
         return seen(What::Archives, "");
     }
@@ -135,6 +154,28 @@ pub fn is_s3_graphics(name: &str) -> bool {
 /// `tex5.lbm`; lower case.
 pub fn is_ground(name: &str) -> bool {
     matches!(name, "tex5.lbm" | "tex6.lbm" | "tex7.lbm")
+}
+
+/// What `wusel_sound` can play from a file.
+const RECORDINGS: [&str; 2] = ["mp3", "ogg"];
+
+/// Says where the tracks of a CD are in its image; lower case or not.
+pub fn is_sheet(name: &str) -> bool {
+    has_ending(name, &["ins", "cue"])
+}
+
+fn is_image(name: &str) -> bool {
+    has_ending(name, &["gog", "bin", "img"])
+}
+
+/// One of the files of a CD.
+pub fn is_disc(name: &str) -> bool {
+    is_sheet(name) || is_image(name)
+}
+
+/// A file of music, or of a CD with music.
+pub fn is_music(name: &str) -> bool {
+    is_disc(name) || has_ending(name, &RECORDINGS)
 }
 
 /// More files than this are not looked at: it is somebody's whole disk.
@@ -193,7 +234,12 @@ mod tests {
         assert_eq!(of(&["X.wad/addon", "X.wad/a.wmf"]), Some((What::Maps, "".into())));
         assert_eq!(of(&["X.wad/addon", "X.wad/tribes/x.lua"]), Some((What::AddOn, "".into())));
         assert_eq!(of(&["1.zip", "2.7z"]), Some((What::Archives, "".into())));
-        for nothing in [&["paks/readme.txt"][..], &["holiday.jpg", "letter.odt"], &[], &["mygfx/siedler3_xx.dat"], &["xtex5.lbm"]] {
+        let music = |at: &str| Some((What::Music, at.to_string()));
+        assert_eq!(of(&["SETTLERS2.gog", "SETTLERS2.ins"]), music(""));
+        assert_eq!(of(&["Discs/S2/CD.cue", "Discs/S2/cd.BIN", "Discs/a.mp3"]), music("Discs/S2/"));
+        assert_eq!(of(&["cover.jpg", "Rip/02.mp3", "Rip/03.MP3", "x/1.ogg"]), music("Rip/"));
+        assert_eq!(of(&["a/b.map", "a/1.mp3"]), Some((What::Maps, "".into())));
+        for nothing in [&["cd.cue", "other/cd.bin"][..], &["SETTLERS2.gog"], &["paks/readme.txt"], &["holiday.jpg", "letter.odt"], &[], &["mygfx/siedler3_xx.dat"], &["xtex5.lbm"]] {
             assert_eq!(of(nothing), None, "{nothing:?}");
         }
     }

@@ -5,7 +5,7 @@
 //! finds out; here are the words for it.
 
 use super::{Home, gather, library::why};
-use crate::{hd, options, paths, settings};
+use crate::{hd, options, paths, records, settings};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -53,6 +53,7 @@ fn progress_in(path: &Path) -> Option<Progress> {
 fn group(k: Sort) -> Group {
     match k {
         Sort::Pictures => Group::Pictures,
+        Sort::Sounds => Group::Sounds,
         Sort::Maps => Group::Maps,
         Sort::Campaign => Group::Campaigns,
         Sort::AddOns => Group::AddOns,
@@ -171,7 +172,7 @@ pub(super) fn origins(library: &Library, maps: &[MapEntry]) -> HashMap<PathBuf, 
     let holdings = library.holdings();
     for i in library.installed().iter() {
         let holding = holdings.iter().find(|h| h.id == i.entry.id);
-        let Some(h) = holding.filter(|h| h.kind != Sort::Pictures && !is_game(h)) else { continue };
+        let Some(h) = holding.filter(|h| !matches!(h.kind, Sort::Pictures | Sort::Sounds) && !is_game(h)) else { continue };
         let source = if known::find(&h.source).is_some() { h.source.clone() } else { own_id(&h.id) };
         let licence = Some(i.entry.licence.clone()).filter(|l| !l.is_empty() && l != "not-stated");
         let origin = Arc::new(Origin { source, people: i.entry.authors.clone(), licence });
@@ -277,6 +278,7 @@ static PACKS: Mutex<[Option<PathBuf>; 2]> = Mutex::new([None, None]);
 fn know_packs(library: &Library) {
     let first = |g| library.graphics(g).into_iter().next();
     *PACKS.lock().unwrap_or_else(PoisonError::into_inner) = [first(Graphics::Ground), first(Graphics::S3)];
+    records::use_own(library.music(GameId::S2));
     hd::use_folders(library.graphics(Graphics::Hd), library.is_on(HD));
 }
 
@@ -329,6 +331,7 @@ fn in_words(what: What, source: Option<&str>) -> (String, &'static str) {
     match what {
         What::Game(g) => (tr!("found-game", game = game(g).as_str()), tag(g)),
         What::Graphics(g) => (tr!("found-graphics", game = game(g.game()).as_str()), tag(g.game())),
+        What::Music => (tr!("found-music", game = game(GameId::S2).as_str()), "s2"),
         What::Maps if campaign => (tr!("found-campaign"), known_tag(source)),
         What::Maps => (tr!("found-maps"), known_tag(source)),
         What::Archives => (tr!("found-archives"), known_tag(source)),
@@ -492,6 +495,8 @@ impl Home {
     /// What the page shows of the library, made anew.
     pub(super) fn shelf_changed(&mut self) {
         know_packs(&self.shelf.library);
+        // (the menu may have other music now)
+        self.sound_like_the_look();
         let w = &mut self.menu.world;
         w.sources = sources(&self.shelf.library, &w.library);
         // (what somebody has made or found is named by nobody)
@@ -536,6 +541,7 @@ fn told(name: &str, got: &Got) -> String {
     let mut text = match got.what {
         What::Game(g) => tr!("hand-game", game = crate::tr::text(&format!("page-game-{}", tag(g))).as_str()),
         What::Graphics(_) => tr!("hand-graphics", name = name),
+        What::Music => tr!("hand-music", name = name),
         _ if campaign => tr!("hand-campaign", name = name, n = maps),
         _ if maps == 1 => tr!("hand-map", name = name),
         _ => tr!("hand-maps", name = name, n = maps),

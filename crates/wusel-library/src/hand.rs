@@ -107,6 +107,11 @@ impl Hand<'_> {
                 let files = vec![copy_one(path, &name, work.path(), low, Limits::MAPS)?];
                 self.data(parcel, work, files)
             }
+            // (people choose one of the two files of a CD, and it needs both)
+            FileKind::Other if recognise::is_disc(&name) => {
+                let folder = path.parent().filter(|f| !f.as_os_str().is_empty()).ok_or(Error::Unknown)?;
+                self.disc(order, folder)
+            }
             FileKind::Other if !has_ending(&name, &ENDINGS) => Err(Error::Unknown),
             _ => {
                 let work = self.folders.work(Kind::Map)?;
@@ -127,7 +132,8 @@ impl Hand<'_> {
         let fits = |k: &&Known| match seen.what {
             What::Graphics(_) => k.kind == Sort::Pictures && game.is_none_or(|g| k.games.iter().any(|x| x == g)),
             What::Game(_) => false,
-            _ => k.kind != Sort::Pictures,
+            What::Music => k.kind == Sort::Sounds,
+            _ => !matches!(k.kind, Sort::Pictures | Sort::Sounds),
         };
         let from = order.source.as_deref().and_then(known::find).filter(fits);
         let source = from.or_else(|| known::recognise(&name, Some(&hash), inside.iter().map(AsRef::as_ref)).filter(fits));
@@ -148,7 +154,7 @@ impl Hand<'_> {
                 self.open_inner(&work, &mut files)?;
                 self.maps(parcel, work, files)
             }
-            What::Game(_) | What::Graphics(_) => {
+            What::Game(_) | What::Graphics(_) | What::Music => {
                 let work = self.folders.work(Kind::Data)?;
                 let first = names.iter().find(|n| is_picture(n)).map_or("", |n| store::before(n));
                 let pick = |f: &str| wanted(&parcel.seen, first, f);
@@ -158,18 +164,40 @@ impl Hand<'_> {
         }
     }
 
-    fn folder(&self, order: &Order, name: String) -> Result<Got> {
-        let folder = order.path.canonicalize()?;
-        for own in [&self.folders.maps, &self.folders.data] {
-            if own.canonicalize().is_ok_and(|own| folder.starts_with(own)) {
-                return Err(Error::AlreadyHere);
-            }
+    /// The folder with the image of a CD. What else is in it, such as all of somebody's
+    /// downloads, is no matter; if it is the game, it is the game.
+    fn disc(&self, order: &Order, folder: &Path) -> Result<Got> {
+        self.is_not_ours(folder)?;
+        let order = Order { path: folder.to_path_buf(), ..order.clone() };
+        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if let Some(Seen { what: What::Game(_), at }) = recognise::look(&files_in(folder, &[]))
+            && at.is_empty()
+        {
+            return self.folder(&order, name);
         }
+        let beside: Vec<String> = store::entries(folder).iter().filter_map(|p| p.file_name()?.to_str().map(String::from)).filter(|n| recognise::is_disc(n)).collect();
+        let seen = recognise::look(&beside).ok_or(Error::Unknown)?;
+        self.folder_of(&order, name, beside, seen)
+    }
+
+    fn folder(&self, order: &Order, name: String) -> Result<Got> {
+        self.is_not_ours(&order.path)?;
+        let names = files_in(&order.path, &[]);
+        let seen = recognise::look(&names).ok_or(Error::Unknown)?;
+        self.folder_of(order, name, names, seen)
+    }
+
+    fn is_not_ours(&self, folder: &Path) -> Result<()> {
+        let folder = folder.canonicalize()?;
+        let ours = [&self.folders.maps, &self.folders.data].into_iter().any(|own| own.canonicalize().is_ok_and(|own| folder.starts_with(own)));
+        if ours { Err(Error::AlreadyHere) } else { Ok(()) }
+    }
+
+    /// `names`: the files in it that count.
+    fn folder_of(&self, order: &Order, name: String, names: Vec<String>, seen: Seen) -> Result<Got> {
         // (the path as the player gave it: Windows' other form of it does not
         // please everybody)
         let folder = &order.path;
-        let names = files_in(folder, &[]);
-        let seen = recognise::look(&names).ok_or(Error::Unknown)?;
         let place = facts::hex(&<sha2::Sha256 as sha2::Digest>::digest(folder.to_string_lossy().as_bytes()));
         let parcel = self.parcel(order, name, place, &names, seen);
         let source = parcel.source.map(|k| k.id.clone());
@@ -196,7 +224,12 @@ impl Hand<'_> {
                 let watched = watched(kept::GRAPHICS, game_name(g.game()), at.clone());
                 Ok(Got { folder: Some(at), watched: Some(watched), ..got(parcel.seen.what, 0) })
             }
-            What::Graphics(_) => {
+            What::Music if !order.copy => {
+                let at = folder.join(&parcel.seen.at);
+                let watched = watched(kept::MUSIC, game_name(GameId::S2), at.clone());
+                Ok(Got { folder: Some(at), watched: Some(watched), ..got(What::Music, 0) })
+            }
+            What::Graphics(_) | What::Music => {
                 let first = names.iter().find(|n| is_picture(n)).map_or("", |n| store::before(n));
                 let (work, files) = copy(&|f| wanted(&parcel.seen, first, f), Kind::Data, Limits::LARGE)?;
                 self.data(parcel, work, files)
@@ -332,6 +365,7 @@ impl Hand<'_> {
         let (game, what) = match parcel.seen.what {
             What::Game(g) => (g, "game"),
             What::Graphics(g) => (g.game(), "graphics"),
+            What::Music => (GameId::S2, kept::MUSIC),
             _ => return Err(Error::Unknown),
         };
         if files.is_empty() {
@@ -415,6 +449,10 @@ fn wanted(seen: &Seen, first: &str, path: &str) -> Option<String> {
     match seen.what {
         What::Graphics(Graphics::Ground | Graphics::S3) => {
             (is_picture(path) && store::before(path) == first).then(|| path[first.len()..].to_ascii_lowercase())
+        }
+        What::Music => {
+            let at = store::before(path);
+            (at.eq_ignore_ascii_case(&seen.at) && recognise::is_music(path)).then(|| path[at.len()..].to_string())
         }
         _ => {
             // the same folder may be written in two ways
@@ -612,6 +650,15 @@ fn game_id(name: &str) -> Option<GameId> {
     facts::game_of(name)
 }
 
+/// (somebody's songs are not the music of a game: only a CD says of itself what it is)
+fn worth_showing(what: What, names: &[String], known: bool) -> bool {
+    match what {
+        What::Archives => known,
+        What::Music => known || names.iter().any(|n| recognise::is_sheet(n)),
+        _ => true,
+    }
+}
+
 /// What in a folder of downloads could be for us: only names and the lists in
 /// archives are read. The newest first.
 pub fn candidates(folder: &Path, stop: &crate::download::Stop) -> Vec<Candidate> {
@@ -629,9 +676,8 @@ pub fn candidates(folder: &Path, stop: &crate::download::Stop) -> Vec<Candidate>
         if meta.is_dir() {
             let names = files_in(&path, &[]);
             let seen = recognise::look(&names)?;
-            // (a folder of any archives is somebody's own business)
             let source = known::recognise(&name, None, names.iter().map(String::as_str));
-            return (seen.what != What::Archives || source.is_some()).then(|| candidate(seen.what, source, 0)).flatten();
+            return worth_showing(seen.what, &names, source.is_some()).then(|| candidate(seen.what, source, 0)).flatten();
         }
         let low = name.to_ascii_lowercase();
         // (of the programs only those whose files can be read, such as GOG's setups)
@@ -639,7 +685,7 @@ pub fn candidates(folder: &Path, stop: &crate::download::Stop) -> Vec<Candidate>
             let names: Vec<String> = unpack::list(&path, Limits::LARGE).ok()?.into_iter().map(|f| f.name).collect();
             let seen = recognise::look(&names)?;
             let source = known::recognise(&name, None, names.iter().map(String::as_str));
-            return (seen.what != What::Archives || source.is_some()).then(|| candidate(seen.what, source, meta.len())).flatten();
+            return worth_showing(seen.what, &names, source.is_some()).then(|| candidate(seen.what, source, meta.len())).flatten();
         }
         let map = if has_ending(&low, &MAP_ENDINGS) { facts::glance(&path).ok() } else { None };
         let what = if map.is_some() { What::Maps } else { recognise::look(&[&low]).filter(|_| is_picture(&low))?.what };

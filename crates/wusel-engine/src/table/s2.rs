@@ -12,6 +12,7 @@ use crate::options::{
     self as choices, has_touch_buttons, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value,
 };
 use crate::pulse::Pulse;
+use crate::records;
 use crate::session::Hearers;
 use crate::signals::{may_sound, of_action};
 use crate::savegame::{self, Head};
@@ -194,8 +195,8 @@ impl Screen {
             stereo: on("stereo_effects"),
             ..Default::default()
         };
-        if speaker.settings() != levels {
-            speaker.set_settings(levels);
+        if let Some(tracks) = records::adjust(speaker, self.game, heard(self.game), records::levels(levels)) {
+            self.table.client().tracks = tracks;
         }
         let old = self.table.client().sound;
         let volume = |new: u8, old: u8| if new > 0 { new } else { old.max(10) };
@@ -391,7 +392,7 @@ impl Table for Screen {
             speaker.open(game, &folder);
             speaker.load(game);
             // (another copy may have the CD)
-            self.table.client().tracks = crate::records::give(&mut speaker, self.game, game, &folder);
+            self.table.client().tracks = records::give(&mut speaker, self.game, game, &folder);
         }
         self.speaker = Some(speaker);
         self.levels();

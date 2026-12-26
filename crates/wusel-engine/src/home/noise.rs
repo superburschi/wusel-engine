@@ -6,7 +6,7 @@
 use super::look::Which;
 use crate::{audio, options, records, settings};
 use std::path::{Path, PathBuf};
-use wusel_match::{GameId, files, lends};
+use wusel_match::{GameId, files};
 use wusel_sound::{
     Game, Notice,
     speaker::{Settings as Levels, Speaker},
@@ -16,8 +16,10 @@ use wusel_sound::{
 pub(super) struct Noise {
     game: GameId,
     folder: PathBuf,
-    /// The copy that has the music.
+    /// Where the music is.
     music: Option<PathBuf>,
+    /// Of the options that say which music it is.
+    options: u32,
     from: Source,
 }
 
@@ -52,12 +54,12 @@ impl Noise {
             GameId::S1 => other(game, Game::S1, &folder),
             GameId::Wl => widelands(&folder),
         };
-        Some(Noise { game, folder, music: lends::music(game), from })
+        Some(Noise { game, folder, music: records::place(game), options: options::version(), from })
     }
 
     /// It is what this look sounds like.
     pub fn fits(&self, which: Which) -> bool {
-        self.game == heard(which) && files::folder(self.game).as_ref() == Some(&self.folder) && lends::music(self.game) == self.music
+        self.game == heard(which) && files::folder(self.game).as_ref() == Some(&self.folder) && records::place(self.game) == self.music
     }
 
     pub fn click(&mut self) {
@@ -70,6 +72,10 @@ impl Noise {
 
     /// Once per frame.
     pub fn keep_up(&mut self) {
+        let now = options::version();
+        if std::mem::replace(&mut self.options, now) != now {
+            self.set_levels();
+        }
         match &mut self.from {
             Source::Four(a) => a.keep_up(),
             Source::Other(s, _) => s.update(&[], &[]),
@@ -89,7 +95,7 @@ impl Noise {
     pub fn set_levels(&mut self) {
         match &mut self.from {
             Source::Four(a) => a.set_settings(settings::get().audio(a.settings)),
-            Source::Other(s, _) => s.set_settings(levels()),
+            Source::Other(s, game) => _ = records::adjust(s, self.game, *game, levels()),
             Source::Widelands(s) => s.set_settings(levels()),
         }
     }
@@ -148,5 +154,5 @@ fn widelands(folder: &Path) -> Source {
 
 fn levels() -> Levels {
     let now = settings::get().audio(Default::default());
-    Levels { master: now.master, effects: now.fx, music: now.music, work: now.work, stereo: options::on("stereo_effects"), ..Default::default() }
+    records::levels(Levels { master: now.master, effects: now.fx, music: now.music, work: now.work, stereo: options::on("stereo_effects"), ..Default::default() })
 }

@@ -143,6 +143,13 @@ pub fn s2(folder: &Path, source: Source, instruments: Instruments) -> Vec<Piece>
             return tracks.into_iter().map(Piece::Cd).collect();
         }
     }
+    // what the player has recorded
+    if source != Source::Midi {
+        let files = recordings(folder);
+        if !files.is_empty() {
+            return files.into_iter().map(Piece::File).collect();
+        }
+    }
     let library = (instruments != Instruments::Own).then(|| card(folder)).flatten();
     let numbered = |name: fn(u32) -> String| {
         let paths = (1..=14).map(move |n| f2::resolve(folder, &name(n)));
@@ -159,6 +166,37 @@ pub fn s2(folder: &Path, source: Source, instruments: Instruments) -> Vec<Piece>
     }
     let piece = |path| Piece::Midi { path, library: library.clone(), endless: false };
     paths.into_iter().map(piece).collect()
+}
+
+/// Files with recorded music in a folder, by name: "Track 2" comes before "Track 10".
+fn recordings(folder: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path());
+    let kinds = ["mp3", "ogg"];
+    let is_one = |p: &PathBuf| {
+        let kind = p.extension().unwrap_or_default();
+        // (what Apple's computers put beside every file is none)
+        let hidden = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        !hidden && kinds.iter().any(|k| kind.eq_ignore_ascii_case(k)) && p.is_file()
+    };
+    let mut all: Vec<PathBuf> = entries.filter(is_one).collect();
+    all.sort_by_cached_key(|p| by_number(&p.file_name().unwrap_or_default().to_string_lossy()));
+    all
+}
+
+/// A name to sort by, with numbers of equal length.
+fn by_number(name: &str) -> String {
+    let (mut out, mut digits) = (String::new(), String::new());
+    for c in name.to_lowercase().chars().chain([' ']) {
+        if c.is_ascii_digit() {
+            digits.push(c);
+            continue;
+        }
+        if !digits.is_empty() {
+            out.push_str(&format!("{:0>12}", std::mem::take(&mut digits)));
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// The settings for the sound card in a folder of Settlers II.
@@ -433,6 +471,21 @@ mod tests {
         jukebox.start(&mut desk, 5);
         jukebox.change(&mut desk, 7);
         assert!(jukebox.playing().is_none());
+    }
+
+    #[test]
+    fn own_recordings_are_in_order() {
+        let folder = std::env::temp_dir().join(format!("wusel-sound-rip-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["Track 10.mp3", "track 2.OGG", "Track 1.mp3", "cover.jpg", "._Track 1.mp3"] {
+            std::fs::write(folder.join(name), b"x").unwrap();
+        }
+        let names = |source| -> Vec<String> {
+            s2(&folder, source, Instruments::Auto).iter().map(Piece::name).collect()
+        };
+        assert_eq!(names(Source::Auto), ["Track 1.mp3", "track 2.OGG", "Track 10.mp3"]);
+        assert!(names(Source::Midi).is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
