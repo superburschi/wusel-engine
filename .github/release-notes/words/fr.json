@@ -767,7 +767,7 @@
  "After a match its last picture lies blurred behind the menu: its panels can no longer be read between the buttons of the menu": "Après une partie, sa dernière image est floue derrière le menu : ses panneaux ne se lisent plus entre les boutons du menu",
  "Lobby: what was written last stays in sight in narrow windows, too, such as 1024x768": "Salon : ce qui a été écrit en dernier reste visible aussi dans les fenêtres étroites (comme 1024x768)",
  "Help (F1) is now a window beside the panel: how it works, the controls and what is on the screen": "L'aide (F1) est maintenant une fenêtre à côté du panneau : comment ça marche, les commandes et ce qui est à l'écran",
- "F2 reports a mistake from everywhere (Ctrl+F11 still does), and the button stands at the top of the help": "F2 signale une erreur partout (Ctrl+F11 marche toujours), et le bouton est en haut de l'aide",
+ "The button to report a mistake stands at the top of the help, with its key beside it": "Le bouton pour signaler une erreur est en haut de l'aide, avec sa touche à côté",
  "What did not work can be copied, or sent to us with one button": "Ce qui n'a pas marché peut être copié, ou nous être envoyé avec un bouton",
  "The button for a report on the front pages is now called \"Report a bug\"": "Sur les pages d'accueil, le bouton pour nous écrire s'appelle maintenant « Signaler un bug »"
 }

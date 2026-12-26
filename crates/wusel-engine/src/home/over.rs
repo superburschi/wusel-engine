@@ -251,7 +251,7 @@ fn unsay(r: &mut Running) {
 }
 
 /// The game that is played, the first person's if there are several.
-pub(super) fn game_of(r: &Running) -> Option<GameId> {
+fn game_of(r: &Running) -> Option<GameId> {
     r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session)).and_then(first_game)
 }
 

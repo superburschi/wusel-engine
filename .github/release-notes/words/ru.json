@@ -767,7 +767,7 @@
  "After a match its last picture lies blurred behind the menu: its panels can no longer be read between the buttons of the menu": "После партии её последний кадр виден позади меню размытым: надписи её панелей больше не читаются между кнопками меню",
  "Lobby: what was written last stays in sight in narrow windows, too, such as 1024x768": "Лобби: последние сообщения остаются на виду и в узких окнах (например, 1024x768)",
  "Help (F1) is now a window beside the panel: how it works, the controls and what is on the screen": "Справка (F1) теперь открывается окном рядом с панелью: как всё работает, управление и что на экране",
- "F2 reports a mistake from everywhere (Ctrl+F11 still does), and the button stands at the top of the help": "F2 отовсюду сообщает об ошибке (Ctrl+F11 тоже работает), а кнопка стоит вверху справки",
+ "The button to report a mistake stands at the top of the help, with its key beside it": "Кнопка для сообщения об ошибке стоит вверху справки, а рядом указана её клавиша",
  "What did not work can be copied, or sent to us with one button": "То, что не получилось, можно скопировать или отправить нам одной кнопкой",
  "The button for a report on the front pages is now called \"Report a bug\"": "Кнопка для сообщения на начальных страницах теперь называется «Нашли ошибку?»"
 }

@@ -19,10 +19,7 @@ use crate::{
 
 /// The key to report a mistake or an idea with: that is no order in a match but for whoever makes
 /// the program, so the games have it whichever keys they have besides.
-pub const REPORT: &str = "F2, Ctrl+F11";
-
-/// The same beside the own keys of a game that needs F2 for something else.
-pub const REPORT_BESIDE: &str = "Ctrl+F11";
+pub const REPORT: &str = "Ctrl+F11";
 
 /// Which keys a game begins with, before the player's own changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

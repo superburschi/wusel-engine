@@ -12,11 +12,11 @@ use std::sync::{Arc, Mutex};
 use wusel_input::action::{Action, ActionInfo, Actions, Context};
 use wusel_input::alike::{self, Layout};
 use wusel_input::bindings::{Bindings, Clash, Heard, Listener, Slot, overlaps};
-use wusel_input::chord::{Chord, Input};
+use wusel_input::chord::Chord;
 use wusel_input::controls::{Controls, Whose};
 use wusel_input::defaults::{Game, PadStyle, Profile};
 use wusel_input::icon;
-use wusel_input::key::{Labels, Mods};
+use wusel_input::key::Labels;
 use wusel_input::kind::PadKind;
 use wusel_input::seat::MAX_SEATS;
 use wusel_match::{GameId, files};
@@ -45,12 +45,6 @@ pub fn read() -> Controls {
 /// The keys of all pages outside a match.
 pub(super) fn of_pages(changes: &Controls) -> Bindings {
     changes.bindings(Profile::new(Game::S4), &Actions::new())
-}
-
-/// What this key does in a match of this game, as heavy as this chord or heavier.
-pub(super) fn is_for_match(game: GameId, inputs: &[Input], held: Mods, chord: Chord) -> bool {
-    let sets = Set::of_games(&read(), options::keys(), &[game]);
-    sets.iter().any(|s| s.bindings.find(Context::Match, inputs, held, &[]).iter().any(|(a, _, c)| *a != Action::Report && c.weight() >= chord.weight()))
 }
 
 /// Keys that count at the same time.
@@ -357,7 +351,7 @@ fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
         ("chains", "match.chains", "Shift+F1"),
         ("standing", "match.standing", "Shift+F8"),
         ("help", "match.help", "F1"),
-        ("report", "global.report", "F2"),
+        ("report", "global.report", "Ctrl+F11"),
         ("places", "match.building_sites", "Space"),
     ]
     .map(|(name, id, usual)| {
@@ -787,7 +781,7 @@ mod tests {
     #[test]
     fn texts_say_a_key_once() {
         let of = |layout| labels_of(&Set::of_games(&Controls::default(), layout, &GAMES)).into_iter().map(|l| l.1).collect::<Vec<_>>();
-        assert_eq!(of(SAME), ["F11", "Shift + F12", "Shift + F1", "Shift + F8", "F1", "F2", "Space"]);
+        assert_eq!(of(SAME), ["F11", "Shift + F12", "Shift + F1", "Shift + F8", "F1", "Ctrl + F11", "Space"]);
         // (that of Widelands has another key for it)
         assert!(of(Layout::default())[0].starts_with("F11 ("), "{:?}", of(Layout::default()));
     }

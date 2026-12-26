@@ -94,8 +94,7 @@ const KEYS: Table = &[
     // (F1 is the help everywhere)
     ("menu.details", "ContextMenu, Shift+F10"),
     ("menu.help", "F1"),
-    // (F2 is for a report)
-    ("menu.extra", "F6"),
+    ("menu.extra", "F2"),
     ("menu.search", "Ctrl+'f', F3"),
     ("menu.list_up", "WheelUp"),
     ("menu.list_down", "WheelDown"),
