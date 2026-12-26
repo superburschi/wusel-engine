@@ -158,9 +158,9 @@ pub enum By {
 const OWN: u8 = 1;
 const ALLIES: u8 = 2;
 const ENEMIES: u8 = 0;
-/// For one side against me after the other, none like blue or green; then those that nobody chose a
-/// name for, and the rest last.
-const SIDES: [u8; 12] = [ENEMIES, 5, 3, 4, 7, 9, 8, 13, 16, 11, 18, 19];
+/// For one side against me after the other, none like blue or green, the first ones far apart also on
+/// a small soldier; then those that nobody chose a name for, and the rest last.
+const SIDES: [u8; 12] = [ENEMIES, 3, 4, 7, 5, 9, 8, 13, 16, 11, 18, 19];
 
 /// The numbers of the colours in which everybody is drawn, in the order of the players. `chosen`: what they
 /// wear, `me`: whose eyes it is seen with (counted from 0; `None`: nobody who plays, who has no
