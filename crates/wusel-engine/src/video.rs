@@ -1,12 +1,14 @@
 //! The game's cut-scenes: Bink files decoded by our own decoder
 //! (`wusel_formats::bink`) on a background thread, shown letterboxed in the
-//! window, their sound played as a mixer stream. A mouse click or Esc ends
+//! window, their sound played as a mixer stream. Whatever somebody presses ends
 //! a video.
 
 use crate::audio::music::Resampler;
 use crate::audio::Audio;
 use crate::gpu::Gpu;
 use wusel_formats::bink;
+use wusel_input::device::{EventKind, TouchPhase};
+use wusel_input::key::Key;
 use wusel_match::{GameId, files};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -76,8 +78,47 @@ pub fn path(game_dir: &Path, i: usize) -> Option<PathBuf> {
     copies.iter().find_map(|copy| [first, en, &en_in_video, de].into_iter().find_map(|rel| crate::audio::music::find_ci(copy, rel)))
 }
 
-/// Video before starting campaign mission `mission` (0-based) of `campaign`.
-pub fn before_mission(campaign: &str, mission: usize) -> Option<usize> {
+/// The film that comes before a mission, both named as the menu names them (`s4:dark`, `1`): whoever
+/// starts it from there sees it first. `None`: it has none, nobody wants to see any, or nothing here
+/// can show it.
+pub fn before(campaign: &str, mission: &str) -> Option<Vec<PathBuf>> {
+    let place = place_of(campaign, mission).filter(|_| enabled())?;
+    let files = match place {
+        Place::First(game) => match intro(game)? {
+            Intro::Ours(files) => files,
+            // (no other program comes between somebody and a mission)
+            Intro::Other(_) => return None,
+        },
+        Place::Table(film) => vec![path(&files::folder(GameId::S4)?, film)?],
+    };
+    Some(files)
+}
+
+/// The film after a mission of Settlers IV that was won (`campaign` as in [`crate::campaign`],
+/// the first mission is 0).
+pub fn after(campaign: &str, mission: usize) -> Option<Vec<PathBuf>> {
+    let film = after_win(campaign, mission).filter(|_| enabled())?;
+    Some(vec![path(&files::folder(GameId::S4)?, film)?])
+}
+
+#[derive(Debug, PartialEq)]
+enum Place {
+    /// The film this game begins with.
+    First(GameId),
+    /// One of [`NAMES`].
+    Table(usize),
+}
+
+fn place_of(campaign: &str, mission: &str) -> Option<Place> {
+    match (campaign.split_once(':')?, mission) {
+        (("s4", id), n) => before_mission(id, n.parse::<usize>().ok()?.checked_sub(1)?).map(Place::Table),
+        (("s2", "roman"), "1") => Some(Place::First(GameId::S2)),
+        _ => None,
+    }
+}
+
+/// Video before campaign mission `mission` (0-based) of `campaign`.
+fn before_mission(campaign: &str, mission: usize) -> Option<usize> {
     match (campaign.to_ascii_lowercase().as_str(), mission) {
         ("dark", 0) => Some(2),
         ("dark", 2) => Some(3),
@@ -89,11 +130,11 @@ pub fn before_mission(campaign: &str, mission: usize) -> Option<usize> {
 }
 
 /// Video after winning campaign mission `mission` of `campaign`.
-pub fn after_win(campaign: &str, mission: usize) -> Option<usize> {
-    match (campaign, mission) {
+fn after_win(campaign: &str, mission: usize) -> Option<usize> {
+    match (campaign.to_ascii_lowercase().as_str(), mission) {
         ("dark", 11) => Some(6),
-        ("AO_trojan", 4) => Some(9),
-        ("AO_trojan", 11) => Some(10),
+        ("ao_trojan", 4) => Some(9),
+        ("ao_trojan", 11) => Some(10),
         _ => None,
     }
 }
@@ -102,6 +143,20 @@ pub fn after_win(campaign: &str, mission: usize) -> Option<usize> {
 /// ships with `ShowVideos=0`, so it is not consulted).
 pub fn enabled() -> bool {
     crate::settings::get().show_videos && std::env::var_os("WUSEL_NO_VIDEOS").is_none()
+}
+
+/// Whether this ends a film: any key and button of any device, and a finger.
+pub fn ends_it(e: &EventKind) -> bool {
+    match e {
+        EventKind::Key { key, down: true, repeat: false, .. } => {
+            // (they go with another one that is meant for the system, as in Alt+Tab)
+            use Key::*;
+            !matches!(key, ShiftLeft | ShiftRight | ControlLeft | ControlRight | AltLeft | AltRight | SuperLeft | SuperRight | PrintScreen)
+        }
+        EventKind::Button { down, .. } | EventKind::Pad { down, .. } => *down,
+        EventKind::Touch { phase, .. } => *phase == TouchPhase::Down,
+        _ => false,
+    }
 }
 
 /// One decoded picture (planes of the Bink frame).
@@ -117,6 +172,8 @@ pub struct Player {
     queue: VecDeque<PathBuf>,
     cur: Option<Playing>,
     gfx: Option<Gfx>,
+    /// Where the menu has the sounds of another game, which cannot play this.
+    sound: Option<Box<Audio>>,
 }
 
 struct Playing {
@@ -139,20 +196,39 @@ impl Player {
             queue: paths.into(),
             cur: None,
             gfx: None,
+            sound: None,
         }
     }
 
-    /// Queue the table videos `ids` (missing files are left out); None when
-    /// videos are off or none exists.
-    pub fn of(game_dir: &Path, ids: &[usize]) -> Option<Self> {
-        if !enabled() {
-            return None;
-        }
-        let v: Vec<PathBuf> = ids.iter().filter_map(|&i| path(game_dir, i)).collect();
-        (!v.is_empty()).then(|| Player::new(v))
+    /// It is heard by itself, not through the sounds of the menu.
+    pub fn with_sound(mut self) -> Self {
+        // (nothing else is played with it: it needs no folder of a game)
+        let folder = self.queue.front().and_then(|f| f.parent()).unwrap_or(Path::new("."));
+        let mut a = Audio::new(folder, 0);
+        a.set_settings(crate::settings::get().audio(a.settings));
+        a.start();
+        self.sound = Some(Box::new(a));
+        self
     }
 
-    /// End the current video (click / Esc); the next queued one follows.
+    pub fn has_sound(&self) -> bool {
+        self.sound.is_some()
+    }
+
+    /// The next moment; `menu`: the sounds of the menu, for a film without its own. `false`: all
+    /// videos are over.
+    pub fn step(&mut self, menu: Option<&mut Audio>, skip: bool) -> bool {
+        let mut own = self.sound.take();
+        let Some(audio) = own.as_deref_mut().or(menu) else { return false };
+        if skip {
+            self.skip(audio);
+        }
+        let goes_on = self.update(audio);
+        self.sound = own;
+        goes_on
+    }
+
+    /// End the current video; the next queued one follows.
     pub fn skip(&mut self, audio: &mut Audio) {
         if let Some(p) = self.cur.take() {
             if let Some(id) = p.stream {
@@ -615,10 +691,60 @@ mod tests {
         assert_eq!(letterbox(640, 480, 640, 480), (0.0, 0.0, 640.0, 480.0));
     }
 
+    /// Every film of a campaign belongs to one of its missions, by the names that the campaigns have.
     #[test]
     fn campaign_videos() {
-        assert_eq!(before_mission("dark", 0), Some(2));
-        assert_eq!(after_win("AO_trojan", 11), Some(10));
-        assert_eq!(before_mission("roman", 0), None);
+        let films = |of: fn(&str, usize) -> Option<usize>| -> Vec<(String, usize)> {
+            let all = crate::campaign::all();
+            all.iter().flat_map(|c| c.maps.iter().enumerate().filter_map(|(i, map)| Some((map.clone(), of(c.id, i)?)))).collect()
+        };
+        let list = |all: &[(&str, usize)]| all.iter().map(|(map, film)| (map.to_string(), *film)).collect::<Vec<_>>();
+        assert_eq!(films(before_mission), list(&[("dark01", 2), ("dark03", 3), ("dark05", 4), ("dark10", 5), ("AO_trojan01", 8)]));
+        assert_eq!(films(after_win), list(&[("dark12", 6), ("AO_trojan05", 9), ("AO_trojan12", 10)]));
+    }
+
+    /// The menu has other names for them.
+    #[test]
+    fn films_by_the_names_of_the_menu() {
+        use wusel_catalog::{Language, campaigns};
+        let places = |game| -> Vec<(String, Option<Place>)> {
+            let all = campaigns::of(game, None, Language::English);
+            all.iter().flat_map(|c| c.missions.iter().map(|m| (m.map.name.clone(), place_of(&c.id, &m.id)))).collect()
+        };
+        let four = places(GameId::S4);
+        assert_eq!(four.iter().filter(|p| p.1.is_some()).count(), 5);
+        for (map, place) in four {
+            let known = crate::campaign::of_map(Path::new(&map)).and_then(|(c, i)| before_mission(c.id, i));
+            assert_eq!(place, known.map(Place::Table), "{map}");
+        }
+        let two: Vec<_> = places(GameId::S2).into_iter().filter(|p| p.1.is_some()).collect();
+        assert_eq!(two, [("DATA/MAPS/MISS200.WLD".to_string(), Some(Place::First(GameId::S2)))]);
+        assert_eq!([("s4:dark", "0"), ("dark", "1"), ("s4:dark", "x")].map(|(c, m)| place_of(c, m)), [None, None, None]);
+    }
+
+    #[test]
+    fn anything_ends_a_film() {
+        use wusel_input::device::{MouseButton, PadButton};
+        let key = |key, down, repeat| EventKind::Key { key, ch: None, down, repeat };
+        let touch = |phase| EventKind::Touch { finger: 1, phase, x: 0.0, y: 0.0 };
+        let yes = [
+            key(Key::Escape, true, false),
+            key(Key::KeyQ, true, false),
+            key(Key::BrowserBack, true, false),
+            EventKind::Button { button: MouseButton::Right, down: true },
+            EventKind::Pad { button: PadButton::North, down: true },
+            touch(TouchPhase::Down),
+        ];
+        // (among them what comes after the press that started the mission)
+        let no = [
+            key(Key::Enter, false, false),
+            key(Key::Enter, true, true),
+            key(Key::AltLeft, true, false),
+            EventKind::Button { button: MouseButton::Left, down: false },
+            EventKind::Pad { button: PadButton::South, down: false },
+            EventKind::Cursor { x: 1.0, y: 1.0, dx: 1.0, dy: 0.0 },
+            touch(TouchPhase::Up),
+        ];
+        assert!(yes.iter().all(ends_it) && !no.iter().any(ends_it));
     }
 }

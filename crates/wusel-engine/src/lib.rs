@@ -1382,21 +1382,32 @@ fn opened(r: &mut Running) {
 /// Somebody wants to see the film a game begins with.
 fn show_intro(r: &mut Running, game: wusel_match::GameId) -> Result<()> {
     match video::intro(game) {
-        Some(video::Intro::Ours(files)) if menu_audio(r).is_some() => {
-            menu_audio(r).unwrap().stop_music();
-            r.video = Some(video::Player::new(files));
+        Some(video::Intro::Ours(files)) => {
+            show_films(r, files);
             Ok(())
         }
         // (another program knows how to play it)
-        Some(video::Intro::Ours(files)) if files.last().is_some_and(|f| outside::file(f)) => Ok(()),
         Some(video::Intro::Other(file)) if outside::file(&file) => Ok(()),
         _ => anyhow::bail!(tr!("intro-not-shown")),
     }
 }
 
-/// The sound of the menu that is shown.
-fn menu_audio(r: &mut Running) -> Option<&mut audio::Audio> {
-    r.home.as_mut()?.audio_mut()
+/// These films over the menu, one after the other. What the menu was about to do waits for them.
+fn show_films(r: &mut Running, files: Vec<PathBuf>) {
+    let Some(home) = r.home.as_mut() else { return };
+    let player = video::Player::new(files);
+    r.video = Some(match home.audio_mut() {
+        Some(a) => {
+            a.stop_music();
+            player
+        }
+        // (its sounds are those of another game)
+        None => {
+            home.mute(true);
+            player.with_sound()
+        }
+    });
+    r.window.request_redraw();
 }
 
 impl Running {
@@ -1860,7 +1871,8 @@ impl ApplicationHandler for App {
                             retry_data(r);
                         }
                         if let Some(h) = r.home.as_mut() {
-                            h.mute(false);
+                            // (a film may have a sound of its own)
+                            h.mute(r.video.as_ref().is_some_and(|v| v.has_sound()));
                             // the player may have copied a game, or allowed us to see it
                             h.returned();
                         }
@@ -3762,16 +3774,13 @@ fn show_menu(r: &mut Running, el: &ActiveEventLoop, result: Option<launch::GameR
     options::set_session_rules(None);
     options::set_campaign(None);
     options::lend(None);
-    let closing = result.as_ref().filter(|r| r.won).and_then(|r| r.campaign).and_then(|(c, i)| video::after_win(c, i));
+    let closing = result.as_ref().filter(|r| r.won).and_then(|r| r.campaign).and_then(|(c, i)| video::after(c, i));
     if let Err(e) = home::window::back(r, outcome) {
         log::error!("{e:#}");
         return el.exit();
     }
-    if let (Some(v), Some(dir)) = (closing, wusel_formats::install::find())
-        && let Some(a) = menu_audio(r)
-    {
-        a.stop_music();
-        r.video = video::Player::of(&dir, &[v]);
+    if let Some(files) = closing {
+        show_films(r, files);
     }
     platform::get().menu_opened(r);
     r.window.request_redraw();
@@ -4152,52 +4161,22 @@ fn notice_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
     }
 }
 
-/// Window events while a video plays: a click, a tap or Esc ends it.
+/// Window events while a video plays: whatever somebody presses ends it.
 fn video_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
-    let skip = match &event {
-        WindowEvent::CloseRequested => {
-            el.exit();
-            return;
-        }
-        WindowEvent::Resized(s) => {
-            r.config.width = s.width.max(1);
-            r.config.height = s.height.max(1);
-            r.touch.set_screen(s.height);
-            r.scale = panel_size::scale_of((s.width, s.height));
-            if let Some(sf) = &r.surface {
-                sf.configure(&r.gpu.device, &r.config);
-            }
-            false
-        }
-        WindowEvent::MouseInput { state, .. } => *state == ElementState::Pressed,
-        WindowEvent::Touch(t) => t.phase == winit::event::TouchPhase::Started,
-        WindowEvent::KeyboardInput { event, .. } => {
-            event.state == ElementState::Pressed
-                && (matches!(
-                    event.physical_key,
-                    PhysicalKey::Code(KeyCode::Escape | KeyCode::Space | KeyCode::Enter)
-                ) || event.logical_key
-                    == winit::keyboard::Key::Named(winit::keyboard::NamedKey::BrowserBack))
-        }
-        _ => false,
-    };
-    let Some(player) = r.video.as_mut() else { return };
-    let audio = match (r.scene.as_mut(), r.home.as_mut().and_then(|h| h.audio_mut())) {
-        (Some(sc), _) => &mut sc.audio,
-        (None, Some(a)) => a,
-        (None, None) => {
-            r.video = None;
-            return;
-        }
-    };
-    if skip {
-        player.skip(audio);
+    match &event {
+        WindowEvent::CloseRequested => return el.exit(),
+        WindowEvent::Resized(s) => resized(r, *s),
+        _ => {}
     }
-    if !player.update(audio) {
+    let (Some(player), Some(home)) = (r.video.as_mut(), r.home.as_mut()) else {
         r.video = None;
-        if r.scene.is_none()
-            && let Some(a) = menu_audio(r)
-        {
+        return;
+    };
+    let skip = home.is_pressed(&event);
+    if !player.step(home.audio_mut(), skip) {
+        r.video = None;
+        home.mute(false);
+        if let Some(a) = home.audio_mut() {
             a.menu_music();
         }
         r.last_frame = std::time::Instant::now();

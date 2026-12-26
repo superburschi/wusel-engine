@@ -487,6 +487,10 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
             }
             "times" => times(&mut h, &gpu, format, size, rest.parse()?)?,
             "play" => {
+                // (nobody waits for it here)
+                if let Some(film) = h.film.take() {
+                    println!("a film comes first: {film:?}");
+                }
                 if begun.is_empty() {
                     let started = Instant::now();
                     while begun.is_empty() {
