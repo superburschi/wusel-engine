@@ -160,6 +160,7 @@ fn shared_or_personal() {
         "report_button",
         "touch_buttons",
         "replays",
+        "replay_film",
         "repeat_build",
         "map_search",
         "destination_list",

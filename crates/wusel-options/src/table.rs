@@ -296,6 +296,8 @@ pub const OPTIONS: &[Opt] = &[
     local("report_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     personal("touch_buttons", C::Interface, &[S1, S2, S4, Widelands], Kind::Switch, [0, 1, 1]),
     local("replays", C::Interface, ALL, Kind::Switch, [0, 0, 1]),
+    // (a button that needs a program of somebody else)
+    personal("replay_film", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     local(
         "repeat_build",
         C::Interface,

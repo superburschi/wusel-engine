@@ -245,7 +245,13 @@ fn is_end(kind: ErrorKind) -> bool {
 fn build<T: SizedSample + FromSample<f32>>(device: &cpal::Device, config: cpal::StreamConfig, source: &Shared, lost: &Arc<AtomicBool>) -> Result<cpal::Stream> {
     let (source, lost) = (source.clone(), lost.clone());
     let channels = usize::from(config.channels).max(1);
-    let fill = move |data: &mut [T], _: &cpal::OutputCallbackInfo| into(lock(&source).mix(data.len() / channels), data, channels);
+    let (line, rate) = (Arc::as_ptr(&source).cast::<()>() as usize, config.sample_rate);
+    let fill = move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+        let mut source = lock(&source);
+        let mixed = source.mix(data.len() / channels);
+        crate::tape::plays(line, rate, mixed);
+        into(mixed, data, channels);
+    };
     let error = move |e: cpal::Error| {
         log::warn!("audio stream error: {e}");
         if is_end(e.kind()) {

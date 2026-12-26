@@ -181,6 +181,8 @@ pub enum Action {
     OtherView,
     /// To the bar of a replay or of the time, and away from it again.
     ReplayBar,
+    /// A film of what is seen begins, or ends.
+    Film,
     // back and forth in time
     StepBack,
     StepForward,
@@ -377,6 +379,7 @@ const REPLAY: &[Row] = &[
     (Action::JumpForward, "forward", "Jump forward", Use::Press),
     (Action::OtherView, "view", "See another player", Use::Press),
     (Action::ReplayBar, "bar", "Buttons and who watches", Use::Press),
+    (Action::Film, "film", "Begin or end a film", Use::Press),
 ];
 
 const TAKEOVER: &[Row] = &[

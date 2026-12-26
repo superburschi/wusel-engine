@@ -337,6 +337,7 @@ fn id_of(c: Control) -> Id {
         Control::Ways => id("ways"),
         Control::Way(n) => id("way").at(n),
         Control::Close => id("close"),
+        Control::Film => id("film"),
     }
 }
 
@@ -357,6 +358,7 @@ fn sign_of(c: Control, stands: bool) -> Option<Sign> {
         Control::By(Step::Tick, true) => Sign::Right,
         Control::Ways => Sign::Layers,
         Control::Close => Sign::Up,
+        Control::Film => Sign::Frame,
         _ => return None,
     })
 }
@@ -371,6 +373,7 @@ fn action_of(c: Control) -> Option<Action> {
         Control::Forward => Action::JumpForward,
         Control::View(_) => Action::OtherView,
         Control::People => Action::ReplayBar,
+        Control::Film => Action::Film,
         Control::By(step, forth) => match (step, forth) {
             (Step::Tick, false) => Action::StepBack,
             (Step::Tick, true) => Action::StepForward,
@@ -707,6 +710,8 @@ impl Playback {
     }
 
     pub fn render(&mut self, gpu: &Gpu, target: &TextureView, size: (u32, u32)) {
+        // (everything else is there, and this is no part of it)
+        crate::filming::take(gpu, target);
         if self.shown.is_none() {
             return;
         }

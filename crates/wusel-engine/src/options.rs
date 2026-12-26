@@ -78,7 +78,7 @@ pub fn offered(o: &Opt) -> bool {
         "menu_hour" => !(0..=3).contains(&value("menu")),
         // (a Mac has nothing to keep a pointer in a window)
         "keep_pointer" => !cfg!(any(target_os = "android", target_os = "macos")),
-        "pause_away" => !cfg!(target_os = "android"),
+        "pause_away" | "replay_film" => !cfg!(target_os = "android"),
         "screen" => !cfg!(target_os = "android") && crate::desk_window::sizes().len() > 1,
         "fullscreen" | "resizable_window" | "fullscreen_key" | "controller" | "split_screen" => !cfg!(target_os = "android"),
         _ => true,

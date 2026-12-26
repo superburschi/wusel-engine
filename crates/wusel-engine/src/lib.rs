@@ -62,6 +62,7 @@ pub mod notice;
 pub mod options;
 mod outputs;
 mod eyes;
+mod filming;
 mod interface;
 pub mod outside;
 pub mod remembered;
@@ -2539,6 +2540,7 @@ fn show(r: &mut Running, frame: eyes::Frame) {
     paint_pointer(r, &frame.view);
     frame.present(r);
     r.started.seen();
+    filming::shown();
     r.unshown = false;
 }
 
@@ -3451,6 +3453,7 @@ pub fn run_window(el: EventLoop<()>, args: Args) -> Result<()> {
     session::set_watched(true);
     report::begin();
     el.run_app(&mut app)?;
+    filming::finish();
     platform::get().shutdown();
     report::crashed::all_well();
     app.error.or(app.run.and_then(|r| r.failed)).map_or(Ok(()), Err)

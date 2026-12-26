@@ -157,6 +157,7 @@ action-replay-back = Перемотать назад
 action-replay-forward = Перемотать вперёд
 action-replay-view = Смотреть за другим игроком
 action-replay-bar = Кнопки и зрители
+action-replay-film = Начать или закончить съёмку
 
 # Playing on from a replay
 action-takeover-start = Играть дальше отсюда

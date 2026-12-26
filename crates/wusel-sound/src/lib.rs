@@ -80,6 +80,7 @@ pub mod s3;
 pub mod signal;
 pub mod speaker;
 pub mod spectrum;
+pub mod tape;
 pub mod timbre;
 pub mod wav;
 pub mod wl;
