@@ -2071,9 +2071,12 @@ impl ApplicationHandler for App {
                     let d = (position.x - r.mouse.0, position.y - r.mouse.1);
                     r.mouse = (position.x, position.y);
                     r.pointer_in = true;
-                    r.mode.mouse_moved(d.0 as f32, d.1 as f32);
+                    // (what a finger does comes here once more as what a mouse would do)
+                    if !self.of_finger {
+                        r.mode.mouse_moved(d.0 as f32, d.1 as f32);
+                    }
                 }
-                WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } => {
+                WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } if !self.of_finger => {
                     r.mode.mouse_button()
                 }
                 WindowEvent::Touch(_) => r.mode.touch(),
