@@ -3181,6 +3181,18 @@ fn the_lessons_of_all_games() {
     d.click("campaigns");
     assert!(list(&d).len() > 3 && d.menu.shown().part("game").is_some());
 
+    // whoever chose a game finds its own campaigns first, and those of the others after them
+    for (home, first) in [(GameId::S3, ["s3:tutorial", "s3:roman"]), (GameId::S4, ["s4:tutorial", "s4:roman"])] {
+        let mut d = desk(World { home: Some(home), ..sample::learning() });
+        d.show("campaigns");
+        assert_eq!(list(&d)[..2], first.map(|c| format!("campaign:{c}")));
+        assert!(list(&d).contains(&"campaign:s1:tutorial".into()));
+        d.menu.open(&mut d.ui, "start");
+        d.wait(0.5);
+        d.click("tutorial");
+        assert_eq!(list(&d)[0], format!("campaign:{}", first[0]));
+    }
+
     let mut one = sample::learning();
     one.campaigns.retain(|c| !["s1:tutorial", "s3:tutorial"].contains(&&*c.id));
     let mut d = desk(one);

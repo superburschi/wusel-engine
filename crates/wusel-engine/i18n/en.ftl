@@ -1684,7 +1684,10 @@ hand-done = Added
 hand-not = Not added
 hand-map = “{ $name }” is in the list of maps now.
 hand-maps = “{ $name }”: { $n } maps. You find them in the list of maps.
-hand-campaign = “{ $name }”: { $n } missions. You find them on the page of the campaigns.
+hand-campaign = “{ $name }”: { $n ->
+    [one] 1 mission. You find it on the page of the campaigns.
+   *[other] { $n } missions. You find them on the page of the campaigns.
+}
 hand-graphics = “{ $name }”: graphics. The display options say whether they are drawn.
 hand-game = { $game } is here and can be played.
 hand-closed = Archives in it that stayed closed: { $n }. Add them one by one, or make a copy of the folder.

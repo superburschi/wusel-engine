@@ -1685,7 +1685,10 @@ hand-done = Añadido
 hand-not = No añadido
 hand-map = «{ $name }» está ahora en la lista de mapas.
 hand-maps = «{ $name }»: { $n } mapas. Están en la lista de mapas.
-hand-campaign = «{ $name }»: { $n } misiones. Están en la página de campañas.
+hand-campaign = «{ $name }»: { $n ->
+    [one] 1 misión. Está en la página de campañas.
+   *[other] { $n } misiones. Están en la página de campañas.
+}
 hand-graphics = «{ $name }»: gráficos. Las opciones de pantalla dicen si se dibujan.
 hand-game = { $game } está aquí y se puede jugar.
 hand-closed = Archivos comprimidos que siguen cerrados dentro: { $n }. Añádelos uno a uno o haz una copia de la carpeta.

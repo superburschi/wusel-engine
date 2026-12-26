@@ -118,7 +118,7 @@ impl Menu {
             let (done, all) = count(&self.world.progress, p.all.iter().copied());
             let (n, done, all) = (p.all.len().to_string(), done.to_string(), all.to_string());
             match p.all.len() {
-                1 => self.tw("missions-done", &[("done", &done), ("all", &all)]),
+                1 => self.tw("missions-done", &[("done", &done), ("n", &all)]),
                 _ => self.tw("pack-done", &[("campaigns", &n), ("done", &done), ("all", &all)]),
             }
             .into()
@@ -186,9 +186,9 @@ impl Menu {
             }
             let game = self.game_of(l);
             // (in the menu of one game its lessons have their own button, or are the first of all)
-            let own = |c: &Campaign| self.world.only.is_some_and(|g| tag(g) == c.source);
+            let own = |c: &Campaign| self.own_game().is_some_and(|g| tag(g) == c.source);
             let lesson = |c: &Campaign| own(c) && c.kind == Kind::Tutorial;
-            let apart = |c: &Campaign| lesson(c) && !self.tidy();
+            let apart = |c: &Campaign| self.world.only.is_some() && lesson(c) && !self.tidy();
             let shown = |c: &&Campaign| (game.is_empty() || c.source == game) && !apart(c);
             let mut packs = self.packs_shown();
             let mut all: Vec<&Campaign> = match (self.world.only, &self.at.pack) {
@@ -196,7 +196,8 @@ impl Menu {
                 (Some(g), Some(pack)) => self.in_pack(g, pack).collect(),
                 _ => self.world.campaigns.iter().filter(shown).collect(),
             };
-            // guests come after the game's own, and last those of games that are not here
+            // guests come after the game's own (in the menu of all games: after those of the game chosen
+            // last), and last those of games that are not here
             all.sort_by_key(|c| (!c.ready(), !own(c), !lesson(c)));
             all.into_iter().map(|c| self.campaign_item(c)).collect()
         })
@@ -214,7 +215,7 @@ impl Menu {
             let note = self.t("files-missing");
             return Menu::lock(Item { note: note.into(), help: self.campaign_missing(c).into(), ..item });
         }
-        let note = self.tw("missions-done", &[("done", &done.to_string()), ("all", &all.to_string())]);
+        let note = self.tw("missions-done", &[("done", &done.to_string()), ("n", &all.to_string())]);
         Item {
             note: note.into(),
             progress: Some(done as f32 / all.max(1) as f32),
@@ -366,7 +367,7 @@ impl Menu {
         let chosen = self.chosen_row(&items, l).and_then(|n| mission(&n));
         let first = chosen.map_or(String::new(), |m| format!("mission:{}", m.id));
         let (done, all) = count(&self.world.progress, [c]);
-        let note = self.tw("missions-done", &[("done", &done.to_string()), ("all", &all.to_string())]);
+        let note = self.tw("missions-done", &[("done", &done.to_string()), ("n", &all.to_string())]);
         let mut p = Page::new("campaign", "campaign", &self.campaign_title(c)).note(&note).with("main", Body::Items(items));
         let about = c.story.as_ref().map_or(String::new(), |s| plain(&self.cat(s)));
         p.about = Some(About { text: about.into(), pic: self.painting(c) });
