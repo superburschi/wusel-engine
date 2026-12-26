@@ -13,6 +13,7 @@ use wusel_game::game::Game;
 pub(super) const PAGE: usize = 58;
 /// The page of the game among the settings, and its line for the level.
 const GAME: usize = 38;
+#[cfg(test)]
 const LEVEL: u16 = 1142;
 const ROWS: u16 = super::leaves::ROWS as u16;
 /// The first controls of the columns, and where they stand (x, y in the row, width, height).

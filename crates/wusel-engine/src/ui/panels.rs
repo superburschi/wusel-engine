@@ -2206,7 +2206,6 @@ impl Ui {
         let Some((ids, rows)) = Self::stat_ids(c) else {
             return;
         };
-        let n = g.players.len();
         let mode = match c {
             28 => self.sel.war_mode,
             75 => self.sel.land_mode,

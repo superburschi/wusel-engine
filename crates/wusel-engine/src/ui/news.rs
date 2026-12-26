@@ -10,7 +10,7 @@
 //! is there, too, and one chooses what kinds to see. The same message from several places is one
 //! line; every click goes to the next of them.
 
-use super::edges::{LINE, WIDTH as PANEL_WIDTH};
+use super::edges::LINE;
 use super::script::{Msg, game_seconds, hms};
 use super::signs::{self, Sign, Signs};
 use super::{Ui, UiEvent};
@@ -976,6 +976,7 @@ fn tail(text: &mut TextRenderer, typed: &str, room: f32) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::edges::WIDTH as PANEL_WIDTH;
     use super::*;
 
     #[test]
