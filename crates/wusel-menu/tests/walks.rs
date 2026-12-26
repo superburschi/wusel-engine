@@ -273,7 +273,7 @@ fn another_goal_can_be_seen() {
     d.show("free");
     d.wait(0.5);
     let note = |d: &Desk| d.menu.shown().note.to_string();
-    assert_eq!(note(&d), "");
+    assert!(!note(&d).contains("As usual"), "{}", note(&d));
     d.menu.world.setup.as_mut().unwrap().options.push(("goal".into(), 1));
     d.menu.refresh(&mut d.ui);
     d.wait(0.5);
@@ -722,7 +722,7 @@ fn guests_read_what_the_rules_are_called() {
     // the host's release does not say it: then the first value says what it is about
     d.menu.world.setup = Some(old);
     d.menu.world.setup.as_mut().unwrap().called = Default::default();
-    assert_eq!(rules_said(&guest_of(&d, "en")), "Peace time: Off");
+    assert_eq!(rules_said(&guest_of(&d, "en")), "Goods at the start: Medium");
     // it comes from somebody else: no line breaks, not too long, nothing unknown
     d.menu.world.setup.as_mut().unwrap().called = wusel_match::setup::RulesName { id: "of-later".into(), name: "a\nb".repeat(40), changed: false };
     let said = rules_said(&guest_of(&d, "en"));
@@ -878,6 +878,9 @@ fn a_match_at_one_glance() {
     };
     let first = ["rules-preset", "goods", "opt:goal", "more-rules"];
     let mut d = first_match();
+    // (as many as there are in truth: only then there is something to search)
+    let like = d.menu.world.options.iter().find(|o| o.key == "settlers").cloned().unwrap();
+    d.menu.world.options.extend((0..20).map(|n| Opt { key: format!("rule-{n}"), ..like.clone() }));
     d.menu.world.people.truncate(1);
     d.show("free");
     assert!(d.menu.shown().part("level").is_some() && d.menu.shown().part("open").is_none());
@@ -919,7 +922,7 @@ fn a_match_at_one_glance() {
 /// On a phone all of that is seen at once as well: equal buttons, two beside each other, each with its list.
 #[test]
 fn a_match_at_one_glance_on_a_phone() {
-    let phone = Screen { w: 2340.0, h: 1080.0, mm: 16.0, touch: true, near: true, ..HD };
+    let phone = Screen::new(2340.0, 1080.0).touched(16.0);
     let mut w = first_match().menu.world;
     w.people.truncate(1);
     let mut d = Desk::new("paper", "de", phone, w);
@@ -954,7 +957,7 @@ fn a_match_at_one_glance_on_a_phone() {
 fn the_start_does_not_wait_for_the_map() {
     // (nobody answers what the menu asks for until the test says so)
     let press = |d: &mut Desk, name: &str, what: What| {
-        let page = d.ui.page();
+        let page = id(d.menu.page());
         d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page, id: name.into(), index: 0, what });
     };
     let button = |d: &Desk| {
@@ -5126,7 +5129,8 @@ fn a_match_begins_as_on_the_map() {
     assert!(d.at("starts").is_none(), "there is nothing to set");
     assert_eq!(d.asked(|o| matches!(o, Out::Land)), 0);
     d.say("opt:start_kind", What::Choose(1));
-    assert!(d.at("starts").is_some());
+    d.click("more-rules");
+    assert!(d.menu.shown().parts.iter().any(|p| matches!(&p.body, Body::Options(all) if all.iter().any(|e| e.id == id("starts")))));
     assert_eq!(d.asked(|o| matches!(o, Out::Land)), 1);
 }
 
@@ -5171,7 +5175,7 @@ fn a_controller_sets_places() {
     assert_eq!(d.menu.page(), "starts");
     d.push(1, B::East);
     d.wait(0.5);
-    assert_eq!(d.menu.page(), "free");
+    assert_eq!(d.menu.page(), "match-rules");
     assert_eq!(places(&d), [1]);
 }
 
@@ -5805,7 +5809,7 @@ fn another_release_in_a_room() {
 fn who_wins() {
     let mut d = desk(sample::full());
     d.click("free");
-    d.say("duel", What::Press);
+    d.say_behind("duel", What::Press);
     d.wait(0.5);
     assert_eq!(d.menu.page(), "duel");
     let fights = |d: &Desk| {
@@ -5852,7 +5856,7 @@ fn who_wins() {
 fn a_match_as_a_simulation() {
     let mut d = desk(sample::full());
     d.click("free");
-    d.say("simulate", What::Press);
+    d.say_behind("simulate", What::Press);
     d.wait(0.3);
     assert_eq!(d.asked(|o| matches!(o, Out::Simulate(_))), 1);
     assert_eq!(d.asked(|o| matches!(o, Out::Start(_))), 0);

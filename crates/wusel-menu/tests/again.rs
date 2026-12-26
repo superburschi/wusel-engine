@@ -114,7 +114,7 @@ fn a_free_game_after_a_restart() {
     assert_eq!(d.asked(|o| matches!(o, Out::Door(_))), 0);
 
     // or begin anew
-    d.say("clean", What::Press);
+    d.say_behind("clean", What::Press);
     let clean = setup(&d);
     assert!(clean.places.iter().all(|p| !p.closed) && clean.goods != 3, "{clean:?}");
     assert!(!d.reads("As last time"));
@@ -135,7 +135,7 @@ fn the_menu_of_one_game_remembers_only_its_own() {
         let mut d = desk(World { memory: Memory { last: last.clone(), ..kept.clone() }, presets: w.presets, preset: w.preset, ..sample::original(game) });
         d.show("free");
         assert_eq!((setup(&d).map.game, setup(&d) == setup(&arranged()), d.reads("As last time")), (game, own, own));
-        d.say("plans", What::Press);
+        d.say_behind("plans", What::Press);
         assert_eq!(read(&d, "list").contains("As last time"), own, "{}", read(&d, "list"));
     }
 }
@@ -146,7 +146,7 @@ fn the_match_played_last_on_one_press() {
     let before = setup(&d);
     d.say("begin", What::Press);
     assert_eq!(d.asked(|o| matches!(o, Out::Start(_))), 1, "{:?}", d.texts());
-    d.say("plans", What::Press);
+    d.say_behind("plans", What::Press);
     d.say("plan:clean", What::Press);
     d.say("take", What::Press);
     assert_eq!(d.menu.page(), "free");
@@ -154,7 +154,7 @@ fn the_match_played_last_on_one_press() {
     let mut d = restart(&d);
     d.show("free");
     assert_ne!(setup(&d), before);
-    d.say("plans", What::Press);
+    d.say_behind("plans", What::Press);
     assert!(read(&d, "list").starts_with("As last time\nStart afresh"), "{}", read(&d, "list"));
     d.say("take", What::Press);
     assert_eq!((d.menu.page(), setup(&d)), ("free", before));
@@ -185,7 +185,7 @@ fn guests_stay_in_the_room() {
     w.plans = vec![Plan { id: "match-00000001".into(), name: "Friday".into(), ..plan }];
     let mut d = desk(w);
     d.show("free");
-    d.say("plans", What::Press);
+    d.say_behind("plans", What::Press);
     d.say("plan:match-00000001", What::Press);
     d.say("take", What::Press);
     let s = d.menu.world.setup.as_ref().unwrap();
@@ -199,7 +199,7 @@ fn guests_stay_in_the_room() {
 fn a_match_with_a_name() {
     let mut d = arranged();
     let before = setup(&d);
-    d.say("plans", What::Press);
+    d.say_behind("plans", What::Press);
     d.say("save", What::Press);
     answer(&mut d, Some("Friday evening"));
     d.say("save", What::Press);
@@ -211,8 +211,8 @@ fn a_match_with_a_name() {
     // it is there the next time, and arranges everything as it was
     let mut d = restart(&d);
     d.show("free");
-    d.say("clean", What::Press);
-    d.say("plans", What::Press);
+    d.say_behind("clean", What::Press);
+    d.say_behind("plans", What::Press);
     let first = format!("plan:{}", d.menu.world.plans[0].id);
     d.say(&first, What::Press);
     d.say("star", What::Press);
@@ -227,7 +227,7 @@ fn a_match_with_a_name() {
     assert!(d.menu.world.plans[0].used > 0);
 
     // one can go, but not by accident
-    d.say("plans", What::Press);
+    d.say_behind("plans", What::Press);
     let second = format!("plan:{}", d.menu.world.plans[1].id);
     d.say(&second, What::Press);
     d.say("delete", What::Press);
@@ -307,7 +307,7 @@ fn a_start_of_their_own() {
 fn a_match_as_text() {
     let mut d = arranged();
     let before = setup(&d);
-    d.say("plans", What::Press);
+    d.say_behind("plans", What::Press);
     d.say("save", What::Press);
     answer(&mut d, Some("Friday evening"));
     d.say("share", What::Press);
@@ -377,14 +377,14 @@ fn a_random_map() {
 
     // its settings with a name, for this page
     let size = dial(&d, "size");
-    d.say("plans", What::Press);
+    d.say_behind("plans", What::Press);
     assert_eq!(read(&d, "list"), "");
     d.say("save", What::Press);
     answer(&mut d, Some("Large"));
     assert!(d.menu.world.plans[0].setup.is_none());
     d.menu.open(&mut d.ui, "generator");
     d.say("dial:size", What::Slide(128.0));
-    d.say("plans", What::Press);
+    d.say_behind("plans", What::Press);
     d.say("take", What::Press);
     assert_eq!((d.menu.page(), dial(&d, "size")), ("generator", size));
 
@@ -412,6 +412,7 @@ fn peace_on_a_random_map() {
     };
     let peace = |d: &Desk| setup(d).options.iter().find(|o| o.0 == "peace_time").unwrap().1;
     let level = |d: &mut Desk, n: usize| {
+        d.say("more-rules", What::Press);
         d.say("everybody", What::Press);
         for (id, what) in [("all-level", What::Choose(n)), ("", What::Back)] {
             d.menu.event(&mut d.ui, &Event { seat: 0, page: "everybody".into(), id: id.into(), index: 0, what });
@@ -623,6 +624,7 @@ fn every_place_has_a_computer_player() {
     let now = levels(&d);
     assert_eq!((now.len(), now.iter().filter(|l| **l == 0).count(), now[2], now[usize::from(large) - 1]), (large.into(), 1, 1, 3), "{now:?}");
     // whoever takes them all away is alone, also after a restart
+    d.say("more-rules", What::Press);
     d.say("everybody", What::Press);
     for (id, what) in [("all-empty", What::Press), ("", What::Back)] {
         d.menu.event(&mut d.ui, &Event { seat: 0, page: "everybody".into(), id: id.into(), index: 0, what });

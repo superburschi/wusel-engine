@@ -977,7 +977,7 @@ fn tiles(parts: &mut Parts) -> Vec<Node> {
 }
 
 /// How wide the list of the players is, compared with what stands beside it.
-const LIST: f32 = 1.7;
+const LIST: f32 = 1.5;
 
 /// Free play: the places of a match, and next to them the map and the button.
 fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
