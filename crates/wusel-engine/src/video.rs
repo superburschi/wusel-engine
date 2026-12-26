@@ -711,7 +711,7 @@ mod tests {
         assert_eq!(first[0].1, Some(Place::First(GameId::S1)));
         // Settlers III: the names of the maps, and those of the films
         let three = |won| -> Vec<String> {
-            let name = |p| match p {
+            let name = |p: Place| match p {
                 Place::Three(_, name) => name,
                 p => format!("{p:?}"),
             };
