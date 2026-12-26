@@ -362,7 +362,7 @@ fn guests_see_the_handicap() {
     w.machine = 1;
     let mut d = desk(w);
     d.show("free");
-    assert_eq!([1, 4].map(|n| who(&d, n)), ["Anna (handicap)", "Gudrun the Quick (hard+, cheats)"]);
+    assert_eq!([1, 4].map(|n| who(&d, n)), ["Anna (handicap)", "Gudrun the Quick (hard+*)"]);
     d.click("who:4");
     d.wait(0.4);
     assert!(d.reads("Strength of soldiers +10 %, Health of soldiers +20 %"));
@@ -885,7 +885,7 @@ fn a_preset_as_text() {
     d.click("preset:own-1");
     d.click("share");
     let text = d.client.clipboard.clone();
-    assert!(text.starts_with("WuselPreset3-"), "{text}");
+    assert!(text.starts_with("WuselPreset4-"), "{text}");
 
     // somebody else, with an older version that does not know everything
     let mut w = sample::full();
@@ -1356,7 +1356,7 @@ fn many_presets_at_once() {
     assert_eq!(rows(&d).len(), found);
     d.click("group-share");
     let text = d.client.clipboard.clone();
-    assert_eq!(text.matches("WuselPreset3-").count(), found);
+    assert_eq!(text.matches("WuselPreset4-").count(), found);
     // whoever has them all is told so
     d.say("paste", What::Press);
     d.wait(0.3);
@@ -5637,6 +5637,17 @@ fn the_curves_of_a_crowd() {
     assert_eq!(shown(&d).len(), 100);
     d.click("curves:best");
     assert_eq!(shown(&d), first);
+    // there is room for one button: the second views are among the numbers
+    assert_eq!(d.at("more"), None);
+    let all = d.menu.world.result.as_ref().unwrap().courses.len();
+    d.say("subject", What::Choose(all + 2));
+    assert_eq!(d.menu.curves_now().0, "Share of land");
+    d.say("subject", What::Choose(all));
+    d.wait(0.3);
+    assert_eq!(d.at("curves:all"), None);
+    assert_eq!(d.menu.curves_now().0, "Occupations");
+    d.say("subject", What::Choose(0));
+    assert_eq!(d.menu.curves_now().0, "Settlers");
 }
 
 /// Whoever may cheat gets to everybody in the match, and from there to all that can be done for
