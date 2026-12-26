@@ -98,6 +98,10 @@ pub fn general(page: &Page, room: &Room) -> Node {
             away = Some(s.centre.remove(n));
         }
     }
+    // (nothing stands beside a list here, so nothing has to keep its place: what cannot be done goes)
+    if !beside && page.is_steady() {
+        s.act.retain(|(_, i)| !i.locked || i.rank == Rank::Main || !i.help.is_empty());
+    }
     // more than a few words need a row of their own, which has to be left by a table
     let words: usize = s.more.iter().map(|p| items(p).len()).sum();
     let table = s.centre.iter().any(|p| matches!(p.body, Body::People(_)));
@@ -273,7 +277,7 @@ pub fn general(page: &Page, room: &Room) -> Node {
             + (lines_above + usize::from(words > 3) + usize::from(!low)) as f32 * (finger + 6.0)
             + if main.is_some() { finger.max(100.0) + 36.0 } else { 0.0 };
         // (one that keeps its place needs room for its picture and its name, too)
-        let story = if page.is_steady() && room.h >= 1000.0 { 130.0 + 88.0 + 20.0 + if page.is_pictured() { story_high(room.h) + 10.0 } else { 0.0 } } else { 2.0 * finger };
+        let story = if page.is_steady() && room.h >= STILL { 130.0 + 88.0 + 20.0 + if page.is_pictured() { story_high(room.h) + 10.0 } else { 0.0 } } else { 2.0 * finger };
         let left = room.h - taken - story - 12.0;
         // (no wider than their place: a long name takes two lines)
         let pegs = pegs(&s.act, columns * ((left / finger).max(1.0) as usize), narrow_peg);
@@ -475,6 +479,9 @@ fn filling(i: &Item) -> Node {
     column(vec![row(kids), bar]).gap(6.0).pad(0.0, 8.0).id(i.id)
 }
 
+/// From this height on the picture and the name stay where they are, and only the words below move.
+const STILL: f32 = 1060.0;
+
 /// How high the picture beside a list is.
 fn story_high(high: f32) -> f32 {
     (high * 0.32 - 145.0).clamp(90.0, 200.0)
@@ -495,7 +502,7 @@ fn steady_story(key: Id, (name, text, pic): (&str, &str, Option<wusel_ui::draw::
         kids.push(head(name).lines(2).steady());
     }
     let own = key.at(id(name).0 as usize);
-    if high < 1000.0 {
+    if high < STILL {
         kids.push(rich(text));
         return scroll(own, column(kids).gap(10.0));
     }
