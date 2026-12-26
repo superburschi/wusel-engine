@@ -691,6 +691,7 @@
  "Menus: a question shows only its own answers. Two of the styles had a button \"Close\" as well that did the same as the first answer.": "菜单：提问窗口现在只显示它自己的回答。有两种风格此前还多出一个“关闭”按钮，作用与第一个回答相同。",
  "Menu, style \"Oak\": a few missions or maps with long names get larger cards, so that no name is cut where there is room for all of them.": "菜单“橡木”风格：任务或地图数量较少而名称较长时，卡片会变大，只要全部放得下，名称就不会被截断。",
  "Settlers IV: the \"?\" for all help has more space to the symbol above it, as much as the two symbols have between them.": "《工人物语4》：全部帮助的“?”与上方图标之间留出了更多空隙，与那两个图标之间的间距相同。",
+ "Whoever starts the game with `--debug` finds \"Test match\" in the main menu: a new random map with two teams of computer players, one of them in your place, begins at once, with all of the land seen, cheats allowed and any speed.": "用 `--debug` 启动游戏时，主菜单中会出现“测试对局”：立即开始一张新的随机地图，两支电脑玩家队伍，其中一名坐在你的位置，全图可见，允许作弊，任意速度。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
