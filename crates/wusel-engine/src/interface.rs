@@ -102,23 +102,42 @@ fn file() -> PathBuf {
     crate::paths::user_dir().join("graphics-start")
 }
 
+/// Behind the word in the note: a picture was seen already, for the first time or again.
+const SEEN: [&str; 2] = ["seen", "seen again"];
+
+/// What a note says that is still there: the interface that failed, and whether the next time counts.
+/// Without any picture that is clear at once. After the first one it may also be that somebody
+/// did not want to wait until everything is loaded: it takes two such starts, one after the other.
+fn says(note: &str) -> (Option<String>, bool) {
+    match note.trim().split_once(' ') {
+        None => (Some(note.trim().to_owned()).filter(|w| !w.is_empty()), false),
+        Some((word, how)) if how == SEEN[1] => (Some(word.to_owned()), false),
+        Some(_) => (None, true),
+    }
+}
+
 /// A start until its first pictures are seen.
 #[derive(Default)]
 pub(crate) struct Begun {
     /// Nobody else notes anything meanwhile. `None`: another copy does, or it is over.
     only: Option<std::fs::File>,
     pictures: u8,
+    /// The last start ended after its first picture.
+    doubt: bool,
 }
 
 impl Begun {
     /// What the last one tried when it ended; nothing, if it got through.
     fn new() -> (Self, Option<String>) {
-        let left = || std::fs::read_to_string(file()).ok().map(|w| w.trim().to_owned()).filter(|w| !w.is_empty());
+        let left = || says(&std::fs::read_to_string(file()).unwrap_or_default());
         match lock(&file().with_extension("lock")) {
-            Lock::Ours(only) => (Self { only: Some(only), pictures: 0 }, left()),
+            Lock::Ours(only) => {
+                let (failed, doubt) = left();
+                (Self { only: Some(only), pictures: 0, doubt }, failed)
+            }
             Lock::Taken => {
                 let age = std::fs::metadata(file()).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-                (Self::default(), left().filter(|_| age.is_some_and(|a| a > HANGS)))
+                (Self::default(), left().0.filter(|_| age.is_some_and(|a| a > HANGS)))
             }
             Lock::Impossible => (Self::default(), None),
         }
@@ -136,6 +155,10 @@ impl Begun {
             self.pictures += 1;
             if self.pictures >= ENOUGH {
                 self.over();
+            } else if self.pictures == 1
+                && let Ok(word) = std::fs::read_to_string(file())
+            {
+                _ = std::fs::write(file(), format!("{} {}", word.trim(), SEEN[usize::from(self.doubt)]));
             }
         }
     }
@@ -235,6 +258,15 @@ fn word(b: wgpu::Backend) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_did_not_want_to_wait() {
+        let failed = |w: &str| (Some(w.to_owned()), false);
+        assert_eq!(says("vulkan\n"), failed("vulkan"));
+        assert_eq!(says(&format!("vulkan {}", SEEN[0])), (None, true));
+        assert_eq!(says(&format!("vulkan {}", SEEN[1])), failed("vulkan"));
+        assert_eq!(says(""), (None, false));
+    }
 
     #[test]
     fn another_one_after_a_failure() {
