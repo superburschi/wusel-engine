@@ -160,11 +160,19 @@ impl Build<'_> {
         };
         let strips = |some: &[Person]| some.iter().filter_map(|p| Seated::of(p, &table.columns)).map(|s| s.below.len().div_ceil(2)).max();
         // rows in which nobody sits yet, or only somebody who watches, are lower: all twelve places on one screen
+        // what somebody lacks stands beside the signs below the name, in a narrow card on two lines
+        let told = |cols: usize| {
+            let lines = |s: Seated| {
+                let w = room / cols as f32 - SEAT_REST - s.signs.len() as f32 * 46.0;
+                s.states.iter().map(|t| self.lines_of(t, 27.0, w)).max().unwrap_or(1)
+            };
+            here.iter().filter_map(|p| Seated::of(p, &table.columns)).map(lines).max().unwrap_or(1).min(3)
+        };
         let sizes = |cols: usize, less: (f32, f32)| -> Vec<(SeatSize, f32)> {
             // (four in a narrow window, for a computer player that cheats and has a handicap)
-            let (lines, least) = (most(cols).clamp(1, 4), least(cols));
+            let (lines, told, least) = (most(cols).clamp(1, 4), told(cols), least(cols));
             let under = if here.iter().any(|p| p.under.is_some()) { UNDER } else { 0.0 };
-            let size = |strips: usize| SeatSize { lines, strips, under, less, head: 0.0 };
+            let size = |strips: usize| SeatSize { lines, told, strips, under, less, head: 0.0 };
             here.chunks(cols).map(|r| strips(r).map_or((size(0), least), |n| (size(n), self.seat_h(size(n)).max(least)))).collect()
         };
         let all = |s: &[(SeatSize, f32)]| s.iter().map(|s| s.1 + 4.0).sum::<f32>() + 14.0;
@@ -177,7 +185,7 @@ impl Build<'_> {
         }
         // a little less air if all of them can be seen at once then
         let keys = here.iter().filter_map(|p| Seated::of(p, &table.columns)).any(|s| matches!(s.who, Some(Cell::Press { .. })));
-        let close = sizes(cols, (if keys || most(cols) > 1 { 0.0 } else { 22.0 }, 12.0));
+        let close = sizes(cols, (if keys || most(cols) > 1 || told(cols) > 1 { 0.0 } else { 22.0 }, 12.0));
         let mut sizes = sizes(cols, none);
         if all(&sizes) > body_h && all(&close) <= body_h {
             sizes = close;
@@ -313,7 +321,9 @@ impl Build<'_> {
     }
 
     fn cloth_h(&self, size: SeatSize) -> f32 {
-        (size.lines as f32 * 36.0 + 26.0).max(64.0f32.max(self.finger)) + 62.0 - size.less.0
+        // (62 have room for one line of signs and words, and some air)
+        let told = if size.told > 1 { size.told as f32 * 32.0 - 40.0 } else { 0.0 };
+        (size.lines as f32 * 36.0 + 26.0).max(64.0f32.max(self.finger)) + 62.0 + told - size.less.0
     }
 
     /// One place of a match as a plate with a cloth in the colour of whoever
@@ -350,7 +360,7 @@ impl Build<'_> {
             None => Some(crate::chisel::HEADS[p.seat.unwrap_or(s.number.max(1) - 1) % crate::chisel::HEADS.len()]),
         };
         // (long names need the room more)
-        let d = (cloth_h - 8.0).min(if size.lines > 1 { 110.0 } else { 124.0 } + size.head);
+        let d = (cloth_h - 8.0).min(if size.lines > 1 || size.told > 1 { 110.0 } else { 124.0 } + size.head);
         let mut face = Vec::new();
         if s.taken {
             face.push(match head {
@@ -429,6 +439,8 @@ const FREE_NAME: f32 = 0.62;
 struct SeatSize {
     /// Lines of the longest name.
     lines: usize,
+    /// Lines of what stands beside the signs: what somebody lacks, for example.
+    told: usize,
     /// Lines of tribe, team and so on.
     strips: usize,
     /// Units for the small words below a tribe.
