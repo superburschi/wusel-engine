@@ -107,8 +107,12 @@ impl Menu {
             let text = self.tw("drawn-with", &[("name", with)]);
             return Some(Item { help: self.t("drawn-with-help").into(), ..named(self.small("drawn-with", "options", Some(Sign::Gear)), &text) });
         }
+        if w.trying && !w.is_new() {
+            return Some(Item { help: self.t("trying-help").into(), ..self.small("install-it", "trying", Some(Sign::House)) });
+        }
         let text = match &w.update {
             Update::Ready(v) if w.is_new() => self.tw("news-update", &[("version", v)]),
+            Update::There(v) if w.is_new() => self.tw("news-there", &[("version", v)]),
             Update::Closed(v) => self.tw("news-there", &[("version", v)]),
             _ if w.news.iter().any(|n| n.new) => self.tw("news-new", &[("version", &w.version)]),
             _ => return None,
@@ -167,6 +171,7 @@ impl Menu {
                 let name = self.theirs("opt-graphics");
                 self.open_option(ui, &name);
             }
+            "install-it" => self.out(Out::Install),
             "intro" => {
                 if let Some(g) = self.world.only {
                     self.out(Out::Intro(g));
