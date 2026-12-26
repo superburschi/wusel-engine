@@ -37,6 +37,7 @@ mod near_work;
 mod preview;
 pub mod ring;
 mod signals;
+mod strongest;
 pub(crate) mod stuck;
 pub mod window;
 pub(crate) mod work;
@@ -1457,6 +1458,7 @@ impl Scene {
         }
         self.follow_houses();
         self.follow_orders();
+        self.fill_towers();
         if let Some(s) = self.ui.take_audio() {
             self.audio.set_settings(s);
             // remembered for the next start (settings.cfg)
@@ -1535,6 +1537,11 @@ impl Scene {
         if self.looked.is_none() {
             self.note_order(&c);
         }
+        if let Command::TowerCommand { id, op: wusel_game::military::TowerOp::Fill } = c
+            && self.fetch_strongest(id)
+        {
+            return;
+        }
         self.send_order(c);
     }
 
@@ -1542,6 +1549,7 @@ impl Scene {
     pub(super) fn send_order(&mut self, c: Command) {
         // (whoever looks at another player plays for nobody)
         if self.looked.is_none() {
+            self.end_filling(&c);
             self.session.command(self.player, c);
         }
     }

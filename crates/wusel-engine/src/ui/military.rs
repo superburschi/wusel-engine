@@ -267,6 +267,16 @@ impl Ui {
             }
         }
         self.snap.tower_wish = wish;
+        let strongest = crate::options::on("strongest_in").then(|| g.post(id, &[])).flatten();
+        let tip = strongest.map(|post| match post.next(!g.besieged(id)) {
+            Some(_) => tr!("ui-tower-strongest"),
+            None => tr!("ui-tower-none-stronger"),
+        });
+        let sign = |k: &&Control| self.tname(k.tooltip) == "GUI_CT_FULL_TT";
+        let sign = self.container(16).and_then(|c| c.controls.iter().find(sign)).map(|k| k.id);
+        if let Some(s) = sign.and_then(|sign| self.ctl(16, sign)) {
+            s.tip = tip;
+        }
     }
 
     pub(super) fn tower_action(&mut self, id: Id, k: &Control) -> Option<UiEvent> {

@@ -241,6 +241,8 @@ fn shared_or_personal() {
         "healer_area",
         "many_houses",
         "take_back",
+        // anybody could choose and send them by hand
+        "strongest_in",
         // the message about it leads there
         "attack_marks",
         // allies could tell each other in the chat
