@@ -644,6 +644,9 @@ fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
     stack(layers).fill().pad(if low { 20.0 } else { 40.0 }, 16.0)
 }
 
+/// So much of the width what there is to say about something has beside a long list.
+const BESIDE: f32 = 0.4;
+
 /// The things in the middle of a page.
 fn centre(p: &Part, page: &Page, room: &Room) -> Node {
     match &p.body {
@@ -654,7 +657,7 @@ fn centre(p: &Part, page: &Page, room: &Room) -> Node {
         }
         // (with very large letters every line counts: no heads)
         Body::Items(l) if room.h < 640.0 => lines(l, 0.0),
-        Body::Items(l) => lines(l, if page.part("story").is_some() && room.w >= 1250.0 { room.w * 0.66 } else { room.w } - 40.0),
+        Body::Items(l) => lines(l, if page.part("story").is_some() && room.w >= 1250.0 { room.w * (1.0 - BESIDE) } else { room.w } - 40.0),
         Body::People(t) => scroll(page.id.at(3), skin::people(t).height(Len::Fit)),
         Body::Own(f) if page.is_broad() => {
             // without the name of the page above it, and the buttons below
@@ -772,19 +775,21 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
     let low = room.h < 820.0;
     let mut right = Vec::new();
     // beside a list of maps there is only what belongs to the chosen one: what the list shows is
-    // chosen above it
+    // chosen above it, in a line of its own
+    let mut shows = Vec::new();
     let of_maps = &*page.kind == "maps" && page.part("list").is_some();
     if of_maps && !low && room.w >= 1400.0 {
         for p in parts.take_if(|p| ["kind", "filter"].contains(&p.slot)) {
-            right.push(match &p.body {
+            shows.push(match &p.body {
                 Body::Pick(k) => skin::pick(&Pick { name: "".into(), ..k.clone() }).least(240.0, 0.0),
                 b => opens(p.slot, b).least(240.0, 0.0),
             });
         }
+        shows.extend(parts.take("search").map(|p| skin::part(&p.body, room).wide()));
         // (one button has room there, too)
         for p in parts.take_if(|p| p.slot == "more" && count(&p.body) == 1) {
             if let Body::Items(l) = &p.body {
-                right.extend(l.items.iter().map(|i| button(i, true)));
+                shows.extend(l.items.iter().map(|i| button(i, true)));
             }
         }
     }
@@ -816,6 +821,10 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
         }
     }
     let mut out: Vec<Node> = heading(page, right).into_iter().collect();
+    if !shows.is_empty() {
+        // (the field for searching gives way first)
+        out.push(Node { late: true, ..turning(shows).gap(20.0) });
+    }
     let over_list = if of_maps && tabs.len() == 1 { tabs.pop().map(Node::wide) } else { None };
     if !tabs.is_empty() {
         out.push(turning(tabs).gap(if beside_tabs { 10.0 } else { 24.0 }));
@@ -977,6 +986,11 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
             _ if room.is_fine() => (Len::Fill(1.0), Len::Fill(1.0)),
             Some(Len::Units(w)) if w > (room.w - 28.0) / 3.1 => (Len::Fill(1.0), Len::Units(w)),
             _ => (Len::Fill(2.1), Len::Fill(1.0)),
+        };
+        // (beside a list always the same, however much there is to read about the one or the other)
+        let other = match (one, other) {
+            (Len::Fill(a), Len::Fill(b)) if page.is_steady() => Len::Part(if a > 2.0 { BESIDE } else { b / (a + b) - 0.008 }),
+            _ => other,
         };
         let mut beside = column(beside).width(other).tall();
         if is_held(room) {

@@ -706,11 +706,11 @@ pub fn steady_story(slot: &str, title: &str, text: &str, pic: Option<Node>, pict
     let own = id(slot).at(id(title).0 as usize);
     let name = column(vec![head(title).lines(2)]).pad(INSET, 0.0).height(Len::Units(96.0));
     let words = rich(text.trim()).pad(INSET, 0.0);
-    if high < if pictured { 100.0 } else { 0.0 } {
+    if high < if pictured { 130.0 } else { 0.0 } {
         // little room: all of it moves together
-        let pic = pictured.then(|| pic.unwrap_or_else(space).wide().height(Len::Units((h * 0.5).min(w * 0.5).max(90.0))));
+        let pic = pictured.then(|| pic.unwrap_or_else(space).wide().height(Len::Units((h * 0.5).min(w * 0.5).max(130.0))));
         let all = column(pic.into_iter().chain([name, words]).collect()).gap(8.0);
-        return column(vec![scroll(own, all).tall()]).wide().height(Len::Units(h - 2.0));
+        return scroll(own, all).wide().height(Len::Units(h - 2.0));
     }
     let mut kids = Vec::new();
     if pictured {
@@ -755,7 +755,7 @@ fn table(p: &People, w: f32) -> (Vec<f32>, f32) {
 
 /// The least width of a table, of a board with room for `w`.
 pub fn table_w(p: &People, w: f32) -> f32 {
-    table(p, w).0.iter().sum::<f32>() + 70.0
+    table(p, w).0.iter().sum::<f32>() + 84.0
 }
 
 /// Everything about one of many people.

@@ -165,6 +165,8 @@ fn what_is_shown_is_taken() {
         let text = |slot: &str| {
             page.parts.iter().find(|p| p.slot == slot).map_or(String::new(), |p| match &p.body {
                 Body::Story { title, .. } => title.to_string(),
+                // (a button says it as its help, where it has no line of its own)
+                Body::Items(l) if l.items[0].note.is_empty() => l.items[0].help.to_string(),
                 Body::Items(l) => l.items[0].note.to_string(),
                 _ => String::new(),
             })
@@ -2528,7 +2530,7 @@ fn a_number_is_compared_with_its_balance() {
 fn only_buttons_and_keys_have_a_frame() {
     for skin in ["paper", "night"] {
         let mut d = Desk::new(skin, "en", HD, sample::many());
-        for kind in ["start", "free", "maps", "campaigns", "options", "presets", "saves", "online", "help", "statistics"] {
+        for kind in ["start", "free", "maps", "campaigns", "options", "presets", "saves", "online", "help", "numbers"] {
             d.show(kind);
             d.wait(0.5);
             for (n, y) in (20..1080).step_by(53).enumerate() {

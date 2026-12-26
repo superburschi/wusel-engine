@@ -272,7 +272,9 @@ pub fn general(page: &Page, room: &Room) -> Node {
         let taken = if wide { 266.0 } else { 160.0 }
             + (lines_above + usize::from(words > 3) + usize::from(!low)) as f32 * (finger + 6.0)
             + if main.is_some() { finger.max(100.0) + 36.0 } else { 0.0 };
-        let left = room.h - taken - 2.0 * finger - 12.0;
+        // (one that keeps its place needs room for its picture and its name, too)
+        let story = if page.is_steady() && room.h >= 1000.0 { 130.0 + 88.0 + 20.0 + if page.is_pictured() { story_high(room.h) + 10.0 } else { 0.0 } } else { 2.0 * finger };
+        let left = room.h - taken - story - 12.0;
         // (no wider than their place: a long name takes two lines)
         let pegs = pegs(&s.act, columns * ((left / finger).max(1.0) as usize), narrow_peg);
         if !pegs.is_empty() {
@@ -473,11 +475,16 @@ fn filling(i: &Item) -> Node {
     column(vec![row(kids), bar]).gap(6.0).pad(0.0, 8.0).id(i.id)
 }
 
+/// How high the picture beside a list is.
+fn story_high(high: f32) -> f32 {
+    (high * 0.32 - 145.0).clamp(90.0, 200.0)
+}
+
 /// Beside a list: whoever goes from one to the next finds everything where it was, and only what
 /// there is to read moves.
 fn steady_story(key: Id, (name, text, pic): (&str, &str, Option<wusel_ui::draw::Pic>), page: &Page, high: f32) -> Node {
     let of_map = ["maps", "library", "plans"].contains(&&*page.kind);
-    let most = (high * 0.32 - 145.0).clamp(90.0, 200.0);
+    let most = story_high(high);
     let mut kids = Vec::new();
     match pic {
         Some(p) => kids.push(pictured(p, 1.0, most).fitted(if of_map { Fit::Land } else { Fit::Cover }).wide()),
@@ -507,7 +514,7 @@ fn story(key: Id, name: &str, text: &str, pic: Option<wusel_ui::draw::Pic>, page
     let mut kids = Vec::new();
     if let Some(p) = pic {
         // beside a list its name has to be seen as well
-        let most = if alone { 400.0 } else { (high * 0.32 - 145.0).clamp(90.0, 200.0) };
+        let most = if alone { 400.0 } else { story_high(high) };
         let mut n = pictured(p, 1.0, most).wide();
         // (of the map that somebody is making nothing is missing)
         if let (Kind::Picture { fit, .. }, Some(Body::Options(_))) = (&mut n.kind, page.part("main")) {

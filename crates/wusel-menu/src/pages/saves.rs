@@ -242,11 +242,11 @@ impl Menu {
             }
             // (what only some of them have stays in its place beside the others)
             let some = |f: &dyn Fn(&Save) -> bool| self.world.saves.iter().any(f);
-            if some(&|s| s.network && !s.elsewhere) {
-                act.push(self.small_if(s.network && s.broken.is_none() && !s.elsewhere, "host", "save-host", Some(Sign::Person)));
-            }
             if some(&|s| s.build.is_none() && !s.elsewhere) {
                 act.push(self.small_if(s.build.is_none() && !s.elsewhere, "rename", "rename", None));
+            }
+            if some(&|s| s.network && !s.elsewhere) {
+                act.push(self.small_if(s.network && s.broken.is_none() && !s.elsewhere, "host", "save-host", Some(Sign::Person)));
             }
             act.push(self.small("delete", "delete", Some(Sign::Cross)));
             p = p.with("act", Body::Items(Items::new("save-act", act)));
@@ -284,7 +284,11 @@ impl Menu {
         }
         if let Some(r) = self.chosen_row(&items, l).and_then(|n| self.replay_named(&n)) {
             let mut act = vec![match &r.needs {
-                Some(n) => self.release_button("watch", n, "watch"),
+                // (as high as for the others: which version it needs stands beside the list)
+                Some(n) => {
+                    let way = self.release_button("watch", n, "watch");
+                    Item { help: if way.help.is_empty() { way.name.clone() } else { way.help.clone() }, name: self.t("watch-replay").into(), ..way }
+                }
                 None => {
                     let watch = self.main("watch", "watch-replay", Some(Sign::Right));
                     let help = if r.still == Still::Here { self.t("replay-here") } else { r.name.clone() };
