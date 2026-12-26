@@ -162,6 +162,8 @@ pub struct World {
     /// The system has not allowed us yet to see the files of the games.
     pub no_access: bool,
     pub keeping: Keeping,
+    /// Until it was told.
+    pub one: Option<OneNow>,
     /// The program runs as its own setup.
     pub installing: Option<Installing>,
     /// Copies of the games in a folder of ours; `None`: this is not the place for it.
@@ -357,6 +359,26 @@ pub struct Keeping {
     pub progress: Option<f32>,
     /// Where everything was before, and how large that is, if nobody has said yet whether it may go.
     pub old: Option<(String, u64)>,
+}
+
+/// There were two builds of the engine, one with a launcher's service and one without it. Now there is
+/// one, and whoever comes from an older one is told so once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OneNow {
+    /// There are achievements of theirs, too.
+    pub achievements: bool,
+    /// The same program once more on this device.
+    pub second: Option<Second>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Second {
+    /// Installed beside the launcher's, with the same settings and savegames: it can go.
+    Installed,
+    /// The launcher has one, which only the launcher takes away.
+    Launcher,
+    /// Another app on a phone, with savegames of its own that no app can read but that one.
+    App,
 }
 
 /// What this machine can bear, for warnings only.

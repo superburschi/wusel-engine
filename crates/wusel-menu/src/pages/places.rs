@@ -82,6 +82,30 @@ impl Menu {
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::OldPlace(true)])));
     }
 
+    /// There is only one program now. Told once to whoever comes from one of the two there were.
+    pub fn tell_one(&mut self, ui: &mut Ui) {
+        if self.page() != "start" || !self.sheets.is_empty() || self.world.first {
+            return;
+        }
+        let Some(one) = self.world.one.take() else { return };
+        // (nothing may be said to be here that is not)
+        let all = match (one.second, one.achievements) {
+            (Some(Second::App), _) => "one-app",
+            (_, true) => "one-all-won",
+            _ => "one-all",
+        };
+        let mut lines = vec![self.t("one-text"), self.t(all)];
+        lines.extend(match one.second {
+            Some(Second::Installed) => Some(self.t("one-installed")),
+            Some(Second::Launcher) => Some(self.t("one-launcher")),
+            _ => None,
+        });
+        let answers: &[&str] = if one.second == Some(Second::Installed) { &["one-stays", "one-goes"] } else { &["one-ok"] };
+        let q = Question { text: lines.join("\n\n"), ..self.question("one", "", answers) };
+        self.out(Out::One(false));
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::One(true)])));
+    }
+
     /// The name of something that can go, with its size.
     fn spare_name(&self, l: &Lies) -> String {
         let name = self.tw(&format!("spare-{}", kind(l)), &[("name", &l.name)]);

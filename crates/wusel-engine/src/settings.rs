@@ -90,6 +90,8 @@ pub struct Settings {
     pub last_seen_version: Option<String>,
     /// The first-launch screen (updates, what's new, crash reports) was shown.
     pub first_launch_done: bool,
+    /// Whoever had a build from before there was only one has been told so, or never had one.
+    pub told_one: bool,
     /// The built-in preset of all campaigns: 0 Vanilla (exactly the
     /// original), 1 Classic, 2 Modern.
     pub campaign_preset: u8,
@@ -156,6 +158,7 @@ impl Default for Settings {
             show_changelog: true,
             last_seen_version: None,
             first_launch_done: false,
+            told_one: false,
             campaign_preset: crate::options::RECOMMENDED as u8,
             last_map: None,
             last_tribe: None,
@@ -343,6 +346,7 @@ impl Settings {
                 "show_changelog" => s.show_changelog = flag.unwrap_or(s.show_changelog),
                 "last_seen_version" => s.last_seen_version = clean_version(v),
                 "first_launch_done" => s.first_launch_done = flag.unwrap_or(s.first_launch_done),
+                "told_one" => s.told_one = flag.unwrap_or(s.told_one),
                 "campaign_preset" => s.campaign_preset = num.map_or(s.campaign_preset, |n| n.clamp(0, 2) as u8),
                 "last_map" => s.last_map = (!v.is_empty()).then(|| home::read(Path::new(v))),
                 "menu_size" => s.menu_size = SIZES.iter().position(|w| *w == v).map_or(s.menu_size, |n| n as u8),
@@ -423,6 +427,9 @@ impl Settings {
             kv("last_seen_version", v.clone());
         }
         kv("first_launch_done", (self.first_launch_done as u8).to_string());
+        if self.told_one {
+            kv("told_one", "1".into());
+        }
         kv("campaign_preset", self.campaign_preset.to_string());
         // (a line break in a name would be a line of its own here)
         // what lies beside the program moves with it
@@ -589,7 +596,18 @@ pub fn first_launch_done() -> bool {
 }
 
 pub fn set_first_launch_done() {
-    update(|s| s.first_launch_done = true);
+    // (there is only one program from their first day on)
+    update(|s| (s.first_launch_done, s.told_one) = (true, true));
+}
+
+/// Somebody has played here with a build from before there was only one, and nobody has told them.
+pub fn knows_two() -> bool {
+    let s = get();
+    s.first_launch_done && !s.told_one
+}
+
+pub fn set_told_one() {
+    update(|s| s.told_one = true);
 }
 
 /// A version string as stored: `0.2.44`, `1.0.0-rc.1`.
@@ -814,6 +832,7 @@ crash_reports = 0
             show_changelog: false,
             last_seen_version: Some("0.2.44".into()),
             first_launch_done: true,
+            told_one: true,
             campaign_preset: 0,
             last_map: Some("/maps/two words = one.swd".into()),
             last_tribe: Some("s4-1".into()),

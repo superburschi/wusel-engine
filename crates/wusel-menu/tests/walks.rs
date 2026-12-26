@@ -4485,6 +4485,51 @@ fn nothing_comes_along() {
     assert_eq!(d.asked(|o| *o == Out::Installing(Install { portable: false })), 1);
 }
 
+/// Whoever comes from one of the two builds there were is told once that there is one now, in every
+/// look, and hears only what is true for them.
+#[test]
+fn there_is_only_one_now() {
+    use wusel_menu::world::{OneNow, Second};
+    let told = |one: OneNow| {
+        let mut d = desk(World { one: Some(one), ..sample::full() });
+        d.show("options");
+        d.menu.tell_one(&mut d.ui);
+        assert!(!d.ui.is_open("message"), "not over another page");
+        d.menu.open(&mut d.ui, "start");
+        d.wait(0.5);
+        d.menu.tell_one(&mut d.ui);
+        d.wait(0.4);
+        assert!(d.reads("There is only one Wusel Engine now"));
+        assert_eq!((d.asked(|o| *o == Out::One(false)), d.asked(|o| *o == Out::One(true))), (1, 0));
+        d
+    };
+    let mut d = told(OneNow::default());
+    assert!(d.reads("replays are all there") && !d.reads("achievements") && !d.reads("copy"));
+    d.click("answer:0");
+    d.menu.tell_one(&mut d.ui);
+    assert!(!d.ui.is_open("message") && d.asked(|o| *o == Out::One(true)) == 0, "once");
+    // the launcher's is not ours to take away
+    let mut d = told(OneNow { achievements: true, second: Some(Second::Launcher) });
+    assert!(d.reads("achievements are all there") && d.reads("Uninstall"));
+    d.click("answer:0");
+    assert_eq!(d.asked(|o| *o == Out::One(true)), 0);
+    // nobody can say that of another app
+    let d = told(OneNow { achievements: true, second: Some(Second::App) });
+    assert!(d.reads("its savegames stay in it") && !d.reads("all there"));
+    // an installed one can go, if somebody wants that
+    let second = OneNow { achievements: true, second: Some(Second::Installed) };
+    for (press, gone) in [("answer:0", 0), ("answer:1", 1)] {
+        let mut d = told(second);
+        d.click(press);
+        assert_eq!(d.asked(|o| *o == Out::One(true)), gone);
+    }
+    // not before the first questions
+    let mut d = desk(World { one: Some(second), first: true, ..sample::full() });
+    d.menu.open(&mut d.ui, "start");
+    d.menu.tell_one(&mut d.ui);
+    assert!(!d.ui.is_open("message"));
+}
+
 /// After everything was copied beside the program: asked once whether the old place may go.
 #[test]
 fn the_old_place() {

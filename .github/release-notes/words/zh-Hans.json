@@ -771,5 +771,7 @@
  "There is one Wusel Engine now instead of two versions: every download plays over the internet, through Warpzone and without a launcher. Savegames, campaign progress, options and accounts are there again, whichever of the two you had, or both.": "现在只有一个 Wusel Engine，不再分两个版本：每个下载包都能通过 Warpzone 联机，无需启动器。无论你以前用的是哪个版本，或两个都用，存档、战役进度、选项和账号都还在。",
  "Nothing is sent to Warpzone before you have said yes on the page \"Join others\", and the option \"Online play through Warpzone\" switches it off again. The local network and addresses always work without it.": "在“联机游戏”页面同意之前，不会向 Warpzone 发送任何内容；选项“通过 Warpzone 联机”可以再次关闭它。局域网和地址直连始终无需它。",
  "Matches in your network and on the internet are in one list, and each says where it is.": "局域网和互联网上的对局现在在同一个列表里，每一局都标明在哪里。",
- "Android: the app from Warpzone's launcher finds matches in the local network, too.": "Android：通过 Warpzone 启动器安装的应用也能找到局域网内的对局。"
+ "Android: the app from Warpzone's launcher finds matches in the local network, too.": "Android：通过 Warpzone 启动器安装的应用也能找到局域网内的对局。",
+ "In the main menu, whoever had one of the two earlier builds is told once that there is only one Wusel Engine now and that everything of theirs is there. A second copy on the computer can be removed right there": "用过以前两个版本之一的玩家会在主菜单里看到一次提示：现在只有一个 Wusel Engine，自己的东西都在。电脑上的第二份可以当场删掉",
+ "“Clean up” can now remove an installed copy that uses the same savegames as the one that is running": "“清理”现在也能删掉与正在运行的程序共用存档的已安装副本"
 }

@@ -20,6 +20,11 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
+    <!-- whether the other one of our two apps is here, too (android-app.sh) -->
+    <queries>
+        <package android:name="gg.warpzone.wusel_engine" />
+    </queries>
+
     <application
         android:label="Wusel Engine"
         android:icon="@mipmap/ic_launcher"

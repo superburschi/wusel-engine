@@ -310,6 +310,9 @@ pub enum Out {
     /// Somebody was asked about the place where everything was before (`Keeping::old`); `true`: it
     /// may go.
     OldPlace(bool),
+    /// Somebody was told that there is only one program now (`World::one`); `true`: the second one,
+    /// which is installed, may go.
+    One(bool),
 }
 
 /// What the pages `places` and `cleanup` ask for.

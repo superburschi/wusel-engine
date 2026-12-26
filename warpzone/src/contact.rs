@@ -20,6 +20,15 @@ const MANAGED: &str = ".warpzone-managed";
 #[cfg(target_os = "android")]
 const APP: &str = "gg.warpzone.wusel_engine";
 
+#[cfg(target_os = "android")]
+const OWN: &str = "io.github.wusel_engine";
+
+/// The other one of our two apps is here, too.
+#[cfg(target_os = "android")]
+pub fn has_other() -> bool {
+    wusel_engine::android::has_app(if by_launcher() { OWN } else { APP })
+}
+
 /// Warpzone's launcher has started this program or looks after it.
 pub fn by_launcher() -> bool {
     static BY: OnceLock<bool> = OnceLock::new();

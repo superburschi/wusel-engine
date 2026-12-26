@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use wusel_files::carry::{Plan, Watch};
 use wusel_formats::home;
 use wusel_setup::image::{self, Known, known};
-use wusel_setup::{Installed, Trouble, Wish, in_folder, install, installed, remove};
+use wusel_setup::{Installed, Trouble, Wish, in_folder, install, installed, remove, remove_second};
 
 fn all(folder: &Path) -> Vec<String> {
     fn walk(folder: &Path, top: &Path, out: &mut Vec<String>) {
@@ -82,7 +82,14 @@ fn there_and_gone_again() {
     let home::Lock::Ours(playing) = home::lock(&data.join("running/1")) else { panic!("not locked") };
     assert!(matches!(remove(&there, &data, false), Err(Trouble::Running)));
     assert!(program.is_file() && data.join("cache/looks/x").is_file(), "nothing is gone while somebody plays");
+    // another program that uses the same data, and asks for it itself
+    assert!(matches!(remove_second(&there, &data, 2), Err(Trouble::Running)), "somebody else plays");
+    remove_second(&there, &data, 1).unwrap();
+    assert_eq!((all(&folder), installed()), (vec!["games/s4/map.map".into()], None));
+    assert!(data.join("cache/looks/x").is_file() && data.join("releases/0.4.1/program/x").is_file(), "its data is in use");
     drop(playing);
+    install(&wish, "0.5.2", &|_| {}).unwrap();
+    let there = installed().unwrap();
     assert!(!remove(&there, &data, false).unwrap());
     assert_eq!(all(&folder), ["games/s4/map.map"], "the player's own stays");
     assert_eq!(all(&data), ["releases/0.4.2/home/saves/b", "saves/a.s4ms", "settings.cfg"]);

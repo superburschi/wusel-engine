@@ -16,3 +16,5 @@ if grep -n 'io.github\|INSTALL_PACKAGES\|UpdateFiles' "$to/AndroidManifest.xml";
   echo "the manifest for Warpzone has something of the other app" >&2
   exit 1
 fi
+# (it asks for the other one)
+sed -i '/<queries>/,/<\/queries>/s/gg\.warpzone\.wusel_engine/io.github.wusel_engine/' "$to/AndroidManifest.xml"

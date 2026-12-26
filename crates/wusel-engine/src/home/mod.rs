@@ -531,6 +531,7 @@ impl Home {
             World {
                 power: gather::power(),
                 first: !settings::first_launch_done(),
+                one: tidying::one_now(),
                 first_day: first_day::offered(),
                 campaigns: gather::campaigns(language),
                 progress: progress(),

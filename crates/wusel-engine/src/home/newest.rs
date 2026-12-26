@@ -47,6 +47,7 @@ impl Home {
         } else if self.at_beginning() && self.clock - self.touched > 1.0 {
             // (not under the hand of somebody who is about to press something)
             self.menu.tell_moved(&mut self.ui);
+            self.menu.tell_one(&mut self.ui);
             self.menu.tell_update(&mut self.ui);
         }
         changed

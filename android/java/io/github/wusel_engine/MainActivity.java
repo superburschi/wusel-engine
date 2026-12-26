@@ -265,6 +265,16 @@ public class MainActivity extends NativeActivity {
         }
     }
 
+    /** Whether this app is installed (one that the manifest names under queries). */
+    public boolean hasApp(String name) {
+        try {
+            getPackageManager().getPackageInfo(name, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     /** Whether we may read the player's files (the games are among them). */
     public boolean seesFiles() {
         if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();

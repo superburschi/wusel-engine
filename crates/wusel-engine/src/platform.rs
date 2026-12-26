@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
+pub use wusel_menu::world::{OneNow, Second};
 
 /// Display and sound values a launcher chose for all its games. `None`
 /// leaves the engine's own setting.
@@ -129,6 +130,12 @@ pub trait Platform: Send + Sync {
     /// Where `manages_updates`: what to do to join a match that a host with that release plays,
     /// in words for the player. `None`: the engine's (update, or ask the host to).
     fn release_advice(&self, _version: &str) -> Option<String> {
+        None
+    }
+    /// Builds that people had side by side are one program now, and this platform's was one of them:
+    /// whoever comes from an older one is told so once, on the start page. `None`: there is nothing to
+    /// tell. (The engine finds an installed copy beside a launcher's by itself.)
+    fn one_now(&self) -> Option<OneNow> {
         None
     }
     /// How the packages begin that hold older releases with this platform in them, if they were not

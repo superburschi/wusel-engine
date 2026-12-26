@@ -261,7 +261,7 @@ fn make_room(dir: &Path, but: &str) {
 
 /// Settings the other release starts with instead of ours: it stays what it is, and does not ask
 /// or tell what ours has asked and told already.
-const FIXED: [(&str, &str); 4] = [("auto_updates", "0"), ("show_changelog", "0"), ("first_launch_done", "1"), ("intro_seen", "1")];
+const FIXED: [(&str, &str); 5] = [("auto_updates", "0"), ("show_changelog", "0"), ("first_launch_done", "1"), ("told_one", "1"), ("intro_seen", "1")];
 
 /// Our settings for the other release, each time as they are now.
 fn furnish(home: &Path) -> Result<()> {
