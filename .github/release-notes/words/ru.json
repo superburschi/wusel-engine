@@ -725,5 +725,7 @@
  "The handicap and the ways of selected units on the ground are off until you switch them on in the settings.": "Фора и пути выбранных отрядов на земле выключены, пока вы не включите их в настройках.",
  "Warpzone build on Linux and macOS: savegames taken over at the first start keep the date they were saved.": "Версия Warpzone для Linux и macOS: сохранения, перенесённые при первом запуске, сохраняют свою дату.",
  "The texts for sharing a preset or a whole match are short again and fit into one message on Discord; versions before this one cannot read the new ones": "Тексты, которыми делятся набором настроек или целой партией, снова короткие и помещаются в одно сообщение Discord; более старые версии не могут прочитать новые",
- "A new version is found within minutes while the menu is open, and at once by opening the page behind the version number": "Пока открыто меню, новая версия находится за несколько минут, а сразу — если открыть страницу за номером версии"
+ "A new version is found within minutes while the menu is open, and at once by opening the page behind the version number": "Пока открыто меню, новая версия находится за несколько минут, а сразу — если открыть страницу за номером версии",
+ "The lessons of The Settlers IV have a window of their own: what to do in large letters, the explanation below it, and buttons to go on, to go back and for “Show me”": "У уроков The Settlers IV есть своё окно: крупно — что нужно сделать, ниже пояснение и кнопки «Дальше», «Назад» и «Покажи»",
+ "With fingers, the lessons of The Settlers IV say how fingers do it, not the mouse": "При игре пальцами уроки The Settlers IV объясняют жесты пальцев, а не мышь"
 }

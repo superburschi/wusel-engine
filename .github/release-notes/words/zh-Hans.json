@@ -725,5 +725,7 @@
  "The handicap and the ways of selected units on the ground are off until you switch them on in the settings.": "让子和所选单位在地面上的路线默认关闭，可在设置中开启。",
  "Warpzone build on Linux and macOS: savegames taken over at the first start keep the date they were saved.": "Linux 和 macOS 上的 Warpzone 版：首次启动时接管的存档保留原来的保存日期。",
  "The texts for sharing a preset or a whole match are short again and fit into one message on Discord; versions before this one cannot read the new ones": "用来分享预设或整局比赛的文本又变短了，一条 Discord 消息就能放下；更早的版本读不了新的文本",
- "A new version is found within minutes while the menu is open, and at once by opening the page behind the version number": "菜单打开时，几分钟内就会发现新版本；打开版本号后面的页面则会立即检查"
+ "A new version is found within minutes while the menu is open, and at once by opening the page behind the version number": "菜单打开时，几分钟内就会发现新版本；打开版本号后面的页面则会立即检查",
+ "The lessons of The Settlers IV have a window of their own: what to do in large letters, the explanation below it, and buttons to go on, to go back and for “Show me”": "《工人物语4》的课程有了自己的窗口：大字显示要做的事，下面是说明，并有“继续”“返回”和“指给我看”按钮",
+ "With fingers, the lessons of The Settlers IV say how fingers do it, not the mouse": "用手指操作时，《工人物语4》的课程会说明手指的操作方法，而不是鼠标的"
 }
