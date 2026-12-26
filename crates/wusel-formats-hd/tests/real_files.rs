@@ -78,6 +78,23 @@ fn original(g: &GfxFile, i: usize) -> (Picture, Original) {
     (Picture { width: im.width, height: im.height, rgba: im.rgba }, Original::read(g, i).unwrap())
 }
 
+/// The signs over the settlers lie in an archive: all are there, four times as large.
+#[test]
+fn small_sets_come_out_of_archives() {
+    let Some((game, hd)) = data() else { return };
+    let own = gfx(&game, 1);
+    for size in SIZES {
+        let s = Sprites::open(&hd, size, &own, None).unwrap();
+        for i in 0..own.len() {
+            let sprite = s.load(i, 3).unwrap().unwrap();
+            let o = Original::read(&own, i).unwrap();
+            assert_eq!(sprite.place.size, [o.width as f32, o.height as f32]);
+            assert_eq!(sprite.place.offset, [-o.left as f32, -o.top as f32]);
+            assert!(sprite.picture(None).unwrap().rgba.chunks_exact(4).any(|c| c[3] > 200));
+        }
+    }
+}
+
 /// Every index is readable, has the original's picture numbers, and every
 /// picture has a place.
 #[test]
