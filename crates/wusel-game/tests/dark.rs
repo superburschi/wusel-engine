@@ -285,6 +285,96 @@ fn gardeners_green_dark_land_and_farms_collapse() {
     assert_eq!(g.entities.settler(carrier).unwrap().stype, 1);
 }
 
+/// The farm of the third mission that is farthest from the temple, and the ground around its walls.
+fn far_farm(g: &Game) -> (Id, Vec<Pos>) {
+    let tp = pos(g, temple(g, 2));
+    let farm = g.dark_buildings_of(2, &[bt::MUSHROOM_FARM]).into_iter().max_by_key(|&f| (pos(g, f).dist(tp), f)).unwrap();
+    (farm, g.ground_around(farm))
+}
+
+#[test]
+fn a_gardener_turns_one_cell_and_closed_holes() {
+    let Some(mut g) = game("Map/Campaign/dark03.map") else {
+        return;
+    };
+    let near: Vec<(i32, i32)> = Spiral::get().up_to(2).iter().map(|e| (e.dx as i32, e.dy as i32)).collect();
+    let whole = |g: &Game, p: Pos| near.iter().all(|&(x, y)| g.is_dark(p.offset(x, y)));
+    let middle = pos(&g, far_farm(&g).0);
+    let at = Spiral::get().up_to(30).iter().map(|e| middle.offset(e.dx as i32, e.dy as i32)).find(|&p| whole(&g, p)).unwrap();
+    let dark = |g: &Game| near.iter().filter(|&&(x, y)| g.is_dark(at.offset(x, y))).count();
+    // the six around the middle, one by one: only the last one closes the hole
+    for k in 1..7 {
+        assert_eq!(dark(&g), 19 - (k - 1));
+        g.gardener_heals(at.offset(near[k].0, near[k].1), 1);
+    }
+    assert_eq!(dark(&g), 12);
+    assert!(!g.is_dark(at));
+}
+
+#[test]
+fn a_farm_falls_with_the_last_dark_cell_around_its_walls() {
+    let Some(mut g) = game("Map/Campaign/dark03.map") else {
+        return;
+    };
+    let (farm, around) = far_farm(&g);
+    assert_eq!(around.len(), 24);
+    let stands = |g: &Game| g.entities.get(farm).is_some_and(|e| e.alive);
+    let at = pos(&g, farm);
+    // all land far and wide is green, but one cell at the walls
+    for e in Spiral::get().up_to(14) {
+        let c = at.offset(e.dx as i32, e.dy as i32);
+        if c != around[0] {
+            g.gardener_heals(c, 1);
+        }
+    }
+    assert!(g.is_dark(around[0]) && stands(&g));
+    g.gardener_heals(around[0], 1);
+    assert!(!stands(&g));
+    assert_eq!(g.farms_destroyed(1), 1);
+}
+
+#[test]
+fn a_green_ring_is_enough_for_a_farm_to_fall() {
+    let Some(mut g) = game("Map/Campaign/dark03.map") else {
+        return;
+    };
+    let (farm, around) = far_farm(&g);
+    let at = pos(&g, farm);
+    let dark = |g: &Game| Spiral::get().up_to(12).iter().filter(|e| g.is_dark(at.offset(e.dx as i32, e.dy as i32))).count();
+    let before = dark(&g);
+    around.iter().for_each(|&c| g.gardener_heals(c, 1));
+    assert!(!g.entities.get(farm).is_some_and(|e| e.alive));
+    assert!(dark(&g) * 2 > before, "the land beyond is as dark as before");
+}
+
+#[test]
+fn a_gardener_beats_down_a_mushroom_first() {
+    let Some(mut g) = game("Map/Campaign/dark03.map") else {
+        return;
+    };
+    let from = free_cells(&g, pos(&g, far_farm(&g).0), 16, 26)[0];
+    for e in Spiral::get().up_to(8) {
+        g.set_land_dark(from.offset(e.dx as i32, e.dy as i32), true);
+    }
+    let m = free_cells(&g, from, 2, 4).into_iter().find(|&m| !g.world.blocked(m.offset(-1, 1))).unwrap();
+    let i = g.world.idx(m);
+    (g.world.deco[i], g.world.deco_stage[i]) = (wusel_game::ids::object::MUSHROOM_DARK1, 3);
+    let gardener = g.spawn_settler(1, dark::GARDENER, from).unwrap();
+    // (sent to where he stands, on green land)
+    g.set_land_dark(from, false);
+    g.step(&[(1, Command::MoveSpecialists { player: 1, ids: vec![gardener], to: from })]);
+    let greens = |g: &Game| Spiral::get().up_to(8).iter().filter(|e| !g.is_dark(from.offset(e.dx as i32, e.dy as i32))).count();
+    let green = greens(&g);
+    let beaten = (0..400).find(|_| {
+        g.step(&[]);
+        !g.mushroom_at(m)
+    });
+    assert!(beaten.is_some(), "the mushroom still stands");
+    assert_eq!(greens(&g), green, "he worked on the land first");
+    run(&mut g, 300);
+    assert!(greens(&g) > green, "he did not go on with the land");
+}
+
 #[test]
 fn shaman_enslaves_civilians() {
     let Some(mut g) = game("Map/Campaign/dark03.map") else {

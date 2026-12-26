@@ -511,7 +511,7 @@ impl Game {
         if j.src == 0 {
             for c in self.terrain_cells(j.by, j.center, ring) {
                 if self.set_land_dark(c, false) {
-                    self.check_collapse(c, 0);
+                    self.check_collapse(&[c], 0);
                 }
             }
             return;

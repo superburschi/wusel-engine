@@ -1,13 +1,14 @@
 //! Dark land (flag 0x04,landscape bit 0x40): turning cells dark or green,
 //! Dark Tribe placement and the collapse
-//! of Dark Tribe buildings whose surroundings were turned green.
+//! of Dark Tribe buildings when the ground around their walls was turned green.
 
 use super::{DarkEvent, SLAVE, Task, bt};
-use crate::build::BuildCheck;
+use crate::build::{BuildCheck, cells};
 use crate::entity::{Id, Kind};
 use crate::game::Game;
 use crate::grid::{DIRS, Pos, Spiral};
 use crate::world::{flag, ground};
+use std::collections::BTreeSet;
 use wusel_formats::gamedata::BuildingInfo;
 
 /// Landscape byte 2 bit of dark land.
@@ -24,10 +25,8 @@ pub fn swap_tree(obj: u16, dark: bool) -> u16 {
     }
 }
 
-/// Spiral radius around a Dark Tribe building checked by the collapse rule.
-const COLLAPSE_RADIUS: usize = 5;
-/// Hotspot distance within which a conversion re-checks buildings.
-pub(crate) const COLLAPSE_REACH: i32 = 12;
+/// So far from its hotspot a building's ground plan reaches at most.
+const PLAN_REACH: i32 = 32;
 
 impl Game {
     /// The cell is land (dark land never covers water).
@@ -75,24 +74,20 @@ impl Game {
         true
     }
 
-    /// A (dark) gardener's work at `at`: the cell and its six neighbours turn
-    /// dark / green (mushrooms there rot). Dark gardeners leave building
-    /// footprints alone. Returns the number of changed cells.
-    pub fn convert_patch(&mut self, at: Pos, dark: bool) -> usize {
-        let mut n = 0;
-        for c in std::iter::once(at).chain(DIRS.iter().map(|&(dx, dy)| at.offset(dx, dy))) {
-            if !self.world.inside(c) {
-                continue;
-            }
-            let i = self.world.idx(c);
-            if dark && self.world.flags[i] & flag::BUILDING != 0 {
-                continue;
-            }
-            if self.set_land_dark(c, dark) {
-                n += 1;
+    /// A gardener's work: the cell he stands on turns green, and each of the six next to it that
+    /// has only green ones around itself then. Returns the cells that changed.
+    pub fn turn_green(&mut self, at: Pos) -> Vec<Pos> {
+        if !self.set_land_dark(at, false) {
+            return Vec::new();
+        }
+        let mut changed = vec![at];
+        for (dx, dy) in DIRS {
+            let hole = at.offset(dx, dy);
+            if self.is_dark(hole) && DIRS.iter().all(|&(x, y)| !self.is_dark(hole.offset(x, y))) && self.set_land_dark(hole, false) {
+                changed.push(hole);
             }
         }
-        n
+        changed
     }
 
     /// Land dark gardeners turn dark: not mountains, not what nobody can walk on.
@@ -123,6 +118,12 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// A grown mushroom of the Dark Tribe a gardener at `p` beats down.
+    pub(crate) fn mushroom_before(&self, p: Pos) -> Option<Pos> {
+        let c = p.offset(1, -1);
+        (self.mushroom_at(c) && self.world.deco_stage[self.world.idx(c)] == crate::crops::STAGE_RIPE).then_some(c)
     }
 
     /// A growing or grown Dark Tribe mushroom stands on `p`.
@@ -223,37 +224,32 @@ impl Game {
             .collect()
     }
 
-    /// The land around a Dark Tribe building is mostly green: fewer than a
-    /// third of the land cells within spiral radius 5 (footprints excluded)
-    /// are dark.
-    pub fn dark_building_starved(&self, at: Pos) -> bool {
-        let (mut total, mut dark) = (0, 0);
-        for e in Spiral::get().up_to(COLLAPSE_RADIUS) {
-            let c = at.offset(e.dx as i32, e.dy as i32);
-            if !self.is_land_cell(c) {
-                continue;
-            }
-            let f = self.world.flags[self.world.idx(c)];
-            if f & flag::BUILDING != 0 {
-                continue;
-            }
-            total += 1;
-            if f & flag::DARK != 0 {
-                dark += 1;
-            }
-        }
-        total > 0 && dark * 3 < total
+    /// The open ground right around the walls of building `id`: the cells of its ground plan that
+    /// are not blocked and touch one that is.
+    pub fn ground_around(&self, id: Id) -> Vec<Pos> {
+        let Some((e, b)) = self.entities.get(id).zip(self.entities.building(id)) else {
+            return Vec::new();
+        };
+        let Some(info) = self.building_info(e.tribe, b.btype) else {
+            return Vec::new();
+        };
+        let walls: BTreeSet<Pos> = cells(&info, &info.block, e.pos).into_iter().collect();
+        let mut around = cells(&info, &info.footprint, e.pos);
+        around.retain(|&c| {
+            self.world.inside(c) && !self.world.blocked(c) && !walls.contains(&c) && DIRS.iter().any(|&(dx, dy)| walls.contains(&c.offset(dx, dy)))
+        });
+        around
     }
 
-    /// After land around `near` turned green (by a gardener of `by`):
-    /// Dark Tribe buildings that lost their dark land collapse.
-    pub(crate) fn check_collapse(&mut self, near: Pos, by: u8) {
-        for id in self.dark_buildings_near(near, COLLAPSE_REACH) {
-            let Some(at) = self.entities.get(id).map(|e| e.pos) else {
-                continue;
-            };
-            if self.dark_building_starved(at) {
-                self.collapse_dark_building(id, by);
+    /// `turned` has become green (by a gardener of `by`): a Dark Tribe building falls when the
+    /// last dark cell right around its walls is among it.
+    pub(crate) fn check_collapse(&mut self, turned: &[Pos], by: u8) {
+        for &c in turned {
+            for id in self.dark_buildings_near(c, PLAN_REACH) {
+                let around = self.ground_around(id);
+                if around.contains(&c) && !around.iter().any(|&c| self.is_dark(c)) {
+                    self.collapse_dark_building(id, by);
+                }
             }
         }
     }
