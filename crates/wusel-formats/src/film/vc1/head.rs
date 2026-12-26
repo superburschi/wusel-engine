@@ -184,7 +184,7 @@ impl Marks {
                 return Ok(());
             }
             1 | 2 => {
-                let odd = w * h & 1;
+                let odd = (w * h) & 1;
                 if odd == 1 {
                     self.set[0] = b.bit();
                 }
