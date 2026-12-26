@@ -464,6 +464,7 @@ pub const OPTIONS: &[Opt] = &[
         [0, 0, 0],
     ),
     personal("panel_size", C::Interface, ALL, amount(Unit::Percent, 100, (75, 200), 25), [0, 0, 0]),
+    local("lesson_window", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("large_map", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("live_map", C::Interface, &[S2, S3, S4], Kind::Switch, [0, 1, 1]),
     local("menu_names", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
@@ -500,6 +501,13 @@ pub const OPTIONS: &[Opt] = &[
     local("button_hints", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("rumble", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("stereo_effects", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
+    local(
+        "s2_music",
+        C::Interface,
+        &[S2],
+        Kind::Choice(&[("recorded", "opt-s2-music-recorded"), ("instruments", "opt-s2-music-instruments"), ("card", "opt-s2-music-card")]),
+        [0, 0, 0],
+    ),
     local("few_equal_sounds", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     // (how people see these, and that III has no Transport+: `ROWS`)
     rule(
@@ -1033,6 +1041,7 @@ pub const GROUPS: &[Group] = &[
         "s2",
         &[
             ("picture", &["look", "graphics_packs", "soft_fog"]),
+            ("sound", &["s2_music"]),
             ("handling", &["building_places", "road_preview", "building_ranges", "soldier_health"]),
             ("play", &["pace", "tool_ordering", "build_order"]),
         ],

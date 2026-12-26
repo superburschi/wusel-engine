@@ -481,7 +481,7 @@ impl Ui {
         }
         let [x, w, _] = PENCIL;
         let done = Extra::local([x, (top + FRAME) as f32, w, NAME as f32], "", Local::Customise);
-        self.extras.push(Extra { look: Look::Sign(Sign::Tick), on: true, tip: Some(tr!("ui-below-done")), ..done });
+        self.extras.push(Extra { look: Look::Sign(Sign::Done), on: true, tip: Some(tr!("ui-below-done")), ..done });
         high
     }
 

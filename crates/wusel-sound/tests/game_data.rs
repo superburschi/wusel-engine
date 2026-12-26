@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use wusel_sound::bank::Bank;
 use wusel_sound::ear::{Nature, View};
 use wusel_sound::midi::{DRUMS, Event};
-use wusel_sound::music::{self, Instruments, People, Piece, Source};
+use wusel_sound::music::{self, Instruments, People, Piece, Source, With};
 use wusel_sound::speaker::{Heard, Settings, Speaker, What, World};
 use wusel_sound::spectrum::{Meter, level_at, rms};
 use wusel_sound::{Game, Notice, Rng, Sound, s1, s2, s3};
@@ -155,19 +155,19 @@ fn check_song(piece: &Piece) {
     assert!(all > 5 && right * 10 >= all * 8, "{name}: {right} of {all} notes found");
 }
 
-fn songs(own: bool, part: usize) {
+fn songs(instruments: Instruments, part: usize) {
     let mut seen = Vec::new();
     for folder in folders(Game::S2) {
-        let instruments = if own { Instruments::Own } else { Instruments::Card };
         let list = music::s2(&folder, Source::Midi, instruments);
         assert!(!list.is_empty(), "{}", folder.display());
         assert!(list.len() == 14 || !folder.join("DATA/SOUNDDAT/SNG").exists());
         for (i, piece) in list.iter().enumerate() {
-            let card = matches!(piece, Piece::Midi { library: Some(_), .. });
-            assert!(!own || !card);
+            let card = matches!(piece, Piece::Midi { with: With::Card(_), .. });
+            let font = matches!(piece, Piece::Midi { with: With::Font(_), .. });
+            assert!(font == (instruments == Instruments::Auto) || !card && instruments == Instruments::Card);
             let data = std::fs::read(piece.path()).unwrap();
             // the same files in several editions
-            if i % 4 == part && (own || card) && !seen.contains(&data) {
+            if i % 4 == part && (instruments != Instruments::Card || card) && !seen.contains(&data) {
                 check_song(piece);
                 seen.push(data);
             }
@@ -178,54 +178,80 @@ fn songs(own: bool, part: usize) {
 }
 
 #[test]
+fn songs_of_s2_font_1() {
+    songs(Instruments::Auto, 0);
+}
+
+#[test]
+fn songs_of_s2_font_2() {
+    if deep() {
+        songs(Instruments::Auto, 1);
+    }
+}
+
+#[test]
+fn songs_of_s2_font_3() {
+    if deep() {
+        songs(Instruments::Auto, 2);
+    }
+}
+
+#[test]
+fn songs_of_s2_font_4() {
+    if deep() {
+        songs(Instruments::Auto, 3);
+    }
+}
+
+#[test]
 fn songs_of_s2_own_1() {
-    songs(true, 0);
+    songs(Instruments::Own, 0);
 }
 
 #[test]
 fn songs_of_s2_own_2() {
     if deep() {
-        songs(true, 1);
+        songs(Instruments::Own, 1);
     }
 }
 
 #[test]
 fn songs_of_s2_own_3() {
     if deep() {
-        songs(true, 2);
+        songs(Instruments::Own, 2);
     }
 }
 
 #[test]
 fn songs_of_s2_own_4() {
     if deep() {
-        songs(true, 3);
+        songs(Instruments::Own, 3);
     }
 }
 
 #[test]
 fn songs_of_s2_card_1() {
     if deep() {
-        songs(false, 0);
+        songs(Instruments::Card, 0);
     }
 }
 
 #[test]
 fn songs_of_s2_card_2() {
-    songs(false, 1);
+    songs(Instruments::Card, 1);
 }
 
 #[test]
 fn songs_of_s2_card_3() {
     if deep() {
-        songs(false, 2);
+        songs(Instruments::Card, 2);
     }
 }
 
 #[test]
 fn songs_of_s2_card_4() {
     if deep() {
-        songs(false, 3);
+        songs(Instruments::Card, 3);
     }
 }
 
@@ -251,11 +277,11 @@ fn cd_of_s2() {
 #[test]
 fn songs_of_s1() {
     for folder in folders(Game::S1) {
-        let list = music::s1(&folder);
-        let Piece::Midi { path, library, .. } = list[0].clone() else { panic!() };
-        check_song(&Piece::Midi { path: path.clone(), library: library.clone(), endless: false });
+        let list = music::s1(&folder, Instruments::Auto);
+        let Piece::Midi { path, with, .. } = list[0].clone() else { panic!() };
+        check_song(&Piece::Midi { path: path.clone(), with: with.clone(), endless: false });
         let end = path.with_file_name("music_2.midi");
-        check_song(&Piece::Midi { path: end, library, endless: false });
+        check_song(&Piece::Midi { path: end, with, endless: false });
         // endless: still there after the end
         let song = music::song(&path).unwrap();
         assert!(song.repeat.is_some());

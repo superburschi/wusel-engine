@@ -27,15 +27,14 @@ pub(crate) enum Sign {
     /// It gets large, or smaller again.
     Larger,
     Smaller,
-    /// Something can be pulled to another place.
-    Grip,
     /// A window closes.
     Cross,
-    /// Something can be changed, and it is done.
+    /// Something can be changed.
     Pencil,
-    Tick,
     /// To look at a place without going there.
     Eye,
+    /// It is done: a tick.
+    Done,
     /// How strong a computer player is: so many of three steps, as in the menus.
     Level(u8),
 }
@@ -47,6 +46,7 @@ pub(super) const GOLD: [u8; 3] = [226, 170, 52];
 /// The same of what is chosen.
 pub(super) const BRIGHT: [u8; 3] = [255, 232, 140];
 pub(super) const ORANGE: [u8; 3] = [240, 138, 30];
+pub(super) const GREEN: [u8; 3] = [110, 214, 70];
 pub(super) const RED: [u8; 3] = [226, 60, 28];
 pub(super) const PALE: [u8; 3] = [206, 204, 180];
 /// The levels of computer players.
@@ -93,6 +93,7 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Talk => plate(at, [0.0, -0.2], [0.86, 0.58], 0.34).min(stroke(at, [-0.28, 0.25], [-0.52, 0.8], [0.2, 0.03])),
         Sign::Note => stroke(at, [0.0, -0.72], [0.0, 0.2], [0.27, 0.13]).min(x.hypot(y - 0.68) - 0.22),
         Sign::More => plate(at, [0.0, 0.0], [0.8, 0.22], 0.08).min(plate(at, [0.0, 0.0], [0.22, 0.8], 0.08)),
+        Sign::Done => stroke(at, [-0.72, 0.12], [-0.22, 0.62], [0.15, 0.2]).min(stroke(at, [-0.22, 0.62], [0.74, -0.62], [0.2, 0.15])),
         Sign::Up => arrow(at, -0.34),
         Sign::Down => arrow([x, -y], -0.34),
         Sign::Back => arrow([y, x], -0.34),
@@ -101,13 +102,11 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Smaller => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow([x, -y], -0.7)),
         Sign::Cross => stroke(at, [-0.6, -0.6], [0.6, 0.6], [0.18, 0.18]).min(stroke(at, [0.6, -0.6], [-0.6, 0.6], [0.18, 0.18])),
         Sign::Pencil => stroke(at, [0.62, -0.62], [-0.3, 0.3], [0.27, 0.27]).min(stroke(at, [-0.3, 0.3], [-0.78, 0.78], [0.27, 0.02])),
-        Sign::Tick => stroke(at, [-0.7, 0.0], [-0.2, 0.55], [0.2, 0.2]).min(stroke(at, [-0.2, 0.55], [0.72, -0.6], [0.2, 0.2])),
         // (where two circles meet, and the pupil in it)
         Sign::Eye => {
             let lens = (x.hypot(y - 0.56) - 1.12).max(x.hypot(y + 0.56) - 1.12);
             ((lens + 0.12).abs() - 0.12).min(x.hypot(y) - 0.26)
         }
-        Sign::Grip => [-0.55, 0.0, 0.55].into_iter().fold(f32::MAX, |d, c| d.min(plate(at, [0.0, c], [0.8, 0.12], 0.08))),
         // (of those that are not reached only the foot is there)
         Sign::Level(full) => (0..3).fold(f32::MAX, |d, i| {
             let high = if i < full { 0.35 + 0.27 * f32::from(i) } else { 0.18 };
@@ -172,8 +171,8 @@ mod tests {
     /// Nothing is cut off at the edge, and at 16 pixels no two look alike.
     #[test]
     fn small_and_still_different() {
-        const ALL: [Sign; 11] = [
-            Sign::All, Sign::Talk, Sign::Note, Sign::More, Sign::Up, Sign::Down, Sign::Larger, Sign::Smaller, Sign::Level(1), Sign::Level(2), Sign::Level(3),
+        const ALL: [Sign; 13] = [
+            Sign::All, Sign::Talk, Sign::Note, Sign::More, Sign::Up, Sign::Down, Sign::Larger, Sign::Smaller, Sign::Level(1), Sign::Level(2), Sign::Level(3), Sign::Done, Sign::Pencil,
         ];
         for side in [16_u32, 18, 24, 40] {
             let seen = |sign: Sign| picture(sign, side, GOLD).chunks(4).map(|p| p[3] > 127).collect::<Vec<_>>();

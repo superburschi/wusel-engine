@@ -656,6 +656,8 @@ pub struct Lends {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Group {
     Pictures,
+    /// Music and what plays it.
+    Sounds,
     #[default]
     Maps,
     Campaigns,

@@ -382,6 +382,7 @@ impl Scene {
             self.cast(at);
             self.ui.leave_modes();
         } else if let Some(btype) = self.ui.selected_building.or(building) {
+            let at = self.aimed(btype, at);
             if let Some(at) = self.tapped(btype, at) {
                 self.place(btype, at, held.shift);
             }

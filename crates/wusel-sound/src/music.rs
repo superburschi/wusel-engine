@@ -7,7 +7,8 @@ use crate::decode::{self, Resampler};
 use crate::desk::Desk;
 use crate::midi::{Player, Song, Synth};
 use crate::timbre::Library;
-use crate::{Error, Game, Result, Rng, cd, fm, own, read_file};
+use crate::soundfont::{self, Font};
+use crate::{Error, Game, Result, Rng, cd, fm, own, read_file, sampler};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -15,6 +16,18 @@ use wusel_formats_s2 as f2;
 use wusel_formats_s3 as f3;
 
 pub use wusel_formats_s3::contents::People;
+
+/// What plays the notes of a MIDI file.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum With {
+    /// Our own synthesizer.
+    #[default]
+    Own,
+    /// The sound of an old card.
+    Card(Arc<Library>),
+    /// Recorded instruments.
+    Font(Arc<Font>),
+}
 
 /// Something to play.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,8 +39,7 @@ pub enum Piece {
     Midi {
         /// MIDI, XMIDI or an archive with one of them as first entry.
         path: PathBuf,
-        /// With the sound of an old card, else with our own synthesizer.
-        library: Option<Arc<Library>>,
+        with: With,
         /// Repeat the marked part for ever.
         endless: bool,
     },
@@ -84,11 +96,14 @@ impl Piece {
         match self {
             Self::File(path) => decode::file(path, start, rate, sink).map(drop),
             Self::Cd(track) => track.decode(start, rate, sink),
-            Self::Midi { path, library, endless } => {
+            Self::Midi { path, with, endless } => {
                 let song = song(path)?;
-                let (synth, own_rate) = match library {
-                    Some(l) => (Synth::Fm(Box::new(fm::Synth::new((**l).clone()))), fm::RATE),
-                    None => (Synth::Own(Box::new(own::Synth::new(rate))), rate),
+                let (synth, own_rate) = match with {
+                    With::Card(l) => (Synth::Fm(Box::new(fm::Synth::new((**l).clone()))), fm::RATE),
+                    With::Own => (Synth::Own(Box::new(own::Synth::new(rate))), rate),
+                    With::Font(f) => {
+                        (Synth::Font(Box::new(sampler::Synth::new(f.clone(), rate))), rate)
+                    }
                 };
                 let mut player = Player::new(song, synth, own_rate, start, *endless);
                 let mut resampler = Resampler::new(own_rate, rate);
@@ -128,11 +143,27 @@ pub enum Source {
 /// How MIDI sounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Instruments {
-    /// Like an old sound card if the game has the settings for it, else our own.
+    /// The recorded ones that are part of the program.
     #[default]
     Auto,
+    /// Like an old sound card if the game has the settings for it, else as `Auto`.
     Card,
+    /// Our own synthesizer.
     Own,
+    /// A SoundFont of the player's ([`soundfont::add`]); if it cannot be read, as `Auto`.
+    Added(u32),
+}
+
+impl Instruments {
+    fn of(self, folder: &Path) -> With {
+        let found = match self {
+            Self::Own => return With::Own,
+            Self::Auto => None,
+            Self::Card => card(folder).map(With::Card),
+            Self::Added(n) => soundfont::added(n).map(With::Font),
+        };
+        found.or_else(|| soundfont::built_in().map(With::Font)).unwrap_or_default()
+    }
 }
 
 /// All pieces of Settlers II in a folder, in the order in which they are played.
@@ -143,7 +174,13 @@ pub fn s2(folder: &Path, source: Source, instruments: Instruments) -> Vec<Piece>
             return tracks.into_iter().map(Piece::Cd).collect();
         }
     }
-    let library = (instruments != Instruments::Own).then(|| card(folder)).flatten();
+    // what the player has recorded
+    if source != Source::Midi {
+        let files = recordings(folder);
+        if !files.is_empty() {
+            return files.into_iter().map(Piece::File).collect();
+        }
+    }
     let numbered = |name: fn(u32) -> String| {
         let paths = (1..=14).map(move |n| f2::resolve(folder, &name(n)));
         paths.filter(|p| p.is_file()).collect::<Vec<_>>()
@@ -157,8 +194,43 @@ pub fn s2(folder: &Path, source: Source, instruments: Instruments) -> Vec<Piece>
         let archive = f2::resolve(folder, f2::content::SOUND_ARCHIVE);
         paths.extend(Some(archive).filter(|p| p.is_file()));
     }
-    let piece = |path| Piece::Midi { path, library: library.clone(), endless: false };
+    if paths.is_empty() {
+        return Vec::new();
+    }
+    let with = instruments.of(folder);
+    let piece = |path| Piece::Midi { path, with: with.clone(), endless: false };
     paths.into_iter().map(piece).collect()
+}
+
+/// Files with recorded music in a folder, by name: "Track 2" comes before "Track 10".
+fn recordings(folder: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path());
+    let kinds = ["mp3", "ogg"];
+    let is_one = |p: &PathBuf| {
+        let kind = p.extension().unwrap_or_default();
+        // (what Apple's computers put beside every file is none)
+        let hidden = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        !hidden && kinds.iter().any(|k| kind.eq_ignore_ascii_case(k)) && p.is_file()
+    };
+    let mut all: Vec<PathBuf> = entries.filter(is_one).collect();
+    all.sort_by_cached_key(|p| by_number(&p.file_name().unwrap_or_default().to_string_lossy()));
+    all
+}
+
+/// A name to sort by, with numbers of equal length.
+fn by_number(name: &str) -> String {
+    let (mut out, mut digits) = (String::new(), String::new());
+    for c in name.to_lowercase().chars().chain([' ']) {
+        if c.is_ascii_digit() {
+            digits.push(c);
+            continue;
+        }
+        if !digits.is_empty() {
+            out.push_str(&format!("{:0>12}", std::mem::take(&mut digits)));
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// The settings for the sound card in a folder of Settlers II.
@@ -186,10 +258,13 @@ pub fn s3(folder: &Path, people: Option<People>) -> Vec<Piece> {
 }
 
 /// The piece Settlers I plays all the time.
-pub fn s1(folder: &Path) -> Vec<Piece> {
+pub fn s1(folder: &Path, instruments: Instruments) -> Vec<Piece> {
     let path = f2::resolve(folder, wusel_formats_s1::sound::Music::Game.file());
-    let piece = path.is_file().then_some(Piece::Midi { path, library: None, endless: true });
-    piece.into_iter().collect()
+    if !path.is_file() {
+        return Vec::new();
+    }
+    // (there are no settings for a card)
+    vec![Piece::Midi { path, with: instruments.of(folder), endless: true }]
 }
 
 /// The music of a game: in a match (of this people, Settlers III) or in the menu.
@@ -201,7 +276,7 @@ pub fn pieces(
     instruments: Instruments,
 ) -> Vec<Piece> {
     match game {
-        Game::S1 => s1(folder),
+        Game::S1 => s1(folder, instruments),
         Game::S2 => s2(folder, source, instruments),
         Game::S3 => s3(folder, people),
         Game::S4 => Vec::new(),
@@ -436,6 +511,21 @@ mod tests {
     }
 
     #[test]
+    fn own_recordings_are_in_order() {
+        let folder = std::env::temp_dir().join(format!("wusel-sound-rip-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["Track 10.mp3", "track 2.OGG", "Track 1.mp3", "cover.jpg", "._Track 1.mp3"] {
+            std::fs::write(folder.join(name), b"x").unwrap();
+        }
+        let names = |source| -> Vec<String> {
+            s2(&folder, source, Instruments::Auto).iter().map(Piece::name).collect()
+        };
+        assert_eq!(names(Source::Auto), ["Track 1.mp3", "track 2.OGG", "Track 10.mp3"]);
+        assert!(names(Source::Midi).is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn lists_follow_one_another() {
         // a MIDI file with a note of a second
         let folder = std::env::temp_dir().join(format!("wusel-sound-music-{}", std::process::id()));
@@ -447,7 +537,7 @@ mod tests {
         let paths = ["1.mid", "2.mid", "3.mid"].map(|n| folder.join(n));
         paths.iter().for_each(|p| std::fs::write(p, midi.to_bytes()).unwrap());
         let pieces = |of: &[PathBuf]| {
-            let midi = |p: &PathBuf| Piece::Midi { path: p.clone(), library: None, endless: false };
+            let midi = |p: &PathBuf| Piece::Midi { path: p.clone(), with: With::Own, endless: false };
             of.iter().map(midi).collect::<Vec<_>>()
         };
         let mut desk = Desk::without_device(8000);

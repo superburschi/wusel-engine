@@ -622,7 +622,11 @@ impl Ui {
     /// the buttons for fingers. All of it, if `p` is to be seen.
     pub(crate) fn lesson_view(&self, land: [f32; 4], p: [f32; 2]) -> [f32; 4] {
         let [x0, y0, x1, y1] = land;
-        let text = self.tutorial_shown().then(|| self.tutorial_rect());
+        // (the window goes away from it, and may be moved)
+        if self.has_lesson_window() && (x0..x1).contains(&p[0]) && (y0..y1).contains(&p[1]) {
+            return land;
+        }
+        let text = self.lines_shown().then(|| self.tutorial_rect());
         let under = text.is_some_and(|r| p[0] < r[0] + r[2] && p[1] >= r[1]);
         if !under && (x0..x1).contains(&p[0]) && (y0..y1).contains(&p[1]) {
             return land;
@@ -646,20 +650,41 @@ impl Ui {
         self.script.tutorial.iter().any(|t| !t.is_empty())
     }
 
+    /// Goes from 0 to 1 again and again, so many times a second.
+    pub(crate) fn beat(&self, often: f64) -> f32 {
+        (self.script.age * often).fract() as f32
+    }
+
+    /// They stand at the lower edge, as in the original.
+    fn lines_shown(&self) -> bool {
+        self.tutorial_shown() && !self.has_lesson_window()
+    }
+
+    /// Where something at the upper right begins that is below all that is there already.
+    pub(super) fn corner_below(&self) -> f32 {
+        let [_, y, _, h] = self.clock_rect();
+        let clock = self.script.clock.is_some_and(|t| t != 0 || !(self.glance.has_clock() || self.pulse_tells_time()));
+        if clock || self.script.speed.is_some() { y + h } else { y }
+    }
+
     /// Overlay under a pixel (consumes the click).
     pub(super) fn overlay_hit(&self, x: f32, y: f32) -> bool {
         let inside = |r: [f32; 4]| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
-        (self.tutorial_shown() && inside(self.tutorial_rect()))
-            || (self.script.banner.is_some() && inside(self.banner_rect()))
+        (self.lines_shown() && inside(self.tutorial_rect()))
+            || self.lesson_covers(x, y)
+            || (self.script.banner.is_some() && !self.lesson_tells_the_end() && inside(self.banner_rect()))
             || self.question_hit(x, y)
     }
 
     pub(super) fn overlay_click(&mut self, x: f32, y: f32) -> Option<UiEvent> {
         let inside = |r: [f32; 4]| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
-        if self.script.banner.is_some() && inside(self.banner_rect()) {
+        if self.script.banner.is_some() && !self.lesson_tells_the_end() && inside(self.banner_rect()) {
             return Some(UiEvent::EndGame);
         }
-        if self.tutorial_shown() && inside(self.tutorial_rect()) {
+        if self.lesson_covers(x, y) {
+            return self.lesson_press(x, y);
+        }
+        if self.lines_shown() && inside(self.tutorial_rect()) {
             // the main text (top 68 px) resets, the second line ("click on
             // this text or press the space bar") advances
             if self.script.tutorial_game {
@@ -790,7 +815,13 @@ impl Ui {
         let Some(s) = sets.get(self.set).filter(|_| image > 0).and_then(|g| cache.get(device, queue, g, image as usize, 0)) else { return };
         let away = if (self.script.age * KNOCKS) as u64 % 2 == 0 { 0.0 } else { 10.0 };
         let y = self.below_the_map(y as f32);
-        batch.push(&s, [x as f32 + away, y + away], [255; 4]);
+        // (with a place to show it is there)
+        if self.script.world_cursor.is_none() {
+            self.draw_lesson_button((device, queue), cache, batch, [x as f32 - 5.0, y - 14.0]);
+        }
+        // (nearer to its button, so that the name of the next one can be read)
+        let [aside, below] = if self.has_lesson_window() { [-9.0, 4.0] } else { [0.0; 2] };
+        batch.push(&s, [x as f32 + aside + away, y + below + away], [255; 4]);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -866,7 +897,7 @@ impl Ui {
             self.text.draw(device, queue, &mut cache.atlas, batch, text, 6, r, crate::text::Align::Center, true, false);
         }
         // the goal of a match, in the same corner
-        let mut y = if clock.is_some() || self.script.speed.is_some() { self.clock_rect()[1] + self.clock_rect()[3] } else { self.glance.height() + self.pulse_height() };
+        let mut y = self.corner_below();
         for (n, line) in self.script.goal.clone().into_iter().enumerate() {
             let font = if n == 0 { 6 } else { 9 };
             let text = self.shortened(&line, font, (self.screen.0 as f32 - 220.0).max(120.0));
@@ -880,7 +911,7 @@ impl Ui {
         self.draw_peace(device, queue, cache, batch, white);
         self.draw_ahead((device, queue), cache, sets, batch, white);
         // win/loss banner
-        if let Some(text) = self.script.banner.clone() {
+        if let Some(text) = self.script.banner.clone().filter(|_| !self.lesson_tells_the_end()) {
             let r = self.banner_rect();
             self.panel_bg(device, queue, cache, sets, batch, white, 72, r);
             self.text.draw(
@@ -899,13 +930,14 @@ impl Ui {
         // (over the messages, or over what leads to them)
         let icon = || self.container(59).filter(|_| self.is_open(59)).map(|c| f32::from(c.y));
         let messages = self.messages_top().or_else(icon).unwrap_or(f32::INFINITY);
-        let tutorial = if self.tutorial_shown() { self.tutorial_rect()[1] } else { f32::INFINITY };
+        let tutorial = if self.lines_shown() { self.tutorial_rect()[1] } else { f32::INFINITY };
         let bottom = tutorial.min(messages).min(self.screen.1 as f32);
         self.draw_asked(device, queue, cache, batch, white, bottom);
+        self.draw_lesson((device, queue), cache, sets, batch, white);
         // tutorial window: a dither over the view, the main text (font 11)
         // in the top 68 px, the second line (font 14, light blue) below; red
         // (13) under the mouse; wrapped, cut at the bottom
-        if self.tutorial_shown() {
+        if self.lines_shown() {
             let (r, k) = (self.tutorial_rect(), self.lesson_letters());
             // (every second point black in the original: as dark as that to the eye, and even)
             batch.push_rect(white, r, [0, 0, 0, 180]);
@@ -913,7 +945,8 @@ impl Ui {
             // (a finger that is gone points at nothing)
             let mouse = !self.touch;
             let over = |y0: f32, h: f32| mouse && px >= r[0] + 1.0 && px < r[0] + r[2] && py >= y0 && py < y0 + h;
-            for (i, t) in [0, 1].map(|i| self.script.lesson_line(i)).iter().enumerate() {
+            let texts = [0, 1].map(|n: usize| self.lesson_text(&self.script.tutorial_names[n], &self.script.tutorial[n]));
+            for (i, t) in texts.iter().enumerate() {
                 let (y0, h, font) = if i == 0 { (r[1], 68.0 * k, 11) } else { (r[1] + 68.0 * k, 30.0 * k, 14) };
                 let font = if over(y0, h) { 13 } else { font };
                 let lh = crate::text::TextRenderer::line_height(font) * k;
@@ -983,42 +1016,11 @@ impl ScriptUi {
     fn taps_on(&self, below: bool) -> bool {
         below || self.finger > 0.0 && ["TUT_NEXT", "TUT_01_SPACE_NEXT"].contains(&&*self.tutorial_names[1])
     }
-
-    /// A line of a lesson's window: what the game says, or for a finger what it has to do where the
-    /// game speaks of the mouse and of keys.
-    fn lesson_line(&self, i: usize) -> String {
-        let own = if self.finger > 0.0 && !self.tutorial[i].is_empty() { for_fingers(&self.tutorial_names[i]) } else { None };
-        own.unwrap_or_else(|| self.tutorial[i].clone())
-    }
-}
-
-/// The texts of the lessons that speak of mouse and keyboard, for whoever has none.
-fn for_fingers(name: &str) -> Option<String> {
-    Some(match name {
-        "TUT_01_002_R" => tr!("lesson-lost"),
-        "TUT_01_004_R" => tr!("lesson-leave"),
-        "TUT_01_005_R" => tr!("lesson-move"),
-        "TUT_01_006_N" => tr!("lesson-zoom"),
-        "TUT_01_006_R" => tr!("lesson-practise"),
-        "TUT_01_009_N" => tr!("lesson-woodcutter"),
-        "TUT_01_013_N" => tr!("lesson-sawmill"),
-        "TUT_01_SPACE_NEXT" => tr!("lesson-next"),
-        "TUT_02_011_R" => tr!("lesson-box"),
-        "TUT_02_011_N" => tr!("lesson-box-end"),
-        "TUT_02_012_R" => tr!("lesson-send"),
-        "TUT_04_005_N" => tr!("lesson-geologists"),
-        "TUT_04_007_R" => tr!("lesson-signs"),
-        "TUT_05_012_R" => tr!("lesson-pioneers"),
-        "TUT_06_012_R" => tr!("lesson-colony"),
-        "TUT_07_014_R" => tr!("lesson-spell"),
-        "TUT_08_005_R" => tr!("lesson-tower"),
-        "TUT_11_004_R" => tr!("lesson-gardeners"),
-        _ => return None,
-    })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::lesson_window::own_words;
     use super::*;
     use wusel_formats::guidat::{Container, Control};
 
@@ -1089,10 +1091,6 @@ mod tests {
             let w = window(finger, below);
             assert_eq!((w.taps_on(false), w.taps_on(true)), (above, true), "{finger} {below}");
         }
-        // what the game says stays for a mouse, and an empty line stays empty
-        assert_eq!([window(0.0, "").lesson_line(0), window(0.0, "TUT_01_SPACE_NEXT").lesson_line(1)], ["a", "b"]);
-        assert_ne!(window(40.0, "").lesson_line(0), "a");
-        assert_eq!(ScriptUi { finger: 40.0, tutorial_names: ["TUT_01_002_R".into(), String::new()], ..Default::default() }.lesson_line(0), "");
     }
 
     /// No lesson tells a finger of mouse buttons, and what it tells instead has room on a phone (with
@@ -1110,17 +1108,16 @@ mod tests {
                     let name = format!("TUT_{lesson:02}_{step:03}_{kind}");
                     let Some(t) = texts.by_name(&name).map(str::to_lowercase) else { continue };
                     let mouse = ["mouse", "right-click", "left-click", "space bar", "f12", "maustaste", "mausklick", "leertaste"].iter().any(|w| t.contains(w));
-                    if let Some(own) = for_fingers(&name) {
+                    if let Some(own) = own_words(&name, false, true) {
                         assert!(own.chars().count() < 200, "{name}");
                         told += 1;
-                    } else if mouse {
-                        // (these say "select it", with the mouse only in brackets)
-                        assert!(["TUT_04_020_N", "TUT_05_008_R", "TUT_06_004_R"].contains(&&*name), "{name}: {t}");
+                    } else {
+                        assert!(!mouse, "{name}: {t}");
                     }
                 }
             }
         }
-        assert!(told >= 17, "{told}");
+        assert!(told >= 20, "{told}");
     }
 
     /// Wherever a lesson puts its arrow there is a button, also below a larger map (with the
