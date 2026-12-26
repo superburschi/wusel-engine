@@ -345,57 +345,54 @@ fn nobody_sees_the_temple_of_others() {
     }
 }
 
+/// The third mission of the Dark Tribe: its temple strikes whoever stands on its dark land. On the
+/// green land that gardeners have made beside it nobody is harmed.
 #[test]
-fn temple_strikes_enemies_on_green_land() {
+fn temple_strikes_enemies_on_dark_land() {
     let Some(mut g) = game("Map/Campaign/dark03.map") else {
         return;
     };
     let tp = pos(&g, temple(&g, 2));
-    // a green patch 10..12 cells from the temple with three Viking swordsmen
-    let spot = free_cells(&g, tp, 10, 12)[0];
-    for e in Spiral::get().up_to(3) {
-        g.set_land_dark(spot.offset(e.dx as i32, e.dy as i32), false);
+    assert!(g.mushroom_farms(2) > 0);
+    let spots = free_cells(&g, tp, 9, 14);
+    let dark = *spots.iter().find(|&&c| Spiral::get().up_to(2).iter().all(|e| g.is_dark(c.offset(e.dx.into(), e.dy.into())))).expect("dark land");
+    let green = *spots.iter().rev().find(|c| c.dist(dark) > 9).expect("room for a green patch");
+    for e in Spiral::get().up_to(4) {
+        g.set_land_dark(green.offset(e.dx as i32, e.dy as i32), false);
     }
-    let mut ids = Vec::new();
-    let cells: Vec<Pos> = free_cells(&g, spot, 0, 2)
-        .into_iter()
-        .filter(|&c| !g.is_dark(c))
-        .take(3)
-        .collect();
-    for c in cells {
-        let id = g.spawn_settler(1, 29, c).unwrap();
-        g.make_unit(id);
-        ids.push(id);
-    }
-    assert_eq!(ids.len(), 3);
+    // three Viking swordsmen on each
+    let mut group = |at: Pos| -> Vec<(Id, u32)> {
+        let kind = g.is_dark(at);
+        let cells: Vec<Pos> = free_cells(&g, at, 0, 2).into_iter().filter(|&c| g.is_dark(c) == kind).take(3).collect();
+        let ids: Vec<Id> = cells.into_iter().map(|c| g.spawn_settler(1, 29, c).unwrap()).collect();
+        assert_eq!(ids.len(), 3);
+        ids.into_iter()
+            .map(|id| {
+                g.make_unit(id);
+                (id, g.entities.get(id).unwrap().uid)
+            })
+            .collect()
+    };
+    let (on_dark, on_green) = (group(dark), group(green));
     let shown = |g: &Game| g.revealed.iter().filter(|r| r.at == tp && r.until > g.tick).map(|r| r.player).collect::<Vec<_>>();
     assert!(shown(&g).is_empty());
-    let uids: Vec<u32> = ids
-        .iter()
-        .map(|&i| g.entities.get(i).unwrap().uid)
-        .collect();
-    let mut strikes = 0;
+    let mut struck: Vec<Pos> = Vec::new();
     for _ in 0..80 {
         g.step(&[]);
-        strikes += g
-            .dark
-            .events
-            .iter()
-            .filter(|e| matches!(e, dark::DarkEvent::Strike { .. }))
-            .count();
+        for e in &g.dark.events {
+            if let dark::DarkEvent::Strike { from, to } = e {
+                assert!(*from != tp || g.is_dark(*to), "{to:?} is green");
+                struck.push(*to);
+            }
+        }
     }
-    assert!(strikes >= 2);
-    // units that walked onto dark land are safe (only "on green land" counts)
-    let dead = ids
-        .iter()
-        .zip(uids)
-        .filter(|(i, u)| !g.entities.get(**i).is_some_and(|e| e.alive && e.uid == *u))
-        .count();
-    assert!(dead >= 2, "only {dead} of 3 swordsmen died");
+    let left = |g: &Game, all: &[(Id, u32)]| all.iter().filter(|(i, u)| g.entities.get(*i).is_some_and(|e| e.alive && e.uid == *u)).count();
+    assert!(struck.len() >= 2 && left(&g, &on_dark) <= 1, "{struck:?}, {} of 3 left", left(&g, &on_dark));
+    assert!(!struck.iter().any(|c| c.dist(green) <= 3), "{struck:?} beside {green:?}");
 
     // whoever is struck sees the temple, also when nobody is left there, and only for a moment
-    for &i in &ids {
-        if g.entities.get(i).is_some_and(|e| e.alive && e.owner == 1) {
+    for (i, u) in on_dark.into_iter().chain(on_green) {
+        if g.entities.get(i).is_some_and(|e| e.alive && e.uid == u) {
             g.kill(i);
         }
     }
@@ -410,6 +407,7 @@ fn temple_strikes_enemies_on_green_land() {
     assert_eq!(Fog::new(&g, 1).value(tp), 7);
     assert!(Fog::new(&g, 2).visible(tp), "its own player");
 }
+
 #[test]
 fn manakopter_transports_and_bowmen_shoot_it() {
     let Some(mut g) = game("Map/Campaign/dark03.map") else {
