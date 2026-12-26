@@ -391,6 +391,11 @@ impl Table {
         self.shared.set_finer(maker);
     }
 
+    /// For machines that draw without a card: the ground stays from one picture to the next.
+    pub fn set_still(&mut self, still: bool) {
+        self.shared.set_still(still);
+    }
+
     /// Finer pictures of what was seen last are on their way.
     pub fn is_loading(&self) -> bool {
         self.shared.viewers.iter().any(|v| v.view.is_loading())

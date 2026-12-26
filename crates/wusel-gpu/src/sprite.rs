@@ -2,6 +2,7 @@
 
 use crate::fine::{Fine, FineStore};
 use bytemuck::{Pod, Zeroable};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const PAGE: u32 = 4096;
 /// A page begins with so many rows, 8 MB, and gets twice as many whenever it is
@@ -498,13 +499,73 @@ impl Batch {
     }
 }
 
+/// See [`plain`].
+static PLAIN: AtomicBool = AtomicBool::new(false);
+
+/// From now on every sprite of the program is drawn with as little work for each pixel as there can
+/// be: for a processor that draws. There must not be finer pictures ([`Atlas::with_fine`]) then.
+pub fn plain(yes: bool) {
+    PLAIN.store(yes, Ordering::Relaxed);
+}
+
 pub struct SpritePipeline {
     pipeline: wgpu::RenderPipeline,
+    /// As [`plain`] says.
+    plain: bool,
+    /// To make it again when that changes.
+    recipe: Recipe,
     /// For pictures that are enlarged by any factor.
     even: bool,
     globals: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
     instances: Option<wgpu::Buffer>,
+}
+
+/// What a pipeline is made of.
+struct Recipe {
+    shader: wgpu::ShaderModule,
+    layout: wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
+}
+
+impl Recipe {
+    fn make(&self, device: &wgpu::Device, even: bool, plain: bool) -> wgpu::RenderPipeline {
+        let entry = match (even, plain) {
+            (false, false) => "fs",
+            (false, true) => "fs_plain",
+            (true, false) => "fs_even",
+            (true, true) => "fs_even_plain",
+        };
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("sprites"),
+            layout: Some(&self.layout),
+            vertex: wgpu::VertexState {
+                module: &self.shader,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<Instance>() as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Unorm8x4, 4 => Uint32, 5 => Unorm8x4],
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &self.shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: self.format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
 }
 
 impl SpritePipeline {
@@ -561,42 +622,9 @@ impl SpritePipeline {
             bind_group_layouts: &layouts,
             ..Default::default()
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("sprites"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<Instance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Unorm8x4, 4 => Uint32, 5 => Unorm8x4],
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some(if even { "fs_even" } else { "fs" }),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-        Self {
-            pipeline,
-            even,
-            globals,
-            globals_bind,
-            instances: None,
-        }
+        let recipe = Recipe { shader, layout: pl, format };
+        let plain = PLAIN.load(Ordering::Relaxed);
+        Self { pipeline: recipe.make(device, even, plain), plain, recipe, even, globals, globals_bind, instances: None }
     }
 
     /// Upload the batch; call before the render pass.
@@ -607,6 +635,10 @@ impl SpritePipeline {
         batch: &Batch,
         view: [[f32; 4]; 4],
     ) {
+        let plain = PLAIN.load(Ordering::Relaxed);
+        if plain != self.plain {
+            (self.pipeline, self.plain) = (self.recipe.make(device, self.even, plain), plain);
+        }
         queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&view));
         let data: Vec<Instance> = batch.items.iter().map(|(_, i)| *i).collect();
         let bytes = bytemuck::cast_slice::<_, u8>(&data);
@@ -678,6 +710,10 @@ mod tests {
     /// A picture of eight white and black columns, each enlarged `k` times: how light each column of
     /// the screen is.
     fn enlarged(k: f32, even: bool) -> Option<Vec<u8>> {
+        enlarged_from(k, even, Atlas::new)
+    }
+
+    fn enlarged_from(k: f32, even: bool, atlas: fn(&wgpu::Device) -> Atlas) -> Option<Vec<u8>> {
         let gpu = Gpu::new(None, Gpu::instance(None)).ok()?;
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
@@ -685,7 +721,7 @@ mod tests {
         let path = dir.join(format!("enlarged-{k}-{even}.png"));
         let size = ((8.0 * k) as u32, 4);
         crate::shot::render_to_png(&gpu, format, size, &path, |frame, w, h| {
-            let mut atlas = Atlas::new(&gpu.device);
+            let mut atlas = atlas(&gpu.device);
             let rgba: Vec<u8> = (0..32).flat_map(|i| [if i % 2 == 0 { 255 } else { 0 }; 3].into_iter().chain([255])).collect();
             // (a neighbour that must not be seen)
             atlas.add(&gpu.device, &gpu.queue, 8, 4, &[255; 128], [0.0; 2]);
@@ -731,6 +767,15 @@ mod tests {
         let half = more[1];
         assert!((180..195).contains(&half), "half of the light: {more:?}");
         assert_eq!(more, [255, half, 0].repeat(4), "{more:?}");
+        // with little work it is the same picture, also where finer ones could be
+        let finer = |device: &wgpu::Device| Atlas::with_fine(device, 1 << 24);
+        for (k, even) in [(1.0, false), (2.0, false), (1.5, true)] {
+            let usual = enlarged(k, even);
+            plain(true);
+            let both = [enlarged(k, even), enlarged_from(k, even, finer)];
+            plain(false);
+            assert_eq!(both, [usual.clone(), usual], "{k}");
+        }
     }
 
     #[test]

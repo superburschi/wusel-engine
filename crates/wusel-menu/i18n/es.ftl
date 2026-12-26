@@ -1724,3 +1724,5 @@ page-report-crashed = El juego se cerró solo la última vez. ¿Nos cuentas?
 page-report-crashed-help = Cuenta qué hacías justo antes. Se pueden adjuntar el registro y la partida de entonces.
 page-drawn-with = Ahora las imágenes se dibujan con { $name }
 page-drawn-with-help = El último inicio no llegó a la primera imagen. Si así va lento o se ve mal, elige otra cosa en las opciones.
+page-drawn-simply = Sin tarjeta gráfica: todo se dibuja de forma sencilla
+page-drawn-simply-help = Una máquina virtual, un escritorio remoto o un controlador que falta. La opción «Dibujo» puede cambiarlo.

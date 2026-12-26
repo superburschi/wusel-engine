@@ -1,4 +1,4 @@
-//! Draws a [`List`] with wgpu: one pipeline, everything is a rectangle, and
+//! Draws a [`List`] with wgpu: everything is a rectangle, and
 //! a new batch only begins where another texture is needed.
 //!
 //! Small pictures and letters share the pages of an atlas. Large pictures
@@ -94,8 +94,40 @@ enum With {
     Large(Pic),
 }
 
+/// The same shader without what a rectangle does not need.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    /// Everything but mist.
+    Usual,
+    Pictures,
+    Mist,
+}
+
+impl Way {
+    const ALL: [Way; 3] = [Way::Usual, Way::Pictures, Way::Mist];
+
+    fn constants(self) -> &'static [(&'static str, f64)] {
+        match self {
+            Way::Usual => &[],
+            Way::Pictures => &[("PICTURES", 1.0)],
+            Way::Mist => &[("MIST", 1.0)],
+        }
+    }
+
+    fn of(q: &Quad) -> Way {
+        // (small ones are not worth a change)
+        const LARGE: f32 = 20_000.0;
+        match q.kind & 15 {
+            4 => Way::Mist,
+            1 if q.at[2] * q.at[3] >= LARGE => Way::Pictures,
+            _ => Way::Usual,
+        }
+    }
+}
+
 pub struct Renderer {
-    pipeline: wgpu::RenderPipeline,
+    /// For each [`Way`].
+    pipelines: [wgpu::RenderPipeline; 3],
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     globals: wgpu::Buffer,
@@ -180,7 +212,7 @@ impl Renderer {
             4 => Unorm8x4, 5 => Unorm8x4, 6 => Unorm8x4, 7 => Uint32,
             8 => Float32x4
         ];
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let pipelines = Way::ALL.map(|way| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("ui"),
             layout: Some(&pl),
             vertex: wgpu::VertexState {
@@ -196,7 +228,7 @@ impl Renderer {
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some("fs"),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions { constants: way.constants(), ..Default::default() },
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
                     blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
@@ -208,9 +240,9 @@ impl Renderer {
             multisample: Default::default(),
             multiview_mask: None,
             cache: None,
-        });
+        }));
         let mut r = Renderer {
-            pipeline,
+            pipelines,
             layout,
             sampler,
             globals,
@@ -690,7 +722,7 @@ impl Renderer {
     /// Draw what was prepared, over what is there already.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
         let Some(buffer) = self.buffer.as_ref().filter(|_| !self.quads.is_empty()) else { return };
-        pass.set_pipeline(&self.pipeline);
+        let mut now = None;
         pass.set_bind_group(0, &self.globals_bind, &[]);
         pass.set_vertex_buffer(0, buffer.slice(..));
         let none = &self.pages[0].bind;
@@ -708,7 +740,16 @@ impl Renderer {
                 },
             };
             pass.set_bind_group(1, bind, &[]);
-            pass.draw(0..4, *from..*to);
+            let mut first = *from;
+            for part in self.quads[*from as usize..*to as usize].chunk_by(|a, b| Way::of(a) == Way::of(b)) {
+                let way = Way::of(&part[0]);
+                if now.replace(way) != Some(way) {
+                    pass.set_pipeline(&self.pipelines[way as usize]);
+                }
+                let next = first + part.len() as u32;
+                pass.draw(0..4, first..next);
+                first = next;
+            }
         }
     }
 

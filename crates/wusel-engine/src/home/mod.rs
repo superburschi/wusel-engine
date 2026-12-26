@@ -507,6 +507,7 @@ impl Home {
                 recent: bench::recent(),
                 extra: crate::platform::get().main_button(),
                 drawn_with: crate::interface::instead().map(Into::into),
+                drawn_simply: crate::simple::news(),
                 plans: remembered::plans(),
                 ..settings.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
             }
@@ -1427,6 +1428,7 @@ impl Home {
             let dark = ((1.0 - self.shell.light()) * 255.0) as u8;
             list.fill(Rect::new(0.0, 0.0, size.0 as f32, size.1 as f32), 0.0, [r, g, b, dark]);
         }
+        self.ui.calm = crate::simple::on();
         let mut page = self.ui.paint(self.clock).list.clone();
         if self.paint.take_from(&gpu.device, &gpu.queue, &mut self.ui) {
             self.untidy = self.clock + 2.0;

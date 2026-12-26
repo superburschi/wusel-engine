@@ -167,6 +167,8 @@ pub struct World {
     pub extra: Option<(String, String)>,
     /// The last start got no picture: what everything is drawn with now.
     pub drawn_with: Option<String>,
+    /// This computer has no graphics card, and nobody has read yet what that means here.
+    pub drawn_simply: bool,
 
     pub loading: Loading,
     pub result: Option<Outcome>,

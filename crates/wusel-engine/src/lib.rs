@@ -65,6 +65,7 @@ mod outputs;
 mod eyes;
 mod filming;
 mod interface;
+mod simple;
 pub mod outside;
 pub mod remembered;
 pub mod rooms;
@@ -2548,6 +2549,7 @@ fn show(r: &mut Running, frame: eyes::Frame) {
     frame.present(r);
     r.started.seen();
     filming::shown();
+    simple::shown();
     r.unshown = false;
 }
 
@@ -2833,6 +2835,11 @@ pub fn until_loaded(mut draw: impl FnMut() -> bool) {
     log::info!("drawn after {:?}", started.elapsed());
 }
 
+/// See [`simple::measure`].
+fn pictures_to_measure() -> Option<u32> {
+    std::env::var("WUSEL_DEBUG_PICTURES").ok()?.parse().ok()
+}
+
 #[cfg_attr(target_os = "android", allow(dead_code))]
 pub fn run() -> Result<()> {
     let done = run_all();
@@ -2904,6 +2911,22 @@ fn run_all() -> Result<()> {
                 t.window_event(&WindowEvent::CursorMoved { device_id: winit::event::DeviceId::dummy(), position });
             }
             t.frame(0.0, args.size);
+            if let Some(many) = pictures_to_measure() {
+                // (the bar of a replay goes away by itself)
+                (0..150).for_each(|_| drop(t.frame(0.1, args.size)));
+                let (mut x, start) = (0.0, t.node_at(0, args.size.0 as f32 / 2.0, args.size.1 as f32 / 2.0));
+                return simple::measure(&gpu, format, args.size, many, |what| match what {
+                    simple::Do::Draw(view) => t.render(&gpu, view, args.size),
+                    simple::Do::Go(dx) => {
+                        t.frame(1.0 / 30.0, args.size);
+                        // (from point to point of the land)
+                        x += dx / 16.0;
+                        if let Some((sx, y)) = start.filter(|_| dx != 0.0) {
+                            t.show_place(sx.saturating_add(x as u16 % 60), y);
+                        }
+                    }
+                });
+            }
             return shot::render_to_png(&gpu, format, args.size, path, |view, w, h| {
                 until_loaded(|| {
                     t.render(&gpu, view, (w, h));
@@ -3253,6 +3276,15 @@ fn run_all() -> Result<()> {
                 }
                 None => log::warn!("focus: no {v}"),
             }
+        }
+        if let Some(many) = pictures_to_measure() {
+            return simple::measure(&gpu, format, args.size, many, |what| match what {
+                simple::Do::Draw(view) => scene.render(&gpu, view, args.size.0, args.size.1),
+                simple::Do::Go(dx) => {
+                    scene.advance(1000.0 / 30.0);
+                    scene.camera.center[0] += dx / scene.zoom();
+                }
+            });
         }
         if let Ok(v) = std::env::var("WUSEL_DEBUG_FRAMES") {
             // "every,count": a frame sequence (animations) <shot>-NNN.png,

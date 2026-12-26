@@ -778,6 +778,7 @@ impl Playback {
         if self.shown.is_none() {
             return;
         }
+        self.ui.calm = crate::simple::on();
         for (pic, i) in self.pictures.iter().flat_map(Pictures::take) {
             self.ui.picture(pic, i.w as f32, i.h as f32);
             self.paint.set(&gpu.device, &gpu.queue, pic, i.w, i.h, &i.rgba);

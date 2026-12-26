@@ -226,6 +226,8 @@ pub struct LandscapeMesh {
     turn: usize,
     /// Counts the views.
     time: u64,
+    /// Where it looks different since somebody asked last, in world pixels.
+    changed: Vec<[f32; 4]>,
 }
 
 /// What a chunk takes up, without its triangles.
@@ -304,6 +306,7 @@ impl LandscapeMesh {
             near: vec![false; n],
             turn: 0,
             time: 0,
+            changed: Vec::new(),
         }
     }
 
@@ -311,6 +314,11 @@ impl LandscapeMesh {
     /// `rebuild` takes the place of `update`.
     pub fn change(&mut self, cells: impl Iterator<Item = usize>, mut tile: impl FnMut(usize) -> Tile) {
         take_changes(&mut self.land, self.per_row, cells, &mut tile, &mut self.dirty);
+    }
+
+    /// The places in view that look different since the last time.
+    pub fn take_changed(&mut self) -> Vec<[f32; 4]> {
+        std::mem::take(&mut self.changed)
     }
 
     /// Look at every chunk's cells again when it is next in view.
@@ -386,7 +394,11 @@ impl LandscapeMesh {
             if self.dirty[i] || self.chunks[i].mesh.is_none() {
                 self.dirty[i] = false;
                 let (cx, cy) = (i as u32 % self.per_row, i as u32 / self.per_row);
-                self.chunks[i] = chunk_mesh(device, &self.land, cx, cy);
+                let new = chunk_mesh(device, &self.land, cx, cy);
+                if self.chunks[i].mesh.is_some() {
+                    self.changed.extend([self.chunks[i].bounds, new.bounds]);
+                }
+                self.chunks[i] = new;
             }
             self.chunks[i].seen = self.time;
         }
@@ -741,6 +753,11 @@ impl LandscapePipeline {
             self.show(device, first.fine.as_ref().map(|f| f.0.clone()));
             self.version = first.version;
         }
+    }
+
+    /// Another number whenever the ground has other pictures.
+    pub fn version(&self) -> u64 {
+        self.version as u64
     }
 
     /// The HD ground is still being loaded.

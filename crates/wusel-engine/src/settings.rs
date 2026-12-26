@@ -50,6 +50,10 @@ pub struct Settings {
     pub sound_output: Option<wusel_sound::device::Output>,
     /// The interface to draw with (a word of the option `graphics`); empty: as the system says.
     pub graphics: String,
+    /// A value of the option `drawing`.
+    pub drawing: u8,
+    /// Somebody has read that it is simple by itself.
+    pub simple_told: bool,
     /// Those with which a start got nowhere, see `interface`.
     pub graphics_failed: Vec<String>,
     pub ext_tips: bool,
@@ -131,6 +135,7 @@ const BAR: [&str; 3] = ["folded", "open", "large"];
 
 /// The words for it.
 const SIZES: [&str; 4] = ["small", "normal", "large", "largest"];
+const DRAWINGS: [&str; 3] = ["itself", "best", "simple"];
 const FILTERS: [&str; 3] = ["off", "red-green", "blue-yellow"];
 
 impl Default for Settings {
@@ -143,6 +148,8 @@ impl Default for Settings {
             user_mp3: None,
             sound_output: None,
             graphics: String::new(),
+            drawing: 0,
+            simple_told: false,
             graphics_failed: Vec::new(),
             ext_tips: true,
             show_messages: true,
@@ -324,6 +331,8 @@ impl Settings {
                 "work_volume" => s.work = num.map(|n| n.clamp(0, 100) as u8),
                 "user_mp3" => s.user_mp3 = flag,
                 "graphics" => s.graphics = v.into(),
+                "simple_told" => s.simple_told = flag.unwrap_or(s.simple_told),
+                "drawing" => s.drawing = DRAWINGS.iter().position(|w| *w == v).unwrap_or(0) as u8,
                 "graphics_failed" => s.graphics_failed = v.split_whitespace().map(Into::into).collect(),
                 "sound_output" => s.sound_output = Some(wusel_sound::device::Output { id: v.into(), name: v.into() }),
                 "sound_output_name" => {
@@ -415,6 +424,12 @@ impl Settings {
             kv("user_mp3", (v as u8).to_string());
         }
         // (the name after it: read in this order)
+        if self.simple_told {
+            kv("simple_told", "1".into());
+        }
+        if self.drawing > 0 {
+            kv("drawing", DRAWINGS[usize::from(self.drawing).min(DRAWINGS.len() - 1)].into());
+        }
         if !self.graphics.is_empty() {
             kv("graphics", self.graphics.clone());
         }
@@ -809,6 +824,8 @@ mod tests {
             user_mp3: Some(true),
             sound_output: Some(wusel_sound::device::Output { id: "wasapi:{0.0.0}.{a=b}".into(), name: "Headphones (USB)".into() }),
             graphics: "gl".into(),
+            drawing: 2,
+            simple_told: true,
             graphics_failed: vec!["first".into(), "vulkan".into()],
             ext_tips: false,
             show_messages: true,

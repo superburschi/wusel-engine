@@ -107,6 +107,10 @@ impl Menu {
             let text = self.tw("drawn-with", &[("name", with)]);
             return Some(Item { help: self.t("drawn-with-help").into(), ..named(self.small("drawn-with", "options", Some(Sign::Gear)), &text) });
         }
+        if w.drawn_simply {
+            let text = self.t("drawn-simply");
+            return Some(Item { help: self.t("drawn-simply-help").into(), ..named(self.small("drawn-simply", "options", Some(Sign::Gear)), &text) });
+        }
         if w.trying && !w.is_new() {
             return Some(Item { help: self.t("trying-help").into(), ..self.small("install-it", "trying", Some(Sign::House)) });
         }
@@ -166,6 +170,11 @@ impl Menu {
             "continue" => self.out_alone(ui, Out::Continue),
             "extra" => self.out(Out::Extra),
             "report" => self.out(Out::AskReport),
+            "drawn-simply" => {
+                self.world.drawn_simply = false;
+                let name = self.theirs("opt-drawing");
+                self.open_option(ui, &name);
+            }
             "drawn-with" => {
                 self.world.drawn_with = None;
                 let name = self.theirs("opt-graphics");

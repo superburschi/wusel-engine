@@ -9,6 +9,11 @@ struct Globals {
     time: f32,
 };
 
+// What a pipeline is for (see `Way` in render.rs). A processor that draws, and many a small card, would
+// work out for every pixel what all other kinds need.
+override PICTURES: bool = false;
+override MIST: bool = false;
+
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var smp: sampler;
@@ -143,7 +148,7 @@ fn mist(p: vec2f, t: f32, size: f32) -> f32 {
 @fragment
 fn fs(v: Out) -> @location(0) vec4f {
     let texel = textureSample(tex, smp, v.uv);
-    let kind = v.kind & 15u;
+    let kind = select(select(v.kind & 15u, 4u, MIST), 1u, PICTURES);
     var c: vec4f;
     if kind == 2u {
         // light letters on dark look bolder than dark ones on light
@@ -167,7 +172,7 @@ fn fs(v: Out) -> @location(0) vec4f {
         let on = clamp(dot(v.p - a, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
         let inside = clamp(v.form.x + 0.5 - length(v.p - a - on * ab), 0.0, 1.0) * v.fill.a;
         c = vec4f(linear(v.fill.rgb) * inside, inside);
-    } else if kind == 4u {
+    } else if MIST {
         let t = edge(v.p, v.at, v.form.x) / max(v.form.z, 1.0);
         let a = mist(v.p, t, max(v.form.y, 1.0)) * v.fill.a;
         c = vec4f(linear(v.fill.rgb) * a, a);

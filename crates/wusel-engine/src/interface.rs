@@ -199,7 +199,11 @@ pub(crate) fn open(window: &Arc<Window>, el: &ActiveEventLoop) -> Result<(wgpu::
         let gpu = Gpu::on(Some(&surface), instance, &|b| tried(word(b)))?;
         Ok((surface, gpu))
     };
-    let set = |gpu: &Gpu| *USED.lock().unwrap_or_else(PoisonError::into_inner) = Some(gpu.adapter.get_info().backend);
+    let set = |gpu: &Gpu| {
+        let info = gpu.adapter.get_info();
+        crate::simple::card(&info);
+        *USED.lock().unwrap_or_else(PoisonError::into_inner) = Some(info.backend);
+    };
     // (somebody is trying something out)
     if Backends::from_env().is_some() {
         let (surface, gpu) = with(None, &|_| {})?;

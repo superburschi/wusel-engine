@@ -4534,6 +4534,14 @@ fn a_start_without_a_picture() {
     d.click("drawn-with");
     d.wait(0.3);
     assert_eq!((d.menu.page(), d.menu.world.drawn_with.is_none()), ("options", true));
+    // the same for what a computer without a card does
+    let mut d = desk(sample::full());
+    d.menu.world.drawn_simply = true;
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.3);
+    d.click("drawn-simply");
+    d.wait(0.3);
+    assert_eq!((d.menu.page(), d.menu.world.drawn_simply), ("options", false));
 }
 
 /// Every part can be taken away by itself and all of them with one tick, and what somebody chose

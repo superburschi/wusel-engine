@@ -1724,3 +1724,5 @@ page-report-crashed = Le jeu s’est arrêté tout seul la dernière fois. En pa
 page-report-crashed-help = Raconte ce que tu faisais juste avant. Le journal et la partie de ce moment peuvent être joints.
 page-drawn-with = Les images sont maintenant dessinées avec { $name }
 page-drawn-with-help = Le dernier démarrage n'est pas arrivé jusqu'à la première image. Si c'est lent ou mal affiché, choisis autre chose dans les options.
+page-drawn-simply = Pas de carte graphique : tout est dessiné simplement
+page-drawn-simply-help = Une machine virtuelle, un bureau à distance ou un pilote manquant. L'option « Dessin » peut le changer.

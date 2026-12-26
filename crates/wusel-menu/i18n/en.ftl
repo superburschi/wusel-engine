@@ -1724,3 +1724,5 @@ page-report-crashed = The game ended by itself last time. Tell us?
 page-report-crashed-help = Tell us what you did just before. The log and the match of then can go along.
 page-drawn-with = The pictures are drawn with { $name } now
 page-drawn-with-help = The last start did not get as far as the first picture. If this way is slow or looks wrong, choose another one in the options.
+page-drawn-simply = No graphics card here: everything is drawn simply
+page-drawn-simply-help = A virtual machine, a remote desktop or a missing driver. The option “Drawing” can change it.

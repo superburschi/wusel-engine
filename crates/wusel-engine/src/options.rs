@@ -362,6 +362,9 @@ pub fn value(key: &str) -> i32 {
     if forced_vanilla() {
         return o.presets[VANILLA];
     }
+    if let Some(v) = crate::simple::instead(key) {
+        return v;
+    }
     with_active(|a| switched(a, o).unwrap_or_else(|| chosen(a, o)))
 }
 
@@ -800,6 +803,7 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
         "own_music" => a.user_mp3 as i32,
         "sound_output" => crate::outputs::value(s),
         "graphics" => crate::interface::value(s),
+        "drawing" => s.drawing.into(),
         "controller" => s.controller as i32,
         "auto_updates" => s.auto_updates as i32,
         "test_versions" => s.test_versions as i32,
@@ -827,6 +831,7 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
         "own_music" => s.user_mp3 = Some(on),
         "sound_output" => crate::outputs::choose(v, s),
         "graphics" => crate::interface::choose(v, s),
+        "drawing" => s.drawing = o.clean(v) as u8,
         "controller" => s.controller = on,
         "auto_updates" => s.auto_updates = crate::settings::Updates::of(v.into()),
         "test_versions" => s.test_versions = v != 0,

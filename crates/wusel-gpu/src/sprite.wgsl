@@ -66,3 +66,18 @@ fn fs_even(i: VsOut) -> @location(0) vec4<f32> {
     if (c.a <= 0.0) { discard; }
     return c;
 }
+
+/// Without a card, see `plain` in sprite.rs: a pixel of the picture as it is.
+@fragment
+fn fs_plain(i: VsOut) -> @location(0) vec4<f32> {
+    let c = textureLoad(tex, vec2<i32>(i.uv * 4096.0), 0) * i.tint;
+    if (c.a <= 0.0) { discard; }
+    return c;
+}
+
+@fragment
+fn fs_even_plain(i: VsOut) -> @location(0) vec4<f32> {
+    let c = even(i.uv, i.edge, dpdx(i.uv), dpdy(i.uv)) * i.tint;
+    if (c.a <= 0.0) { discard; }
+    return c;
+}

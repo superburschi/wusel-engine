@@ -3,6 +3,7 @@
 //! What changed on the land since the last frame, and what follows from it.
 
 use crate::{
+    grid::to_land,
     scene::{Land, NOBODY, VISIBLE, is_deep, is_water},
 };
 use wusel_formats_s3::contents::Landscape;
@@ -32,6 +33,23 @@ pub struct Changes {
     pub rows: Option<std::ops::Range<u32>>,
     /// Points with another landscape.
     pub landscape: Vec<(u16, u16)>,
+    /// Where in `rows`: the row, its first and last changed point, and how high the row was or is.
+    pub spans: Vec<(u32, [u32; 2], u8)>,
+}
+
+impl Changes {
+    /// The rectangles of the land (left, top, right, bottom in its pixels) that look different now.
+    pub fn areas<'a>(&'a self, land: &'a Tracker) -> impl Iterator<Item = [f32; 4]> + 'a {
+        let points = self.landscape.iter().map(|&(x, y)| (u32::from(y), [u32::from(x); 2], 0));
+        self.spans.iter().copied().chain(points).map(|(y, [first, last], lift)| {
+            // the light of a point comes from the rows beside it, and its triangles reach one further
+            let rows = y.saturating_sub(2)..y + 3;
+            let lift = land.top_of(rows.start as usize..rows.end as usize).max(f32::from(lift) * land.step);
+            let [left, bottom] = to_land(first as f32 - 2.0, rows.end as f32, 0.0);
+            let [right, top] = to_land(last as f32 + 3.0, rows.start as f32, lift);
+            [left - 1.0, top - 1.0, right + 1.0, bottom + 1.0]
+        })
+    }
 }
 
 impl Tracker {
@@ -119,10 +137,18 @@ impl Tracker {
                 None => differs(points, heights.iter().map(|&h| [h, VISIBLE])),
             };
             if changed {
+                let mut span = None;
                 for (x, point) in points.iter_mut().enumerate() {
-                    *point = [heights[x], seen(x)];
+                    let new = [heights[x], seen(x)];
+                    if *point != new {
+                        let [_, last] = span.get_or_insert([x as u32; 2]);
+                        *last = x as u32;
+                    }
+                    *point = new;
                 }
-                self.row_top[y] = heights.iter().copied().max().unwrap_or(0);
+                let top = heights.iter().copied().max().unwrap_or(0);
+                let before = std::mem::replace(&mut self.row_top[y], top);
+                changes.spans.extend(span.map(|s| (y as u32, s, before.max(top))));
                 let y = y as u32;
                 let rows = changes.rows.get_or_insert(y..y + 1);
                 rows.end = y + 1;
@@ -159,6 +185,7 @@ impl Tracker {
         if changes.all {
             changes.rows = None;
             changes.landscape.clear();
+            changes.spans.clear();
         }
         changes
     }
@@ -210,6 +237,10 @@ mod tests {
         let changes = tracker.update(&land);
         assert_eq!(changes.rows, Some(5..6));
         assert_eq!(changes.landscape, [(1, 7)]);
+        assert_eq!(changes.spans, [(5, [3, 3], 9)]);
+        let areas: Vec<_> = changes.areas(&tracker).collect();
+        let [x, y] = to_land(3.0, 5.0, 18.0);
+        assert!(areas.len() == 2 && areas[0][0] < x - 8.0 && areas[0][1] < y - 9.0 && areas[0][2] > x + 8.0 && areas[0][3] > y + 27.0, "{areas:?}");
         assert_eq!((tracker.highest(), tracker.top_of(6..99)), (18.0, 0.0));
         land.fog = vec![0; 256];
         assert_eq!(tracker.update(&land).rows, Some(0..16));

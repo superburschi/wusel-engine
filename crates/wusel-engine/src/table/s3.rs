@@ -88,6 +88,7 @@ pub(crate) fn open(
     }
     table.input.set_phone(crate::touch::is_phone());
     table.set_finer(super::finer(m, seats.len()));
+    table.set_still(crate::simple::on());
     count(&mut table);
     Ok(table)
 }
@@ -466,6 +467,7 @@ impl Table for Screen {
         if let Some(state) = m.s3() {
             refresh(&mut self.table, state);
             self.table.set_finer(super::finer(m, self.people.len()));
+            self.table.set_still(crate::simple::on());
         }
     }
 

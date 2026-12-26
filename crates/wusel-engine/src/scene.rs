@@ -9,6 +9,7 @@ use crate::landscape::{self, LandscapeMesh, LandscapePipeline};
 use crate::objects::{self, Sets, SpriteCache};
 use crate::session::Session;
 use wusel_gpu::Other as _;
+use wusel_gpu::stays::Stays;
 use crate::sprite::{Batch, SpritePipeline, SpriteRef};
 use anyhow::{Context, Result};
 use wusel_formats::install;
@@ -793,6 +794,8 @@ pub struct Scene {
     pub session: Session,
     sprites: SpriteCache,
     sharpen: wusel_gpu::sharpen::Sharpen,
+    /// The ground of the last picture, where drawing is simple.
+    stays: Option<Stays>,
     sets: Sets,
     tree_falls: objects::TreeFalls,
     /// The colours in which the player sees everybody, and what they were found for: what they are to
@@ -1133,6 +1136,7 @@ impl Scene {
             session,
             sprites,
             sharpen: Default::default(),
+            stays: None,
             sets,
             tree_falls: Default::default(),
             seen: Default::default(),
@@ -3000,13 +3004,26 @@ impl Scene {
         self.screen = crate::upscale::game_size(part, crate::upscale::factor(part.1).min(1.0));
         self.enlarge(if self.bare { 1.0 } else { crate::panel_size::times(self.screen) });
         let (gw, gh) = crate::upscale::game_size(self.screen, self.enlarged);
-        if self.ui_pipe.is_even() != (self.enlarged != 1.0) {
+        let simple = crate::simple::on();
+        // (twice as large is even by itself)
+        if self.ui_pipe.is_even() != (self.enlarged != 1.0 && !(simple && self.enlarged.fract() == 0.0)) {
             let make = if self.ui_pipe.is_even() { SpritePipeline::new } else { SpritePipeline::even };
             self.ui_pipe = make(&gpu.device, target.texture().format(), &self.sprites.atlas);
+        }
+        // (simple: whole pixels, and a ground that stays)
+        let stays = simple && self.screen == part && !self.blind;
+        let (exact, whole) = (self.camera, wusel_gpu::stays::whole(self.camera, self.zoom()));
+        if stays {
+            self.camera = whole;
         }
         self.prepare_in(gpu, [0, 0, gw, gh]);
         let windowed = self.ui.window_rect().is_some();
         let mut enc = gpu.device.create_command_encoder(&Default::default());
+        let changed = self.land.take_changed();
+        match stays && self.guests.is_none() && !self.blind {
+            true => self.keep_ground(gpu, &mut enc, target.texture().format(), part, &changed),
+            false => self.stays = None,
+        }
         let load = if clear { wgpu::LoadOp::Clear(wgpu::Color::BLACK) } else { wgpu::LoadOp::Load };
         let land = self.sharpen.land(gpu, target, crate::options::sharpen(crate::hd::on()));
         let into_part = |pass: &mut wgpu::RenderPass| {
@@ -3040,7 +3057,22 @@ impl Scene {
         if windowed {
             self.paint_window(gpu, target, [rect[0], rect[1], part.0, part.1]);
         }
+        if stays && self.camera.center == whole.center {
+            // (slow movements add up)
+            self.camera.center = exact.center;
+        }
         crate::fps::lap(6);
+    }
+
+    /// Draws of the ground what is not there yet from the last picture.
+    fn keep_ground(&mut self, gpu: &Gpu, enc: &mut wgpu::CommandEncoder, format: wgpu::TextureFormat, size: (u32, u32), changed: &[[f32; 4]]) {
+        let mut stays = self.stays.take().unwrap_or_else(|| Stays::new(&gpu.device, format));
+        let mut parts = stays.go((&gpu.device, &gpu.queue), size, &self.camera, self.zoom(), self.land_pipe.version());
+        // (beyond the map there is nothing)
+        parts.extend(changed.iter().filter_map(|c| stays.part_of(*c)));
+        let world = self.world(gpu, &self.sprites.atlas, GameId::S4);
+        stays.draw(enc, &parts, |pass| world.land(pass));
+        self.stays = Some(stays);
     }
 
     /// The world as it has been prepared last.
@@ -3049,7 +3081,10 @@ impl Scene {
             return;
         }
         let world = self.world(gpu, &self.sprites.atlas, GameId::S4);
-        world.land(pass);
+        match &self.stays {
+            Some(ground) => ground.put(pass),
+            None => world.land(pass),
+        }
         world.things(pass, None, None);
         if let Some(guests) = &self.guests {
             guests.top(pass);

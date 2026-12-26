@@ -153,6 +153,8 @@ pub const OPTIONS: &[Opt] = &[
             ("dx12", "opt-graphics-dx12"),
         ]),
     ),
+    // for computers without a graphics card
+    global("drawing", Kind::Choice(&[("itself", "opt-drawing-itself"), ("best", "opt-drawing-best"), ("simple", "opt-drawing-simple")])),
     // whether things are explained or only named: the same switch in the menus and in Settlers IV
     global("long_help", Kind::Switch),
     global("fx_volume", Kind::Volume),
