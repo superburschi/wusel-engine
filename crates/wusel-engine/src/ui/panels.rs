@@ -1337,6 +1337,16 @@ impl Ui {
         (sector, settlers, goods)
     }
 
+    /// The arrow for more of a trade says why nobody comes: some always stay carriers, and here
+    /// there are no others.
+    fn say_who_stays(&mut self, c: usize, button: u16, step: (i32, Option<i32>), nobody: bool) {
+        let says = nobody && step.0 > 0 && step.1.is_none() && crate::options::on("explain_refusals");
+        let why = says.then(|| tr!("ui-carriers-stay", n = u32::from(self.snap.min_carriers)));
+        if let Some(s) = self.ctl(c, button) {
+            s.tip = why;
+        }
+    }
+
     /// Specialists page (container 30), like the original's
     /// `UpdateGuiDlgSettlerProductionMenu`: counts realm-wide, wishes
     /// ("+N") and tool stock of the economy sector at the screen centre,
@@ -1367,8 +1377,9 @@ impl Ui {
                 }
                 continue;
             }
-            if Self::step_of(n).is_some() {
+            if let Some(step) = Self::step_of(n) {
                 self.set_disabled(30, k.id, !looks);
+                self.say_who_stays(30, k.id, step, looks && free == 0);
                 continue;
             }
             if !(k.kind == 3 || k.kind == 2) {
@@ -1469,8 +1480,9 @@ impl Ui {
                 self.set_hidden(32, k.id, true);
                 continue;
             }
-            if Self::step_of(n).is_some() {
+            if let Some(step) = Self::step_of(n) {
                 self.set_disabled(32, k.id, !looks);
+                self.say_who_stays(32, k.id, step, looks && self.snap.free == 0 && self.sel.basic != 0);
                 continue;
             }
             // hammer/shovel: stock below, crossed-out icon when there is

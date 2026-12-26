@@ -1149,6 +1149,7 @@ ui-goal-points = Points
 ui-why-stopped = À l'arrêt
 ui-why-no-worker = Personne ne travaille ici
 ui-why-no-carrier = Aucun porteur libre
+ui-carriers-stay = Aucun porteur n’est libre ici : { $n } restent toujours porteurs dans chaque partie de tes terres. Ta commande attend qu’il y en ait plus.
 ui-why-no-tool = Pas d'outil : { $good }
 ui-why-missing = Il manque : { $goods }
 ui-why-no-food = Rien à manger

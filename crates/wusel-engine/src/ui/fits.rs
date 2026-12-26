@@ -463,6 +463,44 @@ fn a_site_shows_what_can_be_set() {
     assert!(kinds.iter().filter(|k| !["SHIPYARD", "PORT"].contains(k)).all(|k| seen.get(k) == Some(&4)), "{seen:?}");
 }
 
+/// Where all carriers have to stay carriers, the arrows for more of a trade say so (option
+/// `explain_refusals`), and only they, and only as long as it is so.
+#[test]
+fn who_stays_a_carrier_is_said() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Multiplayer/Arena.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let sound = crate::audio::Settings::default();
+    let mut g = Game::from_map(&map, rules.clone()).unwrap();
+    g.step(&[]);
+    let mut ui = Ui::new(&dir, g.players[0].tribe, rules.names()).unwrap();
+    // the arrows of a page with an explanation: by how many they count
+    let told = |ui: &mut Ui, g: &Game, page: usize| -> Vec<i32> {
+        ui.view_center = Some(g.players[0].start);
+        (0..2).for_each(|_| ui.update(g, 1, &sound));
+        let said = |k: &Control| ui.ctl_ref(page, k.id).is_some_and(|s| s.tip.is_some());
+        let mut all: Vec<i32> = ui.container(page).unwrap().controls.iter().filter(|k| said(k)).filter_map(|k| Some(Ui::step_of(ui.tname(k.tooltip))?.0)).collect();
+        all.sort();
+        all
+    };
+    for few in [false, true] {
+        if few {
+            g.step(&[(1, Command::SetMinCarriers { player: 1, count: u16::MAX })]);
+        }
+        for (page, on) in [(30, 1), (30, 0), (32, 1), (32, 0)] {
+            crate::options::EVERY.set(Some(on));
+            ui.open_container(page);
+            ui.sel.basic = 1;
+            let want: &[i32] = if few && on == 1 { &[1, 5] } else { &[] };
+            assert_eq!(told(&mut ui, &g, page), want, "page {page}, option {on}, all kept: {few}");
+        }
+        // (the arrows for the carriers that are kept count something else)
+        crate::options::EVERY.set(Some(1));
+        ui.sel.basic = 0;
+        assert!(told(&mut ui, &g, 32).is_empty());
+    }
+}
+
 /// What a site waits for and its land does not have is red, as in the original, and what has come
 /// is not named any more; the costs on the pages for building are red with the option only, and so
 /// is the mark beside the numbers. All of it has room.

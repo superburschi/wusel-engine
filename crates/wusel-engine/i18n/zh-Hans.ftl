@@ -1147,6 +1147,7 @@ ui-goal-points = 分数
 ui-why-stopped = 已停工
 ui-why-no-worker = 这里没有人工作
 ui-why-no-carrier = 没有空闲的搬运工
+ui-carriers-stay = 这里没有空闲的搬运工：你的每一块领地上总有 { $n } 名搬运工保留。你的指令会等到人手增加后再执行。
 ui-why-no-tool = 没有工具：{ $good }
 ui-why-missing = 缺少：{ $goods }
 ui-why-no-food = 没有食物

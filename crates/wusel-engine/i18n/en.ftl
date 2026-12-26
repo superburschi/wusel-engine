@@ -1148,6 +1148,7 @@ ui-goal-points = Points
 ui-why-stopped = Stopped
 ui-why-no-worker = Nobody works here
 ui-why-no-carrier = No carrier free
+ui-carriers-stay = No carrier is free here: { $n } always stay carriers in each part of your land. What you order waits until there are more.
 ui-why-no-tool = No tool: { $good }
 ui-why-missing = Missing: { $goods }
 ui-why-no-food = No food

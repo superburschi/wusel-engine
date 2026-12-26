@@ -1148,6 +1148,7 @@ ui-goal-points = Punkte
 ui-why-stopped = Angehalten
 ui-why-no-worker = Hier arbeitet niemand
 ui-why-no-carrier = Kein Träger frei
+ui-carriers-stay = Hier ist kein Träger frei: { $n } bleiben in jedem Teil deines Landes immer Träger. Was du bestellst, wartet, bis es mehr sind.
 ui-why-no-tool = Kein Werkzeug: { $good }
 ui-why-missing = Es fehlt: { $goods }
 ui-why-no-food = Nichts zu essen
