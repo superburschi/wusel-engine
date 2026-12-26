@@ -675,6 +675,9 @@ pub struct Node {
     /// A text of which only the beginning is told if not all of it fits: whole sentences, where
     /// there is room for one. All of it can be read elsewhere.
     pub begun: bool,
+    /// Of a [`scroll`]: it begins at its lower end and stays there while something comes, unless somebody
+    /// moves away from it.
+    pub ends: bool,
     /// As wide and high as a finger at least, where there are fingers: also the place of a button that
     /// is not there now, so that nothing moves when it comes. A control in a row with it is as wide as
     /// both.
@@ -786,6 +789,7 @@ impl Node {
             whole: false,
             fine: 0.0,
             begun: false,
+            ends: false,
             thumb: false,
             brief: false,
             tight: false,
@@ -1024,6 +1028,13 @@ impl Node {
     #[inline]
     pub fn begun(mut self) -> Node {
         self.begun = true;
+        self
+    }
+
+    /// A window that begins at its lower end, such as one on a chat, see [`Node::ends`].
+    #[inline]
+    pub fn at_end(mut self) -> Node {
+        self.ends = true;
         self
     }
 
@@ -1371,10 +1382,10 @@ pub fn carousel(id: impl Into<Id>, stops: Vec<Stop>, at: usize) -> Node {
 }
 
 pub fn table(id: impl Into<Id>, columns: Vec<Column>, body: Vec<Node>) -> Node {
-    // (where the first column stands above the others, these can be narrower than their titles)
-    let lines = if columns.first().is_some_and(|c| c.above) { 2 } else { 1 };
+    // (where the first column stands above the others, their titles may take two lines)
+    let above = columns.first().is_some_and(|c| c.above);
     let titles = columns.iter().map(|c| {
-        let mut n = note(&c.title).lines(lines);
+        let mut n = if above { note(&c.title).lines(2).roomy() } else { note(&c.title) };
         if let Kind::Text(t) = &mut n.kind {
             t.align = c.align;
         }
