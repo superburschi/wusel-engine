@@ -27,8 +27,6 @@ pub struct Asked {
     pub house: Option<String>,
     /// What the match asks of the player: titles (or nothing) and texts.
     pub goal: Vec<(String, String)>,
-    /// The messages of the match with their time in seconds, if it is known; the oldest first.
-    pub log: Vec<(Option<u32>, String)>,
 }
 
 impl Asked {

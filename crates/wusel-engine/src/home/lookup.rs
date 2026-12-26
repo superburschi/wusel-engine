@@ -86,7 +86,6 @@ impl Question {
             rules: self.rules,
             numbers,
             tables,
-            log: self.asked.log,
             manual: files::folder(self.game).is_some_and(|f| outside::has_manual(&f)),
         }
     }

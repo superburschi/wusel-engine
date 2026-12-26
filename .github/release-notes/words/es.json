@@ -765,5 +765,8 @@
  "The list of tribes is in groups that say by whose rules each tribe plays, and the player's line says it as well": "La lista de pueblos está en grupos que dicen con las reglas de qué juego juega cada pueblo; la línea del jugador también lo dice",
  "Settlers I, II and Widelands are marked as experimental; tribes of Settlers II on maps of III and IV, and tribes that only look different, are in the list with \"Show experimental things\"": "Settlers I, II y Widelands están marcados como experimentales; los pueblos de Settlers II en mapas de III y IV y los que solo tienen otro aspecto están en la lista con «Mostrar lo experimental»",
  "After a match its last picture lies blurred behind the menu: its panels can no longer be read between the buttons of the menu": "Después de una partida, su última imagen queda desenfocada detrás del menú: sus paneles ya no se leen entre los botones del menú",
- "Lobby: what was written last stays in sight in narrow windows, too, such as 1024x768": "Sala: lo último que se ha escrito también queda a la vista en ventanas estrechas (como 1024x768)"
+ "Lobby: what was written last stays in sight in narrow windows, too, such as 1024x768": "Sala: lo último que se ha escrito también queda a la vista en ventanas estrechas (como 1024x768)",
+ "Help (F1) is now a window beside the panel: how it works, the controls and what is on the screen": "La ayuda (F1) es ahora una ventana junto al panel: cómo funciona, los controles y lo que hay en pantalla",
+ "F2 reports a mistake from everywhere (Ctrl+F11 still does), and the button stands at the top of the help": "F2 informa de un error desde cualquier sitio (Ctrl+F11 sigue funcionando), y el botón está arriba en la ayuda",
+ "What did not work can be copied, or sent to us with one button": "Lo que no ha funcionado se puede copiar o enviarnos con un botón"
 }

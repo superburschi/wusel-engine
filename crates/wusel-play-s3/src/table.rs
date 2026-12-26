@@ -992,7 +992,6 @@ impl Table {
         asked.house = house.map(|b| b.kind.name().to_owned());
         let goal = game.goal();
         asked.goal = (!goal.is_empty()).then(|| (String::new(), goal.join("\n"))).into_iter().collect();
-        asked.log = self.shared.letters(player).log().map(|(time, words)| (Some(time), told::text(&place.ui, &words))).collect();
         asked
     }
 

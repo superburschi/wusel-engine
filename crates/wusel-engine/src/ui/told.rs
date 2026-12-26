@@ -170,7 +170,6 @@ impl Ui {
         if !self.script.goal.is_empty() {
             out.goal.push((String::new(), self.script.goal.join("\n")));
         }
-        out.log = self.script.messages.iter().map(|m| (None, m.text.clone())).collect();
         out
     }
 }

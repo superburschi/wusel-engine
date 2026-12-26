@@ -976,7 +976,6 @@ impl Table {
         }
         asked.house = place.open_house().and_then(|at| game.house(at)).map(|h| format!("{:?}", h.kind));
         asked.goal = game.mission().map(|m| (String::new(), m.whole())).into_iter().collect();
-        asked.log = told::letters(&place.ui, &game).into_iter().map(|(time, text)| (Some(time), text)).collect();
         asked
     }
 

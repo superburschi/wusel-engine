@@ -1204,8 +1204,6 @@ pub struct Lookup {
     /// Of every game in the match, for the tribes in it, and what is changed.
     pub numbers: Vec<(Numbers, Changes)>,
     pub tables: Vec<Table>,
-    /// The messages with their time in seconds, if it is known; the oldest first.
-    pub log: Vec<(Option<u32>, String)>,
     /// The game came with a manual that can be opened here.
     pub manual: bool,
 }

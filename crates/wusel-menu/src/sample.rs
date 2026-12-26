@@ -453,7 +453,6 @@ fn lookup() -> Lookup {
             text: "So many blows a soldier takes.".into(),
             lines: vec![("Swordsman, level 1".into(), "13 blows".into()), ("Bowman, level 1".into(), "17 arrows".into())],
         }],
-        log: (0..30).map(|n| (Some(40 + n * 95), format!("Message {}: the enemy attacks a tower. Hurry up.", n + 1))).collect(),
         manual: true,
     }
 }
