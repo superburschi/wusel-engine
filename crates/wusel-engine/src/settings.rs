@@ -121,6 +121,9 @@ pub struct Settings {
     pub counters: BTreeMap<String, String>,
     /// How large everything on the pages is: a value of the option `menu_size`.
     pub menu_size: u8,
+    /// Which screen the game is on (0: the system chooses), and the pointer stays in the window during a match.
+    pub screen: u8,
+    pub keep_pointer: bool,
     /// For people who mix up some colours: a value of the option `colour_filter`.
     pub colour_filter: u8,
     pub counters_place: BTreeMap<String, String>,
@@ -182,6 +185,8 @@ impl Default for Settings {
             folders: BTreeMap::new(),
             counters: BTreeMap::new(),
             menu_size: 1,
+            screen: 0,
+            keep_pointer: false,
             colour_filter: 0,
             counters_place: BTreeMap::new(),
             show_free: false,
@@ -372,6 +377,8 @@ impl Settings {
                 "campaign_preset" => s.campaign_preset = num.map_or(s.campaign_preset, |n| n.clamp(0, 2) as u8),
                 "last_map" => s.last_map = (!v.is_empty()).then(|| home::read(Path::new(v))),
                 "menu_size" => s.menu_size = SIZES.iter().position(|w| *w == v).map_or(s.menu_size, |n| n as u8),
+                "screen" => s.screen = num.map_or(s.screen, |n| n.clamp(0, 4) as u8),
+                "keep_pointer" => s.keep_pointer = flag.unwrap_or(s.keep_pointer),
                 "colour_filter" => s.colour_filter = FILTERS.iter().position(|w| *w == v).unwrap_or(0) as u8,
                 "last_tribe" => s.last_tribe = (!v.is_empty()).then(|| v.into()),
                 "map_marks" => s.map_marks = v.parse().ok().filter(|m| *m < 16),
@@ -487,6 +494,8 @@ impl Settings {
             kv("original", v.clone());
         }
         kv("menu_size", SIZES[usize::from(self.menu_size).min(SIZES.len() - 1)].into());
+        kv("screen", self.screen.to_string());
+        kv("keep_pointer", (self.keep_pointer as u8).to_string());
         kv("colour_filter", FILTERS[usize::from(self.colour_filter).min(FILTERS.len() - 1)].into());
         for (tag, folder) in &self.folders {
             if let Some(v) = line(folder) {
@@ -858,6 +867,8 @@ mod tests {
             folders: [("s2".to_string(), PathBuf::from("/games/The Settlers II"))].into(),
             counters: [("s3".to_string(), "carriers,coal".to_string()), ("s4".to_string(), String::new())].into(),
             menu_size: 3,
+            screen: 2,
+            keep_pointer: true,
             colour_filter: 2,
             counters_place: [("s4".to_string(), "corner".to_string())].into(),
             show_free: true,

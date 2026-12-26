@@ -144,6 +144,19 @@ impl Opt {
 pub const OPTIONS: &[Opt] = &[
     global("language", Kind::Listed),
     global("fullscreen", Kind::Switch),
+    // (from left to right; only those that are there are offered)
+    global(
+        "screen",
+        Kind::Choice(&[
+            ("system", "opt-screen-system"),
+            ("1", "opt-screen-1"),
+            ("2", "opt-screen-2"),
+            ("3", "opt-screen-3"),
+            ("4", "opt-screen-4"),
+        ]),
+    ),
+    // (free while the match is paused, and in the menus)
+    global("keep_pointer", Kind::Switch),
     // how large everything on the pages is: a matter of this screen and of somebody's eyes
     global("menu_size", Kind::Choice(&[("small", "opt-size-small"), ("normal", "opt-size-normal"), ("large", "opt-size-large"), ("largest", "opt-size-largest")])),
     // … and the whole picture for those who mix up some colours
@@ -204,7 +217,14 @@ pub const OPTIONS: &[Opt] = &[
     personal("menus_tidy", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     // … and is drawn by us, alike for all games, not cut out of its files
     personal("menus_drawn", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
-    personal("menu_match", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
+    // (it was a switch: "on" is the first of them)
+    personal(
+        "menu_match",
+        C::Interface,
+        ALL,
+        Kind::Choice(&[("off", "opt-menu-match-off"), ("still", "opt-menu-match-still"), ("moving", "opt-menu-match-moving")]),
+        [0, 1, 1],
+    ),
     // of the menus that are a painted scene
     personal(
         "menu_hour",
@@ -215,22 +235,6 @@ pub const OPTIONS: &[Opt] = &[
     ),
     personal("resizable_window", C::Display, ALL, Kind::Switch, [0, 1, 1]),
     personal("fullscreen_key", C::Display, ALL, Kind::Switch, [1, 1, 1]),
-    // (from left to right; only those that are there are offered)
-    personal(
-        "screen",
-        C::Display,
-        ALL,
-        Kind::Choice(&[
-            ("system", "opt-screen-system"),
-            ("1", "opt-screen-1"),
-            ("2", "opt-screen-2"),
-            ("3", "opt-screen-3"),
-            ("4", "opt-screen-4"),
-        ]),
-        [0, 0, 0],
-    ),
-    // (free while the match is paused, and in the menus)
-    personal("keep_pointer", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     // (never a match with others)
     personal("pause_away", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     personal(
@@ -323,6 +327,9 @@ pub const OPTIONS: &[Opt] = &[
     local("destination_list", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("save_name", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("save_page", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
+    local("save_folders", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
+    // (of another build on the same machine)
+    local("save_builds", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("vehicle_details", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("keys", C::Interface, ALL, Kind::Choice(&[ORIGINAL, ("same", "opt-keys-same")]), [0, 1, 1]),
     local("wasd_scroll", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
