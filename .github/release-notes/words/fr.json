@@ -731,6 +731,7 @@
  "With the mouse a page that has just opened no longer explains its first button although the pointer is somewhere else": "Avec la souris, une page qui vient de s’ouvrir n’explique plus son premier bouton alors que le pointeur est ailleurs",
  "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "La page de chargement ne montre une barre que si l’avancement est connu, et plus une barre qui reste vide",
  "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "Quand un rapport a été écrit dans un fichier, des boutons le montrent dans son dossier, copient son chemin et ouvrent la page GitHub où le transmettre",
+ "Settlers IV: a chosen building site has the frame round it, as a finished building has and as in the original, from the moment it is marked out.": "The Settlers IV : un chantier sélectionné est entouré du cadre, comme un bâtiment terminé et comme dans l’original, dès qu’il est délimité.",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Petites corrections et améliorations à l'intérieur du moteur, rien de nouveau à voir cette fois.",
  "Small fixes and improvements.": "Petites corrections et améliorations.",
  "0.4.357": [

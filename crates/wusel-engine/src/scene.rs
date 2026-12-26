@@ -492,20 +492,8 @@ fn building_overlays(
             push(sp, off);
         }
     }
-    // selection marker (accessory 28) last in the composite
     if selected {
-        if let Some(sp) = sets
-            .get(7)
-            .and_then(|gfx| sprites.get(&gpu.device, &gpu.queue, gfx, 28, 0))
-        {
-            out.push(Draw {
-                sprite: sp,
-                at,
-                order,
-                fraction: 1.0,
-                tint,
-            });
-        }
+        out.extend(frame_round(sprites, sets, gpu, at, order, tint));
     }
     for sp in later {
         out.push(Draw {
@@ -519,6 +507,31 @@ fn building_overlays(
     if on_pier {
         worker_slots.push(WorkerSlot { building: e.id, index: out.len(), order: deferred(e.pos) });
     }
+}
+
+/// The frame round the chosen house (picture 28 of the signs): the last of its pictures.
+fn frame_round(sprites: &mut SpriteCache, sets: &mut Sets, gpu: &Gpu, at: [f32; 2], order: (u32, u32), tint: [u8; 4]) -> Option<Draw> {
+    let sprite = sprites.get(&gpu.device, &gpu.queue, sets.get(7)?, 28, 0)?;
+    Some(Draw { sprite, at, order, fraction: 1.0, tint })
+}
+
+/// What there is to see of a building site, and how much of it, from below.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SitePart {
+    Scaffold(f32),
+    House(f32),
+    /// Round the chosen one.
+    Frame,
+}
+
+/// The parts of a site, those behind first. The first half of the work raises the scaffold, the
+/// second half the finished building over it: nothing stands before the builders worked. The frame
+/// is there from the beginning (as in the original): so one sees which one is chosen.
+fn site_parts(site: &wusel_game::entity::Site, chosen: bool) -> Vec<SitePart> {
+    let done = if site.stage >= 5 { site.work_done as f32 / site.work_total.max(1) as f32 } else { 0.0 };
+    let scaffold = (done > 0.0).then_some(SitePart::Scaffold((2.0 * done).min(1.0)));
+    let house = (done > 0.5).then_some(SitePart::House(2.0 * done - 1.0));
+    [scaffold, house, chosen.then_some(SitePart::Frame)].into_iter().flatten().collect()
 }
 
 /// Mini flag or standard + emblem of an inhabited building.
@@ -2200,13 +2213,13 @@ impl Scene {
                     let tint = [part(0), part(1), part(2), own_tint[3]];
                     let at = hpos(e.pos);
                     let order = (e.pos.y as u32 * 4 + 2, e.pos.x as u32);
+                    let chosen = selected_building == Some(e.id);
                     if let Some(people) = whose.get(e.owner) {
                         let spot = Spot { at, order, tint, color: e.owner.saturating_sub(1) };
                         let first = out.len();
                         let brush = Brush::new(&mut self.sprites, gpu, &mut out);
                         if brush.is_some_and(|mut brush| guise::building(&mut brush, g, e, b, people, spot, gfx, tick_f)) {
                             if b.site.is_none() {
-                                let selected = selected_building == Some(e.id);
                                 building_overlays(
                                     &mut self.sprites,
                                     &mut self.sets,
@@ -2217,7 +2230,7 @@ impl Scene {
                                     at,
                                     order,
                                     tint,
-                                    selected,
+                                    chosen,
                                     Some(people),
                                     &self.mil.moving,
                                     &mut out,
@@ -2226,6 +2239,8 @@ impl Scene {
                                 if fv < 3 {
                                     self.damage.draw((&mut self.sprites, &mut self.sets, gpu), g, e, at, order, false, first, &mut out);
                                 }
+                            } else if chosen {
+                                out.extend(frame_round(&mut self.sprites, &mut self.sets, gpu, at, order, own_tint));
                             }
                             continue;
                         }
@@ -2255,7 +2270,7 @@ impl Scene {
                                 at,
                                 order,
                                 own_tint,
-                                selected_building == Some(e.id),
+                                chosen,
                                 None,
                                 &self.mil.moving,
                                 &mut out,
@@ -2266,38 +2281,20 @@ impl Scene {
                             }
                         }
                         Some(site) => {
-                            if site.stage >= 5 {
-                                // the first half of the work raises the
-                                // scaffold, the second half the finished
-                                // building over it: nothing stands before
-                                // the builders worked
-                                let f = site.work_done as f32 / site.work_total.max(1) as f32;
-                                let scaffold = (2.0 * f).min(1.0);
-                                if scaffold > 0.0
-                                    && let Some(sprite) =
-                                        gfx.layer_frames(layers.start).and_then(|(i, _)| {
-                                            self.sprites.get(&gpu.device, &gpu.queue, gfx, i, 0)
-                                        })
-                                {
-                                    out.push(Draw {
-                                        sprite,
-                                        at,
-                                        order,
-                                        fraction: scaffold,
-                                        tint,
-                                    });
-                                }
-                                if f > 0.5
-                                    && let Some(sprite) = finished
-                                {
-                                    out.push(Draw {
-                                        sprite,
-                                        at,
-                                        order,
-                                        fraction: 2.0 * f - 1.0,
-                                        tint,
-                                    });
-                                }
+                            for part in site_parts(site, chosen) {
+                                let (sprite, fraction) = match part {
+                                    SitePart::Scaffold(f) => {
+                                        let first = gfx.layer_frames(layers.start).map(|l| l.0);
+                                        (first.and_then(|i| self.sprites.get(&gpu.device, &gpu.queue, gfx, i, 0)), f)
+                                    }
+                                    SitePart::House(f) => (finished, f),
+                                    SitePart::Frame => {
+                                        out.extend(frame_round(&mut self.sprites, &mut self.sets, gpu, at, order, own_tint));
+                                        // (nothing comes after it)
+                                        break;
+                                    }
+                                };
+                                out.extend(sprite.map(|sprite| Draw { sprite, at, order, fraction, tint }));
                             }
                         }
                     }
@@ -3566,6 +3563,27 @@ impl Scene {
                 h,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::SitePart::*;
+    use wusel_game::entity::Site;
+
+    /// The frame is round the chosen site in every stage: marked out, while it is levelled, with
+    /// its material there, half built. Nothing else shows which one it is.
+    #[test]
+    fn the_chosen_site_has_its_frame() {
+        for stage in 2..=5 {
+            let site = Site { stage, work_total: 100, ..Site::default() };
+            assert_eq!(super::site_parts(&site, true), [Frame], "{stage}");
+            assert_eq!(super::site_parts(&site, false), [], "{stage}");
+        }
+        let site = |work_done| Site { stage: 5, work_total: 100, work_done, ..Site::default() };
+        assert_eq!(super::site_parts(&site(25), true), [Scaffold(0.5), Frame]);
+        assert_eq!(super::site_parts(&site(75), true), [Scaffold(1.0), House(0.5), Frame]);
+        assert_eq!(super::site_parts(&site(75), false), [Scaffold(1.0), House(0.5)]);
     }
 }
 
