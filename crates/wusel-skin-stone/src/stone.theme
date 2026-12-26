@@ -244,6 +244,18 @@ look.gold.ink = ffdf94
 look.gold.note = f6ead2
 look.gold.letters = gilded
 
+# much to read: a calm plate (the frame of a bubble is made for the one line of a help)
+look.news.fill = e9dcbc
+look.news.fill2 = e9dcbc
+look.news.line = 3
+look.news.line_color = 7a4420
+look.news.radius = 4
+look.news.pad_x = 24
+look.news.pad_y = 14
+look.news.ink = 32100a
+look.news.note = 55301c
+look.news.letters = cut
+
 # the way back: it shines like all stones when somebody is at it
 look.back.fill = 00000000
 look.back.line = 0

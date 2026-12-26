@@ -10,6 +10,7 @@
 
 pub mod front;
 mod journey;
+mod newest;
 
 use crate::{
     choice,
@@ -57,6 +58,13 @@ impl Skin for Usual {
             "saving" => return Some(saving(page, room)),
             _ => {}
         }
+        // (much to read, and a bar: that is the same in every look that has not built it itself)
+        let newer = page.id == id("update") && !self.0.builds(page);
+        if newer && !self.0.frames() {
+            return Some(newest::arrange(page, room, self.0.theme_of(&page.kind).unwrap_or(self.theme())));
+        }
+        let own = newer.then(|| newest::page(page, self.theme()));
+        let page = own.as_ref().unwrap_or(page);
         // (with the largest letters a long help leaves so little that no look has room for its own frame)
         let bare = page.told.is_some() && room.h < 400.0;
         if !bare && let Some(n) = self.0.arrange(page, room) {
@@ -90,6 +98,14 @@ impl Skin for Usual {
 
     fn ground(&self, room: &Room, high: f32) -> Option<Node> {
         self.0.ground(room, high)
+    }
+
+    fn builds(&self, page: &Page) -> bool {
+        self.0.builds(page)
+    }
+
+    fn frames(&self) -> bool {
+        self.0.frames()
     }
 
     fn go(&self, from: &str, to: &str) -> Go {
@@ -170,7 +186,8 @@ pub fn forgotten(page: &Page, all: &Node) -> Vec<&'static str> {
         }
         match &p.body {
             // the list itself: it is shown as something of its own, such as a road
-            Body::Items(l) => there(l.id) || l.items.iter().all(|i| there(i.id)),
+            // (a bar with its words is nothing to press, so it may have no name)
+            Body::Items(l) => there(l.id) || l.items.iter().all(|i| there(i.id) || i.progress.is_some() && seen.texts.contains(&i.name)),
             // (the maps stand beside their savegames, or here)
             Body::Pick(k) => there(k.id) || p.slot == "map" && there(MAP_LIST.into()),
             Body::Options(o) => o.iter().all(|e| matches!(e.value, Value::Head) || there(e.id)),
