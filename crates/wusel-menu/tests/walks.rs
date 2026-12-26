@@ -928,7 +928,7 @@ fn the_start_does_not_wait_for_the_map() {
         let page = d.menu.shown();
         let Some(Body::Items(l)) = page.part("act") else { panic!("no button") };
         let i = l.items.iter().find(|i| i.id == id("begin")).expect("the start");
-        (i.name.to_string(), i.note.to_string(), i.off)
+        (i.name.to_string(), i.note.to_string(), i.locked)
     };
     let started = |d: &Desk| d.asked(|o| matches!(o, Out::Start(_)));
     let mut d = first_match();
