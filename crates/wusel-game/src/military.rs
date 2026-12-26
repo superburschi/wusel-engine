@@ -768,7 +768,7 @@ impl Game {
     /// Everybody begins with this, of 256. (For more players than the original has: as for its
     /// eight.)
     fn strength_at_first(&self) -> i64 {
-        768 / (self.players.len().min(8) as i64 + 4)
+        768 / (self.strength_as_for().unwrap_or(self.players.len().min(8)) as i64 + 4)
     }
 
     /// By player: the material in all buildings, that in ornaments, and how many complete sets

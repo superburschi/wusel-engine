@@ -13,6 +13,7 @@
 
 mod buildings;
 mod games;
+mod kept;
 mod land;
 mod math;
 mod names;
@@ -21,6 +22,8 @@ mod warriors;
 
 use super::*;
 use crate::script::Began;
+
+pub use kept::Kept;
 
 /// Numbers of the functions in saved states begin here.
 pub(super) const FIRST: u32 = 10_000;
@@ -250,6 +253,16 @@ static ALL: &[(&str, &str, ApiFn)] = &[
     (WARRIORS, "GetBuildingIdAt", warriors::building_at),
     (WARRIORS, "GetResourceCountAt", warriors::resource_at),
     (WARRIORS, "GetResourceCountInArea", warriors::resource_around),
+    ("Game", "BlockToweringOverAxis", kept::block_axis),
+    ("Game", "SetFightingStrengthBaseValuePerNumberOfPlayers", kept::strength_for),
+    ("GameData", "GetBuildingInfo", kept::building),
+    ("GameData", "GetObjectInfo", kept::object),
+    ("GameData", "GetSettlerInfo", kept::settler),
+    ("GameData", "GetVehicleInfo", kept::vehicle),
+    ("GameData", "SetBuildingInfo", kept::set_building),
+    ("GameData", "SetObjectInfo", kept::set_object),
+    ("GameData", "SetSettlerInfo", kept::set_settler),
+    ("GameData", "SetVehicleInfo", kept::set_vehicle),
 ];
 
 const WARRIORS: &str = "WarriorsLib";

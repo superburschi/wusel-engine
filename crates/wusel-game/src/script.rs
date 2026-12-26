@@ -352,6 +352,9 @@ pub struct ScriptState {
     /// Messages for the client; drained by it.
     #[serde(skip)]
     pub outbox: Vec<ScriptOutput>,
+    /// What it has set for the rest of the match, as the rules read it (it lies in `lua`).
+    #[serde(skip)]
+    pub kept: crate::script_api::su::Kept,
     /// Script errors (also logged).
     #[serde(skip)]
     pub errors: Vec<String>,

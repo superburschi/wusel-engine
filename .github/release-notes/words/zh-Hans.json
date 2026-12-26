@@ -728,5 +728,6 @@
  "The Settlers IV: effects that a map's script shows on the land, such as lightning, smoke and explosions, are seen now, each with its sound at the right moment.": "The Settlers IV：地图脚本在地面上显示的效果（如闪电、烟雾和爆炸）现在可以看到了，并在正确的时刻播放各自的声音。",
  "The Settlers IV: maps whose scripts use the WarriorsLib can be played, and scripts that ask for the language get yours (in a room the host's).": "The Settlers IV：使用 WarriorsLib 的脚本地图现在可以玩了；询问语言的脚本会得到你的语言（在房间中则是房主的语言）。",
  "Modes: the host can give a mode's own player another place, and settings that are a text or a large number can be typed.": "模式：房主可以把模式自带的玩家移到别的席位，文字或较大数字的设置现在可以直接输入。",
- "Mistakes in the scripts of maps and modes are told in your language, in a match, in the menu and in the map editor.": "地图和模式脚本中的错误现在用你的语言提示，无论是在对局中、菜单里还是地图编辑器里。"
+ "Mistakes in the scripts of maps and modes are told in your language, in a match, in the menu and in the map editor.": "地图和模式脚本中的错误现在用你的语言提示，无论是在对局中、菜单里还是地图编辑器里。",
+ "The Settlers IV: scripts for Settlers United can keep new towers on their side of the map and change numbers of buildings, settlers and vehicles for their match.": "The Settlers IV：为 Settlers United 编写的脚本可以让新塔楼只占领地图自己一侧的土地，并可为所在对局修改建筑、居民和载具的数值。"
 }
