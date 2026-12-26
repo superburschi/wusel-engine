@@ -1014,6 +1014,8 @@ pub struct Running {
     pub(crate) leaving: Option<home::leave::Leaving>,
     /// For the menu that opens next.
     prepared: Option<home::Prepared>,
+    /// The same while somebody is asked whether to leave the match.
+    pub(crate) ahead: Option<home::leave::Ahead>,
     /// The mouse is a finger ([`touch::imitated`]), and it is down.
     finger: bool,
     /// The campaign mission that runs, and whether it is written down as won.
@@ -1304,6 +1306,7 @@ impl App {
             view: 0,
             leaving: None,
             prepared: None,
+            ahead: None,
             finger: false,
             mission: None,
             onward: None,
@@ -1948,7 +1951,7 @@ impl ApplicationHandler for App {
         if r.leaving.is_some() {
             home::leave::idle(r, el);
             sync_ime(r);
-            return el.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(now + sleep));
+            return el.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(now + home::leave::STEP));
         }
         // the platform's turn: launcher, online services, switching games
         match platform::get().frame(r, el) {
@@ -1960,6 +1963,7 @@ impl ApplicationHandler for App {
         }
         let Some(r) = self.run.as_deref_mut() else { return };
         check_views(r);
+        home::leave::expect(r);
         if r.video.is_some() {
             r.window.request_redraw();
         } else if home::over::is_open(r) {
@@ -3579,7 +3583,9 @@ pub fn run_window(el: EventLoop<()>, args: Args) -> Result<()> {
     };
     session::set_watched(true);
     report::begin();
-    el.run_app(&mut app)?;
+    let ran = el.run_app(&mut app);
+    savegame::finish();
+    ran?;
     platform::get().shutdown();
     report::crashed::all_well();
     app.error.or(app.run.and_then(|r| r.failed)).map_or(Ok(()), Err)
@@ -3771,10 +3777,6 @@ fn resized(r: &mut Running, s: winit::dpi::PhysicalSize<u32>) {
 
 /// The menu, after a match (`result`: of Settlers IV, whose campaigns end with a video).
 fn show_menu(r: &mut Running, el: &ActiveEventLoop, result: Option<launch::GameResult>, outcome: Option<wusel_menu::world::Outcome>) {
-    // the host's shared options end with its game
-    options::set_session_rules(None);
-    options::set_campaign(None);
-    options::lend(None);
     let closing = result.as_ref().filter(|r| r.won).and_then(|r| r.campaign).and_then(|(c, i)| video::after_win(c, i));
     if let Err(e) = home::window::back(r, outcome) {
         log::error!("{e:#}");

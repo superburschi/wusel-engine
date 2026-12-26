@@ -824,5 +824,7 @@
  "The Settlers IV: in the preset Modern geologists leave room between their signs again, as in the original. The option \"Signs of geologists\" lets them put them close together.": "《工人物语4》：在“现代”预设中，地质学家的标牌之间重新留出空位，与原版一致。选项“地质学家标牌的间距”可让标牌密集排列。",
  "In a new match by chance each team has every tribe before one comes twice, and the other side has the same ones": "在随机部族的新对局中，每队先拥有全部部族，之后才会重复；另一方的部族与之相同",
  "Changing a setting during a mission or lesson changes your own preset again and no longer replaces it with a copy of the preset of the campaigns": "在任务或课程中更改设置时，会重新修改你自己的预设，不再用战役预设的副本将其覆盖",
- "The card of a map is no longer too low for the note on games still being tried out (stone look, small screens).": "地图卡片不再因过矮而放不下“仍在试验中的游戏”的提示（石头外观、小屏幕）。"
+ "The card of a map is no longer too low for the note on games still being tried out (stone look, small screens).": "地图卡片不再因过矮而放不下“仍在试验中的游戏”的提示（石头外观、小屏幕）。",
+ "Behind the menu of one game there is always a match of that game alone, with its own peoples, pictures and ground, whatever peoples and looks are chosen for matches.": "每个游戏的菜单背后始终只显示该游戏自己的对局，使用它自己的民族、画面和地面，无论为对局选择了哪些民族和外观。",
+ "From a match back to the menu there is one short fade instead of a wait, and the match behind the menu is at once the one that was there before.": "从对局返回菜单时只有一次短暂的淡入淡出，不再需要等待，菜单背后立刻就是之前的那场对局。"
 }
