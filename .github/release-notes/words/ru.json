@@ -776,5 +776,6 @@
  "While a new version is loading, its page shows as much of what it brings as there is room for, your game and new things first, in letters that can be read well in every look": "Пока загружается новая версия, её страница показывает столько новостей, сколько помещается: сначала о твоей игре и о новом, и в любом оформлении их легко прочитать",
  "After an update what is new opens by itself once, and the button with the version says so until somebody has pressed \"Read\"": "После обновления список нового один раз открывается сам, а кнопка с версией напоминает о нём, пока кто-нибудь не нажмёт «Прочитано»",
  "The version on the start page can be read well in every look": "Версия на начальной странице хорошо читается в любом оформлении",
- "\"Report\" is called \"Report a bug\" everywhere, and says that wishes are welcome there, too": "«Сообщить» теперь везде называется «Сообщить об ошибке», и там сказано, что пожелания тоже приветствуются"
+ "\"Report\" is called \"Report a bug\" everywhere, and says that wishes are welcome there, too": "«Сообщить» теперь везде называется «Сообщить об ошибке», и там сказано, что пожелания тоже приветствуются",
+ "The page with what is new gives most of its room to the text, not to the list of versions": "На странице новостей почти всё место занимает текст, а не список версий"
 }
