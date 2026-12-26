@@ -544,8 +544,9 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         _ => {}
     }
     // (the line with the name is as high without a note: what comes below it does not move from one
-    // page to the next)
-    let blank = theme.same_frame && !is_inside(page) && !page.title.is_empty() && page.note.is_empty() && room.h >= 640.0;
+    // page to the next; on a small upright or square window every line counts, and a page without a
+    // way back, such as the first question, stands alone)
+    let blank = theme.same_frame && page.back.is_some() && !page.title.is_empty() && page.note.is_empty() && room.h >= 640.0 && room.w >= 1400.0;
     let held = blank.then(|| Page { note: "\u{a0}".into(), ..page.clone() });
     let page = held.as_ref().unwrap_or(page);
     let mut parts = Parts(page.parts.iter().collect());
