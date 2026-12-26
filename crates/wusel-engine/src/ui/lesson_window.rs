@@ -58,6 +58,8 @@ const DEAF: Duration = Duration::from_millis(600);
 /// A step further, among the sounds of the interface.
 const DONE: u16 = 4;
 
+/// Its place is where the group goes later: the group itself is what the script shows if it is asked.
+const GROUP: &str = "TUT_02_011_N";
 /// The script says these where it only waits until somebody has read the text, and at the end.
 const GO_ON: [&str; 2] = ["TUT_NEXT", "TUT_01_SPACE_NEXT"];
 const END: &str = "TUT_END";
@@ -299,6 +301,9 @@ impl Ui {
                 return Some(UiEvent::TutorialReset);
             }
             Press::Show => {
+                if self.lesson.names[1] == GROUP {
+                    return Some(UiEvent::TutorialReset);
+                }
                 self.lesson.shown = Some(Instant::now());
                 if let Some(p) = self.script.world_cursor {
                     return Some(UiEvent::GoTo(p));
