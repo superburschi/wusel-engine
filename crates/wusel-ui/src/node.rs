@@ -165,6 +165,8 @@ pub enum Sign {
     Heart,
     /// One thing for another.
     Swap,
+    /// Where people talk with each other: a speech bubble.
+    Talk,
     /// All of it is won: a wreath, open at the top.
     Laurel,
     /// Still being tried out: a flask.
@@ -189,7 +191,7 @@ impl Sign {
 }
 
 /// With their names in a skin (`sign.check`).
-pub const SIGNS: [(Sign, &str); 61] = [
+pub const SIGNS: [(Sign, &str); 62] = [
     (Sign::Ready, "ready"),
     (Sign::Unready, "unready"),
     (Sign::Trial, "trial"),
@@ -197,6 +199,7 @@ pub const SIGNS: [(Sign, &str); 61] = [
     (Sign::Ask, "ask"),
     (Sign::Heart, "heart"),
     (Sign::Swap, "swap"),
+    (Sign::Talk, "talk"),
     (Sign::Leads, "leads"),
     (Sign::Easy, "easy"),
     (Sign::Fair, "fair"),
@@ -265,6 +268,8 @@ pub struct Text {
     /// At most so many lines, 0: as many as needed. What still does not fit
     /// at the smallest size moves past.
     pub lines: u16,
+    /// So many times as large as others of its role: for what somebody reads at leisure.
+    pub times: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -347,6 +352,29 @@ pub struct Chart {
     pub up: Vec<(f32, Rc<str>)>,
     /// And below them.
     pub along: Vec<(f32, Rc<str>)>,
+    /// Shares of a whole: every curve is filled down to the one before it, the first one down to the
+    /// bottom. All have their points at the same times, and their discs in the middle of what they fill.
+    pub filled: bool,
+    /// A line at this time, with a dot on every curve.
+    pub mark: Option<f32>,
+    /// People can point at it like at a [`Plot`]: `at` is a part of what lies between the first and
+    /// the last time and between the bottom and the highest line. It needs an id.
+    pub pointed: bool,
+}
+
+impl Curve {
+    /// How high it is at a time.
+    pub fn height(&self, x: f32) -> f32 {
+        let after = self.points.iter().position(|p| p.0 >= x);
+        match (after, self.points.last()) {
+            (Some(0), _) => self.points[0].1,
+            (Some(n), _) => {
+                let (a, b) = (self.points[n - 1], self.points[n]);
+                a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0).max(f32::EPSILON)
+            }
+            (None, last) => last.map_or(0.0, |p| p.1),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -618,9 +646,15 @@ pub struct Node {
     /// A text that is left out, and its place left empty, unless all of it can
     /// be read.
     pub whole: bool,
+    /// Of a slider: how finely its number can be typed, where that is finer than its steps (else 0).
+    pub fine: f32,
     /// A text of which only the beginning is told if not all of it fits: whole sentences, where
     /// there is room for one. All of it can be read elsewhere.
     pub begun: bool,
+    /// As wide and high as a finger at least, where there are fingers: also the place of a button that
+    /// is not there now, so that nothing moves when it comes. A control in a row with it is as wide as
+    /// both.
+    pub thumb: bool,
     /// A line that may be too long: it moves past when somebody is at it, and
     /// all of it can be read elsewhere.
     pub brief: bool,
@@ -726,7 +760,9 @@ impl Node {
             spare: false,
             late: false,
             whole: false,
+            fine: 0.0,
             begun: false,
+            thumb: false,
             brief: false,
             tight: false,
             trail: false,
@@ -967,6 +1003,13 @@ impl Node {
         self
     }
 
+    /// As large as a finger at least, whatever its width says, see [`Node::thumb`].
+    #[inline]
+    pub fn thumb(mut self) -> Node {
+        self.thumb = true;
+        self
+    }
+
     #[inline]
     pub fn first(mut self) -> Node {
         self.first = true;
@@ -1026,6 +1069,14 @@ impl Node {
     pub fn role(mut self, r: Role) -> Node {
         if let Kind::Text(t) | Kind::Hint { text: t, .. } = &mut self.kind {
             t.role = r;
+        }
+        self
+    }
+
+    #[inline]
+    pub fn times(mut self, n: f32) -> Node {
+        if let Kind::Text(t) = &mut self.kind {
+            t.times = n;
         }
         self
     }
@@ -1106,7 +1157,7 @@ pub fn space() -> Node {
 }
 
 fn words(s: &str, role: Role) -> Text {
-    Text { text: s.into(), rich: false, role, tone: Tone::Ink, align: 0.0, lines: 1 }
+    Text { text: s.into(), rich: false, role, tone: Tone::Ink, align: 0.0, lines: 1, times: 1.0 }
 }
 
 /// Text of any length.

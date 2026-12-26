@@ -53,7 +53,7 @@ Every crate describes itself at the top of its `src/lib.rs`: read that before yo
 | **Menus and settings** | |
 | `wusel-menu` | All pages outside a match, without a window, a file or a network: the client puts what there is into a `World` and carries out the `Out`s it gets back |
 | `wusel-ui` | Widgets, layout, focus and themes. A look of the menus is a `Skin` |
-| `wusel-skin-village`, `-storybook`, `-living`, `-toybox`, `-oak`, `-stone` | The looks. The village is what they begin with |
+| `wusel-skin-village`, `-storybook`, `-living`, `-toybox`, `-oak`, `-stone` | The looks. `-village` is "Wusel", which they begin with: its first page is a village, all others stand as in our menus for the games, with the same sizes (`wusel-ui/src/measures.theme`; `wusel-skin-original/tests/same.rs` compares them) |
 | `wusel-skin-original` | The looks of the original games, made of the player's own files at run time (nothing of them is in here) |
 | `wusel-options` | The table of all options, presets and their files |
 | `wusel-share` | Presets, map recipes and computer players as a line of text |
@@ -592,7 +592,8 @@ distribution:
   release are two names: `SHA256SUMS` and `Wusel-Engine-Setup.exe`, never rename them;
 - the updater (`updater.rs`) looks for a newer version while the program starts, for three seconds
   at most. If there is one, the menu begins with the page `update`, which loads it and starts it, and
-  can always be left. Nothing of that in a match, or if the program was started with a file or an
+  can always be left. With too little room for it nothing is loaded, and the menu says how much is
+  missing (`Need`; `WUSEL_ROOM=<bytes>` pretends so much is free). Nothing of that in a match, or if the program was started with a file or an
   invitation. The option `auto_updates` has the other ways, `test_versions` says which versions count
   (below, "Test versions"). To try it with releases of your own:
   `WUSEL_RELEASES=http://127.0.0.1:<port>`, `.github/scripts/made-up-release.py`;
