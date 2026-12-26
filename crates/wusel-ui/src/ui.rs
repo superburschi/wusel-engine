@@ -475,6 +475,8 @@ const BOARD: Id = id("keyboard");
 const HELP: f64 = 0.7;
 /// So little height, in units, that every line counts: very large letters.
 const LOW: f32 = 640.0;
+/// So much higher the help at the lower edge lies in a frame than below one, at most.
+const LIFTED: f32 = 20.0;
 /// More messages at once hide what they are about.
 const NOTES: usize = 4;
 /// How far a press moves the cross on a plot, and how far it goes in a second, in heights of the
@@ -1211,6 +1213,10 @@ impl Ui {
             && let Some(base) = self.told_below(l)
         {
             area.h -= self.layers[base].foot.1;
+            // (in a frame it lies a little higher)
+            if self.th.same_frame {
+                area.h -= self.m.px(LIFTED);
+            }
         }
         area
     }
@@ -1271,6 +1277,15 @@ impl Ui {
         let ground = if self.special.is_none() { self.skin.ground(&Room { h: room.h - high, ..room }, high) } else { None };
         if let Some(n) = ground {
             strip = stack(vec![n, strip]);
+        } else if self.th.same_frame
+            && let [frame] = &mut node.kids[..]
+            && frame.plate == Some(Plate::Panel)
+        {
+            // the frame goes on behind the help, so that it is as large as on a page without
+            let rim = self.th.look(Plate::Panel).pad_y + frame.pad.bottom;
+            frame.pad.bottom += high;
+            strip.pad.bottom += node.pad.bottom + rim / 2.0;
+            return stack(vec![node, strip.anchor(0.5, 1.0)]).fill();
         }
         column(vec![node, strip]).gap(0.0).fill()
     }

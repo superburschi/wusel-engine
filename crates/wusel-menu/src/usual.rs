@@ -543,6 +543,11 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         "land" | "choosing" => return crate::land::arrange(page, room, theme),
         _ => {}
     }
+    // (the line with the name is as high without a note: what comes below it does not move from one
+    // page to the next)
+    let blank = theme.same_frame && !is_inside(page) && !page.title.is_empty() && page.note.is_empty() && room.h >= 640.0;
+    let held = blank.then(|| Page { note: "\u{a0}".into(), ..page.clone() });
+    let page = held.as_ref().unwrap_or(page);
     let mut parts = Parts(page.parts.iter().collect());
     let wide = room.w >= 1250.0 && room.h >= 640.0;
     let quiet = !page.parts.iter().any(|p| ["list", "main", "people"].contains(&p.slot));
