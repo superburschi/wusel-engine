@@ -5,7 +5,7 @@
 //! A port or shipyard is shown the way it turns to the shore there.
 
 use wusel_game::game::Game;
-use wusel_game::grid::Pos;
+use wusel_game::grid::{Pos, Spiral};
 
 use super::guise::{self, Brush, Spot, Whose};
 use super::{Draw, Gpu, Scene, landscape, look};
@@ -13,6 +13,9 @@ use crate::options;
 
 /// Taps closer than this (cells) mean the same place.
 const SAME_PLACE: i32 = 2;
+/// So near the sign of a lesson its place is meant, and so far from it (cells) the lesson takes a house.
+const AT_SIGN: i32 = 2;
+const TAKEN: usize = 4;
 /// The colour of one that cannot stand there.
 const WRONG: [u8; 4] = [255, 70, 60, 215];
 
@@ -44,7 +47,7 @@ impl Scene {
             if self.scrolling || self.ui.covers(x, y) {
                 return None;
             }
-            self.pick(x, y, self.view.0, self.view.1)?
+            self.aimed(btype, self.pick(x, y, self.view.0, self.view.1)?)
         };
         let g = self.session.game();
         let check = g.check_build(self.player, btype, at);
@@ -52,6 +55,18 @@ impl Scene {
         let btype = check.map_or_else(|| g.facing(self.player, btype, at), |c| c.btype);
         let tint = tint(fits, more)?;
         Some(Preview { btype, at, tint })
+    }
+
+    /// The cell a lesson marks is not always one where the house can stand: whoever clicks on the
+    /// sign gets the nearest one that is.
+    pub(super) fn aimed(&self, btype: u16, at: Pos) -> Pos {
+        let sign = self.ui.script.world_cursor.filter(|sign| self.ui.has_lesson_window() && sign.dist(at) <= AT_SIGN);
+        let Some(sign) = sign else { return at };
+        let fits = |p: &Pos| self.session.game().check_build(self.player, btype, *p).is_some();
+        if fits(&at) {
+            return at;
+        }
+        Spiral::get().up_to(TAKEN).iter().map(|e| sign.offset(e.dx as i32, e.dy as i32)).find(fits).unwrap_or(at)
     }
 
     /// A finger does not hover over the land: its first tap shows the building, the second one
