@@ -724,5 +724,9 @@
  "The statistics of a match also show everybody's share of the land, goods per minute and what people do. In The Settlers III, F8 opens them in a window of its own beside the match, and the charts of the economy show the value under the pointer.": "对局统计还会显示每位玩家的领土份额、每分钟产量以及人们从事的工作。在《The Settlers III》中，按 F8 会在对局旁打开单独的统计窗口，经济图表会显示指针所指处的数值。",
  "The handicap and the ways of selected units on the ground are off until you switch them on in the settings.": "让子和所选单位在地面上的路线默认关闭，可在设置中开启。",
  "Warpzone build on Linux and macOS: savegames taken over at the first start keep the date they were saved.": "Linux 和 macOS 上的 Warpzone 版：首次启动时接管的存档保留原来的保存日期。",
- "The texts for sharing a preset or a whole match are short again and fit into one message on Discord; versions before this one cannot read the new ones": "用来分享预设或整局比赛的文本又变短了，一条 Discord 消息就能放下；更早的版本读不了新的文本"
+ "The texts for sharing a preset or a whole match are short again and fit into one message on Discord; versions before this one cannot read the new ones": "用来分享预设或整局比赛的文本又变短了，一条 Discord 消息就能放下；更早的版本读不了新的文本",
+ "The Settlers IV: effects that a map's script shows on the land, such as lightning, smoke and explosions, are seen now, each with its sound at the right moment.": "The Settlers IV：地图脚本在地面上显示的效果（如闪电、烟雾和爆炸）现在可以看到了，并在正确的时刻播放各自的声音。",
+ "The Settlers IV: maps whose scripts use the WarriorsLib can be played, and scripts that ask for the language get yours (in a room the host's).": "The Settlers IV：使用 WarriorsLib 的脚本地图现在可以玩了；询问语言的脚本会得到你的语言（在房间中则是房主的语言）。",
+ "Modes: the host can give a mode's own player another place, and settings that are a text or a large number can be typed.": "模式：房主可以把模式自带的玩家移到别的席位，文字或较大数字的设置现在可以直接输入。",
+ "Mistakes in the scripts of maps and modes are told in your language, in a match, in the menu and in the map editor.": "地图和模式脚本中的错误现在用你的语言提示，无论是在对局中、菜单里还是地图编辑器里。"
 }

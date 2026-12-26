@@ -99,6 +99,18 @@ pub struct GameSetup {
     /// `Tweaks::united_scripts`: the script is read before the match gets its options.
     #[serde(default)]
     pub united: bool,
+    /// Not kept: a script that asks for it has it in its own state from the beginning on.
+    #[serde(skip)]
+    pub began: Began,
+}
+
+/// What a match knows of those who began it, the same on every machine.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Began {
+    /// The tag of the host's language (`de`).
+    pub language: String,
+    /// Player 1 and so on; empty: nobody in particular.
+    pub names: Vec<String>,
 }
 
 /// Read `Script/<rel>` from the game directory, case-insensitively per
@@ -202,6 +214,7 @@ impl GameSetup {
             script,
             names: map.players().map(|p| p.into_iter().map(|p| p.name).collect()).unwrap_or_default(),
             united: false,
+            began: Began::default(),
         }
     }
 
@@ -479,7 +492,7 @@ impl Game {
     pub(crate) fn script_load_map(&mut self) {
         if self.script.setup.united && self.script.setup.script.as_deref().is_some_and(crate::script_api::su::is_wanted) {
             if let Some(l) = self.script.lua.as_mut() {
-                crate::script_api::su::install(l);
+                crate::script_api::su::install(l, &self.script.setup.began);
             }
         }
         self.script_exec_text();

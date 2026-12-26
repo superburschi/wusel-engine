@@ -294,16 +294,11 @@ impl Scene {
                     self.center_on(p);
                 }
             }
-            ScriptOutput::Effect { sound, x, y, .. } => {
-                // visual effects are not drawn yet; their sound is played
-                if (0..109).contains(&sound) {
-                    if let Some(p) = self.cell_pos(x, y) {
-                        let (w, h) = self.view_size();
-                        let (camera, (w, h)) = self.on_screen(w, h);
-                        let view = crate::audio::View::new(&camera, w, h);
-                        let g = self.session.game();
-                        self.audio.play_at_cell(g, &view, sound as u16, p);
-                    }
+            ScriptOutput::Effect { effect, sound, x, y, delay } => {
+                if let Some(at) = self.cell_pos(x, y) {
+                    let now = self.session.game().tick;
+                    let sound = u16::try_from(sound).ok().filter(|s| *s < 109);
+                    self.own_mil().show_effect(now, delay, at, effect.clamp(0, 85) as u16, sound);
                 }
             }
             ScriptOutput::Sound(id) => {

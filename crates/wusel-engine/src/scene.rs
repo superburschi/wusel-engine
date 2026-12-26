@@ -2580,7 +2580,7 @@ impl Scene {
                 continue;
             };
             for ef in &self.mil.effects {
-                if !w.inside(ef.at) || self.mil.fog_at(ef.at) >= 3 || (ef.effect >= 100) != addon {
+                if tick_f < ef.start as f32 || !w.inside(ef.at) || self.mil.fog_at(ef.at) >= 3 || (ef.effect >= 100) != addon {
                     continue;
                 }
                 let job = if addon {
@@ -2590,7 +2590,7 @@ impl Scene {
                 };
                 let dir = (0..16).find(|&d| gfx.first_frame(job, d).is_some());
                 let Some(dir) = dir else { continue };
-                let age = (tick_f - ef.start as f32).max(0.0) as usize;
+                let age = (tick_f - ef.start as f32) as usize;
                 if age >= gfx.frame_count(job, dir).max(1) {
                     continue;
                 }
@@ -3145,6 +3145,10 @@ impl Scene {
             }
         }
         self.tell_stuck_sites();
+        let now = self.session.game().tick;
+        for (sound, at) in self.mil.scripts.due(now) {
+            self.audio.play_at_cell(self.session.game(), &audio_view, sound, at);
+        }
         // sounds of vehicle / Dark Tribe events
         for (id, p) in std::mem::take(&mut self.mil.sounds) {
             let g = self.session.game();

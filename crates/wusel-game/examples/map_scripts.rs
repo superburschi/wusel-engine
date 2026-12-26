@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Whether the scripts of maps run: `map_scripts <minutes> <map or folder>…` plays every map that
-//! has a script for so many minutes, nobody gives an order, and prints the mistakes of its script, one line for each: map, minute, how often, what. With `WUSEL_PLAIN=1` scripts get
-//! the original's words only.
+//! has a script for so many minutes, nobody gives an order, and prints the mistakes of its script,
+//! one line for each: map, minute, how often, what. With `WUSEL_PLAIN=1` scripts get the
+//! original's words only.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

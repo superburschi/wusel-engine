@@ -494,6 +494,7 @@ page-ai-level-very-hard = très difficile
 page-ai-level-classic = comme avant
 page-ai-as-original = Comme dans l'original
 page-ai-s4-text = Planifie et continue toujours. Le difficile commence avec 24 marchandises, 5 colons et 5 soldats de plus que le normal. Sans « Meilleurs joueurs ordinateur », il joue comme dans l'original.
+page-ai-script-text = Appartient à un mode de la partie : son script décide de ce qui s'y passe.
 page-ai-s4-classic-text = Joue comme l'ordinateur de l'original, avec ses habitudes et ses défauts : il peut rester bloqué.
 page-ai-monosettlers-text = Joue chaque peuple à sa manière : Legion avec les Romains, Hothead avec les Égyptiens, Unyielding avec les Asiatiques et Skirmisher avec les Amazones. À niveau égal, JSettlers est plus fort.
 page-ai-hothead-text = La tête brûlée, faite pour les Égyptiens. A tôt des soldats, attaque avec tous dès qu’elle est un peu plus forte, et vole. À niveau égal, JSettlers est plus fort.

@@ -206,14 +206,11 @@ impl Setup {
 
     /// The seats that scripts want, each once.
     fn wanted_seats(&self) -> Vec<Computer> {
-        let mut all: Vec<Computer> = Vec::new();
-        for h in self.scripts().map(|m| &m.head).filter(|h| !h.seat.is_empty()) {
-            if !all.iter().any(|c| c.recipe == h.seat) {
-                let name = head::said(&h.seat_name, "en");
-                all.push(Computer { ai: ai::SCRIPT.into(), level: 1, name, cheats: Vec::new(), recipe: h.seat.clone(), gifts: Vec::new() });
-            }
-        }
-        all
+        let one = |(seat, name): (&str, &head::Words)| {
+            let name = head::said(name, "en");
+            Computer { ai: ai::SCRIPT.into(), level: 1, name, cheats: Vec::new(), recipe: seat.into(), gifts: Vec::new() }
+        };
+        self.seats().into_iter().map(one).collect()
     }
 
     /// Every script with a player of its own has a place for it: a free one, else that of the last
@@ -239,6 +236,56 @@ impl Setup {
                 p.computer = Some(seat);
             }
         }
+    }
+
+    /// Whose place it is, if it belongs to a script.
+    pub fn seat_at(&self, player: u8) -> Option<&str> {
+        self.place(player)?.computer.as_ref().filter(|c| c.ai == ai::SCRIPT).map(|c| c.recipe.as_str())
+    }
+
+    /// The players that scripts have of their own, and what people read for them.
+    pub fn seats(&self) -> Vec<(&str, &head::Words)> {
+        let mut all: Vec<(&str, &head::Words)> = Vec::new();
+        for h in self.scripts().map(|m| &m.head).filter(|h| !h.seat.is_empty()) {
+            if !all.iter().any(|s| s.0 == h.seat) {
+                all.push((&h.seat, &h.seat_name));
+            }
+        }
+        all
+    }
+
+    /// Host: a script's own player gets this place, and whoever is there gets that one. Tribes go
+    /// along where the map leaves them open; teams and colours belong to the places.
+    pub fn move_seat(&mut self, seat: &str, to: u8) -> bool {
+        let all = 1..=self.places.len() as u8;
+        let Some(from) = all.clone().find(|n| self.seat_at(*n) == Some(seat)) else { return false };
+        if from == to || !all.contains(&to) || self.campaign || self.starts.now.is_some() {
+            return false;
+        }
+        let (a, b) = (usize::from(from) - 1, usize::from(to) - 1);
+        let mut there = self.places[b].clone();
+        let here = &mut self.places[a];
+        std::mem::swap(&mut here.computer, &mut there.computer);
+        std::mem::swap(&mut here.handicap, &mut there.handicap);
+        std::mem::swap(&mut here.temper, &mut there.temper);
+        if !here.fixed && !there.fixed {
+            std::mem::swap(&mut here.tribe, &mut there.tribe);
+            std::mem::swap(&mut here.guise, &mut there.guise);
+            std::mem::swap(&mut here.given, &mut there.given);
+        }
+        here.closed = false;
+        there.closed = false;
+        let computer = here.computer.clone().filter(|c| c.ai != ai::SCRIPT);
+        self.places[b] = there;
+        for p in self.people.iter_mut().filter(|p| p.place == Some(to)) {
+            (p.place, p.ready) = (Some(from), false);
+        }
+        // (somebody who cannot play what the map wants there has to go)
+        if computer.is_some() && !self.set_computer(from, computer) {
+            self.set_computer(from, None);
+        }
+        self.check_guises();
+        true
     }
 
     pub(crate) fn mode_problems(&self) -> Vec<Problem> {
@@ -316,4 +363,40 @@ pub fn all(folder: Option<&std::path::Path>) -> Vec<Found> {
         }
     }
     all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::setup::{Device, Map, Tribe, Wish};
+
+    #[test]
+    fn a_seat_changes_places() {
+        let map = Map { game: GameId::S4, name: "Test".into(), checksum: 1 };
+        let mut s = Setup::new(map, vec![None; 4], "Host", GameId::ALL.to_vec());
+        s.apply(0, Wish::Join { local: 0, name: "P".into(), device: Device::Mouse });
+        let own = Computer::new(ai::S4_OWN, 3);
+        assert!(s.set_computer(3, Some(own.clone())));
+        let trojans = Some(Tribe { game: GameId::S4, number: 4 });
+        s.places[2].tribe = trojans;
+        let mode = Mode::read(Kind::Mode, "m", "mode{ name = \"M\", seat = \"bandits\" }").unwrap();
+        assert!(s.add_mode(mode));
+        let seat = |s: &Setup| (1..=4).find(|n| s.seat_at(*n) == Some("bandits"));
+        assert_eq!(seat(&s), Some(4), "the last free one");
+        assert!(!s.move_seat("bandits", 4) && !s.move_seat("bandits", 9) && !s.move_seat("others", 2));
+        // a free place, a closed one
+        assert!(s.move_seat("bandits", 2));
+        assert_eq!((seat(&s), s.free_place()), (Some(2), Some(4)));
+        s.set_closed(4, true);
+        assert!(s.move_seat("bandits", 4) && !s.places[1].closed && !s.places[3].closed);
+        // a computer player goes to where it was and stays what it is
+        assert!(s.move_seat("bandits", 3));
+        assert_eq!((seat(&s), &s.places[3].computer, s.places[3].tribe), (Some(3), &Some(own), trojans));
+        // and so do people
+        assert!(s.move_seat("bandits", 1));
+        assert_eq!((seat(&s), s.person(0, 0).unwrap().place), (Some(1), Some(3)));
+        assert_eq!(s.problems(), []);
+        s.remove_mode("m");
+        assert_eq!((seat(&s), s.players()), (None, vec![3, 4]));
+    }
 }

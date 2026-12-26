@@ -3,11 +3,13 @@
 // Copyright (c) 2021 Settlers United.
 
 //! The words map scripts of the Settlers United plugin have beside those of the game: `SU.…`,
-//! `SUVars` and a few older names without `SU`. A script gets them if it speaks of them at all;
-//! for all others nothing changes, neither their tables nor what is saved.
+//! `SUVars` and a few older names without `SU`, and those of `WarriorsLib`. A script gets them if
+//! it speaks of them at all; for all others nothing changes, neither their tables nor what is
+//! saved.
 //!
 //! What only one machine knows (the mouse, what is selected, what is seen on the screen) would
-//! part the players of a network match, so it is always answered as if there were nothing.
+//! part the players of a network match, so it is always answered as if there were nothing. The
+//! language and the players' names are those the match began with, the same for everybody.
 
 mod buildings;
 mod games;
@@ -15,11 +17,17 @@ mod land;
 mod math;
 mod names;
 mod things;
+mod warriors;
 
 use super::*;
+use crate::script::Began;
 
 /// Numbers of the functions in saved states begin here.
 pub(super) const FIRST: u32 = 10_000;
+
+/// Our tags of `SU.Languages`, in its order.
+const LANGUAGE_TAGS: &[&str] =
+    &["en", "de", "fr", "es", "it", "pl", "ko", "zh-Hans", "sv", "da", "nb", "hu", "he", "cs", "fi", "ru", "th", "ja"];
 
 /// The state of the library whose words these are.
 const VERSION: &str = "0.7.0";
@@ -28,6 +36,7 @@ const VERSION: &str = "0.7.0";
 const WORDS: &[&str] = &[
     "SU",
     "SUVars",
+    "WarriorsLib",
     "Languages",
     "AddBuildingSU",
     "AddBuildingExSU",
@@ -137,7 +146,7 @@ static ALL: &[(&str, &str, ApiFn)] = &[
     ("Game", "AddBeds", games::add_beds),
     ("Game", "SetBeds", games::set_beds),
     ("Game", "GetBeds", games::beds),
-    ("Game", "GetLanguage", zero),
+    ("Game", "GetLanguage", language),
     ("Game", "GetMapName", games::map_name),
     ("Game", "GetMapNameRelativePath", games::map_name),
     ("Game", "GetNumberOfTeams", games::teams),
@@ -226,7 +235,26 @@ static ALL: &[(&str, &str, ApiFn)] = &[
     ("Math", "sqrt", math::sqrt),
     ("Math", "tan", math::tan),
     ("Math", "tanh", math::tanh),
+    // (a table of its own, not in `SU`)
+    (WARRIORS, "SelectWarriors", warriors::select),
+    (WARRIORS, "Send", warriors::send),
+    (WARRIORS, "isHuman", warriors::is_human),
+    (WARRIORS, "getPlayerName", warriors::player_name),
+    (WARRIORS, "RecruitWarriors", warriors::recruit),
+    (WARRIORS, "GarrisonWarriors", warriors::fill),
+    (WARRIORS, "UnGarrisonWarriors", warriors::empty),
+    (WARRIORS, "SetTradingRoute", warriors::set_route),
+    (WARRIORS, "TradeGood", warriors::trade),
+    (WARRIORS, "StoreGood", warriors::store),
+    (WARRIORS, "SetBuildingWorkarea", warriors::set_work_area),
+    (WARRIORS, "GetBuildingIdAt", warriors::building_at),
+    (WARRIORS, "GetResourceCountAt", warriors::resource_at),
+    (WARRIORS, "GetResourceCountInArea", warriors::resource_around),
 ];
+
+const WARRIORS: &str = "WarriorsLib";
+/// Where the number of the language stands.
+const LANGUAGE: &str = "_LANGUAGE";
 
 /// Names that were there before the table `SU`: (table, name there, table in `SU`, name in it).
 const OLDER: &[(&str, &str, &str, &str)] = &[
@@ -259,9 +287,13 @@ pub(super) fn call(g: &mut Game, l: &mut Lua, id: u32, args: &[Value]) -> Result
 }
 
 /// Puts the words into a fresh Lua state.
-pub(crate) fn install(l: &mut Lua) {
+pub(crate) fn install(l: &mut Lua, began: &Began) {
     let su = l.new_table();
     l.set_global("SU", su.clone());
+    let spoken = LANGUAGE_TAGS.iter().position(|t| *t == began.language).unwrap_or(0);
+    l.set_field(&su, LANGUAGE, Value::Num(spoken as f64));
+    let warriors = l.new_table();
+    l.set_global(WARRIORS, warriors.clone());
     for (k, v) in [("VERSION", VERSION), ("MAJOR_VERSION", "0"), ("MINOR_VERSION", "7"), ("AUTHOR", "Settlers United")] {
         l.set_field(&su, k, Value::str(v));
     }
@@ -319,8 +351,29 @@ pub(crate) fn install(l: &mut Lua) {
     let t = part(l, "Math");
     l.set_field(&t, "PI", Value::Num(std::f64::consts::PI));
 
+    for (k, v) in warriors::ABOUT {
+        l.set_field(&warriors, k, Value::str(v));
+    }
+    for (k, v) in warriors::WAYS {
+        number(l, &warriors, k, v);
+    }
+    let t = l.new_table();
+    for (v, name) in warriors::RESOURCES.iter().enumerate() {
+        number(l, &t, name, v as i32);
+    }
+    l.set_field(&warriors, "Resources", t);
+    let t = l.new_table();
+    for (i, name) in began.names.iter().enumerate().filter(|(_, name)| !name.is_empty()) {
+        l.set(&t, Value::Num((i + 1) as f64), Value::str(name));
+    }
+    l.set_field(&warriors, warriors::NAMES, t);
+
     for (i, &(table, name, _)) in ALL.iter().enumerate() {
-        let t = if table.is_empty() { su.clone() } else { part(l, table) };
+        let t = match table {
+            "" => su.clone(),
+            WARRIORS => warriors.clone(),
+            _ => part(l, table),
+        };
         l.set_field(&t, name, Value::Host(FIRST + i as u32));
     }
     for &(table, name, there, its) in OLDER {
@@ -395,6 +448,12 @@ fn both(x: i32, y: i32) -> Vec<Value> {
 
 fn is_player(g: &Game, p: i32) -> bool {
     (1..=g.players.len() as i32).contains(&p)
+}
+
+/// The language the match began in.
+fn language(_: &mut Game, l: &mut Lua, _: &A) -> Vec<Value> {
+    let su = l.get_global("SU");
+    n(l.get_field(&su, LANGUAGE).to_num().unwrap_or(0.0) as i32)
 }
 
 /// `SU.VersionOK("0.4.2")`: whether the library is at least that new.

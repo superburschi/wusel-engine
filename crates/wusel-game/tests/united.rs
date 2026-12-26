@@ -7,7 +7,7 @@
 use std::sync::{Arc, OnceLock};
 use wusel_formats::{install, map::MapFile};
 use wusel_game::game::Game;
-use wusel_game::script::{GameSetup, ScriptOutput};
+use wusel_game::script::{Began, GameSetup, ScriptOutput};
 
 const MAP: &str = "Map/Multiplayer/4 Isles.map";
 
@@ -17,11 +17,15 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 }
 
 fn begin(script: &str, united: bool) -> Option<Game> {
+    begin_as(script, united, Began::default())
+}
+
+fn begin_as(script: &str, united: bool, began: Began) -> Option<Game> {
     let dir = install::find()?;
     let path = dir.join(MAP);
     let map = MapFile::open(&path).ok()?;
     let mut setup = GameSetup::for_map_path(&map, &path, &dir);
-    (setup.script, setup.united) = (Some(script.as_bytes().to_vec()), united);
+    (setup.script, setup.united, setup.began) = (Some(script.as_bytes().to_vec()), united, began);
     Some(Game::from_map_with(&map, rules(), setup).unwrap())
 }
 
@@ -163,6 +167,77 @@ fn scripts_have_the_words_of_the_plugin() {
     assert!(g.defeated(2) && !g.defeated(1));
 }
 
+/// A script that speaks of the second library only.
+const WARRIORS: &str = r#"
+function is(what, a, b)
+  if a ~= b then dbg.stm(what .. ": " .. tostring(a) .. " instead of " .. tostring(b)) end
+end
+function near(what, p, type, tx, ty, r, n)
+  is(what, Settlers.AmountInArea(p, type, tx, ty, r), n)
+end
+
+function register_functions() end
+function new_game()
+  is("version", WarriorsLib.VERSION, "1.4.0")
+  is("a person", WarriorsLib.isHuman(1), 1)
+  is("a name", WarriorsLib.getPlayerName(1), "Anna")
+  is("no name", WarriorsLib.getPlayerName(2), "Player 2")
+  x, y = SU.Game.GetStartingPosition(1)
+  SU.Map.DeleteTreesInArea(x, y, 40)
+  SU.Map.DeleteDecoStonesInArea(x, y, 40)
+  Settlers.AddSettlers(x, y, 1, Settlers.SWORDSMAN_03, 6)
+  is("nobody there", WarriorsLib.SelectWarriors(x, y, 20, 2, Settlers.SWORDSMAN_03), nil)
+  men = WarriorsLib.SelectWarriors(x, y, 20, 1, Settlers.SWORDSMAN_03)
+  is("six", getn(men), 6)
+  -- (somebody who was selected and is gone since)
+  SU.Entity.Delete(men[6])
+  tx, ty = x + 14, y + 14
+  WarriorsLib.Send(men, tx, ty, WarriorsLib.MOVE_FORWARDS)
+  WarriorsLib.Send(nil, tx, ty)
+  tower = SU.Buildings.AddBuildingEx(x, y, 1, Buildings.GUARDTOWERSMALL, 40)
+  local bx, by = SU.Entity.GetPosition(tower)
+  is("a building", WarriorsLib.GetBuildingIdAt(bx, by), tower)
+  is("resources outside", WarriorsLib.GetResourceCountInArea(-5, 1, 3), 0)
+  is("not theirs", WarriorsLib.GarrisonWarriors(tower, 2), nil)
+end
+function arrived()
+  near("arrived", 1, Settlers.SWORDSMAN_03, tx, ty, 6, 5)
+  WarriorsLib.Send(men, x, y)
+  WarriorsLib.Send(men, x, y, WarriorsLib.MOVE_STOP)
+end
+function stopped()
+  near("stopped", 1, Settlers.SWORDSMAN_03, tx, ty, 8, 5)
+end
+"#;
+
+#[test]
+fn scripts_have_the_words_of_the_second_library() {
+    let began = Began { language: "de".into(), names: vec!["Anna".into(), String::new()] };
+    let Some(mut g) = begin_as(WARRIORS, true, began) else { return };
+    assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
+    run(&mut g, 400);
+    g.run_line(1, "arrived()");
+    run(&mut g, 200);
+    g.run_line(1, "stopped()");
+    assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
+}
+
+/// What the match knew at its beginning stays with it, also in a saved one.
+#[test]
+fn scripts_know_the_language() {
+    let script = "function register_functions() end function new_game() end
+        function say() dbg.stm(SU.Game.GetLanguage() .. ' ' .. SU.Languages.GERMAN) end";
+    let spoken = |tag: &str| {
+        let g = begin_as(script, true, Began { language: tag.into(), names: vec![] })?;
+        let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        g.rebuild_derived(rules());
+        g.run_line(1, "say()");
+        Some(lines(&g).join("|"))
+    };
+    let Some(german) = spoken("de") else { return };
+    assert_eq!([german, spoken("en").unwrap(), spoken("??").unwrap()], ["1 1", "0 1", "0 1"]);
+}
+
 /// Each function with nothing, with nonsense, and with what could be meant.
 const EVERYTHING: &str = r#"
 function register_functions() end
@@ -195,7 +270,8 @@ function all()
   count = 0
   x, y = SU.Game.GetStartingPosition(1)
   foreach(SU, part)
-  if count < 160 then dbg.stm(count) end
+  part("WarriorsLib", WarriorsLib)
+  if count < 174 then dbg.stm(count) end
 end
 "#;
 
