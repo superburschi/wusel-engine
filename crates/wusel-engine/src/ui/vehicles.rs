@@ -182,7 +182,7 @@ impl Ui {
             return;
         };
         let id = self.snap.ctx.id;
-        let workshop = self.snap.ctx.container == 24;
+        let workshop = self.sets(super::sites::VEHICLES);
         let (btype, tribe, owner) = g
             .entities
             .get(id)
@@ -294,7 +294,7 @@ impl Ui {
             return Some(UiEvent::Clicked);
         }
         let id = self.snap.ctx.id;
-        if self.snap.ctx.container != 24 || id == 0 {
+        if !self.sets(super::sites::VEHICLES) {
             return None;
         }
         let (delta, abs) = Self::step_of(self.tname(k.tooltip))?;
@@ -312,7 +312,7 @@ impl Ui {
     // ---- trade context (17) ----
 
     pub(super) fn update_trade(&mut self, g: &Game, id: Id) {
-        let c = 17;
+        let c = self.snap.ctx.container;
         let Some(cont) = self.container(c).cloned() else {
             return;
         };
@@ -346,7 +346,8 @@ impl Ui {
             None if picking => tr!("ui-trade-click-dest"),
             None => return self.offer_orders(g, id, &cont),
         };
-        let (x, y) = (cont.x as f32 + 16.0, cont.y as f32 + FREE);
+        let top = if c == super::sites::PAGE { f32::from(super::sites::TOP) } else { FREE };
+        let (x, y) = (cont.x as f32 + 16.0, cont.y as f32 + top);
         // (two lines: in some languages the panel is not wide enough for one)
         self.extras.push(Extra { wrap: true, ..Extra::label([x, y, 176.0, 30.0], text) });
     }
@@ -398,7 +399,7 @@ impl Ui {
             return;
         };
         let id = self.snap.ctx.id;
-        let trade = self.snap.ctx.container == 17;
+        let trade = self.sets(super::sites::TRADE);
         let orders = g
             .trade_state(id)
             .map(|t| t.leave.clone())
@@ -502,7 +503,7 @@ impl Ui {
             return Some(UiEvent::Clicked);
         }
         let id = self.snap.ctx.id;
-        if self.snap.ctx.container != 17 || id == 0 || self.trade_good == 0 {
+        if !self.sets(super::sites::TRADE) || self.trade_good == 0 {
             return None;
         }
         let (delta, abs) = Self::step_of(&n)?;
@@ -543,7 +544,7 @@ impl Ui {
         let id = self.snap.ctx.id;
         let (x, mut y) = (cont.x as f32 + 6.0, cont.y as f32 + 8.0);
         let w = cont.width as f32 - 12.0;
-        if self.snap.ctx.container != 17 || id == 0 {
+        if !self.sets(super::sites::TRADE) {
             return;
         }
         let Some(me) = g.entities.get(id) else { return };

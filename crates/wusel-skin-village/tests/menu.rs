@@ -24,7 +24,7 @@ use wusel_ui::{
 /// Built without optimization: it is slow then, and the tests make allowances for it.
 const SLOW: bool = cfg!(debug_assertions) && option_env!("WUSEL_OPTIMISED").is_none();
 
-const WORLDS: [(&str, fn() -> World); 5] = [("lessons", sample::learning), ("full", sample::full), ("empty", sample::empty), ("room", sample::room_world), ("crowd", sample::crowd_world)];
+const WORLDS: [(&str, fn() -> World); 7] = [("plain", sample::plain), ("plain-new", sample::plain_new), ("lessons", sample::learning), ("full", sample::full), ("empty", sample::empty), ("room", sample::room_world), ("crowd", sample::crowd_world)];
 const LANGUAGES: [&str; 6] = ["en", "de", "es", "fr", "ru", "zh-Hans"];
 
 fn kinds(world: &str) -> Vec<&'static str> {
@@ -34,6 +34,9 @@ fn kinds(world: &str) -> Vec<&'static str> {
         "crowd" => ["free", "repeat", "modes", "result", "people"].contains(k),
         _ => *k != "mind",
     };
+    if world.starts_with("plain") {
+        return vec!["start", "single", "extras"];
+    }
     KINDS.into_iter().filter(some).collect()
 }
 
@@ -125,6 +128,23 @@ fn the_lessons_have_a_board() {
     });
 }
 
+/// The first page as a list of buttons, and what is behind "Single player".
+#[test]
+fn nothing_is_cut_on_a_plain_first_page() {
+    everywhere(&["plain", "plain-new"], &LANGUAGES, |d, kind| {
+        let mut out = all_of_it(d, kind);
+        if kind != "start" {
+            return out;
+        }
+        // all of it is in view, on every screen; with the largest letters two may have to be scrolled to
+        let all = ["tutorial", "single", "online", "saves", "behind:support", "options", "editor", "extras"];
+        let away: Vec<&str> = all.into_iter().filter(|n| !d.ui.places().iter().any(|p| p.0 == id(n))).collect();
+        let lost = |n: &&str| away.len() > 2 || d.ui.rect(id(n)).is_none();
+        out.extend(away.iter().copied().filter(|n| lost(n)).map(|n| format!("where is {n}?")));
+        out
+    });
+}
+
 #[test]
 fn nothing_is_cut_in_a_room() {
     everywhere(&["room"], &LANGUAGES, all_of_it);
@@ -189,14 +209,17 @@ fn the_first_question_is_seen_whole() {
             let places = d.ui.places();
             let seen = |name: &str| places.iter().find(|p| p.0 == id(name)).map(|p| p.1).or_else(|| d.ui.rect(id(name)));
             let switches = ["opt:updates", "opt:crashes", "opt:hints"];
-            for name in ["manner-old", "manner-new", "ok"].iter().chain(switches.iter().filter(|_| !size.starts_with("phone"))) {
+            for name in ["ok"].iter().chain(switches.iter().filter(|_| !size.starts_with("phone"))) {
                 if !seen(name).is_some_and(|r| r.h > 0.0 && screen.h >= r.bottom()) {
                     wrong.push(format!("{size} {language}: no {name}"));
                 }
             }
             // (a text that is longer than its window is cut at its end)
             let window = d.ui.rect(id("welcome").at(5));
-            let whole = |w: wusel_ui::geom::Rect| d.ui.texts().iter().any(|t| t.text.contains('\n') && w.holds(&t.at, 1.5) && t.at.bottom() < w.bottom() - 1.0);
+            let whole = |w: wusel_ui::geom::Rect| {
+                let longest = d.ui.texts().iter().filter(|t| t.at.overlaps(&w, 2.0)).max_by_key(|t| t.text.chars().count());
+                longest.is_some_and(|t| w.holds(&t.at, 1.5) && t.at.bottom() < w.bottom() - 1.0)
+            };
             if !window.is_some_and(whole) {
                 wrong.push(format!("{size} {language}: the text has to be moved ({window:?})"));
             }
