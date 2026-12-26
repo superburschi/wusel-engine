@@ -146,6 +146,16 @@ impl<T, const SIZE: usize> Pieces<T, SIZE> {
         Iter { rest: [].iter(), pieces: self.pieces.iter(), left: self.len }
     }
 
+    /// How many pieces there are.
+    pub fn parts(&self) -> usize {
+        self.pieces.len()
+    }
+
+    /// The items of one piece: for whoever goes through all of them, and with several threads.
+    pub fn part(&self, n: usize) -> &[T] {
+        &self.pieces[n][..(self.len - n * SIZE).min(SIZE)]
+    }
+
     /// How many pieces two lists have in common.
     pub fn shared_with(&self, other: &Self) -> usize {
         self.pieces.iter().zip(&other.pieces).filter(|(a, b)| Arc::ptr_eq(a, b)).count()
@@ -291,6 +301,7 @@ mod tests {
             assert_eq!((pieces.len(), pieces.iter().len(), pieces.to_vec()), (len, len, list.clone()));
             assert_eq!(pieces, list);
             assert_eq!(pieces.get(len), None);
+            assert_eq!((0..pieces.parts()).flat_map(|n| pieces.part(n)).copied().collect::<Vec<_>>(), list);
             assert!((0..len).all(|i| pieces[i] == list[i] && pieces.get(i) == Some(&list[i])));
             assert_eq!(bincode::serialize(&pieces).unwrap(), bincode::serialize(&list).unwrap());
             assert_eq!(bincode::deserialize::<List<u32>>(&bincode::serialize(&list).unwrap()).unwrap(), pieces);
