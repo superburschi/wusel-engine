@@ -16,20 +16,24 @@
 //! |---|---|
 //! | [`art`] | cutting, joining and enlarging pictures |
 //! | [`coat`], [`stuff`] | our own menus for them, all alike but for what they are made of |
+//! | [`calm`] | the ground of large pages, on which no pattern is seen |
 //! | [`board`] | what all games need: places on a page, the button of a page |
 //! | [`letters`] | a font made of the small pictures the older games have for letters |
 //! | [`i`], [`ii`], [`iii`], [`iv`] | Settlers I to IV |
+//! | [`moss`] | the calm ground of the board of Settlers IV |
 //! | [`wl`] | Widelands |
 #![forbid(unsafe_code)]
 
 pub mod art;
 pub mod board;
+pub mod calm;
 pub mod coat;
 pub mod i;
 pub mod ii;
 pub mod iii;
 pub mod iv;
 pub mod letters;
+pub mod moss;
 pub mod stuff;
 pub mod wl;
 
@@ -192,6 +196,10 @@ impl Skin for Original {
         }
     }
 
+    fn frames(&self) -> bool {
+        true
+    }
+
     /// The page of Settlers IV ends above the help; the land of the others goes on behind it.
     fn ground(&self, _room: &Room, _high: f32) -> Option<Node> {
         (self.game == GameId::S4 && !self.drawn).then(|| space().look("below").fill().bleed())
@@ -229,5 +237,28 @@ impl Skin for Original {
             log::error!("the menu of {:?} has no pictures: {e}", self.game);
             Vec::new()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wusel_ui::theme::contrast;
+
+    /// Where there is much to read the ground is calm, nearly opaque, and far from the letters: in the
+    /// originals' looks and in our own menus for them.
+    #[test]
+    fn news_can_be_read() {
+        for (game, text) in GAMES.iter().flat_map(|g| [(g, theme_of(*g).to_string()), (g, coat::theme(*g))]) {
+            let mut theme = Theme::default();
+            theme.read(&text).unwrap();
+            let look = theme.named.iter().find(|l| l.0 == "news").map_or(theme.look(wusel_ui::theme::Plate::Bubble), |l| &l.1);
+            assert!(look.picture.is_empty() && look.fill[3] >= 0xf0, "{game:?}");
+            assert!(contrast(look.fill, look.ink) >= 10.0, "{game:?}: {}", contrast(look.fill, look.ink));
+            // the version, read or not, lies on the picture of the start page
+            for (name, look) in theme.named.iter().filter(|l| ["version", "plaque"].contains(&&*l.0)) {
+                assert!(look.fill[3] >= 0xe0 && contrast(look.fill, look.ink) >= 7.0, "{game:?}, {name}: {:?} on {:?}", look.ink, look.fill);
+            }
+        }
     }
 }

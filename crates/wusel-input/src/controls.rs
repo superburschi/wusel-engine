@@ -19,12 +19,13 @@
 //! one game goes before that.
 
 use crate::{
-    action::{ActionInfo, Actions, Context},
+    action::{Action, ActionInfo, Actions, Context},
     alike,
-    bindings::{Bindings, Slot},
+    bindings::{Bindings, Slot, overlaps},
     chord::Chord,
     defaults::{PadStyle, Profile},
     devices::PadSettings,
+    key::Labels,
     kind::PadKind,
 };
 use std::collections::BTreeMap;
@@ -36,6 +37,22 @@ const MOST: usize = 8;
 
 /// Actions that got another name: old, new.
 const RENAMES: &[(&str, &str)] = &[];
+
+/// Keys that came after players had written down their own: whoever has one of them for something
+/// else keeps it there, and what is named here does without it.
+const LATE: &[(&str, &str)] = &[
+    ("global.report", "F2"),
+    ("menu.extra", "F6"),
+    ("match.s3_panel_medium", "Ctrl+F2"),
+    ("match.s3_panel_large", "Ctrl+F3"),
+    ("match.last_message", "Space"),
+    ("global.screenshot", "Ctrl+F10"),
+    ("match.next_place", "'n'"),
+    ("match.standing", "End"),
+];
+
+/// An action with the keys that the player has given it.
+type Changed = (Context, Action, Vec<Chord>);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Controls {
@@ -147,38 +164,76 @@ impl Controls {
     /// The defaults of a profile with the player's changes.
     pub fn bindings(&self, profile: Profile, actions: &Actions) -> Bindings {
         let mut b = Bindings::new(profile, actions);
-        self.apply(&mut b, actions);
+        let mut changed = self.apply_game(&mut b, actions);
+        // (these are for pages: a key of one game's matches takes nothing away from them)
+        changed.retain(|c| c.0 != Context::Match);
+        self.give_way(&mut b, actions, &changed);
         b
     }
 
     /// The player's changes, for a game that begins with keys of its own
     /// ([`Bindings::as_defaults`]).
     pub fn apply(&self, b: &mut Bindings, actions: &Actions) {
+        let changed = self.apply_game(b, actions);
+        self.give_way(b, actions, &changed);
+    }
+
+    fn apply_game(&self, b: &mut Bindings, actions: &Actions) -> Vec<Changed> {
         let profile = b.profile();
-        self.apply_named(b, actions, |slot, i| Some(name(profile, Whose::Game, slot, i.context, &i.id)));
+        self.apply_named(b, actions, |slot, i| Some(name(profile, Whose::Game, slot, i.context, &i.id)))
+    }
+
+    /// The [`LATE`] keys go where the player has put them.
+    fn give_way(&self, b: &mut Bindings, actions: &Actions, changed: &[Changed]) {
+        let labels = Labels::default();
+        for (id, keys) in LATE {
+            let function = alike::of(id);
+            for i in actions.list().iter().filter(|i| i.id == *id || function.is_some_and(|f| f.is(&i.id))) {
+                let common = function.map(|f| name(b.profile(), Whose::All, Slot::KeysAndMouse, i.context, f.id));
+                // (both are the player's own wish, and the page says that they clash)
+                if changed.iter().any(|c| (c.0, c.1) == (i.context, i.action)) || common.is_some_and(|n| self.changes.contains_key(&n)) {
+                    continue;
+                }
+                for key in Chord::parse_list(keys).unwrap_or_default() {
+                    let taken = |c: &Changed| c.0.clashes_with(i.context) && c.2.iter().any(|x| overlaps(x, &key, &labels));
+                    if changed.iter().any(taken) {
+                        b.give_up(i.context, i.action, key);
+                    }
+                }
+            }
+        }
     }
 
     /// The player's changes for all games at once, for one of them: they are what it begins
     /// with ([`Bindings::as_defaults`]).
     pub fn apply_common(&self, b: &mut Bindings, actions: &Actions) {
         let profile = b.profile();
-        self.apply_named(b, actions, |slot, i| {
+        let changed = self.apply_named(b, actions, |slot, i| {
             let f = alike::of(&i.id).filter(|_| i.context == Context::Match)?;
             Some(name(profile, Whose::All, slot, i.context, f.id))
         });
+        self.give_way(b, actions, &changed);
     }
 
-    fn apply_named(&self, b: &mut Bindings, actions: &Actions, name: impl Fn(Slot, &ActionInfo) -> Option<String>) {
+    fn apply_named(&self, b: &mut Bindings, actions: &Actions, name: impl Fn(Slot, &ActionInfo) -> Option<String>) -> Vec<Changed> {
+        let mut changed = Vec::new();
         for i in actions.list() {
             let mut chords = Vec::new();
             for slot in [Slot::KeysAndMouse, Slot::Pad] {
                 match name(slot, i).and_then(|n| self.changes.get(&n)) {
-                    Some(c) => chords.extend(c),
+                    Some(c) => {
+                        chords.extend(c);
+                        // (also without any key: then it wants none)
+                        if slot == Slot::KeysAndMouse {
+                            changed.push((i.context, i.action, c.clone()));
+                        }
+                    }
                     None => chords.extend(of(b.chords(i.context, i.action), slot)),
                 }
             }
             b.set(i.context, i.action, &chords);
         }
+        changed
     }
 
     /// Remember what the player changed on the editor screen. Changes to
@@ -315,6 +370,44 @@ mod tests {
         let text = |b: Bindings| Chord::list_text(b.chords(C::Match, A::Select));
         assert_eq!(text(of(PadStyle::Strategy)), "Space, PadSouth");
         assert_eq!(text(of(PadStyle::Mouse)), "Space, PadSouth, PadRightTrigger");
+    }
+
+    /// Whoever has had a key for something keeps it when a later version wants it for something
+    /// else, and nothing does two things.
+    #[test]
+    fn the_players_own_key_goes_before_a_new_one() {
+        let actions = Actions::new();
+        let of = |text: &str| Controls::parse(text).bindings(Profile::new(Game::S4), &actions);
+        let text = |b: &Bindings, c, a| Chord::list_text(b.chords(c, a));
+        let b = of("");
+        assert_eq!((text(&b, C::Global, A::Report), text(&b, C::Menu, A::Search)), ("F2, Ctrl+F11".into(), "Ctrl+'f', F3".into()));
+
+        let own = "controls = 1\nall.keys.menu.search = F2\n";
+        let b = of(own);
+        assert_eq!((text(&b, C::Menu, A::Search), text(&b, C::Global, A::Report)), ("F2".into(), "Ctrl+F11".into()));
+        assert_eq!(b.conflicts(&Labels::default()), []);
+        // that is no change of the player's, and it is not written down as one
+        assert!(!b.is_changed(C::Global, A::Report));
+        let mut c = Controls::parse(own);
+        c.store(&b, &actions, Whose::Game);
+        assert_eq!(c.text(), own);
+
+        // the main button of a page, as well
+        let b = of("all.keys.menu.search = F6");
+        assert!(!b.chords(C::Menu, A::Extra).contains(&chord("F6")));
+        assert_eq!(b.conflicts(&Labels::default()), []);
+        // a key of a match does nothing in the menus, so the report keeps its own there
+        assert_eq!(text(&of("s4.keys.match.pause = F2"), C::Global, A::Report), "F2, Ctrl+F11");
+        // what the player has given the report stays, and so does what was wished for twice
+        assert_eq!(text(&of("all.keys.global.report = F2\nall.keys.menu.search = F2"), C::Global, A::Report), "F2");
+    }
+
+    #[test]
+    fn late_keys_are_somebodys() {
+        for (id, keys) in LATE {
+            assert!(alike::of(id).is_some() || Actions::new().by_id(id).is_some(), "{id}");
+            assert!(Chord::parse_list(keys).is_some_and(|k| !k.is_empty()), "{id}: {keys}");
+        }
     }
 
     #[test]

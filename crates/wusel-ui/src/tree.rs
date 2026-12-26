@@ -44,6 +44,8 @@ pub struct Item {
     pub area: Vec<(f32, f32)>,
     /// Of open choices: where each option begins, and the end.
     pub parts: Vec<f32>,
+    /// Of tabs over the whole width: they reach its ends, with the button pictures on the outer two.
+    pub edge: bool,
     /// Of `Rows`: next to each other, distance of rows, the rows in view.
     pub cols: usize,
     pub step: (f32, f32),
@@ -177,6 +179,7 @@ impl Tree {
             size: (0.0, 0.0),
             area: Vec::new(),
             parts: Vec::new(),
+            edge: false,
             cols: 1,
             step: (0.0, 0.0),
             rows: HashMap::default(),
@@ -358,6 +361,11 @@ impl Lay<'_> {
                 }
                 p.bottom += self.m.px(l.depth);
             }
+            if let Some(letters) = n.heads {
+                let row = self.m.px(self.th.look(Plate::Row).pad_x);
+                p.left += row;
+                p.right += row + self.m.bar + self.m.px(8.0) + if letters { self.m.finger.max(self.m.px(48.0)) } else { 0.0 };
+            }
             if n.key.is_some() && !matches!(n.kind, Kind::Choice { .. }) && !self.t.only_sign(i) {
                 p.right += hint_room(self.m);
                 // a name in the middle stays there
@@ -395,6 +403,14 @@ impl Lay<'_> {
         let w = if n.most_w > 0.0 { w.min(self.m.px(n.most_w)) } else { w };
         let w = w.max(self.m.px(n.least_w));
         if n.thumb { w.max(self.m.finger) } else { w }
+    }
+
+    /// Lies over a chart and tells the numbers of a moment: it comes and goes, so nothing is measured or
+    /// moved for it.
+    fn is_over_chart(&self, i: usize) -> bool {
+        let it = &self.t.items[i];
+        let Some(up) = self.t.items.get(it.parent).filter(|_| it.node.plate == Some(Plate::Bubble)) else { return false };
+        matches!(up.node.kind, Kind::Stack) && up.kids.first().is_some_and(|k| *k != i && matches!(self.t.items[*k].node.kind, Kind::Chart(_)))
     }
 
     fn limit_h(&self, i: usize, h: f32) -> f32 {
@@ -499,7 +515,8 @@ impl Lay<'_> {
         let gaps = self.gap(i) * kids.len().saturating_sub(1) as f32;
         match &self.t.items[i].node.kind {
             Kind::Row { .. } => kids.iter().map(|k| self.natural(*k)).sum::<f32>() + gaps,
-            Kind::Column | Kind::Stack | Kind::Scroll { .. } => kids.iter().map(|k| self.natural(*k)).fold(0.0, f32::max),
+            Kind::Stack => kids.iter().filter(|k| !self.is_over_chart(**k)).copied().collect::<Vec<_>>().into_iter().map(|k| self.natural(k)).fold(0.0, f32::max),
+            Kind::Column | Kind::Scroll { .. } => kids.iter().map(|k| self.natural(*k)).fold(0.0, f32::max),
             Kind::Grid { least, most, .. } | Kind::Flow { least, most } => {
                 let n = kids.len().min(*most).max(1) as f32;
                 m.px(*least) * n + self.gap(i) * (n - 1.0)
@@ -565,7 +582,8 @@ impl Lay<'_> {
                 kept.into_iter().map(|k| self.least(k)).sum::<f32>() + gaps
             }
             Kind::Scroll { across: true } => m.px(120.0),
-            Kind::Row { .. } | Kind::Column | Kind::Stack | Kind::Scroll { .. } => {
+            Kind::Stack => kids.iter().filter(|k| !self.is_over_chart(**k)).copied().collect::<Vec<_>>().into_iter().map(|k| self.least(k)).fold(0.0, f32::max),
+            Kind::Row { .. } | Kind::Column | Kind::Scroll { .. } => {
                 kids.iter().map(|k| self.least(*k)).fold(0.0, f32::max)
             }
             Kind::Grid { .. } | Kind::Flow { .. } => kids.iter().map(|k| self.least(*k)).fold(0.0, f32::max),
@@ -767,11 +785,9 @@ impl Lay<'_> {
             }
             Kind::Column => self.upright(i, w),
             Kind::Stack => {
-                // (a bubble over a chart comes and goes: nothing moves for it)
-                let chart = kids.first().is_some_and(|k| matches!(self.t.items[*k].node.kind, Kind::Chart(_)));
                 let mut h = 0.0f32;
                 for &k in kids.iter() {
-                    if chart && self.t.items[k].node.plate == Some(Plate::Bubble) {
+                    if self.is_over_chart(k) {
                         continue;
                     }
                     let kw = self.across(i, k, w);
@@ -801,7 +817,10 @@ impl Lay<'_> {
                 match x.lines {
                     1 => (s.size * s.line).ceil(),
                     n if self.t.items[i].node.begun => self.fonts.begin(&x.text, &s, w, n).h,
-                    n => self.fonts.lay(&x.text, x.rich, &s, w, n).h,
+                    n => {
+                        let h = self.fonts.lay(&x.text, x.rich, &s, w, n).h;
+                        if self.t.items[i].node.steady { h.max((s.size * s.line).ceil() * n as f32) } else { h }
+                    }
                 }
             }
             Kind::Hint { text, .. } => {
@@ -972,7 +991,20 @@ impl Lay<'_> {
                     _ => None,
                 });
                 let looked = looked.map(|(c, x)| (parts::chart(&c, inner, self.m, self.fonts).area, x));
+                // (of several bubbles the first one that has room, or else the last)
+                let says: Vec<usize> = kids.iter().copied().filter(|k| self.is_over_chart(*k)).collect();
+                let has_room = |s: &mut Self, k: usize| {
+                    let w = s.natural(k);
+                    w <= inner.w + 0.5 && s.height(k, w) <= inner.h + 0.5
+                };
+                let shown = says.iter().copied().find(|k| has_room(self, *k)).or(says.last().copied());
+                for k in says {
+                    self.t.items[k].gone = Some(k) != shown;
+                }
                 for &k in kids.iter() {
+                    if self.t.items[k].gone {
+                        continue;
+                    }
                     let w = self.across(i, k, inner.w);
                     // `fill` means both ways; `Fit` is as large as needed
                     let w = if matches!(self.t.items[k].node.w, Len::Fit) { self.natural(k).min(inner.w) } else { w };
@@ -1098,7 +1130,10 @@ impl Lay<'_> {
                 let open = *open;
                 let room = inner.w - self.choice_rim(i);
                 let mut parts = Vec::new();
-                if let Some(ws) = if open { self.options_in(i, room) } else { None } {
+                self.t.items[i].edge = false;
+                if let Some((from, w, n)) = if open { self.even_tabs(i, inner) } else { None } {
+                    parts.extend((0..=n).map(|k| (from + w * k as f32).round()));
+                } else if let Some(ws) = if open { self.options_in(i, room) } else { None } {
                     let more = ((room - ws.iter().sum::<f32>()) / ws.len() as f32).max(0.0);
                     let mut x = inner.x + self.choice_rim_left(i);
                     for w in ws {
@@ -1111,6 +1146,28 @@ impl Lay<'_> {
             }
             _ => {}
         }
+    }
+
+    /// Tabs that stand over the whole width of something are all equally wide, if their names have
+    /// room so: where the first begins, their width and how many there are.
+    fn even_tabs(&mut self, i: usize, inner: Rect) -> Option<(f32, f32, usize)> {
+        let n = &self.t.items[i].node;
+        if !matches!((&n.kind, n.w), (Kind::Choice { tabs: true, .. }, Len::Fill(_))) {
+            return None;
+        }
+        let ws = self.options(i);
+        let widest = ws.iter().copied().fold(0.0, f32::max);
+        let (n, strip, pad) = (ws.len(), self.m.px(self.th.look(Plate::Strip).pad_x), self.m.px(self.th.look(Plate::Tab).pad_x));
+        let (all, less) = (inner.w - 2.0 * strip, inner.w - self.choice_rim(i));
+        if n == 0 {
+            return None;
+        }
+        // (a button picture lies beside the name of the first and of the last)
+        if (widest - 2.0 * pad + 2.0 * hint_room(self.m)).max(widest) <= all / n as f32 {
+            self.t.items[i].edge = true;
+            return Some((inner.x + strip, all / n as f32, n));
+        }
+        (widest <= less / n as f32).then(|| (inner.x + self.choice_rim_left(i), less / n as f32, n))
     }
 
     pub fn choice_rim_left(&self, i: usize) -> f32 {

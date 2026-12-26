@@ -123,7 +123,7 @@ fn decor(p: Plate) -> Node {
 /// on the sea.
 pub fn mounted(pic: Pic, cut: bool) -> Node {
     let mut under = vec![column(vec![full("book.deep")]).pad(3.0, 3.0).fill()];
-    let p = if cut { full(pic) } else { whole(pic, 1.0, 1.0).fill() };
+    let p = if cut { full(pic) } else { picture(pic, 1.0, 1.0).fitted(Fit::Land).fill() };
     under.push(column(vec![p]).pad(4.0, 4.0).fill());
     under.push(decor(Plate::Field));
     stack(under)
@@ -239,7 +239,7 @@ pub fn line(i: &Item, chosen: bool, w: f32, tall: bool) -> Node {
         kids.push(shield(&i.badge, chosen, 42.0));
     }
     if let Some(p) = i.pic {
-        kids.push(picture(p, 72.0, 46.0).spare());
+        kids.push(skin::thumb(i, p, 72.0, 46.0).spare());
     }
     let name = short(&i.name, 28.0, room, name_lines(below, tall));
     let mut names = vec![label(&name).lines(2)];
@@ -258,7 +258,7 @@ pub fn line(i: &Item, chosen: bool, w: f32, tall: bool) -> Node {
     }
     let mut n = press(i.id, row(kids)).plate(Plate::Row).chosen(chosen);
     (n.hold, n.off) = (i.hold, i.locked);
-    n.help(if i.help.is_empty() && *name != *i.name { &i.name } else { &i.help })
+    skin::trimmed(i, n).help(if i.help.is_empty() && *name != *i.name { &i.name } else { &i.help })
 }
 
 /// A card of the shelf: a picture with its name below. `told`: what there is
@@ -271,6 +271,7 @@ pub fn card(i: &Item, chosen: bool, told: bool, w: f32) -> Node {
             over.push(full("book.blank"));
             over.push(full(p).tone(Tone::Is([255, 255, 255, 90])));
         }
+        Some(p) if i.map => over.extend([full("book.deep"), full(p).fitted(Fit::Land)]),
         Some(p) => over.push(full(p).tone(Tone::Is(WHITE))),
         None => over.push(full("book.deep")),
     }
@@ -341,6 +342,19 @@ pub fn card_size(l: &Items, w: f32, finger: f32) -> (f32, f32) {
     (one, (one - 1.0) * 0.92)
 }
 
+/// A short list with headings, `w` wide: all of it moves together.
+pub fn parted(l: &Items, w: f32, finger: f32) -> Node {
+    let w = w - 28.0;
+    let mut all = Vec::new();
+    for (head, part) in l.parted() {
+        if !head.is_empty() {
+            all.push(label(&head).lines(2).pad(6.0, 6.0));
+        }
+        all.extend(part.items.iter().enumerate().map(|(n, i)| line(i, part.chosen == Some(n), w, finger >= 100.0).least(0.0, 62.0f32.max(finger))));
+    }
+    scroll(l.id, column(all).gap(6.0)).height(Len::Fit)
+}
+
 /// A list `w` wide.
 pub fn lines(l: &Items, w: f32, finger: f32) -> Node {
     let (items, chosen) = (l.items.clone(), l.chosen);
@@ -358,11 +372,27 @@ pub fn pick(k: &Pick, above: bool) -> Node {
     let mut control = if k.tabs { tabs(k.id, &names, k.at) } else { options(&names, k.at).id(k.id) };
     control.key = k.key;
     let mut kids = Vec::new();
-    if !k.name.is_empty() {
-        kids.push(label(&k.name));
+    let name = || label(&k.name);
+    match k.notes.get(k.at).filter(|n| !n.is_empty()) {
+        _ if k.name.is_empty() => {}
+        // (behind the name; [`pick_says`] knows whether there is room)
+        Some(more) if above => kids.push(row(vec![name().wide(), note(more)]).gap(12.0).wide()),
+        Some(more) => kids.push(row(vec![name(), note(more)]).gap(12.0)),
+        None => kids.push(name()),
     }
     kids.push(control.wide());
     Node { holds: true, ..if above { column(kids) } else { turning(kids) } }.plate(Plate::Quiet).gap(8.0).help(&k.help)
+}
+
+/// What the longest note about one of a pick needs behind its name.
+fn pick_notes_w(k: &Pick) -> f32 {
+    k.notes.iter().filter(|n| !n.is_empty()).map(|n| wide(n, 25.0) * 1.02 + 12.0).fold(0.0, f32::max)
+}
+
+/// The same pick, without what there is to say about each if that has no room in this width.
+pub fn pick_says(k: Pick, w: f32) -> Pick {
+    let fits = wide(&k.name, 28.0) * 1.02 + pick_notes_w(&k) + 28.0 <= w;
+    if fits { k } else { Pick { notes: Vec::new(), ..k } }
 }
 
 /// What the control of a pick needs at least, and with its name beside it.
@@ -379,7 +409,7 @@ pub fn pick_w(k: &Pick, room: &Room) -> (f32, f32) {
 
 /// Whether the name of a pick goes above it in this width, and how high it is.
 pub fn pick_h(k: &Pick, w: f32, room: &Room) -> (bool, f32) {
-    let above = pick_w(k, room).1 > w;
+    let above = pick_w(k, room).1 + pick_notes_w(k) > w;
     (above, room.finger.max(64.0) + 12.0 + if above { 46.0 } else { 0.0 })
 }
 
@@ -474,9 +504,35 @@ pub fn story(slot: &str, title: &str, text: &str, pic: Option<Node>, (w, h): (f3
         kids.push(head(title).lines(2).height(Len::Units(title_h(title, w) - 8.0)));
     }
     if !text.is_empty() {
-        kids.push(scroll(id(slot).at(1), rich(text)).height(Len::Units(left.max(37.0))));
+        let mut window = scroll(id(slot).at(1), rich(text)).height(Len::Units(left.max(37.0)));
+        window.ends = slot == "chat";
+        kids.push(window);
     }
     column(kids).gap(8.0).wide()
+}
+
+/// Beside a list: whoever goes from one to the next finds everything where it was, and only what
+/// there is to read moves. `pictured`: some of them have a picture, so the others leave its place.
+pub fn steady_story(slot: &str, title: &str, text: &str, pic: Option<Node>, pictured: bool, (w, h): (f32, f32), finger: f32) -> Node {
+    // (a window is at least so high)
+    let window = 2.0 * finger.max(64.0);
+    let left = h - 107.0;
+    let high = (w * 0.5).min(left * 0.48).min(left - window - 14.0);
+    let own = id(slot).at(id(title).0 as usize);
+    let name = head(title).lines(2).height(Len::Units(96.0));
+    let words = rich(text.trim());
+    if high < if pictured { 130.0 } else { 0.0 } {
+        // little room: all of it moves together
+        let pic = pictured.then(|| pic.unwrap_or_else(space).wide().height(Len::Units((h * 0.5).min(w * 0.5).max(130.0))));
+        let all = column(pic.into_iter().chain([name, words]).collect()).gap(8.0);
+        return scroll(own, all).wide().height(Len::Units(h - 2.0));
+    }
+    let mut kids = Vec::new();
+    if pictured {
+        kids.push(pic.unwrap_or_else(space).wide().height(Len::Units(high)));
+    }
+    kids.extend([name, scroll(own, words).tall()]);
+    column(kids).gap(8.0).wide().height(Len::Units(h - 2.0))
 }
 
 /// Our letters are wider than those the columns were measured with.
@@ -557,7 +613,8 @@ pub fn door(slot: &str, b: &Body, w: f32, h: f32) -> Node {
             let page = o.first().filter(|e| first.is_none() || matches!(e.value, Value::Press(_))).map(|e| e.name.to_string());
             (Sign::Gear, page.into_iter().chain(leading(o).or(first)).collect::<Vec<_>>().join(", "))
         }
-        Body::Story { title, .. } => (Sign::Flag, title.to_string()),
+        // (what was said last tells more than that there is a chat)
+        Body::Story { title, .. } => (Sign::Flag, wusel_ui::skin::said(b, 1).filter(|_| slot == "chat").map_or_else(|| title.to_string(), |t| t.replace('*', ""))),
         Body::Items(l) => {
             let first = l.chosen.and_then(|n| l.items.get(n)).or(l.items.first());
             // (not only that one)

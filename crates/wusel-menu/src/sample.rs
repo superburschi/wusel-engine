@@ -367,7 +367,22 @@ fn topics() -> Vec<(String, Vec<String>)> {
 fn news() -> Vec<News> {
     let of = |version: &str, new, lines: &[&str]| News { version: version.into(), date: "24.12.2026".into(), lines: lines.iter().map(|l| format!("• {l}")).collect(), new };
     let long = "The Settlers III and IV: you can set how much of a good shall lie in stock, on the page of the goods in stock or in the window of the workshop; workshops pause while there is enough.";
+    // (the one that comes next brings more than any page has room for)
+    let coming = [
+        "The Settlers II: ships carry more goods.",
+        "The Settlers IV: carriers go round the land of others again.",
+        "The land glides as one piece: houses, trees and settlers no longer tremble while the view moves slowly, behind the menu and in a match. This is the same on every computer, however fast it is, and with every picture there is.",
+        long,
+        "The Settlers IV: a second click on a group shows where it is.",
+        "Random maps: a mountain in the middle with gold and one pass up for each player.",
+        "Widelands: a ship grows with each good that is brought to it.",
+        "The Settlers III: at the start your settlers stand close together as in the original.",
+        "The list of all campaigns shows each one as a painted card with its picture.",
+    ];
+    let coming: Vec<String> = (0..4).flat_map(|n| coming.map(|l| if n == 0 { l.to_string() } else { format!("{l} ({n})") })).collect();
+    let coming: Vec<&str> = coming.iter().map(|l| &**l).collect();
     let mut all = vec![
+        of("0.3.1", false, &coming),
         of("0.3.0", true, &["One menu for all games.", "Campaigns of all games next to each other."]),
         of("0.2.41", true, &[long, "Matches with many players begin sooner.", long, "The attack window says how many are near.", "The Settlers IV: the rings of a fisher go on over water.", long]),
     ];
@@ -444,7 +459,10 @@ fn lookup() -> Lookup {
         game: "s4".into(),
         open: "Sawmill".into(),
         seen: SEEN.iter().map(|(name, note)| Sight { name: (*name).into(), note: (*note).into(), pictured: true }).collect(),
+        pointed: false,
         house: None,
+        own_goal: true,
+        map: "The quiet valley".into(),
         goal: vec![("The quiet valley".into(), "Drive the northern settlers out of the valley.\nYour own people must not starve on the way.".into())],
         rules: vec![("carriers".into(), 1), ("settlers".into(), 8000)],
         numbers: vec![(numbers, changes)],
@@ -453,7 +471,6 @@ fn lookup() -> Lookup {
             text: "So many blows a soldier takes.".into(),
             lines: vec![("Swordsman, level 1".into(), "13 blows".into()), ("Bowman, level 1".into(), "17 arrows".into())],
         }],
-        log: (0..30).map(|n| (Some(40 + n * 95), format!("Message {}: the enemy attacks a tower. Hurry up.", n + 1))).collect(),
         manual: true,
     }
 }
@@ -936,7 +953,7 @@ pub fn full() -> World {
         starts: vec![start(0, "Romans", &["s4-0"]), start(1, "Many swords", &["s4-1", "s4-4"])],
         start_now: Some(MyStart { id: String::new(), name: String::new(), ..start(2, "", &["s4-2"]) }),
         extra: Some(("My games".into(), "Back to the library of your games.".into())),
-        loading: Loading { title: "Green Valley".into(), tip: "Foresters work for free. Build two for each woodcutter.".into(), picture: Some(Picture::Map("/maps/s4/0.map".into())), part: Some(0.6), can_stop: true },
+        loading: Loading { title: "Green Valley".into(), tip: "Foresters work for free. Build two for each woodcutter.".into(), picture: Some(Picture::Map("/maps/s4/0.map".into())), part: Some(0.6), can_stop: true, begins: false },
         result: Some(Outcome {
             won: Some(true),
             title: "The Dark Tribe: Winter".into(),
@@ -961,6 +978,23 @@ pub fn learning() -> World {
     let lessons = |g: GameId| Campaign { kind: Kind::Tutorial, installed: true, ..campaign(&format!("{}:tutorial", tag(g)), g, "Tutorial", None, 6, false) };
     // (not in the order in which they are shown)
     w.campaigns.splice(0..0, [GameId::S1, GameId::S3, GameId::S4].map(lessons));
+    w
+}
+
+/// The same with a plain first page: the entries of a game's menu.
+pub fn plain() -> World {
+    let mut w = learning();
+    let kind = OptKind::Choice(["plain", "village"].map(|c| Named::is(c, c)).to_vec());
+    w.options.push(option("front_page", "optcat-picture", kind, Some([0, 0, 0]), 0));
+    w
+}
+
+/// The same for one who is alone and has not played yet.
+pub fn plain_new() -> World {
+    let mut w = plain();
+    w.people.truncate(1);
+    (w.last, w.update) = (None, Update::None);
+    w.honours.clear();
     w
 }
 
@@ -1409,7 +1443,7 @@ impl Client {
             Out::OpenGenerated(r) => {
                 let number = |id: &str, usual| if let Some(Setting::Number(n)) = r.values.get(id) { *n as u8 } else { usual };
                 let (players, teams) = (number("players", 4), number("teams", 0));
-                let mut s = setup(&MapEntry { players, ..map(0) });
+                let mut s = setup(&MapEntry { players, coop: false, ..map(0) });
                 if teams > 1 {
                     let team = |i: usize| (i * usize::from(teams) / usize::from(players)) as u8 + 1;
                     s.places.iter_mut().enumerate().for_each(|(i, p)| p.team = team(i));

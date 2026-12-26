@@ -4,43 +4,17 @@
 //! that can be seen and what the game's own texts say about them, the goal and the messages.
 
 use super::fingers::GOLD;
-use super::{Context, Extra, Local, Ui};
+use super::{Context, Extra, Local, Ui, tables};
 use crate::objects::SpriteCache;
 use crate::sprite::Batch;
 use wusel_game::game::Game;
+use wusel_formats::guidat::Control;
 use wusel_game::ids::building;
 use wusel_input::lookup::Asked;
 
-/// Where the "?" stands: at the panel, between the lower one of the two buttons left of the small map
-/// and the map.
-pub(super) const PLACE: [f32; 4] = [43.0, 40.0, 23.0, 23.0];
-
-/// The round piece of metal behind a "?", like those the panels of the game have, with its shadow.
-/// `on`: the pointer is on it.
-pub(super) fn round(side: u32, on: bool) -> Vec<u8> {
-    let half = side as f32 / 2.0;
-    let r = half - 1.5;
-    let mut out = Vec::with_capacity((side * side * 4) as usize);
-    for n in 0..side * side {
-        let (x, y) = ((n % side) as f32 + 0.5 - half, (n / side) as f32 + 0.5 - half);
-        let far = |x: f32, y: f32| (x * x + y * y).sqrt();
-        // a pixel at an edge belongs to both sides
-        let inside = |r: f32, d: f32| (r - d + 0.5).clamp(0.0, 1.0);
-        let d = far(x + 0.75, y + 0.75);
-        // the light comes from above on the left; the rim is round, what it holds is hollow
-        let light = -(x + y) / (r * 1.42);
-        let rim = 150.0 + 85.0 * light;
-        let hollow = 62.0 - 24.0 * light + if on { 34.0 } else { 0.0 };
-        let within = inside(r - 3.0, d);
-        let grey = hollow * within + rim * (1.0 - within);
-        let [red, green, blue] = [grey, grey * 0.99, grey * 1.03].map(|v| v.clamp(0.0, 255.0));
-        let (body, shadow) = (inside(r, d), inside(r, far(x - 0.75, y - 0.75)) * 0.75);
-        let seen = body + shadow * (1.0 - body);
-        let over = |v: f32| if seen > 0.0 { (v * body / seen) as u8 } else { 0 };
-        out.extend([over(red), over(green), over(blue), (seen * 255.0) as u8]);
-    }
-    out
-}
+/// Where the "?" for all help stands: at the panel, below the two buttons left of the small map, in
+/// one line with them and as far from the lower one as they are from each other.
+pub(super) const PLACE: [f32; 4] = [8.0, 88.0, 23.0, 23.0];
 
 /// A "?" of gold with a dark line around it, for the button as large as a finger. `on`: the pointer
 /// or a finger is on it.
@@ -65,8 +39,8 @@ pub(super) fn mark(side: u32, on: bool) -> Vec<u8> {
     out
 }
 
-/// A "?" of blue steel like the other signs beside the small map: lit from above on the left, with a
-/// hard shadow. `on`: the pointer is on it.
+/// A "?" of blue steel like the game's own signs on the panel (the arrow to the next building, the
+/// magnifiers): lit from above on the left, with a hard shadow. `on`: the pointer is on it.
 fn steel(side: u32, on: bool) -> Vec<u8> {
     const LIGHT: [f32; 3] = [250.0, 252.0, 255.0];
     const MIDDLE: [f32; 3] = [158.0, 172.0, 206.0];
@@ -100,6 +74,21 @@ fn steel(side: u32, on: bool) -> Vec<u8> {
     out
 }
 
+/// Line by line: what begins above the middle of the first in a line belongs to it.
+fn in_reading_order(all: &[Control]) -> Vec<&Control> {
+    let mut left: Vec<&Control> = all.iter().collect();
+    left.sort_by_key(|k| (k.y, k.x));
+    let mut out = Vec::with_capacity(left.len());
+    while let Some(first) = left.first() {
+        let middle = first.y.saturating_add(first.height / 2);
+        let end = left.iter().position(|k| k.y > middle).unwrap_or(left.len());
+        let mut line: Vec<&Control> = left.drain(..end).collect();
+        line.sort_by_key(|k| k.x);
+        out.extend(line);
+    }
+    out
+}
+
 /// Distance to the edge of a "?", negative within. It goes from -1 to 1 both ways.
 fn question(x: f32, y: f32) -> f32 {
     let from = y + 0.38;
@@ -122,17 +111,15 @@ impl Ui {
         }
     }
 
-    /// What lies below the letter of a "?". True: there is no letter, the picture is all of it.
-    pub(super) fn draw_question(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch, e: &Extra) -> bool {
+    /// A "?": for all help or for what one building needs.
+    pub(super) fn draw_question(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch, e: &Extra) {
         // (drawn in twice the size: the interface may be shown larger)
-        const SIDE: u32 = 56;
         const STEEL: u32 = 2 * PLACE[2] as u32;
         let (px, py) = self.pointer;
         let on = usize::from(e.contains(px, py));
-        let help = matches!(e.local, Some(Local::Help));
-        if help && e.text.is_empty() {
+        let [x, y, w, h] = e.rect;
+        if e.text.is_empty() {
             // (on the stone that fingers get: [`super::fingers`])
-            let [x, y, w, h] = e.rect;
             let side = (w.min(h) * 0.62).round().clamp(8.0, 256.0);
             if self.mark[on].is_none_or(|m| m.0 != side as u32) {
                 let n = side as u32;
@@ -141,16 +128,12 @@ impl Ui {
             if let Some((_, s)) = &self.mark[on] {
                 batch.push_rect(s, [x + ((w - side) / 2.0).round(), y + ((h - side) / 2.0).round(), side, side], [255; 4]);
             }
-            return true;
+            return;
         }
-        if help {
-            let steel = *self.steel[on].get_or_insert_with(|| cache.atlas.add(device, queue, STEEL, STEEL, &steel(STEEL, on == 1), [0.0; 2]));
-            batch.push_rect(&steel, e.rect, [255; 4]);
-            return true;
-        }
-        let round = *self.round[on].get_or_insert_with(|| cache.atlas.add(device, queue, SIDE, SIDE, &round(SIDE, on == 1), [0.0; 2]));
-        batch.push_rect(&round, e.rect, [255; 4]);
-        false
+        let steel = *self.steel[on].get_or_insert_with(|| cache.atlas.add(device, queue, STEEL, STEEL, &steel(STEEL, on == 1), [0.0; 2]));
+        // (a finger may be a little beside the one of a building)
+        let edge = if matches!(e.local, Some(Local::Chains(_))) { 2.0 } else { 0.0 };
+        batch.push_rect(&steel, [x + edge, y + edge, w - 2.0 * edge, h - 2.0 * edge], [255; 4]);
     }
 
     /// The kind of the chosen building, and where its panel is. Nothing: that is not open.
@@ -179,10 +162,12 @@ impl Ui {
             out.open = self.building_name(b.btype);
             out.house = super::rule_name(building::plain(b.btype));
         }
-        // what was opened last comes first: that is what somebody asks about
-        for d in self.open.iter().rev() {
-            let Some(c) = self.page(d.container) else { continue };
-            for k in &c.controls {
+        // the page that is open comes first, and then what leads to others or is always there
+        let stays = |c: usize| c == 0 || [tables::OVERVIEW, tables::WINDOW].contains(&c) || tables::MAIN_TABS.iter().any(|t| t.1 == c);
+        let mut open: Vec<_> = self.open.iter().rev().filter_map(|d| Some((d, self.page(d.container)?))).collect();
+        open.sort_by_key(|(d, _)| stays(d.container));
+        for (d, c) in open {
+            for k in in_reading_order(&c.controls) {
                 let own = d.ctl.get(&k.id);
                 if own.is_some_and(|s| s.hidden) || k.state & 0x08 != 0 || !super::can_be_pointed_at(k.kind) {
                     continue;
@@ -195,7 +180,8 @@ impl Ui {
                 out.see(at, scale, &name, &note);
             }
         }
-        for e in self.extras.iter().filter(|e| e.clickable()) {
+        // (whoever reads this has found the "?")
+        for e in self.extras.iter().filter(|e| e.clickable() && !matches!(e.local, Some(Local::Help))) {
             let name = e.tip.clone().or_else(|| e.local.and_then(|l| self.name_of_button(l))).unwrap_or_else(|| e.text.clone());
             out.see(e.rect, scale, &name, "");
         }
@@ -203,7 +189,8 @@ impl Ui {
         if !self.script.goal.is_empty() {
             out.goal.push((String::new(), self.script.goal.join("\n")));
         }
-        out.log = self.script.messages.iter().map(|m| (None, m.text.clone())).collect();
+        out.own_goal = self.script.tutorial_game || !self.script.goal.is_empty();
+        out.point((area[0] as f32 + self.pointer.0 * scale, area[1] as f32 + self.pointer.1 * scale));
         out
     }
 }

@@ -90,6 +90,8 @@ pub fn offered(o: &Opt) -> bool {
         "look_tribes" => wusel_match::files::folder(GameId::S3).is_some(),
         // what the own menu of a game is like
         "menus_tidy" | "menus_drawn" => value("menu") == 0,
+        // the other looks have only one
+        "front_page" => value("menu") == crate::home::look::VILLAGE,
         // these looks have no evening
         "menu_hour" => !(0..=3).contains(&value("menu")),
         "fullscreen" | "resizable_window" | "fullscreen_key" | "controller" | "split_screen" => !cfg!(target_os = "android"),
@@ -296,6 +298,11 @@ pub fn forced_vanilla() -> bool {
     crate::platform::get().vanilla()
 }
 
+/// The preset the player has chosen, which the pages show and change.
+pub fn own() -> Preset {
+    if forced_vanilla() { Preset::builtin(VANILLA) } else { active() }
+}
+
 /// The preset whose values apply now.
 pub fn effective() -> Preset {
     if forced_vanilla() { Preset::builtin(VANILLA) } else { with_active(|a| applied(a).into_owned()) }
@@ -374,7 +381,7 @@ pub enum Dragging {
     /// The pointer or the sign of the original stands where the hand began.
     Original,
     Hidden,
-    /// It stands there as it was.
+    /// It stands there, as the one for moving the land.
     Stays,
 }
 
@@ -790,6 +797,7 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
         "offer_warpzone" => s.offer_warpzone as i32,
         "join_copies" => s.join_copies as i32,
         "guests" => s.guests as i32,
+        "experimental" => s.experimental as i32,
         _ => 0,
     }
 }
@@ -817,6 +825,7 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
             wusel_match::lends::join(on);
         }
         "guests" => s.guests = on,
+        "experimental" => s.experimental = on,
         _ => {}
     }
 }
@@ -955,6 +964,21 @@ fn summary_of(p: &Preset) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No switch of this machine is only drawn: what somebody turns on is on, and can be turned off.
+    #[test]
+    fn the_switches_of_the_machine_do_something() {
+        // (these two reach beyond the settings)
+        let elsewhere = ["desktop_entry", "join_copies"];
+        let all = wusel_options::OPTIONS.iter().filter(|o| o.scope == Scope::Global && matches!(o.kind, wusel_options::Kind::Switch) && !elsewhere.contains(&o.key));
+        for o in all {
+            let mut s = crate::settings::Settings::default();
+            for v in [1, 0, 1] {
+                set_global(o, v, &mut s);
+                assert_eq!(global_value(o, &s), v, "{}", o.key);
+            }
+        }
+    }
 
     /// The button of the side panel goes through all that can be seen, once each.
     #[test]

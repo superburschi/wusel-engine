@@ -178,6 +178,11 @@ pub const OPTIONS: &[Opt] = &[
         ]),
         [0, 4, 4],
     ),
+    // … and what the first page of ours is: the entries of a game's own menu, or a village whose houses
+    // lead on
+    personal("front_page", C::Interface, ALL, Kind::Choice(&[("plain", "opt-front-page-plain"), ("village", "opt-front-page-village")]), [0, 0, 0]),
+    // where one chooses the game: its own name as it writes it, instead of a sign of ours
+    personal("game_logos", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     // the menu of one original game also has what the others have (of this machine, so that nobody
     // needs a preset of their own to have friends over)
     global("guests", Kind::Switch),
@@ -434,7 +439,7 @@ pub const OPTIONS: &[Opt] = &[
             ("building", "opt-military-aid-building"),
             ("attack", "opt-military-aid-attack"),
         ]),
-        [0, 0, 1],
+        [0, 0, 0],
     ),
     local("soldier_health", C::Interface, &[S2], Kind::Switch, [0, 0, 1]),
     local("computer_thoughts", C::Interface, &[S2], Kind::Switch, [0, 0, 0]),
@@ -468,12 +473,14 @@ pub const OPTIONS: &[Opt] = &[
     local("order_ring", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("order_routes", C::Interface, &[S3, S4], Kind::Switch, [0, 0, 0]),
     local("workshop_reasons", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
+    // (on a building site the original has them red, too)
+    local("missing_goods", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("army_ranks", C::Interface, &[S3], Kind::Switch, [0, 1, 1]),
     local("explain_refusals", C::Interface, &[S1, S2, S3, S4], Kind::Switch, [0, 1, 1]),
     local("edge_scroll", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
     local("drag_land", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     // (before there was a third way, 0 and 1 were off and on)
-    local("drag_hides_pointer", C::Interface, ALL, DRAG_POINTER, [0, 2, 2]),
+    local("drag_hides_pointer", C::Interface, ALL, DRAG_POINTER, [0, 1, 1]),
     local("editor_mouse", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local(
         "side_columns",
@@ -536,8 +543,8 @@ pub const OPTIONS: &[Opt] = &[
         C::Gameplay,
         &[S4],
         Kind::Choice(&[ORIGINAL, ("close", "opt-sign-room-close"), ("far", "opt-sign-room-far")]),
-        // (close, as they stay there)
-        [0, 0, 1],
+        // (as in the original: a mountain full of them is hard to read)
+        [0, 0, 0],
     ),
     // (network games: whoever plays alone can always use them, as in the originals)
     rule("cheats", C::Gameplay, ALL, Kind::Switch, [0, 0, 0]),
@@ -1008,7 +1015,7 @@ pub const GROUPS: &[Group] = &[
         GENERAL,
         &[
             ("", &["language"]),
-            ("picture", &["fullscreen", "menu_size", "panel_size", "menu"]),
+            ("picture", &["fullscreen", "menu_size", "panel_size", "menu", "front_page"]),
             ("sound", &["music_volume", "fx_volume"]),
             ("controls", &["keys", "pointer_size", "wasd_scroll"]),
             ("program", &["auto_updates", "debug_view"]),

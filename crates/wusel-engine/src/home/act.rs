@@ -58,6 +58,10 @@ impl Home {
                 self.start(*setup);
                 self.simulating = true;
             }
+            Out::TestMatch(setup) => {
+                self.start(*setup);
+                (self.simulating, self.testing) = (true, true);
+            }
             Out::Setup(setup) => {
                 if let Some(Room::Host { lobby, .. }) = &mut self.rooms.room {
                     lobby.change(|s| *s = *setup);
@@ -299,6 +303,8 @@ impl Home {
             Out::Edition(step) => self.edition_step(step),
             Out::Places(step) => self.places_step(step),
             Out::OldPlace(gone) => self.old_place(gone),
+            Out::DesktopIcon(on) => self.desktop_icon(on),
+            Out::NewsTold => crate::remembered::set(super::newest::NEWS_TOLD, online::VERSION.into()),
             Out::NewsSeen => {
                 updater::was_read();
                 settings::set_last_seen_version(online::VERSION);
@@ -316,7 +322,13 @@ impl Home {
                 self.close_room();
                 (self.opening, self.starting, self.drafting, self.preparing) = (None, None, None, None);
                 self.release = Default::default();
-                self.loaded();
+                if std::mem::take(&mut self.begun) {
+                    // (the page before it was that of the room)
+                    self.menu.world.loading = Loading::default();
+                    self.menu.home(&mut self.ui);
+                } else {
+                    self.loaded();
+                }
             }
             Out::Next => self.next_mission(),
             Out::Again => self.again(),
@@ -489,7 +501,7 @@ impl Home {
             _ => None,
         };
         self.loading(title, picture, false);
-        (self.starting, self.simulating) = (Some((SHOWN, Box::new(setup))), false);
+        (self.starting, self.simulating, self.testing) = (Some((SHOWN, Box::new(setup))), false, false);
     }
 
     /// Every frame.

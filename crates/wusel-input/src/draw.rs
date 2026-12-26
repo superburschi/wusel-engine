@@ -221,6 +221,8 @@ const GLYPHS: &[(char, &str)] = &[
     ('_', "0646"),
     ('|', "0006"),
     ('ß', "060110304132 3243443626"),
+    ('↑', "2026 022042"),
+    ('↓', "2026 042644"),
     (' ', ""),
 ];
 
@@ -233,6 +235,9 @@ const ACCENTS: &[(char, char, &str)] = &[
     ('É', 'E', "1130"),
     ('È', 'E', "1031"),
     ('À', 'A', "1031"),
+    ('Á', 'A', "1130"),
+    ('Ú', 'U', "1130"),
+    ('Ê', 'E', "112031"),
 ];
 
 fn strokes(s: &str) -> Vec<Vec<(u8, u8)>> {
@@ -333,7 +338,7 @@ mod tests {
             assert_eq!(digits % 2, 0, "{c}");
             assert!(strokes(s).iter().flatten().all(|p| p.0 <= 4 && p.1 <= 6), "{c}");
         }
-        assert!(has_letters("Strg + ß Ä 0189"));
+        assert!(has_letters("Strg + ß Ä 0189 Bild ↑ Mayús"));
         assert!(!has_letters("Ж"));
     }
 

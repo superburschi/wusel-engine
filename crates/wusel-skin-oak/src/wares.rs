@@ -200,7 +200,7 @@ fn decor(p: Plate) -> Node {
 /// dark wood.
 pub fn mounted(pic: Pic, cut: bool) -> Node {
     let mut under = vec![column(vec![full("oak.dark")]).pad(3.0, 3.0).fill()];
-    let p = if cut { full(pic) } else { whole(pic, 1.0, 1.0).fill() };
+    let p = if cut { full(pic) } else { picture(pic, 1.0, 1.0).fitted(Fit::Land).fill() };
     under.push(column(vec![p]).pad(4.0, 4.0).fill());
     under.push(decor(Plate::Field));
     stack(under)
@@ -307,7 +307,7 @@ pub fn line(i: &Item, chosen: bool, w: f32) -> Node {
         kids.push(coin(&i.badge, 42.0));
     }
     if let Some(p) = i.pic.filter(|_| pictured(i, w)) {
-        kids.push(picture(p, 72.0, 46.0).spare());
+        kids.push(skin::thumb(i, p, 72.0, 46.0).spare());
     }
     let name = short(&i.name, 28.0, room, if below(i, w) { 1 } else { 2 });
     let mut names = vec![label(&name).lines(2)];
@@ -326,7 +326,7 @@ pub fn line(i: &Item, chosen: bool, w: f32) -> Node {
     }
     let mut n = press(i.id, row(kids)).plate(Plate::Row).chosen(chosen);
     (n.hold, n.off) = (i.hold, i.locked);
-    n.help(if i.help.is_empty() && *name != *i.name { &i.name } else { &i.help })
+    skin::trimmed(i, n).help(if i.help.is_empty() && *name != *i.name { &i.name } else { &i.help })
 }
 
 /// A card of the shelf: a picture with its name below. `told`: what there is
@@ -341,7 +341,7 @@ pub fn card(i: &Item, chosen: bool, told: bool, w: f32, sign: &str) -> Node {
     if let Some(p) = i.pic {
         // what is not open yet is still dark
         let shut = i.sign == Some(Sign::Lock) || i.locked;
-        over.push(inside(if shut { full(p).tone(Tone::Is([255, 255, 255, 90])) } else { full(p) }));
+        over.push(inside(if shut { full(p).tone(Tone::Is([255, 255, 255, 90])) } else { full(p).fitted(if i.map { Fit::Land } else { Fit::Cover }) }));
     } else if sign_of(i) != Some(Sign::Lock) {
         let size = (w * 0.44).min(120.0);
         over.push(whole(&*format!("oak.emblem-{sign}"), size, size).anchor(0.5, 0.5));
@@ -404,12 +404,26 @@ fn whole_rows(h: f32, want: f32, gap: f32, all: usize, less: f32) -> f32 {
     (((h - 2.0 + gap) / n) - gap).clamp(want * (1.0 - less), most.max(want))
 }
 
+/// How many cards stand beside each other on a board: as many as can. Of a few whose names would be cut
+/// there, as many as show the names whole, if all of them still have room.
+fn across(items: &[Item], (w, h): (f32, f32)) -> f32 {
+    let most = (w / 212.0).floor().max(1.0);
+    // (as `card` cuts them)
+    let whole = |n: f32| items.iter().all(|i| short(&i.name, 28.0, w / n - 48.0, 2) == *i.name);
+    if items.len() > 12 || whole(most) {
+        return most;
+    }
+    // (as many rows as `whole_rows` makes)
+    let room = |n: f32| (items.len() as f32 / n).ceil() <= ((h + 12.0) / ((w / n - 12.0) * 0.92 + 12.0) + 0.2).floor();
+    (2..most as usize).rev().map(|n| n as f32).find(|n| whole(*n) && room(*n)).unwrap_or(most)
+}
+
 /// Cards beside each other on a board `w` wide, in a place `h` high.
 pub fn shelf(l: &Items, (w, h): (f32, f32), told: bool, finger: f32, sign: &'static str) -> Node {
     let (items, chosen) = (l.items.clone(), l.chosen);
     // beside the bar and the letters
     let w = w + 12.0 - 20.0 - if l.sorted { finger.max(48.0) } else { 0.0 };
-    let across = (w / 212.0).floor().max(1.0);
+    let across = across(&items, (w, h));
     let one = w / across - 12.0;
     let high = whole_rows(h, one * 0.92, 12.0, items.len().div_ceil(across as usize), 0.2);
     let n = cards(l.id, items.len(), one - 1.0, high, move |i| card(&items[i], chosen == Some(i), told, one, sign));
@@ -427,6 +441,19 @@ fn line_size(l: &Items, w: f32, finger: f32) -> (f32, f32) {
 /// How high all of a list is.
 pub fn lines_h(l: &Items, w: f32, finger: f32) -> f32 {
     l.items.len() as f32 * (line_size(l, w, finger).1 * 1.08 + 6.0)
+}
+
+/// A short list with headings, `w` wide: all of it moves together.
+pub fn parted(l: &Items, w: f32, finger: f32) -> Node {
+    let w = w - 28.0;
+    let mut all = Vec::new();
+    for (head, part) in l.parted() {
+        if !head.is_empty() {
+            all.push(column(vec![batten(), note(&head).lines(2).pad(6.0, 0.0)]).gap(2.0));
+        }
+        all.extend(part.items.iter().enumerate().map(|(n, i)| line(i, part.chosen == Some(n), w).least(0.0, 62.0f32.max(finger))));
+    }
+    scroll(l.id, column(all).gap(6.0)).height(Len::Fit)
 }
 
 /// A list `w` wide, in a place `h` high.
@@ -676,9 +703,35 @@ pub fn story(slot: &str, title: &str, text: &str, pic: Option<Node>, all: bool, 
         kids.push(column(vec![head(title).lines(2)]).pad(INSET, 0.0).height(Len::Units(title_h(title, w) - 8.0)));
     }
     if !text.is_empty() {
-        kids.push(scroll(id(slot).at(1), rich(text).pad(INSET, 0.0)).height(Len::Units(left.max(37.0))));
+        let mut window = scroll(id(slot).at(1), rich(text).pad(INSET, 0.0)).height(Len::Units(left.max(37.0)));
+        window.ends = slot == "chat";
+        kids.push(window);
     }
     column(kids).gap(8.0).wide()
+}
+
+/// Beside a list: whoever goes from one to the next finds everything where it was, and only what
+/// there is to read moves. `pictured`: some of them have a picture, so the others leave its place.
+pub fn steady_story(slot: &str, title: &str, text: &str, pic: Option<Node>, pictured: bool, (w, h): (f32, f32), finger: f32) -> Node {
+    // (a window is at least so high)
+    let window = 2.0 * finger.max(64.0);
+    let left = h - 107.0;
+    let high = (w * 0.5).min(left * 0.48).min(left - window - 14.0);
+    let own = id(slot).at(id(title).0 as usize);
+    let name = column(vec![head(title).lines(2)]).pad(INSET, 0.0).height(Len::Units(96.0));
+    let words = rich(text.trim()).pad(INSET, 0.0);
+    if high < if pictured { 130.0 } else { 0.0 } {
+        // little room: all of it moves together
+        let pic = pictured.then(|| pic.unwrap_or_else(space).wide().height(Len::Units((h * 0.5).min(w * 0.5).max(130.0))));
+        let all = column(pic.into_iter().chain([name, words]).collect()).gap(8.0);
+        return scroll(own, all).wide().height(Len::Units(h - 2.0));
+    }
+    let mut kids = Vec::new();
+    if pictured {
+        kids.push(pic.unwrap_or_else(space).wide().height(Len::Units(high)));
+    }
+    kids.extend([name, scroll(own, words).tall()]);
+    column(kids).gap(8.0).wide().height(Len::Units(h - 2.0))
 }
 
 /// Our letters are wider than those the columns were measured with.
@@ -716,7 +769,7 @@ fn table(p: &People, w: f32) -> (Vec<f32>, f32) {
 
 /// The least width of a table, of a board with room for `w`.
 pub fn table_w(p: &People, w: f32) -> f32 {
-    table(p, w).0.iter().sum::<f32>() + 70.0
+    table(p, w).0.iter().sum::<f32>() + 84.0
 }
 
 /// Everything about one of many people.
@@ -762,7 +815,8 @@ pub fn door(slot: &str, b: &Body, (w, h): (f32, f32)) -> Node {
             let first = o.iter().find_map(|e| e.value.chosen().map(|n| n.to_string()));
             (Sign::Gear, leading(o).or(first).or_else(|| o.first().map(|e| e.name.to_string())).unwrap_or_default())
         }
-        Body::Story { title, .. } => (Sign::Flag, title.to_string()),
+        // (what was said last tells more than that there is a chat)
+        Body::Story { title, .. } => (Sign::Flag, wusel_ui::skin::said(b, 1).filter(|_| slot == "chat").map_or_else(|| title.to_string(), |t| t.replace('*', ""))),
         Body::Items(l) => {
             let first = l.chosen.and_then(|n| l.items.get(n)).or(l.items.first());
             (first.and_then(sign_of).unwrap_or(Sign::Plus), first.map(|i| i.name.to_string()).unwrap_or_default())
@@ -786,7 +840,24 @@ pub fn door(slot: &str, b: &Body, (w, h): (f32, f32)) -> Node {
 
 #[cfg(test)]
 mod tests {
-    use super::{short_name, wide};
+    use super::{across, short_name, wide};
+    use wusel_ui::page::Item;
+
+    /// "Blockadebrec…": a mission whose name is one long word.
+    #[test]
+    fn a_long_name_gets_a_larger_card() {
+        let of = |names: &[&str], h: f32| {
+            let all: Vec<Item> = names.iter().map(|n| Item::new(*n, n)).collect();
+            across(&all, (828.0, h))
+        };
+        let roman = ["Bedrohung aus dem Norden", "Magie des Südens", "Blockadebrecher"];
+        assert_eq!(of(&roman[..2], 890.0), 3.0);
+        assert_eq!(of(&roman, 890.0), 2.0);
+        // not if some would be out of sight then, and nothing helps a word that no card has room for
+        assert_eq!(of(&roman, 500.0), 3.0);
+        assert_eq!(of(&["Blockadebrecher"; 9], 890.0), 3.0);
+        assert_eq!(of(&["Donaudampfschifffahrtsgesellschaftskapitän"], 890.0), 3.0);
+    }
 
     #[test]
     fn a_long_name_keeps_what_stands_behind_it() {

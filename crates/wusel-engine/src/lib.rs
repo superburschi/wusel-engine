@@ -12,6 +12,9 @@ pub mod releases;
 pub mod replay;
 pub mod rewind;
 mod among;
+mod cost;
+mod far;
+mod far_ground;
 pub mod again;
 mod along;
 mod moments;
@@ -2761,7 +2764,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&t.session, *asked, part);
+            let goal = home::over::help(&t.session, *asked, &t.title, part);
             return home::over::open(r, goal);
         }
         table::Out::Order(..) | table::Out::Say(_) | table::Out::Tell(..) | table::Out::Pause(_) | table::Out::Speed(_) | table::Out::Skip(_) => return,
@@ -2866,7 +2869,7 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&sc.session, *asked, part);
+            let goal = home::over::help(&sc.session, *asked, &sc.flow.info.title, part);
             if !home::over::ask(r, goal) {
                 return;
             }
@@ -3293,6 +3296,11 @@ fn without_window(args: Args) -> Result<()> {
                         scene.ui.label.at_once();
                         continue;
                     }
+                    if item == "drag" {
+                        // the land is being dragged
+                        scene.scrolling = true;
+                        continue;
+                    }
                     if let Some(n) = item.strip_prefix('g').and_then(|n| n.parse().ok()) {
                         // "gN": the selected become group N (then "t4": it is so)
                         scene.press_group(n, true);
@@ -3366,6 +3374,9 @@ fn without_window(args: Args) -> Result<()> {
                 None => log::warn!("focus: no {v}"),
             }
         }
+        if let Some(many) = cost::asked() {
+            return cost::tell(&gpu, format, args.size, &mut scene, many);
+        }
         if let Ok(v) = std::env::var("WUSEL_DEBUG_FRAMES") {
             // "every,count": a frame sequence (animations) <shot>-NNN.png,
             // `every` game ticks apart (in halves: "1" = half a tick)
@@ -3425,7 +3436,7 @@ fn without_window(args: Args) -> Result<()> {
             let looks = debug_view::Looks { may: scene.may_look(), at: scene.looks_at(), plays: true, speed: scene.speed_now() };
             debug.draw(&gpu, format, view, (w, h), &scene.session, debug_view::Under::of_scene(&scene, middle), looks);
             if cursor::painted() {
-                let id = Some(cursor::choose(&scene, Default::default()));
+                let id = Some(cursor::choose(&scene, cursor::Input { scrolling: scene.scrolling, ..Default::default() }));
                 let mut pointer = cursor::Cursors::default();
                 pointer.choose(cursor::Look::new(id.and_then(cursor::in_scene), true));
                 let at = (scene.cursor.0 * scene.enlarged, scene.cursor.1 * scene.enlarged);
@@ -3644,7 +3655,7 @@ fn update_cursor(r: &mut Running, el: &ActiveEventLoop) {
                 shift: held.shift,
                 ctrl: held.ctrl,
                 alt: held.alt,
-                scrolling: scrolling && options::dragging() != options::Dragging::Stays,
+                scrolling,
             },
         )
     });
@@ -3860,6 +3871,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
         }
         None => savegame::save_with(&path, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk),
     };
+    let well = result.is_ok();
     let msg = match result {
         Ok(()) => {
             log::info!("saved {}", path.display());
@@ -3874,7 +3886,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
             tr!("game-save-failed", error = format!("{e:#}").as_str())
         }
     };
-    sc.ui.push_forced(msg.clone());
+    if well { sc.ui.push_done(msg.clone()) } else { sc.ui.push_forced(msg.clone()) }
     sc.ui.refresh_saves();
     msg
 }
@@ -3967,6 +3979,8 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 return true;
             }
         }
+        // (the match says how that went)
+        ui::UiEvent::SaveNow => drop(home::saving::save_now(r)),
         ui::UiEvent::Saves { load } => home::saving::open(r, load),
         ui::UiEvent::GoTo(p) => {
             if let Some(sc) = r.scene.as_mut() {
@@ -4068,7 +4082,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
         ui::UiEvent::Help => {
             let Some(sc) = r.scene.as_ref() else { return false };
             let asked = sc.ui.asked(sc.game(), [0, 0, r.config.width, r.config.height], r.scale);
-            let goal = home::over::help(&sc.session, asked, r.part);
+            let goal = home::over::help(&sc.session, asked, &sc.flow.info.title, r.part);
             home::over::open(r, goal);
         }
         ui::UiEvent::LoadSave(p) => load_into(r, &p),
@@ -4242,12 +4256,11 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
         Some(ui::UiEvent::Hearers) => scene.net.next_hearers(&scene.session),
         Some(ui::UiEvent::WriteTo(to)) => scene.net.to = to,
         Some(ui::UiEvent::FindSettler(t, m)) => scene.find_settlers(t, m),
-        Some(ui::UiEvent::SaveAs(name)) => {
+        Some(ev @ (ui::UiEvent::SaveAs(_) | ui::UiEvent::SaveNow)) => {
+            let name = if let ui::UiEvent::SaveAs(name) = ev { name } else { savegame::suggest(&scene.flow.info.title) };
             let path = savegame::path_of(&name, scene.session.running());
             match scene.save(&path) {
-                Ok(()) => scene
-                    .ui
-                    .push_message(tr!("game-saved", name = name.as_str()), None, false),
+                Ok(()) => scene.ui.push_done(tr!("game-saved", name = name.as_str())),
                 Err(e) => log::warn!("{e:#}"),
             }
             scene.ui.refresh_saves();

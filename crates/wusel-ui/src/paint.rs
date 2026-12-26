@@ -24,6 +24,9 @@ pub struct Here {
     /// Since when, and how far that is shown, 0 to 1.
     pub since: f64,
     pub t: f32,
+    /// With a pointer, and where that is. They see it themselves: only what can be pressed there
+    /// answers, and there is no ring.
+    pub points: Option<(f32, f32)>,
 }
 
 /// Something is held down.
@@ -126,6 +129,8 @@ pub struct Painter<'a> {
     pub dusk: f32,
     /// Every text painted: what, where, how large, whether all of it is seen.
     pub texts: Vec<Painted>,
+    /// What has a ring around it, for tests.
+    pub ringed: Vec<Rect>,
 }
 
 /// How somebody hears more than the help says (`Page::told`).
@@ -192,6 +197,7 @@ impl<'a> Painter<'a> {
             made: None,
             dusk: 0.0,
             texts: Vec::new(),
+            ringed: Vec::new(),
         }
     }
 
@@ -293,6 +299,8 @@ impl<'a> Painter<'a> {
             all = vec![(of(&l.picture_focus, &th.focus), 1.0)];
         }
         let dusk = l.evening.map_or(WHITE, |e| mixed(WHITE, e, self.dusk));
+        // (as large as a page: its own ground, if that is there)
+        let wide = !l.wide.is_empty() && at.w >= l.wide_from * self.m.k && at.h >= l.wide_from * self.m.k / 2.0;
         let bleed = if p == Plate::Page { 0.0 } else { l.shadow * self.m.k };
         // the shadow is part of the picture and lies outside
         let (at, edge, scale) = (at.grow(bleed), l.edges.unwrap_or(Sides::all(l.edge)), l.edge_scale * self.m.k);
@@ -310,7 +318,17 @@ impl<'a> Painter<'a> {
             if name.is_empty() {
                 continue;
             }
-            let Some((pic, seen, size)) = self.frame_picture(&name, l.variants, own.seed) else { continue };
+            let ground = if wide && name == l.picture { self.frame_picture(&l.wide, 0.0, 0) } else { None };
+            // (it begins at the corner, where it goes on from what belongs to the edge)
+            let tile = if ground.is_some() { Tile { from: (0.0, 0.0), joint: 0.0, dusk: l.wide_dusk, ..tile } } else { tile };
+            let (edge, scale) = match ground {
+                Some(_) => (
+                    if l.wide_edge > 0.0 { Sides::all(l.wide_edge) } else { edge },
+                    if l.wide_scale > 0.0 { l.wide_scale * self.m.k } else { scale },
+                ),
+                None => (edge, scale),
+            };
+            let Some((pic, seen, size)) = ground.or_else(|| self.frame_picture(&name, l.variants, own.seed)) else { continue };
             let tint = faded(times(tint, dusk), t * seen);
             self.out.cmds.push(Cmd::Nine { pic, at, edge, scale, tint, tile: Tile { size, ..tile } });
             done = true;
@@ -393,6 +411,14 @@ impl<'a> Painter<'a> {
             return;
         }
         let m = self.m;
+        let ringed: Vec<Here> = who.iter().filter(|h| h.points.is_none()).copied().collect();
+        if ringed.is_empty() {
+            if self.several {
+                self.tokens(at, who);
+            }
+            return;
+        }
+        self.ringed.push(at);
         // a skin may show the focus by its frames alone, but not whose it is
         if self.th.ring <= 0.0 && !self.several {
             return;
@@ -401,15 +427,15 @@ impl<'a> Painter<'a> {
         let edge = (line / 4.0).round().max(1.0);
         self.late.clip(self.clip.grow(line * 1.5 + m.px(self.th.ring_gap)));
         let mut out = m.px(self.th.ring_gap);
-        if self.ring_picture(at, who) {
+        if self.ring_picture(at, &ringed) {
             self.late.pop();
             if self.several {
                 self.tokens(at, who);
             }
             return;
         }
-        let ringed = if self.several && !self.th.token.rings { 0 } else { 3 };
-        for h in who.iter().take(ringed) {
+        let most = if self.several && !self.th.token.rings { 0 } else { 3 };
+        for h in ringed.iter().take(most) {
             let color = if self.several { self.th.seats[h.seat % 12] } else { self.th.ring_color };
             // it closes in from a little outside
             let r = at.grow(out + line + (1.0 - h.t) * line * 1.5);
@@ -423,7 +449,7 @@ impl<'a> Painter<'a> {
         if self.several {
             self.tokens(at, who);
         }
-        if self.th.confirm_badge && who.iter().any(|h| h.seat == self.hint_seat) {
+        if self.th.confirm_badge && ringed.iter().any(|h| h.seat == self.hint_seat) {
             let px = m.hint;
             if let Some((pic, w, h)) = self.art.hint(Action::Confirm, self.typing, px, self.th.dark_hints) {
                 self.late.picture(pic, Rect::new(at.right() - w * 0.75, at.bottom() - h * 0.45, w, h).snapped(), 0.0, WHITE);
@@ -432,7 +458,14 @@ impl<'a> Painter<'a> {
         self.late.pop();
     }
 
-    /// Width and height of a token: its number can be read.
+    /// Under a pointer: a look that marks the focus by its ring alone has nothing else that answers.
+    fn glow(&mut self, at: Rect, radius: f32, t: f32, own: Option<&Look>) {
+        let answers = self.th.focus.fill.is_some() || own.is_some_and(|l| !l.picture_focus.is_empty());
+        if self.th.ring > 0.0 && self.th.ring_color[3] > 0 && !answers {
+            self.out.fill(at, radius, faded(self.th.ring_color, 0.16 * t));
+        }
+    }
+
     /// The skin's frame around the focus. Whether there is one.
     fn ring_picture(&mut self, at: Rect, who: &[Here]) -> bool {
         let th = self.th;
@@ -454,6 +487,7 @@ impl<'a> Painter<'a> {
         true
     }
 
+    /// Width and height of a token: its number can be read.
     fn token_size(&self) -> (f32, f32) {
         token_size(&self.th.token, self.m)
     }
@@ -668,7 +702,14 @@ impl<'a> Painter<'a> {
         };
         self.again |= seen.moves();
         let slant = if of.is_none() && fit == Fit::Cover { self.art.slants.get(&pic) } else { None };
-        let of = of.unwrap_or(Rect::new(0.0, 0.0, 1.0, 1.0));
+        let land = if of.is_none() && fit == Fit::Land { self.art.slants.get(&pic) } else { None };
+        let of = match land {
+            Some(s) => {
+                let r = s.around();
+                Rect::new(r.x / seen.size.0, r.y / seen.size.1, r.w / seen.size.0, r.h / seen.size.1)
+            }
+            None => of.unwrap_or(Rect::new(0.0, 0.0, 1.0, 1.0)),
+        };
         let (w, h) = (seen.size.0 * of.w, seen.size.1 * of.h);
         // (a frame in the shape of the picture shows the whole map)
         let (aspect, own) = (at.w / at.h.max(1.0), w / h.max(1.0));
@@ -683,7 +724,7 @@ impl<'a> Painter<'a> {
         for (pic, t) in seen.of {
             let tint = faded(tint, t);
             let k = (at.w / w.max(1.0), at.h / h.max(1.0));
-            if fit == Fit::Whole {
+            if fit != Fit::Cover {
                 let k = k.0.min(k.1);
                 let at = at.anchor(w * k, h * k, 0.5, 0.5).snapped();
                 self.out.cmds.push(Cmd::Picture { pic, at, part: of, radius, tint });
@@ -756,6 +797,11 @@ impl<'a> Painter<'a> {
             let l = self.boxed(at, (p, look), Own { seed, paint: it.node.paint }, focus, chosen, held.is_some_and(|h| h.part <= 0.0));
             (ink.ink, ink.note, ink.made) = (l.ink, l.note, self.th.letters_named(&l.letters));
             radius = (l.radius * self.m.k).min(rect.h / 2.0);
+            if who.iter().any(|h| h.points.is_some()) {
+                self.glow(at, radius, focus, Some(&l));
+            }
+        } else if who.iter().any(|h| h.points.is_some()) && (it.node.press || matches!(it.node.kind, Kind::Field { .. } | Kind::Switch(_) | Kind::Slider { .. })) {
+            self.glow(rect, radius, focus, None);
         }
         if let Some(h) = held
             && h.part > 0.0
@@ -882,7 +928,7 @@ impl<'a> Painter<'a> {
             Kind::Chart(c) => {
                 let c = c.clone();
                 let beside = t.items.get(it.parent).filter(|p| matches!(p.node.kind, Kind::Stack)).map(|p| p.kids.clone());
-                let over = beside.and_then(|all| all.iter().map(|k| &t.items[*k]).find(|x| x.node.plate == Some(Plate::Bubble)).map(|x| x.rect.shift(dx, dy)));
+                let over = beside.and_then(|all| all.iter().map(|k| &t.items[*k]).find(|x| x.node.plate == Some(Plate::Bubble) && !x.gone).map(|x| x.rect.shift(dx, dy)));
                 self.chart(&c, inner, over, ink);
             }
             Kind::Plot(p) => {
@@ -1498,15 +1544,30 @@ impl<'a> Painter<'a> {
             (true, _) => [Some(Action::PreviousTab), Some(Action::NextTab)],
             (_, k) => [None, k],
         };
+        let mut pictures = Vec::new();
         for (n, a) in hints.into_iter().enumerate() {
             if let Some(a) = a
                 && let Some((pic, w, h)) = self.art.hint(a, self.typing, m.hint, self.th.dark_hints)
             {
                 let k = (m.hint / w).min(1.0);
-                let x = if n == 0 { body.x - m.px(10.0) - w * k } else { body.right() + m.px(10.0) };
-                self.out.picture(pic, Rect::new(x, body.y + (body.h - h * k) / 2.0, w * k, h * k).snapped(), 0.0, WHITE);
+                let x = match (n, it.edge) {
+                    (0, false) => body.x - m.px(10.0) - w * k,
+                    (_, false) => body.right() + m.px(10.0),
+                    (0, _) => body.x + m.px(8.0),
+                    _ => body.right() - m.px(8.0) - w * k,
+                };
+                pictures.push((pic, x, w * k, h * k));
             }
         }
+        let at_height = |(x, w, h): (f32, f32, f32)| Rect::new(x, body.y + (body.h - h) / 2.0, w, h).snapped();
+        // (on the tabs themselves they come after these)
+        let (over, beside) = if it.edge { (pictures, Vec::new()) } else { (Vec::new(), pictures) };
+        for (pic, x, w, h) in beside {
+            self.out.picture(pic, at_height((x, w, h)), 0.0, WHITE);
+        }
+        // whoever is there with a pointer: what is under it answers, not all of them together
+        let who = if it.off { Vec::new() } else { self.at(it.node.id, 0) };
+        let under = |r: Rect| who.iter().filter(|h| h.points.is_some_and(|(x, y)| r.contains(x, y))).map(|h| h.t).fold(0.0, f32::max);
         let mut l = self.plate(body, Plate::Strip, 0.0, false, false);
         if l.fill[3] == 0 && l.picture.is_empty() {
             // it is written on what is under it
@@ -1516,21 +1577,36 @@ impl<'a> Painter<'a> {
             for (n, name) in names.iter().enumerate() {
                 let r = parts::option(it, self.th, m, n).shift(dx, dy);
                 let own = Own { seed: it.node.id.at(n).0, paint: None };
-                let l = self.boxed(r, (Plate::Tab, self.th.look(Plate::Tab)), own, 0.0, n == *at, false);
+                // (the one that is chosen already does nothing)
+                let focus = if n == *at { 0.0 } else { under(r) };
+                let l = self.boxed(r, (Plate::Tab, self.th.look(Plate::Tab)), own, focus, n == *at, false);
+                if focus > 0.0 {
+                    self.glow(r, (l.radius * m.k).min(r.h / 2.0), focus, Some(&l));
+                }
                 let pad = m.px(8.0);
                 self.made = self.made_of(Role::Label, self.th.letters_named(&l.letters));
                 self.words(name, Role::Label, r.inset(Sides::of(pad, 0.0)), 0.5, l.ink, 1);
                 self.made = None;
             }
+            for (pic, x, w, h) in over {
+                self.out.picture(pic, at_height((x, w, h)), 0.0, WHITE);
+            }
             return;
         }
         let (left, right) = parts::arrows(it, m);
         let d = m.px(30.0);
+        let middle = Rect::new(left.right() + dx, body.y, right.x - left.right(), body.h);
+        for r in [left.shift(dx, dy), right.shift(dx, dy)].into_iter().chain(it.node.opens.then_some(middle)) {
+            let t = under(r);
+            if t > 0.0 {
+                self.glow(r, m.px(8.0), t, None);
+            }
+        }
         for (s, r) in [(Sign::Left, left), (Sign::Right, right)] {
             self.sign(s, r.shift(dx, dy).anchor(d, d, 0.5, 0.5), l.ink);
         }
         if let Some(n) = names.get(*at) {
-            let mut r = Rect::new(left.right() + dx, body.y, right.x - left.right(), body.h);
+            let mut r = middle;
             let mut n = n.clone();
             if it.node.opens {
                 // the sign stands in the blank behind the name, or at the end of the room for it

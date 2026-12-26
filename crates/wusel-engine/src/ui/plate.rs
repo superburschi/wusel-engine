@@ -148,8 +148,8 @@ impl Ui {
                 }
                 continue;
             }
-            let question = matches!(e.local, Some(Local::Help | Local::Chains(_)));
-            if question && self.draw_question(device, queue, cache, batch, &e) {
+            if matches!(e.local, Some(Local::Help | Local::Chains(_))) {
+                self.draw_question(device, queue, cache, batch, &e);
                 continue;
             }
             // (its own picture and where it stands)
@@ -172,7 +172,7 @@ impl Ui {
                         _ => batch.push(&s, at, [255; 4]),
                     }
                 }
-            } else if e.look == Look::Plate && !question && !e.clear && (e.clickable() || e.on) {
+            } else if e.look == Look::Plate && !e.clear && (e.clickable() || e.on) {
                 let (page, cut) = if e.on || held { SUNK } else { RAISED };
                 let ground = self.container(page).map(|c| c.background);
                 if let Some(s) = ground.and_then(|image| self.image(device, queue, cache, gfx, image, over as u8)) {

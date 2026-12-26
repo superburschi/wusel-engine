@@ -242,6 +242,69 @@ fn nothing_stands_still() {
     changes_smoothly(&mut desk, "smooth", ways);
 }
 
+/// Between two whole zooms the pixels of a picture stay as crisp as on them: only where two of them
+/// meet, a pixel of the screen has something of both. On the land and on what stands there.
+#[test]
+fn crisp_at_every_zoom() {
+    for (game, desk) in [("second", desk(options())), ("first", first_desk())] {
+        let Some(mut desk) = desk else { continue };
+        let at = desk.table.views()[0].camera.center;
+        // how many pixels of the screen look like the one beside them, in percent
+        let mut alike = |zoom: f32, smooth: bool| {
+            let mut wanted = options();
+            wanted.smooth = smooth;
+            desk.table.set_options(&desk.gpu, wanted);
+            desk.table.finish_looks(&desk.gpu);
+            desk.table.show_land(at, zoom);
+            desk.frame();
+            let picture = desk.draw(&format!("crisp-{game}-{zoom}-{smooth}"));
+            // (the view of the first seat: the other half may be somebody else's)
+            let rows = picture.chunks(1600 * 4).skip(150).take(300);
+            let middle = rows.flat_map(|r| r[100 * 4..700 * 4].chunks(4).zip(r[101 * 4..701 * 4].chunks(4)));
+            let all: Vec<bool> = middle.map(|(a, b)| a == b).collect();
+            all.iter().filter(|a| **a).count() * 100 / all.len()
+        };
+        let (soft, crisp, whole) = (alike(2.5, true), alike(2.5, false), alike(3.0, false));
+        eprintln!("{game}: alike {soft} % smooth, {crisp} % at two and a half, {whole} % at three");
+        // (of five pixels for two of the picture one is shared, so that three pairs of five are not alike)
+        assert!(crisp >= 30 && crisp > soft + 15 && whole > crisp, "{game}: {soft} {crisp} {whole}");
+    }
+}
+
+/// Nothing dark is there at one zoom that is not there in the picture's own size: the land has no
+/// gaps, wherever the pixels of the screen lie on it.
+#[test]
+fn no_gaps_at_any_zoom() {
+    for (game, desk) in [("second", desk(options())), ("first", first_desk())] {
+        let Some(mut desk) = desk else { continue };
+        let at = desk.table.views()[0].camera.center;
+        desk.table.set_options(&desk.gpu, options());
+        desk.table.finish_looks(&desk.gpu);
+        let size = desk.size;
+        let (width, middle) = (size.0 as i32, [desk.table.views()[0].area[2] as i32 / 2, size.1 as i32 / 2]);
+        // (nothing moves meanwhile)
+        let mut seen = |zoom: f32| {
+            desk.table.show_land(at, zoom);
+            let _ = desk.table.frame(&desk.state, &[], 0.0, 0.0, size);
+            desk.draw(&format!("gaps-{game}-{zoom}"))
+        };
+        let light = |p: &[u8], x: i32, y: i32| p[((y * width + x) * 4) as usize..][..3].iter().copied().max().unwrap();
+        let once = seen(1.0);
+        // (beside a round number the screen's pixels come nearest to the border between two of the land)
+        for zoom in [1.1, 1.25, 1.5, 1.7, 2.0, 2.25, 2.4, 2.5, 2.501, 3.0, 3.001, 3.334, 3.5] {
+            let now = seen(zoom);
+            let foreign = |x: i32, y: i32| {
+                let of = |v: i32, i: usize| middle[i] + ((v - middle[i]) as f32 / zoom).floor() as i32;
+                let (u, v) = (of(x, 0), of(y, 1));
+                light(&now, x, y) < 8 && (-2..=2).all(|j| (-2..=2).all(|i| light(&once, u + i, v + j) > 40))
+            };
+            let all = (100..size.1 as i32 - 100).flat_map(|y| (100..2 * middle[0] - 100).map(move |x| (x, y)));
+            let gaps: Vec<_> = all.filter(|p| foreign(p.0, p.1)).collect();
+            assert!(gaps.is_empty(), "{game}: {} black points at {zoom}, such as {:?}", gaps.len(), gaps[0]);
+        }
+    }
+}
+
 /// The same on the land of Settlers I.
 #[test]
 fn nothing_stands_still_in_the_first_game() {

@@ -63,7 +63,7 @@ fn board(i: &Item, l: &Layout, finger: f32, large: bool) -> Node {
         words.push(note(&i.note).centered().lines(1).role(Role::Body));
     }
     let mut kids = vec![column(words).gap(0.0).align(Align::Stretch, Align::Center).wide()];
-    if w == Board::Dark && i.id == id("news") {
+    if w == Board::Dark && i.id == id("news") && i.sign.is_some() {
         kids.insert(0, sign(Sign::Star, 24.0).tone(Tone::Is(crate::color::GOLD)));
     }
     let (plate, chosen, high, x, legs): (_, _, f32, _, _) = match w {
@@ -93,6 +93,11 @@ fn board(i: &Item, l: &Layout, finger: f32, large: bool) -> Node {
     let far = if w == Board::Gold { 46.0 } else { 26.0 };
     let posts = row(vec![post(), post()]).align(Align::Start, Align::Between).pad(far, 0.0).height(Len::Units(legs));
     column(vec![b, posts]).gap(0.0)
+}
+
+/// Only a painting on the easel, for a page that hides what else is to be had here.
+pub fn easel(scene: &Rc<Scene>, room: &Room) -> Option<Node> {
+    Some(on_scene(scene, scene.choose(room)?, vec![(id("continue").at(1), full("village.painting"))]))
 }
 
 /// `None`: no layout suits this window, or something on the page is unknown.

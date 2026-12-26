@@ -22,11 +22,11 @@ const OURS: &str = "https://github.com/wusel-engine/wusel-engine";
 /// Where players and makers talk with each other.
 pub const DISCORD: &str = "https://discord.gg/fzqeXfgyVQ";
 
-/// Whose interface somebody wants, and the built-in preset for it: as it was in the old game, the
-/// game's own menu with all that is better now, or one for all games.
-pub(super) const MANNERS: [(&str, &str); 3] = [("manner-old", "vanilla"), (OWN_MENU, "recommended"), ("manner-new", "recommended")];
-/// The one of these that needs a game whose menu one can have.
-pub(super) const OWN_MENU: &str = "manner-game";
+/// Whose the main menu is, by the names of the texts: as it was in the old game, the game's own menu
+/// with all that is better now, or one for all games.
+pub(super) const MANNERS: [&str; 3] = [OLD_MENU, "manner-game", "manner-new"];
+/// The one of these that is only shown to whoever looks for it.
+pub(super) const OLD_MENU: &str = "manner-old";
 
 impl Menu {
     pub(crate) fn honours(&self) -> Page {
@@ -132,7 +132,7 @@ impl Menu {
             _ if ready => vec![self.main("restart", "restart", Some(Sign::Check)), self.small("later", "later", None)],
             _ if matches!(w.update, Update::There(_)) => vec![self.main("load", "update-load", Some(Sign::Down)), self.small("later", "later", None)],
             _ if closed => vec![self.main("page", "news-page", Some(Sign::Globe)), self.small("later", "later", None)],
-            _ => vec![self.main("ok", "ok", Some(Sign::Check))],
+            _ => vec![self.main("ok", if w.is_unread() { "news-read" } else { "ok" }, Some(Sign::Check))],
         };
         let act_later = act.len() > 1;
         // (beside a new version there is something else to decide)
@@ -203,6 +203,19 @@ impl Menu {
         self.out(Out::NewsSeen);
     }
 
+    /// The same by itself, once after an update and before anything else on the start page. Whoever
+    /// closes it without reading finds it at the button of the version.
+    pub fn tell_unread(&mut self, ui: &mut Ui) {
+        let w = &self.world;
+        if !w.news_opens || self.page() != "start" || !self.sheets.is_empty() || w.first || w.report.crashed || w.together() {
+            return;
+        }
+        if self.tell_news(ui) {
+            self.world.news_opens = false;
+            self.out(Out::NewsTold);
+        }
+    }
+
     /// What is new since the last time in a small window over the page, with one button: read. All
     /// versions are on a page of their own, which has a place elsewhere. `false`: there is nothing
     /// new, or a version waits for a restart.
@@ -221,54 +234,14 @@ impl Menu {
     pub(crate) fn welcome(&self) -> Page {
         let of = |k: &String| self.world.options.iter().find(|o| o.key == *k);
         let entries: Vec<Entry> = self.world.welcome.iter().filter_map(of).map(|o| self.option_entry(o, self.option_value(o))).collect();
-        let (mut title, mut text) = (self.t("welcome-title"), self.t("welcome-text"));
+        // (whose interface somebody wants is only asked where there is a game to choose)
+        let (title, text) = (self.t("welcome-title"), self.t("welcome-text"));
         let mut p = Page::new("welcome", "welcome", &self.t("welcome"));
-        // all answers can be seen at once, and for whom they are; what the chosen one means stands in the text
-        let manner = self.manner();
-        if let Some(at) = manner {
-            let help = |m: &str| self.t(&format!("{m}-desc"));
-            let item = |m: &&str| Item { help: help(*m).into(), note: self.t(&format!("{m}-note")).into(), first: *m == MANNERS[at].0, ..Item::new(self.id(*m), &self.t(*m)) };
-            // (here is no game yet whose menu one could have)
-            let both = [MANNERS[0].0, MANNERS[2].0];
-            let items = Items { chosen: both.iter().position(|m| *m == MANNERS[at].0), ..Items::new("manners", both.iter().map(item).collect()) };
-            p = p.with("main", Body::Items(items));
-            // the question is the heading beside its answers
-            title = self.t("manner");
-            text = format!("{}: {}\n\n{text}", self.t(MANNERS[at].0), help(MANNERS[at].0));
-        }
         p = p.with("story", Body::Story { title: title.into(), text: plain(&text).into(), pic: None });
         if !entries.is_empty() {
-            p = p.with(if manner.is_some() { "rules" } else { "main" }, Body::Options(entries.into()));
+            p = p.with("main", Body::Options(entries.into()));
         }
         p.with("act", Body::Items(Items::new("welcome-act", vec![self.main("ok", "welcome-ok", Some(Sign::Check))]))).with("help", Body::Explain(3)).first("ok")
-    }
-
-    /// Which of `MANNERS` is chosen; `None`: somebody else decides, or there is an own preset already.
-    pub(super) fn manner(&self) -> Option<usize> {
-        let now = self.world.presets.get(self.world.preset).filter(|p| p.built_in && self.world.preset_fixed.is_none())?;
-        let all = MANNERS.iter().all(|m| self.world.presets.iter().any(|p| p.id == m.1));
-        all.then(|| self.at.manner.unwrap_or(if now.base > 0 { 2 } else { 0 }))
-    }
-
-    /// The first start is over: play like that, campaigns too.
-    pub(super) fn use_manner(&mut self) {
-        let Some(at) = self.manner().filter(|_| self.at.manner.is_some()) else { return };
-        let Some(n) = self.world.presets.iter().position(|p| p.id == MANNERS[at].1) else { return };
-        let base = self.world.presets[n].base;
-        // (of the menu Vanilla has its own opinion, but here no game has one)
-        let menu = self.world.options.iter().find(|o| o.key == "menu" && self.world.originals.is_empty()).map(|o| self.option_value(o));
-        self.use_preset(n);
-        self.world.campaign_preset = base;
-        self.out(Out::CampaignPreset(base));
-        if at == 0 {
-            // few entries are easier for a beginner. (The option is not among the others yet: it says
-            // nothing before there is a menu of one game.)
-            let few = ("menus_tidy", 1);
-            for (key, value) in menu.map(|v| ("menu", v)).into_iter().chain([few]) {
-                self.world.options.iter_mut().filter(|o| o.key == key).for_each(|o| o.value = value);
-                self.out(Out::Set { key: key.into(), value });
-            }
-        }
     }
 
     pub(crate) fn loading(&self) -> Page {
@@ -279,9 +252,19 @@ impl Menu {
             .with("story", Body::Story { title: l.title.as_str().into(), text: plain(&l.tip).into(), pic })
             .with("bar", self.small_items("loading-bar", vec![bar]));
         if l.can_stop {
-            p = p.with("act", Body::Items(Items::new("loading-act", vec![self.main("stop", "stop-loading", Some(Sign::Cross))])));
+            let stop = if l.begins { "leave-match" } else { "stop-loading" };
+            p = p.with("act", Body::Items(Items::new("loading-act", vec![self.main("stop", stop, Some(Sign::Cross))])));
         }
         p
+    }
+
+    /// Nobody waits any longer, and nobody leaves a match with others by mistake.
+    pub(crate) fn stop_loading(&mut self, ui: &mut Ui) {
+        if !self.world.loading.begins {
+            return self.out(Out::StopLoading);
+        }
+        let q = self.question("ask-leave", "ask-leave-begun", &["no", "ask-leave-yes"]);
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::StopLoading])));
     }
 
     /// Over a match that has ended for the people here: nobody is sent away from it.
@@ -339,20 +322,18 @@ impl Menu {
             ("news", "restart" | "load") => self.take_update(ui),
             ("update", "play") => self.play_old(),
             ("news", "page") => self.out(Out::Web(format!("{OURS}/releases/latest"))),
-            ("news", "ok" | "later") => {
+            ("news", "ok") => {
                 self.news_seen();
                 self.back(ui);
             }
-            ("welcome", n) if MANNERS.iter().any(|m| m.0 == n) => self.at.manner = MANNERS.iter().position(|m| m.0 == n),
+            ("news", "later") => self.back(ui),
             ("welcome", "ok") => {
-                // (without a game: whoever has one is asked which, too)
-                self.use_manner();
                 self.world.first = false;
                 self.at.newcomer = true;
                 self.out(Out::Welcomed);
                 self.open(ui, "start");
             }
-            ("loading", "stop") => self.out(Out::StopLoading),
+            ("loading", "stop") => self.stop_loading(ui),
             ("result", "next") => self.out(Out::Next),
             ("result", "again") => self.out(Out::Again),
             ("result", "watch") => {

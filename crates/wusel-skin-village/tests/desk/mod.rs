@@ -67,6 +67,10 @@ impl Skin for Blind {
         self.0.arrange(page, room)
     }
 
+    fn builds(&self, page: &Page) -> bool {
+        self.0.builds(page)
+    }
+
     fn backdrop(&self, page: &Page) -> Backdrop {
         self.0.backdrop(page)
     }
@@ -97,6 +101,10 @@ impl Skin for Tried {
 
     fn arrange(&self, page: &Page, room: &Room) -> Option<Node> {
         self.0.arrange(page, room)
+    }
+
+    fn builds(&self, page: &Page) -> bool {
+        self.0.builds(page)
     }
 
     fn backdrop(&self, page: &Page) -> Backdrop {
@@ -209,6 +217,14 @@ impl Desk {
 
     /// Straight to a page; the start page stays below it.
     pub fn show(&mut self, kind: &str) {
+        if kind == "single" {
+            // (what a plain start page has behind "Single player")
+            self.menu.open(&mut self.ui, "start");
+            self.wait(0.6);
+            self.click("single");
+            self.wait(0.6);
+            return;
+        }
         assert!(KINDS.contains(&kind), "{kind}");
         if ["campaign", "briefing"].contains(&kind) {
             let id = self.menu.world.campaigns.first().map_or(String::new(), |_| "s4:dark".into());

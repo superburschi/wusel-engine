@@ -90,6 +90,12 @@ pub trait Skin {
         None
     }
 
+    /// Something in the picture behind a page of the usual arrangement, below everything that is on
+    /// the page.
+    fn below(&self, _page: &Page, _room: &Room) -> Option<Node> {
+        None
+    }
+
     fn backdrop(&self, _page: &Page) -> Backdrop {
         let b = &self.theme().backdrop;
         if b.is_empty() { Backdrop::Live } else { Backdrop::Picture(b.clone()) }
@@ -128,6 +134,17 @@ pub trait Skin {
     /// How much of a match behind the pages is to be seen now, 0 (there is none, or it is dark)
     /// to 1: told before each [`Skin::alive`]. A look can hang a picture there for as long.
     fn behind(&self, _seen: f32) {}
+
+    /// It shows in a way of its own how far the program is with what this page waits for, such as
+    /// people who build. Otherwise the menu puts a bar there.
+    fn builds(&self, _page: &Page) -> bool {
+        false
+    }
+
+    /// Every page has the same frame, with a place for whatever is in its middle.
+    fn frames(&self) -> bool {
+        false
+    }
 
     /// Its own drawing for something on a page, such as a game (`folder:s1`).
     /// `there`: not something that is still missing.
@@ -346,7 +363,8 @@ pub fn heading(page: &Page, right: Vec<Node>) -> Node {
     }
     let mut names = vec![title(&page.title)];
     if !page.note.is_empty() {
-        names.push(note(&page.note));
+        // (in the largest letters a sentence takes two lines)
+        names.push(note(&page.note).lines(2).roomy().wide());
     }
     kids.push(column(names).gap(0.0).wide());
     let left = row(kids).gap(20.0).wide();
@@ -391,6 +409,14 @@ fn menu(page: &Page, room: &Room, theme: &Theme) -> Node {
         layers.push(column(foot).plate(Plate::Bubble).anchor(1.0, 1.0));
     }
     stack(layers).fill().pad(40.0, 16.0)
+}
+
+/// The last `lines` lines of a chat, if anybody has said something: each begins with a name in bold.
+pub fn said(b: &Body, lines: usize) -> Option<String> {
+    let Body::Story { text, .. } = b else { return None };
+    let mut last: Vec<&str> = text.lines().rev().take_while(|l| l.starts_with('*')).take(lines).collect();
+    last.reverse();
+    (!last.is_empty()).then(|| last.join("\n"))
 }
 
 pub fn part(b: &Body, room: &Room) -> Node {
@@ -504,42 +530,91 @@ pub fn item_cards(l: &Items, room: &Room) -> Node {
     named(n, l)
 }
 
+/// The names over the columns of a list, and the list below them. Those rows end with [`cells`]; `rim`: so
+/// much further to the right than usual.
+pub fn headed(l: &Items, wide: f32, rim: f32, list: Node) -> Node {
+    let columns = l.columns(wide);
+    if columns.is_empty() {
+        return list;
+    }
+    let named = |h: &Head| note(&h.name).tone(if h.sorts { Tone::Ink } else { Tone::Note });
+    let first = press(l.titles[0].id, row(vec![named(&l.titles[0])])).wide();
+    let others = columns.iter().map(|h| press(h.id, row(vec![named(h).right().wide()])).width(Len::Units(h.wide)));
+    let mut over = row([first].into_iter().chain(others).collect()).gap(GAP);
+    over.heads = Some(l.sorted && letters(l.items.iter().map(|i| &*i.name)).len() > 1);
+    over.pad.right = -rim;
+    column(vec![over, list.tall()]).gap(4.0).fill()
+}
+
+/// Between the columns of a list.
+const GAP: f32 = 16.0;
+
+/// What stands in the columns of a list, at the end of a row; `None`: there are none.
+pub fn cells(i: &Item, columns: &[Head]) -> Option<Node> {
+    let one = |(h, s): (&Head, &Rc<str>)| note(s).right().width(Len::Units(h.wide));
+    let all: Vec<Node> = columns.iter().zip(i.cells.iter()).map(one).collect();
+    let wide = columns.iter().map(|h| h.wide).sum::<f32>() + GAP * columns.len().saturating_sub(1) as f32;
+    (!all.is_empty()).then(|| row(all).gap(GAP).width(Len::Units(wide)))
+}
+
+/// The picture of an item in a row: of a map nothing is missing, and it has all the height.
+pub fn thumb(i: &Item, p: Pic, w: f32, h: f32) -> Node {
+    if i.map { picture(p, w, h + 8.0).fitted(Fit::Land) } else { picture(p, w, h) }
+}
+
+/// Rows with such pictures have so much less above and below them.
+pub fn trimmed(i: &Item, mut n: Node) -> Node {
+    if i.map && i.pic.is_some() {
+        (n.pad.top, n.pad.bottom) = (n.pad.top - 4.0, n.pad.bottom - 4.0);
+    }
+    n
+}
+
 /// An item as one line, for long lists.
 pub fn item_line(i: &Item, chosen: bool) -> Node {
+    columned(i, chosen, &[])
+}
+
+fn columned(i: &Item, chosen: bool, columns: &[Head]) -> Node {
     let mut kids = Vec::new();
     if !i.badge.is_empty() {
         kids.push(label(&i.badge).tone(Tone::Accent).width(Len::Units(44.0)));
     }
     if let Some(p) = i.pic {
-        kids.push(picture(p, 78.0, 48.0).spare());
+        kids.push(thumb(i, p, 78.0, 48.0).spare());
     }
-    kids.push(label(&i.name).wide());
-    if !i.note.is_empty() {
-        kids.push(note(&i.note).right().spare());
-    }
-    if i.locked {
-        kids.push(sign(Sign::Lock, 32.0));
+    let name = label(&i.name).wide();
+    kids.push(if columns.is_empty() { name } else { name.brief() });
+    let lock = i.locked.then(|| sign(Sign::Lock, 32.0));
+    if let Some(n) = cells(i, columns) {
+        // (no sign pushes the columns aside)
+        kids.extend(lock.into_iter().chain([n]));
+    } else {
+        kids.extend((!i.note.is_empty()).then(|| note(&i.note).right().spare()));
+        kids.extend(lock);
     }
     let mut n = press(i.id, row(kids)).plate(Plate::Row).chosen(chosen);
     (n.hold, n.off) = (i.hold, i.locked);
-    n.help(&i.help)
+    trimmed(i, n).help(&i.help)
 }
 
-pub fn item_lines(l: &Items) -> Node {
-    let (items, chosen) = (l.items.clone(), l.chosen);
-    let mut n = rows(l.id, items.len(), 64.0, move |i| item_line(&items[i], chosen == Some(i))).gap(6.0);
+/// A list about so `wide`.
+pub fn item_lines(l: &Items, wide: f32) -> Node {
+    let (items, chosen, columns) = (l.items.clone(), l.chosen, l.columns(wide).to_vec());
+    let mut n = rows(l.id, items.len(), 64.0, move |i| columned(&items[i], chosen == Some(i), &columns)).gap(6.0);
     if l.sorted
         && let Kind::Rows(r) = &mut n.kind
     {
         r.letters = letters(l.items.iter().map(|i| &*i.name));
     }
-    named(n, l)
+    headed(l, wide, 0.0, named(n, l))
 }
 
 fn named(mut n: Node, l: &Items) -> Node {
     if let Kind::Rows(r) = &mut n.kind {
         r.ids = l.items.iter().map(|i| i.id).collect();
         r.chosen = l.chosen;
+        r.steady |= !l.titles.is_empty();
     }
     n
 }
@@ -746,7 +821,7 @@ pub fn people_with(p: &People, first: &dyn Fn(&Person) -> Option<Node>) -> Node 
     let rows = p.rows.iter().map(|r| {
         let mut mine = r.seat;
         let mut own = first(r);
-        let cells = r.cells.iter().zip(&p.columns).map(|(c, column)| {
+        let cells = r.cells.iter().zip(&p.columns).enumerate().map(|(at, (c, column))| {
             if let Some(n) = own.take() {
                 return n;
             }
@@ -760,7 +835,7 @@ pub fn people_with(p: &People, first: &dyn Fn(&Person) -> Option<Node>) -> Node 
                 _ if long => 2,
                 _ => 1,
             };
-            let mut n = cell(c, lines);
+            let mut n = cell(c, lines, r.under(at));
             if let Kind::Text(t) = &mut n.kind {
                 t.align = column.align;
             }
@@ -776,16 +851,33 @@ pub fn people_with(p: &People, first: &dyn Fn(&Person) -> Option<Node>) -> Node 
 }
 
 /// `lines`: so many a name that can be pressed may take where there is little room.
-fn cell(c: &Cell, lines: u16) -> Node {
+fn cell(c: &Cell, lines: u16, under: Option<&Under>) -> Node {
     match c {
         Cell::Empty => space().height(Len::Fit),
-        Cell::Name(s) => label(s),
-        Cell::Note(s) => note(s).lines(2).roomy(),
+        Cell::Name(s) => with_under(label(s), under),
+        Cell::Note(s) => with_under(note(s).lines(2).roomy(), under),
         Cell::Number(s) => number(s),
         Cell::Sign(s) => sign(*s, 34.0),
         Cell::Place { number, color } => disc(*color, *number),
-        Cell::Press { id, name, help } => press(*id, row(vec![label(name).lines(lines).roomy().wide()])).plate(Plate::Quiet).help(help),
+        Cell::Press { id, name, help } => press(*id, row(vec![with_under(label(name).lines(lines).roomy(), under).wide()])).plate(Plate::Quiet).help(help),
     }
+}
+
+/// The note of an item, with the flask before it where something is still being tried out.
+pub fn note_of(i: &Item, lines: u16) -> Node {
+    let n = note(&i.note).lines(lines);
+    match i.sign {
+        Some(Sign::Trial) => row(vec![sign(Sign::Trial, 22.0), n]).gap(6.0),
+        _ => n,
+    }
+}
+
+/// A name with the small words that belong below it, if there are any.
+pub fn with_under(name: Node, under: Option<&Under>) -> Node {
+    let Some(u) = under else { return name };
+    let mut said: Vec<Node> = u.sign.map(|s| sign(s, 22.0)).into_iter().collect();
+    said.push(note(&u.text).lines(2).wide());
+    column(vec![name, row(said).gap(6.0)]).gap(0.0)
 }
 
 #[cfg(test)]

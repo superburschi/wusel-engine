@@ -51,7 +51,7 @@ impl Build<'_> {
             // a small picture beside the names, where the others talk below it
             let small = talks("chat") && body_h < 270.0 + 270.0 + high;
             left.extend(l.items.iter().map(|i| self.map_card(i, small)));
-            spare -= if small { MAP_LOW + 8.0 } else { 270.0 };
+            spare -= if small { l.items.iter().map(map_low).fold(0.0, f32::max) + 8.0 } else { 270.0 };
         }
         if talks("chat") {
             spare -= 330.0;
@@ -127,7 +127,7 @@ impl Build<'_> {
             names.iter().map(|n| self.lines_of(n, 28.6, w)).max().unwrap_or(1)
         };
         // and for tribe, colour and team beside each other
-        let pair = |some: &[(&Cell, f32)]| some.iter().map(|(c, _)| match c {
+        let pair = |some: &[(&Cell, f32, Option<&Under>)]| some.iter().map(|(c, ..)| match c {
             Cell::Press { name, .. } => self.skin.wide(name) * 29.0 + 54.0,
             Cell::Name(t) | Cell::Note(t) | Cell::Number(t) => self.skin.wide(t) * 27.0 + 32.0,
             _ => 0.0,
@@ -160,10 +160,19 @@ impl Build<'_> {
         };
         let strips = |some: &[Person]| some.iter().filter_map(|p| Seated::of(p, &table.columns)).map(|s| s.below.len().div_ceil(2)).max();
         // rows in which nobody sits yet, or only somebody who watches, are lower: all twelve places on one screen
+        // what somebody lacks stands beside the signs below the name, in a narrow card on two lines
+        let told = |cols: usize| {
+            let lines = |s: Seated| {
+                let w = room / cols as f32 - SEAT_REST - s.signs.len() as f32 * 46.0;
+                s.states.iter().map(|t| self.lines_of(t, 27.0, w)).max().unwrap_or(1)
+            };
+            here.iter().filter_map(|p| Seated::of(p, &table.columns)).map(lines).max().unwrap_or(1).min(3)
+        };
         let sizes = |cols: usize, less: (f32, f32)| -> Vec<(SeatSize, f32)> {
             // (four in a narrow window, for a computer player that cheats and has a handicap)
-            let (lines, least) = (most(cols).clamp(1, 4), least(cols));
-            let size = |strips: usize| SeatSize { lines, strips, less, head: 0.0 };
+            let (lines, told, least) = (most(cols).clamp(1, 4), told(cols), least(cols));
+            let under = if here.iter().any(|p| p.under.is_some()) { UNDER } else { 0.0 };
+            let size = |strips: usize| SeatSize { lines, told, strips, under, less, head: 0.0 };
             here.chunks(cols).map(|r| strips(r).map_or((size(0), least), |n| (size(n), self.seat_h(size(n)).max(least)))).collect()
         };
         let all = |s: &[(SeatSize, f32)]| s.iter().map(|s| s.1 + 4.0).sum::<f32>() + 14.0;
@@ -176,7 +185,7 @@ impl Build<'_> {
         }
         // a little less air if all of them can be seen at once then
         let keys = here.iter().filter_map(|p| Seated::of(p, &table.columns)).any(|s| matches!(s.who, Some(Cell::Press { .. })));
-        let close = sizes(cols, (if keys || most(cols) > 1 { 0.0 } else { 22.0 }, 12.0));
+        let close = sizes(cols, (if keys || most(cols) > 1 || told(cols) > 1 { 0.0 } else { 22.0 }, 12.0));
         let mut sizes = sizes(cols, none);
         if all(&sizes) > body_h && all(&close) <= body_h {
             sizes = close;
@@ -251,14 +260,14 @@ impl Build<'_> {
         }
         let mut words = vec![head(&i.name).lines(2)];
         if !i.note.is_empty() {
-            words.push(note(&i.note).lines(2));
+            words.push(skin::note_of(i, 2));
         }
         names.push(column(words).gap(0.0).wide());
         names.push(sign(Sign::Down, 30.0));
         let names = row(names).gap(14.0).pad(8.0, 2.0);
         let n = if small {
             let inside = row(vec![over.width(Len::Units(150.0)), names.wide()]).gap(6.0).align(Align::Stretch, Align::Start).fill();
-            press(i.id, inside).height(Len::Units(MAP_LOW))
+            press(i.id, inside).height(Len::Units(map_low(i)))
         } else {
             press(i.id, column(vec![over, names]).gap(6.0).fill()).height(Len::Fill(1.4)).least(0.0, 260.0)
         };
@@ -274,7 +283,7 @@ impl Build<'_> {
             let mut line: Vec<Node> = Vec::new();
             let mut told: Vec<&str> = Vec::new();
             let mut press_ = None;
-            for c in &p.cells {
+            for (at, c) in p.cells.iter().enumerate() {
                 match c {
                     Cell::Place { number, color } => line.push(coin(&number.to_string(), *color, 40.0)),
                     Cell::Sign(Sign::Globe) => line.insert(0, Mark::Own("ship").node(32.0)),
@@ -287,6 +296,7 @@ impl Build<'_> {
                     Cell::Note(t) | Cell::Number(t) => told.push(t),
                     Cell::Empty => {}
                 }
+                told.extend(p.under(at).map(|u| &*u.text));
             }
             let head = matches!(p.who, Who::House(_));
             if let Who::House(stand) = p.who {
@@ -307,11 +317,13 @@ impl Build<'_> {
 
     fn seat_h(&self, size: SeatSize) -> f32 {
         let line_h = 64.0f32.max(self.finger);
-        self.cloth_h(size) + size.strips as f32 * (line_h + 2.0) + 40.0 - size.less.1
+        self.cloth_h(size) + size.strips as f32 * (line_h + 2.0) + size.under + 40.0 - size.less.1
     }
 
     fn cloth_h(&self, size: SeatSize) -> f32 {
-        (size.lines as f32 * 36.0 + 26.0).max(64.0f32.max(self.finger)) + 62.0 - size.less.0
+        // (62 have room for one line of signs and words, and some air)
+        let told = if size.told > 1 { size.told as f32 * 32.0 - 40.0 } else { 0.0 };
+        (size.lines as f32 * 36.0 + 26.0).max(64.0f32.max(self.finger)) + 62.0 + told - size.less.0
     }
 
     /// One place of a match as a plate with a cloth in the colour of whoever
@@ -348,7 +360,7 @@ impl Build<'_> {
             None => Some(crate::chisel::HEADS[p.seat.unwrap_or(s.number.max(1) - 1) % crate::chisel::HEADS.len()]),
         };
         // (long names need the room more)
-        let d = (cloth_h - 8.0).min(if size.lines > 1 { 110.0 } else { 124.0 } + size.head);
+        let d = (cloth_h - 8.0).min(if size.lines > 1 || size.told > 1 { 110.0 } else { 124.0 } + size.head);
         let mut face = Vec::new();
         if s.taken {
             face.push(match head {
@@ -384,13 +396,13 @@ impl Build<'_> {
         }
         banner.push(row(vec![face, right]).align(Align::Stretch, Align::Start).gap(6.0).pad(8.0, 0.0).fill());
         let banner = stack(banner).width(Len::Fill(1.0)).height(Len::Units(cloth_h));
-        let below: Vec<Node> = s.below.iter().map(|(c, share)| {
+        let below: Vec<Node> = s.below.iter().map(|(c, share, under)| {
             let n = match c {
                 Cell::Press { id, name, help } => {
-                    let n = press(*id, row(vec![label(name).wide(), sign(Sign::Down, 18.0).spare()]).gap(4.0)).plate(Plate::Quiet).help(help);
+                    let n = press(*id, row(vec![skin::with_under(label(name), *under).wide(), sign(Sign::Down, 18.0).spare()]).gap(4.0)).plate(Plate::Quiet).help(help);
                     begins(n)
                 }
-                Cell::Name(t) | Cell::Note(t) | Cell::Number(t) => row(vec![note(t).tone(Tone::Ink)]).pad(14.0, 0.0).least(0.0, line_h),
+                Cell::Name(t) | Cell::Note(t) | Cell::Number(t) => row(vec![skin::with_under(note(t).tone(Tone::Ink), *under)]).pad(14.0, 0.0).least(0.0, line_h),
                 _ => space().height(Len::Fit),
             };
             n.width(Len::Fill(*share))
@@ -404,7 +416,7 @@ impl Build<'_> {
         }
         let mut inside = vec![banner];
         if size.strips > 0 && (s.taken || !lines.is_empty()) {
-            inside.push(column(lines).gap(2.0).height(Len::Units(size.strips as f32 * (line_h + 2.0))));
+            inside.push(column(lines).gap(2.0).height(Len::Units(size.strips as f32 * (line_h + 2.0) + size.under)));
         }
         let mut n = column(inside).gap(6.0).plate(Plate::Card).height(high);
         n.pad = Sides::of(-4.0, -4.0);
@@ -414,6 +426,12 @@ impl Build<'_> {
 
 /// A map with its names beside it.
 const MAP_LOW: f32 = 180.0;
+
+/// With the flask and its word the note has a second line, also below a name of two lines.
+fn map_low(i: &Item) -> f32 {
+    if i.sign.is_some() { MAP_LOW + 18.0 } else { MAP_LOW }
+}
+
 /// Units of a place's card that are not for the name: the head, and what is around both.
 const SEAT_REST: f32 = 244.0;
 /// More places than anybody looks at one by one.
@@ -427,8 +445,12 @@ const FREE_NAME: f32 = 0.62;
 struct SeatSize {
     /// Lines of the longest name.
     lines: usize,
+    /// Lines of what stands beside the signs: what somebody lacks, for example.
+    told: usize,
     /// Lines of tribe, team and so on.
     strips: usize,
+    /// Units for the small words below a tribe.
+    under: f32,
     /// How much lower the cloth and what is around it are than usual.
     less: (f32, f32),
     /// How much larger the heads are than usual.
@@ -443,13 +465,14 @@ struct Seated<'a> {
     who: Option<&'a Cell>,
     signs: Vec<Sign>,
     states: Vec<Rc<str>>,
-    below: Vec<(&'a Cell, f32)>,
+    /// Tribe, team and so on: how much of the line each takes, and the small words below it.
+    below: Vec<(&'a Cell, f32, Option<&'a Under>)>,
 }
 
 impl Seated<'_> {
     fn of<'a>(p: &'a Person, columns: &[Column]) -> Option<Seated<'a>> {
         let mut out: Option<Seated> = None;
-        for (c, col) in p.cells.iter().zip(columns) {
+        for (at, (c, col)) in p.cells.iter().zip(columns).enumerate() {
             if let Cell::Place { number, color } = c {
                 let new = Seated { number: *number, color: *color, taken: false, who: None, signs: vec![], states: vec![], below: vec![] };
                 out.get_or_insert(new);
@@ -467,7 +490,7 @@ impl Seated<'_> {
                 _ => {
                     let share = if let Len::Fill(f) = col.w { f } else { 1.0 };
                     s.taken = true;
-                    s.below.push((c, share));
+                    s.below.push((c, share, p.under(at)));
                 }
             }
         }

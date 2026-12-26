@@ -120,21 +120,17 @@ impl Game {
     /// Percent of the land each player holds: open ground of theirs against
     /// all ground that isn't water.
     pub fn land_shares(&self) -> Vec<u32> {
-        let mut owned = vec![0u64; self.players.len()];
-        let mut land = 0u64;
         let w = &self.world;
-        for ((&o, &g), &f) in w.owner.iter().zip(&w.ground).zip(&w.flags) {
-            if ground::is_water(g) {
-                continue;
+        let counted = w.count(|n, land: &mut [u64; 257]| {
+            for ((&o, &g), &f) in w.owner.part(n).iter().zip(w.ground.part(n)).zip(w.flags.part(n)) {
+                if !ground::is_water(g) {
+                    land[256] += 1;
+                    land[usize::from(o)] += u64::from(f & flag::BLOCKED == 0);
+                }
             }
-            land += 1;
-            if f & flag::BLOCKED == 0
-                && let Some(n) = owned.get_mut(usize::from(o).wrapping_sub(1))
-            {
-                *n += 1;
-            }
-        }
-        owned.iter().map(|n| (n * 100 / land.max(1)) as u32).collect()
+        });
+        let land = counted[256].max(1);
+        (1..=self.players.len()).map(|p| (counted.get(p).filter(|_| p < 256).unwrap_or(&0) * 100 / land) as u32).collect()
     }
 
     /// Goods a player had at the start and made since.

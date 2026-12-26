@@ -9,6 +9,8 @@ use crate::entity::Kind;
 use crate::game::Game;
 use crate::grid::{DIRS, Pos, Spiral};
 use crate::military::{bt, warrior_type};
+use crate::world::{Edge, World};
+use wusel_threads::{pieces::Pieces, pool};
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Fog {
@@ -39,6 +41,88 @@ pub struct Fog {
     /// Somebody else fills it: [`Fog::given`].
     #[serde(skip)]
     given: bool,
+    /// What `stat` was made from.
+    #[serde(skip)]
+    made_from: Option<MadeFrom>,
+}
+
+/// The land and whose of it is seen (by owner).
+#[derive(Clone)]
+struct MadeFrom {
+    owner: Pieces<u8>,
+    seen: [bool; 256],
+}
+
+/// So far the land of a player is seen beyond its border.
+const EDGE: i32 = 6;
+/// Rows of the map that one thread works on at a time.
+const ROWS: usize = 64;
+
+/// Brings the static layer up to date. Only rows near land that has got another owner are worked
+/// out again: on a large map that is hardly ever more than some of them.
+fn follow_land(stat: &mut Vec<u8>, made_from: &mut Option<MadeFrom>, w: &World, seen: [bool; 256]) {
+    let wide = w.w.max(1) as usize;
+    let rows = w.cells().div_ceil(wide);
+    // (on land without an end what is beside a row may be far away in the list)
+    let at_once = if w.edge == Edge::End { ROWS } else { rows.max(1) };
+    let mut stale = vec![true; rows.div_ceil(at_once)];
+    match made_from.as_mut().filter(|m| m.seen == seen && m.owner.len() == w.owner.len() && stat.len() == w.cells()) {
+        Some(m) => {
+            stale.fill(false);
+            for (i, _, _) in m.owner.differences(&w.owner) {
+                let (y, reach) = (i / wide, EDGE as usize + 1);
+                stale[y.saturating_sub(reach) / at_once..=(y + reach).min(rows - 1) / at_once].fill(true);
+            }
+            m.owner.clone_from(&w.owner);
+        }
+        None => {
+            *stat = vec![7; w.cells()];
+            *made_from = Some(MadeFrom { owner: w.owner.clone(), seen });
+        }
+    }
+    let mut parts: Vec<(usize, &mut [u8])> = stat.chunks_mut(at_once * wide).enumerate().filter(|(n, _)| stale[*n]).collect();
+    pool::each(&mut parts, |_, (n, part)| static_rows(w, &seen, *n * at_once, part));
+}
+
+/// Works out some rows, from `first` on: 0 on land that is seen, and beyond its border more with
+/// every step.
+fn static_rows(w: &World, seen: &[bool; 256], first: usize, part: &mut [u8]) {
+    part.fill(7);
+    let first = first as i32;
+    let rows = first..first + (part.len() / w.w.max(1) as usize) as i32;
+    let ours = |p: Pos| seen[usize::from(w.owner[w.idx(p)])];
+    let begin = (first * w.w) as usize;
+    let mut least = |p: Pos, value: u8| {
+        if w.inside(p)
+            && let Some(v) = w.idx(p).checked_sub(begin).and_then(|i| part.get_mut(i))
+        {
+            *v = (*v).min(value);
+        }
+    };
+    let sp = Spiral::get();
+    // (land in the rows beside these is seen from there too)
+    for y in (rows.start - EDGE - 1).max(0)..(rows.end + EDGE + 1).min(w.h) {
+        for x in 0..w.w {
+            let p = Pos::new(x, y);
+            if !ours(p) {
+                continue;
+            }
+            least(p, 0);
+            let mut edge = false;
+            for &(dx, dy) in &DIRS {
+                let q = p.offset(dx, dy);
+                if w.inside(q) && !ours(q) {
+                    least(q, 1);
+                    edge = true;
+                }
+            }
+            if edge {
+                for e in &sp.entries[sp.first(2)..=sp.last(EDGE as usize)] {
+                    least(p.offset(e.dx as i32, e.dy as i32), e.ring);
+                }
+            }
+        }
+    }
 }
 
 impl Fog {
@@ -59,6 +143,7 @@ impl Fog {
             rwm: false,
             rwm_cycles: 0,
             given: false,
+            made_from: None,
         };
         f.compute_static(g);
         f.dynamic.clone_from(&f.stat);
@@ -93,6 +178,7 @@ impl Fog {
             rwm: false,
             rwm_cycles: 0,
             given: true,
+            made_from: None,
         }
     }
 
@@ -148,49 +234,8 @@ impl Fog {
 
     /// Static layer from territory.
     fn compute_static(&mut self, g: &Game) {
-        let n = self.w;
-        let w = &g.world;
-        let mut s = vec![7u8; w.cells()];
-        let mut border = Vec::new();
-        for i in 0..w.cells() {
-            if self.sees_for_us(g, w.owner[i]) {
-                s[i] = 0;
-            }
-        }
-        for y in 0..self.h {
-            for x in 0..n {
-                let i = (y * n + x) as usize;
-                if s[i] != 0 {
-                    continue;
-                }
-                let p = Pos::new(x, y);
-                let mut edge = false;
-                for &(dx, dy) in &DIRS {
-                    let q = p.offset(dx, dy);
-                    if w.inside(q) {
-                        let j = w.idx(q);
-                        if s[j] != 0 {
-                            s[j] = s[j].min(1);
-                            edge = true;
-                        }
-                    }
-                }
-                if edge {
-                    border.push(p);
-                }
-            }
-        }
-        let sp = Spiral::get();
-        for p in border {
-            for e in &sp.entries[sp.first(2)..=sp.last(6)] {
-                let q = p.offset(e.dx as i32, e.dy as i32);
-                if w.inside(q) {
-                    let j = w.idx(q);
-                    s[j] = s[j].min(e.ring);
-                }
-            }
-        }
-        self.stat = s;
+        let seen = std::array::from_fn(|owner| self.sees_for_us(g, owner as u8));
+        follow_land(&mut self.stat, &mut self.made_from, &g.world, seen);
     }
 
     /// Lower D around every revealing entity of id slice `slice`.
@@ -200,11 +245,14 @@ impl Fog {
             if !e.alive || e.id as u32 % 32 != slice {
                 continue;
             }
-            // a dark temple / fortress is visible to everyone
+            // The Dark Tribe has no land: whoever plays it sees its temple by this. Others see
+            // one only while it strikes them (`Game::show_temple`).
             if matches!(&e.kind, Kind::Building(b) if b.site.is_none()
                 && crate::dark::is_dark_temple(e.tribe, b.btype))
             {
-                spots.push((e.pos, 25));
+                if e.owner == self.player {
+                    spots.push((e.pos, crate::dark::TEMPLE_SEEN));
+                }
                 continue;
             }
             if !self.sees_for_us(g, e.owner) {
@@ -306,19 +354,17 @@ impl Fog {
             let band = (ph - 32) as i32;
             let rows = (self.h + 7) / 8;
             let (y0, y1) = (band * rows, ((band + 1) * rows).min(self.h));
-            for y in y0..y1 {
-                for x in 0..self.w {
-                    let i = (y * self.w + x) as usize;
-                    let prev = self.shown[i];
-                    let d = self.dynamic[i];
-                    let new = if prev < 7 { d.min(prev.max(3)) } else { d };
-                    self.previous[i] = prev;
-                    if new != prev {
-                        self.shown[i] = new;
-                        self.version += 1;
-                    }
-                }
+            // (without a branch, so that many cells are done at once)
+            let cells = (y0.min(y1) * self.w) as usize..(y1 * self.w) as usize;
+            let now = self.shown[cells.clone()].iter_mut().zip(&mut self.previous[cells.clone()]).zip(&self.dynamic[cells]);
+            let mut changed = 0;
+            for ((shown, previous), &d) in now {
+                let prev = *shown;
+                let new = if prev < 7 { d.min(prev.max(3)) } else { d };
+                (*previous, *shown) = (prev, new);
+                changed += u64::from(new != prev);
             }
+            self.version += changed;
         }
         if ph == 39 && self.rwm {
             self.rwm_cycles += 1;
@@ -364,5 +410,57 @@ impl Fog {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::tests::world;
+
+    /// The static layer by its rule, cell by cell.
+    fn by_rule(w: &World, seen: &[bool; 256]) -> Vec<u8> {
+        let ours: Vec<bool> = w.owner.iter().map(|o| seen[usize::from(*o)]).collect();
+        let mut all: Vec<u8> = ours.iter().map(|o| if *o { 0 } else { 7 }).collect();
+        for p in (0..w.cells()).filter(|i| ours[*i]).map(|i| w.pos(i)) {
+            let beside: Vec<usize> = DIRS.iter().map(|&(dx, dy)| p.offset(dx, dy)).filter(|q| w.inside(*q)).map(|q| w.idx(q)).filter(|i| !ours[*i]).collect();
+            beside.iter().for_each(|i| all[*i] = all[*i].min(1));
+            let sp = Spiral::get();
+            for e in sp.up_to(6).iter().filter(|e| !beside.is_empty() && e.ring >= 2) {
+                let q = p.offset(e.dx.into(), e.dy.into());
+                if w.inside(q) {
+                    all[w.idx(q)] = all[w.idx(q)].min(e.ring);
+                }
+            }
+        }
+        all
+    }
+
+    /// Whatever changes on the land, the layer is as if it had been made anew.
+    #[test]
+    fn what_is_seen_follows_the_land() {
+        let rows = ROWS as i32;
+        for edge in [Edge::End, Edge::Wrap { shift: 20 }] {
+            let mut w = world(40, 3 * rows - 10, edge);
+            let mut seen = [false; 256];
+            (seen[1], seen[3]) = (true, true);
+            let (mut stat, mut made_from) = (Vec::new(), None);
+            // land in the corner, over the border between two parts, near one, that of others, and lost again
+            let blobs = [(Pos::new(0, 0), 5, 1), (Pos::new(20, rows - 1), 4, 1), (Pos::new(30, 2 * rows + 6), 0, 3), (Pos::new(22, rows), 3, 2), (Pos::new(39, 3 * rows - 11), 2, 1), (Pos::new(20, rows - 3), 2, 0)];
+            for (at, radius, owner) in blobs {
+                for i in 0..w.cells() {
+                    if w.pos(i).dist(at) <= radius {
+                        w.owner[i] = owner;
+                    }
+                }
+                follow_land(&mut stat, &mut made_from, &w, seen);
+                assert!(stat == by_rule(&w, &seen), "{edge:?} {at:?}");
+            }
+            // an alliance ends
+            seen[3] = false;
+            follow_land(&mut stat, &mut made_from, &w, seen);
+            assert!(stat == by_rule(&w, &seen));
+            assert!(stat.contains(&0) && stat.contains(&6) && stat.contains(&7));
+        }
     }
 }

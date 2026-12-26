@@ -3,6 +3,7 @@
 //! keyboard prints on them.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Key {
@@ -235,9 +236,97 @@ impl Labels {
             // "ß" has no single capital letter
             Some(c) if c.to_uppercase().count() == 1 => c.to_uppercase().collect(),
             Some(c) => c.to_string(),
-            None => key.us_label().to_string(),
+            None => printed(key).to_string(),
         }
     }
+}
+
+/// What stands on the keys that type nothing where it is not what stands on a US keyboard.
+/// (Russian and Chinese keyboards have the English words.)
+static CAPS: [(&str, &[(Key, &str)]); 3] = [
+    (
+        "de",
+        &[
+            (Key::Backspace, "Rück"),
+            (Key::Insert, "Einfg"),
+            (Key::Delete, "Entf"),
+            (Key::Home, "Pos1"),
+            (Key::End, "Ende"),
+            (Key::PageUp, "Bild ↑"),
+            (Key::PageDown, "Bild ↓"),
+            (Key::ShiftLeft, "Umschalt"),
+            (Key::ShiftRight, "Umschalt rechts"),
+            (Key::ControlLeft, "Strg"),
+            (Key::ControlRight, "Strg rechts"),
+            (Key::AltRight, "Alt Gr"),
+            (Key::CapsLock, "Feststell"),
+            (Key::ScrollLock, "Rollen"),
+            (Key::PrintScreen, "Druck"),
+            (Key::ContextMenu, "Menü"),
+            (Key::NumpadDecimal, "Num ,"),
+        ],
+    ),
+    (
+        "fr",
+        &[
+            (Key::Escape, "Échap"),
+            (Key::Backspace, "Retour"),
+            (Key::Insert, "Inser"),
+            (Key::Delete, "Suppr"),
+            (Key::Home, "Début"),
+            (Key::End, "Fin"),
+            (Key::PageUp, "Page ↑"),
+            (Key::PageDown, "Page ↓"),
+            (Key::ShiftLeft, "Maj"),
+            (Key::ShiftRight, "Maj droite"),
+            (Key::ControlRight, "Ctrl droite"),
+            (Key::AltRight, "Alt Gr"),
+            (Key::CapsLock, "Verr Maj"),
+            (Key::NumLock, "Verr Num"),
+            (Key::ScrollLock, "Arrêt défil"),
+            (Key::PrintScreen, "Impr écran"),
+            (Key::NumpadEnter, "Num Entrée"),
+        ],
+    ),
+    (
+        "es",
+        &[
+            (Key::Backspace, "Retroceso"),
+            (Key::Delete, "Supr"),
+            (Key::Home, "Inicio"),
+            (Key::End, "Fin"),
+            (Key::PageUp, "Re Pág"),
+            (Key::PageDown, "Av Pág"),
+            (Key::ShiftLeft, "Mayús"),
+            (Key::ShiftRight, "Mayús derecha"),
+            (Key::ControlRight, "Ctrl derecha"),
+            (Key::AltRight, "Alt Gr"),
+            (Key::CapsLock, "Bloq Mayús"),
+            (Key::NumLock, "Bloq Num"),
+            (Key::ScrollLock, "Bloq Despl"),
+            (Key::PrintScreen, "Impr Pant"),
+            (Key::Pause, "Pausa"),
+            (Key::NumpadEnter, "Num Intro"),
+        ],
+    ),
+];
+
+/// Place in [`CAPS`]; none of them: the English words.
+static SPOKEN: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// The language of the player, from which one can tell what their keyboard says: the systems do not
+/// tell this either. An unknown one has the English words.
+pub fn speak(language: &str) {
+    SPOKEN.store(CAPS.iter().position(|c| c.0 == language).unwrap_or(usize::MAX), Ordering::Relaxed);
+}
+
+fn printed(key: Key) -> &'static str {
+    printed_in(SPOKEN.load(Ordering::Relaxed), key)
+}
+
+fn printed_in(language: usize, key: Key) -> &'static str {
+    let of = |all: &'static [(Key, &'static str)]| all.iter().find(|c| c.0 == key).map(|c| c.1);
+    CAPS.get(language).and_then(|c| of(c.1)).unwrap_or(key.us_label())
 }
 
 #[cfg(test)]
@@ -264,5 +353,21 @@ mod tests {
         assert_eq!(l.label(Key::KeyZ), "Y");
         assert_eq!(l.label(Key::Minus), "ß");
         assert_eq!(l.label(Key::Numpad1), "Num 1");
+    }
+
+    /// Every word can be written on a key, and no two keys of a language have the same one.
+    #[test]
+    fn keys_have_the_words_of_their_language() {
+        for (n, (language, caps)) in CAPS.iter().enumerate() {
+            let mut all: Vec<&str> = KEYS.iter().map(|k| printed_in(n, k.0)).collect();
+            assert!(all.iter().all(|word| crate::draw::has_letters(word)), "{language}: {all:?}");
+            assert!(caps.iter().all(|c| c.0.us_char().is_none() && c.1 != c.0.us_label()), "{language}");
+            all.sort();
+            all.dedup();
+            assert_eq!(all.len(), KEYS.len(), "{language}");
+        }
+        assert_eq!(printed_in(0, Key::PageUp), "Bild ↑");
+        assert_eq!(printed_in(0, Key::NumpadDivide), "Num /");
+        assert_eq!(printed_in(usize::MAX, Key::PageUp), "PgUp");
     }
 }

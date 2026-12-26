@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The first start: whose interface somebody wants, on plates with a head
-//! each, what the program may do below them, what the answer means beside them.
+//! A question with a few answers, as whether the games shall be copied into one folder: the answers
+//! on plates with a head each, switches below them, what the chosen one means beside them.
 
 use super::{usual::*, *};
 

@@ -8,7 +8,6 @@ use crate::{
     item::Act,
     ui::Ui,
     window::{Topic, Window},
-    windows::post,
     words::Word,
 };
 
@@ -79,12 +78,4 @@ pub fn told(ui: &Ui, game: &dyn Game) -> (String, Vec<Told>) {
 /// Where the window in front lies, in the interface's own pixels; nothing there: none is open.
 pub fn front(ui: &Ui, game: &dyn Game) -> Rect {
     ui.shown(game).pop().map_or(Rect::default(), |s| s.at)
-}
-
-/// The messages in words with their time in seconds, the oldest first.
-pub fn letters(ui: &Ui, game: &dyn Game) -> Vec<(u32, String)> {
-    let cx = ui.ctx(game);
-    let mut all = game.messages();
-    all.sort_by_key(|m| (m.time, m.id));
-    all.iter().map(|m| (m.time, post::words_of(&cx, &m.news).trim().replace('\n', " "))).collect()
 }

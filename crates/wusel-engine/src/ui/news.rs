@@ -109,6 +109,16 @@ pub struct Said {
     pub text: String,
 }
 
+/// A line that is new here.
+pub struct Heard {
+    pub who: String,
+    /// Which player that is, from 1.
+    pub by: Option<u8>,
+    pub text: String,
+    /// Somebody at this screen has said it.
+    pub ours: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Tab {
     #[default]
@@ -258,11 +268,14 @@ impl Default for News {
 }
 
 impl News {
-    fn say(&mut self, line: Said) {
-        self.chat.push(line);
-        if self.chat.len() <= self.staged + self.before {
+    fn hear(&mut self, tick: u32, Heard { who, by, text, ours }: Heard) {
+        self.chat.push(Said { tick, who, by, text });
+        let known = self.chat.len() <= self.staged + self.before;
+        if known || ours {
+            // (whoever answers has read what was there)
             self.read = self.chat.len();
-        } else {
+        }
+        if !known {
             self.talk = Some(Instant::now());
         }
     }
@@ -465,15 +478,14 @@ impl Ui {
         self.news.before = lines;
     }
 
-    /// What people have said (there are `all` lines, `new` are those not known yet: who, which
-    /// player that is, what) and who writes now. `chat`: that is possible, and whom it is for if
-    /// there is a choice.
-    pub fn hear(&mut self, all: usize, new: Vec<(String, Option<u8>, String)>, typing: Option<&str>, chat: Option<Option<String>>) {
+    /// What people have said (there are `all` lines, `new` are those not known yet) and who writes
+    /// now. `chat`: that is possible, and whom it is for if there is a choice.
+    pub fn hear(&mut self, all: usize, new: Vec<Heard>, typing: Option<&str>, chat: Option<Option<String>>) {
         let tick = self.script.tick;
         let news = &mut self.news;
         news.chat.truncate(news.staged + all);
         news.cleared = news.cleared.min(news.chat.len());
-        new.into_iter().for_each(|(who, by, text)| news.say(Said { tick, who, by, text }));
+        new.into_iter().for_each(|line| news.hear(tick, line));
         if typing.is_some() && news.typing.is_none() {
             news.back = 0;
             if news.tab == Tab::Notes {
@@ -556,7 +568,7 @@ impl Ui {
 
     /// How many messages wait for somebody.
     pub(super) fn waiting(&self) -> usize {
-        self.script.messages.iter().filter(|m| !m.hidden && !m.done).count()
+        self.script.messages.iter().filter(|m| !m.hidden && !m.done && !m.passing).count()
     }
 
     /// The box gets this size, now and in the next match.
@@ -992,12 +1004,29 @@ mod tests {
     #[test]
     fn talk_of_the_lobby_is_known() {
         let mut news = News { before: 2, ..News::default() };
-        let line = |text: &str| Said { tick: 0, who: "Anna".into(), by: Some(2), text: text.into() };
-        news.say(line("hello"));
-        news.say(line("ready?"));
-        assert_eq!((news.chat.len(), news.read, news.talk), (2, 2, None));
-        news.say(line("good luck"));
-        assert_eq!((news.chat.len(), news.read, news.talk.is_some()), (3, 2, true));
+        let mut hear = |ours: bool, text: &str| {
+            news.hear(0, Heard { who: "Anna".into(), by: Some(2), text: text.into(), ours });
+            (news.chat.len(), news.read, news.talk.is_some())
+        };
+        assert_eq!(hear(false, "hello"), (1, 1, false));
+        assert_eq!(hear(false, "ready?"), (2, 2, false));
+        assert_eq!(hear(false, "good luck"), (3, 2, true));
+        assert_eq!(hear(true, "you, too"), (4, 4, true), "nobody has to be told what they have said");
+        assert_eq!(hear(false, "thanks"), (5, 4, true));
+    }
+
+    /// What was only told is there to be read, but the number beside the sign does not count it.
+    #[test]
+    fn a_saved_match_waits_for_nobody() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
+        ui.push_done("saved".into());
+        ui.push_state("the look has changed".into());
+        assert_eq!((ui.script.messages.len(), ui.waiting()), (2, 0));
+        ui.push_forced("not saved".into());
+        ui.push_message("somebody is gone".into(), None, false);
+        assert_eq!((ui.script.messages.len(), ui.waiting()), (4, 2));
     }
 
     #[test]

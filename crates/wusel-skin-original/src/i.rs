@@ -34,8 +34,6 @@ const HIGH: f32 = 240.0;
 const ROCK: (u32, u32) = (320, 200);
 /// Of the picture with its name.
 const NAME: (f32, f32) = (320.0, 40.0);
-/// How far below its name the way to another game begins.
-const LINE: f32 = 16.0;
 /// The side of a party in its frame.
 const PARTY: f32 = 80.0;
 /// Who is in them.
@@ -396,13 +394,12 @@ fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
     b.piece("i.name", from, top, nw, nh);
     if let Some(i) = s.switch {
         // (its letters are the middle of that picture)
-        // (below its small line, which can be read then)
-        let name = (b.x + (from + 38.0 * k) * z, b.y + top * z, 244.0 * k * z, nh * z + LINE);
+        let name = (b.x + (from + 38.0 * k) * z, b.y + top * z, 244.0 * k * z, nh * z);
         b.stage.switch(i, Some(name), room, theme);
     }
 
     let edge = (8.0 * z).min(room.w * 0.04);
-    let under = b.y + (top + nh) * z + if b.low { 6.0 } else { 20.0 } + s.switch.map_or(0.0, |_| board::SWITCH_BELOW + LINE);
+    let under = b.y + (top + nh) * z + if b.low { 6.0 } else { 20.0 } + s.switch.map_or(0.0, |_| board::SWITCH_BELOW);
     let foot = if s.news.is_some() || s.party.is_some() { 34.0 } else { 0.0 } + if b.low { 8.0 } else { 16.0 };
     let whole = room.w - 2.0 * edge;
     // the small entries are words below the signs

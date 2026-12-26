@@ -173,6 +173,8 @@ pub enum Sign {
     Laurel,
     /// Still being tried out: a flask.
     Trial,
+    /// Something to watch: a strip of film.
+    Film,
     /// How numbers went: two curves over their axes.
     Curves,
     /// Somebody is ready, or not yet: a green field with a tick, a red one with a cross.
@@ -196,11 +198,12 @@ impl Sign {
 }
 
 /// With their names in a skin (`sign.check`).
-pub const SIGNS: [(Sign, &str); 64] = [
+pub const SIGNS: [(Sign, &str); 65] = [
     (Sign::Ready, "ready"),
     (Sign::Unready, "unready"),
     (Sign::Curves, "curves"),
     (Sign::Trial, "trial"),
+    (Sign::Film, "film"),
     (Sign::Laurel, "laurel"),
     (Sign::Ask, "ask"),
     (Sign::Heart, "heart"),
@@ -284,6 +287,8 @@ pub enum Fit {
     /// Cut off what is too much.
     Cover,
     Whole,
+    /// The same without the empty corners around the land of a slanted map.
+    Land,
 }
 
 /// A window on thousands of rows. Rows and cards are made when they come
@@ -675,6 +680,9 @@ pub struct Node {
     /// A text of which only the beginning is told if not all of it fits: whole sentences, where
     /// there is room for one. All of it can be read elsewhere.
     pub begun: bool,
+    /// Of a [`scroll`]: it begins at its lower end and stays there while something comes, unless somebody
+    /// moves away from it.
+    pub ends: bool,
     /// As wide and high as a finger at least, where there are fingers: also the place of a button that
     /// is not there now, so that nothing moves when it comes. A control in a row with it is as wide as
     /// both.
@@ -705,6 +713,11 @@ pub struct Node {
     pub hint_over: bool,
     /// Of a text with a number of lines: never narrower than these lines need.
     pub roomy: bool,
+    /// Of a text with a number of lines: always as high as all of them.
+    pub steady: bool,
+    /// The names over the columns of the list below: as far in as the rows of that list, beside whose bar
+    /// (and first letters, if this is true) nothing stands.
+    pub heads: Option<bool>,
     /// Of a picture: only this rectangle, 0 to 1.
     pub part: Option<Rect>,
     /// Of a picture: others of the same size for the states of the button it
@@ -786,6 +799,7 @@ impl Node {
             whole: false,
             fine: 0.0,
             begun: false,
+            ends: false,
             thumb: false,
             brief: false,
             tight: false,
@@ -798,6 +812,8 @@ impl Node {
             bleed: false,
             hint_over: false,
             roomy: false,
+            steady: false,
+            heads: None,
             part: None,
             stages: [Id::NONE; 3],
             marks: MARKS.with(Rc::clone),
@@ -1027,6 +1043,13 @@ impl Node {
         self
     }
 
+    /// A window that begins at its lower end, such as one on a chat, see [`Node::ends`].
+    #[inline]
+    pub fn at_end(mut self) -> Node {
+        self.ends = true;
+        self
+    }
+
     /// As large as a finger at least, whatever its width says, see [`Node::thumb`].
     #[inline]
     pub fn thumb(mut self) -> Node {
@@ -1068,6 +1091,19 @@ impl Node {
 
     pub fn roomy(mut self) -> Node {
         self.roomy = true;
+        self
+    }
+
+    pub fn steady(mut self) -> Node {
+        self.steady = true;
+        self
+    }
+
+    /// Of a picture.
+    pub fn fitted(mut self, how: Fit) -> Node {
+        if let Kind::Picture { fit, .. } = &mut self.kind {
+            *fit = how;
+        }
         self
     }
 
@@ -1371,10 +1407,10 @@ pub fn carousel(id: impl Into<Id>, stops: Vec<Stop>, at: usize) -> Node {
 }
 
 pub fn table(id: impl Into<Id>, columns: Vec<Column>, body: Vec<Node>) -> Node {
-    // (where the first column stands above the others, these can be narrower than their titles)
-    let lines = if columns.first().is_some_and(|c| c.above) { 2 } else { 1 };
+    // (where the first column stands above the others, their titles may take two lines)
+    let above = columns.first().is_some_and(|c| c.above);
     let titles = columns.iter().map(|c| {
-        let mut n = note(&c.title).lines(lines);
+        let mut n = if above { note(&c.title).lines(2).roomy() } else { note(&c.title) };
         if let Kind::Text(t) = &mut n.kind {
             t.align = c.align;
         }

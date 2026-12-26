@@ -648,7 +648,7 @@ the layer's own texts are in `warpzone/i18n/`, and Warpzone's *rules numbers* ar
 ## The macOS build
 
 GitHub gives this project no macOS machines, so `.github/scripts/build-macos.sh
-<version>` makes the package on Linux, in the release and on every branch (`ci.yml`;
+<version>` makes the package on Linux, in the release and in every CI (`everything.yml`;
 the package of a branch is kept there for a week). Apple's SDK must not be used on other
 machines: never download it, copy from it or add parts of it. Instead:
 
@@ -705,8 +705,11 @@ while building it again costs as much as all its other questions together.
   machines, the network, stored layouts and numbers, nothing of the originals in our drawings.
 - **On GitHub** a commit is built once (`programs.yml`), optimized but with checks for overflows
   and `debug_assert`, and all tests run from that on one machine (a second one saves less than it
-  waits for its turn). `ci.yml` takes the answer over if the same commit has been through it on a
-  working branch (`wip/…`). A test that is slow without optimization asks
+  waits for its turn). What one commit has been through is not done again and not shown twice:
+  `ci.yml` asks first (`known.sh`), and takes the answer of `programs.yml` on a working branch
+  (`wip/…`), good or bad, and the packages of `candidate.yml`. A mistake found there is red at the
+  commit; if it was GitHub's and not ours, repeat that job there. A working branch that does not
+  compile is not built to the end (a line `KEEP=1` in its last commit's message: it is). A test that is slow without optimization asks
   `cfg!(debug_assertions) && option_env!("WUSEL_OPTIMISED").is_none()`.
 - **One program per crate.** The files in `tests/` are modules of `tests/all.rs`: a new file needs a
   line there (`test-files.sh` says so if it is forgotten), and helpers are used as `crate::common`.
@@ -761,10 +764,13 @@ translation anew, because it is found by that text.
 ### A release that is ready before its tests are
 
 The packages of all platforms take about 20 minutes to build. So push a commit that is to go out
-next to the branch `candidate` as well, as soon as its tests begin: the workflow `Release` builds
-everything there and publishes nothing. When the same commit comes to `main`, the job `ready` finds
+next to the branch `candidate` as well, as soon as its tests begin: the workflow `Candidate` builds
+everything (`packages.yml`) and publishes nothing. When the same commit comes to `main`, `Release` finds
 these packages (`.github/scripts/candidate.sh`; if they are not finished yet, it waits for them), and
 the release is out three minutes later. If anything is different (another commit, a package that was
 not built, another release in between, so that the notes inside the programs are not right any more),
 everything is built on `main` as if there had been no candidate. Have the translations of the notes
 in the commit before: they are inside the programs, too.
+
+A push to `main` that only changes texts for people (`README.md`, this file, the words of the notes)
+is no release: they go along with the next one.

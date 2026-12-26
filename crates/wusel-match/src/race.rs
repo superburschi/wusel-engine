@@ -311,15 +311,13 @@ impl Match {
         let mut owned = vec![0u32; usize::from(self.players())];
         let mut land = 0;
         let of_s4 = |g: &Game, owned: &mut Vec<u32>, land: &mut u32| {
-            for (&owner, &ground) in g.world.owner.iter().zip(&g.world.ground) {
-                if wusel_game::world::ground::is_water(ground) {
-                    continue;
-                }
-                *land += 1;
-                if let Some(n) = owned.get_mut(usize::from(owner).wrapping_sub(1)) {
-                    *n += 1;
-                }
-            }
+            let w = &g.world;
+            let counted = w.count(|n, dry: &mut [u64; 256]| {
+                let cells = w.owner.part(n).iter().zip(w.ground.part(n));
+                cells.for_each(|(&owner, &ground)| dry[usize::from(owner)] += u64::from(!wusel_game::world::ground::is_water(ground)));
+            });
+            *land += counted.iter().sum::<u64>() as u32;
+            owned.iter_mut().zip(&counted[1..]).for_each(|(n, own)| *n += *own as u32);
         };
         match &self.part {
             Part::S4(g) => of_s4(g, &mut owned, &mut land),

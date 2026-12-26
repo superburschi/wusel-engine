@@ -39,6 +39,9 @@ impl Menu {
         if let Some(g) = self.world.only {
             return self.start_of(g);
         }
+        if self.wants_plain() {
+            return self.start_plain();
+        }
         let (w, can) = (&self.world, &self.world.can);
         let mut main = Vec::new();
         if let Some(last) = &w.last {
@@ -53,6 +56,7 @@ impl Menu {
         }
         main.push(self.button("campaigns", "campaigns", Some(Sign::Flag), Rank::Main));
         main.push(self.button("free", "free", Some(Sign::Globe), Rank::Main));
+        main.extend(self.test_match(Rank::Main));
         if can.ranked {
             main.push(self.button("ranked", "ranked", Some(Sign::Star), Rank::Main));
         }
@@ -101,6 +105,12 @@ impl Menu {
             .hint(Action::Confirm, &self.t("hint-choose"))
     }
 
+    /// For whoever looks for mistakes: computer players against each other, at once.
+    pub(crate) fn test_match(&self, rank: Rank) -> Option<Item> {
+        let there = self.world.can.test_match && self.ground_for_tests().is_some();
+        there.then(|| self.button("test-match", "test-match", Some(Sign::Computer), rank))
+    }
+
     /// A new version came while somebody was here, or this one is new. (One that was there at the start
     /// comes by itself the next time, and nobody has to do anything about it.)
     pub(crate) fn start_news(&self) -> Option<Item> {
@@ -117,14 +127,14 @@ impl Menu {
             Update::Closed(v) => self.tw("news-there", &[("version", v)]),
             // (once for each version)
             Update::Full(v, _) if w.update_came => self.tw("news-there", &[("version", v)]),
-            _ if w.news.iter().any(|n| n.new) => self.tw("news-new", &[("version", &w.version)]),
+            _ if w.is_unread() => self.tw("news-unread", &[("version", &w.version)]),
             _ => return None,
         };
         Some(named(self.small("news", "news", Some(Sign::Star)), &text))
     }
 
     /// The ways that are not needed for playing.
-    fn seldom(&self) -> Vec<Item> {
+    pub(super) fn seldom(&self) -> Vec<Item> {
         let (w, can) = (&self.world, &self.world.can);
         let way = |name: &str, sign| self.button(name, name, Some(sign), Rank::Normal);
         let mut all = vec![way("replays", Sign::Play)];
@@ -190,6 +200,7 @@ impl Menu {
             }
             "tutorial" => self.open_lessons(ui),
             "quit" => self.back(ui),
+            "test-match" => self.open_test_match(ui),
             "campaigns" => self.open_campaigns(ui),
             "single" => self.open_single(ui, e.seat, true),
             "generator" => self.open_random(ui),

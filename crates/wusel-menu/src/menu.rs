@@ -102,10 +102,17 @@ pub trait Insert {
 /// The quiet line at the end of a list that would be longer: there is more that is still being
 /// tried out.
 pub(crate) const EXPERIMENTS: &str = "experiments";
-/// The one at the end of a list of tribes: those of the other games, too.
+/// The one below the tribes of the match's own game: those of the other games, too, or not.
 pub(crate) const FOREIGN: &str = "foreign";
+/// The one that unfolds the tribes that only have other pictures.
+pub(crate) const PICTURES: &str = "tribes-pictures";
 /// The question that tells what is new: its text has headings.
 pub(crate) const TOLD: &str = "told";
+
+/// A choice between more than these opens a list of them when its name is pressed.
+const FEW: usize = 4;
+/// The question that tells what did not work.
+const WRONG: &str = "wrong";
 
 /// The id of a button that opens a slot as a sheet over the page, for skins
 /// that have no room for it. `*`: everything but `list`, `main`, `people`,
@@ -174,6 +181,8 @@ pub(crate) enum Then {
     Nothing,
     /// The last answer is "yes": do this.
     Do(Vec<Out>),
+    /// Whether there shall be an icon on the desktop: "no" is an answer, too.
+    Desktop,
     /// Back from the page `free`: the first answer keeps the place in the room.
     Leave,
     /// Take the program off the computer: with everything of the player's, or without it.
@@ -216,6 +225,8 @@ pub(crate) enum Then {
     Away,
     /// They have read what is new.
     Read,
+    /// They have read what did not work: this, which they can copy or report.
+    Wrong(String),
     /// The version that is there, now.
     Update,
     /// Only tried so far: away, or onto this computer.
@@ -485,7 +496,7 @@ impl Menu {
     pub(crate) fn back(&mut self, ui: &mut Ui) {
         match self.page() {
             // these are left with their buttons, or by the client
-            "loading" if self.world.loading.can_stop => return self.out(Out::StopLoading),
+            "loading" if self.world.loading.can_stop => return self.stop_loading(ui),
             "loading" | "welcome" => return,
             "start" if self.at.single => return self.open_single(ui, 0, false),
             // (out of the savegames of one map to those of all)
@@ -554,6 +565,11 @@ impl Menu {
     /// The page as it is given to the skin, for tests of skins.
     pub fn shown(&self) -> Page {
         self.build(self.page())
+    }
+
+    /// What lies on top of it, if anything does.
+    pub fn on_top(&self) -> Option<Page> {
+        self.sheets.last().and_then(|s| self.sheet(s))
     }
 
     fn build(&self, kind: &str) -> Page {
@@ -637,8 +653,33 @@ impl Menu {
             "my-starts" => "topic",
             _ => kind,
         };
+        let p = self.with_lists(p);
         let p = Page { id: id(kind), kind: looks.into(), first, folk: self.folk().into(), folks: self.folks(), ..p };
         if self.stack.len() > 1 && !PASSING.contains(&kind) { p.back(&self.t("back")) } else { p }
+    }
+
+    /// Whoever has many to choose between presses the name and sees all of them; the arrows stay. (What
+    /// opens something of its own already, or is not ours, stays as it is.)
+    fn with_lists(&self, mut p: Page) -> Page {
+        let long = |of: Id, n: usize| n > FEW && !self.name_of(of).is_empty();
+        let mut found = Vec::new();
+        for x in &p.parts {
+            match &x.body {
+                Body::Pick(k) if !k.tabs && long(k.id, k.names.len()) => found.push(k.id),
+                Body::Options(all) => found.extend(all.iter().filter(|e| matches!(&e.value, Value::Choice { names, .. } if long(e.id, names.len()))).map(|e| e.id)),
+                _ => {}
+            }
+        }
+        found.retain(|i| !p.opens.contains(i));
+        p.opens.extend(&found);
+        p.lists.extend(found);
+        p
+    }
+
+    /// The pages somebody can press something on, the uppermost first, without the lists of names over them.
+    pub(crate) fn below_lists(&self) -> impl Iterator<Item = Page> {
+        let over = self.sheets.iter().rev().filter(|s| !matches!(s.over, Over::Choose(..))).filter_map(|s| self.sheet(s));
+        over.chain(std::iter::once_with(move || self.shown()))
     }
 
     /// The tribe of the first at this screen, chosen now or played last.
@@ -669,6 +710,12 @@ impl Menu {
             Over::ReportLook(_) => id("report-look"),
             Over::Ask(..) => id("message"),
         };
+        // (a list of tribes opens as short as it can be)
+        match &over {
+            Over::Seat(n) => _ = self.at.free.pictures.remove(n),
+            Over::Choose(cell, _) => _ = cell.strip_prefix("tribe:").and_then(|n| n.parse().ok()).and_then(|n: u8| self.at.free.pictures.remove(&n)),
+            _ => {}
+        }
         let sheet = Sheet { id: name, seat, over };
         let Some(page) = self.sheet(&sheet) else { return };
         self.sheets.retain(|s| s.id != name);
@@ -693,6 +740,8 @@ impl Menu {
             Over::Ask(q, _) => self.message(q),
             Over::House(of) => self.house_sheet(of)?,
             Over::Behind(slot) if slot == "filters" => self.filter_sheet(),
+            Over::Behind(slot) if slot == "map-rest" => self.map_rest_sheet()?,
+            Over::Behind(slot) if slot == "plan-rest" => self.plan_rest_sheet()?,
             Over::Behind(slot) if slot == "several" => self.several_sheet()?,
             Over::Behind(slot) if slot.starts_with("value:") => self.value_sheet(&slot[6..])?,
             Over::Behind(slot) => {
@@ -712,11 +761,13 @@ impl Menu {
                     "rules" if self.page() == "free" => self.t("rules-word").into(),
                     _ => all.title,
                 };
-                Page { parts, opens: all.opens, codes: all.codes, ..Page::new("behind", "behind", &title) }
+                Page { parts, opens: all.opens, lists: all.lists, codes: all.codes, ..Page::new("behind", "behind", &title) }
             }
         };
+        p = self.with_lists(p);
         p.id = s.id;
-        Some(p.back(&self.t("close")))
+        // (a question is left by its first answer: a button beside it that does the same only makes one wonder)
+        Some(if matches!(s.over, Over::Ask(..)) { p } else { p.back(&self.t("close")) })
     }
 
     /// Ask people something. One question at a time: a new one takes the
@@ -756,10 +807,10 @@ impl Menu {
         }
     }
 
-    /// Something did not work.
+    /// Something did not work: what, and what one can do about it.
     pub fn error(&mut self, ui: &mut Ui, text: &str) {
-        let q = Question { text: text.into(), ..self.question("error", "", &["ok"]) };
-        self.over(ui, None, Place::Center, Over::Ask(q, Then::Nothing));
+        let q = Question { id: WRONG.into(), text: format!("{text}\n\n{}", self.t("error-do")), ..self.question("error", "", &["ok", "error-copy", "help-report"]) };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Wrong(text.into())));
     }
 
     /// Texts by key; an empty key is no text.
@@ -799,6 +850,16 @@ impl Menu {
                     i.0 = t.chars().take(i.2).collect();
                     return self.show(ui);
                 }
+                if let (What::Press, Then::Wrong(text), "answer:1") = (&e.what, &*then, name) {
+                    // (it stays there: they may want to read it once more)
+                    let text = text.clone();
+                    return self.copy(ui, text);
+                }
+                // (only its own button says that it has been read)
+                if closes && *then == Then::Read {
+                    self.close(ui, sheet);
+                    return self.refresh(ui);
+                }
                 let answer = if closes { Some(0) } else { name.strip_prefix("answer:").and_then(|n| n.parse().ok()) };
                 if let (Some(a), true) = (answer, closes || e.what == What::Press) {
                     let (q, then) = (q.clone(), then.clone());
@@ -825,6 +886,9 @@ impl Menu {
                 if let (What::Press, Some(n)) = (&e.what, name.strip_prefix("choice:").and_then(|n| n.parse().ok())) {
                     self.close(ui, sheet);
                     self.chosen(ui, &cell, seat, n);
+                    self.refresh(ui);
+                } else if let (What::Press, PICTURES, Some(place)) = (&e.what, name, cell.strip_prefix("tribe:").and_then(|n| n.parse().ok())) {
+                    self.fold_pictures(place);
                     self.refresh(ui);
                 }
             }
@@ -899,9 +963,13 @@ impl Menu {
             return self.ask_experiments(ui, e.page);
         }
         if &*name == FOREIGN && e.what == What::Press {
-            // (the list stays open, and is longer now)
-            self.set_option(ui, "guests", 1);
+            // (the list stays open, and is longer or shorter now)
+            let on = self.switched("guests") == Some(true);
+            self.set_option(ui, "guests", (!on).into());
             return self.refresh(ui);
+        }
+        if e.what == What::Press && self.below_lists().any(|p| p.id == e.page && p.lists.contains(&e.id)) {
+            return self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.clone(), e.seat));
         }
         if let Some(n) = self.sheets.iter().position(|s| s.id == e.page) {
             return self.sheet_event(ui, n, e, &name);
@@ -1124,6 +1192,17 @@ impl Menu {
     /// The button of a page: "extra" presses it from everywhere.
     pub(crate) fn main(&self, name: &str, key: &str, sign: Option<Sign>) -> Item {
         Item { key: Some(Action::Extra), ..self.button(name, key, sign, Rank::Main) }
+    }
+
+    /// The button for what is chosen in a list. Its help says what that is: a name on it would make it
+    /// higher for one than for another, and everything beside the list would move.
+    pub(crate) fn main_for(&self, name: &str, key: &str, sign: Option<Sign>, of: &str) -> Item {
+        Item { help: of.into(), ..self.main(name, key, sign) }
+    }
+
+    /// A button that keeps its place where there is nothing for it to do with what is chosen.
+    pub(crate) fn small_if(&self, can: bool, name: &str, key: &str, sign: Option<Sign>) -> Item {
+        Item { locked: !can, ..self.small(name, key, sign) }
     }
 
     pub(crate) fn small(&self, name: &str, key: &str, sign: Option<Sign>) -> Item {

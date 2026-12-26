@@ -219,7 +219,7 @@ impl App {
             };
             let ready = if n % 3 != 1 { Cell::Sign(Sign::Check) } else { Cell::Note("–".into()) };
             let cells = if taken { vec![place, name, device, tribe, team, ready] } else { vec![place, name, device, Cell::Empty, Cell::Empty, Cell::Empty] };
-            Person { id: id("place").at(n), seat: (n < 12).then_some(n), who: Who::Here, cells }
+            Person { id: id("place").at(n), seat: (n < 12).then_some(n), who: Who::Here, cells, under: None }
         });
         let start = Item { sign: Some(Sign::Flag), hold: 0.8, help: w.get("hold-help").into(), rank: Rank::Main, key: Some(Action::Extra), ..Item::new("begin", w.get("start")) };
         Page::new("people", "people", w.get("free"))
@@ -256,7 +256,7 @@ impl App {
             let low = room.h < 900.0;
             let stops = node::carousel("stops", stops.clone(), at).height(Len::Units(if low { 250.0 } else { 320.0 }));
             let right = vec![places.fill(), node::progress(0.4).wide(), stops];
-            let list = item_lines(&list);
+            let list = item_lines(&list, 0.0);
             if room.w < 1000.0 {
                 return list;
             }

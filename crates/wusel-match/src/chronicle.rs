@@ -319,9 +319,8 @@ fn of_s4(g: &Game) -> Vec<Sample> {
             s[number as usize] += n;
         }
     };
-    let mut land = [0u32; 256];
-    g.world.owner.iter().for_each(|o| land[usize::from(*o)] += 1);
-    (1u8..=u8::MAX).for_each(|p| add(p, Number::Land, land[usize::from(p)]));
+    let land = g.world.count(|n, land: &mut [u64; 256]| g.world.owner.part(n).iter().for_each(|o| land[usize::from(*o)] += 1));
+    (1u8..=u8::MAX).for_each(|p| add(p, Number::Land, land[usize::from(p)] as u32));
     for (p, m) in (1u8..).zip(&g.mil.players) {
         add(p, Number::Beaten, m.kills);
         add(p, Number::Lost, m.losses);

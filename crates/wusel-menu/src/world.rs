@@ -154,6 +154,8 @@ pub struct World {
     pub update_came: bool,
     /// What every version brought, newest first.
     pub news: Vec<News>,
+    /// What is new since the last time has not opened by itself yet, and may.
+    pub news_opens: bool,
     /// Keys of the options that the page `welcome` asks about: what the program
     /// may do by itself.
     pub welcome: Vec<String>,
@@ -355,6 +357,9 @@ pub struct Keeping {
     pub progress: Option<f32>,
     /// Where everything was before, and how large that is, if nobody has said yet whether it may go.
     pub old: Option<(String, u64)>,
+    /// The program is installed without an icon on the desktop, and nobody has said yet whether
+    /// they want one.
+    pub asks_desktop: bool,
 }
 
 /// What this machine can bear, for warnings only.
@@ -400,6 +405,8 @@ pub struct Can {
     pub files: bool,
     /// We can look through the player's downloads if they want that.
     pub downloads: bool,
+    /// Somebody looks for mistakes (`--debug`): the start page has the test match.
+    pub test_match: bool,
     /// A phone or tablet: the games come from a computer.
     pub phone: bool,
     /// Most people at this screen.
@@ -425,6 +432,7 @@ impl Default for Can {
             folders: true,
             files: true,
             downloads: true,
+            test_match: false,
             phone: false,
             people: 12,
         }
@@ -1193,19 +1201,23 @@ pub struct Lookup {
     pub game: String,
     /// The name of the window or page that was open.
     pub open: String,
-    /// What was on the screen, in the order of reading.
+    /// What was on the screen, in the order of reading; first what they pointed at.
     pub seen: Vec<Sight>,
+    /// They pointed at the first of [`Self::seen`].
+    pub pointed: bool,
     /// The kind of building (its name in the rules) whose window was open.
     pub house: Option<String>,
     /// Titles (or nothing) and texts.
     pub goal: Vec<(String, String)>,
+    /// That is a goal of its own, as in a mission: not the one that every match has.
+    pub own_goal: bool,
+    /// What the map or the mission is called.
+    pub map: String,
     /// The options of the match that are not as in the original, as in [`Preset::value`].
     pub rules: Vec<(String, i32)>,
     /// Of every game in the match, for the tribes in it, and what is changed.
     pub numbers: Vec<(Numbers, Changes)>,
     pub tables: Vec<Table>,
-    /// The messages with their time in seconds, if it is known; the oldest first.
-    pub log: Vec<(Option<u32>, String)>,
     /// The game came with a manual that can be opened here.
     pub manual: bool,
 }
@@ -1431,6 +1443,8 @@ pub struct Generator {
     pub presets: Vec<(Named, BTreeMap<String, Setting>)>,
     /// What the page of each game began with in earlier releases ([`crate::memory::BEGINNING`]).
     pub former: Vec<BTreeMap<String, Setting>>,
+    /// What the page of each game begins with.
+    pub first: Vec<BTreeMap<String, Setting>>,
     /// The largest maps are too much for this device: its pages begin with less.
     pub modest: bool,
     pub state: Net,
@@ -1558,6 +1572,8 @@ pub struct Loading {
     pub picture: Option<Picture>,
     pub part: Option<f32>,
     pub can_stop: bool,
+    /// A match with others begins: whoever wants to leave is asked first.
+    pub begins: bool,
 }
 
 /// After a match.
@@ -1713,8 +1729,10 @@ pub enum Picture {
     /// `symmetry` (`wusel_map::pattern`).
     Symmetry(String, String),
     Honour(String),
-    /// The menu of a game as it was: `s2`.
+    /// The name of a game as it writes it itself: `s2`.
     Game(String),
+    /// Our own sign for it ([`crate::choice::drawing`]); `false`: the game is not here.
+    Sign(String, bool),
     /// What was seen in the match: the number in [`Lookup::seen`]. The client brings these along.
     Seen(usize),
     /// Of the report: what was on the screen when somebody asked for it.
@@ -1732,7 +1750,7 @@ impl Picture {
         use Picture::*;
         match self {
             Campaign(_) | Emblem(_) | Painting(..) | Mission(..) | Briefing(..) | Map(_) | MapLarge(_) | Repeated { .. } | Land(_) | Offer(_) | Generated(_) | Symmetry(..) => true,
-            Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Picture::Report => true,
+            Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Sign(..) | Picture::Report => true,
             Subject(_, _, kind, _) | Dressed(_, _, kind, ..) => matches!(kind, self::Subject::Building | self::Subject::Unit | self::Subject::Good),
             Honour(_) => false,
         }
@@ -1756,6 +1774,16 @@ pub fn tag(g: GameId) -> &'static str {
         GameId::S4 => "s4",
         GameId::Wl => "wl",
     }
+}
+
+/// Games that are still being tried out as a whole: a flask and the word stand beside them where one
+/// chooses a game, in the room of a match and at whoever plays one of their tribes. Nothing of them is
+/// hidden for that. This table is the one place that decides it.
+const ON_TRIAL: [(GameId, bool); 5] = [(GameId::S1, true), (GameId::S2, true), (GameId::S3, false), (GameId::S4, false), (GameId::Wl, true)];
+
+/// Whether a whole game is still being tried out.
+pub fn is_on_trial(g: GameId) -> bool {
+    ON_TRIAL.contains(&(g, true))
 }
 
 /// `s4-1`: the Vikings of Settlers IV.
@@ -1791,6 +1819,11 @@ impl World {
     /// Somebody can have a new version now that was not there when they came.
     pub fn is_new(&self) -> bool {
         self.update_came && matches!(self.update, Update::Ready(_) | Update::There(_))
+    }
+
+    /// There is something new that nobody has read.
+    pub fn is_unread(&self) -> bool {
+        self.news.iter().any(|n| n.new)
     }
 
     pub fn installed(&self, tag: &str) -> bool {

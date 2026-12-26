@@ -16,7 +16,7 @@ else is free. It is no part of the workspace (own `Cargo.lock`, no code of the e
 **Changing it** costs the good name, so only for a mistake that matters:
 
 1. Change it, and count up the version in `Cargo.toml` and the tag in `kept.txt`. The workflow tries
-   it on Windows, with pictures, on every branch.
+   it on Windows, with pictures, on a branch `wip/online-setup…` and on `candidate`.
 2. On `main` the workflow keeps the new file under the new tag and says its SHA-256.
 3. Write that into `kept.txt`. From the next release on it is the new one; until then releases go out
    without it and say so.
