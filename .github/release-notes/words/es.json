@@ -676,6 +676,13 @@
  "\"Show experimental things\" can be turned on again": "«Mostrar lo experimental» se puede volver a activar",
  "The list of tribes is in groups that say by whose rules each tribe plays, and the player's line says it as well": "La lista de pueblos está en grupos que dicen con las reglas de qué juego juega cada pueblo; la línea del jugador también lo dice",
  "Settlers I, II and Widelands are marked as experimental; tribes of Settlers II on maps of III and IV, and tribes that only look different, are in the list with \"Show experimental things\"": "Settlers I, II y Widelands están marcados como experimentales; los pueblos de Settlers II en mapas de III y IV y los que solo tienen otro aspecto están en la lista con «Mostrar lo experimental»",
+ "The Settlers I and II, and Widelands: the pictures stay crisp at every zoom, not only at whole steps": "The Settlers I y II, y Widelands: las imágenes se ven nítidas en todos los niveles de zoom, no solo en los pasos enteros",
+ "The Settlers I: no thin black dashes over the ground at some zooms any more": "The Settlers I: en algunos niveles de zoom ya no aparecen finas líneas negras discontinuas sobre el suelo",
+ "The Settlers IV: with the HD patch its films are shown instead of the old ones": "The Settlers IV: con el parche HD se ven sus vídeos en lugar de los antiguos",
+ "The Settlers I: a castle begins with five free settlers, as in the original, not six": "The Settlers I: un castillo empieza con cinco colonos libres, como en el original, no con seis",
+ "The Settlers IV: the pioneers of the new computer players keep their land in one piece and leave no holes in it; on the large map there are no more patches of dots beside their borders": "The Settlers IV: los pioneros de los nuevos jugadores del ordenador mantienen unida su tierra y no dejan huecos en ella; en el mapa grande ya no hay manchas de puntos junto a sus fronteras",
+ "Windows: a new installation puts an icon on the desktop, too; the page of the setup behind the gear can leave it out": "Windows: una instalación nueva también pone un icono en el escritorio; en la página tras el engranaje se puede quitar",
+ "Settlers II: the building help shows no swords any more, as in the original; whoever wants to see where military buildings may stand turns on \"Help with military buildings\" in the settings": "Settlers II: la ayuda de construcción ya no muestra espadas, como en el original; quien quiera ver dónde se permiten edificios militares lo activa en las opciones",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Pequeñas correcciones y mejoras dentro del motor; esta vez no hay nada nuevo que ver.",
  "Small fixes and improvements.": "Pequeñas correcciones y mejoras.",
  "0.4.357": [

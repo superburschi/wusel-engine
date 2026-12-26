@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The packages of this commit, if the branch `candidate` has built them already ("A release that
-# is ready before its tests are" in AGENTS.md). For the workflow "Release" on main.
+# is ready before its tests are" in AGENTS.md). For the workflow "Release"; "Candidate" builds them.
 #   candidate.sh packages <folder with this run's notes>   the number of that run, or nothing: then
 #                                                          they are built here
 #   candidate.sh macos <run>                               waits until its job macos is over
@@ -9,10 +9,10 @@ set -euo pipefail
 at=repos/$GITHUB_REPOSITORY/actions
 say() { echo "$*" >&2; }
 # how job $1 of run $run is: "completed success", "in_progress null", or nothing if it has not begun
-job() { grep "^$1 " <<< "$jobs" | cut -d' ' -f2- || true; }
+job() { grep "^$1"$'\t' <<< "$jobs" | cut -f2 || true; }
 ask() { # the run's state in $state, its jobs in $jobs
   state=$(gh api "$at/runs/$run" --jq .status)
-  jobs=$(gh api "$at/runs/$run/jobs?per_page=50" --jq '.jobs[] | "\(.name) \(.status) \(.conclusion)"')
+  jobs=$(gh api "$at/runs/$run/jobs?per_page=50" --jq '.jobs[] | "\(.name)\t\(.status) \(.conclusion)"')
 }
 
 if [ "$1" = macos ]; then
@@ -27,21 +27,21 @@ if [ "$1" = macos ]; then
 fi
 
 notes=$2
-run=$(gh api "$at/workflows/release.yml/runs?branch=candidate&event=push&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0].id // empty')
+run=$(gh api "$at/workflows/candidate.yml/runs?branch=candidate&event=push&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0].id // empty')
 [ -n "$run" ] || { say "this commit was no candidate: the packages are built here"; exit 0; }
 say "candidate: run $run"
 for i in $(seq 100); do
   ask
   waits=
   for j in linux windows android portmaster; do
-    case $(job $j) in
+    case $(job "packages / $j") in
       "completed success") ;;
       completed*) say "$j was not built there: all packages are built here"; exit 0 ;;
       *) waits="$waits $j" ;;
     esac
   done
   # (a release goes out without an AppImage if there is none)
-  case $(job appimage) in completed*) ;; *) waits="$waits appimage" ;; esac
+  case $(job "packages / appimage") in completed*) ;; *) waits="$waits appimage" ;; esac
   [ -n "$waits" ] || break
   [ "$state" != completed ] || { say "it ended without$waits: all packages are built here"; exit 0; }
   [ "$i" -lt 100 ] || { say "still no$waits: all packages are built here"; exit 0; }

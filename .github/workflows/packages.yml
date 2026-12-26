@@ -1,0 +1,253 @@
+name: Packages
+
+# The packages of a version for all systems but macOS (that one comes when it is ready, and nothing
+# waits for it). Asked for by "Candidate", and by "Release" if there was no candidate. The caller has
+# made the artifact `notes`; each job leaves its packages as an artifact with its own name.
+on:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+      # (Android's number for it)
+      code: { type: string, required: true }
+    secrets:
+      # (a fork has none: its app is signed with a key made on the spot)
+      ANDROID_KEYSTORE_B64: { required: false }
+      ANDROID_KEYSTORE_PASS: { required: false }
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # what players write on the page "Report a problem or an idea" goes there
+  WUSEL_REPORT_URL: https://warpzone.gg/api/v1
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    # an old base, so older distributions run the program too
+    container: ubuntu:22.04
+    env:
+      V: ${{ inputs.version }}
+    steps:
+      - env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential cmake pkg-config libasound2-dev libudev-dev
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+      - run: curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+      - name: Build
+        run: |
+          . "$HOME/.cargo/env"
+          .github/scripts/set-version.sh "$V"
+          export WUSEL_HISTORY=history.json
+          cargo build --release -p wusel-tool -p wusel-warpzone
+      - name: Package
+        run: |
+          d=wusel-engine-$V-linux-x86_64
+          mkdir -p "$d"
+          # (one program for everybody; `wusel-engine` itself is the one without Warpzone)
+          cp target/release/wusel-engine-wz "$d/wusel-engine"
+          cp LICENSE NOTICE.md packaging/README.txt "$d/"
+          cp assets/fonts/LICENSE "$d/LICENSE-fonts"
+          # (the same program: by this name it installs itself)
+          ln -s wusel-engine "$d/wusel-engine-setup"
+          tar -czf "$d.tar.gz" "$d"
+      - name: Package (the tool for makers of maps)
+        run: |
+          # (not named like the packages of the engine: updaters go by the end of the name)
+          d=wusel-tool-$V-linux
+          mkdir -p "$d"
+          cp target/release/wusel-tool LICENSE NOTICE.md "$d/"
+          cp packaging/tools.txt "$d/README.txt"
+          tar -czf "$d.tar.gz" "$d"
+      - name: Package (for Warpzone's launcher)
+        run: |
+          # (the same program, with the library that switches between games without a pause)
+          .github/scripts/fetch-libwarpzone.sh x86_64-linux-gnu
+          d=wusel-engine-wz-$V-linux-x86_64
+          mkdir -p "$d/licenses/libwarpzone"
+          cp target/release/wusel-engine-wz "$d/wusel-engine"
+          cp target/libwarpzone/libwarpzone.so "$d/"
+          cp target/libwarpzone/licenses/* "$d/licenses/libwarpzone/"
+          cp LICENSE NOTICE.md README.md warpzone/NOTICE-libwarpzone.md "$d/"
+          cp assets/fonts/LICENSE "$d/LICENSE-fonts"
+          tar -czf "$d.tar.gz" "$d"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            wusel-engine-*-linux-x86_64.tar.gz
+            wusel-tool-*-linux.tar.gz
+
+  # The same program as one file. The release goes out without it if something is wrong with it.
+  appimage:
+    needs: linux
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    env:
+      V: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+      - name: Package and try
+        id: made
+        continue-on-error: true
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil desktop-file-utils appstream libasound2t64 mesa-vulkan-drivers
+          tar -xzf "wusel-engine-$V-linux-x86_64.tar.gz"
+          CHECK=1 .github/scripts/appimage.sh "$V" "wusel-engine-$V-linux-x86_64/wusel-engine" image
+          .github/scripts/try-appimage.sh image/Wusel-Engine-x86_64.AppImage
+          mv image/Wusel-Engine-x86_64.AppImage "wusel-engine-$V-x86_64.AppImage"
+          mv image/Wusel-Engine-x86_64.AppImage.zsync .
+      - if: steps.made.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: |
+            wusel-engine-*-x86_64.AppImage
+            Wusel-Engine-x86_64.AppImage.zsync
+      - if: steps.made.outcome != 'success'
+        run: |
+          echo "::error title=No AppImage::$V goes out without an AppImage: see the step before"
+          echo "**$V has no AppImage**: it could not be made (job appimage)" >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    runs-on: windows-latest
+    env:
+      V: ${{ inputs.version }}
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        shell: bash
+        run: |
+          .github/scripts/set-version.sh "$V"
+          export WUSEL_HISTORY=history.json
+          cargo build --release -p wusel-tool -p wusel-warpzone
+          # (one program for everybody; `wusel-engine` itself is the one without Warpzone)
+          mv target/release/wusel-engine-wz.exe target/release/wusel-engine.exe
+          python .github/scripts/stack.py target/release/{wusel-engine,wusel-tool}.exe
+      - name: Package
+        shell: pwsh
+        run: |
+          $d = "wusel-engine-$env:V-windows-x86_64"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item target/release/wusel-engine.exe, LICENSE, NOTICE.md $d
+          # (Windows line ends and a mark for UTF-8, for every editor)
+          function Text($from, $to) {
+            $text = (Get-Content -Raw -Encoding utf8 $from) -replace "`r?`n", "`r`n"
+            Set-Content -NoNewline -Encoding utf8BOM -Path $to -Value $text
+          }
+          Text packaging/README.txt "$d/README.txt"
+          Copy-Item assets/fonts/LICENSE "$d/LICENSE-fonts"
+          Compress-Archive -Path $d -DestinationPath "$d.zip"
+          # the tool for makers of maps
+          # (not named like the packages of the engine: updaters go by the end of the name)
+          $t = "wusel-tool-$env:V-windows"
+          New-Item -ItemType Directory -Force $t | Out-Null
+          Copy-Item target/release/wusel-tool.exe, LICENSE, NOTICE.md $t
+          Text packaging/tools.txt "$t/README.txt"
+          Compress-Archive -Path $t -DestinationPath "$t.zip"
+          # (the same program: by its name it knows that it is to install itself)
+          Copy-Item target/release/wusel-engine.exe "wusel-engine-$env:V-setup.exe"
+      - name: The setup installs, updates and removes
+        shell: pwsh
+        run: .github/scripts/test-setup.ps1 "wusel-engine-$env:V-setup.exe" "$env:RUNNER_TEMP/pictures"
+      - name: Fetch libwarpzone
+        shell: bash
+        run: .github/scripts/fetch-libwarpzone.sh x86_64-windows-gnu
+      - name: Package (for Warpzone's launcher)
+        shell: pwsh
+        run: |
+          $d = "wusel-engine-wz-$env:V-windows-x86_64"
+          New-Item -ItemType Directory -Force "$d/licenses/libwarpzone" | Out-Null
+          Copy-Item target/release/wusel-engine.exe, target/libwarpzone/warpzone.dll, LICENSE, NOTICE.md, README.md, warpzone/NOTICE-libwarpzone.md $d
+          Copy-Item target/libwarpzone/licenses/* "$d/licenses/libwarpzone/"
+          Copy-Item assets/fonts/LICENSE "$d/LICENSE-fonts"
+          Compress-Archive -Path $d -DestinationPath "$d.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            wusel-engine-*-windows-x86_64.zip
+            wusel-engine-*-setup.exe
+            wusel-tool-*-windows.zip
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      V: ${{ inputs.version }}
+      CODE: ${{ inputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          fi
+          .github/scripts/set-version.sh "$V"
+          export WUSEL_HISTORY=history.json
+          .github/scripts/build-apk.sh "$V" "$CODE" "wusel-engine-$V-android.apk"
+          .github/scripts/build-apk.sh "$V" "$CODE" "wusel-engine-wz-$V-android.apk" warpzone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: wusel-engine-*-android.apk
+
+  portmaster:
+    runs-on: ubuntu-22.04-arm
+    env:
+      V: ${{ inputs.version }}
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          .github/scripts/set-version.sh "$V"
+          export WUSEL_HISTORY=history.json
+          cargo build --release -p wusel-warpzone
+      - name: Package (PortMaster layout)
+        run: |
+          p=stage/wuselengine
+          mkdir -p "$p"
+          cp target/release/wusel-engine-wz "$p/wusel-engine"
+          cp packaging/portmaster/port.json packaging/portmaster/README.md packaging/portmaster/gameinfo.xml packaging/portmaster/screenshot.png "$p/"
+          cp LICENSE NOTICE.md "$p/"
+          cp "packaging/portmaster/Wusel Engine.sh" stage/
+          sed -i "s/@VERSION@/$V/g" "$p/port.json"
+          (cd stage && zip -qr "../wusel-engine-$V-portmaster.zip" .)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portmaster
+          path: wusel-engine-*-portmaster.zip

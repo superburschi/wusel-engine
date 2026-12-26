@@ -1,0 +1,52 @@
+name: Candidate
+
+# A commit that is to go out next may be pushed to `candidate` while its tests still run: all
+# packages are built here, and nothing is published. When the same commit comes to main, "Release"
+# takes them as they are (AGENTS.md, "A release that is ready before its tests are").
+on:
+  push:
+    branches: [candidate]
+
+concurrency:
+  # (only the newest counts)
+  group: candidate
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # (`.github/scripts/candidate.sh` knows the jobs by their names)
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.p.outputs.version }}
+      code: ${{ steps.p.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: p
+        uses: ./.github/actions/prepare
+
+  packages:
+    needs: prepare
+    uses: ./.github/workflows/packages.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      code: ${{ needs.prepare.outputs.code }}
+    secrets:
+      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+
+  # (it may fail, and nothing waits for it)
+  macos:
+    needs: prepare
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/macos
+        with:
+          version: ${{ needs.prepare.outputs.version }}

@@ -1,7 +1,9 @@
 //! The game's cut-scenes: Bink files decoded by our own decoder
 //! (`wusel_formats::bink`) on a background thread, shown letterboxed in the
 //! window, their sound played as a mixer stream. A mouse click or Esc ends
-//! a video.
+//! a video. With HD graphics their films are played instead ([`film`]).
+
+mod film;
 
 use crate::audio::music::Resampler;
 use crate::audio::Audio;
@@ -76,6 +78,32 @@ pub fn path(game_dir: &Path, i: usize) -> Option<PathBuf> {
     copies.iter().find_map(|copy| [first, en, &en_in_video, de].into_iter().find_map(|rel| crate::audio::music::find_ci(copy, rel)))
 }
 
+/// The same video in HD, if the player has it and wants HD graphics.
+fn fine(bink: &Path) -> Option<PathBuf> {
+    if crate::options::value("hd_graphics") <= 0 {
+        return None;
+    }
+    // a folder for each language, and `ALL`
+    let movies = crate::audio::music::resolve_ci(&crate::hd::folder()?.root, "movies")?;
+    let language = match crate::settings::language().0 {
+        1 => "DE",
+        2 => "FR",
+        _ => "EN",
+    };
+    finer_names(bink.file_stem()?.to_str()?, language).iter().find_map(|n| crate::audio::music::find_ci(&movies, n))
+}
+
+/// Where a video may lie among the films in HD: by its own name or that of another language, but
+/// only as somebody who speaks this one understands it.
+fn finer_names(video: &str, language: &str) -> Vec<String> {
+    let stem = |name: &str| Path::new(name).file_stem().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+    let of = NAMES.iter().map(|(de, en, fr)| [stem(de), stem(en), stem(fr)]).find(|n| n.iter().any(|n| n.eq_ignore_ascii_case(video)));
+    let mut names = vec![video.to_owned()];
+    names.extend(of.into_iter().flatten().filter(|n| !n.eq_ignore_ascii_case(video)));
+    names.dedup();
+    [language, "ALL"].iter().flat_map(|f| names.iter().map(move |n| format!("{f}/{n}.mp4"))).collect()
+}
+
 /// Video before starting campaign mission `mission` (0-based) of `campaign`.
 pub fn before_mission(campaign: &str, mission: usize) -> Option<usize> {
     match (campaign.to_ascii_lowercase().as_str(), mission) {
@@ -104,7 +132,16 @@ pub fn enabled() -> bool {
     crate::settings::get().show_videos && std::env::var_os("WUSEL_NO_VIDEOS").is_none()
 }
 
-/// One decoded picture (planes of the Bink frame).
+/// How the pictures of a video are to be shown.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Look {
+    /// Width and height as they are seen: the points of some films are not square.
+    shape: (u32, u32),
+    /// The colours are those of films in HD, not those of television before.
+    bt709: bool,
+}
+
+/// One decoded picture: brightness, and two planes of colour half as large.
 struct Picture {
     index: u32,
     y: Vec<u8>,
@@ -122,6 +159,7 @@ pub struct Player {
 struct Playing {
     width: u32,
     height: u32,
+    look: Look,
     fps: f64,
     frames: u32,
     start: Instant,
@@ -190,7 +228,7 @@ impl Player {
     /// Draw the current picture into `view` (`w`×`h`), letterboxed.
     pub fn render(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, view: &wgpu::TextureView, w: u32, h: u32) {
         let gfx = self.gfx.get_or_insert_with(|| Gfx::new(gpu, format));
-        let mut have = false;
+        let mut look = None;
         if let Some(p) = self.cur.as_mut() {
             let due = (p.start.elapsed().as_secs_f64() * p.fps) as u32;
             let mut latest = None;
@@ -224,9 +262,9 @@ impl Player {
             if p.shown.is_some_and(|s| s + 1 >= p.frames) && due >= p.frames {
                 p.done = true;
             }
-            have = p.shown.is_some();
+            look = p.shown.map(|_| p.look);
         }
-        gfx.draw(gpu, view, w, h, have);
+        gfx.draw(gpu, view, w, h, look);
     }
 }
 
@@ -258,6 +296,22 @@ pub fn shot(gpu: &Gpu, format: wgpu::TextureFormat, spec: &str, view: &wgpu::Tex
         }
         Err(_) => PathBuf::from(file),
     };
+    let mut gfx = Gfx::new(gpu, format);
+    if is_film(&path) {
+        let film = film::Film::open(&path)?;
+        let (tx, rx) = sync_channel(2);
+        let last = (frame as u32).min(film.frames - 1);
+        let pic = std::thread::scope(|s| {
+            let decoded = s.spawn(|| film.pictures(None, &{ tx }));
+            let pic = rx.iter().find(|p: &Picture| p.index == last);
+            drop(rx);
+            decoded.join().map_err(|_| anyhow::anyhow!("the decoder panicked"))??;
+            pic.ok_or_else(|| anyhow::anyhow!("picture {last} is missing"))
+        })?;
+        gfx.upload(gpu, film.width, film.height, &pic);
+        gfx.draw(gpu, view, w, h, Some(film.look));
+        return Ok(());
+    }
     let b = bink::Bink::parse(std::fs::read(&path)?)?;
     let mut dec = bink::VideoDecoder::new(&b)?;
     let mut pic = None;
@@ -272,15 +326,49 @@ pub fn shot(gpu: &Gpu, format: wgpu::TextureFormat, spec: &str, view: &wgpu::Tex
             });
         }
     }
-    let mut gfx = Gfx::new(gpu, format);
     if let Some(p) = &pic {
         gfx.upload(gpu, b.width, b.height, p);
     }
-    gfx.draw(gpu, view, w, h, pic.is_some());
+    gfx.draw(gpu, view, w, h, pic.map(|_| Look { shape: (b.width, b.height), bt709: false }));
     Ok(())
 }
 
+fn is_film(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
+}
+
+/// Begins with a video, in HD where that is possible.
 fn open(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
+    if is_film(path) {
+        return open_film(path, audio);
+    }
+    if let Some(film) = fine(path) {
+        match open_film(&film, audio) {
+            Ok(p) => return Ok(p),
+            Err(e) => log::warn!("video {}: {e:#}", film.display()),
+        }
+    }
+    open_bink(path, audio)
+}
+
+fn open_film(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
+    let film = film::Film::open(path)?;
+    let (width, height, look, fps, frames) = (film.width, film.height, film.look, film.fps, film.frames);
+    let (tx, rx) = sync_channel::<Picture>(6);
+    // the sound is read by itself: neither waits for the other
+    let sound = audio.device_rate().map(|rate| crate::audio::music::spawn_decoder(path.to_owned(), 0.0, rate));
+    let stream = sound.and_then(|s| audio.play_stream(s));
+    let start = Instant::now() + Duration::from_millis(40);
+    let name = path.display().to_string();
+    std::thread::Builder::new().name("video".into()).spawn(move || {
+        if let Err(e) = film.pictures(Some(start), &tx) {
+            log::warn!("video {name}: {e:#}");
+        }
+    })?;
+    Ok(Playing { width, height, look, fps, frames, start, rx, next: None, shown: None, done: false, stream })
+}
+
+fn open_bink(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
     let data = std::fs::read(path)?;
     let file = bink::Bink::parse(data)?;
     let (width, height) = (file.width, file.height);
@@ -357,6 +445,7 @@ fn open(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
     Ok(Playing {
         width,
         height,
+        look: Look { shape: (width, height), bt709: false },
         fps,
         frames,
         start: Instant::now() + Duration::from_millis(40),
@@ -394,7 +483,7 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs(i: Out) -> @location(0) vec4<f32> {
-    // BT.601, limited range
+    // limited range; the numbers are those of BT.601
     let y = (textureSample(ty, samp, i.uv).r - 16.0 / 255.0) * (255.0 / 219.0);
     let u = (textureSample(tu, samp, i.uv).r - 128.0 / 255.0) * (255.0 / 224.0);
     let v = (textureSample(tv, samp, i.uv).r - 128.0 / 255.0) * (255.0 / 224.0);
@@ -404,8 +493,12 @@ fn fs(i: Out) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// The numbers of BT.601 in the shader, and those of BT.709 in their places.
+const COLOURS: [(&str, &str); 4] = [("1.402", "1.5748"), ("0.344136", "0.187324"), ("0.714136", "0.468124"), ("1.772", "1.8556")];
+
 struct Gfx {
-    pipeline: wgpu::RenderPipeline,
+    /// For BT.601 and BT.709.
+    pipelines: [wgpu::RenderPipeline; 2],
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     tex: Option<([wgpu::Texture; 3], wgpu::BindGroup, (u32, u32))>,
@@ -414,14 +507,8 @@ struct Gfx {
 impl Gfx {
     fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
         let dev = &gpu.device;
-        let module = dev.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("video"),
-            source: wgpu::ShaderSource::Wgsl(if format.is_srgb() {
-                SHADER.into()
-            } else {
-                SHADER.replace("to_linear(rgb)", "rgb").into()
-            }),
-        });
+        let shader = if format.is_srgb() { SHADER.to_owned() } else { SHADER.replace("to_linear(rgb)", "rgb") };
+        let fine = COLOURS.iter().fold(shader.clone(), |s, (old, new)| s.replace(old, new));
         let tex_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -451,30 +538,36 @@ impl Gfx {
             bind_group_layouts: &[Some(&layout)],
             ..Default::default()
         });
-        let pipeline = dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("video"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
+        let pipelines = [shader, fine].map(|source| {
+            let module = dev.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("video"),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            });
+            dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("video"),
+                layout: Some(&pl),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
         });
         let sampler = dev.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("video"),
@@ -483,7 +576,7 @@ impl Gfx {
             ..Default::default()
         });
         Gfx {
-            pipeline,
+            pipelines,
             layout,
             sampler,
             tex: None,
@@ -565,7 +658,7 @@ impl Gfx {
         }
     }
 
-    fn draw(&self, gpu: &Gpu, view: &wgpu::TextureView, w: u32, h: u32, have: bool) {
+    fn draw(&self, gpu: &Gpu, view: &wgpu::TextureView, w: u32, h: u32, look: Option<Look>) {
         let mut enc = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("video") });
@@ -586,10 +679,10 @@ impl Gfx {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            if let (true, Some((_, bg, (vw, vh)))) = (have, self.tex.as_ref()) {
-                let (x, y, sw, sh) = letterbox(*vw, *vh, w, h);
+            if let (Some(look), Some((_, bg, _))) = (look, self.tex.as_ref()) {
+                let (x, y, sw, sh) = letterbox(look.shape.0, look.shape.1, w, h);
                 pass.set_viewport(x, y, sw, sh, 0.0, 1.0);
-                pass.set_pipeline(&self.pipeline);
+                pass.set_pipeline(&self.pipelines[usize::from(look.bt709)]);
                 pass.set_bind_group(0, bg, &[]);
                 pass.draw(0..3, 0..1);
             }
@@ -613,6 +706,14 @@ mod tests {
     fn letterbox_centres() {
         assert_eq!(letterbox(640, 480, 1920, 1080), (240.0, 0.0, 1440.0, 1080.0));
         assert_eq!(letterbox(640, 480, 640, 480), (0.0, 0.0, 640.0, 480.0));
+    }
+
+    #[test]
+    fn films_in_hd_are_found_by_the_names_of_all_languages() {
+        assert_eq!(finer_names("Vorintro_US", "EN"), ["EN/Vorintro_US.mp4", "EN/S4.mp4", "ALL/Vorintro_US.mp4", "ALL/S4.mp4"]);
+        assert_eq!(finer_names("BB_Logo", "DE"), ["DE/BB_Logo.mp4", "ALL/BB_Logo.mp4"]);
+        assert_eq!(finer_names("own", "FR"), ["FR/own.mp4", "ALL/own.mp4"]);
+        assert!(COLOURS.iter().all(|(old, _)| SHADER.matches(old).count() == 1));
     }
 
     #[test]

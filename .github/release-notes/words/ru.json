@@ -676,6 +676,13 @@
  "\"Show experimental things\" can be turned on again": "«Показывать экспериментальное» снова можно включить",
  "The list of tribes is in groups that say by whose rules each tribe plays, and the player's line says it as well": "Список народов разбит на группы, которые говорят, по правилам какой игры играет каждый народ; это видно и в строке игрока",
  "Settlers I, II and Widelands are marked as experimental; tribes of Settlers II on maps of III and IV, and tribes that only look different, are in the list with \"Show experimental things\"": "Settlers I, II и Widelands помечены как экспериментальные; народы из Settlers II на картах III и IV и народы, которые лишь выглядят иначе, есть в списке с «Показывать экспериментальное»",
+ "The Settlers I and II, and Widelands: the pictures stay crisp at every zoom, not only at whole steps": "The Settlers I и II, а также Widelands: картинки остаются чёткими при любом масштабе, а не только при целом увеличении",
+ "The Settlers I: no thin black dashes over the ground at some zooms any more": "The Settlers I: при некоторых масштабах на земле больше нет тонких чёрных штрихов",
+ "The Settlers IV: with the HD patch its films are shown instead of the old ones": "The Settlers IV: с HD-патчем показываются его ролики вместо старых",
+ "The Settlers I: a castle begins with five free settlers, as in the original, not six": "The Settlers I: замок начинает с пятью свободными поселенцами, как в оригинале, а не с шестью",
+ "The Settlers IV: the pioneers of the new computer players keep their land in one piece and leave no holes in it; on the large map there are no more patches of dots beside their borders": "The Settlers IV: первопроходцы новых компьютерных игроков держат свою землю единой и не оставляют в ней дыр; на большой карте у их границ больше нет россыпей точек",
+ "Windows: a new installation puts an icon on the desktop, too; the page of the setup behind the gear can leave it out": "Windows: новая установка создаёт и значок на рабочем столе; на странице за шестерёнкой его можно отключить",
+ "Settlers II: the building help shows no swords any more, as in the original; whoever wants to see where military buildings may stand turns on \"Help with military buildings\" in the settings": "Settlers II: помощь при строительстве больше не показывает мечи, как в оригинале; кто хочет видеть, где можно ставить военные здания, включает это в настройках",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Небольшие исправления и улучшения внутри движка, в этот раз ничего нового не видно.",
  "Small fixes and improvements.": "Небольшие исправления и улучшения.",
  "0.4.357": [

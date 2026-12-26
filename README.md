@@ -154,7 +154,7 @@ handhelds, and environment variables that name a folder.
 </td>
 <td width="50%" align="center" valign="top">
 <a href="https://raw.githubusercontent.com/wusel-engine/media/main/screenshots/hd.jpg"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/screenshots/hd.jpg" width="400" alt="Sawmills and a storage yard of Settlers IV with HD graphics, close up"></a><br>
-<b>Settlers IV</b> with the HD patch of WizzardMaker and Cydra
+<b>Settlers IV</b> with the HD patch of WizzardMaker
 </td>
 </tr>
 <tr>
@@ -191,7 +191,7 @@ handhelds, and environment variables that name a folder.
   Egyptians, Asians, Amazons and Romans of III in IV, with their own buildings, drinks, special
   fighters, war machines and spells. The **Dark Tribe** can be played, too.
 - **HD graphics** of Settlers IV, if you have the [HD patch](https://settlers4-hd.com/) (it also
-  comes with [Settlers United](https://settlers-united.com/en/)) in your game's folder.
+  comes with [Settlers United](https://settlers-united.com/en/)) in your game's folder: its films, too.
 
 ### <img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/emblem-people.webp" width="44" align="center" alt=""> Together
 
@@ -320,8 +320,8 @@ This engine stands on years of work by people who love these games.
 - **[Settlers United](https://settlers-united.com/en/)** — keeps Settlers III
   and IV alive with fixes and a lobby.
 - **[The HD patch of Settlers IV](https://settlers4-hd.com/)** by WizzardMaker,
-  Cydra and their helpers — every settler, house and tree in high resolution.
-  If you have it, our engine draws it; none of it comes with us.
+  with help from a few others — every settler, house and tree in high
+  resolution. If you have it, our engine draws it; none of it comes with us.
 - **[The players' wiki of Settlers IV](https://docs.settlers-united.com/siedler-iv-wiki-de)**
   — years of counting and timing, by people who wanted to know exactly; we
   hold our rules against their numbers.
