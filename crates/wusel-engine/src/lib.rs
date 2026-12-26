@@ -1381,15 +1381,9 @@ fn opened(r: &mut Running) {
 
 /// Somebody wants to see the film a game begins with.
 fn show_intro(r: &mut Running, game: wusel_match::GameId) -> Result<()> {
-    match video::intro(game) {
-        Some(video::Intro::Ours(files)) => {
-            show_films(r, files);
-            Ok(())
-        }
-        // (another program knows how to play it)
-        Some(video::Intro::Other(file)) if outside::file(&file) => Ok(()),
-        _ => anyhow::bail!(tr!("intro-not-shown")),
-    }
+    let Some(files) = video::intro(game) else { anyhow::bail!(tr!("intro-not-shown")) };
+    show_films(r, files);
+    Ok(())
 }
 
 /// These films over the menu, one after the other. What the menu was about to do waits for them.
@@ -3768,13 +3762,15 @@ fn resized(r: &mut Running, s: winit::dpi::PhysicalSize<u32>) {
     }
 }
 
-/// The menu, after a match (`result`: of Settlers IV, whose campaigns end with a video).
+/// The menu, after a match (`result`: of Settlers IV). Some missions end with a film.
 fn show_menu(r: &mut Running, el: &ActiveEventLoop, result: Option<launch::GameResult>, outcome: Option<wusel_menu::world::Outcome>) {
     // the host's shared options end with its game
     options::set_session_rules(None);
     options::set_campaign(None);
     options::lend(None);
     let closing = result.as_ref().filter(|r| r.won).and_then(|r| r.campaign).and_then(|(c, i)| video::after(c, i));
+    let mission = r.mission.as_ref().filter(|_| outcome.as_ref().is_some_and(|o| o.won == Some(true)));
+    let closing = closing.or_else(|| mission.and_then(|(m, _)| video::after_mission(&m.campaign, &m.id)));
     if let Err(e) = home::window::back(r, outcome) {
         log::error!("{e:#}");
         return el.exit();
