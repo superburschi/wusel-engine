@@ -647,6 +647,8 @@ impl Menu {
             "places" | "cleanup" => "first-day",
             // (a few lines to turn on and off)
             "my-starts" => "topic",
+            // (over a match it is a window, and the match stays in sight around it)
+            "help" if self.world.lookup.is_some() => crate::usual::HELPING,
             _ => kind,
         };
         let p = Page { id: id(kind), kind: looks.into(), first, folk: self.folk().into(), folks: self.folks(), ..p };

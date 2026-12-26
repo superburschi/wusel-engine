@@ -452,9 +452,7 @@ impl Menu {
 
     pub(crate) fn help_page(&self) -> Page {
         let shown = &self.at.help;
-        // (over a match it is a window, and the match stays in sight around it)
-        let kind = if self.world.lookup.is_some() { crate::usual::HELPING } else { "help" };
-        let mut p = Page::new("help", kind, &self.t("help"));
+        let mut p = Page::new("help", "help", &self.t("help"));
         let l = self.looked();
         p = p.note(&l.open);
         let text = shown.list.text.trim();
