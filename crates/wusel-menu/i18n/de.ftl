@@ -443,6 +443,7 @@ page-rules-more-help = Alles andere, was für alle Spieler gilt: Frieden, Völke
 page-rules-of-match = Die Partie
 page-rules-tribes = Völker
 page-rules-first = Neben den Spielern
+page-rules-around = Rund um die Partie
 page-goal-chosen = gewählt
 page-goal-choose = Wählen
 page-people-roman = Römer

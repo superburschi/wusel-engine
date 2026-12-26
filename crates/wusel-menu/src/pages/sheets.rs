@@ -265,7 +265,7 @@ impl Menu {
         if let Some(page) = self.goal_sheet(cell) {
             return Some(page);
         }
-        if let Some(key) = cell.strip_prefix("opt:") {
+        if let Some(key) = cell.strip_prefix("opt:").filter(|_| self.page() != "free") {
             let o = self.world.options.iter().find(|o| o.key == key)?;
             let items = self.people_items(o);
             let first = items.chosen.and_then(|c| items.items.get(c)).map(|i| i.id).unwrap_or_default();
@@ -327,7 +327,7 @@ impl Menu {
         let (title, names, at) = page.parts.iter().find_map(|p| match &p.body {
             Body::Pick(k) if k.id == id(cell) => Some((k.name.clone(), k.names.clone(), k.at)),
             Body::Options(all) => all.iter().find(|e| e.id == id(cell)).and_then(|e| match &e.value {
-                Value::Choice { names, at } => Some((e.name.clone(), names.clone(), *at)),
+                Value::Choice { names, at } | Value::Few { names, at } => Some((e.name.clone(), names.clone(), *at)),
                 _ => None,
             }),
             _ => None,
@@ -351,7 +351,7 @@ impl Menu {
                 let e = Event { seat, page: id(self.page()), id: self.id(cell), index: 0, what: What::Choose(choice) };
                 return self.event(ui, &e);
             }
-            _ if cell.starts_with("balance:") => {
+            _ if cell.starts_with("balance:") || self.page() == "free" && !["tribe:", "team:", "color:"].iter().any(|c| cell.starts_with(c)) => {
                 let e = Event { seat, page: id(self.page()), id: self.id(cell), index: 0, what: What::Choose(choice) };
                 return self.event(ui, &e);
             }

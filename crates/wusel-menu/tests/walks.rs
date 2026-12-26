@@ -887,7 +887,7 @@ fn a_match_at_one_glance() {
     d.click("more-rules");
     assert_eq!(d.menu.page(), "match-rules");
     let all = lines(&d, "main");
-    for name in ["open", "opt:peace_time", "opt:same_tribes", "starts", "repeat", "opt:settlers"] {
+    for name in ["open", "opt:peace_time", "opt:same_tribes", "opt:start_kind", "repeat", "opt:settlers", "plans", "generator"] {
         assert_eq!(all.iter().filter(|n| *n == name).count(), 1, "{name} in {all:?}");
     }
     assert!(first.iter().all(|n| !all.contains(&n.to_string())), "{all:?}");
@@ -914,6 +914,39 @@ fn a_match_at_one_glance() {
     assert!(d.menu.world.together() && d.menu.shown().part("open").is_some());
     d.click("more-rules");
     assert!(!lines(&d, "main").contains(&"open".into()));
+}
+
+/// On a phone all of that is seen at once as well: equal buttons, two beside each other, each with its list.
+#[test]
+fn a_match_at_one_glance_on_a_phone() {
+    let phone = Screen { w: 2340.0, h: 1080.0, mm: 16.0, touch: true, near: true, ..HD };
+    let mut w = first_match().menu.world;
+    w.people.truncate(1);
+    let mut d = Desk::new("paper", "de", phone, w);
+    d.show("free");
+    let names = ["computers", "rules-preset", "goods", "opt:goal", "more-rules"];
+    let there = names.map(|n| d.ui.rect(id(n)).unwrap_or_else(|| panic!("{n} cannot be seen")));
+    let start = d.ui.rect(id("begin")).expect("the start");
+    assert!(there.iter().all(|r| r.y + r.h <= start.y && (r.h - there[0].h).abs() < 1.0), "{there:?}, {start:?}");
+    assert_eq!((there[0].y, there[2].y), (there[1].y, there[3].y));
+    let goods = setup(&d).goods;
+    let other = usize::from(goods % 3);
+    let at = d.at("goods").unwrap();
+    d.tap_at(at, 0.0);
+    d.wait(0.5);
+    let sheet = id("choose").at(0);
+    assert!(d.ui.is_open(sheet));
+    d.say_on(sheet, &format!("choice:{other}"), What::Press);
+    d.wait(0.5);
+    assert_eq!((d.ui.is_open(sheet), usize::from(setup(&d).goods)), (false, other + 1));
+    // the others open theirs, too
+    for name in ["computers", "opt:goal"] {
+        d.say(name, What::Press);
+        assert!(d.ui.is_open(sheet), "{name}");
+        d.say_on(sheet, "choice:1", What::Press);
+        d.wait(0.5);
+    }
+    assert!(d.reads("Mehr Land als alle anderen"), "{:?}", d.texts());
 }
 
 /// The start counts whenever it is pressed: a map that is still being read is waited for, and nobody presses twice.

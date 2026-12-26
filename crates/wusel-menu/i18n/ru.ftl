@@ -449,6 +449,7 @@ page-rules-more-help = Всё остальное, что действует дл
 page-rules-of-match = Партия
 page-rules-tribes = Народы
 page-rules-first = Рядом с игроками
+page-rules-around = Вокруг партии
 page-goal-chosen = выбрано
 page-goal-choose = Выбрать
 page-people-roman = Римляне

@@ -445,6 +445,7 @@ page-rules-more-help = Tout le reste qui vaut pour tous les joueurs : paix, peup
 page-rules-of-match = La partie
 page-rules-tribes = Peuples
 page-rules-first = À côté des joueurs
+page-rules-around = Autour de la partie
 page-goal-chosen = choisi
 page-goal-choose = Choisir
 page-people-roman = Romains

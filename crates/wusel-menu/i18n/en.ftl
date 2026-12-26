@@ -444,6 +444,7 @@ page-rules-more-help = Everything else that counts for all players: peace, tribe
 page-rules-of-match = The match
 page-rules-tribes = Tribes
 page-rules-first = Beside the players
+page-rules-around = Around the match
 page-goal-chosen = chosen
 page-goal-choose = Choose
 page-people-roman = Romans

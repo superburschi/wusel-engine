@@ -1348,11 +1348,13 @@ impl Menu {
 
     /// All other rules of the match, and what is seldom wanted while one is arranged.
     pub(crate) fn match_rules(&self) -> Page {
-        let page = Page::new(ALL_RULES, ALL_RULES, &self.t("rules-more"));
+        let page = Page::new(ALL_RULES, ALL_RULES, self.t("rules-more").trim_end_matches(['…', ' ', '\u{a0}']));
         // (the room may be gone)
         let Some(s) = &self.world.setup else { return page.with("story", self.empty("no-hits", "no-hits-text")) };
         let mut groups = self.other_rules_of(s);
         let count: usize = groups.iter().map(|g| g.1.len()).sum();
+        groups.push((self.t("rules-around"), self.around_match()));
+        groups.retain(|g| !g.1.is_empty());
         let find = self.at.free.find.trim();
         if !find.is_empty() {
             // (also what stands beside the players)
@@ -1372,15 +1374,11 @@ impl Menu {
         if count > MANY_RULES {
             page = page.with("search", self.search("find-rule", &self.at.free.find, "options-search")).hint(Action::Search, &self.t("search"));
         }
-        let more = self.around_match();
-        if !more.is_empty() {
-            page = page.with("more", self.small_items("rules-around", more));
-        }
         self.host_chooses().into_iter().fold(page, |p, why| p.note(&why))
     }
 
     /// What one can do with a match besides playing it. None of it is needed to begin.
-    fn around_match(&self) -> Vec<Item> {
+    fn around_match(&self) -> Vec<Entry> {
         let w = &self.world;
         let campaign = w.setup.as_ref().is_some_and(|s| s.campaign);
         let mut more = Vec::new();
@@ -1409,7 +1407,7 @@ impl Menu {
                 more.push(self.small("online", "join-others", Some(Sign::Globe)));
             }
         }
-        more
+        more.into_iter().map(|i: Item| Entry::new(i.id, &i.name, &i.help, Value::Press(i.note))).collect()
     }
 
     /// "Most goods in stock"
@@ -1647,6 +1645,8 @@ impl Menu {
             (What::Press, MORE_RULES) => self.open(ui, ALL_RULES),
             (What::Text(t), "find-rule") => self.at.free.find = t.clone(),
             (What::Press, "opt:goal" | "wl-goal") if host => self.over(ui, Some(seat), Place::At(e.id), Over::Choose(name.into(), seat)),
+            // (where there is little room a line of the rules is a button with what is chosen: it opens the list)
+            (What::Press, _) if self.has_list(name) => self.over(ui, Some(seat), Place::At(e.id), Over::Choose(name.into(), seat)),
             (What::Choose(n), "tribes-of") => self.play_with(ui, *n),
             (What::Choose(n), "goods") => {
                 self.at.free.goods.chosen = true;
@@ -1662,6 +1662,19 @@ impl Menu {
             (w, _) if name.starts_with("opt:") => self.option_of_match(&name[4..], w),
             _ => _ = self.follow(ui, e, name),
         }
+    }
+
+    /// Whether this is one of the lines beside the players where one of several is chosen, for whoever may.
+    fn has_list(&self, name: &str) -> bool {
+        let of = self.id(name);
+        let chooses = |e: &Entry| e.id == of && !e.off && e.value.chosen().is_some();
+        self.page() == "free"
+            && self.world.host()
+            && self.shown().parts.iter().any(|p| match &p.body {
+                Body::Pick(k) => k.id == of,
+                Body::Options(all) => all.iter().any(chooses),
+                _ => false,
+            })
     }
 
     /// The tribes of another game on this map, with their own rules: all of them.
