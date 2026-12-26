@@ -373,7 +373,7 @@ impl Resampler {
 /// Frames per chunk sent to the mixer.
 const CHUNK_FRAMES: usize = 4096;
 
-/// Decode an MP3 file on a background thread into stereo chunks at `rate`.
+/// Decode an MP3 file (or the sound of a film) on a background thread into stereo chunks at `rate`.
 /// The thread ends at the end of the file or when the receiver is dropped.
 pub fn spawn_decoder(path: PathBuf, start: f64, rate: u32) -> Receiver<Vec<f32>> {
     let (tx, rx) = sync_channel::<Vec<f32>>(8);
@@ -423,7 +423,7 @@ pub fn decode_file(
     let file = std::fs::File::open(path)?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
-    hint.with_extension("mp3");
+    hint.with_extension(path.extension().and_then(|e| e.to_str()).unwrap_or("mp3"));
     let mut format = symphonia::default::get_probe().probe(
         &hint,
         mss,
