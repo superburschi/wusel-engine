@@ -1103,13 +1103,30 @@ fn house(page: &Page, room: &Room) -> Node {
     column(kids).gap(12.0).width(Len::Units((room.w - 60.0).min(700.0)))
 }
 
-/// The savegames of a match, over it: a window as wide as they need, with the match around it.
-fn saving(page: &Page, room: &Room) -> Node {
-    // (what a finger can press is so high that there would be hardly any savegame below it)
+/// A page over a match as a window no larger than it needs, with the match around it. `inside` makes
+/// what is on it, one below the other, for the size the window can have at most; `true`: there every
+/// line counts.
+pub(crate) fn window(room: &Room, inside: impl FnOnce(&Room, bool) -> Vec<Node>) -> Node {
+    // (what a finger can press is so high that there would be hardly any line of a list below it)
     let low = room.h < if room.finger > 80.0 { 900.0 } else { 700.0 };
-    // (whoever has many of them wants to see many)
+    // (whoever has a long list wants to see much of it)
     let w = (room.w - if low { 24.0 } else { 80.0 }).min(if low { 1800.0 } else { 1500.0 });
     let h = (room.h - if low { 16.0 } else { 60.0 }).min(1400.0);
+    let kids = inside(&Room { w, h, ..*room }, low);
+    // (a short list needs little of the height, so more of the match is to be seen)
+    let needs = kids.iter().map(rows_high).fold(0.0, f32::max);
+    let h = if low || needs == 0.0 { h } else { h.min((needs + 420.0).max(560.0)) };
+    let window = column(kids).gap(if low { 10.0 } else { 16.0 }).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h));
+    column(vec![window]).align(Align::Center, Align::Center).fill()
+}
+
+/// The savegames of a match, over it.
+fn saving(page: &Page, room: &Room) -> Node {
+    window(room, |room, low| savegames(page, room, low))
+}
+
+fn savegames(page: &Page, room: &Room, low: bool) -> Vec<Node> {
+    let (w, h) = (room.w, room.h);
     let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
     let search = page.part("search").map(|b| skin::part(b, room));
     let mut save = Vec::new();
@@ -1145,11 +1162,7 @@ fn saving(page: &Page, room: &Room) -> Node {
     if let Some(Body::Items(l)) = page.part("act") {
         kids.push(row(l.items.iter().map(|i| button(i, true).wide()).collect()).gap(14.0));
     }
-    // (few savegames need little of the height, so more of the match is to be seen)
-    let needs = kids.iter().map(rows_high).fold(0.0, f32::max);
-    let h = if low { h } else { h.min((needs + 420.0).max(560.0)) };
-    let window = column(kids).gap(if low { 10.0 } else { 16.0 }).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h));
-    column(vec![window]).align(Align::Center, Align::Center).fill()
+    kids
 }
 
 /// How high the longest list in it is with all its rows.

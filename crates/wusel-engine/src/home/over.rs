@@ -105,6 +105,14 @@ pub(super) fn beside_panel(ui: &crate::ui::Ui, size: (u32, u32)) -> Share {
     share([end, 0, size.0 - end, size.1], size)
 }
 
+/// Where a page over this match goes that is a window: in IV beside the panel.
+pub(super) fn window_of(r: &Running) -> Share {
+    match &r.scene {
+        Some(sc) if r.views.is_empty() && r.beside.is_none() => beside_panel(&sc.ui, (r.config.width, r.config.height)),
+        _ => WHOLE,
+    }
+}
+
 /// The same in pixels. Where a page would not fit, it takes the whole window.
 pub(super) fn area([x, y, w, h]: Share, size: (u32, u32)) -> [u32; 4] {
     let of = |share: f32, all: u32| (share * all as f32).round() as u32;
@@ -279,10 +287,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     let (to, from) = channel();
     let part = match &goal {
         Goal::Settings | Goal::After | Goal::Statistics | Goal::Cheats | Goal::Leave { .. } => WHOLE,
-        Goal::Saves { .. } => match &r.scene {
-            Some(sc) if r.views.is_empty() && r.beside.is_none() => beside_panel(&sc.ui, (r.config.width, r.config.height)),
-            _ => WHOLE,
-        },
+        Goal::Saves { .. } => window_of(r),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
         Goal::Help(h) => h.part,
     };
