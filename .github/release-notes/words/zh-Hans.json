@@ -712,6 +712,11 @@
  "The way to another game stands below the name of the game, no longer over it": "切换游戏的按钮现在位于游戏名称下方，不再盖住它",
  "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "按键图标使用玩家键盘上的文字，例如德语的“Bild ↑”“Pos1”“Strg”和“Umschalt”",
  "Help (F1) begins with the goal only where a match has one of its own, and \"On the screen\" with what the mouse points at": "只有对局有自己的目标时，帮助（F1）才以目标开头；“屏幕上”则从鼠标所指的内容开始",
+ "While a new version is loading, its page shows as much of what it brings as there is room for, your game and new things first, in letters that can be read well in every look": "下载新版本时，页面会显示放得下的所有更新内容，先列出你的游戏和新增内容，在每种外观下都清晰易读",
+ "After an update what is new opens by itself once, and the button with the version says so until somebody has pressed \"Read\"": "更新后，新内容会自动打开一次；在有人按下“已阅读”之前，版本按钮会一直提示",
+ "The version on the start page can be read well in every look": "起始页上的版本号在每种外观下都清晰易读",
+ "\"Report\" is called \"Report a bug\" everywhere, and says that wishes are welcome there, too": "“反馈”在各处都改称“报告错误”，并说明那里也欢迎提出愿望",
+ "The page with what is new gives most of its room to the text, not to the list of versions": "“新内容”页面的大部分空间留给正文，而不是版本列表",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

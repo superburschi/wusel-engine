@@ -712,6 +712,11 @@
  "The way to another game stands below the name of the game, no longer over it": "Le passage à un autre jeu se trouve sous le nom du jeu, et non plus dessus",
  "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "Les touches portent les mots du clavier du joueur : « Page ↑ », « Début », « Suppr » et « Maj »",
  "Help (F1) begins with the goal only where a match has one of its own, and \"On the screen\" with what the mouse points at": "L'aide (F1) ne commence par le but que si la partie en a un à elle, et « À l'écran » par ce que montre la souris",
+ "While a new version is loading, its page shows as much of what it brings as there is room for, your game and new things first, in letters that can be read well in every look": "Pendant le téléchargement d'une nouvelle version, sa page montre autant de nouveautés qu'il y a de place, d'abord celles de ton jeu et ce qui est nouveau, bien lisibles dans toutes les apparences",
+ "After an update what is new opens by itself once, and the button with the version says so until somebody has pressed \"Read\"": "Après une mise à jour, les nouveautés s’ouvrent une fois d’elles-mêmes, et le bouton de la version le signale jusqu’à ce que quelqu’un appuie sur « Lu »",
+ "The version on the start page can be read well in every look": "La version sur la page d’accueil se lit bien dans toutes les apparences",
+ "\"Report\" is called \"Report a bug\" everywhere, and says that wishes are welcome there, too": "« Signaler » s’appelle partout « Signaler un bug » et précise que les souhaits y sont aussi les bienvenus",
+ "The page with what is new gives most of its room to the text, not to the list of versions": "Sur la page des nouveautés, le texte a presque toute la place, et non plus la liste des versions",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Petites corrections et améliorations à l'intérieur du moteur, rien de nouveau à voir cette fois.",
  "Small fixes and improvements.": "Petites corrections et améliorations.",
  "0.4.357": [

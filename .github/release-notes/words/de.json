@@ -712,6 +712,11 @@
  "The way to another game stands below the name of the game, no longer over it": "Der Weg zu einem anderen Spiel steht unter dem Namen des Spiels, nicht mehr darauf",
  "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "Tasten tragen die Wörter der eigenen Tastatur: „Bild ↑“, „Pos1“, „Strg“ und „Umschalt“",
  "Help (F1) begins with the goal only where a match has one of its own, and \"On the screen\" with what the mouse points at": "Die Hilfe (F1) beginnt nur dann mit dem Ziel, wenn eine Partie ein eigenes hat, und „Bildschirm“ mit dem, worauf die Maus zeigt",
+ "While a new version is loading, its page shows as much of what it brings as there is room for, your game and new things first, in letters that can be read well in every look": "Während eine neue Version geladen wird, zeigt ihre Seite so viel davon, was sie bringt, wie Platz hat, dein Spiel und Neues zuerst, in jedem Aussehen gut lesbar",
+ "After an update what is new opens by itself once, and the button with the version says so until somebody has pressed \"Read\"": "Nach einem Update öffnet sich einmal von selbst, was neu ist, und der Knopf mit der Version sagt es so lange, bis jemand „Gelesen“ gedrückt hat",
+ "The version on the start page can be read well in every look": "Die Version auf der Startseite ist in jeder Oberfläche gut lesbar",
+ "\"Report\" is called \"Report a bug\" everywhere, and says that wishes are welcome there, too": "„Melden“ heißt überall „Fehler melden“ und sagt, dass dort auch Wünsche willkommen sind",
+ "The page with what is new gives most of its room to the text, not to the list of versions": "Auf der Seite „Neues“ hat der Text den meisten Platz und nicht mehr die Liste der Versionen",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Kleine Verbesserungen und behobene Fehler im Inneren der Engine, diesmal gibt es nichts Neues zu sehen.",
  "Small fixes and improvements.": "Kleine Fehlerbehebungen und Verbesserungen.",
  "0.4.357": [

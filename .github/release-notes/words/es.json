@@ -712,6 +712,11 @@
  "The way to another game stands below the name of the game, no longer over it": "El paso a otro juego está debajo del nombre del juego, ya no encima de él",
  "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "Las teclas llevan las palabras del teclado propio: «Re Pág», «Inicio», «Supr» y «Mayús»",
  "Help (F1) begins with the goal only where a match has one of its own, and \"On the screen\" with what the mouse points at": "La ayuda (F1) solo empieza por el objetivo si la partida tiene uno propio, y «En pantalla» por lo que señala el ratón",
+ "While a new version is loading, its page shows as much of what it brings as there is room for, your game and new things first, in letters that can be read well in every look": "Mientras se descarga una versión nueva, su página muestra tantas novedades como caben, primero las de tu juego y lo nuevo, bien legibles en todos los aspectos",
+ "After an update what is new opens by itself once, and the button with the version says so until somebody has pressed \"Read\"": "Tras una actualización, las novedades se abren solas una vez, y el botón de la versión lo indica hasta que alguien pulse «Leído»",
+ "The version on the start page can be read well in every look": "La versión en la página de inicio se lee bien con cualquier aspecto",
+ "\"Report\" is called \"Report a bug\" everywhere, and says that wishes are welcome there, too": "«Contar» se llama en todas partes «Informar de un error» y dice que allí también son bienvenidos los deseos",
+ "The page with what is new gives most of its room to the text, not to the list of versions": "En la página de novedades, casi todo el espacio es para el texto y no para la lista de versiones",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Pequeñas correcciones y mejoras dentro del motor; esta vez no hay nada nuevo que ver.",
  "Small fixes and improvements.": "Pequeñas correcciones y mejoras.",
  "0.4.357": [

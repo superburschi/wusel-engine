@@ -10,6 +10,7 @@
 
 pub mod front;
 mod journey;
+mod newest;
 
 use crate::{
     choice,
@@ -58,6 +59,13 @@ impl Skin for Usual {
             "help" | HELPING => return Some(helping(page, room)),
             _ => {}
         }
+        // (much to read, and a bar: that is the same in every look that has not built it itself)
+        let newer = page.id == id("update") && !self.0.builds(page);
+        if newer && !self.0.frames() {
+            return Some(newest::arrange(page, room, self.0.theme_of(&page.kind).unwrap_or(self.theme())));
+        }
+        let own = newer.then(|| newest::page(page, self.theme()));
+        let page = own.as_ref().unwrap_or(page);
         // (with the largest letters a long help leaves so little that no look has room for its own frame)
         let bare = page.told.is_some() && room.h < 400.0;
         if !bare && let Some(n) = self.0.arrange(page, room) {
@@ -91,6 +99,14 @@ impl Skin for Usual {
 
     fn ground(&self, room: &Room, high: f32) -> Option<Node> {
         self.0.ground(room, high)
+    }
+
+    fn builds(&self, page: &Page) -> bool {
+        self.0.builds(page)
+    }
+
+    fn frames(&self) -> bool {
+        self.0.frames()
     }
 
     fn go(&self, from: &str, to: &str) -> Go {
@@ -171,7 +187,8 @@ pub fn forgotten(page: &Page, all: &Node) -> Vec<&'static str> {
         }
         match &p.body {
             // the list itself: it is shown as something of its own, such as a road
-            Body::Items(l) => there(l.id) || l.items.iter().all(|i| there(i.id)),
+            // (a bar with its words is nothing to press, so it may have no name)
+            Body::Items(l) => there(l.id) || l.items.iter().all(|i| there(i.id) || i.progress.is_some() && seen.texts.contains(&i.name)),
             // (the maps stand beside their savegames, or here)
             Body::Pick(k) => there(k.id) || p.slot == "map" && there(MAP_LIST.into()),
             Body::Options(o) => o.iter().all(|e| matches!(e.value, Value::Head) || there(e.id)),
@@ -767,6 +784,13 @@ fn broad_as(name: &str) -> f32 {
     name.chars().map(|c| if c as u32 >= 0x2e80 { 26.0 } else { 14.0 }).sum::<f32>() + 40.0
 }
 
+/// What the list of all versions needs: number, a word, the day, and what is around them.
+fn versions_w(page: &Page) -> f32 {
+    let Some(Body::Items(l)) = page.part("list") else { return 0.0 };
+    let long = |s: &str, k: f32| s.chars().map(|c| if c as u32 >= 0x2e80 { 28.0 } else { k }).sum::<f32>();
+    l.items.iter().map(|i| long(&i.name, 14.0) + long(&i.note, 13.0)).fold(0.0, f32::max) + 80.0
+}
+
 fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<Node>>) -> Vec<Node> {
     let low = room.h < 820.0;
     let mut right = Vec::new();
@@ -975,6 +999,8 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
         out.push(column(vec![middle.fill()]).fill());
     } else {
         let (one, other) = match corner {
+            // (what a version brought is long, its number is short)
+            _ if &*page.kind == "news" => (Len::Units(versions_w(page).min(room.w * 0.36)), Len::Fill(1.0)),
             // (of a picture of everything as much as possible, and of a list no wider lines than needed)
             _ if room.is_fine() && &*page.kind == "chains" => (Len::Fill(1.0), Len::Units(540.0)),
             // (a short list, and much to read)
@@ -989,6 +1015,10 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
             _ => other,
         };
         let mut beside = column(beside).width(other).tall();
+        if &*page.kind == "news" {
+            // (longer lines are hard to read)
+            beside = beside.most(1480.0, 0.0);
+        }
         if is_held(room) {
             beside = beside.gap(8.0);
         }
@@ -1095,7 +1125,9 @@ fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
 fn narrow(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<Node>>) -> Vec<Node> {
     let low = room.h < 640.0;
     let help = parts.take("help");
-    let middle = parts.take_if(|p| ["list", "main", "people"].contains(&p.slot));
+    let mut middle = parts.take_if(|p| ["list", "main", "people"].contains(&p.slot));
+    // (all versions are behind a button, what the chosen one brought is to be read)
+    let versions = if &*page.kind == "news" { middle.pop() } else { None };
     let tabs = parts.take("tabs");
     // the map belongs to what a match is, so it stays in sight
     let map = parts.take("map");
@@ -1157,8 +1189,8 @@ fn narrow(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option
     }
     // both have to be seen: half and half, or the list as a button
     let list = middle.iter().any(|p| p.slot != "list" && !matches!(p.body, Body::Items(_)));
-    for p in &middle {
-        if list && p.slot == "list" {
+    for p in versions.iter().chain(&middle) {
+        if (list || versions.is_some()) && p.slot == "list" {
             let chosen = if let Body::Items(l) = &p.body { l.chosen.and_then(|c| l.items.get(c)) } else { None };
             let name = chosen.map_or_else(|| contents(&p.body), |i| i.name.to_string());
             let n = press(behind("list"), row(vec![label(&name).wide(), sign(Sign::Down, 26.0)])).plate(Plate::Button).help(&name);

@@ -855,6 +855,11 @@ impl Menu {
                     let text = text.clone();
                     return self.copy(ui, text);
                 }
+                // (only its own button says that it has been read)
+                if closes && *then == Then::Read {
+                    self.close(ui, sheet);
+                    return self.refresh(ui);
+                }
                 let answer = if closes { Some(0) } else { name.strip_prefix("answer:").and_then(|n| n.parse().ok()) };
                 if let (Some(a), true) = (answer, closes || e.what == What::Press) {
                     let (q, then) = (q.clone(), then.clone());

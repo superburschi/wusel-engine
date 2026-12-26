@@ -712,6 +712,11 @@
  "The way to another game stands below the name of the game, no longer over it": "Переход к другой игре стоит под названием игры, а не поверх него",
  "Keys are drawn with the words of the player's keyboard, in German \"Bild ↑\", \"Pos1\", \"Strg\" and \"Umschalt\"": "Клавиши подписаны так, как на клавиатуре игрока, например по-немецки «Bild ↑», «Pos1», «Strg» и «Umschalt»",
  "Help (F1) begins with the goal only where a match has one of its own, and \"On the screen\" with what the mouse points at": "Справка (F1) начинается с цели, только если у партии она своя, а «На экране» — с того, на что указывает мышь",
+ "While a new version is loading, its page shows as much of what it brings as there is room for, your game and new things first, in letters that can be read well in every look": "Пока загружается новая версия, её страница показывает столько новостей, сколько помещается: сначала о твоей игре и о новом, и в любом оформлении их легко прочитать",
+ "After an update what is new opens by itself once, and the button with the version says so until somebody has pressed \"Read\"": "После обновления список нового один раз открывается сам, а кнопка с версией напоминает о нём, пока кто-нибудь не нажмёт «Прочитано»",
+ "The version on the start page can be read well in every look": "Версия на начальной странице хорошо читается в любом оформлении",
+ "\"Report\" is called \"Report a bug\" everywhere, and says that wishes are welcome there, too": "«Сообщить» теперь везде называется «Сообщить об ошибке», и там сказано, что пожелания тоже приветствуются",
+ "The page with what is new gives most of its room to the text, not to the list of versions": "На странице новостей почти всё место занимает текст, а не список версий",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Небольшие исправления и улучшения внутри движка, в этот раз ничего нового не видно.",
  "Small fixes and improvements.": "Небольшие исправления и улучшения.",
  "0.4.357": [
