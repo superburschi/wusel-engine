@@ -56,6 +56,8 @@ pub struct Leaving {
 /// What lies over the last picture of a match, and over that of the menu to come.
 pub(super) const DARKER: [u8; 4] = [10, 16, 21, 140];
 const AT_FIRST: [u8; 4] = [10, 16, 21, 70];
+/// Rows of a blurred picture, at least.
+const BLURRED: u32 = 24;
 
 /// The match once more, without the pages that were over it.
 fn last_picture(r: &mut Running, old: &mut Old) -> Option<Upscale> {
@@ -76,6 +78,19 @@ fn last_picture(r: &mut Running, old: &mut Old) -> Option<Upscale> {
     }
     swap(r, old);
     there.then_some(picture)
+}
+
+/// The same as if it were far away: whatever was written on the panels of the match is not read between
+/// the buttons of the menu.
+fn blurred(gpu: &Gpu, format: wgpu::TextureFormat, mut picture: Upscale) -> Upscale {
+    // (halved again and again: so every pixel counts)
+    while let Some((w, h)) = picture.picture().map(|p| p.1).filter(|s| s.1 > 2 * BLURRED) {
+        let mut half = Upscale::new(gpu, format);
+        let view = half.target(gpu, (w / 2, h / 2));
+        picture.present(gpu, &view);
+        picture = half;
+    }
+    picture
 }
 
 /// The first page of our menu from far away, for the start.
@@ -221,7 +236,7 @@ fn finish(r: &mut Running, el: &ActiveEventLoop, pages: Option<Prepared>) {
         To::Back(result, outcome) => {
             crate::show_menu(r, el, result, outcome);
             if let (Some(h), Some((picture, _))) = (r.home.as_mut(), l.notice.as_mut().and_then(|n| n.behind.take())) {
-                h.come_from(picture, DARKER);
+                h.come_from(blurred(&r.gpu, r.format, picture), DARKER);
             }
             log::info!("back in the menu after {:?}, {ready:?} of it for what it shows", l.since.elapsed());
         }
