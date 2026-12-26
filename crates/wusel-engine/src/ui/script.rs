@@ -786,7 +786,9 @@ impl Ui {
         if self.script.world_cursor.is_none() {
             self.draw_lesson_button((device, queue), cache, batch, [x as f32 - 5.0, y - 14.0]);
         }
-        batch.push(&s, [x as f32 + away, y + away], [255; 4]);
+        // (nearer to its button, so that the name of the next one can be read)
+        let [aside, below] = if self.has_lesson_window() { [-9.0, 4.0] } else { [0.0; 2] };
+        batch.push(&s, [x as f32 + aside + away, y + below + away], [255; 4]);
     }
 
     #[allow(clippy::too_many_arguments)]
