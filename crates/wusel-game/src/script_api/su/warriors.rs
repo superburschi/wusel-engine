@@ -8,6 +8,7 @@
 //! understands; a script cannot do anything else with either.)
 
 use super::*;
+use crate::game::Command;
 use crate::orders::mv;
 use crate::specialists::is_specialist;
 
@@ -91,7 +92,7 @@ pub(super) fn player_name(_: &mut Game, l: &mut Lua, a: &A) -> Vec<Value> {
         Value::Table(_) => l.get(&names, &Value::Num(a.i(0).into())),
         _ => Value::Nil,
     };
-    vec![if matches!(name, Value::Str(_)) { name } else { Value::str(format!("Player {}", a.i(0))) }]
+    vec![if matches!(name, Value::Str(_)) { name } else { Value::str(&format!("Player {}", a.i(0))) }]
 }
 
 /// The arguments without the player at place `k`, if the building is theirs.

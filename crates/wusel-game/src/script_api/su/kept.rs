@@ -276,7 +276,7 @@ fn change(g: &mut Game, l: &mut Lua, kind: i32, tribe: i32, a: &A) -> Vec<Value>
         } else {
             break;
         }
-        l.set(&list, Value::Num(at as f64 + 1.0), Value::str(new.map(|n| n.to_string()).join(" ")));
+        l.set(&list, Value::Num(at as f64 + 1.0), Value::str(&new.map(|n| n.to_string()).join(" ")));
     }
     n(if done.is_empty() { -1 } else { 1 })
 }
