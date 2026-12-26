@@ -117,7 +117,7 @@ pub fn label(o: &Opt, v: i32) -> String {
         Kind::Choice(_) if o.key == "graphics" && v == 0 => crate::interface::by_itself(),
         Kind::Choice(words) => tr!(words[v as usize].1),
         Kind::Volume => format!("{} %", v * 10),
-        Kind::Listed if o.key == "sound_output" => crate::outputs::names().into_iter().nth(v as usize).unwrap_or_default(),
+        Kind::Listed if o.key == "sound_output" => crate::outputs::names().into_iter().nth(v as usize).unwrap_or_else(|| tr!("opt-sound-output-system")),
         Kind::Listed => language(v).1.to_string(),
         Kind::Amount(a) if v == 0 => tr!("opt-amount-original", n = amount(&a, a.original).as_str()),
         Kind::Amount(a) => amount(&a, v),
