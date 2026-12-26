@@ -586,7 +586,11 @@ impl Ui {
     /// the buttons for fingers. All of it, if `p` is to be seen.
     pub(crate) fn lesson_view(&self, land: [f32; 4], p: [f32; 2]) -> [f32; 4] {
         let [x0, y0, x1, y1] = land;
-        let text = self.tutorial_shown().then(|| self.tutorial_rect());
+        // (the window goes away from it, and may be moved)
+        if self.has_lesson_window() && (x0..x1).contains(&p[0]) && (y0..y1).contains(&p[1]) {
+            return land;
+        }
+        let text = self.lines_shown().then(|| self.tutorial_rect());
         let under = text.is_some_and(|r| p[0] < r[0] + r[2] && p[1] >= r[1]);
         if !under && (x0..x1).contains(&p[0]) && (y0..y1).contains(&p[1]) {
             return land;
@@ -610,20 +614,41 @@ impl Ui {
         self.script.tutorial.iter().any(|t| !t.is_empty())
     }
 
+    /// Goes from 0 to 1 again and again, so many times a second.
+    pub(crate) fn beat(&self, often: f64) -> f32 {
+        (self.script.age * often).fract() as f32
+    }
+
+    /// They stand at the lower edge, as in the original.
+    fn lines_shown(&self) -> bool {
+        self.tutorial_shown() && !self.has_lesson_window()
+    }
+
+    /// Where something at the upper right begins that is below all that is there already.
+    pub(super) fn corner_below(&self) -> f32 {
+        let [_, y, _, h] = self.clock_rect();
+        let clock = self.script.clock.is_some_and(|t| t != 0 || !(self.glance.has_clock() || self.pulse_tells_time()));
+        if clock || self.script.speed.is_some() { y + h } else { y }
+    }
+
     /// Overlay under a pixel (consumes the click).
     pub(super) fn overlay_hit(&self, x: f32, y: f32) -> bool {
         let inside = |r: [f32; 4]| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
-        (self.tutorial_shown() && inside(self.tutorial_rect()))
-            || (self.script.banner.is_some() && inside(self.banner_rect()))
+        (self.lines_shown() && inside(self.tutorial_rect()))
+            || self.lesson_covers(x, y)
+            || (self.script.banner.is_some() && !self.lesson_tells_the_end() && inside(self.banner_rect()))
             || self.question_hit(x, y)
     }
 
     pub(super) fn overlay_click(&mut self, x: f32, y: f32) -> Option<UiEvent> {
         let inside = |r: [f32; 4]| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
-        if self.script.banner.is_some() && inside(self.banner_rect()) {
+        if self.script.banner.is_some() && !self.lesson_tells_the_end() && inside(self.banner_rect()) {
             return Some(UiEvent::EndGame);
         }
-        if self.tutorial_shown() && inside(self.tutorial_rect()) {
+        if self.lesson_covers(x, y) {
+            return self.lesson_press(x, y);
+        }
+        if self.lines_shown() && inside(self.tutorial_rect()) {
             // the main text (top 68 px) resets, the second line ("click on
             // this text or press the space bar") advances
             if self.script.tutorial_game {
@@ -757,6 +782,7 @@ impl Ui {
         let Some(s) = sets.get(self.set).filter(|_| image > 0).and_then(|g| cache.get(device, queue, g, image as usize, 0)) else { return };
         let away = if (self.script.age * KNOCKS) as u64 % 2 == 0 { 0.0 } else { 10.0 };
         let y = self.below_the_map(y as f32);
+        self.draw_lesson_button((device, queue), cache, batch, [x as f32 - 5.0, y - 14.0]);
         batch.push(&s, [x as f32 + away, y + away], [255; 4]);
     }
 
@@ -833,7 +859,7 @@ impl Ui {
             self.text.draw(device, queue, &mut cache.atlas, batch, text, 6, r, crate::text::Align::Center, true, false);
         }
         // the goal of a match, in the same corner
-        let mut y = if clock.is_some() || self.script.speed.is_some() { self.clock_rect()[1] + self.clock_rect()[3] } else { self.glance.height() + self.pulse_height() };
+        let mut y = self.corner_below();
         for (n, line) in self.script.goal.clone().into_iter().enumerate() {
             let font = if n == 0 { 6 } else { 9 };
             let text = self.shortened(&line, font, (self.screen.0 as f32 - 220.0).max(120.0));
@@ -847,7 +873,7 @@ impl Ui {
         self.draw_peace(device, queue, cache, batch, white);
         self.draw_ahead((device, queue), cache, sets, batch, white);
         // win/loss banner
-        if let Some(text) = self.script.banner.clone() {
+        if let Some(text) = self.script.banner.clone().filter(|_| !self.lesson_tells_the_end()) {
             let r = self.banner_rect();
             self.panel_bg(device, queue, cache, sets, batch, white, 72, r);
             self.text.draw(
@@ -866,13 +892,14 @@ impl Ui {
         // (over the messages, or over what leads to them)
         let icon = || self.container(59).filter(|_| self.is_open(59)).map(|c| f32::from(c.y));
         let messages = self.messages_top().or_else(icon).unwrap_or(f32::INFINITY);
-        let tutorial = if self.tutorial_shown() { self.tutorial_rect()[1] } else { f32::INFINITY };
+        let tutorial = if self.lines_shown() { self.tutorial_rect()[1] } else { f32::INFINITY };
         let bottom = tutorial.min(messages).min(self.screen.1 as f32);
         self.draw_asked(device, queue, cache, batch, white, bottom);
+        self.draw_lesson((device, queue), cache, sets, batch, white);
         // tutorial window: a dither over the view, the main text (font 11)
         // in the top 68 px, the second line (font 14, light blue) below; red
         // (13) under the mouse; wrapped, cut at the bottom
-        if self.tutorial_shown() {
+        if self.lines_shown() {
             let (r, k) = (self.tutorial_rect(), self.lesson_letters());
             // (every second point black in the original: as dark as that to the eye, and even)
             batch.push_rect(white, r, [0, 0, 0, 180]);

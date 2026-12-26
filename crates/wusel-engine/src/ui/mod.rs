@@ -24,6 +24,7 @@ mod history;
 mod hospital;
 pub mod keys;
 mod leaves;
+pub(crate) mod lesson_window;
 mod map_sign;
 mod map_size;
 mod menu_names;
@@ -260,6 +261,10 @@ pub enum UiEvent {
     Saves { load: bool },
     /// Centre the view on a map cell (message icon).
     GoTo(wusel_game::grid::Pos),
+    /// Away from a lesson that is done.
+    Lesson(lesson_window::Way),
+    /// The press was for the interface, and that is all.
+    Nothing,
     /// The same, and choose the building there.
     Visit(wusel_game::grid::Pos, Option<Id>),
     /// The same, and choose the vehicle there.
@@ -494,6 +499,7 @@ pub struct Ui {
     /// What is counted below the panel or in the corner.
     glance: glance::Glance,
     news: news::News,
+    pub lesson: lesson_window::LessonWindow,
     /// What is free of the goods.
     wares: wares::Wares,
     /// Load/save page.
@@ -745,6 +751,7 @@ impl Ui {
             script: Default::default(),
             glance: Default::default(),
             news: Default::default(),
+            lesson: Default::default(),
             wares: Default::default(),
             saves: Default::default(),
             spell: None,
@@ -1174,6 +1181,7 @@ impl Ui {
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.pointer = (x, y);
         self.glance.pulled(x, y);
+        self.lesson_pulled(x, y);
         if let Some(Held::Slider(c, id)) = self.held {
             let v = self.slider_pos(c, id, x);
             if let Some(k) = self.ctl(c, id) {
@@ -1360,6 +1368,7 @@ impl Ui {
 
     /// Mouse button released.
     pub fn mouse_up(&mut self, x: f32, y: f32) -> Option<UiEvent> {
+        self.lesson_let_go();
         let went = self.let_go();
         match self.glance.let_go(x, y) {
             Some(glance::What::Good(good)) if crate::options::on("ware_pages") => self.open_ware(good),

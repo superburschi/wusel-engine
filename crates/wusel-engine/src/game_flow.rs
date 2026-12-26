@@ -3,15 +3,21 @@
 //! player, `Tutorial.Exit`), autosaves and the tutorial helper's events.
 
 use crate::landscape;
-use crate::lesson::AGAIN;
+use crate::lesson::{AGAIN, NEXT};
 use crate::scene::Scene;
+use crate::ui::lesson_window::Way;
 use crate::launch::GameResult;
 use wusel_game::entity::Kind;
 use wusel_game::grid::Pos;
 use wusel_game::screen::News;
 use wusel_game::script::ScriptOutput;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// So many lessons there are.
+const LESSONS: usize = 12;
+/// Nobody waits longer for a lesson to say that it is won.
+const PATIENCE: Duration = Duration::from_secs(3);
 
 /// What is being played.
 #[derive(Clone, Debug, Default)]
@@ -43,6 +49,8 @@ pub struct Flow {
     out: bool,
     /// The platform knows that this match was won: once is enough, whoever goes back in it.
     known: bool,
+    /// Where somebody goes from a lesson that is done, and since when they want that.
+    away: Option<(Way, Instant)>,
     /// Tick of the next autosave.
     next_autosave: Option<u32>,
     pub(crate) cheats: crate::cheats::Seen,
@@ -53,7 +61,7 @@ pub struct Flow {
 impl Flow {
     /// The match is at another time now.
     pub fn jump(&mut self) {
-        (self.ended, self.out) = (None, false);
+        (self.ended, self.out, self.away) = (None, false, None);
         self.said.clear();
     }
 }
@@ -145,10 +153,30 @@ impl Scene {
         self.audio.set_settings(crate::settings::get().audio(a));
     }
 
+    /// Where somebody wants to go from the lesson, once it is won: the script has to say that first.
+    pub(crate) fn leave_lesson(&mut self, way: Way) {
+        // (somebody may choose anew while it does)
+        if let Some(away) = &mut self.flow.away {
+            away.0 = way;
+            return;
+        }
+        if self.flow.ended.is_none() {
+            self.tell_script(News::Button(NEXT));
+        }
+        self.flow.away = Some((way, Instant::now()));
+    }
+
+    /// It is time to go there.
+    pub(crate) fn goes_on(&self, known: bool) -> Option<Way> {
+        let (way, since) = self.flow.away?;
+        (known || since.elapsed() > PATIENCE).then_some(way)
+    }
+
     /// A lesson that is taken up again, or gone back in, has on the screen what it had.
     pub(crate) fn recall_lesson(&mut self) {
         if self.flow.info.tutorial.is_some() {
             self.ui.script.tutorial = Default::default();
+            self.ui.lesson.begin(self.flow.info.tutorial.map(|n| (n, LESSONS)));
             for out in self.game().script.lesson.again() {
                 self.script_output(out);
             }
@@ -263,6 +291,7 @@ impl Scene {
                 // each line stays until the next ShowText for it; opening
                 // the window sends the script a "reset"
                 let t = self.ui.text_named(&name);
+                self.ui.lesson.names[(line != 0) as usize] = name;
                 let opening = self.ui.script.tutorial.iter().all(|t| t.is_empty());
                 self.ui.script.tutorial[(line != 0) as usize] = t;
                 if opening {
@@ -391,6 +420,7 @@ impl Scene {
             self.ui.text_named("GUI_SYS_GAME_LOST")
         };
         self.ui.script.banner = Some(text);
+        self.ui.lesson.won = won;
         self.audio.gui_sound(4);
         if won && self.counts() && !std::mem::replace(&mut self.flow.known, true) {
             let g = self.session.game();
@@ -491,6 +521,12 @@ impl Scene {
             return true;
         }
         false
+    }
+
+    /// The same, if it can be seen beside the panel.
+    pub(crate) fn place_in_view(&self, w: u32, h: u32) -> Option<[f32; 2]> {
+        let [x, y, wide, high] = self.open_land((w, h));
+        self.marked_place(w, h).filter(|p| (x..x + wide).contains(&p[0]) && (y..y + high).contains(&p[1]))
     }
 
     /// The cell a lesson speaks of, as a point of the view.

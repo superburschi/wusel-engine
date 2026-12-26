@@ -1419,6 +1419,8 @@ opt-panel-map-double = Doble
 opt-panel-size = Tamaño de la interfaz
 opt-panel-size-desc = El tamaño del panel, las ventanas y los textos de una partida en comparación con el habitual. El terreno se queda como está, y nada crece más de lo que cabe.
 opt-panel-size-more = The Settlers I, II y III solo conocen tamaños enteros, porque si no sus letras se ven mal; el panel del III ya ocupa toda la altura de la ventana y solo puede hacerse más pequeño. El mapa pequeño del panel del IV tiene además su propio tamaño.
+opt-lesson-window = Ventana de las lecciones
+opt-lesson-window-desc = Las lecciones del tutorial tienen su propia ventana: en grande lo que hay que hacer, debajo la explicación, y botones para seguir, volver y «Muéstramelo». En el original son dos líneas en el borde inferior.
 opt-large-map = Ampliar el mapa pequeño
 opt-large-map-desc = Un signo junto al mapa pequeño lo muestra más grande sobre la partida, con las mismas funciones. El último clic o Escape lo cierra.
 opt-live-map = Mapa pequeño: siempre al día
@@ -1722,3 +1724,17 @@ show-is-loading = se está preparando
 show-all-steer = Todos pueden pausar y saltar
 show-host-steers = Solo tú puedes pausar y saltar
 show-only-host = Aquí solo { $name } puede pausar y saltar
+
+# The window of a lesson of The Settlers IV.
+lesson-number = Lección { $n } de { $of }
+lesson-before = { $head } (antes)
+lesson-done = ¡Conseguido!
+lesson-go-on = Seguir
+lesson-key = { $name } (barra espaciadora)
+lesson-show = Muéstramelo
+lesson-back = Atrás
+lesson-newer = Adelante
+lesson-say-again = Repetir
+lesson-next-one = Siguiente lección
+lesson-again = Jugar otra vez
+lesson-menu = Al menú

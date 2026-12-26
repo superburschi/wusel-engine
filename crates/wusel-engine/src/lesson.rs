@@ -6,6 +6,7 @@
 use crate::gpu::Gpu;
 use crate::scene::Scene;
 use crate::ui::Context;
+use crate::ui::lesson_window::Mark;
 use wusel_game::game::Command;
 use wusel_game::grid::Pos;
 use wusel_game::screen::{News, Question};
@@ -105,6 +106,9 @@ impl Scene {
         let seen = self.ui.lesson_view([x, y, x + wide, y + high], p);
         // (as many times larger for a finger as the text)
         let k = self.ui.lesson_letters();
+        if self.ui.has_lesson_window() {
+            return self.draw_place(gpu, p, seen, k);
+        }
         let Some((at, way)) = at_edge(p, seen, FROM_EDGE * k).filter(|_| crate::options::on("long_help")) else {
             let r = 14.0 + 6.0 * beat;
             for q in [
@@ -132,6 +136,37 @@ impl Scene {
                 self.ui_batch.push_rect(&white, [d[0] - size / 2.0, d[1] - size / 2.0, size, size], colour);
             }
         }
+    }
+
+    /// The same with the window of a lesson: signs that are seen on every ground, and beside it.
+    fn draw_place(&mut self, gpu: &Gpu, p: [f32; 2], mut seen: [f32; 4], k: f32) {
+        let on = (&gpu.device, &gpu.queue);
+        let (cache, batch, ui) = (&mut self.sprites, &mut self.ui_batch, &mut self.ui);
+        let beat = ui.beat(1.3);
+        // (up and down, softly)
+        let swing = (beat * std::f32::consts::TAU).sin() * 0.5 + 0.5;
+        let side = 52.0 * k;
+        let Some(mut edge) = at_edge(p, seen, side * 0.6) else {
+            let wide = (52.0 + 16.0 * swing) * k;
+            ui.draw_mark(on, cache, batch, Mark::Ring, p, [wide, wide * 0.62], 255);
+            ui.draw_mark(on, cache, batch, Mark::towards([0.0, 1.0]), [p[0], p[1] - side * 0.62 - 12.0 * k * swing], [side; 2], 255);
+            if ui.script.marker.is_none() {
+                ui.draw_lesson_button(on, cache, batch, p);
+            }
+            return;
+        };
+        if let Some([x, y, w, h]) = ui.lesson_area() {
+            let near = |[ax, ay]: [f32; 2]| ax > x - side && ax < x + w + side && ay > y - side && ay < y + h + side;
+            if near(edge.0) {
+                // (at the edge of what is left above or below it)
+                let above = y + h / 2.0 > (seen[1] + seen[3]) / 2.0;
+                if above { seen[3] = y } else { seen[1] = y + h }
+                edge = at_edge(p, seen, side * 0.6).unwrap_or(edge);
+            }
+        }
+        let (at, way) = edge;
+        let at = [0, 1].map(|i| at[i] - way[i] * 10.0 * k * swing);
+        ui.draw_mark(on, cache, batch, Mark::towards(way), at, [side * 1.15; 2], 255);
     }
 
     /// Is this place in the view, beside the panel?

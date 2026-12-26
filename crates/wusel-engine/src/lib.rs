@@ -1014,6 +1014,8 @@ pub struct Running {
     finger: bool,
     /// The campaign mission that runs, and whether it is written down as won.
     pub mission: Option<(home::Mission, bool)>,
+    /// Where the player goes from the lesson that was left.
+    pub onward: Option<ui::lesson_window::Way>,
     /// A map somebody works on, while a match tries it.
     pub bench: Option<Box<home::bench::Bench>>,
     pub drag: Option<(f64, f64)>,
@@ -1300,6 +1302,7 @@ impl App {
             prepared: None,
             finger: false,
             mission: None,
+            onward: None,
             bench: None,
             views: Vec::new(),
             beside: None,
@@ -3816,6 +3819,12 @@ fn game_housekeeping(r: &mut Running, el: &ActiveEventLoop) -> bool {
         let won = e.won;
         sc.session.report_ranked(won);
     }
+    if let Some(way) = sc.goes_on(home::after::is_known(&r.after)) {
+        platform::get().game_finished(false);
+        r.onward = Some(way);
+        leave_match(r, None);
+        return true;
+    }
     if sc.finished() {
         let res = sc.result();
         // a tutorial or campaign left by its script without a result
@@ -3938,7 +3947,7 @@ fn load_into(r: &mut Running, path: &std::path::Path) {
 /// React to an interface event; true if the game was left.
 fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
     let Some(ev) = ev else { return false };
-    if let Some(sc) = r.scene.as_mut() {
+    if let Some(sc) = r.scene.as_mut().filter(|_| !matches!(ev, ui::UiEvent::Nothing)) {
         sc.audio.gui_click();
     }
     match ev {
@@ -3948,7 +3957,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 sc.tell_script(News::Picked(b));
             }
         }
-        ui::UiEvent::Clicked => {}
+        ui::UiEvent::Clicked | ui::UiEvent::Nothing => {}
         // (they have been asked already, and it counts as played to the end)
         ui::UiEvent::QuitToMenu if r.scene.as_ref().is_some_and(|s| s.flow.ended.is_some() && !s.session.is_replay()) => {
             if let Some(sc) = r.scene.as_mut() {
@@ -4002,6 +4011,11 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
             if let Some(sc) = r.scene.as_mut() {
                 // COMMAND with DLG_TUTORIAL_CMD_NEXT
                 sc.tell_script(News::Button(lesson::NEXT));
+            }
+        }
+        ui::UiEvent::Lesson(way) => {
+            if let Some(sc) = r.scene.as_mut() {
+                sc.leave_lesson(way);
             }
         }
         ui::UiEvent::TutorialReset => {

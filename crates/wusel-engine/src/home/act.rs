@@ -549,6 +549,12 @@ impl Home {
         }
     }
 
+    /// From a lesson to the next one, or to the same once more.
+    pub(super) fn go_on(&mut self, from: Mission, next: bool) {
+        self.mission = Some(from);
+        if next { self.next_mission() } else { self.again() }
+    }
+
     /// The same match once more.
     fn again(&mut self) {
         if let Some(m) = self.mission.clone() {

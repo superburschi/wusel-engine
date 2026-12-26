@@ -3410,6 +3410,7 @@ impl Scene {
         // (it stands with the other numbers otherwise)
         let elsewhere = self.ui.pulse.speed.is_some() && !self.ui.pulse_hidden;
         self.ui.script.speed = (speed != 1.0 && !elsewhere).then(|| crate::pace::said(speed, self.pace.short()));
+        self.ui.lesson.place = self.place_in_view(w, h);
         self.ui.draw(
             &gpu.device,
             &gpu.queue,

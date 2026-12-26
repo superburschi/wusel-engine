@@ -1417,6 +1417,8 @@ opt-panel-map-double = 两倍
 opt-panel-size = 界面大小
 opt-panel-size-desc = 对局中面板、窗口和文字相对于通常大小的尺寸。地形保持不变，也不会放大到超出可用空间。
 opt-panel-size-more = 《工人物语》一、二、三代只支持整数倍，否则文字会很难看；三代的面板本来就占满窗口高度，只能缩小。四代面板中的小地图另有自己的大小设置。
+opt-lesson-window = 课程窗口
+opt-lesson-window-desc = 教程课程有自己的窗口：大字显示要做的事，下面是说明，并有“继续”“返回”和“指给我看”按钮。原版中只是底边的两行文字。
 opt-large-map = 放大小地图
 opt-large-map-desc = 小地图旁的标志可将它放大显示在对局上方，用法相同。最后一次点击或按 Escape 即可关闭。
 opt-live-map = 小地图：始终最新
@@ -1720,3 +1722,17 @@ show-is-loading = 准备中
 show-all-steer = 所有人都可以暂停和跳转
 show-host-steers = 只有你可以暂停和跳转
 show-only-host = 这里只有 { $name } 可以暂停和跳转
+
+# The window of a lesson of The Settlers IV.
+lesson-number = 第 { $n } 课，共 { $of } 课
+lesson-before = { $head }（之前）
+lesson-done = 完成！
+lesson-go-on = 继续
+lesson-key = { $name }（空格键）
+lesson-show = 指给我看
+lesson-back = 返回
+lesson-newer = 向前
+lesson-say-again = 再说一遍
+lesson-next-one = 下一课
+lesson-again = 再玩一次
+lesson-menu = 回到菜单

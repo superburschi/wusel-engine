@@ -1418,6 +1418,8 @@ opt-panel-map-double = Twice
 opt-panel-size = Size of the interface
 opt-panel-size-desc = How large the panel, the windows and the texts of a match are, compared with the usual size. The land stays as it is, and nothing gets larger than there is room for.
 opt-panel-size-more = The Settlers I, II and III know whole steps only, because their letters look bad otherwise; the panel of III fills the height of the window anyway and can only become smaller. The small map in the panel of IV has a size of its own besides.
+opt-lesson-window = Window for lessons
+opt-lesson-window-desc = The lessons of the tutorial have a window of their own: what to do in large letters, the explanation below it, and buttons to go on, to go back and for “Show me”. In the original they are two lines at the lower edge.
 opt-large-map = Enlarge the small map
 opt-large-map-desc = A sign beside the small map shows it larger, over the match, and does the same there. The last press or Escape closes it.
 opt-live-map = Small map: always up to date
@@ -1721,3 +1723,17 @@ show-is-loading = getting ready
 show-all-steer = Everybody may pause and jump
 show-host-steers = Only you may pause and jump
 show-only-host = Only { $name } may pause and jump here
+
+# The window of a lesson of The Settlers IV.
+lesson-number = Lesson { $n } of { $of }
+lesson-before = { $head } (before)
+lesson-done = Done!
+lesson-go-on = Go on
+lesson-key = { $name } (space bar)
+lesson-show = Show me
+lesson-back = Back
+lesson-newer = Forward
+lesson-say-again = Say it again
+lesson-next-one = Next lesson
+lesson-again = Play again
+lesson-menu = To the menu
