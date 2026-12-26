@@ -4,9 +4,9 @@
 //! Settlers IV in our own looks.
 
 use super::look::Which;
-use crate::{audio, options, settings};
+use crate::{audio, options, records, settings};
 use std::path::{Path, PathBuf};
-use wusel_match::{GameId, files};
+use wusel_match::{GameId, files, lends};
 use wusel_sound::{
     Game, Notice,
     speaker::{Settings as Levels, Speaker},
@@ -16,6 +16,8 @@ use wusel_sound::{
 pub(super) struct Noise {
     game: GameId,
     folder: PathBuf,
+    /// The copy that has the music.
+    music: Option<PathBuf>,
     from: Source,
 }
 
@@ -45,17 +47,17 @@ impl Noise {
         let folder = files::folder(game)?;
         let from = match game {
             GameId::S4 => Source::Four(Box::new(four(&folder))),
-            GameId::S3 => other(Game::S3, &folder),
-            GameId::S2 => other(Game::S2, &folder),
-            GameId::S1 => other(Game::S1, &folder),
+            GameId::S3 => other(game, Game::S3, &folder),
+            GameId::S2 => other(game, Game::S2, &folder),
+            GameId::S1 => other(game, Game::S1, &folder),
             GameId::Wl => widelands(&folder),
         };
-        Some(Noise { game, folder, from })
+        Some(Noise { game, folder, music: lends::music(game), from })
     }
 
     /// It is what this look sounds like.
     pub fn fits(&self, which: Which) -> bool {
-        self.game == heard(which) && files::folder(self.game).as_ref() == Some(&self.folder)
+        self.game == heard(which) && files::folder(self.game).as_ref() == Some(&self.folder) && lends::music(self.game) == self.music
     }
 
     pub fn click(&mut self) {
@@ -122,10 +124,12 @@ fn four(folder: &Path) -> audio::Audio {
     a
 }
 
-fn other(game: Game, folder: &Path) -> Source {
+fn other(id: GameId, game: Game, folder: &Path) -> Source {
     let mut s = Speaker::new(levels());
     s.open(game, folder);
     s.load(game);
+    // (another copy may have the CD)
+    records::give(&mut s, id, game, folder);
     s.music(game, None);
     Source::Other(Box::new(s), game)
 }
