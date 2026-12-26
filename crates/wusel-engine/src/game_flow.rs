@@ -346,7 +346,7 @@ impl Scene {
                 }
             }
             ScriptOutput::Marker(m) => {
-                self.ui.script.marker = m.map(|(x, y)| [x, y]);
+                self.ui.lesson_points(m.map(|(x, y)| [x, y]));
             }
             ScriptOutput::WorldCursor(m) => {
                 self.ui.script.world_cursor = m.and_then(|(x, y)| self.cell_pos(x, y));

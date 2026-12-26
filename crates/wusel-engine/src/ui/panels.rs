@@ -2647,7 +2647,7 @@ impl Ui {
                 return Some(UiEvent::Clicked);
             }
             if let Some(&tab) = tables::MAIN_TABS.iter().find(|t| t.0 == name) {
-                self.script.news.push(News::Button(0));
+                self.hand_turns();
                 self.context = super::Context::None;
                 self.work_area = None;
                 self.unchoose();
@@ -2682,7 +2682,7 @@ impl Ui {
                 return Some(UiEvent::Saves { load: false });
             }
             self.press_radio(c, k.id);
-            self.script.news.push(News::Button(0));
+            self.hand_turns();
             self.open_page(page);
             if (9..=13).contains(&page) {
                 self.unchoose();
