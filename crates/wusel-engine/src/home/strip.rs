@@ -7,6 +7,7 @@
 
 use super::{Look, Under, fonts, screen};
 use crate::gpu::Gpu;
+use crate::rewind::Aids;
 use std::time::Instant;
 use winit::event::WindowEvent;
 use wusel_input::devices::Devices;
@@ -21,6 +22,8 @@ use wusel_ui::ui::Ui;
 const PAGE: Id = id("debug-strip");
 pub const BEFORE: Id = id("debug-before");
 pub const NEXT: Id = id("debug-next");
+pub const TIME: Id = id("debug-time");
+pub const LAB: Id = id("debug-lab");
 pub const FOLD: Id = id("debug-fold");
 pub const RAW: Id = id("debug-raw");
 
@@ -31,6 +34,8 @@ pub struct Shown {
     pub name: String,
     /// There are other players to look at.
     pub turns: bool,
+    /// The bar of the time and the panel for trying things can be opened from here.
+    pub aids: Option<Aids>,
     pub speed: String,
     pub open: bool,
     pub raw: bool,
@@ -86,7 +91,7 @@ impl Pages {
         self.ui.run(&mut self.input, self.since.elapsed().as_secs_f64());
         self.ui.take_sounds();
         self.ui.take_wanted();
-        self.places = self.ui.places().into_iter().filter(|(id, _)| [BEFORE, NEXT, FOLD, RAW].contains(id)).collect();
+        self.places = self.ui.places().into_iter().filter(|(id, _)| [BEFORE, NEXT, TIME, LAB, FOLD, RAW].contains(id)).collect();
     }
 }
 
@@ -111,6 +116,11 @@ fn page_of(s: &Shown, wide: f32, unit: f32) -> Page {
     if s.turns {
         after.push(button(NEXT, Sign::Right, tr!("debug-next")));
     }
+    if let Some(aids) = s.aids {
+        // (what is open has a mark beside its sign)
+        let aid = |id, sign, help, on: bool| Item { badge: if on { "•" } else { "" }.into(), ..button(id, sign, help) };
+        after.extend([aid(TIME, Sign::Before, tr!("debug-time"), aids.bar), aid(LAB, Sign::Gear, tr!("lab-title"), aids.lab)]);
+    }
     after.push(match s.open {
         true => button(FOLD, Sign::Up, tr!("debug-fold")),
         false => button(FOLD, Sign::Down, tr!("debug-unfold")),
@@ -129,6 +139,10 @@ fn page_of(s: &Shown, wide: f32, unit: f32) -> Page {
 impl Strip {
     pub fn hide(&mut self) {
         self.pages = None;
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.pages.is_some()
     }
 
     pub fn show(&mut self, game: GameId, size: (u32, u32), shown: Shown) {
@@ -183,7 +197,7 @@ mod tests {
     fn shown(open: bool, name: &str) -> Shown {
         let lines = |n: usize| vec!["Saw mill 2 (12, 14) (30, 9), Fisher 1 (844, 540), Weapon smith 1 (732, 516)"; n].join("\n");
         let groups = if open { [4, 3, 6, 1].map(|n| ("A heading".to_owned(), lines(n))).to_vec() } else { Vec::new() };
-        Shown { plate: Some((7, [200, 40, 40, 255])), name: name.into(), turns: true, speed: "60×".into(), open, groups, place: [0.0, 210.0, 10_000.0], ..Shown::default() }
+        Shown { plate: Some((7, [200, 40, 40, 255])), name: name.into(), turns: true, aids: Some(Aids::default()), speed: "60×".into(), open, groups, place: [0.0, 210.0, 10_000.0], ..Shown::default() }
     }
 
     fn strip(size: (u32, u32), shown: Shown) -> Strip {
@@ -203,7 +217,7 @@ mod tests {
                 let places = s.pages.as_ref().unwrap().places.clone();
                 let mut there: Vec<Id> = places.iter().map(|p| p.0).collect();
                 there.dedup();
-                assert_eq!(there.len(), if open { 4 } else { 3 }, "{size:?} {open}");
+                assert_eq!(there.len(), if open { 6 } else { 5 }, "{size:?} {open}");
                 for (x, y) in (0..size.0).step_by(5).flat_map(|x| (0..size.1).step_by(5).map(move |y| (x as f32, y as f32))) {
                     let on = places.iter().find(|(_, r)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom());
                     assert_eq!(s.at((x, y)), on.map(|p| p.0));

@@ -693,6 +693,7 @@ debug-group-match = Partida
 debug-group-player = Jugador
 debug-group-plan = Lo que planea
 debug-group-place = Lugar bajo el puntero
+debug-time = El tiempo de la partida: adelante y atrás
 debug-raw = Datos en bruto
 debug-raw-help = Lo que el propio programa sabe del lugar y de la partida, con sus palabras.
 debug-unfold = Más sobre la partida, este jugador y el lugar bajo el puntero

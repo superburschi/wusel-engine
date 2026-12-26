@@ -40,6 +40,15 @@ pub struct Turn {
     wanted: bool,
     /// The speed that was chosen there and that the match does not have yet.
     speed: Option<f32>,
+    /// The strip of the debug view is there ([`Session::has_strip`]).
+    strip: bool,
+}
+
+/// What helps whoever tries things or looks for a mistake: whether it is open.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Aids {
+    pub bar: bool,
+    pub lab: bool,
 }
 
 impl Turn {
@@ -49,7 +58,7 @@ impl Turn {
         let mut past = Past::new(game, room << 20);
         past.is_watched = crate::session::is_watched();
         let (moments, lab) = (Moments::default(), Lab::default());
-        Turn { past, open: false, ways: false, ahead: 0, moments, lab, stop: false, wanted: false, speed: None }
+        Turn { past, open: false, ways: false, ahead: 0, moments, lab, stop: false, wanted: false, speed: None, strip: false }
     }
 
     /// After a tick that was played. True: somebody has waited for this, the match stands still now.
@@ -168,8 +177,38 @@ impl Session {
         }
     }
 
-    /// In a match to look for mistakes whoever sits here sees all of the land.
+    /// The bar and the panel, if somebody can have them here: whether they are open now.
+    pub fn aids(&self) -> Option<Aids> {
+        let turn = self.turn();
+        self.can_try_things().then(|| Aids { bar: turn.is_some_and(|t| t.open), lab: turn.is_some_and(|t| t.open && t.lab.open) })
+    }
+
+    /// Opens or closes one of them, the panel with the bar it belongs to. Whoever looks at what is
+    /// over keeps the bar: it has the way back.
+    pub fn turn_aid(&mut self, lab: bool) {
+        let Some(now) = self.aids() else { return };
+        let Session::Local { game, past, .. } = self else { return };
+        let turn = past.get_or_insert_with(|| Box::new(Turn::new(game)));
+        let on = !(if lab { now.lab } else { now.bar });
+        turn.wanted = true;
+        turn.ways = false;
+        turn.lab.open = on && lab;
+        turn.open = on || turn.past.is_back();
+    }
+
+    /// The strip of the debug view opens the bar, so that it needs no handle of its own.
+    pub fn has_strip(&mut self, on: bool) {
+        if let Session::Local { past: Some(turn), .. } = self {
+            turn.strip = on;
+        }
+    }
+
+    /// In a match to look for mistakes whoever sits here sees all of the land. It begins calm: the bar
+    /// and the panel wait until somebody opens them.
     pub fn see_all(&mut self) {
+        if let Session::Local { past: Some(turn), .. } = self {
+            (turn.open, turn.lab.open) = (false, false);
+        }
         let Session::Local { pending, me, .. } = self else { return };
         pending.extend([Trick::Switch(true), Trick::Sight(true)].map(|t| (*me, Order::Cheat(t))));
     }
@@ -284,6 +323,10 @@ impl Timeline for Hand<'_> {
 
     fn open(&mut self) {
         self.turn.open = true;
+    }
+
+    fn has_strip(&self) -> bool {
+        self.turn.strip
     }
 
     /// While the match stands still there is a button for it.
@@ -517,6 +560,29 @@ mod tests {
 
     fn press(session: &mut Session, paused: &mut bool, control: Control) {
         session.timeline(paused).expect("the match can be turned back").press(control);
+    }
+
+    /// A match to look for mistakes: nothing is open before somebody asks for it in the strip.
+    #[test]
+    fn a_test_match_begins_calm() {
+        let Some(mut game) = small() else {
+            eprintln!("no game data: skipped");
+            return;
+        };
+        game.play_alone(true);
+        let mut session = Session::local(game, 1);
+        session.try_things(true);
+        session.see_all();
+        assert_eq!(session.aids(), Some(Aids::default()));
+        let mut paused = false;
+        session.has_strip(true);
+        assert!(session.timeline(&mut paused).is_some_and(|t| !t.is_open() && t.has_strip() && t.sheet().is_none()));
+        session.turn_aid(false);
+        assert_eq!(session.aids(), Some(Aids { bar: true, lab: false }));
+        session.turn_aid(true);
+        assert_eq!(session.aids(), Some(Aids { bar: true, lab: true }));
+        session.turn_aid(true);
+        assert_eq!(session.aids(), Some(Aids::default()));
     }
 
     /// Back by a step of the bar, another order there, and the way it went at first again.

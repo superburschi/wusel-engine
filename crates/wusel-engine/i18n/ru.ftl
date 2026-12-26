@@ -696,6 +696,7 @@ debug-group-match = Партия
 debug-group-player = Игрок
 debug-group-plan = Что он задумал
 debug-group-place = Место под указателем
+debug-time = Время партии: вперёд и назад
 debug-raw = Сырые данные
 debug-raw-help = Что сама программа знает о месте и о партии, её собственными словами.
 debug-unfold = Больше о партии, об этом игроке и о месте под указателем

@@ -691,6 +691,7 @@ debug-group-match = 对局
 debug-group-player = 玩家
 debug-group-plan = 它的计划
 debug-group-place = 指针下的位置
+debug-time = 对局时间：前进和后退
 debug-raw = 原始数据
 debug-raw-help = 程序自己对该位置和对局的记录，用它自己的话。
 debug-unfold = 关于对局、这名玩家和指针下位置的更多信息

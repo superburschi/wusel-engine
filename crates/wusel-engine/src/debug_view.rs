@@ -19,6 +19,7 @@ use crate::session::Session;
 use crate::sprite::{Atlas, Batch, SpritePipeline, SpriteRef};
 use crate::text::{Align, TextRenderer};
 use crate::home::strip::{self, Shown, Strip};
+use crate::rewind::Aids;
 use crate::{look, memory, options, painter, remembered, signals};
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
@@ -56,6 +57,15 @@ struct Ticks {
 
 thread_local! {
     static TICKS: RefCell<Ticks> = RefCell::new(Ticks::default());
+}
+
+thread_local! {
+    static FOLDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The match that begins now does so with nothing but the strip, however the last one was left.
+pub fn begin_folded() {
+    FOLDED.set(true);
 }
 
 /// A part of the match ran: so many ticks of it, which took so long.
@@ -102,6 +112,8 @@ pub struct Looks {
     pub plays: bool,
     /// How fast the match is to go, if they can choose that.
     pub speed: Option<f32>,
+    /// The bar of the time and the panel for trying things, if they can have them.
+    pub aids: Option<Aids>,
 }
 
 /// What else is on the screen, and how the game calls its buildings.
@@ -128,6 +140,8 @@ pub enum Press {
     Look { back: bool },
     /// The own view again.
     Own,
+    /// Open or close the panel for trying things, or the bar of the time.
+    Aid { lab: bool },
 }
 
 pub struct DebugView {
@@ -228,6 +242,11 @@ impl DebugView {
         TICKS.with_borrow_mut(|t| t.on = on);
         let said = std::env::var("WUSEL_DEBUG_VIEW").unwrap_or_default();
         DebugView { may: on, usual: on, open: said == "open" || said == "raw", raw: said == "raw", ..Self::default() }
+    }
+
+    /// The strip is on the screen.
+    pub fn is_shown(&self) -> bool {
+        self.strip.is_shown()
     }
 
     /// Whether they have it, now.
@@ -337,15 +356,18 @@ impl DebugView {
         Some(match id {
             strip::BEFORE => Press::Look { back: true },
             strip::NEXT => Press::Look { back: false },
+            strip::TIME => Press::Aid { lab: false },
+            strip::LAB => Press::Aid { lab: true },
             strip::FOLD => {
                 self.open = !self.open;
                 remembered::set(OPEN, self.open.into());
                 Press::Done
             }
-            _ => {
+            strip::RAW => {
                 self.raw = !self.raw;
                 Press::Done
             }
+            _ => return None,
         })
     }
 
@@ -379,6 +401,9 @@ impl DebugView {
         let known = |p: &u8| *p == 0 || !m.plays(*p) || m.cheats().has_debug_view(*p);
         let secret = is_shared(session) && m.cheats().allowed() && !session.local_players().iter().all(known);
         let on = self.is_on() && !secret;
+        if on && FOLDED.take() {
+            (self.open, self.raw) = (false, false);
+        }
         // (nobody needs the numbers while they are folded away)
         let counts = on && self.open;
         TICKS.with_borrow_mut(|t| {
@@ -412,7 +437,7 @@ impl DebugView {
         }
         let whom = look::whom(session, looks.at);
         let speed = looks.speed.map(|s| crate::pace::said(s, None)).unwrap_or_default();
-        let shown = Shown { plate: whom.plate, name: whom.name, turns: whom.turns && looks.may, speed, open: self.open, raw: self.raw, groups, place: [beside.top, beside.left, beside.right.unwrap_or(size.0 as f32)] };
+        let shown = Shown { plate: whom.plate, name: whom.name, turns: whom.turns && looks.may, aids: looks.aids, speed, open: self.open, raw: self.raw, groups, place: [beside.top, beside.left, beside.right.unwrap_or(size.0 as f32)] };
         let game = whom.plate.map_or_else(|| m.games().first().copied().unwrap_or(GameId::S4), |(p, _)| m.game_of(p));
         self.strip.show(game, size, shown);
     }

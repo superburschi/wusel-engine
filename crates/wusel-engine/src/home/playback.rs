@@ -52,6 +52,10 @@ pub trait Timeline {
     fn has_handle(&self) -> bool {
         false
     }
+    /// Something else on the screen opens it: closed there is nothing of it, not even for fingers.
+    fn has_strip(&self) -> bool {
+        false
+    }
     /// It does not go away by itself now.
     fn stays(&self) -> bool;
     /// The match stands still.
@@ -692,7 +696,7 @@ impl Playback {
         self.clock += f64::from(dt);
         self.size = size;
         // (fingers have no key for it, and some games no button to pause either)
-        if !v.is_open() && !v.has_handle() && !self.ui.screen().touch {
+        if !v.is_open() && (v.has_strip() || !v.has_handle() && !self.ui.screen().touch) {
             return self.hide();
         }
         if screen(size) != self.ui.screen() {

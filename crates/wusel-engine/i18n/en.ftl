@@ -692,6 +692,7 @@ debug-group-match = Match
 debug-group-player = Player
 debug-group-plan = What it plans
 debug-group-place = Place under the pointer
+debug-time = The time of the match: back and forth
 debug-raw = Raw data
 debug-raw-help = What the program itself knows about the place and the match, in its own words.
 debug-unfold = More about the match, this player and the place under the pointer
