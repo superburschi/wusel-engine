@@ -13,6 +13,7 @@ the original games.
 | `signs.py` | the README's download buttons |
 | `games.py` | our own signs for the five games, for the page where one chooses a game: a number of stone, bronze, marble or iron and a wooden W, each with something beside it; made after no picture and no letters of a game |
 | `games_pack.py` | cuts them alike and puts them into `crates/wusel-menu/signs` |
+| `ground.py`, `ground_finish.py` | what lies behind the page where one chooses a game: a wide land in which every game has a piece below its sign (a castle, a harbour, a forest with a clearing, a desert, the land of the Dark Tribe); the second program paints sky, sea, haze and mist and writes the files for `crates/wusel-menu/signs` |
 
 The banner and its relatives (the large ones are in `brand/` of the repository [`media`](https://github.com/wusel-engine/media)):
 
@@ -41,6 +42,14 @@ The signs of the games (`1`, `2`, `3`, `4` and `w`):
 
     blender -b --python games.py -- 1 OUT/1.png 100 40
     python3 games_pack.py OUT
+
+The ground of that page (2561x1080; narrower windows show its middle, and the page's places move with them: 4:3 needs
+what counts between 1/6 and 5/6 of the width):
+
+    blender -b --python ground.py -- land.png 100 12
+    python3 ground_finish.py paint land.png land-done.png
+    python3 ground_finish.py pack land-done.png land.webp 2561x1080 84
+    python3 ground_finish.py tiny land-done.png land.tiny.webp 48x20    # stretched behind other pages, therefore dark
 
 `part=x0,y0,x1,y1` renders only a piece of a scene again. In these pictures the people smile and their chests are
 smooth (`FRIENDLY` in `art/people/dress.py`); in the games they are too small for that.
