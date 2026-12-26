@@ -384,7 +384,7 @@ impl World {
 }
 
 #[cfg(test)]
-pub(crate) pub(crate) mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::grid::DIRS;
 
