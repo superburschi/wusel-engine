@@ -34,6 +34,15 @@ https://github.com/tomsoftware/Settlers.ts
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+## FFmpeg — GNU Lesser General Public License, version 2.1 or later
+
+The readers for the old games' films in `crates/wusel-formats/src/film` (Smacker, AVI and ASF, MPEG-4,
+Windows Media Audio Professional, VC-1) are ported from FFmpeg 6.1.1, https://ffmpeg.org. Each file
+names the files it comes from and their authors: Fabrice Bellard, Michael Niedermayer, Juan J.
+Sierralta P., Konstantin Shishkov, Mashiat Sarker Shakkhar, Baptiste Coudurier, Benjamin Larsson,
+Ulion, Sascha Sommer and the FFmpeg project. The Lesser General Public License lets them be used under
+the GNU General Public License, version 3 or later (its section 3), as they are here.
+
 ## Fonts — SIL Open Font License 1.1
 
 | Files | Font | Copyright | Licence and origin |

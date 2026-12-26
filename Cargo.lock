@@ -4807,6 +4807,7 @@ dependencies = [
  "encoding_rs",
  "log",
  "roxmltree",
+ "symphonia",
  "thiserror 2.0.21",
  "winreg",
  "wusel-lzhl",
