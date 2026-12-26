@@ -26,6 +26,9 @@ const SAVES_TAB: &str = "GUI_SUB_SAVE_TT";
 /// That for leaving is the one of the list.
 pub(super) const TAB: &str = "GUI_SUB_QUIT_TT";
 
+/// The three that are left stand so much further to the left, in the middle of their row.
+const CLOSER: u16 = 24;
+
 /// Whoever holds the button for saving so long wants to see the savegames.
 const LONG: Duration = Duration::from_millis(500);
 
@@ -112,10 +115,26 @@ impl Ui {
         if let Some(k) = self.by_tip(BAR, SAVES_TAB) {
             self.set_hidden(BAR, k.id, ours);
         }
+        self.centre_tabs(ours);
         // (whoever has just turned the option off)
         if !ours && self.is_open(PAGE) {
             self.show_main_tab(tables::MAIN_TABS[0]);
         }
+    }
+
+    /// Where they are pressed and what the keys and a controller go by move with them: all of that asks
+    /// for the place of the control.
+    fn centre_tabs(&mut self, ours: bool) {
+        if self.centred == ours {
+            return;
+        }
+        let saves = self.by_tip(BAR, SAVES_TAB).map(|k| k.id);
+        if let Some(bar) = self.dat.containers.get_mut(BAR).and_then(Option::as_mut) {
+            for k in bar.controls.iter_mut().filter(|k| Some(k.id) != saves) {
+                k.x = if ours { k.x.saturating_sub(CLOSER) } else { k.x + CLOSER };
+            }
+        }
+        self.centred = ours;
     }
 
     fn line(&mut self, c: usize, [y, h]: [f32; 2], font: u8, text: String, what: Local) {
@@ -237,6 +256,14 @@ mod tests {
             ui.name_match_buttons();
             let old = ui.by_tip(BAR, SAVES_TAB).unwrap();
             assert!(ui.ctl_ref(BAR, old.id).is_some_and(|k| k.hidden), "tribe {tribe}");
+            // the others are in the middle of the row, and are pressed there
+            let row = |ui: &Ui| {
+                let bar = ui.container(BAR).unwrap();
+                let all: Vec<_> = bar.controls.iter().filter(|k| k.id != old.id).map(|k| (i32::from(k.x), i32::from(k.x) + i32::from(k.width))).collect();
+                (all.iter().map(|k| k.0).min().unwrap(), i32::from(bar.width) - all.iter().map(|k| k.1).max().unwrap())
+            };
+            let (left, right) = row(&ui);
+            assert!((left - right).abs() <= 8, "tribe {tribe}: {left} and {right}");
             // the settings are still in the panel
             ui.open_tab(4, 1);
             assert!(ui.is_open(37), "tribe {tribe}");
@@ -244,6 +271,8 @@ mod tests {
             ui.ways.save = false;
             assert!(matches!(press(&mut ui, SAVE), Some(UiEvent::Saves { load: false })), "tribe {tribe}");
             crate::options::EVERY.set(Some(0));
+            ui.name_match_buttons();
+            assert_eq!(row(&ui), (58, 15), "tribe {tribe}: as in the game");
             press(&mut ui, SAVE);
             assert!(ui.is_open(33), "tribe {tribe}");
             press(&mut ui, MENU);

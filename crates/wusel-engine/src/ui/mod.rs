@@ -485,6 +485,8 @@ pub struct Ui {
     pub(crate) ways: crate::home::saving::Ways,
     /// The key for the help, and at which state of the options that was looked up.
     help_key: Option<(u32, Option<String>)>,
+    /// The tabs of the match stand in the middle of their row.
+    centred: bool,
     /// The button for saving is held since then.
     saving_since: Option<Instant>,
     /// Volumes before muting with the on/off toggles.
@@ -730,6 +732,7 @@ impl Ui {
             leaving: Default::default(),
             ways: Default::default(),
             help_key: None,
+            centred: false,
             saving_since: None,
             view_center: None,
             minimap_mask: panels::first_marks(),
