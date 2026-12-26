@@ -108,6 +108,29 @@ fn more() -> Vec<[u8; 3]> {
     out
 }
 
+/// Whom a picture in other colours helps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Eyes {
+    /// They see less red or less green, and mix both up.
+    RedGreen,
+    /// They see less blue, and mix it up with green, and yellow with grey.
+    BlueYellow,
+}
+
+/// In which light a picture is drawn for them: rows for red, green and blue light, each saying how much
+/// of the three goes into it. What they do not see is added to what they do see; grey stays grey.
+/// (After O. Fidaner, P. Lin and N. Ozguven, 2005, with parts chosen so that the usual colours of
+/// eight players are as far apart as they get.)
+pub fn helped(eyes: Eyes) -> [[f32; 3]; 3] {
+    let (lost, given) = match eyes {
+        Eyes::RedGreen => (EYES[0], [[0.0, 0.0, 0.0], [0.7, 1.0, 0.0], [0.35, 0.0, 1.0]]),
+        Eyes::BlueYellow => (EYES[2], [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 0.0, 0.0]]),
+    };
+    let one = |i: usize, j: usize| f64::from(u8::from(i == j));
+    let add = |i: usize, j: usize| (0..3).map(|k| given[i][k] * (one(k, j) - lost[k][j])).sum::<f64>();
+    std::array::from_fn(|i| std::array::from_fn(|j| (one(i, j) + add(i, j)) as f32))
+}
+
 /// Are there two among them that somebody would mix up on a small map? Then the colour alone
 /// does not say whose something is. Counts people as well who see less red, green or blue, but
 /// only what they really cannot tell apart: with the usual colours it begins at nine players.
@@ -192,6 +215,32 @@ mod tests {
         assert!((2..=8).all(|n| !too_similar(&all[..n])) && (9..=250).all(|n| too_similar(&all[..n])));
         assert!(closest(64).0 >= 50, "{:?}", closest(64));
         assert!(closest(250).0 >= 25, "{:?}", closest(250));
+    }
+
+    #[test]
+    fn a_picture_that_helps() {
+        // the closest two of the first eight, for each kind of eyes
+        let closest = |colors: &[[u8; 3]], eyes| {
+            let s: Vec<_> = colors.iter().map(|c| seen_by(*c, Some(eyes))).collect();
+            (0..s.len()).flat_map(|i| (0..i).map(move |j| (i, j))).map(|(i, j)| apart(s[i], s[j])).min().unwrap()
+        };
+        let light = |c: u8| f64::from(c) / 255.0;
+        let light = |c: u8| if light(c) <= 0.04045 { light(c) / 12.92 } else { ((light(c) + 0.055) / 1.055).powf(2.4) };
+        let shade = |l: f64| if l <= 0.0031308 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+        let drawn = |eyes: Eyes, color: [u8; 3]| {
+            let l = color.map(light);
+            helped(eyes).map(|row| (shade(row.iter().zip(l).map(|(m, l)| f64::from(*m) * l).sum::<f64>().clamp(0.0, 1.0)) * 255.0).round() as u8)
+        };
+        for (eyes, kinds) in [(Eyes::RedGreen, &EYES[..2]), (Eyes::BlueYellow, &EYES[2..])] {
+            let with: Vec<_> = FIRST[..8].iter().map(|c| drawn(eyes, *c)).collect();
+            for kind in kinds {
+                let (before, after) = (closest(&FIRST[..8], *kind), closest(&with, *kind));
+                assert!(after >= 70 && after > before, "{eyes:?}: {before} {after}");
+            }
+            for grey in [0, 90, 255] {
+                assert!(drawn(eyes, [grey; 3]).iter().all(|c| c.abs_diff(grey) <= 1), "{eyes:?} {:?}", drawn(eyes, [grey; 3]));
+            }
+        }
     }
 
     #[test]

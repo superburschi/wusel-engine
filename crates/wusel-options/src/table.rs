@@ -141,6 +141,8 @@ pub const OPTIONS: &[Opt] = &[
     global("fullscreen", Kind::Switch),
     // how large everything on the pages is: a matter of this screen and of somebody's eyes
     global("menu_size", Kind::Choice(&[("small", "opt-size-small"), ("normal", "opt-size-normal"), ("large", "opt-size-large"), ("largest", "opt-size-largest")])),
+    // … and the whole picture for those who mix up some colours
+    global("colour_filter", Kind::Choice(&[("off", "sp-off"), ("red-green", "opt-colour-filter-red-green"), ("blue-yellow", "opt-colour-filter-blue-yellow")])),
     global("fx_volume", Kind::Volume),
     global("music_volume", Kind::Volume),
     global("work_volume", Kind::Volume),

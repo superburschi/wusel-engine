@@ -61,6 +61,7 @@ pub mod netui;
 pub mod notice;
 pub mod options;
 mod outputs;
+mod eyes;
 pub mod outside;
 pub mod remembered;
 pub mod rooms;
@@ -971,6 +972,7 @@ pub struct Running {
     pub surface: Option<wgpu::Surface<'static>>,
     /// The last picture taken from it was not shown (yet), see [`next_frame`].
     unshown: bool,
+    filter: eyes::Filter,
     pub config: wgpu::SurfaceConfiguration,
     pub gpu: Gpu,
     pub format: wgpu::TextureFormat,
@@ -1262,6 +1264,7 @@ impl App {
             growing: (maximized && !self.args.fullscreen).into(),
             surface: Some(surface),
             unshown: false,
+            filter: Default::default(),
             config,
             gpu,
             format,
@@ -2330,7 +2333,7 @@ impl ApplicationHandler for App {
                 if r.scene.is_none() {
                     return;
                 }
-                let view = frame.texture.create_view(&Default::default());
+                let view = frame.view.clone();
                 draw_match(r, &view);
                 draw_debug(r, &view);
                 show(r, frame);
@@ -2500,7 +2503,7 @@ fn not_started(r: &mut Running, why: &str) {
 /// One that is dropped instead, because a match began or ended just then, is lost: Vulkan does
 /// not take it back. There are only two or three, so on a phone the window stood still for good
 /// after a few matches. Setting the surface up again makes new ones.
-fn next_frame(r: &mut Running) -> Option<wgpu::SurfaceTexture> {
+fn next_frame(r: &mut Running) -> Option<eyes::Frame> {
     use wgpu::CurrentSurfaceTexture as Got;
     let surface = r.surface.as_ref()?;
     let renew = || surface.configure(&r.gpu.device, &r.config);
@@ -2517,7 +2520,7 @@ fn next_frame(r: &mut Running) -> Option<wgpu::SurfaceTexture> {
     match got {
         Got::Success(f) | Got::Suboptimal(f) => {
             r.unshown = true;
-            Some(f)
+            Some(eyes::Frame::new(r, f))
         }
         Got::Outdated | Got::Lost | Got::Timeout => {
             renew();
@@ -2529,9 +2532,9 @@ fn next_frame(r: &mut Running) -> Option<wgpu::SurfaceTexture> {
 }
 
 /// The picture of [`next_frame`] is done.
-fn show(r: &mut Running, frame: wgpu::SurfaceTexture) {
-    paint_pointer(r, &frame.texture.create_view(&Default::default()));
-    r.gpu.queue.present(frame);
+fn show(r: &mut Running, frame: eyes::Frame) {
+    paint_pointer(r, &frame.view);
+    frame.present(r);
     r.unshown = false;
 }
 
@@ -2583,7 +2586,7 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             if r.table.is_none() {
                 return;
             }
-            let view = frame.texture.create_view(&Default::default());
+            let view = frame.view.clone();
             draw_match(r, &view);
             draw_debug(r, &view);
             show(r, frame);
@@ -4008,7 +4011,7 @@ fn notice_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
         }
         WindowEvent::RedrawRequested => {
             let Some(frame) = next_frame(r) else { return };
-            let view = frame.texture.create_view(&Default::default());
+            let view = frame.view.clone();
             if let Some(n) = r.notice.as_mut() {
                 n.render(&r.gpu, &view, r.config.width, r.config.height);
             }
@@ -4073,7 +4076,7 @@ fn video_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
     if let WindowEvent::RedrawRequested = event {
         let Some(frame) = next_frame(r) else { return };
         let Some(player) = r.video.as_mut() else { return };
-        let view = frame.texture.create_view(&Default::default());
+        let view = frame.view.clone();
         player.render(&r.gpu, r.format, &view, r.config.width, r.config.height);
         show(r, frame);
         r.window.request_redraw();

@@ -89,6 +89,8 @@ pub struct Settings {
     pub counters: BTreeMap<String, String>,
     /// How large everything on the pages is: a value of the option `menu_size`.
     pub menu_size: u8,
+    /// For people who mix up some colours: a value of the option `colour_filter`.
+    pub colour_filter: u8,
     pub counters_place: BTreeMap<String, String>,
     /// What is planned for nothing stands beside the numbers of goods.
     pub show_free: bool,
@@ -98,6 +100,7 @@ pub struct Settings {
 
 /// The words for it.
 const SIZES: [&str; 4] = ["small", "normal", "large", "largest"];
+const FILTERS: [&str; 3] = ["off", "red-green", "blue-yellow"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -137,6 +140,7 @@ impl Default for Settings {
             folders: BTreeMap::new(),
             counters: BTreeMap::new(),
             menu_size: 1,
+            colour_filter: 0,
             counters_place: BTreeMap::new(),
             show_free: false,
             own: BTreeMap::new(),
@@ -321,6 +325,7 @@ impl Settings {
                 "campaign_preset" => s.campaign_preset = num.map_or(s.campaign_preset, |n| n.clamp(0, 2) as u8),
                 "last_map" => s.last_map = (!v.is_empty()).then(|| home::read(Path::new(v))),
                 "menu_size" => s.menu_size = SIZES.iter().position(|w| *w == v).map_or(s.menu_size, |n| n as u8),
+                "colour_filter" => s.colour_filter = FILTERS.iter().position(|w| *w == v).unwrap_or(0) as u8,
                 "last_tribe" => s.last_tribe = (!v.is_empty()).then(|| v.into()),
                 "map_marks" => s.map_marks = v.parse().ok().filter(|m| *m < 16),
                 "original" => s.original = (!v.is_empty()).then(|| v.into()),
@@ -418,6 +423,7 @@ impl Settings {
             kv("original", v.clone());
         }
         kv("menu_size", SIZES[usize::from(self.menu_size).min(SIZES.len() - 1)].into());
+        kv("colour_filter", FILTERS[usize::from(self.colour_filter).min(FILTERS.len() - 1)].into());
         for (tag, folder) in &self.folders {
             if let Some(v) = line(folder) {
                 kv(&format!("folder_{tag}"), v);
@@ -777,6 +783,7 @@ mod tests {
             folders: [("s2".to_string(), PathBuf::from("/games/The Settlers II"))].into(),
             counters: [("s3".to_string(), "carriers,coal".to_string()), ("s4".to_string(), String::new())].into(),
             menu_size: 3,
+            colour_filter: 2,
             counters_place: [("s4".to_string(), "corner".to_string())].into(),
             show_free: true,
             own: [("menu".to_string(), "oak".to_string()), ("vanilla_menu".to_string(), "original".to_string())].into(),
