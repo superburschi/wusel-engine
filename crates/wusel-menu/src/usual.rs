@@ -1157,7 +1157,11 @@ fn savegames(page: &Page, room: &Room, low: bool) -> Vec<Node> {
         kids.push(row(save.into_iter().chain(beside).chain([close]).collect()).gap(14.0));
         kids.extend(below);
     } else {
-        kids.push(skin::heading(page, search.into_iter().collect()));
+        kids.push(match h < 800.0 {
+            // (its name, large, and the search beside it would take two lines)
+            true => row([head(&page.title).wide()].into_iter().chain(search).chain([close]).collect()).gap(14.0),
+            false => skin::heading(page, search.into_iter().collect()),
+        });
         if !save.is_empty() {
             kids.push(row(save).gap(14.0));
         }
@@ -1199,7 +1203,14 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
         }
         report.push(button(i, low).least(if narrow { 0.0 } else { 300.0 }, 0.0));
     }
-    let mut kids = vec![skin::heading(page, report)];
+    let mut kids = vec![match h < 800.0 {
+        // (as the savegames: a large name and the button beside it would take two lines)
+        true => {
+            let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
+            row([head(&page.title).wide()].into_iter().chain(report).chain([close]).collect()).gap(14.0)
+        }
+        false => skin::heading(page, report),
+    }];
     let search = page.part("search").map(|b| skin::part(b, room));
     let picks: Vec<Node> = ["tabs", "device"].iter().filter_map(|s| page.part(s)).map(|b| skin::part(b, room)).collect();
     // (what they look for is found on all sides at once)
