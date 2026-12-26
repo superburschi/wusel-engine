@@ -329,7 +329,9 @@ impl Files {
         let mut all: usize = self.all.values().filter_map(there).map(|t| t.1).sum();
         while all > most {
             let old = self.all.iter().filter_map(|(p, f)| Some((there(f)?, *p))).filter(|((seen, _), _)| now - seen > 1.0);
-            let Some(((_, bytes), pic)) = old.min_by(|a, b| a.0.0.total_cmp(&b.0.0)) else { break };
+            // (of those seen last in the same moment always the same one, as with all other pictures: not
+            // whichever comes first in here, which differs from one start to the next)
+            let Some(((_, bytes), pic)) = old.min_by(|a, b| a.0.0.total_cmp(&b.0.0).then(a.1.cmp(&b.1))) else { break };
             if let Some(f) = self.all.get_mut(&pic) {
                 f.at = At::Rest;
             }
@@ -399,6 +401,21 @@ mod tests {
         f.put(Vec::new());
         assert!(f.take().contains(&Change::Remove(pic("f"))));
         assert_eq!((f.see(pic("f"), 62.0), f.bytes(), f.busy()), (None, 0, false));
+    }
+
+    /// Of pictures seen last in the same moment it is the same one that goes, every time.
+    #[test]
+    fn equally_old_ones_go_in_a_fixed_order() {
+        let names = ["a", "b", "c", "d"];
+        for _ in 0..12 {
+            let mut f = Files { screen: (2000, 1000), ..Files::default() };
+            f.put(names.map(|n| (n.to_string(), webp(64, 64, [9, 9, 9, 255]))).into());
+            names.iter().for_each(|n| _ = f.see(Pic::from(*n), 0.0));
+            wait(&mut f, 0.0);
+            f.take();
+            f.pass(10.0, f.bytes() - 1);
+            assert_eq!(f.take(), [Change::Remove(names.map(Pic::from).into_iter().min().unwrap())]);
+        }
     }
 
     #[test]
