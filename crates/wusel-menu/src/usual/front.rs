@@ -467,8 +467,7 @@ impl<'a> Start<'a> {
 /// `wide`: of all of it.
 fn switch(i: &Item, wide: f32, theme: &Theme) -> Node {
     let mut what = vec![sign(i.sign.unwrap_or(Sign::Swap), 26.0)];
-    let word = self::wide(&i.name, Role::Note, theme);
-    let named = word + 26.0 + 8.0 + 2.0 * theme.look(Plate::Quiet).pad_x + 24.0 <= wide;
+    let named = switch_wide(i, theme) <= wide;
     if named {
         what.push(note(&i.name).tone(Tone::Ink).lines(1));
     }
@@ -476,6 +475,11 @@ fn switch(i: &Item, wide: f32, theme: &Theme) -> Node {
     let n = acts(i, press(i.id, stack(vec![space(), plate])).look("name"));
     // (what stands there needs no words beside it)
     if named { n } else { n.help(&i.name) }
+}
+
+/// How wide the name of the game has to be for the word on the plate below it.
+pub fn switch_wide(i: &Item, theme: &Theme) -> f32 {
+    wide(&i.name, Role::Note, theme) + 26.0 + 8.0 + 2.0 * theme.look(Plate::Quiet).pad_x + 24.0
 }
 
 /// How high the plate below the name of the game is, and what it takes there with the air above it.
