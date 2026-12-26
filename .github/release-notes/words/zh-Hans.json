@@ -768,5 +768,6 @@
  "Lobby: what was written last stays in sight in narrow windows, too, such as 1024x768": "房间：在较窄的窗口（如 1024x768）中，最近的聊天内容也会保持可见",
  "Help (F1) is now a window beside the panel: how it works, the controls and what is on the screen": "帮助（F1）现在是面板旁边的一个窗口：玩法说明、操作和屏幕上的内容",
  "F2 reports a mistake from everywhere (Ctrl+F11 still does), and the button stands at the top of the help": "在任何地方按 F2 都可以报告错误（Ctrl+F11 仍然有效），按钮位于帮助的顶部",
- "What did not work can be copied, or sent to us with one button": "没有成功的内容可以复制，也可以一键发送给我们"
+ "What did not work can be copied, or sent to us with one button": "没有成功的内容可以复制，也可以一键发送给我们",
+ "The button for a report on the front pages is now called \"Report a bug\"": "首页上用于反馈的按钮现在叫“报告错误”"
 }

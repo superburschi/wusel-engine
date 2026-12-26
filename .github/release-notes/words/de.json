@@ -768,5 +768,6 @@
  "Lobby: what was written last stays in sight in narrow windows, too, such as 1024x768": "Lobby: Auch in schmalen Fenstern (etwa 1024x768) bleibt in Sicht, was zuletzt geschrieben wurde",
  "Help (F1) is now a window beside the panel: how it works, the controls and what is on the screen": "Die Hilfe (F1) ist jetzt ein Fenster neben dem Menü: So geht's, Steuerung und was auf dem Bildschirm ist",
  "F2 reports a mistake from everywhere (Ctrl+F11 still does), and the button stands at the top of the help": "F2 meldet überall einen Fehler (Strg+F11 geht weiterhin), und der Knopf dafür steht oben in der Hilfe",
- "What did not work can be copied, or sent to us with one button": "Was nicht geklappt hat, lässt sich kopieren oder mit einem Knopf an uns schicken"
+ "What did not work can be copied, or sent to us with one button": "Was nicht geklappt hat, lässt sich kopieren oder mit einem Knopf an uns schicken",
+ "The button for a report on the front pages is now called \"Report a bug\"": "Der Knopf für eine Meldung heißt auf den Startseiten jetzt „Fehler melden“"
 }
