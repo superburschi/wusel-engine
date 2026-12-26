@@ -309,7 +309,7 @@ impl Menu {
             let (lines, there) = self.computer_lines("ai", &s.computers(n), p.computer.as_ref());
             chosen = there.map(|c| main.len() + c);
             main.extend(lines);
-            let here = s.seat_at(n);
+            let here = s.seat_of(n);
             for (seat, name) in s.seats() {
                 if here == Some(seat) {
                     chosen = Some(main.len());
@@ -465,7 +465,7 @@ impl Menu {
                 let mine = s.person(0, local).and_then(|p| p.place);
                 self.change(|s| {
                     // (a script's own player goes where they were, or to a free place)
-                    if let Some(seat) = s.seat_at(n).map(str::to_owned) {
+                    if let Some(seat) = s.seat_of(n).map(str::to_owned) {
                         let free = |m: &u8| *m != n && s.place(*m).is_some_and(|p| !p.closed) && !s.taken(*m);
                         let to = mine.or_else(|| (1..=s.places.len() as u8).rev().find(free));
                         if !to.is_some_and(|to| s.move_seat(&seat, to)) || mine.is_some() {

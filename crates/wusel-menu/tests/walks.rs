@@ -5325,7 +5325,7 @@ fn a_mode_with_words_and_a_seat() {
     }
     d.click("done");
 
-    let seat = |d: &Desk| (1..=setup(d).places.len() as u8).find(|n| setup(d).seat_at(*n) == Some("bandits")).unwrap();
+    let seat = |d: &Desk| (1..=setup(d).places.len() as u8).find(|n| setup(d).seat_of(*n) == Some("bandits")).unwrap();
     let mine = |d: &Desk| setup(d).person(0, 0).unwrap().place;
     let (old, me) = (seat(&d), mine(&d).unwrap());
     // the player of the script to where somebody else is

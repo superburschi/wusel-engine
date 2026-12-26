@@ -239,7 +239,7 @@ impl Setup {
     }
 
     /// Whose place it is, if it belongs to a script.
-    pub fn seat_at(&self, player: u8) -> Option<&str> {
+    pub fn seat_of(&self, player: u8) -> Option<&str> {
         self.place(player)?.computer.as_ref().filter(|c| c.ai == ai::SCRIPT).map(|c| c.recipe.as_str())
     }
 
@@ -258,7 +258,7 @@ impl Setup {
     /// along where the map leaves them open; teams and colours belong to the places.
     pub fn move_seat(&mut self, seat: &str, to: u8) -> bool {
         let all = 1..=self.places.len() as u8;
-        let Some(from) = all.clone().find(|n| self.seat_at(*n) == Some(seat)) else { return false };
+        let Some(from) = all.clone().find(|n| self.seat_of(*n) == Some(seat)) else { return false };
         if from == to || !all.contains(&to) || self.campaign || self.starts.now.is_some() {
             return false;
         }
@@ -381,7 +381,7 @@ mod tests {
         s.places[2].tribe = trojans;
         let mode = Mode::read(Kind::Mode, "m", "mode{ name = \"M\", seat = \"bandits\" }").unwrap();
         assert!(s.add_mode(mode));
-        let seat = |s: &Setup| (1..=4).find(|n| s.seat_at(*n) == Some("bandits"));
+        let seat = |s: &Setup| (1..=4).find(|n| s.seat_of(*n) == Some("bandits"));
         assert_eq!(seat(&s), Some(4), "the last free one");
         assert!(!s.move_seat("bandits", 4) && !s.move_seat("bandits", 9) && !s.move_seat("others", 2));
         // a free place, a closed one
