@@ -173,6 +173,8 @@ pub enum Sign {
     Laurel,
     /// Still being tried out: a flask.
     Trial,
+    /// Something to watch: a strip of film.
+    Film,
     /// How numbers went: two curves over their axes.
     Curves,
     /// Somebody is ready, or not yet: a green field with a tick, a red one with a cross.
@@ -196,11 +198,12 @@ impl Sign {
 }
 
 /// With their names in a skin (`sign.check`).
-pub const SIGNS: [(Sign, &str); 64] = [
+pub const SIGNS: [(Sign, &str); 65] = [
     (Sign::Ready, "ready"),
     (Sign::Unready, "unready"),
     (Sign::Curves, "curves"),
     (Sign::Trial, "trial"),
+    (Sign::Film, "film"),
     (Sign::Laurel, "laurel"),
     (Sign::Ask, "ask"),
     (Sign::Heart, "heart"),

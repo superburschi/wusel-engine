@@ -3066,7 +3066,7 @@ fn the_menu_of_an_original_game() {
         _ => Vec::new(),
     };
     // as little as possible, and nothing is further away than two steps
-    let all = ["Tutorial", "Single player", "Multiplayer", "Continue", "Load", "Help", "Options", "Editor", "Report a bug", "Quit"];
+    let all = ["Tutorial", "Single player", "Multiplayer", "Continue", "Load", "Help", "Options", "Editor", "Report a bug", "Intro", "Quit"];
     assert_eq!(names(&d, "main"), all);
     d.click("single");
     let alone = ["Campaigns", "Maps", "Random map", "Who plays here?", "Achievements", "Computer players", "Back"];
@@ -3126,7 +3126,9 @@ fn the_menu_of_an_original_game() {
     let (left, right) = (["book", "controls", "chains"].map(at), ["report", "news", "discord"].map(at));
     assert!(left.windows(2).chain(right.windows(2)).all(|w| w[0].bottom() <= w[1].y), "{left:?} {right:?}");
     assert!(left.iter().zip(&right).all(|(l, r)| l.y == r.y && l.right() < r.x), "{left:?} {right:?}");
-    assert!(["intro", "credits"].map(at).iter().all(|r| r.y >= left[2].bottom()));
+    assert!(at("credits").y >= left[2].bottom());
+    d.menu.open(&mut d.ui, "start");
+    d.wait(0.3);
     d.click("intro");
     assert_eq!(d.asked(|o| *o == Out::Intro(GameId::S4)), 1);
     d.click("saves");

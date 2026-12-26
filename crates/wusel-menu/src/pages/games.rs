@@ -408,6 +408,9 @@ impl Menu {
         if !w.report.crashed {
             main.push(Item { help: self.t("report-help").into(), ..self.small("report", "report-bug", Some(Sign::Flag)) });
         }
+        if w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
+            main.push(self.small("intro", "intro", Some(Sign::Film)));
+        }
         if can.quit {
             main.push(Item { rank: Rank::Normal, ..self.small("quit", "quit", Some(Sign::Cross)) });
         }
@@ -423,8 +426,7 @@ impl Menu {
         if let Some(n) = news.or_else(|| (!w.version.is_empty()).then(this)) {
             p = p.with("news", self.small_items("start-news", vec![n]));
         }
-        let film = w.games.iter().any(|x| x.tag == tag(g) && x.intro);
-        self.explained(p, self.start_entry(g, ("manual", "manual")), film)
+        self.explained(p, self.start_entry(g, ("manual", "manual")))
     }
 
     /// The same for all games together, in the look whose first page is a painted place: whoever wants
@@ -478,7 +480,7 @@ impl Menu {
             let rank = if w.is_new() { Rank::Main } else { Rank::Small };
             p = p.with("news", self.small_items("start-news", vec![Item { rank, ..n }]));
         }
-        self.explained(p, Vec::new(), false)
+        self.explained(p, Vec::new())
     }
 
     /// The first page of all games is a list of entries like that of one game.
@@ -502,8 +504,8 @@ impl Menu {
     }
 
     /// With everything that explains the games behind one button: how to play, then what is new and
-    /// whom to talk to. `last`, a film and whose work it is stand small below.
-    fn explained(&self, p: Page, last: Vec<Item>, film: bool) -> Page {
+    /// whom to talk to. `last` and whose work it is stand small below.
+    fn explained(&self, p: Page, last: Vec<Item>) -> Page {
         let have = !self.world.have().is_empty();
         let ways = [
             ("book", "book", Sign::Ask, self.has_book()),
@@ -520,7 +522,6 @@ impl Menu {
         };
         let mut support: Vec<Item> = ways.into_iter().filter(|w| w.3).map(way).collect();
         support.extend(last.into_iter().map(|i| Item { rank: Rank::Small, ..i }));
-        support.extend(film.then(|| self.small("intro", "intro", Some(Sign::Play))));
         support.push(self.small("credits", "credits", Some(Sign::Heart)));
         p.with("support", self.small_items("start-support", support)).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
     }
