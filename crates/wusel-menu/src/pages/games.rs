@@ -572,7 +572,8 @@ impl Menu {
     /// The lessons of every game that has some and is here: IV first, as most people begin there.
     pub(crate) fn all_lessons(&self) -> Vec<&wusel_catalog::Campaign> {
         let mut all: Vec<_> = self.world.campaigns.iter().filter(|c| c.kind == Kind::Tutorial && c.ready()).collect();
-        all.sort_by_key(|c| ["s4", "s3", "s2", "s1", "wl"].iter().position(|t| *t == c.source).unwrap_or(9));
+        let first = self.own_game().map(tag);
+        all.sort_by_key(|c| (first != Some(&*c.source), ["s4", "s3", "s2", "s1", "wl"].iter().position(|t| *t == c.source).unwrap_or(9)));
         all
     }
 

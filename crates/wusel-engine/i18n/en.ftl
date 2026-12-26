@@ -1148,6 +1148,7 @@ ui-goal-points = Points
 ui-why-stopped = Stopped
 ui-why-no-worker = Nobody works here
 ui-why-no-carrier = No carrier free
+ui-carriers-stay = No carrier is free here: { $n } always stay carriers in each part of your land. What you order waits until there are more.
 ui-why-no-tool = No tool: { $good }
 ui-why-missing = Missing: { $goods }
 ui-why-no-food = No food
@@ -1684,7 +1685,10 @@ hand-done = Added
 hand-not = Not added
 hand-map = “{ $name }” is in the list of maps now.
 hand-maps = “{ $name }”: { $n } maps. You find them in the list of maps.
-hand-campaign = “{ $name }”: { $n } missions. You find them on the page of the campaigns.
+hand-campaign = “{ $name }”: { $n ->
+    [one] 1 mission. You find it on the page of the campaigns.
+   *[other] { $n } missions. You find them on the page of the campaigns.
+}
 hand-graphics = “{ $name }”: graphics. The display options say whether they are drawn.
 hand-game = { $game } is here and can be played.
 hand-closed = Archives in it that stayed closed: { $n }. Add them one by one, or make a copy of the folder.

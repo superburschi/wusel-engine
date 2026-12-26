@@ -283,6 +283,11 @@ impl Menu {
         self.world.alone().is_none_or(|only| only == g)
     }
 
+    /// The game whose things come first: the one whose menu it is, else the one chosen last.
+    pub(crate) fn own_game(&self) -> Option<GameId> {
+        self.world.only.or(self.world.home)
+    }
+
     /// These games, the one whose menu it is before its guests.
     pub(crate) fn own_first(&self, games: impl IntoIterator<Item = GameId>) -> Vec<GameId> {
         let mut all: Vec<GameId> = games.into_iter().filter(|g| self.shows(*g)).collect();

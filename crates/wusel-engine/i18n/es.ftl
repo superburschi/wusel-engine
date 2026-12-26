@@ -1149,6 +1149,7 @@ ui-goal-points = Puntos
 ui-why-stopped = Parado
 ui-why-no-worker = Nadie trabaja aquí
 ui-why-no-carrier = Ningún porteador libre
+ui-carriers-stay = Aquí no hay ningún porteador libre: en cada parte de tu territorio siempre quedan { $n } porteadores. Lo que pidas espera hasta que haya más.
 ui-why-no-tool = Falta la herramienta: { $good }
 ui-why-missing = Falta: { $goods }
 ui-why-no-food = Sin comida
@@ -1685,7 +1686,10 @@ hand-done = Añadido
 hand-not = No añadido
 hand-map = «{ $name }» está ahora en la lista de mapas.
 hand-maps = «{ $name }»: { $n } mapas. Están en la lista de mapas.
-hand-campaign = «{ $name }»: { $n } misiones. Están en la página de campañas.
+hand-campaign = «{ $name }»: { $n ->
+    [one] 1 misión. Está en la página de campañas.
+   *[other] { $n } misiones. Están en la página de campañas.
+}
 hand-graphics = «{ $name }»: gráficos. Las opciones de pantalla dicen si se dibujan.
 hand-game = { $game } está aquí y se puede jugar.
 hand-closed = Archivos comprimidos que siguen cerrados dentro: { $n }. Añádelos uno a uno o haz una copia de la carpeta.

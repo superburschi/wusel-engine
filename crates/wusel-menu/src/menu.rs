@@ -760,7 +760,8 @@ impl Menu {
         };
         p = self.with_lists(p);
         p.id = s.id;
-        Some(p.back(&self.t("close")))
+        // (a question is left by its first answer: a button beside it that does the same only makes one wonder)
+        Some(if matches!(s.over, Over::Ask(..)) { p } else { p.back(&self.t("close")) })
     }
 
     /// Ask people something. One question at a time: a new one takes the

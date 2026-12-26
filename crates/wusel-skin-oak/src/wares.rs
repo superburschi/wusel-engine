@@ -404,12 +404,26 @@ fn whole_rows(h: f32, want: f32, gap: f32, all: usize, less: f32) -> f32 {
     (((h - 2.0 + gap) / n) - gap).clamp(want * (1.0 - less), most.max(want))
 }
 
+/// How many cards stand beside each other on a board: as many as can. Of a few whose names would be cut
+/// there, as many as show the names whole, if all of them still have room.
+fn across(items: &[Item], (w, h): (f32, f32)) -> f32 {
+    let most = (w / 212.0).floor().max(1.0);
+    // (as `card` cuts them)
+    let whole = |n: f32| items.iter().all(|i| short(&i.name, 28.0, w / n - 48.0, 2) == *i.name);
+    if items.len() > 12 || whole(most) {
+        return most;
+    }
+    // (as many rows as `whole_rows` makes)
+    let room = |n: f32| (items.len() as f32 / n).ceil() <= ((h + 12.0) / ((w / n - 12.0) * 0.92 + 12.0) + 0.2).floor();
+    (2..most as usize).rev().map(|n| n as f32).find(|n| whole(*n) && room(*n)).unwrap_or(most)
+}
+
 /// Cards beside each other on a board `w` wide, in a place `h` high.
 pub fn shelf(l: &Items, (w, h): (f32, f32), told: bool, finger: f32, sign: &'static str) -> Node {
     let (items, chosen) = (l.items.clone(), l.chosen);
     // beside the bar and the letters
     let w = w + 12.0 - 20.0 - if l.sorted { finger.max(48.0) } else { 0.0 };
-    let across = (w / 212.0).floor().max(1.0);
+    let across = across(&items, (w, h));
     let one = w / across - 12.0;
     let high = whole_rows(h, one * 0.92, 12.0, items.len().div_ceil(across as usize), 0.2);
     let n = cards(l.id, items.len(), one - 1.0, high, move |i| card(&items[i], chosen == Some(i), told, one, sign));
@@ -826,7 +840,24 @@ pub fn door(slot: &str, b: &Body, (w, h): (f32, f32)) -> Node {
 
 #[cfg(test)]
 mod tests {
-    use super::{short_name, wide};
+    use super::{across, short_name, wide};
+    use wusel_ui::page::Item;
+
+    /// "Blockadebrec…": a mission whose name is one long word.
+    #[test]
+    fn a_long_name_gets_a_larger_card() {
+        let of = |names: &[&str], h: f32| {
+            let all: Vec<Item> = names.iter().map(|n| Item::new(*n, n)).collect();
+            across(&all, (828.0, h))
+        };
+        let roman = ["Bedrohung aus dem Norden", "Magie des Südens", "Blockadebrecher"];
+        assert_eq!(of(&roman[..2], 890.0), 3.0);
+        assert_eq!(of(&roman, 890.0), 2.0);
+        // not if some would be out of sight then, and nothing helps a word that no card has room for
+        assert_eq!(of(&roman, 500.0), 3.0);
+        assert_eq!(of(&["Blockadebrecher"; 9], 890.0), 3.0);
+        assert_eq!(of(&["Donaudampfschifffahrtsgesellschaftskapitän"], 890.0), 3.0);
+    }
 
     #[test]
     fn a_long_name_keeps_what_stands_behind_it() {
