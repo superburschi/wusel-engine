@@ -215,7 +215,14 @@ pub const OPTIONS: &[Opt] = &[
     personal("menus_tidy", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     // … and is drawn by us, alike for all games, not cut out of its files
     personal("menus_drawn", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
-    personal("menu_match", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
+    // (it was a switch: "on" is the first of them)
+    personal(
+        "menu_match",
+        C::Interface,
+        ALL,
+        Kind::Choice(&[("off", "opt-menu-match-off"), ("still", "opt-menu-match-still"), ("moving", "opt-menu-match-moving")]),
+        [0, 1, 1],
+    ),
     // of the menus that are a painted scene
     personal(
         "menu_hour",
@@ -318,6 +325,9 @@ pub const OPTIONS: &[Opt] = &[
     local("destination_list", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("save_name", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("save_page", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
+    local("save_folders", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
+    // (of another build on the same machine)
+    local("save_builds", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("vehicle_details", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("keys", C::Interface, ALL, Kind::Choice(&[ORIGINAL, ("same", "opt-keys-same")]), [0, 1, 1]),
     local("wasd_scroll", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
