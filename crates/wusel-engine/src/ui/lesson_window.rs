@@ -160,6 +160,8 @@ pub struct LessonWindow {
     pub place: Option<[f32; 2]>,
     /// Since when the script would not go on if it were asked.
     deaf: Option<Instant>,
+    /// This task has had a place. Once it has none any more a house is being built there.
+    placed: bool,
     /// The arrow in the panel, and the place, in the size and the direction they were drawn in.
     signs: std::collections::HashMap<(Mark, u32), SpriteRef>,
 }
@@ -173,7 +175,7 @@ impl LessonWindow {
         let known = self.said.contains(&now);
         let before = self.said.last().and_then(|s| Some((s.names[1].clone(), s.task()?.to_string(), s.names[1] != now.names[1])));
         self.said.push(now);
-        self.back = 0;
+        (self.back, self.placed) = (0, false);
         // (one half of it may come before the other: the same task with another explanation, and
         // whoever is sent back has done nothing)
         match before {
@@ -333,6 +335,7 @@ impl Ui {
         if self.lesson.hear(now) {
             self.script.sounds.push(DONE);
         }
+        self.lesson.placed |= self.script.world_cursor.is_some();
         self.lesson.done.take_if(|(_, _, since)| since.elapsed() > PRAISE);
         let back = self.lesson.back.min(self.lesson.said.len().saturating_sub(1));
         let Some(mut step) = self.lesson.said.iter().nth_back(back).cloned() else { return };
@@ -388,6 +391,8 @@ impl Ui {
                 buttons.push(if waits { (Press::Wait, tr!("lesson-wait"), false) } else { (Press::Next, go_on.clone(), true) });
             } else if self.script.marker.is_some() || self.script.world_cursor.is_some() {
                 buttons.push((Press::Show, tr!("lesson-show"), true));
+            } else if self.lesson.placed {
+                buttons.push((Press::Wait, tr!("lesson-wait"), false));
             }
             if back + 1 < self.lesson.said.len() {
                 buttons.push((Press::Back(true), tr!("lesson-back"), false));
