@@ -10,7 +10,6 @@
 //! task and a place, so that the tasks of a mission could stand in it as well.
 
 use super::edges::WIDTH as PANEL_WIDTH;
-use super::script::{game_seconds, hms};
 use super::signs::{self, Sign};
 use super::{Ui, UiEvent};
 use crate::objects::{Sets, SpriteCache};
@@ -341,10 +340,6 @@ impl Ui {
         };
         let (task, task_line) = task.as_deref().map_or((Vec::new(), 0.0), |t| lines(self, t, TASK, large));
         let (text, text_line) = lines(self, &step.texts[0], TEXT, k);
-        let clock = self.script.clock.map(|until| {
-            let now = game_seconds(self.script.tick);
-            hms(if until == 0 { now } else { (i64::from(until) - now).max(0) })
-        });
 
         // the buttons, in rows
         let mut buttons: Vec<(Press, String, bool)> = Vec::new();
@@ -434,9 +429,6 @@ impl Ui {
         }
         self.lesson.drawn.push((fold, Press::Fold));
         self.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, &head, HEAD, [left, top, room, line], Align::Left, true, k);
-        if let Some(clock) = clock {
-            self.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, &clock, HEAD, [left, top, room, line], Align::Right, true, k);
-        }
         top += line;
         batch.push_rect(white, [left, top - 2.0, inner, 1.0], [214, 170, 80, 160]);
         top += gap / 2.0;
