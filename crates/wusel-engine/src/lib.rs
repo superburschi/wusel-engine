@@ -35,6 +35,7 @@ pub mod dates;
 pub mod look;
 pub mod game_flow;
 pub mod hd;
+pub mod headless;
 pub mod edition;
 mod ahead;
 pub mod goal;
@@ -123,6 +124,8 @@ pub struct Args {
     host: bool,
     join: Option<String>,
     headless: Option<u64>,
+    /// A match of computer players that nobody sees (`--play <minutes>`).
+    play: Option<headless::Wanted>,
     select: Option<String>,
     load: Option<PathBuf>,
     /// What a launcher asked for (join its game, host).
@@ -169,6 +172,7 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
     let mut build = Vec::new();
     let mut host = false;
     let mut headless = None;
+    let mut play = None;
     let mut select = None;
     let mut load = None;
     let mut join = None;
@@ -185,6 +189,9 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
             if takes_value {
                 it.next();
             }
+            continue;
+        }
+        if headless::Wanted::take(&mut play, &a, || it.next())? {
             continue;
         }
         match a.as_str() {
@@ -246,7 +253,7 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
             start_launch = Some(l);
         }
     }
-    if shot.is_some() || headless.is_some() {
+    if shot.is_some() || headless.is_some() || play.is_some() {
         // test runs leave no replays behind
         replay::set_recording(false);
     }
@@ -257,7 +264,8 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
         || join.is_some()
         || load.is_some()
         || shot.is_some()
-        || headless.is_some();
+        || headless.is_some()
+        || play.is_some();
     let map = match map {
         Some(m) => m,
         // without game data the window shows how to provide it
@@ -277,6 +285,7 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
         host,
         join,
         headless,
+        play,
         select,
         intent,
         load,
@@ -3352,6 +3361,9 @@ fn run_all() -> Result<()> {
                 pointer.paint(&gpu, format, view, (w, h), at);
             }
         });
+    }
+    if let Some(wanted) = &args.play {
+        return headless::play(&args.map, wanted);
     }
     if let Some(secs) = args.headless {
         // run the session without a window (network tests, dedicated host)

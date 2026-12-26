@@ -421,6 +421,11 @@ impl HostMap {
 
     /// Begin the match as it is arranged.
     pub fn begin(&self, setup: &Setup) -> Result<Match> {
+        self.begin_with(setup, seed())
+    }
+
+    /// The same, with this chance.
+    pub fn begin_with(&self, setup: &Setup, seed: u64) -> Result<Match> {
         let mut setup = setup.clone();
         // those of this match, else the preset's as they are now; campaigns
         // have one preset for all their missions
@@ -428,7 +433,7 @@ impl HostMap {
             setup.options = crate::options::rules(&[setup.rules()]);
         }
         let land = self.land(&setup.repeat)?;
-        let begun = setup.begin(&*land, Some(&self.path), &rulebook(!setup.campaign)?, seed());
+        let begun = setup.begin(&*land, Some(&self.path), &rulebook(!setup.campaign)?, seed);
         // (a large one is not kept beside the match, which has it, too)
         self.large.lock().unwrap_or_else(|e| e.into_inner()).take();
         begun.map_err(anyhow::Error::msg)
