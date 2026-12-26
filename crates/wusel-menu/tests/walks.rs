@@ -4093,7 +4093,7 @@ fn chat() {
 }
 
 /// What the others said last can be read without opening anything, however much was said and
-/// however little room there is. (In a narrow window the chat is behind the button for all the rest.)
+/// however little room there is. (With the largest letters all of it is behind a button.)
 #[test]
 fn what_was_said_last_can_be_read() {
     for (name, screen) in screens() {
@@ -4102,8 +4102,7 @@ fn what_was_said_last_can_be_read() {
         let mut d = Desk::new("paper", "en", screen, w);
         d.show("free");
         d.wait(0.5);
-        let room = d.ui.room();
-        if room.w < 1450.0 || room.h < 640.0 {
+        if d.ui.room().h < 640.0 {
             continue;
         }
         let seen: Vec<_> = d.ui.texts().iter().filter(|t| t.text.contains("This is line 12.")).collect();

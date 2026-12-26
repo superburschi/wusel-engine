@@ -676,6 +676,8 @@
  "The Settlers I: a castle begins with five free settlers, as in the original, not six": "The Settlers I: замок начинает с пятью свободными поселенцами, как в оригинале, а не с шестью",
  "The Settlers IV: the pioneers of the new computer players keep their land in one piece and leave no holes in it; on the large map there are no more patches of dots beside their borders": "The Settlers IV: первопроходцы новых компьютерных игроков держат свою землю единой и не оставляют в ней дыр; на большой карте у их границ больше нет россыпей точек",
  "The Settlers IV: on the small and the large map the dots keep still where the borders of two players meet; they changed colour all the time there, though nothing moved": "The Settlers IV: на малой и большой карте точки больше не мигают там, где сходятся границы двух игроков; они всё время меняли цвет, хотя ничего не двигалось",
+ "After a match its last picture lies blurred behind the menu: its panels can no longer be read between the buttons of the menu": "После партии её последний кадр виден позади меню размытым: надписи её панелей больше не читаются между кнопками меню",
+ "Lobby: what was written last stays in sight in narrow windows, too, such as 1024x768": "Лобби: последние сообщения остаются на виду и в узких окнах (например, 1024x768)",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Небольшие исправления и улучшения внутри движка, в этот раз ничего нового не видно.",
  "Small fixes and improvements.": "Небольшие исправления и улучшения.",
  "0.4.357": [

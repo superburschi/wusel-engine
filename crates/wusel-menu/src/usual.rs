@@ -1089,6 +1089,9 @@ fn narrow(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option
     if middle.is_empty() {
         out.push(tale.map_or_else(space, |t| scroll(page.id.at(2), aside(t, room, low))));
     }
+    // (all of the chat is behind the button: at least what was said last is in sight)
+    let said = rest.iter().find(|p| p.slot == "chat" && !low).and_then(|p| skin::said(&p.body, 2));
+    out.extend(said.map(|t| rich(&t).lines(2)));
     if !first.is_empty() {
         out.push(row(first));
     }
