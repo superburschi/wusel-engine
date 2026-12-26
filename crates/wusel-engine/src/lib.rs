@@ -12,6 +12,7 @@ pub mod releases;
 pub mod replay;
 pub mod rewind;
 mod among;
+mod cost;
 mod far;
 mod far_ground;
 pub mod again;
@@ -3372,6 +3373,9 @@ fn without_window(args: Args) -> Result<()> {
                 }
                 None => log::warn!("focus: no {v}"),
             }
+        }
+        if let Some(many) = cost::asked() {
+            return cost::tell(&gpu, format, args.size, &mut scene, many);
         }
         if let Ok(v) = std::env::var("WUSEL_DEBUG_FRAMES") {
             // "every,count": a frame sequence (animations) <shot>-NNN.png,
