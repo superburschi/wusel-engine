@@ -56,8 +56,19 @@ fn name(session: &Session, player: u8) -> String {
     let m = session.running();
     match m.computer(player) {
         Some(c) => computers::name(&c),
-        None => session.player_names().remove(&player).unwrap_or_default(),
+        None => match session.player_names().remove(&player) {
+            Some(name) => name,
+            // (a match has no names of the people at this screen)
+            None if !session.is_replay() && player == session.player() => crate::platform::get().player_name(),
+            None => String::new(),
+        },
     }
+}
+
+/// `Player 2: Anna`, and without a name only `Player 2`.
+fn called(player: u8, name: &str) -> String {
+    let number = player.to_string();
+    if name.is_empty() { tr!("player-number", n = number.as_str()) } else { tr!("debug-look-at", player = number.as_str(), name = name) }
 }
 
 /// Whose view this is, for the strip of the debug view.
@@ -75,8 +86,7 @@ pub fn whom(session: &Session, now: Option<u8>) -> Whom {
     let turns = may(session) && !others(session).is_empty();
     let Some(player) = player else { return Whom { plate: None, name: tr!("replay-whole-map"), turns } };
     let [r, g, b] = crate::table::color(m, player);
-    let number = player.to_string();
-    let name = tr!("debug-look-at", player = number.as_str(), name = name(session, player).as_str());
+    let name = called(player, name(session, player).trim());
     Whom { plate: Some((player, [r, g, b, 255])), name, turns }
 }
 
@@ -292,6 +302,13 @@ mod tests {
         assert!(squads.contains("10") && squads.contains('4') && !squads.contains("squads:"), "{squads}");
         assert!(plan("attack: fights, player 3 at (4, 5), chance 1310, 7 so far", &names).contains('7'));
         assert_eq!(plan("something new", &names), "something new");
+    }
+
+    #[test]
+    fn who_has_no_name_has_a_number() {
+        crate::tr::SPOKEN.set(Some("en"));
+        assert_eq!(called(2, "Anna"), "Player 2: Anna");
+        assert_eq!(called(2, ""), "Player 2");
     }
 
     #[test]

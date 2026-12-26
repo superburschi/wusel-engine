@@ -24,9 +24,20 @@ const TWO: f32 = 1040.0;
 
 fn buttons(page: &Page, slot: &str, room: &Room) -> Vec<Node> {
     match page.part(slot) {
-        Some(Body::Items(l)) => l.items.iter().map(|i| sign_button(i, false, room)).collect(),
+        Some(Body::Items(l)) => l.items.iter().map(|i| small(i, room)).collect(),
         _ => Vec::new(),
     }
+}
+
+/// For a mouse the buttons are as high as the line of words between them; for fingers as large as
+/// everywhere else.
+fn small(i: &Item, room: &Room) -> Node {
+    let Some(s) = i.sign.filter(|_| !room.touch) else { return sign_button(i, false, room) };
+    let mut kids = vec![sign(s, 26.0)];
+    if !i.badge.is_empty() {
+        kids.push(label(&i.badge));
+    }
+    press(i.id, row(kids).gap(4.0).align(Align::Center, Align::Center)).plate(Plate::Tab).least(46.0, 0.0).pad(-10.0, -6.0).height(Len::Units(42.0)).help(&i.help)
 }
 
 /// Whose view it is: nothing to press.

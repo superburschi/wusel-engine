@@ -240,7 +240,7 @@ mod tests {
                 for r in ui.panels() {
                     assert!(r.x >= what.place[1] && r.right() <= size.0 as f32 - what.place[1], "{size:?} {open}: {r:?}");
                     assert!(r.y >= 100.0 && r.bottom() <= size.1 as f32 * 0.9, "{size:?} {open}: {r:?}");
-                    assert!(open || r.bottom() < 100.0 + size.1 as f32 * 0.12, "folded it is one line: {r:?}");
+                    assert!(open || r.bottom() < 100.0 + size.1 as f32 * 0.075, "folded it is one narrow line: {r:?}");
                 }
                 assert_eq!(ui.problems(), [""; 0], "{size:?} {open}");
             }

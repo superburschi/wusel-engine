@@ -482,8 +482,11 @@ impl DebugView {
         let mut lines = vec![
             tr!("debug-ticks", tick = m.tick().to_string().as_str(), time = clock(m.seconds()).as_str(), rate = per(count).as_str()),
             tr!("debug-tick-time", mean = each(spent, count).as_str(), worst = ms(worst).as_str()),
-            tr!("debug-frames", rate = per(self.frames).as_str(), work = each(self.work, self.frames).as_str(), worst = ms(self.slowest).as_str()),
         ];
+        // (a picture without a window has none before it)
+        if self.frames > 0 {
+            lines.push(tr!("debug-frames", rate = per(self.frames).as_str(), work = each(self.work, self.frames).as_str(), worst = ms(self.slowest).as_str()));
+        }
         if now > 0 {
             lines.push(tr!("debug-memory", now = now as i64, most = most as i64));
         }
