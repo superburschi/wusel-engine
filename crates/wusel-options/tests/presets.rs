@@ -89,7 +89,7 @@ fn todays_files() {
         assert_eq!(value(&p, key), v.as_i64().unwrap() as i32, "{key}");
     }
     assert!(report.unknown.is_empty() && report.limited.is_empty());
-    // (made from Recommended before there was an order of the transports)
+    // (made from Modern before there was an order of the transports)
     assert_eq!(value(&p, "transport_order"), 1);
     // what is new is as in the preset it was made from
     assert!(report.missing.contains(&"tool_ordering") && value(&p, "tool_ordering") == 1);
@@ -268,6 +268,54 @@ fn text_and_back() {
     }
 }
 
+/// Players read Classic and Modern. Files, codes and savegames keep the names they always had, and what
+/// somebody writes by hand may have either.
+#[test]
+fn both_names_of_a_preset() {
+    assert_eq!(BUILTIN, ["vanilla", "vanilla-plus", "recommended"], "these are in files: they stay");
+    let f = Folder::new("names");
+    for (n, shown) in ["Strict-Vanilla", "Classic", "Modern"].into_iter().enumerate() {
+        for name in [BUILTIN[n], shown, &shown.to_lowercase()] {
+            assert_eq!(f.0.load(name).map(|p| p.id), Some(BUILTIN[n].to_string()), "{name}");
+            let code = encode(Kind::Preset, "0.6.0", &json!({ "name": "By hand", "base": name, "values": {} }));
+            assert_eq!(from_text(&code).unwrap().0.base, n, "{name}");
+        }
+        // what others get can be read by every release
+        let code = Preset::own("For a friend", n).to_text("0.6.0");
+        assert_eq!(wusel_share::find(&code).unwrap().data["base"], BUILTIN[n]);
+    }
+    assert!(f.0.load("nothing").is_none());
+    // somebody's own may be called like that
+    let own = f.0.add(Preset::own("Classic", RECOMMENDED)).unwrap();
+    assert_eq!((f.0.load(&own.id).unwrap().custom, f.0.load("classic").unwrap().custom), (true, false));
+}
+
+/// A code has a personal option only if it differs from the preset it was made from. Any release reads
+/// the same out of it, and a file has them all.
+#[test]
+fn personal_options_in_a_code() {
+    for base in 0..3 {
+        for o in OPTIONS.iter().filter(|o| o.in_presets() && o.personal) {
+            let mut p = Preset::own("Mine", base);
+            let mentioned = |p: &Preset| {
+                let data = wusel_share::find(&p.to_text("0.6.0")).unwrap().data;
+                OPTIONS.iter().filter(|o| o.personal && !data["values"][o.key].is_null()).map(|o| o.key).collect::<Vec<_>>()
+            };
+            assert!(mentioned(&p).is_empty(), "{}", o.key);
+            let other = o.step(p.value(o), 1);
+            p.set(o, other);
+            assert_eq!(mentioned(&p), [o.key]);
+            let (q, report) = from_text(&p.to_text("0.6.0")).unwrap();
+            assert_eq!((q.value(o), report.missing.len()), (other, 0), "{}", o.key);
+            assert!(OPTIONS.iter().filter(|o| o.in_presets()).all(|o| q.value(o) == p.value(o)), "{}", o.key);
+        }
+    }
+    let f = Folder::new("personal");
+    let id = f.0.add(Preset::own("Mine", 2)).unwrap().id;
+    let file = f.json(&id);
+    assert!(OPTIONS.iter().filter(|o| o.in_presets()).all(|o| !file["values"][o.key].is_null()));
+}
+
 /// What a code does not mention came later.
 #[test]
 fn missing_entries() {
@@ -281,7 +329,7 @@ fn missing_entries() {
         };
         assert_eq!(p.value(o), expected, "{}", o.key);
     }
-    assert_eq!(report.missing.len(), OPTIONS.iter().filter(|o| o.in_presets()).count() - 1);
+    assert_eq!(report.missing.len(), OPTIONS.iter().filter(|o| o.in_presets() && !o.personal).count() - 1);
     // and stays so when it is passed on
     let (again, report) = from_text(&p.to_text("0.3.0")).unwrap();
     assert!(again.differences(&p).is_empty() && report.missing.is_empty());
@@ -380,7 +428,7 @@ fn fits_into_a_message() {
     });
     p.set_numbers(Game::S4, Changes(names.collect()));
     let numbers = sizes(&p);
-    println!("characters: {plain} as Recommended, {options} with 30 options changed, {numbers} with 60 numbers too");
+    println!("characters: {plain} as Modern, {options} with 30 options changed, {numbers} with 60 numbers too");
     // the message's limit is 2000 characters; every option takes about 20 of them
     assert!(plain < 1500 && options < 1600 && numbers < 2000, "{plain} {options} {numbers}");
     let (q, report) = from_text(&p.to_text("0.3.700")).unwrap();

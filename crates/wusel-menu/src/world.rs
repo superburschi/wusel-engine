@@ -47,7 +47,7 @@ pub struct World {
 
     pub campaigns: Vec<Campaign>,
     pub progress: Progress,
-    /// The one preset of all campaigns: 0 Vanilla, 1 Vanilla+, 2 Recommended.
+    /// The one preset of all campaigns: 0 Vanilla (exactly the original), 1 Classic, 2 Modern.
     pub campaign_preset: usize,
     /// A briefing is being read aloud.
     pub speaking: bool,
@@ -1102,7 +1102,7 @@ pub struct Numbers {
     /// The same for [`Stat::field`], such as `cost.boards`. Else the text
     /// `stat-cost-boards`.
     pub fields: HashMap<String, String>,
-    /// What a number means, by [`Stat::field`], where its name does not say it.
+    /// What a number means: `wusel_catalog::numbers::Words::helps`.
     pub helps: HashMap<String, String>,
     /// Options ([`Opt::key`]) that give the game other usual numbers, each with
     /// those that differ.
@@ -1115,6 +1115,10 @@ pub struct Numbers {
 }
 
 impl Numbers {
+    pub(crate) fn help(&self, s: &Stat) -> Option<&str> {
+        wusel_catalog::numbers::help_of(&self.helps, s)
+    }
+
     /// Makes the numbers of those bases that are `on` the usual ones, and those of a balance on
     /// top of them. False if they were already.
     pub(crate) fn choose_bases(&mut self, on: Vec<bool>, balance: i32) -> bool {
@@ -1536,6 +1540,8 @@ pub enum Update {
     Ready(String),
     /// There is this version, but nothing can be written to where the program lies.
     Closed(String),
+    /// There is this version, but no room for it: so many bytes are missing.
+    Full(String, u64),
 }
 
 impl Update {
@@ -1543,7 +1549,7 @@ impl Update {
     pub fn version(&self) -> Option<&str> {
         match self {
             Update::There(v) | Update::Loading(v, _) | Update::Ready(v) => Some(v),
-            Update::None | Update::Closed(_) => None,
+            Update::None | Update::Closed(_) | Update::Full(..) => None,
         }
     }
 }
@@ -1591,6 +1597,9 @@ pub struct Score {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Course {
     pub name: String,
+    /// Everybody's part of what all have together, in percent, one above the other. All lines
+    /// have the same times then.
+    pub shares: bool,
     pub lines: Vec<Line>,
 }
 

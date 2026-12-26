@@ -17,7 +17,7 @@
 //! choices, which stay readable. What this version does not understand it keeps
 //! and writes again, until the player gives that option another value.
 
-use crate::preset::{BUILTIN, Preset, RECOMMENDED, clean_description, clean_name};
+use crate::preset::{BUILTIN, Preset, RECOMMENDED, by_name, clean_description, clean_name};
 use crate::table::{BECAME, OLD_WORDS};
 use crate::{Changes, Game, Kind, OPTIONS, Opt, Scope, Stat, find_in};
 use serde_json::{Map, Value, json};
@@ -129,7 +129,7 @@ fn join(values: &mut Map<String, Value>, base: Option<usize>) {
         let Some(on) = values.remove(*switch) else { continue };
         let on = on.as_bool().unwrap_or_else(|| on.as_i64().is_some_and(|n| n != 0));
         let Some(o) = find_in(OPTIONS, choice) else { continue };
-        // (what it was in the presets while the switch was there: that of Vanilla+ has it now)
+        // (what it was in the presets while the switch was there: that of Classic has it now)
         let usual = |b: usize| Some(o.presets[b]).filter(|v| v != value).unwrap_or(0);
         let now = match values.get(*choice) {
             Some(v) => understand(o, v).map(|v| v.0),
@@ -198,8 +198,20 @@ impl Preset {
 
     /// A line of text with everything in it. `engine`: the version of the
     /// engine, for the reader's report.
+    ///
+    /// Personal options ([`Opt::personal`]) that are as in the preset it was made from are left
+    /// out: every reader fills them in the same way, and the line has to fit into a message.
     pub fn to_text(&self, engine: &str) -> String {
-        wusel_share::encode(wusel_share::Kind::Preset, engine, &self.to_data())
+        let mut data = self.to_data();
+        if let Some(Value::Object(values)) = data.get_mut("values") {
+            let base = self.base.min(RECOMMENDED);
+            for o in OPTIONS.iter().filter(|o| o.in_presets() && o.personal) {
+                if self.value(o) == o.presets[base] && !self.kept.values.contains_key(o.key) {
+                    values.remove(o.key);
+                }
+            }
+        }
+        wusel_share::encode(wusel_share::Kind::Preset, engine, &data)
     }
 
     pub(crate) fn to_data(&self) -> Value {
@@ -281,8 +293,8 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
             ("name", Value::String(s)) => p.name = clean_name(s),
             ("author", Value::String(s)) => p.author = clean_name(s),
             ("description", Value::String(s)) => p.description = clean_description(s),
-            ("base", Value::String(s)) if BUILTIN.contains(&s.as_str()) => {
-                p.base = BUILTIN.iter().position(|b| b == s).unwrap_or(RECOMMENDED);
+            ("base", Value::String(s)) if by_name(s).is_some() => {
+                p.base = by_name(s).unwrap_or(RECOMMENDED);
             }
             ("values", Value::Object(all)) => values = Some(all),
             ("numbers", Value::Object(all)) => numbers = Some(all),
@@ -328,7 +340,8 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
             continue;
         }
         let unread = kept.values.contains_key(o.key);
-        if !unread {
+        // (a code leaves personal ones out on purpose)
+        if !unread && !(o.personal && missing == Missing::AsBefore) {
             report.missing.push(o.key);
         }
         // (a rule with a word nobody here knows is the original's in a file too:

@@ -4,7 +4,7 @@
 //!
 //! Every option is made with [`local`], [`personal`] or [`rule`]: a new one has to be put in
 //! one of them. When in doubt, `rule`. The three numbers at the end are its
-//! values in Vanilla (always 0, the original), Vanilla+ and Recommended; what
+//! values in Vanilla (always 0, the original), Classic and Modern; what
 //! these presets stand for is in `AGENTS.md`.
 //!
 //! An option names the games in which it does something; what belongs to the
@@ -333,6 +333,7 @@ pub const OPTIONS: &[Opt] = &[
     local("vehicle_details", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("keys", C::Interface, ALL, Kind::Choice(&[ORIGINAL, ("same", "opt-keys-same")]), [0, 1, 1]),
     local("wasd_scroll", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
+    local("match_statistics", C::Interface, &[S3], Kind::Switch, [0, 0, 0]),
     local("window_comfort", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("quick_orders", C::Interface, &[S1, S2], Kind::Switch, [0, 1, 1]),
     local("road_preview", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
@@ -501,6 +502,8 @@ pub const OPTIONS: &[Opt] = &[
     local("fifty_at_once", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("ask_crush", C::Interface, &[S4], ASK_CRUSH, [0, 0, 1]),
     local("more_keys", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
+    local("order_ring", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
+    local("order_routes", C::Interface, &[S3, S4], Kind::Switch, [0, 0, 0]),
     local("workshop_reasons", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("army_ranks", C::Interface, &[S3], Kind::Switch, [0, 1, 1]),
     local("explain_refusals", C::Interface, &[S1, S2, S3, S4], Kind::Switch, [0, 1, 1]),
@@ -590,6 +593,8 @@ pub const OPTIONS: &[Opt] = &[
     rule("pace", C::Gameplay, &[S2], Kind::Choice(&[ORIGINAL, ("roots", "opt-pace-roots")]), [0, 0, 0]),
     // (tribes to choose besides the game's own: nothing changes for whoever does not)
     rule("more_tribes", C::Gameplay, &[S3, S4], Kind::Switch, [0, 0, 1]),
+    // (something to set for each player: nothing changes for whoever does not)
+    rule("handicap", C::Gameplay, &[S3, S4], Kind::Switch, [0, 0, 0]),
     rule("open_map", C::Gameplay, &[S2, S3], Kind::Switch, [0, 0, 0]),
     // (what people agree on before a match: the original's rules in every preset)
     rule("peaceful", C::Gameplay, &[S1, S2, S3, S4], Kind::Switch, [0, 0, 0]),
@@ -1092,6 +1097,7 @@ pub const GROUPS: &[Group] = &[
             "start_secret",
             "repeat_map",
             "shared_tribes",
+            "handicap",
             "allied_ferries",
             "giving_up",
             "coop_campaign",
