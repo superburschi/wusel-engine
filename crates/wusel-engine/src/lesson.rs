@@ -19,6 +19,8 @@ pub(crate) const AGAIN: u16 = 1711;
 const PANEL: f32 = 210.0;
 /// So many ticks after an answer it is given again, if it did not arrive.
 const PATIENCE: u32 = 50;
+/// Within so many ticks the script has an answer to somebody who goes on.
+const AT_ONCE: u32 = 12;
 
 /// The colour of the sign at the place a lesson speaks of, and what is around it on light ground.
 const SIGN: [u8; 4] = [80, 220, 255, 230];
@@ -42,6 +44,26 @@ fn at_edge([x, y]: [f32; 2], [x0, y0, x1, y1]: [f32; 4], from_edge: f32) -> Opti
     Some(([mx + dx * k, my + dy * k], [dx / far, dy / far]))
 }
 
+/// When somebody went on in a lesson. Whoever presses twice at once has read one text, not two: the
+/// script would pass over a step, and wait for ever for a house that it never asked for.
+#[derive(Default)]
+pub(crate) struct GoneOn(Option<u32>);
+
+impl GoneOn {
+    fn may(&mut self, tick: u32) -> bool {
+        if self.0.is_some_and(|last| tick.checked_sub(last).is_some_and(|ticks| ticks < AT_ONCE)) {
+            return false;
+        }
+        self.0 = Some(tick);
+        true
+    }
+
+    /// The script has said something else.
+    pub(crate) fn heard(&mut self) {
+        self.0 = None;
+    }
+}
+
 /// An answer, and the tick it was given.
 pub(crate) struct Said {
     what: Question,
@@ -58,6 +80,10 @@ impl Scene {
     /// Something was pressed or opened: the lessons wait for it.
     pub(crate) fn tell_script(&mut self, news: News) {
         if self.flow.info.tutorial.is_some() && self.speaks() {
+            let tick = self.game().tick;
+            if matches!(news, News::Space | News::Button(NEXT)) && !self.flow.gone_on.may(tick) {
+                return;
+            }
             self.session.command(self.player, Command::Screen { player: self.player, news });
         }
     }
@@ -187,6 +213,19 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_press_is_no_second_step() {
+        let mut gone_on = GoneOn::default();
+        assert!(gone_on.may(0));
+        assert!(!gone_on.may(0) && !gone_on.may(AT_ONCE - 1));
+        // as soon as there is something new to read, or if nothing came
+        gone_on.heard();
+        assert!(gone_on.may(3) && !gone_on.may(4));
+        assert!(gone_on.may(3 + AT_ONCE));
+        // (an older moment of the match)
+        assert!(gone_on.may(1));
+    }
 
     #[test]
     fn a_place_out_of_the_view_has_its_sign_at_the_edge() {

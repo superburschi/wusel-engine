@@ -56,6 +56,7 @@ pub struct Flow {
     pub(crate) cheats: crate::cheats::Seen,
     /// What the script knows of this screen (`lesson.rs`).
     pub(crate) said: Vec<crate::lesson::Said>,
+    pub(crate) gone_on: crate::lesson::GoneOn,
 }
 
 impl Flow {
@@ -294,7 +295,10 @@ impl Scene {
                 let t = self.ui.text_named(&name);
                 let opening = self.ui.script.tutorial.iter().all(|t| t.is_empty());
                 self.ui.script.tutorial[(line != 0) as usize] = t;
-                self.ui.script.tutorial_names[(line != 0) as usize] = name;
+                let before = std::mem::replace(&mut self.ui.script.tutorial_names[(line != 0) as usize], name);
+                if before != self.ui.script.tutorial_names[(line != 0) as usize] {
+                    self.flow.gone_on.heard();
+                }
                 if opening {
                     self.tell_script(News::Button(AGAIN));
                 }
