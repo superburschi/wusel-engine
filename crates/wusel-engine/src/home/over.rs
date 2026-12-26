@@ -251,7 +251,7 @@ fn unsay(r: &mut Running) {
 }
 
 /// The game that is played, the first person's if there are several.
-fn game_of(r: &Running) -> Option<GameId> {
+pub(super) fn game_of(r: &Running) -> Option<GameId> {
     r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session)).and_then(first_game)
 }
 
@@ -289,6 +289,8 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
         Goal::Settings | Goal::After | Goal::Statistics | Goal::Cheats | Goal::Leave { .. } => WHOLE,
         Goal::Saves { .. } => window_of(r),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
+        // (whoever has the whole window sees the panel beside it)
+        Goal::Help(h) if h.part == WHOLE => window_of(r),
         Goal::Help(h) => h.part,
     };
     let question = if let Goal::Help(h) = &mut goal { h.question.take() } else { None };

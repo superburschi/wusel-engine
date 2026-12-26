@@ -55,6 +55,7 @@ impl Skin for Usual {
             choice::KIND => return Some(choice::arrange(page, room)),
             "house" => return Some(house(page, room)),
             "saving" => return Some(saving(page, room)),
+            "help" | HELPING => return Some(helping(page, room)),
             _ => {}
         }
         // (with the largest letters a long help leaves so little that no look has room for its own frame)
@@ -79,7 +80,7 @@ impl Skin for Usual {
     }
 
     fn backdrop(&self, page: &Page) -> Backdrop {
-        if ["land", "choosing", "saving", crate::menu::BESIDE].contains(&&*page.kind) {
+        if ["land", "choosing", "saving", HELPING, crate::menu::BESIDE].contains(&&*page.kind) {
             return Backdrop::Clear;
         }
         if &*page.kind == choice::KIND {
@@ -1173,6 +1174,52 @@ fn savegames(page: &Page, room: &Room, low: bool) -> Vec<Node> {
     });
     if let Some(Body::Items(l)) = page.part("act") {
         kids.push(row(l.items.iter().map(|i| button(i, true).wide()).collect()).gap(14.0));
+    }
+    kids
+}
+
+/// The kind of the help over a match; in the menu it is "help".
+pub(crate) const HELPING: &str = "helping";
+
+/// All help as a window. The way to a report is the largest button and stands at the top right,
+/// whatever is shown below.
+fn helping(page: &Page, room: &Room) -> Node {
+    window(room, false, |room, low| all_help(page, room, low))
+}
+
+fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
+    let (w, h) = (room.w, room.h);
+    let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { &l.items[..] } else { &[] };
+    let narrow = w < 1100.0;
+    let mut report = Vec::new();
+    for i in items("report") {
+        // (its key stands beside it, where there is one)
+        if !i.note.is_empty() && !narrow {
+            report.push(note(&i.note).width(Len::Fit));
+        }
+        report.push(button(i, low).least(if narrow { 0.0 } else { 300.0 }, 0.0));
+    }
+    let mut kids = vec![skin::heading(page, report)];
+    let search = page.part("search").map(|b| skin::part(b, room));
+    let picks: Vec<Node> = ["tabs", "device"].iter().filter_map(|s| page.part(s)).map(|b| skin::part(b, room)).collect();
+    // (what they look for is found on all sides at once)
+    let line = if picks.is_empty() { search.into_iter().collect() } else { picks.into_iter().chain([space().wide()]).chain(search).collect() };
+    kids.push(turning(line).gap(if low { 10.0 } else { 20.0 }));
+    let inner = Room { w: w - 60.0, h: h - if low { 200.0 } else { 300.0 }, ..*room };
+    let side = |slot| page.parts.iter().find(|p| p.slot == slot);
+    let tale = |p: &Part| skin::part(&p.body, &inner);
+    kids.push(match (side("main").or(side("list")), side("story")) {
+        // (a row opens what it tells of where both have no room beside each other)
+        (Some(list), Some(story)) if inner.w >= 1000.0 => {
+            row(vec![skin::part(&list.body, &inner).width(Len::Fill(1.0)), tale(story).width(Len::Fill(1.35))]).gap(20.0).fill()
+        }
+        (Some(list), _) => skin::part(&list.body, &inner).fill(),
+        (None, Some(story)) => column(vec![tale(story)]).fill(),
+        _ => space().fill(),
+    });
+    let foot: Vec<Node> = items("act").iter().chain(items("more")).map(|i| button(i, true)).collect();
+    if !foot.is_empty() {
+        kids.push(turning(foot).gap(12.0));
     }
     kids
 }

@@ -665,7 +665,10 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 let (parts, house): (Vec<&str>, Vec<&str>) = words.partition(|w| w.contains('/'));
                 let part = parts.first().and_then(|p| p.split_once('/')).and_then(|(n, of)| Some((n.parse::<usize>().ok()?, of.parse().ok()?)));
                 let part = part.and_then(|(n, of)| crate::split::rects(of, size.0, size.1).get(n.wrapping_sub(1)).copied());
-                let part = part.unwrap_or([0, 0, size.0, size.1]);
+                let part = part.unwrap_or_else(|| match &p.on {
+                    On::Scene(s) if what == "help" && s.views.is_empty() && s.beside.is_none() => super::over::area(super::over::beside_panel(&s.scene.ui, size), size),
+                    _ => [0, 0, size.0, size.1],
+                });
                 let asked = h.is_done() || h.below.is_none();
                 if asked {
                     // (over a match the pages begin with this one, too)

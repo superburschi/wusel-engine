@@ -15,6 +15,7 @@ use wusel_input::action::{Action, Context};
 use wusel_input::bindings::Bindings;
 use wusel_input::draw::Image;
 use wusel_input::key::Mods;
+use wusel_match::GameId;
 use wusel_menu::Written;
 use wusel_menu::world::{Report, ReportPart, Reporting as State, WaitingReport};
 use wusel_ui::draw::Pic;
@@ -182,11 +183,14 @@ pub(crate) fn from_match(r: &mut Running, by: Option<u8>, part: over::Share) {
 pub(crate) struct Keys(Option<(u32, Bindings)>);
 
 impl Keys {
-    fn has(&mut self, e: &KeyEvent, held: Mods) -> bool {
+    /// `game`: of the match that hears it otherwise, where this key may do something of its own.
+    fn has(&mut self, e: &KeyEvent, held: Mods, game: Option<GameId>) -> bool {
         let now = options::version();
         let known = self.0.take().filter(|k| k.0 == now);
         let (_, all) = self.0.insert(known.unwrap_or_else(|| (now, controls::of_pages(&controls::read()))));
-        all.find(Context::Global, &wusel_input::window::key_inputs(e), held, &[]).iter().any(|a| a.0 == Action::Report)
+        let inputs = wusel_input::window::key_inputs(e);
+        let found = all.find(Context::Global, &inputs, held, &[]).into_iter().find(|a| a.0 == Action::Report);
+        found.is_some_and(|(_, _, chord)| !game.is_some_and(|g| controls::is_for_match(g, &inputs, held, chord)))
     }
 }
 
@@ -197,7 +201,8 @@ pub(crate) fn heard(r: &mut Running, event: &WindowEvent) -> bool {
     let held = crate::keys::held(r.shift, r.ctrl, r.alt);
     // (there is nothing to tell of yet, or no more)
     let between = r.video.is_some() || r.leaving.is_some() || r.notice.is_some();
-    if between || e.state != ElementState::Pressed || !r.report_keys.has(e, held) {
+    let game = if r.over.is_none() { over::game_of(r) } else { None };
+    if between || e.state != ElementState::Pressed || !r.report_keys.has(e, held, game) {
         return false;
     }
     if (r.table.is_some() || r.scene.is_some()) && r.over.is_some() {

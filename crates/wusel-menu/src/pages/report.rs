@@ -210,6 +210,20 @@ impl Menu {
         }
     }
 
+    /// To the page, with what did not work in it; what they had begun to write stays.
+    pub(crate) fn report_wrong(&mut self, ui: &mut Ui, text: &str) {
+        let at = &mut self.at.report;
+        at.idea = false;
+        if !at.text.contains(text) {
+            let before = at.text.trim_end();
+            at.text = if before.is_empty() { format!("\"{text}\"\n") } else { format!("{before}\n\n\"{text}\"\n") };
+        }
+        match self.is_on_way("report") {
+            true => self.open(ui, "report"),
+            false => self.out(Out::AskReport),
+        }
+    }
+
     fn send_report(&mut self) {
         let r = &self.world.report;
         let text = self.at.report.text.trim().to_owned();
