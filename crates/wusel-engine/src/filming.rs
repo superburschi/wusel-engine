@@ -50,7 +50,7 @@ struct Film {
     /// Buffers that are free again, and how many there are.
     free: Receiver<wgpu::Buffer>,
     made: usize,
-    to: Sender<Picture>,
+    to: Sender<Part>,
     gpu: Gpu,
 }
 
@@ -58,6 +58,12 @@ struct Film {
 struct Picture {
     data: wgpu::Buffer,
     before: u64,
+}
+
+enum Part {
+    Picture(Picture),
+    /// The end: the last one is seen so many times more.
+    Still(u64),
 }
 
 static STATE: Mutex<State> = Mutex::new(State::Off);
@@ -117,6 +123,8 @@ fn stop() {
     if let State::On(f) = state {
         // (the last pictures are handed over)
         _ = f.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        // (and the last one is seen until now)
+        _ = f.to.send(Part::Still(f.due().saturating_sub(f.next)));
     }
 }
 
@@ -180,8 +188,8 @@ impl Film {
             F::Rgba8Unorm | F::Rgba8UnormSrgb => "rgba",
             other => anyhow::bail!("{other:?}"),
         };
-        let started = Instant::now();
-        let reel = Reel::new(&program().context("ffmpeg")?, &paths::film(), size, order, started)?;
+        let reel = Reel::new(&program().context("ffmpeg")?, &paths::film(), size, order)?;
+        let started = reel.started;
         let ((to, pictures), (back, free)) = (channel(), channel());
         tape::keep(true);
         let writer = std::thread::Builder::new().name("film".into()).spawn(move || {
@@ -196,8 +204,13 @@ impl Film {
         Ok(Self { started, size, next: 0, missed: 0, free, made: 0, to, gpu: gpu.clone() })
     }
 
+    /// The number of the picture that belongs to this moment.
+    fn due(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64 * u64::from(RATE) / 1000
+    }
+
     fn picture(&mut self, gpu: &Gpu, texture: &wgpu::Texture) {
-        let due = self.started.elapsed().as_millis() as u64 * u64::from(RATE) / 1000;
+        let due = self.due();
         if due < self.next {
             return;
         }
@@ -228,7 +241,7 @@ impl Film {
         self.next = due + 1;
         data.slice(..).map_async(wgpu::MapMode::Read, move |done| {
             if done.is_ok() {
-                _ = to.send(picture);
+                _ = to.send(Part::Picture(picture));
             }
         });
     }
@@ -240,9 +253,16 @@ fn row_of(width: u32) -> u32 {
 }
 
 /// Until there are no more pictures.
-fn write(mut reel: Reel, pictures: &Receiver<Picture>, back: &Sender<wgpu::Buffer>) -> Result<PathBuf> {
+fn write(mut reel: Reel, pictures: &Receiver<Part>, back: &Sender<wgpu::Buffer>) -> Result<PathBuf> {
     let mut wrong = Ok(());
-    for p in pictures {
+    for part in pictures {
+        let p = match part {
+            Part::Picture(p) => p,
+            Part::Still(many) => {
+                wrong = wrong.and_then(|()| reel.again(many));
+                continue;
+            }
+        };
         // (after a fault the rest only passes)
         if wrong.is_ok() {
             wrong = p.data.slice(..).get_mapped_range().context("picture").and_then(|d| reel.picture(&d, p.before));
@@ -282,7 +302,7 @@ struct Track {
 }
 
 impl Reel {
-    fn new(ffmpeg: &Path, path: &Path, size: (u32, u32), order: &str, started: Instant) -> Result<Self> {
+    fn new(ffmpeg: &Path, path: &Path, size: (u32, u32), order: &str) -> Result<Self> {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
@@ -300,20 +320,26 @@ impl Reel {
         c.args(["-c:v", *encoder]).args(*how).arg("-threads").arg(threads.to_string()).arg(pictures_of(path));
         log::info!("a film: {encoder}, {}x{}, {}", size.0, size.1, path.display());
         let child = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().context("ffmpeg")?;
-        Ok(Self { ffmpeg: ffmpeg.into(), child, started, size, last: Vec::new(), path: path.into(), tracks: Vec::new() })
+        Ok(Self { ffmpeg: ffmpeg.into(), child, started: Instant::now(), size, last: Vec::new(), path: path.into(), tracks: Vec::new() })
     }
 
     /// `data`: its lines, each as long as [`row_of`] says.
     fn picture(&mut self, data: &[u8], before: u64) -> Result<()> {
-        let to = self.child.stdin.as_mut().context("ffmpeg")?;
-        for _ in 0..if self.last.is_empty() { 0 } else { before } {
-            to.write_all(&self.last)?;
-        }
+        self.again(before)?;
         self.last.clear();
         for line in data.chunks_exact(row_of(self.size.0) as usize) {
             self.last.extend_from_slice(&line[..self.size.0 as usize * 4]);
         }
-        Ok(to.write_all(&self.last)?)
+        self.again(1)
+    }
+
+    /// So many times what was there last.
+    fn again(&mut self, many: u64) -> Result<()> {
+        let to = self.child.stdin.as_mut().context("ffmpeg")?;
+        for _ in 0..if self.last.is_empty() { 0 } else { many } {
+            to.write_all(&self.last)?;
+        }
+        Ok(())
     }
 
     fn sounds(&mut self, heard: Vec<tape::Heard>) -> Result<()> {
@@ -438,7 +464,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    /// Two seconds of pictures, some of them late, and a sound that begins after the first of them.
+    /// Three seconds of pictures, some of them late or missing, and a sound that begins after the first of them.
     #[test]
     fn pictures_and_sound_become_a_film() {
         let Some(ffmpeg) = program() else {
@@ -447,13 +473,15 @@ mod tests {
         };
         let folder = std::env::temp_dir().join(format!("wusel-film-{}", std::process::id()));
         let path = folder.join("a film.mp4");
-        let started = Instant::now();
         let (w, h) = (321u32, 200u32);
-        let mut reel = Reel::new(&ffmpeg, &path, (w, h), "bgra", started).unwrap();
+        let mut reel = Reel::new(&ffmpeg, &path, (w, h), "bgra").unwrap();
+        let started = reel.started;
         for n in 0..30u8 {
             let picture: Vec<u8> = (0..row_of(w) * h).map(|i| (i as u8).wrapping_add(n * 8)).collect();
             reel.picture(&picture, u64::from(n > 0)).unwrap();
         }
+        // (nothing new is drawn for a second)
+        reel.again(30).unwrap();
         let tone: Vec<f32> = (0..48_000 * 2).map(|i| ((i / 2) as f32 * 0.05).sin() * 0.3).collect();
         let at = started + Duration::from_secs(2);
         reel.sounds(vec![tape::Heard { line: 7, rate: 48_000, samples: tone, at }]).unwrap();
@@ -466,7 +494,7 @@ mod tests {
         let said = Command::new(&ffmpeg).arg("-i").arg(&path).output().unwrap().stderr;
         let said = String::from_utf8_lossy(&said).into_owned();
         assert!(said.contains("320x200") && said.contains("Audio: aac") && said.contains("30 fps"), "{said}");
-        assert!(["00:00:01.9", "00:00:02.0"].iter().any(|d| said.contains(d)), "{said}");
+        assert!(["00:00:02.9", "00:00:03.0"].iter().any(|d| said.contains(d)), "{said}");
         _ = std::fs::remove_dir_all(folder);
     }
 }
