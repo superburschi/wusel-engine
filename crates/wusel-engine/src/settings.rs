@@ -26,6 +26,8 @@ pub struct Settings {
     /// How loud work is among the effects, 0..100.
     pub work: Option<u8>,
     pub user_mp3: Option<bool>,
+    /// The device to hear with; `None`: as the system says.
+    pub sound_output: Option<wusel_sound::device::Output>,
     pub ext_tips: bool,
     /// "Show messages" (PopupAllMsgs): new messages pop the window open.
     pub show_messages: bool,
@@ -105,6 +107,7 @@ impl Default for Settings {
             music: None,
             work: None,
             user_mp3: None,
+            sound_output: None,
             ext_tips: true,
             show_messages: true,
             border_scroll: false,
@@ -281,6 +284,12 @@ impl Settings {
                 "music_volume" => s.music = num.map(|n| n.clamp(0, 100) as u8),
                 "work_volume" => s.work = num.map(|n| n.clamp(0, 100) as u8),
                 "user_mp3" => s.user_mp3 = flag,
+                "sound_output" => s.sound_output = Some(wusel_sound::device::Output { id: v.into(), name: v.into() }),
+                "sound_output_name" => {
+                    if let Some(o) = &mut s.sound_output {
+                        o.name = v.into();
+                    }
+                }
                 "extended_tooltips" => s.ext_tips = flag.unwrap_or(s.ext_tips),
                 "show_messages" => s.show_messages = flag.unwrap_or(s.show_messages),
                 "show_free" => s.show_free = flag.unwrap_or(s.show_free),
@@ -360,6 +369,11 @@ impl Settings {
         }
         if let Some(v) = self.user_mp3 {
             kv("user_mp3", (v as u8).to_string());
+        }
+        // (the name after it: read in this order)
+        if let Some(o) = &self.sound_output {
+            kv("sound_output", o.id.clone());
+            kv("sound_output_name", o.name.clone());
         }
         kv("extended_tooltips", (self.ext_tips as u8).to_string());
         kv("show_messages", (self.show_messages as u8).to_string());
@@ -574,6 +588,7 @@ pub fn get() -> Settings {
         s.read(&crate::paths::text_of(&path()), |k| !is_account_key(k));
         s.read(&crate::paths::text_of(&account_path()), is_account_key);
         wusel_match::lends::join(s.join_copies);
+        wusel_sound::device::choose(s.sound_output.as_ref().map(|o| o.id.clone()));
         s
     })
     .clone()
@@ -732,6 +747,7 @@ mod tests {
             music: None,
             work: Some(70),
             user_mp3: Some(true),
+            sound_output: Some(wusel_sound::device::Output { id: "wasapi:{0.0.0}.{a=b}".into(), name: "Headphones (USB)".into() }),
             ext_tips: false,
             show_messages: true,
             border_scroll: true,

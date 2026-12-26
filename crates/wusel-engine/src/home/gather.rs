@@ -184,6 +184,10 @@ fn decides(o: &options::Opt) -> bool {
 
 pub fn options() -> Vec<Opt> {
     let locked = options::host_rules();
+    // (for the next time somebody asks)
+    if cfg!(any(windows, target_os = "macos")) {
+        wusel_sound::device::look_for_outputs();
+    }
     let one = |o: &options::Opt| Opt {
         key: o.key.into(),
         category: o.cat.key().into(),
@@ -196,7 +200,8 @@ pub fn options() -> Vec<Opt> {
                 OptKind::Choice(words[..options::choices(o)].iter().enumerate().map(named).collect())
             }
             Kind::Choice(words) => OptKind::Choice(words[..options::choices(o)].iter().map(|w| Named::key(w.0, w.1)).collect()),
-            Kind::Language => OptKind::Choice(settings::LANGUAGES.iter().map(|l| Named::is(l.1, l.1)).collect()),
+            Kind::Listed if o.key == "sound_output" => OptKind::Choice(crate::outputs::names().iter().map(|n| Named::is(n, n)).collect()),
+            Kind::Listed => OptKind::Choice(settings::LANGUAGES.iter().map(|l| Named::is(l.1, l.1)).collect()),
             Kind::Volume => OptKind::Amount { from: 0, to: 100, step: 10, unit: "%".into() },
             Kind::Amount(a) => OptKind::Amount {
                 from: a.min.min(a.original),

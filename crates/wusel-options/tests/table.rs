@@ -21,7 +21,7 @@ fn keys_and_values() {
             for v in o.presets {
                 assert_eq!(o.clean(v), v, "{}", o.key);
             }
-            assert!(!matches!(o.kind, Kind::Volume | Kind::Language), "{}: only for the machine", o.key);
+            assert!(!matches!(o.kind, Kind::Volume | Kind::Listed), "{}: only for the machine", o.key);
         }
         match o.kind {
             Kind::Choice(words) => {
@@ -42,7 +42,7 @@ fn keys_and_values() {
 /// Pressing a button long enough leads through all values and back, both ways.
 #[test]
 fn round_and_round() {
-    for o in OPTIONS.iter().filter(|o| o.kind != Kind::Language) {
+    for o in OPTIONS.iter().filter(|o| o.kind != Kind::Listed) {
         for dir in [1, -1] {
             let mut seen = BTreeSet::from([0]);
             let mut v = o.step(0, dir);

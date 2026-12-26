@@ -355,7 +355,7 @@ fn write(o: &Opt, v: i32) -> Value {
         Kind::Switch => (v != 0).into(),
         Kind::Choice(words) => words[v as usize].0.into(),
         Kind::Amount(a) if v == 0 && a.original != 0 => ORIGINAL.into(),
-        Kind::Amount(_) | Kind::Volume | Kind::Language => v.into(),
+        Kind::Amount(_) | Kind::Volume | Kind::Listed => v.into(),
     }
 }
 

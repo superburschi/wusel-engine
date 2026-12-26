@@ -137,7 +137,7 @@ impl Opt {
 
 /// Every option, in the order of the settings screen.
 pub const OPTIONS: &[Opt] = &[
-    global("language", Kind::Language),
+    global("language", Kind::Listed),
     global("fullscreen", Kind::Switch),
     // how large everything on the pages is: a matter of this screen and of somebody's eyes
     global("menu_size", Kind::Choice(&[("small", "opt-size-small"), ("normal", "opt-size-normal"), ("large", "opt-size-large"), ("largest", "opt-size-largest")])),
@@ -145,6 +145,7 @@ pub const OPTIONS: &[Opt] = &[
     global("music_volume", Kind::Volume),
     global("work_volume", Kind::Volume),
     Opt { games: &[S4], ..global("own_music", Kind::Switch) },
+    global("sound_output", Kind::Listed),
     global("controller", Kind::Switch),
     global("auto_updates", Kind::Switch),
     global("desktop_entry", Kind::Switch),

@@ -60,6 +60,7 @@ pub mod keys;
 pub mod netui;
 pub mod notice;
 pub mod options;
+mod outputs;
 pub mod outside;
 pub mod remembered;
 pub mod rooms;

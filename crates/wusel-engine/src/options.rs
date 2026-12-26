@@ -68,6 +68,7 @@ pub fn offered(o: &Opt) -> bool {
         "join_copies" => GameId::ALL.into_iter().any(|g| wusel_match::files::folders(g).len() > 1),
         "hd_graphics" | "hd_ground" | "hd_memory" => crate::hd::folder().is_some(),
         "graphics_packs" => crate::home::sources::has_packs(),
+        "sound_output" => crate::outputs::offered(),
         "ground_set" => crate::landscape::sets_to_choose(),
         "look_tribes" => wusel_match::files::folder(GameId::S3).is_some(),
         // what the own menu of a game is like
@@ -113,7 +114,8 @@ pub fn label(o: &Opt, v: i32) -> String {
         }
         Kind::Choice(words) => tr!(words[v as usize].1),
         Kind::Volume => format!("{} %", v * 10),
-        Kind::Language => language(v).1.to_string(),
+        Kind::Listed if o.key == "sound_output" => crate::outputs::names().into_iter().nth(v as usize).unwrap_or_default(),
+        Kind::Listed => language(v).1.to_string(),
         Kind::Amount(a) if v == 0 => tr!("opt-amount-original", n = amount(&a, a.original).as_str()),
         Kind::Amount(a) => amount(&a, v),
     }
@@ -131,7 +133,8 @@ fn language(v: i32) -> (u32, &'static str) {
 /// The value after `v` (`dir` 1) or before it (−1), round and round.
 pub fn step(o: &Opt, v: i32, dir: i32) -> i32 {
     match o.kind {
-        Kind::Language => (v + dir).rem_euclid(crate::settings::LANGUAGES.len() as i32),
+        Kind::Listed if o.key == "sound_output" => (v + dir).rem_euclid(crate::outputs::names().len() as i32),
+        Kind::Listed => (v + dir).rem_euclid(crate::settings::LANGUAGES.len() as i32),
         _ => o.step(v, dir),
     }
 }
@@ -772,6 +775,7 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
         "music_volume" => (a.music as i32 + 5) / 10,
         "work_volume" => (a.work as i32 + 5) / 10,
         "own_music" => a.user_mp3 as i32,
+        "sound_output" => crate::outputs::value(s),
         "controller" => s.controller as i32,
         "auto_updates" => s.auto_updates as i32,
         "desktop_entry" => crate::desktop::is_on() as i32,
@@ -794,6 +798,7 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
         "music_volume" => s.music = Some((v * 10) as u8),
         "work_volume" => s.work = Some((v * 10) as u8),
         "own_music" => s.user_mp3 = Some(on),
+        "sound_output" => crate::outputs::choose(v, s),
         "controller" => s.controller = on,
         "auto_updates" => s.auto_updates = on,
         "desktop_entry" => crate::desktop::set(on),
