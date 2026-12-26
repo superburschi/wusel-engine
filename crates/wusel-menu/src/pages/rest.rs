@@ -18,7 +18,7 @@ use wusel_ui::{
 };
 
 /// The page of the program.
-const OURS: &str = "https://github.com/wusel-engine/wusel-engine";
+pub(super) const OURS: &str = "https://github.com/wusel-engine/wusel-engine";
 /// Where players and makers talk with each other.
 pub const DISCORD: &str = "https://discord.gg/fzqeXfgyVQ";
 
@@ -234,10 +234,12 @@ impl Menu {
     pub(crate) fn loading(&self) -> Page {
         let l = &self.world.loading;
         let pic = l.picture.clone().and_then(|p| self.pic(p));
-        let bar = Item { progress: Some(l.part.unwrap_or(0.0).clamp(0.0, 1.0)), rank: Rank::Small, ..Item::new(self.id("bar"), &l.title) };
-        let mut p = Page::new("loading", "loading", &self.t("loading"))
-            .with("story", Body::Story { title: l.title.as_str().into(), text: plain(&l.tip).into(), pic })
-            .with("bar", self.small_items("loading-bar", vec![bar]));
+        let mut p = Page::new("loading", "loading", &self.t("loading")).with("story", Body::Story { title: l.title.as_str().into(), text: plain(&l.tip).into(), pic });
+        // (one that stays empty looks as if nothing went on)
+        if let Some(part) = l.part {
+            let bar = Item { progress: Some(part.clamp(0.0, 1.0)), rank: Rank::Small, ..Item::new(self.id("bar"), &l.title) };
+            p = p.with("bar", self.small_items("loading-bar", vec![bar]));
+        }
         if l.can_stop {
             let stop = if l.begins { "leave-match" } else { "stop-loading" };
             p = p.with("act", Body::Items(Items::new("loading-act", vec![self.main("stop", stop, Some(Sign::Cross))])));
