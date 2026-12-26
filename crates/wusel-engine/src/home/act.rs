@@ -550,7 +550,7 @@ impl Home {
     }
 
     /// From a lesson to the next one, or to the same once more.
-    pub(super) fn go_on(&mut self, from: Mission, next: bool) {
+    pub(super) fn after_lesson(&mut self, from: Mission, next: bool) {
         self.mission = Some(from);
         if next { self.next_mission() } else { self.again() }
     }

@@ -653,7 +653,7 @@ pub fn back(r: &mut Running, outcome: Option<Outcome>) -> Result<()> {
     let onward = r.onward.take();
     let (bench, Some(home)) = (r.bench.take(), r.home.as_mut()) else { return Ok(()) };
     if let (Some(way @ (Way::Next | Way::Again)), Some((m, _))) = (onward, &mission) {
-        home.go_on(m.clone(), way == Way::Next);
+        home.after_lesson(m.clone(), way == Way::Next);
         return Ok(());
     }
     match (bench, outcome) {

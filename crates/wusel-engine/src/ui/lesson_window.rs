@@ -464,7 +464,7 @@ impl Ui {
     }
 
     /// The button the lesson's arrow is at is shown: a ring closes around it.
-    pub(super) fn draw_lesson_button(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch, at: [f32; 2]) {
+    pub(crate) fn draw_lesson_button(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch, at: [f32; 2]) {
         self.lesson.shown.take_if(|since| since.elapsed() > SHOWN);
         let Some(since) = self.lesson.shown.filter(|_| self.has_lesson_window()) else { return };
         // (three times, each time from far to near)
