@@ -708,7 +708,8 @@ while building it again costs as much as all its other questions together.
   waits for its turn). What one commit has been through is not done again and not shown twice:
   `ci.yml` asks first (`known.sh`), and takes the answer of `programs.yml` on a working branch
   (`wip/…`), good or bad, and the packages of `candidate.yml`. A mistake found there is red at the
-  commit; if it was GitHub's and not ours, repeat that job there. A test that is slow without optimization asks
+  commit; if it was GitHub's and not ours, repeat that job there. A working branch that does not
+  compile is not built to the end (a line `KEEP=1` in its last commit's message: it is). A test that is slow without optimization asks
   `cfg!(debug_assertions) && option_env!("WUSEL_OPTIMISED").is_none()`.
 - **One program per crate.** The files in `tests/` are modules of `tests/all.rs`: a new file needs a
   line there (`test-files.sh` says so if it is forgotten), and helpers are used as `crate::common`.
