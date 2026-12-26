@@ -626,8 +626,9 @@ fn start(page: &Page, room: &Room, mut b: Ground, theme: &Theme) -> Node {
     // (one alone beside many others is what the game did not have)
     let more = if s.small.len() == 1 && !tidy && s.all.len() > 4 { s.small.pop() } else { None };
     // the name of the game, larger where few entries stand below it; it is the way to another one
+    // (a little smaller where the room is short: the plate that says so stands below it)
     let (logo, above) = match (tidy, b.low) {
-        (true, true) => (0.85, 11.0),
+        (true, true) => (0.75, 8.0),
         (true, false) => (1.35, 29.0),
         (false, true) => (0.9, 30.0),
         (false, false) => (1.0, 43.0),

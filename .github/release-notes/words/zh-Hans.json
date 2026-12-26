@@ -770,5 +770,6 @@
  "The button to report a mistake stands at the top of the help, with its key beside it": "报告错误的按钮位于帮助的顶部，旁边标有对应的按键",
  "What did not work can be copied, or sent to us with one button": "没有成功的内容可以复制，也可以一键发送给我们",
  "The button for a report on the front pages is now called \"Report a bug\"": "首页上用于反馈的按钮现在叫“报告错误”",
- "The intro film of a game can be started right on its front page": "可以直接在游戏首页播放该游戏的片头"
+ "The intro film of a game can be started right on its front page": "可以直接在游戏首页播放该游戏的片头",
+ "The way to another game stands below the name of the game, no longer over it": "切换游戏的按钮现在位于游戏名称下方，不再盖住它"
 }
