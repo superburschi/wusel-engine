@@ -24,6 +24,11 @@ const TEXT: u8 = 9;
 const NAME: u8 = 11;
 /// So many times as large as its letters are the task is.
 const LARGE: f32 = 1.25;
+/// Its letters are at most so many times as large as the original's for a mouse.
+const MOST: f32 = 1.2;
+/// So many lines of explanation have room at least where one only reads: the button to go on
+/// stays where it is from one text to the next.
+const LINES: usize = 3;
 /// How wide it is, for letters of the original's size, and how much of the view at most.
 const WIDE: f32 = 440.0;
 const PART: f32 = 0.5;
@@ -142,7 +147,8 @@ pub struct LessonWindow {
     pulled: Option<[f32; 2]>,
     /// Since when it is over the place.
     over: Option<Instant>,
-    done: Option<(String, Instant)>,
+    /// The name and the words of a task, and when it was done.
+    done: Option<(String, String, Instant)>,
     shown: Option<Instant>,
     area: Option<[f32; 4]>,
     drawn: Vec<([f32; 4], Press)>,
@@ -159,14 +165,14 @@ impl LessonWindow {
             return false;
         }
         let known = self.said.contains(&now);
-        let before = self.said.last().and_then(|s| Some((s.task()?.to_string(), s.names[1] != now.names[1])));
+        let before = self.said.last().and_then(|s| Some((s.names[1].clone(), s.task()?.to_string(), s.names[1] != now.names[1])));
         self.said.push(now);
         self.back = 0;
         // (one half of it may come before the other: the same task with another explanation, and
         // whoever is sent back has done nothing)
         match before {
-            Some((task, true)) if !known => {
-                self.done = Some((task, Instant::now()));
+            Some((name, task, true)) if !known => {
+                self.done = Some((name, task, Instant::now()));
                 true
             }
             _ => false,
@@ -259,7 +265,11 @@ impl Ui {
                 self.lesson.pulled = self.lesson.area.map(|a| [a[0] - x, a[1] - y]);
                 return Some(UiEvent::Nothing);
             }
-            Press::Fold => self.lesson.folded = !self.lesson.folded,
+            Press::Fold => {
+                // (what is to be done now is all that stands there then)
+                self.lesson.folded = !self.lesson.folded;
+                self.lesson.back = 0;
+            }
             Press::Next => return Some(UiEvent::TutorialNext),
             Press::Back(older) => {
                 let most = self.lesson.said.len().saturating_sub(1);
@@ -306,7 +316,7 @@ impl Ui {
         if self.lesson.hear(now) {
             self.script.sounds.push(DONE);
         }
-        self.lesson.done.take_if(|(_, since)| since.elapsed() > PRAISE);
+        self.lesson.done.take_if(|(_, _, since)| since.elapsed() > PRAISE);
         let back = self.lesson.back.min(self.lesson.said.len().saturating_sub(1));
         let Some(mut step) = self.lesson.said.iter().nth_back(back).cloned() else { return };
         for n in 0..2 {
@@ -314,7 +324,8 @@ impl Ui {
         }
         let ended = back == 0 && (step.is_end() || self.lesson.won);
 
-        let k = self.lesson_letters();
+        // (as large as for a finger, or a little larger where there is much room)
+        let k = self.lesson_letters().max((self.screen.1 as f32 / 900.0).clamp(1.0, MOST));
         let view = self.lesson_room();
         let wide = (WIDE * k).min(((view[2] - view[0]) * PART).max(300.0)).min(view[2] - view[0] - 2.0 * AWAY).round();
         let inner = wide - RIM - RIGHT - 2.0 * ROOM;
@@ -324,7 +335,7 @@ impl Ui {
 
         // what is in it, from above
         let folded = self.lesson.folded;
-        let done = self.lesson.done.as_ref().filter(|_| back == 0).map(|(task, _)| task.clone());
+        let done = self.lesson.done.as_ref().filter(|_| back == 0).map(|(name, task, _)| self.lesson_text(name, task));
         let large = k * LARGE;
         let task = if ended { Some(tr!("lesson-done")) } else { step.task().map(str::to_string) };
         let mut head = match self.lesson.lesson {
@@ -340,6 +351,8 @@ impl Ui {
         };
         let (task, task_line) = task.as_deref().map_or((Vec::new(), 0.0), |t| lines(self, t, TASK, large));
         let (text, text_line) = lines(self, &step.texts[0], TEXT, k);
+
+        let reads = if step.waits() && !ended { LINES } else { 0 };
 
         // the buttons, in rows
         let mut buttons: Vec<(Press, String, bool)> = Vec::new();
@@ -379,7 +392,7 @@ impl Ui {
 
         let mut high = RIM + ROOM / 2.0 + line;
         if !folded {
-            for (n, each) in [(usize::from(done.is_some()), line), (task.len(), task_line), (text.len(), text_line)] {
+            for (n, each) in [(task.len(), task_line), (reads.max(text.len()), text_line)] {
                 high += if n > 0 { n as f32 * each + gap } else { 0.0 };
             }
             high += rows.len() as f32 * (button + gap) + gap / 2.0;
@@ -428,18 +441,18 @@ impl Ui {
             return;
         }
         self.lesson.drawn.push((fold, Press::Fold));
-        self.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, &head, HEAD, [left, top, room, line], Align::Left, true, k);
+        // (what has just been done stands there for a moment)
+        let mut at = [left, top, room, line];
+        if let Some(done) = done {
+            self.signs.draw(gpu, cache, batch, Sign::Done, signs::GREEN, [left, top + (line - side) / 2.0, side, side]);
+            (at[0], at[2]) = (left + side + gap, room - side - gap);
+            head = self.shortened(&done, HEAD, at[2] / k);
+        }
+        self.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, &head, HEAD, at, Align::Left, true, k);
         top += line;
         batch.push_rect(white, [left, top - 2.0, inner, 1.0], [214, 170, 80, 160]);
         top += gap / 2.0;
 
-        if let Some(done) = done {
-            self.signs.draw(gpu, cache, batch, Sign::Done, signs::GREEN, [left, top + (line - side) / 2.0, side, side]);
-            let at = [left + side + gap, top, inner - side - gap, line];
-            let short = self.shortened(&done, TEXT, at[2] / k);
-            self.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, &short, TEXT, at, Align::Left, true, k);
-            top += line + gap;
-        }
         let mut write = |ui: &mut Ui, rows: &[String], each: f32, font: u8, k: f32, top: &mut f32| {
             for row in rows {
                 ui.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, row, font, [left, top.round(), inner, each], Align::Left, false, k);
@@ -449,6 +462,7 @@ impl Ui {
         };
         write(self, &task, task_line, TASK, large, &mut top);
         write(self, &text, text_line, TEXT, k, &mut top);
+        top += reads.saturating_sub(text.len()) as f32 * text_line;
 
         for row in rows {
             let mut from = left;
@@ -552,7 +566,7 @@ mod tests {
         assert!(!w.hear(step("B", "BUILD")) && w.said.len() == 2);
         assert!(!w.hear(step("C", "BUILD")), "the same task");
         assert!(w.hear(step("D", "TUT_NEXT")));
-        assert_eq!(w.done.as_ref().map(|d| d.0.as_str()), Some("build"));
+        assert_eq!(w.done.as_ref().map(|d| d.1.as_str()), Some("build"));
         // sent back to what was there before
         w.hear(step("E", "CLOSE"));
         assert!(!w.hear(step("B", "BUILD")));

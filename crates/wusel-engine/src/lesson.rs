@@ -150,9 +150,7 @@ impl Scene {
             let wide = (52.0 + 16.0 * swing) * k;
             ui.draw_mark(on, cache, batch, Mark::Ring, p, [wide, wide * 0.62], 255);
             ui.draw_mark(on, cache, batch, Mark::towards([0.0, 1.0]), [p[0], p[1] - side * 0.62 - 12.0 * k * swing], [side; 2], 255);
-            if ui.script.marker.is_none() {
-                ui.draw_lesson_button(on, cache, batch, p);
-            }
+            ui.draw_lesson_button(on, cache, batch, p);
             return;
         };
         if let Some([x, y, w, h]) = ui.lesson_area() {

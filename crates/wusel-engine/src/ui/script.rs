@@ -782,7 +782,10 @@ impl Ui {
         let Some(s) = sets.get(self.set).filter(|_| image > 0).and_then(|g| cache.get(device, queue, g, image as usize, 0)) else { return };
         let away = if (self.script.age * KNOCKS) as u64 % 2 == 0 { 0.0 } else { 10.0 };
         let y = self.below_the_map(y as f32);
-        self.draw_lesson_button((device, queue), cache, batch, [x as f32 - 5.0, y - 14.0]);
+        // (with a place to show it is there)
+        if self.script.world_cursor.is_none() {
+            self.draw_lesson_button((device, queue), cache, batch, [x as f32 - 5.0, y - 14.0]);
+        }
         batch.push(&s, [x as f32 + away, y + away], [255; 4]);
     }
 
