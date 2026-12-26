@@ -1657,7 +1657,8 @@ impl<'a> Painter<'a> {
         let l = self.plate(inner, Plate::Field, focus * 0.0, false, false);
         let pad = m.px(l.pad_x);
         let typed = self.typed.iter().find(|x| x.id == it.node.id).cloned();
-        let sign = it.node.key == Some(Action::Search);
+        // (what a message asks for, such as a name, is nothing to look for)
+        let sign = it.node.key == Some(Action::Search) && it.node.id != crate::node::id("text");
         let mut at = inner.inset(Sides::of(pad, 0.0));
         if sign {
             let d = m.px(30.0);
