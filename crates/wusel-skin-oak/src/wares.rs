@@ -404,18 +404,19 @@ fn whole_rows(h: f32, want: f32, gap: f32, all: usize, less: f32) -> f32 {
     (((h - 2.0 + gap) / n) - gap).clamp(want * (1.0 - less), most.max(want))
 }
 
-/// How many cards stand beside each other on a board: as many as can. Of a few whose names would be cut
-/// there, as many as show the names whole, if all of them still have room.
-fn across(items: &[Item], (w, h): (f32, f32)) -> f32 {
+/// How many cards stand beside each other on a board, and how high each wants to be for its width: as many
+/// as can. Of a few whose names would be cut there, as many as show the names whole, if all of them still
+/// have room; these have flatter pictures.
+fn across(items: &[Item], (w, h): (f32, f32)) -> (f32, f32) {
     let most = (w / 212.0).floor().max(1.0);
     // (as `card` cuts them)
     let whole = |n: f32| items.iter().all(|i| short(&i.name, 28.0, w / n - 48.0, 2) == *i.name);
     if items.len() > 12 || whole(most) {
-        return most;
+        return (most, 0.92);
     }
     // (as many rows as `whole_rows` makes)
-    let room = |n: f32| (items.len() as f32 / n).ceil() <= ((h + 12.0) / ((w / n - 12.0) * 0.92 + 12.0) + 0.2).floor();
-    (2..most as usize).rev().map(|n| n as f32).find(|n| whole(*n) && room(*n)).unwrap_or(most)
+    let room = |n: f32| (items.len() as f32 / n).ceil() <= ((h + 12.0) / ((w / n - 12.0) * 0.74 + 12.0) + 0.2).floor();
+    (2..most as usize).rev().map(|n| n as f32).find(|n| whole(*n) && room(*n)).map_or((most, 0.92), |n| (n, 0.74))
 }
 
 /// Cards beside each other on a board `w` wide, in a place `h` high.
@@ -423,9 +424,9 @@ pub fn shelf(l: &Items, (w, h): (f32, f32), told: bool, finger: f32, sign: &'sta
     let (items, chosen) = (l.items.clone(), l.chosen);
     // beside the bar and the letters
     let w = w + 12.0 - 20.0 - if l.sorted { finger.max(48.0) } else { 0.0 };
-    let across = across(&items, (w, h));
+    let (across, part) = across(&items, (w, h));
     let one = w / across - 12.0;
-    let high = whole_rows(h, one * 0.92, 12.0, items.len().div_ceil(across as usize), 0.2);
+    let high = whole_rows(h, one * part, 12.0, items.len().div_ceil(across as usize), 0.2);
     let n = cards(l.id, items.len(), one - 1.0, high, move |i| card(&items[i], chosen == Some(i), told, one, sign));
     with_letters(named(n.gap(12.0), l), l, finger)
 }
@@ -848,15 +849,18 @@ mod tests {
     fn a_long_name_gets_a_larger_card() {
         let of = |names: &[&str], h: f32| {
             let all: Vec<Item> = names.iter().map(|n| Item::new(*n, n)).collect();
-            across(&all, (828.0, h))
+            across(&all, (638.0, h)).0
         };
+        // (the board beside the story of a mission, on a window of 1366 x 768)
+        let high = 505.0;
         let roman = ["Bedrohung aus dem Norden", "Magie des Südens", "Blockadebrecher"];
-        assert_eq!(of(&roman[..2], 890.0), 3.0);
-        assert_eq!(of(&roman, 890.0), 2.0);
+        assert_eq!(of(&["Magie des Südens"; 3], high), 3.0);
+        assert_eq!(of(&roman, high), 2.0);
+        assert_eq!(of(&["Threat from the North", "The Magic of the South", "Breaking the Blockade"], high), 2.0);
         // not if some would be out of sight then, and nothing helps a word that no card has room for
-        assert_eq!(of(&roman, 500.0), 3.0);
-        assert_eq!(of(&["Blockadebrecher"; 9], 890.0), 3.0);
-        assert_eq!(of(&["Donaudampfschifffahrtsgesellschaftskapitän"], 890.0), 3.0);
+        assert_eq!(of(&roman, 350.0), 3.0);
+        assert_eq!(of(&["Blockadebrecher"; 9], high), 3.0);
+        assert_eq!(of(&["Donaudampfschifffahrtsgesellschaftskapitän"], high), 3.0);
     }
 
     #[test]
