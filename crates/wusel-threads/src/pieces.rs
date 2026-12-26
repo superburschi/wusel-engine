@@ -23,6 +23,19 @@ impl<T, const SIZE: usize> Clone for Pieces<T, SIZE> {
     fn clone(&self) -> Self {
         Pieces { pieces: self.pieces.clone(), len: self.len }
     }
+
+    /// For a copy that is brought up to date again and again: whatever both have is left alone.
+    fn clone_from(&mut self, other: &Self) {
+        self.pieces.truncate(other.pieces.len());
+        for (own, new) in self.pieces.iter_mut().zip(&other.pieces) {
+            if !Arc::ptr_eq(own, new) {
+                *own = new.clone();
+            }
+        }
+        let there = self.pieces.len();
+        self.pieces.extend_from_slice(&other.pieces[there..]);
+        self.len = other.len;
+    }
 }
 
 impl<T, const SIZE: usize> Default for Pieces<T, SIZE> {
@@ -299,6 +312,12 @@ mod tests {
         assert_ne!(a, b);
         a[5 * SIZE + 3] = 0;
         assert_eq!(a, b);
+        // a copy that follows
+        let mut c = List::of(0u8, 3);
+        for other in [&a, &b, &List::default(), &a, &List::of(7, 2 * SIZE), &b] {
+            c.clone_from(other);
+            assert!(c == *other && c.shared_with(other) == other.len().div_ceil(SIZE));
+        }
         // what is one's own already is not copied again
         let at: *const u8 = &a[5 * SIZE];
         a[5 * SIZE + 4] = 7;

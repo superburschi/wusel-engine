@@ -434,6 +434,8 @@ fn take_changes(
 }
 
 pub struct LandscapePipeline {
+    /// What it draws into.
+    pub(crate) format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
@@ -639,6 +641,7 @@ impl LandscapePipeline {
         let pages = Pages::new(device, queue, tex.size, 1, &tex.pages);
         let bind = pages.bind(device, &layout, &globals);
         Self {
+            format,
             pipeline,
             globals,
             layout,

@@ -12,6 +12,7 @@ pub mod releases;
 pub mod replay;
 pub mod rewind;
 mod among;
+mod far;
 pub mod again;
 mod along;
 mod moments;
