@@ -1916,6 +1916,7 @@ page-report-help = Cuenta a los desarrolladores qué falla o qué deseas. Tú de
 page-discord = Discord
 page-discord-help = Habla con otros jugadores y con los desarrolladores: se abre en el navegador.
 page-report-open = Contar
+page-report-bug = Avisar de un fallo
 page-report-problem = Problema
 page-report-idea = Idea
 page-report-hint = ¿Qué ha pasado? ¿Qué esperabas?

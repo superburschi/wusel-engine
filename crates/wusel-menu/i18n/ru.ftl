@@ -1928,6 +1928,7 @@ page-report-help = Расскажи разработчикам, что не та
 page-discord = Discord
 page-discord-help = Поговорить с другими игроками и разработчиками: откроется в браузере.
 page-report-open = Сообщить
+page-report-bug = Нашли ошибку?
 page-report-problem = Проблема
 page-report-idea = Идея
 page-report-hint = Что случилось? Чего ты ожидал(а)?

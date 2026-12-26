@@ -406,7 +406,7 @@ impl Menu {
         }
         // (after a crash the news say so, larger)
         if !w.report.crashed {
-            main.push(Item { help: self.t("report-help").into(), ..self.small("report", "report-open", Some(Sign::Flag)) });
+            main.push(Item { help: self.t("report-help").into(), ..self.small("report", "report-bug", Some(Sign::Flag)) });
         }
         if can.quit {
             main.push(Item { rank: Rank::Normal, ..self.small("quit", "quit", Some(Sign::Cross)) });
@@ -509,7 +509,7 @@ impl Menu {
             ("book", "book", Sign::Ask, self.has_book()),
             ("controls", "controls", Sign::Keyboard, true),
             ("chains", "chains", Sign::Leads, have),
-            ("report", "report-open", Sign::Flag, true),
+            ("report", "report-bug", Sign::Flag, true),
             ("news", "news", Sign::Star, true),
             ("discord", "discord", Sign::Talk, true),
         ];

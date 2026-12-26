@@ -1902,6 +1902,7 @@ page-report-help = 告诉开发者哪里出了问题，或者你想要什么。�
 page-discord = Discord
 page-discord-help = 与其他玩家和开发者交流：在浏览器中打开。
 page-report-open = 反馈
+page-report-bug = 报告错误
 page-report-problem = 问题
 page-report-idea = 想法
 page-report-hint = 发生了什么？你原本期待什么？

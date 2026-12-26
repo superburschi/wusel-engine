@@ -1916,6 +1916,7 @@ page-report-help = Tell the makers what goes wrong or what you wish for. You cho
 page-discord = Discord
 page-discord-help = Talk with other players and the makers: opens in the browser.
 page-report-open = Report
+page-report-bug = Report a bug
 page-report-problem = Problem
 page-report-idea = Idea
 page-report-hint = What happened? What did you expect?
