@@ -232,6 +232,8 @@ fn theme(g: &Ground) -> String {
             // (its frame needs some air)
             all += &format!("{name}.wide_scale = {}\n{name}.pad_x = 22\n{name}.pad_y = 18\n", stuff::SCALE);
         }
+        // (a long field would show the game's own piece again and again: the page is seen through it instead)
+        all += "field.picture = \nfield.fill = 00000080\nfield.fill2 = 00000080\nfield.line = 1\nfield.line_color = 000000b0\nfield.radius = 0\nfield.depth = 0\nfield.shadow = 0\n";
     }
     all += "focus.fill = none\nfocus.ink = none\nfocus.note = none\nchosen.fill = none\nchosen.ink = ffffff\nchosen.note = ffffff\n";
     all += "down.fill = none\ndown.ink = none\ndown.note = none\n";
