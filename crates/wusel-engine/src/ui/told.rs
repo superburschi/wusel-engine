@@ -4,10 +4,11 @@
 //! that can be seen and what the game's own texts say about them, the goal and the messages.
 
 use super::fingers::GOLD;
-use super::{Context, Extra, Local, Ui};
+use super::{Context, Extra, Local, Ui, tables};
 use crate::objects::SpriteCache;
 use crate::sprite::Batch;
 use wusel_game::game::Game;
+use wusel_formats::guidat::Control;
 use wusel_game::ids::building;
 use wusel_input::lookup::Asked;
 
@@ -69,6 +70,21 @@ fn steel(side: u32, on: bool) -> Vec<u8> {
             if seen > 0.0 { v * body / seen } else { 0.0 }
         });
         out.extend([c[0], c[1], c[2], seen * 255.0].map(|v| v.clamp(0.0, 255.0) as u8));
+    }
+    out
+}
+
+/// Line by line: what begins above the middle of the first in a line belongs to it.
+fn in_reading_order(all: &[Control]) -> Vec<&Control> {
+    let mut left: Vec<&Control> = all.iter().collect();
+    left.sort_by_key(|k| (k.y, k.x));
+    let mut out = Vec::with_capacity(left.len());
+    while let Some(first) = left.first() {
+        let middle = first.y.saturating_add(first.height / 2);
+        let end = left.iter().position(|k| k.y > middle).unwrap_or(left.len());
+        let mut line: Vec<&Control> = left.drain(..end).collect();
+        line.sort_by_key(|k| k.x);
+        out.extend(line);
     }
     out
 }
@@ -146,12 +162,12 @@ impl Ui {
             out.open = self.building_name(b.btype);
             out.house = super::rule_name(building::plain(b.btype));
         }
-        // the page that is open comes first, and then what leads to others and is always there
-        const PAGE: u16 = 3;
+        // the page that is open comes first, and then what leads to others or is always there
+        let stays = |c: usize| c == 0 || [tables::OVERVIEW, tables::WINDOW].contains(&c) || tables::MAIN_TABS.iter().any(|t| t.1 == c);
         let mut open: Vec<_> = self.open.iter().rev().filter_map(|d| Some((d, self.container(d.container)?))).collect();
-        open.sort_by_key(|(_, c)| c.slot != PAGE);
+        open.sort_by_key(|(d, _)| stays(d.container));
         for (d, c) in open {
-            for k in &c.controls {
+            for k in in_reading_order(&c.controls) {
                 let own = d.ctl.get(&k.id);
                 if own.is_some_and(|s| s.hidden) || k.state & 0x08 != 0 || !super::can_be_pointed_at(k.kind) {
                     continue;

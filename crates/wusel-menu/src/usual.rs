@@ -1197,11 +1197,15 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
     let narrow = w < 1100.0;
     // (in a small window and on a phone every line counts: whoever has come knows what the page is, so
     // its sides stand there. What the keys are for has a line of its own if it has no room beside them)
-    let names = |b: &Body| if let Body::Pick(k) = b { k.names.iter().map(|n| broad_as(n)).sum::<f32>() + 20.0 } else { 0.0 };
+    let word = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 24.0 } else if c as u32 >= 0x400 { 13.0 } else { 11.0 }).sum::<f32>();
+    // (each with the edges of its button, and at both ends the signs for a controller)
+    let names = |b: &Body| if let Body::Pick(k) = b { k.names.iter().map(|n| word(n) + 40.0).sum::<f32>() + 60.0 } else { 0.0 };
     let sides: Vec<&Body> = ["tabs", "device"].iter().filter_map(|s| page.part(s)).collect();
-    let tabs = sides.first().map_or(0.0, |b| names(b)) + 520.0;
+    // (the button for a report, the one that closes the page, and what is between them)
+    let others = items("report").iter().map(|i| (word(&i.name) * 1.2 + 90.0).max(if narrow { 0.0 } else { 300.0 })).sum::<f32>() + 70f32.max(room.finger) + 60.0;
+    let tabs = sides.first().map_or(0.0, |b| names(b)) + others;
     let few = (low || &*page.kind == HELPING) && tabs <= w;
-    let all = sides.iter().copied().map(names).sum::<f32>() + 520.0;
+    let all = sides.iter().copied().map(names).sum::<f32>() + others;
     let beside = !few || all <= w;
     let taken = if beside { all } else { tabs };
     let mut report = Vec::new();
