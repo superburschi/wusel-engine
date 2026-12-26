@@ -179,8 +179,8 @@ fn games_and_graphics() {
     library.switch("hd-patch", false);
     until("no graphics", || library.graphics(Graphics::Hd).is_empty());
     assert!(hd.is_file());
-    // of an archive with all of it only what is read is unpacked
-    let all = zip(&[("paks-lite/20/20-0.dds", &b"dds"[..]), ("settings/hd-settings.json", b"{}"), ("cursor/NORMAL.cur", b"arrow"), ("movies/intro.mp4", b"film"), ("HDPatch.asi", b"MZ")]);
+    // of an archive with all of it, its folders listed as well, only what is read is unpacked
+    let all = zip(&[("cursor/", &b""[..]), ("paks-lite/20/", b""), ("paks-lite/20/20-0.dds", b"dds"), ("settings/hd-settings.json", b"{}"), ("cursor/NORMAL.cur", b"arrow"), ("movies/intro.mp4", b"film"), ("HDPatch.asi", b"MZ")]);
     let got = give(&library, from.file("assets.zip", &all)).unwrap();
     assert_eq!((got.what, got.source.as_deref()), (What::Graphics(Graphics::Hd), Some("hd-patch")));
     let at = got.folder.unwrap();

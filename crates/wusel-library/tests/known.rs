@@ -67,6 +67,17 @@ fn we_link_and_load_nothing_without_a_licence() {
         assert!(k.index.as_ref().is_none_or(|i| i.ends_with(".json") && k.kind == Sort::Maps && k.games.len() == 1), "{id}: a list of maps for one game");
         // files only of a collection with a list, from its own project, and somebody said yes on a day
         assert!(k.files.as_ref().is_none_or(|f| k.index.is_some() && f.at.ends_with('/') && !f.allowed_by.is_empty() && f.allowed_on.len() == 10), "{id}: who allowed it, and when?");
+        // the address of a file only for what somebody said yes to on a day, and the browser loads it, not we
+        assert_eq!(k.steps.contains(&Step::Browser), k.browser.is_some(), "{id}: `browser` and its step belong together");
+        if let Some(b) = &k.browser {
+            assert!(k.permission == wusel_library::Permission::Yes && !b.allowed_by.is_empty() && b.allowed_on.len() == 10, "{id}: who allowed it, and when?");
+            assert!(k.one_press.is_none(), "{id}: `one_press` is for free licences");
+            let site = |url: &str| wusel_library::address::host(url).unwrap_or_default();
+            assert!(b.ask.starts_with("https://") && site(&format!("https://{}/", b.host)) == b.host, "{id}: https, and one site");
+            // both belong to the site of the page
+            assert!([site(&b.ask), b.host.clone()].iter().all(|h| h.ends_with(&format!(".{}", site(&k.page)))), "{id}: the site of its makers");
+            assert!(b.bytes > 0, "{id}: say how large it is");
+        }
         assert_eq!(k.steps.contains(&Step::Nothing), k.built_in, "{id}: `built_in` and its step belong together");
         assert!(k.one_press.is_some() || k.built_in || k.steps.last() == Some(&Step::HandOver), "{id}: the last step is to hand it over");
     }

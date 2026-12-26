@@ -641,7 +641,7 @@ fn sources(here: bool) -> Vec<Source> {
     let (pictures, maps, campaigns) = (Group::Pictures, Group::Maps, Group::Campaigns);
     let mut all = vec![
         Source { built_in: true, page: None, steps: Vec::new(), licence: Some("GPL-3.0".into()), ..source("drawings", pictures, &TAGS, "Our own drawings", "Trees, houses and people drawn for this program, for whatever a game has no picture of.") },
-        source("fine", pictures, &["s4"], "Fine graphics", "Buildings, settlers and trees of The Settlers IV, drawn twice as fine."),
+        Source { browser: Some(2_159_913_124), ..source("fine", pictures, &["s4"], "Fine graphics", "Buildings, settlers and trees of The Settlers IV, drawn twice as fine.") },
         Source { here: some(vec![part("winter", "Winter", pictures, "s3", 0, 41 << 20)]), ..source("winter", pictures, &["s3"], "Winter", "Snow on the land and the roofs of The Settlers III.") },
         source("ground", pictures, &["s2"], "Rusty ground", "Another ground for The Settlers II, brown as in autumn."),
         Source {

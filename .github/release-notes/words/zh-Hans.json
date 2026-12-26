@@ -760,5 +760,7 @@
  "The list of tribes shows only those of the map; \"Tribes from other games\" below them lets the others in, in a room for everybody": "部族列表只显示该地图的部族；下方的“其他游戏的部族”可让其余部族加入，在房间中对所有人生效",
  "\"Show experimental things\" can be turned on again": "“显示实验性内容”又可以打开了",
  "The list of tribes is in groups that say by whose rules each tribe plays, and the player's line says it as well": "部族列表分组显示，说明每个部族按哪款游戏的规则进行；玩家一行也会显示",
- "Settlers I, II and Widelands are marked as experimental; tribes of Settlers II on maps of III and IV, and tribes that only look different, are in the list with \"Show experimental things\"": "《工人物语1》、《工人物语2》和 Widelands 标为实验性；在 III 和 IV 的地图上使用 II 的部族，以及仅外观不同的部族，需打开“显示实验性内容”才会出现在列表中"
+ "Settlers I, II and Widelands are marked as experimental; tribes of Settlers II on maps of III and IV, and tribes that only look different, are in the list with \"Show experimental things\"": "《工人物语1》、《工人物语2》和 Widelands 标为实验性；在 III 和 IV 的地图上使用 II 的部族，以及仅外观不同的部族，需打开“显示实验性内容”才会出现在列表中",
+ "The HD patch for The Settlers IV can be loaded without Windows: its entry under \"Games and add-ons\" has a button that loads the file in your browser, and the game finds it in your downloads": "无需 Windows 也能下载《工人物语4》的高清补丁：在“游戏与附加内容”的条目中有一个按钮，可在浏览器中下载文件，游戏会在你的下载文件夹里找到它",
+ "What you hand over is only unpacked if there is enough room on the disk for all of it": "只有磁盘空间足够容纳全部内容时，才会解压你添加的文件"
 }

@@ -4,7 +4,10 @@
 //! by others. All of it stands in `library/known-sources.toml`, so that adding
 //! something needs no code; the words at its top say how.
 
+use crate::address::{allowed, host};
 use crate::entry::{Licence, Permission, Words, licence_of};
+use crate::error::{Error, Result};
+use crate::http::{Client, Request};
 use crate::unpack::safe_path;
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -31,6 +34,8 @@ pub enum Step {
     GithubZip,
     /// Put it into the game with its own installer.
     Installer,
+    /// The button "Load it in the browser" ([`Browser`]).
+    Browser,
     /// Unpack what is no archive we can open.
     Unpack,
     HandOver,
@@ -48,6 +53,40 @@ pub struct Files {
     pub at: String,
     pub allowed_by: String,
     pub allowed_on: String,
+}
+
+/// One file whose makers said that a button may lead straight to it. Their site
+/// says where it lies today, and the player's browser loads it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Browser {
+    /// Answers with the address of the newest file, as plain text.
+    pub ask: String,
+    /// The only site that address may be on.
+    pub host: String,
+    /// How large the file is, about.
+    pub bytes: u64,
+    pub allowed_by: String,
+    pub allowed_on: String,
+}
+
+impl Browser {
+    /// Where the file lies today. It is asked for when somebody presses the
+    /// button, never before, and takes a moment. `name`: as for [`Client::new`].
+    pub fn address(&self, name: &str) -> Result<String> {
+        const LONGEST: u64 = 2000;
+        let hosts = [host(&self.ask).unwrap_or_default()];
+        let request = Request { url: &self.ask, hosts: &hosts, ..Request::default() };
+        let answer = Client::new(name).small(request, LONGEST)?.map(|a| a.0).unwrap_or_default();
+        self.read(&answer)
+    }
+
+    /// The address in such an answer, if it is one that may be opened.
+    fn read(&self, answer: &[u8]) -> Result<String> {
+        let text = String::from_utf8_lossy(answer);
+        let url = text.trim();
+        if allowed(url, std::slice::from_ref(&self.host)) { Ok(url.into()) } else { Err(Error::Address(url.into())) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -81,6 +120,9 @@ pub struct Known {
     /// Which source in the list of the library can be loaded with one press.
     #[serde(default)]
     pub one_press: Option<String>,
+    /// The file that the player's browser may load without a look at the page.
+    #[serde(default)]
+    pub browser: Option<Browser>,
     #[serde(default)]
     pub built_in: bool,
     pub steps: Vec<Step>,
@@ -129,7 +171,7 @@ struct List {
 const TEXT: &str = include_str!("../library/known-sources.toml");
 
 /// Reads such a list.
-pub fn read(text: &str) -> Result<Vec<Known>, String> {
+pub fn read(text: &str) -> std::result::Result<Vec<Known>, String> {
     toml::from_str::<List>(text).map(|l| l.source).map_err(|e| e.to_string())
 }
 
@@ -245,6 +287,30 @@ mod tests {
         assert!(!path_fits("campaign_oktavianusreise/*/miss2??.wld", "Campaign_OktavianusReise/Basefiles/MAPS/MISS207_OLD.WLD"));
         // a long row of stars must not take for ever
         assert!(!fits(&"*a".repeat(40), &"b".repeat(4000)));
+    }
+
+    /// Only https, and only that one site, whatever the answer looks like.
+    #[test]
+    fn addresses_for_the_browser() {
+        let b = find("hd-patch").and_then(|k| k.browser.as_ref()).unwrap();
+        let good = "https://assets.settlers4-hd.com/assets/0.10.0-Beta/assets.zip";
+        assert_eq!(b.read(format!("{good}\n").as_bytes()).unwrap(), good);
+        for bad in [
+            "",
+            "Not found",
+            "<html>https://assets.settlers4-hd.com/x.zip</html>",
+            "http://assets.settlers4-hd.com/x.zip",
+            "https://settlers4-hd.com/x.zip",
+            "https://assets.settlers4-hd.com.example.org/x.zip",
+            "https://assets.settlers4-hd.com@example.org/x.zip",
+            "https://assets.settlers4-hd.com:8443/x.zip",
+            "https://example.org/assets.settlers4-hd.com/x.zip",
+            "https://assets.settlers4-hd.com/a b.zip",
+            "https://assets.settlers4-hd.com/a\nhttps://example.org/",
+            "file:///assets.settlers4-hd.com/x.zip",
+        ] {
+            assert!(b.read(bad.as_bytes()).is_err(), "{bad}");
+        }
     }
 
     #[test]

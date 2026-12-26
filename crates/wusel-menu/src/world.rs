@@ -678,6 +678,9 @@ pub struct Source {
     pub steps: Vec<String>,
     /// Its licence allows us to load it: it is on the page `library`.
     pub press: bool,
+    /// Its makers let a button lead straight to the file, for the browser
+    /// (`Out::Browser`): how large it is.
+    pub browser: Option<u64>,
     /// So is a list of its maps, but they are loaded on their pages.
     pub listed: bool,
     /// Our own.

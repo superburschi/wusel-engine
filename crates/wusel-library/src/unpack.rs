@@ -151,7 +151,7 @@ pub fn unpack_as(archive: &Path, to: &Path, pick: Pick, limits: Limits, watch: &
             let mut zip = open_zip(archive, limits)?;
             // First only look: a bad name at the end must not cost the work before.
             let (wanted, claimed) = choose(&zip_list(&mut zip)?, pick, limits, most)?;
-            write.claimed = claimed;
+            write.begin(claimed)?;
             for (i, name, was) in wanted {
                 let mut f = zip.by_index(i).map_err(broken)?;
                 write.file(&mut f, name, was, watch)?;
@@ -165,7 +165,7 @@ pub fn unpack_as(archive: &Path, to: &Path, pick: Pick, limits: Limits, watch: &
                 return Err(Error::UnsafeArchive("too large when unpacked".into()));
             }
             let (wanted, claimed) = choose(&all, pick, limits, most)?;
-            write.claimed = claimed;
+            write.begin(claimed)?;
             let mut wanted: std::collections::HashMap<String, (String, String)> =
                 wanted.into_iter().map(|(i, name, was)| (all[i].name.clone(), (name, was))).collect();
             let mut result = Ok(());
@@ -192,7 +192,7 @@ pub fn unpack_as(archive: &Path, to: &Path, pick: Pick, limits: Limits, watch: &
         FileKind::Setup => {
             let setup = open_setup(archive, limits)?;
             let (wanted, claimed) = choose(&setup_list(&setup), pick, limits, most)?;
-            write.claimed = claimed;
+            write.begin(claimed)?;
             let mut unpack = setup.unpack();
             for (i, name, was) in wanted {
                 write.file(&mut unpack.file(&setup.files()[i]), name, was, watch)?;
@@ -254,6 +254,16 @@ struct Writing<'a> {
 }
 
 impl Writing<'_> {
+    /// So much will be written. What does not fit is not begun: a disk that is
+    /// full is a trouble for everything else on the computer.
+    fn begin(&mut self, claimed: u64) -> Result<()> {
+        if wusel_files::carry::room(self.to).is_some_and(|room| room < claimed) {
+            return Err(Error::DiskFull);
+        }
+        self.claimed = claimed;
+        Ok(())
+    }
+
     fn file(&mut self, from: &mut dyn Read, name: String, was: String, watch: &Watch) -> Result<()> {
         let path = self.to.join(&name);
         if let Some(folder) = path.parent() {
@@ -472,6 +482,8 @@ fn target(was: &str, pick: Pick) -> Result<Option<String>> {
         Pick::Maps if path.ends_with('/') || !has_ending(&path, &ENDINGS) => Ok(None),
         Pick::Maps => Ok(Some(safe_path(&path))),
         Pick::Pack(wanted) => Ok(wanted(&path).filter(|p| !p.ends_with('/')).map(|p| safe_path(&p))),
+        // (some archives list their folders, too)
+        Pick::Named(_) if path.ends_with('/') => Ok(None),
         Pick::Named(name) => name(&path).map_or(Ok(None), |n| kept(&n, names::is_file_name)),
         Pick::Parts(keep) => {
             for k in keep {
@@ -506,4 +518,19 @@ pub fn contents_of(files: &[Unpacked]) -> Contents {
         hash.update(format!("{} {} {}\n", f.sha256, f.bytes, f.name));
     }
     Contents { sha256: hex(&hash.finalize()), files: files.len(), bytes: files.iter().map(|f| f.bytes).sum() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What does not fit on the disk is not begun.
+    #[test]
+    fn room_for_all_of_it() {
+        let folder = std::env::temp_dir();
+        let mut write = Writing { to: &folder, limits: Limits::LARGE, most: u64::MAX, claimed: 0, sum: 0, part: Vec::new(), out: Vec::new() };
+        assert!(write.begin(1).is_ok());
+        assert!(matches!(write.begin(u64::MAX), Err(Error::DiskFull)));
+        assert_eq!(write.claimed, 1);
+    }
 }
