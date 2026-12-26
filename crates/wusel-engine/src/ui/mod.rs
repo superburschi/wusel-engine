@@ -177,12 +177,14 @@ pub(super) enum Local {
     Page(usize),
     /// The task instead of the players, or they instead of it.
     Fold,
-    /// Something is done with a box below the panel (`below.rs`).
-    Below(below::Part, below::Do),
-    /// All of them, and what the land shows, as in the original or as recommended.
-    Reset { original: bool },
+    /// The name of a group below the panel is taken (`below.rs`).
+    Below(below::Part),
+    /// Only their names are there, to change what is there; or the groups again.
+    Customise,
     /// The second view of the map is over the land, or not (`in_land.rs`).
     Corner { open: bool },
+    /// It is closed there.
+    CloseView,
     /// This option gets that value.
     Turn { key: &'static str, to: i32 },
     /// Of the chosen specialists only those of this line (`units.rs`).
@@ -1051,12 +1053,10 @@ impl Ui {
     /// Where the second view of the map is (x, y, width, height), if there is one.
     pub fn window_rect(&self) -> Option<[u32; 4]> {
         let k = self.page(tables::WINDOW).filter(|_| self.is_open(tables::WINDOW))?;
-        let [x, mut y, mut w, mut h] = tables::WINDOW_RECT;
-        if self.is_modern() {
-            // (as large as its box is, and below the name)
-            y += below::HEAD as u32;
-            [w, h] = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1]].map(|v| v as u32);
-        }
+        let [x, y, w, h] = tables::WINDOW_RECT;
+        // (as large as its box is)
+        let laid = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1]].map(|v| v as u32);
+        let [w, h] = if self.is_modern() { laid } else { [w, h] };
         Some([k.x as u32 + x, k.y as u32 + y, w, h])
     }
 
@@ -1209,7 +1209,7 @@ impl Ui {
 
     /// Whether the pixel belongs to the interface (not the game view).
     pub fn covers(&self, x: f32, y: f32) -> bool {
-        let extra = || self.extras.iter().any(|e| e.clickable() && e.contains(x, y));
+        let extra = || self.extras.iter().any(|e| (e.clickable() || e.look == plate::Look::Box) && e.contains(x, y));
         let rest = || self.ground().is_some_and(|[l, t, w, h]| x >= l && y >= t && x < l + w && y < t + h);
         self.overlay_hit(x, y) || self.glance.covers(x, y) || self.news.covers(x, y) || self.hit(x, y).is_some() || extra() || rest() || self.on_ware(x, y)
     }
@@ -1229,7 +1229,7 @@ impl Ui {
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.pointer = (x, y);
         self.glance.pulled(x, y);
-        self.pull_below(y);
+        self.pull_below((x, y));
         if let Some(Held::Slider(c, id)) = self.held {
             let v = self.slider_pos(c, id, x);
             if let Some(k) = self.ctl(c, id) {
@@ -1296,13 +1296,6 @@ impl Ui {
             return Some(UiEvent::SelectGroup(group));
         }
         let view = crate::glance::view();
-        if self.is_modern() {
-            if let Some(open) = self.glance.on_ends((x, y)) {
-                self.glance.close_list();
-                self.bar_to_box(open);
-                return Some(UiEvent::Clicked);
-            }
-        }
         if self.glance.click(x, y) {
             if crate::glance::view() != view {
                 self.follow_stocks();
@@ -1341,9 +1334,10 @@ impl Ui {
                 Some(Local::Good(good)) => self.choose_good(good),
                 Some(Local::Page(page)) => self.open_page(page),
                 Some(Local::Fold) => self.fold_task(),
-                Some(Local::Below(part, what)) => self.do_below(part, what),
+                Some(Local::Below(part)) => self.take_name(part),
                 Some(Local::Corner { open }) => self.keep_view(open),
-                Some(Local::Reset { original }) => self.reset_below(original),
+                Some(Local::CloseView) => self.keep_view(false),
+                Some(Local::Customise) => self.customise(),
                 Some(Local::Turn { key: "stock_view", .. }) => self.turn_bar(),
                 Some(Local::Turn { key, to }) => crate::options::choose([(key, to)]),
                 Some(Local::Take(line)) => self.take_line(line),
@@ -1653,15 +1647,7 @@ impl Ui {
                 } else {
                     batch.push_rect(&white, area, [0, 0, 0, 128]);
                 }
-            } else if ci == tables::OVERVIEW && self.is_modern() {
-                // (its own ground, with the lines on it, begins below the name)
-                self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
-                let own = sets.get(self.set).and_then(|gfx| cache.get(device, queue, gfx, c.background.into(), 0));
-                if let Some(s) = own {
-                    let [x, y, w, h] = below::GROUND;
-                    batch.push_part(&s, [x, y, w, h], [cx + x, cy + y + below::OWN_HEAD[0] as f32, w, h], [255; 4]);
-                }
-            } else if ci == tables::WINDOW && self.is_modern() {
+            } else if ci == tables::WINDOW && self.is_modern() && self.container(ci).is_some_and(|own| [own.width, own.height] != [c.width, c.height]) {
                 self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
                 if let Some(picture) = self.window_rect() {
                     let [x, y, w, h] = picture.map(|v| v as f32);
@@ -1841,11 +1827,9 @@ impl Ui {
             }
         }
         self.draw_rest((device, queue), cache, sets, batch);
-        for part in [below::Part::Numbers, below::Part::Groups] {
-            // (what is in them comes later, their names and signs before that)
-            if let Some(p) = self.below_at(part) {
-                self.draw_box((device, queue), cache, sets, batch, [0.0, p.y as f32, edges::WIDTH, p.high as f32]);
-            }
+        // (what is in it comes later)
+        if let Some(p) = self.below_at(below::Part::Groups) {
+            self.draw_box((device, queue), cache, sets, batch, [0.0, p.y as f32, edges::WIDTH, p.high as f32]);
         }
         if let Some(beside) = self.wares.beside {
             self.draw_box((device, queue), cache, sets, batch, beside);

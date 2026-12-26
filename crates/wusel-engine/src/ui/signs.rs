@@ -31,6 +31,9 @@ pub(crate) enum Sign {
     Grip,
     /// A window closes.
     Cross,
+    /// Something can be changed, and it is done.
+    Pencil,
+    Tick,
     /// To look at a place without going there.
     Eye,
     /// How strong a computer player is: so many of three steps, as in the menus.
@@ -97,6 +100,8 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Larger => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow(at, -0.12)),
         Sign::Smaller => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow([x, -y], -0.7)),
         Sign::Cross => stroke(at, [-0.6, -0.6], [0.6, 0.6], [0.18, 0.18]).min(stroke(at, [0.6, -0.6], [-0.6, 0.6], [0.18, 0.18])),
+        Sign::Pencil => stroke(at, [0.62, -0.62], [-0.3, 0.3], [0.27, 0.27]).min(stroke(at, [-0.3, 0.3], [-0.78, 0.78], [0.27, 0.02])),
+        Sign::Tick => stroke(at, [-0.7, 0.0], [-0.2, 0.55], [0.2, 0.2]).min(stroke(at, [-0.2, 0.55], [0.72, -0.6], [0.2, 0.2])),
         // (where two circles meet, and the pupil in it)
         Sign::Eye => {
             let lens = (x.hypot(y - 0.56) - 1.12).max(x.hypot(y + 0.56) - 1.12);

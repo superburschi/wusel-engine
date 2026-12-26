@@ -549,10 +549,6 @@ impl Ui {
                             self.fill_answers(gives_up);
                         }
                         None => {
-                            if self.is_modern() {
-                                // (above the line that says when the last save was)
-                                self.way_to_all(34, 10.0, self.autosave_text(), Local::Autosave);
-                            }
                             // (below its question whether to leave; each button has one place: those that
                             // have nothing to do with leaving are on the pages of the settings)
                             let mut free = 216.0;

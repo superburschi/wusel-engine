@@ -30,8 +30,10 @@ pub(crate) enum Look {
     Line,
     /// A sign of ours; with words, both stand in a box of their own.
     Sign(Sign),
-    /// The line that is left of a closed box: a box of its own with the name, and what opens it.
-    Shut,
+    /// A box as those in the side panel.
+    Box,
+    /// Words that are struck through unless it is on. `held`: somebody pulls them.
+    Name { held: bool },
 }
 
 /// The page in whose ground it lies, and where (x, y, width, height).
@@ -44,6 +46,9 @@ const CHOICE: (u16, u16, f32) = (324, 323, 17.0);
 
 /// The rows of `Look::Line`, from the top.
 const GOLD: [[u8; 4]; 4] = [[140, 138, 115, 255], [239, 186, 115, 255], [0, 0, 0, 255], [0, 0, 0, 200]];
+
+/// The line through the name of what is not there.
+const STRUCK: [u8; 4] = [255, 214, 120, 255];
 
 /// So much smaller words may become to fit.
 pub(super) const SMALLEST: f32 = 0.8;
@@ -67,7 +72,7 @@ pub(super) fn room(e: &Extra) -> [f32; 4] {
         Look::Switch => SWITCH.2 + 2.0,
         Look::Choice => CHOICE.2 + 4.0,
         Look::Sign(_) => 26.0,
-        Look::Shut => return [x + 13.0, y, w - 55.0, h],
+        Look::Name { .. } => return [x + 4.0, y, w - 8.0, h],
         Look::Plate if !e.clear && (e.clickable() || e.on) => return [x + 5.0, y, w - 10.0, h],
         _ => return [x + 3.0, y, w - 6.0, h],
     };
@@ -136,11 +141,22 @@ impl Ui {
                     continue;
                 }
             }
-            if e.look == Look::Shut {
-                // (the stone about it lies on that of its neighbours)
-                self.draw_box((device, queue), cache, sets, batch, [x, y - 4.0, w, h + 7.0]);
-                let colour = if over { signs::BRIGHT } else { signs::GOLD };
-                self.signs.draw((device, queue), cache, batch, Sign::Down, colour, [x + w - 34.0, y + ((h - 15.0) / 2.0).round(), 15.0, 15.0]);
+            if e.look == Look::Box {
+                self.draw_box((device, queue), cache, sets, batch, e.rect);
+                continue;
+            }
+            if let Look::Name { held } = e.look {
+                let (r, (align, k)) = (room(&e), self.set_words(&e));
+                self.text.draw_styled(device, queue, &mut cache.atlas, batch, &e.text, e.font, r, align, true, k, true, !e.on);
+                if !e.on {
+                    let long = self.text.line_width(&e.text, e.font) * k;
+                    let left = if align == Align::Center { r[0] + (r[2] - long) / 2.0 } else { r[0] };
+                    batch.push_rect(white, [(left - 2.0).round(), y + (h / 2.0).round(), (long + 4.0).round(), 1.0], STRUCK);
+                }
+                if held || over {
+                    outline(batch, white, [x, y + 3.0, w, h - 6.0], if held { CHOSEN } else { UNDER });
+                }
+                continue;
             }
             if e.look == Look::Line {
                 for (i, colour) in GOLD.into_iter().enumerate() {
@@ -154,7 +170,7 @@ impl Ui {
             }
             // (its own picture and where it stands)
             let mark = match e.look {
-                Look::Plate | Look::Level(_) | Look::Line | Look::Sign(_) | Look::Shut => None,
+                Look::Plate | Look::Level(_) | Look::Line | Look::Sign(_) | Look::Box | Look::Name { .. } => None,
                 Look::Switch | Look::Choice => {
                     let (off, on, wide) = if e.look == Look::Switch { SWITCH } else { CHOICE };
                     Some((if e.on { on } else { off }, [x, y + ((h - wide) / 2.0).round()]))

@@ -127,7 +127,7 @@ impl Ui {
     fn faults(&mut self) -> Vec<String> {
         let mut out = self.faults_of_places();
         let pages: Vec<Container> = self.open.iter().filter_map(|d| self.page(d.container).cloned()).collect();
-        let ours: Vec<Extra> = self.extras.iter().filter(|e| !e.clear || !e.text.is_empty()).cloned().collect();
+        let ours: Vec<Extra> = self.extras.iter().filter(|e| (!e.clear || !e.text.is_empty()) && e.look != plate::Look::Box).cloned().collect();
         let covered: Vec<(Rect, bool)> = ours.iter().map(|e| self.covered(e)).collect();
         for (i, (e, &(rect, whole))) in ours.iter().zip(&covered).enumerate() {
             let name = if e.text.is_empty() { format!("{:?}", e.look) } else { format!("\"{}\"", e.text) };
@@ -151,7 +151,8 @@ impl Ui {
                 if pages.iter().any(above) {
                     let on = pages.iter().flat_map(|p| p.controls.iter().map(move |k| (p, k))).find(|(p, k)| self.drawn(p, k).is_some_and(|there| meet(rect, there)));
                     out.extend(on.map(|(p, k)| format!("{name} {rect:?} lies on control {} ({}) of page {}", k.id, self.tname(k.tooltip), p.index)));
-                } else {
+                } else if !within(rect, [0.0, self.pages_end() as f32, super::edges::WIDTH, self.screen.1 as f32]) {
+                    // (the pencil can stand in a box of ours)
                     out.push(format!("{name} {rect:?} is beside every page"));
                 }
                 continue;
@@ -652,6 +653,8 @@ fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
         Local::Settings => "all settings",
         Local::Report => "report",
         Local::GiveUp => "give up",
+        Local::Customise => "customise",
+        Local::CloseView => "close the second view",
         Local::Stay => "stay",
         Local::Leave => "leave",
         Local::SaveAndLeave => "save and leave",
@@ -671,7 +674,7 @@ fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
         Local::Standing => return None,
         Local::WorkArea(_) | Local::ToolSooner(_) => return None,
         Local::ShamanCast(_) | Local::TradePick(_) | Local::Target { .. } | Local::Targets | Local::Ware(_) | Local::Free | Local::Take(_) | Local::Many { .. } | Local::Chains(_) => return None,
-        Local::Good(_) | Local::Page(_) | Local::Fold | Local::Below(..) | Local::Reset { .. } | Local::Turn { .. } | Local::Corner { .. } => return None,
+        Local::Good(_) | Local::Page(_) | Local::Fold | Local::Below(_) | Local::Turn { .. } | Local::Corner { .. } => return None,
     };
     let inside = |c: &&Container| within(e.rect, [c.x, c.y, c.width, c.height].map(f32::from));
     let page = ui.open.iter().rev().filter_map(|d| ui.page(d.container)).find(inside);
@@ -726,7 +729,7 @@ fn one_place(modern: bool) {
         assert!(places.values().all(|pages| pages.len() == 1), "{places:?}");
         // where they are looked for: leaving, the game, its pictures
         let on = |what: &str| places.get(what).map(|p| p[0]);
-        let (settings, saving) = if modern { (36, 34) } else { (38, 38) };
+        let (settings, saving) = if modern { (36, super::settings_pages::OWN) } else { (38, 38) };
         for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("ask to leave", 91), ("load", 91), ("all settings", settings), ("report", settings), ("autosave", saving), ("HD", 36), ("sharpness", 36), ("other pictures", 36)] {
             assert_eq!(on(what), Some(page), "{what}");
         }
@@ -850,142 +853,139 @@ fn the_panel_changes_during_a_match() {
     TRIED.set(false);
 }
 
-/// With fewer pages the player says what stands below them: boxes that come and go with a click, fold
-/// up, and change places; each has its own room, and what has none is left out.
+/// With fewer pages three groups stand below them. The pencil in the first line of the first one leaves
+/// only their names: a click there takes one away or brings it back, and pulling changes the order.
 #[test]
 fn boxes_below_fewer_pages() {
-    use super::below::{Do, KEPT, Part};
+    use super::below::{KEPT, Part, Way};
     let Some(dir) = wusel_formats::install::find() else { return };
     let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
     let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
     let mut g = Game::from_map(&map, rules).unwrap();
     let (_, groups) = everything(&mut g);
     g.mil.players[0].groups.resize(10, Vec::new());
-    g.mil.players[0].groups[1].clone_from(&groups[0]);
     let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
     let sound = crate::audio::Settings::default();
     TRIED.set(true);
     KEPT.take();
-    // (nothing below the panel)
-    crate::options::EVERY.set(Some(crate::glance::NOTHING));
-    ui.screen = (1920, 1080);
-    let frame = |ui: &mut Ui| (0..2).for_each(|_| ui.update(&g, 1, &sound));
-    let order = |ui: &Ui| ui.modern.below.placed.iter().map(|p| (p.part, p.folded)).collect::<Vec<_>>();
-    ui.open_tab(4, 0);
-    ui.open_page(super::settings_pages::OWN);
-    frame(&mut ui);
-    assert!(order(&ui).is_empty() && !ui.is_open(tables::OVERVIEW) && ui.window_rect().is_none());
-    let press = |ui: &mut Ui, what: Local| {
-        let e = ui.extras.iter().find(|e| e.clickable() && e.local == Some(what)).unwrap_or_else(|| panic!("no such button")).rect;
+    // (as in the original: the overview and the second view)
+    crate::options::EVERY.set(Some(crate::glance::PANEL));
+    let order = |ui: &Ui| ui.modern.below.placed.iter().map(|p| p.part).collect::<Vec<_>>();
+    let button = |ui: &Ui, what: Local| ui.extras.iter().find(|e| e.clickable() && e.local == Some(what)).map(|e| e.rect);
+    let frame = |ui: &mut Ui, g: &Game| (0..2).for_each(|_| ui.update(g, 1, &sound));
+    let press = |ui: &mut Ui, g: &Game, what: Local| {
+        let e = button(ui, what).unwrap_or_else(|| panic!("no such button"));
         let at = (e[0] + e[2] / 2.0, e[1] + e[3] / 2.0);
         ui.click(at.0, at.1);
         ui.mouse_up(at.0, at.1);
-        (0..2).for_each(|_| ui.update(&g, 1, &sound));
-        at
+        frame(ui, g);
     };
-    for part in [Part::Numbers, Part::Groups, Part::Overview] {
-        press(&mut ui, Local::Below(part, Do::Turn));
+    let turn = |ui: &mut Ui, g: &Game, part: Part| {
+        for what in [Local::Customise, Local::Below(part), Local::Customise] {
+            press(ui, g, what);
+        }
+    };
+    ui.open_tab(4, 0);
+    ui.open_page(super::settings_pages::OWN);
+    // 1024 pixels are enough for both of the game's own boxes, exactly where they are in the original
+    ui.screen = (1280, 1024);
+    frame(&mut ui, &g);
+    assert_eq!(order(&ui), [Part::Overview, Part::View]);
+    assert_eq!([tables::OVERVIEW, tables::WINDOW].map(|c| ui.page(c).unwrap().y), [600, 768]);
+    // no squads, no room for them; then all of them in one line, and the second view has the rest
+    for n in 1..=4 {
+        g.mil.players[0].groups[n].clone_from(&groups[0]);
     }
-    assert_eq!(order(&ui), [(Part::Numbers, false), (Part::Groups, false), (Part::Overview, false)]);
-    assert!(ui.is_open(tables::OVERVIEW) && !ui.is_open(tables::WINDOW));
-    // the game's own box is where it is clicked, below the others
-    let page = ui.page(tables::OVERVIEW).unwrap();
+    frame(&mut ui, &g);
+    assert_eq!(order(&ui), [Part::Overview, Part::View, Part::Groups]);
+    let last = ui.modern.below.placed[2];
+    assert!(last.high == 46 && last.y + last.high == 1024, "{last:?}");
+    let [_, y, _, high] = ui.window_rect().unwrap();
+    assert!(y > 768 && high > 100 && y + high < last.y as u32);
+    // the game's own box is where it is clicked, and the pencil lies on nothing
+    let page = ui.page(tables::OVERVIEW).unwrap().clone();
     let k = page.controls.iter().find(|k| k.id == 621).unwrap();
     let (x, y) = (f32::from(page.x + k.x) + 5.0, f32::from(page.y + k.y) + 5.0);
-    assert!(page.y > 600 && ui.control_at(x, y).is_some_and(|(c, k)| c == tables::OVERVIEW && k.id == 621));
-    assert_eq!(ui.rest().map(|r| r[1] as i32), Some(i32::from(page.y + page.height)));
-    // there is no room for the fourth until one is folded up
-    press(&mut ui, Local::Below(Part::View, Do::Turn));
-    assert!(ui.window_rect().is_none() && order(&ui).len() == 3, "{:?}", order(&ui));
-    press(&mut ui, Local::Below(Part::Overview, Do::Fold));
-    assert_eq!(order(&ui), [(Part::Numbers, false), (Part::Groups, false), (Part::Overview, true), (Part::View, false)]);
-    let [_, y, _, high] = ui.window_rect().unwrap();
-    assert!(!ui.is_open(tables::OVERVIEW) && y > 600 && y + high <= 1080);
-    // a click on the grip moves it one down, and pulling moves it wherever one lets go
-    press(&mut ui, Local::Below(Part::Numbers, Do::Take));
-    assert_eq!(order(&ui)[..2], [(Part::Groups, false), (Part::Numbers, false)]);
-    let grip = ui.extras.iter().find(|e| e.local == Some(Local::Below(Part::View, Do::Take))).unwrap().rect;
-    ui.click(grip[0] + 5.0, grip[1] + 5.0);
-    ui.mouse_move(grip[0] + 5.0, grip[1] - 60.0);
-    ui.mouse_up(grip[0] + 5.0, grip[1] - 60.0);
-    frame(&mut ui);
-    assert_eq!(order(&ui)[0], (Part::View, false));
-    // the line with the name opens it again
-    let line = ui.extras.iter().find(|e| e.local == Some(Local::Below(Part::Overview, Do::Fold))).unwrap().clone();
-    assert!(line.look == super::plate::Look::Shut && !line.text.is_empty());
-    ui.click(line.rect[0] + 40.0, line.rect[1] + 5.0);
-    frame(&mut ui);
-    assert!(ui.modern.below.placed.iter().all(|p| p.part != Part::Overview || !p.folded));
-    // as in the original, on a high screen
-    press(&mut ui, Local::Reset { original: true });
-    assert_eq!(order(&ui), [(Part::Overview, false), (Part::View, false)]);
-    assert_eq!([tables::OVERVIEW, tables::WINDOW].map(|c| ui.page(c).unwrap().y), [600, 774]);
-    // every box has its name and its cross at the same place, and a larger form if there is one
-    let head = |ui: &Ui, part: Part, what: Do| ui.extras.iter().find(|e| e.local == Some(Local::Below(part, what))).map(|e| e.rect);
-    for (part, y) in [(Part::Overview, 600.0), (Part::View, 774.0)] {
-        let [cross, out] = [Do::Fold, Do::Out].map(|what| head(&ui, part, what).unwrap());
-        assert_eq!([cross[0], cross[1] - y, out[0], out[1] - y], [173.0, 5.0, 153.0, 5.0], "{part:?}");
-    }
-    // 800 pixels are enough for the overview and the line of the closed view, and 1024 for both
-    press(&mut ui, Local::Below(Part::View, Do::Fold));
-    ui.screen = (1280, 800);
-    frame(&mut ui);
-    assert_eq!(order(&ui), [(Part::Overview, false), (Part::View, true)]);
+    assert!(ui.control_at(x, y).is_some_and(|(c, k)| c == tables::OVERVIEW && k.id == 621));
+    let free = |ui: &Ui, c: usize| {
+        let (page, pencil) = (ui.page(c).unwrap(), button(ui, Local::Customise).unwrap());
+        let at = |k: &Control| [f32::from(page.x + k.x), f32::from(page.y + k.y), f32::from(k.width), f32::from(k.height)];
+        assert!(page.controls.iter().all(|k| !meet(at(k), pencil)), "{pencil:?}");
+        assert!(within(pencil, [0.0, f32::from(page.y), 210.0, f32::from(page.height)]));
+    };
+    free(&ui, tables::OVERVIEW);
+    // only the names, in one line
+    let high = ui.modern.below.placed[0].y;
+    press(&mut ui, &g, Local::Customise);
+    let names = [Part::Overview, Part::View, Part::Groups].map(|p| button(&ui, Local::Below(p)).unwrap());
+    assert!(order(&ui).is_empty() && !ui.is_open(tables::OVERVIEW) && ui.window_rect().is_none());
+    assert!(names.iter().all(|r| r[1] == names[0][1]) && ui.below_end() == high + 46, "{names:?}");
+    // a click takes one away: it is struck through, and there again after another one
+    press(&mut ui, &g, Local::Below(Part::Overview));
+    let name = |ui: &Ui, part: Part| ui.extras.iter().find(|e| e.local == Some(Local::Below(part))).unwrap().clone();
+    assert!(!name(&ui, Part::Overview).on && name(&ui, Part::View).on);
+    press(&mut ui, &g, Local::Customise);
+    assert_eq!(order(&ui), [Part::View, Part::Groups]);
+    free(&ui, tables::WINDOW);
+    turn(&mut ui, &g, Part::Overview);
+    assert_eq!(order(&ui), [Part::Overview, Part::View, Part::Groups]);
+    // pulled to the front, and nothing is switched by that
+    press(&mut ui, &g, Local::Customise);
+    let [x, y, w, h] = button(&ui, Local::Below(Part::Groups)).unwrap();
+    let first = button(&ui, Local::Below(Part::Overview)).unwrap();
+    ui.click(x + w / 2.0, y + h / 2.0);
+    ui.mouse_move(first[0] + 2.0, y + h / 2.0);
+    ui.mouse_up(first[0] + 2.0, y + h / 2.0);
+    frame(&mut ui, &g);
+    press(&mut ui, &g, Local::Customise);
+    assert_eq!(order(&ui), [Part::Groups, Part::Overview, Part::View]);
+    assert_eq!(ui.modern.below.placed[0].high, 46);
+    // 768 pixels have exactly the overview
+    KEPT.take();
+    ui.screen = (1366, 768);
+    frame(&mut ui, &g);
+    assert!(order(&ui) == [Part::Overview] && ui.modern.below.end == 768);
+    // without any of them the pencil stands on the empty ground
     ui.screen = (1280, 1024);
-    press(&mut ui, Local::Below(Part::View, Do::Fold));
-    let [_, y, _, high] = ui.window_rect().unwrap();
-    assert!(order(&ui) == [(Part::Overview, false), (Part::View, false)] && high > 100 && y + high < 1024);
-    // out over the land it has the same signs: one puts it back, the other leaves the line
-    for (what, folded) in [(Do::Back, false), (Do::Shut, true)] {
-        press(&mut ui, Local::Below(Part::View, Do::Out));
-        let land = ui.view_in_land().unwrap();
-        let cross = head(&ui, Part::View, Do::Shut).unwrap();
-        assert!(order(&ui) == [(Part::Overview, false)] && [land[0] + land[2] - cross[0], cross[1] - land[1]] == [37.0, 5.0]);
-        press(&mut ui, Local::Below(Part::View, what));
-        assert!(ui.view_in_land().is_none() && order(&ui) == [(Part::Overview, false), (Part::View, folded)]);
+    frame(&mut ui, &g);
+    for part in [Part::Overview, Part::View, Part::Groups] {
+        turn(&mut ui, &g, part);
     }
-    press(&mut ui, Local::Below(Part::View, Do::Fold));
-    // and on a low one
-    ui.screen = (1024, 640);
-    frame(&mut ui);
-    assert!(order(&ui).is_empty() && ui.window_rect().is_none());
+    assert!(order(&ui).is_empty() && button(&ui, Local::Customise).is_some() && ui.window_rect().is_none());
     // the second view over the land: the eye of a message opens it, its cross closes it
-    ui.screen = (1280, 800);
-    press(&mut ui, Local::Reset { original: false });
-    assert_eq!(order(&ui), [(Part::Overview, false)]);
-    for part in [Part::Overview, Part::View] {
-        press(&mut ui, Local::Below(part, Do::Turn));
-    }
-    assert!(order(&ui).is_empty() && ui.window_rect().is_none());
     let place = g.players[0].start;
     ui.look_at(place);
-    frame(&mut ui);
+    frame(&mut ui, &g);
     let land = ui.view_in_land().unwrap();
     let [x, y, w, h] = ui.window_rect().unwrap().map(|v| v as f32);
     assert!(ui.window.wish == Some(place) && within([x, y, w, h], land) && land[0] + land[2] == 1280.0);
     assert!(ui.covers(x + 5.0, y + 5.0) && !ui.covers(land[0] - 5.0, land[1] - 5.0));
     let page = ui.page(tables::WINDOW).unwrap().clone();
     let at = |k: &Control| [f32::from(page.x + k.x), f32::from(page.y + k.y), f32::from(k.width), f32::from(k.height)];
-    let cross = ui.extras.iter().find(|e| e.local == Some(Local::Below(Part::View, Do::Shut))).unwrap().rect;
+    let cross = button(&ui, Local::CloseView).unwrap();
     let buttons: Vec<Rect> = page.controls.iter().map(at).chain([cross]).collect();
     assert!(buttons.len() == 5 && buttons.iter().enumerate().all(|(i, a)| within(*a, land) && !meet(*a, [x, y, w, h]) && buttons[i + 1..].iter().all(|b| !meet(*a, *b))), "{buttons:?}");
     ui.click(x + 9.0, y + 9.0);
     assert!(ui.window.jump);
-    press(&mut ui, Local::Below(Part::View, Do::Shut));
+    press(&mut ui, &g, Local::CloseView);
     assert!(ui.window_rect().is_none() && !ui.is_open(tables::WINDOW));
     // the page keeps it open, and it is there only once
-    press(&mut ui, Local::Corner { open: true });
+    press(&mut ui, &g, Local::Corner { open: true });
     assert!(ui.view_in_land().is_some() && KEPT.with_borrow(|k| k.contains("corner")));
-    ui.screen = (1280, 1080);
-    press(&mut ui, Local::Below(Part::View, Do::Turn));
-    assert!(ui.view_in_land().is_none() && order(&ui) == [(Part::View, false)]);
-    press(&mut ui, Local::Corner { open: true });
+    turn(&mut ui, &g, Part::View);
+    assert!(ui.view_in_land().is_none() && order(&ui) == [Part::View]);
+    press(&mut ui, &g, Local::Corner { open: true });
     assert!(ui.view_in_land().is_some() && order(&ui).is_empty());
+    press(&mut ui, &g, Local::Corner { open: false });
+    // where the window ends with the panel there is nothing to change
+    ui.screen = (1024, 640);
+    frame(&mut ui, &g);
+    assert!(ui.modern.below.way == Way::Nowhere && button(&ui, Local::Customise).is_none() && order(&ui).is_empty());
     // without the option it is what the other options say
     ui.screen = (1920, 1080);
     TRIED.set(false);
-    frame(&mut ui);
-    assert!(!ui.is_open(tables::OVERVIEW) && !ui.is_open(tables::WINDOW));
+    frame(&mut ui, &g);
+    assert!(ui.is_open(tables::OVERVIEW) && button(&ui, Local::Customise).is_none());
     KEPT.take();
     crate::options::EVERY.set(None);
 }
