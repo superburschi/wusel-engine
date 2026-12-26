@@ -10,8 +10,9 @@ use crate::{
 use wusel_input::{
     device::{EventKind, KEYBOARD, PadButton as B},
     entry::{Entry, Kind},
+    key::Key,
 };
-use wusel_menu::{KINDS, sample, world::World};
+use wusel_menu::{KINDS, Out, Question, sample, world::World};
 use wusel_ui::{geom::Sides, node::Id, screen::Screen, ui::What};
 
 /// Lying and upright.
@@ -98,6 +99,30 @@ fn no_field_is_covered() {
     let wrong: Vec<&String> = found.iter().flat_map(|f| &f.1).collect();
     assert!(wrong.is_empty(), "{} mistakes:\n{}", wrong.len(), wrong.iter().take(60).map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));
     assert!(found.iter().all(|f| f.0 >= 5), "there are fields on the pages: {:?}", found.iter().map(|f| f.0).collect::<Vec<_>>());
+}
+
+/// A question is left by its answers: no look has another button beside them that does the same as the
+/// first one. Esc still leads back.
+#[test]
+fn a_question_has_no_button_but_its_answers() {
+    let q = || Question { id: "cloud".into(), title: "Welcher?".into(), answers: vec!["Gut".into()], ..Question::default() };
+    for look in LOOKS {
+        let mut d = desk(look, Screen::new(1366.0, 768.0), sample::full());
+        for (n, key) in [false, true].into_iter().enumerate() {
+            d.menu.ask(&mut d.ui, q());
+            d.wait(0.5);
+            assert!(d.at("answer:0").is_some(), "{look}: {:?}", d.texts());
+            assert_eq!(d.at("back"), None, "{look}");
+            assert!(!d.ui.texts().iter().any(|t| t.text.contains("Schließen")), "{look}: {:?}", d.texts());
+            if key {
+                d.key(Key::Escape);
+            } else {
+                d.click("answer:0");
+            }
+            d.wait(0.3);
+            assert_eq!(d.asked(|o| *o == Out::Answer { id: "cloud".into(), answer: 0, text: String::new() }), n + 1, "{look}, a key: {key}");
+        }
+    }
 }
 
 /// The name of a savegame, with the buttons below it: all of that is above the keyboard.
