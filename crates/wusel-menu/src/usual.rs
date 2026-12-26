@@ -767,19 +767,21 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
     let low = room.h < 820.0;
     let mut right = Vec::new();
     // beside a list of maps there is only what belongs to the chosen one: what the list shows is
-    // chosen above it
+    // chosen above it, in a line of its own
+    let mut shows = Vec::new();
     let of_maps = &*page.kind == "maps" && page.part("list").is_some();
     if of_maps && !low && room.w >= 1400.0 {
         for p in parts.take_if(|p| ["kind", "filter"].contains(&p.slot)) {
-            right.push(match &p.body {
+            shows.push(match &p.body {
                 Body::Pick(k) => skin::pick(&Pick { name: "".into(), ..k.clone() }).least(240.0, 0.0),
                 b => opens(p.slot, b).least(240.0, 0.0),
             });
         }
+        shows.extend(parts.take("search").map(|p| skin::part(&p.body, room).wide()));
         // (one button has room there, too)
         for p in parts.take_if(|p| p.slot == "more" && count(&p.body) == 1) {
             if let Body::Items(l) = &p.body {
-                right.extend(l.items.iter().map(|i| button(i, true)));
+                shows.extend(l.items.iter().map(|i| button(i, true)));
             }
         }
     }
@@ -811,6 +813,10 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
         }
     }
     let mut out: Vec<Node> = heading(page, right).into_iter().collect();
+    if !shows.is_empty() {
+        // (the field for searching gives way first)
+        out.push(Node { late: true, ..turning(shows).gap(20.0) });
+    }
     let over_list = if of_maps && tabs.len() == 1 { tabs.pop().map(Node::wide) } else { None };
     if !tabs.is_empty() {
         out.push(turning(tabs).gap(if beside_tabs { 10.0 } else { 24.0 }));
