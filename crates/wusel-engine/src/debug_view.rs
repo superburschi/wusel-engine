@@ -4,7 +4,7 @@
 //! take, how much memory the program has, where the random numbers are and whether two machines
 //! still have the same state, and all the rules know about the place under the pointer. It is
 //! there while the option `debug_view` is on, after a start with `--debug`, and wherever cheats
-//! are allowed: [`KEY`] with Ctrl shows and hides it. Its strip in the middle of the upper edge, and
+//! are allowed, there without a key as soon as somebody who plays alone has switched them on: [`KEY`] with Ctrl shows and hides it. Its strip in the middle of the upper edge, and
 //! [`KEY`] with Shift, lead to the other players ([`crate::look`]); Escape leads back from them.
 //! All the numbers are below the strip, folded away until somebody wants them. Only its buttons take
 //! a click: everywhere else the match has it, also between the lines.
@@ -150,6 +150,8 @@ pub struct DebugView {
     /// The match lets them have it, and without a key it is there.
     may: bool,
     usual: bool,
+    /// Somebody here has switched the cheats on.
+    switched: bool,
     /// The tick when the match was told of it last.
     told: Option<u32>,
     held: ModifiersState,
@@ -178,6 +180,7 @@ impl Default for DebugView {
             wish: None,
             may: false,
             usual: false,
+            switched: false,
             told: None,
             held: ModifiersState::empty(),
             strip: Strip::default(),
@@ -216,6 +219,12 @@ fn ms(d: Duration) -> String {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().rev().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Whether it is there without a key. `wants`: they have started with `--debug`, or play alone and have
+/// switched the cheats on, which counts only where the match lets them cheat.
+fn is_usual(option: bool, cheats: bool, shared: bool, wants: bool) -> bool {
+    option && !(cheats && shared) || cheats && wants
 }
 
 /// Others play along, at their own machines.
@@ -265,7 +274,7 @@ impl DebugView {
 
     /// Another match, without the keys pressed in this one.
     pub fn forget(&mut self) {
-        (self.wish, self.told) = (None, None);
+        (self.wish, self.told, self.switched) = (None, None, false);
     }
 
     /// What this match lets them have. With others, where cheats are allowed, everybody would see
@@ -273,7 +282,14 @@ impl DebugView {
     fn follow(&mut self, session: &Session) {
         let (option, cheats) = (options::on("debug_view"), look::may(session));
         self.may = option || cheats;
-        self.usual = option && !(cheats && is_shared(session)) || cheats && options::started_with_debug();
+        // (they were asked before. With others at their own machines cheating does nothing for it)
+        let m = session.running();
+        let switched = cheats && !session.is_replay() && !is_shared(session) && session.local_players().into_iter().any(|p| m.cheats().on(p));
+        if switched && !std::mem::replace(&mut self.switched, switched) && !option {
+            (self.open, self.raw) = (false, false);
+        }
+        self.switched = switched;
+        self.usual = is_usual(option, cheats, is_shared(session), options::started_with_debug() || switched);
     }
 
     /// Before every frame: these players at this screen have the view, and the match does not know
@@ -558,6 +574,17 @@ mod tests {
         assert_eq!(clock(36_061), "10:01:01");
         assert_eq!(ms(Duration::from_micros(3_260)), "3.3");
         assert_eq!(hex(&[1, 2, 0xff]), "ff0201");
+    }
+
+    #[test]
+    fn who_cheats_has_the_strip() {
+        for shared in [false, true] {
+            assert!(is_usual(false, true, shared, true), "cheats are allowed and on");
+            assert!(!is_usual(false, true, shared, false), "allowed, but nobody has switched them on");
+            assert!(!is_usual(false, false, shared, true), "not allowed");
+            assert!(is_usual(true, false, shared, false), "the option is on");
+        }
+        assert!(!is_usual(true, true, true, false), "everybody would see it at once");
     }
 
     /// Everything there is on small lands that need no files.

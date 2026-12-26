@@ -159,7 +159,7 @@ pub(super) fn players(session: &Session, seats: &[Seat], looks: bool) -> Vec<Som
             computer: computer.is_some(),
             own: mine,
             // (whoever has not cheated yet does not know it)
-            about: if mine || m.cheats().used() { look::about(session, player) } else { Vec::new() },
+            about: if mine || m.cheats().used() { look::about(session, player, &|_| None).concat() } else { Vec::new() },
             tricks: tricks(m, player, mine, alone && has_a_screen(m, session.player(), player), alone, looks && own.len() < 2),
         }
     };
