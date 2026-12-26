@@ -352,7 +352,8 @@ pub fn heading(page: &Page, right: Vec<Node>) -> Node {
     }
     let mut names = vec![title(&page.title)];
     if !page.note.is_empty() {
-        names.push(note(&page.note));
+        // (in the largest letters a sentence takes two lines)
+        names.push(note(&page.note).lines(2).roomy().wide());
     }
     kids.push(column(names).gap(0.0).wide());
     let left = row(kids).gap(20.0).wide();

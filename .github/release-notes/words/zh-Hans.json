@@ -683,6 +683,8 @@
  "Where there is more to choose from than a few arrows are good for (players, size, landscape, tribe, language and the like), pressing the value opens a list of all of them": "当可选项较多、用箭头逐个切换不方便时（玩家数、大小、地形、民族、语言等），按一下当前值即可打开包含所有选项的列表",
  "In the menu of one game, whoever has chosen “Maps” or “Random map” is not asked again on the page: it shows only that. What the list of the maps shows is chosen above it, with “More maps” in the same line, and beside it stands only the chosen map. What is seldom done with a map, such as editing it or showing its folder, lies behind “More…”": "在单个游戏的菜单中，已选择“地图”或“随机地图”的人不会在页面上再被询问一次：页面只显示所选的那一种。地图列表显示的内容在其上方选择，“更多地图”也在同一行，旁边只有所选的地图。很少用到的操作，例如编辑地图或显示其文件夹，都在“更多…”里",
  "Sharing, renaming and deleting a match you have saved to arrange again lies behind “More…” now": "分享、重命名和删除已保存的对局设置，现在都收在“更多…”之后",
+ "Stone look: what a player still lacks for a match, such as a game or the same version, has room on their plate in a small window, too": "石质外观：玩家开局前还缺少的内容（如某款游戏或相同版本）在小窗口中也能完整显示在其牌子上",
+ "In the largest letters the words below a page's name take a second line instead of running past its edge.": "使用最大字号时，页面名称下方的文字会换到第二行，不再超出边缘。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
