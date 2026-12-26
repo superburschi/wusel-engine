@@ -111,6 +111,8 @@ pub struct Began {
     pub language: String,
     /// Player 1 and so on; empty: nobody in particular.
     pub names: Vec<String>,
+    /// What the host's clock showed, in seconds since the beginning of 1970; 0: nobody knows.
+    pub clock: i64,
 }
 
 /// Read `Script/<rel>` from the game directory, case-insensitively per

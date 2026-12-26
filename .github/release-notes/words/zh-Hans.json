@@ -731,5 +731,6 @@
  "Mistakes in the scripts of maps and modes are told in your language, in a match, in the menu and in the map editor.": "地图和模式脚本中的错误现在用你的语言提示，无论是在对局中、菜单里还是地图编辑器里。",
  "The Settlers IV: scripts for Settlers United can keep new towers on their side of the map and change numbers of buildings, settlers and vehicles for their match.": "The Settlers IV：为 Settlers United 编写的脚本可以让新塔楼只占领地图自己一侧的土地，并可为所在对局修改建筑、居民和载具的数值。",
  "A new version is found within minutes while the menu is open, and at once by opening the page behind the version number": "菜单打开时，几分钟内就会发现新版本；打开版本号后面的页面则会立即检查",
- "The Settlers IV: random maps begin with 1024 × 1024, mirrored for two teams of four, also where the game was chosen first; larger ones can be chosen there, too": "《工人物语4》：先选择游戏时，随机地图也以 1024 × 1024 开始，为两支四人队伍镜像；更大的尺寸也可以在那里选择"
+ "The Settlers IV: random maps begin with 1024 × 1024, mirrored for two teams of four, also where the game was chosen first; larger ones can be chosen there, too": "《工人物语4》：先选择游戏时，随机地图也以 1024 × 1024 开始，为两支四人队伍镜像；更大的尺寸也可以在那里选择",
+ "The Settlers IV: maps with scripts that round numbers, look for parts of texts or ask for the date now do what their authors meant": "《工人物语 4》：脚本中会取整数字、查找文字片段或询问日期的地图，现在能按作者的本意运行"
 }

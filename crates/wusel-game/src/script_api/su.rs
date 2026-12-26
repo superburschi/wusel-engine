@@ -263,11 +263,16 @@ static ALL: &[(&str, &str, ApiFn)] = &[
     ("GameData", "SetObjectInfo", kept::set_object),
     ("GameData", "SetSettlerInfo", kept::set_settler),
     ("GameData", "SetVehicleInfo", kept::set_vehicle),
+    (LUA, "date", games::date),
 ];
 
 const WARRIORS: &str = "WarriorsLib";
+/// Functions of Lua itself that know more about the match here.
+const LUA: &str = "lua";
 /// Where the number of the language stands.
 const LANGUAGE: &str = "_LANGUAGE";
+/// Where the clock at the beginning stands.
+const CLOCK: &str = "_CLOCK";
 
 /// Names that were there before the table `SU`: (table, name there, table in `SU`, name in it).
 const OLDER: &[(&str, &str, &str, &str)] = &[
@@ -305,6 +310,7 @@ pub(crate) fn install(l: &mut Lua, began: &Began) {
     l.set_global("SU", su.clone());
     let spoken = LANGUAGE_TAGS.iter().position(|t| *t == began.language).unwrap_or(0);
     l.set_field(&su, LANGUAGE, Value::Num(spoken as f64));
+    l.set_field(&su, CLOCK, Value::Num(began.clock as f64));
     let warriors = l.new_table();
     l.set_global(WARRIORS, warriors.clone());
     for (k, v) in [("VERSION", VERSION), ("MAJOR_VERSION", "0"), ("MINOR_VERSION", "7"), ("AUTHOR", "Settlers United")] {
@@ -382,6 +388,10 @@ pub(crate) fn install(l: &mut Lua, began: &Began) {
     l.set_field(&warriors, warriors::NAMES, t);
 
     for (i, &(table, name, _)) in ALL.iter().enumerate() {
+        if table == LUA {
+            l.set_global(name, Value::Host(FIRST + i as u32));
+            continue;
+        }
         let t = match table {
             "" => su.clone(),
             WARRIORS => warriors.clone(),

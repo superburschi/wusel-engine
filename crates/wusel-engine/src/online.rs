@@ -397,6 +397,7 @@ impl HostMap {
         let mut setup = Setup::for_map(&self.data, &self.title, host, wusel_match::files::installed()).map_err(anyhow::Error::msg)?;
         setup.map.checksum = self.checksum;
         setup.language = crate::tr::language();
+        setup.clock = crate::dates::on_the_wall();
         if let MapData::S4(map) = &*self.data
             && is_campaign_map(&self.path)
         {

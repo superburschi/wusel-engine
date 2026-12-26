@@ -182,6 +182,7 @@ function new_game()
   is("a person", WarriorsLib.isHuman(1), 1)
   is("a name", WarriorsLib.getPlayerName(1), "Anna")
   is("no name", WarriorsLib.getPlayerName(2), "Player 2")
+  is("the date", date("%d.%m.%Y"), "31.12.2026")
   x, y = SU.Game.GetStartingPosition(1)
   SU.Map.DeleteTreesInArea(x, y, 40)
   SU.Map.DeleteDecoStonesInArea(x, y, 40)
@@ -206,13 +207,14 @@ function arrived()
   WarriorsLib.Send(men, x, y, WarriorsLib.MOVE_STOP)
 end
 function stopped()
+  is("the next year", date("%Y"), "2027")
   near("stopped", 1, Settlers.SWORDSMAN_03, tx, ty, 8, 5)
 end
 "#;
 
 #[test]
 fn scripts_have_the_words_of_the_second_library() {
-    let began = Began { language: "de".into(), names: vec!["Anna".into(), String::new()] };
+    let began = Began { language: "de".into(), names: vec!["Anna".into(), String::new()], clock: 1_798_761_595 };
     let Some(mut g) = begin_as(WARRIORS, true, began) else { return };
     assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
     run(&mut g, 400);
@@ -333,7 +335,7 @@ fn scripts_know_the_language() {
     let script = "function register_functions() end function new_game() end
         function say() dbg.stm(SU.Game.GetLanguage() .. ' ' .. SU.Languages.GERMAN) end";
     let spoken = |tag: &str| {
-        let g = begin_as(script, true, Began { language: tag.into(), names: vec![] })?;
+        let g = begin_as(script, true, Began { language: tag.into(), names: vec![], clock: 0 })?;
         let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
         g.rebuild_derived(rules());
         g.run_line(1, "say()");

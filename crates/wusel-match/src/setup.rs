@@ -231,6 +231,8 @@ pub struct Setup {
     pub called: RulesName,
     /// The tag of the host's language: scripts that ask for one get this, on every machine.
     pub language: String,
+    /// What the host's clock shows, in seconds since the beginning of 1970, for scripts that ask.
+    pub clock: i64,
 }
 
 /// Kept matches and other releases may have written options that are something else now.
@@ -1900,7 +1902,7 @@ impl Setup {
             // (such a script can ask for it, and the file may be called something else elsewhere)
             setup.script_name = format!("{}.map", self.map.name);
         }
-        setup.began = wusel_game::script::Began { language: self.language.clone(), names: self.names_of_people() };
+        setup.began = wusel_game::script::Began { language: self.language.clone(), names: self.names_of_people(), clock: self.clock };
         let starts: Vec<_> = self.begins(&[]).into_iter().map(|at| at.map(|(x, y)| S4Pos::new(x.into(), y.into()))).collect();
         let mut game = Game::from_map_at(map, rules, setup, &starts).map_err(|e| e.to_string())?;
         game.tweaks = tweaks;
