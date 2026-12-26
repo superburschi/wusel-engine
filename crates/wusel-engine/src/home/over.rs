@@ -52,6 +52,8 @@ impl Goal {
             Goal::Settings | Goal::Cheats | Goal::Report { .. } => Under { game, ..Under::default() },
             // (how it went belongs to the match, not to the menu)
             Goal::After | Goal::Statistics => Under { game, part: true, ..Under::default() },
+            // (IV has them like its statistics, beside its panel)
+            Goal::Saves { .. } if game == Some(GameId::S4) => Under { game, part: true, ..Under::default() },
             Goal::Saves { .. } | Goal::Leave { .. } => Under { game, dressed: true, ..Under::default() },
             Goal::Chains { all, .. } => under(all, game),
             Goal::Help(h) => under(&h.all, game),
@@ -91,6 +93,24 @@ const LEAST: (u32, u32) = (640, 360);
 pub fn share(area: [u32; 4], (w, h): (u32, u32)) -> Share {
     let of = |n: u32, all: u32| n as f32 / all.max(1) as f32;
     [of(area[0], w), of(area[1], h), of(area[2], w), of(area[3], h)]
+}
+
+/// What is beside IV's panel, for a window of this size with one view: there the panel stays seen.
+/// On a phone pages need all of it.
+pub(super) fn beside_panel(ui: &crate::ui::Ui, size: (u32, u32)) -> Share {
+    if ui.touch || crate::touch::is_phone() {
+        return WHOLE;
+    }
+    let end = ((ui.panel_end() * crate::panel_size::scale_of(size)).ceil() as u32).min(size.0);
+    share([end, 0, size.0 - end, size.1], size)
+}
+
+/// Where a page over this match goes that is a window: in IV beside the panel.
+pub(super) fn window_of(r: &Running) -> Share {
+    match &r.scene {
+        Some(sc) if r.views.is_empty() && r.beside.is_none() => beside_panel(&sc.ui, (r.config.width, r.config.height)),
+        _ => WHOLE,
+    }
 }
 
 /// The same in pixels. Where a page would not fit, it takes the whole window.
@@ -245,8 +265,8 @@ pub(crate) fn chains(m: &Match, player: u8, house: Option<String>, part: Share, 
     Goal::Chains { all: super::chains::of_match(m, player).into(), house, part, beside }
 }
 
-/// All help for whoever asked, in this part of the window.
-pub(crate) fn help(session: &Session, asked: Asked, part: Share) -> Goal {
+/// All help for whoever asked, in this part of the window. `map`: what it is called, or the mission.
+pub(crate) fn help(session: &Session, asked: Asked, map: &str, part: Share) -> Goal {
     let (left, top) = (asked.area[0] as f32, asked.area[1] as f32);
     Goal::Help(Box::new(Help {
         all: super::chains::of_match(session.running(), asked.player.unwrap_or(0)),
@@ -254,7 +274,7 @@ pub(crate) fn help(session: &Session, asked: Asked, part: Share) -> Goal {
         seen: asked.seen.iter().map(|s| [s.at[0] - left, s.at[1] - top, s.at[2], s.at[3]]).collect(),
         pictures: Vec::new(),
         window: None,
-        question: Some(Question::of(session, asked)),
+        question: Some(Question::of(session, asked, map)),
     }))
 }
 
@@ -266,8 +286,11 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     signals::set_people(r.table.as_ref().map(|t| t.mates()).or(r.scene.as_ref().map(|s| s.mates())).unwrap_or_default());
     let (to, from) = channel();
     let part = match &goal {
-        Goal::Settings | Goal::After | Goal::Statistics | Goal::Cheats | Goal::Saves { .. } | Goal::Leave { .. } => WHOLE,
+        Goal::Settings | Goal::After | Goal::Statistics | Goal::Cheats | Goal::Leave { .. } => WHOLE,
+        Goal::Saves { .. } => window_of(r),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
+        // (whoever has the whole window sees the panel beside it)
+        Goal::Help(h) if h.part == WHOLE => window_of(r),
         Goal::Help(h) => h.part,
     };
     let question = if let Goal::Help(h) = &mut goal { h.question.take() } else { None };

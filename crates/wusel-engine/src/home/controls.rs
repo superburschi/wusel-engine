@@ -311,7 +311,7 @@ fn written(c: &Chord, labels: &Labels, pad: PadKind) -> String {
 
 /// Texts of options with the names of keys in them.
 pub(super) fn speaks_of_keys(key: &str) -> bool {
-    const OPTIONS: [&str; 8] = [
+    const OPTIONS: [&str; 9] = [
         "opt-fullscreen-key-",
         "opt-look-switch-",
         "opt-chains-button-",
@@ -320,6 +320,7 @@ pub(super) fn speaks_of_keys(key: &str) -> bool {
         "opt-report-button-",
         "opt-building-places-",
         "opt-take-back-",
+        "page-help-report-key",
     ];
     OPTIONS.iter().any(|k| key.starts_with(k))
 }

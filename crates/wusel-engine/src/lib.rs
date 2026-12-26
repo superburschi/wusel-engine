@@ -2761,7 +2761,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&t.session, *asked, part);
+            let goal = home::over::help(&t.session, *asked, &t.title, part);
             return home::over::open(r, goal);
         }
         table::Out::Order(..) | table::Out::Say(_) | table::Out::Tell(..) | table::Out::Pause(_) | table::Out::Speed(_) | table::Out::Skip(_) => return,
@@ -2866,7 +2866,7 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&sc.session, *asked, part);
+            let goal = home::over::help(&sc.session, *asked, &sc.flow.info.title, part);
             if !home::over::ask(r, goal) {
                 return;
             }
@@ -3973,6 +3973,8 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 return true;
             }
         }
+        // (the match says how that went)
+        ui::UiEvent::SaveNow => drop(home::saving::save_now(r)),
         ui::UiEvent::Saves { load } => home::saving::open(r, load),
         ui::UiEvent::GoTo(p) => {
             if let Some(sc) = r.scene.as_mut() {
@@ -4074,7 +4076,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
         ui::UiEvent::Help => {
             let Some(sc) = r.scene.as_ref() else { return false };
             let asked = sc.ui.asked(sc.game(), [0, 0, r.config.width, r.config.height], r.scale);
-            let goal = home::over::help(&sc.session, asked, r.part);
+            let goal = home::over::help(&sc.session, asked, &sc.flow.info.title, r.part);
             home::over::open(r, goal);
         }
         ui::UiEvent::LoadSave(p) => load_into(r, &p),
@@ -4248,7 +4250,8 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
         Some(ui::UiEvent::Hearers) => scene.net.next_hearers(&scene.session),
         Some(ui::UiEvent::WriteTo(to)) => scene.net.to = to,
         Some(ui::UiEvent::FindSettler(t, m)) => scene.find_settlers(t, m),
-        Some(ui::UiEvent::SaveAs(name)) => {
+        Some(ev @ (ui::UiEvent::SaveAs(_) | ui::UiEvent::SaveNow)) => {
+            let name = if let ui::UiEvent::SaveAs(name) = ev { name } else { savegame::suggest(&scene.flow.info.title) };
             let path = savegame::path_of(&name, scene.session.running());
             match scene.save(&path) {
                 Ok(()) => scene.ui.push_done(tr!("game-saved", name = name.as_str())),

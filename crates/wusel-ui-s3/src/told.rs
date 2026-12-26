@@ -3,10 +3,9 @@
 //! What is on the screen in words, for whoever asks what the buttons do.
 
 use crate::{
-    game::{Action, Game, Words},
+    game::{Action, Game},
     geom::Rect,
     item::{Act, Kind},
-    pages::system,
     ui::Ui,
 };
 
@@ -16,11 +15,6 @@ pub struct Told {
     /// In the interface's own pixels, from the corner of the view.
     pub at: Rect,
     pub name: String,
-}
-
-/// A message or a line of the chat as it is written.
-pub fn text(ui: &Ui, words: &Words) -> String {
-    system::words_of(&ui.look, words).trim().replace('\n', " ")
 }
 
 /// The title of the page that is open and everything with a name, the page first.

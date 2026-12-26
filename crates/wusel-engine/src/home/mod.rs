@@ -1536,6 +1536,8 @@ impl Home {
             // (whoever reads does not need the match behind it)
             let dark = match self.menu.page() {
                 BESIDE => 0,
+                // (a window beside the panel, with the match around it)
+                "saving" | "help" if self.under.part => 0,
                 // (but a question about a match that has ended lets it be seen)
                 page if self.under.part && page != "start" => 255,
                 _ => 120,

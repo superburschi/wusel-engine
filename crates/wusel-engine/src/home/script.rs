@@ -143,13 +143,13 @@ impl Played {
                 let asked = (0..10).find_map(|_| t.frame(FRAME, size).into_iter().find_map(wish)).context("F1 opens no help")?;
                 t.finish(gpu);
                 t.render(gpu, &sheet.view(), size);
-                super::over::help(&t.session, *asked.clone(), super::over::share(asked.area, size))
+                super::over::help(&t.session, *asked.clone(), &t.title, super::over::share(asked.area, size))
             }
             On::Scene(s) => {
                 let [x, y, w, h] = crate::split::layout(s.views.len() + 1, s.beside.as_ref(), size.0, size.1).views[0];
                 s.render(gpu, &sheet.view(), size.0, size.1);
                 let asked = s.scene.ui.asked(s.scene.game(), [0, 0, w, h], crate::panel_size::scale_of((w, h)));
-                super::over::help(&s.scene.session, asked, super::over::share([x, y, w, h], size))
+                super::over::help(&s.scene.session, asked, &s.scene.flow.info.title, super::over::share([x, y, w, h], size))
             }
         };
         if let Goal::Help(help) = &mut goal {
@@ -665,7 +665,10 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 let (parts, house): (Vec<&str>, Vec<&str>) = words.partition(|w| w.contains('/'));
                 let part = parts.first().and_then(|p| p.split_once('/')).and_then(|(n, of)| Some((n.parse::<usize>().ok()?, of.parse().ok()?)));
                 let part = part.and_then(|(n, of)| crate::split::rects(of, size.0, size.1).get(n.wrapping_sub(1)).copied());
-                let part = part.unwrap_or([0, 0, size.0, size.1]);
+                let part = part.unwrap_or_else(|| match &p.on {
+                    On::Scene(s) if what == "help" && s.views.is_empty() && s.beside.is_none() => super::over::area(super::over::beside_panel(&s.scene.ui, size), size),
+                    _ => [0, 0, size.0, size.1],
+                });
                 let asked = h.is_done() || h.below.is_none();
                 if asked {
                     // (over a match the pages begin with this one, too)
@@ -732,6 +735,12 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
             }
             "saves" | "leave" => {
                 let p = played.as_mut().context("no match was played")?;
+                let part = match &p.on {
+                    On::Scene(s) if what == "saves" && s.views.is_empty() && s.beside.is_none() => super::over::beside_panel(&s.scene.ui, size),
+                    _ => super::over::WHOLE,
+                };
+                let part = super::over::area(part, size);
+                let theirs = (part[2], part[3]);
                 if h.is_done() || h.below.is_none() {
                     let (session, title, saved) = match &p.on {
                         On::Table(t) => (&t.session, t.title.clone(), t.saved_at()),
@@ -749,13 +758,13 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     };
                     let under = goal.under(game);
                     let ready = if what == "saves" { Home::prepare_saves(size, under) } else { Home::prepare_settings(size, under) };
-                    h = Home::with(&gpu, format, size, false, ready)?;
+                    h = Home::with(&gpu, format, theirs, false, ready)?;
                     h.open("start");
                     h.menu.world.saving = Some(now);
                     h.over_match(goal, game);
                 }
-                frames(&mut h, size, &mut begun, |_| true)?;
-                frames(&mut h, size, &mut begun, |h| !h.is_drawing())?;
+                frames(&mut h, theirs, &mut begun, |_| true)?;
+                frames(&mut h, theirs, &mut begun, |h| !h.is_drawing())?;
                 h.take_fresh(&gpu, PATIENCE);
                 if let On::Table(t) = &mut p.on {
                     t.finish(&gpu);
@@ -765,7 +774,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                         On::Table(t) => t.render(&gpu, view, (w, x)),
                         On::Scene(s) => s.render(&gpu, view, w, x),
                     }
-                    h.render_in(&gpu, view, [0, 0, w, x]);
+                    h.render_in(&gpu, view, part);
                 })?;
             }
             "report" => {

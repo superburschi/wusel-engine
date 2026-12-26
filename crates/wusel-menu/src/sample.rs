@@ -444,7 +444,10 @@ fn lookup() -> Lookup {
         game: "s4".into(),
         open: "Sawmill".into(),
         seen: SEEN.iter().map(|(name, note)| Sight { name: (*name).into(), note: (*note).into(), pictured: true }).collect(),
+        pointed: false,
         house: None,
+        own_goal: true,
+        map: "The quiet valley".into(),
         goal: vec![("The quiet valley".into(), "Drive the northern settlers out of the valley.\nYour own people must not starve on the way.".into())],
         rules: vec![("carriers".into(), 1), ("settlers".into(), 8000)],
         numbers: vec![(numbers, changes)],
@@ -453,7 +456,6 @@ fn lookup() -> Lookup {
             text: "So many blows a soldier takes.".into(),
             lines: vec![("Swordsman, level 1".into(), "13 blows".into()), ("Bowman, level 1".into(), "17 arrows".into())],
         }],
-        log: (0..30).map(|n| (Some(40 + n * 95), format!("Message {}: the enemy attacks a tower. Hurry up.", n + 1))).collect(),
         manual: true,
     }
 }

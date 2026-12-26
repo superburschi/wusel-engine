@@ -3206,7 +3206,7 @@ fn the_menu_of_an_original_game() {
         _ => Vec::new(),
     };
     // as little as possible, and nothing is further away than two steps
-    let all = ["Tutorial", "Single player", "Multiplayer", "Continue", "Load", "Help", "Options", "Editor", "Report", "Quit"];
+    let all = ["Tutorial", "Single player", "Multiplayer", "Continue", "Load", "Help", "Options", "Editor", "Report a bug", "Intro", "Quit"];
     assert_eq!(names(&d, "main"), all);
     d.click("single");
     let alone = ["Campaigns", "Maps", "Random map", "Who plays here?", "Achievements", "Computer players", "Back"];
@@ -3266,7 +3266,9 @@ fn the_menu_of_an_original_game() {
     let (left, right) = (["book", "controls", "chains"].map(at), ["report", "news", "discord"].map(at));
     assert!(left.windows(2).chain(right.windows(2)).all(|w| w[0].bottom() <= w[1].y), "{left:?} {right:?}");
     assert!(left.iter().zip(&right).all(|(l, r)| l.y == r.y && l.right() < r.x), "{left:?} {right:?}");
-    assert!(["intro", "credits"].map(at).iter().all(|r| r.y >= left[2].bottom()));
+    assert!(at("credits").y >= left[2].bottom());
+    d.menu.open(&mut d.ui, "start");
+    d.wait(0.3);
     d.click("intro");
     assert_eq!(d.asked(|o| *o == Out::Intro(GameId::S4)), 1);
     d.click("saves");
@@ -5581,8 +5583,17 @@ fn asked_for_help(screen: Screen) -> Desk {
 #[test]
 fn everything_one_can_look_up() {
     let mut d = asked_for_help(HD);
-    // the building that was open comes first, then the buttons of the screen
-    assert!(d.row("look:house:SAWMILL").is_some() && d.reads("Sawmiller"), "{:?}", d.texts());
+    // what the match asks for comes first, then the building that was open
+    d.click("look:goal:0");
+    assert!(d.reads("Your own people must not starve on the way."));
+    d.click("look:house:SAWMILL");
+    assert!(d.reads("Sawmiller"), "{:?}", d.texts());
+    d.click("look:rules");
+    assert!(d.menu.shown().item(id("to-options")).is_some(), "{:?}", d.texts());
+    // (the messages have a place of their own in the match, and numbers are only found)
+    assert!(!d.reads("Messages") && !d.reads("Numbers"), "{:?}", d.texts());
+    d.say("part", What::Choose(2));
+    assert!(d.row("look:house:SAWMILL").is_some());
     d.click("look:seen:2");
     assert!(d.reads("Tears the building down."), "{:?}", d.texts());
     d.say("part", What::Choose(1));
@@ -5590,20 +5601,30 @@ fn everything_one_can_look_up() {
     d.say("device", What::Choose(2));
     d.click("look:finger:two");
     assert!(d.reads("The map moves along with them."));
-    d.say("part", What::Choose(2));
-    d.click("look:goal:0");
-    assert!(d.reads("Your own people must not starve on the way."));
-    d.click("look:rule:carriers");
-    assert!(d.reads("In this match"), "{:?}", d.texts());
-    d.say("part", What::Choose(3));
-    d.wait(0.3);
-    assert!(d.row("look:table:0").is_some());
-    d.say("part", What::Choose(4));
-    d.click("look:log:29");
-    assert!(d.reads("Message 30: the enemy attacks a tower. Hurry up."));
     d.say("part", What::Choose(0));
     d.click("manual");
     assert_eq!(d.asked(|o| matches!(o, Out::Manual(_))), 1);
+}
+
+/// A goal comes first where a match has one of its own, and what somebody points at before all else
+/// that is on the screen.
+#[test]
+fn the_help_begins_with_what_they_want_to_know() {
+    let first = |change: fn(&mut wusel_menu::world::Lookup), part: usize| {
+        let mut d = asked_for_help(HD);
+        change(d.menu.world.lookup.as_mut().unwrap());
+        d.say("part", What::Choose((part + 1) % 3));
+        d.say("part", What::Choose(part));
+        d.wait(0.3);
+        let Some(Body::Items(l)) = d.menu.shown().part("list").cloned() else { panic!("no list") };
+        (l.items[0].id, l.items[0].name.to_string(), l.items[0].note.to_string())
+    };
+    let (_, name, note) = first(|_| (), 0);
+    assert_eq!((&*name, &*note), ("Goal of this match", "The quiet valley"));
+    let (row, ..) = first(|l| (l.own_goal, l.house) = (false, None), 0);
+    assert_eq!(row, id("look:book:s4.begin"));
+    assert_eq!(first(|_| (), 2).0, id("look:house:SAWMILL"));
+    assert_eq!(first(|l| l.pointed = true, 2).0, id("look:seen:0"));
 }
 
 #[test]
@@ -5615,6 +5636,9 @@ fn one_search_for_all_help() {
     assert!(d.row("look:key:s4:control-0").is_some() && d.row("look:house:SAWMILL").is_none(), "{:?}", d.texts());
     d.say("search", What::Text("tears down".into()));
     assert!(d.row("look:seen:2").is_some(), "{:?}", d.texts());
+    d.say("search", What::Text("carriers".into()));
+    d.click("look:rule:carriers");
+    assert!(d.reads("In this match"), "{:?}", d.texts());
     d.say("search", What::Text("mushroom farm".into()));
     d.click("look:book:s4.dark");
     assert!(d.reads("Against it"), "{:?}", d.texts());
@@ -5645,8 +5669,8 @@ fn from_the_help_to_other_pages() {
     assert_eq!(d.ui.focused(0).unwrap().id, "key:s4:control-3".into());
     d.say("", What::Back);
     d.wait(0.3);
-    d.say("part", What::Choose(2));
-    d.click("look:rule:settlers");
+    d.say("part", What::Choose(0));
+    d.click("look:rules");
     d.click("to-options");
     assert_eq!(d.menu.page(), "options");
 }
@@ -5655,6 +5679,7 @@ fn from_the_help_to_other_pages() {
 #[test]
 fn help_with_a_controller_and_on_a_phone() {
     let mut d = asked_for_help(HD);
+    d.say("part", What::Choose(2));
     d.push(1, B::Up);
     let (list, n, _) = d.row("look:seen:0").expect("the first button");
     d.ui.focus(0, list, n);
@@ -5665,6 +5690,7 @@ fn help_with_a_controller_and_on_a_phone() {
     d.wait(0.3);
     assert!(d.reads("what they are to become."), "{:?}", d.texts());
     let mut d = asked_for_help(Screen::new(640.0, 360.0).touched(5.0));
+    d.say("part", What::Choose(2));
     d.click("look:seen:2");
     assert!(d.reads("Tears the building down."), "{:?}", d.texts());
 }
@@ -5682,12 +5708,12 @@ fn help_in_the_menu() {
     d.menu.open_help(&mut d.ui);
     d.wait(0.5);
     assert_eq!(d.menu.page(), "help");
-    assert!(d.row("look:seen:0").is_some(), "{:?}", d.texts());
-    for name in ["report", "chains", "book", "credits"] {
+    assert!(d.menu.shown().parts.iter().any(|p| p.slot == "list"), "{:?}", d.texts());
+    for name in ["report", "chains", "credits"] {
         assert!(d.menu.shown().item(id(name)).is_some(), "no {name}");
     }
-    // nothing about a match that is not there
-    assert!(d.reads("On the screen") && !d.reads("Messages") && !d.reads("Numbers"), "{:?}", d.texts());
+    d.say("part", What::Choose(2));
+    assert!(d.row("look:seen:0").is_some(), "{:?}", d.texts());
     d.say("part", What::Choose(1));
     assert!(d.menu.shown().item(id("report")).is_some());
     d.say("search", What::Text("mushroom farm".into()));
@@ -5717,16 +5743,40 @@ fn from_a_report_to_the_help_and_back() {
     assert_eq!((d.asked(|o| *o == Out::AskReport), d.menu.page()), (0, "report"));
 }
 
-/// The report is one press away, whatever is looked up.
+/// The report is one press away, whatever is looked up, and always at the same place.
 #[test]
 fn every_side_of_the_help_leads_to_a_report() {
-    let mut d = asked_for_help(HD);
-    for n in 0..5 {
-        d.say("part", What::Choose(n));
-        assert!(d.reads("Report a problem or an idea"), "tab {n}: {:?}", d.texts());
+    for screen in [HD, Screen::new(640.0, 360.0).touched(5.0)] {
+        let mut d = asked_for_help(screen);
+        let at = d.ui.rect(id("report")).expect("the button");
+        for n in 0..3 {
+            d.say("part", What::Choose(n));
+            d.wait(0.3);
+            assert_eq!(d.ui.rect(id("report")), Some(at), "tab {n}");
+            assert!(d.reads("Report a mistake"), "tab {n}: {:?}", d.texts());
+        }
+        d.say("search", What::Text("saw".into()));
+        d.wait(0.3);
+        assert_eq!(d.ui.rect(id("report")), Some(at));
     }
-    d.say("search", What::Text("saw".into()));
-    assert!(d.reads("Report a problem or an idea"), "{:?}", d.texts());
+}
+
+/// What did not work can be copied, and a report has it in it.
+#[test]
+fn what_did_not_work_goes_into_a_report() {
+    let mut d = desk(sample::full());
+    d.show("options");
+    d.menu.error(&mut d.ui, "the disk is full");
+    d.wait(0.3);
+    assert!(d.reads("the disk is full") && d.reads("Try it once more."), "{:?}", d.texts());
+    d.say("answer:1", What::Press);
+    assert_eq!(d.asked(|o| *o == Out::Copy("the disk is full".into())), 1);
+    assert!(d.reads("the disk is full"), "it is gone");
+    d.say("answer:2", What::Press);
+    assert_eq!(d.asked(|o| *o == Out::AskReport), 1);
+    d.show("report");
+    d.wait(0.3);
+    assert!(d.reads("the disk is full"), "{:?}", d.texts());
 }
 
 // ---- the map several times ----
