@@ -409,7 +409,7 @@ fn newest(page: &Page, room: &Room, theme: &Theme, (bar, part): (&Item, f32), (t
     let whole_name = room.screen.w / SHAPE * LETTERS;
     let with_scene = room.h - 2.0 * PAD.1 - 12.0 - whole_name.max(110.0) - taken;
     let free = if with_scene >= FEW { with_scene } else { most(room) - taken };
-    let points = Points::of(text, (w, free), &Letters::new(theme));
+    let points = Points::of(text, (w, free), &Letters::new(theme).in_the_hand(room.touch));
     let mut kids = vec![head(title).lines(2).centered().wide()];
     if !points.is_empty() {
         kids.push(points.node().width(Len::Units(points.wide)));
