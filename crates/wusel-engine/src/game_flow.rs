@@ -356,6 +356,7 @@ impl Scene {
             }
             ScriptOutput::PressButton(d, c) => {
                 let _ = self.ui.press_control(d, c);
+                self.ui.lesson_turns(d, c);
                 // (only what a hand turns to takes the arrow away)
                 self.ui.script.news.retain(|n| *n != News::Button(0));
             }

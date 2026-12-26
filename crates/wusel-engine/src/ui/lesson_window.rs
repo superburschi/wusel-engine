@@ -11,11 +11,12 @@
 
 use super::edges::WIDTH as PANEL_WIDTH;
 use super::signs::{self, Sign};
-use super::{Ui, UiEvent};
+use super::{Ui, UiEvent, tables};
 use crate::objects::{Sets, SpriteCache};
 use crate::sprite::{Batch, SpriteRef};
 use crate::text::{Align, TextRenderer};
 use std::time::{Duration, Instant};
+use wusel_game::screen::News;
 
 /// Letters: the head, the task, the explanation, a button.
 const HEAD: u8 = 11;
@@ -171,6 +172,8 @@ pub struct LessonWindow {
     deaf: Option<Instant>,
     /// This task has had a place. Once it has none any more a house is being built there.
     placed: bool,
+    /// The buttons that open the page of the panel the script speaks of.
+    pages: Vec<(i32, i32)>,
     /// The arrow in the panel, and the place, in the size and the direction they were drawn in.
     signs: std::collections::HashMap<(Mark, u32), SpriteRef>,
 }
@@ -312,6 +315,7 @@ impl Ui {
                     return Some(UiEvent::TutorialReset);
                 }
                 self.lesson.shown = Some(Instant::now());
+                self.lesson_page();
                 if let Some(p) = self.script.world_cursor {
                     return Some(UiEvent::GoTo(p));
                 }
@@ -319,6 +323,38 @@ impl Ui {
             Press::Away(way) => return Some(UiEvent::Lesson(way)),
         }
         Some(UiEvent::Clicked)
+    }
+
+    /// Which page a button of the panel's second row opens.
+    fn page_behind(&self, (dialog, control): (i32, i32)) -> Option<usize> {
+        let k = self.container(dialog as usize)?.controls.iter().find(|k| i32::from(k.id) == control)?;
+        let name = self.tname(k.tooltip);
+        tables::SUB_TABS.iter().find(|t| t.0 == name).map(|t| t.1)
+    }
+
+    /// The script turns to a page of the panel.
+    pub(crate) fn lesson_turns(&mut self, dialog: i32, control: i32) {
+        let button = (dialog, control);
+        if dialog == 0 {
+            self.lesson.pages = vec![button];
+        } else if self.page_behind(button).is_some() {
+            self.lesson.pages.truncate(1);
+            self.lesson.pages.push(button);
+        }
+    }
+
+    /// Back to that page if there is an arrow in it: a tap on the new house, for example, has another
+    /// one in its place.
+    fn lesson_page(&mut self) {
+        let page = self.lesson.pages.last().and_then(|b| self.page_behind(*b));
+        if self.script.marker.is_none() || page.is_none_or(|p| self.is_open(p)) {
+            return;
+        }
+        for (dialog, control) in self.lesson.pages.clone() {
+            let _ = self.press_control(dialog, control);
+        }
+        // (as when the script does it: the arrow stays)
+        self.script.news.retain(|n| *n != News::Button(0));
     }
 
     /// The pointer moves: whoever has hold of the window pulls it along.
