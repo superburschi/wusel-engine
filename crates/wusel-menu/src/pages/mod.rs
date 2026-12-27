@@ -140,8 +140,10 @@ pub struct List {
     /// `s2`; empty: all games.
     pub game: String,
     pub text: String,
-    /// Name of a row, such as `save:12`. Empty or gone: the first.
+    /// Name of a row, such as `save:12`. Empty or gone: `at_first`.
     pub chosen: String,
+    /// What is chosen until somebody chooses. Empty or gone: the first.
+    pub at_first: String,
     /// The row somebody is at now; empty: they are somewhere else.
     pub seen: String,
 }
@@ -246,7 +248,7 @@ impl Menu {
 
     /// Number of what is chosen.
     pub(crate) fn chosen_at(&self, items: &Items, l: &List) -> Option<usize> {
-        self.position(items, &l.chosen).or((!items.items.is_empty()).then_some(0))
+        self.position(items, &l.chosen).or_else(|| self.position(items, &l.at_first)).or((!items.items.is_empty()).then_some(0))
     }
 
     /// Name of what is chosen.

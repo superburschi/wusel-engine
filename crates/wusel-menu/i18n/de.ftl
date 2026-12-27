@@ -1643,6 +1643,7 @@ page-help-keys = Steuerung
 page-help-set-keys = Steuerung ändern
 page-help-set-options = Alle Optionen
 page-help-goal = Ziel dieser Partie
+page-help-about = Worum es geht
 page-help-changed = Geänderte Zahlen
 page-help-now = In dieser Partie
 page-help-original = im Original { $value }

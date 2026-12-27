@@ -48,6 +48,8 @@ pub struct Head {
     pub land: Option<Land>,
     pub single_player: bool,
     pub coop: bool,
+    /// See [`crate::MapEntry::asks`].
+    pub asks: bool,
     /// The add-on it cannot be played without: `s3:amazons`, `s4:add-on`,
     /// `s4:new-world`.
     pub needs: Option<String>,
@@ -252,6 +254,8 @@ fn wl_head(path: &Path) -> Result<Head, String> {
         land,
         single_player: info.players.len() == 1,
         coop: false,
+        // (nearly all of them tell a story, and how a match is won is chosen before it)
+        asks: false,
         needs: info.addons.first().map(|a| format!("wl:{}", a.name)),
     })
 }
@@ -381,7 +385,7 @@ fn s3_head(path: &Path) -> Result<Head, String> {
             return None;
         }
         let copy = match kind {
-            part::MAP_INFO | part::PLAYERS => len.min(SMALL_PART),
+            part::MAP_INFO | part::PLAYERS | part::WIN_CONDITIONS | part::QUEST_TEXT => len.min(SMALL_PART),
             // begins with the size
             part::AREA => len.min(4),
             _ => 0,
@@ -397,9 +401,12 @@ fn s3_head(path: &Path) -> Result<Head, String> {
     if size == 0 || size as usize > MAX_CELLS.isqrt() {
         return Err(format!("impossible size {size}"));
     }
+    let wins = map.win_conditions().ok().flatten();
+    let told = map.quest_text().is_some_and(|t| !t.trim().is_empty());
     Ok(Head {
         width: size,
         height: size,
+        asks: told || wins.is_some_and(|w| w.asks()),
         players: info.player_count.min(255) as u8,
         single_player: info.single_player || info.player_count == 1,
         needs: (map.version == s3::MapVersion::Amazons).then(|| "s3:amazons".into()),
@@ -450,6 +457,7 @@ fn key_head(path: &Path) -> Result<Head, String> {
 
 fn s4_head(path: &Path) -> Result<Head, String> {
     use s4::kind;
+    let mut has_script = false;
     let mut small = excerpt(path, 24, |h, out| {
         let plain = AraCrypt::decrypt_map(h);
         let kind = u16::from_le_bytes([plain[0], plain[1]]) as u32;
@@ -458,6 +466,8 @@ fn s4_head(path: &Path) -> Result<Head, String> {
         if kind == 0 {
             return None;
         }
+        // (without one there is a single byte)
+        has_script |= kind == kind::SCRIPT && len > 1;
         let words = matches!(kind, kind::QUEST_TEXT | kind::QUEST_TEXT_ABROAD);
         let wanted = words || matches!(kind, kind::GENERAL | kind::PLAYERS | kind::TEAMS) && subtype == 0;
         let copy = if wanted && len <= SMALL_PART { len } else { 0 };
@@ -489,6 +499,7 @@ fn s4_head(path: &Path) -> Result<Head, String> {
         players: players.min(255) as u8,
         single_player: players <= 1 || g.game_type == 1 && (1..players).all(computer),
         coop: g.game_type & 2 != 0,
+        asks: has_script || words.iter().any(|w| !w.is_empty()),
         titles,
         needs: if g.flags & 0x200 != 0 {
             Some("s4:new-world".into())

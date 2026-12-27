@@ -288,6 +288,7 @@ fn map(n: usize) -> MapEntry {
         land: (n % 4 > 0).then_some(Land::ALL[n % 6]),
         single_player: n % 7 == 4,
         coop: n % 19 == 0,
+        asks: n % 14 == 0,
         needs: (n % 53 == 52).then(|| "the add-on “Amazons”".into()),
         own: n % 11 == 0,
     }

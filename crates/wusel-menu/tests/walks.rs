@@ -2815,6 +2815,43 @@ fn a_long_choice_opens_a_list() {
     assert!(seen > 0);
 }
 
+/// The list of maps begins with the one played last, otherwise with a small one for two that is won
+/// as usual; whoever searches is at the first that is found.
+#[test]
+fn a_map_that_fits_is_chosen_first() {
+    let chosen = |d: &Desk| match d.menu.shown().part("list") {
+        Some(Body::Items(l)) => (l.chosen, l.items[l.chosen.expect("a map")].id),
+        _ => panic!("no list"),
+    };
+    let row = |m: &wusel_catalog::MapEntry| id(&format!("map:{}", m.path().unwrap().display()));
+    let mut w = sample::many();
+    w.last_map = None;
+    let maps = w.maps.clone();
+    let mut d = desk(w);
+    d.show("maps");
+    d.wait(0.5);
+    let (at, first) = chosen(&d);
+    let m = maps.iter().find(|m| row(m) == first).expect("a map").clone();
+    assert!(m.players == 2 && !m.asks && !m.single_player && !m.own && m.needs.is_none(), "{m:?}");
+    let like = |o: &&wusel_catalog::MapEntry| o.game == m.game && o.players == 2 && !o.asks && !o.single_player && !o.own && o.needs.is_none();
+    assert!(maps.iter().filter(like).all(|o| o.extent() >= m.extent()));
+    assert!(at.is_some_and(|n| n > 0), "not the first of the alphabet");
+    assert!(d.at(first).is_some(), "and it can be seen");
+    // their own choice counts, whatever comes in meanwhile
+    let other = maps.iter().find(|o| o.players == 4 && o.needs.is_none()).unwrap().clone();
+    d.say(&format!("map:{}", other.path().unwrap().display()), What::Press);
+    d.menu.refresh(&mut d.ui);
+    assert_eq!(chosen(&d).1, row(&other));
+    // the last one played
+    let mut w = sample::many();
+    w.last_map = other.path().map(Into::into);
+    let mut d = desk(w);
+    d.show("maps");
+    assert_eq!(chosen(&d).1, row(&other));
+    d.say("search", What::Text("valley".into()));
+    assert_eq!(chosen(&d).0, Some(0));
+}
+
 /// The columns of the maps say what they are, and sort the list.
 #[test]
 fn the_heads_of_the_maps_sort_them() {
@@ -6085,6 +6122,28 @@ fn the_help_begins_with_what_they_want_to_know() {
     d.say("part", What::Choose(2));
     d.wait(0.3);
     assert!(d.menu.shown().part("list").is_some() && d.menu.shown().part("story").is_none(), "{:?}", d.texts());
+}
+
+/// What a map says of itself is the first thing, by its own name where the match has another goal.
+#[test]
+fn the_help_begins_with_the_words_of_the_map() {
+    let rows = |goal: &[(&str, &str)]| {
+        let mut d = asked_for_help(HD);
+        let l = d.menu.world.lookup.as_mut().unwrap();
+        l.goal = goal.iter().map(|(title, text)| (title.to_string(), text.to_string())).collect();
+        d.say("part", What::Choose(1));
+        d.say("part", What::Choose(0));
+        d.wait(0.3);
+        let Some(Body::Items(l)) = d.menu.shown().part("list").cloned() else { panic!("no list") };
+        let names = l.items[..goal.len()].iter().map(|i| i.name.to_string()).collect::<Vec<_>>();
+        d.click("look:goal:0");
+        assert!(d.reads(goal[0].1), "{:?}", d.texts());
+        names
+    };
+    let map = ("The quiet valley", "Collect 150 gold.");
+    assert_eq!(rows(&[map]), ["Goal of this match"]);
+    assert_eq!(rows(&[map, ("", "The last team left wins.")]), ["What it is about", "Goal of this match"]);
+    assert_eq!(rows(&[("Collectors", "Who has the most wins."), map]), ["Collectors", "What it is about"]);
 }
 
 /// The button for a building tells what the building is good for, too: the building's own words only

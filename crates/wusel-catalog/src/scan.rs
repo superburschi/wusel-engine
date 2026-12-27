@@ -173,7 +173,7 @@ impl Drop for MapList {
 
 const CACHE_FILE: &str = "maps.json";
 /// Raise this when the same file would give other results.
-const CACHE_VERSION: u32 = 2;
+const CACHE_VERSION: u32 = 3;
 
 #[derive(Default, Serialize, Deserialize)]
 struct Cache {
@@ -206,6 +206,8 @@ struct Known {
     single_player: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     coop: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    asks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     needs: Option<String>,
     /// Why it cannot be read.
@@ -428,6 +430,7 @@ fn read(f: &File, formats: &[Format]) -> Option<Known> {
         land: head.land,
         single_player: head.single_player,
         coop: head.coop,
+        asks: head.asks,
         needs: head.needs,
         broken,
     })
@@ -462,6 +465,7 @@ fn entry(f: &File, k: &Known, formats: &[Format], names: &HashMap<String, String
         land: k.land,
         single_player: k.single_player,
         coop: k.coop,
+        asks: k.asks,
         needs: k.needs.clone(),
         own: f.own,
     })

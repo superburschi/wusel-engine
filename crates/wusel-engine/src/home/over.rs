@@ -267,8 +267,9 @@ pub(crate) fn chains(m: &Match, player: u8, house: Option<String>, part: Share, 
     Goal::Chains { all: super::chains::of_match(m, player).into(), house, part, beside }
 }
 
-/// All help for whoever asked, in this part of the window. `map`: what it is called, or the mission.
-pub(crate) fn help(session: &Session, asked: Asked, map: &str, part: Share) -> Goal {
+/// All help for whoever asked, in this part of the window. `map`: what it is called, or the mission;
+/// `words`: what it says of itself, if the view has not told that.
+pub(crate) fn help(session: &Session, asked: Asked, map: &str, words: &str, part: Share) -> Goal {
     let (left, top) = (asked.area[0] as f32, asked.area[1] as f32);
     Goal::Help(Box::new(Help {
         all: super::chains::of_match(session.running(), asked.player.unwrap_or(0)),
@@ -276,7 +277,7 @@ pub(crate) fn help(session: &Session, asked: Asked, map: &str, part: Share) -> G
         seen: asked.seen.iter().map(|s| [s.at[0] - left, s.at[1] - top, s.at[2], s.at[3]]).collect(),
         pictures: Vec::new(),
         window: None,
-        question: Some(Question::of(session, asked, map)),
+        question: Some(Question::of(session, asked, map, words)),
     }))
 }
 

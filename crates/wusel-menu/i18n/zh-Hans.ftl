@@ -1629,6 +1629,7 @@ page-help-keys = 操作
 page-help-set-keys = 更改操作
 page-help-set-options = 全部选项
 page-help-goal = 本局目标
+page-help-about = 本局简介
 page-help-changed = 已更改的数值
 page-help-now = 本局
 page-help-original = 原版为 { $value }

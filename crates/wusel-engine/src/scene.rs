@@ -1586,7 +1586,7 @@ impl Scene {
         let known = || self.session.player_names().remove(&player);
         let name = self.name.clone().or_else(known).unwrap_or_else(|| crate::platform::own_name());
         let name = self.session.running().known_as(player, &name);
-        crate::savegame::Desk { map: self.flow.info.title.clone(), people: vec![(player, name)], again: self.session.is_again(), curves: self.ui.kept_history(), ..Default::default() }
+        crate::savegame::Desk { map: self.flow.info.title.clone(), words: crate::map_words::kept(self.map_words()), people: vec![(player, name)], again: self.session.is_again(), curves: self.ui.kept_history(), ..Default::default() }
     }
 
     /// Write a savegame of a match that is played alone.

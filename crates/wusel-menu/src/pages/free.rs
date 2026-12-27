@@ -16,9 +16,10 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ops::RangeInclusive,
     path::{Path, PathBuf},
 };
-use wusel_catalog::What as Map;
+use wusel_catalog::{MapEntry, What as Map};
 use wusel_input::{action::Action, device::{KEYBOARD, MOUSE, TOUCH}, seat::SeatEvent};
 use wusel_mapkeys::MapKey;
 use wusel_match::{
@@ -769,16 +770,19 @@ impl Menu {
     }
 
     /// A small map with places for everybody at this screen: one of the game itself, if it has
-    /// any. (Among those people make are some where nothing can be built.)
+    /// any (among those people make are some where nothing can be built), and one that is won by
+    /// defeating everybody.
     fn map_for_all(&self) -> Option<PathBuf> {
         let people = self.world.people.len() as u8;
-        let places = people.max(2)..=people.max(4);
-        let fits = |g: GameId, m: &&wusel_catalog::MapEntry| {
-            m.game == g && !m.single_player && places.contains(&m.players) && m.needs.is_none() && matches!(m.what, Map::File(_))
-        };
-        let maps = &self.world.maps;
-        let of = |g: &GameId| maps.iter().filter(|m| fits(*g, m)).min_by_key(|m| (m.own, m.extent(), &m.source));
-        self.own_first([GameId::S4, GameId::S3, GameId::S2, GameId::Wl, GameId::S1]).iter().find_map(of)?.path().map(PathBuf::from)
+        self.usual_map(self.world.maps.iter(), people.max(2)..=people.max(4))?.path().map(PathBuf::from)
+    }
+
+    /// The one of these maps a new player gets along with best.
+    pub(crate) fn usual_map<'a>(&self, maps: impl Iterator<Item = &'a MapEntry>, places: RangeInclusive<u8>) -> Option<&'a MapEntry> {
+        let fits = |m: &&MapEntry| !m.single_player && places.contains(&m.players) && m.needs.is_none() && matches!(m.what, Map::File(_));
+        let games = self.own_first([GameId::S4, GameId::S3, GameId::S2, GameId::Wl, GameId::S1]);
+        let game = |m: &MapEntry| games.iter().position(|g| *g == m.game);
+        maps.filter(fits).filter_map(|m| Some(((game(m)?, m.asks, m.own, m.extent(), &m.source), m))).min_by_key(|m| m.0).map(|m| m.1)
     }
 
     /// The map that was asked for is there: a setup made with

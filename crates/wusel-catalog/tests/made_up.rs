@@ -177,6 +177,10 @@ fn heads_of_all_formats() {
     let m = by_name(&list, "new");
     assert_eq!((m.players, m.needs.as_deref(), m.land), (4, Some("s4:new-world"), Some(Land::Winter)));
 
+    // (those of Settlers IV here have a text, the others nothing of their own)
+    let asks: Vec<_> = ["Cold Island", "amazons", "old one", "alone", "together", "new"].map(|n| by_name(&list, n).asks).into();
+    assert_eq!(asks, [false, false, false, true, true, true]);
+
     let d = describe(by_name(&list, "alone"), None, Language::French).unwrap();
     assert_eq!((d.title.as_str(), d.tips.as_str()), ("The title", "A tip"));
     assert_eq!(d.text, "A line\n\nThe text\nwith two lines");

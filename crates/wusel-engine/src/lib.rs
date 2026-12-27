@@ -53,6 +53,7 @@ pub mod mil_view;
 pub mod minimap;
 pub mod lan;
 mod lesson;
+mod map_words;
 pub mod memory;
 pub mod online;
 pub mod platform;
@@ -2802,7 +2803,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&t.session, *asked, &t.title, part);
+            let goal = home::over::help(&t.session, *asked, &t.title, &t.words, part);
             return home::over::open(r, goal);
         }
         table::Out::Order(..) | table::Out::Say(_) | table::Out::Tell(..) | table::Out::Pause(_) | table::Out::Speed(_) | table::Out::Skip(_) => return,
@@ -2907,7 +2908,7 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&sc.session, *asked, &sc.flow.info.title, part);
+            let goal = home::over::help(&sc.session, *asked, &sc.flow.info.title, sc.map_words(), part);
             if !home::over::ask(r, goal) {
                 return;
             }
@@ -4132,7 +4133,8 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
         ui::UiEvent::Help => {
             let Some(sc) = r.scene.as_ref() else { return false };
             let asked = sc.ui.asked(sc.game(), [0, 0, r.config.width, r.config.height], r.scale);
-            let goal = home::over::help(&sc.session, asked, &sc.flow.info.title, r.part);
+            // (what the map says is in the briefing, and that in what the view has told)
+            let goal = home::over::help(&sc.session, asked, &sc.flow.info.title, "", r.part);
             home::over::open(r, goal);
         }
         ui::UiEvent::LoadSave(p) => load_into(r, &p),

@@ -552,6 +552,9 @@ impl Menu {
         self.lists.borrow_mut().clear();
         self.mend_lists();
         self.first_map();
+        if self.page() == "maps" {
+            self.maps_came();
+        }
         self.show(ui);
     }
 

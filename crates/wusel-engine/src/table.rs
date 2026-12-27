@@ -449,6 +449,8 @@ pub struct Play {
     banner: Option<String>,
     /// Name of the map, for the replay and savegames.
     pub(crate) title: String,
+    /// What that says of itself, for the help and for savegames; nothing in campaigns.
+    pub(crate) words: String,
     /// The minute, and the number of savegames, for which the table has a name for a new one.
     named: Option<(u64, u32)>,
     /// Campaign and mission, for savegames.
@@ -555,7 +557,7 @@ impl Play {
             saved_at: session.running().seconds(),
             listened: None,
             resyncs: session.resyncs(),
-            banner: None, title, named: None, mission: None, replay, autosave,
+            banner: None, title, words: String::new(), named: None, mission: None, replay, autosave,
             mode: None,
             options,
             playback: None,
@@ -638,7 +640,7 @@ impl Play {
     fn remember(&mut self) {
         let desk = self.session.take_desk();
         if !desk.map.is_empty() {
-            (self.title, self.named) = (desk.map.clone(), None);
+            (self.title, self.words, self.named) = (desk.map.clone(), desk.words.clone(), None);
         }
         if let Some(kept) = &mut self.kept {
             *kept = Kept { memory: desk.memory.clone(), at: None };
@@ -649,7 +651,7 @@ impl Play {
     fn desk(&mut self) -> Desk {
         let m = self.session.running();
         let people = self.seats.iter().filter_map(|s| Some((s.player?, m.known_as(s.player?, &s.name)))).collect();
-        Desk { map: self.title.clone(), people, memory: self.memory(), mission: self.mission.clone(), again: self.session.is_again(), curves: Vec::new() }
+        Desk { map: self.title.clone(), words: crate::map_words::kept(&self.words), people, memory: self.memory(), mission: self.mission.clone(), again: self.session.is_again(), curves: Vec::new() }
     }
 
     /// Write a savegame. That of a network game can be hosted again by
