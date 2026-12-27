@@ -21,7 +21,6 @@ use wusel_formats_hd::{folder::{HdFolder, Size}, pak::Pak};
 use wusel_input::{action::Action, draw::Image};
 use wusel_menu::usual;
 use wusel_ui::{
-    geom::Dir,
     node::*,
     page::*,
     party,
@@ -573,12 +572,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Option<Node> {
         let (w, h) = ((room.finger / z).max(47.0 * k), 69.0 * k);
         let mut stone = |of: Id, name: &str, at: f32, does: &dyn Fn(Node) -> Node| {
             let stone = picture(id(name), 43.0 * k * z, 65.0 * k * z).stages(&format!("{name}-lit"), "", &format!("{name}-off"));
-            let mut n = press(of, stack(vec![stone.anchor(0.5, 0.5)]).fill()).look("stone").hint_over();
-            // (the button for all else stands alone beside a list of sliders, which keep left and right for
-            // themselves: only from here somebody with a controller gets to it)
-            if &*page.kind == "duel" {
-                n = n.way(Dir::Up, wusel_menu::behind("*"));
-            }
+            let n = press(of, stack(vec![stone.anchor(0.5, 0.5)]).fill()).look("stone").hint_over();
             b.put(does(n), left + at * k - w / 2.0, top + 58.5 * k - h / 2.0, w, h);
         };
         if let Some(word) = &page.back {
