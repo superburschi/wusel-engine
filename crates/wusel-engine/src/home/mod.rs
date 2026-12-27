@@ -1000,6 +1000,7 @@ impl Home {
             self.touched = self.clock;
             self.menu.event(&mut self.ui, &e);
         }
+        self.menu.follow_hand(&mut self.ui);
         for (seat, heard) in self.ui.take_heard() {
             self.heard(seat, heard);
         }

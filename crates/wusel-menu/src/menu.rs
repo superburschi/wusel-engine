@@ -31,6 +31,7 @@ use wusel_ui::{
 /// for e in ui.run(input, now) {
 ///     menu.event(ui, &e);
 /// }
+/// menu.follow_hand(ui);
 /// for o in menu.take() {
 ///     // start a match, load a game, open a web page …
 /// }
@@ -57,6 +58,8 @@ pub struct Menu {
     pictures: RefCell<HashMap<Pic, Picture>>,
     /// Of these nothing can be made.
     lacking: HashSet<Pic>,
+    /// Whoever is here has a controller in the hand ([`Ui::shows_pad`]).
+    pub(crate) with_pad: bool,
     /// Long lists, until something other than the focus changes.
     pub(crate) lists: RefCell<HashMap<&'static str, Items>>,
     /// Grows with every new language: what was written in another one is out of date.
@@ -259,6 +262,7 @@ impl Menu {
             names: RefCell::default(),
             pictures: RefCell::default(),
             lacking: HashSet::new(),
+            with_pad: false,
             lists: RefCell::default(),
             said: 1,
             shelf: RefCell::default(),
@@ -550,6 +554,7 @@ impl Menu {
             return;
         }
         self.choose_bases();
+        self.with_pad = ui.shows_pad();
         ui.set_colors(self.colors());
         ui.set_comma(words::has_comma(self.world.language));
         ui.set(kind, self.build(kind));
@@ -942,6 +947,14 @@ impl Menu {
                 }
                 self.on_page(ui, e, name, owner.unwrap_or(e.seat));
             }
+        }
+    }
+
+    /// Somebody put the controller down and took the keys, or the other way round: the help names
+    /// keys only for whoever has them. Once a frame, after the events: this change alone is none.
+    pub fn follow_hand(&mut self, ui: &mut Ui) {
+        if self.with_pad != ui.shows_pad() && self.page() == "help" {
+            self.show(ui);
         }
     }
 

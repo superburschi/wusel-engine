@@ -192,6 +192,7 @@ impl Desk {
         for e in events.iter().filter(|_| !self.quiet) {
             self.menu.event(&mut self.ui, e);
         }
+        self.menu.follow_hand(&mut self.ui);
         self.client.serve(&mut self.menu, &mut self.ui);
         self.ui.set_screen(wusel_menu::first::screen(self.menu.page(), self.screen));
         for pic in self.ui.take_wanted() {
