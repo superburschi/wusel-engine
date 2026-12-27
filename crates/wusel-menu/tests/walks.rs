@@ -5952,6 +5952,48 @@ fn modes_of_a_match() {
     assert_eq!(started(&d).map(|s| s.modes.len()), Some(1));
 }
 
+/// What a script lets people write, and where its own player sits.
+#[test]
+fn a_mode_with_words_and_a_seat() {
+    let text = "mode{ name = \"Guests\", seat = { bandits = { en = \"Bandits\", de = \"Räuber\" } }, settings = {
+        greeting = { default = \"Hello\", text = \"Greeting\" }, gold = { default = 2000, from = 100, to = 90000, text = \"Gold\" } } }";
+    let mode = wusel_match::modes::Mode::read(wusel_match::script::state::Kind::Mode, "guests", text).unwrap();
+    let mut d = desk(sample::full());
+    d.menu.world.modes = vec![wusel_match::modes::Found { id: "guests".into(), is_own: false, mode: Ok(mode) }];
+    d.show("maps");
+    // (one with a place for somebody else, too)
+    let m = d.menu.world.maps.iter().find(|m| m.players >= 4 && !m.single_player && m.needs.is_none()).unwrap();
+    let path = format!("map:{}", m.path().unwrap().display());
+    d.say(&path, What::Press);
+    d.say(&path, What::Press);
+    assert_eq!(d.menu.page(), "free");
+    d.wait(0.5);
+    d.click("more-rules");
+    d.click("modes");
+    d.click("take");
+    let value = |d: &Desk, key: &str| setup(d).modes[0].value(key).unwrap();
+    d.say("set:greeting", What::Text("Welcome".into()));
+    assert_eq!(value(&d, "greeting"), OfMode::Text("Welcome".into()));
+    for (typed, there) in [("7", 2000), ("no", 2000), ("70000", 70000), ("7000000", 70000)] {
+        d.say("set:gold", What::Text(typed.into()));
+        assert_eq!(value(&d, "gold"), OfMode::Number(there), "{typed}");
+    }
+    d.click("done");
+
+    let seat = |d: &Desk| (1..=setup(d).places.len() as u8).find(|n| setup(d).seat_of(*n) == Some("bandits")).unwrap();
+    let mine = |d: &Desk| setup(d).person(0, 0).unwrap().place;
+    let (old, me) = (seat(&d), mine(&d).unwrap());
+    // the player of the script to where somebody else is
+    let to = (1..=setup(&d).places.len() as u8).find(|n| ![old, me].contains(n)).unwrap();
+    let there = setup(&d).place(to).unwrap().computer.clone();
+    d.click(&format!("who:{to}"));
+    d.wait(0.4);
+    d.say_on("seat", "seat:bandits", What::Press);
+    assert_eq!((seat(&d), &setup(&d).place(old).unwrap().computer), (to, &there));
+    d.say_on("seat", "sit", What::Press);
+    assert_eq!((seat(&d), mine(&d)), (me, Some(to)), "they have changed places");
+}
+
 #[test]
 fn guests_read_the_modes() {
     let mut d = desk(sample::room_world());

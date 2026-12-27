@@ -818,6 +818,8 @@ fn other_match(args: &Args) -> Result<Option<(session::Session, u32)>> {
     }
     let me = setup.players().first().copied().unwrap_or(1);
     setup.options = options::rules(&[setup.rules()]);
+    setup.language = tr::language();
+    setup.clock = dates::on_the_wall();
     setup.look_beside(game, &args.map).map_err(text)?;
     invite_computers(&mut setup);
     let mut game = setup.begin(&map, Some(&args.map), &Default::default(), seed).map_err(text)?;
@@ -911,6 +913,8 @@ pub fn launch_game(
     let is_free = !is_mission && !setup.tutorial && matches!(l.mode, None | Some(1));
     let tweaks = options::tweaks();
     setup.united = tweaks.united_scripts;
+    setup.began.language = tr::language();
+    setup.began.clock = dates::on_the_wall();
     let mut game = wusel_game::game::Game::from_map_with(&map, rules, setup)?;
     game.tweaks = tweaks;
     if is_mission {

@@ -500,6 +500,7 @@ page-ai-level-very-hard = very hard
 page-ai-level-classic = as before
 page-ai-as-original = As in the original
 page-ai-s4-text = Plans ahead and keeps going. The hard one begins with 24 goods, 5 people and 5 soldiers more than the normal one. With “Better computer players” off it plays as in the original.
+page-ai-script-text = Belongs to a mode of the match: its script decides what happens there.
 page-ai-s4-classic-text = Plays as the computer did in the original game, habits and faults included: it may get stuck.
 page-ai-monosettlers-text = Plays every tribe in its own way: Legion with the Romans, Hothead with the Egyptians, Unyielding with the Asians and Skirmisher with the Amazons. Weaker than JSettlers on the same level.
 page-ai-hothead-text = Made for the Egyptians. Has soldiers early, attacks with everybody as soon as it is a little stronger, and steals. Weaker than JSettlers on the same level.

@@ -16,6 +16,12 @@ impl Game {
     /// Finds the owners around a building position again. `exempt`: a building that is out
     /// of the world during this resolution (captured building).
     pub fn territory_update(&mut self, at: Pos, exempt: Id) {
+        self.claims_around(at, exempt, 0);
+    }
+
+    /// The same when `taker` has just got the building there from somebody else: to them an axis
+    /// that a script lets nobody build over is none.
+    pub(crate) fn claims_around(&mut self, at: Pos, exempt: Id, taker: u8) {
         let (mw, mh) = (self.world.w, self.world.h);
         let (x0, y0) = ((at.x - 50).max(1), (at.y - 50).max(1));
         let (x1, y1) = ((at.x + 50).min(mw - 2), (at.y + 50).min(mh - 2));
@@ -101,6 +107,7 @@ impl Game {
             if old != b
                 && (old == 0 || inf[a * n + (old as usize).min(n - 1)] == 0)
                 && !(self.peace() && (self.enemies(old, b) || self.beyond_axis(b, c)))
+                && (b == taker || !self.walled(b, c))
             {
                 if self.world.flags[i] & flag::BUILDING != 0 && old != 0 {
                     burn.push(c);
