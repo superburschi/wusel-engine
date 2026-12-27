@@ -80,7 +80,6 @@ mod simple;
 pub mod outside;
 mod records;
 pub mod remembered;
-mod repeat;
 pub mod rooms;
 pub mod objects;
 pub mod pace;
@@ -1006,8 +1005,6 @@ pub struct Running {
     pub surface: Option<wgpu::Surface<'static>>,
     /// The last picture taken from it was not shown (yet), see [`next_frame`].
     unshown: bool,
-    /// The last picture comes again where nothing moves.
-    repeat: repeat::Repeat,
     filter: eyes::Filter,
     started: interface::Begun,
     pub config: wgpu::SurfaceConfiguration,
@@ -1332,7 +1329,6 @@ impl App {
             growing: (maximized && !self.args.fullscreen).into(),
             surface: Some(surface),
             unshown: false,
-            repeat: repeat::Repeat::new(std::time::Instant::now()),
             filter: Default::default(),
             started,
             config,
@@ -2000,7 +1996,6 @@ impl ApplicationHandler for App {
         r.touch.pass();
         let now = std::time::Instant::now();
         let mut sleep = std::time::Duration::from_millis(50);
-        show_again(r, now);
         if r.leaving.is_some() {
             home::leave::idle(r, el);
             sync_ime(r);
@@ -2713,15 +2708,6 @@ fn show(r: &mut Running, frame: eyes::Frame) {
     filming::shown();
     simple::shown();
     r.unshown = false;
-    r.repeat.shown(std::time::Instant::now());
-}
-
-/// See [`repeat`]. (Not for a window that nobody sees: there a picture may wait for it.)
-fn show_again(r: &mut Running, now: std::time::Instant) {
-    let seen = r.surface.is_some() && !r.unseen && !platform::get().hidden(r) && r.window.is_minimized() != Some(true);
-    if seen && r.repeat.is_due(now) {
-        r.window.request_redraw();
-    }
 }
 
 /// An event of the window while a match of another game runs.
