@@ -117,7 +117,8 @@ Check "which somebody has decided" ((Icon).desktop_decided)
 # (as an older setup has left it: nobody was asked)
 function Undecided { $is = Icon; $is.PSObject.Properties.Remove("desktop_decided"); [IO.File]::WriteAllText("$folder\installed.json", ($is | ConvertTo-Json)) }
 New-Item -ItemType Directory -Force $data | Out-Null
-[IO.File]::WriteAllText("$data\settings.cfg", "first_launch_done = 1`n")
+# (told_one: they know that there is one program now, which is said before anything is asked)
+[IO.File]::WriteAllText("$data\settings.cfg", "first_launch_done = 1`ntold_one = 1`n")
 Undecided
 Check "installs over it, and nobody has decided" ((Run $Setup "--silent") -eq 0 -and -not (Icon).desktop_decided -and -not (Test-Path $links[1]))
 Check "asks about the icon: no" ((Run $program "--size 1280x800" "open start; wait 3; shot $Pictures\icon.png; press answer:0; wait 1") -eq 0 -and (Icon).desktop_decided -and -not (Test-Path $links[1]))
