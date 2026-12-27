@@ -796,6 +796,8 @@
  "Settlers IV: normal and hard computer players begin with a finished large tower and a man in it; missions, the easy and the classic one stay as they are": "《工人物语4》：普通和困难级别的电脑玩家开局时有一座建好并有人驻守的大塔楼；任务、简单级别和经典电脑玩家保持不变",
  "Settlers IV: computer players build a second barracks for a bigger town or when weapons wait before a full one, hard ones a third": "《工人物语4》：城镇变大或武器在已满的兵营外等候时，电脑玩家会建造第二座兵营，困难级别还会建造第三座",
  "Settlers IV: going back to the moment at which a savegame was loaded no longer crashes the game": "《工人物语4》：回到载入存档的那一刻，游戏不再崩溃",
+ "\"Which game?\" shows the emblems of all games together instead of one after the other": "“选择哪个游戏？”会同时显示所有游戏的标志，而不是一个接一个出现",
+ "At the first start the menu of your game opens in its own look at once": "首次启动时，游戏菜单会直接以它自己的外观打开",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

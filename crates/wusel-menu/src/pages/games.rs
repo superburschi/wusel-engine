@@ -109,6 +109,13 @@ fn alone(g: GameId, tidy: bool) -> Entries {
     }
 }
 
+/// The first menu is chosen and waits for its look.
+pub struct Dressing {
+    /// Its game is the only one: nobody was asked.
+    by_itself: bool,
+    told: bool,
+}
+
 impl Menu {
     /// The first questions are asked here: this page is one of them.
     fn asks(&self) -> bool {
@@ -154,16 +161,45 @@ impl Menu {
             return;
         }
         self.move_in(ui, g);
-        // (it is not over before somebody has seen what the program does by itself, see `first_done`)
-        self.at.by_itself = true;
-        self.open(ui, self.opening());
+        self.dress(ui, true);
     }
 
     /// The first start is over with the choice of a game.
     fn first_step_with(&mut self, ui: &mut Ui, g: GameId) {
         self.move_in(ui, g);
-        self.first_done();
+        self.dress(ui, false);
+    }
+
+    /// The first menu opens, but not over a page in another look that is still being changed for it.
+    fn dress(&mut self, ui: &mut Ui, by_itself: bool) {
+        if self.world.dresses && ["files", "games"].contains(&self.page()) {
+            self.at.dressing = Some(Dressing { by_itself, told: false });
+        } else {
+            self.dressed(ui, by_itself);
+        }
+    }
+
+    /// (With a game nobody was asked for the first start is not over before somebody has seen what the
+    /// program does by itself, see `first_done`.)
+    fn dressed(&mut self, ui: &mut Ui, by_itself: bool) {
+        match by_itself {
+            true => self.at.by_itself = true,
+            false => self.first_done(),
+        }
         self.open(ui, self.opening());
+    }
+
+    /// Whether another look is still to come, said by the client before each picture of the pages
+    /// ([`World::dresses`]).
+    pub fn look_comes(&mut self, ui: &mut Ui, comes: bool) {
+        let Some(d) = &mut self.at.dressing else { return };
+        if !comes {
+            let by_itself = d.by_itself;
+            return self.dressed(ui, by_itself);
+        }
+        if !std::mem::replace(&mut d.told, true) {
+            ui.notify(&self.t("chains-coming"), 3.0);
+        }
     }
 
     /// From now on the program does by itself what it may.

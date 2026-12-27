@@ -771,6 +771,7 @@ impl Home {
             home.menu.begin_unseen();
             home.fit();
         } else {
+            home.menu.world.dresses = true;
             home.look_lands();
             match ready.newest && crate::updater::comes_first() && home.menu.world.installing.is_none() {
                 true => home.menu.open(&mut home.ui, "update"),
@@ -1063,7 +1064,13 @@ impl Home {
         self.ui.hour = hour();
         self.ui.long_help = options::on("long_help");
         self.fit();
+        let changed = self.changing.is_some();
         self.change_look(screen(size));
+        if changed && self.changing.is_none() {
+            // (somebody may have chosen another one meanwhile)
+            self.change_look(screen(size));
+        }
+        self.menu.look_comes(&mut self.ui, self.changing.is_some());
         if self.at_bench() {
             self.look();
             self.work(dt);

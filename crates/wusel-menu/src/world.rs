@@ -166,6 +166,9 @@ pub struct World {
     /// Nobody has said yet which ground of Settlers IV they want to see: its menu asks once.
     pub ground_is_open: bool,
     pub grounds: Grounds,
+    /// The look of a game is drawn while the pages are seen, and the client says when it is there
+    /// ([`Menu::look_comes`](crate::menu::Menu::look_comes)): the first menu opens in its own.
+    pub dresses: bool,
     /// The system has not allowed us yet to see the files of the games.
     pub no_access: bool,
     pub keeping: Keeping,

@@ -3521,6 +3521,49 @@ fn nobody_sees_the_landscapes_without_their_pictures() {
     }
 }
 
+/// The first menu is not seen in the look of the page before it: that one stays until the client has
+/// drawn the look of the game.
+#[test]
+fn the_first_menu_opens_in_its_own_look() {
+    let on = |games: &str, page: &str| {
+        let mut d = desk(World { dresses: true, grounds: Grounds::Never, ..one_game(games, 1) });
+        d.show(page);
+        d
+    };
+    let told = |d: &Desk| d.ui.floating().iter().any(|t| t.text.contains("One moment"));
+    // the only game was found on the page of the files (as with the access to them on a phone)
+    let mut d = on("one", "files");
+    d.menu.first_step(&mut d.ui);
+    assert_eq!((d.menu.page(), d.menu.world.only), ("files", Some(GameId::S4)));
+    d.menu.look_comes(&mut d.ui, true);
+    d.wait(0.5);
+    assert!(d.menu.page() == "files" && told(&d));
+    d.menu.look_comes(&mut d.ui, false);
+    assert!(d.menu.page() == "start" && d.menu.world.first);
+    // one that was chosen; whoever takes another one meanwhile gets that one
+    let mut d = on("found", "games");
+    d.click("look:s4");
+    d.menu.look_comes(&mut d.ui, true);
+    d.click("look:s3");
+    d.menu.look_comes(&mut d.ui, true);
+    assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Welcomed)), ("games", 0));
+    d.menu.look_comes(&mut d.ui, false);
+    d.wait(0.1);
+    assert_eq!((d.menu.page(), d.menu.world.only, d.asked(|o| *o == Out::Welcomed)), ("start", Some(GameId::S3), 1));
+    // the look is there already: nothing is said
+    let mut d = on("found", "games");
+    d.click("look:s4");
+    d.menu.look_comes(&mut d.ui, false);
+    assert!(d.menu.page() == "start" && !told(&d));
+    // who is elsewhere by then stays there; and at the start of the program no page is there to wait on
+    let mut d = on("found", "games");
+    d.click("look:s4");
+    d.show("help");
+    d.menu.look_comes(&mut d.ui, false);
+    assert_eq!(d.menu.page(), "help");
+    assert_eq!(begun(World { dresses: true, grounds: Grounds::Never, ..one_game("one", 0) }).menu.page(), "start");
+}
+
 /// A first start with these games ([`sample::first`]), all options of the first questions, and the
 /// question about the ground.
 fn one_game(games: &str, menu: i32) -> World {
