@@ -595,9 +595,10 @@ pub fn report_summary() -> String {
     crate::options::summary()
 }
 
-/// When the engine installs updates by itself (never where the platform does).
+/// When the engine installs updates by itself (never where the platform does, nor when it was started
+/// without them).
 pub fn updates() -> Updates {
-    if crate::platform::get().manages_updates() { Updates::Off } else { get().auto_updates }
+    if crate::platform::get().manages_updates() || crate::updater::is_left_out() { Updates::Off } else { get().auto_updates }
 }
 
 /// Whether test versions are wanted, too.

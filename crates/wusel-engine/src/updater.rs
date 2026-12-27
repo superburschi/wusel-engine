@@ -125,6 +125,17 @@ pub fn came_later() -> bool {
     CAME_LATER.load(Ordering::Relaxed)
 }
 
+/// Started with `--noupdate`: this time nothing is looked up, loaded or installed.
+static LEFT_OUT: AtomicBool = AtomicBool::new(false);
+
+pub fn leave_out() {
+    LEFT_OUT.store(true, Ordering::Relaxed);
+}
+
+pub fn is_left_out() -> bool {
+    LEFT_OUT.load(Ordering::Relaxed)
+}
+
 /// Whether updates run here at all.
 pub fn enabled() -> bool {
     on_our_own() && crate::settings::updates() != Updates::Off

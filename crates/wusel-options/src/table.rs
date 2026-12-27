@@ -257,7 +257,8 @@ pub const OPTIONS: &[Opt] = &[
     local("look_tribes", C::Display, &[S4], Kind::Choice(&[ORIGINAL, ("s3", "opt-look-s3")]), [0, 0, 0]),
     local("look_switch", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 1, 1]),
     local("national_catapults", C::Display, &[S2], Kind::Switch, [0, 0, 1]),
-    local("smooth_pixels", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 0, 0]),
+    local("smooth_pixels", C::Display, &[S1, S2, Widelands], Kind::Switch, [0, 0, 0]),
+    local("soft_pictures", C::Display, &[S3, S4], Kind::Switch, [0, 0, 1]),
     local(
         "sharpen",
         C::Display,
@@ -1028,7 +1029,7 @@ pub const GROUPS: &[Group] = &[
             ("picture", &["fullscreen", "menu_size", "panel_size", "menu", "front_page"]),
             ("sound", &["music_volume", "fx_volume"]),
             ("controls", &["keys", "pointer_size", "wasd_scroll"]),
-            ("program", &["auto_updates", "debug_view"]),
+            ("program", &["debug_view"]),
         ],
     ),
     of(
@@ -1051,7 +1052,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s3",
         &[
-            ("picture", &["look", "graphics_packs", "smooth_pixels"]),
+            ("picture", &["look", "graphics_packs", "soft_pictures"]),
             ("handling", &["large_map", "house_signs", "placement_preview", "army_ranks"]),
             ("play", &["transport_order", "mono", "quick_steps", "fast_trails"]),
         ],
@@ -1059,7 +1060,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s4",
         &[
-            ("picture", &["ground_set", "hd_graphics", "hd_ground", "smooth_pixels"]),
+            ("picture", &["ground_set", "hd_graphics", "hd_ground", "soft_pictures"]),
             ("handling", &["side_columns", "large_map", "house_signs", "work_area", "ask_crush"]),
             ("play", &["settler_limit", "transport_order"]),
         ],

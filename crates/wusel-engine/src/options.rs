@@ -413,7 +413,7 @@ pub fn on(key: &str) -> bool {
 
 /// What enlarged pictures of Settlers IV look like.
 pub fn pixels() -> crate::sprite::Pixels {
-    if on("smooth_pixels") { crate::sprite::Pixels::Soft } else { crate::sprite::Pixels::Hard }
+    if on("soft_pictures") { crate::sprite::Pixels::Soft } else { crate::sprite::Pixels::Hard }
 }
 
 /// The mouse pointer while the map is dragged (option `drag_hides_pointer`).
