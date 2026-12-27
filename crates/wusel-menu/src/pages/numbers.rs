@@ -216,12 +216,12 @@ impl Menu {
     }
 
     /// Those of the games that are offered.
-    pub(super) fn numbers(&self) -> Vec<&Numbers> {
+    pub(super) fn offered_numbers(&self) -> Vec<&Numbers> {
         self.world.numbers.iter().filter(|n| self.world.offers(&n.tag)).collect()
     }
 
     pub(super) fn numbers_of(&self) -> Option<&Numbers> {
-        let (l, all) = (&self.at.numbers.list, self.numbers());
+        let (l, all) = (&self.at.numbers.list, self.offered_numbers());
         let of = |tag: &str| all.iter().find(|n| n.tag == tag);
         of(self.game_of(l)).or_else(|| of(tag(self.world.only?))).or(all.first()).copied()
     }
@@ -718,7 +718,7 @@ impl Menu {
                 p = p.with("story", self.empty(title, text));
             }
         }
-        let all = self.numbers();
+        let all = self.offered_numbers();
         if all.len() > 1 {
             let names = all.iter().map(|n| badge(&n.tag).to_string()).collect();
             let at = all.iter().position(|x| x.tag == n.tag).unwrap_or(0);
@@ -843,7 +843,7 @@ impl Menu {
     pub(crate) fn on_numbers(&mut self, ui: &mut Ui, e: &Event, name: &str) {
         match (&e.what, name) {
             (What::Choose(n), "game") => {
-                if let Some(game) = self.numbers().get(*n).map(|x| x.tag.clone()) {
+                if let Some(game) = self.offered_numbers().get(*n).map(|x| x.tag.clone()) {
                     self.at.numbers = Shown { list: List { game, ..List::default() }, ..Shown::default() };
                 }
             }

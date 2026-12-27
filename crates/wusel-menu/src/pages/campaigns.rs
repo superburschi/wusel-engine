@@ -184,7 +184,6 @@ impl Menu {
             if self.at.lessons {
                 return self.all_lessons().into_iter().map(|c| self.campaign_item(c)).collect();
             }
-            let game = self.game_of(l);
             // (in the menu of one game its lessons have their own button, or are the first of all)
             let own = |c: &Campaign| self.own_game().is_some_and(|g| tag(g) == c.source);
             let lesson = |c: &Campaign| own(c) && c.kind == Kind::Tutorial;

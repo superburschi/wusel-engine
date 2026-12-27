@@ -311,7 +311,7 @@ impl Menu {
 
     /// The games there are, by their tags.
     pub(crate) fn tags(&self) -> impl Iterator<Item = &'static str> + '_ {
-        TAGS.into_iter().filter(|t| self.world.offers(t))
+        TAGS.into_iter().filter(move |t| self.world.offers(t))
     }
 
     /// The last match, unless it was of a game that is not offered.
