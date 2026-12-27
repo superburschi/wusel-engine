@@ -932,5 +932,7 @@
  "Windows about new versions are wider and have a cross; pressing beside them no longer closes them, and all changes can be shown there": "Окна о новых версиях стали шире и получили крестик; нажатие рядом их больше не закрывает, и там можно посмотреть все изменения",
  "The title of a page always stands in the same place": "Заголовок страницы всегда стоит на одном и том же месте",
  "The statistics of a running match open in a window over it, like the help": "Статистика идущей партии открывается в окне поверх неё, как и справка",
- "The tabs of the help stay where they are when one is chosen": "Вкладки справки остаются на месте, когда выбирают одну из них"
+ "The tabs of the help stay where they are when one is chosen": "Вкладки справки остаются на месте, когда выбирают одну из них",
+ "Settlers IV: the sign for \"first\" goes away when the building is finished": "The Settlers IV: знак «сначала» исчезает, когда здание готово",
+ "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV: под кнопками построек стоят названия из самой игры, на немецком и английском"
 }
