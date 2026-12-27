@@ -107,6 +107,22 @@ fn buildings() {
     }
 }
 
+/// Who has only just landed lives in a tent, and not yet in a headquarters.
+#[test]
+fn tents() {
+    let Some(source) = open(Landscape::Greenland) else { return };
+    for &people in People::ALL {
+        let mut c = Check::new(S3Look::new(source.clone(), people));
+        let [house, tent] = [Stage::Finished, Stage::Tent].map(|stage| {
+            let info = BuildingInfo { stage, soldiers: 4, ..BuildingInfo::new(Building::Headquarters, Nation::Romans) };
+            let parts = c.ask(&format!("{people:?} {stage:?}"), |l, o| l.building(&info, Moment::default(), o));
+            (parts.list.iter().find(|p| !p.shadow).unwrap().picture, parts.list.len())
+        });
+        assert_ne!(house.0, tent.0, "{people:?}");
+        assert!(tent.1 < house.1, "{people:?}: flags of the soldiers stand on a roof, not in cloth");
+    }
+}
+
 #[test]
 fn people() {
     let Some(source) = open(Landscape::Greenland) else { return };

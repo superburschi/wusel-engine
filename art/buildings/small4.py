@@ -28,6 +28,7 @@ ONE = {
     "viking4-head": dict(gain=1.4),
     "viking4-guard": dict(gain=1.8),
     "viking4-cata": dict(gain=1.4),
+    "viking4-tent": dict(gain=1.25, color=1.2),
     "mayan4-guard": dict(gain=1.2, gamma=1.1),
     "mayan4-cata": dict(gain=1.02, color=.9),
     "trojan4-head": dict(gain=1.18),
