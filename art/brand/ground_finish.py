@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later OR CC-BY-SA-4.0
 """The air over the picture of ground.py: sky, clouds, the sea, haze and mist, and the light of the whole picture.
-python3 ground_finish.py paint IN.png OUT.png               # IN.npy (distances) and IN-sea.npy lie beside it
+python3 ground_finish.py paint IN.png OUT.png               # IN.npy (distances), IN-sea.npy and IN-bare.npy lie beside it
 python3 ground_finish.py pack IN.png OUT.webp WIDTHxHEIGHT [quality]   # the file for the page
 python3 ground_finish.py tiny IN.png OUT.webp WIDTHxHEIGHT             # what stands there first, and stretched behind other pages"""
 import sys
@@ -43,9 +43,35 @@ def track(d, *pairs):
     return np.interp(np.log(np.maximum(d, 1)), [np.log(p[0]) for p in pairs], [p[1] for p in pairs])
 
 
+def inside(u, d, X):
+    """How many units a place lies within the land of the Dark Tribe (outside: below 0). Its edge is eaten into the green."""
+    left = track(d, (2400, 1548), (3300, 1516), (4000, 1508), (5000, 1530), (7500, 1570))
+    right = track(d, (2400, 2075), (4000, 2020), (7500, 1950))
+    q = np.minimum(np.minimum(u - left, right - u) * d / F, (7400 - d) * .5)
+    return q + 260 * (fractal(X, d, 560, 71, 4) - .5) + 230 * (fractal(X, d, 170, 75, 3) - .5) + 110 * (fractal(X, d, 52, 76, 3) - .5)
+
+
 def dark(u, d, X):
     """How much of the ground belongs to the Dark Tribe."""
-    return smooth(-80, 80, u - track(d, (2400, 1500), (4000, 1478), (6000, 1490), (12000, 1530), (30000, 1560)) + 420 * (fractal(X, d, 700, 71, 5) - .5))
+    return smooth(-7, 7, inside(u, d, X))
+
+
+def green(u, d, X):
+    """The land right of the desert: meadows with trees, and in the middle of them the Dark Tribe's."""
+    q = (u - track(d, (2400, 1462), (4000, 1452), (6000, 1470), (9000, 1530))) * d / F + 170 * (fractal(X, d, 330, 78, 4) - .5) + 70 * (fractal(X, d, 60, 79, 3) - .5)
+    return smooth(-22, 22, q) * (1 - smooth(9000, 13000, d))
+
+
+def black_earth(u, d, X):
+    """Black and brown in streaks, ochre where it is dry, and blackest along the edge."""
+    q = inside(u, d, X)
+    hair = fractal(X * .5 + d * .22, d - X * .3, 26, 80, 4)
+    c = np.array((27, 23, 23)) + np.array((62, 51, 42)) * smooth(.28, .74, hair)[..., None]
+    dry = smooth(.47, .61, fractal(X * .55 + d * .1, d, 330, 81, 5) + (hair - .5) * .35)[..., None] * .8
+    c = c + (np.array((74, 57, 38)) + np.array((66, 52, 34)) * hair[..., None] - c) * dry
+    red = smooth(.60, .70, fractal(X, d, 300, 82, 4) + (hair - .5) * .3)[..., None] * .5
+    c = c + (np.array((76, 38, 30)) - c) * red
+    return c * (.42 + .58 * smooth(6, 52, q))[..., None]
 
 
 def heaven(X, Y):
@@ -59,7 +85,7 @@ def heaven(X, Y):
 def paint(source, out):
     from PIL import Image
     a = np.asarray(Image.open(source).convert("RGBA"), np.float32)
-    far, sea = np.load(source[:-4] + ".npy"), np.load(source[:-4] + "-sea.npy")
+    far, sea, bare = (np.load(source[:-4] + q + ".npy") for q in ("", "-sea", "-bare"))
     h, w = far.shape
     Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
     E = np.hypot((X + .5) / w - .5, ((Y + .5) / h - .5) * .9) * 2       # how near the edge
@@ -73,14 +99,17 @@ def paint(source, out):
     land = a[..., :3]
     grey = land.mean(-1, keepdims=True)
     land = (grey + (land - grey) * .74) * np.array((1.18, 1.10, 1.0))
-    green = np.clip(land[..., 1] - np.maximum(land[..., 0] * 1.05, land[..., 2]), 0, None)
-    land = land + (green * smooth(8, 40, green))[..., None] * np.array((.10, -.62, -.10))
+    leaf = np.clip(land[..., 1] - np.maximum(land[..., 0] * 1.05, land[..., 2]), 0, None)
+    x = x_ - 9e4
+    four, k = green(X, d, x), dark(X, d, x)
+    land = land + (leaf * smooth(8, 40, leaf) * (1 - .8 * four))[..., None] * np.array((.10, -.62, -.10))
     land *= 1 + (fractal(x_, d_, 1400, 61) - .5)[..., None] * np.array((.7, .5, .3))
-    # the Dark Tribe's: ash; mushrooms and witches' light keep their colour
-    violet = smooth(.25, .8, np.clip((land[..., 2] + land[..., 0]) * .5 - land[..., 1], 0, 40) / 40)[..., None]
-    ash = land.mean(-1, keepdims=True) * .62 * np.array((1.02, .90, 1.06)) * (1 + .5 * (fractal(x_, d_, 160, 63, 4) - .5))[..., None]
-    k = dark(X, d, x_ - 9e4)[..., None] * (1 - see[..., None])
-    land += (ash + (land - ash) * violet - land) * k
+    # the ground of IV, as bright as the light on it: fresh grass, and the black earth of the Dark Tribe
+    bare = (smooth(.55, 1, bare) * t[..., 0] * (1 - see))[..., None]
+    lit = land.mean(-1, keepdims=True)
+    grass = np.array((78, 94, 30)) + np.array((52, 46, 18)) * smooth(.3, .7, fractal(x_, d_, 70, 83, 5))[..., None]
+    land += (grass * lit / 78 - land) * bare * (four * (1 - k))[..., None] * .85
+    land += (black_earth(X, d, x) * lit / 104 - land) * bare * k[..., None]
     # the sea is the sky upside down, and darker where one looks down at it
     low = Y - LINE
     wave = (fractal(x_ * .8 + 1.8e4, d * .55 + 9e4, 60, 12) - .5) * (1 - smooth(5000, 26000, d)) * .9
