@@ -730,21 +730,6 @@ impl Sort {
     }
 }
 
-/// What a box takes of all that stands in it (`all`: row by row as it is drawn), by the option
-/// `box_first`. Of the same rank it is who stands furthest up, and with them their trade.
-pub fn first_of_box(all: impl DoubleEndedIterator<Item = Sort> + Clone, first: i32) -> Option<Sort> {
-    let mut many = std::collections::BTreeMap::new();
-    for s in all.clone() {
-        *many.entry((s.class, s.trade)).or_insert(0u32) += 1;
-    }
-    let rank = |s: &Sort| match first {
-        1 => (u32::from(s.class == SOLDIERS), s.class),
-        2 => (many[&(s.class, s.trade)], s.class),
-        _ => (0, s.class),
-    };
-    all.rev().max_by_key(rank)
-}
-
 pub fn sort_of(g: &Game, player: u8, id: Id) -> Option<Sort> {
     use wusel_game::military::{warrior_type, wt};
     let sort = |class, trade, arm| Some(Sort { class, trade, arm });
@@ -769,19 +754,6 @@ pub fn selectable(g: &Game, player: u8, id: Id) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn what_a_box_takes() {
-        let sort = |class, trade, arm| Sort { class, trade, arm };
-        let (ship, catapult, sword, bow) = (sort(5, 0, 0), sort(4, 0, 0), sort(SOLDIERS, 0, 1), sort(SOLDIERS, 0, 2));
-        let (pioneer, geologist) = (sort(2, 28, 0), sort(2, 29, 0));
-        let of = |all: &[Sort]| [0, 1, 2].map(|first| first_of_box(all.iter().copied(), first));
-        assert_eq!(of(&[]), [None; 3]);
-        assert_eq!(of(&[sword, ship, bow, bow, pioneer, pioneer]), [Some(ship), Some(sword), Some(sword)]);
-        assert_eq!(of(&[pioneer, catapult, ship]), [Some(ship); 3]);
-        assert_eq!(of(&[geologist, pioneer, pioneer]), [Some(geologist), Some(geologist), Some(pioneer)]);
-        assert_eq!(of(&[geologist, geologist, pioneer, sword]), [Some(sword), Some(sword), Some(geologist)]);
-    }
 
     #[test]
     fn a_net_stays_as_long_as_it_holds() {

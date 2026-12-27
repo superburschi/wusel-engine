@@ -276,8 +276,6 @@ fn shared_or_personal() {
         "take_back",
         "copy_orders",
         "unit_finder",
-        "wounded_share",
-        "box_first",
         // anybody could choose and send them by hand
         "strongest_in",
         // the message about it leads there

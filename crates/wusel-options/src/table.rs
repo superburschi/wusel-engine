@@ -500,8 +500,6 @@ pub const OPTIONS: &[Opt] = &[
     local("take_back", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("copy_orders", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local("unit_finder", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
-    local("wounded_share", C::Interface, &[S4], amount(Unit::Percent, 50, (5, 95), 5), [0, 0, 0]),
-    local("box_first", C::Interface, &[S4], Kind::Choice(&[ORIGINAL, ("soldiers", "opt-box-first-soldiers"), ("many", "opt-box-first-many")]), [0, 0, 0]),
     // (ordinary orders, which anybody could give by hand)
     local("strongest_in", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("attack_marks", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
