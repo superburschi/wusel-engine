@@ -525,10 +525,10 @@ fn a_building_order_beside_the_level() {
     assert_eq!(is(&d), (ai::S4_OWN.into(), 3));
     let page = d.menu.on_top().expect("a sheet");
     let Some(Body::Pick(pick)) = page.part("build") else { panic!("nothing to choose") };
-    assert_eq!((pick.names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), pick.at), (["Original", "Modern", "Romans test", "Vikings test"].map(String::from).to_vec(), 1));
+    assert_eq!((pick.names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), pick.at), (["Original", "Modern", "Romans test, small", "Vikings test"].map(String::from).to_vec(), 1));
     order(&mut d, 2);
     assert_eq!(is(&d), ("plan-romans".into(), 3));
-    assert!(who(&d, usize::from(n)).contains("Romans test (hard"), "{}", who(&d, usize::from(n)));
+    assert!(who(&d, usize::from(n)).contains("Romans test, small (hard"), "{}", who(&d, usize::from(n)));
     level(&mut d, 1);
     assert_eq!(is(&d), ("plan-romans".into(), 1));
     // one that is for Vikings plays them

@@ -138,25 +138,39 @@ struct Plan {
     json: &'static str,
 }
 
-static PLANS: [Plan; 3] = [
+static PLANS: [Plan; 5] = [
     Plan {
         id: "plan-romans",
-        name: "Romans test",
-        about: "Builds by a plan of good players: wood and stones in quantity first, then food, then mines and smelters, and the barracks last.",
+        name: "Romans test, small",
+        about: "Experimental. Builds by a plan, step by step: a little wood and stone, food and the first barracks early, then more of everything.",
         tribes: &[],
         json: include_str!("styles/plan-romans.json"),
     },
     Plan {
+        id: "plan-romans-middle",
+        name: "Romans test, medium",
+        about: "Experimental. Builds by a plan, step by step: like the small one, but with more wood, stone and food before the first barracks.",
+        tribes: &[],
+        json: include_str!("styles/plan-romans-middle.json"),
+    },
+    Plan {
+        id: "plan-romans-full",
+        name: "Romans test, large",
+        about: "Experimental. Builds by a plan of good players, step by step: wood and stones in quantity first, then food, then mines and smelters, and the barracks last.",
+        tribes: &[],
+        json: include_str!("styles/plan-romans-full.json"),
+    },
+    Plan {
         id: "plan-vikings-food",
         name: "Vikings test",
-        about: "Builds by a plan of good players for Vikings: very much wood and stones, then food, then many mines, and the barracks last.",
+        about: "Experimental. Builds by a plan of good players for Vikings: very much wood and stones, then food, then many mines, and the barracks last.",
         tribes: &[1],
         json: include_str!("styles/plan-vikings-food.json"),
     },
     Plan {
         id: "plan-vikings-mana",
         name: "Vikings mana test",
-        about: "Builds by a plan of good players for Vikings: very much wood and stones, then mead for the temples, whose priests make iron of stones, and the barracks last.",
+        about: "Experimental. Builds by a plan of good players for Vikings: very much wood and stones, then mead for the temples, whose priests make iron of stones, and the barracks last.",
         tribes: &[1],
         json: include_str!("styles/plan-vikings-mana.json"),
     },
@@ -215,7 +229,7 @@ mod tests {
             let (about, usual) = (wusel_match::ai::Ai::about(m), usual.about());
             assert!((1..=3).all(|level| about.cheats_at(level) == usual.cheats_at(level)), "{}: it may as much as the usual one", about.id);
         }
-        assert_eq!(all.iter().map(|m| wusel_match::ai::Ai::about(m).tribes.len()).collect::<Vec<_>>()[1..], [1, 1]);
+        assert_eq!(all.iter().map(|m| wusel_match::ai::Ai::about(m).tribes.len()).collect::<Vec<_>>()[3..], [1, 1]);
     }
 
     #[test]

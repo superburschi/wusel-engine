@@ -449,10 +449,23 @@ impl EcoAi {
             return;
         }
         let tribe = g.tribe_of(player);
-        let next = pa.steer.iter().flat_map(|s| &s.wants).find(|&&(t, n)| {
-            self.count_all(pa, t) < usize::from(n) && Self::is_of_use(g, pa, t) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some()
-        });
-        let next = next.map(|w| w.0);
+        let lacks = |t: u16, n: u16| self.count_all(pa, t) < usize::from(n) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some();
+        let lacking: Vec<u16> = pa.steer.iter().flat_map(|s| &s.wants).filter(|w| lacks(w.0, w.1)).map(|w| w.0).collect();
+        let next = lacking.iter().copied().find(|&t| Self::is_of_use(g, pa, t) && !(plan && self.lacks_a_tool(g, player, pa, t)));
+        if plan && next.is_none() {
+            // what cannot be begun now does not hold up the rest of the plan: what lacks a tool before there is a
+            // toolsmith, and when hardly anything is being built also what would have nothing to do
+            let idle = pa.census.stock(good::BOARD) >= SCARCE && pa.census.buildings.iter().filter(|x| !x.built && !bt::is_tower(x.btype)).count() < 2;
+            let before = self.no_place.len();
+            for t in lacking {
+                if (idle || self.lacks_a_tool(g, player, pa, t)) && !self.no_place.iter().any(|x| x.0 == t) {
+                    self.no_place.push((t, g.tick));
+                }
+            }
+            if self.no_place.len() > before {
+                return;
+            }
+        }
         // (a plan asks for more stonecutters than there are rocks: they would use up the last stones for nothing)
         if plan && next == Some(b::STONECUTTER) && !self.has_rocks_for_more(g, player, pa) {
             self.no_place.push((b::STONECUTTER, g.tick));
@@ -464,7 +477,8 @@ impl EcoAi {
         let ours = || {
             let room = self.next_clearing(g, player, pa).map(|at| (b::WOODCUTTER, at));
             // (whoever follows a plan makes room only for what has no place)
-            if plan { room.filter(|_| !self.no_place.is_empty()) } else { room.or_else(|| self.next_fort(g, player, pa)) }
+            let no_room = || self.no_place.iter().any(|x| Self::is_of_use(g, pa, x.0) && self.hands_left(g, player, pa, x.0) > 0);
+            if plan { room.filter(|_| no_room()) } else { room.or_else(|| self.next_fort(g, player, pa)) }
         };
         if next.is_none()
             && let Some((btype, at)) = ours()

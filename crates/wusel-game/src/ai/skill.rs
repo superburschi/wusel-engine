@@ -84,8 +84,12 @@ skill! {
     clearers: i32 = 0,
     /// Foresters for a hundred woodcutters.
     foresters: i32 = 100,
-    /// 1: they plant as long as there is room for a tree, however much wood there is.
+    /// 1: they plant as long as there is room for a tree, however much wood there is, and elsewhere only
+    /// when wood is short.
     plants: i32 = 0,
+    /// 1: farms and foresters look for free ground away from the mountains and keep it: whatever else is
+    /// built goes elsewhere, as long as there is another place.
+    fields: i32 = 0,
     /// With fewer boards or stones than this it looks for more of them.
     enough: u32 = 12,
     /// How big its economy becomes, in percent of a big one (`growth.rs`).

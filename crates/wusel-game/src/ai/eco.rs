@@ -474,6 +474,10 @@ pub struct Search {
     pub bbox: (i32, i32, i32, i32),
     /// The result is there from this tick on (see [`EcoAi::search_ticks`]).
     pub ends: u32,
+    /// The ground its farms and foresters keep for themselves (`ground.rs`), new in every tick; `None`: it
+    /// does not look after that.
+    #[serde(skip)]
+    pub kept: Option<super::ground::Kept>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2273,7 +2277,9 @@ impl EcoAi {
                     return (s.wait > 0, s.wait == 0);
                 }
                 if !self.permission(g, player, pa, s, key) {
-                    return (true, false);
+                    // (a plan goes on without what would wait for a tool nobody makes)
+                    let in_vain = pa.follows_a_plan() && self.lacks_a_tool(g, player, pa, s.btype);
+                    return (!in_vain, in_vain);
                 }
                 // (another one may have come there since the place was chosen, also one it has conquered)
                 if pa.sturdy(g) && matches!(s.btype, b::SMALLTOWER | b::BIGTOWER) && self.has_tower_beside(g, player, s.pos) {
@@ -2514,12 +2520,13 @@ impl EcoAi {
                 let several = pa.census.buildings.iter().filter(|x| x.btype == b::FORESTER && x.built && x.pos.dist(c.pos) <= radius).count().clamp(1, 5);
                 let sturdy = pa.sturdy(g);
                 let most = if sturdy { 10 * several } else { 10 };
-                if sturdy && !c.paused {
+                let wood = pa.census.stock(good::LOG);
+                // (whoever never stops grows no wood where nobody needs it)
+                if sturdy && !c.paused && (pa.skill().plants == 0 || wood < MUCH_WOOD / 3) {
                     self.wood_elsewhere(g, player, c, work_center);
                 }
                 // (a sturdy one lets them plant as long as it could do with more wood, and does not
                 // stop them for a few trees more or less)
-                let wood = pa.census.stock(good::LOG);
                 let (stop, on) = match sturdy {
                     true if pa.skill().plants > 0 => (false, true),
                     true => (trees > 3 * most || trees > most && wood >= MUCH_WOOD, trees < most / 2 || trees < 2 * most && wood < MUCH_WOOD / 3),
@@ -2736,6 +2743,7 @@ impl EcoAi {
             job.search = Some(self.start_search(g, player, pa, &job));
         }
         let mut search = job.search.take().unwrap();
+        search.kept = (pa.skill_if_sturdy(g).fields > 0).then(|| self.kept_ground(g, player));
         let done = self.search_step(g, player, &mut search, &mut job);
         if !done || g.tick < search.ends {
             job.search = Some(search);
@@ -2939,6 +2947,7 @@ impl EcoAi {
                 true => g.tick,
                 false => g.tick + self.search_ticks(g, tribe, btype, &fresh, whole.then_some(own.len())) * self.thinks(g, player, pa) / 100,
             },
+            kept: None,
         }
     }
 
@@ -3082,7 +3091,7 @@ impl EcoAi {
     fn last_value(&self, g: &Game, player: u8, s: &Search, kind: u8, pos: Pos, level: u8) -> i64 {
         match (kind, s.btype) {
             (JOB_NEAR, t) if is_processing(t) => 4000 - 220 * i64::from(pos.dist(s.reference)) - self.lacks_room(g, player, s, pos),
-            (JOB_NEAR, b::BARRACKS | 40 | b::RES_MEDIUM | b::RES_BIG | b::BIGTEMPLE) => 1000,
+            (JOB_NEAR, b::BARRACKS | 40 | b::RES_MEDIUM | b::RES_BIG | b::BIGTEMPLE) => 1000 - s.kept.as_ref().map_or(0, |k| k.in_the_way(s.btype, pos)),
             (JOB_WEAKEST, t) if is_processing(t) => 3000 - 10 * i64::from(level),
             _ => self.value(g, player, s, pos, level),
         }
@@ -3148,7 +3157,12 @@ impl EcoAi {
             return 0;
         }
         if is_resource_building(t) {
-            return 10 * self.resource_amount(g, s, pos) - 10 * self.penalty(g, t, sx, sy);
+            let v = 10 * self.resource_amount(g, s, pos) - 10 * self.penalty(g, t, sx, sy);
+            return match &s.kept {
+                // (a bad place is better than none)
+                Some(k) if v > 0 && k.in_the_way(t, pos) > 0 => (v / 4).max(1),
+                _ => v,
+            };
         }
         if is_processing(t) {
             let mut v = 2000 - 10 * level;
@@ -3162,7 +3176,8 @@ impl EcoAi {
                     v += 1000 - 10 * pos.dist(tg) as i64;
                 }
             }
-            return v - self.lacks_room(g, player, s, pos);
+            let lacks = self.lacks_room(g, player, s, pos);
+            return if s.kept.is_some() && v > 0 { (v - lacks).max(1) } else { v - lacks };
         }
         match t {
             b::SMALLTOWER | b::BIGTOWER if s.sturdy && Self::is_beside_an_ally(g, player, pos) => 0,
@@ -3211,7 +3226,10 @@ impl EcoAi {
                 let tg = s.target.unwrap_or(pos);
                 100_000 - 3 * level - 5 * (pos.dist(tg) - s.reference.dist(tg)) as i64
             }
-            t if super::steer::is_extra(t) || t == b::AMMOMAKER => 1000 - 10 * level - 2 * pos.dist(s.reference) as i64,
+            t if super::steer::is_extra(t) || t == b::AMMOMAKER => match &s.kept {
+                Some(k) => (3000 - 10 * level - 2 * pos.dist(s.reference) as i64 - k.in_the_way(t, pos)).max(1),
+                None => 1000 - 10 * level - 2 * pos.dist(s.reference) as i64,
+            },
             _ => 0,
         }
     }
@@ -3229,7 +3247,11 @@ impl EcoAi {
             return 0;
         }
         if s.btype == b::FORESTER {
-            return EACH * (ROOM - Self::room_for_trees(g, player, pos)).max(0);
+            let kept = s.kept.as_ref().map_or(0, |k| k.in_the_way(s.btype, pos) + super::ground::beside_mountains(g, pos));
+            return EACH * (ROOM - Self::room_for_trees(g, player, pos)).max(0) + kept;
+        }
+        if let Some(k) = &s.kept {
+            return k.in_the_way(s.btype, pos);
         }
         // (every other cell is enough to find a house)
         let cells = Spiral::get().up_to(NEAR).iter().step_by(2).map(|e| pos.offset(e.dx.into(), e.dy.into())).filter(|c| g.world.inside(*c));
@@ -3308,6 +3330,7 @@ impl EcoAi {
             // the original's computer players find no place good enough for sunflowers, and so
             // never have oil or a temple's mana (seen in its own matches as well)
             b::SUNFLOWERFARM if !s.sturdy => 0,
+            t if s.kept.is_some() && super::ground::field(t).is_some() => super::ground::worth_for_fields(g, g.world.owner_at(pos), t, pos, s.reference),
             _ => {
                 // land types: best over the list
                 let mut best = 0i64;

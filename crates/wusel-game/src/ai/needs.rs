@@ -393,6 +393,11 @@ impl EcoAi {
         tools.max(0) + (idle - wanted).max(0)
     }
 
+    /// Nobody could work in another one, and nobody makes tools yet.
+    pub(super) fn lacks_a_tool(&self, g: &Game, player: u8, pa: &PlayerAi, btype: u16) -> bool {
+        pa.census.built(b::TOOLSMITH) == 0 && self.hands_left(g, player, pa, btype) <= 0
+    }
+
     /// Another one of a type would have something to do.
     pub(super) fn is_of_use(g: &Game, pa: &PlayerAi, btype: u16) -> bool {
         !Self::has_no_work(pa, btype) && !Self::is_starving(g, pa, btype)
