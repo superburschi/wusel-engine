@@ -112,6 +112,63 @@ impl Ground {
     }
 }
 
+/// The pages were made twice as large one by one, and each as a whole: at the edges of the hexagons
+/// there is something of the one above or below, and the two sides of a seamless page don't go on in
+/// each other any more. Both show up as thin lines in the land. This mends them, and fills the gaps.
+pub fn repair(n: usize, page: &mut Picture) {
+    if page.width != page.height || page.width < 64 {
+        return;
+    }
+    if BORDER_PAGES.contains(&(n % PER_STRIP as usize)) {
+        rows_of_their_own(page);
+        fill_gaps(n, page);
+    } else {
+        join_sides(page);
+    }
+}
+
+/// The first and the last [`MIXED`] rows of each hexagon become as the one beside them.
+fn rows_of_their_own(page: &mut Picture) {
+    const MIXED: u32 = 2;
+    let cell = page.height / 4;
+    for top in (0..4).map(|c| c * cell) {
+        for d in 0..MIXED {
+            for x in 0..page.width {
+                for (to, from) in [(top + d, top + MIXED), (top + cell - 1 - d, top + cell - 1 - MIXED)] {
+                    let p = page.pixel(x, from);
+                    page.set_pixel(x, to, p);
+                }
+            }
+        }
+    }
+}
+
+/// Takes away the step between the last column and the first one, and between the last and the first
+/// row: both sides meet in the middle, less and less over a few pixels.
+fn join_sides(page: &mut Picture) {
+    const OVER: u32 = 4;
+    let side = page.width;
+    let moved = |p: [u8; 4], by: [f32; 3]| {
+        let c = |i: usize| (f32::from(p[i]) + by[i]).round().clamp(0.0, 255.0) as u8;
+        [c(0), c(1), c(2), p[3]]
+    };
+    for across in [true, false] {
+        for along in 0..side {
+            let at = |n: u32| if across { (n, along) } else { (along, n) };
+            let get = |page: &Picture, n: u32| page.pixel(at(n).0, at(n).1);
+            let (first, last) = (get(page, 0), get(page, side - 1));
+            let half: [f32; 3] = std::array::from_fn(|i| (f32::from(last[i]) - f32::from(first[i])) / 2.0);
+            for d in 0..OVER {
+                let share = 1.0 - d as f32 / OVER as f32;
+                for (n, sign) in [(d, share), (side - 1 - d, -share)] {
+                    let p = moved(get(page, n), half.map(|h| h * sign));
+                    page.set_pixel(at(n).0, at(n).1, p);
+                }
+            }
+        }
+    }
+}
+
 /// Between the hexagons of the [`BORDER_PAGES`] there is magenta, blue or
 /// black, which shows up as thin lines as soon as pixels are averaged (linear
 /// filter, smaller levels). This paints the gaps with the hexagons' own edge.
@@ -169,6 +226,36 @@ mod tests {
         pages.sort();
         pages.dedup();
         assert_eq!(pages, BORDER_PAGES);
+    }
+
+    #[test]
+    fn sides_go_on_in_each_other() {
+        // brighter from left to right and from top to bottom
+        let mut p = Picture::new(64, 64);
+        for y in 0..64 {
+            for x in 0..64 {
+                p.set_pixel(x, y, [(x * 2) as u8, (y * 2) as u8, 100, 255]);
+            }
+        }
+        let before = p.clone();
+        repair(4, &mut p);
+        for n in 0..64 {
+            let (left, right) = (p.pixel(0, n), p.pixel(63, n));
+            let (top, bottom) = (p.pixel(n, 0), p.pixel(n, 63));
+            assert!(left.iter().zip(right).all(|(a, b)| a.abs_diff(b) <= 1), "{n}: {left:?} {right:?}");
+            assert!(top.iter().zip(bottom).all(|(a, b)| a.abs_diff(b) <= 1), "{n}: {top:?} {bottom:?}");
+        }
+        assert!((4..60).all(|y| (4..60).all(|x| p.pixel(x, y) == before.pixel(x, y))), "only the sides change");
+    }
+
+    #[test]
+    fn hexagons_keep_nothing_of_the_next_one() {
+        // a colour for each row of cells, mixed over two pixels on both sides
+        let colour = |y: u32| if [0, 1, 14, 15].contains(&(y % 16)) { 200 } else { (y / 16) as u8 };
+        let mut p = Picture::new(64, 64);
+        (0..64).for_each(|y| (0..64).for_each(|x| p.set_pixel(x, y, [colour(y), 0, 0, 255])));
+        repair(18, &mut p);
+        assert!((0..64).all(|y| (0..64).all(|x| p.pixel(x, y)[0] == (y / 16) as u8)));
     }
 
     #[test]
