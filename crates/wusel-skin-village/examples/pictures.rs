@@ -3,7 +3,8 @@
 //! -- <folder> [filter …]`. Only pictures whose name contains one of the filters are
 //! written; without a filter that is every page, size and language, with a
 //! controller. `menu-…` is the menu with its made-up world, `room-…` a match
-//! with guests, `sheet-…` what lies over a page. `HOUR=21`: in the evening.
+//! with guests, `sheet-…` what lies over a page. `HOUR=21`: in the evening,
+//! `OFF=<option>` switches one off, such as `widelands`.
 //!
 //! `-- memory [size] [language]`: how much memory a running menu takes, going
 //! through all its pages, twice, with everything given to the card as the
@@ -125,9 +126,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let live = desk::pictures::land(1280, 720, 1);
     s.r.set(&s.gpu.device, &s.gpu.queue, id("live"), live.w, live.h, &live.rgba);
     for (size, screen) in screens() {
+        let off = std::env::var("OFF").unwrap_or_default();
         for language in LANGUAGES {
             let kinds = KINDS.iter().map(|k| ("menu", *k)).chain(["free", "people", "modes"].map(|k| ("room", k)));
-            let kinds = kinds.chain(["free", "people", "repeat", "result"].map(|k| ("crowd", k)));
+            let kinds = kinds.chain(["free", "people", "repeat", "result"].map(|k| ("crowd", k))).chain(["files", "welcome", "games"].map(|k| ("first", k)));
             let crowds = CROWDS.iter().flat_map(|c| [(c.0, "start"), (c.0, "people")]);
             for (world, page) in kinds.chain(SHEETS.map(|k| ("sheet", k))).chain(crowds) {
                 let name = format!("{world}-{page}-{size}-{language}");
@@ -136,13 +138,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                     continue;
                 }
                 let crowd = CROWDS.iter().find(|c| c.0 == world);
-                let content = match crowd {
+                let mut content = match crowd {
                     Some(("long", here, houses)) => sample::party(*here, *houses, |n| format!("{}tta Wintersberger", name_of(n))),
                     Some((_, here, houses)) => sample::party(*here, *houses, name_of),
                     None if world == "menu" => sample::full(),
                     None if world == "crowd" => sample::crowd_world(),
+                    None if world == "first" => sample::first("found"),
                     None => sample::room_world(),
                 };
+                content.options.iter_mut().filter(|o| o.key == off).for_each(|o| o.value = 0);
                 let mut d = Desk::new(true, language, screen, content);
                 d.ui.hour = hour.unwrap_or(d.ui.hour);
                 d.plug_pad(1);
