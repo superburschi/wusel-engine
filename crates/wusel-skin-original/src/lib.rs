@@ -205,7 +205,8 @@ impl Skin for Original {
     }
 
     fn frames(&self) -> bool {
-        true
+        // (our own menus arrange their pages as all our looks do)
+        !self.drawn
     }
 
     /// The page of Settlers IV ends above the help; the land of the others goes on behind it.

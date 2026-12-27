@@ -94,6 +94,12 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     let most = most.min(2.0 * broad + gap);
     let (columns, below) = quiet(broad, if last.is_some() { beside } else if flat && !slim { room.w - 2.0 * edge } else { most });
     let to = to - below;
+    // (a phone whose entries need one more line than there is: the name makes room for it, and stays
+    // large everywhere else)
+    let rows = (lines / ((most + gap) / (broad + gap) + 0.01).floor().max(1.0)).ceil();
+    let tall = rows * (least.ceil() + gap + 1.0) - gap + small;
+    let smaller = if switch > 0.0 { 68.0 } else { 84.0 };
+    let (name, from) = if flat && !low && to - from < tall { (smaller, from - (name - smaller)) } else { (name, from) };
 
     let title = if let Some(logo) = logo {
         let mut n = picture(logo, broad, name);
