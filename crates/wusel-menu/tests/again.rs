@@ -70,7 +70,7 @@ fn arranged() -> Desk {
     d.say(&row, What::Press);
     d.say("take", What::Press);
     assert_eq!(d.menu.page(), "free");
-    change(&mut d, &[("rules-preset", What::Press), ("all-presets", What::Press), ("search", What::Text("vanilla".into())), ("preset:vanilla", What::Press), ("goods", What::Choose(2)), ("opt:settlers", What::Slide(9000.0))]);
+    change(&mut d, &[("rules-preset", What::Press), ("all-presets", What::Press), ("search", What::Text("vanilla".into())), ("preset:vanilla", What::Press), ("goods", What::Choose(4)), ("opt:settlers", What::Slide(9000.0))]);
     d.say("who:4", What::Press);
     let closed = Event { seat: 0, page: "seat".into(), id: "closed".into(), index: 0, what: What::Press };
     d.menu.event(&mut d.ui, &closed);
@@ -526,14 +526,14 @@ fn goods_at_the_start() {
     // somebody chooses: that stays, with another preset and after a restart
     preset(&mut d, "recommended");
     assert_eq!(on_a_map(&mut d, GameId::S4), 3);
-    for own in [0, 1] {
-        d.say("goods", What::Choose(own));
+    for (line, own) in [(2, 1), (3, 2), (0, 4), (1, 5)] {
+        d.say("goods", What::Choose(line));
         for id in ["vanilla-plus", "vanilla", "recommended"] {
             preset(&mut d, id);
-            assert_eq!(setup(&d).goods, own as u8 + 1, "{id}");
+            assert_eq!(setup(&d).goods, own, "{id}");
         }
         d = again(&d);
-        assert_eq!(setup(&d).goods, own as u8 + 1);
+        assert_eq!(setup(&d).goods, own);
     }
     // a match from before this was known: what is not the map's number was chosen
     let other = if of_map == 1 { 2 } else { 1 };

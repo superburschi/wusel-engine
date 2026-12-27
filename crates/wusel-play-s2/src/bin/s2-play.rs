@@ -196,6 +196,8 @@ fn args() -> Result<Args> {
             "--window" => a.window = true,
             "--wares" => {
                 a.wares = match value()?.as_str() {
+                    "minimal" => StartWares::Minimal,
+                    "minimal+" => StartWares::MinimalPlus,
                     "low" => StartWares::Low,
                     "normal" => StartWares::Normal,
                     "high" => StartWares::Alot,

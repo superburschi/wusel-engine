@@ -46,7 +46,7 @@ impl Setup {
             self.set_rules(rules);
         }
         self.options = options;
-        self.goods = if same { old.goods.clamp(1, 3) } else { self.goods };
+        self.goods = if same { crate::setup::known_goods(old.goods) } else { self.goods };
         self.shared = old.shared;
         if let (Some(map), Some(wishes)) = (self.wl, old.wl) {
             self.wl = Some(wishes.on(map));
@@ -218,7 +218,7 @@ mod tests {
             s.arrange_like(&old, Vec::new());
             s.seat_as_before(vec![person(0, 0), person(0, 0), person(0, 99)], &old);
             assert_eq!(s.people.len(), 1, "{:?}", s.people);
-            assert!((1..=3).contains(&s.goods) && s.places.len() <= crate::MOST_PLAYERS);
+            assert!(crate::setup::GOODS.contains(&s.goods) && s.places.len() <= crate::MOST_PLAYERS);
             assert!(usize::from(s.places[0].team) <= crate::MOST_PLAYERS);
         }
     }

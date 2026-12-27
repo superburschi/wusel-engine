@@ -858,7 +858,7 @@ fn launch(setup: &Setup, map: &HostMap) -> Option<launch::Launch> {
         difficulty: setup.difficulty,
         slots: free.then(|| setup.s4_slots()),
         tribes: if free { setup.places.iter().map(|p| p.tribe.map_or(0, |t| t.number)).collect() } else { Vec::new() },
-        start_resources: free.then(|| setup.goods.clamp(1, 3)),
+        start_resources: free.then(|| wusel_match::setup::known_goods(setup.goods)),
         mode: None,
         views: views.get(1..).unwrap_or_default().to_vec(),
         changes: setup.changes_for(GameId::S4).cloned().unwrap_or_default(),

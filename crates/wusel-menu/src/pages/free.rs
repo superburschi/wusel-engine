@@ -27,7 +27,7 @@ use wusel_match::{
     GameId,
     ai::{self, Computer, Temper},
     same_tribes::EACH,
-    setup::{Device, Place as Start, Problem, Setup, Tribe, WL_GOALS, WL_STARTS, Wish, WlGame},
+    setup::{Device, GOODS, Place as Start, Problem, Setup, Tribe, WL_GOALS, WL_STARTS, Wish, WlGame, known_goods},
 };
 use wusel_ui::{
     node::{Column, Len, Sign},
@@ -351,7 +351,7 @@ impl Menu {
         let made = made.is_some_and(|v| *v != Setting::Name("default".into()));
         let option = self.world.options.iter().find(|o| o.key == "usual_goods" && !made && self.fits_game(o, tag(s.rules())));
         let wanted = option.zip(self.rules_preset()).map_or(0, |(o, p)| p.value(o));
-        if (1..=3).contains(&wanted) { wanted as u8 } else { self.at.free.goods.of_map }
+        if (1..=5).contains(&wanted) { wanted as u8 } else { self.at.free.goods.of_map }
     }
 
     /// Somebody has chosen others. (Guests only know what their host's rules say about them.)
@@ -361,7 +361,7 @@ impl Menu {
         }
         let usual = self.world.options.iter().find(|o| o.key == "usual_goods" && self.fits_game(o, tag(s.rules())));
         let usual = usual.zip(self.compared_with(&s.called)).map_or(0, |(o, p)| p.value(o));
-        (1..=3).contains(&usual) && usual != i32::from(s.goods)
+        (1..=5).contains(&usual) && usual != i32::from(s.goods)
     }
 
     pub(crate) fn others(&self) -> bool {
@@ -1343,8 +1343,10 @@ impl Menu {
     /// With what people begin.
     fn goods_line(&self, s: &Setup) -> Option<Entry> {
         let Some(wl) = &s.wl else {
-            let names = ["goods-few", "goods-medium", "goods-many"].map(|k| self.t(k).into()).to_vec();
-            return Some(self.of_match("goods", "goods", Value::Choice { names, at: (s.goods.clamp(1, 3) - 1) as usize }, self.other_goods(s)));
+            let names = ["goods-minimal", "goods-minimal-plus", "goods-few", "goods-medium", "goods-many"];
+            let names = names.map(|k| self.t(k).into()).to_vec();
+            let at = GOODS.iter().position(|n| *n == known_goods(s.goods)).unwrap_or(0);
+            return Some(self.of_match("goods", "goods", Value::Choice { names, at }, self.other_goods(s)));
         };
         let names = wl.starts().iter().map(|n| self.t(&format!("wl-start-{}", WL_STARTS[usize::from(*n)].replace('_', "-"))).into()).collect();
         let at = wl.starts().iter().position(|n| *n == wl.start).unwrap_or(0);
@@ -1737,7 +1739,7 @@ impl Menu {
             (What::Choose(n), "tribes-of") => self.play_with(ui, *n),
             (What::Choose(n), "goods") => {
                 self.at.free.goods.chosen = true;
-                self.change(|s| s.goods = *n as u8 + 1);
+                self.change(|s| s.goods = GOODS.get(*n).copied().unwrap_or(s.goods));
             }
             (What::Choose(n), "wl-goal") => self.change_wl(|w| w.goal = w.goals().get(*n).copied().unwrap_or(w.goal)),
             (What::Choose(n), "wl-start") => self.change_wl(|w| w.start = w.starts().get(*n).copied().unwrap_or(w.start)),

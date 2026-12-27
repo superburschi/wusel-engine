@@ -37,6 +37,35 @@ mod take;
 
 pub use take::Keeper;
 
+/// The smallest start: hardly more than the first houses need.
+pub const MINIMAL: u8 = 4;
+/// The same with a small reserve.
+pub const MINIMAL_PLUS: u8 = 5;
+/// The values of [`Setup::goods`], from the smallest start to the richest. (The two smallest came
+/// later, and saved numbers keep their meaning.)
+pub const GOODS: [u8; 5] = [MINIMAL, MINIMAL_PLUS, 1, 2, 3];
+
+/// This value of [`Setup::goods`], or the nearest there is.
+pub fn known_goods(goods: u8) -> u8 {
+    if GOODS.contains(&goods) { goods } else { goods.clamp(1, 3) }
+}
+
+/// What computer players have at this value of [`Setup::goods`]: they do not know how to get by with less than
+/// few. (The other games do this by themselves.)
+fn computers_goods(goods: u8) -> u8 {
+    if [MINIMAL, MINIMAL_PLUS].contains(&goods) { 1 } else { goods }
+}
+
+/// The supplies of a castle of Settlers I, from 0 to [`Level::MOST`]: the smallest start is the
+/// smallest the game knows.
+fn s1_supplies(goods: u8) -> u8 {
+    match known_goods(goods) {
+        MINIMAL => 0,
+        MINIMAL_PLUS => 5,
+        n => 10 * n,
+    }
+}
+
 /// Most people of one machine: one screen shows no more views.
 pub const MAX_LOCAL: usize = 12;
 /// Numbers of colours (`wusel_formats::gfx::player_color`): one for everybody. How many of them
@@ -194,7 +223,8 @@ pub struct Setup {
     pub places: Vec<Place>,
     pub machines: Vec<Machine>,
     pub people: Vec<Person>,
-    /// Goods at the start: 1 few, 2 medium, 3 many (maps that leave it open).
+    /// Goods at the start: 1 few, 2 medium, 3 many, 4 minimal, 5 minimal with a small reserve, see [`GOODS`]
+    /// (maps that leave it open).
     pub goods: u8,
     /// Several people may play one tribe together.
     pub shared: bool,
@@ -598,7 +628,8 @@ impl Setup {
                 };
                 let mut s = Setup::new(about, (0..).zip(&players).map(people).collect(), host, games);
                 s.goods = match info.start_goods {
-                    StartGoods::Low => 1,
+                    // (no file says less)
+                    StartGoods::Low | StartGoods::Minimal | StartGoods::MinimalPlus => 1,
                     StartGoods::Medium => 2,
                     StartGoods::High => 3,
                 };
@@ -1678,7 +1709,7 @@ impl Setup {
                 },
                 nation: p.tribe.map_or(S2_NATIONS[0], |t| nation_of(t)),
                 team: p.team.checked_sub(1),
-                first: first.then_some(Level { supplies: 10 * self.goods.clamp(1, 3), growth: 20 }),
+                first: first.then_some(Level { supplies: s1_supplies(if p.computer.is_some() { computers_goods(self.goods) } else { self.goods }), growth: 20 }),
             }
         };
         (1..).zip(&self.places).map(of_place).collect()
@@ -1693,6 +1724,8 @@ impl Setup {
             start_wares: match self.goods {
                 0 | 1 => s2::StartWares::Low,
                 2 => s2::StartWares::Normal,
+                MINIMAL => s2::StartWares::Minimal,
+                MINIMAL_PLUS => s2::StartWares::MinimalPlus,
                 _ => s2::StartWares::Alot,
             },
             // nothing to win for somebody alone
@@ -1803,6 +1836,7 @@ impl Setup {
             setup.seats = (0..self.places.len()).map(seat).collect();
             setup.starts = self.begins(&[]).into_iter().map(|at| at.map(|(x, y)| wusel_s3::geo::at(x.into(), y.into()))).collect();
             setup.start_goods = Some(self.s3_goods());
+            setup.computers = self.s3_computers();
         }
         let (game, left_out) = load::start(map, &setup).map_err(|e| e.to_string())?;
         if !left_out.is_empty() {
@@ -1893,7 +1927,7 @@ impl Setup {
                 None => GameSetup::from_map(map),
             };
             setup.tribes = tribes;
-            setup.start_resources = self.goods.clamp(1, 3);
+            setup.start_resources = known_goods(self.goods);
             setup.slots = self.s4_slots();
         }
         let tweaks = options::s4(&self.options);
@@ -1931,6 +1965,7 @@ impl Setup {
                 options: wusel_s3::state::Options { stone_mine, ..self.s3_options() },
                 seed,
                 goods: self.s3_goods(),
+                computers: self.s3_computers(),
                 changes: changes(GameId::S3),
             };
             let plays = |g| others.contains(&g);
@@ -1960,10 +1995,17 @@ impl Setup {
         settings
     }
 
+    /// The computer players, by the numbers of the game of Settlers III.
+    fn s3_computers(&self) -> Vec<u8> {
+        (0..).zip(&self.places).filter(|(_, p)| p.computer.is_some()).map(|(n, _)| n).collect()
+    }
+
     fn s3_goods(&self) -> StartGoods {
         match self.goods {
             0 | 1 => StartGoods::Low,
             2 => StartGoods::Medium,
+            MINIMAL => StartGoods::Minimal,
+            MINIMAL_PLUS => StartGoods::MinimalPlus,
             _ => StartGoods::High,
         }
     }
@@ -2150,6 +2192,12 @@ mod tests {
     fn setup(places: usize) -> Setup {
         let map = Map { game: GameId::S4, name: "Test".into(), checksum: 1 };
         Setup::new(map, vec![None; places], "Host", GameId::ALL.to_vec())
+    }
+
+    #[test]
+    fn amounts_of_goods() {
+        assert_eq!([0, 1, 2, 3, 4, 5, 6, 255].map(known_goods), [1, 1, 2, 3, 4, 5, 3, 3]);
+        assert_eq!(GOODS.map(s1_supplies), [0, 5, 10, 20, 30]);
     }
 
     fn join(s: &mut Setup, machine: u32, local: u8) -> bool {

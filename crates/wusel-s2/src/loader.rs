@@ -123,7 +123,7 @@ impl State {
             if self.object_at(place).is_some() {
                 self.destroy_at(place);
             }
-            self.new_headquarters(place, player as u8, self.settings.start_wares);
+            self.new_headquarters(place, player as u8, self.start_wares(player as u8));
         }
         self.prepare_gold();
         if !water_known || self.settings.options.water == Water::Everywhere {

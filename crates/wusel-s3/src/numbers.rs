@@ -186,6 +186,12 @@ pub struct Start {
     pub people: Vec<(MovableKind, u8)>,
 }
 
+/// As it is without changes.
+fn usual(goods: StartGoods) -> Start {
+    let (goods, people) = usual_start(goods);
+    Start { goods: goods.to_vec(), people: people.to_vec() }
+}
+
 /// The numbers of one people.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 struct Tribe {
@@ -217,7 +223,7 @@ pub struct Numbers {
     /// Those of [`MovableKind::machine_of`].
     machines: Vec<Machine>,
     tribes: Vec<Tribe>,
-    /// By [`StartGoods`].
+    /// By [`StartGoods`], those of the original.
     start: [Start; 3],
 
     /// How far all other buildings see, and these without anybody in them.
@@ -432,8 +438,25 @@ impl Numbers {
         People::ALL.iter().position(|&p| MovableKind::machine_of(p) == kind).map(|i| &self.machines[i])
     }
 
-    pub fn start(&self, goods: StartGoods) -> &Start {
-        &self.start[goods as usize]
+    /// What a people begins with. The two smallest starts have no planks and stones of their own in the
+    /// lists: they are what the first houses of this people cost, also with changed costs, but not more than
+    /// there is at few goods (the Asians build with planks only).
+    pub fn start(&self, people: People, goods: StartGoods) -> Start {
+        use BuildingKind::{Forester, Lumberjack, Sawmill, SmallResidence, Stonecutter};
+        let houses: &[BuildingKind] = match goods {
+            StartGoods::Low | StartGoods::Medium | StartGoods::High => return self.start[goods as usize].clone(),
+            StartGoods::Minimal => &[Lumberjack, Sawmill, Stonecutter],
+            StartGoods::MinimalPlus => &[Lumberjack, Sawmill, Stonecutter, Forester, SmallResidence],
+        };
+        let mut start = usual(goods);
+        let material = [Good::Plank, Good::Stone].into_iter().flat_map(|good| {
+            let cost = houses.iter().map(|&kind| self.cost(people, kind, good)).sum::<u32>();
+            let few = usual(StartGoods::Low).goods.iter().filter(|g| g.0 == good).map(|g| u32::from(g.1)).sum();
+            let all = cost.min(few) as u8;
+            (0..all).step_by(STACK_SIZE as usize).map(move |n| (good, (all - n).min(STACK_SIZE)))
+        });
+        start.goods.splice(0..0, material.collect::<Vec<_>>());
+        start
     }
 
     /// Goods in each stack around the site, in the order of
@@ -552,10 +575,7 @@ impl Numbers {
             spells: Spell::ALL.iter().map(|&spell| usual_spell(spell)).collect(),
             machines: People::ALL.iter().map(|&p| usual_machine(p)).collect(),
             tribes: People::ALL.iter().map(|&p| usual_tribe(p)).collect(),
-            start: [StartGoods::Low, StartGoods::Medium, StartGoods::High].map(|goods| {
-                let (goods, people) = usual_start(goods);
-                Start { goods: goods.to_vec(), people: people.to_vec() }
-            }),
+            start: [StartGoods::Low, StartGoods::Medium, StartGoods::High].map(usual),
             empty_sight: EMPTY_SIGHT,
             // watched in the original: one man alone needs 134 seconds for the four
             // pieces of a woodcutter's house, four men a quarter of that

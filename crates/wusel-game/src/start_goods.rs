@@ -3,6 +3,12 @@
 //! What everybody begins with: the script `StartResources` of the game says it, for three amounts
 //! and for each tribe, a line for every heap of goods and for every kind of people. Here its
 //! sums are read, and written into the copy that a match with other numbers runs.
+//!
+//! Two smaller amounts are the engine's own ([`Least`]).
+
+use crate::game::Game;
+use crate::ids::{building, good, settler};
+use crate::military::bt;
 
 /// The functions of the script: few, medium, many.
 const AMOUNTS: [&str; 3] = ["CreateStartResourcesFew", "CreateStartResourcesMedium", "CreateStartResourcesMany"];
@@ -133,6 +139,93 @@ impl Starts {
 
     pub fn script(&self) -> Vec<u8> {
         self.lines.join(&b'\n')
+    }
+}
+
+/// The two starts that are smaller than those of the game: hardly more than the first houses need.
+/// Computer players do not know how to get by with that: they put their only boards into the wrong
+/// houses. So they have few goods then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Least {
+    /// A woodcutter, a sawmill and a stonecutter.
+    Minimal,
+    /// A forester and a small residence as well, and a small reserve.
+    MinimalPlus,
+}
+
+const SWORDSMAN: u16 = 29;
+const BOWMAN: u16 = 32;
+
+impl Least {
+    /// By the number of the amount ([`GameSetup::start_resources`](crate::script::GameSetup)).
+    pub fn of(amount: u8) -> Option<Least> {
+        match amount {
+            4 => Some(Least::Minimal),
+            5 => Some(Least::MinimalPlus),
+            _ => None,
+        }
+    }
+
+    /// The houses whose boards and stones are there.
+    pub fn houses(self) -> &'static [u16] {
+        const HOUSES: [u16; 5] =
+            [building::WOODCUTTERHUT, building::SAWMILL, building::STONECUTTERHUT, building::FORESTERHUT, building::RESIDENCESMALL];
+        match self {
+            Least::Minimal => &HOUSES[..3],
+            Least::MinimalPlus => &HOUSES,
+        }
+    }
+
+    /// Tools for these houses and a toolsmith, and iron for those of two mines and a fisher, with
+    /// some to choose.
+    pub fn goods(self) -> &'static [(u8, u8)] {
+        match self {
+            Least::Minimal => {
+                &[(good::AXE, 1), (good::SAW, 1), (good::PICKAXE, 1), (good::HAMMER, 1), (good::IRONBAR, 5), (good::COAL, 5)]
+            }
+            Least::MinimalPlus => &[
+                (good::AXE, 1),
+                (good::SAW, 1),
+                (good::PICKAXE, 1),
+                (good::HAMMER, 2),
+                (good::SHOVEL, 1),
+                (good::IRONBAR, 10),
+                (good::COAL, 10),
+            ],
+        }
+    }
+
+    pub fn people(self) -> &'static [(u16, u32)] {
+        match self {
+            Least::Minimal => &[(settler::BUILDER, 1), (settler::DIGGER, 1), (settler::CARRIER, 8), (SWORDSMAN, 2)],
+            Least::MinimalPlus => {
+                &[(settler::BUILDER, 1), (settler::DIGGER, 1), (settler::CARRIER, 10), (SWORDSMAN, 5), (BOWMAN, 2)]
+            }
+        }
+    }
+}
+
+impl Game {
+    /// Boards and stones of houses, as this tribe builds them in this match.
+    pub fn cost_of(&self, tribe: u8, houses: &[u16]) -> [u32; 2] {
+        let infos = houses.iter().filter_map(|&b| self.building_info(tribe, b));
+        infos.fold([0, 0], |[boards, stones], i| [boards + i.boards.max(0) as u32, stones + i.stone.max(0) as u32])
+    }
+
+    /// A small tower with so little around it.
+    pub(crate) fn least_start(&mut self, player: u8, least: Least) {
+        let at = self.players[usize::from(player) - 1].start;
+        self.script_add_building(at.x, at.y, player, bt::SMALL_TOWER, 24, false);
+        let [boards, stones] = self.cost_of(self.tribe_of(player), least.houses());
+        let goods = least.goods().iter().map(|&(good, n)| (good, u32::from(n)));
+        for (good, all) in [(good::BOARD, boards), (good::STONE, stones)].into_iter().chain(goods) {
+            for n in (0..all).step_by(HEAP as usize) {
+                self.script_add_pile(good, at, (all - n).min(HEAP as u32) as u8);
+            }
+        }
+        for &(kind, n) in least.people() {
+            self.script_add_settlers(player, kind, at, n);
+        }
     }
 }
 

@@ -19,6 +19,7 @@ use crate::grid::{DIRS, Pos, Spiral};
 use crate::magic::{Future, FutureKind};
 use crate::military::{DARK_TRIBE, DOOR_TYPE, warrior_type};
 use crate::rules::Rules;
+use crate::start_goods::Least;
 use crate::world::flag;
 use wusel_formats::gamedata::BuildingInfo;
 use serde::{Deserialize, Serialize};
@@ -64,6 +65,13 @@ const FIRE_MANA: u32 = 1;
 /// What the start gives at few / medium / many resources, like the script of
 /// the other tribes: mana, slaves, gardeners, swordsmen, bowmen.
 const START: [(u32, u32, u32, u32, u32); 3] = [(70, 6, 1, 6, 2), (130, 9, 2, 10, 4), (260, 15, 3, 15, 8)];
+/// And at the two smallest starts, for people; computer players have few then.
+fn least_start(least: Least) -> (u32, u32, u32, u32, u32) {
+    match least {
+        Least::Minimal => (35, 3, 1, 2, 0),
+        Least::MinimalPlus => (50, 4, 1, 5, 2),
+    }
+}
 /// Dark land around the first building; more where it leaves no room for a
 /// farm.
 const START_DARK: [usize; 4] = [15, 22, 30, 40];
@@ -168,8 +176,9 @@ impl Game {
         let Some(start) = self.players.get(usize::from(player) - 1).map(|p| p.start) else {
             return;
         };
-        let level = usize::from(self.script.setup.start_resources.clamp(1, 3)) - 1;
-        let (mana, slaves, gardeners, mut swords, bows) = START[level];
+        let amount = self.script.setup.start_resources;
+        let least = Least::of(amount).filter(|_| ai < 2);
+        let (mana, slaves, gardeners, mut swords, bows) = least.map_or(START[if amount > 3 { 0 } else { usize::from(amount.max(1)) - 1 }], least_start);
         if ai >= 2 {
             swords += 5; // as the other tribes' computers
         }

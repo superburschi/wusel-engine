@@ -68,7 +68,8 @@ pub fn text(s: &str) -> Vec<u8> {
 
 pub fn info(i: &MapInfo) -> Vec<u8> {
     let goods = match i.start_goods {
-        StartGoods::Low => 1,
+        // (files know no less)
+        StartGoods::Low | StartGoods::Minimal | StartGoods::MinimalPlus => 1,
         StartGoods::Medium => 2,
         StartGoods::High => 3,
     };

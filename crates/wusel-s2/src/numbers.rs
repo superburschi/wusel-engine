@@ -82,7 +82,7 @@ pub struct Numbers {
     /// Frames for one step by job.
     steps: [u32; JOBS],
     /// By [`StartWares`].
-    start: Box<[Start; 4]>,
+    start: Box<[Start; 6]>,
 
     /// What a private costs: swords, shields, beer.
     pub recruit: [u32; 3],
@@ -298,7 +298,14 @@ impl Numbers {
         // To take the animal out.
         houses[BuildingType::Hunter as usize].time = 80;
 
-        let wares = [StartWares::VeryLow, StartWares::Low, StartWares::Normal, StartWares::Alot];
+        let wares = [
+            StartWares::VeryLow,
+            StartWares::Low,
+            StartWares::Normal,
+            StartWares::Alot,
+            StartWares::Minimal,
+            StartWares::MinimalPlus,
+        ];
         let start = wares.map(|wares| {
             let mut start = Start::default();
             let (goods, people) = start_stock(wares);
@@ -764,6 +771,7 @@ fn starts_with_job(job: Job) -> bool {
     job != Job::BoatCarrier && !ADDED_JOBS.contains(&job)
 }
 
+/// (The two smallest starts are what the first houses need, and no matter of taste.)
 fn start(w: &mut Walk, n: &mut Numbers) {
     const LEVELS: [&str; 4] = ["start.verylow", "start.low", "start.normal", "start.high"];
     for good in Good::ALL.into_iter().filter(|&g| starts_with_good(g)) {

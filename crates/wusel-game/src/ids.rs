@@ -52,6 +52,7 @@ pub mod good {
 
 pub mod building {
     pub const WOODCUTTERHUT: u16 = 1;
+    pub const FORESTERHUT: u16 = 2;
     pub const SAWMILL: u16 = 3;
     pub const STONECUTTERHUT: u16 = 4;
     pub const WATERWORKHUT: u16 = 5;
@@ -82,6 +83,7 @@ pub mod building {
     pub const TEQUILAMAKERHUT: u16 = 37;
     pub const BEEKEEPERHUT: u16 = 38;
     pub const MEADMAKERHUT: u16 = 39;
+    pub const RESIDENCESMALL: u16 = 40;
     pub const PORTA: u16 = 52;
     pub const SHIPYARDA: u16 = 58;
     pub const SUNFLOWERFARMERHUT: u16 = 82;

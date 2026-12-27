@@ -83,6 +83,8 @@ const USUAL_GOODS: Kind = Kind::Choice(&[
     ("few", "opt-usual-goods-few"),
     ("medium", "opt-usual-goods-medium"),
     ("many", "opt-usual-goods-many"),
+    ("minimal", "opt-usual-goods-minimal"),
+    ("minimal-plus", "opt-usual-goods-minimal-plus"),
 ]);
 
 /// Name and explanation of a button in one box. The first: as the original shows them.

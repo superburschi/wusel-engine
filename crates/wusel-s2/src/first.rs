@@ -1093,7 +1093,7 @@ impl State {
         for q in std::iter::once(p).chain(Dir::ALL.map(|d| self.world.next(p, d))) {
             self.change_height(q, height);
         }
-        self.new_headquarters(p, player, self.settings.start_wares);
+        self.new_headquarters(p, player, self.start_wares(player));
         self.world.gold = self.world.gold_in_the_ground();
         self.update_quality_around(p);
         self.note(Note::NodeChanged { at: p });

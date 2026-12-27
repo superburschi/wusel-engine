@@ -74,6 +74,10 @@ pub enum StartGoods {
     Low,
     Medium,
     High,
+    /// Not in the original and never in a file: what the first houses need.
+    Minimal,
+    /// The same with a small reserve.
+    MinimalPlus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -13,6 +13,7 @@ use wusel_engine::launch::{Launch, QuickMap, quick_tribes};
 use wusel_engine::sprite::{Atlas, Batch, SpriteRef};
 use wusel_engine::text::{Align, TextRenderer};
 use wusel_game::script::Slot;
+use wusel_match::setup::{GOODS, MINIMAL, MINIMAL_PLUS, known_goods};
 use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -172,7 +173,7 @@ impl ModePage {
         }
         let min = if self.mode == 1 { 1 } else { 0 };
         self.opponents = self.opponents.clamp(min, players.saturating_sub(1).max(min));
-        self.resources = self.resources.clamp(1, 3);
+        self.resources = known_goods(self.resources);
     }
 
     /// Left (−1) / right (+1) on the selected row. A press or a click goes `round` and round, left and
@@ -197,7 +198,10 @@ impl ModePage {
                 self.opponents = min + step(self.opponents - min, max - min + 1);
             }
             4 => self.hard = stepped(self.hard.into(), d, 2, round) == 1,
-            5 => self.resources = 1 + step(self.resources as usize - 1, 3) as u8,
+            5 => {
+                let at = GOODS.iter().position(|n| *n == self.resources).unwrap_or(0);
+                self.resources = GOODS[step(at, GOODS.len())];
+            }
             _ => {}
         }
         self.fix();
@@ -219,7 +223,13 @@ impl ModePage {
             (tr!("warp-row-computers"), level_name(if self.hard { 2 } else { 1 })),
             (
                 tr!("warp-row-resources"),
-                tr!(["warp-resources-few", "warp-resources-medium", "warp-resources-many"][(self.resources.clamp(1, 3) - 1) as usize]),
+                tr!(match self.resources {
+                    MINIMAL => "warp-resources-minimal",
+                    MINIMAL_PLUS => "warp-resources-minimal-plus",
+                    0 | 1 => "warp-resources-few",
+                    2 => "warp-resources-medium",
+                    _ => "warp-resources-many",
+                }),
             ),
         ]
     }
