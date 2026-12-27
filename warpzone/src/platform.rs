@@ -602,6 +602,12 @@ impl Platform for Warpzone {
         Some(OneNow { achievements: contact::opened(), second })
     }
 
+    /// (the launcher installs the app that everybody has from the next release on)
+    #[cfg(target_os = "android")]
+    fn moves(&self) -> bool {
+        contact::by_launcher()
+    }
+
     /// (up to version 3 the packages for everybody had nothing of this)
     fn older_packages(&self) -> Option<&'static str> {
         contact::opened().then_some("wusel-engine-wz-")

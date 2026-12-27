@@ -4939,6 +4939,19 @@ fn no_room_is_said_once() {
     assert_eq!(d.asked(|o| matches!(o, Out::NewsSeen)), 1);
 }
 
+/// An app whose place another one takes says so on the start page, and what to do.
+#[test]
+fn an_app_that_moves_says_where() {
+    let mut d = desk(World { moves: true, ..sample::full() });
+    d.show("start");
+    d.wait(0.5);
+    d.click("moves");
+    d.wait(0.4);
+    assert!(d.ui.is_open("message") && d.reads("install it there once more") && d.reads("stay in this app"));
+    d.click("answer:0");
+    assert!(!d.ui.is_open("message") && d.menu.page() == "start");
+}
+
 /// Only for a try: the start page and the way out say that it can stay.
 #[test]
 fn a_try_can_stay() {
