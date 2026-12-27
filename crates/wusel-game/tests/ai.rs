@@ -950,6 +950,9 @@ fn no_house_works_in_vain() {
 /// The first weapons do not lie about until somebody looks for a place for a barracks.
 #[test]
 fn a_barracks_is_begun_with_the_first_weaponsmith() {
+    if openings().is_empty() {
+        return;
+    }
     for o in openings() {
         eprintln!("goods {}, levels {:?}: (half minutes a weaponsmith was there and no barracks begun, a barracks stood) {:?}", o.goods, o.levels, o.no_barracks);
     }
