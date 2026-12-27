@@ -1338,7 +1338,9 @@ fn helping(page: &Page, room: &Room, theme: &Theme) -> Node {
     if &*page.kind == "help" && theme.same_frame && room.h >= 900.0 && !is_inside(page) && !fills(page, room, theme) {
         let (x, y) = margin(page, room, theme);
         let (w, h) = ((room.w - 2.0 * x).min(theme.page_width * room.fine), room.h - 2.0 * y);
-        let kids = all_help(page, &Room { w, h, ..*room }, theme, false);
+        // (the line with the name is as high as theirs, too: see `arranged`)
+        let held = page.note.is_empty().then(|| Page { note: "\u{a0}".into(), ..page.clone() });
+        let kids = all_help(held.as_ref().unwrap_or(page), &Room { w, h, ..*room }, theme, false);
         let all = column(kids).gap(16.0).fill().plate(Plate::Panel).most(theme.page_width * room.fine, 0.0);
         return column(vec![all]).align(Align::Center, Align::Start).fill().pad(x, y);
     }

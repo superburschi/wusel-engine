@@ -191,8 +191,8 @@ impl Menu {
             found.into_iter().map(|n| &self.world.maps[n]).filter(|x| shown(x)).map(|x| self.map_row(x)).collect()
         });
         items.sorted = m.filter[5] == 0;
-        // (as wide as their names and as "1024 × 1024")
-        let wide = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 32.0 } else { 18.0 }).sum::<f32>() + 6.0;
+        // (as wide as their names in the widest letters of a look, and as "1024 × 1024")
+        let wide = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 32.0 } else { 20.0 }).sum::<f32>() + 6.0;
         let head = |(n, (key, least)): (usize, (&str, f32))| {
             let name = self.t(&format!("filter-sort-{n}"));
             Head { id: self.id(&format!("sort:{key}")), wide: wide(&name).max(least), name: name.into(), sorts: m.filter[5] == n }

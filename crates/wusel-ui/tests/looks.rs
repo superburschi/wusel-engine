@@ -172,6 +172,16 @@ fn a_lever_shows_where_it_is() {
     }
 }
 
+/// They begin where all else does: the room for the pictures of a controller's buttons is behind them.
+#[test]
+fn tabs_begin_at_the_edge() {
+    let ui = shown(12.0, || vec![press("first", label("Back")), row(vec![tabs("tabs", &["One", "Two"], 0), space().wide()])]);
+    let whole = ui.rect(id("tabs")).unwrap();
+    let of = |name: &str| ui.texts().iter().find(|t| &*t.text == name).expect("a tab").at;
+    let (before, behind) = (of("One").x - whole.x, whole.right() - of("Two").right());
+    assert!(before + 40.0 < behind, "{before} before, {behind} behind");
+}
+
 #[test]
 fn the_help_covers_neither_words_nor_buttons() {
     let help = "An empty land of the size you want.";
