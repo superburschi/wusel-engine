@@ -86,7 +86,7 @@ fn enabled() -> bool {
     !crate::warp::vanilla()
         && !wusel_engine::fresh::is_clean()
         && std::env::var_os("WUSEL_NO_WARP").is_none()
-        && !std::env::args().any(|a| a == "--shot" || a == "--headless")
+        && !std::env::args().any(|a| ["--shot", "--headless", "--play"].contains(&a.as_str()))
 }
 
 impl Cloud {
