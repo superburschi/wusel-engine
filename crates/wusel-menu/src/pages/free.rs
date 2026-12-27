@@ -628,7 +628,7 @@ impl Menu {
             ready: false,
         }));
         if let Some(m) = s.machines.first_mut() {
-            m.games = self.world.have();
+            m.games = self.world.can_play();
         }
         let mut lost = Vec::new();
         let mut watched = Vec::new();
@@ -897,7 +897,7 @@ impl Menu {
                 for p in self.world.people.clone() {
                     self.make_room(p.seat as u8);
                 }
-                let have = self.world.have();
+                let have = self.world.can_play();
                 self.change(|s| {
                     if let Some(m) = s.machines.first_mut() {
                         m.games = have;
@@ -1317,6 +1317,11 @@ impl Menu {
         all.map(one).collect()
     }
 
+    /// Whose tribes this map can have, of the games that are offered or have them now.
+    fn rules_offered(&self, s: &Setup) -> Vec<GameId> {
+        s.all_rules().iter().copied().filter(|g| *g == s.rules() || self.world.offers(tag(*g))).collect()
+    }
+
     /// How a match is won, and after which time if it is a matter of time.
     fn goal_lines(&self, s: &Setup) -> Vec<Entry> {
         let mut out = Vec::new();
@@ -1367,7 +1372,7 @@ impl Menu {
         }
         if !s.campaign {
             // whose tribes: it decides about much that follows
-            if let all @ [_, _, ..] = s.all_rules() {
+            if let all @ [_, _, ..] = &self.rules_offered(s)[..] {
                 let names = all.iter().map(|g| self.t(&format!("game-{}", tag(*g))).into()).collect();
                 let at = all.iter().position(|g| *g == s.rules()).unwrap_or(0);
                 tribes.push(self.of_match("tribes-of", "tribes-of", Value::Choice { names, at }, at > 0));
@@ -1748,7 +1753,7 @@ impl Menu {
 
     /// The tribes of another game on this map, with their own rules: all of them.
     fn play_with(&mut self, ui: &mut Ui, choice: usize) {
-        let Some(game) = self.world.setup.as_ref().and_then(|s| s.all_rules().get(choice).copied()) else { return };
+        let Some(game) = self.world.setup.as_ref().and_then(|s| self.rules_offered(s).get(choice).copied()) else { return };
         if !self.world.installed(tag(game)) {
             let name = self.t(&format!("game-{}", tag(game)));
             let text = format!("{}\n\n{}", self.tw("campaign-no-game", &[("game", &name)]), self.t("files-how"));

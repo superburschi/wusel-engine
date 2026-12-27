@@ -71,7 +71,7 @@ impl Menu {
         let coming = w.news.iter().filter(|n| after(&n.version, &w.version));
         let mut points: Vec<&String> = Vec::new();
         for line in coming.flat_map(|n| &n.lines) {
-            if line.starts_with("• ") && !points.contains(&line) {
+            if line.starts_with("• ") && !points.contains(&line) && crate::telling::is_shown(line, |g| w.offers(tag(g))) {
                 points.push(line);
             }
         }

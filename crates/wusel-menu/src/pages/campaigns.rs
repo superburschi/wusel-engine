@@ -2,7 +2,7 @@
 
 //! All campaigns of all games, and one of them with its missions.
 
-use super::{List, TAGS};
+use super::List;
 use crate::{
     menu::{Menu, Over, Then},
     out::Out,
@@ -184,12 +184,11 @@ impl Menu {
             if self.at.lessons {
                 return self.all_lessons().into_iter().map(|c| self.campaign_item(c)).collect();
             }
-            let game = self.game_of(l);
             // (in the menu of one game its lessons have their own button, or are the first of all)
             let own = |c: &Campaign| self.own_game().is_some_and(|g| tag(g) == c.source);
             let lesson = |c: &Campaign| own(c) && c.kind == Kind::Tutorial;
             let apart = |c: &Campaign| self.world.only.is_some() && lesson(c) && !self.tidy();
-            let shown = |c: &&Campaign| (game.is_empty() || c.source == game) && !apart(c);
+            let shown = |c: &&Campaign| self.lists(l, &c.source) && !apart(c);
             let mut packs = self.packs_shown();
             let mut all: Vec<&Campaign> = match (self.world.only, &self.at.pack) {
                 _ if !packs.is_empty() => packs.swap_remove(self.pack_open(&packs)).all,
@@ -232,7 +231,7 @@ impl Menu {
         let pack = self.at.pack.as_ref().filter(|_| self.world.only.is_some());
         let title = self.t(if self.at.lessons { "original-tutorial" } else { "campaigns" });
         let mut p = Page::new("campaigns", "campaigns", pack.filter(|p| !p.is_empty()).unwrap_or(&title));
-        if self.world.campaigns.is_empty() {
+        if !self.world.campaigns.iter().any(|c| self.world.offers(&c.source)) {
             return p.with("story", self.empty("campaigns-none", "campaigns-none-text"));
         }
         let seen = self.seen_row(&items, l).and_then(|n| self.campaign_named(&n));
@@ -527,8 +526,7 @@ impl Menu {
     pub(crate) fn on_campaigns(&mut self, ui: &mut Ui, e: &Event, name: &str) {
         match (&e.what, name) {
             (What::Choose(n), "game") => {
-                let here = |t: &&str| self.world.campaigns.iter().any(|c| c.source == *t);
-                let tags: Vec<&str> = std::iter::once("").chain(TAGS.into_iter().filter(here)).collect();
+                let (_, tags) = self.game_tabs("", |t| self.world.campaigns.iter().any(|c| c.source == t));
                 self.at.campaigns.game = tags.get(*n).copied().unwrap_or("").into();
                 self.at.shelf = None;
             }

@@ -284,12 +284,41 @@ impl Menu {
 
     /// The game whose things a list shows; empty: all of them.
     pub(crate) fn game_of<'a>(&self, l: &'a List) -> &'a str {
-        self.world.alone().map_or(&*l.game, |g| tag(g))
+        let chosen = if self.world.offers(&l.game) { &*l.game } else { "" };
+        self.world.alone().map_or(chosen, |g| tag(g))
+    }
+
+    /// Whether this list shows what belongs to this game.
+    pub(crate) fn lists(&self, l: &List, of: &str) -> bool {
+        match self.game_of(l) {
+            "" => self.world.offers(of),
+            game => game == of,
+        }
+    }
+
+    /// The same for what belongs to several games, or to none.
+    pub(crate) fn lists_any(&self, l: &List, of: &[GameId]) -> bool {
+        match self.game_of(l) {
+            "" => self.world.offers_any(of),
+            game => of.iter().any(|g| tag(*g) == game),
+        }
     }
 
     /// In the menu of one game there is no other, unless as a guest.
     pub(crate) fn shows(&self, g: GameId) -> bool {
-        self.world.alone().is_none_or(|only| only == g)
+        self.world.offers(tag(g)) && self.world.alone().is_none_or(|only| only == g)
+    }
+
+    /// The games there are, by their tags.
+    pub(crate) fn tags(&self) -> impl Iterator<Item = &'static str> + '_ {
+        TAGS.into_iter().filter(move |t| self.world.offers(t))
+    }
+
+    /// The last match, unless it was of a game that is not offered.
+    pub(crate) fn last(&self) -> Option<&crate::world::Last> {
+        let last = self.world.last.as_ref()?;
+        let save = self.world.saves.iter().find(|s| last.save.as_ref() == Some(&s.id));
+        save.is_none_or(|s| self.world.offers_any(&s.games)).then_some(last)
     }
 
     /// The game whose things come first: the one whose menu it is, else the one chosen last.
@@ -307,7 +336,7 @@ impl Menu {
     /// The games there is something of. Empty tag: all. (The page leaves them out if only one
     /// game is shown: `Menu::build`.)
     pub(crate) fn game_tabs(&self, at: &str, there: impl Fn(&str) -> bool) -> (Pick, Vec<&'static str>) {
-        let tags: Vec<&str> = std::iter::once("").chain(TAGS.into_iter().filter(|t| there(t))).collect();
+        let tags: Vec<&str> = std::iter::once("").chain(self.tags().filter(|t| there(t))).collect();
         let names = tags.iter().map(|t| if t.is_empty() { self.t("all-games") } else { badge(t).to_string() }).collect();
         let n = tags.iter().position(|t| *t == at).unwrap_or(0);
         (Pick { tabs: true, ..self.pick("game", "", names, n) }, tags)

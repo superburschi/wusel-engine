@@ -879,6 +879,7 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
         "join_copies" => s.join_copies as i32,
         "guests" => s.guests as i32,
         "experimental" => s.experimental as i32,
+        "widelands" => s.widelands.unwrap_or(false) as i32,
         _ => 0,
     }
 }
@@ -914,6 +915,11 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
         }
         "guests" => s.guests = on,
         "experimental" => s.experimental = on,
+        "widelands" => {
+            s.widelands = Some(on);
+            // (nobody is at home in a game that is not there)
+            s.original = s.original.take().filter(|t| on || t != "wl");
+        }
         _ => {}
     }
 }

@@ -66,16 +66,45 @@ pub fn lacking(maps: &mut [MapEntry], campaigns: &[Campaign]) {
     }
 }
 
+/// The menu speaks of this game, see `World::offers`.
+pub fn offered(g: GameId) -> bool {
+    g != GameId::Wl || options::on("widelands")
+}
+
+/// Widelands is an add-on that somebody has to switch on. Whoever has used it before there was a switch
+/// finds it on: this is decided once.
+pub fn settle_widelands() {
+    let kept = settings::get();
+    if kept.widelands.is_some() {
+        return;
+    }
+    let tag = tag(GameId::Wl);
+    let of_it = |games: &[GameId]| games.contains(&GameId::Wl);
+    let used = kept.original.as_deref() == Some(tag)
+        || kept.last_tribe.is_some_and(|t| t.starts_with("wl-"))
+        || has_progress(tag)
+        || saves(&[]).iter().any(|s| of_it(&s.games))
+        || replay::list().iter().any(|r| of_it(&r.games));
+    settings::update(|s| s.widelands = Some(used));
+}
+
+/// Somebody has played a campaign of this game.
+fn has_progress(tag: &str) -> bool {
+    let of_it = format!("{tag}:");
+    let left = crate::platform::get().save_dir().join(crate::table::KEPT);
+    left.exists() || super::progress().campaigns.keys().any(|id| id.starts_with(&of_it))
+}
+
 pub fn can() -> Can {
     let caps = online::provider().caps();
     let phone = super::folders::phone();
     Can {
         quit: true,
-        editor: !files::installed().is_empty(),
+        editor: files::installed().into_iter().any(offered),
         library: true,
         community: true,
         minds: true,
-        generator: GameId::ALL.iter().any(|g| files::folder(*g).is_some()),
+        generator: GameId::ALL.into_iter().any(|g| offered(g) && files::folder(g).is_some()),
         lan: caps.address,
         public: caps.visibility,
         friends: caps.friends,
@@ -528,7 +557,8 @@ fn saves_in(folder: &Path) -> Vec<Save> {
 
 /// What "Continue" goes on with: the newest savegame that is here, and ours.
 pub fn last(saves: &[Save]) -> Option<Last> {
-    let s = saves.iter().filter(|s| !s.elsewhere && s.build.is_none()).rev().max_by_key(|s| s.written)?;
+    let offered = |s: &&Save| s.games.is_empty() || s.games.iter().any(|g| offered(*g));
+    let s = saves.iter().filter(|s| !s.elsewhere && s.build.is_none()).filter(offered).rev().max_by_key(|s| s.written)?;
     let title = if s.map.is_empty() { s.name.clone() } else { s.map.clone() };
     Some(Last { title, note: s.when.clone(), save: Some(s.id.clone()) })
 }

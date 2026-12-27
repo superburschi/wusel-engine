@@ -61,7 +61,7 @@ impl Menu {
         ];
         let shown = |t: Tab| match t {
             Tab::Games => true,
-            Tab::Of(g) => self.world.sources.iter().any(|s| s.group == g),
+            Tab::Of(g) => self.of_tab(g).next().is_some(),
             Tab::Downloads => self.world.downloads.looked,
         };
         all.into_iter().filter(|t| shown(t.0)).collect()
@@ -74,7 +74,7 @@ impl Menu {
     }
 
     fn of_tab(&self, group: Group) -> impl Iterator<Item = &Source> {
-        self.world.sources.iter().filter(move |s| s.group == group)
+        self.world.sources.iter().filter(move |s| s.group == group && (s.games.is_empty() || s.games.iter().any(|t| self.world.offers(t))))
     }
 
     fn copies_of<'a>(&'a self, tag: &'a str) -> impl Iterator<Item = (usize, &'a GameCopy)> {
@@ -84,14 +84,15 @@ impl Menu {
     fn source_items(&self) -> Items {
         let l = &self.at.sources.list;
         self.kept("source-list", l, || match self.source_tab() {
-            Tab::Games => TAGS.iter().flat_map(|t| {
+            Tab::Games => self.tags().flat_map(|t| {
                 let copies = self.copies_of(t).map(|(n, c)| self.copy_row(n, c));
                 // (one copy says everything about itself in the game's row)
                 let copies: Vec<_> = copies.collect();
                 std::iter::once(self.game_row(t)).chain(if copies.len() > 1 { copies } else { Vec::new() })
             }).collect(),
             Tab::Of(group) => {
-                let fits = |s: &&Source| l.game.is_empty() || s.games.is_empty() || s.games.contains(&l.game);
+                let game = self.game_of(l);
+                let fits = |s: &&Source| game.is_empty() || s.games.is_empty() || s.games.iter().any(|t| t == game);
                 let mut all: Vec<&Source> = self.of_tab(group).filter(fits).collect();
                 // what is here comes first
                 all.sort_by_key(|s| s.here.is_empty() && !s.built_in);
@@ -261,8 +262,8 @@ impl Menu {
         } else if !s.own {
             who.push(self.t("author-unknown"));
         }
-        if !s.games.is_empty() && s.games.len() < TAGS.len() {
-            let names: Vec<String> = s.games.iter().map(|t| self.t(&format!("game-{t}"))).collect();
+        if !s.games.is_empty() && self.tags().any(|t| !s.games.iter().any(|g| g == t)) {
+            let names: Vec<String> = s.games.iter().filter(|t| self.world.offers(t)).map(|t| self.t(&format!("game-{t}"))).collect();
             who.push(self.tw("source-for", &[("games", &names.join(", "))]));
         }
         if !s.own {
@@ -498,6 +499,10 @@ impl Menu {
     /// Go to the page and what it says about this: `s1` … `wl` for a game,
     /// else the id of a source. As long as no game is here: the first page.
     pub fn show_source(&mut self, ui: &mut Ui, id: &str) {
+        // (whoever wants its files wants to see it)
+        if !self.world.offers(id) {
+            self.set_option(ui, WIDELANDS, 1);
+        }
         if self.world.have().is_empty() && TAGS.contains(&id) {
             self.open(ui, "files");
             self.at.files = format!("folder:{id}");

@@ -72,8 +72,7 @@ impl Menu {
 
     fn room_items(&self) -> Items {
         let l = &self.at.online.rooms;
-        let game = self.game_of(l);
-        let shown = |r: &&Room| game.is_empty() || r.games.iter().any(|g| tag(*g) == game);
+        let shown = |r: &&Room| self.lists_any(l, &r.games);
         self.kept("room-list", l, || {
             let make = |r: &Room| {
                 let item = Item {
@@ -249,9 +248,13 @@ impl Menu {
         p.with("more", self.small_items("online-more", more)).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
     }
 
+    fn ladders(&self) -> Vec<&Ladder> {
+        self.world.online.ladders.iter().filter(|l| self.world.offers(tag(l.game))).collect()
+    }
+
     /// Which ladder is shown.
     fn ladder_at(&self) -> usize {
-        let all = &self.world.online.ladders;
+        let all = self.ladders();
         let own = self.world.alone().and_then(|g| all.iter().position(|l| l.game == g));
         own.unwrap_or(self.at.online.ladder).min(all.len().saturating_sub(1))
     }
@@ -259,12 +262,12 @@ impl Menu {
     pub(crate) fn ranked(&self) -> Page {
         let net = &self.world.online;
         let mut p = Page::new("ranked", "ranked", &self.t("ranked"));
-        let at = self.ladder_at();
-        if net.ladders.len() > 1 {
-            let names = net.ladders.iter().map(|l| badge(tag(l.game)).into()).collect();
+        let (at, ladders) = (self.ladder_at(), self.ladders());
+        if ladders.len() > 1 {
+            let names = ladders.iter().map(|l| badge(tag(l.game)).into()).collect();
             p = p.with("game", Body::Pick(Pick { tabs: true, ..self.pick("ladder", "", names, at) }));
         }
-        let Some(ladder) = net.ladders.get(at) else {
+        let Some(ladder) = ladders.get(at) else {
             return p.with("story", self.empty("ranked-none", "ranked-none-text"));
         };
         let seek = match &net.seeking {
@@ -307,7 +310,7 @@ impl Menu {
             (What::Text(t), "code") => self.at.online.code = t.clone(),
             (What::Press, "seek") => {
                 let seeking = self.world.online.seeking.is_some();
-                let game = self.world.online.ladders.get(self.ladder_at()).map(|l| l.game);
+                let game = self.ladders().get(self.ladder_at()).map(|l| l.game);
                 self.out(Out::Seek(game.filter(|_| !seeking)));
             }
             (What::Press, "add-friend") => {

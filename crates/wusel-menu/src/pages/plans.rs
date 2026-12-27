@@ -386,7 +386,7 @@ impl Menu {
             return self.error(ui, &text);
         };
         // (the menu of one original game has no place for a match of another)
-        if !self.shows(p.game()) {
+        if self.world.alone().is_some_and(|only| only != p.game()) {
             let text = self.t("paste-none");
             return self.error(ui, &text);
         }

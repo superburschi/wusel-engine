@@ -463,6 +463,7 @@ impl Home {
     /// For the start of the program: with one game its own menu is the first that is seen, and with it
     /// come the pictures of its first question.
     fn prepare_first(gpu: &Gpu, size: (u32, u32)) -> Prepared {
+        gather::settle_widelands();
         let one = Self::settle_the_only_game();
         let kept = settings::get();
         let s4 = Some(wusel_menu::world::tag(GameId::S4));
@@ -487,7 +488,7 @@ impl Home {
         if settings::first_launch_done() || crate::setup::wanted() {
             return None;
         }
-        let one = World { games: gather::games(), originals: gather::originals(), ..World::default() }.only_one()?;
+        let one = World { games: gather::games(), originals: gather::originals(), options: gather::options(), ..World::default() }.only_one()?;
         let tag = wusel_menu::world::tag(one);
         if settings::get().original.as_deref() != Some(tag) {
             settings::update(|s| s.original = Some(tag.into()));

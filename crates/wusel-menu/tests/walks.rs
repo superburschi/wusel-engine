@@ -1659,7 +1659,7 @@ fn a_few_options_and_all_of_them() {
     assert_eq!(slots(&d), ["main", "search", "tabs", "more"]);
     let few = [
         "preset", "changes", "opt:hints", "head:picture", "opt:zoom", "head:sound", "opt:music", "opt:effects", "head:controls", "opt:repeat", "controls", "head:program",
-        "opt:updates", "news", "report-waiting", "experts",
+        "opt:updates", "opt:widelands", "news", "report-waiting", "experts",
     ];
     assert_eq!(entries(&d), few);
     assert_eq!(chosen_tab(&d), ("General".into(), 4));
@@ -1836,8 +1836,8 @@ fn every_option_can_be_reached() {
     let mut w = sample::full();
     (w.preset, w.options, w.groups, w.together) = (0, OPTIONS.iter().map(one).collect(), GROUPS.iter().map(group).collect(), named(TOGETHER));
     w.games = ["s1", "s2", "s3", "s4", "wl"].map(|t| GameFiles { tag: t.into(), folder: Some("/games".into()), ..GameFiles::default() }).to_vec();
-    // (what is still being tried out is there for whoever wants it)
-    w.options.iter_mut().filter(|o| o.key == "experimental").for_each(|o| o.value = 1);
+    // (what is still being tried out is there for whoever wants it, and Widelands)
+    w.options.iter_mut().filter(|o| ["experimental", "widelands"].contains(&&*o.key)).for_each(|o| o.value = 1);
     let mut d = desk(w);
     d.show("options");
     let keys = |d: &Desk| entries(d).iter().filter_map(|n| n.strip_prefix("opt:").map(String::from)).collect::<Vec<_>>();

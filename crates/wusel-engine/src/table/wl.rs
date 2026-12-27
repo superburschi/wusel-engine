@@ -492,7 +492,7 @@ fn who(m: &Match, player: u8, names: &BTreeMap<u8, String>) -> Who {
 }
 
 /// What Widelands' scenarios leave for later ones.
-const KEPT: &str = "widelands-scenarios.json";
+pub(crate) const KEPT: &str = "widelands-scenarios.json";
 
 /// To be told to the rules before a scenario begins, see [`files::keep`].
 pub(crate) fn kept() -> BTreeMap<String, String> {

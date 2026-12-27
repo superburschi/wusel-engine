@@ -4,21 +4,21 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Wusel Engine</name>
-  <summary>The Settlers I to IV and Widelands in one program</summary>
-  <summary xml:lang="de">Die Siedler I bis IV und Widelands in einem Programm</summary>
-  <summary xml:lang="es">The Settlers I a IV y Widelands en un solo programa</summary>
-  <summary xml:lang="fr">The Settlers I à IV et Widelands dans un seul programme</summary>
-  <summary xml:lang="pl">The Settlers I–IV i Widelands w jednym programie</summary>
-  <summary xml:lang="ru">The Settlers I–IV и Widelands в одной программе</summary>
-  <summary xml:lang="zh_CN">一个程序玩 The Settlers I 至 IV 和 Widelands</summary>
+  <summary>The Settlers I to IV in one program</summary>
+  <summary xml:lang="de">Die Siedler I bis IV in einem Programm</summary>
+  <summary xml:lang="es">The Settlers I a IV en un solo programa</summary>
+  <summary xml:lang="fr">The Settlers I à IV dans un seul programme</summary>
+  <summary xml:lang="pl">The Settlers I–IV w jednym programie</summary>
+  <summary xml:lang="ru">The Settlers I–IV в одной программе</summary>
+  <summary xml:lang="zh_CN">一个程序玩 The Settlers I 至 IV</summary>
   <developer id="io.github.wusel_engine">
     <name>Wusel Engine contributors</name>
   </developer>
   <description>
     <p>Every game as you remember it, or with their rules, graphics and interfaces mixed. Wusel Engine is written anew and runs at any resolution, alone or together with others.</p>
     <p xml:lang="de">Jedes Spiel, wie du es kennst, oder Regeln, Grafik und Bedienung gemischt. Wusel Engine ist neu geschrieben und läuft in jeder Auflösung, allein oder mit anderen zusammen.</p>
-    <p>For The Settlers you need your own copies of the games: maps, graphics, sounds and texts are read from them. Widelands is free and can be loaded in the program.</p>
-    <p xml:lang="de">Für Die Siedler brauchst du deine eigenen Spiele: Karten, Grafik, Klänge und Texte werden daraus gelesen. Widelands ist frei und kann im Programm geladen werden.</p>
+    <p>You need your own copy of at least one of the games: maps, graphics, sounds and texts are read from it.</p>
+    <p xml:lang="de">Du brauchst mindestens eins der Spiele selbst: Karten, Grafik, Klänge und Texte werden daraus gelesen.</p>
     <p>This is a project of players. The makers of the games have nothing to do with it.</p>
     <p xml:lang="de">Das ist ein Projekt von Spielern. Die Hersteller der Spiele haben damit nichts zu tun.</p>
   </description>

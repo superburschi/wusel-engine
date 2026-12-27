@@ -220,6 +220,8 @@ pub const OPTIONS: &[Opt] = &[
     // what is still being tried out is offered nowhere until somebody asks for it, whatever their
     // preset, see `EXPERIMENTAL`
     global("experimental", Kind::Switch),
+    // the free game, an add-on: without this no list of games has it, whatever is here
+    global("widelands", Kind::Switch),
     // … and has few entries, all campaigns behind one button and all maps in one list, not everything
     // where that game had it
     personal("menus_tidy", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
@@ -1075,7 +1077,7 @@ pub const GROUPS: &[Group] = &[
             ("picture", &["fullscreen", "menu_size", "panel_size", "menu", "front_page"]),
             ("sound", &["music_volume", "fx_volume"]),
             ("controls", &["keys", "pointer_size", "wasd_scroll"]),
-            ("program", &["debug_view"]),
+            ("program", &["widelands", "debug_view"]),
         ],
     ),
     of(

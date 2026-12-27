@@ -30,7 +30,7 @@ fn short(name: &str) -> String {
 impl Menu {
     /// How the last match looked when it was left.
     pub(crate) fn last_picture(&self) -> Option<wusel_ui::draw::Pic> {
-        let last = self.world.last.as_ref()?;
+        let last = self.last()?;
         let save = self.world.saves.iter().find(|s| last.save.as_ref() == Some(&s.id))?;
         self.pic(save.picture.clone()?)
     }
@@ -44,7 +44,7 @@ impl Menu {
         }
         let (w, can) = (&self.world, &self.world.can);
         let mut main = Vec::new();
-        if let Some(last) = &w.last {
+        if let Some(last) = self.last() {
             let pic = self.last_picture();
             let note = Menu::line(&[&last.title, &last.note]);
             main.push(Item { note: note.into(), pic, ..self.button("continue", "continue", Some(Sign::Right), Rank::Main) });
@@ -67,7 +67,7 @@ impl Menu {
         let mut more = Vec::new();
         if !self.all_lessons().is_empty() {
             // (whoever has not played yet begins with them)
-            let help = if w.last.is_none() { "tutorial-new" } else { "original-tutorial-help" };
+            let help = if self.last().is_none() { "tutorial-new" } else { "original-tutorial-help" };
             more.push(Item { help: self.t(help).into(), ..self.small("tutorial", "original-tutorial", Some(Sign::House)) });
         }
         if can.lan || can.public || can.code {

@@ -1,5 +1,5 @@
 WUSEL ENGINE
-The Settlers I to IV and Widelands in one program.
+The Settlers I to IV in one program.
 
 (Deutsch: weiter unten)
 
@@ -12,7 +12,7 @@ START
    certificate: click "More info", then "Run anyway".
 3. You need your own copy of at least one of the games. An installed one
    (Ubisoft Connect, GOG) is usually found by itself. If not, the first
-   page asks for its folder. Widelands is free and can be loaded there.
+   page asks for its folder.
 
 Your games are only read, never changed.
 
@@ -68,8 +68,7 @@ STARTEN
    Informationen", dann auf "Trotzdem ausführen".
 3. Du brauchst mindestens eins der Spiele selbst. Ein installiertes
    (Ubisoft Connect, GOG) wird meistens von allein gefunden. Sonst fragt
-   die erste Seite nach dem Ordner. Widelands ist frei und lässt sich dort
-   laden.
+   die erste Seite nach dem Ordner.
 
 Deine Spiele werden nur gelesen, nie verändert.
 

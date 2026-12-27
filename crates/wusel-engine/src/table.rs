@@ -7,7 +7,7 @@ pub(crate) mod s2;
 pub(crate) mod s3;
 mod wl;
 pub(crate) use s2::{guise, styles};
-pub(crate) use wl::kept;
+pub(crate) use wl::{KEPT, kept};
 
 use crate::ahead::{self, Ahead};
 use crate::among::Backdrop;

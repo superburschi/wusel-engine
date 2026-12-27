@@ -117,7 +117,7 @@ impl Menu {
 
     /// The game to begin with: the one whose menu it is or was, or the first that is here.
     fn at_home(&self) -> Option<GameId> {
-        let here = |g: &GameId| self.world.originals.contains(g) && self.world.installed(tag(*g));
+        let here = |g: &GameId| self.world.originals.contains(g) && self.world.installed(tag(*g)) && self.world.offers(tag(*g));
         self.world.only.into_iter().chain(self.world.home).chain(BESIDE).find(here)
     }
 
@@ -212,7 +212,7 @@ impl Menu {
                 false => Menu::lock(Item { note: self.t("games-get").into(), help: self.t("games-lacking").into(), ..item }),
             }
         };
-        let beside: Vec<GameId> = BESIDE.into_iter().filter(|g| self.world.originals.contains(g)).collect();
+        let beside: Vec<GameId> = BESIDE.into_iter().filter(|g| self.world.originals.contains(g) && self.world.offers(tag(*g))).collect();
         let items: Vec<Item> = beside.iter().map(make).collect();
         // (at the first start nothing is chosen yet)
         let chosen = self.world.only.filter(|_| !asks).and_then(|g| beside.iter().position(|x| *x == g));
@@ -252,6 +252,23 @@ impl Menu {
             self.at.pack = None;
             self.forget_land();
         }
+    }
+
+    /// It comes into the menu or goes out of it. Whoever was at home there is asked for another game, or
+    /// has the menu of all games.
+    pub(crate) fn widelands_changed(&mut self) {
+        let gone = |g: GameId| !self.world.offers(tag(g));
+        let (home, only) = (self.world.home.is_some_and(gone), self.world.only.is_some_and(gone));
+        if home {
+            self.world.home = None;
+        }
+        if only {
+            self.world.only = self.at_home();
+            self.guests_changed();
+        }
+        // (what the lists and the lines of the presets say about their games)
+        self.said += 1;
+        self.lists.borrow_mut().clear();
     }
 
     pub(crate) fn on_games(&mut self, ui: &mut Ui, e: &Event, name: &str) {
@@ -435,7 +452,7 @@ impl Menu {
         if let Some(i) = lessons.filter(|_| last.is_none()).and_then(|n| main.get_mut(n)) {
             i.note = self.t("tutorial-new").into();
         }
-        if let Some((i, last)) = last.and_then(|n| main.get_mut(n)).zip(w.last.as_ref()) {
+        if let Some((i, last)) = last.and_then(|n| main.get_mut(n)).zip(self.last()) {
             i.note = Menu::line(&[&last.title, &last.note]).into();
             // (for looks with room for it)
             i.pic = self.last_picture();
@@ -486,7 +503,7 @@ impl Menu {
             return self.single(ways.into_iter().filter(|x| here(x.0)).map(|x| of(x.0, x.1)).collect(), true, alone);
         }
         let mut main = Vec::new();
-        if let Some(last) = &w.last {
+        if let Some(last) = self.last() {
             main.push(Item { note: Menu::line(&[&last.title, &last.note]).into(), pic: self.last_picture(), ..of("continue", "continue") });
         }
         if w.have().is_empty() {
@@ -495,7 +512,7 @@ impl Menu {
             main.push(Item { note: note.into(), help: help.into(), sign: Some(Sign::Search), ..of("files", "files") });
         }
         if !self.all_lessons().is_empty() {
-            let note = if w.last.is_none() { self.t("tutorial-new") } else { String::new() };
+            let note = if self.last().is_none() { self.t("tutorial-new") } else { String::new() };
             main.push(Item { note: note.into(), ..of("tutorial", "lessons") });
         }
         main.push(of("single", "original-alone"));
@@ -587,7 +604,7 @@ impl Menu {
             }
             "packs" => self.packs(g).iter().enumerate().map(|(n, name)| called(format!("pack:{n}"), name)).collect(),
             "continue" => {
-                let Some(last) = &w.last else { return Vec::new() };
+                let Some(last) = self.last() else { return Vec::new() };
                 let save = w.saves.iter().find(|s| last.save.as_ref() == Some(&s.id));
                 // (the last game may have been another one)
                 if save.is_some_and(|s| !s.games.iter().any(|g| self.shows(*g))) {
@@ -618,7 +635,7 @@ impl Menu {
 
     /// The lessons of every game that has some and is here: IV first, as most people begin there.
     pub(crate) fn all_lessons(&self) -> Vec<&wusel_catalog::Campaign> {
-        let mut all: Vec<_> = self.world.campaigns.iter().filter(|c| c.kind == Kind::Tutorial && c.ready()).collect();
+        let mut all: Vec<_> = self.world.campaigns.iter().filter(|c| c.kind == Kind::Tutorial && c.ready() && self.world.offers(&c.source)).collect();
         let first = self.own_game().map(tag);
         all.sort_by_key(|c| (first != Some(&*c.source), ["s4", "s3", "s2", "s1", "wl"].iter().position(|t| *t == c.source).unwrap_or(9)));
         all

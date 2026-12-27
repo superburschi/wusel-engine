@@ -545,3 +545,89 @@ fn nothing_moves_for_who_reads_a_curve() {
         out
     });
 }
+
+/// A world in which nobody has asked for Widelands ([`World::offers`]).
+fn without_widelands(mut w: World) -> World {
+    w.options.iter_mut().filter(|o| o.key == "widelands").for_each(|o| o.value = 0);
+    w
+}
+
+/// Whoever has not switched Widelands on reads of it nowhere: on no page, neither in a text nor as the
+/// sign of a game, but in the option itself and in the thanks. What is on such a page is whole.
+#[test]
+fn widelands_is_an_add_on() {
+    let desktop = || Screen::new(1920.0, 1080.0);
+    let mut wrong = Vec::new();
+    for (world, make) in WORLDS {
+        for kind in kinds(world).into_iter().filter(|k| *k != "credits") {
+            let mut d = Desk::new("night", "en", desktop(), without_widelands(make()));
+            d.show(kind);
+            d.wait(0.5);
+            wrong.extend(d.ui.problems().into_iter().map(|p| format!("{kind} {world}: {p}")));
+            let page = d.menu.shown();
+            let its_option = |text: &str| kind == "options" && ["Widelands", "The free game in the style"].iter().any(|t| text.starts_with(t));
+            for part in &page.parts {
+                // (also what is further down in a list, and what is not unfolded)
+                let texts: Vec<String> = match &part.body {
+                    Body::Items(l) => l.items.iter().flat_map(|i| [&*i.name, &*i.note, &*i.help].map(String::from).into_iter().chain((&*i.badge == "W").then(|| "badge of Widelands".into()))).collect(),
+                    Body::Options(l) => l.iter().flat_map(|e| [&*e.name, &*e.help].map(String::from)).collect(),
+                    Body::Story { title, text, .. } => vec![title.to_string(), text.to_string()],
+                    _ => Vec::new(),
+                };
+                wrong.extend(texts.iter().filter(|t| t.contains("Widelands") && !its_option(t)).map(|t| format!("{kind} {world}: {} says {t:?}", part.slot)));
+            }
+            let seen = d.ui.texts().into_iter().map(|t| t.text.to_string()).filter(|t| (t == "W" || t.contains("Widelands")) && !its_option(t));
+            wrong.extend(seen.map(|t| format!("{kind} {world}: {t:?}")));
+        }
+    }
+    wrong.sort();
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{} mistakes:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// The switch brings it and takes it away again, also for whoever is at home there, and what somebody
+/// has of it opens as before.
+#[test]
+fn widelands_comes_and_goes() {
+    use wusel_match::GameId;
+    use wusel_menu::Out;
+    let screen = Screen::new(1920.0, 1080.0);
+    // its files alone are no game yet
+    let alone = without_widelands(sample::first("free"));
+    assert!(alone.have().is_empty() && alone.can_play() == [GameId::Wl]);
+    assert_eq!((alone.questions(), alone.only_one()), ("welcome", None));
+    assert_eq!(sample::first("free").only_one(), Some(GameId::Wl));
+    // beside another one it is no question
+    assert_eq!(without_widelands(sample::first("both")).only_one(), Some(GameId::S4));
+    // the page with the games: four, or five
+    let games = |d: &Desk| {
+        let page = d.menu.shown();
+        let main = page.parts.iter().find(|p| p.slot == "main").expect("the games");
+        let Body::Items(l) = &main.body else { panic!("a list") };
+        l.items.len()
+    };
+    let full = || World { originals: GameId::ALL.to_vec(), ..sample::full() };
+    let mut d = Desk::new("night", "en", screen, without_widelands(full()));
+    d.show("games");
+    assert_eq!(games(&d), 4);
+    d.menu.show_source(&mut d.ui, "wl");
+    d.wait(0.5);
+    let on = Out::Set { key: "widelands".into(), value: 1 };
+    assert_eq!(d.asked(|o| *o == on), 1, "whoever wants its files gets it");
+    d.show("games");
+    assert_eq!(games(&d), 5);
+    // over a match of it everything is there
+    assert!(World { over: Some(GameId::Wl), ..without_widelands(full()) }.offers("wl"));
+    // switched off in its own menu: another game is at home, and the way back leads there
+    let mut d = Desk::new("night", "en", screen, World { only: Some(GameId::Wl), home: Some(GameId::Wl), ..full() });
+    d.show("options");
+    d.say("opt:widelands", What::Switch(false));
+    d.wait(0.5);
+    assert_eq!(d.asked(|o| *o == Out::Set { key: "widelands".into(), value: 0 }), 1);
+    assert!(d.menu.world.only.is_some_and(|g| g != GameId::Wl), "{:?}", d.menu.world.only);
+    assert!(d.ui.problems().is_empty());
+    d.key(Key::Escape);
+    d.wait(0.5);
+    assert_eq!(d.menu.page(), "start");
+    assert!(!d.ui.texts().iter().any(|t| t.text.contains("Widelands")));
+}

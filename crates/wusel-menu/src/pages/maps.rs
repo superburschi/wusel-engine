@@ -70,8 +70,7 @@ impl Menu {
 
     /// The folders there is something in.
     fn folders(&self) -> Vec<usize> {
-        let game = self.game_of(&self.at.maps.list);
-        let maps: Vec<&MapEntry> = self.world.maps.iter().filter(|x| x.path().is_some() && (game.is_empty() || x.source == game)).collect();
+        let maps: Vec<&MapEntry> = self.world.maps.iter().filter(|x| x.path().is_some() && self.lists(&self.at.maps.list, &x.source)).collect();
         // (nobody plays those of one player with others)
         let here = |n: &usize| maps.iter().any(|x| is_in(x, FOLDERS[*n])) && !(*n == SINGLE && self.others() && !self.tidy());
         (SINGLE..=OWN).filter(here).collect()
@@ -173,7 +172,6 @@ impl Menu {
 
     fn map_items(&self) -> Items {
         let m = &self.at.maps;
-        let game = self.game_of(&m.list);
         let mut items = self.kept("map-list", &m.list, || {
             let (filter, sort) = self.map_filter();
             let own = self.map_kind().1;
@@ -188,7 +186,7 @@ impl Menu {
                 Map::Random(r) => !apart && !m.for_editor && self.world.can.generator && !r.sizes.is_empty(),
             };
             let shown = |x: &MapEntry| {
-                (game.is_empty() || x.source == game) && (own == 0 || (own == 2) == x.own) && from(x) && random(x)
+                self.lists(&m.list, &x.source) && (own == 0 || (own == 2) == x.own) && from(x) && random(x)
             };
             let found = find(&self.world.maps, &filter, sort, sort != SortBy::Name);
             found.into_iter().map(|n| &self.world.maps[n]).filter(|x| shown(x)).map(|x| self.map_row(x)).collect()
