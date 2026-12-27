@@ -401,6 +401,10 @@ impl Table for Screen {
         self.table.mode(wl::Mode { paused, speed, reached, ahead, network, chat, watches, tries });
     }
 
+    fn keep_below(&mut self, y: f32) {
+        self.table.keep_below(y);
+    }
+
     fn message(&mut self, text: &str) {
         self.table.message(text);
     }

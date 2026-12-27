@@ -812,6 +812,7 @@
  "Nobody is asked about uploading savegames any more. Whether they are kept in the account as well is a switch under “Join others” > “Account”, off at first. There you can also delete them from the account, or save all of them as a ZIP file.": "不再询问是否上传存档。是否也将存档保存到账号，由“联机游戏”>“账号”中的开关决定，默认关闭。在那里还可以删除账号中的存档，或将全部存档保存为 ZIP 文件。",
  "The Settlers II with the graphics of The Settlers III or IV: the tent in which some missions begin now stands in a yard of trodden ground with a low fence, made differently by each people.": "使用《工人物语3》或《工人物语4》画面的《工人物语2》：部分任务开局时的帐篷，现在坐落在踩实的土院里，四周有低矮的围栏，每个民族的样式各不相同。",
  "The Settlers IV: the working area is no longer shown while you place a building, and new huts work around their flag as in the original; both can be switched on (\"Working area\", \"Work areas at the work\")": "《工人物语4》：放置建筑时不再显示工作区域，新建的小屋像原版那样在旗帜周围工作；两者都可以开启（“工作区域”和“工作区域设在有活干的地方”）",
+ "Messages at the upper edge, such as \"Choose a place for your castle\", are no longer covered by the bar with the time; the same for \"You have won\" in The Settlers IV": "屏幕上方的消息（例如“为你的城堡选择位置”）不再被时间条遮住；《The Settlers IV》的胜利提示也是如此",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

@@ -476,6 +476,8 @@ pub struct Ui {
     pub pulse_hidden: bool,
     /// The bar at the upper edge has the time on it (`crate::home::playback`).
     pub bar_tells_time: bool,
+    /// So far down it reaches in the middle.
+    pub bar_below: f32,
     /// The sign at the small map was pressed.
     pub enlarge: bool,
     /// How large it is itself (option `panel_map`).
@@ -734,6 +736,7 @@ impl Ui {
             pulse: Default::default(),
             pulse_hidden: false,
             bar_tells_time: false,
+            bar_below: 0.0,
             enlarge: false,
             map_size: Default::default(),
             work_area: None,

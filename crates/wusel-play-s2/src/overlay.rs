@@ -163,8 +163,15 @@ fn strip(p: &mut Painter, text: &str, y: i32, width: i32, font: Font, color: [u8
     at
 }
 
+/// Where texts at the upper edge of a view may begin: below what reaches down to `below`, in pixels of
+/// the window (the bar of the time).
+fn free_from(place: &Place, below: f32) -> i32 {
+    let into = below - place.area.y as f32;
+    if into > 0.0 { (into / place.ui.scale() as f32).ceil() as i32 + 4 } else { 0 }
+}
+
 /// Messages, the chat being typed, the state of the seat. Above everything.
-pub fn texts(place: &Place, a: Around, banner: Option<&str>, sign: Option<&(String, bool)>, p: &mut Painter) {
+pub fn texts(place: &Place, a: Around, banner: Option<&str>, sign: Option<&(String, bool)>, below: f32, p: &mut Painter) {
     let (width, height) = place.ui.size();
     let language = a.shared.options.language;
     let mut top = if place.ui.is_small() { 6 } else { 20 };
@@ -173,9 +180,11 @@ pub fn texts(place: &Place, a: Around, banner: Option<&str>, sign: Option<&(Stri
         let game = a.shared.answers(a.state, place.viewpoint(a.shared));
         top = place.ui.goal_lines(&game).last().map_or(top, |(at, _)| at.bottom() + 2);
     }
+    let free = free_from(place, below);
+    top = top.max(free);
     let mut y = top;
     if let Some((text, warns)) = sign {
-        y = strip(p, text, 6, width, Font::Medium, if *warns { YELLOW } else { WHITE }).max(top);
+        y = strip(p, text, free.max(6), width, Font::Medium, if *warns { YELLOW } else { WHITE }).max(top);
     }
     if let Some(text) = banner {
         y = strip(p, text, y, width, Font::Medium, WHITE) + 2;
