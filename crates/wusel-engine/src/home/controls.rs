@@ -835,7 +835,7 @@ mod tests {
     /// The player's own keys go before those that came later, without a clash.
     #[test]
     fn own_keys_stay_when_new_ones_come() {
-        for (changes, tag) in [("s3.keys.match.pause = F2", "s3"), ("s3.keys.match.pause = Ctrl+F2", "s3"), ("s4.keys.match.pause = F2", "s4"), ("all.keys.match.pause = F2", "s2")] {
+        for (changes, tag) in [("s3.keys.match.pause = F2", "s3"), ("s3.keys.match.pause = Shift+F6", "s3"), ("all.keys.match.pause = Shift+F5", "s3"), ("s4.keys.match.pause = F2", "s4"), ("all.keys.match.pause = F2", "s2")] {
             let k = keys_with(changes, SAME);
             let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
             let own = Controls::parse(changes).text();
@@ -849,7 +849,87 @@ mod tests {
         let k = keys_with("", SAME);
         let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
         let panels = ["small", "medium", "large"].map(|n| s3.label(&format!("match.s3_panel_{n}")).unwrap());
-        assert_eq!(panels, ["Ctrl + F1", "Ctrl + F2", "Ctrl + F3"]);
+        assert_eq!(panels, ["Shift + F5", "Shift + F6", "Shift + F7"]);
+        // and somebody's own stays
+        let k = keys_with("s3.keys.match.s3_panel_large = Ctrl+F3", SAME);
+        let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
+        assert_eq!(s3.label("match.s3_panel_large").as_deref(), Some("Ctrl + F3"));
+    }
+
+    /// Some keys are read before the match and stand in no table: those of the debug view and of
+    /// the cheats, and F11 on the pages. Nothing else begins with one of them, in any game.
+    #[test]
+    fn fixed_keys_do_nothing_else() {
+        use crate::scene::hand::Mods as Held;
+        use winit::keyboard::{KeyCode as K, ModifiersState as State};
+        use wusel_input::key::Key;
+        // The original of II shows the whole map with F7 while its cheats are on, and its History
+        // Edition switches the graphics with it.
+        const KNOWN: [(&str, &str, &str); 1] = [("s2", "match.switch_look", "F7")];
+        const CODES: [K; 40] = [
+            K::F1, K::F2, K::F3, K::F4, K::F5, K::F6, K::F7, K::F8, K::F9, K::F10, K::F11, K::F12,
+            K::Digit0, K::Digit1, K::Digit2, K::Digit3, K::Digit4, K::Digit5, K::Digit6, K::Digit7, K::Digit8, K::Digit9,
+            K::Numpad0, K::Numpad1, K::Numpad2, K::Numpad3, K::Numpad4, K::Numpad5, K::Numpad6, K::Numpad7, K::Numpad8, K::Numpad9,
+            K::NumpadDecimal, K::NumpadComma, K::NumpadAdd, K::NumpadSubtract, K::NumpadMultiply, K::NumpadEnter, K::Space, K::Tab,
+        ];
+        let labels = Labels::default();
+        let (mut fixed, mut known) = (0, BTreeSet::new());
+        for (same, wasd, more, alone) in (0..16).map(|n| (n & 1 > 0, n & 2 > 0, n & 4 > 0, n & 8 > 0)) {
+            let layout = Layout { same, wasd };
+            let none = Controls::default;
+            let has = |i: &ActionInfo| i.context == Context::Match;
+            let s2 = wusel_play_s2::keys::Keys::new(layout, none());
+            let s3 = wusel_play_s3::keys::Keys::new(layout, none());
+            let wl = wusel_play_wl::keys::Keys::new(layout, none());
+            // (with the keys of every option)
+            let rules = crate::keys::Rules {
+                more, same, wasd, strategy: true, speed: more, fullscreen: true, look: true, chains: true,
+                standing: true, settings: true, debug: true, houses: true, back: true,
+            };
+            let s4 = crate::keys::Keys::new(rules, &none());
+            let sets = [
+                Set::pages(&none()),
+                Set::new("s2", "", s2.actions.clone(), s2.bindings(PadStyle::Strategy, more, alone), has),
+                Set::new("s3", "", s3.actions.clone(), s3.bindings(PadStyle::Strategy, more, alone), has),
+                Set::new("s4", "", s4.actions.clone(), s4.bindings.clone(), has),
+                Set::new("wl", "", wl.actions.clone(), wl.bindings(PadStyle::Strategy, more, alone), has),
+            ];
+            for (code, held) in CODES.into_iter().flat_map(|c| (0..8).map(move |n| (c, n))) {
+                let (shift, ctrl, alt) = (held & 1 > 0, held & 2 > 0, held & 4 > 0);
+                let mods = [(shift, Mods::SHIFT), (ctrl, Mods::CTRL), (alt, Mods::ALT)].into_iter().filter(|m| m.0).fold(Mods::NONE, |all, m| all.with(m.1));
+                let mut state = State::empty();
+                state.set(State::SHIFT, shift);
+                state.set(State::CONTROL, ctrl);
+                state.set(State::ALT, alt);
+                let key = Key::from_name(&format!("{code:?}")).unwrap();
+                let this = Chord { mods, ..Chord::new(Input::Key(key)) };
+                for s in &sets {
+                    let taken = crate::debug_view::takes(code, state)
+                        || s.tag == "s2" && wusel_play_s2::cheats::takes(key, mods)
+                        || s.tag == "s4" && crate::cheats::takes(code, Held::new(shift, ctrl, alt))
+                        || s.tag == "all" && this == chord("F11");
+                    if !taken {
+                        continue;
+                    }
+                    fixed += 1;
+                    for i in &s.lines {
+                        if i.id == "global.fullscreen" || !s.bindings.chords(i.context, i.action).iter().any(|c| overlaps(c, &this, &labels)) {
+                            continue;
+                        }
+                        let found = KNOWN.iter().find(|k| (k.0, k.1) == (s.tag, i.id.as_str()) && chord(k.2) == this);
+                        assert!(found.is_some(), "{}: {} has {this}, which is taken before ({layout:?}, more: {more}, alone: {alone})", s.tag, i.id);
+                        known.insert(found);
+                    }
+                }
+            }
+        }
+        assert!(fixed > 0);
+        assert_eq!(known.len(), KNOWN.len(), "no longer true: {known:?}");
+        // what this is about: all three of the debug view's
+        for held in [State::CONTROL, State::SHIFT, State::CONTROL | State::SHIFT] {
+            assert!(crate::debug_view::takes(crate::debug_view::KEY, held));
+        }
+        assert!(!crate::debug_view::takes(crate::debug_view::KEY, State::empty()));
     }
 
     #[test]
