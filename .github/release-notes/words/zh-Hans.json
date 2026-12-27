@@ -855,5 +855,7 @@
  "The debug view is a narrow strip in the middle of the upper edge now: whose view it is, and arrows to the other players. A small arrow unfolds everything else below it. Clicks beside its buttons go to the match.": "调试视图现在是屏幕上缘中央的一条窄条：显示当前是谁的视角，并有箭头切换到其他玩家。小箭头可在下方展开其余内容。点在按钮以外的地方都交给对局。",
  "A test match (`--debug`) begins with nothing but that strip. The bar of the time and the panel for trying things open from there, too.": "测试对局（`--debug`）开始时只有这条窄条。时间条和模拟面板也从那里打开。",
  "Whoever plays alone and switches cheats on gets the strip of the debug view as well, folded, without `--debug`.": "单人游戏中开启作弊的人，无需 `--debug` 也会看到收起的调试视图窄条。",
- "In a match with others only whoever has started the program with `--debug` can look at other players with the debug view. Switching cheats on is no longer enough.": "与他人对局时，只有用 `--debug` 启动程序的人才能用调试视图查看其他玩家。仅开启作弊已不再足够。"
+ "In a match with others only whoever has started the program with `--debug` can look at other players with the debug view. Switching cheats on is no longer enough.": "与他人对局时，只有用 `--debug` 启动程序的人才能用调试视图查看其他玩家。仅开启作弊已不再足够。",
+ "The page before a match is simple again: beside the players there are only the strength of the computer players, the rules, the goods at the start and the goal. Everything else is behind one button on a page of its own, sorted and with a search, and the button says how much of it is changed": "对局前的页面又变得简单了：玩家旁边只有电脑玩家的强度、规则、开局物资和目标。其余的都在一个按钮后面的单独页面上，分组排列并可搜索，按钮还会显示其中改动了多少项",
+ "The start of a match can be pressed at any time. The page no longer waits until all maps are read: the last map is there at once, and if it is still being read the match begins by itself as soon as it can": "现在随时都可以按“开始”。页面不再等待所有地图读取完毕：上次的地图会立刻出现；如果它还在读取，对局会在读取完成后自动开始"
 }
