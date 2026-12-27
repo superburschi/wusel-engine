@@ -36,20 +36,38 @@ impl Menu {
     /// Whether they want to play over the internet; `then` follows if they do. Does nothing where
     /// nobody has to be asked.
     pub fn ask_online(&mut self, ui: &mut Ui, then: Vec<Out>) {
-        let Service::New { about, name } = &self.world.online.service else { return };
-        let mut text = about.clone();
+        let Service::New { about, name } = self.world.online.service.clone() else { return };
+        self.ask_yes(ui, about, name, then);
+    }
+
+    /// Whoever is signed in has no name there yet: the same question, which lets them choose one.
+    pub fn ask_name(&mut self, ui: &mut Ui) {
+        let Some(n) = self.world.online.account.as_ref().and_then(|a| a.nameless.clone()) else { return };
+        self.ask_yes(ui, n.about, Some(n.name), Vec::new());
+    }
+
+    fn ask_yes(&mut self, ui: &mut Ui, about: String, name: Option<String>, then: Vec<Out>) {
+        let mut text = about;
         if name.is_some() {
             text = format!("{text}\n\n{}", self.t("go-online-name"));
         }
-        let input = name.clone().map(|n| (n, self.t("go-online-hint"), LETTERS));
-        let q = Question { text, input, code: true, ..self.question("go-online", "", &["go-online-no", "go-online-yes"]) };
+        let input = name.map(|n| (n, self.t("go-online-hint"), LETTERS));
+        let q = Question { text, input, code: true, ..self.question("go-online", "", &["go-online-no", "go-online-have", "go-online-yes"]) };
         self.at.online.asked = true;
         self.over(ui, None, Place::Center, Over::Ask(q, Then::GoOnline(then)));
     }
 
     /// They want to: the client opens the service, and then comes what they were about to do.
     pub(crate) fn go_online(&mut self, ui: &mut Ui, typed: String, then: Vec<Out>) {
-        let Service::New { name, .. } = std::mem::replace(&mut self.world.online.service, Service::On) else { return };
+        let online = &mut self.world.online;
+        let name = match &online.service {
+            Service::New { name, .. } => name.clone(),
+            // (`ask_name`)
+            _ => online.account.as_ref().and_then(|a| a.nameless.as_ref()).map(|n| n.name.clone()),
+        };
+        if matches!(online.service, Service::New { .. }) {
+            online.service = Service::On;
+        }
         // (nothing typed: the name that was there)
         let name = if typed.is_empty() { name.unwrap_or_default() } else { typed };
         self.out(Out::GoOnline(name));

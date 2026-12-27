@@ -1180,6 +1180,9 @@ fn fitting((w, h): (u32, u32), screen: winit::dpi::PhysicalSize<u32>) -> (u32, u
 
 impl App {
     fn start(&mut self, el: &ActiveEventLoop) -> Result<()> {
+        if self.session.is_none() && !platform::get().start_hidden() {
+            home::leave::read_ahead();
+        }
         let (other, pages) = self.open_window(el)?;
         let r = self.run.as_deref_mut().unwrap();
         if let Some((session, texture_set)) = other {
@@ -2567,9 +2570,9 @@ fn watch_scene(r: &mut Running, dt: f32) {
         }
         drop(time);
         sc.ui.bar_tells_time = bar.tells_time();
-        Some(bar.reach().map(|v| v / scale))
+        Some((bar.reach().map(|v| v / scale), bar.lower() / scale))
     });
-    let Some(reach) = reach else {
+    let Some((reach, low)) = reach else {
         r.bar = None;
         if let Some(sc) = r.scene.as_mut() {
             sc.without_bar();
@@ -2587,7 +2590,7 @@ fn watch_scene(r: &mut Running, dt: f32) {
         if !puts.is_empty() && !sc.put_here(r.cursor.0 as f32, r.cursor.1 as f32) {
             sc.put_away();
         }
-        split::look_along(sc, &mut r.views, &rects, reach, dt);
+        split::look_along(sc, &mut r.views, &rects, reach, low, dt);
     }
     if compares {
         home::over::open(r, home::over::Goal::Statistics);

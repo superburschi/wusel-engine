@@ -57,10 +57,11 @@ pub fn files() -> [(String, Cow<'static, [u8]>); 3] {
     ]
 }
 
-/// The picture as from far away: a few pixels (width, height, RGBA) that become a blurred one in a
-/// window of this size, for as long as there is nothing else behind the pages of a menu.
-pub fn from_afar(size: (u32, u32)) -> Option<(u32, u32, Vec<u8>)> {
-    wusel_ui::files::cut(include_bytes!("../signs/land.tiny.webp"), size)
+/// The pixels of the picture (width, height, RGBA), for as long as there is nothing else behind the
+/// pages of a menu; [`wusel_ui::files::cut_pixels`] gives them the shape of a window. On a phone it
+/// takes a tenth of a second to read them.
+pub fn land() -> Option<(u32, u32, Vec<u8>)> {
+    wusel_ui::files::decode(include_bytes!("../signs/land.webp")).inspect_err(|e| log::error!("the land behind the pages: {e}")).ok()
 }
 
 /// The picture belongs to the page ([`Page::about`]); one without it has the plain ground.
@@ -220,9 +221,11 @@ mod tests {
             assert!(most < 140, "{name}: {most}");
         }
         // (what stands behind the pages meanwhile has the shape of the window)
-        let shapes = [(1920, 1080), (2400, 1080), (1080, 2400)].map(|s| from_afar(s).unwrap());
+        // and is large enough not to look blurred
+        let land = land().unwrap();
+        let shapes = [(1920, 1080), (2400, 1080), (1080, 2400)].map(|s| wusel_ui::files::cut_pixels(&land, s));
         assert!(shapes.iter().all(|(w, h, rgba)| rgba.len() as u32 == w * h * 4));
-        assert_eq!(shapes.map(|s| (s.0 > s.1, s.1)), [(true, 20), (true, 20), (false, 20)]);
+        assert_eq!(shapes.map(|s| (s.0, s.1)), [(1920, 1080), (2400, 1080), (486, 1080)]);
         assert_eq!((ground(&Page::new("games", KIND, "")), ground(&on_land(Page::new("games", KIND, "")))), (DARK, LAND));
     }
 

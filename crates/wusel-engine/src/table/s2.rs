@@ -545,6 +545,10 @@ impl Table for Screen {
         self.table.mode(s2::Mode { paused, speed, network, chat, tries });
     }
 
+    fn keep_below(&mut self, y: f32) {
+        self.table.keep_below(y);
+    }
+
     fn message(&mut self, text: &str) {
         self.table.message(text);
     }

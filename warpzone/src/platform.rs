@@ -398,6 +398,12 @@ impl Platform for Warpzone {
         choose_place();
         migrate_old_folders();
         contact::begin();
+        // Warpzone writes beside everything it keeps for somebody which of their devices sent it.
+        // Many computers are called what their owners are called: the system's name is enough.
+        if std::env::var_os("WARPZONE_DEVICE_NAME").is_none() {
+            // SAFETY: at start, before any other thread of the game runs
+            unsafe { std::env::set_var("WARPZONE_DEVICE_NAME", std::env::consts::OS) };
+        }
         // the folder the launcher found the game in (the others are found by the engine)
         if std::env::var_os("WUSEL_DATA").is_none()
             && let Some(d) = std::env::var_os("WARPZONE_DATA_GAME").filter(|d| !d.is_empty())
@@ -598,6 +604,10 @@ impl Platform for Warpzone {
 
     fn use_account(&self, to: wusel_engine::platform::ToAccount) -> anyhow::Result<()> {
         accounts::sign_in(to)
+    }
+
+    fn link_code(&self) -> anyhow::Result<(String, std::time::Duration)> {
+        accounts::link_code()
     }
 
     fn keep_saves(&self, on: bool) -> anyhow::Result<()> {

@@ -33,12 +33,15 @@ impl Scene {
     /// There is no replay, and nobody can go back in the match: nothing reaches into the view.
     pub fn without_bar(&mut self) {
         self.reach = [0.0; 2];
+        self.ui.bar_below = 0.0;
     }
 
     /// Before a picture. `place`: which of the people at this screen has the view; `reach`: so far
-    /// to the right and down the bar of the replay reaches into it, in its pixels; `dt`: seconds since the last one.
-    pub fn look_along(&mut self, place: usize, reach: [f32; 2], dt: f32) {
+    /// to the right and down the bar of the replay reaches into it, in its pixels; `low`: so far down in
+    /// the middle, also while it hides; `dt`: seconds since the last one.
+    pub fn look_along(&mut self, place: usize, reach: [f32; 2], low: f32, dt: f32) {
         (self.place, self.reach) = (place, reach.map(|v| v / self.enlarged));
+        self.ui.bar_below = low / self.enlarged;
         let Session::Replay(v) = &mut self.session else { return };
         let goal = v.goal(place);
         self.follow_view();

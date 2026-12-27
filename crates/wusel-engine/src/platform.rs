@@ -199,6 +199,12 @@ pub trait Platform: Send + Sync {
     fn use_account(&self, _to: ToAccount) -> anyhow::Result<()> {
         Ok(())
     }
+    /// A code with which another machine gets the account that plays (`ToAccount::Link` there), and how
+    /// long it is good. Whoever has it signs in as them: it is shown, and written nowhere. On a
+    /// thread of its own.
+    fn link_code(&self) -> anyhow::Result<(String, std::time::Duration)> {
+        anyhow::bail!("there are no codes here")
+    }
     /// The switch of the account page: savegames and progress are in the account as well from now on,
     /// or not any more. Nobody is asked about it anywhere else. On a thread of its own.
     fn keep_saves(&self, _on: bool) -> anyhow::Result<()> {
@@ -318,6 +324,9 @@ pub struct Accounts {
     pub at: usize,
     /// Whether savegames and progress are in the account as well; `None`: it cannot have them.
     pub keeps: Option<Keeps>,
+    /// The one that is signed in has no name at the service yet, or somebody else has it: what they
+    /// read (`Online::about`) and the name to offer. The new one comes with `Online::open`.
+    pub nameless: Option<(String, String)>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -333,7 +342,8 @@ pub enum ToAccount {
     Number(usize),
     /// A new one with this name.
     New(String),
-    /// The one behind a code that another machine shows.
+    /// The one behind a code that another machine shows. Somebody who has not said yes to the
+    /// service yet (`Online::opened`) does so with it.
     Link(String),
 }
 

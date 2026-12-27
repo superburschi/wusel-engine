@@ -399,7 +399,7 @@ impl EcoAi {
             return;
         }
         let mine = self.next_mine(g, pa);
-        if let Some(btype) = mine.filter(|t| Self::hands_left(g, player, pa, *t) > 0) {
+        if let Some(btype) = mine.filter(|t| self.hands_left(g, player, pa, *t) > 0) {
             let at = [btype, b::COALMINE, b::IRONMINE].into_iter().find_map(|t| Self::mean_pos(pa, t)).unwrap_or(pa.base);
             self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
             return;

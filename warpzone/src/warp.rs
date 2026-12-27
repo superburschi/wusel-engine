@@ -3,12 +3,14 @@
 //! game the same players left running, or starts a new game with the same
 //! settings as last time.
 //!
-//! The state lives per player set under the synced key `_wz.warp` of every
-//! player's account (`warpzone_kit::warp`), so the set can go on from
+//! The state lives per player set (`warpzone_kit::warp`) in the folder of
+//! every player's account on this machine, and in the account itself if its
+//! player keeps savegames there (`last_game.rs`), so the set can go on from
 //! whichever machine it plays next. It is written whenever a single-player
 //! game starts, is saved or ends. Leaving a running game writes a save
 //! (`LAST_GAME`) so there is always something to resume.
 
+use crate::last_game::{self, LastGame};
 use wusel_engine::launch::Launch;
 use wusel_match::ai::{Computer, S4_OWN};
 use serde_json::{json, Value};
@@ -121,10 +123,7 @@ pub fn summary() -> String {
     let Some(s) = load() else {
         return "Wusel Engine".into();
     };
-    let map = s.settings["map"]
-        .as_str()
-        .and_then(|m| Path::new(m).file_stem().map(|f| f.to_string_lossy().into_owned()))
-        .unwrap_or_default();
+    let map = last_game::map_name(&s.settings["map"]);
     let mut parts = vec![tr!(match s.mode.as_str() {
         "campaign" => "warp-kind-campaign",
         "tutorial" => "warp-kind-tutorial",
@@ -179,12 +178,12 @@ pub fn party_size() -> usize {
     party_devices().len()
 }
 
-fn stores(players: &[String]) -> Vec<warpzone_core::sync::Store> {
+fn stores(players: &[String]) -> Vec<LastGame> {
     let accounts = warpzone_core::accounts::Accounts::open();
     players
         .iter()
         .filter_map(|p| match accounts.sync(p, crate::wz::GAME_ID) {
-            Ok(s) => Some(s),
+            Ok(s) => LastGame::open(s),
             Err(e) => {
                 log::info!("warp: no sync store for {p}: {e}");
                 None
@@ -197,7 +196,12 @@ fn load() -> Option<WarpState> {
     let players = players();
     let stores = stores(&players);
     let refs: Vec<&dyn KvStore> = stores.iter().map(|s| s as &dyn KvStore).collect();
-    kw::load_state(&refs, &players)
+    let mut state = kw::load_state(&refs, &players)?;
+    // (whoever changes the record meanwhile must not make a savegame of another machine a new one)
+    if let Some(p) = state.save.as_deref().and_then(|s| last_game::save_here(s, state.updated_at)) {
+        state.save = Some(p.to_string_lossy().into_owned());
+    }
+    Some(state)
 }
 
 fn store(state: &WarpState) {
@@ -229,9 +233,9 @@ pub enum Start {
 pub fn start() -> Option<Start> {
     let state = load();
     if let Some(save) = state.as_ref().and_then(|s| s.save.as_ref()) {
-        let p = PathBuf::from(save);
-        if p.is_file() {
-            return Some(Start::Resume(p));
+        // (`load` has looked for it)
+        if save.contains(['/', '\\']) && Path::new(save).is_file() {
+            return Some(Start::Resume(save.into()));
         }
         log::info!("warp: save {save} is not on this machine; starting anew");
     }
@@ -266,8 +270,10 @@ pub fn resume_failed() -> Option<Launch> {
 /// The map path as stored: relative to the game folder when inside it, so
 /// another machine finds the same map in its own copy.
 fn map_ref(map: &Path, data: Option<&Path>) -> String {
+    let random = wusel_match::setup::random::is_name(map);
+    let map = if random { map.to_path_buf() } else { std::path::absolute(map).unwrap_or_else(|_| map.to_path_buf()) };
     data.and_then(|d| map.strip_prefix(d).ok())
-        .unwrap_or(map)
+        .unwrap_or(&map)
         .to_string_lossy()
         .replace('\\', "/")
 }
@@ -286,16 +292,9 @@ fn launch_json(l: &Launch) -> Value {
 }
 
 fn launch_from_json(v: &Value, data: &Path) -> Option<Launch> {
-    let map = v.get("map")?.as_str()?;
-    let random = wusel_match::setup::random::is_name(Path::new(map));
-    let map = if random {
-        // a random map: generated from its name, no file
-        PathBuf::from(map)
-    } else if Path::new(map).is_absolute() {
-        PathBuf::from(map)
-    } else {
-        data.join(map)
-    };
+    let map = last_game::map_here(v.get("map")?, data)?;
+    // (a random map: generated from its name, no file)
+    let random = wusel_match::setup::random::is_name(&map);
     if !random && !map.is_file() {
         log::info!("warp: map {} not found", map.display());
         return None;
@@ -464,13 +463,7 @@ fn online_from_json(o: &Value, data: Option<&Path>) -> Option<Online> {
     if !o.is_object() {
         return None;
     }
-    let map = o["map"].as_str().map(|m| {
-        if wusel_match::setup::random::is_name(Path::new(m)) || Path::new(m).is_absolute() {
-            PathBuf::from(m)
-        } else {
-            data.map_or_else(|| PathBuf::from(m), |d| d.join(m))
-        }
-    });
+    let map = last_game::map_here(&o["map"], data.unwrap_or(Path::new("")));
     let save = o["save"].as_str().map(PathBuf::from).filter(|p| p.is_file());
     if map.is_none() && save.is_none() {
         return None;

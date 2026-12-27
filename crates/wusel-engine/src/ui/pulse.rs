@@ -96,4 +96,18 @@ mod tests {
         ui.pulse = Pulse { time: some("0:00:23"), ..Default::default() };
         assert_eq!(ui.pulse_height(), 0.0);
     }
+
+    /// "You have won" can be read and pressed below the bar (with the installed game only).
+    #[test]
+    fn the_end_is_told_below_the_bar() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
+        ui.screen = (1200, 540);
+        ui.script.banner = Some("Won".into());
+        let first = |ui: &Ui| (0..540).find(|y| ui.overlay_hit(705.0, *y as f32));
+        assert_eq!(first(&ui), Some(10));
+        ui.bar_below = 40.0;
+        assert_eq!(first(&ui), Some(44));
+    }
 }

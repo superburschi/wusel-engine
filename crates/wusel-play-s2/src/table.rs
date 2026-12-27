@@ -108,6 +108,8 @@ pub struct Table {
     renderer: Renderer,
     sharpen: wusel_gpu::sharpen::Sharpen,
     banner: Option<String>,
+    /// [`Table::keep_below`].
+    below: f32,
     /// How long the peace lasts, for example. `true`: a warning.
     sign: Option<(String, bool)>,
     size: (u32, u32),
@@ -281,6 +283,7 @@ impl Table {
             renderer: Renderer::new(&gpu.device, format, art),
             sharpen: Default::default(),
             banner: None,
+            below: 0.0,
             sign: None,
             size: (640, 480),
             observed: Vec::new(),
@@ -584,6 +587,12 @@ impl Table {
     /// A message is no longer true.
     pub fn take_back(&mut self, text: &str) {
         self.places.iter_mut().for_each(|p| p.unsay(text));
+    }
+
+    /// The bar of the time reaches so far down in the middle of the window, in its pixels (0: there is
+    /// none): signs and messages stand below it.
+    pub fn keep_below(&mut self, y: f32) {
+        self.below = y;
     }
 
     /// A text that stays until it is taken away: "Waiting for ...".
@@ -1719,7 +1728,7 @@ impl Table {
         draws.extend(place.ui.paint(&game));
         let mut above = Painter::new(&a.shared.look);
         overlay::hints(place, a, &self.input, &mut above);
-        overlay::texts(place, a, self.banner.as_deref(), self.sign.as_ref(), &mut above);
+        overlay::texts(place, a, self.banner.as_deref(), self.sign.as_ref(), self.below, &mut above);
         if self.places.len() > 1 || self.area.is_some() {
             overlay::frame(place, &mut above);
         }

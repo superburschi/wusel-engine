@@ -355,10 +355,10 @@ impl Screen {
             bar.frame(&mut *time, dt, size);
             drop(time);
             self.scene.ui.bar_tells_time = bar.tells_time();
-            Some(bar.reach())
+            Some((bar.reach(), bar.lower()))
         });
-        if let Some(reach) = reach {
-            look_along(&mut self.scene, &mut self.views, &views, reach, dt);
+        if let Some((reach, low)) = reach {
+            look_along(&mut self.scene, &mut self.views, &views, reach, low, dt);
         }
         match (&mut self.beside, area) {
             (Some(b), Some(area)) => b.frame(&mut self.scene, dt, size, area),
@@ -459,14 +459,14 @@ fn follow_jump(primary: &mut Scene, views: &mut [View], beside: Option<&mut Besi
 
 /// Somebody watches a replay: every view shows what they or those want whom they look along with.
 /// `reach`: so far to the right and down the window the bar reaches.
-pub fn look_along(primary: &mut Scene, views: &mut [View], rects: &[[u32; 4]], reach: [f32; 2], dt: f32) {
+pub fn look_along(primary: &mut Scene, views: &mut [View], rects: &[[u32; 4]], reach: [f32; 2], low: f32, dt: f32) {
     let into = |r: &[u32; 4]| [0, 1].map(|n| (reach[n] - r[n] as f32).max(0.0));
     for (i, rect) in rects.iter().enumerate() {
         match i.checked_sub(1) {
-            None => primary.look_along(i, into(rect), dt),
+            None => primary.look_along(i, into(rect), (low - rect[1] as f32).max(0.0), dt),
             Some(n) => {
                 if let Some(v) = views.get_mut(n) {
-                    with_session(primary, &mut v.scene, |s| s.look_along(i, into(rect), dt));
+                    with_session(primary, &mut v.scene, |s| s.look_along(i, into(rect), (low - rect[1] as f32).max(0.0), dt));
                 }
             }
         }

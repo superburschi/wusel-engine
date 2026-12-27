@@ -181,16 +181,24 @@ pub fn ring(place: &Place, a: Around, p: &mut Painter) {
     p.out.append(&mut words.out);
 }
 
+/// Where texts at the upper edge of a view may begin: below what reaches down to `below`, in pixels of
+/// the window (the bar of the time).
+pub fn free_from(place: &Place, below: f32) -> i32 {
+    let into = below - place.area.y as f32;
+    if into > 0.0 { (into / place.ui.scale() as f32).ceil() as i32 + 4 } else { 0 }
+}
+
 /// The client's banner and the state of the seat. Above everything.
 pub fn texts(place: &Place, a: Around, banner: Option<&str>, sign: Option<&(String, bool)>, p: &mut Painter) {
+    let free = place.ui.below;
     let (width, height) = place.ui.size();
     let language = a.shared.options.language;
     if let Some((text, warns)) = sign {
-        strip(p, text, 4, width, Font::Text, if *warns { WARNING } else { WHITE });
+        strip(p, text, free.max(4), width, Font::Text, if *warns { WARNING } else { WHITE });
     }
     speed(place, a, p);
     if let Some(text) = banner {
-        strip(p, text, height / 5, width, Font::Title, WHITE);
+        strip(p, text, free.max(height / 5), width, Font::Title, WHITE);
     }
     let state = match (place.lost, place.waiting) {
         (true, _) => Some(Word::LostDevice),

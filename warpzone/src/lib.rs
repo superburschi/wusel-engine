@@ -30,6 +30,7 @@ pub mod crash;
 pub mod i18n;
 pub mod settings_common;
 pub mod intent;
+pub mod last_game;
 pub mod launcher_players;
 pub mod net;
 pub mod online_warp;

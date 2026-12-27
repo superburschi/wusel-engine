@@ -898,7 +898,7 @@ pub fn full() -> World {
             outgoing: vec![("req-2".into(), "Hanna".into())],
             since: [("Gustav".into(), "December 2026".into())].into(),
             friend_code: Some("WOLF-7731".into()),
-            account: Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: false }) }),
+            account: Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: false }), nameless: None }),
             ladders: vec![
                 Ladder { game: GameId::S4, own: Some((12, 1744)), rows: (0..100).map(rung).collect() },
                 Ladder { game: GameId::S2, own: None, rows: (0..3).map(rung).collect() },
@@ -1532,6 +1532,7 @@ impl Client {
                 menu.world.duel = Some(Fights { tally, all: *runs, over: true });
                 menu.refresh(ui);
             }
+            Out::ShowCode => menu.show_code(ui, "K7MWP2XQ", 600),
             Out::Copy(text) | Out::SaveText { text, .. } => self.clipboard.clone_from(text),
             Out::Paste => menu.pasted(ui, &self.clipboard.clone()),
             Out::ReadMind(v) => {

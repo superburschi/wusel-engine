@@ -273,6 +273,8 @@ pub struct Home {
     saved: Option<Receiver<(Vec<wusel_menu::world::Save>, Vec<wusel_menu::world::Replay>)>>,
     /// Another account signs in.
     signing: Option<Receiver<Result<(), String>>>,
+    /// A code for another machine comes, or is shown until then.
+    code: platform::Code,
     /// Something of the account page is being done; what it says then.
     chore: Option<Receiver<Result<String, String>>>,
     /// The chat lines and the set-up of the room shown last.
@@ -337,10 +339,16 @@ pub struct Home {
     goes: Option<(Upscale, f32)>,
 }
 
+/// Whether a picture can be shown in a window of this size as it is: they have the same shape.
+fn is_alike((w, h): (u32, u32), size: (u32, u32)) -> bool {
+    let (a, b) = (u64::from(w) * u64::from(size.1), u64::from(h) * u64::from(size.0));
+    a.abs_diff(b) * 50 <= a
+}
+
 /// A picture behind the pages until the match there is loaded.
 struct StandIn {
     picture: Arc<Upscale>,
-    /// Of that very match; else it is some blurred land.
+    /// Of that very match; else it is some land that we have drawn.
     same: bool,
 }
 
@@ -728,6 +736,7 @@ impl Home {
             written: ready.of.0,
             saved: None,
             signing: None,
+            code: Default::default(),
             chore: None,
             shown: None,
             arriving: false,
@@ -1396,6 +1405,7 @@ impl Home {
         self.look_folder();
         self.look_games();
         self.look_account();
+        self.look_code();
         self.look_chore();
         self.look_editor();
         if let Some(b) = &mut self.browser {
@@ -1667,12 +1677,18 @@ impl Home {
         self.goes = Some((picture, 1.0));
     }
 
+    /// The program begins: this land was seen before the pages, in a window of this size.
+    pub(super) fn begin_over(&mut self, picture: Upscale, size: (u32, u32)) {
+        if options::on("menu_match") && picture.picture().is_some_and(|(_, own)| is_alike(own, size)) {
+            self.left = Some(StandIn { picture: Arc::new(picture), same: false });
+        }
+    }
+
     /// See [`shell::last_picture`]; for a window of another shape there is none.
     fn last_behind(&self, size: (u32, u32)) -> Option<(Arc<Upscale>, Option<(f32, f32)>)> {
         let (picture, at) = options::on("menu_match").then(|| shell::last_picture(self.menu.world.only))??;
-        let (_, (w, h)) = picture.picture()?;
-        let (a, b) = (u64::from(w) * u64::from(size.1), u64::from(h) * u64::from(size.0));
-        (a.abs_diff(b) * 50 <= a).then_some((picture, at))
+        let (_, own) = picture.picture()?;
+        is_alike(own, size).then_some((picture, at))
     }
 
     /// What is seen behind the pages until the match there is loaded: whoever comes back from a

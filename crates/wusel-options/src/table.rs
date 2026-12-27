@@ -479,7 +479,12 @@ pub const OPTIONS: &[Opt] = &[
         "work_area",
         C::Interface,
         &[S4],
-        Kind::Choice(&[("choosing", "opt-work-area-choosing"), ("off", "sp-off"), ("chosen", "opt-work-area-chosen")]),
+        Kind::Choice(&[
+            ("choosing", "opt-work-area-choosing"),
+            ("off", "sp-off"),
+            ("chosen", "opt-work-area-chosen"),
+            ("placing", "opt-work-area-placing"),
+        ]),
         [0, 0, 0],
     ),
     // (the original forgot the button: what is set at the building site counts for good)
@@ -531,7 +536,7 @@ pub const OPTIONS: &[Opt] = &[
         [1, 1, 1],
     ),
     local("placement_preview", C::Interface, &[S3, S4], Kind::Switch, [0, 0, 1]),
-    local("near_work", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
+    local("near_work", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local("map_marks", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     // (the other games do that anyway)
     local("map_middle", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),

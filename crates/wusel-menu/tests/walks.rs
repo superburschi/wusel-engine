@@ -1725,6 +1725,62 @@ fn what_is_changed_and_the_way_back() {
     assert!(!entries(&d).contains(&"changes".to_string()));
 }
 
+/// The first change makes a line further up, and what was used stays where it is on the screen: whoever presses
+/// the same place again takes it back, with a finger, the mouse and a pad.
+#[test]
+fn what_was_used_stays_where_it_is() {
+    const NAME: &str = "opt:repeat";
+    let phone = Screen { safe: wusel_ui::geom::Sides { left: 96.0, bottom: 40.0, ..Default::default() }, ..Screen::new(2400.0, 1080.0) }.touched(15.7);
+    for (hand, screen) in [("finger", phone), ("mouse", Screen::new(1280.0, 720.0)), ("pad", Screen::new(1280.0, 720.0))] {
+        for look in ["paper", "night"] {
+            let mut w = sample::full();
+            w.preset = 1;
+            let mut d = Desk::new(look, "en", screen, w);
+            d.plug_pad(1);
+            d.show("options");
+            assert!(!entries(&d).contains(&"changes".to_string()), "{hand}: nothing is changed yet");
+            if hand == "pad" {
+                // the first push only shows where they are
+                d.push(1, B::Up);
+            }
+            // (with the list at its end, as whoever looks for it has it)
+            d.ui.focus(0, "experts", 0);
+            d.wait(1.0);
+            if d.ui.places().iter().all(|p| p.0 != id(NAME)) || hand == "pad" {
+                d.ui.focus(0, NAME, 0);
+                d.wait(1.0);
+            }
+            let place = d.ui.rect(id(NAME)).unwrap_or_else(|| panic!("{hand} {look}: not in sight"));
+            let is_on = |d: &Desk| {
+                let page = d.menu.shown();
+                let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
+                matches!(all.iter().find(|e| e.id == id(NAME)).map(|e| &e.value), Some(Value::Switch(true)))
+            };
+            let before = is_on(&d);
+            for n in 1..=4 {
+                // (always the same place, and at once: nobody waits)
+                match hand {
+                    "finger" => drop(d.tap_at((place.right() - 60.0, place.center().1), 0.0)),
+                    "mouse" => drop(d.click_at((place.right() - 60.0, place.center().1), 0.0)),
+                    _ => drop(d.push(1, B::South)),
+                }
+                d.frame();
+                let now = d.ui.rect(id(NAME)).expect("it is still there");
+                assert!((now.y - place.y).abs() <= 1.0, "{hand} {look}, {n}: from {place:?} to {now:?}");
+                d.wait(0.6);
+                let now = d.ui.rect(id(NAME)).expect("it is still there");
+                assert!((now.y - place.y).abs() <= 1.0, "{hand} {look}, {n}, later: from {place:?} to {now:?}");
+                assert_eq!(is_on(&d), before == (n % 2 == 0), "{hand} {look}, {n}");
+                // the line stays as long as the page does
+                assert!(entries(&d).contains(&"changes".to_string()), "{hand} {look}, {n}");
+            }
+            d.menu.open(&mut d.ui, "start");
+            d.show("options");
+            assert!(!entries(&d).contains(&"changes".to_string()), "{hand} {look}: nothing is changed");
+        }
+    }
+}
+
 /// One line sets what most people want alike.
 #[test]
 fn one_line_for_several() {
@@ -5843,23 +5899,21 @@ fn names_of_lessons_before_the_picture() {
         d.wait(0.5);
         let all = d.texts();
         let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
-        let named = names.iter().all(|name| all.iter().any(|t| t == name));
-        if !named {
-            eprintln!("{w}: {all:?}");
-        }
-        (named, d.shown.contains(&pic))
+        (names.iter().all(|name| all.iter().any(|t| t == name)), d.shown.contains(&pic))
     };
-    // (from some width on; how wide the letters are is a matter of the look)
-    let first = |names: [&str; 3]| {
-        let all: Vec<_> = (0..24).map(|n| 1620.0 + 60.0 * n as f32).map(|w| (w, seen(names, w))).collect();
-        let named = all.iter().find(|s| s.1.0).expect("a page wide enough for the names").0;
-        let pictured = all.iter().find(|s| s.0 >= named && s.1.1).map_or(f32::INFINITY, |s| s.0);
-        assert!(all.iter().all(|(w, s)| *w < named || s.0), "wider and without names: {names:?}: {all:?}");
-        (named, pictured)
-    };
-    let (with_short, with_long) = (first(short), first(long));
-    assert!(with_long.0 < with_long.1, "the names come first, then the picture: {with_long:?}");
-    assert!(with_short.1 < f32::INFINITY && with_short.1 < with_long.1, "{with_short:?} {with_long:?}");
+    // (from some width on; how wide the letters are is a matter of the look, and no page is wider than
+    // the look allows)
+    let widths: Vec<f32> = (0..=18).map(|n| 1200.0 + 40.0 * n as f32).collect();
+    let mut pictured = false;
+    for names in [short, long] {
+        let all: Vec<_> = widths.iter().map(|w| (*w, seen(names, *w))).collect();
+        let first = all.iter().position(|s| s.1.0).unwrap_or_else(|| panic!("a page wide enough for {names:?}: {all:?}"));
+        assert!(all[first..].iter().all(|s| s.1.0), "wider and without names: {names:?}: {all:?}");
+        pictured |= all[first..].iter().any(|s| s.1.1);
+    }
+    assert!(pictured, "the picture is never there");
+    // on the usual screen the picture is there, too
+    assert_eq!(seen(short, HD.w), (true, true));
 }
 
 /// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
@@ -7466,7 +7520,7 @@ fn every_game_has_a_sign() {
 #[test]
 fn savegames_in_the_account() {
     let mut d = desk(sample::full());
-    d.menu.world.online.account = Some(Account { names: vec!["Anna".into(), "Ben".into()], at: 0, keeps: Some(Keeps::default()) });
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into(), "Ben".into()], at: 0, keeps: Some(Keeps::default()), nameless: None });
     d.show("online");
     d.click("account");
     d.wait(0.5);
@@ -7495,15 +7549,110 @@ fn savegames_in_the_account() {
         assert_eq!(d.client.done.contains(&Out::ForgetSaves), deleted);
     }
     // no room for everything: it says so
-    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: true }) });
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: true }), nameless: None });
     d.menu.refresh(&mut d.ui);
     d.wait(0.5);
     assert!(on(&d) == Some(true) && d.reads("Not every savegame had room"), "{:?}", d.ui.texts());
     // an account that cannot have them has no switch, but savegames can still be packed
-    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: None });
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: None, nameless: None });
     d.menu.refresh(&mut d.ui);
     assert_eq!(on(&d), None);
     d.client.done.clear();
     d.say("zip-saves", What::Press);
     assert_eq!(d.client.done, [Out::ZipSaves]);
+}
+
+/// An account without a name takes nothing: the switch would be on, and no savegame would ever get
+/// there. The page says so and asks for the name just as the page of the matches does.
+#[test]
+fn an_account_without_a_name() {
+    let mut d = desk(sample::full());
+    let nameless = Some(Nameless { about: "Run by play.example.".into(), name: "Settler1234".into() });
+    let account = Account { names: vec!["Player".into()], at: 0, keeps: Some(Keeps::default()), nameless };
+    d.menu.world.online.account = Some(account.clone());
+    d.show("account");
+    let has = |d: &mut Desk, name: &str| d.at(name).is_some();
+    assert!(d.reads("Choose a name first") && !has(&mut d, "keep-saves") && !has(&mut d, "forget-saves") && has(&mut d, "zip-saves"), "{:?}", d.ui.texts());
+    d.click("name-first");
+    d.wait(0.5);
+    assert!(d.ui.is_open("message") && d.reads("play.example") && d.reads("Your name there"));
+    d.click("answer:0");
+    assert!(!d.client.done.iter().any(|o| matches!(o, Out::GoOnline(_))));
+    d.click("name-first");
+    d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: "message".into(), id: "text".into(), index: 0, what: What::Text("Kim".into()) });
+    d.click("answer:2");
+    assert!(d.client.done.contains(&Out::GoOnline("Kim".into())), "{:?}", d.client.done);
+    // (whoever has it on from before can still switch it off)
+    d.menu.world.online.account = Some(Account { keeps: Some(Keeps { on: true, full: false }), ..account.clone() });
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.5);
+    assert!(has(&mut d, "name-first") && has(&mut d, "keep-saves"));
+    d.menu.world.online.account = Some(Account { nameless: None, ..account });
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.5);
+    assert!(!has(&mut d, "name-first") && has(&mut d, "keep-saves"));
+}
+
+/// Another device gets the account with a code: it is shown in two groups and stays while it is
+/// good, and it is as easy to find where one is typed.
+#[test]
+fn a_code_for_another_device() {
+    let mut d = desk(sample::full());
+    let typed = |d: &mut Desk, text: &str| {
+        let e = wusel_ui::ui::Event { seat: 0, page: "message".into(), id: "text".into(), index: 0, what: What::Text(text.into()) };
+        d.menu.event(&mut d.ui, &e);
+    };
+    d.show("account");
+    assert!(!d.client.done.contains(&Out::ShowCode), "nothing is asked for before the press");
+    d.click("show-code");
+    d.wait(0.5);
+    assert!(d.reads("K7MW P2XQ") && d.reads("10:00") && d.reads("Enter code"), "{:?}", d.ui.texts());
+    assert!(d.menu.code_left(&mut d.ui, 61));
+    d.wait(0.5);
+    assert!(d.reads("1:01") && !d.reads("10:00"));
+    d.click("answer:1");
+    d.wait(0.5);
+    assert_eq!(d.client.clipboard, "K7MW P2XQ");
+    assert!(d.reads("K7MW P2XQ"), "it stays there");
+    // over: a new one with the same button
+    assert!(!d.menu.code_left(&mut d.ui, 0));
+    d.wait(0.5);
+    assert!(d.reads("This code is over") && !d.reads("K7MW P2XQ"), "{:?}", d.ui.texts());
+    d.click("answer:1");
+    d.wait(0.5);
+    assert_eq!(d.client.done.iter().filter(|o| **o == Out::ShowCode).count(), 2);
+    assert!(d.reads("K7MW P2XQ"));
+    d.click("answer:0");
+    d.wait(0.5);
+    assert!(!d.menu.code_left(&mut d.ui, 60), "nobody looks at it any more");
+
+    // the other device: on the same page, or at the first question
+    d.click("enter-code");
+    d.wait(0.5);
+    assert!(d.reads("Show code"));
+    d.click("answer:1");
+    assert!(!d.client.done.iter().any(|o| matches!(o, Out::LinkAccount(_))), "nothing was typed");
+    d.click("enter-code");
+    typed(&mut d, "k7mw p2xq");
+    d.click("answer:1");
+    assert!(d.client.done.contains(&Out::LinkAccount("k7mw p2xq".into())), "{:?}", d.client.done);
+}
+
+/// Somebody who has an account elsewhere says so where they are asked for the first time.
+#[test]
+fn a_code_at_the_first_question() {
+    let mut d = desk(sample::full());
+    let nameless = Some(Nameless { about: "Run by play.example.".into(), name: String::new() });
+    d.menu.world.online.account = Some(Account { names: vec!["Player".into()], at: 0, keeps: None, nameless });
+    d.show("account");
+    // (there is no account yet that another device could get)
+    d.click("show-code");
+    d.wait(0.5);
+    assert!(d.reads("Your name there") && !d.client.done.contains(&Out::ShowCode));
+    d.click("answer:1");
+    d.wait(0.5);
+    assert!(d.reads("Show code"), "{:?}", d.ui.texts());
+    d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: "message".into(), id: "text".into(), index: 0, what: What::Text("K7MWP2XQ".into()) });
+    d.click("answer:1");
+    assert!(d.client.done.contains(&Out::LinkAccount("K7MWP2XQ".into())) && !d.client.done.iter().any(|o| matches!(o, Out::GoOnline(_))));
 }

@@ -10,6 +10,7 @@ use crate::{online, paths, settings};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, channel};
+use wusel_menu::{choice, usual::Usual};
 use wusel_skin_storybook::Storybook;
 use wusel_ui::{
     draw::Pic,
@@ -40,12 +41,20 @@ pub struct Drawn {
 
 /// In any thread.
 pub fn begin(which: Which, screen: Screen) -> Drawn {
-    let first = std::thread::spawn(move || {
-        let page = Page::new("start", "start", "");
-        files::behind(&*which.skin(screen.unit()), &page, &screen, hour())
-    });
+    let behind = move |asks: bool| std::thread::spawn(move || behind_first(which, &screen, asks));
+    let mut first = vec![behind(false)];
+    if !settings::first_launch_done() {
+        // (the first page of all asks which game it shall be)
+        first.push(behind(true));
+    }
     let all = over_match(which, screen);
-    Drawn { first: first.join().unwrap_or_default(), ..all }
+    Drawn { first: first.into_iter().filter_map(|t| t.join().ok()).flatten().collect(), ..all }
+}
+
+/// What is behind the first page, or behind the one that asks which game it shall be.
+fn behind_first(which: Which, screen: &Screen, asks: bool) -> Vec<(String, Large)> {
+    let page = if asks { choice::on_land(Page::new("games", choice::KIND, "")) } else { Page::new("start", "start", "") };
+    files::behind(&Usual(which.skin(screen.unit()), None), &page, screen, hour())
 }
 
 /// The same for pages over a match: what is behind the first page is not to be seen there, and
@@ -256,6 +265,16 @@ mod tests {
     fn some() -> Ready {
         let image = |w: u32, h: u32| Picture::new(&Image { w, h, rgba: (0..w * h * 4).map(|n| (n * 7 % 251) as u8).collect() });
         vec![(id("a"), image(40, 30)), (id("nothing"), image(0, 0)), (id("ground"), image(3, 200))]
+    }
+
+    /// Nobody sees something blurred first: neither behind the first page nor behind the first question.
+    #[test]
+    fn what_is_behind_the_first_pages_is_read_ahead() {
+        for number in 0..=5 {
+            let behind = |asks| behind_first(Which::Ours(number), &Screen::new(1280.0, 720.0), asks).into_iter().map(|p| p.0).collect::<Vec<_>>();
+            assert!(behind(true).contains(&"choice.land".to_string()), "look {number}");
+        }
+        assert!(!behind_first(Which::Ours(super::super::look::VILLAGE), &Screen::new(1280.0, 720.0), false).is_empty());
     }
 
     #[test]

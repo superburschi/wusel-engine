@@ -1,7 +1,7 @@
 //! The building that is about to be placed, at the place under the pointer. The original
 //! shows it where it can stand, solid as the finished house, and so do we. The option
-//! `placement_preview` marks the working area, shows it where it cannot stand, too (red, and
-//! the land shines through), and shows it to those who play with a finger.
+//! `placement_preview` shows it where it cannot stand, too (red, and the land shines through),
+//! and shows it to those who play with a finger. Its working area: the option `work_area`.
 //! A port or shipyard is shown the way it turns to the shore there.
 
 use wusel_game::game::Game;

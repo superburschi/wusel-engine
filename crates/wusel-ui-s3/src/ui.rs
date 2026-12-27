@@ -88,6 +88,8 @@ pub struct Ui {
     pub system_keyboard: bool,
     /// Buttons for fingers over the land, with their places in the interface's own pixels.
     pub fingers: Vec<wusel_players::fingers::Button>,
+    /// Texts at the upper edge stand below this: something else is there (0: nothing).
+    pub below: i32,
     /// Where the "?" is for them, over the land, too; none: at the panel, as large as its buttons.
     pub question: Option<Rect>,
     /// How large the panel is to be, in percent of what fits; to be told before [`Self::resize`].
@@ -176,6 +178,7 @@ impl Ui {
             touch: false,
             system_keyboard: false,
             fingers: Vec::new(),
+            below: 0,
             question: None,
             scale: 1,
             usual: 1,
@@ -1773,6 +1776,7 @@ impl Ui {
             // (no room beside it)
             y = below;
         }
+        y = y.max(self.below);
         let mode = self.state.mode.map(|m| match m {
             Mode::Build(house) => cx.house_name(house, game.people(), game.guest()),
             Mode::WorkArea(_) => cx.t(234),

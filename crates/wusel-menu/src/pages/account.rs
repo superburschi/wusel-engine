@@ -25,14 +25,20 @@ impl Menu {
             }
         }
         let keeps = account.and_then(|a| a.keeps);
-        if let Some(k) = keeps {
+        let nameless = account.is_some_and(|a| a.nameless.is_some());
+        if keeps.is_some() && nameless {
+            all.push(press("name-first", "name-first-choose"));
+        }
+        if let Some(k) = keeps.filter(|k| k.on || !nameless) {
             // (said to everybody who looks at the switch, on a phone as well)
             let note = self.t(if k.full { "keep-saves-full" } else { "keep-saves-help" });
             all.push(Entry { note: note.into(), ..Entry::new(self.id("keep-saves"), &self.t("keep-saves"), "", Value::Switch(k.on)) });
         }
         all.push(press("zip-saves", "save"));
-        all.extend(keeps.map(|_| press("forget-saves", "delete")));
-        all.extend(account.map(|_| press("account-other", "option-show")));
+        all.extend(keeps.filter(|_| !nameless).map(|_| press("forget-saves", "delete")));
+        if account.is_some() {
+            all.extend([press("show-code", "show-code-press"), press("enter-code", "enter-code-press"), press("account-other", "account-new")]);
+        }
         let first = all.iter().find(|e| !matches!(e.value, Value::Head)).map(|e| e.id).unwrap_or_default();
         Page::new("account", "account", &self.t("account")).with("main", Body::Options(all.into())).first(first)
     }
@@ -41,19 +47,64 @@ impl Menu {
         match (&e.what, name) {
             (What::Choose(n), "account-who") => self.out(Out::Account(*n)),
             (What::Switch(on), "keep-saves") => self.out(Out::KeepSaves(*on)),
+            (What::Press, "name-first") => self.ask_name(ui),
             (What::Press, "zip-saves") => self.out(Out::ZipSaves),
             (What::Press, "forget-saves") => {
                 let q = self.question("forget-saves", "forget-saves-text", &["no", "delete"]);
                 self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::ForgetSaves])));
             }
+            (What::Press, "show-code") if self.world.online.account.as_ref().is_some_and(|a| a.nameless.is_some()) => self.ask_name(ui),
+            (What::Press, "show-code") => self.out(Out::ShowCode),
+            (What::Press, "enter-code") => self.ask_code(ui),
             (What::Press, "account-other") => {
-                // a new one with a name, or the code of another machine
                 let names = self.world.online.account.as_ref().map(|a| a.names.join(", ")).unwrap_or_default();
-                let (text, input) = (self.tw("account-text", &[("names", &names)]), (String::new(), self.t("account-hint"), 40));
-                let q = Question { text, input: Some(input), code: true, ..self.question("account-other", "", &["cancel", "account-new", "account-link"]) };
+                let (text, input) = (self.tw("account-text", &[("names", &names)]), (String::new(), self.t("account-hint"), 16));
+                let q = Question { text, input: Some(input), code: true, ..self.question("account-other", "", &["cancel", "account-new"]) };
                 self.over(ui, None, Place::Center, Over::Ask(q, Then::Account));
             }
             _ => {}
         }
+    }
+
+    /// The code that another machine shows: from then on its account is the one here.
+    pub(crate) fn ask_code(&mut self, ui: &mut Ui) {
+        let there = [("page", self.t("account")), ("button", self.t("show-code-press"))];
+        let text = self.tw("enter-code-text", &there.each_ref().map(|(k, v)| (*k, v.as_str())));
+        let q = Question { text, input: Some((String::new(), "ABCD 2345".into(), 16)), code: true, ..self.question("enter-code", "", &["cancel", "account-link"]) };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Link));
+    }
+
+    /// The code for another machine, and for how many seconds it is good.
+    pub fn show_code(&mut self, ui: &mut Ui, code: &str, left: u32) {
+        // (two groups are read aloud and typed more easily than one)
+        let mut code: String = code.chars().filter(|c| c.is_alphanumeric()).collect();
+        if code.is_ascii() && code.len() > 5 {
+            code.insert(code.len() / 2, ' ');
+        }
+        let q = Question { title: code, ..self.question("", "", &["ok", "error-copy"]) };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Code(false)));
+        self.code_left(ui, left);
+    }
+
+    /// For so many more seconds the code that is shown is good, 0: it is over. `false`: nobody looks
+    /// at one.
+    pub fn code_left(&mut self, ui: &mut Ui, left: u32) -> bool {
+        let names = [("page", self.t("account")), ("enter", self.t("enter-code-press")), ("have", self.t("go-online-have"))];
+        let good = self.tw("code-text", &names.each_ref().map(|(k, v)| (*k, v.as_str())));
+        let good = format!("{good}\n\n{}", self.tw("code-left", &[("time", &format!("{}:{:02}", left / 60, left % 60))]));
+        let over = self.question("code-over", "code-over-text", &["ok", "code-new"]);
+        let Some((q, then)) = self.sheets.iter_mut().find_map(|s| match &mut s.over {
+            Over::Ask(q, then @ Then::Code(false)) => Some((q, then)),
+            _ => None,
+        }) else {
+            return false;
+        };
+        if left > 0 {
+            q.text = good;
+        } else {
+            (*q, *then) = (over, Then::Code(true));
+        }
+        self.refresh(ui);
+        left > 0
     }
 }

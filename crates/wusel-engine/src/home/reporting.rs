@@ -57,8 +57,12 @@ pub(crate) fn capture(r: &mut Running, by: Option<u8>, mut home: Option<&mut Hom
     Raw { picture, playing: playing(r, by), crashed: None, screen: (size, r.window.scale_factor()), controllers }
 }
 
-/// The picture of it.
+/// The picture of it. None while a code for another machine is shown: whoever has that signs in as
+/// them.
 fn window(r: &mut Running, mut home: Option<&mut Home>) -> Option<Image> {
+    if home.as_deref().is_some_and(Home::shows_code) {
+        return None;
+    }
     let size = (r.config.width, r.config.height);
     let (gpu, format) = (r.gpu.clone(), r.format);
     let rgba = crate::shot::pixels(&gpu, format, size, |view, w, h| {

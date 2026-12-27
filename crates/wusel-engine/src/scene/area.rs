@@ -40,6 +40,9 @@ fn pearls(g: &Game, id: Id) -> Vec<(Pos, usize)> {
     all
 }
 
+/// The value of the option `work_area` that shows it before the building is placed, too.
+pub(super) const PLACING: i32 = 3;
+
 impl Scene {
     /// The own building whose page is open.
     fn own_house_shown(&self) -> Option<Id> {
@@ -48,11 +51,11 @@ impl Scene {
     }
 
     /// The rings of the building whose working area is being chosen; with the option `work_area`
-    /// of any that is chosen, or never.
+    /// of any that is chosen, or never. (Before it is placed: [`Scene::draw_work_areas`].)
     pub(super) fn work_area_rings(&mut self, gpu: &Gpu, out: &mut Vec<Draw>) {
         let id = match crate::options::value("work_area") {
             1 => None,
-            2 => self.ui.work_area.or_else(|| self.own_house_shown()),
+            2 | PLACING => self.ui.work_area.or_else(|| self.own_house_shown()),
             _ => self.ui.work_area,
         };
         let Some(id) = id else { return };

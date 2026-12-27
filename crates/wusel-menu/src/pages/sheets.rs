@@ -760,8 +760,12 @@ impl Menu {
             Then::ResetNumbers => self.reset_numbers(ui, None),
             Then::Balance(what) => self.balance_told(what, &typed),
             Then::Account if typed.is_empty() => {}
-            Then::Account if answer == 1 => self.out(Out::NewAccount(typed)),
-            Then::Account => self.out(Out::LinkAccount(typed)),
+            Then::Account => self.out(Out::NewAccount(typed)),
+            Then::Link if typed.is_empty() => {}
+            Then::Link => self.out(Out::LinkAccount(typed)),
+            Then::Code(_) => self.out(Out::ShowCode),
+            // (they have an account elsewhere: its name comes with it)
+            Then::GoOnline(_) if answer == 1 => self.ask_code(ui),
             Then::GoOnline(then) => self.go_online(ui, typed, then),
         }
     }
