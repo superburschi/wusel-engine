@@ -437,6 +437,9 @@ mod tests {
             return;
         };
         let game = Game::from_map(&map, std::sync::Arc::new(rules)).unwrap();
+        // (no HD graphics: a figure has its original picture for a while when the card is full of them, and two
+        // pictures of the same moment are not the same)
+        crate::options::EVERY.set(Some(0));
         let mut wrong = Vec::new();
         // only the trees, then the ground too
         for zoom in [0.19, 0.09] {
@@ -483,6 +486,7 @@ mod tests {
                 wrong.push(format!("{zoom}: other than as new, dots and the first one: {:?}, with nothing kept {:?}", other(&now, &new), other(&again, &new)));
             }
         }
+        crate::options::EVERY.set(None);
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }
