@@ -8,7 +8,7 @@ struct Globals {
 };
 @group(0) @binding(0) var<uniform> g: Globals;
 /// Two texels for each picture: where it is on the sheet (left, top, width and height) and how it
-/// lies around its place.
+/// lies around its place and whether it is a mark.
 @group(0) @binding(1) var table: texture_2d<f32>;
 @group(0) @binding(2) var sheet: texture_2d<f32>;
 @group(0) @binding(3) var samp: sampler;
@@ -21,6 +21,8 @@ struct VsOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) @interpolate(flat) tint: vec4<f32>,
+    /// How much of what is empty in a mark is filled: all of it if it is as small as a pixel.
+    @location(2) @interpolate(flat) filled: f32,
 };
 
 @vertex
@@ -34,12 +36,18 @@ fn vs(@builtin(vertex_index) vi: u32, @location(0) place: vec2<f32>, @location(1
     let entry = ((pictures & 0xffffu) + n) * 2u;
     let wide = u32(textureDimensions(table).x);
     let on_sheet = textureLoad(table, vec2<u32>(entry % wide, entry / wide), 0);
-    let beside = textureLoad(table, vec2<u32>(entry % wide + 1u, entry / wide), 0).xy;
+    let beside = textureLoad(table, vec2<u32>(entry % wide + 1u, entry / wide), 0);
     let corner = vec2<f32>(f32(vi & 1u), f32((vi >> 1u) & 1u));
     // (on whole pixels of the screen, as near)
-    let begin = floor((place + beside) * g.zoom + 0.5) / g.zoom;
+    let begin = floor((place + beside.xy) * g.zoom + 0.5) / g.zoom;
     var o: VsOut;
-    o.pos = g.view * vec4<f32>(begin + corner * on_sheet.zw * SMALLER, 0.0, 1.0);
+    var size = on_sheet.zw * SMALLER;
+    o.filled = 0.0;
+    if (beside.z > 0.0) {
+        o.filled = clamp((3.0 - size.y * g.zoom) * 0.5, 0.0, 1.0);
+        size = max(size, vec2<f32>(1.0 / g.zoom));
+    }
+    o.pos = g.view * vec4<f32>(begin + corner * size, 0.0, 1.0);
     o.uv = (on_sheet.xy + corner * on_sheet.zw) / vec2<f32>(textureDimensions(sheet));
     o.tint = tint;
     return o;
@@ -48,6 +56,7 @@ fn vs(@builtin(vertex_index) vi: u32, @location(0) place: vec2<f32>, @location(1
 @fragment
 fn fs(i: VsOut) -> @location(0) vec4<f32> {
     // (its colours are multiplied by its alpha already)
-    let c = textureSample(sheet, samp, i.uv);
+    var c = textureSample(sheet, samp, i.uv);
+    c = mix(c, c / max(c.a, 0.01), i.filled * step(0.01, c.a));
     return vec4<f32>(c.rgb * i.tint.rgb * i.tint.a, c.a * i.tint.a);
 }

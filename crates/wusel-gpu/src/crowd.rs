@@ -41,6 +41,7 @@ pub struct Small {
     size: [u32; 2],
     offset: [f32; 2],
     levels: [Vec<u8>; LEVELS as usize],
+    mark: bool,
 }
 
 fn light() -> &'static [f32; 256] {
@@ -92,7 +93,13 @@ impl Small {
             }
             dots.iter().flat_map(|d| if d[3] == 0.0 { [0; 4] } else { [shown(d[0]), shown(d[1]), shown(d[2]), (d[3] * 255.0).round() as u8] }).collect()
         });
-        Self { size, offset, levels }
+        Self { size, offset, levels, mark: false }
+    }
+
+    /// Something that tells where the land of somebody ends: it is seen from however far away, as
+    /// one whole pixel of the screen at least.
+    pub fn mark(self) -> Self {
+        Self { mark: true, ..self }
     }
 }
 
@@ -253,7 +260,7 @@ impl Crowd {
                 write(queue, &self.sheet, level, [x >> level, y >> level], [w, h], 4, dots);
             }
             table.push([x, y, p.size[0], p.size[1]].map(|v| v as f32));
-            table.push([p.offset[0], p.offset[1], 0.0, 0.0]);
+            table.push([p.offset[0], p.offset[1], f32::from(u8::from(p.mark)), 0.0]);
         }
         // (row by row of the table)
         let (mut at, mut rest) = (2 * first as u32, &table[..]);
@@ -518,6 +525,18 @@ mod tests {
         let at = drawn(&gpu, &crowd, &places, 12, 0..20);
         assert_eq!([at(1, 0), at(9, 1), at(17, 1), at(1, 3), at(25, 1)].map(|c| c.map(|v| u8::from(v > 128))), [no, g, no, r, b]);
         assert_eq!(places.len(), 3);
+
+        // half of these two is empty: one is as pale as it is small, the other is a mark
+        let half: Vec<u8> = (0..16).flat_map(|i| [255, 255, 255, if i % 2 == 0 { 255 } else { 0 }]).collect();
+        let pale = || Small::of((4, 4), &half, 1.0, [0.0; 2]);
+        let series = crowd.add(&gpu.device, &gpu.queue, &[pale(), pale().mark()]).unwrap();
+        places.set(18, Vec::new());
+        places.set(0, vec![One::still([0.0, 0.0], white, series, 0), One::still([16.0, 0.0], white, series, 1)]);
+        places.send(&gpu.device, &gpu.queue);
+        let at = drawn(&gpu, &crowd, &places, 12, 0..20);
+        let [pale, mark] = [at(0, 0), at(8, 0)].map(|c| i32::from(c[0]));
+        // (their dot is larger than the pixel there, which has a share of what is beside it)
+        assert!((pale - 145).abs() < 5 && (mark - 209).abs() < 5, "{pale} {mark}");
     }
 
     #[test]

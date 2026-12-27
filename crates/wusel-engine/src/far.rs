@@ -246,7 +246,8 @@ impl Far {
         })
         .into_iter();
         for &n in missing {
-            let series: Vec<Small> = small.by_ref().take(images(n).count()).collect();
+            let mark = n / DIRECTIONS == BORDER_JOB;
+            let series: Vec<Small> = small.by_ref().take(images(n).count()).map(|s| if mark { s.mark() } else { s }).collect();
             self.jobs[n] = if series.is_empty() {
                 Job::Nothing
             } else {
@@ -433,7 +434,8 @@ mod tests {
             let apart: Vec<f32> = squares(&first).iter().zip(squares(&near)).flat_map(|(a, b)| (0..3).map(move |c| (a[c] - b[c]).abs())).collect();
             let (mean, most) = (apart.iter().sum::<f32>() / apart.len() as f32, apart.iter().copied().fold(0.0, f32::max));
             println!("{zoom}: apart {mean:.2} on average, {most:.1} at most");
-            assert!(mean < 4.0 && most < 40.0, "{zoom}: {mean} {most}");
+            // (near, single dots of the large pictures are taken, which makes the woods darker than they are)
+            assert!(mean < 7.0 && most < 45.0, "{zoom}: {mean} {most}");
 
             // some ticks later, with land raised, trees gone and others there
             let m = far.session.running_mut().unwrap();
