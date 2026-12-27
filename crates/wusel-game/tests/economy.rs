@@ -7,6 +7,7 @@ use wusel_game::agreed::TRADES_AT_ONCE;
 use wusel_game::entity::{Activity, Id, JobRun, Kind, PileRole, RoleState};
 use wusel_game::game::{Command, Game, PriorityMove};
 use wusel_game::grid::{Pos, Spiral};
+use wusel_game::nature::Search;
 use std::sync::{Arc, OnceLock};
 
 fn rules() -> Arc<wusel_game::rules::Rules> {
@@ -188,6 +189,56 @@ fn describe(g: &Game, b: Id) -> String {
         "type {} role {:?} worker {} inside {} {:?} counter {} piles {:?}",
         x.btype, x.role, x.worker, x.worker_inside, w, x.counter, piles
     )
+}
+
+/// Whoever looks for something in his working area sees 75 cells from its middle on and 50 further
+/// out, at least 75 cells ahead of the first ones, and goes on from there the next time (31 ticks
+/// later). He remembers a place far away, so he is out again at once.
+#[test]
+fn looks_round_the_working_area() {
+    let Some(mut g) = game("Map/Campaign/roman01.map") else {
+        return;
+    };
+    let hut = place(&mut g, 1, "STONECUTTERHUT");
+    let at = g.entities.get(hut).unwrap().pos;
+    let eco = g.entity_eco(hut);
+    let (x, y) = g.entities.building(hut).unwrap().work_center;
+    let cell = |i: usize| {
+        let e = &Spiral::get().entries[i];
+        at.offset(x + e.dx as i32, y + e.dy as i32)
+    };
+    for r in g.world.resource.iter_mut().filter(|r| **r >> 4 == 6) {
+        *r = 0;
+    }
+    let mut seen = 0;
+    // where the heap lies, and after how many looks it is found the first and every other time
+    for (cells, first, then) in [
+        (0..75, 1, 1),
+        (75..125, 1, 1),
+        (125..150, 2, 2),
+        (150..200, 2, 1),
+        (200..225, 3, 3),
+        (225..275, 3, 1),
+    ] {
+        for i in cells {
+            let p = cell(i);
+            if !g.world.inside(p) {
+                continue;
+            }
+            let w = g.world.idx(p);
+            let had = std::mem::replace(&mut g.world.resource[w], 0x65);
+            if g.search_target_ok(Search::Stone, p, eco) {
+                g.entities.building_mut(hut).unwrap().search = Default::default();
+                for want in [first, then, then] {
+                    let looks = (1..99).find(|_| g.search_area(hut, 0, Search::Stone) == Some(p));
+                    assert_eq!(looks, Some(want), "cell {i}");
+                }
+                seen |= 1u32 << (first * 2 + then);
+            }
+            g.world.resource[w] = had;
+        }
+    }
+    assert_eq!(seen.count_ones(), 5, "a cell of every kind: {seen:b}");
 }
 
 #[test]
@@ -2174,7 +2225,7 @@ fn workshops_say_why_they_stand_still() {
         let i = g.world.idx(at.offset(e.dx as i32, e.dy as i32));
         g.world.resource[i] = 0;
     }
-    // (as long as there is something to eat he goes on, and says it for one tick between two tries)
+    // (looked at every tick: with bread left he digs in vain and says so only between two rounds)
     let empty = (0..4000).any(|_| {
         run(&mut g, 1);
         g.why_idle(mine) == Some(Idle::Empty)

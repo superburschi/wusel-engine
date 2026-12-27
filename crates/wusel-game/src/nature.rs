@@ -469,10 +469,11 @@ impl Game {
         let radius = info.working_area_radius.clamp(1, 60) as usize;
         let eco = self.entity_eco(b);
         let spiral = Spiral::get();
-        let l = spiral
-            .up_to(radius.min(crate::grid::SPIRAL_MAX_RING as usize))
-            .len() as u32;
+        // (the last cell of the outermost ring is never looked at)
+        let l = spiral.last(radius.min(crate::grid::SPIRAL_MAX_RING as usize)) as u32;
         let (mut c0, mut c1) = bld.search[kind];
+        // the second look is always further out than the first one
+        c1 = c1.max(c0 + 75);
         let scan = |g: &mut Game, from: u32, n: u32| -> (Option<(u32, Pos)>, u32) {
             let mut k = 0;
             while k < n && from + k < l {
