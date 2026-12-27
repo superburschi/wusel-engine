@@ -710,6 +710,9 @@ pub fn try_get() -> Option<Settings> {
     CURRENT.try_lock().ok().and_then(|c| c.clone())
 }
 
+/// The name of whoever has none.
+pub const NOBODY: &str = "Settler";
+
 /// The local player's name in network games (`WUSEL_NAME`, else the
 /// system's user name, else "Settler").
 pub fn player_name() -> String {
@@ -718,7 +721,7 @@ pub fn player_name() -> String {
         .filter_map(|k| std::env::var(k).ok())
         .map(|n| n.trim().chars().filter(|c| !c.is_control()).take(24).collect::<String>())
         .find(|n| !n.is_empty())
-        .unwrap_or_else(|| "Settler".into())
+        .unwrap_or_else(|| NOBODY.into())
 }
 
 /// The current settings (loaded on first use): the machine's, then the
