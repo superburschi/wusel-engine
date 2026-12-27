@@ -4,7 +4,7 @@
 //! taking in what the player hands over. What something is, `wusel-library`
 //! finds out; here are the words for it.
 
-use super::{Home, gather, library::why};
+use super::{Home, gather, library::why, waiting};
 use crate::{hd, options, outside, paths, records, settings};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -87,7 +87,8 @@ fn group(k: Sort) -> Group {
     }
 }
 
-fn step(s: Step) -> String {
+/// `alone`: nobody has to come back with the file.
+fn step(s: Step, alone: bool) -> String {
     let phone = super::folders::phone();
     match s {
         Step::Page => tr!("step-page"),
@@ -96,6 +97,7 @@ fn step(s: Step) -> String {
         Step::Installer => tr!("step-installer"),
         Step::Browser => tr!("step-browser"),
         Step::Unpack => tr!("step-unpack"),
+        Step::HandOver if alone => tr!("step-by-itself"),
         Step::HandOver if phone => tr!("step-hand-over-phone"),
         Step::HandOver => tr!("step-hand-over"),
         Step::OnePress => tr!("step-one-press"),
@@ -132,6 +134,7 @@ fn is_game(h: &Holding) -> bool {
 pub(super) fn sources(library: &Library, newer: &[Offer]) -> Vec<Source> {
     let holdings = library.holdings();
     let language = gather::language();
+    let looks = !super::folders::no_access();
     let one = |k: &Known| {
         let mut all: Vec<Here> = holdings.iter().filter(|h| h.source == k.id).map(here).collect();
         // with its own installer it comes into the folder of the game
@@ -153,7 +156,7 @@ pub(super) fn sources(library: &Library, newer: &[Offer]) -> Vec<Source> {
             people,
             licence: Some(k.licence.clone()).filter(|l| l != "not-stated"),
             page: Some(k.page.clone()).filter(|p| !p.is_empty()),
-            steps: k.steps.iter().map(|s| step(*s)).filter(|s| !s.is_empty()).collect(),
+            steps: k.steps.iter().map(|s| step(*s, k.browser.is_some() && looks)).filter(|s| !s.is_empty()).collect(),
             browser: k.browser.as_ref().map(|b| b.bytes),
             press: k.one_press.is_some(),
             listed: super::library::is_listed(k),
@@ -163,6 +166,7 @@ pub(super) fn sources(library: &Library, newer: &[Offer]) -> Vec<Source> {
             newer: newer.iter().filter(of_source).count(),
             here: all,
             busy: None,
+            waits: None,
         }
     };
     let own = |h: &Holding| {
@@ -337,6 +341,10 @@ pub fn downloads() -> Option<PathBuf> {
     if let Some(f) = std::env::var_os("WUSEL_DOWNLOADS").filter(|f| !f.is_empty()) {
         return Some(f.into());
     }
+    #[cfg(windows)]
+    if let Some(f) = wusel_setup::downloads().filter(|f| f.is_dir()) {
+        return Some(f);
+    }
     #[cfg(target_os = "android")]
     return Some(crate::android::storage().join("Download"));
     #[cfg(not(target_os = "android"))]
@@ -429,6 +437,9 @@ impl Home {
     /// site says; without a good answer it is the page.
     pub(super) fn load_in_browser(&mut self, source: &str) {
         let Some(k) = known::find(source) else { return };
+        if k.browser.is_some() && self.await_file(source) {
+            return self.menu.refresh(&mut self.ui);
+        }
         let (tx, answer) = std::sync::mpsc::channel();
         let ask = k.browser.as_ref().is_some_and(|b| {
             let ask = move || _ = tx.send(b.address("wusel-engine"));
@@ -452,6 +463,7 @@ impl Home {
 
     pub(super) fn hand_over(&mut self, files: Vec<PathBuf>, source: Option<String>, copy: bool) {
         self.menu.world.handing_failed = None;
+        self.handed_for(&files, source.as_deref());
         for path in files {
             if let Some(p) = progress_in(&path) {
                 self.take_progress(p);
@@ -474,6 +486,9 @@ impl Home {
     }
 
     pub(super) fn stop_handing(&mut self) {
+        if self.awaited.as_ref().is_some_and(waiting::Awaited::is_busy) {
+            self.stop_waiting();
+        }
         self.shelf.library.stop_handing();
     }
 
@@ -503,6 +518,7 @@ impl Home {
         self.asked();
         let mut changed = self.found();
         changed |= self.show_handing();
+        changed |= self.look_waiting();
         if self.menu.world.handing.is_none() && !self.taken.0.is_empty() {
             let all = std::mem::take(&mut self.taken.0);
             self.tell(all);
@@ -522,6 +538,10 @@ impl Home {
                 a.path.parent().filter(|p| *p != paths::handed_dir()).map(std::fs::remove_dir);
             }
             let name = a.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            if self.is_awaited(&a.path) {
+                bad.extend(self.set_up(&a.path, a.result).map(|why| format!("{name}: {why}")));
+                continue;
+            }
             match a.result {
                 Ok(got) => {
                     for f in &mut self.menu.world.downloads.files {
@@ -698,8 +718,9 @@ mod tests {
     fn words_for_every_step() {
         for k in known::all() {
             for s in &k.steps {
-                let text = step(*s);
-                assert!(*s == Step::Nothing || (text.len() > 10 && !text.starts_with("step-")), "{s:?}: {text}");
+                for text in [step(*s, false), step(*s, true)] {
+                    assert!(*s == Step::Nothing || (text.len() > 10 && !text.starts_with("step-")), "{s:?}: {text}");
+                }
             }
         }
         assert!(known::find(HD).is_some() && known::find(PACK).is_some());

@@ -387,6 +387,8 @@ struct Walk {
 
 struct Note {
     text: Rc<str>,
+    /// What it is about, if its words change ([`Ui::notify_of`]).
+    of: &'static str,
     since: f64,
     until: f64,
 }
@@ -1034,11 +1036,28 @@ impl Ui {
         let until = self.now + seconds;
         match self.notes.iter_mut().find(|n| &*n.text == text) {
             Some(n) => n.until = n.until.max(until),
-            None => self.notes.push(Note { text: text.into(), since: self.now, until }),
+            None => self.notes.push(Note { text: text.into(), of: "", since: self.now, until }),
         }
         let many = self.notes.len().saturating_sub(NOTES);
         self.notes.drain(..many);
         self.sound(self.last, |s| &s.note);
+        self.fresh = true;
+    }
+
+    /// How something goes on: the words of this message take the place of those before, without a sound.
+    pub fn notify_of(&mut self, of: &'static str, text: &str, seconds: f64) {
+        let until = self.now + seconds;
+        match self.notes.iter_mut().find(|n| n.of == of) {
+            Some(n) => (n.text, n.until) = (text.into(), until),
+            None => self.notes.push(Note { text: text.into(), of, since: self.now, until }),
+        }
+        let many = self.notes.len().saturating_sub(NOTES);
+        self.notes.drain(..many);
+        self.fresh = true;
+    }
+
+    pub fn end_note(&mut self, of: &'static str) {
+        self.notes.retain(|n| n.of != of);
         self.fresh = true;
     }
 

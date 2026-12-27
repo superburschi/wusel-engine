@@ -16,6 +16,8 @@ pub mod image;
 mod system;
 
 pub use aside::{Alone, Later, aside, delete};
+#[cfg(windows)]
+pub use system::downloads;
 pub use system::{leave, usual_folder, was_last};
 #[cfg(not(windows))]
 pub use system::NAME;

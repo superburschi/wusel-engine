@@ -934,5 +934,7 @@
  "The statistics of a running match open in a window over it, like the help": "进行中对局的统计会像帮助一样在其上方以窗口打开",
  "The tabs of the help stay where they are when one is chosen": "选择帮助标签页时，标签页不再移动",
  "Settlers IV: the sign for \"first\" goes away when the building is finished": "《工人物语4》：建筑完工后，“优先”标志会消失",
- "Settlers IV: the names on the building buttons are the game's own, in German and English": "《工人物语4》：建造按钮下方的名称与游戏原文一致（德语和英语）"
+ "Settlers IV: the names on the building buttons are the game's own, in German and English": "《工人物语4》：建造按钮下方的名称与游戏原文一致（德语和英语）",
+ "The HD patch sets itself up: after “Load in the browser” the game waits for the file in your downloads folder and unpacks it by itself": "HD 补丁会自动安装：按下“在浏览器中下载”后，游戏会在你的下载文件夹里等待文件并自动解压",
+ "If a file you add needs more room than is free, the game says how much, before it unpacks anything": "如果添加的文件所需空间超过可用空间，游戏会在解压之前告诉你需要多少"
 }

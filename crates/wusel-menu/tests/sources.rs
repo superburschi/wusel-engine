@@ -153,6 +153,28 @@ fn loading_in_the_browser() {
     assert_eq!(ids(&d), ["downloads".into(), "browser".into(), "page".into()]);
     d.click("page");
     assert_eq!(d.asked(|o| *o == Out::Web("https://fine.example/".into())), 1);
+    // it is waited for: whoever saves elsewhere shows the file
+    let wait = |d: &mut Desk, busy, waits| {
+        let s = d.menu.world.sources.iter_mut().find(|s| s.id == "fine").unwrap();
+        (s.busy, s.waits) = (busy, waits);
+        d.menu.refresh(&mut d.ui);
+        d.wait(0.3);
+    };
+    wait(&mut d, None, Some(Waits::ForFile));
+    assert_eq!(ids(&d), ["file".into(), "browser".into(), "page".into(), "stop-waiting".into()]);
+    assert!(d.reads("Waiting for the file in your downloads") && !d.reads("How to get it"));
+    d.click("file");
+    assert_eq!(d.asked(|o| *o == Out::ChooseFile(Some("fine".into()))), 1);
+    d.click("stop-waiting");
+    assert_eq!(d.asked(|o| *o == Out::StopWaiting("fine".into())), 1);
+    // never less than is needed
+    wait(&mut d, None, Some(Waits::ForRoom { needs: 4_910_000_000, free: 1_300_000_000 }));
+    let all = d.texts().join(" ");
+    assert!(all.contains("Too little room") && all.contains("5.0 GB") && all.contains("1.3 GB") && !all.contains("4.9 GB"), "{all}");
+    wait(&mut d, Some(0.4), Some(Waits::ForFile));
+    assert_eq!(ids(&d), ["stop-handing".into()]);
+    assert!(!d.reads("Waiting for the file in your downloads"));
+    wait(&mut d, None, None);
     // all others have no such button
     d.menu.show_source(&mut d.ui, "ground");
     assert!(!has(&d, "act", "browser") && has(&d, "act", "page"));

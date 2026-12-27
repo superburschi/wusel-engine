@@ -1072,7 +1072,7 @@ impl Shared {
         let content = done();
         // Loaded for nothing if the file is bad; but a full disk or a pause
         // should not cost it.
-        let keep = matches!(content, Err(Error::DiskFull | Error::Disk(_) | Error::Stopped)) && !watch.stop.is_cancelled();
+        let keep = matches!(content, Err(Error::DiskFull | Error::NoRoom { .. } | Error::Disk(_) | Error::Stopped)) && !watch.stop.is_cancelled();
         if !keep {
             download::remove_part(&part);
         }

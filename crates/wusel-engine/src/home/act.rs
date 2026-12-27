@@ -264,6 +264,10 @@ impl Home {
             Out::ChooseShelf(source) => self.acts.push(Act::Choose(Wanted::Shelf(source))),
             Out::HandOver { files, source, copy } => self.hand_over(files, source, copy),
             Out::StopHanding => self.stop_handing(),
+            Out::StopWaiting(_) => {
+                self.stop_waiting();
+                self.menu.refresh(&mut self.ui);
+            }
             Out::LookInDownloads => self.look_in_downloads(),
             Out::Switch { source, on } => self.switch(&source, on),
             Out::IsCampaign { id, yes } => self.is_campaign(&id, yes),

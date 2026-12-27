@@ -736,6 +736,16 @@ pub struct Source {
     pub newer: usize,
     /// It is being taken in: how much of it (0 to 1).
     pub busy: Option<f32>,
+    /// The player's browser loads it (`Out::Browser`), and the program looks for the file.
+    pub waits: Option<Waits>,
+}
+
+/// What is missing until a file of the player's browser is taken in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waits {
+    ForFile,
+    /// It is there; so many bytes it needs when unpacked, and so many are free.
+    ForRoom { needs: u64, free: u64 },
 }
 
 /// Something of a source that is here.

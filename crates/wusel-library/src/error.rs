@@ -92,6 +92,9 @@ pub enum Error {
     // ---- this computer ----
     #[error("the disk is full")]
     DiskFull,
+    /// Known before anything is written.
+    #[error("needs {needs} bytes, and {free} are free")]
+    NoRoom { needs: u64, free: u64 },
     #[error("cannot write: {0}")]
     Disk(String),
     /// Another running game is loading the same file.

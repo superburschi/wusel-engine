@@ -934,5 +934,7 @@
  "The statistics of a running match open in a window over it, like the help": "Статистика идущей партии открывается в окне поверх неё, как и справка",
  "The tabs of the help stay where they are when one is chosen": "Вкладки справки остаются на месте, когда выбирают одну из них",
  "Settlers IV: the sign for \"first\" goes away when the building is finished": "The Settlers IV: знак «сначала» исчезает, когда здание готово",
- "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV: под кнопками построек стоят названия из самой игры, на немецком и английском"
+ "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV: под кнопками построек стоят названия из самой игры, на немецком и английском",
+ "The HD patch sets itself up: after “Load in the browser” the game waits for the file in your downloads folder and unpacks it by itself": "HD-патч устанавливается сам: после «Загрузить в браузере» игра ждёт файл в папке загрузок и сама его распаковывает",
+ "If a file you add needs more room than is free, the game says how much, before it unpacks anything": "Если добавленному файлу нужно больше места, чем свободно, игра скажет сколько, прежде чем что-либо распаковывать"
 }

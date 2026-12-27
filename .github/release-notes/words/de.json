@@ -934,5 +934,7 @@
  "The statistics of a running match open in a window over it, like the help": "Die Statistik einer laufenden Partie öffnet sich als Fenster darüber, wie die Hilfe",
  "The tabs of the help stay where they are when one is chosen": "Die Reiter der Hilfe bleiben an ihrem Platz, wenn einer gewählt wird",
  "Settlers IV: the sign for \"first\" goes away when the building is finished": "Die Siedler IV: Das Zeichen für „zuerst“ verschwindet, wenn das Gebäude fertig ist",
- "Settlers IV: the names on the building buttons are the game's own, in German and English": "Die Siedler IV: Unter den Bauknöpfen stehen die Namen aus dem Spiel, zum Beispiel „Lazarett“ statt „Heiler“"
+ "Settlers IV: the names on the building buttons are the game's own, in German and English": "Die Siedler IV: Unter den Bauknöpfen stehen die Namen aus dem Spiel, zum Beispiel „Lazarett“ statt „Heiler“",
+ "The HD patch sets itself up: after “Load in the browser” the game waits for the file in your downloads folder and unpacks it by itself": "Der HD-Patch richtet sich selbst ein: Nach „Im Browser laden“ wartet das Spiel auf die Datei in deinem Ordner „Downloads“ und packt sie von selbst aus",
+ "If a file you add needs more room than is free, the game says how much, before it unpacks anything": "Braucht eine hinzugefügte Datei mehr Platz, als frei ist, sagt das Spiel, wie viel, bevor es etwas auspackt"
 }
