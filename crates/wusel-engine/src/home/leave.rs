@@ -12,6 +12,7 @@
 
 use super::{Home, Prepared, window};
 use crate::gpu::Gpu;
+use crate::input::InputMode;
 use crate::menu::LaunchIntent;
 use crate::notice::Notice;
 use crate::screens::Waiting;
@@ -20,7 +21,7 @@ use crate::upscale::Upscale;
 use crate::{Running, launch, options, scene::Scene, table};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
-use winit::event::WindowEvent;
+use winit::event::{DeviceId, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use wusel_menu::world::Outcome;
 
@@ -308,6 +309,10 @@ fn finish(r: &mut Running, el: &ActiveEventLoop, pages: Option<Prepared>) {
                 return el.exit();
             }
             log::info!("the menu is open after {:?}, {ready:?} of it for what it shows", l.since.elapsed());
+            // (a mouse that rests since before does not say where it is, and the first click would go nowhere)
+            if let (true, Some(h)) = (r.pointer_in && r.mode.mode() == InputMode::KeyboardMouse, r.home.as_mut()) {
+                h.window_event(&WindowEvent::CursorMoved { device_id: DeviceId::dummy(), position: r.mouse.into() });
+            }
         }
         To::Back(result, outcome) => {
             // (one device for the sound: that of the match is closed first)

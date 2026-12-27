@@ -877,5 +877,6 @@
  "A click on the rim of a tab, or of one of several choices beside each other, chooses that one and no longer the next one after the current one": "Щелчок по краю вкладки или одного из вариантов, стоящих рядом, выбирает именно его, а не следующий после текущего",
  "Help (F1): lists that have only names take the whole width, and whoever plays with a controller sees no keys of a keyboard any more": "Справка (F1): списки, где есть только названия, занимают всю ширину, а при игре с геймпадом больше не видно клавиш клавиатуры",
  "The first start shows the question about the game no more for a moment after the one about the landscape, and what the program does by itself has its own heading": "При первом запуске вопрос об игре больше не мелькает снова после вопроса о ландшафте, а у того, что программа делает сама, есть свой заголовок",
- "Settlers IV: Escape on the question whether to leave the match goes back to it": "The Settlers IV: Escape на вопросе о выходе из партии возвращает назад"
+ "Settlers IV: Escape on the question whether to leave the match goes back to it": "The Settlers IV: Escape на вопросе о выходе из партии возвращает назад",
+ "The first click in the menu counts, too, when the mouse has not moved since the program was started": "Первый щелчок в меню тоже засчитывается, если мышь не двигалась с запуска программы"
 }

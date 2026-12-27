@@ -877,5 +877,6 @@
  "A click on the rim of a tab, or of one of several choices beside each other, chooses that one and no longer the next one after the current one": "Ein Klick auf den Rand eines Reiters oder einer von mehreren Möglichkeiten nebeneinander wählt genau diese und nicht mehr die nächste nach der jetzigen",
  "Help (F1): lists that have only names take the whole width, and whoever plays with a controller sees no keys of a keyboard any more": "Hilfe (F1): Listen, die nur Namen haben, nehmen die ganze Breite, und wer mit Controller spielt, sieht keine Tasten der Tastatur mehr",
  "The first start shows the question about the game no more for a moment after the one about the landscape, and what the program does by itself has its own heading": "Beim ersten Start blitzt die Frage nach dem Spiel nach der nach der Landschaft nicht mehr kurz auf, und was das Programm von selbst tut, hat eine eigene Überschrift",
- "Settlers IV: Escape on the question whether to leave the match goes back to it": "Siedler IV: Escape bei der Frage, ob man die Partie verlassen will, führt zurück"
+ "Settlers IV: Escape on the question whether to leave the match goes back to it": "Siedler IV: Escape bei der Frage, ob man die Partie verlassen will, führt zurück",
+ "The first click in the menu counts, too, when the mouse has not moved since the program was started": "Auch der erste Klick im Menü zählt, wenn sich die Maus seit dem Start des Programms nicht bewegt hat"
 }
