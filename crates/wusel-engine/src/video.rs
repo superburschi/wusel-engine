@@ -164,6 +164,8 @@ fn place_of(campaign: &str, mission: &str, won: bool) -> Option<Place> {
     match (campaign.split_once(':')?, mission) {
         (("s4", id), n) => {
             let film = if won { after_win } else { before_mission };
+            // (the menu has a shorter name for that of the add-on)
+            let id = if id == "trojan" { "ao_trojan" } else { id };
             film(id, n.parse::<usize>().ok()?.checked_sub(1)?).map(Place::Table)
         }
         (("s1", "missions"), "1") if !won => Some(Place::First(GameId::S1)),
