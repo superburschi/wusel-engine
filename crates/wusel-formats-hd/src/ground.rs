@@ -129,7 +129,7 @@ pub fn repair(n: usize, page: &mut Picture) {
 
 /// The first and the last [`MIXED`] rows of each hexagon become as the one beside them.
 fn rows_of_their_own(page: &mut Picture) {
-    const MIXED: u32 = 2;
+    const MIXED: u32 = 3;
     let cell = page.height / 4;
     for top in (0..4).map(|c| c * cell) {
         for d in 0..MIXED {
