@@ -129,6 +129,8 @@ pub enum Action {
     ZoomReset,
     /// Other graphics instead of the original ones, or back.
     SwitchLook,
+    /// Everybody in their own colour, or in that of friends and enemies.
+    RelationColours,
     /// The page that shows what is made of what.
     Chains,
     /// The page that compares everybody in the match.
@@ -189,6 +191,8 @@ pub enum Action {
     OtherView,
     /// To the bar of a replay or of the time, and away from it again.
     ReplayBar,
+    /// A film of what is seen begins, or ends.
+    Film,
     // back and forth in time
     StepBack,
     StepForward,
@@ -345,6 +349,7 @@ const PANELS: &[Row] = &[
     (Action::NextTab, "next_tab", "Next page of the panel", Use::Press),
     (Action::Details, "details", "Details", Use::Press),
     (Action::SwitchLook, "switch_look", "Other graphics, and back", Use::Press),
+    (Action::RelationColours, "relation_colours", "Friend and enemy colours", Use::Press),
     (Action::Chains, "chains", "Production chains", Use::Press),
     (Action::Standing, "standing", "Statistics of the match", Use::Press),
     (Action::Messages, "messages", "Messages", Use::Press),
@@ -392,6 +397,7 @@ const REPLAY: &[Row] = &[
     (Action::JumpForward, "forward", "Jump forward", Use::Press),
     (Action::OtherView, "view", "See another player", Use::Press),
     (Action::ReplayBar, "bar", "Buttons and who watches", Use::Press),
+    (Action::Film, "film", "Begin or end a film", Use::Press),
 ];
 
 const TAKEOVER: &[Row] = &[

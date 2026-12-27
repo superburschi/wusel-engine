@@ -142,16 +142,44 @@ impl Opt {
 
 /// Every option, in the order of the settings screen.
 pub const OPTIONS: &[Opt] = &[
-    global("language", Kind::Language),
+    global("language", Kind::Listed),
     global("fullscreen", Kind::Switch),
+    // (from left to right; only those that are there are offered)
+    global(
+        "screen",
+        Kind::Choice(&[
+            ("system", "opt-screen-system"),
+            ("1", "opt-screen-1"),
+            ("2", "opt-screen-2"),
+            ("3", "opt-screen-3"),
+            ("4", "opt-screen-4"),
+        ]),
+    ),
+    // (free while the match is paused, and in the menus)
+    global("keep_pointer", Kind::Switch),
     // how large everything on the pages is: a matter of this screen and of somebody's eyes
     global("menu_size", Kind::Choice(&[("small", "opt-size-small"), ("normal", "opt-size-normal"), ("large", "opt-size-large"), ("largest", "opt-size-largest")])),
+    // … and the whole picture for those who mix up some colours
+    global("colour_filter", Kind::Choice(&[("off", "sp-off"), ("red-green", "opt-colour-filter-red-green"), ("blue-yellow", "opt-colour-filter-blue-yellow")])),
+    // what the system draws with (which there are: see the engine)
+    global(
+        "graphics",
+        Kind::Choice(&[
+            ("system", "opt-graphics-system"),
+            ("vulkan", "opt-graphics-vulkan"),
+            ("gl", "opt-graphics-gl"),
+            ("dx12", "opt-graphics-dx12"),
+        ]),
+    ),
+    // for computers without a graphics card
+    global("drawing", Kind::Choice(&[("itself", "opt-drawing-itself"), ("best", "opt-drawing-best"), ("simple", "opt-drawing-simple")])),
     // whether things are explained or only named: the same switch in the menus and in Settlers IV
     global("long_help", Kind::Switch),
     global("fx_volume", Kind::Volume),
     global("music_volume", Kind::Volume),
     global("work_volume", Kind::Volume),
     Opt { games: &[S4], ..global("own_music", Kind::Switch) },
+    global("sound_output", Kind::Listed),
     global("controller", Kind::Switch),
     // (in the order of the numbers in the file of the settings, where the first two were a switch)
     global("auto_updates", Kind::Choice(&[("off", "opt-updates-off"), ("before", "opt-updates-before"), ("beside", "opt-updates-beside"), ("ask", "opt-updates-ask")])),
@@ -215,6 +243,8 @@ pub const OPTIONS: &[Opt] = &[
     ),
     personal("resizable_window", C::Display, ALL, Kind::Switch, [0, 1, 1]),
     personal("fullscreen_key", C::Display, ALL, Kind::Switch, [1, 1, 1]),
+    // (never a match with others)
+    personal("pause_away", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     personal(
         "hd_graphics",
         C::Display,
@@ -288,6 +318,8 @@ pub const OPTIONS: &[Opt] = &[
     local("report_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     personal("touch_buttons", C::Interface, &[S1, S2, S4, Widelands], Kind::Switch, [0, 1, 1]),
     local("replays", C::Interface, ALL, Kind::Switch, [0, 0, 1]),
+    // (a button that needs a program of somebody else)
+    personal("replay_film", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     local(
         "repeat_build",
         C::Interface,
@@ -326,6 +358,18 @@ pub const OPTIONS: &[Opt] = &[
         C::Interface,
         &[S3, S4],
         Kind::Choice(&[ORIGINAL, ("clear", "opt-place-colours-clear"), ("blind", "opt-place-colours-blind")]),
+        [0, 0, 0],
+    ),
+    // (a key goes through the choices)
+    personal(
+        "relation_colours",
+        C::Interface,
+        ALL,
+        Kind::Choice(&[
+            ("off", "sp-off"),
+            ("relation", "opt-relation-colours-relation"),
+            ("sides", "opt-relation-colours-sides"),
+        ]),
         [0, 0, 0],
     ),
     // (with the usual colours it begins at nine players)

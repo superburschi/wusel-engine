@@ -257,6 +257,8 @@ pub struct LandscapeMesh {
     turn: usize,
     /// Counts the views.
     time: u64,
+    /// Where it looks different since somebody asked last, in world pixels.
+    changed: Vec<[f32; 4]>,
 }
 
 /// What a chunk takes up, without its triangles.
@@ -324,6 +326,7 @@ impl LandscapeMesh {
             near: vec![false; n],
             turn: 0,
             time: 0,
+            changed: Vec::new(),
         }
     }
 
@@ -331,6 +334,11 @@ impl LandscapeMesh {
     /// `rebuild` takes the place of `update`.
     pub fn change(&mut self, cells: impl Iterator<Item = usize>, mut tile: impl FnMut(usize) -> Tile) {
         take_changes(&mut self.land, self.per_row, cells, &mut tile, [&mut self.dirty, &mut self.dirty_far]);
+    }
+
+    /// The places in view that look different since the last time.
+    pub fn take_changed(&mut self) -> Vec<[f32; 4]> {
+        std::mem::take(&mut self.changed)
     }
 
     /// Look at every chunk's cells again when it is next in view.
@@ -443,6 +451,9 @@ impl LandscapeMesh {
             let (land, per_row) = (&self.land, self.per_row);
             let made = pool::map(some.len(), |n| chunk_mesh(device, land, some[n] as u32 % per_row, some[n] as u32 / per_row));
             for (&i, chunk) in some.iter().zip(made) {
+                if self.chunks[i].mesh.is_some() {
+                    self.changed.extend([self.chunks[i].bounds, chunk.bounds]);
+                }
                 (self.chunks[i], self.dirty[i]) = (chunk, false);
             }
         }
@@ -932,6 +943,11 @@ impl LandscapePipeline {
         }
     }
 
+    /// Another number whenever the ground has other pictures.
+    pub fn version(&self) -> u64 {
+        self.version as u64
+    }
+
     /// The HD ground is still being loaded.
     pub fn loading(&self) -> bool {
         self.coming.is_some()
@@ -950,6 +966,12 @@ impl LandscapePipeline {
         let means = self.fine.as_ref().map_or(&self.plain.0, |f| &f.0).means.clone();
         if let Some(far) = &mut self.far {
             let which: Vec<usize> = mesh.numbers(visible).collect();
+            for &n in which.iter().filter(|&&n| mesh.dirty_far[n]) {
+                let new = chunk_bounds(&mesh.land, n as u32 % mesh.per_row, n as u32 / mesh.per_row);
+                // (a dot goes over into those around it, also in the picture's smallest size)
+                let beside = |[l, t, r, b]: [f32; 4]| [l - 16.0 * TILE_W, t - 16.0 * TILE_H, r + 16.0 * TILE_W, b + 16.0 * TILE_H];
+                mesh.changed.extend([mesh.chunks[n].bounds, new].map(beside));
+            }
             far.paint(gpu, &mesh.land, which, &mut mesh.dirty_far, &means, self.version);
         }
     }

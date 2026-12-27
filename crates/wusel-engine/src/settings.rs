@@ -46,6 +46,14 @@ pub struct Settings {
     /// How loud work is among the effects, 0..100.
     pub work: Option<u8>,
     pub user_mp3: Option<bool>,
+    /// The device to hear with; `None`: as the system says.
+    pub sound_output: Option<wusel_sound::device::Output>,
+    /// The interface to draw with (a word of the option `graphics`); empty: as the system says.
+    pub graphics: String,
+    /// A value of the option `drawing`.
+    pub drawing: u8,
+    /// Those with which a start got nowhere, see `interface`.
+    pub graphics_failed: Vec<String>,
     pub ext_tips: bool,
     /// "Show messages" (PopupAllMsgs): new messages pop the window open.
     pub show_messages: bool,
@@ -118,6 +126,11 @@ pub struct Settings {
     pub counters: BTreeMap<String, String>,
     /// How large everything on the pages is: a value of the option `menu_size`.
     pub menu_size: u8,
+    /// Which screen the game is on (0: the system chooses), and the pointer stays in the window during a match.
+    pub screen: u8,
+    pub keep_pointer: bool,
+    /// For people who mix up some colours: a value of the option `colour_filter`.
+    pub colour_filter: u8,
     /// What is planned for nothing stands beside the numbers of goods.
     pub show_free: bool,
     /// What the player has chosen for this screen, whatever the preset: see `options::place`.
@@ -129,6 +142,8 @@ const BAR: [&str; 3] = ["folded", "open", "large"];
 
 /// The words for it.
 const SIZES: [&str; 4] = ["small", "normal", "large", "largest"];
+const DRAWINGS: [&str; 3] = ["itself", "best", "simple"];
+const FILTERS: [&str; 3] = ["off", "red-green", "blue-yellow"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -138,6 +153,10 @@ impl Default for Settings {
             music: None,
             work: None,
             user_mp3: None,
+            sound_output: None,
+            graphics: String::new(),
+            drawing: 0,
+            graphics_failed: Vec::new(),
             ext_tips: true,
             show_messages: true,
             border_scroll: false,
@@ -173,6 +192,9 @@ impl Default for Settings {
             folders: BTreeMap::new(),
             counters: BTreeMap::new(),
             menu_size: 1,
+            screen: 0,
+            keep_pointer: false,
+            colour_filter: 0,
             show_free: false,
             own: BTreeMap::new(),
         }
@@ -319,6 +341,15 @@ impl Settings {
                 "music_volume" => s.music = num.map(|n| n.clamp(0, 100) as u8),
                 "work_volume" => s.work = num.map(|n| n.clamp(0, 100) as u8),
                 "user_mp3" => s.user_mp3 = flag,
+                "graphics" => s.graphics = v.into(),
+                "drawing" => s.drawing = DRAWINGS.iter().position(|w| *w == v).unwrap_or(0) as u8,
+                "graphics_failed" => s.graphics_failed = v.split_whitespace().map(Into::into).collect(),
+                "sound_output" => s.sound_output = Some(wusel_sound::device::Output { id: v.into(), name: v.into() }),
+                "sound_output_name" => {
+                    if let Some(o) = &mut s.sound_output {
+                        o.name = v.into();
+                    }
+                }
                 "extended_tooltips" => s.ext_tips = flag.unwrap_or(s.ext_tips),
                 "show_messages" => s.show_messages = flag.unwrap_or(s.show_messages),
                 "show_free" => s.show_free = flag.unwrap_or(s.show_free),
@@ -353,6 +384,9 @@ impl Settings {
                 "campaign_preset" => s.campaign_preset = num.map_or(s.campaign_preset, |n| n.clamp(0, 2) as u8),
                 "last_map" => s.last_map = (!v.is_empty()).then(|| home::read(Path::new(v))),
                 "menu_size" => s.menu_size = SIZES.iter().position(|w| *w == v).map_or(s.menu_size, |n| n as u8),
+                "screen" => s.screen = num.map_or(s.screen, |n| n.clamp(0, 4) as u8),
+                "keep_pointer" => s.keep_pointer = flag.unwrap_or(s.keep_pointer),
+                "colour_filter" => s.colour_filter = FILTERS.iter().position(|w| *w == v).unwrap_or(0) as u8,
                 "last_tribe" => s.last_tribe = (!v.is_empty()).then(|| v.into()),
                 "map_marks" => s.map_marks = v.parse().ok().filter(|m| *m < 16),
                 "message_bar" => s.message_bar = BAR.iter().position(|w| *w == v).unwrap_or(0) as u8,
@@ -413,6 +447,20 @@ impl Settings {
         if let Some(v) = self.user_mp3 {
             kv("user_mp3", (v as u8).to_string());
         }
+        // (the name after it: read in this order)
+        if self.drawing > 0 {
+            kv("drawing", DRAWINGS[usize::from(self.drawing).min(DRAWINGS.len() - 1)].into());
+        }
+        if !self.graphics.is_empty() {
+            kv("graphics", self.graphics.clone());
+        }
+        if !self.graphics_failed.is_empty() {
+            kv("graphics_failed", self.graphics_failed.join(" "));
+        }
+        if let Some(o) = &self.sound_output {
+            kv("sound_output", o.id.clone());
+            kv("sound_output_name", o.name.clone());
+        }
         kv("extended_tooltips", (self.ext_tips as u8).to_string());
         kv("show_messages", (self.show_messages as u8).to_string());
         kv("show_free", (self.show_free as u8).to_string());
@@ -468,6 +516,9 @@ impl Settings {
             kv("original", v.clone());
         }
         kv("menu_size", SIZES[usize::from(self.menu_size).min(SIZES.len() - 1)].into());
+        kv("screen", self.screen.to_string());
+        kv("keep_pointer", (self.keep_pointer as u8).to_string());
+        kv("colour_filter", FILTERS[usize::from(self.colour_filter).min(FILTERS.len() - 1)].into());
         for (tag, folder) in &self.folders {
             if let Some(v) = line(folder) {
                 kv(&format!("folder_{tag}"), v);
@@ -672,6 +723,7 @@ pub fn get() -> Settings {
         s.read(&crate::paths::text_of(&path()), |k| !is_account_key(k));
         s.read(&crate::paths::text_of(&account_path()), is_account_key);
         wusel_match::lends::join(s.join_copies);
+        wusel_sound::device::choose(s.sound_output.as_ref().map(|o| o.id.clone()));
         s
     })
     .clone()
@@ -842,6 +894,10 @@ crash_reports = 0
             music: None,
             work: Some(70),
             user_mp3: Some(true),
+            sound_output: Some(wusel_sound::device::Output { id: "wasapi:{0.0.0}.{a=b}".into(), name: "Headphones (USB)".into() }),
+            graphics: "gl".into(),
+            drawing: 2,
+            graphics_failed: vec!["first".into(), "vulkan".into()],
             ext_tips: false,
             show_messages: true,
             border_scroll: true,
@@ -877,6 +933,9 @@ crash_reports = 0
             folders: [("s2".to_string(), PathBuf::from("/games/The Settlers II"))].into(),
             counters: [("s3".to_string(), "carriers,coal".to_string()), ("s4".to_string(), String::new())].into(),
             menu_size: 3,
+            screen: 2,
+            keep_pointer: true,
+            colour_filter: 2,
             show_free: true,
             own: [("menu".to_string(), "oak".to_string()), ("vanilla_menu".to_string(), "original".to_string())].into(),
         };

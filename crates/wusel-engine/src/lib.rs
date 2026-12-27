@@ -33,10 +33,12 @@ pub mod critters;
 pub mod cursor;
 mod debug_view;
 mod desktop;
+mod desk_window;
 pub mod dates;
 pub mod look;
 pub mod game_flow;
 pub mod hd;
+pub mod headless;
 pub mod edition;
 pub mod whereabouts;
 mod absent;
@@ -70,6 +72,11 @@ pub mod netui;
 mod my_start;
 pub mod notice;
 pub mod options;
+mod outputs;
+mod eyes;
+mod filming;
+mod interface;
+mod simple;
 pub mod outside;
 mod records;
 pub mod remembered;
@@ -130,6 +137,8 @@ pub struct Args {
     host: bool,
     join: Option<String>,
     headless: Option<u64>,
+    /// A match of computer players that nobody sees (`--play <minutes>`).
+    play: Option<headless::Wanted>,
     select: Option<String>,
     load: Option<PathBuf>,
     /// What a launcher asked for (join its game, host).
@@ -176,6 +185,7 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
     let mut build = Vec::new();
     let mut host = false;
     let mut headless = None;
+    let mut play = None;
     let mut select = None;
     let mut load = None;
     let mut join = None;
@@ -192,6 +202,9 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
             if takes_value {
                 it.next();
             }
+            continue;
+        }
+        if headless::Wanted::take(&mut play, &a, || it.next())? {
             continue;
         }
         match a.as_str() {
@@ -254,7 +267,7 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
             start_launch = Some(l);
         }
     }
-    if shot.is_some() || headless.is_some() {
+    if shot.is_some() || headless.is_some() || play.is_some() {
         // test runs leave no replays behind
         replay::set_recording(false);
     }
@@ -265,7 +278,8 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
         || join.is_some()
         || load.is_some()
         || shot.is_some()
-        || headless.is_some();
+        || headless.is_some()
+        || play.is_some();
     let map = match map {
         Some(m) => m,
         // without game data the window shows how to provide it
@@ -285,6 +299,7 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
         host,
         join,
         headless,
+        play,
         select,
         intent,
         load,
@@ -328,12 +343,16 @@ fn apply_display(r: &Running, fullscreen: Option<bool>) {
     if !r.growing.get() {
         r.window.set_resizable(options::on("resizable_window"));
     }
+    let screen = options::value("screen");
+    if r.screen.replace(screen) != screen {
+        desk_window::change_screen(&r.window);
+    }
 }
 
 /// Fullscreen, or a window. The first time that is a maximized one, unless somebody wants it in a
 /// size; after that the system knows how large it was.
 fn fill_screen(r: &Running, on: bool) {
-    r.window.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
+    r.window.set_fullscreen(on.then(|| desk_window::whole(&r.window)));
     if !on && r.maximize.take() {
         r.window.set_resizable(true);
         r.window.set_maximized(true);
@@ -986,6 +1005,8 @@ pub struct Running {
     pub surface: Option<wgpu::Surface<'static>>,
     /// The last picture taken from it was not shown (yet), see [`next_frame`].
     unshown: bool,
+    filter: eyes::Filter,
+    started: interface::Begun,
     pub config: wgpu::SurfaceConfiguration,
     pub gpu: Gpu,
     pub format: wgpu::TextureFormat,
@@ -1076,6 +1097,10 @@ pub struct Running {
     pointer_hidden: bool,
     /// It stands still while the map is dragged.
     hold: hold::Hold,
+    /// What the player wants of the window beside others.
+    desk: desk_window::Desk,
+    /// The screen it was put on, a value of the option `screen`.
+    screen: std::cell::Cell<i32>,
     /// The on-screen keyboard is requested (a text field has the focus).
     pub ime: bool,
     /// Cut-scenes playing over the menu or before the game.
@@ -1181,7 +1206,9 @@ impl App {
         // (a setup is a window of its own among the others)
         let small = setup::wanted() && !self.args.sized;
         let maximized = !self.args.sized && !small && !cfg!(target_os = "android");
-        let screen = el.primary_monitor().or_else(|| el.available_monitors().next());
+        let all = desk_window::screens(el.available_monitors());
+        let own = desk_window::chosen(&all).filter(|_| !cfg!(target_os = "android"));
+        let screen = own.clone().or_else(|| el.primary_monitor()).or_else(|| all.first().cloned());
         if small {
             let k = screen.as_ref().map_or(1.0, |s| s.scale_factor());
             self.args.size = ((SETUP.0 * k) as u32, (SETUP.1 * k) as u32);
@@ -1193,9 +1220,14 @@ impl App {
         {
             self.args.size = fitting(self.args.size, screen.size());
         }
+        let mut attributes = own_attributes();
+        if let Some(own) = &own {
+            let size = winit::dpi::PhysicalSize::new(self.args.size.0, self.args.size.1);
+            attributes = attributes.with_position(desk_window::middle(own, size));
+        }
         let window = Arc::new(
             el.create_window(
-                own_attributes()
+                attributes
                     .with_title("Wusel Engine")
                     .with_inner_size(winit::dpi::PhysicalSize::new(
                         self.args.size.0,
@@ -1205,7 +1237,7 @@ impl App {
                     .with_fullscreen(
                         self.args
                             .fullscreen
-                            .then_some(winit::window::Fullscreen::Borderless(None)),
+                            .then(|| winit::window::Fullscreen::Borderless(own.clone())),
                     )
                     .with_resizable(options::on("resizable_window") || maximized || small || cfg!(target_os = "android"))
                     // the platform may keep the window hidden at first
@@ -1221,9 +1253,7 @@ impl App {
             let middle = |all: u32, own: u32, part: i32| (all as i32 - own as i32).max(0) / part;
             window.set_outer_position(winit::dpi::PhysicalPosition::new(at.x + middle(all.width, own.width, 2), at.y + middle(all.height, own.height, 3)));
         }
-        let instance = Gpu::instance(Some(Box::new(el.owned_display_handle())));
-        let surface = instance.create_surface(window.clone())?;
-        let gpu = Gpu::new(Some(&surface), instance)?;
+        let (surface, gpu, started) = interface::open(&window, el)?;
         crash::set_adapter(&gpu.name);
         let caps = surface.get_capabilities(&gpu.adapter);
         let format = caps
@@ -1299,6 +1329,8 @@ impl App {
             growing: (maximized && !self.args.fullscreen).into(),
             surface: Some(surface),
             unshown: false,
+            filter: Default::default(),
+            started,
             config,
             gpu,
             format,
@@ -1350,6 +1382,8 @@ impl App {
             paused_by_suspend: false,
             pointer_hidden: false,
             hold: hold::Hold::default(),
+            desk: Default::default(),
+            screen: options::value("screen").into(),
             ime: false,
             entering: Default::default(),
             video: None,
@@ -1918,6 +1952,8 @@ impl ApplicationHandler for App {
     /// is saved and paused, sound is muted; `resumed` undoes it.
     fn suspended(&mut self, _el: &ActiveEventLoop) {
         let Some(r) = self.run.as_deref_mut() else { return };
+        // (it may be ended there without a word)
+        r.started.over();
         r.surface = None;
         if let Some(h) = r.home.as_mut() {
             h.mute(true);
@@ -2011,6 +2047,9 @@ impl ApplicationHandler for App {
         }
         if let Some(there) = self.run.as_deref_mut().and_then(hold::push) {
             self.pointer_at(el, there);
+        }
+        if let Some(r) = self.run.as_mut() {
+            desk_window::look(r);
         }
         // a tap on a text field: the keyboard comes up right away
         if let Some(r) = self.run.as_deref_mut() {
@@ -2417,7 +2456,7 @@ impl ApplicationHandler for App {
                 if r.scene.is_none() {
                     return;
                 }
-                let view = frame.texture.create_view(&Default::default());
+                let view = frame.view.clone();
                 draw_match(r, &view);
                 draw_debug(r, &view);
                 show(r, frame);
@@ -2633,7 +2672,7 @@ fn not_started(r: &mut Running, why: &str) {
 /// One that is dropped instead, because a match began or ended just then, is lost: Vulkan does
 /// not take it back. There are only two or three, so on a phone the window stood still for good
 /// after a few matches. Setting the surface up again makes new ones.
-fn next_frame(r: &mut Running) -> Option<wgpu::SurfaceTexture> {
+fn next_frame(r: &mut Running) -> Option<eyes::Frame> {
     use wgpu::CurrentSurfaceTexture as Got;
     let surface = r.surface.as_ref()?;
     let renew = || surface.configure(&r.gpu.device, &r.config);
@@ -2650,7 +2689,7 @@ fn next_frame(r: &mut Running) -> Option<wgpu::SurfaceTexture> {
     match got {
         Got::Success(f) | Got::Suboptimal(f) => {
             r.unshown = true;
-            Some(f)
+            Some(eyes::Frame::new(r, f))
         }
         Got::Outdated | Got::Lost | Got::Timeout => {
             renew();
@@ -2662,9 +2701,12 @@ fn next_frame(r: &mut Running) -> Option<wgpu::SurfaceTexture> {
 }
 
 /// The picture of [`next_frame`] is done.
-fn show(r: &mut Running, frame: wgpu::SurfaceTexture) {
-    paint_pointer(r, &frame.texture.create_view(&Default::default()));
-    r.gpu.queue.present(frame);
+fn show(r: &mut Running, frame: eyes::Frame) {
+    paint_pointer(r, &frame.view);
+    frame.present(r);
+    r.started.seen();
+    filming::shown();
+    simple::shown();
     r.unshown = false;
 }
 
@@ -2716,7 +2758,7 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             if r.table.is_none() {
                 return;
             }
-            let view = frame.texture.create_view(&Default::default());
+            let view = frame.view.clone();
             draw_match(r, &view);
             draw_debug(r, &view);
             show(r, frame);
@@ -2783,6 +2825,10 @@ fn table_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
         table::Out::SwitchLook => match pictures::switch_lands(&t.session.running().games()) {
+            Some(text) => Ok(text),
+            None => return,
+        },
+        table::Out::RelationColours => match table::turn_colors() {
             Some(text) => Ok(text),
             None => return,
         },
@@ -2878,6 +2924,10 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
             Some(text) => text,
             None => return,
         },
+        table::Out::RelationColours => match table::turn_colors() {
+            Some(text) => text,
+            None => return,
+        },
         table::Out::TryThings => return sc.session.try_things(false),
         table::Out::Report { player, area } => {
             let part = home::over::share(area, (r.config.width, r.config.height));
@@ -2947,6 +2997,11 @@ pub fn until_loaded(mut draw: impl FnMut() -> bool) {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     log::info!("drawn after {:?}", started.elapsed());
+}
+
+/// See [`simple::measure`].
+fn pictures_to_measure() -> Option<u32> {
+    std::env::var("WUSEL_DEBUG_PICTURES").ok()?.parse().ok()
 }
 
 #[cfg_attr(target_os = "android", allow(dead_code))]
@@ -3041,6 +3096,22 @@ fn without_window(args: Args) -> Result<()> {
                 t.window_event(&WindowEvent::CursorMoved { device_id: winit::event::DeviceId::dummy(), position });
             }
             t.frame(0.0, args.size);
+            if let Some(many) = pictures_to_measure() {
+                // (the bar of a replay goes away by itself)
+                (0..150).for_each(|_| drop(t.frame(0.1, args.size)));
+                let (mut x, start) = (0.0, t.node_at(0, args.size.0 as f32 / 2.0, args.size.1 as f32 / 2.0));
+                return simple::measure(&gpu, format, args.size, many, |what| match what {
+                    simple::Do::Draw(view) => t.render(&gpu, view, args.size),
+                    simple::Do::Go(dx) => {
+                        t.frame(1.0 / 30.0, args.size);
+                        // (from point to point of the land)
+                        x += dx / 16.0;
+                        if let Some((sx, y)) = start.filter(|_| dx != 0.0) {
+                            t.show_place(sx.saturating_add(x as u16 % 60), y);
+                        }
+                    }
+                });
+            }
             return shot::render_to_png(&gpu, format, args.size, path, |view, w, h| {
                 until_loaded(|| {
                     t.render(&gpu, view, (w, h));
@@ -3417,6 +3488,15 @@ fn without_window(args: Args) -> Result<()> {
         if let Some(many) = cost::asked() {
             return cost::tell(&gpu, format, args.size, &mut scene, many);
         }
+        if let Some(many) = pictures_to_measure() {
+            return simple::measure(&gpu, format, args.size, many, |what| match what {
+                simple::Do::Draw(view) => scene.render(&gpu, view, args.size.0, args.size.1),
+                simple::Do::Go(dx) => {
+                    scene.advance(1000.0 / 30.0);
+                    scene.camera.center[0] += dx / scene.zoom();
+                }
+            });
+        }
         if let Ok(v) = std::env::var("WUSEL_DEBUG_FRAMES") {
             // "every,count": a frame sequence (animations) <shot>-NNN.png,
             // `every` game ticks apart (in halves: "1" = half a tick)
@@ -3483,6 +3563,9 @@ fn without_window(args: Args) -> Result<()> {
                 pointer.paint(&gpu, format, view, (w, h), at);
             }
         });
+    }
+    if let Some(wanted) = &args.play {
+        return headless::play(&args.map, wanted);
     }
     if let Some(secs) = args.headless {
         // run the session without a window (network tests, dedicated host)
@@ -3614,6 +3697,7 @@ pub fn run_window(el: EventLoop<()>, args: Args) -> Result<()> {
     report::begin();
     let ran = el.run_app(&mut app);
     savegame::finish();
+    filming::finish();
     ran?;
     platform::get().shutdown();
     report::crashed::all_well();
@@ -4204,7 +4288,7 @@ fn notice_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
         }
         WindowEvent::RedrawRequested => {
             let Some(frame) = next_frame(r) else { return };
-            let view = frame.texture.create_view(&Default::default());
+            let view = frame.view.clone();
             if let Some(n) = r.notice.as_mut() {
                 n.render(&r.gpu, &view, r.config.width, r.config.height);
             }
@@ -4239,7 +4323,7 @@ fn video_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
     if let WindowEvent::RedrawRequested = event {
         let Some(frame) = next_frame(r) else { return };
         let Some(player) = r.video.as_mut() else { return };
-        let view = frame.texture.create_view(&Default::default());
+        let view = frame.view.clone();
         player.render(&r.gpu, r.format, &view, r.config.width, r.config.height);
         show(r, frame);
         r.window.request_redraw();

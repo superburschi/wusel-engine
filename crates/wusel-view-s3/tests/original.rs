@@ -255,6 +255,43 @@ fn draws_land_fog_and_things() {
     assert!(setup.pixels("fog").chunks(4).all(|p| p[..3] == [0; 3]));
 }
 
+/// A ground that stays looks like one that is drawn anew for each picture, wherever the view goes
+/// and whatever changes.
+#[test]
+fn a_ground_that_stays() {
+    let (Some(mut still), Some(mut plain)) = (setup(), setup()) else { return };
+    still.view.still = true;
+    let mut scene = meadow();
+    let look = |scene: &SceneData, dx: f32, dy: f32, zoom: f32| {
+        let at = look_at(scene, 50, 50, zoom);
+        Camera { center: [at.center[0] + dx, at.center[1] + dy], ..at }
+    };
+    let steps: [(f32, f32, f32, fn(&mut Land)); 9] = [
+        (0.0, 0.0, 1.0, |_| ()),
+        (13.0, 0.0, 1.0, |_| ()),
+        (13.0, -31.0, 1.0, |l| l.landscape[50 * 100 + 50] = Landscape::Road),
+        (-20.4, 7.3, 1.0, |l| l.heights[52 * 100 + 50] = 30),
+        // lower again: what was behind it is seen
+        (-20.4, 7.3, 1.0, |l| l.heights[52 * 100 + 50] = 2),
+        (-20.4, 7.3, 1.0, |l| l.fog = (0..100 * 100).map(|i| if i % 100 < 45 { 40 } else { 100 }).collect()),
+        // beyond the edge of the map, far away and back
+        (-900.0, -300.0, 1.0, |_| ()),
+        (0.0, 0.0, 0.5, |_| ()),
+        (3.0, 5.0, 2.0, |l| l.landscape[51 * 100 + 50] = Landscape::Water6),
+    ];
+    for (i, (dx, dy, zoom, change)) in steps.into_iter().enumerate() {
+        change(&mut scene.land);
+        let camera = look(&scene, dx, dy, zoom);
+        let [a, b] = [&mut still, &mut plain].map(|s| {
+            s.prepare(&scene, camera);
+            s.pixels(&format!("stays-{i}-{}", s.view.still))
+        });
+        // (rounding may take the texture's next dot at an edge of a triangle)
+        let other = a.chunks(4).zip(b.chunks(4)).filter(|(a, b)| a != b).count();
+        assert!(other < a.len() / 4 / 200, "step {i}: {other} pixels are different");
+    }
+}
+
 #[test]
 fn far_away_and_beside_the_map() {
     let Some(mut setup) = setup() else { return };

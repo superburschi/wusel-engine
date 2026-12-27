@@ -442,6 +442,27 @@ its squads. Only the computer players of the host may give these orders
 (`ai::issuer`), and the match itself limits them to what the seat shows. Without
 such an order nothing is different from before.
 
+## Many matches that nobody sees
+
+The player's own program plays a match of computer players without a window, as fast as the machine
+can. It needs no screen, no graphics card and no sound:
+
+    wusel-engine <map> --play 60 --computers "1:3,2:lazy:1" --seed 7 --record match.replay --statistics match.json
+
+- `--play <minutes>` comes first of these: the most minutes of the match's own time. It ends sooner
+  when only one side is left.
+- `--computers`: one number is the level of all; else a list of places with a level or with an id and
+  a level. Everywhere else sits the usual computer player at its middle level.
+- `--seed`: the same number gives the same match on every machine (1 if it is missing).
+- `--record`: a recording like any other, to watch with `--replay match.replay`.
+- `--statistics`: a JSON file (`-` prints it) with everybody's numbers at the end and minute by
+  minute, who has lost or won, and the hash of the last state.
+
+The options are those of the player's active preset; `--home <empty folder>` gives the usual ones.
+For many matches start it many times, with another seed each, about one for every two cores: the
+computer players of a match think on several threads already. Code: `headless.rs`. (`--headless
+<seconds>` is something else: a match at its normal speed without a window, for tests of the network.)
+
 ## Computer players that people make
 
 `crates/wusel-mind` plays recipes: a character, a plan and "when … then …" rules,

@@ -234,7 +234,7 @@ pub(crate) fn event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             if let Some(frame) = crate::next_frame(r) {
                 let size = (r.config.width, r.config.height);
                 if let Some(n) = r.leaving.as_mut().and_then(|l| l.notice.as_mut()) {
-                    n.render(&r.gpu, &frame.texture.create_view(&Default::default()), size.0, size.1);
+                    n.render(&r.gpu, &frame.view, size.0, size.1);
                     crate::show(r, frame);
                     first_seen(r);
                 }

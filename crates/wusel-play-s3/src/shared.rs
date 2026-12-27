@@ -130,6 +130,8 @@ pub struct Shared {
     format: wgpu::TextureFormat,
     /// Finer pictures for the looks of all views.
     finer: Option<Maker>,
+    /// See [`View::still`].
+    still: bool,
     pub client: ClientInfo,
     pub options: Options,
     pub keys: Keys,
@@ -183,6 +185,7 @@ impl Shared {
             size: (0, 0),
             format,
             finer: None,
+            still: false,
             client: ClientInfo::default(),
             options,
             keys: Keys::default(),
@@ -211,6 +214,19 @@ impl Shared {
     /// Whether everybody's number is to be seen beside their colour.
     pub fn numbers(&self) -> bool {
         self.options.numbers.now(self.who.iter().map(|w| w.color))
+    }
+
+    /// See [`crate::Table::wear`].
+    pub fn wear(&mut self, colors: impl Fn(Option<u8>) -> Vec<[u8; 3]>) {
+        for viewer in &mut self.viewers {
+            let mut other = false;
+            for (player, color) in viewer.eyes.scene.players.iter_mut().zip(colors(viewer.player)) {
+                other |= std::mem::replace(&mut player.color, color) != color;
+            }
+            if other {
+                viewer.minis.forget();
+            }
+        }
     }
 
     /// Another match: nothing of the last one stays.
@@ -291,6 +307,12 @@ impl Shared {
         self.finer = maker;
     }
 
+    /// See [`View::still`].
+    pub fn set_still(&mut self, still: bool) {
+        self.viewers.iter_mut().for_each(|v| v.view.still = still);
+        self.still = still;
+    }
+
     /// The eyes of a player, or of nobody, made when needed. Players' own ones
     /// are kept when somebody leaves: they may come back.
     pub fn viewer(
@@ -305,6 +327,7 @@ impl Shared {
         let mut view = View::new(device, queue, self.format, self.worn.land.clone())?;
         view.set_finer(self.finer.clone());
         view.among = self.among.is_some();
+        view.still = self.still;
         let mut eyes = Eyes::new(state, &self.terrain, self.colors.clone(), player);
         if let Some(among) = &self.among {
             eyes.set_among(state, &self.terrain, among.seen.clone());

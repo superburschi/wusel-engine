@@ -110,7 +110,7 @@ pub(crate) fn frame(r: &mut Running, el: &ActiveEventLoop) -> bool {
     let moved = |s: &Still| s.shown.is_none_or(|t| s.pointer != r.mouse && t.over(Duration::ZERO, 1));
     if r.still.as_ref().is_some_and(moved) && let Some(frame) = next_frame(r) {
         if let Some(s) = r.still.as_ref() {
-            s.picture.present(&r.gpu, &frame.texture.create_view(&Default::default()));
+            s.picture.present(&r.gpu, &frame.view);
         }
         show(r, frame);
         if let Some(s) = r.still.as_mut() {
