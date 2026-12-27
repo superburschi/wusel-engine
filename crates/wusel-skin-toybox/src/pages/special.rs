@@ -580,8 +580,8 @@ impl Build<'_> {
             _ if beside >= BESIDE => foot_h.max(140.0),
             _ => foot_h + 140.0,
         };
-        // (what is in the way of a match may take two lines beside what stands at the right)
-        let noted = if self.page.note.is_empty() || low { 0.0 } else { 34.0 * self.lines_of(&self.page.note, 27.0, self.w * 0.42).min(3) as f32 };
+        // (what is in the way of a match may take some lines: beside what stands at the right there is not much room)
+        let noted = if self.page.note.is_empty() || low { 0.0 } else { 34.0 * self.lines_of(&self.page.note, 27.0, self.w * 0.28).min(5) as f32 };
         let body_h = self.h - 2.0 * my - 120.0 - noted - below;
         let side = if map.is_none() { (self.w * 0.3).min(560.0) } else { (self.w * 0.32).clamp(420.0, 620.0) };
         let mut spare = body_h;
