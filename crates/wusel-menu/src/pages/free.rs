@@ -298,7 +298,7 @@ impl Menu {
         }
     }
 
-    /// Peace at the beginning on a random map. It follows the goods at the start until somebody
+    /// Peace at the beginning. It follows the goods at the start until somebody
     /// chooses another one.
     fn mend_peace(&mut self) {
         let key = "peace_time";
@@ -327,12 +327,13 @@ impl Menu {
     }
 
     fn proposed_peace(&self, s: &Setup) -> Option<i32> {
-        let on = &self.at.free.on;
-        let random = on.recipe.is_some() || on.path.as_deref().is_some_and(wusel_match::setup::random::is_name);
         let known = |key: &str| self.world.options.iter().find(|o| o.key == key);
         let wanted = known("random_peace").zip(self.rules_preset()).is_some_and(|(o, p)| p.value(o) != 0);
         let counts = known("peace_time").is_some_and(|o| self.fits_game(o, tag(s.rules())));
-        s.strongest().filter(|_| random && wanted && counts && !s.campaign)?;
+        // (a map with a story for several people has its own times)
+        let on = self.at.free.on.path.as_deref();
+        let story = on.is_some_and(|p| self.world.maps.iter().any(|m| m.coop && m.path() == Some(p)));
+        s.strongest().filter(|_| wanted && counts && !story && !s.campaign)?;
         let few = ![2, 3].contains(&known_goods(s.goods));
         Some(wusel_match::options::peace_time(PEACE[usize::from(few)]))
     }
@@ -1383,7 +1384,6 @@ impl Menu {
             if let Some(o) = self.guests().filter(|_| host && self.world.only.is_none()) {
                 tribes.push(Entry { changed: false, ..self.option_entry(o, o.value) });
             }
-            of_match.extend(self.options_of_match(s, |o| o.key == "peace_time"));
             if let Some(wl) = s.wl.as_ref().filter(|wl| wl.can_be_peaceful()) {
                 of_match.push(self.of_match("wl-peaceful", "wl-peaceful", Value::Switch(wl.peaceful), wl.peaceful));
             }
@@ -1439,7 +1439,8 @@ impl Menu {
         let find = self.at.free.find.trim();
         if !find.is_empty() {
             // (also what stands beside the players)
-            let first = self.rules_entry(s).into_iter().chain(self.goods_line(s)).chain(self.goal_lines(s)).filter(|_| !s.campaign).collect();
+            let peace = self.options_of_match(s, |o| o.key == "peace_time");
+            let first = self.rules_entry(s).into_iter().chain(self.goods_line(s)).chain(self.goal_lines(s)).chain(peace).filter(|_| !s.campaign).collect();
             groups.insert(0, (self.t("rules-first"), first));
             groups.iter_mut().for_each(|(title, all)| all.retain(|e| Menu::fits(find, &[&e.name, &e.help, title])));
             groups.retain(|g| !g.1.is_empty());

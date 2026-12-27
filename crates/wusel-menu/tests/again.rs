@@ -404,7 +404,7 @@ fn a_random_map() {
 /// A match on a random map proposes peace at the beginning, a longer one with few goods at the start. Whoever
 /// chooses another time has the last word, also after a restart.
 #[test]
-fn peace_on_a_random_map() {
+fn peace_at_the_start() {
     use wusel_match::options::peace_time;
     let with_options = |mut w: World| {
         let like = w.options.iter().find(|o| o.key == "start_secret").unwrap().clone();
@@ -464,12 +464,17 @@ fn peace_on_a_random_map() {
         assert_eq!(d.menu.page(), "free");
         assert_eq!((&*setup(&d).called.id, peace(&d)), (id, wanted));
     }
-    // nor does a map that is no random one
-    let path = d.menu.world.maps.iter().find(|m| m.game == GameId::S4 && m.players >= 3 && m.needs.is_none() && !m.coop).and_then(|m| m.path()).unwrap().to_path_buf();
-    d.show("maps");
-    d.say(&format!("map:{}", path.display()), What::Press);
-    d.say("take", What::Press);
-    assert_eq!((d.menu.page(), peace(&d)), ("free", 0));
+    // a finished map is no different, but one with a story of its own keeps its times
+    for coop in [false, true] {
+        let Some(m) = d.menu.world.maps.iter().find(|m| m.game == GameId::S4 && m.players >= 2 && m.needs.is_none() && m.coop == coop) else { continue };
+        let path = m.path().unwrap().to_path_buf();
+        d.show("maps");
+        d.say(&format!("map:{}", path.display()), What::Press);
+        d.say("take", What::Press);
+        let few = ![2, 3].contains(&setup(&d).goods);
+        let wanted = if coop { 0 } else { peace_time(if few { 90 } else { 60 }) };
+        assert_eq!((d.menu.page(), peace(&d)), ("free", wanted), "{coop}");
+    }
 }
 
 /// A new match of Settlers IV begins with as many goods as the preset says, until somebody chooses.
