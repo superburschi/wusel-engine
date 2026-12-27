@@ -163,13 +163,17 @@ pub fn campaigns(mut files: Option<&mut Files>, language: Language) -> Vec<Campa
     list
 }
 
+/// What a lesson is called. The game itself only counts them, which says nothing to whoever looks for
+/// the one about soldiers.
+pub fn lesson(number: u32) -> Text {
+    Text::numbered(format!("catalog-s4-lesson-{number}"), number)
+}
+
 /// Twelve lessons, free to choose.
 fn tutorial(mut files: Option<&mut Files>, get: impl Fn(&str) -> Option<Text>, installed: bool) -> Campaign {
     let lessons = (1..=12usize).map(|i| {
         let map = map_file(&mut files, format!("Map/Tutorial/Tutorial{i:02}.map"));
-        let mut m = mission(i, Text::numbered("catalog-mission", i as u32), map);
-        let title = if i == 12 { "GUI_S4S_TTORIAL_12_TT".to_string() } else { format!("GUI_S4S_TTORIAL{i}_TT") };
-        m.title = get(&title).unwrap_or(m.title);
+        let mut m = mission(i, lesson(i as u32), map);
         m.task = get(&format!("GUI_S4S_TTEXP{i}_TT"));
         m.after.clear();
         // two lessons are about the other tribes

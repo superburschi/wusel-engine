@@ -569,6 +569,9 @@ impl Ui {
                             }
                             if self.tries {
                                 self.way_to_all(34, free, tr!("ui-simulation"), Local::TryThings);
+                                if let Some(e) = self.extras.last_mut() {
+                                    e.tip = Some(tr!("ui-simulation-tip"));
+                                }
                             }
                         }
                     }
@@ -2785,13 +2788,7 @@ impl Ui {
             34 if self.asked.is_some() => self.answer(name == "GUI_Q_YES_TT"),
             34 => match name.as_str() {
                 "GUI_Q_YES_TT" => Some(UiEvent::QuitToMenu),
-                "GUI_Q_NO_TT" => {
-                    match crate::home::saving::has_page() {
-                        true => self.open_menu(),
-                        false => self.open_page(33),
-                    }
-                    Some(UiEvent::Clicked)
-                }
+                "GUI_Q_NO_TT" => self.stay(),
                 _ => None,
             },
             33 => self.saves_action(k),

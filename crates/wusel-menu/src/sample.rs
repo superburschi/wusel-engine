@@ -288,6 +288,7 @@ fn map(n: usize) -> MapEntry {
         land: (n % 4 > 0).then_some(Land::ALL[n % 6]),
         single_player: n % 7 == 4,
         coop: n % 19 == 0,
+        asks: n % 14 == 0,
         needs: (n % 53 == 52).then(|| "the add-on “Amazons”".into()),
         own: n % 11 == 0,
     }
@@ -975,10 +976,17 @@ pub fn full() -> World {
     }
 }
 
+/// The lessons of a game, in no order.
+fn lessons(game: GameId) -> Campaign {
+    let mut c = Campaign { kind: Kind::Tutorial, ..campaign(&format!("{}:tutorial", tag(game)), game, "Tutorial", None, 6, false) };
+    c.missions.iter_mut().for_each(|m| m.after.clear());
+    c
+}
+
 /// Three games that have lessons, in the menu for all games.
 pub fn learning() -> World {
     let mut w = full();
-    let lessons = |g: GameId| Campaign { kind: Kind::Tutorial, installed: true, ..campaign(&format!("{}:tutorial", tag(g)), g, "Tutorial", None, 6, false) };
+    let lessons = |g: GameId| Campaign { installed: true, ..lessons(g) };
     // (not in the order in which they are shown)
     w.campaigns.splice(0..0, [GameId::S1, GameId::S3, GameId::S4].map(lessons));
     w
@@ -1007,8 +1015,7 @@ pub fn original(game: GameId) -> World {
     let tag = tag(game);
     w.games.iter_mut().filter(|g| g.tag == tag && g.folder.is_none()).for_each(|g| g.folder = Some("/games/settlers".into()));
     w.games.iter_mut().filter(|g| g.tag == tag).for_each(|g| (g.intro, g.manual) = (true, true));
-    let lessons = Campaign { kind: Kind::Tutorial, ..campaign(&format!("{tag}:tutorial"), game, "Tutorial", None, 6, false) };
-    w.campaigns.insert(0, lessons);
+    w.campaigns.insert(0, lessons(game));
     // (there are random maps for all of them but Widelands)
     if game != GameId::Wl && !w.generator.games.contains(&game) {
         w.generator.games.push(game);

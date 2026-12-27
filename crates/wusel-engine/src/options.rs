@@ -724,6 +724,11 @@ pub fn may_ask_for_help() -> bool {
     players_own("help_button")
 }
 
+/// What the map says of itself is in the news when the match begins.
+pub fn may_say_map_words() -> bool {
+    players_own("map_words")
+}
+
 /// The games' own menus have a button to write to the makers of the program.
 pub fn may_report() -> bool {
     players_own("report_button")

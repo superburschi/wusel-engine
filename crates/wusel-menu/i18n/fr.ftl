@@ -1645,6 +1645,7 @@ page-help-keys = Commandes
 page-help-set-keys = Changer les commandes
 page-help-set-options = Toutes les options
 page-help-goal = But de cette partie
+page-help-about = De quoi il s'agit
 page-help-changed = Chiffres modifiés
 page-help-now = Dans cette partie
 page-help-original = { $value } dans l'original

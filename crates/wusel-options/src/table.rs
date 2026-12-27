@@ -281,6 +281,7 @@ pub const OPTIONS: &[Opt] = &[
     local("chains_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("match_statistics", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("help_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
+    local("map_words", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     // (before there was a third way, 0 and 1 were off and on)
     local("explain_beside", C::Interface, &[S4], EXPLAIN, [0, 2, 2]),
     local("report_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),

@@ -1655,6 +1655,7 @@ page-help-keys = Управление
 page-help-set-keys = Изменить управление
 page-help-set-options = Все настройки
 page-help-goal = Цель этой партии
+page-help-about = О чём эта партия
 page-help-changed = Изменённые числа
 page-help-now = В этой игре
 page-help-original = в оригинале { $value }

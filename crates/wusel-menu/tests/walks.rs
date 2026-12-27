@@ -264,9 +264,10 @@ fn what_is_shown_is_taken() {
     let mut d = desk(sample::full());
     d.show("maps");
     d.wait(0.5);
-    let ids = d.menu.shown().parts.iter().find_map(|p| if let (Body::Items(l), "list") = (&p.body, p.slot) { Some(l.items[1].id) } else { None });
+    let Some(Body::Items(l)) = d.menu.shown().part("list").cloned() else { panic!("no list") };
+    let others: Vec<_> = l.items.iter().enumerate().filter(|(n, _)| Some(*n) != l.chosen).map(|(_, i)| i.id).collect();
     let first = named(&d).1;
-    let (x, y) = d.ui.places().iter().find(|p| Some(p.0) == ids).expect("the second map").1.center();
+    let (x, y) = d.ui.places().iter().find(|p| others.contains(&p.0)).expect("another map").1.center();
     d.cursor(x, y);
     d.wait(0.3);
     assert_eq!(named(&d), (first.clone(), first), "only passed on the way");
@@ -2815,6 +2816,43 @@ fn a_long_choice_opens_a_list() {
     assert!(seen > 0);
 }
 
+/// The list of maps begins with the one played last, otherwise with a small one for two that is won
+/// as usual; whoever searches is at the first that is found.
+#[test]
+fn a_map_that_fits_is_chosen_first() {
+    let chosen = |d: &Desk| match d.menu.shown().part("list") {
+        Some(Body::Items(l)) => (l.chosen, l.items[l.chosen.expect("a map")].id),
+        _ => panic!("no list"),
+    };
+    let row = |m: &wusel_catalog::MapEntry| id(&format!("map:{}", m.path().unwrap().display()));
+    let mut w = sample::many();
+    w.last_map = None;
+    let maps = w.maps.clone();
+    let mut d = desk(w);
+    d.show("maps");
+    d.wait(0.5);
+    let (at, first) = chosen(&d);
+    let m = maps.iter().find(|m| row(m) == first).expect("a map").clone();
+    assert!(m.players == 2 && !m.asks && !m.single_player && !m.own && m.needs.is_none(), "{m:?}");
+    let like = |o: &&wusel_catalog::MapEntry| o.game == m.game && o.players == 2 && !o.asks && !o.single_player && !o.own && o.needs.is_none();
+    assert!(maps.iter().filter(like).all(|o| o.extent() >= m.extent()));
+    assert!(at.is_some_and(|n| n > 0), "not the first of the alphabet");
+    assert!(d.ui.places().iter().any(|p| p.0 == first), "and it can be seen");
+    // their own choice counts, whatever comes in meanwhile
+    let other = maps.iter().find(|o| o.players == 4 && o.needs.is_none()).unwrap().clone();
+    d.say(&format!("map:{}", other.path().unwrap().display()), What::Press);
+    d.menu.refresh(&mut d.ui);
+    assert_eq!(chosen(&d).1, row(&other));
+    // the last one played
+    let mut w = sample::many();
+    w.last_map = other.path().map(Into::into);
+    let mut d = desk(w);
+    d.show("maps");
+    assert_eq!(chosen(&d).1, row(&other));
+    d.say("search", What::Text("valley".into()));
+    assert_eq!(chosen(&d).0, Some(0));
+}
+
 /// The columns of the maps say what they are, and sort the list.
 #[test]
 fn the_heads_of_the_maps_sort_them() {
@@ -3371,6 +3409,8 @@ fn the_first_choice_leads_into_the_menu_of_the_game() {
     // what the program does by itself is one step further, and one that is missing leads to its files
     let mut d = started();
     d.click("behind:rules");
+    // (only what stands on the sheet is read here)
+    assert!(d.menu.world.first && d.reads("What the program does by itself"), "the name of the sheet: {:?}", d.texts());
     d.click("opt:touch_buttons");
     assert_eq!(d.asked(|o| matches!(o, Out::Set { key, .. } if key == "touch_buttons")), 1);
     d.key(Key::Escape);
@@ -3427,6 +3467,29 @@ fn which_landscape_is_asked_once() {
     // (nor over a match, nor where there is only one ground)
     assert_eq!(came(World { over: Some(GameId::S4), ..world(true) }, "s4").menu.page(), "start");
     assert_eq!(came(World { ground_is_open: true, ..sample::full() }, "s4").menu.page(), "start");
+}
+
+/// On a first start the question that was answered before is not seen again on the way to the start page.
+#[test]
+fn the_first_question_does_not_come_back_for_a_moment() {
+    let mut d = first_start("found");
+    let any = sample::full().options[0].clone();
+    let kind = OptKind::Choice(["map", "first", "new-world", "snow"].map(|w| Named::key(w, w)).into());
+    d.menu.world.options.push(Opt { key: "ground_set".into(), kind, presets: None, value: 0, rule: false, off: None, ..any });
+    (d.menu.world.ground_is_open, d.menu.world.preset) = (true, 2);
+    d.menu.refresh(&mut d.ui);
+    d.click("go-on");
+    assert!(d.reads("Which game?"));
+    d.click("look:s4");
+    d.wait(1.0);
+    assert_eq!(d.menu.page(), "landscape");
+    d.menu.open(&mut d.ui, "start");
+    for n in 0..12 {
+        d.wait(0.05);
+        assert!(!d.reads("Which game?"), "step {n}: {:?}", d.texts());
+    }
+    assert_eq!(d.menu.page(), "start");
+    assert!(d.menu.shown().back.is_none());
 }
 
 /// The menu of an original game is chosen among those that are here; the others lead to their
@@ -5450,6 +5513,98 @@ fn a_briefing_is_about_its_own_mission() {
     assert!(d.reads("Lesson number 1.") && !d.reads("Lesson number 0."));
 }
 
+/// A lesson has nothing to choose before it: one press in the list, or on the button below, and it
+/// begins, with a mouse and with a finger, in every look.
+#[test]
+fn a_lesson_begins_at_once() {
+    let phone = screens().into_iter().find(|s| s.0 == "phone").unwrap().1;
+    let begun = |d: &Desk, n: &str| {
+        d.asked(|o| matches!(o, Out::Mission { campaign, mission, difficulty: None } if campaign == "s4:tutorial" && mission == n))
+    };
+    let all = |d: &Desk| d.asked(|o| matches!(o, Out::Mission { .. }));
+    for look in looks::LOOKS {
+        for screen in [HD, phone] {
+            let open = || {
+                let mut d = Desk::new(if look == "paper" { look } else { "night" }, "de", screen, sample::learning());
+                looks::wear(&mut d, look, "de");
+                d.menu.open_campaign(&mut d.ui, "s4:tutorial");
+                d.wait(0.5);
+                d
+            };
+            let mut d = open();
+            assert!(d.at("briefing").is_none() && d.reads("Spielen"), "{look}: {:?}", d.ui.texts());
+            let at = d.at("play").unwrap_or_else(|| panic!("{look}: no button"));
+            if screen.touch { d.tap_at(at, 0.0) } else { d.click_at(at, 0.0) };
+            d.wait(0.3);
+            assert_eq!((begun(&d, "1"), all(&d), d.menu.page()), (1, 1, "campaign"), "{look}");
+            // any of them, the first of all too
+            let mut d = open();
+            d.click("mission:3");
+            assert_eq!((begun(&d, "3"), all(&d), d.menu.page()), (1, 1, "campaign"), "{look}");
+        }
+    }
+    // one whose map is not there says so, and begins nothing
+    let mut world = sample::learning();
+    world.campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap().missions[1].map.path = None;
+    let mut d = desk(world);
+    d.menu.open_campaign(&mut d.ui, "s4:tutorial");
+    d.wait(0.3);
+    d.say("mission:2", What::Press);
+    d.wait(0.3);
+    assert!(d.ui.is_open("message") && all(&d) == 0);
+}
+
+/// A lesson is "Tutorial 3 · Soldiers": on the way its number stands above it already, below it once more
+/// in full.
+#[test]
+fn the_way_says_the_number_once() {
+    let mut world = sample::learning();
+    let lessons = world.campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap();
+    for (i, m) in lessons.missions.iter_mut().enumerate() {
+        m.title = wusel_catalog::Text::Game(format!("Tutorial {} · Subject {}", i + 1, i + 1));
+    }
+    let mut d = desk(world);
+    d.menu.open_campaign(&mut d.ui, "s4:tutorial");
+    d.wait(0.5);
+    let all = d.texts();
+    assert!(all.iter().any(|t| t == "Subject 3") && !d.reads("Tutorial 3"), "{all:?}");
+    assert!(d.reads("Tutorial 1 · Subject 1"), "{all:?}");
+}
+
+/// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
+/// somewhere else on the next page, and can be found there.
+#[test]
+fn together_is_not_where_it_went_on() {
+    let mut wrong = Vec::new();
+    for look in looks::LOOKS {
+        for (size, screen) in screens() {
+            for language in ["de", "ru"] {
+                let mut d = Desk::new(if look == "paper" { look } else { "night" }, language, screen, sample::many());
+                looks::wear(&mut d, look, language);
+                d.menu.open_campaign(&mut d.ui, "s4:dark");
+                d.wait(0.5);
+                let at = d.at("briefing").unwrap_or_else(|| panic!("{look} {size}: no way on"));
+                d.click_at(at, 0.0);
+                d.wait(0.5);
+                assert_eq!(d.menu.page(), "briefing", "{look} {size}");
+                if d.ui.places().iter().any(|(i, r)| *i == id("together") && r.contains(at.0, at.1)) {
+                    wrong.push(format!("{look} {size} {language}: the same place"));
+                }
+                let page = d.menu.shown();
+                let there = matches!(page.part("more"), Some(Body::Items(l)) if l.items.iter().any(|i| i.id == id("together")));
+                assert!(there, "{look} {size}: nobody can come along");
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let mut d = desk(sample::many());
+    d.menu.open_campaign(&mut d.ui, "s4:dark");
+    d.wait(0.3);
+    d.click("briefing");
+    d.click("together");
+    assert_eq!((d.asked(|o| matches!(o, Out::OpenMission { .. })), d.menu.page()), (1, "free"));
+}
+
 /// Before a mission: what to do, read aloud until somebody stops it or goes on.
 #[test]
 fn a_briefing() {
@@ -5985,6 +6140,28 @@ fn the_help_begins_with_what_they_want_to_know() {
     d.say("part", What::Choose(2));
     d.wait(0.3);
     assert!(d.menu.shown().part("list").is_some() && d.menu.shown().part("story").is_none(), "{:?}", d.texts());
+}
+
+/// What a map says of itself is the first thing, by its own name where the match has another goal.
+#[test]
+fn the_help_begins_with_the_words_of_the_map() {
+    let rows = |goal: &[(&str, &str)]| {
+        let mut d = asked_for_help(HD);
+        let l = d.menu.world.lookup.as_mut().unwrap();
+        l.goal = goal.iter().map(|(title, text)| (title.to_string(), text.to_string())).collect();
+        d.say("part", What::Choose(1));
+        d.say("part", What::Choose(0));
+        d.wait(0.3);
+        let Some(Body::Items(l)) = d.menu.shown().part("list").cloned() else { panic!("no list") };
+        let names = l.items[..goal.len()].iter().map(|i| i.name.to_string()).collect::<Vec<_>>();
+        d.click("look:goal:0");
+        assert!(d.reads(goal[0].1), "{:?}", d.texts());
+        names
+    };
+    let map = ("The quiet valley", "Collect 150 gold.");
+    assert_eq!(rows(&[map]), ["Goal of this match"]);
+    assert_eq!(rows(&[map, ("", "The last team left wins.")]), ["What it is about", "Goal of this match"]);
+    assert_eq!(rows(&[("Collectors", "Who has the most wins."), map]), ["Collectors", "What it is about"]);
 }
 
 /// The button for a building tells what the building is good for, too: the building's own words only

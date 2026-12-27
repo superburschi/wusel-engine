@@ -28,8 +28,9 @@ pub fn told(ui: &Ui, game: &dyn Game) -> (String, Vec<Told>) {
             continue;
         }
         let name = match &i.kind {
-            _ if !i.tip.is_empty() => &i.tip,
-            Kind::Button(b) => &b.label,
+            Kind::Button(b) if !b.label.is_empty() && !i.tip.is_empty() => format!("{} {}", b.label, i.tip),
+            _ if !i.tip.is_empty() => i.tip.clone(),
+            Kind::Button(b) => b.label.clone(),
             Kind::Text { text, wrap: false, .. } if n >= own && title.is_empty() => {
                 title = text.trim().into();
                 continue;

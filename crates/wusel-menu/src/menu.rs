@@ -367,8 +367,10 @@ impl Menu {
         for s in self.sheets.drain(..) {
             ui.close(s.id);
         }
-        // what was waited for is there; the first questions are answered
-        if self.stack.len() > 1 && PASSING.contains(&self.page()) && self.page() != kind {
+        // what was waited for is there; the first questions are answered (where all begins anew, the
+        // page below would be the one seen going: a question answered long ago)
+        let anew = ["start", "welcome"].contains(&kind);
+        if self.stack.len() > 1 && PASSING.contains(&self.page()) && self.page() != kind && (!anew || self.stack.contains(&kind)) {
             self.leave(ui);
         }
         if self.stack.contains(&kind) {
@@ -385,7 +387,7 @@ impl Menu {
         }
         self.stack.push(kind);
         // nobody goes back to those, also when nothing was before them, and nowhere from the start
-        let first = ["start", "welcome"].contains(&kind) || PASSING.contains(&self.stack[0]) && self.stack.len() == 2;
+        let first = anew || PASSING.contains(&self.stack[0]) && self.stack.len() == 2;
         if first {
             let before: Vec<_> = self.stack.drain(..self.stack.len() - 1).collect();
             before.into_iter().for_each(|k| self.gone(k));
@@ -550,6 +552,9 @@ impl Menu {
         self.lists.borrow_mut().clear();
         self.mend_lists();
         self.first_map();
+        if self.page() == "maps" {
+            self.maps_came();
+        }
         self.show(ui);
     }
 
@@ -791,6 +796,7 @@ impl Menu {
                 let title = match slot.as_str() {
                     "support" => self.t("support").into(),
                     "rules" if self.page() == "free" => self.t("rules-word").into(),
+                    "rules" if self.page() == "games" => self.t("by-itself").into(),
                     _ => all.title,
                 };
                 Page { parts, opens: all.opens, lists: all.lists, codes: all.codes, ..Page::new("behind", "behind", &title) }

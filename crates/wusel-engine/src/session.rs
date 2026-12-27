@@ -180,6 +180,14 @@ impl Session {
         }
     }
 
+    /// What that map says of itself.
+    pub fn words_of_savegame(&self) -> &str {
+        match self {
+            Session::Local { desk, .. } => &desk.words,
+            _ => "",
+        }
+    }
+
     /// What the savegame remembered for the screen of the match, once.
     pub fn take_desk(&mut self) -> Desk {
         match self {

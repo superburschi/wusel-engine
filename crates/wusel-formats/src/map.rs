@@ -144,6 +144,7 @@ pub mod kind {
     pub const LANDSCAPE: u32 = 13;
     /// For every language but German.
     pub const QUEST_TEXT_ABROAD: u32 = 14;
+    pub const SCRIPT: u32 = 16;
 }
 
 #[derive(Debug, Clone)]

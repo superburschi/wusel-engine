@@ -67,6 +67,11 @@ impl Flow {
     }
 }
 
+/// What a lesson is called, as in the list of all of them.
+fn lesson(n: usize) -> String {
+    wusel_catalog::campaigns::lesson(n as u32).show(crate::home::gather::language())
+}
+
 impl GameInfo {
     /// Derive from the game's set-up (campaign/tutorial scripts are named
     /// after their map).
@@ -82,7 +87,7 @@ impl GameInfo {
                 .to_ascii_lowercase()
                 .strip_prefix("tutorial")
                 .and_then(|n| n.parse().ok());
-            info.title = tr!("flow-tutorial", n = info.tutorial.unwrap_or(0));
+            info.title = info.tutorial.map_or(String::new(), lesson);
         } else if setup.campaign {
             if let Some((c, i)) = crate::campaign::of_map(Path::new(&stem)) {
                 info.campaign = Some((c.id, i));
@@ -113,14 +118,6 @@ impl Scene {
                 briefing = Some((info.title.clone(), texts(&self.ui, &c.briefing_name(i))));
             }
         } else if let Some(n) = info.tutorial {
-            info.title = texts(
-                &self.ui,
-                &if n == 12 {
-                    "GUI_S4S_TTORIAL_12_TT".to_string()
-                } else {
-                    format!("GUI_S4S_TTORIAL{n}_TT")
-                },
-            );
             briefing = Some((
                 info.title.clone(),
                 texts(&self.ui, &format!("GUI_S4S_TTEXP{n}_TT")),
@@ -146,12 +143,30 @@ impl Scene {
             let named = || script.extension().and(script.file_stem()).map(|s| s.to_string_lossy().into_owned());
             info.title = self.session.map_of_savegame().map(str::to_string).or_else(named).unwrap_or_default();
         }
+        if briefing.is_none() {
+            let words = self.session.words_of_savegame();
+            briefing = (!words.is_empty()).then(|| (info.title.clone(), words.to_owned()));
+        }
         self.ui.script.briefing = briefing;
         self.ui.script.tutorial_game = info.tutorial.is_some();
         self.flow.info = info;
         self.recall_lesson();
         let a = self.audio.settings;
         self.audio.set_settings(crate::settings::get().audio(a));
+    }
+
+    /// What the map says of itself; nothing in campaigns and lessons, which have a briefing.
+    pub(crate) fn map_words(&self) -> &str {
+        let info = &self.flow.info;
+        let said = self.ui.script.briefing.as_ref().filter(|_| info.campaign.is_none() && info.tutorial.is_none());
+        said.map_or("", |b| b.1.trim())
+    }
+
+    /// The same where only the list of maps knew it.
+    pub(crate) fn set_map_words(&mut self, words: &str) {
+        if self.map_words().is_empty() && self.flow.info.campaign.is_none() && self.flow.info.tutorial.is_none() && !words.is_empty() {
+            self.ui.script.briefing = Some((self.flow.info.title.clone(), words.to_owned()));
+        }
     }
 
     /// Where somebody wants to go from the lesson, once it is won: the script has to say that first.

@@ -38,7 +38,8 @@ fn tone(i: &Item) -> Tone {
     match i.sign {
         Some(Sign::Check) => Tone::Good,
         Some(Sign::Cross) => Tone::Warn,
-        Some(Sign::Down) => Tone::Accent,
+        // (free of charge, or on its way: good news, in no look the colour of a mistake)
+        Some(Sign::Down) => Tone::Good,
         _ => Tone::Ink,
     }
 }

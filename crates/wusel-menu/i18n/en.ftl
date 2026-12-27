@@ -1644,6 +1644,7 @@ page-help-keys = Controls
 page-help-set-keys = Change the controls
 page-help-set-options = All options
 page-help-goal = Goal of this match
+page-help-about = What it is about
 page-help-changed = Changed numbers
 page-help-now = In this match
 page-help-original = originally { $value }

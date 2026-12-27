@@ -33,14 +33,17 @@ pub struct Question {
 const CHOOSING: [&str; 4] = ["start_choose", "start_time", "start_apart", "start_secret"];
 
 impl Question {
-    pub fn of(session: &Session, mut asked: Asked, map: &str) -> Self {
+    pub fn of(session: &Session, mut asked: Asked, map: &str, words: &str) -> Self {
         let m = session.running();
         let tribes = wusel_chains::tribes_in(m, asked.player.unwrap_or(0));
         let games = m.games();
         let game = tribes.first().map(|t| t.game).or(games.first().copied()).unwrap_or(GameId::S4);
         // (a mission may say what is asked for only in its story)
         asked.own_goal |= m.race().is_some() || options::campaign();
-        asked.goal = goals(session, std::mem::take(&mut asked.goal), asked.player);
+        let mut said = std::mem::take(&mut asked.goal);
+        // (who began on such a map wants to know what it is about before all else)
+        asked.own_goal |= about_the_map(&mut said, map, words);
+        asked.goal = goals(session, said, asked.player, map);
         let of_game = |g: GameId| (g, tribes.iter().filter(|t| t.game == g).map(|t| t.number).collect(), m.changes(g).clone());
         let differs = |(key, v): (String, i32)| {
             if CHOOSING.contains(&&*key) {
@@ -99,15 +102,29 @@ impl Question {
     }
 }
 
+/// What the map says of itself goes to the front of what the view has said, unless that is there
+/// already. Returns whether it says anything.
+fn about_the_map(said: &mut Vec<(String, String)>, map: &str, words: &str) -> bool {
+    let words = words.trim();
+    if !words.is_empty() && !map.is_empty() && !said.iter().any(|g| g.1.trim() == words) {
+        said.insert(0, (map.to_owned(), words.to_owned()));
+    }
+    !map.is_empty() && said.iter().any(|g| g.0 == map && !g.1.trim().is_empty())
+}
+
 /// `said`: by the view, titles (or nothing) and texts. The rule of a goal comes first, then how
 /// far everybody is.
-fn goals(session: &Session, said: Vec<(String, String)>, player: Option<u8>) -> Vec<(String, String)> {
+fn goals(session: &Session, said: Vec<(String, String)>, player: Option<u8>, map: &str) -> Vec<(String, String)> {
     let m = session.running();
     // (a map may have no more than a name)
     let said: Vec<_> = said.into_iter().filter(|g| !g.1.trim().is_empty()).collect();
     let Some(race) = m.race() else {
-        let usual = || vec![(String::new(), tr!("ui-help-goal-usual"))];
-        return if said.is_empty() { usual() } else { said };
+        // (the words of a map may be a story, or only the wish of whoever drew it: without a script
+        // the match itself knows only one way to win)
+        let own = m.scripts().is_some() || m.s4().is_some_and(|g| g.script.setup.script.as_deref().is_some_and(|s| !s.trim_ascii().is_empty()));
+        let plain = said.is_empty() || !own && !options::campaign() && said.iter().all(|g| !g.0.is_empty() && g.0 == map);
+        let usual = plain.then(|| (String::new(), tr!("ui-help-goal-usual")));
+        return said.into_iter().chain(usual).collect();
     };
     let (states, mut all): (Vec<_>, Vec<_>) = said.into_iter().partition(|g| g.0.is_empty());
     let states = match states.is_empty() {
@@ -276,6 +293,20 @@ mod tests {
         let first = all[0].as_ref().unwrap();
         let at = |x: u32, y: u32| &first.rgba[((y * first.w + x) * 4) as usize..][..4];
         assert_eq!((at(0, 0), at(12, 0), at(23, 23), at(24, 0)), (&[0, 0, 0, 0][..], &[10, 5, 0, 255][..], &[21, 28, 0, 255][..], &[0, 0, 0, 0][..]));
+    }
+
+    #[test]
+    fn the_words_of_the_map_come_first() {
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let mut said = vec![pair("", "Three of five.")];
+        assert!(!about_the_map(&mut said, "The Bay", " ") && said.len() == 1);
+        assert!(about_the_map(&mut said, "The Bay", "Find gold. "));
+        assert_eq!(said, [pair("The Bay", "Find gold."), pair("", "Three of five.")]);
+        // the view may have told them by itself
+        assert!(about_the_map(&mut said, "The Bay", "Find gold.") && about_the_map(&mut said, "The Bay", ""));
+        assert_eq!(said.len(), 2);
+        // a map may have no more than a name
+        assert!(!about_the_map(&mut vec![pair("The Bay", "")], "The Bay", ""));
     }
 
     #[test]

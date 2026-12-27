@@ -32,14 +32,15 @@ pub fn main(ask: &Ask) -> Page {
         let picture = "images/wui/stats/menu_tab_wares_production.png";
         all.push(ask.entry(picture, words.clone(), Act::Then(Box::new(Act::Chains(None)))));
     }
-    if let Some(words) = ask.options.try_things.as_ref().filter(|_| ask.mode.tries) {
-        all.push(ask.entry(&menu("gamespeed"), words.clone(), Act::Then(Box::new(Act::TryThings))));
-    }
     if let Some(words) = &ask.options.report {
         all.push(ask.entry(&menu("message_new"), words.clone(), Act::Then(Box::new(Act::Report))));
     }
     let leave = if ask.options.client_asks { Act::Then(Box::new(Act::AskToLeave)) } else { ask.open(Topic::Sure(crate::act::Sure::Leave)) };
     all.push(ask.entry(&menu("exit"), ask.t("Exit Game"), leave));
+    // (a tool: after everything that belongs to a match)
+    if let Some([words, about]) = ask.options.try_things.clone().filter(|_| ask.mode.tries) {
+        all.push(ask.entry(&menu("gamespeed"), words, Act::Then(Box::new(Act::TryThings))).tip(about));
+    }
     list(ask.t("Main Menu"), all)
 }
 

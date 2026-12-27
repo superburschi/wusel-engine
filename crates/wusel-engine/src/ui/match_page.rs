@@ -204,6 +204,9 @@ impl Ui {
         };
         for (i, (_, text, what)) in lines.into_iter().enumerate() {
             self.line(PAGE, [first + i as f32 * step, high], text, what);
+            if what == Local::TryThings && let Some(e) = self.extras.last_mut() {
+                e.tip = Some(tr!("ui-simulation-tip"));
+            }
         }
     }
 
@@ -266,6 +269,9 @@ mod tests {
             assert!(matches!(press(&mut ui, SAVE), Some(UiEvent::Saves { load: false })) && !ui.is_open(LEAVING), "tribe {tribe}");
             press(&mut ui, MENU);
             assert!(ui.is_open(PAGE) && !ui.is_open(LEAVING), "tribe {tribe}");
+            // Escape, while it asks
+            assert!(ui.ask_to_quit().is_some() && ui.stay().is_some() && ui.is_open(PAGE) && !ui.is_open(LEAVING), "tribe {tribe}");
+            assert!(ui.stay().is_none(), "tribe {tribe}: nothing asks");
             // the key for the savegames, while it asks
             assert!(ui.ask_to_quit().is_some() && ui.is_open(LEAVING) && ui.asks_to_leave(), "tribe {tribe}");
             assert!(matches!(ui.open_tab(5, 0), Some(UiEvent::Saves { load: false })) && !ui.is_open(LEAVING), "tribe {tribe}");
@@ -319,6 +325,9 @@ mod tests {
                 for (list, least) in [(true, 50.0), (false, if shared && save { 36.0 } else if shared { 38.0 } else { 49.0 })] {
                     ui.extras.clear();
                     if list { ui.fill_menu() } else { ui.fill_answers(true) }
+                    // (the tool comes after everything that belongs to a match, and says what it is for)
+                    let last = ui.extras.last().is_some_and(|e| e.local == Some(Local::TryThings) && e.tip.is_some());
+                    assert_eq!(last, list && tries, "tribe {tribe}");
                     let mut end = top;
                     for e in &ui.extras {
                         assert!(!e.clickable() || e.font == 3 && e.rect[3] >= least, "tribe {tribe}: {} is {} high", e.text, e.rect[3]);

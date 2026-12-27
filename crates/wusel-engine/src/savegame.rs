@@ -92,7 +92,7 @@ fn suggest_at(title: &str, now: &jiff::ZonedDateTime, taken: impl Fn(&str) -> bo
         let end = if n > 1 { format!("{date} ({n})") } else { date.clone() };
         let room = NAME_LENGTH.saturating_sub(end.chars().count() + 3);
         let title: String = clean.chars().take(room).collect();
-        match title.trim_end_matches([' ', '-', '.', ',']) {
+        match title.trim_end_matches([' ', '-', '.', ',', '·']) {
             "" => end,
             title => format!("{title} - {end}"),
         }
@@ -135,6 +135,8 @@ impl Loaded {
 pub struct Desk {
     /// Name of the map, for the lists.
     pub map: String,
+    /// What it says of itself ([`crate::map_words::kept`]).
+    pub words: String,
     /// The people at the screen, by player.
     pub people: Vec<(u8, String)>,
     /// What the screen remembers of the people at it, by player
@@ -155,6 +157,9 @@ pub struct Desk {
 pub struct Head {
     pub game: Option<GameId>,
     pub map: String,
+    /// What the map says of itself, for the help; nothing in those of older versions.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub words: String,
     /// Played time.
     pub seconds: u32,
     /// The other games on the same map, and the ground of Settlers IV if that is one of them.
@@ -354,10 +359,10 @@ fn save_match(m: &Match, crew: &[u8], texture_set: u32, desk: &Desk) -> Result<V
     let seconds = (m.tick() as u64 * m.tick_ms() as u64 / 1000) as u32;
     let games = m.games();
     let with = games[1..].to_vec();
-    let (map, people) = (desk.map.clone(), desk.people.clone());
+    let (map, words, people) = (desk.map.clone(), desk.words.clone(), desk.people.clone());
     let (mission, cheated) = (desk.mission.clone(), m.cheats().used());
     let players = playing(m);
-    let head = Head { game: Some(games[0]), map, seconds, with, texture_set, people, mission, again: desk.again, cheated, players, rules: rules_of(m) };
+    let head = Head { game: Some(games[0]), map, words, seconds, with, texture_set, people, mission, again: desk.again, cheated, players, rules: rules_of(m) };
     let head = serde_json::to_vec(&head)?;
     out.extend_from_slice(&(head.len() as u32).to_le_bytes());
     out.extend_from_slice(&head);
@@ -448,7 +453,7 @@ fn load_match(d: &[u8], book: &Rulebook) -> Result<Loaded> {
     let curves = bincode::deserialize_from(&mut state).unwrap_or_default();
     let game = Match::from_bytes(&body, book)
         .map_err(|e| anyhow::anyhow!("{e} (written by version {version})"))?;
-    let desk = Desk { map: head.map, people: head.people, memory, mission: head.mission, again: head.again, curves };
+    let desk = Desk { map: head.map, words: head.words, people: head.people, memory, mission: head.mission, again: head.again, curves };
     Ok(Loaded { game, crew: Crew::from_bytes(&crew), texture_set: head.texture_set, desk })
 }
 
@@ -526,9 +531,9 @@ fn save_s4(m: &Match, crew: &[u8], texture_set: u32, desk: &Desk) -> Result<Vec<
     // since format 5: colours, computer players and changed numbers; since 0.5 also what lists
     // show, at the end, where earlier versions do not look
     let seconds = (m.tick() as u64 * m.tick_ms() as u64 / 1000) as u32;
-    let (map, mission) = (desk.map.clone(), desk.mission.clone());
+    let (map, words, mission) = (desk.map.clone(), desk.words.clone(), desk.mission.clone());
     let (cheated, players) = (m.cheats().used(), playing(m));
-    let head = Head { game: Some(GameId::S4), map, seconds, texture_set, mission, again: desk.again, cheated, players, rules: rules_of(m), ..Head::default() };
+    let head = Head { game: Some(GameId::S4), map, words, seconds, texture_set, mission, again: desk.again, cheated, players, rules: rules_of(m), ..Head::default() };
     let players = bincode::serialize(&(m.extras(), crew, serde_json::to_vec(&head)?, &desk.curves))?;
     out.extend_from_slice(&(players.len() as u32).to_le_bytes());
     out.extend_from_slice(&players);
@@ -627,7 +632,7 @@ fn load_s4(d: &[u8], path: &Path, rules: Arc<Rules>) -> Result<Loaded> {
     if let Some((extras, remembered, head, curves)) = players {
         game.set_extras(&extras).map_err(anyhow::Error::msg)?;
         crew = Crew::from_bytes(&remembered);
-        (desk.map, desk.mission, desk.again, desk.curves) = (head.map, head.mission, head.again, curves);
+        (desk.map, desk.words, desk.mission, desk.again, desk.curves) = (head.map, head.words, head.mission, head.again, curves);
     }
     // (only now it has the numbers that were changed for this match)
     if game.s4().is_some_and(|g| g.rules().hash != hash) {
@@ -896,7 +901,7 @@ mod tests {
         }
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../out/test-saves");
         let path = dir.join("roundtrip.s4save");
-        let written = Desk { map: "The Bay".into(), mission: Some(("a".into(), "b".into())), curves: vec![1, 2, 3], ..Desk::default() };
+        let written = Desk { map: "The Bay".into(), words: "Find gold.\nThen rest.".into(), mission: Some(("a".into(), "b".into())), curves: vec![1, 2, 3], ..Desk::default() };
         let memory = Crew::default().to_bytes();
         save_with(&path, &g, &memory, 2, &written).unwrap();
         let Loaded { game: mut h, texture_set, desk, .. } = load(&path, rules.clone()).unwrap();
@@ -932,7 +937,7 @@ mod tests {
     }
 
     fn desk_of(h: &Head) -> Desk {
-        Desk { map: h.map.clone(), people: h.people.clone(), again: h.again, ..Desk::default() }
+        Desk { map: h.map.clone(), words: h.words.clone(), people: h.people.clone(), again: h.again, ..Desk::default() }
     }
 
     #[test]
@@ -962,7 +967,7 @@ mod tests {
             m.step(&[]);
         }
         let people = vec![(1, "Ann".to_owned())];
-        let desk = Desk { map: "Test".into(), people: people.clone(), memory: vec![(1, "a letter\n".into())], mission: Some(("a".into(), "b".into())), again: true, curves: vec![7; 9] };
+        let desk = Desk { map: "Test".into(), words: "Find „gold“.".into(), people: people.clone(), memory: vec![(1, "a letter\n".into())], mission: Some(("a".into(), "b".into())), again: true, curves: vec![7; 9] };
         let path = std::env::temp_dir().join(format!("wusel-{}-test.wsave", std::process::id()));
         save_with(&path, &m, &Crew::default().to_bytes(), 0, &desk).unwrap();
         let data = std::fs::read(&path).unwrap();
@@ -974,7 +979,7 @@ mod tests {
         assert_eq!(back.game.scenery().landscape(), m.scenery().landscape());
         assert_eq!(back.people(), people);
         assert_eq!((back.game.state_hash(), &back.desk), (m.state_hash(), &desk));
-        let head = Head { game: Some(GameId::S2), map: "Test".into(), seconds: 10, people, mission: desk.mission, cheated: true, again: desk.again, players: playing(&m), rules: rules_of(&m), ..Default::default() };
+        let head = Head { game: Some(GameId::S2), map: "Test".into(), words: desk.words, seconds: 10, people, mission: desk.mission, cheated: true, again: desk.again, players: playing(&m), rules: rules_of(&m), ..Default::default() };
         let (found, _, start) = head_of(&data).unwrap();
         assert_eq!(found, head);
         assert!(head.players > 0);

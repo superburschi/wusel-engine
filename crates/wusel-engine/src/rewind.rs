@@ -498,7 +498,7 @@ impl Timeline for Hand<'_> {
     }
 
     fn holds(&self) -> bool {
-        self.turn.ways || self.turn.lab.is_armed()
+        self.turn.ways || self.turn.open && self.turn.lab.open
     }
 
     fn sheet(&self) -> Option<Sheet> {
@@ -583,6 +583,13 @@ mod tests {
         assert_eq!(session.aids(), Some(Aids { bar: true, lab: true }));
         session.turn_aid(true);
         assert_eq!(session.aids(), Some(Aids::default()));
+        // what leads back closes the panel, and only then is for the match
+        session.try_things(false);
+        let mut time = session.timeline(&mut paused).unwrap();
+        assert!(time.holds() && time.step_back());
+        assert!(!time.holds() && !time.step_back());
+        drop(time);
+        assert_eq!(session.aids(), Some(Aids { bar: true, lab: false }));
     }
 
     /// Back by a step of the bar, another order there, and the way it went at first again.

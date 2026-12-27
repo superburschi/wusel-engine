@@ -215,9 +215,15 @@ impl Menu {
         known.map(|(f, _)| self.look_row(&format!("{FINGER}{f}"), &self.t(&format!("finger-{f}")), &self.t(&format!("finger-{f}-short")))).collect()
     }
 
-    /// What a goal is called: by its own name, but not by that of the map.
+    /// What a goal is called: by its own name, but not by that of the map. (Where the map only tells
+    /// of itself, and the match has another rule, that one is the goal.)
     fn goal_name(&self, l: &Lookup, title: &str) -> String {
-        if title.is_empty() || title == l.map { self.t("help-goal") } else { title.into() }
+        match title {
+            "" => self.t("help-goal"),
+            t if t == l.map && l.goal.iter().any(|g| g.0 != t) => self.t("help-about"),
+            t if t == l.map => self.t("help-goal"),
+            t => t.into(),
+        }
     }
 
     fn rows_of_goals(&self, l: &Lookup) -> Vec<Item> {

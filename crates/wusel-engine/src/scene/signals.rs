@@ -137,6 +137,12 @@ impl Scene {
         armed
     }
 
+    /// One step back in the panel for trying things. False: it is not open.
+    pub fn leave_things(&mut self) -> bool {
+        let there = self.session.aids().is_some_and(|a| a.lab);
+        there && self.session.timeline(&mut self.net.local_paused).is_some_and(|mut time| time.step_back())
+    }
+
     /// The buttons for fingers, as they are now.
     pub fn lay_fingers(&mut self) {
         let has = self.touch_ui && crate::options::on("touch_buttons");

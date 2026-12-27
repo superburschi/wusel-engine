@@ -896,5 +896,13 @@
  "The Settlers IV: a building of the Dark Tribe falls when all the ground right around its walls is green, as in the original; how much dark land lies beyond does not matter": "《工人物语4》：黑暗部族的建筑在墙边一圈土地全部变绿时倒塌，与原版一致；更远处还有多少黑暗土地无关紧要",
  "The Settlers IV: fish move by chance as in the original and no longer up into rivers": "《工人物语4》：鱼群像原版一样随机游动，不再游进河流",
  "A click on the rim of a tab, or of one of several choices beside each other, chooses that one and no longer the next one after the current one": "点击标签页或并排选项的边缘时，会选中该项，而不再是当前项的下一项",
- "Help (F1): lists that have only names take the whole width, and whoever plays with a controller sees no keys of a keyboard any more": "帮助（F1）：只有名称的列表占满整个宽度，用手柄游玩时不再显示键盘按键"
+ "Help (F1): lists that have only names take the whole width, and whoever plays with a controller sees no keys of a keyboard any more": "帮助（F1）：只有名称的列表占满整个宽度，用手柄游玩时不再显示键盘按键",
+ "The first start shows the question about the game no more for a moment after the one about the landscape, and what the program does by itself has its own heading": "首次启动时，选择地貌之后不再短暂闪现选择游戏的问题；“程序自动执行的操作”有了自己的标题",
+ "Settlers IV: Escape on the question whether to leave the match goes back to it": "The Settlers IV：在询问是否离开对局时按 Escape 会返回",
+ "The first click in the menu counts, too, when the mouse has not moved since the program was started": "程序启动后鼠标没有移动过时，菜单中的第一次点击现在也有效",
+ "A lesson starts with one press on it or on \"Play\", without a second page in between; \"Play together\" before a mission is no longer where a second press lands by mistake": "按一下课程或“开始”即可直接开始，中间不再有第二个页面；任务前的“一起玩”不再位于第二次点击容易误触的位置",
+ "Settlers IV: the lessons say what they teach, such as \"Tutorial 8 · Soldiers\", in the list, in the match and for savegames": "The Settlers IV：课程名称说明所教内容，例如“教程 8 · 士兵”，在列表、对局和存档中都能看到",
+ "\"Open the simulation ...\" is what the panel for trying things is called in the menu of every match now; it is the last entry there and says what it is for, and Escape closes the panel before it asks whether to leave": "每场对局菜单中的试验面板现在叫“打开模拟…”；它排在最后并说明用途，按 Escape 会先关闭面板，然后才询问是否离开",
+ "What the menu offers free of charge is no longer written in red": "菜单中免费提供的内容不再以红色显示",
+ "What a map says of itself comes first in the help during the match (F1), one line of the messages says it at the start (option \"Words of the map at the start\"), and savegames keep it; the list of maps begins with the one played last, or with a small one for two players that is won as usual": "地图自己的说明在对局中位于帮助（F1）的最前面，开局时消息中会显示一行（选项“开局时显示地图的说明”），存档也会保留；地图列表默认选中上次玩过的地图，否则选中一张按常规方式取胜的双人小地图"
 }

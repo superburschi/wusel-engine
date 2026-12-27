@@ -4,7 +4,10 @@
 
 use super::{List, sources};
 use crate::{menu::Menu, out::Out, words::plain, world::*};
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 use wusel_catalog::{Description, Filter, Land, MapEntry, SizeClass, SortBy, What as Map, find};
 use wusel_input::action::Action;
 use wusel_ui::{
@@ -372,8 +375,32 @@ impl Menu {
         Body::Story { title: title.into(), text: text.into(), pic }
     }
 
+    /// The map that is chosen until somebody chooses: the one played last, else a small one for two
+    /// that is won as usual. (Whoever searches means the first that is found.)
+    fn map_at_first(&self) -> String {
+        if !self.at.maps.list.text.is_empty() {
+            return String::new();
+        }
+        let items = self.map_items();
+        let there: HashSet<_> = items.items.iter().map(|i| i.id).collect();
+        let shown = |m: &&MapEntry| there.contains(&wusel_ui::node::id(&key(m)));
+        let last = self.world.last_map.as_deref();
+        let last = last.and_then(|l| self.world.maps.iter().find(|m| m.path() == Some(l))).filter(shown);
+        last.or_else(|| self.usual_map(self.world.maps.iter().filter(shown), 2..=2)).map_or(String::new(), key)
+    }
+
+    /// There may be more maps than before. (Nobody asks for the text of each that comes first for a
+    /// moment.)
+    pub(crate) fn maps_came(&mut self) {
+        match self.world.maps_done {
+            true => self.describe(),
+            false => self.at.maps.list.at_first = self.map_at_first(),
+        }
+    }
+
     /// Ask for the text of the map somebody looks at, once.
     pub(crate) fn describe(&mut self) {
+        self.at.maps.list.at_first = self.map_at_first();
         let items = self.map_items();
         let seen = self.seen_row(&items, &self.at.maps.list).and_then(|n| Some(self.map_named(&n)?.path()?.to_path_buf()));
         if let Some(p) = seen.filter(|p| !self.at.maps.described.contains_key(p)) {

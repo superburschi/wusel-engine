@@ -177,6 +177,10 @@ fn heads_of_all_formats() {
     let m = by_name(&list, "new");
     assert_eq!((m.players, m.needs.as_deref(), m.land), (4, Some("s4:new-world"), Some(Land::Winter)));
 
+    // (those of Settlers IV here have a text, the others nothing of their own)
+    let asks: Vec<_> = ["Cold Island", "amazons", "old one", "alone", "together", "new"].map(|n| by_name(&list, n).asks).into();
+    assert_eq!(asks, [false, false, false, true, true, true]);
+
     let d = describe(by_name(&list, "alone"), None, Language::French).unwrap();
     assert_eq!((d.title.as_str(), d.tips.as_str()), ("The title", "A tip"));
     assert_eq!(d.text, "A line\n\nThe text\nwith two lines");
@@ -579,6 +583,22 @@ fn missions_open_in_a_row_or_by_choice() {
     let (c, m) = of_map(&s4, Path::new("/somewhere/ao_TROJAN07.map")).unwrap();
     assert_eq!((c.id.as_str(), m.id.as_str()), ("s4:trojan", "7"));
     assert!(of_map(&s4, Path::new("other.map")).is_none());
+}
+
+/// Every lesson of Settlers IV says what it is about, in every language, with its number.
+#[test]
+fn lessons_have_names() {
+    for language in [Language::English, Language::German, Language::French, Language::Spanish, Language::Russian, Language::Chinese] {
+        let s4 = campaigns::of(GameId::S4, None, language);
+        let c = s4.iter().find(|c| c.id == "s4:tutorial").unwrap();
+        let names: Vec<String> = c.missions.iter().map(|m| m.title.show(language)).collect();
+        for (i, name) in names.iter().enumerate() {
+            let (count, about) = name.split_once(" · ").unwrap_or_else(|| panic!("{language:?}: {name}"));
+            assert!(count.ends_with(&format!(" {}", i + 1)) && !about.is_empty(), "{language:?}: {name}");
+            assert!(names.iter().filter(|n| n.ends_with(&format!(" · {about}"))).count() == 1, "{language:?}: {name} twice");
+        }
+    }
+    assert_eq!(campaigns::lesson(8).show(Language::German), "Tutorial 8 · Soldaten");
 }
 
 /// Missions in no order (the lessons): after one of them comes the next, not the first again.

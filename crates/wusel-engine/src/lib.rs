@@ -53,6 +53,7 @@ pub mod mil_view;
 pub mod minimap;
 pub mod lan;
 mod lesson;
+mod map_words;
 pub mod memory;
 pub mod online;
 pub mod platform;
@@ -2802,7 +2803,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&t.session, *asked, &t.title, part);
+            let goal = home::over::help(&t.session, *asked, &t.title, &t.words, part);
             return home::over::open(r, goal);
         }
         table::Out::Order(..) | table::Out::Say(_) | table::Out::Tell(..) | table::Out::Pause(_) | table::Out::Speed(_) | table::Out::Skip(_) => return,
@@ -2907,7 +2908,7 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
         }
         table::Out::Help(asked) => {
             let part = home::over::share(asked.area, (r.config.width, r.config.height));
-            let goal = home::over::help(&sc.session, *asked, &sc.flow.info.title, part);
+            let goal = home::over::help(&sc.session, *asked, &sc.flow.info.title, sc.map_words(), part);
             if !home::over::ask(r, goal) {
                 return;
             }
@@ -3619,12 +3620,16 @@ pub fn run_window(el: EventLoop<()>, args: Args) -> Result<()> {
 }
 
 /// Escape in the game: leave the end screen, drop a pick or a selection,
-/// else ask whether to go back to the menu. False when the scene is gone.
+/// else ask whether to go back to the menu; while it asks: stay. False when the scene is gone.
 pub fn game_escape(r: &mut Running, el: &ActiveEventLoop) -> bool {
     if home::aside::back(r) {
         return true;
     }
     let sc = r.scene.as_mut().unwrap();
+    // (a key has done that before it comes here: [`home::playback`])
+    if sc.leave_things() {
+        return true;
+    }
     let ended = sc.flow.ended.is_some();
     if ended && (sc.session.is_replay() || !home::after::is_wanted()) {
         sc.flow.exit = true;
@@ -3639,7 +3644,7 @@ pub fn game_escape(r: &mut Running, el: &ActiveEventLoop) -> bool {
     // the side panel asks before a match ends, as in the original
     let sc = r.scene.as_mut().unwrap();
     let watching = matches!(sc.session, session::Session::Replay(_));
-    if !watching && let Some(ev) = sc.ui.ask_to_quit() {
+    if !watching && let Some(ev) = sc.ui.stay().or_else(|| sc.ui.ask_to_quit()) {
         ui_event(r, Some(ev));
         return true;
     }
@@ -4128,7 +4133,8 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
         ui::UiEvent::Help => {
             let Some(sc) = r.scene.as_ref() else { return false };
             let asked = sc.ui.asked(sc.game(), [0, 0, r.config.width, r.config.height], r.scale);
-            let goal = home::over::help(&sc.session, asked, &sc.flow.info.title, r.part);
+            // (what the map says is in the briefing, and that in what the view has told)
+            let goal = home::over::help(&sc.session, asked, &sc.flow.info.title, "", r.part);
             home::over::open(r, goal);
         }
         ui::UiEvent::LoadSave(p) => load_into(r, &p),

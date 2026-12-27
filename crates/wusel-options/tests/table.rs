@@ -168,6 +168,7 @@ fn shared_or_personal() {
         "chains_button",
         "match_statistics",
         "help_button",
+        "map_words",
         "explain_beside",
         "report_button",
         "touch_buttons",
