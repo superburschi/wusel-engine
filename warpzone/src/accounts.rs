@@ -494,6 +494,19 @@ pub fn claim() -> anyhow::Result<String> {
     }
 }
 
+/// The server has given the account in play a name: it is written down here, too. (The client does
+/// so by itself only when it signs in the next time.)
+pub fn is_called(theirs: &warpzone_protocol::api::Account) {
+    let all = Accounts::open();
+    let done = all.identity(&current()).and_then(|i| all.note_login(&i.public_hex(), &warpzone_core::server_url(), theirs));
+    match done {
+        // (without a name nothing could be kept in the account)
+        Ok(true) => *GENERATION.lock().unwrap() += 1,
+        Ok(false) => {}
+        Err(e) => log::warn!("account: its name is not kept: {e}"),
+    }
+}
+
 /// What somebody reads who has to choose another name.
 pub fn asks_again() -> String {
     refused().map_or_else(|| tr!("online-about"), |name| tr!("online-name-taken", name = name.as_str()))
@@ -789,6 +802,20 @@ pub(crate) mod tests {
         assert!(other.starts_with("Anna") && other.len() == 8, "{other}");
         online.open(&other).unwrap();
         assert!(online.opened() && p.player_name() == other);
+    }
+
+    /// Whoever comes from the launcher without a name gets one from the server, and the page of the
+    /// account knows it at once.
+    #[test]
+    fn a_name_of_the_server_is_kept() {
+        let Some(_tmp) = alone("a_name_of_the_server_is_kept", &[("WARPZONE_LAUNCHED", "1"), ("WARPZONE_SERVER", "http://127.0.0.1:9")]) else { return };
+        crate::test_platform();
+        save_dir();
+        assert!(!has_name() && on_this_machine().unwrap().nameless.is_some());
+        is_called(&warpzone_protocol::api::Account { id: 3, username: "settler72".into(), created: 0 });
+        assert!(has_name() && wanted_name() == "settler72");
+        let all = on_this_machine().unwrap();
+        assert!(all.nameless.is_none() && all.names == ["settler72"], "{:?}", all.names);
     }
 
     /// Two accounts on one machine: the first one has what was there before, each keeps its own
