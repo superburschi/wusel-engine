@@ -2234,7 +2234,7 @@ impl Scene {
                     let at = hpos(e.pos);
                     let order = (e.pos.y as u32 * 4 + 2, e.pos.x as u32);
                     let chosen = selected_building == Some(e.id);
-                    if let Some(people) = whose.get(e.owner) {
+                    if let Some(people) = whose.of_house(e.owner, e.tribe) {
                         let spot = Spot { at, order, tint, color: e.owner.saturating_sub(1) };
                         let first = out.len();
                         let brush = Brush::new(&mut self.sprites, gpu, &mut out);
