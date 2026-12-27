@@ -827,6 +827,14 @@ fn they_set_out_after_the_peace() {
     let from_barracks = [1u8, 2].map(|p| castles[usize::from(p) - 1].iter().filter_map(|c| of(p, 24).iter().map(|b| b.dist(*c)).min()).max());
     eprintln!("castles {castles:?}, so far from the next barracks: {from_barracks:?}");
     assert!(castles.iter().any(|c| !c.is_empty()) && castles.iter().all(|c| c.len() <= 2));
+    // (not one man alone while everybody else stands before it)
+    let inside = |(&id, t): (&u32, &wusel_game::military::Tower)| {
+        let castle = g.entities.building(id).is_some_and(|b| b.btype == 48);
+        (castle && t.occupied).then(|| t.slots.iter().filter(|s| **s != 0).count())
+    };
+    let garrisons: Vec<usize> = g.mil.towers.iter().filter_map(inside).collect();
+    eprintln!("so many in their castles: {garrisons:?}");
+    assert!(garrisons.iter().any(|n| *n > 3), "{garrisons:?}");
     let large = [1, 2].map(|p| of(p, 47));
     eprintln!("large towers {large:?}");
     assert!(large.iter().all(|t| t.len() <= 3));

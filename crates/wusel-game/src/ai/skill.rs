@@ -26,6 +26,9 @@ skill! {
     tears_down: i32 = 0,
     /// 1: its towers near somebody else's land are full, with its strongest soldiers.
     manned: i32 = 0,
+    /// Somebody goes into a castle or a large tower as long as there are so many soldiers at home for each one in
+    /// it (0: one is enough there, too).
+    garrison: i32 = 0,
     /// Pioneers that take land without towers, in groups.
     pioneers: i32 = 0,
     /// Towers begun at the same time while boards or stones are short.
@@ -109,6 +112,7 @@ const OURS: Skill = Skill {
     large: 3,
     tears_down: 2,
     manned: 1,
+    garrison: 2,
     crew: 100,
     homes: 3,
     wood: 200,
