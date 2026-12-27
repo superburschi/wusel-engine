@@ -56,7 +56,7 @@ impl Skin for Usual {
             choice::KIND => return Some(choice::arrange(page, room)),
             "house" => return Some(house(page, room)),
             "saving" => return Some(saving(page, room)),
-            "help" | HELPING => return Some(helping(page, room)),
+            "help" | HELPING => return Some(helping(page, room, self.0.theme_of(&page.kind).unwrap_or(self.theme()))),
             _ => {}
         }
         // (much to read, and a bar: that is the same in every look that has not built it itself)
@@ -1314,7 +1314,15 @@ pub(crate) const HELPING: &str = "helping";
 
 /// All help as a window. The way to a report is the largest button and stands at the top right,
 /// whatever is shown below.
-fn helping(page: &Page, room: &Room) -> Node {
+fn helping(page: &Page, room: &Room, theme: &Theme) -> Node {
+    // (in the menu its frame is that of all other pages, where there is room for them as they are)
+    if &*page.kind == "help" && theme.same_frame && room.h >= 900.0 && !is_inside(page) && !fills(page, room, theme) {
+        let (x, y) = margin(page, room, theme);
+        let (w, h) = ((room.w - 2.0 * x).min(theme.page_width * room.fine), room.h - 2.0 * y);
+        let kids = all_help(page, &Room { w, h, ..*room }, false);
+        let all = column(kids).gap(16.0).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h));
+        return column(vec![all]).align(Align::Center, Align::Start).fill().pad(x, y);
+    }
     window(room, false, |room, low| all_help(page, room, low))
 }
 

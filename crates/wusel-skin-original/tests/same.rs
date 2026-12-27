@@ -147,7 +147,8 @@ fn every_page_stands_as_in_the_menu_of_iv() {
 /// What somebody goes through in the menu of a game. Not among them, for a reason: the first page and
 /// what lies behind its entries ("start", "single"), whose name is the large one of the game and which
 /// has no frame; and the page about the installed games ("files"), which is the first one ever seen and
-/// has letters of its own size.
+/// has letters of its own size. On a phone the help has its sides where the name would be, so that more
+/// of its list is seen: it is left out there.
 const WALK: [&str; 16] = [
     "maps", "generator", "map-key", "free", "saves", "replays", "campaigns", "campaign", "options", "presets", "controls", "online", "honours", "players", "help", "credits",
 ];
@@ -163,7 +164,7 @@ fn the_frame_stays_from_page_to_page() {
         let sizes: Vec<(String, u32, u32)> = look.pictures().into_iter().map(|(n, i)| (n, i.w, i.h)).collect();
         for (size, screen) in [("desktop", wusel_ui::screen::Screen::new(1920.0, 1080.0)), ("phone", phone)] {
             let mut first: Option<Vec<(&str, f32)>> = None;
-            for kind in WALK {
+            for kind in WALK.into_iter().filter(|k| *k != "help" || size != "phone") {
                 let world = World { only: Some(game), ..sample::original(game) };
                 let mut d = Desk::wearing(worn(look.clone(), sizes.clone()), "de", screen, world);
                 d.show(kind);
