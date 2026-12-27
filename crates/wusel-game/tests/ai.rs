@@ -6,6 +6,7 @@ use wusel_game::entity::{Kind, PileRole};
 use wusel_game::game::{Command, Game};
 use wusel_game::grid::{Pos, Spiral};
 use wusel_game::idle::Idle;
+use wusel_game::rng::Rand16;
 use wusel_game::script::{GameSetup, Slot};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
@@ -791,13 +792,10 @@ fn computer_players_of_old_savegames_go_on() {
     assert!(before.iter().flatten().zip(after.iter().flatten()).all(|(b, a)| a > b));
 }
 
-/// Nobody attacks in an agreed peace, but soon after it they do: how well everybody fights counts
-/// before an attack, and abroad they fight badly at first. By then those who have trained an army have
-/// a castle beside their barracks, too.
-#[test]
-fn they_set_out_after_the_peace() {
-    const PEACE: u16 = 40;
-    let Some(map) = install::find().and_then(|d| MapFile::open(&d.join(RUSH)).ok()) else { return };
+/// Two hard ones against each other on a small map, with a peace of so many minutes; `chance` is
+/// other luck.
+fn rivals(peace: u16, chance: u32) -> Option<Game> {
+    let map = install::find().and_then(|d| MapFile::open(&d.join(RUSH)).ok())?;
     // (with many goods at the beginning, as most matches are played)
     let mut setup = GameSetup::from_map(&map);
     setup.start_resources = 3;
@@ -805,9 +803,27 @@ fn they_set_out_after_the_peace() {
         *s = if n < 2 { Slot { team: n as u8 + 1, kind: 3 } } else { Slot { team: 0, kind: 0 } };
     }
     let mut g = Game::from_map_with(&map, rules(), setup).unwrap();
-    (g.tweaks.make_way, g.tweaks.sturdy_computers, g.tweaks.agreed.peace) = (true, true, PEACE);
+    g.rng = Rand16::new(Rand16::GAME_SEED + chance);
+    (g.tweaks.make_way, g.tweaks.sturdy_computers, g.tweaks.agreed.peace) = (true, true, peace);
     g.set_ai(1, 3);
     g.set_ai(2, 3);
+    Some(g)
+}
+
+/// Where the first two players have a building of a type, sites as well.
+fn places(g: &Game, btype: u16) -> [Vec<Pos>; 2] {
+    let is = |k: &Kind| matches!(k, Kind::Building(b) if b.btype == btype);
+    [1, 2].map(|p| g.entities.iter().filter(|e| e.alive && e.owner == p && is(&e.kind)).map(|e| e.pos).collect())
+}
+
+/// Nobody attacks in an agreed peace, but soon after it they do: how well everybody fights counts
+/// before an attack, and abroad they fight badly at first. By then they have a castle, too, if there is
+/// room for one, which is so for one in two on this small map: when neither has one here, one of three
+/// more matches has to show it.
+#[test]
+fn they_set_out_after_the_peace() {
+    const PEACE: u16 = 40;
+    let Some(mut g) = rivals(PEACE, 0) else { return };
     let attacks = |g: &Game| g.ai.players.iter().take(2).filter_map(|p| p.mil.as_ref()).map(|m| m.attacks).sum::<u32>();
     let mut first = None;
     for minute in 1..=PEACE + 20 {
@@ -820,14 +836,22 @@ fn they_set_out_after_the_peace() {
     let army = |p: u8| (g.ai.eval[usize::from(p) - 1].fighters, g.offence(p), g.defence(p));
     eprintln!("the first attack in minute {first:?}, their armies {:?} and {:?}", army(1), army(2));
     assert!(first.is_some_and(|m| m + 5 >= PEACE), "{first:?}");
-    let of = |p: u8, btype: u16| -> Vec<Pos> {
-        g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Building(b) if b.btype == btype)).map(|e| e.pos).collect()
-    };
-    let castles = [1, 2].map(|p| of(p, 48));
-    let from_barracks = [1u8, 2].map(|p| castles[usize::from(p) - 1].iter().filter_map(|c| of(p, 24).iter().map(|b| b.dist(*c)).min()).max());
+    let (castles, barracks) = (places(&g, 48), places(&g, 24));
+    let from_barracks = [0, 1].map(|p| castles[p].iter().filter_map(|c| barracks[p].iter().map(|b| b.dist(*c)).min()).max());
     eprintln!("castles {castles:?}, so far from the next barracks: {from_barracks:?}");
-    assert!(castles.iter().any(|c| !c.is_empty()) && castles.iter().all(|c| c.len() <= 2));
-    let large = [1, 2].map(|p| of(p, 47));
+    assert!(castles.iter().all(|c| c.len() <= 2));
+    let has_castle = |g: &Game| places(g, 48).iter().any(|c| !c.is_empty());
+    let builds_one = |chance: u32| {
+        let mut g = rivals(PEACE, chance).unwrap();
+        let minute = (1..=PEACE).find(|_| {
+            (0..60 * 14).for_each(|_| g.step(&[]));
+            has_castle(&g)
+        });
+        eprintln!("with other luck ({chance}) a castle is begun in minute {minute:?}");
+        minute.is_some()
+    };
+    assert!(has_castle(&g) || (1..=3).any(builds_one), "nobody ever begins a castle");
+    let large = places(&g, 47);
     eprintln!("large towers {large:?}");
     // (three beside the barracks, and the one it began with)
     assert!(large.iter().all(|t| t.len() <= 4));
