@@ -4709,7 +4709,7 @@ pub static ALL: [Art; 255] = [
         door_y: 0,
         smoke: None,
         yard: Some(Yard { flag: [29, -36], door: [62, 68], goods: [63, 83] }),
-        plan: Some(Plan { blocked: &[(-3, -3, -2), (-2, -4, -1), (-1, -4, 1), (0, -3, 2), (1, -3, 2), (2, -2, -2), (2, 0, 2), (3, 1, 1)], door: [5, 5], takes: [5, 7], gives: [6, 7], works: [0, 4] }),
+        plan: Some(Plan { blocked: &[(-3, -3, -2), (-2, -4, -1), (-1, -4, 1), (0, -3, 2), (1, -3, 2), (2, -2, -2), (2, 0, 2), (3, 1, 1)], door: [3, 2], takes: [2, 5], gives: [4, 5], works: [0, 4] }),
         stand: None,
     },
     Art {
@@ -4852,7 +4852,7 @@ pub static ALL: [Art; 255] = [
         door_y: 0,
         smoke: None,
         yard: Some(Yard { flag: [35, -33], door: [54, 69], goods: [57, 83] }),
-        plan: Some(Plan { blocked: &[(-3, -3, -2), (-2, -2, -1), (-1, -2, 0), (0, -2, 2), (1, -2, 2), (2, -1, 1), (3, 0, 1)], door: [5, 6], takes: [5, 7], gives: [6, 7], works: [-1, 3] }),
+        plan: Some(Plan { blocked: &[(-3, -3, -2), (-2, -2, -1), (-1, -2, 0), (0, -2, 2), (1, -2, 2), (2, -1, 1), (3, 0, 1)], door: [3, 2], takes: [1, 4], gives: [3, 4], works: [-1, 3] }),
         stand: None,
     },
     Art {
@@ -4995,7 +4995,7 @@ pub static ALL: [Art; 255] = [
         door_y: 0,
         smoke: None,
         yard: Some(Yard { flag: [-3, -72], door: [54, 70], goods: [54, 85] }),
-        plan: Some(Plan { blocked: &[(-3, -2, -1), (-2, -2, 0), (-1, -2, 1), (0, -2, 2), (1, -2, 2), (2, -1, 2), (3, 1, 1)], door: [5, 6], takes: [5, 7], gives: [6, 7], works: [0, 4] }),
+        plan: Some(Plan { blocked: &[(-3, -2, -1), (-2, -2, 0), (-1, -2, 1), (0, -2, 2), (1, -2, 2), (2, -1, 2), (3, 1, 1)], door: [3, 2], takes: [2, 5], gives: [4, 5], works: [0, 4] }),
         stand: None,
     },
     Art {
@@ -5138,7 +5138,7 @@ pub static ALL: [Art; 255] = [
         door_y: 0,
         smoke: None,
         yard: Some(Yard { flag: [0, -73], door: [45, 63], goods: [49, 77] }),
-        plan: Some(Plan { blocked: &[(-2, -2, 0), (-1, -2, 1), (0, -1, 2), (1, -3, 2), (2, -1, 2), (3, -1, 0), (4, 0, 0)], door: [4, 5], takes: [4, 6], gives: [5, 6], works: [-1, 4] }),
+        plan: Some(Plan { blocked: &[(-2, -2, 0), (-1, -2, 1), (0, -1, 2), (1, -3, 2), (2, -1, 2), (3, -1, 0), (4, 0, 0)], door: [3, 3], takes: [1, 5], gives: [3, 5], works: [-1, 4] }),
         stand: None,
     },
 ];

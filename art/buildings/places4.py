@@ -67,6 +67,13 @@ PLACES = {
     "trojan4-tent": ((0, 0, 0), (0, 0, 98), (-35, -98, 0), (-69, -94, 0), (-47, -116, 0), (-102, 0, 0)),
 }
 FEET = {"mayan4-head": (27, -84, 0), "mayan4-cata": (-12, -92, 0)}    # where the stairs to a raised threshold begin
+# The tents' yards have their gap where PLACES says; on the map people stop at the entrance of the tent itself: door, takes, gives, works.
+INSIDE = {
+    "roman4-tent": ((39, -26, 0), (-33, -15, 0), (1, -49, 0), (-46, 23, 0)),
+    "viking4-tent": ((41, -14, 0), (-27, 6, 0), (7, -28, 0), (-39, 44, 0)),
+    "mayan4-tent": ((44, -16, 0), (-28, -15, 0), (6, -49, 0), (-41, 23, 0)),
+    "trojan4-tent": ((-19, -53, 0), (-89, -38, 0), (-55, -72, 0), (-102, 0, 0)),
+}
 NAMES = "flag", "door", "takes", "gives", "works", "stand"
 LOOSE = {"grass", "leaf", "ivy"}              # one can walk through these
 
@@ -120,6 +127,8 @@ def plan(name, spans):
     found, spots = [], places(name)
     if name in FEET:
         spots["door"] = [a - b for a, b in zip(pixel(name, FEET[name]), pixel(name, PLACES[name][0]))]
+    for n, p in zip(NAMES[1:5], INSIDE.get(name, ())):
+        spots[n] = [a - b for a, b in zip(pixel(name, p), pixel(name, PLACES[name][0]))]
     for n in NAMES[1:5]:
         near = lambda c: (24 * (c[0] - c[1] / 2) - spots[n][0]) ** 2 + (12 * c[1] - spots[n][1]) ** 2
         found.append(min(((x, y) for y in range(-14, 15) for x in range(-16, 17) if (x, y) not in taken and (x, y) not in found), key=near))
