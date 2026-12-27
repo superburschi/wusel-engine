@@ -2,7 +2,7 @@
 """The buttons of the README: a red board of the village's menu with a golden picture and golden words (with Blender's Python):
 signs.py FOLDER
 
-Shown half as large as they are. The pictures stand for the systems without showing anybody's logo."""
+Shown less than half as large as they are. The pictures stand for the systems without showing anybody's logo."""
 import math
 import os
 import sys
@@ -11,12 +11,13 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKINS = os.path.join(HERE, "..", "..", "crates")
-BOARD = os.path.join(SKINS, "wusel-skin-village", "assets", "big-red.webp")
+BOARD = os.path.join(HERE, "board-red.webp")            # the village menu's red board as it was until 26 December 2026
 BLACK = os.path.join(HERE, "..", "menu", "village", "fonts", "AlegreyaSC-Black.ttf")
 SANS = os.path.join(SKINS, "wusel-skin-village", "assets", "AlegreyaSans-Bold.ttf")
 W, H = 540, 176
-SIGNS = (("windows", "Windows", "Setup, 64-bit"), ("linux", "Linux", "and Steam Deck"), ("macos", "macOS", "Apple Silicon and Intel"),
-         ("android", "Android", "Phones and tablets"), ("portmaster", "PortMaster", "Handhelds, experimental"), ("warpzone", "Warpzone", "Launcher, all systems"))
+SIGNS = (("windows", "Windows", "Setup, 64-bit"), ("online", "Online Setup", "Windows, a tiny file"), ("linux", "Linux", "and Steam Deck"),
+         ("macos", "macOS", "Apple Silicon and Intel"), ("android", "Android", "Phones and tablets"), ("portmaster", "PortMaster", "Handhelds, experimental"),
+         ("warpzone", "Warpzone", "Launcher, all systems"), ("files", "All files", "and older versions"))
 
 
 class Pen:
@@ -50,6 +51,17 @@ def picture(name, px):
         p.oval(50, 40, 36), p.box(14, 38, 86, 84), p.box(6, 82, 94, 94, 3)
         p.oval(50, 40, 27, on=0), p.box(23, 38, 77, 76, on=0)
         p.box(46, 10, 54, 80), p.box(20, 42, 80, 50)
+    elif name == "online":                                  # a cloud, and out of it comes what is loaded
+        p.oval(28, 42, 24), p.oval(54, 30, 27), p.oval(78, 44, 20), p.box(20, 40, 82, 65, 10)
+        p.poly([(41, 48), (59, 48), (59, 70), (74, 70), (50, 97), (26, 70), (41, 70)])
+        q = Pen(px)
+        q.poly([(35, 42), (65, 42), (65, 65), (35, 65)])
+        p.im = Image.fromarray(np.maximum(np.minimum(np.asarray(p.im), 255 - np.asarray(q.im)), 0).astype(np.uint8))
+        p.d = ImageDraw.Draw(p.im)
+        p.poly([(41, 48), (59, 48), (59, 70), (74, 70), (50, 97), (26, 70), (41, 70)])
+    elif name == "files":                                   # a chest with a lid
+        p.poly([(16, 12), (84, 12), (96, 38), (4, 38)]), p.box(8, 44, 92, 92, 4)
+        p.box(40, 38, 60, 60, 3, on=0), p.box(44, 38, 56, 56, 2)
     elif name == "linux":                                   # a penguin
         p.oval(50, 24, 19, 20), p.oval(50, 58, 30, 36)
         p.poly([(24, 44), (6, 70), (14, 76), (30, 62)]), p.poly([(76, 44), (94, 70), (86, 76), (70, 62)])
