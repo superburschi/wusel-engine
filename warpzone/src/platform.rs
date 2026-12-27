@@ -587,11 +587,11 @@ impl Platform for Warpzone {
     }
 
     fn manages_updates(&self) -> bool {
-        contact::by_launcher()
+        contact::kept_by_launcher()
     }
 
     fn release_advice(&self, version: &str) -> Option<String> {
-        crate::release::advice(version).filter(|_| contact::by_launcher())
+        crate::release::advice(version).filter(|_| contact::kept_by_launcher())
     }
 
     fn one_now(&self) -> Option<OneNow> {
