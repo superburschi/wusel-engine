@@ -25,13 +25,17 @@ impl Menu {
             }
         }
         let keeps = account.and_then(|a| a.keeps);
-        if let Some(k) = keeps {
+        let nameless = account.is_some_and(|a| a.nameless.is_some());
+        if keeps.is_some() && nameless {
+            all.push(press("name-first", "name-first-choose"));
+        }
+        if let Some(k) = keeps.filter(|k| k.on || !nameless) {
             // (said to everybody who looks at the switch, on a phone as well)
             let note = self.t(if k.full { "keep-saves-full" } else { "keep-saves-help" });
             all.push(Entry { note: note.into(), ..Entry::new(self.id("keep-saves"), &self.t("keep-saves"), "", Value::Switch(k.on)) });
         }
         all.push(press("zip-saves", "save"));
-        all.extend(keeps.map(|_| press("forget-saves", "delete")));
+        all.extend(keeps.filter(|_| !nameless).map(|_| press("forget-saves", "delete")));
         all.extend(account.map(|_| press("account-other", "option-show")));
         let first = all.iter().find(|e| !matches!(e.value, Value::Head)).map(|e| e.id).unwrap_or_default();
         Page::new("account", "account", &self.t("account")).with("main", Body::Options(all.into())).first(first)
@@ -41,6 +45,7 @@ impl Menu {
         match (&e.what, name) {
             (What::Choose(n), "account-who") => self.out(Out::Account(*n)),
             (What::Switch(on), "keep-saves") => self.out(Out::KeepSaves(*on)),
+            (What::Press, "name-first") => self.ask_name(ui),
             (What::Press, "zip-saves") => self.out(Out::ZipSaves),
             (What::Press, "forget-saves") => {
                 let q = self.question("forget-saves", "forget-saves-text", &["no", "delete"]);

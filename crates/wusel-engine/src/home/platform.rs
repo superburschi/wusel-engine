@@ -154,7 +154,24 @@ impl Home {
 
     // ---- savegames ----
 
+    /// The page of the account shows what is true now: the answer to a new name takes a moment, and
+    /// so does what another machine has switched. Whoever does not get the name is asked again.
+    fn account_again(&mut self) {
+        let (now, before) = (gather::account(), &self.menu.world.online.account);
+        if self.menu.page() != "account" || self.signing.is_some() || now == *before {
+            return;
+        }
+        let nameless = |a: &Option<wusel_menu::world::Account>| a.as_ref().is_some_and(|a| a.nameless.is_some());
+        let refused = nameless(&now) && !nameless(before);
+        self.menu.world.online.account = now;
+        self.menu.refresh(&mut self.ui);
+        if refused && !self.asks_name_again() {
+            self.menu.ask_name(&mut self.ui);
+        }
+    }
+
     pub(crate) fn set_remote_saves(&mut self, saves: Vec<RemoteSave>) {
+        self.account_again();
         if saves != self.remote_saves {
             self.remote_saves = saves;
             self.saves_changed();

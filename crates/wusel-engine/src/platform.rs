@@ -318,6 +318,9 @@ pub struct Accounts {
     pub at: usize,
     /// Whether savegames and progress are in the account as well; `None`: it cannot have them.
     pub keeps: Option<Keeps>,
+    /// The one that is signed in has no name at the service yet, or somebody else has it: what they
+    /// read (`Online::about`) and the name to offer. The new one comes with `Online::open`.
+    pub nameless: Option<(String, String)>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -1396,6 +1396,16 @@ pub struct Account {
     pub at: usize,
     /// Whether saves and progress are in the account as well; `None`: it cannot have them.
     pub keeps: Option<Keeps>,
+    /// It has no name yet, or not the one it wanted: until then nothing can be kept there.
+    pub nameless: Option<Nameless>,
+}
+
+/// What somebody without a name is asked, as in [`Service::New`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Nameless {
+    pub about: String,
+    /// The one to offer.
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

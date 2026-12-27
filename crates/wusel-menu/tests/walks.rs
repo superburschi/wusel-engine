@@ -7466,7 +7466,7 @@ fn every_game_has_a_sign() {
 #[test]
 fn savegames_in_the_account() {
     let mut d = desk(sample::full());
-    d.menu.world.online.account = Some(Account { names: vec!["Anna".into(), "Ben".into()], at: 0, keeps: Some(Keeps::default()) });
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into(), "Ben".into()], at: 0, keeps: Some(Keeps::default()), nameless: None });
     d.show("online");
     d.click("account");
     d.wait(0.5);
@@ -7495,15 +7495,46 @@ fn savegames_in_the_account() {
         assert_eq!(d.client.done.contains(&Out::ForgetSaves), deleted);
     }
     // no room for everything: it says so
-    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: true }) });
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: true }), nameless: None });
     d.menu.refresh(&mut d.ui);
     d.wait(0.5);
     assert!(on(&d) == Some(true) && d.reads("Not every savegame had room"), "{:?}", d.ui.texts());
     // an account that cannot have them has no switch, but savegames can still be packed
-    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: None });
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: None, nameless: None });
     d.menu.refresh(&mut d.ui);
     assert_eq!(on(&d), None);
     d.client.done.clear();
     d.say("zip-saves", What::Press);
     assert_eq!(d.client.done, [Out::ZipSaves]);
+}
+
+/// An account without a name takes nothing: the switch would be on, and no savegame would ever get
+/// there. The page says so and asks for the name just as the page of the matches does.
+#[test]
+fn an_account_without_a_name() {
+    let mut d = desk(sample::full());
+    let nameless = Some(Nameless { about: "Run by play.example.".into(), name: "Settler1234".into() });
+    let account = Account { names: vec!["Player".into()], at: 0, keeps: Some(Keeps::default()), nameless };
+    d.menu.world.online.account = Some(account.clone());
+    d.show("account");
+    let has = |d: &mut Desk, name: &str| d.at(name).is_some();
+    assert!(d.reads("Choose a name first") && !has(&mut d, "keep-saves") && !has(&mut d, "forget-saves") && has(&mut d, "zip-saves"), "{:?}", d.ui.texts());
+    d.click("name-first");
+    d.wait(0.5);
+    assert!(d.ui.is_open("message") && d.reads("play.example") && d.reads("Your name there"));
+    d.click("answer:0");
+    assert!(!d.client.done.iter().any(|o| matches!(o, Out::GoOnline(_))));
+    d.click("name-first");
+    d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: "message".into(), id: "text".into(), index: 0, what: What::Text("Kim".into()) });
+    d.click("answer:1");
+    assert!(d.client.done.contains(&Out::GoOnline("Kim".into())), "{:?}", d.client.done);
+    // (whoever has it on from before can still switch it off)
+    d.menu.world.online.account = Some(Account { keeps: Some(Keeps { on: true, full: false }), ..account.clone() });
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.5);
+    assert!(has(&mut d, "name-first") && has(&mut d, "keep-saves"));
+    d.menu.world.online.account = Some(Account { nameless: None, ..account });
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.5);
+    assert!(!has(&mut d, "name-first") && has(&mut d, "keep-saves"));
 }

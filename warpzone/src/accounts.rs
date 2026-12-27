@@ -148,7 +148,8 @@ pub fn on_this_machine() -> Option<wusel_engine::platform::Accounts> {
     let names = all.iter().map(|a| if a.name.is_empty() { display_name(&a.id) } else { a.name.clone() }).collect();
     let at = all.iter().position(|a| a.id == now)?;
     use wusel_engine::platform::{Accounts, Keeps};
-    Some(Accounts { names, at, keeps: crate::cloud::state().map(|(on, full)| Keeps { on, full }) })
+    let nameless = (!has_name()).then(|| (asks_again(), name_to_offer()));
+    Some(Accounts { names, at, keeps: crate::cloud::state().map(|(on, full)| Keeps { on, full }), nameless })
 }
 
 /// Another account plays from now on. A code asks the server.
@@ -400,16 +401,17 @@ fn has_name() -> bool {
 }
 
 /// The name to offer to whoever is asked for one; `None`: they have one, or the launcher asks.
+pub fn asks_name() -> Option<String> {
+    (!crate::contact::by_launcher() && !has_name()).then(name_to_offer)
+}
+
 /// The computer's own name for them is often the real one, and the name there is seen by
 /// everybody: only one that they have chosen for the game is offered.
-pub fn asks_name() -> Option<String> {
-    if crate::contact::by_launcher() || has_name() {
-        return None;
-    }
-    Some(match refused() {
+fn name_to_offer() -> String {
+    match refused() {
         Some(name) => with_number(&name, number_of(&name) + 1),
         None => fit_name(&std::env::var("WUSEL_NAME").unwrap_or_default()),
-    })
+    }
 }
 
 /// The name that somebody wanted and that the server did not give them.
