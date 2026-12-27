@@ -3327,9 +3327,14 @@ fn a_free_game() {
 
 /// As a client begins without any game.
 fn first_start(world: &str) -> Desk {
+    from_the_files(sample::first(world))
+}
+
+/// The page with the files is the first one: nothing was before it.
+fn from_the_files(world: World) -> Desk {
     let phone = desk::screens().into_iter().find(|s| s.0 == "phone").unwrap().1;
-    let mut d = Desk::new("paper", "en", phone, sample::first(world));
-    d.menu = Menu::new(sample::first(world), sample::say("en"));
+    let mut d = Desk::new("paper", "en", phone, World::default());
+    d.menu = Menu::new(world, sample::say("en"));
     d.ui.forget_below();
     d.menu.open(&mut d.ui, "files");
     d.ui.forget_below();
@@ -3484,7 +3489,9 @@ fn nobody_sees_the_landscapes_without_their_pictures() {
     let mut d = on(Grounds::Coming);
     d.click("look:s4");
     d.wait(0.5);
-    assert!(d.menu.page() == "games" && d.menu.world.first && d.reads("One moment"), "{:?}", d.texts());
+    // (said over the page)
+    let told: Vec<String> = d.ui.floating().iter().map(|t| t.text.to_string()).collect();
+    assert!(d.menu.page() == "games" && d.menu.world.first && told.iter().any(|t| t.contains("One moment")), "{told:?}");
     assert_eq!(d.asked(|o| matches!(o, Out::Original(_) | Out::Welcomed)), 0);
     d.menu.grounds(&mut d.ui, Grounds::There);
     d.wait(0.5);
@@ -3604,9 +3611,7 @@ fn which_games_are_one() {
         assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Welcomed)), ("landscape", 1));
     }
     // (`Home` begins with the files then)
-    let mut d = desk(one_game("half", 1));
-    d.menu.open(&mut d.ui, "files");
-    d.wait(0.5);
+    let mut d = from_the_files(one_game("half", 1));
     d.click("go-on");
     d.wait(0.5);
     assert_eq!((d.menu.page(), d.menu.world.only, d.menu.world.first), ("start", Some(GameId::S3), true));
