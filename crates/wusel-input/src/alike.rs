@@ -405,6 +405,10 @@ mod tests {
 
     /// The games that have it: those whose own names it has, or any.
     fn games(f: &Function) -> Vec<&str> {
+        // (III and IV have no list of messages, so N is free there for the next place)
+        if f.id == "match.messages" {
+            return vec!["s2", "wl"];
+        }
         let own = |n: &'static str| ["s2", "s3", "s4", "wl"].into_iter().find(|g| n[6..].starts_with(&format!("{g}_")));
         let all: Vec<_> = f.names().iter().map(|n| own(n)).collect();
         if all.contains(&None) { vec!["s2", "s3", "s4", "wl"] } else { all.into_iter().flatten().collect() }
