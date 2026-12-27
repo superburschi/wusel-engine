@@ -665,15 +665,42 @@ fn animal_ranch_and_slaughterhouse() {
 
 #[test]
 fn donkey_ranch_breeds_donkeys() {
-    let Some(mut g) = game("Map/Campaign/roman01.map") else {
-        return;
+    // How often a herd grows is chance (one feeding in four), so there are four beginnings.
+    let one = |other: u32| {
+        let mut g = game("Map/Campaign/roman01.map")?;
+        (0..other).for_each(|_| {
+            g.rng.next();
+        });
+        let ranch = place(&mut g, 1, "DONKEYRANCH");
+        give(&mut g, 1, gd("GRAIN"), 32);
+        give(&mut g, 1, gd("WATER"), 32);
+        let (mut fed, mut grown, mut feeding, mut herd) = (0u32, 0u32, false, 1);
+        for _ in 0..25_000 {
+            g.step(&[]);
+            let b = g.entities.building(ranch).unwrap();
+            let now = b.role == RoleState::Working;
+            fed += u32::from(now && !feeding);
+            grown += b.counter.saturating_sub(herd);
+            (feeding, herd) = (now, b.counter);
+            if fed == 24 {
+                break;
+            }
+        }
+        let donkeys = g.count_settlers(1, 60) as u32;
+        eprintln!("beginning {other}: fed {fed} times, {grown} foals, {donkeys} donkeys: {}", describe(&g, ranch));
+        Some((fed, grown, donkeys))
     };
-    let ranch = place(&mut g, 1, "DONKEYRANCH");
-    give(&mut g, 1, gd("GRAIN"), 32);
-    give(&mut g, 1, gd("WATER"), 32);
-    let t = run_until(&mut g, 25_000, |g| g.count_settlers(1, 60) >= 1);
-    eprintln!("donkey after {t:?}: {}", describe(&g, ranch));
-    assert!(t.is_some(), "a donkey walked out");
+    let all: Vec<_> = std::thread::scope(|s| {
+        let runs = [0, 1, 2, 3].map(|k| s.spawn(move || one(k)));
+        runs.into_iter().filter_map(|r| r.join().unwrap()).collect()
+    });
+    if all.is_empty() {
+        return;
+    }
+    let (fed, lucky) = all.iter().fold((0, 0), |(f, l), r| (f + r.0, l + r.1 + r.2));
+    assert!(fed >= 40, "fed {fed} times");
+    assert!((fed / 8..=fed / 2).contains(&lucky), "{lucky} of {fed} feedings");
+    assert!(all.iter().any(|r| r.2 >= 1), "a donkey walked out");
 }
 
 #[test]
