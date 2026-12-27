@@ -4,8 +4,8 @@
 //! `wz_warp_group_*`, kit.md "Seamless switching") and the current switch
 //! list and hand-off (`wz_warp_switchable_json`, `wz_warp_switch`).
 //!
-//! It ships beside the executable (`libwarpzone.so`, `warpzone.dll`,
-//! `libwarpzone.dylib`; the release workflow puts it there); development
+//! It lies beside the executable (`libwarpzone.so`, `warpzone.dll`,
+//! `libwarpzone.dylib`) in the archives for Linux and Windows; development
 //! builds find it through `WUSEL_LIBWARPZONE` or in `target/libwarpzone/`
 //! (`.github/scripts/fetch-libwarpzone.sh`). Without it the game switches games the
 //! classic way (warpzone-kit `switch_to`). Desktop only: Android keeps no

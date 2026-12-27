@@ -1659,7 +1659,7 @@ fn a_few_options_and_all_of_them() {
     assert_eq!(slots(&d), ["main", "search", "tabs", "more"]);
     let few = [
         "preset", "changes", "opt:hints", "head:picture", "opt:zoom", "head:sound", "opt:music", "opt:effects", "head:controls", "opt:repeat", "controls", "head:program",
-        "opt:updates", "news", "report-waiting", "experts",
+        "opt:updates", "opt:widelands", "news", "report-waiting", "experts",
     ];
     assert_eq!(entries(&d), few);
     assert_eq!(chosen_tab(&d), ("General".into(), 4));
@@ -1836,8 +1836,8 @@ fn every_option_can_be_reached() {
     let mut w = sample::full();
     (w.preset, w.options, w.groups, w.together) = (0, OPTIONS.iter().map(one).collect(), GROUPS.iter().map(group).collect(), named(TOGETHER));
     w.games = ["s1", "s2", "s3", "s4", "wl"].map(|t| GameFiles { tag: t.into(), folder: Some("/games".into()), ..GameFiles::default() }).to_vec();
-    // (what is still being tried out is there for whoever wants it)
-    w.options.iter_mut().filter(|o| o.key == "experimental").for_each(|o| o.value = 1);
+    // (what is still being tried out is there for whoever wants it, and Widelands)
+    w.options.iter_mut().filter(|o| ["experimental", "widelands"].contains(&&*o.key)).for_each(|o| o.value = 1);
     let mut d = desk(w);
     d.show("options");
     let keys = |d: &Desk| entries(d).iter().filter_map(|n| n.strip_prefix("opt:").map(String::from)).collect::<Vec<_>>();
@@ -3496,9 +3496,8 @@ fn nobody_sees_the_landscapes_without_their_pictures() {
     d.menu.grounds(&mut d.ui, Grounds::There);
     d.wait(0.5);
     assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Original(GameId::S4))), ("landscape", 1));
-    let page = d.menu.shown();
-    let Some(Body::Items(cards)) = page.part("main") else { panic!("no cards") };
-    assert!(cards.items.len() == 4 && cards.items.iter().all(|i| i.pic.is_some()));
+    // (the page asks for a picture only if it can be had)
+    assert!((0..4).all(|n| d.menu.picture(Picture::Ground(n).id()).is_some()));
     // they cannot be made
     let mut d = on(Grounds::Coming);
     d.click("look:s4");
@@ -4956,19 +4955,6 @@ fn no_room_is_said_once() {
     assert_eq!(d.asked(|o| matches!(o, Out::NewsSeen)), 1);
 }
 
-/// An app whose place another one takes says so on the start page, and what to do.
-#[test]
-fn an_app_that_moves_says_where() {
-    let mut d = desk(World { moves: true, ..sample::full() });
-    d.show("start");
-    d.wait(0.5);
-    d.click("moves");
-    d.wait(0.4);
-    assert!(d.ui.is_open("message") && d.reads("install it there once more") && d.reads("stay in this app"));
-    d.click("answer:0");
-    assert!(!d.ui.is_open("message") && d.menu.page() == "start");
-}
-
 /// Only for a try: the start page and the way out say that it can stay.
 #[test]
 fn a_try_can_stay() {
@@ -5189,9 +5175,9 @@ fn there_is_only_one_now() {
     assert!(d.reads("achievements are all there") && d.reads("Uninstall"));
     d.click("answer:0");
     assert_eq!(d.asked(|o| *o == Out::One(true)), 0);
-    // nobody can say that of another app
+    // another app keeps what it has, and grows old
     let d = told(OneNow { achievements: true, second: Some(Second::App) });
-    assert!(d.reads("its savegames stay in it") && !d.reads("all there"));
+    assert!(d.reads("its savegames stay in it") && d.reads("gets no more updates") && !d.reads("all there"));
     // an installed one can go, if somebody wants that
     let second = OneNow { achievements: true, second: Some(Second::Installed) };
     for (press, gone) in [("answer:0", 0), ("answer:1", 1)] {
@@ -5765,7 +5751,11 @@ fn names_of_lessons_before_the_picture() {
         d.wait(0.5);
         let all = d.texts();
         let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
-        (names.iter().all(|name| all.iter().any(|t| t == name)), d.shown.contains(&pic))
+        let named = names.iter().all(|name| all.iter().any(|t| t == name));
+        if !named {
+            eprintln!("{w}: {all:?}");
+        }
+        (named, d.shown.contains(&pic))
     };
     // (from some width on; how wide the letters are is a matter of the look)
     let first = |names: [&str; 3]| {
@@ -7008,7 +6998,7 @@ fn the_statistics_of_a_running_match_are_a_window() {
         d.show("result");
         d.wait(0.4);
         assert_eq!(&*d.menu.shown().kind, "standing", "{name}");
-        assert!(["Statistics", "Vikings", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
+        assert!(["Statistics", "Player 4", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
         d.say("subject", What::Choose(2));
         assert_eq!(d.menu.curves_now().0, "Land", "{name}");
         assert!(d.at("back").is_some(), "{name}");

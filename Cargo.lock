@@ -4825,6 +4825,7 @@ version = "0.5.0"
 dependencies = [
  "winit",
  "wusel-engine",
+ "wusel-warpzone",
 ]
 
 [[package]]
@@ -5665,15 +5666,6 @@ dependencies = [
  "wusel-mapkeys",
  "wusel-match",
  "wusel-net",
-]
-
-[[package]]
-name = "wusel-warpzone-android"
-version = "0.5.0"
-dependencies = [
- "winit",
- "wusel-engine",
- "wusel-warpzone",
 ]
 
 [[package]]

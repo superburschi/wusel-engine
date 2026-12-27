@@ -20,8 +20,7 @@ pub fn start() -> Vec<String> {
         let wz = home.join("warpzone");
         // SAFETY: still single-threaded (before the event loop and any game thread)
         unsafe { std::env::set_var("WARPZONE_HOME", &wz) };
-        // the player picked in the launcher, before any client exists (nobody else has one to give
-        // to the app that people install themselves)
+        // the player picked in the launcher, before any client exists (nobody else has one to give)
         if crate::contact::by_launcher() {
             let _ = std::fs::create_dir_all(&wz);
             adopt_launcher_players(players.as_deref(), identity.as_deref());
@@ -76,7 +75,11 @@ fn adopt_launcher_players(players: Option<&str>, identity: Option<&str>) -> bool
 /// The launcher started us again while we were running and its intent asks
 /// for a restart ([`crate::relaunch::needs_restart`]).
 pub fn new_launch_pending() -> bool {
-    if !wusel_engine::android::take_new_intent() || !crate::contact::by_launcher() {
+    if !wusel_engine::android::take_new_intent() {
+        return false;
+    }
+    let ours = crate::contact::by_launcher();
+    if !ours && !crate::contact::sent_by_launcher() {
         return false;
     }
     let args = wusel_engine::android::string_array_extra("warpzone.args");
@@ -86,7 +89,8 @@ pub fn new_launch_pending() -> bool {
     let key = players.as_deref().and_then(crate::launcher_players::primary_seed).or(identity.clone());
     let current = std::fs::read_to_string(warpzone_core::paths::identity_file()).ok();
     let mut restart = crate::relaunch::needs_restart(&args, key.as_deref(), current.as_deref());
-    if !restart && players.is_some() {
+    // (one that runs on its own takes nothing over before it is started again)
+    if ours && !restart && players.is_some() {
         // same player, maybe other further players: take them over now (the
         // account row reads the list whenever it opens); restart when the
         // account in play went away

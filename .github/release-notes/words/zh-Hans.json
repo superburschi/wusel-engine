@@ -793,6 +793,9 @@
  "Android: the app from Warpzone's launcher says on its start page that it moves: from the next version on there is only one app, the one everybody has": "Android：来自 Warpzone 启动器的应用会在开始页面说明它正在搬家：从下一个版本起只有一个应用，也就是大家都在用的那个",
  "Settlers IV: computer players put the strongest of the soldiers who wait at home into their castles and large towers, and no longer one man alone": "《工人物语4》：电脑玩家会把在家待命的士兵中最强的派进城堡和大型塔楼，不再只留一个人",
  "Settlers II: pointing at the headquarters or a barracks no longer marks the border a second time; the range is shown for sites and for all who work outside": "《工人物语2》：指向总部或兵营时不再重复标出边界；只对工地和在外工作的建筑显示范围",
+ "Linux and Windows: a release has one file for each system, and Warpzone's launcher takes the same one as everybody; so the ordinary download switches between games on Warpzone without a pause, too": "Linux 和 Windows：每个版本对每个系统只有一个文件，Warpzone 的启动器使用的也是同一个；因此普通下载版在 Warpzone 上切换游戏时也不再停顿",
+ "Android: there is only one app now, for Warpzone's launcher as well. If yours came from the launcher, install Wusel Engine there once more: the older app stays on the device with its savegames and gets no more updates": "Android：现在只有一个应用，Warpzone 启动器也用它。如果你的应用来自启动器，请在那里再安装一次 Wusel Engine：旧应用连同它的存档会留在设备上，但不会再收到更新",
+ "Settlers II with the pictures of III or IV: nobody stands before the guard hut any more, its soldiers are inside as in the original": "《工人物语2》使用3代或4代画面时：兵营门前不再站人，士兵像原版一样待在里面",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

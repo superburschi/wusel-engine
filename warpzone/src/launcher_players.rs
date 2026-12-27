@@ -6,7 +6,8 @@
 //! further accounts, all with the launcher's names, so the account row
 //! lists exactly the launcher's players. Accounts that came from the
 //! launcher and are no longer there go again; accounts the game created
-//! itself stay. Older launchers pass only `warpzone.identity`
+//! itself stay: also the primary one, if somebody made it here before the
+//! launcher came; it is a further account then. Older launchers pass only `warpzone.identity`
 //! (`launch::adopt_identity`).
 //!
 //! This is what `launch::adopt_players` of warpzone-core 0.3.26 does; the
@@ -64,7 +65,22 @@ pub fn primary_seed(json: &str) -> Option<String> {
 
 /// [`adopt_players_at`] in this game's Warpzone home (`WARPZONE_HOME`).
 pub fn adopt_players(json: &str) -> Result<bool> {
-    adopt_players_at(&warpzone_core::paths::home(), json)
+    let home = warpzone_core::paths::home();
+    if let Some((old, new)) = same_person(&home, json) {
+        crate::accounts::hand_on(&old, &new);
+    }
+    adopt_players_at(&home, json)
+}
+
+/// Whoever played here has signed in with an account that the launcher has, too: the key of this
+/// app, and the launcher's for the same account.
+fn same_person(home: &Path, json: &str) -> Option<(String, String)> {
+    let all: Value = serde_json::from_slice(&std::fs::read(home.join("accounts").join("index.json")).ok()?).ok()?;
+    let first = all.as_array()?.iter().find(|e| e["id"] == PRIMARY)?;
+    let (old, account) = (first["public_key"].as_str()?, first["account_id"].as_i64()?);
+    let p = parse(json).ok()?.into_iter().find(|p| p.account_id == Some(account))?;
+    let new = Identity::from_seed(seed_of(&p.seed)?).public_hex();
+    (new != old).then(|| (old.to_string(), new))
 }
 
 fn other(e: impl std::fmt::Display) -> Error {
@@ -84,9 +100,34 @@ pub fn adopt_players_at(home: &Path, json: &str) -> Result<bool> {
         })
         .collect();
 
+    let accounts = Accounts::at(home);
+    let index = home.join("accounts").join("index.json");
+    let wanted: BTreeSet<&str> = keys.iter().map(|(pk, _)| pk.as_str()).collect();
+    let launcher_file = home.join("accounts").join("launcher.json");
+    let before: BTreeSet<String> = std::fs::read(&launcher_file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+
+    // 0. an account with a name that somebody made here themselves, before the launcher said who
+    //    plays: nobody else may have its key
+    let id_file = home.join("identity.key");
+    let own = std::fs::read_to_string(&id_file).ok().and_then(|old| seed_of(&old)).and_then(|seed| {
+        let pk = Identity::from_seed(seed).public_hex();
+        if wanted.contains(pk.as_str()) || before.contains(&pk) {
+            return None;
+        }
+        let all: Value = serde_json::from_slice(&std::fs::read(&index).ok()?).ok()?;
+        let entry = all.as_array()?.iter().find(|e| e["public_key"] == pk.as_str())?.clone();
+        // (the launcher has the same account with another key)
+        if entry["account_id"].as_i64().is_some_and(|a| players.iter().any(|p| p.account_id == Some(a))) {
+            return None;
+        }
+        (entry["username"].is_string() || entry["pending_name"].is_string()).then_some((pk, seed, entry))
+    });
+
     // 1. the current player is the primary account (as adopt_identity:
     //    a different key there is kept as identity.key.old)
-    let id_file = home.join("identity.key");
     let first_hex = hex::encode(keys[0].1);
     let changed = match std::fs::read_to_string(&id_file) {
         Ok(old) if old.trim().eq_ignore_ascii_case(&first_hex) => false,
@@ -104,17 +145,10 @@ pub fn adopt_players_at(home: &Path, json: &str) -> Result<bool> {
         Identity::from_seed(keys[0].1).save(&id_file)?;
     }
 
-    let accounts = Accounts::at(home);
     let list = accounts.list().map_err(other)?;
-    let wanted: BTreeSet<&str> = keys.iter().map(|(pk, _)| pk.as_str()).collect();
 
     // 2. accounts the launcher gave us before and no longer has, and a
     //    further account that holds the primary's key now: gone
-    let launcher_file = home.join("accounts").join("launcher.json");
-    let before: BTreeSet<String> = std::fs::read(&launcher_file)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
     let mut have: BTreeSet<String> = BTreeSet::new();
     for a in list.iter().filter(|a| a.id != PRIMARY) {
         let stale = before.contains(&a.public_key) && !wanted.contains(a.public_key.as_str());
@@ -129,7 +163,7 @@ pub fn adopt_players_at(home: &Path, json: &str) -> Result<bool> {
     // 3. the launcher's other players: further accounts with their own keys
     //    (written as key files; the index takes them up as it does keys of
     //    an interrupted `create`)
-    for (pk, seed) in keys.iter().skip(1) {
+    for (pk, seed) in keys.iter().skip(1).map(|(pk, seed)| (pk, seed)).chain(own.iter().map(|(pk, seed, _)| (pk, seed))) {
         if have.contains(pk) {
             continue;
         }
@@ -146,11 +180,18 @@ pub fn adopt_players_at(home: &Path, json: &str) -> Result<bool> {
     accounts.list().map_err(other)?;
 
     // 4. their names, account ids and servers as the launcher knows them
-    let index = home.join("accounts").join("index.json");
     let mut doc: Value = serde_json::from_slice(&std::fs::read(&index)?).map_err(other)?;
     if let Some(entries) = doc.as_array_mut() {
         for e in entries.iter_mut() {
             let Some(pk) = e.get("public_key").and_then(Value::as_str).map(str::to_string) else { continue };
+            if let (Some((k, _, was)), Some(now)) = (&own, e.as_object_mut())
+                && *k == pk
+            {
+                // (as it was, but for its place)
+                for (name, value) in was.as_object().into_iter().flatten().filter(|(n, _)| !["id", "key", "public_key"].contains(&n.as_str())) {
+                    now.insert(name.clone(), value.clone());
+                }
+            }
             let Some(i) = keys.iter().position(|(k, _)| *k == pk) else { continue };
             let p = &players[i];
             let Some(o) = e.as_object_mut() else { continue };
@@ -249,6 +290,46 @@ mod tests {
         let n = names(&h);
         assert_eq!(n.len(), 2, "{n:?}");
         assert!(n.iter().any(|x| x.0 == own.id));
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    /// Somebody played with an account of their own in this app; then the launcher starts it.
+    #[test]
+    fn an_own_account_stays() {
+        crate::test_platform();
+        let h = home();
+        let named = |id: i64| {
+            let index = h.join("accounts").join("index.json");
+            let mut all: Value = serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+            (all[0]["username"], all[0]["account_id"]) = ("Own".into(), id.into());
+            std::fs::write(&index, all.to_string()).unwrap();
+        };
+        Identity::from_seed([9; 32]).save(&h.join("identity.key")).unwrap();
+        assert_eq!(names(&h).len(), 1);
+        named(5);
+        let (k1, k2) = ("11".repeat(32), "22".repeat(32));
+        for (all, others) in [(players(&[(&k1, "Alice", Some(7))]), 1), (players(&[(&k2, "Bob", Some(8)), (&k1, "Alice", Some(7))]), 2), (players(&[(&k2, "Bob", Some(8))]), 1)] {
+            adopt_players_at(&h, &all).unwrap();
+            let n = names(&h);
+            assert_eq!(n.len(), 1 + others, "{n:?}");
+            let own = n.iter().find(|x| x.1 == "Own").expect("it is still here");
+            assert!(own.0 != PRIMARY && own.2);
+            assert_eq!(Accounts::at(&h).identity(&own.0).unwrap().public_hex(), Identity::from_seed([9; 32]).public_hex());
+            assert_eq!(Accounts::at(&h).get(&own.0).unwrap().account_id, Some(5));
+        }
+        let _ = std::fs::remove_dir_all(&h);
+
+        // the same account as the launcher's, by a code: not twice
+        std::fs::create_dir_all(&h).unwrap();
+        Identity::from_seed([9; 32]).save(&h.join("identity.key")).unwrap();
+        assert_eq!(names(&h).len(), 1);
+        named(7);
+        let launcher = players(&[(&k2, "Bob", Some(8)), (&k1, "Alice", Some(7))]);
+        let key = |seed: [u8; 32]| Identity::from_seed(seed).public_hex();
+        assert_eq!(same_person(&h, &launcher), Some((key([9; 32]), key([0x11; 32]))));
+        adopt_players_at(&h, &launcher).unwrap();
+        assert_eq!(names(&h).len(), 2);
+        assert_eq!(same_person(&h, &launcher), None);
         let _ = std::fs::remove_dir_all(&h);
     }
 

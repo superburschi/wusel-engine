@@ -25,9 +25,8 @@ import android.view.WindowManager;
  * runs arrives in onNewIntent; the native side polls takeNewIntent() and
  * may call restartWithIntent() to start again with it.
  *
- * The app that Warpzone's launcher installs is the same under another name. The
- * launcher says with its intents who plays, and what: for the native side they
- * become the environment that the launcher sets elsewhere.
+ * Warpzone's launcher says with its intents who plays, and what: for the native
+ * side they become the environment that the launcher sets elsewhere.
  */
 public class MainActivity extends NativeActivity {
     /** What we ask other activities for. */
@@ -273,6 +272,23 @@ public class MainActivity extends NativeActivity {
         } catch (PackageManager.NameNotFoundException e) {
             return false;
         }
+    }
+
+    /** The app that has installed this one, if it is still here and the manifest names it under queries. */
+    @SuppressWarnings("deprecation")
+    public String installer() {
+        try {
+            PackageManager all = getPackageManager();
+            return Build.VERSION.SDK_INT >= 30 ? all.getInstallSourceInfo(getPackageName()).getInstallingPackageName()
+                : all.getInstallerPackageName(getPackageName());
+        } catch (PackageManager.NameNotFoundException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Whether the current intent is a launcher's start, not the player's own icon. */
+    public boolean launched() {
+        return getIntent().getBooleanExtra("warpzone.launched", false);
     }
 
     /** Whether we may read the player's files (the games are among them). */

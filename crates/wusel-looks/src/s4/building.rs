@@ -306,11 +306,6 @@ impl S4Look {
         if let Some(tint) = m.tint {
             tint_from(out, 0, tint);
         }
-        if what.kind == Building::Barracks && what.soldiers > 0 {
-            // The guard hut has no roof to stand on: a guard next to the door.
-            let door = self.barracks_guard(m);
-            self.person(m, SWORDSMAN, 1, 0, door, out);
-        }
         if let Some((machine, stand)) = &m.machine {
             let (direction, throw) = catapult(what.catapult);
             let act = if throw.is_some() { people::Move::Fight } else { people::Move::Walk };
@@ -329,11 +324,6 @@ impl S4Look {
             let beside = Place { origin: [x - 14.0, y + 3.0], ..on_node() };
             put(out, &beside, Picture::new(set::OBJECTS, sign.first), [0.0; 2]);
         }
-    }
-
-    fn barracks_guard(&self, m: &Model) -> [f32; 2] {
-        let (x, y) = (m.door[0] - m.place.origin[0], m.door[1] - m.place.origin[1]);
-        [x / m.place.scale - 26.0, y / m.place.scale + 4.0]
     }
 
     /// Somebody of the building's tribe, `at` in picture pixels.

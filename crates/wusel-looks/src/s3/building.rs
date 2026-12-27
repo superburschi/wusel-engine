@@ -311,7 +311,7 @@ impl S3Look {
         }
     }
 
-    /// Soldiers behind the windows, on the roof and before the barracks.
+    /// Soldiers behind the windows and on the roof.
     fn garrison(&self, m: &Model, what: &BuildingInfo, scene: &mut three::Parts) {
         let original = &self.source.original;
         let people = m.house.people;
@@ -322,12 +322,6 @@ impl S3Look {
             } else {
                 stand(scene, place.at, 0.0, |o| original.guard(Settler::SwordsmanL1, people, place.right, o));
             }
-        }
-        if what.kind == Building::Barracks && what.soldiers > 0 {
-            let [x, y] = [m.door[0] - m.place.origin[0], m.door[1] - m.place.origin[1]]
-                .map(|v| v / m.place.scale);
-            let guard = standing(Settler::SwordsmanL1, people, To::SouthEast);
-            stand(scene, [x - 18.0, y + 2.0], 10.0, |o| original.settler(&guard, o));
         }
     }
 
