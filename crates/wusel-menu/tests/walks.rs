@@ -2293,7 +2293,7 @@ fn a_plain_first_page() {
     };
     let mut d = desk(sample::plain());
     d.show("start");
-    let first = ["continue", "tutorial", "single", "online", "saves", "behind:support", "options", "editor", "extras", "quit"];
+    let first = ["continue", "tutorial", "single", "showcase", "online", "saves", "behind:support", "options", "editor", "extras", "quit"];
     assert_eq!(ids(&d), first);
     d.click("single");
     assert_eq!((d.menu.page(), &ids(&d)[..2]), ("start", &["campaigns".to_string(), "maps".into()][..]));
@@ -3847,7 +3847,7 @@ fn the_menu_of_an_original_game() {
         _ => Vec::new(),
     };
     // as little as possible, and nothing is further away than two steps
-    let all = ["Tutorial", "Single player", "Multiplayer", "Continue", "Load", "Help", "Options", "Editor", "Report a bug", "Intro", "Quit"];
+    let all = ["Tutorial", "Single player", "Multiplayer", "Continue", "Load", "Watch the computer", "Help", "Options", "Editor", "Report a bug", "Intro", "Quit"];
     assert_eq!(names(&d, "main"), all);
     d.click("single");
     let alone = ["Campaigns", "Maps", "Random map", "Who plays here?", "Achievements", "Computer players", "Back"];

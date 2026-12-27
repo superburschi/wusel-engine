@@ -149,10 +149,10 @@ fn made(name: &str, number: u32) -> Option<Made> {
         let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
         Recipe::read(&text).unwrap_or_else(|e| panic!("{file}: {e}")).0
     };
-    // (`plan:FILE`: played like a building order that is part of the program)
+    // (`plan:FILE`: played like a building order that is part of the program, with the goods and people such a one begins with)
     if let Some(file) = name.strip_prefix("plan:") {
         play::install();
-        return Made::plan(Recipe { id: name.into(), name: name.into(), ..read(file) }, &[]);
+        return Made::plan(Recipe { id: "plan-romans".into(), name: name.into(), ..read(file) }, &[]);
     }
     let all = styles::of(wusel_match::GameId::S4);
     let one = match name {
@@ -204,13 +204,18 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
         }
     }
     let mut without: Vec<u8> = Vec::new();
+    let mut later: Vec<(usize, String)> = Vec::new();
     // (`own:3~hands=1,spare=80`: with other numbers)
     for (n, side) in of.iter().enumerate() {
         if let Some((_, text)) = sides[*side].0.split_once('~') {
             // (`goods=40`, `folk=10`: so many more to begin with; `notower=1`: without the large tower of the start)
             let (more, text): (Vec<&str>, Vec<&str>) = text.split(',').partition(|x| ["goods=", "folk=", "notower="].iter().any(|k| x.starts_with(k)));
             let g = m.s4_mut().expect("Settlers IV");
-            g.ai.players[n].try_out(&text.join(",")).unwrap();
+            // (whoever is no part of the game says its level only when it begins, and the other numbers are that level's)
+            match who[*side] {
+                None => g.ai.players[n].try_out(&text.join(",")).unwrap(),
+                Some(_) => later.push((n, text.join(","))),
+            }
             let given = |what: &str| more.iter().find_map(|x| x.strip_prefix(what)).map_or(0, |v| v.parse().expect("so many"));
             if given("goods=") + given("folk=") > 0 {
                 g.gift_start(n as u8 + 1, given("goods="), given("folk="), 0);
@@ -242,6 +247,10 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
         orders.clear();
         for (p, mind) in &mut minds {
             orders.extend(mind.think(&m).into_iter().map(|o| (ai::issuer(*p, &o), o)));
+        }
+        if !later.is_empty() {
+            let all = &mut m.s4_mut().expect("Settlers IV").ai.players;
+            later.retain(|(n, text)| all[*n].level == 0 || all[*n].try_out(text).map(|_| false).unwrap());
         }
         if m.tick() % 140 != 0 {
             continue;

@@ -453,6 +453,17 @@ fn deterministic_and_snapshot_resumable() {
     assert_eq!(a.rng.calls, c.rng.calls);
 }
 
+/// Somebody only watches computer players: the match ends when one side is left, not because no person plays.
+#[test]
+fn computers_alone_play_on() {
+    let Some(mut g) = game("Map/Multiplayer/4 Isles.map") else {
+        return;
+    };
+    g.script.setup.slots.iter_mut().filter(|s| s.team > 0).for_each(|s| s.kind = 3);
+    run(&mut g, 400);
+    assert_eq!(g.winner(), None);
+}
+
 #[test]
 fn default_victory_on_map_without_script() {
     // Two players, no script: nobody loses while both have their tower.

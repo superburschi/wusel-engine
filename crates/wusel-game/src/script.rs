@@ -810,7 +810,8 @@ impl Game {
         let lost = used.iter().filter(|&&p| self.has_lost(p)).count();
         let s = &self.script;
         let ai_running = used.iter().any(|&p| s.is_computer(p));
-        let humans_out = used.iter().all(|&p| s.is_computer(p) || self.has_lost(p));
+        // (where only computer players are and somebody watches them, nobody is out yet)
+        let humans_out = used.iter().any(|&p| !s.is_computer(p)) && used.iter().all(|&p| s.is_computer(p) || self.has_lost(p));
         // A game of a single alliance never "wins" by this rule (a
         // cooperative map without script would end at once otherwise).
         if alive.len() == 1 && alliances.len() > 1 {
