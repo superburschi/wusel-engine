@@ -165,6 +165,8 @@ pub struct Table {
     device: wgpu::Device,
     queue: wgpu::Queue,
     banner: Option<String>,
+    /// [`Table::keep_below`].
+    below: f32,
     /// How long the peace lasts, for example. `true`: a warning.
     sign: Option<(String, bool)>,
     size: (u32, u32),
@@ -228,6 +230,7 @@ impl Table {
             device: gpu.device.clone(),
             queue: gpu.queue.clone(),
             banner: None,
+            below: 0.0,
             sign: None,
             size: (640, 480),
             area: None,
@@ -655,6 +658,12 @@ impl Table {
                 place.say(clock, from, Words::Plain(text.to_string()));
             }
         }
+    }
+
+    /// The bar of the time reaches so far down in the middle of the window, in its pixels (0: there is
+    /// none): signs and messages stand below it.
+    pub fn keep_below(&mut self, y: f32) {
+        self.below = y;
     }
 
     /// A text that stays until it is taken away: "Waiting for ...".
@@ -1529,6 +1538,7 @@ impl Table {
         let place = &mut self.places[i];
         let hidden = a.shared.options.hide_dragging && place.drags_map().is_some();
         place.ui.show_pointer = !place.touch && !place.waiting && !hidden;
+        place.ui.below = overlay::free_from(place, self.below);
         let known = std::mem::take(&mut self.places[i].signs);
         self.places[i].signs = signs::look(&self.places[i], a, known);
         let place = &self.places[i];

@@ -169,7 +169,7 @@ pub struct Cut {
 }
 
 /// Everything of a seat that is not the land.
-pub fn paint(place: &Place, a: Around, pen: &mut Pen, banner: Option<&str>, cuts: &mut Vec<Cut>) {
+pub fn paint(place: &Place, a: Around, pen: &mut Pen, banner: Option<&str>, below: f32, cuts: &mut Vec<Cut>) {
     let area = place.area;
     pen.clip = [area.x as f32, area.y as f32, area.w as f32, area.h as f32];
     crate::overlay::buildings(place, a, pen);
@@ -190,7 +190,7 @@ pub fn paint(place: &Place, a: Around, pen: &mut Pen, banner: Option<&str>, cuts
         }
         items(place, pen, s, Some(s.id), under, cuts);
     }
-    crate::overlay::texts(place, a, banner, pen);
+    crate::overlay::texts(place, a, banner, below, pen);
     let hidden = a.options.hide_dragging && place.drags_map().is_some();
     if !place.touch && !place.waiting && !hidden {
         if !place.is_dragging() {

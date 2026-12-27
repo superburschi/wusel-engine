@@ -248,6 +248,9 @@ pub trait Table {
     fn mode(&mut self, mode: Mode);
     /// The numbers at the small map, before each frame.
     fn pulse(&mut self, pulse: Pulse);
+    /// The bar of the time reaches so far down in the middle of the window, in its pixels (0: there is
+    /// none): signs and messages stand below it.
+    fn keep_below(&mut self, _y: f32) {}
     /// A line from the client: chat, somebody has left.
     fn message(&mut self, text: &str);
     /// Asks whether to load this savegame: the question, what it is about, and the keys for the
@@ -1261,6 +1264,7 @@ impl Play {
         // (the bar of the time may have it already)
         pulse.time = pulse.time.filter(|_| !self.playback.as_ref().is_some_and(Playback::tells_time));
         self.table.pulse(pulse);
+        self.table.keep_below(self.playback.as_ref().map_or(0.0, Playback::lower));
         let wishes = self.table.frame(m, dt, part, size);
         self.draw_with_fingers();
         self.look_for_signals(dt);

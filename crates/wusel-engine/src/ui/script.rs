@@ -589,13 +589,15 @@ impl Ui {
 
     // ---- layout ----
 
-    /// Banner rectangle (container 72): centred right of the panel, y 10.
+    /// Banner rectangle (container 72): centred right of the panel, y 10, or
+    /// below the bar of the time.
     fn banner_rect(&self) -> [f32; 4] {
         let (w, h) = self
             .container(72)
             .map_or((256.0, 50.0), |c| (c.width as f32, c.height as f32));
         let x = 210.0 + ((self.screen.0 as f32 - 210.0 - w) / 2.0).max(0.0);
-        [x, 10.0, w, h]
+        let y = if self.bar_below > 0.0 { self.bar_below + 4.0 } else { 0.0 };
+        [x, y.max(10.0), w, h]
     }
 
     /// Clock rectangle (container 74): in the top right corner, whatever its file says.

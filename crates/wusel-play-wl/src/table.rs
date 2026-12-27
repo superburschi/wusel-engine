@@ -112,6 +112,8 @@ pub struct Table {
     batch: Batch,
     cuts: Vec<Cut>,
     banner: Option<String>,
+    /// [`Table::keep_below`].
+    below: f32,
     /// A question that waits for the next frame.
     question: Option<[String; 3]>,
     size: (u32, u32),
@@ -175,6 +177,7 @@ impl Table {
             batch: Batch::default(),
             cuts: Vec::new(),
             banner: None,
+            below: 0.0,
             question: None,
             size: (640, 480),
             area: None,
@@ -448,6 +451,12 @@ impl Table {
     /// A message is no longer true.
     pub fn take_back(&mut self, text: &str) {
         self.places.iter_mut().for_each(|p| p.unsay(text));
+    }
+
+    /// The bar of the time reaches so far down in the middle of the window, in its pixels (0: there is
+    /// none): signs and messages stand below it.
+    pub fn keep_below(&mut self, y: f32) {
+        self.below = y;
     }
 
     /// A text that stays until it is taken away: "Waiting for ...".
@@ -1011,7 +1020,7 @@ impl Table {
             let eyes = &self.viewers[self.places[i].viewer].eyes;
             let sees = |p| eyes.owner(state, p).is_some_and(|known| known.1);
             crate::overlay::numbers(&self.places[i], a, sees, &mut pen);
-            desk::paint(&self.places[i], a, &mut pen, self.banner.as_deref(), &mut self.cuts);
+            desk::paint(&self.places[i], a, &mut pen, self.banner.as_deref(), self.below, &mut self.cuts);
             if self.places.len() > 1 || self.area.is_some() {
                 border(&self.places[i], &mut pen);
             }

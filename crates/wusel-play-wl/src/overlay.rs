@@ -140,8 +140,9 @@ pub fn screen(place: &Place, camera: &wusel_gpu::Camera, at: [f32; 2]) -> [f32; 
     [0, 1].map(|i| (at[i] - camera.center[i]) * camera.zoom + half[i] + origin[i])
 }
 
-/// The clock, lines of text, what somebody types.
-pub fn texts(place: &Place, a: Around, banner: Option<&str>, pen: &mut Pen) {
+/// The clock, lines of text, what somebody types. `below`: so far down in the window something else
+/// reaches in the middle.
+pub fn texts(place: &Place, a: Around, banner: Option<&str>, below: f32, pen: &mut Pen) {
     let k = place.k;
     let px = 13.0 * k;
     let line = Art::line_height(px);
@@ -173,7 +174,7 @@ pub fn texts(place: &Place, a: Around, banner: Option<&str>, pen: &mut Pen) {
             down += high;
         }
     }
-    let mut y = top + h * 0.12;
+    let mut y = (top + h * 0.12).max(below + 4.0 * k);
     let mut say = |pen: &mut Pen, text: &str, color: Rgb| {
         for l in pen.art.lines(text, px, true, w * 0.8) {
             let width = pen.art.width(&l, px, true);

@@ -460,3 +460,28 @@ fn everything_else() {
     assert_eq!(me.own.messages, 3, "what somebody set in the game's own window stays");
     assert!(desk.table.shared().options == Options::vanilla());
 }
+
+/// Nothing the table says stands under the bar of the time (it had covered "Choose a place for your
+/// castle" on phones), and without one all is where it was.
+#[test]
+fn messages_below_the_bar() {
+    let (size, low) = ((1600, 700), 90);
+    let Some(mut desk) = desk_of(&[Some(0)], &OWN, options(), &[]) else { return };
+    let rows = |picture: &[u8], from: usize, to: usize| picture[from * size.0 as usize * 4..to * size.0 as usize * 4].to_vec();
+    let silent = desk.draw("bar-silent");
+    let says = |desk: &mut Desk, on: bool| {
+        desk.table.sign(on.then(|| ("Peace: 10 minutes".into(), false)));
+        desk.table.banner(on.then_some("Waiting for somebody"));
+        desk.table.mode(Mode { paused: on, ..Mode::default() });
+        if on { desk.table.message("Choose a place") } else { desk.table.take_back("Choose a place") }
+    };
+    says(&mut desk, true);
+    let above = desk.draw("bar-none");
+    assert!(rows(&above, 0, low) != rows(&silent, 0, low), "at the upper edge");
+    desk.table.keep_below(low as f32);
+    let below = desk.draw("bar-there");
+    assert!(rows(&below, 0, low) == rows(&silent, 0, low), "something is under the bar");
+    assert!(rows(&below, low, 350) != rows(&silent, low, 350), "and it is said below");
+    desk.table.keep_below(0.0);
+    assert!(desk.draw("bar-gone") == above, "as before");
+}
