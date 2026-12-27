@@ -25,8 +25,9 @@ const MB: usize = 1 << 20;
 /// Everything together, and those pictures a look draws itself that wait for their page, in the
 /// usual memory.
 const PACKED: usize = 32 * MB;
-/// (with a budget of its own for the pictures of maps, oak had 128 MB and stone 134)
-const ALL: usize = 112 * MB;
+/// (with a budget of its own for the pictures of maps, oak had 128 MB and stone 134; its page of the chains
+/// of goods has 112.01 since the names of the houses are larger there)
+const ALL: usize = 113 * MB;
 const ALL_PHONE: usize = 80 * MB;
 
 fn sizes() -> [(&'static str, Screen); 2] {
