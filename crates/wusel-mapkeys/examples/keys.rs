@@ -4,7 +4,8 @@
 //!
 //! `cargo run --release -p wusel-mapkeys --example keys -- OUT KEY…` writes
 //! `OUT/KEY.ppm` (the map as it leans in the game) and for Settlers IV
-//! `OUT/KEY-preview.ppm`. With `--check N` it makes the maps of N keys of
+//! `OUT/KEY-preview.ppm` and the map itself, `OUT/KEY.map`, to lay beside what the game's own
+//! editor makes of the key. With `--check N` it makes the maps of N keys of
 //! Settlers IV of all kinds instead, with `--check-larger N` those larger than the original's, with
 //! `--check-3 N` those of Settlers III.
 
@@ -39,6 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let begin = std::time::Instant::now();
         let map = s4::generate(&key, &sizes);
+        std::fs::write(Path::new(out).join(format!("{key}.map")), map.file())?;
         println!("{key}: {key:?}, {:?}", begin.elapsed());
         let count = |f: &dyn Fn(usize) -> bool| (0..map.ground.len()).filter(|i| f(*i)).count();
         let ore = |k: u8| count(&|i| matches!(map.ground[i], 17 | 32 | 33) && map.resource[i] >> 4 == k);
