@@ -397,11 +397,12 @@ mod tests {
         .unwrap()
     }
 
-    /// How many dots are not the same, and where the first of them is.
-    fn other(a: &[u8], b: &[u8]) -> Option<(usize, [usize; 2])> {
+    /// How many dots are not the same, where the first of them is, and how far (of 255) two are apart at most.
+    fn other(a: &[u8], b: &[u8]) -> Option<(usize, [usize; 2], u8)> {
         let mut others = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (a, b))| a != b).map(|(i, _)| i);
         let first = others.next()?;
-        Some((1 + others.count(), [first % SIZE.0 as usize, first / SIZE.0 as usize]))
+        let most = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max()?;
+        Some((1 + others.count(), [first % SIZE.0 as usize, first / SIZE.0 as usize], most))
     }
 
     /// The colours of squares of 12×12 dots, as somebody sees them who is too far away for the dots: the
@@ -437,7 +438,7 @@ mod tests {
             return;
         };
         let game = Game::from_map(&map, std::sync::Arc::new(rules)).unwrap();
-        // (no HD graphics: a figure has its original picture for a while when the card is full of them, and two
+        // (no HD graphics: some figures get theirs later than the others, when all seem to be there, and two
         // pictures of the same moment are not the same)
         crate::options::EVERY.set(Some(0));
         let mut wrong = Vec::new();
@@ -447,16 +448,23 @@ mod tests {
             let first = picture(&gpu, &mut far);
             far.never_far = true;
             far.forget();
-            let near = picture(&gpu, &mut far);
+            // (coming nearer, and when the triangles of all the ground are there)
+            let coming = picture(&gpu, &mut far);
+            let mut near = picture(&gpu, &mut far);
+            while !far.land.is_whole() {
+                near = picture(&gpu, &mut far);
+            }
             far.never_far = false;
             if let Some(dots) = other(&first, &picture(&gpu, &mut far)) {
-                wrong.push(format!("{zoom}: not the same as before, dots and the first one: {dots:?}"));
+                wrong.push(format!("{zoom}: not the same as before (dots, the first one, most): {dots:?}"));
             }
-            let apart: Vec<f32> = squares(&first).iter().zip(squares(&near)).flat_map(|(a, b)| (0..3).map(move |c| (a[c] - b[c]).abs())).collect();
-            let (mean, most) = (apart.iter().sum::<f32>() / apart.len() as f32, apart.iter().copied().fold(0.0, f32::max));
-            println!("{zoom}: apart {mean:.2} on average, {most:.1} at most");
-            if mean >= 4.0 || most >= 40.0 {
-                wrong.push(format!("{zoom}: too far apart, {mean:.2} on average, {most:.1} at most"));
+            for (what, near) in [("coming nearer", coming), ("near", near)] {
+                let apart: Vec<f32> = squares(&first).iter().zip(squares(&near)).flat_map(|(a, b)| (0..3).map(move |c| (a[c] - b[c]).abs())).collect();
+                let (mean, most) = (apart.iter().sum::<f32>() / apart.len() as f32, apart.iter().copied().fold(0.0, f32::max));
+                println!("{zoom}, {what}: apart {mean:.2} on average, {most:.1} at most");
+                if mean >= 4.0 || most >= 40.0 {
+                    wrong.push(format!("{zoom}, {what}: too far apart, {mean:.2} on average, {most:.1} at most"));
+                }
             }
 
             // some ticks later, with land raised, trees gone and others there
@@ -480,10 +488,14 @@ mod tests {
             let now = picture(&gpu, &mut far);
             assert!(now != first);
             let new = picture(&gpu, &mut scene(&gpu, later, zoom));
-            if now != new {
-                far.forget();
-                let again = picture(&gpu, &mut far);
-                wrong.push(format!("{zoom}: other than as new, dots and the first one: {:?}, with nothing kept {:?}", other(&now, &new), other(&again, &new)));
+            // (its small pictures lie elsewhere on their sheet, in the order in which they were needed: a few
+            // dots are rounded the other way, which nobody can see)
+            if let Some(dots) = other(&now, &new).filter(|dots| dots.2 > 4) {
+                wrong.push(format!("{zoom}: other than as new (dots, the first one, most): {dots:?}"));
+            }
+            far.far = None;
+            if let Some(dots) = other(&picture(&gpu, &mut far), &new) {
+                wrong.push(format!("{zoom}: other than as new, with a new sheet too (dots, the first one, most): {dots:?}"));
             }
         }
         crate::options::EVERY.set(None);
