@@ -5554,6 +5554,23 @@ fn a_lesson_begins_at_once() {
     assert!(d.ui.is_open("message") && all(&d) == 0);
 }
 
+/// A lesson is "Tutorial 3 · Soldiers": on the way its number stands above it already, below it once more
+/// in full.
+#[test]
+fn the_way_says_the_number_once() {
+    let mut world = sample::learning();
+    let lessons = world.campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap();
+    for (i, m) in lessons.missions.iter_mut().enumerate() {
+        m.title = wusel_catalog::Text::Game(format!("Tutorial {} · Subject {}", i + 1, i + 1));
+    }
+    let mut d = desk(world);
+    d.menu.open_campaign(&mut d.ui, "s4:tutorial");
+    d.wait(0.5);
+    let all = d.texts();
+    assert!(all.iter().any(|t| t == "Subject 3") && !d.reads("Tutorial 3"), "{all:?}");
+    assert!(d.reads("Tutorial 1 · Subject 1"), "{all:?}");
+}
+
 /// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
 /// somewhere else on the next page, and can be found there.
 #[test]

@@ -243,12 +243,12 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
     let lines_in = |rows: usize| ((h / rows as f32 - STATION - LOWER - 8.0) / line).min(4.0) as usize;
     let fit = (1..=many).take_while(|rows| lines_in(*rows) >= 2).find(|rows| {
         let each = w / many.div_ceil(*rows) as f32;
-        each >= STATION + 8.0 && l.items.iter().all(|i| lines_of(&i.name, each - 6.0, letter).is_some_and(|n| n <= lines_in(*rows)))
+        each >= STATION + 8.0 && l.items.iter().all(|i| lines_of(topic(i), each - 6.0, letter).is_some_and(|n| n <= lines_in(*rows)))
     });
     let most = fit.map_or(2, lines_in);
     let named = fit.is_some();
     let each = many.div_ceil(fit.unwrap_or_else(|| many.div_ceil(((w / (STATION + 4.0)) as usize).max(3))));
-    let names = |i: &Item| lines_of(&i.name, w / each as f32 - 6.0, note_look.size * note_look.wide).unwrap_or(most).min(most);
+    let names = |i: &Item| lines_of(topic(i), w / each as f32 - 6.0, note_look.size * note_look.wide).unwrap_or(most).min(most);
     let under = if named { l.items.iter().map(names).max().unwrap_or(1) as f32 * line } else { 0.0 };
     let high = many.div_ceil(each) as f32 * (STATION + LOWER + under);
     let won = theme.look(Plate::Level).fill;
@@ -279,7 +279,7 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
         }
         kids.push(station);
         if named {
-            kids.push(note(&i.name).tone(if chosen { Tone::Accent } else { Tone::Ink }).lines(most as u16).centered());
+            kids.push(note(topic(i)).tone(if chosen { Tone::Accent } else { Tone::Ink }).lines(most as u16).centered());
         }
         if n % 2 == 0 {
             kids.push(gap());
@@ -294,6 +294,14 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
     };
     let all = l.items.iter().enumerate().map(make).collect();
     (grid(60.0, each, all).gap(0.0).trail().id(l.id), high)
+}
+
+/// The name of a station: without the count before it ("Tutorial 3 · …"), which stands above it.
+fn topic(i: &Item) -> &str {
+    match i.name.split_once(" · ") {
+        Some((count, about)) if !i.badge.is_empty() && count.split(' ').next_back() == Some(&*i.badge) => about,
+        _ => &i.name,
+    }
 }
 
 /// Which way to play: its name over the choices, all of them in sight and so wide together.
