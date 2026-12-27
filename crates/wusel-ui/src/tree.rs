@@ -1135,7 +1135,7 @@ impl Lay<'_> {
                     parts.extend((0..=n).map(|k| (from + w * k as f32).round()));
                 } else if let Some(ws) = if open { self.options_in(i, room) } else { None } {
                     let more = ((room - ws.iter().sum::<f32>()) / ws.len() as f32).max(0.0);
-                    let mut x = inner.x + self.choice_rim_left(i);
+                    let mut x = inner.x + self.m.px(self.th.look(Plate::Strip).pad_x);
                     for w in ws {
                         parts.push(x.round());
                         x += w + more;
@@ -1167,12 +1167,7 @@ impl Lay<'_> {
             self.t.items[i].edge = true;
             return Some((inner.x + strip, all / n as f32, n));
         }
-        (widest <= less / n as f32).then(|| (inner.x + self.choice_rim_left(i), less / n as f32, n))
-    }
-
-    pub fn choice_rim_left(&self, i: usize) -> f32 {
-        let tabs = matches!(self.t.items[i].node.kind, Kind::Choice { tabs: true, .. });
-        self.m.px(self.th.look(Plate::Strip).pad_x) + if tabs { hint_room(self.m) } else { 0.0 }
+        (widest <= less / n as f32).then(|| (inner.x + strip, less / n as f32, n))
     }
 
     fn place_column(&mut self, i: usize, inner: Rect) {
