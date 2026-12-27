@@ -14,7 +14,7 @@ use crate::facts::Facts;
 use crate::unpack::{self, ENDINGS, MAP_ENDINGS, Unpacked, has_ending};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -25,6 +25,7 @@ pub const ENTRY_FILE: &str = "entry.json";
 /// Beside the data of a free game: where it is from and where its source is.
 pub const SOURCE_FILE: &str = "SOURCE.txt";
 const WORK: &str = ".work";
+const LOCK: &str = "lock";
 /// The folders in [`Folders::maps`].
 pub const GAMES: [&str; 5] = ["s1", "s2", "s3", "s4", "wl"];
 /// What Settlers United puts beside a map.
@@ -33,8 +34,9 @@ pub(crate) const SIDECAR: &str = "meta.json";
 pub(crate) const LIST: &str = ".list";
 /// Parts of downloads that nobody goes on with are thrown away after this.
 const OLD_PART: Duration = Duration::from_secs(7 * 86_400);
-/// Work folders are only left behind if the game was killed. Another running
-/// game never needs one for so long.
+/// Work folders are left behind if the game was closed or killed meanwhile.
+/// Beside each lies a locked file, which says that somebody is at work there;
+/// where files cannot be locked: nobody needs a folder for so long.
 const OLD_WORK: Duration = Duration::from_secs(86_400);
 
 /// Reads a map file; `Err` says why it is none. [`crate::facts::read`], or
@@ -148,8 +150,16 @@ impl Folders {
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
             let path = work.join(format!("{}-{n}", std::process::id()));
+            if path.exists() {
+                continue;
+            }
+            let lock = path.with_extension(LOCK);
+            let held = File::create(&lock).ok().filter(|f| f.try_lock().is_ok());
+            if held.is_none() {
+                _ = fs::remove_file(&lock);
+            }
             match fs::create_dir(&path) {
-                Ok(()) => return Ok(Work(path)),
+                Ok(()) => return Ok(Work(path, held)),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(e.into()),
             }
@@ -164,7 +174,20 @@ impl Folders {
         };
         for root in [&self.maps, &self.data] {
             let work = root.join(WORK);
-            let folders = entries(&work).into_iter().filter(|p| !p.ends_with("parts") && older(p, OLD_WORK));
+            for lock in entries(&work).into_iter().filter(|p| p.extension().is_some_and(|e| e == LOCK)) {
+                // (it must be ours before the folder goes: then nobody is at work there)
+                let Some(held) = File::open(&lock).ok().filter(|f| f.try_lock().is_ok()) else { continue };
+                let folder = lock.with_extension("");
+                if folder.exists()
+                    && let Err(e) = fs::remove_dir_all(&folder)
+                {
+                    log::warn!("{}: {e}", folder.display());
+                    continue;
+                }
+                drop(held);
+                _ = fs::remove_file(&lock);
+            }
+            let folders = entries(&work).into_iter().filter(|p| !p.ends_with("parts") && !p.with_extension(LOCK).is_file() && older(p, OLD_WORK));
             let parts = entries(&work.join("parts")).into_iter().filter(|p| older(p, OLD_PART));
             for path in folders.chain(parts) {
                 let gone = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
@@ -228,7 +251,7 @@ impl Folders {
 }
 
 /// A folder in the making; whatever is still in it at the end is thrown away.
-pub struct Work(PathBuf);
+pub struct Work(PathBuf, Option<File>);
 
 impl Work {
     pub fn path(&self) -> &Path {
@@ -242,6 +265,9 @@ impl Drop for Work {
             && let Err(e) = fs::remove_dir_all(&self.0)
         {
             log::warn!("{}: {e}", self.0.display());
+        }
+        if self.1.take().is_some() {
+            _ = fs::remove_file(self.0.with_extension(LOCK));
         }
     }
 }

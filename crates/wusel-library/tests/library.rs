@@ -140,9 +140,13 @@ fn what_a_killed_game_left_behind() {
             std::fs::File::open(top).unwrap().set_modified(days(age)).unwrap();
         }
     };
+    // whose lock is free was closed at work, the other one is still at it
+    [("9-1/a.map", 0), ("9-1.lock", 0), ("9-2/a.map", 2), ("9-2.lock", 2)].iter().for_each(|(n, age)| left(n, *age));
+    let held = std::fs::File::open(folder.0.join("library/.work/9-2.lock")).unwrap();
+    held.try_lock().unwrap();
     [("7-1/a.map", 2), ("8-1/a.map", 0), ("parts/old.part", 8), ("parts/new.part", 3)].iter().for_each(|(n, age)| left(n, *age));
     let library = start(config(&folder, &list(&server, 1, vec![])));
-    assert_eq!(folder.files(), ["library/.work/8-1/a.map", "library/.work/parts/new.part"]);
+    assert_eq!(folder.files(), ["library/.work/8-1/a.map", "library/.work/9-2.lock", "library/.work/9-2/a.map", "library/.work/parts/new.part"]);
     assert!(library.installed().is_empty() && library.map_folders().is_empty(), "nothing of it counts as a map");
 }
 
