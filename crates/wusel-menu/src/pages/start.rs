@@ -3,9 +3,9 @@
 //! The start page.
 
 use super::named;
-use crate::{menu::Menu, out::Out, words::plain, world::*};
+use crate::{menu::{Menu, Over, Question, Then}, out::Out, words::plain, world::*};
 use wusel_match::setup::Device;
-use wusel_ui::{node::Sign, page::*, ui::{Event, Ui, What}};
+use wusel_ui::{node::Sign, page::*, ui::{Event, Place, Ui, What}};
 use wusel_input::action::Action;
 
 /// The sign of what somebody plays with.
@@ -123,6 +123,9 @@ impl Menu {
         if w.report.crashed {
             return Some(Item { help: self.t("report-crashed-help").into(), ..named(self.small("report", "report", Some(Sign::Flag)), &self.t("report-crashed")) });
         }
+        if w.moves {
+            return Some(self.small("moves", "moves", Some(Sign::Right)));
+        }
         if w.trying && !w.is_new() {
             return Some(Item { help: self.t("trying-help").into(), ..self.small("install-it", "trying", Some(Sign::House)) });
         }
@@ -193,6 +196,11 @@ impl Menu {
             "extra" => self.out(Out::Extra),
             "report" => self.out(Out::AskReport),
             "install-it" => self.out(Out::Install),
+            "moves" => {
+                let text = ["moves-text", "moves-new", "moves-stays"].map(|k| self.t(k)).join("\n\n");
+                let q = Question { text, ..self.question("moves", "", &["one-ok"]) };
+                self.over(ui, None, Place::Center, Over::Ask(q, Then::Nothing));
+            }
             "intro" => {
                 if let Some(g) = self.world.only {
                     self.out(Out::Intro(g));

@@ -191,5 +191,6 @@
  "Settlers III and IV: smooth pictures are on in Modern (setting \"Smooth pictures\"; Classic keeps the pixels)": "The Settlers III i IV: w zestawie „Nowoczesny” włączone są gładkie obrazy (ustawienie „Gładkie obrazy”; „Klasyczny” zachowuje piksele)",
  "Updates: the setting has moved to the expert options, and `--noupdate` starts the program without looking for one": "Aktualizacje: ustawienie jest teraz wśród opcji dla znawców, a `--noupdate` uruchamia program bez ich szukania",
  "The page of a match no longer says \"As last time\"": "Na stronie gry nie ma już napisu „Jak ostatnio”",
- "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Z `--debug` rozgrywka testowa to losowa mapa, na której wszystko jest już wybrane: zmień, co chcesz, i zacznij"
+ "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Z `--debug` rozgrywka testowa to losowa mapa, na której wszystko jest już wybrane: zmień, co chcesz, i zacznij",
+ "Android: the app from Warpzone's launcher says on its start page that it moves: from the next version on there is only one app, the one everybody has": "Android: aplikacja z launchera Warpzone mówi na stronie startowej, że się przenosi: od następnej wersji jest tylko jedna aplikacja, ta, którą mają wszyscy"
 }

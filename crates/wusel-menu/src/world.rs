@@ -151,6 +151,8 @@ pub struct World {
     pub credits: Vec<Credit>,
     /// The program runs without being installed, for a try.
     pub trying: bool,
+    /// This app gets no newer versions: another one takes its place.
+    pub moves: bool,
     pub update: Update,
     /// It came while the program was running, not when it was started.
     pub update_came: bool,

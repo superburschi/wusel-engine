@@ -576,6 +576,7 @@ impl Home {
             home: settings::get().original.and_then(|t| gather::game_of(&t)),
             keeping: beside::keeping(false),
             trying: crate::setup::is_trying(),
+            moves: platform::get().moves(),
             installing: crate::setup::wanted().then(crate::setup::state),
             own_copies: own::offered(),
             edition: wrapping::offered(),
@@ -801,8 +802,7 @@ impl Home {
         let now = if made.is_some() { Grounds::There } else { Grounds::Never };
         for (n, i) in (0u8..).zip(made.into_iter().flatten()) {
             let pic = Picture::Ground(n).id();
-            self.ui.lend(pic, i.w as f32, i.h as f32);
-            self.ui.land(pic, &i);
+            lands::hand_over(&mut self.ui, pic, &i);
             self.paint.set(&self.gpu.device, &self.gpu.queue, pic, i.w, i.h, &i.rgba);
         }
         self.menu.grounds(&mut self.ui, now);
@@ -1122,7 +1122,7 @@ impl Home {
                 Some(Picture::Symmetry(game, choice)) => self.symmetry_picture(pic, &game, &choice),
                 Some(Picture::Offer(id)) => self.offered_picture(pic, &id),
                 Some(Picture::Report) => self.report_picture(pic),
-                // (they are there before anybody can see them)
+                // (they are there before anybody can see them, and stay: see `lands::hand_over`)
                 Some(Picture::Ground(_)) => {}
                 Some(Picture::Land(_)) => {
                     if let Some(map) = &self.map {
