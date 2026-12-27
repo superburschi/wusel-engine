@@ -157,6 +157,18 @@ impl Game {
         self.sched.register(id, wait);
     }
 
+    /// Whoever works outside for the Dark Tribe stops where he is; the farmer in his farm stays in.
+    pub(crate) fn dark_lays_down(&mut self, id: Id) {
+        let works = self.entities.settler(id).is_some_and(|s| super::autonomous(s.stype));
+        if works && self.dark.workers.get(&id).is_some_and(|w| w.task != Task::Inside) {
+            let carrying = self.entities.settler_mut(id).map_or(0, |s| std::mem::take(&mut s.carrying));
+            if carrying != 0 {
+                self.drop_goods(self.entity_pos(id), carrying, 1);
+            }
+            self.dark_give_up(id, 1);
+        }
+    }
+
     /// One walk step for a Dark worker; Some(true) arrived, Some(false)
     /// walking (rescheduled), None failed.
     fn dark_walk(&mut self, id: Id, to: Pos, flags: u32, anim: &str) -> Option<bool> {

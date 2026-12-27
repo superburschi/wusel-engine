@@ -758,6 +758,9 @@
  "Settlers IV: the preset Modern has the modern side panel. Classic and Strict Vanilla keep the panel of the original, and one option switches between the two, also during a match.": "《工人物语 4》：“Modern”预设使用现代侧边面板。“Classic”和“Strict-Vanilla”保留原版面板；一个选项即可切换，对局中也可以。",
  "The Settlers IV on phones, in a room: the question whether to leave has room for all four answers": "《工人物语4》手机版：在房间中，询问是否离开的页面现在能放下全部四个选项",
  "Stone look: the small words below a tribe, such as whose rules it plays by, have room for their second line on a player's plate": "石质外观：种族下方的小字（例如按哪一代的规则进行游戏）在玩家的牌子上有足够空间显示第二行",
+ "Settlers III: Ctrl+F1, Ctrl+F2 and Ctrl+F3 choose the small, medium and large panel; with the original's keys it is F1 to F3 as before": "Settlers III：Ctrl+F1、Ctrl+F2 和 Ctrl+F3 选择小、中、大面板；使用原版按键时仍为 F1 至 F3",
+ "The Settlers IV: when a player has lost, their houses stop at once as in the original: carriers no longer bring goods there, and building sites let their people go": "《工人物语4》：玩家战败后，其房屋会像原版一样立即停工：搬运工不再送货，工地也会遣散人员",
+ "The Settlers IV: the new option \"Beaten towns stand still\" makes all people of a beaten player lay down their work, specialists and builders too. Only soldiers still go where they were sent. It is on in the preset Modern": "《工人物语4》：启用新选项“战败者的城镇停止运作”后，战败玩家的所有人员都会放下工作，包括专家和建筑工。只有士兵仍会走到指定地点。“现代”预设中默认开启",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

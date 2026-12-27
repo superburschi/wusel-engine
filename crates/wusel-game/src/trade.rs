@@ -1227,7 +1227,7 @@ impl Game {
             return;
         };
         let (owner, tribe, pos) = (e.owner, e.tribe, e.pos);
-        let Some(v) = self.entities.vehicle(id) else {
+        let Some(v) = self.entities.vehicle(id).filter(|_| !self.town_rests(owner)) else {
             return;
         };
         if !is_wheeler(v.vtype) || !crate::vehicle::is_armed(v.vtype) || !v.ready() || v.aboard != 0

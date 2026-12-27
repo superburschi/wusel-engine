@@ -211,6 +211,9 @@ impl Game {
             return;
         };
         let (owner, pos, uid) = (e.owner, e.pos, e.uid);
+        if self.town_rests(owner) {
+            return;
+        }
         let tick = self.tick;
         let sector = self.tiling().sector(&self.world, pos);
         let board = |g: &mut Game, s: Id| {
