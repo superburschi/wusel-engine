@@ -827,17 +827,26 @@ fn they_set_out_after_the_peace() {
     let from_barracks = [1u8, 2].map(|p| castles[usize::from(p) - 1].iter().filter_map(|c| of(p, 24).iter().map(|b| b.dist(*c)).min()).max());
     eprintln!("castles {castles:?}, so far from the next barracks: {from_barracks:?}");
     assert!(castles.iter().any(|c| !c.is_empty()) && castles.iter().all(|c| c.len() <= 2));
-    // (not one man alone while everybody else stands before it)
-    let inside = |(&id, t): (&u32, &wusel_game::military::Tower)| {
-        let castle = g.entities.building(id).is_some_and(|b| b.btype == 48);
-        (castle && t.occupied).then(|| t.slots.iter().filter(|s| **s != 0).count())
-    };
-    let garrisons: Vec<usize> = g.mil.towers.iter().filter_map(inside).collect();
-    eprintln!("so many in their castles: {garrisons:?}");
-    assert!(garrisons.iter().any(|n| *n > 3), "{garrisons:?}");
     let large = [1, 2].map(|p| of(p, 47));
     eprintln!("large towers {large:?}");
     assert!(large.iter().all(|t| t.len() <= 3));
+    // (then the castles stand, and it is not one man alone who is in them while everybody else waits before them)
+    let (mut empty, mut most) = (BTreeMap::new(), BTreeMap::new());
+    for half_minute in 1..=60 {
+        (0..30 * 14).for_each(|_| g.step(&[]));
+        for e in g.entities.iter().filter(|e| e.alive && matches!(&e.kind, Kind::Building(b) if b.btype == 48 && b.site.is_none())) {
+            let inside = g.mil.towers.get(&e.id).filter(|t| t.occupied).map_or(0, |t| t.slots.iter().filter(|s| **s != 0).count());
+            let (now, longest) = empty.entry(e.uid).or_insert((0, 0));
+            *now = if inside == 0 { *now + 1 } else { 0 };
+            *longest = (*now).max(*longest);
+            let most = most.entry(e.uid).or_insert((0, half_minute));
+            *most = (*most).max((inside, half_minute));
+        }
+    }
+    let empty: Vec<usize> = empty.values().map(|x| x.1).collect();
+    eprintln!("castles: (the most men in it, half minutes after the first attack) {:?}, so many half minutes empty {empty:?}", most.values());
+    assert!(!empty.is_empty() && empty.iter().all(|n| *n <= 4), "{empty:?}");
+    assert!(most.values().any(|m| m.0 > 3), "{most:?}");
 }
 
 /// The first half hour of two computer players: what they begin with, their levels, the most people
