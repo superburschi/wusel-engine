@@ -16,6 +16,8 @@ use wusel_haul::{Job, NO_KIND, Near, SITE_AGE, Share, Source, Town, Trip, site_n
 /// nobody reached it), until then it is left alone.
 pub(crate) type Waits = BTreeMap<(Id, u8), (u32, u32)>;
 
+/// What sites are built of, in the order of their costs.
+const MATERIAL: [u8; 3] = [good::BOARD, good::STONE, good::GOLDBAR];
 /// Whoever has not asked for so long does not wait any more (a pile asks every 31 ticks).
 const FORGOTTEN: u32 = 48;
 /// So long nobody is sent where there was no way.
@@ -63,6 +65,10 @@ impl Town for Pass<'_> {
         };
         let most = self.g.numbers().pile as u8;
         let Some(to) = to.filter(|&p| p != source && self.g.entities.pile(p).is_some_and(|p| p.has_space(most))) else { return false };
+        // (a site asks every 15 ticks and a pass comes every 16: now and then it is on the list twice)
+        if b != 0 && !self.g.lacks(b, job.good) {
+            return false;
+        }
         if b == 0 {
             // (a free slot is now reserved for the good)
             self.g.entities.pile_mut(to).expect("just found").good = job.good;
@@ -300,8 +306,11 @@ impl Game {
             let trades = p.role == PileRole::Trade;
             return Some(if trades { 4 } else { work_need(p.amount.into(), p.coming.into()) });
         };
-        let k = [good::BOARD, good::STONE, good::GOLDBAR].iter().position(|&x| x == g)?;
+        let k = MATERIAL.iter().position(|&x| x == g)?;
         let missing = self.missing(site);
+        if missing[k] == 0 {
+            return None;
+        }
         // (nothing is asked for before a digger has come: no other site is before this one)
         let mut need = site_need(missing.iter().sum(), if site.stage < 4 { 4 } else { 0 });
         // the player said: this one first
@@ -309,6 +318,13 @@ impl Game {
         // the builders take one kind after the other: not yet
         need = need * 16 / (16 + missing[..k].iter().sum::<u32>());
         Some(need.max(1))
+    }
+
+    /// Whether `b` can use one more piece of `g`. What a site has too much of is lost when the house
+    /// is ready; other houses take what there is room for.
+    fn lacks(&self, b: Id, g: u8) -> bool {
+        let Some(site) = self.entities.building(b).and_then(|x| x.site.as_ref()) else { return true };
+        MATERIAL.iter().position(|&x| x == g).is_some_and(|k| self.missing(site)[k] > 0)
     }
 
     /// Boards, stones and gold that a site still needs and that are not on their way.
