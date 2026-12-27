@@ -960,6 +960,45 @@ fn planted_trees_stand_apart() {
     assert!(gaps[0] >= 3, "{gaps:?}");
 }
 
+/// A site may be placed where a forester or a farmer wants to plant and has not come yet: then he
+/// plants nothing there.
+#[test]
+fn nobody_plants_on_a_building_site() {
+    for (hut, tree) in [("FORESTERHUT", true), ("GRAINFARM", false)] {
+        let Some(mut g) = game(ROMAN) else { return };
+        let hut = place(&mut g, 1, hut);
+        let mut tried = 0;
+        for _ in 0..12_000 {
+            g.step(&[]);
+            // somebody is on his way to a place that he has reserved
+            let aim = g.entities.iter().filter(|e| e.alive).find_map(|e| match &e.kind {
+                Kind::Settler(s) => match &s.activity {
+                    Activity::Job(r) if r.building == hut && r.reserved && r.walking => r.target,
+                    _ => None,
+                },
+                _ => None,
+            });
+            let Some(aim) = aim else { continue };
+            let small = bt("WOODCUTTERHUT");
+            let Some(at) = cells_near(aim, 3).find(|&c| g.check_build(1, small, c).is_some()) else { continue };
+            let Some(site) = g.place_site(1, small, at) else { continue };
+            if !g.is_built_on(aim) {
+                g.apply(1, &Command::Demolish { id: site });
+                continue;
+            }
+            tried += 1;
+            run(&mut g, 200);
+            let there = g.world.deco[g.world.idx(aim)];
+            let planted = if tree { wusel_game::nature::is_tree(there) } else { wusel_game::crops::is_crop(there) };
+            assert!(!planted, "{there} was planted at {aim:?} on the site at {at:?}");
+            if tried == 3 {
+                break;
+            }
+        }
+        assert!(tried > 0, "no site was placed where somebody wanted to plant");
+    }
+}
+
 /// A tree keeps the ground around it from being built on, a heap of stones blocks it: until it
 /// is gone. Then everything is free again.
 #[test]
