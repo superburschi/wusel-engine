@@ -244,7 +244,12 @@ pub fn stride(v: f32, from: f32, to: f32, step: f32) -> f32 {
 pub fn under(it: &Item, th: &Theme, m: &Measures, x: f32, y: f32) -> Part {
     match &it.node.kind {
         Kind::Choice { .. } if !it.parts.is_empty() => {
-            (0..it.parts.len() - 1).find(|n| option(it, th, m, *n).contains(x, y)).map_or(Part::Whole, Part::Option)
+            // (also on the rim above and below it: the whole would go on to the next one)
+            let at = |n: &usize| {
+                let o = option(it, th, m, *n);
+                x >= o.x && x < o.right()
+            };
+            (0..it.parts.len() - 1).find(at).map_or(Part::Whole, Part::Option)
         }
         Kind::Choice { .. } | Kind::Carousel { .. } => {
             let (l, r) = arrows(it, m);

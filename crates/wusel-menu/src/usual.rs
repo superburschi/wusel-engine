@@ -56,7 +56,7 @@ impl Skin for Usual {
             choice::KIND => return Some(choice::arrange(page, room)),
             "house" => return Some(house(page, room)),
             "saving" => return Some(saving(page, room)),
-            "help" | HELPING => return Some(helping(page, room)),
+            "help" | HELPING => return Some(helping(page, room, self.0.theme_of(&page.kind).unwrap_or(self.theme()))),
             _ => {}
         }
         // (much to read, and a bar: that is the same in every look that has not built it itself)
@@ -188,7 +188,11 @@ pub fn forgotten(page: &Page, all: &Node) -> Vec<&'static str> {
         match &p.body {
             // the list itself: it is shown as something of its own, such as a road
             // (a bar with its words is nothing to press, so it may have no name)
-            Body::Items(l) => there(l.id) || l.items.iter().all(|i| there(i.id) || i.progress.is_some() && seen.texts.contains(&i.name)),
+            // (what cannot be done now is there only to keep its place beside a list)
+            Body::Items(l) => {
+                let held = |i: &Item| i.locked && p.slot == "act" && i.rank != Rank::Main && i.help.is_empty() && page.is_steady();
+                there(l.id) || l.items.iter().all(|i| there(i.id) || held(i) || i.progress.is_some() && seen.texts.contains(&i.name))
+            }
             // (the maps stand beside their savegames, or here)
             Body::Pick(k) => there(k.id) || p.slot == "map" && there(MAP_LIST.into()),
             Body::Options(o) => o.iter().all(|e| matches!(e.value, Value::Head) || there(e.id)),
@@ -1326,17 +1330,27 @@ pub(crate) const HELPING: &str = "helping";
 
 /// All help as a window. The way to a report is the largest button and stands at the top right,
 /// whatever is shown below.
-fn helping(page: &Page, room: &Room) -> Node {
-    window(room, false, |room, low| all_help(page, room, low))
+fn helping(page: &Page, room: &Room, theme: &Theme) -> Node {
+    // (in the menu its frame is that of all other pages, where there is room for them as they are)
+    if &*page.kind == "help" && theme.same_frame && room.h >= 900.0 && !is_inside(page) && !fills(page, room, theme) {
+        let (x, y) = margin(page, room, theme);
+        let (w, h) = ((room.w - 2.0 * x).min(theme.page_width * room.fine), room.h - 2.0 * y);
+        let kids = all_help(page, &Room { w, h, ..*room }, theme, false);
+        let all = column(kids).gap(16.0).fill().plate(Plate::Panel).most(theme.page_width * room.fine, 0.0);
+        return column(vec![all]).align(Align::Center, Align::Start).fill().pad(x, y);
+    }
+    window(room, false, |room, low| all_help(page, room, theme, low))
 }
 
-fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
+fn all_help(page: &Page, room: &Room, theme: &Theme, low: bool) -> Vec<Node> {
     let (w, h) = (room.w, room.h);
     let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { &l.items[..] } else { &[] };
     let narrow = w < 1100.0;
     // (in a small window and on a phone every line counts: whoever has come knows what the page is, so
     // its sides stand there. What the keys are for has a line of its own if it has no room beside them)
-    let word = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 24.0 } else if c as u32 >= 0x400 { 13.0 } else { 11.0 }).sum::<f32>();
+    let word = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 24.0 } else if c as u32 >= 0x400 { 16.0 } else { 11.0 }).sum::<f32>();
+    // (inside the frame, which is much wider in some looks)
+    let inside = w - 2.0 * theme.look(Plate::Panel).pad_x;
     // (each with the edges of its button, and at both ends the signs for a controller)
     let names = |b: &Body| if let Body::Pick(k) = b { k.names.iter().map(|n| word(n) + 40.0).sum::<f32>() + 60.0 } else { 0.0 };
     let sides: Vec<&Body> = ["tabs", "device"].iter().filter_map(|s| page.part(s)).collect();
@@ -1344,7 +1358,11 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
     let others = items("report").iter().map(|i| (word(&i.name) * 1.2 + 90.0).max(if narrow { 0.0 } else { 300.0 })).sum::<f32>() + 70f32.max(room.finger) + 60.0;
     // (while somebody looks for something the page's name stands there)
     let tabs = sides.first().map_or(word(&page.title) * 2.0 + 20.0, |b| names(b)) + others;
-    let few = (low || &*page.kind == HELPING) && tabs <= w;
+    // (where the window is high the button for a report has large letters)
+    let large = |i: &Item| word(&i.name) * 0.25 + 30.0 + 2.0 * (theme.look(Plate::Main).pad_x - 20.0).max(0.0);
+    let larger = if low { 0.0 } else { items("report").iter().map(large).sum() };
+    let over = &*page.kind == HELPING;
+    let few = (low || over) && tabs + larger <= inside;
     let all = sides.iter().copied().map(names).sum::<f32>() + others;
     let beside = !few || all <= w;
     let taken = if beside && !sides.is_empty() { all } else { tabs };
@@ -1358,8 +1376,9 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
     }
     let mut picks: Vec<Node> = sides.iter().map(|b| skin::part(b, room)).collect();
     let search = page.part("search").map(|b| skin::part(b, room));
-    let mut kids = vec![match few || low || h < 800.0 {
-        // (as the savegames: a large name and the button beside it would take two lines)
+    let mut kids = vec![match over || low || h < 800.0 {
+        // (as the savegames: a large name and the button beside it would take two lines. Over a match the
+        // button for a report stays where it is while somebody looks for something)
         true => {
             let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
             let first = if few && !picks.is_empty() {
@@ -1381,7 +1400,7 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
     let long = ways.iter().map(|i| word(&i.name) + 100.0).sum::<f32>() + 340.0;
     let mut foot: Vec<Node> = ways.into_iter().map(|i| button(i, true)).collect();
     let mut below = None;
-    if few && long > w - 60.0 {
+    if few && long > inside.min(w - 60.0) {
         // (all of them below each other would leave no room for the list)
         kids.extend((!picks.is_empty()).then(|| row(picks.into_iter().chain([space().wide()]).collect())));
         below = search;
@@ -1409,7 +1428,7 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
         _ => space().fill(),
     });
     if !foot.is_empty() {
-        kids.push(if few && w >= 1500.0 { row(foot) } else if below.is_some() { turning(foot).late() } else { turning(foot) }.gap(12.0));
+        kids.push(if few && w >= 1500.0 { row(foot) } else if below.is_some() || !few { turning(foot).late() } else { turning(foot) }.gap(12.0));
     }
     kids.extend(below);
     kids

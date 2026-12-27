@@ -74,14 +74,15 @@ pub struct Menu {
 }
 
 /// All kinds of pages.
-pub const KINDS: [&str; 57] = [
+pub const KINDS: [&str; 58] = [
     "start", "extras", "games", "campaigns", "campaign", "briefing", "free", "match-rules", "starts", "repeat", "modes", "maps", "library", "generator", "map-key", "symmetry", "online", "ranked", "saves", "saving", "replays",
     "options", "topic", "first-day", "places", "cleanup", "preset", "presets", "numbers", "compare", "balance", "chains", "controls", "files", "people", "editor", "new-map", "honours", "credits",
     "news", "welcome", "loading", "result", "minds", "mind", "duel", "help", "plans", "my-starts", "sources", "own-copies", "edition", "setup", "players", "report", "book", "update",
+    "landscape",
 ];
 
 /// Nobody comes back to these.
-const PASSING: [&str; 4] = ["loading", "welcome", "setup", "update"];
+const PASSING: [&str; 5] = ["loading", "welcome", "setup", "update", "landscape"];
 
 /// The page below what stands beside a window of a match ([`Menu::open_house`]): nothing is on it.
 pub const BESIDE: &str = "beside";
@@ -506,6 +507,8 @@ impl Menu {
             "library" if !self.at.library.group.is_empty() => return self.open_group(ui, ""),
             "setup" => return self.out(Out::Quit),
             "update" => return self.play_old(),
+            // (as each map is made)
+            "landscape" => return self.take_ground(ui, 0),
             _ => {}
         }
         if self.page() == "free" && !self.at.leaving && self.world.together() && self.others() {
@@ -582,6 +585,7 @@ impl Menu {
             "start" => self.start(),
             "extras" => self.extras(),
             "games" => self.games_page(),
+            "landscape" => self.landscape(),
             "campaigns" => self.campaigns(),
             "campaign" => self.campaign(),
             "briefing" => self.briefing(),
@@ -1056,6 +1060,7 @@ impl Menu {
         match kind {
             "start" | "extras" => self.on_start(ui, e, name),
             "games" => self.on_games(ui, e, name),
+            "landscape" => self.on_landscape(ui, e, name),
             "campaigns" | "campaign" => self.on_campaigns(ui, e, name),
             "briefing" => self.on_briefing(ui, e, name),
             "free" | ALL_RULES => self.on_free(ui, e, name, seat),

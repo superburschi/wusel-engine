@@ -163,6 +163,8 @@ pub struct World {
     pub welcome: Vec<String>,
     /// That page is still to come, after the one about the games.
     pub first: bool,
+    /// Nobody has said yet which ground of Settlers IV they want to see: its menu asks once.
+    pub ground_is_open: bool,
     /// The system has not allowed us yet to see the files of the games.
     pub no_access: bool,
     pub keeping: Keeping,
@@ -1747,6 +1749,8 @@ pub enum Picture {
     Seen(usize),
     /// Of the report: what was on the screen when somebody asked for it.
     Report,
+    /// The same piece of land on each ground of Settlers IV, by the values of the option `ground_set`.
+    Ground(u8),
 }
 
 impl Picture {
@@ -1760,7 +1764,7 @@ impl Picture {
         use Picture::*;
         match self {
             Campaign(_) | Emblem(_) | Painting(..) | Mission(..) | Briefing(..) | Map(_) | MapLarge(_) | Repeated { .. } | Land(_) | Offer(_) | Generated(_) | Symmetry(..) => true,
-            Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Sign(..) | Picture::Report => true,
+            Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Sign(..) | Picture::Report | Ground(_) => true,
             Subject(_, _, kind, _) | Dressed(_, _, kind, ..) => matches!(kind, self::Subject::Building | self::Subject::Unit | self::Subject::Good),
             Honour(_) => false,
         }
@@ -1771,6 +1775,7 @@ impl Picture {
         match self {
             Picture::Tribe(t) => Some(tag(t.home().game)),
             Picture::Subject(game, ..) | Picture::Dressed(game, ..) | Picture::Game(game) => Some(game),
+            Picture::Ground(_) => Some("s4"),
             _ => None,
         }
     }

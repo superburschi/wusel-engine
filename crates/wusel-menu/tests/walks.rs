@@ -2893,6 +2893,35 @@ fn an_option_brings_its_own_numbers() {
     assert_eq!(health(&mut d, own), (false, 130.0));
 }
 
+/// The page of those who play here, opened with the only controller, with games and without any: it
+/// can be used and left with that controller at once.
+#[test]
+fn the_page_of_players_obeys_who_opened_it() {
+    for world in [sample::empty(), sample::full()] {
+        let mut w = world;
+        w.people.clear();
+        let mut d = Desk::new("paper", "en", screens()[1].1, w);
+        d.plug_pad(1);
+        d.wait(0.2);
+        d.show("start");
+        d.push(1, B::Down);
+        d.show("people");
+        assert_eq!(d.asked(|o| *o == Out::Joining(true)), 1);
+        let mut out = Vec::new();
+        d.input.seats.invite(&d.input.devices, &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        d.wait(0.2);
+        d.push(1, B::Down);
+        d.hold(1, B::West, 1.0);
+        d.wait(0.5);
+        assert_ne!(d.menu.page(), "people", "on to the match");
+        d.show("people");
+        d.push(1, B::East);
+        d.wait(0.5);
+        assert_ne!(d.menu.page(), "people", "back");
+    }
+}
+
 #[test]
 fn four_at_one_screen() {
     let mut w = sample::full();
@@ -3348,6 +3377,56 @@ fn the_first_choice_leads_into_the_menu_of_the_game() {
     d.wait(0.5);
     d.click("look:s1");
     assert_eq!((d.menu.page(), d.menu.world.first), ("files", true));
+}
+
+/// Whoever comes to the menu of Settlers IV and has never said which of its grounds they want to see
+/// is asked, once and with one press; whoever goes back sees each map as it was made.
+#[test]
+fn which_landscape_is_asked_once() {
+    let ways = OptKind::Choice(["map", "first", "new-world", "snow"].map(|w| Named::key(w, w)).into());
+    let world = |open: bool| {
+        let mut w = sample::full();
+        let any = w.options[0].clone();
+        w.options.push(Opt { key: "ground_set".into(), kind: ways.clone(), presets: None, value: 0, rule: false, off: None, ..any });
+        (w.ground_is_open, w.preset) = (open, 2);
+        w
+    };
+    let came = |w: World, game: &str| {
+        let mut d = desk(w);
+        d.show("games");
+        d.click(&format!("look:{game}"));
+        d.wait(0.5);
+        d
+    };
+    let set = |n: i32| move |o: &Out| *o == Out::Set { key: "ground_set".into(), value: n };
+    for n in 0..4 {
+        let mut d = came(world(true), "s4");
+        assert_eq!(d.menu.page(), "landscape");
+        assert!(d.reads("Which landscape?") && d.reads("at any time") && d.menu.shown().back.is_none());
+        d.click(&format!("ground:{n}"));
+        d.wait(0.5);
+        assert_eq!((d.menu.page(), d.menu.world.ground_is_open, d.asked(set(n))), ("start", false, 1));
+        // nothing leads back to it, and nobody is asked again
+        d.show("games");
+        d.click("look:s4");
+        assert_eq!(d.menu.page(), "start");
+    }
+    // the way back is an answer, too, and with a controller or the keyboard the first is one press away
+    let mut d = came(world(true), "s4");
+    d.key(Key::Escape);
+    d.wait(0.5);
+    assert_eq!((d.menu.page(), d.asked(set(0))), ("start", 1));
+    let mut d = came(world(true), "s4");
+    d.key(Key::Enter);
+    d.wait(0.5);
+    assert_eq!((d.menu.page(), d.asked(set(0))), ("start", 1));
+    // somebody who has chosen, another game, and everything as it was: no question
+    assert_eq!(came(world(false), "s4").menu.page(), "start");
+    assert_eq!(came(world(true), "s3").menu.page(), "start");
+    assert_eq!(came(World { preset: 0, ..world(true) }, "s4").menu.page(), "start");
+    // (nor over a match, nor where there is only one ground)
+    assert_eq!(came(World { over: Some(GameId::S4), ..world(true) }, "s4").menu.page(), "start");
+    assert_eq!(came(World { ground_is_open: true, ..sample::full() }, "s4").menu.page(), "start");
 }
 
 /// The menu of an original game is chosen among those that are here; the others lead to their
@@ -6018,7 +6097,10 @@ fn what_did_not_work_goes_into_a_report() {
     assert_eq!(d.asked(|o| *o == Out::AskReport), 1);
     d.show("report");
     d.wait(0.3);
-    assert!(d.reads("the disk is full"), "{:?}", d.texts());
+    // (what is written in a field of many lines is not among the texts of a page)
+    d.click("report-send");
+    let sent = reports(&d);
+    assert!(sent.len() == 1 && sent[0].1.contains("the disk is full"), "{sent:?}");
 }
 
 // ---- the map several times ----
@@ -6571,6 +6653,7 @@ fn the_page_of_players() {
     assert_eq!(did(&d, 0, "debug"), 1);
     // a match with others, and not started with it
     d.menu.world.no_debug = true;
+    d.menu.refresh(&mut d.ui);
     d.wait(0.5);
     assert_eq!(d.at("debug"), None);
 }

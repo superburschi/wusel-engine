@@ -285,6 +285,7 @@ fn shared_or_personal() {
         "drag_hides_pointer",
         "map_middle",
         "side_columns",
+        "modern_panel",
         "message_kinds",
         // (the levels were chosen before the match for everybody to see)
         "players_page",
@@ -310,12 +311,12 @@ fn shared_or_personal() {
 
 /// Keys, words and values of the released versions. Never change or remove a key or a word here;
 /// what is new comes at the end. A switch that is a value of a choice now is named with that value,
-/// and its own key never comes back. (What a built-in preset holds may change on purpose: files and
+/// and its own key never comes back. (`hd_ground` was a choice, too: `grounds_of_older_presets`. What a built-in preset holds may change on purpose: files and
 /// codes of presets carry all their values.)
 #[test]
 fn nothing_released_changes() {
-    let released = "resizable_window 0 1 1|fullscreen_key 1 1 1|hd_graphics 0 2 2 off small full|hd_ground 0 0 1 off map lava snow\
-        |touch_buttons 0 1 1|replays 0 0 1|repeat_build 0 1 1 off shift always|map_search 0 1 1|transport_order 0 2 1 original balanced plus\
+    let released = "resizable_window 0 1 1|fullscreen_key 1 1 1|hd_graphics 0 2 2 off small full|hd_ground 0 0 1\
+        |ground_set 0 0 0 map first new-world snow|touch_buttons 0 1 1|replays 0 0 1|repeat_build 0 1 1 off shift always|map_search 0 1 1|transport_order 0 2 1 original balanced plus\
         |settler_limit 0 3 3 original double quadruple none|big_selection 0 1 1|game_speed 0 1 1|split_screen 0 0 0|shared_tribes 0 0 1\
         |coop_campaign 0 0 1|frame_log 0 1 1 off auto on|hd_memory 0 0 0 auto 128 256 512 1024|debug_build_key 0 0 0";
     for line in released.split('|') {

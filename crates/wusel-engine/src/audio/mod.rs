@@ -1006,14 +1006,21 @@ impl Audio {
     }
 }
 
-impl Drop for Audio {
-    fn drop(&mut self) {
+impl Audio {
+    /// Silent from now on.
+    pub fn close(&mut self) {
         // stop sending, then close the device: the mixer (and with it the
         // stream receivers) is dropped, so decoder threads end on their own
         self.sink.send(Cmd::StopStreams);
         self.sink.send(Cmd::StopAllFx);
         self.sink.tx = None;
         self.output = None;
+    }
+}
+
+impl Drop for Audio {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 

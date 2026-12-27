@@ -316,9 +316,6 @@ fn lines(l: &Items, wide: f32, room: &Room) -> Node {
     if l.items.is_empty() {
         return asleep();
     }
-    // (in a small square window there is no line to spare for the names of the columns)
-    let bare = (room.w < 1320.0 && room.h < 1000.0).then(|| l.bare());
-    let l = bare.as_ref().unwrap_or(l);
     let (items, chosen, look, columns) = (l.items.clone(), l.chosen, Look::of(l, wide, room), l.columns(wide).to_vec());
     let mut n = rows(l.id, items.len(), look.high, move |i| line(&items[i], chosen == Some(i), look, &columns)).gap(4.0);
     named(&mut n, l);

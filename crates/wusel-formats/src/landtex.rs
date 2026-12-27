@@ -58,6 +58,57 @@ impl LandTextures {
     }
 }
 
+/// The sets of ground: of most maps, with snow on the mountains, and of "The New World" (the second
+/// mission CD and the one after it), with lava.
+pub const FIRST_SET: u32 = 2;
+pub const NEW_WORLD: u32 = 41;
+
+/// The seamless pages of bare rock and of what lies on top of it, and the one with the borders
+/// between them.
+const ROCK: usize = 8;
+const TOPS: usize = 17;
+const ON_ROCK: usize = 16;
+
+impl LandTextures {
+    /// The ground of "The New World" with snow in the place of the lava, put together from both sets:
+    /// the snow is that of the first one, and the rock between it gets the colours of the other's.
+    pub fn new_world_with_snow(gfx_dir: &Path, high: bool) -> Result<Self> {
+        let mut new = Self::open(gfx_dir, NEW_WORLD, high)?;
+        let old = Self::open(gfx_dir, FIRST_SET, high)?;
+        new.take_snow(&old);
+        Ok(new)
+    }
+
+    /// The same for whoever has read both: this is the new world's, and `from` the first set.
+    pub fn take_snow(&mut self, from: &Self) {
+        let (there, here) = (spread(&from.pages[ROCK]), spread(&self.pages[ROCK]));
+        self.pages[TOPS] = from.pages[TOPS].clone();
+        let mut page = from.pages[ON_ROCK].clone();
+        for p in page.chunks_exact_mut(4) {
+            let [r, g, b] = [0, 1, 2].map(|c| f32::from(p[c]));
+            // snow is bluish and bright, the rock of that set brown
+            let bright = (3.0 * r + 6.0 * g + b) / 10.0;
+            let snow = ((b - r + 15.0) / 30.0).clamp(0.0, 1.0) * ((bright - 50.0) / 50.0).clamp(0.0, 1.0);
+            for (c, was) in [r, g, b].into_iter().enumerate() {
+                let rock = here[c].0 + (was - there[c].0) * here[c].1 / there[c].1.max(1.0);
+                p[c] = (rock * (1.0 - snow) + was * snow).clamp(0.0, 255.0) as u8;
+            }
+        }
+        self.pages[ON_ROCK] = page;
+    }
+}
+
+/// Of red, green and blue of a page: how much there is on average, and how far it goes from that.
+fn spread(page: &[u8]) -> [(f32, f32); 3] {
+    let n = (page.len() / 4).max(1) as f64;
+    [0, 1, 2].map(|c| {
+        let all = || page.iter().skip(c).step_by(4).map(|&v| f64::from(v));
+        let mean = all().sum::<f64>() / n;
+        let far = all().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
+        (mean as f32, far.sqrt() as f32)
+    })
+}
+
 /// Page with a seamless 8×8-vertex tile for a ground type, if any.
 pub fn big_tile_page(t: u8) -> Option<u8> {
     Some(match t {
@@ -209,4 +260,35 @@ pub fn transition(pair: u8, single: u8) -> Option<Transition> {
             cell_y: e.4,
             alt_row: e.5,
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two pixels a page: a darker and a lighter one.
+    fn set(rock: [[u8; 4]; 2], other: u8) -> LandTextures {
+        let mut pages = vec![vec![other; 8]; PAGES];
+        pages[ROCK] = rock.concat();
+        LandTextures { size: 1, pages }
+    }
+
+    #[test]
+    fn snow_lies_on_the_rock_of_the_new_world() {
+        let brown = [[80, 70, 40, 255], [160, 150, 100, 255]];
+        let green = [[70, 80, 60, 255], [150, 170, 130, 255]];
+        let mut old = set(brown, 1);
+        let snow = [200, 220, 250, 255];
+        old.pages[TOPS] = snow.repeat(2);
+        old.pages[ON_ROCK] = [snow, brown[0]].concat();
+        let mut new = set(green, 2);
+        new.take_snow(&old);
+        assert_eq!(new.pages[TOPS], old.pages[TOPS]);
+        assert_eq!(new.pages[ON_ROCK][..4], snow, "snow stays as it is");
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
+        assert!(new.pages[ON_ROCK][4..].iter().zip(green[0]).all(|(a, b)| near(*a, b)), "{:?}", &new.pages[ON_ROCK]);
+        // everything else is the new world's
+        assert_eq!(new.pages[ROCK], green.concat());
+        assert!((0..PAGES).filter(|n| ![ROCK, TOPS, ON_ROCK].contains(n)).all(|n| new.pages[n] == [2; 8]));
+    }
 }
