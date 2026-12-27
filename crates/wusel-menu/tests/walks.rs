@@ -523,7 +523,7 @@ fn a_building_order_beside_the_level() {
     let is = |d: &Desk| now(d).computer.map(|c| (c.ai, c.level)).unwrap();
     level(&mut d, 3);
     assert_eq!(is(&d), (ai::S4_OWN.into(), 3));
-    let page = d.menu.shown();
+    let page = d.menu.on_top().expect("a sheet");
     let Some(Body::Pick(pick)) = page.part("build") else { panic!("nothing to choose") };
     assert_eq!((pick.names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), pick.at), (["Original", "Modern", "Romans test", "Vikings test"].map(String::from).to_vec(), 1));
     order(&mut d, 2);

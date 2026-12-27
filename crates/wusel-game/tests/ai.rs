@@ -632,7 +632,8 @@ fn it_builds_only_what_the_plan_says() {
         let mut all: Vec<u16> = g.entities.iter().filter(|e| e.alive && e.owner == 1).filter_map(|e| if let Kind::Building(b) = &e.kind { Some(b.btype) } else { None }).collect();
         all.sort_unstable();
         all.dedup();
-        all.retain(|t| !matches!(t, 40..=42 | 46 | 47));
+        // (houses and towers; a mine for stones when the rocks are used up)
+        all.retain(|t| !matches!(t, 14 | 40..=42 | 46 | 47));
         all
     };
     let before = kinds(&g);

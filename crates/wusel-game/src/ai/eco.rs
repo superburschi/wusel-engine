@@ -653,6 +653,8 @@ const MINE_NEAR: i32 = 40;
 
 /// Tools of a kind for buildings that a plan wants and that have no place yet.
 const TOOLS_AHEAD: usize = 3;
+/// Of each tool of a trade so many lie ready then.
+const TOOLS_AT_HAND: u32 = 2;
 /// Sites for which it wants builders and diggers, two and one and a half for each.
 const MOST_MANNED: usize = 25;
 /// More of them only with so many carriers above those the town needs.
@@ -1592,7 +1594,15 @@ impl EcoAi {
         }
         // (all tools are made in turn: as long as a mine waits for its pickaxe nobody else gets one
         // he can do without)
-        let mine_waits = pa.sturdy(g) && tool_need[2] > census.stock(gd::PICKAXE);
+        let mut mine_waits = pa.sturdy(g) && tool_need[2] > census.stock(gd::PICKAXE);
+        // (and nobody else at all while what the plan wants waits for its own; if nothing does, some are made ahead)
+        if pa.follows_a_plan() {
+            let of_a_trade = |k: &usize| ![good::HAMMER, good::SHOVEL, good::BOW].contains(&tools[*k]);
+            mine_waits = (0..tools.len()).filter(of_a_trade).any(|k| tool_need[k] > census.stock(tools[k]));
+            if !mine_waits {
+                (0..tools.len()).filter(of_a_trade).for_each(|k| tool_need[k] = tool_need[k].max(TOOLS_AT_HAND));
+            }
+        }
         let toolsmith_working = census.built(b::TOOLSMITH) > 0;
         let toolsmith_known = self.count_all(pa, b::TOOLSMITH) > 0;
         let iron_smelter = self.count_all(pa, b::SMELTIRON) > 0;

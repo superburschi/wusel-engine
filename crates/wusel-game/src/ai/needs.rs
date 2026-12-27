@@ -64,6 +64,8 @@ fn of_a_vein(btype: u16, ore: impl Iterator<Item = i32>) -> i32 {
 const FINDS_LITTLE: i32 = 25;
 /// And with fewer than so many it is given up.
 const ALMOST_NOTHING: i32 = 10;
+/// So many carriers without work are enough while there is a plan.
+const FREE_WITH_A_PLAN: usize = 50;
 /// Cells around a mine where its people dig, and how far away the last of them is.
 const DUG: usize = 64;
 const REACHES: i32 = 4;
@@ -233,7 +235,7 @@ impl EcoAi {
     /// So many people it lacks: for its town, for the weapons there are, and to have some to spare.
     pub(super) fn people_short(g: &Game, player: u8, pa: &PlayerAi) -> usize {
         let weapons = (pa.census.stock(good::SWORD) + pa.census.stock(good::BOW)).min(50) as usize;
-        let spare = weapons + pa.skill_if_sturdy(g).spare as usize;
+        let spare = weapons + Self::spare_people(g, pa);
         // (a house takes ten minutes, and its town goes on growing until then)
         let many = spare * 3 / 2;
         let idle = Self::idle(g, player, pa, many);
@@ -257,11 +259,18 @@ impl EcoAi {
         Self::idle(g, player, pa, IDLE) < IDLE
     }
 
+    /// So many without work it wants to have. (While a plan is followed the buildings in it come first: no more than
+    /// good players keep.)
+    fn spare_people(g: &Game, pa: &PlayerAi) -> usize {
+        let usual = pa.skill_if_sturdy(g).spare as usize;
+        if pa.follows_a_plan() { usual.min(FREE_WITH_A_PLAN) } else { usual }
+    }
+
     /// It could do with another house: soon nobody will be left for the weapons there are. (What a
     /// house takes is worth more elsewhere as long as many carriers have nothing to do.)
     pub(super) fn wants_people(g: &Game, player: u8, pa: &PlayerAi) -> bool {
         let weapons = (pa.census.stock(good::SWORD) + pa.census.stock(good::BOW)).min(50) as usize;
-        let enough = weapons + pa.skill_if_sturdy(g).spare as usize;
+        let enough = weapons + Self::spare_people(g, pa);
         Self::idle(g, player, pa, enough) < enough
     }
 

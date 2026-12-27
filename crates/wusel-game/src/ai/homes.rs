@@ -39,7 +39,8 @@ impl EcoAi {
             return;
         }
         let c = &pa.census;
-        let big = c.count(b::SAWMILL) >= 2 && c.count(b::STONECUTTER) + c.count(b::STONEMINE) >= 2 || c.count(b::RES_MEDIUM) > 2 || c.count(b::RES_BIG) > 0;
+        // (a plan says what boards and stones go into while they are few)
+        let big = !pa.follows_a_plan() && c.count(b::SAWMILL) >= 2 && c.count(b::STONECUTTER) + c.count(b::STONEMINE) >= 2 || c.count(b::RES_MEDIUM) > 2 || c.count(b::RES_BIG) > 0;
         // (where there is no room for a big one a small one may still stand)
         let fits = |t: &u16| (big || *t != b::RES_BIG) && !self.no_place.iter().any(|n| n.0 == *t);
         let Some(btype) = HOMES.into_iter().rev().find(fits) else { return };
