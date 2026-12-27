@@ -155,6 +155,8 @@ assets = { linux = "wusel-engine-*-linux-x86_64.tar.gz", deck = "wusel-engine-*-
 exec = { linux = "*/wusel-engine", deck = "*/wusel-engine", windows = "*/wusel-engine.exe", macos = "Wusel Engine.app/Contents/MacOS/wusel-engine", android = "io.github.wusel_engine" }
 join = ["--warpzone-join", "{room}"]
 host = ["--warpzone-host"]
+# (the app that was only for the launcher; whoever still has it is told so)
+android_earlier = ["gg.warpzone.wusel_engine"]
 
 [rooms]
 max_players = 64
