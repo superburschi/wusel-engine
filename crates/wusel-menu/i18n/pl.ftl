@@ -1656,6 +1656,7 @@ page-help-keys = Sterowanie
 page-help-set-keys = Zmień sterowanie
 page-help-set-options = Wszystkie opcje
 page-help-goal = Cel tej rozgrywki
+page-help-about = O co chodzi
 page-help-changed = Zmienione liczby
 page-help-now = W tej rozgrywce
 page-help-original = w oryginale { $value }
