@@ -1995,8 +1995,12 @@ fn workshops_say_why_they_stand_still() {
         let i = g.world.idx(at.offset(e.dx as i32, e.dy as i32));
         g.world.resource[i] = 0;
     }
-    let t = run_until(&mut g, 4000, |g| g.why_idle(mine) == Some(Idle::Empty));
-    assert!(t.is_some(), "{:?} {}", g.why_idle(mine), describe(&g, mine));
+    // (looked at every tick: with bread left he digs in vain and says so only between two rounds)
+    let empty = (0..4000).any(|_| {
+        run(&mut g, 1);
+        g.why_idle(mine) == Some(Idle::Empty)
+    });
+    assert!(empty, "{:?} {}", g.why_idle(mine), describe(&g, mine));
 
     let Some(mut g) = game("Map/Campaign/roman01.map") else { return };
     let [cutter, smith] = ["WOODCUTTERHUT", "TOOLSMITH"].map(|name| place(&mut g, 1, name));
