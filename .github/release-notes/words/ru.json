@@ -783,6 +783,7 @@
  "Behind the menu of one game there is always a match of that game alone, with its own peoples, pictures and ground, whatever peoples and looks are chosen for matches.": "За меню каждой игры всегда видна партия только этой игры, с её собственными народами, графикой и землёй, какие бы народы и какой бы вид ни были выбраны для партий.",
  "From a match back to the menu there is one short fade instead of a wait, and the match behind the menu is at once the one that was there before.": "Из партии в меню теперь ведёт короткий плавный переход вместо ожидания, а за меню сразу видна та же партия, что была там раньше.",
  "A click on the rim of a tab, or of one of several choices beside each other, chooses that one and no longer the next one after the current one": "Щелчок по краю вкладки или одного из вариантов, стоящих рядом, выбирает именно его, а не следующий после текущего",
+ "Stone look: the small words below a tribe, such as whose rules it plays by, have room for their second line on a player's plate": "Каменный облик: мелким словам под народом, например о том, по чьим правилам он играет, хватает места для второй строки на табличке игрока",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Небольшие исправления и улучшения внутри движка, в этот раз ничего нового не видно.",
  "Small fixes and improvements.": "Небольшие исправления и улучшения.",
  "0.4.357": [

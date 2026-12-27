@@ -1553,8 +1553,8 @@ impl<'a> Painter<'a> {
             {
                 let k = (m.hint / w).min(1.0);
                 let x = match (n, it.edge) {
-                    (0, false) => body.x - m.px(10.0) - w * k,
-                    (_, false) => body.right() + m.px(10.0),
+                    // (both behind the tabs, one after the other)
+                    (_, false) => body.right() + m.px(10.0) + if *tabs { n as f32 * crate::tree::hint_room(m) } else { 0.0 },
                     (0, _) => body.x + m.px(8.0),
                     _ => body.right() - m.px(8.0) - w * k,
                 };
