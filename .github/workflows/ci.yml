@@ -70,6 +70,9 @@ jobs:
       # what the next release says in English only, a hint
       - if: ${{ !cancelled() }}
         run: .github/scripts/release-notes.sh --missing
+      # the order of its notes: every beginning in first.txt means a line
+      - if: ${{ !cancelled() }}
+        run: .github/scripts/test-release-notes.sh && .github/scripts/release-notes.sh --first
       # the examples in the documentation (without optimization: they only have to compile and be right)
       - if: ${{ !cancelled() }}
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev

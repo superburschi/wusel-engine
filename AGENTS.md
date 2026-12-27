@@ -807,6 +807,14 @@ without its dash, and beside it the same in that language, with the words the me
 only; every branch and release says it as a hint. A line whose text changes needs its
 translation anew, because it is found by that text.
 
+The notes begin with what was committed last. Whoever makes a release can write
+the beginnings of the most important lines into `.github/release-notes/first.txt`,
+one below the other, in English (empty lines and those with a `#` in front are remarks): what they
+name comes first and in this order, on GitHub, in the game and on the players' site, everything else after it as
+always. The game's pages keep this order within each game's part. `release-notes.sh --first` says which
+beginning no line has; every branch asks for it, while a release leaves such a beginning out. The file can
+stay after the release: lines of older releases are no mistake.
+
 ### A release that is ready before its tests are
 
 The packages of all platforms take about 20 minutes to build. So push a commit that is to go out
