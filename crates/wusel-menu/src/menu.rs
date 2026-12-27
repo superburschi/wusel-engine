@@ -31,6 +31,7 @@ use wusel_ui::{
 /// for e in ui.run(input, now) {
 ///     menu.event(ui, &e);
 /// }
+/// menu.follow_hand(ui);
 /// for o in menu.take() {
 ///     // start a match, load a game, open a web page …
 /// }
@@ -949,15 +950,19 @@ impl Menu {
         }
     }
 
+    /// Somebody put the controller down and took the keys, or the other way round: the help names
+    /// keys only for whoever has them. Once a frame, after the events: this change alone is none.
+    pub fn follow_hand(&mut self, ui: &mut Ui) {
+        if self.with_pad != ui.shows_pad() && self.page() == "help" {
+            self.show(ui);
+        }
+    }
+
     // ---- events ----
 
     /// What somebody did. Give it everything `Ui::run` returns.
     pub fn event(&mut self, ui: &mut Ui, e: &Event) {
         self.touch(&e.what);
-        // (a key is named there only for whoever has keys)
-        if self.with_pad != ui.shows_pad() && self.page() == "help" {
-            self.show(ui);
-        }
         if let What::Seat(s) = e.what {
             self.seated(e.seat, Seated::from(s));
             return self.refresh(ui);
