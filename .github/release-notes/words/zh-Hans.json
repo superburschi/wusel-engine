@@ -1,4 +1,5 @@
 {
+ "Android: on a busy or slow phone, the title of the start no longer stays on the screen although the menu is already open": "Android：在繁忙或较慢的手机上，菜单已经打开时，启动标题画面不会再停留在屏幕上",
  "Android: a copy you installed yourself, for example from GitHub, looks for its updates itself, also when Warpzone's launcher starts it. The launcher brings the updates only of what it has installed": "Android：自己安装的副本（例如来自 GitHub）会自行查找更新，即使由 Warpzone 启动器启动也是如此。启动器只为它自己安装的内容提供更新",
  "With a controller, the page of the players at this screen can be used and left at once: before, it answered to nothing but A": "使用手柄时，本屏幕玩家页面可以立即操作和离开：之前它只对 A 键有反应",
  "In the menus, left and right stop at the first and the last value of an option instead of beginning again at the other end": "在菜单中，向左和向右会停在选项的第一个和最后一个值，不再从另一端重新开始",
