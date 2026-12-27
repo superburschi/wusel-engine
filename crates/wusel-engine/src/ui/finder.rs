@@ -24,6 +24,9 @@ const VEHICLES: u16 = 1000;
 const FIRST: [f32; 2] = [13.0, 219.0];
 const STEP: [f32; 2] = [60.0, 37.0];
 const PICTURE: [f32; 2] = [35.0, 34.0];
+/// With fewer pages it is the page of all trades: all six beside each other below them.
+const FIRST_OF_ROW: [f32; 2] = [18.0, 302.0];
+const STEP_IN_ROW: f32 = 61.0;
 const ALL: [u16; 6] = [
     settler::DONKEY,
     VEHICLES + vt::CART as u16,
@@ -94,12 +97,22 @@ impl Ui {
         g.entities.get(next).map(|e| e.pos)
     }
 
+    /// The page "find a settler" has donkeys and vehicles, too.
+    pub(super) fn finds_vehicles(&self) -> bool {
+        on() && !self.dark
+    }
+
     /// Donkeys and vehicles on the page "find a settler", with how many there are.
     pub(super) fn fill_find(&mut self, g: &Game) {
-        if !self.is_open(FIND) || self.dark || !on() {
+        if !self.is_open(FIND) || !self.finds_vehicles() {
             return;
         }
-        let Some([x, y]) = self.container(FIND).map(|c| [f32::from(c.x), f32::from(c.y)]) else { return };
+        let (page, first, step, beside) = if self.is_modern() {
+            (super::modern::PEOPLE, FIRST_OF_ROW, [STEP_IN_ROW, STEP[1]], ALL.len())
+        } else {
+            (FIND, FIRST, STEP, 3)
+        };
+        let Some([x, y]) = self.container(page).map(|c| [f32::from(c.x), f32::from(c.y)]) else { return };
         let mut there = [0u32; ALL.len()];
         for e in g.entities.iter().filter(|e| e.alive && e.owner == self.player) {
             if let Some(i) = ALL.iter().position(|what| is(e, *what)) {
@@ -107,7 +120,7 @@ impl Ui {
             }
         }
         for (i, (what, n)) in ALL.into_iter().zip(there).enumerate() {
-            let at = [x + FIRST[0] + (i % 3) as f32 * STEP[0], y + FIRST[1] + (i / 3) as f32 * STEP[1]];
+            let at = [x + first[0] + (i % beside) as f32 * step[0], y + first[1] + (i / beside) as f32 * step[1]];
             let who = what.checked_sub(VEHICLES).map_or(Member::Settler(what), |v| Member::Vehicle(v as u8));
             let name = match who {
                 Member::Vehicle(v) => self.vehicle_name(self.tribe, v),

@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use wusel_formats::guidat::{Container, Control};
 use wusel_game::game::Game;
 
-const PEOPLE: usize = 31;
+pub(super) const PEOPLE: usize = 31;
 const FIND: usize = 29;
 const BASIC: usize = 32;
 const SPECIALISTS: usize = 30;
@@ -194,6 +194,21 @@ fn wanted() -> bool {
 
 fn rect(k: &Control) -> [u16; 4] {
     [k.x, k.y, k.width, k.height]
+}
+
+/// The five rows of the page with all trades, closer together than in the game's files: below them
+/// is one more, with donkeys and vehicles (`finder.rs`).
+fn closer([x, y, w, h]: [u16; 4]) -> [u16; 4] {
+    let row = y.saturating_sub(10) / 65;
+    let down = match y.saturating_sub(11 + 65 * row) {
+        0..=2 => 0,
+        // how many there are, right below the picture
+        45.. => 44,
+        // the button for the land in view: free of the row below it
+        down @ 30..45 => down - 5,
+        down => down,
+    };
+    [x, 8 + 59 * row + down, w, h]
 }
 
 impl Ui {
@@ -427,21 +442,22 @@ impl Ui {
     /// All trades. Those that one can look for are buttons, and what looks for them stands below.
     fn lay_people(&mut self) {
         let (Some(all), Some(find)) = (self.container(PEOPLE).cloned(), self.container(FIND).cloned()) else { return };
+        let place: fn([u16; 4]) -> [u16; 4] = if self.finds_vehicles() { closer } else { |place| place };
         let mut buttons: Vec<Spot> = Vec::new();
         let mut instead: Vec<u16> = Vec::new();
         for k in &find.controls {
             let Some(who) = self.sought(k.id) else { continue };
             let shows = |i: &&Control| i.kind == 6 && self.tip_jobs.get(&i.tooltip).is_some_and(|j| j.contains(&who)) && !instead.contains(&i.id);
             if let Some(i) = all.controls.iter().find(shows) {
-                buttons.push(at(k.id, rect(i)));
+                buttons.push(at(k.id, place(rect(i))));
                 instead.push(i.id);
             }
         }
         // one, those in the picture, all of them
         for (i, id) in [1245, 1246, 1247].into_iter().enumerate() {
-            buttons.push(at(id, [286 + 32 * i as u16, 283, 31, 31]));
+            buttons.push(at(id, place([286 + 32 * i as u16, 283, 31, 31])));
         }
-        let rest: Vec<Spot> = all.controls.iter().filter(|k| !instead.contains(&k.id)).map(|k| kept(k.id)).collect();
+        let rest: Vec<Spot> = all.controls.iter().filter(|k| !instead.contains(&k.id)).map(|k| at(k.id, place(rect(k)))).collect();
         self.lay(PEOPLE, true, &rest);
         self.lay(FIND, true, &buttons);
     }
