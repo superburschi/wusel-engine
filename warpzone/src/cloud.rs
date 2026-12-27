@@ -158,7 +158,7 @@ pub fn forget() -> anyhow::Result<()> {
     }
     let done = empty(&home, &store);
     crate::accounts::begin_anew();
-    done.map_err(|e| anyhow::anyhow!(tr!("saves-not-deleted", error = format!("{e:#}"))))
+    done.map_err(|e| anyhow::anyhow!(tr!("saves-not-deleted", error = &format!("{e:#}"))))
 }
 
 fn empty(home: &HomeAccounts, store: &Store) -> anyhow::Result<()> {
