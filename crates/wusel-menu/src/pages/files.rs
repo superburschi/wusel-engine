@@ -252,7 +252,8 @@ impl Menu {
                 self.over(ui, None, Place::Center, Over::Ask(q, Then::Nothing));
             }
             "sources" => self.open(ui, "sources"),
-            "go-on" => self.open(ui, if self.world.first { self.world.questions() } else { "start" }),
+            "go-on" if self.world.first => self.first_step(ui),
+            "go-on" => self.open(ui, "start"),
             _ => {
                 if let Some(s) = name.strip_prefix("shop:").and_then(|n| SHOPS.get(n.parse::<usize>().ok()?)) {
                     self.out(Out::Web(s.2.into()));
