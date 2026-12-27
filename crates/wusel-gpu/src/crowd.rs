@@ -454,7 +454,7 @@ mod tests {
         Small::of((8, 8), &colour.repeat(64), 1.0, [0.0; 2])
     }
 
-    fn drawn(gpu: &Gpu, crowd: &Crowd, places: &Places, tick: u32, rows: Range<usize>) -> impl Fn(u32, u32) -> [u8; 3] {
+    fn drawn(gpu: &Gpu, crowd: &Crowd, places: &Places, tick: u32, rows: Range<usize>) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
         let size = (32, 16);
         crowd.look(&gpu.queue, crate::camera::Camera { center: [32.0, 16.0], zoom: 0.5 }.matrix(size.0, size.1), 0.5, tick);
         let all = crate::shot::pixels(gpu, FORMAT, size, |target, _, _| {
