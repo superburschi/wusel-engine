@@ -341,6 +341,19 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                 let strikers = |p: u8| g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if s.strike)).count();
                 let kinds = |t: &[u16]| t.iter().map(|t| c.built(*t)).sum::<usize>();
                 println!("  {now} min {} {} army: living {}/{}/{} trained3 {trained} weapons {} gold {} beds {}/{} barracks {} homes {} smiths {} smelters {} goldsmelters {} mines {}/{}/{} strike {} close {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], living(1), living(2), living(3), c.stock(good::SWORD) + c.stock(good::BOW), c.stock(good::GOLDBAR), g.players[usize::from(p) - 1].beds, c.settlers(settler::CARRIER), kinds(&[24]), kinds(&[40, 41, 42]), kinds(&[22]), kinds(&[20]), kinds(&[19]), kinds(&[17]), kinds(&[15]), kinds(&[16]), strikers(p), close(p));
+                // (farms and foresters: how many of a hundred cells within 14 are mountain, how many other houses stand
+                // within 9 and what grows there, for each on average)
+                let own = |t: &[u16]| c.buildings.iter().filter(|b| b.built && t.contains(&b.btype)).map(|b| b.pos).collect::<Vec<Pos>>();
+                let rock = |at: Pos| {
+                    let cells: Vec<Pos> = (-14..=14).flat_map(|dy| (-14..=14).map(move |dx| at.offset(dx, dy))).filter(|c| g.world.inside(*c) && c.dist(at) <= 14).collect();
+                    100 * cells.iter().filter(|c| g.world.ground[g.world.idx(**c)] >> 4 == 2).count() / cells.len().max(1)
+                };
+                let grounds = [("farms", 11u16), ("foresters", 2), ("woodcutters", 1), ("smelters", 20)].map(|(name, t)| {
+                    let (at, n) = (own(&[t]), own(&[t]).len().max(1));
+                    let near = |a: &Pos| c.buildings.iter().filter(|b| b.btype != t && !matches!(b.btype, 46..=48) && b.pos.dist(*a) <= 9).count();
+                    format!("{name} {} rock {} near {:.1}", at.len(), at.iter().map(|a| rock(*a)).sum::<usize>() / n, at.iter().map(near).sum::<usize>() as f32 / n as f32)
+                });
+                println!("  {now} min {} {} ground: {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], grounds.join(" | "));
                 let priests = g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if s.stype == PRIEST)).count();
                 // people at work who have not moved for a minute, and goods nobody from home gets to
                 let still: Vec<String> = g.entities.iter().filter(|e| e.alive && e.owner == p).filter_map(|e| match &e.kind {
