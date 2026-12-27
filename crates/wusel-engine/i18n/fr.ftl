@@ -1717,6 +1717,7 @@ step-page = Ouvre sa page et télécharge le fichier.
 step-page-map = Ouvre sa page, cherche une carte qui te plaît et télécharge-la.
 step-github-zip = Ouvre sa page, appuie sur « Code », puis sur « Download ZIP ».
 step-installer = Ouvre sa page et installe-le dans ton jeu comme indiqué. Il est alors trouvé tout seul.
+step-browser = Appuie sur « Télécharger dans le navigateur » et attends que le fichier soit là.
 step-unpack = Si ce n’est pas une archive ZIP ou 7z, extrais-la.
 step-hand-over = Reviens et appuie sur « Téléchargements », ou dépose le fichier ou le dossier sur cette fenêtre.
 step-hand-over-phone = Reviens et appuie sur « Téléchargements », ou ouvre le fichier avec cette appli.

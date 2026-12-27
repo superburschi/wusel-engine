@@ -1712,6 +1712,7 @@ step-page = 打开它的页面并下载文件。
 step-page-map = 打开它的页面，找一张喜欢的地图并下载。
 step-github-zip = 打开它的页面，按“Code”，再按“Download ZIP”。
 step-installer = 打开它的页面，按说明安装到你的游戏中，之后会自动找到。
+step-browser = 按“在浏览器中下载”，等待文件下载完成。
 step-unpack = 如果不是 ZIP 或 7z 压缩包，请先解压。
 step-hand-over = 回到这里，按“我的下载”，或把文件、文件夹拖到这个窗口上。
 step-hand-over-phone = 回到这里，按“我的下载”，或用此应用打开该文件。

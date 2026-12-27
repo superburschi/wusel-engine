@@ -732,6 +732,8 @@
  "With the mouse a page that has just opened no longer explains its first button although the pointer is somewhere else": "使用鼠标时，刚打开的页面不再在指针位于别处时解释它的第一个按钮",
  "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "加载页面只在知道进度时才显示进度条，不再显示一直空着的进度条",
  "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "报告写入文件后，可以用按钮在文件夹中显示它、复制它的路径，并打开 GitHub 上可以提交它的页面",
+ "The HD patch for The Settlers IV can be loaded without Windows: its entry under \"Games and add-ons\" has a button that loads the file in your browser, and the game finds it in your downloads": "无需 Windows 也能下载《工人物语4》的高清补丁：在“游戏与附加内容”的条目中有一个按钮，可在浏览器中下载文件，游戏会在你的下载文件夹里找到它",
+ "What you hand over is only unpacked if there is enough room on the disk for all of it": "只有磁盘空间足够容纳全部内容时，才会解压你添加的文件",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

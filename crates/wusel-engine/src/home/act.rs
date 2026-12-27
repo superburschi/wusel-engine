@@ -282,11 +282,8 @@ impl Home {
 
             // ---- the rest ----
             Out::Answer { id, answer, .. } => self.answered(&id, answer),
-            Out::Web(page) => {
-                if !outside::web(&page) {
-                    self.error(&page);
-                }
-            }
+            Out::Web(page) => self.web(&page),
+            Out::Browser(source) => self.load_in_browser(&source),
             Out::Copy(text) => outside::copy(&text),
             Out::Paste => self.menu.pasted(&mut self.ui, &outside::paste()),
             // (a phone's installer asks first, and ends the app itself)

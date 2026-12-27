@@ -732,6 +732,8 @@
  "With the mouse a page that has just opened no longer explains its first button although the pointer is somewhere else": "Con el ratón, una página recién abierta ya no explica su primer botón aunque el puntero esté en otro sitio",
  "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "La página de carga solo muestra una barra cuando se sabe cuánto falta, y ya no una que se queda vacía",
  "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "Cuando un informe se ha escrito en un archivo, hay botones para verlo en su carpeta, copiar su ruta y abrir la página de GitHub donde se puede entregar",
+ "The HD patch for The Settlers IV can be loaded without Windows: its entry under \"Games and add-ons\" has a button that loads the file in your browser, and the game finds it in your downloads": "El parche HD de The Settlers IV se puede descargar sin Windows: su entrada en «Juegos y extras» tiene un botón que descarga el archivo en tu navegador, y el juego lo encuentra en tus descargas",
+ "What you hand over is only unpacked if there is enough room on the disk for all of it": "Lo que añades solo se descomprime si hay espacio suficiente en el disco para todo",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Pequeñas correcciones y mejoras dentro del motor; esta vez no hay nada nuevo que ver.",
  "Small fixes and improvements.": "Pequeñas correcciones y mejoras.",
  "0.4.357": [

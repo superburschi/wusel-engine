@@ -5,11 +5,12 @@
 //! finds out; here are the words for it.
 
 use super::{Home, gather, library::why};
-use crate::{hd, options, paths, records, settings};
+use crate::{hd, options, outside, paths, records, settings};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 use wusel_catalog::{MapEntry, Progress};
 use wusel_library::download::Stop;
 use wusel_library::index::OWN;
@@ -35,6 +36,32 @@ pub(super) struct Looking {
 impl Drop for Looking {
     fn drop(&mut self) {
         self.stop.cancel();
+    }
+}
+
+/// A site is being asked where its file lies today.
+pub(super) struct Asking {
+    answer: Receiver<wusel_library::Result<String>>,
+    /// Opened if there is no good answer until then.
+    page: String,
+    until: Instant,
+}
+
+/// Longer than this nobody waits for a browser that they have asked for.
+const ASKING: Duration = Duration::from_secs(8);
+
+impl Asking {
+    /// What to open, as soon as that is clear.
+    fn done(&self) -> Option<String> {
+        match self.answer.try_recv() {
+            Ok(Ok(file)) => Some(file),
+            Err(TryRecvError::Empty) if Instant::now() < self.until => None,
+            Ok(Err(e)) => {
+                log::warn!("no address of the file: {e}");
+                Some(self.page.clone())
+            }
+            Err(_) => Some(self.page.clone()),
+        }
     }
 }
 
@@ -67,6 +94,7 @@ fn step(s: Step) -> String {
         Step::PageMap => tr!("step-page-map"),
         Step::GithubZip => tr!("step-github-zip"),
         Step::Installer => tr!("step-installer"),
+        Step::Browser => tr!("step-browser"),
         Step::Unpack => tr!("step-unpack"),
         Step::HandOver if phone => tr!("step-hand-over-phone"),
         Step::HandOver => tr!("step-hand-over"),
@@ -126,6 +154,7 @@ pub(super) fn sources(library: &Library, newer: &[Offer]) -> Vec<Source> {
             licence: Some(k.licence.clone()).filter(|l| l != "not-stated"),
             page: Some(k.page.clone()).filter(|p| !p.is_empty()),
             steps: k.steps.iter().map(|s| step(*s)).filter(|s| !s.is_empty()).collect(),
+            browser: k.browser.as_ref().map(|b| b.bytes),
             press: k.one_press.is_some(),
             listed: super::library::is_listed(k),
             built_in: k.built_in,
@@ -383,6 +412,37 @@ impl Home {
         true
     }
 
+    // ---- the browser ----
+
+    pub(super) fn web(&mut self, page: &str) {
+        if !outside::web(page) {
+            self.error(page);
+        }
+    }
+
+    /// The player's browser loads the file of this source. Where it is, its
+    /// site says; without a good answer it is the page.
+    pub(super) fn load_in_browser(&mut self, source: &str) {
+        let Some(k) = known::find(source) else { return };
+        let (tx, answer) = std::sync::mpsc::channel();
+        let ask = k.browser.as_ref().is_some_and(|b| {
+            let ask = move || _ = tx.send(b.address("wusel-engine"));
+            std::thread::Builder::new().name("address".into()).spawn(ask).is_ok()
+        });
+        if ask {
+            self.asking = Some(Asking { answer, page: k.page.clone(), until: Instant::now() + ASKING });
+        } else {
+            self.web(&k.page);
+        }
+    }
+
+    fn asked(&mut self) {
+        if let Some(url) = self.asking.as_ref().and_then(Asking::done) {
+            self.asking = None;
+            self.web(&url);
+        }
+    }
+
     // ---- handing over ----
 
     pub(super) fn hand_over(&mut self, files: Vec<PathBuf>, source: Option<String>, copy: bool) {
@@ -435,6 +495,7 @@ impl Home {
         while let Some(a) = self.shelf.library.take_added() {
             self.taken.0.push(a);
         }
+        self.asked();
         let mut changed = self.found();
         changed |= self.show_handing();
         if self.menu.world.handing.is_none() && !self.taken.0.is_empty() {
@@ -603,6 +664,28 @@ mod tests {
         }
         assert_eq!(progress_in(&folder), None);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// The file if its site says where it is; else the page, and nobody waits for long.
+    #[test]
+    fn asking_for_the_file() {
+        let ask = |until| {
+            let (tx, answer) = std::sync::mpsc::channel();
+            (tx, Asking { answer, page: "https://a.org/".into(), until })
+        };
+        let later = Instant::now() + Duration::from_secs(600);
+        let (tx, a) = ask(later);
+        assert_eq!(a.done(), None);
+        tx.send(Ok("https://b.a.org/x.zip".into())).unwrap();
+        assert_eq!(a.done().as_deref(), Some("https://b.a.org/x.zip"));
+        let (tx, a) = ask(later);
+        tx.send(Err(Error::Address("https://c.org/x.zip".into()))).unwrap();
+        assert_eq!(a.done().as_deref(), Some("https://a.org/"));
+        let (tx, a) = ask(later);
+        drop(tx);
+        assert_eq!(a.done().as_deref(), Some("https://a.org/"));
+        let (_tx, a) = ask(Instant::now());
+        assert_eq!(a.done().as_deref(), Some("https://a.org/"));
     }
 
     /// Everything that can be said about a source has words.

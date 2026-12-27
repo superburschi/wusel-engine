@@ -732,6 +732,8 @@
  "With the mouse a page that has just opened no longer explains its first button although the pointer is somewhere else": "При игре мышью только что открытая страница больше не объясняет свою первую кнопку, если указатель находится в другом месте",
  "The page for loading shows a bar only where it is known how far it is, no longer one that stays empty": "Страница загрузки показывает полосу, только если известно, сколько уже загружено, а пустой полосы больше нет",
  "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "Когда сообщение записано в файл, кнопки показывают его в папке, копируют путь к нему и открывают страницу на GitHub, где его можно передать",
+ "The HD patch for The Settlers IV can be loaded without Windows: its entry under \"Games and add-ons\" has a button that loads the file in your browser, and the game finds it in your downloads": "HD-патч для The Settlers IV можно загрузить без Windows: у его записи в разделе «Игры и карты» есть кнопка, которая загружает файл в браузере, а игра находит его в загрузках",
+ "What you hand over is only unpacked if there is enough room on the disk for all of it": "То, что ты добавляешь, распаковывается, только если на диске хватает места для всего",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Небольшие исправления и улучшения внутри движка, в этот раз ничего нового не видно.",
  "Small fixes and improvements.": "Небольшие исправления и улучшения.",
  "0.4.357": [

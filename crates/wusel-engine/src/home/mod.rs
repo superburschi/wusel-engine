@@ -273,6 +273,7 @@ pub struct Home {
     /// The games are searched for again.
     searching: Option<folders::Search>,
     looking: Option<sources::Looking>,
+    asking: Option<sources::Asking>,
     taken: sources::Taken,
     /// Everything is being copied beside the program.
     moving: Option<beside::Moving>,
@@ -649,6 +650,7 @@ impl Home {
             asked: folders::left_open(),
             searching: None,
             looking: None,
+            asking: None,
             taken: Default::default(),
             moving: None,
             working: None,

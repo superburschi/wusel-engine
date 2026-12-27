@@ -265,6 +265,9 @@ pub enum Out {
     // ---- the rest ----
     /// Open it in the browser.
     Web(String),
+    /// Open the file of this source in the browser (`Source::browser`), or its
+    /// page if nobody can say where the file is.
+    Browser(String),
     Copy(String),
     /// Read the clipboard and answer with `Menu::pasted`.
     Paste,
