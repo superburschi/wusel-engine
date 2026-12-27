@@ -1918,9 +1918,13 @@ impl Ui {
                 }
                 _ => by,
             };
-            if let Some(what) = self.turned(l, i, by, next.is_none() && !repeated) {
+            if let Some(what) = self.turned(l, i, by, false) {
                 self.sound(seat, |s| &s.change);
                 return self.event(l, seat, s, what);
+            }
+            // at its end nothing happens: neither from the other end again, nor on to what stands beside it
+            if self.keeps_sideways(l, i) {
+                return;
             }
         }
         match next {
@@ -1935,6 +1939,19 @@ impl Ui {
             None if !repeated => self.sound(seat, |s| &s.refused),
             None => {}
         }
+    }
+
+    /// Left and right belong to this control's value, also at its end. What stands beside it is reached
+    /// with up and down.
+    fn keeps_sideways(&self, l: usize, i: usize) -> bool {
+        let it = &self.layers[l].tree.items[i];
+        !it.off
+            && match &it.node.kind {
+                Kind::Choice { names, .. } => names.len() > 1,
+                Kind::Carousel { stops, .. } => stops.len() > 1,
+                Kind::Slider { from, to, .. } => from != to,
+                _ => false,
+            }
     }
 
     /// Left and right on a control: its new value, or `None` at its end.
@@ -4198,6 +4215,9 @@ impl Ui {
         let mut ways: HashMap<usize, Vec<usize>> = HashMap::new();
         for i in &all {
             for dir in DIRS {
+                if matches!(dir, Dir::Left | Dir::Right) && self.keeps_sideways(l, *i) {
+                    continue;
+                }
                 let id = self.layers[l].tree.items[*i].node.id;
                 let last = match &self.layers[l].tree.items[*i].node.kind {
                     Kind::Rows(r) => r.count - 1,

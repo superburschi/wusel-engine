@@ -2794,6 +2794,35 @@ fn an_option_brings_its_own_numbers() {
     assert_eq!(health(&mut d, own), (false, 130.0));
 }
 
+/// The page of those who play here, opened with the only controller, with games and without any: it
+/// can be used and left with that controller at once.
+#[test]
+fn the_page_of_players_obeys_who_opened_it() {
+    for world in [sample::empty(), sample::full()] {
+        let mut w = world;
+        w.people.clear();
+        let mut d = Desk::new("paper", "en", screens()[1].1, w);
+        d.plug_pad(1);
+        d.wait(0.2);
+        d.show("start");
+        d.push(1, B::Down);
+        d.show("people");
+        assert_eq!(d.asked(|o| *o == Out::Joining(true)), 1);
+        let mut out = Vec::new();
+        d.input.seats.invite(&d.input.devices, &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        d.wait(0.2);
+        d.push(1, B::Down);
+        d.hold(1, B::West, 1.0);
+        d.wait(0.5);
+        assert_ne!(d.menu.page(), "people", "on to the match");
+        d.show("people");
+        d.push(1, B::East);
+        d.wait(0.5);
+        assert_ne!(d.menu.page(), "people", "back");
+    }
+}
+
 #[test]
 fn four_at_one_screen() {
     let mut w = sample::full();
