@@ -188,7 +188,11 @@ pub fn forgotten(page: &Page, all: &Node) -> Vec<&'static str> {
         match &p.body {
             // the list itself: it is shown as something of its own, such as a road
             // (a bar with its words is nothing to press, so it may have no name)
-            Body::Items(l) => there(l.id) || l.items.iter().all(|i| there(i.id) || i.progress.is_some() && seen.texts.contains(&i.name)),
+            // (what cannot be done now is there only to keep its place beside a list)
+            Body::Items(l) => {
+                let held = |i: &Item| i.locked && p.slot == "act" && i.rank != Rank::Main && i.help.is_empty() && page.is_steady();
+                there(l.id) || l.items.iter().all(|i| there(i.id) || held(i) || i.progress.is_some() && seen.texts.contains(&i.name))
+            }
             // (the maps stand beside their savegames, or here)
             Body::Pick(k) => there(k.id) || p.slot == "map" && there(MAP_LIST.into()),
             Body::Options(o) => o.iter().all(|e| matches!(e.value, Value::Head) || there(e.id)),
@@ -1320,7 +1324,7 @@ fn helping(page: &Page, room: &Room, theme: &Theme) -> Node {
         let (x, y) = margin(page, room, theme);
         let (w, h) = ((room.w - 2.0 * x).min(theme.page_width * room.fine), room.h - 2.0 * y);
         let kids = all_help(page, &Room { w, h, ..*room }, false);
-        let all = column(kids).gap(16.0).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h));
+        let all = column(kids).gap(16.0).fill().plate(Plate::Panel).most(theme.page_width * room.fine, 0.0);
         return column(vec![all]).align(Align::Center, Align::Start).fill().pad(x, y);
     }
     window(room, false, |room, low| all_help(page, room, low))

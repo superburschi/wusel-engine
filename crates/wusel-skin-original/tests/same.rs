@@ -165,7 +165,8 @@ fn the_frame_stays_from_page_to_page() {
         for (size, screen) in [("desktop", wusel_ui::screen::Screen::new(1920.0, 1080.0)), ("phone", phone)] {
             let mut first: Option<Vec<(&str, f32)>> = None;
             for kind in WALK.into_iter().filter(|k| *k != "help" || size != "phone") {
-                let world = World { only: Some(game), ..sample::original(game) };
+                // (no match is open: over one the help is a smaller window)
+                let world = World { only: Some(game), lookup: None, ..sample::original(game) };
                 let mut d = Desk::wearing(worn(look.clone(), sizes.clone()), "de", screen, world);
                 d.show(kind);
                 let title = d.menu.shown().title.to_string();
