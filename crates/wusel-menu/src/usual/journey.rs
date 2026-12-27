@@ -582,7 +582,7 @@ fn land_of(n: Node, wide: f32) -> Node {
 fn begins(act: Option<&Part>, mut under: Vec<Node>, room: &Room, least: f32) -> Option<Node> {
     let Some(Part { body: Body::Items(a), .. }) = act else { return foot(under, act, room) };
     // (where many stand side by side on a narrow page, the first one is only as wide as its word)
-    let (least, gap) = if room.w < 1000.0 && under.len() + a.items.len() > 3 { (140.0, 10.0) } else { (least, 16.0) };
+    let (least, gap) = if room.w < 1400.0 && under.len() + a.items.len() > 3 { (140.0, 10.0) } else { (least, 16.0) };
     under.push(space().height(Len::Fit).wide());
     under.extend(a.items.iter().skip(1).map(|i| button(i, true).width(Len::Fit)));
     under.extend(a.items.first().map(|i| button(i, true).least(least, 0.0).width(Len::Fit)));
