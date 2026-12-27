@@ -5,23 +5,30 @@
 //! orders, so the others in a network match notice nothing of it.
 
 use wusel_game::entity::Id;
-use wusel_game::game::Command;
+use wusel_game::game::{Command, Game};
 use wusel_game::strongest::Filling;
 
 use super::Scene;
 
+/// Says whether the strongest ones are fetched for this tower; if not, the order goes out as it is.
+fn begin(on: bool, g: &Game, fillings: &mut Vec<Filling>, id: Id) -> bool {
+    if !on || fillings.iter().any(|f| f.tower == id) {
+        return on;
+    }
+    let filling = Filling::new(g, id);
+    let begun = filling.is_some();
+    fillings.extend(filling);
+    begun
+}
+
 impl Scene {
     /// The sign was pressed for this tower. Says whether the strongest ones are fetched.
     pub(super) fn fetch_strongest(&mut self, id: Id) -> bool {
-        if !crate::options::on("strongest_in") || self.looked.is_some() || self.session.is_replay() || !self.is_own_building(id) {
+        let on = crate::options::on("strongest_in");
+        if self.looked.is_some() || self.session.is_replay() || !self.is_own_building(id) {
             return false;
         }
-        if self.hand.fillings.iter().any(|f| f.tower == id) {
-            return true;
-        }
-        let Some(filling) = Filling::new(self.session.game(), id) else { return false };
-        self.hand.fillings.push(filling);
-        true
+        begin(on, self.session.game(), &mut self.hand.fillings, id)
     }
 
     /// Any other order for the soldiers of a tower ends it.
@@ -48,5 +55,38 @@ impl Scene {
             self.send_order(c);
         }
         self.hand.fillings = fillings;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wusel_game::military::{TowerOp, bt};
+
+    /// The state after the sign was pressed and 1500 ticks went by (with the installed game only).
+    fn pressed(on: bool, through: bool) -> Option<(u64, usize)> {
+        let (mut g, ids) = crate::scene::many::tests::with(&[(bt::SMALL_TOWER, true)])?;
+        for _ in 0..500 {
+            g.step(&[]);
+        }
+        let (mut fillings, fill) = (Vec::new(), Command::TowerCommand { id: ids[0], op: TowerOp::Fill });
+        let begun = through && begin(on, &g, &mut fillings, ids[0]);
+        assert_eq!(begun, through && on);
+        g.step(&if begun { vec![] } else { vec![(1, fill)] });
+        let mut given = 0;
+        for _ in 0..1500 {
+            let mut orders = Vec::new();
+            fillings.retain_mut(|f| f.go_on(&g, &[], &mut orders));
+            given += orders.len();
+            g.step(&orders.into_iter().map(|c| (1, c)).collect::<Vec<_>>());
+        }
+        Some((g.state_hash(), given))
+    }
+
+    #[test]
+    fn without_the_option_the_sign_is_as_before() {
+        let (Some(before), Some(off), Some(on)) = (pressed(false, false), pressed(false, true), pressed(true, true)) else { return };
+        assert_eq!(off, before);
+        assert!(on.1 > 0, "with it, orders of its own go out");
     }
 }
