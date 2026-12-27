@@ -8,6 +8,8 @@ mod s3;
 pub(crate) mod s4;
 mod wl;
 
+pub use s4::lesson;
+
 use crate::{Language, Text, files::Files, texts::opening};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

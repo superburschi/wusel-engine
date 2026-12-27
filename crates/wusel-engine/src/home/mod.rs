@@ -20,7 +20,7 @@ pub mod controls;
 mod drawn;
 mod first_day;
 pub mod folders;
-mod gather;
+pub(crate) mod gather;
 mod generator;
 mod go_online;
 mod ground;

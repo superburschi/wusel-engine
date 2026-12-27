@@ -581,6 +581,22 @@ fn missions_open_in_a_row_or_by_choice() {
     assert!(of_map(&s4, Path::new("other.map")).is_none());
 }
 
+/// Every lesson of Settlers IV says what it is about, in every language, with its number.
+#[test]
+fn lessons_have_names() {
+    for language in [Language::English, Language::German, Language::French, Language::Spanish, Language::Russian, Language::Chinese] {
+        let s4 = campaigns::of(GameId::S4, None, language);
+        let c = s4.iter().find(|c| c.id == "s4:tutorial").unwrap();
+        let names: Vec<String> = c.missions.iter().map(|m| m.title.show(language)).collect();
+        for (i, name) in names.iter().enumerate() {
+            let (count, about) = name.split_once(" · ").unwrap_or_else(|| panic!("{language:?}: {name}"));
+            assert!(count.ends_with(&format!(" {}", i + 1)) && !about.is_empty(), "{language:?}: {name}");
+            assert!(names.iter().filter(|n| n.ends_with(&format!(" · {about}"))).count() == 1, "{language:?}: {name} twice");
+        }
+    }
+    assert_eq!(campaigns::lesson(8).show(Language::German), "Tutorial 8 · Soldaten");
+}
+
 /// Missions in no order (the lessons): after one of them comes the next, not the first again.
 #[test]
 fn after_a_lesson_comes_the_next() {

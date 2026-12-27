@@ -92,7 +92,7 @@ fn suggest_at(title: &str, now: &jiff::ZonedDateTime, taken: impl Fn(&str) -> bo
         let end = if n > 1 { format!("{date} ({n})") } else { date.clone() };
         let room = NAME_LENGTH.saturating_sub(end.chars().count() + 3);
         let title: String = clean.chars().take(room).collect();
-        match title.trim_end_matches([' ', '-', '.', ',']) {
+        match title.trim_end_matches([' ', '-', '.', ',', '·']) {
             "" => end,
             title => format!("{title} - {end}"),
         }

@@ -67,6 +67,11 @@ impl Flow {
     }
 }
 
+/// What a lesson is called, as in the list of all of them.
+fn lesson(n: usize) -> String {
+    wusel_catalog::campaigns::lesson(n as u32).show(crate::home::gather::language())
+}
+
 impl GameInfo {
     /// Derive from the game's set-up (campaign/tutorial scripts are named
     /// after their map).
@@ -82,7 +87,7 @@ impl GameInfo {
                 .to_ascii_lowercase()
                 .strip_prefix("tutorial")
                 .and_then(|n| n.parse().ok());
-            info.title = tr!("flow-tutorial", n = info.tutorial.unwrap_or(0));
+            info.title = info.tutorial.map_or(String::new(), lesson);
         } else if setup.campaign {
             if let Some((c, i)) = crate::campaign::of_map(Path::new(&stem)) {
                 info.campaign = Some((c.id, i));
@@ -113,14 +118,6 @@ impl Scene {
                 briefing = Some((info.title.clone(), texts(&self.ui, &c.briefing_name(i))));
             }
         } else if let Some(n) = info.tutorial {
-            info.title = texts(
-                &self.ui,
-                &if n == 12 {
-                    "GUI_S4S_TTORIAL_12_TT".to_string()
-                } else {
-                    format!("GUI_S4S_TTORIAL{n}_TT")
-                },
-            );
             briefing = Some((
                 info.title.clone(),
                 texts(&self.ui, &format!("GUI_S4S_TTEXP{n}_TT")),

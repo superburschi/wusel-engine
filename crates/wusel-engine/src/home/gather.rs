@@ -581,8 +581,16 @@ pub fn previews(w: &mut World) {
         }
     }
     for c in &w.campaigns {
-        for m in c.missions.iter().filter(|m| m.path().is_some()) {
+        for (n, m) in c.missions.iter().enumerate().filter(|(_, m)| m.path().is_some()) {
             add(&m.title, c.game, Picture::Mission(c.id.clone(), m.id.clone()));
+            // (the lessons of IV were only counted once, by the game and by us)
+            if c.id == "s4:tutorial" {
+                let title = m.title.show(w.language);
+                let word = title.split(" · ").next().unwrap_or_default();
+                for old in [word.to_string(), tr!("flow-tutorial", n = n + 1), format!("Tutorial {}", n + 1)] {
+                    add(&wusel_catalog::Text::Game(old), c.game, Picture::Mission(c.id.clone(), m.id.clone()));
+                }
+            }
         }
     }
     // `games`: empty if nobody knows, and then a name that several games have says nothing
@@ -809,6 +817,20 @@ mod tests {
             n += 1;
         }
         assert!(n >= 5, "only {n} codes");
+    }
+
+    /// Those of a lesson kept while lessons were only counted have its picture, like those of today.
+    #[test]
+    fn savegames_of_a_lesson() {
+        let mut campaigns = wusel_catalog::campaigns::of(GameId::S4, None, Language::German);
+        let c = campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap();
+        c.missions.iter_mut().for_each(|m| m.map.path = Some(m.map.name.clone().into()));
+        let save = |map: &str| Save { map: map.into(), games: vec![GameId::S4], ..Save::default() };
+        let saves = ["Tutorial 3", "Tutorial 3 · Nahrung", "Tutorial 13"].map(save).to_vec();
+        let mut w = World { campaigns, saves, language: Language::German, ..World::default() };
+        previews(&mut w);
+        let third = Some(Picture::Mission("s4:tutorial".into(), "3".into()));
+        assert_eq!(w.saves.iter().map(|s| s.picture.clone()).collect::<Vec<_>>(), [third.clone(), third, None]);
     }
 
     #[test]
