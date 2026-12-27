@@ -905,14 +905,16 @@ fn those_at_home_go_into_the_castle() {
 /// The first half hour of two computer players: what they begin with, their levels, the most people
 /// of each who were on strike at the same time in the first twenty minutes, at the end the two
 /// towers of each, also those being built, that stand nearest to each other, the houses that had
-/// nothing to do in their working area for the longest time (half minutes), how many stone mines, and
-/// for how many half minutes a weaponsmith stood before a barracks was begun.
+/// nothing to do in their working area for the longest time (half minutes), those that waited for a
+/// tool for the longest time, how many stone mines, and for how many half minutes a weaponsmith stood
+/// before a barracks was begun.
 struct Opening {
     goods: u8,
     levels: [u8; 2],
     on_strike: [usize; 2],
     nearest: [i32; 2],
     in_vain: [(usize, u16); 2],
+    no_tool: [(usize, u16); 2],
     stone_mines: [usize; 2],
     no_barracks: [(usize, usize); 2],
 }
@@ -929,8 +931,8 @@ fn openings() -> &'static [Opening] {
         let mut g = Game::from_map_with(&map, rules(), setup).unwrap();
         (g.tweaks.make_way, g.tweaks.sturdy_computers) = (true, true);
         (1..).zip(levels).for_each(|(p, level)| g.set_ai(p, level));
-        let (mut on_strike, mut in_vain) = ([0; 2], [(0, 0); 2]);
-        let mut without_work = BTreeMap::new();
+        let (mut on_strike, mut in_vain, mut no_tool) = ([0; 2], [(0, 0); 2], [(0, 0); 2]);
+        let (mut without_work, mut without_tool) = (BTreeMap::new(), BTreeMap::new());
         // (and at the end those in which one stood)
         let mut no_barracks = [(0, 0); 2];
         // (whose each tower was at first: conquered ones stand where the enemy wanted them)
@@ -958,6 +960,10 @@ fn openings() -> &'static [Opening] {
                 *since = if idle { *since + 1 } else { 0 };
                 let most = &mut in_vain[usize::from(e.owner) - 1];
                 *most = (*since, btype).max(*most);
+                let since = without_tool.entry(e.uid).or_insert(0);
+                *since = if matches!(g.why_idle(e.id), Some(Idle::NoTool(_))) { *since + 1 } else { 0 };
+                let most = &mut no_tool[usize::from(e.owner) - 1];
+                *most = (*since, btype).max(*most);
             }
         }
         let nearest = [1, 2].map(|p| {
@@ -969,7 +975,7 @@ fn openings() -> &'static [Opening] {
             pairs.min().unwrap_or(i32::MAX)
         });
         let stone_mines = [1, 2].map(|p| g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Building(b) if b.btype == 14)).count());
-        Some(Opening { goods, levels, on_strike, nearest, in_vain, stone_mines, no_barracks })
+        Some(Opening { goods, levels, on_strike, nearest, in_vain, no_tool, stone_mines, no_barracks })
     };
     ALL.get_or_init(|| {
         std::thread::scope(|s| {
@@ -1007,6 +1013,16 @@ fn no_house_works_in_vain() {
         eprintln!("goods {}, levels {:?}: nothing to do for (half minutes, house) {:?}; {:?} stone mines", o.goods, o.levels, o.in_vain, o.stone_mines);
     }
     assert!(openings().iter().all(|o| o.in_vain.iter().all(|h| h.0 < 6) && o.stone_mines.iter().all(|n| *n <= 5)));
+}
+
+/// What needs a tool is begun when there is one for it, also when several are begun at once: a mine
+/// that never gets its miner may be the only one with iron, and then there is no other tool either.
+#[test]
+fn no_house_waits_for_its_tool() {
+    for o in openings() {
+        eprintln!("goods {}, levels {:?}: without a tool for (half minutes, house) {:?}", o.goods, o.levels, o.no_tool);
+    }
+    assert!(openings().iter().all(|o| o.no_tool.iter().all(|h| h.0 < 6)));
 }
 
 /// The first weapons do not lie about until somebody looks for a place for a barracks.

@@ -5,14 +5,15 @@
 
 use super::PlayerAi;
 use super::desk::Desk;
-use super::eco::{EXPAND_CODES, EcoAi, b, prod, sq_amount};
+use super::eco::{EXPAND_CODES, EcoAi, Entry, SiteEv, b, prod, sq_amount};
 use super::steer::{SCARCE, begins};
-use crate::entity::{Entity, Id, Kind};
+use crate::entity::{Activity, Entity, Id, Kind};
 use crate::folk;
 use crate::game::{Command, Game};
 use crate::grid::{Pos, Spiral};
 use crate::ids::{good, settler};
 use crate::production::mine_kind;
+use std::collections::BTreeMap;
 
 const FOODS: [u8; 3] = [good::FISH, good::MEAT, good::BREAD];
 /// Raw materials, as in `EXPAND_CODES`.
@@ -323,25 +324,43 @@ impl EcoAi {
 
     /// So many more buildings of a type would find somebody to work in them: those who have learnt
     /// it and have no work, and the tools, without what is meant for the sites and empty houses
-    /// there are. Before there is a toolsmith the last pickaxes are for coal and iron, and the last
+    /// there are, those just ordered as well, and without the tools somebody is on the way to.
+    /// Before there is a toolsmith the last pickaxes are for coal and iron, and the last
     /// hammer is his: without them there will never be another tool.
-    pub(super) fn hands_left(g: &Game, player: u8, pa: &PlayerAi, btype: u16) -> i32 {
+    pub(super) fn hands_left(&self, g: &Game, player: u8, pa: &PlayerAi, btype: u16) -> i32 {
         let tool_of = |t: u16| prod(t).map_or(0, |p| p.tool);
         let tool = tool_of(btype);
         if tool == 0 {
             return i32::MAX;
         }
-        let who = super::info(g, g.tribe_of(player), btype).map_or(0, |i| i.inhabitant);
-        let jobless = |e: &&Entity| e.alive && e.owner == player && matches!(&e.kind, Kind::Settler(s) if i32::from(s.stype) == who && s.home == 0 && s.is_idle());
-        let jobless = if who > 0 { g.entities.of(player).filter(jobless).count() } else { 0 };
-        let sites = pa.census.buildings.iter().filter(|x| !x.built).filter(|x| tool_of(x.btype) == tool).count();
-        let empty = Self::empty_houses(g, pa).filter(|x| tool_of(x.btype) == tool).count();
+        let who = |t: u16| super::info(g, g.tribe_of(player), t).map_or(0, |i| i.inhabitant);
+        // (all commands of a moment are given by the same census: what is ordered in it is not there yet)
+        let known = |s: &SiteEv| pa.census.buildings.iter().any(|x| x.pos == s.pos && x.btype == s.btype);
+        let ordered = self.entries.iter().filter_map(|(_, e)| match e {
+            Entry::Site(s) if s.state >= 2 && !known(s) => Some(s.btype),
+            _ => None,
+        });
+        let sites = pa.census.buildings.iter().filter(|x| !x.built).map(|x| x.btype);
         let first = [b::COALMINE, b::IRONMINE, b::TOOLSMITH];
-        let kept = match pa.census.built(b::TOOLSMITH) {
-            0 if !first.contains(&btype) => first.into_iter().filter(|&t| tool_of(t) == tool && pa.census.count(t) == 0).count(),
-            _ => 0,
-        };
-        pa.census.stock(tool) as i32 + jobless as i32 - (sites + empty + kept) as i32
+        let there = |t: u16| pa.census.count(t) > 0;
+        let keeps = pa.census.built(b::TOOLSMITH) == 0 && (there(btype) || !first.contains(&btype));
+        let kept = first.into_iter().filter(|&t| keeps && t != btype && !there(t));
+        // each trade by itself: a miner without work is of no use to a stonecutter's hut
+        let mut trades: BTreeMap<i32, (i32, i32)> = BTreeMap::from([(who(btype), (0, 0))]);
+        for t in sites.chain(Self::empty_houses(g, pa).map(|x| x.btype)).chain(ordered).chain(kept).filter(|t| tool_of(*t) == tool) {
+            trades.entry(who(t)).or_default().0 += 1;
+        }
+        let mut fetched = 0;
+        for e in g.entities.of(player).filter(|e| e.alive && e.owner == player) {
+            let Kind::Settler(s) = &e.kind else { continue };
+            if let Some(t) = trades.get_mut(&i32::from(s.stype)).filter(|_| s.home == 0 && s.is_idle()) {
+                t.1 += 1;
+            }
+            fetched += i32::from(matches!(s.activity, Activity::Convert { tool_pile, .. } if g.entities.pile(tool_pile).is_some_and(|p| p.good == tool)));
+        }
+        let tools = pa.census.stock(tool) as i32 - fetched - trades.values().map(|(wanted, idle)| (wanted - idle).max(0)).sum::<i32>();
+        let (wanted, idle) = trades[&who(btype)];
+        tools.max(0) + (idle - wanted).max(0)
     }
 
     /// Another one of a type would have something to do.
