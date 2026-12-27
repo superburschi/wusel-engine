@@ -42,8 +42,19 @@ impl Home {
 
     /// Somebody has said yes, and what they want to be called there.
     pub(super) fn go_online(&mut self, name: &str) {
+        let folder = platform::get().save_dir();
         let opened = platform::get().online().map_or(Ok(()), |s| s.open(name));
-        self.other_player();
+        if platform::get().save_dir() == folder {
+            // (nearly always: what is theirs stays, only the name may be another. Everything read
+            // anew would keep them waiting right after the first yes)
+            if let Some(p) = self.menu.world.people.iter_mut().find(|p| p.seat == 0) {
+                p.name = platform::own_name();
+            }
+            self.saves_changed();
+        } else {
+            settings::reload();
+            self.other_player();
+        }
         self.service_changed();
         if let Err(e) = opened {
             self.error(&format!("{e:#}"));
