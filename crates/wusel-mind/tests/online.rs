@@ -148,13 +148,12 @@ fn a_saved_mind_goes_on() {
     run(&mut m, &mut crew, &mut orders, 2500);
     let mut again = Match::from_bytes(&m.to_bytes(), &book).unwrap();
     let mut its_crew = ai::Crew::from_bytes(&crew.to_bytes());
+    // (what they decided in the last step is still on its way: both courses get it)
+    let mut its_orders = orders.clone();
     run(&mut m, &mut crew, &mut orders, 2500);
-    run(&mut again, &mut its_crew, &mut Vec::new(), 2500);
-    let memory = |c: &ai::Crew| c.to_bytes();
+    run(&mut again, &mut its_crew, &mut its_orders, 2500);
     let steer = |m: &Match| m.s4().unwrap().ai.players[0].steer.clone();
     assert_eq!(steer(&m), steer(&again));
-    // (the order of the last tick is given twice after loading, once by the crew that slept)
-    let a = numbers(&m, 1);
-    let b = numbers(&again, 1);
-    assert!(a.land.abs_diff(b.land) * 5 < a.land && !memory(&crew).is_empty(), "{a:?} {b:?}");
+    assert_eq!(crew.to_bytes(), its_crew.to_bytes());
+    assert_eq!(m.to_bytes(), again.to_bytes());
 }
