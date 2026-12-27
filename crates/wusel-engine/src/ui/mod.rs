@@ -24,6 +24,7 @@ mod history;
 mod hospital;
 pub mod keys;
 mod leaves;
+pub(crate) mod lesson_window;
 mod map_sign;
 mod map_size;
 mod match_page;
@@ -270,6 +271,10 @@ pub enum UiEvent {
     Saves { load: bool },
     /// Centre the view on a map cell (message icon).
     GoTo(wusel_game::grid::Pos),
+    /// Away from a lesson that is done.
+    Lesson(lesson_window::Way),
+    /// The press was for the interface, and that is all.
+    Nothing,
     /// The same, and choose the building there.
     Visit(wusel_game::grid::Pos, Option<Id>),
     /// The same, and choose the vehicle there.
@@ -489,6 +494,8 @@ pub struct Ui {
     centred: bool,
     /// The button for saving is held since then.
     saving_since: Option<Instant>,
+    /// Since when the page asks whether to leave.
+    asked_since: Option<Instant>,
     /// Volumes before muting with the on/off toggles.
     audio_saved: (u8, u8),
     player: u8,
@@ -512,6 +519,7 @@ pub struct Ui {
     /// What is counted below the panel or in the corner.
     glance: glance::Glance,
     news: news::News,
+    pub lesson: lesson_window::LessonWindow,
     /// What is free of the goods.
     wares: wares::Wares,
     /// Load/save page.
@@ -731,6 +739,7 @@ impl Ui {
             help_key: None,
             centred: false,
             saving_since: None,
+            asked_since: None,
             view_center: None,
             minimap_mask: panels::first_marks(),
             zoom_wish: None,
@@ -765,6 +774,7 @@ impl Ui {
             script: Default::default(),
             glance: Default::default(),
             news: Default::default(),
+            lesson: Default::default(),
             wares: Default::default(),
             saves: Default::default(),
             spell: None,
@@ -1194,6 +1204,7 @@ impl Ui {
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.pointer = (x, y);
         self.glance.pulled(x, y);
+        self.lesson_pulled(x, y);
         if let Some(Held::Slider(c, id)) = self.held {
             let v = self.slider_pos(c, id, x);
             if let Some(k) = self.ctl(c, id) {
@@ -1299,6 +1310,7 @@ impl Ui {
                 Some(Local::SwitchLook) => return Some(UiEvent::SwitchLook),
                 Some(Local::Settings) => return Some(UiEvent::Settings),
                 Some(Local::Report) => return Some(UiEvent::Report),
+                Some(Local::Leave | Local::SaveAndLeave | Local::GiveUp) if self.just_asked() => {}
                 Some(Local::GiveUp) => return Some(UiEvent::GiveUp),
                 Some(Local::Stay) => self.show_main_tab(tables::MAIN_TABS[0]),
                 Some(Local::Leave) => return Some(UiEvent::QuitToMenu),
@@ -1307,7 +1319,7 @@ impl Ui {
                 Some(Local::SaveNow) => return Some(self.save_match(false)),
                 Some(Local::Saves { load }) => return Some(UiEvent::Saves { load }),
                 Some(Local::Options) => self.show_main_tab(tables::MAIN_TABS[4]),
-                Some(Local::AskToLeave) => self.open_page(34),
+                Some(Local::AskToLeave) => self.ask_to_leave(),
                 Some(Local::Autosave) => self.autosave_click(),
                 Some(Local::Many { page, by }) => {
                     self.hold(Some((page, by)));
@@ -1390,6 +1402,7 @@ impl Ui {
 
     /// Mouse button released.
     pub fn mouse_up(&mut self, x: f32, y: f32) -> Option<UiEvent> {
+        self.lesson_let_go();
         let went = self.let_go();
         match self.glance.let_go(x, y) {
             Some(glance::What::Good(good)) if crate::options::on("ware_pages") => self.open_ware(good),
@@ -2146,6 +2159,10 @@ mod tests {
         for tribe in [0, 1, 2, 4] {
             let mut ui = Ui::new(&dir, tribe, rules.names()).unwrap();
             let [x, y, w, h] = told::PLACE.map(|v| v as i32);
+            // (the shadow of a sign ends a little before its place does, so that the "?" needs more than what
+            // lies between the places of the two signs above it)
+            let [upper, lower] = [610, 611].map(|id| ui.container(0).unwrap().controls.iter().find(|k| k.id == id).map(|k| (i32::from(k.y), i32::from(k.y + k.height))).unwrap());
+            assert!(y - lower.1 >= lower.0 - upper.1 + 4, "tribe {tribe}: the \"?\" at {y}, the signs {upper:?}, {lower:?}");
             for main in 0..3 {
                 for nth in 0..5 {
                     ui.open_tab(main, nth);

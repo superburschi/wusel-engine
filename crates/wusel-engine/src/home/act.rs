@@ -58,6 +58,10 @@ impl Home {
                 self.start(*setup);
                 self.simulating = true;
             }
+            Out::TestMatch(setup) => {
+                self.start(*setup);
+                (self.simulating, self.testing) = (true, true);
+            }
             Out::Setup(setup) => {
                 if let Some(Room::Host { lobby, .. }) = &mut self.rooms.room {
                     lobby.change(|s| *s = *setup);
@@ -299,6 +303,8 @@ impl Home {
             Out::Edition(step) => self.edition_step(step),
             Out::Places(step) => self.places_step(step),
             Out::OldPlace(gone) => self.old_place(gone),
+            Out::DesktopIcon(on) => self.desktop_icon(on),
+            Out::NewsTold => crate::remembered::set(super::newest::NEWS_TOLD, online::VERSION.into()),
             Out::NewsSeen => {
                 updater::was_read();
                 settings::set_last_seen_version(online::VERSION);
@@ -495,7 +501,7 @@ impl Home {
             _ => None,
         };
         self.loading(title, picture, false);
-        (self.starting, self.simulating) = (Some((SHOWN, Box::new(setup))), false);
+        (self.starting, self.simulating, self.testing) = (Some((SHOWN, Box::new(setup))), false, false);
     }
 
     /// Every frame.
@@ -553,6 +559,12 @@ impl Home {
         if let Some(m) = self.mission_after() {
             self.mission(m, true);
         }
+    }
+
+    /// From a lesson to the next one, or to the same once more.
+    pub(super) fn after_lesson(&mut self, from: Mission, next: bool) {
+        self.mission = Some(from);
+        if next { self.next_mission() } else { self.again() }
     }
 
     /// The same match once more.

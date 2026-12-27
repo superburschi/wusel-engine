@@ -114,6 +114,7 @@ impl Scene {
         let screen = self.screen;
         let seen = |v: u32, of: u32, to: u32| scaled(v, of, to).max(1);
         self.screen = (seen(x1.saturating_sub(x0), screen.0, part[2]), seen(y1.saturating_sub(y0), screen.1, part[3]));
+        self.in_window = true;
         self.prepare_world(gpu, w, h);
         let mut enc = gpu.device.create_command_encoder(&Default::default());
         {
@@ -132,5 +133,6 @@ impl Scene {
         gpu.queue.submit([enc.finish()]);
         (self.camera, self.view) = main;
         self.screen = screen;
+        self.in_window = false;
     }
 }

@@ -5,6 +5,7 @@
 pub mod ahead;
 pub mod among;
 pub mod camera;
+pub mod crowd;
 pub mod fine;
 pub mod gpu;
 pub mod letters;

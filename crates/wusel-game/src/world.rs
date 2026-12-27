@@ -116,7 +116,26 @@ pub struct World {
     pub deco_version: u64,
 }
 
+/// So many pieces of the land are counted at a time, a million cells: a smaller map needs no threads.
+const COUNTED_AT_ONCE: usize = 1024;
+
 impl World {
+    /// Counts something on all of the land: `count` adds what is in one of its pieces
+    /// ([`Pieces::part`]) to the numbers.
+    pub fn count<const N: usize>(&self, count: impl Fn(usize, &mut [u64; N]) + Sync) -> [u64; N] {
+        let parts = self.owner.parts();
+        let some = |first: usize| {
+            let mut numbers = [0; N];
+            (first * COUNTED_AT_ONCE..parts.min((first + 1) * COUNTED_AT_ONCE)).for_each(|n| count(n, &mut numbers));
+            numbers
+        };
+        let mut all = [0; N];
+        for numbers in wusel_threads::pool::map(parts.div_ceil(COUNTED_AT_ONCE), some) {
+            all.iter_mut().zip(numbers).for_each(|(a, n)| *a += n);
+        }
+        all
+    }
+
     /// The ground of cell `i` changed: renderer refresh + water map update.
     pub fn ground_changed(&mut self, i: usize) {
         self.ground_version += 1;
@@ -390,6 +409,14 @@ pub(crate) mod tests {
             ground_dirty: None,
             deco_version: 0,
         }
+    }
+
+    #[test]
+    fn counted_in_parts() {
+        let mut w = world(300, 11, Edge::End);
+        (0..w.cells()).for_each(|i| w.owner[i] = (i % 7) as u8);
+        let counted = w.count(|n, all: &mut [u64; 7]| w.owner.part(n).iter().for_each(|o| all[usize::from(*o)] += 1));
+        assert_eq!(counted, std::array::from_fn(|o| (0..3300).filter(|i| i % 7 == o).count() as u64));
     }
 
     #[test]

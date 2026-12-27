@@ -254,6 +254,8 @@ pub struct Desk {
     outside: bool,
     grab: Option<Grab>,
     drag: Drag,
+    /// How fast the keys and the edge of the screen move the view; 1 is the middle of the setting.
+    pace: f32,
     pub(crate) doing: Doing,
     /// Where the last stroke ended, for a line from there.
     pub(crate) last: Option<usize>,
@@ -458,6 +460,7 @@ impl Desk {
             outside: false,
             grab: None,
             drag: Drag::default(),
+            pace: 1.0,
             doing: Doing::Nothing,
             last: None,
             hints: Hints::None,
@@ -685,6 +688,11 @@ impl Desk {
         self.drag = drag;
     }
 
+    /// How fast the keys and the edge of the screen move the view; 1 is the middle of the setting.
+    pub fn set_pace(&mut self, pace: f32) {
+        self.pace = pace.clamp(0.2, 4.0);
+    }
+
     /// Where the hand with the mouse began to drag the map, if it does: the pointer has to stay
     /// there.
     pub fn holds_pointer(&self) -> Option<(f32, f32)> {
@@ -823,9 +831,10 @@ impl Desk {
             input::Out::Pointer { x, y, warp } => {
                 self.outside = false;
                 if let Some(g) = &mut self.grab {
-                    let way = if g.finger || self.drag.pulls { -1.0 } else { 1.0 };
-                    self.middle.0 += way * (x - g.last.0) / self.zoom;
-                    self.middle.1 += way * (y - g.last.1) / self.zoom;
+                    // (land that is pulled along stays below the hand)
+                    let way = if g.finger || self.drag.pulls { -1.0 / self.zoom } else { crate::eye::stride(self.zoom) };
+                    self.middle.0 += way * (x - g.last.0);
+                    self.middle.1 += way * (y - g.last.1);
                     g.last = (*x, *y);
                     let stands = !g.finger;
                     self.stay();
@@ -1058,7 +1067,7 @@ impl Desk {
             y += f32::from(u8::from(py >= h - 2.0)) - f32::from(u8::from(py <= 1.0));
         }
         if x != 0.0 || y != 0.0 {
-            let speed = h.max(600.0) * 0.9 * dt / self.zoom;
+            let speed = h.max(600.0) * 0.9 * self.pace * dt * crate::eye::stride(self.zoom);
             self.middle.0 += x.clamp(-1.0, 1.0) * speed;
             self.middle.1 += y.clamp(-1.0, 1.0) * speed;
             self.stay();

@@ -7,7 +7,7 @@
 
 use crate::options::PadStyle;
 use wusel_input::action::{Action, ActionInfo, Actions, Context, Use};
-use wusel_input::alike::{self, Layout, REPORT};
+use wusel_input::alike::{self, Layout, REPORT_BESIDE};
 use wusel_input::bindings::Bindings;
 use wusel_input::controls::Controls;
 use wusel_input::chord::Chord;
@@ -118,7 +118,7 @@ const TABLE: &[Line] = {
         (O(Own::Music), "F10", "", None, "", ""),
         (O(Own::Quit), "Alt+'q'", "", None, "", ""),
         (O(Own::Bar), "", "", None, "PadMenu", ""),
-        (O(Own::Settings), "", "Shift+F12", None, "", ""),
+        (O(Own::Settings), "", "", None, "", ""),
         // (F9 opens a file in the original, and F12 its menu: with the keys of the original this has
         // another one, with those of all games it is on both)
         (O(Own::SkipMinute), "", "Ctrl+F12", None, "", ""),
@@ -201,7 +201,7 @@ impl Keys {
             bindings.set(context, action, &Chord::parse_list(chords).unwrap_or_default());
         };
         set(Context::Global, Action::Screenshot, if extras { "PrintScreen" } else { "" });
-        set(Context::Global, Action::Report, REPORT);
+        set(Context::Global, Action::Report, REPORT_BESIDE);
         set(Context::Global, Action::Fullscreen, if pad == PadStyle::Mouse { "F11, PadView" } else { "F11" });
         set(Context::Menu, Action::Details, "PadNorth");
         set(Context::Menu, Action::Extra, "PadWest");

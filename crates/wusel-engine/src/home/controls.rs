@@ -12,11 +12,11 @@ use std::sync::{Arc, Mutex};
 use wusel_input::action::{Action, ActionInfo, Actions, Context};
 use wusel_input::alike::{self, Layout};
 use wusel_input::bindings::{Bindings, Clash, Heard, Listener, Slot, overlaps};
-use wusel_input::chord::Chord;
+use wusel_input::chord::{Chord, Input};
 use wusel_input::controls::{Controls, Whose};
 use wusel_input::defaults::{Game, PadStyle, Profile};
 use wusel_input::icon;
-use wusel_input::key::Labels;
+use wusel_input::key::{Labels, Mods};
 use wusel_input::kind::PadKind;
 use wusel_input::seat::MAX_SEATS;
 use wusel_match::{GameId, files};
@@ -45,6 +45,12 @@ pub fn read() -> Controls {
 /// The keys of all pages outside a match.
 pub(super) fn of_pages(changes: &Controls) -> Bindings {
     changes.bindings(Profile::new(Game::S4), &Actions::new())
+}
+
+/// What this key does in a match of this game, as heavy as this chord or heavier.
+pub(super) fn is_for_match(game: GameId, inputs: &[Input], held: Mods, chord: Chord) -> bool {
+    let sets = Set::of_games(&read(), options::keys(), &[game]);
+    sets.iter().any(|s| s.is_for_match(inputs, held, chord))
 }
 
 /// Keys that count at the same time.
@@ -182,6 +188,10 @@ impl Set {
         Some(text)
     }
 
+    fn is_for_match(&self, inputs: &[Input], held: Mods, chord: Chord) -> bool {
+        self.bindings.find(Context::Match, inputs, held, &[]).iter().any(|(_, _, c)| c.weight() >= chord.weight())
+    }
+
     /// The game in short, the same in every language.
     fn game(&self) -> &'static str {
         match self.tag {
@@ -304,12 +314,12 @@ pub(super) fn speaks_of_keys(key: &str) -> bool {
     const OPTIONS: [&str; 9] = [
         "opt-fullscreen-key-",
         "opt-look-switch-",
-        "opt-match-settings-",
         "opt-chains-button-",
         "opt-match-statistics-",
         "opt-help-button-",
         "opt-report-button-",
         "opt-building-places-",
+        "opt-take-back-",
         "page-help-report-key",
     ];
     OPTIONS.iter().any(|k| key.starts_with(k))
@@ -344,19 +354,23 @@ pub fn help_of_s2() -> Option<Arc<str>> {
 }
 
 fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
-    // (while the option is off, the key it would have)
+    // (while the option is off, the key it would have; with a game: only the key there)
     [
-        ("full", "global.fullscreen", "F11"),
-        ("settings", "match.settings", "Shift+F12"),
-        ("chains", "match.chains", "Shift+F1"),
-        ("standing", "match.standing", "Shift+F8"),
-        ("help", "match.help", "F1"),
-        ("report", "global.report", "Ctrl+F11"),
-        ("places", "match.building_sites", "Space"),
+        ("full", "global.fullscreen", "F11", ""),
+        ("chains", "match.chains", "Shift+F1", ""),
+        ("standing", "match.standing", "End", ""),
+        ("help", "match.help", "F1", ""),
+        ("report", "global.report", "F2", ""),
+        ("places", "match.building_sites", "Space", ""),
+        ("statistics", "match.statistics", "F8", "s3"),
+        ("look", "match.switch_look", "F7", ""),
+        ("undo", "match.s4_take_back", "Ctrl+'z'", "s4"),
+        ("redo", "match.s4_give_again", "Ctrl+'y'", "s4"),
+        ("rebuild", "match.s4_build_again", "Ctrl+Delete", "s4"),
     ]
-    .map(|(name, id, usual)| {
+    .map(|(name, id, usual, only)| {
         let mut keys: Vec<(String, Vec<&str>)> = Vec::new();
-        for s in games {
+        for s in games.iter().filter(|s| only.is_empty() || s.tag == only) {
             let Some(key) = s.label(id) else { continue };
             match keys.iter_mut().find(|k| k.0 == key) {
                 Some(k) => k.1.push(s.game()),
@@ -366,7 +380,10 @@ fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
         // (the key of the most games comes first)
         keys.sort_by_key(|k| std::cmp::Reverse(k.1.len()));
         let mut keys = keys.into_iter();
-        let first = keys.next().map_or_else(|| usual.into(), |k| k.0);
+        let first = keys.next().map_or_else(
+            || Chord::parse(usual).map_or_else(|| usual.into(), |c| written(&c, &Labels::default(), PadKind::default())),
+            |k| k.0,
+        );
         let others: Vec<String> = keys.map(|(key, games)| format!("{}: {key}", games.join(", "))).collect();
         (name, if others.is_empty() { first } else { format!("{first} ({})", others.join("; ")) })
     })
@@ -778,10 +795,69 @@ mod tests {
         assert!(help("", SAME).unwrap().lines().any(|l| l.ends_with(": M")));
     }
 
+    /// F2 tells of a mistake in a match, unless the game or the player has it for something else.
+    #[test]
+    fn a_report_leaves_the_match_its_key() {
+        let f2 = |changes: &str, layout, tag: &str| {
+            let k = keys_with(changes, layout);
+            let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
+            s.is_for_match(&[Input::Key(wusel_input::key::Key::F2)], Mods::NONE, chord("F2"))
+        };
+        for tag in ["s2", "s3", "s4", "wl"] {
+            assert!(!f2("", SAME, tag), "{tag}");
+            assert!(f2(&format!("{tag}.keys.match.pause = F2"), SAME, tag), "{tag}");
+            assert_eq!(f2("", Layout::default(), tag), ["s2", "s3"].contains(&tag), "{tag}");
+        }
+        assert!(!f2("s4.keys.match.pause = F2", SAME, "s3"));
+    }
+
+    /// No minute passes and no match gets faster because Shift was held: that is another key, even
+    /// where it does nothing. Characters that need Shift still work.
+    #[test]
+    fn shift_does_not_change_the_time() {
+        use wusel_input::key::Key;
+        let k = keys_with("", SAME);
+        for tag in ["s2", "s3", "s4", "wl"] {
+            let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
+            let does = |input, mods| s.bindings.find(Context::Match, &[input], mods, &[]).into_iter().map(|f| f.0).collect::<Vec<_>>();
+            for key in [Key::F9, Key::F12, Key::NumpadAdd, Key::NumpadSubtract] {
+                let input = Input::Key(key);
+                assert_eq!((does(input, Mods::NONE).len(), does(input, Mods::SHIFT)), (1, vec![]), "{tag} {key:?}");
+            }
+            assert_eq!(does(Input::Char('+'), Mods::SHIFT), [Action::Faster], "{tag}");
+        }
+        // a player's own key with Shift is one
+        let k = keys_with("s3.keys.match.s3_skip_minute = Shift+F12", SAME);
+        let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
+        assert_eq!(s3.bindings.find(Context::Match, &[Input::Key(Key::F12)], Mods::SHIFT, &[]).len(), 1);
+    }
+
+    /// The player's own keys go before those that came later, without a clash.
+    #[test]
+    fn own_keys_stay_when_new_ones_come() {
+        for (changes, tag) in [("s3.keys.match.pause = F2", "s3"), ("s3.keys.match.pause = Ctrl+F2", "s3"), ("s4.keys.match.pause = F2", "s4"), ("all.keys.match.pause = F2", "s2")] {
+            let k = keys_with(changes, SAME);
+            let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
+            let own = Controls::parse(changes).text();
+            assert!(own.trim_end().ends_with(&format!("pause = {}", Chord::list_text(&s.bindings.chords(Context::Match, Action::Pause)[..1]))), "{own}");
+            assert_eq!(s.bindings.conflicts(&Labels::default()), [], "{changes}");
+            let mut stored = Controls::parse(changes);
+            stored.store(&s.bindings, &s.actions, Whose::Game);
+            assert_eq!(stored.text(), own);
+        }
+        // III's panels, without anybody's changes
+        let k = keys_with("", SAME);
+        let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
+        let panels = ["small", "medium", "large"].map(|n| s3.label(&format!("match.s3_panel_{n}")).unwrap());
+        assert_eq!(panels, ["Ctrl + F1", "Ctrl + F2", "Ctrl + F3"]);
+    }
+
     #[test]
     fn texts_say_a_key_once() {
         let of = |layout| labels_of(&Set::of_games(&Controls::default(), layout, &GAMES)).into_iter().map(|l| l.1).collect::<Vec<_>>();
-        assert_eq!(of(SAME), ["F11", "Shift + F12", "Shift + F1", "Shift + F8", "F1", "Ctrl + F11", "Space"]);
+        assert_eq!(of(SAME), [
+            "F11", "Shift + F1", "End", "F1", "F2", "Space", "F8", "F7", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
+        ]);
         // (that of Widelands has another key for it)
         assert!(of(Layout::default())[0].starts_with("F11 ("), "{:?}", of(Layout::default()));
     }

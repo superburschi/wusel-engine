@@ -909,6 +909,15 @@ impl<'a> Maker<'a> {
                     let w = s.inner(if right_here { wr } else if single { s.w } else { wl });
                     let cut = matches!(&*self.page.kind, "campaign" | "campaigns" | "saves" | "replays" | "loading");
                     let mut pic = *pic;
+                    if right_here && !quiet && self.page.is_steady() {
+                        let (pic, pictured) = (pic.map(|x| mounted(x, cut)), self.page.is_pictured());
+                        let finger = self.room.finger;
+                        // (its window has room at least)
+                        let least = 190.0f32.max(2.0 * finger + 6.0);
+                        let make = Box::new(move |h| steady_story(p.slot, title, text, pic, pictured, (w, h), finger));
+                        right.push(Piece { slot: p.slot, body: Some(&p.body), make, least, grows: 2.0, rank: 0, most: f32::MAX });
+                        continue;
+                    }
                     if let (Some(x), true) = (pic, quiet) {
                         left.push(Piece { slot: "picture", body: None, make: Box::new(move |h| column(vec![mounted(x, false).height(Len::Units(h.min(w * 0.72)))]).align(Align::Stretch, Align::Center)), least: 200.0, grows: 1.0, rank: 1, most: f32::MAX });
                         pic = None;
@@ -1161,8 +1170,9 @@ impl<'a> Maker<'a> {
                 _ => return None,
             }
         }
-        let ((title, text, pic), bar) = (told?, bar?);
-        let part = bar.progress.unwrap_or(0.0);
+        // (without a bar nobody knows how far it is)
+        let (title, text, pic) = told?;
+        let part = bar.and_then(|b| b.progress).unwrap_or(0.0);
         let mut on = Canvas::new(w, h);
         let grass = 180.0f32.min(h * 0.2);
         on.grass(grass);
@@ -1182,10 +1192,10 @@ impl<'a> Maker<'a> {
         let iw = s.inner(bw);
         let mut kids = Vec::new();
         let (last, last_h) = act.map(|l| self.acts(l, iw)).map_or((None, 0.0), |(n, h)| (Some(n), h + 14.0));
-        let way = row(vec![progress(part).wide(), number(&format!("{:.0} %", part * 100.0)).right().width(Len::Units(110.0))]).gap(16.0).pad(INSET, 0.0).height(Len::Units(46.0)).id(bar.id);
-        let room = bh - 2.0 * (s.rim - 2.0) - 60.0 - last_h;
+        let way = bar.map(|b| row(vec![progress(part).wide(), number(&format!("{:.0} %", part * 100.0)).right().width(Len::Units(110.0))]).gap(16.0).pad(INSET, 0.0).height(Len::Units(46.0)).id(b.id));
+        let room = bh - 2.0 * (s.rim - 2.0) - if way.is_some() { 60.0 } else { 0.0 } - last_h;
         kids.push(story("story", title, text, pic.map(|p| mounted(p, true)), false, (iw, room)).height(Len::Units(room)));
-        kids.push(way);
+        kids.extend(way);
         kids.extend(last);
         let mut front = Canvas::new(w, h);
         front.put(hung(Ground::Light, column(kids).gap(14.0), s.rim), bx, top, bw, bh);

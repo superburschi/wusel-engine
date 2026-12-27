@@ -6,6 +6,7 @@
 use super::{Act, Begin, Home, Mission, after, won};
 use crate::menu::MenuAction;
 use crate::session::Session;
+use crate::ui::lesson_window::Way;
 use crate::{Args, Running, computers, goal, launch, online, options, platform, replay, savegame, settings, split, table, upscale};
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
@@ -649,7 +650,12 @@ pub fn back(r: &mut Running, outcome: Option<Outcome>) -> Result<()> {
         won(m, Some(o.seconds as u32));
     }
     open(r)?;
+    let onward = r.onward.take();
     let (bench, Some(home)) = (r.bench.take(), r.home.as_mut()) else { return Ok(()) };
+    if let (Some(way @ (Way::Next | Way::Again)), Some((m, _))) = (onward, &mission) {
+        home.after_lesson(m.clone(), way == Way::Next);
+        return Ok(());
+    }
     match (bench, outcome) {
         // its map was tried
         (Some(b), _) => home.put_bench(b),

@@ -32,6 +32,10 @@ const CLOSER: u16 = 24;
 /// Whoever holds the button for saving so long wants to see the savegames.
 const LONG: Duration = Duration::from_millis(500);
 
+/// The answers are where the list was: a second press that comes so soon was meant for that, and must
+/// not throw the match away.
+const SOON: Duration = Duration::from_millis(400);
+
 /// Where the lines of the list begin, how far they are apart, and how high they are.
 const LIST: (f32, f32, f32) = (46.0, 38.0, 28.0);
 /// The answers below the question: where they begin, the first one's height and that of the others.
@@ -39,12 +43,10 @@ const ANSWERS: (f32, f32, f32) = (176.0, 36.0, 26.0);
 const GAP: f32 = 8.0;
 /// For fingers they fill the page instead, from its upper to its lower rim: on a phone each is then
 /// about as high as a finger is wide. Between them there is only this.
-const ROOM: (f32, f32) = (8.0, 338.0);
+const ROOM: (f32, f32) = (8.0, 334.0);
 const CLOSE: f32 = 4.0;
 /// So high is what giving up says below itself.
 const ABOUT: f32 = 36.0;
-/// How high the way to trying things out is, the last and least of the list.
-const LEAST: (f32, f32) = (22.0, 28.0);
 
 pub(super) fn on() -> bool {
     crate::home::saving::has_page()
@@ -64,6 +66,17 @@ impl Ui {
     /// The menu of the match, in the panel.
     pub(super) fn open_menu(&mut self) {
         self.show_main_tab((MENU, BAR, PAGE));
+    }
+
+    /// The question whether to leave, instead of the list.
+    pub(super) fn ask_to_leave(&mut self) {
+        self.open_page(LEAVING);
+        self.asked_since = Some(Instant::now());
+    }
+
+    /// Whether nobody can have read that question yet.
+    pub(super) fn just_asked(&self) -> bool {
+        self.asked_since.is_some_and(|t| t.elapsed() < SOON)
     }
 
     /// One of the two small buttons, if they are ours. `None`: it does what it does in the game.
@@ -137,7 +150,19 @@ impl Ui {
         self.centred = ours;
     }
 
-    fn line(&mut self, c: usize, [y, h]: [f32; 2], font: u8, text: String, what: Local) {
+    /// The letters of all these buttons: larger ones for fingers.
+    fn letters(&self) -> u8 {
+        if self.touch { 3 } else { 11 }
+    }
+
+    /// A button as wide as the page.
+    fn line(&mut self, c: usize, [y, h]: [f32; 2], text: String, what: Local) {
+        let font = self.letters();
+        // (a long answer turns rather than get smaller than the others)
+        let text = match self.touch {
+            true => crate::painter::wrap(&text, 166.0, |s| self.text.line_width(s, font)).join("\n"),
+            false => text,
+        };
         if let Some((x, top)) = self.container(c).map(|k| (f32::from(k.x), f32::from(k.y))) {
             self.extras.push(Extra { font, ..Extra::local([x + 16.0, top + y, 176.0, h], text, what) });
         }
@@ -167,23 +192,18 @@ impl Ui {
             (true, tr!("ui-menu-settings"), Local::Options),
             (crate::options::may_ask_for_help(), help, Local::HelpLine),
             (true, tr!("ui-menu-leave"), Local::AskToLeave),
+            (self.tries, tr!("ui-simulation"), Local::TryThings),
         ];
         let lines: Vec<_> = lines.into_iter().filter(|l| l.0).collect();
-        let least = if self.tries { LEAST.1 + CLOSE } else { 0.0 };
-        let (first, step, high, font) = match self.touch {
-            false => (LIST.0, LIST.1, LIST.2, 11),
+        let (first, step, high) = match self.touch {
+            false => LIST,
             true => {
-                let step = (ROOM.1 - ROOM.0 - least + CLOSE) / lines.len() as f32;
-                (ROOM.0, step, step - CLOSE, 3)
+                let step = (ROOM.1 - ROOM.0 + CLOSE) / lines.len() as f32;
+                (ROOM.0, step, step - CLOSE)
             }
         };
-        let end = first + lines.len() as f32 * step;
         for (i, (_, text, what)) in lines.into_iter().enumerate() {
-            self.line(PAGE, [first + i as f32 * step, high], font, text, what);
-        }
-        if self.tries {
-            let place = if self.touch { [end, LEAST.1] } else { [ROOM.1 - LEAST.0, LEAST.0] };
-            self.line(PAGE, place, 7, tr!("ui-simulation"), Local::TryThings);
+            self.line(PAGE, [first + i as f32 * step, high], text, what);
         }
     }
 
@@ -207,12 +227,12 @@ impl Ui {
         }
         answers.push((usual, tr!("ui-back"), Local::Menu));
         for (high, text, what) in answers {
-            self.line(LEAVING, [y, high], 11, text, what);
+            self.line(LEAVING, [y, high], text, what);
             y += high + gap;
         }
         // (alone against the computer it is the same as leaving)
         if gives_up {
-            self.line(LEAVING, [y, usual], 11, tr!("ui-give-up"), Local::GiveUp);
+            self.line(LEAVING, [y, usual], tr!("ui-give-up"), Local::GiveUp);
             if let Some((x, top)) = self.container(LEAVING).map(|k| (f32::from(k.x), f32::from(k.y))) {
                 self.extras.push(Extra { wrap: true, font: 7, ..Extra::label([x + 13.0, top + y + usual + 2.0, 184.0, ABOUT - 2.0], tr!("ui-give-up-about")) });
             }
@@ -294,13 +314,12 @@ mod tests {
             for (tries, save, shared) in [(true, true, false), (false, false, true), (false, true, false), (true, false, false)] {
                 ui.ways = crate::home::saving::Ways { save: true, load: true, shared };
                 (ui.touch, ui.tries, ui.leaving.save) = (true, tries, save);
-                for (list, least) in [(true, if tries { 54.0 } else { 60.0 }), (false, if shared { 38.0 } else { 50.0 })] {
+                for (list, least) in [(true, 50.0), (false, if shared { 38.0 } else { 49.0 })] {
                     ui.extras.clear();
                     if list { ui.fill_menu() } else { ui.fill_answers(true) }
                     let mut end = top;
                     for e in &ui.extras {
-                        let small = !e.clickable() || matches!(e.local, Some(Local::TryThings));
-                        assert!(small || e.rect[3] >= least, "tribe {tribe}: {} is {} high", e.text, e.rect[3]);
+                        assert!(!e.clickable() || e.font == 3 && e.rect[3] >= least, "tribe {tribe}: {} is {} high", e.text, e.rect[3]);
                         assert!(e.rect[1] >= end && e.rect[1] + e.rect[3] <= top + ROOM.1 + 0.5, "tribe {tribe}: {} at {:?}", e.text, e.rect);
                         end = e.rect[1] + e.rect[3];
                     }
@@ -327,6 +346,20 @@ mod tests {
         assert!(matches!(answers(true, false)[..], [Local::SaveAndLeave, Local::Leave, Local::Menu]));
         assert!(matches!(answers(false, false)[..], [Local::Leave, Local::Menu]));
         assert!(matches!(answers(false, true)[..], [Local::Leave, Local::Menu, Local::GiveUp]));
+        // two quick presses on "leave" in the list only ask, though an answer lies in the same place
+        ui.ways = crate::home::saving::Ways { save: true, load: true, shared: false };
+        (ui.touch, ui.tries, ui.leaving.save) = (true, true, true);
+        ui.open_menu();
+        ui.extras.clear();
+        ui.fill_menu();
+        let e = ui.extras.iter().find(|e| matches!(e.local, Some(Local::AskToLeave))).unwrap().rect;
+        let at = (e[0] + e[2] / 2.0, e[1] + e[3] / 2.0);
+        assert!(!matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu)) && ui.is_open(LEAVING));
+        ui.extras.clear();
+        ui.fill_answers(true);
+        assert!(!matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu | UiEvent::SaveAndQuit)) && ui.is_open(LEAVING));
+        ui.asked_since = Instant::now().checked_sub(SOON);
+        assert!(matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu)));
         crate::options::EVERY.set(None);
     }
 }

@@ -13,8 +13,8 @@ use wusel_game::ids::building;
 use wusel_input::lookup::Asked;
 
 /// Where the "?" for all help stands: at the panel, below the two buttons left of the small map, in
-/// one line with them.
-pub(super) const PLACE: [f32; 4] = [8.0, 84.0, 23.0, 23.0];
+/// one line with them and as far from the lower one as they are from each other.
+pub(super) const PLACE: [f32; 4] = [8.0, 88.0, 23.0, 23.0];
 
 /// A "?" of gold with a dark line around it, for the button as large as a finger. `on`: the pointer
 /// or a finger is on it.

@@ -23,6 +23,19 @@ impl<T, const SIZE: usize> Clone for Pieces<T, SIZE> {
     fn clone(&self) -> Self {
         Pieces { pieces: self.pieces.clone(), len: self.len }
     }
+
+    /// For a copy that is brought up to date again and again: whatever both have is left alone.
+    fn clone_from(&mut self, other: &Self) {
+        self.pieces.truncate(other.pieces.len());
+        for (own, new) in self.pieces.iter_mut().zip(&other.pieces) {
+            if !Arc::ptr_eq(own, new) {
+                *own = new.clone();
+            }
+        }
+        let there = self.pieces.len();
+        self.pieces.extend_from_slice(&other.pieces[there..]);
+        self.len = other.len;
+    }
 }
 
 impl<T, const SIZE: usize> Default for Pieces<T, SIZE> {
@@ -131,6 +144,16 @@ impl<T, const SIZE: usize> Pieces<T, SIZE> {
 
     pub fn iter(&self) -> Iter<'_, T, SIZE> {
         Iter { rest: [].iter(), pieces: self.pieces.iter(), left: self.len }
+    }
+
+    /// How many pieces there are.
+    pub fn parts(&self) -> usize {
+        self.pieces.len()
+    }
+
+    /// The items of one piece: for whoever goes through all of them, and with several threads.
+    pub fn part(&self, n: usize) -> &[T] {
+        &self.pieces[n][..(self.len - n * SIZE).min(SIZE)]
     }
 
     /// How many pieces two lists have in common.
@@ -278,6 +301,7 @@ mod tests {
             assert_eq!((pieces.len(), pieces.iter().len(), pieces.to_vec()), (len, len, list.clone()));
             assert_eq!(pieces, list);
             assert_eq!(pieces.get(len), None);
+            assert_eq!((0..pieces.parts()).flat_map(|n| pieces.part(n)).copied().collect::<Vec<_>>(), list);
             assert!((0..len).all(|i| pieces[i] == list[i] && pieces.get(i) == Some(&list[i])));
             assert_eq!(bincode::serialize(&pieces).unwrap(), bincode::serialize(&list).unwrap());
             assert_eq!(bincode::deserialize::<List<u32>>(&bincode::serialize(&list).unwrap()).unwrap(), pieces);
@@ -299,6 +323,12 @@ mod tests {
         assert_ne!(a, b);
         a[5 * SIZE + 3] = 0;
         assert_eq!(a, b);
+        // a copy that follows
+        let mut c = List::of(0u8, 3);
+        for other in [&a, &b, &List::default(), &a, &List::of(7, 2 * SIZE), &b] {
+            c.clone_from(other);
+            assert!(c == *other && c.shared_with(other) == other.len().div_ceil(SIZE));
+        }
         // what is one's own already is not copied again
         let at: *const u8 = &a[5 * SIZE];
         a[5 * SIZE + 4] = 7;

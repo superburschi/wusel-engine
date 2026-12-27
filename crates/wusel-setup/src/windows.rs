@@ -43,10 +43,18 @@ pub(crate) fn known_folder() -> Option<PathBuf> {
 
 /// Makes the shortcuts; those that are there now.
 pub(crate) fn entries(of: &Installed) -> Vec<PathBuf> {
-    let name = format!("{FOLDER}.lnk");
     let places = [(of.in_menu, &FOLDERID_Programs), (of.on_desktop, &FOLDERID_Desktop)];
-    let wanted = places.into_iter().filter(|p| p.0).filter_map(|p| Some(known(p.1)?.join(&name)));
-    wanted.filter(|to| shortcut(&of.program(), to).inspect_err(|e| log::warn!("{}: {e}", to.display())).is_ok()).collect()
+    places.into_iter().filter(|p| p.0).filter_map(|p| entry(of, p.1)).collect()
+}
+
+/// Only the one on the desktop.
+pub(crate) fn on_desktop(of: &Installed) -> Option<PathBuf> {
+    entry(of, &FOLDERID_Desktop)
+}
+
+fn entry(of: &Installed, place: &GUID) -> Option<PathBuf> {
+    let to = known(place)?.join(format!("{FOLDER}.lnk"));
+    shortcut(&of.program(), &to).inspect_err(|e| log::warn!("{}: {e}", to.display())).ok().map(|()| to)
 }
 
 fn shortcut(program: &Path, to: &Path) -> windows::core::Result<()> {

@@ -29,6 +29,7 @@ text.label.line = 1.2
 text.body.fonts = toybox-bold, bold, chinese!
 text.body.strong = toybox-black, bold, chinese!
 text.body.size = 27
+text.body.wide = 0.61
 text.body.min = 23
 text.body.line = 1.34
 text.note.fonts = toybox-bold, bold, chinese!

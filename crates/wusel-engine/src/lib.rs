@@ -12,6 +12,9 @@ pub mod releases;
 pub mod replay;
 pub mod rewind;
 mod among;
+mod cost;
+mod far;
+mod far_ground;
 pub mod again;
 mod along;
 mod moments;
@@ -67,6 +70,7 @@ mod my_start;
 pub mod notice;
 pub mod options;
 pub mod outside;
+mod records;
 pub mod remembered;
 pub mod rooms;
 pub mod objects;
@@ -1014,6 +1018,8 @@ pub struct Running {
     finger: bool,
     /// The campaign mission that runs, and whether it is written down as won.
     pub mission: Option<(home::Mission, bool)>,
+    /// Where the player goes from the lesson that was left.
+    pub onward: Option<ui::lesson_window::Way>,
     /// A map somebody works on, while a match tries it.
     pub bench: Option<Box<home::bench::Bench>>,
     pub drag: Option<(f64, f64)>,
@@ -1300,6 +1306,7 @@ impl App {
             prepared: None,
             finger: false,
             mission: None,
+            onward: None,
             bench: None,
             views: Vec::new(),
             beside: None,
@@ -2068,9 +2075,12 @@ impl ApplicationHandler for App {
                     let d = (position.x - r.mouse.0, position.y - r.mouse.1);
                     r.mouse = (position.x, position.y);
                     r.pointer_in = true;
-                    r.mode.mouse_moved(d.0 as f32, d.1 as f32);
+                    // (what a finger does comes here once more as what a mouse would do)
+                    if !self.of_finger {
+                        r.mode.mouse_moved(d.0 as f32, d.1 as f32);
+                    }
                 }
-                WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } => {
+                WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } if !self.of_finger => {
                     r.mode.mouse_button()
                 }
                 WindowEvent::Touch(_) => r.mode.touch(),
@@ -3371,6 +3381,9 @@ fn without_window(args: Args) -> Result<()> {
                 None => log::warn!("focus: no {v}"),
             }
         }
+        if let Some(many) = cost::asked() {
+            return cost::tell(&gpu, format, args.size, &mut scene, many);
+        }
         if let Ok(v) = std::env::var("WUSEL_DEBUG_FRAMES") {
             // "every,count": a frame sequence (animations) <shot>-NNN.png,
             // `every` game ticks apart (in halves: "1" = half a tick)
@@ -3821,6 +3834,12 @@ fn game_housekeeping(r: &mut Running, el: &ActiveEventLoop) -> bool {
         let won = e.won;
         sc.session.report_ranked(won);
     }
+    if let Some(way) = sc.goes_on(home::after::is_known(&r.after)) {
+        platform::get().game_finished(false);
+        r.onward = Some(way);
+        leave_match(r, None);
+        return true;
+    }
     if sc.finished() {
         let res = sc.result();
         // a tutorial or campaign left by its script without a result
@@ -3865,6 +3884,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
         }
         None => savegame::save_with(&path, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk),
     };
+    let well = result.is_ok();
     let msg = match result {
         Ok(()) => {
             log::info!("saved {}", path.display());
@@ -3879,7 +3899,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
             tr!("game-save-failed", error = format!("{e:#}").as_str())
         }
     };
-    sc.ui.push_forced(msg.clone());
+    if well { sc.ui.push_done(msg.clone()) } else { sc.ui.push_forced(msg.clone()) }
     sc.ui.refresh_saves();
     msg
 }
@@ -3943,7 +3963,7 @@ fn load_into(r: &mut Running, path: &std::path::Path) {
 /// React to an interface event; true if the game was left.
 fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
     let Some(ev) = ev else { return false };
-    if let Some(sc) = r.scene.as_mut() {
+    if let Some(sc) = r.scene.as_mut().filter(|_| !matches!(ev, ui::UiEvent::Nothing)) {
         sc.audio.gui_click();
     }
     match ev {
@@ -3953,7 +3973,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 sc.tell_script(News::Picked(b));
             }
         }
-        ui::UiEvent::Clicked => {}
+        ui::UiEvent::Clicked | ui::UiEvent::Nothing => {}
         // (they have been asked already, and it counts as played to the end)
         ui::UiEvent::QuitToMenu if r.scene.as_ref().is_some_and(|s| s.flow.ended.is_some() && !s.session.is_replay()) => {
             if let Some(sc) = r.scene.as_mut() {
@@ -4009,6 +4029,11 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
             if let Some(sc) = r.scene.as_mut() {
                 // COMMAND with DLG_TUTORIAL_CMD_NEXT
                 sc.tell_script(News::Button(lesson::NEXT));
+            }
+        }
+        ui::UiEvent::Lesson(way) => {
+            if let Some(sc) = r.scene.as_mut() {
+                sc.leave_lesson(way);
             }
         }
         ui::UiEvent::TutorialReset => {
@@ -4253,9 +4278,7 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
             let name = if let ui::UiEvent::SaveAs(name) = ev { name } else { savegame::suggest(&scene.flow.info.title) };
             let path = savegame::path_of(&name, scene.session.running());
             match scene.save(&path) {
-                Ok(()) => scene
-                    .ui
-                    .push_message(tr!("game-saved", name = name.as_str()), None, false),
+                Ok(()) => scene.ui.push_done(tr!("game-saved", name = name.as_str())),
                 Err(e) => log::warn!("{e:#}"),
             }
             scene.ui.refresh_saves();

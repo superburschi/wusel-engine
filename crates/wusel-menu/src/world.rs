@@ -154,6 +154,8 @@ pub struct World {
     pub update_came: bool,
     /// What every version brought, newest first.
     pub news: Vec<News>,
+    /// What is new since the last time has not opened by itself yet, and may.
+    pub news_opens: bool,
     /// Keys of the options that the page `welcome` asks about: what the program
     /// may do by itself.
     pub welcome: Vec<String>,
@@ -355,6 +357,9 @@ pub struct Keeping {
     pub progress: Option<f32>,
     /// Where everything was before, and how large that is, if nobody has said yet whether it may go.
     pub old: Option<(String, u64)>,
+    /// The program is installed without an icon on the desktop, and nobody has said yet whether
+    /// they want one.
+    pub asks_desktop: bool,
 }
 
 /// What this machine can bear, for warnings only.
@@ -400,6 +405,8 @@ pub struct Can {
     pub files: bool,
     /// We can look through the player's downloads if they want that.
     pub downloads: bool,
+    /// Somebody looks for mistakes (`--debug`): the start page has the test match.
+    pub test_match: bool,
     /// A phone or tablet: the games come from a computer.
     pub phone: bool,
     /// Most people at this screen.
@@ -425,6 +432,7 @@ impl Default for Can {
             folders: true,
             files: true,
             downloads: true,
+            test_match: false,
             phone: false,
             people: 12,
         }
@@ -648,6 +656,8 @@ pub struct Lends {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Group {
     Pictures,
+    /// Music and what plays it.
+    Sounds,
     #[default]
     Maps,
     Campaigns,
@@ -1435,6 +1445,8 @@ pub struct Generator {
     pub presets: Vec<(Named, BTreeMap<String, Setting>)>,
     /// What the page of each game began with in earlier releases ([`crate::memory::BEGINNING`]).
     pub former: Vec<BTreeMap<String, Setting>>,
+    /// What the page of each game begins with.
+    pub first: Vec<BTreeMap<String, Setting>>,
     /// The largest maps are too much for this device: its pages begin with less.
     pub modest: bool,
     pub state: Net,
@@ -1719,7 +1731,8 @@ pub enum Picture {
     /// `symmetry` (`wusel_map::pattern`).
     Symmetry(String, String),
     Honour(String),
-    /// The name of a game as it writes it itself: `s2`.
+    /// A game (`s2`) from the player's own files: the icon of their edition, or its name as it writes it
+    /// itself.
     Game(String),
     /// Our own sign for it ([`crate::choice::drawing`]); `false`: the game is not here.
     Sign(String, bool),
@@ -1809,6 +1822,11 @@ impl World {
     /// Somebody can have a new version now that was not there when they came.
     pub fn is_new(&self) -> bool {
         self.update_came && matches!(self.update, Update::Ready(_) | Update::There(_))
+    }
+
+    /// There is something new that nobody has read.
+    pub fn is_unread(&self) -> bool {
+        self.news.iter().any(|n| n.new)
     }
 
     pub fn installed(&self, tag: &str) -> bool {

@@ -52,6 +52,7 @@ impl Menu {
         let all = [
             (Tab::Games, "sources-games"),
             (Tab::Of(Group::Pictures), "sources-pictures"),
+            (Tab::Of(Group::Sounds), "sources-sounds"),
             (Tab::Of(Group::Maps), "sources-maps"),
             (Tab::Of(Group::Campaigns), "sources-campaigns"),
             (Tab::Of(Group::AddOns), "sources-add-ons"),
@@ -303,6 +304,7 @@ impl Menu {
                 }
             }
             Row::Part(_, h) => act.extend(self.here_acts(&[h])),
+            Row::Source(s) if s.built_in && s.group == Group::Sounds => act.push(self.main("look", "source-sound", Some(Sign::Gear))),
             Row::Source(s) if s.built_in => act.push(self.main("look", "source-look", Some(Sign::Gear))),
             Row::Source(s) if s.busy.is_some() => act.push(self.main("stop-handing", "stop-loading", Some(Sign::Cross))),
             Row::Source(s) if s.here.is_empty() => {
@@ -322,6 +324,7 @@ impl Menu {
                 } else {
                     act.push(match s.group {
                         Group::Pictures => self.main("look", "source-look", Some(Sign::Gear)),
+                        Group::Sounds => self.main("look", "source-sound", Some(Sign::Gear)),
                         Group::Campaigns => self.main("show", "source-play", Some(Sign::Flag)),
                         _ if s.here.iter().any(|h| h.campaign) => self.main("show", "source-play", Some(Sign::Flag)),
                         _ if s.press && s.here.iter().all(|h| h.maps == 0) => self.main("load", "source-load", Some(Sign::Down)),
@@ -559,7 +562,7 @@ impl Menu {
             "hand-folder" => return self.out(Out::ChooseShelf(for_source)),
             "stop-handing" => return self.out(Out::StopHanding),
             "look" => {
-                // (of the game that these graphics are for)
+                // (of the game that these graphics or sounds are for)
                 let source = self.chosen_row(&self.source_items(), &self.at.sources.list).and_then(|n| self.source_named(&n));
                 let game = source.and_then(|r| if let Row::Source(s) | Row::Part(s, _) = r { s.games.first().cloned() } else { None });
                 return self.open_options_of(ui, &game.unwrap_or_default());

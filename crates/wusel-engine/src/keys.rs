@@ -295,7 +295,6 @@ impl Rules {
             A(Faster | Slower) if !self.speed => "",
             A(Chains) if self.chains => "Shift+F1",
             A(Standing) if self.standing => "Shift+F8",
-            O(Own::Settings) if self.settings => "Shift+F12",
             O(Own::DebugBuild) if self.debug => "KeyB",
             _ => return None,
         })
@@ -474,7 +473,7 @@ impl Keys {
     /// What a key does that is pressed (`again`: that is held).
     pub fn pressed(&self, inputs: &[Input], mods: key::Mods, again: bool) -> Vec<Action> {
         let (always, here) = (self.find(Context::Global, inputs, mods), self.find(Context::Match, inputs, mods));
-        // (Shift+F12 is not F12)
+        // (Shift+F8 is not F8)
         let held = |hits: &[(Action, Chord)]| hits.iter().map(|h| h.1.weight()).max().unwrap_or(0);
         let mut all = if always.is_empty() || held(&here) > held(&always) { here } else { always };
         // (Ctrl+Q does not open the page of Q)
@@ -689,7 +688,7 @@ mod tests {
             (Key::F1, SHIFT, a(A::Chains)),
             (Key::F8, SHIFT, a(A::Standing)),
             (Key::F7, NONE, o(Own::Clock)),
-            (Key::F12, SHIFT, o(Own::Settings)),
+            (Key::F12, SHIFT, o(Own::SkipMinute)),
             (Key::KeyW, NONE, page(0, 1)),
         ]);
         check(Rules { wasd: true, ..more }, &[
@@ -733,15 +732,20 @@ mod tests {
             (Key::Enter, ALT, A::Fullscreen),
             (Key::F9, NONE, o(Own::SkipMinute)),
             (Key::F12, NONE, o(Own::SkipMinute)),
+            (Key::F10, CTRL, A::Screenshot),
             (Key::F12, CTRL, A::Screenshot),
+            (Key::End, NONE, A::Standing),
+            (Key::KeyN, NONE, o(Own::NextPlace)),
+            (Key::F2, NONE, A::Report),
             (Key::F11, CTRL, A::Report),
             (Key::PrintScreen, NONE, A::Screenshot),
-            (Key::F12, SHIFT, o(Own::Settings)),
         ] {
             let labels = Labels::default();
             let inputs = [Some(Input::Key(key)), labels.char_of(key).map(Input::Char)];
             assert_eq!(k.pressed(&inputs.into_iter().flatten().collect::<Vec<_>>(), mods, false), [action], "{key:?} {mods:?}");
         }
+        // (Shift+F12 was another key once: it costs nobody a minute)
+        assert_eq!(k.pressed(&[Input::Key(Key::F12)], SHIFT, false), []);
         // without the original's many keys only what it has a key for
         let few = keys(Rules { more: false, ..rules });
         assert_eq!(few.pressed(&[Input::Key(Key::Tab)], NONE, false), []);

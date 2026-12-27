@@ -261,6 +261,7 @@ fn shared_or_personal() {
         "map_marks",
         "panel_map",
         "panel_size",
+        "lesson_window",
         "large_map",
         // (who is in the fog stays there)
         "live_map",
@@ -291,6 +292,7 @@ fn shared_or_personal() {
         "button_hints",
         "rumble",
         "stereo_effects",
+        "s2_music",
         "few_equal_sounds",
     ];
     for o in OPTIONS.iter().filter(|o| o.in_presets()) {
