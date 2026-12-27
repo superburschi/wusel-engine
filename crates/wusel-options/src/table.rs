@@ -628,6 +628,7 @@ pub const OPTIONS: &[Opt] = &[
     rule("sites_first", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("site_settings", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("tool_line", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
+    rule("trades_at_once", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("pioneer_ways", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("pioneers_allies", C::Gameplay, &[S4], Kind::Switch, [0, 0, 0]),
     rule("priests_place", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),

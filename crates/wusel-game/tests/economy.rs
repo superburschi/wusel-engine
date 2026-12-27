@@ -3,6 +3,7 @@
 //! handed out as map storage piles, so each chain runs quickly.
 
 use wusel_formats::{install, map::MapFile};
+use wusel_game::agreed::TRADES_AT_ONCE;
 use wusel_game::entity::{Activity, Id, JobRun, Kind, PileRole, RoleState};
 use wusel_game::game::{Command, Game, PriorityMove};
 use wusel_game::grid::{Pos, Spiral};
@@ -1149,6 +1150,53 @@ fn specialists_at_once_diggers_in_turn() {
     }
     assert_eq!(before - count(&g, DIGGER), 4);
     assert!(ticks.windows(2).all(|t| t[1] - t[0] == 16), "{ticks:?}");
+}
+
+/// People may agree that diggers and builders are chosen all at once, too, and let go at once; a
+/// savegame keeps it, and computer players go on as in the original.
+#[test]
+fn diggers_and_builders_all_at_once() {
+    const DIGGER: u16 = 2;
+    const BUILDER: u16 = 3;
+    // what one pass does: those who are let go, those who go for a tool
+    let pass = |computer: bool, stype: u16, tool: &str| -> Option<(usize, usize)> {
+        let mut g = game("Map/Campaign/roman01.map")?;
+        for who in [1; 20].into_iter().chain([stype; 6]) {
+            let at = g.free_cell_near(g.players[0].start).expect("free cell");
+            g.spawn_settler(1, who, at).unwrap();
+        }
+        // (those of the start still fetch their tools)
+        run(&mut g, 2000);
+        assert_eq!((g.players[0].want_diggers, g.players[0].want_builders), (0, 0));
+        g.tweaks.agreed.given_up = TRADES_AT_ONCE;
+        let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        g.rebuild_derived(rules());
+        if computer {
+            g.set_ai(1, 1);
+        }
+        let before = g.count_settlers(1, stype);
+        cmd(&mut g, Command::WantSpecialists { player: 1, stype, delta: -5 });
+        // (one pass in 16 ticks: one or two in these)
+        run(&mut g, 16);
+        let gone = before - g.count_settlers(1, stype);
+        if computer {
+            return Some((gone, 0));
+        }
+        give(&mut g, 1, gd(tool), 5);
+        cmd(&mut g, Command::WantSpecialists { player: 1, stype, delta: 5 });
+        run(&mut g, 16);
+        let learns = |e: &&wusel_game::entity::Entity| {
+            matches!(&e.kind, Kind::Settler(s) if s.stype == stype || matches!(s.activity, Activity::Convert { profession, .. } if profession == stype))
+        };
+        let after = g.entities.iter().filter(|e| e.owner == 1 && e.alive).filter(learns).count();
+        Some((gone, after - (before - gone)))
+    };
+    for (stype, tool) in [(DIGGER, "SHOVEL"), (BUILDER, "HAMMER")] {
+        let Some(people) = pass(false, stype, tool) else { return };
+        assert_eq!(people, (5, 5), "{tool}");
+        let computer = pass(true, stype, tool);
+        assert!(matches!(computer, Some((1 | 2, 0))), "{tool}: a computer player {computer:?}");
+    }
 }
 
 /// Place a mine of `name` on the richest deposit near the start.

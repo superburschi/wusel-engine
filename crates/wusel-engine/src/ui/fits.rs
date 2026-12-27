@@ -900,6 +900,36 @@ fn boxes_below_in_a_lesson() {
     TRIED.set(false);
 }
 
+/// The very first frame of a match has the numbers of the overview already, and the page of the tools
+/// the mark around the one that is chosen: both came one frame later.
+#[test]
+fn the_first_frame_is_complete() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let g = Game::from_map(&map, rules).unwrap();
+    crate::options::EVERY.set(Some(crate::glance::PANEL));
+    for modern in [false, true] {
+        TRIED.set(modern);
+        super::below::KEPT.take();
+        let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
+        ui.screen = (1280, 1024);
+        // (as `Scene` does it)
+        ui.fit_window();
+        ui.open_container(47);
+        ui.update(&g, 1, &crate::audio::Settings::default());
+        assert!(ui.is_open(tables::OVERVIEW), "modern {modern}");
+        for id in [622, 623, 625, 624, 630, 631, 632, 633, 637, 638, 639] {
+            let text = ui.ctl_ref(tables::OVERVIEW, id).and_then(|k| k.text.clone()).unwrap_or_default();
+            assert!(text.starts_with(|c: char| c.is_ascii_digit()), "modern {modern}, number {id}: {text:?}");
+        }
+        let tools = ui.container(47).unwrap().controls.iter().filter(|k| k.kind == 2);
+        assert_eq!(tools.filter(|k| ui.pressed(47, k.id)).count(), 1, "modern {modern}");
+    }
+    crate::options::EVERY.set(None);
+    TRIED.set(false);
+}
+
 /// With fewer pages three groups stand below them. The pencil in the first line of the first one leaves
 /// only their names: a click there takes one away or brings it back, and pulling changes the order.
 #[test]

@@ -493,6 +493,7 @@ impl Ui {
             self.set_pressed(0, id, on);
         }
         self.name_match_buttons();
+        let numbers = open.contains(&tables::OVERVIEW);
         for c in open {
             match c {
                 tables::OVERVIEW => self.fill_overview(g, &stats, player),
@@ -597,6 +598,10 @@ impl Ui {
         }
         self.snap.spare = spare(&stats.carriers_here, ps.min_carriers);
         self.arrange(g);
+        if !numbers && self.is_open(tables::OVERVIEW) {
+            // (only now it is known that it has room: not a frame without its numbers)
+            self.fill_overview(g, &stats, player);
+        }
         self.add_fifty();
     }
 
@@ -1924,20 +1929,19 @@ impl Ui {
         let Some(cont) = self.container(47).cloned() else {
             return;
         };
-        let mut first = None;
+        if self.sel.tool == 0 {
+            let mut tools = cont.controls.iter().filter(|k| k.kind == 2).filter_map(|k| self.tip_good.get(&k.tooltip));
+            self.sel.tool = tools.next().copied().unwrap_or(0);
+        }
         for k in cont.controls.iter().filter(|k| k.kind == 2) {
             let Some(&g) = self.tip_good.get(&k.tooltip) else {
                 continue;
             };
-            first.get_or_insert(g);
             self.set_pressed(47, k.id, g == self.sel.tool);
             if let Some(l) = label_beside(&cont, k) {
                 let v = self.snap.tool_orders.get(g as usize).copied().unwrap_or(0);
                 self.set_text(47, l.id, Self::order_text(v));
             }
-        }
-        if self.sel.tool == 0 {
-            self.sel.tool = first.unwrap_or(0);
         }
         let Some(line) = self.snap.tool_line.clone() else { return };
         // which one is next, in the corner of its picture

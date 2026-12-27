@@ -563,10 +563,11 @@ impl Game {
         }
     }
 
-    /// What of the wish for a trade is done in one pass: one digger or builder, or as many
-    /// specialists as there are people and tools for.
+    /// What of the wish for a trade is done in one pass: one digger or builder (people may agree
+    /// on all of them), or as many specialists as there are people and tools for.
     fn recruit_specialists_of(&mut self, player: u8, stype: u16, want: i16, part: Option<u32>) -> i16 {
-        let one = matches!(stype, settler::DIGGER | settler::BUILDER);
+        let all = self.tweaks.agreed.trades_at_once() && self.ai_level(player) == 0;
+        let one = matches!(stype, settler::DIGGER | settler::BUILDER) && !all;
         let mut done = 0;
         while done != want {
             let step = self.recruit_specialist(player, stype, want - done, part);
