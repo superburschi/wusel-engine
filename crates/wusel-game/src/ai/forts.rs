@@ -111,6 +111,10 @@ impl MilAi {
         };
         // (nobody who is on his way to an enemy)
         let mut free: Vec<(Id, u16)> = self.pool(g, player, pa).iter().map(|u| (u.0, u.1)).collect();
+        // (somebody goes out again when a new tower has nobody else)
+        let sent_for = |id: Id| self.occupation.iter().any(|o| o.0 == id);
+        let empty = |x: &&super::Bld| x.built && bt::is_tower(x.btype) && g.mil.towers.get(&x.id).is_none_or(|t| !t.occupied) && !sent_for(x.id);
+        let called = garrison > 0 && !exposed && free.is_empty() && wish[0] + wish[1] > 1 && pa.census.buildings.iter().any(|x| empty(&x));
         if garrison > 0 {
             let at_home = self.squads.iter().filter(|s| s.kind != sk::ATTACK).flat_map(|s| &s.members);
             free.extend(at_home.filter_map(|m| Some((m.0, g.entities.settler(m.0)?.stype))));
@@ -119,6 +123,8 @@ impl MilAi {
         let better = || g.stronger_beside(tower).filter(|x| free.iter().any(|u| u.0 == x.1)).map(|x| TowerOp::Less { kind: x.0 as u8 });
         let op = if exposed && free.len() >= TO_SPARE * usize::from(holds[0] + holds[1]) {
             if wish != holds { Some(TowerOp::Fill) } else { better() }
+        } else if called {
+            Some(TowerOp::ReleaseAllButOne)
         } else if garrison > 0 {
             // (one after the other: first of the kind of which more are missing)
             let goes = |k: &usize| wish[*k] < holds[*k] && g.strongest_near(tower, *k, &AROUND).is_some_and(|id| free.iter().any(|u| u.0 == id));

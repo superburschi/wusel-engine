@@ -205,6 +205,9 @@ fn vehicle_order(p: Pos, vtype: u8) -> (u32, u32) {
     }
 }
 
+/// `DONKEY_STAND`: a donkey with nothing to do.
+const DONKEY_STANDS: usize = 337;
+
 /// Sprites of one vehicle: body (moving, firing or under construction) and
 /// the bow wave of moving ships (job). Frame of an animated building patch
 /// at game tick `tick`: one step per game tick, Roman and Viking buildings
@@ -2184,6 +2187,9 @@ impl Scene {
                     let frames = gfx.frame_count(job, dir).max(1);
                     let step = work::Step::of(g, e.tribe, s);
                     let anim_start = step.map_or(anim_start, |step| step.since);
+                    // (the first picture of its walk has a leg in the air)
+                    let rests = stype == wusel_game::ids::settler::DONKEY && !moving && carrying == 0 && pastime.is_none() && step.is_none();
+                    let job = if rests && gfx.first_frame(DONKEY_STANDS, dir).is_some() { DONKEY_STANDS } else { job };
                     // (nobody walks on the spot)
                     let anim_job = anim > 0
                         && !work::walks(anim)
