@@ -130,28 +130,21 @@ jobs:
           printf '\n_The macOS version may come some minutes after the others. It is built on Linux and has not been started on a real Mac yet: if it does not start, please open an issue._\n' >> notes.md
           # (for programs: which rules it has)
           { cat notes.md; echo; cat rules.txt; } > release.md
-          # (Warpzone's app is added to the release at the end; the updater passes it over)
-          mkdir -p ../wz-dist && mv wusel-engine-wz-* ../wz-dist/
           # (the same files again under names that stay: the buttons of the README lead to them)
           ../.github/scripts/lasting-names.sh "$V" .
           # (the small online setup for Windows: always the same file)
           ../.github/scripts/online-setup.sh .
           sha256sum wusel-engine-* wusel-tool-* Wusel-Engine-* > SHA256SUMS
-          (cd ../wz-dist && sha256sum -- *) >> SHA256SUMS
           cat SHA256SUMS
           # (what the updater of an older version shows in the player's language)
           cp history.json whats-new.json
           gh release create "v$V" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Wusel Engine $V" --notes-file release.md \
             wusel-engine-* wusel-tool-* Wusel-Engine-* SHA256SUMS whats-new.json
-          # (after the others: the updater of an old version takes the first file that fits)
-          for i in 1 2 3; do
-            gh release upload "v$V" --repo "$GITHUB_REPOSITORY" --clobber ../wz-dist/* && break
-            [ "$i" -lt 3 ] && sleep 30 || echo "::warning::the app for Warpzone is not in the release"
-          done
           # (Warpzone's launcher takes the same files as everybody: `assets` in the descriptor. The
           # macOS version may come later)
-          ln "wusel-engine-$V-linux-x86_64.tar.gz" "wusel-engine-$V-windows-x86_64.zip" ../wz-dist/
+          mkdir -p ../wz-dist
+          ln "wusel-engine-$V-linux-x86_64.tar.gz" "wusel-engine-$V-windows-x86_64.zip" "wusel-engine-$V-android.apk" ../wz-dist/
           mac=wusel-engine-$V-macos-universal.zip
           [ ! -f "$mac" ] || ln "$mac" ../wz-dist/
       - name: Publish on warpzone.gg

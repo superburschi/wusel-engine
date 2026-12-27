@@ -79,7 +79,7 @@ jobs:
       - name: The examples in the documentation
         if: ${{ !cancelled() }}
         run: >-
-          cargo test --doc --workspace --exclude wusel-engine-android --exclude wusel-warpzone-android
+          cargo test --doc --workspace --exclude wusel-engine-android
           --config 'profile.dev.package."*".opt-level=0' --no-fail-fast
 
   # for a commit that is known, this one line is all that is left of it

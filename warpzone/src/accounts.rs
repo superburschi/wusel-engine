@@ -228,6 +228,16 @@ impl Homes {
         self.home.join("saves").join(save_id).join(crate::wz::GAME_ID)
     }
 
+    /// The same account has another key from now on: what is in the engine's own folder stays its own.
+    fn hand_on(&self, old: &str, new: &str) {
+        let mut note = Note::read(&self.shared);
+        let has_own = std::fs::read_dir(self.apart(new)).is_ok_and(|mut d| d.next().is_some());
+        if note.owner.as_deref() == Some(old) && !has_own {
+            note.owner = Some(new.to_string());
+            note.write(&self.shared);
+        }
+    }
+
     /// Where the account with this save id has its data. `known`: those of all accounts here.
     fn of(&self, save_id: &str, known: &[String]) -> PathBuf {
         let (mut note, apart) = (Note::read(&self.shared), self.apart(save_id));
@@ -255,6 +265,14 @@ impl Homes {
             note.write(&self.shared);
         }
         apart
+    }
+}
+
+/// The keys of one account: the one it had here, and the one it has now.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn hand_on(old: &str, new: &str) {
+    if let (Some(old), Some(new)) = (save_id_of(old), save_id_of(new)) {
+        Homes::here().hand_on(old, new);
     }
 }
 
@@ -584,6 +602,20 @@ mod tests {
     }
 
     /// Only the build of Warpzone before version 4, or both builds.
+    /// The same account with another key goes on in the same folder, but never over somebody's own things.
+    #[test]
+    fn another_key_keeps_the_folder() {
+        let (_tmp, h) = homes("handed-on");
+        assert_eq!(h.of("anna", &[]), h.shared);
+        h.hand_on("berta", "clara");
+        assert_eq!(Note::read(&h.shared).owner.as_deref(), Some("anna"));
+        h.hand_on("anna", "anna2");
+        assert_eq!((h.of("anna2", &[]), h.of("anna", &["anna2".into()])), (h.shared.clone(), h.apart("anna")));
+        write(h.apart("dora").join("options.cfg"), "a = 1\n");
+        h.hand_on("anna2", "dora");
+        assert_eq!(h.of("dora", &["anna2".into()]), h.apart("dora"));
+    }
+
     #[test]
     fn what_an_earlier_build_had_goes_on() {
         let (_tmp, h) = homes("earlier");

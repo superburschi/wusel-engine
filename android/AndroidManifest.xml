@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- versionCode/versionName are set when the APK is built, and the name of the other app (android-app.sh) -->
+<!-- versionCode/versionName are set when the APK is built -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.wusel_engine">
 
@@ -12,16 +12,15 @@
     <!-- finding games on the local network -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- own updates -->
     <!-- installing a downloaded update (the player confirms) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- end of own updates -->
     <!-- game data copied by the player to shared storage (outside Android/data) -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
-    <!-- whether the other one of our two apps is here, too (android-app.sh) -->
+    <!-- whether Warpzone's launcher has installed this app, and whether the app that was its own is here, too -->
     <queries>
+        <package android:name="gg.warpzone.launcher" />
         <package android:name="gg.warpzone.wusel_engine" />
     </queries>
 
@@ -79,13 +78,11 @@
             android:noHistory="true"
             android:taskAffinity="io.github.wusel_engine.restart"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <!-- own updates -->
         <!-- hands a downloaded update to the system installer -->
         <provider
             android:name=".UpdateFiles"
             android:authorities="io.github.wusel_engine.updates"
             android:exported="false"
             android:grantUriPermissions="true" />
-        <!-- end of own updates -->
     </application>
 </manifest>

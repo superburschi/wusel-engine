@@ -197,7 +197,6 @@ jobs:
           .github/scripts/set-version.sh "$V"
           export WUSEL_HISTORY=history.json
           .github/scripts/build-apk.sh "$V" "$CODE" "wusel-engine-$V-android.apk"
-          .github/scripts/build-apk.sh "$V" "$CODE" "wusel-engine-wz-$V-android.apk" warpzone
       - uses: actions/upload-artifact@v7
         with:
           name: android

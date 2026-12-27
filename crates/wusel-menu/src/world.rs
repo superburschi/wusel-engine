@@ -151,8 +151,6 @@ pub struct World {
     pub credits: Vec<Credit>,
     /// The program runs without being installed, for a try.
     pub trying: bool,
-    /// This app gets no newer versions: another one takes its place.
-    pub moves: bool,
     pub update: Update,
     /// It came while the program was running, not when it was started.
     pub update_came: bool,
@@ -391,7 +389,8 @@ pub enum Second {
     Installed,
     /// The launcher has one, which only the launcher takes away.
     Launcher,
-    /// Another app on a phone, with savegames of its own that no app can read but that one.
+    /// The launcher's own app on a phone, from before there was one for all: it gets no more updates,
+    /// and only it can read its savegames.
     App,
 }
 

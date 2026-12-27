@@ -596,16 +596,10 @@ impl Platform for Warpzone {
 
     fn one_now(&self) -> Option<OneNow> {
         #[cfg(target_os = "android")]
-        let second = contact::has_other().then_some(Second::App);
+        let second = contact::has_old_app().then_some(Second::App);
         #[cfg(not(target_os = "android"))]
         let second = (!contact::by_launcher() && warpzone_core::install::installed(crate::wz::GAME_ID).is_some()).then_some(Second::Launcher);
         Some(OneNow { achievements: contact::opened(), second })
-    }
-
-    /// (the launcher installs the app that everybody has from the next release on)
-    #[cfg(target_os = "android")]
-    fn moves(&self) -> bool {
-        contact::by_launcher()
     }
 
     /// (up to version 3 the packages for everybody had nothing of this)
@@ -981,7 +975,7 @@ mod tests {
             let pattern = patterns[system].as_str().unwrap();
             names.iter().filter(|n| warpzone_protocol::descriptor::glob_match(pattern, n)).cloned().collect()
         };
-        let packages = [("linux", "linux-x86_64.tar.gz"), ("deck", "linux-x86_64.tar.gz"), ("windows", "windows-x86_64.zip"), ("macos", "macos-universal.zip")];
+        let packages = [("linux", "linux-x86_64.tar.gz"), ("deck", "linux-x86_64.tar.gz"), ("windows", "windows-x86_64.zip"), ("macos", "macos-universal.zip"), ("android", "android.apk")];
         let others = [
             "SHA256SUMS", "whats-new.json", "wusel-engine-0.6.1-setup.exe", "wusel-engine-0.6.1-portmaster.zip", "wusel-engine-0.6.1-x86_64.AppImage", "wusel-tool-0.6.1-linux.tar.gz",
             "wusel-tool-0.6.1-windows.zip", "Wusel-Engine-Android.apk", "Wusel-Engine-Linux.tar.gz", "Wusel-Engine-macOS.zip", "Wusel-Engine-Online-Setup.exe", "Wusel-Engine-Online-Setup.zip",

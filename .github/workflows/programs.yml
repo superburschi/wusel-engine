@@ -47,7 +47,7 @@ env:
     --config profile.release.lto="off"
   # (says to the tests that this is fast all the same)
   WUSEL_OPTIMISED: '1'
-  OURS: --workspace --exclude wusel-engine-android --exclude wusel-warpzone-android
+  OURS: --workspace --exclude wusel-engine-android
 
 jobs:
   # (an old system: what is built there runs with the C library of Debian 12 and everything newer;
