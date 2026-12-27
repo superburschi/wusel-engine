@@ -955,6 +955,8 @@ pub enum Control {
     Steer,
     /// The room's code, into the clipboard.
     Code,
+    /// A film of what is seen here begins, or ends ([`crate::filming`]).
+    Film,
     /// Everybody compared, on a page over it ([`Viewer::compares`]).
     Statistics,
     /// So much further, or back.
@@ -1241,6 +1243,9 @@ impl Viewer {
         self.tend_moments();
         self.tend_choice();
         self.left = self.left.take().map(|(why, left)| (why, left - ms)).filter(|l| l.1 > 0.0);
+        if let Some(text) = crate::filming::news() {
+            self.say(text);
+        }
         match &mut self.way {
             Way::Live { src, sim, ended } => {
                 let tick_ms = sim.game.tick_ms() as f32;
@@ -1526,7 +1531,13 @@ impl Viewer {
         let few = self.players() <= most_faces();
         let players = (1..=self.players()).filter(|p| self.views.contains(p) || few && self.game().plays(*p));
         let plays_on = may && self.room.as_ref().is_none_or(Room::plays_on);
-        let last = [crate::options::may_compare().then_some(Statistics), plays_on.then_some(PlayOn), self.is_shared().then_some(People)];
+        let films = crate::filming::offered() || crate::filming::is_on();
+        let last = [
+            crate::options::may_compare().then_some(Statistics),
+            films.then_some(Film),
+            plays_on.then_some(PlayOn),
+            self.is_shared().then_some(People),
+        ];
         let whose = std::iter::once(0).chain(players).map(Look);
         steer.iter().copied().chain(view).chain(whose).chain(last.into_iter().flatten()).collect()
     }
@@ -1591,6 +1602,7 @@ impl Viewer {
                 }
             }
             Control::By(step, forth) => self.step(step, forth),
+            Control::Film => crate::filming::press(),
             Control::Present => {
                 if let Way::Film { clock, .. } = &self.way {
                     let end = clock.end();
@@ -1611,6 +1623,7 @@ impl Viewer {
             Action::JumpBack => Control::Back,
             Action::JumpForward => Control::Forward,
             Action::OtherView => Control::View(i as u8),
+            Action::Film if crate::filming::offered() || crate::filming::is_on() => Control::Film,
             other => return Control::of_step(other),
         })
     }
@@ -1640,6 +1653,10 @@ impl Viewer {
             Control::Statistics => tr!("ui-standing"),
             Control::Steer if self.host_steers() => tr!("show-host-steers"),
             Control::Steer => tr!("show-all-steer"),
+            Control::Film => match crate::filming::runs() {
+                Some(seconds) => tr!("film-end", time = clock(seconds).as_str()),
+                None => tr!("film-begin"),
+            },
             Control::Code => tr!("show-code", code = self.room.as_ref().and_then(Room::code).unwrap_or("")),
             other => other.step_name(),
         }

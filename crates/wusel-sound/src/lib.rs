@@ -84,6 +84,7 @@ pub mod soundfont;
 pub mod space;
 pub mod speaker;
 pub mod spectrum;
+pub mod tape;
 pub mod timbre;
 pub mod wav;
 pub mod wl;

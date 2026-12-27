@@ -95,6 +95,8 @@ pub struct Shared {
     /// The looks in the order in which they are asked now.
     worn: Looks,
     colors: Vec<Player>,
+    /// The colours that the game has shades of its own for.
+    shades: Shades,
     terrain: Terrain,
     format: wgpu::TextureFormat,
     /// Finer pictures for the looks of all views.
@@ -120,10 +122,14 @@ pub struct Shared {
     pub buttons: RefCell<HashMap<(Chord, Option<PadKind>, u32), Arc<Image>>>,
 }
 
+/// A colour, and what the pictures show of it, bright to dark.
+pub type Shades = Vec<([u8; 3], [[u8; 3]; 4])>;
+
 pub struct Setup {
     pub who: Vec<Who>,
     pub wardrobe: Wardrobe,
     pub colors: Vec<Player>,
+    pub shades: Shades,
     pub terrain: Terrain,
     pub format: wgpu::TextureFormat,
     pub options: Options,
@@ -135,7 +141,7 @@ pub struct Setup {
 
 impl Shared {
     pub fn new(state: &State, parts: Setup) -> Self {
-        let Setup { who, wardrobe, colors, terrain, format, options, keys, look, texts, among } = parts;
+        let Setup { who, wardrobe, colors, shades, terrain, format, options, keys, look, texts, among } = parts;
         let mut book = Book::new(texts, options.language);
         book.read(state);
         Self {
@@ -146,6 +152,7 @@ impl Shared {
             worn: wardrobe.looks(&options.looks(wardrobe.is_first())),
             wardrobe,
             colors,
+            shades,
             terrain,
             format,
             finer: None,
@@ -187,6 +194,23 @@ impl Shared {
         }
         self.viewers.push(Viewer { player, eyes, view, minis: Minis::default() });
         Ok(self.viewers.len() - 1)
+    }
+
+    /// See [`crate::Table::wear`].
+    pub fn wear(&mut self, colors: impl Fn(Option<u8>) -> Vec<[u8; 3]>) {
+        for viewer in &mut self.viewers {
+            let mut other = false;
+            for (player, color) in viewer.eyes.scene.players.iter_mut().zip(colors(viewer.player)) {
+                if player.color != color {
+                    let own = self.shades.iter().find(|s| s.0 == color).map(|s| s.1);
+                    let shades = own.unwrap_or_else(|| Player::new(player.nation, color).shades);
+                    (player.color, player.shades, other) = (color, shades, true);
+                }
+            }
+            if other {
+                viewer.minis.forget();
+            }
+        }
     }
 
     pub fn cheats_of(&self, player: Option<u8>) -> crate::cheats::Cheats {

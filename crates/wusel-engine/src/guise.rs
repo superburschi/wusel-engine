@@ -24,7 +24,7 @@ use wusel_drawings::small::{self, FALLS, Small};
 use wusel_formats::defines::SETTLER_TYPES;
 use wusel_formats::own;
 use wusel_formats::gamedata::BuildingInfo as Plan;
-use wusel_formats::gfx::GfxFile;
+use wusel_formats::gfx::{GfxFile, player_color};
 use wusel_formats_s3::contents::{Action, Building, Direction, Good, People, Settler};
 use wusel_game::entity::{Activity, Building as House, Entity, Kind, RoleState};
 use wusel_game::game::{Game, MS_PER_TICK};
@@ -114,14 +114,14 @@ pub fn throws_nets(people: Option<People>, missile: u8) -> bool {
 /// A picture, its size in 1/64 and the player's colour in it.
 type Key = (PictureId, u16, u8);
 
-/// A picture of one of our own figures: the address of its move, row, frame and the player's colour in it.
+/// A picture of one of our own figures: the address of its move, row, frame and the number of the colour in it.
 type FigureKey = (usize, usize, usize, u8);
 
 /// The pictures of Settlers III as they are needed here.
 pub struct Faces {
     look: S3Look,
     /// The colours of the players.
-    worn: crate::worn::Worn,
+    pub(crate) worn: crate::worn::Worn,
     sprites: HashMap<Key, Option<SpriteRef>>,
     /// Shadow and body; those of plants have no row and frame.
     figures: HashMap<FigureKey, [Option<SpriteRef>; 2]>,
@@ -141,8 +141,13 @@ impl Faces {
         }
     }
 
-    fn sprite(&mut self, card: Card, atlas: &mut Atlas, part: &Part, scale: f32, color: u8) -> Option<SpriteRef> {
-        let color = if part.shadow { PLAIN } else { color };
+    /// The number of the colour of a player (from 0); grey and plain are what they are.
+    fn number(&self, player: u8) -> u8 {
+        if player >= GREY { player } else { self.worn.color(player) }
+    }
+
+    fn sprite(&mut self, card: Card, atlas: &mut Atlas, part: &Part, scale: f32, player: u8) -> Option<SpriteRef> {
+        let color = if part.shadow { PLAIN } else { self.number(player) };
         let size = (scale * part.scale * 64.0).round() as u16;
         let key = |color| (part.picture, size, color);
         if let Some(s) = self.sprites.get(&key(color)) {
@@ -150,8 +155,7 @@ impl Faces {
         }
         let image = self.look.image(part.picture).filter(|i| i.width > 0 && i.height > 0);
         let sprite = image.map(|image| {
-            let shown = if color >= GREY { 0 } else { color };
-            let mut rgba = painted(&image, self.worn.rgb(shown), part.shadow);
+            let mut rgba = painted(&image, player_color(color.into()), part.shadow);
             if color == GREY {
                 bleach(&mut rgba);
             }
@@ -166,14 +170,14 @@ impl Faces {
     }
 
     /// Shadow and body of one of our own figures.
-    fn figure(&mut self, card: Card, atlas: &mut Atlas, shot: &Shot, color: u8) -> [Option<SpriteRef>; 2] {
+    fn figure(&mut self, card: Card, atlas: &mut Atlas, shot: &Shot, player: u8) -> [Option<SpriteRef>; 2] {
+        let color = self.number(player);
         let key = (std::ptr::from_ref(shot.act) as usize, shot.row, shot.frame, color);
         if let Some(s) = self.figures.get(&key) {
             return *s;
         }
         let frame = shot.act.frame(shot.row, shot.frame);
-        let shown = if color >= GREY { 0 } else { color };
-        let mut body = dressed(&frame, shot.tribe, self.worn.rgb(shown));
+        let mut body = dressed(&frame, shot.tribe, player_color(color.into()));
         if color == GREY {
             bleach(&mut body.rgba);
         }

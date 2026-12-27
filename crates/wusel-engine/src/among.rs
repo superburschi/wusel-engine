@@ -191,6 +191,16 @@ impl Guests {
         speaker.mute(false);
     }
 
+    /// The colours in which everybody is seen, in the order of the players.
+    pub fn wear(&mut self, colors: &[[u8; 3]]) {
+        if let Some(table) = &mut self.s2 {
+            table.wear(|_| colors.to_vec());
+        }
+        if let Some(table) = &mut self.s3 {
+            table.wear(|_| colors.to_vec());
+        }
+    }
+
     pub fn prepare(&mut self, gpu: &Gpu, m: &Match, camera: &Camera, size: (u32, u32), fog: Option<&Fog>, acc_ms: f32) {
         let Some(mixed) = m.mixed() else { return };
         let known = (mixed.s4.world.ground_version, fog.map_or(0, |f| f.version + 1));

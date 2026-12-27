@@ -588,7 +588,7 @@ pub(crate) fn event(r: &mut Running, args: &Args, el: &ActiveEventLoop, event: W
                 return Vec::new(); // the match ended meanwhile
             }
             let part = theirs(r);
-            let view = frame.texture.create_view(&Default::default());
+            let view = frame.view.clone();
             crate::draw_match(r, &view);
             if let Some(home) = r.over.as_mut().and_then(|o| o.home.as_deref_mut()) {
                 home.render_in(&r.gpu, &view, part);

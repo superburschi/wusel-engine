@@ -197,14 +197,24 @@ fn decides(o: &options::Opt) -> bool {
 pub fn options() -> Vec<Opt> {
     // (a mission has the rules of its campaign, a network game those of its host)
     let why = if options::host_rules() { Some(tr!("opt-host-rules")) } else { options::campaign().then(|| tr!("options-of-mission")) };
+    // (for the next time somebody asks)
+    if cfg!(any(windows, target_os = "macos")) {
+        wusel_sound::device::look_for_outputs();
+    }
     let one = |o: &options::Opt| Opt {
         key: o.key.into(),
         category: o.cat.key().into(),
         games: o.games.iter().filter_map(|g| game_of(tag_of(*g))).collect(),
         kind: match o.kind {
             Kind::Switch => OptKind::Switch,
+            // (which of them it is tells its size, or what it is now)
+            Kind::Choice(words) if ["screen", "graphics", "drawing"].contains(&o.key) => {
+                let named = |(v, w): (usize, &wusel_options::Word)| Named::is(w.0, &options::label(o, v as i32));
+                OptKind::Choice(words[..options::choices(o)].iter().enumerate().map(named).collect())
+            }
             Kind::Choice(words) => OptKind::Choice(words[..options::choices(o)].iter().map(|w| Named::key(w.0, w.1)).collect()),
-            Kind::Language => OptKind::Choice(settings::LANGUAGES.iter().map(|l| Named::is(l.1, l.1)).collect()),
+            Kind::Listed if o.key == "sound_output" => OptKind::Choice(crate::outputs::names().iter().map(|n| Named::is(n, n)).collect()),
+            Kind::Listed => OptKind::Choice(settings::LANGUAGES.iter().map(|l| Named::is(l.1, l.1)).collect()),
             Kind::Volume => OptKind::Amount { from: 0, to: 100, step: 10, unit: "%".into() },
             Kind::Amount(a) => OptKind::Amount {
                 from: a.min.min(a.original),
@@ -217,7 +227,7 @@ pub fn options() -> Vec<Opt> {
         value: shown(o, options::value(o.key)),
         rule: o.scope == Scope::Rule,
         lobby: o.scope == Scope::Rule,
-        restart: false,
+        restart: o.key == "graphics",
         off: why.clone().filter(|_| o.scope == Scope::Rule),
         lacks: lacks(o),
         peoples: peoples(o),

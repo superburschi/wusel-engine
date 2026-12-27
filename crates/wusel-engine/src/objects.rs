@@ -104,6 +104,14 @@ impl SpriteCache {
         Some(s)
     }
 
+    /// From now on everybody is drawn in these colours. What was drawn in others stays.
+    pub(crate) fn wear(&mut self, worn: crate::worn::Worn) {
+        if let Some(Some(faces)) = &mut self.faces {
+            faces.worn = worn.clone();
+        }
+        self.worn = worn;
+    }
+
     pub fn get(
         &mut self,
         device: &wgpu::Device,

@@ -53,6 +53,7 @@ pub struct Screen {
     files: Vec<PathBuf>,
     /// [`savegame::written`] when they were read.
     written: u32,
+    told: crate::worn::Told,
     /// Seconds until the volumes are looked at again: other screens can
     /// change them.
     levels_in: f32,
@@ -156,6 +157,7 @@ impl Screen {
             seen: m.tick(),
             files: Vec::new(),
             written: savegame::written(),
+            told: Default::default(),
             levels_in: 0.0,
             goal_in: 0.0,
             land: m.mixed().map(|mixed| mixed.s4.world.ground_version),
@@ -265,6 +267,7 @@ impl Screen {
             s2::Out::Covered { seat, done } => Out::Covered(seat, done),
             s2::Out::Help(asked) => Out::Help(asked),
             s2::Out::SwitchLook => Out::SwitchLook,
+            s2::Out::RelationColours => Out::RelationColours,
             s2::Out::Fullscreen => Out::Fullscreen,
             s2::Out::Screenshot => Out::Screenshot,
             s2::Out::Report { player, area } => Out::Report { player: player.map(|p| p + 1), area },
@@ -482,6 +485,9 @@ impl Table for Screen {
 
     fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match) {
         self.tell_cheats(gpu, m);
+        if let Some(colors) = self.told.again(m, self.table.viewers(), rgb) {
+            self.table.wear(|p| colors(p.map(|p| p + 1)));
+        }
         if let Some(state) = m.s2() {
             self.table.render(gpu, target, size, state);
         }
@@ -668,7 +674,12 @@ fn who(m: &Match, player: u8, names: &BTreeMap<u8, String>) -> Who {
 }
 
 pub(super) fn color(m: &Match, player: u8) -> [u8; 3] {
-    let n = usize::from(m.color(player));
+    rgb(m, m.color(player))
+}
+
+/// The colour with this number.
+fn rgb(m: &Match, n: u8) -> [u8; 3] {
+    let n = usize::from(n);
     let own = OWN_COLORS.iter().find(|c| c.0 == n && m.mixed().is_none() && game(m) == GameId::S2);
     own.map_or_else(|| player_color(n), |c| c.1)
 }

@@ -116,6 +116,7 @@ const KEYS: Table = &[
     ("replay.forward", "Period, PageDown"),
     ("replay.view", "KeyV, Tab"),
     ("replay.bar", "KeyO"),
+    ("replay.film", "Shift+KeyR"),
     ("takeover.start", "Enter, NumpadEnter"),
     ("takeover.cancel", "Escape, BrowserBack"),
     // (as in many programs that play films)

@@ -21,7 +21,7 @@ fn keys_and_values() {
             for v in o.presets {
                 assert_eq!(o.clean(v), v, "{}", o.key);
             }
-            assert!(!matches!(o.kind, Kind::Volume | Kind::Language), "{}: only for the machine", o.key);
+            assert!(!matches!(o.kind, Kind::Volume | Kind::Listed), "{}: only for the machine", o.key);
         }
         match o.kind {
             Kind::Choice(words) => {
@@ -42,7 +42,7 @@ fn keys_and_values() {
 /// Pressing a button long enough leads through all values and back, both ways.
 #[test]
 fn round_and_round() {
-    for o in OPTIONS.iter().filter(|o| o.kind != Kind::Language) {
+    for o in OPTIONS.iter().filter(|o| o.kind != Kind::Listed) {
         for dir in [1, -1] {
             let mut seen = BTreeSet::from([0]);
             let mut v = o.step(0, dir);
@@ -157,6 +157,7 @@ fn shared_or_personal() {
         "menu_match",
         "menu_hour",
         "resizable_window",
+        "pause_away",
         "fullscreen_key",
         "hd_graphics",
         "hd_ground",
@@ -173,6 +174,7 @@ fn shared_or_personal() {
         "report_button",
         "touch_buttons",
         "replays",
+        "replay_film",
         "repeat_build",
         "map_search",
         "community_maps",
@@ -223,6 +225,8 @@ fn shared_or_personal() {
         "road_preview",
         "building_places",
         "place_colours",
+        // who is whose friend, everybody can look up
+        "relation_colours",
         // the colours say the same
         "player_numbers",
         // F7 shows it to anybody

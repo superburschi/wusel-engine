@@ -109,6 +109,7 @@ const TABLE: &[Line] = {
         (A(ZoomReset), "", "NumpadDivide", None, "PadRightStick", "PadRightStick"),
         // (does nothing without its option)
         (A(SwitchLook), "F7", "", None, "PadLeftTrigger+PadRight", ""),
+        (A(RelationColours), "", "Shift+F2", None, "", ""),
         (A(Chains), "Shift+F1", "", None, "", ""),
         (A(Standing), "Shift+F8", "", None, "PadRightTrigger+PadRightStick", ""),
         (A(Select), "MouseLeft", "", Some("Space"), "PadSouth", "PadSouth, PadRightTrigger"),

@@ -63,7 +63,55 @@ fn sharper(i: Out) -> @location(0) vec4<f32> {
     let result = clamp(more, max(low - over, vec3<f32>(0.0)), min(high + over, vec3<f32>(1.0)));
     return vec4<f32>(result * result, middle.a);
 }
+
+// Other colours: how much red, green and blue light becomes of each.
+override rr: f32 = 1.0; override rg: f32 = 0.0; override rb: f32 = 0.0;
+override gr: f32 = 0.0; override gg: f32 = 1.0; override gb: f32 = 0.0;
+override br: f32 = 0.0; override bg: f32 = 0.0; override bb: f32 = 1.0;
+// (or something like its root, where a texture cannot hold light itself)
+override root: f32 = 1.0;
+
+@fragment
+fn colours(i: Out) -> @location(0) vec4<f32> {
+    let c = textureLoad(tex, vec2<i32>(i.uv * vec2<f32>(textureDimensions(tex))), 0);
+    let light = pow(c.rgb, vec3<f32>(root));
+    let other = vec3<f32>(dot(light, vec3<f32>(rr, rg, rb)), dot(light, vec3<f32>(gr, gg, gb)), dot(light, vec3<f32>(br, bg, bb)));
+    return vec4<f32>(pow(clamp(other, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / root)), c.a);
+}
 "#;
+
+/// Rows: how much of the red, green and blue light there was becomes red light, green and blue.
+pub type Colours = [[f32; 3]; 3];
+
+/// What becomes of the picture on its way.
+#[derive(Clone, Copy)]
+enum Way {
+    Stretched,
+    Sharper(f32),
+    Coloured(Colours),
+}
+
+impl Way {
+    fn entry(self) -> &'static str {
+        match self {
+            Way::Stretched => "fs",
+            Way::Sharper(_) => "sharper",
+            Way::Coloured(_) => "colours",
+        }
+    }
+
+    fn constants(self, format: wgpu::TextureFormat) -> Vec<(&'static str, f64)> {
+        const NAMES: [&str; 9] = ["rr", "rg", "rb", "gr", "gg", "gb", "br", "bg", "bb"];
+        match self {
+            Way::Stretched => Vec::new(),
+            Way::Sharper(strength) => vec![("strength", strength.into())],
+            Way::Coloured(m) => {
+                let parts = NAMES.into_iter().zip(m.into_iter().flatten().map(f64::from));
+                parts.chain([("root", if format.is_srgb() { 1.0 } else { 2.2 })]).collect()
+            }
+        }
+    }
+}
 
 pub struct Upscale {
     pipeline: wgpu::RenderPipeline,
@@ -92,23 +140,28 @@ pub fn game_size((w, h): (u32, u32), factor: f32) -> (u32, u32) {
 
 impl Upscale {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
-        Self::with(gpu, format, None)
+        Self::with(gpu, format, Way::Stretched)
     }
 
     /// Not to stretch a picture but to make it sharper: `target` gets the land, `draw` puts it
     /// where the interface comes upon it. `strength`: 1 is as much again as a pixel differs from
     /// its neighbours.
     pub fn sharper(gpu: &Gpu, format: wgpu::TextureFormat, strength: f32) -> Self {
-        Self::with(gpu, format, Some(strength))
+        Self::with(gpu, format, Way::Sharper(strength))
     }
 
-    fn with(gpu: &Gpu, format: wgpu::TextureFormat, strength: Option<f32>) -> Self {
+    /// The same size, in other colours.
+    pub fn coloured(gpu: &Gpu, format: wgpu::TextureFormat, colours: Colours) -> Self {
+        Self::with(gpu, format, Way::Coloured(colours))
+    }
+
+    fn with(gpu: &Gpu, format: wgpu::TextureFormat, way: Way) -> Self {
         let dev = &gpu.device;
         let module = dev.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("upscale"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
-        let reach = strength.is_some().then(|| {
+        let reach = matches!(way, Way::Sharper(_)).then(|| {
             dev.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("sharpen"),
                 size: 16,
@@ -159,9 +212,9 @@ impl Upscale {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
-                entry_point: Some(if strength.is_some() { "sharper" } else { "fs" }),
+                entry_point: Some(way.entry()),
                 compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &strength.map(|s| ("strength", f64::from(s))).into_iter().collect::<Vec<_>>(),
+                    constants: &way.constants(format),
                     ..Default::default()
                 },
                 targets: &[Some(wgpu::ColorTargetState {
@@ -214,8 +267,8 @@ impl Upscale {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: self.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                // (it is read for a film)
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
             self.hold(gpu, tex, size);
@@ -341,6 +394,9 @@ mod tests {
             view_formats: &[],
         });
         up.present(&gpu, &screen.create_view(&Default::default()));
+        let mut coloured = Upscale::coloured(&gpu, format, [[1.0, 0.0, 0.0], [0.5, 0.5, 0.0], [0.0, 0.0, 1.0]]);
+        let _same = coloured.target(&gpu, (640, 360));
+        coloured.present(&gpu, &screen.create_view(&Default::default()));
         up.present_higher(&gpu, &screen.create_view(&Default::default()), (640, 360), 170.4);
         let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
     }

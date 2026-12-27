@@ -60,6 +60,7 @@ action-match-zoom-in = Zoom avant
 action-match-zoom-out = Zoom arrière
 action-match-zoom-reset = Zoom normal
 action-match-switch-look = Autres graphismes et retour
+action-match-relation-colours = Couleurs des amis et ennemis
 action-match-chains = Chaînes de production
 action-match-standing = Statistiques de la partie
 
@@ -159,6 +160,7 @@ action-replay-back = Sauter en arrière
 action-replay-forward = Sauter en avant
 action-replay-view = Voir un autre joueur
 action-replay-bar = Boutons, et qui regarde
+action-replay-film = Commencer ou finir un film
 
 # Playing on from a replay
 action-takeover-start = Reprendre à partir d’ici

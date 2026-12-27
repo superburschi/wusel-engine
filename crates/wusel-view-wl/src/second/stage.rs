@@ -275,6 +275,12 @@ impl Stage {
 
     /// What there is to be drawn. `ahead`: milliseconds since the last step.
     pub fn scene(&mut self, state: &State, eyes: &Eyes, camera: &Camera, size: (u32, u32), ahead: u32) -> &Scene {
+        for (player, n) in self.scene.players.iter_mut().zip(1..) {
+            let color = self.own.index().color(n);
+            if player.color != color {
+                (player.color, player.shades) = (color, Player::new(player.nation, color).shades);
+            }
+        }
         if self.time != Some(state.time) {
             self.look(state, eyes);
         }

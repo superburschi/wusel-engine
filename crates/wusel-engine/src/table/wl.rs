@@ -32,6 +32,7 @@ pub struct Screen {
     people: Vec<Seat>,
     /// The tick whose news were shown last.
     seen: u32,
+    told: crate::worn::Told,
     /// Somebody looks at another player ([`Table::watch`]).
     open: bool,
     /// Only when there is a window.
@@ -99,7 +100,7 @@ impl Screen {
         names: &BTreeMap<u8, String>,
     ) -> Result<Self> {
         let table = open(gpu, format, m, seats, names)?;
-        Ok(Self { table, people: seats.to_vec(), seen: m.tick(), open: false, speaker: None, levels_in: 0.0, goal_in: 0.0, left: false })
+        Ok(Self { table, people: seats.to_vec(), seen: m.tick(), told: Default::default(), open: false, speaker: None, levels_in: 0.0, goal_in: 0.0, left: false })
     }
 
     /// The volumes of the settings, for the speaker.
@@ -153,6 +154,7 @@ impl Screen {
             wl::Out::Covered { seat, done } => Out::Covered(seat, done),
             wl::Out::Help(asked) => Out::Help(asked),
             wl::Out::SwitchLook => Out::SwitchLook,
+            wl::Out::RelationColours => Out::RelationColours,
             wl::Out::Fullscreen => Out::Fullscreen,
             wl::Out::Screenshot => Out::Screenshot,
             wl::Out::Report { player, area } => Out::Report { player, area },
@@ -354,6 +356,9 @@ impl Table for Screen {
     }
 
     fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match) {
+        if let Some(colors) = self.told.again(m, self.table.viewers(), |_, n| player_color(n.into())) {
+            self.table.wear(colors);
+        }
         if let Some(state) = m.wl() {
             self.table.render(gpu, target, size, state);
         }

@@ -48,6 +48,8 @@ pub enum Out {
     Help(Box<wusel_input::lookup::Asked>),
     /// Other pictures, or back to its own ones; the client changes the options.
     SwitchLook,
+    /// Everybody in the colours of friends and enemies, or in their own: with [`crate::Table::wear`].
+    RelationColours,
     Fullscreen,
     Screenshot,
     /// Write to the makers of the program. `area`: of the window, theirs who asked.

@@ -98,6 +98,7 @@ const TABLE: &[Line] = {
         (A(Chat), "Enter, NumpadEnter", "", None, "", ""),
         (A(TeamChat), "", "Shift+Enter", None, "", ""),
         (A(SwitchLook), "", "", None, "PadLeftTrigger+PadRight", ""),
+        (A(RelationColours), "", "Shift+F2", None, "", ""),
         (A(Chains), "", "Shift+F1", None, "", ""),
         (A(Standing), "", "Shift+F8", None, "PadLeftTrigger+PadLeftBumper", ""),
         (A(NextOfKind), "", "'k'", None, "", ""),
