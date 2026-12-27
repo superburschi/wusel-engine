@@ -274,6 +274,10 @@ fn mouths_of_rivers_are_the_right_way_round() {
     use wusel_formats::landtex::{Drawn, FIRST_SET, LandTextures, NEW_WORLD, picture};
     let Some(dir) = data() else { return };
     for set in [FIRST_SET, NEW_WORLD] {
+        // (a Gold Edition without the add-on has only the first)
+        if set == NEW_WORLD && !dir.join(format!("Gfx/{set}.gh6")).exists() {
+            continue;
+        }
         let land = LandTextures::open(&dir.join("Gfx"), set, true).unwrap();
         let mean = |page: u8, [x, y]: [f32; 2]| {
             let mut sum = [0u32; 3];
