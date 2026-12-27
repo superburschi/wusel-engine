@@ -966,5 +966,6 @@
  "Settlers IV: a tower no longer smokes for a moment when it is finished, as if it were damaged (with the balances of Settlers United)": "《工人物语4》：塔楼刚建成时不再冒一阵烟，好像受了损伤一样（使用 Settlers United 的平衡时）。",
  "Settlers IV: all the thieves, geologists, pioneers, saboteurs and gardeners you ask for are chosen at once, and are free again at once, as in the original, instead of one a second": "《工人物语4》：你要求的盗贼、地质学家、拓荒者、破坏者和园丁会像原版那样一次全部选出，也一次全部恢复自由，而不是每秒一个。",
  "New option for The Settlers IV: diggers and builders are chosen all at once, and all at once they are carriers again (the option \"Diggers and builders all at once\", on in Modern)": "工人物语4新选项：平整工和建筑工一次全部选出，也一次全部变回搬运工（选项“平整工和建筑工一次到位”，在“现代”预设中开启）",
- "Settlers IV: the overview below the panel has its numbers at once when a match begins or a savegame is loaded, no longer one picture later": "《工人物语4》：对局开始或载入存档后，面板下方的概览立即显示数字，不再晚一帧"
+ "Settlers IV: the overview below the panel has its numbers at once when a match begins or a savegame is loaded, no longer one picture later": "《工人物语4》：对局开始或载入存档后，面板下方的概览立即显示数字，不再晚一帧",
+ "The settings say where a crash report goes: with online play to warpzone.gg, otherwise to a public page that anybody can read": "设置中说明了崩溃报告发往何处：开启在线游戏时发往 warpzone.gg，否则发往任何人都能阅读的公开页面"
 }
