@@ -78,6 +78,12 @@ skill! {
     rocks: i32 = 100,
     /// With a plan: stones in the rocks on its own land for each stonecutter. With fewer it looks for new land first.
     each: u32 = 20,
+    /// With a plan: trees on its own land for each woodcutter. With fewer its next land is a wood, and its foresters
+    /// go to the edge of one (0: it does not look after that).
+    grove: i32 = 0,
+    /// 1, with a plan: of what lies about in heaps it makes no more for now, and what everybody waits for comes first
+    /// (`supply.rs`).
+    needs: i32 = 0,
     /// 1: one more mine as soon as its smelters and smiths wait for coal or ore (`at_work.rs`), 2: also for
     /// those that are being built.
     mines: i32 = 0,
@@ -171,6 +177,8 @@ const OURS: Skill = Skill {
     mines: 2,
     people: 150,
     soon: 2,
+    grove: 14,
+    needs: 1,
     ..USUAL
 };
 

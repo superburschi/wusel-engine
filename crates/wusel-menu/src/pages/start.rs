@@ -4,7 +4,7 @@
 
 use super::named;
 use crate::{menu::Menu, out::Out, words::plain, world::*};
-use wusel_match::setup::Device;
+use wusel_match::{GameId, setup::Device};
 use wusel_ui::{node::Sign, page::*, ui::{Event, Ui, What}};
 use wusel_input::action::Action;
 
@@ -56,6 +56,7 @@ impl Menu {
         }
         main.push(self.button("campaigns", "campaigns", Some(Sign::Flag), Rank::Main));
         main.push(self.button("free", "free", Some(Sign::Globe), Rank::Main));
+        main.extend(self.showcase(Rank::Main));
         main.extend(self.test_match(Rank::Main));
         if can.ranked {
             main.push(self.button("ranked", "ranked", Some(Sign::Star), Rank::Main));
@@ -109,6 +110,12 @@ impl Menu {
     pub(crate) fn test_match(&self, rank: Rank) -> Option<Item> {
         let there = self.world.can.test_match && self.can_key();
         there.then(|| self.button("test-match", "test-match", Some(Sign::Computer), rank))
+    }
+
+    /// For now: watch a computer player that builds by a plan.
+    pub(crate) fn showcase(&self, rank: Rank) -> Option<Item> {
+        let there = self.world.have().contains(&GameId::S4) && self.can_key();
+        there.then(|| self.button("showcase", "showcase", Some(Sign::Computer), rank))
     }
 
     /// A new version came while somebody was here, or this one is new. (One that was there at the start
@@ -213,6 +220,7 @@ impl Menu {
             "tutorial" => self.open_lessons(ui),
             "quit" => self.back(ui),
             "test-match" => self.open_test_match(ui),
+            "showcase" => self.open_showcase(ui),
             "campaigns" => self.open_campaigns(ui),
             "single" => self.open_single(ui, e.seat, true),
             "generator" => self.open_random(ui),

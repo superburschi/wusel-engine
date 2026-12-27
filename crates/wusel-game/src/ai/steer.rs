@@ -454,14 +454,16 @@ impl EcoAi {
         let tribe = g.tribe_of(player);
         let lacks = |t: u16, n: u16| self.count_all(pa, t) < usize::from(n) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some();
         let lacking: Vec<u16> = pa.steer.iter().flat_map(|s| &s.wants).filter(|w| lacks(w.0, w.1)).map(|w| w.0).collect();
-        let next = lacking.iter().copied().find(|&t| Self::is_of_use(g, pa, t) && !(plan && self.lacks_a_tool(g, player, pa, t)));
+        // (what is short in a town with a plan comes first, and what lies about in heaps can wait)
+        let need = self.next_by_need(g, player, pa).or_else(|| self.next_ornament(g, player, pa));
+        let next = need.or_else(|| lacking.iter().copied().find(|&t| Self::is_of_use(g, pa, t) && !pa.has_heaps(t) && !(plan && self.lacks_a_tool(g, player, pa, t))));
         if plan && next.is_none() {
             // what cannot be begun now does not hold up the rest of the plan: what lacks a tool before there is a
             // toolsmith, and when hardly anything is being built also what would have nothing to do
             let idle = pa.census.stock(good::BOARD) >= SCARCE && pa.census.buildings.iter().filter(|x| !x.built && !bt::is_tower(x.btype)).count() < 2;
             let before = self.no_place.len();
             for t in lacking {
-                if (idle || self.lacks_a_tool(g, player, pa, t)) && !self.no_place.iter().any(|x| x.0 == t) {
+                if (idle || pa.has_heaps(t) || self.lacks_a_tool(g, player, pa, t)) && !self.no_place.iter().any(|x| x.0 == t) {
                     self.no_place.push((t, g.tick));
                 }
             }
@@ -476,6 +478,10 @@ impl EcoAi {
                 self.start_expansion(Self::land_for(pa, b::STONECUTTER), 0);
             }
             return;
+        }
+        // (and for more woodcutters than there are trees: a tower at the next wood, and they come all the same)
+        if plan && next == Some(b::WOODCUTTER) && self.count_all(pa, b::WOODCUTTER) >= FIRST_CUTTERS && !self.tower_underway(pa) && self.lacks_a_wood(g, player, pa) {
+            self.start_expansion(Self::land_for(pa, b::WOODCUTTER), 0);
         }
         // (two of its next woodcutters make room in the middle of the town, before that grows)
         if plan && next == Some(b::WOODCUTTER) && self.count_all(pa, b::WOODCUTTER) >= FIRST_CUTTERS

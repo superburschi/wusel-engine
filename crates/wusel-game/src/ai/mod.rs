@@ -31,6 +31,7 @@ mod needs;
 pub mod script_squads;
 mod skill;
 pub mod steer;
+mod supply;
 pub mod tribe;
 
 use crate::entity::{Entity, Id, Kind, PileRole, Settler};

@@ -150,6 +150,9 @@ impl EcoAi {
         let in_vain = |t: u16| Self::finds_little(g, pa, t) || pa.census.count(t) == 0 && self.no_place.iter().any(|n| n.0 == t);
         let little = |code: i32| self.in_ground(g, player, code) < LITTLE || pa.sturdy(g) && mine(code).is_some_and(in_vain);
         let mut all: Vec<i32> = [COAL, IRON].into_iter().filter(|c| little(*c)).collect();
+        if self.lacks_a_wood(g, player, pa) {
+            all.push(TREES);
+        }
         if little(MOUNTAIN_STONES) {
             all.extend([MOUNTAIN_STONES, ROCKS]);
         }

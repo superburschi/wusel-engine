@@ -478,6 +478,9 @@ pub struct Search {
     /// does not look after that.
     #[serde(skip)]
     pub kept: Option<super::ground::Kept>,
+    /// Its foresters go to the edge of a wood (`supply.rs`), new in every tick as well.
+    #[serde(skip)]
+    pub keeps_a_wood: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2744,6 +2747,7 @@ impl EcoAi {
         }
         let mut search = job.search.take().unwrap();
         search.kept = (pa.skill_if_sturdy(g).fields > 0).then(|| self.kept_ground(g, player));
+        search.keeps_a_wood = pa.sturdy(g) && pa.keeps_a_wood();
         let done = self.search_step(g, player, &mut search, &mut job);
         if !done || g.tick < search.ends {
             job.search = Some(search);
@@ -2948,6 +2952,7 @@ impl EcoAi {
                 false => g.tick + self.search_ticks(g, tribe, btype, &fresh, whole.then_some(own.len())) * self.thinks(g, player, pa) / 100,
             },
             kept: None,
+            keeps_a_wood: false,
         }
     }
 
@@ -3248,7 +3253,8 @@ impl EcoAi {
         }
         if s.btype == b::FORESTER {
             let kept = s.kept.as_ref().map_or(0, |k| k.in_the_way(s.btype, pos) + super::ground::beside_mountains(g, pos));
-            return EACH * (ROOM - Self::room_for_trees(g, player, pos)).max(0) + kept;
+            let wood = if s.keeps_a_wood { Self::wood_around(g, sq_of(pos)) } else { 0 };
+            return EACH * (ROOM - Self::room_for_trees(g, player, pos)).max(0) + kept - wood;
         }
         if let Some(k) = &s.kept {
             return k.in_the_way(s.btype, pos);

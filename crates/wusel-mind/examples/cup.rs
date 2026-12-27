@@ -9,7 +9,7 @@
 //! with `:1` to `:3` behind it at that level and not at the one of the match (`own:3/all own:2/same`:
 //! who is better, and by how much); `tribes` are numbers (`0,1,2`) or `all`. Everybody of the first list plays everybody of the
 //! second one with another tribe, each map twice with changed sides; `own/same` is the same tribe
-//! with the other computer player. `each/…` is one style after the other, by the map. The maps
+//! with the other computer player; `plan:FILE` a recipe's file as one of the building orders. `each/…` is one style after the other, by the map. The maps
 //! are those for two players that come with the game; from number 100 on they are random mirrored
 //! ones. Whoever has more land and soldiers when the time is up wins.
 //!
@@ -145,16 +145,22 @@ fn made(name: &str, number: u32) -> Option<Made> {
         play::install();
         return Some(plan);
     }
+    let read = |file: &str| {
+        let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
+        Recipe::read(&text).unwrap_or_else(|e| panic!("{file}: {e}")).0
+    };
+    // (`plan:FILE`: played like a building order that is part of the program)
+    if let Some(file) = name.strip_prefix("plan:") {
+        play::install();
+        return Made::plan(Recipe { id: name.into(), name: name.into(), ..read(file) }, &[]);
+    }
     let all = styles::of(wusel_match::GameId::S4);
     let one = match name {
         "own" => return None,
         "each" => Some(all[number as usize % all.len()]),
         _ => all.iter().copied().find(|s| s.id == format!("style-{name}")),
     };
-    let recipe = one.map(|s| s.recipe()).unwrap_or_else(|| {
-        let text = std::fs::read_to_string(name).unwrap_or_else(|e| panic!("{name}: {e}"));
-        Recipe::read(&text).unwrap_or_else(|e| panic!("{name}: {e}")).0
-    });
+    let recipe = one.map(|s| s.recipe()).unwrap_or_else(|| read(name));
     Made::built_in(recipe)
 }
 

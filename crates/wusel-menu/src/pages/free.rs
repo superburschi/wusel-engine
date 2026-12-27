@@ -76,6 +76,8 @@ pub struct Free {
     /// A match to look for mistakes is arranged here: it is nobody's last match, and the computer plays along at
     /// everybody's place.
     pub testing: bool,
+    /// It is the one to watch a computer player in ([`Menu::open_showcase`]).
+    pub showing: bool,
     /// The map that is on its way was for something nobody wants any more.
     pub dropped: bool,
     /// The places in whose list of tribes somebody has unfolded those that only have other pictures
@@ -433,6 +435,7 @@ impl Menu {
 
     /// Nobody arranges a test match any more: what was arranged before comes back.
     pub(crate) fn leave_test_match(&mut self) {
+        self.at.free.showing = false;
         if std::mem::take(&mut self.at.free.testing) {
             self.at.free.dropped = self.at.free.waiting.is_some();
             self.world.setup = None;
@@ -449,6 +452,45 @@ impl Menu {
                 all.push((key.into(), v));
             }
             s.set_options(all);
+        });
+    }
+
+    /// Watch the computer player with the small plan for Romans on the map the plan was made on: nothing to arrange.
+    /// (For now: the button goes when the plan is as good as it shall be.)
+    pub(crate) fn open_showcase(&mut self, ui: &mut Ui) {
+        let Ok(key) = SHOWCASE.parse() else { return };
+        self.world.setup = None;
+        self.forget_map();
+        (self.at.free.testing, self.at.free.showing) = (true, true);
+        self.take_key_map(key, 0);
+        self.begin(ui);
+    }
+
+    /// Two hard Romans with the same plan, one of them at the place of whoever watches, with the rules, the goods and the
+    /// peace the plan is measured with.
+    fn arrange_showcase(&mut self) {
+        let rules = self.preset_at("ubo").map(|n| self.rules_of(n));
+        let me = self.world.machine;
+        self.change(|s| {
+            if let Some(all) = rules {
+                s.set_options(all);
+            }
+            let mut all = std::mem::take(&mut s.options);
+            all.retain(|o| o.0 != "peace_time");
+            all.push(("peace_time".into(), wusel_match::options::peace_time(PEACE[0])));
+            s.set_options(all);
+            s.goods = 3;
+            let mine = s.players_of(me).first().map_or(0, |n| usize::from(*n) - 1);
+            let other = (mine + s.places.len() / 2) % s.places.len().max(1);
+            for (n, p) in s.places.iter_mut().enumerate() {
+                (p.computer, p.closed) = (None, n != mine && n != other);
+                if n == mine || n == other {
+                    (p.tribe, p.team) = (Some(Tribe { game: GameId::S4, number: 0 }), if n == mine { 1 } else { 2 });
+                }
+                if n == other {
+                    p.computer = Some(Computer::new(SHOWN_PLAN, 3));
+                }
+            }
         });
     }
 
@@ -907,7 +949,9 @@ impl Menu {
                 });
                 if fresh {
                     self.set_rules();
-                    if self.at.free.testing {
+                    if self.at.free.showing {
+                        self.arrange_showcase();
+                    } else if self.at.free.testing {
                         self.arrange_test_match();
                     }
                 }
@@ -1822,6 +1866,10 @@ impl Menu {
         ui.notify(&self.t("copied"), 2.5);
     }
 }
+
+/// The random map the founders try plans on, and the plan that is shown there.
+const SHOWCASE: &str = "JSHKFBH0";
+const SHOWN_PLAN: &str = "plan-romans";
 
 /// Behind a computer player that cheats, where there is no room for the word.
 pub(super) const CHEATS: &str = "*";
