@@ -2053,8 +2053,8 @@ fn the_start_page_is_short() {
     }
     assert!(few.iter().chain(&rest).all(|i| i.sign.is_some()));
     // each leads somewhere, and back again
-    // (before a report is written the client takes a picture)
-    for name in names(&d, &rest).into_iter().filter(|n| !["extra", "report", "discord"].contains(&n.as_str())) {
+    // (before a report is written the client takes a picture, and what is to be watched begins at once)
+    for name in names(&d, &rest).into_iter().filter(|n| !["extra", "report", "discord", "showcase"].contains(&n.as_str())) {
         d.click(&name);
         assert_eq!(d.menu.page(), name);
         d.click("back");
