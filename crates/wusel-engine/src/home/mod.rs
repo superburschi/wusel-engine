@@ -23,6 +23,7 @@ pub mod folders;
 mod gather;
 mod generator;
 mod ground;
+mod lands;
 pub(crate) mod leave;
 mod installing;
 mod library;
@@ -190,6 +191,9 @@ pub struct Home {
     input: Input,
     paint: Renderer,
     pictures: pictures::Pictures,
+    /// Those of the grounds of Settlers IV, and what draws them.
+    lands: lands::Lands,
+    card: Gpu,
     /// Those of the look that the first page does not need.
     later: Option<Receiver<drawn::Ready>>,
     /// Another look that is being drawn, and for how many pixels per unit.
@@ -530,6 +534,7 @@ impl Home {
             World {
                 power: gather::power(),
                 first: !settings::first_launch_done(),
+                ground_is_open: options::ground_is_open(),
                 first_day: first_day::offered(),
                 campaigns: gather::campaigns(language),
                 progress: progress(),
@@ -594,6 +599,8 @@ impl Home {
             input: Input::new(Devices::simulated(), bindings, folders::phone()),
             paint: ready.paint.unwrap_or_else(|| Renderer::new(&gpu.device, format)),
             pictures: Default::default(),
+            lands: Default::default(),
+            card: gpu.clone(),
             later: pictures.later,
             changing: None,
             fresh: Default::default(),
@@ -695,7 +702,7 @@ impl Home {
             // time hears why one of them cannot be played
             _ if w.have().is_empty() || w.first && w.games.iter().any(|g| g.problem.is_some()) => "files",
             _ if w.first => w.questions(),
-            _ => "start",
+            _ => self.menu.opening(),
         }
     }
 
@@ -994,6 +1001,7 @@ impl Home {
                 Some(Picture::Symmetry(game, choice)) => self.symmetry_picture(pic, &game, &choice),
                 Some(Picture::Offer(id)) => self.offered_picture(pic, &id),
                 Some(Picture::Report) => self.report_picture(pic),
+                Some(Picture::Ground(_)) => self.lands.want(&self.card),
                 Some(Picture::Land(_)) => {
                     if let Some(map) = &self.map {
                         let repeat = self.menu.world.setup.as_ref().map(|s| s.repeat.clone()).unwrap_or_default();
@@ -1126,7 +1134,7 @@ impl Home {
     /// What has come from the threads and the network.
     fn look(&mut self) {
         let mut changed = false;
-        for (pic, i) in self.pictures.take() {
+        for (pic, i) in self.pictures.take().chain(self.lands.take()) {
             if i.w == 0 {
                 self.menu.no_picture(&mut self.ui, pic);
                 continue;

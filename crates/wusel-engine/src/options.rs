@@ -86,7 +86,7 @@ pub fn offered(o: &Opt) -> bool {
         "join_copies" => GameId::ALL.into_iter().any(|g| wusel_match::files::folders(g).len() > 1),
         "hd_graphics" | "hd_ground" | "hd_memory" => crate::hd::folder().is_some(),
         "graphics_packs" => crate::home::sources::has_packs(),
-        "ground_set" => crate::landscape::sets_to_choose(),
+        "ground_set" => crate::landscape::sets_to_choose() || crate::hd::folder().is_some(),
         "look_tribes" => wusel_match::files::folder(GameId::S3).is_some(),
         // what the own menu of a game is like
         "menus_tidy" | "menus_drawn" => value("menu") == 0,
@@ -227,9 +227,10 @@ fn with_active<T>(f: impl FnOnce(&Active) -> T) -> T {
 }
 
 /// Where the settings keep the player's own choice of an option while a preset made from this built-in
-/// one counts. Whoever chooses Vanilla gets its menu, and the one from before when they come back.
+/// one counts. Whoever chooses Vanilla gets its menu and the ground the map says, and what they had before
+/// when they come back.
 fn place(o: &Opt, base: usize) -> String {
-    let vanilla = base == VANILLA && o.key.starts_with("menu");
+    let vanilla = base == VANILLA && (o.key.starts_with("menu") || o.key == "ground_set");
     if vanilla { format!("vanilla_{}", o.key) } else { o.key.into() }
 }
 
@@ -265,6 +266,12 @@ fn read(o: &Opt, word: &str) -> Option<i32> {
         Kind::Choice(words) => words.iter().position(|w| w.0 == word).map(|n| n as i32).or_else(|| word.parse().ok().map(|v| o.clean(v))),
         _ => word.parse().ok().map(|v| o.clean(v)),
     }
+}
+
+/// Nobody has ever said which ground of Settlers IV they want to see, neither here nor in the preset.
+pub fn ground_is_open() -> bool {
+    let kept = crate::settings::get().own;
+    ![RECOMMENDED, VANILLA].iter().any(|base| find("ground_set").is_some_and(|o| kept.contains_key(&place(o, *base)))) && value("ground_set") == 0
 }
 
 /// What of this belongs to the player when the preset `new` follows on `old`: nothing on the screen
@@ -1048,6 +1055,9 @@ mod tests {
         let menu = find("menu").unwrap();
         let fine = find("hd_graphics").unwrap();
         assert_eq!([place(menu, 0), place(menu, 2), place(fine, 0)], ["vanilla_menu", "menu", "hd_graphics"]);
+        // (and the ground as the maps have it)
+        let ground = find("ground_set").unwrap();
+        assert_eq!([place(ground, 0), place(ground, 1), place(ground, 2)], ["vanilla_ground_set", "ground_set", "ground_set"]);
         let after = |old: &Active, base: usize| -> Vec<String> { kept_for(old, &Preset::builtin(base)).into_iter().map(|(k, v)| format!("{k}={v}")).collect() };
         // nobody has chosen anything: only what Vanilla would switch off is kept, but not the menu
         let new = Active::new(Preset::builtin(2));

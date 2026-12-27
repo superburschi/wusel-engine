@@ -439,11 +439,13 @@ pub struct LandscapePipeline {
     layout: wgpu::BindGroupLayout,
     /// The original ground.
     plain: (Pages, wgpu::BindGroup),
-    /// The set it is from, and the one the map says.
-    texture_set: u32,
-    of_map: u32,
-    /// A set that cannot be read.
-    missing: Option<u32>,
+    /// Which one it is, and the one the map says.
+    shown: ground::Look,
+    of_map: ground::Look,
+    /// What the player wants to see, of the originals or in HD.
+    wanted: ground::Look,
+    /// One that cannot be read.
+    missing: Option<ground::Look>,
     /// The HD ground asked for, and its textures once they are loaded.
     look: Option<ground::Look>,
     fine: Option<(Pages, wgpu::BindGroup)>,
@@ -457,15 +459,19 @@ pub struct LandscapePipeline {
     leave_out: u32,
 }
 
-/// The sets of ground: of most maps, and of "The New World" (the second mission CD and the one
-/// after it).
-const FIRST_SET: u32 = 2;
-const NEW_WORLD: u32 = 41;
-
-/// The installation has both.
+/// The installation has both sets of ground.
 pub fn sets_to_choose() -> bool {
     static BOTH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *BOTH.get_or_init(|| wusel_formats::install::find().is_some_and(|d| d.join(format!("Gfx/{NEW_WORLD}.gh6")).is_file()))
+    *BOTH.get_or_init(|| wusel_formats::install::find().is_some_and(|d| d.join(format!("Gfx/{}.gh6", landtex::NEW_WORLD)).is_file()))
+}
+
+/// The originals' ground, from the folder `Gfx` of the game.
+fn originals(gfx: &std::path::Path, look: ground::Look) -> wusel_formats::Result<LandTextures> {
+    match look {
+        ground::Look::Old => LandTextures::open(gfx, landtex::FIRST_SET, true),
+        ground::Look::Lava => LandTextures::open(gfx, landtex::NEW_WORLD, true),
+        ground::Look::Snow => LandTextures::new_world_with_snow(gfx, true),
+    }
 }
 
 /// The pages of a ground on the card.
@@ -643,8 +649,9 @@ impl LandscapePipeline {
             globals,
             layout,
             plain: (pages, bind),
-            texture_set,
-            of_map: texture_set,
+            shown: ground::Look::of_map(texture_set),
+            of_map: ground::Look::of_map(texture_set),
+            wanted: ground::Look::of_map(texture_set),
             missing: None,
             look: None,
             fine: None,
@@ -662,28 +669,36 @@ impl LandscapePipeline {
         self.leave_out = u32::from(zoom * TILE_W * 8.0 <= (ground::PAGE / 2) as f32);
     }
 
-    /// The ground the player wants on every map (`ground_set`), else the map's own. Before
-    /// `update`, once per frame.
+    /// Another ground of the originals instead of this one, for good.
+    pub fn lay(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, tex: &LandTextures) {
+        let pages = Pages::new(device, queue, tex.size, 1, &tex.pages);
+        let bind = pages.bind(device, &self.layout, &self.globals);
+        self.plain = (pages, bind);
+        self.version += 1;
+    }
+
+    /// The ground the player wants on every map (`ground_set`), else the map's own: the originals', and
+    /// what `update` loads in HD. Before that, once per frame.
     pub fn choose(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        let set = match crate::options::value("ground_set") {
-            1 => FIRST_SET,
-            2 => NEW_WORLD,
+        let look = match crate::options::value("ground_set") {
+            1 => ground::Look::Old,
+            2 => ground::Look::Lava,
+            3 => ground::Look::Snow,
             _ => self.of_map,
         };
-        if set == self.texture_set || self.missing == Some(set) {
+        self.wanted = look;
+        if look == self.shown || self.missing == Some(look) {
             return;
         }
         let gfx = wusel_formats::install::find().map(|d| d.join("Gfx")).unwrap_or_default();
-        match landtex::LandTextures::open(&gfx, set, true) {
+        match originals(&gfx, look) {
             Ok(t) => {
-                let pages = Pages::new(device, queue, t.size, 1, &t.pages);
-                let bind = pages.bind(device, &self.layout, &self.globals);
-                (self.plain, self.texture_set) = ((pages, bind), set);
-                self.version += 1;
+                self.lay(device, queue, &t);
+                self.shown = look;
             }
             Err(e) => {
-                log::warn!("ground {set}: {e}");
-                self.missing = Some(set);
+                log::warn!("ground {look:?}: {e}");
+                self.missing = Some(look);
             }
         }
     }
@@ -691,13 +706,7 @@ impl LandscapePipeline {
     /// Once per frame: the HD ground, if the player wants it (`hd_ground`)
     /// and has it. The original is drawn until it is loaded.
     pub fn update(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        let look = match crate::options::value("hd_ground") {
-            _ if crate::hd::folder().is_none() => None,
-            1 => Some(ground::Look::of_map(self.texture_set)),
-            2 => Some(ground::Look::Lava),
-            3 => Some(ground::Look::Snow),
-            _ => None,
-        };
+        let look = (crate::options::on("hd_ground") && crate::hd::folder().is_some()).then_some(self.wanted);
         if look != self.look {
             if let (Some(look), Some((pages, _))) = (self.look, &self.fine) {
                 self.before = Some((look, pages.clone()));
@@ -737,7 +746,7 @@ impl LandscapePipeline {
         if self.version != first.version {
             let pages = first.plain.0.clone();
             let bind = pages.bind(device, &self.layout, &self.globals);
-            (self.plain, self.texture_set) = ((pages, bind), first.texture_set);
+            (self.plain, self.shown) = ((pages, bind), first.shown);
             self.show(device, first.fine.as_ref().map(|f| f.0.clone()));
             self.version = first.version;
         }

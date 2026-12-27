@@ -362,6 +362,17 @@ impl Settings {
                 }
             }
         }
+        s.one_ground();
+    }
+
+    /// The HD ground had kinds of its own once ([`wusel_options::text::former_ground`]); whoever had chosen
+    /// one saw it with every preset.
+    fn one_ground(&mut self) {
+        let Some((on, kind)) = self.own.get("hd_ground").and_then(|word| wusel_options::text::former_ground(word)) else { return };
+        self.own.insert("hd_ground".into(), u8::from(on).to_string());
+        for place in ["ground_set", "vanilla_ground_set"] {
+            self.own.extend(kind.map(|word| (place.into(), word.into())));
+        }
     }
 
     #[cfg(test)]
@@ -837,6 +848,13 @@ crash_reports = 0
         let d = Settings::parse("garbage\nlanguage = 99\nautosave_minutes=x\n");
         assert_eq!(d.language, 18);
         assert_eq!(d.autosave_minutes, 10);
+        // (the ground of Settlers IV was chosen in two places)
+        let ground = |text: &str| ["hd_ground", "ground_set", "vanilla_ground_set"].map(|key| Settings::parse(text).own.get(key).cloned().unwrap_or_default());
+        assert_eq!(ground("own_hd_ground = snow\n"), ["1", "snow", "snow"]);
+        assert_eq!(ground("own_hd_ground = lava\n"), ["1", "new-world", "new-world"]);
+        assert_eq!(ground("own_hd_ground = off\n"), ["0", "", ""]);
+        assert_eq!(ground("own_ground_set = first\nown_hd_ground = map\n"), ["1", "first", ""]);
+        assert_eq!(ground("own_ground_set = first\nown_hd_ground = 0\n"), ["0", "first", ""], "as it is written now");
         // the size of the menus is a word, and an unknown one changes nothing
         assert_eq!(["small", "huge", "large"].map(|w| Settings::parse(&format!("menu_size = {w}\n")).menu_size), [0, 1, 2]);
     }

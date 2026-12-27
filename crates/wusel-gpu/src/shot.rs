@@ -69,12 +69,16 @@ pub fn render_to_png(
     path: &Path,
     draw: impl FnOnce(&wgpu::TextureView, u32, u32),
 ) -> Result<()> {
-    let pixels = pixels(gpu, format, (w, h), draw)?;
+    save(path, (w, h), &pixels(gpu, format, (w, h), draw)?)
+}
+
+/// These pixels (red, green, blue and alpha of each) as a PNG.
+pub fn save(path: &Path, (w, h): (u32, u32), pixels: &[u8]) -> Result<()> {
     let file = std::io::BufWriter::new(create(path)?);
     let mut enc = png::Encoder::new(file, w, h);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
-    enc.write_header()?.write_image_data(&pixels)?;
+    enc.write_header()?.write_image_data(pixels)?;
     log::info!("wrote {}", path.display());
     Ok(())
 }

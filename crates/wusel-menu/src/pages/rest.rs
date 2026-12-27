@@ -317,7 +317,7 @@ impl Menu {
                 self.world.first = false;
                 self.at.newcomer = true;
                 self.out(Out::Welcomed);
-                self.open(ui, "start");
+                self.open(ui, self.opening());
             }
             ("loading", "stop") => self.stop_loading(ui),
             ("result", "next") => self.out(Out::Next),
