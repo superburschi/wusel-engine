@@ -1686,8 +1686,8 @@ impl Table {
             let game = self.shared.answers(state, place.viewpoint(&self.shared));
             let menu = place.ui.range(&game).map(|(at, reach)| (names::rules_point(at), u32::from(reach)));
             let here = || {
-                let known = aid::known(state, place.seat.player, q).filter(|_| hovers && !place.over_window(around!(self, state)));
-                known.map(|typ| (q, state.reach(place.seat.player.unwrap_or(0), typ)))
+                let shows = hovers && !place.over_window(around!(self, state));
+                aid::reach(state, place.seat.player, q).filter(|_| shows).map(|reach| (q, reach))
             };
             if let Some((center, reach)) = menu.or_else(here) {
                 let ring = aid::ring(state, center, reach);
