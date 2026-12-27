@@ -453,6 +453,14 @@ impl EcoAi {
             self.count_all(pa, t) < usize::from(n) && Self::is_of_use(g, pa, t) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some()
         });
         let next = next.map(|w| w.0);
+        // (a plan asks for more stonecutters than there are rocks: they would use up the last stones for nothing)
+        if plan && next == Some(b::STONECUTTER) && !self.has_rocks_for_more(g, player, pa) {
+            self.no_place.push((b::STONECUTTER, g.tick));
+            if !self.tower_underway(pa) {
+                self.start_expansion(Self::land_for(pa, b::STONECUTTER), 0);
+            }
+            return;
+        }
         let ours = || {
             let room = self.next_clearing(g, player, pa).map(|at| (b::WOODCUTTER, at));
             // (whoever follows a plan makes room only for what has no place)
@@ -490,6 +498,7 @@ impl EcoAi {
             b::COALMINE if pa.follows_a_plan() => 16,
             b::IRONMINE if pa.follows_a_plan() => 32,
             b::GOLDMINE if pa.follows_a_plan() => 48,
+            b::STONECUTTER if pa.follows_a_plan() => super::needs::ROCKS,
             _ => -5,
         }
     }

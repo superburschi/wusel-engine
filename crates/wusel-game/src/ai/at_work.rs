@@ -91,6 +91,12 @@ impl EcoAi {
         users.iter().filter(|u| waits(u)).map(|u| u.0).find(|m| there(*m))
     }
 
+    /// With a plan: there are rocks for one stonecutter more, half as many for each as it takes otherwise, for its
+    /// stonecutters come early and many at once.
+    pub(super) fn has_rocks_for_more(&self, g: &Game, player: u8, pa: &PlayerAi) -> bool {
+        2 * self.in_ground(g, player, ROCKS) / ROCKS_EACH > self.count_all(pa, b::STONECUTTER) as u32
+    }
+
     /// Stones are short, and there are rocks for one stonecutter more.
     pub(super) fn wants_stonecutter(&self, g: &Game, player: u8, pa: &PlayerAi) -> bool {
         let (short, has) = (pa.census.stock(good::STONE) < pa.skill().enough, self.count_all(pa, b::STONECUTTER));

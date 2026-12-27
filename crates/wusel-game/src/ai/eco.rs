@@ -2521,6 +2521,7 @@ impl EcoAi {
                 // stop them for a few trees more or less)
                 let wood = pa.census.stock(good::LOG);
                 let (stop, on) = match sturdy {
+                    true if pa.skill().plants > 0 => (false, true),
                     true => (trees > 3 * most || trees > most && wood >= MUCH_WOOD, trees < most / 2 || trees < 2 * most && wood < MUCH_WOOD / 3),
                     false => (trees > most, trees < most / 2),
                 };

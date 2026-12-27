@@ -171,8 +171,9 @@ impl EcoAi {
         let enough = self.target(g, pa, g.tribe_of(player), good::STONE).max(0) as u32;
         let left = self.in_ground(g, player, ROCKS) + pa.census.stock(good::STONE);
         if pa.follows_a_plan() {
-            // (only when the rocks are used up)
-            return usize::from(left < enough);
+            // (only when the rocks are used up; a second one as soon as there is bread for its people)
+            let hungry = Self::working(pa, b::BAKERY) == 0;
+            return usize::from(left < enough) + usize::from(left < enough && !hungry && pa.census.stock(good::STONE) < SCARCE);
         }
         let few = usize::from(left < 2 * enough) + usize::from(left < enough);
         let short = pa.census.stock(good::STONE) < SCARCE;
