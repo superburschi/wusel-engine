@@ -721,6 +721,7 @@ enum Choice<'a> {
 /// Everything that takes time: the ground, the interface, and the pictures of
 /// all that is to be seen at the places the view will go to.
 fn load(&On { gpu, format, view: on, window, stop }: &On, game: Match, ground: u32, choice: Choice) -> Result<Ready> {
+    anyhow::ensure!(!stop.load(Ordering::Relaxed), "the pages are gone");
     let (size, zoom) = on.drawn(game.games().first().copied().unwrap_or_default());
     let size = (size.0.max(1), size.1.max(1));
     let sheet = Sheet::new(gpu, format, size);
@@ -952,6 +953,13 @@ mod tests {
         assert_eq!(View { size: (1920, 1080), framed: false }.drawn(GameId::S4), ((1920, 1080), 1.2));
     }
 
+    /// Those who play, as when the program starts.
+    fn computer_players() {
+        wusel_mind::play::install();
+        wusel_ai_s3::register();
+        wusel_ai_wl::register();
+    }
+
     /// Maps of every game that fit, and some that do not.
     fn made_up_maps() -> Vec<MapEntry> {
         let one = |game: GameId, i: u32| MapEntry {
@@ -970,6 +978,7 @@ mod tests {
     #[test]
     fn the_menu_of_one_game_takes_only_maps_of_that_game() {
         use wusel_menu::world::{Opt, OptKind, World};
+        computer_players();
         let maps = made_up_maps();
         let mut dice = Dice(7);
         let guests = Opt {
@@ -1028,6 +1037,7 @@ mod tests {
     /// arranged on maps the menu would take.
     #[test]
     fn whoever_plays_behind_a_menu_of_one_game_is_of_that_game() {
+        computer_players();
         options::EVERY.set(Some(1));
         let mut dice = Dice(11);
         for game in GameId::ALL {
@@ -1035,9 +1045,10 @@ mod tests {
             let request = wusel_catalog::Request::new(wusel_catalog::Language::English);
             let mut list = wusel_catalog::MapList::start(wusel_catalog::Request { games: Some(vec![(game, folder)]), ..request });
             list.wait();
-            let (mut arranged, mut mixed) = (0, 0);
+            let (mut picked, mut arranged, mut mixed) = (0, 0, 0);
             for _ in 0..4 {
                 let Some((_, paths)) = pick(&list.maps, Some(game), None, &mut dice) else { break };
+                picked += 1;
                 for path in paths.iter().take(2) {
                     let map = HostMap::open(path).unwrap();
                     let mut setup = map.setup("").unwrap();
@@ -1058,8 +1069,10 @@ mod tests {
                 }
             }
             println!("{game:?}: {arranged} matches, on {mixed} maps others could have been chosen");
-            assert!(arranged > 0, "{game:?}: no map suits");
-            assert!(mixed > 0 || game.guests().len() == 1, "{game:?}: nobody else to choose from");
+            // (the maps of the first game are not files of their own: there is some land behind its menu)
+            assert!(picked > 0 || game == GameId::S1, "{game:?}: no maps");
+            assert!(arranged > 0 || picked == 0, "{game:?}: no map suits");
+            assert!(mixed > 0 || picked == 0 || game.guests().len() == 1, "{game:?}: nobody else to choose from");
         }
         options::EVERY.set(None);
     }
