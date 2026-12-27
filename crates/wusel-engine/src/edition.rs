@@ -587,9 +587,9 @@ mod tests {
         let mut zip = zip::ZipArchive::new(File::open(&first).unwrap()).unwrap();
         let mut names: Vec<String> = zip.file_names().map(Into::into).collect();
         names.sort();
-        assert_eq!(names, ["saves/Größe 2.wsave", "saves/Herbst.s4save", "saves/online/room.wsave"]);
+        assert_eq!(names, ["Wusel Engine/saves/Größe 2.wsave", "Wusel Engine/saves/Herbst.s4save", "Wusel Engine/saves/online/room.wsave"]);
         let mut text = String::new();
-        zip.by_name("saves/Herbst.s4save").unwrap().read_to_string(&mut text).unwrap();
+        zip.by_name("Wusel Engine/saves/Herbst.s4save").unwrap().read_to_string(&mut text).unwrap();
         assert_eq!(text, "Herbst.s4save");
         std::fs::remove_dir_all(&top).unwrap();
     }
