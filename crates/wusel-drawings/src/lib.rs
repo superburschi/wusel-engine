@@ -175,11 +175,13 @@ pub enum Kind {
     Tannery,
     /// Makes armour of leather.
     LeatherWorks,
+    /// The headquarters of those who have only just landed, as in the first mission of The Settlers II.
+    Tent,
 }
 
 impl Kind {
     /// The place in this list is the number of the kind: new ones go to the end.
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 79] = [
         Self::Charburner,
         Self::Residence,
         Self::Healer,
@@ -258,6 +260,7 @@ impl Kind {
         Self::Skinner,
         Self::Tannery,
         Self::LeatherWorks,
+        Self::Tent,
     ];
 
     /// Its place in [`Self::ALL`].

@@ -134,6 +134,22 @@ fn dark_buildings() {
     buildings(Tribe::Dark);
 }
 
+/// Who has only just landed lives in a tent, and not yet in a headquarters.
+#[test]
+fn tents() {
+    for tribe in [Tribe::Roman, Tribe::Viking, Tribe::Mayan, Tribe::Trojan, Tribe::Dark] {
+        let Some(look) = open(Landscape::Greenland, tribe) else { return };
+        let mut c = Check::new(look);
+        let [house, tent] = [Stage::Finished, Stage::Tent].map(|stage| {
+            let info = BuildingInfo { stage, soldiers: 4, ..BuildingInfo::new(Building::Headquarters, Nation::Romans) };
+            let parts = c.ask(&format!("{tribe:?} {stage:?}"), |l, o| l.building(&info, Moment::default(), o));
+            (parts.list.iter().find(|p| !p.shadow).unwrap().picture, parts.list.len())
+        });
+        assert_ne!(house.0, tent.0, "{tribe:?}");
+        assert!(tent.1 < house.1, "{tribe:?}: flags of the soldiers stand on a roof, not in cloth");
+    }
+}
+
 fn people(tribe: Tribe) {
     let Some(look) = open(Landscape::Greenland, tribe) else { return };
     let mut c = Check::new(look);
