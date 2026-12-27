@@ -45,6 +45,8 @@ pub struct Setup {
     pub seed: u64,
     /// `None`: as the map says.
     pub start_goods: Option<StartGoods>,
+    /// Computer players: they begin with few goods where the others have less, see [`for_computer`].
+    pub computers: Vec<u8>,
     /// Play the mission of the map, if it is one. Without it the last team
     /// wins.
     pub mission: bool,
@@ -373,6 +375,7 @@ pub fn populate(w: &mut World<'_>, map: &MapFile, setup: &Setup) -> Result<LeftO
         };
         for player in 0..w.s.players.len() as u8 {
             if w.s.players[player as usize].playing && (empty || setup.start(player as usize).is_some()) {
+                let goods = if setup.computers.contains(&player) { for_computer(goods) } else { goods };
                 left_out.extend(start_with_tower(w, player, goods));
             }
         }
@@ -447,6 +450,15 @@ fn place_movable(w: &mut World<'_>, player: u8, kind: MovableKind, p: Pos) -> bo
     is_free
 }
 
+/// What a computer player begins with. He does not know how to get by with the two smallest starts: he puts
+/// his only planks into the wrong houses. So he has few goods then.
+pub fn for_computer(goods: StartGoods) -> StartGoods {
+    match goods {
+        StartGoods::Minimal | StartGoods::MinimalPlus => StartGoods::Low,
+        goods => goods,
+    }
+}
+
 /// Goods and people of a player who begins with nothing but a tower, as usual; the goods in the order they
 /// are laid around it. A game has its own list: [`crate::numbers::Numbers::start`].
 pub(crate) fn usual_start(goods: StartGoods) -> (&'static [(Good, u8)], &'static [(MovableKind, u8)]) {
@@ -480,6 +492,19 @@ pub(crate) fn usual_start(goods: StartGoods) -> (&'static [(Good, u8)], &'static
             &[
                 (Miner, 6), (Smith, 3), (Bowman1, 4), (Pikeman1, 4), (Swordsman1, 12), (Bearer, 50), (Donkey, 6),
             ],
+        ),
+        // (Planks and stones are what the first houses cost: `Numbers::start`. One tool for each of them, for
+        // a digger, a bricklayer and a toolsmith, and iron for the tools of two mines and a fisherman, with
+        // two to choose. Nothing else is there to live on.)
+        StartGoods::Minimal => (
+            &[(Blade, 1), (Hammer, 2), (Axe, 1), (Pick, 1), (Saw, 1), (Iron, 5), (Coal, 5)],
+            &[(Swordsman1, 2), (Bearer, 10)],
+        ),
+        StartGoods::MinimalPlus => (
+            &[
+                (Blade, 2), (Hammer, 3), (Axe, 1), (Pick, 1), (Saw, 1), (Iron, 8), (Iron, 2), (Coal, 8), (Coal, 2),
+            ],
+            &[(Bowman1, 1), (Pikeman1, 1), (Swordsman1, 5), (Bearer, 12)],
         ),
     }
 }
@@ -566,7 +591,7 @@ pub fn start_with_tower(w: &mut World<'_>, player: u8, goods: StartGoods) -> Lef
     if let Some(id) = place_building(w, player, BuildingKind::Tower, start, &mut left_out) {
         man_tower(w, id, &[], &mut left_out);
     }
-    let Start { goods, people } = w.s.numbers.start(goods).clone();
+    let Start { goods, people } = w.s.numbers.start(tribe, goods);
     let is_free = |w: &World<'_>, p: Pos| {
         w.g.inside(p) && !w.g.is_blocked(p) && !w.g.is_protected(p) && w.g.standing(p) == Standing::Nobody
     };

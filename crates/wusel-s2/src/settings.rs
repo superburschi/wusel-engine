@@ -21,6 +21,11 @@ pub enum StartWares {
     #[default]
     Normal,
     Alot,
+    /// What a sawmill and a woodcutter need, one of each tool for them, and nobody but two generals
+    /// and a donkey.
+    Minimal,
+    /// The same with a small reserve, a shovel, iron and five recruits.
+    MinimalPlus,
 }
 
 /// What a player sees of the map.

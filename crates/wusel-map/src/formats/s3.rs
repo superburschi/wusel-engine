@@ -46,7 +46,7 @@ pub fn read(data: Vec<u8>) -> Result<Document> {
     let info = map.info()?;
     doc.info.mode = if info.single_player { Mode::Mission } else { Mode::Conflict };
     doc.info.start_goods = match info.start_goods {
-        S3Goods::Low => StartGoods::Few,
+        S3Goods::Low | S3Goods::Minimal | S3Goods::MinimalPlus => StartGoods::Few,
         S3Goods::Medium => StartGoods::Medium,
         S3Goods::High => StartGoods::Many,
     };

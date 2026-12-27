@@ -8,6 +8,7 @@ use crate::State;
 use crate::arena::ObjId;
 use crate::data::{Good, Job};
 use crate::geometry::{Dir, Pt};
+use crate::settings::{Control, StartWares};
 
 /// What comes in turn: mostly what buildings are made of.
 const GOODS: [Good; 12] = [
@@ -67,6 +68,15 @@ impl State {
             && self.house_fits(p)
     }
 
+    /// What a player begins with. Computer players do not know how to get by with the two smallest starts:
+    /// they put their only boards into the wrong houses. So they have a little more then.
+    pub(crate) fn start_wares(&self, player: u8) -> StartWares {
+        match self.settings.start_wares {
+            StartWares::Minimal | StartWares::MinimalPlus if self.players[usize::from(player)].control == Control::Computer => StartWares::Low,
+            wares => wares,
+        }
+    }
+
     /// It stands there at once, with the goods and people of a start. `player` counts from 0.
     pub fn place_free_headquarters(&mut self, player: u8, p: Pt) -> bool {
         let plays = self.players.get(usize::from(player)).is_some_and(|p| p.is_used() && !p.defeated);
@@ -76,7 +86,7 @@ impl State {
         if self.object_at(p).is_some() {
             self.destroy_at(p);
         }
-        self.new_headquarters(p, player, self.settings.start_wares);
+        self.new_headquarters(p, player, self.start_wares(player));
         true
     }
 }

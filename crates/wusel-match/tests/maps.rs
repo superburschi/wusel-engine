@@ -110,6 +110,127 @@ fn a_match_of_every_game() {
     }
 }
 
+/// Computer players begin with few goods where people have less.
+#[test]
+fn computer_players_have_few_goods_at_least() {
+    use wusel_match::setup::{MINIMAL, MINIMAL_PLUS};
+    let s4 = files::folder(GameId::S4).map(|f| std::sync::Arc::new(wusel_game::rules::Rules::load(&f, true).unwrap()));
+    let book = Rulebook { s4, wl: None };
+    for game in [GameId::S1, GameId::S2, GameId::S3, GameId::S4] {
+        let boards = |goods: u8| {
+            let path = map_of(game)?;
+            let map = MapData::open(game, &path).unwrap();
+            let mut s = Setup::for_map(&map, "Test", "Host", files::installed()).unwrap();
+            s.apply(0, Wish::Join { local: 0, name: "P".into(), device: Device::Mouse });
+            for (n, place) in s.places.iter_mut().enumerate().take(2) {
+                place.tribe = Some(Tribe { game, number: 0 });
+                place.computer = (n == 1).then(|| wusel_match::ai::Computer::new(wusel_match::ai::S4_OWN, 1));
+            }
+            s.goods = goods;
+            let mut m = s.begin(&map, Some(&path), &book, 7).unwrap();
+            if game == GameId::S1 {
+                let at = m.s2().unwrap().best_castle().unwrap();
+                m.step(&[(1, wusel_s2::commands::Command::PlaceCastle { at }.into())]);
+            }
+            Some([0, 1].map(|p: u8| match game {
+                GameId::S1 | GameId::S2 => m.s2().unwrap().goods_in_warehouses(p, wusel_s2::data::Good::Boards),
+                GameId::S3 => m.s3().unwrap().read().unwrap().goods_stored(p, wusel_s3::kinds::Good::Plank),
+                _ => m.s4().unwrap().stock(p + 1)[usize::from(wusel_game::ids::good::BOARD)],
+            }))
+        };
+        let Some(few) = boards(1) else { continue };
+        for goods in [MINIMAL, MINIMAL_PLUS] {
+            let [person, computer] = boards(goods).unwrap();
+            println!("{game:?} {goods}: {person} {computer}, few {few:?}");
+            let less = if goods == MINIMAL { person < few[0] } else { person <= few[0] };
+            assert!(less && computer == few[1] && computer > 0, "{game:?} {goods}: {person} {computer}, few {few:?}");
+        }
+    }
+}
+
+/// Every amount of goods begins a match, and the smallest two are what they are meant to be: in
+/// Settlers II the lists of Return to the Roots, elsewhere the material of the first houses.
+#[test]
+fn every_amount_of_goods() {
+    use wusel_match::setup::{GOODS, MINIMAL, MINIMAL_PLUS};
+    let s4 = files::folder(GameId::S4).map(|f| std::sync::Arc::new(wusel_game::rules::Rules::load(&f, true).unwrap()));
+    let book = Rulebook { s4, wl: None };
+    for game in [GameId::S1, GameId::S2, GameId::S3, GameId::S4] {
+        for tribe in 0..if game == GameId::S1 { 1 } else { 5 } {
+            let mut boards = Vec::new();
+            for goods in GOODS {
+                let Some((_, mut s)) = begin(game, &book, &[]) else { break };
+                let its = Tribe { game, number: tribe };
+                s.apply(0, Wish::Tribe { local: 0, tribe: Some(its) });
+                if s.place(1).unwrap().tribe != Some(its) {
+                    break;
+                }
+                s.goods = goods;
+                let path = map_of(game).unwrap();
+                let mut m = s.begin(&MapData::open(game, &path).unwrap(), Some(&path), &book, 7).unwrap();
+                boards.push(match game {
+                    GameId::S1 => {
+                        let at = m.s2().unwrap().best_castle().unwrap();
+                        m.step(&[(1, wusel_s2::commands::Command::PlaceCastle { at }.into())]);
+                        m.s2().unwrap().goods_in_warehouses(0, wusel_s2::data::Good::Boards)
+                    }
+                    GameId::S2 => {
+                        use wusel_s2::data::{Good, Job};
+                        let g = m.s2().unwrap();
+                        let there: Vec<_> = Good::ALL.into_iter().map(|w| (w, g.goods_in_warehouses(0, w))).filter(|w| w.1 > 0).collect();
+                        let is = |wanted: &[(Good, u32)]| {
+                            assert!(wanted.len() == there.len() && wanted.iter().all(|w| there.contains(w)), "{goods}: {there:?}");
+                        };
+                        let stones = if goods == MINIMAL { 4 } else { 10 };
+                        let (boards, iron) = if goods == MINIMAL { (2, 2) } else { (10, 10) };
+                        let mut wanted = vec![
+                            (Good::Wood, 2), (Good::Boards, boards), (Good::Stones, stones), (Good::Tongs, 1), (Good::Hammer, 1),
+                            (Good::Axe, 1), (Good::Saw, 1), (Good::Iron, iron), (Good::IronOre, 3), (Good::Coal, 3),
+                        ];
+                        if goods == MINIMAL_PLUS {
+                            wanted.push((Good::Shovel, 1));
+                        }
+                        if [MINIMAL, MINIMAL_PLUS].contains(&goods) {
+                            is(&wanted);
+                            assert_eq!(g.people_in_warehouses(0, Job::PackDonkey), 1);
+                        }
+                        g.goods_in_warehouses(0, Good::Boards)
+                    }
+                    GameId::S3 => {
+                        use wusel_s3::kinds::Good;
+                        let g = m.s3().unwrap();
+                        let stored = |good| g.read().unwrap().goods_stored(0, good);
+                        if [MINIMAL, MINIMAL_PLUS].contains(&goods) {
+                            assert!(stored(Good::Plank) > 0 && stored(Good::Stone) > 0, "{tribe} {goods}");
+                            assert_eq!(stored(Good::Iron), if goods == MINIMAL { 5 } else { 10 });
+                        }
+                        stored(Good::Plank)
+                    }
+                    _ => {
+                        use wusel_game::{ids::good, start_goods::Least};
+                        let g = m.s4().unwrap();
+                        let there = g.stock(1);
+                        if let Some(least) = Least::of(goods).filter(|_| !g.dark_playable(1)) {
+                            let [boards, stones] = g.cost_of(g.tribe_of(1), least.houses());
+                            let mut wanted = vec![(good::BOARD, boards), (good::STONE, stones)];
+                            wanted.extend(least.goods().iter().map(|&(k, n)| (k, u32::from(n))));
+                            for (k, n) in wanted {
+                                assert!(n > 0 && there[usize::from(k)] == n, "{tribe} {goods}: {k} {n} {there:?}");
+                            }
+                            for &(kind, n) in least.people() {
+                                assert!(g.count_settlers(1, kind) >= n as usize, "{tribe} {goods}: {kind}");
+                            }
+                        }
+                        there[usize::from(good::BOARD)]
+                    }
+                });
+            }
+            println!("{game:?} {tribe}: boards {boards:?}");
+            assert!(boards.is_sorted() && (boards.is_empty() || boards.len() == GOODS.len()), "{game:?} {tribe}: {boards:?}");
+        }
+    }
+}
+
 /// Player 1 orders something his game can do; returns the ticks used.
 fn order(m: &mut Match) -> u32 {
     let before = m.state_hash();

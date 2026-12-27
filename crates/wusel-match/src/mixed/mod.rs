@@ -83,6 +83,8 @@ pub struct PartS3 {
     pub options: S3Options,
     pub seed: u64,
     pub goods: StartGoods,
+    /// Who of them is a computer player, see [`wusel_s3::load::for_computer`].
+    pub computers: Vec<u8>,
     pub changes: Changes,
 }
 
@@ -153,7 +155,7 @@ impl Mixed {
     }
 
     fn begin_s3(&mut self, part: PartS3) {
-        let PartS3 { mut players, options, seed, goods, changes } = part;
+        let PartS3 { mut players, options, seed, goods, computers, changes } = part;
         let s4 = &mut self.s4;
         for (player, there) in players.iter_mut().zip(&s4.players) {
             player.start = s3_ground::to_s3(there.start);
@@ -163,7 +165,8 @@ impl Mixed {
         let link = S3Link::new(&mut s3, s4);
         let left_out = s3.with(|w| {
             let playing: Vec<u8> = (0..w.s.players.len() as u8).filter(|&p| w.s.players[usize::from(p)].playing).collect();
-            playing.into_iter().flat_map(|p| wusel_s3::load::start_with_tower(w, p, goods)).collect::<Vec<_>>()
+            let goods_of = |p| if computers.contains(&p) { wusel_s3::load::for_computer(goods) } else { goods };
+            playing.into_iter().flat_map(|p| wusel_s3::load::start_with_tower(w, p, goods_of(p))).collect::<Vec<_>>()
         });
         if let Some(left_out) = left_out.filter(|l| !l.is_empty()) {
             log::info!("no room for {} things at the start: {left_out:?}", left_out.len());

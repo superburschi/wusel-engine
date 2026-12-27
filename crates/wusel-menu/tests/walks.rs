@@ -11,7 +11,7 @@ use wusel_match::{
     GameId,
     ai::{self, Cheat, Computer, Temper},
     script::state::Setting as OfMode,
-    setup::{Tribe, Wish},
+    setup::{GOODS, Tribe, Wish},
 };
 use wusel_menu::{Errand, KINDS, Menu, Out, Question, sample, words, world::*};
 use wusel_ui::{
@@ -1029,8 +1029,8 @@ fn a_match_at_one_glance_on_a_phone() {
     let start = d.ui.rect(id("begin")).expect("the start");
     assert!(there.iter().all(|r| r.y + r.h <= start.y && (r.h - there[0].h).abs() < 1.0), "{there:?}, {start:?}");
     assert_eq!((there[0].y, there[2].y), (there[1].y, there[3].y));
-    let goods = setup(&d).goods;
-    let other = usize::from(goods % 3);
+    let now = GOODS.iter().position(|g| *g == setup(&d).goods).unwrap();
+    let other = (now + 1) % GOODS.len();
     let at = d.at("goods").unwrap();
     d.tap_at(at, 0.0);
     d.wait(0.5);
@@ -1038,7 +1038,7 @@ fn a_match_at_one_glance_on_a_phone() {
     assert!(d.ui.is_open(sheet));
     d.say_on(sheet, &format!("choice:{other}"), What::Press);
     d.wait(0.5);
-    assert_eq!((d.ui.is_open(sheet), usize::from(setup(&d).goods)), (false, other + 1));
+    assert_eq!((d.ui.is_open(sheet), setup(&d).goods), (false, GOODS[other]));
     // the others open theirs, too
     for name in ["computers", "opt:goal"] {
         d.say(name, What::Press);

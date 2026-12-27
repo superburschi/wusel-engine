@@ -3,7 +3,7 @@
 //! Computer players and tribes of Settlers IV against each other on the game's own maps, for
 //! the balance of the tribes and to see who uses what a tribe has:
 //!
-//!     cup <who/tribes> <who/tribes, or same> [maps] [first map] [minutes] [level] [goods 1-3] [at once]
+//!     cup <who/tribes> <who/tribes, or same> [maps] [first map] [minutes] [level] [goods 1-5] [at once]
 //!
 //! `who` is a style (`allrounder`), `own` (the computer player of the rules) or a recipe's file,
 //! with `:1` to `:3` behind it at that level and not at the one of the match (`own:3/all own:2/same`:
@@ -27,7 +27,7 @@
 //! `own:3~wood=150,homes=4` plays with other values than those of its level; their names are in
 //! `crates/wusel-game/src/ai/skill.rs`. `goods=40` and `folk=10` are so many more to begin with,
 //! `notower=1` is without the large tower of the start. So `own:3~wood=150/0 own:3/same`
-//! says what one value does.
+//! says what one value does. Goods 4 and 5 are the two smallest starts.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -518,7 +518,7 @@ fn main() {
         tribes.split(',').map(|t| (who.to_owned(), t.parse().expect("a tribe"))).collect()
     };
     let (Some(first), Some(second)) = (args.get(1), args.get(2)) else {
-        return eprintln!("cup <who/tribes> <who/tribes, or who/same> [maps] [first map] [minutes] [level] [goods 1-3] [at once]");
+        return eprintln!("cup <who/tribes> <who/tribes, or who/same> [maps] [first map] [minutes] [level] [goods 1-5] [at once]");
     };
     let mut pairs: Vec<[Side; 2]> = Vec::new();
     for a in side(first) {

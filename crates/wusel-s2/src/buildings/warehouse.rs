@@ -1046,5 +1046,19 @@ pub(crate) fn start_stock(wares: StartWares) -> (&'static [(Good, u32)], &'stati
                 (J::Geologist, 12), (J::Scout, 4), (J::PackDonkey, 16),
             ],
         ),
+        StartWares::Minimal => (
+            &[
+                (G::Wood, 2), (G::Boards, 2), (G::Stones, 4), (G::Tongs, 1), (G::Hammer, 1), (G::Axe, 1),
+                (G::Saw, 1), (G::Iron, 2), (G::IronOre, 3), (G::Coal, 3),
+            ],
+            &[(J::General, 2), (J::PackDonkey, 1)],
+        ),
+        StartWares::MinimalPlus => (
+            &[
+                (G::Wood, 2), (G::Boards, 10), (G::Stones, 10), (G::Tongs, 1), (G::Hammer, 1), (G::Axe, 1),
+                (G::Saw, 1), (G::Shovel, 1), (G::Iron, 10), (G::IronOre, 3), (G::Coal, 3),
+            ],
+            &[(J::General, 2), (J::Private, 5), (J::PackDonkey, 1)],
+        ),
     }
 }

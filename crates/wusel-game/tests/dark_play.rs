@@ -337,10 +337,10 @@ fn a_tower_stands_in_for_the_temple() {
 #[test]
 fn it_can_start_anywhere() {
     let Some(d) = install::find() else { return };
-    for name in ["Rush Me", "Arena", "Deadsimple"] {
+    for (name, goods) in ["Rush Me", "Arena", "Deadsimple"].into_iter().flat_map(|n| [1, 4, 5].map(|g| (n, g))) {
         let map = wusel_game::randmap::open_map(&d.join(format!("Map/Multiplayer/{name}.map"))).unwrap();
         let mut setup = GameSetup::from_map(&map);
-        setup.start_resources = 1;
+        setup.start_resources = goods;
         setup.tribes = vec![DARK_TRIBE; setup.slots.len()];
         let seats = setup.slots.len();
         for (n, s) in setup.slots.iter_mut().enumerate() {

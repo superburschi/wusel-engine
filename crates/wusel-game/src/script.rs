@@ -18,6 +18,7 @@ use crate::entity::{Id, Kind, PileRole};
 use crate::game::Game;
 use crate::grid::{Pos, Spiral};
 use crate::ids::house;
+use crate::start_goods::Least;
 use crate::world::{flag, ground};
 use wusel_formats::map::MapFile;
 use wusel_script::{Host, Lua, LuaError, Value};
@@ -518,23 +519,35 @@ impl Game {
         if !(0..self.script.setup.slots.len()).any(&who) {
             return;
         }
+        if let Some(least) = Least::of(self.script.setup.start_resources) {
+            for i in (0..self.script.setup.slots.len()).filter(|&i| who(i)) {
+                let kind = self.script.setup.slots[i].kind;
+                let p = i as u8 + 1;
+                if kind == 1 && !self.dark_playable(p) {
+                    self.least_start(p, least);
+                }
+            }
+        }
         let Some(src) = self
             .rules
             .as_ref()
             .and_then(|r| r.start_resources_script.clone())
         else {
             log::warn!("Script/Internal/StartResources.txt not available: no start resources");
+            self.rebuild_tiling();
             return;
         };
+        // (computer players have few goods at the two smallest starts)
+        let least = Least::of(self.script.setup.start_resources).is_some();
         let func = match self.script.setup.start_resources {
-            1 => "CreateStartResourcesFew",
+            1 | 4 | 5 => "CreateStartResourcesFew",
             3 => "CreateStartResourcesMany",
             _ => "CreateStartResourcesMedium",
         };
         for i in 0..self.script.setup.slots.len() {
             let slot = self.script.setup.slots[i];
             // (whoever plays the Dark Tribe gets other things: `start_dark_players`)
-            if slot.kind == 0 || slot.kind == Slot::GUEST || !who(i) || self.dark_playable(i as u8 + 1) {
+            if slot.kind == 0 || slot.kind == Slot::GUEST || !who(i) || self.dark_playable(i as u8 + 1) || (least && slot.kind == 1) {
                 continue;
             }
             let p = i as u8 + 1;

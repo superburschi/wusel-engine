@@ -21,6 +21,8 @@
 //! `--verify 1` saves the match half way and at the end goes on from there with the same
 //! orders, and also plays them from the beginning: everything has to come out the same.
 //!
+//! `--goods 4` begins with other goods: 1 few, 2 medium, 3 many, 4 minimal, 5 minimal with a reserve.
+//!
 //! `--full 1` plays on to the time limit when only one is left.
 //!
 //! Besides those of the game there are variants of `aijh` to compare: `aijh-targets` attacks
@@ -147,7 +149,7 @@ impl Verify {
     }
 }
 
-fn begin(map: &str, seats: &[Computer], seed: u32, options: &[(String, i32)]) -> Result<Match, String> {
+fn begin(map: &str, seats: &[Computer], seed: u32, goods: u8, options: &[(String, i32)]) -> Result<Match, String> {
     let path = Path::new(map);
     let game = if map.ends_with("s1world") { GameId::S1 } else { GameId::S2 };
     let data = MapData::open(game, path)?;
@@ -167,6 +169,9 @@ fn begin(map: &str, seats: &[Computer], seed: u32, options: &[(String, i32)]) ->
         place.closed = false;
         place.tribe = Some(wusel_match::setup::Tribe { game, number: if game == GameId::S1 { 0 } else { (i % 4) as u8 } });
         place.computer = Some(seat.clone());
+    }
+    if goods != 0 {
+        setup.goods = goods;
     }
     setup.options.retain(|(key, _)| options.iter().all(|o| o.0 != *key));
     setup.options.extend_from_slice(options);
@@ -263,7 +268,7 @@ fn standing(m: &Match, player: u8) -> Standing {
 fn maps(maps: &[String]) -> Result<(), String> {
     println!("players  width height harbour places, joined by sea");
     for map in maps {
-        let m = begin(map, &[], 1, &[])?;
+        let m = begin(map, &[], 1, 0, &[])?;
         let Some(world) = m.s2().map(|s| &s.world) else { continue };
         let (size, places) = (world.size(), &world.seas.harbors);
         let joined = places.iter().filter(|p| p.routes.iter().any(|r| !r.is_empty())).count();
@@ -280,7 +285,7 @@ fn play(args: &Args) -> Result<(), String> {
     let check = args.number("check", 1) != 0;
     let full = args.number("full", 0) != 0;
     let options = options(args.text("options"))?;
-    let mut m = begin(map, &seats, args.number("seed", 1), &options)?;
+    let mut m = begin(map, &seats, args.number("seed", 1), args.number("goods", 0) as u8, &options)?;
     let players: Vec<u8> = (1..=m.players()).filter(|&p| m.guest_computer(p).is_some()).collect();
     let mut crew = Crew::default();
     let mut orders = Vec::new();
