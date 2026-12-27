@@ -42,6 +42,26 @@ fn cut(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4]) -> Vec<[u8; 3]> {
     rows.flat_map(|y| (x..x + w).map(move |x| at(x, y))).map(|i| [pixels[i], pixels[i + 1], pixels[i + 2]]).collect()
 }
 
+/// The ring below the pointer says what the map does not show: how far the forester goes and what
+/// land the new barracks will bring, not the border there is.
+#[test]
+fn rings_only_where_they_say_something() {
+    use wusel_play_s2::aid::{known, reach};
+    let (mut finished, mut sites) = (0, 0);
+    for state in [settlement(0), settlement(9000)] {
+        assert_eq!(reach(&state, Some(0), HOMES[0]), None);
+        for (_, o) in state.objects() {
+            let (Kind::Building(_) | Kind::Site(_)) = &o.kind else { continue };
+            let (typ, stands) = known(&state, None, o.pos).unwrap();
+            let player = state.world.owner(o.pos) - 1;
+            let holds = state.book(player).house(typ).territory > 0;
+            assert_eq!(reach(&state, Some(player), o.pos), (!stands || !holds).then(|| state.reach(player, typ)), "{typ:?}");
+            if holds && stands { finished += 1 } else if holds { sites += 1 }
+        }
+    }
+    assert!(finished >= 6 && sites >= 3, "{finished}, {sites}");
+}
+
 /// After a savegame was loaded, everything looks as if it had always been so.
 #[test]
 fn another_state() {

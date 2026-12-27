@@ -792,6 +792,7 @@
  "Settlers IV: the question \"Which landscape?\" is only asked once its four pictures are there, never with empty cards; where they cannot be made, every map keeps its own landscape": "The Settlers IV：只有四张图片都准备好后才会询问“选择哪种地貌？”，不会再出现空白卡片；无法生成图片时，每张地图保留自己的地貌",
  "Android: the app from Warpzone's launcher says on its start page that it moves: from the next version on there is only one app, the one everybody has": "Android：来自 Warpzone 启动器的应用会在开始页面说明它正在搬家：从下一个版本起只有一个应用，也就是大家都在用的那个",
  "Settlers IV: computer players put the strongest of the soldiers who wait at home into their castles and large towers, and no longer one man alone": "《工人物语4》：电脑玩家会把在家待命的士兵中最强的派进城堡和大型塔楼，不再只留一个人",
+ "Settlers II: pointing at the headquarters or a barracks no longer marks the border a second time; the range is shown for sites and for all who work outside": "《工人物语2》：指向总部或兵营时不再重复标出边界；只对工地和在外工作的建筑显示范围",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
