@@ -471,6 +471,8 @@ impl Menu {
     fn arrange_showcase(&mut self) {
         let rules = self.preset_at("ubo").map(|n| self.rules_of_preset(n));
         let me = self.world.machine;
+        // (else they become what the player's own preset says)
+        self.at.free.goods.chosen = true;
         self.change(|s| {
             if let Some(all) = rules {
                 s.set_options(all);
