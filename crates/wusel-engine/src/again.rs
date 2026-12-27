@@ -4,7 +4,7 @@
 //! together (`wusel_net::again`): the settlements to choose from, and what takes over the screen.
 
 use crate::Running;
-use crate::online::{self, HostVis};
+use crate::online;
 use crate::replay::{self, Control, Parent, Viewer, Way};
 use crate::rooms::{Room, begin};
 use crate::session::Session;

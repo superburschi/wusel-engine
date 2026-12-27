@@ -6,7 +6,7 @@
 use super::PlayerAi;
 use super::desk::Desk;
 use super::eco::{EXPAND_CODES, EcoAi, b, prod, sq_amount};
-use super::steer::{SCARCE, begins, dial};
+use super::steer::{SCARCE, begins};
 use crate::entity::{Entity, Id, Kind};
 use crate::folk;
 use crate::game::{Command, Game};
@@ -450,7 +450,7 @@ impl EcoAi {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Bld, steer::Steer};
+    use super::super::{Bld, steer::{Steer, dial}};
     use super::*;
 
     /// A computer player as fair as people who has these buildings (or sites), and so many of
