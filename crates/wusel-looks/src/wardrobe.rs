@@ -166,7 +166,13 @@ impl Place {
         };
         Some(match (nation, self.sizes) {
             (None, None) => look,
-            (_, sizes) => Arc::new(Fitted::new(look, nation, sizes)),
+            (_, sizes) => {
+                let fitted = Fitted::new(look, nation, sizes);
+                // (the Dark Tribe has a temple in its middle, and no castle)
+                let has_castle = dress.game() != Game::Two && dress != Dress::As(Guise::Four(Tribe::Dark));
+                let first = sizes == Some(Sizes::FIRST);
+                Arc::new(if first && has_castle { fitted.with_own_castle() } else { fitted })
+            }
         })
     }
 }
