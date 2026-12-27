@@ -320,6 +320,7 @@ fn finish(r: &mut Running, el: &ActiveEventLoop, pages: Option<Prepared>) {
                 sc.audio.close();
             }
             crate::show_menu(r, el, result, outcome);
+            crate::updater::after_match();
             // (a film comes first: it is not followed by a picture of the match)
             if let Some(h) = r.home.as_mut().filter(|_| r.video.is_none()) {
                 // (whoever has read that it takes a while has left the match behind them)

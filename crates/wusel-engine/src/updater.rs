@@ -481,14 +481,25 @@ fn alone(work: impl FnOnce() -> Result<Status>) -> Result<Status> {
     work()
 }
 
+/// A match is over, and nobody has looked since.
+static AFTER_MATCH: AtomicBool = AtomicBool::new(false);
+
+/// Back from a match: the menu looks at once whether there is a newer version, however long the match
+/// was. Whoever plays all evening gets it between two matches.
+pub fn after_match() {
+    AFTER_MATCH.store(true, Ordering::Relaxed);
+}
+
 /// In the menu, never in a match: asks again for what was not there yet. Until there is an answer
 /// everything stays as it is. `reading`: the page about the versions is open, whoever is there wants
 /// to know it now.
 pub fn look_again(reading: bool) {
     let asked = ASKED.lock().unwrap().map(|t| t.elapsed());
-    if !(is_due(&status(), asked, reading) || has_room_now()) || !enabled() || own_suffix().is_none() {
+    let after = AFTER_MATCH.load(Ordering::Relaxed) && is_due_after_match(&status(), asked);
+    if !(is_due(&status(), asked, reading) || after || has_room_now()) || !enabled() || own_suffix().is_none() {
         return;
     }
+    AFTER_MATCH.store(false, Ordering::Relaxed);
     *ASKED.lock().unwrap() = Some(Instant::now());
     let before = status();
     let load = crate::settings::updates() != Updates::Ask;
@@ -539,6 +550,12 @@ fn is_due(now: &Status, asked: Option<Duration>, reading: bool) -> bool {
         Status::There(_) | Status::Ready(_) | Status::Closed(_) | Status::Full(..) | Status::Failed(_) => asked.is_some_and(|t| t >= HOUR),
         Status::Idle | Status::Checking | Status::Loading(..) => false,
     }
+}
+
+/// The same after a match: whatever is known, there may be a newer one by now. (Only not twice in a
+/// minute, for matches that end at once.)
+fn is_due_after_match(now: &Status, asked: Option<Duration>) -> bool {
+    !matches!(now, Status::Idle | Status::Checking | Status::Loading(..)) && asked.is_none_or(|t| t >= SOON)
 }
 
 /// The newest release with a package for this system, of those after `ours` and up to the
@@ -1028,6 +1045,11 @@ mod tests {
         assert!(is_due(&Status::NotYet, None, false) && is_due(&Status::NotYet, Some(AGAIN), false));
         for busy in [Status::Idle, Status::Checking, Status::Loading(v(), 5)] {
             assert!(!is_due(&busy, Some(HOUR * 9), false) && !is_due(&busy, Some(HOUR * 9), true));
+            assert!(!is_due_after_match(&busy, Some(HOUR * 9)));
+        }
+        // after a match at once, also where a version is known already
+        for known in [Status::UpToDate, Status::NotYet, Status::Ready(v()), Status::There(v()), Status::Closed(v()), Status::Failed(String::new())] {
+            assert!(!is_due_after_match(&known, Some(SOON / 2)) && is_due_after_match(&known, Some(SOON)));
         }
     }
 
