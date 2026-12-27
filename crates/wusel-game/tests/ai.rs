@@ -863,7 +863,13 @@ fn openings() -> &'static [Opening] {
         let mut without_work = BTreeMap::new();
         // (and at the end those in which one stood)
         let mut no_barracks = [(0, 0); 2];
+        // (whose each tower was at first: conquered ones stand where the enemy wanted them)
+        let is_tower = |k: &Kind| matches!(k, Kind::Building(b) if matches!(b.btype, 46 | 47));
+        let mut built_by = BTreeMap::new();
         for half_minute in 1..=60 {
+            for e in g.entities.iter().filter(|e| e.alive && is_tower(&e.kind)) {
+                built_by.entry(e.uid).or_insert(e.owner);
+            }
             (0..30 * 14).for_each(|_| g.step(&[]));
             for (p, most) in (1u8..).zip(&mut on_strike).filter(|_| half_minute <= 40) {
                 let now = g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if s.strike)).count();
@@ -885,8 +891,10 @@ fn openings() -> &'static [Opening] {
             }
         }
         let nearest = [1, 2].map(|p| {
-            let is_tower = |k: &Kind| matches!(k, Kind::Building(b) if matches!(b.btype, 46 | 47));
-            let towers: Vec<Pos> = g.entities.iter().filter(|e| e.alive && e.owner == p && is_tower(&e.kind)).map(|e| e.pos).collect();
+            let all = || g.entities.iter().filter(|e| e.alive && e.owner == p && is_tower(&e.kind));
+            let conquered = all().filter(|e| built_by.get(&e.uid).is_some_and(|o| *o != p)).map(|e| e.pos).collect::<Vec<_>>();
+            let towers: Vec<Pos> = all().map(|e| e.pos).filter(|at| !conquered.contains(at)).collect();
+            eprintln!("goods {goods}, levels {levels:?}, player {p}: towers of its own {towers:?}, conquered {conquered:?}");
             let pairs = towers.iter().enumerate().flat_map(|(n, a)| towers[..n].iter().map(|b| a.dist(*b)));
             pairs.min().unwrap_or(i32::MAX)
         });

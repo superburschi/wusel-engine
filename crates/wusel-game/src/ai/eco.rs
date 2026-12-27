@@ -2223,6 +2223,10 @@ impl EcoAi {
                 if !self.permission(g, player, pa, s, key) {
                     return (true, false);
                 }
+                // (another one may have come there since the place was chosen, also one it has conquered)
+                if pa.sturdy(g) && matches!(s.btype, b::SMALLTOWER | b::BIGTOWER) && self.has_tower_beside(g, player, s.pos) {
+                    return (false, true);
+                }
                 g.ai_cmd(
                     player,
                     Command::Build {
