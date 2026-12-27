@@ -13,6 +13,8 @@ use std::time::Duration;
 const GAME: &str = "wusel-engine";
 /// The header with the key that came with the number.
 const KEY: &str = "x-upload-key";
+/// Seconds until a file of a letter that is there already is tried again.
+const AGAIN: [u64; 3] = if cfg!(test) { [0; 3] } else { [5, 20, 60] };
 /// What a server takes that does not say more: files, bytes of each, bytes of all.
 const TAKES: Takes = Takes { files: 6, each: 16 << 20, all: 24 << 20 };
 
@@ -131,14 +133,33 @@ pub fn post(api: &str, token: Option<&str>, letter: &Letter) -> Result<Receipt, 
         _ => return Err(Refused::Later("no number in the answer".into())),
     };
     let number = letter.number.clone().unwrap_or_else(|| new.clone());
-    let (Some(takes), Some(key)) = (takes, said["upload"].as_str().or_else(|| said["upload"]["key"].as_str())) else {
-        return Ok(Receipt { number, missing: missing() });
+    // Files that come after their report need a report of their own each time. So there is one, here
+    // they are tried more than once, and what has not arrived then never will: otherwise the server
+    // gets the same words every half hour for a week.
+    let last = letter.number.is_some();
+    let (Some(takes), Some(key)) = (takes, said["upload_key"].as_str()) else {
+        if last {
+            log::warn!("report {number}: the server has no place for its files");
+        }
+        return Ok(Receipt { number, missing: if last { Vec::new() } else { missing() } });
     };
     let mut later = Vec::new();
     for (name, data) in takes.choose(&letter.files) {
-        let r = agent.put(format!("{api}/feedback/{new}/files/{name}")).header(KEY, key).header("content-type", "application/octet-stream");
-        match answer(r.config().timeout_global(Some(Duration::from_secs(300))).build().send(&data[..])) {
+        let put = || {
+            let r = agent.put(format!("{api}/feedback/{new}/files/{name}")).header(KEY, key).header("content-type", "application/octet-stream");
+            answer(r.config().timeout_global(Some(Duration::from_secs(300))).build().send(&data[..]))
+        };
+        let mut done = put();
+        for pause in AGAIN.iter().filter(|_| last) {
+            if !matches!(done, Err(Refused::Later(_))) {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(*pause));
+            done = put();
+        }
+        match done {
             Ok(_) => {}
+            Err(Refused::Later(e)) if last => log::warn!("report {number}: {name} did not arrive: {e}"),
             Err(Refused::Later(e)) => {
                 log::info!("report {number}: {name} is not there yet: {e}");
                 later.push(name.clone());
@@ -241,7 +262,7 @@ pub(super) mod tests {
             l if l.starts_with("GET") => (200, r#"{"features":["feedback","feedback_files"],"limits":{"feedback_files":{"files":6,"each":4000}}}"#.into()),
             l if l.starts_with("PUT") && l.contains("log.txt") => (503, "{}".into()),
             l if l.starts_with("PUT") => (200, "{}".into()),
-            _ => (200, r#"{"id":4712,"duplicate":false,"upload":"key-1"}"#.into()),
+            _ => (200, r#"{"id":4712,"duplicate":false,"upload_key":"key-1"}"#.into()),
         });
         // one is too large for it, one comes at a bad moment
         assert_eq!(post(&api, None, &letter()), Ok(Receipt { number: "4712".into(), missing: vec!["log.txt".into()] }));
@@ -250,9 +271,24 @@ pub(super) mod tests {
         assert_eq!(heard.lock().unwrap()[2].2, vec![7; 1000]);
         // files of a report that is there already say so, and it keeps its number
         let again = Letter { number: Some("4000".into()), ..letter() };
-        assert_eq!(post(&api, None, &again).unwrap().number, "4000");
+        assert_eq!(post(&api, None, &again), Ok(Receipt { number: "4000".into(), missing: vec![] }), "nothing asks for a third report");
+        let tries = lines(&heard).iter().filter(|l| l.starts_with("PUT") && l.contains("log.txt")).count();
+        assert_eq!(tries, 2 + AGAIN.len(), "once with the report, then until it is given up");
         let words = heard.lock().unwrap().iter().rfind(|r| r.0.starts_with("POST")).cloned().unwrap();
         assert!(String::from_utf8_lossy(&words.2).contains("Files of report 4000"));
+    }
+
+    /// It says that it takes files and gives no key: one report for them, not one every half hour.
+    #[test]
+    fn a_server_that_gives_no_key() {
+        let (api, heard) = server(|line, _| match line {
+            l if l.starts_with("GET") => (200, r#"{"features":["feedback_files"]}"#.into()),
+            _ => (200, r#"{"id":4713,"duplicate":false}"#.into()),
+        });
+        assert_eq!(post(&api, None, &letter()).unwrap().missing.len(), 3);
+        let again = Letter { number: Some("4713".into()), ..letter() };
+        assert_eq!(post(&api, None, &again), Ok(Receipt { number: "4713".into(), missing: vec![] }));
+        assert!(!lines(&heard).iter().any(|l| l.starts_with("PUT")));
     }
 
     /// The same title twice: the words of the second one are not lost.
