@@ -900,8 +900,12 @@ impl Place {
     pub fn turn_pages(&mut self, a: Around) {
         let is_open = |ui: &Ui| ui.windows().contains(&Window::Mission);
         if self.reading && !is_open(&self.ui) {
-            self.pages.pop_front();
+            let read = self.pages.pop_front();
             self.reading = false;
+            // (whatever closed it, perhaps too early)
+            if read == Some(0) && a.shared.options.explain_refusals {
+                self.say(a.shared.clock, crate::words::Word::ReadAgain.get(a.shared.options.language));
+            }
         }
         if !self.reading && !self.pages.is_empty() {
             if !is_open(&self.ui) {

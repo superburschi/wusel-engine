@@ -2670,7 +2670,7 @@ impl Ui {
                 return Some(event);
             }
             if let Some(&tab) = tables::MAIN_TABS.iter().find(|t| t.0 == name) {
-                self.script.news.push(News::Button(0));
+                self.hand_turns();
                 self.context = super::Context::None;
                 self.work_area = None;
                 self.unchoose();
@@ -2698,7 +2698,7 @@ impl Ui {
             let page = if page == 35 && self.economy { 77 } else { page };
             let page = if matches!(page, 33 | 34) && super::match_page::on() { super::match_page::PAGE } else { page };
             self.press_radio(c, k.id);
-            self.script.news.push(News::Button(0));
+            self.hand_turns();
             self.open_page(page);
             if (9..=13).contains(&page) {
                 self.unchoose();

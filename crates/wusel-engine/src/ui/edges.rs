@@ -12,7 +12,7 @@ use wusel_formats::guidat::Container;
 /// Surfaces of the side panel, from the small map down to the second view.
 const PANEL: [u16; 5] = [0, 2, 4, 5, 6];
 /// How wide it is below the small map.
-pub(super) const WIDTH: f32 = 210.0;
+pub const WIDTH: f32 = 210.0;
 /// So much of the frame around a box of the panel is its upper and its lower edge.
 const EDGE: f32 = 16.0;
 /// In the picture of a box, what lies outside its thin golden line: left, above, right and below.

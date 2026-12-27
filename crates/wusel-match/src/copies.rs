@@ -109,9 +109,10 @@ fn lacks(game: GameId, folder: &Path) -> Vec<&'static str> {
 /// the end. The rest is programs, films we cannot show, manuals and savegames of the original.
 fn read_of(game: GameId) -> &'static [&'static str] {
     match game {
-        GameId::S1 => &["*.PA", "loca", "snd", "save"],
+        // (the programs of the first two: for the icon of the History Edition in them)
+        GameId::S1 => &["*.PA", "loca", "snd", "save", "Siedler1.exe"],
         // ("Read me", and at the end the CD with its music, as GOG has it)
-        GameId::S2 => &["DATA", "GFX", "LOCA", "WORLDS", "*.TXT", "*.gog", "*.ins", "*.cue"],
+        GameId::S2 => &["DATA", "GFX", "LOCA", "WORLDS", "*.TXT", "*.gog", "*.ins", "*.cue", "TS2.exe"],
         GameId::S3 => &["GFX", "Map", "SND", "Theme", "DATA*.DAT", "S3/MIS_M", "S3MCD/MAP", "S3QOTA/MIS_M"],
         GameId::S4 => &[
             "Config", "GameData", "Gfx", "Map", "Menu", "Script", "Snd", "Txt", "Video", "VideoEN", "VideoFR", "game.lib", "gfx.lib",
@@ -121,8 +122,8 @@ fn read_of(game: GameId) -> &'static [&'static str] {
     }
 }
 
-/// By these one knows which edition it is.
-const MARKS: [&str; 3] = ["goggame-*.info", "uplay_install.manifest", "uplay_install.state"];
+/// By these one knows which edition it is; the first is its picture.
+const MARKS: [&str; 4] = ["goggame-*.ico", "goggame-*.info", "uplay_install.manifest", "uplay_install.state"];
 
 /// The files and folders in this copy of a game that we read, as they are written there.
 pub fn needed(game: GameId, folder: &Path) -> Vec<PathBuf> {
@@ -168,7 +169,7 @@ mod tests {
         for f in [
             "he/Gfx/2.gfx", "he/Map/x", "he/Snd/x", "he/GameData/x", "he/txt/s4_texts.dat1", "he/txt/s4_texts.dat16", "he/S4_Main.exe", "he/uplay_install.state",
             "gold/Gfx/2.gfx", "gold/Map/x", "gold/game.lib", "gold/Exe/S4_Main.exe", "gold/Snd/x",
-            "half/Gfx/2.gfx", "half/Map/x", "gog/data/map_0_z.lst", "gog/goggame-1.info", "gog/DATA/TXT/a.GER", "gog/WORLDS/x",
+            "half/Gfx/2.gfx", "half/Map/x", "gog/data/map_0_z.lst", "gog/goggame-1.info", "gog/goggame-1.ico", "gog/DATA/TXT/a.GER", "gog/WORLDS/x",
         ] {
             let p = dir.join(f);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -189,7 +190,7 @@ mod tests {
         assert_eq!(read(GameId::S4, "gold"), ["Exe/S4_Main.exe", "Gfx", "Map", "Snd", "game.lib"]);
         if cfg!(target_os = "linux") {
             // (written in two ways: Windows has one folder of it)
-            assert_eq!(read(GameId::S2, "gog"), ["DATA", "WORLDS", "data", "goggame-1.info"]);
+            assert_eq!(read(GameId::S2, "gog"), ["DATA", "WORLDS", "data", "goggame-1.ico", "goggame-1.info"]);
         }
         assert!(fits("SETTLERS2.gog", "*.GOG") && fits("data_en.dat", "DATA*.DAT") && !fits("data.txt", "DATA*.DAT") && !fits("Map2", "Map"));
         std::fs::remove_dir_all(&dir).unwrap();

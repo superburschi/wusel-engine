@@ -12,7 +12,7 @@ use std::{
 };
 use wusel_catalog::{
     Campaign, Description, Land, MapEntry, Mission, SizeClass, Text as Words, What as Map, Win,
-    campaigns::{Difficulty, Kind, MissionMap},
+    campaigns::{Difficulty, Films, Kind, MissionMap},
 };
 use wusel_match::{
     GameId, Match, Order,
@@ -244,6 +244,7 @@ fn campaign(id: &str, game: GameId, title: &str, pack: Option<&str>, missions: u
         // (the eighth, which is the next one in the world with lots of everything, has both)
         tips: (n % 2 == 1).then(|| words("A lookout tower on the hill shows more than you think.")),
         speech: (n % 3 == 1).then(|| format!("/speech/{id}/{n}.mp3").into()),
+        films: Films { before: n % 2 == 1, after: n % 3 == 0 },
         tribe: Some("roman".into()),
         map: MissionMap { name: format!("m{n}.map"), path: (n != 4 || missions < 8).then(|| format!("/maps/{id}/{n}.map").into()) },
         after: n.checked_sub(1).into_iter().collect(),
@@ -658,7 +659,7 @@ fn sources(here: bool) -> Vec<Source> {
     let (pictures, maps, campaigns) = (Group::Pictures, Group::Maps, Group::Campaigns);
     let mut all = vec![
         Source { built_in: true, page: None, steps: Vec::new(), licence: Some("GPL-3.0".into()), ..source("drawings", pictures, &TAGS, "Our own drawings", "Trees, houses and people drawn for this program, for whatever a game has no picture of.") },
-        source("fine", pictures, &["s4"], "Fine graphics", "Buildings, settlers and trees of The Settlers IV, drawn twice as fine."),
+        Source { browser: Some(2_159_913_124), ..source("fine", pictures, &["s4"], "Fine graphics", "Buildings, settlers and trees of The Settlers IV, drawn twice as fine.") },
         Source { here: some(vec![part("winter", "Winter", pictures, "s3", 0, 41 << 20)]), ..source("winter", pictures, &["s3"], "Winter", "Snow on the land and the roofs of The Settlers III.") },
         source("ground", pictures, &["s2"], "Rusty ground", "Another ground for The Settlers II, brown as in autumn."),
         Source {

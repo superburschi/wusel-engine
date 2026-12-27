@@ -346,12 +346,20 @@ mod tests {
         assert!(matches!(answers(true, false)[..], [Local::SaveAndLeave, Local::Leave, Local::Menu]));
         assert!(matches!(answers(false, false)[..], [Local::Leave, Local::Menu]));
         assert!(matches!(answers(false, true)[..], [Local::Leave, Local::Menu, Local::GiveUp]));
-        // two quick presses on "leave" in the list only ask
-        assert!(!ui.just_asked());
-        ui.ask_to_leave();
-        assert!(ui.is_open(LEAVING) && ui.just_asked());
+        // two quick presses on "leave" in the list only ask, though an answer lies in the same place
+        ui.ways = crate::home::saving::Ways { save: true, load: true, shared: false };
+        (ui.touch, ui.tries, ui.leaving.save) = (true, true, true);
+        ui.open_menu();
+        ui.extras.clear();
+        ui.fill_menu();
+        let e = ui.extras.iter().find(|e| matches!(e.local, Some(Local::AskToLeave))).unwrap().rect;
+        let at = (e[0] + e[2] / 2.0, e[1] + e[3] / 2.0);
+        assert!(!matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu)) && ui.is_open(LEAVING));
+        ui.extras.clear();
+        ui.fill_answers(true);
+        assert!(!matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu | UiEvent::SaveAndQuit)) && ui.is_open(LEAVING));
         ui.asked_since = Instant::now().checked_sub(SOON);
-        assert!(!ui.just_asked());
+        assert!(matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu)));
         crate::options::EVERY.set(None);
     }
 }

@@ -89,26 +89,60 @@ fn music_files(game: GameId, copy: &Path) -> Vec<PathBuf> {
 
 // ---- films ----
 
-/// Folders of Settlers IV where films are looked for, in this order: first where they are in the
-/// player's language (`number`), then the copy in use.
-pub fn films(used: &Path, number: u32) -> Vec<PathBuf> {
+/// Copies of a game where its films are looked for, in this order: first where they are in the
+/// player's language (its `number` in Settlers IV), then the copy in use.
+pub fn films(game: GameId, used: &Path, number: u32) -> Vec<PathBuf> {
     let mut all = vec![used.to_path_buf()];
-    all.extend(others(GameId::S4));
-    films_first(all, number)
+    all.extend(others(game));
+    films_first(game, all, number)
 }
 
-fn films_first(mut all: Vec<PathBuf>, number: u32) -> Vec<PathBuf> {
-    all.sort_by_key(|copy| !speaks(copy, number));
+fn films_first(game: GameId, mut all: Vec<PathBuf>, number: u32) -> Vec<PathBuf> {
+    all.sort_by_key(|copy| !speaks(game, copy, number));
     all
 }
 
-/// Its films are in this language. (`Video` alone is in the language of the shop: nobody knows.)
-fn speaks(copy: &Path, number: u32) -> bool {
+/// Its films are in this language. (Where they are only in one, that is the language of the shop:
+/// nobody knows.)
+fn speaks(game: GameId, copy: &Path, number: u32) -> bool {
     let has = |name: &str| at(copy, name).is_some();
+    let (german, english, french) = match game {
+        GameId::S4 => (has("Video") && has("VideoEN"), "VideoEN", "VideoFR"),
+        GameId::S3 => (has("S3/ADD/001/01_00_00.DAT") && has("S3/ADD/001/EN"), "S3/ADD/001/EN", "S3/ADD/001/FR"),
+        GameId::S2 => (has("VIDEO/INTRO_GE.avi"), "VIDEO/INTRO_EN.avi", "VIDEO/INTRO_FR.avi"),
+        GameId::S1 | GameId::Wl => return false,
+    };
     match number {
-        1 => has("Video") && has("VideoEN"),
-        2 => has("VideoFR"),
-        _ => has("VideoEN"),
+        1 => german,
+        2 => has(french),
+        _ => has(english),
+    }
+}
+
+/// Where a game keeps its films.
+const fn film_folders(game: GameId) -> &'static [&'static str] {
+    match game {
+        GameId::S4 => &["Video", "VideoEN", "VideoFR"],
+        GameId::S3 => &["S3/ADD/001", "S3/ADD/001/EN", "S3/ADD/001/FR", "S3QOTA/ADD/1", "S3QOTA/ADD/1/EN", "S3QOTA/ADD/1/FR"],
+        GameId::S2 => &["VIDEO"],
+        GameId::S1 | GameId::Wl => &[],
+    }
+}
+
+/// Films that this copy lacks. (All languages: it may be played in another one one day.)
+fn films_of(game: GameId, used: &Path, others: &[PathBuf], out: &mut Vec<Files>) {
+    for name in film_folders(game) {
+        // (in its one folder Settlers II has a file for each language)
+        let own = at(used, name);
+        if own.is_some() && game != GameId::S2 {
+            continue;
+        }
+        let lacks = |from: &Path, n: &Path| from.join(n).is_file() && !own.as_ref().is_some_and(|o| entry(o, |e| n.to_str().is_some_and(|n| e.eq_ignore_ascii_case(n))).is_some());
+        let mut found = others.iter().filter_map(|o| at(o, name)).map(|from| (names_in(&from).into_iter().filter(|n| lacks(&from, n)).collect::<Vec<_>>(), from));
+        if let Some((names, from)) = found.find(|f| !f.0.is_empty()) {
+            let to = own.as_ref().and_then(|o| o.strip_prefix(used).ok()).unwrap_or(Path::new(name)).to_path_buf();
+            out.push(Files { from, names, to });
+        }
     }
 }
 
@@ -263,12 +297,9 @@ fn lent_by(game: GameId, used: &Path, others: Vec<PathBuf>, number: u32) -> Vec<
         return Vec::new();
     }
     let music = best_music(game, used, &others);
-    let (mut films, mut texts) = (None, None);
-    if game == GameId::S4 {
-        let all: Vec<PathBuf> = [used.to_path_buf()].into_iter().chain(others.iter().cloned()).collect();
-        films = films_first(all, number).into_iter().next();
-        texts = texts_from(used, &others, number);
-    }
+    let all: Vec<PathBuf> = [used.to_path_buf()].into_iter().chain(others.iter().cloned()).collect();
+    let films = films_first(game, all, number).into_iter().next();
+    let texts = if game == GameId::S4 { texts_from(used, &others, number) } else { None };
     let maps = maps_of(game, used, &others);
     let of = |copy: PathBuf| {
         let is = |c: &Option<PathBuf>| c.as_ref() == Some(&copy);
@@ -323,6 +354,7 @@ impl Files {
             "" | "snd" | "theme" => Kind::Sounds,
             "gfx" => Kind::Pictures,
             "video" | "videoen" | "videofr" => Kind::Films,
+            "s3" | "s3qota" if self.to.iter().nth(1).is_some_and(|n| n.eq_ignore_ascii_case("ADD")) => Kind::Films,
             _ if self.to.starts_with(MORE) => Kind::Texts,
             _ => Kind::Maps,
         }
@@ -334,13 +366,8 @@ fn files_of(game: GameId, used: &Path, others: &[PathBuf]) -> Vec<Files> {
     if let Some(copy) = best_music(game, used, others) {
         out.push(Files { names: music_files(game, &copy), from: copy, to: PathBuf::new() });
     }
+    films_of(game, used, others, &mut out);
     if game == GameId::S4 {
-        // (whole folders: the copy may be played in another language one day)
-        for name in ["Video", "VideoEN", "VideoFR"].iter().filter(|n| at(used, n).is_none()) {
-            if let Some(from) = others.iter().find_map(|o| at(o, name)) {
-                out.push(Files { names: names_in(&from), from, to: name.into() });
-            }
-        }
         others.iter().for_each(|o| parts_of_4(used, o, &mut out));
     }
     for m in maps_of(game, used, others) {
@@ -435,6 +462,37 @@ mod tests {
         let all = ["SETTLERS2.gog > SETTLERS2.gog", "SETTLERS2.ins > SETTLERS2.ins", "DATA/MAPS4/MAP01.WLD > DATA/MAPS4/MAP01.WLD", "Worlds/theirs.swd > WORLDS/theirs.swd"];
         assert!(files.len() == 4 && all.iter().all(|f| files.contains(&f.to_string())), "{files:?}");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn films_of_the_others() {
+        let dir = made("films", &[
+            ("cd/S3/ADD/001/01_00_00.dat", b"x"),
+            ("he3/S3/ADD/001/01_00_00.DAT", b"x"),
+            ("he3/S3/ADD/001/EN/01_00_00.DAT", b"x"),
+            ("he3/S3/ADD/001/FR/01_00_00.DAT", b"x"),
+            ("he3/S3QOTA/ADD/1/DATAP0_0.DAT", b"x"),
+            ("gog/video/INTRO.SMK", b"x"),
+            ("he2/VIDEO/INTRO_GE.avi", b"x"),
+            ("he2/VIDEO/INTRO_EN.avi", b"x"),
+        ]);
+        let lends = |game, used: &str, other: &str, number| lent_by(game, &dir.join(used), vec![dir.join(other)], number).remove(0).1.films;
+        assert_eq!([0, 1, 2].map(|n| lends(GameId::S3, "cd", "he3", n)), [true; 3]);
+        assert_eq!([0, 1, 2].map(|n| lends(GameId::S3, "he3", "cd", n)), [false; 3]);
+        // (nobody has it in French: that of the copy in use will do)
+        assert_eq!([0, 1, 2].map(|n| lends(GameId::S2, "gog", "he2", n)), [true, true, false]);
+        let lacks = |game, used: &str, other: &str| {
+            let files = files_of(game, &dir.join(used), &[dir.join(other)]);
+            assert!(files.iter().all(|f| f.kind() == Kind::Films));
+            shown(&dir.join(other), &files)
+        };
+        assert_eq!(lacks(GameId::S3, "cd", "he3"), [
+            "S3/ADD/001/EN/01_00_00.DAT > S3/ADD/001/EN/01_00_00.DAT",
+            "S3/ADD/001/FR/01_00_00.DAT > S3/ADD/001/FR/01_00_00.DAT",
+            "S3QOTA/ADD/1/DATAP0_0.DAT > S3QOTA/ADD/1/DATAP0_0.DAT",
+        ]);
+        assert_eq!(lacks(GameId::S2, "gog", "he2"), ["VIDEO/INTRO_EN.avi > video/INTRO_EN.avi", "VIDEO/INTRO_GE.avi > video/INTRO_GE.avi"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Films in the player's language wherever they are; a mission from the copy that has it.

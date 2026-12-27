@@ -187,6 +187,8 @@ pub enum Out {
     Original(GameId),
     /// Show the film this game begins with ([`GameFiles::intro`](crate::world::GameFiles::intro)).
     Intro(GameId),
+    /// Show the film of this mission once more, before it or (`won`) after it (`Mission::films`).
+    Film { campaign: String, mission: String, won: bool },
     /// Open the manual that came with this game ([`GameFiles::manual`](crate::world::GameFiles::manual)).
     Manual(GameId),
     /// Wait for a key or button and bind it to this control; put its id into
@@ -265,6 +267,9 @@ pub enum Out {
     // ---- the rest ----
     /// Open it in the browser.
     Web(String),
+    /// Open the file of this source in the browser (`Source::browser`), or its
+    /// page if nobody can say where the file is.
+    Browser(String),
     Copy(String),
     /// Read the clipboard and answer with `Menu::pasted`.
     Paste,

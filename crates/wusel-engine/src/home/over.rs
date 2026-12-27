@@ -398,6 +398,7 @@ pub(crate) fn look(r: &mut Running) {
     let size = (w, h);
     let givers = may_give_up(r);
     let players = players(r);
+    let no_debug = !r.debug.is_there();
     let told = matches!(goal, Goal::After).then(|| after::told(r));
     let stands = matches!(goal, Goal::Statistics).then(|| after::standing(r)).flatten();
     let counted = stands.is_some().then(Instant::now);
@@ -409,6 +410,7 @@ pub(crate) fn look(r: &mut Running) {
     match Home::with(&r.gpu, r.format, size, false, ready) {
         Ok(mut home) => {
             (home.menu.world.may_give_up, home.menu.world.players, home.menu.world.saving) = (givers, players, saving);
+            home.menu.world.no_debug = no_debug;
             let session = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session));
             home.menu.world.start_now = session.and_then(crate::my_start::of_match);
             home.menu.world.to_replay = session.is_some_and(|s| crate::again::can_go_back(s, r.behind.as_deref()));

@@ -164,7 +164,7 @@ impl Menu {
             let there = self.world.installed(t);
             let item = Item {
                 badge: badge(t).into(),
-                // (its own name is made from its files; whatever has none gets a sign of ours)
+                // (its icon or its name is made from the player's files; whatever has neither gets a sign of ours)
                 pic: if own && there { self.pic(Picture::Game(t.into())) } else { None }.or_else(|| self.pic(Picture::Sign(t.into(), there))),
                 first: home == Some(*g),
                 ..Item::new(self.id(&format!("look:{t}")), &self.t(&format!("game-{t}")))

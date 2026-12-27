@@ -7,6 +7,7 @@
 use crate::{
     menu::{Menu, Over},
     out::{Out, Written},
+    pages::rest::OURS,
     words::plain,
     world::*,
 };
@@ -84,6 +85,19 @@ impl Menu {
         }
     }
 
+    /// What helps to pass a written file on.
+    fn with_the_file(&self) -> Vec<Item> {
+        let mut all = vec![self.small("report-issues", "report-issues", Some(Sign::Globe))];
+        // (on a phone nobody gets at our folders)
+        if !self.world.can.phone {
+            all.insert(0, self.small("report-path", "report-path", None));
+            if self.world.can.folders {
+                all.insert(0, self.small("report-folder", "show-folder", None));
+            }
+        }
+        all
+    }
+
     pub(crate) fn report(&self) -> Page {
         let (r, at) = (&self.world.report, &self.at.report);
         let page = Page::new("report", "report", &self.t("report"));
@@ -95,7 +109,11 @@ impl Menu {
             };
             let first = if again { "report-again" } else { "report-done" };
             let story = Body::Story { title: title.into(), text: plain(&text).into(), pic: None };
-            return page.with("story", story).with("act", Body::Items(Items::new("report-act", vec![done]))).first(first);
+            let mut page = page.with("story", story).with("act", Body::Items(Items::new("report-act", vec![done])));
+            if matches!(r.state, Reporting::Written(_)) {
+                page = page.with("more", self.small_items("report-more", self.with_the_file()));
+            }
+            return page.first(first);
         }
 
         let along = self.goes_along();
@@ -188,6 +206,12 @@ impl Menu {
             (What::Press, "report-send") => self.send_report(),
             (What::Press, "report-again") => self.world.report.state = Reporting::Writing,
             (What::Press, "report-done") => self.back(ui),
+            (What::Press, "report-issues") => self.out(Out::Web(format!("{OURS}/issues"))),
+            (What::Press, "report-folder" | "report-path") => {
+                let Reporting::Written(file) = &self.world.report.state else { return };
+                let file = file.clone();
+                if name == "report-path" { self.copy(ui, file) } else { self.out(Out::ShowFolder(file.into())) }
+            }
             _ => {}
         }
     }

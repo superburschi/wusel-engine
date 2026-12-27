@@ -527,7 +527,10 @@ as it can:
 - Without a free licence or a yes of its author there is only the address of the
   page, never of a file. The yes may also come from the person who published the maps on
   their authors' behalf; it is noted with the entry (`allowed_by`, with the date, without
-  a name). `one_press` is for free licences alone. That holds for a
+  a name). `one_press` is for free licences alone. With such a yes to one file, `browser` has a
+  button that opens its address in the player's browser: the site is asked for the address
+  when somebody presses it, only the one named host is accepted, and the program loads
+  nothing itself. That holds for a
   collection with a list of its own, too (`index`, `src/collections.rs`): it is there to
   look for a map and to see by its hash which are here.
 - No pages with the original games, their maps or cracks; no pages behind a login;

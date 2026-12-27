@@ -122,6 +122,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Node {
         layers.push(words(n.align(Align::Center, Align::Center), theme).anchor(0.5, 0.0));
     }
     layers.extend(crate::watch::bar(page, room, theme, high));
+    layers.extend(crate::strip::strip(page, room, theme, high));
     let free = room.w - 2.0 * rim - taken.0 - taken.1;
     let mut low = Vec::new();
     if let Some(Body::Story { title, text, .. }) = page.part("say") {

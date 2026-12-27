@@ -7,7 +7,7 @@ use crate::{menu::Menu, out::Out, words::plain, world::*};
 use wusel_input::action::Action;
 use wusel_match::modes::{Found, Mode};
 use wusel_match::script::head::{Choice, Words, said};
-use wusel_match::script::state::Setting;
+use wusel_match::script::{mistakes, state::Setting};
 use wusel_match::setup::Setup;
 use wusel_ui::{
     node::Sign,
@@ -19,6 +19,8 @@ use wusel_ui::{
 const OF_MAP: &str = "mode:/";
 /// Larger ranges are typed, smaller ones have a slider.
 const SLIDER: i64 = 1000;
+/// Letters of a text that people write themselves.
+const MOST_TYPED: usize = 60;
 
 /// What a row is about.
 enum Row<'a> {
@@ -28,7 +30,7 @@ enum Row<'a> {
 }
 
 impl Menu {
-    fn words_of(&self, words: &Words) -> String {
+    pub(crate) fn words_of(&self, words: &Words) -> String {
         said(words, self.world.language.tag())
     }
 
@@ -84,7 +86,7 @@ impl Menu {
             Row::There(Found { mode: Ok(m), .. }) => m,
             Row::There(f) => {
                 let why = f.mode.as_ref().err().map_or("", String::as_str);
-                let text = format!("{}\n\n{}", plain(&self.t("mode-broken-text")), plain(why));
+                let text = format!("{}\n\n{}", plain(&self.t("mode-broken-text")), plain(&mistakes::said(why, self.world.language.tag())));
                 return Body::Story { title: f.id.as_str().into(), text: text.into(), pic: None };
             }
         };
@@ -139,7 +141,12 @@ impl Menu {
                 Setting::Number(n) if c.to.saturating_sub(c.from) <= SLIDER => {
                     Value::Slider { v: *n as f32, from: c.from as f32, to: c.to as f32, step: 1.0, unit: " ".into() }
                 }
-                Setting::Number(n) => Value::Press(n.to_string().into()),
+                Setting::Number(n) => {
+                    let ends = [c.from, c.to].map(|n| if matches!(n, i64::MIN | i64::MAX) { String::new() } else { n.to_string() });
+                    let hint = if ends.iter().all(String::is_empty) { String::new() } else { ends.join(" – ") };
+                    Value::Text { text: n.to_string().into(), hint: hint.trim().into(), most: 20 }
+                }
+                Setting::Text(t) if c.choices.is_empty() => Value::Text { text: t.as_str().into(), hint: "".into(), most: MOST_TYPED },
                 Setting::Text(t) => Value::Choice {
                     names: c.choices.iter().map(|w| self.words_of(&w.1).into()).collect(),
                     at: c.choices.iter().position(|w| w.0 == *t).unwrap_or(0),
@@ -147,9 +154,7 @@ impl Menu {
             };
             Entry { off: !host, changed: value != c.usual, ..Entry::new(self.id(&format!("set:{}", c.key)), &name, help.trim(), control) }
         };
-        // (a text one can only write has no control yet)
-        let shown = |c: &&Choice| !matches!(c.usual, Setting::Text(_)) || !c.choices.is_empty();
-        m.head.settings.iter().filter(shown).map(one).collect()
+        m.head.settings.iter().map(one).collect()
     }
 
     pub(crate) fn modes(&self) -> Page {
@@ -221,6 +226,12 @@ impl Menu {
                     Some(w) => Setting::Text(w.0.clone()),
                     None => return,
                 },
+                // (as long as it is no number that is allowed, it stays as it was)
+                What::Text(t) if matches!(c.usual, Setting::Number(_)) => match t.trim().parse() {
+                    Ok(n) if (c.from..=c.to).contains(&n) => Setting::Number(n),
+                    _ => return,
+                },
+                What::Text(t) if c.choices.is_empty() => Setting::Text(t.chars().take(MOST_TYPED).collect()),
                 _ => return,
             };
             return self.change(|s| _ = s.choose((!of_map).then_some(id.as_str()), key, value));

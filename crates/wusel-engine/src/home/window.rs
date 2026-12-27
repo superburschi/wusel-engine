@@ -138,6 +138,9 @@ pub fn advance(r: &mut Running, args: &Args, el: &ActiveEventLoop) {
     for a in home.frame(dt, (r.config.width, r.config.height)) {
         act(r, args, el, a);
     }
+    if let Some(files) = r.home.as_mut().and_then(|h| h.film.take()) {
+        crate::show_films(r, files);
+    }
 }
 
 pub(crate) fn act(r: &mut Running, args: &Args, el: &ActiveEventLoop, a: Act) {
