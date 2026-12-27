@@ -88,12 +88,15 @@ fn own_saves() -> Vec<PathBuf> {
     files.filter(|p| p.extension().is_some_and(|e| e == savegame::EXT || e == savegame::MATCH_EXT)).collect()
 }
 
-fn enabled() -> bool {
+/// Whether there can be such a switch at all.
+fn possible() -> bool {
     // (the original has no accounts, nor does a start with files of its own tell the account about them)
-    !crate::warp::vanilla()
-        && !wusel_engine::fresh::is_clean()
-        && std::env::var_os("WUSEL_NO_WARP").is_none()
-        && !std::env::args().any(|a| ["--shot", "--headless", "--play"].contains(&a.as_str()))
+    !crate::warp::vanilla() && !wusel_engine::fresh::is_clean() && std::env::var_os("WUSEL_NO_WARP").is_none()
+}
+
+fn enabled() -> bool {
+    // (whoever only takes pictures or measures has nothing to send)
+    possible() && !std::env::args().any(|a| ["--shot", "--headless", "--play"].contains(&a.as_str()))
 }
 
 fn is_on(store: &Store) -> bool {
@@ -110,7 +113,7 @@ fn own_store() -> anyhow::Result<(HomeAccounts, Store)> {
 /// What the account page shows: the switch, and whether the account had no room for something.
 /// Nothing where there can be no such switch.
 pub fn state() -> Option<(bool, bool)> {
-    let store = enabled().then(own_store)?.ok()?.1;
+    let store = possible().then(own_store)?.ok()?.1;
     let on = is_on(&store);
     let refused = on && store.saves().is_ok_and(|all| all.iter().any(|s| s.error.is_some()));
     Some((on, refused))
