@@ -645,8 +645,11 @@ distribution:
 
 `warpzone/` is the one such platform in this repository (crate `wusel-warpzone`, program
 `wusel-engine-wz`, `warpzone/android/` its library). **All packages hold this one program**, as
-`wusel-engine`; the files `wusel-engine-wz-*` of a release are the same again, with libwarpzone, for
-Warpzone's launcher (for macOS, where there is no libwarpzone, it takes the ordinary file). `cargo build -p wusel-engine` makes the engine without it, which has to go on
+`wusel-engine`, and Warpzone's launcher takes the same files as everybody (`assets` in the
+descriptor; the test `one_file_for_each_system` in `platform.rs`); only for Android it has one of its
+own, `wusel-engine-wz-*`. Releases up to 0.5.4546 have such files for every system. The archives for
+Linux and Windows hold libwarpzone, which the program does without where it is missing (macOS, the
+AppImage, the setup). `cargo build -p wusel-engine` makes the engine without Warpzone, which has to go on
 working (GitHub builds and tests it with every commit). `contact.rs` is the rule of the house: no
 key, no account and no request before somebody has said yes on the page for online play, nor while
 the option is off; the test `nothing_before_somebody_wants_to` counts. Started or installed by the
@@ -655,7 +658,7 @@ says who plays. On Android both apps come from `android/` (`android-app.sh`). It
 warpzone.gg (`wz.rs`, a `Link`), accounts, friends, achievements, cloud saves, switching games
 together, replays, spectators and crash reports. Keep features of the engine out of it: it only
 connects, through the same seams any other launcher would use. The tag of Warpzone's SDK is
-pinned in `warpzone/Cargo.toml`, and the release workflow fetches libwarpzone and `wz` of the
+pinned in `warpzone/Cargo.toml`, and the workflows fetch libwarpzone and `wz` of the
 same release. What warpzone.gg says about the game is in `packaging/warpzone/wusel-engine.toml`,
 the layer's own texts are in `warpzone/i18n/`, and Warpzone's *rules numbers* are the stamps
 ("Who can play with whom", `warpzone/src/release.rs`).

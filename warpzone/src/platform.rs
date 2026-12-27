@@ -961,4 +961,36 @@ mod tests {
         let own = Rule::Here("/stick/Warpzone/portable/wusel-engine".into());
         assert_eq!(of("/stick/Warpzone/portable", "/stick/Warpzone/portable/games/wusel-engine"), own);
     }
+
+    /// Warpzone's server goes by the patterns of the descriptor: for each system they must fit one
+    /// file of a release and no more. That holds for a new release as it lies on GitHub (of which
+    /// only some files are sent there), and for older ones as the server has them.
+    #[test]
+    fn one_file_for_each_system() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging/warpzone/wusel-engine.toml");
+        let d: toml::Value = toml::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let patterns = d["install"]["assets"].as_table().unwrap();
+        assert_eq!(patterns.keys().map(String::as_str).collect::<Vec<_>>(), ["android", "deck", "linux", "macos", "windows"]);
+        let of = |system: &str, names: &[String]| -> Vec<String> {
+            let pattern = patterns[system].as_str().unwrap();
+            names.iter().filter(|n| warpzone_protocol::descriptor::glob_match(pattern, n)).cloned().collect()
+        };
+        let packages = [("linux", "linux-x86_64.tar.gz"), ("deck", "linux-x86_64.tar.gz"), ("windows", "windows-x86_64.zip"), ("macos", "macos-universal.zip")];
+        let others = [
+            "SHA256SUMS", "whats-new.json", "wusel-engine-0.6.1-setup.exe", "wusel-engine-0.6.1-portmaster.zip", "wusel-engine-0.6.1-x86_64.AppImage", "wusel-tool-0.6.1-linux.tar.gz",
+            "wusel-tool-0.6.1-windows.zip", "Wusel-Engine-Android.apk", "Wusel-Engine-Linux.tar.gz", "Wusel-Engine-macOS.zip", "Wusel-Engine-Online-Setup.exe", "Wusel-Engine-Online-Setup.zip",
+            "Wusel-Engine-PortMaster.zip", "Wusel-Engine-Setup.exe", "Wusel-Engine-Windows.zip", "Wusel-Engine-x86_64.AppImage", "Wusel-Engine-x86_64.AppImage.zsync",
+        ];
+        for (system, end) in packages {
+            let new = format!("wusel-engine-0.6.1-{end}");
+            let mut names: Vec<String> = packages[1..].iter().map(|p| format!("wusel-engine-0.6.1-{}", p.1)).chain(others.map(String::from)).collect();
+            assert_eq!(of(system, &names), [new.clone()], "a new release");
+            let old: Vec<String> = packages[1..].iter().map(|p| format!("wusel-engine-wz-0.5.4546-{}", p.1)).collect();
+            assert_eq!(of(system, &old), [format!("wusel-engine-wz-0.5.4546-{end}")], "an older one");
+            // (with both the server takes the first, in the order of the names)
+            names.extend(old.iter().map(|n| n.replace("0.5.4546", "0.6.1")));
+            names.sort();
+            assert_eq!(of(system, &names)[0], new);
+        }
+    }
 }

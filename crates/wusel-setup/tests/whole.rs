@@ -85,6 +85,21 @@ fn there_and_gone_again() {
     install(&wish, "0.5.2", &|_| {}).unwrap();
     assert!(decided() && !installed().unwrap().on_desktop);
 
+    // from a package it takes the library along that lies beside it, and nothing else; both go again
+    let beside_us = |name: &str| std::env::current_exe().unwrap().with_file_name(name);
+    for f in ["libwarpzone.so", "LICENSE-libwarpzone", "somebody's.txt"] {
+        put(beside_us(f));
+    }
+    let elsewhere = Wish { folder: anna.join("package/Wusel Engine"), ..wish.clone() };
+    install(&elsewhere, "0.5.2", &|_| {}).unwrap();
+    for f in ["libwarpzone.so", "LICENSE-libwarpzone", "somebody's.txt"] {
+        fs::remove_file(beside_us(f)).unwrap();
+    }
+    assert_eq!(all(&elsewhere.folder), ["LICENSE", "LICENSE-fonts", "LICENSE-libwarpzone", "NOTICE.md", "README.txt", "installed.json", "libwarpzone.so", "wusel-engine"]);
+    assert!(!remove(&Installed::read(&elsewhere.folder).unwrap(), &data, false).unwrap());
+    assert!(!elsewhere.folder.exists());
+    install(&wish, "0.5.2", &|_| {}).unwrap();
+
     // what an update brought, what is the player's, what can be made again
     wusel_setup::note_files(&folder, &["wusel-tool".into(), "extra/new.txt".into(), "README.txt".into()]);
     for f in ["wusel-tool", "extra/new.txt", "wusel-engine.old", "wusel-engine.1.old", "games/s4/map.map"] {

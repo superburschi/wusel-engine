@@ -42,6 +42,9 @@ const PAPERS: [(&str, &str); 4] = [
     ("NOTICE.md", include_str!("../../../NOTICE.md")),
     ("README.txt", include_str!("../../../packaging/README.txt")),
 ];
+/// What a package has besides that the program does without (`.github/scripts/fetch-libwarpzone.sh`):
+/// installed from there, it takes it along.
+const LIBRARY: [&str; 4] = ["warpzone.dll", "libwarpzone.so", "LICENSE-libwarpzone", "NOTICE-libwarpzone.html"];
 /// What updates and older releases bring besides.
 const MORE: [&str; 5] = ["wusel-tool", "wusel-tool.exe", "wusel-engine-setup", "README.md", "update.lock"];
 
@@ -162,6 +165,12 @@ fn install_from(own: &Path, wish: &Wish, version: &str, tell: &dyn Fn(f32)) -> R
         let data = if wish.portable { to.join(home::PORTABLE) } else { home::usual() };
         let mut later = Later::read(&data);
         copy(own, &program, &mut later, tell)?;
+        for name in LIBRARY {
+            let from = own.with_file_name(name);
+            if from.is_file() {
+                copy(&from, &to.join(name), &mut later, &|_| {})?;
+            }
+        }
         later.write();
     }
     for (name, text) in papers() {
@@ -235,7 +244,7 @@ fn known(file: &Path) -> bool {
 
 /// The names of all files we put into the folder.
 fn ours() -> impl Iterator<Item = &'static str> {
-    [PROGRAM, MARK].into_iter().chain(PAPERS.iter().map(|p| p.0)).chain(MORE)
+    [PROGRAM, MARK].into_iter().chain(PAPERS.iter().map(|p| p.0)).chain(LIBRARY).chain(MORE)
 }
 
 /// Takes the program and its entries away; with `all` also everything of the player's that lies in
