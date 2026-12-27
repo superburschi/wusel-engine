@@ -329,7 +329,7 @@ fn enabled() -> bool {
     static E: OnceLock<bool> = OnceLock::new();
     *E.get_or_init(|| {
         std::env::var_os("WUSEL_NO_WARP").is_none()
-            && !std::env::args().any(|a| a == "--shot" || a == "--headless")
+            && !std::env::args().any(|a| ["--shot", "--headless", "--play"].contains(&a.as_str()))
     })
 }
 
