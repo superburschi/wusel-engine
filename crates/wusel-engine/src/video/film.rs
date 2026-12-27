@@ -111,7 +111,8 @@ impl Film {
         let mut index = 0;
         let send = |index: &mut u32, f: Frame| {
             let fits = (f.width, f.height, f.bit_depth) == (self.width, self.height, 8);
-            let picture = Picture { index: *index, y: f.y, u: f.u, v: f.v };
+            let colour = (f.width as usize / 2, f.height as usize / 2);
+            let picture = Picture { time: f64::from(*index) / self.fps, planes: [f.y, f.u, f.v], colour };
             *index += 1;
             fits && to.send(picture).is_ok()
         };
@@ -194,9 +195,9 @@ mod tests {
                     let mut light = 0u64;
                     let mut n = 0;
                     for p in rx {
-                        assert_eq!(p.index, n);
-                        assert_eq!((p.y.len(), p.u.len()), ((film.width * film.height) as usize, (film.width * film.height / 4) as usize));
-                        light += p.y.iter().step_by(997).map(|v| u64::from(*v)).sum::<u64>();
+                        assert_eq!((p.time * film.fps).round() as u32, n);
+                        assert_eq!((p.planes[0].len(), p.planes[1].len()), ((film.width * film.height) as usize, (film.width * film.height / 4) as usize));
+                        light += p.planes[0].iter().step_by(997).map(|v| u64::from(*v)).sum::<u64>();
                         n += 1;
                         if n >= most {
                             break;

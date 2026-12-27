@@ -734,6 +734,12 @@
  "After a report was written into a file, buttons show it in its folder, copy its path and open the page on GitHub where it can be passed on": "报告写入文件后，可以用按钮在文件夹中显示它、复制它的路径，并打开 GitHub 上可以提交它的页面",
  "The HD patch for The Settlers IV can be loaded without Windows: its entry under \"Games and add-ons\" has a button that loads the file in your browser, and the game finds it in your downloads": "无需 Windows 也能下载《工人物语4》的高清补丁：在“游戏与附加内容”的条目中有一个按钮，可在浏览器中下载文件，游戏会在你的下载文件夹里找到它",
  "What you hand over is only unpacked if there is enough room on the disk for all of it": "只有磁盘空间足够容纳全部内容时，才会解压你添加的文件",
+ "The Settlers IV: the films before the missions of the Dark Tribe and the Trojans and the closing films of the Trojans are shown again.": "《工人物语4》：黑暗部落和特洛伊人任务之前的影片以及特洛伊人的结尾影片重新播放。",
+ "Films in the menu: any key, any button of the mouse or a controller and a tap end them, and they also play when the menu has the sounds of another game.": "菜单中的影片：按任意键、鼠标或手柄的任意按钮或轻触屏幕即可结束；菜单使用其他游戏的声音时也能播放。",
+ "The Settlers II, campaigns: the briefing and the later pages of a mission always open, also if the window was hidden or a minute ahead was played meanwhile. The diary names the buildings that are still missing, and a message says where it is.": "《工人物语2》战役：任务简报和之后的页面总会打开，即使窗口曾被隐藏或期间快进了一分钟。日记会列出仍然缺少的建筑，并有消息说明日记在哪里。",
+ "The films of a campaign can be seen again at any time: the page of a mission has a button for its film, and a small sign in the list shows which missions have one. The film after a mission is there once it is won": "战役的影片可以随时重看：任务页面上有播放其影片的按钮，列表中的小标记显示哪些任务有影片。任务之后的影片在获胜后出现",
+ "The Settlers I, II and III: the game plays their films itself, on every system and without another program. \"Intro\" in the menu of each game shows the one it begins with, and whoever goes to the first mission sees it first.": "The Settlers I、II 和 III：游戏现在自己播放它们的影片，在任何系统上都不需要别的程序。每个游戏菜单里的“片头”播放开场影片，进入第一个任务时也会先看到它。",
+ "The Settlers III: the films of the campaigns are back. They come after the missions they belong to, as in the original, and the page of a mission shows them again. Other copies of the game lend films in your language.": "The Settlers III：战役影片回来了。它们和原版一样在所属任务之后播放，在任务页面上可以再次观看。游戏的其他副本会借出你所用语言的影片。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

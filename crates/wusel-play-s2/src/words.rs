@@ -36,6 +36,10 @@ pub enum Word {
     Defeated,
     Won,
     MissionLost,
+    // The diary of a mission
+    /// The first page was closed.
+    ReadAgain,
+    StillMissing,
 }
 
 impl Word {
@@ -65,6 +69,12 @@ impl Word {
             Defeated => ["has lost.", "hat verloren.", "a perdu."],
             Won => ["The match is decided. Won by:", "Das Spiel ist entschieden. Gewonnen:", "Partie gagnée par :"],
             MissionLost => ["The mission has failed.", "Die Mission ist gescheitert.", "La mission a échoué."],
+            ReadAgain => [
+                "To read your task again: the post office, button with the note.",
+                "Den Auftrag nachlesen: im Postamt, Knopf mit dem Notizblatt.",
+                "Relire votre mission : à la poste, bouton avec la note.",
+            ],
+            StillMissing => ["Still missing:", "Es fehlen noch:", "Il manque encore :"],
         };
         match language {
             Language::English => en,

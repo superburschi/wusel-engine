@@ -198,6 +198,8 @@ pub struct Home {
     fresh: std::collections::VecDeque<(Pic, Image)>,
     /// Until its first picture is on the screen.
     opened: Option<std::time::Instant>,
+    /// To be shown now, before what begins goes on.
+    film: Option<Vec<PathBuf>>,
     /// Its music and clicks.
     noise: Option<Noise>,
     maps: MapList,
@@ -602,6 +604,7 @@ impl Home {
             changing: None,
             fresh: Default::default(),
             opened: Some(std::time::Instant::now()),
+            film: None,
             noise: None,
             maps: if ready.small { MapList::none() } else { MapList::start(maps_to_read()) },
             rooms: Rooms::default(),
@@ -915,6 +918,12 @@ impl Home {
             Some(desk) => desk.window_event(event),
             None => self.input.devices.window_event(event),
         }
+    }
+
+    /// The same while a film is shown, which takes everything for itself: whether this ends it.
+    pub fn is_pressed(&mut self, event: &WindowEvent) -> bool {
+        self.input.devices.window_event(event);
+        self.input.devices.poll().iter().any(|e| crate::video::ends_it(&e.kind))
     }
 
     pub fn device_event(&mut self, id: DeviceId, event: &DeviceEvent) {

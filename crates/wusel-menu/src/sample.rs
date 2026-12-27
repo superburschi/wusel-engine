@@ -12,7 +12,7 @@ use std::{
 };
 use wusel_catalog::{
     Campaign, Description, Land, MapEntry, Mission, SizeClass, Text as Words, What as Map, Win,
-    campaigns::{Difficulty, Kind, MissionMap},
+    campaigns::{Difficulty, Films, Kind, MissionMap},
 };
 use wusel_match::{
     GameId, Match, Order,
@@ -244,6 +244,7 @@ fn campaign(id: &str, game: GameId, title: &str, pack: Option<&str>, missions: u
         // (the eighth, which is the next one in the world with lots of everything, has both)
         tips: (n % 2 == 1).then(|| words("A lookout tower on the hill shows more than you think.")),
         speech: (n % 3 == 1).then(|| format!("/speech/{id}/{n}.mp3").into()),
+        films: Films { before: n % 2 == 1, after: n % 3 == 0 },
         tribe: Some("roman".into()),
         map: MissionMap { name: format!("m{n}.map"), path: (n != 4 || missions < 8).then(|| format!("/maps/{id}/{n}.map").into()) },
         after: n.checked_sub(1).into_iter().collect(),

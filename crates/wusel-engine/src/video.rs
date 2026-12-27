@@ -1,14 +1,15 @@
-//! The game's cut-scenes: Bink files decoded by our own decoder
-//! (`wusel_formats::bink`) on a background thread, shown letterboxed in the
-//! window, their sound played as a mixer stream. A mouse click or Esc ends
-//! a video. With HD graphics their films are played instead ([`film`]).
+//! The films of the games, read by our own decoders (`wusel_formats::film`) on a background thread,
+//! shown letterboxed in the window, their sound played as a mixer stream. Whatever somebody presses
+//! ends a film. With HD graphics their films are played instead of those of Settlers IV ([`film`]).
 
 mod film;
 
 use crate::audio::music::Resampler;
 use crate::audio::Audio;
 use crate::gpu::Gpu;
-use wusel_formats::bink;
+use wusel_formats::film::{self as films, Picture};
+use wusel_input::device::{EventKind, TouchPhase};
+use wusel_input::key::Key;
 use wusel_match::{GameId, files};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -33,34 +34,47 @@ const NAMES: [(&str, &str, &str); 11] = [
 /// What Settlers IV begins with: Ubisoft logo, Blue Byte logo, pre-intro.
 const FIRST: [usize; 3] = [7, 1, 0];
 
-/// The film a game begins with. None of them runs by itself: whoever wants to see one asks for it
-/// in the menu of its game.
-pub enum Intro {
-    /// We play these ourselves.
-    Ours(Vec<PathBuf>),
-    /// In a format that only other programs know.
-    Other(PathBuf),
-}
-
-/// `None`: this copy of the game has none, or nothing here can show it.
-pub fn intro(game: GameId) -> Option<Intro> {
-    let folder = files::folder(game)?;
+/// The film a game begins with. It does not run by itself: whoever wants to see it asks for it in the
+/// menu of its game, or goes to the first mission. `None`: this copy of the game has none.
+pub fn intro(game: GameId) -> Option<Vec<PathBuf>> {
     if game == GameId::S4 {
+        let folder = files::folder(game)?;
         let all: Vec<PathBuf> = FIRST.into_iter().filter_map(|i| path(&folder, i)).collect();
-        return (!all.is_empty()).then_some(Intro::Ours(all));
+        return (!all.is_empty()).then_some(all);
     }
-    let language = match crate::settings::language().0 {
-        1 => "GE",
-        2 => "FR",
-        _ => "EN",
-    };
+    let of_2 = |language| format!("VIDEO/INTRO_{language}.avi");
     let names = match game {
         GameId::S1 => vec!["intro.wmv".into()],
-        GameId::S2 => vec![format!("VIDEO/INTRO_{language}.avi"), "VIDEO/INTRO_EN.avi".into(), "VIDEO/INTRO.SMK".into()],
+        GameId::S2 => {
+            let own = match crate::settings::language().0 {
+                1 => "GE",
+                2 => "FR",
+                _ => "EN",
+            };
+            vec![of_2(own), of_2("EN"), of_2("GE"), "VIDEO/INTRO.SMK".into()]
+        }
+        GameId::S3 => names_of_3("S3/ADD/001", "01_00_00.DAT"),
         _ => return None,
     };
-    let file = names.iter().find_map(|n: &String| crate::audio::music::find_ci(&folder, n));
-    file.filter(|_| !cfg!(target_os = "android")).map(Intro::Other)
+    Some(vec![find(game, &names)?])
+}
+
+/// Settlers III has its films in German, those in other languages in folders beside them. (An edition
+/// with only one language has that there.)
+fn names_of_3(folder: &str, name: &str) -> Vec<String> {
+    let folders: &[&str] = match crate::settings::language().0 {
+        1 => &["", "EN/"],
+        2 => &["FR/", "EN/", ""],
+        _ => &["EN/", ""],
+    };
+    folders.iter().map(|f| format!("{folder}/{f}{name}")).collect()
+}
+
+/// The first of these files that there is; a copy of the game that has it in the player's language
+/// goes first.
+fn find(game: GameId, names: &[String]) -> Option<PathBuf> {
+    let copies = wusel_match::lends::films(game, &files::folder(game)?, crate::settings::language().0);
+    copies.iter().find_map(|copy| names.iter().find_map(|n| crate::audio::music::find_ci(copy, n)))
 }
 
 /// The video file for table index `i` in the current language; falls back
@@ -74,13 +88,14 @@ pub fn path(game_dir: &Path, i: usize) -> Option<PathBuf> {
         _ => en,
     };
     let en_in_video = en.replace("VideoEN/", "Video/");
-    let copies = wusel_match::lends::films(game_dir, crate::settings::language().0);
+    let copies = wusel_match::lends::films(GameId::S4, game_dir, crate::settings::language().0);
     copies.iter().find_map(|copy| [first, en, &en_in_video, de].into_iter().find_map(|rel| crate::audio::music::find_ci(copy, rel)))
 }
 
 /// The same video in HD, if the player has it and wants HD graphics.
-fn fine(bink: &Path) -> Option<PathBuf> {
-    if crate::options::value("hd_graphics") <= 0 {
+fn fine(video: &Path) -> Option<PathBuf> {
+    // (only Settlers IV has any: other games call their films by the same names)
+    if !has_ending(video, "bik") || crate::options::value("hd_graphics") <= 0 {
         return None;
     }
     // a folder for each language, and `ALL`
@@ -90,7 +105,7 @@ fn fine(bink: &Path) -> Option<PathBuf> {
         2 => "FR",
         _ => "EN",
     };
-    finer_names(bink.file_stem()?.to_str()?, language).iter().find_map(|n| crate::audio::music::find_ci(&movies, n))
+    finer_names(video.file_stem()?.to_str()?, language).iter().find_map(|n| crate::audio::music::find_ci(&movies, n))
 }
 
 /// Where a video may lie among the films in HD: by its own name or that of another language, but
@@ -104,8 +119,85 @@ fn finer_names(video: &str, language: &str) -> Vec<String> {
     [language, "ALL"].iter().flat_map(|f| names.iter().map(move |n| format!("{f}/{n}.mp4"))).collect()
 }
 
-/// Video before starting campaign mission `mission` (0-based) of `campaign`.
-pub fn before_mission(campaign: &str, mission: usize) -> Option<usize> {
+/// The film that comes before a mission, both named as the menu names them (`s4:dark`, `1`): whoever
+/// starts it from there sees it first. `None`: it has none, nobody wants to see any, or nothing here
+/// has it.
+pub fn before(campaign: &str, mission: &str) -> Option<Vec<PathBuf>> {
+    of(campaign, mission, false).filter(|_| enabled())
+}
+
+/// The same for whoever asks for it, even if films do not come by themselves; `won`: the one for
+/// those who have won this mission.
+pub fn of(campaign: &str, mission: &str, won: bool) -> Option<Vec<PathBuf>> {
+    let place = place_of(campaign, mission, won)?;
+    let files = match place {
+        Place::First(game) => intro(game)?,
+        Place::Table(film) => vec![path(&files::folder(GameId::S4)?, film)?],
+        Place::Three(folder, name) => vec![find(GameId::S3, &names_of_3(folder, &name))?],
+    };
+    Some(files)
+}
+
+/// The film for somebody who has just won a mission, named as for [`before`].
+pub fn after_mission(campaign: &str, mission: &str) -> Option<Vec<PathBuf>> {
+    of(campaign, mission, true).filter(|_| enabled())
+}
+
+/// The film after a mission of Settlers IV that was won (`campaign` as in [`crate::campaign`],
+/// the first mission is 0).
+pub fn after(campaign: &str, mission: usize) -> Option<Vec<PathBuf>> {
+    let film = after_win(campaign, mission).filter(|_| enabled())?;
+    Some(vec![path(&files::folder(GameId::S4)?, film)?])
+}
+
+#[derive(Debug, PartialEq)]
+enum Place {
+    /// The film this game begins with.
+    First(GameId),
+    /// One of [`NAMES`].
+    Table(usize),
+    /// A film of Settlers III: folder and name.
+    Three(&'static str, String),
+}
+
+fn place_of(campaign: &str, mission: &str, won: bool) -> Option<Place> {
+    match (campaign.split_once(':')?, mission) {
+        (("s4", id), n) => {
+            let film = if won { after_win } else { before_mission };
+            // (the menu has a shorter name for that of the add-on)
+            let id = if id == "trojan" { "ao_trojan" } else { id };
+            film(id, n.parse::<usize>().ok()?.checked_sub(1)?).map(Place::Table)
+        }
+        (("s1", "missions"), "1") if !won => Some(Place::First(GameId::S1)),
+        (("s2", "roman"), "1") if !won => Some(Place::First(GameId::S2)),
+        (("s3", "roman"), "1") if !won => Some(Place::First(GameId::S3)),
+        (("s3", id), n) => film_of_3(id, n.parse().ok()?, won),
+        _ => None,
+    }
+}
+
+/// The three gods of Settlers III have a film after every second of their missions, the last one
+/// after the campaign; the Amazons one before their two campaigns and three in each. (The History
+/// Edition lacks that of the gods' last mission, and the Mission CD has none.)
+fn film_of_3(campaign: &str, mission: usize, won: bool) -> Option<Place> {
+    const AMAZONS: &str = "S3QOTA/ADD/1";
+    let amazons = |n: usize| Some(Place::Three(AMAZONS, format!("DATAP0_{n}.DAT")));
+    let god = match campaign {
+        "asian" => 1,
+        "egyptian" => 2,
+        "roman" => 3,
+        "amazon" | "gods" if !won => return if mission == 1 { amazons(0) } else { None },
+        "amazon" | "gods" => {
+            let n = [3, 8, 12].iter().position(|m| *m == mission)?;
+            return amazons(n + if campaign == "gods" { 4 } else { 1 });
+        }
+        _ => return None,
+    };
+    (won && mission % 2 == 0 && (2..=8).contains(&mission)).then(|| Place::Three("S3/ADD/001", format!("02_{god:02}_{:02}.DAT", mission / 2)))
+}
+
+/// Video before campaign mission `mission` (0-based) of `campaign`.
+fn before_mission(campaign: &str, mission: usize) -> Option<usize> {
     match (campaign.to_ascii_lowercase().as_str(), mission) {
         ("dark", 0) => Some(2),
         ("dark", 2) => Some(3),
@@ -117,11 +209,11 @@ pub fn before_mission(campaign: &str, mission: usize) -> Option<usize> {
 }
 
 /// Video after winning campaign mission `mission` of `campaign`.
-pub fn after_win(campaign: &str, mission: usize) -> Option<usize> {
-    match (campaign, mission) {
+fn after_win(campaign: &str, mission: usize) -> Option<usize> {
+    match (campaign.to_ascii_lowercase().as_str(), mission) {
         ("dark", 11) => Some(6),
-        ("AO_trojan", 4) => Some(9),
-        ("AO_trojan", 11) => Some(10),
+        ("ao_trojan", 4) => Some(9),
+        ("ao_trojan", 11) => Some(10),
         _ => None,
     }
 }
@@ -130,6 +222,20 @@ pub fn after_win(campaign: &str, mission: usize) -> Option<usize> {
 /// ships with `ShowVideos=0`, so it is not consulted).
 pub fn enabled() -> bool {
     crate::settings::get().show_videos && std::env::var_os("WUSEL_NO_VIDEOS").is_none()
+}
+
+/// Whether this ends a film: any key and button of any device, and a finger.
+pub fn ends_it(e: &EventKind) -> bool {
+    match e {
+        EventKind::Key { key, down: true, repeat: false, .. } => {
+            // (they go with another one that is meant for the system, as in Alt+Tab)
+            use Key::*;
+            !matches!(key, ShiftLeft | ShiftRight | ControlLeft | ControlRight | AltLeft | AltRight | SuperLeft | SuperRight | PrintScreen)
+        }
+        EventKind::Button { down, .. } | EventKind::Pad { down, .. } => *down,
+        EventKind::Touch { phase, .. } => *phase == TouchPhase::Down,
+        _ => false,
+    }
 }
 
 /// How the pictures of a video are to be shown.
@@ -141,32 +247,30 @@ struct Look {
     bt709: bool,
 }
 
-/// One decoded picture: brightness, and two planes of colour half as large.
-struct Picture {
-    index: u32,
-    y: Vec<u8>,
-    u: Vec<u8>,
-    v: Vec<u8>,
-}
-
 /// Plays a queue of videos.
 pub struct Player {
     queue: VecDeque<PathBuf>,
     cur: Option<Playing>,
     gfx: Option<Gfx>,
+    /// Where the menu has the sounds of another game, which cannot play this.
+    sound: Option<Box<Audio>>,
 }
 
 struct Playing {
     width: u32,
     height: u32,
     look: Look,
-    fps: f64,
-    frames: u32,
+    /// In seconds.
+    length: f64,
+    /// Once so many seconds have passed since the last picture there was, it is over, whatever its
+    /// length: the file is broken.
+    patience: f64,
     start: Instant,
     rx: Receiver<Picture>,
     /// Next decoded picture, waiting for its time.
     next: Option<Picture>,
-    shown: Option<u32>,
+    /// The time of the last one.
+    shown: Option<f64>,
     done: bool,
     stream: Option<u64>,
 }
@@ -177,20 +281,39 @@ impl Player {
             queue: paths.into(),
             cur: None,
             gfx: None,
+            sound: None,
         }
     }
 
-    /// Queue the table videos `ids` (missing files are left out); None when
-    /// videos are off or none exists.
-    pub fn of(game_dir: &Path, ids: &[usize]) -> Option<Self> {
-        if !enabled() {
-            return None;
-        }
-        let v: Vec<PathBuf> = ids.iter().filter_map(|&i| path(game_dir, i)).collect();
-        (!v.is_empty()).then(|| Player::new(v))
+    /// It is heard by itself, not through the sounds of the menu.
+    pub fn with_sound(mut self) -> Self {
+        // (nothing else is played with it: it needs no folder of a game)
+        let folder = self.queue.front().and_then(|f| f.parent()).unwrap_or(Path::new("."));
+        let mut a = Audio::new(folder, 0);
+        a.set_settings(crate::settings::get().audio(a.settings));
+        a.start();
+        self.sound = Some(Box::new(a));
+        self
     }
 
-    /// End the current video (click / Esc); the next queued one follows.
+    pub fn has_sound(&self) -> bool {
+        self.sound.is_some()
+    }
+
+    /// The next moment; `menu`: the sounds of the menu, for a film without its own. `false`: all
+    /// videos are over.
+    pub fn step(&mut self, menu: Option<&mut Audio>, skip: bool) -> bool {
+        let mut own = self.sound.take();
+        let Some(audio) = own.as_deref_mut().or(menu) else { return false };
+        if skip {
+            self.skip(audio);
+        }
+        let goes_on = self.update(audio);
+        self.sound = own;
+        goes_on
+    }
+
+    /// End the current video; the next queued one follows.
     pub fn skip(&mut self, audio: &mut Audio) {
         if let Some(p) = self.cur.take() {
             if let Some(id) = p.stream {
@@ -230,7 +353,7 @@ impl Player {
         let gfx = self.gfx.get_or_insert_with(|| Gfx::new(gpu, format));
         let mut look = None;
         if let Some(p) = self.cur.as_mut() {
-            let due = (p.start.elapsed().as_secs_f64() * p.fps) as u32;
+            let now = p.start.elapsed().as_secs_f64();
             let mut latest = None;
             loop {
                 if p.next.is_none() {
@@ -238,29 +361,18 @@ impl Player {
                         Ok(pic) => p.next = Some(pic),
                         Err(TryRecvError::Empty) => break,
                         Err(TryRecvError::Disconnected) => {
-                            if p.shown.map_or(0, |s| s + 1) >= p.frames || due >= p.frames {
-                                p.done = true;
-                            }
-                            // a broken file: end when its time is up
-                            if due as f64 > p.frames as f64 + p.fps {
-                                p.done = true;
-                            }
+                            // no more will come: the last one stays its time
+                            p.done = now >= p.length.min(p.shown.unwrap_or(0.0) + p.patience);
                             break;
                         }
                     }
                 }
-                if p.next.as_ref().is_some_and(|n| n.index <= due) {
-                    latest = p.next.take();
-                } else {
-                    break;
-                }
+                let Some(pic) = p.next.take_if(|n| n.time <= now) else { break };
+                p.shown = Some(pic.time);
+                latest = Some(pic);
             }
             if let Some(pic) = latest {
                 gfx.upload(gpu, p.width, p.height, &pic);
-                p.shown = Some(pic.index);
-            }
-            if p.shown.is_some_and(|s| s + 1 >= p.frames) && due >= p.frames {
-                p.done = true;
             }
             look = p.shown.map(|_| p.look);
         }
@@ -297,13 +409,13 @@ pub fn shot(gpu: &Gpu, format: wgpu::TextureFormat, spec: &str, view: &wgpu::Tex
         Err(_) => PathBuf::from(file),
     };
     let mut gfx = Gfx::new(gpu, format);
-    if is_film(&path) {
+    if has_ending(&path, "mp4") {
         let film = film::Film::open(&path)?;
         let (tx, rx) = sync_channel(2);
         let last = (frame as u32).min(film.frames - 1);
         let pic = std::thread::scope(|s| {
             let decoded = s.spawn(|| film.pictures(None, &{ tx }));
-            let pic = rx.iter().find(|p: &Picture| p.index == last);
+            let pic = rx.iter().nth(last as usize);
             drop(rx);
             decoded.join().map_err(|_| anyhow::anyhow!("the decoder panicked"))??;
             pic.ok_or_else(|| anyhow::anyhow!("picture {last} is missing"))
@@ -312,48 +424,46 @@ pub fn shot(gpu: &Gpu, format: wgpu::TextureFormat, spec: &str, view: &wgpu::Tex
         gfx.draw(gpu, view, w, h, Some(film.look));
         return Ok(());
     }
-    let b = bink::Bink::parse(std::fs::read(&path)?)?;
-    let mut dec = bink::VideoDecoder::new(&b)?;
-    let mut pic = None;
-    for i in 0..=frame.min(b.frame_count().saturating_sub(1)) {
-        let f = dec.decode(b.packet(i)?.video)?;
-        if i == frame.min(b.frame_count() - 1) {
-            pic = Some(Picture {
-                index: i as u32,
-                y: f.plane(0).to_vec(),
-                u: f.plane(1).to_vec(),
-                v: f.plane(2).to_vec(),
-            });
-        }
+    let mut film = films::Film::open(std::fs::read(&path)?)?;
+    let (mut pic, mut pcm) = (None, Vec::new());
+    for _ in 0..=frame {
+        let Some(next) = film.next(&mut pcm)? else { break };
+        pic = Some(next);
+        pcm.clear();
     }
     if let Some(p) = &pic {
-        gfx.upload(gpu, b.width, b.height, p);
+        gfx.upload(gpu, film.width as u32, film.height as u32, p);
     }
-    gfx.draw(gpu, view, w, h, pic.map(|_| Look { shape: (b.width, b.height), bt709: false }));
+    gfx.draw(gpu, view, w, h, pic.map(|_| look_of(&film)));
     Ok(())
 }
 
-fn is_film(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
+fn has_ending(path: &Path, ending: &str) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ending))
+}
+
+/// Of a film that came with its game.
+fn look_of(film: &films::Film) -> Look {
+    Look { shape: (film.shape.0 as u32, film.shape.1 as u32), bt709: false }
 }
 
 /// Begins with a video, in HD where that is possible.
 fn open(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
-    if is_film(path) {
-        return open_film(path, audio);
+    if has_ending(path, "mp4") {
+        return open_fine(path, audio);
     }
     if let Some(film) = fine(path) {
-        match open_film(&film, audio) {
+        match open_fine(&film, audio) {
             Ok(p) => return Ok(p),
             Err(e) => log::warn!("video {}: {e:#}", film.display()),
         }
     }
-    open_bink(path, audio)
+    open_old(path, audio)
 }
 
-fn open_film(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
+fn open_fine(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
     let film = film::Film::open(path)?;
-    let (width, height, look, fps, frames) = (film.width, film.height, film.look, film.fps, film.frames);
+    let (width, height, look, length) = (film.width, film.height, film.look, f64::from(film.frames) / film.fps);
     let (tx, rx) = sync_channel::<Picture>(6);
     // the sound is read by itself: neither waits for the other
     let sound = audio.device_rate().map(|rate| crate::audio::music::spawn_decoder(path.to_owned(), 0.0, rate));
@@ -365,96 +475,47 @@ fn open_film(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
             log::warn!("video {name}: {e:#}");
         }
     })?;
-    Ok(Playing { width, height, look, fps, frames, start, rx, next: None, shown: None, done: false, stream })
+    // (where the computer is too slow for them the last pictures may be missing, the sound is not)
+    Ok(Playing { width, height, look, length, patience: f64::INFINITY, start, rx, next: None, shown: None, done: false, stream })
 }
 
-fn open_bink(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
-    let data = std::fs::read(path)?;
-    let file = bink::Bink::parse(data)?;
-    let (width, height) = (file.width, file.height);
-    let fps = file.fps();
-    let frames = file.frame_count() as u32;
-    let rate = audio.device_rate();
-    let track = file.audio.first().cloned().filter(|_| rate.is_some());
+fn open_old(path: &Path, audio: &mut Audio) -> anyhow::Result<Playing> {
+    let mut film = films::Film::open(std::fs::read(path)?)?;
+    let (width, height, look, length) = (film.width as u32, film.height as u32, look_of(&film), film.length);
+    let track = film.sound.zip(audio.device_rate());
     let (atx, arx) = sync_channel::<Vec<f32>>(64);
-    let stream = track.as_ref().and_then(|_| audio.play_stream(arx));
+    let stream = track.and_then(|_| audio.play_stream(arx));
+    let mut to_device = track.filter(|_| stream.is_some()).map(|(s, rate)| (s.channels, Resampler::new(s.rate, rate)));
     let (tx, rx) = sync_channel::<Picture>(6);
     let name = path.display().to_string();
     std::thread::Builder::new()
         .name("video".into())
         .spawn(move || {
-            let mut video = match bink::VideoDecoder::new(&file) {
-                Ok(v) => v,
-                Err(e) => {
-                    log::warn!("video {name}: {e:#}");
-                    return;
-                }
-            };
-            let mut adec = track.as_ref().and_then(|t| bink::AudioDecoder::new(t).ok());
-            let mut res = adec
-                .as_ref()
-                .map(|a| Resampler::new(a.sample_rate(), rate.unwrap_or(48000)));
-            let mut audio_ok = stream.is_some();
             let mut pcm = Vec::new();
-            let mut out = Vec::new();
-            for i in 0..file.frame_count() {
-                let pkt = match file.packet(i) {
-                    Ok(p) => p,
-                    Err(e) => {
-                        log::warn!("video {name} frame {i}: {e:#}");
-                        return;
-                    }
-                };
-                if let (Some(a), Some(r), true) = (adec.as_mut(), res.as_mut(), audio_ok) {
-                    if let Some(data) = pkt.audio.first() {
-                        pcm.clear();
-                        if let Err(e) = a.decode(data, &mut pcm) {
-                            log::warn!("video {name} audio {i}: {e:#}");
-                        }
-                        let stereo: Vec<f32> = if a.channels() == 1 {
-                            pcm.iter().flat_map(|&s| [s, s]).collect()
-                        } else {
-                            std::mem::take(&mut pcm)
-                        };
-                        out.clear();
-                        r.process(&stereo, &mut out);
-                        pcm = stereo;
-                        if !out.is_empty() && atx.send(std::mem::take(&mut out)).is_err() {
-                            audio_ok = false;
-                        }
+            loop {
+                pcm.clear();
+                let picture = film.next(&mut pcm);
+                if let Some((channels, r)) = &mut to_device {
+                    let stereo: Vec<f32> = pcm.chunks_exact(*channels).flat_map(|s| [s[0], s[s.len() - 1]]).collect();
+                    let mut out = Vec::new();
+                    r.process(&stereo, &mut out);
+                    if !out.is_empty() && atx.send(out).is_err() {
+                        to_device = None;
                     }
                 }
-                let frame = match video.decode(pkt.video) {
-                    Ok(f) => f,
-                    Err(e) => {
-                        log::warn!("video {name} frame {i}: {e:#}");
-                        return;
+                match picture {
+                    Ok(Some(p)) => {
+                        if tx.send(p).is_err() {
+                            return;
+                        }
                     }
-                };
-                let pic = Picture {
-                    index: i as u32,
-                    y: frame.plane(0).to_vec(),
-                    u: frame.plane(1).to_vec(),
-                    v: frame.plane(2).to_vec(),
-                };
-                if tx.send(pic).is_err() {
-                    return;
+                    Ok(None) => return,
+                    Err(e) => return log::warn!("video {name}: {e:#}"),
                 }
             }
         })?;
-    Ok(Playing {
-        width,
-        height,
-        look: Look { shape: (width, height), bt709: false },
-        fps,
-        frames,
-        start: Instant::now() + Duration::from_millis(40),
-        rx,
-        next: None,
-        shown: None,
-        done: frames == 0,
-        stream,
-    })
+    let start = Instant::now() + Duration::from_millis(40);
+    Ok(Playing { width, height, look, length, patience: 1.0, start, rx, next: None, shown: None, done: false, stream })
 }
 
 const SHADER: &str = r#"
@@ -501,7 +562,8 @@ struct Gfx {
     pipelines: [wgpu::RenderPipeline; 2],
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    tex: Option<([wgpu::Texture; 3], wgpu::BindGroup, (u32, u32))>,
+    /// For pictures and colours of these sizes.
+    tex: Option<([wgpu::Texture; 3], wgpu::BindGroup, [(u32, u32); 2])>,
 }
 
 impl Gfx {
@@ -584,8 +646,8 @@ impl Gfx {
     }
 
     fn upload(&mut self, gpu: &Gpu, w: u32, h: u32, pic: &Picture) {
-        let (cw, ch) = (w / 2, h / 2);
-        if self.tex.as_ref().is_none_or(|t| t.2 != (w, h)) {
+        let (cw, ch) = (pic.colour.0 as u32, pic.colour.1 as u32);
+        if self.tex.as_ref().is_none_or(|t| t.2 != [(w, h), (cw, ch)]) {
             let mk = |w: u32, h: u32| {
                 gpu.device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("video plane"),
@@ -626,13 +688,10 @@ impl Gfx {
                     },
                 ],
             });
-            self.tex = Some((t, bg, (w, h)));
+            self.tex = Some((t, bg, [(w, h), (cw, ch)]));
         }
         let (t, _, _) = self.tex.as_ref().unwrap();
-        for (tex, (data, pw, ph)) in t
-            .iter()
-            .zip([(&pic.y, w, h), (&pic.u, cw, ch), (&pic.v, cw, ch)])
-        {
+        for ((tex, data), (pw, ph)) in t.iter().zip(&pic.planes).zip([(w, h), (cw, ch), (cw, ch)]) {
             if data.len() < (pw * ph) as usize {
                 continue;
             }
@@ -713,13 +772,85 @@ mod tests {
         assert_eq!(finer_names("Vorintro_US", "EN"), ["EN/Vorintro_US.mp4", "EN/S4.mp4", "ALL/Vorintro_US.mp4", "ALL/S4.mp4"]);
         assert_eq!(finer_names("BB_Logo", "DE"), ["DE/BB_Logo.mp4", "ALL/BB_Logo.mp4"]);
         assert_eq!(finer_names("own", "FR"), ["FR/own.mp4", "ALL/own.mp4"]);
+        // (the intro of Settlers I has the name of a film of IV)
+        assert!(["intro.wmv", "INTRO.SMK", "Intro.avi"].iter().all(|n| fine(Path::new(n)).is_none()));
         assert!(COLOURS.iter().all(|(old, _)| SHADER.matches(old).count() == 1));
     }
 
+    /// Every film of a campaign belongs to one of its missions, by the names that the campaigns have.
     #[test]
     fn campaign_videos() {
-        assert_eq!(before_mission("dark", 0), Some(2));
-        assert_eq!(after_win("AO_trojan", 11), Some(10));
-        assert_eq!(before_mission("roman", 0), None);
+        let films = |of: fn(&str, usize) -> Option<usize>| -> Vec<(String, usize)> {
+            let all = crate::campaign::all();
+            all.iter().flat_map(|c| c.maps.iter().enumerate().filter_map(|(i, map)| Some((map.clone(), of(c.id, i)?)))).collect()
+        };
+        let list = |all: &[(&str, usize)]| all.iter().map(|(map, film)| (map.to_string(), *film)).collect::<Vec<_>>();
+        assert_eq!(films(before_mission), list(&[("dark01", 2), ("dark03", 3), ("dark05", 4), ("dark10", 5), ("AO_trojan01", 8)]));
+        assert_eq!(films(after_win), list(&[("dark12", 6), ("AO_trojan05", 9), ("AO_trojan12", 10)]));
+    }
+
+    /// The menu has other names for them.
+    #[test]
+    fn films_by_the_names_of_the_menu() {
+        use wusel_catalog::{Language, campaigns};
+        let places = |game, won| -> Vec<(String, Option<Place>)> {
+            let all = campaigns::of(game, None, Language::English);
+            all.iter().flat_map(|c| c.missions.iter().map(|m| (m.map.name.clone(), place_of(&c.id, &m.id, won)))).collect()
+        };
+        for (won, count) in [(false, 5), (true, 3)] {
+            let four = places(GameId::S4, won);
+            assert_eq!(four.iter().filter(|p| p.1.is_some()).count(), count);
+            for (map, place) in four {
+                let film = |c: &str, i| if won { after_win(c, i) } else { before_mission(c, i) };
+                let known = crate::campaign::of_map(Path::new(&map)).and_then(|(c, i)| film(c.id, i));
+                assert_eq!(place, known.map(Place::Table), "{map}");
+            }
+        }
+        assert!(places(GameId::S2, true).iter().all(|p| p.1.is_none()));
+        let two: Vec<_> = places(GameId::S2, false).into_iter().filter(|p| p.1.is_some()).collect();
+        assert_eq!(two, [("DATA/MAPS/MISS200.WLD".to_string(), Some(Place::First(GameId::S2)))]);
+        let first = places(GameId::S1, false);
+        assert_eq!(first.iter().position(|p| p.1.is_some()), Some(0));
+        assert_eq!(first[0].1, Some(Place::First(GameId::S1)));
+        // Settlers III: the names of the maps, and those of the films
+        let three = |won| -> Vec<String> {
+            let name = |p: Place| match p {
+                Place::Three(_, name) => name,
+                p => format!("{p:?}"),
+            };
+            let all = places(GameId::S3, won).into_iter().filter_map(|(map, p)| Some((map.rsplit('/').next()?.to_string(), name(p?))));
+            all.map(|(map, film)| format!("{} {}", map.trim_end_matches(".MAP"), film.trim_end_matches(".DAT"))).collect()
+        };
+        assert_eq!(three(false), ["R1 First(S3)", "Z01 DATAP0_0", "G01 DATAP0_0"]);
+        let won = "R2 02_03_01, R4 02_03_02, R6 02_03_03, R8 02_03_04, E2 02_02_01, E4 02_02_02, E6 02_02_03, E8 02_02_04, \
+            J2 02_01_01, J4 02_01_02, J6 02_01_03, J8 02_01_04, Z03 DATAP0_1, Z08 DATAP0_2, Z12 DATAP0_3, G03 DATAP0_4, G08 DATAP0_5, G12 DATAP0_6";
+        assert_eq!(three(true).join(", "), won);
+        assert_eq!([("s4:dark", "0"), ("dark", "1"), ("s4:dark", "x")].map(|(c, m)| place_of(c, m, false)), [None, None, None]);
+    }
+
+    #[test]
+    fn anything_ends_a_film() {
+        use wusel_input::device::{MouseButton, PadButton};
+        let key = |key, down, repeat| EventKind::Key { key, ch: None, down, repeat };
+        let touch = |phase| EventKind::Touch { finger: 1, phase, x: 0.0, y: 0.0 };
+        let yes = [
+            key(Key::Escape, true, false),
+            key(Key::KeyQ, true, false),
+            key(Key::BrowserBack, true, false),
+            EventKind::Button { button: MouseButton::Right, down: true },
+            EventKind::Pad { button: PadButton::North, down: true },
+            touch(TouchPhase::Down),
+        ];
+        // (among them what comes after the press that started the mission)
+        let no = [
+            key(Key::Enter, false, false),
+            key(Key::Enter, true, true),
+            key(Key::AltLeft, true, false),
+            EventKind::Button { button: MouseButton::Left, down: false },
+            EventKind::Pad { button: PadButton::South, down: false },
+            EventKind::Cursor { x: 1.0, y: 1.0, dx: 1.0, dy: 0.0 },
+            touch(TouchPhase::Up),
+        ];
+        assert!(yes.iter().all(ends_it) && !no.iter().any(ends_it));
     }
 }

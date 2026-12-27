@@ -1294,6 +1294,11 @@ impl Ui {
                 if !p.opens.is_empty() {
                     node.open_with(&p.opens);
                 }
+                let items = p.parts.iter().filter_map(|p| if let Body::Items(l) = &p.body { Some(&l.items) } else { None });
+                let marks: Rc<[(Id, Sign)]> = items.flat_map(|l| l.iter()).filter_map(|i| Some((i.id, i.mark?))).collect();
+                if !marks.is_empty() {
+                    node.mark(&marks);
+                }
                 node
             }
             Source::Made(f) => f(&room, &self.th),

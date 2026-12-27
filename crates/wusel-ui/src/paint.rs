@@ -1107,6 +1107,9 @@ impl<'a> Painter<'a> {
             self.out.fill(at, at.w, color);
             on
         };
+        if text.is_empty() {
+            return;
+        }
         // on a small one the number is smaller, too, and one of three digits anywhere
         let s = &self.m.styles[Role::Label as usize];
         let size = s.size.min((at.h * if text.len() > 1 { 0.68 } else { 0.76 }).round());
