@@ -5,7 +5,7 @@
 
 use anyhow::{Context, Result, bail};
 use winit::event::{DeviceId, Touch, TouchPhase, WindowEvent};
-use wusel_input::chord::{Chord, Input};
+use wusel_input::chord::{Chord, Dir, Input};
 use wusel_input::device::{EventKind, KEYBOARD, MOUSE, MouseButton};
 use wusel_input::key::{Key, Mods};
 use wusel_match::Order;
@@ -40,7 +40,18 @@ pub fn at_table(t: &mut Play, name: &str, (x, y): (f32, f32)) -> Result<()> {
             Input::Key(_) if ours => {}
             Input::Key(k) => d.window(KEYBOARD, key(k, down)),
             Input::Mouse(button) => d.window(MOUSE, EventKind::Button { button, down }),
-            _ => bail!("neither a key nor a mouse button: {name}"),
+            // (a wheel has no way back)
+            Input::Wheel(way) if down => {
+                let (dx, dy) = match way {
+                    Dir::Up => (0.0, 1.0),
+                    Dir::Down => (0.0, -1.0),
+                    Dir::Left => (-1.0, 0.0),
+                    Dir::Right => (1.0, 0.0),
+                };
+                d.window(MOUSE, EventKind::Wheel { dx, dy });
+            }
+            Input::Wheel(_) => {}
+            _ => bail!("neither a key nor anything of a mouse: {name}"),
         }
     }
     held().for_each(|k| d.window(KEYBOARD, key(k, false)));
