@@ -5475,6 +5475,81 @@ fn a_briefing_is_about_its_own_mission() {
     assert!(d.reads("Lesson number 1.") && !d.reads("Lesson number 0."));
 }
 
+/// A lesson has nothing to choose before it: one press in the list, or on the button below, and it
+/// begins, with a mouse and with a finger, in every look.
+#[test]
+fn a_lesson_begins_at_once() {
+    let phone = screens().into_iter().find(|s| s.0 == "phone").unwrap().1;
+    let begun = |d: &Desk, n: &str| {
+        d.asked(|o| matches!(o, Out::Mission { campaign, mission, difficulty: None } if campaign == "s4:tutorial" && mission == n))
+    };
+    let all = |d: &Desk| d.asked(|o| matches!(o, Out::Mission { .. }));
+    for look in looks::LOOKS {
+        for screen in [HD, phone] {
+            let open = || {
+                let mut d = Desk::new(if look == "paper" { look } else { "night" }, "de", screen, sample::learning());
+                looks::wear(&mut d, look, "de");
+                d.menu.open_campaign(&mut d.ui, "s4:tutorial");
+                d.wait(0.5);
+                d
+            };
+            let mut d = open();
+            assert!(d.at("briefing").is_none() && d.reads("Spielen"), "{look}: {:?}", d.ui.texts());
+            let at = d.at("play").unwrap_or_else(|| panic!("{look}: no button"));
+            if screen.touch { d.tap_at(at, 0.0) } else { d.click_at(at, 0.0) };
+            d.wait(0.3);
+            assert_eq!((begun(&d, "1"), all(&d), d.menu.page()), (1, 1, "campaign"), "{look}");
+            // any of them, the first of all too
+            let mut d = open();
+            d.click("mission:3");
+            assert_eq!((begun(&d, "3"), all(&d), d.menu.page()), (1, 1, "campaign"), "{look}");
+        }
+    }
+    // one whose map is not there says so, and begins nothing
+    let mut world = sample::learning();
+    world.campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap().missions[1].map.path = None;
+    let mut d = desk(world);
+    d.menu.open_campaign(&mut d.ui, "s4:tutorial");
+    d.wait(0.3);
+    d.say("mission:2", What::Press);
+    d.wait(0.3);
+    assert!(d.ui.is_open("message") && all(&d) == 0);
+}
+
+/// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
+/// somewhere else on the next page, and can be found there.
+#[test]
+fn together_is_not_where_it_went_on() {
+    let mut wrong = Vec::new();
+    for look in looks::LOOKS {
+        for (size, screen) in screens() {
+            for language in ["de", "ru"] {
+                let mut d = Desk::new(if look == "paper" { look } else { "night" }, language, screen, sample::many());
+                looks::wear(&mut d, look, language);
+                d.menu.open_campaign(&mut d.ui, "s4:dark");
+                d.wait(0.5);
+                let at = d.at("briefing").unwrap_or_else(|| panic!("{look} {size}: no way on"));
+                d.click_at(at, 0.0);
+                d.wait(0.5);
+                assert_eq!(d.menu.page(), "briefing", "{look} {size}");
+                if d.ui.places().iter().any(|(i, r)| *i == id("together") && r.contains(at.0, at.1)) {
+                    wrong.push(format!("{look} {size} {language}: the same place"));
+                }
+                let page = d.menu.shown();
+                let there = matches!(page.part("more"), Some(Body::Items(l)) if l.items.iter().any(|i| i.id == id("together")));
+                assert!(there, "{look} {size}: nobody can come along");
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let mut d = desk(sample::many());
+    d.menu.open_campaign(&mut d.ui, "s4:dark");
+    d.wait(0.3);
+    d.click("briefing");
+    d.click("together");
+    assert_eq!((d.asked(|o| matches!(o, Out::OpenMission { .. })), d.menu.page()), (1, "free"));
+}
+
 /// Before a mission: what to do, read aloud until somebody stops it or goes on.
 #[test]
 fn a_briefing() {

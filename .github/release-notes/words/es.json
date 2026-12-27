@@ -898,5 +898,6 @@
  "Help (F1): lists that have only names take the whole width, and whoever plays with a controller sees no keys of a keyboard any more": "Ayuda (F1): las listas que solo tienen nombres ocupan todo el ancho, y quien juega con mando ya no ve teclas del teclado",
  "The first start shows the question about the game no more for a moment after the one about the landscape, and what the program does by itself has its own heading": "En el primer inicio, la pregunta por el juego ya no vuelve a verse un instante después de la del paisaje, y lo que el programa hace por sí mismo tiene su propio título",
  "Settlers IV: Escape on the question whether to leave the match goes back to it": "The Settlers IV: Escape en la pregunta de si se quiere salir de la partida vuelve atrás",
- "The first click in the menu counts, too, when the mouse has not moved since the program was started": "El primer clic en el menú también cuenta si el ratón no se ha movido desde que se inició el programa"
+ "The first click in the menu counts, too, when the mouse has not moved since the program was started": "El primer clic en el menú también cuenta si el ratón no se ha movido desde que se inició el programa",
+ "A lesson starts with one press on it or on \"Play\", without a second page in between; \"Play together\" before a mission is no longer where a second press lands by mistake": "Una lección empieza con una sola pulsación sobre ella o sobre «Jugar», sin una segunda página de por medio; «Jugar juntos» antes de una misión ya no está donde cae por error una segunda pulsación"
 }

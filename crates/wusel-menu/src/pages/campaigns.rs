@@ -381,12 +381,14 @@ impl Menu {
             let pic = if world { Picture::Campaign(c.id.clone()) } else { Picture::Mission(c.id.clone(), m.id.clone()) };
             p = p.with("story", Body::Story { title: self.cat(&m.title).into(), text: text.into(), pic: self.pic(pic) });
         }
-        let on = self.main_for("briefing", "briefing-open", Some(Sign::Flag), &chosen.map_or(String::new(), |m| self.cat(&m.title)));
+        // (a lesson has nothing to choose or to read before it: it begins right here)
+        let (name, key) = if c.kind == Kind::Tutorial { ("play", "play") } else { ("briefing", "briefing-open") };
+        let on = self.main_for(name, key, Some(Sign::Flag), &chosen.map_or(String::new(), |m| self.cat(&m.title)));
         p.with("act", Body::Items(Items::new("campaign-act", vec![on])))
             .with("help", Body::Explain(2))
             .first(self.id(&first))
-            .hint(Action::Confirm, &self.t("hint-choose"))
-            .hint(Action::Extra, &self.t("briefing-open"))
+            .hint(Action::Confirm, &self.t(if name == "play" { "play" } else { "hint-choose" }))
+            .hint(Action::Extra, &self.t(key))
     }
 
     /// The mission that is chosen, and its number from 0.
@@ -425,9 +427,6 @@ impl Menu {
         let films = self.films_of(c, m);
         act.extend(films.before.then(|| self.small("film", "mission-film", Some(Sign::Play))));
         act.extend(films.after.then(|| self.small("film-won", "mission-film-won", Some(Sign::Play))));
-        if self.world.can.people > 1 || self.world.can.lan {
-            act.push(self.small("together", "campaign-together", Some(Sign::Person)));
-        }
         let mut p = Page::new("briefing", "briefing", &self.cat(&m.title)).note(&Menu::line(&[&self.campaign_title(c), &number, &people]));
         if let Some(land) = land {
             p = p.with("main", Body::Own(Rc::new(move |_| whole(land))));
@@ -449,6 +448,11 @@ impl Menu {
             let shown = if self.at.tips { "briefing-no-tips" } else { "mission-tips" };
             more.push(self.small("tips", shown, Some(Sign::Ask)));
         }
+        // (not beside the button that begins: on the page before, the one that goes on stood there, and
+        // whoever presses twice would be in a room for guests)
+        if self.world.can.people > 1 || self.world.can.lan {
+            more.push(self.small("together", "campaign-together", Some(Sign::Person)));
+        }
         p = p.with("preset", Body::Pick(self.campaign_preset()));
         if !more.is_empty() {
             p = p.with("more", Body::Items(Items::new("briefing-more", more)));
@@ -461,7 +465,7 @@ impl Menu {
         Films { after: m.films.after && self.world.progress.win(&c.id, &m.id).is_some(), ..m.films }
     }
 
-    /// Go to this mission, if it can be played.
+    /// Go to this mission, if it can be played. A lesson begins at once.
     fn open_briefing(&mut self, ui: &mut Ui, mission: &str) {
         let Some(c) = self.campaign_open() else { return };
         let Some(m) = c.mission(mission) else { return };
@@ -473,8 +477,12 @@ impl Menu {
             let from = self.campaign_source(c);
             return self.no_files(ui, &title, text, &from);
         }
+        let lesson = c.kind == Kind::Tutorial;
         self.at.campaign.list.chosen = format!("mission:{mission}");
         self.at.tips = false;
+        if lesson {
+            return self.play(ui, false);
+        }
         self.open(ui, "briefing");
     }
 
@@ -533,7 +541,7 @@ impl Menu {
                     self.choose_campaign_preset(n);
                 }
             }
-            (What::Press, "briefing") => {
+            (What::Press, "briefing" | "play") => {
                 if let Some(id) = self.mission_open().map(|(_, _, m)| m.id.clone()) {
                     self.open_briefing(ui, &id);
                 }

@@ -898,5 +898,6 @@
  "Help (F1): lists that have only names take the whole width, and whoever plays with a controller sees no keys of a keyboard any more": "帮助（F1）：只有名称的列表占满整个宽度，用手柄游玩时不再显示键盘按键",
  "The first start shows the question about the game no more for a moment after the one about the landscape, and what the program does by itself has its own heading": "首次启动时，选择地貌之后不再短暂闪现选择游戏的问题；“程序自动执行的操作”有了自己的标题",
  "Settlers IV: Escape on the question whether to leave the match goes back to it": "The Settlers IV：在询问是否离开对局时按 Escape 会返回",
- "The first click in the menu counts, too, when the mouse has not moved since the program was started": "程序启动后鼠标没有移动过时，菜单中的第一次点击现在也有效"
+ "The first click in the menu counts, too, when the mouse has not moved since the program was started": "程序启动后鼠标没有移动过时，菜单中的第一次点击现在也有效",
+ "A lesson starts with one press on it or on \"Play\", without a second page in between; \"Play together\" before a mission is no longer where a second press lands by mistake": "按一下课程或“开始”即可直接开始，中间不再有第二个页面；任务前的“一起玩”不再位于第二次点击容易误触的位置"
 }
