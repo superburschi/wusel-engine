@@ -142,7 +142,11 @@ lesson 10
 lesson 11
 # (not `computer 2`: that is one as in the original, and now and then it stands still for good. When
 # the stones run out all its sites stop and keep theirs, and the only stonecutter's hut lacks two.)
-3 wish 2 GRAINFARM WATERWORKHUT MILL BAKERY FISHERHUT ANIMALRANCH SLAUGHTERHOUSE IRONMINE COALMINE GOLDMINE SMELTIRON SMELTGOLD TOOLSMITH WEAPONSMITH BARRACKS SMALLTEMPLE VINYARD
+# The small temple and the vineyard come first: once the town is full they find no place any more. The attack is the
+# pupil's: the computer player does not always begin it in time.
+3 wish 2 SMALLTEMPLE VINYARD GRAINFARM WATERWORKHUT MILL BAKERY FISHERHUT ANIMALRANCH SLAUGHTERHOUSE IRONMINE COALMINE GOLDMINE SMELTIRON SMELTGOLD TOOLSMITH WEAPONSMITH BARRACKS
+8 every 400 attack 29 GUARDTOWERSMALL
+8 every 400 attack 32 GUARDTOWERSMALL
 
 lesson 12
 5 want GARDENER 10
