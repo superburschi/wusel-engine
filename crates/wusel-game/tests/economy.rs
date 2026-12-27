@@ -1765,6 +1765,11 @@ fn all_free_where_they_are(g: &mut Game, house: Id, who: impl Fn(&OnTheWay) -> b
     assert!(there, "nobody is on the way: {what}");
     let piles = piles_of(g, house);
     let people = on_the_way(g, &piles);
+    // (and what lies there then does not go to a storage in that very step)
+    if matches!(order, Command::Demolish { .. }) {
+        let stores: Vec<Id> = g.entities.iter().filter(|e| matches!(&e.kind, Kind::Building(b) if b.btype == bt("STORAGEAREA"))).map(|e| e.id).collect();
+        stores.iter().for_each(|&s| g.entities.building_mut(s).unwrap().accept = 0);
+    }
     cmd(g, order);
     assert!(on_the_way(g, &piles).is_empty(), "{what}");
     for &(id, good, at, _) in &people {

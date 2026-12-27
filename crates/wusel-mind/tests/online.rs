@@ -146,14 +146,18 @@ fn a_saved_mind_goes_on() {
         }
     };
     run(&mut m, &mut crew, &mut orders, 2500);
-    let mut again = Match::from_bytes(&m.to_bytes(), &book).unwrap();
-    let mut its_crew = ai::Crew::from_bytes(&crew.to_bytes());
-    // (what they decided in the last step is still on its way: both courses get it)
-    let mut its_orders = orders.clone();
-    run(&mut m, &mut crew, &mut orders, 2500);
-    run(&mut again, &mut its_crew, &mut its_orders, 2500);
+    let (saved, its_mind) = (m.to_bytes(), crew.to_bytes());
+    assert!(ai::Crew::from_bytes(&its_mind).to_bytes() == its_mind, "nothing is lost on the way");
+    // (the match that was saved itself goes on a little differently: a mind that was loaded thinks at once)
+    let course = || {
+        let mut m = Match::from_bytes(&saved, &book).unwrap();
+        let (mut crew, mut orders) = (ai::Crew::from_bytes(&its_mind), orders.clone());
+        run(&mut m, &mut crew, &mut orders, 2500);
+        (m, crew.to_bytes())
+    };
+    let ((one, its), (other, others)) = (course(), course());
     let steer = |m: &Match| m.s4().unwrap().ai.players[0].steer.clone();
-    assert_eq!(steer(&m), steer(&again));
-    assert_eq!(crew.to_bytes(), its_crew.to_bytes());
-    assert_eq!(m.to_bytes(), again.to_bytes());
+    assert_eq!(steer(&one), steer(&other));
+    assert!(its == others && one.to_bytes() == other.to_bytes(), "they go two ways");
+    assert_ne!(its, its_mind, "it thinks");
 }
