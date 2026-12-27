@@ -105,6 +105,18 @@ fn asks_to_join(e: &Event, devices: &Devices) -> bool {
     }
 }
 
+/// "Back" went down or up.
+fn back_of(e: &Event, devices: &Devices) -> Option<bool> {
+    match &e.kind {
+        EventKind::Key { key: Key::Escape, down, repeat: false, .. } => Some(*down),
+        EventKind::Pad { button, down } => {
+            let back = if devices.confirms_right(e.device) { PadButton::South } else { PadButton::East };
+            (*button == back).then_some(*down)
+        }
+        _ => None,
+    }
+}
+
 fn is_use(kind: &EventKind) -> bool {
     match kind {
         EventKind::Key { down, .. } | EventKind::Button { down, .. } | EventKind::Pad { down, .. } => *down,
@@ -274,6 +286,26 @@ impl Seats {
         out.push((seat, if new || !was_waiting { SeatEvent::Joined(device) } else { SeatEvent::Returned(device) }));
     }
 
+    /// From now on whoever presses a button gets a seat of their own ([`Self::open`]). The controller or
+    /// keyboard that did everything alone until now keeps doing so: without a seat it could neither
+    /// move on this page nor leave it. (A mouse or a finger sits down with the next click; until then a
+    /// controller may take that seat.)
+    pub fn invite(&mut self, devices: &Devices, out: &mut Vec<(usize, SeatEvent)>) {
+        let alone = std::mem::replace(&mut self.single, false);
+        self.open = true;
+        let Some(device) = self.alone.last.filter(|_| alone) else { return };
+        let here = devices.get(device).is_some_and(|d| d.connected && matches!(d.kind, DeviceKind::Pad | DeviceKind::Keyboard));
+        if !here || self.owner(device).is_some() {
+            return;
+        }
+        let seat = self.taken().next().unwrap_or(0);
+        // what they played with before is free for somebody else
+        if let Some(s) = &mut self.seats[seat] {
+            s.devices.clear();
+        }
+        self.sit(seat, device, devices, out);
+    }
+
     pub fn leave(&mut self, seat: usize, out: &mut Vec<(usize, SeatEvent)>) {
         if self.seats.get_mut(seat).and_then(Option::take).is_some() {
             out.push((seat, SeatEvent::Left));
@@ -297,7 +329,8 @@ impl Seats {
     pub fn event(&mut self, e: &Event, devices: &Devices, now: f64, out: &mut Vec<(usize, SeatEvent)>) -> Option<usize> {
         let Some(seat) = self.seat_of(e.device) else {
             if !asks_to_join(e, devices) {
-                return None;
+                // as long as nobody sits here, anybody can go back
+                return (self.open && back_of(e, devices).is_some() && self.taken().next().is_none()).then_some(0);
             }
             // a mouse next to a player who has only the keyboard so far
             let is_mouse = devices.get(e.device).is_some_and(|d| d.kind == DeviceKind::Mouse);
@@ -318,14 +351,7 @@ impl Seats {
             }
             return None;
         };
-        let back = match &e.kind {
-            EventKind::Key { key: Key::Escape, down, repeat: false, .. } => Some(*down),
-            EventKind::Pad { button, down } => {
-                let back = if devices.confirms_right(e.device) { PadButton::South } else { PadButton::East };
-                (*button == back).then_some(*down)
-            }
-            _ => None,
-        };
+        let back = back_of(e, devices);
         let leaving = self.open && self.hold_to_leave && !self.single;
         let s = self.seat_mut(seat)?;
         if e.kind == EventKind::Disconnected {

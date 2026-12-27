@@ -145,7 +145,8 @@ impl Ui {
 
     /// The tabs of the settings, with that of our page if there is a way to all settings.
     pub(super) fn fill_settings_bar(&mut self) {
-        let ours = crate::options::may_open_settings();
+        let modern = self.is_modern();
+        let ours = crate::options::may_open_settings() || modern;
         for (id, alone, beside) in TABS {
             let bar = self.dat.containers[BAR].as_mut();
             if let Some(k) = bar.and_then(|b| b.controls.iter_mut().find(|k| k.id == id)) {
@@ -154,7 +155,7 @@ impl Ui {
         }
         if let Some(k) = self.ctl(BAR, TAB) {
             k.hidden = !ours;
-            k.tip = Some(tr!("ui-settings-playing"));
+            k.tip = Some(if modern { tr!("ui-surface") } else { tr!("ui-settings-playing") });
         }
         if !ours && self.is_open(OWN) {
             self.open_page(GRAPHICS);
@@ -175,6 +176,13 @@ impl Ui {
 
     /// Our page: a switch per option; those with more than two choices go on to the next.
     pub(super) fn fill_own_page(&mut self) {
+        // (with fewer pages it has something else: `modern.rs`)
+        if self.is_modern() {
+            if let Some(page) = self.dat.containers[OWN].as_mut() {
+                page.controls.clear();
+            }
+            return;
+        }
         let mut rows = Vec::new();
         for (i, key) in WHILE_PLAYING.iter().enumerate() {
             let Some(o) = crate::options::find(key).filter(|o| crate::options::offered(o)) else { continue };

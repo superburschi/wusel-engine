@@ -9,7 +9,7 @@ use crate::{hd, options, outside, paths, records, settings};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use wusel_catalog::{MapEntry, Progress};
 use wusel_library::download::Stop;
@@ -317,12 +317,17 @@ pub fn has_packs() -> bool {
     PACKS.lock().unwrap_or_else(PoisonError::into_inner).iter().any(Option::is_some)
 }
 
-/// Before the pictures of a match are opened: whose they are.
-pub fn use_packs() {
+/// Before the pictures of a match are opened: whose they are, until this is given back. (Two may be
+/// opened at the same time, that of the player and the one behind the pages, and not with the same.)
+#[must_use]
+pub fn use_packs() -> MutexGuard<'static, ()> {
+    static OPENS: Mutex<()> = Mutex::new(());
+    let opens = OPENS.lock().unwrap_or_else(PoisonError::into_inner);
     let on = options::value("graphics_packs") > 0;
     let [ground, winter] = PACKS.lock().unwrap_or_else(PoisonError::into_inner).clone().map(|p| p.filter(|_| on));
     wusel_formats_s2::terrain::use_pack(ground);
     wusel_formats_s3::graphics::use_pack(winter);
+    opens
 }
 
 // ---- the player's downloads ----

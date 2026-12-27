@@ -1,10 +1,13 @@
 {
+ "With a controller, the page of the players at this screen can be used and left at once: before, it answered to nothing but A": "使用手柄时，本屏幕玩家页面可以立即操作和离开：之前它只对 A 键有反应",
+ "In the menus, left and right stop at the first and the last value of an option instead of beginning again at the other end": "在菜单中，向左和向右会停在选项的第一个和最后一个值，不再从另一端重新开始",
  "The Settlers IV: choosing a building lets go of the selected people, and selecting people ends the placing of a building, as in the original: with soldiers selected the pointer is no longer the spade": "《工人物语4》：选择建筑会取消已选中的人员，选中人员则会结束建筑放置，与原版一致：选中士兵时，鼠标指针不再是铲子",
  "The version for macOS is there again": "macOS 版本回来了",
  "The Settlers IV: while you drag the land, the pointer for moving the land is shown, as in the other games, and no longer the spade or whatever it was before": "《工人物语4》：拖动地图时会像其他游戏一样显示移动地图的指针，不再停留在铲子或之前的指针上",
  "The Settlers IV: the building under the pointer is as solid as in the original before it is placed": "《工人物语4》：放置之前，指针下的建筑与原版一样不透明",
  "The Settlers IV: all twelve lessons of the tutorial can be played to their end. They go on when you look at a place, choose somebody or open a page, and the arrow stands at the button they speak of.": "《工人物语4》：教程的十二课现在都可以玩到结束。当你查看某处、选中单位或打开页面时，课程会继续，箭头也会指在所说的按钮上。",
  "The Settlers IV: the balances of Settlers United are presets now: UBO, its test version and the community patch, each with all older versions. A match, a save and a replay keep the version they began with.": "工人物语4：Settlers United 的平衡现在都是预设：UBO、其测试版和社区补丁，各自包含所有旧版本。对局、存档和回放会保持开始时的版本。",
+ "The Settlers IV: one option for the landscape instead of two: like the map, always the old world, always \"The New World\", or \"The New World\" with snow on the mountains, with and without the HD graphics. The menu asks for it once, with four pictures made from your own files, and in a match it changes at once.": "《工人物语4》：地貌由两个选项合并为一个：与地图相同、始终为旧世界、始终为《新世界》，或山上有积雪的《新世界》，无论是否使用高清图像。菜单只询问一次，并用你自己的文件生成四张图片；对局中更改立即生效。",
  "The Settlers IV: many more numbers can be changed, for example armour, sight, the price of each spell and what a match begins with; and rules such as spells that help allies.": "工人物语4：可以更改的数值多了很多，例如护甲、视野、每个法术的价格和开局物资；还有对盟友生效的法术等规则。",
  "The Settlers IV: the Trojans' strong gates only protect the caster's own towers, and invisibility is not wasted on people who are invisible already, as in the original.": "工人物语4：特洛伊人的坚固大门只保护自己的塔楼，隐身也不再浪费在已经隐身的人身上，与原版一致。",
  "Two new looks for the menu: \"The carpenter's work\", carved boards above a valley, and \"Carved in stone\", a temple front with reliefs in the style of the people you played last (seven styles). Options, Main menu.": "菜单新增两种外观：“橡木”，山谷之上的雕花木板；“石刻”，神庙正面配有你最近使用的部族风格的浮雕（七种风格）。选项，主菜单。",
@@ -746,6 +749,12 @@
  "Settlers IV: birds, butterflies and seagulls fly above everything on the land, as in the original. People, trees and stones stood in front of them, so they seemed to fly much too low.": "《工人物语4》：鸟、蝴蝶和海鸥会从地图上的一切物体上方飞过，与原版一致。以前居民、树木和石头会挡住它们，看起来飞得太低。",
  "The Settlers IV: the ground below rocks, trees and houses goes to whoever has all the open land around it, as in the original; the rings of border stones around every rock are gone": "《工人物语4》：岩石、树木和房屋下的土地归拥有其四周全部空地的玩家所有，与原版一致；岩石周围不再出现一圈圈界石",
  "The Settlers IV: the sign for a full garrison in the window of a tower or castle fetches your strongest soldiers near by, level first, then health, and sends weaker ones out for them, one after the other, so that the tower is never empty (option “Strongest soldiers into towers”)": "《工人物语4》：塔楼或城堡窗口中的满员驻守按钮会召来附近最强的士兵（先看等级，再看生命值），并逐个换出较弱的士兵，塔楼不会空着（选项“最强的士兵进驻塔楼”）",
+ "Settlers IV: a new option, \"Modern side panel\", puts what belongs together on one page: 16 pages instead of 24, with every button of the original.": "工人物语 IV：新选项“现代侧边面板”把相关内容放在同一页：16 页取代 24 页，原版的按钮一个不少。",
+ "Settlers IV: below the modern side panel stand the stocks, the second view of the map and your squads. The small pencil there takes each of them away, brings it back or changes the order.": "Settlers IV：现代侧边面板下方显示库存、第二地图视图和你的部队。那里的小铅笔可以去掉、恢复其中任何一项或改变顺序。",
+ "Settlers IV: with the modern side panel, an eye at each message shows its place in a second view at the lower right of the land, while your own view stays where it is.": "Settlers IV：使用现代侧边面板时，点每条消息旁的眼睛，会在地图右下角的第二视图中显示其位置，而你自己的视图不动。",
+ "The long hints of Settlers IV break their lines where the original does, and the hint of the message letter goes away with the click": "《工人物语4》的长提示与原版在同一处换行，消息信封的提示会随点击消失",
+ "Settlers IV: the preset Modern has the modern side panel. Classic and Strict Vanilla keep the panel of the original, and one option switches between the two, also during a match.": "《工人物语 4》：“Modern”预设使用现代侧边面板。“Classic”和“Strict-Vanilla”保留原版面板；一个选项即可切换，对局中也可以。",
+ "The Settlers IV on phones, in a room: the question whether to leave has room for all four answers": "《工人物语4》手机版：在房间中，询问是否离开的页面现在能放下全部四个选项",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
@@ -856,5 +865,7 @@
  "A test match (`--debug`) begins with nothing but that strip. The bar of the time and the panel for trying things open from there, too.": "测试对局（`--debug`）开始时只有这条窄条。时间条和模拟面板也从那里打开。",
  "Whoever plays alone and switches cheats on gets the strip of the debug view as well, folded, without `--debug`.": "单人游戏中开启作弊的人，无需 `--debug` 也会看到收起的调试视图窄条。",
  "In a match with others only whoever has started the program with `--debug` can look at other players with the debug view. Switching cheats on is no longer enough.": "与他人对局时，只有用 `--debug` 启动程序的人才能用调试视图查看其他玩家。仅开启作弊已不再足够。",
+ "Behind the menu of one game there is always a match of that game alone, with its own peoples, pictures and ground, whatever peoples and looks are chosen for matches.": "每个游戏的菜单背后始终只显示该游戏自己的对局，使用它自己的民族、画面和地面，无论为对局选择了哪些民族和外观。",
+ "From a match back to the menu there is one short fade instead of a wait, and the match behind the menu is at once the one that was there before.": "从对局返回菜单时只有一次短暂的淡入淡出，不再需要等待，菜单背后立刻就是之前的那场对局。",
  "A click on the rim of a tab, or of one of several choices beside each other, chooses that one and no longer the next one after the current one": "点击标签页或并排选项的边缘时，会选中该项，而不再是当前项的下一项"
 }

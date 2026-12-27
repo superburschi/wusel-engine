@@ -98,8 +98,9 @@ pub fn general(page: &Page, room: &Room) -> Node {
             away = Some(s.centre.remove(n));
         }
     }
-    // (nothing stands beside a list here, so nothing has to keep its place: what cannot be done goes)
-    if !beside && page.is_steady() {
+    // (nothing stands beside a list here, so nothing has to keep its place: what cannot be done goes;
+    // and on a low screen it would push what can be done behind a button)
+    if (!beside || low) && page.is_steady() {
         s.act.retain(|(_, i)| !i.locked || i.rank == Rank::Main || !i.help.is_empty());
     }
     // more than a few words need a row of their own, which has to be left by a table
@@ -278,7 +279,7 @@ pub fn general(page: &Page, room: &Room) -> Node {
             + (lines_above + usize::from(words > 3) + usize::from(!low)) as f32 * (finger + 6.0)
             + if main.is_some() { finger.max(100.0) + 36.0 } else { 0.0 };
         // (one that keeps its place needs room for its picture and its name, too)
-        let story = if page.is_steady() && room.h >= STILL { 130.0 + 88.0 + 20.0 + if page.is_pictured() { story_high(room.h) + 10.0 } else { 0.0 } } else { 2.0 * finger };
+        let story = if page.is_steady() && stands_still(room) { 130.0 + 88.0 + 20.0 + if page.is_pictured() { story_high(room.h) + 10.0 } else { 0.0 } } else { 2.0 * finger };
         let left = room.h - taken - story - 12.0;
         // (no wider than their place: a long name takes two lines)
         let pegs = pegs(&s.act, columns * ((left / finger).max(1.0) as usize), narrow_peg);
@@ -462,7 +463,7 @@ fn body(page: &Page, p: &Part, (room, wide): (&Room, f32), alone: bool) -> Node 
         Body::Items(l) => lines(l, wide, room),
         Body::Options(o) => options_wide(key, o, room),
         Body::People(t) => table(t),
-        Body::Story { title, text, pic } => story(key, title, text, *pic, page, (alone, room.h)),
+        Body::Story { title, text, pic } => story(key, title, text, *pic, page, (alone, room)),
         // (without the name of the page and the row with what can be done)
         Body::Own(f) if page.is_broad() => f(&Room { w: wide, h: room.h - if room.h < 820.0 { 200.0 } else { 330.0 }, ..*room }),
         Body::Own(f) => f(room),
@@ -480,8 +481,11 @@ fn filling(i: &Item) -> Node {
     column(vec![row(kids), bar]).gap(6.0).pad(0.0, 8.0).id(i.id)
 }
 
-/// From this height on the picture and the name stay where they are, and only the words below move.
-const STILL: f32 = 1060.0;
+/// Whether the picture and the name stay where they are, and only the words below move: that needs a
+/// large window. (A small square one is as high in units, but its lines are short and take more rows.)
+fn stands_still(room: &Room) -> bool {
+    room.h >= 1060.0 && room.w >= 1600.0
+}
 
 /// How high the picture beside a list is.
 fn story_high(high: f32) -> f32 {
@@ -490,9 +494,9 @@ fn story_high(high: f32) -> f32 {
 
 /// Beside a list: whoever goes from one to the next finds everything where it was, and only what
 /// there is to read moves.
-fn steady_story(key: Id, (name, text, pic): (&str, &str, Option<wusel_ui::draw::Pic>), page: &Page, high: f32) -> Node {
+fn steady_story(key: Id, (name, text, pic): (&str, &str, Option<wusel_ui::draw::Pic>), page: &Page, room: &Room) -> Node {
     let of_map = ["maps", "library", "plans"].contains(&&*page.kind);
-    let most = story_high(high);
+    let most = story_high(room.h);
     let mut kids = Vec::new();
     match pic {
         Some(p) => kids.push(pictured(p, 1.0, most).fitted(if of_map { Fit::Land } else { Fit::Cover }).wide()),
@@ -503,7 +507,7 @@ fn steady_story(key: Id, (name, text, pic): (&str, &str, Option<wusel_ui::draw::
         kids.push(head(name).lines(2).steady());
     }
     let own = key.at(id(name).0 as usize);
-    if high < STILL {
+    if !stands_still(room) {
         kids.push(rich(text));
         return scroll(own, column(kids).gap(10.0));
     }
@@ -512,9 +516,9 @@ fn steady_story(key: Id, (name, text, pic): (&str, &str, Option<wusel_ui::draw::
 }
 
 /// Picture and words. In the middle of a page a line is not too long.
-fn story(key: Id, name: &str, text: &str, pic: Option<wusel_ui::draw::Pic>, page: &Page, (alone, high): (bool, f32)) -> Node {
+fn story(key: Id, name: &str, text: &str, pic: Option<wusel_ui::draw::Pic>, page: &Page, (alone, room): (bool, &Room)) -> Node {
     if !alone && page.is_steady() {
-        return steady_story(key, (name, text, pic), page, high);
+        return steady_story(key, (name, text, pic), page, room);
     }
     // nothing here to look at: he can as well take a nap
     let empty = alone && pic.is_none() && text.len() < 400 && &*page.kind != "news";
@@ -522,7 +526,7 @@ fn story(key: Id, name: &str, text: &str, pic: Option<wusel_ui::draw::Pic>, page
     let mut kids = Vec::new();
     if let Some(p) = pic {
         // beside a list its name has to be seen as well
-        let most = if alone { 400.0 } else { story_high(high) };
+        let most = if alone { 400.0 } else { story_high(room.h) };
         let mut n = pictured(p, 1.0, most).wide();
         // (of the map that somebody is making nothing is missing)
         if let (Kind::Picture { fit, .. }, Some(Body::Options(_))) = (&mut n.kind, page.part("main")) {

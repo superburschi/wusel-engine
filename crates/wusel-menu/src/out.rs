@@ -261,7 +261,7 @@ pub enum Out {
     DeleteStart(String),
     // ---- people ----
     /// Whoever presses a button takes a seat of their own while `true`
-    /// (`Seats::open` and not `single`).
+    /// (`Seats::invite`); afterwards neither `open` nor, with one player, not `single`.
     Joining(bool),
     LeaveSeat(usize),
     // ---- the rest ----

@@ -4,8 +4,10 @@
 //! goods and so on, in a bar in the upper right corner instead of the original's overview, and
 //! the list to choose them from. A click with the right button leads to what is counted, or takes
 //! a number of a page here; numbers can be dragged into another order. Or they and the groups are
-//! one block that is the lower part of the panel ([`Block`]). The option `stock_view` says which.
+//! one block that is the lower part of the panel ([`Block`]), and with fewer pages two boxes there
+//! (`below.rs`). The option `stock_view` says which.
 
+use super::below::{self, Part};
 use super::guise::Shown;
 use super::panels::{Bind, Stats};
 use super::sidebars::{Band, Member};
@@ -30,8 +32,8 @@ const GAME: &str = "s4";
 
 /// Under which name the numbers are kept: the block has its own, and begins with those that belong
 /// there whatever somebody had in the corner before.
-fn kept() -> &'static str {
-    if glance::block() { glance::BLOCK } else { GAME }
+fn kept(block: bool) -> &'static str {
+    if block { glance::BLOCK } else { GAME }
 }
 
 /// Font templates: numbers, those in the list and what is free.
@@ -189,11 +191,8 @@ struct Drawn {
     /// Of the block: what opens the list, and the groups with their numbers.
     more: Option<Area>,
     groups: Vec<(Area, u8)>,
-}
-
-/// Are there any numbers of one's choice?
-pub(super) fn active() -> bool {
-    glance::bar() || glance::block()
+    /// The groups have a box of their own.
+    bands: Area,
 }
 
 /// Between two parts of the block, how high a group is, and the row for the button if no other has
@@ -349,6 +348,30 @@ pub struct Glance {
     version: u32,
     drawn: Option<Drawn>,
     signs: Signs,
+    /// The numbers are a block at the lower end of the panel, and the groups are there.
+    block: bool,
+    with_groups: bool,
+    /// With fewer pages both have a box, or only one of them.
+    boxes: bool,
+}
+
+/// So many groups may stand beside each other in their box.
+const BESIDE: [i32; 4] = [1, 2, 3, 4];
+
+/// Where the groups are in their box, so many in a row.
+fn bands([x, y, w, h]: Area, groups: usize, row: i32) -> Vec<Area> {
+    let all = (0..groups as i32).map(|i| [x + i % row * (w / row), y + i / row * GROUP, w / row, GROUP]);
+    all.filter(|p| p[1] + p[3] <= y + h).collect()
+}
+
+/// What a box as wide as the panel has within its frame, which is wider on the right.
+fn within_box([x, y, w, h]: Area) -> Area {
+    [x + FRAME, y + FRAME, w - FRAME - RIGHT, h - 2 * FRAME]
+}
+
+/// With the pencil at its right end.
+fn slimmer([x, y, w, h]: Area, slim: bool) -> Area {
+    [x, y, if slim { w - below::FOR_PENCIL } else { w }, h]
 }
 
 fn on(area: &Area, (x, y): (f32, f32)) -> bool {
@@ -368,7 +391,7 @@ impl Glance {
     fn shown(&self) -> Vec<Count> {
         let of = |what: &What| self.all.iter().find(|c| c.what == *what).copied();
         let mut shown: Vec<Count> = self.chosen.iter().flatten().filter_map(of).collect();
-        if glance::block() {
+        if self.block {
             shown.sort_by_key(|c| c.what.sort());
         }
         shown
@@ -389,7 +412,7 @@ impl Glance {
     }
 
     pub fn covers(&self, x: f32, y: f32) -> bool {
-        self.drawn.as_ref().is_some_and(|d| on(&d.area, (x, y))) || self.on_list((x, y))
+        self.drawn.as_ref().is_some_and(|d| on(&d.area, (x, y)) || on(&d.bands, (x, y))) || self.on_list((x, y))
     }
 
     /// The place of the number or the button under the pointer, and what stays free around it
@@ -403,8 +426,9 @@ impl Glance {
             }
         }
         let mut own = drawn.cells.iter().chain(drawn.groups.iter().map(|g| &g.0)).chain(&drawn.more).chain(&drawn.back);
-        let thing = own.find(|c| on(c, (x, y))).unwrap_or(&drawn.area);
-        Some((rect(*thing), (!drawn.below).then(|| rect(drawn.area))))
+        let in_bands = on(&drawn.bands, (x, y));
+        let thing = own.find(|c| on(c, (x, y))).unwrap_or(if in_bands { &drawn.bands } else { &drawn.area });
+        Some((rect(*thing), (!drawn.below && !in_bands).then(|| rect(drawn.area))))
     }
 
     /// The list to choose from, if it is open beside the panel.
@@ -430,7 +454,7 @@ impl Glance {
 
     /// The block is there and has all groups, so that no column has to come for them.
     pub(super) fn has_groups(&self) -> bool {
-        self.drawn.as_ref().is_some_and(|d| d.more.is_some() && d.groups.len() == self.groups.len())
+        self.drawn.as_ref().is_some_and(|d| (d.more.is_some() || d.bands[3] > 0) && d.groups.len() == self.groups.len())
     }
 
     /// The group in the block at a point.
@@ -440,7 +464,30 @@ impl Glance {
 
     /// The second view of the map has to go for them.
     pub(super) fn takes_window(&self) -> bool {
-        glance::block()
+        !self.boxes && self.block
+    }
+
+    /// Which of them stand at the lower end of the panel. `boxes`: each in a box of its own.
+    pub(super) fn settle(&mut self, block: bool, with_groups: bool, boxes: bool) {
+        if block != self.block {
+            // (the block has numbers of its own)
+            (self.chosen, self.open) = (None, false);
+        }
+        (self.block, self.with_groups, self.boxes) = (block, with_groups, boxes);
+    }
+
+    /// The numbers are a block of the panel.
+    pub(super) fn in_block(&self) -> bool {
+        self.block
+    }
+
+    /// There are any numbers of one's choice.
+    pub(super) fn counts(&self) -> bool {
+        glance::bar() || self.block
+    }
+
+    pub(super) fn has_no_groups(&self) -> bool {
+        self.groups.is_empty()
     }
 
     /// Where the next settler or pile is that the number at a point counts.
@@ -475,7 +522,7 @@ impl Glance {
     }
 
     fn keep(&self) {
-        glance::choose(kept(), &self.ids());
+        glance::choose(kept(self.block), &self.ids());
     }
 
     /// Something goes down on the numbers or the list; false: it is not for them.
@@ -507,6 +554,8 @@ impl Glance {
             (None, Some((what, true))) => self.toggle(what),
             // (between two entries of the list nothing happens)
             (None, None) if self.on_list((x, y)) => {}
+            // (nor between two groups)
+            (None, None) if self.drawn.as_ref().is_some_and(|d| on(&d.bands, (x, y))) => {}
             // (a number may be pulled somewhere else: what it does comes when it is let go)
             (None, Some((what, false))) => {
                 let from = self.shown().iter().position(|c| c.what == what);
@@ -550,6 +599,11 @@ impl Glance {
 }
 
 impl Ui {
+    /// The numbers are a block of the panel.
+    pub fn has_number_block(&self) -> bool {
+        self.glance.block
+    }
+
     /// Closes the list; false if it was closed.
     pub fn close_counters(&mut self) -> bool {
         std::mem::take(&mut self.glance.open)
@@ -569,17 +623,18 @@ impl Ui {
 
     /// Once per frame, before it is drawn.
     pub(super) fn fill_glance(&mut self, g: &Game, stats: &Stats) {
-        if !active() {
-            self.glance = Glance::default();
+        if !self.glance.counts() && !self.glance.with_groups {
+            self.glance = Glance { boxes: self.glance.boxes, ..Glance::default() };
             return;
         }
+        let block = self.glance.block;
         // (a preset brings its own)
         let version = crate::options::version();
         if self.glance.chosen.is_none() || self.glance.version != version {
             self.glance.version = version;
-            self.glance.chosen = Some(glance::chosen_or(kept(), glance::set(GAME, glance::OVERVIEW)).iter().filter_map(|id| What::from_id(id)).collect());
+            self.glance.chosen = Some(glance::chosen_or(kept(block), glance::set(GAME, glance::OVERVIEW)).iter().filter_map(|id| What::from_id(id)).collect());
         }
-        self.glance.groups = if glance::block() { self.banded(g) } else { Vec::new() };
+        self.glance.groups = if self.glance.with_groups { self.banded(g) } else { Vec::new() };
         let player = self.player;
         let empty = Vec::new();
         let mine = stats.goods.get(player.saturating_sub(1) as usize).unwrap_or(&empty);
@@ -633,6 +688,9 @@ impl Ui {
         }
         if let Some(band) = self.glance.group_at(x, y).and_then(|n| self.glance.groups.iter().find(|b| b.n == n)) {
             return Some((1 << 40 | 1 << 31 | u64::from(band.n), tr!("counters-group", number = band.n, count = band.count, percent = band.percent)));
+        }
+        if self.glance.drawn.as_ref().is_some_and(|d| on(&d.bands, (x, y))) {
+            return None;
         }
         let Some((what, listed)) = self.glance.at((x, y)) else {
             let more = self.glance.drawn.as_ref().and_then(|d| d.more);
@@ -761,34 +819,95 @@ impl Ui {
         wide(&c.text(), NUMBER).max(wide("00", NUMBER)) + free
     }
 
+    /// How many numbers of each kind there are, and how wide the widest of the large ones is.
+    fn sorts(&mut self, shown: &[Count]) -> ([usize; 3], i32) {
+        let numbers = [Sort::Goods, Sort::People, Sort::Strength].map(|sort| shown.iter().filter(|c| c.what.sort() == sort).count());
+        let large = shown.iter().filter(|c| c.what.sort() != Sort::Strength);
+        (numbers, large.map(|c| self.number_width(c)).max().unwrap_or(0).max(self.text.line_width("000", NUMBER).ceil() as i32))
+    }
+
+    /// How high a box with the numbers is with this much room, and how high at least if all of them
+    /// are to be there.
+    pub(super) fn numbers_high(&mut self, room: i32) -> [i32; 2] {
+        let shown = self.glance.shown();
+        let (numbers, widest) = self.sorts(&shown);
+        let slim = self.beside_pencil(Part::Numbers);
+        let inner = |high: i32| slimmer(within_box([0, 0, super::edges::WIDTH as i32, high]), slim);
+        let end = |high: i32| {
+            let b = block(inner(high), numbers, widest, 0)?;
+            Some((b.cells.len(), b.end() + FRAME))
+        };
+        let Some((there, all)) = end(room) else { return [0; 2] };
+        if there < shown.len() {
+            return [all; 2];
+        }
+        let (mut few, mut enough) = (0, all);
+        while few + 1 < enough {
+            let middle = (few + enough) / 2;
+            if end(middle).is_some_and(|e| e.0 == shown.len()) { enough = middle } else { few = middle }
+        }
+        [all, enough]
+    }
+
+    /// The same of the groups: a line with up to four of them, and more lines for more. Nothing at all
+    /// while there are none.
+    pub(super) fn groups_high(&self) -> [i32; 2] {
+        let rows = self.glance.groups.len().div_ceil(BESIDE.len());
+        [rows, rows.min(1)].map(|rows| if rows > 0 { rows as i32 * GROUP + 2 * FRAME } else { 0 })
+    }
+
+    /// The pencil stands beside the first line of this box.
+    fn beside_pencil(&self, part: Part) -> bool {
+        self.glance.boxes && self.modern.below.lead == Some(part)
+    }
+
+    /// The box with the groups: where it is, and where they are.
+    fn draw_groups(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) -> Option<(Area, Vec<(Area, u8)>)> {
+        let p = self.below_at(Part::Groups)?;
+        let area = [0, p.y, super::edges::WIDTH as i32, p.high];
+        let (rows, many) = ((p.high - 2 * FRAME) / GROUP, self.glance.groups.len() as i32);
+        let row = BESIDE.into_iter().find(|row| (many + row - 1) / row <= rows).unwrap_or(BESIDE[3]);
+        let groups = self.glance.groups.clone();
+        let all = bands(slimmer(within_box(area), self.beside_pencil(Part::Groups)), groups.len(), row);
+        for (&at, band) in all.iter().zip(&groups) {
+            if on(&at, self.pointer) {
+                outline(batch, white, rect(at), UNDER);
+            }
+            self.draw_band(gpu, cache, sets, batch, white, rect(at), band);
+        }
+        Some((area, all.into_iter().zip(groups.iter().map(|b| b.n)).collect()))
+    }
+
     /// The option `stock_view` puts something below the panel, but the window ends before it.
     pub(super) fn no_room_below(&self) -> bool {
-        // (the original's overview begins where the panel ends)
+        // (the original's overview begins where the panel ends; with fewer pages it can be elsewhere)
         let Some(k) = self.container(tables::OVERVIEW) else { return false };
-        let left = self.screen.1 as i32 - i32::from(k.y);
-        if glance::block() {
+        let left = self.screen.1 as i32 - if self.has_boxes() { self.pages_end() } else { i32::from(k.y) };
+        if below::is_asked(Part::Numbers) {
             // (one number is the least)
             let inner = [0, 0, super::edges::WIDTH as i32 - FRAME - RIGHT, left - 2 * FRAME];
             block(inner, [1, 0, 0], 0, 0).is_none()
         } else {
-            glance::overview() && left < i32::from(k.height)
+            below::is_asked(Part::Overview) && left < i32::from(k.height)
         }
     }
 
     /// The lower part of the panel: the numbers, and below them the groups there are. False: there is
     /// no room for it.
     fn draw_block(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) -> bool {
-        let Some(mut area) = self.rest().map(|r| r.map(|v| v as i32)) else { return false };
+        let boxes = self.glance.boxes;
+        let place = if boxes {
+            self.below_at(Part::Numbers).map(|p| [0, p.y, super::edges::WIDTH as i32, p.high])
+        } else {
+            self.rest().map(|r| r.map(|v| v as i32))
+        };
+        let Some(mut area) = place else { return false };
         let shown = self.glance.shown();
-        let groups = self.glance.groups.clone();
-        let numbers = [Sort::Goods, Sort::People, Sort::Strength].map(|sort| shown.iter().filter(|c| c.what.sort() == sort).count());
-        let large = shown.iter().filter(|c| c.what.sort() != Sort::Strength);
-        let widest = large.map(|c| self.number_width(c)).max().unwrap_or(0).max(self.text.line_width("000", NUMBER).ceil() as i32);
-        // (the frame is wider on the right)
-        let inner = [area[0] + FRAME, area[1] + FRAME, area[2] - FRAME - RIGHT, area[3] - 2 * FRAME];
-        let Some(all) = block(inner, numbers, widest, groups.len()) else { return false };
+        let groups = if boxes { Vec::new() } else { self.glance.groups.clone() };
+        let (numbers, widest) = self.sorts(&shown);
+        let Some(all) = block(slimmer(within_box(area), self.beside_pencil(Part::Numbers)), numbers, widest, groups.len()) else { return false };
         // (where the panel goes on to the lower edge it has its ground already)
-        if self.ground().is_none() {
+        if boxes || self.ground().is_none() {
             area[3] = all.end() + FRAME - area[1];
             self.draw_box(gpu, cache, sets, batch, rect(area));
         }
@@ -849,13 +968,16 @@ impl Ui {
         const HIGH: f32 = 7.0;
         const LONG: f32 = 72.0;
         let (device, queue) = gpu;
-        self.text.draw(device, queue, &mut cache.atlas, batch, &band.n.to_string(), SMALL, [x + 3.0, y, 12.0, h], Align::Left, true, false);
-        if let Some(who) = band.who {
+        // (three and four beside each other have the bar below the number, and no picture)
+        let narrow = w < 80.0;
+        self.text.draw(device, queue, &mut cache.atlas, batch, &band.n.to_string(), SMALL, [x + 3.0, y, 12.0, if narrow { h - 7.0 } else { h }], Align::Left, true, false);
+        if let Some(who) = band.who.filter(|_| !narrow) {
             let picture = self.member_picture(gpu, cache, sets, who);
             crate::guise::into_frame(batch, &picture, [x + 15.0, y + 1.0, 24.0, h - 2.0]);
         }
-        self.text.draw(device, queue, &mut cache.atlas, batch, &band.count.to_string(), NUMBER, [x + 42.0, y, 26.0, h], Align::Left, true, false);
-        let bar = [x + 66.0, y + ((h - HIGH) / 2.0).round(), (w - 70.0).min(LONG), HIGH];
+        let count = if narrow { [x + if w < 50.0 { 13.0 } else { 20.0 }, y, w - 14.0, h - 7.0] } else { [x + 42.0, y, 26.0, h] };
+        self.text.draw(device, queue, &mut cache.atlas, batch, &band.count.to_string(), NUMBER, count, Align::Left, true, false);
+        let bar = if narrow { [x + 3.0, y + h - 8.0, w - 7.0, HIGH] } else { [x + 66.0, y + ((h - HIGH) / 2.0).round(), (w - 70.0).min(LONG), HIGH] };
         let full = ((bar[2] - 2.0) * band.percent.min(100) as f32 / 100.0).round();
         batch.push_rect(white, bar, [20, 14, 8, 255]);
         let within = |from: f32, wide: f32| [bar[0] + 1.0 + from, bar[1] + 1.0, wide, HIGH - 2.0];
@@ -884,16 +1006,26 @@ impl Ui {
         }
     }
 
-    /// Draws the numbers, and the list if it is open.
+    /// Draws the numbers, and the list if it is open; and the groups if they have a box.
     pub(super) fn draw_glance(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
         if self.glance.chosen.is_none() {
             return;
         }
-        let gpu = (device, queue);
+        let groups = self.draw_groups((device, queue), cache, sets, batch, white);
+        self.draw_numbers((device, queue), cache, sets, batch, white);
+        if let Some((bands, groups)) = groups {
+            let drawn = self.glance.drawn.get_or_insert_default();
+            (drawn.bands, drawn.groups) = (bands, groups);
+        }
+    }
+
+    fn draw_numbers(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
+        let (device, queue) = gpu;
+        if self.glance.block && self.draw_block(gpu, cache, sets, batch, white) {
+            return;
+        }
         if !glance::bar() {
-            if !glance::block() || !self.draw_block(gpu, cache, sets, batch, white) {
-                self.glance.drawn = None;
-            }
+            self.glance.drawn = None;
             return;
         }
         let shown = self.glance.shown();
@@ -1142,7 +1274,7 @@ mod tests {
         });
         for (view, panel, bar) in [(glance::PANEL, true, false), (glance::CORNER, false, true), (glance::BOTH, true, true), (3, false, false), (glance::NUMBERS, false, false)] {
             crate::options::EVERY.set(Some(view));
-            assert_eq!((glance::overview(), glance::bar(), glance::block()), (panel, bar, view == glance::NUMBERS), "{view}");
+            assert_eq!((below::is_asked(Part::Overview), glance::bar(), below::is_asked(Part::Numbers)), (panel, bar, view == glance::NUMBERS), "{view}");
             if let Some(ui) = &mut ui {
                 ui.fit_window();
                 assert_eq!(ui.is_open(tables::OVERVIEW), panel, "{view}");

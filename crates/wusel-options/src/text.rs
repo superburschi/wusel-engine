@@ -100,6 +100,7 @@ pub(crate) enum Missing {
 /// What nobody here knows stays as it is. `made_from`: the built-in preset it was made from.
 pub fn renew(values: &mut Map<String, Value>, made_from: usize) {
     stock_view(values, made_from);
+    one_ground(values);
     join(values, None);
     for (key, v) in std::mem::take(values) {
         let Some(o) = find_in(OPTIONS, &key).filter(|o| o.in_presets()) else {
@@ -179,6 +180,34 @@ fn stock_view(values: &mut Map<String, Value>, made_from: usize) {
     if let Some(view) = view {
         values.insert(NOW.into(), view.into());
     }
+}
+
+/// The ground of Settlers IV was chosen in two places once: `hd_ground` was off, like the map or one of two
+/// kinds, whatever `ground_set` said about the originals'. Now it only says whether the HD textures are
+/// used, and `ground_set` what is to be seen. Nobody sees another ground because of that.
+fn one_ground(values: &mut Map<String, Value>) {
+    let Some(was) = values.get("hd_ground") else { return };
+    let was = match was.as_str() {
+        Some(word) => word.to_owned(),
+        None => was.as_i64().map_or(String::new(), |n| n.to_string()),
+    };
+    let Some((on, kind)) = former_ground(&was) else { return };
+    values.insert("hd_ground".into(), on.into());
+    if let Some(kind) = kind {
+        values.insert("ground_set".into(), kind.into());
+    }
+}
+
+/// What a word or number of `hd_ground` from before means: whether the HD ground is on, and the word of
+/// `ground_set` that says the rest. `None`: it is no such word.
+pub fn former_ground(word: &str) -> Option<(bool, Option<&'static str>)> {
+    Some(match word {
+        "off" => (false, None),
+        "map" => (true, None),
+        "lava" | "2" => (true, Some("new-world")),
+        "snow" | "3" => (true, Some("snow")),
+        _ => return None,
+    })
 }
 
 impl Preset {
@@ -335,6 +364,7 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
     let values = values.map(|all| {
         let mut all = all.clone();
         stock_view(&mut all, p.base);
+        one_ground(&mut all);
         join(&mut all, (missing == Missing::AsBase).then_some(p.base));
         all
     });

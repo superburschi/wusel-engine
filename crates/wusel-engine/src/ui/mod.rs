@@ -10,6 +10,7 @@ mod ahead;
 mod another;
 mod asked;
 mod bars;
+mod below;
 mod crush;
 mod dark;
 mod edges;
@@ -22,6 +23,7 @@ pub mod glance;
 pub mod guise;
 mod history;
 mod hospital;
+mod in_land;
 pub mod keys;
 mod leaves;
 pub(crate) mod lesson_window;
@@ -30,6 +32,7 @@ mod map_size;
 mod match_page;
 mod menu_names;
 mod military;
+mod modern;
 pub mod news;
 pub(crate) mod orders;
 mod own_names;
@@ -170,6 +173,22 @@ pub(super) enum Local {
     Ware(u8),
     /// What is free stands beside every number, or no more.
     Free,
+    /// This good, among all of them (`modern.rs`).
+    Good(u8),
+    /// This page of the original, wherever it is now.
+    Page(usize),
+    /// The task instead of the players, or they instead of it.
+    Fold,
+    /// The name of a group below the panel is taken (`below.rs`).
+    Below(below::Part),
+    /// Only their names are there, to change what is there; or the groups again.
+    Customise,
+    /// The second view of the map is over the land, or not (`in_land.rs`).
+    Corner { open: bool },
+    /// It is closed there.
+    CloseView,
+    /// This option gets that value.
+    Turn { key: &'static str, to: i32 },
     /// Of the chosen specialists only those of this line (`units.rs`).
     Take(u8),
     /// The player has had enough of the match.
@@ -440,6 +459,8 @@ pub struct Ui {
     /// Open tab bar (3..8) and the page shown per tab bar.
     bar: usize,
     pages: HashMap<usize, usize>,
+    /// Fewer pages (option `modern_panel`).
+    modern: modern::Modern,
     /// Whether to load a savegame, while that is asked.
     asked: Option<Asked>,
     bars: bars::Bars,
@@ -730,6 +751,7 @@ impl Ui {
             good_tip,
             bar: 3,
             pages: HashMap::new(),
+            modern: Default::default(),
             asked: None,
             bars: Default::default(),
             sel: Sel::default(),
@@ -992,14 +1014,23 @@ impl Ui {
         if self.is_open(i) {
             return;
         }
+        self.close_slot(slot);
+        for part in self.parts(i) {
+            self.open_part(part);
+        }
+        self.open.sort_by_key(|d| {
+            self.dat.containers[d.container]
+                .as_ref()
+                .map_or(0, |c| c.slot)
+        });
+        if self.is_modern() {
+            self.modern_opened(i);
+        }
+    }
+
+    fn open_part(&mut self, i: usize) {
         self.bars.forget(i);
         self.script.news.extend(wusel_game::screen::page(i).map(News::Page));
-        let dat = &self.dat;
-        self.open.retain(|d| {
-            dat.containers[d.container]
-                .as_ref()
-                .is_some_and(|c| c.slot != slot)
-        });
         self.open.push(Dialog {
             container: i,
             ctl: HashMap::new(),
@@ -1020,37 +1051,23 @@ impl Ui {
             // selected but no type chosen (+/- do nothing until a click)
             self.sel.spec = 0;
         }
-        self.open.sort_by_key(|d| {
-            self.dat.containers[d.container]
-                .as_ref()
-                .map_or(0, |c| c.slot)
-        });
     }
 
     /// Below the side panel, high windows have an overview of the realm, and higher
     /// ones a second view of the map, unless the options leave them out.
     pub fn fit_window(&mut self) {
         self.fit_map();
-        for c in [tables::OVERVIEW, tables::WINDOW] {
-            let Some(k) = self.container(c) else { continue };
-            let (slot, bottom) = (k.slot, i64::from(k.y) + i64::from(k.height));
-            // (one block has the place of both)
-            let wanted = match c {
-                tables::WINDOW => crate::glance::second_view() && !self.glance.takes_window(),
-                _ => crate::glance::overview(),
-            };
-            if bottom <= i64::from(self.screen.1) && wanted {
-                self.open_container(c);
-            } else if self.is_open(c) {
-                self.close_slot(slot);
-            }
-        }
+        self.settle_below();
+        self.open_below();
     }
 
     /// Where the second view of the map is (x, y, width, height), if there is one.
     pub fn window_rect(&self) -> Option<[u32; 4]> {
-        let k = self.container(tables::WINDOW).filter(|_| self.is_open(tables::WINDOW))?;
+        let k = self.page(tables::WINDOW).filter(|_| self.is_open(tables::WINDOW))?;
         let [x, y, w, h] = tables::WINDOW_RECT;
+        // (as large as its box is)
+        let laid = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1]].map(|v| v as u32);
+        let [w, h] = if self.has_boxes() { laid } else { [w, h] };
         Some([k.x as u32 + x, k.y as u32 + y, w, h])
     }
 
@@ -1074,6 +1091,8 @@ impl Ui {
     fn open_page(&mut self, page: usize) {
         self.asked = None;
         self.close_slot(3);
+        self.turn_to(page);
+        let page = self.lead(page);
         self.open_container(page);
         if page == tables::TOWN {
             self.offer_column(tables::ORNAMENTS);
@@ -1168,8 +1187,14 @@ impl Ui {
 
     /// Top-most visible control under the pixel (container, control index).
     fn hit(&self, x: f32, y: f32) -> Option<(usize, usize)> {
+        // (pages that are open together lie over each other)
+        let mut ground = None;
         for d in self.open.iter().rev() {
-            let Some(c) = self.container(d.container) else {
+            let laid = self.is_laid(d.container);
+            if ground.is_some() && !laid {
+                break;
+            }
+            let Some(c) = self.page(d.container) else {
                 continue;
             };
             let (cx, cy) = (c.x as f32, c.y as f32);
@@ -1185,26 +1210,37 @@ impl Ui {
                     return Some((d.container, k));
                 }
             }
-            return Some((d.container, usize::MAX));
+            if !laid {
+                return Some((d.container, usize::MAX));
+            }
+            ground.get_or_insert((d.container, usize::MAX));
         }
-        None
+        ground
     }
 
     /// Whether the pixel belongs to the interface (not the game view).
     pub fn covers(&self, x: f32, y: f32) -> bool {
-        let extra = || self.extras.iter().any(|e| e.clickable() && e.contains(x, y));
+        let extra = || self.extras.iter().any(|e| (e.clickable() || e.look == plate::Look::Box) && e.contains(x, y));
         let rest = || self.ground().is_some_and(|[l, t, w, h]| x >= l && y >= t && x < l + w && y < t + h);
         self.overlay_hit(x, y) || self.glance.covers(x, y) || self.news.covers(x, y) || self.hit(x, y).is_some() || extra() || rest() || self.on_ware(x, y)
     }
 
     fn control_at(&self, x: f32, y: f32) -> Option<(usize, Control)> {
         let (c, k) = self.hit(x, y)?;
-        Some((c, self.container(c)?.controls.get(k)?.clone()))
+        let there = self.page(c)?.controls.get(k);
+        // (a finger is not that exact)
+        if self.touch && self.is_laid(c) && there.is_none_or(|k| !can_be_pointed_at(k.kind)) {
+            if let Some(near) = self.button_near(x, y) {
+                return Some(near);
+            }
+        }
+        Some((c, there?.clone()))
     }
 
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.pointer = (x, y);
         self.glance.pulled(x, y);
+        self.pull_below((x, y));
         self.lesson_pulled(x, y);
         if let Some(Held::Slider(c, id)) = self.held {
             let v = self.slider_pos(c, id, x);
@@ -1248,7 +1284,7 @@ impl Ui {
 
     /// Slider value for a pointer x over the track `id`.
     fn slider_pos(&self, c: usize, id: u16, x: f32) -> i32 {
-        let Some(cont) = self.container(c) else {
+        let Some(cont) = self.page(c) else {
             return 0;
         };
         let Some(i) = cont.controls.iter().position(|k| k.id == id) else {
@@ -1274,7 +1310,7 @@ impl Ui {
         let view = crate::glance::view();
         if self.glance.click(x, y) {
             if crate::glance::view() != view {
-                self.tell_room_below();
+                self.follow_stocks();
             }
             return Some(UiEvent::Clicked);
         }
@@ -1307,6 +1343,15 @@ impl Ui {
                 Some(Local::Targets) => self.wares.target = !self.wares.target,
                 Some(Local::Ware(good)) => self.open_ware(good),
                 Some(Local::Free) => self.turn_free(),
+                Some(Local::Good(good)) => self.choose_good(good),
+                Some(Local::Page(page)) => self.open_page(page),
+                Some(Local::Fold) => self.fold_task(),
+                Some(Local::Below(part)) => self.hold_name(part),
+                Some(Local::Corner { open }) => self.keep_view(open),
+                Some(Local::CloseView) => self.keep_view(false),
+                Some(Local::Customise) => self.customise(),
+                Some(Local::Turn { key: "stock_view", .. }) => self.turn_bar(),
+                Some(Local::Turn { key, to }) => crate::options::choose([(key, to)]),
                 Some(Local::Take(line)) => self.take_line(line),
                 Some(Local::SwitchLook) => return Some(UiEvent::SwitchLook),
                 Some(Local::Settings) => return Some(UiEvent::Settings),
@@ -1350,6 +1395,9 @@ impl Ui {
                 Some(p) => UiEvent::GoTo(p),
                 None => UiEvent::Clicked,
             });
+        }
+        if self.view_click(x, y) {
+            return Some(UiEvent::Clicked);
         }
         let (c, k) = self.control_at(x, y)?;
         let st = self.ctl_ref(c, k.id).cloned().unwrap_or_default();
@@ -1405,6 +1453,7 @@ impl Ui {
     pub fn mouse_up(&mut self, x: f32, y: f32) -> Option<UiEvent> {
         self.lesson_let_go();
         let went = self.let_go();
+        self.drop_below();
         match self.glance.let_go(x, y) {
             Some(glance::What::Good(good)) if crate::options::on("ware_pages") => self.open_ware(good),
             Some(_) => self.glance.turn_list(),
@@ -1596,7 +1645,7 @@ impl Ui {
         let mut texts: Vec<(String, u8, [f32; 4], u8, bool)> = Vec::new();
         let open: Vec<usize> = self.open.iter().map(|d| d.container).collect();
         for ci in open {
-            let Some(c) = self.container(ci).cloned() else {
+            let Some(c) = self.page(ci).cloned() else {
                 continue;
             };
             let state: HashMap<u16, Ctl> =
@@ -1611,6 +1660,12 @@ impl Ui {
                     self.draw_ground((device, queue), cache, sets, batch, area);
                 } else {
                     batch.push_rect(&white, area, [0, 0, 0, 128]);
+                }
+            } else if ci == tables::WINDOW && self.has_boxes() && self.container(ci).is_some_and(|own| [own.width, own.height] != [c.width, c.height]) {
+                self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
+                if let Some(picture) = self.window_rect() {
+                    let [x, y, w, h] = picture.map(|v| v as f32);
+                    glance::outline(batch, &white, [x - 1.0, y - 1.0, w + 2.0, h + 2.0], glance::UNDER);
                 }
             } else if c.background > 0 {
                 let gfx = sets.get(self.set).unwrap();
@@ -1638,12 +1693,16 @@ impl Ui {
                     continue;
                 }
                 let (kx, ky) = (cx + k.x as f32, cy + k.y as f32);
+                // (what it shows is told by its size in the file)
+                let [width, height] = self.file_size(ci, k);
+                let in_file = Control { width, height, ..k.clone() };
+                let times = if width == k.width || width == 0 { times } else { f32::from(k.width) / f32::from(width) };
                 let hover = self.hover == Some((ci, k.id));
                 if let Some(name) = with_names.then(|| self.menu_name(ci, k)).flatten() {
                     names.push((name, [kx, ky, k.width as f32, k.height as f32], st.disabled));
                 }
                 // whoever has a guise sees his own buildings, settlers and goods
-                let own = self.guise.zip(self.shown(ci, k, &st)).map_or_else(Vec::new, |(people, what)| {
+                let own = self.guise.zip(self.shown(ci, &in_file, &st)).map_or_else(Vec::new, |(people, what)| {
                     cache.icon((device, queue), what, people, self.player.saturating_sub(1), st.disabled)
                 });
                 if !own.is_empty() {
@@ -1782,6 +1841,10 @@ impl Ui {
             }
         }
         self.draw_rest((device, queue), cache, sets, batch);
+        // (what is in it comes later)
+        if let Some(p) = self.below_at(below::Part::Groups) {
+            self.draw_box((device, queue), cache, sets, batch, [0.0, p.y as f32, edges::WIDTH, p.high as f32]);
+        }
         if let Some(beside) = self.wares.beside {
             self.draw_box((device, queue), cache, sets, batch, beside);
             pics.extend(self.wares.houses.iter().map(|&(house, at)| (house, at, false)));
@@ -1899,7 +1962,7 @@ impl Ui {
     /// the messages if they reach that far, and the label with its name at the
     /// pointer; or both in one box.
     fn draw_tooltip(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
-        const FONT: u8 = 6;
+        const FONT: u8 = HINT;
         if crate::options::on("explain_beside") {
             self.explained = None;
             return self.draw_explanation((device, queue), cache, sets, batch, white);
@@ -1916,11 +1979,13 @@ impl Ui {
             if !text.trim().is_empty() {
                 let (w, h) = self.container(73).map_or((296.0, 98.0), |c| (f32::from(c.width), f32::from(c.height)));
                 let line = TextRenderer::line_height(FONT);
-                let lines = crate::painter::wrap(&text, w - 4.0, |s| self.text.width(device, queue, &mut cache.atlas, s, FONT));
+                let lines = hint(&mut self.text, &text, w);
                 let h = h.max(lines.len() as f32 * line + 8.0);
                 // (above the messages, where they take the whole edge)
                 let x = screen.0 as f32 - w;
-                let y = self.messages_top_at(x + 1.0).unwrap_or(screen.1 as f32) - h;
+                let below = self.messages_top_at(x + 1.0).unwrap_or(screen.1 as f32);
+                // (nor on the second view)
+                let y = self.view_in_land().map_or(below, |view| below.min(view[1])) - h;
                 // the original's dither over the view
                 batch.push_rect(white, [x, y, w, h], [0, 0, 0, 128]);
                 for (i, l) in lines.iter().enumerate() {
@@ -1937,6 +2002,15 @@ impl Ui {
             crate::label::draw(device, queue, &mut cache.atlas, &mut self.text, batch, white, &name, at, screen.0 as f32, 1.0);
         }
     }
+}
+
+/// The letters of the long explanations.
+const HINT: u8 = 6;
+
+/// The lines of a long explanation in a box as wide as this: they end as far from its edge as they
+/// begin, and so where the original's do.
+fn hint(letters: &mut TextRenderer, text: &str, wide: f32) -> Vec<String> {
+    crate::painter::wrap(text, wide - 8.0, |s| letters.line_width(s, HINT))
 }
 
 /// Things are explained, not only named ("extended tooltips"; the menus go by it as well).

@@ -481,7 +481,11 @@ impl Ui {
     pub(super) fn messages_action(&mut self, c: usize, k: &super::Control) -> Option<UiEvent> {
         let visible = self.script.messages.iter().filter(|m| !m.hidden).count();
         match (c, k.id) {
-            (59, 891) => self.open_messages(),
+            (59, 891) => {
+                // (what explains it goes with it)
+                (self.hover, self.tip, self.explained) = (None, None, None);
+                self.open_messages();
+            }
             (_, 968) => self.close_messages(),
             (_, 966) => self.script.bottom = self.script.bottom.saturating_sub(1),
             (_, 967) => {
@@ -524,7 +528,17 @@ impl Ui {
         pos.map_or(UiEvent::Clicked, UiEvent::GoTo)
     }
 
-    /// The same for the message that came last.
+    /// The eye at a message: the second view shows where a click on it would go, and the main one
+    /// stays where it is.
+    pub(super) fn look_at_message(&mut self, idx: usize) {
+        let m = &self.script.messages[idx];
+        let spot = m.spots.get(m.visits % m.spots.len().max(1)).map(|s| s.at);
+        if let Some(at) = spot.or(m.pos) {
+            self.look_at(at);
+        }
+    }
+
+    /// The same as [`Self::follow_message`] for the message that came last.
     pub fn newest_message(&mut self) -> Option<UiEvent> {
         let idx = self.script.messages.iter().rposition(|m| !m.hidden && !m.done)?;
         Some(self.follow_message(idx))
@@ -593,7 +607,10 @@ impl Ui {
         let k = self.lesson_letters();
         let w = lesson_width(self.screen.0) * k;
         let high = (98.0 * k).round();
-        [209.0, self.screen.1 as f32 - high, w.min((self.screen.0 as f32 - 209.0).max(LESSON_LEAST)), high]
+        let wide = self.screen.0 as f32;
+        // (in the original it lies on a wide page that is as high as the window)
+        let left = if self.is_modern() { self.beside_pages(high).min(wide - LESSON_LEAST * k).max(209.0) } else { 209.0 };
+        [left, self.screen.1 as f32 - high, w.min((wide - left).max(LESSON_LEAST)), high]
     }
 
     /// So many times as large as in the original the letters of a lesson are.
@@ -1030,6 +1047,26 @@ mod tests {
         }
         log.light();
         assert!(glow(log.age - log.lit) > 0.99);
+    }
+
+    /// The hint of the letter breaks where the original's does, and goes with the letter at the click
+    /// (with the installed game only).
+    #[test]
+    fn the_hint_of_the_letter() {
+        let mut letters = crate::text::TextRenderer::new().unwrap();
+        let text = "Click here to open/close the messages window";
+        assert_eq!(super::super::hint(&mut letters, text, 296.0), ["Click here to open/close the messages", "window"]);
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
+        ui.screen = (1280, 1024);
+        ui.show_message_icon();
+        let letter = ui.container(LETTER.0).unwrap().controls[0].clone();
+        ui.tip = Some((letter.tooltip, letter.tooltip_extra, None));
+        ui.explained = Some((text.into(), Instant::now()));
+        ui.messages_action(LETTER.0, &letter);
+        assert!(ui.message_window().is_some());
+        assert!(ui.tip.is_none() && ui.explained.is_none());
     }
 
     /// The letters of a lesson are larger on a phone, not on a tablet, and they always have the room.

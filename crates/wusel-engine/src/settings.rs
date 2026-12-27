@@ -100,6 +100,8 @@ pub struct Settings {
     /// How much is to be seen of the bar with messages and chat of Settlers IV, as the player left
     /// it: a place in `BAR`.
     pub message_bar: u8,
+    /// What stands below the side panel of Settlers IV if it has fewer pages (ui/below.rs).
+    pub panel_below: String,
     /// The original game (`s4`) whose menu was chosen last, for those who want the original ones.
     pub original: Option<String>,
     /// Its menu also has the campaigns, maps and tribes of the other games.
@@ -158,6 +160,7 @@ impl Default for Settings {
             last_tribe: None,
             map_marks: None,
             message_bar: 0,
+            panel_below: String::new(),
             original: None,
             guests: false,
             experimental: false,
@@ -345,6 +348,7 @@ impl Settings {
                 "last_tribe" => s.last_tribe = (!v.is_empty()).then(|| v.into()),
                 "map_marks" => s.map_marks = v.parse().ok().filter(|m| *m < 16),
                 "message_bar" => s.message_bar = BAR.iter().position(|w| *w == v).unwrap_or(0) as u8,
+                "panel_below" => s.panel_below = v.into(),
                 "original" => s.original = (!v.is_empty()).then(|| v.into()),
                 "guests" => s.guests = flag.unwrap_or(s.guests),
                 "experimental" => s.experimental = flag.unwrap_or(s.experimental),
@@ -361,6 +365,17 @@ impl Settings {
                     }
                 }
             }
+        }
+        s.one_ground();
+    }
+
+    /// The HD ground had kinds of its own once ([`wusel_options::text::former_ground`]); whoever had chosen
+    /// one saw it with every preset.
+    fn one_ground(&mut self) {
+        let Some((on, kind)) = self.own.get("hd_ground").and_then(|word| wusel_options::text::former_ground(word)) else { return };
+        self.own.insert("hd_ground".into(), u8::from(on).to_string());
+        for place in ["ground_set", "vanilla_ground_set"] {
+            self.own.extend(kind.map(|word| (place.into(), word.into())));
         }
     }
 
@@ -433,6 +448,9 @@ impl Settings {
         }
         if let Some(v) = BAR.get(usize::from(self.message_bar)).filter(|_| self.message_bar > 0) {
             kv("message_bar", (*v).to_string());
+        }
+        if !self.panel_below.is_empty() {
+            kv("panel_below", self.panel_below.clone());
         }
         if let Some(v) = &self.original {
             kv("original", v.clone());
@@ -813,6 +831,7 @@ crash_reports = 0
             last_tribe: Some("s4-1".into()),
             map_marks: Some(2),
             message_bar: 2,
+            panel_below: "21,view,-numbers".into(),
             original: Some("s3".into()),
             guests: true,
             experimental: true,
@@ -837,6 +856,13 @@ crash_reports = 0
         let d = Settings::parse("garbage\nlanguage = 99\nautosave_minutes=x\n");
         assert_eq!(d.language, 18);
         assert_eq!(d.autosave_minutes, 10);
+        // (the ground of Settlers IV was chosen in two places)
+        let ground = |text: &str| ["hd_ground", "ground_set", "vanilla_ground_set"].map(|key| Settings::parse(text).own.get(key).cloned().unwrap_or_default());
+        assert_eq!(ground("own_hd_ground = snow\n"), ["1", "snow", "snow"]);
+        assert_eq!(ground("own_hd_ground = lava\n"), ["1", "new-world", "new-world"]);
+        assert_eq!(ground("own_hd_ground = off\n"), ["0", "", ""]);
+        assert_eq!(ground("own_ground_set = first\nown_hd_ground = map\n"), ["1", "first", ""]);
+        assert_eq!(ground("own_ground_set = first\nown_hd_ground = 0\n"), ["0", "first", ""], "as it is written now");
         // the size of the menus is a word, and an unknown one changes nothing
         assert_eq!(["small", "huge", "large"].map(|w| Settings::parse(&format!("menu_size = {w}\n")).menu_size), [0, 1, 2]);
     }
