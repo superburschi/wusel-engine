@@ -3600,7 +3600,7 @@ impl Ui {
         let spot = if s.held {
             s.press.filter(|p| p.page == self.layers[l].id)?.spot
         } else if self.long_help && s.shown && self.now - s.since >= HELP {
-            self.layers[l].memory.here[self.last]?
+            self.layers[l].memory.here[self.last].filter(|h| self.is_pointed_at(l, *h))?
         } else {
             return None;
         };
@@ -3612,7 +3612,15 @@ impl Ui {
     fn tip_soon(&self) -> bool {
         let s = &self.seats[self.last];
         let waits = self.long_help && s.used && s.shown && self.now - s.since < HELP;
-        waits && self.layer_of(self.last).is_some_and(|l| self.layers[l].unexplained && self.told_below(l).is_none() && !self.help_of(l).is_empty())
+        let about = |l: usize| self.layers[l].memory.here[self.last].is_some_and(|h| self.is_pointed_at(l, h));
+        waits && self.layer_of(self.last).is_some_and(|l| self.layers[l].unexplained && self.told_below(l).is_none() && about(l) && !self.help_of(l).is_empty())
+    }
+
+    /// With the mouse a page that has just opened begins at something, too, but the pointer is
+    /// still where it was: help next to that would be about something nobody has asked for.
+    fn is_pointed_at(&self, l: usize, spot: Spot) -> bool {
+        let s = &self.seats[self.last];
+        s.mode != Mode::Mouse || self.hit(l, self.last, s.pointer.0, s.pointer.1).is_some_and(|h| h.0 == spot)
     }
 
     /// A small thing over everything else.

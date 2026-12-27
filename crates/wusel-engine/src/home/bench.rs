@@ -342,6 +342,8 @@ impl Home {
             b.desk.set_pointer_size(crate::cursor::percent() as f32 / 100.0);
             let (pulls, hides_pointer) = (options::on("drag_land"), options::dragging() == options::Dragging::Hidden);
             b.desk.set_drag(Drag { pulls, hides_pointer });
+            // (as fast as in a match)
+            b.desk.set_pace((300.0 + crate::settings::get().scroll_speed as f32 * 12.0) / 900.0);
             b.desk.wear(self.look.skin.clone());
         }
     }

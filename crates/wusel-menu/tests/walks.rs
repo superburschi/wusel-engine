@@ -6523,6 +6523,47 @@ fn a_report_says_what_became_of_it() {
     assert!(d.menu.world.report.waiting.is_empty());
 }
 
+/// Whoever has the file gets to it, and to the place where it is wanted.
+#[test]
+fn a_written_report_can_be_passed_on() {
+    let file = "/home/anna/.local/share/wusel-engine/reports/a.zip";
+    for phone in [false, true] {
+        let mut world = sample::full();
+        world.can.phone = phone;
+        let mut d = desk(world);
+        d.show("report");
+        d.menu.world.report.state = Reporting::Written(file.into());
+        d.menu.refresh(&mut d.ui);
+        d.wait(0.3);
+        d.say("report-issues", What::Press);
+        assert_eq!(d.asked(|o| matches!(o, Out::Web(page) if page.ends_with("/issues"))), 1);
+        for name in ["report-folder", "report-path"] {
+            assert_eq!(d.at(name).is_none(), phone, "{name}");
+        }
+        if !phone {
+            d.say("report-folder", What::Press);
+            d.say("report-path", What::Press);
+            assert_eq!(d.asked(|o| *o == Out::ShowFolder(file.into())), 1);
+            assert_eq!(d.asked(|o| *o == Out::Copy(file.into())), 1);
+        }
+        assert_eq!(d.menu.page(), "report");
+    }
+}
+
+/// A bar says how far it is; where nobody knows that there is none.
+#[test]
+fn a_bar_only_where_something_fills_it() {
+    let mut d = desk(sample::full());
+    d.menu.world.loading.part = None;
+    d.menu.open(&mut d.ui, "loading");
+    d.wait(0.3);
+    assert_eq!(d.at("bar"), None);
+    d.menu.world.loading.part = Some(0.4);
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.3);
+    assert!(d.at("bar").is_some());
+}
+
 /// The page lies on a picture, but not where everything is as it was.
 #[test]
 fn the_choice_of_a_game_lies_on_a_picture() {
@@ -6537,7 +6578,7 @@ fn the_choice_of_a_game_lies_on_a_picture() {
 }
 
 /// Where one chooses the game each has a sign of ours; with the option those that are here have
-/// their own name from their files.
+/// their own icon or name from the player's files.
 #[test]
 fn every_game_has_a_sign() {
     for own in [false, true] {
