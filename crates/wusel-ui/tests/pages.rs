@@ -10,7 +10,7 @@ use wusel_input::{
     key::Key,
 };
 use wusel_ui::{
-    node::{Id, Len, column, id, label, press, rich, row, scroll, space, title},
+    node::{Id, Len, column, id, label, press, rich, row, scroll, space, tabs, title},
     page::{Body, Page},
     screen::Screen,
     ui::{Event, Grip, Place, What},
@@ -136,6 +136,22 @@ fn help_is_about_what_the_mouse_is_at() {
     d.cursor(x, y);
     d.wait(3.0);
     assert!(d.ui.explained("About the second"));
+}
+
+/// Whoever clicks on the rim of a tab means that one, not the next one after the open one.
+#[test]
+fn the_rim_of_a_tab_belongs_to_it() {
+    for skin in SKINS {
+        let mut d = Desk::new(skin, "en", HD);
+        d.show(KINDS[0]);
+        d.ui.open_sheet("asked", column(vec![tabs("sides", &["Aaaa", "Bbbb", "Cccc"], 0).width(Len::Units(900.0))]), None, Place::Center);
+        d.wait(0.5);
+        let r = d.ui.rect(id("sides")).unwrap();
+        for y in [r.y + 1.0, r.y + r.h / 2.0, r.bottom() - 1.0] {
+            let chosen: Vec<_> = d.click(r.x + r.w * 0.75, y).into_iter().filter(|e| matches!(e.what, What::Choose(_))).map(|e| e.what).collect();
+            assert_eq!(chosen, [What::Choose(2)], "{skin}: {y} of {r:?}");
+        }
+    }
 }
 
 /// A page may be as high as the window. Shown as a sheet, it goes without the paper above and
