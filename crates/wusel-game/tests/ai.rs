@@ -840,10 +840,25 @@ fn those_at_home_go_into_the_castle() {
         let mut g = game(RUSH)?;
         (g.tweaks.make_way, g.tweaks.sturdy_computers) = (true, true);
         g.set_ai_classic(1, classic);
-        arm(&mut g, 1, 30);
+        // (there is no room for a castle in its first land)
         let start = g.players[0].start;
-        let at = Spiral::get().up_to(50).iter().map(|e| start.offset(e.dx.into(), e.dy.into())).find(|&c| g.check_build(1, 48, c).is_some()).expect("a place for a castle");
+        let around = |at: Pos, reach: usize| Spiral::get().up_to(reach).iter().map(|e| at.offset(e.dx.into(), e.dy.into())).collect::<Vec<Pos>>();
+        for c in around(start, 70) {
+            if g.world.inside(c) && g.world.owner_at(c) == 0 {
+                g.pioneer_claim(1, c);
+            }
+        }
+        let at = around(start, 60).into_iter().find(|&c| g.check_build(1, 48, c).is_some()).expect("a place for a castle");
         let castle = g.place_finished_building(1, 48, at).unwrap();
+        // (before there is a barracks every man is needed for the next towers)
+        arm(&mut g, 1, 0);
+        let room: Vec<Pos> = around(at, 18).into_iter().filter(|c| c.dist(at) > 8 && g.world.free(*c)).collect();
+        for (n, c) in room.into_iter().step_by(7).take(30).enumerate() {
+            let soldier = g.spawn_settler(1, if n % 3 == 2 { 32 } else { 29 }, c).unwrap();
+            g.make_unit(soldier);
+        }
+        let soldiers = |g: &Game| g.entities.iter().filter(|e| e.alive && e.owner == 1 && matches!(&e.kind, Kind::Settler(s) if matches!(s.stype, 29..=34))).count();
+        assert!(soldiers(&g) >= 24, "{} soldiers", soldiers(&g));
         g.step(&[]);
         g.set_ai(1, level);
         let inside = |g: &Game| g.mil.towers.get(&castle).filter(|t| t.occupied).map_or(0, |t| t.slots.iter().filter(|s| **s != 0).count());
