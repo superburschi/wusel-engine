@@ -918,5 +918,9 @@
  "Settlers III and IV: smooth pictures are on in Modern (setting \"Smooth pictures\"; Classic keeps the pixels)": "《工人物语3》和《工人物语4》：“现代”预设开启平滑图像（设置“平滑图像”；“经典”保留像素）",
  "Updates: the setting has moved to the expert options, and `--noupdate` starts the program without looking for one": "更新：该设置已移至高级选项，使用 `--noupdate` 启动程序时不会检查更新",
  "The page of a match no longer says \"As last time\"": "对局页面不再显示“和上次一样”",
- "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "使用 `--debug` 时，测试对局是一张一切都已选好的随机地图：随意修改，然后开始"
+ "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "使用 `--debug` 时，测试对局是一张一切都已选好的随机地图：随意修改，然后开始",
+ "Windows about new versions are wider and have a cross; pressing beside them no longer closes them, and all changes can be shown there": "新版本提示窗口更宽，并带有关闭按钮；点击窗口旁边不再将其关闭，并可在其中显示全部更改",
+ "The title of a page always stands in the same place": "页面标题始终位于同一位置",
+ "The statistics of a running match open in a window over it, like the help": "进行中对局的统计会像帮助一样在其上方以窗口打开",
+ "The tabs of the help stay where they are when one is chosen": "选择帮助标签页时，标签页不再移动"
 }

@@ -918,5 +918,9 @@
  "Settlers III and IV: smooth pictures are on in Modern (setting \"Smooth pictures\"; Classic keeps the pixels)": "Siedler III und IV: Weiche Bilder sind in „Modern“ an (Einstellung „Weiche Bilder“; „Klassisch“ behält die Pixel)",
  "Updates: the setting has moved to the expert options, and `--noupdate` starts the program without looking for one": "Updates: Die Einstellung steht jetzt bei den Experten-Optionen, und `--noupdate` startet das Programm, ohne nach einem Update zu sehen",
  "The page of a match no longer says \"As last time\"": "Auf der Seite einer Partie steht nicht mehr „Wie beim letzten Mal“",
- "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Mit `--debug` ist die Testpartie eine Zufallskarte, bei der alles schon gewählt ist: ändern, was du magst, dann starten"
+ "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Mit `--debug` ist die Testpartie eine Zufallskarte, bei der alles schon gewählt ist: ändern, was du magst, dann starten",
+ "Windows about new versions are wider and have a cross; pressing beside them no longer closes them, and all changes can be shown there": "Fenster zu neuen Versionen sind breiter und haben ein Kreuz; ein Klick daneben schließt sie nicht mehr, und alle Änderungen lassen sich dort anzeigen",
+ "The title of a page always stands in the same place": "Der Titel einer Seite steht immer an derselben Stelle",
+ "The statistics of a running match open in a window over it, like the help": "Die Statistik einer laufenden Partie öffnet sich als Fenster darüber, wie die Hilfe",
+ "The tabs of the help stay where they are when one is chosen": "Die Reiter der Hilfe bleiben an ihrem Platz, wenn einer gewählt wird"
 }

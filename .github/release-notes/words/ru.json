@@ -918,5 +918,9 @@
  "Settlers III and IV: smooth pictures are on in Modern (setting \"Smooth pictures\"; Classic keeps the pixels)": "The Settlers III и IV: в наборе «Современный» включена сглаженная графика (настройка «Сглаженная графика»; «Классический» сохраняет пиксели)",
  "Updates: the setting has moved to the expert options, and `--noupdate` starts the program without looking for one": "Обновления: настройка теперь находится в разделе «Для знатоков», а `--noupdate` запускает программу без их поиска",
  "The page of a match no longer says \"As last time\"": "На странице партии больше нет надписи «Как в прошлый раз»",
- "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "С `--debug` тестовая игра — это случайная карта, где всё уже выбрано: меняй что хочешь и начинай"
+ "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "С `--debug` тестовая игра — это случайная карта, где всё уже выбрано: меняй что хочешь и начинай",
+ "Windows about new versions are wider and have a cross; pressing beside them no longer closes them, and all changes can be shown there": "Окна о новых версиях стали шире и получили крестик; нажатие рядом их больше не закрывает, и там можно посмотреть все изменения",
+ "The title of a page always stands in the same place": "Заголовок страницы всегда стоит на одном и том же месте",
+ "The statistics of a running match open in a window over it, like the help": "Статистика идущей партии открывается в окне поверх неё, как и справка",
+ "The tabs of the help stay where they are when one is chosen": "Вкладки справки остаются на месте, когда выбирают одну из них"
 }

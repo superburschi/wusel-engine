@@ -918,5 +918,9 @@
  "Settlers III and IV: smooth pictures are on in Modern (setting \"Smooth pictures\"; Classic keeps the pixels)": "The Settlers III et IV : les images lissées sont activées dans « Moderne » (réglage « Images lissées » ; « Classique » garde les pixels)",
  "Updates: the setting has moved to the expert options, and `--noupdate` starts the program without looking for one": "Mises à jour : le réglage est maintenant dans les options pour experts, et `--noupdate` lance le programme sans en chercher",
  "The page of a match no longer says \"As last time\"": "La page d’une partie n’indique plus « Comme la dernière fois »",
- "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Avec `--debug`, la partie d’essai est une carte aléatoire où tout est déjà choisi : change ce que tu veux, puis commence"
+ "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Avec `--debug`, la partie d’essai est une carte aléatoire où tout est déjà choisi : change ce que tu veux, puis commence",
+ "Windows about new versions are wider and have a cross; pressing beside them no longer closes them, and all changes can be shown there": "Les fenêtres sur les nouvelles versions sont plus larges et ont une croix ; un clic à côté ne les ferme plus, et tous les changements peuvent y être affichés",
+ "The title of a page always stands in the same place": "Le titre d’une page est toujours au même endroit",
+ "The statistics of a running match open in a window over it, like the help": "Les statistiques d’une partie en cours s’ouvrent dans une fenêtre par-dessus, comme l’aide",
+ "The tabs of the help stay where they are when one is chosen": "Les onglets de l’aide restent en place quand on en choisit un"
 }
