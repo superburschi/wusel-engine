@@ -564,6 +564,9 @@ impl Build<'_> {
                 _ => dropped.push(p),
             }
         }
+        // (the name of the page and what is said below it stay beside that: another row would cost more than a
+        // few lines)
+        let head_room = if top.is_empty() || low { self.w - 2.0 * mx } else { free + self.head_w() + 90.0 };
         let act = rest.slot("act");
         let map = rest.slot("map");
         let explains = !low && self.page.parts.iter().any(|p| matches!(p.body, Body::Explain(_)));
@@ -580,8 +583,8 @@ impl Build<'_> {
             _ if beside >= BESIDE => foot_h.max(140.0),
             _ => foot_h + 140.0,
         };
-        // (what is in the way of a match may take some lines: beside what stands at the right there is not much room)
-        let noted = if self.page.note.is_empty() || low { 0.0 } else { 34.0 * self.lines_of(&self.page.note, 27.0, self.w * 0.28).min(5) as f32 };
+        // (what is in the way of a match may take some lines there)
+        let noted = if self.page.note.is_empty() || low { 0.0 } else { 34.0 * self.lines_of(&self.page.note, 27.0, (head_room - 130.0).min(700.0)) as f32 };
         let body_h = self.h - 2.0 * my - 120.0 - noted - below;
         let side = if map.is_none() { (self.w * 0.3).min(560.0) } else { (self.w * 0.32).clamp(420.0, 620.0) };
         let mut spare = body_h;
@@ -695,7 +698,11 @@ impl Build<'_> {
             body.insert(0, column(left).gap(8.0).width(Len::Units(side)).tall());
         }
         let body = row(body).align(Align::Stretch, Align::Start).gap(20.0).fill();
-        let mut kids = vec![self.top(top), body];
+        let mut head = self.top(top);
+        if let Some(name) = head.kids.first_mut() {
+            name.most_w = head_room;
+        }
+        let mut kids = vec![head, body];
         match (self.helper(if foot.is_empty() || beside < BESIDE { self.w } else { beside }), foot.is_empty()) {
             (h, true) => kids.extend(h),
             (Some(h), _) if beside >= BESIDE => kids.push(row(vec![h.wide(), in_a_row(foot)]).gap(20.0)),

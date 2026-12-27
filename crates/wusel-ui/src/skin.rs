@@ -708,6 +708,10 @@ pub fn noted(mut n: Node, e: &Entry) -> Node {
 /// The lines about a match in a place so many units wide: whatever is chosen, all arrows stand below each other.
 /// (Elsewhere a long list is not made wider by its longest word.)
 pub fn even_entries(all: &[Entry], w: f32) -> Vec<Node> {
+    // (in a narrow place every name needs its room)
+    if w < 760.0 {
+        return all.iter().map(entry).collect();
+    }
     let long = |e: &Entry| match &e.value {
         Value::Choice { names, .. } => names.iter().map(|n| n.trim_end().chars().count()).max().unwrap_or(0),
         _ => 0,
