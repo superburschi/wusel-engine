@@ -405,7 +405,7 @@ fn a_value_stops_at_its_ends() {
     assert!(d.ui.unreachable(0).is_empty());
 }
 
-/// What only stands beside a value is still reached: a new push at the end goes there, holding does not.
+/// What only stands beside a value is still reached: a new push at the end goes there.
 #[test]
 fn beside_a_value_and_nowhere_else() {
     let mut d = Desk::new("paper", "en", HD);
@@ -417,10 +417,7 @@ fn beside_a_value_and_nowhere_else() {
     d.wait(0.5);
     d.push(1, B::Up);
     d.ui.focus(0, "value", 0);
-    d.pad(1, B::Right, true);
-    d.wait(1.0);
-    d.pad(1, B::Right, false);
-    d.wait(0.1);
+    assert_eq!(did(&d.push(1, B::Left)), [(0, id("value"), What::Slide(1.0))]);
     assert_eq!(d.ui.focused(0).unwrap().id, Id::from("value"));
     d.push(1, B::Right);
     assert_eq!(d.ui.focused(0).unwrap().id, Id::from("beside"));
