@@ -243,10 +243,13 @@ fn gardeners_green_dark_land_and_farms_collapse() {
     // They go on where they are and so away from the walls. Now and then each of them is sent to
     // another cell there that is still dark, as a player would.
     let left = |g: &Game| -> Vec<Pos> { g.ground_around(farm).into_iter().filter(|&c| g.is_dark(c)).collect() };
+    // (its number soon belongs to somebody else)
+    let uid = g.entities.get(farm).unwrap().uid;
+    let stands = |g: &Game| g.entities.get(farm).is_some_and(|e| e.alive && e.uid == uid);
     let mut collapsed = false;
     for _ in 0..40 {
         run(&mut g, 100);
-        if !g.entities.get(farm).is_some_and(|e| e.alive) {
+        if !stands(&g) {
             collapsed = true;
             break;
         }
@@ -254,7 +257,7 @@ fn gardeners_green_dark_land_and_farms_collapse() {
         g.step(&orders);
     }
     assert!(near_dark(&g) < d0, "gardeners turned no land green");
-    assert!(collapsed, "the farm still stands, dark beside it: {:?}, gardeners: {:?}", left(&g), ids.iter().map(|&i| g.entities.get(i).map(|e| e.pos)).collect::<Vec<_>>());
+    assert!(collapsed, "the farm still stands, {} cells beside it, dark: {:?}, gardeners: {:?}", g.ground_around(farm).len(), left(&g), ids.iter().map(|&i| g.entities.get(i).map(|e| e.pos)).collect::<Vec<_>>());
     assert_eq!(g.farms_destroyed(1), 1);
     // the slave working there is free again: a Viking carrier
     assert_eq!(g.servants_freed(1), 1);
