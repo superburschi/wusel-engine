@@ -451,11 +451,20 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     let land = land(room);
     let side_w = if upright { room.w } else { room.w - wide - gap } - pad_x;
     let (mut small_ones, mut picks, mut under) = (Vec::new(), Vec::new(), Vec::new());
+    let mut with_others = None;
     for p in parts.0.drain(..) {
         match &p.body {
             Body::Pick(k) if p.slot == "difficulty" => picks.insert(0, (k, true)),
             Body::Pick(k) => picks.push((k, false)),
-            Body::Items(l) if p.slot == "more" => small_ones.extend(small(l)),
+            Body::Items(l) if p.slot == "more" => {
+                // (at the foot, at the other end than what begins: see the page)
+                for (i, n) in l.items.iter().zip(small(l)) {
+                    match i.id == id("together") {
+                        true => with_others = Some(n),
+                        false => small_ones.push(n),
+                    }
+                }
+            }
             Body::Items(l) => under.extend(small(l)),
             _ => under.push(aside(p, room, true)),
         }
@@ -482,7 +491,7 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
             let side = column(vec![words]).plate(Plate::Card).pad(rim.0, rim.1).wide().height(Len::Units(high));
             let mut out: Vec<Node> = heading(page, Vec::new()).into_iter().collect();
             out.push(row(vec![column(left).gap(14.0).width(Len::Units(wide)), side]).gap(gap).align(Align::Start, Align::Start).fill());
-            under.splice(0..0, small_ones);
+            under.splice(0..0, with_others.into_iter().chain(small_ones));
             out.extend(begins(act, under, room, 300.0));
             return Some(out);
         }
@@ -530,6 +539,7 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
         let side = side.wide().height(Len::Units(side_h));
         row(vec![land, side]).gap(gap).align(Align::Center, Align::Start).fill()
     });
+    under.splice(0..0, with_others);
     out.extend(begins(act, under, room, if upright { 200.0 } else { 300.0 }));
     Some(out)
 }

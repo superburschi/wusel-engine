@@ -264,9 +264,10 @@ fn what_is_shown_is_taken() {
     let mut d = desk(sample::full());
     d.show("maps");
     d.wait(0.5);
-    let ids = d.menu.shown().parts.iter().find_map(|p| if let (Body::Items(l), "list") = (&p.body, p.slot) { Some(l.items[1].id) } else { None });
+    let Some(Body::Items(l)) = d.menu.shown().part("list").cloned() else { panic!("no list") };
+    let others: Vec<_> = l.items.iter().enumerate().filter(|(n, _)| Some(*n) != l.chosen).map(|(_, i)| i.id).collect();
     let first = named(&d).1;
-    let (x, y) = d.ui.places().iter().find(|p| Some(p.0) == ids).expect("the second map").1.center();
+    let (x, y) = d.ui.places().iter().find(|p| others.contains(&p.0)).expect("another map").1.center();
     d.cursor(x, y);
     d.wait(0.3);
     assert_eq!(named(&d), (first.clone(), first), "only passed on the way");
@@ -2836,7 +2837,7 @@ fn a_map_that_fits_is_chosen_first() {
     let like = |o: &&wusel_catalog::MapEntry| o.game == m.game && o.players == 2 && !o.asks && !o.single_player && !o.own && o.needs.is_none();
     assert!(maps.iter().filter(like).all(|o| o.extent() >= m.extent()));
     assert!(at.is_some_and(|n| n > 0), "not the first of the alphabet");
-    assert!(d.at(first).is_some(), "and it can be seen");
+    assert!(d.ui.places().iter().any(|p| p.0 == first), "and it can be seen");
     // their own choice counts, whatever comes in meanwhile
     let other = maps.iter().find(|o| o.players == 4 && o.needs.is_none()).unwrap().clone();
     d.say(&format!("map:{}", other.path().unwrap().display()), What::Press);
