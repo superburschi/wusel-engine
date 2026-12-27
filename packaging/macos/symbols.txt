@@ -132,6 +132,7 @@
   _dispatch_semaphore_wait
   _dispatch_sync_f
   _dispatch_time
+  _dladdr
   _dlclose
   _dlerror
   _dlopen
