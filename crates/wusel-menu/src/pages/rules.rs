@@ -129,7 +129,7 @@ impl Menu {
     }
 
     /// The options everybody shares, as a preset has them.
-    pub(crate) fn rules_of(&self, preset: usize) -> Vec<(String, i32)> {
+    pub(crate) fn rules_of_preset(&self, preset: usize) -> Vec<(String, i32)> {
         self.world.presets.get(preset).map(|p| self.said_by(p).options).unwrap_or_default()
     }
 

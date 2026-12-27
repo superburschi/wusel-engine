@@ -469,7 +469,7 @@ impl Menu {
     /// Two hard Romans with the same plan, one of them at the place of whoever watches, with the rules, the goods and the
     /// peace the plan is measured with.
     fn arrange_showcase(&mut self) {
-        let rules = self.preset_at("ubo").map(|n| self.rules_of(n));
+        let rules = self.preset_at("ubo").map(|n| self.rules_of_preset(n));
         let me = self.world.machine;
         self.change(|s| {
             if let Some(all) = rules {

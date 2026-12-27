@@ -795,6 +795,32 @@ fn looking_changes_nothing() {
     assert_eq!(d.asked(|o| matches!(o, Out::Remember(_))), 0, "{:?}", d.client.done);
 }
 
+/// The button to watch a computer player: nothing to arrange, and what was arranged before is still there afterwards.
+#[test]
+fn a_computer_player_to_watch() {
+    let mut d = arranged();
+    let before = setup(&d).map;
+    for (front, only) in [(1, None), (0, None), (0, Some(GameId::S4))] {
+        d.menu.world.options.iter_mut().filter(|o| o.key == "front_page").for_each(|o| o.value = front);
+        d.menu.world.only = only;
+        d.menu.home(&mut d.ui);
+        d.wait(0.3);
+        assert!(d.at("showcase").is_some(), "first page {front}, menu of {only:?}");
+    }
+    d.say("showcase", What::Press);
+    d.wait(0.6);
+    let begun = d.client.done.iter().find_map(|o| if let Out::TestMatch(s) = o { Some(s.clone()) } else { None }).expect("it begins by itself");
+    let there: Vec<_> = begun.places.iter().filter_map(|p| p.computer.as_ref().map(|c| (c.ai.as_str(), c.level, p.tribe.map(|t| t.number)))).collect();
+    assert_eq!(there, [("plan-romans", 3, Some(0)); 2], "one of them where somebody sits");
+    assert_eq!(begun.places.iter().filter(|p| p.closed).count(), begun.places.len() - 2);
+    assert_eq!(begun.goods, 3);
+    assert!(begun.options.iter().any(|o| o.0 == "peace_time" && o.1 != 0), "{:?}", begun.options);
+    d.menu.home(&mut d.ui);
+    d.wait(0.3);
+    d.show("free");
+    assert_eq!(setup(&d).map, before);
+}
+
 /// For whoever looks for mistakes: computer players alone on a new random map, arranged first and then begun.
 /// What was arranged before is still there afterwards.
 #[test]
