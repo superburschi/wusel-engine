@@ -78,8 +78,8 @@ static S4_ROMANS_LEATHERWORKS: [Picture; 2] = [
 
 #[rustfmt::skip]
 static S4_ROMANS_TENT: [Picture; 2] = [
-    Picture::new(include_bytes!("../pictures/s4-romans/large/tent-house.png"), [188, 179], false),
-    Picture::new(include_bytes!("../pictures/s4-romans/large/tent-frame.png"), [145, 178], false),
+    Picture::new(include_bytes!("../pictures/s4-romans/large/tent-house.png"), [226, 179], false),
+    Picture::new(include_bytes!("../pictures/s4-romans/large/tent-frame.png"), [226, 179], false),
 ];
 
 #[rustfmt::skip]
@@ -156,8 +156,8 @@ static S4_VIKINGS_LEATHERWORKS: [Picture; 2] = [
 
 #[rustfmt::skip]
 static S4_VIKINGS_TENT: [Picture; 2] = [
-    Picture::new(include_bytes!("../pictures/s4-vikings/large/tent-house.png"), [185, 230], false),
-    Picture::new(include_bytes!("../pictures/s4-vikings/large/tent-frame.png"), [151, 230], false),
+    Picture::new(include_bytes!("../pictures/s4-vikings/large/tent-house.png"), [234, 230], false),
+    Picture::new(include_bytes!("../pictures/s4-vikings/large/tent-frame.png"), [234, 230], false),
 ];
 
 #[rustfmt::skip]
@@ -234,8 +234,8 @@ static S4_MAYANS_LEATHERWORKS: [Picture; 2] = [
 
 #[rustfmt::skip]
 static S4_MAYANS_TENT: [Picture; 2] = [
-    Picture::new(include_bytes!("../pictures/s4-mayans/large/tent-house.png"), [176, 179], false),
-    Picture::new(include_bytes!("../pictures/s4-mayans/large/tent-frame.png"), [136, 153], false),
+    Picture::new(include_bytes!("../pictures/s4-mayans/large/tent-house.png"), [227, 177], false),
+    Picture::new(include_bytes!("../pictures/s4-mayans/large/tent-frame.png"), [228, 153], false),
 ];
 
 #[rustfmt::skip]
@@ -312,8 +312,8 @@ static S4_TROJANS_LEATHERWORKS: [Picture; 2] = [
 
 #[rustfmt::skip]
 static S4_TROJANS_TENT: [Picture; 2] = [
-    Picture::new(include_bytes!("../pictures/s4-trojans/large/tent-house.png"), [178, 205], false),
-    Picture::new(include_bytes!("../pictures/s4-trojans/large/tent-frame.png"), [95, 149], false),
+    Picture::new(include_bytes!("../pictures/s4-trojans/large/tent-house.png"), [235, 204], false),
+    Picture::new(include_bytes!("../pictures/s4-trojans/large/tent-frame.png"), [235, 149], false),
 ];
 
 /// The house and the frame of a building, with their shadows.
