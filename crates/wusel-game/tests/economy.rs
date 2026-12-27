@@ -2102,6 +2102,10 @@ fn woodcutter_pauses_at_the_target() {
 /// off the fields.
 #[test]
 fn a_crowd_keeps_nobody_from_work() {
+    // (the names of the goods come from the game, too)
+    if install::find().is_none() {
+        return;
+    }
     for (name, good, ticks) in [("STONECUTTERHUT", gd("STONE"), 9_000), ("WOODCUTTERHUT", gd("LOG"), 9_000), ("GRAINFARM", gd("GRAIN"), 25_000)] {
         let made = |crowd: usize| {
             let mut g = game("Map/Campaign/roman01.map")?;
