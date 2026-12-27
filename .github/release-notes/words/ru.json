@@ -936,5 +936,7 @@
  "The statistics of a running match open in a window over it, like the help": "Статистика идущей партии открывается в окне поверх неё, как и справка",
  "The tabs of the help stay where they are when one is chosen": "Вкладки справки остаются на месте, когда выбирают одну из них",
  "Settlers IV: the sign for \"first\" goes away when the building is finished": "The Settlers IV: знак «сначала» исчезает, когда здание готово",
- "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV: под кнопками построек стоят названия из самой игры, на немецком и английском"
+ "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV: под кнопками построек стоят названия из самой игры, на немецком и английском",
+ "\"Which game?\" shows the emblems of all games together instead of one after the other": "«Какая игра?» показывает эмблемы всех игр сразу, а не одну за другой",
+ "At the first start the menu of your game opens in its own look at once": "При первом запуске меню вашей игры сразу открывается в собственном оформлении"
 }

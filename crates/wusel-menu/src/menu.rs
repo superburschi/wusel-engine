@@ -367,7 +367,7 @@ impl Menu {
             self.at.single = false;
             self.leave_test_match();
         }
-        self.at.awaits = None;
+        (self.at.awaits, self.at.dressing) = (None, None);
         for s in self.sheets.drain(..) {
             ui.close(s.id);
         }

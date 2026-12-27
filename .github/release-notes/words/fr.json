@@ -936,5 +936,7 @@
  "The statistics of a running match open in a window over it, like the help": "Les statistiques d’une partie en cours s’ouvrent dans une fenêtre par-dessus, comme l’aide",
  "The tabs of the help stay where they are when one is chosen": "Les onglets de l’aide restent en place quand on en choisit un",
  "Settlers IV: the sign for \"first\" goes away when the building is finished": "The Settlers IV : le signe « en premier » disparaît quand le bâtiment est terminé",
- "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV : les noms sous les boutons de construction sont ceux du jeu, en allemand et en anglais"
+ "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV : les noms sous les boutons de construction sont ceux du jeu, en allemand et en anglais",
+ "\"Which game?\" shows the emblems of all games together instead of one after the other": "« Quel jeu ? » montre les emblèmes de tous les jeux en même temps, et non l’un après l’autre",
+ "At the first start the menu of your game opens in its own look at once": "Au premier démarrage, le menu de ton jeu s’ouvre tout de suite avec sa propre apparence"
 }

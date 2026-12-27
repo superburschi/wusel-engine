@@ -78,6 +78,8 @@ pub struct Pages {
     pub by_itself: bool,
     /// The menu of this game opens as soon as the pictures of its grounds are there.
     pub awaits: Option<GameId>,
+    /// The first menu opens as soon as its look is there.
+    pub dressing: Option<games::Dressing>,
     /// The start page of an original game shows what one can play alone.
     pub single: bool,
     pub campaigns: List,
