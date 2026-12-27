@@ -779,6 +779,7 @@
  "If you have a file whose name begins with “wusel-engine-wz-” and start it without Warpzone's launcher, load the normal download for your system once: the old one does not update itself. The new one finds your savegames, settings, replays and achievements by itself.": "如果你的文件名以“wusel-engine-wz-”开头，并且不通过 Warpzone 的启动器运行，请下载一次适合你系统的普通版本：旧版不会自动更新。新版会自己找到你的存档、设置、录像和成就。",
  "The Settlers IV: a captured tower or castle of a tribe of The Settlers III keeps the look its builder gave it, instead of turning into a building of the Maya or another tribe of IV": "工人物语4：占领《工人物语3》民族的塔楼或城堡后，它们会保留建造者的外观，不再变成玛雅或4代其他民族的建筑",
  "The Settlers IV: the brewery, rice farm, distillery and laboratory of the tribes of The Settlers III have their own pictures, instead of those of a Viking, Trojan or Mayan building, also while you choose the place": "工人物语4：《工人物语3》各民族的酿酒厂、稻田农场、蒸馏厂和实验室使用自己的图像，不再显示为维京、特洛伊或玛雅的建筑，选择建造位置时也一样",
+ "Polish is the seventh language: the menus, the settings, the help, the map editor, the map generator and the editor for computer players speak it. Whoever has a Polish system gets it by itself.": "波兰语成为第七种语言：菜单、设置、帮助、地图编辑器、地图生成器和电脑玩家编辑器都已支持。系统为波兰语时会自动启用。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

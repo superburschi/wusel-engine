@@ -690,6 +690,7 @@ fn catalog_language() -> wusel_catalog::Language {
         "es" => L::Spanish,
         "ru" => L::Russian,
         "zh-Hans" => L::Chinese,
+        "pl" => L::Polish,
         _ => L::English,
     }
 }

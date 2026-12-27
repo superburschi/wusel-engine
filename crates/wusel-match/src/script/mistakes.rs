@@ -8,7 +8,7 @@
 use std::sync::LazyLock;
 
 /// The languages of the blocks in `mistakes.txt`, after English.
-const LANGUAGES: [&str; 5] = ["de", "es", "fr", "ru", "zh-Hans"];
+const LANGUAGES: [&str; 6] = ["de", "es", "fr", "ru", "zh-Hans", "pl"];
 
 /// `{}` is what differs, `{2}` the second of them.
 struct Mistake {
@@ -28,37 +28,43 @@ static ALL: LazyLock<Vec<Mistake>> = LazyLock::new(|| {
 });
 
 /// Things that a script has where something else is wanted.
-const THINGS: [(&str, [&str; 5]); 23] = [
-    ("nil", ["nichts (nil)", "nada (nil)", "rien (nil)", "ничего (nil)", "空 (nil)"]),
-    ("boolean", ["ja oder nein", "sí o no", "oui ou non", "да или нет", "真或假"]),
-    ("number", ["Zahl", "número", "nombre", "число", "数字"]),
-    ("string", ["Text", "texto", "texte", "текст", "文字"]),
-    ("table", ["Tabelle", "tabla", "table", "таблица", "表"]),
-    ("function", ["Funktion", "función", "fonction", "функция", "函数"]),
-    ("thread", ["Koroutine", "corrutina", "coroutine", "сопрограмма", "协程"]),
-    ("userdata", ["Ding", "cosa", "chose", "вещь", "东西"]),
-    ("thing", ["Ding", "cosa", "chose", "вещь", "东西"]),
-    ("script", ["Skript", "guion", "script", "сценарий", "脚本"]),
-    ("match", ["Partie", "partida", "partie", "партия", "对局"]),
-    ("player", ["Spieler", "jugador", "joueur", "игрок", "玩家"]),
-    ("team", ["Team", "equipo", "équipe", "команда", "队伍"]),
-    ("list", ["Liste", "lista", "liste", "список", "列表"]),
-    ("place", ["Ort", "lugar", "lieu", "место", "地点"]),
-    ("area", ["Gebiet", "zona", "zone", "область", "区域"]),
-    ("building", ["Gebäude", "edificio", "bâtiment", "здание", "建筑"]),
-    ("unit", ["Einheit", "unidad", "unité", "юнит", "单位"]),
-    ("clock", ["Uhr", "reloj", "horloge", "часы", "时钟"]),
-    ("goal", ["Ziel", "objetivo", "objectif", "цель", "目标"]),
-    ("score", ["Punktestand", "marcador", "score", "счёт", "计分"]),
-    ("handler", ["Ereignis", "suceso", "évènement", "событие", "事件"]),
-    ("end of the file", ["Ende des Textes", "fin del texto", "fin du texte", "конец текста", "文本结尾"]),
+const THINGS: [(&str, [&str; 6]); 23] = [
+    ("nil", ["nichts (nil)", "nada (nil)", "rien (nil)", "ничего (nil)", "空 (nil)", "nic (nil)"]),
+    ("boolean", ["ja oder nein", "sí o no", "oui ou non", "да или нет", "真或假", "tak lub nie"]),
+    ("number", ["Zahl", "número", "nombre", "число", "数字", "liczba"]),
+    ("string", ["Text", "texto", "texte", "текст", "文字", "tekst"]),
+    ("table", ["Tabelle", "tabla", "table", "таблица", "表", "tabela"]),
+    ("function", ["Funktion", "función", "fonction", "функция", "函数", "funkcja"]),
+    ("thread", ["Koroutine", "corrutina", "coroutine", "сопрограмма", "协程", "współprogram"]),
+    ("userdata", ["Ding", "cosa", "chose", "вещь", "东西", "rzecz"]),
+    ("thing", ["Ding", "cosa", "chose", "вещь", "东西", "rzecz"]),
+    ("script", ["Skript", "guion", "script", "сценарий", "脚本", "skrypt"]),
+    ("match", ["Partie", "partida", "partie", "партия", "对局", "rozgrywka"]),
+    ("player", ["Spieler", "jugador", "joueur", "игрок", "玩家", "gracz"]),
+    ("team", ["Team", "equipo", "équipe", "команда", "队伍", "drużyna"]),
+    ("list", ["Liste", "lista", "liste", "список", "列表", "lista"]),
+    ("place", ["Ort", "lugar", "lieu", "место", "地点", "miejsce"]),
+    ("area", ["Gebiet", "zona", "zone", "область", "区域", "obszar"]),
+    ("building", ["Gebäude", "edificio", "bâtiment", "здание", "建筑", "budynek"]),
+    ("unit", ["Einheit", "unidad", "unité", "юнит", "单位", "jednostka"]),
+    ("clock", ["Uhr", "reloj", "horloge", "часы", "时钟", "zegar"]),
+    ("goal", ["Ziel", "objetivo", "objectif", "цель", "目标", "cel"]),
+    ("score", ["Punktestand", "marcador", "score", "счёт", "计分", "punktacja"]),
+    ("handler", ["Ereignis", "suceso", "évènement", "событие", "事件", "zdarzenie"]),
+    ("end of the file", ["Ende des Textes", "fin del texto", "fin du texte", "конец текста", "文本结尾", "koniec tekstu"]),
 ];
 /// Words before a gap in which such a thing stands, and no name out of the script.
 const BEFORE: [&str; 8] = ["a ", "not ", "got ", "is ", "be ", "with ", "of ", "("];
 
-const MEANT: [&str; 5] =
-    [". Meintest du \"{}\"?", ". ¿Querías decir \"{}\"?", ". Voulais-tu dire \"{}\" ?", ". Имелось в виду \"{}\"?", "。你是指 \"{}\" 吗？"];
-const LINE: [&str; 5] = ["Zeile {}: ", "línea {}: ", "ligne {} : ", "строка {}: ", "第 {} 行："];
+const MEANT: [&str; 6] = [
+    ". Meintest du \"{}\"?",
+    ". ¿Querías decir \"{}\"?",
+    ". Voulais-tu dire \"{}\" ?",
+    ". Имелось в виду \"{}\"?",
+    "。你是指 \"{}\" 吗？",
+    ". Czy chodziło o \"{}\"?",
+];
+const LINE: [&str; 6] = ["Zeile {}: ", "línea {}: ", "ligne {} : ", "строка {}: ", "第 {} 行：", "wiersz {}: "];
 
 fn thing(word: &str, n: usize) -> Option<&'static str> {
     let word = word.strip_prefix("a ").unwrap_or(word);
@@ -70,7 +76,9 @@ impl Mistake {
     fn gaps<'a>(&self, text: &'a str) -> Option<Vec<&'a str>> {
         let (first, rest) = self.english.split_first()?;
         let mut left = text.strip_prefix(first)?;
-        let Some((last, middle)) = rest.split_last() else { return left.is_empty().then(Vec::new) };
+        let Some((last, middle)) = rest.split_last() else {
+            return left.is_empty().then(Vec::new);
+        };
         let mut gaps = Vec::new();
         for part in middle {
             let (gap, after) = left.split_once(part)?;
@@ -111,7 +119,9 @@ fn line(text: &str) -> Option<(&str, &str)> {
 
 /// A mistake for a reader of this language; as it is, if there is no other way to say it.
 pub fn said(text: &str, language: &str) -> String {
-    let Some(n) = LANGUAGES.iter().position(|l| *l == language) else { return text.into() };
+    let Some(n) = LANGUAGES.iter().position(|l| *l == language) else {
+        return text.into();
+    };
     if let Some((number, rest)) = line(text) {
         return filled(LINE[n], &[number]) + &said(rest, language);
     }
@@ -124,7 +134,9 @@ pub fn said(text: &str, language: &str) -> String {
         Some((what, meant)) => (what, filled(MEANT[n], &[meant])),
         None => (text, String::new()),
     };
-    let Some((m, gaps)) = ALL.iter().find_map(|m| Some((m, m.gaps(what)?))) else { return text.into() };
+    let Some((m, gaps)) = ALL.iter().find_map(|m| Some((m, m.gaps(what)?))) else {
+        return text.into();
+    };
     let is_thing = |before: &str| before.is_empty() || BEFORE.iter().any(|b| before.ends_with(b));
     let gaps: Vec<&str> = (m.english.iter().zip(gaps)).map(|(b, g)| thing(g, n).filter(|_| is_thing(b)).unwrap_or(g)).collect();
     m.others.get(n).map_or_else(|| text.into(), |form| filled(form, &gaps) + &meant)
@@ -161,7 +173,9 @@ mod tests {
             for begin in begins {
                 for (at, _) in source.match_indices(begin) {
                     let rest = source[at + begin.len()..].trim_start();
-                    let Some(rest) = rest.strip_prefix("format!(").unwrap_or(rest).strip_prefix('"') else { continue };
+                    let Some(rest) = rest.strip_prefix("format!(").unwrap_or(rest).strip_prefix('"') else {
+                        continue;
+                    };
                     let mut end = 0;
                     while rest.as_bytes()[end] != b'"' {
                         end += if rest.as_bytes()[end] == b'\\' { 2 } else { 1 };

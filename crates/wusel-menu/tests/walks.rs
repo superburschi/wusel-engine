@@ -2874,7 +2874,7 @@ fn the_heads_of_the_maps_sort_them() {
 /// All five tribes stand side by side on a screen held upright too: the names go above the values.
 #[test]
 fn five_tribes_are_compared_on_a_screen_held_upright() {
-    for language in ["en", "de", "fr", "es", "ru", "zh-Hans"] {
+    for language in ["en", "de", "fr", "es", "ru", "zh-Hans", "pl"] {
         for screen in [Screen::new(1080.0, 2400.0).touched(15.7), Screen::new(1600.0, 2560.0).touched(10.4)] {
             let mut d = Desk::new("paper", language, screen, sample::many());
             d.show("compare");
@@ -6412,7 +6412,7 @@ fn guests_see_how_often() {
 
 #[test]
 fn each_way_to_cheat_has_a_name() {
-    for lang in ["en", "de", "fr", "es", "ru", "zh-Hans"] {
+    for lang in ["en", "de", "fr", "es", "ru", "zh-Hans", "pl"] {
         let file = format!("{}/i18n/{lang}.ftl", env!("CARGO_MANIFEST_DIR"));
         let texts = std::fs::read_to_string(file).unwrap();
         for c in Cheat::ALL {
