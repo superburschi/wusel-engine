@@ -791,6 +791,8 @@
  "Settlers IV: computer players put the strongest of the soldiers who wait at home into their castles and large towers, and no longer one man alone": "Los Colonos IV: los jugadores del ordenador ponen en sus castillos y torres grandes a los más fuertes de los soldados que esperan en casa, y ya no a un solo hombre",
  "Settlers IV: the sails of mills turn evenly and come to rest gently, no longer in jerks (setting \"Mills turn evenly\", on in Modern)": "The Settlers IV: las aspas de los molinos giran con regularidad y se detienen con suavidad, ya sin tirones (ajuste «Los molinos giran con regularidad», activado en «Moderno»)",
  "Settings: the switch “Widelands” brings this free game into the menus, it is an add-on now. Whoever has played it finds it switched on.": "Ajustes: el interruptor «Widelands» trae este juego libre a los menús; ahora es un añadido. Quien ya lo ha jugado lo encuentra activado.",
+ "The HD patch sets itself up: after “Load in the browser” the game waits for the file in your downloads folder and unpacks it by itself": "El parche HD se instala por sí solo: tras «Descargar en el navegador» el juego espera el archivo en tu carpeta de descargas y lo descomprime",
+ "If a file you add needs more room than is free, the game says how much, before it unpacks anything": "Si un archivo que añades necesita más espacio del que hay libre, el juego dice cuánto antes de descomprimir nada",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Pequeñas correcciones y mejoras dentro del motor; esta vez no hay nada nuevo que ver.",
  "Small fixes and improvements.": "Pequeñas correcciones y mejoras.",
  "0.4.357": [

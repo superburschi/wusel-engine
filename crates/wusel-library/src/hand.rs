@@ -312,7 +312,7 @@ impl Hand<'_> {
                         ..n
                     }));
                 }
-                Err(e @ (Error::Stopped | Error::DiskFull | Error::Disk(_))) => return Err(e),
+                Err(e @ (Error::Stopped | Error::DiskFull | Error::NoRoom { .. } | Error::Disk(_))) => return Err(e),
                 Err(e) => {
                     log::info!("{}: {e}", f.was);
                     fs::remove_dir_all(&to)?;
@@ -440,7 +440,7 @@ impl Hand<'_> {
     }
 }
 
-const ARCHIVES: [&str; 2] = ["zip", "7z"];
+pub(crate) const ARCHIVES: [&str; 2] = ["zip", "7z"];
 /// The folders of the HD graphics that are read: their pictures, films, pointers and settings.
 pub const HD_PARTS: [&str; 5] = ["paks", "paks-lite", "movies", "cursor", "settings"];
 
@@ -455,6 +455,13 @@ fn belongs(source: Option<&Known>, path: &str, archives: bool) -> bool {
 fn is_picture(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     recognise::is_ground(&name) || recognise::is_s3_graphics(&name)
+}
+
+/// How much room these files of an archive take, as far as they are unpacked.
+pub(crate) fn needed(list: &[unpack::Listed], seen: &Seen) -> u64 {
+    let first = list.iter().find(|f| is_picture(&f.name)).map_or("", |f| store::before(&f.name));
+    let whole = matches!(seen.what, What::Maps | What::Archives | What::AddOn);
+    list.iter().filter(|f| whole || wanted(seen, first, &f.name).is_some()).map(|f| f.bytes).fold(0, u64::saturating_add)
 }
 
 /// Where a file of a game or of graphics goes. `first`: the folder with the

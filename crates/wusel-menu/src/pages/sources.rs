@@ -136,6 +136,7 @@ impl Menu {
                 progress = s.busy;
                 (self.t("handing"), Sign::Down)
             }
+            _ if s.waits.is_some() => (self.t(if s.waits == Some(Waits::ForFile) { "waits-short" } else { "no-room-short" }), Sign::Down),
             _ if s.here.is_empty() => (self.t("source-away"), if s.press { Sign::Down } else { Sign::Globe }),
             _ if s.here.iter().all(|h| h.gone) => (self.t("source-gone"), Sign::Cross),
             _ if !s.on => (self.t("source-off"), Sign::Lock),
@@ -250,8 +251,16 @@ impl Menu {
             here.push(self.tw("source-newer", &[("n", &s.newer.to_string())]));
         }
         parts.push(here.join("\n"));
+        match s.waits.filter(|_| s.busy.is_none()) {
+            Some(Waits::ForFile) => parts.push(format!("{}\n{}", self.t("waits"), self.t("waits-text"))),
+            Some(Waits::ForRoom { needs, free }) => {
+                let (needs, free) = (self.gigabytes_up(needs), self.gigabytes(free));
+                parts.push(format!("{}\n{}", self.t("no-room"), self.tw("no-room-text", &[("needs", &needs), ("free", &free)])));
+            }
+            None => {}
+        }
         parts.push(s.about.clone());
-        if s.here.is_empty() && !s.steps.is_empty() {
+        if s.here.is_empty() && s.waits.is_none() && s.busy.is_none() && !s.steps.is_empty() {
             let number = |(n, t): (usize, &String)| if s.steps.len() > 1 { format!("{}. {t}", n + 1) } else { t.clone() };
             let steps: Vec<String> = s.steps.iter().enumerate().map(number).collect();
             parts.push(format!("{}\n{}", self.t("source-how"), steps.join("\n")));
@@ -365,11 +374,19 @@ impl Menu {
     /// The same with a button that leads straight to the file; the page is the
     /// second way then.
     fn browser_and_back(&self, s: &Source, bytes: u64) -> Vec<Item> {
+        if s.waits.is_some() {
+            let label = self.tw("in-browser", &[("size", &self.gigabytes(bytes))]);
+            let mut all = vec![self.main("file", "waits-file", Some(Sign::Search))];
+            all.push(Item { rank: Rank::Small, sign: Some(Sign::Down), help: self.t("in-browser-waits").into(), ..Item::new(self.id("browser"), &label) });
+            all.extend(s.page.as_ref().map(|_| self.small("page", "open-page", Some(Sign::Globe))));
+            all.push(self.small("stop-waiting", "stop-waiting", Some(Sign::Cross)));
+            return all;
+        }
         let there = self.at.sources.visited == s.id;
         let button = |main: bool, name, key, sign| if main { self.main(name, key, Some(sign)) } else { self.small(name, key, Some(sign)) };
         let label = self.tw("in-browser", &[("size", &self.gigabytes(bytes))]);
         let (key, rank) = if there { (None, Rank::Small) } else { (Some(Action::Extra), Rank::Main) };
-        let load = Item { key, rank, sign: Some(Sign::Down), help: self.t("in-browser-help").into(), ..Item::new(self.id("browser"), &label) };
+        let load = Item { key, rank, sign: Some(Sign::Down), help: self.t(if self.can_look() { "in-browser-waits" } else { "in-browser-help" }).into(), ..Item::new(self.id("browser"), &label) };
         let (name, key, sign) = self.hand_way();
         let mut two = [load, button(there, name, key, sign)];
         if there {
@@ -382,6 +399,11 @@ impl Menu {
     /// The size of a large download, in the thousands that browsers count in.
     fn gigabytes(&self, bytes: u64) -> String {
         self.decimal(&format!("{:.1}", bytes as f64 / 1e9))
+    }
+
+    /// (so much has to be there: never less than it says)
+    fn gigabytes_up(&self, bytes: u64) -> String {
+        self.gigabytes(bytes.div_ceil(100_000_000) * 100_000_000)
     }
 
     /// The shorter way to hand over a file: name, words, sign of the button.
@@ -652,6 +674,10 @@ impl Menu {
             "browser" => {
                 self.at.sources.visited = s.id.clone();
                 self.out(Out::Browser(s.id.clone()));
+            }
+            "stop-waiting" => {
+                self.at.sources.visited.clear();
+                self.out(Out::StopWaiting(s.id.clone()));
             }
             "load" | "list" => {
                 self.at.library.group.clear();

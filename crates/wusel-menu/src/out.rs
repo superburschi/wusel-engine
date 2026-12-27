@@ -230,6 +230,8 @@ pub enum Out {
     /// it is.
     HandOver { files: Vec<PathBuf>, source: Option<String>, copy: bool },
     StopHanding,
+    /// Do not look for the file of this source any more (`Source::waits`).
+    StopWaiting(String),
     /// Look once through the player's downloads: `World::downloads`.
     LookInDownloads,
     /// Show what is there of this source in the game, or nothing of it.

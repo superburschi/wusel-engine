@@ -53,6 +53,7 @@ pub(crate) mod saving;
 pub mod sources;
 pub mod window;
 mod tidying;
+mod waiting;
 mod wrapping;
 
 use crate::gpu::Gpu;
@@ -286,6 +287,12 @@ pub struct Home {
     looking: Option<sources::Looking>,
     asking: Option<sources::Asking>,
     taken: sources::Taken,
+    /// A file that the player's browser loads.
+    awaited: Option<waiting::Awaited>,
+    /// Files that were no good.
+    tried: Vec<std::path::PathBuf>,
+    /// What was waited for the last time is known.
+    recalled: bool,
     /// Everything is being copied beside the program.
     moving: Option<beside::Moving>,
     /// Where it was before, once somebody has been asked about it.
@@ -728,6 +735,9 @@ impl Home {
             looking: None,
             asking: None,
             taken: Default::default(),
+            awaited: None,
+            tried: Vec::new(),
+            recalled: false,
             moving: None,
             working: None,
             installed: None,

@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW, KF_FLAG_CREATE, SHGetKnownFolderPath, ShellLink};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Downloads, FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW, KF_FLAG_CREATE, SHGetKnownFolderPath, ShellLink};
 use windows::core::{GUID, HSTRING, Interface};
 use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
@@ -22,6 +22,11 @@ const PAGE: &str = "https://github.com/wusel-engine/wusel-engine";
 pub fn usual_folder() -> PathBuf {
     let local = known(&FOLDERID_LocalAppData).or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from));
     local.unwrap_or_default().join("Programs").join(FOLDER)
+}
+
+/// Where browsers put what they load, also when somebody has moved it.
+pub fn downloads() -> Option<PathBuf> {
+    known(&FOLDERID_Downloads)
 }
 
 /// (people move their desktop to another disk, or into a cloud's folder)

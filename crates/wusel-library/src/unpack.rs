@@ -257,8 +257,8 @@ impl Writing<'_> {
     /// So much will be written. What does not fit is not begun: a disk that is
     /// full is a trouble for everything else on the computer.
     fn begin(&mut self, claimed: u64) -> Result<()> {
-        if wusel_files::carry::room(self.to).is_some_and(|room| room < claimed) {
-            return Err(Error::DiskFull);
+        if let Some(free) = wusel_files::carry::room(self.to).filter(|free| *free < claimed) {
+            return Err(Error::NoRoom { needs: claimed, free });
         }
         self.claimed = claimed;
         Ok(())
@@ -530,7 +530,7 @@ mod tests {
         let folder = std::env::temp_dir();
         let mut write = Writing { to: &folder, limits: Limits::LARGE, most: u64::MAX, claimed: 0, sum: 0, part: Vec::new(), out: Vec::new() };
         assert!(write.begin(1).is_ok());
-        assert!(matches!(write.begin(u64::MAX), Err(Error::DiskFull)));
+        assert!(matches!(write.begin(u64::MAX), Err(Error::NoRoom { needs: u64::MAX, .. })));
         assert_eq!(write.claimed, 1);
     }
 }

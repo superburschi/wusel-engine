@@ -791,6 +791,8 @@
  "Settlers IV: computer players put the strongest of the soldiers who wait at home into their castles and large towers, and no longer one man alone": "Поселенцы IV: компьютерные игроки ставят в свои замки и большие башни самых сильных из солдат, которые ждут дома, а не одного-единственного",
  "Settlers IV: the sails of mills turn evenly and come to rest gently, no longer in jerks (setting \"Mills turn evenly\", on in Modern)": "The Settlers IV: крылья мельниц вращаются равномерно и плавно останавливаются, без рывков (настройка «Мельницы вращаются равномерно», включена в наборе «Современный»)",
  "Settings: the switch “Widelands” brings this free game into the menus, it is an add-on now. Whoever has played it finds it switched on.": "Настройки: переключатель «Widelands» добавляет эту свободную игру в меню, теперь это дополнение. У тех, кто уже играл, он включён.",
+ "The HD patch sets itself up: after “Load in the browser” the game waits for the file in your downloads folder and unpacks it by itself": "HD-патч устанавливается сам: после «Загрузить в браузере» игра ждёт файл в папке загрузок и сама его распаковывает",
+ "If a file you add needs more room than is free, the game says how much, before it unpacks anything": "Если добавленному файлу нужно больше места, чем свободно, игра скажет сколько, прежде чем что-либо распаковывать",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Небольшие исправления и улучшения внутри движка, в этот раз ничего нового не видно.",
  "Small fixes and improvements.": "Небольшие исправления и улучшения.",
  "0.4.357": [
