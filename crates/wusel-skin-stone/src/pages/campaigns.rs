@@ -202,6 +202,7 @@ impl Build<'_> {
             kids.push(sign(Sign::Check, h * 0.4).anchor(0.94, 0.02));
         }
         kids.push(label(&i.badge).role(role).centered().width(Len::Units(size * 0.7)).anchor(0.5, 0.5));
+        kids.extend(i.mark.map(|s| besides(i.id, s).anchor(0.06, 0.06)));
         let mut n = press(i.id, stack(kids).fill()).plate(Plate::Button).chosen(chosen);
         n.pad = Sides::of(-20.0, -8.0);
         (n.first, n.hold) = (i.first, i.hold);

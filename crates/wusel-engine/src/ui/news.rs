@@ -561,7 +561,7 @@ impl Ui {
 
     /// How many messages wait for somebody.
     pub(super) fn waiting(&self) -> usize {
-        self.script.messages.iter().filter(|m| !m.hidden && !m.done).count()
+        self.script.messages.iter().filter(|m| !m.hidden && !m.done && !m.passing).count()
     }
 
     /// The box gets this size, now and in the next match.
@@ -987,6 +987,20 @@ mod tests {
         assert_eq!(hear(false, "good luck"), (3, 2, true));
         assert_eq!(hear(true, "you, too"), (4, 4, true), "nobody has to be told what they have said");
         assert_eq!(hear(false, "thanks"), (5, 4, true));
+    }
+
+    /// What was only told is there to be read, but the number beside the sign does not count it.
+    #[test]
+    fn a_saved_match_waits_for_nobody() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
+        ui.push_done("saved".into());
+        ui.push_state("the look has changed".into());
+        assert_eq!((ui.script.messages.len(), ui.waiting()), (2, 0));
+        ui.push_forced("not saved".into());
+        ui.push_message("somebody is gone".into(), None, false);
+        assert_eq!((ui.script.messages.len(), ui.waiting()), (4, 2));
     }
 
     #[test]

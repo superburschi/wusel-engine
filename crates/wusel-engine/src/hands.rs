@@ -239,7 +239,9 @@ pub(crate) fn ring(r: &mut Running, down: bool, opens: bool) -> bool {
 fn begin(r: &mut Running, el: &ActiveEventLoop, input: Input, start: Start, fixed: bool) {
     let from = r.cursor;
     let at_once = if start.drag { Vec::new() } else { start.other.clone() };
-    if start.drag {
+    // (a finger pulls the window of a lesson along, not the land under it)
+    let pulls = start.drag && r.scene.as_mut().is_some_and(|sc| sc.ui.lesson_grab(from.0 as f32, from.1 as f32));
+    if start.drag && !pulls {
         r.drag = Some(from);
     }
     if start.order {
@@ -295,6 +297,9 @@ fn end(r: &mut Running, el: &ActiveEventLoop, b: Begun, fixed: Option<Mods>) {
     let near = stood && (r.cursor.0 - b.from.0).abs() + (r.cursor.1 - b.from.1).abs() < SLOP;
     if b.start.drag {
         r.drag = None;
+        if let Some(sc) = r.scene.as_mut() {
+            sc.ui.lesson_let_go();
+        }
     }
     if b.start.draw && let Some(sc) = r.scene.as_mut() {
         sc.draw_key(false);

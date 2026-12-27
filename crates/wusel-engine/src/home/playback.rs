@@ -52,6 +52,10 @@ pub trait Timeline {
     fn has_handle(&self) -> bool {
         false
     }
+    /// Something else on the screen opens it: closed there is nothing of it, not even for fingers.
+    fn has_strip(&self) -> bool {
+        false
+    }
     /// It does not go away by itself now.
     fn stays(&self) -> bool;
     /// The match stands still.
@@ -266,6 +270,8 @@ pub struct Playback {
     clock: f64,
     /// Where the bar is.
     panels: Vec<Rect>,
+    /// So far down it reached when it was there last.
+    low: f32,
     pointer: (f32, f32),
     /// The mouse button went down there; it goes up there, too.
     pressed: bool,
@@ -438,6 +444,7 @@ impl Playback {
             paint: Renderer::new(&gpu.device, format),
             clock: 0.0,
             panels: Vec::new(),
+            low: 0.0,
             pointer: (-1.0, -1.0),
             pressed: false,
             fingers: Vec::new(),
@@ -475,6 +482,20 @@ impl Playback {
         [most(Rect::right), most(Rect::bottom)]
     }
 
+    /// So far down, in pixels, it reaches in the middle of the upper edge. While it hides because
+    /// nobody needs it, its place is kept: what stands below does not run away from the pointer.
+    pub fn lower(&self) -> f32 {
+        let middle = self.size.0 as f32 / 2.0;
+        let now = self.panels.iter().filter(|p| p.x <= middle && p.right() >= middle).map(Rect::bottom).fold(0.0, f32::max);
+        if now > 0.0 { now } else { self.low }
+    }
+
+    /// Where the panel at its side begins, if it is there.
+    pub fn side(&self) -> Option<f32> {
+        let middle = self.size.0 as f32 / 2.0;
+        self.panels.iter().map(|p| p.x).filter(|x| *x > middle).reduce(f32::min)
+    }
+
     /// For fingers it is always there, open or as a handle, and has the time on it: no other clock has
     /// to tell it. (With a mouse it comes and goes.)
     pub fn tells_time(&self) -> bool {
@@ -497,6 +518,7 @@ impl Playback {
     fn hide(&mut self) {
         (self.shown, self.focus, self.goal, self.pressed) = (None, None, None, false);
         self.panels.clear();
+        self.low = 0.0;
         self.fingers.clear();
     }
 
@@ -674,7 +696,7 @@ impl Playback {
         self.clock += f64::from(dt);
         self.size = size;
         // (fingers have no key for it, and some games no button to pause either)
-        if !v.is_open() && !v.has_handle() && !self.ui.screen().touch {
+        if !v.is_open() && (v.has_strip() || !v.has_handle() && !self.ui.screen().touch) {
             return self.hide();
         }
         if screen(size) != self.ui.screen() {
@@ -715,6 +737,7 @@ impl Playback {
             }
         }
         self.panels = self.ui.panels();
+        self.low = self.lower();
     }
 
     /// What a button does, with the key that does the same.

@@ -35,6 +35,7 @@ mod pictures;
 mod places;
 mod platform;
 pub mod playback;
+pub mod strip;
 mod hit;
 mod hotkeys;
 mod release;
@@ -198,6 +199,8 @@ pub struct Home {
     fresh: std::collections::VecDeque<(Pic, Image)>,
     /// Until its first picture is on the screen.
     opened: Option<std::time::Instant>,
+    /// To be shown now, before what begins goes on.
+    film: Option<Vec<PathBuf>>,
     /// Its music and clicks.
     noise: Option<Noise>,
     maps: MapList,
@@ -235,6 +238,8 @@ pub struct Home {
     starting: Option<(u8, Box<Setup>)>,
     /// As one in which somebody tries things.
     simulating: bool,
+    /// And in which computer players play alone.
+    testing: bool,
     /// First everybody chooses where he begins; that land being made, and that
     /// the match in `starting` is through with it.
     choosing: Option<Box<choosing::Choosing>>,
@@ -271,6 +276,7 @@ pub struct Home {
     /// The games are searched for again.
     searching: Option<folders::Search>,
     looking: Option<sources::Looking>,
+    asking: Option<sources::Asking>,
     taken: sources::Taken,
     /// Everything is being copied beside the program.
     moving: Option<beside::Moving>,
@@ -505,6 +511,7 @@ impl Home {
             topics: gather::together(wusel_options::TOPICS),
             update: gather::update(),
             update_came: crate::updater::is_told(),
+            news_opens: newest::news_open(),
             home: settings::get().original.and_then(|t| gather::game_of(&t)),
             keeping: beside::keeping(false),
             trying: crate::setup::is_trying(),
@@ -598,6 +605,7 @@ impl Home {
             changing: None,
             fresh: Default::default(),
             opened: Some(std::time::Instant::now()),
+            film: None,
             noise: None,
             maps: if ready.small { MapList::none() } else { MapList::start(maps_to_read()) },
             rooms: Rooms::default(),
@@ -622,6 +630,7 @@ impl Home {
             kitchen: Default::default(),
             starting: None,
             simulating: false,
+            testing: false,
             arena: Default::default(),
             choosing: None,
             preparing: None,
@@ -645,6 +654,7 @@ impl Home {
             asked: folders::left_open(),
             searching: None,
             looking: None,
+            asking: None,
             taken: Default::default(),
             moving: None,
             working: None,
@@ -707,7 +717,7 @@ impl Home {
     }
 
     /// Another look may be that of another game.
-    fn sound_like_the_look(&mut self) {
+    pub(super) fn sound_like_the_look(&mut self) {
         if self.awake && !self.noise.as_ref().is_some_and(|n| n.fits(self.look.which)) {
             // (the old one ends first: there is one device)
             self.noise = None;
@@ -909,6 +919,12 @@ impl Home {
             Some(desk) => desk.window_event(event),
             None => self.input.devices.window_event(event),
         }
+    }
+
+    /// The same while a film is shown, which takes everything for itself: whether this ends it.
+    pub fn is_pressed(&mut self, event: &WindowEvent) -> bool {
+        self.input.devices.window_event(event);
+        self.input.devices.poll().iter().any(|e| crate::video::ends_it(&e.kind))
     }
 
     pub fn device_event(&mut self, id: DeviceId, event: &DeviceEvent) {
@@ -1436,8 +1452,13 @@ impl Home {
         if std::mem::take(&mut self.simulating) {
             session.try_things(true);
         }
+        let testing = std::mem::take(&mut self.testing);
         let machine = self.menu.world.machine;
         let setup = self.menu.world.setup.clone();
+        if testing {
+            session.see_all();
+            crate::debug_view::begin_folded();
+        }
         // (a guest may still have a map of their own from before; it stays here for another try,
         // should the match not begin)
         let own = self.map.clone().filter(|_| machine == 0);
@@ -1450,7 +1471,7 @@ impl Home {
         };
         // (a tribe by chance leaves no trace)
         let own = setup.as_ref().and_then(|s| s.place(s.person(machine, 0)?.place?)?.tribe);
-        if let Some(t) = own.map(wusel_menu::world::tribe_tag) {
+        if let Some(t) = own.filter(|_| !testing).map(wusel_menu::world::tribe_tag) {
             settings::update(|s| s.last_tribe = Some(t));
         }
         // those with a place first, in the order they sat down
@@ -1461,7 +1482,7 @@ impl Home {
         (self.choosing, self.preparing) = (None, None);
         if machine == 0 {
             // (next time everybody chooses anew)
-            let kept = setup.filter(|s| !s.campaign).map(|mut s| {
+            let kept = setup.filter(|s| !s.campaign && !testing).map(|mut s| {
                 if s.starts.choose {
                     s.places.iter_mut().for_each(|p| p.at = None);
                 }
@@ -1529,6 +1550,8 @@ impl Home {
             // (whoever reads does not need the match behind it)
             let dark = match self.menu.page() {
                 BESIDE => 0,
+                // (a window beside the panel, with the match around it)
+                "saving" | "help" if self.under.part => 0,
                 // (but a question about a match that has ended lets it be seen)
                 page if self.under.part && page != "start" => 255,
                 _ => 120,

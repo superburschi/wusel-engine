@@ -86,6 +86,8 @@ pub struct Hand {
     pub(super) many: super::many::Many,
     /// How to take back what was ordered.
     pub(super) back: super::back::Back,
+    /// Towers that are being filled with the strongest soldiers near by.
+    pub(super) fillings: Vec<wusel_game::strongest::Filling>,
     /// What a finger has put somewhere to look at it, and where.
     pub(super) tried: Option<(u16, Pos)>,
 }
@@ -382,6 +384,7 @@ impl Scene {
             self.cast(at);
             self.ui.leave_modes();
         } else if let Some(btype) = self.ui.selected_building.or(building) {
+            let at = self.aimed(btype, at);
             if let Some(at) = self.tapped(btype, at) {
                 self.place(btype, at, held.shift);
             }

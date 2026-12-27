@@ -2892,6 +2892,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust_h264"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "49a852e1544c48fba7d072620420c602f195092e3774655584ef5e4e6fd056a9"
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3282,8 +3288,10 @@ checksum = "a7edef6a96b696d4e0cab5ee9ebb7ca155ed95f30a6b45bbb8b97d2727f02424"
 dependencies = [
  "lazy_static",
  "symphonia-bundle-mp3",
+ "symphonia-codec-aac",
  "symphonia-codec-vorbis",
  "symphonia-core",
+ "symphonia-format-isomp4",
  "symphonia-format-ogg",
  "symphonia-metadata",
 ]
@@ -3296,6 +3304,18 @@ checksum = "98ea5ffc8716bff677dfb3b01b420c7b758de901a72b8c330bf2040ab74b4add"
 dependencies = [
  "lazy_static",
  "log",
+ "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-codec-aac"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5bf8e39552d34a3c4c98333370e62f48c92456d2e814f273b5c3ad7c4a5f45c"
+dependencies = [
+ "lazy_static",
+ "log",
+ "symphonia-common",
  "symphonia-core",
 ]
 
@@ -3333,6 +3353,18 @@ dependencies = [
  "log",
  "num-complex",
  "smallvec",
+]
+
+[[package]]
+name = "symphonia-format-isomp4"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e681a70e1870d34e02abf1dbc51e4267c3f1827801474e8870be8c689fc4dc3"
+dependencies = [
+ "log",
+ "symphonia-common",
+ "symphonia-core",
+ "symphonia-metadata",
 ]
 
 [[package]]
@@ -4613,6 +4645,7 @@ dependencies = [
  "bincode",
  "serde",
  "wusel-ai",
+ "wusel-formats-s1",
  "wusel-game",
  "wusel-match",
  "wusel-options",
@@ -4723,6 +4756,7 @@ dependencies = [
  "pollster",
  "rand",
  "rfd",
+ "rust_h264",
  "serde",
  "serde_json",
  "sha2",
@@ -4807,6 +4841,7 @@ dependencies = [
  "encoding_rs",
  "log",
  "roxmltree",
+ "symphonia",
  "thiserror 2.0.21",
  "winreg",
  "wusel-lzhl",
@@ -5401,6 +5436,7 @@ dependencies = [
  "log",
  "png",
  "wgpu",
+ "winreg",
  "wusel-formats",
  "wusel-formats-hd",
  "wusel-formats-s1",

@@ -847,6 +847,7 @@ impl Game {
         self.unused_by(id, c)
             && ground::props(self.world.ground[self.world.idx(c)]) & ground::LAND != 0
             && self.pioneer_land(owner, c)
+            && (!self.neat_pioneers(owner) || self.joins_land(owner, c))
     }
 
     /// A pioneer's work cycle ends: the cell becomes his owner's land. Military influence later
@@ -858,7 +859,15 @@ impl Game {
         let i = self.world.idx(c);
         let had = std::mem::replace(&mut self.world.owner[i], owner);
         self.wrongs(had, owner, crate::ai::grudge::FIELD);
-        self.apply_owner_changes(&[c], &[]);
+        let mut changed = vec![c];
+        if self.neat_pioneers(owner) {
+            for gap in self.gaps_beside(owner, c) {
+                let i = self.world.idx(gap);
+                self.world.owner[i] = owner;
+                changed.push(gap);
+            }
+        }
+        self.apply_owner_changes(&changed, &[]);
     }
 
     fn gardener_cell_ok(&self, id: Id, c: Pos) -> bool {

@@ -99,6 +99,20 @@ pub struct GameSetup {
     /// `Tweaks::united_scripts`: the script is read before the match gets its options.
     #[serde(default)]
     pub united: bool,
+    /// Not kept: a script that asks for it has it in its own state from the beginning on.
+    #[serde(skip)]
+    pub began: Began,
+}
+
+/// What a match knows of those who began it, the same on every machine.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Began {
+    /// The tag of the host's language (`de`).
+    pub language: String,
+    /// Player 1 and so on; empty: nobody in particular.
+    pub names: Vec<String>,
+    /// What the host's clock showed, in seconds since the beginning of 1970; 0: nobody knows.
+    pub clock: i64,
 }
 
 /// Read `Script/<rel>` from the game directory, case-insensitively per
@@ -202,6 +216,7 @@ impl GameSetup {
             script,
             names: map.players().map(|p| p.into_iter().map(|p| p.name).collect()).unwrap_or_default(),
             united: false,
+            began: Began::default(),
         }
     }
 
@@ -339,6 +354,9 @@ pub struct ScriptState {
     /// Messages for the client; drained by it.
     #[serde(skip)]
     pub outbox: Vec<ScriptOutput>,
+    /// What it has set for the rest of the match, as the rules read it (it lies in `lua`).
+    #[serde(skip)]
+    pub kept: crate::script_api::su::Kept,
     /// Script errors (also logged).
     #[serde(skip)]
     pub errors: Vec<String>,
@@ -363,6 +381,12 @@ impl ScriptState {
 
     pub fn local_player(&self) -> u8 {
         self.local_player.max(1)
+    }
+
+    /// Whether a lesson goes on now if somebody asks for it. The scripts of all twelve hold that in
+    /// a variable of their own, and hear nothing while a house is being built, for example.
+    pub fn lesson_listens(&self) -> bool {
+        !self.lua.as_ref().is_some_and(|l| matches!(l.get_global("gSpaceOk"), Value::Num(n) if n == 0.0))
     }
 
     /// Number of player slots N.
@@ -479,7 +503,7 @@ impl Game {
     pub(crate) fn script_load_map(&mut self) {
         if self.script.setup.united && self.script.setup.script.as_deref().is_some_and(crate::script_api::su::is_wanted) {
             if let Some(l) = self.script.lua.as_mut() {
-                crate::script_api::su::install(l);
+                crate::script_api::su::install(l, &self.script.setup.began);
             }
         }
         self.script_exec_text();

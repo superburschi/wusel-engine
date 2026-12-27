@@ -451,6 +451,10 @@ pub struct Theme {
     pub panels: bool,
     /// … and long lists of settings become no wider than this.
     pub page_width: f32,
+    /// The frame around a page has the same size and place on every one of them: the line with the name
+    /// is as high without a note below it, and the help at the lower edge ([`crate::page::Page::told`])
+    /// lies in the frame, not below it.
+    pub same_frame: bool,
     /// The name of the program is painted behind the first page: it needs no words there.
     pub painted_name: bool,
     /// Dark or light button pictures.
@@ -629,6 +633,7 @@ impl Default for Theme {
             veil: CLEAR,
             go: "slide".into(),
             panels: true,
+            same_frame: false,
             painted_name: false,
             page_width: 1500.0,
             dark_hints: true,
@@ -892,6 +897,7 @@ impl Theme {
         f("veil", F::Color(&mut self.veil));
         f("go", F::Word(&mut self.go));
         f("panels", F::Flag(&mut self.panels));
+        f("same_frame", F::Flag(&mut self.same_frame));
         f("painted_name", F::Flag(&mut self.painted_name));
         f("page_width", F::Num(&mut self.page_width));
         f("dark_hints", F::Flag(&mut self.dark_hints));

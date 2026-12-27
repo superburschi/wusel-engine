@@ -119,7 +119,8 @@ impl Menu {
 
     /// What counts now.
     pub(crate) fn option_value(&self, o: &Opt) -> i32 {
-        let preset = self.world.presets.get(self.world.preset).filter(|_| o.presets.is_some());
+        // (what is locked has the value of the mission or of the host, not that of the player)
+        let preset = self.world.presets.get(self.world.preset).filter(|_| o.presets.is_some() && o.off.is_none());
         preset.map_or(o.value, |p| p.value(o))
     }
 

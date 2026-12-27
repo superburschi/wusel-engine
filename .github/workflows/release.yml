@@ -5,361 +5,103 @@ name: Release
 # same version on warpzone.gg (the game with the Warpzone layer, installed and
 # updated by the Warpzone launcher).
 #
-# A commit that is to go out next may be pushed to `candidate` while its tests still run: all
-# packages are built there, and nothing is published. When the same commit comes to main, they are
-# taken as they are (AGENTS.md, "A release that is ready before its tests are").
+# If this very commit has been on the branch `candidate` (candidate.yml), its packages are there
+# already and are taken as they are; otherwise they are built here.
 on:
   push:
-    branches: [main, candidate]
-    # (a better text on the front page is no new version of the game)
-    paths-ignore: [README.md]
+    branches: [main]
+    # (a better text for people is no new version of the game: it goes along with the next one)
+    paths-ignore: [README.md, AGENTS.md, 'art/**/README.md', '.github/release-notes/**']
   workflow_dispatch:
 
 concurrency:
-  # (a release is never cut short; of the candidates only the newest counts)
-  group: release${{ github.ref_name == 'candidate' && '-candidate' || '' }}
-  cancel-in-progress: ${{ github.ref_name == 'candidate' }}
+  # (a release is never cut short)
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-  # what players write on the page "Report a problem or an idea" goes there
-  WUSEL_REPORT_URL: https://warpzone.gg/api/v1
-
 jobs:
   prepare:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.v.outputs.version }}
-      code: ${{ steps.v.outputs.code }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: v
-        run: |
-          echo "version=$(.github/scripts/version.sh)" >> "$GITHUB_OUTPUT"
-          echo "code=$(.github/scripts/version.sh code)" >> "$GITHUB_OUTPUT"
-      - run: .github/scripts/release-notes.sh > notes.md && cat notes.md
-      - run: .github/scripts/release-notes.sh --missing
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/history.sh "$(.github/scripts/version.sh)" notes.md > history.json && jq length history.json
-      - name: Savegames and messages of the last release stay readable
-        run: .github/scripts/rules.sh kept
-      - uses: dtolnay/rust-toolchain@stable
-      - name: The rules
-        run: |
-          .github/scripts/rules.sh check
-          .github/scripts/rules.sh stamps > stamps.txt && cat stamps.txt
-          .github/scripts/rules.sh data > rules.txt && cat rules.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: notes
-          path: |
-            notes.md
-            history.json
-            rules.txt
-            stamps.txt
-
-  # Has this very commit been built already, on the branch `candidate`?
-  ready:
-    needs: prepare
-    if: github.ref_name != 'candidate'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
     outputs:
-      run: ${{ steps.ask.outputs.run }}
+      version: ${{ steps.p.outputs.version }}
+      code: ${{ steps.p.outputs.code }}
+      # the run of "Candidate" that has the packages, or nothing
+      candidate: ${{ steps.ask.outputs.run }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
         with:
-          name: notes
-          path: notes
-      - id: ask
+          fetch-depth: 0
+      - id: p
+        uses: ./.github/actions/prepare
+      - name: Has this very commit been built already, on the branch `candidate`?
+        id: ask
         # (no answer: everything is built here)
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(.github/scripts/candidate.sh packages notes)
+          run=$(.github/scripts/candidate.sh packages .)
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
-  linux:
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && !needs.ready.outputs.run }}
-    needs: [prepare, ready]
-    runs-on: ubuntu-latest
-    # an old base, so older distributions run the program too
-    container: ubuntu:22.04
-    env:
-      V: ${{ needs.prepare.outputs.version }}
-    steps:
-      - env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git build-essential cmake pkg-config libasound2-dev libudev-dev
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: notes
-      - run: curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-      - name: Build
-        run: |
-          . "$HOME/.cargo/env"
-          .github/scripts/set-version.sh "$V"
-          export WUSEL_HISTORY=history.json
-          cargo build --release -p wusel-engine -p wusel-tool -p wusel-warpzone
-      - name: Package
-        run: |
-          d=wusel-engine-$V-linux-x86_64
-          mkdir -p "$d"
-          cp target/release/wusel-engine "$d/"
-          cp LICENSE NOTICE.md packaging/README.txt "$d/"
-          cp assets/fonts/LICENSE "$d/LICENSE-fonts"
-          # (the same program: by this name it installs itself)
-          ln -s wusel-engine "$d/wusel-engine-setup"
-          tar -czf "$d.tar.gz" "$d"
-      - name: Package (the tool for makers of maps)
-        run: |
-          # (not named like the packages of the engine: updaters go by the end of the name)
-          d=wusel-tool-$V-linux
-          mkdir -p "$d"
-          cp target/release/wusel-tool LICENSE NOTICE.md "$d/"
-          cp packaging/tools.txt "$d/README.txt"
-          tar -czf "$d.tar.gz" "$d"
-      - name: Package (Warpzone)
-        run: |
-          .github/scripts/fetch-libwarpzone.sh x86_64-linux-gnu
-          d=wusel-engine-wz-$V-linux-x86_64
-          mkdir -p "$d/licenses/libwarpzone"
-          cp target/release/wusel-engine-wz "$d/wusel-engine"
-          cp target/libwarpzone/libwarpzone.so "$d/"
-          cp target/libwarpzone/licenses/* "$d/licenses/libwarpzone/"
-          cp LICENSE NOTICE.md README.md warpzone/NOTICE-libwarpzone.md "$d/"
-          cp assets/fonts/LICENSE "$d/LICENSE-fonts"
-          tar -czf "$d.tar.gz" "$d"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: linux
-          path: |
-            wusel-engine-*-linux-x86_64.tar.gz
-            wusel-tool-*-linux.tar.gz
+  packages:
+    needs: prepare
+    if: ${{ !needs.prepare.outputs.candidate }}
+    uses: ./.github/workflows/packages.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      code: ${{ needs.prepare.outputs.code }}
+    secrets:
+      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
 
-  # The same program as one file. The release goes out without it if something is wrong with it.
-  appimage:
-    if: ${{ !cancelled() && needs.linux.result == 'success' }}
-    needs: [prepare, linux]
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 10
-    env:
-      V: ${{ needs.prepare.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: linux
-      - name: Package and try
-        id: made
-        continue-on-error: true
-        run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil desktop-file-utils appstream libasound2t64 mesa-vulkan-drivers
-          tar -xzf "wusel-engine-$V-linux-x86_64.tar.gz"
-          CHECK=1 .github/scripts/appimage.sh "$V" "wusel-engine-$V-linux-x86_64/wusel-engine" image
-          .github/scripts/try-appimage.sh image/Wusel-Engine-x86_64.AppImage
-          mv image/Wusel-Engine-x86_64.AppImage "wusel-engine-$V-x86_64.AppImage"
-          mv image/Wusel-Engine-x86_64.AppImage.zsync .
-      - if: steps.made.outcome == 'success'
-        uses: actions/upload-artifact@v7
-        with:
-          name: appimage
-          path: |
-            wusel-engine-*-x86_64.AppImage
-            Wusel-Engine-x86_64.AppImage.zsync
-      - if: steps.made.outcome != 'success'
-        run: |
-          echo "::error title=No AppImage::$V goes out without an AppImage: see the step before"
-          echo "**$V has no AppImage**: it could not be made (job appimage)" >> "$GITHUB_STEP_SUMMARY"
-
-  windows:
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && !needs.ready.outputs.run }}
-    needs: [prepare, ready]
-    runs-on: windows-latest
-    env:
-      V: ${{ needs.prepare.outputs.version }}
-      RUSTFLAGS: -C target-feature=+crt-static
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: notes
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Build
-        shell: bash
-        run: |
-          .github/scripts/set-version.sh "$V"
-          export WUSEL_HISTORY=history.json
-          cargo build --release -p wusel-engine -p wusel-tool -p wusel-warpzone
-          python .github/scripts/stack.py target/release/{wusel-engine,wusel-tool,wusel-engine-wz}.exe
-      - name: Package
-        shell: pwsh
-        run: |
-          $d = "wusel-engine-$env:V-windows-x86_64"
-          New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item target/release/wusel-engine.exe, LICENSE, NOTICE.md $d
-          # (Windows line ends and a mark for UTF-8, for every editor)
-          function Text($from, $to) {
-            $text = (Get-Content -Raw -Encoding utf8 $from) -replace "`r?`n", "`r`n"
-            Set-Content -NoNewline -Encoding utf8BOM -Path $to -Value $text
-          }
-          Text packaging/README.txt "$d/README.txt"
-          Copy-Item assets/fonts/LICENSE "$d/LICENSE-fonts"
-          Compress-Archive -Path $d -DestinationPath "$d.zip"
-          # the tool for makers of maps
-          # (not named like the packages of the engine: updaters go by the end of the name)
-          $t = "wusel-tool-$env:V-windows"
-          New-Item -ItemType Directory -Force $t | Out-Null
-          Copy-Item target/release/wusel-tool.exe, LICENSE, NOTICE.md $t
-          Text packaging/tools.txt "$t/README.txt"
-          Compress-Archive -Path $t -DestinationPath "$t.zip"
-          # (the same program: by its name it knows that it is to install itself)
-          Copy-Item target/release/wusel-engine.exe "wusel-engine-$env:V-setup.exe"
-      - name: The setup installs, updates and removes
-        shell: pwsh
-        run: .github/scripts/test-setup.ps1 "wusel-engine-$env:V-setup.exe" "$env:RUNNER_TEMP/pictures"
-      - name: Fetch libwarpzone
-        shell: bash
-        run: .github/scripts/fetch-libwarpzone.sh x86_64-windows-gnu
-      - name: Package (Warpzone)
-        shell: pwsh
-        run: |
-          $d = "wusel-engine-wz-$env:V-windows-x86_64"
-          New-Item -ItemType Directory -Force "$d/licenses/libwarpzone" | Out-Null
-          Copy-Item target/release/wusel-engine-wz.exe "$d/wusel-engine.exe"
-          Copy-Item target/libwarpzone/warpzone.dll, LICENSE, NOTICE.md, README.md, warpzone/NOTICE-libwarpzone.md $d
-          Copy-Item target/libwarpzone/licenses/* "$d/licenses/libwarpzone/"
-          Copy-Item assets/fonts/LICENSE "$d/LICENSE-fonts"
-          Compress-Archive -Path $d -DestinationPath "$d.zip"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows
-          path: |
-            wusel-engine-*-windows-x86_64.zip
-            wusel-engine-*-setup.exe
-            wusel-tool-*-windows.zip
-
-  # The release does not wait for this one, and it may fail: `macos-later` adds what comes late.
+  # The candidate's, or built here. The release does not wait for this one, and it may fail:
+  # `macos-later` adds what comes late.
   macos:
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && !needs.ready.outputs.run }}
-    needs: [prepare, ready]
-    # on Linux, without Apple's SDK: this project gets no macOS machines
-    # (AGENTS.md, "The macOS build")
+    needs: prepare
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 60
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
     env:
-      V: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ needs.prepare.outputs.candidate }}
     steps:
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - if: env.RUN
+        run: .github/scripts/candidate.sh macos "$RUN"
+      # (it was not built there: the candidate says why, and `macos-later` that there is none)
+      - if: env.RUN
+        uses: actions/download-artifact@v8
+        continue-on-error: true
         with:
-          name: notes
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - name: Build, package and check
-        run: |
-          .github/scripts/set-version.sh "$V"
-          export WUSEL_HISTORY=history.json
-          .github/scripts/build-macos.sh "$V"
-      - uses: actions/upload-artifact@v7
+          name: macos
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - if: env.RUN
+        uses: actions/upload-artifact@v7
         with:
           name: macos
           path: wusel-engine-*-macos-universal.zip
-
-  android:
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && !needs.ready.outputs.run }}
-    needs: [prepare, ready]
-    runs-on: ubuntu-latest
-    env:
-      V: ${{ needs.prepare.outputs.version }}
-      CODE: ${{ needs.prepare.outputs.code }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+          if-no-files-found: ignore
+      - if: ${{ !env.RUN }}
+        uses: ./.github/actions/macos
         with:
-          name: notes
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Build
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
-          fi
-          .github/scripts/set-version.sh "$V"
-          export WUSEL_HISTORY=history.json
-          .github/scripts/build-apk.sh "$V" "$CODE" "wusel-engine-$V-android.apk"
-          .github/scripts/build-apk.sh "$V" "$CODE" "wusel-engine-wz-$V-android.apk" warpzone
-      - uses: actions/upload-artifact@v7
-        with:
-          name: android
-          path: wusel-engine-*-android.apk
-
-  portmaster:
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && !needs.ready.outputs.run }}
-    needs: [prepare, ready]
-    runs-on: ubuntu-22.04-arm
-    env:
-      V: ${{ needs.prepare.outputs.version }}
-    steps:
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: notes
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Build
-        run: |
-          .github/scripts/set-version.sh "$V"
-          export WUSEL_HISTORY=history.json
-          cargo build --release -p wusel-engine
-      - name: Package (PortMaster layout)
-        run: |
-          p=stage/wuselengine
-          mkdir -p "$p"
-          cp target/release/wusel-engine "$p/"
-          cp packaging/portmaster/port.json packaging/portmaster/README.md packaging/portmaster/gameinfo.xml packaging/portmaster/screenshot.png "$p/"
-          cp LICENSE NOTICE.md "$p/"
-          cp "packaging/portmaster/Wusel Engine.sh" stage/
-          sed -i "s/@VERSION@/$V/g" "$p/port.json"
-          (cd stage && zip -qr "../wusel-engine-$V-portmaster.zip" .)
-      - uses: actions/upload-artifact@v7
-        with:
-          name: portmaster
-          path: wusel-engine-*-portmaster.zip
+          version: ${{ needs.prepare.outputs.version }}
 
   publish:
     # (with or without the AppImage)
     if: >-
-      ${{ !cancelled() && github.ref_name != 'candidate' && needs.prepare.result == 'success' && (needs.ready.outputs.run ||
-      (needs.linux.result == 'success' && needs.windows.result == 'success' && needs.android.result == 'success' && needs.portmaster.result == 'success')) }}
-    needs: [prepare, ready, linux, appimage, windows, android, portmaster]
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+      (needs.prepare.outputs.candidate || needs.packages.result == 'success') }}
+    needs: [prepare, packages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -370,17 +112,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # (with the macOS version if that is ready by now)
-      - if: ${{ !needs.ready.outputs.run }}
+      - if: ${{ !needs.prepare.outputs.candidate }}
         uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      - if: needs.ready.outputs.run
+      - if: needs.prepare.outputs.candidate
         uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-          run-id: ${{ needs.ready.outputs.run }}
+          run-id: ${{ needs.prepare.outputs.candidate }}
           github-token: ${{ github.token }}
       - name: Release
         run: |
@@ -421,13 +163,12 @@ jobs:
 
   # The macOS version if it was not ready when the rest went out.
   macos-later:
-    needs: [prepare, ready, publish, macos]
+    needs: [prepare, publish, macos]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
       contents: write
-      actions: read
     env:
       V: ${{ needs.prepare.outputs.version }}
       GH_TOKEN: ${{ github.token }}
@@ -435,17 +176,12 @@ jobs:
       WARPZONE_SERVER: https://warpzone.gg
     steps:
       - uses: actions/checkout@v7
-      - if: needs.ready.outputs.run
-        continue-on-error: true
-        run: .github/scripts/candidate.sh macos "${{ needs.ready.outputs.run }}"
       - id: built
         uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: macos
           path: dist
-          run-id: ${{ needs.ready.outputs.run || github.run_id }}
-          github-token: ${{ github.token }}
       - run: |
           say() { printf '%s\n\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
           if [ "${{ steps.built.outcome }}" != success ]; then

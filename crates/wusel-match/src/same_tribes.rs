@@ -4,7 +4,8 @@
 //! the one that somebody of them has chosen last; what nobody has chosen is drawn for all of them.
 //! Or the other way round: each team has every tribe of the game, as far as its places go. People
 //! play what they have chosen, and the computer players of their team take the others. Or chance
-//! decides, and whoever begins opposite has the same tribe: computer players go by the people.
+//! decides, every tribe once in a team before one comes twice, and whoever begins opposite has the
+//! same one: computer players go by the people.
 
 use std::collections::BTreeMap;
 
@@ -269,8 +270,21 @@ impl Setup {
         }
     }
 
-    /// Chance does not give people of one team the same tribe while there is another.
+    /// Chance does not give people of one team the same tribe while there is another. With both sides
+    /// alike that is so for the whole team: every tribe is there once before one is there twice.
     fn leave_out(&self, player: u8, choices: &mut Vec<Tribe>) {
+        if self.how_tribes() == MIRRORED {
+            let (teams, rules) = (self.teams(), self.rules());
+            let of = |n: u8| teams.get(usize::from(n).wrapping_sub(1)).copied();
+            let there: Vec<Tribe> = self.players().into_iter().filter(|n| *n != player && of(*n) == of(player)).filter_map(|n| self.tribe_of(n)).collect();
+            let often = |t: &Tribe| there.iter().filter(|o| *o == t).count();
+            // (those of other games are only drawn where no other will do)
+            let own = |t: &Tribe| t.game == rules && !t.is_adopted() && *t != DARK_TRIBE;
+            if let Some(least) = choices.iter().filter(|t| own(*t)).map(often).min() {
+                choices.retain(|t| !own(t) || often(t) == least);
+            }
+            return;
+        }
         let Some(team) = self.varied().into_iter().find(|g| g.contains(&player)) else { return };
         let there: Vec<Tribe> = team.iter().filter(|n| **n != player && self.has_people(**n)).filter_map(|n| self.tribe_of(*n)).collect();
         if choices.iter().any(|t| !there.contains(t)) {
@@ -434,10 +448,24 @@ mod tests {
             let mut s = s.clone();
             s.draw_tribes(&s.tribes(1), seed);
             let t = tribes(&s);
-            assert!(t[..4] == t[4..] && t.iter().all(|t| t.is_some()), "{t:?}");
+            assert!(t[..4] == t[4..] && all_there(&s), "{t:?}");
             all.insert(t);
         }
-        assert!(all.len() > 20, "each place has its own chance");
+        // (there are 24 ways)
+        assert!(all.len() > 12, "each place has its own chance: {}", all.len());
+        // six in a team: two tribes are there twice, and none is missing; what somebody chose counts, too
+        for seed in 0..20 {
+            let mut s = Setup::new(Map { game: GameId::S4, name: "Test".into(), checksum: 1 }, vec![None; 12], "Host", GameId::ALL.to_vec());
+            s.apply(0, Wish::Join { local: 0, name: "A".into(), device: Device::Mouse });
+            s.places.iter_mut().enumerate().for_each(|(i, p)| p.team = i as u8 / 6 + 1);
+            s.fill(&Computer::new(ai::S4_OWN, 2));
+            s.set_options(vec![("same_tribes".into(), MIRRORED)]);
+            assert!(s.apply(0, Wish::Tribe { local: 0, tribe: Some(S4(1)) }));
+            s.draw_tribes(&s.tribes(1), seed);
+            let t = tribes(&s);
+            let often = [0, 1, 2, 4].map(|n| t[..6].iter().filter(|t| **t == Some(n)).count());
+            assert!(t[..6] == t[6..] && t[0] == Some(1) && often.iter().all(|n| (1..=2).contains(n)), "{t:?}");
+        }
         // opposite somebody who has chosen is the same tribe, and all others are left to chance
         assert!(s.apply(0, Wish::Tribe { local: 0, tribe: Some(S4(2)) }));
         assert_eq!(tribes(&s), [Some(2), None, None, None, Some(2), None, None, None]);

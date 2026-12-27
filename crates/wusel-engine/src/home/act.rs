@@ -9,10 +9,11 @@ use crate::options::{self, Scope};
 use crate::platform::ToAccount;
 use crate::rooms::Room;
 use crate::session::Session;
-use crate::{launch, outside, platform, remembered, replay, savegame, settings, updater};
+use crate::{launch, outside, platform, remembered, replay, savegame, settings, updater, video};
 use anyhow::{Context, Result};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::channel;
+use std::sync::{Mutex, mpsc::channel};
 use wusel_catalog::campaigns::Difficulty;
 use wusel_match::cheats::is_marked;
 use wusel_match::setup::{Device, Machine, MapData, Setup, Wish};
@@ -35,7 +36,7 @@ impl Home {
                     self.load(&id);
                 }
             }
-            Out::Mission { campaign, mission, difficulty } => self.mission(Mission { campaign, id: mission, difficulty }, true),
+            Out::Mission { campaign, mission, difficulty } => self.first_time(Mission { campaign, id: mission, difficulty }, true),
             Out::OpenMission { campaign, mission, difficulty } => self.mission(Mission { campaign, id: mission, difficulty }, false),
             Out::Speak(of) => {
                 let all = &self.menu.world.campaigns;
@@ -57,6 +58,10 @@ impl Home {
             Out::Simulate(setup) => {
                 self.start(*setup);
                 self.simulating = true;
+            }
+            Out::TestMatch(setup) => {
+                self.start(*setup);
+                (self.simulating, self.testing) = (true, true);
             }
             Out::Setup(setup) => {
                 if let Some(Room::Host { lobby, .. }) = &mut self.rooms.room {
@@ -264,6 +269,7 @@ impl Home {
             // (the look follows, see `Home::change_look`)
             Out::Original(g) => settings::update(|s| s.original = Some(wusel_menu::world::tag(g).into())),
             Out::Intro(g) => self.acts.push(Act::Intro(g)),
+            Out::Film { campaign, mission, won } => self.film = video::of(&campaign, &mission, won),
             Out::Manual(g) => _ = files::folder(g).is_some_and(|f| outside::manual(&f)),
             Out::AskAccess => super::folders::ask_access(),
             Out::Rescan => {
@@ -278,11 +284,8 @@ impl Home {
 
             // ---- the rest ----
             Out::Answer { id, answer, .. } => self.answered(&id, answer),
-            Out::Web(page) => {
-                if !outside::web(&page) {
-                    self.error(&page);
-                }
-            }
+            Out::Web(page) => self.web(&page),
+            Out::Browser(source) => self.load_in_browser(&source),
             Out::Copy(text) => outside::copy(&text),
             Out::Paste => self.menu.pasted(&mut self.ui, &outside::paste()),
             // (a phone's installer asks first, and ends the app itself)
@@ -299,6 +302,8 @@ impl Home {
             Out::Edition(step) => self.edition_step(step),
             Out::Places(step) => self.places_step(step),
             Out::OldPlace(gone) => self.old_place(gone),
+            Out::DesktopIcon(on) => self.desktop_icon(on),
+            Out::NewsTold => crate::remembered::set(super::newest::NEWS_TOLD, online::VERSION.into()),
             Out::NewsSeen => {
                 updater::was_read();
                 settings::set_last_seen_version(online::VERSION);
@@ -361,6 +366,17 @@ impl Home {
     }
 
     // ---- maps ----
+
+    /// Somebody goes to this mission: first its film, if it has one. (Whoever plays it again at once
+    /// or loads a savegame does not come this way.) `chosen`: from its own page, where the film belongs
+    /// to it each time; whoever comes from the mission before it sees it once.
+    fn first_time(&mut self, m: Mission, chosen: bool) {
+        static SHOWN: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+        let film = video::before(&m.campaign, &m.id);
+        let film = film.filter(|_| SHOWN.lock().unwrap_or_else(|e| e.into_inner()).insert((m.campaign.clone(), m.id.clone())) || chosen);
+        self.mission(m, true);
+        self.film = film.filter(|_| self.opening.is_some());
+    }
 
     fn mission(&mut self, m: Mission, start: bool) {
         let found = self.menu.world.campaigns.iter().find(|c| c.id == m.campaign).and_then(|c| c.mission(&m.id));
@@ -501,7 +517,7 @@ impl Home {
             _ => None,
         };
         self.loading(title, picture, false);
-        (self.starting, self.simulating) = (Some((SHOWN, Box::new(setup))), false);
+        (self.starting, self.simulating, self.testing) = (Some((SHOWN, Box::new(setup))), false, false);
     }
 
     /// Every frame.
@@ -557,8 +573,14 @@ impl Home {
 
     fn next_mission(&mut self) {
         if let Some(m) = self.mission_after() {
-            self.mission(m, true);
+            self.first_time(m, false);
         }
+    }
+
+    /// From a lesson to the next one, or to the same once more.
+    pub(super) fn after_lesson(&mut self, from: Mission, next: bool) {
+        self.mission = Some(from);
+        if next { self.next_mission() } else { self.again() }
     }
 
     /// The same match once more.
@@ -798,4 +820,62 @@ fn launch(setup: &Setup, map: &HostMap) -> Option<launch::Launch> {
         views: views.get(1..).unwrap_or_default().to_vec(),
         changes: setup.changes_for(GameId::S4).cloned().unwrap_or_default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gpu::Gpu;
+
+    /// Of the ways into a mission those that are new to somebody begin with its film.
+    #[test]
+    fn a_film_comes_before_its_mission() {
+        const HERE: &str = "WUSEL_TEST_FILMS";
+        if std::env::var_os(HERE).is_none() {
+            // (by itself: what the player here has set must not count)
+            let home = std::env::temp_dir().join(format!("wusel-films-{}", std::process::id()));
+            let mut test = std::process::Command::new(std::env::current_exe().unwrap());
+            test.args(["home::act::tests::a_film_comes_before_its_mission", "--exact", "--nocapture"]);
+            let done = test.env(HERE, "1").env("WUSEL_HOME", &home).env_remove("WUSEL_NO_VIDEOS").status().unwrap();
+            _ = std::fs::remove_dir_all(&home);
+            return assert!(done.success());
+        }
+        // (the first one of the Dark Tribe has the film with which it all begins)
+        if files::folder(GameId::S4).and_then(|f| video::path(&f, 2)).is_none() {
+            return println!("no films of The Settlers IV");
+        }
+        let Ok(gpu) = Gpu::new(None, Gpu::instance(None)) else { return println!("nothing to draw with") };
+        let mut h = Home::new(&gpu, wgpu::TextureFormat::Rgba8UnormSrgb, (1280, 720), false).unwrap();
+        let dark = |id: &str| Mission { campaign: "s4:dark".into(), id: id.into(), difficulty: None };
+        let go = |id: &str| Out::Mission { campaign: "s4:dark".into(), mission: id.into(), difficulty: None };
+        let film = |id: &str| Some(video::before("s4:dark", id).expect(id));
+
+        h.serve(go("1"));
+        assert_eq!(h.film.take(), film("1"), "from its page");
+        h.mission = Some(dark("1"));
+        h.serve(Out::Again);
+        assert_eq!(h.film, None, "again");
+        h.serve(go("2"));
+        assert_eq!(h.film, None, "one without a film");
+        h.mission = Some(dark("2"));
+        h.serve(Out::Next);
+        assert_eq!(h.film.take(), film("3"), "after the one before it");
+        h.mission = Some(dark("2"));
+        h.serve(Out::Next);
+        assert_eq!(h.film, None, "they have seen that");
+        h.serve(go("3"));
+        assert_eq!(h.film.take(), film("3"), "from its page always");
+        h.serve(Out::OpenMission { campaign: "s4:dark".into(), mission: "1".into(), difficulty: None });
+        assert_eq!(h.film, None, "others are waiting in the room");
+
+        // whoever asks for one sees it, also that after a mission
+        settings::update(|s| s.show_videos = false);
+        let ask = |mission: &str, won| Out::Film { campaign: "s4:dark".into(), mission: mission.into(), won };
+        h.serve(ask("1", false));
+        assert_eq!(h.film.take(), video::of("s4:dark", "1", false));
+        h.serve(ask("12", true));
+        assert_eq!(h.film.take().is_some(), files::folder(GameId::S4).and_then(|f| video::path(&f, 6)).is_some());
+        let films = |id: &str| h.menu.world.campaigns.iter().find(|c| c.id == "s4:dark").unwrap().mission(id).unwrap().films;
+        assert_eq!(["1", "2"].map(|m| films(m).before), [true, false]);
+    }
 }

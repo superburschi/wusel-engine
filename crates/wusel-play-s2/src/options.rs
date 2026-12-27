@@ -173,7 +173,6 @@ impl Options {
             road_preview: true,
             soft_fog: true,
             national_catapults: true,
-            military_aid: Military::Building,
             zoom: (0.25, 4.0),
             ..Self::vanilla_plus()
         }

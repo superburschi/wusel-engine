@@ -11,6 +11,7 @@ use std::{
     time::Duration,
 };
 use wusel_input::device::PadButton as B;
+use wusel_match::GameId;
 use wusel_menu::{KINDS, sample, usual, world::World};
 use wusel_ui::{
     node::{Id, id},
@@ -114,6 +115,26 @@ fn nothing_is_cut_where_there_is_nothing() {
 #[test]
 fn nothing_is_cut_in_a_room() {
     everywhere(&["room"], &LANGUAGES, all_of_it);
+}
+
+/// The card of the map has room for the flask and its word below a name of two lines, also where it
+/// is a low one because the others talk below it.
+#[test]
+fn a_game_on_trial_fits_on_the_card_of_the_map() {
+    let mut wrong = Vec::new();
+    for (size, screen) in screens() {
+        for language in LANGUAGES {
+            let mut world = sample::room_world();
+            let map = &mut world.setup.as_mut().expect("a match").map;
+            (map.game, map.name) = (GameId::S2, "The green island beyond".into());
+            let mut d = Desk::new(None, language, screen, world);
+            d.show("free");
+            let flask = d.menu.shown().parts.iter().any(|p| p.slot == "map" && matches!(&p.body, Body::Items(l) if l.items.iter().any(|i| i.sign.is_some())));
+            assert!(flask, "{size} {language}: no flask at the map");
+            wrong.extend(d.ui.problems().into_iter().map(|p| format!("{size} {language}: {p}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{} mistakes:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 /// So many people at this screen and so many other machines, with names of one letter and of

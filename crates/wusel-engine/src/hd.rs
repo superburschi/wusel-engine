@@ -716,7 +716,8 @@ impl Shared {
                     log::debug!("HD graphics: set {set} ({size:?}) opened in {:?}", started.elapsed());
                     return Some((s, size == Size::Full));
                 }
-                Err(e) => log::info!("HD graphics: no set {set} ({size:?}): {e}"),
+                // (nothing is wrong: the set is drawn as it was)
+                Err(e) => log::debug!("HD graphics: no set {set} ({size:?}): {e}"),
             }
         }
         None

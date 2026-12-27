@@ -409,6 +409,8 @@ pub const OPTIONS: &[Opt] = &[
     local("healer_area", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("many_houses", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("take_back", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
+    // (ordinary orders, which anybody could give by hand)
+    local("strongest_in", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("attack_marks", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("signals", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("map_drawing", C::Interface, ALL, Kind::Switch, [0, 0, 1]),
@@ -439,7 +441,7 @@ pub const OPTIONS: &[Opt] = &[
             ("building", "opt-military-aid-building"),
             ("attack", "opt-military-aid-attack"),
         ]),
-        [0, 0, 1],
+        [0, 0, 0],
     ),
     local("soldier_health", C::Interface, &[S2], Kind::Switch, [0, 0, 1]),
     local("computer_thoughts", C::Interface, &[S2], Kind::Switch, [0, 0, 0]),
@@ -464,6 +466,7 @@ pub const OPTIONS: &[Opt] = &[
         [0, 0, 0],
     ),
     personal("panel_size", C::Interface, ALL, amount(Unit::Percent, 100, (75, 200), 25), [0, 0, 0]),
+    local("lesson_window", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("large_map", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("live_map", C::Interface, &[S2, S3, S4], Kind::Switch, [0, 1, 1]),
     local("menu_names", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
@@ -480,7 +483,7 @@ pub const OPTIONS: &[Opt] = &[
     local("edge_scroll", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
     local("drag_land", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     // (before there was a third way, 0 and 1 were off and on)
-    local("drag_hides_pointer", C::Interface, ALL, DRAG_POINTER, [0, 2, 2]),
+    local("drag_hides_pointer", C::Interface, ALL, DRAG_POINTER, [0, 1, 1]),
     local("editor_mouse", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local(
         "side_columns",
@@ -498,6 +501,13 @@ pub const OPTIONS: &[Opt] = &[
     local("button_hints", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("rumble", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("stereo_effects", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
+    local(
+        "cd_music",
+        C::Interface,
+        &[S2],
+        Kind::Choice(&[("recorded", "opt-cd-music-recorded"), ("instruments", "opt-cd-music-instruments"), ("card", "opt-cd-music-card")]),
+        [0, 0, 0],
+    ),
     local("few_equal_sounds", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     // (how people see these, and that III has no Transport+: `ROWS`)
     rule(
@@ -541,8 +551,8 @@ pub const OPTIONS: &[Opt] = &[
         C::Gameplay,
         &[S4],
         Kind::Choice(&[ORIGINAL, ("close", "opt-sign-room-close"), ("far", "opt-sign-room-far")]),
-        // (close, as they stay there)
-        [0, 0, 1],
+        // (as in the original: a mountain full of them is hard to read)
+        [0, 0, 0],
     ),
     // (network games: whoever plays alone can always use them, as in the originals)
     rule("cheats", C::Gameplay, ALL, Kind::Switch, [0, 0, 0]),
@@ -1031,6 +1041,7 @@ pub const GROUPS: &[Group] = &[
         "s2",
         &[
             ("picture", &["look", "graphics_packs", "soft_fog"]),
+            ("sound", &["cd_music"]),
             ("handling", &["building_places", "road_preview", "building_ranges", "soldier_health"]),
             ("play", &["pace", "tool_ordering", "build_order"]),
         ],

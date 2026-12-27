@@ -217,7 +217,8 @@ fn a_match_with_a_name() {
     d.say(&first, What::Press);
     d.say("star", What::Press);
     assert!(d.menu.world.plans[0].star);
-    d.say("rename", What::Press);
+    d.click("behind:plan-rest");
+    d.click("rename");
     answer(&mut d, Some("Every Friday"));
     assert_eq!(names(&d), ["Every Friday", "Friday evening 2"]);
     d.say("search", What::Text("every".into()));
@@ -230,7 +231,8 @@ fn a_match_with_a_name() {
     d.say_behind("plans", What::Press);
     let second = format!("plan:{}", d.menu.world.plans[1].id);
     d.say(&second, What::Press);
-    d.say("delete", What::Press);
+    d.click("behind:plan-rest");
+    d.click("delete");
     assert_eq!(names(&d).len(), 2);
     answer(&mut d, None);
     assert_eq!(names(&d), ["Every Friday"]);
@@ -310,7 +312,8 @@ fn a_match_as_text() {
     d.say_behind("plans", What::Press);
     d.say("save", What::Press);
     answer(&mut d, Some("Friday evening"));
-    d.say("share", What::Press);
+    d.click("behind:plan-rest");
+    d.click("share");
     let text = d.client.clipboard.clone();
     assert!(text.contains("WuselMatch"), "{text}");
     assert!(!text.contains("/maps/"), "{text}");
@@ -319,7 +322,7 @@ fn a_match_as_text() {
     let mut o = desk(World { preset: 0, people: vec![Local { seat: 0, name: "Bruno".into(), device: Default::default() }], ..fresh() });
     o.client.clipboard = text;
     o.show("free");
-    o.say("plans", What::Press);
+    o.say_behind("plans", What::Press);
     o.say("paste", What::Press);
     assert!(o.reads("Friday evening"), "{:?}", o.texts());
     assert!(!o.reads("Anna"), "who played there is nobody's business");
@@ -792,4 +795,44 @@ fn looking_changes_nothing() {
         d.wait(1.0);
     }
     assert_eq!(d.asked(|o| matches!(o, Out::Remember(_))), 0, "{:?}", d.client.done);
+}
+
+/// For whoever looks for mistakes: one press, and computer players alone play on a new random map.
+/// What was arranged before is still there afterwards.
+#[test]
+fn a_test_match() {
+    let mut d = desk(fresh());
+    assert_eq!(d.at("test-match"), None, "nobody else has that button");
+    let mut d = arranged();
+    let before = setup(&d).map;
+    let w = &mut d.menu.world;
+    let of_game = |players| std::collections::BTreeMap::from([("players".into(), Setting::Number(players)), ("teams".into(), Setting::Number(2))]);
+    w.generator.first = w.generator.games.iter().map(|g| of_game(if *g == GameId::S4 { 8 } else { 4 })).collect();
+    w.can.test_match = true;
+    // the painted first page, the plain one and the menu of one game: each has it
+    for (front, only) in [(1, None), (0, Some(GameId::S4)), (0, None)] {
+        d.menu.world.options.iter_mut().filter(|o| o.key == "front_page").for_each(|o| o.value = front);
+        d.menu.world.only = only;
+        d.menu.home(&mut d.ui);
+        d.wait(0.3);
+        assert!(d.at("test-match").is_some(), "first page {front}, menu of {only:?}");
+    }
+    d.say("test-match", What::Press);
+    d.wait(0.3);
+    let begun = d.client.done.iter().find_map(|o| if let Out::TestMatch(s) = o { Some(s.clone()) } else { None }).expect("it begins at once");
+    let me = begun.players_of(0);
+    assert_eq!((begun.map.game, begun.places.len(), me.len()), (GameId::S4, 8, 1));
+    assert_eq!(begun.computer_places().len(), 8, "every place has a computer player, also where somebody sits");
+    assert_eq!(begun.options.iter().find(|o| o.0 == "cheats").map(|o| o.1), Some(1));
+    for team in [1, 2] {
+        let mut tribes: Vec<_> = begun.places.iter().filter(|p| p.team == team).map(|p| p.tribe.unwrap().number).collect();
+        tribes.sort_unstable();
+        tribes.dedup();
+        assert_eq!(tribes.len(), 4, "team {team} has every tribe: {:?}", begun.places);
+    }
+    assert_eq!(d.client.done.iter().filter(|o| matches!(o, Out::Start(_))).count(), 0);
+    // the next time the page of a match has what was arranged there
+    let mut d = restart(&d);
+    d.show("free");
+    assert_eq!(setup(&d).map, before);
 }

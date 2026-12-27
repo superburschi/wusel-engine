@@ -164,8 +164,10 @@ impl Ui {
             let (align, k) = self.set_words(&e);
             let lines: Vec<&str> = e.text.split('\n').collect();
             let high = if lines.len() > 1 { TextRenderer::line_height(e.font) } else { h };
+            // (on a button they are in the middle of its height, too)
+            let above = if e.clickable() { ((h - lines.len() as f32 * high) / 2.0).max(0.0).round() } else { 0.0 };
             for (i, line) in lines.into_iter().enumerate() {
-                let r = [r[0], r[1] + i as f32 * high, r[2], high];
+                let r = [r[0], r[1] + above + i as f32 * high, r[2], high];
                 self.text.draw_styled(device, queue, &mut cache.atlas, batch, line, e.font, r, align, true, k, true, false);
             }
         }

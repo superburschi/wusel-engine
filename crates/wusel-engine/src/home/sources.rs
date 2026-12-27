@@ -5,11 +5,12 @@
 //! finds out; here are the words for it.
 
 use super::{Home, gather, library::why};
-use crate::{hd, options, paths, settings};
+use crate::{hd, options, outside, paths, records, settings};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 use wusel_catalog::{MapEntry, Progress};
 use wusel_library::download::Stop;
 use wusel_library::index::OWN;
@@ -38,6 +39,32 @@ impl Drop for Looking {
     }
 }
 
+/// A site is being asked where its file lies today.
+pub(super) struct Asking {
+    answer: Receiver<wusel_library::Result<String>>,
+    /// Opened if there is no good answer until then.
+    page: String,
+    until: Instant,
+}
+
+/// Longer than this nobody waits for a browser that they have asked for.
+const ASKING: Duration = Duration::from_secs(8);
+
+impl Asking {
+    /// What to open, as soon as that is clear.
+    fn done(&self) -> Option<String> {
+        match self.answer.try_recv() {
+            Ok(Ok(file)) => Some(file),
+            Err(TryRecvError::Empty) if Instant::now() < self.until => None,
+            Ok(Err(e)) => {
+                log::warn!("no address of the file: {e}");
+                Some(self.page.clone())
+            }
+            Err(_) => Some(self.page.clone()),
+        }
+    }
+}
+
 /// What somebody has won in the campaigns, if this file is one that the page `campaigns` wrote.
 fn progress_in(path: &Path) -> Option<Progress> {
     const LONGEST: u64 = 4 << 20;
@@ -53,6 +80,7 @@ fn progress_in(path: &Path) -> Option<Progress> {
 fn group(k: Sort) -> Group {
     match k {
         Sort::Pictures => Group::Pictures,
+        Sort::Sounds => Group::Sounds,
         Sort::Maps => Group::Maps,
         Sort::Campaign => Group::Campaigns,
         Sort::AddOns => Group::AddOns,
@@ -66,6 +94,7 @@ fn step(s: Step) -> String {
         Step::PageMap => tr!("step-page-map"),
         Step::GithubZip => tr!("step-github-zip"),
         Step::Installer => tr!("step-installer"),
+        Step::Browser => tr!("step-browser"),
         Step::Unpack => tr!("step-unpack"),
         Step::HandOver if phone => tr!("step-hand-over-phone"),
         Step::HandOver => tr!("step-hand-over"),
@@ -125,6 +154,7 @@ pub(super) fn sources(library: &Library, newer: &[Offer]) -> Vec<Source> {
             licence: Some(k.licence.clone()).filter(|l| l != "not-stated"),
             page: Some(k.page.clone()).filter(|p| !p.is_empty()),
             steps: k.steps.iter().map(|s| step(*s)).filter(|s| !s.is_empty()).collect(),
+            browser: k.browser.as_ref().map(|b| b.bytes),
             press: k.one_press.is_some(),
             listed: super::library::is_listed(k),
             built_in: k.built_in,
@@ -171,7 +201,7 @@ pub(super) fn origins(library: &Library, maps: &[MapEntry]) -> HashMap<PathBuf, 
     let holdings = library.holdings();
     for i in library.installed().iter() {
         let holding = holdings.iter().find(|h| h.id == i.entry.id);
-        let Some(h) = holding.filter(|h| h.kind != Sort::Pictures && !is_game(h)) else { continue };
+        let Some(h) = holding.filter(|h| !matches!(h.kind, Sort::Pictures | Sort::Sounds) && !is_game(h)) else { continue };
         let source = if known::find(&h.source).is_some() { h.source.clone() } else { own_id(&h.id) };
         let licence = Some(i.entry.licence.clone()).filter(|l| !l.is_empty() && l != "not-stated");
         let origin = Arc::new(Origin { source, people: i.entry.authors.clone(), licence });
@@ -277,6 +307,8 @@ static PACKS: Mutex<[Option<PathBuf>; 2]> = Mutex::new([None, None]);
 fn know_packs(library: &Library) {
     let first = |g| library.graphics(g).into_iter().next();
     *PACKS.lock().unwrap_or_else(PoisonError::into_inner) = [first(Graphics::Ground), first(Graphics::S3)];
+    records::use_own(library.music(GameId::S2));
+    records::use_instruments(library.instruments());
     hd::use_folders(library.graphics(Graphics::Hd), library.is_on(HD));
 }
 
@@ -329,6 +361,8 @@ fn in_words(what: What, source: Option<&str>) -> (String, &'static str) {
     match what {
         What::Game(g) => (tr!("found-game", game = game(g).as_str()), tag(g)),
         What::Graphics(g) => (tr!("found-graphics", game = game(g.game()).as_str()), tag(g.game())),
+        What::Music => (tr!("found-music", game = game(GameId::S2).as_str()), "s2"),
+        What::Instruments => (tr!("found-instruments"), "s2"),
         What::Maps if campaign => (tr!("found-campaign"), known_tag(source)),
         What::Maps => (tr!("found-maps"), known_tag(source)),
         What::Archives => (tr!("found-archives"), known_tag(source)),
@@ -376,6 +410,37 @@ impl Home {
         let d = &mut self.menu.world.downloads;
         (d.state, d.files) = (Net::Ready, rows);
         true
+    }
+
+    // ---- the browser ----
+
+    pub(super) fn web(&mut self, page: &str) {
+        if !outside::web(page) {
+            self.error(page);
+        }
+    }
+
+    /// The player's browser loads the file of this source. Where it is, its
+    /// site says; without a good answer it is the page.
+    pub(super) fn load_in_browser(&mut self, source: &str) {
+        let Some(k) = known::find(source) else { return };
+        let (tx, answer) = std::sync::mpsc::channel();
+        let ask = k.browser.as_ref().is_some_and(|b| {
+            let ask = move || _ = tx.send(b.address("wusel-engine"));
+            std::thread::Builder::new().name("address".into()).spawn(ask).is_ok()
+        });
+        if ask {
+            self.asking = Some(Asking { answer, page: k.page.clone(), until: Instant::now() + ASKING });
+        } else {
+            self.web(&k.page);
+        }
+    }
+
+    fn asked(&mut self) {
+        if let Some(url) = self.asking.as_ref().and_then(Asking::done) {
+            self.asking = None;
+            self.web(&url);
+        }
     }
 
     // ---- handing over ----
@@ -430,6 +495,7 @@ impl Home {
         while let Some(a) = self.shelf.library.take_added() {
             self.taken.0.push(a);
         }
+        self.asked();
         let mut changed = self.found();
         changed |= self.show_handing();
         if self.menu.world.handing.is_none() && !self.taken.0.is_empty() {
@@ -492,6 +558,8 @@ impl Home {
     /// What the page shows of the library, made anew.
     pub(super) fn shelf_changed(&mut self) {
         know_packs(&self.shelf.library);
+        // (the menu may have other music now)
+        self.sound_like_the_look();
         let w = &mut self.menu.world;
         w.sources = sources(&self.shelf.library, &w.library);
         // (what somebody has made or found is named by nobody)
@@ -536,6 +604,8 @@ fn told(name: &str, got: &Got) -> String {
     let mut text = match got.what {
         What::Game(g) => tr!("hand-game", game = crate::tr::text(&format!("page-game-{}", tag(g))).as_str()),
         What::Graphics(_) => tr!("hand-graphics", name = name),
+        What::Music => tr!("hand-music", name = name),
+        What::Instruments => tr!("hand-instruments", name = name),
         _ if campaign => tr!("hand-campaign", name = name, n = maps),
         _ if maps == 1 => tr!("hand-map", name = name),
         _ => tr!("hand-maps", name = name, n = maps),
@@ -594,6 +664,28 @@ mod tests {
         }
         assert_eq!(progress_in(&folder), None);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// The file if its site says where it is; else the page, and nobody waits for long.
+    #[test]
+    fn asking_for_the_file() {
+        let ask = |until| {
+            let (tx, answer) = std::sync::mpsc::channel();
+            (tx, Asking { answer, page: "https://a.org/".into(), until })
+        };
+        let later = Instant::now() + Duration::from_secs(600);
+        let (tx, a) = ask(later);
+        assert_eq!(a.done(), None);
+        tx.send(Ok("https://b.a.org/x.zip".into())).unwrap();
+        assert_eq!(a.done().as_deref(), Some("https://b.a.org/x.zip"));
+        let (tx, a) = ask(later);
+        tx.send(Err(Error::Address("https://c.org/x.zip".into()))).unwrap();
+        assert_eq!(a.done().as_deref(), Some("https://a.org/"));
+        let (tx, a) = ask(later);
+        drop(tx);
+        assert_eq!(a.done().as_deref(), Some("https://a.org/"));
+        let (_tx, a) = ask(Instant::now());
+        assert_eq!(a.done().as_deref(), Some("https://a.org/"));
     }
 
     /// Everything that can be said about a source has words.

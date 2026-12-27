@@ -24,8 +24,10 @@ mod history;
 mod hospital;
 pub mod keys;
 mod leaves;
+pub(crate) mod lesson_window;
 mod map_sign;
 mod map_size;
+mod match_page;
 mod menu_names;
 mod military;
 pub mod news;
@@ -53,6 +55,7 @@ mod wares;
 pub mod zoom;
 
 pub use dark::{titles as dark_titles, titles_of_numbers as dark_titles_of_numbers};
+pub use edges::WIDTH as PANEL_WIDTH;
 pub use own_names::own_titles;
 use crate::guise::SpellLook;
 use plate::Look;
@@ -179,6 +182,13 @@ pub(super) enum Local {
     Stay,
     Leave,
     SaveAndLeave,
+    /// The menu of the match, and what leads on from there (`match_page.rs`).
+    Menu,
+    SaveNow,
+    Saves { load: bool },
+    Options,
+    HelpLine,
+    AskToLeave,
     /// How often the match is saved by itself: the next of the choices.
     Autosave,
     /// So many people more or fewer (`fifty.rs`).
@@ -256,10 +266,16 @@ pub enum UiEvent {
     Clicked,
     QuitToMenu,
     SaveAndQuit,
+    /// Save it under the name that would be proposed; it goes on.
+    SaveNow,
     /// The page with all savegames, over the match; `load`: to load one.
     Saves { load: bool },
     /// Centre the view on a map cell (message icon).
     GoTo(wusel_game::grid::Pos),
+    /// Away from a lesson that is done.
+    Lesson(lesson_window::Way),
+    /// The press was for the interface, and that is all.
+    Nothing,
     /// The same, and choose the building there.
     Visit(wusel_game::grid::Pos, Option<Id>),
     /// The same, and choose the vehicle there.
@@ -471,6 +487,16 @@ pub struct Ui {
     pub watches: bool,
     /// What whoever leaves now has not saved.
     pub(crate) leaving: crate::home::saving::Question,
+    /// What can be done with this match.
+    pub(crate) ways: crate::home::saving::Ways,
+    /// The key for the help, and at which state of the options that was looked up.
+    help_key: Option<(u32, Option<String>)>,
+    /// The tabs of the match stand in the middle of their row.
+    centred: bool,
+    /// The button for saving is held since then.
+    saving_since: Option<Instant>,
+    /// Since when the page asks whether to leave.
+    asked_since: Option<Instant>,
     /// Volumes before muting with the on/off toggles.
     audio_saved: (u8, u8),
     player: u8,
@@ -494,6 +520,7 @@ pub struct Ui {
     /// What is counted below the panel or in the corner.
     glance: glance::Glance,
     news: news::News,
+    pub lesson: lesson_window::LessonWindow,
     /// What is free of the goods.
     wares: wares::Wares,
     /// Load/save page.
@@ -572,6 +599,7 @@ impl Ui {
         hospital::add(&mut dat);
         sites::add(&mut dat);
         settings_pages::add(&mut dat);
+        match_page::add(&mut dat);
         let (texts, tooltip_names) = crate::settings::load_texts(game_dir);
         let tname = |id: u16| -> &str {
             tooltip_names
@@ -708,6 +736,11 @@ impl Ui {
             economy: false,
             watches: false,
             leaving: Default::default(),
+            ways: Default::default(),
+            help_key: None,
+            centred: false,
+            saving_since: None,
+            asked_since: None,
             view_center: None,
             minimap_mask: panels::first_marks(),
             zoom_wish: None,
@@ -742,6 +775,7 @@ impl Ui {
             script: Default::default(),
             glance: Default::default(),
             news: Default::default(),
+            lesson: Default::default(),
             wares: Default::default(),
             saves: Default::default(),
             spell: None,
@@ -1050,6 +1084,8 @@ impl Ui {
             self.press_tooltip(bar, name);
         } else if page == settings_pages::OWN {
             self.press_settings_tab();
+        } else if page == match_page::PAGE {
+            self.press_tooltip(self.bar, match_page::TAB);
         }
     }
 
@@ -1066,7 +1102,7 @@ impl Ui {
         self.press_tooltip(0, name);
         self.close_slot(3);
         // an economic contest shows its goods there
-        self.pages.insert(bar, if bar == 8 && self.economy { 77 } else { page });
+        self.pages.insert(bar, if bar == 8 && self.economy && page != match_page::PAGE { 77 } else { page });
         self.open_bar(bar, page);
     }
 
@@ -1169,6 +1205,7 @@ impl Ui {
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.pointer = (x, y);
         self.glance.pulled(x, y);
+        self.lesson_pulled(x, y);
         if let Some(Held::Slider(c, id)) = self.held {
             let v = self.slider_pos(c, id, x);
             if let Some(k) = self.ctl(c, id) {
@@ -1274,10 +1311,16 @@ impl Ui {
                 Some(Local::SwitchLook) => return Some(UiEvent::SwitchLook),
                 Some(Local::Settings) => return Some(UiEvent::Settings),
                 Some(Local::Report) => return Some(UiEvent::Report),
+                Some(Local::Leave | Local::SaveAndLeave | Local::GiveUp) if self.just_asked() => {}
                 Some(Local::GiveUp) => return Some(UiEvent::GiveUp),
                 Some(Local::Stay) => self.show_main_tab(tables::MAIN_TABS[0]),
                 Some(Local::Leave) => return Some(UiEvent::QuitToMenu),
                 Some(Local::SaveAndLeave) => return Some(UiEvent::SaveAndQuit),
+                Some(Local::Menu) => self.open_menu(),
+                Some(Local::SaveNow) => return Some(self.save_match(false)),
+                Some(Local::Saves { load }) => return Some(UiEvent::Saves { load }),
+                Some(Local::Options) => self.show_main_tab(tables::MAIN_TABS[4]),
+                Some(Local::AskToLeave) => self.ask_to_leave(),
                 Some(Local::Autosave) => self.autosave_click(),
                 Some(Local::Many { page, by }) => {
                     self.hold(Some((page, by)));
@@ -1300,7 +1343,7 @@ impl Ui {
                 Some(Local::ToolSooner(sooner)) => self.move_tool(sooner),
                 Some(Local::TryThings) => return Some(UiEvent::TryThings),
                 Some(Local::Standing) => return Some(UiEvent::Standing),
-                Some(Local::Help) => return Some(UiEvent::Help),
+                Some(Local::Help | Local::HelpLine) => return Some(UiEvent::Help),
                 None => {}
             }
             return Some(match e.goto {
@@ -1347,6 +1390,11 @@ impl Ui {
                 }
                 Some(UiEvent::Clicked)
             }
+            2 if self.waits_for_long(c, &self.tname(k.tooltip).to_string()) => {
+                self.held = Some(Held::Button(c, k.id));
+                self.set_pressed(c, k.id, true);
+                Some(UiEvent::Clicked)
+            }
             // (20: a field to write in)
             1 | 2 | 3 | 20 => self.action(c, &k).or(Some(UiEvent::Clicked)),
             _ => None,
@@ -1355,6 +1403,7 @@ impl Ui {
 
     /// Mouse button released.
     pub fn mouse_up(&mut self, x: f32, y: f32) -> Option<UiEvent> {
+        self.lesson_let_go();
         let went = self.let_go();
         match self.glance.let_go(x, y) {
             Some(glance::What::Good(good)) if crate::options::on("ware_pages") => self.open_ware(good),
@@ -2111,6 +2160,10 @@ mod tests {
         for tribe in [0, 1, 2, 4] {
             let mut ui = Ui::new(&dir, tribe, rules.names()).unwrap();
             let [x, y, w, h] = told::PLACE.map(|v| v as i32);
+            // (the shadow of a sign ends a little before its place does, so that the "?" needs more than what
+            // lies between the places of the two signs above it)
+            let [upper, lower] = [610, 611].map(|id| ui.container(0).unwrap().controls.iter().find(|k| k.id == id).map(|k| (i32::from(k.y), i32::from(k.y + k.height))).unwrap());
+            assert!(y - lower.1 >= lower.0 - upper.1 + 4, "tribe {tribe}: the \"?\" at {y}, the signs {upper:?}, {lower:?}");
             for main in 0..3 {
                 for nth in 0..5 {
                     ui.open_tab(main, nth);

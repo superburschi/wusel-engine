@@ -257,3 +257,94 @@ pub(super) fn seconds(g: &mut Game, _: &mut Lua, _: &A) -> Vec<Value> {
 pub(super) fn ticks(g: &mut Game, _: &mut Lua, _: &A) -> Vec<Value> {
     n(g.tick as i32)
 }
+
+/// Lua's `date(form = "%c")`, in English: the clock of the host when the match began, and what has
+/// been played since. So it is the same on every machine, and in a match that is seen again.
+pub(super) fn date(g: &mut Game, l: &mut Lua, a: &A) -> Vec<Value> {
+    let su = l.get_global("SU");
+    let clock = l.get_field(&su, CLOCK).to_num().unwrap_or(0.0) as i64;
+    let form = match a.v(0) {
+        Value::Nil => "%c".into(),
+        v => l.to_display(&v),
+    };
+    vec![Value::str(&written(clock + i64::from(now(g)), &form))]
+}
+
+/// Year, day of the year, month and day so many days after the first of January 1970. Only
+/// the month begins at 0.
+fn day_of(days: i64) -> (i64, i64, usize, i64) {
+    let is_leap = |y: i64| y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    // (400 years have the same number of days everywhere)
+    let (mut year, mut left) = (1970 + 400 * days.div_euclid(146_097), days.rem_euclid(146_097));
+    while left >= 365 + i64::from(is_leap(year)) {
+        left -= 365 + i64::from(is_leap(year));
+        year += 1;
+    }
+    let (of_year, mut month) = (left + 1, 0);
+    for days in [31, 28 + i64::from(is_leap(year)), 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] {
+        if left < days {
+            break;
+        }
+        left -= days;
+        month += 1;
+    }
+    (year, of_year, month, left + 1)
+}
+
+fn written(clock: i64, form: &str) -> String {
+    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const MONTHS: [&str; 12] =
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let (days, seconds) = (clock.div_euclid(86_400), clock.rem_euclid(86_400));
+    let (year, of_year, month, day) = day_of(days);
+    // (the first of January 1970 was a Thursday)
+    let weekday = (days + 4).rem_euclid(7) as usize;
+    let (hour, minute, second) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    let twelve = (hour + 11) % 12 + 1;
+    let mut out = String::new();
+    let mut all = form.chars();
+    while let Some(c) = all.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        let part: String = match all.next() {
+            Some('a') => DAYS[weekday][..3].into(),
+            Some('A') => DAYS[weekday].into(),
+            Some('b') => MONTHS[month][..3].into(),
+            Some('B') => MONTHS[month].into(),
+            Some('c') => written(clock, "%m/%d/%y %H:%M:%S"),
+            Some('d') => format!("{day:02}"),
+            Some('H') => format!("{hour:02}"),
+            Some('I') => format!("{twelve:02}"),
+            Some('j') => format!("{of_year:03}"),
+            Some('m') => format!("{:02}", month + 1),
+            Some('M') => format!("{minute:02}"),
+            Some('p') => (["AM", "PM"][usize::from(hour >= 12)]).into(),
+            Some('S') => format!("{second:02}"),
+            Some('w') => weekday.to_string(),
+            Some('x') => written(clock, "%m/%d/%y"),
+            Some('X') => written(clock, "%H:%M:%S"),
+            Some('y') => format!("{:02}", year % 100),
+            Some('Y') => year.to_string(),
+            Some('%') => "%".into(),
+            _ => String::new(),
+        };
+        out += &part;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_date_is_written() {
+        assert_eq!(written(0, "%Y-%m-%d %H:%M:%S %a %j"), "1970-01-01 00:00:00 Thu 001");
+        // (a leap day, and the last second of a year)
+        assert_eq!(written(1_709_251_199, "%c, %A, %B, day %j, %I %p %w%%%"), "02/29/24 23:59:59, Thursday, February, day 060, 11 PM 4%");
+        assert_eq!(written(1_798_761_599, "%d.%m.%Y %X %y"), "31.12.2026 23:59:59 26");
+        assert_eq!((day_of(-1), day_of(-146_097)), ((1969, 365, 11, 31), (1570, 1, 0, 1)));
+    }
+}

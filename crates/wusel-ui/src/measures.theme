@@ -3,6 +3,7 @@
 # files. So a page has all its things at the same places in each of them, and only what they are made
 # of, their colours and their letters differ. Whoever changes a size does it here.
 panels = true
+same_frame = true
 page_width = 1840
 target = 62
 gap = 14

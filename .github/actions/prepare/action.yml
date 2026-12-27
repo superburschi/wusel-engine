@@ -1,0 +1,43 @@
+name: Prepare a release
+description: >-
+  The version of this commit, its notes in all languages and its rules: as files, and as the artifact
+  `notes` for the jobs that build. (Before it: actions/checkout with fetch-depth 0.)
+
+outputs:
+  version: { value: "${{ steps.v.outputs.version }}" }
+  code: { value: "${{ steps.v.outputs.code }}" }
+
+runs:
+  using: composite
+  steps:
+    - id: v
+      shell: bash
+      run: |
+        echo "version=$(.github/scripts/version.sh)" >> "$GITHUB_OUTPUT"
+        echo "code=$(.github/scripts/version.sh code)" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      run: .github/scripts/release-notes.sh > notes.md && cat notes.md
+    - shell: bash
+      run: .github/scripts/release-notes.sh --missing
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: .github/scripts/history.sh "$(.github/scripts/version.sh)" notes.md > history.json && jq length history.json
+    - name: Savegames and messages of the last release stay readable
+      shell: bash
+      run: .github/scripts/rules.sh kept
+    - uses: dtolnay/rust-toolchain@stable
+    - name: The rules
+      shell: bash
+      run: |
+        .github/scripts/rules.sh check
+        .github/scripts/rules.sh stamps > stamps.txt && cat stamps.txt
+        .github/scripts/rules.sh data > rules.txt && cat rules.txt
+    - uses: actions/upload-artifact@v7
+      with:
+        name: notes
+        path: |
+          notes.md
+          history.json
+          rules.txt
+          stamps.txt

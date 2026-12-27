@@ -195,6 +195,7 @@ pub const ANGEL_FRAME_TICKS: usize = 2;
 pub const ANGEL_TICKS: u32 = 40;
 
 /// A one-shot animation from the effect set (impact, destroyed vehicle).
+#[derive(Clone, Debug, PartialEq)]
 pub struct Effect {
     pub at: Pos,
     /// `EFFECT_*` id (= job of the effect gfx set).
@@ -266,6 +267,7 @@ pub struct MilView {
     pub effects: Vec<Effect>,
     /// Positional sounds raised by events (played by the scene).
     pub sounds: Vec<(u16, Pos)>,
+    pub scripts: OfScripts,
     /// What the game tells this player, for the message window.
     pub notices: Vec<(Pos, Notice)>,
     /// Fights he heard of: where, and until when one near there is not worth another message.
@@ -300,6 +302,7 @@ impl MilView {
             angels: Vec::new(),
             effects: Vec::new(),
             sounds: Vec::new(),
+            scripts: OfScripts::default(),
             kopters: Default::default(),
             notices: Vec::new(),
             attacks: Vec::new(),
@@ -327,6 +330,7 @@ impl MilView {
         self.angels.clear();
         self.effects.clear();
         self.sounds.clear();
+        self.scripts = OfScripts::default();
         self.kopters.clear();
         self.strikes.clear();
         self.spores.clear();
@@ -513,6 +517,17 @@ impl MilView {
         self.attacks.iter().filter(move |a| tick <= a.1).map(move |a| (a.0, (tick + FIGHT).saturating_sub(a.1) as f32 / 14.0))
     }
 
+    /// An effect that a script sets on the land, so many ticks from now, with its sound.
+    pub fn show_effect(&mut self, now: u32, delay: i32, at: Pos, effect: u16, sound: Option<u16>) {
+        self.scripts.want(&mut self.effects, now, delay, at, effect, sound);
+    }
+
+    /// Gives the scripts' new effects to everybody else who shares the window.
+    pub fn share_effects(&mut self, others: &mut [(u8, &mut MilView)]) {
+        let fresh = std::mem::take(&mut self.scripts.fresh);
+        others.iter_mut().for_each(|(_, mil)| mil.effects.extend(fresh.iter().cloned()));
+    }
+
     /// Dark Tribe events (dark/mod.rs `DarkEvent`) as effects and sounds;
     /// the manakopter's engine sounds.
     fn dark_events(&mut self, g: &Game) {
@@ -592,8 +607,41 @@ fn fall_look(f: &Fall) -> (u16, u16) {
     }
 }
 
+/// What scripts want to be seen and heard on the land.
+#[derive(Default)]
+pub struct OfScripts {
+    /// Heard also from under the fog: tick, sound, place.
+    later: Vec<(u32, u16, Pos)>,
+    /// What others who share the window have not seen yet.
+    fresh: Vec<Effect>,
+}
+
+impl OfScripts {
+    fn want(&mut self, effects: &mut Vec<Effect>, now: u32, delay: i32, at: Pos, effect: u16, sound: Option<u16>) {
+        // (a script may set some in every tick, for much later)
+        const MOST: usize = 2000;
+        let start = now + delay.clamp(0, 14 * 60 * 60) as u32;
+        let shown = Effect { at, effect, start };
+        if effect != 0 && effects.len() < MOST {
+            effects.push(shown.clone());
+            if self.fresh.len() < MOST {
+                self.fresh.push(shown);
+            }
+        }
+        if let Some(sound) = sound.filter(|_| self.later.len() < MOST) {
+            self.later.push((start, sound, at));
+        }
+    }
+
+    /// The sounds whose time has come. (Nobody wants to hear a whole minute at once.)
+    pub fn due(&mut self, now: u32) -> Vec<(u16, Pos)> {
+        let due = self.later.extract_if(.., |s| s.0 <= now);
+        due.filter(|s| s.0 + 14 > now).map(|(_, sound, at)| (sound, at)).collect()
+    }
+}
+
 /// Longest effect animation kept (ticks).
-pub const EFFECT_TICKS: u32 = 48;
+pub const EFFECT_TICKS: u32 = 64;
 /// Flight time of a temple strike bolt (the damage lands 6..21 ticks later).
 pub const STRIKE_TICKS: u32 = 6;
 
@@ -716,5 +764,21 @@ mod tests {
             // The other one was missed.
             assert_eq!(over(8).is_some(), t < 100 + NET_TICKS, "{t}");
         }
+    }
+
+    #[test]
+    fn a_scripts_effects_come_when_they_should() {
+        let at = Pos::new(5, 5);
+        let (mut mine, mut effects) = (OfScripts::default(), Vec::new());
+        mine.want(&mut effects, 100, 30, at, 4, Some(7));
+        mine.want(&mut effects, 100, -5, at, 0, Some(8));
+        assert_eq!(effects, [Effect { at, effect: 4, start: 130 }]);
+        assert_eq!(effects, mine.fresh);
+        assert_eq!(mine.due(100), [(8, at)]);
+        assert_eq!(mine.due(129), []);
+        assert_eq!(mine.due(130), [(7, at)]);
+        // whoever goes ahead does not hear what was in between
+        mine.want(&mut effects, 200, 10, at, 0, Some(9));
+        assert_eq!((mine.due(400), mine.due(401)), (vec![], vec![]));
     }
 }

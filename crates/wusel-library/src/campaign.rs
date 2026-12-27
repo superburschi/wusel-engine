@@ -10,7 +10,7 @@ use crate::known::{self, Known, Sort};
 use crate::store::{Installed, InstalledMap, MissionTexts, before};
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
-use wusel_catalog::campaigns::{self, Campaign, Mission, MissionMap};
+use wusel_catalog::campaigns::{self, Campaign, Films, Mission, MissionMap};
 use wusel_catalog::{Language, Text};
 use wusel_match::GameId;
 
@@ -191,7 +191,7 @@ fn mission(i: &Installed, m: &InstalledMap, number: u32, title: Option<String>, 
 
 fn blank(number: u32, title: Option<String>, map: MissionMap) -> Mission {
     let title = title.map_or_else(|| Text::numbered("catalog-chapter", number), Text::Game);
-    Mission { id: number.to_string(), title, story: None, task: None, tips: None, speech: None, tribe: None, map, after: Vec::new(), place: None }
+    Mission { id: number.to_string(), title, story: None, task: None, tips: None, speech: None, films: Films::default(), tribe: None, map, after: Vec::new(), place: None }
 }
 
 /// Settlers II's words for a mission, in the player's language if they are there.
@@ -266,6 +266,7 @@ pub(crate) fn campaign(
             task: words(&m.task).or_else(|| texts.and_then(|t| t.task.clone()).map(Text::Game)),
             tips: None,
             speech: None,
+            films: Films::default(),
             tribe: m.tribe.clone(),
             map: MissionMap { name, path },
             after,

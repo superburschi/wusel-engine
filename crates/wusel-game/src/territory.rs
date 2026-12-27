@@ -16,6 +16,12 @@ impl Game {
     /// Finds the owners around a building position again. `exempt`: a building that is out
     /// of the world during this resolution (captured building).
     pub fn territory_update(&mut self, at: Pos, exempt: Id) {
+        self.claims_around(at, exempt, 0);
+    }
+
+    /// The same when `taker` has just got the building there from somebody else: to them an axis
+    /// that a script lets nobody build over is none.
+    pub(crate) fn claims_around(&mut self, at: Pos, exempt: Id, taker: u8) {
         let (mw, mh) = (self.world.w, self.world.h);
         let (x0, y0) = ((at.x - 50).max(1), (at.y - 50).max(1));
         let (x1, y1) = ((at.x + 50).min(mw - 2), (at.y + 50).min(mh - 2));
@@ -101,6 +107,7 @@ impl Game {
             if old != b
                 && (old == 0 || inf[a * n + (old as usize).min(n - 1)] == 0)
                 && !(self.peace() && (self.enemies(old, b) || self.beyond_axis(b, c)))
+                && (b == taker || !self.walled(b, c))
             {
                 if self.world.flags[i] & flag::BUILDING != 0 && old != 0 {
                     burn.push(c);
@@ -149,6 +156,9 @@ impl Game {
         if changed.is_empty() {
             return;
         }
+        let shut_in = self.shut_in(changed);
+        let all = [changed, &shut_in].concat();
+        let changed = &all[..];
         self.mil.land_version = self.mil.land_version.wrapping_add(1);
         // piles take the owner of their cell
         for &c in changed {
@@ -200,6 +210,71 @@ impl Game {
             self.burn_building(v);
         }
         self.culprit = 0;
+    }
+
+    /// Ground nobody can stand on (below rocks, trees, houses, snow) goes to whoever has all the
+    /// open fields around it, however large it is and whoever had it: somebody has just got the
+    /// `changed` ones. Not if there is water at its edge. Returns what went over.
+    fn shut_in(&mut self, changed: &[Pos]) -> Vec<Pos> {
+        let mut over = Vec::new();
+        for &c in changed {
+            let owner = self.world.owner_at(c);
+            if owner == 0 || self.world.blocked(c) || self.is_guest(owner) {
+                continue;
+            }
+            let mut next = self.edge_around(c, owner);
+            while let Some(n) = next.pop() {
+                let had = self.world.owner_at(n);
+                let kept = had == owner || self.is_guest(had) || (had != 0 && self.peace()) || self.beyond_axis(owner, n);
+                if !self.closed_land(n) || kept {
+                    continue;
+                }
+                let i = self.world.idx(n);
+                self.world.owner[i] = owner;
+                over.push(n);
+                next.extend(DIRS.iter().map(|&(dx, dy)| n.offset(dx, dy)));
+            }
+        }
+        over
+    }
+
+    /// Land nobody can stand on.
+    fn closed_land(&self, c: Pos) -> bool {
+        self.world.inside(c) && self.world.blocked(c) && !ground::is_water(self.world.ground[self.world.idx(c)])
+    }
+
+    /// The outer cells of the closed land beside `c`, if the way around it leads back to `c` and
+    /// is `owner`'s all along.
+    fn edge_around(&self, c: Pos, owner: u8) -> Vec<Pos> {
+        let to = |c: Pos, dir: usize| c.offset(DIRS[dir].0, DIRS[dir].1);
+        let mut edge = Vec::new();
+        for first in (0..6).filter(|&d| self.closed_land(to(c, d)) && !self.world.blocked(to(c, (d + 1) % 6))) {
+            // along the open fields with the closed ones to the left; `turns`: to the right less to
+            // the left, which says at the end whether it was around them or around within them
+            let (mut at, mut dir, mut turns, mut met) = (c, first, 0, Vec::new());
+            for _ in 0..0x40000 {
+                let n = to(at, dir);
+                if self.world.blocked(n) {
+                    if !self.closed_land(n) {
+                        break;
+                    }
+                    met.push(n);
+                    (dir, turns) = ((dir + 1) % 6, turns + 1);
+                    continue;
+                }
+                if self.world.owner_at(n) != owner {
+                    break;
+                }
+                (at, dir, turns) = (n, (dir + 5) % 6, turns - 1);
+                if at == c {
+                    if turns < 0 {
+                        edge.append(&mut met);
+                    }
+                    break;
+                }
+            }
+        }
+        edge
     }
 
     // ---------------------------------------------------------- borders

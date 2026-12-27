@@ -135,6 +135,29 @@ fn handing_over_a_file() {
     assert_eq!(story(&d).0, "The long way home");
 }
 
+/// Its makers let a button lead straight to the file: the browser loads it, and
+/// afterwards the downloads come first.
+#[test]
+fn loading_in_the_browser() {
+    let mut d = desk(sample::empty());
+    d.menu.world.sources = sample::full().sources;
+    d.menu.world.can = Can { files: true, folders: true, downloads: true, ..d.menu.world.can.clone() };
+    d.menu.refresh(&mut d.ui);
+    d.menu.show_source(&mut d.ui, "fine");
+    let act = |d: &Desk| items(&d.menu.shown(), "act").items.iter().map(|i| (i.id, i.name.to_string())).collect::<Vec<_>>();
+    let ids = |d: &Desk| act(d).iter().map(|a| a.0).collect::<Vec<_>>();
+    assert_eq!(ids(&d), ["browser".into(), "downloads".into(), "page".into()]);
+    assert_eq!(act(&d)[0].1, "Load in the browser (2.2 GB)");
+    d.click("browser");
+    assert_eq!(d.asked(|o| *o == Out::Browser("fine".into())), 1);
+    assert_eq!(ids(&d), ["downloads".into(), "browser".into(), "page".into()]);
+    d.click("page");
+    assert_eq!(d.asked(|o| *o == Out::Web("https://fine.example/".into())), 1);
+    // all others have no such button
+    d.menu.show_source(&mut d.ui, "ground");
+    assert!(!has(&d, "act", "browser") && has(&d, "act", "page"));
+}
+
 /// Somebody drops a file on another page: the answer leads here.
 #[test]
 fn a_file_dropped_elsewhere() {
@@ -252,6 +275,8 @@ fn maps_and_their_source() {
     d.menu.world.sources.iter_mut().find(|s| s.id == "cup").unwrap().on = true;
     d.menu.refresh(&mut d.ui);
     assert_eq!((count(&d), &*items(&d.menu.shown(), "list").items[0].name), (of_cup, &*first));
+    d.click("behind:map-rest");
+    d.wait(0.3);
     d.click("source");
     assert_eq!(d.menu.page(), "sources");
     assert!(d.reads("The maps of the yearly tournament"));

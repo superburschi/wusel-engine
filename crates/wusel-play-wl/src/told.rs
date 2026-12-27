@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What a seat's screen shows in words, for whoever asks what the buttons do and what goes on.
+//! What a seat's screen shows in words, for whoever asks what the buttons do.
 
 use crate::act::{Act, Topic};
 use crate::node::{Frame, Kind, Node, Placed};
@@ -59,17 +59,9 @@ pub fn asked(place: &Place, a: Around) -> Asked {
     let ask = place.ask(a, &own);
     if place.seat.player.is_some() {
         asked.goal = pages::goals(&ask);
+        // (without any it says so, and that has no title)
+        asked.own_goal = asked.goal.iter().any(|g| !g.0.is_empty());
     }
-    let messages = place.seat.player.and_then(|p| a.state.players.get(usize::from(p))).map(|p| &p.messages[..]).unwrap_or_default();
-    asked.log = messages
-        .iter()
-        .map(|m| {
-            let paper = pages::paper(&ask, m);
-            let head = if paper.heading.is_empty() { paper.title } else { paper.heading };
-            let text = [head, pages::plain(&paper.body).replace('\n', " ")];
-            let text = text.into_iter().filter(|t| !t.trim().is_empty()).collect::<Vec<_>>().join(": ");
-            (Some(m.time / 1000), text)
-        })
-        .collect();
+    asked.point(place.pointer);
     asked
 }

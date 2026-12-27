@@ -241,6 +241,8 @@ fn shared_or_personal() {
         "healer_area",
         "many_houses",
         "take_back",
+        // anybody could choose and send them by hand
+        "strongest_in",
         // the message about it leads there
         "attack_marks",
         // allies could tell each other in the chat
@@ -261,6 +263,7 @@ fn shared_or_personal() {
         "map_marks",
         "panel_map",
         "panel_size",
+        "lesson_window",
         "large_map",
         // (who is in the fog stays there)
         "live_map",
@@ -291,6 +294,7 @@ fn shared_or_personal() {
         "button_hints",
         "rumble",
         "stereo_effects",
+        "cd_music",
         "few_equal_sounds",
     ];
     for o in OPTIONS.iter().filter(|o| o.in_presets()) {
