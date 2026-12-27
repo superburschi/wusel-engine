@@ -914,5 +914,9 @@
  "The Settlers IV: a forester or farmer no longer plants on a building site that was placed while they were on their way": "Die Siedler IV: Förster und Bauern pflanzen nicht mehr auf eine Baustelle, die gesetzt wurde, während sie unterwegs waren",
  "The setting \"Automatic updates\" says at once what each of its choices does": "Die Einstellung „Automatische Updates“ sagt gleich, was jede Auswahl tut",
  "After every match Wusel looks once for a newer version, and the main menu asks whether to restart": "Nach jeder Partie sieht Wusel einmal nach einer neueren Version, und das Hauptmenü fragt nach dem Neustart",
- "With `--debug`, the test match can be arranged first: map, tribes, computer players and rules are chosen as for any match, then it starts": "Mit `--debug` lässt sich die Testpartie erst einstellen: Karte, Völker, Computerspieler und Regeln werden gewählt wie bei jeder Partie, dann startet sie"
+ "With `--debug`, the test match can be arranged first: map, tribes, computer players and rules are chosen as for any match, then it starts": "Mit `--debug` lässt sich die Testpartie erst einstellen: Karte, Völker, Computerspieler und Regeln werden gewählt wie bei jeder Partie, dann startet sie",
+ "Settlers III and IV: smooth pictures are on in Modern (setting \"Smooth pictures\"; Classic keeps the pixels)": "Siedler III und IV: Weiche Bilder sind in „Modern“ an (Einstellung „Weiche Bilder“; „Klassisch“ behält die Pixel)",
+ "Updates: the setting has moved to the expert options, and `--noupdate` starts the program without looking for one": "Updates: Die Einstellung steht jetzt bei den Experten-Optionen, und `--noupdate` startet das Programm, ohne nach einem Update zu sehen",
+ "The page of a match no longer says \"As last time\"": "Auf der Seite einer Partie steht nicht mehr „Wie beim letzten Mal“",
+ "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Mit `--debug` ist die Testpartie eine Zufallskarte, bei der alles schon gewählt ist: ändern, was du magst, dann starten"
 }

@@ -914,5 +914,9 @@
  "The Settlers IV: a forester or farmer no longer plants on a building site that was placed while they were on their way": "The Settlers IV: los guardabosques y los granjeros ya no plantan en una obra que se colocó mientras iban de camino",
  "The setting \"Automatic updates\" says at once what each of its choices does": "El ajuste «Actualizaciones automáticas» dice enseguida qué hace cada opción",
  "After every match Wusel looks once for a newer version, and the main menu asks whether to restart": "Después de cada partida Wusel busca una vez una versión nueva, y el menú principal pregunta si reiniciar",
- "With `--debug`, the test match can be arranged first: map, tribes, computer players and rules are chosen as for any match, then it starts": "Con `--debug`, la partida de prueba se ajusta primero: mapa, pueblos, jugadores del ordenador y reglas se eligen como en cualquier partida, y luego empieza"
+ "With `--debug`, the test match can be arranged first: map, tribes, computer players and rules are chosen as for any match, then it starts": "Con `--debug`, la partida de prueba se ajusta primero: mapa, pueblos, jugadores del ordenador y reglas se eligen como en cualquier partida, y luego empieza",
+ "Settlers III and IV: smooth pictures are on in Modern (setting \"Smooth pictures\"; Classic keeps the pixels)": "The Settlers III y IV: las imágenes suaves están activadas en «Moderno» (ajuste «Imágenes suaves»; «Clásico» conserva los píxeles)",
+ "Updates: the setting has moved to the expert options, and `--noupdate` starts the program without looking for one": "Actualizaciones: el ajuste está ahora en las opciones para expertos, y `--noupdate` inicia el programa sin buscar ninguna",
+ "The page of a match no longer says \"As last time\"": "La página de una partida ya no dice «Como la última vez»",
+ "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Con `--debug`, la partida de prueba es un mapa aleatorio con todo ya elegido: cambia lo que quieras y empieza"
 }

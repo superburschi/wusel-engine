@@ -914,5 +914,9 @@
  "The Settlers IV: a forester or farmer no longer plants on a building site that was placed while they were on their way": "《工人物语4》：护林人和农夫不再在途中新设的工地上种植",
  "The setting \"Automatic updates\" says at once what each of its choices does": "“自动更新”设置会直接说明每个选项的作用",
  "After every match Wusel looks once for a newer version, and the main menu asks whether to restart": "每局结束后，Wusel 会检查一次新版本，并在主菜单询问是否重新启动",
- "With `--debug`, the test match can be arranged first: map, tribes, computer players and rules are chosen as for any match, then it starts": "使用 `--debug` 时，测试对局可以先设置：像普通对局一样选择地图、部族、电脑玩家和规则，然后再开始"
+ "With `--debug`, the test match can be arranged first: map, tribes, computer players and rules are chosen as for any match, then it starts": "使用 `--debug` 时，测试对局可以先设置：像普通对局一样选择地图、部族、电脑玩家和规则，然后再开始",
+ "Settlers III and IV: smooth pictures are on in Modern (setting \"Smooth pictures\"; Classic keeps the pixels)": "《工人物语3》和《工人物语4》：“现代”预设开启平滑图像（设置“平滑图像”；“经典”保留像素）",
+ "Updates: the setting has moved to the expert options, and `--noupdate` starts the program without looking for one": "更新：该设置已移至高级选项，使用 `--noupdate` 启动程序时不会检查更新",
+ "The page of a match no longer says \"As last time\"": "对局页面不再显示“和上次一样”",
+ "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "使用 `--debug` 时，测试对局是一张一切都已选好的随机地图：随意修改，然后开始"
 }
