@@ -7,15 +7,18 @@
 //! Geologist and scout, who work around a flag.
 //!
 //! The geologist digs at fifteen places and puts up signs, then he goes back to the flag and
-//! home. The scout walks to places nobody of his side sees at the moment, about ninety steps
-//! in all.
+//! home. The one of the first game knows mountains only: he draws lots among the places near
+//! the flag, comes back to it after every sign, and goes home when he draws no good place or
+//! signs for the second time.
+//!
+//! The scout walks to places nobody of his side sees at the moment, about ninety steps in all.
 
 use super::{Phase, Role};
 use crate::State;
 use crate::arena::ObjId;
 use crate::data::Job;
 use crate::geometry::Pt;
-use crate::ground::{Ground, Resource, ResourceKind};
+use crate::ground::{Ground, Resource, ResourceKind, Use};
 use crate::notes::{Message, Note, Sound};
 use crate::numbers::Numbers;
 use crate::object::Kind;
@@ -58,6 +61,10 @@ const FAR: u32 = 20;
 const SEARCH_MORE: u32 = 5;
 /// No news when there is a sign for the same this near.
 const SAME_FIND: u32 = 7;
+/// The same on the land of the first game.
+const SAME_FIND_FIRST: u32 = 4;
+/// There he goes home when he draws this many places that have signs.
+const SIGNS_DRAWN: u32 = 2;
 const FAR_TO_FLAG: u32 = 40;
 
 const SCOUT_FAR: u32 = 30;
@@ -144,7 +151,9 @@ impl State {
             let geologist = self.flag_worker_mut(id);
             geologist.left = probes;
             geologist.found = 0;
-            self.seek_places(id);
+            if !self.world.land.steep() {
+                self.seek_places(id);
+            }
             self.next_place(id);
         }
     }
@@ -206,11 +215,27 @@ impl State {
         }
     }
 
+    /// A geologist of the first game, after each place.
+    fn back_to_flag(&mut self, id: ObjId) {
+        let geologist = self.flag_worker_mut(id);
+        geologist.place = None;
+        geologist.task = FlagTask::ToFlag;
+        self.walk_to_flag(id);
+    }
+
     /// Back to the flag, and home from there.
     fn walk_to_flag(&mut self, id: ObjId) {
         let Some(flag) = self.flag_worker(id).flag else { return };
         let (pos, at) = (self.pos(id), self.pos(flag));
         if pos == at {
+            if let Some(place) = self.draw_first_place(id, flag) {
+                self.world.set_reserved(place, true);
+                let geologist = self.flag_worker_mut(id);
+                geologist.place = Some(place);
+                geologist.task = FlagTask::ToPlace;
+                self.walk_to_place(id);
+                return;
+            }
             self.go_home_from_flag(id, flag);
             self.flag_worker_leaves(id);
         } else if let Some(way) = self.way_on_foot(pos, at, FAR_TO_FLAG, false) {
@@ -277,11 +302,49 @@ impl State {
         }
     }
 
+    /// The next place of a geologist of the first game, who stands at his flag. He tries a
+    /// few of those near by, whatever is there. `None`: he has enough.
+    fn draw_first_place(&mut self, id: ObjId, flag: ObjId) -> Option<Pt> {
+        if self.fig(id).job != Job::Geologist || !self.world.land.steep() {
+            return None;
+        }
+        let (center, book) = (self.pos(flag), self.book(self.fig(id).player));
+        let (tries, radius) = (book.geologist_probes, book.geologist_radius);
+        let near: Vec<Pt> = self.world.size().around(center, radius).collect();
+        let mut signs = 0;
+        for _ in 0..tries {
+            let p = near[self.rng.rand(near.len() as u32) as usize];
+            if matches!(self.object_at(p).map(|id| &self.get(id).kind), Some(Kind::Sign(..))) {
+                signs += 1;
+                if signs == SIGNS_DRAWN {
+                    return None;
+                }
+            } else if self.first_may_dig(p)
+                && !self.world.reserved(p)
+                && self.way_on_foot(center, p, FAR, false).is_some()
+            {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    /// Mountain at one of four triangles, and nothing there.
+    fn first_may_dig(&self, p: Pt) -> bool {
+        let [above_left, above, _, right, below, _] = self.world.around(p);
+        let mountain = [above_left, above, right, below].iter().any(|s| s.allows == Use::Mine);
+        mountain && self.object_at(p).is_none() && !self.world.on_road(p) && self.person_node(p)
+    }
+
     fn next_place(&mut self, id: ObjId) {
         if self.flag_worker(id).flag.is_none() {
             self.flag_worker_mut(id).done();
             self.start_wandering(id, None);
             self.wander(id);
+            return;
+        }
+        if self.world.land.steep() {
+            self.back_to_flag(id);
             return;
         }
         let place = self.draw_place(id);
@@ -334,7 +397,9 @@ impl State {
             let there = self.object_at(p).map(|id| &self.get(id).kind);
             matches!(there, Some(Kind::Sign(_, resource)) if resource.kind == found.kind)
         };
-        let news = self.flag_worker(id).found & bit == 0 && !self.world.size().around(pos, SAME_FIND).any(known);
+        let first = self.world.land.steep();
+        let (near, new) = if first { (SAME_FIND_FIRST, true) } else { (SAME_FIND, self.flag_worker(id).found & bit == 0) };
+        let news = new && !self.world.size().around(pos, near).any(known);
         // Water that is everywhere is no news.
         if news && !(found.kind == ResourceKind::Water && self.settings.options.water == Water::Everywhere) {
             self.message(player, Message::Found(found.kind), Some(pos));

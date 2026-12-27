@@ -52,7 +52,9 @@ pub fn surface(kind: u8) -> Surface {
         4 | 6 | 7 => Surface { allows: Use::Uneven, ..Surface::MEADOW },
         8..=10 => Surface::DESERT,
         11..=13 => Surface::MOUNTAIN,
-        // Nobody builds in the snow, but one can cross it.
+        // Where the snow begins there are still mines, and things to be found.
+        14 => Surface { kind: SurfaceKind::Snow, allows: Use::Mine, humidity: 0 },
+        // Nobody builds farther up, but one can cross it.
         _ => Surface { kind: SurfaceKind::Snow, allows: Use::Walk, humidity: 0 },
     }
 }
