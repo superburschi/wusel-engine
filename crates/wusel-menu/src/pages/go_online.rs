@@ -52,7 +52,7 @@ impl Menu {
             text = format!("{text}\n\n{}", self.t("go-online-name"));
         }
         let input = name.map(|n| (n, self.t("go-online-hint"), LETTERS));
-        let q = Question { text, input, code: true, ..self.question("go-online", "", &["go-online-no", "go-online-yes"]) };
+        let q = Question { text, input, code: true, ..self.question("go-online", "", &["go-online-no", "go-online-have", "go-online-yes"]) };
         self.at.online.asked = true;
         self.over(ui, None, Place::Center, Over::Ask(q, Then::GoOnline(then)));
     }

@@ -98,12 +98,15 @@ pub fn opened() -> bool {
 /// 0: not known yet, 1: no, 2: yes.
 static ALLOWED: AtomicU8 = AtomicU8::new(0);
 
+/// Somebody uses the code of an account they have elsewhere ([`with_a_code`]).
+static CODE: AtomicBool = AtomicBool::new(false);
+
 /// There may be contact now. Not for what the settings themselves ask on their way.
 pub fn allowed() -> bool {
     let yes = opened() && wusel_engine::settings::get().online_service;
     ALLOWED.store(1 + yes as u8, Ordering::Relaxed);
     // (whatever is forgotten elsewhere ends here, before it leaves the machine)
-    warpzone_core::set_offline(!yes);
+    warpzone_core::set_offline(!yes && !CODE.load(Ordering::Relaxed));
     yes
 }
 
@@ -127,6 +130,20 @@ pub fn open(name: &str) -> anyhow::Result<()> {
     OPENED.store(true, Ordering::Relaxed);
     allowed();
     Ok(())
+}
+
+/// With the code of an account that they have on another device somebody says yes as well, but only
+/// once it was right is Warpzone opened here: `link` asks for nothing else.
+pub fn with_a_code<T>(link: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    CODE.store(true, Ordering::Relaxed);
+    warpzone_core::set_offline(false);
+    let done = link();
+    CODE.store(false, Ordering::Relaxed);
+    if done.is_ok() {
+        OPENED.store(true, Ordering::Relaxed);
+    }
+    allowed();
+    done
 }
 
 #[cfg(test)]

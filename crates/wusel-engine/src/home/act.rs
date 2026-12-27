@@ -114,6 +114,7 @@ impl Home {
             Out::Account(n) => self.account(ToAccount::Number(n)),
             Out::NewAccount(name) => self.account(ToAccount::New(name)),
             Out::LinkAccount(code) => self.account(ToAccount::Link(code)),
+            Out::ShowCode => self.ask_code(),
             Out::LookAccount => {
                 // (another machine may have moved its switch since the menu was prepared)
                 let now = gather::account();

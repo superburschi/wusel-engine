@@ -7526,7 +7526,7 @@ fn an_account_without_a_name() {
     assert!(!d.client.done.iter().any(|o| matches!(o, Out::GoOnline(_))));
     d.click("name-first");
     d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: "message".into(), id: "text".into(), index: 0, what: What::Text("Kim".into()) });
-    d.click("answer:1");
+    d.click("answer:2");
     assert!(d.client.done.contains(&Out::GoOnline("Kim".into())), "{:?}", d.client.done);
     // (whoever has it on from before can still switch it off)
     d.menu.world.online.account = Some(Account { keeps: Some(Keeps { on: true, full: false }), ..account.clone() });
@@ -7537,4 +7537,68 @@ fn an_account_without_a_name() {
     d.menu.refresh(&mut d.ui);
     d.wait(0.5);
     assert!(!has(&mut d, "name-first") && has(&mut d, "keep-saves"));
+}
+
+/// Another device gets the account with a code: it is shown in two groups and stays while it is
+/// good, and it is as easy to find where one is typed.
+#[test]
+fn a_code_for_another_device() {
+    let mut d = desk(sample::full());
+    let typed = |d: &mut Desk, text: &str| {
+        let e = wusel_ui::ui::Event { seat: 0, page: "message".into(), id: "text".into(), index: 0, what: What::Text(text.into()) };
+        d.menu.event(&mut d.ui, &e);
+    };
+    d.show("account");
+    assert!(!d.client.done.contains(&Out::ShowCode), "nothing is asked for before the press");
+    d.click("show-code");
+    d.wait(0.5);
+    assert!(d.reads("K7MW P2XQ") && d.reads("10:00") && d.reads("Enter code"), "{:?}", d.ui.texts());
+    assert!(d.menu.code_left(&mut d.ui, 61));
+    d.wait(0.5);
+    assert!(d.reads("1:01") && !d.reads("10:00"));
+    d.click("answer:1");
+    d.wait(0.5);
+    assert_eq!(d.client.clipboard, "K7MW P2XQ");
+    assert!(d.reads("K7MW P2XQ"), "it stays there");
+    // over: a new one with the same button
+    assert!(!d.menu.code_left(&mut d.ui, 0));
+    d.wait(0.5);
+    assert!(d.reads("This code is over") && !d.reads("K7MW P2XQ"), "{:?}", d.ui.texts());
+    d.click("answer:1");
+    d.wait(0.5);
+    assert_eq!(d.client.done.iter().filter(|o| **o == Out::ShowCode).count(), 2);
+    assert!(d.reads("K7MW P2XQ"));
+    d.click("answer:0");
+    d.wait(0.5);
+    assert!(!d.menu.code_left(&mut d.ui, 60), "nobody looks at it any more");
+
+    // the other device: on the same page, or at the first question
+    d.click("enter-code");
+    d.wait(0.5);
+    assert!(d.reads("Show code"));
+    d.click("answer:1");
+    assert!(!d.client.done.iter().any(|o| matches!(o, Out::LinkAccount(_))), "nothing was typed");
+    d.click("enter-code");
+    typed(&mut d, "k7mw p2xq");
+    d.click("answer:1");
+    assert!(d.client.done.contains(&Out::LinkAccount("k7mw p2xq".into())), "{:?}", d.client.done);
+}
+
+/// Somebody who has an account elsewhere says so where they are asked for the first time.
+#[test]
+fn a_code_at_the_first_question() {
+    let mut d = desk(sample::full());
+    let nameless = Some(Nameless { about: "Run by play.example.".into(), name: String::new() });
+    d.menu.world.online.account = Some(Account { names: vec!["Player".into()], at: 0, keeps: None, nameless });
+    d.show("account");
+    // (there is no account yet that another device could get)
+    d.click("show-code");
+    d.wait(0.5);
+    assert!(d.reads("Your name there") && !d.client.done.contains(&Out::ShowCode));
+    d.click("answer:1");
+    d.wait(0.5);
+    assert!(d.reads("Show code"), "{:?}", d.ui.texts());
+    d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: "message".into(), id: "text".into(), index: 0, what: What::Text("K7MWP2XQ".into()) });
+    d.click("answer:1");
+    assert!(d.client.done.contains(&Out::LinkAccount("K7MWP2XQ".into())) && !d.client.done.iter().any(|o| matches!(o, Out::GoOnline(_))));
 }

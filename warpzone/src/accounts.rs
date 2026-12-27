@@ -159,12 +159,58 @@ pub fn sign_in(to: wusel_engine::platform::ToAccount) -> anyhow::Result<()> {
     let a = match to {
         To::Number(n) => store.accounts().into_iter().nth(n).context("no such account")?,
         To::New(name) => store.create(name.trim())?,
-        To::Link(code) => store.link(code.trim())?,
+        // (nobody has a name here yet: whatever they have played here so far is that account's)
+        To::Link(code) if !has_name() && store.accounts().len() < 2 => {
+            crate::contact::with_a_code(|| take_code(&code))?;
+            return Ok(());
+        }
+        To::Link(code) => {
+            let id = store.accounts.link(code.trim(), &store.server).map_err(why_no_code)?.id;
+            store.accounts().into_iter().find(|a| a.id == id).context("no such account")?
+        }
     };
     store.touch(&a.id);
     switch(&a.id);
     crate::wz::set_account(Some(a.id));
     Ok(())
+}
+
+/// The key of whoever plays here is one more of the account behind that code.
+fn take_code(code: &str) -> anyhow::Result<()> {
+    let (home, id) = (HomeAccounts::open(), current());
+    if let Err(e) = home.accounts.api(&id, &home.server)?.link(code.trim()) {
+        // (it has worked before, and only the answer was lost)
+        let had = matches!(e, warpzone_core::Error::Api { status: 409, .. }) && claim().is_ok();
+        anyhow::ensure!(had, why_no_code(e));
+    }
+    // (this only asks who that key is now)
+    claim()?;
+    save_dir_of(&id).context("no folder for the account")?;
+    begin_anew();
+    tell_others();
+    Ok(())
+}
+
+/// A code with which another device gets this account, and how long it is good.
+pub fn link_code() -> anyhow::Result<(String, std::time::Duration)> {
+    // (a name chosen a moment ago may still be on its way there)
+    claim()?;
+    let home = HomeAccounts::open();
+    let c = home.accounts.link_code(&current(), &home.server).map_err(why_no_code)?;
+    Ok((c.code, std::time::Duration::from_secs(c.expires_in)))
+}
+
+/// What the server says is meant for programs. (And no code is in it: this goes into the log.)
+fn why_no_code(e: warpzone_core::Error) -> anyhow::Error {
+    use warpzone_core::Error::{Api, Network};
+    log::info!("account: code: {e}");
+    match e {
+        Api { status: 400 | 404, .. } => anyhow::anyhow!("{}", tr!("code-unknown")),
+        Api { status: 409, .. } => anyhow::anyhow!("{}", tr!("code-full")),
+        Api { status: 429, .. } => anyhow::anyhow!("{}", tr!("code-often")),
+        Network(_) => anyhow::anyhow!("{}", tr!("code-offline")),
+        e => e.into(),
+    }
 }
 
 /// An account's save id: the first 16 hex digits of its key.

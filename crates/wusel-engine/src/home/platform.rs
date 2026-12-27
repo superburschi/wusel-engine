@@ -9,7 +9,18 @@ use crate::platform::{RemoteSave, ToAccount};
 use crate::{edition, paths, savegame, settings};
 use anyhow::Context;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::{Duration, SystemTime};
 use wusel_menu::world::Net;
+
+/// The code with which another machine gets this account. (The code itself is only on the page.)
+#[derive(Default)]
+pub(super) enum Code {
+    #[default]
+    None,
+    Comes(Receiver<Result<(String, Duration), String>>),
+    /// Good until then; so many seconds are shown.
+    Until(SystemTime, u32),
+}
 
 /// A copy of all savegames for the player's downloads. What to say about it.
 pub(super) fn zip_saves() -> anyhow::Result<String> {
@@ -100,8 +111,55 @@ impl Home {
         self.signing = None;
         self.loaded();
         self.other_player();
+        if self.menu.world.online.service != gather::service() {
+            // (with a code of another machine they have said yes to the service as well)
+            self.service_changed();
+        }
         if let Err(why) = done {
             self.error(&why);
+        }
+    }
+
+    /// A code with which another machine gets this account.
+    pub(super) fn ask_code(&mut self) {
+        let (tx, rx) = channel();
+        let work = move || _ = tx.send(crate::platform::get().link_code().map_err(|e| format!("{e:#}")));
+        match std::thread::Builder::new().name("code".into()).spawn(work) {
+            Ok(_) => {
+                self.loading(tr!("menu-loading"), None, false);
+                self.code = Code::Comes(rx);
+            }
+            Err(e) => self.error(&e.to_string()),
+        }
+    }
+
+    /// One is on the screen, or was a second ago.
+    pub(super) fn shows_code(&self) -> bool {
+        matches!(self.code, Code::Until(..))
+    }
+
+    pub(super) fn look_code(&mut self) {
+        match &mut self.code {
+            Code::None => {}
+            Code::Comes(rx) => {
+                let Ok(come) = rx.try_recv() else { return };
+                self.code = Code::None;
+                self.loaded();
+                match come {
+                    Ok((code, good)) => {
+                        self.menu.show_code(&mut self.ui, &code, good.as_secs() as u32);
+                        // (a phone sleeps meanwhile, and only the time of day goes on)
+                        self.code = Code::Until(SystemTime::now() + good, good.as_secs() as u32);
+                    }
+                    Err(why) => self.error(&why),
+                }
+            }
+            Code::Until(end, shown) => {
+                let left = end.duration_since(SystemTime::now()).map_or(0, |d| d.as_secs() as u32);
+                if left != std::mem::replace(shown, left) && !self.menu.code_left(&mut self.ui, left) {
+                    self.code = Code::None;
+                }
+            }
         }
     }
 
