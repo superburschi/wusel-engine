@@ -555,7 +555,6 @@ impl Menu {
             main.push(Item { note: note.into(), ..of("tutorial", "lessons") });
         }
         main.push(of("single", "original-alone"));
-        main.extend(self.showcase(Rank::Normal));
         main.extend(self.test_match(Rank::Normal));
         if can.lan || can.public || can.code {
             main.push(of("online", "original-multi"));

@@ -56,7 +56,6 @@ impl Menu {
         }
         main.push(self.button("campaigns", "campaigns", Some(Sign::Flag), Rank::Main));
         main.push(self.button("free", "free", Some(Sign::Globe), Rank::Main));
-        main.extend(self.showcase(Rank::Main));
         main.extend(self.test_match(Rank::Main));
         if can.ranked {
             main.push(self.button("ranked", "ranked", Some(Sign::Star), Rank::Main));
@@ -172,6 +171,8 @@ impl Menu {
         all.push(way("discord", Sign::Talk));
         all.push(way("report", Sign::Flag));
         all.push(way("credits", Sign::Person));
+        // (the first page has no room for one more on a handheld; the one of Settlers IV has)
+        all.extend(self.showcase(Rank::Normal));
         all
     }
 

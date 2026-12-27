@@ -2293,7 +2293,7 @@ fn a_plain_first_page() {
     };
     let mut d = desk(sample::plain());
     d.show("start");
-    let first = ["continue", "tutorial", "single", "showcase", "online", "saves", "behind:support", "options", "editor", "extras", "quit"];
+    let first = ["continue", "tutorial", "single", "online", "saves", "behind:support", "options", "editor", "extras", "quit"];
     assert_eq!(ids(&d), first);
     d.click("single");
     assert_eq!((d.menu.page(), &ids(&d)[..2]), ("start", &["campaigns".to_string(), "maps".into()][..]));

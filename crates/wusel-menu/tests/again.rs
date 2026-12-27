@@ -805,6 +805,10 @@ fn a_computer_player_to_watch() {
         d.menu.world.only = only;
         d.menu.home(&mut d.ui);
         d.wait(0.3);
+        if only.is_none() {
+            assert!(d.at("showcase").is_none(), "no room on a handheld");
+            d.show("extras");
+        }
         assert!(d.at("showcase").is_some(), "first page {front}, menu of {only:?}");
     }
     d.say("showcase", What::Press);
