@@ -133,6 +133,60 @@ fn a_stopped_house_stays_stopped() {
     assert!(working(&again) && asked, "it orders logs again");
 }
 
+/// Up to 0.5.4406 there could be too much at a building site, and more on its way there. Such a
+/// match goes on after loading: the house is finished, and nobody brings more.
+#[test]
+fn a_site_with_too_much_is_finished() {
+    use wusel_game::entity::Kind;
+    use wusel_game::game::{Command, Game};
+    use wusel_game::ids::{good::BOARD, settler::CARRIER};
+    let Some(d) = wusel_formats::install::find() else {
+        return;
+    };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&d, false).unwrap());
+    let m = wusel_formats::map::MapFile::open(&d.join("Map/Multiplayer/Arena.map")).unwrap();
+    let hut = rules.names().g("BUILDING_WOODCUTTERHUT") as u16;
+    for (transport_plus, transport_order) in [(false, 0), (true, 0), (false, 1)] {
+        let mut g = Game::from_map(&m, rules.clone()).unwrap();
+        (g.tweaks.transport_plus, g.tweaks.transport_order) = (transport_plus, transport_order);
+        let start = g.players[0].start;
+        g.drop_goods(start, BOARD, 16);
+        let mut near = wusel_game::grid::Spiral::get().up_to(40).iter().map(|e| start.offset(e.dx as i32, e.dy as i32));
+        let at = near.find(|&p| g.check_build(1, hut, p).is_some()).unwrap();
+        g.step(&[(1, Command::Build { player: 1, btype: hut, at })]);
+        let id = g.world.map_obj[g.world.idx(at)];
+        // boards: what it costs, what it has got, what is on its way
+        let boards = |g: &Game| {
+            let s = g.entities.building(id).unwrap().site.as_ref()?;
+            let (lies, coming) = g.entities.pile(s.piles[0]).map_or((0, 0), |p| (p.amount, p.coming));
+            Some((s.cost[0], s.consumed[0] + lies, coming))
+        };
+        let all_there = (0..20_000).any(|_| {
+            g.step(&[]);
+            boards(&g).is_some_and(|(cost, got, _)| got >= cost)
+        });
+        assert!(all_there);
+        let pile = g.entities.building(id).unwrap().site.as_ref().unwrap().piles[0];
+        g.entities.pile_mut(pile).unwrap().amount += 1;
+        let from = g.nearest_offered_pile(1, g.eco_of(at), BOARD, at, pile).expect("boards");
+        let idle = |k: &Kind| matches!(k, Kind::Settler(s) if s.stype == CARRIER && s.is_idle() && s.home == 0 && s.carrying == 0);
+        let carrier = g.entities.iter().find(|e| e.alive && e.owner == 1 && idle(&e.kind)).expect("a carrier").id;
+        g.start_transport(carrier, from, pile, BOARD);
+        let (cost, got, coming) = boards(&g).unwrap();
+        assert!(got > cost && coming > 0);
+
+        let mut again: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        again.rebuild_derived(rules.clone());
+        let ready = (0..20_000).any(|_| {
+            again.step(&[]);
+            let now = boards(&again);
+            assert!(now.is_none_or(|(_, more, on_the_way)| more + on_the_way <= got + coming), "{now:?}");
+            now.is_none()
+        });
+        assert!(ready, "Transport+ {transport_plus}, order {transport_order}");
+    }
+}
+
 /// Matches of releases that did not know these rules go on as they were: a blow always counted,
 /// and whoever had lost could still give orders.
 #[test]
