@@ -3272,7 +3272,8 @@ fn the_first_choice_leads_into_the_menu_of_the_game() {
     // what the program does by itself is one step further, and one that is missing leads to its files
     let mut d = started();
     d.click("behind:rules");
-    assert!(d.menu.world.first && d.texts().iter().filter(|t| *t == "What the program does by itself").count() > 1, "the name of the sheet");
+    // (only what stands on the sheet is read here)
+    assert!(d.menu.world.first && d.reads("What the program does by itself"), "the name of the sheet: {:?}", d.texts());
     d.click("opt:touch_buttons");
     assert_eq!(d.asked(|o| matches!(o, Out::Set { key, .. } if key == "touch_buttons")), 1);
     d.key(Key::Escape);
