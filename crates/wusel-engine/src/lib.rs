@@ -1178,6 +1178,9 @@ fn fitting((w, h): (u32, u32), screen: winit::dpi::PhysicalSize<u32>) -> (u32, u
 
 impl App {
     fn start(&mut self, el: &ActiveEventLoop) -> Result<()> {
+        if self.session.is_none() && !platform::get().start_hidden() {
+            home::leave::read_ahead();
+        }
         let (other, pages) = self.open_window(el)?;
         let r = self.run.as_deref_mut().unwrap();
         if let Some((session, texture_set)) = other {

@@ -1,4 +1,5 @@
 {
+ "First start: there is a drawn landscape behind the pages at once, no longer a dark blur": "首次启动：页面后面立即显示绘制的风景，不再是一片昏暗模糊",
  "Phones: the buttons of the start page no longer cover the lower half of the name “Wusel Engine”, and on narrow screens its first letter is whole": "手机：起始页的按钮不再遮住“Wusel Engine”名称的下半部分，在较窄的屏幕上首字母也完整显示",
  "Android: a copy you installed yourself, for example from GitHub, looks for its updates itself, also when Warpzone's launcher starts it. The launcher brings the updates only of what it has installed": "Android：自己安装的副本（例如来自 GitHub）会自行查找更新，即使由 Warpzone 启动器启动也是如此。启动器只为它自己安装的内容提供更新",
  "With a controller, the page of the players at this screen can be used and left at once: before, it answered to nothing but A": "使用手柄时，本屏幕玩家页面可以立即操作和离开：之前它只对 A 键有反应",

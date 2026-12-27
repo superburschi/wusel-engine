@@ -47,13 +47,18 @@ pub fn size(file: &[u8]) -> Option<(u32, u32)> {
 
 /// The pixels of a file (width, height, RGBA), cut to the shape of a window of this size as the
 /// ground of a page is: on both sides, or above and below.
-pub fn cut(file: &[u8], (w, h): (u32, u32)) -> Option<(u32, u32, Vec<u8>)> {
+pub fn cut(file: &[u8], size: (u32, u32)) -> Option<(u32, u32, Vec<u8>)> {
+    decode(file).ok().map(|p| cut_pixels(&p, size))
+}
+
+/// The same with what is read already.
+pub fn cut_pixels((pw, ph, rgba): &(u32, u32, Vec<u8>), (w, h): (u32, u32)) -> (u32, u32, Vec<u8>) {
     let shape = w as f32 / h.max(1) as f32;
-    let (pw, ph, rgba) = decode(file).ok()?;
+    let (pw, ph) = (*pw, *ph);
     let (cw, ch) = (pw.min((ph as f32 * shape).round() as u32).max(1), ph.min((pw as f32 / shape).round() as u32).max(1));
     let (x, y) = ((pw - cw) / 2, (ph - ch) / 2);
     let row = |y: u32| &rgba[((y * pw + x) * 4) as usize..((y * pw + x + cw) * 4) as usize];
-    Some((cw, ch, (y..y + ch).flat_map(row).copied().collect()))
+    (cw, ch, (y..y + ch).flat_map(row).copied().collect())
 }
 
 /// The pixels of a file, straight sRGB with alpha.
