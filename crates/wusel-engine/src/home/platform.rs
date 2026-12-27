@@ -120,7 +120,7 @@ impl Home {
         let Some(come) = &self.saved else {
             let now = savegame::written();
             // (the pages over a match see to it themselves)
-            if self.below.is_none() && std::mem::replace(&mut self.written, now) != now {
+            if self.below.is_none() && !self.is_coming() && std::mem::replace(&mut self.written, now) != now {
                 let ((to, from), remote) = (channel(), self.remote_saves.clone());
                 let work = move || _ = to.send((gather::saves(&remote), gather::replays()));
                 match std::thread::Builder::new().name("savegames".into()).spawn(work) {

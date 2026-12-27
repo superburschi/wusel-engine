@@ -1019,6 +1019,8 @@ impl Home {
         // (another page may be open now)
         self.fit();
         match self.shows_match() {
+            // (its last picture is there; to read the match again would take the time of the first frames)
+            Some(_) if self.is_coming() => {}
             Some(view) => {
                 // (looked at until the match is there: what comes and goes on the page later moves nothing)
                 let known = self.shell.is_there() && self.roomy.is_some_and(|r| r.0 == view.size);
@@ -1032,6 +1034,7 @@ impl Home {
                 // (guests or not: the menu of one game shows that game)
                 self.shell.go_on(dt, &self.menu.world.maps, ready, view, self.menu.world.only);
             }
+            // (what is needed for a match that begins is given back at once, see `window::begin`)
             None => self.shell.rest(dt, self.starting.is_some()),
         }
         if !self.shell.is_there() && self.framed.take().is_some() {
@@ -1147,10 +1150,17 @@ impl Home {
         self.ui.set_screen(if self.near == Some(true) { s.nearby() } else { s });
     }
 
+    /// The picture of the match that was left still fades: nothing else is begun meanwhile.
+    pub(super) fn is_coming(&self) -> bool {
+        self.goes.as_ref().is_some_and(|g| g.1 > 0.0)
+    }
+
     /// The look leaves room for a match behind the pages or in a frame on this one, and the
     /// player wants one: how large it is. (Not while another one begins: that needs all there is.)
     fn shows_match(&self) -> Option<shell::View> {
-        let wanted = self.below.is_none() && options::on("menu_match") && crate::memory::is_plenty() && self.starting.is_none();
+        // (one that has just been made opens after this frame)
+        let begins = self.starting.is_some() || self.acts.iter().any(|a| matches!(a, Act::Begin(_)));
+        let wanted = self.below.is_none() && options::on("menu_match") && crate::memory::is_plenty() && !begins;
         match () {
             _ if !wanted => None,
             _ if self.ui.live() => Some(shell::View { size: self.size, framed: false }),
