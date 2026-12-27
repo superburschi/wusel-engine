@@ -594,6 +594,11 @@ impl Desk {
         self.sight().point(at)
     }
 
+    /// Pixels of the picture for one of the land's.
+    pub fn zoom(&self) -> f32 {
+        self.zoom
+    }
+
     /// Whether everything is in a file.
     pub fn is_saved(&self) -> bool {
         self.ed.is_saved() && !self.writing.as_ref().is_some_and(Writing::is_newer)
