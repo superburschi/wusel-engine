@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, mpsc::channel};
 use wusel_catalog::campaigns::Difficulty;
+use wusel_input::seat::SeatEvent;
 use wusel_match::cheats::is_marked;
 use wusel_match::setup::{Device, Machine, MapData, Setup, Wish};
 use wusel_match::starts::Spots;
@@ -279,7 +280,12 @@ impl Home {
             }
 
             // ---- people ----
-            Out::Joining(on) => (self.input.seats.open, self.input.seats.single) = (on, !on && self.menu.world.people.len() < 2),
+            Out::Joining(true) => {
+                let mut out = Vec::new();
+                self.input.seats.invite(&self.input.devices, &mut out);
+                self.seats_changed(out);
+            }
+            Out::Joining(false) => (self.input.seats.open, self.input.seats.single) = (false, self.menu.world.people.len() < 2),
             Out::LeaveSeat(seat) => self.leave_seat(seat),
 
             // ---- the rest ----
@@ -787,6 +793,10 @@ impl Home {
     fn leave_seat(&mut self, seat: usize) {
         let mut out = Vec::new();
         self.input.seats.leave(seat, &mut out);
+        self.seats_changed(out);
+    }
+
+    fn seats_changed(&mut self, out: Vec<(usize, SeatEvent)>) {
         // the pages hear of it like of everything else the seats do
         for (seat, e) in out {
             self.menu.event(&mut self.ui, &Event { seat, page: Id::NONE, id: Id::NONE, index: 0, what: What::Seat(e) });

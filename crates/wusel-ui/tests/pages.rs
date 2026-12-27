@@ -367,6 +367,28 @@ fn settings_change_with_every_device() {
     assert_eq!(d.ui.page(), id("start"));
 }
 
+/// Left and right on a value stop at its ends: the value does not begin again at the other end, and
+/// nobody is suddenly somewhere else.
+#[test]
+fn a_value_stops_at_its_ends() {
+    let mut d = Desk::new("paper", "en", HD);
+    d.plug_pad(1, 0x045e, 0x0b13);
+    d.show("options");
+    d.push(1, B::Up);
+    for name in ["opt-language", "opt-fx-volume", "preset"] {
+        for way in [B::Left, B::Right] {
+            d.ui.focus(0, name, 0);
+            let steps = (0..60).take_while(|_| !did(&d.push(1, way)).is_empty()).count();
+            assert!(steps < 60, "{name} goes round and round");
+            for _ in 0..3 {
+                assert_eq!(did(&d.push(1, way)), [], "{name}");
+                assert_eq!(d.ui.focused(0).unwrap().id, id(name), "{name}");
+            }
+        }
+    }
+    assert!(d.ui.unreachable(0).is_empty());
+}
+
 /// A choice with so much behind it that its name opens a list: the arrows still go through a few,
 /// and a skin that would show all of them side by side shows one.
 #[test]
