@@ -747,6 +747,23 @@ fn without_a_tower_the_town_rests() {
     assert!(!g.defeated(2) && people(&g, 2).iter().any(|(_, s)| at_work(s)));
 }
 
+/// Also after the match was decided: somebody lost and watches how the computers go on.
+#[test]
+fn a_town_beaten_after_the_decision_rests() {
+    for rule in [0, TOWN_RESTS] {
+        let Some(mut g) = free_game_of(&[0, 1, 2], &[1, 2, 3], &[1, 2, 2], Agreed { given_up: rule, ..Agreed::default() }) else { return };
+        run(&mut g, 200);
+        g.step(&[(1, Command::GiveUp { player: 1 })]);
+        assert!(until(&mut g, 200, |g| g.mil.winner == Some(0)), "nobody who plays himself is left");
+        for id in houses(&g, 2).into_iter().filter(|(_, b)| bt::is_tower(b.btype)).map(|(id, _)| id).collect::<Vec<_>>() {
+            g.demolish(id, false);
+        }
+        run(&mut g, 60);
+        assert_eq!((g.defeated(2), g.town_rests(2)), (rule != 0, rule != 0));
+        assert!(!g.defeated(3));
+    }
+}
+
 /// The last side that is left has won.
 #[test]
 fn the_match_ends_when_one_side_is_left() {

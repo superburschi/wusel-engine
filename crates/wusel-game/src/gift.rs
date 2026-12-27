@@ -115,22 +115,56 @@ impl Game {
         self.gift_soldiers(player, soldiers);
     }
 
-    /// Somebody begins with a finished large tower instead of his first small one, with a swordsman in it;
-    /// whoever was in the small one stands beside it. `false`: there is no place for it, his people have
-    /// none, or he begins with something larger.
+    /// Somebody begins with a finished large tower instead of his first small one, at its very place if
+    /// the ground allows it, with a swordsman in it; whoever was in the small one stands beside it.
+    /// `false`: there is no place for it, his people have none, or he begins with something larger.
     pub fn gift_tower(&mut self, player: u8) -> bool {
         let Some(at) = self.gift_place(player).filter(|_| self.tribe_of(player) != DARK_TRIBE) else { return false };
         let small = |e: &&crate::entity::Entity| e.alive && matches!(&e.kind, Kind::Building(b) if b.site.is_none() && b.btype == bt::SMALL_TOWER);
         let Some(first) = self.entities.of(player).filter(small).min_by_key(|e| (e.pos.dist(at), e.id)).map(|e| (e.id, e.pos)) else { return false };
-        // (the land is his only as long as a tower holds it: the large one comes first)
-        if self.script_building(player, bt::BIG_TOWER, first.1, FAR, true).is_none() {
+        // (also on a map that forbids building it)
+        let forbidden = std::mem::take(&mut self.forbidden);
+        let stands = self.instead_of(player, first);
+        self.forbidden = forbidden;
+        stands
+    }
+
+    /// A large tower instead of the small one `first`.
+    fn instead_of(&mut self, player: u8, first: (crate::entity::Id, Pos)) -> bool {
+        // (looked for while the small one stands: without a place for the other it stays)
+        let mut around = Spiral::get().up_to(FAR).iter().map(|e| first.1.offset(e.dx.into(), e.dy.into()));
+        let Some(beside) = around.find(|&c| self.world.inside(c) && self.can_place_script(player, bt::BIG_TOWER, c, true)) else {
             return false;
-        }
+        };
         // (nobody sees it fall: it never stood there)
         let falls = self.falls.len();
         self.destroy_military(first.0, false);
         self.falls.truncate(falls);
-        true
+        // (the goods of the start lie close around it: they make room and come back beside the large one)
+        let goods = self.clear_for(player, bt::BIG_TOWER, first.1);
+        let stands = [first.1, beside].into_iter().any(|at| self.script_building_at(player, bt::BIG_TOWER, at, true) != 0);
+        for (good, amount) in goods {
+            (0..amount).for_each(|_| self.put_gift(player, first.1, good));
+        }
+        stands
+    }
+
+    /// Takes goods and trees away from where the house is to stand. The goods.
+    fn clear_for(&mut self, player: u8, btype: u16, at: Pos) -> Vec<(u8, u8)> {
+        let Some(info) = self.building_info(self.tribe_of(player), btype) else { return Vec::new() };
+        let mut ground: Vec<Pos> = [&info.footprint, &info.block, &info.repelling].into_iter().flat_map(|m| crate::build::cells(&info, m, at)).filter(|&c| self.world.inside(c)).collect();
+        ground.sort_unstable_by_key(|c| (c.y, c.x));
+        ground.dedup();
+        for &c in &ground {
+            if self.object_reach(self.world.deco[self.world.idx(c)]) > 0 {
+                self.remove_object(c);
+            }
+        }
+        let piles = self.piles_on(&ground);
+        self.carriers_let_go(&piles, false);
+        let goods = piles.iter().filter_map(|&id| self.entities.pile(id)).map(|p| (p.good, p.amount)).collect();
+        piles.into_iter().for_each(|id| self.remove_pile(id));
+        goods
     }
 
     fn put_gift(&mut self, player: u8, at: Pos, good: u8) {

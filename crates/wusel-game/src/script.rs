@@ -660,6 +660,19 @@ impl Game {
             } else {
                 self.default_victory_check();
             }
+        } else if t.is_multiple_of(8) && self.mil.winner.is_some() && self.tweaks.agreed.town_rests() && !self.tweaks.script_decides {
+            self.lost_later();
+        }
+    }
+
+    /// Who loses the last tower after the match was decided (it goes on for whoever watches):
+    /// the original doesn't look at it any more, but then his town would never come to rest.
+    fn lost_later(&mut self) {
+        if !self.script.events[event::VICTORY_CONDITION_CHECK as usize].is_empty() {
+            return;
+        }
+        for p in (1..=self.script.players() as i32).filter(|&p| Some(self.alliance(p as u8)) != self.mil.winner).collect::<Vec<_>>() {
+            self.default_player_lost_check(p);
         }
     }
 

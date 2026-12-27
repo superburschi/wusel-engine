@@ -263,6 +263,26 @@ fn the_hard_one_begins_with_more() {
     assert!((12..=24).contains(&(hard[0] - middle[0])), "{} goods", hard[0] - middle[0]);
 }
 
+/// The large tower stands exactly where the small one was, not somewhere beside it, and the land is as before.
+#[test]
+fn the_large_tower_stands_at_the_start_place() {
+    let Some((m, _)) = s4() else { return };
+    let begin = |level: u8| {
+        let mut m = m.clone();
+        m.s4_mut().unwrap().tweaks.sturdy_computers = true;
+        m.set_computer(2, Some(Computer::new(ai::S4_OWN, level)));
+        m.step(&[]);
+        let g = m.s4().unwrap();
+        let towers = g.mil.towers.iter().filter(|t| t.1.occupied).filter_map(|t| g.entities.get(*t.0)).filter(|e| e.alive && e.owner == 2);
+        let land = g.world.owner.iter().filter(|o| **o == 2).count();
+        (towers.map(|e| e.pos).collect::<Vec<_>>(), land, wealth(&m)[0])
+    };
+    let ((small, before, goods), (large, after, same)) = (begin(1), begin(2));
+    assert_eq!(large, small);
+    assert!(after >= before, "land {before} {after}");
+    assert_eq!(same, goods, "the goods of the start only make room");
+}
+
 /// How a mind may steer the computer player of Settlers IV is decided by what its seat shows.
 #[test]
 fn steering_shows_its_cheats() {

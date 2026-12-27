@@ -639,7 +639,7 @@ impl<'a> Brush<'a> {
 
     fn garrison(&mut self, spot: Spot, b: &Site, s: &Soldier) {
         let spot = spot.moved(b.fit.at).moved(s.at.map(|v| v * b.fit.scale));
-        let people = b.what.people;
+        let people = s.people;
         if s.roof {
             let action = if s.shoots.is_some() { Action::Action1 } else { Action::NoAction };
             let pose = same::Pose { kind: s.kind, action, good: Good::NoMaterial, progress: s.shoots.unwrap_or(0.0) };
@@ -736,6 +736,8 @@ const DECK: [f32; 2] = [0.0, -26.0];
 /// A soldier in a tower, at a place of the picture.
 struct Soldier {
     kind: Settler,
+    /// His own: the tower may have been built by somebody else.
+    people: People,
     at: [f32; 2],
     roof: bool,
     right: bool,
@@ -801,14 +803,15 @@ pub fn planned(
 
 /// Draws a building of somebody who looks like `people` ([`Whose::of_house`]), all of it but its goods and its worker:
 /// those are the scene's. `false`: Settlers III has none like it. `gfx`: the pictures of the
-/// building that it stands for.
+/// building that it stands for. `owner`: the people that its owner looks like, for the soldiers in
+/// a tower that was taken.
 #[allow(clippy::too_many_arguments)]
 pub fn building(
     brush: &mut Brush,
     g: &Game,
     e: &Entity,
     b: &House,
-    people: People,
+    (people, owner): (People, Option<People>),
     spot: Spot,
     gfx: &GfxFile,
     tick: f32,
@@ -832,7 +835,7 @@ pub fn building(
     if stage != Stage::Finished {
         return brush.building(spot, &site);
     }
-    site.soldiers = soldiers(brush, g, e, &plan, &what, tick);
+    site.soldiers = soldiers(brush, g, e, &plan, &what, owner.unwrap_or(people), tick);
     if !brush.building(spot, &site) {
         return false;
     }
@@ -861,7 +864,7 @@ pub fn there(p: Pos, tick: f32) -> Moment {
 }
 
 /// The garrison at the places of the picture: bowmen on the roof, the others behind the windows.
-fn soldiers(brush: &Brush, g: &Game, e: &Entity, plan: &Plan, what: &BuildingInfo, tick: f32) -> Vec<Soldier> {
+fn soldiers(brush: &Brush, g: &Game, e: &Entity, plan: &Plan, what: &BuildingInfo, people: People, tick: f32) -> Vec<Soldier> {
     let (Some(tower), Some(places)) = (g.mil.towers.get(&e.id), brush.faces.look.places_of(what)) else {
         return Vec::new();
     };
@@ -869,7 +872,7 @@ fn soldiers(brush: &Brush, g: &Game, e: &Entity, plan: &Plan, what: &BuildingInf
     let mut found = Vec::new();
     for (i, &id) in tower.slots.iter().enumerate().filter(|(_, id)| **id != 0 && **id != tower.guard) {
         let Some(Kind::Settler(s)) = g.entities.get(id).map(|e| &e.kind) else { continue };
-        let Some(kind) = same::settler(s.stype, what.people) else { continue };
+        let Some(kind) = same::settler(s.stype, people) else { continue };
         let bowman = matches!(kind, Settler::BowmanL1 | Settler::BowmanL2 | Settler::BowmanL3);
         // a place of the other kind if there is none left of this one
         let Some(n) = free.iter().position(|p| p.roof == bowman).or(free.first().map(|_| 0)) else { break };
@@ -877,7 +880,7 @@ fn soldiers(brush: &Brush, g: &Game, e: &Entity, plan: &Plan, what: &BuildingInf
         let shot = tower.shots.get(i).filter(|shot| s.anim > 0 && shot.until > s.anim_start);
         let shoots = shot.map(|shot| ((tick - s.anim_start as f32) / (shot.until - s.anim_start) as f32).clamp(0.0, 1.0));
         let dir = if shoots.is_some() { s.dir } else { plan.soldiers.get(i).map_or(2, |s| s.direction.rem_euclid(6) as u8) };
-        found.push(Soldier { kind, at: place.at, roof: place.roof, right: place.right, dir, shoots });
+        found.push(Soldier { kind, people, at: place.at, roof: place.roof, right: place.right, dir, shoots });
     }
     found
 }

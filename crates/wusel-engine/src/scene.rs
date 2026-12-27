@@ -451,34 +451,32 @@ fn building_overlays(
     let mut push = |sprite: SpriteRef, off: (i32, i32)| pusher(out, sprite, off);
     // tower soldiers: settler patch = slot index, idle frame 0 facing the
     // slot direction; bowmen move while they shoot or throw stones; the door
-    // guard stands on the map instead
+    // guard stands on the map instead. A tower that was taken stays as it was built, those in it
+    // look like their own people
     if let (true, None, Some(t)) = (military, people, tower) {
-        if let Some(gfx) = sets.get(20 + u32::from(wusel_game::folk::kin(e.tribe))) {
-            for (i, &sid) in t.slots.iter().enumerate() {
-                if sid == 0 || sid == t.guard {
-                    continue;
+        for (i, &sid) in t.slots.iter().enumerate() {
+            if sid == 0 || sid == t.guard {
+                continue;
+            }
+            let (Some(se), Some(spot)) = (g.entities.get(sid), info.soldiers.get(i)) else {
+                continue;
+            };
+            let Kind::Settler(st) = &se.kind else { continue };
+            let Some(gfx) = sets.get(20 + u32::from(wusel_game::folk::kin(se.tribe))) else { continue };
+            let shooting = (st.anim > 0).then_some((usize::from(st.anim), usize::from(st.dir)));
+            let (job, dir, frame) = match shooting.filter(|&(job, dir)| gfx.first_frame(job, dir).is_some()) {
+                Some((job, dir)) => (job, dir, g.tick.saturating_sub(st.anim_start) as usize % gfx.frame_count(job, dir).max(1)),
+                None => {
+                    let dir = spot.direction.rem_euclid(6) as usize;
+                    let Some(job) = objects::group_job(gfx, wusel_game::folk::moves_like(st.stype) as usize, dir) else {
+                        continue;
+                    };
+                    (job, dir, 0)
                 }
-                let (Some(se), Some(spot)) = (g.entities.get(sid), info.soldiers.get(i)) else {
-                    continue;
-                };
-                let Kind::Settler(st) = &se.kind else { continue };
-                let shooting = (st.anim > 0).then_some((usize::from(st.anim), usize::from(st.dir)));
-                let (job, dir, frame) = match shooting.filter(|&(job, dir)| gfx.first_frame(job, dir).is_some()) {
-                    Some((job, dir)) => (job, dir, g.tick.saturating_sub(st.anim_start) as usize % gfx.frame_count(job, dir).max(1)),
-                    None => {
-                        let dir = spot.direction.rem_euclid(6) as usize;
-                        let Some(job) = objects::group_job(gfx, wusel_game::folk::moves_like(st.stype) as usize, dir) else {
-                            continue;
-                        };
-                        (job, dir, 0)
-                    }
-                };
-                let Some(image) = gfx.frame(job, dir, frame) else { continue };
-                if let Some(sp) =
-                    sprites.get(&gpu.device, &gpu.queue, gfx, image, e.owner.saturating_sub(1))
-                {
-                    push(sp, spot.offset);
-                }
+            };
+            let Some(image) = gfx.frame(job, dir, frame) else { continue };
+            if let Some(sp) = sprites.get(&gpu.device, &gpu.queue, gfx, image, e.owner.saturating_sub(1)) {
+                push(sp, spot.offset);
             }
         }
     }
@@ -2319,7 +2317,7 @@ impl Scene {
                         let spot = Spot { at, order, tint, color: e.owner.saturating_sub(1) };
                         let first = out.len();
                         let brush = Brush::new(&mut self.sprites, gpu, &mut out);
-                        if brush.is_some_and(|mut brush| guise::building(&mut brush, g, e, b, people, spot, gfx, tick_f)) {
+                        if brush.is_some_and(|mut brush| guise::building(&mut brush, g, e, b, (people, whose.get(e.owner)), spot, gfx, tick_f)) {
                             if b.site.is_none() {
                                 building_overlays(
                                     &mut self.sprites,
