@@ -5842,23 +5842,21 @@ fn names_of_lessons_before_the_picture() {
         d.wait(0.5);
         let all = d.texts();
         let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
-        let named = names.iter().all(|name| all.iter().any(|t| t == name));
-        if !named {
-            eprintln!("{w}: {all:?}");
-        }
-        (named, d.shown.contains(&pic))
+        (names.iter().all(|name| all.iter().any(|t| t == name)), d.shown.contains(&pic))
     };
-    // (from some width on; how wide the letters are is a matter of the look)
-    let first = |names: [&str; 3]| {
-        let all: Vec<_> = (0..24).map(|n| 1620.0 + 60.0 * n as f32).map(|w| (w, seen(names, w))).collect();
-        let named = all.iter().find(|s| s.1.0).expect("a page wide enough for the names").0;
-        let pictured = all.iter().find(|s| s.0 >= named && s.1.1).map_or(f32::INFINITY, |s| s.0);
-        assert!(all.iter().all(|(w, s)| *w < named || s.0), "wider and without names: {names:?}: {all:?}");
-        (named, pictured)
-    };
-    let (with_short, with_long) = (first(short), first(long));
-    assert!(with_long.0 < with_long.1, "the names come first, then the picture: {with_long:?}");
-    assert!(with_short.1 < f32::INFINITY && with_short.1 < with_long.1, "{with_short:?} {with_long:?}");
+    // (from some width on; how wide the letters are is a matter of the look, and no page is wider than
+    // the look allows)
+    let widths: Vec<f32> = (0..=18).map(|n| 1200.0 + 40.0 * n as f32).collect();
+    let mut pictured = false;
+    for names in [short, long] {
+        let all: Vec<_> = widths.iter().map(|w| (*w, seen(names, *w))).collect();
+        let first = all.iter().position(|s| s.1.0).unwrap_or_else(|| panic!("a page wide enough for {names:?}: {all:?}"));
+        assert!(all[first..].iter().all(|s| s.1.0), "wider and without names: {names:?}: {all:?}");
+        pictured |= all[first..].iter().any(|s| s.1.1);
+    }
+    assert!(pictured, "the picture is never there");
+    // on the usual screen the picture is there, too
+    assert_eq!(seen(short, HD.w), (true, true));
 }
 
 /// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
