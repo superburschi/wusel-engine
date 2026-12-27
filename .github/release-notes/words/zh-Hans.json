@@ -795,6 +795,7 @@
  "If a file you add needs more room than is free, the game says how much, before it unpacks anything": "如果添加的文件所需空间超过可用空间，游戏会在解压之前告诉你需要多少",
  "Settlers IV: normal and hard computer players begin with a finished large tower and a man in it; missions, the easy and the classic one stay as they are": "《工人物语4》：普通和困难级别的电脑玩家开局时有一座建好并有人驻守的大塔楼；任务、简单级别和经典电脑玩家保持不变",
  "Settlers IV: computer players build a second barracks for a bigger town or when weapons wait before a full one, hard ones a third": "《工人物语4》：城镇变大或武器在已满的兵营外等候时，电脑玩家会建造第二座兵营，困难级别还会建造第三座",
+ "Settlers IV: going back to the moment at which a savegame was loaded no longer crashes the game": "《工人物语4》：回到载入存档的那一刻，游戏不再崩溃",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
