@@ -1290,6 +1290,7 @@ pub fn sheet(page: &Page, room: &Room, theme: &Theme) -> Node {
         // (its name stands beside the way back)
         "choose" => (names + 250.0).max(word(&page.title, 40.0) * 1.06 + wide(page.back.as_deref().unwrap_or(""), 28.0) + 190.0).clamp(460.0, 820.0),
         _ if two => 1300.0,
+        _ if page.is_long() => 1180.0,
         _ => 760.0,
     }
     .min(most);

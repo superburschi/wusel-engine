@@ -4918,8 +4918,20 @@ fn a_newer_version_says_so_once() {
     assert!(told(&mut d, Update::Ready("99.2".into())));
     d.click("answer:1");
     assert_eq!(d.asked(|o| *o == Out::RestartNow), 1);
+    // all of it in the same window, and a press beside it does not close it
+    assert!(told(&mut d, Update::Ready("99.3".into())));
+    d.click_at((5.0, HD.h - 5.0), 0.0);
+    d.wait(0.4);
+    assert!(d.reads("is here"));
+    d.click("show-all");
+    d.wait(0.4);
+    assert!(d.reads("is here") && !d.reads("and 34 more") && d.reads("Restart now") && d.at("show-all").is_none(), "{:?}", d.texts());
+    d.click("back");
+    d.wait(0.4);
+    assert!(!d.reads("is here"));
+    assert_eq!(d.asked(|o| *o == Out::RestartNow), 1);
     // whoever wants to be asked first sees it being loaded after that
-    assert!(told(&mut d, Update::There("99.3".into())) && d.reads("Load and restart"));
+    assert!(told(&mut d, Update::There("99.4".into())) && d.reads("Load and restart"));
     d.click("answer:1");
     assert_eq!((d.asked(|o| *o == Out::LoadUpdate), d.menu.page()), (1, "update"));
 }
@@ -5723,7 +5735,9 @@ fn the_way_says_the_number_once() {
 /// of the way makes room for them. (Polish, Spanish and Russian had only the numbers.)
 #[test]
 fn names_of_lessons_before_the_picture() {
-    for (names, picture) in [(["Food", "New land", "Soldiers"], true), (["Górnictwo i metal", "Sacerdotes y hechizos", "Больше поселенцев"], false)] {
+    let short = ["Food", "New land", "Soldiers"];
+    let long = ["Górnictwo i metal", "Sacerdotes y hechizos", "Больше поселенцев"];
+    let has_picture = |names: [&str; 3], w: f32| {
         let mut world = sample::learning();
         let lessons = world.campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap();
         // (twelve, as in the game)
@@ -5732,16 +5746,21 @@ fn names_of_lessons_before_the_picture() {
             m.id = (i + 1).to_string();
             m.title = wusel_catalog::Text::Game(format!("Tutorial {} · {}", i + 1, names[i % 3]));
         }
-        let mut d = desk(world);
+        let mut d = Desk::new("paper", "en", Screen { w, ..HD }, world);
         d.menu.open_campaign(&mut d.ui, "s4:tutorial");
         d.wait(0.5);
         let all = d.texts();
         for name in names {
-            assert!(all.iter().any(|t| t == name), "{name}: {all:?}");
+            assert!(all.iter().any(|t| t == name), "{w}: {name}: {all:?}");
         }
         let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
-        assert_eq!(d.shown.contains(&pic), picture, "{names:?}");
-    }
+        d.shown.contains(&pic)
+    };
+    // (the names are read at every width; a picture is there from some width on, with short names sooner)
+    let widths = || (0..12).map(|n| 1920.0 + 60.0 * n as f32);
+    let first = |names| widths().find(|w| has_picture(names, *w)).unwrap_or(f32::INFINITY);
+    let (with_short, with_long) = (first(short), first(long));
+    assert!(with_short < f32::INFINITY && with_short < with_long, "{with_short} {with_long}");
 }
 
 /// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
@@ -6958,6 +6977,25 @@ fn nobody_is_sent_away_after_a_match() {
     assert!(d.reads("To the campaign"));
     d.click("away");
     assert_eq!(left(&d), [0, 1]);
+}
+
+/// Over a match that goes on they are a window like that of the help, in every look; its cross closes it.
+#[test]
+fn the_statistics_of_a_running_match_are_a_window() {
+    for name in desk::SKINS {
+        let mut d = Desk::new(name, "en", HD, sample::full());
+        d.menu.world.over = Some(GameId::S4);
+        if let Some(r) = &mut d.menu.world.result {
+            (r.won, r.running, r.text) = (None, true, String::new());
+        }
+        d.show("result");
+        d.wait(0.4);
+        assert_eq!(&*d.menu.shown().kind, "standing", "{name}");
+        assert!(["Statistics", "Vikings", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
+        d.say("subject", What::Choose(2));
+        assert_eq!(d.menu.curves_now().0, "Land", "{name}");
+        assert!(d.at("back").is_some(), "{name}");
+    }
 }
 
 /// After a match one page tells it all: who won, everybody's numbers, one of them in the course of

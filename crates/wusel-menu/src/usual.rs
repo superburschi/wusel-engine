@@ -56,6 +56,7 @@ impl Skin for Usual {
             choice::KIND => return Some(choice::arrange(page, room)),
             "house" => return Some(house(page, room)),
             "saving" => return Some(saving(page, room)),
+            STANDING => return Some(standing(page, room)),
             "help" | HELPING => return Some(helping(page, room, self.0.theme_of(&page.kind).unwrap_or(self.theme()))),
             _ => {}
         }
@@ -88,7 +89,7 @@ impl Skin for Usual {
     }
 
     fn backdrop(&self, page: &Page) -> Backdrop {
-        if ["land", "choosing", "saving", HELPING, crate::menu::BESIDE].contains(&&*page.kind) {
+        if ["land", "choosing", "saving", STANDING, HELPING, crate::menu::BESIDE].contains(&&*page.kind) {
             return Backdrop::Clear;
         }
         if &*page.kind == choice::KIND {
@@ -374,7 +375,9 @@ fn in_a_line(l: &Items) -> Node {
 
 fn story(title: &Rc<str>, text: &Rc<str>, pic: Option<wusel_ui::draw::Pic>, high: f32) -> Node {
     let mut kids: Vec<Node> = pic.map(|p| picture(p, 420.0, high).wide()).into_iter().collect();
-    kids.push(head(title).lines(2));
+    if !title.is_empty() {
+        kids.push(head(title).lines(2));
+    }
     if !text.is_empty() {
         kids.push(rich(text));
     }
@@ -565,12 +568,6 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         "land" | "choosing" => return crate::land::arrange(page, room, theme),
         _ => {}
     }
-    // (the line with the name is as high without a note: what comes below it does not move from one
-    // page to the next; on a small upright or square window every line counts, and a page without a
-    // way back, such as the first question, stands alone)
-    let blank = theme.same_frame && page.back.is_some() && !page.title.is_empty() && page.note.is_empty() && room.h >= 640.0 && room.w >= 1400.0;
-    let held = blank.then(|| Page { note: "\u{a0}".into(), ..page.clone() });
-    let page = held.as_ref().unwrap_or(page);
     let mut parts = Parts(page.parts.iter().collect());
     let wide = room.w >= 1250.0 && room.h >= 640.0;
     let quiet = !page.parts.iter().any(|p| ["list", "main", "people"].contains(&p.slot));
@@ -1279,6 +1276,32 @@ pub(crate) fn window(room: &Room, list: bool, inside: impl FnOnce(&Room, bool) -
     column(vec![window]).align(Align::Center, Align::Center).fill()
 }
 
+/// The kind of the statistics over a running match; after it they are "result".
+pub(crate) const STANDING: &str = "standing";
+
+/// How a running match stands, over it: a window like that of the help.
+fn standing(page: &Page, room: &Room) -> Node {
+    window(room, false, |room, low| {
+        let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
+        let told = page.note.as_deref().filter(|n| !n.is_empty()).map(|n| note(n).lines(1));
+        let line = match room.w >= 900.0 {
+            true => vec![head(&page.title).width(Len::Fit)].into_iter().chain(told).chain([space().wide()]).collect(),
+            false => vec![column([head(&page.title)].into_iter().chain(told).collect()).gap(0.0).wide()],
+        };
+        let inner = Room { w: room.w - 60.0, h: room.h - if low { 100.0 } else { 150.0 }, ..*room };
+        let mut kids = vec![row(line.into_iter().chain([close]).collect()).gap(20.0)];
+        let mut foot = Vec::new();
+        for p in &page.parts {
+            match (&p.body, p.slot) {
+                (Body::Items(l), "act") => foot.extend(l.items.iter().map(|i| button(i, true))),
+                (body, _) => kids.push(skin::part(body, &inner).fill()),
+            }
+        }
+        kids.extend((!foot.is_empty()).then(|| turning(foot).gap(12.0)));
+        kids
+    })
+}
+
 /// The savegames of a match, over it.
 fn saving(page: &Page, room: &Room) -> Node {
     window(room, true, |room, low| savegames(page, room, low))
@@ -1338,9 +1361,7 @@ fn helping(page: &Page, room: &Room, theme: &Theme) -> Node {
     if &*page.kind == "help" && theme.same_frame && room.h >= 900.0 && !is_inside(page) && !fills(page, room, theme) {
         let (x, y) = margin(page, room, theme);
         let (w, h) = ((room.w - 2.0 * x).min(theme.page_width * room.fine), room.h - 2.0 * y);
-        // (the line with the name is as high as theirs, too: see `arranged`)
-        let held = page.note.is_empty().then(|| Page { note: "\u{a0}".into(), ..page.clone() });
-        let kids = all_help(held.as_ref().unwrap_or(page), &Room { w, h, ..*room }, theme, false);
+        let kids = all_help(page, &Room { w, h, ..*room }, theme, false);
         let all = column(kids).gap(16.0).fill().plate(Plate::Panel).most(theme.page_width * room.fine, 0.0);
         return column(vec![all]).align(Align::Center, Align::Start).fill().pad(x, y);
     }
@@ -1369,7 +1390,9 @@ fn all_help(page: &Page, room: &Room, theme: &Theme, low: bool) -> Vec<Node> {
     let over = &*page.kind == HELPING;
     let few = (low || over) && tabs + larger <= inside;
     let all = sides.iter().copied().map(names).sum::<f32>() + others;
-    let beside = !few || all <= w;
+    // (over a match they have a line of their own: with them beside it the first ones would get narrower
+    // and move under the pointer of whoever has just pressed one)
+    let beside = !few || !over && all <= w;
     let taken = if beside && !sides.is_empty() { all } else { tabs };
     let mut report = Vec::new();
     for i in items("report") {
@@ -1388,7 +1411,9 @@ fn all_help(page: &Page, room: &Room, theme: &Theme, low: bool) -> Vec<Node> {
             let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
             let first = if few && !picks.is_empty() {
                 let here = if beside { picks.len() } else { 1 };
-                picks.drain(..here).chain([space().wide()]).collect()
+                // (what this window is, where there is room for its name)
+                let name = (over && tabs + larger + word(&page.title) * 2.0 + 60.0 <= inside).then(|| head(&page.title).width(Len::Fit).pad(6.0, 0.0));
+                name.into_iter().chain(picks.drain(..here)).chain([space().wide()]).collect()
             } else {
                 vec![head(&page.title).wide()]
             };
@@ -1467,7 +1492,7 @@ fn sheet(page: &Page, room: &Room) -> Node {
     let low = room.h < 700.0;
     // (the longest name decides how wide a short list is: a letter takes about 15 units, and its sign stands behind it)
     let names = page.parts.iter().filter_map(|p| if let Body::Items(l) = &p.body { l.items.iter().map(|i| i.name.chars().count()).max() } else { None }).max().unwrap_or(0);
-    let width = (room.w - 60.0).min(if &*page.kind == "choose" { (names as f32 * 15.0 + 200.0).clamp(460.0, 620.0) } else { 820.0 });
+    let width = (room.w - 60.0).min(if &*page.kind == "choose" { (names as f32 * 15.0 + 200.0).clamp(460.0, 620.0) } else if page.is_long() { 1240.0 } else { 820.0 });
     let high = room.h - if low { 130.0 } else { 260.0 };
     let mut kids = Vec::new();
     let mut foot = Vec::new();
@@ -1501,13 +1526,15 @@ fn sheet(page: &Page, room: &Room) -> Node {
             (Body::Explain(_), _) if low => {}
             (Body::Explain(_), _) => foot.push(skin::part(&p.body, room)),
             // the question itself
+            // (whose name stands above it, beside the way out)
+            (Body::Story { text, pic, .. }, "story") if &*page.kind == "message" && page.back.is_some() => kids.push(story(&"".into(), text, *pic, 200.0)),
             (Body::Story { title, text, pic }, "story") => kids.push(story(title, text, *pic, 200.0)),
             _ => kids.push(aside(p, room, low)),
         }
     }
     let mut out = Vec::new();
     match (&*page.kind, &page.back) {
-        ("message", _) => {}
+        ("message", None) => {}
         // a list goes when something is chosen; the others say how they close
         ("choose", _) | (_, None) => out.push(head(&page.title)),
         (_, Some(word)) => {

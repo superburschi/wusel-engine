@@ -116,6 +116,7 @@ pub const TABLE: &[Function] = &[
     f("match.zoom_reset", "NumpadDivide", "PadRightStick", "PadRightStick"),
     // (whoever wants other pictures chooses them once)
     f("match.switch_look", "", "PadLeftTrigger+PadRight", "").kept(),
+    f("match.relation_colours", "Shift+F2", "", ""),
     f("match.minimap_view", "'m'", "PadView", "PadNorth+PadView"),
     f("match.go_home", "Home, 'h'", "PadDown", ""),
     f("match.last_place", "'b'", "PadRightTrigger+PadLeft", "PadNorth+PadLeft")

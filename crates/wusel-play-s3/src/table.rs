@@ -373,10 +373,27 @@ impl Table {
         self.rehearse();
     }
 
+    /// The colours in which everybody is drawn on the land and on the small maps, in the order of the
+    /// players, for each pair of eyes (counted from 0; `None`: somebody who only looks on). Lists and
+    /// windows keep those of [`crate::shared::Who`].
+    pub fn wear(&mut self, colors: impl Fn(Option<u8>) -> Vec<[u8; 3]>) {
+        self.shared.wear(colors);
+    }
+
+    /// Of how many players the land is seen.
+    pub fn viewers(&self) -> usize {
+        self.shared.viewers.len()
+    }
+
     /// Things that look like another game's may be shown with finer pictures than that has;
     /// `None`: no more. Each view makes its own store for them when there is something to show.
     pub fn set_finer(&mut self, maker: Option<Maker>) {
         self.shared.set_finer(maker);
+    }
+
+    /// For machines that draw without a card: the ground stays from one picture to the next.
+    pub fn set_still(&mut self, still: bool) {
+        self.shared.set_still(still);
     }
 
     /// Finer pictures of what was seen last are on their way.

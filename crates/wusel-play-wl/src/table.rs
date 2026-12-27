@@ -56,6 +56,8 @@ struct Viewer {
     marks: Vec<Mark>,
     /// With the pictures of other games, once somebody has wanted them.
     dressed: Option<Dressed>,
+    /// In which everybody is seen: [`Table::wear`].
+    colors: Vec<[u8; 3]>,
 }
 
 /// What the table needs besides the state.
@@ -225,8 +227,26 @@ impl Table {
         if let Some(n) = self.viewers.iter().position(|v| v.player == player) {
             return n;
         }
-        self.viewers.push(Viewer { player, eyes: Eyes::new(state, self.index.clone(), player), marks: Vec::new(), dressed: None });
+        let colors = self.who.iter().map(|w| w.color).collect();
+        self.viewers.push(Viewer { player, eyes: Eyes::new(state, self.index.clone(), player), marks: Vec::new(), dressed: None, colors });
         self.viewers.len() - 1
+    }
+
+    /// The colours in which everybody is drawn on the land and on the small maps, in the order of the
+    /// players, for each pair of eyes (`None`: somebody who only looks on). Lists and windows keep those
+    /// of [`Who`].
+    pub fn wear(&mut self, colors: impl Fn(Option<u8>) -> Vec<[u8; 3]>) {
+        for viewer in &mut self.viewers {
+            let colors = colors(viewer.player);
+            if std::mem::replace(&mut viewer.colors, colors) != viewer.colors {
+                self.maps.clear();
+            }
+        }
+    }
+
+    /// Of how many players the land is seen.
+    pub fn viewers(&self) -> usize {
+        self.viewers.len()
     }
 
     /// Everybody here sees the whole land without fog, whoever's windows they have. For the next
@@ -660,6 +680,7 @@ impl Table {
                     continue;
                 }
                 let eyes = &self.viewers[place.viewer].eyes;
+                self.index.wear(&self.viewers[place.viewer].colors);
                 let (width, height) = minimap::size(eyes);
                 let begun = std::time::Instant::now();
                 let dressed = self.viewers[place.viewer].dressed.as_ref().filter(|_| !self.closet.is_plain());
@@ -1014,6 +1035,7 @@ impl Table {
             return false;
         }
         let place = &self.places[i];
+        self.index.wear(&self.viewers[place.viewer].colors);
         let plan = if self.bare { HashMap::new() } else { plan(state, place, &self.viewers[place.viewer].eyes, &self.options) };
         let signs = if self.bare { Vec::new() } else { signs(state, place, &self.options) };
         let Viewer { eyes, dressed, .. } = &mut self.viewers[place.viewer];

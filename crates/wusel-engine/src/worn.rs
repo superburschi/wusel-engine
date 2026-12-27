@@ -5,18 +5,30 @@
 
 use wusel_formats::gfx::{PLAYER_COLORS, player_color};
 use wusel_match::Match;
+use wusel_players::color::{By, drawn};
 
 /// How many colours the game's own flags, arms and buttons come in.
 const DRAWN: usize = 8;
 
 /// The number of everybody's colour (`player_color`). Players are counted from 0. Without a
 /// match (menus) everybody has that of their number.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Worn(Vec<u8>);
 
 impl Worn {
     pub fn of(m: &Match) -> Self {
         Self((1..=m.players()).map(|p| m.color(p)).collect())
+    }
+
+    /// As the land is drawn for this player (counted from 1; `None`: somebody who only looks on).
+    pub fn seen(m: &Match, by: By, me: Option<u8>) -> Self {
+        let me = me.filter(|p| *p > 0).map(|p| usize::from(p) - 1);
+        Self(drawn(by, &Self::of(m).0, me, |a, b| m.are_allies(a as u8 + 1, b as u8 + 1)))
+    }
+
+    /// Of all players, in their order.
+    pub fn all(&self) -> Vec<[u8; 3]> {
+        self.0.iter().map(|n| player_color(usize::from(*n))).collect()
     }
 
     pub fn color(&self, player: u8) -> u8 {
@@ -50,6 +62,25 @@ impl Worn {
             out.push(like.or_else(|| (0..DRAWN).find(free)).unwrap_or(0));
         }
         out
+    }
+}
+
+/// When a table of another game was told last in which colours everybody is seen: with which
+/// meaning, how long ago in the match (friends become enemies), and by how many pairs of eyes.
+#[derive(Debug, Default)]
+pub struct Told(Option<(By, u32, usize)>);
+
+impl Told {
+    /// How to colour a table with so many pairs of eyes, if it is time for that again: for each of them
+    /// (counted from 1; `None`: somebody who only looks on) the colours of all players. `rgb`: how that
+    /// game mixes the colour with this number.
+    pub fn again(&mut self, m: &Match, viewers: usize, rgb: fn(&Match, u8) -> [u8; 3]) -> Option<impl Fn(Option<u8>) -> Vec<[u8; 3]>> {
+        let by = crate::table::colors_by();
+        let now = (by, m.tick() / 16, viewers);
+        if self.0.replace(now) == Some(now) {
+            return None;
+        }
+        Some(move |me| Worn::seen(m, by, me).0.into_iter().map(|n| rgb(m, n)).collect())
     }
 }
 

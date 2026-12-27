@@ -354,6 +354,9 @@ pub fn led(mut n: Node, l: &crate::scene::Layout) -> Node {
     n
 }
 
+/// So many letters about a page have room beside its name.
+const BESIDE: usize = 60;
+
 /// Title, note and the way back on the left, and what is set for the whole
 /// page on the right.
 pub fn heading(page: &Page, right: Vec<Node>) -> Node {
@@ -361,17 +364,20 @@ pub fn heading(page: &Page, right: Vec<Node>) -> Node {
     if let Some(word) = &page.back {
         kids.push(icon_button(BACK, Sign::Left, word).key(Action::Back));
     }
-    let mut names = vec![title(&page.title)];
-    if !page.note.is_empty() {
-        // (in the largest letters a sentence takes two lines)
-        names.push(note(&page.note).lines(2).roomy().wide());
-    }
-    kids.push(column(names).gap(0.0).wide());
+    // (the name stands where it always does, whatever there is to say about it: a few words beside it,
+    // a sentence below the line. In the largest letters that takes two lines)
+    let said = Some(note(&page.note).lines(2).roomy().wide()).filter(|_| !page.note.is_empty());
+    let (beside, below) = if page.note.chars().count() <= BESIDE { (said, None) } else { (None, said) };
+    kids.push(match beside {
+        Some(n) => turning(vec![title(&page.title), n]).gap(24.0).wide(),
+        None => title(&page.title).wide(),
+    });
     let left = row(kids).gap(20.0).wide();
-    if right.is_empty() {
-        return left;
+    let line = if right.is_empty() { left } else { turning(vec![left, turning(right).gap(20.0)]).gap(24.0) };
+    match below {
+        Some(n) => column(vec![line, n]).gap(4.0).wide(),
+        None => line,
     }
-    turning(vec![left, turning(right).gap(20.0)]).gap(24.0)
 }
 
 /// The button pictures at the foot of a page.

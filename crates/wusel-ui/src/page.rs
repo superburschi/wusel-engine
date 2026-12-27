@@ -58,6 +58,9 @@ pub struct Page {
     /// What all of the page is about, for looks that have room for it above the rest: a few words
     /// and a picture. Nothing is lost where it is left out.
     pub about: Option<About>,
+    /// A sheet that only its own buttons and the way back close: a press beside it does nothing. No skin
+    /// has to care.
+    pub stays: bool,
 }
 
 /// See [`Page::about`].
@@ -401,6 +404,11 @@ impl Page {
 
     pub fn part(&self, slot: &str) -> Option<&Body> {
         self.parts.iter().find(|p| p.slot == slot).map(|p| &p.body)
+    }
+
+    /// A sheet with much to read (what is new): it is wider than one that asks something.
+    pub fn is_long(&self) -> bool {
+        matches!(self.part("story"), Some(Body::Story { text, .. }) if text.chars().count() > 400)
     }
 
     /// The item of this name.

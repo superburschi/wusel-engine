@@ -218,6 +218,8 @@ impl Table {
                 }
             }
         }
+        let of_first = first.iter().flat_map(|f| (0..4).map(|i| f.look.player_shades(i)));
+        let mut own_shades: Vec<_> = of_first.flat_map(|s| s.map(|color| (color, s))).collect();
         let mut own_look = None;
         match S2Look::open(&files.s2, landscape).context("graphics of Settlers II") {
             Ok(s2look) => {
@@ -225,6 +227,8 @@ impl Table {
                 if first.is_none() {
                     let own = who.iter().zip(&nations).map(|(w, &nation)| shades(&s2look, nation, w.color));
                     colors = own.collect();
+                    let nation = nations.first().copied().unwrap_or(wusel_formats_s2::content::Nation::Romans);
+                    own_shades = (0..8).map(|i| s2look.player(nation, i)).map(|p| (p.color, p.shades)).collect();
                 }
                 own_look = Some(Arc::new(s2look));
             }
@@ -268,7 +272,7 @@ impl Table {
         let extras = options.quick_orders;
         let mut input = Input::new(Devices::simulated(), keys.bindings(options.pad, extras, false), false);
         input.actions = keys.actions.clone();
-        let setup = Setup { who, wardrobe, colors, terrain, format, options, keys, look, texts, among };
+        let setup = Setup { who, wardrobe, colors, shades: own_shades, terrain, format, options, keys, look, texts, among };
         let shared = Shared::new(state, setup);
         let mut table = Self {
             shared,
@@ -406,6 +410,18 @@ impl Table {
             }
             self.rehearse(gpu);
         }
+    }
+
+    /// The colours in which everybody is drawn on the land and on the small maps, in the order of the
+    /// players, for each pair of eyes (counted from 0; `None`: somebody who only looks on). Lists and
+    /// windows keep those of [`Who`].
+    pub fn wear(&mut self, colors: impl Fn(Option<u8>) -> Vec<[u8; 3]>) {
+        self.shared.wear(colors);
+    }
+
+    /// Of how many players the land is seen.
+    pub fn viewers(&self) -> usize {
+        self.shared.viewers.len()
     }
 
     /// Things that look like another game's may be shown with finer pictures than that has;

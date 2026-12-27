@@ -105,9 +105,9 @@ impl Menu {
             .hint(Action::Confirm, &self.t("hint-choose"))
     }
 
-    /// For whoever looks for mistakes: computer players against each other, at once.
+    /// For whoever looks for mistakes: computer players against each other.
     pub(crate) fn test_match(&self, rank: Rank) -> Option<Item> {
-        let there = self.world.can.test_match && self.ground_for_tests().is_some();
+        let there = self.world.can.test_match && self.can_key();
         there.then(|| self.button("test-match", "test-match", Some(Sign::Computer), rank))
     }
 

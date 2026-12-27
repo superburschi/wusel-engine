@@ -2,6 +2,7 @@
 
 use crate::fine::{Fine, FineStore};
 use bytemuck::{Pod, Zeroable};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const PAGE: u32 = 4096;
 /// A page begins with so many rows, 8 MB, and gets twice as many whenever it is
@@ -540,15 +541,78 @@ pub enum Pixels {
     Soft,
 }
 
+/// See [`plain`].
+static PLAIN: AtomicBool = AtomicBool::new(false);
+
+/// From now on every sprite of the program is drawn with as little work for each pixel as there can
+/// be: for a processor that draws. There must not be finer pictures ([`Atlas::with_fine`]) then.
+pub fn plain(yes: bool) {
+    PLAIN.store(yes, Ordering::Relaxed);
+}
+
 pub struct SpritePipeline {
     pipeline: wgpu::RenderPipeline,
     /// With soft pixels: for a view that enlarges nothing, which is drawn to the last pixel as without them.
-    plain: Option<wgpu::RenderPipeline>,
+    small: Option<wgpu::RenderPipeline>,
     enlarges: bool,
     pixels: Pixels,
+    /// As [`plain`] says.
+    plain: bool,
+    /// To make it again when that changes.
+    recipe: Recipe,
     globals: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
     instances: Option<wgpu::Buffer>,
+}
+
+/// What a pipeline is made of.
+struct Recipe {
+    shader: wgpu::ShaderModule,
+    layout: wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
+}
+
+impl Recipe {
+    /// The pipeline, and the one for a view that enlarges nothing if that is another one.
+    fn make(&self, device: &wgpu::Device, pixels: Pixels, plain: bool) -> (wgpu::RenderPipeline, Option<wgpu::RenderPipeline>) {
+        let made = |vertex: &str, fragment: &str| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("sprites"),
+            layout: Some(&self.layout),
+            vertex: wgpu::VertexState {
+                module: &self.shader,
+                entry_point: Some(vertex),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<Instance>() as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Unorm8x4, 4 => Uint32, 5 => Unorm8x4],
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &self.shader,
+                entry_point: Some(fragment),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: self.format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        match (pixels, plain) {
+            (Pixels::Hard, false) => (made("vs", "fs"), None),
+            (Pixels::Even, false) => (made("vs", "fs_even"), None),
+            (Pixels::Soft, false) => (made("vs_soft", "fs_soft"), Some(made("vs", "fs"))),
+            // (soft pixels are four times the work: there are none then)
+            (Pixels::Hard | Pixels::Soft, true) => (made("vs", "fs_plain"), None),
+            (Pixels::Even, true) => (made("vs", "fs_even_plain"), None),
+        }
+    }
 }
 
 impl SpritePipeline {
@@ -615,49 +679,10 @@ impl SpritePipeline {
             bind_group_layouts: &layouts,
             ..Default::default()
         });
-        let made = |vertex: &str, fragment: &str| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("sprites"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some(vertex),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<Instance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Unorm8x4, 4 => Uint32, 5 => Unorm8x4],
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some(fragment),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-        let pipeline = match pixels {
-            Pixels::Hard => made("vs", "fs"),
-            Pixels::Even => made("vs", "fs_even"),
-            Pixels::Soft => made("vs_soft", "fs_soft"),
-        };
-        Self {
-            pipeline,
-            plain: (pixels == Pixels::Soft).then(|| made("vs", "fs")),
-            enlarges: true,
-            pixels,
-            globals,
-            globals_bind,
-            instances: None,
-        }
+        let recipe = Recipe { shader, layout: pl, format };
+        let plain = PLAIN.load(Ordering::Relaxed);
+        let (pipeline, small) = recipe.make(device, pixels, plain);
+        Self { pipeline, small, enlarges: true, pixels, plain, recipe, globals, globals_bind, instances: None }
     }
 
     /// Upload the batch; call before the render pass.
@@ -668,6 +693,11 @@ impl SpritePipeline {
         batch: &Batch,
         view: [[f32; 4]; 4],
     ) {
+        let plain = PLAIN.load(Ordering::Relaxed);
+        if plain != self.plain {
+            self.plain = plain;
+            (self.pipeline, self.small) = self.recipe.make(device, self.pixels, plain);
+        }
         queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&view));
         let data: Vec<Instance> = batch.items.iter().map(|(_, i)| *i).collect();
         let bytes = bytemuck::cast_slice::<_, u8>(&data);
@@ -693,7 +723,7 @@ impl SpritePipeline {
         if which.is_empty() {
             return;
         }
-        pass.set_pipeline(self.plain.as_ref().filter(|_| !self.enlarges).unwrap_or(&self.pipeline));
+        pass.set_pipeline(self.small.as_ref().filter(|_| !self.enlarges).unwrap_or(&self.pipeline));
         pass.set_bind_group(0, &self.globals_bind, &[]);
         pass.set_vertex_buffer(0, buf.slice(..));
         if let Some(f) = &atlas.fine {
@@ -739,14 +769,18 @@ mod tests {
     /// A picture of eight white and black columns, each enlarged `k` times: how light each column of
     /// the screen is.
     fn enlarged(k: f32, pixels: Pixels) -> Option<Vec<u8>> {
+        enlarged_from(k, pixels, Atlas::new)
+    }
+
+    fn enlarged_from(k: f32, pixels: Pixels, atlas: fn(&wgpu::Device) -> Atlas) -> Option<Vec<u8>> {
         // (a neighbour that must not be seen is on the page, too)
         let rgba: Vec<u8> = (0..32).flat_map(|i| [if i % 2 == 0 { 255 } else { 0 }; 3].into_iter().chain([255])).collect();
-        Some(drawn(k, pixels, &rgba, 0.0)?.iter().map(|p| p[0]).collect())
+        Some(drawn(k, pixels, &rgba, 0.0, atlas)?.iter().map(|p| p[0]).collect())
     }
 
     /// The first row of a picture of 8 × 4 pixels over black, enlarged `k` times and with so much
     /// room around it.
-    fn drawn(k: f32, pixels: Pixels, rgba: &[u8], room: f32) -> Option<Vec<[u8; 4]>> {
+    fn drawn(k: f32, pixels: Pixels, rgba: &[u8], room: f32, atlas: fn(&wgpu::Device) -> Atlas) -> Option<Vec<[u8; 4]>> {
         let gpu = Gpu::new(None, Gpu::instance(None)).ok()?;
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
@@ -754,7 +788,7 @@ mod tests {
         let path = dir.join(format!("enlarged-{k}-{pixels:?}-{room}-{}.png", rgba[1]));
         let size = (((8.0 + 2.0 * room) * k) as u32, 4);
         crate::shot::render_to_png(&gpu, format, size, &path, |frame, w, h| {
-            let mut atlas = Atlas::new(&gpu.device);
+            let mut atlas = atlas(&gpu.device);
             atlas.add(&gpu.device, &gpu.queue, 8, 4, &[255; 128], [0.0; 2]);
             let sprite = atlas.add(&gpu.device, &gpu.queue, 8, 4, rgba, [0.0; 2]);
             let mut pipe = SpritePipeline::with(&gpu.device, format, &atlas, pixels);
@@ -786,8 +820,12 @@ mod tests {
         Some(all[..4 * size.0 as usize].as_chunks::<4>().0.to_vec())
     }
 
+    /// [`plain`] is for the whole program, so for all tests at once.
+    static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn enlarged_pixels_are_all_as_large() {
+        let _alone = ALONE.lock();
         let (Some(once), Some(twice), Some(more)) = (enlarged(1.0, Pixels::Even), enlarged(2.0, Pixels::Even), enlarged(1.5, Pixels::Even)) else {
             eprintln!("no graphics adapter: skipped");
             return;
@@ -799,10 +837,25 @@ mod tests {
         let half = more[1];
         assert!((180..195).contains(&half), "half of the light: {more:?}");
         assert_eq!(more, [255, half, 0].repeat(4), "{more:?}");
+        // with little work it is the same picture, also where finer ones could be
+        let finer = |device: &wgpu::Device| Atlas::with_fine(device, 1 << 24);
+        for (k, pixels) in [(1.0, Pixels::Hard), (2.0, Pixels::Hard), (1.5, Pixels::Even)] {
+            let usual = enlarged(k, pixels);
+            plain(true);
+            let both = [enlarged(k, pixels), enlarged_from(k, pixels, finer)];
+            plain(false);
+            assert_eq!(both, [usual.clone(), usual], "{k}");
+        }
+        // and none are soft
+        plain(true);
+        let soft = enlarged(2.0, Pixels::Soft);
+        plain(false);
+        assert_eq!(soft, enlarged(2.0, Pixels::Hard));
     }
 
     #[test]
     fn soft_pixels_go_over_into_each_other() {
+        let _alone = ALONE.lock();
         let (Some(once), Some(less), Some(soft)) = (enlarged(1.0, Pixels::Soft), enlarged(0.5, Pixels::Soft), enlarged(4.0, Pixels::Soft)) else {
             eprintln!("no graphics adapter: skipped");
             return;
@@ -813,7 +866,7 @@ mod tests {
         assert!(soft[2..6].windows(2).all(|p| p[0] > p[1]) && soft[1] > 200 && soft[6] < 60, "{soft:?}");
         // a red picture whose left half is nothing, though it has a colour, bright green
         let rgba: Vec<u8> = (0..32).flat_map(|i| if i % 8 < 4 { [0, 255, 0, 0] } else { [255, 0, 0, 255] }).collect();
-        let row = drawn(4.0, Pixels::Soft, &rgba, 1.0).unwrap();
+        let row = drawn(4.0, Pixels::Soft, &rgba, 1.0, Atlas::new).unwrap();
         assert!(row.iter().all(|p| p[1] == 0 && p[2] == 0), "a seam: {row:?}");
         let red: Vec<u8> = row.iter().map(|p| p[0]).collect();
         // four pixels around it, sixteen that are nothing, sixteen red ones, four: both ends fade over half a pixel

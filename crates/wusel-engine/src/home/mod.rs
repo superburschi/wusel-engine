@@ -1722,6 +1722,7 @@ impl Home {
             }
             list.picture(LEFT, all, 0.0, [255, 255, 255, ((1.0 - light) * 255.0) as u8]);
         }
+        self.ui.calm = crate::simple::on();
         let mut page = self.ui.paint(self.clock).list.clone();
         if self.paint.take_from(&gpu.device, &gpu.queue, &mut self.ui) {
             self.untidy = self.clock + 2.0;

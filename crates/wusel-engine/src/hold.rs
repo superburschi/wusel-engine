@@ -28,6 +28,16 @@ pub trait System {
     fn at(&self) -> Option<At>;
 }
 
+/// The pointer stays in the window, though nobody drags anything, or it is free again.
+pub(crate) fn keep(window: &Window, on: bool) {
+    #[cfg(windows)]
+    window.confine(on);
+    #[cfg(not(windows))]
+    if let Err(e) = window.set_cursor_grab(if on { CursorGrabMode::Confined } else { CursorGrabMode::None }) {
+        log::debug!("the pointer cannot be kept in the window: {e}");
+    }
+}
+
 impl System for Window {
     fn lock(&self, on: bool) -> bool {
         self.set_cursor_grab(if on { CursorGrabMode::Locked } else { CursorGrabMode::None }).is_ok()

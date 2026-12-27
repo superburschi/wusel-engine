@@ -46,6 +46,14 @@ fn is_flower(obj: u16) -> bool {
 }
 
 impl Game {
+    /// A house, a building site or the ground that is levelled for one is at `p` or right beside it:
+    /// nobody plants there.
+    pub fn is_built_on(&self, p: Pos) -> bool {
+        use crate::world::flag;
+        let taken = |c: Pos| self.world.inside(c) && self.world.flag(c, flag::BUILDING | flag::DIG);
+        taken(p) || crate::grid::DIRS.iter().any(|&(dx, dy)| taken(p.offset(dx, dy)))
+    }
+
     /// PLANT: somebody of `tribe` puts his plant type at `p` at its first stage.
     pub fn plant(&mut self, p: Pos, plant_type: i32, tribe: u8) {
         if !self.world.inside(p) || self.world.deco[self.world.idx(p)] != 0 {

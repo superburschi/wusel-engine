@@ -1496,8 +1496,6 @@ pub struct Generator {
     pub presets: Vec<(Named, BTreeMap<String, Setting>)>,
     /// What the page of each game began with in earlier releases ([`crate::memory::BEGINNING`]).
     pub former: Vec<BTreeMap<String, Setting>>,
-    /// What the page of each game begins with.
-    pub first: Vec<BTreeMap<String, Setting>>,
     /// The largest maps are too much for this device: its pages begin with less.
     pub modest: bool,
     pub state: Net,
@@ -1867,6 +1865,11 @@ pub fn clock(seconds: u64) -> String {
 }
 
 impl World {
+    /// `result` tells how the match below stands, and it goes on.
+    pub fn is_running(&self) -> bool {
+        self.over.is_some() && self.ended.is_none() && self.result.as_ref().is_some_and(|r| r.running)
+    }
+
     /// Whether every map that is here is in the list.
     pub fn knows_maps(&self) -> bool {
         self.maps_done || self.maps_listed

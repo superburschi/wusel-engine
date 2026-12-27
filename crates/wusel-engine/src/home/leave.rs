@@ -234,7 +234,7 @@ pub(crate) fn event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             if let Some(frame) = crate::next_frame(r) {
                 let size = (r.config.width, r.config.height);
                 if let Some(n) = r.leaving.as_mut().and_then(|l| l.notice.as_mut()) {
-                    n.render(&r.gpu, &frame.texture.create_view(&Default::default()), size.0, size.1);
+                    n.render(&r.gpu, &frame.view, size.0, size.1);
                     crate::show(r, frame);
                     first_seen(r);
                 }
@@ -322,6 +322,7 @@ fn finish(r: &mut Running, el: &ActiveEventLoop, pages: Option<Prepared>) {
                 sc.audio.close();
             }
             crate::show_menu(r, el, result, outcome);
+            crate::updater::after_match();
             // (a film comes first: it is not followed by a picture of the match)
             if let Some(h) = r.home.as_mut().filter(|_| r.video.is_none()) {
                 // (whoever has read that it takes a while has left the match behind them)

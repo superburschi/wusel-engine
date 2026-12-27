@@ -9,6 +9,7 @@ use crate::landscape::{self, LandscapeMesh, LandscapePipeline};
 use crate::objects::{self, Sets, SpriteCache};
 use crate::session::Session;
 use wusel_gpu::Other as _;
+use wusel_gpu::stays::Stays;
 use crate::sprite::{Batch, SpritePipeline, SpriteRef};
 use anyhow::{Context, Result};
 use wusel_formats::install;
@@ -823,8 +824,14 @@ pub struct Scene {
     pub session: Session,
     pub(crate) sprites: SpriteCache,
     sharpen: wusel_gpu::sharpen::Sharpen,
+    /// The ground of the last picture, where drawing is simple.
+    stays: Option<Stays>,
     sets: Sets,
     tree_falls: objects::TreeFalls,
+    /// The colours in which the player sees everybody, and what they were found for: what they are to
+    /// say, whose eyes, and when (friends become enemies).
+    seen: crate::worn::Worn,
+    seen_for: Option<(wusel_players::color::By, Option<u8>, u32)>,
     sprite_pipe: SpritePipeline,
     pub(crate) world_version: u64,
     batch: Batch,
@@ -1182,8 +1189,11 @@ impl Scene {
             session,
             sprites,
             sharpen: Default::default(),
+            stays: None,
             sets,
             tree_falls: Default::default(),
+            seen: Default::default(),
+            seen_for: None,
             sprite_pipe,
             batch: Batch::default(),
             rows: Vec::new(),
@@ -3087,7 +3097,9 @@ impl Scene {
         self.screen = crate::upscale::game_size(part, crate::upscale::factor(part.1).min(1.0));
         self.enlarge(if self.bare { 1.0 } else { crate::panel_size::times(self.screen) });
         let (gw, gh) = crate::upscale::game_size(self.screen, self.enlarged);
-        if self.ui_pipe.is_even() != (self.enlarged != 1.0) {
+        let simple = crate::simple::on();
+        // (twice as large is even by itself)
+        if self.ui_pipe.is_even() != (self.enlarged != 1.0 && !(simple && self.enlarged.fract() == 0.0)) {
             let make = if self.ui_pipe.is_even() { SpritePipeline::new } else { SpritePipeline::even };
             self.ui_pipe = make(&gpu.device, target.texture().format(), &self.sprites.atlas);
         }
@@ -3096,9 +3108,20 @@ impl Scene {
             self.sprite_pipe = SpritePipeline::with(&gpu.device, target.texture().format(), &self.sprites.atlas, pixels);
         }
         self.sprite_pipe.seen_at(self.zoom() * part.0 as f32 / self.screen.0 as f32);
+        // (simple: whole pixels, and a ground that stays)
+        let stays = simple && self.screen == part && !self.blind;
+        let (exact, whole) = (self.camera, wusel_gpu::stays::whole(self.camera, self.zoom()));
+        if stays {
+            self.camera = whole;
+        }
         self.prepare_in(gpu, [0, 0, gw, gh]);
         let windowed = self.ui.window_rect().is_some();
         let mut enc = gpu.device.create_command_encoder(&Default::default());
+        let changed = self.land.take_changed();
+        match stays && self.guests.is_none() && !self.blind {
+            true => self.keep_ground(gpu, &mut enc, target.texture().format(), part, &changed),
+            false => self.stays = None,
+        }
         let load = if clear { wgpu::LoadOp::Clear(wgpu::Color::BLACK) } else { wgpu::LoadOp::Load };
         let land = self.sharpen.land(gpu, target, crate::options::sharpen(crate::hd::on()));
         let into_part = |pass: &mut wgpu::RenderPass| {
@@ -3132,7 +3155,22 @@ impl Scene {
         if windowed {
             self.paint_window(gpu, target, [rect[0], rect[1], part.0, part.1]);
         }
+        if stays && self.camera.center == whole.center {
+            // (slow movements add up)
+            self.camera.center = exact.center;
+        }
         crate::fps::lap(6);
+    }
+
+    /// Draws of the ground what is not there yet from the last picture.
+    fn keep_ground(&mut self, gpu: &Gpu, enc: &mut wgpu::CommandEncoder, format: wgpu::TextureFormat, size: (u32, u32), changed: &[[f32; 4]]) {
+        let mut stays = self.stays.take().unwrap_or_else(|| Stays::new(&gpu.device, format));
+        let mut parts = stays.go((&gpu.device, &gpu.queue), size, &self.camera, self.zoom(), self.land_pipe.version() << 1 | u64::from(self.ground_from_afar));
+        // (beyond the map there is nothing)
+        parts.extend(changed.iter().filter_map(|c| stays.part_of(*c)));
+        let world = self.world(gpu, &self.sprites.atlas, GameId::S4);
+        stays.draw(enc, &parts, |pass| world.land(pass));
+        self.stays = Some(stays);
     }
 
     /// The world as it has been prepared last.
@@ -3141,7 +3179,10 @@ impl Scene {
             return;
         }
         let world = self.world(gpu, &self.sprites.atlas, GameId::S4);
-        world.land(pass);
+        match &self.stays {
+            Some(ground) => ground.put(pass),
+            None => world.land(pass),
+        }
         world.things(pass, None, None);
         if let Some(guests) = &self.guests {
             guests.top(pass);
@@ -3174,6 +3215,7 @@ impl Scene {
             sight.look(&mut self.mil.fog, mixed, self.player - 1);
         }
         self.view = (w, h);
+        self.wear();
         let mut parts = vec![self.land_rect(w, h)];
         if !self.bare {
             self.ui.screen = (w, h);
@@ -3374,6 +3416,7 @@ impl Scene {
         self.rows.resize(self.batch.len(), u32::MAX);
         if let Some(guests) = &mut self.guests {
             guests.listen(self.audio.is_heard().then_some(self.audio.settings));
+            guests.wear(&self.seen.all());
             guests.prepare(gpu, self.session.running(), &camera, screen, self.mil.fog.as_ref(), self.acc_ms);
         }
         self.sprites.finer = false;
@@ -3381,10 +3424,24 @@ impl Scene {
             .prepare(&gpu.device, &gpu.queue, &self.batch, view);
     }
 
-    /// Whether everybody's number is to be seen beside their colour.
+    /// Everybody on the land in the colour that the player wants to see. (The sprites are lent from
+    /// one view of a split screen to the next.)
+    fn wear(&mut self) {
+        let m = self.session.running();
+        let now = (crate::table::colors_by(), self.viewer(), m.tick() / 16);
+        if self.seen_for.replace(now) != Some(now) {
+            self.seen = crate::worn::Worn::seen(m, now.0, now.1);
+        }
+        if self.sprites.worn != self.seen {
+            self.sprites.wear(self.seen.clone());
+        }
+    }
+
+    /// Whether everybody's number is to be seen beside their colour. (Friends are alike because
+    /// somebody wants them to be.)
     fn numbered(&self) -> bool {
         let g = self.session.game();
-        let playing = (0..g.players.len()).map(|p| self.sprites.worn.rgb(p as u8));
+        let playing = (0..g.players.len()).map(|p| self.ui.worn.rgb(p as u8));
         crate::table::numbers().now(playing)
     }
 

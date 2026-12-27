@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the three levels of a free match do for their defence once they have an army: a castle and large
-//! towers beside the barracks, and in the towers near somebody else's land there stand the strongest of
-//! those around.
+//! towers beside the barracks with some of those who wait at home in them, and in the towers near somebody
+//! else's land there stand the strongest of those around.
 //! The original's build small towers only, with one soldier in each.
 
 use super::PlayerAi;
 use super::desk::Desk;
 use super::eco::{EcoAi, b};
-use super::mil::MilAi;
+use super::mil::{MilAi, sk};
 use super::steer::is_scarce;
 use crate::entity::Id;
 use crate::game::{Command, Game};
@@ -20,6 +20,8 @@ const ARMY: i32 = 40;
 const ARMY_EACH: i32 = 25;
 /// It mans its towers well with so many times as many soldiers as they hold.
 const TO_SPARE: usize = 3;
+/// So far around a castle those stand who may go into it.
+const AROUND: [i32; 2] = [20, 40];
 
 impl EcoAi {
     /// The next castle or, once there are enough of them, the next large tower, and where it belongs:
@@ -58,7 +60,8 @@ impl Game {
 
 impl MilAi {
     /// Towers near somebody else's land are full, and nobody in them is weaker than those who stand
-    /// beside them; in the others one is enough.
+    /// beside them. In castles and large towers there are some of those who wait at home, the strongest,
+    /// too; in the others one is enough.
     pub(super) fn man_well(&self, g: &mut Desk, player: u8, pa: &PlayerAi, tower: Id, (exposed, attacked): (bool, bool)) {
         if !pa.has_ways_of_its_own(g) || pa.skill().manned == 0 || attacked {
             return;
@@ -66,18 +69,33 @@ impl MilAi {
         let Some(t) = g.mil.towers.get(&tower).filter(|t| t.occupied) else { return };
         let holds = [false, true].map(|top| t.top.iter().filter(|x| **x == top).count() as u8);
         let wish = t.wish;
-        let op = if !exposed {
+        let garrison = match g.entities.building(tower).map(|x| x.btype) {
+            Some(bt::CASTLE | bt::BIG_TOWER) => pa.skill().garrison,
+            _ => 0,
+        };
+        // (nobody who is on his way to an enemy)
+        let mut free: Vec<(Id, u16)> = self.pool(g, player, pa).iter().map(|u| (u.0, u.1)).collect();
+        if garrison > 0 {
+            let at_home = self.squads.iter().filter(|s| s.kind != sk::ATTACK).flat_map(|s| &s.members);
+            free.extend(at_home.filter_map(|m| Some((m.0, g.entities.settler(m.0)?.stype))));
+        }
+        free.retain(|u| matches!(warrior_type(u.1), wt::SWORD | wt::BOW));
+        let better = || g.stronger_beside(tower).filter(|x| free.iter().any(|u| u.0 == x.1)).map(|x| TowerOp::Less { kind: x.0 as u8 });
+        let op = if exposed && free.len() >= TO_SPARE * usize::from(holds[0] + holds[1]) {
+            if wish != holds { Some(TowerOp::Fill) } else { better() }
+        } else if garrison > 0 {
+            // (one after the other: first of the kind of which more are missing)
+            let goes = |k: &usize| wish[*k] < holds[*k] && g.strongest_near(tower, *k, &AROUND).is_some_and(|id| free.iter().any(|u| u.0 == id));
+            let kinds = if holds[1] - wish[1].min(holds[1]) > holds[0] - wish[0].min(holds[0]) { [1, 0] } else { [0, 1] };
+            let enough = free.len() >= garrison as usize * usize::from(wish[0] + wish[1] + 1);
+            let next = kinds.into_iter().find(|k| enough && goes(k));
+            next.map(|k| TowerOp::More { kind: k as u8 }).or_else(better)
+        } else if !exposed {
             (wish[0] + wish[1] > 1).then_some(TowerOp::ReleaseAllButOne)
+        } else if wish == holds {
+            better()
         } else {
-            let free = self.pool(g, player, pa);
-            let soldiers = free.iter().filter(|u| matches!(warrior_type(u.1), wt::SWORD | wt::BOW)).count();
-            if wish != holds {
-                (soldiers >= TO_SPARE * usize::from(holds[0] + holds[1])).then_some(TowerOp::Fill)
-            } else {
-                // (nobody who is on his way to an enemy)
-                let next = g.stronger_beside(tower).filter(|x| free.iter().any(|u| u.0 == x.1));
-                next.map(|x| TowerOp::Less { kind: x.0 as u8 })
-            }
+            None
         };
         if let Some(op) = op {
             g.ai_cmd(player, Command::TowerCommand { id: tower, op });
