@@ -1283,7 +1283,7 @@ pub(crate) const STANDING: &str = "standing";
 fn standing(page: &Page, room: &Room) -> Node {
     window(room, false, |room, low| {
         let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
-        let told = page.note.as_deref().filter(|n| !n.is_empty()).map(|n| note(n).lines(1));
+        let told = (!page.note.is_empty()).then(|| note(&page.note).lines(1));
         let line = match room.w >= 900.0 {
             true => vec![head(&page.title).width(Len::Fit)].into_iter().chain(told).chain([space().wide()]).collect(),
             false => vec![column([head(&page.title)].into_iter().chain(told).collect()).gap(0.0).wide()],
