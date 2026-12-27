@@ -829,7 +829,8 @@ fn they_set_out_after_the_peace() {
     assert!(castles.iter().any(|c| !c.is_empty()) && castles.iter().all(|c| c.len() <= 2));
     let large = [1, 2].map(|p| of(p, 47));
     eprintln!("large towers {large:?}");
-    assert!(large.iter().all(|t| t.len() <= 3));
+    // (three beside the barracks, and the one it began with)
+    assert!(large.iter().all(|t| t.len() <= 4));
 }
 
 /// A castle that is ready is manned at once, and those who wait at home go into it one after the other, half of

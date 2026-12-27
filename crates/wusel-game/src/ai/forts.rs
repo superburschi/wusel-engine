@@ -24,14 +24,19 @@ const TO_SPARE: usize = 3;
 const AROUND: [i32; 2] = [20, 40];
 
 impl EcoAi {
+    /// Its castles and large towers, those being built, too; the large tower it begins with is none of them.
+    pub(super) fn forts(&self, pa: &PlayerAi) -> [usize; 2] {
+        [self.count_all(pa, bt::CASTLE), self.count_all(pa, bt::BIG_TOWER).saturating_sub(pa.skill().begins_large)]
+    }
+
     /// The next castle or, once there are enough of them, the next large tower, and where it belongs:
     /// beside the barracks, one at a time.
     pub(super) fn next_fort(&self, g: &Game, player: u8, pa: &PlayerAi) -> Option<(u16, Pos)> {
         if !pa.has_ways_of_its_own(g) || self.alert != 0 {
             return None;
         }
-        let there = [bt::CASTLE, bt::BIG_TOWER].map(|t| self.count_all(pa, t));
-        let stand = [bt::CASTLE, bt::BIG_TOWER].map(|t| pa.census.built(t));
+        let there = self.forts(pa);
+        let stand = [pa.census.built(bt::CASTLE), pa.census.built(bt::BIG_TOWER).saturating_sub(pa.skill().begins_large)];
         let forts = there[0] + there[1];
         let army = g.ai.eval.get(usize::from(player) - 1).map_or(0, |e| e.swordsmen + e.bowmen);
         if there != stand || army < ARMY + ARMY_EACH * forts as i32 {
@@ -70,7 +75,8 @@ impl MilAi {
         let holds = [false, true].map(|top| t.top.iter().filter(|x| **x == top).count() as u8);
         let wish = t.wish;
         let garrison = match g.entities.building(tower).map(|x| x.btype) {
-            Some(bt::CASTLE | bt::BIG_TOWER) => pa.skill().garrison,
+            // (before there is a barracks every man is needed for the next towers)
+            Some(bt::CASTLE | bt::BIG_TOWER) if pa.census.built(b::BARRACKS) > 0 => pa.skill().garrison,
             _ => 0,
         };
         // (nobody who is on his way to an enemy)

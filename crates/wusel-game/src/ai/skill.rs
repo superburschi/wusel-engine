@@ -22,6 +22,8 @@ skill! {
     /// The most castles and large towers beside its barracks.
     castles: i32 = 0,
     large: i32 = 0,
+    /// Large towers it has from the start (`gift_tower`).
+    begins_large: usize = 0,
     /// 1: small towers whose land others hold as well go, 2: all but one, except towards an enemy.
     tears_down: i32 = 0,
     /// 1: its towers near somebody else's land are full, with its strongest soldiers.
@@ -150,13 +152,14 @@ const LEVELS: [Skill; 3] = [
         spare: 50,
         ..OURS
     },
-    Skill { together: 2, large: 1, spare: 70, pioneers: 10, geologists: 3, mix: [0, 100, 0], only_best: 1, saves_up: 15, led: 4, ..OURS },
+    Skill { together: 2, large: 1, begins_large: 1, spare: 70, pioneers: 10, geologists: 3, mix: [0, 100, 0], only_best: 1, saves_up: 15, led: 4, ..OURS },
     Skill {
         think: 30,
         pioneers: 20,
         geologists: 5,
         short_towers: 2,
         economy: 100,
+        begins_large: 1,
         gold: 200,
         first_gold: 30,
         sites: 25,

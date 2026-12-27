@@ -409,8 +409,7 @@ impl EcoAi {
             g.ai_cmd(player, Command::SetToolOrder { player, good: good::PICKAXE, count: 1 });
         }
         // (a busy town always has as many sites as it may have: its first castle would never have its turn)
-        let forts = [bt::CASTLE, bt::BIG_TOWER].map(|t| self.count_all(pa, t));
-        if forts == [0; 2]
+        if self.forts(pa) == [0; 2]
             && let Some((btype, at)) = self.next_fort(g, player, pa)
         {
             self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
