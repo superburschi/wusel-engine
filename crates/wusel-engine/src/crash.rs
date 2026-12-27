@@ -249,7 +249,8 @@ pub(crate) fn without_own(s: &str) -> String {
         }
     }
     let name = crate::settings::player_name();
-    if name.len() >= 3 {
+    // (nobody is called "Settler" for that, and it is in the names of the games)
+    if name.len() >= 3 && name != crate::settings::NOBODY {
         out = out.replace(&name, "<name>");
     }
     out
