@@ -14,7 +14,7 @@ use wusel_ui::{
     draw::Pic,
     node::*,
     page::*,
-    points::{Letters, Points},
+    points::{Letters, Points, for_a_hand},
     screen::Room,
     skin,
     theme::{Plate, Role, Theme},
@@ -404,7 +404,8 @@ fn newest(page: &Page, room: &Room, theme: &Theme, (bar, part): (&Item, f32), (t
     let low = room.h < 760.0;
     let line = format!("{} · {}", bar.name, bar.note);
     let planks_h = if low { 24.0 } else { 154.0 };
-    let line_h = f32::from(lines_of(&line, 30.0, w)) * 37.5;
+    let (line_size, line_high) = if room.touch { (32.0, 40.0) } else { (30.0, 37.5) };
+    let line_h = f32::from(lines_of(&line, line_size, w)) * line_high;
     let taken = f32::from(lines_of(title, 40.0, w).min(2)) * 46.0 + line_h + planks_h + room.finger.max(72.0) + 4.0 * GAP;
     let whole_name = room.screen.w / SHAPE * LETTERS;
     let with_scene = room.h - 2.0 * PAD.1 - 12.0 - whole_name.max(110.0) - taken;
@@ -414,11 +415,11 @@ fn newest(page: &Page, room: &Room, theme: &Theme, (bar, part): (&Item, f32), (t
     if !points.is_empty() {
         kids.push(points.node().width(Len::Units(points.wide)));
     }
-    kids.push(label(&line).lines(2).centered().wide());
+    kids.push(for_a_hand(label(&line).lines(2).centered().wide(), room.touch));
     let planks_w = w.min(1100.0);
     // (on a phone the words need the room of the carrier)
     kids.push(if low { progress(part).width(Len::Units(planks_w)).height(Len::Units(planks_h)).id(bar.id) } else { planks(part, planks_w, false).id(bar.id) });
-    kids.extend(items(page, "act").iter().filter(|i| i.progress.is_none()).map(|i| past(i, room)));
+    kids.extend(items(page, "act").iter().filter(|i| i.progress.is_none()).map(|i| for_a_hand(past(i, room), room.touch)));
     on_paper(room, column(kids).gap(GAP).align(Align::Center, Align::Center), taken + points.high, part, true)
 }
 
