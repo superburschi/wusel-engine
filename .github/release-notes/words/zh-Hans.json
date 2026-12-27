@@ -777,6 +777,8 @@
  "In the main menu, whoever had one of the two earlier builds is told once that there is only one Wusel Engine now and that everything of theirs is there. A second copy on the computer can be removed right there": "用过以前两个版本之一的玩家会在主菜单里看到一次提示：现在只有一个 Wusel Engine，自己的东西都在。电脑上的第二份可以当场删掉",
  "“Clean up” can now remove an installed copy that uses the same savegames as the one that is running": "“清理”现在也能删掉与正在运行的程序共用存档的已安装副本",
  "If you have a file whose name begins with “wusel-engine-wz-” and start it without Warpzone's launcher, load the normal download for your system once: the old one does not update itself. The new one finds your savegames, settings, replays and achievements by itself.": "如果你的文件名以“wusel-engine-wz-”开头，并且不通过 Warpzone 的启动器运行，请下载一次适合你系统的普通版本：旧版不会自动更新。新版会自己找到你的存档、设置、录像和成就。",
+ "The Settlers IV: a captured tower or castle of a tribe of The Settlers III keeps the look its builder gave it, instead of turning into a building of the Maya or another tribe of IV": "工人物语4：占领《工人物语3》民族的塔楼或城堡后，它们会保留建造者的外观，不再变成玛雅或4代其他民族的建筑",
+ "The Settlers IV: the brewery, rice farm, distillery and laboratory of the tribes of The Settlers III have their own pictures, instead of those of a Viking, Trojan or Mayan building, also while you choose the place": "工人物语4：《工人物语3》各民族的酿酒厂、稻田农场、蒸馏厂和实验室使用自己的图像，不再显示为维京、特洛伊或玛雅的建筑，选择建造位置时也一样",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
