@@ -235,8 +235,8 @@ fn a_better_start_is_a_cheat() {
     }
 }
 
-/// The hard one of Settlers IV begins with a little more than the middle one, unless it plays as the
-/// original's; the classic one does not.
+/// The middle one of Settlers IV begins with a large tower and a man in it, and the hard one with a little
+/// more than that, unless they play as the original's; the easy one and the classic one do not.
 #[test]
 fn the_hard_one_begins_with_more() {
     let Some((m, _)) = s4() else { return };
@@ -245,13 +245,20 @@ fn the_hard_one_begins_with_more() {
         m.s4_mut().unwrap().tweaks.sturdy_computers = sturdy;
         m.set_computer(2, Some(Computer::new(ai, level)));
         m.step(&[]);
-        wealth(&m)
+        let g = m.s4().unwrap();
+        let large = |(id, t): (&u32, &wusel_game::military::Tower)| {
+            t.occupied && g.entities.get(*id).is_some_and(|e| e.alive && e.owner == 2) && g.entities.building(*id).is_some_and(|b| b.btype == 47)
+        };
+        (wealth(&m), g.mil.towers.iter().filter(|t| large(*t)).count())
     };
-    let middle = begin(ai::S4_OWN, 2, true);
-    for same in [begin(ai::S4_OWN, 1, true), begin(ai::S4_CLASSIC, 1, true), begin(ai::S4_OWN, 3, false)] {
-        assert_eq!(same, middle);
+    let easy = begin(ai::S4_OWN, 1, true);
+    for same in [begin(ai::S4_CLASSIC, 1, true), begin(ai::S4_OWN, 2, false), begin(ai::S4_OWN, 3, false)] {
+        assert_eq!(same, easy);
     }
-    let hard = begin(ai::S4_OWN, 3, true);
+    let ((middle, one), (hard, another)) = (begin(ai::S4_OWN, 2, true), begin(ai::S4_OWN, 3, true));
+    assert_eq!([one, another], [easy.1 + 1; 2], "large towers");
+    // (a tower's door counts among the people)
+    assert_eq!([middle[1] - easy.0[1], middle[2] - easy.0[2]], [1, 1], "the man in it, and its door");
     assert_eq!([hard[1] - middle[1], hard[2] - middle[2]], [5, 5], "soldiers and people");
     assert!((12..=24).contains(&(hard[0] - middle[0])), "{} goods", hard[0] - middle[0]);
 }

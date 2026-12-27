@@ -827,17 +827,55 @@ fn they_set_out_after_the_peace() {
     let from_barracks = [1u8, 2].map(|p| castles[usize::from(p) - 1].iter().filter_map(|c| of(p, 24).iter().map(|b| b.dist(*c)).min()).max());
     eprintln!("castles {castles:?}, so far from the next barracks: {from_barracks:?}");
     assert!(castles.iter().any(|c| !c.is_empty()) && castles.iter().all(|c| c.len() <= 2));
-    // (not one man alone while everybody else stands before it)
-    let inside = |(&id, t): (&u32, &wusel_game::military::Tower)| {
-        let castle = g.entities.building(id).is_some_and(|b| b.btype == 48);
-        (castle && t.occupied).then(|| t.slots.iter().filter(|s| **s != 0).count())
-    };
-    let garrisons: Vec<usize> = g.mil.towers.iter().filter_map(inside).collect();
-    eprintln!("so many in their castles: {garrisons:?}");
-    assert!(garrisons.iter().any(|n| *n > 3), "{garrisons:?}");
     let large = [1, 2].map(|p| of(p, 47));
     eprintln!("large towers {large:?}");
-    assert!(large.iter().all(|t| t.len() <= 3));
+    // (three beside the barracks, and the one it began with)
+    assert!(large.iter().all(|t| t.len() <= 4));
+}
+
+/// A castle that is ready is manned at once, and those who wait at home go into it one after the other, half of
+/// them at most: it is not one man alone who stands in it, as with the original's.
+#[test]
+fn those_at_home_go_into_the_castle() {
+    let plays = |level: u8, classic: bool| -> Option<Vec<usize>> {
+        let mut g = game(RUSH)?;
+        (g.tweaks.make_way, g.tweaks.sturdy_computers) = (true, true);
+        g.set_ai_classic(1, classic);
+        // (there is no room for a castle in its first land)
+        let start = g.players[0].start;
+        let around = |at: Pos, reach: usize| Spiral::get().up_to(reach).iter().map(|e| at.offset(e.dx.into(), e.dy.into())).collect::<Vec<Pos>>();
+        for c in around(start, 70) {
+            if g.world.inside(c) && g.world.owner_at(c) == 0 {
+                g.pioneer_claim(1, c);
+            }
+        }
+        let at = around(start, 60).into_iter().find(|&c| g.check_build(1, 48, c).is_some()).expect("a place for a castle");
+        let castle = g.place_finished_building(1, 48, at).unwrap();
+        // (before there is a barracks every man is needed for the next towers)
+        arm(&mut g, 1, 0);
+        let room: Vec<Pos> = around(at, 18).into_iter().filter(|c| c.dist(at) > 8 && g.world.free(*c)).collect();
+        for (n, c) in room.into_iter().step_by(7).take(30).enumerate() {
+            let soldier = g.spawn_settler(1, if n % 3 == 2 { 32 } else { 29 }, c).unwrap();
+            g.make_unit(soldier);
+        }
+        let soldiers = |g: &Game| g.entities.iter().filter(|e| e.alive && e.owner == 1 && matches!(&e.kind, Kind::Settler(s) if matches!(s.stype, 29..=34))).count();
+        assert!(soldiers(&g) >= 24, "{} soldiers", soldiers(&g));
+        g.step(&[]);
+        g.set_ai(1, level);
+        let inside = |g: &Game| g.mil.towers.get(&castle).filter(|t| t.occupied).map_or(0, |t| t.slots.iter().filter(|s| **s != 0).count());
+        let half_minute = |_| {
+            (0..30 * 14).for_each(|_| g.step(&[]));
+            inside(&g)
+        };
+        Some((0..12).map(half_minute).collect())
+    };
+    let Some(easy) = plays(1, false) else { return };
+    let [hard, original] = std::thread::scope(|s| [(3, false), (3, true)].map(|(level, classic)| s.spawn(move || plays(level, classic).unwrap())).map(|t| t.join().unwrap()));
+    eprintln!("in the castle every half minute: easy {easy:?}, hard {hard:?}, the original's {original:?}");
+    for ours in [&easy, &hard] {
+        assert!(ours.iter().skip(2).all(|n| *n > 0), "{ours:?} are in it");
+        assert!(ours.last() > Some(&3) && ours.last() > original.last(), "{ours:?} are in it, {original:?} with the original's");
+    }
 }
 
 /// The first half hour of two computer players: what they begin with, their levels, the most people

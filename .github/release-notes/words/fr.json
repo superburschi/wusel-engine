@@ -793,6 +793,8 @@
  "Settings: the switch “Widelands” brings this free game into the menus, it is an add-on now. Whoever has played it finds it switched on.": "Réglages : l’option « Widelands » fait apparaître ce jeu libre dans les menus, c’est désormais un complément. Qui y a déjà joué la trouve activée.",
  "The HD patch sets itself up: after “Load in the browser” the game waits for the file in your downloads folder and unpacks it by itself": "Le patch HD s’installe tout seul : après « Télécharger dans le navigateur », le jeu attend le fichier dans ton dossier de téléchargements et l’extrait",
  "If a file you add needs more room than is free, the game says how much, before it unpacks anything": "Si un fichier que tu ajoutes demande plus de place qu’il n’y en a, le jeu dit combien avant d’extraire quoi que ce soit",
+ "Settlers IV: normal and hard computer players begin with a finished large tower and a man in it; missions, the easy and the classic one stay as they are": "Les Colons IV : les joueurs de l'ordinateur normaux et difficiles commencent avec une grande tour achevée et occupée ; les missions, le facile et le classique restent inchangés",
+ "Settlers IV: computer players build a second barracks for a bigger town or when weapons wait before a full one, hard ones a third": "Les Colons IV : les joueurs de l'ordinateur construisent une deuxième caserne quand la ville grandit ou que des armes attendent devant une caserne pleine, les difficiles aussi une troisième",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Petites corrections et améliorations à l'intérieur du moteur, rien de nouveau à voir cette fois.",
  "Small fixes and improvements.": "Petites corrections et améliorations.",
  "0.4.357": [

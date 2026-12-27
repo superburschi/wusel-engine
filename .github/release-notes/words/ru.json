@@ -793,6 +793,8 @@
  "Settings: the switch “Widelands” brings this free game into the menus, it is an add-on now. Whoever has played it finds it switched on.": "Настройки: переключатель «Widelands» добавляет эту свободную игру в меню, теперь это дополнение. У тех, кто уже играл, он включён.",
  "The HD patch sets itself up: after “Load in the browser” the game waits for the file in your downloads folder and unpacks it by itself": "HD-патч устанавливается сам: после «Загрузить в браузере» игра ждёт файл в папке загрузок и сама его распаковывает",
  "If a file you add needs more room than is free, the game says how much, before it unpacks anything": "Если добавленному файлу нужно больше места, чем свободно, игра скажет сколько, прежде чем что-либо распаковывать",
+ "Settlers IV: normal and hard computer players begin with a finished large tower and a man in it; missions, the easy and the classic one stay as they are": "Поселенцы IV: средние и сложные компьютерные игроки начинают с готовой большой башней, в которой стоит солдат; задания, лёгкий и классический игроки остались прежними",
+ "Settlers IV: computer players build a second barracks for a bigger town or when weapons wait before a full one, hard ones a third": "Поселенцы IV: компьютерные игроки строят вторую казарму, когда город растёт или оружие ждёт перед полной, а сложные — и третью",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Небольшие исправления и улучшения внутри движка, в этот раз ничего нового не видно.",
  "Small fixes and improvements.": "Небольшие исправления и улучшения.",
  "0.4.357": [

@@ -814,6 +814,10 @@ impl Match {
         if self.game_of(i + 1) == GameId::S4
             && let Some(g) = self.s4_mut()
         {
+            // (the tower first: later the goods lie where it could stand)
+            if head.tower {
+                g.gift_tower(i + 1);
+            }
             return g.gift_start(i + 1, head.goods, head.people, head.soldiers);
         }
         for (what, n) in [(Cheat::Goods, head.goods), (Cheat::Settlers, head.people), (Cheat::Soldiers, head.soldiers)] {
