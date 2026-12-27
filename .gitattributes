@@ -1,0 +1,2 @@
+# Tests compare texts byte by byte: the same line ends everywhere, also where Git turns them into those of Windows.
+* text=auto eol=lf

@@ -807,7 +807,8 @@ mod tests {
         save(&d, &path).unwrap();
         assert!(load(&path).unwrap() == d);
         assert_eq!(peek_file(&path).unwrap().title, "Größe");
+        // (below a file there can be no folder, whatever rights one has)
+        assert!(save(&d, &path.join("at/all.wuselmap")).is_err());
         std::fs::remove_file(&path).unwrap();
-        assert!(save(&d, Path::new("/nowhere/at/all.wuselmap")).is_err());
     }
 }
