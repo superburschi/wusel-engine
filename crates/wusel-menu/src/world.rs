@@ -187,6 +187,8 @@ pub struct World {
     pub saving: Option<Saving>,
     /// Everybody in the match below, where people may cheat; empty: they may not.
     pub players: Vec<Somebody>,
+    /// They cannot have the debug view in that match.
+    pub no_debug: bool,
     /// What goes with a report to the makers of the program ([`Out::AskReport`](crate::Out::AskReport)).
     pub report: Report,
 }
@@ -688,6 +690,9 @@ pub struct Source {
     pub steps: Vec<String>,
     /// Its licence allows us to load it: it is on the page `library`.
     pub press: bool,
+    /// Its makers let a button lead straight to the file, for the browser
+    /// (`Out::Browser`): how large it is.
+    pub browser: Option<u64>,
     /// So is a list of its maps, but they are loaded on their pages.
     pub listed: bool,
     /// Our own.
@@ -1731,7 +1736,8 @@ pub enum Picture {
     /// `symmetry` (`wusel_map::pattern`).
     Symmetry(String, String),
     Honour(String),
-    /// The name of a game as it writes it itself: `s2`.
+    /// A game (`s2`) from the player's own files: the icon of their edition, or its name as it writes it
+    /// itself.
     Game(String),
     /// Our own sign for it ([`crate::choice::drawing`]); `false`: the game is not here.
     Sign(String, bool),

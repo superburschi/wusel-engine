@@ -194,6 +194,11 @@ pub fn texts(place: &Place, a: Around, banner: Option<&str>, sign: Option<&(Stri
     }
     let high = p.look.height(Font::Medium) + 3;
     for line in &place.lines {
+        if a.shared.options.explain_refusals {
+            // (on sand nobody could read them)
+            y = strip(p, &line.text, y, width, Font::Medium, WHITE);
+            continue;
+        }
         for text in p.look.wrap(Font::Medium, &line.text, width - 40) {
             p.text(Font::Medium, &text, width / 2, y, Align::Center, ink(WHITE));
             y += high;

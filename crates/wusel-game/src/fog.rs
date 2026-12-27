@@ -10,7 +10,7 @@ use crate::game::Game;
 use crate::grid::{DIRS, Pos, Spiral};
 use crate::military::{bt, warrior_type};
 use crate::world::{Edge, World};
-use wusel_threads::{pieces::Pieces, pool};
+use wusel_threads::pieces::Pieces;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Fog {
@@ -81,7 +81,7 @@ fn follow_land(stat: &mut Vec<u8>, made_from: &mut Option<MadeFrom>, w: &World, 
         }
     }
     let mut parts: Vec<(usize, &mut [u8])> = stat.chunks_mut(at_once * wide).enumerate().filter(|(n, _)| stale[*n]).collect();
-    pool::each(&mut parts, |_, (n, part)| static_rows(w, &seen, *n * at_once, part));
+    wusel_threads::pool::each(&mut parts, |_, (n, part)| static_rows(w, &seen, *n * at_once, part));
 }
 
 /// Works out some rows, from `first` on: 0 on land that is seen, and beyond its border more with

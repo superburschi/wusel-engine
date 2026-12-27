@@ -44,11 +44,11 @@ pub fn place(id: GameId) -> Option<PathBuf> {
     own(id).into_iter().next().or_else(|| lends::music(id))
 }
 
-/// What the option `s2_music` says.
+/// What the option `cd_music` says.
 fn chosen() -> (Source, Instruments) {
     let font = *FONT.lock().unwrap_or_else(PoisonError::into_inner);
     let instruments = font.map_or(Instruments::Auto, Instruments::Added);
-    match options::value("s2_music") {
+    match options::value("cd_music") {
         1 => (Source::Midi, instruments),
         2 => (Source::Midi, Instruments::Card),
         _ => (Source::Auto, instruments),

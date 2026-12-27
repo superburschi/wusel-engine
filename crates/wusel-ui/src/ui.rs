@@ -475,6 +475,8 @@ const BOARD: Id = id("keyboard");
 const HELP: f64 = 0.7;
 /// So little height, in units, that every line counts: very large letters.
 const LOW: f32 = 640.0;
+/// So much higher the help at the lower edge lies in a frame than below one, at most.
+const LIFTED: f32 = 20.0;
 /// More messages at once hide what they are about.
 const NOTES: usize = 4;
 /// How far a press moves the cross on a plot, and how far it goes in a second, in heights of the
@@ -1211,6 +1213,10 @@ impl Ui {
             && let Some(base) = self.told_below(l)
         {
             area.h -= self.layers[base].foot.1;
+            // (in a frame it lies a little higher)
+            if self.th.same_frame {
+                area.h -= self.m.px(LIFTED);
+            }
         }
         area
     }
@@ -1271,6 +1277,15 @@ impl Ui {
         let ground = if self.special.is_none() { self.skin.ground(&Room { h: room.h - high, ..room }, high) } else { None };
         if let Some(n) = ground {
             strip = stack(vec![n, strip]);
+        } else if self.th.same_frame
+            && let [frame] = &mut node.kids[..]
+            && frame.plate == Some(Plate::Panel)
+        {
+            // the frame goes on behind the help, so that it is as large as on a page without
+            let rim = self.th.look(Plate::Panel).pad_y + frame.pad.bottom;
+            frame.pad.bottom += high;
+            strip.pad.bottom += node.pad.bottom + rim / 2.0;
+            return stack(vec![node, strip.anchor(0.5, 1.0)]).fill();
         }
         column(vec![node, strip]).gap(0.0).fill()
     }
@@ -1293,6 +1308,11 @@ impl Ui {
                 let mut node = self.skin.arrange(p, &room).unwrap_or_else(|| standard(p, &room, &self.th));
                 if !p.opens.is_empty() {
                     node.open_with(&p.opens);
+                }
+                let items = p.parts.iter().filter_map(|p| if let Body::Items(l) = &p.body { Some(&l.items) } else { None });
+                let marks: Rc<[(Id, Sign)]> = items.flat_map(|l| l.iter()).filter_map(|i| Some((i.id, i.mark?))).collect();
+                if !marks.is_empty() {
+                    node.mark(&marks);
                 }
                 node
             }
@@ -3600,7 +3620,7 @@ impl Ui {
         let spot = if s.held {
             s.press.filter(|p| p.page == self.layers[l].id)?.spot
         } else if self.long_help && s.shown && self.now - s.since >= HELP {
-            self.layers[l].memory.here[self.last]?
+            self.layers[l].memory.here[self.last].filter(|h| self.is_pointed_at(l, *h))?
         } else {
             return None;
         };
@@ -3612,7 +3632,15 @@ impl Ui {
     fn tip_soon(&self) -> bool {
         let s = &self.seats[self.last];
         let waits = self.long_help && s.used && s.shown && self.now - s.since < HELP;
-        waits && self.layer_of(self.last).is_some_and(|l| self.layers[l].unexplained && self.told_below(l).is_none() && !self.help_of(l).is_empty())
+        let about = |l: usize| self.layers[l].memory.here[self.last].is_some_and(|h| self.is_pointed_at(l, h));
+        waits && self.layer_of(self.last).is_some_and(|l| self.layers[l].unexplained && self.told_below(l).is_none() && about(l) && !self.help_of(l).is_empty())
+    }
+
+    /// With the mouse a page that has just opened begins at something, too, but the pointer is
+    /// still where it was: help next to that would be about something nobody has asked for.
+    fn is_pointed_at(&self, l: usize, spot: Spot) -> bool {
+        let s = &self.seats[self.last];
+        s.mode != Mode::Mouse || self.hit(l, self.last, s.pointer.0, s.pointer.1).is_some_and(|h| h.0 == spot)
     }
 
     /// A small thing over everything else.

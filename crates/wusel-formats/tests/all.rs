@@ -4,4 +4,5 @@
 //! each. A new file needs a line here. `cargo test -p wusel-formats --test all archives::` runs one of them.
 
 mod archives;
+mod films;
 mod game_data;

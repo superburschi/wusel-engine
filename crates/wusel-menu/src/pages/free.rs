@@ -919,6 +919,11 @@ impl Menu {
     }
 
     fn computer_words(&self, c: &Computer, temper: Temper, mark: &str) -> (String, Vec<String>) {
+        if c.ai == ai::SCRIPT {
+            let seats = self.world.setup.as_ref().map(|s| s.seats()).unwrap_or_default();
+            let name = seats.iter().find(|s| s.0 == c.recipe).map(|s| self.words_of(s.1));
+            return (name.unwrap_or_else(|| c.name.clone()), Vec::new());
+        }
         let known = ai::find(c);
         let about = known.as_ref().map(|a| a.about());
         let name = about.map_or_else(|| c.name.clone(), |a| self.ai_title(a));

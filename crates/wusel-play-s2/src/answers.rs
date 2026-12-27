@@ -7,6 +7,7 @@ use crate::letters::{self, Letters};
 use crate::mission::Book;
 use crate::names;
 use crate::orders;
+use crate::words::Word;
 use crate::Who;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -185,6 +186,8 @@ pub struct Answers<'a> {
     /// The words of the interface.
     pub texts: &'a wusel_ui_s2::look::Texts,
     pub book: &'a Book,
+    /// The diary says more than that of the original.
+    pub explains: bool,
     /// The page of the diary that has just opened.
     pub page: Option<usize>,
     /// The middle of the seat's view and its size in nodes.
@@ -204,6 +207,17 @@ impl Answers<'_> {
         let ally = b.node.player != self.player && state.is_ally(self.player, b.node.player);
         let known = *state.fog_with_allies(p, self.player) == Fog::Visible;
         (ally && known && matches!(b.what, What::Warehouse(_))).then_some((id, b))
+    }
+
+    /// Below the task of a mission: the buildings of it that do not stand yet.
+    fn with_missing(&self, mut m: ui::Mission) -> ui::Mission {
+        let all = if self.explains { self.state.mission_lacks() } else { Vec::new() };
+        if !all.is_empty() {
+            let names: Vec<_> = all.into_iter().map(|typ| self.texts.building(names::building_shown(typ))).collect();
+            let line = format!("{} {}", Word::StillMissing.get(self.texts.language), names.join(", "));
+            m.hint = Some(m.hint.map_or_else(|| line.clone(), |hint| format!("{}\n\n{line}", hint.trim_end())));
+        }
+        m
     }
 
     /// What to do in a match for the most goods.
@@ -788,8 +802,9 @@ impl Game for Answers<'_> {
     fn mission(&self) -> Option<ui::Mission> {
         // Missions are for one person.
         let book = (self.player == HUMAN).then_some(self.book);
-        let page = book.and_then(|book| self.page.and_then(|n| book.page(n)).or(book.diary()));
-        page.or(self.client.mission.as_ref()).cloned().or_else(|| self.contest_text())
+        let new = book.and_then(|book| self.page.and_then(|n| book.page(n)));
+        let diary = || book.and_then(Book::diary).map(|m| self.with_missing(m.clone()));
+        new.cloned().or_else(diary).or_else(|| self.client.mission.clone()).or_else(|| self.contest_text())
     }
 
     fn goal(&self) -> Vec<String> {

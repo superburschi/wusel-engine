@@ -54,6 +54,7 @@ pub mod squad;
 pub mod start_goods;
 pub mod starts;
 pub mod storage;
+pub mod strongest;
 pub mod tally;
 pub mod targets;
 pub mod territory;

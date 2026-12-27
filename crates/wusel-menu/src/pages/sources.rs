@@ -12,6 +12,7 @@ use crate::{
     world::*,
 };
 use wusel_catalog::Campaign;
+use wusel_input::action::Action;
 use wusel_ui::{
     node::Sign,
     page::*,
@@ -314,7 +315,10 @@ impl Menu {
                         act.push(self.small("page", "open-page", Some(Sign::Globe)));
                     }
                 } else {
-                    act.extend(self.there_and_back(s.page.is_some(), &s.id));
+                    act.extend(match s.browser {
+                        Some(bytes) => self.browser_and_back(s, bytes),
+                        None => self.there_and_back(s.page.is_some(), &s.id),
+                    });
                     act.extend(self.listed(s));
                 }
             }
@@ -355,6 +359,28 @@ impl Menu {
         }
         let main = two.first().map(|w| w.0);
         two.into_iter().map(|(name, key, sign)| if main == Some(name) { self.main(name, key, Some(sign)) } else { self.small(name, key, Some(sign)) }).collect()
+    }
+
+    /// The same with a button that leads straight to the file; the page is the
+    /// second way then.
+    fn browser_and_back(&self, s: &Source, bytes: u64) -> Vec<Item> {
+        let there = self.at.sources.visited == s.id;
+        let button = |main: bool, name, key, sign| if main { self.main(name, key, Some(sign)) } else { self.small(name, key, Some(sign)) };
+        let label = self.tw("in-browser", &[("size", &self.gigabytes(bytes))]);
+        let (key, rank) = if there { (None, Rank::Small) } else { (Some(Action::Extra), Rank::Main) };
+        let load = Item { key, rank, sign: Some(Sign::Down), help: self.t("in-browser-help").into(), ..Item::new(self.id("browser"), &label) };
+        let (name, key, sign) = self.hand_way();
+        let mut two = [load, button(there, name, key, sign)];
+        if there {
+            two.reverse();
+        }
+        let page = s.page.as_ref().map(|_| self.small("page", "open-page", Some(Sign::Globe)));
+        two.into_iter().chain(page).collect()
+    }
+
+    /// The size of a large download, in the thousands that browsers count in.
+    fn gigabytes(&self, bytes: u64) -> String {
+        self.decimal(&format!("{:.1}", bytes as f64 / 1e9))
     }
 
     /// The shorter way to hand over a file: name, words, sign of the button.
@@ -617,6 +643,10 @@ impl Menu {
             "page" => {
                 self.at.sources.visited = s.id.clone();
                 self.out(Out::Web(s.page.clone().unwrap_or_default()));
+            }
+            "browser" => {
+                self.at.sources.visited = s.id.clone();
+                self.out(Out::Browser(s.id.clone()));
             }
             "load" | "list" => {
                 self.at.library.group.clear();

@@ -179,8 +179,16 @@ fn games_and_graphics() {
     library.switch("hd-patch", false);
     until("no graphics", || library.graphics(Graphics::Hd).is_empty());
     assert!(hd.is_file());
-    // of an archive with all of it only what is read is unpacked
-    let all = zip(&[("paks-lite/20/20-0.dds", &b"dds"[..]), ("settings/hd-settings.json", b"{}"), ("cursor/NORMAL.cur", b"arrow"), ("movies/ALL/intro.mp4", b"film"), ("HDPatch.asi", b"MZ")]);
+    // of an archive with all of it, its folders listed as well, only what is read is unpacked
+    let all = zip(&[
+        ("cursor/", &b""[..]),
+        ("paks-lite/20/", b""),
+        ("paks-lite/20/20-0.dds", b"dds"),
+        ("settings/hd-settings.json", b"{}"),
+        ("cursor/NORMAL.cur", b"arrow"),
+        ("movies/ALL/intro.mp4", b"film"),
+        ("HDPatch.asi", b"MZ"),
+    ]);
     let got = give(&library, from.file("assets.zip", &all)).unwrap();
     assert_eq!((got.what, got.source.as_deref()), (What::Graphics(Graphics::Hd), Some("hd-patch")));
     let at = got.folder.unwrap();
@@ -204,7 +212,7 @@ fn games_and_graphics() {
     // instruments for the notes: a file, or one in an archive; not everything with this name
     let font = b"RIFF\x04\0\0\0sfbk";
     let got = give(&library, from.file("GM.sf2", font)).unwrap();
-    assert_eq!((got.what, got.folder.unwrap().join("GM.sf2").is_file()), (What::Instruments, true));
+    assert_eq!((got.what, got.folder.unwrap().join("gm.sf2").is_file()), (What::Instruments, true));
     assert_eq!(give(&library, from.file("other.sf2", b"RIFF\x04\0\0\0WAVE")), Err(Error::Unknown));
     let got = give(&library, from.file("fonts.zip", &zip(&[("x/Big.sf3", &font[..]), ("x/demo.mp3", b"mp3")]))).unwrap();
     let at = got.folder.unwrap();

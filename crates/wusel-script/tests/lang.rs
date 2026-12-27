@@ -235,3 +235,58 @@ fn garbage_collection_keeps_reachable() {
     l.exec(&mut NoHost, "gc2", b"x = keep[2][1]").unwrap();
     assert_eq!(num(&l, "x"), 2.0);
 }
+
+/// Left what a script says, right what Lua 3.2.1 itself has answered to it.
+#[test]
+fn it_answers_like_the_real_one() {
+    let cases = [
+        // (a call gives all its values to an assignment and to `return`, elsewhere one)
+        ("show(two())", "1"),
+        ("show(0, two())", "0 1"),
+        ("show(two(), 0)", "1 0"),
+        ("show(0, none())", "0 nil"),
+        ("local a, b, c = 0, two() show(a, b, c)", "0 1 2"),
+        ("local x = {0, two()} show(getn(x), x[2])", "2 1"),
+        ("local f = function() return 0, two() end local a, b, c = f() show(a, b, c)", "0 1 2"),
+        ("local x = {5} tinsert(x, two()) show(getn(x), x[2])", "2 1"),
+        ("show(strfind('a.b', '.'))", "1"),
+        ("show(strfind('a.b', '%.'))", "2"),
+        ("show(strfind('a.b', '.', 1, 1))", "2"),
+        ("local a, b, c, d = strfind('key = val', '(%w+) = (%w+)') show(a, b, c, d)", "1 9 key val"),
+        ("local a, b = strfind('abc', '') show(a, b)", "1 0"),
+        ("local a, b = strfind('abc', 'c$') show(a, b)", "3 3"),
+        ("local a, b = strfind('abc', '^b') show(a, b)", "nil nil"),
+        ("local a, b = strfind('abc', 'b', 3) show(a, b)", "nil nil"),
+        ("local a, b = strfind('abcb', 'b', -1) show(a, b)", "4 4"),
+        ("local a, b, c = strfind('x(a(b)c)', '%b()') show(a, b, c)", "2 8 nil"),
+        ("local a, b, c = strfind('aaa', 'a-$') show(a, b, c)", "1 3 nil"),
+        ("local a, b, c = strfind('hello', '(l)%1') show(a, b, c)", "3 4 l"),
+        ("local a, b = strfind('THE x', '%f[%a]x') show(a, b)", "nil nil"),
+        ("local a, b = strfind('a]b', '[]]') show(a, b)", "2 2"),
+        ("local a, b = strfind('a-b', '[a%-]+') show(a, b)", "1 2"),
+        ("local a, b = gsub('hello', 'l', 'L') show(a, b)", "heLLo 2"),
+        ("local a, b = gsub('hello', 'l', 'L', 1) show(a, b)", "heLlo 1"),
+        ("local a, b = gsub('hello', '(h)(.)', '%2%1') show(a, b)", "ehllo 1"),
+        ("local a, b = gsub('hello', '', '-') show(a, b)", "-h-e-l-l-o- 6"),
+        ("local a, b = gsub('abc', 'b*', '-') show(a, b)", "-a--c- 4"),
+        ("local a, b = gsub('aaa', '^a', 'x') show(a, b)", "xaa 1"),
+        ("local a, b = gsub('abc', '%w', '%%') show(a, b)", "%%% 3"),
+        ("local a, b = gsub('abc', 'b', 5) show(a, b)", "a5c 1"),
+        ("local a, b = gsub('a b', '(%w)', function(c) return c .. c end) show(a, b)", "aa bb 2"),
+        ("local a, b = gsub('a b', '%w', function() end) show(a, b)", "  2"),
+        ("show(tag(1), tag(nil), tag(''), tag({}), tag(two), tag(print))", "-1 -6 -2 -3 -4 -5"),
+        // how many maps round, and how one of them rolls its dice
+        ("show(tonumber(strsub('4.6', 1, strfind('4.6', '(%.+)'))))", "4"),
+        ("show(tonumber(strsub('4.6', strfind('4.6', '(%.+)'))))", "0.6"),
+    ];
+    let head = "out = '' function two() return 1, 2 end function none() end
+        function show(...) local i = 1 while i <= arg.n do out = out .. tostring(arg[i]) .. ' ' i = i + 1 end end ";
+    for (said, answer) in cases {
+        assert_eq!(s(&run(&format!("{head}{said}")), "out"), format!("{answer} "), "{said}");
+    }
+    let mut l = Lua::new();
+    for (said, mistake) in [("strfind('abc', '(')", "bracket"), ("strfind('a5', '[5')", "not closed"), ("gsub('abc', 'b', '%0')", "capture index")] {
+        let e = l.exec(&mut NoHost, "t", said.as_bytes()).unwrap_err();
+        assert!(e.to_string().contains(mistake), "{e}");
+    }
+}

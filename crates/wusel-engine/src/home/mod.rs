@@ -35,6 +35,7 @@ mod pictures;
 mod places;
 mod platform;
 pub mod playback;
+pub mod strip;
 mod hit;
 mod hotkeys;
 mod release;
@@ -198,6 +199,8 @@ pub struct Home {
     fresh: std::collections::VecDeque<(Pic, Image)>,
     /// Until its first picture is on the screen.
     opened: Option<std::time::Instant>,
+    /// To be shown now, before what begins goes on.
+    film: Option<Vec<PathBuf>>,
     /// Its music and clicks.
     noise: Option<Noise>,
     maps: MapList,
@@ -273,6 +276,7 @@ pub struct Home {
     /// The games are searched for again.
     searching: Option<folders::Search>,
     looking: Option<sources::Looking>,
+    asking: Option<sources::Asking>,
     taken: sources::Taken,
     /// Everything is being copied beside the program.
     moving: Option<beside::Moving>,
@@ -601,6 +605,7 @@ impl Home {
             changing: None,
             fresh: Default::default(),
             opened: Some(std::time::Instant::now()),
+            film: None,
             noise: None,
             maps: if ready.small { MapList::none() } else { MapList::start(maps_to_read()) },
             rooms: Rooms::default(),
@@ -649,6 +654,7 @@ impl Home {
             asked: folders::left_open(),
             searching: None,
             looking: None,
+            asking: None,
             taken: Default::default(),
             moving: None,
             working: None,
@@ -913,6 +919,12 @@ impl Home {
             Some(desk) => desk.window_event(event),
             None => self.input.devices.window_event(event),
         }
+    }
+
+    /// The same while a film is shown, which takes everything for itself: whether this ends it.
+    pub fn is_pressed(&mut self, event: &WindowEvent) -> bool {
+        self.input.devices.window_event(event);
+        self.input.devices.poll().iter().any(|e| crate::video::ends_it(&e.kind))
     }
 
     pub fn device_event(&mut self, id: DeviceId, event: &DeviceEvent) {
@@ -1445,6 +1457,7 @@ impl Home {
         let setup = self.menu.world.setup.clone();
         if testing {
             session.see_all();
+            crate::debug_view::begin_folded();
         }
         // (a guest may still have a map of their own from before; it stays here for another try,
         // should the match not begin)

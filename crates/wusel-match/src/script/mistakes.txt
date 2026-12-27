@@ -1,0 +1,1014 @@
+a number of seconds is wanted, not a {}
+hier gehört eine Zahl von Sekunden hin, da ist aber: {}
+aquí va un número de segundos, pero hay: {}
+il faut ici un nombre de secondes, or il y a : {}
+здесь нужно число секунд, а стоит: {}
+这里需要秒数，但却是：{}
+
+a time cannot be less than nothing
+eine Zeit kann nicht kleiner als null sein
+un tiempo no puede ser menor que cero
+une durée ne peut pas être inférieure à zéro
+время не может быть меньше нуля
+时间不能小于零
+
+a script cannot have more than {} attacks
+ein Skript kann nicht mehr als {} Angriffe haben
+un guion no puede tener más de {} ataques
+un script ne peut pas avoir plus de {} attaques
+у сценария не может быть больше {} атак
+一个脚本最多只能有 {} 次进攻
+
+a script cannot have more than {} clocks
+ein Skript kann nicht mehr als {} Uhren haben
+un guion no puede tener más de {} relojes
+un script ne peut pas avoir plus de {} horloges
+у сценария не может быть больше {} часов
+一个脚本最多只能有 {} 个时钟
+
+a script cannot have more than {} goals
+ein Skript kann nicht mehr als {} Ziele haben
+un guion no puede tener más de {} objetivos
+un script ne peut pas avoir plus de {} objectifs
+у сценария не может быть больше {} целей
+一个脚本最多只能有 {} 个目标
+
+a script cannot have more than {} handlers
+ein Skript kann nicht auf mehr als {} Ereignisse warten
+un guion no puede esperar más de {} sucesos
+un script ne peut pas attendre plus de {} évènements
+сценарий не может ждать больше {} событий
+一个脚本最多只能等待 {} 个事件
+
+a script cannot have more than {} open questions
+ein Skript kann nicht mehr als {} offene Fragen haben
+un guion no puede tener más de {} preguntas abiertas
+un script ne peut pas avoir plus de {} questions ouvertes
+у сценария не может быть больше {} открытых вопросов
+一个脚本最多只能有 {} 个未回答的问题
+
+a script cannot have more than {} scores
+ein Skript kann nicht mehr als {} Punktestände haben
+un guion no puede tener más de {} marcadores
+un script ne peut pas avoir plus de {} scores
+у сценария не может быть больше {} счётов
+一个脚本最多只能有 {} 个计分
+
+a script cannot have more than 1000 waiting lines
+ein Skript kann nicht mehr als 1000 wartende Abläufe haben
+un guion no puede tener más de 1000 procesos en espera
+un script ne peut pas avoir plus de 1000 déroulements en attente
+у сценария не может быть больше 1000 ожидающих ветвей
+一个脚本最多只能有 1000 个等待中的流程
+
+more than 1000 lines wait: a handler was left out
+mehr als 1000 Abläufe warten: ein Ereignis wurde ausgelassen
+esperan más de 1000 procesos: se omitió un suceso
+plus de 1000 déroulements attendent : un évènement a été ignoré
+ждут больше 1000 ветвей: одно событие пропущено
+等待中的流程超过 1000 个：跳过了一个事件
+
+{} is less than nothing
+{} ist kleiner als null
+{} es menor que cero
+{} est inférieur à zéro
+{} меньше нуля
+{} 小于零
+
+a function is wanted, not a {}
+hier gehört eine Funktion hin, da ist aber: {}
+aquí va una función, pero hay: {}
+il faut ici une fonction, or il y a : {}
+здесь нужна функция, а стоит: {}
+这里需要函数，但却是：{}
+
+`{}` is a function, not a {}
+`{}` ist eine Funktion, hier steht aber: {}
+`{}` es una función, pero hay: {}
+`{}` est une fonction, or il y a : {}
+`{}` — функция, а стоит: {}
+`{}` 是函数，但这里却是：{}
+
+this list has no end
+diese Liste hat kein Ende
+esta lista no tiene fin
+cette liste n'a pas de fin
+у этого списка нет конца
+这个列表没有尽头
+
+nil is no list
+nil ist keine Liste
+nil no es una lista
+nil n'est pas une liste
+nil — не список
+nil 不是列表
+
+a player, a team or a list of them is wanted, not {}
+hier gehört ein Spieler, ein Team oder eine Liste davon hin, da ist aber: {}
+aquí va un jugador, un equipo o una lista de ellos, pero hay: {}
+il faut ici un joueur, une équipe ou une liste, or il y a : {}
+здесь нужен игрок, команда или их список, а стоит: {}
+这里需要玩家、队伍或它们的列表，但却是：{}
+
+one player is wanted
+hier gehört ein einzelner Spieler hin
+aquí va un solo jugador
+il faut ici un seul joueur
+здесь нужен один игрок
+这里需要一个玩家
+
+a word like "board" is wanted, not {}
+hier gehört ein Wort wie "board" hin, da ist aber: {}
+aquí va una palabra como "board", pero hay: {}
+il faut ici un mot comme "board", or il y a : {}
+здесь нужно слово вроде "board", а стоит: {}
+这里需要像 "board" 这样的词，但却是：{}
+
+"{}" is several things; say which one
+"{}" ist mehreres; sag, welches davon
+"{}" son varias cosas; di cuál
+"{}" désigne plusieurs choses ; précise laquelle
+"{}" — это несколько вещей; укажи, какая
+"{}" 可以指多种东西；请说明是哪一种
+
+one thing is wanted, not a list
+hier gehört eine einzelne Sache hin, keine Liste
+aquí va una sola cosa, no una lista
+il faut ici une seule chose, pas une liste
+здесь нужна одна вещь, а не список
+这里需要一样东西，而不是列表
+
+`level` is a whole number
+`level` ist eine ganze Zahl
+`level` es un número entero
+`level` est un nombre entier
+`level` — целое число
+`level` 必须是整数
+
+a place is wanted, not {}
+hier gehört ein Ort hin, da ist aber: {}
+aquí va un lugar, pero hay: {}
+il faut ici un lieu, or il y a : {}
+здесь нужно место, а стоит: {}
+这里需要地点，但却是：{}
+
+this map has no area "{}"
+diese Karte hat kein Gebiet "{}"
+este mapa no tiene ninguna zona "{}"
+cette carte n'a pas de zone "{}"
+на этой карте нет области "{}"
+这张地图没有区域 "{}"
+
+the map has no area "{}", and this script needs it
+die Karte hat kein Gebiet "{}", und dieses Skript braucht es
+el mapa no tiene la zona "{}", y este guion la necesita
+la carte n'a pas de zone "{}", et ce script en a besoin
+на карте нет области "{}", а она нужна этому сценарию
+地图没有区域 "{}"，而这个脚本需要它
+
+a circle needs a middle and a radius
+ein Kreis braucht eine Mitte und einen Radius
+un círculo necesita un centro y un radio
+un cercle a besoin d'un centre et d'un rayon
+кругу нужны центр и радиус
+圆需要圆心和半径
+
+the middle of the circle is not there any more
+die Mitte des Kreises gibt es nicht mehr
+el centro del círculo ya no existe
+le centre du cercle n'existe plus
+центра круга больше нет
+圆心已经不存在了
+
+this place is not there any more
+diesen Ort gibt es nicht mehr
+este lugar ya no existe
+ce lieu n'existe plus
+этого места больше нет
+这个地点已经不存在了
+
+a text is wanted, not {}
+hier gehört ein Text hin, da ist aber: {}
+aquí va un texto, pero hay: {}
+il faut ici un texte, or il y a : {}
+здесь нужен текст, а стоит: {}
+这里需要文字，但却是：{}
+
+a {} cannot stand in a text
+das kann nicht in einem Text stehen: {}
+esto no puede estar en un texto: {}
+ceci ne peut pas figurer dans un texte : {}
+это не может стоять в тексте: {}
+这不能放在文字里：{}
+
+there is no event "{}"
+es gibt kein Ereignis "{}"
+no hay ningún suceso "{}"
+il n'y a pas d'évènement "{}"
+нет события "{}"
+没有事件 "{}"
+
+`{}` is not {}
+`{}` kann das nicht sein: {}
+`{}` no puede ser: {}
+`{}` ne peut pas être : {}
+`{}` не может быть таким: {}
+`{}` 不能是：{}
+
+"{}" wants to know which one: { area = … }
+"{}" muss wissen, welches: { area = … }
+"{}" necesita saber cuál: { area = … }
+"{}" doit savoir laquelle : { area = … }
+"{}" нужно знать, какая: { area = … }
+"{}" 需要知道是哪一个：{ area = … }
+
+this player has no team
+dieser Spieler hat kein Team
+este jugador no tiene equipo
+ce joueur n'a pas d'équipe
+у этого игрока нет команды
+这个玩家没有队伍
+
+a team is wanted, not {}
+hier gehört ein Team hin, da ist aber: {}
+aquí va un equipo, pero hay: {}
+il faut ici une équipe, or il y a : {}
+здесь нужна команда, а стоит: {}
+这里需要队伍，但却是：{}
+
+areas are written like this: { hill = { x, y, radius } }
+Gebiete schreibt man so: { hill = { x, y, radius } }
+las zonas se escriben así: { hill = { x, y, radius } }
+les zones s'écrivent ainsi : { hill = { x, y, radius } }
+области пишут так: { hill = { x, y, radius } }
+区域要这样写：{ hill = { x, y, radius } }
+
+names are written like this: { ["old castle"] = { x, y } }
+Namen schreibt man so: { ["old castle"] = { x, y } }
+los nombres se escriben así: { ["old castle"] = { x, y } }
+les noms s'écrivent ainsi : { ["old castle"] = { x, y } }
+имена пишут так: { ["old castle"] = { x, y } }
+名称要这样写：{ ["old castle"] = { x, y } }
+
+there is nothing at {}, {} that could be called "{}"
+bei {}, {} ist nichts, das "{}" heißen könnte
+en {}, {} no hay nada que pueda llamarse "{}"
+il n'y a rien en {}, {} qui puisse s'appeler "{}"
+в точке {}, {} нет ничего, что могло бы называться "{}"
+{}, {} 处没有可以叫做 "{}" 的东西
+
+settings are written like this: { minutes = { default = 20, from = 5, to = 60, text = … } }
+Einstellungen schreibt man so: { minutes = { default = 20, from = 5, to = 60, text = … } }
+los ajustes se escriben así: { minutes = { default = 20, from = 5, to = 60, text = … } }
+les réglages s'écrivent ainsi : { minutes = { default = 20, from = 5, to = 60, text = … } }
+настройки пишут так: { minutes = { default = 20, from = 5, to = 60, text = … } }
+设置要这样写：{ minutes = { default = 20, from = 5, to = 60, text = … } }
+
+write it with a colon: {}
+schreib es mit einem Doppelpunkt: {}
+escríbelo con dos puntos: {}
+écris-le avec un deux-points : {}
+пиши через двоеточие: {}
+请用冒号写：{}
+
+{} has no {}
+das gibt es hier nicht: {}, {}
+esto no existe aquí: {}, {}
+ceci n'existe pas ici : {}, {}
+здесь этого нет: {}, {}
+这里没有这个：{}，{}
+
+{} in this list has no {}
+in dieser Liste ist etwas, das es nicht hat: {}, {}
+en esta lista hay algo que no lo tiene: {}, {}
+cette liste contient quelque chose qui ne l'a pas : {}, {}
+в этом списке есть то, у чего этого нет: {}, {}
+这个列表里有东西没有它：{}，{}
+
+ask one of them for {}, not the whole list
+frag eines davon nach {}, nicht die ganze Liste
+pregunta {} a uno de ellos, no a toda la lista
+demande {} à un seul d'entre eux, pas à toute la liste
+спрашивай {} у одного из них, а не у всего списка
+请向其中一个询问 {}，而不是整个列表
+
+braces with {} are wanted, not {}
+hier gehören Klammern mit {} hin, da ist aber: {}
+aquí van llaves con {}, pero hay: {}
+il faut ici des accolades avec {}, or il y a : {}
+здесь нужны скобки с {}, а стоит: {}
+这里需要带有 {} 的花括号，但却是：{}
+
+there is no `{}` here
+`{}` gibt es hier nicht
+aquí no hay `{}`
+il n'y a pas de `{}` ici
+здесь нет `{}`
+这里没有 `{}`
+
+a text is written like this: text{ en = "Hello!", de = "Hallo!" }
+einen Text schreibt man so: text{ en = "Hello!", de = "Hallo!" }
+un texto se escribe así: text{ en = "Hello!", de = "Hallo!" }
+un texte s'écrit ainsi : text{ en = "Hello!", de = "Hallo!" }
+текст пишут так: text{ en = "Hello!", de = "Hallo!" }
+文字要这样写：text{ en = "Hello!", de = "Hallo!" }
+
+the text for "{}" is a {}
+der Text für "{}" ist keiner, sondern: {}
+el texto para "{}" no es un texto, sino: {}
+le texte pour "{}" n'en est pas un, mais : {}
+текст для "{}" — не текст, а: {}
+"{}" 的文字不是文字，而是：{}
+
+this text has no language
+dieser Text hat keine Sprache
+este texto no tiene idioma
+ce texte n'a pas de langue
+у этого текста нет языка
+这段文字没有语言
+
+a text cannot be longer than {} letters
+ein Text kann nicht länger als {} Zeichen sein
+un texto no puede tener más de {} letras
+un texte ne peut pas dépasser {} lettres
+текст не может быть длиннее {} знаков
+文字不能超过 {} 个字符
+
+this version does not have this function
+diese Version hat diese Funktion nicht
+esta versión no tiene esta función
+cette version n'a pas cette fonction
+в этой версии нет этой функции
+这个版本没有这个函数
+
+the gaps of a text are filled like this: hello{ who = … }
+die Lücken eines Textes füllt man so: hello{ who = … }
+los huecos de un texto se rellenan así: hello{ who = … }
+les blancs d'un texte se remplissent ainsi : hello{ who = … }
+пропуски в тексте заполняют так: hello{ who = … }
+文字中的空位要这样填：hello{ who = … }
+
+this version does not know this thing
+diese Version kennt diese Sache nicht
+esta versión no conoce esta cosa
+cette version ne connaît pas cette chose
+эта версия не знает такой вещи
+这个版本不认识这个东西
+
+only `players` has {}
+nur `players` hat {}
+solo `players` tiene {}
+seul `players` a {}
+только у `players` есть {}
+只有 `players` 有 {}
+
+a {} has no `{}`
+{}: hier gibt es kein `{}`
+{}: no tiene `{}`
+{} : il n'y a pas de `{}`
+{}: здесь нет `{}`
+{}：没有 `{}`
+
+`{}` of a {} cannot be changed
+`{}` lässt sich hier nicht ändern: {}
+`{}` no se puede cambiar aquí: {}
+`{}` ne peut pas être changé ici : {}
+`{}` здесь нельзя изменить: {}
+这里不能更改 `{}`：{}
+
+there is no player {} on this map
+auf dieser Karte gibt es keinen Spieler {}
+en este mapa no hay jugador {}
+il n'y a pas de joueur {} sur cette carte
+на этой карте нет игрока {}
+这张地图上没有玩家 {}
+
+{}, {} is not on the map
+{}, {} liegt nicht auf der Karte
+{}, {} no está en el mapa
+{}, {} n'est pas sur la carte
+точки {}, {} нет на карте
+{}, {} 不在地图上
+
+nothing on this map is called "{}"
+nichts auf dieser Karte heißt "{}"
+nada en este mapa se llama "{}"
+rien sur cette carte ne s'appelle "{}"
+ничто на этой карте не называется "{}"
+这张地图上没有叫做 "{}" 的东西
+
+nobody has the seat "{}"
+niemand hat den Platz "{}"
+nadie tiene el puesto "{}"
+personne n'a la place "{}"
+никто не занимает место "{}"
+没有人占用席位 "{}"
+
+wait_for_goals wants goals
+wait_for_goals braucht Ziele
+wait_for_goals necesita objetivos
+wait_for_goals a besoin d'objectifs
+wait_for_goals нужны цели
+wait_for_goals 需要目标
+
+only goods can be taken away; people and buildings have `remove`
+wegnehmen kann man nur Waren; für Siedler und Gebäude gibt es `remove`
+solo se pueden quitar mercancías; para gente y edificios hay `remove`
+on ne peut retirer que des marchandises ; pour les gens et les bâtiments, il y a `remove`
+забрать можно только товары; для людей и зданий есть `remove`
+只能取走货物；人员和建筑请用 `remove`
+
+only buildings can be built
+bauen kann man nur Gebäude
+solo se pueden construir edificios
+on ne peut construire que des bâtiments
+строить можно только здания
+只能建造建筑
+
+build wants to know where
+build muss wissen, wo
+build necesita saber dónde
+build doit savoir où
+build нужно знать, где
+build 需要知道在哪里
+
+attack wants a player, a building, a place, "nearest" or "weakest"
+attack braucht einen Spieler, ein Gebäude, einen Ort, "nearest" oder "weakest"
+attack necesita un jugador, un edificio, un lugar, "nearest" o "weakest"
+attack a besoin d'un joueur, d'un bâtiment, d'un lieu, de "nearest" ou de "weakest"
+attack нужен игрок, здание, место, "nearest" или "weakest"
+attack 需要玩家、建筑、地点、"nearest" 或 "weakest"
+
+a goal counts in whole numbers
+ein Ziel zählt in ganzen Zahlen
+un objetivo cuenta en números enteros
+un objectif se compte en nombres entiers
+цель считает целыми числами
+目标只能用整数计数
+
+only people, ships and machines can be created; there are `give` and `build`, too
+erschaffen kann man nur Siedler, Schiffe und Maschinen; es gibt auch `give` und `build`
+solo se pueden crear gente, barcos y máquinas; también hay `give` y `build`
+on ne peut créer que des gens, des navires et des machines ; il y a aussi `give` et `build`
+создавать можно только людей, корабли и машины; есть ещё `give` и `build`
+只能创建人员、船只和机械；另外还有 `give` 和 `build`
+
+only buildings, people, ships and machines can be forbidden
+verbieten kann man nur Gebäude, Siedler, Schiffe und Maschinen
+solo se pueden prohibir edificios, gente, barcos y máquinas
+on ne peut interdire que des bâtiments, des gens, des navires et des machines
+запретить можно только здания, людей, корабли и машины
+只能禁止建筑、人员、船只和机械
+
+`of` is a whole number from 1
+`of` ist eine ganze Zahl ab 1
+`of` es un número entero a partir de 1
+`of` est un nombre entier à partir de 1
+`of` — целое число от 1
+`of` 必须是不小于 1 的整数
+
+a goal needs a text
+ein Ziel braucht einen Text
+un objetivo necesita un texto
+un objectif a besoin d'un texte
+цели нужен текст
+目标需要文字
+
+a clock needs to know how many `seconds` it runs
+eine Uhr muss wissen, wie viele `seconds` sie läuft
+un reloj necesita saber cuántos `seconds` funciona
+une horloge doit savoir combien de `seconds` elle tourne
+часам нужно знать, сколько `seconds` они идут
+时钟需要知道运行多少 `seconds`
+
+answers are written like this: { yes = "Of course.", no = "Never!" }
+Antworten schreibt man so: { yes = "Of course.", no = "Never!" }
+las respuestas se escriben así: { yes = "Of course.", no = "Never!" }
+les réponses s'écrivent ainsi : { yes = "Of course.", no = "Never!" }
+ответы пишут так: { yes = "Of course.", no = "Never!" }
+回答要这样写：{ yes = "Of course.", no = "Never!" }
+
+a question cannot have more than {} answers
+eine Frage kann nicht mehr als {} Antworten haben
+una pregunta no puede tener más de {} respuestas
+une question ne peut pas avoir plus de {} réponses
+у вопроса не может быть больше {} ответов
+一个问题最多只能有 {} 个回答
+
+`otherwise` is none of the answers: "{}"
+`otherwise` ist keine der Antworten: "{}"
+`otherwise` no es ninguna de las respuestas: "{}"
+`otherwise` n'est aucune des réponses : "{}"
+`otherwise` нет среди ответов: "{}"
+`otherwise` 不在回答之中："{}"
+
+a score needs a function `count` that gets a team
+ein Punktestand braucht eine Funktion `count`, die ein Team bekommt
+un marcador necesita una función `count` que reciba un equipo
+un score a besoin d'une fonction `count` qui reçoit une équipe
+счёту нужна функция `count`, которая получает команду
+计分需要一个接收队伍的函数 `count`
+
+the script of a map begins with map{ … }, `mode` is for modes
+das Skript einer Karte beginnt mit map{ … }, `mode` ist für Modi
+el guion de un mapa empieza con map{ … }, `mode` es para modos
+le script d'une carte commence par map{ … }, `mode` est pour les modes
+сценарий карты начинается с map{ … }, `mode` — для режимов
+地图的脚本以 map{ … } 开头，`mode` 用于模式
+
+a mode begins with mode{ … }, `map` is for maps
+ein Modus beginnt mit mode{ … }, `map` ist für Karten
+un modo empieza con mode{ … }, `map` es para mapas
+un mode commence par mode{ … }, `map` est pour les cartes
+режим начинается с mode{ … }, `map` — для карт
+模式以 mode{ … } 开头，`map` 用于地图
+
+a mode begins with mode{ name = … }
+ein Modus beginnt mit mode{ name = … }
+un modo empieza con mode{ name = … }
+un mode commence par mode{ name = … }
+режим начинается с mode{ name = … }
+模式以 mode{ name = … } 开头
+
+this script is not made for {}
+dieses Skript ist nicht für {} gemacht
+este guion no está hecho para {}
+ce script n'est pas fait pour {}
+этот сценарий не для {}
+这个脚本不适用于 {}
+
+a mode needs a `name`
+ein Modus braucht einen `name`
+un modo necesita un `name`
+un mode a besoin d'un `name`
+режиму нужно `name`
+模式需要 `name`
+
+choices are written like this: { "few", "many" }, or with texts: { few = "Only a few" }
+Auswahlen schreibt man so: { "few", "many" }, oder mit Texten: { few = "Only a few" }
+las opciones se escriben así: { "few", "many" }, o con textos: { few = "Only a few" }
+les choix s'écrivent ainsi : { "few", "many" }, ou avec des textes : { few = "Only a few" }
+варианты пишут так: { "few", "many" } или с текстами: { few = "Only a few" }
+选项要这样写：{ "few", "many" }，或带文字：{ few = "Only a few" }
+
+the setting "{}" needs a `default`: a whole number, one of its choices, true or false
+die Einstellung "{}" braucht ein `default`: eine ganze Zahl, eine ihrer Auswahlen, true oder false
+el ajuste "{}" necesita un `default`: un número entero, una de sus opciones, true o false
+le réglage "{}" a besoin d'un `default` : un nombre entier, un de ses choix, true ou false
+настройке "{}" нужно `default`: целое число, один из вариантов, true или false
+设置 "{}" 需要 `default`：整数、选项之一、true 或 false
+
+there is no game "{}": there are s1, s2, s3, s4 and wl
+es gibt kein Spiel "{}": es gibt s1, s2, s3, s4 und wl
+no hay ningún juego "{}": hay s1, s2, s3, s4 y wl
+il n'y a pas de jeu "{}" : il y a s1, s2, s3, s4 et wl
+нет игры "{}": есть s1, s2, s3, s4 и wl
+没有游戏 "{}"：只有 s1、s2、s3、s4 和 wl
+
+areas are written like this: { "hill" }, or with the radius they have on maps without them: { hill = 8 }
+Gebiete schreibt man so: { "hill" }, oder mit dem Radius, den sie auf Karten ohne sie haben: { hill = 8 }
+las zonas se escriben así: { "hill" }, o con el radio que tienen en mapas sin ellas: { hill = 8 }
+les zones s'écrivent ainsi : { "hill" }, ou avec le rayon qu'elles ont sur les cartes sans elles : { hill = 8 }
+области пишут так: { "hill" } или с радиусом для карт, где их нет: { hill = 8 }
+区域要这样写：{ "hill" }，或写上在没有它们的地图上的半径：{ hill = 8 }
+
+a seat is written like this: "raiders", or { raiders = text{ en = "The raiders" } }
+einen Platz schreibt man so: "raiders", oder { raiders = text{ en = "The raiders" } }
+un puesto se escribe así: "raiders", o { raiders = text{ en = "The raiders" } }
+une place s'écrit ainsi : "raiders", ou { raiders = text{ en = "The raiders" } }
+место пишут так: "raiders" или { raiders = text{ en = "The raiders" } }
+席位要这样写："raiders"，或 { raiders = text{ en = "The raiders" } }
+
+options are written like this: { cheats = false, goal = "usual" }
+Optionen schreibt man so: { cheats = false, goal = "usual" }
+las opciones de la partida se escriben así: { cheats = false, goal = "usual" }
+les options s'écrivent ainsi : { cheats = false, goal = "usual" }
+параметры пишут так: { cheats = false, goal = "usual" }
+对局选项要这样写：{ cheats = false, goal = "usual" }
+
+there is no option "{}"
+es gibt keine Option "{}"
+no hay ninguna opción "{}"
+il n'y a pas d'option "{}"
+нет параметра "{}"
+没有选项 "{}"
+
+the option "{}" cannot be {}
+die Option "{}" kann das nicht sein: {}
+la opción "{}" no puede ser: {}
+l'option "{}" ne peut pas être : {}
+параметр "{}" не может быть таким: {}
+选项 "{}" 不能是：{}
+
+mode{ … } has to stand before everything else
+mode{ … } muss vor allem anderen stehen
+mode{ … } tiene que ir antes que todo lo demás
+mode{ … } doit venir avant tout le reste
+mode{ … } должно стоять раньше всего остального
+mode{ … } 必须写在最前面
+
+map{ … } has to stand before everything else
+map{ … } muss vor allem anderen stehen
+map{ … } tiene que ir antes que todo lo demás
+map{ … } doit venir avant tout le reste
+map{ … } должно стоять раньше всего остального
+map{ … } 必须写在最前面
+
+a script cannot be longer than {} KB
+ein Skript kann nicht länger als {} KB sein
+un guion no puede tener más de {} KB
+un script ne peut pas dépasser {} Ko
+сценарий не может быть больше {} КБ
+脚本不能超过 {} KB
+
+a match cannot have more than {} scripts
+eine Partie kann nicht mehr als {} Skripte haben
+una partida no puede tener más de {} guiones
+une partie ne peut pas avoir plus de {} scripts
+в партии не может быть больше {} сценариев
+一场对局最多只能有 {} 个脚本
+
+scripts do not know {} beside other games yet
+Skripte kennen {} neben anderen Spielen noch nicht
+los guiones aún no conocen {} junto a otros juegos
+les scripts ne connaissent pas encore {} à côté d'autres jeux
+сценарии пока не знают {} рядом с другими играми
+脚本还不支持 {} 与其他游戏同时进行
+
+the script "{}" is not here
+das Skript "{}" ist nicht hier
+el guion "{}" no está aquí
+le script "{}" n'est pas là
+сценария "{}" здесь нет
+这里没有脚本 "{}"
+
+this runs for too long without waiting
+das läuft zu lange, ohne zu warten
+esto funciona demasiado tiempo sin esperar
+ceci tourne trop longtemps sans attendre
+это работает слишком долго без ожидания
+运行时间过长而没有等待
+
+"{}" has no `{}`
+"{}" hat kein `{}`
+"{}" no tiene `{}`
+"{}" n'a pas de `{}`
+у "{}" нет `{}`
+"{}" 没有 `{}`
+
+a rule has no `{}`
+eine Regel hat kein `{}`
+una regla no tiene `{}`
+une règle n'a pas de `{}`
+у правила нет `{}`
+规则没有 `{}`
+
+a rule needs `does`: what happens then
+eine Regel braucht `does`: was dann geschieht
+una regla necesita `does`: lo que ocurre entonces
+une règle a besoin de `does` : ce qui se passe alors
+правилу нужно `does`: что тогда происходит
+规则需要 `does`：然后发生什么
+
+nothing has a function `{}`
+nichts hat eine Funktion `{}`
+nada tiene una función `{}`
+rien n'a de fonction `{}`
+ни у чего нет функции `{}`
+没有任何东西有函数 `{}`
+
+nobody can be asked for `{}`
+nach `{}` kann man niemanden fragen
+no se puede preguntar a nadie por `{}`
+on ne peut demander `{}` à personne
+никого нельзя спросить о `{}`
+无法向任何人询问 `{}`
+
+there is no sign "{}", only < > <= >= == ~=
+es gibt kein Zeichen "{}", nur < > <= >= == ~=
+no hay ningún signo "{}", solo < > <= >= == ~=
+il n'y a pas de signe "{}", seulement < > <= >= == ~=
+нет знака "{}", только < > <= >= == ~=
+没有符号 "{}"，只有 < > <= >= == ~=
+
+whose `{}`? { "{}", player(1) }
+wessen `{}`? { "{}", player(1) }
+¿`{}` de quién? { "{}", player(1) }
+`{}` de qui ? { "{}", player(1) }
+чьё `{}`? { "{}", player(1) }
+谁的 `{}`？{ "{}", player(1) }
+
+"{}" would be a part of an event, but this rule has no `on`
+"{}" wäre ein Teil eines Ereignisses, aber diese Regel hat kein `on`
+"{}" sería parte de un suceso, pero esta regla no tiene `on`
+"{}" serait une partie d'un évènement, mais cette règle n'a pas de `on`
+"{}" было бы частью события, но у этого правила нет `on`
+"{}" 应是事件的一部分，但这条规则没有 `on`
+
+there is no "{}"
+"{}" gibt es nicht
+no hay ningún "{}"
+il n'y a pas de "{}"
+нет такого: "{}"
+没有 "{}"
+
+there is no `{}`
+`{}` gibt es nicht
+no hay `{}`
+il n'y a pas de `{}`
+нет такого: `{}`
+没有 `{}`
+
+there is no `{}`: use `{}`
+`{}` gibt es nicht, nimm `{}`
+no hay `{}`: usa `{}`
+il n'y a pas de `{}` : utilise `{}`
+нет `{}`: используй `{}`
+没有 `{}`：请用 `{}`
+
+there is no `{}`: a script cannot make new ones
+`{}` gibt es nicht: ein Skript kann keine neuen machen
+no hay `{}`: un guion no puede crear otros
+il n'y a pas de `{}` : un script ne peut pas en créer d'autres
+нет `{}`: сценарий не может создавать новые
+没有 `{}`：脚本不能创建新的脚本
+
+there is no `{}`: it is done by itself
+`{}` gibt es nicht: das geschieht von selbst
+no hay `{}`: se hace solo
+il n'y a pas de `{}` : cela se fait tout seul
+нет `{}`: это делается само
+没有 `{}`：会自动完成
+
+there is no `{}`: a script knows no files
+`{}` gibt es nicht: ein Skript kennt keine Dateien
+no hay `{}`: un guion no conoce archivos
+il n'y a pas de `{}` : un script ne connaît pas de fichiers
+нет `{}`: сценарий не знает файлов
+没有 `{}`：脚本不能使用文件
+
+there is no `{}`: a script is one text
+`{}` gibt es nicht: ein Skript ist ein einziger Text
+no hay `{}`: un guion es un solo texto
+il n'y a pas de `{}` : un script est un seul texte
+нет `{}`: сценарий — это один текст
+没有 `{}`：一个脚本就是一个文本
+
+`match` has no `{}`
+`match` hat kein `{}`
+`match` no tiene `{}`
+`match` n'a pas de `{}`
+у `match` нет `{}`
+`match` 没有 `{}`
+
+there is no setting `{}`
+es gibt keine Einstellung `{}`
+no hay ningún ajuste `{}`
+il n'y a pas de réglage `{}`
+нет настройки `{}`
+没有设置 `{}`
+
+unexpected {}
+hier unerwartet: {}
+inesperado aquí: {}
+inattendu ici : {}
+здесь неожиданно: {}
+此处不应出现：{}
+
+expected {} instead of {}
+hier gehört {} hin, da steht aber {}
+aquí va {}, pero hay {}
+il faut ici {}, or il y a {}
+здесь нужно {}, а стоит {}
+这里应该是 {}，但却是 {}
+
+expected {} instead of {} (for line {})
+hier gehört {} hin (für Zeile {3}), da steht aber {2}
+aquí va {} (para la línea {3}), pero hay {2}
+il faut ici {} (pour la ligne {3}), or il y a {2}
+здесь нужно {} (для строки {3}), а стоит {2}
+这里应该是 {}（对应第 {3} 行），但却是 {2}
+
+expected a name instead of {}
+hier gehört ein Name hin, da steht aber {}
+aquí va un nombre, pero hay {}
+il faut ici un nom, or il y a {}
+здесь нужно имя, а стоит {}
+这里应该是名称，但却是 {}
+
+no number: {}
+keine Zahl: {}
+no es un número: {}
+pas un nombre : {}
+не число: {}
+不是数字：{}
+
+the text from line {} has no end
+der Text ab Zeile {} hat kein Ende
+el texto de la línea {} no tiene fin
+le texte de la ligne {} n'a pas de fin
+у текста со строки {} нет конца
+从第 {} 行开始的文字没有结尾
+
+a string has no end
+ein Text hat kein Ende
+un texto no tiene fin
+un texte n'a pas de fin
+у текста нет конца
+有一段文字没有结尾
+
+too deeply nested
+zu tief verschachtelt
+demasiados niveles anidados
+trop de niveaux imbriqués
+слишком глубокая вложенность
+嵌套太深
+
+the label {} is there twice
+die Marke {} gibt es zweimal
+la etiqueta {} está dos veces
+l'étiquette {} existe deux fois
+метка {} встречается дважды
+标签 {} 出现了两次
+
+no label {}
+keine Marke {}
+no hay etiqueta {}
+pas d'étiquette {}
+нет метки {}
+没有标签 {}
+
+break outside of a loop
+break außerhalb einer Schleife
+break fuera de un bucle
+break en dehors d'une boucle
+break вне цикла
+break 在循环之外
+
+this cannot be set
+das kann man nicht setzen
+esto no se puede asignar
+ceci ne peut pas être affecté
+этому нельзя присвоить значение
+这里不能赋值
+
+this function has no ...
+diese Funktion hat kein ...
+esta función no tiene ...
+cette fonction n'a pas de ...
+у этой функции нет ...
+这个函数没有 ...
+
+bad argument #{} ({} expected, got {})
+falsches Argument Nr. {} (gebraucht: {}, da ist: {})
+argumento n.º {} incorrecto (hace falta: {}, hay: {})
+mauvais argument n° {} (attendu : {}, reçu : {})
+неверный аргумент № {} (нужно: {}, есть: {})
+第 {} 个参数错误（需要：{}，实际：{}）
+
+functions call each other without end
+Funktionen rufen sich ohne Ende gegenseitig auf
+las funciones se llaman unas a otras sin fin
+des fonctions s'appellent sans fin
+функции вызывают друг друга без конца
+函数无休止地互相调用
+
+a {} is called, which is no function
+das wird aufgerufen, ist aber keine Funktion: {}
+se llama a algo que no es una función: {}
+ceci est appelé, mais n'est pas une fonction : {}
+вызывается не функция, а: {}
+被调用的不是函数，而是：{}
+
+one cannot wait inside this function
+in dieser Funktion kann man nicht warten
+dentro de esta función no se puede esperar
+on ne peut pas attendre dans cette fonction
+внутри этой функции нельзя ждать
+在这个函数里不能等待
+
+there is no {} here
+{} gibt es hier nicht
+aquí no hay {}
+il n'y a pas de {} ici
+здесь нет {}
+这里没有 {}
+
+{} was asked for {}
+hier hat nichts Teile, auch nicht {2}: {1}
+esto no tiene partes, tampoco {2}: {1}
+ceci n'a pas de parties, pas même {2} : {1}
+у этого нет частей, в том числе {2}: {1}
+它没有任何成员，也没有 {2}：{1}
+
+{} was given {}
+hier kann man {2} nicht setzen: {1}
+aquí no se puede asignar {2}: {1}
+on ne peut pas affecter {2} ici : {1}
+здесь нельзя присвоить {2}: {1}
+这里不能给 {2} 赋值：{1}
+
+a {} is compared with a {}
+das lässt sich nicht vergleichen: {}, {}
+esto no se puede comparar: {}, {}
+ceci ne peut pas être comparé : {}, {}
+это нельзя сравнить: {}, {}
+无法比较：{}，{}
+
+a {} is joined to a {}
+das lässt sich nicht zu einem Text verbinden: {}, {}
+esto no se puede unir en un texto: {}, {}
+ceci ne peut pas être joint en un texte : {}, {}
+это нельзя соединить в текст: {}, {}
+无法连接成文字：{}，{}
+
+a {} is calculated with a {}
+damit lässt sich nicht rechnen: {}, {}
+con esto no se puede calcular: {}, {}
+on ne peut pas calculer avec : {}, {}
+с этим нельзя вычислять: {}, {}
+无法计算：{}，{}
+
+a {} is calculated with
+damit lässt sich nicht rechnen: {}
+con esto no se puede calcular: {}
+on ne peut pas calculer avec : {}
+с этим нельзя вычислять: {}
+无法计算：{}
+
+a {} has no length
+das hat keine Länge: {}
+esto no tiene longitud: {}
+ceci n'a pas de longueur : {}
+у этого нет длины: {}
+它没有长度：{}
+
+a text gets too long
+ein Text wird zu lang
+un texto se hace demasiado largo
+un texte devient trop long
+текст становится слишком длинным
+文字变得太长
+
+this script does not come to an end
+dieses Skript kommt nicht zum Ende
+este guion no llega a su fin
+ce script n'arrive pas à sa fin
+этот сценарий не заканчивается
+这个脚本停不下来
+
+this script needs too much memory
+dieses Skript braucht zu viel Speicher
+este guion necesita demasiada memoria
+ce script a besoin de trop de mémoire
+этому сценарию нужно слишком много памяти
+这个脚本占用的内存太多
+
+nil as a key
+nil als Schlüssel
+nil como clave
+nil comme clé
+nil в качестве ключа
+用 nil 作键
+
+a key that is no number
+ein Schlüssel, der keine Zahl ist
+una clave que no es un número
+une clé qui n'est pas un nombre
+ключ, который не является числом
+键不是数字
+
+the beginning of a for loop is {}
+der Anfang einer for-Schleife ist: {}
+el comienzo de un bucle for es: {}
+le début d'une boucle for est : {}
+начало цикла for: {}
+for 循环的起点是：{}
+
+the end of a for loop is {}
+das Ende einer for-Schleife ist: {}
+el final de un bucle for es: {}
+la fin d'une boucle for est : {}
+конец цикла for: {}
+for 循环的终点是：{}
+
+the step of a for loop is {}
+der Schritt einer for-Schleife ist: {}
+el paso de un bucle for es: {}
+le pas d'une boucle for est : {}
+шаг цикла for: {}
+for 循环的步长是：{}
+
+divided by 0
+durch 0 geteilt
+división por 0
+division par 0
+деление на 0
+除以 0
+
+bits of a number that is not whole
+Bits einer Zahl, die nicht ganz ist
+bits de un número que no es entero
+bits d'un nombre qui n'est pas entier
+биты нецелого числа
+对非整数进行位运算
