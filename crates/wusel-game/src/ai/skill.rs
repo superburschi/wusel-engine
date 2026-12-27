@@ -65,6 +65,8 @@ skill! {
     /// Somebody goes into a castle or a large tower as long as there are so many soldiers at home for each one in
     /// it (0: one is enough there, too).
     garrison: i32 = 0,
+    /// The same before there is a barracks, when the next towers need them, too (0: one is enough).
+    early: i32 = 0,
     /// Pioneers that take land without towers, in groups.
     pioneers: i32 = 0,
     /// Towers begun at the same time while boards or stones are short.
@@ -74,6 +76,8 @@ skill! {
     wood: i32 = 100,
     /// The same for stones.
     rocks: i32 = 100,
+    /// With a plan: stones in the rocks on its own land for each stonecutter. With fewer it looks for new land first.
+    each: u32 = 20,
     /// 1: one more mine as soon as its smelters and smiths wait for coal or ore (`at_work.rs`), 2: also for
     /// those that are being built.
     mines: i32 = 0,

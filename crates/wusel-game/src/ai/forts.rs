@@ -105,8 +105,8 @@ impl MilAi {
         let holds = [false, true].map(|top| t.top.iter().filter(|x| **x == top).count() as u8);
         let wish = t.wish;
         let garrison = match g.entities.building(tower).map(|x| x.btype) {
-            // (before there is a barracks every man is needed for the next towers)
             Some(bt::CASTLE | bt::BIG_TOWER) if pa.census.built(b::BARRACKS) > 0 => pa.skill().garrison,
+            Some(bt::CASTLE | bt::BIG_TOWER) => pa.skill().early,
             _ => 0,
         };
         // (nobody who is on his way to an enemy)
