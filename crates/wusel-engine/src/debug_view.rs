@@ -432,7 +432,7 @@ impl DebugView {
             return self.strip.hide();
         }
         if self.open && (new || self.lines.game.is_empty() || self.since.elapsed() >= EVERY) {
-            let [game, raw] = self.numbers(m);
+            let [game, raw] = self.numbers(m, look::may(session));
             let [player, plans] = looks.at.map_or_else(Default::default, |p| look::about(session, p, beside.names));
             self.lines = Lines { game, player, plans, raw };
             (self.since, self.frames, self.slowest, self.work) = (Instant::now(), 0, Duration::ZERO, Duration::ZERO);
@@ -467,8 +467,8 @@ impl DebugView {
         }
     }
 
-    /// How the match runs; and what tells two machines apart.
-    fn numbers(&self, m: &Match) -> [Vec<String>; 2] {
+    /// How the match runs; and what tells two machines apart. `looks`: they may know of others.
+    fn numbers(&self, m: &Match, looks: bool) -> [Vec<String>; 2] {
         let (count, spent, worst, check) = TICKS.with_borrow_mut(|t| {
             let seen = (t.count, t.spent, t.worst, t.check);
             (t.count, t.spent, t.worst) = (0, Duration::ZERO, Duration::ZERO);
@@ -496,7 +496,9 @@ impl DebugView {
             let speed = crate::pace::label(speed);
             lines.insert(1, tr!("debug-speed", speed = speed.as_str(), real = format!("{real:.1}").as_str()));
         }
-        lines.push(tr!("debug-crowd", settlers = m.crowd() as i64, players = players as i64));
+        if looks {
+            lines.push(tr!("debug-crowd", settlers = m.crowd() as i64, players = players as i64));
+        }
         let mut raw = vec![tr!("debug-dice", dice = hex(&m.dice()).as_str())];
         if let Some((tick, sum)) = check {
             let sum = format!("{sum:016x}");
