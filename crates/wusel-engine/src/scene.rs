@@ -1043,7 +1043,7 @@ impl Parts {
             None => SpriteCache::with_hd(gpu, &gfx_dir),
         };
         let atlas = &shared.map_or(&sprites, |s| &s.sprites).atlas;
-        let sprite_pipe = SpritePipeline::new(&gpu.device, format, atlas);
+        let sprite_pipe = SpritePipeline::with(&gpu.device, format, atlas, crate::options::pixels());
         let ui_pipe = SpritePipeline::new(&gpu.device, format, atlas);
         let ui = crate::ui::Ui::new(&data, game.tribe_of(player), game.rules().names())?;
         let mil = crate::mil_view::MilView::new(game, player);
@@ -3091,6 +3091,11 @@ impl Scene {
             let make = if self.ui_pipe.is_even() { SpritePipeline::new } else { SpritePipeline::even };
             self.ui_pipe = make(&gpu.device, target.texture().format(), &self.sprites.atlas);
         }
+        let pixels = crate::options::pixels();
+        if self.sprite_pipe.pixels() != pixels {
+            self.sprite_pipe = SpritePipeline::with(&gpu.device, target.texture().format(), &self.sprites.atlas, pixels);
+        }
+        self.sprite_pipe.seen_at(self.zoom() * part.0 as f32 / self.screen.0 as f32);
         self.prepare_in(gpu, [0, 0, gw, gh]);
         let windowed = self.ui.window_rect().is_some();
         let mut enc = gpu.device.create_command_encoder(&Default::default());

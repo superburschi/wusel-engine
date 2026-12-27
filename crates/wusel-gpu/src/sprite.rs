@@ -23,8 +23,12 @@ pub struct SpriteRef {
 
 /// `SpriteRef::page` of a sprite that is only there as a finer picture.
 pub const NO_PAGE: u32 = u32::MAX;
-/// `Instance::layer` of ordinary sprites.
-const ORDINARY: u32 = u32::MAX;
+/// `Instance::layer` of ordinary sprites (also in soft.wgsl): stretched over a place, a whole
+/// picture, and a part of one. Only where pixels are made smooth it makes a difference: nothing
+/// comes from beyond the edge of the first, the outline of the second fades.
+const STRETCHED: u32 = u32::MAX;
+const WHOLE: u32 = u32::MAX - 1;
+const PART: u32 = u32::MAX - 2;
 
 struct Page {
     texture: wgpu::Texture,
@@ -35,6 +39,8 @@ struct Page {
     x: u32,
     y: u32,
     row_h: u32,
+    /// It has pictures from before it was given up.
+    used: bool,
 }
 
 impl Page {
@@ -139,7 +145,7 @@ impl Atlas {
 
     fn new_page(&mut self, device: &wgpu::Device) -> usize {
         let (texture, bind) = self.texture(device, ROWS);
-        self.pages.push(Page { texture, bind, rows: ROWS, x: 0, y: 0, row_h: 0 });
+        self.pages.push(Page { texture, bind, rows: ROWS, x: 0, y: 0, row_h: 0, used: false });
         self.pages.len() - 1
     }
 
@@ -262,12 +268,18 @@ impl Atlas {
         let nearly_full = self.loose.pages.last().is_some_and(|p| self.pages[*p].y > PAGE / 4 * 3);
         let gone = self.loose.make_room(nearly_full)?;
         let p = &mut self.pages[gone];
-        (p.x, p.y, p.row_h) = (0, 0, 0);
+        (p.x, p.y, p.row_h, p.used) = (0, 0, 0, true);
         Some(gone as u32)
     }
 
     fn add_to(&mut self, page: usize, device: &wgpu::Device, queue: &wgpu::Queue, (w, h): (u32, u32), rgba: &[u8], offset: [f32; 2]) -> SpriteRef {
         let (pw, ph) = (w.clamp(1, PAGE) + 1, h.clamp(1, PAGE) + 1); // 1px gutter
+        // (nothing is to be left between the new pictures)
+        if self.pages[page].used {
+            let (texture, bind) = self.texture(device, self.pages[page].rows);
+            let p = &mut self.pages[page];
+            (p.texture, p.bind, p.used) = (texture, bind, false);
+        }
         let p = &mut self.pages[page];
         if p.x + pw > PAGE {
             p.x = 0;
@@ -325,7 +337,10 @@ impl SpriteRef {
         match self.fine {
             Some(f) => Drawn { page: NO_PAGE, uv: f.uv, size: f.size, offset: f.offset, layer: f.layer, team: f.team },
             None => {
-                Drawn { page: self.page, uv: self.uv, size: self.size, offset: self.offset, layer: ORDINARY, team: [0; 4] }
+                // (a single pixel is there for lines and areas)
+                let one = (self.uv[2] - self.uv[0]).max(self.uv[3] - self.uv[1]) * (PAGE as f32) < 1.5;
+                let layer = if one { STRETCHED } else { PART };
+                Drawn { page: self.page, uv: self.uv, size: self.size, offset: self.offset, layer, team: [0; 4] }
             }
         }
     }
@@ -344,6 +359,11 @@ impl Drawn {
     fn instance(&self, pos: [f32; 2], size: [f32; 2], uv: [f32; 4], tint: [u8; 4]) -> (u32, Instance) {
         (self.page, Instance { pos, size, uv, tint, layer: self.layer, team: self.team })
     }
+
+    /// `STRETCHED` or `WHOLE`, if it is an ordinary one.
+    fn seen_as(self, what: u32) -> Drawn {
+        Drawn { layer: if self.layer == PART { what } else { self.layer }, ..self }
+    }
 }
 
 #[repr(C)]
@@ -353,7 +373,7 @@ pub struct Instance {
     pub size: [f32; 2],
     pub uv: [f32; 4],
     pub tint: [u8; 4],
-    /// Layer of a finer picture, or `ORDINARY`.
+    /// Layer of a finer picture, or what an ordinary one is (`STRETCHED` …).
     layer: u32,
     team: [u8; 4],
 }
@@ -403,7 +423,7 @@ impl Batch {
     /// linear light, so it is converted here.
     pub fn push_rect(&mut self, s: &SpriteRef, r: [f32; 4], tint: [u8; 4]) {
         let tint = linear(tint);
-        let d = s.drawn();
+        let d = s.drawn().seen_as(STRETCHED);
         self.items.push(d.instance([r[0], r[1]], [r[2], r[3]], d.uv, tint));
     }
 
@@ -413,7 +433,7 @@ impl Batch {
         if r[2] <= 0.0 || r[3] <= 0.0 {
             return;
         }
-        let d = s.drawn();
+        let d = s.drawn().seen_as(STRETCHED);
         let u = |x: f32| d.uv[0] + (d.uv[2] - d.uv[0]) * ((x - d.offset[0]) / d.size[0]).clamp(0.0, 1.0);
         let v = |y: f32| d.uv[1] + (d.uv[3] - d.uv[1]) * ((y - d.offset[1]) / d.size[1]).clamp(0.0, 1.0);
         let uv = [u(cut[0]), v(cut[1]), u(cut[0] + cut[2]), v(cut[1] + cut[3])];
@@ -457,7 +477,7 @@ impl Batch {
 
     /// Queue `s` with its top-left at `at`, scaled by `k`.
     pub fn push_scaled(&mut self, s: &SpriteRef, at: [f32; 2], k: f32, tint: [u8; 4]) {
-        let d = s.drawn();
+        let d = s.drawn().seen_as(WHOLE);
         let pos = [at[0] + d.offset[0] * k, at[1] + d.offset[1] * k];
         self.items.push(d.instance(pos, [d.size[0] * k, d.size[1] * k], d.uv, tint));
     }
@@ -509,10 +529,23 @@ impl Batch {
     }
 }
 
+/// What the pixels of an enlarged picture look like. (Finer pictures are always smooth.)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pixels {
+    /// Those of the screen have the colour of the one they lie in.
+    Hard,
+    /// The same, but all are as large as the others, whatever the factor.
+    Even,
+    /// None are seen: the colours go over into each other, and into what is behind the picture.
+    Soft,
+}
+
 pub struct SpritePipeline {
     pipeline: wgpu::RenderPipeline,
-    /// For pictures that are enlarged by any factor.
-    even: bool,
+    /// With soft pixels: for a view that enlarges nothing, which is drawn to the last pixel as without them.
+    plain: Option<wgpu::RenderPipeline>,
+    enlarges: bool,
+    pixels: Pixels,
     globals: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
     instances: Option<wgpu::Buffer>,
@@ -520,24 +553,34 @@ pub struct SpritePipeline {
 
 impl SpritePipeline {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, atlas: &Atlas) -> Self {
-        Self::with(device, format, atlas, false)
+        Self::with(device, format, atlas, Pixels::Hard)
     }
 
     /// For an interface that is drawn larger than its pictures are: all their pixels get the same
     /// size, whatever the factor.
     pub fn even(device: &wgpu::Device, format: wgpu::TextureFormat, atlas: &Atlas) -> Self {
-        Self::with(device, format, atlas, true)
+        Self::with(device, format, atlas, Pixels::Even)
     }
 
     pub fn is_even(&self) -> bool {
-        self.even
+        self.pixels == Pixels::Even
     }
 
-    fn with(device: &wgpu::Device, format: wgpu::TextureFormat, atlas: &Atlas, even: bool) -> Self {
-        let shader = device.create_shader_module(match atlas.fine {
-            Some(_) => wgpu::include_wgsl!("fine.wgsl"),
-            None => wgpu::include_wgsl!("sprite.wgsl"),
-        });
+    pub fn pixels(&self) -> Pixels {
+        self.pixels
+    }
+
+    /// `zoom`: pixels of the screen for one of a picture, in what is drawn from now on.
+    pub fn seen_at(&mut self, zoom: f32) {
+        self.enlarges = zoom > 1.0001;
+    }
+
+    pub fn with(device: &wgpu::Device, format: wgpu::TextureFormat, atlas: &Atlas, pixels: Pixels) -> Self {
+        let source = match atlas.fine {
+            Some(_) => concat!(include_str!("fine.wgsl"), include_str!("soft.wgsl")),
+            None => concat!(include_str!("sprite.wgsl"), include_str!("soft.wgsl")),
+        };
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("sprites"), source: wgpu::ShaderSource::Wgsl(source.into()) });
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("sprite globals"),
             size: 64,
@@ -572,12 +615,12 @@ impl SpritePipeline {
             bind_group_layouts: &layouts,
             ..Default::default()
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let made = |vertex: &str, fragment: &str| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("sprites"),
             layout: Some(&pl),
             vertex: wgpu::VertexState {
                 module: &shader,
-                entry_point: Some("vs"),
+                entry_point: Some(vertex),
                 compilation_options: Default::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<Instance>() as u64,
@@ -587,7 +630,7 @@ impl SpritePipeline {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
-                entry_point: Some(if even { "fs_even" } else { "fs" }),
+                entry_point: Some(fragment),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
@@ -601,9 +644,16 @@ impl SpritePipeline {
             multiview_mask: None,
             cache: None,
         });
+        let pipeline = match pixels {
+            Pixels::Hard => made("vs", "fs"),
+            Pixels::Even => made("vs", "fs_even"),
+            Pixels::Soft => made("vs_soft", "fs_soft"),
+        };
         Self {
             pipeline,
-            even,
+            plain: (pixels == Pixels::Soft).then(|| made("vs", "fs")),
+            enlarges: true,
+            pixels,
             globals,
             globals_bind,
             instances: None,
@@ -643,7 +693,7 @@ impl SpritePipeline {
         if which.is_empty() {
             return;
         }
-        pass.set_pipeline(&self.pipeline);
+        pass.set_pipeline(self.plain.as_ref().filter(|_| !self.enlarges).unwrap_or(&self.pipeline));
         pass.set_bind_group(0, &self.globals_bind, &[]);
         pass.set_vertex_buffer(0, buf.slice(..));
         if let Some(f) = &atlas.fine {
@@ -688,23 +738,30 @@ mod tests {
 
     /// A picture of eight white and black columns, each enlarged `k` times: how light each column of
     /// the screen is.
-    fn enlarged(k: f32, even: bool) -> Option<Vec<u8>> {
+    fn enlarged(k: f32, pixels: Pixels) -> Option<Vec<u8>> {
+        // (a neighbour that must not be seen is on the page, too)
+        let rgba: Vec<u8> = (0..32).flat_map(|i| [if i % 2 == 0 { 255 } else { 0 }; 3].into_iter().chain([255])).collect();
+        Some(drawn(k, pixels, &rgba, 0.0)?.iter().map(|p| p[0]).collect())
+    }
+
+    /// The first row of a picture of 8 × 4 pixels over black, enlarged `k` times and with so much
+    /// room around it.
+    fn drawn(k: f32, pixels: Pixels, rgba: &[u8], room: f32) -> Option<Vec<[u8; 4]>> {
         let gpu = Gpu::new(None, Gpu::instance(None)).ok()?;
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
         std::fs::create_dir_all(&dir).ok()?;
-        let path = dir.join(format!("enlarged-{k}-{even}.png"));
-        let size = ((8.0 * k) as u32, 4);
+        let path = dir.join(format!("enlarged-{k}-{pixels:?}-{room}-{}.png", rgba[1]));
+        let size = (((8.0 + 2.0 * room) * k) as u32, 4);
         crate::shot::render_to_png(&gpu, format, size, &path, |frame, w, h| {
             let mut atlas = Atlas::new(&gpu.device);
-            let rgba: Vec<u8> = (0..32).flat_map(|i| [if i % 2 == 0 { 255 } else { 0 }; 3].into_iter().chain([255])).collect();
-            // (a neighbour that must not be seen)
             atlas.add(&gpu.device, &gpu.queue, 8, 4, &[255; 128], [0.0; 2]);
-            let sprite = atlas.add(&gpu.device, &gpu.queue, 8, 4, &rgba, [0.0; 2]);
-            let mut pipe = if even { SpritePipeline::even } else { SpritePipeline::new }(&gpu.device, format, &atlas);
+            let sprite = atlas.add(&gpu.device, &gpu.queue, 8, 4, rgba, [0.0; 2]);
+            let mut pipe = SpritePipeline::with(&gpu.device, format, &atlas, pixels);
+            pipe.seen_at(k);
             let mut batch = Batch::default();
             batch.push(&sprite, [0.0; 2], [255; 4]);
-            let view = crate::camera::Camera { center: [w as f32 / k / 2.0, h as f32 / k / 2.0], zoom: k }.matrix(w, h);
+            let view = crate::camera::Camera { center: [w as f32 / k / 2.0 - room, 2.0], zoom: k }.matrix(w, h);
             pipe.prepare(&gpu.device, &gpu.queue, &batch, view);
             let mut enc = gpu.device.create_command_encoder(&Default::default());
             {
@@ -726,22 +783,57 @@ mod tests {
         let mut reader = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).ok()?)).read_info().ok()?;
         let mut all = vec![0; reader.output_buffer_size()];
         reader.next_frame(&mut all).ok()?;
-        Some(all[..4 * size.0 as usize].chunks(4).map(|p| p[0]).collect())
+        Some(all[..4 * size.0 as usize].as_chunks::<4>().0.to_vec())
     }
 
     #[test]
     fn enlarged_pixels_are_all_as_large() {
-        let (Some(once), Some(twice), Some(more)) = (enlarged(1.0, true), enlarged(2.0, true), enlarged(1.5, true)) else {
+        let (Some(once), Some(twice), Some(more)) = (enlarged(1.0, Pixels::Even), enlarged(2.0, Pixels::Even), enlarged(1.5, Pixels::Even)) else {
             eprintln!("no graphics adapter: skipped");
             return;
         };
         // whole numbers as without it
-        assert_eq!(Some(once), enlarged(1.0, false));
-        assert_eq!(Some(twice), enlarged(2.0, false));
+        assert_eq!(Some(once), enlarged(1.0, Pixels::Hard));
+        assert_eq!(Some(twice), enlarged(2.0, Pixels::Hard));
         // one and a half: a whole pixel, and one that is shared with the neighbour
         let half = more[1];
         assert!((180..195).contains(&half), "half of the light: {more:?}");
         assert_eq!(more, [255, half, 0].repeat(4), "{more:?}");
+    }
+
+    #[test]
+    fn soft_pixels_go_over_into_each_other() {
+        let (Some(once), Some(less), Some(soft)) = (enlarged(1.0, Pixels::Soft), enlarged(0.5, Pixels::Soft), enlarged(4.0, Pixels::Soft)) else {
+            eprintln!("no graphics adapter: skipped");
+            return;
+        };
+        assert_eq!(Some(once), enlarged(1.0, Pixels::Hard), "nothing is changed where nothing is enlarged");
+        assert_eq!(Some(less), enlarged(0.5, Pixels::Hard), "nor from afar");
+        // from the middle of the first, white one to the middle of the second, black one: always darker
+        assert!(soft[2..6].windows(2).all(|p| p[0] > p[1]) && soft[1] > 200 && soft[6] < 60, "{soft:?}");
+        // a red picture whose left half is nothing, though it has a colour, bright green
+        let rgba: Vec<u8> = (0..32).flat_map(|i| if i % 8 < 4 { [0, 255, 0, 0] } else { [255, 0, 0, 255] }).collect();
+        let row = drawn(4.0, Pixels::Soft, &rgba, 1.0).unwrap();
+        assert!(row.iter().all(|p| p[1] == 0 && p[2] == 0), "a seam: {row:?}");
+        let red: Vec<u8> = row.iter().map(|p| p[0]).collect();
+        // four pixels around it, sixteen that are nothing, sixteen red ones, four: both ends fade over half a pixel
+        // to each side
+        assert!(red[..18].iter().all(|r| *r == 0) && red[22..34].iter().all(|r| *r == 255), "{red:?}");
+        assert!(red[18..22].windows(2).all(|p| p[0] < p[1]) && red[34..38].windows(2).all(|p| p[0] > p[1]), "{red:?}");
+        assert_eq!(red[38..], [0, 0], "{red:?}");
+    }
+
+    #[test]
+    fn only_whole_pictures_fade_beyond_their_edge() {
+        let picture = SpriteRef { page: 0, uv: [0.0, 0.0, 8.0 / 4096.0, 8.0 / 4096.0], size: [8.0; 2], offset: [0.0; 2], fine: None };
+        let pixel = SpriteRef { uv: [0.0, 0.0, 1.0 / 4096.0, 1.0 / 4096.0], size: [90.0, 1.0], ..picture };
+        let mut b = Batch::default();
+        b.push(&picture, [0.0; 2], [255; 4]);
+        b.push_top(&picture, [0.0; 2], 4.0, [255; 4]);
+        b.push_rect(&picture, [0.0, 0.0, 50.0, 50.0], [255; 4]);
+        b.push(&pixel, [0.0; 2], [255; 4]);
+        b.push(&SpriteRef { fine: Some(Fine { layer: 3, uv: [0.0; 4], size: [8.0; 2], offset: [0.0; 2], team: [0; 4] }), ..picture }, [0.0; 2], [255; 4]);
+        assert_eq!(b.items.iter().map(|i| i.1.layer).collect::<Vec<_>>(), [WHOLE, PART, STRETCHED, STRETCHED, 3]);
     }
 
     #[test]

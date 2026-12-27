@@ -8,7 +8,8 @@ struct Globals { view: mat4x4<f32> };
 @group(2) @binding(1) var masks: texture_2d_array<f32>;
 @group(2) @binding(2) var smooth_samp: sampler;
 
-const ORDINARY: u32 = 0xffffffffu;
+/// Layers from here on are none: an ordinary picture.
+const ORDINARY: u32 = 0xfffffffdu;
 
 struct Inst {
     @location(0) pos: vec2<f32>,
@@ -30,7 +31,13 @@ struct VsOut {
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, i: Inst) -> VsOut {
-    let corner = vec2<f32>(f32(vi & 1u), f32((vi >> 1u) & 1u));
+    return placed(vi, i, 0.0);
+}
+
+/// `more`: so many of the picture's own pixels beyond its edge.
+fn placed(vi: u32, i: Inst, more: f32) -> VsOut {
+    let k = more / max(abs(i.uv.zw - i.uv.xy) * 4096.0, vec2<f32>(1.0));
+    let corner = vec2<f32>(f32(vi & 1u), f32((vi >> 1u) & 1u)) * (1.0 + 2.0 * k) - k;
     var o: VsOut;
     o.pos = g.view * vec4<f32>(i.pos + corner * i.size, 0.0, 1.0);
     o.uv = mix(i.uv.xy, i.uv.zw, corner);
@@ -50,7 +57,7 @@ fn light(s: vec3<f32>) -> vec3<f32> {
 fn fs(i: VsOut) -> @location(0) vec4<f32> {
     let dx = dpdx(i.uv);
     let dy = dpdy(i.uv);
-    if (i.layer == ORDINARY) {
+    if (i.layer >= ORDINARY) {
         // (a page may not have all its rows yet, see `Atlas`)
         let k = 4096.0 / vec2<f32>(textureDimensions(tex));
         let c = textureSampleGrad(tex, samp, i.uv * k, dx * k, dy * k) * i.tint;
@@ -88,8 +95,20 @@ fn even(uv: vec2<f32>, edge: vec4<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f3
 fn fs_even(i: VsOut) -> @location(0) vec4<f32> {
     let dx = dpdx(i.uv);
     let dy = dpdy(i.uv);
-    if (i.layer == ORDINARY) {
+    if (i.layer >= ORDINARY) {
         let c = even(i.uv, i.edge, dx, dy) * i.tint;
+        if (c.a <= 0.0) { discard; }
+        return c;
+    }
+    return finer(i, dx, dy);
+}
+
+@fragment
+fn fs_soft(i: VsOut) -> @location(0) vec4<f32> {
+    let dx = dpdx(i.uv);
+    let dy = dpdy(i.uv);
+    if (i.layer >= ORDINARY) {
+        let c = soft(i.uv, i.edge, i.layer == STRETCHED, dx, dy) * i.tint;
         if (c.a <= 0.0) { discard; }
         return c;
     }

@@ -59,6 +59,8 @@ pub struct Options {
     pub free_zoom: bool,
     /// How much sharper the land is drawn, in percent.
     pub sharpen: i32,
+    /// Enlarged pictures show no pixels.
+    pub smooth: bool,
     pub drag: Drag,
     /// No pointer is seen while the mouse drags the map.
     pub hide_dragging: bool,
@@ -118,6 +120,7 @@ impl Options {
             zoom: (1.0, 1.0),
             free_zoom: false,
             sharpen: 0,
+            smooth: false,
             drag: Drag::View,
             hide_dragging: false,
             edge_scroll: true,
