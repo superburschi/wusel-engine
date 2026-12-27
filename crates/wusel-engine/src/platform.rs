@@ -138,11 +138,6 @@ pub trait Platform: Send + Sync {
     fn one_now(&self) -> Option<OneNow> {
         None
     }
-    /// This app gets no newer versions, another one takes its place: the start page has a line that
-    /// says what to do.
-    fn moves(&self) -> bool {
-        false
-    }
     /// How the packages begin that hold older releases with this platform in them, if they were not
     /// those for everybody: a match of its service can only be joined with one of them.
     fn older_packages(&self) -> Option<&'static str> {

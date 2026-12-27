@@ -16,25 +16,29 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 const LAUNCHED: &str = "WARPZONE_LAUNCHED";
 /// It lies in the folder of every version the launcher has installed.
 const MANAGED: &str = ".warpzone-managed";
-/// Our app in the launcher; the one that people install by themselves has another name.
+/// The launcher's app.
 #[cfg(target_os = "android")]
-const APP: &str = "gg.warpzone.wusel_engine";
+const LAUNCHER: &str = "gg.warpzone.launcher";
 
+/// The launcher had an app of ours for itself once. It gets no more updates, but it is still here,
+/// with savegames that only it can read.
 #[cfg(target_os = "android")]
-const OWN: &str = "io.github.wusel_engine";
-
-/// The other one of our two apps is here, too.
-#[cfg(target_os = "android")]
-pub fn has_other() -> bool {
-    wusel_engine::android::has_app(if by_launcher() { OWN } else { APP })
+pub fn has_old_app() -> bool {
+    wusel_engine::android::has_app("gg.warpzone.wusel_engine")
 }
 
-/// Warpzone's launcher has started this program or looks after it.
+/// The current intent is the launcher's. (Any app may write one: without the launcher it is not.)
+#[cfg(target_os = "android")]
+pub fn sent_by_launcher() -> bool {
+    wusel_engine::android::launched() && wusel_engine::android::has_app(LAUNCHER)
+}
+
+/// Warpzone's launcher has started this program or looks after it. That holds for the whole run.
 pub fn by_launcher() -> bool {
     static BY: OnceLock<bool> = OnceLock::new();
     *BY.get_or_init(|| {
         #[cfg(target_os = "android")]
-        let by = wusel_engine::android::package() == APP;
+        let by = wusel_engine::android::installer() == LAUNCHER || sent_by_launcher();
         #[cfg(not(target_os = "android"))]
         let by = is_launched(std::env::var(LAUNCHED).ok().as_deref(), wusel_formats::home::program_folder().as_deref());
         by

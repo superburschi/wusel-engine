@@ -6,6 +6,11 @@ license.workspace = true
 publish = false
 description = "Wusel Engine for Android: the game as a NativeActivity library"
 
+[features]
+default = ["warpzone"]
+# as everybody has it; without it Warpzone is left out (for whoever puts something else in its place)
+warpzone = ["dep:wusel-warpzone"]
+
 [lib]
 name = "wusel_engine"
 path = "src/lib.rs"
@@ -15,6 +20,7 @@ doctest = false
 
 [dependencies]
 wusel-engine = { path = "../crates/wusel-engine" }
+wusel-warpzone = { path = "../warpzone", optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30.13", features = ["android-native-activity"] }

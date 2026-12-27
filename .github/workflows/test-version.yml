@@ -88,6 +88,8 @@ jobs:
           cp target/release/wusel-engine-wz "$d/wusel-engine"
           cp LICENSE NOTICE.md packaging/README.txt "$d/"
           cp assets/fonts/LICENSE "$d/LICENSE-fonts"
+          # (switches between games on Warpzone without a pause)
+          .github/scripts/fetch-libwarpzone.sh x86_64-linux-gnu "$d"
           # (the same program: by this name it installs itself)
           ln -s wusel-engine "$d/wusel-engine-setup"
           tar -czf "$d.tar.gz" "$d"
@@ -141,6 +143,10 @@ jobs:
           cargo build --release -p wusel-warpzone
           mv target/release/wusel-engine-wz.exe target/release/wusel-engine.exe
           python .github/scripts/stack.py target/release/wusel-engine.exe
+      - name: libwarpzone goes into the package
+        # (switches between games on Warpzone without a pause)
+        shell: bash
+        run: .github/scripts/fetch-libwarpzone.sh x86_64-windows-gnu "wusel-engine-$V-windows-x86_64"
       - name: Package
         shell: pwsh
         run: |

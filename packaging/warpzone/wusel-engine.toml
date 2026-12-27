@@ -149,10 +149,10 @@ Bez związku z Ubisoft i Blue Byte. Potrzebna jest zainstalowana kopia The Settl
 [install]
 hosted = true
 prerelease = true
-assets = { linux = "wusel-engine-wz-*-linux-x86_64.tar.gz", deck = "wusel-engine-wz-*-linux-x86_64.tar.gz", windows = "wusel-engine-wz-*-windows-x86_64.zip", macos = "wusel-engine-*-macos-universal.zip", android = "wusel-engine-wz-*-android.apk" }
+assets = { linux = "wusel-engine-*-linux-x86_64.tar.gz", deck = "wusel-engine-*-linux-x86_64.tar.gz", windows = "wusel-engine-*-windows-x86_64.zip", macos = "wusel-engine-*-macos-universal.zip", android = "wusel-engine-*-android.apk" }
 
 [launch]
-exec = { linux = "*/wusel-engine", deck = "*/wusel-engine", windows = "*/wusel-engine.exe", macos = "Wusel Engine.app/Contents/MacOS/wusel-engine", android = "gg.warpzone.wusel_engine" }
+exec = { linux = "*/wusel-engine", deck = "*/wusel-engine", windows = "*/wusel-engine.exe", macos = "Wusel Engine.app/Contents/MacOS/wusel-engine", android = "io.github.wusel_engine" }
 join = ["--warpzone-join", "{room}"]
 host = ["--warpzone-host"]
 

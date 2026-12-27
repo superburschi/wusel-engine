@@ -213,20 +213,6 @@ pub fn quit() {
 use jni::objects::{JObject, JObjectArray, JString, JValue};
 use jni::{Env, JavaVM};
 
-/// The application's package name.
-pub fn package() -> String {
-    static P: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    P.get_or_init(|| {
-        with_activity(|env, activity| {
-            let s = env.call_method(activity, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
-            let s = unsafe { JString::from_raw(env, s.into_raw()) };
-            s.try_to_string(env)
-        })
-        .unwrap_or_default()
-    })
-    .clone()
-}
-
 /// Whether another app is installed, one that the manifest names under `queries`.
 pub fn has_app(name: &str) -> bool {
     with_activity(|env, activity| {
@@ -234,6 +220,24 @@ pub fn has_app(name: &str) -> bool {
         env.call_method(activity, jni::jni_str!("hasApp"), jni::jni_sig!("(Ljava/lang/String;)Z"), &[JValue::Object(&name)])?.z()
     })
     .unwrap_or(false)
+}
+
+/// Who has installed this app; empty: nobody that is still here, or none that the manifest names under `queries`.
+pub fn installer() -> String {
+    with_activity(|env, activity| {
+        let s = env.call_method(activity, jni::jni_str!("installer"), jni::jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+        if s.is_null() {
+            return Ok(String::new());
+        }
+        let s = unsafe { JString::from_raw(env, s.into_raw()) };
+        s.try_to_string(env)
+    })
+    .unwrap_or_default()
+}
+
+/// The current intent is the start by a launcher, not by the player's own icon.
+pub fn launched() -> bool {
+    with_activity(|env, activity| env.call_method(activity, jni::jni_str!("launched"), jni::jni_sig!("()Z"), &[])?.z()).unwrap_or(false)
 }
 
 /// Run `f` with the activity (JNI).

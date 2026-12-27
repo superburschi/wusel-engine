@@ -665,18 +665,23 @@ distribution:
   `wusel-engine --replay <folder with the files of a report>` shows its match as it was then.
 
 `warpzone/` is the one such platform in this repository (crate `wusel-warpzone`, program
-`wusel-engine-wz`, `warpzone/android/` its library). **All packages hold this one program**, as
-`wusel-engine`; the files `wusel-engine-wz-*` of a release are the same again, with libwarpzone, for
-Warpzone's launcher (for macOS, where there is no libwarpzone, it takes the ordinary file). `cargo build -p wusel-engine` makes the engine without it, which has to go on
+`wusel-engine-wz`; on Android the library of `android/` installs it). **All packages hold this one program**, as
+`wusel-engine`, and Warpzone's launcher takes the same files as everybody (`assets` in the
+descriptor; the test `one_file_for_each_system` in `platform.rs`). Older releases have files of its own for
+it, `wusel-engine-wz-*`. The archives for
+Linux and Windows hold libwarpzone, which the program does without where it is missing (macOS, the
+AppImage, the setup). `cargo build -p wusel-engine` makes the engine without Warpzone, which has to go on
 working (GitHub builds and tests it with every commit). `contact.rs` is the rule of the house: no
 key, no account and no request before somebody has said yes on the page for online play, nor while
 the option is off; the test `nothing_before_somebody_wants_to` counts. Started or installed by the
 launcher (`contact::by_launcher`) it is as with every other game there: it brings the updates and
-says who plays. On Android both apps come from `android/` (`android-app.sh`). It fills `Platform` with the rooms of
+says who plays. On Android that is so if the launcher's app has installed ours, or if the start came
+from it; before that the launcher had an app of its own there (`gg.warpzone.wusel_engine`), which
+stays where it is and gets no updates. It fills `Platform` with the rooms of
 warpzone.gg (`wz.rs`, a `Link`), accounts, friends, achievements, cloud saves, switching games
 together, replays, spectators and crash reports. Keep features of the engine out of it: it only
 connects, through the same seams any other launcher would use. The tag of Warpzone's SDK is
-pinned in `warpzone/Cargo.toml`, and the release workflow fetches libwarpzone and `wz` of the
+pinned in `warpzone/Cargo.toml`, and the workflows fetch libwarpzone and `wz` of the
 same release. What warpzone.gg says about the game is in `packaging/warpzone/wusel-engine.toml`,
 the layer's own texts are in `warpzone/i18n/`, and Warpzone's *rules numbers* are the stamps
 ("Who can play with whom", `warpzone/src/release.rs`).

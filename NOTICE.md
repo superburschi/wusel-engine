@@ -236,3 +236,10 @@ only what those pieces need, compressed again. The licence with all acknowledgem
     Adaptation for MuseScore_General.sf2 by S. Christian Collins, Copyright (c) 2018-2019
     Temple Blocks instrument provided by Ethan Winer, Copyright (c) 2002
     Drumline Cymbals provided by Michael Schorsch, Copyright (c) 2016
+
+## libwarpzone — MIT License
+
+The archives for Linux and Windows hold `libwarpzone.so` or `warpzone.dll`, the C library of the
+Warpzone platform, https://github.com/warpzone-gg/warpzone, which the program loads if it is there. Its
+licence lies beside it as `LICENSE-libwarpzone`, the licences of what it is made of as
+`NOTICE-libwarpzone.html`.
