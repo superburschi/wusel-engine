@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use wusel_engine::savegame;
 use wusel_game::entity::Kind;
-use wusel_match::Rulebook;
+use wusel_match::{GameId, Rulebook};
 use wusel_match::chronicle::Number;
 
 /// The statistics as a savegame keeps them (`ui::history`).
@@ -73,7 +73,9 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let from = args.first().context("town <savegame> [player]")?;
     let only = args.get(1).map(|p| p.parse::<u8>()).transpose()?;
-    let loaded = savegame::load(Path::new(from), Rulebook::default())?;
+    let folder = wusel_match::files::folder(GameId::S4).context("no installation of Settlers IV found")?;
+    let rules = wusel_game::rules::Rules::load(&folder, false)?;
+    let loaded = savegame::load(Path::new(from), Rulebook { s4: Some(rules.into()), ..Rulebook::default() })?;
     let g = loaded.game.s4().context("not a match of Settlers IV")?;
     println!("tick {} minute {} size {}", g.tick, g.tick / 840, g.world.w);
     for p in (1..=g.players.len() as u8).filter(|p| only.is_none_or(|o| o == *p)) {
