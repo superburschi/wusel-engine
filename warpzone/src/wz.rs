@@ -53,7 +53,9 @@ pub struct WzTransport {
     /// The room we host: id, join code, invite link (`RoomHosted`).
     pub hosted: Option<(String, Option<String>, String)>,
     /// What the list of rooms says about ours: the map and whose it is.
-    announced: Option<(String, wusel_match::GameId, bool, bool)>,
+    announced: Option<Announced>,
+    /// The games that play there.
+    games: Vec<wusel_match::GameId>,
     /// People watch a replay in the room we host.
     pub replay: bool,
     /// The rules of the match there allow cheats.
@@ -64,6 +66,9 @@ pub struct WzTransport {
     /// Host: how far the spectators' stream lags behind, seconds.
     pub spectator_delay_s: u32,
 }
+
+/// The map, whose it is, whether a replay is watched there, whether cheats are allowed, and the games that play.
+type Announced = (String, wusel_match::GameId, bool, bool, Vec<wusel_match::GameId>);
 
 /// A ranked match: who played it, so the result can be reported even after
 /// the opponent left.
@@ -111,6 +116,7 @@ impl WzTransport {
             warp_left: Vec::new(),
             hosted: None,
             announced: None,
+            games: Vec::new(),
             replay: false,
             cheats: false,
             spectator_events: Vec::new(),
@@ -408,7 +414,8 @@ impl Link for WzTransport {
         self.cheats = on;
     }
     fn announce(&mut self, map: &str, game: wusel_match::GameId, _places: usize) {
-        if self.hosted.is_some() && self.announced.as_ref().is_none_or(|a| (a.0.as_str(), a.1, a.2, a.3) != (map, game, self.replay, self.cheats)) {
+        let now = (map.to_string(), game, self.replay, self.cheats, self.games.clone());
+        if self.hosted.is_some() && self.announced.as_ref() != Some(&now) {
             let mut about = crate::net::about(map, game);
             if self.replay {
                 about.insert(crate::net::REPLAY.into(), "1".into());
@@ -416,11 +423,15 @@ impl Link for WzTransport {
             if self.cheats {
                 about.insert(crate::net::CHEATS.into(), "1".into());
             }
+            crate::net::mix(&mut about, &self.games);
             self.client.set_metadata(about);
-            self.announced = Some((map.into(), game, self.replay, self.cheats));
+            self.announced = Some(now);
         }
     }
     fn plays(&mut self, games: &[wusel_match::GameId]) {
+        if self.games != games {
+            self.games = games.to_vec();
+        }
         if self.hosted.is_some() && self.ranked.is_none() {
             crate::release::play(&mut self.client, games);
         }

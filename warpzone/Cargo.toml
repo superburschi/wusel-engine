@@ -32,6 +32,7 @@ wusel-catalog = { path = "../crates/wusel-catalog" }
 wusel-engine = { path = "../crates/wusel-engine" }
 wusel-formats = { path = "../crates/wusel-formats" }
 wusel-game = { path = "../crates/wusel-game" }
+wusel-mapkeys = { path = "../crates/wusel-mapkeys" }
 wusel-match = { path = "../crates/wusel-match" }
 wusel-net = { path = "../crates/wusel-net" }
 # The Warpzone SDK, pinned to a release of the platform

@@ -5662,6 +5662,7 @@ dependencies = [
  "wusel-files",
  "wusel-formats",
  "wusel-game",
+ "wusel-mapkeys",
  "wusel-match",
  "wusel-net",
 ]
