@@ -150,6 +150,10 @@ pub struct MilAi {
 /// with this chance (percent), with all it has ([`super::skill`] says how much stronger it has to be).
 const FRESH_WAR: u32 = 20 * 840;
 const PRESSES: u32 = 50;
+/// So many weapons lie at a smith who stops then.
+const SMITH_HOLDS: u32 = 8;
+/// By then whoever has gold in the ground makes bars of it, or never will.
+const GOLD_BY: u32 = 45 * 60 * 14;
 
 /// Fighter weight of a unit type.
 pub fn weight(stype: u16) -> i32 {
@@ -310,7 +314,7 @@ impl MilAi {
 
     /// Free units of the player in the base sector that are in no squad
     /// (the sector pools): (id, stype, pos).
-    fn pool(&self, g: &Game, player: u8, pa: &PlayerAi) -> Vec<(Id, u16, Pos)> {
+    pub(super) fn pool(&self, g: &Game, player: u8, pa: &PlayerAi) -> Vec<(Id, u16, Pos)> {
         let sector = Self::sector(g, pa);
         // whoever steers it has all of its soldiers, also those a script made; a sturdy one has
         // them if no script will ever call for them
@@ -534,6 +538,7 @@ impl MilAi {
             }
             // tower occupation
             self.occupy(g, player, pa, id);
+            self.man_well(g, player, pa, id, (et > 0, enemy > 0));
         }
         if pa.sturdy(g) {
             self.wait_at_sites(g, player, pa);
@@ -874,9 +879,9 @@ impl MilAi {
         let mut pool = pool;
         if free > 0 && !under.is_empty() {
             let k = SQUAD_MAX_RECRUITS.min(need.max(free) / under.len()).max(1);
-            let skill = pa.skill_if_sturdy(g);
+            let (bows, led) = (Self::bows(g, player, pa) as usize, pa.skill_if_sturdy(g).led as usize);
             for &i in &under {
-                self.recruit_into(g, player, i, k, &mut pool, (skill.bows as usize, skill.led as usize));
+                self.recruit_into(g, player, i, k, &mut pool, (bows, led));
             }
         }
         self.rebalance(g, player, &goals);
@@ -1035,6 +1040,16 @@ impl MilAi {
         let _ = player;
     }
 
+    /// Bowmen for a hundred swordsmen: more than usual when its enemies have more.
+    fn bows(g: &Game, player: u8, pa: &PlayerAi) -> i64 {
+        let usual = i64::from(pa.skill_if_sturdy(g).bows.max(1));
+        if !pa.has_ways_of_its_own(g) {
+            return usual;
+        }
+        let theirs = (1..).zip(&g.ai.eval).filter(|e| g.enemies(player, e.0)).fold((0, 0), |n, (_, e)| (n.0 + i64::from(e.swordsmen), n.1 + i64::from(e.bowmen)));
+        usual.max(bows_against(theirs))
+    }
+
     /// Weapon orders to the economy.
     fn weapon_orders(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi) {
         let ev =
@@ -1044,9 +1059,10 @@ impl MilAi {
                 .unwrap_or_default();
         let sw = ev.swordsmen as i64;
         let bw = ev.bowmen as i64;
-        // (so many bowmen for a hundred swordsmen)
-        let d = sw - bw * 100 / i64::from(pa.skill_if_sturdy(g).bows.max(1));
+        let share = Self::bows(g, player, pa);
+        let d = sw - bw * 100 / share;
         let (mut swords, mut bows) = match d {
+            _ if share > i64::from(pa.skill_if_sturdy(g).bows) => weapons_for((sw, bw), share),
             0..=6 => (12, 12),
             7..=12 => (4, 12),
             13.. => (0, 16),
@@ -1216,7 +1232,9 @@ impl MilAi {
     /// Which levels it trains, and how many leaders. Each of the three levels has one of its own, with
     /// a few of the next one among them ([`super::skill::Skill::mix`]). Only as long as there is no gold
     /// for one of these, and it must, those of the first are good enough: nobody makes gold yet, the
-    /// enemy comes with more people than there are, or more weapons lie about than it saves up.
+    /// enemy comes with more people than there are, or more weapons lie about than it saves up. (The
+    /// hard one waits for its gold: before that it trains only those its towers want, and as many as its
+    /// smiths need to go on.)
     /// Leaders only for the squads that have none.
     fn levels(&self, g: &mut Desk, player: u8, pa: &PlayerAi, barracks: &[Id], want: &mut [u8; 10]) {
         let skill = pa.skill();
@@ -1231,10 +1249,19 @@ impl MilAi {
         let draw = g.rng.modulo(100);
         let [first, second, _] = skill.mix;
         let level = if draw < first { 0 } else if draw < first + second { 1 } else { 2 };
+        // (a smith whose store is full makes no more: whoever waits for gold loses all the weapons that
+        // could have been made in the meantime)
+        let saves_up = match pa.census.built(super::eco::b::WEAPONSMITH) as u32 {
+            0 => skill.saves_up,
+            smiths => skill.saves_up.min(SMITH_HOLDS * smiths - 2),
+        };
+        let too_many = weapons.saturating_sub(saves_up).min(99) as u8;
         let must = match gold {
             n if n as usize >= level => 0,
-            _ if !smelts || in_danger => u8::MAX,
-            _ => weapons.saturating_sub(skill.saves_up).min(99) as u8,
+            _ if in_danger => u8::MAX,
+            _ if skill.only_best > 0 && Self::gold_to_come(g, player, pa, smelts) => self.needed_at_once(g, player, pa).max(too_many),
+            _ if !smelts => u8::MAX,
+            _ => too_many,
         };
         for kind in want[..9].chunks_mut(3) {
             let most = kind.iter().copied().max().unwrap_or(0);
@@ -1246,6 +1273,20 @@ impl MilAi {
         let alone = self.squads.iter().filter(|s| leaders(s) == 0 && s.members.len() >= (skill.led.max(1)) as usize).count() as i32;
         let free = g.ai.eval.get(usize::from(player) - 1).map_or(0, |e| e.leaders) - self.squads.iter().map(leaders).sum::<i32>();
         want[9] = (alone - free.max(0)).clamp(0, skill.leaders) as u8;
+    }
+
+    /// There will be gold: some lies in its land, and it makes bars of it or has not had the time to.
+    fn gold_to_come(g: &Game, player: u8, pa: &PlayerAi, smelts: bool) -> bool {
+        let lies = pa.eco.as_ref().is_none_or(|e| e.in_ground(g, player, super::needs::GOLD) > 0);
+        lies && (smelts || g.tick < GOLD_BY)
+    }
+
+    /// So many soldiers it lacks for its towers, those that are being built, too.
+    fn needed_at_once(&self, g: &Game, player: u8, pa: &PlayerAi) -> u8 {
+        let empty = |x: &&super::Bld| bt::is_tower(x.btype) && g.mil.towers.get(&x.id).is_none_or(|t| !t.occupied);
+        let towers = pa.census.buildings.iter().filter(empty).count();
+        let free = self.pool(g, player, pa).iter().filter(|u| warrior_type(u.1) == wt::SWORD).count();
+        towers.saturating_sub(free + self.occupation.len()).min(99) as u8
     }
 
     /// Moving-home agent: squads back home become defence squads.
@@ -1945,6 +1986,24 @@ fn dares((mine, theirs): (i32, i32), (offence, defence): (i32, i32), percent: i3
     mine / i64::from(defence) > i64::from(theirs)
 }
 
+/// Bowmen for a hundred swordsmen against an army of so many swordsmen and bowmen: as many as they
+/// have, at most nine of ten.
+fn bows_against((swords, bows): (i64, i64)) -> i64 {
+    // (a handful of them says nothing)
+    if bows < 10 { 0 } else { (bows * 100 / swords.max(1)).min(900) }
+}
+
+/// Swords and bows to make next, for so many bowmen for a hundred swordsmen.
+fn weapons_for((swords, bows): (i64, i64), share: i64) -> (i64, i64) {
+    const NEXT: i64 = 24;
+    let of_them = (NEXT * 100 / (100 + share)).max(1);
+    match swords * share - bows * 100 {
+        1.. => (0, NEXT),
+        d if d >= -NEXT * 100 => (of_them, NEXT - of_them),
+        _ => (NEXT, 0),
+    }
+}
+
 /// Own finished towers (id, uid).
 fn own_towers(g: &Game, player: u8) -> Vec<(Id, u32)> {
     let own = g.entities.of(player).filter(|e| e.alive);
@@ -2023,6 +2082,31 @@ pub(super) fn sneak_position(g: &Game, player: u8, from: Pos, target: Pos) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bows_against_bows() {
+        assert_eq!(bows_against((2, 9)), 0, "a handful of them");
+        assert_eq!(bows_against((40, 20)), 50, "as many as everybody has");
+        assert_eq!(bows_against((20, 60)), 300);
+        assert_eq!(bows_against((0, 60)), 900, "nine of ten");
+    }
+
+    /// Whoever makes weapons by the share comes to it, whatever the army looks like at first.
+    #[test]
+    fn weapons_come_to_their_share() {
+        for (share, percent) in [(100, 50), (300, 75), (900, 90)] {
+            for start in [(0, 0), (30, 0), (0, 30)] {
+                let (mut swords, mut bows) = start;
+                for _ in 0..40 {
+                    let (s, b) = weapons_for((swords, bows), share);
+                    // (a third of what was ordered is made until it orders again)
+                    (swords, bows) = (swords + (s + 2) / 3, bows + (b + 2) / 3);
+                }
+                let of_all = 100 * bows / (swords + bows);
+                assert!((percent - 4..=percent + 4).contains(&of_all), "{share}: {of_all} % after {start:?}");
+            }
+        }
+    }
 
     #[test]
     fn strength_counts_before_an_attack() {
