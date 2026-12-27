@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use wusel_formats_s2::{resolve, text};
 use wusel_s2::State;
 use wusel_s2::campaign::{self, Campaign, Page, PageKind, Picture, TextId};
-use wusel_s2::data::FRAME_MS;
+use wusel_s2::data::{BuildingType, FRAME_MS};
 use wusel_ui_s2::game::Mission;
 use wusel_ui_s2::words::Language;
 
@@ -39,7 +39,14 @@ pub struct Book {
 struct Entry {
     frame: u32,
     id: Option<TextId>,
+    allows: &'static [BuildingType],
     shown: Mission,
+}
+
+impl Entry {
+    fn is(&self, page: &Page) -> bool {
+        self.frame == page.frame && self.id == page.text && self.allows == page.allows
+    }
 }
 
 impl Book {
@@ -62,11 +69,21 @@ impl Book {
         self.texts = texts;
     }
 
+    /// This state goes on with the story that is written here.
+    pub fn is_of(&self, state: &State) -> bool {
+        let all = state.diary();
+        self.pages.iter().all(|e| all.iter().any(|p| e.is(p)))
+    }
+
+    /// Where a page stands, if it is written down.
+    pub fn number(&self, page: &Page) -> Option<usize> {
+        self.pages.iter().position(|e| e.is(page))
+    }
+
     /// Writes a page down and answers with its number. A page that is there
     /// already is not written twice.
     pub fn add(&mut self, page: &Page) -> usize {
-        let known = |e: &Entry| e.frame == page.frame && e.id == page.text;
-        if let Some(n) = self.pages.iter().position(known) {
+        if let Some(n) = self.number(page) {
             return n;
         }
         let mut say = |id: Option<TextId>| id.and_then(&mut self.texts).filter(|t| !t.trim().is_empty());
@@ -87,7 +104,7 @@ impl Book {
             self.won = Some(page.mission.number);
         }
         let shown = Mission { text, hint, portrait, diary: false, gate };
-        self.pages.push(Entry { frame: page.frame, id: page.text, shown });
+        self.pages.push(Entry { frame: page.frame, id: page.text, allows: page.allows, shown });
         self.bind();
         self.pages.len() - 1
     }

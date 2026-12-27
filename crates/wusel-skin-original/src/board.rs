@@ -6,7 +6,7 @@
 use crate::art::{self, Cut};
 use wusel_input::{action::Action, draw::Image};
 use wusel_menu::{behind, usual};
-pub use wusel_menu::usual::front::{SWITCH_BELOW, Stage, Start, acts, wide};
+pub use wusel_menu::usual::front::{SWITCH_BELOW, Stage, Start, acts, switch_wide, wide};
 use wusel_ui::{geom::Dir, node::*, page::*, screen::Room, theme::{Plate, Role, Theme}};
 
 /// Pictures by name, each made larger once.

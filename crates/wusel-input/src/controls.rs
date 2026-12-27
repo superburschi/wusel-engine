@@ -380,11 +380,11 @@ mod tests {
         let of = |text: &str| Controls::parse(text).bindings(Profile::new(Game::S4), &actions);
         let text = |b: &Bindings, c, a| Chord::list_text(b.chords(c, a));
         let b = of("");
-        assert_eq!((text(&b, C::Global, A::Report), text(&b, C::Menu, A::Search)), ("F2, Ctrl+F11".into(), "Ctrl+'f', F3".into()));
+        assert_eq!((text(&b, C::Global, A::Report), text(&b, C::Menu, A::Search)), ("F2, Ctrl+F11".into(), "Ctrl+'f', F3, PadLeftStick".into()));
 
         let own = "controls = 1\nall.keys.menu.search = F2\n";
         let b = of(own);
-        assert_eq!((text(&b, C::Menu, A::Search), text(&b, C::Global, A::Report)), ("F2".into(), "Ctrl+F11".into()));
+        assert_eq!((text(&b, C::Menu, A::Search), text(&b, C::Global, A::Report)), ("F2, PadLeftStick".into(), "Ctrl+F11".into()));
         assert_eq!(b.conflicts(&Labels::default()), []);
         // that is no change of the player's, and it is not written down as one
         assert!(!b.is_changed(C::Global, A::Report));

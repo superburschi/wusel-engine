@@ -4,7 +4,7 @@
 //! files.
 
 mod audio;
-mod bits;
+pub(crate) mod bits;
 mod tables;
 mod video;
 

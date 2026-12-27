@@ -442,7 +442,17 @@ impl Menu {
             let (lines, there) = self.computer_lines("ai", &self.computers_here(s, n), p.computer.as_ref());
             chosen = there.map(|c| main.len() + c);
             main.extend(lines);
-            if !people {
+            let here = s.seat_of(n);
+            for (seat, name) in s.seats() {
+                if here == Some(seat) {
+                    chosen = Some(main.len());
+                }
+                let name = self.words_of(name);
+                let help = self.tw("mode-seat", &[("name", &name)]);
+                let sign = Some(Sign::Computer);
+                main.push(Item { sign, help: help.into(), rank: Rank::Small, ..Item::new(self.id(&format!("seat:{seat}")), &name) });
+            }
+            if !people && here.is_none() {
                 if p.computer.is_none() {
                     chosen = Some(main.len() + p.closed as usize);
                 }
@@ -587,7 +597,16 @@ impl Menu {
                     return true;
                 }
                 self.at.free.by_hand.remove(&n);
+                let mine = s.person(0, local).and_then(|p| p.place);
                 self.change(|s| {
+                    // (a script's own player goes where they were, or to a free place)
+                    if let Some(seat) = s.seat_of(n).map(str::to_owned) {
+                        let free = |m: &u8| *m != n && s.place(*m).is_some_and(|p| !p.closed) && !s.taken(*m);
+                        let to = mine.or_else(|| (1..=s.places.len() as u8).rev().find(free));
+                        if !to.is_some_and(|to| s.move_seat(&seat, to)) || mine.is_some() {
+                            return;
+                        }
+                    }
                     s.set_closed(n, false);
                     s.set_computer(n, None);
                     s.apply(0, sit);
@@ -610,6 +629,8 @@ impl Menu {
             (What::Press, _) => {
                 if name == "others" {
                     self.at.free.others ^= true;
+                } else if let Some(seat) = name.strip_prefix("seat:") {
+                    self.change(|s| _ = s.move_seat(seat, n));
                 } else if let Some(line) = name.strip_prefix("ai:") {
                     let (ai, level) = super::computers::behind(line);
                     let levels = s.computers(n).iter().filter(|c| c.ai == ai).count();

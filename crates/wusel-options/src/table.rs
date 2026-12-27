@@ -222,28 +222,23 @@ pub const OPTIONS: &[Opt] = &[
         Kind::Choice(&[("off", "opt-hd-graphics-off"), ("small", "opt-hd-graphics-small"), ("full", "opt-hd-graphics-full")]),
         [0, 2, 2],
     ),
+    // (it had kinds of its own once: they are those of the next one, see `text::one_ground`)
+    personal("hd_ground", C::Display, &[S4], Kind::Switch, [0, 0, 1]),
+    // only seen: the installation's own two sets, and both together. Asked once, see the page `landscape`
     personal(
-        "hd_ground",
-        C::Display,
-        &[S4],
-        Kind::Choice(&[
-            ("off", "opt-hd-ground-off"),
-            ("map", "opt-hd-ground-map"),
-            ("lava", "opt-hd-ground-lava"),
-            ("snow", "opt-hd-ground-snow"),
-        ]),
-        [0, 0, 1],
-    ),
-    // what the player has handed over: other ground for II, winter for III
-    local("graphics_packs", C::Display, &[S2, S3], Kind::Switch, [0, 0, 1]),
-    // only seen, of the installation's own two sets
-    local(
         "ground_set",
         C::Display,
         &[S4],
-        Kind::Choice(&[("map", "opt-ground-set-map"), ("first", "opt-ground-set-first"), ("new-world", "opt-ground-set-new-world")]),
+        Kind::Choice(&[
+            ("map", "opt-ground-set-map"),
+            ("first", "opt-ground-set-first"),
+            ("new-world", "opt-ground-set-new-world"),
+            ("snow", "opt-ground-set-snow"),
+        ]),
         [0, 0, 0],
     ),
+    // what the player has handed over: other ground for II, winter for III
+    local("graphics_packs", C::Display, &[S2, S3], Kind::Switch, [0, 0, 1]),
     local("look_buildings", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
     local("look_settlers", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
     local("look_goods", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
@@ -412,6 +407,8 @@ pub const OPTIONS: &[Opt] = &[
     local("healer_area", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("many_houses", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("take_back", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
+    // (ordinary orders, which anybody could give by hand)
+    local("strongest_in", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("attack_marks", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("signals", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("map_drawing", C::Interface, ALL, Kind::Switch, [0, 0, 1]),
@@ -493,6 +490,8 @@ pub const OPTIONS: &[Opt] = &[
         Kind::Choice(&[ORIGINAL, ("click", "opt-side-columns-click"), ("open", "opt-side-columns-open")]),
         [0, 2, 2],
     ),
+    // (the arrangement of the original stays in both presets that look like it)
+    local("modern_panel", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("message_kinds", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     // how strong each computer player is, and nothing to write with where nobody reads
     local("players_page", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
@@ -503,10 +502,10 @@ pub const OPTIONS: &[Opt] = &[
     local("rumble", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("stereo_effects", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
     local(
-        "s2_music",
+        "cd_music",
         C::Interface,
         &[S2],
-        Kind::Choice(&[("recorded", "opt-s2-music-recorded"), ("instruments", "opt-s2-music-instruments"), ("card", "opt-s2-music-card")]),
+        Kind::Choice(&[("recorded", "opt-cd-music-recorded"), ("instruments", "opt-cd-music-instruments"), ("card", "opt-cd-music-card")]),
         [0, 0, 0],
     ),
     local("few_equal_sounds", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
@@ -1042,7 +1041,7 @@ pub const GROUPS: &[Group] = &[
         "s2",
         &[
             ("picture", &["look", "graphics_packs", "soft_fog"]),
-            ("sound", &["s2_music"]),
+            ("sound", &["cd_music"]),
             ("handling", &["building_places", "road_preview", "building_ranges", "soldier_health"]),
             ("play", &["pace", "tool_ordering", "build_order"]),
         ],
@@ -1058,7 +1057,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s4",
         &[
-            ("picture", &["hd_graphics", "hd_ground"]),
+            ("picture", &["ground_set", "hd_graphics", "hd_ground"]),
             ("handling", &["side_columns", "large_map", "house_signs", "work_area", "ask_crush"]),
             ("play", &["settler_limit", "transport_order"]),
         ],

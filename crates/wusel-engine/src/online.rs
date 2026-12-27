@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::sync::atomic::AtomicBool;
 use wusel_game::rules::Rules;
 use wusel_match::repeat::Repeat;
+use wusel_match::script::mistakes::said;
 use wusel_match::setup::{Device, MapData, Problem, Setup, Wish, is_campaign_map};
 use wusel_match::{GameId, Match, Rulebook};
 use wusel_net::lobby::HostLobby;
@@ -578,6 +579,8 @@ impl HostMap {
     pub fn setup(&self, host: &str) -> Result<Setup> {
         let mut setup = Setup::for_map(&self.data, &self.title, host, wusel_match::files::installed()).map_err(anyhow::Error::msg)?;
         setup.map.checksum = self.checksum;
+        setup.language = crate::tr::language();
+        setup.clock = crate::dates::on_the_wall();
         if let MapData::S4(map) = &*self.data
             && is_campaign_map(&self.path)
         {
@@ -590,7 +593,7 @@ impl HostMap {
             // (they also say which tribes there are to choose from)
             setup.set_options(crate::options::rules(self.game().rules()));
             setup.repeat_as_optioned();
-            setup.look_beside(self.game(), &self.path).map_err(anyhow::Error::msg)?;
+            setup.look_beside(self.game(), &self.path).map_err(|e| anyhow::Error::msg(said(&e, &setup.language)))?;
         }
         Ok(setup)
     }

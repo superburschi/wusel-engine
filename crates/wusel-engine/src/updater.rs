@@ -753,6 +753,8 @@ pub(crate) fn start_again() {
 /// Start `exe` and end this process.
 fn restart(exe: &Path, arguments: Vec<OsString>) -> Result<()> {
     home::leave();
+    // (the next one shows every savegame)
+    crate::savegame::finish();
     home::command(exe).args(arguments).spawn().with_context(|| format!("starting {}", exe.display()))?;
     std::process::exit(0)
 }

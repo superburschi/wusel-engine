@@ -217,7 +217,8 @@ fn a_match_with_a_name() {
     d.say(&first, What::Press);
     d.say("star", What::Press);
     assert!(d.menu.world.plans[0].star);
-    d.say("rename", What::Press);
+    d.click("behind:plan-rest");
+    d.click("rename");
     answer(&mut d, Some("Every Friday"));
     assert_eq!(names(&d), ["Every Friday", "Friday evening 2"]);
     d.say("search", What::Text("every".into()));
@@ -230,7 +231,8 @@ fn a_match_with_a_name() {
     d.say("plans", What::Press);
     let second = format!("plan:{}", d.menu.world.plans[1].id);
     d.say(&second, What::Press);
-    d.say("delete", What::Press);
+    d.click("behind:plan-rest");
+    d.click("delete");
     assert_eq!(names(&d).len(), 2);
     answer(&mut d, None);
     assert_eq!(names(&d), ["Every Friday"]);
@@ -310,7 +312,8 @@ fn a_match_as_text() {
     d.say("plans", What::Press);
     d.say("save", What::Press);
     answer(&mut d, Some("Friday evening"));
-    d.say("share", What::Press);
+    d.click("behind:plan-rest");
+    d.click("share");
     let text = d.client.clipboard.clone();
     assert!(text.contains("WuselMatch"), "{text}");
     assert!(!text.contains("/maps/"), "{text}");

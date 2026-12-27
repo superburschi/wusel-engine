@@ -164,7 +164,7 @@ impl Ui {
         }
         // the page that is open comes first, and then what leads to others or is always there
         let stays = |c: usize| c == 0 || [tables::OVERVIEW, tables::WINDOW].contains(&c) || tables::MAIN_TABS.iter().any(|t| t.1 == c);
-        let mut open: Vec<_> = self.open.iter().rev().filter_map(|d| Some((d, self.container(d.container)?))).collect();
+        let mut open: Vec<_> = self.open.iter().rev().filter_map(|d| Some((d, self.page(d.container)?))).collect();
         open.sort_by_key(|(d, _)| stays(d.container));
         for (d, c) in open {
             for k in in_reading_order(&c.controls) {

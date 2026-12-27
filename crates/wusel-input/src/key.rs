@@ -264,6 +264,8 @@ static CAPS: [(&str, &[(Key, &str)]); 3] = [
             (Key::PrintScreen, "Druck"),
             (Key::ContextMenu, "Menü"),
             (Key::NumpadDecimal, "Num ,"),
+            // (another key, on Brazilian keyboards)
+            (Key::NumpadComma, "Num Komma"),
         ],
     ),
     (

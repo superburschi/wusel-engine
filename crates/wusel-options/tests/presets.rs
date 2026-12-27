@@ -85,10 +85,11 @@ fn todays_files() {
     let (p, report) = f.0.read("my-abends").unwrap();
     assert_eq!((p.name.as_str(), p.base, p.custom), ("Abends", 2, true));
     let all: Value = serde_json::from_str(old).unwrap();
-    for (key, v) in all["values"].as_object().unwrap().iter().filter(|(k, _)| *k != "transport_plus") {
+    for (key, v) in all["values"].as_object().unwrap().iter().filter(|(k, _)| !["transport_plus", "hd_ground"].contains(&k.as_str())) {
         assert_eq!(value(&p, key), v.as_i64().unwrap() as i32, "{key}");
     }
     assert!(report.unknown.is_empty() && report.limited.is_empty());
+    assert_eq!([value(&p, "hd_ground"), value(&p, "ground_set")], [1, 3], "snow in the New World");
     // (made from Modern before there was an order of the transports)
     assert_eq!(value(&p, "transport_order"), 1);
     // what is new is as in the preset it was made from
@@ -144,6 +145,52 @@ fn transports_of_older_presets() {
     let (p, report) = from_text(&encode(Kind::Preset, "9.0.0", &later)).unwrap();
     assert_eq!(report.unknown, ["transport_order = by-weight"]);
     assert_eq!(f.json(&f.0.add(p).unwrap().id)["values"]["transport_order"], "by-weight");
+}
+
+/// The HD ground of Settlers IV had kinds of its own once, beside the option for the originals' ground.
+/// Everybody sees what they saw, and whether the HD textures are used is a switch.
+#[test]
+fn grounds_of_older_presets() {
+    let f = Folder::new("grounds");
+    let words = ["map", "first", "new-world", "snow"];
+    // (the HD ground, the ground)
+    let cases = [
+        (json!({ "hd_ground": "off" }), 0, 0),
+        (json!({ "hd_ground": "map" }), 1, 0),
+        (json!({ "hd_ground": "lava" }), 1, 2),
+        (json!({ "hd_ground": "snow" }), 1, 3),
+        // its own kinds were stronger than what was chosen for the originals
+        (json!({ "hd_ground": "off", "ground_set": "first" }), 0, 1),
+        (json!({ "hd_ground": "map", "ground_set": "new-world" }), 1, 2),
+        (json!({ "hd_ground": "lava", "ground_set": "first" }), 1, 2),
+        (json!({ "hd_ground": "snow", "ground_set": "map" }), 1, 3),
+        // as numbers, as very old files have them
+        (json!({ "hd_ground": 0 }), 0, 0),
+        (json!({ "hd_ground": 1, "ground_set": 1 }), 1, 1),
+        (json!({ "hd_ground": 2 }), 1, 2),
+        (json!({ "hd_ground": 3 }), 1, 3),
+        // and as they are written now
+        (json!({ "hd_ground": true, "ground_set": "snow" }), 1, 3),
+        (json!({ "hd_ground": false, "ground_set": "first" }), 0, 1),
+    ];
+    for (values, fine, now) in cases {
+        for (n, base) in BUILTIN.into_iter().enumerate() {
+            let mut list = values.as_object().unwrap().clone();
+            wusel_options::text::renew(&mut list, n);
+            assert_eq!(list["hd_ground"], json!(fine != 0), "{base}: {values}");
+            assert_eq!(list.get("ground_set").map_or("map", |w| w.as_str().unwrap()), words[now as usize], "{base}: {values}");
+            let data = json!({ "name": "Old", "base": base, "values": values });
+            std::fs::write(f.file("my-old"), data.to_string()).unwrap();
+            let (file, a) = f.0.read("my-old").unwrap();
+            let (code, b) = from_text(&encode(Kind::Preset, "0.5.0", &data)).unwrap();
+            for p in [&file, &code] {
+                assert_eq!([value(p, "hd_ground"), value(p, "ground_set")], [fine, now], "{data}");
+            }
+            assert!(a.unknown.is_empty() && b.unknown.is_empty(), "{data}: {:?} {:?}", a.unknown, b.unknown);
+            f.0.save(&file).unwrap();
+            assert_eq!(f.0.load("my-old").unwrap(), file, "{data}");
+        }
+    }
 }
 
 /// The bar of Settlers IV and what stands in its panel were two options once. Nobody gets the stocks twice

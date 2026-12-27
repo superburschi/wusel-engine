@@ -820,8 +820,7 @@ impl<'a> Painter<'a> {
         if !who.is_empty() {
             let mut body = Rect { h: rect.h - self.m.px(depth), ..rect };
             if matches!(t.items[i].node.kind, Kind::Field { .. }) {
-                // not around its button picture
-                body = t.items[i].inner().shift(dx, dy);
+                body = field_box(&t.items[i], t.items[i].inner().shift(dx, dy), self.m);
             }
             self.rings(body, radius, &who);
         }
@@ -1107,6 +1106,9 @@ impl<'a> Painter<'a> {
             self.out.fill(at, at.w, color);
             on
         };
+        if text.is_empty() {
+            return;
+        }
         // on a small one the number is smaller, too, and one of three digits anywhere
         let s = &self.m.styles[Role::Label as usize];
         let size = s.size.min((at.h * if text.len() > 1 { 0.68 } else { 0.76 }).round());
@@ -1654,7 +1656,7 @@ impl<'a> Painter<'a> {
         let m = self.m;
         let it = &t.items[i];
         let Kind::Field { text, hint, secret, .. } = &it.node.kind else { return };
-        let l = self.plate(inner, Plate::Field, focus * 0.0, false, false);
+        let l = self.plate(field_box(it, inner, m), Plate::Field, focus * 0.0, false, false);
         let pad = m.px(l.pad_x);
         let typed = self.typed.iter().find(|x| x.id == it.node.id).cloned();
         // (what a message asks for, such as a name, is nothing to look for)
@@ -1975,6 +1977,12 @@ fn token_places(t: &Token, (w, h): (f32, f32), at: Rect, who: usize, screen: Rec
         Rect::new(x + i as f32 * (w + 2.0), y, w, h)
     };
     ((0..all).map(place).collect(), shown)
+}
+
+/// All of a field: the picture of its button lies in it, and where there is none no gap is left beside it.
+fn field_box(it: &crate::tree::Item, inner: Rect, m: &Measures) -> Rect {
+    let picture = if it.node.key.is_some() { crate::tree::hint_room(m).round() } else { 0.0 };
+    Rect { w: inner.w + picture, ..inner }
 }
 
 #[cfg(test)]

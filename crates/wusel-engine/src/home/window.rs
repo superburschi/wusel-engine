@@ -138,6 +138,9 @@ pub fn advance(r: &mut Running, args: &Args, el: &ActiveEventLoop) {
     for a in home.frame(dt, (r.config.width, r.config.height)) {
         act(r, args, el, a);
     }
+    if let Some(files) = r.home.as_mut().and_then(|h| h.film.take()) {
+        crate::show_films(r, files);
+    }
 }
 
 pub(crate) fn act(r: &mut Running, args: &Args, el: &ActiveEventLoop, a: Act) {
@@ -213,6 +216,8 @@ pub(crate) fn act(r: &mut Running, args: &Args, el: &ActiveEventLoop, a: Act) {
 /// Into a match, from the pages or from another one.
 pub(crate) fn begin(r: &mut Running, zoom: f32, b: Begin) -> Result<()> {
     let Begin { mut session, texture_set, title, map, seats, mission, trial } = b;
+    // (what was behind the pages is there again after the match)
+    r.home.iter_mut().for_each(|h| h.shell.rest(0.0, true));
     replay::set_trial(trial);
     if mission.is_none() && !trial {
         crate::my_start::give(&mut session);

@@ -57,6 +57,15 @@ pub fn on_ground(n: Node) -> Node {
     n.plate(Plate::Bubble).look(GROUND).pad(RIM.0, RIM.1)
 }
 
+/// In the hand the short words around such a list (labels, buttons) are as large as the points above them.
+pub fn for_a_hand(mut n: Node, touch: bool) -> Node {
+    if touch && let Kind::Text(t) = &mut n.kind {
+        t.times *= 1.06;
+    }
+    n.kids = n.kids.into_iter().map(|n| for_a_hand(n, touch)).collect();
+    n
+}
+
 /// How much the ground takes beside and above what is on it.
 pub fn rim(l: &Letters) -> (f32, f32) {
     (2.0 * (l.pad.0 + RIM.0), 2.0 * (l.pad.1 + RIM.1))

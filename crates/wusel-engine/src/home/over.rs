@@ -142,6 +142,8 @@ pub struct Over {
     asks: Option<u8>,
     /// They ask whoever closes the window.
     closing: bool,
+    /// They ask whether to leave the match.
+    leaves: bool,
     /// They show how everybody does: when that was counted.
     counted: Option<Instant>,
     /// Somebody wants to report something as soon as they are there.
@@ -299,6 +301,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     let under = goal.under(game_of(r));
     let (gpu, format) = (r.gpu.clone(), r.format);
     let closing = matches!(goal, Goal::Leave { closing: true, .. });
+    let leaves = !closing && matches!(goal, Goal::Leave { .. } | Goal::After);
     let with_saves = matches!(goal, Goal::Saves { .. });
     std::thread::spawn(move || {
         let ready = std::thread::scope(|s| {
@@ -310,7 +313,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
         });
         to.send(ready)
     });
-    r.over = Some(Over { goal: Some(goal), drawn: false, coming: Some(from), home: None, part, mouse: None, held: None, asks: None, closing, reports: false, counted: None });
+    r.over = Some(Over { goal: Some(goal), drawn: false, coming: Some(from), home: None, part, mouse: None, held: None, asks: None, closing, leaves, reports: false, counted: None });
     true
 }
 
@@ -322,7 +325,7 @@ pub(super) fn take_up(r: &mut Running, mut home: Box<Home>, part: [u32; 4]) {
     }
     home.input.devices.set_pads(crate::settings::get().controller);
     let part = share(part, (r.config.width, r.config.height));
-    r.over = Some(Over { goal: None, drawn: true, coming: None, home: Some(home), part, mouse: None, held: None, asks: None, closing: false, reports: false, counted: None });
+    r.over = Some(Over { goal: None, drawn: true, coming: None, home: Some(home), part, mouse: None, held: None, asks: None, closing: false, leaves: false, reports: false, counted: None });
     let_go(r);
 }
 
@@ -330,6 +333,11 @@ pub(super) fn take_up(r: &mut Running, mut home: Box<Home>, part: [u32; 4]) {
 pub(super) fn shut(r: &mut Running) {
     unsay(r);
     close(r);
+}
+
+/// The question whether to leave the match is there to be read.
+pub(super) fn asks_to_leave(r: &Running) -> bool {
+    r.over.as_ref().is_some_and(|o| o.leaves && o.home.is_some())
 }
 
 /// They are there, and all events are theirs.
@@ -390,6 +398,7 @@ pub(crate) fn look(r: &mut Running) {
     let size = (w, h);
     let givers = may_give_up(r);
     let players = players(r);
+    let no_debug = !r.debug.is_there();
     let told = matches!(goal, Goal::After).then(|| after::told(r));
     let stands = matches!(goal, Goal::Statistics).then(|| after::standing(r)).flatten();
     let counted = stands.is_some().then(Instant::now);
@@ -401,6 +410,7 @@ pub(crate) fn look(r: &mut Running) {
     match Home::with(&r.gpu, r.format, size, false, ready) {
         Ok(mut home) => {
             (home.menu.world.may_give_up, home.menu.world.players, home.menu.world.saving) = (givers, players, saving);
+            home.menu.world.no_debug = no_debug;
             let session = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session));
             home.menu.world.start_now = session.and_then(crate::my_start::of_match);
             home.menu.world.to_replay = session.is_some_and(|s| crate::again::can_go_back(s, r.behind.as_deref()));

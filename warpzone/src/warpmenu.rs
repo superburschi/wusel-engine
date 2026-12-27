@@ -123,6 +123,12 @@ const MODE_ROWS: usize = 8;
 const ROW_START: usize = 6;
 const ROW_SETUP: usize = 7;
 
+/// The place `d` further on among `n`: `round` and round, or no further than the ends.
+fn stepped(at: usize, d: i32, n: usize, round: bool) -> usize {
+    let (to, n) = (at as i32 + d, n.max(1) as i32);
+    (if round { to.rem_euclid(n) } else { to.clamp(0, n - 1) }) as usize
+}
+
 impl ModePage {
     /// The page for these maps, starting from the last game's settings.
     pub fn new(maps: Vec<QuickMap>, last: Option<&Launch>) -> ModePage {
@@ -169,10 +175,11 @@ impl ModePage {
         self.resources = self.resources.clamp(1, 3);
     }
 
-    /// Left (−1) / right (+1) on the selected row.
-    fn change(&mut self, d: i32) {
+    /// Left (−1) / right (+1) on the selected row. A press or a click goes `round` and round, left and
+    /// right stop at the ends.
+    fn change(&mut self, d: i32, round: bool) {
         let Some(m) = self.cur() else { return };
-        let step = |v: usize, n: usize| (v as i32 + d).rem_euclid(n.max(1) as i32) as usize;
+        let step = |v: usize, n: usize| stepped(v, d, n, round);
         match self.row {
             0 => {
                 self.map = step(self.map, self.maps.len());
@@ -189,7 +196,7 @@ impl ModePage {
                 let max = m.players.saturating_sub(1).max(min);
                 self.opponents = min + step(self.opponents - min, max - min + 1);
             }
-            4 => self.hard = !self.hard,
+            4 => self.hard = stepped(self.hard.into(), d, 2, round) == 1,
             5 => self.resources = 1 + step(self.resources as usize - 1, 3) as u8,
             _ => {}
         }
@@ -403,7 +410,7 @@ impl WarpUi {
     }
 
     /// Players page: the next (or previous) control of the selected tile.
-    fn cycle_tile(&mut self, i: usize, d: i32) -> Option<Outcome> {
+    fn cycle_tile(&mut self, i: usize, d: i32, round: bool) -> Option<Outcome> {
         let t = self.tiles.get(i)?;
         if !self.tile_editable(t) {
             return None;
@@ -415,8 +422,12 @@ impl WarpUi {
             Seat::Computer(l) => l,
             _ => 0,
         };
-        let at = order.iter().position(|l| *l == now).unwrap_or(0) as i32;
-        let level = order[(at + d).rem_euclid(order.len() as i32) as usize];
+        let at = order.iter().position(|l| *l == now).unwrap_or(0);
+        let to = stepped(at, d, order.len(), round);
+        if to == at {
+            return None;
+        }
+        let level = order[to];
         let t = &mut self.tiles[i];
         t.seat = if level == 0 { Seat::Idle } else { Seat::Computer(level) };
         t.name = if level == 0 { ktr!("wz-tile-idle") } else { tr!("warp-tile-computer") };
@@ -445,7 +456,7 @@ impl WarpUi {
             r => {
                 if let Some(m) = self.mode.as_mut() {
                     m.row = r;
-                    m.change(1);
+                    m.change(1, true);
                 }
                 None
             }
@@ -479,10 +490,10 @@ impl WarpUi {
     /// Left / right on a sub-page.
     fn horizontal(&mut self, d: i32) -> Option<Outcome> {
         match self.page {
-            Page::Players => self.cycle_tile(self.sel, d),
+            Page::Players => self.cycle_tile(self.sel, d, false),
             Page::Mode if !self.online => {
                 if let Some(m) = self.mode.as_mut() {
-                    m.change(d);
+                    m.change(d, false);
                 }
                 None
             }
@@ -494,7 +505,7 @@ impl WarpUi {
     fn confirm(&mut self) -> Option<Outcome> {
         match self.page {
             Page::Switch => self.pick(),
-            Page::Players => self.cycle_tile(self.sel, 1),
+            Page::Players => self.cycle_tile(self.sel, 1, true),
             Page::Mode => {
                 let row = self.mode.as_ref()?.row;
                 self.mode_row(row)
@@ -552,8 +563,7 @@ impl WarpUi {
                 PadButton::South => self.confirm(),
                 PadButton::North if self.page == Page::Mode && !self.online => Some(Outcome::FullSetup),
                 PadButton::LeftBumper => self.horizontal(-1),
-                PadButton::RightBumper if self.page != Page::Players => self.horizontal(1),
-                PadButton::RightBumper => self.cycle_tile(self.sel, 1),
+                PadButton::RightBumper => self.horizontal(1),
                 _ => None,
             };
         }
@@ -585,13 +595,13 @@ impl WarpUi {
             }
             Row::Tile(i) => {
                 self.sel = i;
-                self.cycle_tile(i, 1)
+                self.cycle_tile(i, 1, true)
             }
             Row::Mode(r) => self.mode_row(r),
             Row::ModeStep(r, d) => {
                 if let Some(m) = self.mode.as_mut() {
                     m.row = r;
-                    m.change(d);
+                    m.change(d, true);
                 }
                 None
             }
@@ -1036,14 +1046,18 @@ mod tests {
         };
         let mut p = ModePage::new(maps, Some(&last));
         assert_eq!((p.map, p.opponents, p.hard, p.tribe, p.resources), (1, 2, false, 1, 3));
-        // more opponents than the map has seats wraps around
+        // left and right stop at the ends, a press goes round
         p.row = 3;
-        p.change(1);
+        p.change(1, false);
+        p.change(1, false);
         assert_eq!(p.opponents, 3);
-        p.change(1);
+        p.opponents = 2;
+        p.change(1, true);
+        assert_eq!(p.opponents, 3);
+        p.change(1, true);
         assert_eq!(p.opponents, 1);
         p.row = 4;
-        p.change(1);
+        p.change(1, true);
         let l = p.launch(0).unwrap();
         let s = l.slots.unwrap();
         assert_eq!(s[0], Slot { team: 1, kind: 1 });
@@ -1052,7 +1066,7 @@ mod tests {
         assert_eq!(l.tribes[0], 1);
         // a map with fewer seats keeps the values valid
         p.row = 0;
-        p.change(1);
+        p.change(1, true);
         assert_eq!((p.map, p.opponents, p.mode), (0, 1, 1));
     }
 
@@ -1067,7 +1081,9 @@ mod tests {
         let mut ui = WarpUi::new("x".into(), tiles);
         assert_eq!(ui.key(Key::Char('P'), true), None);
         assert_eq!(ui.sel, 1, "the first changeable settlement is selected");
-        assert_eq!(ui.key(Key::Right, true), Some(Outcome::SetAi { player: 2, level: 0 }));
+        assert_eq!(ui.key(Key::Right, true), None, "the last level stays");
+        assert_eq!(ui.key(Key::Enter, true), Some(Outcome::SetAi { player: 2, level: 0 }));
+        assert_eq!(ui.key(Key::Left, true), None);
         assert_eq!(ui.key(Key::Right, true), Some(Outcome::SetAi { player: 2, level: 1 }));
         assert_eq!(ui.tiles[1].lines.last().map(String::as_str), Some(level_name(1).as_str()));
         ui.sel = 0;

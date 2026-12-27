@@ -37,6 +37,7 @@ mod near_work;
 mod preview;
 pub mod ring;
 mod signals;
+mod strongest;
 pub(crate) mod stuck;
 pub mod window;
 pub(crate) mod work;
@@ -173,6 +174,13 @@ fn vehicle_at(g: &Game, pos: Pos, v: &wusel_game::vehicle::Vehicle, tick_f: f32)
 /// sweep, in the sweep order of the cell where it was queued.
 fn deferred(p: Pos) -> (u32, u32) {
     (u32::MAX, p.y as u32 * 65536 + p.x as u32)
+}
+
+/// Butterflies, birds and seagulls are above everything on the land, the ships as well: only that
+/// makes them look as if they flew high. `p`: where they come from.
+fn above_all(p: Pos) -> (u32, u32) {
+    let (row, x) = deferred(p);
+    (row, 1 << 31 | x)
 }
 
 /// Land vehicles are sorted at their centre cell (the one holding their id),
@@ -492,20 +500,8 @@ fn building_overlays(
             push(sp, off);
         }
     }
-    // selection marker (accessory 28) last in the composite
     if selected {
-        if let Some(sp) = sets
-            .get(7)
-            .and_then(|gfx| sprites.get(&gpu.device, &gpu.queue, gfx, 28, 0))
-        {
-            out.push(Draw {
-                sprite: sp,
-                at,
-                order,
-                fraction: 1.0,
-                tint,
-            });
-        }
+        out.extend(frame_round(sprites, sets, gpu, at, order, tint));
     }
     for sp in later {
         out.push(Draw {
@@ -519,6 +515,31 @@ fn building_overlays(
     if on_pier {
         worker_slots.push(WorkerSlot { building: e.id, index: out.len(), order: deferred(e.pos) });
     }
+}
+
+/// The frame round the chosen house (picture 28 of the signs): the last of its pictures.
+fn frame_round(sprites: &mut SpriteCache, sets: &mut Sets, gpu: &Gpu, at: [f32; 2], order: (u32, u32), tint: [u8; 4]) -> Option<Draw> {
+    let sprite = sprites.get(&gpu.device, &gpu.queue, sets.get(7)?, 28, 0)?;
+    Some(Draw { sprite, at, order, fraction: 1.0, tint })
+}
+
+/// What there is to see of a building site, and how much of it, from below.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SitePart {
+    Scaffold(f32),
+    House(f32),
+    /// Round the chosen one.
+    Frame,
+}
+
+/// The parts of a site, those behind first. The first half of the work raises the scaffold, the
+/// second half the finished building over it: nothing stands before the builders worked. The frame
+/// is there from the beginning (as in the original): so one sees which one is chosen.
+fn site_parts(site: &wusel_game::entity::Site, chosen: bool) -> Vec<SitePart> {
+    let done = if site.stage >= 5 { site.work_done as f32 / site.work_total.max(1) as f32 } else { 0.0 };
+    let scaffold = (done > 0.0).then_some(SitePart::Scaffold((2.0 * done).min(1.0)));
+    let house = (done > 0.5).then_some(SitePart::House(2.0 * done - 1.0));
+    [scaffold, house, chosen.then_some(SitePart::Frame)].into_iter().flatten().collect()
 }
 
 /// Mini flag or standard + emblem of an inhabited building.
@@ -1444,6 +1465,7 @@ impl Scene {
         }
         self.ui
             .update(self.session.game(), player, &self.audio.settings);
+        self.turn_window();
         self.follow_large_map();
         if let Some(zoom) = self.ui.share_zoom(self.zoom()) {
             self.look_from(zoom);
@@ -1457,6 +1479,7 @@ impl Scene {
         }
         self.follow_houses();
         self.follow_orders();
+        self.fill_towers();
         if let Some(s) = self.ui.take_audio() {
             self.audio.set_settings(s);
             // remembered for the next start (settings.cfg)
@@ -1535,6 +1558,11 @@ impl Scene {
         if self.looked.is_none() {
             self.note_order(&c);
         }
+        if let Command::TowerCommand { id, op: wusel_game::military::TowerOp::Fill } = c
+            && self.fetch_strongest(id)
+        {
+            return;
+        }
         self.send_order(c);
     }
 
@@ -1542,6 +1570,7 @@ impl Scene {
     pub(super) fn send_order(&mut self, c: Command) {
         // (whoever looks at another player plays for nobody)
         if self.looked.is_none() {
+            self.end_filling(&c);
             self.session.command(self.player, c);
         }
     }
@@ -2098,14 +2127,18 @@ impl Scene {
                         let own = g.rules().frames(e.tribe, i32::from(s.anim), i32::from(s.dir)).max(1) as usize;
                         disguise::in_the_middle(age % own, own, frames)
                     } else if anim_job {
-                        step.map_or(age % frames, |step| step.picture(age, frames))
+                        // (a sign for the strike is raised once, and stays up)
+                        let own = if s.strike { age.min(frames - 1) } else { age % frames };
+                        step.map_or(own, |step| step.picture(age, frames))
                     } else {
                         0
                     };
                     let at = work::place(g, e, s, tick_f);
                     let order = (e.pos.y as u32 * 4 + 1, e.pos.x as u32);
                     if let Some(people) = whose.get(colour) {
-                        let m = guise::moment(tick_f, anim_start, frames, moving, anim_job, step.is_some_and(work::Step::puts_down));
+                        // (Settlers III has a movement for those without a bed)
+                        let works = anim_job || s.strike;
+                        let m = guise::moment(tick_f, anim_start, frames, moving, works, step.is_some_and(work::Step::puts_down));
                         let pose = wusel_looks::s3_for_s4::pose(stype, anim, carrying, people, m);
                         let spot = Spot { at, order, tint, color: colour.saturating_sub(1) };
                         let mut draws = Vec::new();
@@ -2200,13 +2233,13 @@ impl Scene {
                     let tint = [part(0), part(1), part(2), own_tint[3]];
                     let at = hpos(e.pos);
                     let order = (e.pos.y as u32 * 4 + 2, e.pos.x as u32);
+                    let chosen = selected_building == Some(e.id);
                     if let Some(people) = whose.get(e.owner) {
                         let spot = Spot { at, order, tint, color: e.owner.saturating_sub(1) };
                         let first = out.len();
                         let brush = Brush::new(&mut self.sprites, gpu, &mut out);
                         if brush.is_some_and(|mut brush| guise::building(&mut brush, g, e, b, people, spot, gfx, tick_f)) {
                             if b.site.is_none() {
-                                let selected = selected_building == Some(e.id);
                                 building_overlays(
                                     &mut self.sprites,
                                     &mut self.sets,
@@ -2217,7 +2250,7 @@ impl Scene {
                                     at,
                                     order,
                                     tint,
-                                    selected,
+                                    chosen,
                                     Some(people),
                                     &self.mil.moving,
                                     &mut out,
@@ -2226,6 +2259,8 @@ impl Scene {
                                 if fv < 3 {
                                     self.damage.draw((&mut self.sprites, &mut self.sets, gpu), g, e, at, order, false, first, &mut out);
                                 }
+                            } else if chosen {
+                                out.extend(frame_round(&mut self.sprites, &mut self.sets, gpu, at, order, own_tint));
                             }
                             continue;
                         }
@@ -2255,7 +2290,7 @@ impl Scene {
                                 at,
                                 order,
                                 own_tint,
-                                selected_building == Some(e.id),
+                                chosen,
                                 None,
                                 &self.mil.moving,
                                 &mut out,
@@ -2266,38 +2301,20 @@ impl Scene {
                             }
                         }
                         Some(site) => {
-                            if site.stage >= 5 {
-                                // the first half of the work raises the
-                                // scaffold, the second half the finished
-                                // building over it: nothing stands before
-                                // the builders worked
-                                let f = site.work_done as f32 / site.work_total.max(1) as f32;
-                                let scaffold = (2.0 * f).min(1.0);
-                                if scaffold > 0.0
-                                    && let Some(sprite) =
-                                        gfx.layer_frames(layers.start).and_then(|(i, _)| {
-                                            self.sprites.get(&gpu.device, &gpu.queue, gfx, i, 0)
-                                        })
-                                {
-                                    out.push(Draw {
-                                        sprite,
-                                        at,
-                                        order,
-                                        fraction: scaffold,
-                                        tint,
-                                    });
-                                }
-                                if f > 0.5
-                                    && let Some(sprite) = finished
-                                {
-                                    out.push(Draw {
-                                        sprite,
-                                        at,
-                                        order,
-                                        fraction: 2.0 * f - 1.0,
-                                        tint,
-                                    });
-                                }
+                            for part in site_parts(site, chosen) {
+                                let (sprite, fraction) = match part {
+                                    SitePart::Scaffold(f) => {
+                                        let first = gfx.layer_frames(layers.start).map(|l| l.0);
+                                        (first.and_then(|i| self.sprites.get(&gpu.device, &gpu.queue, gfx, i, 0)), f)
+                                    }
+                                    SitePart::House(f) => (finished, f),
+                                    SitePart::Frame => {
+                                        out.extend(frame_round(&mut self.sprites, &mut self.sets, gpu, at, order, own_tint));
+                                        // (nothing comes after it)
+                                        break;
+                                    }
+                                };
+                                out.extend(sprite.map(|sprite| Draw { sprite, at, order, fraction, tint }));
                             }
                         }
                     }
@@ -2623,7 +2640,7 @@ impl Scene {
                 continue;
             };
             for ef in &self.mil.effects {
-                if !w.inside(ef.at) || self.mil.fog_at(ef.at) >= 3 || (ef.effect >= 100) != addon {
+                if tick_f < ef.start as f32 || !w.inside(ef.at) || self.mil.fog_at(ef.at) >= 3 || (ef.effect >= 100) != addon {
                     continue;
                 }
                 let job = if addon {
@@ -2633,7 +2650,7 @@ impl Scene {
                 };
                 let dir = (0..16).find(|&d| gfx.first_frame(job, d).is_some());
                 let Some(dir) = dir else { continue };
-                let age = (tick_f - ef.start as f32).max(0.0) as usize;
+                let age = (tick_f - ef.start as f32) as usize;
                 if age >= gfx.frame_count(job, dir).max(1) {
                     continue;
                 }
@@ -2655,9 +2672,7 @@ impl Scene {
         // butterflies, birds, seagulls (effects, too); fish, dolphins, sharks (animals)
         if let Some(gfx) = self.sets.effects(false) {
             for f in &self.mil.critters.flyers {
-                if self.mil.fog_at(f.from) >= 3 && self.mil.fog_at(f.to) >= 3 {
-                    continue;
-                }
+                let Some(tint) = fog_tint_at(self.mil.fog_at(f.from), false) else { continue };
                 let age = (tick_f - f.start as f32).max(0.0);
                 let job = f.job as usize;
                 let frame = (age as usize + f.frame as usize) % gfx.frame_count(job, f.dir).max(1);
@@ -2670,9 +2685,9 @@ impl Scene {
                 out.push(Draw {
                     sprite,
                     at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-                    order: (f.from.y.max(f.to.y) as u32 * 4 + 3, f.to.x as u32),
+                    order: above_all(f.from),
                     fraction: 1.0,
-                    tint: [255; 4],
+                    tint,
                 });
             }
         }
@@ -3189,6 +3204,10 @@ impl Scene {
             }
         }
         self.tell_stuck_sites();
+        let now = self.session.game().tick;
+        for (sound, at) in self.mil.scripts.due(now) {
+            self.audio.play_at_cell(self.session.game(), &audio_view, sound, at);
+        }
         // sounds of vehicle / Dark Tribe events
         for (id, p) in std::mem::take(&mut self.mil.sounds) {
             let g = self.session.game();
@@ -3566,6 +3585,43 @@ impl Scene {
                 h,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::SitePart::*;
+    use wusel_game::entity::Site;
+
+    /// The frame is round the chosen site in every stage: marked out, while it is levelled, with
+    /// its material there, half built. Nothing else shows which one it is.
+    #[test]
+    fn the_chosen_site_has_its_frame() {
+        for stage in 2..=5 {
+            let site = Site { stage, work_total: 100, ..Site::default() };
+            assert_eq!(super::site_parts(&site, true), [Frame], "{stage}");
+            assert_eq!(super::site_parts(&site, false), [], "{stage}");
+        }
+        let site = |work_done| Site { stage: 5, work_total: 100, work_done, ..Site::default() };
+        assert_eq!(super::site_parts(&site(25), true), [Scaffold(0.5), Frame]);
+        assert_eq!(super::site_parts(&site(75), true), [Scaffold(1.0), House(0.5), Frame]);
+        assert_eq!(super::site_parts(&site(75), false), [Scaffold(1.0), House(0.5)]);
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    /// No house, tree or person in front of a bird, and no ship.
+    #[test]
+    fn birds_are_above_everything() {
+        let last = Pos::new(2047, 2047);
+        let bird = place_in_sweep(above_all(Pos::new(0, 0)));
+        for below in [(2047 * 4 + 3, u32::MAX), (2047 * 4 + 1, 2047), PEARLS, deferred(last)] {
+            assert!(place_in_sweep(below) < bird, "{below:?}");
+        }
+        assert!(bird < place_in_sweep(above_all(last)), "among themselves row by row");
     }
 }
 

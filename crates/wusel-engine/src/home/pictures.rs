@@ -55,7 +55,7 @@ enum What {
     Tribe(Tribe),
     /// Something of a game: of the tribe with this number, or of whoever has it.
     Thing(GameId, Option<u8>, Thing),
-    /// Its name as it writes it itself, in this language.
+    /// The icon of the player's edition of it, or its name as it writes it itself, in this language.
     Game(GameId, &'static str, bool),
     /// Our own sign for it, and whether it is installed.
     Sign(String, bool),
@@ -143,7 +143,7 @@ fn make(asked: &Receiver<(Pic, What)>, send: &Sender<(Pic, Image)>) {
                 // (all of them are to be seen at once, and nobody waits for the slowest)
                 let send = send.clone();
                 std::thread::spawn(move || {
-                    let made = wusel_match::files::folder(game).and_then(|f| wusel_skin_original::logo(game, &f, language, fine));
+                    let made = wusel_skin_original::emblem(game, &wusel_match::files::folders(game), language, fine);
                     // (one without a size says that there is none)
                     send.send((pic, made.unwrap_or(Image { w: 0, h: 0, rgba: Vec::new() })))
                 });
@@ -198,8 +198,8 @@ fn land(map: &HostMap, repeat: &Repeat) -> Option<Image> {
 }
 
 impl Pictures {
-    /// Ask for a picture. What cannot be drawn stays the skin's empty frame; that there is no name of
-    /// a game is said with a picture without a size.
+    /// Ask for a picture. What cannot be drawn stays the skin's empty frame; that a game has
+    /// neither an icon nor a name is said with a picture without a size.
     pub fn want(&self, pic: Pic, what: &Picture, campaigns: &[Campaign]) {
         let mission = |campaign: &str, mission: Option<&str>| {
             let c = campaigns.iter().find(|c| c.id == campaign)?;

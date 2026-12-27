@@ -153,7 +153,7 @@ impl Menu {
         self.world.first = false;
         self.at.newcomer = true;
         self.out(Out::Welcomed);
-        self.open(ui, "start");
+        self.open(ui, self.opening());
     }
 
     pub(crate) fn games_page(&self) -> Page {
@@ -164,7 +164,7 @@ impl Menu {
             let there = self.world.installed(t);
             let item = Item {
                 badge: badge(t).into(),
-                // (its own name is made from its files; whatever has none gets a sign of ours)
+                // (its icon or its name is made from the player's files; whatever has neither gets a sign of ours)
                 pic: if own && there { self.pic(Picture::Game(t.into())) } else { None }.or_else(|| self.pic(Picture::Sign(t.into(), there))),
                 first: home == Some(*g),
                 ..Item::new(self.id(&format!("look:{t}")), &self.t(&format!("game-{t}")))
@@ -248,7 +248,7 @@ impl Menu {
             (self.at.pack, self.at.shelf) = (None, None);
         }
         self.out(Out::Original(g));
-        self.open(ui, "start");
+        self.open(ui, self.opening());
     }
 
     /// The lessons of a game, if it has any.

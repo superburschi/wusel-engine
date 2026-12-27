@@ -1,6 +1,8 @@
 //! GUI layouts `Menu/GUISet*.DAT`: containers with a background image and
 //! a list of controls.
 
+pub mod ico;
+
 use crate::{Error, Result, read_file, reader::Reader};
 use std::path::Path;
 

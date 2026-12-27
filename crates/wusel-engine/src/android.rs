@@ -204,6 +204,7 @@ pub fn quit() {
     // give the system a moment to take the window down; a pending crash
     // report is sent on its own thread
     std::thread::sleep(std::time::Duration::from_millis(500));
+    crate::savegame::finish();
     std::process::exit(0);
 }
 

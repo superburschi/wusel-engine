@@ -222,20 +222,21 @@ pub(crate) fn keep(r: &mut Running) {
     }
     let name = savegame::unsaved_slot(m);
     let path = savegame::path_of(&name, m);
-    r.cursors.busy(&r.window);
-    let done = match (r.table.as_mut(), r.scene.as_mut()) {
-        (Some(t), _) => t.keep(&path),
-        (None, Some(sc)) => {
-            let desk = crate::split::desk(sc, &r.views, r.beside.as_mut());
-            savegame::save_with(&path, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk)
-        }
+    let (kept, texture_set, desk) = match (r.table.as_mut(), r.scene.as_mut()) {
+        (Some(t), _) => t.kept(),
+        (None, Some(sc)) => (sc.session.kept(), sc.texture_set, crate::split::desk(sc, &r.views, r.beside.as_mut())),
         _ => return,
     };
-    match done {
-        // (it stays on this machine: no account is asked to take it)
-        Ok(()) => log::info!("nobody has saved it: {}", path.display()),
-        Err(e) => log::warn!("the match is lost: {e:#}"),
-    }
+    // (a large match takes a second or more: they are on their way to the menu already, which finds
+    // it as soon as it is written)
+    savegame::in_background(move || {
+        let done = kept.crew().and_then(|crew| savegame::save_with(&path, &kept.game, &crew, texture_set, &desk));
+        match done {
+            // (it stays on this machine: no account is asked to take it)
+            Ok(()) => log::info!("nobody has saved it: {}", path.display()),
+            Err(e) => log::warn!("the match is lost: {e:#}"),
+        }
+    });
 }
 
 #[cfg(test)]

@@ -212,10 +212,12 @@ impl Ui {
         let gives_up = gives_up && self.ways.shared;
         let (mut y, mut large, mut usual) = ANSWERS;
         let gap = if self.touch { CLOSE } else { GAP };
+        let all = 2 + usize::from(self.leaving.save) + usize::from(gives_up);
+        // (giving up says below itself what it means, but four answers for fingers need the room)
+        let says = gives_up && !(self.touch && all > 3);
         if self.touch {
-            // (giving up says below itself what it means)
-            let under = if gives_up { ABOUT } else { 0.0 };
-            let each = (ROOM.1 - y - under - 2.0 * gap) / 3.0;
+            let under = if says { ABOUT } else { 0.0 };
+            let each = (ROOM.1 - y - under - (all.max(3) - 1) as f32 * gap) / all.max(3) as f32;
             (large, usual) = (each, each);
         }
         let mut answers = Vec::new();
@@ -233,7 +235,7 @@ impl Ui {
         // (alone against the computer it is the same as leaving)
         if gives_up {
             self.line(LEAVING, [y, usual], tr!("ui-give-up"), Local::GiveUp);
-            if let Some((x, top)) = self.container(LEAVING).map(|k| (f32::from(k.x), f32::from(k.y))) {
+            if let Some((x, top)) = self.container(LEAVING).map(|k| (f32::from(k.x), f32::from(k.y))).filter(|_| says) {
                 self.extras.push(Extra { wrap: true, font: 7, ..Extra::label([x + 13.0, top + y + usual + 2.0, 184.0, ABOUT - 2.0], tr!("ui-give-up-about")) });
             }
         }
@@ -311,10 +313,10 @@ mod tests {
         for tribe in [0, 1, 2, 4] {
             let mut ui = Ui::new(&dir, tribe, rules.names()).unwrap();
             let top = f32::from(ui.container(LEAVING).unwrap().y);
-            for (tries, save, shared) in [(true, true, false), (false, false, true), (false, true, false), (true, false, false)] {
+            for (tries, save, shared) in [(true, true, false), (false, false, true), (false, true, true), (false, true, false), (true, false, false)] {
                 ui.ways = crate::home::saving::Ways { save: true, load: true, shared };
                 (ui.touch, ui.tries, ui.leaving.save) = (true, tries, save);
-                for (list, least) in [(true, 50.0), (false, if shared { 38.0 } else { 49.0 })] {
+                for (list, least) in [(true, 50.0), (false, if shared && save { 36.0 } else if shared { 38.0 } else { 49.0 })] {
                     ui.extras.clear();
                     if list { ui.fill_menu() } else { ui.fill_answers(true) }
                     let mut end = top;
@@ -346,12 +348,20 @@ mod tests {
         assert!(matches!(answers(true, false)[..], [Local::SaveAndLeave, Local::Leave, Local::Menu]));
         assert!(matches!(answers(false, false)[..], [Local::Leave, Local::Menu]));
         assert!(matches!(answers(false, true)[..], [Local::Leave, Local::Menu, Local::GiveUp]));
-        // two quick presses on "leave" in the list only ask
-        assert!(!ui.just_asked());
-        ui.ask_to_leave();
-        assert!(ui.is_open(LEAVING) && ui.just_asked());
+        // two quick presses on "leave" in the list only ask, though an answer lies in the same place
+        ui.ways = crate::home::saving::Ways { save: true, load: true, shared: false };
+        (ui.touch, ui.tries, ui.leaving.save) = (true, true, true);
+        ui.open_menu();
+        ui.extras.clear();
+        ui.fill_menu();
+        let e = ui.extras.iter().find(|e| matches!(e.local, Some(Local::AskToLeave))).unwrap().rect;
+        let at = (e[0] + e[2] / 2.0, e[1] + e[3] / 2.0);
+        assert!(!matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu)) && ui.is_open(LEAVING));
+        ui.extras.clear();
+        ui.fill_answers(true);
+        assert!(!matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu | UiEvent::SaveAndQuit)) && ui.is_open(LEAVING));
         ui.asked_since = Instant::now().checked_sub(SOON);
-        assert!(!ui.just_asked());
+        assert!(matches!(ui.click(at.0, at.1), Some(UiEvent::QuitToMenu)));
         crate::options::EVERY.set(None);
     }
 }

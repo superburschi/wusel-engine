@@ -10,7 +10,7 @@
 //! is there, too, and one chooses what kinds to see. The same message from several places is one
 //! line; every click goes to the next of them.
 
-use super::edges::{LINE, WIDTH as PANEL_WIDTH};
+use super::edges::LINE;
 use super::script::{Msg, game_seconds, hms};
 use super::signs::{self, Sign, Signs};
 use super::{Ui, UiEvent};
@@ -157,6 +157,8 @@ enum Press {
     /// The message with this number: there, or away with it.
     Go(usize),
     Away(usize),
+    /// Its place in the second view of the map.
+    Look(usize),
     /// All of the open ones.
     AllAway,
     /// Of the archive: this kind, or not.
@@ -440,6 +442,11 @@ impl News {
         self.talk.is_some_and(|t| t.elapsed() < TALK)
     }
 
+    /// Where the box is.
+    pub(super) fn area(&self) -> Option<[f32; 4]> {
+        self.area
+    }
+
     pub(super) fn is_folded(&self) -> bool {
         self.size == Size::Folded
     }
@@ -601,6 +608,7 @@ impl Ui {
             }
             Some(Press::Size(size)) => self.size_news(size),
             Some(Press::Go(n)) => return Some(self.follow_message(n)),
+            Some(Press::Look(n)) => self.look_at_message(n),
             Some(Press::Away(n)) => {
                 if let Some(m) = self.script.messages.get_mut(n) {
                     // (from the archive it goes for good)
@@ -644,8 +652,8 @@ impl Ui {
             return;
         }
         let (width, height) = (self.screen.0 as f32, self.screen.1 as f32);
-        let wide = (width - PANEL_WIDTH).max(200.0).min(width);
         let (size, tab) = self.news.shown();
+        let wide = (width - self.beside_pages(high(size, self.touch, height))).max(200.0).min(width);
         let folded = size == Size::Folded;
         let talks = matches!(tab, Tab::All | Tab::Chat);
         if !folded && talks {
@@ -739,7 +747,7 @@ impl Ui {
         let each = w / says.len().max(1) as f32;
         for (n, entry) in says.into_iter().enumerate() {
             let at = [(x + n as f32 * each).round(), y + (h - WORDS) / 2.0, (each - 8.0).round(), WORDS];
-            let room = at[2] - self.before();
+            let room = at[2] - self.before() - self.eye_of(entry, WORDS);
             if let Some(row) = self.rows_of(entry, room, true).into_iter().next() {
                 self.draw_row(gpu, cache, batch, white, &row, at, false);
             }
@@ -818,6 +826,13 @@ impl Ui {
         self.text.line_width("0:00:00", TIME).ceil() + 8.0 + BESIDE
     }
 
+    /// How much room the eye of a message takes (with fewer pages in the panel: `in_land.rs`).
+    fn eye_of(&self, entry: Entry, line: f32) -> f32 {
+        let Entry::Note(n) = entry else { return 0.0 };
+        let m = &self.script.messages[n];
+        if self.is_modern() && (m.pos.is_some() || !m.spots.is_empty()) { line } else { 0.0 }
+    }
+
     /// The lines for one entry. `one`: no more than a line.
     fn rows_of(&mut self, entry: Entry, room: f32, one: bool) -> Vec<Row> {
         match entry {
@@ -860,6 +875,7 @@ impl Ui {
         let wanted = room + self.news.back + 1;
         let mut rows: Vec<Row> = Vec::new();
         for &entry in all.iter().rev() {
+            let wide = wide - self.eye_of(entry, line);
             rows.extend(self.rows_of(entry, wide, false).into_iter().rev());
             if rows.len() >= wanted {
                 break;
@@ -904,7 +920,10 @@ impl Ui {
             self.news.signs.draw(gpu, cache, batch, sign, colour, [x + time, y + ((line - side) / 2.0).floor(), MARK, side]);
         }
         let button = [x + w - line, y, line, line];
-        let on_button = away && note.is_some() && inside(button, self.pointer);
+        let eye = self.eye_of(row.entry, line);
+        let look = [x + w - if away { 2.0 * line } else { line }, y, line, line];
+        let on_eye = eye > 0.0 && inside(look, self.pointer);
+        let on_button = away && note.is_some() && inside(button, self.pointer) || on_eye;
         let over = note.is_some_and(|n| n.2) && inside(at, self.pointer) && !on_button;
         self.text.draw(device, queue, &mut cache.atlas, batch, &row.text, if over { LIT } else { TEXT }, text, Align::Left, true, false);
         if let Entry::Talk(n) = row.entry
@@ -918,8 +937,14 @@ impl Ui {
         if place || away {
             self.news.drawn.push((at, Press::Go(n), row.full.clone()));
         }
+        if eye > 0.0 {
+            let side = (line - 2.0).min(MARK);
+            let place = [look[0] + ((line - side) / 2.0).floor(), y + ((line - side) / 2.0).floor(), side, side];
+            self.news.signs.draw(gpu, cache, batch, Sign::Eye, if on_eye { signs::BRIGHT } else { signs::GOLD }, place);
+            self.news.drawn.push((look, Press::Look(n), Some(tr!("ui-view-look"))));
+        }
         if away {
-            self.text.draw(device, queue, &mut cache.atlas, batch, "×", if on_button { LIT } else { TEXT }, button, Align::Center, true, false);
+            self.text.draw(device, queue, &mut cache.atlas, batch, "×", if on_button && !on_eye { LIT } else { TEXT }, button, Align::Center, true, false);
             self.news.drawn.push((button, Press::Away(n), Some(if done { tr!("messages-drop") } else { tr!("messages-away") })));
         }
     }
@@ -963,6 +988,7 @@ fn tail(text: &mut TextRenderer, typed: &str, room: f32) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::edges::WIDTH as PANEL_WIDTH;
     use super::*;
 
     #[test]

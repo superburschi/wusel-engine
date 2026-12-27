@@ -6,8 +6,8 @@
 use super::{Home, gather};
 use crate::menu::{Question, QuestionKey};
 use crate::platform::{RemoteSave, ToAccount};
-use crate::settings;
-use std::sync::mpsc::channel;
+use crate::{savegame, settings};
+use std::sync::mpsc::{TryRecvError, channel};
 use wusel_menu::world::Net;
 
 impl Home {
@@ -118,7 +118,47 @@ impl Home {
         }
     }
 
+    /// Some are written while the pages are there or were being read already ([`super::saving::keep`],
+    /// and the recording of the match before): then they are read again, in a thread. True: they have come.
+    pub(super) fn look_saves(&mut self) -> bool {
+        let Some(come) = &self.saved else {
+            let now = savegame::written();
+            // (the pages over a match see to it themselves)
+            if self.below.is_none() && std::mem::replace(&mut self.written, now) != now {
+                let ((to, from), remote) = (channel(), self.remote_saves.clone());
+                let work = move || _ = to.send((gather::saves(&remote), gather::replays()));
+                match std::thread::Builder::new().name("savegames".into()).spawn(work) {
+                    Ok(_) => self.saved = Some(from),
+                    Err(_) => self.saves_changed(),
+                }
+            }
+            return false;
+        };
+        match come.try_recv() {
+            Ok((saves, replays)) => {
+                let w = &mut self.menu.world;
+                (w.saves, w.replays, w.last) = (saves, replays, None);
+                gather::previews(w);
+                w.last = gather::last(&w.saves);
+                self.saved = None;
+                true
+            }
+            Err(TryRecvError::Empty) => false,
+            Err(TryRecvError::Disconnected) => {
+                self.saved = None;
+                false
+            }
+        }
+    }
+
+    /// The recording of the match before is complete now.
+    pub(super) fn read_again(&mut self) {
+        self.written = savegame::written().wrapping_sub(1);
+    }
+
     pub(super) fn saves_changed(&mut self) {
+        // (what a thread is still reading may be older)
+        (self.saved, self.written) = (None, savegame::written());
         let w = &mut self.menu.world;
         w.saves = gather::saves(&self.remote_saves);
         gather::previews(w);

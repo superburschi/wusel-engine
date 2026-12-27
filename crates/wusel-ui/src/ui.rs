@@ -475,6 +475,8 @@ const BOARD: Id = id("keyboard");
 const HELP: f64 = 0.7;
 /// So little height, in units, that every line counts: very large letters.
 const LOW: f32 = 640.0;
+/// So much higher the help at the lower edge lies in a frame than below one, at most.
+const LIFTED: f32 = 20.0;
 /// More messages at once hide what they are about.
 const NOTES: usize = 4;
 /// How far a press moves the cross on a plot, and how far it goes in a second, in heights of the
@@ -1211,6 +1213,10 @@ impl Ui {
             && let Some(base) = self.told_below(l)
         {
             area.h -= self.layers[base].foot.1;
+            // (in a frame it lies a little higher)
+            if self.th.same_frame {
+                area.h -= self.m.px(LIFTED);
+            }
         }
         area
     }
@@ -1271,6 +1277,15 @@ impl Ui {
         let ground = if self.special.is_none() { self.skin.ground(&Room { h: room.h - high, ..room }, high) } else { None };
         if let Some(n) = ground {
             strip = stack(vec![n, strip]);
+        } else if self.th.same_frame
+            && let [frame] = &mut node.kids[..]
+            && frame.plate == Some(Plate::Panel)
+        {
+            // the frame goes on behind the help, so that it is as large as on a page without
+            let rim = self.th.look(Plate::Panel).pad_y + frame.pad.bottom;
+            frame.pad.bottom += high;
+            strip.pad.bottom += node.pad.bottom + rim / 2.0;
+            return stack(vec![node, strip.anchor(0.5, 1.0)]).fill();
         }
         column(vec![node, strip]).gap(0.0).fill()
     }
@@ -1293,6 +1308,11 @@ impl Ui {
                 let mut node = self.skin.arrange(p, &room).unwrap_or_else(|| standard(p, &room, &self.th));
                 if !p.opens.is_empty() {
                     node.open_with(&p.opens);
+                }
+                let items = p.parts.iter().filter_map(|p| if let Body::Items(l) = &p.body { Some(&l.items) } else { None });
+                let marks: Rc<[(Id, Sign)]> = items.flat_map(|l| l.iter()).filter_map(|i| Some((i.id, i.mark?))).collect();
+                if !marks.is_empty() {
+                    node.mark(&marks);
                 }
                 node
             }
@@ -1918,9 +1938,14 @@ impl Ui {
                 }
                 _ => by,
             };
-            if let Some(what) = self.turned(l, i, by, next.is_none() && !repeated) {
+            if let Some(what) = self.turned(l, i, by, false) {
                 self.sound(seat, |s| &s.change);
                 return self.event(l, seat, s, what);
+            }
+            // at its end nothing happens: neither from the other end again, nor on to what stands beside it
+            // (unless there is no other way to that, then a new push goes there)
+            if self.keeps_sideways(l, i) && (repeated || next.is_none_or(|to| self.is_led_to(l, seat, s, to))) {
+                return;
             }
         }
         match next {
@@ -1935,6 +1960,18 @@ impl Ui {
             None if !repeated => self.sound(seat, |s| &s.refused),
             None => {}
         }
+    }
+
+    /// Left and right belong to this control's value, also at its end.
+    fn keeps_sideways(&self, l: usize, i: usize) -> bool {
+        let it = &self.layers[l].tree.items[i];
+        !it.off
+            && match &it.node.kind {
+                Kind::Choice { names, .. } => names.len() > 1,
+                Kind::Carousel { stops, .. } => stops.len() > 1,
+                Kind::Slider { from, to, .. } => from != to,
+                _ => false,
+            }
     }
 
     /// Left and right on a control: its new value, or `None` at its end.
@@ -3600,7 +3637,7 @@ impl Ui {
         let spot = if s.held {
             s.press.filter(|p| p.page == self.layers[l].id)?.spot
         } else if self.long_help && s.shown && self.now - s.since >= HELP {
-            self.layers[l].memory.here[self.last]?
+            self.layers[l].memory.here[self.last].filter(|h| self.is_pointed_at(l, *h))?
         } else {
             return None;
         };
@@ -3612,7 +3649,15 @@ impl Ui {
     fn tip_soon(&self) -> bool {
         let s = &self.seats[self.last];
         let waits = self.long_help && s.used && s.shown && self.now - s.since < HELP;
-        waits && self.layer_of(self.last).is_some_and(|l| self.layers[l].unexplained && self.told_below(l).is_none() && !self.help_of(l).is_empty())
+        let about = |l: usize| self.layers[l].memory.here[self.last].is_some_and(|h| self.is_pointed_at(l, h));
+        waits && self.layer_of(self.last).is_some_and(|l| self.layers[l].unexplained && self.told_below(l).is_none() && about(l) && !self.help_of(l).is_empty())
+    }
+
+    /// With the mouse a page that has just opened begins at something, too, but the pointer is
+    /// still where it was: help next to that would be about something nobody has asked for.
+    fn is_pointed_at(&self, l: usize, spot: Spot) -> bool {
+        let s = &self.seats[self.last];
+        s.mode != Mode::Mouse || self.hit(l, self.last, s.pointer.0, s.pointer.1).is_some_and(|h| h.0 == spot)
     }
 
     /// A small thing over everything else.
@@ -4184,12 +4229,36 @@ impl Ui {
     pub fn unreachable(&mut self, seat: usize) -> Vec<(Id, Id)> {
         let Some(l) = self.layer_of(seat) else { return Vec::new() };
         self.ready(l);
+        // (what only stands beside a value is reached from there, see `step`)
+        let (all, ways) = self.ways(l, seat, false);
+        let name = |i: usize| self.layers[l].tree.items[i].node.id;
+        let mut out = Vec::new();
+        for from in &all {
+            let seen = reached(&ways, *from);
+            out.extend(all.iter().filter(|to| !seen.contains(to)).map(|to| (name(*from), name(*to))));
+        }
+        out
+    }
+
+    /// Can one get from here to there without a push to the side at the end of a value?
+    fn is_led_to(&mut self, l: usize, seat: usize, from: Spot, to: Spot) -> bool {
+        let t = &self.layers[l].tree;
+        let (Some(from), Some(to)) = (t.find(from.id), t.find(to.id)) else { return false };
+        reached(&self.ways(l, seat, true).1, from).contains(&to)
+    }
+
+    /// Everything on this person's page, and where one push leads from each. `values_stop`: without
+    /// those to the side on a control whose value they change.
+    fn ways(&mut self, l: usize, seat: usize, values_stop: bool) -> (Vec<usize>, HashMap<usize, Vec<usize>>) {
         let all: Vec<usize> = (0..self.layers[l].tree.items.len()).filter(|i| self.allowed(l, *i, seat)).collect();
         let kept = (self.layers[l].memory.clone(), std::mem::take(&mut self.seats[seat].aim));
         // every step depends on what was scrolled to, so really walk
         let mut ways: HashMap<usize, Vec<usize>> = HashMap::new();
         for i in &all {
             for dir in DIRS {
+                if values_stop && matches!(dir, Dir::Left | Dir::Right) && self.keeps_sideways(l, *i) {
+                    continue;
+                }
                 let id = self.layers[l].tree.items[*i].node.id;
                 let last = match &self.layers[l].tree.items[*i].node.kind {
                     Kind::Rows(r) => r.count - 1,
@@ -4210,22 +4279,22 @@ impl Ui {
             }
         }
         (self.layers[l].memory, self.seats[seat].aim) = kept;
-        let mut out = Vec::new();
-        for from in &all {
-            let (mut seen, mut open) = (vec![*from], vec![*from]);
-            while let Some(i) = open.pop() {
-                for j in ways.get(&i).into_iter().flatten() {
-                    if !seen.contains(j) {
-                        seen.push(*j);
-                        open.push(*j);
-                    }
-                }
-            }
-            let name = |i: usize| self.layers[l].tree.items[i].node.id;
-            out.extend(all.iter().filter(|to| !seen.contains(to)).map(|to| (name(*from), name(*to))));
-        }
-        out
+        (all, ways)
     }
+}
+
+/// Where one gets from here, this place itself among it.
+fn reached(ways: &HashMap<usize, Vec<usize>>, from: usize) -> Vec<usize> {
+    let (mut seen, mut open) = (vec![from], vec![from]);
+    while let Some(i) = open.pop() {
+        for j in ways.get(&i).into_iter().flatten() {
+            if !seen.contains(j) {
+                seen.push(*j);
+                open.push(*j);
+            }
+        }
+    }
+    seen
 }
 
 fn group_id(t: &Tree, i: usize) -> Id {

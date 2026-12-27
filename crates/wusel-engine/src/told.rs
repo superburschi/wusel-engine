@@ -7,6 +7,7 @@ use crate::replay::clock;
 use crate::tr;
 use std::collections::BTreeMap;
 use wusel_match::{Match, Order};
+use wusel_match::script::mistakes::said;
 use wusel_match::script::state::{GoalState, Note};
 
 /// Something new for one view.
@@ -45,7 +46,9 @@ impl Ear {
                     Note::Look { player, at } if *viewer == Some(*player) => Told::Look(*at),
                     Note::Point { player, at } if is_for(*player) => Told::Point(*at),
                     // (everybody at the screen sees it, once)
-                    Note::Error { script, text } if n == 0 => Told::Line { text: format!("{script}: {text}"), at: None, is_error: true },
+                    Note::Error { script, text } if n == 0 => {
+                        Told::Line { text: format!("{script}: {}", said(text, &language)), at: None, is_error: true }
+                    },
                     _ => continue,
                 };
                 // (a watcher does not need to read twice what was said to two)
@@ -62,7 +65,7 @@ impl Ear {
 pub fn faults(session: &mut crate::session::Session) -> Vec<String> {
     let new = session.take_faults();
     let m = session.running();
-    new.into_iter().map(|(player, text)| format!("{}: {text}", crate::goal::name(m, &BTreeMap::new(), player))).collect()
+    new.into_iter().map(|(player, text)| format!("{}: {}", crate::goal::name(m, &BTreeMap::new(), player), said(&text, &tr::language()))).collect()
 }
 
 /// A question of a script that waits for an answer.

@@ -507,7 +507,7 @@ impl Game {
             if of_map {
                 self.hold_land(tower);
             } else {
-                self.territory_update(at, 0);
+                self.claims_around(at, 0, if u_owner == b_owner { 0 } else { u_owner });
             }
         }
         self.reseat(tower);

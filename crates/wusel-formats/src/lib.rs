@@ -9,6 +9,7 @@ pub mod crypt;
 pub mod cur;
 pub mod defines;
 pub mod exe;
+pub mod film;
 pub mod gamedata;
 pub mod gfx;
 pub mod guidat;
