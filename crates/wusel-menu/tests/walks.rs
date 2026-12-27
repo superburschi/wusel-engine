@@ -7008,7 +7008,7 @@ fn the_statistics_of_a_running_match_are_a_window() {
         d.show("result");
         d.wait(0.4);
         assert_eq!(&*d.menu.shown().kind, "standing", "{name}");
-        assert!(["Statistics", "Vikings", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
+        assert!(["Statistics", "Player 4", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
         d.say("subject", What::Choose(2));
         assert_eq!(d.menu.curves_now().0, "Land", "{name}");
         assert!(d.at("back").is_some(), "{name}");
