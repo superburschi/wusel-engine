@@ -190,7 +190,7 @@ impl Menu {
     }
 
     /// What these versions brought, by game.
-    fn brought(&self, news: &[&News]) -> String {
+    pub(super) fn brought(&self, news: &[&News]) -> String {
         crate::telling::told(news, self.world.only, |g| self.t(&g.map_or("name".into(), |g| format!("game-{}", tag(g)))))
     }
 

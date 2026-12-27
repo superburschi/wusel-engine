@@ -1864,6 +1864,11 @@ pub fn clock(seconds: u64) -> String {
 }
 
 impl World {
+    /// `result` tells how the match below stands, and it goes on.
+    pub fn is_running(&self) -> bool {
+        self.over.is_some() && self.ended.is_none() && self.result.as_ref().is_some_and(|r| r.running)
+    }
+
     /// Whether every map that is here is in the list.
     pub fn knows_maps(&self) -> bool {
         self.maps_done || self.maps_listed

@@ -2496,6 +2496,9 @@ impl Ui {
         }
         let layer = &self.layers[l];
         if layer.sheet.is_some() && !layer.at.contains(x, y) && !self.seats[seat].edit.as_ref().is_some_and(|e| e.board) {
+            if matches!(&layer.source, Source::Page(p) if p.stays) {
+                return;
+            }
             return self.event(l, seat, Spot::default(), What::Back);
         }
         if let Some(w) = self.window_at(l, x, y) {

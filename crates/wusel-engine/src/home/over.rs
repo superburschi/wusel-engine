@@ -289,8 +289,8 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     signals::set_people(r.table.as_ref().map(|t| t.mates()).or(r.scene.as_ref().map(|s| s.mates())).unwrap_or_default());
     let (to, from) = channel();
     let part = match &goal {
-        Goal::Settings | Goal::After | Goal::Statistics | Goal::Cheats | Goal::Leave { .. } => WHOLE,
-        Goal::Saves { .. } => window_of(r),
+        Goal::Settings | Goal::After | Goal::Cheats | Goal::Leave { .. } => WHOLE,
+        Goal::Saves { .. } | Goal::Statistics => window_of(r),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
         // (whoever has the whole window sees the panel beside it)
         Goal::Help(h) if h.part == WHOLE => window_of(r),

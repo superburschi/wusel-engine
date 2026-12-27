@@ -150,6 +150,8 @@ pub struct Question {
     pub code: bool,
     /// The first is where the focus begins: the harmless one. "Back" gives it.
     pub answers: Vec<String>,
+    /// `text` is only the beginning of this: a button shows all of it.
+    pub all: Option<String>,
 }
 
 pub(crate) struct Sheet {
@@ -677,6 +679,7 @@ impl Menu {
             "my-starts" | ALL_RULES => "topic",
             // (over a match it is a window, and the match stays in sight around it)
             "help" if self.world.lookup.is_some() => crate::usual::HELPING,
+            "result" if self.world.is_running() => crate::usual::STANDING,
             _ => kind,
         };
         let p = self.with_lists(p);
@@ -811,8 +814,11 @@ impl Menu {
         };
         p = self.with_lists(p);
         p.id = s.id;
-        // (a question is left by its first answer: a button beside it that does the same only makes one wonder)
-        Some(if matches!(s.over, Over::Ask(..)) { p } else { p.back(&self.t("close")) })
+        // (somebody who presses beside a window has not read it yet; a list of names is no window)
+        p.stays = !matches!(s.over, Over::Choose(..) | Over::House(_));
+        // (a question is left by its first answer: a button beside it that does the same only makes one
+        // wonder. What is new can be closed without having been read)
+        Some(if matches!(&s.over, Over::Ask(q, _) if q.id != TOLD) { p } else { p.back(&self.t("close")) })
     }
 
     /// Ask people something. One question at a time: a new one takes the
@@ -881,7 +887,8 @@ impl Menu {
             first: n == 0 && q.input.is_none(),
             ..Item::new(self.id(&format!("answer:{n}")), a)
         };
-        let answers = q.answers.iter().enumerate().map(answer).collect();
+        let all = q.all.iter().map(|_| Item { rank: Rank::Small, ..Item::new(self.id("show-all"), &self.t("update-all")) });
+        let answers = all.chain(q.answers.iter().enumerate().map(answer)).collect();
         let p = p.with("act", Body::Items(Items::new("answers", answers)));
         if q.input.is_some() { p.first("text") } else { p }
     }
@@ -899,6 +906,10 @@ impl Menu {
                     // (it stays there: they may want to read it once more)
                     let text = text.clone();
                     return self.copy(ui, text);
+                }
+                if let (What::Press, "show-all", Some(_)) = (&e.what, name, &q.all) {
+                    q.text = q.all.take().unwrap_or_default();
+                    return self.refresh(ui);
                 }
                 // (only its own button says that it has been read)
                 if closes && *then == Then::Read {

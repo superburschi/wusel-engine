@@ -88,6 +88,12 @@ impl Menu {
         points.chain([self.tw("update-more", &[("n", &REST.to_string())])]).collect::<Vec<_>>().join("\n")
     }
 
+    /// The same as the notes of a version are read, by game.
+    fn all_that_comes(&self) -> String {
+        let w = &self.world;
+        self.brought(&w.news.iter().filter(|n| after(&n.version, &w.version)).collect::<Vec<_>>())
+    }
+
     /// The first of them, in few words.
     fn headline(&self) -> String {
         let points = self.coming();
@@ -135,8 +141,9 @@ impl Menu {
             return;
         }
         let yes = if matches!(w.update, Update::There(_)) { "update-load" } else { "restart" };
-        let text = self.headline();
-        let q = Question { id: TOLD.into(), title: self.tw(title_of(&version), &[("version", &version)]), text, ..self.question("", "", &["later", yes]) };
+        let (text, all) = (self.headline(), self.all_that_comes());
+        let all = (self.coming().len() > POINTS).then_some(all);
+        let q = Question { id: TOLD.into(), title: self.tw(title_of(&version), &[("version", &version)]), text, all, ..self.question("", "", &["later", yes]) };
         self.at.put_off = Some(version);
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Update));
     }

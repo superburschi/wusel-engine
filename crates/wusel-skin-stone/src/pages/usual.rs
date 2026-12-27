@@ -1005,8 +1005,14 @@ impl Build<'_> {
         let inner = least.min(self.w - 80.0) - 2.0 * look.pad_x;
         let mut all = Vec::new();
         if !p.title.is_empty() {
-            all.push(head(&p.title).lines(2));
-            taken += 48.0 * self.lines_of(&p.title, 44.0, inner).min(2) as f32 + 14.0;
+            let name = head(&p.title).lines(2);
+            // (a press beside a window does not close it)
+            all.push(match &p.back {
+                Some(word) if p.stays => row(vec![name.wide(), icon_button(BACK, Sign::Cross, word).key(Action::Back)]),
+                _ => name,
+            });
+            let beside = if p.stays && p.back.is_some() { 84.0 } else { 0.0 };
+            taken += (48.0 * self.lines_of(&p.title, 44.0, inner - beside).min(2) as f32).max(if beside > 0.0 { 64.0 } else { 0.0 }) + 14.0;
         }
         if !p.note.is_empty() {
             all.push(note(&p.note).lines(2));

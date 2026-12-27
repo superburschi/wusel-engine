@@ -1254,9 +1254,36 @@ pub fn text(s: &str) -> Node {
     Node::new(Kind::Text(Text { lines: 0, ..words(s, Role::Body) }))
 }
 
-/// Text of any length with `*emphasis*`. Never with what somebody typed.
+/// Text of any length with `*emphasis*`. Never with what somebody typed. A line of nothing but
+/// emphasis right above a list ("• …") is the heading of that list.
 pub fn rich(s: &str) -> Node {
-    Node::new(Kind::Text(Text { lines: 0, rich: true, ..words(s, Role::Body) }))
+    let all = |s: &str| Node::new(Kind::Text(Text { lines: 0, rich: true, ..words(s, Role::Body) }));
+    let lines: Vec<&str> = s.lines().collect();
+    let heads: Vec<(usize, &str)> = lines.windows(2).enumerate().filter_map(|(n, l)| Some((n, heading(l[0])?)).filter(|_| l[1].starts_with("• "))).collect();
+    if heads.is_empty() {
+        return all(s);
+    }
+    let mut kids = Vec::new();
+    let mut from = 0;
+    let ends = heads.iter().map(|h| Some(*h)).chain([None]);
+    for head in ends {
+        let part = lines[from..head.map_or(lines.len(), |h| h.0)].join("\n");
+        if !part.trim().is_empty() {
+            kids.push(all(part.trim_matches('\n')));
+        }
+        if let Some((n, name)) = head {
+            kids.push(Node::new(Kind::Text(Text { lines: 2, rich: true, times: 0.8, ..words(name, Role::Head) })).pad(0.0, 4.0));
+            from = n + 1;
+        }
+    }
+    column(kids).gap(4.0)
+}
+
+/// What stands between the stars of a line that has nothing else.
+fn heading(line: &str) -> Option<&str> {
+    let name = line.strip_prefix('*')?.strip_suffix('*').filter(|n| !n.is_empty() && !n.ends_with('\\'))?;
+    // (a star that is meant as one has a backslash before it)
+    (!name.replace("\\*", "").contains('*')).then_some(name)
 }
 
 pub fn note(s: &str) -> Node {

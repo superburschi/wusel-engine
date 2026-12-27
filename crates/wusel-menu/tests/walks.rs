@@ -4913,8 +4913,20 @@ fn a_newer_version_says_so_once() {
     assert!(told(&mut d, Update::Ready("99.2".into())));
     d.click("answer:1");
     assert_eq!(d.asked(|o| *o == Out::RestartNow), 1);
+    // all of it in the same window, and a press beside it does not close it
+    assert!(told(&mut d, Update::Ready("99.3".into())));
+    d.click_at((5.0, HD.h - 5.0), 0.0);
+    d.wait(0.4);
+    assert!(d.reads("is here"));
+    d.click("show-all");
+    d.wait(0.4);
+    assert!(d.reads("is here") && !d.reads("and 34 more") && d.reads("Restart now") && d.at("show-all").is_none(), "{:?}", d.texts());
+    d.click("back");
+    d.wait(0.4);
+    assert!(!d.reads("is here"));
+    assert_eq!(d.asked(|o| *o == Out::RestartNow), 1);
     // whoever wants to be asked first sees it being loaded after that
-    assert!(told(&mut d, Update::There("99.3".into())) && d.reads("Load and restart"));
+    assert!(told(&mut d, Update::There("99.4".into())) && d.reads("Load and restart"));
     d.click("answer:1");
     assert_eq!((d.asked(|o| *o == Out::LoadUpdate), d.menu.page()), (1, "update"));
 }
@@ -6960,6 +6972,25 @@ fn nobody_is_sent_away_after_a_match() {
     assert!(d.reads("To the campaign"));
     d.click("away");
     assert_eq!(left(&d), [0, 1]);
+}
+
+/// Over a match that goes on they are a window like that of the help, in every look; its cross closes it.
+#[test]
+fn the_statistics_of_a_running_match_are_a_window() {
+    for name in desk::SKINS {
+        let mut d = Desk::new(name, "en", HD, sample::full());
+        d.menu.world.over = Some(GameId::S4);
+        if let Some(r) = &mut d.menu.world.result {
+            (r.won, r.running, r.text) = (None, true, String::new());
+        }
+        d.show("result");
+        d.wait(0.4);
+        assert_eq!(&*d.menu.shown().kind, "standing", "{name}");
+        assert!(["Statistics", "Vikings", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
+        d.say("subject", What::Choose(2));
+        assert_eq!(d.menu.curves_now().0, "Land", "{name}");
+        assert!(d.at("back").is_some(), "{name}");
+    }
 }
 
 /// After a match one page tells it all: who won, everybody's numbers, one of them in the course of
