@@ -44,12 +44,21 @@ pub mod dial {
     /// How far its economy grows when all it was asked for stands, in percent of what is usual for
     /// its level.
     pub const GROWTH: u8 = 9;
+    /// Whose building order it follows. 0: its own, and what it shall have besides ([`super::Steer::wants`]).
+    /// [`ONLY_WANTS`]: it plays like the three levels in everything, but builds only what it shall have, and
+    /// of its own mind no more than what nobody can do without: towers for land, houses for people, and
+    /// something that brings boards or stones when there are none. [`AS_USUAL`]: it plays and builds like
+    /// the three levels.
+    pub const PLAN: u8 = 10;
 
     pub const FAIR_MINES: i32 = 1;
     pub const FAIR_STRENGTH: i32 = 2;
     pub const FAIR_SIGHT: i32 = 4;
 
-    pub const ALL: [(u8, i32, i32, i32); 10] = [
+    pub const ONLY_WANTS: i32 = 1;
+    pub const AS_USUAL: i32 = 2;
+
+    pub const ALL: [(u8, i32, i32, i32); 11] = [
         (EXPAND, 5, 10_000, 100),
         (SITES, 1, 40, 15),
         (WAR_GOODS, 0, 400, 100),
@@ -60,6 +69,7 @@ pub mod dial {
         (TROOP, 0, 200, 0),
         (SPECIAL, 0, 100, 12),
         (GROWTH, 0, 400, 100),
+        (PLAN, 0, 2, 0),
     ];
 }
 
@@ -72,7 +82,7 @@ pub struct Steer {
     /// The levers of [`dial`].
     pub dials: Vec<(u8, i32)>,
     /// Buildings it shall have, the most important first: type, number. It
-    /// still builds what it needs by itself.
+    /// still builds what it needs by itself (but see [`dial::PLAN`]).
     pub wants: Vec<(u16, u16)>,
 }
 
@@ -198,10 +208,20 @@ impl PlayerAi {
         self.miners_are_people() || self.has_ways_of_its_own(g)
     }
 
-    /// It is one of the three levels of a free match, not steered by somebody, and not in a mission,
-    /// which is made for the original's.
+    /// It is one of the three levels of a free match, not steered by somebody but for what it builds, and
+    /// not in a mission, which is made for the original's.
     pub(super) fn has_ways_of_its_own(&self, g: &Game) -> bool {
-        self.steer.is_none() && self.sturdy(g) && !g.script.setup.campaign
+        !self.is_led() && self.sturdy(g) && !g.script.setup.campaign
+    }
+
+    /// Somebody else says how it plays, not only what it builds.
+    pub(super) fn is_led(&self) -> bool {
+        self.steer.is_some() && self.dial(dial::PLAN).unwrap_or(0) == 0
+    }
+
+    /// It builds what it was told to, and nothing beside it.
+    pub(super) fn follows_a_plan(&self) -> bool {
+        self.dial(dial::PLAN) == Some(dial::ONLY_WANTS)
     }
 
     /// It knows only what its people have seen.
@@ -381,14 +401,17 @@ impl EcoAi {
                 self.no_place.push((btype, g.tick));
                 // more land may have what this land has not
                 if !(pa.steer.is_none() && (bt::is_tower(btype) || btype == b::STONECUTTER)) && !self.tower_underway(pa) {
-                    self.start_expansion(if btype == b::STONEMINE { 80 } else { -5 }, 0);
+                    self.start_expansion(Self::land_for(pa, btype), 0);
                 }
             }
         }
         self.no_place.retain(|x| x.1 + NO_PLACE > g.tick);
         // stones come before everything else that needs them, those that lie about first
         let begun = |t: u16| self.planned(t) > 0 || pa.census.buildings.iter().any(|x| !x.built && x.btype == t);
-        if !begins(pa) && !begun(b::STONECUTTER) && self.wants_stonecutter(g, player, pa) {
+        // (a plan says when it is time for the next one, unless there is nothing left to build with)
+        let plan = pa.follows_a_plan();
+        let waits = plan && pa.census.stock(good::STONE) >= NOTHING;
+        if !begins(pa) && !begun(b::STONECUTTER) && !waits && self.wants_stonecutter(g, player, pa) {
             self.wanted = Some((b::STONECUTTER, self.request(Goal::Near { btype: b::STONECUTTER, at: pa.base })));
             return;
         }
@@ -398,7 +421,7 @@ impl EcoAi {
             self.wanted = Some((b::STONEMINE, self.request(Goal::Near { btype: b::STONEMINE, at })));
             return;
         }
-        let mine = self.next_mine(g, pa);
+        let mine = if plan { None } else { self.next_mine(g, pa) };
         if let Some(btype) = mine.filter(|t| self.hands_left(g, player, pa, *t) > 0) {
             let at = [btype, b::COALMINE, b::IRONMINE].into_iter().find_map(|t| Self::mean_pos(pa, t)).unwrap_or(pa.base);
             self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
@@ -410,12 +433,13 @@ impl EcoAi {
         }
         // (a busy town always has as many sites as it may have: its next barracks and its first castle would never
         // have their turn)
-        if self.wants_barracks(g, pa) {
+        if !plan && self.wants_barracks(g, pa) {
             let at = Self::mean_pos(pa, b::WEAPONSMITH).unwrap_or(pa.base);
             self.wanted = Some((b::BARRACKS, self.request(Goal::Near { btype: b::BARRACKS, at })));
             return;
         }
-        if self.forts(pa) == [0; 2]
+        if !plan
+            && self.forts(pa) == [0; 2]
             && let Some((btype, at)) = self.next_fort(g, player, pa)
         {
             self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
@@ -431,7 +455,8 @@ impl EcoAi {
         let next = next.map(|w| w.0);
         let ours = || {
             let room = self.next_clearing(g, player, pa).map(|at| (b::WOODCUTTER, at));
-            room.or_else(|| self.next_fort(g, player, pa))
+            // (whoever follows a plan makes room only for what has no place)
+            if plan { room.filter(|_| !self.no_place.is_empty()) } else { room.or_else(|| self.next_fort(g, player, pa)) }
         };
         if next.is_none()
             && let Some((btype, at)) = ours()
@@ -456,6 +481,17 @@ impl EcoAi {
         }
         let at = Self::beside(tribe, btype).into_iter().find_map(|t| Self::mean_pos(pa, t)).unwrap_or(pa.base);
         self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
+    }
+
+    /// What the next land is for when a building of this type has found no place.
+    fn land_for(pa: &PlayerAi, btype: u16) -> i32 {
+        match btype {
+            b::STONEMINE => 80,
+            b::COALMINE if pa.follows_a_plan() => 16,
+            b::IRONMINE if pa.follows_a_plan() => 32,
+            b::GOLDMINE if pa.follows_a_plan() => 48,
+            _ => -5,
+        }
     }
 
     /// When boards or stones are short, new land and the building it wants most get theirs

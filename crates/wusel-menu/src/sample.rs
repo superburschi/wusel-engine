@@ -212,12 +212,16 @@ impl Ai for Dummy {
         self.0.id != "gudrun"
     }
 
+    fn is_like_the_usual(&self) -> bool {
+        self.0.id.starts_with("plan-")
+    }
+
     fn begin(&self, _: ai::Seat, _: &Match, _: Option<&[u8]>) -> Box<dyn Brain> {
         Box::new(Asleep)
     }
 }
 
-/// Three more computer players for every game, once.
+/// Three more computer players for every game and two building orders of Settlers IV, once.
 pub fn computers() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -230,6 +234,11 @@ pub fn computers() {
         make("bertha", "Bertha", "A. Player", "Builds a lot and hardly ever attacks.", &steps, Vec::new(), vec![Cheat::Sight, Cheat::Goods], &GAMES);
         make("gudrun", "Gudrun the Quick", "Somebody Else", "Attacks early, with everything.", &steps, vec![(1, Cheat::Sight), (3, Cheat::Goods)], Vec::new(), &GAMES);
         make("walter", "Walter", "", "Only knows Settlers II.", &["normal"], Vec::new(), Vec::new(), &[GameId::S2]);
+        for (id, tribe) in [("plan-romans", None), ("plan-vikings-food", Some(1))] {
+            let usual = ai::get(ai::S4_OWN).expect("the usual one").about().clone();
+            let tribes = ai::tribes_of(&[GameId::S4]).into_iter().filter(|t| tribe.is_none_or(|n| t.number == n)).collect();
+            ai::register(Dummy(About { id: id.into(), name: id.into(), author: String::new(), tribes, original: false, ..usual }));
+        }
     });
 }
 

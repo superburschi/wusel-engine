@@ -9,7 +9,7 @@ use wusel_catalog::campaigns::Films;
 use wusel_input::{device::PadButton as B, key::Key};
 use wusel_match::{
     GameId,
-    ai::{Cheat, Computer, Temper},
+    ai::{self, Cheat, Computer, Temper},
     script::state::Setting as OfMode,
     setup::{Tribe, Wish},
 };
@@ -504,6 +504,40 @@ fn another_computer_player_and_its_tribes() {
     assert!(!d.ui.is_open("seat"));
     d.click("begin");
     assert!(started(&d).is_some());
+}
+
+/// How strong a computer player of Settlers IV is and what it builds are two choices: one stays when the other
+/// changes.
+#[test]
+fn a_building_order_beside_the_level() {
+    let mut d = desk(sample::room_world());
+    d.show("free");
+    let n = 2;
+    d.click(&format!("who:{n}"));
+    let now = |d: &Desk| d.menu.world.setup.as_ref().unwrap().place(n).unwrap().clone();
+    let level = |d: &mut Desk, l: u8| d.click(&format!("ai:{}@{l}", ai::S4_OWN));
+    let order = |d: &mut Desk, k: usize| {
+        d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: wusel_ui::node::id("seat"), id: "build".into(), index: 0, what: What::Choose(k) });
+        d.wait(0.1);
+    };
+    let is = |d: &Desk| now(d).computer.map(|c| (c.ai, c.level)).unwrap();
+    level(&mut d, 3);
+    assert_eq!(is(&d), (ai::S4_OWN.into(), 3));
+    let page = d.menu.shown();
+    let Some(Body::Pick(pick)) = page.part("build") else { panic!("nothing to choose") };
+    assert_eq!((pick.names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), pick.at), (["Original", "Modern", "Romans test", "Vikings test"].map(String::from).to_vec(), 1));
+    order(&mut d, 2);
+    assert_eq!(is(&d), ("plan-romans".into(), 3));
+    assert!(who(&d, usize::from(n)).contains("Romans test (hard"), "{}", who(&d, usize::from(n)));
+    level(&mut d, 1);
+    assert_eq!(is(&d), ("plan-romans".into(), 1));
+    // one that is for Vikings plays them
+    order(&mut d, 3);
+    assert_eq!((is(&d), now(&d).tribe.map(|t| t.number)), (("plan-vikings-food".into(), 1), Some(1)));
+    order(&mut d, 0);
+    assert_eq!(is(&d), (ai::S4_CLASSIC.into(), 1));
+    level(&mut d, 2);
+    assert_eq!(is(&d), (ai::S4_OWN.into(), 2));
 }
 
 /// A guest who does not have the host's computer player sees that it cheats.

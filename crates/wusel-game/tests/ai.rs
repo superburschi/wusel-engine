@@ -622,6 +622,34 @@ fn it_brews_and_makes_ammunition_when_told() {
     panic!("without {:?}", missing(&g));
 }
 
+/// Whoever follows a plan has nothing beside it but towers and houses for its people; and what it builds when the
+/// plan is done is its own choice again.
+#[test]
+fn it_builds_only_what_the_plan_says() {
+    use wusel_game::ai::steer::{Steer, dial};
+    let Some(mut g) = game(RUSH) else { return };
+    let kinds = |g: &Game| -> Vec<u16> {
+        let mut all: Vec<u16> = g.entities.iter().filter(|e| e.alive && e.owner == 1).filter_map(|e| if let Kind::Building(b) = &e.kind { Some(b.btype) } else { None }).collect();
+        all.sort_unstable();
+        all.dedup();
+        all.retain(|t| !matches!(t, 40..=42 | 46 | 47));
+        all
+    };
+    let before = kinds(&g);
+    let wants: Vec<(u16, u16)> = vec![(1, 4), (2, 2), (3, 2), (4, 2), (11, 1)];
+    let told = |plan: i32| Command::SteerAi { player: 1, level: 3, steer: Steer { vars: vec![(0, 0)], dials: vec![(dial::PLAN, plan)], wants: wants.clone() } };
+    g.step(&[(0, told(dial::ONLY_WANTS))]);
+    (0..25 * 60_000 / 71).for_each(|_| g.step(&[]));
+    let more: Vec<u16> = kinds(&g).into_iter().filter(|t| !before.contains(t) && wants.iter().all(|w| w.0 != *t)).collect();
+    assert!(more.is_empty(), "nobody asked for {more:?}");
+    let there = |g: &Game, t: u16| g.ai.players[0].census.built(t);
+    assert!(wants.iter().all(|w| there(&g, w.0) >= usize::from(w.1)), "{}", summary(&g, 1));
+    g.step(&[(0, told(dial::AS_USUAL))]);
+    (0..15 * 60_000 / 71).for_each(|_| g.step(&[]));
+    let more = kinds(&g).into_iter().filter(|t| !before.contains(t) && wants.iter().all(|w| w.0 != *t)).count();
+    assert!(more > 2, "it goes on by itself: {}", summary(&g, 1));
+}
+
 /// Little land and few places for towers, few goods to begin with: where the original's computer
 /// players soon stand still, sturdy ones go on. (The two maps where the difference is largest; two
 /// more with `WUSEL_DEEP=1`.)

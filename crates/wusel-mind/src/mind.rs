@@ -42,6 +42,24 @@ pub trait Hands {
     fn has_no_place(&self, _building: &'static Thing) -> bool {
         false
     }
+
+    /// So many of a building stand or are being built.
+    fn has_begun(&self, _building: &'static Thing, _count: u16) -> bool {
+        false
+    }
+}
+
+/// What it builds besides its plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Besides {
+    /// Whatever its hands think right.
+    #[default]
+    All,
+    /// Nothing, and in all but that its hands play as they do for themselves
+    /// ([`Recipe::only_plan`]).
+    Nothing,
+    /// The same, now that everything in the plan stands: they build as they do for themselves.
+    Done,
 }
 
 /// What a mind aims at all the time.
@@ -57,6 +75,7 @@ pub struct Aims {
     pub land: Option<u16>,
     /// It begins no attack by itself.
     pub peace: bool,
+    pub besides: Besides,
 }
 
 impl Aims {
@@ -120,6 +139,7 @@ struct Rule {
 struct Program {
     character: [i32; words::COUNT],
     stages: Vec<Stage>,
+    only_plan: bool,
     rules: Vec<Rule>,
 }
 
@@ -172,6 +192,7 @@ impl Program {
         Program {
             character,
             stages: recipe.plan.iter().enumerate().filter(|(_, s)| s.on).map(stage).collect(),
+            only_plan: recipe.only_plan,
             rules: recipe.rules.iter().enumerate().filter(|(_, r)| r.on).filter_map(rule).filter(|r| !r.then.is_empty()).collect(),
         }
     }
@@ -387,7 +408,7 @@ impl Mind {
             s.think(now, self, eyes, hands);
             s
         });
-        self.aims = self.aims_now(now, eyes);
+        self.aims = self.aims_now(now, eyes, hands);
         if let Some(s) = &script {
             s.add_to(&mut self.aims);
         }
@@ -417,14 +438,20 @@ impl Mind {
         let at = self.memory.stage;
         let Some(stage) = self.program.stages.get(at).filter(|_| at + 1 < self.program.stages.len()) else { return };
         let late = stage.minutes > 0 && now.saturating_sub(self.memory.stage_since) >= stage.minutes as u32 * 60;
+        // (whoever does nothing else goes on as soon as everything is begun: what comes first gets its
+        // material first all the same)
+        let begun = |g: &Goal| matches!(g, Goal::Building(b, n) if self.program.only_plan && hands.has_begun(b, *n));
         // (a stage that wants nothing lasts as long as it says)
-        let has = |g: &Goal, eyes: &mut dyn Eyes| match g {
+        if late || (stage.minutes == 0 || !stage.goals.is_empty()) && stage.goals.iter().all(|g| begun(g) || Mind::has(g, eyes, hands)) {
+            self.go_to(at + 1, now);
+        }
+    }
+
+    fn has(g: &Goal, eyes: &mut dyn Eyes, hands: &dyn Hands) -> bool {
+        match g {
             Goal::Building(b, n) => hands.has_no_place(b) || eyes.answer(Ask::Buildings, Some(b)).is_none_or(|c| c >= i64::from(*n)),
             Goal::Soldiers(n) => eyes.answer(Ask::Soldiers, None).is_some_and(|c| c >= i64::from(*n)),
             Goal::Land(n) => eyes.answer(Ask::Land, None).is_some_and(|c| c >= i64::from(*n)),
-        };
-        if late || (stage.minutes == 0 || !stage.goals.is_empty()) && stage.goals.iter().all(|g| has(g, eyes)) {
-            self.go_to(at + 1, now);
         }
     }
 
@@ -517,7 +544,7 @@ impl Mind {
         Ok(())
     }
 
-    fn aims_now(&mut self, now: u32, eyes: &mut dyn Eyes) -> Aims {
+    fn aims_now(&mut self, now: u32, eyes: &mut dyn Eyes, hands: &dyn Hands) -> Aims {
         let peace = self.temper == Temper::Peaceful || now < self.memory.peace_until;
         let mut aims = Aims { character: self.program.character, peace, ..Aims::default() };
         let stages = &self.program.stages[..(self.memory.stage + 1).min(self.program.stages.len())];
@@ -543,7 +570,18 @@ impl Mind {
         });
         let more = self.memory.more.iter().filter_map(|m| Some((words::BUILDINGS.get(usize::from(m.0))?, m.1)));
         let mut wants: Vec<(&'static Thing, u16)> = more.collect();
-        for goal in stages.iter().rev().flat_map(|s| &s.goals) {
+        if self.program.only_plan
+            && let Some((last, before)) = stages.split_last()
+        {
+            // one after the other: first what is still missing of the stages before
+            let building = |g: &Goal| if let Goal::Building(b, n) = g { Some((*b, *n)) } else { None };
+            let missing = before.iter().flat_map(|s| &s.goals).filter_map(building);
+            wants.extend(missing.filter(|(b, n)| eyes.answer(Ask::Buildings, Some(b)).is_some_and(|c| c < i64::from(*n))));
+            wants.extend(last.goals.iter().filter_map(building));
+            let done = stages.len() == self.program.stages.len() && last.goals.iter().all(|g| Mind::has(g, eyes, hands));
+            aims.besides = if done { Besides::Done } else { Besides::Nothing };
+        }
+        for goal in stages.iter().rev().flat_map(|s| &s.goals).filter(|_| !self.program.only_plan) {
             match goal {
                 Goal::Building(b, n) => match wants.iter_mut().find(|w| w.0 == *b) {
                     Some(w) => w.1 = w.1.max(*n),

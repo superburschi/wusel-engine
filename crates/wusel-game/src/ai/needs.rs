@@ -62,6 +62,8 @@ fn of_a_vein(btype: u16, ore: impl Iterator<Item = i32>) -> i32 {
 }
 /// With fewer than so many hundredths of that it is not worth the food.
 const FINDS_LITTLE: i32 = 25;
+/// And with fewer than so many it is given up.
+const ALMOST_NOTHING: i32 = 10;
 /// Cells around a mine where its people dig, and how far away the last of them is.
 const DUG: usize = 64;
 const REACHES: i32 = 4;
@@ -146,7 +148,7 @@ impl EcoAi {
         if little(MOUNTAIN_STONES) {
             all.extend([MOUNTAIN_STONES, ROCKS]);
         }
-        if Self::working(pa, b::BARRACKS) > 0 {
+        if Self::working(pa, b::BARRACKS) > 0 || pa.follows_a_plan() && Self::is_wanted(pa, b::GOLDMINE) {
             // (of the sulfur comes their ammunition)
             let powder = matches!(g.tribe_of(player), 2 | 4 | folk::ASIANS | folk::AMAZONS);
             all.extend([GOLD].into_iter().chain(powder.then_some(SULFUR)).filter(|c| little(*c)));
@@ -166,6 +168,10 @@ impl EcoAi {
         }
         let enough = self.target(g, pa, g.tribe_of(player), good::STONE).max(0) as u32;
         let left = self.in_ground(g, player, ROCKS) + pa.census.stock(good::STONE);
+        if pa.follows_a_plan() {
+            // (only when the rocks are used up)
+            return usize::from(left < enough);
+        }
         let few = usize::from(left < 2 * enough) + usize::from(left < enough);
         let short = pa.census.stock(good::STONE) < SCARCE;
         let digs = DIGS.iter().filter(|t| short && g.tick > **t).count();
@@ -408,11 +414,11 @@ impl EcoAi {
     }
 
     /// A mine where hardly anything is left eats as much as a good one: it goes when there is a
-    /// better one, or when there is nothing left at all.
+    /// better one, or when there is nothing left at all. (A gold mine only then: nothing is worth more.)
     pub(super) fn gives_up(g: &Game, pa: &PlayerAi, btype: u16, mine: Id) -> bool {
         let better = |id: Id| id != mine && g.entities.building(id).is_some_and(|m| m.site.is_none()) && Self::left_in(g, btype, id) >= 2 * FINDS_LITTLE;
         let left = Self::left_in(g, btype, mine);
-        pa.digs_like_people(g) && (left == 0 || left < FINDS_LITTLE && Self::mines(pa, btype).any(better))
+        pa.digs_like_people(g) && (left == 0 || left < ALMOST_NOTHING && btype != b::GOLDMINE && Self::mines(pa, btype).any(better))
     }
 
     /// What a mine at a place would dig up, and for how long: where the miners look

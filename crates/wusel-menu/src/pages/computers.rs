@@ -26,7 +26,29 @@ pub(crate) fn behind(line: &str) -> (&str, Option<u8>) {
     }
 }
 
+/// It is the usual one but for what it builds.
+pub(crate) fn is_a_plan(c: &Computer) -> bool {
+    ai::find(c).is_some_and(|a| a.is_like_the_usual())
+}
+
+/// Whose way of building one can choose besides the level: that of the original's, the usual one, and those that keep to
+/// a plan. Nobody, if there is no such plan for this place. `offered` as in `Setup::computers`.
+pub(crate) fn builds(offered: &[Computer]) -> Vec<Computer> {
+    if offered.first().is_none_or(|c| c.ai != ai::S4_OWN) || !offered.iter().any(is_a_plan) {
+        return Vec::new();
+    }
+    let mut all: Vec<Computer> = offered.iter().filter(|c| c.ai == ai::S4_CLASSIC || c.ai == ai::S4_OWN || is_a_plan(c)).cloned().collect();
+    all.sort_by_key(|c| c.ai != ai::S4_CLASSIC);
+    all.dedup_by(|a, b| a.ai == b.ai);
+    all
+}
+
 impl Menu {
+    pub(crate) fn build_names(&self, all: &[Computer]) -> Vec<String> {
+        let name = |c: &Computer| self.known(&format!("build-{}", c.ai), &[]).unwrap_or_else(|| ai::find(c).map_or_else(|| c.name.clone(), |a| self.ai_title(a.about())));
+        all.iter().map(name).collect()
+    }
+
     /// The list for a place, or for all of them: `offered` as in `Setup::computers`, the usual one
     /// first; `now` is the one that is there. Says which line that is, too.
     pub(crate) fn computer_lines(&self, name: &str, offered: &[Computer], now: Option<&Computer>) -> (Vec<Item>, Option<usize>) {

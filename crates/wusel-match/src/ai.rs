@@ -372,8 +372,9 @@ impl Computer {
     /// What it has more at the beginning by itself, besides [`Computer::head`]: not where Settlers IV
     /// is as in the original, and not in missions.
     pub fn own_head(&self) -> Option<Head> {
+        let is_usual = || self.ai == S4_OWN || self.recipe.is_empty() && get(&self.ai).is_some_and(|a| a.is_like_the_usual());
         match self.level {
-            _ if self.ai != S4_OWN => None,
+            _ if !is_usual() => None,
             0 | 1 => None,
             2 => Some(Head::MIDDLE),
             _ => Some(Head::HARD),
@@ -458,6 +459,12 @@ pub trait Ai: Send + Sync {
 
     /// Whether it keeps to a [`Temper`] other than its own.
     fn has_tempers(&self) -> bool {
+        false
+    }
+
+    /// It is the usual computer player of Settlers IV in everything but what it builds, and begins with
+    /// as much as that one: [`Computer::own_head`]. (Only for those that are part of the program.)
+    fn is_like_the_usual(&self) -> bool {
         false
     }
 

@@ -2,6 +2,7 @@
 
 //! What lies over a page: short lists, one place of a match, answers.
 
+use super::computers::{builds, is_a_plan};
 use super::named;
 use crate::{
     menu::{EXPERIMENTS, FOREIGN, Menu, PICTURES, Question, Then},
@@ -443,8 +444,13 @@ impl Menu {
         if own.is_some() && self.world.together() {
             main.push(self.small("watch", "place-watch", None));
         }
+        // (what the usual one builds is chosen below: here are its levels)
+        let builds = if host && own.is_none() && !s.campaign { builds(&s.computers(n)) } else { Vec::new() };
         if host && own.is_none() {
-            let (lines, there) = self.computer_lines("ai", &self.computers_here(s, n), p.computer.as_ref());
+            let mut offered = self.computers_here(s, n);
+            offered.retain(|c| c.ai == ai::S4_OWN || !builds.iter().any(|b| b.ai == c.ai));
+            let now = p.computer.as_ref().map(|c| if is_a_plan(c) { Computer::new(ai::S4_OWN, c.level) } else { c.clone() });
+            let (lines, there) = self.computer_lines("ai", &offered, now.as_ref());
             chosen = there.map(|c| main.len() + c);
             main.extend(lines);
             let here = s.seat_of(n);
@@ -472,6 +478,9 @@ impl Menu {
             page = page.with("main", Body::Items(Items { chosen, ..Items::new("seat-who", main) }));
         }
         if let Some(c) = &p.computer {
+            if let Some(at) = builds.iter().position(|b| b.ai == c.ai) {
+                page = page.with("build", Body::Pick(self.pick("build", "build", self.build_names(&builds), at)));
+            }
             if host && !s.campaign && ai::find(c).is_some_and(|a| a.has_tempers()) {
                 let at = Temper::ALL.iter().position(|t| *t == p.temper).unwrap_or_default();
                 page = page.with("temper", Body::Pick(self.pick("temper", "temper", self.temper_names(), at)));
@@ -500,7 +509,7 @@ impl Menu {
             }
             // (the usual one has a line for each of its levels)
             let levels = &about.levels;
-            if levels.len() > 1 && s.computers(n).first().is_none_or(|usual| usual.ai != c.ai) {
+            if levels.len() > 1 && !is_a_plan(c) && s.computers(n).first().is_none_or(|usual| usual.ai != c.ai) {
                 let names = levels.iter().map(|l| self.level_name(l)).collect();
                 page = page.with("level", Body::Pick(self.pick("level", "level", names, usize::from(c.level).saturating_sub(1))));
             }
@@ -575,6 +584,22 @@ impl Menu {
                 }
                 return false;
             }
+            (What::Choose(b), "build") => {
+                let all = builds(&s.computers(n));
+                if let (Some(old), Some(new)) = (s.place(n).and_then(|p| p.computer.clone()), all.get(*b)) {
+                    let mut new = Computer::like(&new.ai, &old);
+                    // what people allowed it stays allowed
+                    let before = ai::find(&old).map(|a| a.about().cheats_at(old.level)).unwrap_or_default();
+                    old.cheats.iter().filter(|c| !before.contains(c)).for_each(|c| _ = new.set_cheat(*c, true));
+                    // (one that plays a single tribe plays that one)
+                    let only = ai::find(&new).and_then(|a| if let [one] = a.about().tribes[..] { Some(one) } else { None });
+                    self.set_by_hand(n, Some(new));
+                    if let Some(tribe) = only {
+                        self.change(|s| _ = s.give_guise(n, Some(tribe), None));
+                    }
+                }
+                return false;
+            }
             (What::Choose(t), "temper") => {
                 let temper = Temper::ALL.get(*t).copied().unwrap_or_default();
                 self.change(|s| _ = s.set_temper(n, temper));
@@ -641,7 +666,9 @@ impl Menu {
                     let levels = s.computers(n).iter().filter(|c| c.ai == ai).count();
                     let old = s.place(n).and_then(|p| p.computer.as_ref()).map(|c| c.level).filter(|l| usize::from(*l) <= levels);
                     let level = level.or(old).unwrap_or(levels.div_ceil(2) as u8);
-                    let new = Computer::new(ai, level);
+                    // (another level of the usual one still builds by the plan that was chosen)
+                    let plan = s.place(n).and_then(|p| p.computer.as_ref()).filter(|c| ai == ai::S4_OWN && is_a_plan(c));
+                    let new = Computer::new(plan.map_or(ai, |c| c.ai.as_str()), level);
                     self.set_by_hand(n, Some(new));
                 } else if let Some(c) = name.strip_prefix("its-color:").and_then(|c| c.parse().ok()) {
                     self.set_color(n, c);

@@ -651,6 +651,8 @@ const SQUARES_PER_TICK: u32 = 4;
 const MINE_REACH: i32 = 10;
 const MINE_NEAR: i32 = 40;
 
+/// Tools of a kind for buildings that a plan wants and that have no place yet.
+const TOOLS_AHEAD: usize = 3;
 /// Sites for which it wants builders and diggers, two and one and a half for each.
 const MOST_MANNED: usize = 25;
 /// More of them only with so many carriers above those the town needs.
@@ -1270,6 +1272,10 @@ impl EcoAi {
             *exp = 0;
             *state = if ok || *state >= 4 { 1 } else { *state + 1 };
         }
+        // (a plan says what is built, not what is short)
+        if pa.follows_a_plan() {
+            return false;
+        }
         // the first time it looks at once, then every fifth time
         let looks = *act % 5 == 0;
         *act += 1;
@@ -1428,7 +1434,7 @@ impl EcoAi {
             *pending = None;
         }
         // (`stone_mines` says when that one wants a mine)
-        if code == 80 && pa.sturdy(g) {
+        if code == 80 && pa.sturdy(g) || pa.follows_a_plan() {
             return false;
         }
         let tribe = g.tribe_of(player);
@@ -1575,6 +1581,15 @@ impl EcoAi {
                 }
             }
         }
+        // (what a plan wants next has its tools when there is a place for it)
+        if pa.follows_a_plan() {
+            for &(t, n) in pa.steer.iter().flat_map(|s| &s.wants) {
+                let more = usize::from(n).saturating_sub(self.count_all(pa, t)).min(TOOLS_AHEAD) as u32;
+                if let Some(k) = prod(t).and_then(|p| tools.iter().position(|&x| x == p.tool)) {
+                    tool_need[k] = (tool_need[k] + more).min(TOOLS_AHEAD as u32 * 2);
+                }
+            }
+        }
         // (all tools are made in turn: as long as a mine waits for its pickaxe nobody else gets one
         // he can do without)
         let mine_waits = pa.sturdy(g) && tool_need[2] > census.stock(gd::PICKAXE);
@@ -1600,7 +1615,7 @@ impl EcoAi {
                     }
                 }
             }
-        } else if !self.requests.iter().any(|r| {
+        } else if !pa.follows_a_plan() && !self.requests.iter().any(|r| {
             matches!(
                 r.goal,
                 Goal::Near {
@@ -2442,7 +2457,8 @@ impl EcoAi {
                     near(b::FORESTER) + planned(u8::MAX) > 0
                 };
                 let heaps = pa.together(g) > 1 && pa.census.stock(good::LOG) >= MUCH_WOOD;
-                if !enough
+                if !pa.follows_a_plan()
+                    && !enough
                     && !heaps
                     && !self.looked_for(b::FORESTER)
                     && trees as i32 <= prod(b::WOODCUTTER).unwrap().min_wl
@@ -2512,7 +2528,7 @@ impl EcoAi {
                     .any(|x| x.btype == b::WATERWORKS && x.pos.dist(c.pos) <= 150)
                     || self.planned(b::WATERWORKS) > 0;
                 let near = if pa.sturdy(g) { self.enough_water(pa) } else { near };
-                if ww < Self::cap(pa, tribe, g.ai.eco_flags, b::WATERWORKS) && !near {
+                if ww < Self::cap(pa, tribe, g.ai.eco_flags, b::WATERWORKS) && !near && !pa.follows_a_plan() {
                     c.pending = Some(self.request(Goal::Near {
                         btype: b::WATERWORKS,
                         at: c.pos,
@@ -2530,14 +2546,16 @@ impl EcoAi {
                         .filter(|r| r >> 4 == kind)
                         .map(|r| (r & 15) as u32)
                         .sum();
-                    if sum < 3 || pa.sturdy(g) && Self::gives_up(g, pa, t, c.id) {
+                    // (gold as long as there is a single piece)
+                    let least = if t == b::GOLDMINE && pa.sturdy(g) { 1 } else { 3 };
+                    if sum < least || pa.sturdy(g) && Self::gives_up(g, pa, t, c.id) {
                         g.ai_cmd(player, Command::Demolish { id: c.id });
                         return true;
                     }
                 }
             }
             b::WEAPONSMITH => {
-                if self.count_all(pa, b::BARRACKS) == 0 {
+                if self.count_all(pa, b::BARRACKS) == 0 && !pa.follows_a_plan() {
                     c.pending = Some(self.request(Goal::Near {
                         btype: b::BARRACKS,
                         at: c.pos,
@@ -2559,7 +2577,7 @@ impl EcoAi {
                 }
             }
             b::VINEYARD | b::TEQUILA | b::MEAD | b::BREWERY | b::DISTILLERY => {
-                if self.count_all(pa, b::SMALLTEMPLE) == 0 {
+                if self.count_all(pa, b::SMALLTEMPLE) == 0 && !pa.follows_a_plan() {
                     c.pending = Some(self.request(Goal::Near {
                         btype: b::SMALLTEMPLE,
                         at: c.pos,
@@ -2568,7 +2586,7 @@ impl EcoAi {
             }
             b::SMALLTEMPLE => {
                 let drink_b = drink(tribe).1;
-                if Self::working(pa, drink_b) > 0 && self.count_all(pa, b::BIGTEMPLE) == 0 {
+                if Self::working(pa, drink_b) > 0 && self.count_all(pa, b::BIGTEMPLE) == 0 && !pa.follows_a_plan() {
                     c.pending = Some(self.request(Goal::Near {
                         btype: b::BIGTEMPLE,
                         at: c.pos,

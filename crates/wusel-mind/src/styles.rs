@@ -4,6 +4,7 @@
 //!
 //! How they do against each other is measured with `examples/tournament.rs`.
 
+use crate::play::Made;
 use crate::recipe::Recipe;
 use crate::words::{Text, say};
 use wusel_match::GameId;
@@ -124,6 +125,51 @@ const RAIDER: (Text, Text) = (
     ],
 );
 
+/// A building order of good players, to be tried out against the usual computer player of Settlers IV, which it is in
+/// everything else ([`Made::plan`]).
+struct Plan {
+    /// Never changes: savegames have it.
+    id: &'static str,
+    /// (The menu has both in its languages.)
+    name: &'static str,
+    about: &'static str,
+    /// Numbers of the tribes it is for; none: all.
+    tribes: &'static [u8],
+    json: &'static str,
+}
+
+static PLANS: [Plan; 3] = [
+    Plan {
+        id: "plan-romans",
+        name: "Romans test",
+        about: "Builds by a plan of good players: wood and stones in quantity first, then food, then mines and smelters, and the barracks last.",
+        tribes: &[],
+        json: include_str!("styles/plan-romans.json"),
+    },
+    Plan {
+        id: "plan-vikings-food",
+        name: "Vikings test",
+        about: "Builds by a plan of good players for Vikings: very much wood and stones, then food, then many mines, and the barracks last.",
+        tribes: &[1],
+        json: include_str!("styles/plan-vikings-food.json"),
+    },
+    Plan {
+        id: "plan-vikings-mana",
+        name: "Vikings mana test",
+        about: "Builds by a plan of good players for Vikings: very much wood and stones, then mead for the temples, whose priests make iron of stones, and the barracks last.",
+        tribes: &[1],
+        json: include_str!("styles/plan-vikings-mana.json"),
+    },
+];
+
+/// The building orders that are part of the program.
+pub fn plans() -> impl Iterator<Item = Made> {
+    PLANS.iter().filter_map(|p| {
+        let (recipe, _) = Recipe::read(p.json).ok()?;
+        Made::plan(Recipe { id: p.id.into(), name: p.name.into(), about: p.about.into(), author: "Wusel Engine".into(), ..recipe }, p.tribes)
+    })
+}
+
 impl Style {
     pub fn recipe(&self) -> Recipe {
         // (a test reads them all)
@@ -153,6 +199,24 @@ pub fn words(id: &str, language: &str) -> Option<(&'static str, &'static str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_plans_are_good_recipes() {
+        for p in &PLANS {
+            let (recipe, problems) = Recipe::read(p.json).unwrap_or_else(|e| panic!("{}: {e}", p.id));
+            assert_eq!(problems, [], "{}", p.id);
+            assert!(recipe.only_plan && recipe.plan.len() > 5 && recipe.rules.is_empty() && recipe.cheats.is_empty(), "{}", p.id);
+            assert!(!p.id.starts_with(crate::recipe::ID));
+        }
+        let all: Vec<Made> = plans().collect();
+        assert_eq!(all.len(), PLANS.len());
+        let usual = wusel_match::ai::get(wusel_match::ai::S4_OWN).unwrap();
+        for m in &all {
+            let (about, usual) = (wusel_match::ai::Ai::about(m), usual.about());
+            assert!((1..=3).all(|level| about.cheats_at(level) == usual.cheats_at(level)), "{}: it may as much as the usual one", about.id);
+        }
+        assert_eq!(all.iter().map(|m| wusel_match::ai::Ai::about(m).tribes.len()).collect::<Vec<_>>()[1..], [1, 1]);
+    }
 
     #[test]
     fn they_are_good_recipes() {

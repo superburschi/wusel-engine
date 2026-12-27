@@ -14,7 +14,7 @@ mod priests;
 #[cfg(test)]
 mod tests;
 
-use crate::mind::{Aims, Eyes, Hands, Object, Wish};
+use crate::mind::{Aims, Besides, Eyes, Hands, Object, Wish};
 use crate::script::Rival;
 use crate::words::{Act, Ask, GROUND, S4_DRINK, Thing, Trait, Whom, Why};
 use serde::{Deserialize, Serialize};
@@ -85,6 +85,8 @@ pub struct Body {
     player: u8,
     level: u8,
     sees_all: bool,
+    /// It only says what is built ([`crate::recipe::Recipe::only_plan`]).
+    only_plan: bool,
     memory: Memory,
     /// It wants to fight, so it has to know where the others are; and whether it was told to
     /// attack somebody.
@@ -143,6 +145,7 @@ impl Body {
             player,
             level,
             sees_all,
+            only_plan: false,
             memory: bincode::deserialize(memory).unwrap_or_default(),
             curious: false,
             told: false,
@@ -157,6 +160,10 @@ impl Body {
             sent: None,
             orders: Vec::new(),
         }
+    }
+
+    pub fn with_plan(self, only_plan: bool) -> Body {
+        Body { only_plan, ..self }
     }
 
     pub fn memory(&self) -> Vec<u8> {
@@ -177,7 +184,9 @@ impl Body {
 
     /// The order that sets the computer player of the rules to work.
     pub fn wake(&self) -> Order {
-        Command::SteerAi { player: self.player, level: self.level, steer: Steer::default() }.into()
+        // (before the first thought it shall not begin with a building of its own choice)
+        let dials = if self.only_plan { vec![(dial::PLAN, dial::ONLY_WANTS)] } else { Vec::new() };
+        Command::SteerAi { player: self.player, level: self.level, steer: Steer { dials, ..Steer::default() } }.into()
     }
 
     /// Is the computer player of the rules at work? The first order takes a moment.
@@ -505,8 +514,22 @@ impl Body {
         wants.splice(i..=i, [(building::GOLDMINE, 1), (building::SMELTGOLD, 1)]);
     }
 
+    /// It only gets a list of buildings, and does everything else as it always does.
+    fn plan(&self, g: &Game, aims: &Aims) -> Steer {
+        let tribe = g.tribe_of(self.player);
+        let mut wants: Vec<(u16, u16)> = aims.wants.iter().flat_map(|(thing, n)| types(g, thing, tribe).into_iter().map(|t| (t, *n))).collect();
+        self.want_gold(g, &mut wants);
+        let plan = if aims.besides == Besides::Done { dial::AS_USUAL } else { dial::ONLY_WANTS };
+        // (how quick it is to go to war the rules know already, but not what a rule of the plan says)
+        let vars = if aims.peace { vec![(var::ATTACK_MODE as u8, 0)] } else { Vec::new() };
+        Steer { vars, dials: vec![(dial::PLAN, plan)], wants }
+    }
+
     /// Character, wishes and the like as numbers for the computer player of the rules.
     fn steer(&self, g: &Game, aims: &Aims) -> Steer {
+        if aims.besides != Besides::All {
+            return self.plan(g, aims);
+        }
         let level = usize::from(self.level.clamp(1, 3)) - 1;
         // (a map's script may have set them, and the Dark Tribe has its own)
         let own = self.own(g).filter(|p| p.vars.len() == var::COUNT);
@@ -614,7 +637,7 @@ impl Hands for S4Hands<'_> {
         }
         if self.game.tribe_of(body.player) != DARK_TRIBE {
             body.bless(self.game, aims.of(Trait::Magic));
-            if body.level > 1 {
+            if body.level > 1 && !body.only_plan {
                 body.machines(self.game, aims);
             }
         }
@@ -628,5 +651,11 @@ impl Hands for S4Hands<'_> {
         let body = self.body.borrow();
         let types = types(self.game, building, self.game.tribe_of(body.player));
         body.own(self.game).is_some_and(|p| p.without_place().any(|t| types.contains(&t)))
+    }
+
+    fn has_begun(&self, building: &'static Thing, count: u16) -> bool {
+        let body = self.body.borrow();
+        let types = types(self.game, building, self.game.tribe_of(body.player));
+        body.own(self.game).is_some_and(|p| types.iter().all(|t| p.census.count(*t) >= usize::from(count)))
     }
 }

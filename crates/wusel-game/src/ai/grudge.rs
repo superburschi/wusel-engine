@@ -35,7 +35,7 @@ impl Game {
         }
         let Some(p) = usize::from(player).checked_sub(1).and_then(|i| self.ai.players.get_mut(i)) else { return };
         // (whoever is steered fights when that one says so)
-        if p.level == 0 || p.classic || p.steer.is_some() {
+        if p.level == 0 || p.classic || p.is_led() {
             return;
         }
         let at = p.wrongs.binary_search_by_key(&by, |w| w.0).unwrap_or_else(|at| {
@@ -73,7 +73,7 @@ impl PlayerAi {
         let level = usize::from(self.level.clamp(1, 3)) - 1;
         let (usual, ours) = (VARS[var::ATTACK_DELAY].3[level], WAITS[level]);
         let minutes = match said {
-            _ if !self.sturdy(g) || self.steer.is_some() || g.script.setup.campaign => said,
+            _ if !self.sturdy(g) || self.is_led() || g.script.setup.campaign => said,
             _ if said == usual => ours,
             _ if said == usual * EAGER / 100 => ours * EAGER / 100,
             _ => said,

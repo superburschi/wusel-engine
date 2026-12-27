@@ -22,6 +22,8 @@ pub struct Made {
     recipe: Recipe,
     /// Empty: part of the program.
     text: String,
+    /// It has what the usual one of Settlers IV has: [`Ai::is_like_the_usual`].
+    like_usual: bool,
 }
 
 impl Made {
@@ -34,6 +36,16 @@ impl Made {
     /// One of the engine's own styles.
     pub fn built_in(recipe: Recipe) -> Option<Made> {
         Made::with(recipe, String::new())
+    }
+
+    /// One of the engine's own building orders: the usual computer player of Settlers IV in everything but
+    /// what it builds, so that a match between the two says what the order is worth.
+    pub fn plan(recipe: Recipe, tribes: &[u8]) -> Option<Made> {
+        let mut made = Made::built_in(recipe)?;
+        let usual = wusel_match::ai::get(wusel_match::ai::S4_OWN)?.about().clone();
+        made.about = About { tribes: made.about.tribes.into_iter().filter(|t| tribes.is_empty() || tribes.contains(&t.number)).collect(), cheats: usual.cheats, choices: usual.choices, ..made.about };
+        made.like_usual = true;
+        Some(made)
     }
 
     fn with(recipe: Recipe, text: String) -> Option<Made> {
@@ -52,7 +64,7 @@ impl Made {
             cheats: cheats.into_iter().filter(possible).map(|c| (1, c)).collect(),
             original: false,
         };
-        (!about.tribes.is_empty()).then_some(Made { about, recipe, text })
+        (!about.tribes.is_empty()).then_some(Made { about, recipe, text, like_usual: false })
     }
 
     pub fn its_recipe(&self) -> &Recipe {
@@ -75,6 +87,10 @@ impl Ai for Made {
 
     fn has_tempers(&self) -> bool {
         true
+    }
+
+    fn is_like_the_usual(&self) -> bool {
+        self.like_usual
     }
 
     fn begin(&self, seat: Seat, m: &Match, memory: Option<&[u8]>) -> Box<dyn Brain> {
@@ -121,6 +137,9 @@ pub fn install() {
             wusel_match::ai::register(made);
         }
     }
+    for made in crate::styles::plans() {
+        wusel_match::ai::register(made);
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -161,7 +180,7 @@ impl Player {
             body = &memory.body;
         }
         let body = match m.game_of(seat.player) {
-            GameId::S4 => Body::S4(RefCell::new(s4::Body::new(seat.player, seat.level, seat.sees_all, body))),
+            GameId::S4 => Body::S4(RefCell::new(s4::Body::new(seat.player, seat.level, seat.sees_all, body).with_plan(recipe.only_plan))),
             GameId::S2 => Body::S2(Box::new(RefCell::new(s2::Body::new(seat, m, body)))),
             _ => Body::None,
         };

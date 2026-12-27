@@ -50,7 +50,7 @@ impl PlayerAi {
     /// How big its economy shall become, in percent of [`BIG`]. 0: it has what was asked for, and
     /// that is all.
     pub(super) fn grows_to(&self, g: &Game) -> usize {
-        if !self.sturdy(g) {
+        if !self.sturdy(g) || self.follows_a_plan() {
             return 0;
         }
         (self.skill().economy * self.dial(dial::GROWTH).unwrap_or(100) / 100).max(0) as usize

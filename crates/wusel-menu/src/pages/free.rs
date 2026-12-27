@@ -960,7 +960,7 @@ impl Menu {
 
     /// The one of the original game has no name of its own.
     pub(crate) fn ai_title(&self, a: &ai::About) -> String {
-        if a.original { self.t("ai-original") } else { a.name.clone() }
+        if a.original { self.t("ai-original") } else { self.known(&format!("ai-{}-name", a.id), &[]).unwrap_or_else(|| a.name.clone()) }
     }
 
     /// "Anna (hard, cheats)": whoever cheats is marked, also where only the

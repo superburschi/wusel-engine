@@ -140,6 +140,11 @@ fn level_of(who: &str, usual: u8) -> (&str, u8) {
 
 /// `None`: the computer player of the rules.
 fn made(name: &str, number: u32) -> Option<Made> {
+    // (its level's folk and goods at the beginning belong to a building order that is known by its name)
+    if let Some(plan) = styles::plans().find(|p| p.about().id == name) {
+        play::install();
+        return Some(plan);
+    }
     let all = styles::of(wusel_match::GameId::S4);
     let one = match name {
         "own" => return None,

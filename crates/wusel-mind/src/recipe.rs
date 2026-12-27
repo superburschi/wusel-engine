@@ -65,6 +65,10 @@ pub struct Recipe {
     /// 0 to 100 for each trait.
     pub character: BTreeMap<String, i64>,
     pub plan: Vec<Stage>,
+    /// In Settlers IV: it builds what the plan says and nothing beside it until the last stage stands,
+    /// and plays like the computer player of the game itself in everything else, whatever its character.
+    #[serde(skip_serializing_if = "is_false")]
+    pub only_plan: bool,
     pub rules: Vec<Rule>,
     /// By [`Cheat::name`]: `true`, or amount and seconds of a gift.
     pub cheats: BTreeMap<String, Value>,
@@ -81,6 +85,9 @@ fn yes() -> bool {
 }
 fn is_true(b: &bool) -> bool {
     *b
+}
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 fn is_zero(n: &i64) -> bool {
     *n == 0
