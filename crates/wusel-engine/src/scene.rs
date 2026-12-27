@@ -831,7 +831,7 @@ pub struct Scene {
     /// The row of cells that each of its sprites belongs to, `u32::MAX`: above everything.
     rows: Vec<u32>,
     /// What stays where it is, as it is drawn from far away; the last picture was one of those.
-    far: Option<Box<crate::far::Far>>,
+    pub(crate) far: Option<Box<crate::far::Far>>,
     from_afar: bool,
     /// The ground of the view as well ([`crate::far_ground`]).
     ground_from_afar: bool,
