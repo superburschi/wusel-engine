@@ -409,6 +409,8 @@ pub struct Ui {
     hint_seat: usize,
     /// Keys or a controller are in use here (see `has_buttons`).
     buttons: bool,
+    /// The buttons shown are those of a controller.
+    pad: bool,
     now: f64,
     painted_at: f64,
     out: List,
@@ -510,6 +512,7 @@ impl Ui {
             last: 0,
             hint_seat: 0,
             buttons: false,
+            pad: false,
             now: 0.0,
             painted_at: 0.0,
             out: List::default(),
@@ -3067,6 +3070,7 @@ impl Ui {
         }
         let mouse = || self.mouse_hints.then(|| HintSet::of_mouse(input, who)).flatten();
         let set = HintSet::of(input, who).or_else(mouse);
+        self.pad = matches!(input.hints(who), Hints::Pad(_));
         self.show_hints(who, set);
         if input.devices.pads().next().is_some() {
             self.has_buttons();
@@ -3076,6 +3080,11 @@ impl Ui {
     /// This person goes from one thing to the next by stick, cross or keys, and does not point.
     pub fn steps(&self, seat: usize) -> bool {
         self.seats[seat].steps
+    }
+
+    /// The buttons shown are those of a controller: the names of keys are of no use now.
+    pub fn shows_pad(&self) -> bool {
+        self.pad
     }
 
     /// Button pictures for this person; `None`: none.

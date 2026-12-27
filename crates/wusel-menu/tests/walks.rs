@@ -5991,6 +5991,23 @@ fn every_side_of_the_help_leads_to_a_report() {
     }
 }
 
+/// The key for a report stands on its button for whoever has keys, and not for whoever has a controller.
+#[test]
+fn a_controller_is_told_no_key() {
+    let key = |d: &Desk| d.menu.shown().item(id("report")).unwrap().note.to_string();
+    let mut d = asked_for_help(HD);
+    d.key(Key::ArrowDown);
+    d.wait(0.3);
+    assert!(key(&d).contains("F2"), "{:?}", d.texts());
+    assert!(d.reads(&key(&d)), "{:?}", d.texts());
+    d.push(1, B::Down);
+    d.wait(0.3);
+    assert_eq!(key(&d), "");
+    d.key(Key::ArrowDown);
+    d.wait(0.3);
+    assert!(key(&d).contains("F2"), "{:?}", d.texts());
+}
+
 /// What did not work can be copied, and a report has it in it.
 #[test]
 fn what_did_not_work_goes_into_a_report() {

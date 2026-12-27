@@ -57,6 +57,8 @@ pub struct Menu {
     pictures: RefCell<HashMap<Pic, Picture>>,
     /// Of these nothing can be made.
     lacking: HashSet<Pic>,
+    /// Whoever is here has a controller in the hand ([`Ui::shows_pad`]).
+    pub(crate) with_pad: bool,
     /// Long lists, until something other than the focus changes.
     pub(crate) lists: RefCell<HashMap<&'static str, Items>>,
     /// Grows with every new language: what was written in another one is out of date.
@@ -259,6 +261,7 @@ impl Menu {
             names: RefCell::default(),
             pictures: RefCell::default(),
             lacking: HashSet::new(),
+            with_pad: false,
             lists: RefCell::default(),
             said: 1,
             shelf: RefCell::default(),
@@ -550,6 +553,7 @@ impl Menu {
             return;
         }
         self.choose_bases();
+        self.with_pad = ui.shows_pad();
         ui.set_colors(self.colors());
         ui.set_comma(words::has_comma(self.world.language));
         ui.set(kind, self.build(kind));
@@ -950,6 +954,10 @@ impl Menu {
     /// What somebody did. Give it everything `Ui::run` returns.
     pub fn event(&mut self, ui: &mut Ui, e: &Event) {
         self.touch(&e.what);
+        // (a key is named there only for whoever has keys)
+        if self.with_pad != ui.shows_pad() && self.page() == "help" {
+            self.show(ui);
+        }
         if let What::Seat(s) = e.what {
             self.seated(e.seat, Seated::from(s));
             return self.refresh(ui);

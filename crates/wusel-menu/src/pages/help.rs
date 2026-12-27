@@ -511,7 +511,8 @@ impl Menu {
             }
         }
         // the way to the makers, on every side of the page
-        let key = if self.world.can.phone { String::new() } else { self.t("help-report-key") };
+        // (a controller has a button for it, which is shown beside it)
+        let key = if self.world.can.phone || self.with_pad { String::new() } else { self.t("help-report-key") };
         let report = Item { note: key.into(), ..self.main("report", "help-report", Some(Sign::Flag)) };
         p = p.with("report", Body::Items(Items::new("help-report", vec![report])));
         if !act.is_empty() {

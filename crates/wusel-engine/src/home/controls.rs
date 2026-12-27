@@ -290,10 +290,12 @@ fn name(info: &ActionInfo, titles: &Titles) -> String {
     if let Some((_, house)) = info.id.split_once("s3_place_") {
         return titles.get(&format!("S3_{house}")).unwrap_or(&info.label).clone();
     }
+    // (the originals had a manual, an encyclopedia or a page about the keys there; here it is one help in all of them)
+    if alike::of(&info.id).is_some_and(|f| f.id == "match.help") {
+        return tr!("keys-help");
+    }
     let key = info.text_key();
-    // (not every game has a name of its own for its help)
-    let help = || alike::of(&info.id).is_some_and(|f| f.id == "match.help");
-    if tr::has(&key) { tr::text(&key) } else if help() { tr!("keys-help") } else { info.label.clone() }
+    if tr::has(&key) { tr::text(&key) } else { info.label.clone() }
 }
 
 /// A key as it is called in the player's language.
@@ -625,6 +627,15 @@ mod tests {
             }
         }
         assert!(found > 0);
+    }
+
+    /// One help in all games has one name.
+    #[test]
+    fn the_help_has_one_name() {
+        let help = |c: &&Control| c.id.split_once(':').and_then(|(_, id)| alike::of(id)).is_some_and(|f| f.id == "match.help");
+        let k = keys();
+        let names: Vec<String> = list(&k).iter().filter(help).map(|c| c.name.clone()).collect();
+        assert!(names.len() >= 4 && names.iter().all(|n| *n == tr!("keys-help")), "{names:?}");
     }
 
     #[test]
