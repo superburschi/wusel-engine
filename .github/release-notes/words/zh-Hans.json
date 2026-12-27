@@ -866,5 +866,6 @@
  "Whoever plays alone and switches cheats on gets the strip of the debug view as well, folded, without `--debug`.": "单人游戏中开启作弊的人，无需 `--debug` 也会看到收起的调试视图窄条。",
  "In a match with others only whoever has started the program with `--debug` can look at other players with the debug view. Switching cheats on is no longer enough.": "与他人对局时，只有用 `--debug` 启动程序的人才能用调试视图查看其他玩家。仅开启作弊已不再足够。",
  "Behind the menu of one game there is always a match of that game alone, with its own peoples, pictures and ground, whatever peoples and looks are chosen for matches.": "每个游戏的菜单背后始终只显示该游戏自己的对局，使用它自己的民族、画面和地面，无论为对局选择了哪些民族和外观。",
- "From a match back to the menu there is one short fade instead of a wait, and the match behind the menu is at once the one that was there before.": "从对局返回菜单时只有一次短暂的淡入淡出，不再需要等待，菜单背后立刻就是之前的那场对局。"
+ "From a match back to the menu there is one short fade instead of a wait, and the match behind the menu is at once the one that was there before.": "从对局返回菜单时只有一次短暂的淡入淡出，不再需要等待，菜单背后立刻就是之前的那场对局。",
+ "A click on the rim of a tab, or of one of several choices beside each other, chooses that one and no longer the next one after the current one": "点击标签页或并排选项的边缘时，会选中该项，而不再是当前项的下一项"
 }
