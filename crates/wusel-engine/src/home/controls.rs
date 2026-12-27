@@ -12,11 +12,11 @@ use std::sync::{Arc, Mutex};
 use wusel_input::action::{Action, ActionInfo, Actions, Context};
 use wusel_input::alike::{self, Layout};
 use wusel_input::bindings::{Bindings, Clash, Heard, Listener, Slot, overlaps};
-use wusel_input::chord::Chord;
+use wusel_input::chord::{Chord, Input};
 use wusel_input::controls::{Controls, Whose};
 use wusel_input::defaults::{Game, PadStyle, Profile};
 use wusel_input::icon;
-use wusel_input::key::Labels;
+use wusel_input::key::{Labels, Mods};
 use wusel_input::kind::PadKind;
 use wusel_input::seat::MAX_SEATS;
 use wusel_match::{GameId, files};
@@ -45,6 +45,12 @@ pub fn read() -> Controls {
 /// The keys of all pages outside a match.
 pub(super) fn of_pages(changes: &Controls) -> Bindings {
     changes.bindings(Profile::new(Game::S4), &Actions::new())
+}
+
+/// What this key does in a match of this game, as heavy as this chord or heavier.
+pub(super) fn is_for_match(game: GameId, inputs: &[Input], held: Mods, chord: Chord) -> bool {
+    let sets = Set::of_games(&read(), options::keys(), &[game]);
+    sets.iter().any(|s| s.is_for_match(inputs, held, chord))
 }
 
 /// Keys that count at the same time.
@@ -182,6 +188,10 @@ impl Set {
         Some(text)
     }
 
+    fn is_for_match(&self, inputs: &[Input], held: Mods, chord: Chord) -> bool {
+        self.bindings.find(Context::Match, inputs, held, &[]).iter().any(|(_, _, c)| c.weight() >= chord.weight())
+    }
+
     /// The game in short, the same in every language.
     fn game(&self) -> &'static str {
         match self.tag {
@@ -280,6 +290,10 @@ fn name(info: &ActionInfo, titles: &Titles) -> String {
     if let Some((_, house)) = info.id.split_once("s3_place_") {
         return titles.get(&format!("S3_{house}")).unwrap_or(&info.label).clone();
     }
+    // (the originals had a manual, an encyclopedia or a page about the keys there; here it is one help in all of them)
+    if alike::of(&info.id).is_some_and(|f| f.id == "match.help") {
+        return tr!("keys-help");
+    }
     let key = info.text_key();
     if tr::has(&key) { tr::text(&key) } else { info.label.clone() }
 }
@@ -301,15 +315,16 @@ fn written(c: &Chord, labels: &Labels, pad: PadKind) -> String {
 
 /// Texts of options with the names of keys in them.
 pub(super) fn speaks_of_keys(key: &str) -> bool {
-    const OPTIONS: [&str; 8] = [
+    const OPTIONS: [&str; 9] = [
         "opt-fullscreen-key-",
         "opt-look-switch-",
-        "opt-match-settings-",
         "opt-chains-button-",
         "opt-match-statistics-",
         "opt-help-button-",
         "opt-report-button-",
         "opt-building-places-",
+        "opt-take-back-",
+        "page-help-report-key",
     ];
     OPTIONS.iter().any(|k| key.starts_with(k))
 }
@@ -343,19 +358,23 @@ pub fn help_of_s2() -> Option<Arc<str>> {
 }
 
 fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
-    // (while the option is off, the key it would have)
+    // (while the option is off, the key it would have; with a game: only the key there)
     [
-        ("full", "global.fullscreen", "F11"),
-        ("settings", "match.settings", "Shift+F12"),
-        ("chains", "match.chains", "Shift+F1"),
-        ("standing", "match.standing", "Shift+F8"),
-        ("help", "match.help", "F1"),
-        ("report", "global.report", "Ctrl+F11"),
-        ("places", "match.building_sites", "Space"),
+        ("full", "global.fullscreen", "F11", ""),
+        ("chains", "match.chains", "Shift+F1", ""),
+        ("standing", "match.standing", "End", ""),
+        ("help", "match.help", "F1", ""),
+        ("report", "global.report", "F2", ""),
+        ("places", "match.building_sites", "Space", ""),
+        ("statistics", "match.statistics", "F8", "s3"),
+        ("look", "match.switch_look", "F7", ""),
+        ("undo", "match.s4_take_back", "Ctrl+'z'", "s4"),
+        ("redo", "match.s4_give_again", "Ctrl+'y'", "s4"),
+        ("rebuild", "match.s4_build_again", "Ctrl+Delete", "s4"),
     ]
-    .map(|(name, id, usual)| {
+    .map(|(name, id, usual, only)| {
         let mut keys: Vec<(String, Vec<&str>)> = Vec::new();
-        for s in games {
+        for s in games.iter().filter(|s| only.is_empty() || s.tag == only) {
             let Some(key) = s.label(id) else { continue };
             match keys.iter_mut().find(|k| k.0 == key) {
                 Some(k) => k.1.push(s.game()),
@@ -365,7 +384,10 @@ fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
         // (the key of the most games comes first)
         keys.sort_by_key(|k| std::cmp::Reverse(k.1.len()));
         let mut keys = keys.into_iter();
-        let first = keys.next().map_or_else(|| usual.into(), |k| k.0);
+        let first = keys.next().map_or_else(
+            || Chord::parse(usual).map_or_else(|| usual.into(), |c| written(&c, &Labels::default(), PadKind::default())),
+            |k| k.0,
+        );
         let others: Vec<String> = keys.map(|(key, games)| format!("{}: {key}", games.join(", "))).collect();
         (name, if others.is_empty() { first } else { format!("{first} ({})", others.join("; ")) })
     })
@@ -607,6 +629,15 @@ mod tests {
         assert!(found > 0);
     }
 
+    /// One help in all games has one name.
+    #[test]
+    fn the_help_has_one_name() {
+        let help = |c: &&Control| c.id.split_once(':').and_then(|(_, id)| alike::of(id)).is_some_and(|f| f.id == "match.help");
+        let k = keys();
+        let names: Vec<String> = list(&k).iter().filter(help).map(|c| c.name.clone()).collect();
+        assert!(names.len() >= 4 && names.iter().all(|n| *n == tr!("keys-help")), "{names:?}");
+    }
+
     #[test]
     fn a_new_key_counts_in_the_match_too() {
         let mut k = keys();
@@ -777,10 +808,149 @@ mod tests {
         assert!(help("", SAME).unwrap().lines().any(|l| l.ends_with(": M")));
     }
 
+    /// F2 tells of a mistake in a match, unless the game or the player has it for something else.
+    #[test]
+    fn a_report_leaves_the_match_its_key() {
+        let f2 = |changes: &str, layout, tag: &str| {
+            let k = keys_with(changes, layout);
+            let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
+            s.is_for_match(&[Input::Key(wusel_input::key::Key::F2)], Mods::NONE, chord("F2"))
+        };
+        for tag in ["s2", "s3", "s4", "wl"] {
+            assert!(!f2("", SAME, tag), "{tag}");
+            assert!(f2(&format!("{tag}.keys.match.pause = F2"), SAME, tag), "{tag}");
+            assert_eq!(f2("", Layout::default(), tag), ["s2", "s3"].contains(&tag), "{tag}");
+        }
+        assert!(!f2("s4.keys.match.pause = F2", SAME, "s3"));
+    }
+
+    /// No minute passes and no match gets faster because Shift was held: that is another key, even
+    /// where it does nothing. Characters that need Shift still work.
+    #[test]
+    fn shift_does_not_change_the_time() {
+        use wusel_input::key::Key;
+        let k = keys_with("", SAME);
+        for tag in ["s2", "s3", "s4", "wl"] {
+            let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
+            let does = |input, mods| s.bindings.find(Context::Match, &[input], mods, &[]).into_iter().map(|f| f.0).collect::<Vec<_>>();
+            for key in [Key::F9, Key::F12, Key::NumpadAdd, Key::NumpadSubtract] {
+                let input = Input::Key(key);
+                assert_eq!((does(input, Mods::NONE).len(), does(input, Mods::SHIFT)), (1, vec![]), "{tag} {key:?}");
+            }
+            assert_eq!(does(Input::Char('+'), Mods::SHIFT), [Action::Faster], "{tag}");
+        }
+        // a player's own key with Shift is one
+        let k = keys_with("s3.keys.match.s3_skip_minute = Shift+F12", SAME);
+        let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
+        assert_eq!(s3.bindings.find(Context::Match, &[Input::Key(Key::F12)], Mods::SHIFT, &[]).len(), 1);
+    }
+
+    /// The player's own keys go before those that came later, without a clash.
+    #[test]
+    fn own_keys_stay_when_new_ones_come() {
+        for (changes, tag) in [("s3.keys.match.pause = F2", "s3"), ("s3.keys.match.pause = Shift+F6", "s3"), ("all.keys.match.pause = Shift+F5", "s3"), ("s4.keys.match.pause = F2", "s4"), ("all.keys.match.pause = F2", "s2")] {
+            let k = keys_with(changes, SAME);
+            let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
+            let own = Controls::parse(changes).text();
+            assert!(own.trim_end().ends_with(&format!("pause = {}", Chord::list_text(&s.bindings.chords(Context::Match, Action::Pause)[..1]))), "{own}");
+            assert_eq!(s.bindings.conflicts(&Labels::default()), [], "{changes}");
+            let mut stored = Controls::parse(changes);
+            stored.store(&s.bindings, &s.actions, Whose::Game);
+            assert_eq!(stored.text(), own);
+        }
+        // III's panels, without anybody's changes
+        let k = keys_with("", SAME);
+        let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
+        let panels = ["small", "medium", "large"].map(|n| s3.label(&format!("match.s3_panel_{n}")).unwrap());
+        assert_eq!(panels, ["Shift + F5", "Shift + F6", "Shift + F7"]);
+        // and somebody's own stays
+        let k = keys_with("s3.keys.match.s3_panel_large = Ctrl+F3", SAME);
+        let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
+        assert_eq!(s3.label("match.s3_panel_large").as_deref(), Some("Ctrl + F3"));
+    }
+
+    /// Some keys are read before the match and stand in no table: those of the debug view and of
+    /// the cheats, and F11 on the pages. Nothing else begins with one of them, in any game.
+    #[test]
+    fn fixed_keys_do_nothing_else() {
+        use crate::scene::hand::Mods as Held;
+        use winit::keyboard::{KeyCode as K, ModifiersState as State};
+        use wusel_input::key::Key;
+        // The original of II shows the whole map with F7 while its cheats are on, and its History
+        // Edition switches the graphics with it.
+        const KNOWN: [(&str, &str, &str); 1] = [("s2", "match.switch_look", "F7")];
+        const CODES: [K; 40] = [
+            K::F1, K::F2, K::F3, K::F4, K::F5, K::F6, K::F7, K::F8, K::F9, K::F10, K::F11, K::F12,
+            K::Digit0, K::Digit1, K::Digit2, K::Digit3, K::Digit4, K::Digit5, K::Digit6, K::Digit7, K::Digit8, K::Digit9,
+            K::Numpad0, K::Numpad1, K::Numpad2, K::Numpad3, K::Numpad4, K::Numpad5, K::Numpad6, K::Numpad7, K::Numpad8, K::Numpad9,
+            K::NumpadDecimal, K::NumpadComma, K::NumpadAdd, K::NumpadSubtract, K::NumpadMultiply, K::NumpadEnter, K::Space, K::Tab,
+        ];
+        let labels = Labels::default();
+        let (mut fixed, mut known) = (0, BTreeSet::new());
+        for (same, wasd, more, alone) in (0..16).map(|n| (n & 1 > 0, n & 2 > 0, n & 4 > 0, n & 8 > 0)) {
+            let layout = Layout { same, wasd };
+            let none = Controls::default;
+            let has = |i: &ActionInfo| i.context == Context::Match;
+            let s2 = wusel_play_s2::keys::Keys::new(layout, none());
+            let s3 = wusel_play_s3::keys::Keys::new(layout, none());
+            let wl = wusel_play_wl::keys::Keys::new(layout, none());
+            // (with the keys of every option)
+            let rules = crate::keys::Rules {
+                more, same, wasd, strategy: true, speed: more, fullscreen: true, look: true, chains: true,
+                standing: true, settings: true, debug: true, houses: true, back: true,
+            };
+            let s4 = crate::keys::Keys::new(rules, &none());
+            let sets = [
+                Set::pages(&none()),
+                Set::new("s2", "", s2.actions.clone(), s2.bindings(PadStyle::Strategy, more, alone), has),
+                Set::new("s3", "", s3.actions.clone(), s3.bindings(PadStyle::Strategy, more, alone), has),
+                Set::new("s4", "", s4.actions.clone(), s4.bindings.clone(), has),
+                Set::new("wl", "", wl.actions.clone(), wl.bindings(PadStyle::Strategy, more, alone), has),
+            ];
+            for (code, held) in CODES.into_iter().flat_map(|c| (0..8).map(move |n| (c, n))) {
+                let (shift, ctrl, alt) = (held & 1 > 0, held & 2 > 0, held & 4 > 0);
+                let mods = [(shift, Mods::SHIFT), (ctrl, Mods::CTRL), (alt, Mods::ALT)].into_iter().filter(|m| m.0).fold(Mods::NONE, |all, m| all.with(m.1));
+                let mut state = State::empty();
+                state.set(State::SHIFT, shift);
+                state.set(State::CONTROL, ctrl);
+                state.set(State::ALT, alt);
+                let key = Key::from_name(&format!("{code:?}")).unwrap();
+                let this = Chord { mods, ..Chord::new(Input::Key(key)) };
+                for s in &sets {
+                    let taken = crate::debug_view::takes(code, state)
+                        || s.tag == "s2" && wusel_play_s2::cheats::takes(key, mods)
+                        || s.tag == "s4" && crate::cheats::takes(code, Held::new(shift, ctrl, alt))
+                        || s.tag == "all" && this == chord("F11");
+                    if !taken {
+                        continue;
+                    }
+                    fixed += 1;
+                    for i in &s.lines {
+                        if i.id == "global.fullscreen" || !s.bindings.chords(i.context, i.action).iter().any(|c| overlaps(c, &this, &labels)) {
+                            continue;
+                        }
+                        let found = KNOWN.iter().find(|k| (k.0, k.1) == (s.tag, i.id.as_str()) && chord(k.2) == this);
+                        assert!(found.is_some(), "{}: {} has {this}, which is taken before ({layout:?}, more: {more}, alone: {alone})", s.tag, i.id);
+                        known.insert(found);
+                    }
+                }
+            }
+        }
+        assert!(fixed > 0);
+        assert_eq!(known.len(), KNOWN.len(), "no longer true: {known:?}");
+        // what this is about: all three of the debug view's
+        for held in [State::CONTROL, State::SHIFT, State::CONTROL | State::SHIFT] {
+            assert!(crate::debug_view::takes(crate::debug_view::KEY, held));
+        }
+        assert!(!crate::debug_view::takes(crate::debug_view::KEY, State::empty()));
+    }
+
     #[test]
     fn texts_say_a_key_once() {
         let of = |layout| labels_of(&Set::of_games(&Controls::default(), layout, &GAMES)).into_iter().map(|l| l.1).collect::<Vec<_>>();
-        assert_eq!(of(SAME), ["F11", "Shift + F12", "Shift + F1", "Shift + F8", "F1", "Ctrl + F11", "Space"]);
+        assert_eq!(of(SAME), [
+            "F11", "Shift + F1", "End", "F1", "F2", "Space", "F8", "F7", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
+        ]);
         // (that of Widelands has another key for it)
         assert!(of(Layout::default())[0].starts_with("F11 ("), "{:?}", of(Layout::default()));
     }

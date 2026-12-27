@@ -254,7 +254,7 @@ impl Lua {
         Ok(v)
     }
 
-    /// Evaluate an expression list; the last call expands to all its results.
+    /// Evaluate the list of `return` or of an assignment; the last call expands to all its results.
     fn eval_multi(&mut self, host: &mut dyn Host, fr: &mut Frame, es: &[Expr]) -> R<Vec<Value>> {
         let mut out = Vec::with_capacity(es.len());
         for (i, e) in es.iter().enumerate() {
@@ -278,7 +278,10 @@ impl Lua {
         } else {
             (self.eval(host, fr, &c.func)?, Vec::new())
         };
-        args.extend(self.eval_multi(host, fr, &c.args)?);
+        // (as an argument a call gives one value, also the last one; that came with a later Lua)
+        for e in &c.args {
+            args.push(self.eval(host, fr, e)?);
+        }
         self.set_line(fr, c.line);
         if !f.is_function() {
             let what = match &c.func {

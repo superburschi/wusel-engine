@@ -8,6 +8,10 @@ name: Programs
 # that need them skip themselves here. It holds the programs with a list: crate
 # folder|name|program|kind. Run them with the checkout at the place it has here
 # (/home/runner/work/wusel-engine/wusel-engine), tests find their files by it.
+#
+# If the quick check finds that a working branch does not compile, its programs are not built to the
+# end and nothing is tested. Whoever wants what can be built all the same writes a line `KEEP=1` into
+# the message of the branch's last commit.
 on:
   push:
     branches: ['wip/**']
@@ -20,6 +24,8 @@ on:
 
 permissions:
   contents: read
+  # (how is the job `check`?)
+  actions: read
 
 concurrency:
   # (of a working branch only the newest counts; what a release waits for is not cut short)
@@ -64,6 +70,11 @@ jobs:
       - run: |
           set -o pipefail
           { [ ! -x .github/scripts/test-files.sh ] || .github/scripts/test-files.sh || true; cargo check $OURS --all-targets --keep-going; } 2>&1 | tee check.txt
+      # (`build` looks for this step by its name: it is good if there are mistakes in the code, and not
+      # if something else went wrong)
+      - name: It does not compile
+        if: failure()
+        run: "grep '^error: could not compile' check.txt"
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: check, path: check.txt, retention-days: 2 }
@@ -71,6 +82,8 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     continue-on-error: ${{ startsWith(github.ref, 'refs/heads/wip/') }}
+    outputs:
+      stopped: ${{ steps.build.outputs.stopped }}
     steps:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev
       - uses: actions/checkout@v7
@@ -78,10 +91,36 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         # (the key does not know the flags above: another name when they change)
         with: { key: old-system-2, cache-on-failure: true, save-if: "${{ github.ref == 'refs/heads/main' }}" }
-      - run: |
-          cargo build --release $OURS $CHECKED --lib --bins --tests --examples --keep-going --message-format json-render-diagnostics |
+      - name: Stop when the check finds that it does not compile
+        if: startsWith(github.ref, 'refs/heads/wip/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          if grep -qx 'KEEP=1' <<< "$MESSAGE"; then echo "KEEP=1: what can be built is built"; exit 0; fi
+          # (goes on beside the next steps, until the check is over)
+          (
+            while :; do
+              case $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq '.jobs[] | select(.name == "check") |
+                if any(.steps[]?; .name == "It does not compile" and .conclusion == "success") then "stop"
+                elif .status == "completed" then "over" else "wait" end') in
+              stop) break ;; over) exit ;; esac
+              sleep 20
+            done
+            touch "$RUNNER_TEMP/stopped"
+            until kill "$(cat "$RUNNER_TEMP/cargo")"; do sleep 1; done
+          ) > /dev/null 2>&1 &
+      - id: build
+        run: |
+          (echo $BASHPID > "$RUNNER_TEMP/cargo"
+            exec cargo build --release $OURS $CHECKED --lib --bins --tests --examples --keep-going --message-format json-render-diagnostics) |
             python3 .github/scripts/programs.py programs || touch not-all
           [ "${PIPESTATUS[0]}" = 0 ] || touch not-all
+          if [ -e "$RUNNER_TEMP/stopped" ]; then
+            echo stopped=yes >> "$GITHUB_OUTPUT"
+            echo "::error title=Stopped after $SECONDS s::It does not compile, the job check says where. (KEEP=1 in the commit's message: what can be built is built.)"
+            exit 1
+          fi
           echo "built after $SECONDS s"
           # each program for itself: whoever fetches them takes only those that changed
           mkdir -p pack/z pack/small; mv programs/list pack/list
@@ -99,7 +138,7 @@ jobs:
   # Those that need a game say so and end at once.
   tests:
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.build.outputs.stopped != 'yes' }}
     runs-on: ubuntu-24.04
     continue-on-error: ${{ startsWith(github.ref, 'refs/heads/wip/') }}
     steps:

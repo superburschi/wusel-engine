@@ -73,6 +73,8 @@ pub struct Settings {
     pub crash_reports: bool,
     /// Tell of the Warpzone build where one opens or joins a match, until it is refused.
     pub offer_warpzone: bool,
+    /// Matches over the internet through the platform's service, if it has one.
+    pub online_service: bool,
     /// What the copy in use of a game lacks is read from another one (`wusel_match::lends`).
     pub join_copies: bool,
     /// The active options preset (`options::Preset::id`).
@@ -88,6 +90,8 @@ pub struct Settings {
     pub last_seen_version: Option<String>,
     /// The first-launch screen (updates, what's new, crash reports) was shown.
     pub first_launch_done: bool,
+    /// Whoever had a build from before there was only one has been told so, or never had one.
+    pub told_one: bool,
     /// The built-in preset of all campaigns: 0 Vanilla (exactly the
     /// original), 1 Classic, 2 Modern.
     pub campaign_preset: u8,
@@ -100,6 +104,8 @@ pub struct Settings {
     /// How much is to be seen of the bar with messages and chat of Settlers IV, as the player left
     /// it: a place in `BAR`.
     pub message_bar: u8,
+    /// What stands below the side panel of Settlers IV if it has fewer pages (ui/below.rs).
+    pub panel_below: String,
     /// The original game (`s4`) whose menu was chosen last, for those who want the original ones.
     pub original: Option<String>,
     /// Its menu also has the campaigns, maps and tribes of the other games.
@@ -145,6 +151,7 @@ impl Default for Settings {
             fullscreen: None,
             crash_reports: true,
             offer_warpzone: true,
+            online_service: true,
             join_copies: true,
             preset: crate::options::DEFAULT.into(),
             controller: true,
@@ -153,11 +160,13 @@ impl Default for Settings {
             show_changelog: true,
             last_seen_version: None,
             first_launch_done: false,
+            told_one: false,
             campaign_preset: crate::options::RECOMMENDED as u8,
             last_map: None,
             last_tribe: None,
             map_marks: None,
             message_bar: 0,
+            panel_below: String::new(),
             original: None,
             guests: false,
             experimental: false,
@@ -326,6 +335,7 @@ impl Settings {
                 "fullscreen" => s.fullscreen = flag.or(s.fullscreen),
                 "crash_reports" => s.crash_reports = flag.unwrap_or(s.crash_reports),
                 "offer_warpzone" => s.offer_warpzone = flag.unwrap_or(s.offer_warpzone),
+                "online_service" => s.online_service = flag.unwrap_or(s.online_service),
                 "join_copies" => s.join_copies = flag.unwrap_or(s.join_copies),
                 "preset" => {
                     let id: String = v.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(40).collect();
@@ -339,12 +349,14 @@ impl Settings {
                 "show_changelog" => s.show_changelog = flag.unwrap_or(s.show_changelog),
                 "last_seen_version" => s.last_seen_version = clean_version(v),
                 "first_launch_done" => s.first_launch_done = flag.unwrap_or(s.first_launch_done),
+                "told_one" => s.told_one = flag.unwrap_or(s.told_one),
                 "campaign_preset" => s.campaign_preset = num.map_or(s.campaign_preset, |n| n.clamp(0, 2) as u8),
                 "last_map" => s.last_map = (!v.is_empty()).then(|| home::read(Path::new(v))),
                 "menu_size" => s.menu_size = SIZES.iter().position(|w| *w == v).map_or(s.menu_size, |n| n as u8),
                 "last_tribe" => s.last_tribe = (!v.is_empty()).then(|| v.into()),
                 "map_marks" => s.map_marks = v.parse().ok().filter(|m| *m < 16),
                 "message_bar" => s.message_bar = BAR.iter().position(|w| *w == v).unwrap_or(0) as u8,
+                "panel_below" => s.panel_below = v.into(),
                 "original" => s.original = (!v.is_empty()).then(|| v.into()),
                 "guests" => s.guests = flag.unwrap_or(s.guests),
                 "experimental" => s.experimental = flag.unwrap_or(s.experimental),
@@ -361,6 +373,17 @@ impl Settings {
                     }
                 }
             }
+        }
+        s.one_ground();
+    }
+
+    /// The HD ground had kinds of its own once ([`wusel_options::text::former_ground`]); whoever had chosen
+    /// one saw it with every preset.
+    fn one_ground(&mut self) {
+        let Some((on, kind)) = self.own.get("hd_ground").and_then(|word| wusel_options::text::former_ground(word)) else { return };
+        self.own.insert("hd_ground".into(), u8::from(on).to_string());
+        for place in ["ground_set", "vanilla_ground_set"] {
+            self.own.extend(kind.map(|word| (place.into(), word.into())));
         }
     }
 
@@ -406,6 +429,7 @@ impl Settings {
         }
         kv("crash_reports", (self.crash_reports as u8).to_string());
         kv("offer_warpzone", (self.offer_warpzone as u8).to_string());
+        kv("online_service", (self.online_service as u8).to_string());
         kv("join_copies", (self.join_copies as u8).to_string());
         kv("preset", self.preset.clone());
         kv("controller", (self.controller as u8).to_string());
@@ -418,6 +442,9 @@ impl Settings {
             kv("last_seen_version", v.clone());
         }
         kv("first_launch_done", (self.first_launch_done as u8).to_string());
+        if self.told_one {
+            kv("told_one", "1".into());
+        }
         kv("campaign_preset", self.campaign_preset.to_string());
         // (a line break in a name would be a line of its own here)
         // what lies beside the program moves with it
@@ -433,6 +460,9 @@ impl Settings {
         }
         if let Some(v) = BAR.get(usize::from(self.message_bar)).filter(|_| self.message_bar > 0) {
             kv("message_bar", (*v).to_string());
+        }
+        if !self.panel_below.is_empty() {
+            kv("panel_below", self.panel_below.clone());
         }
         if let Some(v) = &self.original {
             kv("original", v.clone());
@@ -584,7 +614,18 @@ pub fn first_launch_done() -> bool {
 }
 
 pub fn set_first_launch_done() {
-    update(|s| s.first_launch_done = true);
+    // (there is only one program from their first day on)
+    update(|s| (s.first_launch_done, s.told_one) = (true, true));
+}
+
+/// Somebody has played here with a build from before there was only one, and nobody has told them.
+pub fn knows_two() -> bool {
+    let s = get();
+    s.first_launch_done && !s.told_one
+}
+
+pub fn set_told_one() {
+    update(|s| s.told_one = true);
 }
 
 /// A version string as stored: `0.2.44`, `1.0.0-rc.1`.
@@ -800,6 +841,7 @@ crash_reports = 0
             fullscreen: Some(true),
             crash_reports: false,
             offer_warpzone: false,
+            online_service: false,
             join_copies: false,
             preset: "my-game".into(),
             controller: false,
@@ -808,11 +850,13 @@ crash_reports = 0
             show_changelog: false,
             last_seen_version: Some("0.2.44".into()),
             first_launch_done: true,
+            told_one: true,
             campaign_preset: 0,
             last_map: Some("/maps/two words = one.swd".into()),
             last_tribe: Some("s4-1".into()),
             map_marks: Some(2),
             message_bar: 2,
+            panel_below: "21,view,-numbers".into(),
             original: Some("s3".into()),
             guests: true,
             experimental: true,
@@ -837,6 +881,13 @@ crash_reports = 0
         let d = Settings::parse("garbage\nlanguage = 99\nautosave_minutes=x\n");
         assert_eq!(d.language, 18);
         assert_eq!(d.autosave_minutes, 10);
+        // (the ground of Settlers IV was chosen in two places)
+        let ground = |text: &str| ["hd_ground", "ground_set", "vanilla_ground_set"].map(|key| Settings::parse(text).own.get(key).cloned().unwrap_or_default());
+        assert_eq!(ground("own_hd_ground = snow\n"), ["1", "snow", "snow"]);
+        assert_eq!(ground("own_hd_ground = lava\n"), ["1", "new-world", "new-world"]);
+        assert_eq!(ground("own_hd_ground = off\n"), ["0", "", ""]);
+        assert_eq!(ground("own_ground_set = first\nown_hd_ground = map\n"), ["1", "first", ""]);
+        assert_eq!(ground("own_ground_set = first\nown_hd_ground = 0\n"), ["0", "first", ""], "as it is written now");
         // the size of the menus is a word, and an unknown one changes nothing
         assert_eq!(["small", "huge", "large"].map(|w| Settings::parse(&format!("menu_size = {w}\n")).menu_size), [0, 1, 2]);
     }

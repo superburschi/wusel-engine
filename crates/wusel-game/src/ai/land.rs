@@ -37,11 +37,63 @@ const SPARE_IRON: u32 = 8;
 /// Geologists are out for a while and at home three times as long.
 const OUT: u32 = 3 * 840;
 
+/// So large may a gap be that a clever computer player's pioneers close by the way.
+const GAP: usize = 12;
+
+impl Game {
+    /// The pioneers of this player keep their land in one piece: those of a clever computer player.
+    /// (People send theirs where they like, and the original's computer players know no better.)
+    pub(crate) fn neat_pioneers(&self, player: u8) -> bool {
+        let ai = self.ai.players.get(usize::from(player).wrapping_sub(1));
+        ai.is_some_and(|a| a.level > 0 && a.sturdy(self))
+    }
+
+    /// A field that lies along the player's land, not only at a corner of it.
+    pub(crate) fn joins_land(&self, player: u8, c: Pos) -> bool {
+        DIRS.iter().filter(|d| self.world.owner_at(c.offset(d.0, d.1)) == player).count() >= 2
+    }
+
+    /// Nobody's fields beside this one that the player's land has closed in, such as those below
+    /// trees and stones, which nobody can work on.
+    pub(crate) fn gaps_beside(&self, player: u8, c: Pos) -> Vec<Pos> {
+        let w = &self.world;
+        let mut all: Vec<Pos> = Vec::new();
+        let around = |c: Pos| DIRS.iter().map(move |d| c.offset(d.0, d.1)).filter(|n| w.inside(*n) && !crate::world::ground::is_water(w.ground[w.idx(*n)]));
+        for first in around(c).filter(|n| w.owner_at(*n) == 0) {
+            if all.contains(&first) {
+                continue;
+            }
+            let (mut gap, mut k, mut closed) = (vec![first], 0, true);
+            while closed && k < gap.len() {
+                for n in around(gap[k]) {
+                    match w.owner_at(n) {
+                        0 if gap.contains(&n) => {}
+                        0 => gap.push(n),
+                        o => closed &= o == player,
+                    }
+                }
+                k += 1;
+                closed &= gap.len() <= GAP;
+            }
+            if closed {
+                all.append(&mut gap);
+            }
+        }
+        all
+    }
+}
+
+/// So many small towers stay in any case, and with an enemy's tower nearer than so many times what
+/// one of them reaches all that hold land.
+const FEW_TOWERS: usize = 1;
+const FAR: i32 = 3;
+
 impl EcoAi {
     /// One small tower at a time that holds nothing anybody could take: what lies around it is held
     /// by other manned ones as well, or so far inside that no tower beyond the border reaches it.
     /// The soldier, the ground and half of the stones and boards are of more use elsewhere, and the
-    /// land stays. Where an enemy has land or soldiers near by every tower stays.
+    /// land stays: so whoever knows that keeps only one. Where an enemy has land, towers or soldiers near
+    /// by every one stays.
     pub(super) fn tear_down(&self, g: &mut Desk, player: u8, pa: &PlayerAi) {
         let reach = g.numbers().territory_reach(b::SMALLTOWER);
         let manned = g.mil.towers.iter().filter(|(_, t)| t.occupied);
@@ -65,8 +117,12 @@ impl EcoAi {
         let foreign = |c: Pos| g.enemies(player, g.world.owner_at(c));
         let quiet = |at: Pos| !around(at, (reach * 3 / 2).min(SPIRAL_MAX_RING)).any(foreign) && super::mil::MilAi::influence(&super::mil::MilAi::units(g), at, 2 * reach, |o| g.enemies(player, o)) == 0;
         let small = |id: Id| g.entities.building(id).is_some_and(|x| x.btype == b::SMALLTOWER);
+        // (2: also those that hold land, which stays, down to one, as long as no enemy has a tower far around)
+        let many = pa.skill().tears_down > 1 && towers.iter().filter(|t| small(t.0)).count() > FEW_TOWERS;
+        let hostile = |e: &Entity| g.enemies(player, e.owner);
+        let far = |at: Pos| g.mil.towers.keys().filter_map(|&id| g.entities.get(id)).filter(|e| e.alive && hostile(e)).all(|e| e.pos.dist(at) > FAR * reach);
         let old = towers.iter().filter(|t| small(t.0) && t.1.dist(pa.base) > HOME);
-        let Some(id) = old.filter(|t| spare(t.0, t.1)).find(|t| quiet(t.1)).map(|t| t.0) else { return };
+        let Some(id) = old.filter(|t| spare(t.0, t.1) || many && far(t.1)).find(|t| quiet(t.1)).map(|t| t.0) else { return };
         g.ai_cmd(player, Command::Demolish { id });
     }
 
@@ -133,7 +189,7 @@ impl EcoAi {
             let near = |q: (i32, i32)| taken.iter().any(|t| apart(sq_of(*t), q) <= APART);
             // a free field at the border in the square, or else beside it: next to the others of the
             // group, but not on theirs
-            let own = |c: Pos| DIRS.iter().any(|d| g.world.owner_at(c.offset(d.0, d.1)) == player);
+            let own = |c: Pos| g.joins_land(player, c);
             let free = |c: &Pos| g.world.inside(*c) && g.world.owner_at(*c) == 0 && !g.world.blocked(*c) && own(*c) && g.tiling().sector(&g.world, *c) == sector;
             let cell = |q: (i32, i32)| {
                 let first = taken.iter().find(|t| apart(sq_of(**t), q) <= 1).copied();

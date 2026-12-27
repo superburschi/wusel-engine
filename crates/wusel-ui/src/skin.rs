@@ -135,6 +135,17 @@ pub trait Skin {
     /// to 1: told before each [`Skin::alive`]. A look can hang a picture there for as long.
     fn behind(&self, _seen: f32) {}
 
+    /// It shows in a way of its own how far the program is with what this page waits for, such as
+    /// people who build. Otherwise the menu puts a bar there.
+    fn builds(&self, _page: &Page) -> bool {
+        false
+    }
+
+    /// Every page has the same frame, with a place for whatever is in its middle.
+    fn frames(&self) -> bool {
+        false
+    }
+
     /// Its own drawing for something on a page, such as a game (`folder:s1`).
     /// `there`: not something that is still missing.
     fn emblem(&self, _of: Id, _there: bool) -> Option<Pic> {
@@ -352,7 +363,8 @@ pub fn heading(page: &Page, right: Vec<Node>) -> Node {
     }
     let mut names = vec![title(&page.title)];
     if !page.note.is_empty() {
-        names.push(note(&page.note));
+        // (in the largest letters a sentence takes two lines)
+        names.push(note(&page.note).lines(2).roomy().wide());
     }
     kids.push(column(names).gap(0.0).wide());
     let left = row(kids).gap(20.0).wide();
@@ -518,42 +530,91 @@ pub fn item_cards(l: &Items, room: &Room) -> Node {
     named(n, l)
 }
 
+/// The names over the columns of a list, and the list below them. Those rows end with [`cells`]; `rim`: so
+/// much further to the right than usual.
+pub fn headed(l: &Items, wide: f32, rim: f32, list: Node) -> Node {
+    let columns = l.columns(wide);
+    if columns.is_empty() {
+        return list;
+    }
+    let named = |h: &Head| note(&h.name).tone(if h.sorts { Tone::Ink } else { Tone::Note });
+    let first = press(l.titles[0].id, row(vec![named(&l.titles[0])])).wide();
+    let others = columns.iter().map(|h| press(h.id, row(vec![named(h).right().wide()])).width(Len::Units(h.wide)));
+    let mut over = row([first].into_iter().chain(others).collect()).gap(GAP);
+    over.heads = Some(l.sorted && letters(l.items.iter().map(|i| &*i.name)).len() > 1);
+    over.pad.right = -rim;
+    column(vec![over, list.tall()]).gap(4.0).fill()
+}
+
+/// Between the columns of a list.
+const GAP: f32 = 16.0;
+
+/// What stands in the columns of a list, at the end of a row; `None`: there are none.
+pub fn cells(i: &Item, columns: &[Head]) -> Option<Node> {
+    let one = |(h, s): (&Head, &Rc<str>)| note(s).right().width(Len::Units(h.wide));
+    let all: Vec<Node> = columns.iter().zip(i.cells.iter()).map(one).collect();
+    let wide = columns.iter().map(|h| h.wide).sum::<f32>() + GAP * columns.len().saturating_sub(1) as f32;
+    (!all.is_empty()).then(|| row(all).gap(GAP).width(Len::Units(wide)))
+}
+
+/// The picture of an item in a row: of a map nothing is missing, and it has all the height.
+pub fn thumb(i: &Item, p: Pic, w: f32, h: f32) -> Node {
+    if i.map { picture(p, w, h + 8.0).fitted(Fit::Land) } else { picture(p, w, h) }
+}
+
+/// Rows with such pictures have so much less above and below them.
+pub fn trimmed(i: &Item, mut n: Node) -> Node {
+    if i.map && i.pic.is_some() {
+        (n.pad.top, n.pad.bottom) = (n.pad.top - 4.0, n.pad.bottom - 4.0);
+    }
+    n
+}
+
 /// An item as one line, for long lists.
 pub fn item_line(i: &Item, chosen: bool) -> Node {
+    columned(i, chosen, &[])
+}
+
+fn columned(i: &Item, chosen: bool, columns: &[Head]) -> Node {
     let mut kids = Vec::new();
     if !i.badge.is_empty() {
         kids.push(label(&i.badge).tone(Tone::Accent).width(Len::Units(44.0)));
     }
     if let Some(p) = i.pic {
-        kids.push(picture(p, 78.0, 48.0).spare());
+        kids.push(thumb(i, p, 78.0, 48.0).spare());
     }
-    kids.push(label(&i.name).wide());
-    if !i.note.is_empty() {
-        kids.push(note(&i.note).right().spare());
-    }
-    if i.locked {
-        kids.push(sign(Sign::Lock, 32.0));
+    let name = label(&i.name).wide();
+    kids.push(if columns.is_empty() { name } else { name.brief() });
+    let lock = i.locked.then(|| sign(Sign::Lock, 32.0));
+    if let Some(n) = cells(i, columns) {
+        // (no sign pushes the columns aside)
+        kids.extend(lock.into_iter().chain([n]));
+    } else {
+        kids.extend((!i.note.is_empty()).then(|| note(&i.note).right().spare()));
+        kids.extend(lock);
     }
     let mut n = press(i.id, row(kids)).plate(Plate::Row).chosen(chosen);
     (n.hold, n.off) = (i.hold, i.locked);
-    n.help(&i.help)
+    trimmed(i, n).help(&i.help)
 }
 
-pub fn item_lines(l: &Items) -> Node {
-    let (items, chosen) = (l.items.clone(), l.chosen);
-    let mut n = rows(l.id, items.len(), 64.0, move |i| item_line(&items[i], chosen == Some(i))).gap(6.0);
+/// A list about so `wide`.
+pub fn item_lines(l: &Items, wide: f32) -> Node {
+    let (items, chosen, columns) = (l.items.clone(), l.chosen, l.columns(wide).to_vec());
+    let mut n = rows(l.id, items.len(), 64.0, move |i| columned(&items[i], chosen == Some(i), &columns)).gap(6.0);
     if l.sorted
         && let Kind::Rows(r) = &mut n.kind
     {
         r.letters = letters(l.items.iter().map(|i| &*i.name));
     }
-    named(n, l)
+    headed(l, wide, 0.0, named(n, l))
 }
 
 fn named(mut n: Node, l: &Items) -> Node {
     if let Kind::Rows(r) = &mut n.kind {
         r.ids = l.items.iter().map(|i| i.id).collect();
         r.chosen = l.chosen;
+        r.steady |= !l.titles.is_empty();
     }
     n
 }
@@ -644,6 +705,38 @@ pub fn noted(mut n: Node, e: &Entry) -> Node {
     n
 }
 
+/// The lines about a match in a place so many units wide: whatever is chosen, all arrows stand below each other.
+/// (Elsewhere a long list is not made wider by its longest word.)
+pub fn even_entries(all: &[Entry], w: f32) -> Vec<Node> {
+    // (in a narrow place every name needs its room)
+    if w < 760.0 {
+        return all.iter().map(entry).collect();
+    }
+    let long = |e: &Entry| match &e.value {
+        Value::Choice { names, .. } => names.iter().map(|n| n.trim_end().chars().count()).max().unwrap_or(0),
+        _ => 0,
+    };
+    // (about: a letter takes 13 units, and there are two arrows and a sign)
+    let needs = |letters: usize| letters as f32 * 13.0 + 150.0;
+    let wide = needs(all.iter().map(long).max().unwrap_or(0)).clamp(400.0, (w * 0.6).max(400.0));
+    let even = |e: &Entry| {
+        let n = entry(e);
+        // (a long name that is chosen gets what it needs, rather than being cut)
+        let fits = e.value.chosen().is_some_and(|c| needs(c.trim_end().chars().count()) <= wide);
+        if let (Value::Choice { .. }, true) = (&e.value, fits) { with_choices(n, wide, wide) } else { n }
+    };
+    all.iter().map(even).collect()
+}
+
+/// All choices in there at least and at most as wide as this, so that their arrows stand below each other.
+pub fn with_choices(mut n: Node, least: f32, most: f32) -> Node {
+    if matches!(n.kind, Kind::Choice { .. }) {
+        (n.least_w, n.most_w) = (least, most);
+    }
+    n.kids = n.kids.into_iter().map(|k| with_choices(k, least, most)).collect();
+    n
+}
+
 /// A line without that, for looks that add something to it.
 pub fn entry_alone(e: &Entry) -> Node {
     if let Value::Head = e.value {
@@ -673,6 +766,49 @@ pub fn entry_alone(e: &Entry) -> Node {
         Node { holds: true, ..turning(kids) }
     };
     n.plate(Plate::Row).gap(20.0).off(e.off).help(&e.help)
+}
+
+/// What a match is about where there is little room: each line a button that says what is chosen, below its name
+/// in small letters, and opens the list. Two stand beside each other if their words have room in half of `width`
+/// (0: never).
+/// What cannot be chosen from a list stays a line.
+pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
+    struct Tile<'a>(Id, &'a str, &'a str, &'a str, bool);
+    let node = |t: &Tile| {
+        let Tile(id, name, value, help, off) = *t;
+        let says = if value.is_empty() { vec![label(name).lines(2)] } else { vec![note(name).lines(1), label(value).lines(2).roomy()] };
+        press(id, row(vec![column(says).gap(0.0).wide()])).plate(Plate::Row).off(off).help(help).width(Len::Fill(1.0))
+    };
+    let (mut small, mut lines) = (Vec::new(), Vec::new());
+    for p in parts {
+        match &p.body {
+            Body::Pick(k) => small.push(Tile(k.id, &k.name, k.names.get(k.at).map_or("", |n| n.trim_end()), &k.help, false)),
+            Body::Options(all) => {
+                for e in all.iter() {
+                    // (all of them open a list, so none has a sign for that, nor room for it)
+                    match (&e.value, e.value.chosen().map(|c| c.trim_end())) {
+                        (Value::Press(says), _) => small.push(Tile(e.id, &e.name, says, &e.help, e.off)),
+                        (_, Some(value)) => small.push(Tile(e.id, &e.name, value, &e.help, e.off)),
+                        _ => lines.push(entry(e)),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // (about: a letter takes 12 units, those of the name 11)
+    let words = |t: &Tile| (t.2.chars().count() as f32 * 12.0).max(t.1.chars().count() as f32 * if t.2.is_empty() { 12.0 } else { 11.0 });
+    let fits = |t: &Tile| words(t) + 44.0 <= (width - 12.0) / 2.0;
+    let mut out = Vec::new();
+    while !small.is_empty() {
+        let first = small.remove(0);
+        // (a long one between two short ones comes after them: a half that stays empty costs a line)
+        let second = small.iter().position(|t| fits(&first) && fits(t)).map(|n| small.remove(n));
+        // (and where the letters of a look are too wide for that, below each other after all)
+        out.push(grid(0.0, 2, [first].iter().chain(&second).map(node).collect()).gap(12.0));
+    }
+    out.extend(lines);
+    out
 }
 
 /// From this width on a list of options has room for what each of them does.

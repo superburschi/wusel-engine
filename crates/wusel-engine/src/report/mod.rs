@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! "Report a problem or an idea": somebody tells the makers of the program something, and what helps
+//! "Report a bug": somebody tells the makers of the program something, and what helps
 //! to understand it goes along if they like: a picture, the match, the last notes of the program, the
 //! machine, the settings. The page is `wusel_menu`'s; here is everything behind it.
 //!
@@ -34,6 +34,12 @@ pub const URL: &str = match option_env!("WUSEL_REPORT_URL") {
     Some(u) => u,
     None => "",
 };
+
+/// `https://example.org/api/v1` is at `example.org`.
+pub fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |u| u.1);
+    rest.split(['/', '?']).next().unwrap_or(rest)
+}
 
 /// Bytes of a title and of what stands below it, as the server takes them.
 const TITLE: usize = 150;

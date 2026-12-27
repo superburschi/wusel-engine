@@ -7,7 +7,7 @@
 # names what in the list of the library it is.
 #
 #   id         never changes again: files and progress of players refer to it
-#   kind       pictures, maps, campaign, add-ons
+#   kind       pictures, sounds, maps, campaign, add-ons
 #   games      s1, s2, s3, s4, wl
 #   name       as its makers write it
 #   page       where to find it. https if the site has it; if not, say
@@ -27,11 +27,18 @@
 #              `allowed_by` and `allowed_on` say who said yes (no name) and
 #              when. Which maps were checked stands in `<id>.txt`, written by
 #              `collection.py`; all others keep only their page
+#   browser    one large file whose makers said that a button may lead straight
+#              to it. `ask` is an address of their site that answers with the
+#              address of the newest file, `host` the only site that file may be
+#              on, `bytes` its size, `allowed_by` and `allowed_on` say who said
+#              yes (no name) and when. The player's browser loads it, never the
+#              program, so this is no `one_press`
 #   steps      what to do, in this order; words of the program:
 #              page        open the page and load the file
 #              page-map    look for a map there and load it
 #              github-zip  the button "Code", then "Download ZIP"
 #              installer   put it into the game with its own installer
+#              browser     press "Load it in the browser"
 #              unpack      unpack what is no .zip or .7z first
 #              hand-over   choose the file here, or drop it on the window
 #              one-press   load it here
@@ -79,16 +86,21 @@ ru = "Наши собственные рисунки: здания, люди и 
 zh-Hans = "我们自己画的图：某个游戏没有的建筑、人物和货物，按它的风格绘制。随程序提供。"
 pl = "Nasze własne rysunki: budynki, ludzie i towary, których jedna z gier nie ma, namalowane w jej stylu. Są częścią programu."
 
+# The makers of the patch said yes to a button that leads straight to their file
+# (`browser`). That is a yes to this address and no free licence: the program
+# itself loads nothing here, and `one_press` stays for free licences alone.
 [[source]]
 id = "hd-patch"
 kind = "pictures"
 games = ["s4"]
 name = "Settlers 4 HD Patch"
 page = "https://settlers4-hd.com/"
-people = ["WizzardMaker", "Cydra", "kdsystem1337", "nyfrk"]
+people = ["WizzardMaker"]
+more_people = true
 licence = "not-stated"
-permission = "open"
-steps = ["installer", "hand-over"]
+permission = "yes"
+browser = { ask = "https://api.settlers4-hd.com/patch/url?asset=assets", host = "assets.settlers4-hd.com", bytes = 2_159_913_124, allowed_by = "its makers", allowed_on = "2026-12-26" }
+steps = ["browser", "hand-over"]
 holds = ["paks/*.dds", "paks/*.pak", "paks-lite/*.dds", "paks-lite/*.pak"]
 [source.about]
 en = "Every picture of The Settlers IV in twice the size or more, made by fans. The game reads them where they are in your own copy."
@@ -99,13 +111,13 @@ ru = "Все картинки The Settlers IV вдвое крупнее и бо�
 zh-Hans = "爱好者制作的《工人物语4》全部图像，尺寸至少翻倍。游戏直接从你自己的安装文件夹里读取。"
 pl = "Wszystkie obrazy The Settlers IV w co najmniej dwa razy większym rozmiarze, zrobione przez fanów. Gra czyta je tam, gdzie leżą w twojej własnej kopii."
 [source.note]
-en = "Its installer needs Windows and the History Edition; Settlers United can load it, too. The pictures work with the GOG edition as well. Only “paks” or “paks-lite”, “cursor” and “settings” from “Plugins/HDPatch” are needed: hand over that folder or an archive with it."
-de = "Das Installationsprogramm braucht Windows und die History Edition; auch Settlers United kann es laden. Die Bilder gehen genauso mit der GOG-Ausgabe. Gebraucht werden nur „paks“ oder „paks-lite“, „cursor“ und „settings“ aus „Plugins/HDPatch“: Gib diesen Ordner oder ein Archiv davon her."
-fr = "Son installateur a besoin de Windows et de la History Edition ; Settlers United peut aussi le charger. Les images vont aussi avec l’édition GOG. Il suffit de « paks » ou « paks-lite », de « cursor » et de « settings » dans « Plugins/HDPatch » : donne ce dossier ou une archive qui le contient."
-es = "Su instalador necesita Windows y la History Edition; Settlers United también puede cargarlo. Las imágenes sirven igual con la edición de GOG. Solo hacen falta «paks» o «paks-lite», «cursor» y «settings» de «Plugins/HDPatch»: añade esa carpeta o un archivo comprimido con ella."
-ru = "Для установщика нужны Windows и History Edition; загрузить его может и Settlers United. Картинки подходят и к изданию GOG. Нужны только «paks» или «paks-lite», «cursor» и «settings» из «Plugins/HDPatch»: добавь эту папку или архив с ней."
-zh-Hans = "它的安装程序需要 Windows 和 History Edition，也可以用 Settlers United 下载。图像同样适用于 GOG 版。只需要“Plugins/HDPatch”里的“paks”或“paks-lite”、“cursor”以及“settings”：添加这个文件夹或包含它的压缩包即可。"
-pl = "Instalator potrzebuje Windows i History Edition; pobrać go może też Settlers United. Obrazy działają również z wydaniem GOG. Potrzebne są tylko „paks” lub „paks-lite”, „cursor” i „settings” z „Plugins/HDPatch”: dodaj ten folder albo archiwum z nim."
+en = "The file can stay in your folder “Downloads”: the game finds it there. Unpacked, the pictures need another 5 GB; after that you can delete the file. The second way is its installer, which needs Windows and the History Edition, or Settlers United: then hand over the folder “Plugins/HDPatch”. The pictures work with the GOG edition, too."
+de = "Die Datei kann im Ordner „Downloads“ bleiben: Das Spiel findet sie dort. Ausgepackt brauchen die Bilder noch einmal 5 GB; danach kannst du die Datei löschen. Der zweite Weg ist das Installationsprogramm, das Windows und die History Edition braucht, oder Settlers United: Gib dann den Ordner „Plugins/HDPatch“ her. Die Bilder gehen auch mit der GOG-Ausgabe."
+fr = "Le fichier peut rester dans ton dossier « Téléchargements » : le jeu l’y trouve. Extraites, les images prennent encore 5 Go ; ensuite tu peux supprimer le fichier. L’autre voie est son installateur, qui a besoin de Windows et de la History Edition, ou Settlers United : donne alors le dossier « Plugins/HDPatch ». Les images vont aussi avec l’édition GOG."
+es = "El archivo puede quedarse en tu carpeta «Descargas»: el juego lo encuentra allí. Descomprimidas, las imágenes ocupan otros 5 GB; después puedes borrar el archivo. La segunda vía es su instalador, que necesita Windows y la History Edition, o Settlers United: añade entonces la carpeta «Plugins/HDPatch». Las imágenes sirven también con la edición de GOG."
+ru = "Файл может остаться в папке «Загрузки»: игра найдёт его там. В распакованном виде картинкам нужно ещё 5 ГБ; потом файл можно удалить. Второй путь — установщик, которому нужны Windows и History Edition, или Settlers United: тогда добавь папку «Plugins/HDPatch». Картинки подходят и к изданию GOG."
+zh-Hans = "文件可以留在“下载”文件夹里，游戏会在那里找到它。解压后的图像另需 5 GB，之后可以删除该文件。另一种方法是用它的安装程序（需要 Windows 和 History Edition）或 Settlers United，然后添加文件夹“Plugins/HDPatch”。图像同样适用于 GOG 版。"
+pl = "Plik może zostać w folderze „Pobrane”: gra go tam znajdzie. Po rozpakowaniu obrazy zajmują jeszcze 5 GB; potem plik można usunąć. Drugi sposób to instalator, który wymaga Windows i History Edition, albo Settlers United: wskaż wtedy folder „Plugins/HDPatch”. Obrazy działają także z wydaniem GOG."
 
 [[source]]
 id = "winter-skin"
@@ -172,6 +184,28 @@ es = "Otro suelo para las tierras verdes de The Settlers II. La página reúne t
 ru = "Другая земля для зелёных краёв The Settlers II. На странице собраны все известные наборы картинок земли."
 zh-Hans = "为《工人物语2》的绿地换一种地面。该页面收集了所有已知的地面贴图。"
 pl = "Inne podłoże dla zielonej krainy The Settlers II. Strona zbiera wszystkie znane zestawy obrazów podłoża."
+
+# ---- music ---------------------------------------------------------------
+
+[[source]]
+id = "built-in-instruments"
+kind = "sounds"
+games = ["s1", "s2"]
+name = "MuseScore General"
+page = "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/"
+people = ["S. Christian Collins", "Michael Cowgill", "Frank Wen"]
+licence = "MIT"
+permission = "licence"
+built_in = true
+steps = ["nothing"]
+[source.about]
+en = "The instruments that play the music of The Settlers I and II where the game has only its notes: a selection from the SoundFont MuseScore General, made smaller. They come with the program."
+de = "Die Instrumente, die die Musik von Die Siedler I und II spielen, wo das Spiel nur ihre Noten hat: eine verkleinerte Auswahl aus der SoundFont MuseScore General. Sie gehören zum Programm."
+fr = "Les instruments qui jouent la musique de The Settlers I et II quand le jeu n'en a que les notes : une sélection réduite de la SoundFont MuseScore General. Ils sont fournis avec le programme."
+es = "Los instrumentos que tocan la música de The Settlers I y II cuando el juego solo tiene sus notas: una selección reducida de la SoundFont MuseScore General. Vienen con el programa."
+ru = "Инструменты, которые играют музыку The Settlers I и II там, где в игре есть только её ноты: уменьшенная выборка из SoundFont MuseScore General. Они входят в программу."
+zh-Hans = "当游戏里只有乐谱时，用来演奏《工人物语》1 和 2 音乐的乐器：从 SoundFont MuseScore General 中精选并压缩。随程序提供。"
+pl = "Instrumenty, które grają muzykę The Settlers I i II tam, gdzie gra ma tylko jej nuty: zmniejszony wybór z SoundFontu MuseScore General. Są częścią programu."
 
 # ---- maps ----------------------------------------------------------------
 

@@ -56,6 +56,8 @@ pub struct World {
     pub maps: Vec<MapEntry>,
     /// All folders are read.
     pub maps_done: bool,
+    /// Every map is in the list; what land some of them have may still be missing.
+    pub maps_listed: bool,
     /// The map a new match begins with.
     pub last_map: Option<PathBuf>,
     /// The tribe somebody played last, `s4-1` ([`tribe_tag`]); empty: none yet.
@@ -154,14 +156,20 @@ pub struct World {
     pub update_came: bool,
     /// What every version brought, newest first.
     pub news: Vec<News>,
+    /// What is new since the last time has not opened by itself yet, and may.
+    pub news_opens: bool,
     /// Keys of the options that the page `welcome` asks about: what the program
     /// may do by itself.
     pub welcome: Vec<String>,
     /// That page is still to come, after the one about the games.
     pub first: bool,
+    /// Nobody has said yet which ground of Settlers IV they want to see: its menu asks once.
+    pub ground_is_open: bool,
     /// The system has not allowed us yet to see the files of the games.
     pub no_access: bool,
     pub keeping: Keeping,
+    /// Until it was told.
+    pub one: Option<OneNow>,
     /// The program runs as its own setup.
     pub installing: Option<Installing>,
     /// Copies of the games in a folder of ours; `None`: this is not the place for it.
@@ -185,6 +193,8 @@ pub struct World {
     pub saving: Option<Saving>,
     /// Everybody in the match below, where people may cheat; empty: they may not.
     pub players: Vec<Somebody>,
+    /// They cannot have the debug view in that match.
+    pub no_debug: bool,
     /// What goes with a report to the makers of the program ([`Out::AskReport`](crate::Out::AskReport)).
     pub report: Report,
 }
@@ -194,6 +204,8 @@ pub struct World {
 pub struct Report {
     /// This build can send none and writes a file instead.
     pub to_file: bool,
+    /// The server it goes to: people read that before they send anything.
+    pub to: String,
     /// They are signed in, so an answer reaches them.
     pub account: bool,
     /// The program ended by itself the last time, and nobody has said yet what they did.
@@ -355,6 +367,29 @@ pub struct Keeping {
     pub progress: Option<f32>,
     /// Where everything was before, and how large that is, if nobody has said yet whether it may go.
     pub old: Option<(String, u64)>,
+    /// The program is installed without an icon on the desktop, and nobody has said yet whether
+    /// they want one.
+    pub asks_desktop: bool,
+}
+
+/// There were two builds of the engine, one with a launcher's service and one without it. Now there is
+/// one, and whoever comes from an older one is told so once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OneNow {
+    /// There are achievements of theirs, too.
+    pub achievements: bool,
+    /// The same program once more on this device.
+    pub second: Option<Second>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Second {
+    /// Installed beside the launcher's, with the same settings and savegames: it can go.
+    Installed,
+    /// The launcher has one, which only the launcher takes away.
+    Launcher,
+    /// Another app on a phone, with savegames of its own that no app can read but that one.
+    App,
 }
 
 /// What this machine can bear, for warnings only.
@@ -400,6 +435,8 @@ pub struct Can {
     pub files: bool,
     /// We can look through the player's downloads if they want that.
     pub downloads: bool,
+    /// Somebody looks for mistakes (`--debug`): the start page has the test match.
+    pub test_match: bool,
     /// A phone or tablet: the games come from a computer.
     pub phone: bool,
     /// Most people at this screen.
@@ -425,6 +462,7 @@ impl Default for Can {
             folders: true,
             files: true,
             downloads: true,
+            test_match: false,
             phone: false,
             people: 12,
         }
@@ -648,6 +686,8 @@ pub struct Lends {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Group {
     Pictures,
+    /// Music and what plays it.
+    Sounds,
     #[default]
     Maps,
     Campaigns,
@@ -678,6 +718,9 @@ pub struct Source {
     pub steps: Vec<String>,
     /// Its licence allows us to load it: it is on the page `library`.
     pub press: bool,
+    /// Its makers let a button lead straight to the file, for the browser
+    /// (`Out::Browser`): how large it is.
+    pub browser: Option<u64>,
     /// So is a list of its maps, but they are loaded on their pages.
     pub listed: bool,
     /// Our own.
@@ -1193,19 +1236,23 @@ pub struct Lookup {
     pub game: String,
     /// The name of the window or page that was open.
     pub open: String,
-    /// What was on the screen, in the order of reading.
+    /// What was on the screen, in the order of reading; first what they pointed at.
     pub seen: Vec<Sight>,
+    /// They pointed at the first of [`Self::seen`].
+    pub pointed: bool,
     /// The kind of building (its name in the rules) whose window was open.
     pub house: Option<String>,
     /// Titles (or nothing) and texts.
     pub goal: Vec<(String, String)>,
+    /// That is a goal of its own, as in a mission: not the one that every match has.
+    pub own_goal: bool,
+    /// What the map or the mission is called.
+    pub map: String,
     /// The options of the match that are not as in the original, as in [`Preset::value`].
     pub rules: Vec<(String, i32)>,
     /// Of every game in the match, for the tribes in it, and what is changed.
     pub numbers: Vec<(Numbers, Changes)>,
     pub tables: Vec<Table>,
-    /// The messages with their time in seconds, if it is known; the oldest first.
-    pub log: Vec<(Option<u32>, String)>,
     /// The game came with a manual that can be opened here.
     pub manual: bool,
 }
@@ -1249,8 +1296,24 @@ pub struct Control {
     pub others: Option<String>,
 }
 
+/// How it is with the service for matches over the internet.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Service {
+    /// This program has none, only the local network.
+    #[default]
+    None,
+    /// Nobody here has said yet that they want it: `Menu::ask_online` asks them. `about` says who
+    /// runs it and what goes there; `name` is what they could be called there, if it asks for one.
+    New { about: String, name: Option<String> },
+    On,
+    /// Switched off (the option `online_service`).
+    Off,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Online {
+    /// The one for matches over the internet.
+    pub service: Service,
     pub state: Net,
     pub rooms: Vec<Room>,
     pub friends: Vec<Friend>,
@@ -1431,6 +1494,8 @@ pub struct Generator {
     pub presets: Vec<(Named, BTreeMap<String, Setting>)>,
     /// What the page of each game began with in earlier releases ([`crate::memory::BEGINNING`]).
     pub former: Vec<BTreeMap<String, Setting>>,
+    /// What the page of each game begins with.
+    pub first: Vec<BTreeMap<String, Setting>>,
     /// The largest maps are too much for this device: its pages begin with less.
     pub modest: bool,
     pub state: Net,
@@ -1715,7 +1780,8 @@ pub enum Picture {
     /// `symmetry` (`wusel_map::pattern`).
     Symmetry(String, String),
     Honour(String),
-    /// The name of a game as it writes it itself: `s2`.
+    /// A game (`s2`) from the player's own files: the icon of their edition, or its name as it writes it
+    /// itself.
     Game(String),
     /// Our own sign for it ([`crate::choice::drawing`]); `false`: the game is not here.
     Sign(String, bool),
@@ -1723,6 +1789,8 @@ pub enum Picture {
     Seen(usize),
     /// Of the report: what was on the screen when somebody asked for it.
     Report,
+    /// The same piece of land on each ground of Settlers IV, by the values of the option `ground_set`.
+    Ground(u8),
 }
 
 impl Picture {
@@ -1736,7 +1804,7 @@ impl Picture {
         use Picture::*;
         match self {
             Campaign(_) | Emblem(_) | Painting(..) | Mission(..) | Briefing(..) | Map(_) | MapLarge(_) | Repeated { .. } | Land(_) | Offer(_) | Generated(_) | Symmetry(..) => true,
-            Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Sign(..) | Picture::Report => true,
+            Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Sign(..) | Picture::Report | Ground(_) => true,
             Subject(_, _, kind, _) | Dressed(_, _, kind, ..) => matches!(kind, self::Subject::Building | self::Subject::Unit | self::Subject::Good),
             Honour(_) => false,
         }
@@ -1747,6 +1815,7 @@ impl Picture {
         match self {
             Picture::Tribe(t) => Some(tag(t.home().game)),
             Picture::Subject(game, ..) | Picture::Dressed(game, ..) | Picture::Game(game) => Some(game),
+            Picture::Ground(_) => Some("s4"),
             _ => None,
         }
     }
@@ -1796,6 +1865,11 @@ pub fn clock(seconds: u64) -> String {
 }
 
 impl World {
+    /// Whether every map that is here is in the list.
+    pub fn knows_maps(&self) -> bool {
+        self.maps_done || self.maps_listed
+    }
+
     /// The page with the first questions: which game and whose interface, or without a game only how
     /// somebody wants to play.
     pub fn questions(&self) -> &'static str {
@@ -1805,6 +1879,11 @@ impl World {
     /// Somebody can have a new version now that was not there when they came.
     pub fn is_new(&self) -> bool {
         self.update_came && matches!(self.update, Update::Ready(_) | Update::There(_))
+    }
+
+    /// There is something new that nobody has read.
+    pub fn is_unread(&self) -> bool {
+        self.news.iter().any(|n| n.new)
     }
 
     pub fn installed(&self, tag: &str) -> bool {

@@ -12,7 +12,9 @@ use crate::savegame::Head;
 use crate::{dates, releases, replay, savegame, settings, updater, whatsnew};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use wusel_catalog::{Campaign, Language, MapEntry};
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
+use wusel_catalog::{Campaign, Language, MapEntry, campaigns::Films};
 use wusel_library::widelands;
 use wusel_match::setup::Tribe;
 use wusel_match::{GameId, copies, files};
@@ -77,13 +79,14 @@ pub fn can() -> Can {
         lan: caps.address,
         public: caps.visibility,
         friends: caps.friends,
-        code: !caps.address,
+        code: caps.code,
         ranked: caps.ranked,
         watch: caps.spectate,
         speak: true,
         folders: true,
         files: true,
         downloads: true,
+        test_match: crate::options::started_with_debug(),
         phone,
         people: if phone { 1 } else { wusel_match::setup::MAX_LOCAL },
     }
@@ -319,7 +322,8 @@ pub fn presets(w: &mut World) {
     w.presets = built_in.chain(balances).map(|p| (p, 0)).chain(own.presets).map(|(p, time)| show(&p, time)).collect();
     deleted.sort_by(|a, b| b.1.cmp(&a.1));
     w.deleted = deleted.iter().map(|(p, time)| show(p, *time)).collect();
-    let active = options::effective().id;
+    // (in a mission, too, whose rules are those of another one: the pages change the player's own)
+    let active = options::own().id;
     w.preset = w.presets.iter().position(|p| p.id == active).unwrap_or(options::RECOMMENDED);
     log::info!("{} presets and {} deleted ones are read after {:?}", w.presets.len(), w.deleted.len(), begun.elapsed());
 }
@@ -351,6 +355,12 @@ fn kept_preset(p: &Preset) -> options::Preset {
 pub fn campaigns(language: Language) -> Vec<Campaign> {
     let mut all = wusel_catalog::campaigns::all(language);
     all.retain(|c| c.game != GameId::S4 || !super::folders::lacks_exe());
+    for c in &mut all {
+        for m in &mut c.missions {
+            let film = |won| crate::video::of(&c.id, &m.id, won).is_some();
+            m.films = Films { before: film(false), after: film(true) };
+        }
+    }
     all
 }
 
@@ -368,8 +378,32 @@ fn titles_of_s4(folder: &Path) -> HashMap<String, String> {
     titles
 }
 
-/// The numbers that can be changed, of all games that are here.
+/// The numbers that can be changed, of all games that are here. To read them takes longer than all
+/// the rest the menu shows, and they are the same every time somebody comes back to it.
 pub fn numbers(language: Language) -> Vec<Numbers> {
+    /// What they were read from, in which languages, and what came of it.
+    type Kept = ((Language, String, Vec<Vec<PathBuf>>, Option<SystemTime>), Vec<Numbers>);
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    let folders: Vec<_> = GameId::ALL.into_iter().map(files::folders).collect();
+    let changed = files::folder(GameId::S4).and_then(|f| changed(&f));
+    let of = (language, crate::tr::language(), folders, changed);
+    // (whoever comes while they are read waits for them)
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, all)) = kept.as_ref().filter(|k| k.0 == of) {
+        return all.clone();
+    }
+    let all = read_numbers(language);
+    *kept = Some((of, all.clone()));
+    all
+}
+
+/// When the files with the rules of Settlers IV were changed last: somebody may be working on them.
+fn changed(folder: &Path) -> Option<SystemTime> {
+    let files = ["GameData", "Config"].into_iter().filter_map(|f| std::fs::read_dir(folder.join(f)).ok()).flatten().flatten();
+    files.filter_map(|f| f.metadata().ok()?.modified().ok()).max()
+}
+
+fn read_numbers(language: Language) -> Vec<Numbers> {
     use wusel_match::{Rulebook, stats};
     let mut book = Rulebook::default();
     let mut all = Vec::new();
@@ -576,15 +610,15 @@ pub fn previews(w: &mut World) {
 
 pub fn vis(door: Door) -> HostVis {
     match door {
+        Door::Here | Door::Lan => HostVis::Local,
         Door::Friends => HostVis::Friends,
         Door::Public => HostVis::Public,
-        _ => HostVis::Private,
+        Door::Code => HostVis::Private,
     }
 }
 
 /// The rooms and friends as they are now.
 pub fn rooms(b: &Browser, to: &mut Online) {
-    let lan = online::provider().caps().address;
     let room = |r: &online::RoomEntry| Room {
         id: r.id.clone(),
         name: r.name.clone(),
@@ -593,7 +627,7 @@ pub fn rooms(b: &Browser, to: &mut Online) {
         players: r.players,
         most: r.max_players,
         version: r.version.clone(),
-        lan,
+        lan: r.lan,
         friends: r.friends,
         modded: r.modded,
         watchable: r.watchable,
@@ -604,9 +638,9 @@ pub fn rooms(b: &Browser, to: &mut Online) {
         people: r.people.iter().map(|(name, since)| (name.clone(), dates::month(*since))).collect(),
     };
     to.rooms = b.rooms.iter().map(room).collect();
-    to.state = match &b.error {
-        Some(e) => Net::Failed(e.clone()),
-        None if !b.loaded => Net::Busy,
+    to.state = match b.trouble() {
+        Some(e) => Net::Failed(e.to_string()),
+        None if !b.is_loaded() => Net::Busy,
         None => Net::Ready,
     };
     let Some(f) = &b.friends else { return };
@@ -658,6 +692,16 @@ pub fn news(update: &Update) -> Vec<News> {
     let tell = settings::changelog_on();
     let news = |r: whatsnew::Release| News { lines: whatsnew::plain(&r.text), new: r.new && tell, version: r.version, date: dates::day_of(&r.date) };
     whatsnew::all(settings::last_seen_version().as_deref(), next).into_iter().map(news).collect()
+}
+
+/// How it is with the platform's service.
+pub fn service() -> Service {
+    let Some(s) = crate::platform::get().online() else { return Service::None };
+    match crate::settings::get().online_service {
+        false => Service::Off,
+        true if s.opened() => Service::On,
+        true => Service::New { about: s.about(), name: s.asks_name() },
+    }
 }
 
 /// Who is signed in at the platform's service.

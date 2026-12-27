@@ -83,10 +83,11 @@ pub fn offered(o: &Opt) -> bool {
         // (what is installed has asked before)
         "desktop_entry" => crate::desktop::offered(),
         "offer_warpzone" => crate::platform::get().offers_warpzone(),
+        "online_service" => crate::platform::get().online().is_some(),
         "join_copies" => GameId::ALL.into_iter().any(|g| wusel_match::files::folders(g).len() > 1),
         "hd_graphics" | "hd_ground" | "hd_memory" => crate::hd::folder().is_some(),
         "graphics_packs" => crate::home::sources::has_packs(),
-        "ground_set" => crate::landscape::sets_to_choose(),
+        "ground_set" => crate::landscape::sets_to_choose() || crate::hd::folder().is_some(),
         "look_tribes" => wusel_match::files::folder(GameId::S3).is_some(),
         // what the own menu of a game is like
         "menus_tidy" | "menus_drawn" => value("menu") == 0,
@@ -171,6 +172,31 @@ thread_local! {
     pub static EVERY: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
 }
 
+thread_local! {
+    /// See [`as_it_comes`].
+    static AS_IT_COMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whatever `what` does in this thread shows a game with its own pictures, peoples and ground, if
+/// `own`: nothing of another game and no pack that was handed over, whatever the player has chosen.
+/// (Finer pictures of the same things stay.)
+pub fn as_it_comes<T>(own: bool, what: impl FnOnce() -> T) -> T {
+    /// (also when `what` panics)
+    struct Before(bool);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            AS_IT_COMES.set(self.0);
+        }
+    }
+    let _before = Before(AS_IT_COMES.replace(own || AS_IT_COMES.get()));
+    what()
+}
+
+/// An option that gives a game other pictures than its own.
+fn is_guise(key: &str) -> bool {
+    LANDS.contains(&key) || PEOPLES.contains(&key) || matches!(key, "look_tribes" | "graphics_packs" | "ground_set")
+}
+
 /// Raised when values may have changed, see [`version`].
 static VERSION: AtomicU32 = AtomicU32::new(0);
 
@@ -227,9 +253,10 @@ fn with_active<T>(f: impl FnOnce(&Active) -> T) -> T {
 }
 
 /// Where the settings keep the player's own choice of an option while a preset made from this built-in
-/// one counts. Whoever chooses Vanilla gets its menu, and the one from before when they come back.
+/// one counts. Whoever chooses Vanilla gets its menu and the ground the map says, and what they had before
+/// when they come back.
 fn place(o: &Opt, base: usize) -> String {
-    let vanilla = base == VANILLA && o.key.starts_with("menu");
+    let vanilla = base == VANILLA && (o.key.starts_with("menu") || o.key == "ground_set");
     if vanilla { format!("vanilla_{}", o.key) } else { o.key.into() }
 }
 
@@ -267,6 +294,12 @@ fn read(o: &Opt, word: &str) -> Option<i32> {
     }
 }
 
+/// Nobody has ever said which ground of Settlers IV they want to see, neither here nor in the preset.
+pub fn ground_is_open() -> bool {
+    let kept = crate::settings::get().own;
+    ![RECOMMENDED, VANILLA].iter().any(|base| find("ground_set").is_some_and(|o| kept.contains_key(&place(o, *base)))) && value("ground_set") == 0
+}
+
 /// What of this belongs to the player when the preset `new` follows on `old`: nothing on the screen
 /// changes with it but what `new` may bring along ([`place`]).
 fn kept_for(old: &Active, new: &Preset) -> Vec<(String, String)> {
@@ -296,6 +329,11 @@ pub fn active() -> Preset {
 /// whatever was chosen.
 pub fn forced_vanilla() -> bool {
     crate::platform::get().vanilla()
+}
+
+/// The preset the player has chosen, which the pages show and change.
+pub fn own() -> Preset {
+    if forced_vanilla() { Preset::builtin(VANILLA) } else { active() }
 }
 
 /// The preset whose values apply now.
@@ -341,6 +379,9 @@ pub fn value(key: &str) -> i32 {
         debug_assert!(false, "unknown option {key}");
         return 0;
     };
+    if AS_IT_COMES.get() && is_guise(key) {
+        return 0;
+    }
     #[cfg(test)]
     if let Some(v) = EVERY.get() {
         return o.clean(v);
@@ -368,6 +409,11 @@ fn chosen(a: &Active, o: &Opt) -> i32 {
 /// The option `key` is on (not 0).
 pub fn on(key: &str) -> bool {
     value(key) != 0
+}
+
+/// What enlarged pictures of Settlers IV look like.
+pub fn pixels() -> crate::sprite::Pixels {
+    if on("smooth_pixels") { crate::sprite::Pixels::Soft } else { crate::sprite::Pixels::Hard }
 }
 
 /// The mouse pointer while the map is dragged (option `drag_hides_pointer`).
@@ -790,6 +836,7 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
         "show_changelog" => s.show_changelog as i32,
         "crash_reports" => s.crash_reports as i32,
         "offer_warpzone" => s.offer_warpzone as i32,
+        "online_service" => s.online_service as i32,
         "join_copies" => s.join_copies as i32,
         "guests" => s.guests as i32,
         "experimental" => s.experimental as i32,
@@ -815,6 +862,7 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
         "show_changelog" => s.show_changelog = on,
         "crash_reports" => s.crash_reports = on,
         "offer_warpzone" => s.offer_warpzone = on,
+        "online_service" => s.online_service = on,
         "join_copies" => {
             s.join_copies = on;
             wusel_match::lends::join(on);
@@ -960,6 +1008,26 @@ fn summary_of(p: &Preset) -> String {
 mod tests {
     use super::*;
 
+    /// The match behind the menu of one game is drawn like that.
+    #[test]
+    fn as_it_comes_a_game_has_its_own_pictures_whatever_is_chosen() {
+        EVERY.set(Some(1));
+        let guises: Vec<&str> = LANDS.into_iter().chain(PEOPLES).chain(["look_tribes", "graphics_packs", "ground_set"]).collect();
+        let chosen = || guises.iter().filter(|key| value(key) != 0).count();
+        assert_eq!(chosen(), guises.len());
+        as_it_comes(true, || {
+            assert_eq!(chosen(), 0);
+            assert_eq!(as_it_comes(false, chosen), 0, "one in the other");
+            assert!(on("hd_graphics") && on("menu_match"), "everything else as the player wants it");
+            // (whoever draws in another thread says so there)
+            assert!(!std::thread::spawn(|| AS_IT_COMES.get()).join().unwrap());
+        });
+        assert_eq!(as_it_comes(false, chosen), guises.len());
+        assert!(std::panic::catch_unwind(|| as_it_comes::<()>(true, || panic!("on purpose"))).is_err());
+        assert_eq!(chosen(), guises.len(), "also after a failure");
+        EVERY.set(None);
+    }
+
     /// No switch of this machine is only drawn: what somebody turns on is on, and can be turned off.
     #[test]
     fn the_switches_of_the_machine_do_something() {
@@ -1048,6 +1116,9 @@ mod tests {
         let menu = find("menu").unwrap();
         let fine = find("hd_graphics").unwrap();
         assert_eq!([place(menu, 0), place(menu, 2), place(fine, 0)], ["vanilla_menu", "menu", "hd_graphics"]);
+        // (and the ground as the maps have it)
+        let ground = find("ground_set").unwrap();
+        assert_eq!([place(ground, 0), place(ground, 1), place(ground, 2)], ["vanilla_ground_set", "ground_set", "ground_set"]);
         let after = |old: &Active, base: usize| -> Vec<String> { kept_for(old, &Preset::builtin(base)).into_iter().map(|(k, v)| format!("{k}={v}")).collect() };
         // nobody has chosen anything: only what Vanilla would switch off is kept, but not the menu
         let new = Active::new(Preset::builtin(2));
@@ -1194,6 +1265,19 @@ mod tests {
                         assert_eq!(chosen(&a, o), expected, "{} of preset {base}, campaigns {campaigns}", o.key);
                     }
                 }
+            }
+        }
+    }
+
+    /// The panel of a mission is the one its player has everywhere, whatever rules the campaigns have.
+    #[test]
+    fn a_mission_has_its_players_panel() {
+        let panel = find("modern_panel").unwrap();
+        for (base, there) in [0, 0, 1].into_iter().enumerate() {
+            let mut a = Active::new(Preset::builtin(base));
+            for campaigns in [None, Some(0), Some(1), Some(2)] {
+                a.campaign = campaigns;
+                assert_eq!(chosen(&a, panel), there, "preset {base}, campaigns {campaigns:?}");
             }
         }
     }

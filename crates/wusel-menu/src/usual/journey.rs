@@ -270,6 +270,7 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
         if locked {
             over.push(sign(Sign::Lock, 26.0).anchor(0.76, 0.86));
         }
+        over.extend(i.mark.map(|s| besides(i.id, s).anchor(0.86, 0.06)));
         let station = stack(over).width(Len::Units(STATION)).height(Len::Units(STATION)).own(Align::Center);
         let gap = || space().height(Len::Units(LOWER));
         let mut kids = Vec::new();

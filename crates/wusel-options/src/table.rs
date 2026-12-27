@@ -160,6 +160,9 @@ pub const OPTIONS: &[Opt] = &[
     global("desktop_entry", Kind::Switch),
     global("show_changelog", Kind::Switch),
     global("crash_reports", Kind::Switch),
+    // the platform's service for matches over the internet, where there is one: off means that nothing
+    // is ever asked of it (the local network and addresses need none)
+    global("online_service", Kind::Switch),
     global("offer_warpzone", Kind::Switch),
     global("join_copies", Kind::Switch),
     // whose main menu: with the original one only Settlers IV can be started
@@ -219,28 +222,23 @@ pub const OPTIONS: &[Opt] = &[
         Kind::Choice(&[("off", "opt-hd-graphics-off"), ("small", "opt-hd-graphics-small"), ("full", "opt-hd-graphics-full")]),
         [0, 2, 2],
     ),
+    // (it had kinds of its own once: they are those of the next one, see `text::one_ground`)
+    personal("hd_ground", C::Display, &[S4], Kind::Switch, [0, 0, 1]),
+    // only seen: the installation's own two sets, and both together. Asked once, see the page `landscape`
     personal(
-        "hd_ground",
-        C::Display,
-        &[S4],
-        Kind::Choice(&[
-            ("off", "opt-hd-ground-off"),
-            ("map", "opt-hd-ground-map"),
-            ("lava", "opt-hd-ground-lava"),
-            ("snow", "opt-hd-ground-snow"),
-        ]),
-        [0, 0, 1],
-    ),
-    // what the player has handed over: other ground for II, winter for III
-    local("graphics_packs", C::Display, &[S2, S3], Kind::Switch, [0, 0, 1]),
-    // only seen, of the installation's own two sets
-    local(
         "ground_set",
         C::Display,
         &[S4],
-        Kind::Choice(&[("map", "opt-ground-set-map"), ("first", "opt-ground-set-first"), ("new-world", "opt-ground-set-new-world")]),
+        Kind::Choice(&[
+            ("map", "opt-ground-set-map"),
+            ("first", "opt-ground-set-first"),
+            ("new-world", "opt-ground-set-new-world"),
+            ("snow", "opt-ground-set-snow"),
+        ]),
         [0, 0, 0],
     ),
+    // what the player has handed over: other ground for II, winter for III
+    local("graphics_packs", C::Display, &[S2, S3], Kind::Switch, [0, 0, 1]),
     local("look_buildings", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
     local("look_settlers", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
     local("look_goods", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
@@ -259,7 +257,7 @@ pub const OPTIONS: &[Opt] = &[
     local("look_tribes", C::Display, &[S4], Kind::Choice(&[ORIGINAL, ("s3", "opt-look-s3")]), [0, 0, 0]),
     local("look_switch", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 1, 1]),
     local("national_catapults", C::Display, &[S2], Kind::Switch, [0, 0, 1]),
-    local("smooth_pixels", C::Display, &[S1, S2, Widelands], Kind::Switch, [0, 0, 0]),
+    local("smooth_pixels", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 0, 0]),
     local(
         "sharpen",
         C::Display,
@@ -409,6 +407,8 @@ pub const OPTIONS: &[Opt] = &[
     local("healer_area", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("many_houses", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("take_back", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
+    // (ordinary orders, which anybody could give by hand)
+    local("strongest_in", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("attack_marks", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("signals", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("map_drawing", C::Interface, ALL, Kind::Switch, [0, 0, 1]),
@@ -439,7 +439,7 @@ pub const OPTIONS: &[Opt] = &[
             ("building", "opt-military-aid-building"),
             ("attack", "opt-military-aid-attack"),
         ]),
-        [0, 0, 1],
+        [0, 0, 0],
     ),
     local("soldier_health", C::Interface, &[S2], Kind::Switch, [0, 0, 1]),
     local("computer_thoughts", C::Interface, &[S2], Kind::Switch, [0, 0, 0]),
@@ -464,6 +464,7 @@ pub const OPTIONS: &[Opt] = &[
         [0, 0, 0],
     ),
     personal("panel_size", C::Interface, ALL, amount(Unit::Percent, 100, (75, 200), 25), [0, 0, 0]),
+    local("lesson_window", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("large_map", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("live_map", C::Interface, &[S2, S3, S4], Kind::Switch, [0, 1, 1]),
     local("menu_names", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
@@ -480,7 +481,7 @@ pub const OPTIONS: &[Opt] = &[
     local("edge_scroll", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
     local("drag_land", C::Interface, ALL, Kind::Switch, [0, 0, 0]),
     // (before there was a third way, 0 and 1 were off and on)
-    local("drag_hides_pointer", C::Interface, ALL, DRAG_POINTER, [0, 2, 2]),
+    local("drag_hides_pointer", C::Interface, ALL, DRAG_POINTER, [0, 1, 1]),
     local("editor_mouse", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local(
         "side_columns",
@@ -489,6 +490,8 @@ pub const OPTIONS: &[Opt] = &[
         Kind::Choice(&[ORIGINAL, ("click", "opt-side-columns-click"), ("open", "opt-side-columns-open")]),
         [0, 2, 2],
     ),
+    // (the arrangement of the original stays in both presets that look like it)
+    local("modern_panel", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("message_kinds", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     // how strong each computer player is, and nothing to write with where nobody reads
     local("players_page", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
@@ -498,6 +501,13 @@ pub const OPTIONS: &[Opt] = &[
     local("button_hints", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("rumble", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("stereo_effects", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
+    local(
+        "cd_music",
+        C::Interface,
+        &[S2],
+        Kind::Choice(&[("recorded", "opt-cd-music-recorded"), ("instruments", "opt-cd-music-instruments"), ("card", "opt-cd-music-card")]),
+        [0, 0, 0],
+    ),
     local("few_equal_sounds", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     // (how people see these, and that III has no Transport+: `ROWS`)
     rule(
@@ -541,8 +551,8 @@ pub const OPTIONS: &[Opt] = &[
         C::Gameplay,
         &[S4],
         Kind::Choice(&[ORIGINAL, ("close", "opt-sign-room-close"), ("far", "opt-sign-room-far")]),
-        // (close, as they stay there)
-        [0, 0, 1],
+        // (as in the original: a mountain full of them is hard to read)
+        [0, 0, 0],
     ),
     // (network games: whoever plays alone can always use them, as in the originals)
     rule("cheats", C::Gameplay, ALL, Kind::Switch, [0, 0, 0]),
@@ -936,6 +946,7 @@ pub const OPTIONS: &[Opt] = &[
         ]),
         [0, 0, 0],
     ),
+    rule("beaten_rest", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("coop_campaign", C::Multiplayer, &[S4], Kind::Switch, [0, 0, 1]),
     local(
         "frame_log",
@@ -1031,6 +1042,7 @@ pub const GROUPS: &[Group] = &[
         "s2",
         &[
             ("picture", &["look", "graphics_packs", "soft_fog"]),
+            ("sound", &["cd_music"]),
             ("handling", &["building_places", "road_preview", "building_ranges", "soldier_health"]),
             ("play", &["pace", "tool_ordering", "build_order"]),
         ],
@@ -1038,7 +1050,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s3",
         &[
-            ("picture", &["look", "graphics_packs"]),
+            ("picture", &["look", "graphics_packs", "smooth_pixels"]),
             ("handling", &["large_map", "house_signs", "placement_preview", "army_ranks"]),
             ("play", &["transport_order", "mono", "quick_steps", "fast_trails"]),
         ],
@@ -1046,7 +1058,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s4",
         &[
-            ("picture", &["hd_graphics", "hd_ground"]),
+            ("picture", &["ground_set", "hd_graphics", "hd_ground", "smooth_pixels"]),
             ("handling", &["side_columns", "large_map", "house_signs", "work_area", "ask_crush"]),
             ("play", &["settler_limit", "transport_order"]),
         ],
@@ -1078,6 +1090,7 @@ pub const GROUPS: &[Group] = &[
             "handicap",
             "allied_ferries",
             "giving_up",
+            "beaten_rest",
             "coop_campaign",
             "split_screen",
             "statistics_of_others",

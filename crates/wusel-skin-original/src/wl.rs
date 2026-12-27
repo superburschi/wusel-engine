@@ -259,9 +259,9 @@ fn start(mut b: Stage, page: &Page, room: &Room, theme: &Theme) -> Node {
     // (3349 by 708 pixels)
     let free = y - gap;
     let mut name = None;
-    if free > 90.0 {
-        // (below it stands the plate that leads to another game)
-        let less = s.switch.map_or(0.0, |_| board::SWITCH_BELOW);
+    // (below it stands the plate that leads to another game)
+    let less = s.switch.map_or(0.0, |_| board::SWITCH_BELOW);
+    if free > 64.0 + less {
         let k = ((free - less) * 0.62).min(room.w * 0.5 * 708.0 / 3349.0);
         let all = ((room.w - k * 3349.0 / 708.0) / 2.0, (free - less - k) * 0.45, k * 3349.0 / 708.0, k);
         b.piece("wl.name", all.0, all.1, all.2, all.3);

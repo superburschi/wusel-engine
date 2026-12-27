@@ -4,6 +4,7 @@
 //!
 //! Builtin ids are stored in saved states: append new entries only.
 
+use crate::pattern::{self, Match};
 use crate::value::{Obj, Table, Value, fmt_g, num_to_string};
 use crate::{Host, Lua, LuaError, VERSION};
 
@@ -419,12 +420,12 @@ fn builtin(l: &mut Lua, host: &mut dyn Host, id: u16, args: &[Value]) -> R {
             err(m)
         }
         "tag" => num(match a.get(0) {
-            Value::Nil => -7.0,
-            Value::Num(_) => -2.0,
-            Value::Str(_) => -3.0,
-            Value::Table(_) => -4.0,
-            Value::Func(_) => -5.0,
-            _ => -6.0,
+            Value::Nil => -6.0,
+            Value::Num(_) => -1.0,
+            Value::Str(_) => -2.0,
+            Value::Table(_) => -3.0,
+            Value::Func(_) => -4.0,
+            _ => -5.0,
         }),
         "newtag" => num(1.0),
         "settag" | "settagmethod" | "gettagmethod" | "copytagmethods" | "seterrormethod" => {
@@ -475,67 +476,58 @@ fn builtin(l: &mut Lua, host: &mut dyn Host, id: u16, args: &[Value]) -> R {
             format(&f, &args[1..]).map(|s| vec![Value::bytes(&s)])
         }
         "strfind" => {
-            // Plain substring search (patterns are not used by any script).
-            let s = a.str(0)?;
-            let p = a.str(1)?;
+            let (s, p) = (a.str(0)?, a.str(1)?);
             let init = a.opt_num(2, 1.0)? as i64;
-            let init = if init < 0 {
-                s.len() as i64 + init + 1
-            } else {
-                init
-            }
-            .max(1) as usize;
-            if init > s.len() + 1 {
+            let from = if init < 0 { s.len() as i64 + init } else { init - 1 }.max(0) as usize;
+            if from > s.len() {
                 return one(Value::Nil);
             }
-            match find(&s[init - 1..], &p) {
-                Some(pos) => {
-                    let st = init + pos;
-                    Ok(vec![
-                        Value::Num(st as f64),
-                        Value::Num((st + p.len() - 1) as f64),
-                    ])
-                }
-                None => one(Value::Nil),
-            }
+            let is_plain = !a.get(3).is_nil() || !p.iter().any(|c| b"^$*+?.([%-".contains(c));
+            let found = if is_plain {
+                find(&s[from..], &p).map(|at| Match { from: from + at, to: from + at + p.len(), parts: Vec::new() })
+            } else {
+                search(&s, &p, from)?
+            };
+            let Some(m) = found else { return one(Value::Nil) };
+            let mut out = vec![Value::Num(m.from as f64 + 1.0), Value::Num(m.to as f64)];
+            out.extend(captures(&s, &m));
+            Ok(out)
         }
         "gsub" => {
-            let s = a.str(0)?;
-            let p = a.str(1)?;
-            let repl = a.get(2);
-            let max = a.opt_num(3, f64::INFINITY)?;
-            let mut out = Vec::new();
-            let mut i = 0;
-            let mut count = 0.0;
-            while i <= s.len() && count < max && !p.is_empty() {
-                match find(&s[i..], &p) {
-                    Some(pos) => {
-                        out.extend_from_slice(&s[i..i + pos]);
-                        let m = Value::bytes(&p);
-                        let r = match &repl {
-                            Value::Str(r) => Value::Str(r.clone()),
-                            Value::Num(n) => Value::Num(*n),
-                            Value::Table(_) => l.get(&repl, &m),
-                            f if f.is_function() => l
-                                .call_value(host, f, vec![m])?
-                                .into_iter()
-                                .next()
-                                .unwrap_or(Value::Nil),
-                            _ => return a.bad(2, "string or function"),
-                        };
-                        match r {
-                            Value::Nil => out.extend_from_slice(&p),
-                            r => out.extend_from_slice(&tostring_bytes(&r)),
-                        }
-                        i += pos + p.len();
-                        count += 1.0;
-                    }
-                    None => break,
+            let (s, p, with) = (a.str(0)?, a.str(1)?, a.get(2));
+            let text = match &with {
+                Value::Str(_) | Value::Num(_) => Some(a.str(2)?),
+                f if f.is_function() => None,
+                _ => return a.bad(2, "string or function"),
+            };
+            let most = a.opt_num(3, f64::INFINITY)?;
+            let (mut out, mut at, mut count) = (Vec::new(), 0, 0.0);
+            while count < most {
+                // (only from here: what does not fit in this place stays)
+                let Some(m) = search(&s, &p, at)? else { break };
+                out.extend_from_slice(&s[at..m.from]);
+                count += 1.0;
+                let parts = captures(&s, &m);
+                if let Some(text) = &text {
+                    put(text, &parts, &mut out)?;
+                } else if let Some(v) = l.call_value(host, &with, parts)?.first().filter(|v| matches!(v, Value::Str(_) | Value::Num(_))) {
+                    out.extend(tostring_bytes(v));
+                }
+                if out.len() > 1 << 24 {
+                    return err("gsub: result too large");
+                }
+                at = m.to;
+                if m.to == m.from {
+                    // (nothing was found, and that only once here)
+                    let Some(c) = s.get(at) else { break };
+                    out.push(*c);
+                    at += 1;
+                }
+                if at > s.len() || p.first() == Some(&b'^') {
+                    break;
                 }
             }
-            if i < s.len() {
-                out.extend_from_slice(&s[i..]);
-            }
+            out.extend_from_slice(&s[at.min(s.len())..]);
             Ok(vec![Value::bytes(&out), Value::Num(count)])
         }
         "date" => one(Value::str("")),
@@ -544,6 +536,32 @@ fn builtin(l: &mut Lua, host: &mut dyn Host, id: u16, args: &[Value]) -> R {
         "exit" => Ok(Vec::new()),
         _ => err(format!("unknown builtin {id}")),
     }
+}
+
+/// Where a pattern fits next. (Only one that tries out everything needs more steps than these.)
+fn search(s: &[u8], p: &[u8], from: usize) -> Result<Option<Match>, E> {
+    let mut left = 500_000 + 20 * s.len();
+    pattern::find(s, p, from, true, &mut left).map_err(E::Msg)
+}
+
+/// The parts in brackets. (`()` is an empty text here.)
+fn captures(s: &[u8], m: &Match) -> Vec<Value> {
+    m.parts.iter().map(|&(from, to)| Value::bytes(&s[from..to.unwrap_or(from)])).collect()
+}
+
+/// The new text of `gsub`, with `%1` and so on.
+fn put(text: &[u8], parts: &[Value], out: &mut Vec<u8>) -> Result<(), E> {
+    let mut all = text.iter();
+    while let Some(&c) = all.next() {
+        let after = if c == b'%' { all.next() } else { None };
+        let Some(d) = after.filter(|d| d.is_ascii_digit()) else {
+            out.push(*after.unwrap_or(&c));
+            continue;
+        };
+        let Some(part) = usize::from(d - b'0').checked_sub(1).and_then(|k| parts.get(k)) else { return err("invalid capture index") };
+        out.extend(tostring_bytes(part));
+    }
+    Ok(())
 }
 
 fn find(h: &[u8], n: &[u8]) -> Option<usize> {

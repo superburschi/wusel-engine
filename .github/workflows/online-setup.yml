@@ -4,7 +4,9 @@ name: Online setup
 # tried on a real Windows, and kept under a tag of its own. Releases take the kept file.
 on:
   push:
-    branches: [main, 'wip/**']
+    # (on other working branches it started with every new branch that main's last change had come to:
+    # GitHub compares a new branch with an older commit)
+    branches: [main, candidate, 'wip/online-setup**']
     paths:
       - packaging/online-setup/**
       - packaging/windows/icon.ico
@@ -13,6 +15,11 @@ on:
       - .github/scripts/test-online-setup.ps1
       - .github/scripts/made-up-release.py
   workflow_dispatch:
+
+concurrency:
+  # (what main keeps is not cut short)
+  group: online-setup-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

@@ -26,7 +26,7 @@ use crate::session::{Hearers, Session};
 use crate::signals::{self, Eye, Paint, Signals};
 use anyhow::Result;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 use wusel_drawings::pointers::Sign;
 use wusel_input::action::Context;
@@ -675,10 +675,14 @@ impl Play {
         Ok(path)
     }
 
-    /// Write one that nobody has asked for.
-    pub(crate) fn keep(&mut self, path: &Path) -> Result<()> {
-        let (desk, crew) = (self.desk(), self.session.crew_memory());
-        savegame::save_with(path, self.session.running(), &crew, self.texture_set, &desk)
+    /// All of it as it is now, for a savegame that nobody has asked for.
+    pub(crate) fn kept(&mut self) -> (crate::session::Kept, u32, Desk) {
+        (self.session.kept(), self.texture_set, self.desk())
+    }
+
+    /// It is over for whoever sits here.
+    pub(crate) fn take_down(self) {
+        self.session.take_down();
     }
 
     /// The second at which it was last saved, or was loaded.

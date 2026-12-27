@@ -50,6 +50,10 @@ impl Skin for Lettered {
         self.0.arrange(page, room)
     }
 
+    fn builds(&self, page: &Page) -> bool {
+        self.0.builds(page)
+    }
+
     fn backdrop(&self, page: &Page) -> Backdrop {
         self.0.backdrop(page)
     }
@@ -138,4 +142,56 @@ fn every_page_stands_as_in_the_menu_of_iv() {
         out
     });
     assert!(wrong.is_empty(), "{} pages differ:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// What somebody goes through in the menu of a game. Not among them, for a reason: the first page and
+/// what lies behind its entries ("start", "single"), whose name is the large one of the game and which
+/// has no frame; and the page about the installed games ("files"), which is the first one ever seen and
+/// has letters of its own size. On a phone the help has its sides where the name would be, so that more
+/// of its list is seen: it is left out there.
+const WALK: [&str; 16] = [
+    "maps", "generator", "map-key", "free", "saves", "replays", "campaigns", "campaign", "options", "presets", "controls", "online", "honours", "players", "help", "credits",
+];
+
+/// From one page of a game's menu to the next the frame, the way back, the name and the first line below
+/// it stay where they are.
+#[test]
+fn the_frame_stays_from_page_to_page() {
+    let phone = desk::screens().into_iter().find(|s| s.0 == "phone").unwrap().1;
+    let mut wrong = Vec::new();
+    for game in [GameId::S1, GameId::S2, GameId::S3, GameId::S4, GameId::Wl] {
+        let look: Rc<dyn Skin> = Rc::new(Original::with(game, Path::new(""), "de", theme_of(game)).drawn());
+        let sizes: Vec<(String, u32, u32)> = look.pictures().into_iter().map(|(n, i)| (n, i.w, i.h)).collect();
+        for (size, screen) in [("desktop", wusel_ui::screen::Screen::new(1920.0, 1080.0)), ("phone", phone)] {
+            let mut first: Option<Vec<(&str, f32)>> = None;
+            for kind in WALK.into_iter().filter(|k| *k != "help" || size != "phone") {
+                // (no match is open: over one the help is a smaller window)
+                let world = World { only: Some(game), lookup: None, ..sample::original(game) };
+                let mut d = Desk::wearing(worn(look.clone(), sizes.clone()), "de", screen, world);
+                d.show(kind);
+                let title = d.menu.shown().title.to_string();
+                let boxes = d.ui.boxes();
+                let of = |what: &str| boxes.iter().find(|b| b.0 == what).map(|b| b.1);
+                let (Some(frame), Some(name), Some(back)) = (of("Panel"), of(&format!("Title {title:?}")), d.ui.rect(wusel_ui::page::BACK)) else {
+                    wrong.push(format!("{game:?} {size} {kind}: no frame, name ({title}) or way back"));
+                    continue;
+                };
+                let under = name.bottom().max(back.bottom());
+                let all = boxes.iter().map(|b| b.1).chain(d.ui.places().into_iter().map(|p| p.1));
+                let below = all.map(|r| r.y).filter(|y| *y >= under - 1.0).fold(f32::INFINITY, f32::min);
+                let now = vec![
+                    ("frame left", frame.x), ("frame top", frame.y), ("frame right", frame.right()), ("frame bottom", frame.bottom()),
+                    ("back left", back.x), ("back top", back.y), ("back bottom", back.bottom()),
+                    ("name left", name.x), ("name top", name.y), ("name bottom", name.bottom()),
+                    ("first line", below),
+                ];
+                let before = first.get_or_insert_with(|| now.clone());
+                let moved: Vec<String> = before.iter().zip(&now).filter(|(a, b)| (a.1 - b.1).abs() > FAR).map(|(a, b)| format!("{} {} instead of {}", a.0, b.1, a.1)).collect();
+                if !moved.is_empty() {
+                    wrong.push(format!("{game:?} {size} {kind}: {}", moved.join(", ")));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} pages move:\n{}", wrong.len(), wrong.join("\n"));
 }

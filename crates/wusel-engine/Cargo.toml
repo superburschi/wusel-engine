@@ -74,7 +74,8 @@ hex = "0.4"
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-concatenated", "tzdb-bundle-platform"] }
 rand = "0.9"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "id3v2", "id3v1"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "id3v2", "id3v1", "aac", "isomp4"] }
+rust_h264 = "0.6.1"
 wgpu = "30.0.1"
 winit = "0.30.13"
 miniz_oxide = "0.9.1"

@@ -172,13 +172,30 @@ fn a_lever_shows_where_it_is() {
     }
 }
 
+/// They begin where all else does: the room for the pictures of a controller's buttons is behind them.
+#[test]
+fn tabs_begin_at_the_edge() {
+    let ui = shown(12.0, || vec![press("first", label("Back")), row(vec![tabs("tabs", &["One", "Two"], 0), space().wide()])]);
+    let whole = ui.rect(id("tabs")).unwrap();
+    let of = |name: &str| ui.texts().iter().find(|t| &*t.text == name).expect("a tab").at;
+    let (before, behind) = (of("One").x - whole.x, whole.right() - of("Two").right());
+    assert!(before + 40.0 < behind, "{before} before, {behind} behind");
+}
+
 #[test]
 fn the_help_covers_neither_words_nor_buttons() {
     let help = "An empty land of the size you want.";
     for wide in [400.0, 1880.0] {
         let button = move |name: &str| press(name, row(vec![label("New map")]).width(Len::Units(wide)));
         // on the narrow page beside the button, on the wide one below them all
-        let ui = shown(12.0, move || vec![title("Map editor").id(id("title")), button("first").help(help), button("second")]);
+        let mut ui = shown(12.0, move || vec![title("Map editor").id(id("title")), button("first").help(help), button("second")]);
+        // (with the mouse only what the pointer is at is explained)
+        let (x, y) = ui.rect(id("first")).unwrap().center();
+        ui.take(0, &Out::Pointer { x, y, warp: false });
+        for n in 90..180 {
+            ui.tick(n as f64 / 30.0);
+            ui.paint(n as f64 / 30.0);
+        }
         let at = ui.floating().iter().find(|t| &*t.text == help).expect("the help is shown").at;
         for name in ["title", "first", "second"] {
             assert_eq!(at.cut(&ui.rect(id(name)).unwrap()).area(), 0.0, "{name}, {wide} wide");

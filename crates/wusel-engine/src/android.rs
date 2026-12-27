@@ -204,6 +204,7 @@ pub fn quit() {
     // give the system a moment to take the window down; a pending crash
     // report is sent on its own thread
     std::thread::sleep(std::time::Duration::from_millis(500));
+    crate::savegame::finish();
     std::process::exit(0);
 }
 
@@ -224,6 +225,15 @@ pub fn package() -> String {
         .unwrap_or_default()
     })
     .clone()
+}
+
+/// Whether another app is installed, one that the manifest names under `queries`.
+pub fn has_app(name: &str) -> bool {
+    with_activity(|env, activity| {
+        let name = env.new_string(name)?;
+        env.call_method(activity, jni::jni_str!("hasApp"), jni::jni_sig!("(Ljava/lang/String;)Z"), &[JValue::Object(&name)])?.z()
+    })
+    .unwrap_or(false)
 }
 
 /// Run `f` with the activity (JNI).

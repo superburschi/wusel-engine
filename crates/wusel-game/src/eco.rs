@@ -287,6 +287,7 @@ impl Game {
 
     /// Every 16 ticks: transports and recruitment for every eco-sector.
     pub fn economy_pass(&mut self) {
+        self.rest_beaten();
         if self.tweaks.transport_order != 0 || self.tweaks.transport_plus {
             self.full_pass(self.tweaks.transport_order != 0);
             return self.recruit_specialists();
@@ -297,7 +298,7 @@ impl Game {
             for &b in &self.requests[g] {
                 if let Some(e) = self.entities.get(b) {
                     let eco = self.entity_eco(b);
-                    if eco != 0 && !ecos.contains(&(eco, e.owner)) {
+                    if eco != 0 && !ecos.contains(&(eco, e.owner)) && !self.town_rests(e.owner) {
                         ecos.push((eco, e.owner));
                     }
                 }
@@ -536,6 +537,9 @@ impl Game {
     fn recruit_specialists(&mut self) {
         for pi in 0..self.players.len() {
             let player = pi as u8 + 1;
+            if self.town_rests(player) {
+                continue;
+            }
             for stype in [settler::DIGGER, settler::BUILDER, 46, 47, 48, 49, 50] {
                 let want = self.want_mut(player, stype).map_or(0, |w| *w);
                 let done = self.recruit_specialist(player, stype, want, None);
@@ -723,6 +727,11 @@ impl Game {
     /// Building roles of finished buildings.
     pub fn update_role(&mut self, id: Id) {
         let (owner, at) = self.entities.get(id).map(|e| (e.owner, e.pos)).unwrap();
+        if self.town_rests(owner) {
+            // (nobody comes, nobody goes to work, nobody moves out, unless the house gets another owner)
+            self.sched.register(id, 31);
+            return;
+        }
         let b = self.entities.building(id).unwrap().clone();
         let Some(info) = self.building_info(self.tribe_of(owner), b.btype) else {
             return;

@@ -2,6 +2,7 @@
 //! and with every people: nothing of ours lies on something else, and no word is cut (with the
 //! installed game only).
 
+use super::modern::TRIED;
 use super::panels::Bind;
 use super::plate::{self, Look};
 use super::sidebars::GROUPS;
@@ -86,11 +87,47 @@ impl Ui {
         shows.then_some(r)
     }
 
+    /// What is wrong with the pages of the panel with fewer pages: something lies on something else
+    /// (and did not in the game's files), is beside its page, or has no room for its words.
+    fn faults_of_places(&mut self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut all: Vec<(usize, Control, Rect)> = Vec::new();
+        let laid: Vec<usize> = self.open.iter().map(|d| d.container).filter(|c| self.is_laid(*c)).collect();
+        for c in laid {
+            let page = self.page(c).cloned().unwrap();
+            for k in &page.controls {
+                let Some(r) = self.drawn(&page, k) else { continue };
+                if k.x + k.width > page.width || k.y + k.height > page.height {
+                    out.push(format!("control {} of page {c} is beside it", k.id));
+                }
+                let st = self.ctl_ref(c, k.id).cloned().unwrap_or_default();
+                if let Some(text) = st.text.filter(|_| k.kind == 4 && self.file_size(c, k)[0] != k.width && (3..=5).contains(&(k.text_format & 0x7f))) {
+                    let wide = self.text.line_width(&text, st.font.unwrap_or(k.font));
+                    if wide > f32::from(k.width) {
+                        out.push(format!("control {} of page {c}: no room for \"{text}\"", k.id));
+                    }
+                }
+                all.push((c, k.clone(), r));
+            }
+        }
+        let in_file = |ui: &Self, c: usize, id: u16| ui.container(c).and_then(|p| p.controls.iter().find(|k| k.id == id)).map(|k| [k.x, k.y, k.width, k.height].map(f32::from));
+        for (i, (c, k, r)) in all.iter().enumerate() {
+            for (d, l, s) in all[i + 1..].iter().filter(|(_, _, s)| meet(*r, *s)) {
+                let slider = |a: u8, b: u8| a == 16 && matches!(b, 7 | 8);
+                let before = c == d && in_file(self, *c, k.id).zip(in_file(self, *d, l.id)).is_some_and(|(a, b)| meet(a, b));
+                if !before && !slider(k.kind, l.kind) {
+                    out.push(format!("control {} of page {c} {r:?} lies on {} of page {d} {s:?}", k.id, l.id));
+                }
+            }
+        }
+        out
+    }
+
     /// What is wrong with the pages that are open.
     fn faults(&mut self) -> Vec<String> {
-        let mut out = Vec::new();
-        let pages: Vec<Container> = self.open.iter().filter_map(|d| self.container(d.container).cloned()).collect();
-        let ours: Vec<Extra> = self.extras.iter().filter(|e| !e.clear || !e.text.is_empty()).cloned().collect();
+        let mut out = self.faults_of_places();
+        let pages: Vec<Container> = self.open.iter().filter_map(|d| self.page(d.container).cloned()).collect();
+        let ours: Vec<Extra> = self.extras.iter().filter(|e| (!e.clear || !e.text.is_empty()) && e.look != plate::Look::Box).cloned().collect();
         let covered: Vec<(Rect, bool)> = ours.iter().map(|e| self.covered(e)).collect();
         for (i, (e, &(rect, whole))) in ours.iter().zip(&covered).enumerate() {
             let name = if e.text.is_empty() { format!("{:?}", e.look) } else { format!("\"{}\"", e.text) };
@@ -114,7 +151,8 @@ impl Ui {
                 if pages.iter().any(above) {
                     let on = pages.iter().flat_map(|p| p.controls.iter().map(move |k| (p, k))).find(|(p, k)| self.drawn(p, k).is_some_and(|there| meet(rect, there)));
                     out.extend(on.map(|(p, k)| format!("{name} {rect:?} lies on control {} ({}) of page {}", k.id, self.tname(k.tooltip), p.index)));
-                } else {
+                } else if !within(rect, [0.0, self.pages_end() as f32, super::edges::WIDTH, self.screen.1 as f32]) {
+                    // (the pencil can stand in a box of ours)
                     out.push(format!("{name} {rect:?} is beside every page"));
                 }
                 continue;
@@ -181,6 +219,7 @@ fn everything(g: &mut Game) -> (Vec<u32>, Vec<Vec<u32>>) {
 /// Looks at every page once.
 fn walk(ui: &mut Ui, g: &Game, houses: &[u32], groups: &[Vec<u32>], mut look: impl FnMut(&mut Ui, String)) {
     let sound = crate::audio::Settings::default();
+    ui.ways = crate::home::saving::Ways { save: true, load: true, shared: true };
     let mut look = |ui: &mut Ui, name: String| {
         // (some of it stands there from the second time on)
         for _ in 0..2 {
@@ -249,6 +288,17 @@ fn walk(ui: &mut Ui, g: &Game, houses: &[u32], groups: &[Vec<u32>], mut look: im
 
 #[test]
 fn nothing_of_ours_lies_on_something_else() {
+    look_at_all(false);
+}
+
+/// The same with fewer pages (option `modern_panel`).
+#[test]
+fn fewer_pages_have_room_for_everything() {
+    look_at_all(true);
+}
+
+fn look_at_all(modern: bool) {
+    TRIED.set(modern);
     let Some(dir) = wusel_formats::install::find() else { return };
     let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
     let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
@@ -309,6 +359,7 @@ fn nothing_of_ours_lies_on_something_else() {
     for (fault, (place, n)) in &faults {
         println!("{fault}\n    {n} times, first {place}");
     }
+    TRIED.set(false);
     assert!(faults.is_empty(), "{} faults", faults.len());
     assert!(lines > pages, "{lines} lines of ours on {pages} pages");
 }
@@ -463,6 +514,44 @@ fn a_site_shows_what_can_be_set() {
     assert!(kinds.iter().filter(|k| !["SHIPYARD", "PORT"].contains(k)).all(|k| seen.get(k) == Some(&4)), "{seen:?}");
 }
 
+/// Where all carriers have to stay carriers, the arrows for more of a trade say so (option
+/// `explain_refusals`), and only they, and only as long as it is so.
+#[test]
+fn who_stays_a_carrier_is_said() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Multiplayer/Arena.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let sound = crate::audio::Settings::default();
+    let mut g = Game::from_map(&map, rules.clone()).unwrap();
+    g.step(&[]);
+    let mut ui = Ui::new(&dir, g.players[0].tribe, rules.names()).unwrap();
+    // the arrows of a page with an explanation: by how many they count
+    let told = |ui: &mut Ui, g: &Game, page: usize| -> Vec<i32> {
+        ui.view_center = Some(g.players[0].start);
+        (0..2).for_each(|_| ui.update(g, 1, &sound));
+        let said = |k: &Control| ui.ctl_ref(page, k.id).is_some_and(|s| s.tip.is_some());
+        let mut all: Vec<i32> = ui.container(page).unwrap().controls.iter().filter(|k| said(k)).filter_map(|k| Some(Ui::step_of(ui.tname(k.tooltip))?.0)).collect();
+        all.sort();
+        all
+    };
+    for few in [false, true] {
+        if few {
+            g.step(&[(1, Command::SetMinCarriers { player: 1, count: u16::MAX })]);
+        }
+        for (page, on) in [(30, 1), (30, 0), (32, 1), (32, 0)] {
+            crate::options::EVERY.set(Some(on));
+            ui.open_container(page);
+            ui.sel.basic = 1;
+            let want: &[i32] = if few && on == 1 { &[1, 5] } else { &[] };
+            assert_eq!(told(&mut ui, &g, page), want, "page {page}, option {on}, all kept: {few}");
+        }
+        // (the arrows for the carriers that are kept count something else)
+        crate::options::EVERY.set(Some(1));
+        ui.sel.basic = 0;
+        assert!(told(&mut ui, &g, 32).is_empty());
+    }
+}
+
 /// What a site waits for and its land does not have is red, as in the original, and what has come
 /// is not named any more; the costs on the pages for building are red with the option only, and so
 /// is the mark beside the numbers. All of it has room.
@@ -564,9 +653,17 @@ fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
         Local::Settings => "all settings",
         Local::Report => "report",
         Local::GiveUp => "give up",
+        Local::Customise => "customise",
+        Local::CloseView => "close the second view",
         Local::Stay => "stay",
         Local::Leave => "leave",
         Local::SaveAndLeave => "save and leave",
+        Local::Menu => "back to the menu",
+        Local::SaveNow => "save",
+        Local::Saves { .. } => "savegames",
+        Local::Options => "settings in the panel",
+        Local::HelpLine => "help in words",
+        Local::AskToLeave => "ask to leave",
         Local::Autosave => "autosave",
         Local::Fine => "HD",
         Local::Sharper => "sharpness",
@@ -576,15 +673,27 @@ fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
         Local::Standing => return None,
         Local::WorkArea(_) | Local::ToolSooner(_) => return None,
         Local::ShamanCast(_) | Local::TradePick(_) | Local::Target { .. } | Local::Targets | Local::Ware(_) | Local::Free | Local::Take(_) | Local::Many { .. } | Local::Chains(_) => return None,
+        Local::Good(_) | Local::Page(_) | Local::Fold | Local::Below(_) | Local::Turn { .. } | Local::Corner { .. } => return None,
     };
     let inside = |c: &&Container| within(e.rect, [c.x, c.y, c.width, c.height].map(f32::from));
-    let page = ui.open.iter().rev().filter_map(|d| ui.container(d.container)).find(inside);
-    Some((what, page.map_or(usize::MAX, |c| c.index)))
+    let page = ui.open.iter().rev().filter_map(|d| ui.page(d.container)).find(inside);
+    // (pages that are open together are one)
+    Some((what, page.map_or(usize::MAX, |c| ui.lead(c.index))))
 }
 
 /// Whoever looks for something finds it at one place, and only there: no button is on two pages.
 #[test]
 fn every_button_has_one_place() {
+    one_place(false);
+}
+
+#[test]
+fn every_button_has_one_place_on_fewer_pages() {
+    one_place(true);
+}
+
+fn one_place(modern: bool) {
+    TRIED.set(modern);
     let Some(dir) = wusel_formats::install::find() else { return };
     let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
     let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
@@ -596,6 +705,14 @@ fn every_button_has_one_place() {
         let mut places: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         walk(&mut ui, &g, &[], &[], |ui, name| {
             let mut here: Vec<_> = ui.extras.iter().filter_map(|e| own_place(ui, e)).collect();
+            // (the row of the messages, whatever its size, begins beside the page)
+            for rows in [60.0, 300.0] {
+                let (left, top) = (ui.beside_pages(rows), screen.1 as f32 - rows);
+                assert!((200.0..=screen.0 as f32 - 200.0).contains(&left), "{name}: {left}");
+                let covered = ui.open.iter().filter_map(|d| ui.page(d.container)).filter(|c| matches!(c.slot, 0 | 2 | 6));
+                let mut covered = covered.filter(|c| f32::from(c.y + c.height) > top && f32::from(c.x + c.width) > left);
+                assert!(covered.next().is_none(), "{name}: the messages lie on a page");
+            }
             let all = here.len();
             here.sort_unstable();
             here.dedup();
@@ -611,10 +728,312 @@ fn every_button_has_one_place() {
         assert!(places.values().all(|pages| pages.len() == 1), "{places:?}");
         // where they are looked for: leaving, the game, its pictures
         let on = |what: &str| places.get(what).map(|p| p[0]);
-        for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("all settings", 38), ("report", 38), ("autosave", 38), ("HD", 36), ("sharpness", 36), ("other pictures", 36)] {
+        let (settings, saving) = if modern { (36, super::settings_pages::OWN) } else { (38, 38) };
+        for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("ask to leave", 91), ("savegames", 91), ("all settings", settings), ("report", settings), ("autosave", saving), ("HD", 36), ("sharpness", 36), ("other pictures", 36)] {
             assert_eq!(on(what), Some(page), "{what}");
         }
     }
+    crate::options::EVERY.set(None);
+    TRIED.set(false);
+}
+
+/// Whatever can be clicked on the pages of the original can be clicked on fewer of them, too, in
+/// one place each, by every people.
+#[test]
+fn fewer_pages_have_all_buttons() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    crate::options::EVERY.set(Some(1));
+    for tribe in [0, 1, 2, 4] {
+        let mut g = Game::from_map(&map, rules.clone()).unwrap();
+        g.players[0].tribe = tribe;
+        // page and button of the original -> the places where it is
+        let mut seen: [BTreeMap<(usize, u16), Vec<[u16; 4]>>; 2] = Default::default();
+        let mut pages = [0, 0];
+        for modern in [false, true] {
+            TRIED.set(modern);
+            let mut ui = Ui::new(&dir, tribe, g.rules().names()).unwrap();
+            let mut known: Vec<Vec<usize>> = Vec::new();
+            let here = &mut seen[usize::from(modern)];
+            walk(&mut ui, &g, &[], &[], |ui, name| {
+                let open: Vec<usize> = ui.open.iter().map(|d| d.container).filter(|c| ui.container(*c).is_some_and(|c| c.slot == 2)).collect();
+                if !known.contains(&open) {
+                    known.push(open.clone());
+                }
+                for c in open {
+                    let page = ui.page(c).unwrap();
+                    for k in page.controls.iter().filter(|k| matches!(k.kind, 0..=3 | 16..=20)) {
+                        if ui.ctl_ref(c, k.id).is_some_and(|s| s.hidden || s.disabled) || k.state & 0x08 != 0 {
+                            continue;
+                        }
+                        let (x, y) = (f32::from(page.x + k.x) + f32::from(k.width) / 2.0, f32::from(page.y + k.y) + f32::from(k.height) / 2.0);
+                        let covered = ui.extras.iter().any(|e| e.clickable() && e.contains(x, y));
+                        let hit = ui.control_at(x, y).filter(|_| !covered);
+                        // (a slider has its knob in the middle)
+                        assert!(hit.is_some_and(|(p, h)| p == c && (h.id == k.id || matches!(h.kind, 7 | 8 | 16))), "tribe {tribe}, {name}: {} of page {c} is under something", k.id);
+                        let place = [page.x + k.x, page.y + k.y, k.width, k.height];
+                        let all = here.entry((c, k.id)).or_default();
+                        if !all.contains(&place) {
+                            all.push(place);
+                        }
+                    }
+                }
+            });
+            pages[usize::from(modern)] = known.len();
+            if modern {
+                // whatever can be shared out has its button among the goods
+                ui.open_page(27);
+                ui.update(&g, 1, &crate::audio::Settings::default());
+                let shared = ui.container(26).unwrap().controls.iter().filter(|k| k.kind == 2 && k.width == 32);
+                for good in shared.map(|k| ui.button_good[&k.image]) {
+                    assert!(ui.extras.iter().any(|e| e.local == Some(Local::Good(good))), "tribe {tribe}: no button for good {good}");
+                }
+            }
+        }
+        let [before, now] = &seen;
+        // (the goods are buttons of ours there, and so is what is on our page; the rest of that is among
+        // all settings)
+        let missing: Vec<_> = before.keys().filter(|(c, id)| !now.contains_key(&(*c, *id)) && !(*c == 26 && matches!(id, 776..=782 | 2880)) && *c != super::settings_pages::OWN).collect();
+        assert!(missing.is_empty(), "tribe {tribe}: cannot be reached any more: {missing:?}");
+        let twice: Vec<_> = now.iter().filter(|(k, places)| places.len() > 1 && before.get(k).is_none_or(|b| b.len() == 1)).collect();
+        assert!(twice.is_empty(), "tribe {tribe}: at several places: {twice:?}");
+        println!("tribe {tribe}: {pages:?} pages, {} and {} buttons", before.len(), now.len());
+        assert!(pages[1] + 7 <= pages[0], "tribe {tribe}: {pages:?} pages");
+    }
+    TRIED.set(false);
+    crate::options::EVERY.set(None);
+}
+
+/// With fewer pages, what was a page of its own opens the one that has it now; the option can
+/// change in the match, and lessons keep what their texts name.
+#[test]
+fn the_panel_changes_during_a_match() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let g = Game::from_map(&map, rules).unwrap();
+    let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
+    let sound = crate::audio::Settings::default();
+    ui.open_page(26);
+    // (whoever goes back finds the page that was the first of the two)
+    for (modern, there) in [(false, [true, false]), (true, [true; 2]), (true, [true; 2]), (false, [false, true])] {
+        TRIED.set(modern);
+        ui.bar = 5;
+        ui.pages.insert(5, 26);
+        ui.open_page(26);
+        ui.update(&g, 1, &sound);
+        assert_eq!([26, 27].map(|c| ui.is_open(c)), there, "{modern}");
+    }
+    TRIED.set(true);
+    ui.update(&g, 1, &sound);
+    // its arrows go with the chosen trade
+    for (page, other, up) in [(30, 32, 1271), (32, 30, 758)] {
+        ui.open_page(page);
+        ui.update(&g, 1, &sound);
+        assert!(ui.awake(page) && !ui.awake(other));
+        let there = |ui: &Ui, c: usize, id: u16| ui.page(c).unwrap().controls.iter().any(|k| k.id == id);
+        assert!(there(&ui, page, up) && !(there(&ui, 30, 1271) && there(&ui, 32, 758)));
+    }
+    // a click on a specialist brings them to it
+    let k = ui.page(30).unwrap().controls.iter().find(|k| k.id == 1252).unwrap().clone();
+    let p = ui.page(30).unwrap();
+    let (x, y) = (f32::from(p.x + k.x) + 3.0, f32::from(p.y + k.y) + 3.0);
+    ui.click(x, y);
+    ui.mouse_up(x, y);
+    ui.update(&g, 1, &sound);
+    assert!(ui.awake(30) && ui.pressed(30, 1252) && !ui.pressed(32, 760) && !ui.pressed(32, 761) && !ui.pressed(32, 765));
+    // (a finger beside it means it as well)
+    ui.touch = true;
+    assert_eq!(ui.control_at(x - 6.0, y + 8.0).map(|(c, k)| (c, k.id)), Some((30, 1252)));
+    ui.script.tutorial_game = true;
+    ui.update(&g, 1, &sound);
+    assert!(!ui.is_modern() && ui.lead(30) == 30);
+    TRIED.set(false);
+}
+
+/// In a lesson, too, whose pages are the original's, the three groups stand below the panel with their
+/// pencil. Without this panel there is what the original has.
+#[test]
+fn boxes_below_in_a_lesson() {
+    use super::below::{KEPT, Part};
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let mut g = Game::from_map(&map, rules).unwrap();
+    let (_, groups) = everything(&mut g);
+    g.mil.players[0].groups.resize(10, Vec::new());
+    g.mil.players[0].groups[1].clone_from(&groups[0]);
+    let sound = crate::audio::Settings::default();
+    crate::options::EVERY.set(Some(crate::glance::PANEL));
+    for lesson in [false, true] {
+        let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
+        (ui.screen, ui.script.tutorial_game) = ((1280, 1024), lesson);
+        // (a lesson allows only a few buttons, and those are not among them)
+        ui.script.allowed = lesson.then(Vec::new);
+        ui.open_tab(1, 0);
+        for modern in [true, false, true] {
+            TRIED.set(modern);
+            KEPT.take();
+            (0..2).for_each(|_| ui.update(&g, 1, &sound));
+            let order: Vec<Part> = ui.modern.below.placed.iter().map(|p| p.part).collect();
+            let pencil = ui.extras.iter().find(|e| e.clickable() && e.local == Some(Local::Customise)).map(|e| e.rect);
+            let about = format!("lesson {lesson}, modern {modern}");
+            assert_eq!(ui.is_modern(), modern && !lesson, "{about}");
+            assert_eq!(pencil.is_some(), modern, "{about}");
+            assert!(ui.is_open(tables::OVERVIEW), "{about}");
+            let Some([x, y, w, h]) = pencil else {
+                assert!(order.is_empty(), "{about}");
+                continue;
+            };
+            assert_eq!(order, [Part::Overview, Part::View, Part::Groups], "{about}");
+            for editing in [true, false] {
+                ui.click(x + w / 2.0, y + h / 2.0);
+                ui.mouse_up(x + w / 2.0, y + h / 2.0);
+                ui.update(&g, 1, &sound);
+                let names = ui.extras.iter().filter(|e| matches!(e.local, Some(Local::Below(_)))).count();
+                assert_eq!(names, if editing { 3 } else { 0 }, "{about}");
+            }
+        }
+    }
+    crate::options::EVERY.set(None);
+    TRIED.set(false);
+}
+
+/// With fewer pages three groups stand below them. The pencil in the first line of the first one leaves
+/// only their names: a click there takes one away or brings it back, and pulling changes the order.
+#[test]
+fn boxes_below_fewer_pages() {
+    use super::below::{KEPT, Part, Way};
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let mut g = Game::from_map(&map, rules).unwrap();
+    let (_, groups) = everything(&mut g);
+    g.mil.players[0].groups.resize(10, Vec::new());
+    let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
+    let sound = crate::audio::Settings::default();
+    TRIED.set(true);
+    KEPT.take();
+    // (as in the original: the overview and the second view)
+    crate::options::EVERY.set(Some(crate::glance::PANEL));
+    let order = |ui: &Ui| ui.modern.below.placed.iter().map(|p| p.part).collect::<Vec<_>>();
+    let button = |ui: &Ui, what: Local| ui.extras.iter().find(|e| e.clickable() && e.local == Some(what)).map(|e| e.rect);
+    let frame = |ui: &mut Ui, g: &Game| (0..2).for_each(|_| ui.update(g, 1, &sound));
+    let press = |ui: &mut Ui, g: &Game, what: Local| {
+        let e = button(ui, what).unwrap_or_else(|| panic!("no such button"));
+        let at = (e[0] + e[2] / 2.0, e[1] + e[3] / 2.0);
+        ui.click(at.0, at.1);
+        ui.mouse_up(at.0, at.1);
+        frame(ui, g);
+    };
+    let turn = |ui: &mut Ui, g: &Game, part: Part| {
+        for what in [Local::Customise, Local::Below(part), Local::Customise] {
+            press(ui, g, what);
+        }
+    };
+    ui.open_tab(4, 0);
+    ui.open_page(super::settings_pages::OWN);
+    // 1024 pixels are enough for both of the game's own boxes, exactly where they are in the original
+    ui.screen = (1280, 1024);
+    frame(&mut ui, &g);
+    assert_eq!(order(&ui), [Part::Overview, Part::View]);
+    assert_eq!([tables::OVERVIEW, tables::WINDOW].map(|c| ui.page(c).unwrap().y), [600, 768]);
+    // no squads, no room for them; then all of them in one line, and the second view has the rest
+    for n in 1..=4 {
+        g.mil.players[0].groups[n].clone_from(&groups[0]);
+    }
+    frame(&mut ui, &g);
+    assert_eq!(order(&ui), [Part::Overview, Part::View, Part::Groups]);
+    let last = ui.modern.below.placed[2];
+    assert!(last.high == 46 && last.y + last.high == 1024, "{last:?}");
+    let [_, y, _, high] = ui.window_rect().unwrap();
+    assert!(y > 768 && high > 100 && y + high < last.y as u32);
+    // the game's own box is where it is clicked, and the pencil lies on nothing
+    let page = ui.page(tables::OVERVIEW).unwrap().clone();
+    let k = page.controls.iter().find(|k| k.id == 621).unwrap();
+    let (x, y) = (f32::from(page.x + k.x) + 5.0, f32::from(page.y + k.y) + 5.0);
+    assert!(ui.control_at(x, y).is_some_and(|(c, k)| c == tables::OVERVIEW && k.id == 621));
+    let free = |ui: &Ui, c: usize| {
+        let (page, pencil) = (ui.page(c).unwrap(), button(ui, Local::Customise).unwrap());
+        let at = |k: &Control| [f32::from(page.x + k.x), f32::from(page.y + k.y), f32::from(k.width), f32::from(k.height)];
+        assert!(page.controls.iter().all(|k| !meet(at(k), pencil)), "{pencil:?}");
+        assert!(within(pencil, [0.0, f32::from(page.y), 210.0, f32::from(page.height)]));
+    };
+    free(&ui, tables::OVERVIEW);
+    // only the names, in one line
+    let high = ui.modern.below.placed[0].y;
+    press(&mut ui, &g, Local::Customise);
+    let names = [Part::Overview, Part::View, Part::Groups].map(|p| button(&ui, Local::Below(p)).unwrap());
+    assert!(order(&ui).is_empty() && !ui.is_open(tables::OVERVIEW) && ui.window_rect().is_none());
+    assert!(names.iter().all(|r| r[1] == names[0][1]) && ui.below_end() == high + 46, "{names:?}");
+    // a click takes one away: it is struck through, and there again after another one
+    press(&mut ui, &g, Local::Below(Part::Overview));
+    let name = |ui: &Ui, part: Part| ui.extras.iter().find(|e| e.local == Some(Local::Below(part))).unwrap().clone();
+    assert!(!name(&ui, Part::Overview).on && name(&ui, Part::View).on);
+    press(&mut ui, &g, Local::Customise);
+    assert_eq!(order(&ui), [Part::View, Part::Groups]);
+    free(&ui, tables::WINDOW);
+    turn(&mut ui, &g, Part::Overview);
+    assert_eq!(order(&ui), [Part::Overview, Part::View, Part::Groups]);
+    // pulled to the front, and nothing is switched by that
+    press(&mut ui, &g, Local::Customise);
+    let [x, y, w, h] = button(&ui, Local::Below(Part::Groups)).unwrap();
+    let first = button(&ui, Local::Below(Part::Overview)).unwrap();
+    ui.click(x + w / 2.0, y + h / 2.0);
+    ui.mouse_move(first[0] + 2.0, y + h / 2.0);
+    ui.mouse_up(first[0] + 2.0, y + h / 2.0);
+    frame(&mut ui, &g);
+    press(&mut ui, &g, Local::Customise);
+    assert_eq!(order(&ui), [Part::Groups, Part::Overview, Part::View]);
+    assert_eq!(ui.modern.below.placed[0].high, 46);
+    // 768 pixels have exactly the overview
+    KEPT.take();
+    ui.screen = (1366, 768);
+    frame(&mut ui, &g);
+    assert!(order(&ui) == [Part::Overview] && ui.modern.below.end == 768);
+    // without any of them the pencil stands on the empty ground
+    ui.screen = (1280, 1024);
+    frame(&mut ui, &g);
+    for part in [Part::Overview, Part::View, Part::Groups] {
+        turn(&mut ui, &g, part);
+    }
+    assert!(order(&ui).is_empty() && button(&ui, Local::Customise).is_some() && ui.window_rect().is_none());
+    // the second view over the land: the eye of a message opens it, its cross closes it
+    let place = g.players[0].start;
+    ui.look_at(place);
+    frame(&mut ui, &g);
+    let land = ui.view_in_land().unwrap();
+    let [x, y, w, h] = ui.window_rect().unwrap().map(|v| v as f32);
+    assert!(ui.window.wish == Some(place) && within([x, y, w, h], land) && land[0] + land[2] == 1280.0);
+    assert!(ui.covers(x + 5.0, y + 5.0) && !ui.covers(land[0] - 5.0, land[1] - 5.0));
+    let page = ui.page(tables::WINDOW).unwrap().clone();
+    let at = |k: &Control| [f32::from(page.x + k.x), f32::from(page.y + k.y), f32::from(k.width), f32::from(k.height)];
+    let cross = button(&ui, Local::CloseView).unwrap();
+    let buttons: Vec<Rect> = page.controls.iter().map(at).chain([cross]).collect();
+    assert!(buttons.len() == 5 && buttons.iter().enumerate().all(|(i, a)| within(*a, land) && !meet(*a, [x, y, w, h]) && buttons[i + 1..].iter().all(|b| !meet(*a, *b))), "{buttons:?}");
+    ui.click(x + 9.0, y + 9.0);
+    assert!(ui.window.jump);
+    press(&mut ui, &g, Local::CloseView);
+    assert!(ui.window_rect().is_none() && !ui.is_open(tables::WINDOW));
+    // the page keeps it open, and it is there only once
+    press(&mut ui, &g, Local::Corner { open: true });
+    assert!(ui.view_in_land().is_some() && KEPT.with_borrow(|k| k.contains("corner")));
+    turn(&mut ui, &g, Part::View);
+    assert!(ui.view_in_land().is_none() && order(&ui) == [Part::View]);
+    press(&mut ui, &g, Local::Corner { open: true });
+    assert!(ui.view_in_land().is_some() && order(&ui).is_empty());
+    press(&mut ui, &g, Local::Corner { open: false });
+    // where the window ends with the panel there is nothing to change
+    ui.screen = (1024, 640);
+    frame(&mut ui, &g);
+    assert!(ui.modern.below.way == Way::Nowhere && button(&ui, Local::Customise).is_none() && order(&ui).is_empty());
+    // without the option it is what the other options say
+    ui.screen = (1920, 1080);
+    TRIED.set(false);
+    frame(&mut ui, &g);
+    assert!(ui.is_open(tables::OVERVIEW) && button(&ui, Local::Customise).is_none());
+    KEPT.take();
     crate::options::EVERY.set(None);
 }
 

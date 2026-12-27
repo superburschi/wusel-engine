@@ -76,7 +76,9 @@ fn stop(i: &Item, n: usize, chosen: bool) -> Node {
     let number = if i.badge.is_empty() { (n + 1).to_string() } else { i.badge.to_string() };
     let number = row(vec![label(&number).centered().tone(tone).wide()]).width(Len::Units(60.0)).height(Len::Units(46.0));
     let number = column(vec![number]).also(|n| (n.pad.left, n.pad.top) = (STOP_FOOT.0 + 6.0, 22.0));
-    let n = press(i.id, stack(vec![own_picture(cloth, STOP.0, STOP.1), number])).plate(Plate::Page).chosen(chosen);
+    let mut kids = vec![own_picture(cloth, STOP.0, STOP.1), number];
+    kids.extend(i.mark.map(|s| besides(i.id, s).anchor(1.0, 0.04)));
+    let n = press(i.id, stack(kids)).plate(Plate::Page).chosen(chosen);
     let mut n = held(i, n.width(Len::Units(STOP.0)).height(Len::Units(STOP.1)));
     // what cannot be played is already in the mist
     n.off = i.locked;

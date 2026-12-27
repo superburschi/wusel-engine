@@ -107,6 +107,14 @@ impl FrameStats {
         }
     }
 
+    /// Counts whatever the option says, until somebody asks for the [`summary`](Self::summary).
+    pub fn always() -> Self {
+        let stats = FrameStats { on: true, ..FrameStats::new() };
+        ON.with(|o| o.set(true));
+        PHASE_US.with(|p| p.borrow_mut().fill(0));
+        stats
+    }
+
     /// One drawn frame: `interval` since the previous one, `work` = the time
     /// this frame took on the CPU, `sim` = the part of it spent simulating.
     pub fn frame(&mut self, interval: Duration, work: Duration, sim: Duration) {
@@ -138,7 +146,7 @@ impl FrameStats {
         }
     }
 
-    fn summary(&self) -> Option<String> {
+    pub fn summary(&self) -> Option<String> {
         let n = self.frames as u64;
         if n == 0 {
             return None;

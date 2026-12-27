@@ -39,6 +39,9 @@ pub struct Page {
     /// between them is a `What::Press`, and the page opens a list of all. Tabs do so only where there
     /// is no room for them side by side. No skin has to care.
     pub opens: Vec<Id>,
+    /// Those of them that open a list of their names and nothing else: there are more than one goes
+    /// through with arrows. (Also short ones that a look may draw as buttons, where it has little room.)
+    pub lists: Vec<Id>,
     /// The same for rows of [`People`]: the tribe each of them plays with, by the id of the row.
     pub folks: Vec<(Id, Rc<str>)>,
     /// Places worth a look on the sliders with these names, in their own numbers. No skin has to care.
@@ -92,6 +95,14 @@ pub struct Part {
 }
 
 impl Part {
+    /// A list has no columns where it is not wide enough for them.
+    pub fn within(&self, wide: f32) -> Part {
+        match &self.body {
+            Body::Items(l) if l.columns(wide).is_empty() => Part { slot: self.slot, body: Body::Items(l.bare()) },
+            _ => self.clone(),
+        }
+    }
+
     /// All about what is chosen, ready made: where there is no room for it the page opens it
     /// when somebody chooses something, so a skin leaves it out without a button for it.
     pub fn opens_itself(&self) -> bool {
@@ -125,9 +136,22 @@ pub struct Items {
     pub chosen: Option<usize>,
     /// They are sorted by name.
     pub sorted: bool,
+    /// What stands over [`Item::cells`], and first of all over the names.
+    pub titles: Rc<[Head]>,
     /// Headings between them: the number of the item each stands before, in their order. Nothing to
     /// press and nowhere to stop. For short lists; a look draws them as it likes, see [`Items::parted`].
     pub heads: Rc<[(usize, Rc<str>)]>,
+}
+
+/// The name over a column of a list. Pressing it is a `What::Press`.
+#[derive(Clone, Debug)]
+pub struct Head {
+    pub id: Id,
+    pub name: Rc<str>,
+    /// Units. The names have what the others leave.
+    pub wide: f32,
+    /// The list is sorted by it.
+    pub sorts: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -148,6 +172,9 @@ pub struct Item {
     pub help: Rc<str>,
     pub pic: Option<Pic>,
     pub sign: Option<Sign>,
+    /// Something more it has, such as a film: a small sign on it. It is the same in all looks, and
+    /// none of them has to care; one that knows a better place for it puts it there ([`besides`](crate::node::besides)).
+    pub mark: Option<Sign>,
     /// A few letters in a corner, such as the number of the game.
     pub badge: Rc<str>,
     pub progress: Option<f32>,
@@ -161,6 +188,10 @@ pub struct Item {
     /// Seconds to hold "confirm" on a controller, see [`Node::hold`].
     pub hold: f32,
     pub rank: Rank,
+    /// The same as `note` in columns, for lists that have [`Items::titles`].
+    pub cells: Rc<[Rc<str>]>,
+    /// Its picture is a map: all of it is shown, without the empty corners around it.
+    pub map: bool,
 }
 
 /// One of a few: parts of the page, a preset, a difficulty.
@@ -300,6 +331,20 @@ impl Page {
         self.parts.iter().any(|p| p.slot == "people" && matches!(p.body, Body::Own(_))) && self.part("story").is_none()
     }
 
+    /// Somebody goes through a list, and beside it stands what there is to say about each: every part of
+    /// that has the same place and size, however much it is.
+    pub fn is_steady(&self) -> bool {
+        let list = |slot| matches!(self.part(slot), Some(Body::Items(l)) if !l.items.is_empty());
+        let of_campaigns = matches!(&*self.kind, "campaign" | "campaigns");
+        matches!(self.part("story"), Some(Body::Story { .. })) && (list("list") && !matches!(self.part("main"), Some(Body::Options(_))) || of_campaigns && list("main"))
+    }
+
+    /// … and some of them have a picture: the place of one stays empty beside the others.
+    pub fn is_pictured(&self) -> bool {
+        let of = |slot| matches!(self.part(slot), Some(Body::Items(l)) if l.items.iter().any(|i| i.pic.is_some()));
+        self.is_steady() && (of("list") || of("main"))
+    }
+
     pub fn note(mut self, s: &str) -> Page {
         self.note = s.into();
         self
@@ -375,7 +420,27 @@ impl Item {
 
 impl Items {
     pub fn new(id: impl Into<Id>, items: Vec<Item>) -> Items {
-        Items { id: id.into(), items: items.into(), chosen: None, sorted: false, heads: Rc::new([]) }
+        Items { id: id.into(), items: items.into(), chosen: None, sorted: false, titles: Rc::from([]), heads: Rc::new([]) }
+    }
+
+    /// The same without columns.
+    pub fn bare(&self) -> Items {
+        Items { titles: Rc::from([]), ..self.clone() }
+    }
+
+    /// The columns beside the names, if a list about so `wide` has room for both.
+    pub fn columns(&self, wide: f32) -> &[Head] {
+        let columns = self.titles.get(1..).unwrap_or(&[]);
+        if columns.is_empty() || wide < COLUMNS {
+            return &[];
+        }
+        // (most names are read as a whole; a very long one is, beside the list)
+        let name = |i: &Item| i.name.chars().map(|c| if c as u32 >= 0x2e80 { 28.0 } else { 14.0 }).sum::<f32>();
+        let names = self.items.iter().map(name).fold(0.0, f32::max).min(320.0);
+        let there = |what: bool, w: f32| if what { w } else { 0.0 };
+        let beside = there(self.sorted, 50.0) + there(self.items.iter().any(|i| !i.badge.is_empty()), 60.0) + there(self.items.iter().any(|i| i.pic.is_some()), 95.0);
+        let taken = columns.iter().map(|h| h.wide + 16.0).sum::<f32>() + beside + 40.0;
+        if wide < names + taken { &[] } else { columns }
     }
 
     /// The list in parts, each with the heading above it (empty: none).
@@ -411,6 +476,9 @@ impl Person {
         self.under.as_ref().filter(|u| u.cell == cell)
     }
 }
+
+/// In a list narrower than this the columns are a line below or beside the name.
+const COLUMNS: f32 = 720.0;
 
 impl Value {
     /// The name of what is chosen.

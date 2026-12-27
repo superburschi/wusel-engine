@@ -249,6 +249,7 @@ impl Shared {
             client: &self.client,
             texts: &self.look.texts,
             book: &self.book,
+            explains: self.options.explain_refusals,
             page: at.page,
             center: at.center,
             view: at.view,

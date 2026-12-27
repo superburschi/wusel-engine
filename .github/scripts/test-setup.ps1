@@ -55,7 +55,7 @@ Check "installs ($([math]::Round((Get-Item $Setup).Length / 1MB)) MB)" ((Run $Se
 "        in $([math]::Round($w.Elapsed.TotalSeconds, 1)) s"
 Check "the files" ((Files $folder | Sort-Object) -join " " -eq "installed.json LICENSE LICENSE-fonts NOTICE.md README.txt wusel-engine.exe")
 Files $folder | ForEach-Object { "        $_" }
-Check "in the start menu, not on the desktop" ((Test-Path $links[0]) -and -not (Test-Path $links[1]))
+Check "in the start menu and on the desktop" ((Test-Path $links[0]) -and (Test-Path $links[1]))
 $shell = New-Object -ComObject WScript.Shell
 Check "that leads to the program" ($shell.CreateShortcut($links[0]).TargetPath -eq $program -and $shell.CreateShortcut($links[0]).WorkingDirectory -eq $folder)
 Check "both where somebody wants that" ((Run $Setup "--silent --desktop") -eq 0 -and (Test-Path $links[0]) -and $shell.CreateShortcut($links[1]).TargetPath -eq $program)
@@ -112,8 +112,20 @@ Get-ChildItem $env:TEMP -Filter "wusel-engine-*" | ForEach-Object { "        $($
 "== remove with everything"
 $null = Run $Setup "--silent --desktop"; $null = Run $Setup "--silent --no-desktop"
 Check "no longer on the desktop" ((Test-Path $links[0]) -and -not (Test-Path $links[1]))
+function Icon { Get-Content -Raw "$folder\installed.json" | ConvertFrom-Json }
+Check "which somebody has decided" ((Icon).desktop_decided)
+# (as an older setup has left it: nobody was asked)
+function Undecided { $is = Icon; $is.PSObject.Properties.Remove("desktop_decided"); [IO.File]::WriteAllText("$folder\installed.json", ($is | ConvertTo-Json)) }
+New-Item -ItemType Directory -Force $data | Out-Null
+# (told_one: they know that there is one program now, which is said before anything is asked)
+[IO.File]::WriteAllText("$data\settings.cfg", "first_launch_done = 1`ntold_one = 1`n")
+Undecided
+Check "installs over it, and nobody has decided" ((Run $Setup "--silent") -eq 0 -and -not (Icon).desktop_decided -and -not (Test-Path $links[1]))
+Check "asks about the icon: no" ((Run $program "--size 1280x800" "open start; wait 3; shot $Pictures\icon.png; press answer:0; wait 1") -eq 0 -and (Icon).desktop_decided -and -not (Test-Path $links[1]))
+Undecided
+Check "asks about the icon: yes" ((Run $program "--size 1280x800" "open start; wait 3; press answer:1; wait 1") -eq 0 -and (Icon).on_desktop -and $shell.CreateShortcut($links[1]).TargetPath -eq $program)
 Check "removes, by the setup" ((Run $Setup "--uninstall --silent --all") -eq 0)
-Check "all is gone at once" (-not (Test-Path $folder) -and -not (Test-Path $data) -and -not (Test-Path $key))
+Check "all is gone at once" (-not (Test-Path $links[1]) -and -not (Test-Path $folder) -and -not (Test-Path $data) -and -not (Test-Path $key))
 
 "== everything in one folder"
 $strange = "$env:RUNNER_TEMP\Größe & mehr (1)"

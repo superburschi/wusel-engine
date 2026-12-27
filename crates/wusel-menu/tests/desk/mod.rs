@@ -192,6 +192,7 @@ impl Desk {
         for e in events.iter().filter(|_| !self.quiet) {
             self.menu.event(&mut self.ui, e);
         }
+        self.menu.follow_hand(&mut self.ui);
         self.client.serve(&mut self.menu, &mut self.ui);
         self.ui.set_screen(wusel_menu::first::screen(self.menu.page(), self.screen));
         for pic in self.ui.take_wanted() {
@@ -339,6 +340,17 @@ impl Desk {
     /// Something people do to a control: what the toolkit would report.
     pub fn say(&mut self, name: &str, what: What) {
         self.say_on(self.ui.page(), name, what);
+    }
+
+    /// The same with something on the page of all other rules of a match, and back again if it stays there.
+    pub fn say_behind(&mut self, name: &str, what: What) {
+        assert_eq!(self.menu.page(), "free");
+        self.say("more-rules", What::Press);
+        assert_eq!(self.menu.page(), "match-rules");
+        self.say(name, what);
+        if self.menu.page() == "match-rules" {
+            self.say("", What::Back);
+        }
     }
 
     /// The same on a sheet over the page.

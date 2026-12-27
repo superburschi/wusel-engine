@@ -329,7 +329,9 @@ impl Files {
         let mut all: usize = self.all.values().filter_map(there).map(|t| t.1).sum();
         while all > most {
             let old = self.all.iter().filter_map(|(p, f)| Some((there(f)?, *p))).filter(|((seen, _), _)| now - seen > 1.0);
-            let Some(((_, bytes), pic)) = old.min_by(|a, b| a.0.0.total_cmp(&b.0.0)) else { break };
+            // (of those seen last in the same moment the largest: in whatever order they lie here, one walk
+            // through the menu would keep other pictures than the next)
+            let Some(((_, bytes), pic)) = old.min_by(|a, b| a.0.0.total_cmp(&b.0.0).then(b.0.1.cmp(&a.0.1)).then(a.1.cmp(&b.1))) else { break };
             if let Some(f) = self.all.get_mut(&pic) {
                 f.at = At::Rest;
             }
@@ -399,6 +401,22 @@ mod tests {
         f.put(Vec::new());
         assert!(f.take().contains(&Change::Remove(pic("f"))));
         assert_eq!((f.see(pic("f"), 62.0), f.bytes(), f.busy()), (None, 0, false));
+    }
+
+    /// Of pictures seen last in the same moment the largest goes first, whatever they are called.
+    #[test]
+    fn the_largest_of_equally_old_ones_goes_first() {
+        for large in ["a", "b", "c", "d"] {
+            let mut f = Files { screen: (2000, 1000), ..Files::default() };
+            let all = ["a", "b", "c", "d"].map(|n| (n.to_string(), webp(if n == large { 128 } else { 64 }, 64, [9, 9, 9, 255])));
+            f.put(all.into());
+            ["a", "b", "c", "d"].iter().for_each(|n| _ = f.see(Pic::from(*n), 0.0));
+            wait(&mut f, 0.0);
+            let before = f.bytes();
+            f.pass(10.0, before - 1);
+            assert_eq!(f.take().iter().filter(|c| matches!(c, Change::Remove(_))).count(), 1);
+            assert_eq!(f.see(Pic::from(large), 10.0), None, "{large} went");
+        }
     }
 
     #[test]

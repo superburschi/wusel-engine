@@ -1,7 +1,10 @@
 //! Multiplayer services: hosting, joining, the list of games to join and
 //! what a service may add (friends, rated matches, spectators). The engine
 //! itself brings the local network and direct addresses (`lan.rs`); a
-//! platform can offer its own service instead (`Platform::online`).
+//! platform can offer its own service beside them (`Platform::online`), and
+//! the pages show the matches of both in one list ([`Several`]). Nothing
+//! asks that service for anything before somebody here has said that they want
+//! to play there ([`Online::opened`]), nor while the option `online_service` is off.
 //!
 //! Setting up a session blocks (connecting can take seconds), so the menu
 //! runs these calls on a background thread.
@@ -13,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::sync::atomic::AtomicBool;
 use wusel_game::rules::Rules;
 use wusel_match::repeat::Repeat;
+use wusel_match::script::mistakes::said;
 use wusel_match::setup::{Device, MapData, Problem, Setup, Wish, is_campaign_map};
 use wusel_match::{GameId, Match, Rulebook};
 use wusel_net::lobby::HostLobby;
@@ -43,6 +47,8 @@ impl std::fmt::Display for Target {
 /// Who may join a hosted game (services that list games).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum HostVis {
+    /// In the local network and by address: no service hears of it.
+    Local,
     /// Not listed: players join with its code.
     #[default]
     Private,
@@ -55,7 +61,7 @@ pub enum HostVis {
 impl HostVis {
     pub fn next(self) -> HostVis {
         match self {
-            HostVis::Private => HostVis::Friends,
+            HostVis::Local | HostVis::Private => HostVis::Friends,
             HostVis::Friends => HostVis::Public,
             HostVis::Public => HostVis::Private,
         }
@@ -82,6 +88,8 @@ pub struct RoomEntry {
     pub language: Option<String>,
     /// Listed for the host's friends only.
     pub friends: bool,
+    /// It is in the local network.
+    pub lan: bool,
     /// Spectators may watch.
     pub watchable: bool,
     /// They do not play: they watch a replay together.
@@ -128,8 +136,24 @@ pub struct Caps {
     pub ranked: bool,
     /// Watching a running game.
     pub spectate: bool,
-    /// What the player types to join is an address (`host:port`), not a code.
+    /// One can join by an address (`host:port`).
     pub address: bool,
+    /// One can join with a code.
+    pub code: bool,
+}
+
+impl Caps {
+    /// What there is with the other service, too.
+    fn and(self, o: Caps) -> Caps {
+        Caps {
+            visibility: self.visibility || o.visibility,
+            friends: self.friends || o.friends,
+            ranked: self.ranked || o.ranked,
+            spectate: self.spectate || o.spectate,
+            address: self.address || o.address,
+            code: self.code || o.code,
+        }
+    }
 }
 
 /// What a rated-match search reports to the menu.
@@ -141,6 +165,35 @@ pub enum RankedStatus {
 /// A multiplayer service.
 pub trait Online: Send + Sync {
     fn caps(&self) -> Caps;
+    /// Somebody here has said that they want to play there. Until then nothing below
+    /// is called: a service connects with nobody and leaves nothing behind before.
+    fn opened(&self) -> bool {
+        true
+    }
+    /// One sentence for whoever is asked whether they want to play there: who runs it, and what
+    /// goes there. If they were asked before and the service did not give them the name they
+    /// wanted, it is not `opened` until they have chosen another, and this says so.
+    fn about(&self) -> String {
+        String::new()
+    }
+    /// The name to offer to whoever is asked for one, before the service is opened. `None`: nobody
+    /// has to be asked, it knows them (a launcher may have an account).
+    fn asks_name(&self) -> Option<String> {
+        None
+    }
+    /// Somebody wants to play there, under this name (empty: it knows one). An error says
+    /// what is wrong with the name.
+    fn open(&self, _name: &str) -> Result<()> {
+        Ok(())
+    }
+    /// Whether this leads to one of its matches, by its look: nobody is asked.
+    fn knows(&self, _target: &Target) -> bool {
+        true
+    }
+    /// Whether a savegame of a network game is from here, by the identity of its host.
+    fn knows_player(&self, _identity: &str) -> bool {
+        true
+    }
     /// Open a lobby for `map`.
     fn host_lobby(&self, map: &Path, vis: HostVis) -> Result<(HostLobby<DynLink>, HostMap)>;
     /// Open a room for a replay that people watch together; `setup` has the settlements of its
@@ -174,12 +227,105 @@ pub trait Online: Send + Sync {
     }
 }
 
-/// The service in use: the platform's, else the local network.
+/// All there is to play with others: the local network, and the platform's service.
 pub fn provider() -> Arc<dyn Online> {
     static LAN: std::sync::OnceLock<Arc<dyn Online>> = std::sync::OnceLock::new();
-    crate::platform::get()
-        .online()
-        .unwrap_or_else(|| LAN.get_or_init(|| Arc::new(crate::lan::Lan)).clone())
+    let lan = LAN.get_or_init(|| Arc::new(crate::lan::Lan)).clone();
+    match service() {
+        Some(s) => Arc::new(Several(vec![lan, s])),
+        None => lan,
+    }
+}
+
+/// The platform's service, unless the player has switched it off. It may not be opened yet.
+pub fn service() -> Option<Arc<dyn Online>> {
+    crate::platform::get().online().filter(|_| crate::settings::get().online_service)
+}
+
+/// Who may come to a match that needs a door for those still to come: with a code, or, where the
+/// service is not used, from the local network.
+pub fn usual_door() -> HostVis {
+    if service().is_some_and(|s| s.opened()) { HostVis::Private } else { HostVis::Local }
+}
+
+/// Whether a match of this kind is on the platform's service.
+pub fn on_service(vis: HostVis) -> bool {
+    vis != HostVis::Local && service().is_some()
+}
+
+/// Several services as one: each match is on one of them. The first is the local network.
+pub struct Several(pub Vec<Arc<dyn Online>>);
+
+impl Several {
+    /// Those that may be spoken with.
+    fn open_ones(&self) -> impl Iterator<Item = &Arc<dyn Online>> {
+        self.0.iter().filter(|o| o.opened())
+    }
+
+    fn one(&self, fits: impl Fn(&dyn Online) -> bool) -> Result<&dyn Online> {
+        let found = self.0.iter().map(|o| &**o).find(|o| fits(*o)).with_context(|| tr!("online-no-service"))?;
+        anyhow::ensure!(found.opened(), "{}", tr!("online-not-opened"));
+        Ok(found)
+    }
+
+    fn of(&self, target: &Target) -> Result<&dyn Online> {
+        // (what looks like nothing in particular may be the name of a computer in the network)
+        self.one(|o| o.knows(target)).or_else(|e| if matches!(target, Target::Code(_)) { self.one(|o| o.caps().address) } else { Err(e) })
+    }
+
+    fn for_all_who(&self, vis: HostVis) -> Result<&dyn Online> {
+        match vis {
+            HostVis::Local => self.one(|o| o.caps().address),
+            _ => self.one(|o| !o.caps().address),
+        }
+    }
+}
+
+impl Online for Several {
+    fn caps(&self) -> Caps {
+        self.0.iter().fold(Caps::default(), |c, o| c.and(o.caps()))
+    }
+    fn opened(&self) -> bool {
+        self.0.iter().all(|o| o.opened())
+    }
+    fn knows(&self, target: &Target) -> bool {
+        self.0.iter().any(|o| o.knows(target))
+    }
+    fn host_lobby(&self, map: &Path, vis: HostVis) -> Result<(HostLobby<DynLink>, HostMap)> {
+        self.for_all_who(vis)?.host_lobby(map, vis)
+    }
+    fn host_show(&self, setup: Setup, vis: HostVis) -> Result<HostLobby<DynLink>> {
+        self.for_all_who(vis)?.host_show(setup, vis)
+    }
+    fn join_lobby(&self, target: &Target, book: Rulebook) -> Result<GuestSession<DynLink>> {
+        self.of(target)?.join_lobby(target, book)
+    }
+    /// (who wants the service opens a room from the menu or through its launcher)
+    fn host(&self, map: &Path) -> Result<(Session, u32)> {
+        self.for_all_who(HostVis::Local)?.host(map)
+    }
+    fn join(&self, code: &str, book: Rulebook) -> Result<(Session, u32)> {
+        self.of(&Target::Code(code.into()))?.join(code, book)
+    }
+    /// Where it was played before: only there the others are the same people.
+    fn host_resume(&self, path: &Path, book: Rulebook) -> Result<(Session, u32)> {
+        let host = crate::savegame::network_host(path)?;
+        self.one(|o| host.as_ref().map_or(o.caps().address, |h| o.knows_player(h)))?.host_resume(path, book)
+    }
+    fn spectate(&self, target: &Target) -> Result<(Session, u32)> {
+        self.of(target)?.spectate(target)
+    }
+    fn browser(&self) -> Browser {
+        let mut all = self.open_ones().map(|o| o.browser());
+        let first = all.next().unwrap_or_else(Browser::empty);
+        first.with(all.collect())
+    }
+    fn ranked(&self, book: Rulebook, cancel: Arc<AtomicBool>, status: std::sync::mpsc::Sender<RankedStatus>) -> Result<(Session, u32)> {
+        self.one(|o| o.caps().ranked)?.ranked(book, cancel, status)
+    }
+    fn mod_maps(&self) -> Vec<(String, PathBuf)> {
+        self.open_ones().flat_map(|o| o.mod_maps()).collect()
+    }
 }
 
 /// Messages from a browser's background work.
@@ -201,19 +347,38 @@ pub struct Browser {
     pub friends: Option<friends::View>,
     /// The answer to the last friends action.
     pub note: Option<String>,
+    /// Its own matches; `rooms` has those of the others, too.
+    own: Vec<RoomEntry>,
+    /// Those of other services.
+    others: Vec<Browser>,
 }
 
 impl Browser {
     /// A browser fed by background work through `rx`; `stop` is set when
     /// it is dropped; `ops` takes friends actions (if the service has friends).
     pub fn new(rx: std::sync::mpsc::Receiver<BrowserMsg>, ops: Option<std::sync::mpsc::Sender<friends::Op>>, stop: Arc<AtomicBool>) -> Browser {
-        Browser { rx, ops, stop, rooms: Vec::new(), error: None, loaded: false, friends: None, note: None }
+        Browser { rx, ops, stop, rooms: Vec::new(), error: None, loaded: false, friends: None, note: None, own: Vec::new(), others: Vec::new() }
+    }
+
+    /// One in which nothing is ever found.
+    fn empty() -> Browser {
+        let mut b = Browser::new(std::sync::mpsc::channel().1, None, Arc::default());
+        b.loaded = true;
+        b
+    }
+
+    /// With the matches, the friends and the troubles of these, too.
+    fn with(mut self, others: Vec<Browser>) -> Browser {
+        self.others = others;
+        self
     }
 
     /// Ask for a friends action (the answer comes as `note`).
     pub fn friend_op(&self, op: friends::Op) {
-        if let Some(o) = &self.ops {
-            let _ = o.send(op);
+        match (&self.ops, self.others.iter().find(|b| b.ops.is_some())) {
+            (Some(o), _) => _ = o.send(op),
+            (None, Some(b)) => b.friend_op(op),
+            _ => {}
         }
     }
 
@@ -222,7 +387,7 @@ impl Browser {
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 BrowserMsg::Rooms(Ok(l)) => {
-                    self.rooms = l;
+                    self.own = l;
                     self.error = None;
                     self.loaded = true;
                 }
@@ -231,6 +396,25 @@ impl Browser {
                 BrowserMsg::Note(n) => self.note = Some(n),
             }
         }
+        self.rooms.clone_from(&self.own);
+        for b in &mut self.others {
+            b.update();
+            self.rooms.extend_from_slice(&b.rooms);
+            if b.friends.is_some() {
+                self.friends.clone_from(&b.friends);
+            }
+            self.note = b.note.take().or(self.note.take());
+        }
+    }
+
+    /// Everybody has answered, or cannot be asked.
+    pub fn is_loaded(&self) -> bool {
+        (self.loaded || self.error.is_some()) && self.others.iter().all(Browser::is_loaded)
+    }
+
+    /// Why the matches of one of them are not to be had now.
+    pub fn trouble(&self) -> Option<&str> {
+        self.error.as_deref().or_else(|| self.others.iter().find_map(Browser::trouble))
     }
 }
 
@@ -395,6 +579,8 @@ impl HostMap {
     pub fn setup(&self, host: &str) -> Result<Setup> {
         let mut setup = Setup::for_map(&self.data, &self.title, host, wusel_match::files::installed()).map_err(anyhow::Error::msg)?;
         setup.map.checksum = self.checksum;
+        setup.language = crate::tr::language();
+        setup.clock = crate::dates::on_the_wall();
         if let MapData::S4(map) = &*self.data
             && is_campaign_map(&self.path)
         {
@@ -407,7 +593,7 @@ impl HostMap {
             // (they also say which tribes there are to choose from)
             setup.set_options(crate::options::rules(self.game().rules()));
             setup.repeat_as_optioned();
-            setup.look_beside(self.game(), &self.path).map_err(anyhow::Error::msg)?;
+            setup.look_beside(self.game(), &self.path).map_err(|e| anyhow::Error::msg(said(&e, &setup.language)))?;
         }
         Ok(setup)
     }

@@ -6,9 +6,10 @@
 
 use super::{Home, folders, sources};
 use crate::whereabouts::Places;
-use crate::{fresh, setup};
+use crate::{fresh, platform, settings, setup};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
+use wusel_formats::home;
 use wusel_menu::{PlacesStep, world};
 use wusel_setup::Trouble;
 
@@ -34,7 +35,28 @@ pub(super) fn offered() -> Option<world::Places> {
     here.then(|| world::Places { downloads: sources::downloads().map(|_| false), ..world::Places::default() })
 }
 
+/// What whoever comes from an older build has not been told yet.
+pub(super) fn one_now() -> Option<world::OneNow> {
+    let p = platform::get();
+    let one = p.one_now().filter(|_| settings::knows_two())?;
+    let second = one.second.or_else(|| second().filter(|_| p.manages_updates()).map(|_| world::Second::Installed));
+    Some(world::OneNow { second, ..one })
+}
+
+/// An installed program that is not this one.
+fn second() -> Option<wusel_setup::Installed> {
+    wusel_setup::installed().filter(|i| Some(&i.folder) != home::program_folder().as_ref() && i.program().is_file())
+}
+
 impl Home {
+    /// `gone`: the second program may go. The page `cleanup` takes it away as if it were ticked there.
+    pub(super) fn told_one(&mut self, gone: bool) {
+        settings::set_told_one();
+        let (Some(i), Some(p)) = (second().filter(|_| gone), self.menu.world.places.as_mut()) else { return };
+        p.spare = vec![world::Lies { id: format!("installed:{}", i.folder.display()), folder: i.folder, on: true, ..world::Lies::default() }];
+        self.places_step(PlacesStep::Take);
+    }
+
     pub(super) fn places_step(&mut self, step: PlacesStep) {
         let free = self.tidying.is_none() && (step == PlacesStep::Look || self.owning.is_none());
         let Some(p) = self.menu.world.places.as_mut().filter(|_| free) else { return };

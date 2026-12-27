@@ -32,6 +32,12 @@ pub fn month(t: i64) -> String {
     tr!("since-month", month = months.split_whitespace().nth(month - 1).unwrap_or_default(), year = d.year().to_string().as_str())
 }
 
+/// What the clock shows here now, in seconds since the beginning of 1970.
+pub fn on_the_wall() -> i64 {
+    let now = Timestamp::now();
+    now.as_second() + i64::from(TimeZone::system().to_offset(now).seconds())
+}
+
 /// The day of a Unix time, where the player lives (as text `2026-12-24`, for names of files).
 pub fn day_at(t: i64) -> civil::Date {
     Timestamp::from_second(t).unwrap_or_default().to_zoned_datetime(TimeZone::system()).date()

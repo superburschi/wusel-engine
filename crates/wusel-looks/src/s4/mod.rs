@@ -36,6 +36,8 @@ pub struct Source {
     landscape: Landscape,
     /// The tribes' buildings in the order of [`every`].
     models: [OnceLock<Vec<Option<Model>>>; 5],
+    /// What they have instead of a headquarters after landing.
+    tents: [OnceLock<Option<Model>>; 5],
     ground: OnceLock<Option<Ground>>,
 }
 
@@ -46,6 +48,7 @@ impl Source {
             files: Files::open(root)?,
             landscape,
             models: std::array::from_fn(|_| OnceLock::new()),
+            tents: std::array::from_fn(|_| OnceLock::new()),
             ground: OnceLock::new(),
         }))
     }
@@ -116,6 +119,12 @@ impl S4Look {
         });
         // The buildings' numbers have gaps.
         all[every().position(|b| b == kind)?].as_ref()
+    }
+
+    /// The tent of a mission that begins with one: with it the headquarters has another picture.
+    fn tent(&self, tribe: Tribe) -> Option<&Model> {
+        let make = || Model::tent(self.files(), tribe, self.model(tribe, Building::Headquarters)?);
+        self.source.tents[tribe as usize].get_or_init(make).as_ref()
     }
 
     /// Pictures of an object by the name of its animation.

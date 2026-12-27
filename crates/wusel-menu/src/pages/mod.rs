@@ -16,8 +16,10 @@ mod files;
 mod first_day;
 mod places;
 mod games;
+mod which_ground;
 pub(crate) mod free;
 mod generator;
+mod go_online;
 mod handicap;
 mod help;
 pub(crate) mod key;
@@ -281,6 +283,11 @@ impl Menu {
     /// In the menu of one game there is no other, unless as a guest.
     pub(crate) fn shows(&self, g: GameId) -> bool {
         self.world.alone().is_none_or(|only| only == g)
+    }
+
+    /// The game whose things come first: the one whose menu it is, else the one chosen last.
+    pub(crate) fn own_game(&self) -> Option<GameId> {
+        self.world.only.or(self.world.home)
     }
 
     /// These games, the one whose menu it is before its guests.

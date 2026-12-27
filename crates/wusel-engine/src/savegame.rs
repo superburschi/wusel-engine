@@ -208,6 +208,34 @@ pub fn written() -> u32 {
     WRITTEN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Those that write a savegame of a match that is gone already.
+static WRITING: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());
+
+/// Does `write` in a thread: nobody waits for it but the end of the program ([`finish`]).
+pub fn in_background(write: impl FnOnce() + Send + 'static) {
+    let write = std::sync::Arc::new(std::sync::Mutex::new(Some(write)));
+    let once = |w: &std::sync::Mutex<Option<_>>| w.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let there = write.clone();
+    let work = move || {
+        if let Some(write) = there.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            write();
+        }
+    };
+    let mut all = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|w| !w.is_finished());
+    match std::thread::Builder::new().name("savegame".into()).spawn(work) {
+        Ok(w) => all.push(w),
+        // (then here)
+        Err(_) => once(&write).into_iter().for_each(|write| write()),
+    }
+}
+
+/// Waits until everything is written.
+pub fn finish() {
+    let all = std::mem::take(&mut *WRITING.lock().unwrap_or_else(|e| e.into_inner()));
+    all.into_iter().for_each(|w| _ = w.join());
+}
+
 /// Why the last autosave failed, and when.
 static TROUBLE: std::sync::Mutex<Option<(std::time::Instant, String)>> = std::sync::Mutex::new(None);
 
@@ -644,6 +672,18 @@ pub fn save_network_with(
 
 pub fn load_network(path: &Path, book: impl Into<Rulebook>) -> Result<(Loaded, wusel_net::msg::Roster)> {
     let d = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let (roster, save) = with_roster(&d, path)?;
+    Ok((load_bytes(save, path, &book.into())?, roster))
+}
+
+/// As whom the service of that match knew its host.
+pub fn network_host(path: &Path) -> Result<Option<String>> {
+    let d = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    Ok(with_roster(&d, path)?.0.host_identity)
+}
+
+/// Who played, and the savegame itself.
+fn with_roster<'a>(d: &'a [u8], path: &Path) -> Result<(wusel_net::msg::Roster, &'a [u8])> {
     let Some(rest) = d.strip_prefix(NET_MAGIC) else {
         bail!("not a network savegame: {}", path.display());
     };
@@ -654,7 +694,7 @@ pub fn load_network(path: &Path, book: impl Into<Rulebook>) -> Result<(Loaded, w
         Ok(r) => r,
         Err(_) => bincode::deserialize::<wusel_net::msg::RosterV1>(raw).context("savegame is damaged")?.into(),
     };
-    Ok((load_bytes(save, path, &book.into())?, roster))
+    Ok((roster, save))
 }
 
 /// Folder of network game saves.

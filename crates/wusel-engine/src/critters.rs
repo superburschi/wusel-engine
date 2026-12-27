@@ -243,8 +243,7 @@ impl Critters {
             for _ in 0..self.land.amounts[2] {
                 let square = self.land.coast[self.rng.modulo(self.land.coast.len() as u32) as usize];
                 if let Some(at) = cells(square).find(|&c| goes_on(c, |c| open_water(w, c))) {
-                    let job = GULL + self.rng.modulo(2) as u16;
-                    self.add(job, at, now);
+                    self.add(GULL, at, now);
                 }
             }
         }

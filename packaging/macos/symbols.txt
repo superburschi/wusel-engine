@@ -69,6 +69,7 @@
   ___chkstk_darwin  arm64
   ___cxa_atexit
   ___error
+  ___exp10
   ___exp10f
   ___memcpy_chk
   ___memset_chk
@@ -132,6 +133,7 @@
   _dispatch_semaphore_wait
   _dispatch_sync_f
   _dispatch_time
+  _dladdr
   _dlclose
   _dlerror
   _dlopen

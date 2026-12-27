@@ -12,19 +12,20 @@ use crate::options::{
     self as choices, has_touch_buttons, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value,
 };
 use crate::pulse::Pulse;
+use crate::records;
 use crate::session::Hearers;
 use crate::signals::{may_sound, of_action};
 use crate::savegame::{self, Head};
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use winit::event::{DeviceEvent, DeviceId, WindowEvent};
 use wusel_input::action::Action;
 use wusel_catalog::MissionTexts;
 use wusel_drawings::pointers::Sign;
 use wusel_formats::gfx::player_color;
 use wusel_match::cheats::Trick;
-use wusel_match::{GameId, Match, Order, Why, files, lends};
+use wusel_match::{GameId, Match, Order, Why, files};
 use wusel_play_s2::eyes::Among;
 use wusel_gpu::{Other, WorldView};
 use wusel_looks::guise::{self as looks, Guise};
@@ -34,7 +35,7 @@ use wusel_play_s2::terrain::Terrain;
 use wusel_play_s2::{self as s2, Cheat, Cheats, Who, letters::Letters};
 use wusel_players::marks::Mark;
 use wusel_sound::speaker::{Settings as Levels, Speaker};
-use wusel_sound::{Game, music};
+use wusel_sound::Game;
 use wusel_match::ai::Thought;
 use wusel_play_s2::names;
 use wusel_ui_s2::game::{Save, Sound as Sliders, Thoughts};
@@ -83,7 +84,7 @@ pub(crate) fn open(
     seats: &[Seat],
     names: &BTreeMap<u8, String>,
 ) -> Result<play::Table> {
-    crate::home::sources::use_packs();
+    let _packs = crate::home::sources::use_packs();
     let state = m.s2().context("no match of Settlers II")?;
     // (Settlers I needs nothing of the second game)
     let own = match (files::folder(GameId::S2), game(m)) {
@@ -194,8 +195,8 @@ impl Screen {
             stereo: on("stereo_effects"),
             ..Default::default()
         };
-        if speaker.settings() != levels {
-            speaker.set_settings(levels);
+        if let Some(tracks) = records::adjust(speaker, self.game, heard(self.game), records::levels(levels)) {
+            self.table.client().tracks = tracks;
         }
         let old = self.table.client().sound;
         let volume = |new: u8, old: u8| if new > 0 { new } else { old.max(10) };
@@ -391,18 +392,7 @@ impl Table for Screen {
             speaker.open(game, &folder);
             speaker.load(game);
             // (another copy may have the CD)
-            let read = |from: &Path| music::pieces(game, from, None, Default::default(), Default::default());
-            let mut pieces = Vec::new();
-            if let Some(from) = lends::music(self.game).filter(|f| *f != folder) {
-                pieces = read(&from);
-                if !pieces.is_empty() {
-                    speaker.music_from(game, &from);
-                }
-            }
-            if pieces.is_empty() {
-                pieces = read(&folder);
-            }
-            self.table.client().tracks = pieces.iter().map(|p| p.name()).collect();
+            self.table.client().tracks = records::give(&mut speaker, self.game, game, &folder);
         }
         self.speaker = Some(speaker);
         self.levels();

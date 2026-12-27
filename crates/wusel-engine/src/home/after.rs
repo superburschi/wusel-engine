@@ -24,6 +24,11 @@ pub struct After {
     asked: bool,
 }
 
+/// Everything that follows from the end has been done: it was seen more than a picture ago.
+pub(crate) fn is_known(after: &After) -> bool {
+    after.seen.is_some_and(|(_, since)| since.elapsed() > Duration::from_millis(200))
+}
+
 /// The question comes, in place of the original's sign.
 pub(crate) fn is_wanted() -> bool {
     options::on("after_match")
@@ -94,7 +99,9 @@ pub(super) fn look(r: &mut Running) {
     let open = since >= Duration::from_secs(1) && now.is_some_and(|won| may_open(r, won));
     open_land(r, open || sees_by_cheat(r));
     // (whoever has the bar of the time open may want to go back from here)
-    if since >= MOMENT && !r.after.asked && is_wanted() && !is_turning(r) {
+    // (the window of a lesson asks that itself)
+    let told = r.scene.as_ref().is_some_and(|s| s.ui.lesson_tells_the_end());
+    if since >= MOMENT && !r.after.asked && is_wanted() && !is_turning(r) && !told {
         ask(r);
     }
 }

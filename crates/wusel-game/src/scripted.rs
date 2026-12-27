@@ -142,7 +142,7 @@ impl Game {
         self.apply_owner_changes(&changed, &[]);
         // (in peace nobody takes land; this is a gift)
         let peace = std::mem::take(&mut self.tweaks.agreed.peace);
-        self.territory_update(at, 0);
+        self.claims_around(at, 0, heir);
         self.tweaks.agreed.peace = peace;
         if let Some(building) = self.named(tower) {
             self.happens(Happened::Taken { building, from: old, to: heir, at });

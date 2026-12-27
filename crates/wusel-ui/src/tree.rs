@@ -44,6 +44,8 @@ pub struct Item {
     pub area: Vec<(f32, f32)>,
     /// Of open choices: where each option begins, and the end.
     pub parts: Vec<f32>,
+    /// Of tabs over the whole width: they reach its ends, with the button pictures on the outer two.
+    pub edge: bool,
     /// Of `Rows`: next to each other, distance of rows, the rows in view.
     pub cols: usize,
     pub step: (f32, f32),
@@ -177,6 +179,7 @@ impl Tree {
             size: (0.0, 0.0),
             area: Vec::new(),
             parts: Vec::new(),
+            edge: false,
             cols: 1,
             step: (0.0, 0.0),
             rows: HashMap::default(),
@@ -357,6 +360,11 @@ impl Lay<'_> {
                     p = p.plus(Sides::of(l.pad_x, l.pad_y).scaled(self.m.k));
                 }
                 p.bottom += self.m.px(l.depth);
+            }
+            if let Some(letters) = n.heads {
+                let row = self.m.px(self.th.look(Plate::Row).pad_x);
+                p.left += row;
+                p.right += row + self.m.bar + self.m.px(8.0) + if letters { self.m.finger.max(self.m.px(48.0)) } else { 0.0 };
             }
             if n.key.is_some() && !matches!(n.kind, Kind::Choice { .. }) && !self.t.only_sign(i) {
                 p.right += hint_room(self.m);
@@ -809,7 +817,10 @@ impl Lay<'_> {
                 match x.lines {
                     1 => (s.size * s.line).ceil(),
                     n if self.t.items[i].node.begun => self.fonts.begin(&x.text, &s, w, n).h,
-                    n => self.fonts.lay(&x.text, x.rich, &s, w, n).h,
+                    n => {
+                        let h = self.fonts.lay(&x.text, x.rich, &s, w, n).h;
+                        if self.t.items[i].node.steady { h.max((s.size * s.line).ceil() * n as f32) } else { h }
+                    }
                 }
             }
             Kind::Hint { text, .. } => {
@@ -1119,9 +1130,12 @@ impl Lay<'_> {
                 let open = *open;
                 let room = inner.w - self.choice_rim(i);
                 let mut parts = Vec::new();
-                if let Some(ws) = if open { self.options_in(i, room) } else { None } {
+                self.t.items[i].edge = false;
+                if let Some((from, w, n)) = if open { self.even_tabs(i, inner) } else { None } {
+                    parts.extend((0..=n).map(|k| (from + w * k as f32).round()));
+                } else if let Some(ws) = if open { self.options_in(i, room) } else { None } {
                     let more = ((room - ws.iter().sum::<f32>()) / ws.len() as f32).max(0.0);
-                    let mut x = inner.x + self.choice_rim_left(i);
+                    let mut x = inner.x + self.m.px(self.th.look(Plate::Strip).pad_x);
                     for w in ws {
                         parts.push(x.round());
                         x += w + more;
@@ -1134,9 +1148,26 @@ impl Lay<'_> {
         }
     }
 
-    pub fn choice_rim_left(&self, i: usize) -> f32 {
-        let tabs = matches!(self.t.items[i].node.kind, Kind::Choice { tabs: true, .. });
-        self.m.px(self.th.look(Plate::Strip).pad_x) + if tabs { hint_room(self.m) } else { 0.0 }
+    /// Tabs that stand over the whole width of something are all equally wide, if their names have
+    /// room so: where the first begins, their width and how many there are.
+    fn even_tabs(&mut self, i: usize, inner: Rect) -> Option<(f32, f32, usize)> {
+        let n = &self.t.items[i].node;
+        if !matches!((&n.kind, n.w), (Kind::Choice { tabs: true, .. }, Len::Fill(_))) {
+            return None;
+        }
+        let ws = self.options(i);
+        let widest = ws.iter().copied().fold(0.0, f32::max);
+        let (n, strip, pad) = (ws.len(), self.m.px(self.th.look(Plate::Strip).pad_x), self.m.px(self.th.look(Plate::Tab).pad_x));
+        let (all, less) = (inner.w - 2.0 * strip, inner.w - self.choice_rim(i));
+        if n == 0 {
+            return None;
+        }
+        // (a button picture lies beside the name of the first and of the last)
+        if (widest - 2.0 * pad + 2.0 * hint_room(self.m)).max(widest) <= all / n as f32 {
+            self.t.items[i].edge = true;
+            return Some((inner.x + strip, all / n as f32, n));
+        }
+        (widest <= less / n as f32).then(|| (inner.x + strip, less / n as f32, n))
     }
 
     fn place_column(&mut self, i: usize, inner: Rect) {

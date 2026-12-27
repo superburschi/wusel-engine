@@ -12,6 +12,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -22,6 +24,10 @@ import android.view.WindowManager;
  * full screen. The activity is singleTask, so a new start while the game
  * runs arrives in onNewIntent; the native side polls takeNewIntent() and
  * may call restartWithIntent() to start again with it.
+ *
+ * The app that Warpzone's launcher installs is the same under another name. The
+ * launcher says with its intents who plays, and what: for the native side they
+ * become the environment that the launcher sets elsewhere.
  */
 public class MainActivity extends NativeActivity {
     /** What we ask other activities for. */
@@ -39,6 +45,13 @@ public class MainActivity extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        // before libwusel_engine.so loads (integration.md of Warpzone, Android); always set: a process
+        // keeps its environment, and a plain Play must not inherit a Vanilla start's
+        Intent intent = getIntent();
+        String[] args = intent.getStringArrayExtra("warpzone.args");
+        setenv("WARPZONE_ARGS", args != null ? String.join("\n", args) : "");
+        setenv("WARPZONE_VANILLA", vanilla(intent) ? "1" : "0");
+        setenv("WARPZONE_GAMES", intent.getStringExtra("warpzone.games"));
         super.onCreate(state);
         if (Build.VERSION.SDK_INT >= 28) {
             // draw under a camera cutout too
@@ -127,11 +140,36 @@ public class MainActivity extends NativeActivity {
         }
     }
 
+    private static void setenv(String name, String value) {
+        try {
+            if (value != null) Os.setenv(name, value, true);
+        } catch (ErrnoException ignored) {
+        }
+    }
+
+    /** Started with the launcher's Vanilla button (`warpzone.vanilla`, launcher 0.3.60+). */
+    private static boolean vanilla(Intent intent) {
+        if (intent.getBooleanExtra("warpzone.vanilla", false)) return true;
+        String[] args = intent.getStringArrayExtra("warpzone.args");
+        if (args != null) for (String a : args) if (a.equals("--warpzone-vanilla")) return true;
+        return false;
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (hand(intent)) return;
+        boolean was = vanilla(getIntent());
         setIntent(intent);
+        boolean fromLauncher = intent.hasExtra("warpzone.vanilla") || intent.hasExtra("warpzone.launched")
+            || intent.hasExtra("warpzone.args");
+        if (fromLauncher && vanilla(intent) != was) {
+            // vanilla mode is read once per process: Vanilla and back start anew
+            startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            finish();
+            Runtime.getRuntime().exit(0);
+            return;
+        }
         newIntent = true;
     }
 
@@ -223,6 +261,16 @@ public class MainActivity extends NativeActivity {
             UpdateFiles.install(this, name);
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    /** Whether this app is installed (one that the manifest names under queries). */
+    public boolean hasApp(String name) {
+        try {
+            getPackageManager().getPackageInfo(name, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
             return false;
         }
     }

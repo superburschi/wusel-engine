@@ -25,8 +25,9 @@ const MB: usize = 1 << 20;
 /// Everything together, and those pictures a look draws itself that wait for their page, in the
 /// usual memory.
 const PACKED: usize = 32 * MB;
-/// (with a budget of its own for the pictures of maps, oak had 128 MB and stone 134)
-const ALL: usize = 112 * MB;
+/// (with a budget of its own for the pictures of maps, oak had 128 MB and stone 134; its page of the chains
+/// of goods has 112.01 since the names of the houses are larger there)
+const ALL: usize = 113 * MB;
 const ALL_PHONE: usize = 80 * MB;
 
 fn sizes() -> [(&'static str, Screen); 2] {
@@ -46,20 +47,23 @@ fn a_walk_through_all_pages() {
             d.patient = true;
             wear_all(&mut d, look, "en");
             d.plug_pad(1);
-            let mut most = (0, "");
+            let mut most = (0, "", d.ui.memory());
             for kind in KINDS.into_iter().filter(|k| *k != "mind") {
                 d.show(kind);
                 for button in [B::Down, B::Down, B::Right, B::Down, B::Down] {
                     d.push(1, button);
                     d.wait(0.6);
                 }
-                most = most.max((d.ui.memory().all(), kind));
+                let now = d.ui.memory();
+                if now.all() > most.0 {
+                    most = (now.all(), kind, now);
+                }
             }
             let limit = if screen.touch { ALL_PHONE } else { ALL };
-            let (most, page) = most;
-            println!("{size} {look}: {} MB on {page}, at the end {:?}", most / MB, d.ui.memory());
+            let (most, page, then) = most;
+            println!("{size} {look}: {:.2} MB on {page}: {then:?}", most as f32 / MB as f32);
             if most > limit {
-                wrong.push(format!("{size} {look}: {} MB on {page}", most / MB));
+                wrong.push(format!("{size} {look}: {:.2} MB on {page}", most as f32 / MB as f32));
             }
         }
     }

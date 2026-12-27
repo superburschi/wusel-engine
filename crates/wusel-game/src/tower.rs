@@ -21,6 +21,8 @@ fn slot_kind(stype: u16) -> Option<usize> {
 }
 
 const PERIOD: u32 = 15;
+/// From so far away a tower calls its soldiers, one circle after the other.
+const CALLS: [i32; 3] = [20, 40, 80];
 
 impl Game {
     fn tower_info(&self, id: Id) -> Option<(u8, Pos, wusel_formats::gamedata::BuildingInfo)> {
@@ -271,7 +273,7 @@ impl Game {
         let mut sword_now = false;
         let mut any = false;
         if inside[0] + ordered[0] < wish[0] || nothing_wanted {
-            if let Some(s) = self.find_soldier(id, 0) {
+            if let Some(s) = self.strongest_near(id, 0, &CALLS) {
                 self.order_into(s, id);
                 sword_now = true;
                 any = true;
@@ -281,7 +283,7 @@ impl Game {
             }
         }
         if inside[1] + ordered[1] < wish[1] || (nothing_wanted && !sword_now) {
-            if let Some(s) = self.find_soldier(id, 1) {
+            if let Some(s) = self.strongest_near(id, 1, &CALLS) {
                 self.order_into(s, id);
                 any = true;
                 if nothing_wanted {
@@ -294,8 +296,9 @@ impl Game {
         }
     }
 
-    /// Highest level first, nearest first.
-    fn find_soldier(&self, tower: Id, kind: usize) -> Option<Id> {
+    /// Whom a tower calls: the strongest swordsman (`kind` 0) or bowman (1) with nothing to do in the
+    /// first of the circles `within` in which there is one, and of several the nearest.
+    pub fn strongest_near(&self, tower: Id, kind: usize, within: &[i32]) -> Option<Id> {
         let (owner, at, info) = self.tower_info(tower)?;
         let flag = at.offset(info.flag.0, info.flag.1);
         let sector = self.tiling().sector(&self.world, flag);
@@ -316,7 +319,7 @@ impl Game {
                     .then(|| (id, s.stype, e.pos.dist(at)))
             })
             .collect();
-        for limit in [20, 40, 80] {
+        for &limit in within {
             for lvl in (0..3).rev() {
                 if let Some(c) = cands
                     .iter()
@@ -328,6 +331,20 @@ impl Game {
             }
         }
         None
+    }
+
+    /// Somebody stands beside a tower who is stronger than the weakest of his kind in it (bowmen
+    /// first): the kind, and who it is. When the weakest leaves ([`crate::military::TowerOp::Less`]) and the
+    /// tower is filled again ([`crate::military::TowerOp::Fill`]) he takes his place.
+    pub fn stronger_beside(&self, tower: Id) -> Option<(usize, Id)> {
+        let t = self.mil.towers.get(&tower)?;
+        let level = |id: Id| self.entities.settler(id).map(|s| crate::military::level(s.stype));
+        [1, 0].into_iter().find_map(|kind| {
+            let inside = t.slots.iter().filter(|s| self.entities.settler(**s).and_then(|s| slot_kind(s.stype)) == Some(kind));
+            let weakest = inside.filter_map(|s| level(*s)).min()?;
+            let best = self.strongest_near(tower, kind, &CALLS[..1])?;
+            (level(best)? > weakest).then_some((kind, best))
+        })
     }
 
     /// Attach a soldier to a building; he walks to the door without fighting.
@@ -380,10 +397,12 @@ impl Game {
                 .rev()
                 .find(|&i| t.top[i] == want_top && t.slots[i] != 0)
         };
-        let slot = if inside[0] > wish[0] {
-            pick(false)
+        let top = inside[0] <= wish[0];
+        let slot = if self.mans_towers_well(owner) {
+            let there = (0..t.slots.len()).rev().filter(|&i| t.top[i] == top && t.slots[i] != 0);
+            there.min_by_key(|&i| self.entities.settler(t.slots[i]).map_or(0, |s| crate::military::level(s.stype)))
         } else {
-            pick(true)
+            pick(top)
         };
         if let Some(i) = slot {
             let s = t.slots[i];
@@ -507,7 +526,7 @@ impl Game {
             if of_map {
                 self.hold_land(tower);
             } else {
-                self.territory_update(at, 0);
+                self.claims_around(at, 0, if u_owner == b_owner { 0 } else { u_owner });
             }
         }
         self.reseat(tower);

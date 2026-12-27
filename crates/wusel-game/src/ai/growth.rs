@@ -116,7 +116,9 @@ impl EcoAi {
     /// of the town who is not needed goes, and the woodcutters make room.
     pub(super) fn clear_wood(&self, g: &mut Desk, player: u8, pa: &PlayerAi) {
         let c = &pa.census;
-        let needed = 2 * c.built(b::SAWMILL) + 1;
+        // (one for each sawmill, where it wants only one for two woodcutters)
+        let each = if pa.skill_if_sturdy(g).foresters > 50 { 2 } else { 1 };
+        let needed = each * c.built(b::SAWMILL) + 1;
         if pa.together(g) < 2 || self.no_place.is_empty() || self.alert != 0 || c.stock(good::LOG) < MUCH_WOOD || c.stock(good::BOARD) < 2 * SCARCE || c.built(b::FORESTER) <= needed {
             return;
         }
@@ -156,7 +158,7 @@ impl EcoAi {
     }
 
     /// The unused boards and stones are enough for so many buildings of a type.
-    fn enough_for(&self, g: &Game, player: u8, pa: &PlayerAi, btype: u16) -> usize {
+    pub(super) fn enough_for(&self, g: &Game, player: u8, pa: &PlayerAi, btype: u16) -> usize {
         let each = self.unused(g, player, pa).into_iter().zip(Self::cost(g, player, btype));
         each.map(|(n, cost)| (n / cost.max(1)).max(0) as usize).min().unwrap_or(0)
     }

@@ -992,7 +992,8 @@ impl Table {
         asked.house = house.map(|b| b.kind.name().to_owned());
         let goal = game.goal();
         asked.goal = (!goal.is_empty()).then(|| (String::new(), goal.join("\n"))).into_iter().collect();
-        asked.log = self.shared.letters(player).log().map(|(time, words)| (Some(time), told::text(&place.ui, &words))).collect();
+        asked.own_goal = !asked.goal.is_empty();
+        asked.point(place.pointer);
         asked
     }
 
@@ -1432,6 +1433,7 @@ impl Table {
         let own = (std::mem::take(&mut scene.marks.site_posts), std::mem::take(&mut scene.marks.site_signs));
         scene.marks = Marks { site_posts: own.0, site_signs: own.1, ..marks };
         if !self.shared.blind {
+            viewer.view.soft = self.shared.options.smooth;
             viewer.view.prepare(&self.device, &self.queue, scene, camera, size);
         }
         viewer.shows = Some(i);

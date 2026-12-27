@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! When there is contact with Warpzone at all. One program is for everybody, and most people never
+//! play over the internet: until somebody has said on the page for that that they want to, there is
+//! no key, no account and no request, and nothing in here is even asked ([`opened`]). Afterwards it
+//! is as with every game of Warpzone, as long as the option `online_service` is on ([`allowed`]).
+//!
+//! Started by Warpzone's launcher, or installed by it ([`by_launcher`]), there is nobody to ask:
+//! whoever has the launcher plays there already, and it brings the updates.
+
+use std::path::Path;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+
+/// The launcher sets it for whatever it starts.
+const LAUNCHED: &str = "WARPZONE_LAUNCHED";
+/// It lies in the folder of every version the launcher has installed.
+const MANAGED: &str = ".warpzone-managed";
+/// Our app in the launcher; the one that people install by themselves has another name.
+#[cfg(target_os = "android")]
+const APP: &str = "gg.warpzone.wusel_engine";
+
+#[cfg(target_os = "android")]
+const OWN: &str = "io.github.wusel_engine";
+
+/// The other one of our two apps is here, too.
+#[cfg(target_os = "android")]
+pub fn has_other() -> bool {
+    wusel_engine::android::has_app(if by_launcher() { OWN } else { APP })
+}
+
+/// Warpzone's launcher has started this program or looks after it.
+pub fn by_launcher() -> bool {
+    static BY: OnceLock<bool> = OnceLock::new();
+    *BY.get_or_init(|| {
+        #[cfg(target_os = "android")]
+        let by = wusel_engine::android::package() == APP;
+        #[cfg(not(target_os = "android"))]
+        let by = is_launched(std::env::var(LAUNCHED).ok().as_deref(), wusel_formats::home::program_folder().as_deref());
+        by
+    })
+}
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn is_launched(said: Option<&str>, program: Option<&Path>) -> bool {
+    // (the program is in a folder of the version's, on a Mac deep in a bundle)
+    said == Some("1") || program.is_some_and(|p| p.ancestors().take(6).any(|f| f.join(MANAGED).is_file()))
+}
+
+/// In this run; what is kept says it for the next ones (`accounts::has_played`).
+static OPENED: AtomicBool = AtomicBool::new(false);
+
+/// Somebody here plays over Warpzone, or has the launcher. Asks files only, and no settings: those
+/// are read from a folder that depends on this.
+pub fn opened() -> bool {
+    if by_launcher() || OPENED.load(Ordering::Relaxed) {
+        return true;
+    }
+    // (a start as on the first day knows nobody)
+    let kept = !wusel_engine::fresh::is_clean() && crate::accounts::has_played();
+    if kept {
+        OPENED.store(true, Ordering::Relaxed);
+    }
+    kept
+}
+
+/// 0: not known yet, 1: no, 2: yes.
+static ALLOWED: AtomicU8 = AtomicU8::new(0);
+
+/// There may be contact now. Not for what the settings themselves ask on their way.
+pub fn allowed() -> bool {
+    let yes = opened() && wusel_engine::settings::get().online_service;
+    ALLOWED.store(1 + yes as u8, Ordering::Relaxed);
+    // (whatever is forgotten elsewhere ends here, before it leaves the machine)
+    warpzone_core::set_offline(!yes);
+    yes
+}
+
+/// The same for a crash: nothing is waited for, and nothing is read. A crash before anybody knows
+/// goes the public way.
+pub fn allowed_in_a_crash() -> bool {
+    match ALLOWED.load(Ordering::Relaxed) {
+        0 => by_launcher(),
+        n => n == 2,
+    }
+}
+
+/// Before anything else runs: nothing leaves this machine until somebody has looked ([`allowed`]).
+pub fn begin() {
+    warpzone_core::set_offline(!by_launcher());
+}
+
+/// Somebody has said yes. `name`: what they want to be called there, if they have no name yet.
+pub fn open(name: &str) -> anyhow::Result<()> {
+    crate::accounts::begin(name)?;
+    OPENED.store(true, Ordering::Relaxed);
+    allowed();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn who_has_started_us() {
+        let tmp = std::env::temp_dir().join(format!("wusel-contact-{}", std::process::id()));
+        let (theirs, ours) = (tmp.join("4.0.1/wusel-engine"), tmp.join("own/Wusel Engine"));
+        std::fs::create_dir_all(&theirs).unwrap();
+        std::fs::create_dir_all(&ours).unwrap();
+        std::fs::write(tmp.join("4.0.1").join(MANAGED), "").unwrap();
+        assert!(is_launched(None, Some(&theirs)), "installed by the launcher, started from anywhere");
+        assert!(!is_launched(None, Some(&ours)) && !is_launched(Some("0"), None));
+        assert!(is_launched(Some("1"), Some(&ours)), "somebody's own copy, started by the launcher");
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+}

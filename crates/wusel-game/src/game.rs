@@ -857,6 +857,7 @@ impl Game {
 
     pub fn rebuild_derived(&mut self, rules: Arc<Rules>) {
         self.rules = Some(self.dark_rules(rules));
+        self.recall_kept();
         if std::mem::take(&mut self.old_ground) {
             self.repair_objects();
         }

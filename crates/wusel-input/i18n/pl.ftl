@@ -6,7 +6,7 @@
 # Everywhere
 action-global-fullscreen = Pełny ekran
 action-global-screenshot = Zrzut ekranu
-action-global-report = Zgłoś problem lub pomysł
+action-global-report = Zgłoś błąd
 
 # Pages and lists
 action-menu-up = W górę

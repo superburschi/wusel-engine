@@ -5,6 +5,8 @@ use wusel_formats::{install, map::MapFile};
 use wusel_game::entity::{Kind, PileRole};
 use wusel_game::game::{Command, Game};
 use wusel_game::grid::{Pos, Spiral};
+use wusel_game::idle::Idle;
+use wusel_game::script::{GameSetup, Slot};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
@@ -91,6 +93,38 @@ fn a_stonecutter_moves_on_before_he_is_given_up() {
     });
     assert!(moved, "he works in {:?}, the stones lie in {:?}", area(&g), square(there));
     clear(&mut g);
+    assert!((0..2_500).any(|_| {
+        g.step(&[]);
+        g.entities.get(id).is_none_or(|e| !e.alive || e.pos != at)
+    }));
+}
+
+/// A waterworks works where there is water: its area goes to a river that is near enough, and
+/// without any it is given up.
+#[test]
+fn no_waterworks_without_water() {
+    const WATERWORKS: u16 = 5;
+    const RIVER: u8 = 0x60;
+    let Some(mut g) = game(RUSH) else { return };
+    g.tweaks.sturdy_computers = true;
+    let around = |at: Pos, reach: usize| Spiral::get().up_to(reach).iter().map(move |e| at.offset(e.dx.into(), e.dy.into()));
+    let at = around(g.players[0].start, 40).find(|&c| g.check_build(1, WATERWORKS, c).is_some()).expect("a place");
+    let id = g.place_finished_building(1, WATERWORKS, at).unwrap();
+    // no river but one field of it, as far away as there is land
+    (0..g.world.cells()).filter(|&i| g.world.ground[i] >> 4 == 6).collect::<Vec<_>>().into_iter().for_each(|i| g.world.ground[i] = 0x10);
+    let eco = g.entity_eco(id);
+    let river = around(at, 39).filter(|&c| g.world.inside(c) && g.eco_of(c) == eco).last().expect("land around it");
+    let field = g.world.idx(river);
+    g.world.ground[field] = RIVER;
+    g.step(&[(0, Command::SetAi { player: 1, level: 1 })]);
+    let area = |g: &Game| g.entities.building(id).map(|b| at.offset(b.work_center.0, b.work_center.1));
+    let first = area(&g).unwrap();
+    let moved = (0..2_500).any(|_| {
+        g.step(&[]);
+        area(&g).expect("given up too early") == river
+    });
+    assert!(moved, "it stands at {at:?}, looks around {first:?}, and the river is at {river:?}");
+    g.world.ground[field] = 0x10;
     assert!((0..2_500).any(|_| {
         g.step(&[]);
         g.entities.get(id).is_none_or(|e| !e.alive || e.pos != at)
@@ -595,10 +629,10 @@ fn sturdy_computers_go_on() {
     let Some(d) = install::find() else { return };
     let after = |map: &str, sturdy: bool| {
         let map = MapFile::open(&d.join(format!("Map/Multiplayer/{map}.map"))).unwrap();
-        let mut setup = wusel_game::script::GameSetup::from_map(&map);
+        let mut setup = GameSetup::from_map(&map);
         setup.start_resources = 2;
         for (n, s) in setup.slots.iter_mut().enumerate() {
-            *s = wusel_game::script::Slot { team: if n < 2 { n as u8 + 1 } else { 0 }, kind: if n < 2 { 2 } else { 0 } };
+            *s = Slot { team: if n < 2 { n as u8 + 1 } else { 0 }, kind: if n < 2 { 2 } else { 0 } };
         }
         let mut g = Game::from_map_with(&map, rules(), setup).unwrap();
         (g.tweaks.make_way, g.tweaks.sturdy_computers) = (sturdy, sturdy);
@@ -715,6 +749,10 @@ fn every_level_trains_its_own_soldiers() {
             g.step(&[]);
         }
         let now = soldiers(&g);
+        // (as many carriers stay as the town has buildings)
+        let carriers = g.entities.iter().filter(|e| e.alive && e.owner == 1 && matches!(&e.kind, Kind::Settler(s) if s.stype == wusel_game::ids::settler::CARRIER)).count();
+        eprintln!("level {level}, classic {classic}: {carriers} carriers, {} buildings", finished(&g, 1));
+        assert!(classic || carriers >= finished(&g, 1).clamp(20, 60) * 9 / 10, "level {level}: {carriers} carriers");
         Some([0, 1, 2].map(|l| now[l].saturating_sub(before[l])))
     };
     let Some(easy) = trains(1, false) else { return };
@@ -751,6 +789,166 @@ fn computer_players_of_old_savegames_go_on() {
     let after = has(&h);
     eprintln!("land, buildings, soldiers: {before:?}, an hour later {after:?}");
     assert!(before.iter().flatten().zip(after.iter().flatten()).all(|(b, a)| a > b));
+}
+
+/// Nobody attacks in an agreed peace, but soon after it they do: how well everybody fights counts
+/// before an attack, and abroad they fight badly at first. By then those who have trained an army have
+/// a castle beside their barracks, too.
+#[test]
+fn they_set_out_after_the_peace() {
+    const PEACE: u16 = 40;
+    let Some(map) = install::find().and_then(|d| MapFile::open(&d.join(RUSH)).ok()) else { return };
+    // (with many goods at the beginning, as most matches are played)
+    let mut setup = GameSetup::from_map(&map);
+    setup.start_resources = 3;
+    for (n, s) in setup.slots.iter_mut().enumerate() {
+        *s = if n < 2 { Slot { team: n as u8 + 1, kind: 3 } } else { Slot { team: 0, kind: 0 } };
+    }
+    let mut g = Game::from_map_with(&map, rules(), setup).unwrap();
+    (g.tweaks.make_way, g.tweaks.sturdy_computers, g.tweaks.agreed.peace) = (true, true, PEACE);
+    g.set_ai(1, 3);
+    g.set_ai(2, 3);
+    let attacks = |g: &Game| g.ai.players.iter().take(2).filter_map(|p| p.mil.as_ref()).map(|m| m.attacks).sum::<u32>();
+    let mut first = None;
+    for minute in 1..=PEACE + 20 {
+        (0..60 * 14).for_each(|_| g.step(&[]));
+        if attacks(&g) > 0 {
+            first = Some(minute);
+            break;
+        }
+    }
+    let army = |p: u8| (g.ai.eval[usize::from(p) - 1].fighters, g.offence(p), g.defence(p));
+    eprintln!("the first attack in minute {first:?}, their armies {:?} and {:?}", army(1), army(2));
+    assert!(first.is_some_and(|m| m + 5 >= PEACE), "{first:?}");
+    let of = |p: u8, btype: u16| -> Vec<Pos> {
+        g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Building(b) if b.btype == btype)).map(|e| e.pos).collect()
+    };
+    let castles = [1, 2].map(|p| of(p, 48));
+    let from_barracks = [1u8, 2].map(|p| castles[usize::from(p) - 1].iter().filter_map(|c| of(p, 24).iter().map(|b| b.dist(*c)).min()).max());
+    eprintln!("castles {castles:?}, so far from the next barracks: {from_barracks:?}");
+    assert!(castles.iter().any(|c| !c.is_empty()) && castles.iter().all(|c| c.len() <= 2));
+    let large = [1, 2].map(|p| of(p, 47));
+    eprintln!("large towers {large:?}");
+    assert!(large.iter().all(|t| t.len() <= 3));
+}
+
+/// The first half hour of two computer players: what they begin with, their levels, the most people
+/// of each who were on strike at the same time in the first twenty minutes, at the end the two
+/// towers of each, also those being built, that stand nearest to each other, the houses that had
+/// nothing to do in their working area for the longest time (half minutes), how many stone mines, and
+/// for how many half minutes a weaponsmith stood before a barracks was begun.
+struct Opening {
+    goods: u8,
+    levels: [u8; 2],
+    on_strike: [usize; 2],
+    nearest: [i32; 2],
+    in_vain: [(usize, u16); 2],
+    stone_mines: [usize; 2],
+    no_barracks: [(usize, usize); 2],
+}
+
+fn openings() -> &'static [Opening] {
+    static ALL: OnceLock<Vec<Opening>> = OnceLock::new();
+    let play = |goods: u8, levels: [u8; 2]| {
+        let map = MapFile::open(&install::find()?.join(RUSH)).ok()?;
+        let mut setup = GameSetup::from_map(&map);
+        setup.start_resources = goods;
+        for (n, s) in setup.slots.iter_mut().enumerate() {
+            *s = if n < 2 { Slot { team: n as u8 + 1, kind: 3 } } else { Slot { team: 0, kind: 0 } };
+        }
+        let mut g = Game::from_map_with(&map, rules(), setup).unwrap();
+        (g.tweaks.make_way, g.tweaks.sturdy_computers) = (true, true);
+        (1..).zip(levels).for_each(|(p, level)| g.set_ai(p, level));
+        let (mut on_strike, mut in_vain) = ([0; 2], [(0, 0); 2]);
+        let mut without_work = BTreeMap::new();
+        // (and at the end those in which one stood)
+        let mut no_barracks = [(0, 0); 2];
+        // (whose each tower was at first: conquered ones stand where the enemy wanted them)
+        let is_tower = |k: &Kind| matches!(k, Kind::Building(b) if matches!(b.btype, 46 | 47));
+        let mut built_by = BTreeMap::new();
+        for half_minute in 1..=60 {
+            for e in g.entities.iter().filter(|e| e.alive && is_tower(&e.kind)) {
+                built_by.entry(e.uid).or_insert(e.owner);
+            }
+            (0..30 * 14).for_each(|_| g.step(&[]));
+            for (p, most) in (1u8..).zip(&mut on_strike).filter(|_| half_minute <= 40) {
+                let now = g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if s.strike)).count();
+                *most = now.max(*most);
+            }
+            for (p, n) in (1u8..).zip(&mut no_barracks) {
+                let barracks = || g.entities.iter().filter(|e| e.alive && e.owner == p).filter_map(|e| if let Kind::Building(b) = &e.kind { Some(b) } else { None }).filter(|b| b.btype == 24);
+                n.0 += usize::from(running(&g, p, 22) > 0 && barracks().next().is_none());
+                n.1 += usize::from(barracks().any(|b| b.site.is_none()));
+            }
+            let houses = g.entities.iter().filter(|e| e.alive && (1..=2).contains(&e.owner));
+            for (e, btype) in houses.filter_map(|e| if let Kind::Building(b) = &e.kind { Some((e, b.btype)) } else { None }) {
+                // (stonecutters, waterworks, fishers, hunters)
+                let idle = (4..=7).contains(&btype) && g.why_idle(e.id) == Some(Idle::NothingFound);
+                let since = without_work.entry(e.uid).or_insert(0);
+                *since = if idle { *since + 1 } else { 0 };
+                let most = &mut in_vain[usize::from(e.owner) - 1];
+                *most = (*since, btype).max(*most);
+            }
+        }
+        let nearest = [1, 2].map(|p| {
+            let all = || g.entities.iter().filter(|e| e.alive && e.owner == p && is_tower(&e.kind));
+            let conquered = all().filter(|e| built_by.get(&e.uid).is_some_and(|o| *o != p)).map(|e| e.pos).collect::<Vec<_>>();
+            let towers: Vec<Pos> = all().map(|e| e.pos).filter(|at| !conquered.contains(at)).collect();
+            eprintln!("goods {goods}, levels {levels:?}, player {p}: towers of its own {towers:?}, conquered {conquered:?}");
+            let pairs = towers.iter().enumerate().flat_map(|(n, a)| towers[..n].iter().map(|b| a.dist(*b)));
+            pairs.min().unwrap_or(i32::MAX)
+        });
+        let stone_mines = [1, 2].map(|p| g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Building(b) if b.btype == 14)).count());
+        Some(Opening { goods, levels, on_strike, nearest, in_vain, stone_mines, no_barracks })
+    };
+    ALL.get_or_init(|| {
+        std::thread::scope(|s| {
+            let matches = [(1, [3, 1]), (1, [2, 3]), (2, [3, 1]), (2, [2, 3]), (3, [3, 1]), (3, [2, 3])];
+            let all: Vec<_> = matches.into_iter().map(|(goods, levels)| s.spawn(move || play(goods, levels))).collect();
+            all.into_iter().filter_map(|t| t.join().unwrap()).collect()
+        })
+    })
+}
+
+/// Whoever has no bed goes on strike. That does not happen to a computer player in the first twenty
+/// minutes, whatever its level is and however much it begins with.
+#[test]
+fn nobody_is_on_strike_at_the_start() {
+    for o in openings() {
+        eprintln!("goods {}, levels {:?}: at most {:?} on strike", o.goods, o.levels, o.on_strike);
+    }
+    assert!(openings().iter().all(|o| o.on_strike == [0; 2]));
+}
+
+/// A tower brings land, and two at the same place bring no more of it than one.
+#[test]
+fn no_two_towers_beside_each_other() {
+    for o in openings() {
+        eprintln!("goods {}, levels {:?}: towers at least {:?} apart", o.goods, o.levels, o.nearest);
+    }
+    assert!(openings().iter().all(|o| o.nearest.iter().all(|d| *d >= 20)));
+}
+
+/// No waterworks stands where there is no water, and whoever has cut the last rocks or caught the
+/// last fish around him goes elsewhere or is given up soon.
+#[test]
+fn no_house_works_in_vain() {
+    for o in openings() {
+        eprintln!("goods {}, levels {:?}: nothing to do for (half minutes, house) {:?}; {:?} stone mines", o.goods, o.levels, o.in_vain, o.stone_mines);
+    }
+    assert!(openings().iter().all(|o| o.in_vain.iter().all(|h| h.0 < 6) && o.stone_mines.iter().all(|n| *n <= 5)));
+}
+
+/// The first weapons do not lie about until somebody looks for a place for a barracks.
+#[test]
+fn a_barracks_is_begun_with_the_first_weaponsmith() {
+    for o in openings() {
+        eprintln!("goods {}, levels {:?}: (half minutes a weaponsmith was there and no barracks begun, a barracks stood) {:?}", o.goods, o.levels, o.no_barracks);
+    }
+    // (it needs much room, and four minutes may go by until there is some)
+    assert!(openings().iter().all(|o| o.no_barracks.iter().all(|n| n.0 <= 8)));
+    let stands = openings().iter().flat_map(|o| o.no_barracks).filter(|n| n.1 > 0).count();
+    assert!(stands >= 6, "{stands} have a barracks after half an hour");
 }
 
 /// Fields of a player that do not touch most of the land.
@@ -797,6 +995,28 @@ fn pioneers_go_out_in_groups() {
     panic!("at most {together} pioneers together");
 }
 
+/// What a hard computer player's pioneers close in is its land, too, so that no holes with borders
+/// around them are left. People's pioneers, and those of the computer players as they were, take
+/// one field at a time. (What lies below trees and stones goes over for everybody.)
+#[test]
+fn pioneers_leave_no_holes() {
+    use wusel_game::grid::DIRS;
+    let taken = |level: u8, sturdy: bool, tree: bool| {
+        let mut g = game(RUSH)?;
+        g.tweaks.sturdy_computers = sturdy;
+        g.step(&[(0, Command::SetAi { player: 1, level })]);
+        let around = |c: Pos| DIRS.map(|d| c.offset(d.0, d.1));
+        let bare = |c: Pos| g.world.inside(c) && g.world.owner_at(c) == 0;
+        let middle = (0..g.world.cells()).map(|i| g.world.pos(i)).find(|&c| bare(c) && g.world.blocked(c) == tree && around(c).iter().all(|&n| bare(n) && !g.world.blocked(n))).expect("nobody's land");
+        around(middle).iter().for_each(|&c| g.pioneer_claim(1, c));
+        assert!(around(middle).iter().all(|&c| g.world.owner_at(c) == 1));
+        Some(g.world.owner_at(middle))
+    };
+    let Some(hard) = taken(3, true, false) else { return };
+    assert_eq!((hard, taken(3, false, false), taken(0, true, false)), (1, Some(0), Some(0)));
+    assert_eq!([(3, true), (3, false), (0, true)].map(|(level, sturdy)| taken(level, sturdy, true)), [Some(1); 3]);
+}
+
 /// Houses bring their people once. A sturdy computer player that is short of people pulls an empty
 /// one down and builds the next one on the same ground; the original's lets them stand.
 #[test]
@@ -827,8 +1047,8 @@ fn empty_houses_are_renewed() {
     assert_eq!((sturdy, renewed(false)), (true, Some(false)));
 }
 
-/// A computer player tears down small towers whose land others hold as well, away from everybody else, and
-/// loses no land by it.
+/// A computer player tears down its small towers away from everybody else, those whose land others hold as
+/// well and those at the border, too: it loses no land by it, and never the last one with a soldier in it.
 #[test]
 fn towers_nobody_needs_are_torn_down() {
     use wusel_game::entity::Id;
@@ -846,33 +1066,76 @@ fn towers_nobody_needs_are_torn_down() {
         let (now, has) = (towers(&g), land(&g, 1));
         let lost: Vec<Pos> = before.iter().filter(|t| !now.contains(t)).map(|t| t.1).collect();
         assert!(lost.is_empty() || has >= had, "minute {minute}: {had} fields before, {has} without the towers at {lost:?}");
-        if minute == 30 {
-            // others all around one far from the enemy: now nobody needs it any more
-            let (base, enemy) = (g.players[0].start, g.players[1].start);
-            let far = now.iter().map(|t| t.1).filter(|t| t.dist(base) > 20).max_by_key(|t| t.dist(enemy)).expect("a tower");
-            for (dx, dy) in wusel_game::grid::DIRS {
-                let there = far.offset(14 * dx, 14 * dy);
-                let Some(at) = Spiral::get().up_to(8).iter().map(|e| there.offset(e.dx.into(), e.dy.into())).find(|&c| g.check_build(1, TOWER, c).is_some()) else { continue };
-                let id = g.place_finished_building(1, TOWER, at).unwrap();
-                assert!(g.ensure_tower(id));
-                g.add_soldier_to_start_tower(id, 29);
-            }
-        }
         for at in lost {
             let foreign = |c: Pos| g.world.inside(c) && !matches!(g.world.owner_at(c), 0 | 1);
             assert!(!Spiral::get().up_to(37).iter().any(|e| foreign(at.offset(e.dx.into(), e.dy.into()))), "minute {minute}: a tower at the border, {at:?}");
             gone += 1;
         }
-        (before, had) = if minute == 30 { (towers(&g), land(&g, 1)) } else { (now, has) };
+        (before, had) = (now, has);
     }
     // (how far it is from each to the next one and to the border)
     let border = |at: Pos| Spiral::get().entries.iter().map(|e| at.offset(e.dx.into(), e.dy.into())).find(|c| g.world.inside(*c) && !g.world.blocked(*c) && g.world.owner_at(*c) != 1).map_or(0, |c| c.dist(at));
     let next = |t: &(Id, Pos)| before.iter().filter(|o| o.0 != t.0).map(|o| o.1.dist(t.1)).min().unwrap_or(0);
     let left: Vec<(i32, i32)> = before.iter().map(|t| (next(t), border(t.1))).collect();
-    eprintln!("{gone} torn down, {} left: {left:?}", before.len());
-    assert!(gone > 0 && before.len() >= 3);
+    let manned = g.mil.towers.iter().filter(|(id, t)| t.occupied && g.entities.get(**id).is_some_and(|e| e.alive && e.owner == 1)).count();
+    // (whoever is told to tear everything down that is not near the enemy has only new ones left there)
+    let enemy: Vec<Pos> = g.mil.towers.keys().filter_map(|&id| g.entities.get(id)).filter(|e| e.alive && e.owner == 2).map(|e| e.pos).collect();
+    let quiet = before.iter().filter(|t| t.1.dist(g.players[0].start) > 20 && enemy.iter().all(|e| e.dist(t.1) > 120)).count();
+    eprintln!("{gone} torn down, {} left, {quiet} of them far from the enemy, {manned} manned: {left:?}", before.len());
+    assert!(gone > 0 && manned > 0 && quiet <= 3);
 }
 
 fn off_is_empty(g: &Game) -> bool {
     g.ai.players[0].mil.as_ref().is_none_or(|m| m.off.is_empty())
+}
+
+/// Where the towers of several players overlap, whoever had the land first keeps it: no field
+/// changes hands but by a tower that is manned, taken or gone, or by a pioneer.
+#[test]
+fn nothing_changes_at_a_border_while_no_tower_changes() {
+    let Some(mut g) = game("Map/Multiplayer/Issos Brawl.map") else { return };
+    for (p, player) in (1..).zip(g.mil.players.iter_mut()) {
+        player.alliance = p;
+    }
+    let orders: Vec<_> = (1..=4).map(|player| (0, Command::SetAi { player, level: 2 })).collect();
+    g.step(&orders);
+    let towers = |g: &Game| -> Vec<_> { g.mil.towers.iter().map(|(&id, t)| (id, t.uid, t.occupied, g.entities.get(id).map(|e| e.owner))).collect() };
+    let pioneer = |g: &Game, c: Pos| {
+        let is = |k: &Kind| matches!(k, Kind::Settler(s) if s.stype == wusel_game::specialists::PIONEER);
+        g.entities.iter().any(|e| e.alive && is(&e.kind) && e.pos.dist(c) <= 3)
+    };
+    let (mut land, mut stand) = (g.world.owner.to_vec(), towers(&g));
+    let (mut events, mut quiet, mut dug) = (0, 0, 0);
+    for _ in 0..12 * 60 {
+        let mut same = true;
+        for _ in 0..14 {
+            g.step(&[]);
+            let now = towers(&g);
+            same &= now == stand;
+            stand = now;
+        }
+        let now = g.world.owner.to_vec();
+        if same {
+            quiet += 1;
+            for i in (0..now.len()).filter(|&i| now[i] != land[i]) {
+                let c = g.world.pos(i);
+                assert!(pioneer(&g, c), "{c:?} went from {} to {} at tick {}", land[i], now[i], g.tick);
+                dug += 1;
+            }
+        } else {
+            events += 1;
+        }
+        land = now;
+    }
+    // (there are such borders, and the stones on them are where they belong)
+    let foreign = |i: usize| {
+        let c = g.world.pos(i);
+        land[i] != 0 && wusel_game::grid::DIRS.iter().any(|d| !matches!(g.world.owner_at(c.offset(d.0, d.1)), 0) && g.world.owner_at(c.offset(d.0, d.1)) != land[i])
+    };
+    let meet = (0..land.len()).filter(|&i| foreign(i)).count();
+    eprintln!("{quiet} quiet seconds, {events} with a tower that changed, {dug} fields of pioneers, {meet} fields where two players meet");
+    assert!(meet > 100 && quiet > 300);
+    let stones = g.mil.border.to_vec();
+    g.rebuild_border();
+    assert!(stones == g.mil.border.to_vec(), "border stones out of place");
 }

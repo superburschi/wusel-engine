@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The way to the pages, from a match or when the program starts. What they show is
-//! read and drawn in a thread, which takes seconds on a phone; whoever waits sees at
-//! once that it worked, and the window goes on to answer the system. It is never black: the last
-//! picture of the match stays behind the text and then behind the pages, darkened, until there is
-//! something else; the program begins with a blurred picture of its menu, and a menu with a match
-//! behind it has a blurred one of some land until that match is there.
+//! read and drawn in a thread, which takes seconds on a phone, and the window goes on to answer the
+//! system meanwhile. It is never black.
+//!
+//! Out of a match there is one step only: its last picture fades from the pages, which are there at
+//! once with what was behind them before ([`super::shell`]). For that they are read as soon as the
+//! match asks whether to leave ([`expect`]), and the match is taken down in the background. Only
+//! who has to wait for longer than [`PATIENT`] is told so, before the land that will be behind the
+//! pages. The program begins with a blurred picture of its menu.
 
 use super::{Home, Prepared, window};
 use crate::gpu::Gpu;
@@ -21,15 +24,41 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use wusel_menu::world::Outcome;
 
-/// The match that was left. Nobody looks into it any more: it is only kept until the notice is there.
+/// The match that was left. Nobody looks into it any more.
 #[derive(Default)]
-#[allow(dead_code)]
 pub struct Old {
     pub table: Option<table::Play>,
     pub scene: Option<Scene>,
     pub views: Vec<View>,
     pub beside: Option<Beside>,
     pub waiting: Waiting,
+}
+
+impl Old {
+    /// To take a large match down takes a while: a thread does it.
+    fn take_down(self) {
+        let begun = Instant::now();
+        let Self { table, scene, views, beside, waiting } = self;
+        drop(waiting);
+        beside.into_iter().map(|b| b.play).chain(table).for_each(table::Play::take_down);
+        for scene in scene.into_iter().chain(views.into_iter().map(|v| v.scene)) {
+            // (what belongs to the window, the sound first, goes here)
+            match scene.into_parts() {
+                Ok((session, parts)) => {
+                    session.take_down();
+                    in_background(parts);
+                }
+                Err(e) => log::warn!("{e:#}"),
+            }
+        }
+        log::info!("the match is taken down, {:?} of it here", begun.elapsed());
+    }
+}
+
+/// Its memory is given back there.
+pub(crate) fn in_background<T: Send + 'static>(old: T) {
+    // (without a thread it goes here)
+    _ = std::thread::Builder::new().name("the old match".into()).spawn(move || drop(old));
 }
 
 /// What comes when the pages are ready.
@@ -41,21 +70,32 @@ enum To {
 }
 
 pub struct Leaving {
-    /// Goes when the notice is there: to take it down takes a moment as well.
+    /// Goes when the pages are there: to take it down takes a moment as well.
     old: Option<Old>,
     notice: Option<Notice>,
     shown: bool,
     /// Somebody has seen it.
     seen: bool,
+    /// What it says after a while.
+    patience: Option<String>,
     pages: Option<Receiver<Prepared>>,
     to: To,
     since: Instant,
     stepped: Instant,
 }
 
-/// What lies over the last picture of a match, and over that of the menu to come.
-pub(super) const DARKER: [u8; 4] = [10, 16, 21, 140];
+/// What the pages of the menu show, read before anybody has left the match.
+pub struct Ahead {
+    pages: Receiver<Prepared>,
+    /// For a window of this size, and with these options ([`options::version`]). (Savegames come
+    /// along later, see `Home::look_saves`.)
+    of: ((u32, u32), u32),
+}
+
+/// What lies over the picture behind a text.
 const AT_FIRST: [u8; 4] = [10, 16, 21, 70];
+/// So long nobody is told that the menu is still coming: they see the match as they left it.
+const PATIENT: Duration = Duration::from_millis(400);
 
 /// The match once more, without the pages that were over it.
 fn last_picture(r: &mut Running, old: &mut Old) -> Option<Upscale> {
@@ -83,13 +123,16 @@ fn first_picture(r: &Running) -> Option<Upscale> {
     if crate::setup::wanted() {
         return None;
     }
-    let size = (r.config.width, r.config.height);
+    first_picture_of(&r.gpu, r.format, (r.config.width, r.config.height))
+}
+
+fn first_picture_of(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Option<Upscale> {
     if options::value("menu") != super::look::VILLAGE || !crate::settings::first_launch_done() {
-        return still_picture(&r.gpu, r.format, size);
+        return still_picture(gpu, format, size);
     }
     let (w, h, rgba) = wusel_skin_village::from_afar(size, super::folders::phone())?;
-    let mut picture = Upscale::new(&r.gpu, r.format);
-    picture.show(&r.gpu, (w, h), &rgba);
+    let mut picture = Upscale::new(gpu, format);
+    picture.show(gpu, (w, h), &rgba);
     Some(picture)
 }
 
@@ -111,28 +154,57 @@ pub(crate) fn begin(r: &mut Running, mut old: Old, result: Option<launch::GameRe
     old.waiting = std::mem::take(&mut r.waiting);
     r.after = Default::default();
     super::cheating::forget(&mut r.debug);
-    let last = last_picture(r, &mut old).map(|p| (p, DARKER));
-    wait(r, old, tr!("leaving-match"), To::Back(result, outcome), last);
+    let last = last_picture(r, &mut old).map(|p| (p, [0; 4]));
+    wait(r, old, None, To::Back(result, outcome), last);
+    let of = as_now(r);
+    let ahead = r.ahead.take().filter(|a| a.of == of).map(|a| a.pages);
+    // the host's shared options end with its game
+    options::set_session_rules(None);
+    options::set_campaign(None);
+    options::lend(None);
+    if let Some(l) = r.leaving.as_mut() {
+        l.patience = Some(tr!("leaving-match"));
+        // (from now on every moment counts)
+        l.pages = Some(ahead.unwrap_or_else(|| prepare(of.0, false)));
+    }
+}
+
+fn as_now(r: &Running) -> ((u32, u32), u32) {
+    ((r.config.width, r.config.height), options::version())
+}
+
+/// Every frame of a match: when somebody is asked whether to leave it, the pages are read already
+/// now. (Nothing is kept for whoever stays.)
+pub(crate) fn expect(r: &mut Running) {
+    let asked = r.scene.as_ref().is_some_and(|s| s.ui.asks_to_leave()) || super::over::asks_to_leave(r);
+    if !asked {
+        r.ahead = None;
+        return;
+    }
+    let of = as_now(r);
+    if r.leaving.is_none() && r.ahead.as_ref().is_none_or(|a| a.of != of) {
+        r.ahead = Some(Ahead { pages: prepare(of.0, false), of });
+    }
 }
 
 /// The program begins: its name, until the menu is ready.
 pub(crate) fn start(r: &mut Running, intent: Option<LaunchIntent>) {
     let first = first_picture(r).map(|p| (p, AT_FIRST));
-    wait(r, Old::default(), "Wusel Engine".into(), To::Begin(intent), first);
+    wait(r, Old::default(), Some("Wusel Engine".into()), To::Begin(intent), first);
 }
 
 /// `behind`: what is seen behind the text, and what lies over that.
-fn wait(r: &mut Running, old: Old, text: String, to: To, behind: Option<(Upscale, [u8; 4])>) {
+fn wait(r: &mut Running, old: Old, text: Option<String>, to: To, behind: Option<(Upscale, [u8; 4])>) {
     // (what is drawn in the thread depends on it)
     window::measure(&r.window);
-    let notice = Notice::new(&r.gpu, r.format, vec![text]);
+    let notice = Notice::new(&r.gpu, r.format, text.into_iter().collect());
     let mut notice = notice.inspect_err(|e| log::warn!("no notice: {e:#}")).ok();
     if let Some(n) = &mut notice {
         n.ground = super::BEHIND;
         n.behind = behind;
     }
     let now = Instant::now();
-    r.leaving = Some(Leaving { old: Some(old), notice, shown: false, seen: false, pages: None, to, since: now, stepped: now });
+    r.leaving = Some(Leaving { old: Some(old), notice, shown: false, seen: false, patience: None, pages: None, to, since: now, stepped: now });
     r.window.request_redraw();
 }
 
@@ -179,25 +251,44 @@ fn first_seen(r: &mut Running) {
 
 /// The picture stays as it is, so nothing else asks for the next step.
 pub(crate) fn idle(r: &mut Running, el: &ActiveEventLoop) {
-    if r.leaving.as_ref().is_some_and(|l| l.stepped.elapsed() > Duration::from_millis(40)) {
+    if r.leaving.as_ref().is_some_and(|l| l.stepped.elapsed() > STEP) {
         step(r, el);
     }
 }
 
+/// So often somebody looks whether the pages are there.
+pub(crate) const STEP: Duration = Duration::from_millis(8);
+
 fn step(r: &mut Running, el: &ActiveEventLoop) {
     let Some(l) = r.leaving.as_mut() else { return };
     l.stepped = Instant::now();
-    if !std::mem::replace(&mut l.shown, true) {
-        l.pages = Some(prepare((r.config.width, r.config.height), matches!(l.to, To::Begin(None))));
-        return r.window.request_redraw();
+    if l.pages.is_none() {
+        if !std::mem::replace(&mut l.shown, true) {
+            l.pages = Some(prepare((r.config.width, r.config.height), matches!(l.to, To::Begin(None))));
+            return r.window.request_redraw();
+        }
+        return finish(r, el, None);
     }
-    l.old = None;
     match l.pages.as_ref().map(Receiver::try_recv) {
-        Some(Err(TryRecvError::Empty)) => {}
+        Some(Err(TryRecvError::Empty)) => be_patient(r),
         Some(Ok(pages)) => finish(r, el, Some(pages)),
         // (the thread has failed: then here, with an error that is seen)
         Some(Err(TryRecvError::Disconnected)) | None => finish(r, el, None),
     }
+}
+
+/// Whoever waits for longer is told so, before what will be behind the pages.
+fn be_patient(r: &mut Running) {
+    let size = (r.config.width, r.config.height);
+    let Some(l) = r.leaving.as_mut().filter(|l| l.since.elapsed() > PATIENT) else { return };
+    let Some(text) = l.patience.take() else { return };
+    // (there is time now, and memory is needed)
+    l.old.take().into_iter().for_each(Old::take_down);
+    if let Some(n) = &mut l.notice {
+        n.lines = vec![text];
+        n.behind = first_picture_of(&r.gpu, r.format, size).map(|p| (p, AT_FIRST));
+    }
+    r.window.request_redraw();
 }
 
 /// The menu at once, for whoever cannot wait.
@@ -219,11 +310,20 @@ fn finish(r: &mut Running, el: &ActiveEventLoop, pages: Option<Prepared>) {
             log::info!("the menu is open after {:?}, {ready:?} of it for what it shows", l.since.elapsed());
         }
         To::Back(result, outcome) => {
+            // (one device for the sound: that of the match is closed first)
+            if let Some(sc) = l.old.as_mut().and_then(|o| o.scene.as_mut()) {
+                sc.audio.close();
+            }
             crate::show_menu(r, el, result, outcome);
-            if let (Some(h), Some((picture, _))) = (r.home.as_mut(), l.notice.as_mut().and_then(|n| n.behind.take())) {
-                h.come_from(picture, DARKER);
+            // (a film comes first: it is not followed by a picture of the match)
+            if let Some(h) = r.home.as_mut().filter(|_| r.video.is_none()) {
+                // (whoever has read that it takes a while has left the match behind them)
+                let behind = l.notice.as_mut().filter(|_| l.patience.is_some()).and_then(|n| n.behind.take());
+                behind.into_iter().for_each(|(picture, _)| h.come_from(picture));
             }
             log::info!("back in the menu after {:?}, {ready:?} of it for what it shows", l.since.elapsed());
+            l.old.take().into_iter().for_each(Old::take_down);
+            r.home.iter_mut().for_each(Home::read_again);
         }
     }
     r.prepared = None;

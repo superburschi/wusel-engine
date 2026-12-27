@@ -79,7 +79,7 @@ pub(crate) fn open(
     seats: &[Seat],
     names: &BTreeMap<u8, String>,
 ) -> Result<s3::Table> {
-    crate::home::sources::use_packs();
+    let _packs = crate::home::sources::use_packs();
     let state = m.s3().context("no match of Settlers III")?;
     let folder = files::folder(GameId::S3).context("the files of Settlers III are missing")?;
     let who = (1..=m.players()).map(|p| who(m, p, names)).collect();
@@ -729,6 +729,7 @@ fn options(treaties: bool) -> s3::Options {
         zoom: if free { (0.125, 4.0) } else { (1.0, 1.0) },
         free_zoom: free,
         sharpen: crate::options::sharpen(false),
+        smooth: on("smooth_pixels"),
         drag: if on("drag_land") { Drag::Land } else { Drag::View },
         hide_dragging: crate::options::dragging() == crate::options::Dragging::Hidden,
         // (the original does, too, and has a switch for it in its own window)

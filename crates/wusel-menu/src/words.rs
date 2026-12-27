@@ -153,6 +153,8 @@ mod tests {
         let say = of_file(ENGLISH);
         assert_eq!(say("page-maps-count", &[("n", "1")]).unwrap(), "1 map");
         assert_eq!(say("page-maps-count", &[("n", "21")]).unwrap(), "21 maps");
+        assert_eq!(say("page-missions-done", &[("done", "0"), ("n", "1")]).unwrap(), "0 of 1 mission");
+        assert_eq!(say("page-missions-done", &[("done", "1"), ("n", "12")]).unwrap(), "1 of 12 missions");
         let forms = [1, 2, 5, 11, 12, 21, 22, 101, 112].map(|n| form("ru", n));
         let (one, few) = (Some("one"), Some("few"));
         assert_eq!(forms, [one, few, None, None, None, one, few, one, None]);

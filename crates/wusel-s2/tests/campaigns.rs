@@ -251,6 +251,43 @@ fn missions_start_as_written() {
     }
 }
 
+/// Every event of a chapter can happen: what it waits for comes before it, and the buildings it
+/// wants are allowed by then.
+#[test]
+fn every_event_can_happen() {
+    for mission in Campaign::Roman.missions() {
+        let name = format!("{:?}", mission.id);
+        assert!(mission.events[0].when.is_empty() && mission.events[0].text.is_some(), "{name}: no briefing");
+        let mut forbidden = mission.forbidden.to_vec();
+        let mut waiting: Vec<_> = mission.events.iter().collect();
+        while !waiting.is_empty() {
+            let before = waiting.len();
+            let left: Vec<u8> = waiting.iter().map(|event| event.id).collect();
+            waiting.retain(|event| {
+                let can = |when: &Trigger| !matches!(when, Trigger::Built(typ) if forbidden.contains(typ));
+                let now = event.after.is_none_or(|other| !left.contains(&other)) && event.when.iter().all(can);
+                if now {
+                    forbidden.retain(|typ| !event.allows.contains(typ));
+                }
+                !now
+            });
+            assert!(waiting.len() < before, "{name}: nothing leads to {left:?}");
+        }
+        assert!(mission.events.iter().any(|event| event.wins), "{name}");
+    }
+}
+
+/// The first chapter asks for three houses, and says which of them are missing.
+#[test]
+fn what_the_first_chapter_lacks() {
+    let mission = campaign::find("s2:roman", "1").unwrap();
+    let Some((_, map)) = maps(mission).into_iter().next() else { return };
+    let mut state = campaign::start(&map, mission, Preset::Vanilla, 1).unwrap();
+    assert!(state.mission_lacks().is_empty(), "nobody has asked yet");
+    state.step();
+    assert_eq!(state.mission_lacks(), [B::Woodcutter, B::Quarry, B::Sawmill]);
+}
+
 /// The map of another mission is refused.
 #[test]
 fn another_map_is_refused() {

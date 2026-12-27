@@ -337,6 +337,46 @@ fn leaving_by_holding_back() {
 }
 
 #[test]
+fn who_opens_the_seats_has_one() {
+    let mut d = Desk::new(s4());
+    let pads: Vec<DeviceId> = (0..2).map(|n| d.plug_pad(n, 0x045e, 0x0b13, Unit::Port(format!("{n}")))).collect();
+    d.show(1, &[C::Menu]);
+    let invite = |d: &mut Desk| {
+        let mut out = Vec::new();
+        d.input.seats.invite(&d.input.devices, &mut out);
+        out
+    };
+    d.push(0, B::South);
+    // the controller that did everything until now goes on at once, "back" as well
+    assert_eq!(invite(&mut d), [(0, SeatEvent::Joined(pads[0]))]);
+    assert_eq!(begun(&d.push(0, B::Down)), [A::Down]);
+    assert_eq!(begun(&d.push(0, B::East)), [A::Back]);
+    // somebody else has to join first
+    assert_eq!(begun(&d.push(1, B::East)), []);
+    // alone again, with the other controller: that seat is theirs now, and nobody else is made up
+    (d.input.seats.single, d.input.seats.open) = (true, false);
+    d.push(1, B::Down);
+    assert_eq!(invite(&mut d), [(0, SeatEvent::Joined(pads[1]))]);
+    assert_eq!(d.input.seats.devices(0), [pads[1]]);
+    assert_eq!(d.input.seats.taken().count(), 1);
+    // with the keyboard
+    (d.input.seats.single, d.input.seats.open) = (true, false);
+    d.key(Key::ArrowDown, true);
+    d.key(Key::ArrowDown, false);
+    d.frame();
+    assert_eq!(invite(&mut d), [(0, SeatEvent::Joined(KEYBOARD))]);
+    // a mouse leaves the seat to a controller, and until somebody sits there anybody goes back
+    d.input.seats.clear();
+    (d.input.seats.single, d.input.seats.open) = (true, false);
+    d.button(MouseButton::Left, true);
+    d.button(MouseButton::Left, false);
+    d.frame();
+    assert_eq!(invite(&mut d), []);
+    assert_eq!(begun(&d.push(1, B::East)), [A::Back]);
+    assert_eq!(seats(&d.push(1, B::South)), [(0, SeatEvent::Joined(pads[1]))]);
+}
+
+#[test]
 fn seats_from_a_launcher() {
     let mut d = Desk::new(s4());
     d.input.seats.single = false;

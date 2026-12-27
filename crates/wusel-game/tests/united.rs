@@ -7,7 +7,7 @@
 use std::sync::{Arc, OnceLock};
 use wusel_formats::{install, map::MapFile};
 use wusel_game::game::Game;
-use wusel_game::script::{GameSetup, ScriptOutput};
+use wusel_game::script::{Began, GameSetup, ScriptOutput};
 
 const MAP: &str = "Map/Multiplayer/4 Isles.map";
 
@@ -17,11 +17,15 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 }
 
 fn begin(script: &str, united: bool) -> Option<Game> {
+    begin_as(script, united, Began::default())
+}
+
+fn begin_as(script: &str, united: bool, began: Began) -> Option<Game> {
     let dir = install::find()?;
     let path = dir.join(MAP);
     let map = MapFile::open(&path).ok()?;
     let mut setup = GameSetup::for_map_path(&map, &path, &dir);
-    (setup.script, setup.united) = (Some(script.as_bytes().to_vec()), united);
+    (setup.script, setup.united, setup.began) = (Some(script.as_bytes().to_vec()), united, began);
     Some(Game::from_map_with(&map, rules(), setup).unwrap())
 }
 
@@ -163,6 +167,184 @@ fn scripts_have_the_words_of_the_plugin() {
     assert!(g.defeated(2) && !g.defeated(1));
 }
 
+/// A script that speaks of the second library only.
+const WARRIORS: &str = r#"
+function is(what, a, b)
+  if a ~= b then dbg.stm(what .. ": " .. tostring(a) .. " instead of " .. tostring(b)) end
+end
+function near(what, p, type, tx, ty, r, n)
+  is(what, Settlers.AmountInArea(p, type, tx, ty, r), n)
+end
+
+function register_functions() end
+function new_game()
+  is("version", WarriorsLib.VERSION, "1.4.0")
+  is("a person", WarriorsLib.isHuman(1), 1)
+  is("a name", WarriorsLib.getPlayerName(1), "Anna")
+  is("no name", WarriorsLib.getPlayerName(2), "Player 2")
+  is("the date", date("%d.%m.%Y"), "31.12.2026")
+  x, y = SU.Game.GetStartingPosition(1)
+  SU.Map.DeleteTreesInArea(x, y, 40)
+  SU.Map.DeleteDecoStonesInArea(x, y, 40)
+  Settlers.AddSettlers(x, y, 1, Settlers.SWORDSMAN_03, 6)
+  is("nobody there", WarriorsLib.SelectWarriors(x, y, 20, 2, Settlers.SWORDSMAN_03), nil)
+  men = WarriorsLib.SelectWarriors(x, y, 20, 1, Settlers.SWORDSMAN_03)
+  is("six", getn(men), 6)
+  -- (somebody who was selected and is gone since)
+  SU.Entity.Delete(men[6])
+  tx, ty = x + 14, y + 14
+  WarriorsLib.Send(men, tx, ty, WarriorsLib.MOVE_FORWARDS)
+  WarriorsLib.Send(nil, tx, ty)
+  tower = SU.Buildings.AddBuildingEx(x, y, 1, Buildings.GUARDTOWERSMALL, 40)
+  local bx, by = SU.Entity.GetPosition(tower)
+  is("a building", WarriorsLib.GetBuildingIdAt(bx, by), tower)
+  is("resources outside", WarriorsLib.GetResourceCountInArea(-5, 1, 3), 0)
+  is("not theirs", WarriorsLib.GarrisonWarriors(tower, 2), nil)
+end
+function arrived()
+  near("arrived", 1, Settlers.SWORDSMAN_03, tx, ty, 6, 5)
+  WarriorsLib.Send(men, x, y)
+  WarriorsLib.Send(men, x, y, WarriorsLib.MOVE_STOP)
+end
+function stopped()
+  is("the next year", date("%Y"), "2027")
+  near("stopped", 1, Settlers.SWORDSMAN_03, tx, ty, 8, 5)
+end
+"#;
+
+#[test]
+fn scripts_have_the_words_of_the_second_library() {
+    let began = Began { language: "de".into(), names: vec!["Anna".into(), String::new()], clock: 1_798_761_595 };
+    let Some(mut g) = begin_as(WARRIORS, true, began) else { return };
+    assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
+    run(&mut g, 400);
+    g.run_line(1, "arrived()");
+    run(&mut g, 200);
+    g.run_line(1, "stopped()");
+    assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
+}
+
+/// A tower beside the middle of the map, on the side of its player, and soldiers for it.
+const AXIS: &str = r#"
+function register_functions() end
+function new_game()
+  middle = SU.Math.floor(Map.Width() / 2)
+  x = SU.Game.GetStartingPosition(1)
+  side = -8
+  if x > middle then side = 8 end
+end
+function build()
+  local y = 40
+  while y < 2 * middle - 40 do
+    SU.Map.TakeLand(1, middle + side, y, 6, 0)
+    tower = SU.Buildings.AddBuildingEx(middle + side, y, 1, Buildings.GUARDTOWERSMALL, 2)
+    if tower > 0 then
+      Settlers.AddSettlers(middle + side, y + 5, 1, Settlers.SWORDSMAN_01, 2)
+      WarriorsLib.GarrisonWarriors(tower, 1)
+      return
+    end
+    y = y + 4
+  end
+  dbg.stm("no place for a tower")
+end
+"#;
+
+#[test]
+fn new_towers_stop_at_the_axis() {
+    // fields of player 1 on the other side of the map: before, and with the tower
+    let beyond = |line: &str| {
+        let mut g = begin(AXIS, true)?;
+        run(&mut g, 5);
+        g.run_line(1, line);
+        let (w, start) = (g.world.w, g.players[0].start);
+        let count = |g: &Game| {
+            let all = g.world.owner.iter().enumerate();
+            all.filter(|(i, o)| **o == 1 && ((*i as i32 % w) <= w / 2) != (start.x <= w / 2)).count()
+        };
+        let before = count(&g);
+        // (saved on the way)
+        let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        g.rebuild_derived(rules());
+        g.run_line(1, "build()");
+        run(&mut g, 100);
+        assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
+        Some((before, count(&g)))
+    };
+    let Some((before, free)) = beyond("x = 0") else { return };
+    assert!(free > before + 50, "{before} {free}");
+    let (before, blocked) = beyond("SU.Game.BlockToweringOverAxis(1, SU.Axis.VERTICAL)").unwrap();
+    assert_eq!(before, blocked);
+    // (the other axis is none for it, and so is one that is switched off)
+    assert_eq!(beyond("SU.Game.BlockToweringOverAxis(1, 5) SU.Game.BlockToweringOverAxis(0, 5)").unwrap().1, free);
+}
+
+const DATA: &str = r#"
+function register_functions() end
+function new_game() end
+function is(what, a, b)
+  if a ~= b then dbg.stm(what .. ": " .. tostring(a) .. " instead of " .. tostring(b)) end
+end
+function change()
+  local d = SU.GameData
+  health = d.GetSettlerInfo(SU.Tribes.ROMAN, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH)
+  is("changed", d.SetSettlerInfo(-1, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH, health + 7), 1)
+  is("changed again", d.SetSettlerInfo(-1, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH, health + 9), 1)
+  is("cost", d.SetBuildingInfo(SU.Tribes.ROMAN, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS, 9), 1)
+  is("another tribe", d.GetBuildingInfo(SU.Tribes.VIKING, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS) == 9, nil)
+  is("no such field", d.SetVehicleInfo(-1, 1, 99, 1), -1)
+  is("no such building", d.GetBuildingInfo(0, 999, 2), -1)
+  is("land", d.SetObjectInfo(1, 1, 1), -1)
+  SU.Game.SetFightingStrengthBaseValuePerNumberOfPlayers(20)
+end
+function look()
+  local d = SU.GameData
+  is("health", d.GetSettlerInfo(SU.Tribes.ROMAN, Settlers.SWORDSMAN_01, d.SETTLER_FIELD_HEALTH), health + 9)
+  is("boards", d.GetBuildingInfo(SU.Tribes.ROMAN, Buildings.WOODCUTTERHUT, d.BUILDING_FIELD_BOARDS), 9)
+end
+"#;
+
+#[test]
+fn numbers_a_script_changes_stay_with_the_match() {
+    let Some(mut g) = begin(DATA, true) else { return };
+    let begin_with = |g: &Game| g.strength_parts(1).unwrap()[0];
+    let first = begin_with(&g);
+    let hut = |g: &Game| g.building_info(0, 1).unwrap().boards;
+    let of_all = hut(&g);
+    g.run_line(1, "change()");
+    g.run_line(1, "look()");
+    assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
+    assert_eq!((begin_with(&g), hut(&g)), (768 / 24, 9));
+    // only in this match, and there also when it was saved
+    let mut again: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+    again.rebuild_derived(rules());
+    again.run_line(1, "look()");
+    g.run_line(1, "look()");
+    assert_eq!((lines(&again), &again.script.errors), (vec![], &vec![]));
+    assert_eq!((begin_with(&again), hut(&again)), (768 / 24, 9));
+    for g in [&mut g, &mut again] {
+        run(g, 200);
+    }
+    assert_eq!(g.state_hash(), again.state_hash());
+    g.run_line(1, "SU.Game.SetFightingStrengthBaseValuePerNumberOfPlayers(-1)");
+    assert_eq!((begin_with(&g), hut(&begin(DATA, true).unwrap())), (first, of_all));
+}
+
+/// What the match knew at its beginning stays with it, also in a saved one.
+#[test]
+fn scripts_know_the_language() {
+    let script = "function register_functions() end function new_game() end
+        function say() dbg.stm(SU.Game.GetLanguage() .. ' ' .. SU.Languages.GERMAN) end";
+    let spoken = |tag: &str| {
+        let g = begin_as(script, true, Began { language: tag.into(), names: vec![], clock: 0 })?;
+        let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        g.rebuild_derived(rules());
+        g.run_line(1, "say()");
+        Some(lines(&g).join("|"))
+    };
+    let Some(german) = spoken("de") else { return };
+    assert_eq!([german, spoken("en").unwrap(), spoken("??").unwrap()], ["1 1", "0 1", "0 1"]);
+}
+
 /// Each function with nothing, with nonsense, and with what could be meant.
 const EVERYTHING: &str = r#"
 function register_functions() end
@@ -195,7 +377,8 @@ function all()
   count = 0
   x, y = SU.Game.GetStartingPosition(1)
   foreach(SU, part)
-  if count < 160 then dbg.stm(count) end
+  part("WarriorsLib", WarriorsLib)
+  if count < 184 then dbg.stm(count) end
 end
 "#;
 

@@ -25,6 +25,8 @@ pub struct Neighbour {
 pub enum Build {
     Of(String),
     Without(String),
+    /// One before ours, which had its own folder.
+    Earlier,
 }
 
 impl Build {
@@ -32,6 +34,7 @@ impl Build {
         match self {
             Build::Of(name) => tr!("build-of", name = name.as_str()),
             Build::Without(name) => tr!("build-without", name = name.as_str()),
+            Build::Earlier => tr!("build-earlier"),
         }
     }
 }

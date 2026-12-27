@@ -16,6 +16,9 @@ use wusel_ui_s2::game::{Game, News};
 use wusel_ui_s2::item::Act;
 use wusel_ui_s2::window::Window;
 
+/// What happens in the first chapter as soon as its first three houses stand.
+const SECOND: u8 = 3;
+
 fn chapter(folder: &std::path::Path, campaign: &str, number: &str) -> State {
     let mission = campaign::find(campaign, number).unwrap();
     let map = Map::open(&resolve(folder, mission.map)).unwrap();
@@ -111,6 +114,58 @@ fn pages_open_one_after_the_other() {
         assert!(!is_open(&desk, 0));
         let diary = text(&desk, 0).unwrap();
         assert!(diary.contains(&briefing) && !diary.contains(&one));
+    }
+}
+
+/// Nobody saw the window for a while, or went a minute ahead: the match has forgotten its notes by
+/// then, and the pages open all the same, with the letters about new buildings.
+#[test]
+fn pages_wait_for_a_picture() {
+    for folder in folders().into_iter().take(2) {
+        let Some(gpu) = gpu() else { return };
+        let options = Options { edge_scroll: false, explain_refusals: true, ..Options::vanilla() };
+        let mut desk = Desk::new(gpu, folder.clone(), chapter(&folder, "s2:roman", "1"), &[Some(0)], options, (1024, 768));
+        let unseen = |desk: &mut Desk, ticks: u32| {
+            (0..ticks).for_each(|_| desk.state.step());
+            desk.state.take_notes();
+        };
+        unseen(&mut desk, 500);
+        desk.frame();
+        assert!(is_open(&desk, 0), "the briefing");
+        let briefing = text(&desk, 0).unwrap();
+        assert!(briefing.len() > 100, "{briefing:?}");
+
+        // The host sends the match anew before anybody has read it.
+        let state = desk.state.clone();
+        desk.table.reset(&state);
+        desk.wait(0.2);
+        assert_eq!(text(&desk, 0).as_ref().filter(|_| is_open(&desk, 0)), Some(&briefing), "still to be read");
+        close(&mut desk);
+        desk.wait(0.2);
+        assert!(!is_open(&desk, 0), "once is enough");
+        // (the diary, which the note in the post office opens)
+        let diary = text(&desk, 0).unwrap();
+        assert!(diary.contains(&briefing), "{diary}");
+        let missing = |desk: &Desk| {
+            let hint = desk.table.shared().answers(&desk.state, desk.table.place(0).viewpoint(desk.table.shared())).mission()?.hint?;
+            Some(hint.lines().last()?.strip_prefix("Still missing: ")?.split(", ").count())
+        };
+        assert_eq!(missing(&desk), Some(3), "woodcutter, quarry and sawmill");
+
+        // The three houses that the briefing asks for.
+        let (before, now) = (desk.state.diary().len(), desk.state.now());
+        desk.state.mission.as_mut().unwrap().history.push((SECOND, now));
+        unseen(&mut desk, 500);
+        desk.frame();
+        assert_eq!(desk.state.diary().len(), before + 1);
+        assert!(is_open(&desk, 0), "what comes after them");
+        assert_ne!(text(&desk, 0).unwrap(), briefing);
+        let news: Vec<_> = desk.table.letters(0).unwrap().messages().into_iter().map(|m| m.news).collect();
+        assert!(matches!(news[..], [News::NewBuilding(_)]), "{news:?}");
+        close(&mut desk);
+        desk.wait(0.2);
+        assert!(!is_open(&desk, 0));
+        assert_eq!(missing(&desk), Some(1), "the forester");
     }
 }
 
