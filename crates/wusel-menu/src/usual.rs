@@ -561,6 +561,12 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         "land" | "choosing" => return crate::land::arrange(page, room, theme),
         _ => {}
     }
+    // (the line with the name is as high without a note: what comes below it does not move from one
+    // page to the next; on a small upright or square window every line counts, and a page without a
+    // way back, such as the first question, stands alone)
+    let blank = theme.same_frame && page.back.is_some() && !page.title.is_empty() && page.note.is_empty() && room.h >= 640.0 && room.w >= 1400.0;
+    let held = blank.then(|| Page { note: "\u{a0}".into(), ..page.clone() });
+    let page = held.as_ref().unwrap_or(page);
     let mut parts = Parts(page.parts.iter().collect());
     let wide = room.w >= 1250.0 && room.h >= 640.0;
     let quiet = !page.parts.iter().any(|p| ["list", "main", "people"].contains(&p.slot));
@@ -581,7 +587,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         "briefing" => journey::briefing(page, &mut parts, &within, theme),
         _ => None,
     };
-    let body = match &*page.kind {
+    let mut body = match &*page.kind {
         _ if roomy.is_some() => roomy.unwrap_or_default(),
         _ if quiet && &*page.kind != "free" => alone(page, &mut parts, room),
         // a table and all rules next to each other need more
@@ -594,6 +600,12 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         _ if is_held(room) => 10.0,
         _ => 16.0,
     };
+    // (what stands beside the name may fall below it: with the same distance as every other line)
+    if theme.same_frame
+        && let Some(n) = body.first_mut().filter(|n| matches!(n.kind, Kind::Row { turns: true }))
+    {
+        n.gap = Some(gap);
+    }
     let all = column(body).gap(gap).fill();
     let mut all = if theme.panels { all.plate(Plate::Panel) } else { all };
     if fills(page, room, theme) {
@@ -658,7 +670,10 @@ fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
 }
 
 /// So much of the width what there is to say about something has beside a long list.
-const SAID: f32 = 0.4;
+fn aside_part(room: &Room) -> f32 {
+    // (a square window is just wide enough for both)
+    if room.w < 1500.0 { 0.47 } else { 0.4 }
+}
 
 /// The things in the middle of a page.
 fn centre(p: &Part, page: &Page, room: &Room) -> Node {
@@ -670,7 +685,7 @@ fn centre(p: &Part, page: &Page, room: &Room) -> Node {
         }
         // (with very large letters every line counts: no heads)
         Body::Items(l) if room.h < 640.0 => lines(l, 0.0),
-        Body::Items(l) => lines(l, if page.part("story").is_some() && room.w >= 1250.0 { room.w * (1.0 - SAID) } else { room.w } - 40.0),
+        Body::Items(l) => lines(l, if page.part("story").is_some() && room.w >= 1250.0 { room.w * (1.0 - aside_part(room)) } else { room.w } - 40.0),
         Body::People(t) => scroll(page.id.at(3), skin::people(t).height(Len::Fit)),
         Body::Own(f) if page.is_broad() => {
             // without the name of the page above it, and the buttons below
@@ -1011,7 +1026,7 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
         };
         // (beside a list always the same, however much there is to read about the one or the other)
         let other = match (one, other) {
-            (Len::Fill(a), Len::Fill(b)) if page.is_steady() => Len::Part(if a > 2.0 { SAID } else { b / (a + b) - 0.008 }),
+            (Len::Fill(a), Len::Fill(b)) if page.is_steady() => Len::Part(if a > 2.0 { aside_part(room) } else { b / (a + b) - 0.008 }),
             _ => other,
         };
         let mut beside = column(beside).width(other).tall();
