@@ -73,10 +73,21 @@ impl Later {
 
     /// At start.
     pub fn delete(mut self) {
-        if !self.0.is_empty() {
-            self.0.retain(|f| std::fs::remove_file(f).is_err() && f.exists());
-            self.write();
+        if self.0.is_empty() {
+            return;
         }
+        // (Windows refuses for a moment after the program has ended, too. All files share the tries: one
+        // that still runs in another window holds the start up for half a second at most)
+        for n in 0..if cfg!(windows) { 10 } else { 1 } {
+            if n > 0 {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            self.0.retain(|f| std::fs::remove_file(f).is_err() && f.exists());
+            if self.0.is_empty() {
+                break;
+            }
+        }
+        self.write();
     }
 }
 

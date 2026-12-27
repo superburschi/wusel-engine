@@ -93,7 +93,13 @@ Check "it is not removed" ((Run $program "--uninstall --silent") -ne 0 -and (Tes
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; $null = $p.WaitForExit(10000)
 Check "an old file is there" (Test-Path "$folder\*.old")
 $p = Start-Process $program "--windowed" -PassThru -RedirectStandardError "$Pictures\running.txt"
-Check "it is gone at the next start" (Until { -not (Test-Path "$folder\*.old") })
+$gone = Until { -not (Test-Path "$folder\*.old") }
+Check "it is gone at the next start" $gone
+if (-not $gone) {
+  "        ended: $($p.HasExited); there: $((Get-ChildItem "$folder\*.old").Name -join ', '); to go: $(Get-Content -Raw "$data\updates\old-files.json" -ErrorAction SilentlyContinue)"
+  try { Remove-Item "$folder\*.old" -ErrorAction Stop; "        now it can be deleted" } catch { "        $_" }
+  Get-Content "$Pictures\running.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20 | ForEach-Object { "        $_" }
+}
 $null = Window $p; Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; $null = $p.WaitForExit(10000)
 
 "== remove, savegames stay"
