@@ -222,6 +222,17 @@ pub fn has_app(name: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Whether an app has a page for this action, one that the manifest names under `queries`.
+/// `app`: only this one; empty: any.
+pub fn takes_action(action: &str, app: &str) -> bool {
+    with_activity(|env, activity| {
+        let (action, app) = (env.new_string(action)?, env.new_string(app)?);
+        let sig = jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Z");
+        env.call_method(activity, jni::jni_str!("takesAction"), sig, &[JValue::Object(&action), JValue::Object(&app)])?.z()
+    })
+    .unwrap_or(false)
+}
+
 /// Who has installed this app; empty: nobody that is still here, or none that the manifest names under `queries`.
 pub fn installer() -> String {
     with_activity(|env, activity| {

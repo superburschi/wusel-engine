@@ -274,6 +274,13 @@ public class MainActivity extends NativeActivity {
         }
     }
 
+    /** Whether an app has a page for this action (one that the manifest names under queries); app: only this one, "": any. */
+    public boolean takesAction(String action, String app) {
+        Intent ask = new Intent(action);
+        if (!app.isEmpty()) ask.setPackage(app);
+        return !getPackageManager().queryIntentActivities(ask, 0).isEmpty();
+    }
+
     /** The app that has installed this one, if it is still here and the manifest names it under queries. */
     @SuppressWarnings("deprecation")
     public String installer() {

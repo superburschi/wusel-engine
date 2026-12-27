@@ -6,17 +6,19 @@
 //! is as with every game of Warpzone, as long as the option `online_service` is on ([`allowed`]).
 //!
 //! Started by Warpzone's launcher, or installed by it ([`by_launcher`]), there is nobody to ask:
-//! whoever has the launcher plays there already, and it brings the updates.
+//! whoever has the launcher plays there already. It brings the updates of what it has installed
+//! ([`kept_by_launcher`]).
 
 use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 /// The launcher sets it for whatever it starts.
+#[cfg(not(target_os = "android"))]
 const LAUNCHED: &str = "WARPZONE_LAUNCHED";
 /// It lies in the folder of every version the launcher has installed.
 const MANAGED: &str = ".warpzone-managed";
-/// The launcher's app.
+/// The launcher's app. One of another server has a name of its own ([`is_a_launcher`]).
 #[cfg(target_os = "android")]
 const LAUNCHER: &str = "gg.warpzone.launcher";
 
@@ -30,7 +32,32 @@ pub fn has_old_app() -> bool {
 /// The current intent is the launcher's. (Any app may write one: without the launcher it is not.)
 #[cfg(target_os = "android")]
 pub fn sent_by_launcher() -> bool {
-    wusel_engine::android::launched() && wusel_engine::android::has_app(LAUNCHER)
+    wusel_engine::android::launched() && is_a_launcher("")
+}
+
+/// Every launcher takes the action with which a game hands over to another one. `app` empty: is
+/// there one at all?
+#[cfg(target_os = "android")]
+fn is_a_launcher(app: &str) -> bool {
+    let known = if app.is_empty() { wusel_engine::android::has_app(LAUNCHER) } else { app == LAUNCHER };
+    known || wusel_engine::android::takes_action(warpzone_kit::warp::android::WARP_ACTION, app)
+}
+
+/// A launcher has installed this app, and so brings its updates. It passes over a copy that came
+/// from elsewhere, even if it starts it: that one looks for its updates itself.
+#[cfg(target_os = "android")]
+pub fn kept_by_launcher() -> bool {
+    static KEPT: OnceLock<bool> = OnceLock::new();
+    *KEPT.get_or_init(|| {
+        let by = wusel_engine::android::installer();
+        !by.is_empty() && is_a_launcher(&by)
+    })
+}
+
+/// The launcher brings the updates of this copy.
+#[cfg(not(target_os = "android"))]
+pub fn kept_by_launcher() -> bool {
+    by_launcher()
 }
 
 /// Warpzone's launcher has started this program or looks after it. That holds for the whole run.
@@ -38,7 +65,7 @@ pub fn by_launcher() -> bool {
     static BY: OnceLock<bool> = OnceLock::new();
     *BY.get_or_init(|| {
         #[cfg(target_os = "android")]
-        let by = wusel_engine::android::installer() == LAUNCHER || sent_by_launcher();
+        let by = kept_by_launcher() || sent_by_launcher();
         #[cfg(not(target_os = "android"))]
         let by = is_launched(std::env::var(LAUNCHED).ok().as_deref(), wusel_formats::home::program_folder().as_deref());
         by
