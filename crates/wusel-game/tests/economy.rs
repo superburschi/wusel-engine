@@ -570,8 +570,13 @@ const TOOLS: [&str; 7] = ["HAMMER", "SHOVEL", "AXE", "PICKAXE", "SAW", "SCYTHE",
 
 /// A match of one tribe with a tool smith, and coal and iron for eight tools.
 fn smithy(tribe: u8) -> Option<(Game, Id)> {
-    let map = MapFile::open(&install::find()?.join("Map/Campaign/roman01.map")).ok()?;
-    let mut g = Game::from_map_with_tribes(&map, rules(), &[tribe]).unwrap();
+    let map = match tribe {
+        0 => "roman01",
+        1 => "viking01",
+        2 => "maya01",
+        _ => "AO_trojan01",
+    };
+    let mut g = game(&format!("Map/Campaign/{map}.map"))?;
     assert_eq!(g.players[0].tribe, tribe);
     let smith = place(&mut g, 1, "TOOLSMITH");
     // (his own hammer, if there is no smith yet)
@@ -1128,7 +1133,9 @@ fn specialists_at_once_diggers_in_turn() {
     for _ in 0..4 {
         settler(&mut g, DIGGER);
     }
-    run(&mut g, 100);
+    // (those of the start still fetch their shovels)
+    run(&mut g, 2000);
+    assert_eq!(g.players[0].want_diggers, 0);
     let before = count(&g, DIGGER);
     cmd(&mut g, Command::WantSpecialists { player: 1, stype: DIGGER, delta: -4 });
     let mut ticks = Vec::new();
