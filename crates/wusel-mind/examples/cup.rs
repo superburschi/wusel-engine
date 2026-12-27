@@ -220,6 +220,9 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
     let mut told = 0;
     // (soldiers trained, by level and special ones: whoever is there every ten seconds is counted once)
     let mut seen: Vec<BTreeMap<u32, u16>> = vec![BTreeMap::new(); of.len()];
+    // (buildings that stood, and of each kind how many are gone again: nobody but themselves tears any down in peace)
+    let mut stood: BTreeMap<u32, (u8, u16)> = BTreeMap::new();
+    let mut gone: Vec<BTreeMap<u16, u32>> = vec![BTreeMap::new(); of.len()];
     // barracks: looks at them since the last table, and in how many of them one could train at once,
     // had no weapon, no gold for what is ordered, no room for a weapon that lies outside; who walks there
     let mut busy: Vec<[u32; 6]> = vec![[0; 6]; of.len()];
@@ -240,6 +243,14 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                 seen[usize::from(e.owner) - 1].insert(e.uid, s.stype);
             }
         }
+        let now_there: BTreeMap<u32, (u8, u16)> = g.entities.iter().filter(|e| e.alive && (1..=of.len()).contains(&usize::from(e.owner))).filter_map(|e| match &e.kind {
+            Kind::Building(x) if x.site.is_none() => Some((e.uid, (e.owner, x.btype))),
+            _ => None,
+        }).collect();
+        for (owner, btype) in stood.iter().filter(|x| !now_there.contains_key(x.0)).map(|x| x.1) {
+            *gone[usize::from(*owner) - 1].entry(*btype).or_default() += 1;
+        }
+        stood = now_there;
         for e in g.entities.iter().filter(|e| e.alive && (1..=of.len()).contains(&usize::from(e.owner))) {
             let Kind::Building(x) = &e.kind else { continue };
             if x.site.is_some() || x.btype != 24 {
@@ -267,6 +278,8 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                 }
             }
             for (p, side) in everybody() {
+                let down: Vec<String> = gone[usize::from(p) - 1].iter().map(|(t, n)| format!("{t}:{n}")).collect();
+                println!("  {now} min {} {} torn down {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], down.join(" "));
                 let c = &g.ai.players[usize::from(p) - 1].census;
                 let mut houses: BTreeMap<u16, u32> = BTreeMap::new();
                 c.buildings.iter().filter(|b| b.built).for_each(|b| *houses.entry(b.btype).or_default() += 1);

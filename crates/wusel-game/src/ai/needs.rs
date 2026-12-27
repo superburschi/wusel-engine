@@ -46,7 +46,21 @@ const KEEPS: usize = 25;
 const FEW: u32 = 25;
 /// Digs in a hundred that bring something at a usual place, as long as nobody has dug.
 const USUALLY_FOUND: i32 = 55;
-/// With fewer than this it is not worth the food.
+/// Digs in a hundred that bring something with a whole vein around the mine: 48 cells of coal, 18 of
+/// gold, 24 of the others among the 64 it reaches.
+fn whole_vein(btype: u16) -> i32 {
+    match btype {
+        b::COALMINE => 75,
+        b::GOLDMINE => 28,
+        _ => 37,
+    }
+}
+/// What a mine finds with so much in the cells it reaches, in hundredths of what it would with a whole
+/// vein. (Four in a cell are found for sure, fewer not every time.)
+fn of_a_vein(btype: u16, ore: impl Iterator<Item = i32>) -> i32 {
+    ore.map(|n| n.min(4)).sum::<i32>() * 100 * 100 / (4 * DUG as i32 * whole_vein(btype))
+}
+/// With fewer than so many hundredths of that it is not worth the food.
 const FINDS_LITTLE: i32 = 25;
 /// Cells around a mine where its people dig, and how far away the last of them is.
 const DUG: usize = 64;
@@ -377,16 +391,28 @@ impl EcoAi {
         g.entities.building(id).filter(|m| m.history_len >= 15).map(|_| g.mine_productivity(id) as i32)
     }
 
-    /// Hardly anything is found in any of its mines of a kind.
-    fn finds_little(g: &Game, pa: &PlayerAi, btype: u16) -> bool {
-        pa.digs_like_people(g) && Self::mines(pa, btype).next().is_some() && Self::mines(pa, btype).all(|id| Self::finds(g, id).is_some_and(|n| n < FINDS_LITTLE))
+    /// What the people of a mine can still find, in hundredths of what they would with a whole vein
+    /// around it. (What the last digs brought is no measure: of fifteen in the best gold mine there
+    /// is, three or fewer find something every third time.)
+    fn left_in(g: &Game, btype: u16, id: Id) -> i32 {
+        let (Some(at), Some((kind, _))) = (g.entities.get(id).map(|e| e.pos), mine_kind(btype)) else { return 0 };
+        let cells = Spiral::get().entries.iter().take(DUG).map(|e| at.offset(e.dx.into(), e.dy.into())).filter(|c| g.world.inside(*c));
+        let ore = cells.map(|c| g.world.resource[g.world.idx(c)]).filter(|r| r >> 4 == kind).map(|r| i32::from(r & 15));
+        // (with the option every dig finds what there is)
+        if g.tweaks.agreed.mines & 1 != 0 { if ore.sum::<i32>() > 0 { 100 } else { 0 } } else { of_a_vein(btype, ore) }
     }
 
-    /// A mine where hardly anything is found eats as much as a good one: it goes when there is a
+    /// Hardly anything is left around any of its mines of a kind.
+    fn finds_little(g: &Game, pa: &PlayerAi, btype: u16) -> bool {
+        pa.digs_like_people(g) && Self::mines(pa, btype).next().is_some() && Self::mines(pa, btype).all(|id| Self::left_in(g, btype, id) < FINDS_LITTLE)
+    }
+
+    /// A mine where hardly anything is left eats as much as a good one: it goes when there is a
     /// better one, or when there is nothing left at all.
     pub(super) fn gives_up(g: &Game, pa: &PlayerAi, btype: u16, mine: Id) -> bool {
-        let better = |id: Id| id != mine && g.entities.building(id).is_some_and(|m| m.site.is_none()) && Self::finds(g, id).is_none_or(|n| n >= 2 * FINDS_LITTLE);
-        pa.digs_like_people(g) && Self::finds(g, mine).is_some_and(|n| n == 0 || n < FINDS_LITTLE && Self::mines(pa, btype).any(better))
+        let better = |id: Id| id != mine && g.entities.building(id).is_some_and(|m| m.site.is_none()) && Self::left_in(g, btype, id) >= 2 * FINDS_LITTLE;
+        let left = Self::left_in(g, btype, mine);
+        pa.digs_like_people(g) && (left == 0 || left < FINDS_LITTLE && Self::mines(pa, btype).any(better))
     }
 
     /// What a mine at a place would dig up, and for how long: where the miners look
@@ -507,6 +533,17 @@ mod tests {
         assert_eq!([0, 11, 12, 100].map(|n| more(&one, n)), [0, 1, 2, 4]);
         assert_eq!([6, 12, 100].map(|n| more(&two, n)), [0, 1, 3], "one is being built");
         assert_eq!([9, 10, 35].map(|n| EcoAi::food_for(&town(&[(b::COALMINE, true)], n), b::COALMINE, 4)), [2, 3, 4], "three kinds of food");
+    }
+
+    /// The best gold mine finds something with every fourth dig only, and is a good one all the same.
+    #[test]
+    fn a_whole_vein_is_a_good_mine_whatever_lies_in_it() {
+        for (mine, cells) in [(b::COALMINE, 48), (b::GOLDMINE, 18), (b::IRONMINE, 24), (b::SULFURMINE, 24), (b::STONEMINE, 24)] {
+            let of = |cells: usize, each: i32| of_a_vein(mine, std::iter::repeat_n(each, cells));
+            assert!((99..=101).contains(&of(cells, 15)) && of(cells, 4) == of(cells, 15), "{mine}: {}", of(cells, 15));
+            assert!(of(cells / 2, 15) >= 2 * FINDS_LITTLE - 1, "{mine}: with half a vein it stays");
+            assert!(of(cells / 5, 15) < FINDS_LITTLE && of(cells, 0) == 0);
+        }
     }
 
     #[test]
