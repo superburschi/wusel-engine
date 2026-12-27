@@ -907,5 +907,6 @@
  "Settlers IV: the lessons say what they teach, such as \"Tutorial 8 · Soldiers\", in the list, in the match and for savegames": "The Settlers IV：课程名称说明所教内容，例如“教程 8 · 士兵”，在列表、对局和存档中都能看到",
  "\"Open the simulation ...\" is what the panel for trying things is called in the menu of every match now; it is the last entry there and says what it is for, and Escape closes the panel before it asks whether to leave": "每场对局菜单中的试验面板现在叫“打开模拟…”；它排在最后并说明用途，按 Escape 会先关闭面板，然后才询问是否离开",
  "What the menu offers free of charge is no longer written in red": "菜单中免费提供的内容不再以红色显示",
- "What a map says of itself comes first in the help during the match (F1), one line of the messages says it at the start (option \"Words of the map at the start\"), and savegames keep it; the list of maps begins with the one played last, or with a small one for two players that is won as usual": "地图自己的说明在对局中位于帮助（F1）的最前面，开局时消息中会显示一行（选项“开局时显示地图的说明”），存档也会保留；地图列表默认选中上次玩过的地图，否则选中一张按常规方式取胜的双人小地图"
+ "What a map says of itself comes first in the help during the match (F1), one line of the messages says it at the start (option \"Words of the map at the start\"), and savegames keep it; the list of maps begins with the one played last, or with a small one for two players that is won as usual": "地图自己的说明在对局中位于帮助（F1）的最前面，开局时消息中会显示一行（选项“开局时显示地图的说明”），存档也会保留；地图列表默认选中上次玩过的地图，否则选中一张按常规方式取胜的双人小地图",
+ "Settlers IV: the names below the lessons are there in Polish, Spanish and Russian, too": "《工人物语4》：波兰语、西班牙语和俄语中，课程下方现在也显示名称"
 }
