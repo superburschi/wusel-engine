@@ -325,7 +325,9 @@ fn another_goal_can_be_seen() {
     let rule = world.options.iter().find(|o| o.rule && o.lobby).cloned().unwrap();
     let goals = [Named::is("usual", "As usual"), Named::is("collectors", "Most goods")].to_vec();
     world.options.push(Opt { key: "goal".into(), games: vec![GameId::S4], kind: OptKind::Choice(goals), presets: Some([0; 3]), value: 0, ..rule });
-    world.setup = Some(sample::setup(world.maps.iter().find(|m| m.game == GameId::S4 && !m.single_player).unwrap()));
+    let mut s = sample::setup(world.maps.iter().find(|m| m.game == GameId::S4 && !m.single_player).unwrap());
+    s.apply(0, Wish::Join { local: 0, name: "Anna".into(), device: Default::default() });
+    world.setup = Some(s);
     let mut d = desk(world);
     d.show("free");
     d.wait(0.5);
@@ -6146,6 +6148,7 @@ fn a_mode_with_words_and_a_seat() {
         assert_eq!(value(&d, "gold"), OfMode::Number(there), "{typed}");
     }
     d.click("done");
+    d.show("free");
 
     let seat = |d: &Desk| (1..=setup(d).places.len() as u8).find(|n| setup(d).seat_of(*n) == Some("bandits")).unwrap();
     let mine = |d: &Desk| setup(d).person(0, 0).unwrap().place;

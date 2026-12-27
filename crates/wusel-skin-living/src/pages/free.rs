@@ -65,9 +65,13 @@ pub fn free(page: &Page, room: &Room) -> Option<Node> {
                     side.push(n.wide());
                 }
             }
-            // (this part of the page is narrow: every line is a button with its name above what is chosen)
-            (Body::Options(_), _) => side.push(scroll(key, column(wusel_ui::skin::tiles(&[p], beside - 80.0)).gap(10.0))),
-            (Body::Pick(_), "level" | "open") if !talk => side.extend(wusel_ui::skin::tiles(&[p], beside - 80.0)),
+            // (this part of the page is narrow: every line is a button with its name above what is chosen, one
+            // below the other, for there is room enough)
+            (Body::Options(_), _) => {
+                let all: Vec<&Part> = ["level", "open"].iter().filter_map(|s| page.parts.iter().find(|p| p.slot == *s)).chain([p]).collect();
+                side.push(scroll(key, column(wusel_ui::skin::tiles(&all, 0.0)).gap(10.0)));
+            }
+            (Body::Pick(_), "level" | "open") if !talk && page.part("rules").is_some() => {}
             (Body::Pick(k), _) => {
                 // under its name: this part of the page is narrow
                 side.push(column(vec![note(&k.name), wusel_ui::skin::pick(&Pick { name: "".into(), ..k.clone() }).wide()]).gap(0.0));

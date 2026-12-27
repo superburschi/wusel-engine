@@ -780,10 +780,12 @@ impl Menu {
     /// The map that was asked for is there: a setup made with
     /// `Setup::for_map` (or `set_campaign`). People, computers and rules stay.
     pub fn map_opened(&mut self, ui: &mut Ui, map: Result<Setup, String>) {
+        let is_there = map.is_ok();
         self.take_opened(ui, map);
         if self.at.free.starts_soon && !self.is_reading() {
             self.stay_here(ui);
-            if self.at.free.failed.is_none() {
+            // (not the match on the map before it)
+            if is_there && self.at.free.failed.is_none() {
                 self.begin(ui);
             }
         }
@@ -1204,7 +1206,9 @@ impl Menu {
             return super::named(item, name);
         }
         let Some(s) = &self.world.setup else {
-            return Item { note: f.failed.clone().unwrap_or_default().into(), ..super::named(item, &self.t("map-none")) };
+            // (while the maps are still being looked for, nothing is missing yet)
+            let name = self.t(if f.failed.is_none() && self.world.host() { "maps" } else { "map-none" });
+            return Item { note: f.failed.clone().unwrap_or_default().into(), ..super::named(item, &name) };
         };
         // guests see a picture if they have the same map; (the sketch of a random map has numbers
         // on it, which the card would cut off: its file is there now)
@@ -1524,7 +1528,8 @@ impl Menu {
             Some(format!("{title}: {name}{time}"))
         };
         if let Some(wl) = &s.wl {
-            if Some(&wl.goal) == wl.goals().first() {
+            // (to defeat everybody is what all expect)
+            if Some(&wl.goal) == wl.goals().first() || wl.goal_name() == "defeat_all" {
                 return None;
             }
             return with_time(self.t("wl-goal"), self.wl_goal(wl.goal_name()), wl.timed().then(|| self.time_said(wl.minutes)));
@@ -1608,8 +1613,8 @@ impl Menu {
         let cheats = if w.together() && self.with_cheats() { self.t("with-cheats") } else { String::new() };
         let marked = w.setup.as_ref().is_some_and(|s| !s.campaign && s.computer_places().iter().any(|n| s.at(*n).next().is_none() && s.place(*n).and_then(|p| p.computer.as_ref()).is_some_and(self::cheats)));
         let marked = if marked { self.star_means() } else { String::new() };
-        // (what is in the way is said alone: until it is gone, nothing else matters)
-        let note = state.unwrap_or_else(|| if hint.is_empty() { Menu::line(&[&rules, &cheats, &marked]) } else { hint });
+        // (what is in the way comes first, and until it is gone nobody has to know how it was last time)
+        let note = state.unwrap_or_else(|| Menu::line(&[if hint.is_empty() { &rules } else { &hint }, &cheats, &marked]));
         if !note.is_empty() {
             p = p.note(&note);
         }

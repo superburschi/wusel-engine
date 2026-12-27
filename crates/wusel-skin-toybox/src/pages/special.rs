@@ -580,7 +580,8 @@ impl Build<'_> {
             _ if beside >= BESIDE => foot_h.max(140.0),
             _ => foot_h + 140.0,
         };
-        let noted = if self.page.note.is_empty() || low { 0.0 } else { 34.0 };
+        // (what is in the way of a match may take two lines beside what stands at the right)
+        let noted = if self.page.note.is_empty() || low { 0.0 } else { 34.0 * self.lines_of(&self.page.note, 27.0, self.w * 0.42).min(3) as f32 };
         let body_h = self.h - 2.0 * my - 120.0 - noted - below;
         let side = if map.is_none() { (self.w * 0.3).min(560.0) } else { (self.w * 0.32).clamp(420.0, 620.0) };
         let mut spare = body_h;
@@ -619,7 +620,7 @@ impl Build<'_> {
                 Body::Search { .. } if !low => talk.extend(search(&p.body).map(|n| Node { key: None, ..n })),
                 Body::Options(o) if spare > 330.0 => {
                     spare -= 300.0;
-                    rules = Some(left.len());
+                    rules = Some((left.len(), o));
                     left.push(self.whole_entries(p.slot, o).tall());
                 }
                 Body::Options(_) if spare > high + 40.0 => {
@@ -677,7 +678,12 @@ impl Build<'_> {
         }
         inside.pad = Sides { right: 8.0, bottom: 10.0, ..Sides::default() };
         let taken = table.rows.len().div_ceil(cols) as f32 * (self.seat_h(size) + 4.0) + 14.0;
-        let below = rules.filter(|_| afar.is_empty() && body_h - taken > 330.0).map(|n| left.remove(n));
+        let below = rules.filter(|_| afar.is_empty() && body_h - taken > 330.0).map(|(n, o)| {
+            left.remove(n);
+            // (there all arrows have room to stand below each other)
+            let all = scroll(id("rules").at(77), column(skin::even_entries(o, room - 60.0)).gap(4.0).pad(0.0, 2.0));
+            tray(vec![all]).tall()
+        });
         let seats = scroll(table.id, inside).width(Len::Fill(1.0));
         let mut body = vec![match below {
             Some(rules) => column(vec![seats.height(Len::Units(taken)), rules]).gap(8.0).width(Len::Fill(1.0)).tall(),

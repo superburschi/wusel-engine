@@ -591,7 +591,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         _ if roomy.is_some() => roomy.unwrap_or_default(),
         _ if quiet && &*page.kind != "free" => alone(page, &mut parts, room),
         // a table and all rules next to each other need more
-        "free" if wide && room.w >= 1450.0 => lobby(page, &mut parts, room),
+        "free" if wide && room.w >= 1450.0 => lobby(page, &mut parts, room, within.w),
         _ if wide && &*page.kind != "free" => broad(page, &mut parts, room, apart),
         _ => narrow(page, &mut parts, room, apart),
     };
@@ -1055,21 +1055,15 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
     out
 }
 
-/// All choices as wide as this, so that their arrows stand below each other whatever is chosen: a long
-/// name takes two lines there, instead of pushing the column off the page.
-fn choices_of(mut n: Node, w: f32) -> Node {
-    if matches!(n.kind, Kind::Choice { .. }) {
-        (n.least_w, n.most_w) = (w, w);
-    }
-    n.kids = n.kids.into_iter().map(|k| choices_of(k, w)).collect();
-    n
-}
-
 /// How wide the list of the players is, compared with what stands beside it.
-const LIST: f32 = 1.35;
+const LIST: f32 = 1.2;
 
-/// Free play: the places of a match, and next to them the map and the button.
-fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
+/// What a bar for scrolling takes: where one appears, no name goes below its line for it.
+const BAR: f32 = 24.0;
+
+/// Free play: the places of a match, and next to them the map and the button. `inner`: how wide all of it
+/// is, without the frame of the page.
+fn lobby(page: &Page, parts: &mut Parts, room: &Room, inner: f32) -> Vec<Node> {
     let low = room.h < 820.0;
     let mut out = Vec::new();
     let mut left = Vec::new();
@@ -1103,25 +1097,32 @@ fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
     let mut act = parts.take("act");
     let help = parts.take("help");
     let map = parts.take("map");
-    if let (Some(p), true) = (&map, low) {
-        right.push(aside(p, room, low));
+    // (everything about the match is in view at once: where there is little height, or more to say because
+    // others may come, the map has no large picture)
+    let tight = room.h < 1000.0;
+    let small = tight || parts.0.iter().any(|p| p.slot == "open");
+    if let (Some(p), true) = (&map, small) {
+        right.push(aside(p, room, true));
     }
     // of the right column
-    let width = (room.w - 28.0) / (LIST + 1.0);
+    let width = (inner - 28.0) / (LIST + 1.0);
     let mut under = Vec::new();
-    if let (Some(p), false) = (&map, low) {
+    if let (Some(p), false) = (&map, small) {
         under.push(aside(p, room, low));
     }
     // (two beside each other where the lines would not all fit)
-    if low {
+    if tight {
         let about: Vec<&Part> = ["level", "open", "rules"].iter().filter_map(|slot| parts.take(slot)).collect();
-        under.extend(skin::tiles(&about, width));
+        under.extend(skin::tiles(&about, width - BAR));
     }
     for slot in ["level", "open", "rules", "more"] {
         // (how strong the computer players are is a line like the others)
         let line = |p: &Part| if let (Body::Pick(k), "level") = (&p.body, slot) { pick_line(k) } else { aside(p, room, true) };
         let n = parts.take(slot).map(line);
-        under.extend(if slot == "more" { n } else { n.map(|n| choices_of(n, (width - 36.0) * 0.62)) });
+        // (whatever is chosen, all arrows stand below each other; the wide letters of an original game may need
+        // a little more)
+        let w = (width - BAR - 36.0) * 0.64;
+        under.extend(n.map(|n| if slot == "more" { with_room(n) } else { skin::with_choices(n, w, w * 1.08) }));
     }
     under.extend(parts.0.drain(..).map(|p| aside(p, room, low)));
     right.push(scroll(page.id.at(2), column(under).gap(12.0)));

@@ -705,6 +705,34 @@ pub fn noted(mut n: Node, e: &Entry) -> Node {
     n
 }
 
+/// The lines about a match in a place so many units wide: whatever is chosen, all arrows stand below each other.
+/// (Elsewhere a long list is not made wider by its longest word.)
+pub fn even_entries(all: &[Entry], w: f32) -> Vec<Node> {
+    let long = |e: &Entry| match &e.value {
+        Value::Choice { names, .. } => names.iter().map(|n| n.trim_end().chars().count()).max().unwrap_or(0),
+        _ => 0,
+    };
+    // (about: a letter takes 13 units, and there are two arrows and a sign)
+    let needs = |letters: usize| letters as f32 * 13.0 + 150.0;
+    let wide = needs(all.iter().map(long).max().unwrap_or(0)).clamp(400.0, (w * 0.6).max(400.0));
+    let even = |e: &Entry| {
+        let n = entry(e);
+        // (a long name that is chosen gets what it needs, rather than being cut)
+        let fits = e.value.chosen().is_some_and(|c| needs(c.trim_end().chars().count()) <= wide);
+        if let (Value::Choice { .. }, true) = (&e.value, fits) { with_choices(n, wide, wide) } else { n }
+    };
+    all.iter().map(even).collect()
+}
+
+/// All choices in there at least and at most as wide as this, so that their arrows stand below each other.
+pub fn with_choices(mut n: Node, least: f32, most: f32) -> Node {
+    if matches!(n.kind, Kind::Choice { .. }) {
+        (n.least_w, n.most_w) = (least, most);
+    }
+    n.kids = n.kids.into_iter().map(|k| with_choices(k, least, most)).collect();
+    n
+}
+
 /// A line without that, for looks that add something to it.
 pub fn entry_alone(e: &Entry) -> Node {
     if let Value::Head = e.value {
@@ -737,7 +765,8 @@ pub fn entry_alone(e: &Entry) -> Node {
 }
 
 /// What a match is about where there is little room: each line a button that says what is chosen, below its name
-/// in small letters, and opens the list. Two stand beside each other if their words have room in half of `width`.
+/// in small letters, and opens the list. Two stand beside each other if their words have room in half of `width`
+/// (0: never).
 /// What cannot be chosen from a list stays a line.
 pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
     struct Tile<'a>(Id, &'a str, &'a str, &'a str, bool);
@@ -762,14 +791,15 @@ pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
             _ => {}
         }
     }
-    // (about: a letter takes 13 units, those of the name 11)
-    let words = |t: &Tile| (t.2.chars().count() as f32 * 13.0).max(t.1.chars().count() as f32 * if t.2.is_empty() { 13.0 } else { 11.0 });
+    // (about: a letter takes 12 units, those of the name 11)
+    let words = |t: &Tile| (t.2.chars().count() as f32 * 12.0).max(t.1.chars().count() as f32 * if t.2.is_empty() { 12.0 } else { 11.0 });
     let fits = |t: &Tile| words(t) + 44.0 <= (width - 12.0) / 2.0;
     let mut out = Vec::new();
-    let mut small = small.iter().peekable();
-    while let Some(first) = small.next() {
-        let second = small.next_if(|t| fits(first) && fits(t));
-        out.push(row([first].into_iter().chain(second).map(node).collect()).gap(12.0));
+    while !small.is_empty() {
+        let first = small.remove(0);
+        // (a long one between two short ones comes after them: a half that stays empty costs a line)
+        let second = small.iter().position(|t| fits(&first) && fits(t)).map(|n| small.remove(n));
+        out.push(row([first].iter().chain(&second).map(node).collect()).gap(12.0));
     }
     out.extend(lines);
     out
