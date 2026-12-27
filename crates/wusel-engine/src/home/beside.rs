@@ -240,6 +240,7 @@ pub(super) fn copy_all(from: &Path, program: &Path, done: &(AtomicU64, AtomicU64
             }
             done.0.fetch_add(size(f), Ordering::Relaxed);
         }
+        platform::get().copy_along(&new)?;
         std::fs::rename(&new, &to)
     };
     work().inspect_err(|_| _ = std::fs::remove_dir_all(&new))

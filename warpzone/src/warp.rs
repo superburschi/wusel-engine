@@ -42,7 +42,7 @@ fn from_args_with_default(args: &[String]) -> WarpLaunch {
         );
     }
     let setting = || {
-        std::fs::read_to_string(warpzone_kit::settings::path())
+        crate::contact::by_launcher() && std::fs::read_to_string(warpzone_kit::settings::path())
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .is_some_and(|v| v["warp_by_default"].as_bool() == Some(true))
@@ -335,7 +335,7 @@ fn enabled() -> bool {
 
 /// Warp state is kept (not in vanilla mode: the original has no warp).
 fn recording() -> bool {
-    enabled() && !vanilla()
+    enabled() && !vanilla() && crate::contact::opened()
 }
 
 /// A single-player game started with these settings.

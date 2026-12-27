@@ -92,6 +92,9 @@ pub enum Out {
     /// A new account with this name, or the code of one on another machine.
     NewAccount(String),
     LinkAccount(String),
+    /// They want to play over the internet, under this name (empty: the one the service knows): open
+    /// it, and say in `World::online` how it is then.
+    GoOnline(String),
     // ---- savegames and replays ----
     Load(String),
     /// Host a saved network game: its players get their places back.
@@ -317,6 +320,9 @@ pub enum Out {
     /// Somebody was asked about the place where everything was before (`Keeping::old`); `true`: it
     /// may go.
     OldPlace(bool),
+    /// Somebody was told that there is only one program now (`World::one`); `true`: the second one,
+    /// which is installed, may go.
+    One(bool),
     /// The answer to whether there shall be an icon on the desktop (`Keeping::asks_desktop`).
     DesktopIcon(bool),
 }

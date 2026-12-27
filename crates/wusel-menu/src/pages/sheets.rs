@@ -757,6 +757,7 @@ impl Menu {
             Then::Account if typed.is_empty() => {}
             Then::Account if answer == 1 => self.out(Out::NewAccount(typed)),
             Then::Account => self.out(Out::LinkAccount(typed)),
+            Then::GoOnline(then) => self.go_online(ui, typed, then),
         }
     }
 }

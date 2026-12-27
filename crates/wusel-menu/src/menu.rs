@@ -238,6 +238,8 @@ pub(crate) enum Then {
     /// The last answer: they do want to cheat in the match below.
     Cheats,
     Account,
+    /// Over the internet, too, and then these. What is typed is the name there.
+    GoOnline(Vec<Out>),
     /// What the page `sources` says about this game (`s2`) or source.
     Source(String),
     /// Campaign and mission: open all of them (answer 1), or this one.
@@ -393,6 +395,9 @@ impl Menu {
         ui.open(self.build(kind));
         if first {
             ui.forget_below();
+        }
+        if kind == "online" {
+            self.came_online(ui);
         }
     }
 

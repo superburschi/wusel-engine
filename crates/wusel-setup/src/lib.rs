@@ -242,9 +242,36 @@ fn ours() -> impl Iterator<Item = &'static str> {
 /// `data` ([`home::usual`]). Without, what can be made again goes from there, and no more.
 /// True if this very program was the one: its file goes when it ends ([`leave`]).
 pub fn remove(there: &Installed, data: &Path, all: bool) -> Result<bool, Trouble> {
-    if is_running(there, data) {
+    if is_running(there, data, 0) {
         return Err(Trouble::Running);
     }
+    let own = take_program(there)?;
+    for copies in [there.folder.join("games"), home::usual_copies()] {
+        _ = carry::clear(&copies);
+        for (copy, _) in carry::all(&copies).iter().filter(|_| all) {
+            _ = carry::remove(&copies, copy);
+        }
+    }
+    // (only if it is empty: what else is there is the player's)
+    _ = std::fs::remove_dir(&there.folder);
+    if all { remove_all(data)? } else { tidy(data) }
+    Ok(own)
+}
+
+/// Takes the installed program away while another one goes on with the same `data`, the one that
+/// asks for it: nothing of that is touched. `turn`: which of the running ones that is
+/// ([`home::instance`]).
+pub fn remove_second(there: &Installed, data: &Path, turn: usize) -> Result<(), Trouble> {
+    if is_running(there, data, turn) || std::env::current_exe().is_ok_and(|e| same(&e, &there.program())) {
+        return Err(Trouble::Running);
+    }
+    take_program(there)?;
+    _ = std::fs::remove_dir(&there.folder);
+    Ok(())
+}
+
+/// The program's files and entries, and nothing else. True if it is this very program.
+fn take_program(there: &Installed) -> Result<bool, Trouble> {
     home::can_write(&there.folder).map_err(|e| Trouble::Closed(there.folder.clone(), e))?;
     for entry in &there.entries {
         _ = delete(entry);
@@ -261,15 +288,6 @@ pub fn remove(there: &Installed, data: &Path, all: bool) -> Result<bool, Trouble
         }
     }
     aside::sweep(&there.folder);
-    for copies in [there.folder.join("games"), home::usual_copies()] {
-        _ = carry::clear(&copies);
-        for (copy, _) in carry::all(&copies).iter().filter(|_| all) {
-            _ = carry::remove(&copies, copy);
-        }
-    }
-    // (only if it is empty: what else is there is the player's)
-    _ = std::fs::remove_dir(&there.folder);
-    if all { remove_all(data)? } else { tidy(data) }
     Ok(own)
 }
 
@@ -289,7 +307,8 @@ pub fn size(folder: &Path) -> u64 {
     ours().filter_map(|name| std::fs::metadata(folder.join(name)).ok()).map(|m| m.len()).sum()
 }
 
-fn is_running(there: &Installed, data: &Path) -> bool {
+/// `but`: the one that asks, among those that run with this `data` (0: it is none of them).
+fn is_running(there: &Installed, data: &Path, but: usize) -> bool {
     let taken = |n: usize| {
         let place = data.join("running").join(n.to_string());
         place.is_file() && matches!(home::lock(&place), Lock::Taken)
@@ -297,7 +316,7 @@ fn is_running(there: &Installed, data: &Path) -> bool {
     // (with a folder for its data that we do not know)
     let own = std::env::current_exe().is_ok_and(|e| same(&e, &there.program()));
     let busy = || cfg!(windows) && !own && there.program().is_file() && File::options().append(true).open(there.program()).is_err();
-    (1..=9).any(taken) || busy()
+    (1..=9).any(|n| n != but && taken(n)) || busy()
 }
 
 /// Everything of the player's. Only from the folder that has our name, and no game that somebody

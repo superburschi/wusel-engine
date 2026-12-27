@@ -769,6 +769,13 @@
  "Settlers IV: computer players build no waterworks without water and no fisher's, hunter's or stonecutter's hut with nothing to do. When nothing is left there, the people work elsewhere or the hut goes.": "工人物语4：电脑玩家不会在没有水的地方建水厂，也不会建无事可做的渔夫、猎人或石匠小屋。当那里什么都不剩时，工人会去别处工作，或者小屋会被拆除。",
  "Settlers IV: computer players build another mine as soon as their smelters and smiths wait for coal or ore. Stonecutters come before stone mines.": "工人物语4：一旦冶炼厂和铁匠铺缺煤或缺矿石，电脑玩家就会再建一座矿井。石匠优先于石矿。",
  "Settlers IV: computer players of all levels begin their first barracks together with their first weaponsmith, and both get boards and stones first. Their mill and bakery come sooner, too.": "工人物语4：各级电脑玩家会在建造第一座武器铺的同时开始建造第一座兵营，两者优先获得木板和石料。磨坊和面包房也会更早建成。",
+ "There is one Wusel Engine now instead of two versions: every download plays over the internet, through Warpzone and without a launcher. Savegames, campaign progress, options and accounts are there again, whichever of the two you had, or both.": "现在只有一个 Wusel Engine，不再分两个版本：每个下载包都能通过 Warpzone 联机，无需启动器。无论你以前用的是哪个版本，或两个都用，存档、战役进度、选项和账号都还在。",
+ "Nothing is sent to Warpzone before you have said yes on the page \"Join others\", and the option \"Online play through Warpzone\" switches it off again. The local network and addresses always work without it.": "在“联机游戏”页面同意之前，不会向 Warpzone 发送任何内容；选项“通过 Warpzone 联机”可以再次关闭它。局域网和地址直连始终无需它。",
+ "Matches in your network and on the internet are in one list, and each says where it is.": "局域网和互联网上的对局现在在同一个列表里，每一局都标明在哪里。",
+ "Android: the app from Warpzone's launcher finds matches in the local network, too.": "Android：通过 Warpzone 启动器安装的应用也能找到局域网内的对局。",
+ "In the main menu, whoever had one of the two earlier builds is told once that there is only one Wusel Engine now and that everything of theirs is there. A second copy on the computer can be removed right there": "用过以前两个版本之一的玩家会在主菜单里看到一次提示：现在只有一个 Wusel Engine，自己的东西都在。电脑上的第二份可以当场删掉",
+ "“Clean up” can now remove an installed copy that uses the same savegames as the one that is running": "“清理”现在也能删掉与正在运行的程序共用存档的已安装副本",
+ "If you have a file whose name begins with “wusel-engine-wz-” and start it without Warpzone's launcher, load the normal download for your system once: the old one does not update itself. The new one finds your savegames, settings, replays and achievements by itself.": "如果你的文件名以“wusel-engine-wz-”开头，并且不通过 Warpzone 的启动器运行，请下载一次适合你系统的普通版本：旧版不会自动更新。新版会自己找到你的存档、设置、录像和成就。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

@@ -227,6 +227,15 @@ pub fn package() -> String {
     .clone()
 }
 
+/// Whether another app is installed, one that the manifest names under `queries`.
+pub fn has_app(name: &str) -> bool {
+    with_activity(|env, activity| {
+        let name = env.new_string(name)?;
+        env.call_method(activity, jni::jni_str!("hasApp"), jni::jni_sig!("(Ljava/lang/String;)Z"), &[JValue::Object(&name)])?.z()
+    })
+    .unwrap_or(false)
+}
+
 /// Run `f` with the activity (JNI).
 pub fn with_activity<T>(
     f: impl for<'j> FnOnce(&mut Env<'j>, &JObject<'j>) -> jni::errors::Result<T>,

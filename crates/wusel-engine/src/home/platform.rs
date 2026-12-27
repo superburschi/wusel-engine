@@ -87,9 +87,16 @@ impl Home {
         let Some(done) = self.signing.as_ref().and_then(|r| r.try_recv().ok()) else { return };
         self.signing = None;
         self.loaded();
-        // everything that is the player's is another one's now
+        self.other_player();
+        if let Err(why) = done {
+            self.error(&why);
+        }
+    }
+
+    /// Everything that is the player's is another one's now.
+    pub(super) fn other_player(&mut self) {
         let w = &mut self.menu.world;
-        (w.options, w.numbers, w.progress) = (gather::options(), gather::numbers(w.language), super::progress());
+        (w.options, w.progress) = (gather::options(), super::progress());
         gather::presets(w);
         w.campaign_preset = settings::get().campaign_preset.min(2).into();
         w.online.account = gather::account();
@@ -97,12 +104,8 @@ impl Home {
             p.name = crate::platform::own_name();
         }
         self.remote_saves.clear();
-        w.replays = gather::replays();
-        self.saves_changed();
+        // (this reads the games with their numbers and the savegames, too)
         self.speak();
-        if let Err(why) = done {
-            self.error(&why);
-        }
     }
 
     // ---- savegames ----

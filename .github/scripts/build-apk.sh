@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Build the Android APK (arm64, NativeActivity) from android/, or with
-# `warpzone` the Warpzone build (gg.warpzone.wusel_engine) from warpzone/android/.
-#   build-apk.sh <version> <versionCode> <out.apk> [warpzone]
+# Build the Android APK (arm64, NativeActivity) from android/: the app that people install themselves,
+# or with `warpzone` the one that Warpzone's launcher installs (android-app.sh). Both have the same
+# program. `alone` leaves Warpzone out of it, for whoever puts something else in its place.
+#   build-apk.sh <version> <versionCode> <out.apk> [warpzone | alone]
 # Needs ANDROID_HOME (build-tools, a platform), ANDROID_NDK_HOME and a JDK.
 # Signing: ANDROID_KEYSTORE (path) and ANDROID_KEYSTORE_PASS; without them
 # a throwaway key signs it (pull requests, forks).
 set -euo pipefail
 version=$1 code=$2 out=$3
-if [ "${4:-}" = warpzone ]; then
-  crate=wusel-warpzone-android lib=wusel_engine_wz dir=warpzone/android
-else
-  crate=wusel-engine-android lib=wusel_engine dir=android
+crate=wusel-warpzone-android built=wusel_engine_wz app=${4:-}
+if [ "$app" = alone ]; then
+  crate=wusel-engine-android built=wusel_engine
 fi
+# (by this name the manifest knows it)
+lib=wusel_engine
 API=26
 TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 export CC_aarch64_linux_android="$TC/aarch64-linux-android$API-clang"
@@ -20,13 +22,15 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 # 16 KB pages (Android 15+ devices)
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
 cargo build --release -p $crate --target aarch64-linux-android
-so=target/aarch64-linux-android/release/lib$lib.so
+so=target/aarch64-linux-android/release/lib$built.so
 
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
 JAR=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -n1)/android.jar
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/lib/arm64-v8a" "$work/classes"
+dir=$work/app
+.github/scripts/android-app.sh "$dir" "$app"
 "$TC/llvm-strip" --strip-debug -o "$work/lib/arm64-v8a/lib$lib.so" "$so"
 "$BT/aapt2" compile --dir $dir/res -o "$work/res.zip"
 javac -source 8 -target 8 -nowarn -Xlint:-options -cp "$JAR" -d "$work/classes" $(find $dir/java -name '*.java')

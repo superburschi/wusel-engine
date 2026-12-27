@@ -30,6 +30,9 @@ pub(super) const SHOWN: u8 = 3;
 
 impl Home {
     pub(super) fn serve(&mut self, out: Out) {
+        if self.asks_first(&out) {
+            return;
+        }
         match out {
             // ---- matches ----
             Out::Continue => {
@@ -112,6 +115,7 @@ impl Home {
             Out::NewAccount(name) => self.account(ToAccount::New(name)),
             Out::LinkAccount(code) => self.account(ToAccount::Link(code)),
             Out::RemoveFriend(name) => self.friend(friends::Op::Remove(name)),
+            Out::GoOnline(name) => self.go_online(&name),
 
             // ---- savegames and replays ----
             Out::Load(id) => self.load(&id),
@@ -308,6 +312,7 @@ impl Home {
             Out::Edition(step) => self.edition_step(step),
             Out::Places(step) => self.places_step(step),
             Out::OldPlace(gone) => self.old_place(gone),
+            Out::One(gone) => self.told_one(gone),
             Out::DesktopIcon(on) => self.desktop_icon(on),
             Out::NewsTold => crate::remembered::set(super::newest::NEWS_TOLD, online::VERSION.into()),
             Out::NewsSeen => {
@@ -623,12 +628,23 @@ impl Home {
     }
 
     pub(super) fn watch_room(&mut self, target: Target) {
+        let (Target::Room { id, .. } | Target::Code(id)) = &target;
+        if self.asks_first(&Out::Watch(id.clone())) {
+            return;
+        }
         self.release.going(&target);
         let r = self.rooms.watch(target);
         self.connecting(r);
     }
 
     pub(crate) fn join(&mut self, target: Target) {
+        let out = match &target {
+            Target::Room { id, .. } => Out::Join(id.clone()),
+            Target::Code(code) => Out::JoinCode(code.clone()),
+        };
+        if self.asks_first(&out) {
+            return;
+        }
         self.close_room();
         self.release.going(&target);
         let r = self.rooms.join(target);
@@ -742,6 +758,7 @@ impl Home {
         }
         match key {
             "language" => self.speak(),
+            "online_service" => self.service_changed(),
             "join_copies" => self.games_changed(),
             "test_versions" => crate::updater::look_anew(),
             "fullscreen" => self.acts.push(Act::Display),
@@ -755,7 +772,7 @@ impl Home {
     }
 
     /// What is not in presets may have other values, and some options are there only with others.
-    fn options_changed(&mut self) {
+    pub(super) fn options_changed(&mut self) {
         self.menu.world.options = gather::options();
         self.menu.refresh(&mut self.ui);
     }

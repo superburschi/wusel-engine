@@ -26,6 +26,9 @@ replay-other-release = Seule la version { $version } peut montrer cet enregistre
 replay-still-here = Tu joues encore cette partie. Tu pourras regarder son enregistrement quand elle sera finie.
 replay-was-watched = Tu as regardé l'enregistrement de cette partie et tu sais tout d'elle : tu ne peux plus y revenir.
 mp-full = Cette partie est complète.
+online-no-service = Ce programme ne connaît aucun service avec de telles parties.
+online-not-opened = Ouvre d’abord la page « Jouer avec d’autres » : le jeu en ligne n’est pas encore configuré.
+online-is-off = Le jeu en ligne est désactivé dans les options. Les parties en réseau local et par adresse fonctionnent.
 mp-kicked = Expulsé : { $reason }
 
 ## Lobby
@@ -373,6 +376,9 @@ opt-show-changelog-desc = Après une mise à jour, montrer une fois ce qui a cha
 opt-crash-reports = Rapports de plantage
 opt-crash-reports-desc = Si le jeu plante, un court rapport est envoyé pour que l'erreur puisse être corrigée. Aucune donnée personnelle.
 opt-crash-reports-more = Seulement la version, le système d'exploitation, la carte graphique, ces réglages et l'endroit du programme où il a planté.
+opt-online-service = Jeu en ligne par Warpzone
+opt-online-service-desc = Parties et amis sur Internet, gratuitement, une fois que tu as accepté sur la page « Jouer avec d’autres ». Désactivé : rien ne va à warpzone.gg.
+opt-online-service-more = Les parties en réseau local et par adresse fonctionnent toujours. Un rapport que tu écris et envoies toi-même y va aussi quand c’est désactivé.
 opt-offer-warpzone = Signaler la version Warpzone
 opt-offer-warpzone-desc = Là où tu ouvres ou rejoins une partie, un petit bouton dit comment jouer par Internet sans rien régler.
 opt-join-copies = Utiliser deux éditions ensemble
@@ -392,6 +398,7 @@ save-months = janv févr mars avr mai juin juil août sept oct nov déc
 save-unsaved = Dernière partie, non sauvegardée
 build-of = Version { $name }
 build-without = Version sans { $name }
+build-earlier = Version précédente
 save-never = Pas encore sauvegardée.
 save-last = Dernière sauvegarde il y a { $minutes ->
     [one] 1 minute.

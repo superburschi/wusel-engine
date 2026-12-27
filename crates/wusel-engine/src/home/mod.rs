@@ -22,6 +22,7 @@ mod first_day;
 pub mod folders;
 mod gather;
 mod generator;
+mod go_online;
 mod ground;
 mod lands;
 pub(crate) mod leave;
@@ -557,6 +558,7 @@ impl Home {
             World {
                 power: gather::power(),
                 first: !settings::first_launch_done(),
+                one: tidying::one_now(),
                 ground_is_open: options::ground_is_open(),
                 first_day: first_day::offered(),
                 campaigns: gather::campaigns(language),
@@ -577,7 +579,7 @@ impl Home {
         });
         world.last = gather::last(&world.saves);
         gather::previews(&mut world);
-        world.online.account = gather::account();
+        (world.online.service, world.online.account) = (gather::service(), gather::account());
         let name = crate::platform::own_name();
         world.people = vec![Local { seat: 0, name, device: Device::Mouse }];
         world.news = gather::news(&world.update);
@@ -1315,6 +1317,9 @@ impl Home {
             if online != self.menu.world.online {
                 self.menu.world.online = online;
                 changed = true;
+                if matches!(self.menu.world.online.state, Net::Failed(_)) {
+                    self.asks_name_again();
+                }
             }
         }
         changed |= self.look_update();
@@ -1349,10 +1354,8 @@ impl Home {
         w.lobby.needs = room.host_release().map(|v| crate::releases::needs(v, false));
         let since = setup.machines.iter().map(|m| (m.number, crate::dates::month(room.since(m))));
         w.lobby.since = since.filter(|s| !s.1.is_empty()).collect();
-        match online::provider().caps().address {
-            true => w.lobby.address = code,
-            false => w.lobby.code = code,
-        }
+        let address = code.as_deref().is_some_and(crate::lan::is_address);
+        (w.lobby.address, w.lobby.code) = if address { (code, None) } else { (None, code) };
         if let Some(map) = other {
             self.seek_map(map);
         }
@@ -1473,7 +1476,9 @@ impl Home {
                 self.arriving = false;
                 (lobby.state, lobby.door) = (Net::Failed(why.clone()), Door::Here);
                 self.menu.world.online.seeking = None;
-                self.error(&why);
+                if !self.asks_name_again() {
+                    self.error(&why);
+                }
             }
             News::Kicked(why) => {
                 self.arriving = false;

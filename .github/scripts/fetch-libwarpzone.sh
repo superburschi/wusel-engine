@@ -27,5 +27,5 @@ for f in libwarpzone.so warpzone.dll; do
   [ -f "$src/lib/$f" ] && cp "$src/lib/$f" "$dest/"
 done
 mkdir -p "$dest/licenses"
-cp "$src"/LICENSE-MIT "$src"/LICENSE-APACHE "$src"/THIRD-PARTY-NOTICES.html "$dest/licenses/"
+cp "$src"/LICENSE* "$src"/THIRD-PARTY-NOTICES.html "$dest/licenses/"
 ls -la "$dest"

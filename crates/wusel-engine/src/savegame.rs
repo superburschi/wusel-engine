@@ -672,6 +672,18 @@ pub fn save_network_with(
 
 pub fn load_network(path: &Path, book: impl Into<Rulebook>) -> Result<(Loaded, wusel_net::msg::Roster)> {
     let d = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let (roster, save) = with_roster(&d, path)?;
+    Ok((load_bytes(save, path, &book.into())?, roster))
+}
+
+/// As whom the service of that match knew its host.
+pub fn network_host(path: &Path) -> Result<Option<String>> {
+    let d = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    Ok(with_roster(&d, path)?.0.host_identity)
+}
+
+/// Who played, and the savegame itself.
+fn with_roster<'a>(d: &'a [u8], path: &Path) -> Result<(wusel_net::msg::Roster, &'a [u8])> {
     let Some(rest) = d.strip_prefix(NET_MAGIC) else {
         bail!("not a network savegame: {}", path.display());
     };
@@ -682,7 +694,7 @@ pub fn load_network(path: &Path, book: impl Into<Rulebook>) -> Result<(Loaded, w
         Ok(r) => r,
         Err(_) => bincode::deserialize::<wusel_net::msg::RosterV1>(raw).context("savegame is damaged")?.into(),
     };
-    Ok((load_bytes(save, path, &book.into())?, roster))
+    Ok((roster, save))
 }
 
 /// Folder of network game saves.

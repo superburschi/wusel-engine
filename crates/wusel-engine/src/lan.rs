@@ -59,6 +59,13 @@ fn name() -> String {
     crate::platform::own_name()
 }
 
+/// Whether this looks like an address and not like a code. The bare name of a computer looks like
+/// neither.
+pub fn is_address(text: &str) -> bool {
+    let t = text.trim();
+    t.contains(['.', ':', '[']) || t.eq_ignore_ascii_case("localhost")
+}
+
 /// `host[:port]` (the default port when none is given) as an address.
 pub fn resolve(text: &str) -> Result<SocketAddr> {
     let t = text.trim();
@@ -105,6 +112,19 @@ fn connect(target: &Target) -> Result<UdpTransport> {
 impl Online for Lan {
     fn caps(&self) -> Caps {
         Caps { address: true, ..Caps::default() }
+    }
+
+    fn knows(&self, target: &Target) -> bool {
+        match target {
+            Target::Code(c) => is_address(c),
+            Target::Room { id, .. } => id.parse::<SocketAddr>().is_ok(),
+        }
+    }
+
+    /// (see [`identity`])
+    fn knows_player(&self, identity: &str) -> bool {
+        let kept = identity.split('-').next().unwrap_or(identity);
+        kept.len() == 16 && kept.bytes().all(|b| b.is_ascii_hexdigit())
     }
 
     fn host_lobby(&self, map: &Path, _vis: HostVis) -> Result<(HostLobby<DynLink>, HostMap)> {
@@ -213,6 +233,7 @@ impl Online for Lan {
                             modded: false,
                             language: None,
                             friends: false,
+                            lan: true,
                             watchable: false,
                             replay: g.replay,
                             cheats: g.cheats,
@@ -241,5 +262,16 @@ mod tests {
         assert_eq!(resolve("::1").unwrap(), format!("[::1]:{DEFAULT_PORT}").parse().unwrap());
         assert_eq!(resolve("[::1]:7").unwrap(), "[::1]:7".parse().unwrap());
         assert!(resolve("").is_err());
+    }
+
+    /// What is typed to join a match, and what a savegame or a list says of one.
+    #[test]
+    fn what_is_ours() {
+        let code = |c: &str| Lan.knows(&Target::Code(c.into()));
+        assert!(["127.0.0.1", " 10.0.0.5:5000 ", "::1", "[::1]:7", "anna.example.org", "LocalHost"].into_iter().all(code));
+        assert!(!["K7QM3X", "k7q-m3x", "anna-pc", ""].into_iter().any(code));
+        let room = |id: &str| Lan.knows(&Target::Room { id: id.into(), secret: None });
+        assert!(room("192.168.0.5:47625") && room("[fe80::1]:47626") && !room("k3x9q2m7ab") && !room("b.example.org/k3x9q2m7ab"));
+        assert!(Lan.knows_player("0123456789abcdef") && Lan.knows_player("0123456789abcdef-2") && !Lan.knows_player("4711"));
     }
 }

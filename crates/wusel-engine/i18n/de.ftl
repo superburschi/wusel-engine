@@ -25,6 +25,9 @@ replay-other-release = Nur Version { $version } kann diese Aufzeichnung zeigen
 replay-still-here = Diese Partie läuft hier noch. Die Aufzeichnung kannst du ansehen, wenn sie vorbei ist.
 replay-was-watched = Du hast die Aufzeichnung dieser Partie angesehen und weißt nun alles über sie. Darum kannst du nicht mehr mitspielen.
 mp-full = Diese Partie ist voll.
+online-no-service = Dieses Programm kennt keinen Dienst mit solchen Partien.
+online-not-opened = Öffne zuerst die Seite „Bei anderen mitspielen“: Das Onlinespiel ist noch nicht eingerichtet.
+online-is-off = Das Onlinespiel ist in den Einstellungen ausgeschaltet. Partien im lokalen Netz und über eine Adresse gehen.
 mp-kicked = Rausgeworfen: { $reason }
 
 ## Lobby
@@ -372,6 +375,9 @@ opt-show-changelog-desc = Nach einem Update einmal zeigen, was sich in der neuen
 opt-crash-reports = Absturzberichte
 opt-crash-reports-desc = Stürzt das Spiel ab, wird ein kurzer Bericht geschickt, damit der Fehler behoben werden kann. Er enthält keine persönlichen Daten.
 opt-crash-reports-more = Nur die Version, das Betriebssystem, die Grafikkarte, diese Einstellungen und wo im Programm der Absturz war.
+opt-online-service = Onlinespiel über Warpzone
+opt-online-service-desc = Partien und Freunde im Internet, kostenlos, sobald du auf der Seite „Bei anderen mitspielen“ zugestimmt hast. Aus: Nichts geht an warpzone.gg.
+opt-online-service-more = Partien im lokalen Netz und über eine Adresse gehen immer. Ein Bericht, den du selbst schreibst und abschickst, geht auch dann dorthin, wenn das aus ist.
 opt-offer-warpzone = Auf die Warpzone-Fassung hinweisen
 opt-offer-warpzone-desc = Wo du eine Partie aufmachst oder bei einer mitmachst, sagt ein kleiner Knopf, wie man ohne Einrichten übers Internet spielt.
 opt-join-copies = Zwei Ausgaben zusammen nutzen
@@ -391,6 +397,7 @@ save-months = Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez
 save-unsaved = Letzte Partie, nicht gespeichert
 build-of = { $name }-Version
 build-without = Version ohne { $name }
+build-earlier = Frühere Version
 save-never = Noch nicht gespeichert.
 save-last = Zuletzt gespeichert vor { $minutes ->
     [one] 1 Minute.

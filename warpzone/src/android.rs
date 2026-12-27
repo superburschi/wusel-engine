@@ -18,11 +18,14 @@ pub fn start() -> Vec<String> {
         // Warpzone's own files (identity, mods) in the app's files; set
         // before the first Warpzone call
         let wz = home.join("warpzone");
-        let _ = std::fs::create_dir_all(&wz);
         // SAFETY: still single-threaded (before the event loop and any game thread)
         unsafe { std::env::set_var("WARPZONE_HOME", &wz) };
-        // the player picked in the launcher, before any client exists
-        adopt_launcher_players(players.as_deref(), identity.as_deref());
+        // the player picked in the launcher, before any client exists (nobody else has one to give
+        // to the app that people install themselves)
+        if crate::contact::by_launcher() {
+            let _ = std::fs::create_dir_all(&wz);
+            adopt_launcher_players(players.as_deref(), identity.as_deref());
+        }
     }
     crate::warp::set_launch_args(&args);
     args
@@ -73,7 +76,7 @@ fn adopt_launcher_players(players: Option<&str>, identity: Option<&str>) -> bool
 /// The launcher started us again while we were running and its intent asks
 /// for a restart ([`crate::relaunch::needs_restart`]).
 pub fn new_launch_pending() -> bool {
-    if !wusel_engine::android::take_new_intent() {
+    if !wusel_engine::android::take_new_intent() || !crate::contact::by_launcher() {
         return false;
     }
     let args = wusel_engine::android::string_array_extra("warpzone.args");

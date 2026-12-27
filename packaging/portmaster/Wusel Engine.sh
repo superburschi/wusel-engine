@@ -21,6 +21,7 @@ cd "$GAMEDIR" || exit 1
 # the player's games go into gamedata/, a folder for each (see README.md)
 export WUSEL_PORTMASTER=1
 export WUSEL_HOME="$GAMEDIR/conf"
+export WARPZONE_HOME="$GAMEDIR/conf/warpzone"
 export WUSEL_DATA="$GAMEDIR/gamedata"
 mkdir -p "$WUSEL_HOME"
 

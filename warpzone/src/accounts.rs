@@ -4,19 +4,29 @@
 //! machine's current player (`<home>/accounts/active`, set by the
 //! launcher's player switch), else the primary account.
 //!
-//! Each account has its own save data (Warpzone integration, "Accounts per
-//! seat"): savegames, campaign progress and the game's options live in
-//! `<home>/saves/<save id>/<game id>/` (`save_dir`), the save id being the
-//! first 16 hex digits of the account's key on this machine — the same
-//! directory `wz_accounts_save_dir` gives every other Warpzone program.
+//! Each account has its own save data: savegames, campaign progress and the
+//! game's options (`save_dir`). The first one who plays over Warpzone keeps
+//! the engine's own folder (`paths::user_dir`), where all of that was before
+//! they had an account: nothing moves, and nothing is there twice. It is
+//! written down whose it is ([`Note`]). Everybody else on this machine has
+//! `<home>/saves/<save id>/<game id>/`, the save id being the first 16 hex
+//! digits of the account's key: the directory `wz_accounts_save_dir` gives
+//! every other Warpzone program, and the one that everybody had in the builds
+//! of Warpzone before version 4 (they stay there).
 //! Display, volumes and language stay the machine's (`paths::user_dir`).
+//!
+//! Nothing in here may run before `contact::opened`: reading the list of
+//! accounts already makes a key.
 
 use anyhow::Context;
-use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use warpzone_core::accounts::{Accounts, PRIMARY};
 use warpzone_kit::accounts::AccountStore;
 use warpzone_kit::core_store::HomeAccounts;
+use wusel_catalog::Progress;
 
 /// The account in play (decided once, changed by `switch`).
 static CURRENT: Mutex<Option<String>> = Mutex::new(None);
@@ -111,7 +121,6 @@ pub fn switch(id: &str) {
     *CURRENT.lock().unwrap() = Some(id.to_string());
     *GENERATION.lock().unwrap() += 1;
     set_active(id);
-    adopt_legacy(id);
     tell_others();
     wusel_engine::settings::reload();
 }
@@ -153,64 +162,326 @@ pub fn sign_in(to: wusel_engine::platform::ToAccount) -> anyhow::Result<()> {
 
 /// An account's save id: the first 16 hex digits of its key.
 fn save_id(id: &str) -> Option<String> {
-    let key = Accounts::open().identity(id).ok()?.public_hex();
-    Some(key.get(..16)?.to_string())
+    Some(save_id_of(&Accounts::open().identity(id).ok()?.public_hex())?.to_string())
 }
 
+fn save_id_of(key: &str) -> Option<&str> {
+    key.get(..16)
+}
+
+/// What is written down in the engine's own folder.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Note {
+    /// The save id of the account whose savegames and progress are in that folder.
+    owner: Option<String>,
+    /// The save id of the account that has got the progress of that folder, once ([`unite`]).
+    united: Option<String>,
+    #[serde(flatten)]
+    other: BTreeMap<String, serde_json::Value>,
+}
+
+pub const NOTE: &str = "warpzone.json";
+/// Warpzone's own things in a folder that holds everything, and those that lay in it by themselves
+/// before version 4.
+pub const FOLDER: &str = "warpzone";
+pub const PRIVATE: [&str; 3] = [FOLDER, "identity.key", "accounts"];
+
+impl Note {
+    fn read(shared: &Path) -> Note {
+        std::fs::read(shared.join(NOTE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    fn write(&self, shared: &Path) {
+        let all = serde_json::to_vec_pretty(self).unwrap_or_default();
+        if let Err(e) = wusel_files::replace(&shared.join(NOTE), &all) {
+            log::warn!("{NOTE}: {e}");
+        }
+    }
+}
+
+/// The builds of Warpzone before version 4 left it when they gave the first account a copy of what
+/// was in the engine's own folder: its save id is in it.
+fn marker(home: &Path) -> PathBuf {
+    home.join("saves").join(".legacy").join(crate::wz::GAME_ID)
+}
+
+/// Somebody has played over Warpzone on this machine, with this program or an earlier one.
+pub fn has_played() -> bool {
+    Note::read(&wusel_engine::paths::user_dir()).owner.is_some() || marker(&home()).is_file()
+}
+
+/// The two places there are.
+struct Homes {
+    /// Warpzone's.
+    home: PathBuf,
+    /// The engine's.
+    shared: PathBuf,
+}
+
+impl Homes {
+    fn here() -> Homes {
+        Homes { home: home(), shared: wusel_engine::paths::user_dir() }
+    }
+
+    fn apart(&self, save_id: &str) -> PathBuf {
+        self.home.join("saves").join(save_id).join(crate::wz::GAME_ID)
+    }
+
+    /// Where the account with this save id has its data. `known`: those of all accounts here.
+    fn of(&self, save_id: &str, known: &[String]) -> PathBuf {
+        let (mut note, apart) = (Note::read(&self.shared), self.apart(save_id));
+        let first = std::fs::read_to_string(marker(&self.home)).ok();
+        let has_own = || std::fs::read_dir(&apart).is_ok_and(|mut d| d.next().is_some());
+        let shared = match &note.owner {
+            Some(o) if o == save_id => return self.shared.clone(),
+            // Nobody has that key any more: the same people with another one. (An app of the launcher
+            // gets the key of whoever plays now, and the others come back.)
+            Some(o) => !cfg!(target_os = "android") && !known.contains(o) && !has_own(),
+            None => first.is_none() && !has_own(),
+        };
+        if shared {
+            log::info!("account: {save_id} has the folder {}", self.shared.display());
+            note.owner = Some(save_id.to_string());
+            note.write(&self.shared);
+            return self.shared.clone();
+        }
+        if let Err(e) = std::fs::create_dir_all(&apart) {
+            log::warn!("{}: {e}", apart.display());
+        }
+        if note.owner.is_none() && note.united.is_none() && first.as_deref().map(str::trim) == Some(save_id) {
+            unite(&self.shared, &apart);
+            note.united = Some(save_id.to_string());
+            note.write(&self.shared);
+        }
+        apart
+    }
+}
+
+/// People had two builds, one with Warpzone and one without, each with its own progress. From now
+/// on there is one program, and it goes on with the account's folder `to`. Once it gets what was
+/// won and loaded in the other one, and the options if it has none of its own; the savegames are in
+/// the lists anyway (`Platform::neighbours`). Nothing is taken away from `from`, nor replaced in `to`.
+fn unite(from: &Path, to: &Path) {
+    log::info!("account: {} gets what is in {}, too", to.display(), from.display());
+    let text = |folder: &Path, name: &str| std::fs::read_to_string(folder.join(name)).unwrap_or_default();
+    let write = |name: &str, text: String| {
+        if let Err(e) = wusel_files::replace(&to.join(name), text.as_bytes()) {
+            log::warn!("{name}: {e}");
+        }
+    };
+    const CAMPAIGNS: &str = "campaigns.json";
+    if from.join(CAMPAIGNS).is_file() {
+        let (mut all, _) = Progress::open(to);
+        // (only looked at: the other one stays as it is)
+        if let Ok(theirs) = Progress::parse(&text(from, CAMPAIGNS)) {
+            all.merge(theirs);
+            if let Err(e) = all.save(to) {
+                log::warn!("{}: {e}", CAMPAIGNS);
+            }
+        }
+    }
+    const WON: &str = "progress.cfg";
+    let (mine, theirs) = (text(to, WON), text(from, WON));
+    let new: Vec<&str> = theirs.lines().filter(|l| l.starts_with("won = ") && !mine.lines().any(|m| m == *l)).collect();
+    if !new.is_empty() {
+        write(WON, format!("{}{}{}\n", mine, if mine.is_empty() || mine.ends_with('\n') { "" } else { "\n" }, new.join("\n")));
+    }
+    const KEPT: &str = "widelands-scenarios.json";
+    let read = |folder| serde_json::from_str::<BTreeMap<String, serde_json::Value>>(&text(folder, KEPT)).unwrap_or_default();
+    let (mine, mut all) = (read(to), read(from));
+    all.extend(mine.clone());
+    if all != mine {
+        write(KEPT, serde_json::to_string_pretty(&all).unwrap_or_default());
+    }
+    // (an account that has options keeps them: a date says nothing about which ones somebody wants)
+    const OPTIONS: &str = "options.cfg";
+    if from.join(OPTIONS).is_file() && !to.join(OPTIONS).exists() {
+        copy(&from.join(OPTIONS), &to.join(OPTIONS));
+    }
+    link_tree(&from.join("library"), &to.join("library"));
+}
+
+/// The same files under another name, where the disk can do that: they may be large.
+fn link_tree(from: &Path, to: &Path) {
+    for e in std::fs::read_dir(from).into_iter().flatten().flatten() {
+        let (f, t) = (e.path(), to.join(e.file_name()));
+        if f.is_dir() {
+            link_tree(&f, &t);
+        } else if !t.exists() && std::fs::create_dir_all(to).is_ok() && std::fs::hard_link(&f, &t).is_err() {
+            copy(&f, &t);
+        }
+    }
+}
+
+/// Where the account has its data (made). It is looked for once in a run.
 fn save_dir_of(id: &str) -> Option<PathBuf> {
-    let d = home().join("saves").join(save_id(id)?).join(crate::wz::GAME_ID);
-    std::fs::create_dir_all(&d).ok()?;
+    static FOUND: Mutex<BTreeMap<String, PathBuf>> = Mutex::new(BTreeMap::new());
+    let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(d) = found.get(id) {
+        return Some(d.clone());
+    }
+    let all = Accounts::open().list().ok()?;
+    let known: Vec<String> = all.iter().filter_map(|a| save_id_of(&a.public_key)).map(String::from).collect();
+    let d = Homes::here().of(&save_id(id)?, &known);
+    found.insert(id.into(), d.clone());
     Some(d)
+}
+
+/// The other folders with savegames of whoever plays now: of the builds before version 4.
+pub fn earlier() -> Vec<PathBuf> {
+    let (homes, id) = (Homes::here(), current());
+    let Some(own) = save_id(&id) else { return Vec::new() };
+    match Note::read(&homes.shared).owner {
+        Some(o) if o == own => vec![homes.apart(&own)],
+        // (somebody else's here; an app of the launcher does not know all of them)
+        Some(_) if cfg!(target_os = "android") => Vec::new(),
+        Some(o) if Accounts::open().list().is_ok_and(|l| l.iter().any(|a| save_id_of(&a.public_key) == Some(&o))) => Vec::new(),
+        _ => vec![homes.shared],
+    }
+}
+
+/// Everything of Warpzone's that this game needs, into a folder that will hold it all.
+pub fn copy_along(to: &Path) -> std::io::Result<()> {
+    let (from, to) = (home(), &to.join(FOLDER));
+    if from == wusel_engine::paths::user_dir() || !has_played() {
+        return Ok(());
+    }
+    let need = |done: bool, what: &str| done.then_some(()).ok_or_else(|| std::io::Error::other(format!("{what} could not be copied")));
+    if from.join("identity.key").is_file() {
+        std::fs::create_dir_all(to)?;
+        need(copy(&from.join("identity.key"), &to.join("identity.key")), "identity.key")?;
+    }
+    copy_tree(&from.join("accounts"), &to.join("accounts"));
+    for e in std::fs::read_dir(from.join("saves")).into_iter().flatten().flatten() {
+        let ours = Path::new("saves").join(e.file_name()).join(crate::wz::GAME_ID);
+        if from.join(&ours).is_dir() {
+            copy_tree(&from.join(&ours), &to.join(&ours));
+        } else if from.join(&ours).is_file() {
+            // (the marker)
+            std::fs::create_dir_all(to.join("saves").join(e.file_name()))?;
+            copy(&from.join(&ours), &to.join(&ours));
+        }
+    }
+    let replays = Path::new("replays").join(crate::wz::GAME_ID);
+    copy_tree(&from.join(&replays), &to.join(&replays));
+    Ok(())
+}
+
+/// The name under which the account in play is known already. Looks only if there is a list of
+/// accounts: it makes none.
+fn has_name() -> bool {
+    home().join("accounts").join("index.json").is_file()
+        && Accounts::open().get(&current()).is_ok_and(|a| a.username.is_some() || a.pending_name.is_some() && !a.name_conflict)
+}
+
+/// The name to offer to whoever is asked for one; `None`: they have one, or the launcher asks.
+/// The computer's own name for them is often the real one, and the name there is seen by
+/// everybody: only one that they have chosen for the game is offered.
+pub fn asks_name() -> Option<String> {
+    if crate::contact::by_launcher() || has_name() {
+        return None;
+    }
+    Some(match refused() {
+        Some(name) => with_number(&name, number_of(&name) + 1),
+        None => fit_name(&std::env::var("WUSEL_NAME").unwrap_or_default()),
+    })
+}
+
+/// The name that somebody wanted and that the server did not give them.
+pub fn refused() -> Option<String> {
+    if !home().join("accounts").join("index.json").is_file() {
+        return None;
+    }
+    let a = Accounts::open().get(&current()).ok()?;
+    a.pending_name.filter(|_| a.name_conflict && a.username.is_none())
+}
+
+/// The number behind a name, for somebody without one any four digits.
+fn number_of(name: &str) -> u32 {
+    let since = || std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.subsec_micros());
+    static ANY: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let digits = &name[name.trim_end_matches(|c: char| c.is_ascii_digit()).len()..];
+    digits.parse().unwrap_or_else(|_| *ANY.get_or_init(since) % 9000)
+}
+
+/// Another name that is most likely free, and still fits.
+fn with_number(name: &str, number: u32) -> String {
+    let plain: String = name.trim_end_matches(|c: char| c.is_ascii_digit()).chars().take(12).collect();
+    format!("{}{}", if plain.is_empty() { "Settler" } else { &plain }, 1000 + number % 9000)
+}
+
+/// Claims the name on the server and writes down here that it is theirs. This asks the server: on a
+/// thread of its own.
+pub fn claim() -> anyhow::Result<String> {
+    use warpzone_core::accounts::RegisterOutcome as R;
+    match Accounts::open().register(&current(), &warpzone_core::server_url())? {
+        R::Registered(a) | R::Existing(a) => Ok(a.username),
+        R::Offline(why) => anyhow::bail!("{why}"),
+        R::NameTaken | R::NameRejected(_) | R::NoName => anyhow::bail!("{}", asks_again()),
+    }
+}
+
+/// What somebody reads who has to choose another name.
+pub fn asks_again() -> String {
+    refused().map_or_else(|| tr!("online-about"), |name| tr!("online-name-taken", name = name.as_str()))
+}
+
+/// As names are there: 3 to 16 of `A-Za-z0-9_-`, the first one a letter or digit.
+fn fit_name(name: &str) -> String {
+    let plain = name.chars().flat_map(|c| match c {
+        'ä' => vec!['a', 'e'],
+        'ö' => vec!['o', 'e'],
+        'ü' => vec!['u', 'e'],
+        'Ä' => vec!['A', 'e'],
+        'Ö' => vec!['O', 'e'],
+        'Ü' => vec!['U', 'e'],
+        'ß' => vec!['s', 's'],
+        ' ' | '.' => vec!['_'],
+        c => vec![c],
+    });
+    let fits: String = plain.filter(|c| c.is_ascii_alphanumeric() || "_-".contains(*c)).collect();
+    let fits: String = fits.trim_matches(['_', '-']).chars().take(16).collect();
+    if warpzone_protocol::names::valid_username(&fits) { fits } else { with_number("", number_of("")) }
+}
+
+/// Somebody plays over Warpzone from now on. Their name is claimed there with the first contact.
+pub fn begin(name: &str) -> anyhow::Result<()> {
+    let name = name.trim();
+    if !has_name() {
+        // (before there is a key)
+        anyhow::ensure!(warpzone_protocol::names::valid_username(name) && !warpzone_protocol::names::reserved_username(name), "{}", tr!("online-name-wrong"));
+        let id = current();
+        Accounts::open().rename(&id, name).map_err(|e| {
+            log::info!("account: {name}: {e}");
+            anyhow::anyhow!("{}", tr!("online-name-wrong"))
+        })?;
+    }
+    save_dir_of(&current()).context("no folder for the account")?;
+    *GENERATION.lock().unwrap() += 1;
+    tell_others();
+    Ok(())
+}
+
+/// The name to claim when this account has none on the server yet.
+pub fn wanted_name() -> String {
+    let account = Accounts::open().get(&current()).ok();
+    let name = account.and_then(|a| a.username.or(a.pending_name));
+    name.unwrap_or_else(|| std::env::var("WUSEL_NAME").unwrap_or_else(|_| "settler".into()))
 }
 
 /// The current account's save directory (created). Falls back to the old
 /// shared user directory when the account's key cannot be read.
 pub fn save_dir() -> PathBuf {
     let id = current();
-    static ADOPTED: Mutex<bool> = Mutex::new(false);
-    if !std::mem::replace(&mut *ADOPTED.lock().unwrap(), true) {
-        adopt_legacy(&id);
-    }
     save_dir_of(&id).unwrap_or_else(|| {
         log::warn!("account {id}: no save directory, using the shared one");
         wusel_engine::paths::user_dir()
     })
 }
 
-/// Saves of versions before per-account data (one folder for everybody):
-/// the first account that asks gets a copy, once — the marker
-/// `<home>/saves/.legacy/<game id>` (as `wz_accounts_adopt_legacy_saves`).
-fn adopt_legacy(id: &str) {
-    let marker = home().join("saves").join(".legacy").join(crate::wz::GAME_ID);
-    if marker.exists() {
-        return;
-    }
-    let (Some(sid), Some(dir)) = (save_id(id), save_dir_of(id)) else { return };
-    let old = wusel_engine::paths::user_dir();
-    let mut copied = 0;
-    if old == home() {
-        // everything in one portable folder: `saves` holds the accounts' folders, too
-        copied += copy_files(&old.join("saves"), &dir.join("saves"));
-        copied += copy_files(&old.join("saves/network"), &dir.join("saves/network"));
-    } else if old.join("saves").is_dir() {
-        copied += copy_tree(&old.join("saves"), &dir.join("saves"));
-    }
-    let same = ["progress.cfg", "campaigns.json", "widelands-scenarios.json"].map(|n| (n, n));
-    for (from, to) in same.into_iter().chain([("settings.cfg", "options.cfg")]) {
-        let (f, t) = (old.join(from), dir.join(to));
-        if f.is_file() && !t.exists() && copy(&f, &t) {
-            copied += 1;
-        }
-    }
-    if let Some(d) = marker.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    let _ = std::fs::write(&marker, &sid);
-    log::info!("account {id}: adopted {copied} files of the shared saves into {}", dir.display());
-}
-
 /// With its time: the lists are sorted by it (Windows keeps it by itself, others do not).
-fn copy(from: &std::path::Path, to: &std::path::Path) -> bool {
+fn copy(from: &Path, to: &Path) -> bool {
     let there = std::fs::copy(from, to).is_ok();
     if there && let Ok(when) = std::fs::metadata(from).and_then(|m| m.modified()) {
         _ = std::fs::File::options().write(true).open(to).and_then(|f| f.set_modified(when));
@@ -218,18 +489,7 @@ fn copy(from: &std::path::Path, to: &std::path::Path) -> bool {
     there
 }
 
-/// Only the files that lie directly in the folder.
-fn copy_files(from: &std::path::Path, to: &std::path::Path) -> usize {
-    let files = std::fs::read_dir(from).into_iter().flatten().flatten().map(|e| e.path()).filter(|f| f.is_file());
-    let one = |f: PathBuf| {
-        let t = to.join(f.file_name()?);
-        std::fs::create_dir_all(to).ok()?;
-        (!t.exists() && copy(&f, &t)).then_some(())
-    };
-    files.filter_map(one).count()
-}
-
-fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> usize {
+fn copy_tree(from: &Path, to: &Path) -> usize {
     let _ = std::fs::create_dir_all(to);
     let mut n = 0;
     for e in std::fs::read_dir(from).into_iter().flatten().flatten() {
@@ -257,64 +517,207 @@ pub fn display_name(id: &str) -> String {
 mod tests {
     use super::*;
 
-    /// One portable folder for Warpzone and for us.
-    #[test]
-    fn only_our_own_savegames_are_adopted() {
-        let tmp = std::env::temp_dir().join(format!("wusel-adopt-{}", std::process::id()));
-        let of_account = tmp.join("saves/0123/wusel-engine/saves");
-        std::fs::create_dir_all(&of_account).unwrap();
-        std::fs::write(tmp.join("saves/old.s4save"), b"x").unwrap();
-        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
-        std::fs::File::options().write(true).open(tmp.join("saves/old.s4save")).unwrap().set_modified(long_ago).unwrap();
-        assert_eq!(copy_files(&tmp.join("saves"), &of_account), 1);
-        assert_eq!(std::fs::metadata(of_account.join("old.s4save")).unwrap().modified().unwrap(), long_ago);
-        assert_eq!(copy_files(&tmp.join("saves"), &of_account), 0, "once");
-        assert_eq!(copy_files(&tmp.join("saves/network"), &of_account), 0);
-        assert_eq!(std::fs::read_dir(&of_account).unwrap().count(), 1);
-        std::fs::remove_dir_all(&tmp).unwrap();
+    const HOMES: &str = "WUSEL_TEST_HOMES";
+
+    /// Settings and homes belong to the whole process, and other tests read them, too: such a test
+    /// runs in a process of its own. There it gets its folder, here nothing (it is through then).
+    fn alone(name: &str, env: &[(&str, &str)]) -> Option<PathBuf> {
+        if let Some(tmp) = std::env::var_os(HOMES) {
+            return Some(tmp.into());
+        }
+        let tmp = std::env::temp_dir().join(format!("wusel-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([&format!("accounts::tests::{name}"), "--exact", "--nocapture"])
+            .env(HOMES, &tmp)
+            .env("WARPZONE_HOME", tmp.join("wz"))
+            .env("WUSEL_HOME", tmp.join("s4"))
+            .env_remove("WARPZONE_LAUNCHED")
+            .envs(env.iter().copied())
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&tmp);
+        let text = String::from_utf8_lossy(&run.stdout) + String::from_utf8_lossy(&run.stderr);
+        assert!(run.status.success() && text.contains("1 passed"), "{text}");
+        None
     }
 
-    /// Two accounts on one machine: the shared saves of an older version go
-    /// to the first one, each keeps its own options, progress and saves,
-    /// and switching switches all of it; machine settings stay shared.
+    fn write(file: PathBuf, text: &str) {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+
+    struct Tmp(PathBuf);
+
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn homes(name: &str) -> (Tmp, Homes) {
+        let tmp = std::env::temp_dir().join(format!("wusel-homes-{name}-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&tmp);
+        let h = Homes { home: tmp.join("wz"), shared: tmp.join("own") };
+        write(h.shared.join("settings.cfg"), "language = 1\n");
+        (Tmp(tmp), h)
+    }
+
+    const ANNA: &str = "00000000000000aa";
+    const BEN: &str = "00000000000000bb";
+
     #[test]
-    fn save_data_per_account() {
-        const HOMES: &str = "WUSEL_TEST_HOMES";
-        let Some(tmp) = std::env::var_os(HOMES).map(std::path::PathBuf::from) else {
-            // Settings and homes belong to the whole process, and other tests
-            // read them too: this one runs in a process of its own.
-            let tmp = std::env::temp_dir().join(format!("wusel-accounts-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&tmp);
-            let run = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["accounts::tests::save_data_per_account", "--exact", "--nocapture"])
-                .env(HOMES, &tmp)
-                .env("WARPZONE_HOME", tmp.join("wz"))
-                .env("WUSEL_HOME", tmp.join("s4"))
-                .output()
-                .unwrap();
-            let _ = std::fs::remove_dir_all(&tmp);
-            let text = String::from_utf8_lossy(&run.stdout) + String::from_utf8_lossy(&run.stderr);
-            assert!(run.status.success() && text.contains("1 passed"), "{text}");
+    fn who_plays_first_keeps_the_folder() {
+        let (_tmp, h) = homes("first");
+        write(h.shared.join("saves/a.s4save"), "x");
+        let both = [ANNA.to_string(), BEN.to_string()];
+        assert_eq!(h.of(ANNA, &both), h.shared);
+        assert_eq!(h.of(BEN, &both), h.apart(BEN), "never into somebody else's");
+        assert!(!h.apart(BEN).join("saves").exists() && !h.apart(ANNA).exists());
+        assert_eq!(h.of(ANNA, &both), h.shared);
+        // the same people with a new key: they go on; whoever has something of their own does, too
+        write(h.apart(BEN).join("progress.cfg"), "won = co_r01\n");
+        assert_eq!(h.of(BEN, &both[1..]), h.apart(BEN));
+        let new = "00000000000000cc".to_string();
+        assert_eq!(h.of(&new, &[new.clone()]), h.shared);
+        assert_eq!(Note::read(&h.shared).owner, Some(new));
+    }
+
+    /// Only the build of Warpzone before version 4, or both builds.
+    #[test]
+    fn what_an_earlier_build_had_goes_on() {
+        let (_tmp, h) = homes("earlier");
+        let (own, all) = (h.apart(ANNA), [ANNA.to_string(), BEN.to_string()]);
+        write(marker(&h.home), ANNA);
+        write(own.join("saves/a.s4save"), "x");
+        write(own.join("progress.cfg"), "won = co_r01\nwon = co_r02\n");
+        write(own.join("options.cfg"), "autosave_minutes = 7\n");
+        // (long ago: a newer file in the other folder may be no more than a look at it)
+        std::fs::File::options().write(true).open(own.join("options.cfg")).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)).unwrap();
+        // what they did with the other one meanwhile
+        write(h.shared.join("saves/b.s4save"), "y");
+        write(h.shared.join("progress.cfg"), "won = co_r02\nwon = co_r03\n");
+        let mut won = Progress::default();
+        won.won("s2:roman", "1", Default::default());
+        won.save(&h.shared).unwrap();
+        write(h.shared.join("widelands-scenarios.json"), r#"{"a": "1"}"#);
+        write(h.shared.join("options.cfg"), "autosave_minutes = 20\n");
+        write(h.shared.join("library/s4/x/map.map"), "a map");
+
+        assert_eq!(h.of(BEN, &all), h.apart(BEN), "the others begin anew, as they did");
+        assert!(!h.apart(BEN).join("progress.cfg").exists());
+        assert_eq!(h.of(ANNA, &all), own);
+        let read = |f: &str| std::fs::read_to_string(own.join(f)).unwrap();
+        assert_eq!(read("progress.cfg"), "won = co_r01\nwon = co_r02\nwon = co_r03\n");
+        assert!(Progress::open(&own).0.win("s2:roman", "1").is_some());
+        assert!(read("widelands-scenarios.json").contains("\"a\""));
+        assert_eq!(read("options.cfg"), "autosave_minutes = 7\n", "their own ones stay");
+        assert_eq!(read("library/s4/x/map.map"), "a map");
+        assert!(!own.join("saves/b.s4save").exists() && h.shared.join("saves/b.s4save").exists(), "the lists have both folders");
+        // once: from now on nobody plays there any more
+        write(own.join("options.cfg"), "autosave_minutes = 5\n");
+        write(h.shared.join("progress.cfg"), "won = co_r09\n");
+        assert_eq!(h.of(ANNA, &all), own);
+        assert!(!read("progress.cfg").contains("co_r09") && read("options.cfg").contains("5"));
+    }
+
+    #[test]
+    fn an_account_without_options_gets_those_of_the_folder() {
+        let (_tmp, h) = homes("options");
+        write(marker(&h.home), ANNA);
+        write(h.apart(ANNA).join("saves/a.s4save"), "x");
+        write(h.shared.join("options.cfg"), "autosave_minutes = 20\n");
+        assert_eq!(h.of(ANNA, &[ANNA.to_string()]), h.apart(ANNA));
+        assert_eq!(std::fs::read_to_string(h.apart(ANNA).join("options.cfg")).unwrap(), "autosave_minutes = 20\n");
+        assert!(h.shared.join("options.cfg").is_file());
+    }
+
+    #[test]
+    fn names_that_fit() {
+        for (name, fits) in [("Anna", "Anna"), ("Jörg Müller", "Joerg_Mueller"), ("a-very-long-name-of-somebody", "a-very-long-name"), ("_kim_", "kim")] {
+            assert_eq!(fit_name(name), fits, "{name}");
+        }
+        // nobody's name, or none that is possible there: one that is most likely free
+        for name in ["", "  x ", "Анна"] {
+            let n = fit_name(name);
+            assert!(n.starts_with("Settler") && n.len() == 11 && warpzone_protocol::names::valid_username(&n), "{n}");
+        }
+        assert_eq!([with_number("Anna", 41), with_number("Anna1041", 1042), with_number("a-very-long-name", 0)], ["Anna1041", "Anna2042", "a-very-long-1000"]);
+    }
+
+    /// Before anybody has said that they want to play there: no key, no account, no request, and
+    /// everything is where it is without Warpzone. Afterwards it still is.
+    #[test]
+    fn nothing_before_somebody_wants_to() {
+        // (whoever connects is counted)
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", server.local_addr().unwrap());
+        let Some(tmp) = alone("nothing_before_somebody_wants_to", &[("WARPZONE_SERVER", &url), ("WUSEL_NAME", "Anna")]) else {
+            server.set_nonblocking(true).unwrap();
+            assert!(server.accept().is_err(), "somebody has asked the server");
             return;
         };
         crate::test_platform();
+        let (wz, own) = (tmp.join("wz"), tmp.join("s4"));
+        write(own.join("saves/old.s4save"), "x");
+        write(own.join("progress.cfg"), "won = co_r01\n");
+        let p = wusel_engine::platform::get();
+        p.init();
+        assert_eq!((p.save_dir(), p.player_name(), p.main_button()), (own.clone(), "Anna".into(), None));
+        assert!(p.accounts().is_none() && p.replays().is_none() && p.neighbours().is_empty() && !p.manages_updates());
+        assert!(!p.report_crash(&wusel_engine::platform::CrashReport::default()), "the public way");
+        let online = p.online().unwrap();
+        assert!(!online.opened() && !online.about().is_empty());
+        assert_eq!(online.asks_name().as_deref(), Some("Anna"));
+        assert!(wusel_engine::online::provider().browser().trouble().is_none());
+        assert_eq!(crate::achievements::unlock(&["campaign-mission"]), Vec::<String>::new());
+        assert!(!wz.exists(), "Warpzone's folder is not even made");
+        // a name that cannot be: still nothing
+        assert!(online.open("?").is_err() && !online.opened() && !wz.exists());
+
+        // (switched off: that nobody asks the server is still true, and all else can be looked at)
+        wusel_engine::settings::update(|s| s.online_service = false);
+        online.open("Anna").unwrap();
+        assert!(online.opened() && !crate::contact::allowed());
+        assert_eq!((p.save_dir(), p.player_name()), (own.clone(), "Anna".into()), "nothing moves");
+        assert!(p.accounts().is_none() && online.asks_name().is_none());
+        assert!(wusel_engine::campaign::Progress::load().won.contains("co_r01"));
+        assert!(has_played(), "also at the next start");
+        assert!(wusel_engine::online::service().is_none());
+        assert!(crate::net::transport().is_err());
+        assert!(wusel_engine::paths::user_dir().join("earned.json").is_file(), "given with the first contact");
+
+        // the name was somebody else's: they are asked again, and until then nobody is there
+        let list = wz.join("accounts/index.json");
+        let mut kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&list).unwrap()).unwrap();
+        for a in kept.as_array_mut().unwrap() {
+            a["name_conflict"] = true.into();
+        }
+        write(list, &kept.to_string());
+        assert!(!online.opened() && online.about().contains("Anna"));
+        let other = online.asks_name().unwrap();
+        assert!(other.starts_with("Anna") && other.len() == 8, "{other}");
+        online.open(&other).unwrap();
+        assert!(online.opened() && p.player_name() == other);
+    }
+
+    /// Two accounts on one machine: the first one has what was there before, each keeps its own
+    /// options, progress and saves, and switching switches all of it; machine settings stay shared.
+    #[test]
+    fn save_data_per_account() {
+        let Some(tmp) = alone("save_data_per_account", &[("WARPZONE_LAUNCHED", "1")]) else { return };
+        crate::test_platform();
         let (wz, s4) = (tmp.join("wz"), tmp.join("s4"));
-        // an older version's shared data
-        std::fs::create_dir_all(s4.join("saves/network")).unwrap();
-        std::fs::write(s4.join("saves/old.s4save"), b"x").unwrap();
-        std::fs::write(s4.join("saves/network/q.s4mp"), b"y").unwrap();
-        std::fs::write(s4.join("progress.cfg"), "won = co_r01\n").unwrap();
-        std::fs::write(s4.join("campaigns.json"), "{}").unwrap();
-        std::fs::write(s4.join("settings.cfg"), "language = 1\nfx_volume = 33\nautosave_minutes = 7\n").unwrap();
+        write(s4.join("saves/old.s4save"), "x");
+        write(s4.join("progress.cfg"), "won = co_r01\n");
+        write(s4.join("settings.cfg"), "language = 1\nfx_volume = 33\n");
+        write(s4.join("options.cfg"), "autosave_minutes = 7\n");
         let robin = Accounts::at(&wz).create("Robin").unwrap().id;
 
         assert_eq!(current(), PRIMARY);
         let a = save_dir();
-        let key = Accounts::at(&wz).identity(PRIMARY).unwrap().public_hex();
-        assert_eq!(a, wz.join("saves").join(&key[..16]).join("wusel-engine"));
-        assert!(a.join("saves/old.s4save").is_file() && a.join("saves/network/q.s4mp").is_file());
+        assert_eq!(a, s4);
         assert!(wusel_engine::campaign::Progress::load().won.contains("co_r01"));
-        assert!(a.join("campaigns.json").is_file(), "how far somebody is in the campaigns comes along");
         wusel_engine::settings::reload();
         let s = wusel_engine::settings::get();
         assert_eq!((s.language, s.fx, s.autosave_minutes), (1, Some(33), 7));
@@ -327,11 +730,12 @@ mod tests {
         assert_eq!(current(), robin);
         assert_eq!(std::fs::read_to_string(wz.join("accounts/active")).unwrap(), robin);
         let b = save_dir();
-        assert_ne!(a, b);
-        // the build without Warpzone learns whose savegames it can show: only those of who plays now
+        let key = Accounts::at(&wz).identity(&robin).unwrap().public_hex();
+        assert_eq!(b, wz.join("saves").join(&key[..16]).join("wusel-engine"));
+        // older builds learn whose savegames they can show: only those of who plays now
         let told = || wusel_engine::neighbours::told().into_iter().map(|n| n.folder).collect::<Vec<_>>();
         assert_eq!(told(), [b.clone()]);
-        assert!(!b.join("saves/old.s4save").exists(), "legacy saves are adopted once");
+        assert!(earlier().is_empty(), "nor does this one show somebody else's");
         assert!(wusel_engine::campaign::Progress::load().won.is_empty());
         let s = wusel_engine::settings::get();
         assert_eq!((s.language, s.fx, s.autosave_minutes), (1, Some(50), 10));
@@ -344,6 +748,5 @@ mod tests {
         switch(&robin);
         assert_eq!(wusel_engine::settings::get().autosave_minutes, 3);
         assert_eq!(generation(), 3);
-        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

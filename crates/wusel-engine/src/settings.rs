@@ -73,6 +73,8 @@ pub struct Settings {
     pub crash_reports: bool,
     /// Tell of the Warpzone build where one opens or joins a match, until it is refused.
     pub offer_warpzone: bool,
+    /// Matches over the internet through the platform's service, if it has one.
+    pub online_service: bool,
     /// What the copy in use of a game lacks is read from another one (`wusel_match::lends`).
     pub join_copies: bool,
     /// The active options preset (`options::Preset::id`).
@@ -88,6 +90,8 @@ pub struct Settings {
     pub last_seen_version: Option<String>,
     /// The first-launch screen (updates, what's new, crash reports) was shown.
     pub first_launch_done: bool,
+    /// Whoever had a build from before there was only one has been told so, or never had one.
+    pub told_one: bool,
     /// The built-in preset of all campaigns: 0 Vanilla (exactly the
     /// original), 1 Classic, 2 Modern.
     pub campaign_preset: u8,
@@ -147,6 +151,7 @@ impl Default for Settings {
             fullscreen: None,
             crash_reports: true,
             offer_warpzone: true,
+            online_service: true,
             join_copies: true,
             preset: crate::options::DEFAULT.into(),
             controller: true,
@@ -155,6 +160,7 @@ impl Default for Settings {
             show_changelog: true,
             last_seen_version: None,
             first_launch_done: false,
+            told_one: false,
             campaign_preset: crate::options::RECOMMENDED as u8,
             last_map: None,
             last_tribe: None,
@@ -329,6 +335,7 @@ impl Settings {
                 "fullscreen" => s.fullscreen = flag.or(s.fullscreen),
                 "crash_reports" => s.crash_reports = flag.unwrap_or(s.crash_reports),
                 "offer_warpzone" => s.offer_warpzone = flag.unwrap_or(s.offer_warpzone),
+                "online_service" => s.online_service = flag.unwrap_or(s.online_service),
                 "join_copies" => s.join_copies = flag.unwrap_or(s.join_copies),
                 "preset" => {
                     let id: String = v.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(40).collect();
@@ -342,6 +349,7 @@ impl Settings {
                 "show_changelog" => s.show_changelog = flag.unwrap_or(s.show_changelog),
                 "last_seen_version" => s.last_seen_version = clean_version(v),
                 "first_launch_done" => s.first_launch_done = flag.unwrap_or(s.first_launch_done),
+                "told_one" => s.told_one = flag.unwrap_or(s.told_one),
                 "campaign_preset" => s.campaign_preset = num.map_or(s.campaign_preset, |n| n.clamp(0, 2) as u8),
                 "last_map" => s.last_map = (!v.is_empty()).then(|| home::read(Path::new(v))),
                 "menu_size" => s.menu_size = SIZES.iter().position(|w| *w == v).map_or(s.menu_size, |n| n as u8),
@@ -421,6 +429,7 @@ impl Settings {
         }
         kv("crash_reports", (self.crash_reports as u8).to_string());
         kv("offer_warpzone", (self.offer_warpzone as u8).to_string());
+        kv("online_service", (self.online_service as u8).to_string());
         kv("join_copies", (self.join_copies as u8).to_string());
         kv("preset", self.preset.clone());
         kv("controller", (self.controller as u8).to_string());
@@ -433,6 +442,9 @@ impl Settings {
             kv("last_seen_version", v.clone());
         }
         kv("first_launch_done", (self.first_launch_done as u8).to_string());
+        if self.told_one {
+            kv("told_one", "1".into());
+        }
         kv("campaign_preset", self.campaign_preset.to_string());
         // (a line break in a name would be a line of its own here)
         // what lies beside the program moves with it
@@ -602,7 +614,18 @@ pub fn first_launch_done() -> bool {
 }
 
 pub fn set_first_launch_done() {
-    update(|s| s.first_launch_done = true);
+    // (there is only one program from their first day on)
+    update(|s| (s.first_launch_done, s.told_one) = (true, true));
+}
+
+/// Somebody has played here with a build from before there was only one, and nobody has told them.
+pub fn knows_two() -> bool {
+    let s = get();
+    s.first_launch_done && !s.told_one
+}
+
+pub fn set_told_one() {
+    update(|s| s.told_one = true);
 }
 
 /// A version string as stored: `0.2.44`, `1.0.0-rc.1`.
@@ -818,6 +841,7 @@ crash_reports = 0
             fullscreen: Some(true),
             crash_reports: false,
             offer_warpzone: false,
+            online_service: false,
             join_copies: false,
             preset: "my-game".into(),
             controller: false,
@@ -826,6 +850,7 @@ crash_reports = 0
             show_changelog: false,
             last_seen_version: Some("0.2.44".into()),
             first_launch_done: true,
+            told_one: true,
             campaign_preset: 0,
             last_map: Some("/maps/two words = one.swd".into()),
             last_tribe: Some("s4-1".into()),

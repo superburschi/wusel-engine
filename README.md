@@ -59,10 +59,12 @@ The [latest release](https://github.com/wusel-engine/wusel-engine/releases/lates
 | Android (64-bit ARM) | `wusel-engine-…-android.apk` |
 | Handhelds (PortMaster, experimental) | `wusel-engine-…-portmaster.zip` |
 
-**With Warpzone:** get the launcher from [warpzone.gg](https://warpzone.gg) (Windows, Linux,
-macOS, Android), pick *Wusel Engine* and install it. The launcher keeps it up to date and finds
-your copy of The Settlers IV, which it asks for at the moment; your other games are found by the
-engine itself.
+All of them hold the same program, and matches over the internet work in every one.
+
+**With Warpzone's launcher:** if you play other games there, too, get it from
+[warpzone.gg](https://warpzone.gg) (Windows, Linux, macOS, Android), pick *Wusel Engine* and
+install it. The launcher keeps it up to date and finds your copy of The Settlers IV, which it asks
+for at the moment; your other games are found by the engine itself.
 
 People who make maps find a small program for a terminal beside them,
 `wusel-tool-…-windows.zip` and `wusel-tool-…-linux.tar.gz`: it looks into maps and savegames and
@@ -182,7 +184,8 @@ handhelds, and environment variables that name a folder.
 - **Without a server**: on your local network, or directly by address. If someone drops out, they
   rejoin into their own settlement; if the host leaves, another player takes over.
 - **Online over [Warpzone](https://warpzone.gg)**: public and private rooms, friends, achievements,
-  cloud saves, and watching running games.
+  cloud saves, and watching running games. Nothing is sent there before you have said on the page
+  *Join others* that you want to, and an option switches it off again.
 - **On one screen**, with several mice and controllers.
 - **Room for everybody**: a map for 4 becomes one for 16 when it is repeated side by side.
 - **Signals to your allies**: look here, attack here, help here.
@@ -275,8 +278,8 @@ and answer issues. The engine is written from the games' file formats, their
 own data files, their observed behaviour and the open projects named below;
 it does not contain code of the original games.
 
-It also **runs through [warpzone.gg](https://warpzone.gg)**, an open-source
-game platform, but does not need it.
+Matches over the internet **run through [warpzone.gg](https://warpzone.gg)**, an open-source
+game platform. Everything else does not need it, and the engine can be built without it.
 
 If you want to work on it, or put it into a launcher or a package, begin with
 [AGENTS.md](AGENTS.md).

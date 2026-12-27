@@ -25,6 +25,9 @@ replay-other-release = Only release { $version } can show this replay
 replay-still-here = You are still playing this match. You can watch its replay when it is over.
 replay-was-watched = You have watched the replay of this match, so you know everything about it and can't go back into it.
 mp-full = This match is full.
+online-no-service = This program knows no service with such matches.
+online-not-opened = Open the page “Join others” first: online play has not been set up yet.
+online-is-off = Online play is switched off in the options. Matches in the local network and by address work.
 mp-kicked = Kicked: { $reason }
 
 ## Lobby
@@ -372,6 +375,9 @@ opt-show-changelog-desc = After an update, show once what changed in the new ver
 opt-crash-reports = Crash reports
 opt-crash-reports-desc = If the game crashes, send a short report so the error can be fixed. It holds no personal data.
 opt-crash-reports-more = Only the version, the operating system, the graphics card, these settings and where in the program it crashed.
+opt-online-service = Online play through Warpzone
+opt-online-service-desc = Matches and friends on the internet, free of charge, after you have agreed on the page “Join others”. Off: nothing goes to warpzone.gg.
+opt-online-service-more = Matches in the local network and by address always work. A report that you write and send yourself goes there also when this is off.
 opt-offer-warpzone = Tell about the Warpzone build
 opt-offer-warpzone-desc = Where you open or join a match, a small button tells how to play over the internet without setting anything up.
 opt-join-copies = Read two editions together
@@ -391,6 +397,7 @@ save-months = Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
 save-unsaved = Last match, not saved
 build-of = { $name } build
 build-without = Build without { $name }
+build-earlier = Earlier version
 save-never = Not saved yet.
 save-last = Last saved { $minutes ->
     [one] 1 minute ago.

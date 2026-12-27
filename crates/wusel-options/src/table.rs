@@ -160,6 +160,9 @@ pub const OPTIONS: &[Opt] = &[
     global("desktop_entry", Kind::Switch),
     global("show_changelog", Kind::Switch),
     global("crash_reports", Kind::Switch),
+    // the platform's service for matches over the internet, where there is one: off means that nothing
+    // is ever asked of it (the local network and addresses need none)
+    global("online_service", Kind::Switch),
     global("offer_warpzone", Kind::Switch),
     global("join_copies", Kind::Switch),
     // whose main menu: with the original one only Settlers IV can be started
