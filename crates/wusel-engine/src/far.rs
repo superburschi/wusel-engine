@@ -404,17 +404,23 @@ mod tests {
         Some((1 + others.count(), [first % SIZE.0 as usize, first / SIZE.0 as usize]))
     }
 
-    /// The colours of squares of 12×12 dots.
+    /// The colours of squares of 12×12 dots, as somebody sees them who is too far away for the dots: the
+    /// light of all of them together. (The mean of the numbers would call whatever is grainy darker.)
     fn squares(picture: &[u8]) -> Vec<[f32; 3]> {
         const SIDE: usize = 12;
         let wide = SIZE.0 as usize;
+        let light: Vec<f32> = (0..=255u8)
+            .map(|c| f32::from(c) / 255.0)
+            .map(|c| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) })
+            .collect();
+        let shown = |l: f32| 255.0 * if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
         let square = |n: usize| {
             let (x0, y0) = (n % (wide / SIDE) * SIDE, n / (wide / SIDE) * SIDE);
             let mut sum = [0.0; 3];
             for (x, y) in (0..SIDE * SIDE).map(|i| (x0 + i % SIDE, y0 + i / SIDE)) {
-                (0..3).for_each(|c| sum[c] += f32::from(picture[(y * wide + x) * 4 + c]) / (SIDE * SIDE) as f32);
+                (0..3).for_each(|c| sum[c] += light[usize::from(picture[(y * wide + x) * 4 + c])] / (SIDE * SIDE) as f32);
             }
-            sum
+            sum.map(shown)
         };
         (0..wide / SIDE * (SIZE.1 as usize / SIDE)).map(square).collect()
     }
@@ -440,12 +446,15 @@ mod tests {
             far.forget();
             let near = picture(&gpu, &mut far);
             far.never_far = false;
-            assert!(first == picture(&gpu, &mut far), "{zoom}: the same as before");
+            if let Some(dots) = other(&first, &picture(&gpu, &mut far)) {
+                wrong.push(format!("{zoom}: not the same as before, dots and the first one: {dots:?}"));
+            }
             let apart: Vec<f32> = squares(&first).iter().zip(squares(&near)).flat_map(|(a, b)| (0..3).map(move |c| (a[c] - b[c]).abs())).collect();
             let (mean, most) = (apart.iter().sum::<f32>() / apart.len() as f32, apart.iter().copied().fold(0.0, f32::max));
             println!("{zoom}: apart {mean:.2} on average, {most:.1} at most");
-            // (near, single dots of the large pictures are taken, which makes the woods darker than they are)
-            assert!(mean < 7.0 && most < 45.0, "{zoom}: {mean} {most}");
+            if mean >= 4.0 || most >= 40.0 {
+                wrong.push(format!("{zoom}: too far apart, {mean:.2} on average, {most:.1} at most"));
+            }
 
             // some ticks later, with land raised, trees gone and others there
             let m = far.session.running_mut().unwrap();
