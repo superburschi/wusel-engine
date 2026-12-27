@@ -35,6 +35,7 @@ mod pictures;
 mod places;
 mod platform;
 pub mod playback;
+pub mod strip;
 mod hit;
 mod hotkeys;
 mod release;
@@ -1456,6 +1457,7 @@ impl Home {
         let setup = self.menu.world.setup.clone();
         if testing {
             session.see_all();
+            crate::debug_view::begin_folded();
         }
         // (a guest may still have a map of their own from before; it stays here for another try,
         // should the match not begin)

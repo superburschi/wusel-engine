@@ -187,6 +187,8 @@ pub struct World {
     pub saving: Option<Saving>,
     /// Everybody in the match below, where people may cheat; empty: they may not.
     pub players: Vec<Somebody>,
+    /// They cannot have the debug view in that match.
+    pub no_debug: bool,
     /// What goes with a report to the makers of the program ([`Out::AskReport`](crate::Out::AskReport)).
     pub report: Report,
 }

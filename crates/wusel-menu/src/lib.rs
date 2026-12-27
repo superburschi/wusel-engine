@@ -154,6 +154,7 @@ pub mod choice;
 pub mod choosing;
 pub mod first;
 pub mod land;
+mod strip;
 mod watch;
 mod memory;
 mod menu;
