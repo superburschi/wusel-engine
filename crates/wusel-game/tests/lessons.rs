@@ -98,7 +98,19 @@ impl Pupil {
             let all = ["goods", "houses", "sites", "people", "vehicles"].iter().zip(lists).map(|(name, l)| format!("{name} {}", list(l)));
             format!("part {eco}: {}", all.collect::<Vec<_>>().join("; "))
         };
-        parts.iter().map(line).collect::<Vec<_>>().join("\n")
+        // what each site waits for: people, and boards, stone and gold
+        let sites = self.g.entities.iter().filter(|e| e.alive && e.owner == ME).filter_map(|e| match &e.kind {
+            Kind::Building(b) => Some((e, b, b.site.as_ref()?)),
+            _ => None,
+        });
+        let sites = sites.map(|(e, b, s)| {
+            let there = s.piles.map(|p| self.g.entities.pile(p).map_or((0, 0), |p| (p.amount, p.coming)));
+            format!(
+                "site {} at {},{}: stage {}, {} of {} to dig, {} diggers, {} builders, work {} of {}, has used {:?} of {:?}, there and coming {there:?}",
+                b.btype, e.pos.x, e.pos.y, s.stage, s.level_left, s.level_total, s.diggers.len(), s.builders.len(), s.work_done, s.work_total, s.consumed, s.cost
+            )
+        });
+        parts.iter().map(line).chain(sites).collect::<Vec<_>>().join("\n")
     }
 
     fn tick(&mut self) {

@@ -457,7 +457,12 @@ impl Ui {
         for (i, id) in [1245, 1246, 1247].into_iter().enumerate() {
             buttons.push(at(id, place([286 + 32 * i as u16, 283, 31, 31])));
         }
-        let rest: Vec<Spot> = all.controls.iter().filter(|k| !instead.contains(&k.id)).map(|k| at(k.id, place(rect(k)))).collect();
+        let there = |k: &Control| match at(k.id, place(rect(k))) {
+            // (one of the Romans' and Trojans' numbers has larger letters than all the others)
+            spot if k.kind == 4 && k.font == 1 => spot.words(3, k.text_format),
+            spot => spot,
+        };
+        let rest: Vec<Spot> = all.controls.iter().filter(|k| !instead.contains(&k.id)).map(there).collect();
         self.lay(PEOPLE, true, &rest);
         self.lay(FIND, true, &buttons);
     }
