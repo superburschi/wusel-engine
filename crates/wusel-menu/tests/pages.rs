@@ -337,6 +337,8 @@ fn the_table_says_all_slots_and_ids() {
         ("balance", "filter"),
         // (with a second person)
         ("start", "people"),
+        // (only if there are many)
+        ("match-rules", "search"),
     ];
     for kind in KINDS.into_iter().filter(|k| *k != "mind") {
         let slots = row(kind).split('|').nth(2).unwrap();

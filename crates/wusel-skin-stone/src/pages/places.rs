@@ -80,7 +80,7 @@ impl Build<'_> {
                 // (rows as high as a finger need more: else two of them would be seen, and a button says it better)
                 Body::Options(o) if spare > f32::max(330.0, 4.5 * self.finger) => {
                     spare -= 300.0;
-                    rules = Some(left.len());
+                    rules = Some((left.len(), o));
                     left.push(self.whole_entries(p.slot, o).tall());
                 }
                 Body::Options(_) if spare > high + 40.0 => {
@@ -216,7 +216,12 @@ impl Build<'_> {
             }
         }
         let taken = all(&sizes);
-        let below = rules.filter(|_| afar.is_empty() && body_h - taken > 330.0).map(|n| left.remove(n));
+        let below = rules.filter(|_| afar.is_empty() && body_h - taken > 330.0).map(|(n, o)| {
+            left.remove(n);
+            // (there all arrows have room to stand below each other)
+            let all = scroll(id("rules").at(77), column(skin::even_entries(o, room - 60.0)).gap(4.0).pad(0.0, 2.0));
+            tray(vec![all]).tall()
+        });
         // (all rows of one grid are equally high)
         let mut inside = Vec::new();
         let mut from = 0;

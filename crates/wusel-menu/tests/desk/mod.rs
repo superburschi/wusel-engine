@@ -342,6 +342,17 @@ impl Desk {
         self.say_on(self.ui.page(), name, what);
     }
 
+    /// The same with something on the page of all other rules of a match, and back again if it stays there.
+    pub fn say_behind(&mut self, name: &str, what: What) {
+        assert_eq!(self.menu.page(), "free");
+        self.say("more-rules", What::Press);
+        assert_eq!(self.menu.page(), "match-rules");
+        self.say(name, what);
+        if self.menu.page() == "match-rules" {
+            self.say("", What::Back);
+        }
+    }
+
     /// The same on a sheet over the page.
     pub fn say_on(&mut self, page: impl Into<Id>, name: &str, what: What) {
         self.menu.event(&mut self.ui, &Event { seat: 0, page: page.into(), id: name.into(), index: 0, what });

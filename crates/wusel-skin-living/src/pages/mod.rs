@@ -118,7 +118,9 @@ fn heading(page: &Page, wide: f32, flat: bool) -> Node {
     let mut names = vec![name];
     if !page.note.is_empty() {
         let long = about(&page.note, 25.0) > wide - 130.0;
-        names.push(note(&page.note).lines(if long { 2 } else { 1 }));
+        // (where every line above a table counts it has one, and whoever presses the start is told all of it)
+        let words = note(&page.note).lines(if long && !flat { 2 } else { 1 });
+        names.push(if flat { words.brief() } else { words });
     }
     let mut kids: Vec<Node> = back(page).into_iter().collect();
     kids.push(column(names).gap(0.0).wide());
@@ -352,11 +354,7 @@ fn on_trail(mut n: Node) -> Node {
     n
 }
 
-fn options(slot: Id, all: &[Entry]) -> Node {
-    scroll(slot, column(all.iter().map(entry).collect()).gap(4.0))
-}
-
-/// The same as wide as the page, with what each of them does where there is room.
+/// Lines to set something, as wide as the page, with what each of them does where there is room.
 fn options_wide(slot: Id, all: &[Entry], room: &Room) -> Node {
     scroll(slot, column(wusel_ui::skin::entries_in(all, room, room.w * 0.8, on_trail)).gap(4.0))
 }
