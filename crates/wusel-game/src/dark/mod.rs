@@ -7,7 +7,7 @@
 //!   temple's strike), mushroom farm (its farmer), manakopter hall.
 //! * `units.rs`: dark gardeners (green → dark), mushroom farmers, slaves
 //!   (the other tribes' gardeners are specialists.rs; their work calls
-//!   `gardener_heals` → `convert_patch`).
+//!   `gardener_heals` → `turn_green`).
 //! * `shaman.rs`: shamans (enslave, rot, teleport).
 //! * `kopter.rs`: the manakopter (flying transport).
 //! * `play.rs`, `set.rs`: the tribe as people and computers play it, and its

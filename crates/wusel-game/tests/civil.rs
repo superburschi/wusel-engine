@@ -253,14 +253,16 @@ fn hunters_do_not_share_an_animal() {
         there == [true; 2]
     });
     assert!(came.is_some(), "a hunter in each hut");
-    let mut added = 0;
-    for hut in huts {
-        let (at, wc) = (g.entities.get(hut).unwrap().pos, g.entities.building(hut).unwrap().work_center);
-        let eco = g.entity_eco(hut);
-        let cells = cells_near(at.offset(wc.0, wc.1), 12).filter(|&c| g.eco_of(c) == eco).collect::<Vec<_>>();
-        added += cells.into_iter().step_by(5).filter(|&c| g.add_animal(4, c).is_some()).take(8).count();
-    }
-    assert!(added >= 8, "{added} animals");
+    let add = |g: &mut Game| -> usize {
+        let mut added = 0;
+        for hut in huts {
+            let (at, wc) = (g.entities.get(hut).unwrap().pos, g.entities.building(hut).unwrap().work_center);
+            let eco = g.entity_eco(hut);
+            let cells = cells_near(at.offset(wc.0, wc.1), 12).filter(|&c| g.eco_of(c) == eco).collect::<Vec<_>>();
+            added += cells.into_iter().step_by(5).filter(|&c| g.add_animal(4, c).is_some()).take(8).count();
+        }
+        added
+    };
     let reserved = |g: &Game| -> Vec<(Id, Pos)> {
         let alive = g.animals.iter().map(|(_, a)| a).filter(|a| a.hunter != 0 && !matches!(a.state, AState::Dead { .. }));
         alive.map(|a| (a.hunter, a.pos)).collect()
@@ -269,11 +271,21 @@ fn hunters_do_not_share_an_animal() {
         Activity::Job(r) => r.target,
         _ => None,
     };
-    let both = run_until(&mut g, 8000, |g| {
-        let r = reserved(g);
-        assert!(r.len() < 2 || r[0].0 != r[1].0, "one animal for each hunter: {r:?}");
-        huts.iter().all(|&h| target(g, h).is_some_and(|t| r.iter().any(|x| x.1 == t)))
-    });
+    // (they run away or are shot: there are always new ones, until both hunters are out)
+    let mut both = None;
+    for round in 0..8 {
+        let added = add(&mut g);
+        assert!(round > 0 || added >= 8, "{added} animals");
+        both = run_until(&mut g, 1000, |g| {
+            let r = reserved(g);
+            assert!(r.len() < 2 || r[0].0 != r[1].0, "one animal for each hunter: {r:?}");
+            huts.iter().all(|&h| target(g, h).is_some_and(|t| r.iter().any(|x| x.1 == t)))
+        });
+        eprintln!("round {round}: {added} animals, both hunt after {both:?}");
+        if both.is_some() {
+            break;
+        }
+    }
     assert!(both.is_some(), "both hunt at the same time: {:?}, {:?}", reserved(&g), huts.map(|h| target(&g, h)));
     assert_ne!(target(&g, huts[0]), target(&g, huts[1]));
     let gone = g.entities.building(huts[0]).unwrap().worker;
@@ -313,6 +325,32 @@ fn fish_migration_keeps_the_total() {
     if before > 0 {
         assert!(changed > 0, "some fish moved");
     }
+}
+
+#[test]
+fn fish_move_by_chance_and_stay_in_the_sea() {
+    let Some(mut g) = game(ROMAN) else { return };
+    let all = |g: &Game, c: Pos, is: &dyn Fn(u8) -> bool| DIRS.iter().all(|&(x, y)| g.world.inside(c.offset(x, y)) && is(g.world.ground[g.world.idx(c.offset(x, y))]));
+    let at = (0..g.world.cells() as usize).map(|i| g.world.pos(i)).find(|&c| g.world.ground[g.world.idx(c)] < 8 && all(&g, c, &|g| g < 8)).expect("sea");
+    let around: Vec<usize> = DIRS.iter().map(|&(x, y)| g.world.idx(at.offset(x, y))).collect();
+    let middle = g.world.idx(at);
+    // (always the same tick: only chance tells where one goes)
+    let goes = |g: &mut Game, there: u8| {
+        around.iter().for_each(|&i| g.world.resource[i] = there);
+        g.world.resource[middle] = 5;
+        g.migrate_fish(middle);
+        assert_eq!(around.iter().chain([&middle]).map(|&i| u32::from(g.world.resource[i])).sum::<u32>(), 5 + 6 * u32::from(there));
+        around.iter().position(|&i| g.world.resource[i] != there)
+    };
+    let seen: std::collections::BTreeSet<_> = (0..200).map(|_| goes(&mut g, 1)).collect();
+    assert_eq!(seen, (0..6).map(Some).collect(), "to every side");
+    // nobody goes where no fish are, nor where there is no room
+    assert!((0..50).all(|_| goes(&mut g, 0).is_none()));
+    assert!((0..50).all(|_| goes(&mut g, 15).is_none()));
+    // nor up a river
+    let river = around[0];
+    g.world.ground[river] = 0x60;
+    assert!((0..200).all(|_| goes(&mut g, 1) != Some(0)));
 }
 
 // ------------------------------------------------------------- specialists
