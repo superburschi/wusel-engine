@@ -247,7 +247,7 @@ fn rows_with_names(l: &Items, (w, h): (f32, f32), theme: &Theme) -> Option<usize
     // (as small as letters may become; so many lines as there is room for)
     let letter = look.min.min(look.size) * look.wide;
     let most = |rows: usize| lines_under(rows, h, line);
-    (1..=many).take_while(|rows| most(*rows) >= 2).find(|rows| {
+    (1..=many).take_while(|rows| most(*rows) >= 1).find(|rows| {
         let each = (w - EDGES) / many.div_ceil(*rows) as f32;
         each >= STATION + 8.0 && l.items.iter().all(|i| lines_of(topic(i), each - 6.0, letter).is_some_and(|n| n <= most(*rows)))
     })
