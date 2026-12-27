@@ -910,5 +910,6 @@
  "What a map says of itself comes first in the help during the match (F1), one line of the messages says it at the start (option \"Words of the map at the start\"), and savegames keep it; the list of maps begins with the one played last, or with a small one for two players that is won as usual": "地图自己的说明在对局中位于帮助（F1）的最前面，开局时消息中会显示一行（选项“开局时显示地图的说明”），存档也会保留；地图列表默认选中上次玩过的地图，否则选中一张按常规方式取胜的双人小地图",
  "Settlers IV: the names below the lessons are there in Polish, Spanish and Russian, too": "《工人物语4》：波兰语、西班牙语和俄语中，课程下方现在也显示名称",
  "Settlers IV: computer players put the strongest of the soldiers who wait at home into their castles and large towers, and no longer one man alone": "《工人物语4》：电脑玩家会把在家待命的士兵中最强的派进城堡和大型塔楼，不再只留一个人",
- "Settlers IV: normal and hard computer players begin with a finished large tower and a man in it; missions, the easy and the classic one stay as they are": "《工人物语4》：普通和困难级别的电脑玩家开局时有一座建好并有人驻守的大塔楼；任务、简单级别和经典电脑玩家保持不变"
+ "Settlers IV: normal and hard computer players begin with a finished large tower and a man in it; missions, the easy and the classic one stay as they are": "《工人物语4》：普通和困难级别的电脑玩家开局时有一座建好并有人驻守的大塔楼；任务、简单级别和经典电脑玩家保持不变",
+ "Settlers IV: computer players build a second barracks for a bigger town or when weapons wait before a full one, hard ones a third": "《工人物语4》：城镇变大或武器在已满的兵营外等候时，电脑玩家会建造第二座兵营，困难级别还会建造第三座"
 }

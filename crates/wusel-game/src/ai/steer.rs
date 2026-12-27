@@ -408,7 +408,13 @@ impl EcoAi {
         if mine.is_some() && pa.census.built(b::TOOLSMITH) > 0 && g.players[usize::from(player) - 1].tool_orders[usize::from(good::PICKAXE)] == 0 {
             g.ai_cmd(player, Command::SetToolOrder { player, good: good::PICKAXE, count: 1 });
         }
-        // (a busy town always has as many sites as it may have: its first castle would never have its turn)
+        // (a busy town always has as many sites as it may have: its next barracks and its first castle would never
+        // have their turn)
+        if self.wants_barracks(g, pa) {
+            let at = Self::mean_pos(pa, b::WEAPONSMITH).unwrap_or(pa.base);
+            self.wanted = Some((b::BARRACKS, self.request(Goal::Near { btype: b::BARRACKS, at })));
+            return;
+        }
         if self.forts(pa) == [0; 2]
             && let Some((btype, at)) = self.next_fort(g, player, pa)
         {

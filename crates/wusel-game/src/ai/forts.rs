@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the three levels of a free match do for their defence once they have an army: a castle and large
-//! towers beside the barracks with some of those who wait at home in them, and in the towers near somebody
-//! else's land there stand the strongest of those around.
+//! What the three levels of a free match do for their defence once they have an army: more barracks for a
+//! bigger town, a castle and large towers beside them with some of those who wait at home in them, and in
+//! the towers near somebody else's land there stand the strongest of those around.
 //! The original's build small towers only, with one soldier in each.
 
 use super::PlayerAi;
@@ -13,6 +13,7 @@ use super::steer::is_scarce;
 use crate::entity::Id;
 use crate::game::{Command, Game};
 use crate::grid::Pos;
+use crate::ids::good;
 use crate::military::{TowerOp, bt, warrior_type, wt};
 
 /// Soldiers it has before the first castle, and more for each one after that and for each large tower.
@@ -20,10 +21,39 @@ const ARMY: i32 = 40;
 const ARMY_EACH: i32 = 25;
 /// It mans its towers well with so many times as many soldiers as they hold.
 const TO_SPARE: usize = 3;
+/// One barracks is enough for so many weaponsmiths.
+const SMITHS_EACH: usize = 4;
+/// Weapons of a kind that lie about because the barracks have no room for them.
+const LEFT_OUTSIDE: u32 = 4;
 /// So far around a castle those stand who may go into it.
 const AROUND: [i32; 2] = [20, 40];
 
+/// Whether so many barracks are too few for its weaponsmiths. `full`: they have no room for the weapons
+/// that lie about.
+fn too_few_barracks(there: usize, most: usize, smiths: usize, full: bool) -> bool {
+    there > 0 && there < most && (full || smiths >= SMITHS_EACH * there)
+}
+
 impl EcoAi {
+    /// One barracks more, when those it has all stand (the first one belongs to the usual order of things).
+    pub(super) fn wants_barracks(&self, g: &Game, pa: &PlayerAi) -> bool {
+        let built = pa.census.built(b::BARRACKS);
+        pa.has_ways_of_its_own(g)
+            && self.count_all(pa, b::BARRACKS) == built
+            && too_few_barracks(built, pa.skill().barracks, pa.census.built(b::WEAPONSMITH), Self::barracks_are_full(g, pa))
+            && !self.no_place.iter().any(|x| x.0 == b::BARRACKS)
+    }
+
+    /// More weapons lie about than its barracks have room for, although there is gold for them.
+    fn barracks_are_full(g: &Game, pa: &PlayerAi) -> bool {
+        let barracks = || pa.census.buildings.iter().filter(|x| x.btype == b::BARRACKS).filter_map(|x| g.entities.building(x.id));
+        let piles = |good: u8| barracks().filter_map(move |x| x.piles.iter().filter_map(|p| g.entities.pile(*p)).find(|p| p.good == good));
+        let most = g.numbers().pile as u8;
+        let full = |good: u8| pa.census.stock(good) >= LEFT_OUTSIDE && piles(good).all(|p| !p.has_space(most));
+        // (somebody of the third level takes two bars)
+        piles(good::GOLDBAR).all(|p| p.available() >= 2) && [good::SWORD, good::BOW].into_iter().any(full)
+    }
+
     /// Its castles and large towers, those being built, too; the large tower it begins with is none of them.
     pub(super) fn forts(&self, pa: &PlayerAi) -> [usize; 2] {
         [self.count_all(pa, bt::CASTLE), self.count_all(pa, bt::BIG_TOWER).saturating_sub(pa.skill().begins_large)]
@@ -106,5 +136,19 @@ impl MilAi {
         if let Some(op) = op {
             g.ai_cmd(player, Command::TowerCommand { id: tower, op });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::too_few_barracks;
+
+    #[test]
+    fn more_barracks_for_more_smiths() {
+        let after = |smiths: usize, most: usize| (1..).find(|n| !too_few_barracks(*n, most, smiths, false)).unwrap();
+        assert_eq!([0, 3, 4, 7, 8, 20].map(|smiths| after(smiths, 3)), [1, 1, 2, 2, 3, 3]);
+        assert_eq!(after(20, 2), 2);
+        assert!(too_few_barracks(1, 2, 1, true), "weapons wait outside");
+        assert!(!too_few_barracks(0, 3, 9, true), "the first one has its own time");
     }
 }

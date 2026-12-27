@@ -19,6 +19,8 @@ skill! {
     /// At least so many diggers and builders, and more by its sites (0: as many as the original's want).
     diggers: i32 = 0,
     builders: i32 = 0,
+    /// The most barracks, in a big town.
+    barracks: usize = 1,
     /// The most castles and large towers beside its barracks.
     castles: i32 = 0,
     large: i32 = 0,
@@ -110,6 +112,7 @@ const OURS: Skill = Skill {
     builders: 30,
     foresters: 50,
     enough: 24,
+    barracks: 2,
     castles: 2,
     large: 3,
     tears_down: 2,
@@ -160,6 +163,7 @@ const LEVELS: [Skill; 3] = [
         short_towers: 2,
         economy: 100,
         begins_large: 1,
+        barracks: 3,
         gold: 200,
         first_gold: 30,
         sites: 25,
