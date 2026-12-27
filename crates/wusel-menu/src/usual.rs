@@ -652,7 +652,10 @@ fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
 }
 
 /// So much of the width what there is to say about something has beside a long list.
-const ASIDE: f32 = 0.4;
+fn aside_part(room: &Room) -> f32 {
+    // (a square window is just wide enough for both)
+    if room.w < 1500.0 { 0.47 } else { 0.4 }
+}
 
 /// The things in the middle of a page.
 fn centre(p: &Part, page: &Page, room: &Room) -> Node {
@@ -664,7 +667,7 @@ fn centre(p: &Part, page: &Page, room: &Room) -> Node {
         }
         // (with very large letters every line counts: no heads)
         Body::Items(l) if room.h < 640.0 => lines(l, 0.0),
-        Body::Items(l) => lines(l, if page.part("story").is_some() && room.w >= 1250.0 { room.w * (1.0 - ASIDE) } else { room.w } - 40.0),
+        Body::Items(l) => lines(l, if page.part("story").is_some() && room.w >= 1250.0 { room.w * (1.0 - aside_part(room)) } else { room.w } - 40.0),
         Body::People(t) => scroll(page.id.at(3), skin::people(t).height(Len::Fit)),
         Body::Own(f) if page.is_broad() => {
             // without the name of the page above it, and the buttons below
@@ -996,7 +999,7 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
         };
         // (beside a list always the same, however much there is to read about the one or the other)
         let other = match (one, other) {
-            (Len::Fill(a), Len::Fill(b)) if page.is_steady() => Len::Part(if a > 2.0 { ASIDE } else { b / (a + b) - 0.008 }),
+            (Len::Fill(a), Len::Fill(b)) if page.is_steady() => Len::Part(if a > 2.0 { aside_part(room) } else { b / (a + b) - 0.008 }),
             _ => other,
         };
         let mut beside = column(beside).width(other).tall();
