@@ -1918,9 +1918,10 @@ fn pictures_of_one_game() {
     d.say("all:look_s1", What::Choose(1));
     assert_eq!((at(&mut d, "s1"), at(&mut d, "s2")), (one("look_s1", "IV"), one("look", "III")));
     // what was changed, in words
-    d.show("preset");
-    let page = d.menu.shown();
-    let Some(Body::Story { text, .. }) = page.part("story") else { panic!("no story") };
+    let own = format!("preset:{}", d.menu.world.presets[d.menu.world.preset].id);
+    d.show("presets");
+    d.choose(&own);
+    let text = story(&d);
     assert!(text.contains("(I)") && text.contains("(II)") && !text.contains("(III)"), "{text}");
 }
 
