@@ -500,10 +500,10 @@ pub const OPTIONS: &[Opt] = &[
     local("rumble", C::Interface, &[S1, S2, S3], Kind::Switch, [0, 1, 1]),
     local("stereo_effects", C::Interface, &[S1, S2], Kind::Switch, [0, 0, 1]),
     local(
-        "s2_music",
+        "cd_music",
         C::Interface,
         &[S2],
-        Kind::Choice(&[("recorded", "opt-s2-music-recorded"), ("instruments", "opt-s2-music-instruments"), ("card", "opt-s2-music-card")]),
+        Kind::Choice(&[("recorded", "opt-cd-music-recorded"), ("instruments", "opt-cd-music-instruments"), ("card", "opt-cd-music-card")]),
         [0, 0, 0],
     ),
     local("few_equal_sounds", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
@@ -1039,7 +1039,7 @@ pub const GROUPS: &[Group] = &[
         "s2",
         &[
             ("picture", &["look", "graphics_packs", "soft_fog"]),
-            ("sound", &["s2_music"]),
+            ("sound", &["cd_music"]),
             ("handling", &["building_places", "road_preview", "building_ranges", "soldier_health"]),
             ("play", &["pace", "tool_ordering", "build_order"]),
         ],

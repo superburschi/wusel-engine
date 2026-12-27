@@ -212,7 +212,7 @@ fn games_and_graphics() {
     // instruments for the notes: a file, or one in an archive; not everything with this name
     let font = b"RIFF\x04\0\0\0sfbk";
     let got = give(&library, from.file("GM.sf2", font)).unwrap();
-    assert_eq!((got.what, got.folder.unwrap().join("GM.sf2").is_file()), (What::Instruments, true));
+    assert_eq!((got.what, got.folder.unwrap().join("gm.sf2").is_file()), (What::Instruments, true));
     assert_eq!(give(&library, from.file("other.sf2", b"RIFF\x04\0\0\0WAVE")), Err(Error::Unknown));
     let got = give(&library, from.file("fonts.zip", &zip(&[("x/Big.sf3", &font[..]), ("x/demo.mp3", b"mp3")]))).unwrap();
     let at = got.folder.unwrap();
