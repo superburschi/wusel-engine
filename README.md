@@ -2,7 +2,7 @@
   <a href="https://wusel.warpzone.gg"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/banner.webp" width="100%" alt="Wusel Engine: settlers put up the golden letters of the name in their village"></a>
 </p>
 
-<h3 align="center">The Settlers IV on today's computers, phones and handhelds.<br>Free and open source. With a preview of Settlers III, and Settlers I, II and Widelands as experiments.</h3>
+<h3 align="center">The Settlers IV on today's computers, phones and handhelds.<br>Free and open source. With a preview of Settlers III, and Settlers I and II as experiments.</h3>
 
 <p align="center">
   <a href="https://github.com/wusel-engine/wusel-engine/releases/latest"><img src="https://img.shields.io/github/v/release/wusel-engine/wusel-engine?label=release&color=b45309" alt="Latest release"></a>
@@ -25,7 +25,7 @@ you want.
 > [!IMPORTANT]
 > **You need your own copy of the game**, the History Edition from Ubisoft Connect or the edition
 > from GOG ([where to buy them](#your-games)). Wusel Engine contains nothing of it: no picture, no
-> sound, no map. Only Widelands is free, and the engine fetches it for you.
+> sound, no map.
 
 ## Download
 
@@ -145,7 +145,6 @@ One of them is enough.
 | **The&nbsp;Settlers&nbsp;III** (Preview)<br>Free games and missions, all four tribes, magic, machines of war, computer players, the original interface | [Ultimate&nbsp;Collection](https://www.gog.com/en/game/the_settlers_3_ultimate_collection) (GOG)<br>[History&nbsp;Edition](https://www.ubisoft.com/en-gb/games/the-settlers-iii-history-edition) (Ubisoft) |
 | **The&nbsp;Settlers&nbsp;II** (Experimental)<br>Free games and all campaigns, war, seafaring, trade, computer players, the original interface | [Gold&nbsp;Edition](https://www.gog.com/en/game/the_settlers_2_gold_edition) (GOG)<br>[History&nbsp;Edition](https://www.ubisoft.com/en-gb/games/the-settlers-ii-veni-vidi-vici-history-edition) (Ubisoft) |
 | **The&nbsp;Settlers (I)** (Experimental)<br>Every world by its number, the 30 missions and the training games, computer players, the original interface | [History&nbsp;Edition](https://www.ubisoft.com/en-gb/games/the-settlers-history-edition) (Ubisoft) |
-| **Widelands** (Experimental)<br>Free games with all five tribes and every win condition, also on the maps of The Settlers II, the tutorials and campaigns, ships and expeditions, computer players, sounds and music, the original interface | Free: [widelands.org](https://www.widelands.org/), or one press in the game |
 
 All of them together: [The Settlers History Collection](https://www.ubisoft.com/en-gb/games/the-settlers-history-collection)
 at Ubisoft, the [Settlers Bundle](https://www.gog.com/en/game/settlers_bundle) at GOG. These are
@@ -240,10 +239,12 @@ handhelds, and environment variables that name a folder.
 
 You can play all of this today, but expect rough edges:
 
-- **The Settlers I and II and Widelands** as whole games, each with its original interface.
+- **The Settlers I and II** as whole games, each with its original interface.
 - **Tribes of one game in another**: Settlers II, III and IV on one map, each with their own economy
   and rules. III and IV can lend each other their tribes, and the **Dark Tribe** can be played.
 - **One game with the graphics of another**, and back again in the middle of a match.
+- **[Widelands](https://www.widelands.org/)**, a free game in the style of Settlers II, as an add-on:
+  switched on in the settings, and the engine fetches it for you.
 
 <table>
 <tr>
@@ -264,8 +265,8 @@ You can play all of this today, but expect rough edges:
 </tr>
 </table>
 
-Next: the tribes of Widelands on one map with those of Settlers II, those of Settlers I, too, and
-ranked matches with leagues and tournaments.
+Next: the tribes of Settlers I on one map with those of Settlers II, and ranked matches with leagues
+and tournaments.
 
 ## Help and ideas
 
