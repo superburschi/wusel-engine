@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use wusel_formats::{install, map::MapFile};
+use wusel_game::ai::steer::Steer;
 use wusel_game::entity::{Id, Kind};
 use wusel_game::game::{Command, Game};
 use wusel_game::grid::{Pos, Spiral};
@@ -308,6 +309,12 @@ impl Pupil {
             }
             // (only who has made the match may do that)
             "computer" => self.orders.push((0, Command::SetAi { player: ME, level: num(0) as u8 })),
+            // (one that is told what the texts ask for, and does something about it when it is stuck)
+            "wish" => {
+                let wants = t.rest[1..].iter().map(|name| (self.building(name), 1)).collect();
+                let steer = Steer { wants, ..Steer::default() };
+                self.orders.push((0, Command::SteerAi { player: ME, level: num(0) as u8, steer }));
+            }
             other => panic!("{other}?"),
         }
     }

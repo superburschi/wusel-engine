@@ -141,7 +141,9 @@ lesson 10
 31 every 400 attack 38 GUARDTOWERSMALL
 
 lesson 11
-3 computer 2
+# (not `computer 2`: that is one as in the original, and now and then it stands still for good. When
+# the stones run out all its sites stop and keep theirs, and the only stonecutter's hut lacks two.)
+3 wish 2 GRAINFARM WATERWORKHUT MILL BAKERY FISHERHUT ANIMALRANCH SLAUGHTERHOUSE IRONMINE COALMINE GOLDMINE SMELTIRON SMELTGOLD TOOLSMITH WEAPONSMITH BARRACKS SMALLTEMPLE VINYARD
 
 lesson 12
 5 want GARDENER 10
