@@ -421,23 +421,12 @@ impl Menu {
         self.open_generated(r);
     }
 
-    /// The random maps with two sides, as their page begins with them.
-    pub(crate) fn ground_for_tests(&self) -> Option<Recipe> {
-        let g = &self.world.generator;
-        // (in the menu of one game that one)
-        let mine = |w: &&GameId| self.world.only.is_none_or(|o| o == **w);
-        let at = [GameId::S4, GameId::S3].iter().filter(mine).find_map(|w| g.games.iter().position(|o| o == w))?;
-        Some(Recipe { game: g.games[at], values: g.first.get(at)?.clone(), ..Recipe::default() })
-    }
-
-    /// A match of computer players alone, to look for mistakes: on such a map, unless somebody takes another one.
+    /// A match of computer players alone, to look for mistakes: the way of a random map, with another end.
     pub(crate) fn open_test_match(&mut self, ui: &mut Ui) {
-        let Some(r) = self.ground_for_tests() else { return };
         self.world.setup = None;
+        self.forget_map();
         self.at.free.testing = true;
-        let seed = self.new_seed();
-        self.take_generated(Recipe { seed, ..r });
-        self.open(ui, "free");
+        self.open_random(ui);
     }
 
     /// Nobody arranges a test match any more: what was arranged before comes back.
@@ -1638,11 +1627,7 @@ impl Menu {
             }
         }
         let state = self.state(&w.lobby.state, "room-opening").filter(|_| w.together());
-        let again = match () {
-            _ if self.at.free.testing => self.t("test-match-you"),
-            _ if self.at.free.recalled => self.t("plan-last"),
-            _ => String::new(),
-        };
+        let again = if self.at.free.testing { self.t("test-match-you") } else { String::new() };
         let modes = w.setup.as_ref().filter(|s| s.scripted()).map(|s| format!("{}: {}", self.t("modes"), self.modes_line(s)));
         let goal = modes.or_else(|| self.other_goal(w.setup.as_ref()?)).unwrap_or_default();
         let peace = w.setup.as_ref().and_then(|s| self.peace_at_first(s)).unwrap_or_default();

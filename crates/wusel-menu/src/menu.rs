@@ -363,6 +363,7 @@ impl Menu {
         let Some(kind) = KINDS.into_iter().chain([BESIDE]).find(|k| *k == kind) else { return };
         if kind == "start" {
             self.at.single = false;
+            self.leave_test_match();
         }
         self.at.awaits = None;
         for s in self.sheets.drain(..) {
@@ -464,7 +465,6 @@ impl Menu {
             "mind" => self.insert = None,
             "saves" => self.at.save_folder = None,
             "report" => self.report_gone(),
-            "free" => self.leave_test_match(),
             "options" | "topic" => self.left_options(),
             ALL_RULES => self.at.free.find.clear(),
             _ => {}
@@ -477,6 +477,7 @@ impl Menu {
         match self.page() {
             "generator" | "symmetry" => self.start_generator(),
             "map-key" => self.start_key(),
+            "start" => self.leave_test_match(),
             _ => {}
         }
     }

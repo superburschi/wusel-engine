@@ -109,7 +109,7 @@ fn a_free_game_after_a_restart() {
     let mut d = restart(&d);
     d.show("free");
     assert_eq!(setup(&d), before);
-    assert!(d.reads("As last time"), "{:?}", d.texts());
+    assert!(!d.reads("As last time"), "nobody has to be told: {:?}", d.texts());
     // nobody opens a room by looking at a page
     assert_eq!(d.asked(|o| matches!(o, Out::Door(_))), 0);
 
@@ -134,7 +134,7 @@ fn the_menu_of_one_game_remembers_only_its_own() {
         let w = later(&d);
         let mut d = desk(World { memory: Memory { last: last.clone(), ..kept.clone() }, presets: w.presets, preset: w.preset, ..sample::original(game) });
         d.show("free");
-        assert_eq!((setup(&d).map.game, setup(&d) == setup(&arranged()), d.reads("As last time")), (game, own, own));
+        assert_eq!((setup(&d).map.game, setup(&d) == setup(&arranged()), d.reads("As last time")), (game, own, false));
         d.say_behind("plans", What::Press);
         assert_eq!(read(&d, "list").contains("As last time"), own, "{}", read(&d, "list"));
     }
@@ -805,19 +805,20 @@ fn a_test_match() {
     assert_eq!(d.at("test-match"), None, "nobody else has that button");
     let mut d = arranged();
     let before = setup(&d).map;
-    let w = &mut d.menu.world;
-    let of_game = |players| std::collections::BTreeMap::from([("players".into(), Setting::Number(players)), ("teams".into(), Setting::Number(2))]);
-    w.generator.first = w.generator.games.iter().map(|g| of_game(if *g == GameId::S4 { 8 } else { 4 })).collect();
-    w.can.test_match = true;
+    d.menu.world.can.test_match = true;
     // the painted first page, the plain one and the menu of one game: each has it
-    for (front, only) in [(1, None), (0, Some(GameId::S4)), (0, None)] {
+    for (front, only) in [(1, None), (0, None), (0, Some(GameId::S4))] {
         d.menu.world.options.iter_mut().filter(|o| o.key == "front_page").for_each(|o| o.value = front);
         d.menu.world.only = only;
         d.menu.home(&mut d.ui);
         d.wait(0.3);
         assert!(d.at("test-match").is_some(), "first page {front}, menu of {only:?}");
     }
+    // it is the way of a random map, with another end
     d.say("test-match", What::Press);
+    d.wait(0.3);
+    assert_eq!(d.menu.page(), "map-key");
+    d.say("take", What::Press);
     d.wait(0.3);
     // nothing begins by itself: everything can be arranged, and what is chosen stays
     let is_test = |o: &Out| matches!(o, Out::TestMatch(_));
@@ -833,6 +834,8 @@ fn a_test_match() {
     d.menu.home(&mut d.ui);
     d.wait(0.3);
     d.say("test-match", What::Press);
+    d.wait(0.3);
+    d.say("take", What::Press);
     d.wait(0.3);
     d.say("opt:cheats", What::Switch(false));
     d.say("begin", What::Press);
