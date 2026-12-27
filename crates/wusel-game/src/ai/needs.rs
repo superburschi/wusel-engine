@@ -57,7 +57,7 @@ const PLENTY: i32 = 1000;
 /// So much of what a workshop works with lies about when it cannot keep up.
 const LIES_ABOUT: u32 = 6;
 /// When it is short of stones after so many ticks it digs for them (in so many places).
-const DIGS: [u32; 3] = [7000, 20_000, 36_000];
+const DIGS: [u32; 5] = [7000, 16_000, 24_000, 34_000, 44_000];
 
 /// One kind of food, for one kind of mine.
 #[derive(Clone, Copy, Default)]
@@ -109,8 +109,8 @@ fn meals(mine: u16, [fish, meat, bread]: [Food; 3], stones: Stones) -> [u8; 3] {
 impl Game {
     /// A sturdy computer player makes no soldiers of its last carriers.
     pub(crate) fn ai_spares_a_soldier(&self, player: u8) -> bool {
-        let sturdy = self.ai_level(player) > 0 && self.ai.players.get(usize::from(player).wrapping_sub(1)).is_some_and(|p| p.sturdy(self));
-        !sturdy || self.carriers_left(player, None) > KEEPS
+        let sturdy = self.ai.players.get(usize::from(player).wrapping_sub(1)).filter(|p| self.ai_level(player) > 0 && p.sturdy(self));
+        sturdy.is_none_or(|p| self.carriers_left(player, None) > EcoAi::carriers_needed(p))
     }
 }
 
@@ -141,10 +141,12 @@ impl EcoAi {
         all
     }
 
-    /// Stone mines it shall have. The rocks on the surface are few on most maps; whoever builds
-    /// the first mine when they are gone has no stones left for it.
+    /// Stone mines it shall have: none as long as there are rocks for one stonecutter more. The rocks on
+    /// the surface are few on most maps; whoever builds the first mine when they are gone has no
+    /// stones left for it. One there is always as soon as it makes weapons, and as many as its tribe
+    /// builds with stones when they are short for long.
     pub(super) fn stone_mines(&self, g: &Game, player: u8, pa: &PlayerAi) -> usize {
-        if begins(pa) {
+        if begins(pa) || self.wants_stonecutter(g, player, pa) {
             return 0;
         }
         let enough = self.target(g, pa, g.tribe_of(player), good::STONE).max(0) as u32;
@@ -152,7 +154,12 @@ impl EcoAi {
         let few = usize::from(left < 2 * enough) + usize::from(left < enough);
         let short = pa.census.stock(good::STONE) < SCARCE;
         let digs = DIGS.iter().filter(|t| short && g.tick > **t).count();
-        few.max(digs).max(usize::from(Self::working(pa, b::WEAPONSMITH) > 0))
+        let most = match folk::kin(g.tribe_of(player)) {
+            0 => 4,
+            1 => 3,
+            _ => 5,
+        };
+        few.max(digs).max(usize::from(Self::working(pa, b::WEAPONSMITH) > 0)).min(most)
     }
 
     /// What it shall be able to make of a good: `v` at first, and more and more as long as the
@@ -161,10 +168,16 @@ impl EcoAi {
     pub(super) fn grown(g: &Game, pa: &PlayerAi, good_: u8, t: u32, v: i32) -> i32 {
         let later = |from: u32, most: i32| ((t.saturating_sub(from) / GROWS).min(100) as i32 * 10).min(most);
         let short = |k: u8| pa.census.stock(k) < SCARCE;
+        let few = |k: u8| pa.census.stock(k) < pa.skill().enough;
         let war = Self::working(pa, b::BARRACKS) > 0 && !short(good::BOARD) && !short(good::STONE);
+        let v = match good_ {
+            good::BOARD => v * pa.skill().wood / 100,
+            good::STONE => v * pa.skill().rocks / 100,
+            _ => v,
+        };
         match good_ {
-            good::BOARD if short(good::BOARD) => v.max(BOARDS) + later(20_000, 100),
-            good::STONE if short(good::STONE) => v + later(6000, 60),
+            good::BOARD if few(good::BOARD) => v.max(BOARDS) + later(20_000, 100),
+            good::STONE if few(good::STONE) => v + later(6000, 60),
             good::SWORD if war => v + later(10_000, pa.skill().weapons),
             good::GOLDBAR if war => v.max(pa.skill().first_gold) + later(16_000, pa.skill().gold),
             good::GOLDBAR if Self::gold_first(g, pa) && Self::working(pa, b::SMELTIRON) > 0 => v.max(pa.skill().first_gold),
@@ -182,10 +195,40 @@ impl EcoAi {
     /// Carriers without work, and those who are about to leave a new house; counted up to `most`.
     /// (Whoever has no bed is on strike and does nothing until there is one.)
     fn idle(g: &Game, player: u8, pa: &PlayerAi, most: usize) -> usize {
-        let homes = pa.census.buildings.iter().filter(|x| matches!(x.btype, 40..=b::RES_BIG));
-        let coming: usize = homes.filter_map(|x| g.entities.building(x.id)).map(|h| usize::from(h.to_release)).sum();
+        let coming = Self::to_come(g, pa);
         let idle = |e: &Entity| e.alive && e.owner == player && matches!(&e.kind, Kind::Settler(s) if s.stype == settler::CARRIER && s.is_idle() && !s.strike);
         coming + g.entities.iter().filter(|e| idle(e)).take(most.saturating_sub(coming)).count()
+    }
+
+    /// So many carriers its town keeps busy: about as many as it has buildings. They do not become
+    /// soldiers.
+    pub(super) fn carriers_needed(pa: &PlayerAi) -> usize {
+        match pa.skill().crew {
+            0 => KEEPS,
+            percent => (pa.census.buildings.iter().filter(|x| x.built).count() * percent as usize / 100).max(KEEPS),
+        }
+    }
+
+    /// So many people it lacks: for its town, for the weapons there are, and to have some to spare.
+    pub(super) fn people_short(g: &Game, player: u8, pa: &PlayerAi) -> usize {
+        let weapons = (pa.census.stock(good::SWORD) + pa.census.stock(good::BOW)).min(50) as usize;
+        let spare = weapons + pa.skill_if_sturdy(g).spare as usize;
+        // (a house takes ten minutes, and its town goes on growing until then)
+        let many = spare * 3 / 2;
+        let idle = Self::idle(g, player, pa, many);
+        let there = pa.census.settlers(settler::CARRIER) as usize + Self::to_come(g, pa);
+        let town = match pa.skill().people {
+            0 => Self::carriers_needed(pa),
+            _ if idle >= many => 0,
+            percent => pa.census.buildings.len() * percent as usize / 100,
+        };
+        spare.saturating_sub(idle).max((town + spare / 2).saturating_sub(there))
+    }
+
+    /// Those who are about to leave a new house.
+    fn to_come(g: &Game, pa: &PlayerAi) -> usize {
+        let homes = pa.census.buildings.iter().filter(|x| matches!(x.btype, 40..=b::RES_BIG));
+        homes.filter_map(|x| g.entities.building(x.id)).map(|h| usize::from(h.to_release)).sum()
     }
 
     /// Goods lie about because nobody has time to carry them.
@@ -378,8 +421,9 @@ impl EcoAi {
         let stones = match (self.in_ground(g, player, ROCKS) >= LITTLE, short) {
             // (without stones there will be no farm and no mine more)
             (false, true) => Stones::Missing,
-            (false, false) => Stones::Mined,
-            (true, _) => Stones::LieAbout,
+            // (or the stonecutters do not bring enough)
+            (false, false) | (true, true) => Stones::Mined,
+            (true, false) => Stones::LieAbout,
         };
         for mine in [b::COALMINE, b::IRONMINE, b::STONEMINE, b::GOLDMINE, b::SULFURMINE] {
             let holds = |food: u8| {

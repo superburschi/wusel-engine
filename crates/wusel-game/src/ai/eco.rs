@@ -634,9 +634,16 @@ pub struct EcoAi {
     pub(super) starved: u32,
 }
 
-/// Fields a tower has to bring to be worth its material, and every which one is counted.
-const NEW_LAND: usize = 150;
+/// Percent of what a tower claims that have to be new land for it to be worth its material; as long as
+/// the town is so small so many fields are enough where there is nothing better. Every which field is
+/// counted.
+const NEW_LAND: usize = 20;
+const LITTLE_LAND: usize = 150;
+const SMALL_TOWN: usize = 30;
 const NEW_LAND_STEP: usize = 7;
+/// Nearer to each other than this no two towers of a player stand, and none nearer to the land of an ally.
+const APART: i32 = 20;
+const OFF_ALLIES: usize = 12;
 
 const SQUARES_PER_TICK: u32 = 4;
 /// Squares around where it would like a mine in which a sturdy computer player looks for the best
@@ -644,6 +651,10 @@ const SQUARES_PER_TICK: u32 = 4;
 const MINE_REACH: i32 = 10;
 const MINE_NEAR: i32 = 40;
 
+/// Sites for which it wants builders and diggers, two and one and a half for each.
+const MOST_MANNED: usize = 25;
+/// More of them only with so many carriers above those the town needs.
+const SOME: usize = 15;
 /// By then a sturdy computer player digs for coal and iron, however few stones it gets.
 const LATE: u32 = 9000;
 
@@ -924,7 +935,7 @@ impl EcoAi {
     }
 
     /// Somebody asks for a place for a building of this type at present.
-    fn looked_for(&self, btype: u16) -> bool {
+    pub(super) fn looked_for(&self, btype: u16) -> bool {
         self.requests.iter().any(|r| matches!(r.goal, Goal::Near { btype: t, .. } if t == btype))
             || self.job.as_ref().is_some_and(|j| j.kind == JOB_NEAR && j.steps.contains(&btype))
     }
@@ -1478,7 +1489,11 @@ impl EcoAi {
     pub(super) fn prerequisite(g: &Game, pa: &PlayerAi, t: u16) -> bool {
         let w = |x: u16| Self::working(pa, x) > 0;
         let pg = |x: u16, p: u8| Self::progress_gt(pa, x, p);
+        // (the first of its kind may follow as soon as that one is begun)
+        let soon = if pa.census.count(t) == 0 { pa.skill_if_sturdy(g).soon } else { 0 };
+        let begun = |x: u16| if soon > 0 { pa.census.count(x) > 0 } else { w(x) };
         match t {
+            b::BAKERY | b::WATERWORKS if soon > 1 && begun(b::MILL) => true,
             b::WATERWORKS => w(b::MILL) || w(b::RANCH),
             b::SLAUGHTER => pg(b::RANCH, 10) && w(b::WEAPONSMITH),
             b::MILL | b::RANCH => w(b::GRAINFARM),
@@ -1488,8 +1503,8 @@ impl EcoAi {
             b::SMELTGOLD => pg(b::GOLDMINE, 15),
             b::SMELTIRON => w(b::COALMINE) && w(b::IRONMINE),
             b::TOOLSMITH => pg(b::SMELTIRON, 15),
-            b::WEAPONSMITH => w(b::SMELTIRON),
-            b::BARRACKS => w(b::WEAPONSMITH),
+            b::WEAPONSMITH => begun(b::SMELTIRON),
+            b::BARRACKS => begun(b::WEAPONSMITH),
             b::SMALLTEMPLE => w(b::SMELTGOLD),
             b::BIGTEMPLE => w(b::SMALLTEMPLE),
             _ => true,
@@ -1603,15 +1618,25 @@ impl EcoAi {
         // diggers and builders
         let d = census.settlers(crate::ids::settler::DIGGER) as i32;
         let bl = census.settlers(crate::ids::settler::BUILDER) as i32;
-        // (a grown one with many sites wants more hands for them)
-        let more = if pa.together(g) > 1 && !Self::few_people(g, player, pa) { census.sites().saturating_sub(6).min(15) as i32 } else { 0 };
-        let (all_d, all_b) = (10 + more / 2, 15 + more);
+        // (one that keeps going wants them by its sites)
+        let skill = pa.skill_if_sturdy(g);
+        let by_sites = skill.diggers > 0;
+        let (all_d, all_b) = if by_sites {
+            let sites = if Self::few_people(g, player, pa) { 0 } else { census.sites().min(MOST_MANNED) as i32 };
+            // (a handful of people has better things to do)
+            let few = (census.settlers(crate::ids::settler::CARRIER) as usize) < Self::carriers_needed(pa) + SOME || skill.people > 0 && Self::all_busy(g, player, pa);
+            if few { (10, 15) } else { ((sites * 3 / 2).max(skill.diggers), (sites * 2).max(skill.builders)) }
+        } else {
+            (10, 15)
+        };
         let (td, tb) = if toolsmith_working {
             let orders = g.players[player as usize - 1].tool_orders.clone();
             // (pioneers want shovels, too)
-            let pioneers = (pa.skill_if_sturdy(g).pioneers - census.settlers(crate::specialists::PIONEER) as i32).max(0);
-            let want_sh = (all_d - 2 * d + pioneers).clamp(0, 99) as u8;
-            let want_ha = (all_b - 2 * bl).clamp(0, 99) as u8;
+            let pioneers = (skill.pioneers - census.settlers(crate::specialists::PIONEER) as i32).max(0);
+            // (the original's count those they have twice, and never get more than half of what they want)
+            let have = if by_sites { 1 } else { 2 };
+            let want_sh = ((all_d - have * d).max(if by_sites { 0 } else { i32::MIN }) + pioneers).clamp(0, 99) as u8;
+            let want_ha = (all_b - have * bl).clamp(0, 99) as u8;
             if orders[good::SHOVEL as usize] < want_sh && (!mine_waits || d < FEW_HANDS) {
                 g.ai_cmd(
                     player,
@@ -1636,6 +1661,16 @@ impl EcoAi {
         } else {
             (7, 7)
         };
+        // (and lets no tools lie about while it lacks people for them)
+        let (td, tb) = if by_sites { (all_d, all_b) } else { (td, tb) };
+        if skill.people > 0 && Self::all_busy(g, player, pa) {
+            let wants = g.players.get(usize::from(player) - 1).map_or((0, 0), |p| (p.want_diggers, p.want_builders));
+            for (stype, more, want) in [(crate::ids::settler::DIGGER, d - all_d, wants.0), (crate::ids::settler::BUILDER, bl - all_b, wants.1)] {
+                if more > 0 && want == 0 {
+                    g.ai_cmd(player, Command::WantSpecialists { player, stype, delta: -(more.min(5) as i16) });
+                }
+            }
+        }
         // (also those somebody is on the way to: he is no builder yet, either)
         let lying = |g: &Game, good: u8| -> i32 {
             let pile = |e: &crate::entity::Entity| match &e.kind {
@@ -1741,11 +1776,13 @@ impl EcoAi {
             self.want_buildings(g, player, pa);
             self.clear_wood(g, player, pa);
             let skill = pa.skill();
-            if !g.tweaks.keeps_towers {
+            if !g.tweaks.keeps_towers && skill.tears_down > 0 {
                 self.tear_down(g, player, pa);
             }
             if skill.pioneers > 0 {
-                self.pioneers(g, player, pa, skill.pioneers as u32);
+                // (the first shovels are the diggers')
+                let digs = pa.census.settlers(crate::ids::settler::DIGGER) as i32 >= 2 * FEW_HANDS.min(skill.diggers) - 2;
+                self.pioneers(g, player, pa, if digs { skill.pioneers as u32 } else { 0 });
             }
             if skill.geologists > 0 {
                 self.geologists(g, player, pa, skill.geologists as u32);
@@ -2289,7 +2326,7 @@ impl EcoAi {
 
     /// What square (sx, sy) holds for a building of `btype`: trees and stones only where one can
     /// stand on the land `eco` to fell or break them.
-    fn content(g: &Game, btype: u16, sx: i32, sy: i32, eco: u32) -> u32 {
+    pub(super) fn content(g: &Game, btype: u16, sx: i32, sy: i32, eco: u32) -> u32 {
         let (kind, beside) = match btype {
             b::STONECUTTER => (6, 2),
             b::FISHER => return g.ai.res.get(sx, sy).map_or(0, |s| s.res[0].into()),
@@ -2374,7 +2411,18 @@ impl EcoAi {
         match c.btype {
             // (areas are chosen and foresters asked for as soon as the site is there)
             b::WOODCUTTER => {
-                self.best_work_area(g, player, c, work_center);
+                let moved = match pa.skill_if_sturdy(g).close_wood {
+                    0 => self.best_work_area(g, player, c, work_center),
+                    enough => self.closest_wood(g, player, c, work_center, enough as u32),
+                };
+                if Self::only_clears(g, pa, (c.pos, c.id)) {
+                    let (sx, sy) = sq_of(work_center);
+                    if built && !moved && Self::content(g, c.btype, sx, sy, g.entity_eco(c.id)) == 0 {
+                        g.ai_cmd(player, Command::Demolish { id: c.id });
+                        return true;
+                    }
+                    return false;
+                }
                 let (sx, sy) = sq_of(c.pos);
                 let trees = Self::content(g, c.btype, sx, sy, g.entity_eco(c.id));
                 let near = |t: u16| pa.census.buildings.iter().filter(|x| x.btype == t && x.pos.dist(c.pos) < 50).count();
@@ -2431,6 +2479,12 @@ impl EcoAi {
                 } else if on && c.paused {
                     c.paused = false;
                     g.ai_cmd(player, Command::SetWorking { id: c.id, on: true });
+                }
+            }
+            t if super::at_work::fetches(t) && pa.sturdy(g) => {
+                let richer = matches!(t, b::STONECUTTER | b::FISHER) && self.best_work_area(g, player, c, work_center);
+                if !richer && self.has_nothing_to_do(g, player, c, work_center) {
+                    return true;
                 }
             }
             b::HUNTER => {
@@ -2965,11 +3019,65 @@ impl EcoAi {
         }
     }
 
+    /// Its own towers whose land is still to come, and how far it goes: those that are planned, being
+    /// built or empty.
+    fn towers_to_come(&self, g: &Game, player: u8) -> Vec<(Pos, i32)> {
+        let is_tower = |t: u16| matches!(t, b::SMALLTOWER | b::BIGTOWER);
+        let planned = self.entries.iter().filter_map(|(_, e)| if let Entry::Site(s) = e { Some((s.pos, s.btype)) } else { None });
+        let empty = g.mil.towers.iter().filter(|(_, t)| !t.occupied).filter_map(|(&id, _)| {
+            let e = g.entities.get(id).filter(|e| e.alive && e.owner == player)?;
+            Some((e.pos, g.entities.building(id)?.btype))
+        });
+        // (a claim is round, not six-sided: so far it goes in every direction)
+        planned.chain(empty).filter(|x| is_tower(x.1)).map(|(at, t)| (at, g.numbers().territory_reach(t) * 9 / 10)).collect()
+    }
+
+    /// The fields a small tower here would bring: dry land that is nobody's, and that no other tower
+    /// is going to bring.
+    fn new_land(&self, g: &Game, player: u8, pos: Pos) -> usize {
+        let to_come = self.towers_to_come(g, player);
+        let part = Spiral::get().entries.iter().take(g.numbers().territory_entries(b::SMALLTOWER)).step_by(NEW_LAND_STEP);
+        let new = part.map(|e| pos.offset(e.dx as i32, e.dy as i32)).filter(|&p| {
+            g.world.inside(p) && {
+                let i = g.world.idx(p);
+                g.world.owner[i] == 0 && !crate::world::ground::is_water(g.world.ground[i])
+            } && !to_come.iter().any(|(at, reach)| at.dist(p) <= *reach)
+        });
+        new.count() * NEW_LAND_STEP
+    }
+
+    /// A small tower here is worth its material: it brings enough new land, and none of its own
+    /// stands or is going to stand beside it.
+    fn wins_land(&self, g: &Game, player: u8, pos: Pos, anywhere: bool) -> bool {
+        let all = g.numbers().territory_entries(b::SMALLTOWER);
+        // (not the towers: those that hold nothing any more are torn down)
+        let few = || g.entities.of(player).filter(|e| e.alive && matches!(e.kind, Kind::Building(_))).count() < SMALL_TOWN;
+        let new = self.new_land(g, player, pos);
+        (100 * new >= NEW_LAND * all || anywhere && new >= LITTLE_LAND && few()) && !self.has_tower_beside(g, player, pos)
+    }
+
+    /// One of its towers stands beside this place, is being built there (also one nobody plans for any
+    /// more) or is planned.
+    fn has_tower_beside(&self, g: &Game, player: u8, pos: Pos) -> bool {
+        let is_tower = |e: &crate::entity::Entity| matches!(&e.kind, Kind::Building(x) if matches!(x.btype, b::SMALLTOWER | b::BIGTOWER));
+        self.towers_to_come(g, player).iter().any(|(at, _)| at.dist(pos) < APART) || g.entities.of(player).any(|e| e.alive && is_tower(e) && e.pos.dist(pos) < APART)
+    }
+
+    /// Land of an ally begins right here.
+    fn is_beside_an_ally(g: &Game, player: u8, pos: Pos) -> bool {
+        let around = Spiral::get().up_to(OFF_ALLIES).iter().step_by(NEW_LAND_STEP).map(|e| pos.offset(e.dx.into(), e.dy.into()));
+        around.filter(|p| g.world.inside(*p)).map(|p| g.world.owner_at(p)).any(|o| o != 0 && o != player && !g.enemies(player, o))
+    }
+
     /// Site value.
     fn value(&self, g: &Game, player: u8, s: &Search, pos: Pos, level: u8) -> i64 {
         let t = s.btype;
         let level = level as i64;
         let (sx, sy) = sq_of(pos);
+        let way = (s.sturdy && super::at_work::fetches(t)).then(|| self.first_way(g, player, s, pos));
+        if way == Some(None) {
+            return 0;
+        }
         if is_resource_building(t) {
             return 10 * self.resource_amount(g, s, pos) - 10 * self.penalty(g, t, sx, sy);
         }
@@ -2988,6 +3096,8 @@ impl EcoAi {
             return v - self.lacks_room(g, player, s, pos);
         }
         match t {
+            b::SMALLTOWER | b::BIGTOWER if s.sturdy && Self::is_beside_an_ally(g, player, pos) => 0,
+            b::WATERWORKS if s.sturdy => (2000 - i64::from(pos.dist(s.reference)) - 25 * i64::from(way.flatten().unwrap_or(0))).max(1),
             b::WATERWORKS => {
                 let river_cell = (0..256).find_map(|k| {
                     let c = Pos::new(sx * SQ + k % 16, sy * SQ + k / 16);
@@ -3002,15 +3112,11 @@ impl EcoAi {
                 base - pos.dist(s.reference) as i64 - 25 * d_river
             }
             b::BARRACKS | 40 | b::RES_MEDIUM | b::RES_BIG | b::BIGTEMPLE => (1000 - 80 * level - self.lacks_room(g, player, s, pos)).max(1),
-            b::SMALLTOWER if s.anywhere => {
-                // whatever brings new land, also next to another tower
-                let part = Spiral::get().entries.iter().take(g.numbers().territory_entries(t)).step_by(NEW_LAND_STEP);
-                let new = part.map(|e| pos.offset(e.dx as i32, e.dy as i32)).filter(|&p| g.world.inside(p) && {
-                    let i = g.world.idx(p);
-                    g.world.owner[i] == 0 && !crate::world::ground::is_water(g.world.ground[i])
-                });
-                let new = new.count() * NEW_LAND_STEP;
-                if new < NEW_LAND { 0 } else { 10 * new as i64 - 3 * level }
+            b::SMALLTOWER if s.sturdy && !self.wins_land(g, player, pos, s.anywhere) => 0,
+            // whatever brings new land
+            b::SMALLTOWER if s.anywhere => 10 * self.new_land(g, player, pos) as i64 - 3 * level,
+            b::BIGTOWER if s.sturdy && s.target.is_none() => {
+                if self.has_tower_beside(g, player, pos) { 0 } else { 10_000 - 3 * level - 20 * i64::from(pos.dist(s.reference)) }
             }
             b::SMALLTOWER | 47 => {
                 let own_near = g
@@ -3021,7 +3127,7 @@ impl EcoAi {
                     .filter(|e| {
                         e.alive
                             && e.owner == player
-                            && e.pos.dist(pos) < 20
+                            && e.pos.dist(pos) < APART
                             && matches!(&e.kind, Kind::Building(x) if x.btype == t)
                     })
                     .count() as i64;

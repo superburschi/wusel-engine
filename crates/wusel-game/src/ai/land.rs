@@ -83,11 +83,17 @@ impl Game {
     }
 }
 
+/// So many small towers stay in any case, and with an enemy's tower nearer than so many times what
+/// one of them reaches all that hold land.
+const FEW_TOWERS: usize = 1;
+const FAR: i32 = 3;
+
 impl EcoAi {
     /// One small tower at a time that holds nothing anybody could take: what lies around it is held
     /// by other manned ones as well, or so far inside that no tower beyond the border reaches it.
     /// The soldier, the ground and half of the stones and boards are of more use elsewhere, and the
-    /// land stays. Where an enemy has land or soldiers near by every tower stays.
+    /// land stays: so whoever knows that keeps only one. Where an enemy has land, towers or soldiers near
+    /// by every one stays.
     pub(super) fn tear_down(&self, g: &mut Desk, player: u8, pa: &PlayerAi) {
         let reach = g.numbers().territory_reach(b::SMALLTOWER);
         let manned = g.mil.towers.iter().filter(|(_, t)| t.occupied);
@@ -111,8 +117,12 @@ impl EcoAi {
         let foreign = |c: Pos| g.enemies(player, g.world.owner_at(c));
         let quiet = |at: Pos| !around(at, (reach * 3 / 2).min(SPIRAL_MAX_RING)).any(foreign) && super::mil::MilAi::influence(&super::mil::MilAi::units(g), at, 2 * reach, |o| g.enemies(player, o)) == 0;
         let small = |id: Id| g.entities.building(id).is_some_and(|x| x.btype == b::SMALLTOWER);
+        // (2: also those that hold land, which stays, down to one, as long as no enemy has a tower far around)
+        let many = pa.skill().tears_down > 1 && towers.iter().filter(|t| small(t.0)).count() > FEW_TOWERS;
+        let hostile = |e: &Entity| g.enemies(player, e.owner);
+        let far = |at: Pos| g.mil.towers.keys().filter_map(|&id| g.entities.get(id)).filter(|e| e.alive && hostile(e)).all(|e| e.pos.dist(at) > FAR * reach);
         let old = towers.iter().filter(|t| small(t.0) && t.1.dist(pa.base) > HOME);
-        let Some(id) = old.filter(|t| spare(t.0, t.1)).find(|t| quiet(t.1)).map(|t| t.0) else { return };
+        let Some(id) = old.filter(|t| spare(t.0, t.1) || many && far(t.1)).find(|t| quiet(t.1)).map(|t| t.0) else { return };
         g.ai_cmd(player, Command::Demolish { id });
     }
 
