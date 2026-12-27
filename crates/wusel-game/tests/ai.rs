@@ -830,23 +830,36 @@ fn they_set_out_after_the_peace() {
     let large = [1, 2].map(|p| of(p, 47));
     eprintln!("large towers {large:?}");
     assert!(large.iter().all(|t| t.len() <= 3));
-    // (then the castles stand, and it is not one man alone who is in them while everybody else waits before them)
-    let (mut empty, mut most) = (BTreeMap::new(), BTreeMap::new());
-    for half_minute in 1..=60 {
-        (0..30 * 14).for_each(|_| g.step(&[]));
-        for e in g.entities.iter().filter(|e| e.alive && matches!(&e.kind, Kind::Building(b) if b.btype == 48 && b.site.is_none())) {
-            let inside = g.mil.towers.get(&e.id).filter(|t| t.occupied).map_or(0, |t| t.slots.iter().filter(|s| **s != 0).count());
-            let (now, longest) = empty.entry(e.uid).or_insert((0, 0));
-            *now = if inside == 0 { *now + 1 } else { 0 };
-            *longest = (*now).max(*longest);
-            let most = most.entry(e.uid).or_insert((0, half_minute));
-            *most = (*most).max((inside, half_minute));
-        }
+}
+
+/// A castle that is ready is manned at once, and those who wait at home go into it one after the other, half of
+/// them at most: it is not one man alone who stands in it, as with the original's.
+#[test]
+fn those_at_home_go_into_the_castle() {
+    let plays = |level: u8, classic: bool| -> Option<Vec<usize>> {
+        let mut g = game(RUSH)?;
+        (g.tweaks.make_way, g.tweaks.sturdy_computers) = (true, true);
+        g.set_ai_classic(1, classic);
+        arm(&mut g, 1, 30);
+        let start = g.players[0].start;
+        let at = Spiral::get().up_to(50).iter().map(|e| start.offset(e.dx.into(), e.dy.into())).find(|&c| g.check_build(1, 48, c).is_some()).expect("a place for a castle");
+        let castle = g.place_finished_building(1, 48, at).unwrap();
+        g.step(&[]);
+        g.set_ai(1, level);
+        let inside = |g: &Game| g.mil.towers.get(&castle).filter(|t| t.occupied).map_or(0, |t| t.slots.iter().filter(|s| **s != 0).count());
+        let half_minute = |_| {
+            (0..30 * 14).for_each(|_| g.step(&[]));
+            inside(&g)
+        };
+        Some((0..12).map(half_minute).collect())
+    };
+    let Some(easy) = plays(1, false) else { return };
+    let [hard, original] = std::thread::scope(|s| [(3, false), (3, true)].map(|(level, classic)| s.spawn(move || plays(level, classic).unwrap())).map(|t| t.join().unwrap()));
+    eprintln!("in the castle every half minute: easy {easy:?}, hard {hard:?}, the original's {original:?}");
+    for ours in [&easy, &hard] {
+        assert!(ours.iter().skip(2).all(|n| *n > 0), "{ours:?} are in it");
+        assert!(ours.last() > Some(&3) && ours.last() > original.last(), "{ours:?} are in it, {original:?} with the original's");
     }
-    let empty: Vec<usize> = empty.values().map(|x| x.1).collect();
-    eprintln!("castles: (the most men in it, half minutes after the first attack) {:?}, so many half minutes empty {empty:?}", most.values());
-    assert!(!empty.is_empty() && empty.iter().all(|n| *n <= 4), "{empty:?}");
-    assert!(most.values().any(|m| m.0 > 3), "{most:?}");
 }
 
 /// The first half hour of two computer players: what they begin with, their levels, the most people
