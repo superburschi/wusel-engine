@@ -584,7 +584,8 @@ impl Build<'_> {
             _ => foot_h + 140.0,
         };
         // (what is in the way of a match may take some lines there)
-        let noted = if self.page.note.is_empty() || low { 0.0 } else { 34.0 * self.lines_of(&self.page.note, 27.0, (head_room - 130.0).min(700.0)) as f32 };
+        let said = if self.page.note.is_empty() || low { 0 } else { self.lines_of(&self.page.note, 27.0, (head_room - 130.0).min(700.0)) };
+        let noted = 34.0 * said as f32;
         let body_h = self.h - 2.0 * my - 120.0 - noted - below;
         let side = if map.is_none() { (self.w * 0.3).min(560.0) } else { (self.w * 0.32).clamp(420.0, 620.0) };
         let mut spare = body_h;
@@ -701,6 +702,9 @@ impl Build<'_> {
         let mut head = self.top(top);
         if let Some(name) = head.kids.first_mut() {
             name.most_w = head_room;
+            if said > 1 {
+                on_lines(name, &self.page.note, said as u16);
+            }
         }
         let mut kids = vec![head, body];
         match (self.helper(if foot.is_empty() || beside < BESIDE { self.w } else { beside }), foot.is_empty()) {
@@ -936,4 +940,14 @@ fn item_stones(l: &Items, pic: Pic, make: impl Fn(&Item, usize) -> Node) -> Node
         p.pic = Some(pic);
     }
     n
+}
+
+/// This text in there may take so many lines.
+fn on_lines(n: &mut Node, text: &str, lines: u16) {
+    if let Kind::Text(t) = &mut n.kind
+        && *t.text == *text
+    {
+        t.lines = lines;
+    }
+    n.kids.iter_mut().for_each(|k| on_lines(k, text, lines));
 }
