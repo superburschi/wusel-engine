@@ -772,16 +772,17 @@ pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
     struct Tile<'a>(Id, &'a str, &'a str, &'a str, bool);
     let node = |t: &Tile| {
         let Tile(id, name, value, help, off) = *t;
-        let says = if value.is_empty() { vec![label(name).lines(2)] } else { vec![note(name).lines(1), label(value).lines(2)] };
+        let says = if value.is_empty() { vec![label(name).lines(2)] } else { vec![note(name).lines(1), label(value).lines(2).roomy()] };
         press(id, row(vec![column(says).gap(0.0).wide()])).plate(Plate::Row).off(off).help(help).width(Len::Fill(1.0))
     };
     let (mut small, mut lines) = (Vec::new(), Vec::new());
     for p in parts {
         match &p.body {
-            Body::Pick(k) => small.push(Tile(k.id, &k.name, k.names.get(k.at).map_or("", |n| &**n), &k.help, false)),
+            Body::Pick(k) => small.push(Tile(k.id, &k.name, k.names.get(k.at).map_or("", |n| n.trim_end()), &k.help, false)),
             Body::Options(all) => {
                 for e in all.iter() {
-                    match (&e.value, e.value.chosen()) {
+                    // (all of them open a list, so none has a sign for that, nor room for it)
+                    match (&e.value, e.value.chosen().map(|c| c.trim_end())) {
                         (Value::Press(says), _) => small.push(Tile(e.id, &e.name, says, &e.help, e.off)),
                         (_, Some(value)) => small.push(Tile(e.id, &e.name, value, &e.help, e.off)),
                         _ => lines.push(entry(e)),
@@ -799,7 +800,8 @@ pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
         let first = small.remove(0);
         // (a long one between two short ones comes after them: a half that stays empty costs a line)
         let second = small.iter().position(|t| fits(&first) && fits(t)).map(|n| small.remove(n));
-        out.push(row([first].iter().chain(&second).map(node).collect()).gap(12.0));
+        // (and where the letters of a look are too wide for that, below each other after all)
+        out.push(grid(0.0, 2, [first].iter().chain(&second).map(node).collect()).gap(12.0));
     }
     out.extend(lines);
     out

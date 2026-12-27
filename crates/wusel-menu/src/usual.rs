@@ -1060,7 +1060,7 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
 }
 
 /// How wide the list of the players is, compared with what stands beside it.
-const LIST: f32 = 1.2;
+const LIST: f32 = 1.1;
 
 /// What a bar for scrolling takes: where one appears, no name goes below its line for it.
 const BAR: f32 = 24.0;
@@ -1119,15 +1119,18 @@ fn lobby(page: &Page, parts: &mut Parts, room: &Room, inner: f32) -> Vec<Node> {
         let about: Vec<&Part> = ["level", "open", "rules"].iter().filter_map(|slot| parts.take(slot)).collect();
         under.extend(skin::tiles(&about, width - BAR));
     }
-    for slot in ["level", "open", "rules", "more"] {
+    // (whatever is chosen, all arrows stand below each other)
+    let w = (width - BAR - 36.0) * 0.657;
+    let mut lines = Vec::new();
+    for slot in ["level", "open", "rules"] {
         // (how strong the computer players are is a line like the others)
         let line = |p: &Part| if let (Body::Pick(k), "level") = (&p.body, slot) { pick_line(k) } else { aside(p, room, true) };
-        let n = parts.take(slot).map(line);
-        // (whatever is chosen, all arrows stand below each other; the wide letters of an original game may need
-        // a little more)
-        let w = (width - BAR - 36.0) * 0.64;
-        under.extend(n.map(|n| if slot == "more" { with_room(n) } else { skin::with_choices(n, w, w * 1.08) }));
+        lines.extend(parts.take(slot).map(line).map(|n| skin::with_choices(n, w, w)));
     }
+    if !lines.is_empty() {
+        under.push(column(lines).gap(6.0));
+    }
+    under.extend(parts.take("more").map(|p| with_room(aside(p, room, true))));
     under.extend(parts.0.drain(..).map(|p| aside(p, room, low)));
     right.push(scroll(page.id.at(2), column(under).gap(12.0)));
     // (a corner that is taken is as low as the help)

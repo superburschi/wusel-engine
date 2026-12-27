@@ -827,6 +827,10 @@ impl Menu {
                 if self.world.setup.is_none() {
                     self.at.free.failed = Some(why.clone());
                 }
+                if self.at.free.starts_soon {
+                    // (going back closes whatever is open: the reason is said after that)
+                    self.stay_here(ui);
+                }
                 self.error(ui, &why);
             }
             Ok(new) => {
