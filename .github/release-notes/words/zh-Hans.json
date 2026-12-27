@@ -934,5 +934,6 @@
  "The statistics of a running match open in a window over it, like the help": "进行中对局的统计会像帮助一样在其上方以窗口打开",
  "The tabs of the help stay where they are when one is chosen": "选择帮助标签页时，标签页不再移动",
  "Settlers IV: the sign for \"first\" goes away when the building is finished": "《工人物语4》：建筑完工后，“优先”标志会消失",
- "Settlers IV: the names on the building buttons are the game's own, in German and English": "《工人物语4》：建造按钮下方的名称与游戏原文一致（德语和英语）"
+ "Settlers IV: the names on the building buttons are the game's own, in German and English": "《工人物语4》：建造按钮下方的名称与游戏原文一致（德语和英语）",
+ "Settlers IV: the sails of mills turn evenly and come to rest gently, no longer in jerks (setting \"Mills turn evenly\", on in Modern)": "《工人物语4》：磨坊的风车叶片匀速转动，缓缓停下，不再卡顿（设置“磨坊匀速转动”，“现代”预设中开启）"
 }

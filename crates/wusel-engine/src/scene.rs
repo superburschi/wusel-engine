@@ -384,7 +384,14 @@ fn building_overlays(
                 }
             }
         } else {
-            for p in moving.parts(e, b, &info, set, g.tick, &mut |job| layer(job).map_or(1, |l| l.1)) {
+            let mut frames = |job: i32| layer(job).map_or(1, |l| l.1);
+            let evenly = b.btype == wusel_game::ids::building::MILL && crate::options::on("even_sails");
+            let parts = if evenly {
+                moving.evenly(e, b, &info, set, g.tick, &mut frames)
+            } else {
+                moving.parts(e, b, &info, set, g.tick, &mut frames)
+            };
+            for p in parts {
                 if let Some((first, _)) = layer(p.job) {
                     show(p.slot, first + p.frame);
                 }

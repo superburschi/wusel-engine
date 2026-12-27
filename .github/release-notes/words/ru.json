@@ -934,5 +934,6 @@
  "The statistics of a running match open in a window over it, like the help": "Статистика идущей партии открывается в окне поверх неё, как и справка",
  "The tabs of the help stay where they are when one is chosen": "Вкладки справки остаются на месте, когда выбирают одну из них",
  "Settlers IV: the sign for \"first\" goes away when the building is finished": "The Settlers IV: знак «сначала» исчезает, когда здание готово",
- "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV: под кнопками построек стоят названия из самой игры, на немецком и английском"
+ "Settlers IV: the names on the building buttons are the game's own, in German and English": "The Settlers IV: под кнопками построек стоят названия из самой игры, на немецком и английском",
+ "Settlers IV: the sails of mills turn evenly and come to rest gently, no longer in jerks (setting \"Mills turn evenly\", on in Modern)": "The Settlers IV: крылья мельниц вращаются равномерно и плавно останавливаются, без рывков (настройка «Мельницы вращаются равномерно», включена в наборе «Современный»)"
 }
