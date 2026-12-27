@@ -368,8 +368,9 @@ impl Menu {
             let mut t = Tale { pic, ..words(&s.name, &s.note) };
             // it builds a house: what that is good for, too
             if let Some(house) = self.look_chain(l, row).and_then(|h| self.chain_tale(&h)) {
-                let told = !t.bits.is_empty();
-                t.bits.extend(house.bits.into_iter().filter(|b| !(told && matches!(b, Bit::Text(_)))));
+                // (its first text says what the note has said already)
+                let again = !t.bits.is_empty() && matches!(house.bits.first(), Some(Bit::Text(_)));
+                t.bits.extend(house.bits.into_iter().skip(again as usize));
             }
             return t;
         }
@@ -452,9 +453,7 @@ impl Menu {
 
     pub(crate) fn help_page(&self) -> Page {
         let shown = &self.at.help;
-        // (over a match it is a window, and the match stays in sight around it)
-        let kind = if self.world.lookup.is_some() { crate::usual::HELPING } else { "help" };
-        let mut p = Page::new("help", kind, &self.t("help"));
+        let mut p = Page::new("help", "help", &self.t("help"));
         let l = self.looked();
         p = p.note(&l.open);
         let text = shown.list.text.trim();
