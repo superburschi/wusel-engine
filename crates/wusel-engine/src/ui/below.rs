@@ -84,7 +84,7 @@ const NAMES: i32 = NAME + 2 * FRAME;
 /// The least the second view has.
 const VIEW_LEAST: i32 = 174;
 /// The pencil: where it begins, how wide it and how high the place for a finger is.
-const PENCIL: [f32; 3] = [176.0, 21.0, 30.0];
+const PENCIL: [f32; 3] = [176.0, 20.0, 30.0];
 /// So much narrower are the numbers and the squads it stands beside.
 pub(super) const FOR_PENCIL: i32 = 20;
 
@@ -668,7 +668,7 @@ mod tests {
     #[test]
     fn the_view_takes_the_rest() {
         let all = [wish(Part::Overview, 168, 168), wish(Part::View, 256, 174), wish(Part::Groups, 72, 46)];
-        for (room, high) in [(600, vec![168, 256, 72]), (424, vec![168, 184, 72]), (398, vec![168, 174, 56]), (387, vec![168, 174]), (274, vec![168, 72]), (174, vec![168])] {
+        for (room, high) in [(600, vec![168, 256, 72]), (424, vec![168, 184, 72]), (398, vec![168, 174, 56]), (387, vec![168, 219]), (274, vec![168, 72]), (174, vec![168])] {
             assert_eq!(stack(626, room, &all).iter().map(|p| p.high).collect::<Vec<_>>(), high, "{room}");
         }
     }

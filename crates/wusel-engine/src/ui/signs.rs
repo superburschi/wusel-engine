@@ -101,7 +101,11 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Larger => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow(at, -0.12)),
         Sign::Smaller => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow([x, -y], -0.7)),
         Sign::Cross => stroke(at, [-0.6, -0.6], [0.6, 0.6], [0.18, 0.18]).min(stroke(at, [0.6, -0.6], [-0.6, 0.6], [0.18, 0.18])),
-        Sign::Pencil => stroke(at, [0.62, -0.62], [-0.3, 0.3], [0.27, 0.27]).min(stroke(at, [-0.3, 0.3], [-0.78, 0.78], [0.27, 0.02])),
+        // (and the line it writes)
+        Sign::Pencil => {
+            let wood = stroke(at, [0.52, -0.6], [-0.26, 0.14], [0.31, 0.31]);
+            wood.min(stroke(at, [-0.26, 0.14], [-0.72, 0.56], [0.31, 0.04])).min(plate(at, [0.0, 0.84], [0.82, 0.11], 0.08))
+        }
         // (where two circles meet, and the pupil in it)
         Sign::Eye => {
             let lens = (x.hypot(y - 0.56) - 1.12).max(x.hypot(y + 0.56) - 1.12);

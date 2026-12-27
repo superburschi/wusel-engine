@@ -128,7 +128,9 @@ impl Ui {
                 continue;
             }
             if let Look::Sign(sign) = e.look {
-                let side = (w.min(h) - 6.0).round();
+                // (the pencil has no plate around it, and little room)
+                let edge = if e.local == Some(Local::Customise) { 2.0 } else { 6.0 };
+                let side = (w.min(h) - edge).round();
                 let (left, colour) = match e.text.is_empty() {
                     true => (((w - side) / 2.0).round(), if e.off { signs::PALE } else if e.on || over { signs::BRIGHT } else { signs::GOLD }),
                     false => {
