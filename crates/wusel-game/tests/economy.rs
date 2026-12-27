@@ -587,7 +587,12 @@ fn makes_all_tools(g: &mut Game, smith: Id, tribe: u8) {
         cmd(g, Command::SetToolOrder { player: 1, good: gd(t), count: 1 });
     }
     let missing = |g: &Game| TOOLS.into_iter().filter(|t| produced(g, 1, gd(t)) == 0).collect::<Vec<_>>();
-    let t = run_until(g, 12_000, |g| missing(g).is_empty());
+    let ordered = |g: &Game| g.players[0].tool_orders.iter().any(|&n| n > 0);
+    let t = run_until(g, 12_000, |g| {
+        // (his window never says that there is nothing to do while something is ordered)
+        assert!(!ordered(g) || g.why_idle(smith) != Some(wusel_game::idle::Idle::NoOrders), "tribe {tribe}: {}", describe(g, smith));
+        missing(g).is_empty()
+    });
     eprintln!("tribe {tribe}: all tools after {t:?}, {}", describe(g, smith));
     assert!(t.is_some(), "tribe {tribe} never makes {:?}", missing(g));
 }

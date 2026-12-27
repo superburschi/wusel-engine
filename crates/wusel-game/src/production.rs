@@ -67,22 +67,29 @@ pub fn mine_kind(btype: u16) -> Option<(u8, [u8; 3])> {
 }
 
 /// Round robin over `goods` starting after `last`: the first with an
-/// order > 0 (decremented unless 100 = continuous). What there is `enough` of
-/// is made only if somebody ordered a number of it.
-fn select_order(goods: &[u8], last: u8, orders: &mut [u8], enough: &[u8]) -> Option<u8> {
+/// order > 0 (100 = continuous). What there is `enough` of is made only if
+/// somebody ordered a number of it.
+fn find_order(goods: &[u8], last: u8, orders: &[u8], enough: &[u8]) -> Option<u8> {
     let n = goods.len();
     let start = goods.iter().position(|&g| g == last).map_or(0, |i| i + 1);
     for k in 0..n {
         let g = goods[(start + k) % n];
-        let o = orders.get_mut(g as usize)?;
-        if *o > 0 && !(*o == 100 && enough.contains(&g)) {
-            if *o != 100 {
-                *o -= 1;
-            }
+        let o = *orders.get(g as usize)?;
+        if o > 0 && !(o == 100 && enough.contains(&g)) {
             return Some(g);
         }
     }
     None
+}
+
+/// Takes the next order (see `find_order`): a number that was ordered goes down.
+fn select_order(goods: &[u8], last: u8, orders: &mut [u8], enough: &[u8]) -> Option<u8> {
+    let g = find_order(goods, last, orders, enough)?;
+    let o = &mut orders[g as usize];
+    if *o != 100 {
+        *o -= 1;
+    }
+    Some(g)
 }
 
 /// Rounds of 14 ticks somebody rests after his work, besides one at its beginning and one at its
@@ -406,6 +413,12 @@ impl Game {
         if let Some(g) = select_order(goods, last, &mut p.weapon_orders, enough) {
             return Some(g);
         }
+        self.weapon_by_share(owner, tribe, goods, last, enough)
+    }
+
+    /// The weapon that is made without an order.
+    fn weapon_by_share(&self, owner: u8, tribe: u8, goods: &[u8], last: u8, enough: &[u8]) -> Option<u8> {
+        let p = self.players.get(usize::from(owner).checked_sub(1)?)?;
         if !p.auto_weapons {
             return None;
         }
@@ -431,6 +444,21 @@ impl Game {
         }
         // (the shares wait for a weapon of which there is enough: another one is made meanwhile)
         kinds.into_iter().find(|&g| makes(g))
+    }
+
+    /// Whether a smith has something to make, so that he begins as soon as he looks.
+    pub(crate) fn smith_has_work(&self, id: Id, b: &Building) -> bool {
+        let Some((owner, tribe)) = self.entities.get(id).map(|e| (e.owner, e.tribe)) else { return false };
+        let Some(p) = self.players.get(usize::from(owner).wrapping_sub(1)) else { return false };
+        let piles = b.piles.iter().filter_map(|&p| self.entities.pile(p));
+        let goods: Vec<u8> = piles.filter(|p| p.role == PileRole::Production).map(|p| p.good).collect();
+        if b.btype == building::TOOLSMITH {
+            return find_order(&goods, b.last_product, &p.tool_orders, &b.enough).is_some();
+        }
+        let useless = goods.iter().filter(|&&g| !self.weapon_is_of_use(owner, g));
+        let enough: Vec<u8> = b.enough.iter().chain(useless).copied().collect();
+        find_order(&goods, b.last_product, &p.weapon_orders, &enough).is_some()
+            || self.weapon_by_share(owner, tribe, &goods, b.last_product, &enough).is_some()
     }
 
     /// Productivity of a mine in percent: successes of the last 15 attempts.

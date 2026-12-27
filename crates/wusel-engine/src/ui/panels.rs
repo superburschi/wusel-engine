@@ -1163,10 +1163,16 @@ impl Ui {
             // the bottom row is in reading order right to left in the file
             outputs.sort_by_key(|k| k.x);
         } else {
+            // (the original also shows a smith's tools and weapons of which none is there)
+            let made = b.piles.iter().filter(|&&p| g.entities.pile(p).is_some_and(|p| p.role == PileRole::Production));
+            let only_there = made.count() > 1 && crate::options::on("workshop_reasons");
             for &pid in &b.piles {
                 let Some(p) = g.entities.pile(pid) else {
                     continue;
                 };
+                if only_there && p.role == PileRole::Production && p.amount == 0 {
+                    continue;
+                }
                 if p.good == 0 || (p.role == PileRole::Trade && p.amount == 0 && p.coming == 0) {
                     continue;
                 }
