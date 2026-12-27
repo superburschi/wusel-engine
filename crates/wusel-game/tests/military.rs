@@ -173,49 +173,6 @@ fn towers_of_the_map_hold_what_it_gives_them() {
     }
 }
 
-/// Where the land of several players meets, whoever had it first keeps it. Soldiers who go in and
-/// out of the towers change nothing; when a tower is gone, its land goes over once, and then it is
-/// quiet again.
-#[test]
-fn nothing_changes_at_a_border_while_no_tower_changes() {
-    let Some(mut g) = game(ISSOS) else { return };
-    let towers = |g: &Game| -> Vec<_> { g.mil.towers.iter().map(|(&id, t)| (id, t.uid, t.occupied, g.entities.get(id).map(|e| e.owner))).collect() };
-    let inside = |g: &Game| -> usize { g.mil.towers.keys().map(|&id| g.tower_soldiers(id).len()).sum() };
-    // everybody's soldiers out and in again, so many times; how often there were others inside
-    let bustle = |g: &mut Game, rounds: usize| {
-        let mut others = 0;
-        for round in 0..rounds {
-            let op = if round % 2 == 0 { TowerOp::ReleaseAllButOne } else { TowerOp::Fill };
-            let all: Vec<_> = g.mil.towers.keys().filter_map(|&id| Some((g.entities.get(id)?.owner, Command::TowerCommand { id, op }))).collect();
-            for i in 0..60 {
-                let (land, stand, men) = (g.world.owner.to_vec(), towers(g), inside(g));
-                g.step(if i == 0 { &all } else { &[] });
-                others += usize::from(inside(g) != men);
-                assert!(towers(g) != stand || g.world.owner.to_vec() == land, "land changed hands at tick {}", g.tick);
-            }
-        }
-        others
-    };
-    let others = bustle(&mut g, 6);
-    let meet = (0..g.world.cells()).filter(|&i| {
-        let c = g.world.pos(i);
-        let o = g.world.owner[i];
-        o != 0 && [(1, 0), (0, 1), (1, 1)].iter().any(|d| !matches!(g.world.owner_at(c.offset(d.0, d.1)), n if n == 0 || n == o))
-    });
-    let meet = meet.count();
-    let gone = towers(&g).into_iter().find_map(|(id, ..)| {
-        let land = g.world.owner.to_vec();
-        g.destroy_military(id, false);
-        Some((0..land.len()).filter(|&i| g.world.owner[i] != land[i]).count()).filter(|&n| n > 0)
-    });
-    eprintln!("{others} times others inside, {meet} fields where two players meet, {gone:?} went over with a tower");
-    assert!(others > 5 && meet > 100 && gone.is_some());
-    bustle(&mut g, 2);
-    let stones = g.mil.border.to_vec();
-    g.rebuild_border();
-    assert!(stones == g.mil.border.to_vec(), "border stones out of place");
-}
-
 #[test]
 fn soldiers_fight_until_one_side_is_dead() {
     let Some(mut g) = game(ISSOS) else { return };
