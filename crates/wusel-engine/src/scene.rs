@@ -1785,14 +1785,15 @@ impl Scene {
         }
     }
 
-    /// One minute of the match passes as fast as it can, or until somebody pauses it.
+    /// One minute of the match passes as fast as it can, or until somebody pauses it. (In a
+    /// recording a real one: its bar counts seconds.)
     pub fn skip_minute(&mut self) -> bool {
         if !self.may_skip() {
             return false;
         }
         match &mut self.session {
             Session::Replay(v) => v.jump(60),
-            _ => self.skip_ahead(60_000),
+            _ => self.skip_ahead(crate::ahead::MINUTE_S4),
         }
         true
     }
