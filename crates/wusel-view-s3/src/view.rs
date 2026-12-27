@@ -18,7 +18,7 @@ use wusel_gpu::{
     Camera, Other,
     ahead::{Ahead, Patience, deadline},
     fine::Maker,
-    sprite::{Batch, SpritePipeline},
+    sprite::{Batch, Pixels, SpritePipeline},
 };
 
 /// Things are drawn up to so many land pixels outside their point: left and
@@ -77,6 +77,8 @@ pub struct View {
     /// Another game draws the land, see [`Self::draw_among`]. To be set before
     /// the first picture.
     pub among: bool,
+    /// Enlarged pictures and an enlarged ground show no pixels. (The original's do.)
+    pub soft: bool,
 }
 
 impl View {
@@ -101,6 +103,7 @@ impl View {
             size: (1, 1),
             rehearsal: None,
             among: false,
+            soft: false,
         })
     }
 
@@ -210,11 +213,13 @@ impl View {
         if !self.among {
             let (look, ground) = &mut self.ground;
             let look = self.looks.get(*look);
+            ground.soft = self.soft;
             ground.prepare(device, queue, look, &self.land, &changes, area, matrix, zoom, None);
         }
         self.sprites.begin(area, zoom);
-        if self.sprites.begin_finer(device, queue) {
-            self.pipeline = SpritePipeline::new(device, self.format, self.sprites.atlas());
+        let pixels = if self.soft { Pixels::Soft } else { Pixels::Hard };
+        if self.sprites.begin_finer(device, queue) || self.pipeline.pixels() != pixels {
+            self.pipeline = SpritePipeline::with(device, self.format, self.sprites.atlas(), pixels);
         }
         if self.land.size().0 > 0 {
             Collector {
@@ -247,6 +252,7 @@ impl View {
             }
         }
         self.sprites.finish(&mut self.batch);
+        self.pipeline.seen_at(zoom);
         self.pipeline.prepare(device, queue, &self.batch, matrix);
         self.prepare_next(device, queue, scene, &changes, area);
     }

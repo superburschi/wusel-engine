@@ -123,7 +123,7 @@ impl S4 {
             pipe: LandscapePipeline::new(&gpu.device, &gpu.queue, format, textures, set),
             plain: true,
             mesh: None,
-            sprite_pipe: SpritePipeline::new(&gpu.device, format, &sprites.atlas),
+            sprite_pipe: SpritePipeline::with(&gpu.device, format, &sprites.atlas, crate::options::pixels()),
             sprites,
             sets: Sets::new(&gfx),
             batch: Batch::default(),
@@ -277,6 +277,7 @@ impl Canvas for S4 {
         self.fill(gpu, now, &camera);
         self.sprites.finer = false;
         let matrix = camera.matrix(w, h);
+        self.sprite_pipe.seen_at(camera.zoom);
         self.sprite_pipe.prepare(&gpu.device, &gpu.queue, &self.batch, matrix);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

@@ -1433,6 +1433,7 @@ impl Table {
         let own = (std::mem::take(&mut scene.marks.site_posts), std::mem::take(&mut scene.marks.site_signs));
         scene.marks = Marks { site_posts: own.0, site_signs: own.1, ..marks };
         if !self.shared.blind {
+            viewer.view.soft = self.shared.options.smooth;
             viewer.view.prepare(&self.device, &self.queue, scene, camera, size);
         }
         viewer.shows = Some(i);

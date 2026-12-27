@@ -254,7 +254,7 @@ pub const OPTIONS: &[Opt] = &[
     local("look_tribes", C::Display, &[S4], Kind::Choice(&[ORIGINAL, ("s3", "opt-look-s3")]), [0, 0, 0]),
     local("look_switch", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 1, 1]),
     local("national_catapults", C::Display, &[S2], Kind::Switch, [0, 0, 1]),
-    local("smooth_pixels", C::Display, &[S1, S2, Widelands], Kind::Switch, [0, 0, 0]),
+    local("smooth_pixels", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 0, 0]),
     local(
         "sharpen",
         C::Display,
@@ -1046,7 +1046,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s3",
         &[
-            ("picture", &["look", "graphics_packs"]),
+            ("picture", &["look", "graphics_packs", "smooth_pixels"]),
             ("handling", &["large_map", "house_signs", "placement_preview", "army_ranks"]),
             ("play", &["transport_order", "mono", "quick_steps", "fast_trails"]),
         ],
@@ -1054,7 +1054,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s4",
         &[
-            ("picture", &["ground_set", "hd_graphics", "hd_ground"]),
+            ("picture", &["ground_set", "hd_graphics", "hd_ground", "smooth_pixels"]),
             ("handling", &["side_columns", "large_map", "house_signs", "work_area", "ask_crush"]),
             ("play", &["settler_limit", "transport_order"]),
         ],
