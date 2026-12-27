@@ -1079,7 +1079,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s1",
         &[
-            ("picture", &["look", "smooth_pixels"]),
+            ("picture", &["look"]),
             ("handling", &["building_places", "quick_orders", "road_preview", "window_comfort"]),
             ("play", &["first_pace", "first_fog", "settler_limit"]),
         ],
