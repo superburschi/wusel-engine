@@ -397,6 +397,13 @@ mod tests {
         .unwrap()
     }
 
+    /// How many dots are not the same, and where the first of them is.
+    fn other(a: &[u8], b: &[u8]) -> Option<(usize, [usize; 2])> {
+        let mut others = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (a, b))| a != b).map(|(i, _)| i);
+        let first = others.next()?;
+        Some((1 + others.count(), [first % SIZE.0 as usize, first / SIZE.0 as usize]))
+    }
+
     /// The colours of squares of 12×12 dots.
     fn squares(picture: &[u8]) -> Vec<[f32; 3]> {
         const SIDE: usize = 12;
@@ -424,6 +431,7 @@ mod tests {
             return;
         };
         let game = Game::from_map(&map, std::sync::Arc::new(rules)).unwrap();
+        let mut wrong = Vec::new();
         // only the trees, then the ground too
         for zoom in [0.19, 0.09] {
             let mut far = scene(&gpu, game.clone(), zoom);
@@ -452,14 +460,20 @@ mod tests {
                 w.ground_changed(i);
             }
             let later = m.s4().unwrap().clone();
+            // (smoke and what else moves at a house is followed tick by tick, and nobody did: both views begin it now)
+            std::mem::swap(&mut far.mil, &mut scene(&gpu, later.clone(), zoom).mil);
             // (changes of the land follow ten times a second)
             std::thread::sleep(std::time::Duration::from_millis(150));
             (0..9).for_each(|_| _ = picture(&gpu, &mut far));
             let now = picture(&gpu, &mut far);
             assert!(now != first);
             let new = picture(&gpu, &mut scene(&gpu, later, zoom));
-            let other = now.iter().zip(&new).filter(|(a, b)| a != b).count();
-            assert_eq!(other, 0, "{zoom}: other than as new");
+            if now != new {
+                far.forget();
+                let again = picture(&gpu, &mut far);
+                wrong.push(format!("{zoom}: other than as new, dots and the first one: {:?}, with nothing kept {:?}", other(&now, &new), other(&again, &new)));
+            }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

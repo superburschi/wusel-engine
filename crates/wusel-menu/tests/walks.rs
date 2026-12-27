@@ -5993,7 +5993,10 @@ fn what_did_not_work_goes_into_a_report() {
     assert_eq!(d.asked(|o| *o == Out::AskReport), 1);
     d.show("report");
     d.wait(0.3);
-    assert!(d.reads("the disk is full"), "{:?}", d.texts());
+    // (what is written in a field of many lines is not among the texts of a page)
+    d.click("report-send");
+    let sent = reports(&d);
+    assert!(sent.len() == 1 && sent[0].1.contains("the disk is full"), "{sent:?}");
 }
 
 // ---- the map several times ----

@@ -1943,7 +1943,8 @@ impl Ui {
                 return self.event(l, seat, s, what);
             }
             // at its end nothing happens: neither from the other end again, nor on to what stands beside it
-            if self.keeps_sideways(l, i) {
+            // (unless there is no other way to that, then a new push goes there)
+            if self.keeps_sideways(l, i) && (repeated || next.is_none_or(|to| self.is_led_to(l, seat, s, to))) {
                 return;
             }
         }
@@ -1961,8 +1962,7 @@ impl Ui {
         }
     }
 
-    /// Left and right belong to this control's value, also at its end. What stands beside it is reached
-    /// with up and down.
+    /// Left and right belong to this control's value, also at its end.
     fn keeps_sideways(&self, l: usize, i: usize) -> bool {
         let it = &self.layers[l].tree.items[i];
         !it.off
@@ -4229,13 +4229,34 @@ impl Ui {
     pub fn unreachable(&mut self, seat: usize) -> Vec<(Id, Id)> {
         let Some(l) = self.layer_of(seat) else { return Vec::new() };
         self.ready(l);
+        // (what only stands beside a value is reached from there, see `step`)
+        let (all, ways) = self.ways(l, seat, false);
+        let name = |i: usize| self.layers[l].tree.items[i].node.id;
+        let mut out = Vec::new();
+        for from in &all {
+            let seen = reached(&ways, *from);
+            out.extend(all.iter().filter(|to| !seen.contains(to)).map(|to| (name(*from), name(*to))));
+        }
+        out
+    }
+
+    /// Can one get from here to there without a push to the side at the end of a value?
+    fn is_led_to(&mut self, l: usize, seat: usize, from: Spot, to: Spot) -> bool {
+        let t = &self.layers[l].tree;
+        let (Some(from), Some(to)) = (t.find(from.id), t.find(to.id)) else { return false };
+        reached(&self.ways(l, seat, true).1, from).contains(&to)
+    }
+
+    /// Everything on this person's page, and where one push leads from each. `values_stop`: without
+    /// those to the side on a control whose value they change.
+    fn ways(&mut self, l: usize, seat: usize, values_stop: bool) -> (Vec<usize>, HashMap<usize, Vec<usize>>) {
         let all: Vec<usize> = (0..self.layers[l].tree.items.len()).filter(|i| self.allowed(l, *i, seat)).collect();
         let kept = (self.layers[l].memory.clone(), std::mem::take(&mut self.seats[seat].aim));
         // every step depends on what was scrolled to, so really walk
         let mut ways: HashMap<usize, Vec<usize>> = HashMap::new();
         for i in &all {
             for dir in DIRS {
-                if matches!(dir, Dir::Left | Dir::Right) && self.keeps_sideways(l, *i) {
+                if values_stop && matches!(dir, Dir::Left | Dir::Right) && self.keeps_sideways(l, *i) {
                     continue;
                 }
                 let id = self.layers[l].tree.items[*i].node.id;
@@ -4258,22 +4279,22 @@ impl Ui {
             }
         }
         (self.layers[l].memory, self.seats[seat].aim) = kept;
-        let mut out = Vec::new();
-        for from in &all {
-            let (mut seen, mut open) = (vec![*from], vec![*from]);
-            while let Some(i) = open.pop() {
-                for j in ways.get(&i).into_iter().flatten() {
-                    if !seen.contains(j) {
-                        seen.push(*j);
-                        open.push(*j);
-                    }
-                }
-            }
-            let name = |i: usize| self.layers[l].tree.items[i].node.id;
-            out.extend(all.iter().filter(|to| !seen.contains(to)).map(|to| (name(*from), name(*to))));
-        }
-        out
+        (all, ways)
     }
+}
+
+/// Where one gets from here, this place itself among it.
+fn reached(ways: &HashMap<usize, Vec<usize>>, from: usize) -> Vec<usize> {
+    let (mut seen, mut open) = (vec![from], vec![from]);
+    while let Some(i) = open.pop() {
+        for j in ways.get(&i).into_iter().flatten() {
+            if !seen.contains(j) {
+                seen.push(*j);
+                open.push(*j);
+            }
+        }
+    }
+    seen
 }
 
 fn group_id(t: &Tree, i: usize) -> Id {
