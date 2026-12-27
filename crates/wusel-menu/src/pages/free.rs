@@ -73,6 +73,11 @@ pub struct Free {
     pub find: String,
     /// Somebody has pressed the start while the map was still being read: it begins as soon as that is there.
     pub starts_soon: bool,
+    /// A match to look for mistakes is arranged here: it is nobody's last match, and the computer plays along at
+    /// everybody's place.
+    pub testing: bool,
+    /// The map that is on its way was for something nobody wants any more.
+    pub dropped: bool,
     /// The places in whose list of tribes somebody has unfolded those that only have other pictures
     /// (`false`: folded again), until the list is opened the next time.
     pub pictures: BTreeMap<u8, bool>,
@@ -96,8 +101,6 @@ pub struct Ground {
     pub recipe: Option<Recipe>,
     /// The map itself: a setup on another one is not ours to keep.
     pub map: wusel_match::setup::Map,
-    /// For a test match, which begins as soon as the map is there and is nobody's last match.
-    pub is_test: bool,
 }
 
 /// A match that is arranged once more: first its map has to come.
@@ -368,7 +371,7 @@ impl Menu {
     // ---- the map ----
 
     pub(crate) fn wait_for_map(&mut self, name: &str) {
-        (self.at.free.waiting, self.at.free.failed) = (Some(name.into()), None);
+        (self.at.free.waiting, self.at.free.failed, self.at.free.dropped) = (Some(name.into()), None, false);
         if self.at.free.starts_soon {
             self.world.loading.title = name.into();
         }
@@ -427,18 +430,27 @@ impl Menu {
         Some(Recipe { game: g.games[at], values: g.first.get(at)?.clone(), ..Recipe::default() })
     }
 
-    /// A match of computer players alone on such a map, at once: to look for mistakes.
+    /// A match of computer players alone, to look for mistakes: on such a map, unless somebody takes another one.
     pub(crate) fn open_test_match(&mut self, ui: &mut Ui) {
         let Some(r) = self.ground_for_tests() else { return };
         self.world.setup = None;
+        self.at.free.testing = true;
         let seed = self.new_seed();
         self.take_generated(Recipe { seed, ..r });
-        self.at.free.coming.is_test = true;
         self.open(ui, "free");
     }
 
-    /// Its map is there: cheats are allowed, and each team has every tribe.
-    fn begin_test_match(&mut self, ui: &mut Ui) {
+    /// Nobody arranges a test match any more: what was arranged before comes back.
+    pub(crate) fn leave_test_match(&mut self) {
+        if std::mem::take(&mut self.at.free.testing) {
+            self.at.free.dropped = self.at.free.waiting.is_some();
+            self.world.setup = None;
+            self.forget_map();
+        }
+    }
+
+    /// Its first map is there: cheats are allowed, and each team has every tribe, until somebody says otherwise.
+    fn arrange_test_match(&mut self) {
         self.change(|s| {
             let mut all = std::mem::take(&mut s.options);
             for (key, v) in [("same_tribes", EACH), ("cheats", 1)] {
@@ -447,9 +459,9 @@ impl Menu {
             }
             s.set_options(all);
         });
-        if let Some(why) = self.in_the_way() {
-            return ui.notify(&why, 4.0);
-        }
+    }
+
+    fn begin_test_match(&mut self) {
         let Some(mut s) = self.arranged() else { return };
         // (whoever sits here has a computer player like the others, with the same goods at the start)
         let other = s.places.iter().find_map(|p| p.computer.clone());
@@ -820,7 +832,10 @@ impl Menu {
     }
 
     fn take_opened(&mut self, ui: &mut Ui, map: Result<Setup, String>) {
-        let waited = self.at.free.waiting.take().is_some();
+        if std::mem::take(&mut self.at.free.dropped) {
+            return;
+        }
+        self.at.free.waiting = None;
         let recall = self.at.free.recall.take();
         // (whoever only looks at the page has not chosen anything)
         self.touched |= !self.at.free.auto || recall.as_ref().is_some_and(|r| r.plan.is_none());
@@ -901,13 +916,13 @@ impl Menu {
                 });
                 if fresh {
                     self.set_rules();
+                    if self.at.free.testing {
+                        self.arrange_test_match();
+                    }
                 }
                 self.give_other_numbers(&before);
                 if let Some(s) = self.world.setup.clone() {
                     self.out(Out::Setup(Box::new(s)));
-                }
-                if waited && self.at.free.on.is_test {
-                    self.begin_test_match(ui);
                 }
             }
         }
@@ -1469,7 +1484,7 @@ impl Menu {
         }
         if !w.together() {
             // (guests would see what somebody tries)
-            if self.in_the_way().is_none() && !campaign {
+            if self.in_the_way().is_none() && !campaign && !self.at.free.testing {
                 more.push(self.small("simulate", "simulate", Some(Sign::Layers)));
             }
             more.push(self.small("duel", "duel", None));
@@ -1562,7 +1577,13 @@ impl Menu {
 
     pub(crate) fn free(&self) -> Page {
         let w = &self.world;
-        let title = self.t(if w.setup.as_ref().is_some_and(|s| s.campaign) { "free-mission" } else { "free" });
+        let title = self.t(if w.setup.as_ref().is_some_and(|s| s.campaign) {
+            "free-mission"
+        } else if self.at.free.testing {
+            "test-match"
+        } else {
+            "free"
+        });
         let mut p = Page::new("free", "free", &title);
         if let Some(s) = &w.setup {
             p = p.with("people", Body::People(self.free_table(s)));
@@ -1617,7 +1638,11 @@ impl Menu {
             }
         }
         let state = self.state(&w.lobby.state, "room-opening").filter(|_| w.together());
-        let again = if self.at.free.recalled { self.t("plan-last") } else { String::new() };
+        let again = match () {
+            _ if self.at.free.testing => self.t("test-match-you"),
+            _ if self.at.free.recalled => self.t("plan-last"),
+            _ => String::new(),
+        };
         let modes = w.setup.as_ref().filter(|s| s.scripted()).map(|s| format!("{}: {}", self.t("modes"), self.modes_line(s)));
         let goal = modes.or_else(|| self.other_goal(w.setup.as_ref()?)).unwrap_or_default();
         let peace = w.setup.as_ref().and_then(|s| self.peace_at_first(s)).unwrap_or_default();
@@ -1774,6 +1799,9 @@ impl Menu {
         }
         if let Some(why) = self.in_the_way() {
             return ui.notify(&why, 4.0);
+        }
+        if self.at.free.testing {
+            return self.begin_test_match();
         }
         let Some(s) = self.arranged() else { return };
         // (as it was arranged: chance decides anew the next time)

@@ -797,7 +797,7 @@ fn looking_changes_nothing() {
     assert_eq!(d.asked(|o| matches!(o, Out::Remember(_))), 0, "{:?}", d.client.done);
 }
 
-/// For whoever looks for mistakes: one press, and computer players alone play on a new random map.
+/// For whoever looks for mistakes: computer players alone on a new random map, arranged first and then begun.
 /// What was arranged before is still there afterwards.
 #[test]
 fn a_test_match() {
@@ -819,11 +819,29 @@ fn a_test_match() {
     }
     d.say("test-match", What::Press);
     d.wait(0.3);
-    let begun = d.client.done.iter().find_map(|o| if let Out::TestMatch(s) = o { Some(s.clone()) } else { None }).expect("it begins at once");
+    // nothing begins by itself: everything can be arranged, and what is chosen stays
+    let is_test = |o: &Out| matches!(o, Out::TestMatch(_));
+    assert_eq!((d.menu.page(), d.client.done.iter().any(is_test)), ("free", false));
+    let there = d.menu.world.setup.clone().expect("its map is there");
+    assert!(there.options.contains(&("cheats".into(), 1)) && there.map != before, "{:?}", there.options);
+    assert!(d.at("simulate").is_none(), "that is what it does anyway");
+    // whoever goes back finds what was arranged before
+    d.menu.home(&mut d.ui);
+    d.wait(0.3);
+    d.show("free");
+    assert_eq!(setup(&d).map, before);
+    d.menu.home(&mut d.ui);
+    d.wait(0.3);
+    d.say("test-match", What::Press);
+    d.wait(0.3);
+    d.say("opt:cheats", What::Switch(false));
+    d.say("begin", What::Press);
+    d.wait(0.3);
+    let begun = d.client.done.iter().find_map(|o| if let Out::TestMatch(s) = o { Some(s.clone()) } else { None }).expect("it begins");
     let me = begun.players_of(0);
     assert_eq!((begun.map.game, begun.places.len(), me.len()), (GameId::S4, 8, 1));
     assert_eq!(begun.computer_places().len(), 8, "every place has a computer player, also where somebody sits");
-    assert_eq!(begun.options.iter().find(|o| o.0 == "cheats").map(|o| o.1), Some(1));
+    assert_eq!(begun.options.iter().find(|o| o.0 == "cheats").map(|o| o.1), Some(0), "as it was arranged");
     for team in [1, 2] {
         let mut tribes: Vec<_> = begun.places.iter().filter(|p| p.team == team).map(|p| p.tribe.unwrap().number).collect();
         tribes.sort_unstable();

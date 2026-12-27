@@ -464,6 +464,7 @@ impl Menu {
             "mind" => self.insert = None,
             "saves" => self.at.save_folder = None,
             "report" => self.report_gone(),
+            "free" => self.leave_test_match(),
             "options" | "topic" => self.left_options(),
             ALL_RULES => self.at.free.find.clear(),
             _ => {}
