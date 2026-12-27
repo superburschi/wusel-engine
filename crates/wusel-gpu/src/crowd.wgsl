@@ -14,6 +14,7 @@ struct Globals {
 @group(0) @binding(3) var samp: sampler;
 
 const ONCE: u32 = 0x80000000u;
+const TO_AND_FRO: u32 = 0x40000000u;
 /// Pixels of the land for one of the sheet.
 const SMALLER: f32 = 4.0;
 
@@ -28,8 +29,13 @@ struct VsOut {
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @location(0) place: vec2<f32>, @location(1) tint: vec4<f32>,
       @location(2) pictures: u32, @location(3) since: u32) -> VsOut {
-    let count = max((pictures >> 16u) & 0x7fffu, 1u);
+    let count = max((pictures >> 16u) & 0x3fffu, 1u);
     var n = (g.tick + since) % count;
+    if ((pictures & TO_AND_FRO) != 0u) {
+        let round = max(2u * count - 2u, 1u);
+        n = (g.tick + since) % round;
+        n = min(n, round - n);
+    }
     if ((pictures & ONCE) != 0u) {
         n = min(g.tick - since, count - 1u);
     }
