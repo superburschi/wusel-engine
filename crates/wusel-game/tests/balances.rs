@@ -209,6 +209,12 @@ fn own_changes_lie_on_top() {
 /// Ticks until a building stands there, with everything it takes beside it; what it costs, and how much
 /// work it is.
 fn time_to_build(rules: &Arc<Rules>, tribe: u8, btype: u16, seed: u32, at: Pos) -> (u32, [u32; 3], u32) {
+    let (g, _, cost, work) = build(rules, tribe, btype, seed, at);
+    (g.tick, cost, work)
+}
+
+/// The match in which the building has just been finished, the building, what it cost and how much work it was.
+fn build(rules: &Arc<Rules>, tribe: u8, btype: u16, seed: u32, at: Pos) -> (Game, Id, [u32; 3], u32) {
     let mut g = island(rules.clone(), &[tribe, 0], seed);
     // (first the site: whatever lies on its ground would be in its way)
     g.step(&[(1, Command::Build { player: 1, btype, at })]);
@@ -226,10 +232,37 @@ fn time_to_build(rules: &Arc<Rules>, tribe: u8, btype: u16, seed: u32, at: Pos) 
     for _ in 0..30_000 {
         g.step(&[]);
         if g.entities.building(id).is_some_and(|b| b.site.is_none()) {
-            return (g.tick, cost, work);
+            return (g, id, cost, work);
         }
     }
     panic!("it is never built");
+}
+
+/// A tower is whole from the moment it stands, also where building sites can be attacked and grow: no
+/// smoke comes out of it.
+#[test]
+fn a_new_tower_is_whole() {
+    let Some(rules) = rules() else { return };
+    let balances = [rules.clone(), with(&rules, ubo())];
+    assert_eq!(balances.each_ref().map(|r| r.numbers.sites_attacked), [0, 1]);
+    std::thread::scope(|s| {
+        for (r, tribe) in balances.iter().flat_map(|r| [0, 1, 2, 4].map(|t| (r, t))) {
+            s.spawn(move || {
+                let tower = wusel_game::military::bt::SMALL_TOWER;
+                let place = |seed: u32| {
+                    let g = island(r.clone(), &[tribe, 0], seed);
+                    near(&g, g.players[0].start, 30, |g, c| g.check_build(1, tower, c).is_some())
+                };
+                let (seed, at) = (1..60).find_map(|seed| Some((seed, place(seed)?))).expect("no room");
+                let (mut g, id, ..) = build(r, tribe, tower, seed, at);
+                for tick in 0..100 {
+                    let (now, all) = g.house_health(id).unwrap();
+                    assert_eq!(now, all, "tribe {tribe}, attacked {}: {tick} ticks after it was built", r.numbers.sites_attacked);
+                    g.step(&[]);
+                }
+            });
+        }
+    });
 }
 
 /// A small temple of the Vikings takes two boards and a stone less: less work, and it stands sooner. At the

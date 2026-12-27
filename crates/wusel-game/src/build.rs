@@ -911,10 +911,7 @@ impl Game {
 
     fn site_full_health(&self, id: Id) -> i32 {
         let b = self.entities.get(id).zip(self.entities.building(id));
-        b.and_then(|(e, b)| self.building_info(e.tribe, b.btype)).map_or(1, |i| {
-            let tower = crate::military::bt::is_tower(i.id as u16);
-            (if tower { i.hitpoints / 4 } else { i.hitpoints }).max(1)
-        })
+        b.and_then(|(e, b)| self.building_info(e.tribe, b.btype)).map_or(1, |i| crate::military::full_health(i).max(1))
     }
 
     /// Stakes (`OBJECT_PEG01`) at the footprint's farthest cell in each of
