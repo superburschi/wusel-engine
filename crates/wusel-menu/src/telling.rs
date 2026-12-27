@@ -87,15 +87,21 @@ pub(crate) fn sort(lines: &mut [&String], mine: impl Fn(GameId) -> bool) {
     });
 }
 
+/// It is about the whole program or about one of these games.
+pub(crate) fn is_shown(line: &str, shown: impl Fn(GameId) -> bool) -> bool {
+    about(line.trim_start_matches("• ")).0.is_none_or(shown)
+}
+
 /// The notes of some versions as one text for `Body::Story`: with a heading for each game, first the
-/// one whose menu this is, then what is about the whole program. `name`: the heading of a part.
-pub(crate) fn told(news: &[&News], only: Option<GameId>, name: impl Fn(Option<GameId>) -> String) -> String {
+/// one whose menu this is, then what is about the whole program. `shown`: the games it speaks of,
+/// `name`: the heading of a part.
+pub(crate) fn told(news: &[&News], only: Option<GameId>, shown: impl Fn(GameId) -> bool, name: impl Fn(Option<GameId>) -> String) -> String {
     let bullet = |l: &String| l.starts_with("• ");
     // (written by hand, with headings of its own)
     let (listed, written): (Vec<&News>, Vec<&News>) = news.iter().copied().partition(|n| n.lines.iter().all(bullet));
     let mut lines: Vec<&String> = Vec::new();
     for l in listed.iter().flat_map(|n| &n.lines) {
-        if !lines.contains(&l) {
+        if !lines.contains(&l) && is_shown(l, &shown) {
             lines.push(l);
         }
     }
@@ -188,11 +194,12 @@ mod tests {
         let new = news("0.5.3", &["• Settlers III: smoke", "• One menu", "• Settlers IV: a * b"]);
         let old = news("0.5.2", &["• Settlers IV: rings", "• One menu"]);
         // the newest first, and what two versions say only once
-        assert_eq!(told(&[&new, &old], None, name), "*Wusel Engine*\n• One menu\n\n*S4*\n• A \\* b\n• Rings\n\n*S3*\n• Smoke");
-        assert!(told(&[&new, &old], Some(GameId::S3), name).starts_with("*S3*\n• Smoke\n\n*Wusel Engine*"));
+        assert_eq!(told(&[&new, &old], None, |_| true, name), "*Wusel Engine*\n• One menu\n\n*S4*\n• A \\* b\n• Rings\n\n*S3*\n• Smoke");
+        assert!(told(&[&new, &old], Some(GameId::S3), |_| true, name).starts_with("*S3*\n• Smoke\n\n*Wusel Engine*"));
         // one part needs no heading, and what was written by hand stays as it is
-        assert_eq!(told(&[&old, &news("0.5.1", &["All games", "• Settlers IV: all"])], Some(GameId::S1), name), "*Wusel Engine*\n• One menu\n\n*S4*\n• Rings\n\n*0.5.1*\nAll games\n• Settlers IV: all");
-        assert_eq!(told(&[&news("0.5.0", &["• Settlers IV: rings"])], None, name), "• Settlers IV: rings");
-        assert_eq!(told(&[], None, name), "");
+        assert_eq!(told(&[&old, &news("0.5.1", &["All games", "• Settlers IV: all"])], Some(GameId::S1), |_| true, name), "*Wusel Engine*\n• One menu\n\n*S4*\n• Rings\n\n*0.5.1*\nAll games\n• Settlers IV: all");
+        assert_eq!(told(&[&news("0.5.0", &["• Settlers IV: rings"])], None, |_| true, name), "• Settlers IV: rings");
+        assert_eq!(told(&[], None, |_| true, name), "");
+        assert!(!told(&[&new, &old], None, |g| g != GameId::S3, name).contains("Smoke"));
     }
 }

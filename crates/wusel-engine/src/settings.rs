@@ -120,6 +120,8 @@ pub struct Settings {
     pub guests: bool,
     /// What works but is still being tried out is offered, too.
     pub experimental: bool,
+    /// Widelands is offered beside the others. `None`: nobody has said yet, see `home::gather::settle_widelands`.
+    pub widelands: Option<bool>,
     /// Folders of games the player has chosen, by tag (`s2`).
     pub folders: BTreeMap<String, PathBuf>,
     /// The numbers a player has an eye on in a match, by the tag of the game (glance.rs).
@@ -189,6 +191,7 @@ impl Default for Settings {
             original: None,
             guests: false,
             experimental: false,
+            widelands: None,
             folders: BTreeMap::new(),
             counters: BTreeMap::new(),
             menu_size: 1,
@@ -394,6 +397,7 @@ impl Settings {
                 "original" => s.original = (!v.is_empty()).then(|| v.into()),
                 "guests" => s.guests = flag.unwrap_or(s.guests),
                 "experimental" => s.experimental = flag.unwrap_or(s.experimental),
+                "widelands" => s.widelands = flag.or(s.widelands),
                 _ => {
                     if let Some(tag) = k.strip_prefix("folder_").filter(|_| !v.is_empty()) {
                         s.folders.insert(tag.into(), home::read(Path::new(v)));
@@ -486,6 +490,9 @@ impl Settings {
         kv("show_changelog", (self.show_changelog as u8).to_string());
         kv("guests", (self.guests as u8).to_string());
         kv("experimental", (self.experimental as u8).to_string());
+        if let Some(on) = self.widelands {
+            kv("widelands", (on as u8).to_string());
+        }
         if let Some(v) = &self.last_seen_version {
             kv("last_seen_version", v.clone());
         }
@@ -930,6 +937,7 @@ crash_reports = 0
             original: Some("s3".into()),
             guests: true,
             experimental: true,
+            widelands: Some(true),
             folders: [("s2".to_string(), PathBuf::from("/games/The Settlers II"))].into(),
             counters: [("s3".to_string(), "carriers,coal".to_string()), ("s4".to_string(), String::new())].into(),
             menu_size: 3,

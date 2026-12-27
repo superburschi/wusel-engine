@@ -169,12 +169,13 @@ fn games_row(games: &[Item], w: f32, high: f32) -> Node {
         _ => Says::All,
     };
     // (the last one has a longer name than a number)
-    let last = each.max(wide(SHORT[4], 30.0) * 1.05 + GAME + 10.0);
+    let long = games.iter().any(|i| i.id == id(GAMES[4]));
+    let last = if long { each.max(wide(SHORT[4], 30.0) * 1.05 + GAME + 10.0) } else { each };
     let first = (w - last) / (many - 1.0) - BESIDE;
     let (first, last) = if says == Says::Short && first - GAME > wide(SHORT[2], 40.0) * 1.05 { (first, last) } else { (each, each) };
     // (every tile and every gap is a whole number of pixels: the last one takes what they leave)
-    let tile = |i: &Item| if i.id == id(GAMES[4]) { game(i, last, says).wide() } else { game(i, first, says) };
-    let all = games.iter().map(tile).collect();
+    let tile = |(n, i): (usize, &Item)| if n + 1 == games.len() { game(i, last, says).wide() } else { game(i, first, says) };
+    let all = games.iter().enumerate().map(tile).collect();
     row(all).gap(BESIDE).align(Align::Stretch, Align::Start).wide().height(Len::Units(high)).group()
 }
 

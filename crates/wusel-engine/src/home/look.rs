@@ -81,7 +81,7 @@ fn original(over: Option<GameId>) -> Option<GameId> {
         return over.filter(|g| lends(*g));
     }
     let kept = settings::get().original.and_then(|t| gather::game_of(&t));
-    kept.into_iter().chain(GAMES).find(|g| lends(*g))
+    kept.into_iter().chain(GAMES).find(|g| (over == Some(*g) || gather::shown(*g)) && lends(*g))
 }
 
 /// The game the player is at home in, if the others are its guests: their matches look like it as

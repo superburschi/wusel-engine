@@ -68,7 +68,7 @@ impl Menu {
     fn save_folder(&self) -> Option<&str> {
         let map = self.at.save_folder.as_deref()?;
         let l = &self.at.saves;
-        let there = |s: &Save| s.map == map && of_game(&s.games, self.game_of(l));
+        let there = |s: &Save| s.map == map && self.lists_any(l, &s.games);
         (self.by_map() && l.text.is_empty() && self.world.saves.iter().any(there)).then_some(map)
     }
 
@@ -85,7 +85,7 @@ impl Menu {
         self.kept("save-list", l, || {
             let folder = self.save_folder();
             let inside = |s: &&Save| folder.is_none_or(|map| s.map == map);
-            let shown = |s: &&Save| of_game(&s.games, self.game_of(l)) && Menu::fits(&l.text, &[&s.name, &s.map, &s.when]);
+            let shown = |s: &&Save| self.lists_any(l, &s.games) && Menu::fits(&l.text, &[&s.name, &s.map, &s.when]);
             let make = |s: &Save| {
                 // (a card has no room for words: whose it is has to be seen there, too)
                 let signs = [(s.elsewhere, Sign::Globe), (s.build.is_some(), Sign::Swap), (s.network, Sign::Person)];
@@ -136,7 +136,7 @@ impl Menu {
     /// Of the row that somebody is at, if it is one of a map.
     fn seen_folder(&self, row: &str) -> Option<Body> {
         let map = row.strip_prefix("folder:")?;
-        let of_it = self.world.saves.iter().filter(|s| s.map == map && of_game(&s.games, self.game_of(&self.at.saves)));
+        let of_it = self.world.saves.iter().filter(|s| s.map == map && self.lists_any(&self.at.saves, &s.games));
         let all = folders(of_it);
         let f = all.first()?;
         let last = f.newest().map_or(String::new(), |s| self.tw("folder-last", &[("when", &s.when)]));
@@ -150,7 +150,7 @@ impl Menu {
             let shown = |r: &&Replay| {
                 let mut words = vec![r.name.as_str(), &r.map, &r.when];
                 words.extend(r.players.iter().map(String::as_str));
-                of_game(&r.games, self.game_of(l)) && Menu::fits(&l.text, &words)
+                self.lists_any(l, &r.games) && Menu::fits(&l.text, &words)
             };
             let make = |r: &Replay| {
                 let map = if r.map == r.name { "" } else { r.map.as_str() };
@@ -202,7 +202,7 @@ impl Menu {
 
     pub(crate) fn saves(&self) -> Page {
         let (l, items) = (&self.at.saves, self.save_items());
-        let mut p = self.list_page("saves", l, &items, |t| self.world.saves.iter().any(|s| of_game(&s.games, t)), self.world.saves.len());
+        let mut p = self.list_page("saves", l, &items, |t| self.world.saves.iter().any(|s| of_game(&s.games, t)), self.world.saves.iter().filter(|s| self.world.offers_any(&s.games)).count());
         if let Some(map) = self.save_folder() {
             p.title = map.into();
             p.parts.retain(|x| x.slot != "game");
@@ -261,7 +261,7 @@ impl Menu {
     pub(crate) fn replays(&self) -> Page {
         let (l, items) = (&self.at.replays, self.replay_items());
         let there = |t: &str| self.world.replays.iter().any(|r| of_game(&r.games, t));
-        let mut p = self.list_page("replays", l, &items, there, self.world.replays.len());
+        let mut p = self.list_page("replays", l, &items, there, self.world.replays.iter().filter(|r| self.world.offers_any(&r.games)).count());
         if let Some(r) = self.seen_row(&items, l).and_then(|n| self.replay_named(&n)) {
             let mut lines = vec![r.map.clone(), self.games_line(&r.games), r.when.clone(), self.tw("played", &[("time", &clock(r.seconds))])];
             if !r.players.is_empty() {

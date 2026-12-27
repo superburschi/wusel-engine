@@ -1835,6 +1835,9 @@ pub fn tag(g: GameId) -> &'static str {
 /// Games that are still being tried out as a whole: a flask and the word stand beside them where one
 /// chooses a game, in the room of a match and at whoever plays one of their tribes. Nothing of them is
 /// hidden for that. This table is the one place that decides it.
+/// The option that brings Widelands into the menu, see [`World::offers`].
+pub(crate) const WIDELANDS: &str = "widelands";
+
 const ON_TRIAL: [(GameId, bool); 5] = [(GameId::S1, true), (GameId::S2, true), (GameId::S3, false), (GameId::S4, false), (GameId::Wl, true)];
 
 /// Whether a whole game is still being tried out.
@@ -1879,12 +1882,12 @@ impl World {
     /// The page with the first questions: which game and whose interface, or without a game only how
     /// somebody wants to play.
     pub fn questions(&self) -> &'static str {
-        if self.originals.iter().any(|g| self.installed(tag(*g))) { "games" } else { "welcome" }
+        if self.at_hand().next().is_some() { "games" } else { "welcome" }
     }
 
     /// The only game here with a menu of its own: nobody is asked which one they want.
     pub fn only_one(&self) -> Option<GameId> {
-        let mut here = self.originals.iter().copied().filter(|g| self.installed(tag(*g)));
+        let mut here = self.at_hand();
         here.next().filter(|_| here.next().is_none())
     }
 
@@ -1902,9 +1905,32 @@ impl World {
         self.games.iter().any(|g| g.tag == tag && g.folder.is_some() && g.problem.is_none())
     }
 
-    /// The games whose files are here.
+    /// Whether the menu speaks of this game at all. Widelands is an add-on: only whoever has switched it
+    /// on (the option `widelands`) sees it, or whoever is in a match of it. Every list of games asks here;
+    /// what somebody opens (a savegame, a room, a shared match) does not.
+    pub fn offers(&self, tag: &str) -> bool {
+        let on = || self.options.iter().all(|o| o.key != WIDELANDS || o.value != 0);
+        tag != self::tag(GameId::Wl) || self.over == Some(GameId::Wl) || on()
+    }
+
+    /// Something of these games is to be seen: of one that is offered, or of all of them (none named).
+    pub fn offers_any(&self, games: &[GameId]) -> bool {
+        games.is_empty() || games.iter().any(|g| self.offers(tag(*g)))
+    }
+
+    /// The games that are offered and whose files are here.
     pub fn have(&self) -> Vec<GameId> {
+        self.can_play().into_iter().filter(|g| self.offers(tag(*g))).collect()
+    }
+
+    /// The games whose files are here, offered or not: what others hear of this machine.
+    pub fn can_play(&self) -> Vec<GameId> {
         GameId::ALL.into_iter().filter(|g| self.installed(tag(*g))).collect()
+    }
+
+    /// Those of them with a menu of their own.
+    fn at_hand(&self) -> impl Iterator<Item = GameId> + '_ {
+        self.originals.iter().copied().filter(|g| self.installed(tag(*g)) && self.offers(tag(*g)))
     }
 
     /// The menu of one game also has the campaigns, maps and tribes of the others (the option

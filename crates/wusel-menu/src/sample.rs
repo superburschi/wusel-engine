@@ -68,6 +68,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("opt-settlers-desc", "How many settlers a tribe can have.", "Wie viele Siedler ein Volk haben kann."),
     ("opt-swamp", "Dark land returns", "Dunkles Land kehrt zurück"),
     ("opt-swamp-desc", "Land that gardeners have healed can become dark again.", "Land, das Gärtner geheilt haben, kann wieder dunkel werden."),
+    ("opt-widelands", "Widelands", "Widelands"),
+    ("opt-widelands-desc", "The free game in the style of The Settlers II, as an add-on.", "Das freie Spiel im Stil von Die Siedler II, als Zusatz."),
     ("opt-updates", "Load new versions", "Neue Versionen laden"),
     ("opt-updates-desc", "They start the next time.", "Sie starten beim nächsten Mal."),
     ("opt-crashes", "Report crashes", "Abstürze melden"),
@@ -324,6 +326,7 @@ fn options() -> Vec<Opt> {
         starts("start_apart", amount(0, 200, 5, " "), [0, 0, 20]),
         starts("start_secret", OptKind::Switch, [0, 0, 0]),
         option("guests", "optcat-general", OptKind::Switch, None, 0),
+        option("widelands", "optcat-general", OptKind::Switch, None, 1),
         option("updates", "optcat-general", OptKind::Switch, None, 1),
         Opt { off: Some("Your launcher decides this.".into()), ..option("crashes", "optcat-general", OptKind::Switch, None, 1) },
     ]
@@ -356,7 +359,7 @@ fn groups() -> Vec<OptTab> {
     let of = |name: &str, first: &[(&str, &[&str])]| OptTab { name: name.into(), first: named(first), more: Vec::new() };
     let rules: [(&str, &[&str]); 2] = [("start", &["start_kind", "start_choose"]), ("players", &["guests"])];
     vec![
-        of("general", &[("", &["hints"]), ("picture", &["zoom"]), ("sound", &["music", "effects"]), ("controls", &["repeat"]), ("program", &["updates"])]),
+        of("general", &[("", &["hints"]), ("picture", &["zoom"]), ("sound", &["music", "effects"]), ("controls", &["repeat"]), ("program", &["updates", "widelands"])]),
         of("s2", &[("play", &["swamp"])]),
         of("s4", &[("picture", &["hd"]), ("play", &["carriers"])]),
         OptTab { more: ["speed", "settlers", "handicap", "start_time", "start_apart", "start_secret"].map(String::from).to_vec(), ..of("match", &rules) },
@@ -1276,7 +1279,7 @@ pub fn room_world() -> World {
     w.options.extend(rules_of_matches());
     let entry = w.maps.iter().find(|m| m.players == 6 && m.game == GameId::S4).cloned();
     let mut s = entry.map_or_else(Setup::default, |m| setup(&m));
-    s.machines[0].games = w.have();
+    s.machines[0].games = w.can_play();
     s.apply(0, Wish::Join { local: 0, name: "Anna".into(), device: Device::Controller });
     for (n, name, games) in [(1, "Bruno", vec![GameId::S4]), (2, "Clara with a rather long name", vec![GameId::S2])] {
         s.machines.push(wusel_match::setup::Machine { number: n, name: name.into(), games, memory: 0, ..Default::default() });

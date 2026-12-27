@@ -258,7 +258,7 @@ impl Menu {
             self.t(&format!("preset-{}-desc", p.id)).into()
         } else {
             let numbers = p.numbers.iter().map(|(game, c)| (game.as_str(), balances::own_changes(c)));
-            let numbers: Vec<(&str, usize)> = numbers.filter(|n| n.1 > 0).collect();
+            let numbers: Vec<(&str, usize)> = numbers.filter(|n| n.1 > 0 && self.world.offers(n.0)).collect();
             let key = format!("{} {} {options} {numbers:?}", p.base, balances::chosen(&p.numbers).map_or(0, |b| b.number));
             known.lines.entry(key).or_insert_with(|| self.preset_line(self.base_name(p), options, &numbers).into()).clone()
         };

@@ -89,18 +89,23 @@ impl Menu {
         let trials = self.experiments();
         let own = |t: &Tribe| match t {
             _ if Some(*t) == p.tribe => true,
-            _ if !trials && is_hidden(s, *t) => false,
+            _ if !self.offers_tribe(s, *t) || !trials && is_hidden(s, *t) => false,
             _ => !alone || t.game == s.rules() && !t.is_adopted(),
         };
         let tribes = s.all_tribes(n).into_iter().filter(|t| (!p.fixed || Some(*t) == p.tribe) && own(t)).map(Some);
         let mut all: Vec<Played> = chance.chain(tribes).map(|tribe| Played { tribe, guise: None }).collect();
-        for (guise, usual) in s.guises(n).into_iter().filter(|g| !alone && trials || p.guise == Some(g.0)) {
+        for (guise, usual) in s.guises(n).into_iter().filter(|g| !alone && trials && self.offers_tribe(s, g.0) || p.guise == Some(g.0)) {
             let variants = if p.guise == Some(guise) { s.variants(n, guise) } else { vec![usual] };
             let variants = variants.into_iter().filter(|v| !p.fixed || Some(*v) == p.tribe);
             all.extend(variants.map(|v| Played { tribe: Some(v), guise: Some(guise) }));
         }
         all.sort_by_key(|x| (x.kin(s), x.tribe.is_some_and(|t| is_hidden(s, t))));
         all
+    }
+
+    /// Of a game that is offered, or of the one that is played.
+    fn offers_tribe(&self, s: &Setup, t: Tribe) -> bool {
+        [t.game, t.home().game].into_iter().all(|g| g == s.rules() || self.world.offers(tag(g)))
     }
 
     /// Whether the tribes that only have other pictures stand in the list of this place: once somebody
@@ -117,7 +122,7 @@ impl Menu {
 
     /// There are tribes or pictures for this place that only whoever asks for experimental things sees.
     fn hides_trials(&self, s: &Setup, n: u8) -> bool {
-        let there = || s.all_tribes(n).iter().any(|t| is_hidden(s, *t)) || !s.guises(n).is_empty();
+        let there = || s.all_tribes(n).iter().any(|t| self.offers_tribe(s, *t) && is_hidden(s, *t)) || s.guises(n).iter().any(|g| self.offers_tribe(s, g.0));
         !self.experiments() && self.with_foreign() && s.place(n).is_some_and(|p| !p.fixed) && there()
     }
 
@@ -148,7 +153,7 @@ impl Menu {
     /// the same as on the page with the games.
     fn foreign_line(&self, s: &Setup, n: u8) -> Option<Item> {
         let trials = self.experiments();
-        let more = || s.all_tribes(n).iter().any(|t| t.game != s.rules() && (trials || !is_hidden(s, *t)));
+        let more = || s.all_tribes(n).iter().any(|t| t.game != s.rules() && self.offers_tribe(s, *t) && (trials || !is_hidden(s, *t)));
         let there = self.world.host() && self.guests().is_some() && s.place(n).is_some_and(|p| !p.fixed) && more();
         let on = self.with_foreign();
         there.then(|| Item {

@@ -65,7 +65,7 @@ impl Menu {
     // ---- one option ----
 
     pub(crate) fn fits_game(&self, o: &Opt, game: &str) -> bool {
-        game.is_empty() || o.games.is_empty() || o.games.iter().any(|g| tag(*g) == game)
+        if game.is_empty() { self.world.offers_any(&o.games) } else { o.games.is_empty() || o.games.iter().any(|g| tag(*g) == game) }
     }
 
     /// Whether somebody wants to see what is still being tried out.
@@ -196,8 +196,8 @@ impl Menu {
         }
         let game = self.game_for(o);
         all.extend(o.values(game).into_iter().filter_map(|v| Some(format!("{}: {}", self.value_name(o, v), self.value_help(o, v, true)?))));
-        if !o.games.is_empty() && o.games.len() < TAGS.len() {
-            let games: Vec<String> = o.games.iter().map(|g| self.t(&format!("game-{}", tag(*g)))).collect();
+        if !self.is_for_all(&o.games) {
+            let games: Vec<String> = o.games.iter().filter(|g| self.world.offers(tag(**g))).map(|g| self.t(&format!("game-{}", tag(*g)))).collect();
             all.push(format!("{}: {}", self.t("options-game"), games.join(", ")));
         }
         if let Some(p) = o.presets {
@@ -307,6 +307,7 @@ impl Menu {
                     self.change(|_| {});
                 }
                 "experimental" => self.match_follows(is_trial),
+                WIDELANDS => self.widelands_changed(),
                 _ => {}
             }
             return self.out(Out::Set { key: key.into(), value });
@@ -375,13 +376,18 @@ impl Menu {
         g.more.iter().any(|k| k == key) || g.first.iter().flat_map(|part| &part.1).any(|k| k == key || several(k))
     }
 
+    /// Of all games that are offered: then it is not worth a word.
+    fn is_for_all(&self, games: &[GameId]) -> bool {
+        games.is_empty() || self.tags().all(|t| games.iter().any(|g| tag(*g) == t))
+    }
+
     /// Whether this option stands in the group: an option of all games in the general one, others with
     /// each of their games, and what is a matter of a match only there.
     fn holds(&self, g: &OptTab, o: &Opt) -> bool {
         if self.world.groups.iter().any(|m| m.name == MATCH && self.names_it(m, &o.key)) {
             return g.name == MATCH;
         }
-        let all = o.games.is_empty() || o.games.len() == TAGS.len();
+        let all = self.is_for_all(&o.games);
         match g.name.as_str() {
             GENERAL => all,
             MATCH => false,
@@ -403,7 +409,7 @@ impl Menu {
         let here = |g: &&OptTab| match g.name.as_str() {
             GENERAL => true,
             MATCH => w.options.iter().any(|o| self.holds(g, o) && self.is_of_use(o)),
-            game if only.is_empty() => w.installed(game) && w.options.iter().any(|o| self.holds(g, o)),
+            game if only.is_empty() => w.installed(game) && w.offers(game) && w.options.iter().any(|o| self.holds(g, o)),
             game => game == only,
         };
         w.groups.iter().filter(here).collect()
@@ -775,7 +781,7 @@ impl Menu {
 
     /// The same for the numbers of buildings and units: how many in which game.
     fn count_numbers(&self, p: &Preset) -> Vec<(&str, usize)> {
-        let of_this = |tag: &str| self.only_game().is_empty() || tag == self.only_game();
+        let of_this = |tag: &str| if self.only_game().is_empty() { self.world.offers(tag) } else { tag == self.only_game() };
         self.world.numbers.iter().filter(|n| of_this(&n.tag)).filter_map(|n| Some((n.tag.as_str(), own_changes(p.numbers.get(&n.tag)?)))).filter(|n| n.1 > 0).collect()
     }
 
@@ -967,7 +973,7 @@ impl Menu {
         } else {
             // whose they are, unless there is only one game
             let one = !self.only_game().is_empty() || self.world.have().len() == 1;
-            let whose = |o: &Opt| if one || o.games.is_empty() || o.games.len() == TAGS.len() { (0, String::new()) } else { (1, Menu::badges(&o.games)) };
+            let whose = |o: &Opt| if one || self.is_for_all(&o.games) { (0, String::new()) } else { (1, Menu::badges(&o.games.iter().copied().filter(|g| self.world.offers(tag(*g))).collect::<Vec<_>>())) };
             let places = self.at_places(self.topic_options(name).into_iter(), whose, |o| vec![self.line_of(o)]);
             let (all, of): (Vec<There>, Vec<There>) = places.into_iter().partition(|p| p.1.is_empty());
             all.into_iter().flat_map(|p| p.2).chain(self.flat(of)).collect()
@@ -1068,7 +1074,9 @@ impl Menu {
 
     pub(crate) fn control_groups(&self) -> Vec<&str> {
         let mut all: Vec<&str> = Vec::new();
-        for c in &self.world.controls {
+        // (each game has a group of its own)
+        let offered = |c: &&Control| c.group.strip_prefix("keys-").is_none_or(|t| self.world.offers(t));
+        for c in self.world.controls.iter().filter(offered) {
             if !all.contains(&c.group.as_str()) {
                 all.push(&c.group);
             }

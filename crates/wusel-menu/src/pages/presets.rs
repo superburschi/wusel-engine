@@ -622,7 +622,7 @@ impl Menu {
             }
         }
         let none = Changes(BTreeMap::new());
-        let games: BTreeSet<&String> = p.numbers.keys().chain(other.numbers.keys()).collect();
+        let games: BTreeSet<&String> = p.numbers.keys().chain(other.numbers.keys()).filter(|g| self.world.offers(g)).collect();
         for game in games {
             let of = |p: &Preset| p.numbers.get(game).cloned().unwrap_or_else(|| none.clone());
             let numbers = self.number_differences(game, &of(p), &of(other), LINES.saturating_sub(lines.len()));

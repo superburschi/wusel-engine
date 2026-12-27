@@ -79,7 +79,7 @@ impl Menu {
     /// One thing of every part of every game: nobody wants to look through hundreds.
     fn faces(&self) -> Vec<Face> {
         let mut all: Vec<Face> = Vec::new();
-        for n in &self.world.numbers {
+        for n in self.numbers() {
             for (_, s) in faces_of(n) {
                 let id = format!("{}:{}:{}", n.tag, kind(s.subject), s.of);
                 if all.iter().all(|f| f.id != id) {
@@ -97,8 +97,8 @@ impl Menu {
     }
 
     fn balance_game(&self) -> Option<&Numbers> {
-        let all = &self.world.numbers;
-        all.iter().find(|n| n.tag == self.at.balance.game).or(all.first())
+        let all = self.numbers();
+        all.iter().find(|n| n.tag == self.at.balance.game).or(all.first()).copied()
     }
 
     /// How many numbers of a part are not as in the original.
@@ -132,9 +132,10 @@ impl Menu {
             }
             1 => {
                 p = p.with("list", Body::Items(self.balance_parts())).with("story", says(self.t("balance-change-text")));
-                if self.world.numbers.len() > 1 {
-                    let names = self.world.numbers.iter().map(|n| self.t(&format!("game-{}", n.tag)).into()).collect();
-                    let at = self.balance_game().and_then(|g| self.world.numbers.iter().position(|n| n.tag == g.tag)).unwrap_or(0);
+                let all = self.numbers();
+                if all.len() > 1 {
+                    let names = all.iter().map(|n| self.t(&format!("game-{}", n.tag)).into()).collect();
+                    let at = self.balance_game().and_then(|g| all.iter().position(|n| n.tag == g.tag)).unwrap_or(0);
                     let game = Entry::new(self.id("balance:game"), &self.t("options-game"), "", Value::Choice { names, at });
                     p = p.with("filter", Body::Options(vec![game].into())).opening("balance:game");
                 }
@@ -293,7 +294,7 @@ impl Menu {
                 let id = n.checked_sub(1).and_then(|n| self.faces().into_iter().nth(n)).map_or(String::new(), |f| f.id);
                 if self.made().is_some() { self.set_balance(|p| set_picture(p, &id)) } else { self.at.balance.picture = id }
             }
-            (What::Choose(n), "balance:game") => self.at.balance.game = self.world.numbers.get(*n).map_or(String::new(), |n| n.tag.clone()),
+            (What::Choose(n), "balance:game") => self.at.balance.game = self.numbers().get(*n).map_or(String::new(), |n| n.tag.clone()),
             (What::Press, "balance:base" | "balance:picture" | "balance:game") => self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.into(), e.seat)),
             (What::Press, "balance:name") => self.ask_balance(ui, "name"),
             (What::Press, "balance:about") => self.ask_balance(ui, "about"),
