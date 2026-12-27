@@ -653,8 +653,9 @@ const MINE_NEAR: i32 = 40;
 
 /// Tools of a kind for buildings that a plan wants and that have no place yet.
 const TOOLS_AHEAD: usize = 3;
-/// Of each tool of a trade so many lie ready then.
-const TOOLS_AT_HAND: u32 = 3;
+/// So much room is left beside them in the toolsmith's house: when it is full he makes nothing at all, not even what
+/// somebody waits for.
+const ROOM_FOR_TOOLS: u32 = 3;
 /// With so many iron bars its smelters rest until there is a smith, and the toolsmith gets the coal.
 const BARS_FOR_TOOLS: u32 = 8;
 /// Sites for which it wants builders and diggers, two and one and a half for each.
@@ -1552,6 +1553,39 @@ impl EcoAi {
         need
     }
 
+    /// With a plan: tools for what it wants next and what has no place yet, and one of each trade, as long as those
+    /// nobody asked for leave room at the toolsmith's.
+    fn tools_ahead(&self, g: &Desk, pa: &PlayerAi, tools: &[u8; 8], need: &mut [u32; 8]) {
+        let mut lie = [0u32; 8];
+        for bl in pa.census.buildings.iter().filter(|x| x.built && x.btype == b::TOOLSMITH) {
+            for p in g.entities.building(bl.id).iter().flat_map(|x| &x.piles).filter_map(|p| g.entities.pile(*p)) {
+                if let Some(k) = tools.iter().position(|t| *t == p.good) {
+                    lie[k] += u32::from(p.amount);
+                }
+            }
+        }
+        let unasked: u32 = (0..lie.len()).map(|k| lie[k].saturating_sub(need[k])).sum();
+        let smiths = pa.census.built(b::TOOLSMITH) as u32;
+        let mut room = (smiths * (g.numbers().pile as u32).saturating_sub(ROOM_FOR_TOOLS)).saturating_sub(unasked);
+        let mut one_more = |k: usize| {
+            let there = need[k] < pa.census.stock(tools[k]);
+            if !there && room == 0 {
+                return;
+            }
+            room -= u32::from(!there);
+            need[k] += 1;
+        };
+        for &(t, n) in pa.steer.iter().flat_map(|s| &s.wants) {
+            let more = usize::from(n).saturating_sub(self.count_all(pa, t)).min(TOOLS_AHEAD);
+            if let Some(k) = prod(t).and_then(|p| tools.iter().position(|&x| x == p.tool)) {
+                (0..more).for_each(|_| one_more(k));
+            }
+        }
+        for k in (0..tools.len()).filter(|k| ![good::HAMMER, good::SHOVEL, good::BOW].contains(&tools[*k])) {
+            one_more(k);
+        }
+    }
+
     /// Building manager.
     fn building_manager(&mut self, g: &mut Desk, player: u8, pa: &mut PlayerAi) {
         let tribe = g.tribe_of(player);
@@ -1585,15 +1619,6 @@ impl EcoAi {
                 }
             }
         }
-        // (what a plan wants next has its tools when there is a place for it)
-        if pa.follows_a_plan() {
-            for &(t, n) in pa.steer.iter().flat_map(|s| &s.wants) {
-                let more = usize::from(n).saturating_sub(self.count_all(pa, t)).min(TOOLS_AHEAD) as u32;
-                if let Some(k) = prod(t).and_then(|p| tools.iter().position(|&x| x == p.tool)) {
-                    tool_need[k] = (tool_need[k] + more).min(TOOLS_AHEAD as u32 * 2);
-                }
-            }
-        }
         // (all tools are made in turn: as long as a mine waits for its pickaxe nobody else gets one
         // he can do without)
         let mut mine_waits = pa.sturdy(g) && tool_need[2] > census.stock(gd::PICKAXE);
@@ -1602,7 +1627,7 @@ impl EcoAi {
             let of_a_trade = |k: &usize| ![good::HAMMER, good::SHOVEL, good::BOW].contains(&tools[*k]);
             mine_waits = (0..tools.len()).filter(of_a_trade).any(|k| tool_need[k] > census.stock(tools[k]));
             if !mine_waits {
-                (0..tools.len()).filter(of_a_trade).for_each(|k| tool_need[k] = tool_need[k].max(TOOLS_AT_HAND));
+                self.tools_ahead(g, pa, &tools, &mut tool_need);
             }
         }
         let toolsmith_working = census.built(b::TOOLSMITH) > 0;
@@ -1614,7 +1639,7 @@ impl EcoAi {
                 for (k, &t) in tools.iter().enumerate() {
                     let short = tool_need[k].saturating_sub(census.stock(t)).min(99) as u8;
                     let cur = orders.get(t as usize).copied().unwrap_or(0);
-                    let can_wait = mine_waits && matches!(t, good::HAMMER | good::SHOVEL);
+                    let can_wait = if matches!(t, good::HAMMER | good::SHOVEL) { mine_waits } else { pa.follows_a_plan() };
                     if short > cur || can_wait && short < cur {
                         g.ai_cmd(
                             player,
