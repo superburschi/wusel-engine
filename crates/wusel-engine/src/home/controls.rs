@@ -291,7 +291,9 @@ fn name(info: &ActionInfo, titles: &Titles) -> String {
         return titles.get(&format!("S3_{house}")).unwrap_or(&info.label).clone();
     }
     let key = info.text_key();
-    if tr::has(&key) { tr::text(&key) } else { info.label.clone() }
+    // (not every game has a name of its own for its help)
+    let help = || alike::of(&info.id).is_some_and(|f| f.id == "match.help");
+    if tr::has(&key) { tr::text(&key) } else if help() { tr!("keys-help") } else { info.label.clone() }
 }
 
 /// A key as it is called in the player's language.

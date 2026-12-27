@@ -5820,6 +5820,19 @@ fn the_help_begins_with_what_they_want_to_know() {
     assert_eq!(row, id("look:book:s4.begin"));
     assert_eq!(first(|_| (), 2).0, id("look:house:SAWMILL"));
     assert_eq!(first(|l| l.pointed = true, 2).0, id("look:seen:0"));
+    // what has only a name comes last, and if nothing has more there is no empty half
+    let one_name = |l: &mut wusel_menu::world::Lookup| {
+        l.house = None;
+        l.seen[0].note.clear();
+    };
+    assert_eq!(first(one_name, 2).0, id("look:seen:1"));
+    let mut d = asked_for_help(HD);
+    let l = d.menu.world.lookup.as_mut().unwrap();
+    l.house = None;
+    l.seen.iter_mut().for_each(|s| s.note.clear());
+    d.say("part", What::Choose(2));
+    d.wait(0.3);
+    assert!(d.menu.shown().part("list").is_some() && d.menu.shown().part("story").is_none(), "{:?}", d.texts());
 }
 
 /// The button for a building tells what the building is good for, too: the building's own words only
