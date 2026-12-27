@@ -385,12 +385,14 @@ mod tests {
         s
     }
 
+    /// However long it takes until everything in it is loaded: a busy machine has the same picture.
     fn picture(gpu: &Gpu, s: &mut Scene) -> Vec<u8> {
         shot::pixels(gpu, FORMAT, SIZE, |view, w, h| {
-            crate::until_loaded(|| {
+            s.render(gpu, view, w, h);
+            while s.loading() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
                 s.render(gpu, view, w, h);
-                s.loading()
-            })
+            }
         })
         .unwrap()
     }
