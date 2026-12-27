@@ -168,10 +168,23 @@ impl Build<'_> {
             };
             here.iter().filter_map(|p| Seated::of(p, &table.columns)).map(lines).max().unwrap_or(1).min(3)
         };
+        // the small words below a tribe have two lines at most, and need both in a narrow card
+        let under = |cols: usize| {
+            let lines = |some: &[(&Cell, f32, Option<&Under>)]| {
+                let shares = some.iter().map(|c| c.1).sum::<f32>();
+                some.iter().filter_map(|(c, share, u)| {
+                    let u = (*u)?;
+                    let edges = if matches!(c, Cell::Press { .. }) { 54.0 } else { 32.0 } + if u.sign.is_some() { 28.0 } else { 0.0 };
+                    let w = (room / cols as f32 - 34.0) * share / shares - edges;
+                    Some(self.lines_of(&u.text, 27.0, w).min(2))
+                }).max().unwrap_or(0)
+            };
+            let seated = here.iter().filter_map(|p| Seated::of(p, &table.columns));
+            seated.map(|s| s.below.chunks(2).map(lines).max().unwrap_or(0)).max().unwrap_or(0) as f32 * UNDER
+        };
         let sizes = |cols: usize, less: (f32, f32)| -> Vec<(SeatSize, f32)> {
             // (four in a narrow window, for a computer player that cheats and has a handicap)
-            let (lines, told, least) = (most(cols).clamp(1, 4), told(cols), least(cols));
-            let under = if here.iter().any(|p| p.under.is_some()) { UNDER } else { 0.0 };
+            let (lines, told, under, least) = (most(cols).clamp(1, 4), told(cols), under(cols), least(cols));
             let size = |strips: usize| SeatSize { lines, told, strips, under, less, head: 0.0 };
             here.chunks(cols).map(|r| strips(r).map_or((size(0), least), |n| (size(n), self.seat_h(size(n)).max(least)))).collect()
         };
