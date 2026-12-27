@@ -4,7 +4,7 @@
 //! the same landscapes with the same borders between them, so its own rules choose the pictures.
 
 use super::Source;
-use wusel_formats::landtex::{self, LandTextures};
+use wusel_formats::landtex::{self, Drawn, LandTextures};
 use wusel_formats_s3::contents::Landscape;
 use wusel_view_s3::look::{Ground, GroundPart, GroundTexture, GroundTriangle};
 
@@ -16,9 +16,6 @@ const PAGE: f32 = 256.0;
 const CELL: f32 = 64.0;
 /// The pages after these are the same in the colours of the Dark Tribe.
 const PAGES: usize = landtex::PAGES / 2;
-/// Grass, if nothing else fits.
-const GRASS: u8 = 0;
-
 /// The number that Settlers IV has for a landscape.
 fn terrain(landscape: Landscape) -> u8 {
     use Landscape as L;
@@ -109,26 +106,15 @@ pub fn part(what: &GroundTriangle) -> GroundPart {
         };
         GroundPart { texture: page as u16, at }
     };
-    let border = |pair: u8, single: u8, odd: usize| {
-        let t = landtex::transition(pair, single)?;
-        let row = t.cell_y + (t.alt_row && x.rem_euclid(2) == 1) as u8;
-        let corner = [t.cell_x as f32 * CELL, row as f32 * CELL];
-        Some(GroundPart { texture: t.page as u16, at: wedge(corner, up, odd) })
-    };
-    let [a, b, c] = types;
-    let found = if a == b && b == c {
-        landtex::big_tile_page(a).map(everywhere).or_else(|| border(a, a, 0))
-    } else {
-        let mixed = a != b && b != c && a != c;
-        (0..3).rev().find_map(|odd| {
-            let (one, two) = (types[(odd + 1) % 3], types[(odd + 2) % 3]);
-            if one == two || mixed { border(one, types[odd], odd) } else { None }
-        })
-    };
-    found.unwrap_or_else(|| {
-        let page = types.iter().find_map(|&t| landtex::big_tile_page(t));
-        everywhere(page.unwrap_or(GRASS))
-    })
+    // (tip, left, right and left, tip, right: against the clock)
+    match landtex::picture(types, false) {
+        Drawn::Seamless(page) => everywhere(page),
+        Drawn::Border(t, odd) => {
+            let row = t.cell_y + (t.alt_row && x.rem_euclid(2) == 1) as u8;
+            let corner = [t.cell_x as f32 * CELL, row as f32 * CELL];
+            GroundPart { texture: t.page as u16, at: wedge(corner, up, odd) }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -166,6 +152,23 @@ mod tests {
                 assert_eq!(part.texture, t.page as u16);
                 let middle = [t.cell_x as f32 * CELL + 32.0, t.cell_y as f32 * CELL + 32.0];
                 assert_eq!(part.at[odd], middle);
+            }
+        }
+    }
+
+    /// A river that gets wider, and one that reaches the sea over the beach.
+    #[test]
+    fn rivers_have_banks_also_where_three_landscapes_meet() {
+        use Landscape::{Grass, River1, River3, Sand, Water1};
+        for up in [true, false] {
+            for turn in 0..3 {
+                let turned = |mut c: [Landscape; 3]| {
+                    c.rotate_left(turn);
+                    part(&triangle(4, 4, up, c)).texture
+                };
+                assert_eq!(turned([River1, River3, Grass]), 18);
+                assert_eq!(turned([Water1, River3, Grass]), 18);
+                assert_eq!([turned([River1, Sand, Grass]), turned([River1, Sand, Sand])], [5, 5]);
             }
         }
     }

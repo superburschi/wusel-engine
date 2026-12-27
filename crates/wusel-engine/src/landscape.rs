@@ -4,7 +4,7 @@
 use bytemuck::{Pod, Zeroable};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, OnceLock};
-use wusel_formats::landtex::{self, LandTextures};
+use wusel_formats::landtex::{self, Drawn, LandTextures};
 use wusel_formats_hd::{ground, picture::Picture};
 use wusel_formats::map::{Landscape, Tile};
 use wgpu::util::DeviceExt;
@@ -27,9 +27,19 @@ pub fn point_pos(x: u32, y: u32, h: u8) -> [f32; 2] {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct Globals {
+    view: [[f32; 4]; 4],
+    /// 1 if pixels are mixed with those beside them.
+    smooth: f32,
+    pad: [f32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct Vertex {
     pos: [f32; 2],
     uv: [f32; 2],
+    /// The page, and times 256 the cell on it (from 1 on; 0: the whole page, which repeats).
     page: u32,
     /// Vertex colours in display (sRGB) space, 0..1: diffuse (multiplied
     /// with the texel) and specular (added).
@@ -73,12 +83,12 @@ fn triangles(x: u32, y: u32) -> [Corners; 2] {
     [([(x + 1, y + 1), (x, y + 1), (x, y)], [2, 4, 0]), ([(x + 1, y), (x + 1, y + 1), (x, y)], [1, 3, 5])]
 }
 
-/// The page of a triangle, and where on it.
-fn look(land: &Landscape, quad_x: u32, pts: [(u32, u32); 3], odd_wedge: [usize; 3]) -> (u8, [[f32; 2]; 3]) {
+/// The page of a triangle, where on it, and the cell with this place (see [`Vertex::page`]).
+fn look(land: &Landscape, quad_x: u32, pts: [(u32, u32); 3], odd_wedge: [usize; 3]) -> (u8, [[f32; 2]; 3], u8) {
     let types = paths(pts.map(|(x, y)| ground_shown(land.tile(x, y))));
-    let (page, uvs) = choose(types, quad_x, pts, odd_wedge);
+    let (page, uvs, cell) = choose(types, quad_x, pts, odd_wedge);
     let dark = page < 22 && pts.iter().any(|&(x, y)| land.tile(x, y).dark_land());
-    (if dark { page + 22 } else { page }, uvs)
+    (if dark { page + 22 } else { page }, uvs, cell)
 }
 
 /// One map triangle, see [`triangles`].
@@ -89,14 +99,14 @@ fn triangle(
     odd_wedge: [usize; 3],
     out: &mut Vec<Vertex>,
 ) {
-    let (page, uvs) = look(land, quad_x, pts, odd_wedge);
+    let (page, uvs, cell) = look(land, quad_x, pts, odd_wedge);
     for (i, &(x, y)) in pts.iter().enumerate() {
         let h = land.tile(x, y).height;
         let lit = vertex_colours(land, x, y);
         out.push(Vertex {
             pos: point_pos(x, y, h),
             uv: uvs[i],
-            page: page as u32,
+            page: u32::from(page) | u32::from(cell) << 8,
             diffuse: lit.0,
             spec: lit.1,
         });
@@ -125,42 +135,16 @@ fn choose(
     quad_x: u32,
     pts: [(u32, u32); 3],
     odd_wedge: [usize; 3],
-) -> (u8, [[f32; 2]; 3]) {
+) -> (u8, [[f32; 2]; 3], u8) {
     let planar = || pts.map(|(x, y)| planar_uv(x, y));
-    let wedge = |pair: u8, single: u8, odd: usize| {
-        landtex::transition(pair, single).map(|tr| {
-            let cy = if tr.alt_row && quad_x % 2 == 1 {
-                tr.cell_y + 1
-            } else {
-                tr.cell_y
-            };
-            (tr.page, wedge_uvs(tr.cell_x, cy, odd_wedge[odd]))
-        })
-    };
-    if t[0] == t[1] && t[1] == t[2] {
-        if let Some(p) = landtex::big_tile_page(t[0]) {
-            return (p, planar());
-        }
-        if let Some(r) = wedge(t[0], t[0], 2) {
-            return r;
-        }
-    } else {
-        // exactly two equal, or (fallback) all different: try each point as the odd one
-        for odd in 0..3 {
-            let (a, b) = ((odd + 1) % 3, (odd + 2) % 3);
-            if t[a] == t[b] || (t[0] != t[1] && t[1] != t[2] && t[0] != t[2]) {
-                if let Some(r) = wedge(t[a], t[odd], odd) {
-                    return r;
-                }
-            }
+    // (both kinds of triangles name their corners clockwise)
+    match landtex::picture(t, true) {
+        Drawn::Seamless(page) => (page, planar(), 0),
+        Drawn::Border(tr, odd) => {
+            let cy = tr.cell_y + u8::from(tr.alt_row && quad_x % 2 == 1);
+            (tr.page, wedge_uvs(tr.cell_x, cy, odd_wedge[odd]), 1 + cy * 4 + tr.cell_x)
         }
     }
-    // no texture rule: tile the first type that has a big tile, else grass
-    let p = t
-        .iter()
-        .find_map(|&x| landtex::big_tile_page(x))
-        .unwrap_or(0);
-    (p, planar())
 }
 
 /// Fog shade s (0..255) of a steady fog value.
@@ -553,6 +537,8 @@ struct Pages {
     sampler: wgpu::Sampler,
     /// The same from far away.
     means: Arc<Means>,
+    /// Pixels are mixed with those beside them.
+    smooth: bool,
 }
 
 /// Parts of a page side by side whose mean colour is known.
@@ -653,7 +639,7 @@ impl<'a> Ground<'a> {
         let (x, y) = (x.min(self.land.w - 2), y.min(self.land.h - 2));
         let mut sum = [0.0; 3];
         for (pts, odd_wedge) in triangles(x, y) {
-            let (page, uvs) = look(self.land, x, pts, odd_wedge);
+            let (page, uvs, _) = look(self.land, x, pts, odd_wedge);
             let colour = self.means.triangle(page, uvs);
             let lit = pts.map(|(x, y)| self.lit(x, y));
             for c in 0..3 {
@@ -674,6 +660,16 @@ impl Pages {
     /// Smaller levels go with smooth pixels; the original has neither.
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, size: u32, levels: u32, pages: &[Vec<u8>]) -> Self {
         let means = Arc::new(Means::of(size, pages));
+        // (the smaller levels are made of pages without gaps, the originals' have them still)
+        let filled = |(n, page): (usize, &Vec<u8>)| {
+            let mut page = Picture { width: size, height: size, rgba: page.clone() };
+            ground::fill_gaps(n, &mut page);
+            page.rgba
+        };
+        let pixels = match levels {
+            1 => pages.iter().enumerate().flat_map(filled).collect(),
+            _ => pages.concat(),
+        };
         let texture = device.create_texture_with_data(
             queue,
             &wgpu::TextureDescriptor {
@@ -687,7 +683,7 @@ impl Pages {
                 view_formats: &[],
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            &pages.concat(),
+            &pixels,
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
@@ -709,7 +705,7 @@ impl Pages {
             anisotropy_clamp: if levels > 1 { 2 } else { 1 },
             ..Default::default()
         });
-        Self { view, sampler, means }
+        Self { view, sampler, means, smooth: levels > 1 }
     }
 
     fn bind(&self, device: &wgpu::Device, layout: &wgpu::BindGroupLayout, globals: &wgpu::Buffer) -> wgpu::BindGroup {
@@ -735,7 +731,7 @@ fn hd_pages(look: ground::Look, leave_out: u32) -> Option<Vec<Vec<u8>>> {
     let ground = ground::Ground::open(crate::hd::folder()?, look).map_err(|e| log::warn!("HD ground: {e}")).ok()?;
     let page = |n: usize| {
         let mut p = ground.page(n).map_err(|e| log::warn!("HD ground: {e}")).ok()?;
-        ground::fill_gaps(n, &mut p);
+        ground::repair(n, &mut p);
         let mut bytes = Vec::new();
         for level in 0..HD_LEVELS {
             if level >= leave_out {
@@ -766,7 +762,7 @@ impl LandscapePipeline {
         let shader = device.create_shader_module(wgpu::include_wgsl!("landscape.wgsl"));
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
-            size: 64,
+            size: std::mem::size_of::<Globals>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -991,9 +987,11 @@ impl LandscapePipeline {
         view: [[f32; 4]; 4],
         visible: [f32; 4],
     ) {
-        queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&view));
+        let (pages, bind) = self.fine.as_ref().unwrap_or(&self.plain);
+        let globals = Globals { view, smooth: f32::from(u8::from(pages.smooth)), pad: [0.0; 3] };
+        queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, self.fine.as_ref().map_or(&self.plain.1, |f| &f.1), &[]);
+        pass.set_bind_group(0, bind, &[]);
         for c in &mesh.chunks {
             let Some((vbuf, count)) = c.mesh.as_ref().filter(|m| m.1 > 0 && overlaps(c.bounds, visible)) else { continue };
             pass.set_vertex_buffer(0, vbuf.slice(..));
