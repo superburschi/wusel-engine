@@ -3272,6 +3272,7 @@ fn the_first_choice_leads_into_the_menu_of_the_game() {
     // what the program does by itself is one step further, and one that is missing leads to its files
     let mut d = started();
     d.click("behind:rules");
+    assert!(d.menu.world.first && d.texts().iter().filter(|t| *t == "What the program does by itself").count() > 1, "the name of the sheet");
     d.click("opt:touch_buttons");
     assert_eq!(d.asked(|o| matches!(o, Out::Set { key, .. } if key == "touch_buttons")), 1);
     d.key(Key::Escape);
@@ -3328,6 +3329,29 @@ fn which_landscape_is_asked_once() {
     // (nor over a match, nor where there is only one ground)
     assert_eq!(came(World { over: Some(GameId::S4), ..world(true) }, "s4").menu.page(), "start");
     assert_eq!(came(World { ground_is_open: true, ..sample::full() }, "s4").menu.page(), "start");
+}
+
+/// On a first start the question that was answered before is not seen again on the way to the start page.
+#[test]
+fn the_first_question_does_not_come_back_for_a_moment() {
+    let mut d = first_start("found");
+    let any = sample::full().options[0].clone();
+    let kind = OptKind::Choice(["map", "first", "new-world", "snow"].map(|w| Named::key(w, w)).into());
+    d.menu.world.options.push(Opt { key: "ground_set".into(), kind, presets: None, value: 0, rule: false, off: None, ..any });
+    (d.menu.world.ground_is_open, d.menu.world.preset) = (true, 2);
+    d.menu.refresh(&mut d.ui);
+    d.click("go-on");
+    assert!(d.reads("Which game?"));
+    d.click("look:s4");
+    d.wait(1.0);
+    assert_eq!(d.menu.page(), "landscape");
+    d.menu.open(&mut d.ui, "start");
+    for n in 0..12 {
+        d.wait(0.05);
+        assert!(!d.reads("Which game?"), "step {n}: {:?}", d.texts());
+    }
+    assert_eq!(d.menu.page(), "start");
+    assert!(d.menu.shown().back.is_none());
 }
 
 /// The menu of an original game is chosen among those that are here; the others lead to their
