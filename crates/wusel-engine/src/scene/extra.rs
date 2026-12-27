@@ -144,10 +144,10 @@ impl Scene {
 
     /// The edges of the working areas: of all buildings, or of those like the one whose
     /// panel is open.
-    /// And of the building that is about to be placed.
+    /// And of the building that is about to be placed, if somebody wants to see it (option `work_area`).
     pub(super) fn draw_work_areas(&mut self, gpu: &Gpu, (w, h): (u32, u32)) {
         const COLOURS: [[u8; 3]; 6] = [[255, 226, 92], [112, 214, 255], [255, 150, 90], [150, 240, 130], [236, 150, 255], [255, 255, 255]];
-        let planned = self.preview().filter(|_| crate::options::on("placement_preview"));
+        let planned = self.preview().filter(|_| crate::options::value("work_area") == super::area::PLACING);
         if !self.hand.areas && planned.is_none() {
             return;
         }
