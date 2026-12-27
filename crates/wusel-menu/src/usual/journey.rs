@@ -370,11 +370,17 @@ pub(super) fn campaign(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     let act = parts.take("act");
     parts.take("help");
     // the picture of the campaign at the end of the way, where that has more room than it needs
-    let pic = about.pic.filter(|_| !low && (room.w - 340.0) / l.items.len() as f32 >= 120.0);
+    let each = (room.w - 340.0) / l.items.len() as f32;
     let pic_h = most.min(160.0);
     let beside = room.w - 2.0 * pic_h - 20.0;
-    // (the names of the missions say more than the picture: it goes where they fit only without it)
-    let pic = pic.filter(|_| rows_with_names(l, (beside, most), theme).is_some() || rows_with_names(l, (room.w, most), theme).is_none());
+    // (the names of the missions say more than the picture: it goes where they fit only without it. On a
+    // way that is a little narrow it is there only if they need no more lines for it)
+    let with_pic = match [beside, room.w].map(|w| rows_with_names(l, (w, most), theme)) {
+        [Some(with), Some(without)] => each >= 120.0 || with <= without,
+        [None, Some(_)] => false,
+        [_, None] => each >= 120.0,
+    };
+    let pic = about.pic.filter(|_| !low && with_pic);
     let (stations, way_h) = way(l, (if pic.is_some() { beside } else { room.w }, most), theme);
     let mut first = vec![scroll(page.id.at(8), stations).height(Len::Fit).most(0.0, most).wide()];
     first.extend(pic.map(|p| picture(p, 2.0 * pic_h, pic_h)));

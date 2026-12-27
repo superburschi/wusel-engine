@@ -8,7 +8,7 @@
 //! once with what was behind them before ([`super::shell`]). For that they are read as soon as the
 //! match asks whether to leave ([`expect`]), and the match is taken down in the background. Only
 //! who has to wait for longer than [`PATIENT`] is told so, before the land that will be behind the
-//! pages. The program begins with a blurred picture of its menu.
+//! pages. The program begins with a picture of its menu, or with that land.
 
 use super::{Home, Prepared, window};
 use crate::gpu::Gpu;
@@ -20,6 +20,8 @@ use crate::split::{Beside, View};
 use crate::upscale::Upscale;
 use crate::{Running, launch, options, scene::Scene, table};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::{Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use winit::event::{DeviceId, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
@@ -127,8 +129,13 @@ fn first_picture(r: &Running) -> Option<Upscale> {
     first_picture_of(&r.gpu, r.format, (r.config.width, r.config.height))
 }
 
+/// Whether the first page is that of our own menu, with its own picture.
+fn is_our_menu() -> bool {
+    options::value("menu") == super::look::VILLAGE && crate::settings::first_launch_done()
+}
+
 fn first_picture_of(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Option<Upscale> {
-    if options::value("menu") != super::look::VILLAGE || !crate::settings::first_launch_done() {
+    if !is_our_menu() {
         return still_picture(gpu, format, size);
     }
     let (w, h, rgba) = wusel_skin_village::from_afar(size, super::folders::phone())?;
@@ -137,9 +144,24 @@ fn first_picture_of(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) ->
     Some(picture)
 }
 
-/// What is behind the pages until there is a match: land, blurred. `None`: nobody wants one there.
+/// The land for [`still_picture`], read while the window opens: nobody waits for it then.
+static LAND: Mutex<Option<JoinHandle<Option<(u32, u32, Vec<u8>)>>>> = Mutex::new(None);
+
+/// The program begins with its pages.
+pub(crate) fn read_ahead() {
+    if options::on("menu_match") && !is_our_menu() && !crate::setup::wanted() {
+        *LAND.lock().unwrap_or_else(PoisonError::into_inner) = Some(std::thread::spawn(wusel_menu::choice::land));
+    }
+}
+
+/// What is behind the pages until there is a match: land that we have drawn. `None`: nobody wants one there.
 pub(super) fn still_picture(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Option<Upscale> {
-    let (w, h, rgba) = options::on("menu_match").then(|| wusel_menu::choice::from_afar(size))??;
+    if !options::on("menu_match") {
+        return None;
+    }
+    let read = LAND.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let land = read.and_then(|t| t.join().ok()).unwrap_or_else(wusel_menu::choice::land)?;
+    let (w, h, rgba) = wusel_ui::files::cut_pixels(&land, size);
     let mut picture = Upscale::new(gpu, format);
     picture.show(gpu, (w, h), &rgba);
     Some(picture)
@@ -309,6 +331,11 @@ fn finish(r: &mut Running, el: &ActiveEventLoop, pages: Option<Prepared>) {
             if let Err(e) = crate::first_pages(r, intent.as_ref()) {
                 r.failed = Some(e);
                 return el.exit();
+            }
+            // (what was seen behind the name stays there until the match behind the pages has come)
+            let behind = l.notice.as_mut().filter(|_| !is_our_menu()).and_then(|n| n.behind.take());
+            if let (Some((picture, _)), Some(h)) = (behind, r.home.as_mut()) {
+                h.begin_over(picture, (r.config.width, r.config.height));
             }
             log::info!("the menu is open after {:?}, {ready:?} of it for what it shows", l.since.elapsed());
             // (a mouse that rests since before does not say where it is, and the first click would go nowhere)

@@ -19,6 +19,7 @@
 //!     near = harbour-near          # how near each pixel is: white is nearest
 //!     size = 1920 1080
 //!     keep = 200 100 1500 900      # x y w h: never cut off
+//!     # name = 0 0 500 250         # there the name of the program is painted, with some air around
 //!     anchor = 0.5 1               # what may be cut off goes at the top
 //!     least = 1200 800             # units of the window this needs
 //!     # most = 0 830               # it is only for windows smaller than this (0: any)
@@ -91,6 +92,9 @@ pub struct Layout {
     /// numbers count from there.
     pub from: Option<(f32, f32)>,
     pub keep: Rect,
+    /// Where the name of the program is painted, with the air around it. Behind the usual arrangement
+    /// (`keep` need not have room there) it stays in sight, and nothing lies over it.
+    pub named: Option<Rect>,
     pub anchor: (f32, f32),
     /// Units the window must have at least.
     pub least: (f32, f32),
@@ -262,11 +266,12 @@ impl Layout {
         let (w, h) = (self.size.0.max(1.0) * bays, self.size.1.max(1.0));
         let k = (screen.w / w).max(screen.h / h);
         // as `anchor` says, moved if a part of `keep` were cut off
-        let along = |from: f32, all: f32, room: f32, a: f32, (a0, a1): (f32, f32)| {
+        let along = |from: f32, all: f32, room: f32, a: f32, (a0, a1): (f32, f32), named: Option<f32>| {
             let rest = room - all * k;
             let at = rest * a;
             let at = match () {
-                // (not even that has room: its middle)
+                // (not even that has room: from the name on, else its middle)
+                _ if (a1 - a0) * k > room && named.is_some() => -named.unwrap_or_default() * k,
                 _ if (a1 - a0) * k > room => (room - (a0 + a1) * k) / 2.0,
                 _ if at + a0 * k < 0.0 => -a0 * k,
                 _ if at + a1 * k > room => room - a1 * k,
@@ -277,8 +282,8 @@ impl Layout {
         let keep = self.keep;
         Cover {
             k,
-            x: along(screen.x, w, screen.w, self.anchor.0, (keep.x, keep.right())),
-            y: along(screen.y, h, screen.h, self.anchor.1, (keep.y, keep.bottom())),
+            x: along(screen.x, w, screen.w, self.anchor.0, (keep.x, keep.right()), self.named.map(|r| r.x)),
+            y: along(screen.y, h, screen.h, self.anchor.1, (keep.y, keep.bottom()), self.named.map(|r| r.y)),
         }
     }
 
@@ -504,6 +509,9 @@ impl Scene {
             if !whole.holds(&l.keep, 0.0) {
                 say("`keep` is larger than the picture".into());
             }
+            if l.named.is_some_and(|n| !whole.holds(&n, 0.0)) {
+                say("`name` is outside".into());
+            }
             for (n, p) in l.places.iter().enumerate() {
                 let name = &p.name;
                 if l.places[..n].iter().any(|o| o.name == *name) {
@@ -617,6 +625,7 @@ impl Scene {
                 l.keep = Rect::new(0.0, 0.0, r.w, r.h);
             }
             ("layout", "keep") => l.keep = rect(value).ok_or_else(bad)?,
+            ("layout", "name") => l.named = Some(rect(value).ok_or_else(bad)?),
             ("layout", "anchor") => l.anchor = pair(value).ok_or_else(bad)?,
             ("layout", "least") => l.least = pair(value).ok_or_else(bad)?,
             ("layout", "most") => l.most = pair(value).ok_or_else(bad)?,
@@ -821,7 +830,7 @@ mod tests {
     use super::*;
 
     fn room(w: f32, h: f32) -> Room {
-        Room { w, h, touch: false, finger: 0.0, fine: 1.0, screen: Rect::new(0.0, 0.0, w, h) }
+        Room { w, h, touch: false, finger: 0.0, fine: 1.0, screen: Rect::new(0.0, 0.0, w, h), named: None }
     }
 
     /// The one in the middle has to give way to the right and pushes the left one on.
@@ -885,6 +894,20 @@ mod tests {
         // up to its edge, and what is too much goes at the top
         let c = s.layouts[1].cover(room(1800.0, 810.0).screen);
         assert!((c.point((1960.0, 1080.0)).0 - 1800.0).abs() < 0.1 && (c.point((0.0, 1080.0)).1 - 810.0).abs() < 0.1, "{c:?}");
+    }
+
+    /// Where a narrow window has no room for all that should be in sight, the name of the program is.
+    #[test]
+    fn a_narrow_window_begins_with_the_name() {
+        let read = |name: &str| Scene::read("x", &format!("[layout a]\npicture = p\nsize = 2400 1080\nkeep = 200 0 2000 1080\n{name}")).unwrap().layouts.remove(0);
+        let screen = Rect::new(0.0, 0.0, 1800.0, 1080.0);
+        let x = |l: &Layout| l.cover(screen).x;
+        assert_eq!([x(&read("")), x(&read("name = 220 0 500 250"))], [-300.0, -220.0]);
+        // (there is no land beyond its edge)
+        assert_eq!(x(&read("name = 900 0 500 250")), -600.0);
+        // as soon as all of it has room, nothing changes
+        let wide = Rect::new(0.0, 0.0, 2100.0, 1080.0);
+        assert_eq!(read("").cover(wide).x, read("name = 220 0 500 250").cover(wide).x);
     }
 
     #[test]

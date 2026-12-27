@@ -1725,6 +1725,62 @@ fn what_is_changed_and_the_way_back() {
     assert!(!entries(&d).contains(&"changes".to_string()));
 }
 
+/// The first change makes a line further up, and what was used stays where it is on the screen: whoever presses
+/// the same place again takes it back, with a finger, the mouse and a pad.
+#[test]
+fn what_was_used_stays_where_it_is() {
+    const NAME: &str = "opt:repeat";
+    let phone = Screen { safe: wusel_ui::geom::Sides { left: 96.0, bottom: 40.0, ..Default::default() }, ..Screen::new(2400.0, 1080.0) }.touched(15.7);
+    for (hand, screen) in [("finger", phone), ("mouse", Screen::new(1280.0, 720.0)), ("pad", Screen::new(1280.0, 720.0))] {
+        for look in ["paper", "night"] {
+            let mut w = sample::full();
+            w.preset = 1;
+            let mut d = Desk::new(look, "en", screen, w);
+            d.plug_pad(1);
+            d.show("options");
+            assert!(!entries(&d).contains(&"changes".to_string()), "{hand}: nothing is changed yet");
+            if hand == "pad" {
+                // the first push only shows where they are
+                d.push(1, B::Up);
+            }
+            // (with the list at its end, as whoever looks for it has it)
+            d.ui.focus(0, "experts", 0);
+            d.wait(1.0);
+            if d.ui.places().iter().all(|p| p.0 != id(NAME)) || hand == "pad" {
+                d.ui.focus(0, NAME, 0);
+                d.wait(1.0);
+            }
+            let place = d.ui.rect(id(NAME)).unwrap_or_else(|| panic!("{hand} {look}: not in sight"));
+            let is_on = |d: &Desk| {
+                let page = d.menu.shown();
+                let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
+                matches!(all.iter().find(|e| e.id == id(NAME)).map(|e| &e.value), Some(Value::Switch(true)))
+            };
+            let before = is_on(&d);
+            for n in 1..=4 {
+                // (always the same place, and at once: nobody waits)
+                match hand {
+                    "finger" => drop(d.tap_at((place.right() - 60.0, place.center().1), 0.0)),
+                    "mouse" => drop(d.click_at((place.right() - 60.0, place.center().1), 0.0)),
+                    _ => drop(d.push(1, B::South)),
+                }
+                d.frame();
+                let now = d.ui.rect(id(NAME)).expect("it is still there");
+                assert!((now.y - place.y).abs() <= 1.0, "{hand} {look}, {n}: from {place:?} to {now:?}");
+                d.wait(0.6);
+                let now = d.ui.rect(id(NAME)).expect("it is still there");
+                assert!((now.y - place.y).abs() <= 1.0, "{hand} {look}, {n}, later: from {place:?} to {now:?}");
+                assert_eq!(is_on(&d), before == (n % 2 == 0), "{hand} {look}, {n}");
+                // the line stays as long as the page does
+                assert!(entries(&d).contains(&"changes".to_string()), "{hand} {look}, {n}");
+            }
+            d.menu.open(&mut d.ui, "start");
+            d.show("options");
+            assert!(!entries(&d).contains(&"changes".to_string()), "{hand} {look}: nothing is changed");
+        }
+    }
+}
+
 /// One line sets what most people want alike.
 #[test]
 fn one_line_for_several() {
@@ -5843,23 +5899,21 @@ fn names_of_lessons_before_the_picture() {
         d.wait(0.5);
         let all = d.texts();
         let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
-        let named = names.iter().all(|name| all.iter().any(|t| t == name));
-        if !named {
-            eprintln!("{w}: {all:?}");
-        }
-        (named, d.shown.contains(&pic))
+        (names.iter().all(|name| all.iter().any(|t| t == name)), d.shown.contains(&pic))
     };
-    // (from some width on; how wide the letters are is a matter of the look)
-    let first = |names: [&str; 3]| {
-        let all: Vec<_> = (0..24).map(|n| 1620.0 + 60.0 * n as f32).map(|w| (w, seen(names, w))).collect();
-        let named = all.iter().find(|s| s.1.0).expect("a page wide enough for the names").0;
-        let pictured = all.iter().find(|s| s.0 >= named && s.1.1).map_or(f32::INFINITY, |s| s.0);
-        assert!(all.iter().all(|(w, s)| *w < named || s.0), "wider and without names: {names:?}: {all:?}");
-        (named, pictured)
-    };
-    let (with_short, with_long) = (first(short), first(long));
-    assert!(with_long.0 < with_long.1, "the names come first, then the picture: {with_long:?}");
-    assert!(with_short.1 < f32::INFINITY && with_short.1 < with_long.1, "{with_short:?} {with_long:?}");
+    // (from some width on; how wide the letters are is a matter of the look, and no page is wider than
+    // the look allows)
+    let widths: Vec<f32> = (0..=18).map(|n| 1200.0 + 40.0 * n as f32).collect();
+    let mut pictured = false;
+    for names in [short, long] {
+        let all: Vec<_> = widths.iter().map(|w| (*w, seen(names, *w))).collect();
+        let first = all.iter().position(|s| s.1.0).unwrap_or_else(|| panic!("a page wide enough for {names:?}: {all:?}"));
+        assert!(all[first..].iter().all(|s| s.1.0), "wider and without names: {names:?}: {all:?}");
+        pictured |= all[first..].iter().any(|s| s.1.1);
+    }
+    assert!(pictured, "the picture is never there");
+    // on the usual screen the picture is there, too
+    assert_eq!(seen(short, HD.w), (true, true));
 }
 
 /// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
