@@ -810,6 +810,7 @@
  "Settlers IV: bushes, grass, reeds, flags and other decorations move forwards and then backwards as in the original, no longer with a jump at the end": "《工人物语4》：灌木、草、芦苇、旗帜和其他装饰物像原版一样来回摆动，不再在结尾处跳变",
  "Settlers IV: the clock of the match reads 00:02:04 as in the original, and what a mission counts down no longer shows a second too many": "The Settlers IV：对局时钟像原版一样显示 00:02:04，任务倒计时也不再多显示一秒",
  "Nobody is asked about uploading savegames any more. Whether they are kept in the account as well is a switch under “Join others” > “Account”, off at first. There you can also delete them from the account, or save all of them as a ZIP file.": "不再询问是否上传存档。是否也将存档保存到账号，由“联机游戏”>“账号”中的开关决定，默认关闭。在那里还可以删除账号中的存档，或将全部存档保存为 ZIP 文件。",
+ "The Settlers II with the graphics of The Settlers III or IV: the tent in which some missions begin now stands in a yard of trodden ground with a low fence, made differently by each people.": "使用《工人物语3》或《工人物语4》画面的《工人物语2》：部分任务开局时的帐篷，现在坐落在踩实的土院里，四周有低矮的围栏，每个民族的样式各不相同。",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
@@ -968,5 +969,6 @@
  "Settlers IV: the overview below the panel has its numbers at once when a match begins or a savegame is loaded, no longer one picture later": "《工人物语4》：对局开始或载入存档后，面板下方的概览立即显示数字，不再晚一帧",
  "What you played last goes to your account only if you keep your savegames there as well, and no longer with the names of folders on your computer. What earlier versions sent there is removed. Your computer's name is no longer sent along either. “Continue” works as before": "只有当你也把存档保存到账号时，你最近玩的内容才会发送到账号，并且不再包含你电脑上的文件夹名称。旧版本发送到那里的内容会被删除。你的电脑名称也不再发送。“继续游戏”功能和以前一样",
  "An account without a name cannot keep savegames: the page “Account” says so now, and there you can choose a name": "没有名字的账号无法保存存档：“账号”页面现在会说明这一点，你可以在那里取一个名字",
- "The page “Account” shows it at once when you switched the savegames in the account on or off on another device": "在另一台设备上开启或关闭账号存档后，“账号”页面会立即显示"
+ "The page “Account” shows it at once when you switched the savegames in the account on or off on another device": "在另一台设备上开启或关闭账号存档后，“账号”页面会立即显示",
+ "The settings say where a crash report goes: with online play to warpzone.gg, otherwise to a public page that anybody can read": "设置中说明了崩溃报告发往何处：开启在线游戏时发往 warpzone.gg，否则发往任何人都能阅读的公开页面"
 }

@@ -900,7 +900,7 @@ fn boxes_below_in_a_lesson() {
     TRIED.set(false);
 }
 
-/// The very first frame of a match has the numbers of the overview already, and the page of the tools
+/// The very first frame of a match has the numbers of the overview already, and that of the tools' column
 /// the mark around the one that is chosen: both came one frame later.
 #[test]
 fn the_first_frame_is_complete() {
@@ -916,13 +916,16 @@ fn the_first_frame_is_complete() {
         ui.screen = (1280, 1024);
         // (as `Scene` does it)
         ui.fit_window();
-        ui.open_container(47);
         ui.update(&g, 1, &crate::audio::Settings::default());
         assert!(ui.is_open(tables::OVERVIEW), "modern {modern}");
         for id in [622, 623, 625, 624, 630, 631, 632, 633, 637, 638, 639] {
             let text = ui.ctl_ref(tables::OVERVIEW, id).and_then(|k| k.text.clone()).unwrap_or_default();
             assert!(text.starts_with(|c: char| c.is_ascii_digit()), "modern {modern}, number {id}: {text:?}");
         }
+        // (opened afterwards, as in a match: the first frame of our own pages closes a column that is open)
+        ui.open_container(47);
+        ui.update(&g, 1, &crate::audio::Settings::default());
+        assert!(ui.is_open(47), "modern {modern}");
         let tools = ui.container(47).unwrap().controls.iter().filter(|k| k.kind == 2);
         assert_eq!(tools.filter(|k| ui.pressed(47, k.id)).count(), 1, "modern {modern}");
     }
