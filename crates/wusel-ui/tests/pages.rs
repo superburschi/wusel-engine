@@ -10,7 +10,7 @@ use wusel_input::{
     key::Key,
 };
 use wusel_ui::{
-    node::{Id, Len, column, id, label, press, rich, row, scroll, space, title},
+    node::{Id, Len, column, id, label, press, rich, row, scroll, slider, space, tabs, title},
     page::{Body, Page},
     screen::Screen,
     ui::{Event, Grip, Place, What},
@@ -136,6 +136,22 @@ fn help_is_about_what_the_mouse_is_at() {
     d.cursor(x, y);
     d.wait(3.0);
     assert!(d.ui.explained("About the second"));
+}
+
+/// Whoever clicks on the rim of a tab means that one, not the next one after the open one.
+#[test]
+fn the_rim_of_a_tab_belongs_to_it() {
+    for skin in SKINS {
+        let mut d = Desk::new(skin, "en", HD);
+        d.show(KINDS[0]);
+        d.ui.open_sheet("asked", column(vec![tabs("sides", &["Aaaa", "Bbbb", "Cccc"], 0).width(Len::Units(900.0))]), None, Place::Center);
+        d.wait(0.5);
+        let r = d.ui.rect(id("sides")).unwrap();
+        for y in [r.y + 1.0, r.y + r.h / 2.0, r.bottom() - 1.0] {
+            let chosen: Vec<_> = d.click(r.x + r.w * 0.75, y).into_iter().filter(|e| matches!(e.what, What::Choose(_))).map(|e| e.what).collect();
+            assert_eq!(chosen, [What::Choose(2)], "{skin}: {y} of {r:?}");
+        }
+    }
 }
 
 /// A page may be as high as the window. Shown as a sheet, it goes without the paper above and
@@ -386,6 +402,28 @@ fn a_value_stops_at_its_ends() {
             }
         }
     }
+    assert!(d.ui.unreachable(0).is_empty());
+}
+
+/// What only stands beside a value is still reached: a new push at the end goes there, holding does not.
+#[test]
+fn beside_a_value_and_nowhere_else() {
+    let mut d = Desk::new("paper", "en", HD);
+    d.plug_pad(1, 0x045e, 0x0b13);
+    d.show(KINDS[0]);
+    let value = || slider(2.0, 0.0, 2.0, 1.0).id("value").width(Len::Units(300.0));
+    let beside = || press("beside", label("Beside")).width(Len::Units(200.0));
+    d.ui.open_sheet("two", row(vec![value(), beside()]).gap(20.0), None, Place::Center);
+    d.wait(0.5);
+    d.push(1, B::Up);
+    d.ui.focus(0, "value", 0);
+    d.pad(1, B::Right, true);
+    d.wait(1.0);
+    d.pad(1, B::Right, false);
+    d.wait(0.1);
+    assert_eq!(d.ui.focused(0).unwrap().id, Id::from("value"));
+    d.push(1, B::Right);
+    assert_eq!(d.ui.focused(0).unwrap().id, Id::from("beside"));
     assert!(d.ui.unreachable(0).is_empty());
 }
 

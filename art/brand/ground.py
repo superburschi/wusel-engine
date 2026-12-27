@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later OR CC-BY-SA-4.0
 """What lies behind the page where one chooses a game: a wide, calm land, seen from high above.
-blender -b --python ground.py -- OUT.png [percent] [samples] [size=WIDTHxHEIGHT]
+blender -b --python ground.py -- OUT.png [percent] [samples] [size=WIDTHxHEIGHT] [from=COLUMN: only the page right of it, to try something]
 From left to right, each below the sign of its game: a castle on its hill, a harbour with ships, a fir forest with a woodcutter's
-clearing, a desert with pyramids, the land of the Dark Tribe.
-Writes the land with a clear sky (OUT.png), how far away everything is (OUT.npy) and where the sea is (OUT-sea.npy);
+clearing, a desert with pyramids, green land with the black earth of the Dark Tribe in it.
+Writes the land with a clear sky (OUT.png), how far away everything is (OUT.npy), where the sea is (OUT-sea.npy)
+and where one sees the bare ground (OUT-bare.npy);
 ground_finish.py paints the air.
 
 Places are told as the page sees them: u and y are pixels of a page of 1920 x 1080, whatever the size of the picture (a wider
@@ -13,7 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from games import *
-from ground_finish import F, HIGH, LINE, dark, fractal, smooth, track
+from ground_finish import F, HIGH, LINE, dark, fractal, green, inside, smooth, track
 
 U0, U1 = -540, 2460                                         # the land that is made
 MIST = 40000.0
@@ -40,7 +41,7 @@ def mound(H, u, d, X, at_u, at_d, rx, ry, top, flat=.5):
     return H * (1 - k) + top * k
 
 
-CASTLE, CLEARING, PYRAMID, TEMPLE = (318, 3300), (965, 3820), (1306, far(806)), (1598, far(796))
+CASTLE, CLEARING, PYRAMID, TEMPLE = (318, 3300), (965, 3820), (1306, far(806)), (1620, far(796))
 
 
 def near_to(u, d, at_, rx, ry=None):
@@ -61,13 +62,13 @@ def shape(u, d, X):
     sea = np.minimum(u - left, right - u) * d / F * .7 + (fractal(X, d, 1100, 7, 6) - .5) * 900 * smooth(5000, 11000, d) + (fractal(X, d, 380, 8, 5) - .5) * 170
     inland = smooth(0, 2600, -sea)
     roll = fractal(X, d * .9, 1500, 3, 6)
-    ash = dark(u, d, X)
+    ash, four = dark(u, d, X), green(u, d, X)
     v = u - wander(u, d) - track(d, (2400, 1196), (4000, 1176), (12000, 1230), (30000, 1290))
-    desert = smooth(-60, 34, v + 70 * (fractal(X, d, 150, 18, 4) - .5)) * (1 - ash)
+    desert = smooth(-60, 34, v + 70 * (fractal(X, d, 150, 18, 4) - .5)) * (1 - four)
     wide = smooth(6500, 12000, d)                            # far away the dunes end slowly, before the mountains
-    dunes = desert * (1 - wide) + wide * smooth(-60, 60, v) * (1 - smooth(60, 380, v))
+    dunes = desert * (1 - wide) + wide * smooth(-60, 60, v) * (1 - smooth(60, 380, v)) * (1 - four)
     H = 30 + (roll - .36) * 420 * smooth(60, 1500, -sea) + (fractal(X, d, 300, 4, 4) - .5) * 40
-    H = H + ash * ridged(X, d, 620, 24, 5) ** 2 * 120 * (1 - near_to(u, d, TEMPLE, 420))
+    H = H - smooth(-10, 60, inside(u, d, X)) * 9              # the black earth lies a little lower than the grass
     H = H + inland * smooth(8000, 19000, d) * (300 + 2200 * ridged(X, d, 5600, 26, 6) ** 2)
     # dunes: one side is steep
     t = (X * .35 + d * .5) / np.interp(d, [2400, 6000, 14000], [330, 620, 1500]) + fractal(X, d, 800, 12, 3) * 2.2
@@ -83,12 +84,11 @@ def shape(u, d, X):
     H = np.maximum(H, 8) * smooth(0, 200, -sea) + 3 - smooth(-14, 30, sea) * 28
     steep = smooth(.30, .55, fractal(X, d, 700, 31, 5)) * smooth(330, 800, H) + smooth(1000, 1700, H)
     steep = steep + hill * smooth(.42, .56, fractal(X, d, 170, 32, 4)) * between(40, 70, 120, 160, H) * .9
-    rock_ = np.clip(steep * (1 - desert) + ash * smooth(.5, .62, fractal(X, d, 330, 73, 5)), 0, 1)
+    rock_ = np.clip(steep * (1 - desert) * (1 - ash), 0, 1)
     way = track(d, (2300, 20), (2600, 110), (2900, 215), (3150, 292), (3300, 318), (3500, 372), (3800, 420), (4200, 452))
     road = (1 - smooth(9, 22, np.abs(u - way) * d / F + (fractal(X, d, 40, 5) - .5) * 14)) * (d < 4200)
     road = np.maximum(road, near_to(u, d, CLEARING, 190, 330) * smooth(.42, .58, fractal(X, d, 150, 74, 4)) * .8)
-    road = np.maximum(road, ash * smooth(.35, .6, fractal(X, d, 260, 72, 4)))
-    return dict(H=H, sea=sea, road=road, sand=np.maximum(smooth(-40, -12, sea) * (1 - ash), desert), rock=rock_)
+    return dict(H=H, sea=sea, road=road, ash=ash, sand=np.maximum(smooth(-40, -12, sea) * (1 - ash), desert), rock=rock_)
 
 
 def look(u, d):
@@ -120,11 +120,13 @@ def ground():
     U, D = np.meshgrid(np.arange(U0, U1, 3.0), np.array(ds))
     X = (U - 960) * D / F
     q = shape(U, D, X)
+    q["road"] = np.maximum(q["road"], q["ash"])              # (its colour comes later, but it is no grass)
     n, m = U.shape
     pts = np.stack([RIGHT.x * X + AWAY.x * D, RIGHT.y * X + AWAY.y * D, q["H"]], -1).reshape(-1, 3)
     f = np.arange(n * m).reshape(n, m)
     f = np.stack([f[:-1, :-1], f[:-1, 1:], f[1:, 1:], f[1:, :-1]], -1).reshape(-1, 4)
     o = Land.surface(None, "ground", pts, f, {k: q[k] for k in ("road", "sand", "rock")})
+    o.pass_index = 2
     o.data.materials.append(ground_material(dict(grass=[(34, 52, 24), (58, 80, 34), (86, 102, 46), (120, 122, 64)], rock=[(40, 40, 42), (82, 80, 78), (132, 126, 118)],
                                                  sand=[(128, 108, 78), (170, 146, 106), (202, 178, 134)], earth=[(70, 56, 42), (112, 92, 68), (146, 124, 94)])))
     pts = pts.copy()
@@ -196,54 +198,151 @@ def columns():
 
 
 def black():
-    material("black", [(12, 11, 14), (34, 31, 38), (66, 60, 70)], (.12, .12, .12), 6, (.3, .7), .9, .7, crevice=.9)
+    material("black", [(20, 18, 18), (48, 42, 38), (86, 76, 66)], (.12, .12, .12), 6, (.3, .7), .9, .7, crevice=.9)
+    material("hide", [(22, 17, 15), (54, 42, 33), (98, 78, 58)], (.2, .2, .2), 5, (.3, .7), .8, .7, crevice=.9)
+    material("tusk", [(156, 146, 122), (206, 198, 176), (236, 230, 214)], (.2, .2, .2), 4, (.3, .7), .4, .5)
+    material("stake", [(84, 52, 28), (140, 90, 48), (188, 132, 76)], (.4, .4, .08), 5, (.3, .7), .6)
+    material("paint", [(110, 22, 14), (168, 40, 24)], (.2, .2, .2), 4, (.3, .7), .4)
+    material("ember", [(255, 62, 8), (255, 128, 28)], (.2, .2, .2), 2, (.3, .7), 0, glow=5)
 
 
 def horn(points, q, mat):
     tube(mat, points, [q * (1 - .93 * i / (len(points) - 1)) for i in range(len(points))], 9)
 
 
+def ring(mat, q, z, thick):
+    tube(mat, [polar(i * 7.5, q, z) for i in range(49)], thick, 6, wobble=.05)
+
+
+def scales(q0, z0, q1, z1, rows):
+    """A roof of round shingles."""
+    for i in range(rows):
+        t = i / rows
+        q, z = q0 + (q1 - q0) * t, z0 + (z1 - z0) * t
+        n = max(6, round(q * 6.28 / 9))
+        for k in range(n):
+            o = polar(360 * (k + i % 2 * .5) / n)
+            down = (o * (q0 - q1) - UP * (z1 - z0)).normalized()
+            out_ = (o * (z1 - z0) + UP * (q0 - q1)).normalized()
+            rock("hide", o * q + UP * z, (5.2, 7.4, 1.8), 1, .15, axes=(o.cross(UP), down, out_), vary=.6)
+    lathe("black", [(q0 - 2, z0 - 3), (q1, z1)], 24, vary=0)
+
+
+def bowl(o, z):
+    """Fire on a post."""
+    tube("stake", [o, o + UP * z], [2.4, 2], 7)
+    rock("black", o + UP * (z + 2), (6, 6, 4), 1, .1)
+    rock("ember", o + UP * (z + 6), (4, 4, 6), 1, .4)
+
+
 def dark_temple():
-    """A round hall of black stone with bent horns around it, and a light inside that is not the sun's."""
+    """A round yard within a fence of stakes; in its middle a tower with a roof like a pine cone, out of which tusks grow."""
     black()
-    material("bone", [(96, 86, 72), (150, 138, 116), (190, 178, 150)], (.2, .2, .2), 4, (.3, .7), .5)
-    material("witch", [(150, 40, 230), (220, 120, 255)], (.2, .2, .2), 2, (.3, .7), 0, glow=7)
-    for q, z0, z1 in ((128, -6, 9), (112, 9, 18), (98, 18, 27)):
-        lathe("black", [(q + 3, z0), (q, z1), (q * .5, z1 + .2)], 28, lambda w, i: 2.5 * math.sin(7 * w + i), vary=.25)
-    lathe("black", [(66, 26), (60, 84), (70, 92), (48, 104), (30, 150), (13, 200), (0, 246)], 18, lambda w, i: 3 * math.sin(9 * w), vary=.3)
+    lathe("black", [(82, -8), (78, 22), (70, 24), (67, 6), (0, 6)], 40, lambda w, i: 1.5 * math.sin(11 * w), vary=.2)
+    for i in range(20):
+        o = polar(i * 18)
+        box("black", o * 76 - o.cross(UP) * 3 - UP * 6, o.cross(UP) * 6, o * 7, UP * r(30, 34), .8, .5, vary=.4)
+    for i in range(72):
+        o = polar(i * 5 + r(-1, 1))
+        tube("stake", [o * 74 + UP * 20, o * r(88, 95) + UP * r(37, 44)], [1.9, .5], 6, vary=.4)
+    ring("tusk", 80, 28, 1.7)
+    ring("tusk", 73, 25, 1.4)
+    lathe("black", [(33, 4), (25, 30), (27, 50), (38, 60)], 24, lambda w, i: 1.6 * math.sin(8 * w), vary=.25)
+    scales(42, 58, 13, 100, 7)
+    lathe("paint", [(14, 97), (12, 112), (15, 114)], 20)
+    scales(17, 112, 3, 134, 4)
+    for i in range(8):
+        horn([polar(i * 45 + 9, 12 + 7 * k - .7 * k * k, 112 + 6 * k) for k in range(5)], 2.4, "tusk")
+    for i in range(6):
+        o = polar(i * 60 + 24)
+        horn([o * (30 + 8.5 * k) + UP * (58 - 5.5 * k + 1.15 * k * k) for k in range(7)], 7.5, "tusk")
+    # the way in, under ribs, towards us
+    o = -AWAY * .94 - RIGHT * .34
+    s = o.cross(UP).normalized()
+    for k in range(4):
+        c = o * (72 + 13 * k)
+        for e in (-1, 1):
+            tube("tusk", [c + s * e * 15 * math.cos(a) ** .7 + UP * (38 - 2 * k) * math.sin(a) for a in (0, .4, .8, 1.15, 1.45)], [3, 2.8, 2.4, 1.9, 1.2], 7)
+    piece("stake", [c_ + UP * z for c_, z in ((o * 66 - s * 10, 7), (o * 122 - s * 13, 1), (o * 122 + s * 13, 1), (o * 66 + s * 10, 7))], [(0, 1, 2, 3)], vary=0)
+    for w in (14, 122, 196, 300):
+        with at(*polar(w, 52)[:2]):
+            bowl(V((0, 0, 4)), 13)
+
+
+def mushroom_farm():
+    """A crooked horn of hides on posts, wound round with a pale band; a lantern hangs at its door."""
+    black()
+    bend = lambda t: RIGHT * (30 * t ** 2.2 - 11 * math.sin(3.1 * t)) + UP * (12 + 92 * t)
+    wide = lambda t: 31 * (1 - t) ** .72 + 2 + 3 * math.sin(3.1 * t)
     for i in range(9):
-        o = polar(i * 40 + 8)
-        t = o.cross(UP)
-        horn([o * (96 + 34 * math.sin(math.pi * k / 9 * .95)) * (1 - .035 * k) + t * k * 1.5 + UP * (20 + 15.5 * k) for k in range(10)], 11, "black" if i % 3 else "bone")
-        p = o * 63 + UP * 34
-        piece("witch", [p - t * 7, p + t * 7, p + t * 5 + UP * 30 - o * 2, p + UP * 38 - o * 2, p - t * 5 + UP * 30 - o * 2], [(0, 1, 2, 3, 4)], vary=0)
-    for i in range(5):
-        o = polar(i * 72)
-        horn([o * (14 + 26 * math.sin(k / 6 * 2.4)) + UP * (178 + 13 * k) for k in range(7)], 6, "bone")
+        w = polar(i * 40 + 5)
+        tube("stake", [w * 25 - UP * 3, w * 28 + UP * 17], [2.6, 2.3], 7, vary=.35)
+    lathe("black", [(24, -3), (24, 16)], 18, vary=0)
+    for i in range(9):                                       # each hide hangs over the one below it
+        a, b = i / 9, (i + 1.25) / 9
+        tube("hide", [bend(a) - UP * 2, bend((a + b) / 2), bend(min(b, 1))], [wide(a) + 3, wide((a + b) / 2), max(1, wide(min(b, 1)) - 1.5)], 16, wobble=.05, vary=.5, tint=(.95, 1.05, .8))
+    band = []
+    for i in range(110):
+        t = i / 109 * .97
+        band.append(bend(t) + polar(250 + 1330 * t, wide(t) + 2.6))
+    tube("tusk", band, [2.2 - 1.2 * i / 109 for i in range(110)], 6)
+    for i in range(4):
+        horn([bend(.70 + .08 * i) + (UP * .8 - RIGHT) * k * (4.6 - .5 * i) + UP * .35 * k * k for k in range(5)], 2.6, "tusk")
+    p = -AWAY * 26 + RIGHT * 22
+    tube("stake", [p - RIGHT * 14 + UP * 34, p + RIGHT * 4 + UP * 40, p + RIGHT * 15 + UP * 37], [2.2, 1.9, 1.2], 7)
+    rock("ember", p + RIGHT * 15 + UP * 29, (5, 5, 6.5), 1, .1)
+
+
+def cap(name, high, q, lean=0.0):
+    material("cap", [(66, 58, 22), (128, 112, 46), (188, 172, 92)], (.2, .2, .2), 5, (.3, .7), .3, .45, crevice=.7)
+    material("cap2", [(140, 146, 136), (196, 202, 190), (232, 234, 222)], (.2, .2, .2), 5, (.3, .7), .3, .45, crevice=.7)
+    material("stem", [(118, 104, 82), (178, 164, 134), (216, 206, 178)], (.5, .5, .08), 5, (.3, .7), .7)
+    tube("stem", [V((0, 0, -3)), V((lean * .4, 0, high * .5)), V((lean, 0, high))], [q * .30, q * .22, q * .2], 8)
+    with at(lean, 0):
+        lathe(name, [(q * .2, high - q * .1), (q, high - q * .28), (q * .97, high), (q * .74, high + q * .36), (q * .38, high + q * .56), (0, high + q * .62)], 16, lambda w, i: q * .04 * math.sin(3 * w), vary=.3)
 
 
 def dead_tree(seed_=1):
-    material("dead", [(26, 22, 24), (58, 50, 50), (92, 82, 78)], (.6, .6, .1), 5, (.3, .7), .8)
+    """A crooked tree without leaves; long lichen hangs from its boughs."""
+    material("dead", [(48, 28, 20), (104, 62, 42), (150, 98, 68)], (.6, .6, .1), 5, (.3, .7), .8)
+    material("lichen", [(70, 72, 24), (122, 122, 46), (166, 164, 78)], (.4, .4, .1), 4, (.3, .7), .3)
     rng = random.Random(seed_)
 
     def limb(at_, way, long, q, deep):
         pts = [at_]
         for i in range(5):
-            way = (way + V((rng.uniform(-.35, .35), rng.uniform(-.35, .35), rng.uniform(-.1, .22)))).normalized()
+            way = (way + V((rng.uniform(-.38, .38), rng.uniform(-.38, .38), rng.uniform(-.16, .16)))).normalized()
             pts.append(pts[-1] + way * long / 5)
         tube("dead", pts, [q * (1 - .13 * i) for i in range(6)], 6)
         for k in range(3 if deep else 0):
             a = rng.uniform(0, 6.28)
-            limb(pts[2 + k], (way * .6 + V((math.cos(a), math.sin(a), .35))).normalized(), long * .62, q * .5, deep - 1)
-    limb(V((0, 0, -2)), UP, 52, 4.6, 2)
+            limb(pts[2 + k], (way * .35 + V((math.cos(a), math.sin(a), .4))).normalized(), long * .66, q * .55, deep - 1)
+        for p in pts[2:] if deep < 2 else ():
+            if rng.random() < .62:
+                h = min(rng.uniform(9, 27), p.z - 3)
+                if h > 4:
+                    e = V((rng.uniform(-1, 1), rng.uniform(-1, 1), 0))
+                    tube("lichen", [p, p + e * .6 - UP * h * .5, p + e - UP * h], [1.0, 1.25, .35], 4, vary=.4)
+    limb(V((0, 0, -2)), UP, 40, 5.6, 2)
 
 
-def spike(seed_=1):
-    """Black rock that broke out of the ground."""
-    black()
-    for i in range(5):
-        k = r(.5, 1)
-        rock("black", polar(i * 73 + seed_ * 31) * r(4, 22) + UP * 16 * k, (9 * k + 3, 8 * k + 2, 44 * k), 2, .32, vary=.3)
+def heath(seed_=1):
+    """The only trees that thrive there: round and purple."""
+    material("heath", [(58, 18, 46), (112, 40, 92), (158, 84, 138)], (.3, .3, .3), 4, (.3, .7), .5)
+    tube("dead", ((0, 0, -2), (1, 1, 14), (0, 0, 30)), [3.6, 2.6, 1.8], 7)
+    for i in range(6):
+        c = polar(i * 137.5, 9 * math.sqrt(i / 3), 36 + r(-4, 7))
+        rock("heath", c, (9, 9, 8), 1, .3, tint=(.5, .5, .5), vary=0)
+        leaves("heath", [c + V((r(-1, 1), r(-1, 1), r(-.5, 1))).normalized() * 10 * r(.86, 1.15) for _ in range(120)], 4, [(1, 1, 1), (1.25, 1.1, 1.2), (.7, .7, .75)])
+
+
+def pale_rock(seed_=1):
+    """Grey stone, split upright."""
+    material("pale", [(92, 94, 96), (150, 152, 150), (204, 204, 198)], (.16, .16, .05), 7, (.3, .7), 1.0, .9)
+    for i in range(7):
+        k = 1 - i / 8
+        p = polar(i * 137.5 + seed_ * 31, 5.4 * math.sqrt(i) * 1.7)
+        rock("pale", p + UP * 14 * k * k, (8 * k + 3, 7 * k + 3, 34 * k * k + 4), .55, .55, vary=.25, smooth=False)
 
 
 def stump_():
@@ -282,22 +381,25 @@ def lands():
                     (1190, 960, 1.1), (1212, 975, 1.3), (1360, 1010, 1.2), (1384, 1000, .95)):
         put(thing("palm", palm), on(u, far(y)) - UP * 2, u * 7, k)
     # IV
-    put(thing("dark-temple", dark_temple), on(*TEMPLE) - UP * 5, 0, 1.12)
-    lamp(on(TEMPLE[0], TEMPLE[1] - 170, 120), 2500000, (.62, .22, 1), 20)
-    material("cap", [(38, 14, 52), (84, 34, 106), (132, 70, 150)], (.09, .09, .09), 5, (.3, .7), .3, .45, crevice=.7)
-    thing("fungi", fungi), thing("fungus", fungus), thing("button", button)
-    n = 0
-    while n < 78:
-        u, d = rng.uniform(1500, 1930) if n < 50 else rng.uniform(1900, 2440), far(rng.triangular(640, 1075, 790))
-        if math.hypot((u - TEMPLE[0]) * d / F, d - TEMPLE[1]) < 175 or float(dark(np.array([u]), np.array([d]), np.array([(u - 960) * d / F]))[0]) < .6:
-            continue
-        put(thing(rng.choice(("fungi", "fungus", "fungus", "button", "button")), fungi), on(u, d) - UP * 3, rng.uniform(0, 360), rng.uniform(.55, .95))
-        n += 1
-    ash = lambda u, d: dark(u, d, (u - 960) * d / F)
-    clear = lambda u, d: 1 - near_to(u, d, TEMPLE, 190)
+    put(thing("dark-temple", dark_temple), on(*TEMPLE) - UP * 4, 0, 1.68)
+    lamp(on(TEMPLE[0], TEMPLE[1], 60), 900000, (1, .48, .16), 12)
+    farms = [(u, far(y)) for u, y in ((1738, 706), (1768, 846), (1868, 762), (1672, 968), (1826, 992), (1580, 690), (1960, 860))]
+    for i, (u, d) in enumerate(farms):
+        put(thing("mushroom-farm", mushroom_farm), on(u, d) - UP * 2, (-14, 9, 24, -6, 15, 3, -20)[i], 1.35)
+    within = lambda u, d: inside(u, d, (u - 960) * d / F)
+    round_ = lambda u, d, q: np.min([np.hypot((u - a) * b / F, d - b) for a, b in farms] + [np.hypot((u - TEMPLE[0]) * d / F, d - TEMPLE[1]) - 170], 0) < q
     noise = lambda u, d, s, k=41: fractal((u - 960) * d / F, d, s, k, 4)
-    wood([thing(f"dead{i}", dead_tree, i) for i in range(4)], 560, 11, 1900, 9000, lambda u, d: (ash(u, d) > .6) * clear(u, d) * smooth(.45, .55, noise(u, d, 500, 45)), (.8, 1.6), 2)
-    wood([thing(f"spike{i}", spike, i) for i in range(3)], 130, 12, 1900, 9000, lambda u, d: (ash(u, d) > .7) * clear(u, d), (.7, 1.9), 2)
+    wood([thing("cap1", cap, "cap", 15, 11, 2), thing("cap2", cap, "cap", 11, 9, -2), thing("cap3", cap, "cap2", 11, 9, 1), thing("cap4", cap, "cap", 18, 13, -3)], 520, 13, 2000, 6000,
+         lambda u, d: (within(u, d) > 25) * (round_(u, d, 270) * ~round_(u, d, 58) * .24 + .008), (.7, 1.3), 2)
+    wild = lambda u, d: (within(u, d) > 20) * ~round_(u, d, 120)
+    wood([thing(f"dead{i}", dead_tree, i) for i in range(5)], 270, 11, 1900, 9000, lambda u, d: wild(u, d) * (.03 + .42 * smooth(.50, .58, noise(u, d, 260, 45))), (1.0, 1.7), 2)
+    wood([thing(f"pale{i}", pale_rock, i) for i in range(4)], 95, 12, 1900, 9000, lambda u, d: wild(u, d) * (.008 + .28 * smooth(.60, .66, noise(u, d, 300, 48))), (.6, 1.3), 2)
+    wood([thing(f"heath{i}", heath, i) for i in range(2)], 16, 14, 2400, 7000, lambda u, d: wild(u, d) * .02, (1.0, 1.4), 2)
+    wood(p["bushes"] + p["tufts"], 260, 15, 1900, 7000, lambda u, d: wild(u, d) * .16, (.7, 1.3), 2)
+    ash = lambda u, d: dark(u, d, (u - 960) * d / F)
+    four = lambda u, d: green(u, d, (u - 960) * d / F) * (within(u, d) < -14)
+    wood(p["oaks"], 1500, 16, 1900, 9500, lambda u, d: four(u, d) * (.12 + .7 * smooth(.44, .54, noise(u, d, 210, 49))), (.75, 1.25), .3)
+    wood(p["bushes"], 700, 17, 1900, 7000, lambda u, d: four(u, d) * .4, (.8, 1.7), .3)
     # the forest is dense in the middle, and only some of it stands elsewhere
     free_ = lambda u, d: (1 - near_to(u, d, CASTLE, 215)) * (1 - near_to(u, d, (300, 2850), 170, 380)) * (1 - near_to(u, d, CLEARING, 215, 520)) * (1 - near_to(u, d, (440, 4180), 160, 520)) \
         * (1 - near_to(u, d, (140, 3780), 190, 330)) * (ash(u, d) < .15)
@@ -324,7 +426,7 @@ def camera(w, h):
 
 
 def beside(path):
-    """How far away everything is, and what is sea, go into files of their own, soft at the edges like the picture."""
+    """How far away everything is, what is sea and what is bare ground go into files of their own, soft at the edges like the picture."""
     s = bpy.context.scene
     s.render.engine = "CYCLES"                              # (only it has the passes)
     s.world.mist_settings.start, s.world.mist_settings.depth, s.world.mist_settings.falloff = 0, MIST, "LINEAR"
@@ -334,20 +436,22 @@ def beside(path):
     s.use_nodes = True
     t = s.node_tree
     t.nodes.clear()
-    a, c, f, k = (t.nodes.new("CompositorNode" + q) for q in ("RLayers", "Composite", "OutputFile", "IDMask"))
-    k.index, k.use_antialiasing = 1, True
+    a, c, f = (t.nodes.new("CompositorNode" + q) for q in ("RLayers", "Composite", "OutputFile"))
     t.links.new(a.outputs["Image"], c.inputs[0])
-    t.links.new(a.outputs["IndexOB"], k.inputs[0])
     f.base_path = os.path.dirname(path)
     f.format.file_format, f.format.color_mode, f.format.color_depth = "OPEN_EXR", "BW", "32"
     f.file_slots[0].path = os.path.basename(path) + "-tmp-far"
-    f.file_slots.new(os.path.basename(path) + "-tmp-sea")
     t.links.new(a.outputs["Mist"], f.inputs[0])
-    t.links.new(k.outputs[0], f.inputs[1])
+    for i, what in ((1, "sea"), (2, "bare")):
+        k = t.nodes.new("CompositorNodeIDMask")
+        k.index, k.use_antialiasing = i, True
+        t.links.new(a.outputs["IndexOB"], k.inputs[0])
+        f.file_slots.new(os.path.basename(path) + "-tmp-" + what)
+        t.links.new(k.outputs[0], f.inputs[i])
 
 
 def keep(path):
-    for what, end, much in (("far", "", MIST), ("sea", "-sea", 1)):
+    for what, end, much in (("far", "", MIST), ("sea", "-sea", 1), ("bare", "-bare", 1)):
         name_ = next(q for q in os.listdir(os.path.dirname(path)) if q.startswith(f"{os.path.basename(path)}-tmp-{what}"))
         name_ = os.path.join(os.path.dirname(path), name_)
         i = bpy.data.images.load(name_)
@@ -375,6 +479,10 @@ if __name__ == "__main__":
     base.light(travel=RIGHT * .78 + AWAY * .18 - UP * .36, sun=4.6, sun_color=(1, .74, .50), sky=.52, sky_color=(.50, .60, .92), soft=2)
     print("built", round(time.time() - t), flush=True)
     beside(out[:-4])
+    part = next((int(q[5:]) for q in a if q.startswith("from=")), None)
+    if part:
+        s = bpy.context.scene.render
+        s.use_border, s.border_min_x, s.border_max_x, s.border_min_y, s.border_max_y = True, .5 + (part - 960) * h / 1080 / w, 1, 0, 1
     render(out, w, h, n[1], n[0], True)
     keep(out[:-4])
     print("rendered", round(time.time() - t), flush=True)

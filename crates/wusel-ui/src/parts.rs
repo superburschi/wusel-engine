@@ -29,16 +29,20 @@ pub enum Part {
     Plot,
 }
 
-/// A choice without the button pictures at its ends.
+/// A choice without the button pictures beside it. Those of tabs both stand behind them: so the first
+/// tab begins where all else on the page does, whether somebody has a controller or not.
 pub fn choice_box(it: &Item, m: &Measures) -> Rect {
     if it.edge {
         return it.inner();
     }
     let tabs = matches!(it.node.kind, Kind::Choice { tabs: true, .. });
-    let left = if tabs { hint_room(m) } else { 0.0 };
-    let right = if tabs || it.node.key.is_some() { hint_room(m) } else { 0.0 };
+    let right = match (tabs, it.node.key.is_some()) {
+        (true, _) => 2.0 * hint_room(m),
+        (_, true) => hint_room(m),
+        _ => 0.0,
+    };
     let r = it.inner();
-    Rect::new(r.x + left, r.y, (r.w - left - right).max(0.0), r.h)
+    Rect { w: (r.w - right).max(0.0), ..r }
 }
 
 /// Its arrows while only one option is visible.
@@ -244,7 +248,12 @@ pub fn stride(v: f32, from: f32, to: f32, step: f32) -> f32 {
 pub fn under(it: &Item, th: &Theme, m: &Measures, x: f32, y: f32) -> Part {
     match &it.node.kind {
         Kind::Choice { .. } if !it.parts.is_empty() => {
-            (0..it.parts.len() - 1).find(|n| option(it, th, m, *n).contains(x, y)).map_or(Part::Whole, Part::Option)
+            // (also on the rim above and below it: the whole would go on to the next one)
+            let at = |n: &usize| {
+                let o = option(it, th, m, *n);
+                x >= o.x && x < o.right()
+            };
+            (0..it.parts.len() - 1).find(at).map_or(Part::Whole, Part::Option)
         }
         Kind::Choice { .. } | Kind::Carousel { .. } => {
             let (l, r) = arrows(it, m);

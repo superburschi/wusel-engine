@@ -1207,9 +1207,11 @@ impl Menu {
         Item { help: of.into(), ..self.main(name, key, sign) }
     }
 
-    /// A button that keeps its place where there is nothing for it to do with what is chosen.
+    /// A button that keeps its place where there is nothing for it to do with what is chosen. It says
+    /// nothing then: by that a look knows that it may leave it out where there is little room.
     pub(crate) fn small_if(&self, can: bool, name: &str, key: &str, sign: Option<Sign>) -> Item {
-        Item { locked: !can, ..self.small(name, key, sign) }
+        let button = self.small(name, key, sign);
+        if can { button } else { Item { locked: true, help: "".into(), ..button } }
     }
 
     pub(crate) fn small(&self, name: &str, key: &str, sign: Option<Sign>) -> Item {

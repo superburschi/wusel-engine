@@ -474,7 +474,8 @@ impl Ui {
             let spots = if page == BASIC { &mut basic } else { &mut others };
             spots.extend([at(picture, [x, y, 30, 47]), at(number, [x, y + 46, 30, 18]), at(more, [x + 31, y + 46, 30, 18])]);
             if let Some((tool, there)) = tool {
-                spots.extend([at(tool, [x + 30, y - 3, 32, 32]), at(there, [x + 31, y + 27, 30, 18])]);
+                // (between two pictures there are 30, and above them is a line)
+                spots.extend([at(tool, [x + 30, y, 29, 29]), at(there, [x + 31, y + 27, 30, 18])]);
             }
         }
         let arrows = match self.modern.trade {

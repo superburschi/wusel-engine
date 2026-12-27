@@ -755,6 +755,7 @@
  "The long hints of Settlers IV break their lines where the original does, and the hint of the message letter goes away with the click": "《工人物语4》的长提示与原版在同一处换行，消息信封的提示会随点击消失",
  "Settlers IV: the preset Modern has the modern side panel. Classic and Strict Vanilla keep the panel of the original, and one option switches between the two, also during a match.": "《工人物语 4》：“Modern”预设使用现代侧边面板。“Classic”和“Strict-Vanilla”保留原版面板；一个选项即可切换，对局中也可以。",
  "The Settlers IV on phones, in a room: the question whether to leave has room for all four answers": "《工人物语4》手机版：在房间中，询问是否离开的页面现在能放下全部四个选项",
+ "Stone look: the small words below a tribe, such as whose rules it plays by, have room for their second line on a player's plate": "石质外观：种族下方的小字（例如按哪一代的规则进行游戏）在玩家的牌子上有足够空间显示第二行",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
@@ -870,5 +871,6 @@
  "The Settlers IV: the dark temple strikes soldiers and war machines on dark land, as in the original, and no longer those on green land. So gardeners make a safe way to it, and without mushroom farms it does not strike at all": "《工人物语4》：黑暗神庙与原版一样攻击黑暗土地上的士兵和战争器械，不再攻击绿色土地上的单位。园丁因此能开辟一条通往神庙的安全道路；没有蘑菇农场时，神庙完全不会攻击",
  "The Settlers IV: gardeners work as in the original: one piece of work turns one field green, not seven; they beat down the Dark Tribe's mushrooms first and also work right at the walls of its buildings": "《工人物语4》：园丁的工作方式与原版一致：每次劳动只让一格土地变绿，而不是七格；他们会先打掉黑暗部族的蘑菇，也会在其建筑的墙边劳动",
  "The Settlers IV: a building of the Dark Tribe falls when all the ground right around its walls is green, as in the original; how much dark land lies beyond does not matter": "《工人物语4》：黑暗部族的建筑在墙边一圈土地全部变绿时倒塌，与原版一致；更远处还有多少黑暗土地无关紧要",
- "The Settlers IV: fish move by chance as in the original and no longer up into rivers": "《工人物语4》：鱼群像原版一样随机游动，不再游进河流"
+ "The Settlers IV: fish move by chance as in the original and no longer up into rivers": "《工人物语4》：鱼群像原版一样随机游动，不再游进河流",
+ "A click on the rim of a tab, or of one of several choices beside each other, chooses that one and no longer the next one after the current one": "点击标签页或并排选项的边缘时，会选中该项，而不再是当前项的下一项"
 }
