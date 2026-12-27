@@ -214,7 +214,8 @@ impl<'a> Maker<'a> {
         }
         let mut free = self.room.w - 2.0 * s.left - 44.0 - extra.len() as f32 * (s.t + 80.0) - if kids.is_empty() { 0.0 } else { 250.0 };
         let mut shown = true;
-        let name = (wide(&self.page.title, 40.0) + 70.0).min(560.0);
+        // (a little more than its letters: [`short`] counts like that)
+        let name = (wide(&self.page.title, 40.0) * 1.06 + 70.0).min(560.0);
         let tabs = self.tabs();
         if let Some((_, k)) = tabs {
             shown = Self::index_width(k) < free - name.min(360.0);
