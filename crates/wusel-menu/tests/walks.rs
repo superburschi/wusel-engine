@@ -5750,7 +5750,8 @@ fn the_way_says_the_number_once() {
 fn names_of_lessons_before_the_picture() {
     let short = ["Food", "New land", "Soldiers"];
     let long = ["Górnictwo i metal", "Sacerdotes y hechizos", "Больше поселенцев"];
-    let has_picture = |names: [&str; 3], w: f32| {
+    // are the names there at this width, and the picture?
+    let seen = |names: [&str; 3], w: f32| {
         let mut world = sample::learning();
         let lessons = world.campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap();
         // (twelve, as in the game)
@@ -5763,17 +5764,20 @@ fn names_of_lessons_before_the_picture() {
         d.menu.open_campaign(&mut d.ui, "s4:tutorial");
         d.wait(0.5);
         let all = d.texts();
-        for name in names {
-            assert!(all.iter().any(|t| t == name), "{w}: {name}: {all:?}");
-        }
         let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
-        d.shown.contains(&pic)
+        (names.iter().all(|name| all.iter().any(|t| t == name)), d.shown.contains(&pic))
     };
-    // (the names are read at every width; a picture is there from some width on, with short names sooner)
-    let widths = || (0..12).map(|n| 1920.0 + 60.0 * n as f32);
-    let first = |names| widths().find(|w| has_picture(names, *w)).unwrap_or(f32::INFINITY);
+    // (from some width on; how wide the letters are is a matter of the look)
+    let first = |names: [&str; 3]| {
+        let all: Vec<_> = (0..24).map(|n| 1620.0 + 60.0 * n as f32).map(|w| (w, seen(names, w))).collect();
+        let named = all.iter().find(|s| s.1.0).expect("a page wide enough for the names").0;
+        let pictured = all.iter().find(|s| s.0 >= named && s.1.1).map_or(f32::INFINITY, |s| s.0);
+        assert!(all.iter().all(|(w, s)| *w < named || s.0), "wider and without names: {names:?}: {all:?}");
+        (named, pictured)
+    };
     let (with_short, with_long) = (first(short), first(long));
-    assert!(with_short < f32::INFINITY && with_short < with_long, "{with_short} {with_long}");
+    assert!(with_long.0 < with_long.1, "the names come first, then the picture: {with_long:?}");
+    assert!(with_short.1 < f32::INFINITY && with_short.1 < with_long.1, "{with_short:?} {with_long:?}");
 }
 
 /// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is

@@ -806,6 +806,9 @@ fn a_test_match() {
     let mut d = arranged();
     let before = setup(&d).map;
     d.menu.world.can.test_match = true;
+    // (a rule that the sample has not)
+    let rule = d.menu.world.options.iter().find(|o| o.key == "carriers").unwrap().clone();
+    d.menu.world.options.push(Opt { key: "cheats".into(), value: 0, ..rule });
     // the painted first page, the plain one and the menu of one game: each has it
     for (front, only) in [(1, None), (0, None), (0, Some(GameId::S4))] {
         d.menu.world.options.iter_mut().filter(|o| o.key == "front_page").for_each(|o| o.value = front);
