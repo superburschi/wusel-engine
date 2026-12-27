@@ -1,11 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later OR CC-BY-SA-4.0
 """Tents: the headquarters of an expedition that has just landed, as the first mission of The Settlers II has it. Cloth over
 poles, tied down with ropes; the entrance looks to the front right (-y), as the gate of the headquarters does.
-The frame is the same without the cloth."""
+Around it lies
+a yard of trodden ground with a low fence, each tribe's own. The frame is the same without the cloth."""
 from four import *
 from heads4 import eagle, horse, shield, torch
-from trades4 import tufts
+from yards import Yard
 
+# where the yards lie around the tents: the middle, half the size, how flat in front, the way out
+YARDS = {
+    "roman4-tent": Yard((8, 28), 117, 58, .6, 52),
+    "viking4-tent": Yard((6, 28), 116, 58, .5, 48, seed=5),
+    "mayan4-tent": Yard((8, 28), 116, 58, .75, 48, seed=8),
+    "trojan4-tent": Yard((4, -4), 115, 60, .15, 40, seed=12),
+}
 CANVAS, RED, BLUE, GOLD = (1.0, .93, .78), (.72, .1, .06), (.13, .27, .74), (1.0, .7, .2)
 
 
@@ -84,6 +92,89 @@ def pole(mat, x, y, z0, z1, q=1.9, tip=None):
         rock(tip, (x, y, z1 + 2.2), (2.8, 2.8, 3.2), 1, .05, tint=(1.5, 1.35, .8))
 
 
+# ---- the yard --------------------------------------------------------------------------------------------------------
+
+def trodden(yard, start, tint=(1, 1, 1), pebbles=30):
+    """Bare ground inside the fence, paler where one walks from the entrance `start` through the gap."""
+    if "trodden" not in MATERIAL:
+        material("trodden", [(82, 72, 56), (140, 126, 102), (190, 176, 148)], (.12, .12, .12), 8, (.25, .75), .7, crevice=.7)
+    vs, fs = yard.ground()
+    piece("trodden", [V(p) + UP * .3 for p in vs], fs, origin=(0, 0, 0), tint=tint, vary=0, smooth=True, id=(.4, .4, .4),
+          shade=[1 + .3 * noise.noise((x * .05, y * .05, 3)) for x, y, _ in vs])
+    vs, fs = yard.path(start)
+    pale = tuple(1.2 * c for c in tint)
+    piece("trodden", [V(p) + UP * .7 for p in vs], fs, origin=(0, 0, 0), tint=pale, vary=0, smooth=True, id=(.4, .4, .4))
+    for _ in range(pebbles):
+        w, q = r(0, 6.28), r(.55, 1.02)
+        a, b = yard.edge(w)
+        m = yard.centre
+        s = r(1.0, 2.1)
+        rock("trodden", (m[0] + (a - m[0]) * q, m[1] + (b - m[1]) * q, s * .4), (s, s * .8, s * .7), .8, .3, fine=1, tint=[c * r(1.0, 1.35) for c in tint])
+    for x, y in yard.front(7):
+        grass("grass", x, y, 8, 8, 5)
+
+
+def stakes(yard, wood, cut, step=9.0, q=2.6, high=19, uneven=4.2, lean=2.2, tints=WOODS, bar="rope"):
+    """Sharpened stakes side by side, tied to a bar; a thicker post at each side of the gap."""
+    places = yard.posts(step)
+    tops = []
+    for i, ((x, y), (tx, ty)) in enumerate(places):
+        last = i in (0, len(places) - 1)
+        h, w = (high * 1.55, q * 1.4) if last else (high + r(-uneven, uneven), q * r(.88, 1.12))
+        a = V((x + r(-.7, .7), y + r(-.7, .7), 0))
+        b = a + V((r(-lean, lean), r(-lean, lean), h))
+        if last:
+            b = a + UP * h
+        d = b - a
+        tint = rnd.choice(tints)
+        tube(wood, (a - UP, a + d * .35, a + d * .66), w, 7, None, .1, tint=tint)
+        tube(cut, (a + d * .66, a + d), (w, .35), 7, None, .04, tint=(1.1, 1.0, .9))
+        tops.append(a + UP * high * .42)
+    if bar:
+        tube(bar, tops, .9, 5, None, .3)
+
+
+def wattle(yard, wood, twig, step=22, high=16, tints=WOODS):
+    """Hurdles: rods woven in and out between posts."""
+    places = yard.posts(step / 3)
+    n = len(places) - 1
+    for i, ((x, y), (tx, ty)) in enumerate(places):
+        end = i in (0, n)
+        if i % 3 == 0 or end:
+            tube(wood, ((x, y, -1), (x + r(-.6, .6), y + r(-.6, .6), high * (1.6 if end else r(1.2, 1.38)))), 2.9 if end else 2.3, 8, "cut", .08, tint=rnd.choice(tints))
+        else:
+            tube(wood, ((x, y, -1), (x, y, high * r(1.0, 1.14))), 1.3, 6, "cut", .08)
+    rows = 5
+    for k in range(rows):
+        z = 1.8 + (high - 2.4) * k / (rows - 1)
+        line = []
+        for i, ((x, y), (tx, ty)) in enumerate(places):
+            side = 1.9 * (1 if (i + k) % 2 else -1)
+            line.append(V((x + ty * side, y - tx * side, z + r(-.4, .4))))
+        for i in range(0, n, 6):                       # new rods again and again
+            tube(twig, line[i:i + 7], 1.55, 6, None, .1, tint=rnd.choice([(1.7, 1.65, 1.5), (2.1, 2.0, 1.8), (1.2, 1.1, 1.0), (1.8, 1.6, 1.3)]))
+
+
+def canes(yard, high=19, step=6.4, bands=((.55, (.8, .12, .05)),)):
+    """Bundles of yellow cane side by side, held by a woven band; posts with a ball between them."""
+    places = yard.posts(step)
+    n = len(places) - 1
+    for i, ((x, y), (tx, ty)) in enumerate(places):
+        if i in (0, n) or (i % 7 == 0 and 3 < i < n - 3):
+            h = high * (1.55 if i in (0, n) else 1.2)
+            tube("wood", ((x, y, -1), (x, y, h)), 2.6, 8, "cut", .05)
+            rock("gold", (x, y, h + 1.6), (3, 3, 3), 1, .05, tint=(1.3, 1.1, .6))
+            continue
+        h = high * r(.78, 1.12)
+        tint = rnd.choice([(1.15, 1.1, 1.0), (1.0, .92, .8), (1.1, 1.1, .85), (.85, .74, .6)])
+        for k in (-1, 0, 1):
+            a = V((x + tx * k * 1.55, y + ty * k * 1.55, 0))
+            tube("straw", (a - UP, a + V((r(-.8, .8), r(-.8, .8), h * r(.9, 1.06)))), 1.15, 5, None, .05, tint=tint)
+    for t, tint in bands:
+        for side in (-1, 1):
+            tube("cloth", [V((x + ty * 1.9 * side, y - tx * 1.9 * side, high * t + r(-.3, .3))) for (x, y), (tx, ty) in places], 1.15, 5, None, 0, tint=tint)
+
+
 # ---- Romans ----------------------------------------------------------------------------------------------------------
 
 def scutum(x, y, z, turn, lean=12, h=23, w=13):
@@ -118,6 +209,9 @@ def roman4(frame):
     """The tent of the commander: canvas with red borders over a ridge, upright sides, the eagle beside the entrance."""
     x0, y0, x1, y1, low, high = 0, 0, 78, 100, 25, 66
     m, half = (x0 + x1) / 2, (x1 - x0) / 2
+    yard = YARDS["roman4-tent"]
+    trodden(yard, (m, y0 - 20))
+    stakes(yard, "bark", "cut")
     for y in (y0 - 1, y1):
         pole("beam", m, y, 0, high + 9, 2.4, "ochre")
         for x in (x0, x1):
@@ -173,7 +267,6 @@ def roman4(frame):
     sack(-32, 48, 6)
     sack(-40, 55, 5.4, 0, (.86, .84, .8), 40)
     spears(-34, 14, "beam", 4, 46, "iron", 0)
-    tufts((-22, -8), (64, -28), (-46, 80), (8, -32), high=9, count=9)
 
 
 # ---- Vikings ---------------------------------------------------------------------------------------------------------
@@ -182,6 +275,9 @@ def viking4(frame):
     """A tent of sailcloth between carved boards that cross over the gables, shields along its side, a kettle over a fire."""
     x0, y0, x1, y1, high = 0, 0, 82, 96, 74
     m, half = (x0 + x1) / 2, (x1 - x0) / 2
+    yard = YARDS["viking4-tent"]
+    trodden(yard, (m, y0 - 4), (.84, .85, .88))
+    stakes(yard, "timber", "cut", 11.2, 3.5, 18.5, 4.6, 3.2)
     ys = (y0, y1)
     for y in ys:
         for s in (-1, 1):
@@ -213,7 +309,7 @@ def viking4(frame):
     for y in (y0 + 10, 48, y1 - 8):
         rope((x0 + 15, y, 27), (x0 - 20, y - 2, 0), "timber", 1)
     # the kettle
-    with at(-32, -10, 0):
+    with at(-26, 8, 0):
         for w in (80, 200, 320):
             tube("timber", (polar(w, 13), polar(w, .8, 33)), 1.2, 7, "cut")
         tube("iron", ((0, 0, 32), (0, 0, 17)), .6, 5)
@@ -227,7 +323,6 @@ def viking4(frame):
     logs("umber", "cut", (-38, 32, 0), (0, 24, 0), (7, 0, 0), (0, 0, 5.4), 3, 2, 3.2)
     for x, y, s in ((m + 34, -14, 7), (m + 42, -6, 5), (-14, -6, 4.6)):
         rock("stone", (x, y, s * .5), (s, s * .9, s * .8), .75, .3, tint=rnd.choice(GREY))
-    tufts((-46, 66), (88, -18), (-14, -28), (26, -22), high=9, count=9)
 
 
 # ---- Mayans ----------------------------------------------------------------------------------------------------------
@@ -238,6 +333,9 @@ def mayan4(frame):
     S, low, high = 88, 35, 88
     m = S / 2
     corners = ((0, 0), (S, 0), (S, S), (0, S))
+    yard = YARDS["mayan4-tent"]
+    trodden(yard, (m, -16), (1.12, 1.02, .88))
+    canes(yard)
     for x, y in corners:
         pole("wood", x, y, 0, low + 7, 2.3, None if frame else "gold")
     pole("wood", m, m, 0, high + 5, 2.6)
@@ -304,7 +402,6 @@ def mayan4(frame):
     heap("straw", -22, 42, 7, 4, 2.2, 40, 9.5)
     torch(-8, -17, 0, "rust", 1.5)
     torch(S + 2, -17, 0, "rust", 1.5)
-    tufts((-26, 20), (S + 12, -26), (-28, 96), (30, -34), high=9, count=9)
 
 
 # ---- Trojans ---------------------------------------------------------------------------------------------------------
@@ -313,6 +410,9 @@ def trojan4(frame):
     """A round pavilion of white and blue cloth, a horse of bronze on its top, jars of oil and wine beside it."""
     Q, low, high, n = 46, 36, 93, 16
     way = 250                                  # where one goes in
+    yard = YARDS["trojan4-tent"]
+    trodden(yard, polar(way, Q)[:2], (1.1, 1.06, .98))
+    wattle(yard, "wood", "twig")
     for i in range(n // 2):
         p = polar(way + i * 45 + 22.5, Q - 1)
         pole("wood", p.x, p.y, 0, low, 1.8)
@@ -369,4 +469,3 @@ def trojan4(frame):
     for w, tint in ((way + 38, (.5, .7, 1.5)), (way - 38, (1.5, 1.3, .6))):
         shield(polar(w, Q + 6, 11), w, 10.5, tint)
     spears(-78, -22, "wood", 4, 46, "steel", 50)
-    tufts((-84, 24), (40, -62), (-74, -34), (-60, 62), high=9, count=9)

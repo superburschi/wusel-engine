@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later OR CC-BY-SA-4.0
 """Tents for the four peoples of The Settlers III: the headquarters of an expedition that has just landed, as the first
-mission of The Settlers II has it. The entrance looks to the front right (-y).
+mission of The Settlers II has it, in a yard of trodden ground with a low fence. The entrance looks to the front right (-y).
 blender -b --python tents3.py -- OUT NAME[,NAME] house|frame [times] [samples]"""
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from heads3 import *
+from yards import Yard
 
 UNIT = dict(tent_roman=1.0, tent_egypt=1.0, tent_asian=1.0, tent_amazon=1.0)
 
@@ -110,6 +111,113 @@ def knob(at, mat, q=2.6):
     lathe(at, fine([(q * .5, 0), (q, q * .9), (q * .6, q * 1.9), (.2, q * 3)]), mat, 12)
 
 
+# ---- the yard --------------------------------------------------------------------------------------------------------
+
+# where the yards lie around the tents: the middle, half the size, how flat in front, the way out
+YARDS = dict(
+    tent_roman=Yard((6, 20), 83, 41, .6, 38, 27),
+    tent_egypt=Yard((8, 18), 82, 41, .75, 33, 27, seed=5),
+    tent_asian=Yard((4, 19), 82, 41, .7, 36, 27, seed=8),
+    tent_amazon=Yard((2, 22), 81, 41, .25, 34, 27, seed=12))
+
+
+def soil(name="trodden", colors=((92, 80, 62), (146, 130, 104), (188, 172, 142))):
+    return material(name, colors, (.11, .11, .11), detail=8, bump=.5, contrast=(.25, .75))
+
+
+def trodden(yard, start, colors=((92, 80, 62), (146, 130, 104), (188, 172, 142)), pebbles=24):
+    """Bare ground inside the fence, paler where one walks from the entrance `start` through the gap."""
+    bare = soil("trodden", colors)
+    pale = soil("path", [tuple(min(255, int(c * 1.2)) for c in q) for q in colors])
+    vs, fs = yard.ground(out=3.5, ragged=2.2)
+    mesh("yard", [Vector(p) + UP * .25 for p in vs], fs, bare, True)
+    vs, fs = yard.path(start, 9, 6)
+    mesh("path", [Vector(p) + UP * .55 for p in vs], fs, pale, True)
+    for _ in range(pebbles):
+        q, (a, b), (x, y), s = rnd.uniform(.55, 1.02), yard.edge(rnd.uniform(0, 6.28)), yard.centre, rnd.uniform(1.4, 2.8)
+        boulder((x + (a - x) * q, y + (b - y) * q, 0), (s, s * .8, s * .6), pale)
+
+
+def stakes(yard, wood, cut, step=5.8, q=1.8, high=13.5, uneven=3.0, lean=1.5, bar=None):
+    """Sharpened stakes side by side, tied to a bar; a thicker post at each side of the gap."""
+    places = yard.posts(step)
+    tops = []
+    for i, ((x, y), _) in enumerate(places):
+        last = i in (0, len(places) - 1)
+        h, w = (high * 1.55, q * 1.4) if last else (high + rnd.uniform(-uneven, uneven), q * rnd.uniform(.88, 1.12))
+        a = Vector((x + rnd.uniform(-.5, .5), y + rnd.uniform(-.5, .5), 0))
+        d = UP * h if last else Vector((rnd.uniform(-lean, lean), rnd.uniform(-lean, lean), h))
+        stick(a, a + d * .66, w, wood[i % len(wood)], n=7)
+        stick(a + d * .66, a + d, w, cut, .3, .04, 7)
+        tops.append(a + UP * high * .42)
+    if bar:
+        curve(tops, .7, bar, 5, 0)
+
+
+def mudbrick(yard, mats, cap, high=10.5, long=8.5, thick=4.6):
+    """A low wall of bricks of clay dried in the sun, some of them gone; a pillar at each side of the gap."""
+    places = yard.posts(long)
+    n = len(places) - 1
+    rows = 3
+    for row in range(rows):
+        for i in range(n):
+            (ax, ay), (tx, ty) = places[i]
+            (bx, by), _ = places[i + 1]
+            if row == rows - 1 and rnd.random() < .2 and 1 < i < n - 2:
+                continue
+            s = .5 if row % 2 else 0
+            x, y = ax + (bx - ax) * (s + .5), ay + (by - ay) * (s + .5)
+            if i == n - 1 and s:
+                continue
+            box((x, y, row * high / rows), (long - .7, thick - row * .35, high / rows - .1), mats[rnd.randrange(len(mats))], math.atan2(ty, tx), wear=.9)
+    for i in (0, n):
+        (x, y), (tx, ty) = places[i]
+        w = math.atan2(ty, tx)
+        box((x, y, 0), (7, 7, high * 1.5), mats[0], w, wear=.7)
+        box((x, y, high * 1.5), (8.4, 8.4, 2), cap, w, wear=.4)
+
+
+def bamboo(yard, mats, tie, post, high=13.5, step=4.4):
+    """Canes of bamboo side by side with a rail across, tied; red posts between them."""
+    places = yard.posts(step)
+    n = len(places) - 1
+    for i, ((x, y), _) in enumerate(places):
+        if i in (0, n) or (i % 8 == 0 and 4 < i < n - 4):
+            stick((x, y, 0), (x, y, high * (1.55 if i in (0, n) else 1.2)), 2.1, post, n=8)
+            continue
+        h, m = high * rnd.uniform(.82, 1.08), mats[rnd.randrange(len(mats))]
+        lean = Vector((rnd.uniform(-.6, .6), rnd.uniform(-.6, .6), 0))
+        a = Vector((x, y, 0))
+        stick(a, a + lean + UP * h, 1.45, m, n=7)
+        for z in (.36, .74):                       # its knots
+            stick(a + lean * z + UP * (h * z - .4), a + lean * z + UP * (h * z + .4), 1.8, mats[0], n=7)
+    curve([(x + ty * 1.8, y - tx * 1.8, high * .56) for (x, y), (tx, ty) in places], .95, tie, 6, 0)
+
+
+def hides(yard, mats, wood, lace, high=12.5, step=13.5):
+    """Hides stretched between posts that lean and cross at the top, laced to a bar."""
+    places = yard.posts(step)
+    n = len(places) - 1
+    for i, ((x, y), (tx, ty)) in enumerate(places):
+        end = i in (0, n)
+        h = high * (1.75 if end else rnd.uniform(1.25, 1.45))
+        stick((x, y, 0), (x + rnd.uniform(-.8, .8), y + rnd.uniform(-.8, .8), h), 2.2 if end else 1.6, wood, 1.2 if not end else 1.8, n=8)
+        if i == n:
+            break
+        a, b = Vector((x, y, 0)), Vector((*places[i + 1][0], 0))
+        o = Vector((ty, -tx, 0))
+        k, m = 6, mats[rnd.randrange(len(mats))]
+        top = [high * (1 - .2 * math.sin(math.pi * u / k)) * rnd.uniform(.96, 1.04) for u in range(k + 1)]
+        foot = [1.2 + 1.8 * math.sin(math.pi * u / k) * rnd.uniform(.5, 1.2) for u in range(k + 1)]
+        v = []
+        for j in range(5):
+            for u in range(k + 1):
+                z = foot[u] + (top[u] - foot[u]) * j / 4
+                v.append(a.lerp(b, .07 + .86 * u / k) + o * (1.0 * math.sin(math.pi * u / k) + .3) + UP * z)
+        mesh("hide", v, [(j * (k + 1) + u, j * (k + 1) + u + 1, (j + 1) * (k + 1) + u + 1, (j + 1) * (k + 1) + u) for j in range(4) for u in range(k)], m, True)
+        curve([a + UP * high * 1.04, a.lerp(b, .5) + UP * high * .98, b + UP * high * 1.04], .75, lace, 5, 0)
+
+
 # ---- Romans ----------------------------------------------------------------------------------------------------------
 
 def scutum(x, y, red, gold, h=19, w=11):
@@ -128,6 +236,9 @@ def tent_roman():
     white, red = canvas(), scarlet()
     W, D, low, high = 60, 74, 24, 58
     m, half, over, fr = W / 2, W / 2, 5, 5
+    yard = YARDS["tent_roman"]
+    trodden(yard, (m, -16))
+    stakes(yard, [M["beam"], M["plank"], M["brown"]], M["cut"], bar=M["rope"])
     for y in (0, D):
         stick((m, y - 1, 0), (m, y - 1, high + 6), 2, wood, n=9)
         knob((m, y - 1, high + 6), shiny)
@@ -174,7 +285,6 @@ def tent_roman():
     cask((-24, 52, 0), 5.8, 13, (M["plank"], M["beam"]), M["iron"])
     crate((-23, 66, 0), (12, 12, 10), M["plank"], .2, M["cut"])
     sacks((-28, 32, 0), 4, dyed("sack", (120, 92, 50), (190, 156, 100), (236, 212, 158)))
-    planks((12, -40, 0), M["plank"], 4)
 
 
 # ---- Egyptians --------------------------------------------------------------------------------------------------------
@@ -190,6 +300,11 @@ def tent_egypt():
     W, D, H, Z, F = 70, 62, 27, 47, 15
     wood = M["beam"]
     xs = (0, W / 3, 2 * W / 3, W)
+    yard = YARDS["tent_egypt"]
+    trodden(yard, (W / 2, -22), ((128, 100, 62), (178, 146, 96), (214, 184, 132)))
+    clay = [material(f"clay{i}", c, (.3, .3, .3), detail=5, bump=.5) for i, c in enumerate((((150, 100, 48), (204, 150, 84), (234, 190, 122)),
+            ((126, 80, 36), (182, 126, 66), (216, 164, 98)), ((166, 118, 62), (218, 170, 104), (242, 206, 144))))]
+    mudbrick(yard, clay, sand)
     for x in xs:
         for y in (0, D):
             stick((x, y, 0), (x, y, H), 1.9, paint[0] if not framed() else wood, 1.6, .04, 9)
@@ -249,7 +364,6 @@ def tent_egypt():
     fires((-6, -16, 0), 6, shiny, 12)
     fires((W + 5, -16, 0), 6, shiny, 12)
     lumber((-24, 50, 0), 3, 17, (M["plank"], M["beam"]))
-    planks((16, -40, 0), M["plank"], 4)
 
 
 # ---- Asians ----------------------------------------------------------------------------------------------------------
@@ -264,6 +378,11 @@ def tent_asian():
     leaf_ = dyed("sea2", (8, 56, 50), (36, 124, 108), (110, 190, 160))
     W, H, S, Z = 62, 33, 27, 49
     m = W / 2
+    yard = YARDS["tent_asian"]
+    trodden(yard, (m, -20))
+    canes = [material(f"bamboo{i}", c, (.6, .6, .1), detail=3, bump=.15, rough=.5) for i, c in enumerate((((112, 92, 24), (166, 140, 48), (204, 180, 84)),
+             ((140, 132, 40), (196, 186, 76), (232, 224, 128)), ((112, 128, 36), (166, 178, 70), (212, 216, 120))))]
+    bamboo(yard, canes, M["rope"], maroon)
     for x, y in ((0, 0), (W, 0), (W, W), (0, W), (m - 11, 0), (m + 11, 0), (0, m)):
         stick((x, y, 0), (x, y, H), 1.9, maroon, n=9)
     for i in range(4):
@@ -323,7 +442,6 @@ def tent_asian():
     cask((-22, 44, 0), 5.6, 13, (M["plank"], M["beam"]), M["iron"])
     crate((-22, 28, 0), (12, 12, 9), M["plank"], .15, M["cut"])
     jar((-18, 13, 0), .8, sea, None)
-    planks((16, -42, 0), M["plank"], 4)
 
 
 # ---- Amazons ---------------------------------------------------------------------------------------------------------
@@ -339,6 +457,9 @@ def tent_amazon():
     hide = dyed("hide", (84, 44, 16), (150, 92, 44), (212, 156, 92))
     scarlet_ = scarlet()
     c, R, H, Z, n = Vector((34, 34, 0)), 34, 26, 66, 12
+    yard = YARDS["tent_amazon"]
+    trodden(yard, (c.x, c.y - R - 6), ((88, 70, 44), (140, 114, 76), (180, 154, 110)))
+    hides(yard, [tan, hide, tan], wood, M["rope"])
     ray = lambda u: Vector((math.cos(2 * math.pi * u), math.sin(2 * math.pi * u), 0))
     off = .5 / n
     lift = lambda u, v: UP * (13 * max(0, math.cos(math.pi * (u % 1 - .75) / .26)) ** 1.2 * v ** 3 if abs(u % 1 - .75) < .13 else 0)    # over the entrance
@@ -377,7 +498,6 @@ def tent_amazon():
     jar((-16, 40, 0), .9, hide, red)
     cask((-20, 26, 0), 5.6, 13, (M["plank"], M["beam"]), M["iron"])
     cask((-13, 15, 0), 5.2, 12, (M["plank"], M["beam"]), M["iron"])
-    planks((14, -42, 0), M["plank"], 4)
 
 
 if __name__ == "__main__":
