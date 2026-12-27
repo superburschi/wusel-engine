@@ -12,6 +12,8 @@ use crate::savegame::Head;
 use crate::{dates, releases, replay, savegame, settings, updater, whatsnew};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
 use wusel_catalog::{Campaign, Language, MapEntry, campaigns::Films};
 use wusel_library::widelands;
 use wusel_match::setup::Tribe;
@@ -376,8 +378,32 @@ fn titles_of_s4(folder: &Path) -> HashMap<String, String> {
     titles
 }
 
-/// The numbers that can be changed, of all games that are here.
+/// The numbers that can be changed, of all games that are here. To read them takes longer than all
+/// the rest the menu shows, and they are the same every time somebody comes back to it.
 pub fn numbers(language: Language) -> Vec<Numbers> {
+    /// What they were read from, in which languages, and what came of it.
+    type Kept = ((Language, String, Vec<Vec<PathBuf>>, Option<SystemTime>), Vec<Numbers>);
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    let folders: Vec<_> = GameId::ALL.into_iter().map(files::folders).collect();
+    let changed = files::folder(GameId::S4).and_then(|f| changed(&f));
+    let of = (language, crate::tr::language(), folders, changed);
+    // (whoever comes while they are read waits for them)
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, all)) = kept.as_ref().filter(|k| k.0 == of) {
+        return all.clone();
+    }
+    let all = read_numbers(language);
+    *kept = Some((of, all.clone()));
+    all
+}
+
+/// When the files with the rules of Settlers IV were changed last: somebody may be working on them.
+fn changed(folder: &Path) -> Option<SystemTime> {
+    let files = ["GameData", "Config"].into_iter().filter_map(|f| std::fs::read_dir(folder.join(f)).ok()).flatten().flatten();
+    files.filter_map(|f| f.metadata().ok()?.modified().ok()).max()
+}
+
+fn read_numbers(language: Language) -> Vec<Numbers> {
     use wusel_match::{Rulebook, stats};
     let mut book = Rulebook::default();
     let mut all = Vec::new();
