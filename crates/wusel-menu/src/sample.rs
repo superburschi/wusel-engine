@@ -183,7 +183,9 @@ pub fn say(language: &str) -> Say {
     Rc::new(move |key, with| {
         let text = |key: &str| client.get(key).or_else(|| own.get(key)).or_else(|| names.get(key));
         let form = words::numbered(&language, key, with);
-        Some(words::fill(form.and_then(|k| text(&k)).or_else(|| text(key))?, with))
+        // (the client knows the keys)
+        let with: Vec<_> = with.iter().copied().chain([("report", "F2")]).collect();
+        Some(words::fill(form.and_then(|k| text(&k)).or_else(|| text(key))?, &with))
     })
 }
 

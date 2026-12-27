@@ -157,10 +157,18 @@ impl Menu {
         first.into_iter().chain(self.row_of_house(l)).chain(chapters).chain(last).chain(rules).chain(self.rows_of_changes(l)).collect()
     }
 
-    /// First what they pointed at, else the building that was open, and then all that is seen.
+    /// Whether there is more to tell of it than its name.
+    fn tells(&self, s: &Sight) -> bool {
+        !s.note.trim().is_empty() || self.house_called(&s.name).is_some()
+    }
+
+    /// First what they pointed at, else the building that was open, and then all that is seen: what
+    /// has only a name comes last.
     fn rows_here(&self, l: &Lookup) -> Vec<Item> {
         let house = self.row_of_house(l);
-        let seen = l.seen.iter().enumerate().map(|(n, s)| Item {
+        let mut all: Vec<(usize, &Sight)> = l.seen.iter().enumerate().collect();
+        all.sort_by_key(|(n, s)| !(l.pointed && *n == 0 || self.tells(s)));
+        let seen = all.into_iter().map(|(n, s)| Item {
             pic: s.pictured.then(|| self.pic(Picture::Seen(n))).flatten(),
             ..self.look_row(&format!("{SEEN}{n}"), &s.name, brief(&s.name, &s.note))
         });
@@ -481,7 +489,12 @@ impl Menu {
                 Some(row) => {
                     let about = self.look_tale(l, &row);
                     let first = items.chosen.map(|n| items.items[n].id).unwrap_or_default();
-                    p = p.with("list", Body::Items(items)).with("story", Body::Own(Rc::new(move |room: &Room| tale(&about, room)))).first(first);
+                    // (half a window with nothing in it only looks as if something was missing)
+                    let names = at == "here" && !finding && l.house.is_none() && !l.seen.iter().any(|s| self.tells(s));
+                    p = p.with("list", Body::Items(items)).first(first);
+                    if !names {
+                        p = p.with("story", Body::Own(Rc::new(move |room: &Room| tale(&about, room))));
+                    }
                     if let Some((name, key, sign)) = self.look_leads(l, &row) {
                         at_chains = name == "to-chains";
                         act.push(self.button(name, key, Some(sign), Rank::Normal));
@@ -498,7 +511,8 @@ impl Menu {
             }
         }
         // the way to the makers, on every side of the page
-        let key = if self.world.can.phone { String::new() } else { self.t("help-report-key") };
+        // (a controller has a button for it, which is shown beside it)
+        let key = if self.world.can.phone || self.with_pad { String::new() } else { self.t("help-report-key") };
         let report = Item { note: key.into(), ..self.main("report", "help-report", Some(Sign::Flag)) };
         p = p.with("report", Body::Items(Items::new("help-report", vec![report])));
         if !act.is_empty() {

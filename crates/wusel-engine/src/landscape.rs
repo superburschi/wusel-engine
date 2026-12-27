@@ -395,7 +395,12 @@ impl LandscapeMesh {
         match first {
             Needs::All => self.rebuild_these(device, &visible, usize::MAX),
             Needs::Soon => self.rebuild_these(device, &visible, BESIDES),
-            Needs::Nothing => {}
+            // (what has changed since is to be made anew anyway: whoever comes nearer sees the land as from
+            // far away until then, and not as it once was)
+            Needs::Nothing => {
+                let old = self.chunks.iter_mut().zip(&mut self.dirty).filter(|(_, dirty)| **dirty);
+                old.for_each(|(chunk, dirty)| (chunk.mesh, *dirty) = (None, false));
+            }
         }
         let there = |(chunk, wanted): (&Chunk, &bool)| !wanted || chunk.mesh.is_some();
         self.whole = self.chunks.iter().zip(&visible).all(there);
@@ -429,7 +434,10 @@ impl LandscapeMesh {
     /// At most so many of them.
     fn rebuild_these(&mut self, device: &wgpu::Device, which: &[bool], most: usize) {
         let wanted = |i: &usize| which[*i];
-        let todo: Vec<usize> = (0..self.chunks.len()).filter(wanted).filter(|&i| self.dirty[i] || self.chunks[i].mesh.is_none()).take(most).collect();
+        // (the missing ones first: others may change all the time)
+        let missing = (0..self.chunks.len()).filter(wanted).filter(|&i| self.chunks[i].mesh.is_none());
+        let changed = (0..self.chunks.len()).filter(wanted).filter(|&i| self.chunks[i].mesh.is_some() && self.dirty[i]);
+        let todo: Vec<usize> = missing.chain(changed).take(most).collect();
         // (some at a time, so that they need not all be in memory twice)
         for some in todo.chunks(64) {
             let (land, per_row) = (&self.land, self.per_row);

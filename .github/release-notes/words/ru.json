@@ -776,6 +776,7 @@
  "A click on the rim of a tab, or of one of several choices beside each other, chooses that one and no longer the next one after the current one": "Щелчок по краю вкладки или одного из вариантов, стоящих рядом, выбирает именно его, а не следующий после текущего",
  "The Settlers III and IV: with the option \"Smooth pictures\", houses, people and plants show no hard pixels when you zoom in, like the filter of the Gold Edition of The Settlers IV. It is off until you choose it.": "The Settlers III и IV: с настройкой «Сглаженная графика» у домов, людей и растений при приближении больше не видно резких пикселей, как с фильтром Gold Edition игры The Settlers IV. Она выключена, пока её не включить.",
  "The sign of The Settlers IV on the page with the games has brown and white mushrooms now instead of violet ones.": "На вывеске The Settlers IV на странице игр теперь коричневые и белые грибы вместо фиолетовых.",
+ "Help (F1): lists that have only names take the whole width, and whoever plays with a controller sees no keys of a keyboard any more": "Справка (F1): списки, где есть только названия, занимают всю ширину, а при игре с геймпадом больше не видно клавиш клавиатуры",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Небольшие исправления и улучшения внутри движка, в этот раз ничего нового не видно.",
  "Small fixes and improvements.": "Небольшие исправления и улучшения.",
  "0.4.357": [
