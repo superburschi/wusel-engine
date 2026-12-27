@@ -34,7 +34,8 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     let edge = if low || slim { 16.0 } else { 44.0 };
     let gap = if low { 8.0 } else { 12.0 };
 
-    let widest = few.iter().map(|i| wide(&i.name, Role::Label, theme)).fold(0.0, f32::max) + 30.0 + theme.gap + 34.0;
+    let as_wide = |i: &Item| wide(&i.name, Role::Label, theme) + 30.0 + theme.gap + 34.0;
+    let widest = few.iter().map(|i| as_wide(i)).fold(30.0 + theme.gap + 34.0, f32::max);
     // (two of them side by side are as wide as one of the others; where there is room every page of
     // this kind has the same width, so that nothing moves from one to the next)
     let least_broad = if slim { 440.0f32 } else { 600.0 };
@@ -72,9 +73,9 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     let beside = right - x - 24.0;
     let half = ((beside - gap) / 2.0).floor().min(broad);
     let one = (s.all.len() + s.last.len()) as f32 * (least + gap + 1.0) + small + 24.0 <= to - from - quiet(broad, beside).1;
-    let (last, broad) = match last {
-        Some((_, i)) if one && beside >= broad => (Some(i), broad),
-        Some((_, i)) if !one && half >= s.broad(300.0, 1.0, theme) => (Some(i), half),
+    let (mut last, broad) = match last {
+        Some(l) if one && beside >= broad => (Some(l), broad),
+        Some(l) if !one && half >= s.broad(300.0, 1.0, theme) => (Some(l), half),
         Some((n, i)) => {
             s.all.insert(n, i);
             (None, broad)
@@ -83,21 +84,51 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     };
     // (who is here takes the room of the last match, if there is none)
     let party = flat && !slim && last.is_none() && s.party.is_some() && half >= s.broad(300.0, 1.0, theme);
-    let broad = if party { half } else { broad };
-    let lines = (s.all.len() + s.last.len()) as f32;
-    let most = match last {
-        _ if slim => broad,
-        Some(_) => beside,
-        None if party => beside,
-        None => room.w - 2.0 * edge,
+    let mut broad = if party { half } else { broad };
+    let mut lines = (s.all.len() + s.last.len()) as f32;
+    let full = room.w - 2.0 * edge;
+    let in_line = few.iter().map(|i| as_wide(i) + 8.0).sum::<f32>() - 8.0;
+    // for so many entries of this width, and with the last match beside them or not: how wide they may
+    // stand, the columns and the height of the quiet ones, and how high the entries are at least
+    // (`tight`: the quiet ones all in one line, each only as wide as its name needs it)
+    let stands = |broad: f32, lines: f32, aside: bool, tight: bool| {
+        let most = if slim { broad } else if aside || party { beside } else { full };
+        let most = most.min(2.0 * broad + gap);
+        let wide = if aside { beside } else if flat && !slim { full } else { most };
+        let (columns, below) = if tight && in_line <= wide { (few.len(), few_high + 2.0 * gap) } else { quiet(broad, wide) };
+        let rows = (lines / ((most + gap) / (broad + gap) + 0.01).floor().max(1.0)).ceil();
+        (most, columns, below, rows * (least.ceil() + gap + 1.0) - gap + small)
     };
-    let most = most.min(2.0 * broad + gap);
-    let (columns, below) = quiet(broad, if last.is_some() { beside } else if flat && !slim { room.w - 2.0 * edge } else { most });
+    // a painted name does not get smaller: nothing lies over it as long as all entries have room below it
+    let named = room.named.filter(|_| logo.is_none()).map(|r| r.bottom() + above);
+    let fits = |broad: f32, lines: f32, aside: bool, tight: bool| {
+        let (_, _, below, tall) = stands(broad, lines, aside, tight);
+        named.is_some_and(|n| to - below - n >= tall)
+    };
+    // (in two columns over all of the page if need be, the last match among them)
+    let mut tight = false;
+    if named.is_some() && flat && !slim && !party && (last.is_none() || s.party.is_none()) && !fits(broad, lines, last.is_some(), false) {
+        let half = ((full - gap) / 2.0).floor().min(660.0);
+        if let Some((n, i)) = last {
+            s.all.insert(n, i);
+        }
+        let all = (s.all.len() + s.last.len()) as f32;
+        let way = [false, !few.is_empty()].into_iter().find(|t| half >= s.broad(300.0, 1.0, theme) && fits(half, all, false, *t));
+        match (way, last) {
+            (Some(t), _) => (broad, lines, last, tight) = (half, all, None, t),
+            (None, Some((n, _))) => {
+                s.all.remove(n);
+            }
+            _ => {}
+        }
+    }
+    let named = named.filter(|_| fits(broad, lines, last.is_some(), tight));
+    // (what is new stands at the upper edge, on a narrow page below a painted name)
+    let news_at = named.filter(|_| slim).map_or(top, |n| n - above);
+    let (most, columns, below, tall) = stands(broad, lines, last.is_some(), tight);
     let to = to - below;
     // (a phone whose entries need one more line than there is: the name makes room for it, and stays
     // large everywhere else)
-    let rows = (lines / ((most + gap) / (broad + gap) + 0.01).floor().max(1.0)).ceil();
-    let tall = rows * (least.ceil() + gap + 1.0) - gap + small;
     let smaller = if switch > 0.0 { 68.0 } else { 84.0 };
     let (name, from) = if flat && !low && to - from < tall { (smaller, from - (name - smaller)) } else { (name, from) };
 
@@ -117,27 +148,36 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
         stage.switch(i, Some((x, top + above, broad, name)), room, theme);
     }
 
-    let high = ((to - from - small - 24.0) / lines.max(1.0) - gap - 1.0).clamp(least, least.max(82.0));
     let dress = |i: &Item, n: Node| n.plate(if i.rank == Rank::Main && i.id == id("continue") { Plate::Main } else { Plate::Button });
-    let (list, wide, needed) = s.entries(page.id.at(1), (broad, high), (gap, 0.0), (most, to - from), theme, dress);
-    let y = from + ((to - from - needed) * 0.3).max(0.0);
+    let placed = |first: f32| {
+        let high = ((to - first - small - 24.0) / lines.max(1.0) - gap - 1.0).clamp(least, least.max(82.0));
+        let (list, wide, needed) = s.entries(page.id.at(1), (broad, high), (gap, 0.0), (most, to - first), theme, dress);
+        (list, wide, needed, (from + ((to - from - needed) * 0.3).max(0.0)).max(first))
+    };
+    // (they only make room for the painted name where they would lie over it)
+    let (list, wide, needed, y) = match (placed(from), named) {
+        (at, Some(n)) if at.3 < n => placed(n.max(from)),
+        (at, _) => at,
+    };
     stage.put(list, x, y, wide, needed);
     if !few.is_empty() {
+        let need = (widest + 8.0) * columns as f32 - 8.0;
         let of = |i: &&Item| {
             let word = label(&i.name).lines(1).wide();
-            acts(i, press(i.id, row(vec![sign(i.sign.unwrap_or(Sign::Right), 30.0), word])).look("small")).height(Len::Units(few_high)).wide()
+            let n = acts(i, press(i.id, row(vec![sign(i.sign.unwrap_or(Sign::Right), 30.0), word])).look("small")).height(Len::Units(few_high));
+            // (as wide as each other, if that has room)
+            if tight && need > full { n.width(Len::Fill(as_wide(i))) } else { n.wide() }
         };
         let lines = few.chunks(columns).map(|some| row(some.iter().map(of).collect()).gap(8.0)).collect();
         // (as wide as the others, if the names only nearly fit: there is some air in them)
-        let need = (widest + 8.0) * columns as f32 - 8.0;
         let wide = if need <= wide.max(broad) * 1.08 { wide.max(broad) } else { need };
-        stage.put(column(lines).gap(8.0), x, y + needed + 2.0 * gap, wide.min(if last.is_some() { beside } else { room.w }), below - 2.0 * gap);
+        stage.put(column(lines).gap(8.0), x, y + needed + 2.0 * gap, wide.min(if last.is_some() { beside } else if tight { full } else { room.w }), below - 2.0 * gap);
     }
 
     let free = !slim && right >= x + wide + 24.0;
     // (who is here stands above such a line)
     let above = if flat && !slim && last.is_none() { below } else { 0.0 };
-    if let Some(i) = last {
+    if let Some((_, i)) = last {
         let look = theme.look(Plate::Panel);
         let inner = side - 2.0 * look.pad_x;
         let line = |r: Role| theme.texts[r as usize].size * theme.texts[r as usize].line;
@@ -170,7 +210,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
         let n = row(star.into_iter().chain([label(&i.name).lines(1).centered().wide()]).collect());
         let n = acts(i, press(i.id, n).plate(if news.is_some() { Plate::Main } else { Plate::Button }));
         let x = if slim { (room.w - w) / 2.0 } else { room.w - edge - w };
-        stage.put(n, x, top, w, 58f32.max(room.finger));
+        stage.put(n, x, news_at, w, 58f32.max(room.finger));
     }
     stage.done()
 }

@@ -1312,6 +1312,24 @@ impl Ui {
         column(vec![node, strip]).gap(0.0).fill()
     }
 
+    /// Where the name of the program is, if the picture behind a plain first page has it.
+    fn painted_name(&self, p: &Page, room: &Room) -> Option<Rect> {
+        if !self.th.painted_name || !p.is_plain() {
+            return None;
+        }
+        let Backdrop::Scene(s) = self.skin.backdrop(p) else { return None };
+        let l = s.layouts.get(s.choose(&self.room()).unwrap_or_else(|| s.nearest(self.m.screen)))?;
+        Some(l.cover(room.screen).rect(l.named?))
+    }
+
+    /// The same on the screen, for the page that is open.
+    pub fn name_behind(&self) -> Option<Rect> {
+        let page = |l: &Layer| if let Source::Page(p) = &l.source { Some(p.clone()) } else { None };
+        let (p, room) = (self.layers.iter().rev().find_map(page)?, self.room());
+        let (r, k) = (self.painted_name(&p, &room)?, self.screen.w / room.screen.w);
+        Some(Rect::new((r.x - room.screen.x) * k, (r.y - room.screen.y) * k, r.w * k, r.h * k))
+    }
+
     /// `beside`: so much of the width is taken by a bar.
     fn arrange_page(&self, l: usize, beside: f32) -> Node {
         let (mut room, layer) = (self.room(), &self.layers[l]);
@@ -1327,6 +1345,7 @@ impl Ui {
                     Page { hints, ..p.clone() }.with_room_for_signs()
                 });
                 let p = own.as_ref().unwrap_or(p);
+                room.named = self.painted_name(p, &room);
                 let mut node = self.skin.arrange(p, &room).unwrap_or_else(|| standard(p, &room, &self.th));
                 if !p.opens.is_empty() {
                     node.open_with(&p.opens);

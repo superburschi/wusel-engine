@@ -97,7 +97,8 @@ fn compared(one: &[(String, Rect)], other: &[(String, Rect)]) -> Option<String> 
 }
 
 /// The plain first page of Wusel is that of the menu of IV. (Only its name is
-/// painted behind it in Wusel.)
+/// painted behind it in Wusel: where the entries of the other would lie over those letters, with very
+/// large ones for reading, they make room for them, which the tests of that look watch over.)
 #[test]
 fn a_plain_first_page_stands_as_in_the_menu_of_iv() {
     let coat: Vec<(String, u32, u32)> = iv().pictures().into_iter().map(|(n, i)| (n, i.w, i.h)).collect();
@@ -112,6 +113,10 @@ fn a_plain_first_page_stands_as_in_the_menu_of_iv() {
                         let title = d.menu.shown().title.to_string();
                         shape(d).into_iter().filter(|(what, _)| !what.starts_with("Title ") || !what.contains(&title)).collect::<Vec<_>>()
                     });
+                    let letters = both[1].ui.name_behind();
+                    if letters.is_some_and(|l| both[0].ui.places().iter().any(|p| p.1.overlaps(&l, 0.0))) {
+                        continue;
+                    }
                     out.extend(compared(&one, &other).map(|w| format!("{kind} {name} {size} {language}: {w}")));
                 }
             }

@@ -145,6 +145,47 @@ fn nothing_is_cut_on_a_plain_first_page() {
     });
 }
 
+/// The name of the program is a part of the picture behind that page: all of it is in sight, and no button
+/// lies over it, however many there are and however large somebody wants things to be on their phone.
+#[test]
+fn the_name_is_free_on_a_plain_first_page() {
+    // (a phone of 5.5 inches, as it is sold and with everything larger, and the same with a bar at its side)
+    let phone = |w: f32, mm: f32| Screen::new(w, 1080.0).touched(mm);
+    let all = [
+        ("720p", Screen::new(1280.0, 720.0)),
+        ("1080p", Screen::new(1920.0, 1080.0)),
+        ("1440p", Screen::new(2560.0, 1440.0)),
+        ("phone", phone(2160.0, 16.54)),
+        ("larger", phone(2160.0, 18.9)),
+        ("largest", phone(2160.0, 21.3)),
+        ("bar", phone(2034.0, 18.9)),
+        ("long phone", phone(2400.0, 16.54)),
+        ("turned", Screen::new(1080.0, 2160.0).touched(16.54)),
+    ];
+    let mut wrong = Vec::new();
+    for (size, screen) in all {
+        for (world, make) in WORLDS.iter().filter(|w| w.0.starts_with("plain")) {
+            for language in LANGUAGES {
+                let mut d = Desk::new(false, language, screen, make());
+                d.show("start");
+                d.wait(1.0);
+                let Some(name) = d.ui.name_behind() else {
+                    wrong.push(format!("{size}: no name"));
+                    continue;
+                };
+                if !wusel_ui::geom::Rect::new(0.0, 0.0, screen.w, screen.h).holds(&name, 2.0) {
+                    wrong.push(format!("{size} {world} {language}: not all of the name is in sight: {name:?}"));
+                }
+                // (a pixel less: how it is rounded)
+                let letters = wusel_ui::geom::Rect { h: name.h * 0.99, ..name };
+                let over = d.ui.places().into_iter().filter(|p| p.1.overlaps(&letters, 1.0));
+                wrong.extend(over.map(|p| format!("{size} {world} {language}: {:?} lies over the name: {:?} {name:?}", d.menu.name_of(p.0), p.1)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} mistakes:\n{}", wrong.len(), wrong.join("\n"));
+}
+
 #[test]
 fn nothing_is_cut_in_a_room() {
     everywhere(&["room"], &LANGUAGES, all_of_it);
