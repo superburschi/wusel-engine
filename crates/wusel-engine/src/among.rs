@@ -215,7 +215,7 @@ impl Guests {
         let options = crate::options::version();
         if std::mem::replace(&mut self.options, options) != options {
             if let (Some(table), Some(state)) = (&mut self.s2, mixed.s2()) {
-                own2::refresh(table, gpu, state);
+                own2::refresh(table, gpu, state, GameId::S2);
                 table.set_finer(finer(m, 1));
             }
             if let (Some(table), Some(state)) = (&mut self.s3, mixed.s3()) {
