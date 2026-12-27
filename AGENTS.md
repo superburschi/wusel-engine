@@ -646,7 +646,7 @@ distribution:
 `warpzone/` is the one such platform in this repository (crate `wusel-warpzone`, program
 `wusel-engine-wz`, `warpzone/android/` its library). **All packages hold this one program**, as
 `wusel-engine`; the files `wusel-engine-wz-*` of a release are the same again, with libwarpzone, for
-Warpzone's launcher. `cargo build -p wusel-engine` makes the engine without it, which has to go on
+Warpzone's launcher (for macOS, where there is no libwarpzone, it takes the ordinary file). `cargo build -p wusel-engine` makes the engine without it, which has to go on
 working (GitHub builds and tests it with every commit). `contact.rs` is the rule of the house: no
 key, no account and no request before somebody has said yes on the page for online play, nor while
 the option is off; the test `nothing_before_somebody_wants_to` counts. Started or installed by the

@@ -149,6 +149,9 @@ jobs:
             gh release upload "v$V" --repo "$GITHUB_REPOSITORY" --clobber ../wz-dist/* && break
             [ "$i" -lt 3 ] && sleep 30 || echo "::warning::the builds for Warpzone are not all in the release"
           done
+          # (for macOS its launcher takes the same file as everybody: `assets` in the descriptor)
+          mac=wusel-engine-$V-macos-universal.zip
+          [ ! -f "$mac" ] || ln "$mac" ../wz-dist/
       - name: Publish on warpzone.gg
         env:
           WARPZONE_PUBLISH_TOKEN: ${{ secrets.WARPZONE_PUBLISH_TOKEN }}
@@ -190,5 +193,4 @@ jobs:
           say "$(.github/scripts/add-to-release.sh "$V" "dist/wusel-engine-$V-macos-universal.zip" || echo "$V has no macOS version: it could not be added (job macos-later)")"
           .github/scripts/lasting-names.sh "$V" dist
           say "$(.github/scripts/add-to-release.sh "$V" dist/Wusel-Engine-macOS.zip || echo "$V has no macOS version for the README's button (job macos-later)")"
-          say "$(.github/scripts/add-to-release.sh "$V" "dist/wusel-engine-wz-$V-macos-universal.zip" || echo "$V has no macOS version for Warpzone here (job macos-later)")"
-          say "$(.github/scripts/add-to-warpzone.sh "$V" "dist/wusel-engine-wz-$V-macos-universal.zip" || echo "$V has no macOS version on warpzone.gg: it could not be added (job macos-later)")"
+          say "$(.github/scripts/add-to-warpzone.sh "$V" "dist/wusel-engine-$V-macos-universal.zip" || echo "$V has no macOS version on warpzone.gg: it could not be added (job macos-later)")"
