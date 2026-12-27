@@ -324,7 +324,9 @@ impl Shop<'_> {
             How::Below => self.t("chain-below"),
             How::Supplies => self.t("chain-supplies"),
         };
-        let time = if r.time > 0 { self.n("chain-time", self.menu.decimal(&seconds(r.time))) } else { String::new() };
+        // nobody knows beforehand how far it is to the tree or the field
+        let key = if matches!(r.how, How::Outside | How::Fields) { "chain-time-ways" } else { "chain-time" };
+        let time = if r.time > 0 { self.n(key, self.menu.decimal(&seconds(r.time))) } else { String::new() };
         Bit::Work {
             from: r.needs.iter().flat_map(|n| self.need_lines(n)).collect(),
             to: r.makes.iter().enumerate().map(made).collect(),

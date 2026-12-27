@@ -1584,6 +1584,7 @@ page-chain-fields = 在自己的田地上
 page-chain-below = 取自脚下的地里
 page-chain-supplies = 分发给别人
 page-chain-time = { $n } 秒
+page-chain-time-ways = { $n } 秒，另加路程
 page-chain-crew = 在这里工作的人
 page-chain-tool = 工具
 page-chain-cost = 建造费用
