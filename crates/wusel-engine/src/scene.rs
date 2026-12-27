@@ -175,6 +175,13 @@ fn deferred(p: Pos) -> (u32, u32) {
     (u32::MAX, p.y as u32 * 65536 + p.x as u32)
 }
 
+/// Butterflies, birds and seagulls are above everything on the land, the ships as well: only that
+/// makes them look as if they flew high. `p`: where they come from.
+fn above_all(p: Pos) -> (u32, u32) {
+    let (row, x) = deferred(p);
+    (row, 1 << 31 | x)
+}
+
 /// Land vehicles are sorted at their centre cell (the one holding their id),
 /// ships go to the deferred list drawn after all rows.
 fn vehicle_order(p: Pos, vtype: u8) -> (u32, u32) {
@@ -2656,9 +2663,7 @@ impl Scene {
         // butterflies, birds, seagulls (effects, too); fish, dolphins, sharks (animals)
         if let Some(gfx) = self.sets.effects(false) {
             for f in &self.mil.critters.flyers {
-                if self.mil.fog_at(f.from) >= 3 && self.mil.fog_at(f.to) >= 3 {
-                    continue;
-                }
+                let Some(tint) = fog_tint_at(self.mil.fog_at(f.from), false) else { continue };
                 let age = (tick_f - f.start as f32).max(0.0);
                 let job = f.job as usize;
                 let frame = (age as usize + f.frame as usize) % gfx.frame_count(job, f.dir).max(1);
@@ -2671,9 +2676,9 @@ impl Scene {
                 out.push(Draw {
                     sprite,
                     at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-                    order: (f.from.y.max(f.to.y) as u32 * 4 + 3, f.to.x as u32),
+                    order: above_all(f.from),
                     fraction: 1.0,
-                    tint: [255; 4],
+                    tint,
                 });
             }
         }
@@ -3588,6 +3593,22 @@ mod site_tests {
         assert_eq!(super::site_parts(&site(25), true), [Scaffold(0.5), Frame]);
         assert_eq!(super::site_parts(&site(75), true), [Scaffold(1.0), House(0.5), Frame]);
         assert_eq!(super::site_parts(&site(75), false), [Scaffold(1.0), House(0.5)]);
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    /// No house, tree or person in front of a bird, and no ship.
+    #[test]
+    fn birds_are_above_everything() {
+        let last = Pos::new(2047, 2047);
+        let bird = place_in_sweep(above_all(Pos::new(0, 0)));
+        for below in [(2047 * 4 + 3, u32::MAX), (2047 * 4 + 1, 2047), PEARLS, deferred(last)] {
+            assert!(place_in_sweep(below) < bird, "{below:?}");
+        }
+        assert!(bird < place_in_sweep(above_all(last)), "among themselves row by row");
     }
 }
 
