@@ -1756,9 +1756,11 @@ fn away(g: &Game, name: &str) -> Pos {
 /// it is free at once and stays where he is, what he carried lies beside him, and no pile waits
 /// for him.
 fn all_free_where_they_are(g: &mut Game, house: Id, who: impl Fn(&OnTheWay) -> bool, order: Command, what: &str) {
+    // (not in a step that hands out transports: what lies there then has somebody new at once)
+    let quiet = |g: &Game| (g.tick + 1) % 16 != 15;
     let there = (0..9000).any(|_| {
         g.step(&[]);
-        on_the_way(g, &piles_of(g, house)).iter().any(&who)
+        quiet(g) && on_the_way(g, &piles_of(g, house)).iter().any(&who)
     });
     assert!(there, "nobody is on the way: {what}");
     let piles = piles_of(g, house);
@@ -1785,11 +1787,15 @@ fn all_free_where_they_are(g: &mut Game, house: Id, who: impl Fn(&OnTheWay) -> b
         }
     }
     assert_eq!(locked, asked, "{what}: units kept for somebody");
-    (0..120).for_each(|_| g.step(&[]));
-    for (id, _, at, from) in people {
-        let e = g.entities.get(id).unwrap();
-        let free = g.entities.settler(id).is_some_and(|s| s.is_idle());
-        assert!(!free || e.pos.dist(at) <= 5, "{what}: was at {at:?}, came from {from:?}, is at {:?}", e.pos);
+    // (whoever is sent for something else meanwhile may be anywhere)
+    let mut people = people;
+    for _ in 0..120 {
+        g.step(&[]);
+        people.retain(|c| g.entities.settler(c.0).is_some_and(|s| s.is_idle()));
+        for (id, _, at, from) in &people {
+            let now = g.entities.get(*id).unwrap().pos;
+            assert!(now.dist(*at) <= 5, "{what}: was at {at:?}, came from {from:?}, is at {now:?}");
+        }
     }
 }
 
