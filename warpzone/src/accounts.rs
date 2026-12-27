@@ -260,8 +260,8 @@ impl Homes {
 
 /// People had two builds, one with Warpzone and one without, each with its own progress. From now
 /// on there is one program, and it goes on with the account's folder `to`. Once it gets what was
-/// won and loaded in the other one, and the options if those were used last; the savegames are in
-/// the lists anyway (`Platform::neighbours`). Nothing is taken away from `from`.
+/// won and loaded in the other one, and the options if it has none of its own; the savegames are in
+/// the lists anyway (`Platform::neighbours`). Nothing is taken away from `from`, nor replaced in `to`.
 fn unite(from: &Path, to: &Path) {
     log::info!("account: {} gets what is in {}, too", to.display(), from.display());
     let text = |folder: &Path, name: &str| std::fs::read_to_string(folder.join(name)).unwrap_or_default();
@@ -294,12 +294,9 @@ fn unite(from: &Path, to: &Path) {
     if all != mine {
         write(KEPT, serde_json::to_string_pretty(&all).unwrap_or_default());
     }
+    // (an account that has options keeps them: a date says nothing about which ones somebody wants)
     const OPTIONS: &str = "options.cfg";
-    let when = |folder: &Path| std::fs::metadata(folder.join(OPTIONS)).and_then(|m| m.modified()).ok();
-    if when(from) > when(to) {
-        if to.join(OPTIONS).is_file() {
-            _ = std::fs::rename(to.join(OPTIONS), to.join("options.old.cfg"));
-        }
+    if from.join(OPTIONS).is_file() && !to.join(OPTIONS).exists() {
         copy(&from.join(OPTIONS), &to.join(OPTIONS));
     }
     link_tree(&from.join("library"), &to.join("library"));
@@ -595,6 +592,7 @@ mod tests {
         write(own.join("saves/a.s4save"), "x");
         write(own.join("progress.cfg"), "won = co_r01\nwon = co_r02\n");
         write(own.join("options.cfg"), "autosave_minutes = 7\n");
+        // (long ago: a newer file in the other folder may be no more than a look at it)
         std::fs::File::options().write(true).open(own.join("options.cfg")).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)).unwrap();
         // what they did with the other one meanwhile
         write(h.shared.join("saves/b.s4save"), "y");
@@ -613,7 +611,7 @@ mod tests {
         assert_eq!(read("progress.cfg"), "won = co_r01\nwon = co_r02\nwon = co_r03\n");
         assert!(Progress::open(&own).0.win("s2:roman", "1").is_some());
         assert!(read("widelands-scenarios.json").contains("\"a\""));
-        assert_eq!(read("options.cfg"), "autosave_minutes = 20\n", "those that were used last");
+        assert_eq!(read("options.cfg"), "autosave_minutes = 7\n", "their own ones stay");
         assert_eq!(read("library/s4/x/map.map"), "a map");
         assert!(!own.join("saves/b.s4save").exists() && h.shared.join("saves/b.s4save").exists(), "the lists have both folders");
         // once: from now on nobody plays there any more
@@ -621,6 +619,17 @@ mod tests {
         write(h.shared.join("progress.cfg"), "won = co_r09\n");
         assert_eq!(h.of(ANNA, &all), own);
         assert!(!read("progress.cfg").contains("co_r09") && read("options.cfg").contains("5"));
+    }
+
+    #[test]
+    fn an_account_without_options_gets_those_of_the_folder() {
+        let (_tmp, h) = homes("options");
+        write(marker(&h.home), ANNA);
+        write(h.apart(ANNA).join("saves/a.s4save"), "x");
+        write(h.shared.join("options.cfg"), "autosave_minutes = 20\n");
+        assert_eq!(h.of(ANNA, &[ANNA.to_string()]), h.apart(ANNA));
+        assert_eq!(std::fs::read_to_string(h.apart(ANNA).join("options.cfg")).unwrap(), "autosave_minutes = 20\n");
+        assert!(h.shared.join("options.cfg").is_file());
     }
 
     #[test]
