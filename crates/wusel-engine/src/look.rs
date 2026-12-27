@@ -4,8 +4,8 @@
 //! and numbers, and what a computer player plans. Whoever looks gives no orders meanwhile, and
 //! comes back to where they were.
 //!
-//! That is for whoever plays alone, for replays and spectators; in a network match only if its
-//! rules allow cheats, and never in a ranked one. A match in which somebody has looked counts for
+//! That is for whoever plays alone, and for replays; in a match with others only if its rules allow
+//! cheats and the program was started with `--debug`, and never in a ranked one. A match in which somebody has looked counts for
 //! nothing outside itself ([`Trick::Look`]).
 
 use crate::computers;
@@ -20,8 +20,14 @@ use wusel_match::{Match, Order};
 pub fn may(session: &Session) -> bool {
     match session {
         Session::Local { .. } | Session::Replay(_) => true,
-        _ => session.running().cheats().is_rule() && !session.is_ranked(),
+        _ => with_others(session.running().cheats().is_rule(), session.is_ranked(), crate::options::started_with_debug()),
     }
+}
+
+/// Cheating in the match does nothing for it: it is for whoever has started with `--debug`, which
+/// everybody reads at their name.
+fn with_others(cheats: bool, ranked: bool, debug: bool) -> bool {
+    cheats && !ranked && debug
 }
 
 /// Everybody who can be looked at. Of a replay that shows somebody already, too: without fog there
@@ -302,6 +308,13 @@ mod tests {
         assert!(squads.contains("10") && squads.contains('4') && !squads.contains("squads:"), "{squads}");
         assert!(plan("attack: fights, player 3 at (4, 5), chance 1310, 7 so far", &names).contains('7'));
         assert_eq!(plan("something new", &names), "something new");
+    }
+
+    #[test]
+    fn with_others_only_who_started_with_debug() {
+        assert!(with_others(true, false, true));
+        assert!(!with_others(true, false, false), "allowed cheats are not enough");
+        assert!(!with_others(false, false, true) && !with_others(true, true, true));
     }
 
     #[test]

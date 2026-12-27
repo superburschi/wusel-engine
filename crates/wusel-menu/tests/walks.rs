@@ -6357,6 +6357,10 @@ fn the_page_of_players() {
     assert_eq!(did(&d, 2, "play"), 1);
     d.click("debug");
     assert_eq!(did(&d, 0, "debug"), 1);
+    // a match with others, and not started with it
+    d.menu.world.no_debug = true;
+    d.wait(0.5);
+    assert_eq!(d.at("debug"), None);
 }
 
 /// Only the last answer is a yes.

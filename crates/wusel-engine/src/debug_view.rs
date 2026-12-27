@@ -3,14 +3,15 @@
 //! A page over a match of any game for whoever looks for a fault: how long ticks and pictures
 //! take, how much memory the program has, where the random numbers are and whether two machines
 //! still have the same state, and all the rules know about the place under the pointer. It is
-//! there while the option `debug_view` is on, after a start with `--debug`, and wherever cheats
-//! are allowed, there without a key as soon as somebody who plays alone has switched them on: [`KEY`] with Ctrl shows and hides it. Its strip in the middle of the upper edge, and
+//! there while the option `debug_view` is on, after a start with `--debug`, and for whoever plays
+//! alone, there without a key as soon as they have switched the cheats on: [`KEY`] with Ctrl shows
+//! and hides it. In a match with others the option alone shows nothing but how the match runs. Its strip in the middle of the upper edge, and
 //! [`KEY`] with Shift, lead to the other players ([`crate::look`]); Escape leads back from them.
 //! All the numbers are below the strip, folded away until somebody wants them. Only its buttons take
 //! a click: everywhere else the match has it, also between the lines.
 //!
-//! Whoever has it in a match with others where cheats are allowed is known for it: everybody reads
-//! that before the name ([`DebugView::mark`]), and only then the view comes.
+//! With others it tells of them only after a start with `--debug`, where cheats are allowed
+//! ([`look::may`]). Whoever has it there is known for it: everybody reads that before the name ([`DebugView::mark`]), and only then the view comes.
 
 use crate::camera::Camera;
 use crate::gpu::Gpu;
@@ -222,9 +223,9 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Whether it is there without a key. `wants`: they have started with `--debug`, or play alone and have
-/// switched the cheats on, which counts only where the match lets them cheat.
-fn is_usual(option: bool, cheats: bool, shared: bool, wants: bool) -> bool {
-    option && !(cheats && shared) || cheats && wants
+/// switched the cheats on, which counts only where the match lets them look at others.
+fn is_usual(option: bool, looks: bool, wants: bool) -> bool {
+    option || looks && wants
 }
 
 /// Others play along, at their own machines.
@@ -277,8 +278,7 @@ impl DebugView {
         (self.wish, self.told, self.switched) = (None, None, false);
     }
 
-    /// What this match lets them have. With others, where cheats are allowed, everybody would see
-    /// at once that the option is on: there they have to want it.
+    /// What this match lets them have.
     fn follow(&mut self, session: &Session) {
         let (option, cheats) = (options::on("debug_view"), look::may(session));
         self.may = option || cheats;
@@ -289,7 +289,7 @@ impl DebugView {
             (self.open, self.raw) = (false, false);
         }
         self.switched = switched;
-        self.usual = is_usual(option, cheats, is_shared(session), options::started_with_debug() || switched);
+        self.usual = is_usual(option, cheats, options::started_with_debug() || switched);
     }
 
     /// Before every frame: these players at this screen have the view, and the match does not know
@@ -298,7 +298,7 @@ impl DebugView {
         self.follow(session);
         let m = session.running();
         let others = is_shared(session) || options::started_with_debug() && !session.is_replay();
-        if !self.is_on() || !others || !m.cheats().allowed() {
+        if !self.is_on() || !others || !look::may(session) || !m.cheats().allowed() {
             return Vec::new();
         }
         let new: Vec<u8> = session.local_players().into_iter().filter(|p| *p > 0 && m.plays(*p) && !m.cheats().has_debug_view(*p)).collect();
@@ -415,7 +415,7 @@ impl DebugView {
         let m = session.running();
         // (first everybody knows it)
         let known = |p: &u8| *p == 0 || !m.plays(*p) || m.cheats().has_debug_view(*p);
-        let secret = is_shared(session) && m.cheats().allowed() && !session.local_players().iter().all(known);
+        let secret = is_shared(session) && look::may(session) && m.cheats().allowed() && !session.local_players().iter().all(known);
         let on = self.is_on() && !secret;
         if on && FOLDED.take() {
             (self.open, self.raw) = (false, false);
@@ -581,13 +581,10 @@ mod tests {
 
     #[test]
     fn who_cheats_has_the_strip() {
-        for shared in [false, true] {
-            assert!(is_usual(false, true, shared, true), "cheats are allowed and on");
-            assert!(!is_usual(false, true, shared, false), "allowed, but nobody has switched them on");
-            assert!(!is_usual(false, false, shared, true), "not allowed");
-            assert!(is_usual(true, false, shared, false), "the option is on");
-        }
-        assert!(!is_usual(true, true, true, false), "everybody would see it at once");
+        assert!(is_usual(false, true, true), "they may look, and cheats are on");
+        assert!(!is_usual(false, true, false), "allowed, but nobody has switched them on");
+        assert!(!is_usual(false, false, true), "with others that is not enough");
+        assert!(is_usual(true, false, false), "the option is on");
     }
 
     /// Everything there is on small lands that need no files.
