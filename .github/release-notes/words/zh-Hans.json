@@ -816,6 +816,8 @@
  "The Settlers II with the graphics of The Settlers III or IV: the tent in which some missions begin now stands in a yard of trodden ground with a low fence, made differently by each people.": "使用《工人物语3》或《工人物语4》画面的《工人物语2》：部分任务开局时的帐篷，现在坐落在踩实的土院里，四周有低矮的围栏，每个民族的样式各不相同。",
  "The Settlers IV: the working area is no longer shown while you place a building, and new huts work around their flag as in the original; both can be switched on (\"Working area\", \"Work areas at the work\")": "《工人物语4》：放置建筑时不再显示工作区域，新建的小屋像原版那样在旗帜周围工作；两者都可以开启（“工作区域”和“工作区域设在有活干的地方”）",
  "Messages at the upper edge, such as \"Choose a place for your castle\", are no longer covered by the bar with the time; the same for \"You have won\" in The Settlers IV": "屏幕上方的消息（例如“为你的城堡选择位置”）不再被时间条遮住；《The Settlers IV》的胜利提示也是如此",
+ "Android: on a busy or slow phone, the title of the start no longer stays on the screen although the menu is already open": "Android：在繁忙或较慢的手机上，菜单已经打开时，启动标题画面不会再停留在屏幕上",
+ "The Settlers IV: computer players no longer begin more mines and huts at the same time than they have tools for. Before, their only iron mine could wait for a miner for the whole match": "《工人物语4》：电脑玩家不再同时开工超过其工具数量的矿井和小屋。以前，他们唯一的铁矿可能整局都等不到矿工",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

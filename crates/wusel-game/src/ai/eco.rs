@@ -1830,7 +1830,7 @@ impl EcoAi {
             }
         }
         if let Some(t) = prod(s.btype).map(|p| p.tool).filter(|&t| t != 0) {
-            let nobody = if sturdy { Self::hands_left(g, player, pa, s.btype) <= 0 } else { pa.census.stock(t) == 0 && !Self::has_trained(g, player, pa, s.btype) };
+            let nobody = if sturdy { self.hands_left(g, player, pa, s.btype) <= 0 } else { pa.census.stock(t) == 0 && !Self::has_trained(g, player, pa, s.btype) };
             if nobody {
                 let toolsmith = pa.census.built(b::TOOLSMITH) > 0;
                 if toolsmith && g.players[player as usize - 1].tool_orders[t as usize] == 0 {

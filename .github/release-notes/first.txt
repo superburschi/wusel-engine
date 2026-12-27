@@ -1,0 +1,9 @@
+# The most important lines of the next notes, one below the other (release-notes.sh --first looks at it)
+Your second device gets your account without the launcher
+The Settlers IV: the working area is no longer shown while you place
+The Settlers IV: computer players no longer begin more mines
+New option for The Settlers IV: diggers and builders are chosen all at once
+Messages at the upper edge, such as
+Phones: the buttons of the start page no longer cover
+The Settlers II with the graphics of The Settlers III or IV: the tent
+What you played last goes to your account only if

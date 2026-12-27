@@ -93,7 +93,7 @@ impl EcoAi {
                 return false;
             }
             // (without its tool it would only stand in the way of the others)
-            if Self::hands_left(g, player, pa, t) > 0 {
+            if self.hands_left(g, player, pa, t) > 0 {
                 return true;
             }
             let tool = prod(t).map_or(0, |p| p.tool);
@@ -187,7 +187,7 @@ impl EcoAi {
             at_once,
             Self::work_for(pa, btype, at_once),
             Self::food_for(pa, btype, at_once),
-            Self::hands_left(g, player, pa, btype).max(0) as usize,
+            self.hands_left(g, player, pa, btype).max(0) as usize,
             self.enough_for(g, player, pa, btype),
             super::steer::most_sites(g, pa).saturating_sub(pa.census.sites() + self.unplaced()),
         ];
