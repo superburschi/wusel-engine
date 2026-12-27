@@ -19,7 +19,7 @@ pub(super) fn zip_saves() -> anyhow::Result<String> {
     if !edition::pack_saves(&paths::saves_dir(), &zip)? {
         return Ok(tr!("saves-zip-none"));
     }
-    Ok(tr!("saves-zipped", file = zip.file_name().unwrap_or_default().to_string_lossy()))
+    Ok(tr!("saves-zipped", file = &*zip.file_name().unwrap_or_default().to_string_lossy()))
 }
 
 impl Home {
