@@ -782,6 +782,7 @@
  "Polish is the seventh language: the menus, the settings, the help, the map editor, the map generator and the editor for computer players speak it. Whoever has a Polish system gets it by itself.": "波兰语成为第七种语言：菜单、设置、帮助、地图编辑器、地图生成器和电脑玩家编辑器都已支持。系统为波兰语时会自动启用。",
  "With only one game installed, the first start leads straight to the menu of this game instead of asking \"Which game?\"; what the program does by itself (updates, news, crash reports) is a line on that page, and nothing of it begins before you have gone on from there": "只安装了一个游戏时，首次启动会直接进入该游戏的菜单，不再询问“选择哪个游戏？”；程序自动做的事（更新、新闻、崩溃报告）是该页面上的一行，在你从那里继续之前，这些都不会开始",
  "Settlers IV: the question \"Which landscape?\" is only asked once its four pictures are there, never with empty cards; where they cannot be made, every map keeps its own landscape": "The Settlers IV：只有四张图片都准备好后才会询问“选择哪种地貌？”，不会再出现空白卡片；无法生成图片时，每张地图保留自己的地貌",
+ "Android: the app from Warpzone's launcher says on its start page that it moves: from the next version on there is only one app, the one everybody has": "Android：来自 Warpzone 启动器的应用会在开始页面说明它正在搬家：从下一个版本起只有一个应用，也就是大家都在用的那个",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
