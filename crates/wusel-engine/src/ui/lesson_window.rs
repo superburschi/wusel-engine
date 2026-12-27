@@ -174,6 +174,10 @@ pub struct LessonWindow {
     placed: bool,
     /// The buttons that open the page of the panel the script speaks of.
     pages: Vec<(i32, i32)>,
+    /// The arrow of this task, also when the script has taken it away because a hand has turned to
+    /// another page; and whether that has just happened.
+    arrow: Option<[i32; 2]>,
+    turned: bool,
     /// The arrow in the panel, and the place, in the size and the direction they were drawn in.
     signs: std::collections::HashMap<(Mark, u32), SpriteRef>,
 }
@@ -197,6 +201,14 @@ impl LessonWindow {
             }
             _ => false,
         }
+    }
+
+    /// The script sets its arrow, or takes it away. Its task may still be the same then.
+    fn points(&mut self, at: Option<[i32; 2]>) {
+        if at.is_some() || !self.turned {
+            self.arrow = at;
+        }
+        self.turned = false;
     }
 
     /// The script goes on if somebody asks for it, or not.
@@ -335,6 +347,7 @@ impl Ui {
     /// The script turns to a page of the panel.
     pub(crate) fn lesson_turns(&mut self, dialog: i32, control: i32) {
         let button = (dialog, control);
+        self.lesson.turned = false;
         if dialog == 0 {
             self.lesson.pages = vec![button];
         } else if self.page_behind(button).is_some() {
@@ -343,18 +356,31 @@ impl Ui {
         }
     }
 
-    /// Back to that page if there is an arrow in it: a tap on the new house, for example, has another
-    /// one in its place.
+    /// The script points at something in the panel, or no longer.
+    pub(crate) fn lesson_points(&mut self, at: Option<[i32; 2]>) {
+        self.script.marker = at;
+        self.lesson.points(at);
+    }
+
+    /// A hand turns to a page of the panel: the script takes its arrow away.
+    pub(super) fn hand_turns(&mut self) {
+        self.script.news.push(News::Button(0));
+        self.lesson.turned = true;
+    }
+
+    /// Back to that page if there is an arrow in it, and the arrow as well: a tap on the new house,
+    /// for example, has another page in its place.
     fn lesson_page(&mut self) {
         let page = self.lesson.pages.last().and_then(|b| self.page_behind(*b));
-        if self.script.marker.is_none() || page.is_none_or(|p| self.is_open(p)) {
-            return;
+        let (Some(arrow), Some(page)) = (self.script.marker.or(self.lesson.arrow), page) else { return };
+        if !self.is_open(page) {
+            for (dialog, control) in self.lesson.pages.clone() {
+                let _ = self.press_control(dialog, control);
+            }
+            // (as when the script does it: the arrow stays)
+            self.script.news.retain(|n| *n != News::Button(0));
         }
-        for (dialog, control) in self.lesson.pages.clone() {
-            let _ = self.press_control(dialog, control);
-        }
-        // (as when the script does it: the arrow stays)
-        self.script.news.retain(|n| *n != News::Button(0));
+        self.lesson_points(Some(arrow));
     }
 
     /// The pointer moves: whoever has hold of the window pulls it along.
@@ -380,7 +406,13 @@ impl Ui {
             return;
         }
         let now = Step { names: self.script.tutorial_names.clone(), texts: self.script.tutorial.clone() };
-        if self.lesson.hear(now) {
+        let steps = self.lesson.said.len();
+        let done = self.lesson.hear(now);
+        if self.lesson.said.len() > steps && self.script.marker.is_none() {
+            // (the one of the step before)
+            self.lesson.arrow = None;
+        }
+        if done {
             self.script.sounds.push(DONE);
         }
         self.lesson.placed |= self.script.world_cursor.is_some();
@@ -437,7 +469,7 @@ impl Ui {
             } else if step.waits() {
                 let waits = self.lesson.waits();
                 buttons.push(if waits { (Press::Wait, tr!("lesson-wait"), false) } else { (Press::Next, go_on.clone(), true) });
-            } else if self.script.marker.is_some() || self.script.world_cursor.is_some() {
+            } else if self.script.marker.or(self.lesson.arrow).is_some() || self.script.world_cursor.is_some() {
                 buttons.push((Press::Show, tr!("lesson-show"), true));
             } else if self.lesson.placed {
                 buttons.push((Press::Wait, tr!("lesson-wait"), false));
@@ -654,6 +686,20 @@ mod tests {
         assert!(w.said.last().unwrap().is_end() && w.said.last().unwrap().task().is_none());
         w.begin(Some((2, 12)));
         assert!(w.said.is_empty() && w.done.is_none());
+    }
+
+    #[test]
+    fn the_arrow_is_known_after_a_hand_has_turned_the_page() {
+        let mut w = LessonWindow::default();
+        w.points(Some([89, 479]));
+        for _ in 0..2 {
+            // what the script does whenever a hand turns to another page
+            w.turned = true;
+            w.points(None);
+            assert_eq!(w.arrow, Some([89, 479]));
+        }
+        w.points(None);
+        assert_eq!(w.arrow, None, "the task is done");
     }
 
     #[test]
