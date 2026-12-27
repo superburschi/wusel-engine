@@ -233,7 +233,7 @@ handhelds, and environment variables that name a folder.
 
 - Mouse and keyboard, **touch**, and **game controllers**, also on the Steam Deck.
 - **The same keys in every game**, or those of each original, and all of them can be changed.
-- English, German, French, Spanish, Russian and Chinese.
+- English, German, French, Spanish, Polish, Russian and Chinese.
 - **Automatic updates** with a short summary of what is new.
 
 ## Also in the works (Experimental)
@@ -254,6 +254,12 @@ You can play all of this today, but expect rough edges:
 <td width="50%" align="center" valign="top">
 <a href="https://raw.githubusercontent.com/wusel-engine/media/main/screenshots/settlers-2-town-with-pictures-of-iv.jpg"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/screenshots/settlers-2-town-with-pictures-of-iv.jpg" width="400" alt="The same town of Settlers II, drawn with the pictures of Settlers IV"></a><br>
 <b>The same town</b> with the graphics of IV
+</td>
+</tr>
+<tr>
+<td colspan="2" align="center" valign="top">
+<a href="https://raw.githubusercontent.com/wusel-engine/media/main/screenshots/settlers-3-beside-4.jpg"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/screenshots/settlers-3-beside-4.jpg" width="600" alt="A tribe of Settlers III and a tribe of Settlers IV on one map"></a><br>
+<b>One match, two games</b>: a tribe of III beside one of IV
 </td>
 </tr>
 </table>

@@ -3037,7 +3037,7 @@ fn run_all() -> Result<()> {
     home::window::use_folders();
     home::minds::install();
     let pages = std::env::var_os("WUSEL_PAGES").is_some_and(|s| !s.is_empty());
-    if pages || args.shot.is_some() || args.headless.is_some() {
+    if pages || args.shot.is_some() || args.headless.is_some() || args.play.is_some() {
         return without_window(args);
     }
     // a downloaded update is installed now (this process then ends)
