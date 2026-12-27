@@ -75,6 +75,11 @@ impl Typed {
     }
 }
 
+/// Whether the cheats have this key while they are on, so that nothing else hears of it.
+pub fn takes(key: Key, held: Mods) -> bool {
+    Typed::default().press(key, None, held, true).is_some()
+}
+
 impl crate::Table {
     /// How it is with every player, in the state's order.
     pub fn set_cheats(&mut self, gpu: &wusel_gpu::Gpu, state: &wusel_s2::State, all: Vec<Cheats>) -> anyhow::Result<()> {

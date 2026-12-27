@@ -229,9 +229,10 @@ pub const TABLE: &[Function] = &[
     f("match.s3_keep_group", "Ctrl+'g'", "PadRightTrigger+PadDown", ""),
     f("match.s3_louder", "Ctrl+NumpadAdd, Ctrl+'+'", "", ""),
     f("match.s3_quieter", "Ctrl+NumpadSubtract, Ctrl+'-'", "", ""),
-    f("match.s3_panel_small", "Ctrl+F1", "", ""),
-    f("match.s3_panel_medium", "Ctrl+F2", "", ""),
-    f("match.s3_panel_large", "Ctrl+F3", "", ""),
+    // (not with Ctrl: F3 is the debug view's then, which has it before any match)
+    f("match.s3_panel_small", "Shift+F5", "", ""),
+    f("match.s3_panel_medium", "Shift+F6", "", ""),
+    f("match.s3_panel_large", "Shift+F7", "", ""),
     f("match.s3_soldiers", "KeyD", "", "").alone("KeyC"),
     f("match.s3_tools", "KeyF", "", ""),
     f("match.s4_all_alike", "Alt+MouseLeft", "PadRightTrigger+PadNorth", ""),
