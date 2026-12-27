@@ -519,7 +519,9 @@ impl Menu {
         // the way to the makers, on every side of the page
         // (a controller has a button for it, which is shown beside it)
         let key = if self.world.can.phone || self.with_pad { String::new() } else { self.t("help-report-key") };
-        let report = Item { note: key.into(), ..self.main("report", "help-report", Some(Sign::Flag)) };
+        let main = self.main("report", "help-report", Some(Sign::Flag));
+        // (one key is enough: where F2 is said, the menu's own for it is not shown beside it)
+        let report = Item { key: main.key.filter(|_| key.is_empty()), note: key.into(), ..main };
         p = p.with("report", Body::Items(Items::new("help-report", vec![report])));
         if !act.is_empty() {
             p = p.with("act", Body::Items(Items::new("help-act", act)));
