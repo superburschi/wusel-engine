@@ -83,9 +83,14 @@ pub fn current() -> String {
     CURRENT.lock().unwrap().get_or_insert_with(decide).clone()
 }
 
-/// How many times the account changed in this run.
+/// How many times the account or its switches changed in this run.
 pub fn generation() -> u32 {
     *GENERATION.lock().unwrap()
+}
+
+/// The same account, but its switches are other ones: the sync starts anew.
+pub fn begin_anew() {
+    *GENERATION.lock().unwrap() += 1;
 }
 
 /// Make `id` the machine's current player (the launcher and the next game
@@ -142,7 +147,8 @@ pub fn on_this_machine() -> Option<wusel_engine::platform::Accounts> {
     let (all, now) = (HomeAccounts::open().accounts(), current());
     let names = all.iter().map(|a| if a.name.is_empty() { display_name(&a.id) } else { a.name.clone() }).collect();
     let at = all.iter().position(|a| a.id == now)?;
-    Some(wusel_engine::platform::Accounts { names, at, sync: crate::cloud::is_on() })
+    use wusel_engine::platform::{Accounts, Keeps};
+    Some(Accounts { names, at, keeps: crate::cloud::state().map(|(on, full)| Keeps { on, full }) })
 }
 
 /// Another account plays from now on. A code asks the server.
@@ -532,7 +538,7 @@ pub fn display_name(id: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const HOMES: &str = "WUSEL_TEST_HOMES";
@@ -540,13 +546,17 @@ mod tests {
     /// Settings and homes belong to the whole process, and other tests read them, too: such a test
     /// runs in a process of its own. There it gets its folder, here nothing (it is through then).
     fn alone(name: &str, env: &[(&str, &str)]) -> Option<PathBuf> {
+        alone_in("accounts", name, env)
+    }
+
+    pub(crate) fn alone_in(module: &str, name: &str, env: &[(&str, &str)]) -> Option<PathBuf> {
         if let Some(tmp) = std::env::var_os(HOMES) {
             return Some(tmp.into());
         }
         let tmp = std::env::temp_dir().join(format!("wusel-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let run = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([&format!("accounts::tests::{name}"), "--exact", "--nocapture"])
+            .args([&format!("{module}::tests::{name}"), "--exact", "--nocapture"])
             .env(HOMES, &tmp)
             .env("WARPZONE_HOME", tmp.join("wz"))
             .env("WUSEL_HOME", tmp.join("s4"))

@@ -275,11 +275,34 @@ impl Goods {
                     to.file(&file, &format!("{}/{name}", home::PORTABLE))?;
                 }
             }
-            to.zip.finish()?.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+            to.done()?;
             wusel_files::rename(&new, zip)
         };
         work().inspect_err(|_| _ = std::fs::remove_file(&new))
     }
+}
+
+/// Only the savegames, those of matches with others too, into one ZIP file. `false`: there are none,
+/// and no file.
+pub fn pack_saves(saves: &Path, zip: &Path) -> Result<bool> {
+    let all: Vec<PathBuf> = updater::walk(saves).into_iter().filter(|f| !wusel_files::unfinished(f)).collect();
+    if all.is_empty() {
+        return Ok(false);
+    }
+    if let Some(folder) = zip.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let (new, watch) = (zip.with_extension("zip.part"), Watch::default());
+    let work = || {
+        let mut to = Pack { zip: zip::ZipWriter::new(BufWriter::new(File::create(&new)?)), names: HashSet::new(), watch: &watch };
+        for file in &all {
+            to.file(file, &format!("saves/{}", slashes(file.strip_prefix(saves).unwrap_or(file))))?;
+        }
+        to.done()?;
+        wusel_files::rename(&new, zip)
+    };
+    work().inspect_err(|_| _ = std::fs::remove_file(&new))?;
+    Ok(true)
 }
 
 /// Where it goes on this computer.
@@ -289,7 +312,11 @@ pub fn settled_folder() -> PathBuf {
 
 /// A free name for the ZIP file in this folder.
 pub fn zip_in(folder: &Path) -> PathBuf {
-    let name = |n: u32| folder.join(if n == 1 { format!("{}.zip", wusel_setup::FOLDER) } else { format!("{} {n}.zip", wusel_setup::FOLDER) });
+    free_zip(folder, wusel_setup::FOLDER)
+}
+
+pub fn free_zip(folder: &Path, name: &str) -> PathBuf {
+    let name = |n: u32| folder.join(if n == 1 { format!("{name}.zip") } else { format!("{name} {n}.zip") });
     (1..).map(name).find(|p| !p.exists()).unwrap_or_else(|| name(1))
 }
 
@@ -361,6 +388,10 @@ struct Pack<'a> {
 }
 
 impl Pack<'_> {
+    fn done(self) -> Result<()> {
+        self.zip.finish()?.into_inner().map_err(|e| e.into_error())?.sync_all()
+    }
+
     fn is_new(&mut self, name: &str) -> bool {
         self.names.insert(name.to_lowercase())
     }
@@ -541,5 +572,25 @@ mod tests {
         for (name, tag) in [("saves", Some(SAVES)), ("library", Some(FETCHED)), ("controls.txt", Some(SETTINGS)), ("something new", Some(SETTINGS)), ("player-id", None), ("cache", None), ("log.txt", None), ("settings.cfg", None)] {
             assert_eq!(group(name), tag, "{name}");
         }
+    }
+
+    /// A backup that lacks a savegame, or takes the place of an earlier one, is none.
+    #[test]
+    fn all_savegames_in_one_file() {
+        let top = folder("saves");
+        let (saves, down) = (top.join("saves"), top.join("Downloads"));
+        assert!(!pack_saves(&saves, &down.join("a.zip")).unwrap() && !down.exists(), "there are none: no file");
+        write(&saves, &["Herbst.s4save", "Größe 2.wsave", "online/room.wsave"]);
+        let first = free_zip(&down, "saves");
+        assert!(pack_saves(&saves, &first).unwrap());
+        assert_eq!((there(&down), free_zip(&down, "saves")), (vec!["saves.zip".to_string()], down.join("saves 2.zip")));
+        let mut zip = zip::ZipArchive::new(File::open(&first).unwrap()).unwrap();
+        let mut names: Vec<String> = zip.file_names().map(Into::into).collect();
+        names.sort();
+        assert_eq!(names, ["Wusel Engine/saves/Größe 2.wsave", "Wusel Engine/saves/Herbst.s4save", "Wusel Engine/saves/online/room.wsave"]);
+        let mut text = String::new();
+        zip.by_name("Wusel Engine/saves/Herbst.s4save").unwrap().read_to_string(&mut text).unwrap();
+        assert_eq!(text, "Herbst.s4save");
+        std::fs::remove_dir_all(&top).unwrap();
     }
 }

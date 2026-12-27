@@ -6,9 +6,21 @@
 use super::{Home, gather};
 use crate::menu::{Question, QuestionKey};
 use crate::platform::{RemoteSave, ToAccount};
-use crate::{savegame, settings};
-use std::sync::mpsc::{TryRecvError, channel};
+use crate::{edition, paths, savegame, settings};
+use anyhow::Context;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use wusel_menu::world::Net;
+
+/// A copy of all savegames for the player's downloads. What to say about it.
+pub(super) fn zip_saves() -> anyhow::Result<String> {
+    let folder = super::sources::downloads().with_context(|| tr!("saves-no-downloads"))?;
+    let day = crate::dates::day_at(crate::replay::unix_now());
+    let zip = edition::free_zip(&folder, &format!("{} savegames {day}", wusel_setup::FOLDER));
+    if !edition::pack_saves(&paths::saves_dir(), &zip)? {
+        return Ok(tr!("saves-zip-none"));
+    }
+    Ok(tr!("saves-zipped", file = &*zip.file_name().unwrap_or_default().to_string_lossy()))
+}
 
 impl Home {
     pub(crate) fn failure(&self) -> Option<String> {
@@ -106,6 +118,38 @@ impl Home {
         self.remote_saves.clear();
         // (this reads the games with their numbers and the savegames, too)
         self.speak();
+    }
+
+    /// Something of the account page that takes a while; one at a time. `long`: with a page meanwhile.
+    pub(super) fn chore(&mut self, long: bool, work: impl FnOnce() -> anyhow::Result<String> + Send + 'static) {
+        if self.chore.is_some() {
+            return;
+        }
+        if long {
+            self.loading(tr!("menu-loading"), None, false);
+        }
+        let (tx, rx) = channel();
+        let work = move || _ = tx.send(work().map_err(|e| format!("{e:#}")));
+        match std::thread::Builder::new().name("account".into()).spawn(work) {
+            Ok(_) => self.chore = Some(rx),
+            Err(e) => self.error(&e.to_string()),
+        }
+    }
+
+    pub(super) fn look_chore(&mut self) {
+        let done = match self.chore.as_ref().map(Receiver::try_recv) {
+            None | Some(Err(TryRecvError::Empty)) => return,
+            Some(Ok(done)) => done,
+            Some(Err(TryRecvError::Disconnected)) => Ok(String::new()),
+        };
+        self.chore = None;
+        self.loaded();
+        self.menu.world.online.account = gather::account();
+        self.menu.refresh(&mut self.ui);
+        match done {
+            Ok(text) => self.notify(&text),
+            Err(why) => self.error(&why),
+        }
     }
 
     // ---- savegames ----

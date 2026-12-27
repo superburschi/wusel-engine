@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use wusel_engine::input::{Hints, PadButton, PadFamily, PadNav};
 use wusel_engine::neighbours::{Build, Neighbour};
-use wusel_engine::menu::{Choice, MenuAction, Question, QuestionKey};
+use wusel_engine::menu::MenuAction;
 use wusel_engine::platform::{Action, CrashReport, Defaults, OneNow, Platform, Second, Start, Win};
 use wusel_engine::report::{Letter, Receipt, Refused};
 use wusel_engine::scene::Scene;
@@ -154,68 +154,6 @@ pub fn kit_button(b: PadButton) -> warpzone_kit::input::PadButton {
     }
 }
 
-fn engine_button(b: warpzone_kit::input::PadButton) -> Option<PadButton> {
-    use warpzone_kit::input::PadButton as K;
-    Some(match b {
-        K::South => PadButton::South,
-        K::East => PadButton::East,
-        K::West => PadButton::West,
-        K::North => PadButton::North,
-        K::LeftBumper => PadButton::LeftBumper,
-        K::RightBumper => PadButton::RightBumper,
-        K::LeftTrigger => PadButton::LeftTrigger,
-        K::RightTrigger => PadButton::RightTrigger,
-        K::View => PadButton::View,
-        K::Menu => PadButton::Menu,
-        K::Guide => PadButton::Guide,
-        K::Touchpad => return None,
-    })
-}
-
-fn answer_code(a: warpzone_kit::sync::Answer) -> u8 {
-    use warpzone_kit::sync::Answer;
-    match a {
-        Answer::Yes => 0,
-        Answer::No => 1,
-        Answer::Always => 2,
-    }
-}
-
-fn answer_of(code: u8) -> warpzone_kit::sync::Answer {
-    use warpzone_kit::sync::Answer;
-    match code {
-        0 => Answer::Yes,
-        2 => Answer::Always,
-        _ => Answer::No,
-    }
-}
-
-/// A sync question as the engine's menu shows it: Enter = yes, Esc = no.
-fn question(p: &warpzone_kit::sync::Prompt) -> Question {
-    use warpzone_kit::input::Key;
-    use warpzone_kit::sync::Answer;
-    Question {
-        id: "sync",
-        title: p.title.clone(),
-        text: p.text.clone(),
-        choices: p
-            .options
-            .iter()
-            .map(|o| Choice {
-                answer: answer_code(o.answer),
-                label: o.label.clone(),
-                key: match (&o.key, o.answer) {
-                    (_, Answer::Yes) => QuestionKey::Enter,
-                    (_, Answer::No) => QuestionKey::Esc,
-                    (Key::Char(c), _) => QuestionKey::Char(c.to_ascii_uppercase()),
-                    _ => QuestionKey::None,
-                },
-                button: engine_button(o.button),
-            })
-            .collect(),
-    }
-}
-
 /// Seat 1 picked another account (account row): the new account's sync is
 /// fetched and its cloud savegames listed. The old account's data stays in
 /// its own save directory; its sync publishes it the next time it plays
@@ -250,39 +188,19 @@ fn follow_account(r: &mut Running) {
 /// What begins with the contact.
 fn connect(online: bool) -> Option<cloud::Cloud> {
     if !online {
-        cloud::off();
         return None;
     }
     achievements::catch_up();
     cloud::Cloud::start()
 }
 
-/// The sync flow: its question on the menu, the answer back, the exit.
+/// The sync with the account, and the exit once it is done.
 fn poll_cloud(r: &mut Running, el: &ActiveEventLoop) {
+    let exiting = r.exiting;
     let Some(c) = state!(r).cloud.as_mut() else { return };
     c.poll();
-    if let Some(mut f) = wusel_engine::front::Front::of(&mut r.home) {
-        if let Some(a) = f.take_answer("sync") {
-            c.answer(answer_of(a));
-            c.poll();
-        }
-        // the sync's own question only: others (the engine's) stay
-        match c.prompt().map(question) {
-            Some(q) if f.question() != Some(&q) => {
-                f.ask(Some(q));
-                r.window.request_redraw();
-            }
-            None if f.question().is_some_and(|q| q.id == "sync") => {
-                f.ask(None);
-                r.window.request_redraw();
-            }
-            _ => {}
-        }
-    }
-    if let Some(t) = r.exiting {
-        if c.done() || t.elapsed() > std::time::Duration::from_secs(20) {
-            el.exit();
-        }
+    if exiting.is_some_and(|t| c.done() || t.elapsed() > std::time::Duration::from_secs(20)) {
+        el.exit();
     }
 }
 
@@ -682,6 +600,14 @@ impl Platform for Warpzone {
         accounts::sign_in(to)
     }
 
+    fn keep_saves(&self, on: bool) -> anyhow::Result<()> {
+        cloud::keep(on)
+    }
+
+    fn forget_saves(&self) -> anyhow::Result<()> {
+        cloud::forget()
+    }
+
     fn main_button(&self) -> Option<(String, String)> {
         (contact::by_launcher() && warp::ready()).then(|| (tr!("menu-warp"), tr!("menu-warp-tip")))
     }
@@ -778,10 +704,9 @@ impl Platform for Warpzone {
             let st = state!(r);
             if now - st.cloud_list_at > std::time::Duration::from_secs(2) {
                 st.cloud_list_at = now;
-                let saves = st.cloud.as_ref().map(|c| c.cloud_saves());
+                let saves = st.cloud.as_ref().map(|c| c.saves_elsewhere());
                 if let (Some(saves), Some(mut f)) = (saves, r.front()) {
-                    let remote = |s: warpzone_kit::sync::SaveInfo| wusel_engine::platform::RemoteSave { name: s.name, title: s.title, updated_at: s.updated_at };
-                    f.set_remote_saves(saves.into_iter().map(remote).collect());
+                    f.set_remote_saves(saves);
                 }
             }
         }
@@ -831,9 +756,9 @@ impl Platform for Warpzone {
     }
 
     fn exit(&self, r: &mut Running, el: &ActiveEventLoop) -> bool {
-        // a running game is kept for warp mode, then progress is uploaded
-        // (asking first, unless the player chose "always"); the window
-        // closes when that is done (or after 20 s, or on a second close)
+        // a running game is kept for warp mode, then what is new goes to the
+        // account if the player wants that (cloud.rs); the window closes
+        // when that is done (or after 20 s, or on a second close)
         if r.ext.is_none() || state!(r).cloud.is_none() {
             if let Some(sc) = r.scene.as_ref() {
                 online_warp::keep_scene(sc);
@@ -869,11 +794,10 @@ impl Platform for Warpzone {
     }
 
     fn menu_opened(&self, r: &mut Running) {
-        // the savegames of this game: upload them to the account?
         if r.ext.is_some()
             && let Some(c) = state!(r).cloud.as_mut()
         {
-            c.offer_session_saves();
+            c.send_new();
         }
     }
 

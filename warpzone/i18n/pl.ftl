@@ -3,6 +3,7 @@ menu-warp = Warp
 menu-warp-tip = Warp: graj dalej od ostatniego miejsca
 menu-downloading-save = Pobieranie zapisu gry…
 menu-sync-off = Synchronizacja z Warpzone wyłączona
+saves-not-deleted = Nie udało się usunąć z konta: { $error }.
 online-about = Rozgrywki przez internet działają przez Warpzone (warpzone.gg), bezpłatnie: trafiają tam twoja nazwa, twoje osiągnięcia oraz rozgrywki, które otwierasz lub do których dołączasz, a postępy i zapisy gry tylko za twoją zgodą. Wszystko to możesz wyłączyć w opcjach.
 online-name-wrong = Nazwa ma tam od 3 do 16 znaków: litery (A–Z), cyfry, _ lub -, i zaczyna się literą lub cyfrą. Spróbuj innej.
 online-name-taken = Nazwy „{ $name }” nie można tam użyć: ma ją już ktoś inny albo jest niedozwolona. Wybierz inną.

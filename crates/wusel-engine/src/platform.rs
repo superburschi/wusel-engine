@@ -199,6 +199,16 @@ pub trait Platform: Send + Sync {
     fn use_account(&self, _to: ToAccount) -> anyhow::Result<()> {
         Ok(())
     }
+    /// The switch of the account page: savegames and progress are in the account as well from now on,
+    /// or not any more. Nobody is asked about it anywhere else. On a thread of its own.
+    fn keep_saves(&self, _on: bool) -> anyhow::Result<()> {
+        Ok(())
+    }
+    /// Delete what the account has of them, and switch it off; the player's own files stay. On a
+    /// thread of its own.
+    fn forget_saves(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
     /// The local player's name (seat lists, network games).
     fn player_name(&self) -> String {
         crate::settings::player_name()
@@ -306,8 +316,16 @@ pub struct Accounts {
     pub names: Vec<String>,
     /// The one that is signed in.
     pub at: usize,
-    /// Savegames and progress are the same on all machines.
-    pub sync: bool,
+    /// Whether savegames and progress are in the account as well; `None`: it cannot have them.
+    pub keeps: Option<Keeps>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Keeps {
+    /// The switch (`Platform::keep_saves`).
+    pub on: bool,
+    /// The account did not take everything: no room, or a savegame is too large.
+    pub full: bool,
 }
 
 pub enum ToAccount {

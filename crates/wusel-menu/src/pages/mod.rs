@@ -2,6 +2,7 @@
 
 //! What is chosen on each page, and the pieces several pages use.
 
+mod account;
 mod book;
 mod campaigns;
 pub(crate) mod chains;

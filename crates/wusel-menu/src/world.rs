@@ -1394,8 +1394,15 @@ pub enum Presence {
 pub struct Account {
     pub names: Vec<String>,
     pub at: usize,
-    /// Saves and progress are the same on all machines.
-    pub sync: bool,
+    /// Whether saves and progress are in the account as well; `None`: it cannot have them.
+    pub keeps: Option<Keeps>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Keeps {
+    pub on: bool,
+    /// It did not take everything.
+    pub full: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

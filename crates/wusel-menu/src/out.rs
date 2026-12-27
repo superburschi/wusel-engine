@@ -92,6 +92,14 @@ pub enum Out {
     /// A new account with this name, or the code of one on another machine.
     NewAccount(String),
     LinkAccount(String),
+    /// Bring `Online::account` up to date: its page opens.
+    LookAccount,
+    /// Savegames and progress are in the account as well from now on, or not any more (`Keeps`).
+    KeepSaves(bool),
+    /// Delete what the account has of them, and switch it off.
+    ForgetSaves,
+    /// All savegames as a ZIP file into the player's downloads.
+    ZipSaves,
     /// They want to play over the internet, under this name (empty: the one the service knows): open
     /// it, and say in `World::online` how it is then.
     GoOnline(String),

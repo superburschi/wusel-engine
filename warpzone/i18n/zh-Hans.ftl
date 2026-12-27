@@ -3,6 +3,7 @@ menu-warp = Warp
 menu-warp-tip = Warp：从上次中断的地方继续
 menu-downloading-save = 正在下载存档…
 menu-sync-off = Warpzone 同步已关闭
+saves-not-deleted = 删除账号中的存档失败：{ $error }。
 online-about = 互联网对局通过 Warpzone（warpzone.gg）进行，免费：你的名字、成就以及你开启或加入的对局会发送到那里，进度和存档只有在你同意后才会发送。你可以在选项中全部关闭。
 online-name-wrong = 那里的名字由 3 至 16 个字母（A–Z）、数字、_ 或 - 组成，并以字母或数字开头。请换一个试试。
 online-name-taken = 那里不能使用“{ $name }”：这个名字已有人使用，或者不被允许。请另选一个。
