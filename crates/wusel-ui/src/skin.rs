@@ -375,9 +375,17 @@ pub fn heading(page: &Page, right: Vec<Node>) -> Node {
     let left = row(kids).gap(20.0).wide();
     let line = if right.is_empty() { left } else { turning(vec![left, turning(right).gap(20.0)]).gap(24.0) };
     match below {
-        Some(n) => column(vec![line, n]).gap(4.0).wide(),
+        Some(n) => column(vec![line, n]).gap(SENTENCE).wide(),
         None => line,
     }
+}
+
+/// So far below the name of a page stands a sentence about it.
+const SENTENCE: f32 = 4.0;
+
+/// Whether this is a [`heading`] with a sentence below its line.
+pub fn says_below(n: &Node) -> bool {
+    matches!(n.kind, Kind::Column) && n.kids.len() == 2 && n.gap == Some(SENTENCE)
 }
 
 /// The button pictures at the foot of a page.
