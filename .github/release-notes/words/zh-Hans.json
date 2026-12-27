@@ -745,6 +745,7 @@
  "Settlers IV: settlers on strike raise their sign once and stand still with it, as in the original. They walked on the spot all the time.": "《工人物语4》：罢工的居民举起牌子后会站着不动，与原版一致。以前他们会一直原地踏步。",
  "Settlers IV: birds, butterflies and seagulls fly above everything on the land, as in the original. People, trees and stones stood in front of them, so they seemed to fly much too low.": "《工人物语4》：鸟、蝴蝶和海鸥会从地图上的一切物体上方飞过，与原版一致。以前居民、树木和石头会挡住它们，看起来飞得太低。",
  "The Settlers IV: the ground below rocks, trees and houses goes to whoever has all the open land around it, as in the original; the rings of border stones around every rock are gone": "《工人物语4》：岩石、树木和房屋下的土地归拥有其四周全部空地的玩家所有，与原版一致；岩石周围不再出现一圈圈界石",
+ "The Settlers IV: the sign for a full garrison in the window of a tower or castle fetches your strongest soldiers near by, level first, then health, and sends weaker ones out for them, one after the other, so that the tower is never empty (option “Strongest soldiers into towers”)": "《工人物语4》：塔楼或城堡窗口中的满员驻守按钮会召来附近最强的士兵（先看等级，再看生命值），并逐个换出较弱的士兵，塔楼不会空着（选项“最强的士兵进驻塔楼”）",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
