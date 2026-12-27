@@ -1800,10 +1800,8 @@ fn a_page_about_one_thing() {
     assert_eq!(entries(&d), ["opt:zoom", "opt:repeat"]);
 }
 
-/// Nothing is gone because it does not stand on the first page: every option of the program is in one
-/// of the tabs, and the search finds it by its name.
-#[test]
-fn every_option_can_be_reached() {
+/// The program with all its options, each of them a switch, and all games.
+fn with_the_table() -> World {
     use wusel_options::{GROUPS, Game, OPTIONS, TOGETHER};
     let game = |g: &Game| match g {
         Game::S1 => GameId::S1,
@@ -1838,6 +1836,15 @@ fn every_option_can_be_reached() {
     w.games = ["s1", "s2", "s3", "s4", "wl"].map(|t| GameFiles { tag: t.into(), folder: Some("/games".into()), ..GameFiles::default() }).to_vec();
     // (what is still being tried out is there for whoever wants it)
     w.options.iter_mut().filter(|o| o.key == "experimental").for_each(|o| o.value = 1);
+    w
+}
+
+/// Nothing is gone because it does not stand on the first page: every option of the program is in one
+/// of the tabs, and the search finds it by its name.
+#[test]
+fn every_option_can_be_reached() {
+    use wusel_options::{GROUPS, OPTIONS};
+    let w = with_the_table();
     let mut d = desk(w);
     d.show("options");
     let keys = |d: &Desk| entries(d).iter().filter_map(|n| n.strip_prefix("opt:").map(String::from)).collect::<Vec<_>>();
@@ -1874,6 +1881,47 @@ fn every_option_can_be_reached() {
         let lost: Vec<String> = OPTIONS.iter().zip(&names).filter_map(lost).collect();
         assert!(lost.is_empty(), "{language}: the search does not find {lost:?}");
     }
+}
+
+/// Whose pictures one sees is chosen on the page of each game, for that game: in no other place, and no
+/// other game changes with it. Where no game stands above it, its sign says which one is meant.
+#[test]
+fn pictures_of_one_game() {
+    let mut w = with_the_table();
+    let whose = OptKind::Choice(["Original", "IV", "III", "II"].map(|n| Named::is(n, n)).to_vec());
+    w.options.iter_mut().filter(|o| wusel_options::APART.iter().any(|a| a.0 == wusel_options::shared(&o.key))).for_each(|o| o.kind = whose.clone());
+    let mut d = desk(w);
+    d.show("options");
+    let line = |d: &Desk| {
+        let page = d.menu.shown();
+        let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
+        let of = |e: &wusel_ui::page::Entry| match &e.value {
+            Value::Choice { names, at } => names[*at].to_string(),
+            _ => panic!("no choice"),
+        };
+        all.iter().filter(|e| d.menu.name_of(e.id).starts_with("all:look")).map(|e| (d.menu.name_of(e.id).to_string(), of(e))).collect::<Vec<_>>()
+    };
+    let at = |d: &mut Desk, group: &str| {
+        let n = wusel_options::GROUPS.iter().position(|g| g.name == group).unwrap();
+        d.say("category", What::Choose(n));
+        line(d)
+    };
+    let one = |name: &str, value: &str| vec![(format!("all:{name}"), value.to_string())];
+    assert_eq!(at(&mut d, "s2"), one("look", "Original"));
+    d.say("all:look", What::Choose(2));
+    assert_eq!(at(&mut d, "s2"), one("look", "III"));
+    for (group, name) in [("s1", "look_s1"), ("s3", "look_s3"), ("widelands", "look_widelands")] {
+        assert_eq!(at(&mut d, group), one(name, "Original"), "{group}");
+    }
+    assert!(["general", "s4", "match"].iter().all(|g| at(&mut d, g).is_empty()));
+    at(&mut d, "s1");
+    d.say("all:look_s1", What::Choose(1));
+    assert_eq!((at(&mut d, "s1"), at(&mut d, "s2")), (one("look_s1", "IV"), one("look", "III")));
+    // what was changed, in words
+    d.show("preset");
+    let page = d.menu.shown();
+    let Some(Body::Story { text, .. }) = page.part("story") else { panic!("no story") };
+    assert!(text.contains("(I)") && text.contains("(II)") && !text.contains("(III)"), "{text}");
 }
 
 /// The start page keeps a place free for somebody else at this screen only if the option says so; who

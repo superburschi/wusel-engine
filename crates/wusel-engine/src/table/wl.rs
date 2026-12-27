@@ -544,7 +544,7 @@ fn options() -> wl::Options {
         client_saves: crate::home::saving::has_page(),
         client_asks: crate::home::saving::asks(),
         keys: crate::options::keys(),
-        styles: super::s2::styles(),
+        styles: super::s2::styles(GameId::Wl),
         guises: guises(),
         look_switch: if may_switch_pictures() { tr!("ui-other-pictures") } else { String::new() },
         smooth: on("smooth_pixels"),

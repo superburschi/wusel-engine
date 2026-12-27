@@ -330,7 +330,7 @@ impl Menu {
         let word = words.iter().find(|w| !f.who.contains(**w))?;
         let changed = self.world.options.iter().filter(|o| p.values.contains_key(&o.key));
         let o = changed.into_iter().find(|o| fold(&self.option_name(o)).contains(word))?;
-        Some(format!("{}: {}", self.option_name(o), self.value_name(o, p.value(o))))
+        Some(format!("{}: {}", self.option_name_in(o, &o.games), self.value_name(o, p.value(o))))
     }
 
     /// The rows of a list. `picked`: those with these ids have a sign instead of the one in use.

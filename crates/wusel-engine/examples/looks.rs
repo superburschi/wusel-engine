@@ -12,7 +12,7 @@
 //! for one of Settlers I.
 //! Computer players sit on the first places, one for each of the peoples (a number; without them one for
 //! each place). The options are those that begin with `look_`, their values `original`, `s4`, `s3`,
-//! `s2` or for a people `fits`, `s4-romans` …; `all=s3` is short for everything from one game, and
+//! `s2` (`look_buildings` … for whichever game it is) or for a people `fits`, `s4-romans` …; `all=s3` is short for everything from one game, and
 //! without any option a picture shows the originals. Options stay in the folder `WUSEL_HOME`.
 //! `+3`: three notches of the mouse wheel nearer.
 
@@ -69,7 +69,7 @@ fn value(option: &Opt, word: &str) -> Result<i32> {
 }
 
 fn wear(text: &str) -> Result<()> {
-    for option in wusel_options::list(&[options::Game::S1, options::Game::S2, options::Game::Widelands], None) {
+    for option in wusel_options::list(&[options::Game::S1, options::Game::S2, options::Game::S3, options::Game::Widelands], None) {
         if option.key.starts_with("look_") && option.key != "look_switch" {
             options::set(option.key, 0)?;
         }
@@ -79,7 +79,11 @@ fn wear(text: &str) -> Result<()> {
         let keys = if key == "all" { GROUPS.to_vec() } else { vec![key] };
         for key in keys {
             let option = options::find(key).with_context(|| format!("no option {key}"))?;
-            options::set(key, value(option, word)?)?;
+            let value = value(option, word)?;
+            options::set(key, value)?;
+            for (_, own) in wusel_options::APART.iter().filter(|a| a.0 == key).flat_map(|a| a.1) {
+                options::set(own, value)?;
+            }
         }
     }
     Ok(())

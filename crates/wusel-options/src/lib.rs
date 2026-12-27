@@ -56,7 +56,7 @@ pub use preset::{BUILTIN, DEFAULT, Difference, Preset, ORIGINALS, RECOMMENDED, V
 pub use mark::{Mark, clean_group, in_order, short_list};
 pub use store::Store;
 use table::ROWS;
-pub use table::{BECAME, BESIDE, EXPERIMENTAL, GENERAL, GROUPS, Group, MATCH, OPTIONS, TOGETHER, TOPICS};
+pub use table::{APART, BECAME, BESIDE, EXPERIMENTAL, GENERAL, GROUPS, Group, MATCH, OPTIONS, TOGETHER, TOPICS, of_game, shared};
 pub use text::Report;
 pub use wusel_stats::{Changes, Stat, Unit};
 
@@ -178,7 +178,8 @@ pub enum Kind {
 
 pub struct Opt {
     /// Its name in files, texts and reports, for ever. `opt-<key>` and
-    /// `opt-<key>-desc` are the text keys of its name and description.
+    /// `opt-<key>-desc` are the text keys of its name and description, those of
+    /// [`table::APART`] by the key they share.
     pub key: &'static str,
     /// Former keys.
     pub old: &'static [&'static str],
@@ -198,7 +199,7 @@ pub struct Opt {
 
 impl Opt {
     pub fn name_key(&self) -> String {
-        format!("opt-{}", self.key.replace('_', "-"))
+        format!("opt-{}", shared(self.key).replace('_', "-"))
     }
 
     pub fn desc_key(&self) -> String {

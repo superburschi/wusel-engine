@@ -5,6 +5,7 @@
 
 use super::{
     List,
+    options::twins,
     shelf::{Shown, Which, now},
 };
 use crate::{
@@ -19,6 +20,7 @@ use std::{
     hash::{Hash, Hasher},
 };
 use wusel_input::action::Action;
+use wusel_match::GameId;
 use wusel_options::{BUILTIN, balances, clean_group, clean_name, former, working, working_id};
 use wusel_stats::Changes;
 use wusel_ui::{
@@ -618,7 +620,18 @@ impl Menu {
         for o in self.world.options.iter().filter(|o| o.presets.is_some()) {
             let (here, there) = (p.value(o), other.value(o));
             if here != there {
-                lines.push(Menu::difference(&self.option_name(o), &self.value_name(o, there), &self.value_name(o, here)));
+                // (what is different in the same way for several games is one line)
+                let same = |x: &&Opt| twins(x, o) && (p.value(x), other.value(x)) == (here, there);
+                let at = |x: &Opt| self.world.options.iter().position(|y| y.key == x.key);
+                let more: Vec<&Opt> = self.world.options.iter().filter(same).collect();
+                if more.iter().any(|x| at(x) < at(o)) {
+                    continue;
+                }
+                let mut games: Vec<GameId> = more.iter().chain([&o]).flat_map(|x| x.games.iter().copied()).collect();
+                games.sort();
+                let all = more.len() == self.world.options.iter().filter(|x| twins(x, o)).count();
+                let name = if all { self.option_name(o) } else { self.option_name_in(o, &games) };
+                lines.push(Menu::difference(&name, &self.value_name(o, there), &self.value_name(o, here)));
             }
         }
         let none = Changes(BTreeMap::new());

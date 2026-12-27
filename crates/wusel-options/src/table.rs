@@ -269,11 +269,27 @@ pub const OPTIONS: &[Opt] = &[
     ),
     // what the player has handed over: other ground for II, winter for III
     local("graphics_packs", C::Display, &[S2, S3], Kind::Switch, [0, 0, 1]),
-    local("look_buildings", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
-    local("look_settlers", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
-    local("look_goods", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
-    local("look_nature", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
-    local("look_ground", C::Display, &[S1, S2, S3, Widelands], LOOK, [0, 0, 0]),
+    // (each game has its own, see `APART`)
+    local("look_buildings", C::Display, &[S2], LOOK, [0, 0, 0]),
+    local("look_settlers", C::Display, &[S2], LOOK, [0, 0, 0]),
+    local("look_goods", C::Display, &[S2], LOOK, [0, 0, 0]),
+    local("look_nature", C::Display, &[S2], LOOK, [0, 0, 0]),
+    local("look_ground", C::Display, &[S2], LOOK, [0, 0, 0]),
+    local("look_buildings_s1", C::Display, &[S1], LOOK, [0, 0, 0]),
+    local("look_settlers_s1", C::Display, &[S1], LOOK, [0, 0, 0]),
+    local("look_goods_s1", C::Display, &[S1], LOOK, [0, 0, 0]),
+    local("look_nature_s1", C::Display, &[S1], LOOK, [0, 0, 0]),
+    local("look_ground_s1", C::Display, &[S1], LOOK, [0, 0, 0]),
+    local("look_buildings_s3", C::Display, &[S3], LOOK, [0, 0, 0]),
+    local("look_settlers_s3", C::Display, &[S3], LOOK, [0, 0, 0]),
+    local("look_goods_s3", C::Display, &[S3], LOOK, [0, 0, 0]),
+    local("look_nature_s3", C::Display, &[S3], LOOK, [0, 0, 0]),
+    local("look_ground_s3", C::Display, &[S3], LOOK, [0, 0, 0]),
+    local("look_buildings_widelands", C::Display, &[Widelands], LOOK, [0, 0, 0]),
+    local("look_settlers_widelands", C::Display, &[Widelands], LOOK, [0, 0, 0]),
+    local("look_goods_widelands", C::Display, &[Widelands], LOOK, [0, 0, 0]),
+    local("look_nature_widelands", C::Display, &[Widelands], LOOK, [0, 0, 0]),
+    local("look_ground_widelands", C::Display, &[Widelands], LOOK, [0, 0, 0]),
     local("look_first", C::Display, &[S1], PEOPLE, [0, 0, 0]),
     local("look_romans", C::Display, &[S2], PEOPLE, [0, 0, 0]),
     local("look_vikings", C::Display, &[S2], PEOPLE, [0, 0, 0]),
@@ -1081,7 +1097,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s1",
         &[
-            ("picture", &["look"]),
+            ("picture", &["look_s1"]),
             ("handling", &["building_places", "quick_orders", "road_preview", "window_comfort"]),
             ("play", &["first_pace", "first_fog", "settler_limit"]),
         ],
@@ -1098,7 +1114,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s3",
         &[
-            ("picture", &["look", "graphics_packs", "soft_pictures"]),
+            ("picture", &["look_s3", "graphics_packs", "soft_pictures"]),
             ("handling", &["large_map", "house_signs", "placement_preview", "army_ranks"]),
             ("play", &["transport_order", "mono", "quick_steps", "fast_trails"]),
         ],
@@ -1111,7 +1127,7 @@ pub const GROUPS: &[Group] = &[
             ("play", &["settler_limit", "transport_order"]),
         ],
     ),
-    of("widelands", &[("picture", &["look", "smooth_pixels"]), ("handling", &["building_places"]), ("play", &["mountain_stone"])]),
+    of("widelands", &[("picture", &["look_widelands", "smooth_pixels"]), ("handling", &["building_places"]), ("play", &["mountain_stone"])]),
     Group {
         name: MATCH,
         first: &[
@@ -1148,12 +1164,42 @@ pub const GROUPS: &[Group] = &[
     },
 ];
 
-/// Options that most people want alike: one line sets all of them, `opt-<name>` and `opt-<name>-desc`.
+/// Options that most people want alike: one line sets all of them, `opt-<name>` and `opt-<name>-desc`
+/// ([`shared`] names).
 /// One by one they are among all the others of their group.
 pub const TOGETHER: &[(&str, &[&str])] = &[
     ("look", &["look_buildings", "look_settlers", "look_goods", "look_nature", "look_ground"]),
+    ("look_s1", &["look_buildings_s1", "look_settlers_s1", "look_goods_s1", "look_nature_s1", "look_ground_s1"]),
+    ("look_s3", &["look_buildings_s3", "look_settlers_s3", "look_goods_s3", "look_nature_s3", "look_ground_s3"]),
+    (
+        "look_widelands",
+        &["look_buildings_widelands", "look_settlers_widelands", "look_goods_widelands", "look_nature_widelands", "look_ground_widelands"],
+    ),
     ("mono", &["mono_economy", "mono_military"]),
 ];
+
+/// What is chosen for each game by itself, though it is the same question everywhere: the option of
+/// Settlers II, whose key once was that of all games, and those of the others. Texts and names of lines
+/// ([`TOGETHER`]) are those of the first. A preset that has only the first means it for all of them.
+pub const APART: &[(&str, &[(Game, &str)])] = &[
+    ("look", &[(S1, "look_s1"), (S3, "look_s3"), (Widelands, "look_widelands")]),
+    ("look_buildings", &[(S1, "look_buildings_s1"), (S3, "look_buildings_s3"), (Widelands, "look_buildings_widelands")]),
+    ("look_settlers", &[(S1, "look_settlers_s1"), (S3, "look_settlers_s3"), (Widelands, "look_settlers_widelands")]),
+    ("look_goods", &[(S1, "look_goods_s1"), (S3, "look_goods_s3"), (Widelands, "look_goods_widelands")]),
+    ("look_nature", &[(S1, "look_nature_s1"), (S3, "look_nature_s3"), (Widelands, "look_nature_widelands")]),
+    ("look_ground", &[(S1, "look_ground_s1"), (S3, "look_ground_s3"), (Widelands, "look_ground_widelands")]),
+];
+
+/// The name that this option or line shares with those of other games ([`APART`]): mostly its own.
+pub fn shared(name: &str) -> &str {
+    APART.iter().find(|a| a.1.iter().any(|x| x.1 == name)).map_or(name, |a| a.0)
+}
+
+/// What an option or line is called for this game ([`APART`]): mostly the same for all.
+pub fn of_game(name: &'static str, game: Game) -> &'static str {
+    let own = APART.iter().find(|a| a.0 == name).and_then(|a| a.1.iter().find(|x| x.0 == game));
+    own.map_or(name, |x| x.1)
+}
 
 /// Options that belong together and have a page of their own behind one button, called
 /// `page-topic-<name>`. `steering` is beside the keys.

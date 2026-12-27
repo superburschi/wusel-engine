@@ -9,7 +9,7 @@ use crate::among;
 use crate::fingers::{Area, Button};
 use crate::gpu::Gpu;
 use crate::options::{
-    self as choices, has_touch_buttons, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value,
+    self as choices, has_touch_buttons, look, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value,
 };
 use crate::pulse::Pulse;
 use crate::records;
@@ -92,7 +92,7 @@ pub(crate) fn open(
         (None, GameId::S1) => PathBuf::new(),
         (own, _) => own.context("the files of Settlers II are missing")?,
     };
-    let options = options(state);
+    let options = options(state, game(m));
     let files = Files { s2: own, s3: files::folder(GameId::S3), s4: files::folder(GameId::S4), s1: files::folder(GameId::S1) };
     let who = (1..=m.players()).map(|p| who(m, p, names)).collect();
     let landscape = m.scenery().landscape();
@@ -110,8 +110,8 @@ pub(crate) fn open(
 }
 
 /// The options may have changed.
-pub(crate) fn refresh(table: &mut play::Table, gpu: &Gpu, state: &wusel_s2::State) {
-    table.set_options(gpu, options(state));
+pub(crate) fn refresh(table: &mut play::Table, gpu: &Gpu, state: &wusel_s2::State, game: GameId) {
+    table.set_options(gpu, options(state, game));
 }
 
 impl Land for play::Table {
@@ -167,7 +167,7 @@ impl Screen {
         screen.list_saves();
         // (the original leaves it to its handbook)
         let new = seats.iter().any(|s| s.player.is_some_and(|p| state.wants_castle(p - 1)));
-        if new && options(state).ui.direct_windows {
+        if new && options(state, game).ui.direct_windows {
             screen.table.message(&tr!("first-castle"));
         }
         Ok(screen)
@@ -500,7 +500,7 @@ impl Table for Screen {
         }
         self.levels_in = 0.0;
         if let Some(state) = m.s2() {
-            refresh(&mut self.table, gpu, state);
+            refresh(&mut self.table, gpu, state, game(m));
             self.table.set_finer(super::finer(m, self.people.len()));
         }
     }
@@ -717,10 +717,10 @@ pub(crate) fn guise(key: &str) -> Option<Guise> {
     Guise::all().filter(|g| g.game() == game).nth(number.into())
 }
 
-/// Whose pictures each group of things has, in the order of `wusel_view_s2::look::Group::ALL`;
+/// Whose pictures each group of things has in this game, in the order of `wusel_view_s2::look::Group::ALL`;
 /// marks belong to the interface.
-pub(crate) fn styles() -> [Style; 6] {
-    let style = |key: &str| match value(key) {
+pub(crate) fn styles(game: GameId) -> [Style; 6] {
+    let style = |name| match look(name, game) {
         1 => Style::SettlersFour,
         2 => Style::SettlersThree,
         3 => Style::SettlersTwo,
@@ -737,7 +737,7 @@ pub(crate) fn styles() -> [Style; 6] {
 }
 
 /// What the active preset says about the picture and the interface.
-fn options(state: &wusel_s2::State) -> s2::Options {
+fn options(state: &wusel_s2::State, game: GameId) -> s2::Options {
     let comfort = on("window_comfort");
     let rules = &state.settings.options;
     let ui = if comfort { wusel_ui_s2::Options::plus() } else { wusel_ui_s2::Options::vanilla() };
@@ -763,7 +763,7 @@ fn options(state: &wusel_s2::State) -> s2::Options {
             ..ui
         },
         language: language(),
-        styles: styles(),
+        styles: styles(game),
         // in the order of the nations' numbers
         guises: ["look_romans", "look_vikings", "look_japanese", "look_nubians"].map(guise),
         first: guise("look_first"),

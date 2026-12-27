@@ -21,7 +21,7 @@
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use wusel_match::{GameId, Match};
-use wusel_options::{Amount, Difference, Unit};
+use wusel_options::{Amount, Difference, Unit, of_game, shared};
 pub use wusel_options::{
     BUILTIN, CATEGORIES, Category, DEFAULT, Game, Kind, OPTIONS, Opt, Preset, RECOMMENDED, Scope, Store, VANILLA, balances, clean_name, find,
 };
@@ -210,7 +210,7 @@ pub fn as_it_comes<T>(own: bool, what: impl FnOnce() -> T) -> T {
 
 /// An option that gives a game other pictures than its own.
 fn is_guise(key: &str) -> bool {
-    LANDS.contains(&key) || PEOPLES.contains(&key) || matches!(key, "look_tribes" | "graphics_packs" | "ground_set")
+    is_land(key) || PEOPLES.contains(&key) || matches!(key, "look_tribes" | "graphics_packs" | "ground_set")
 }
 
 /// Raised when values may have changed, see [`version`].
@@ -566,8 +566,23 @@ pub enum Pictures {
 
 const PICTURES: [Pictures; 3] = [Pictures::Lands, Pictures::Fine, Pictures::Tribes];
 
-/// What shows whole games.
+/// What shows whole games. Each game has its own of them, see [`look`].
 const LANDS: [&str; 5] = ["look_buildings", "look_settlers", "look_goods", "look_nature", "look_ground"];
+
+/// One of these, whichever game's.
+fn is_land(key: &str) -> bool {
+    LANDS.contains(&shared(key))
+}
+
+/// Those of one game.
+fn lands(game: Game) -> [&'static str; 5] {
+    LANDS.map(|name| of_game(name, game))
+}
+
+/// Whose pictures this game has for something, such as `look_buildings`.
+pub fn look(name: &'static str, game: GameId) -> i32 {
+    value(of_game(name, game.into()))
+}
 
 /// Who shows a people, whatever its game shows otherwise.
 const PEOPLES: [&str; 10] = [
@@ -584,14 +599,15 @@ const PEOPLES: [&str; 10] = [
 ];
 
 impl Pictures {
-    /// Its options.
+    /// Its options, those of all games.
     fn keys(self) -> impl Iterator<Item = &'static str> {
-        let (keys, more): (&[&str], &[&str]) = match self {
-            Self::Lands => (&LANDS, &PEOPLES),
-            Self::Fine => (&["hd_graphics", "hd_ground"], &[]),
-            Self::Tribes => (&["look_tribes"], &[]),
+        let more: &[&str] = match self {
+            Self::Lands => &PEOPLES,
+            Self::Fine => &["hd_graphics", "hd_ground"],
+            Self::Tribes => &["look_tribes"],
         };
-        keys.iter().chain(more).copied()
+        let lands = [Game::S1, Game::S2, Game::S3, Game::Widelands].into_iter().filter(move |_| self == Self::Lands).flat_map(lands);
+        lands.chain(more.iter().copied())
     }
 
     /// The value with which nothing of the originals is left.
@@ -630,7 +646,7 @@ fn switched(a: &Active, o: &Opt) -> Option<i32> {
         Shown::Originals => 0,
         Shown::Others if kind.values(&a.look).any(|v| v != 0) => a.look.value(o),
         Shown::Others => kind.all(o.key),
-        Shown::Game(game) if LANDS.contains(&o.key) => game,
+        Shown::Game(game) if is_land(o.key) => game,
         Shown::Game(_) => a.look.value(o),
     })
 }
@@ -648,7 +664,7 @@ pub struct Stage<'a> {
 impl Stage<'_> {
     /// Another game's pictures, or those of another people.
     fn is_other(self, o: &Opt, value: i32) -> bool {
-        o.games.contains(&self.game) && if LANDS.contains(&o.key) { self.there.contains(&value) } else { value != 0 }
+        o.games.contains(&self.game) && if is_land(o.key) { self.there.contains(&value) } else { value != 0 }
     }
 
     fn options(self) -> impl Iterator<Item = &'static Opt> {
@@ -660,8 +676,8 @@ impl Stage<'_> {
         if self.kind != Pictures::Lands {
             return vec![Shown::Originals, Shown::Others];
         }
-        let games = || LANDS.iter().filter_map(|key| find(key)).map(|o| preset.value(o));
-        let peoples = self.options().any(|o| !LANDS.contains(&o.key) && self.is_other(o, preset.value(o)));
+        let games = || lands(self.game).into_iter().filter_map(find).map(|o| preset.value(o));
+        let peoples = self.options().any(|o| !is_land(o.key) && self.is_other(o, preset.value(o)));
         // (what the player has chosen may be one of these already)
         let whole = self.there.iter().filter(|game| peoples || games().any(|v| v != **game));
         let own = self.options().any(|o| self.is_other(o, preset.value(o))).then_some(Shown::Others);
@@ -683,9 +699,9 @@ impl Stage<'_> {
 
     /// The one other game from which everything is that is shown now, by its value.
     pub fn whole_game(self) -> Option<i32> {
-        let one = value(LANDS[0]);
+        let one = value(lands(self.game)[0]);
         let all = self.options().filter(|o| o.games.contains(&self.game));
-        let whole = |o: &Opt| value(o.key) == if LANDS.contains(&o.key) { one } else { 0 };
+        let whole = |o: &Opt| value(o.key) == if is_land(o.key) { one } else { 0 };
         (self.there.contains(&one) && all.into_iter().all(whole)).then_some(one)
     }
 }
@@ -1057,7 +1073,7 @@ mod tests {
     #[test]
     fn as_it_comes_a_game_has_its_own_pictures_whatever_is_chosen() {
         EVERY.set(Some(1));
-        let guises: Vec<&str> = LANDS.into_iter().chain(PEOPLES).chain(["look_tribes", "graphics_packs", "ground_set"]).collect();
+        let guises: Vec<&str> = Pictures::Lands.keys().chain(["look_tribes", "graphics_packs", "ground_set"]).collect();
         let chosen = || guises.iter().filter(|key| value(key) != 0).count();
         assert_eq!(chosen(), guises.len());
         as_it_comes(true, || {
@@ -1213,17 +1229,17 @@ mod tests {
         // nothing chosen: everything from the other game, and back
         let mut a = new(Preset::builtin(1));
         press(&mut a, Pictures::Lands);
-        assert!(LANDS.iter().all(|key| ask(&a, key) == 1) && PEOPLES.iter().all(|key| ask(&a, key) == 0));
+        assert!(lands(Game::S3).iter().all(|key| ask(&a, key) == 1) && PEOPLES.iter().all(|key| ask(&a, key) == 0));
         assert_eq!([ask(&a, "hd_graphics"), ask(&a, "look_tribes")], [2, 0], "only what was asked for");
         press(&mut a, Pictures::Lands);
         assert!(Pictures::Lands.keys().all(|key| ask(&a, key) == 0));
         // the player's own mixture comes back
         let mut own = Preset::own("Mine", 2);
-        own.set(find("look_settlers").unwrap(), 1);
+        own.set(find("look_settlers_s3").unwrap(), 1);
         let mut a = new(own);
         for expected in [[0, 0], [1, 1], [1, 0], [0, 0]] {
             press(&mut a, Pictures::Lands);
-            assert_eq!([ask(&a, "look_settlers"), ask(&a, "look_buildings")], expected);
+            assert_eq!([ask(&a, "look_settlers_s3"), ask(&a, "look_buildings_s3")], expected);
         }
         // so do small HD pictures without ground
         a.look.set(find("hd_graphics").unwrap(), 1);
@@ -1236,9 +1252,9 @@ mod tests {
         a.campaign = Some(VANILLA);
         assert_eq!(ask(&a, "hd_graphics"), 1);
         a.shown = Default::default();
-        assert_eq!(["hd_graphics", "look_settlers", "look_buildings"].map(|key| ask(&a, key)), [1, 1, 0], "what the player wants on this screen stays");
+        assert_eq!(["hd_graphics", "look_settlers_s3", "look_buildings_s3"].map(|key| ask(&a, key)), [1, 1, 0], "what the player wants on this screen stays");
         press(&mut a, Pictures::Lands);
-        assert_eq!([ask(&a, "look_settlers"), ask(&a, "look_buildings")], [0, 0]);
+        assert_eq!([ask(&a, "look_settlers_s3"), ask(&a, "look_buildings_s3")], [0, 0]);
         // every option is one of the table, and only a matter of this screen
         for kind in PICTURES {
             for key in kind.keys() {
@@ -1270,10 +1286,38 @@ mod tests {
         let mine = [("look_nubians", 7)];
         assert_eq!(walk(&mine, 5), [[0, 0, 0], [1, 1, 7], [2, 2, 7], [0, 0, 7], [0, 0, 0]]);
         // a whole game that is chosen comes only once
-        let three = LANDS.map(|key| (key, 2));
+        let three = lands(Game::S2).map(|key| (key, 2));
         assert_eq!(walk(&three, 4), [[0, 0, 0], [1, 1, 0], [2, 2, 0], [0, 0, 0]]);
         // what cannot be shown here is no step: Settlers II, or somebody of Settlers I
         assert_eq!(walk(&[("look_ground", 3), ("look_first", 1)], 3), [[1, 1, 0], [2, 2, 0], [0, 0, 0]]);
+    }
+
+    /// What somebody chose for Settlers II is not seen in Settlers I: neither in a match after one of II
+    /// nor with the key for other pictures there. What that key shows is seen everywhere.
+    #[test]
+    fn each_game_has_its_own_pictures() {
+        let ask = |a: &Active, game: Game| lands(game).map(|key| switched(a, find(key).unwrap()).unwrap_or_else(|| chosen(a, find(key).unwrap())));
+        let mut preset = Preset::own("Mine", 2);
+        lands(Game::S2).iter().for_each(|key| preset.set(find(key).unwrap(), 2));
+        let mut a = Active::new(preset);
+        let others = [Game::S1, Game::S3, Game::Widelands];
+        for lent in [None, Some((Pictures::Lands, Shown::Game(1))), None] {
+            // (a match of II, and one of I after it)
+            a.lend(lent);
+            let expected = if lent.is_some() { [1; 5] } else { [0; 5] };
+            assert!(others.iter().all(|g| ask(&a, *g) == expected), "{lent:?}");
+            assert_eq!(ask(&a, Game::S2), if lent.is_some() { [1; 5] } else { [2; 5] });
+        }
+        let walk = |a: &mut Active, game: Game| {
+            let step = |_| {
+                a.shown[0] = Some(Stage { kind: Pictures::Lands, game, there: &[1, 2] }.next(a));
+                ask(a, game)
+            };
+            (0..3).map(step).collect::<Vec<_>>()
+        };
+        assert_eq!(walk(&mut a, Game::S1), [[1; 5], [2; 5], [0; 5]]);
+        a.shown = Default::default();
+        assert_eq!(walk(&mut a, Game::S2), [[0; 5], [1; 5], [2; 5]]);
     }
 
     /// Widelands begins with Settlers II, which is most like it.

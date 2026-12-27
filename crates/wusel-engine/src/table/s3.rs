@@ -9,7 +9,7 @@ use crate::among;
 use crate::fingers::{Area, Button};
 use crate::gpu::Gpu;
 use crate::home::{after::known_of, window};
-use crate::options::{has_touch_buttons, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value};
+use crate::options::{has_touch_buttons, look, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value};
 use crate::session::Hearers as To;
 use crate::signals::{may_sound, of_action};
 use crate::pulse::Pulse;
@@ -706,7 +706,7 @@ pub fn titles(folder: &std::path::Path) -> std::collections::HashMap<String, Str
 /// the match lets people make alliances.
 fn options(treaties: bool) -> s3::Options {
     let free = on("free_zoom");
-    let style = |key: &str| if value(key) == 1 { Style::SettlersFour } else { Style::SettlersThree };
+    let style = |name| if look(name, GameId::S3) == 1 { Style::SettlersFour } else { Style::SettlersThree };
     let ui = if on("window_comfort") { wusel_ui_s3::Options::plus() } else { wusel_ui_s3::Options::vanilla() };
     s3::Options {
         ui: wusel_ui_s3::Options {
