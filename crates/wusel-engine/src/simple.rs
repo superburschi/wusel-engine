@@ -16,7 +16,8 @@ static NO_CARD: AtomicBool = AtomicBool::new(false);
 const PICTURE: Duration = Duration::from_millis(33);
 
 /// What these options are where drawing is simple: as if somebody had chosen it.
-const INSTEAD: [(&str, i32); 5] = [("hd_graphics", 0), ("hd_ground", 0), ("sharpen", 0), ("smooth_pixels", 0), ("soft_fog", 0)];
+const INSTEAD: [(&str, i32); 6] =
+    [("hd_graphics", 0), ("hd_ground", 0), ("sharpen", 0), ("smooth_pixels", 0), ("soft_pictures", 0), ("soft_fog", 0)];
 
 /// The window is drawn with this.
 pub fn card(info: &wgpu::AdapterInfo) {
@@ -183,5 +184,7 @@ mod tests {
         assert!(!is_none(D::IntegratedGpu, "Intel(R) Iris(R) Xe Graphics") && !is_none(D::Other, "Mali-G78") && !is_none(D::DiscreteGpu, "NVIDIA GeForce GTX 1060"));
         // the options are there
         assert!(INSTEAD.iter().all(|i| options::find(i.0).is_some()));
+        // smooth pictures, however the games call them
+        assert!(["smooth_pixels", "soft_pictures"].iter().all(|k| INSTEAD.contains(&(*k, 0))));
     }
 }

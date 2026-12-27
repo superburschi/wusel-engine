@@ -3,9 +3,9 @@
 //! The start page.
 
 use super::named;
-use crate::{menu::Menu, out::Out, words::plain, world::*};
+use crate::{menu::{Menu, Over, Question, Then}, out::Out, words::plain, world::*};
 use wusel_match::setup::Device;
-use wusel_ui::{node::Sign, page::*, ui::{Event, Ui, What}};
+use wusel_ui::{node::Sign, page::*, ui::{Event, Place, Ui, What}};
 use wusel_input::action::Action;
 
 /// The sign of what somebody plays with.
@@ -105,18 +105,26 @@ impl Menu {
             .hint(Action::Confirm, &self.t("hint-choose"))
     }
 
-    /// For whoever looks for mistakes: computer players against each other, at once.
+    /// For whoever looks for mistakes: computer players against each other.
     pub(crate) fn test_match(&self, rank: Rank) -> Option<Item> {
-        let there = self.world.can.test_match && self.ground_for_tests().is_some();
+        let there = self.world.can.test_match && self.can_key();
         there.then(|| self.button("test-match", "test-match", Some(Sign::Computer), rank))
     }
 
     /// A new version came while somebody was here, or this one is new. (One that was there at the start
-    /// comes by itself the next time, and nobody has to do anything about it.)
+    /// comes by itself the next time, and nobody has to do anything about it.) Whoever was asked nothing
+    /// at their first start reads here first that the program does some things by itself.
     pub(crate) fn start_news(&self) -> Option<Item> {
         let w = &self.world;
+        let doings = || self.at.by_itself.then(|| self.to_own_doings()).flatten();
+        if let Some(way) = doings().filter(|_| w.first) {
+            return Some(way);
+        }
         if w.report.crashed {
             return Some(Item { help: self.t("report-crashed-help").into(), ..named(self.small("report", "report", Some(Sign::Flag)), &self.t("report-crashed")) });
+        }
+        if w.moves {
+            return Some(self.small("moves", "moves", Some(Sign::Right)));
         }
         if w.trying && !w.is_new() {
             return Some(Item { help: self.t("trying-help").into(), ..self.small("install-it", "trying", Some(Sign::House)) });
@@ -128,7 +136,7 @@ impl Menu {
             // (once for each version)
             Update::Full(v, _) if w.update_came => self.tw("news-there", &[("version", v)]),
             _ if w.is_unread() => self.tw("news-unread", &[("version", &w.version)]),
-            _ => return None,
+            _ => return doings(),
         };
         Some(named(self.small("news", "news", Some(Sign::Star)), &text))
     }
@@ -173,14 +181,26 @@ impl Menu {
     }
 
     pub(crate) fn on_start(&mut self, ui: &mut Ui, e: &Event, name: &str) {
+        if let Some(key) = name.strip_prefix("opt:") {
+            return self.turn_option(ui, key, &e.what);
+        }
         if e.what != What::Press {
             return;
+        }
+        // (whoever goes on from here has seen what there was to see)
+        if self.at.by_itself && self.world.first && name != "quit" {
+            self.first_done();
         }
         match name {
             "continue" => self.out_alone(ui, Out::Continue),
             "extra" => self.out(Out::Extra),
             "report" => self.out(Out::AskReport),
             "install-it" => self.out(Out::Install),
+            "moves" => {
+                let text = ["moves-text", "moves-new", "moves-stays"].map(|k| self.t(k)).join("\n\n");
+                let q = Question { text, ..self.question("moves", "", &["one-ok"]) };
+                self.over(ui, None, Place::Center, Over::Ask(q, Then::Nothing));
+            }
             "intro" => {
                 if let Some(g) = self.world.only {
                     self.out(Out::Intro(g));

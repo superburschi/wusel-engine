@@ -78,7 +78,7 @@ use wusel_input::draw::Image;
 use wusel_input::input::Input;
 use wusel_match::GameId;
 use wusel_match::setup::{Device, Setup};
-use wusel_menu::world::{Away, Door, Land, Local, Memory, Net, Outcome, Picture, World};
+use wusel_menu::world::{Away, Door, Grounds, Land, Local, Memory, Net, Outcome, Picture, World};
 use wusel_menu::{BESIDE, Menu, words::Say};
 use wusel_net::msg::Stand;
 use wusel_ui::draw::{List, Pic};
@@ -416,6 +416,8 @@ pub struct Prepared {
     /// So many savegames were written ([`savegame::written`]), and the options were these
     /// ([`options::version`]), when it was read.
     of: (u32, u32),
+    /// The question about the ground may come soon.
+    lands: lands::Lands,
 }
 
 impl Prepared {
@@ -456,6 +458,44 @@ impl Home {
     /// In any thread.
     pub fn prepare(size: (u32, u32)) -> Prepared {
         Self::prepare_with(size, Under::default(), Self::world, drawn::begin)
+    }
+
+    /// For the start of the program: with one game its own menu is the first that is seen, and with it
+    /// come the pictures of its first question.
+    fn prepare_first(gpu: &Gpu, size: (u32, u32)) -> Prepared {
+        let one = Self::settle_the_only_game();
+        let kept = settings::get();
+        let s4 = Some(wusel_menu::world::tag(GameId::S4));
+        let may = !kept.first_launch_done || kept.original.as_deref() == s4;
+        let next = if kept.first_launch_done { may } else { one == Some(GameId::S4) };
+        let strict = !options::own().custom && options::own().base == options::VANILLA;
+        let offered = options::ground_is_open() && options::find("ground_set").is_some_and(options::offered);
+        let mut lands = lands::Lands::default();
+        if may && offered && !strict && wusel_match::files::folder(GameId::S4).is_some() {
+            lands.begin(gpu);
+        }
+        let ready = Self::prepare(size);
+        if next {
+            lands.wait(lands::PATIENCE);
+        }
+        Prepared { lands, ..ready }
+    }
+
+    /// Nobody is asked which game they want when there is only one. As if they had chosen it, but the
+    /// first start is not over with that (see `Menu::first_step`).
+    fn settle_the_only_game() -> Option<GameId> {
+        if settings::first_launch_done() || crate::setup::wanted() {
+            return None;
+        }
+        let one = World { games: gather::games(), originals: gather::originals(), ..World::default() }.only_one()?;
+        let tag = wusel_menu::world::tag(one);
+        if settings::get().original.as_deref() != Some(tag) {
+            settings::update(|s| s.original = Some(tag.into()));
+        }
+        if !options::forced_vanilla() && !options::own().custom && options::value("menu") != 0 {
+            _ = options::set("menu", 0).inspect_err(|e| log::warn!("the menu of the game: {e}"));
+        }
+        Some(one)
     }
 
     /// For the settings over a match ([`Home::over_match`]): whoever waits for them does
@@ -511,7 +551,7 @@ impl Home {
         let (pictures, drawn) = pictures.unwrap_or_default();
         log::info!("the menu is prepared after {:?}, its pictures after {drawn:?}", begun.elapsed());
         world.only = look.0.only(under);
-        Prepared { world, look, under, pictures, paint: None, letters: None, small: false, newest: false, of }
+        Prepared { world, look, under, pictures, paint: None, letters: None, small: false, newest: false, of, lands: Default::default() }
     }
 
     /// What the pages with the options need. (The numbers of buildings and units belong to
@@ -536,6 +576,7 @@ impl Home {
             home: settings::get().original.and_then(|t| gather::game_of(&t)),
             keeping: beside::keeping(false),
             trying: crate::setup::is_trying(),
+            moves: crate::platform::get().moves(),
             installing: crate::setup::wanted().then(crate::setup::state),
             own_copies: own::offered(),
             edition: wrapping::offered(),
@@ -593,7 +634,7 @@ impl Home {
     /// `window`: there is one, with devices and sound. Else it is a test or a
     /// picture.
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32), window: bool) -> Result<Self> {
-        Self::with(gpu, format, size, window, Self::prepare(size))
+        Self::with(gpu, format, size, window, Self::prepare_first(gpu, size))
     }
 
     pub fn with(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32), window: bool, ready: Prepared) -> Result<Self> {
@@ -628,7 +669,7 @@ impl Home {
             input: Input::new(Devices::simulated(), bindings, folders::phone()),
             paint: ready.paint.unwrap_or_else(|| Renderer::new(&gpu.device, format)),
             pictures: Default::default(),
-            lands: Default::default(),
+            lands: ready.lands,
             card: gpu.clone(),
             later: pictures.later,
             changing: None,
@@ -720,8 +761,11 @@ impl Home {
             home.menu.begin_unseen();
             home.fit();
         } else {
-            let first = if ready.newest && crate::updater::comes_first() && home.menu.world.installing.is_none() { "update" } else { home.first_page() };
-            home.menu.open(&mut home.ui, first);
+            home.look_lands();
+            match ready.newest && crate::updater::comes_first() && home.menu.world.installing.is_none() {
+                true => home.menu.open(&mut home.ui, "update"),
+                false => home.open_first(),
+            }
             home.fit();
             home.release_came_back();
         }
@@ -732,16 +776,36 @@ impl Home {
         Ok(home)
     }
 
-    fn first_page(&self) -> &'static str {
+    fn open_first(&mut self) {
         let w = &self.menu.world;
-        match () {
+        let page = match () {
             _ if w.installing.is_some() => "setup",
             // nothing else makes sense without them, and whoever comes for the first
             // time hears why one of them cannot be played
             _ if w.have().is_empty() || w.first && w.games.iter().any(|g| g.problem.is_some()) => "files",
-            _ if w.first => w.questions(),
+            _ if w.first => return self.menu.first_step(&mut self.ui),
             _ => self.menu.opening(),
+        };
+        self.menu.open(&mut self.ui, page);
+    }
+
+    /// The pictures of the question about the ground: there at once when they are, for the page comes
+    /// with them or not at all.
+    fn look_lands(&mut self) {
+        if self.menu.wants_grounds() {
+            self.lands.begin(&self.card);
         }
+        if self.lands.is_coming() && self.menu.world.grounds == Grounds::Away {
+            self.menu.world.grounds = Grounds::Coming;
+        }
+        let Some(made) = self.lands.take() else { return };
+        let now = if made.is_some() { Grounds::There } else { Grounds::Never };
+        for (n, i) in (0u8..).zip(made.into_iter().flatten()) {
+            let pic = Picture::Ground(n).id();
+            lands::hand_over(&mut self.ui, pic, &i);
+            self.paint.set(&self.gpu.device, &self.gpu.queue, pic, i.w, i.h, &i.rgba);
+        }
+        self.menu.grounds(&mut self.ui, now);
     }
 
     /// The window is to be seen: with sound and controllers from now on.
@@ -974,6 +1038,10 @@ impl Home {
     pub fn frame(&mut self, dt: f32, size: (u32, u32)) -> Vec<Act> {
         self.clock += f64::from(dt);
         self.size = size;
+        // (the picture before this one was seen)
+        if self.menu.world.first && self.awake && self.menu.tells_own_doings() {
+            crate::crash::told();
+        }
         if let Some((_, part)) = &mut self.goes {
             // (however long the first picture of the pages took: nobody has seen that)
             *part -= dt.min(FRAME_AT_MOST) / GOES;
@@ -1054,7 +1122,8 @@ impl Home {
                 Some(Picture::Symmetry(game, choice)) => self.symmetry_picture(pic, &game, &choice),
                 Some(Picture::Offer(id)) => self.offered_picture(pic, &id),
                 Some(Picture::Report) => self.report_picture(pic),
-                Some(Picture::Ground(_)) => self.lands.want(&self.card),
+                // (they are there before anybody can see them, and stay: see `lands::hand_over`)
+                Some(Picture::Ground(_)) => {}
                 Some(Picture::Land(_)) => {
                     if let Some(map) = &self.map {
                         let repeat = self.menu.world.setup.as_ref().map(|s| s.repeat.clone()).unwrap_or_default();
@@ -1201,7 +1270,8 @@ impl Home {
     /// What has come from the threads and the network.
     fn look(&mut self) {
         let mut changed = false;
-        for (pic, i) in self.pictures.take().chain(self.lands.take()) {
+        self.look_lands();
+        for (pic, i) in self.pictures.take() {
             if i.w == 0 {
                 self.menu.no_picture(&mut self.ui, pic);
                 continue;

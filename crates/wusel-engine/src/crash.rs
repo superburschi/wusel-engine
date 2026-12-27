@@ -86,8 +86,15 @@ pub fn report(what: &str, detail: &str) {
 /// The release job counts the commits into the last number.
 const RELEASED: bool = !matches!(env!("CARGO_PKG_VERSION_PATCH").as_bytes(), b"0");
 
+/// Somebody new has seen a page that says that reports are sent. Nothing leaves this machine before.
+static TOLD: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn told() {
+    TOLD.store(true, Relaxed);
+}
+
 fn send(what: &str, detail: &str, signature: &str) {
-    if !RELEASED {
+    if !RELEASED || !(TOLD.load(Relaxed) || crate::settings::has_begun()) {
         return;
     }
     let version = env!("CARGO_PKG_VERSION");

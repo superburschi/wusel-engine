@@ -217,6 +217,7 @@ fn shared_or_personal() {
         "look_switch",
         "national_catapults",
         "smooth_pixels",
+        "soft_pictures",
         "sharpen",
         "free_zoom",
         "zoom_to_pointer",

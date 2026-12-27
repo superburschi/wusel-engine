@@ -363,7 +363,9 @@ impl Menu {
         let Some(kind) = KINDS.into_iter().chain([BESIDE]).find(|k| *k == kind) else { return };
         if kind == "start" {
             self.at.single = false;
+            self.leave_test_match();
         }
+        self.at.awaits = None;
         for s in self.sheets.drain(..) {
             ui.close(s.id);
         }
@@ -475,6 +477,7 @@ impl Menu {
         match self.page() {
             "generator" | "symmetry" => self.start_generator(),
             "map-key" => self.start_key(),
+            "start" => self.leave_test_match(),
             _ => {}
         }
     }
@@ -781,6 +784,10 @@ impl Menu {
             Over::Behind(slot) if slot == "plan-rest" => self.plan_rest_sheet()?,
             Over::Behind(slot) if slot == "several" => self.several_sheet()?,
             Over::Behind(slot) if slot.starts_with("value:") => self.value_sheet(&slot[6..])?,
+            // (its front page has no place for them, only the way there)
+            Over::Behind(slot) if slot == "rules" && self.page() == "start" => {
+                Page::new("behind", "behind", &self.t("by-itself")).with("rules", Body::Options(self.own_doings().into()))
+            }
             Over::Behind(slot) => {
                 let all = self.build(self.page());
                 let centre = ["list", "main", "people", "tabs", "help"];

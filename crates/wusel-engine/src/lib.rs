@@ -240,6 +240,7 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
             // (`fresh::clean` has seen to it)
             "--clean" => {}
             "--debug" => options::start_with_debug(),
+            "--noupdate" | "--no-update" => updater::leave_out(),
             // (into the lobby, and with the menu; another release starts this one like that)
             "--invite" => intent = Some(menu::LaunchIntent::Join(online::Target::Code(it.next().context("--invite ADDRESS")?))),
             "--join" => join = Some(it.next().context("--join CODE")?),

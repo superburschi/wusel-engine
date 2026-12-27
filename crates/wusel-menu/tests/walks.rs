@@ -3428,7 +3428,7 @@ fn which_landscape_is_asked_once() {
         let mut w = sample::full();
         let any = w.options[0].clone();
         w.options.push(Opt { key: "ground_set".into(), kind: ways.clone(), presets: None, value: 0, rule: false, off: None, ..any });
-        (w.ground_is_open, w.preset) = (open, 2);
+        (w.ground_is_open, w.preset, w.grounds) = (open, 2, Grounds::There);
         w
     };
     let came = |w: World, game: &str| {
@@ -3466,7 +3466,150 @@ fn which_landscape_is_asked_once() {
     assert_eq!(came(World { preset: 0, ..world(true) }, "s4").menu.page(), "start");
     // (nor over a match, nor where there is only one ground)
     assert_eq!(came(World { over: Some(GameId::S4), ..world(true) }, "s4").menu.page(), "start");
-    assert_eq!(came(World { ground_is_open: true, ..sample::full() }, "s4").menu.page(), "start");
+    assert_eq!(came(World { ground_is_open: true, grounds: Grounds::There, ..sample::full() }, "s4").menu.page(), "start");
+}
+
+/// That question is never seen without its pictures: whoever is faster waits where they are, and if
+/// there are none nobody is asked, and each map stays as it was made.
+#[test]
+fn nobody_sees_the_landscapes_without_their_pictures() {
+    let on = |grounds: Grounds| {
+        let mut d = desk(World { grounds, ..one_game("found", 1) });
+        d.show("games");
+        d
+    };
+    let untouched = |d: &Desk| d.menu.world.ground_is_open && d.asked(|o| matches!(o, Out::Set { key, .. } if key == "ground_set")) == 0;
+    // the client hears in time that they are wanted
+    assert!(on(Grounds::Away).menu.wants_grounds() && !on(Grounds::Coming).menu.wants_grounds());
+    let mut d = on(Grounds::Coming);
+    d.click("look:s4");
+    d.wait(0.5);
+    assert!(d.menu.page() == "games" && d.menu.world.first && d.reads("One moment"), "{:?}", d.texts());
+    assert_eq!(d.asked(|o| matches!(o, Out::Original(_) | Out::Welcomed)), 0);
+    d.menu.grounds(&mut d.ui, Grounds::There);
+    d.wait(0.5);
+    assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Original(GameId::S4))), ("landscape", 1));
+    let page = d.menu.shown();
+    let Some(Body::Items(cards)) = page.part("main") else { panic!("no cards") };
+    assert!(cards.items.len() == 4 && cards.items.iter().all(|i| i.pic.is_some()));
+    // they cannot be made
+    let mut d = on(Grounds::Coming);
+    d.click("look:s4");
+    d.menu.grounds(&mut d.ui, Grounds::Never);
+    d.wait(0.5);
+    assert!(d.menu.page() == "start" && untouched(&d));
+    let mut d = on(Grounds::Never);
+    d.click("look:s4");
+    assert!(d.menu.page() == "start" && untouched(&d));
+    // who takes another game meanwhile, or goes elsewhere, is not called back
+    let mut d = on(Grounds::Coming);
+    d.click("look:s4");
+    d.click("look:s3");
+    d.menu.grounds(&mut d.ui, Grounds::There);
+    assert_eq!((d.menu.page(), d.menu.world.only), ("start", Some(GameId::S3)));
+    // the program begins with the only game: they are there by then, or nobody is asked
+    for (grounds, page) in [(Grounds::There, "landscape"), (Grounds::Coming, "start"), (Grounds::Never, "start")] {
+        let d = begun(World { grounds, ..one_game("one", 0) });
+        assert_eq!(d.menu.page(), page, "{grounds:?}");
+        assert!(untouched(&d));
+    }
+}
+
+/// A first start with these games ([`sample::first`]), all options of the first questions, and the
+/// question about the ground.
+fn one_game(games: &str, menu: i32) -> World {
+    let any = sample::full().options[0].clone();
+    let own = |key: &str, kind: OptKind, value: i32| Opt { key: key.into(), kind, presets: None, value, rule: false, off: None, ..any.clone() };
+    let choice = |words: &[&str]| OptKind::Choice(words.iter().map(|w| Named::key(w, w)).collect());
+    let mut w = sample::first(games);
+    w.options = sample::full().options;
+    w.options.retain(|o| !["menu", "ground_set"].contains(&&*o.key));
+    w.options.push(own("menu", choice(&["original", "one"]), menu));
+    w.options.push(own("ground_set", choice(&["map", "first", "new-world", "snow"]), 0));
+    w.options.push(own("auto_updates", OptKind::Switch, 1));
+    w.options.push(own("crash_reports", OptKind::Switch, 1));
+    w.welcome = vec!["auto_updates".into(), "crash_reports".into()];
+    (w.preset, w.ground_is_open, w.grounds) = (2, true, Grounds::There);
+    w
+}
+
+/// As a client begins with games ([`Menu::first_step`]).
+fn begun(w: World) -> Desk {
+    let phone = desk::screens().into_iter().find(|s| s.0 == "phone").unwrap().1;
+    let mut d = Desk::new("paper", "en", phone, World::default());
+    d.menu = Menu::new(w, sample::say("en"));
+    d.ui.forget_below();
+    d.menu.first_step(&mut d.ui);
+    d.ui.forget_below();
+    d.wait(1.0);
+    d
+}
+
+/// With one game nobody is asked which one they want: the program begins with its menu, after the one
+/// question that is about this game. What the program does by itself is a line there, and nothing of
+/// it begins before somebody has gone on from there.
+#[test]
+fn one_game_has_its_own_menu_at_once() {
+    let welcomed = |d: &Desk| d.asked(|o| *o == Out::Welcomed);
+    // (as the client has settled it before the first picture)
+    let mut d = begun(World { home: Some(GameId::S4), only: Some(GameId::S4), ..one_game("one", 0) });
+    assert_eq!(d.menu.page(), "landscape");
+    assert_eq!(d.asked(|o| matches!(o, Out::Original(_) | Out::Set { .. } | Out::Welcomed)), 0);
+    d.click("ground:2");
+    d.wait(0.5);
+    assert_eq!((d.menu.page(), d.menu.world.only, welcomed(&d)), ("start", Some(GameId::S4), 0));
+    assert!(d.menu.world.first && d.menu.shown().back.is_none() && d.menu.tells_own_doings());
+    // the line leads to a sheet with the same as on the page with the games
+    assert!(d.reads("What the program does by itself"), "{:?}", d.texts());
+    d.click("behind:rules");
+    d.wait(0.5);
+    d.click("opt:crash_reports");
+    assert_eq!(d.asked(|o| *o == Out::Set { key: "crash_reports".into(), value: 0 }), 1);
+    d.key(Key::Escape);
+    d.wait(0.5);
+    assert_eq!((d.menu.page(), d.menu.world.first, welcomed(&d)), ("start", true, 0));
+    // whoever goes on has begun, once
+    d.click("options");
+    d.wait(0.5);
+    assert_eq!((d.menu.world.first, welcomed(&d)), (false, 1));
+    d.key(Key::Escape);
+    d.wait(0.5);
+    // (and the line stays for this time)
+    assert!(d.menu.page() == "start" && d.reads("What the program does by itself"));
+    d.click("options");
+    assert_eq!(welcomed(&d), 1);
+    // whoever leaves at once has not
+    let mut d = begun(World { ground_is_open: false, ..one_game("one", 0) });
+    assert_eq!(d.menu.page(), "start");
+    d.click("quit");
+    assert_eq!(welcomed(&d), 0);
+}
+
+/// Widelands alone is one game, too; with two somebody has to choose, and one that lacks something is
+/// told before the other one begins.
+#[test]
+fn which_games_are_one() {
+    // (the client has not settled it here)
+    let mut d = begun(one_game("free", 1));
+    assert_eq!((d.menu.page(), d.menu.world.only, d.menu.world.first), ("start", Some(GameId::Wl), true));
+    assert_eq!(d.asked(|o| *o == Out::Original(GameId::Wl)), 1);
+    assert_eq!(d.asked(|o| *o == Out::Set { key: "menu".into(), value: 0 }), 1);
+    assert!(d.reads("What the program does by itself"));
+    for two in ["both", "found"] {
+        d = begun(one_game(two, 1));
+        assert_eq!((d.menu.page(), d.menu.world.first), ("games", true), "{two}");
+        assert_eq!(d.asked(|o| matches!(o, Out::Original(_) | Out::Set { .. })), 0);
+        d.click("look:s4");
+        d.wait(0.5);
+        assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Welcomed)), ("landscape", 1));
+    }
+    // (`Home` begins with the files then)
+    let mut d = desk(one_game("half", 1));
+    d.menu.open(&mut d.ui, "files");
+    d.wait(0.5);
+    d.click("go-on");
+    d.wait(0.5);
+    assert_eq!((d.menu.page(), d.menu.world.only, d.menu.world.first), ("start", Some(GameId::S3), true));
 }
 
 /// On a first start the question that was answered before is not seen again on the way to the start page.
@@ -3476,7 +3619,7 @@ fn the_first_question_does_not_come_back_for_a_moment() {
     let any = sample::full().options[0].clone();
     let kind = OptKind::Choice(["map", "first", "new-world", "snow"].map(|w| Named::key(w, w)).into());
     d.menu.world.options.push(Opt { key: "ground_set".into(), kind, presets: None, value: 0, rule: false, off: None, ..any });
-    (d.menu.world.ground_is_open, d.menu.world.preset) = (true, 2);
+    (d.menu.world.ground_is_open, d.menu.world.preset, d.menu.world.grounds) = (true, 2, Grounds::There);
     d.menu.refresh(&mut d.ui);
     d.click("go-on");
     assert!(d.reads("Which game?"));
@@ -4796,6 +4939,19 @@ fn no_room_is_said_once() {
     assert_eq!(d.asked(|o| matches!(o, Out::NewsSeen)), 1);
 }
 
+/// An app whose place another one takes says so on the start page, and what to do.
+#[test]
+fn an_app_that_moves_says_where() {
+    let mut d = desk(World { moves: true, ..sample::full() });
+    d.show("start");
+    d.wait(0.5);
+    d.click("moves");
+    d.wait(0.4);
+    assert!(d.ui.is_open("message") && d.reads("install it there once more") && d.reads("stay in this app"));
+    d.click("answer:0");
+    assert!(!d.ui.is_open("message") && d.menu.page() == "start");
+}
+
 /// Only for a try: the start page and the way out say that it can stay.
 #[test]
 fn a_try_can_stay() {
@@ -5575,7 +5731,9 @@ fn the_way_says_the_number_once() {
 /// of the way makes room for them. (Polish, Spanish and Russian had only the numbers.)
 #[test]
 fn names_of_lessons_before_the_picture() {
-    for (names, picture) in [(["Food", "New land", "Soldiers"], true), (["Górnictwo i metal", "Sacerdotes y hechizos", "Больше поселенцев"], false)] {
+    let short = ["Food", "New land", "Soldiers"];
+    let long = ["Górnictwo i metal", "Sacerdotes y hechizos", "Больше поселенцев"];
+    let has_picture = |names: [&str; 3], w: f32| {
         let mut world = sample::learning();
         let lessons = world.campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap();
         // (twelve, as in the game)
@@ -5584,16 +5742,21 @@ fn names_of_lessons_before_the_picture() {
             m.id = (i + 1).to_string();
             m.title = wusel_catalog::Text::Game(format!("Tutorial {} · {}", i + 1, names[i % 3]));
         }
-        let mut d = desk(world);
+        let mut d = Desk::new("paper", "en", Screen { w, ..HD }, world);
         d.menu.open_campaign(&mut d.ui, "s4:tutorial");
         d.wait(0.5);
         let all = d.texts();
         for name in names {
-            assert!(all.iter().any(|t| t == name), "{name}: {all:?}");
+            assert!(all.iter().any(|t| t == name), "{w}: {name}: {all:?}");
         }
         let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
-        assert_eq!(d.shown.contains(&pic), picture, "{names:?}");
-    }
+        d.shown.contains(&pic)
+    };
+    // (the names are read at every width; a picture is there from some width on, with short names sooner)
+    let widths = || (0..12).map(|n| 1920.0 + 60.0 * n as f32);
+    let first = |names| widths().find(|w| has_picture(names, *w)).unwrap_or(f32::INFINITY);
+    let (with_short, with_long) = (first(short), first(long));
+    assert!(with_short < f32::INFINITY && with_short < with_long, "{with_short} {with_long}");
 }
 
 /// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
