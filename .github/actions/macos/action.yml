@@ -1,0 +1,33 @@
+name: The macOS version
+description: >-
+  The packages for macOS as the artifact `macos`, built on Linux, without Apple's SDK: this project
+  gets no macOS machines (AGENTS.md, "The macOS build"). Needs the artifact `notes`.
+
+inputs:
+  version: { required: true, description: "as in 0.5.42" }
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil
+    - uses: actions/download-artifact@v8
+      with:
+        name: notes
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-apple-darwin,x86_64-apple-darwin
+    - name: Build, package and check
+      shell: bash
+      env:
+        V: ${{ inputs.version }}
+        # what players write on the page "Report a problem or an idea" goes there
+        WUSEL_REPORT_URL: https://warpzone.gg/api/v1
+      run: |
+        .github/scripts/set-version.sh "$V"
+        export WUSEL_HISTORY=history.json
+        .github/scripts/build-macos.sh "$V"
+    - uses: actions/upload-artifact@v7
+      with:
+        name: macos
+        path: wusel-engine-*-macos-universal.zip

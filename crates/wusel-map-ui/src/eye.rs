@@ -199,10 +199,27 @@ pub fn bounds(grid: &Grid, m: &Measure) -> [f32; 4] {
     }
 }
 
+/// How far the view goes over the land for each pixel of the hand. From near it goes farther than what
+/// lies below a pixel: four times as large the land would otherwise move at a quarter of the speed.
+pub(crate) fn stride(zoom: f32) -> f32 {
+    zoom.max(1.0).sqrt() / zoom
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use wusel_map::doc::Game;
+
+    /// From near the hand reaches farther than the pixels it goes over, from afar never less than them.
+    #[test]
+    fn the_view_does_not_crawl_from_near() {
+        for zoom in [0.25, 0.5, 1.0] {
+            assert_eq!(stride(zoom) * zoom, 1.0, "{zoom}");
+        }
+        assert_eq!(stride(4.0) * 4.0, 2.0);
+        // and the nearer, the less of the land goes by
+        assert!([0.5f32, 1.0, 1.5, 2.0, 4.0, 6.0].windows(2).all(|z| stride(z[0]) > stride(z[1])));
+    }
 
     fn look(doc: &Document, zoom: f32, middle: (f32, f32)) -> Sight<'_> {
         let measure = Measure { across: 16.0, down: 9.0, lift: 2.0 };

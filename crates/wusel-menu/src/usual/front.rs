@@ -44,8 +44,9 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     let top = edge * 0.6;
     // (a narrow page has what is new above the name)
     let above = if slim && s.news.is_some() { 60.0 + gap } else { 0.0 };
-    let name = if low { 84.0 } else { 150.0 };
     let switch = if s.switch.is_some() { SWITCH_BELOW } else { 0.0 };
+    // (where the room is short the name makes some for the plate below it)
+    let name = if !low { 150.0 } else if switch > 0.0 { 68.0 } else { 84.0 };
     let party_high = if s.party.is_some() { 176.0 } else { 0.0 };
     let from = top + above + name + switch + gap;
     let to = room.h - edge * 0.6 - if slim && party_high > 0.0 { party_high + gap } else { 0.0 };
@@ -158,7 +159,9 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     // what is new, and which version this is
     if let Some(i) = s.news {
         let w = (self::wide(&i.name, Role::Label, theme) * 1.1 + 110.0).min(room.w - 2.0 * edge);
-        let n = row(vec![sign(i.sign.unwrap_or(Sign::Star), 28.0), label(&i.name).lines(1).centered().wide()]);
+        // (a star only where there is something to read)
+        let star = i.sign.map(|s| sign(s, 28.0));
+        let n = row(star.into_iter().chain([label(&i.name).lines(1).centered().wide()]).collect());
         let n = acts(i, press(i.id, n).plate(if news.is_some() { Plate::Main } else { Plate::Button }));
         let x = if slim { (room.w - w) / 2.0 } else { room.w - edge - w };
         stage.put(n, x, top, w, 58f32.max(room.finger));
@@ -461,22 +464,29 @@ impl<'a> Start<'a> {
     }
 }
 
-/// The way to another game is the name of this one: a button over it, with a small plate at its
-/// lower edge that says so. (So it is where one looks first, and needs no place among the entries.)
+/// The way to another game is the name of this one: a button over it, with a small plate below it
+/// that says so. (So it is where one looks first, and needs no place among the entries.)
 /// `wide`: of all of it.
 fn switch(i: &Item, wide: f32, theme: &Theme) -> Node {
     let mut what = vec![sign(i.sign.unwrap_or(Sign::Swap), 26.0)];
-    let word = self::wide(&i.name, Role::Note, theme);
-    if word + 26.0 + 8.0 + 2.0 * theme.look(Plate::Quiet).pad_x + 24.0 <= wide {
+    let named = switch_wide(i, theme) <= wide;
+    if named {
         what.push(note(&i.name).tone(Tone::Ink).lines(1));
     }
     let plate = row(what).gap(8.0).look("switch").width(Len::Fit).height(Len::Units(SWITCH)).anchor(0.5, 1.0);
-    acts(i, press(i.id, stack(vec![space(), plate])).look("name"))
+    let n = acts(i, press(i.id, stack(vec![space(), plate])).look("name"));
+    // (what stands there needs no words beside it)
+    if named { n } else { n.help(&i.name) }
 }
 
-/// How high the plate at the name of the game is, and how much of it reaches below that.
+/// How wide the name of the game has to be for the word on the plate below it.
+pub fn switch_wide(i: &Item, theme: &Theme) -> f32 {
+    wide(&i.name, Role::Note, theme) + 26.0 + 8.0 + 2.0 * theme.look(Plate::Quiet).pad_x + 24.0
+}
+
+/// How high the plate below the name of the game is, and what it takes there with the air above it.
 const SWITCH: f32 = 40.0;
-pub const SWITCH_BELOW: f32 = 26.0;
+pub const SWITCH_BELOW: f32 = SWITCH + 4.0;
 
 impl Stage {
     /// The way to another game, where the name of this one is drawn: left, top, width and height of

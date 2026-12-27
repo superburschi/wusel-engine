@@ -10,6 +10,7 @@
 
 pub mod front;
 mod journey;
+mod newest;
 
 use crate::{
     choice,
@@ -55,8 +56,16 @@ impl Skin for Usual {
             choice::KIND => return Some(choice::arrange(page, room)),
             "house" => return Some(house(page, room)),
             "saving" => return Some(saving(page, room)),
+            "help" | HELPING => return Some(helping(page, room)),
             _ => {}
         }
+        // (much to read, and a bar: that is the same in every look that has not built it itself)
+        let newer = page.id == id("update") && !self.0.builds(page);
+        if newer && !self.0.frames() {
+            return Some(newest::arrange(page, room, self.0.theme_of(&page.kind).unwrap_or(self.theme())));
+        }
+        let own = newer.then(|| newest::page(page, self.theme()));
+        let page = own.as_ref().unwrap_or(page);
         // (with the largest letters a long help leaves so little that no look has room for its own frame)
         let bare = page.told.is_some() && room.h < 400.0;
         if !bare && let Some(n) = self.0.arrange(page, room) {
@@ -79,7 +88,7 @@ impl Skin for Usual {
     }
 
     fn backdrop(&self, page: &Page) -> Backdrop {
-        if ["land", "choosing", "saving", crate::menu::BESIDE].contains(&&*page.kind) {
+        if ["land", "choosing", "saving", HELPING, crate::menu::BESIDE].contains(&&*page.kind) {
             return Backdrop::Clear;
         }
         if &*page.kind == choice::KIND {
@@ -90,6 +99,14 @@ impl Skin for Usual {
 
     fn ground(&self, room: &Room, high: f32) -> Option<Node> {
         self.0.ground(room, high)
+    }
+
+    fn builds(&self, page: &Page) -> bool {
+        self.0.builds(page)
+    }
+
+    fn frames(&self) -> bool {
+        self.0.frames()
     }
 
     fn go(&self, from: &str, to: &str) -> Go {
@@ -170,7 +187,8 @@ pub fn forgotten(page: &Page, all: &Node) -> Vec<&'static str> {
         }
         match &p.body {
             // the list itself: it is shown as something of its own, such as a road
-            Body::Items(l) => there(l.id) || l.items.iter().all(|i| there(i.id)),
+            // (a bar with its words is nothing to press, so it may have no name)
+            Body::Items(l) => there(l.id) || l.items.iter().all(|i| there(i.id) || i.progress.is_some() && seen.texts.contains(&i.name)),
             // (the maps stand beside their savegames, or here)
             Body::Pick(k) => there(k.id) || p.slot == "map" && there(MAP_LIST.into()),
             Body::Options(o) => o.iter().all(|e| matches!(e.value, Value::Head) || there(e.id)),
@@ -781,6 +799,13 @@ fn broad_as(name: &str) -> f32 {
     name.chars().map(|c| if c as u32 >= 0x2e80 { 26.0 } else { 14.0 }).sum::<f32>() + 40.0
 }
 
+/// What the list of all versions needs: number, a word, the day, and what is around them.
+fn versions_w(page: &Page) -> f32 {
+    let Some(Body::Items(l)) = page.part("list") else { return 0.0 };
+    let long = |s: &str, k: f32| s.chars().map(|c| if c as u32 >= 0x2e80 { 28.0 } else { k }).sum::<f32>();
+    l.items.iter().map(|i| long(&i.name, 14.0) + long(&i.note, 13.0)).fold(0.0, f32::max) + 80.0
+}
+
 fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<Node>>) -> Vec<Node> {
     let low = room.h < 820.0;
     let mut right = Vec::new();
@@ -989,6 +1014,8 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
         out.push(column(vec![middle.fill()]).fill());
     } else {
         let (one, other) = match corner {
+            // (what a version brought is long, its number is short)
+            _ if &*page.kind == "news" => (Len::Units(versions_w(page).min(room.w * 0.36)), Len::Fill(1.0)),
             // (of a picture of everything as much as possible, and of a list no wider lines than needed)
             _ if room.is_fine() && &*page.kind == "chains" => (Len::Fill(1.0), Len::Units(540.0)),
             // (a short list, and much to read)
@@ -1003,6 +1030,10 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
             _ => other,
         };
         let mut beside = column(beside).width(other).tall();
+        if &*page.kind == "news" {
+            // (longer lines are hard to read)
+            beside = beside.most(1480.0, 0.0);
+        }
         if is_held(room) {
             beside = beside.gap(8.0);
         }
@@ -1109,7 +1140,9 @@ fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
 fn narrow(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<Node>>) -> Vec<Node> {
     let low = room.h < 640.0;
     let help = parts.take("help");
-    let middle = parts.take_if(|p| ["list", "main", "people"].contains(&p.slot));
+    let mut middle = parts.take_if(|p| ["list", "main", "people"].contains(&p.slot));
+    // (all versions are behind a button, what the chosen one brought is to be read)
+    let versions = if &*page.kind == "news" { middle.pop() } else { None };
     let tabs = parts.take("tabs");
     // the map belongs to what a match is, so it stays in sight
     let map = parts.take("map");
@@ -1171,8 +1204,8 @@ fn narrow(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option
     }
     // both have to be seen: half and half, or the list as a button
     let list = middle.iter().any(|p| p.slot != "list" && !matches!(p.body, Body::Items(_)));
-    for p in &middle {
-        if list && p.slot == "list" {
+    for p in versions.iter().chain(&middle) {
+        if (list || versions.is_some()) && p.slot == "list" {
             let chosen = if let Body::Items(l) = &p.body { l.chosen.and_then(|c| l.items.get(c)) } else { None };
             let name = chosen.map_or_else(|| contents(&p.body), |i| i.name.to_string());
             let n = press(behind("list"), row(vec![label(&name).wide(), sign(Sign::Down, 26.0)])).plate(Plate::Button).help(&name);
@@ -1184,6 +1217,9 @@ fn narrow(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option
     if middle.is_empty() {
         out.push(tale.map_or_else(space, |t| scroll(page.id.at(2), aside(t, room, low))));
     }
+    // (all of the chat is behind the button: at least what was said last is in sight)
+    let said = rest.iter().find(|p| p.slot == "chat" && !low).and_then(|p| skin::said(&p.body, 2));
+    out.extend(said.map(|t| rich(&t).lines(2)));
     if !first.is_empty() {
         out.push(row(first));
     }
@@ -1207,13 +1243,30 @@ fn house(page: &Page, room: &Room) -> Node {
     column(kids).gap(12.0).width(Len::Units((room.w - 60.0).min(700.0)))
 }
 
-/// The savegames of a match, over it: a window as wide as they need, with the match around it.
-fn saving(page: &Page, room: &Room) -> Node {
-    // (what a finger can press is so high that there would be hardly any savegame below it)
+/// A page over a match as a window no larger than it needs, with the match around it. `inside` makes
+/// what is on it, one below the other, for the size the window can have at most; `true`: there every
+/// line counts. `list`: only its list needs height, so a short one makes the window lower.
+pub(crate) fn window(room: &Room, list: bool, inside: impl FnOnce(&Room, bool) -> Vec<Node>) -> Node {
+    // (what a finger can press is so high that there would be hardly any line of a list below it)
     let low = room.h < if room.finger > 80.0 { 900.0 } else { 700.0 };
-    // (whoever has many of them wants to see many)
-    let w = (room.w - if low { 24.0 } else { 80.0 }).min(1800.0);
+    // (whoever has a long list wants to see much of it)
+    let w = (room.w - if low { 24.0 } else { 80.0 }).min(if low { 1800.0 } else { 1500.0 });
     let h = (room.h - if low { 16.0 } else { 60.0 }).min(1400.0);
+    let kids = inside(&Room { w, h, ..*room }, low);
+    // (then more of the match is to be seen)
+    let needs = kids.iter().map(rows_high).fold(0.0, f32::max);
+    let h = if low || !list { h } else { h.min((needs + 420.0).max(560.0)) };
+    let window = column(kids).gap(if low { 10.0 } else { 16.0 }).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h));
+    column(vec![window]).align(Align::Center, Align::Center).fill()
+}
+
+/// The savegames of a match, over it.
+fn saving(page: &Page, room: &Room) -> Node {
+    window(room, true, |room, low| savegames(page, room, low))
+}
+
+fn savegames(page: &Page, room: &Room, low: bool) -> Vec<Node> {
+    let (w, h) = (room.w, room.h);
     let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
     let search = page.part("search").map(|b| skin::part(b, room));
     let mut save = Vec::new();
@@ -1231,7 +1284,11 @@ fn saving(page: &Page, room: &Room) -> Node {
         kids.push(row(save.into_iter().chain(beside).chain([close]).collect()).gap(14.0));
         kids.extend(below);
     } else {
-        kids.push(row([head(&page.title).wide()].into_iter().chain(search).chain([close]).collect()).gap(14.0));
+        kids.push(match h < 800.0 {
+            // (its name, large, and the search beside it would take two lines)
+            true => row([head(&page.title).wide()].into_iter().chain(search).chain([close]).collect()).gap(14.0),
+            false => skin::heading(page, search.into_iter().collect()),
+        });
         if !save.is_empty() {
             kids.push(row(save).gap(14.0));
         }
@@ -1249,8 +1306,94 @@ fn saving(page: &Page, room: &Room) -> Node {
     if let Some(Body::Items(l)) = page.part("act") {
         kids.push(row(l.items.iter().map(|i| button(i, true).wide()).collect()).gap(14.0));
     }
-    let window = column(kids).gap(if low { 10.0 } else { 16.0 }).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h));
-    column(vec![window]).align(Align::Center, Align::Center).fill()
+    kids
+}
+
+/// The kind of the help over a match; in the menu it is "help".
+pub(crate) const HELPING: &str = "helping";
+
+/// All help as a window. The way to a report is the largest button and stands at the top right,
+/// whatever is shown below.
+fn helping(page: &Page, room: &Room) -> Node {
+    window(room, false, |room, low| all_help(page, room, low))
+}
+
+fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
+    let (w, h) = (room.w, room.h);
+    let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { &l.items[..] } else { &[] };
+    let narrow = w < 1100.0;
+    // (in a small window and on a phone every line counts: whoever has come knows what the page is, so
+    // its sides stand there. What the keys are for has a line of its own if it has no room beside them)
+    let word = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 24.0 } else if c as u32 >= 0x400 { 13.0 } else { 11.0 }).sum::<f32>();
+    // (each with the edges of its button, and at both ends the signs for a controller)
+    let names = |b: &Body| if let Body::Pick(k) = b { k.names.iter().map(|n| word(n) + 40.0).sum::<f32>() + 60.0 } else { 0.0 };
+    let sides: Vec<&Body> = ["tabs", "device"].iter().filter_map(|s| page.part(s)).collect();
+    // (the button for a report, the one that closes the page, and what is between them)
+    let others = items("report").iter().map(|i| (word(&i.name) * 1.2 + 90.0).max(if narrow { 0.0 } else { 300.0 })).sum::<f32>() + 70f32.max(room.finger) + 60.0;
+    let tabs = sides.first().map_or(0.0, |b| names(b)) + others;
+    let few = (low || &*page.kind == HELPING) && tabs <= w;
+    let all = sides.iter().copied().map(names).sum::<f32>() + others;
+    let beside = !few || all <= w;
+    let taken = if beside { all } else { tabs };
+    let mut report = Vec::new();
+    for i in items("report") {
+        // (its key stands on it, or beside it where it is only one line high)
+        if !i.note.is_empty() && low && if few { taken + 220.0 <= w } else { !narrow } {
+            report.push(note(&i.note).width(Len::Fit));
+        }
+        report.push(button(i, low).least(if narrow { 0.0 } else { 300.0 }, 0.0));
+    }
+    let mut picks: Vec<Node> = sides.iter().map(|b| skin::part(b, room)).collect();
+    let search = page.part("search").map(|b| skin::part(b, room));
+    let mut kids = vec![match few || low || h < 800.0 {
+        // (as the savegames: a large name and the button beside it would take two lines)
+        true => {
+            let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
+            let first = if few && !picks.is_empty() {
+                let here = if beside { picks.len() } else { 1 };
+                picks.drain(..here).chain([space().wide()]).collect()
+            } else {
+                vec![head(&page.title).wide()]
+            };
+            row(first.into_iter().chain(report).chain([close]).collect()).gap(14.0)
+        }
+        false => skin::heading(page, report),
+    }];
+    // (what they look for is found on all sides at once)
+    let mut foot: Vec<Node> = items("act").iter().chain(items("more")).map(|i| button(i, true)).collect();
+    if few {
+        if !picks.is_empty() {
+            kids.push(row(picks.into_iter().chain([space().wide()]).collect()));
+        }
+        foot.push(space().wide());
+        foot.extend(search);
+    } else {
+        let line = if picks.is_empty() { search.into_iter().collect() } else { picks.into_iter().chain([space().wide()]).chain(search).collect() };
+        // (in one line they begin and end where the list does)
+        kids.push(if narrow { turning(line) } else { row(line) }.gap(if low { 10.0 } else { 20.0 }));
+    }
+    let inner = Room { w: w - 60.0, h: h - if few || low { 200.0 } else { 300.0 }, ..*room };
+    let side = |slot| page.parts.iter().find(|p| p.slot == slot);
+    let tale = |p: &Part| skin::part(&p.body, &inner);
+    kids.push(match (side("main").or(side("list")), side("story")) {
+        // (a row opens what it tells of where both have no room beside each other)
+        (Some(list), Some(story)) if inner.w >= 1000.0 => {
+            row(vec![centre(list, page, &inner).width(Len::Fill(1.0)), tale(story).width(Len::Fill(1.35))]).gap(20.0).fill()
+        }
+        (Some(list), _) => centre(list, page, &inner).fill(),
+        (None, Some(story)) => column(vec![tale(story)]).fill(),
+        _ => space().fill(),
+    });
+    if !foot.is_empty() {
+        kids.push(if few && w >= 1500.0 { row(foot) } else { turning(foot) }.gap(12.0));
+    }
+    kids
+}
+
+/// How high the longest list in it is with all its rows.
+fn rows_high(n: &Node) -> f32 {
+    let own = if let Kind::Rows(r) = &n.kind { r.count as f32 * (r.row_h + n.gap.unwrap_or(0.0)) } else { 0.0 };
+    n.kids.iter().map(rows_high).fold(own, f32::max)
 }
 
 /// What explains the games: with a sign and a few words each, in two columns that are read downwards,

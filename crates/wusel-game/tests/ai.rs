@@ -797,6 +797,27 @@ fn pioneers_go_out_in_groups() {
     panic!("at most {together} pioneers together");
 }
 
+/// What a hard computer player's pioneers close in is its land, too, so that no holes with borders
+/// around them are left below trees and stones. People's pioneers, and those of the computer
+/// players as they were, take one field at a time.
+#[test]
+fn pioneers_leave_no_holes() {
+    use wusel_game::grid::DIRS;
+    let taken = |level: u8, sturdy: bool| {
+        let mut g = game(RUSH)?;
+        g.tweaks.sturdy_computers = sturdy;
+        g.step(&[(0, Command::SetAi { player: 1, level })]);
+        let around = |c: Pos| DIRS.map(|d| c.offset(d.0, d.1));
+        let bare = |c: Pos| g.world.inside(c) && g.world.owner_at(c) == 0;
+        let tree = (0..g.world.cells()).map(|i| g.world.pos(i)).find(|&c| bare(c) && g.world.blocked(c) && around(c).iter().all(|&n| bare(n) && !g.world.blocked(n))).expect("a tree on nobody's land");
+        around(tree).iter().for_each(|&c| g.pioneer_claim(1, c));
+        assert!(around(tree).iter().all(|&c| g.world.owner_at(c) == 1));
+        Some(g.world.owner_at(tree))
+    };
+    let Some(hard) = taken(3, true) else { return };
+    assert_eq!((hard, taken(3, false), taken(0, true)), (1, Some(0), Some(0)));
+}
+
 /// Houses bring their people once. A sturdy computer player that is short of people pulls an empty
 /// one down and builds the next one on the same ground; the original's lets them stand.
 #[test]
@@ -875,4 +896,55 @@ fn towers_nobody_needs_are_torn_down() {
 
 fn off_is_empty(g: &Game) -> bool {
     g.ai.players[0].mil.as_ref().is_none_or(|m| m.off.is_empty())
+}
+
+/// Where the towers of several players overlap, whoever had the land first keeps it: no field
+/// changes hands but by a tower that is manned, taken or gone, or by a pioneer.
+#[test]
+fn nothing_changes_at_a_border_while_no_tower_changes() {
+    let Some(mut g) = game("Map/Multiplayer/Issos Brawl.map") else { return };
+    for (p, player) in (1..).zip(g.mil.players.iter_mut()) {
+        player.alliance = p;
+    }
+    let orders: Vec<_> = (1..=4).map(|player| (0, Command::SetAi { player, level: 2 })).collect();
+    g.step(&orders);
+    let towers = |g: &Game| -> Vec<_> { g.mil.towers.iter().map(|(&id, t)| (id, t.uid, t.occupied, g.entities.get(id).map(|e| e.owner))).collect() };
+    let pioneer = |g: &Game, c: Pos| {
+        let is = |k: &Kind| matches!(k, Kind::Settler(s) if s.stype == wusel_game::specialists::PIONEER);
+        g.entities.iter().any(|e| e.alive && is(&e.kind) && e.pos.dist(c) <= 3)
+    };
+    let (mut land, mut stand) = (g.world.owner.to_vec(), towers(&g));
+    let (mut events, mut quiet, mut dug) = (0, 0, 0);
+    for _ in 0..12 * 60 {
+        let mut same = true;
+        for _ in 0..14 {
+            g.step(&[]);
+            let now = towers(&g);
+            same &= now == stand;
+            stand = now;
+        }
+        let now = g.world.owner.to_vec();
+        if same {
+            quiet += 1;
+            for i in (0..now.len()).filter(|&i| now[i] != land[i]) {
+                let c = g.world.pos(i);
+                assert!(pioneer(&g, c), "{c:?} went from {} to {} at tick {}", land[i], now[i], g.tick);
+                dug += 1;
+            }
+        } else {
+            events += 1;
+        }
+        land = now;
+    }
+    // (there are such borders, and the stones on them are where they belong)
+    let foreign = |i: usize| {
+        let c = g.world.pos(i);
+        land[i] != 0 && wusel_game::grid::DIRS.iter().any(|d| !matches!(g.world.owner_at(c.offset(d.0, d.1)), 0) && g.world.owner_at(c.offset(d.0, d.1)) != land[i])
+    };
+    let meet = (0..land.len()).filter(|&i| foreign(i)).count();
+    eprintln!("{quiet} quiet seconds, {events} with a tower that changed, {dug} fields of pioneers, {meet} fields where two players meet");
+    assert!(meet > 100 && quiet > 300);
+    let stones = g.mil.border.to_vec();
+    g.rebuild_border();
+    assert!(stones == g.mil.border.to_vec(), "border stones out of place");
 }

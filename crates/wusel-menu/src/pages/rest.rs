@@ -18,7 +18,7 @@ use wusel_ui::{
 };
 
 /// The page of the program.
-const OURS: &str = "https://github.com/wusel-engine/wusel-engine";
+pub(super) const OURS: &str = "https://github.com/wusel-engine/wusel-engine";
 /// Where players and makers talk with each other.
 pub const DISCORD: &str = "https://discord.gg/fzqeXfgyVQ";
 
@@ -132,7 +132,7 @@ impl Menu {
             _ if ready => vec![self.main("restart", "restart", Some(Sign::Check)), self.small("later", "later", None)],
             _ if matches!(w.update, Update::There(_)) => vec![self.main("load", "update-load", Some(Sign::Down)), self.small("later", "later", None)],
             _ if closed => vec![self.main("page", "news-page", Some(Sign::Globe)), self.small("later", "later", None)],
-            _ => vec![self.main("ok", "ok", Some(Sign::Check))],
+            _ => vec![self.main("ok", if w.is_unread() { "news-read" } else { "ok" }, Some(Sign::Check))],
         };
         let act_later = act.len() > 1;
         // (beside a new version there is something else to decide)
@@ -203,6 +203,19 @@ impl Menu {
         self.out(Out::NewsSeen);
     }
 
+    /// The same by itself, once after an update and before anything else on the start page. Whoever
+    /// closes it without reading finds it at the button of the version.
+    pub fn tell_unread(&mut self, ui: &mut Ui) {
+        let w = &self.world;
+        if !w.news_opens || self.page() != "start" || !self.sheets.is_empty() || w.first || w.report.crashed || w.together() {
+            return;
+        }
+        if self.tell_news(ui) {
+            self.world.news_opens = false;
+            self.out(Out::NewsTold);
+        }
+    }
+
     /// What is new since the last time in a small window over the page, with one button: read. All
     /// versions are on a page of their own, which has a place elsewhere. `false`: there is nothing
     /// new, or a version waits for a restart.
@@ -234,10 +247,12 @@ impl Menu {
     pub(crate) fn loading(&self) -> Page {
         let l = &self.world.loading;
         let pic = l.picture.clone().and_then(|p| self.pic(p));
-        let bar = Item { progress: Some(l.part.unwrap_or(0.0).clamp(0.0, 1.0)), rank: Rank::Small, ..Item::new(self.id("bar"), &l.title) };
-        let mut p = Page::new("loading", "loading", &self.t("loading"))
-            .with("story", Body::Story { title: l.title.as_str().into(), text: plain(&l.tip).into(), pic })
-            .with("bar", self.small_items("loading-bar", vec![bar]));
+        let mut p = Page::new("loading", "loading", &self.t("loading")).with("story", Body::Story { title: l.title.as_str().into(), text: plain(&l.tip).into(), pic });
+        // (one that stays empty looks as if nothing went on)
+        if let Some(part) = l.part {
+            let bar = Item { progress: Some(part.clamp(0.0, 1.0)), rank: Rank::Small, ..Item::new(self.id("bar"), &l.title) };
+            p = p.with("bar", self.small_items("loading-bar", vec![bar]));
+        }
         if l.can_stop {
             let stop = if l.begins { "leave-match" } else { "stop-loading" };
             p = p.with("act", Body::Items(Items::new("loading-act", vec![self.main("stop", stop, Some(Sign::Cross))])));
@@ -309,10 +324,11 @@ impl Menu {
             ("news", "restart" | "load") => self.take_update(ui),
             ("update", "play") => self.play_old(),
             ("news", "page") => self.out(Out::Web(format!("{OURS}/releases/latest"))),
-            ("news", "ok" | "later") => {
+            ("news", "ok") => {
                 self.news_seen();
                 self.back(ui);
             }
+            ("news", "later") => self.back(ui),
             ("welcome", "ok") => {
                 self.world.first = false;
                 self.at.newcomer = true;

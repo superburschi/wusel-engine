@@ -111,6 +111,8 @@ pub(crate) const TOLD: &str = "told";
 
 /// A choice between more than these opens a list of them when its name is pressed.
 const FEW: usize = 4;
+/// The question that tells what did not work.
+const WRONG: &str = "wrong";
 
 /// The id of a button that opens a slot as a sheet over the page, for skins
 /// that have no room for it. `*`: everything but `list`, `main`, `people`,
@@ -179,6 +181,8 @@ pub(crate) enum Then {
     Nothing,
     /// The last answer is "yes": do this.
     Do(Vec<Out>),
+    /// Whether there shall be an icon on the desktop: "no" is an answer, too.
+    Desktop,
     /// Back from the page `free`: the first answer keeps the place in the room.
     Leave,
     /// Take the program off the computer: with everything of the player's, or without it.
@@ -221,6 +225,8 @@ pub(crate) enum Then {
     Away,
     /// They have read what is new.
     Read,
+    /// They have read what did not work: this, which they can copy or report.
+    Wrong(String),
     /// The version that is there, now.
     Update,
     /// Only tried so far: away, or onto this computer.
@@ -760,7 +766,8 @@ impl Menu {
         };
         p = self.with_lists(p);
         p.id = s.id;
-        Some(p.back(&self.t("close")))
+        // (a question is left by its first answer: a button beside it that does the same only makes one wonder)
+        Some(if matches!(s.over, Over::Ask(..)) { p } else { p.back(&self.t("close")) })
     }
 
     /// Ask people something. One question at a time: a new one takes the
@@ -800,10 +807,10 @@ impl Menu {
         }
     }
 
-    /// Something did not work.
+    /// Something did not work: what, and what one can do about it.
     pub fn error(&mut self, ui: &mut Ui, text: &str) {
-        let q = Question { text: text.into(), ..self.question("error", "", &["ok"]) };
-        self.over(ui, None, Place::Center, Over::Ask(q, Then::Nothing));
+        let q = Question { id: WRONG.into(), text: format!("{text}\n\n{}", self.t("error-do")), ..self.question("error", "", &["ok", "error-copy", "help-report"]) };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Wrong(text.into())));
     }
 
     /// Texts by key; an empty key is no text.
@@ -842,6 +849,16 @@ impl Menu {
                 if let (What::Text(t), Some(i), "text") = (&e.what, &mut q.input, name) {
                     i.0 = t.chars().take(i.2).collect();
                     return self.show(ui);
+                }
+                if let (What::Press, Then::Wrong(text), "answer:1") = (&e.what, &*then, name) {
+                    // (it stays there: they may want to read it once more)
+                    let text = text.clone();
+                    return self.copy(ui, text);
+                }
+                // (only its own button says that it has been read)
+                if closes && *then == Then::Read {
+                    self.close(ui, sheet);
+                    return self.refresh(ui);
                 }
                 let answer = if closes { Some(0) } else { name.strip_prefix("answer:").and_then(|n| n.parse().ok()) };
                 if let (Some(a), true) = (answer, closes || e.what == What::Press) {

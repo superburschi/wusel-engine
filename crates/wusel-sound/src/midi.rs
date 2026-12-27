@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Plays MIDI files: the notes in order of time, handed to one of the two synthesizers.
+//! Plays MIDI files: the notes in order of time, handed to one of the synthesizers.
 
-use crate::{Error, Result, fm, own};
+use crate::{Error, Result, fm, own, sampler};
 use wusel_formats_s2::midi::Midi;
 
 /// The channel of the drums.
@@ -192,6 +192,8 @@ pub struct Channel {
     pub pan: u8,
     /// Part of the sound that goes into the reverb.
     pub reverb: u8,
+    /// The same for the chorus.
+    pub chorus: u8,
     pub pedal: bool,
     /// Semitones.
     pub bend: f32,
@@ -205,6 +207,7 @@ impl Default for Channel {
             expression: 127,
             pan: 64,
             reverb: 40,
+            chorus: 0,
             pedal: false,
             bend: 0.0,
         }
@@ -219,6 +222,7 @@ impl Channel {
             11 => self.expression = value,
             64 => self.pedal = value >= 64,
             91 => self.reverb = value,
+            93 => self.chorus = value,
             121 => {
                 self.expression = 127;
                 self.pedal = false;
@@ -237,6 +241,7 @@ impl Channel {
 pub enum Synth {
     Fm(Box<fm::Synth>),
     Own(Box<own::Synth>),
+    Font(Box<sampler::Synth>),
 }
 
 impl Synth {
@@ -244,6 +249,7 @@ impl Synth {
         match self {
             Self::Fm(s) => s.event(e),
             Self::Own(s) => s.event(e),
+            Self::Font(s) => s.event(e),
         }
     }
 
@@ -251,6 +257,7 @@ impl Synth {
         match self {
             Self::Fm(s) => s.render(out),
             Self::Own(s) => s.render(out),
+            Self::Font(s) => s.render(out),
         }
     }
 
@@ -258,6 +265,7 @@ impl Synth {
         match self {
             Self::Fm(s) => s.is_silent(),
             Self::Own(s) => s.is_silent(),
+            Self::Font(s) => s.is_silent(),
         }
     }
 }
