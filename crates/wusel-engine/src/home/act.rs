@@ -114,7 +114,14 @@ impl Home {
             Out::Account(n) => self.account(ToAccount::Number(n)),
             Out::NewAccount(name) => self.account(ToAccount::New(name)),
             Out::LinkAccount(code) => self.account(ToAccount::Link(code)),
-            Out::LookAccount => self.menu.world.online.account = gather::account(),
+            Out::LookAccount => {
+                // (another machine may have moved its switch since the menu was prepared)
+                let now = gather::account();
+                if now != self.menu.world.online.account {
+                    self.menu.world.online.account = now;
+                    self.menu.refresh(&mut self.ui);
+                }
+            }
             Out::KeepSaves(on) => self.chore(false, move || platform::get().keep_saves(on).map(|()| String::new())),
             Out::ForgetSaves => self.chore(true, || platform::get().forget_saves().map(|()| tr!("saves-forgotten"))),
             Out::ZipSaves => self.chore(true, super::platform::zip_saves),

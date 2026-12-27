@@ -55,29 +55,30 @@ impl KvStore for LastGame {
     fn set(&mut self, key: &str, value: Value) -> warpzone_kit::Result<()> {
         if crate::cloud::is_on(&self.account) {
             self.account.set_queued(key, to_send(&value))?;
-        } else if there(&self.account).is_some() {
-            self.account.set_queued(key, Value::Null)?;
         }
+        // (if it was switched off, `settle` empties what is there: once that is known)
         self.here.set(key, value)
     }
 }
 
 /// How it has to be in the account. `read`: what is there now is known (else only what must not go
-/// out is dealt with). `true`: there is something to send.
+/// out is dealt with: the switch may be another one by now, and another machine may have played since).
+/// `true`: there is something to send.
 pub fn settle(account: &Store, read: bool) -> bool {
     // (this also keeps here what earlier versions had only there)
     let Some(mut last) = LastGame::open(account.clone()) else { return false };
     let Some(there) = there(account) else {
         return read && crate::cloud::is_on(account) && last.get(WARP).is_some_and(|all| all != Value::Object(Default::default()) && last.set(WARP, all).is_ok());
     };
+    // (what waits to be sent since an earlier version goes out with the first request)
+    if !read && account.status().is_ok_and(|s| s.queued == 0) {
+        return false;
+    }
     if !crate::cloud::is_on(account) {
         return account.set_queued(WARP, Value::Null).is_ok();
     }
-    // (what waits to be sent since an earlier version goes out with the first request)
-    let waits = || account.status().is_ok_and(|s| s.queued > 0);
     let Some(all) = last.get(WARP) else { return false };
-    let changes = to_send(&all) != there && (read || waits());
-    changes && last.set(WARP, all).is_ok()
+    to_send(&all) != there && last.set(WARP, all).is_ok()
 }
 
 /// The records of all sets of players, here and in the account.
@@ -322,6 +323,23 @@ mod tests {
         assert!(settle(&store, true));
         assert_eq!(there(&store).unwrap()[&set]["save"], "Evening.s4save");
         assert_eq!(there(&store).unwrap()[&set]["settings"]["map"], json!(["Map", "User", "a.map"]));
+    }
+
+    /// Before the account is read this machine knows only how the switch was the last time. It must
+    /// not empty then what another machine has written since.
+    #[test]
+    fn nothing_is_taken_back_unread() {
+        let Some((_, store)) = begun("nothing_is_taken_back_unread") else { return };
+        store.set_queued(WARP, json!({ "x": { "save": "Noon.s4save", "updated_at": 5 } })).unwrap();
+        // (as if that had come from the account: nothing waits)
+        let folder = Path::new(&std::env::var_os("WARPZONE_HOME").unwrap()).join("accounts").join(crate::accounts::current());
+        let journal = folder.join("sync").join(crate::wz::GAME_ID).join("journal.json");
+        assert!(journal.is_file(), "{journal:?}");
+        std::fs::write(&journal, r#"{"next": 9, "ops": []}"#).unwrap();
+        assert!(!settle(&store, false) && there(&store).is_some());
+        crate::warp::record_save(&save("Evening.s4save"));
+        assert!(there(&store).is_some(), "nor does a match that begins at once");
+        assert!(settle(&store, true) && there(&store).is_none());
     }
 
     #[test]
