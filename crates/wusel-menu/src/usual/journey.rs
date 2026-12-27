@@ -230,6 +230,29 @@ fn tale(all: &[&str], (wide, high): (f32, f32), theme: &Theme) -> Node {
     column(all.iter().map(|p| rich(p).times(times)).collect()).gap(APART)
 }
 
+/// What a way leaves free at its two ends together.
+const EDGES: f32 = 24.0;
+
+/// So many lines of a name have room below a station when the way has `rows` rows and is `h` high.
+fn lines_under(rows: usize, h: f32, line: f32) -> usize {
+    ((h / rows as f32 - STATION - LOWER - 8.0) / line).min(4.0) as usize
+}
+
+/// In how many rows the stations of a way can have their names, all of them to be read in full;
+/// `None`: in no way.
+fn rows_with_names(l: &Items, (w, h): (f32, f32), theme: &Theme) -> Option<usize> {
+    let many = l.items.len().max(1);
+    let look = &theme.texts[Role::Note as usize];
+    let line = (look.size * look.line).ceil();
+    // (as small as letters may become; so many lines as there is room for)
+    let letter = look.min.min(look.size) * look.wide;
+    let most = |rows: usize| lines_under(rows, h, line);
+    (1..=many).take_while(|rows| most(*rows) >= 2).find(|rows| {
+        let each = (w - EDGES) / many.div_ceil(*rows) as f32;
+        each >= STATION + 8.0 && l.items.iter().all(|i| lines_of(topic(i), each - 6.0, letter).is_some_and(|n| n <= most(*rows)))
+    })
+}
+
 /// The missions of a campaign as stations of a way, and about how high that is. The second: how much
 /// room there is for them.
 fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
@@ -237,14 +260,9 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
     let note_look = &theme.texts[Role::Note as usize];
     let line = (note_look.size * note_look.line).ceil();
     // names only where all of them can be read at once; the one somebody is at stands below in full
-    let w = w - 24.0;
-    // (as small as letters may become; so many lines as there is room for)
-    let letter = note_look.min.min(note_look.size) * note_look.wide;
-    let lines_in = |rows: usize| ((h / rows as f32 - STATION - LOWER - 8.0) / line).min(4.0) as usize;
-    let fit = (1..=many).take_while(|rows| lines_in(*rows) >= 2).find(|rows| {
-        let each = w / many.div_ceil(*rows) as f32;
-        each >= STATION + 8.0 && l.items.iter().all(|i| lines_of(topic(i), each - 6.0, letter).is_some_and(|n| n <= lines_in(*rows)))
-    });
+    let fit = rows_with_names(l, (w, h), theme);
+    let w = w - EDGES;
+    let lines_in = |rows: usize| lines_under(rows, h, line);
     let most = fit.map_or(2, lines_in);
     let named = fit.is_some();
     let each = many.div_ceil(fit.unwrap_or_else(|| many.div_ceil(((w / (STATION + 4.0)) as usize).max(3))));
@@ -354,7 +372,10 @@ pub(super) fn campaign(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     // the picture of the campaign at the end of the way, where that has more room than it needs
     let pic = about.pic.filter(|_| !low && (room.w - 340.0) / l.items.len() as f32 >= 120.0);
     let pic_h = most.min(160.0);
-    let (stations, way_h) = way(l, (room.w - if pic.is_some() { 2.0 * pic_h + 20.0 } else { 0.0 }, most), theme);
+    let beside = room.w - 2.0 * pic_h - 20.0;
+    // (the names of the missions say more than the picture: it goes where they fit only without it)
+    let pic = pic.filter(|_| rows_with_names(l, (beside, most), theme).is_some() || rows_with_names(l, (room.w, most), theme).is_none());
+    let (stations, way_h) = way(l, (if pic.is_some() { beside } else { room.w }, most), theme);
     let mut first = vec![scroll(page.id.at(8), stations).height(Len::Fit).most(0.0, most).wide()];
     first.extend(pic.map(|p| picture(p, 2.0 * pic_h, pic_h)));
     let way_h = if pic.is_some() { way_h.max(pic_h) } else { way_h }.min(most);

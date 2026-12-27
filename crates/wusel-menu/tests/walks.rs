@@ -5571,6 +5571,31 @@ fn the_way_says_the_number_once() {
     assert!(d.reads("Tutorial 1 · Subject 1"), "{all:?}");
 }
 
+/// The names of the lessons are there in languages with long words, too: the campaign's picture at the end
+/// of the way makes room for them. (Polish, Spanish and Russian had only the numbers.)
+#[test]
+fn names_of_lessons_before_the_picture() {
+    for (names, picture) in [(["Food", "New land", "Soldiers"], true), (["Górnictwo i metal", "Sacerdotes y hechizos", "Больше поселенцев"], false)] {
+        let mut world = sample::learning();
+        let lessons = world.campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap();
+        // (twelve, as in the game)
+        lessons.missions.extend(lessons.missions.clone());
+        for (i, m) in lessons.missions.iter_mut().enumerate() {
+            m.id = (i + 1).to_string();
+            m.title = wusel_catalog::Text::Game(format!("Tutorial {} · {}", i + 1, names[i % 3]));
+        }
+        let mut d = desk(world);
+        d.menu.open_campaign(&mut d.ui, "s4:tutorial");
+        d.wait(0.5);
+        let all = d.texts();
+        for name in names {
+            assert!(all.iter().any(|t| t == name), "{name}: {all:?}");
+        }
+        let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
+        assert_eq!(d.shown.contains(&pic), picture, "{names:?}");
+    }
+}
+
 /// Whoever presses twice where it goes on to a mission does not end in a room for guests: that button is
 /// somewhere else on the next page, and can be found there.
 #[test]
