@@ -660,8 +660,7 @@ fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
         Local::SaveAndLeave => "save and leave",
         Local::Menu => "back to the menu",
         Local::SaveNow => "save",
-        Local::Saves { load: false } => "savegames",
-        Local::Saves { load: true } => "load",
+        Local::Saves { .. } => "savegames",
         Local::Options => "settings in the panel",
         Local::HelpLine => "help in words",
         Local::AskToLeave => "ask to leave",
@@ -730,7 +729,7 @@ fn one_place(modern: bool) {
         // where they are looked for: leaving, the game, its pictures
         let on = |what: &str| places.get(what).map(|p| p[0]);
         let (settings, saving) = if modern { (36, super::settings_pages::OWN) } else { (38, 38) };
-        for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("ask to leave", 91), ("load", 91), ("all settings", settings), ("report", settings), ("autosave", saving), ("HD", 36), ("sharpness", 36), ("other pictures", 36)] {
+        for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("ask to leave", 91), ("savegames", 91), ("all settings", settings), ("report", settings), ("autosave", saving), ("HD", 36), ("sharpness", 36), ("other pictures", 36)] {
             assert_eq!(on(what), Some(page), "{what}");
         }
     }
