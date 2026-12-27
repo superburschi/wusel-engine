@@ -1554,7 +1554,8 @@ impl Menu {
         let cheats = if w.together() && self.with_cheats() { self.t("with-cheats") } else { String::new() };
         let marked = w.setup.as_ref().is_some_and(|s| !s.campaign && s.computer_places().iter().any(|n| s.at(*n).next().is_none() && s.place(*n).and_then(|p| p.computer.as_ref()).is_some_and(self::cheats)));
         let marked = if marked { self.star_means() } else { String::new() };
-        let note = state.unwrap_or_else(|| Menu::line(&[&hint, &rules, &cheats, &marked]));
+        // (what is in the way is said alone: until it is gone, nothing else matters)
+        let note = state.unwrap_or_else(|| if hint.is_empty() { Menu::line(&[&rules, &cheats, &marked]) } else { hint });
         if !note.is_empty() {
             p = p.note(&note);
         }

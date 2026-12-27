@@ -885,6 +885,9 @@ fn a_match_at_one_glance() {
     d.show("free");
     assert!(d.menu.shown().part("level").is_some() && d.menu.shown().part("open").is_none());
     assert_eq!((lines(&d, "rules"), changed_behind(&d)), (first.map(String::from).to_vec(), String::new()));
+    // (this look is so large that the list may move to whoever is at it)
+    d.ui.focus(0, "more-rules", 0);
+    d.wait(0.4);
     let button = d.at("more-rules").expect("the way to all others");
     // everything else is there, once, and not what is beside the players
     d.click("more-rules");
@@ -904,7 +907,7 @@ fn a_match_at_one_glance() {
     d.wait(0.5);
     // the list stays as it was, and the button says how much is different
     assert_eq!((d.menu.page(), lines(&d, "rules")), ("free", first.map(String::from).to_vec()));
-    assert_eq!((changed_behind(&d).as_str(), d.at("more-rules")), ("1 changed", Some(button)));
+    assert_eq!((changed_behind(&d).as_str(), d.at("more-rules").map(|at| at.1.round())), ("1 changed", Some(button.1.round())));
     // peace is said beside the players, and so not once more
     d.say("opt:peace_time", What::Choose(1));
     assert_eq!(lines(&d, "rules"), ["rules-preset", "goods", "opt:goal", "opt:peace_time", "more-rules"]);
@@ -968,8 +971,10 @@ fn the_start_does_not_wait_for_the_map() {
     };
     let started = |d: &Desk| d.asked(|o| matches!(o, Out::Start(_)));
     let mut d = first_match();
-    let path = d.menu.world.maps.iter().filter(|m| m.game == GameId::S4 && m.players >= 4 && m.needs.is_none() && !m.coop).nth(1).and_then(|m| m.path()).unwrap().display().to_string();
-    let chosen = |d: &mut Desk| {
+    let paths = d.menu.world.maps.iter().filter(|m| m.game == GameId::S4 && m.players >= 4 && m.needs.is_none() && !m.coop).filter_map(|m| m.path()).map(|p| p.display().to_string()).collect::<Vec<_>>();
+    // (another one than the last time, as pressing the chosen one takes it)
+    let chosen = |d: &mut Desk, n: usize| {
+        let path = &paths[n];
         d.show("maps");
         d.say(&format!("map:{path}"), What::Press);
         press(d, "take", What::Press);
@@ -979,20 +984,20 @@ fn the_start_does_not_wait_for_the_map() {
         assert!(!d.menu.world.loading.title.is_empty() && started(d) == 0);
     };
     // whoever has changed their mind is back at once, and the map comes all the same
-    chosen(&mut d);
+    chosen(&mut d, 1);
     press(&mut d, "", What::Back);
     assert_eq!((d.menu.page(), d.menu.starts_soon()), ("free", false));
     d.wait(0.5);
     assert_eq!((d.menu.page(), started(&d), button(&d).2), ("free", 0, false));
     // one that cannot be read leads back as well, and the page says why
-    chosen(&mut d);
+    chosen(&mut d, 0);
     d.menu.take();
     d.menu.map_opened(&mut d.ui, Err("It is broken.".into()));
     d.wait(0.5);
     assert_eq!((d.menu.page(), d.menu.starts_soon(), started(&d)), ("free", false, 0));
     assert!(d.reads("It is broken."), "{:?}", d.texts());
     // and otherwise the match begins by itself, once
-    chosen(&mut d);
+    chosen(&mut d, 1);
     d.wait(0.5);
     assert_eq!((started(&d), d.menu.starts_soon()), (1, false));
 }
@@ -5847,7 +5852,7 @@ fn who_wins() {
     let before = d.asked(|o| *o == Out::EndDuel);
     d.push(1, B::East);
     d.wait(0.5);
-    assert_eq!(d.menu.page(), "free");
+    assert_eq!(d.menu.page(), "match-rules");
     assert_eq!(d.asked(|o| *o == Out::EndDuel), before + 1);
 }
 

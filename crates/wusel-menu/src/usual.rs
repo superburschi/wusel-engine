@@ -942,42 +942,8 @@ fn choices_of(mut n: Node, w: f32) -> Node {
     n
 }
 
-/// What a match is about on a small screen: each line a button that says what is chosen, below its name in
-/// small letters, and opens the list. What cannot be chosen from a list stays a line.
-fn tiles(parts: &mut Parts) -> Vec<Node> {
-    let tile = |id: Id, name: &str, value: &str, help: &str, off: bool| {
-        let says = if value.is_empty() { vec![label(name).lines(2)] } else { vec![note(name).lines(1), label(value).lines(1)] };
-        press(id, row(vec![column(says).gap(0.0).wide()])).plate(Plate::Row).off(off).help(help).width(Len::Fill(1.0))
-    };
-    let (mut small, mut lines) = (Vec::new(), Vec::new());
-    for slot in ["level", "open", "rules"] {
-        match parts.take(slot).map(|p| &p.body) {
-            Some(Body::Pick(k)) => small.push(tile(k.id, &k.name, k.names.get(k.at).map_or("", |n| &**n), &k.help, false)),
-            Some(Body::Options(all)) => {
-                for e in all.iter() {
-                    match &e.value {
-                        Value::Press(says) => small.push(tile(e.id, &e.name, says, &e.help, e.off)),
-                        v => match v.chosen() {
-                            Some(value) => small.push(tile(e.id, &e.name, value, &e.help, e.off)),
-                            None => lines.push(skin::entry(e)),
-                        },
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    let mut small = small.into_iter();
-    while let Some(first) = small.next() {
-        out.push(row([first].into_iter().chain(small.next()).collect()).gap(12.0));
-    }
-    out.extend(lines);
-    out
-}
-
 /// How wide the list of the players is, compared with what stands beside it.
-const LIST: f32 = 1.5;
+const LIST: f32 = 1.35;
 
 /// Free play: the places of a match, and next to them the map and the button.
 fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
@@ -1025,13 +991,14 @@ fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
     }
     // (two beside each other where the lines would not all fit)
     if low {
-        under.extend(tiles(parts));
+        let about: Vec<&Part> = ["level", "open", "rules"].iter().filter_map(|slot| parts.take(slot)).collect();
+        under.extend(skin::tiles(&about, width));
     }
     for slot in ["level", "open", "rules", "more"] {
         // (how strong the computer players are is a line like the others)
         let line = |p: &Part| if let (Body::Pick(k), "level") = (&p.body, slot) { pick_line(k) } else { aside(p, room, true) };
         let n = parts.take(slot).map(line);
-        under.extend(if slot == "more" { n } else { n.map(|n| choices_of(n, (width - 36.0) * 0.6)) });
+        under.extend(if slot == "more" { n } else { n.map(|n| choices_of(n, (width - 36.0) * 0.62)) });
     }
     under.extend(parts.0.drain(..).map(|p| aside(p, room, low)));
     right.push(scroll(page.id.at(2), column(under).gap(12.0)));

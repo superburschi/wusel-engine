@@ -320,7 +320,8 @@ impl Menu {
         if cell == "show-door" {
             return Some((self.t("watch-together"), self.show_doors()));
         }
-        if !cell.starts_with("balance:") && !["filter:group", "filter:show", "category", "group", "tribe", "compare:peoples"].contains(&cell) {
+        // (beside the players of a match each line may be one)
+        if !cell.starts_with("balance:") && self.page() != "free" && !["filter:group", "filter:show", "category", "group", "tribe", "compare:peoples"].contains(&cell) {
             return None;
         }
         let page = if cell == "filter:group" && self.page() == "presets" { self.filter_sheet() } else { self.shown() };

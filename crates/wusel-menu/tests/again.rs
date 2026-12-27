@@ -377,14 +377,14 @@ fn a_random_map() {
 
     // its settings with a name, for this page
     let size = dial(&d, "size");
-    d.say_behind("plans", What::Press);
+    d.say("plans", What::Press);
     assert_eq!(read(&d, "list"), "");
     d.say("save", What::Press);
     answer(&mut d, Some("Large"));
     assert!(d.menu.world.plans[0].setup.is_none());
     d.menu.open(&mut d.ui, "generator");
     d.say("dial:size", What::Slide(128.0));
-    d.say_behind("plans", What::Press);
+    d.say("plans", What::Press);
     d.say("take", What::Press);
     assert_eq!((d.menu.page(), dial(&d, "size")), ("generator", size));
 
@@ -418,6 +418,8 @@ fn peace_on_a_random_map() {
             d.menu.event(&mut d.ui, &Event { seat: 0, page: "everybody".into(), id: id.into(), index: 0, what });
         }
         d.wait(0.3);
+        d.say("", What::Back);
+        assert_eq!(d.menu.page(), "free");
         assert_eq!(setup(d).strongest(), Some(n as u8));
     };
     let random = |d: &mut Desk| {

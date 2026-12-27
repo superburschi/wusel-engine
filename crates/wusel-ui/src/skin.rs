@@ -675,6 +675,45 @@ pub fn entry_alone(e: &Entry) -> Node {
     n.plate(Plate::Row).gap(20.0).off(e.off).help(&e.help)
 }
 
+/// What a match is about where there is little room: each line a button that says what is chosen, below its name
+/// in small letters, and opens the list. Two stand beside each other if their words have room in half of `width`.
+/// What cannot be chosen from a list stays a line.
+pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
+    struct Tile<'a>(Id, &'a str, &'a str, &'a str, bool);
+    let node = |t: &Tile| {
+        let Tile(id, name, value, help, off) = *t;
+        let says = if value.is_empty() { vec![label(name).lines(2)] } else { vec![note(name).lines(1), label(value).lines(2)] };
+        press(id, row(vec![column(says).gap(0.0).wide()])).plate(Plate::Row).off(off).help(help).width(Len::Fill(1.0))
+    };
+    let (mut small, mut lines) = (Vec::new(), Vec::new());
+    for p in parts {
+        match &p.body {
+            Body::Pick(k) => small.push(Tile(k.id, &k.name, k.names.get(k.at).map_or("", |n| &**n), &k.help, false)),
+            Body::Options(all) => {
+                for e in all.iter() {
+                    match (&e.value, e.value.chosen()) {
+                        (Value::Press(says), _) => small.push(Tile(e.id, &e.name, says, &e.help, e.off)),
+                        (_, Some(value)) => small.push(Tile(e.id, &e.name, value, &e.help, e.off)),
+                        _ => lines.push(entry(e)),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // (about: a letter takes 13 units, those of the name 11)
+    let words = |t: &Tile| (t.2.chars().count() as f32 * 13.0).max(t.1.chars().count() as f32 * if t.2.is_empty() { 13.0 } else { 11.0 });
+    let fits = |t: &Tile| words(t) + 44.0 <= (width - 12.0) / 2.0;
+    let mut out = Vec::new();
+    let mut small = small.iter().peekable();
+    while let Some(first) = small.next() {
+        let second = small.next_if(|t| fits(first) && fits(t));
+        out.push(row([first].into_iter().chain(second).map(node).collect()).gap(12.0));
+    }
+    out.extend(lines);
+    out
+}
+
 /// From this width on a list of options has room for what each of them does.
 pub const TELLS: f32 = 2100.0;
 

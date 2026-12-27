@@ -340,11 +340,7 @@ fn on_trail(mut n: Node) -> Node {
     n
 }
 
-fn options(slot: Id, all: &[Entry]) -> Node {
-    scroll(slot, column(all.iter().map(entry).collect()).gap(4.0))
-}
-
-/// The same as wide as the page, with what each of them does where there is room.
+/// Lines to set something, as wide as the page, with what each of them does where there is room.
 fn options_wide(slot: Id, all: &[Entry], room: &Room) -> Node {
     scroll(slot, column(wusel_ui::skin::entries_in(all, room, room.w * 0.8, on_trail)).gap(4.0))
 }
