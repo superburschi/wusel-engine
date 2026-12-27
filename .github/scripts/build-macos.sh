@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the macOS version on Linux: programs for Apple Silicon and Intel in one
-# "Wusel Engine.app", ad-hoc signed and packed: one package, and the same again
-# under the name by which Warpzone's launcher knows it.
+# "Wusel Engine.app", ad-hoc signed and packed: one package, for Warpzone's
+# launcher, too.
 #   build-macos.sh <version> [arm64 | x86_64]
-# Writes wusel-engine[-wz]-<version>-macos-universal.zip into the current
+# Writes wusel-engine-<version>-macos-universal.zip into the current
 # folder. With one architecture it only builds and checks the programs.
 # Needs curl, python3 with Pillow (python3-pil) and Rust with the targets
 # aarch64-apple-darwin and x86_64-apple-darwin.
@@ -66,4 +66,3 @@ build --target aarch64-apple-darwin --target x86_64-apple-darwin
 zip=wusel-engine-$version-macos-universal.zip
 python3 "$mac/bundle.py" "$version" "$tools/rcodesign-0.29.0/rcodesign" "$arm/wusel-engine-wz" "$intel/wusel-engine-wz" "$zip"
 python3 "$mac/check.py" "$mac/symbols.txt" "$zip"
-cp "$zip" "wusel-engine-wz-$version-macos-universal.zip"

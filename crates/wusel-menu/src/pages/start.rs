@@ -112,9 +112,14 @@ impl Menu {
     }
 
     /// A new version came while somebody was here, or this one is new. (One that was there at the start
-    /// comes by itself the next time, and nobody has to do anything about it.)
+    /// comes by itself the next time, and nobody has to do anything about it.) Whoever was asked nothing
+    /// at their first start reads here first that the program does some things by itself.
     pub(crate) fn start_news(&self) -> Option<Item> {
         let w = &self.world;
+        let doings = || self.at.by_itself.then(|| self.to_own_doings()).flatten();
+        if let Some(way) = doings().filter(|_| w.first) {
+            return Some(way);
+        }
         if w.report.crashed {
             return Some(Item { help: self.t("report-crashed-help").into(), ..named(self.small("report", "report", Some(Sign::Flag)), &self.t("report-crashed")) });
         }
@@ -128,7 +133,7 @@ impl Menu {
             // (once for each version)
             Update::Full(v, _) if w.update_came => self.tw("news-there", &[("version", v)]),
             _ if w.is_unread() => self.tw("news-unread", &[("version", &w.version)]),
-            _ => return None,
+            _ => return doings(),
         };
         Some(named(self.small("news", "news", Some(Sign::Star)), &text))
     }
@@ -173,8 +178,15 @@ impl Menu {
     }
 
     pub(crate) fn on_start(&mut self, ui: &mut Ui, e: &Event, name: &str) {
+        if let Some(key) = name.strip_prefix("opt:") {
+            return self.turn_option(ui, key, &e.what);
+        }
         if e.what != What::Press {
             return;
+        }
+        // (whoever goes on from here has seen what there was to see)
+        if self.at.by_itself && self.world.first && name != "quit" {
+            self.first_done();
         }
         match name {
             "continue" => self.out_alone(ui, Out::Continue),

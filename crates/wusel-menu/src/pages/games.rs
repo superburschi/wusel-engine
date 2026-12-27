@@ -121,28 +121,68 @@ impl Menu {
         self.world.only.into_iter().chain(self.world.home).chain(BESIDE).find(here)
     }
 
-    /// Below the games at the first start: only what the program may do by itself, one step further.
-    fn first_questions(&self, mut p: Page) -> Page {
+    /// What the program may do by itself.
+    pub(crate) fn own_doings(&self) -> Vec<Entry> {
         let of = |k: &String| self.world.options.iter().find(|o| o.key == *k);
-        let rules: Vec<Entry> = self.world.welcome.iter().filter_map(of).map(|o| self.option_entry(o, self.option_value(o))).collect();
-        if !rules.is_empty() {
-            let names: Vec<&str> = rules.iter().map(|e| &*e.name).collect();
-            let what = Item { help: names.join(" · ").into(), ..self.small("behind:rules", "by-itself", Some(Sign::Gear)) };
-            p = p.with("more", self.small_items("games-more", vec![what])).with("rules", Body::Options(rules.into()));
-        }
-        p
+        self.world.welcome.iter().filter_map(of).map(|o| self.option_entry(o, self.option_value(o))).collect()
     }
 
-    /// The first start is over with the choice of a game: its own menu follows. Whoever wants one for
-    /// all games finds it among the options.
-    fn begin_with(&mut self, ui: &mut Ui, g: GameId) {
-        self.world.home = Some(g);
-        self.out(Out::Original(g));
+    /// This page of the first start says so, or leads there.
+    pub fn tells_own_doings(&self) -> bool {
+        [self.world.questions(), "start"].contains(&self.page())
+    }
+
+    /// The way to that, if there is any of it.
+    pub(super) fn to_own_doings(&self) -> Option<Item> {
+        let all = self.own_doings();
+        let names: Vec<&str> = all.iter().map(|e| &*e.name).collect();
+        (!names.is_empty()).then(|| Item { help: names.join(" · ").into(), ..self.small("behind:rules", "by-itself", Some(Sign::Gear)) })
+    }
+
+    /// Below the games at the first start: only what the program may do by itself, one step further.
+    fn first_questions(&self, p: Page) -> Page {
+        match self.to_own_doings() {
+            Some(way) => p.with("more", self.small_items("games-more", vec![way])).with("rules", Body::Options(self.own_doings().into())),
+            None => p,
+        }
+    }
+
+    /// The first start: with one game its own menu, else the question which one.
+    pub fn first_step(&mut self, ui: &mut Ui) {
+        let Some(g) = self.world.only_one() else { return self.open(ui, self.world.questions()) };
+        if self.page() == "files" && self.waits_for_grounds(ui, g) {
+            return;
+        }
+        self.move_in(ui, g);
+        // (it is not over before somebody has seen what the program does by itself, see `first_done`)
+        self.at.by_itself = true;
+        self.open(ui, self.opening());
+    }
+
+    /// The first start is over with the choice of a game.
+    fn first_step_with(&mut self, ui: &mut Ui, g: GameId) {
+        self.move_in(ui, g);
+        self.first_done();
+        self.open(ui, self.opening());
+    }
+
+    /// From now on the program does by itself what it may.
+    pub(super) fn first_done(&mut self) {
+        self.world.first = false;
+        self.at.newcomer = true;
+        self.out(Out::Welcomed);
+    }
+
+    /// The menu is that of this game. Whoever wants one for all games finds it among the options.
+    fn move_in(&mut self, ui: &mut Ui, g: GameId) {
+        if self.world.home.replace(g) != Some(g) {
+            self.out(Out::Original(g));
+        }
         // (what somebody has made their own, or somebody else decides, stays)
         let free = self.world.preset_fixed.is_none() && self.world.presets.get(self.world.preset).is_some_and(|p| p.built_in);
         let own = free || self.world.only.is_some();
         self.world.only = own.then_some(g);
-        if free {
+        if free && self.world.options.iter().any(|o| o.key == "menu" && o.value != 0) {
             self.set_option(ui, "menu", 0);
         }
         if !own {
@@ -150,10 +190,6 @@ impl Menu {
             (self.at.campaigns.game, self.at.maps.list.game) = (tag(g).into(), tag(g).into());
         }
         self.guests_changed();
-        self.world.first = false;
-        self.at.newcomer = true;
-        self.out(Out::Welcomed);
-        self.open(ui, self.opening());
     }
 
     pub(crate) fn games_page(&self) -> Page {
@@ -236,8 +272,16 @@ impl Menu {
             self.at.files = format!("folder:{t}");
             return self.refresh(ui);
         }
+        self.choose_game(ui, g);
+    }
+
+    /// One that is here.
+    pub(super) fn choose_game(&mut self, ui: &mut Ui, g: GameId) {
+        if self.waits_for_grounds(ui, g) {
+            return;
+        }
         if self.asks() {
-            return self.begin_with(ui, g);
+            return self.first_step_with(ui, g);
         }
         self.world.home = Some(g);
         if self.world.only != Some(g) {
@@ -423,7 +467,7 @@ impl Menu {
         }
         // a version that came while somebody played is said aloud, and what nobody has read; which one this is stands apart
         let this = || named(self.small("news", "news", None), &format!("{} {}", self.t("name"), w.version));
-        let news = self.start_news().map(|i| Item { rank: if w.is_new() || w.is_unread() { Rank::Main } else { Rank::Small }, ..i });
+        let news = self.start_news().map(|i| Item { rank: if !w.first && (w.is_new() || w.is_unread()) { Rank::Main } else { Rank::Small }, ..i });
         if let Some(n) = news.or_else(|| (!w.version.is_empty()).then(this)) {
             p = p.with("news", self.small_items("start-news", vec![n]));
         }
@@ -479,7 +523,7 @@ impl Menu {
             p = p.with("people", Body::Party(self.party()));
         }
         if let Some(n) = self.start_news() {
-            let rank = if w.is_new() { Rank::Main } else { Rank::Small };
+            let rank = if !w.first && w.is_new() { Rank::Main } else { Rank::Small };
             p = p.with("news", self.small_items("start-news", vec![Item { rank, ..n }]));
         }
         self.explained(p, Vec::new())

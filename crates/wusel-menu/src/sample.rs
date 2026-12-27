@@ -1204,7 +1204,8 @@ pub fn saving() -> Saving {
 /// not work, and with games that are here.
 pub const FIRST: [&str; 8] = ["phone", "allowed", "desk", "typing", "broken", "loading", "failed", "found"];
 
-/// One of [`FIRST`].
+/// One of [`FIRST`], or how many games there are: `one`, `free` (only Widelands), `both` (one and
+/// Widelands), `half` (one, and another one that lacks something).
 pub fn first(name: &str) -> World {
     let hands = !["desk", "typing", "failed"].contains(&name);
     let can = Can { phone: hands, folders: name != "typing", people: if hands { 1 } else { 4 }, ..Can::default() };
@@ -1230,6 +1231,10 @@ pub fn first(name: &str) -> World {
         games: match name {
             "broken" => vec![game("s4", "Settlers 4", Some(why))],
             "found" => vec![game("s3", "S3", None), game("s4", "S4", None)],
+            "one" => vec![game("s4", "S4", None)],
+            "free" => vec![game("wl", "Widelands", None)],
+            "both" => vec![game("s4", "S4", None), game("wl", "Widelands", None)],
+            "half" => vec![game("s3", "S3", None), game("s4", "S4", Some(why))],
             _ => Vec::new(),
         },
         originals: GameId::ALL.to_vec(),

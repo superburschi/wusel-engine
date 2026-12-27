@@ -334,9 +334,7 @@ impl Menu {
             }
             ("news", "later") => self.back(ui),
             ("welcome", "ok") => {
-                self.world.first = false;
-                self.at.newcomer = true;
-                self.out(Out::Welcomed);
+                self.first_done();
                 self.open(ui, self.opening());
             }
             ("loading", "stop") => self.stop_loading(ui),

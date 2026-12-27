@@ -3,7 +3,8 @@
 //! "Which landscape?": Settlers IV has two sets of ground, and whoever comes to its menu for the first
 //! time chooses what they want to see on every map, among four pictures of the same piece of land. It
 //! is asked once: whoever goes back has the ground each map was made with, and all of it is among the
-//! options ([`OPTION`]).
+//! options ([`OPTION`]). Without the pictures nobody is asked: whoever is faster than they are waits
+//! where they are ([`Menu::waits_for_grounds`]), and if they cannot be made each map stays as it is.
 
 use super::shelf::is_strict;
 use crate::{menu::Menu, world::*};
@@ -42,14 +43,44 @@ impl Menu {
         if self.asks_ground() { KIND } else { "start" }
     }
 
-    /// Nobody has said yet which ground they want to see, and the menu is that of Settlers IV. Whoever
-    /// wants everything as it was is not asked.
     fn asks_ground(&self) -> bool {
+        self.world.grounds == Grounds::There && self.world.only.or(self.world.home).is_some_and(|g| self.may_ask_ground(g))
+    }
+
+    /// Nobody has said yet which ground they want to see, and this is Settlers IV. Whoever wants
+    /// everything as it was is not asked.
+    fn may_ask_ground(&self, g: GameId) -> bool {
         let w = &self.world;
         let there = w.options.iter().any(|o| o.key == OPTION && o.off.is_none());
         let strict = w.presets.get(w.preset).is_some_and(is_strict);
-        let here = w.only.or(w.home) == Some(GameId::S4) && w.installed(tag(GameId::S4));
-        w.ground_is_open && w.over.is_none() && there && here && !strict
+        w.ground_is_open && w.over.is_none() && there && g == GameId::S4 && w.installed(tag(g)) && !strict
+    }
+
+    /// The question may be next, so it is time to make its pictures.
+    pub fn wants_grounds(&self) -> bool {
+        self.world.grounds == Grounds::Away && ["games", "files"].contains(&self.page()) && self.may_ask_ground(GameId::S4)
+    }
+
+    /// The menu of this game would begin with the question, but its pictures are not there yet: they
+    /// stay on the page they are on until then ([`Menu::grounds`]).
+    pub(crate) fn waits_for_grounds(&mut self, ui: &mut Ui, g: GameId) -> bool {
+        let waits = self.world.grounds == Grounds::Coming && self.may_ask_ground(g);
+        self.at.awaits = waits.then_some(g);
+        if waits {
+            ui.notify(&self.t("chains-coming"), 3.0);
+        }
+        waits
+    }
+
+    /// How it is with the pictures of the grounds.
+    pub fn grounds(&mut self, ui: &mut Ui, now: Grounds) {
+        self.world.grounds = now;
+        let Some(g) = self.at.awaits.take_if(|_| now != Grounds::Coming) else { return };
+        match self.page() {
+            "games" => self.choose_game(ui, g),
+            "files" => self.first_step(ui),
+            _ => {}
+        }
     }
 
     pub(crate) fn landscape(&self) -> Page {

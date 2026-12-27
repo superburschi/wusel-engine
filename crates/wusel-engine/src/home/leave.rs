@@ -166,7 +166,7 @@ pub(crate) fn begin(r: &mut Running, mut old: Old, result: Option<launch::GameRe
     if let Some(l) = r.leaving.as_mut() {
         l.patience = Some(tr!("leaving-match"));
         // (from now on every moment counts)
-        l.pages = Some(ahead.unwrap_or_else(|| prepare(of.0, false)));
+        l.pages = Some(ahead.unwrap_or_else(|| prepare(of.0, None)));
     }
 }
 
@@ -184,7 +184,7 @@ pub(crate) fn expect(r: &mut Running) {
     }
     let of = as_now(r);
     if r.leaving.is_none() && r.ahead.as_ref().is_none_or(|a| a.of != of) {
-        r.ahead = Some(Ahead { pages: prepare(of.0, false), of });
+        r.ahead = Some(Ahead { pages: prepare(of.0, None), of });
     }
 }
 
@@ -211,12 +211,14 @@ fn wait(r: &mut Running, old: Old, text: Option<String>, to: To, behind: Option<
 
 /// Read and draw what the pages show, beside the window. Not before it has its picture: a phone
 /// is busy enough with that.
-/// `begins`: the program does, and nobody has asked for something else.
-fn prepare(size: (u32, u32), begins: bool) -> Receiver<Prepared> {
+/// `begins`: the program does, on this card, and nobody has asked for something else.
+fn prepare(size: (u32, u32), begins: Option<Gpu>) -> Receiver<Prepared> {
     let (to, from) = channel();
     std::thread::spawn(move || {
-        let pages = Home::prepare(size);
-        to.send(if begins { pages.with_newest() } else { pages })
+        to.send(match begins {
+            Some(gpu) => Home::prepare_first(&gpu, size).with_newest(),
+            None => Home::prepare(size),
+        })
     });
     from
 }
@@ -265,7 +267,7 @@ fn step(r: &mut Running, el: &ActiveEventLoop) {
     l.stepped = Instant::now();
     if l.pages.is_none() {
         if !std::mem::replace(&mut l.shown, true) {
-            l.pages = Some(prepare((r.config.width, r.config.height), matches!(l.to, To::Begin(None))));
+            l.pages = Some(prepare((r.config.width, r.config.height), matches!(l.to, To::Begin(None)).then(|| r.gpu.clone())));
             return r.window.request_redraw();
         }
         return finish(r, el, None);

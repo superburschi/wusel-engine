@@ -9,7 +9,8 @@ use crate::gpu::Gpu;
 use crate::landscape::{HEIGHT_PX, TILE_H, TILE_W};
 use anyhow::Result;
 use std::path::Path;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
 use wusel_formats::landtex::{FIRST_SET, LandTextures, NEW_WORLD};
 use wusel_input::draw::Image;
 use wusel_map::doc::{Document, Game, Layer};
@@ -19,8 +20,6 @@ use wusel_map::light;
 use wusel_map_ui::eye::{Eye, Measure};
 use wusel_map_ui::{Canvas, Moment};
 use wusel_match::{GameId, files};
-use wusel_menu::world::Picture;
-use wusel_ui::draw::Pic;
 
 /// Pixels of a picture.
 pub const SIZE: (u32, u32) = (720, 480);
@@ -28,48 +27,75 @@ pub const SIZE: (u32, u32) = (720, 480);
 const SIDE: u16 = 96;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
-/// Pictures that are being made.
+/// So long somebody may wait for them before the page would be the first one...
+pub const PATIENCE: Duration = Duration::from_secs(5);
+/// ... and so long they may take at all. Later than that nobody is asked any more.
+const AT_MOST: Duration = Duration::from_secs(15);
+
+/// One for each value of the option `ground_set`; `None`: they cannot be made here.
+type Made = Option<[Image; 4]>;
+
+/// The pictures while they are being made, and what became of them.
 #[derive(Default)]
-pub struct Lands(Option<Receiver<(Pic, Image)>>);
+pub struct Lands {
+    coming: Option<(Receiver<Made>, Instant)>,
+    made: Option<Made>,
+}
 
 impl Lands {
     /// All of them, if they do not come already.
-    pub fn want(&mut self, gpu: &Gpu) {
-        if self.0.is_some() {
+    pub fn begin(&mut self, gpu: &Gpu) {
+        if self.coming.is_some() || self.made.is_some() {
             return;
         }
-        let Some(root) = files::folder(GameId::S4) else { return };
-        let (send, coming) = channel();
+        let Some(root) = files::folder(GameId::S4) else { return self.made = Some(None) };
         let gpu = gpu.clone();
-        let make = move || {
-            let begun = std::time::Instant::now();
-            // (one without a size says that there is none)
-            let made = pictures(&gpu, &root).inspect_err(|e| log::warn!("no pictures of the grounds: {e:#}"));
-            let all = made.map_or_else(|_| [0; 4].map(|_| Image { w: 0, h: 0, rgba: Vec::new() }), |[old, new, snow]| [both(&old, &new), old, new, snow]);
-            // (in the order of the option `ground_set`)
-            for (n, image) in (0u8..).zip(all) {
-                _ = send.send((Picture::Ground(n).id(), image));
-            }
+        self.make(move || {
+            let begun = Instant::now();
+            let [old, new, snow] = pictures(&gpu, &root)?;
+            let all = [both(&old, &new), old, new, snow];
             log::info!("the pictures of the grounds took {} ms", begun.elapsed().as_millis());
-        };
+            Ok(all)
+        });
+    }
+
+    fn make(&mut self, make: impl FnOnce() -> Result<[Image; 4]> + Send + 'static) {
+        let (send, coming) = channel();
+        let make = move || _ = send.send(make().inspect_err(|e| log::warn!("no pictures of the grounds: {e:#}")).ok());
         match std::thread::Builder::new().name("grounds".into()).spawn(make) {
-            Ok(_) => self.0 = Some(coming),
-            Err(e) => log::error!("no thread for the pictures of the grounds: {e}"),
+            Ok(_) => self.coming = Some((coming, Instant::now())),
+            Err(e) => {
+                log::error!("no thread for the pictures of the grounds: {e}");
+                self.made = Some(None);
+            }
         }
     }
 
-    pub fn take(&mut self) -> Vec<(Pic, Image)> {
-        let Some(coming) = &self.0 else { return Vec::new() };
-        let mut all = Vec::new();
-        loop {
-            match coming.try_recv() {
-                Ok(one) => all.push(one),
-                Err(std::sync::mpsc::TryRecvError::Empty) => return all,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+    /// Wait for them, but no longer than that.
+    pub fn wait(&mut self, time: Duration) {
+        let Some((coming, since)) = &self.coming else { return };
+        self.made = match coming.recv_timeout(time) {
+            Ok(made) => Some(made),
+            // (the thread has failed, or it takes too long)
+            Err(RecvTimeoutError::Disconnected) => Some(None),
+            Err(RecvTimeoutError::Timeout) if since.elapsed() > AT_MOST => {
+                log::warn!("the pictures of the grounds take too long");
+                Some(None)
             }
-        }
-        self.0 = None;
-        all
+            Err(RecvTimeoutError::Timeout) => return,
+        };
+        self.coming = None;
+    }
+
+    /// They are being made, or have been and nobody has taken them yet.
+    pub fn is_coming(&self) -> bool {
+        self.coming.is_some() || self.made.is_some()
+    }
+
+    /// What became of them; only once.
+    pub fn take(&mut self) -> Option<Made> {
+        self.wait(Duration::ZERO);
+        self.made.take()
     }
 }
 
@@ -195,6 +221,32 @@ mod tests {
         }
         assert!([16, 32, 128, 0, 48].iter().all(|g| (0..grid.len()).any(|i| ground(i) == *g)));
         assert!((0..grid.len()).any(|i| doc.get(Layer::Object, i) != 0));
+    }
+
+    /// Whatever goes wrong with them is heard of, once: nobody waits for pictures that never come.
+    #[test]
+    fn what_became_of_them_is_known() {
+        let long = Duration::from_secs(20);
+        let picture = || Image { w: 1, h: 1, rgba: vec![0; 4] };
+        let mut lands = Lands::default();
+        assert!(!lands.is_coming() && lands.take().is_none());
+        lands.make(move || Ok([picture(), picture(), picture(), picture()]));
+        assert!(lands.is_coming());
+        lands.wait(long);
+        assert!(lands.take().is_some_and(|m| m.is_some()) && !lands.is_coming() && lands.take().is_none());
+        // a file that cannot be read, and a thread that fails
+        for make in [(|| anyhow::bail!("no such file")) as fn() -> Result<[Image; 4]>, || panic!("(meant to be)")] {
+            let mut lands = Lands::default();
+            lands.make(make);
+            lands.wait(long);
+            assert!(lands.take().is_some_and(|m| m.is_none()));
+        }
+        // one that takes far too long
+        let (_open, never) = channel();
+        let mut lands = Lands { coming: Some((never, Instant::now())), made: None };
+        assert!(lands.take().is_none() && lands.is_coming());
+        lands.coming.as_mut().unwrap().1 -= AT_MOST + Duration::from_secs(1);
+        assert!(lands.take().is_some_and(|m| m.is_none()));
     }
 
     /// Each ground is another picture; that of the map shows two of them.

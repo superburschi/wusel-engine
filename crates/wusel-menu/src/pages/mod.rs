@@ -73,6 +73,11 @@ pub struct Pages {
     pub folded: std::collections::BTreeSet<u32>,
     /// This is the first time that the program runs.
     pub newcomer: bool,
+    /// Nobody was asked for the game, because there is only one: its front page tells what the program
+    /// does by itself.
+    pub by_itself: bool,
+    /// The menu of this game opens as soon as the pictures of its grounds are there.
+    pub awaits: Option<GameId>,
     /// The start page of an original game shows what one can play alone.
     pub single: bool,
     pub campaigns: List,

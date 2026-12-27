@@ -165,6 +165,7 @@ pub struct World {
     pub first: bool,
     /// Nobody has said yet which ground of Settlers IV they want to see: its menu asks once.
     pub ground_is_open: bool,
+    pub grounds: Grounds,
     /// The system has not allowed us yet to see the files of the games.
     pub no_access: bool,
     pub keeping: Keeping,
@@ -1876,6 +1877,12 @@ impl World {
         if self.originals.iter().any(|g| self.installed(tag(*g))) { "games" } else { "welcome" }
     }
 
+    /// The only game here with a menu of its own: nobody is asked which one they want.
+    pub fn only_one(&self) -> Option<GameId> {
+        let mut here = self.originals.iter().copied().filter(|g| self.installed(tag(*g)));
+        here.next().filter(|_| here.next().is_none())
+    }
+
     /// Somebody can have a new version now that was not there when they came.
     pub fn is_new(&self) -> bool {
         self.update_came && matches!(self.update, Update::Ready(_) | Update::There(_))
@@ -1914,6 +1921,20 @@ impl World {
     pub fn together(&self) -> bool {
         self.machine != 0 || self.lobby.door != Door::Here
     }
+}
+
+/// The pictures of the grounds of Settlers IV ([`Picture::Ground`]). Nobody is asked which one they want
+/// to see without them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Grounds {
+    /// Nobody has asked for them.
+    #[default]
+    Away,
+    /// They are being made.
+    Coming,
+    There,
+    /// They cannot be made here.
+    Never,
 }
 
 /// What a version of the program brought.

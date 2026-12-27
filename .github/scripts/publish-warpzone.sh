@@ -2,7 +2,7 @@
 # Publish a version on warpzone.gg, with the `wz` CLI of the Warpzone release that wz-tag.sh names.
 # The packages must be in the GitHub release v<version> by then: the server gets their names, sizes
 # and hashes and links to them.
-#   publish-warpzone.sh <version> <notes.md> <stamps.txt> <dir with wusel-engine-wz-* assets> <whats-new.json>
+#   publish-warpzone.sh <version> <notes.md> <stamps.txt> <dir with the packages for it> <whats-new.json>
 # whats-new.json (history.sh): its translations go along, so that everybody reads the notes in their
 # language there.
 # stamps.txt: what the release can play (`rules.sh stamps`), so that Warpzone keeps the newest
@@ -40,7 +40,7 @@ jq -e --arg v "$version" '.[$v].en | length > 0' "$work/notes.json" > /dev/null 
 for i in 1 2 3 4 5; do
   "$wz" publish wusel-engine "$version" --notes "$work/notes.json" "${rules[@]}" \
     --files-at "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version" \
-    --descriptor packaging/warpzone/wusel-engine.toml "$dir"/wusel-engine-wz-* && break
+    --descriptor packaging/warpzone/wusel-engine.toml "$dir"/wusel-engine-* && break
   [ "$i" -lt 5 ] || { echo "::error::$WARPZONE_SERVER did not take $version"; exit 1; }
   echo "try $i failed, again in $i minutes"
   sleep $((i * 60))

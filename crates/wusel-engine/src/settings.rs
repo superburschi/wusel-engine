@@ -571,6 +571,18 @@ pub fn crash_reports_on() -> bool {
     known.unwrap_or_else(|| crash_reports_in(&crate::paths::text_of(&path())))
 }
 
+/// Somebody has been through the first start. Never waits, either.
+pub fn has_begun() -> bool {
+    let known = CURRENT.try_lock().ok().and_then(|c| c.as_ref().map(|s| s.first_launch_done));
+    known.unwrap_or_else(|| has_begun_in(&crate::paths::text_of(&path())))
+}
+
+fn has_begun_in(file: &str) -> bool {
+    let mut s = Settings::default();
+    s.read(file, |k| k == "first_launch_done");
+    s.first_launch_done
+}
+
 fn crash_reports_in(file: &str) -> bool {
     let mut s = Settings::default();
     s.read(file, |k| k == "crash_reports");
@@ -812,6 +824,7 @@ mod tests {
     /// What a crash finds in the file before anybody has read it.
     #[test]
     fn crash_reports_before_the_settings_are_read() {
+        assert!(!has_begun_in("language = 2\n") && has_begun_in("language = 2\nfirst_launch_done = 1\n"));
         assert!(crash_reports_in("") && crash_reports_in("language = 2
 crash_reports = 1
 "));

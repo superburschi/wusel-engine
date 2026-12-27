@@ -780,6 +780,8 @@
  "The Settlers IV: a captured tower or castle of a tribe of The Settlers III keeps the look its builder gave it, instead of turning into a building of the Maya or another tribe of IV": "工人物语4：占领《工人物语3》民族的塔楼或城堡后，它们会保留建造者的外观，不再变成玛雅或4代其他民族的建筑",
  "The Settlers IV: the brewery, rice farm, distillery and laboratory of the tribes of The Settlers III have their own pictures, instead of those of a Viking, Trojan or Mayan building, also while you choose the place": "工人物语4：《工人物语3》各民族的酿酒厂、稻田农场、蒸馏厂和实验室使用自己的图像，不再显示为维京、特洛伊或玛雅的建筑，选择建造位置时也一样",
  "Polish is the seventh language: the menus, the settings, the help, the map editor, the map generator and the editor for computer players speak it. Whoever has a Polish system gets it by itself.": "波兰语成为第七种语言：菜单、设置、帮助、地图编辑器、地图生成器和电脑玩家编辑器都已支持。系统为波兰语时会自动启用。",
+ "With only one game installed, the first start leads straight to the menu of this game instead of asking \"Which game?\"; what the program does by itself (updates, news, crash reports) is a line on that page, and nothing of it begins before you have gone on from there": "只安装了一个游戏时，首次启动会直接进入该游戏的菜单，不再询问“选择哪个游戏？”；程序自动做的事（更新、新闻、崩溃报告）是该页面上的一行，在你从那里继续之前，这些都不会开始",
+ "Settlers IV: the question \"Which landscape?\" is only asked once its four pictures are there, never with empty cards; where they cannot be made, every map keeps its own landscape": "The Settlers IV：只有四张图片都准备好后才会询问“选择哪种地貌？”，不会再出现空白卡片；无法生成图片时，每张地图保留自己的地貌",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
