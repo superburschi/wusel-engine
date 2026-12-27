@@ -5,14 +5,14 @@
 //!
 //! A list is a row of steps: walk to a cell, work there, wait inside, fetch or
 //! put down a good. Steps can start smoke or a moving part of the house. They
-//! were written for a clock of 14 ticks per second.
+//! were written for the ticks of that game, 14 in a second.
 
 use super::files::{Files, Trigger, set};
 use super::place::cell;
 use wusel_formats::gamedata::JobNode;
 
 /// Milliseconds per tick.
-pub const TICK: f32 = 1000.0 / 14.0;
+pub const TICK: f32 = 71.0;
 /// Ticks in which a settler walks from one cell to the next.
 const CELL_TICKS: u32 = 9;
 
