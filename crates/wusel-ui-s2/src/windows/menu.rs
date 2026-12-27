@@ -23,6 +23,7 @@ pub fn main(cx: &Ctx) -> Layout {
     // What the original does not have, in rows of three.
     // (the wheels are taken when it is about the economy)
     let wheels = if rules.economy { 173 } else { 196 };
+    let tool = cx.simulation();
     let extra: Vec<(usize, &str, Act)> = [
         (rules.build_order, 24, Word::BuildingSequence, Act::Open(Window::BuildOrder)),
         (cx.opt.diplomacy, 61, Word::Diplomacy, Act::Open(Window::Diplomacy)),
@@ -33,14 +34,14 @@ pub fn main(cx: &Ctx) -> Layout {
         (cx.opt.chains, GOODS, Word::Chains, game(Action::Chains(None))),
         // (people beside each other: the wreath is the original's own window)
         (cx.opt.standing, 169, Word::Standing, game(Action::Standing)),
-        // (its question mark: what if)
-        (rules.tries, io::BUILDING_HELP, Word::Simulation, Act::All(vec![Act::Close, game(Action::TryThings)])),
         // (without this window in the picture)
         (cx.opt.report, io::NOTE, Word::Report, Act::All(vec![Act::Close, game(Action::Report)])),
+        // (a tool: after everything that belongs to a match. Its question mark: what if)
+        (rules.tries, io::BUILDING_HELP, Word::Simulation, Act::All(vec![Act::Close, game(Action::TryThings)])),
     ]
     .into_iter()
     .filter(|e| e.0)
-    .map(|(_, pic, word, act)| (pic, cx.own(word), act))
+    .map(|(_, pic, word, act)| (pic, if word == Word::Simulation { tool.as_str() } else { cx.own(word) }, act))
     .collect();
     let more = 48 * extra.len().div_ceil(3) as i32;
     let mut l = Layout::new(cx.t(175), (190, 238 + more), Pic::Io(5));

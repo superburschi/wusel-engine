@@ -160,9 +160,6 @@ pub fn system(cx: &Ctx) -> Sheet {
     if cx.options.standing && !cx.options.statistics {
         all.push((cx.word(Word::Standing), Act::Game(Action::Standing), false));
     }
-    if status.tries {
-        all.push((cx.word(Word::Simulation), Act::All(vec![Act::Game(Action::TryThings), Act::Close]), false));
-    }
     if cx.options.report {
         // (without this page in the picture)
         all.push((cx.word(Word::Report), Act::All(vec![Act::Close, Act::Game(Action::Report)]), false));
@@ -176,6 +173,10 @@ pub fn system(cx: &Ctx) -> Sheet {
     }
     let leave = if cx.options.client_asks { Act::Game(Action::AskToLeave) } else { Act::Show(Page::Quit) };
     all.push((cx.t(260), leave, false));
+    // (a tool: after everything that belongs to a match)
+    if status.tries {
+        all.push((cx.word(Word::Simulation), Act::All(vec![Act::Game(Action::TryThings), Act::Close]), false));
+    }
     if all.len() == 2 && !cx.small {
         // The original's page: two lines, the first where other pages have their title.
         for ((label, act, off), y) in all.into_iter().zip([0, 260]) {
@@ -187,9 +188,11 @@ pub fn system(cx: &Ctx) -> Sheet {
     let step = ((PAGE.1 - 4 - 32 - 30) / (all.len() as i32 - 1)).min(40);
     // (on a small screen the groups find their places themselves)
     let high = if cx.small { 32 } else { 32.min(step - 1) };
+    let tools = all.len() - usize::from(status.tries);
     for (i, (label, act, off)) in all.into_iter().enumerate() {
         let g = s.group(6, 30 + step * i as i32, 144, high);
-        g.add(words(rect(0, 0, 144, high), label, act).off_if(off));
+        let about = if i < tools { "" } else { cx.word(Word::SimulationNote) };
+        g.add(words(rect(0, 0, 144, high), label, act).off_if(off).tip(about));
     }
     s
 }

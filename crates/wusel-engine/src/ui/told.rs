@@ -182,6 +182,10 @@ impl Ui {
         }
         // (whoever reads this has found the "?")
         for e in self.extras.iter().filter(|e| e.clickable() && !matches!(e.local, Some(Local::Help))) {
+            if let (Some(Local::TryThings), Some(tip)) = (e.local, &e.tip) {
+                out.see(e.rect, scale, &e.text, tip);
+                continue;
+            }
             let name = e.tip.clone().or_else(|| e.local.and_then(|l| self.name_of_button(l))).unwrap_or_else(|| e.text.clone());
             out.see(e.rect, scale, &name, "");
         }

@@ -3625,6 +3625,10 @@ pub fn game_escape(r: &mut Running, el: &ActiveEventLoop) -> bool {
         return true;
     }
     let sc = r.scene.as_mut().unwrap();
+    // (a key has done that before it comes here: [`home::playback`])
+    if sc.leave_things() {
+        return true;
+    }
     let ended = sc.flow.ended.is_some();
     if ended && (sc.session.is_replay() || !home::after::is_wanted()) {
         sc.flow.exit = true;

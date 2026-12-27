@@ -212,6 +212,11 @@ impl<'a> Ctx<'a> {
         w.get(self.look.language)
     }
 
+    /// The way to the panel for trying things: its name, and a sentence about it.
+    pub fn simulation(&self) -> String {
+        format!("{} {}", self.own(Word::Simulation), self.own(Word::SimulationNote))
+    }
+
     /// Whether there is a way to the settings of the program.
     pub fn has_settings(&self) -> bool {
         self.opt.settings || self.touch && self.opt.touch_settings

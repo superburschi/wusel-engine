@@ -51,7 +51,8 @@ words! {
     Report = "Fehler melden|Report a bug|Segnala un errore|Signaler un bug|Zgłoś błąd|Informar de un error|버그 신고|バグを報告",
     SkipMinute = "Eine Minute weiter|One minute ahead|Avanti di un minuto|Avancer d'une minute|Minuta naprzód|Avanzar un minuto|1분 앞으로|1分進める",
     /// The panel for trying things in a match.
-    Simulation = "Simulation|Simulation|Simulazione|Simulation|Symulacja|Simulación|시뮬레이션|シミュレーション",
+    Simulation = "Simulation öffnen ...|Open the simulation ...|Apri la simulazione ...|Ouvrir la simulation ...|Otwórz symulację ...|Abrir la simulación ...|시뮬레이션 열기 ...|シミュレーションを開く ...",
+    SimulationNote = "Ein Werkzeug, um Dinge von Hand zu ändern und Wege zu vergleichen|A tool to change things by hand and compare ways|Uno strumento per cambiare le cose a mano e confrontare le strade|Un outil pour tout changer à la main et comparer|Narzędzie do ręcznych zmian i porównywania dróg|Una herramienta para cambiar cosas a mano y comparar caminos|직접 바꿔 보고 여러 방법을 비교하는 도구|手で変更して、いくつもの道を比べるための道具",
     Soldiers = "Soldaten|Soldiers|Soldati|Soldats|Żołnierze|Soldados|병사|兵士",
     StrengthAbroad = "Kampfkraft auf fremdem Land in Prozent|Fighting strength on foreign land in percent|Forza in terra straniera in percentuale|Force en terre étrangère en pour cent|Siła bojowa na obcej ziemi w procentach|Fuerza en tierra ajena en porcentaje|적지에서의 전투력 (%)|敵地での戦闘力（%）",
     /// Before the number, or "any amount".

@@ -569,6 +569,9 @@ impl Ui {
                             }
                             if self.tries {
                                 self.way_to_all(34, free, tr!("ui-simulation"), Local::TryThings);
+                                if let Some(e) = self.extras.last_mut() {
+                                    e.tip = Some(tr!("ui-simulation-tip"));
+                                }
                             }
                         }
                     }

@@ -533,7 +533,7 @@ fn options() -> wl::Options {
         pad: if on("pad_strategy") { PadStyle::Strategy } else { PadStyle::Mouse },
         chains: may_open_chains().then(|| tr!("ui-chains")),
         standing: may_compare().then(|| tr!("ui-standing")),
-        try_things: Some(tr!("ui-simulation")),
+        try_things: Some([tr!("ui-simulation"), tr!("ui-simulation-tip")]),
         help: may_ask_for_help().then(|| [tr!("ui-help"), tr!("action-match-wl-help")]),
         report: may_report().then(|| tr!("page-report")),
         client_saves: crate::home::saving::has_page(),

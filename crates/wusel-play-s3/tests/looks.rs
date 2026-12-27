@@ -272,6 +272,9 @@ fn a_way_to_the_simulation() {
         desk.wait(0.5);
         assert_eq!(desk.find_control(0, button).is_some(), tries);
     }
+    // (after everything that belongs to a match)
+    let leave = |act: &Act| matches!(act, Act::Game(Action::AskToLeave) | Act::Show(Page::Quit));
+    assert!(desk.at_control(0, button).1 > desk.at_control(0, leave).1);
     desk.outs.clear();
     desk.click(desk.at_control(0, button));
     desk.wait(0.5);

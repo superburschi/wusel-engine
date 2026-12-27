@@ -204,6 +204,9 @@ impl Ui {
         };
         for (i, (_, text, what)) in lines.into_iter().enumerate() {
             self.line(PAGE, [first + i as f32 * step, high], text, what);
+            if what == Local::TryThings && let Some(e) = self.extras.last_mut() {
+                e.tip = Some(tr!("ui-simulation-tip"));
+            }
         }
     }
 
@@ -322,6 +325,9 @@ mod tests {
                 for (list, least) in [(true, 50.0), (false, if shared && save { 36.0 } else if shared { 38.0 } else { 49.0 })] {
                     ui.extras.clear();
                     if list { ui.fill_menu() } else { ui.fill_answers(true) }
+                    // (the tool comes after everything that belongs to a match, and says what it is for)
+                    let last = ui.extras.last().is_some_and(|e| e.local == Some(Local::TryThings) && e.tip.is_some());
+                    assert_eq!(last, list && tries, "tribe {tribe}");
                     let mut end = top;
                     for e in &ui.extras {
                         assert!(!e.clickable() || e.font == 3 && e.rect[3] >= least, "tribe {tribe}: {} is {} high", e.text, e.rect[3]);

@@ -83,6 +83,7 @@ pub enum Word {
     Standing,
     /// The panel for trying things in a match.
     Simulation,
+    SimulationNote,
     Help,
     // The first game's buttons, which have no names there.
     PlaceButton,
@@ -172,7 +173,12 @@ impl Word {
             Chains => ["Production chains", "Warenketten", "Chaînes de production"],
             ChainsShort => ["Production", "Warenketten", "Production"],
             Standing => ["Statistics of the match", "Statistik der Partie", "Statistiques de la partie"],
-            Simulation => ["Go on as a simulation", "Als Simulation weiter", "Continuer en simulation"],
+            Simulation => ["Open the simulation ...", "Simulation öffnen ...", "Ouvrir la simulation ..."],
+            SimulationNote => [
+                "A tool to change things by hand and compare ways.",
+                "Ein Werkzeug, um Dinge von Hand zu ändern und Wege zu vergleichen.",
+                "Un outil pour tout changer à la main et comparer.",
+            ],
             Help => ["Help", "Hilfe", "Aide"],
             PlaceButton => ["Build", "Bauen", "Bâtir"],
             PlaceNote => [
