@@ -5765,7 +5765,11 @@ fn names_of_lessons_before_the_picture() {
         d.wait(0.5);
         let all = d.texts();
         let pic = d.menu.shown().about.as_ref().and_then(|a| a.pic).expect("the campaign has a picture");
-        (names.iter().all(|name| all.iter().any(|t| t == name)), d.shown.contains(&pic))
+        let named = names.iter().all(|name| all.iter().any(|t| t == name));
+        if !named {
+            eprintln!("{w}: {all:?}");
+        }
+        (named, d.shown.contains(&pic))
     };
     // (from some width on; how wide the letters are is a matter of the look)
     let first = |names: [&str; 3]| {
