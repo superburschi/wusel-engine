@@ -29,16 +29,20 @@ pub enum Part {
     Plot,
 }
 
-/// A choice without the button pictures at its ends.
+/// A choice without the button pictures beside it. Those of tabs both stand behind them: so the first
+/// tab begins where all else on the page does, whether somebody has a controller or not.
 pub fn choice_box(it: &Item, m: &Measures) -> Rect {
     if it.edge {
         return it.inner();
     }
     let tabs = matches!(it.node.kind, Kind::Choice { tabs: true, .. });
-    let left = if tabs { hint_room(m) } else { 0.0 };
-    let right = if tabs || it.node.key.is_some() { hint_room(m) } else { 0.0 };
+    let right = match (tabs, it.node.key.is_some()) {
+        (true, _) => 2.0 * hint_room(m),
+        (_, true) => hint_room(m),
+        _ => 0.0,
+    };
     let r = it.inner();
-    Rect::new(r.x + left, r.y, (r.w - left - right).max(0.0), r.h)
+    Rect { w: (r.w - right).max(0.0), ..r }
 }
 
 /// Its arrows while only one option is visible.
