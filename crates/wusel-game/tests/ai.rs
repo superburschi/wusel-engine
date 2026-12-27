@@ -798,24 +798,25 @@ fn pioneers_go_out_in_groups() {
 }
 
 /// What a hard computer player's pioneers close in is its land, too, so that no holes with borders
-/// around them are left below trees and stones. People's pioneers, and those of the computer
-/// players as they were, take one field at a time.
+/// around them are left. People's pioneers, and those of the computer players as they were, take
+/// one field at a time. (What lies below trees and stones goes over for everybody.)
 #[test]
 fn pioneers_leave_no_holes() {
     use wusel_game::grid::DIRS;
-    let taken = |level: u8, sturdy: bool| {
+    let taken = |level: u8, sturdy: bool, tree: bool| {
         let mut g = game(RUSH)?;
         g.tweaks.sturdy_computers = sturdy;
         g.step(&[(0, Command::SetAi { player: 1, level })]);
         let around = |c: Pos| DIRS.map(|d| c.offset(d.0, d.1));
         let bare = |c: Pos| g.world.inside(c) && g.world.owner_at(c) == 0;
-        let tree = (0..g.world.cells()).map(|i| g.world.pos(i)).find(|&c| bare(c) && g.world.blocked(c) && around(c).iter().all(|&n| bare(n) && !g.world.blocked(n))).expect("a tree on nobody's land");
-        around(tree).iter().for_each(|&c| g.pioneer_claim(1, c));
-        assert!(around(tree).iter().all(|&c| g.world.owner_at(c) == 1));
-        Some(g.world.owner_at(tree))
+        let middle = (0..g.world.cells()).map(|i| g.world.pos(i)).find(|&c| bare(c) && g.world.blocked(c) == tree && around(c).iter().all(|&n| bare(n) && !g.world.blocked(n))).expect("nobody's land");
+        around(middle).iter().for_each(|&c| g.pioneer_claim(1, c));
+        assert!(around(middle).iter().all(|&c| g.world.owner_at(c) == 1));
+        Some(g.world.owner_at(middle))
     };
-    let Some(hard) = taken(3, true) else { return };
-    assert_eq!((hard, taken(3, false), taken(0, true)), (1, Some(0), Some(0)));
+    let Some(hard) = taken(3, true, false) else { return };
+    assert_eq!((hard, taken(3, false, false), taken(0, true, false)), (1, Some(0), Some(0)));
+    assert_eq!([(3, true), (3, false), (0, true)].map(|(level, sturdy)| taken(level, sturdy, true)), [Some(1); 3]);
 }
 
 /// Houses bring their people once. A sturdy computer player that is short of people pulls an empty
