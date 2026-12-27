@@ -913,5 +913,6 @@
  "Settlers IV: the names below the lessons are there in Polish, Spanish and Russian, too": "The Settlers IV : les noms sous les leçons sont là aussi en polonais, en espagnol et en russe",
  "The Settlers IV: a forester or farmer no longer plants on a building site that was placed while they were on their way": "The Settlers IV : forestiers et fermiers ne plantent plus sur un chantier posé pendant qu’ils étaient en route",
  "The setting \"Automatic updates\" says at once what each of its choices does": "Le réglage « Mises à jour automatiques » dit tout de suite ce que fait chaque choix",
- "After every match Wusel looks once for a newer version, and the main menu asks whether to restart": "Après chaque partie, Wusel cherche une fois une version plus récente, et le menu principal propose de redémarrer"
+ "After every match Wusel looks once for a newer version, and the main menu asks whether to restart": "Après chaque partie, Wusel cherche une fois une version plus récente, et le menu principal propose de redémarrer",
+ "With `--debug`, the test match can be arranged first: map, tribes, computer players and rules are chosen as for any match, then it starts": "Avec `--debug`, la partie d’essai se règle d’abord : carte, peuples, joueurs IA et règles se choisissent comme pour toute partie, puis elle commence"
 }

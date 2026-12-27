@@ -913,5 +913,6 @@
  "Settlers IV: the names below the lessons are there in Polish, Spanish and Russian, too": "《工人物语4》：波兰语、西班牙语和俄语中，课程下方现在也显示名称",
  "The Settlers IV: a forester or farmer no longer plants on a building site that was placed while they were on their way": "《工人物语4》：护林人和农夫不再在途中新设的工地上种植",
  "The setting \"Automatic updates\" says at once what each of its choices does": "“自动更新”设置会直接说明每个选项的作用",
- "After every match Wusel looks once for a newer version, and the main menu asks whether to restart": "每局结束后，Wusel 会检查一次新版本，并在主菜单询问是否重新启动"
+ "After every match Wusel looks once for a newer version, and the main menu asks whether to restart": "每局结束后，Wusel 会检查一次新版本，并在主菜单询问是否重新启动",
+ "With `--debug`, the test match can be arranged first: map, tribes, computer players and rules are chosen as for any match, then it starts": "使用 `--debug` 时，测试对局可以先设置：像普通对局一样选择地图、部族、电脑玩家和规则，然后再开始"
 }
