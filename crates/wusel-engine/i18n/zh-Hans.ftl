@@ -25,6 +25,9 @@ replay-other-release = 只有版本 { $version } 能播放这段录像
 replay-still-here = 这场对局还在进行。结束后才能观看录像。
 replay-was-watched = 你看过这场对局的录像，已经知道了一切，所以不能再回去。
 mp-full = 这局已满。
+online-no-service = 本程序不知道有这类对局的服务。
+online-not-opened = 请先打开“联机游戏”页面：联机游玩尚未设置。
+online-is-off = 联机游玩已在选项中关闭。局域网和通过地址的对局仍可使用。
 mp-kicked = 已被踢出：{ $reason }
 
 ## 大厅
@@ -372,6 +375,9 @@ opt-show-changelog-desc = 更新后显示一次新版本中的变化。
 opt-crash-reports = 崩溃报告
 opt-crash-reports-desc = 游戏崩溃时发送一份简短报告，以便修复错误。不含任何个人数据。
 opt-crash-reports-more = 只有版本、操作系统、显卡、这些设置以及程序崩溃的位置。
+opt-online-service = 通过 Warpzone 联机
+opt-online-service-desc = 互联网上的对局和好友，免费，在“联机游戏”页面同意后启用。关闭：不向 warpzone.gg 发送任何内容。
+opt-online-service-more = 局域网和通过地址的对局始终可用。即使关闭，你自己撰写并发送的报告仍会发往那里。
 opt-offer-warpzone = 介绍 Warpzone 版
 opt-offer-warpzone-desc = 在你创建或加入对局的地方，一个小按钮会告诉你如何无需设置就能通过互联网游玩。
 opt-join-copies = 同时使用两个版本
@@ -391,6 +397,7 @@ save-months = 1 2 3 4 5 6 7 8 9 10 11 12
 save-unsaved = 上一局，未保存
 build-of = { $name } 版本
 build-without = 不含 { $name } 的版本
+build-earlier = 早期版本
 save-never = 尚未保存。
 save-last = 上次保存于 { $minutes ->
    *[other] { $minutes } 分钟前。
@@ -1588,6 +1595,8 @@ opt-giving-up-more = “土地无主”：建筑、人员和车辆全部消失�
 opt-giving-up-stays = 一切保留
 opt-giving-up-free = 土地无主
 opt-giving-up-ally = 交给盟友
+opt-beaten-rest = 战败者的城镇停止运作
+opt-beaten-rest-desc = 玩家战败后，其所有人员都会放下工作：搬运工、建筑工和专家。只有士兵仍会走到指定地点。原版中只有房屋停工。
 opt-mono = monoSettlers 的平衡
 opt-mono-desc = 经济、战争与魔法采用 monoSettlers（Marian (meue) 制作的另一款《工人物语 III》重制版）的平衡。
 opt-mono-economy = monoSettlers 的经济

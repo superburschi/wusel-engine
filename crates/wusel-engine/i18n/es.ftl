@@ -26,6 +26,9 @@ replay-other-release = Solo la versión { $version } puede mostrar esta repetici
 replay-still-here = Todavía estás jugando esta partida. Podrás ver su repetición cuando termine.
 replay-was-watched = Has visto la repetición de esta partida y lo sabes todo sobre ella, así que no puedes volver a entrar.
 mp-full = Esta partida está llena.
+online-no-service = Este programa no conoce ningún servicio con esas partidas.
+online-not-opened = Abre primero la página «Jugar con otros»: el juego en línea aún no está configurado.
+online-is-off = El juego en línea está desactivado en las opciones. Las partidas en la red local y por dirección funcionan.
 mp-kicked = Expulsado: { $reason }
 
 ## Sala
@@ -373,6 +376,9 @@ opt-show-changelog-desc = Tras una actualización, mostrar una vez lo que ha cam
 opt-crash-reports = Informes de fallos
 opt-crash-reports-desc = Si el juego se cierra por un fallo, se envía un breve informe para poder corregir el error. Sin datos personales.
 opt-crash-reports-more = Solo la versión, el sistema operativo, la tarjeta gráfica, estos ajustes y en qué parte del programa falló.
+opt-online-service = Juego en línea a través de Warpzone
+opt-online-service-desc = Partidas y amigos en internet, gratis, cuando hayas aceptado en la página «Jugar con otros». Desactivado: nada va a warpzone.gg.
+opt-online-service-more = Las partidas en la red local y por dirección siempre funcionan. Un informe que escribes y envías tú también va allí cuando esto está desactivado.
 opt-offer-warpzone = Avisar de la versión Warpzone
 opt-offer-warpzone-desc = Donde abres una partida o te unes a una, un pequeño botón dice cómo jugar por internet sin configurar nada.
 opt-join-copies = Usar dos ediciones juntas
@@ -392,6 +398,7 @@ save-months = ene feb mar abr may jun jul ago sep oct nov dic
 save-unsaved = Última partida, sin guardar
 build-of = Versión de { $name }
 build-without = Versión sin { $name }
+build-earlier = Versión anterior
 save-never = Aún no se ha guardado.
 save-last = Guardada por última vez hace { $minutes ->
     [one] 1 minuto.
@@ -1590,6 +1597,8 @@ opt-giving-up-more = «Tierra libre»: edificios, gente y vehículos desaparecen
 opt-giving-up-stays = Todo se queda
 opt-giving-up-free = Tierra libre
 opt-giving-up-ally = A un aliado
+opt-beaten-rest = Las ciudades vencidas se paran
+opt-beaten-rest-desc = Cuando un jugador ha perdido, toda su gente deja el trabajo: porteadores, constructores y especialistas. Solo los soldados siguen hasta su destino. En el original solo se paran las casas.
 opt-mono = Equilibrio de monoSettlers
 opt-mono-desc = Economía, guerra y magia con el equilibrio de monoSettlers, otra recreación de Settlers III de Marian (meue).
 opt-mono-economy = Economía de monoSettlers

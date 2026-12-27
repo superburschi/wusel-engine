@@ -330,7 +330,7 @@ impl Menu {
         let (title, names, at) = page.parts.iter().find_map(|p| match &p.body {
             Body::Pick(k) if k.id == id(cell) => Some((k.name.clone(), k.names.clone(), k.at)),
             Body::Options(all) => all.iter().find(|e| e.id == id(cell)).and_then(|e| match &e.value {
-                Value::Choice { names, at } => Some((e.name.clone(), names.clone(), *at)),
+                Value::Choice { names, at } | Value::Few { names, at } => Some((e.name.clone(), names.clone(), *at)),
                 _ => None,
             }),
             _ => None,
@@ -757,6 +757,7 @@ impl Menu {
             Then::Account if typed.is_empty() => {}
             Then::Account if answer == 1 => self.out(Out::NewAccount(typed)),
             Then::Account => self.out(Out::LinkAccount(typed)),
+            Then::GoOnline(then) => self.go_online(ui, typed, then),
         }
     }
 }

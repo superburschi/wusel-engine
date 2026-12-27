@@ -160,6 +160,9 @@ pub const OPTIONS: &[Opt] = &[
     global("desktop_entry", Kind::Switch),
     global("show_changelog", Kind::Switch),
     global("crash_reports", Kind::Switch),
+    // the platform's service for matches over the internet, where there is one: off means that nothing
+    // is ever asked of it (the local network and addresses need none)
+    global("online_service", Kind::Switch),
     global("offer_warpzone", Kind::Switch),
     global("join_copies", Kind::Switch),
     // whose main menu: with the original one only Settlers IV can be started
@@ -943,6 +946,7 @@ pub const OPTIONS: &[Opt] = &[
         ]),
         [0, 0, 0],
     ),
+    rule("beaten_rest", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("coop_campaign", C::Multiplayer, &[S4], Kind::Switch, [0, 0, 1]),
     local(
         "frame_log",
@@ -1086,6 +1090,7 @@ pub const GROUPS: &[Group] = &[
             "handicap",
             "allied_ferries",
             "giving_up",
+            "beaten_rest",
             "coop_campaign",
             "split_screen",
             "statistics_of_others",

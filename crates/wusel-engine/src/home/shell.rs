@@ -953,13 +953,6 @@ mod tests {
         assert_eq!(View { size: (1920, 1080), framed: false }.drawn(GameId::S4), ((1920, 1080), 1.2));
     }
 
-    /// Those who play, as when the program starts.
-    fn computer_players() {
-        wusel_mind::play::install();
-        wusel_ai_s3::register();
-        wusel_ai_wl::register();
-    }
-
     /// Maps of every game that fit, and some that do not.
     fn made_up_maps() -> Vec<MapEntry> {
         let one = |game: GameId, i: u32| MapEntry {
@@ -975,10 +968,17 @@ mod tests {
         GameId::ALL.into_iter().flat_map(|g| (0..30).map(move |i| one(g, i))).collect()
     }
 
+    /// The computer players of all games, as they are there when the program has started.
+    fn know_the_computer_players() {
+        wusel_mind::play::install();
+        wusel_ai_s3::register();
+        wusel_ai_wl::register();
+    }
+
     #[test]
     fn the_menu_of_one_game_takes_only_maps_of_that_game() {
         use wusel_menu::world::{Opt, OptKind, World};
-        computer_players();
+        know_the_computer_players();
         let maps = made_up_maps();
         let mut dice = Dice(7);
         let guests = Opt {
@@ -1037,7 +1037,7 @@ mod tests {
     /// arranged on maps the menu would take.
     #[test]
     fn whoever_plays_behind_a_menu_of_one_game_is_of_that_game() {
-        computer_players();
+        know_the_computer_players();
         options::EVERY.set(Some(1));
         let mut dice = Dice(11);
         for game in GameId::ALL {

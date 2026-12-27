@@ -35,6 +35,12 @@ pub const URL: &str = match option_env!("WUSEL_REPORT_URL") {
     None => "",
 };
 
+/// `https://example.org/api/v1` is at `example.org`.
+pub fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |u| u.1);
+    rest.split(['/', '?']).next().unwrap_or(rest)
+}
+
 /// Bytes of a title and of what stands below it, as the server takes them.
 const TITLE: usize = 150;
 const DETAIL: usize = 15 << 10;

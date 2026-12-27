@@ -690,19 +690,14 @@ impl Game {
             *v = true;
         }
         self.script.outbox.push(ScriptOutput::PlayerLost(p as u8));
-        // Switch off all its working buildings except towers and the castle.
-        for id in self.entities.ids() {
-            let Some(e) = self.entities.get_mut(id) else {
-                continue;
-            };
-            if e.owner != p as u8 {
-                continue;
-            }
-            if let Kind::Building(b) = &mut e.kind {
-                if !matches!(b.btype, 46..=48) {
-                    b.working = false;
-                }
-            }
+        // All its buildings except towers and the castle stop as if he had switched them off
+        // himself: carriers on their way there put down what they have, sites let their people go.
+        let stops = |e: &crate::entity::Entity| {
+            e.alive && e.owner == p as u8 && matches!(&e.kind, Kind::Building(b) if b.working && !crate::military::bt::is_tower(b.btype))
+        };
+        let houses: Vec<crate::entity::Id> = self.entities.of(p as u8).filter(|e| stops(e)).map(|e| e.id).collect();
+        for id in houses {
+            self.set_working(id, false);
         }
     }
 

@@ -4,7 +4,7 @@
 
 use crate::{
     out::{EditionStep, Out, OwnStep, PlacesStep},
-    pages::{Pages, free::{MORE_RULES, Seated}, rest::DISCORD},
+    pages::{Pages, free::{ALL_RULES, Seated}, rest::DISCORD},
     words::{self, Say},
     world::*,
 };
@@ -77,8 +77,8 @@ pub struct Menu {
 }
 
 /// All kinds of pages.
-pub const KINDS: [&str; 57] = [
-    "start", "extras", "games", "campaigns", "campaign", "briefing", "free", "starts", "repeat", "modes", "maps", "library", "generator", "map-key", "symmetry", "online", "ranked", "saves", "saving", "replays",
+pub const KINDS: [&str; 58] = [
+    "start", "extras", "games", "campaigns", "campaign", "briefing", "free", "match-rules", "starts", "repeat", "modes", "maps", "library", "generator", "map-key", "symmetry", "online", "ranked", "saves", "saving", "replays",
     "options", "topic", "first-day", "places", "cleanup", "preset", "presets", "numbers", "compare", "balance", "chains", "controls", "files", "people", "editor", "new-map", "honours", "credits",
     "news", "welcome", "loading", "result", "minds", "mind", "duel", "help", "plans", "my-starts", "sources", "own-copies", "edition", "setup", "players", "report", "book", "update",
     "landscape",
@@ -238,6 +238,8 @@ pub(crate) enum Then {
     /// The last answer: they do want to cheat in the match below.
     Cheats,
     Account,
+    /// Over the internet, too, and then these. What is typed is the name there.
+    GoOnline(Vec<Out>),
     /// What the page `sources` says about this game (`s2`) or source.
     Source(String),
     /// Campaign and mission: open all of them (answer 1), or this one.
@@ -396,6 +398,9 @@ impl Menu {
         if first {
             ui.forget_below();
         }
+        if kind == "online" {
+            self.came_online(ui);
+        }
     }
 
     /// Open the page `mind` with content from outside.
@@ -418,7 +423,7 @@ impl Menu {
     fn arrive(&mut self, kind: &str) {
         self.mend_lists();
         match kind {
-            "free" | "starts" | "repeat" => self.first_map(),
+            "free" | "starts" | "repeat" | ALL_RULES => self.first_map(),
             "modes" => self.out(Out::Modes),
             "maps" => self.describe(),
             "files" => self.first_game(),
@@ -459,6 +464,7 @@ impl Menu {
             "saves" => self.at.save_folder = None,
             "report" => self.report_gone(),
             "options" | "topic" => self.left_options(),
+            ALL_RULES => self.at.free.find.clear(),
             _ => {}
         }
     }
@@ -596,6 +602,7 @@ impl Menu {
             "campaign" => self.campaign(),
             "briefing" => self.briefing(),
             "free" => self.free(),
+            ALL_RULES => self.match_rules(),
             "starts" => self.starts(),
             "repeat" => self.repeat(),
             "modes" => self.modes(),
@@ -661,7 +668,7 @@ impl Menu {
             "setup" | "own-copies" | "edition" | "update" => "welcome",
             "places" | "cleanup" => "first-day",
             // (a few lines to turn on and off)
-            "my-starts" => "topic",
+            "my-starts" | ALL_RULES => "topic",
             // (over a match it is a window, and the match stays in sight around it)
             "help" if self.world.lookup.is_some() => crate::usual::HELPING,
             _ => kind,
@@ -674,8 +681,21 @@ impl Menu {
     /// Whoever has many to choose between presses the name and sees all of them; the arrows stay. (What
     /// opens something of its own already, or is not ours, stays as it is.)
     fn with_lists(&self, mut p: Page) -> Page {
-        let long = |of: Id, n: usize| n > FEW && !self.name_of(of).is_empty();
+        let known = |of: Id| !self.name_of(of).is_empty();
+        let long = |of: Id, n: usize| n > FEW && known(of);
         let mut found = Vec::new();
+        // (where there is little room the lines beside the players are buttons without arrows)
+        let short = |e: &&Entry| matches!(&e.value, Value::Choice { names, .. } | Value::Few { names, .. } if names.len() <= FEW) && !e.off && known(e.id);
+        let mut buttons = Vec::new();
+        if p.id == id("free") && self.world.host() {
+            for x in &p.parts {
+                match &x.body {
+                    Body::Pick(k) if !k.tabs && k.names.len() <= FEW && known(k.id) => buttons.push(k.id),
+                    Body::Options(all) => buttons.extend(all.iter().filter(short).map(|e| e.id)),
+                    _ => {}
+                }
+            }
+        }
         for x in &p.parts {
             match &x.body {
                 Body::Pick(k) if !k.tabs && long(k.id, k.names.len()) => found.push(k.id),
@@ -684,8 +704,9 @@ impl Menu {
             }
         }
         found.retain(|i| !p.opens.contains(i));
+        buttons.retain(|i| !p.opens.contains(i));
         p.opens.extend(&found);
-        p.lists.extend(found);
+        p.lists.extend(found.into_iter().chain(buttons));
         p
     }
 
@@ -939,7 +960,7 @@ impl Menu {
                 if e.what == What::Focus {
                     return;
                 }
-                let stays = matches!(&*slot, "search" | "people" | "list") || name.starts_with("go:") || slot == "filters" && (name.starts_with("filter:") || name == "unfilter") || name == MORE_RULES;
+                let stays = matches!(&*slot, "search" | "people" | "list") || name.starts_with("go:") || slot == "filters" && (name.starts_with("filter:") || name == "unfilter");
                 if self.page() == "mind" {
                     // (the page has buttons that change something in it, too)
                     self.on_insert(ui, e);
@@ -1063,7 +1084,7 @@ impl Menu {
             "landscape" => self.on_landscape(ui, e, name),
             "campaigns" | "campaign" => self.on_campaigns(ui, e, name),
             "briefing" => self.on_briefing(ui, e, name),
-            "free" => self.on_free(ui, e, name, seat),
+            "free" | ALL_RULES => self.on_free(ui, e, name, seat),
             "starts" => self.on_starts(ui, e, name),
             "repeat" => self.on_repeat(ui, e, name),
             "modes" => self.on_modes(ui, e, name),

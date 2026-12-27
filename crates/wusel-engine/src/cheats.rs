@@ -31,6 +31,34 @@ const NUMBERS: [KeyCode; 9] = [
     KeyCode::Numpad9,
 ];
 
+/// What a key does while the cheats are on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Does {
+    Sight,
+    PlayAs(u8),
+    Speed(f32),
+}
+
+/// `alone`: nobody else plays along at another machine.
+fn does(code: KeyCode, mods: Mods, alone: bool) -> Option<Does> {
+    let ctrl = mods == Mods::new(false, true, false);
+    let plain = mods == Mods::new(false, false, false);
+    let number = NUMBERS.iter().position(|k| *k == code).map(|i| i as u8 + 1);
+    match (code, number) {
+        (KeyCode::F8, _) if ctrl => Some(Does::Sight),
+        (_, Some(player)) if ctrl && alone => Some(Does::PlayAs(player)),
+        (_, Some(n)) if plain && alone => Some(Does::Speed(if n == 9 { 20.0 } else { n.into() })),
+        (KeyCode::NumpadDecimal | KeyCode::NumpadComma, _) if plain && alone => Some(Does::Speed(99.0)),
+        _ => None,
+    }
+}
+
+/// Whether the cheats have this key while they are on, so that nothing else hears of it.
+#[cfg(test)]
+pub(crate) fn takes(code: KeyCode, mods: Mods) -> bool {
+    does(code, mods, true).is_some()
+}
+
 impl Scene {
     pub fn cheats_on(&self) -> bool {
         !self.session.is_replay() && self.session.running().cheats().on(self.own_player())
@@ -49,21 +77,17 @@ impl Scene {
         if repeat || !self.cheats_on() {
             return false;
         }
-        let ctrl = mods == Mods::new(false, true, false);
-        let plain = mods == Mods::new(false, false, false);
         let alone = matches!(self.session, Session::Local { .. });
         // (also while they look at another one)
         let own = self.own_player();
-        let number = NUMBERS.iter().position(|k| *k == code).map(|i| i as u8 + 1);
-        match (code, number) {
-            (KeyCode::F8, _) if ctrl => {
+        match does(code, mods, alone) {
+            Some(Does::Sight) => {
                 let sight = !self.session.running().cheats().sees_all(own);
                 self.session.command(own, Order::Cheat(Trick::Sight(sight)));
             }
-            (_, Some(player)) if ctrl && alone => self.play_as(player),
-            (_, Some(n)) if plain && alone => self.speed = if n == 9 { 20.0 } else { n.into() },
-            (KeyCode::NumpadDecimal | KeyCode::NumpadComma, _) if plain && alone => self.speed = 99.0,
-            _ => return false,
+            Some(Does::PlayAs(player)) => self.play_as(player),
+            Some(Does::Speed(speed)) => self.speed = speed,
+            None => return false,
         }
         true
     }

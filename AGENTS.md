@@ -604,10 +604,15 @@ distribution:
   `WUSEL_RELEASES=http://127.0.0.1:<port>`, `.github/scripts/made-up-release.py`;
 - a package that updates the engine itself builds it with
   `WUSEL_UPDATES=off` (or its platform answers `manages_updates`);
-- where one opens or joins a match, the program on its own tells of the Warpzone
-  build with one small button (`pages/offer.rs` of the menu, option
-  `offer_warpzone`). It is not there where `manages_updates`; online play of your
-  own answers `Platform::offers_warpzone` with `false`;
+- a build without any online play tells of Warpzone with one small button where one
+  opens or joins a match (`pages/offer.rs` of the menu, option `offer_warpzone`). It
+  is not there where `manages_updates` or `Platform::online` answers something;
+- a service on the internet may wait until somebody wants it: `Online::opened` says
+  whether they have, `about` is the sentence that is shown before (where it runs and
+  what goes there), `asks_name` the name to offer, and `open` is the yes. Before that,
+  and while the option `online_service` is off, it must not send anything. LAN and
+  direct IP stay beside it (`online::service`, `Several`): one list, and
+  `Online::knows` says whose a code or an address is;
 - a match or a replay may need another release (above, "Who can play with
   whom"). The engine fetches it from the project's releases, puts it beside
   itself with a folder of its own (`releases.rs`) and starts it. Where a launcher
@@ -639,7 +644,14 @@ distribution:
   `wusel-engine --replay <folder with the files of a report>` shows its match as it was then.
 
 `warpzone/` is the one such platform in this repository (crate `wusel-warpzone`, program
-`wusel-engine-wz`, `warpzone/android/` its APK). It fills `Platform` with the rooms of
+`wusel-engine-wz`, `warpzone/android/` its library). **All packages hold this one program**, as
+`wusel-engine`; the files `wusel-engine-wz-*` of a release are the same again, with libwarpzone, for
+Warpzone's launcher. `cargo build -p wusel-engine` makes the engine without it, which has to go on
+working (GitHub builds and tests it with every commit). `contact.rs` is the rule of the house: no
+key, no account and no request before somebody has said yes on the page for online play, nor while
+the option is off; the test `nothing_before_somebody_wants_to` counts. Started or installed by the
+launcher (`contact::by_launcher`) it is as with every other game there: it brings the updates and
+says who plays. On Android both apps come from `android/` (`android-app.sh`). It fills `Platform` with the rooms of
 warpzone.gg (`wz.rs`, a `Link`), accounts, friends, achievements, cloud saves, switching games
 together, replays, spectators and crash reports. Keep features of the engine out of it: it only
 connects, through the same seams any other launcher would use. The tag of Warpzone's SDK is

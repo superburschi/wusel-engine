@@ -1,9 +1,8 @@
 name: Release
 
-# Every push to main is a release for every platform: the GitHub release
-# (the standalone game: LAN and direct-IP multiplayer, its own updater) and the
-# same version on warpzone.gg (the game with the Warpzone layer, installed and
-# updated by the Warpzone launcher).
+# Every push to main is a release for every platform: the GitHub release (which
+# keeps itself up to date) and the same program on warpzone.gg (installed and
+# updated by Warpzone's launcher).
 #
 # If this very commit has been on the branch `candidate` (candidate.yml), its packages are there
 # already and are taken as they are; otherwise they are built here.

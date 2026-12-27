@@ -40,6 +40,8 @@ pub struct Places {
     pub launcher: PathBuf,
     /// A launcher looks after the program's folder and those beside it.
     pub managed: bool,
+    /// Which of the running programs with this data this one is.
+    pub turn: usize,
 }
 
 impl Places {
@@ -56,6 +58,7 @@ impl Places {
             installed: wusel_setup::installed(),
             launcher: launcher(),
             managed: platform::get().manages_updates(),
+            turn: home::instance(),
         }
     }
 
@@ -173,7 +176,11 @@ impl Places {
             "data" => take_data(folder)?,
             "old" => wusel_setup::take_away(folder)?,
             "file" => wusel_setup::delete(folder)?,
-            "installed" => _ = wusel_setup::remove(self.installed.as_ref().ok_or(Trouble::Running)?, &self.usual, false)?,
+            "installed" => {
+                let there = self.installed.as_ref().ok_or(Trouble::Running)?;
+                // (both have the same settings and savegames, and this one goes on with them)
+                if self.data == self.usual { wusel_setup::remove_second(there, &self.usual, self.turn)? } else { _ = wusel_setup::remove(there, &self.usual, false)? }
+            }
             _ => {}
         }
         Ok(())

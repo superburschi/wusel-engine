@@ -870,7 +870,7 @@ impl<'a> Maker<'a> {
                         right.push(Piece { make: Box::new(move |h| planks(all, h)), most: high, ..piece(space(), high.min(s.h * 0.3), 3.0, 6) });
                         continue;
                     }
-                    let mut n = column(o.iter().map(skin::entry).collect()).gap(6.0);
+                    let mut n = column(skin::even_entries(o, w)).gap(6.0);
                     if let Some(first) = unfolded(o) {
                         // (it stays where it was unfolded: there it can be moved)
                         let least = o[..first].iter().map(|e| entry_h(e, w, self.room) + 6.0).sum::<f32>();
@@ -1287,7 +1287,8 @@ pub fn sheet(page: &Page, room: &Room, theme: &Theme) -> Node {
     let most = room.w - 192.0;
     let names = page.parts.iter().filter_map(|p| if let Body::Items(l) = &p.body { l.items.iter().take(40).map(|i| wide(&i.name, 28.0)).reduce(f32::max) } else { None }).fold(0.0, f32::max);
     let w = match &*page.kind {
-        "choose" => (names + 250.0).clamp(460.0, 820.0),
+        // (its name stands beside the way back)
+        "choose" => (names + 250.0).max(word(&page.title, 40.0) * 1.06 + wide(page.back.as_deref().unwrap_or(""), 28.0) + 190.0).clamp(460.0, 820.0),
         _ if two => 1300.0,
         _ => 760.0,
     }

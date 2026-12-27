@@ -27,6 +27,8 @@ pub struct Online {
     pub code: String,
     pub friend: String,
     pub ladder: usize,
+    /// They have been asked whether they want to play over the internet.
+    pub asked: bool,
 }
 
 impl Menu {
@@ -37,6 +39,7 @@ impl Menu {
             Some(_) => String::new(),
             None if r.lan => self.t("room-lan"),
             None if r.friends => self.t("room-friends"),
+            None if self.world.can.lan && self.world.online.service == Service::On => self.t("room-online"),
             None => String::new(),
         };
         let running = match r.replay {
@@ -141,9 +144,11 @@ impl Menu {
 
     pub(crate) fn online(&self) -> Page {
         let (o, can, net) = (&self.at.online, &self.world.can, &self.world.online);
-        let friends = o.tab == 1 && can.friends;
+        // (friends and rated matches are the service's, and nobody has asked it for anything yet)
+        let new = matches!(net.service, Service::New { .. });
+        let friends = o.tab == 1 && can.friends && !new;
         let mut p = Page::new("online", "online", &self.t(if self.world.only.is_some() { "original-multi" } else { "online" }));
-        if can.friends {
+        if can.friends && !new {
             let names = vec![self.t("tab-rooms"), self.t("friends")];
             p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("tab", "", names, friends as usize) }));
         }
@@ -188,11 +193,19 @@ impl Menu {
             let of = |name: &str| net.rooms.iter().find(|r| name.strip_prefix("room:") == Some(r.id.as_str()));
             let (game, tags) = self.game_tabs(&o.rooms.game, |t| net.rooms.iter().any(|r| r.games.iter().any(|g| tag(*g) == t)));
             if tags.len() > 2 {
-                p = p.with("game", Body::Pick(Pick { tabs: !can.friends, ..game }));
+                p = p.with("game", Body::Pick(Pick { tabs: !can.friends || new, ..game }));
             }
             match self.seen_row(&items, &o.rooms).and_then(|n| of(&n)) {
                 Some(r) => p = p.with("list", Body::Items(items.clone())).with("story", self.room_story(r)),
-                None => p = p.with("story", self.empty("rooms-none", "rooms-none-text")),
+                None => {
+                    let text = match net.service {
+                        Service::Off => "rooms-none-off",
+                        Service::New { .. } => "rooms-none-lan",
+                        Service::On if can.lan => "rooms-none-online",
+                        _ => "rooms-none-text",
+                    };
+                    p = p.with("story", self.empty("rooms-none", text));
+                }
             }
             if !o.code.trim().is_empty() {
                 act.push(named(self.main("join-code", "join-code", Some(Sign::Flag)), &self.tw("join-this", &[("code", o.code.trim())])));
@@ -221,7 +234,8 @@ impl Menu {
             p = p.with("account", self.small_items("online-account", vec![Item { note: note.into(), ..item }]));
         }
         let mut more = vec![self.small("host", "host", Some(Sign::Plus))];
-        if can.ranked {
+        more.extend(self.online_button());
+        if can.ranked && !new {
             more.push(self.small("ranked", "ranked", Some(Sign::Star)));
         }
         more.extend(self.offer());
@@ -308,12 +322,14 @@ impl Menu {
             (What::Press, "host") => {
                 // the first kind of room that others can find
                 let can = self.world.can;
-                let door = if can.public { Door::Public } else if can.lan { Door::Lan } else { Door::Code };
+                let public = can.public && !self.asks_first(Door::Public);
+                let door = if public { Door::Public } else if can.lan { Door::Lan } else { Door::Code };
                 let before = std::mem::replace(&mut self.world.lobby.door, door);
                 self.out(Out::Door(door));
                 self.door_moved(before);
                 self.open(ui, "free");
             }
+            (What::Press, "go-online" | "online-on") => _ = self.on_online_button(ui, name),
             (What::Press, "copy-friend") => {
                 if let Some(c) = self.world.online.friend_code.clone() {
                     self.copy(ui, c);

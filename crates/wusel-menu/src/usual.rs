@@ -595,7 +595,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         _ if roomy.is_some() => roomy.unwrap_or_default(),
         _ if quiet && &*page.kind != "free" => alone(page, &mut parts, room),
         // a table and all rules next to each other need more
-        "free" if wide && room.w >= 1450.0 => lobby(page, &mut parts, room),
+        "free" if wide && room.w >= 1450.0 => lobby(page, &mut parts, room, within.w),
         _ if wide && &*page.kind != "free" => broad(page, &mut parts, room, apart),
         _ => narrow(page, &mut parts, room, apart),
     };
@@ -1059,17 +1059,15 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
     out
 }
 
-/// Choices no wider than this: a long name goes on below, instead of pushing the column off the page.
-fn choices_within(mut n: Node, w: f32) -> Node {
-    if matches!(n.kind, Kind::Choice { .. }) {
-        (n.least_w, n.most_w) = (n.least_w.min(w), w);
-    }
-    n.kids = n.kids.into_iter().map(|k| choices_within(k, w)).collect();
-    n
-}
+/// How wide the list of the players is, compared with what stands beside it.
+const LIST: f32 = 1.1;
 
-/// Free play: the places of a match, and next to them the map and the button.
-fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
+/// What a bar for scrolling takes: where one appears, no name goes below its line for it.
+const BAR: f32 = 24.0;
+
+/// Free play: the places of a match, and next to them the map and the button. `inner`: how wide all of it
+/// is, without the frame of the page.
+fn lobby(page: &Page, parts: &mut Parts, room: &Room, inner: f32) -> Vec<Node> {
     let low = room.h < 820.0;
     let mut out = Vec::new();
     let mut left = Vec::new();
@@ -1103,25 +1101,42 @@ fn lobby(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
     let mut act = parts.take("act");
     let help = parts.take("help");
     let map = parts.take("map");
-    if let (Some(p), true) = (&map, low) {
-        right.push(aside(p, room, low));
+    // (everything about the match is in view at once: where there is little height, or more to say because
+    // others may come, the map has no large picture)
+    let tight = room.h < 1000.0;
+    let small = tight || parts.0.iter().any(|p| p.slot == "open");
+    if let (Some(p), true) = (&map, small) {
+        right.push(aside(p, room, true));
     }
+    // of the right column
+    let width = (inner - 28.0) / (LIST + 1.0);
     let mut under = Vec::new();
-    if let (Some(p), false) = (&map, low) {
+    if let (Some(p), false) = (&map, small) {
         under.push(aside(p, room, low));
     }
-    for slot in ["level", "open", "rules", "more"] {
-        let n = parts.take(slot).map(|p| aside(p, room, true));
-        // (a third of the page, without the rim of a line)
-        let third = (room.w - 28.0) / 3.0 - 60.0;
-        under.extend(if slot == "rules" { n.map(|n| choices_within(n, third)) } else { n });
+    // (two beside each other where the lines would not all fit)
+    if tight {
+        let about: Vec<&Part> = ["level", "open", "rules"].iter().filter_map(|slot| parts.take(slot)).collect();
+        under.extend(skin::tiles(&about, width - BAR));
     }
+    // (whatever is chosen, all arrows stand below each other)
+    let w = (width - BAR - 36.0) * 0.657;
+    let mut lines = Vec::new();
+    for slot in ["level", "open", "rules"] {
+        // (how strong the computer players are is a line like the others)
+        let line = |p: &Part| if let (Body::Pick(k), "level") = (&p.body, slot) { pick_line(k) } else { aside(p, room, true) };
+        lines.extend(parts.take(slot).map(line).map(|n| skin::with_choices(n, w, w)));
+    }
+    if !lines.is_empty() {
+        under.push(column(lines).gap(6.0));
+    }
+    under.extend(parts.take("more").map(|p| with_room(aside(p, room, true))));
     under.extend(parts.0.drain(..).map(|p| aside(p, room, low)));
     right.push(scroll(page.id.at(2), column(under).gap(12.0)));
     // (a corner that is taken is as low as the help)
     let taken = act.take_if(|p| !low && matches!(p.body, Body::Own(_)));
     right.extend(act.map(|p| aside(p, room, low)));
-    let left = column(left).width(Len::Fill(2.0)).tall();
+    let left = column(left).width(Len::Fill(LIST)).tall();
     out.push(row(vec![left, column(right).width(Len::Fill(1.0)).tall()]).gap(28.0).fill());
     if !low {
         let mut foot: Vec<Node> = help.map(|h| skin::part(&h.body, room).wide()).into_iter().collect();

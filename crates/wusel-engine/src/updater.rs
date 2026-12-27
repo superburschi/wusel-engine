@@ -363,9 +363,17 @@ pub(crate) struct Package {
     sums: String,
 }
 
+/// How the names of our packages begin.
+const OURS: &str = "wusel-engine-";
+
 impl Package {
     /// The one whose name ends with `suffix`; `release`: the releases API's answer.
     pub fn of(release: &serde_json::Value, suffix: &str) -> Result<Package> {
+        Package::named(release, OURS, suffix)
+    }
+
+    /// The one whose name begins and ends like this.
+    pub fn named(release: &serde_json::Value, start: &str, suffix: &str) -> Result<Package> {
         let assets = release["assets"].as_array().context("no assets")?;
         let url_of = |pred: &dyn Fn(&str) -> bool| {
             assets
@@ -373,8 +381,10 @@ impl Package {
                 .find(|a| a["name"].as_str().is_some_and(pred))
                 .and_then(|a| Some((a["name"].as_str()?.to_string(), a["browser_download_url"].as_str()?.to_string())))
         };
-        // (the Warpzone build is no package of ours for this, and some are there under a second name)
-        let ours = |n: &str| n.ends_with(suffix) && n.starts_with("wusel-engine-") && !n.starts_with("wusel-engine-wz-") && !n.contains(['/', '\\']);
+        // (behind the name comes the version: those for Warpzone's launcher have a word in between, and
+        // some are there under a second name)
+        let version = |n: &str| n.strip_prefix(start).is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()));
+        let ours = |n: &str| n.ends_with(suffix) && version(n) && !n.contains(['/', '\\']);
         let (name, url) = url_of(&ours).context("the release has no package for this platform")?;
         let (_, sums) = url_of(&|n: &str| n == "SHA256SUMS").context("the release has no SHA256SUMS")?;
         let size = assets.iter().find(|a| a["name"].as_str() == Some(&*name)).and_then(|a| a["size"].as_u64()).unwrap_or(0);
@@ -1031,6 +1041,8 @@ mod tests {
         let assets: Vec<_> = names.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": format!("https://example.org/{n}") })).collect();
         let package = Package::of(&serde_json::json!({ "assets": assets }), suffix).unwrap();
         assert_eq!((package.name, package.url), (engine.clone(), format!("https://example.org/{engine}")));
+        let other = Package::named(&serde_json::json!({ "assets": assets }), "wusel-engine-wz-", suffix).unwrap();
+        assert_eq!(other.name, names[1]);
         // the lasting name ends like the one with a version
         let two = ["Wusel-Engine-x86_64.AppImage", "wusel-engine-0.6.1-x86_64.AppImage.zsync", "wusel-engine-0.6.1-x86_64.AppImage", "SHA256SUMS"];
         let assets: Vec<_> = two.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": n })).collect();

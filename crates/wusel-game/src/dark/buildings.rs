@@ -36,6 +36,7 @@ impl Game {
             self.register_dark_building(id);
         }
         match btype {
+            _ if self.rests(id) => self.sched.register(id, UPDATE),
             bt::DARK_TEMPLE | bt::FORTRESS => self.update_temple(id),
             bt::MUSHROOM_FARM => self.update_farm(id),
             _ => self.update_hall(id),

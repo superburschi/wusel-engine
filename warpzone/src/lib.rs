@@ -24,6 +24,7 @@ pub mod android;
 pub mod accounts;
 pub mod achievements;
 pub mod cloud;
+pub mod contact;
 pub mod friends;
 pub mod crash;
 pub mod i18n;

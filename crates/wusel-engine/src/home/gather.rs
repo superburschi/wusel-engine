@@ -79,7 +79,7 @@ pub fn can() -> Can {
         lan: caps.address,
         public: caps.visibility,
         friends: caps.friends,
-        code: !caps.address,
+        code: caps.code,
         ranked: caps.ranked,
         watch: caps.spectate,
         speak: true,
@@ -610,15 +610,15 @@ pub fn previews(w: &mut World) {
 
 pub fn vis(door: Door) -> HostVis {
     match door {
+        Door::Here | Door::Lan => HostVis::Local,
         Door::Friends => HostVis::Friends,
         Door::Public => HostVis::Public,
-        _ => HostVis::Private,
+        Door::Code => HostVis::Private,
     }
 }
 
 /// The rooms and friends as they are now.
 pub fn rooms(b: &Browser, to: &mut Online) {
-    let lan = online::provider().caps().address;
     let room = |r: &online::RoomEntry| Room {
         id: r.id.clone(),
         name: r.name.clone(),
@@ -627,7 +627,7 @@ pub fn rooms(b: &Browser, to: &mut Online) {
         players: r.players,
         most: r.max_players,
         version: r.version.clone(),
-        lan,
+        lan: r.lan,
         friends: r.friends,
         modded: r.modded,
         watchable: r.watchable,
@@ -638,9 +638,9 @@ pub fn rooms(b: &Browser, to: &mut Online) {
         people: r.people.iter().map(|(name, since)| (name.clone(), dates::month(*since))).collect(),
     };
     to.rooms = b.rooms.iter().map(room).collect();
-    to.state = match &b.error {
-        Some(e) => Net::Failed(e.clone()),
-        None if !b.loaded => Net::Busy,
+    to.state = match b.trouble() {
+        Some(e) => Net::Failed(e.to_string()),
+        None if !b.is_loaded() => Net::Busy,
         None => Net::Ready,
     };
     let Some(f) = &b.friends else { return };
@@ -692,6 +692,16 @@ pub fn news(update: &Update) -> Vec<News> {
     let tell = settings::changelog_on();
     let news = |r: whatsnew::Release| News { lines: whatsnew::plain(&r.text), new: r.new && tell, version: r.version, date: dates::day_of(&r.date) };
     whatsnew::all(settings::last_seen_version().as_deref(), next).into_iter().map(news).collect()
+}
+
+/// How it is with the platform's service.
+pub fn service() -> Service {
+    let Some(s) = crate::platform::get().online() else { return Service::None };
+    match crate::settings::get().online_service {
+        false => Service::Off,
+        true if s.opened() => Service::On,
+        true => Service::New { about: s.about(), name: s.asks_name() },
+    }
 }
 
 /// Who is signed in at the platform's service.

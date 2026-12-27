@@ -56,6 +56,8 @@ pub struct World {
     pub maps: Vec<MapEntry>,
     /// All folders are read.
     pub maps_done: bool,
+    /// Every map is in the list; what land some of them have may still be missing.
+    pub maps_listed: bool,
     /// The map a new match begins with.
     pub last_map: Option<PathBuf>,
     /// The tribe somebody played last, `s4-1` ([`tribe_tag`]); empty: none yet.
@@ -166,6 +168,8 @@ pub struct World {
     /// The system has not allowed us yet to see the files of the games.
     pub no_access: bool,
     pub keeping: Keeping,
+    /// Until it was told.
+    pub one: Option<OneNow>,
     /// The program runs as its own setup.
     pub installing: Option<Installing>,
     /// Copies of the games in a folder of ours; `None`: this is not the place for it.
@@ -200,6 +204,8 @@ pub struct World {
 pub struct Report {
     /// This build can send none and writes a file instead.
     pub to_file: bool,
+    /// The server it goes to: people read that before they send anything.
+    pub to: String,
     /// They are signed in, so an answer reaches them.
     pub account: bool,
     /// The program ended by itself the last time, and nobody has said yet what they did.
@@ -364,6 +370,26 @@ pub struct Keeping {
     /// The program is installed without an icon on the desktop, and nobody has said yet whether
     /// they want one.
     pub asks_desktop: bool,
+}
+
+/// There were two builds of the engine, one with a launcher's service and one without it. Now there is
+/// one, and whoever comes from an older one is told so once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OneNow {
+    /// There are achievements of theirs, too.
+    pub achievements: bool,
+    /// The same program once more on this device.
+    pub second: Option<Second>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Second {
+    /// Installed beside the launcher's, with the same settings and savegames: it can go.
+    Installed,
+    /// The launcher has one, which only the launcher takes away.
+    Launcher,
+    /// Another app on a phone, with savegames of its own that no app can read but that one.
+    App,
 }
 
 /// What this machine can bear, for warnings only.
@@ -1270,8 +1296,24 @@ pub struct Control {
     pub others: Option<String>,
 }
 
+/// How it is with the service for matches over the internet.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Service {
+    /// This program has none, only the local network.
+    #[default]
+    None,
+    /// Nobody here has said yet that they want it: `Menu::ask_online` asks them. `about` says who
+    /// runs it and what goes there; `name` is what they could be called there, if it asks for one.
+    New { about: String, name: Option<String> },
+    On,
+    /// Switched off (the option `online_service`).
+    Off,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Online {
+    /// The one for matches over the internet.
+    pub service: Service,
     pub state: Net,
     pub rooms: Vec<Room>,
     pub friends: Vec<Friend>,
@@ -1823,6 +1865,11 @@ pub fn clock(seconds: u64) -> String {
 }
 
 impl World {
+    /// Whether every map that is here is in the list.
+    pub fn knows_maps(&self) -> bool {
+        self.maps_done || self.maps_listed
+    }
+
     /// The page with the first questions: which game and whose interface, or without a game only how
     /// somebody wants to play.
     pub fn questions(&self) -> &'static str {

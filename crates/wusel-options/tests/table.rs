@@ -113,6 +113,7 @@ fn shared_or_personal() {
         "same_tribes",
         "allied_ferries",
         "giving_up",
+        "beaten_rest",
         "economy_match",
         "goal",
         "goal_time",

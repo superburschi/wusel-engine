@@ -310,7 +310,8 @@ fn wants(wanted: &[String], tag: &str) -> bool {
 /// The row of what lies in our own folder under this name; `None`: it stays here, or needs more
 /// than copying.
 fn group(name: &str) -> Option<&'static str> {
-    let left = LEFT_OUT.contains(&name) || crate::home::beside::LEFT_OUT.contains(&name) || name.starts_with("log") && name.ends_with(".txt") || wusel_files::unfinished(Path::new(name));
+    let theirs = platform::get().note() == Some(name) || platform::get().private().contains(&name);
+    let left = theirs || LEFT_OUT.contains(&name) || crate::home::beside::LEFT_OUT.contains(&name) || name.starts_with("log") && name.ends_with(".txt") || wusel_files::unfinished(Path::new(name));
     match name {
         _ if left || name == SETTINGS_FILE || PROGRESS.contains(&name) => None,
         _ if OF_FETCHED.contains(&name) => Some(FETCHED),

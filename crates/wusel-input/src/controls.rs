@@ -43,8 +43,9 @@ const RENAMES: &[(&str, &str)] = &[];
 const LATE: &[(&str, &str)] = &[
     ("global.report", "F2"),
     ("menu.extra", "F6"),
-    ("match.s3_panel_medium", "Ctrl+F2"),
-    ("match.s3_panel_large", "Ctrl+F3"),
+    ("match.s3_panel_small", "Shift+F5"),
+    ("match.s3_panel_medium", "Shift+F6"),
+    ("match.s3_panel_large", "Shift+F7"),
     ("match.last_message", "Space"),
     ("global.screenshot", "Ctrl+F10"),
     ("match.next_place", "'n'"),

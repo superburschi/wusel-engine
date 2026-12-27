@@ -7,14 +7,15 @@
 //! in a storage in their middle.
 //! `haul computers <order> <map or key of a random one> <minutes>`: computer players everywhere.
 //!
-//! `<order>`: original, plus (all transports that can start), balanced.
+//! `<order>`: original, plus (all transports that can start), balanced; classic and modern: these
+//! two with the building sites first and the small repairs, as in the presets of these names.
 //! Prints one line of `key=value` for comparisons.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use wusel_formats::map::MapFile;
-use wusel_game::entity::{Activity, Id, Kind, PileRole};
+use wusel_game::entity::{Activity, Building, Id, Kind, PileRole};
 use wusel_game::game::{Game, TICKS_PER_SECOND};
 use wusel_game::grid::{Pos, Spiral};
 use wusel_game::ids::{good, settler};
@@ -80,8 +81,13 @@ fn set_order(g: &mut Game, order: &str) -> anyhow::Result<()> {
         "original" => (false, 0),
         "plus" => (true, 0),
         "balanced" => (false, 1),
+        "classic" => (true, 0),
+        "modern" => (false, 1),
         _ => anyhow::bail!("{order}?"),
     };
+    if matches!(order, "classic" | "modern") {
+        (g.tweaks.sites_first, g.tweaks.small_repairs) = (true, true);
+    }
     Ok(())
 }
 
@@ -369,9 +375,33 @@ struct Watch {
     longest: BTreeMap<String, u32>,
     idle: u64,
     samples: u64,
+    /// What each site costs, and what it had got of that a tick ago.
+    sites: BTreeMap<Id, ([u8; 3], [u8; 3])>,
+    /// Sites that became houses, what they cost, and what lay there too much then: it is lost.
+    ready: u32,
+    cost: [u32; 3],
+    lost: [u32; 3],
 }
 
 impl Watch {
+    /// After each tick.
+    fn too_much(&mut self, g: &Game) {
+        for (id, (cost, got)) in std::mem::take(&mut self.sites) {
+            if g.entities.building(id).is_some_and(|b| b.site.is_none()) {
+                self.ready += 1;
+                for k in 0..3 {
+                    self.cost[k] += u32::from(cost[k]);
+                    self.lost[k] += u32::from(got[k].saturating_sub(cost[k]));
+                }
+            }
+        }
+        for e in g.entities.iter().filter(|e| e.alive) {
+            let Kind::Building(Building { site: Some(s), .. }) = &e.kind else { continue };
+            let got = std::array::from_fn(|k| s.consumed[k] + g.entities.pile(s.piles[k]).map_or(0, |p| p.amount));
+            self.sites.insert(e.id, (s.cost, got));
+        }
+    }
+
     /// After each pass.
     fn trips(&mut self, g: &Game) {
         let mut idle = 0;
@@ -536,6 +566,7 @@ fn run(mut g: Game, mut town: Option<Town>, villages: i32, minutes: u32, name: &
         let before = g.prof.as_ref().map(|p| p[6]).unwrap_or_default();
         g.step(&[]);
         worst = worst.max(g.prof.as_ref().map(|p| p[6]).unwrap_or_default() - before);
+        w.too_much(&g);
         if g.tick % 16 == 15 {
             w.trips(&g);
         }
@@ -590,6 +621,8 @@ fn run(mut g: Game, mut town: Option<Town>, villages: i32, minutes: u32, name: &
     let trips = w.trips.max(1);
     let mut longest: Vec<_> = w.longest.iter().map(|(k, w)| (w / TICKS_PER_SECOND, k)).collect();
     longest.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let three = |n: [u32; 3]| n.map(|n| n.to_string()).join(",");
+    out += &format!(" ready={} cost={} lost={}", w.ready, three(w.cost), three(w.lost));
     out += &format!(" longest={}", longest.iter().take(4).map(|(w, k)| format!("{k}:{w}")).collect::<Vec<_>>().join(","));
     let pass = g.prof.as_ref().map(|p| p[6]).unwrap_or_default().as_secs_f64() * 1000.0 / f64::from(ticks / 16);
     println!(

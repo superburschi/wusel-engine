@@ -11,6 +11,7 @@ mod choosing;
 mod first;
 mod help;
 mod memory;
+mod online;
 mod pages;
 mod party;
 mod sources;

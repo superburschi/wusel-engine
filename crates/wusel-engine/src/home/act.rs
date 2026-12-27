@@ -30,6 +30,9 @@ pub(super) const SHOWN: u8 = 3;
 
 impl Home {
     pub(super) fn serve(&mut self, out: Out) {
+        if self.asks_first(&out) {
+            return;
+        }
         match out {
             // ---- matches ----
             Out::Continue => {
@@ -112,6 +115,7 @@ impl Home {
             Out::NewAccount(name) => self.account(ToAccount::New(name)),
             Out::LinkAccount(code) => self.account(ToAccount::Link(code)),
             Out::RemoveFriend(name) => self.friend(friends::Op::Remove(name)),
+            Out::GoOnline(name) => self.go_online(&name),
 
             // ---- savegames and replays ----
             Out::Load(id) => self.load(&id),
@@ -308,6 +312,7 @@ impl Home {
             Out::Edition(step) => self.edition_step(step),
             Out::Places(step) => self.places_step(step),
             Out::OldPlace(gone) => self.old_place(gone),
+            Out::One(gone) => self.told_one(gone),
             Out::DesktopIcon(on) => self.desktop_icon(on),
             Out::NewsTold => crate::remembered::set(super::newest::NEWS_TOLD, online::VERSION.into()),
             Out::NewsSeen => {
@@ -405,9 +410,12 @@ impl Home {
         }
         let host = platform::own_name();
         let open = move || -> Result<Opened> {
+            let begun = std::time::Instant::now();
             let mut map = HostMap::open(&path)?;
             map.title = title;
+            let read = begun.elapsed();
             let mut setup = map.setup(&host)?;
+            log::info!("{}: read in {read:?}, arranged in {:?}", map.title, begun.elapsed() - read);
             if let Some(m) = &mission {
                 let level = match m.difficulty {
                     None | Some(Difficulty::Easy) => 0,
@@ -468,7 +476,10 @@ impl Home {
                 self.start(setup);
             }
             Err(why) => {
-                self.loaded();
+                // (whoever has pressed the start already goes back to the page of the match)
+                if !self.menu.starts_soon() {
+                    self.loaded();
+                }
                 self.menu.map_opened(&mut self.ui, Err(why));
             }
         }
@@ -623,12 +634,23 @@ impl Home {
     }
 
     pub(super) fn watch_room(&mut self, target: Target) {
+        let (Target::Room { id, .. } | Target::Code(id)) = &target;
+        if self.asks_first(&Out::Watch(id.clone())) {
+            return;
+        }
         self.release.going(&target);
         let r = self.rooms.watch(target);
         self.connecting(r);
     }
 
     pub(crate) fn join(&mut self, target: Target) {
+        let out = match &target {
+            Target::Room { id, .. } => Out::Join(id.clone()),
+            Target::Code(code) => Out::JoinCode(code.clone()),
+        };
+        if self.asks_first(&out) {
+            return;
+        }
         self.close_room();
         self.release.going(&target);
         let r = self.rooms.join(target);
@@ -710,7 +732,7 @@ impl Home {
         let w = &mut self.menu.world;
         (w.language, w.games, w.campaigns, w.numbers) = (language, gather::games(), gather::campaigns(language), gather::numbers(language));
         (w.can, w.no_access) = (gather::can(), super::folders::no_access());
-        (w.maps, w.maps_done) = (Vec::new(), false);
+        (w.maps, w.maps_done, w.maps_listed) = (Vec::new(), false, false);
         self.look.ask_again();
         if self.awake {
             // (the music and the clicks are those of a game)
@@ -742,6 +764,7 @@ impl Home {
         }
         match key {
             "language" => self.speak(),
+            "online_service" => self.service_changed(),
             "join_copies" => self.games_changed(),
             "test_versions" => crate::updater::look_anew(),
             "fullscreen" => self.acts.push(Act::Display),
@@ -755,7 +778,7 @@ impl Home {
     }
 
     /// What is not in presets may have other values, and some options are there only with others.
-    fn options_changed(&mut self) {
+    pub(super) fn options_changed(&mut self) {
         self.menu.world.options = gather::options();
         self.menu.refresh(&mut self.ui);
     }
