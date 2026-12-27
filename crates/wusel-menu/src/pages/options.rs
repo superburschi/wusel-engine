@@ -10,7 +10,7 @@ use crate::{
     world::*,
 };
 use super::{TAGS, rest::{MANNERS, OLD_MENU}, shelf::is_strict};
-use std::{collections::BTreeSet, rc::Rc};
+use std::{cell::Cell, collections::BTreeSet, rc::Rc};
 use wusel_input::action::Action;
 use wusel_match::{GameId, setup::{Setup, Tribe}};
 use wusel_options::{balances::own_changes, shared};
@@ -31,6 +31,9 @@ pub struct Options {
     pub text: String,
     /// Which of [`World::topics`](crate::world::World::topics) is open; empty: the first.
     pub topic: String,
+    /// The line about what is changed was there: it does not go before the page does, for everything below
+    /// it would move under the finger of whoever turns something on and off.
+    pub told_changes: Cell<bool>,
 }
 
 /// The groups that are not about one game.
@@ -815,7 +818,9 @@ impl Menu {
         let general = g.name == GENERAL;
         let mut all = if general { self.ways_out() } else { Vec::new() };
         all.extend(self.preset_entry());
-        if general && let Some(p) = self.world.presets.get(self.world.preset).filter(|_| self.preset_changes()) {
+        let told = &self.at.options.told_changes;
+        if general && let Some(p) = self.world.presets.get(self.world.preset).filter(|_| told.get() || self.preset_changes()) {
+            told.set(true);
             let n = self.not_usual(p).len() + self.count_numbers(p).iter().map(|n| n.1).sum::<usize>();
             all.push(self.opener("changes", &format!("{}: {n}", self.t("options-changed")), &self.t("options-changed-help")));
         }

@@ -429,6 +429,7 @@ impl Menu {
         match kind {
             "free" | "starts" | "repeat" | ALL_RULES => self.first_map(),
             "modes" => self.out(Out::Modes),
+            "options" => self.at.options.told_changes.set(false),
             "maps" => self.describe(),
             "files" => self.first_game(),
             "generator" | "symmetry" => self.start_generator(),

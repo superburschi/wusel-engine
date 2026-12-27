@@ -1725,6 +1725,62 @@ fn what_is_changed_and_the_way_back() {
     assert!(!entries(&d).contains(&"changes".to_string()));
 }
 
+/// The first change makes a line further up, and what was used stays where it is on the screen: whoever presses
+/// the same place again takes it back, with a finger, the mouse and a pad.
+#[test]
+fn what_was_used_stays_where_it_is() {
+    const NAME: &str = "opt:repeat";
+    let phone = Screen { safe: wusel_ui::geom::Sides { left: 96.0, bottom: 40.0, ..Default::default() }, ..Screen::new(2400.0, 1080.0) }.touched(15.7);
+    for (hand, screen) in [("finger", phone), ("mouse", Screen::new(1280.0, 720.0)), ("pad", Screen::new(1280.0, 720.0))] {
+        for look in ["paper", "night"] {
+            let mut w = sample::full();
+            w.preset = 1;
+            let mut d = Desk::new(look, "en", screen, w);
+            d.plug_pad(1);
+            d.show("options");
+            assert!(!entries(&d).contains(&"changes".to_string()), "{hand}: nothing is changed yet");
+            if hand == "pad" {
+                // the first push only shows where they are
+                d.push(1, B::Up);
+            }
+            // (with the list at its end, as whoever looks for it has it)
+            d.ui.focus(0, "experts", 0);
+            d.wait(1.0);
+            if d.ui.places().iter().all(|p| p.0 != id(NAME)) || hand == "pad" {
+                d.ui.focus(0, NAME, 0);
+                d.wait(1.0);
+            }
+            let place = d.ui.rect(id(NAME)).unwrap_or_else(|| panic!("{hand} {look}: not in sight"));
+            let is_on = |d: &Desk| {
+                let page = d.menu.shown();
+                let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
+                matches!(all.iter().find(|e| e.id == id(NAME)).map(|e| &e.value), Some(Value::Switch(true)))
+            };
+            let before = is_on(&d);
+            for n in 1..=4 {
+                // (always the same place, and at once: nobody waits)
+                match hand {
+                    "finger" => drop(d.tap_at((place.right() - 60.0, place.center().1), 0.0)),
+                    "mouse" => drop(d.click_at((place.right() - 60.0, place.center().1), 0.0)),
+                    _ => drop(d.push(1, B::South)),
+                }
+                d.frame();
+                let now = d.ui.rect(id(NAME)).expect("it is still there");
+                assert!((now.y - place.y).abs() <= 1.0, "{hand} {look}, {n}: from {place:?} to {now:?}");
+                d.wait(0.6);
+                let now = d.ui.rect(id(NAME)).expect("it is still there");
+                assert!((now.y - place.y).abs() <= 1.0, "{hand} {look}, {n}, later: from {place:?} to {now:?}");
+                assert_eq!(is_on(&d), before == (n % 2 == 0), "{hand} {look}, {n}");
+                // the line stays as long as the page does
+                assert!(entries(&d).contains(&"changes".to_string()), "{hand} {look}, {n}");
+            }
+            d.menu.open(&mut d.ui, "start");
+            d.show("options");
+            assert!(!entries(&d).contains(&"changes".to_string()), "{hand} {look}: nothing is changed");
+        }
+    }
+}
+
 /// One line sets what most people want alike.
 #[test]
 fn one_line_for_several() {

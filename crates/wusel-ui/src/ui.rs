@@ -222,6 +222,9 @@ struct Layer {
     foot: (u16, f32),
     /// Somebody has touched something here: before that the help is about nothing.
     touched: bool,
+    /// What somebody did something to last: it stays where it is on the screen when something appears
+    /// or vanishes above it.
+    used: Id,
     memory: Memory,
     enter: Option<Change>,
 }
@@ -658,7 +661,8 @@ impl Ui {
         self.art.files.set_screen((self.screen.w as u32, self.screen.h as u32));
         self.m = Measures::new(&self.screen, &self.th, &mut self.fonts);
         for l in &mut self.layers {
-            l.arranged = false;
+            // (everything is somewhere else now)
+            (l.arranged, l.used) = (false, Id::NONE);
         }
         self.leaving = None;
         self.fresh = true;
@@ -823,6 +827,7 @@ impl Ui {
             unexplained: true,
             foot: (0, 0.0),
             touched: false,
+            used: Id::NONE,
             memory: self.kept.get(&id).cloned().unwrap_or_default(),
             enter: None,
         }
@@ -1367,6 +1372,7 @@ impl Ui {
 
     /// Arrange and lay out a page if something has changed.
     fn ready(&mut self, l: usize) {
+        let held = if self.layers[l].arranged { None } else { self.used_at(l) };
         if !self.layers[l].arranged {
             self.layers[l].foot = self.foot_of(l);
             let node = self.arrange(l);
@@ -1435,7 +1441,36 @@ impl Ui {
                 s.limit(i.view, i.size);
             }
         }
+        if let Some(y) = held {
+            self.hold(l, y);
+        }
         self.mend(l);
+    }
+
+    /// Where on the screen what was used last is, if it is in a window and can be seen.
+    fn used_at(&self, l: usize) -> Option<f32> {
+        let t = &self.layers[l].tree;
+        let i = t.find(self.layers[l].used).filter(|i| t.items[*i].window != NONE)?;
+        let (x, y) = self.shift(l, i);
+        let r = t.items[i].rect.shift(x, y);
+        self.seen_in(l, i).overlaps(&r, 1.0).then_some(r.y)
+    }
+
+    /// It is there again, as far as its window can be moved: whoever presses the same place twice means the
+    /// same thing.
+    fn hold(&mut self, l: usize, y: f32) {
+        let t = &self.layers[l].tree;
+        let Some(i) = t.find(self.layers[l].used).filter(|i| t.items[*i].window != NONE) else { return };
+        let by = t.items[i].rect.y + self.shift(l, i).1 - y;
+        let layer = &mut self.layers[l];
+        let it = &layer.tree.items[layer.tree.items[i].window];
+        // (less than a pixel is no more than how it is rounded)
+        if by.abs() < 1.0 || it.node.ends || !matches!(it.node.kind, Kind::Scroll { across: false }) {
+            return;
+        }
+        let s = layer.memory.scrolls.entry(it.node.id).or_default();
+        (s.at.1, s.to.1) = (s.at.1 + by, s.to.1 + by);
+        s.limit(it.view, it.size);
     }
 
     /// It needs more height than the window has.
@@ -3397,6 +3432,9 @@ impl Ui {
             }
         }
         self.board_events();
+        for e in self.events.iter().filter(|e| !e.id.is_none()) {
+            self.layers.iter_mut().filter(|l| l.id == e.page).for_each(|l| l.used = e.id);
+        }
         std::mem::take(&mut self.events)
     }
 
