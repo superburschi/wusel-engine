@@ -7,7 +7,8 @@
 //! options is united with this machine's at the start. Campaign progress only grows, of the options
 //! the ones changed last count. All of it happens in the background; offline nothing is lost, the
 //! account's journal sends it later. Off: nothing is sent and nothing taken, but the savegames that
-//! are in the account stay in the list of savegames until the player deletes them (`forget`).
+//! are in the account stay in the list of savegames until the player deletes them (`forget`). What
+//! was played last goes the same way (`last_game.rs`).
 //!
 //! Synced keys of this game (`wz::GAME_ID`): `progress` (won campaign maps, sorted
 //! map stems) and `settings` (`Settings::portable`: language, tooltips,
@@ -77,13 +78,13 @@ fn place(path: &Path, there: &[SaveInfo]) -> String {
 }
 
 /// When a file was written, in seconds since 1970.
-fn written(path: &Path) -> i64 {
+pub(crate) fn written(path: &Path) -> i64 {
     let when = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     when.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64)
 }
 
 /// The player's own savegames on this machine, of all games.
-fn own_saves() -> Vec<PathBuf> {
+pub(crate) fn own_saves() -> Vec<PathBuf> {
     let files = std::fs::read_dir(wusel_engine::paths::saves_dir()).into_iter().flatten().flatten().map(|e| e.path());
     files.filter(|p| p.extension().is_some_and(|e| e == savegame::EXT || e == savegame::MATCH_EXT)).collect()
 }
@@ -99,12 +100,12 @@ fn enabled() -> bool {
     possible() && !std::env::args().any(|a| ["--shot", "--headless", "--play"].contains(&a.as_str()))
 }
 
-fn is_on(store: &Store) -> bool {
+pub(crate) fn is_on(store: &Store) -> bool {
     store.prefs().is_ok_and(|p| p.upload == Ask::Always)
 }
 
 /// The account in play.
-fn own_store() -> anyhow::Result<(HomeAccounts, Store)> {
+pub(crate) fn own_store() -> anyhow::Result<(HomeAccounts, Store)> {
     let home = HomeAccounts::open();
     let store = home.accounts.sync(&crate::accounts::current(), crate::wz::GAME_ID)?;
     Ok((home, store))
@@ -168,7 +169,7 @@ fn empty(home: &HomeAccounts, store: &Store) -> anyhow::Result<()> {
     for s in store.saves()? {
         store.delete_blob(&s.name, true)?;
     }
-    for key in [PROGRESS, SETTINGS] {
+    for key in [PROGRESS, SETTINGS, warpzone_kit::sync::keys::WARP] {
         store.set_queued(key, Value::Null)?;
     }
     for _ in 0..20 {
@@ -224,12 +225,14 @@ fn carry() {
 }
 
 fn carry_one(store: &Store) -> anyhow::Result<()> {
+    let home = HomeAccounts::open();
+    let api = home.accounts.api(store.account(), &home.server)?;
     if !is_on(store) {
+        // (only what takes something back is waiting there)
+        store.flush(&api)?;
         return Ok(());
     }
     put_new(store)?;
-    let home = HomeAccounts::open();
-    let api = home.accounts.api(store.account(), &home.server)?;
     let r = store.upload(&api)?;
     // Another machine has written one of the same name: the later one counts. (Each keeps its own
     // file, and sees the other's if that is later: `Cloud::saves_elsewhere`.)
@@ -303,6 +306,8 @@ impl Cloud {
         };
         let store = backend.store.clone();
         let options = store.get(SETTINGS).ok().flatten();
+        // (before the first request: that one sends what is waiting)
+        crate::last_game::settle(&store, false);
         let mut flow = SyncFlow::new(Box::new(backend), &crate::accounts::display_name(&id));
         flow.start_loading();
         Some(Cloud { flow, store, options, quitting: false, downloaded: None })
@@ -323,6 +328,9 @@ impl Cloud {
                 }
                 FlowEvent::Ready { offline, .. } => {
                     log::info!("sync: ready (offline {offline})");
+                    if crate::last_game::settle(&self.store, !offline) && !is_on(&self.store) {
+                        send(&self.store);
+                    }
                     self.unite();
                 }
                 FlowEvent::Error(m) => log::info!("sync: {m}"),

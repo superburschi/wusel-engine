@@ -339,7 +339,7 @@ fn link_tree(from: &Path, to: &Path) {
 }
 
 /// Where the account has its data (made). It is looked for once in a run.
-fn save_dir_of(id: &str) -> Option<PathBuf> {
+pub(crate) fn save_dir_of(id: &str) -> Option<PathBuf> {
     static FOUND: Mutex<BTreeMap<String, PathBuf>> = Mutex::new(BTreeMap::new());
     let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(d) = found.get(id) {
