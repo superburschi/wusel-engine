@@ -5428,6 +5428,27 @@ fn the_help_begins_with_what_they_want_to_know() {
     assert_eq!(first(|l| l.pointed = true, 2).0, id("look:seen:0"));
 }
 
+/// The button for a building tells what the building is good for, too: the building's own words only
+/// once, and below a heading there is something.
+#[test]
+fn a_button_that_builds_tells_of_the_building() {
+    let mut d = asked_for_help(HD);
+    let tribe = Tribe { game: GameId::S3, number: 0 };
+    let economy = wusel_chains::usual(&wusel_match::Rulebook::default(), tribe).expect("an economy");
+    let far = |h: &&wusel_chains::House| !h.recipes.is_empty() && h.facts.iter().any(|f| matches!(f, wusel_chains::Fact::Radius(_)));
+    let name = economy.houses.iter().find(far).expect("a house that works outside").name.clone();
+    let names = [(format!("building:{name}"), "Old lodge".to_string()), (format!("about:building:{name}"), "Words of its own.".to_string())];
+    let known = wusel_menu::world::Known { tribe, economy: Some(economy.into()), names: std::sync::Arc::new(names.into_iter().collect()) };
+    d.menu.world.chains.learn(known);
+    let seen = &mut d.menu.world.lookup.as_mut().unwrap().seen;
+    seen.insert(0, Sight { name: "Old lodge".into(), note: "What the button says.".into(), pictured: false });
+    d.say("part", What::Choose(2));
+    d.click("look:seen:0");
+    d.wait(0.3);
+    assert!(d.reads("What the button says.") && !d.reads("Words of its own."), "{:?}", d.texts());
+    assert!(d.reads("Good to know") && d.reads("Works up to"), "{:?}", d.texts());
+}
+
 #[test]
 fn one_search_for_all_help() {
     let mut d = asked_for_help(HD);

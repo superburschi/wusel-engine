@@ -368,8 +368,9 @@ impl Menu {
             let mut t = Tale { pic, ..words(&s.name, &s.note) };
             // it builds a house: what that is good for, too
             if let Some(house) = self.look_chain(l, row).and_then(|h| self.chain_tale(&h)) {
-                let told = !t.bits.is_empty();
-                t.bits.extend(house.bits.into_iter().filter(|b| !(told && matches!(b, Bit::Text(_)))));
+                // (its first text says what the note has said already)
+                let again = !t.bits.is_empty() && matches!(house.bits.first(), Some(Bit::Text(_)));
+                t.bits.extend(house.bits.into_iter().skip(again as usize));
             }
             return t;
         }
