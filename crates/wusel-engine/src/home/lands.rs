@@ -20,6 +20,7 @@ use wusel_map::light;
 use wusel_map_ui::eye::{Eye, Measure};
 use wusel_map_ui::{Canvas, Moment};
 use wusel_match::{GameId, files};
+use wusel_ui::{draw::Pic, ui::Ui};
 
 /// Pixels of a picture.
 pub const SIZE: (u32, u32) = (720, 480);
@@ -97,6 +98,13 @@ impl Lands {
         self.wait(Duration::ZERO);
         self.made.take()
     }
+}
+
+/// They come long before their page is open, while others are seen that need a lot: so they are not lent,
+/// for what is lent goes when nobody looks at it, and nobody makes these a second time.
+pub fn hand_over(ui: &mut Ui, pic: Pic, i: &Image) {
+    ui.picture(pic, i.w as f32, i.h as f32);
+    ui.land(pic, i);
 }
 
 /// The land on each ground (snow, lava, snow in the new world) as it is seen in a match.
@@ -247,6 +255,28 @@ mod tests {
         assert!(lands.take().is_none() && lands.is_coming());
         lands.coming.as_mut().unwrap().1 -= AT_MOST + Duration::from_secs(1);
         assert!(lands.take().is_some_and(|m| m.is_none()));
+    }
+
+    /// The page before may need so much that nothing else that is not seen stays; these do.
+    #[test]
+    fn they_stay_until_their_page_is_open() {
+        use std::rc::Rc;
+        use wusel_ui::{files::Change, node::id, node::picture, screen::Screen, skin::Plain, text::Fonts, ui::Source};
+        let pic = id("ground");
+        let screen = Screen::new(1920.0, 1080.0);
+        let mut ui = Ui::new(Rc::new(Plain::read("", Vec::new()).unwrap()), Fonts::default(), screen);
+        hand_over(&mut ui, pic, &Image { w: SIZE.0, h: SIZE.1, rgba: vec![0; (SIZE.0 * SIZE.1 * 4) as usize] });
+        // (as much as may be kept, all of it later than these)
+        let one = 2048.0 * 2048.0 * 4.0;
+        for n in 0..=wusel_ui::files::kept(&screen) / one as usize {
+            ui.paint(5.0 + n as f64);
+            ui.lend(id("large").at(n), 2048.0, 2048.0);
+        }
+        ui.paint(100.0);
+        assert!(ui.take_large().iter().any(|c| matches!(c, Change::Remove(_))), "something had to go");
+        ui.open_as(id("page"), "landscape", Source::Made(Rc::new(move |_, _| picture(pic, 64.0, 48.0))));
+        ui.paint(101.0);
+        assert!(!ui.take_wanted().contains(&pic) && !ui.take_large().contains(&Change::Remove(pic)));
     }
 
     /// Each ground is another picture; that of the map shows two of them.
