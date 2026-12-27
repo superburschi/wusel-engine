@@ -5757,6 +5757,7 @@ fn one_search_for_all_help() {
 #[test]
 fn from_the_help_to_other_pages() {
     let mut d = asked_for_help(HD);
+    d.click("look:house:SAWMILL");
     d.click("to-chains");
     assert_eq!(d.menu.page(), "chains");
     d.say("", What::Back);
@@ -5869,10 +5870,10 @@ fn what_did_not_work_goes_into_a_report() {
     d.menu.error(&mut d.ui, "the disk is full");
     d.wait(0.3);
     assert!(d.reads("the disk is full") && d.reads("Try it once more."), "{:?}", d.texts());
-    d.say("answer:1", What::Press);
+    d.click("answer:1");
     assert_eq!(d.asked(|o| *o == Out::Copy("the disk is full".into())), 1);
     assert!(d.reads("the disk is full"), "it is gone");
-    d.say("answer:2", What::Press);
+    d.click("answer:2");
     assert_eq!(d.asked(|o| *o == Out::AskReport), 1);
     d.show("report");
     d.wait(0.3);

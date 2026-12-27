@@ -1315,11 +1315,12 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
     let sides: Vec<&Body> = ["tabs", "device"].iter().filter_map(|s| page.part(s)).collect();
     // (the button for a report, the one that closes the page, and what is between them)
     let others = items("report").iter().map(|i| (word(&i.name) * 1.2 + 90.0).max(if narrow { 0.0 } else { 300.0 })).sum::<f32>() + 70f32.max(room.finger) + 60.0;
-    let tabs = sides.first().map_or(0.0, |b| names(b)) + others;
+    // (while somebody looks for something the page's name stands there)
+    let tabs = sides.first().map_or(word(&page.title) * 2.0 + 20.0, |b| names(b)) + others;
     let few = (low || &*page.kind == HELPING) && tabs <= w;
     let all = sides.iter().copied().map(names).sum::<f32>() + others;
     let beside = !few || all <= w;
-    let taken = if beside { all } else { tabs };
+    let taken = if beside && !sides.is_empty() { all } else { tabs };
     let mut report = Vec::new();
     for i in items("report") {
         // (its key stands on it, or beside it where it is only one line high)
@@ -1340,13 +1341,24 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
             } else {
                 vec![head(&page.title).wide()]
             };
-            row(first.into_iter().chain(report).chain([close]).collect()).gap(14.0)
+            let line = first.into_iter().chain(report).chain([close]).collect();
+            // (where it is tight the sides get narrower, not the buttons: these stay where they are)
+            let line = if few { turning(line) } else { row(line) };
+            line.gap(14.0)
         }
         false => skin::heading(page, report),
     }];
     // (what they look for is found on all sides at once)
-    let mut foot: Vec<Node> = items("act").iter().chain(items("more")).map(|i| button(i, true)).collect();
-    if few {
+    let ways: Vec<&Item> = items("act").iter().chain(items("more")).collect();
+    // (with the field beside them)
+    let long = ways.iter().map(|i| word(&i.name) + 100.0).sum::<f32>() + 340.0;
+    let mut foot: Vec<Node> = ways.into_iter().map(|i| button(i, true)).collect();
+    let mut below = None;
+    if few && long > w - 60.0 {
+        // (all of them below each other would leave no room for the list)
+        kids.extend((!picks.is_empty()).then(|| row(picks.into_iter().chain([space().wide()]).collect())));
+        below = search;
+    } else if few {
         if !picks.is_empty() {
             kids.push(row(picks.into_iter().chain([space().wide()]).collect()));
         }
@@ -1357,7 +1369,7 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
         // (in one line they begin and end where the list does)
         kids.push(if narrow { turning(line) } else { row(line) }.gap(if low { 10.0 } else { 20.0 }));
     }
-    let inner = Room { w: w - 60.0, h: h - if few || low { 200.0 } else { 300.0 }, ..*room };
+    let inner = Room { w: w - 60.0, h: h - if few || low { 200.0 } else { 300.0 } - if below.is_some() { 70.0 } else { 0.0 }, ..*room };
     let side = |slot| page.parts.iter().find(|p| p.slot == slot);
     let tale = |p: &Part| skin::part(&p.body, &inner);
     kids.push(match (side("main").or(side("list")), side("story")) {
@@ -1370,8 +1382,9 @@ fn all_help(page: &Page, room: &Room, low: bool) -> Vec<Node> {
         _ => space().fill(),
     });
     if !foot.is_empty() {
-        kids.push(if few && w >= 1500.0 { row(foot) } else { turning(foot) }.gap(12.0));
+        kids.push(if few && w >= 1500.0 { row(foot) } else if below.is_some() { turning(foot).late() } else { turning(foot) }.gap(12.0));
     }
+    kids.extend(below);
     kids
 }
 
