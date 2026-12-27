@@ -972,6 +972,64 @@ fn orders_larger_than_a_datagram() {
     assert_eq!(guest.game.as_ref().unwrap().state_hash(), host.game.state_hash());
 }
 
+/// Somebody gives up, his town stands still from then on: on every machine, and in the replay.
+#[test]
+fn a_beaten_town_rests_everywhere() {
+    use wusel_match::{Order, Rulebook};
+    let Some(d) = install::find() else { return };
+    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let mut game = Game::from_map(&map, rules()).unwrap();
+    game.tweaks.agreed.given_up = wusel_game::agreed::TOWN_RESTS;
+    let start: Match = game.clone().into();
+    let hub = Hub::new(60);
+    let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, game, 1, vec![2]);
+    hub.borrow_mut().join(1, 2);
+    let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", rules());
+    let mut acc = 0;
+    for ms in (0..60_000).step_by(10) {
+        hub.borrow_mut().advance(10);
+        host.poll();
+        guest.poll();
+        acc += 10;
+        while acc >= 71 && host.can_tick() {
+            acc -= 71;
+            host.tick();
+        }
+        while guest.try_tick() {}
+        if ms == 20_000 {
+            guest.command(Command::GiveUp { player: 2 });
+        }
+    }
+    for _ in 0..100 {
+        hub.borrow_mut().advance(10);
+        host.poll();
+        guest.poll();
+        while guest.try_tick() {}
+    }
+    while host.game.tick() < guest.game.as_ref().unwrap().tick() {
+        host.tick();
+    }
+    assert_eq!(host.desyncs, 0);
+    assert_eq!(guest.game.as_ref().unwrap().state_hash(), host.game.state_hash());
+    for m in [&mut host.game, guest.game.as_mut().unwrap()] {
+        let g = m.get_mut().s4_mut().unwrap();
+        assert!(g.town_rests(2) && !g.town_rests(1));
+    }
+
+    // a replay: the state at the start and the orders, both as they are kept in the file
+    let book = Rulebook { s4: Some(rules()), ..Rulebook::default() };
+    let kept = start.to_bytes();
+    let orders: Vec<(u8, Order)> = vec![(2, Order::S4(Command::GiveUp { player: 2 }))];
+    let kept_orders = bincode::serialize(&orders).unwrap();
+    let play = |mut m: Match, orders: &[(u8, Order)]| {
+        (0..1500).for_each(|t| m.step(if t == 300 { orders } else { &[] }));
+        assert!(m.s4_mut().unwrap().town_rests(2));
+        m.state_hash()
+    };
+    let again: Vec<(u8, Order)> = bincode::deserialize(&kept_orders).unwrap();
+    assert_eq!(play(start, &orders), play(Match::from_bytes(&kept, &book).unwrap(), &again));
+}
+
 /// Twelve people with a tribe each, more than the original's eight.
 #[test]
 fn twelve_people() {

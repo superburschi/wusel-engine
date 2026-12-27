@@ -558,12 +558,14 @@ impl Game {
                     && s.visible
                     && s.walker.state == crate::walk::State::Idle
                     && crate::dark::autonomous(s.stype)
+                    && !self.rests(id)
                     && self.dark_idle(id)
                 {
                     return;
                 }
                 if !s.wander
                     && s.stype == crate::specialists::SABOTEUR
+                    && !self.rests(id)
                     && s.visible
                     && s.walker.state == crate::walk::State::Idle
                 {
@@ -712,7 +714,7 @@ impl Game {
 
     /// A carrier's conversion failed (tool gone, unreachable): he stays a
     /// carrier, the wanted delta is restored or the building asks again.
-    fn conversion_failed(&mut self, id: Id, profession: u16, then: Id) {
+    pub(crate) fn conversion_failed(&mut self, id: Id, profession: u16, then: Id) {
         let owner = self.entities.get(id).map_or(0, |e| e.owner);
         if then == 0 {
             if let Some(w) = self.want_mut(owner, profession) {
@@ -816,7 +818,7 @@ impl Game {
         }
     }
 
-    fn leave_job(&mut self, id: Id, run: &JobRun) {
+    pub(crate) fn leave_job(&mut self, id: Id, run: &JobRun) {
         if let (Some(t), true) = (run.target, run.reserved) {
             self.release_work_cell(t);
         }

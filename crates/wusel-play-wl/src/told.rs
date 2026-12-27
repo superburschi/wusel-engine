@@ -59,8 +59,9 @@ pub fn asked(place: &Place, a: Around) -> Asked {
     let ask = place.ask(a, &own);
     if place.seat.player.is_some() {
         asked.goal = pages::goals(&ask);
-        // (without any it says so, and that has no title)
-        asked.own_goal = asked.goal.iter().any(|g| !g.0.is_empty());
+        // (without any it says so, and that has no title. How a free match is won is nothing of its own)
+        let free = a.state.script.as_ref().is_some_and(|s| !s.win_condition.is_empty());
+        asked.own_goal = !free && asked.goal.iter().any(|g| !g.0.is_empty());
     }
     asked.point(place.pointer);
     asked

@@ -569,6 +569,13 @@ fn broken(line: &str) -> String {
     line.replace(",(", ", (").replace("::", ":: ")
 }
 
+/// Whether the view has this key while it is there, so that the match never hears of it.
+#[cfg(test)]
+pub(crate) fn takes(code: KeyCode, held: ModifiersState) -> bool {
+    let looks = Looks { may: true, plays: true, ..Looks::default() };
+    DebugView { may: true, usual: true, looks, held, ..DebugView::default() }.key(code).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

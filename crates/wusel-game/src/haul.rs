@@ -115,7 +115,7 @@ impl Game {
                 sites.entry((self.entity_eco(b), owner)).or_default().insert((b, g));
             }
         }
-        for owner in 1..=self.players.len() as u8 {
+        for owner in (1..=self.players.len() as u8).filter(|&p| !self.town_rests(p)).collect::<Vec<_>>() {
             let mut regions = self.regions(owner, &waits);
             for (eco, region) in &mut regions {
                 // whoever became free last is taken first

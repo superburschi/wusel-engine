@@ -943,6 +943,7 @@ pub const OPTIONS: &[Opt] = &[
         ]),
         [0, 0, 0],
     ),
+    rule("beaten_rest", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("coop_campaign", C::Multiplayer, &[S4], Kind::Switch, [0, 0, 1]),
     local(
         "frame_log",
@@ -1086,6 +1087,7 @@ pub const GROUPS: &[Group] = &[
             "handicap",
             "allied_ferries",
             "giving_up",
+            "beaten_rest",
             "coop_campaign",
             "split_screen",
             "statistics_of_others",
