@@ -146,6 +146,18 @@ pub fn hms(s: i64) -> String {
     format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
 }
 
+/// What the clock of the original shows at tick `t`, and in which letters: the time played, always with two digits
+/// for the hours, or the time left until game second `target`, whose last minute is large. (What is left is cut to
+/// whole seconds only at the end: with 589.5 s to go it says 589.)
+fn clock_text(target: i32, t: u32) -> (String, u8) {
+    let played = t as f32 * 0.071f32;
+    let s = if target == 0 { played } else { (target as f32 - played).max(0.0) }.trunc() as i64;
+    if target != 0 && s < 60 {
+        return (s.to_string(), 13);
+    }
+    (format!("{:02}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60), 6)
+}
+
 /// How bright the letter is so long after a message came, if it does not blink as in the original: it
 /// lights up softly, goes dark once, lights up again and stays so. From 0 to 1.
 fn glow(since: f64) -> f64 {
@@ -862,17 +874,7 @@ impl Ui {
         let clock = self.script.clock.filter(|&target| target != 0 || !(self.glance.has_clock() || self.pulse_tells_time()));
         if let Some(target) = clock {
             let r = self.clock_rect();
-            let now = game_seconds(self.script.tick);
-            let (text, font) = if target == 0 {
-                (hms(now), 6)
-            } else {
-                let left = (target as i64 - now).max(0);
-                if left < 60 {
-                    (left.to_string(), 13)
-                } else {
-                    (hms(left), 6)
-                }
-            };
+            let (text, font) = clock_text(target, self.script.tick);
             batch.push_rect(white, r, [0, 0, 0, 128]);
             self.text.draw(
                 device,
@@ -1047,6 +1049,24 @@ mod tests {
         }
         log.light();
         assert!(glow(log.age - log.lit) > 0.99);
+    }
+
+    /// The clock shows what the original's shows: seen there beside the ticks of the match.
+    #[test]
+    fn the_clock_of_the_original() {
+        let at = |target: i32, t: u32| clock_text(target, t);
+        assert_eq!(at(0, 0), ("00:00:00".into(), 6));
+        assert_eq!(at(0, 1760), ("00:02:04".into(), 6));
+        assert_eq!(at(0, 10 * 60 * 1000 / 71), ("00:09:59".into(), 6));
+        assert_eq!(at(0, 10 * 60 * 1000 / 71 + 1), ("00:10:00".into(), 6));
+        assert_eq!(at(0, 600_000), ("11:50:00".into(), 6));
+        // ten minutes to go: the first tick already takes the first second
+        assert_eq!(at(600, 1), ("00:09:59".into(), 6));
+        assert_eq!(at(600, 148), ("00:09:49".into(), 6));
+        // the last minute, and what comes after it
+        assert_eq!(at(600, 7606), ("59".into(), 13));
+        assert_eq!(at(600, 8451), ("0".into(), 13));
+        assert_eq!(at(600, 9000), ("0".into(), 13));
     }
 
     /// The hint of the letter breaks where the original's does, and goes with the letter at the click

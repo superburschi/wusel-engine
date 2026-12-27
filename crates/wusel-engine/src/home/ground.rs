@@ -179,9 +179,9 @@ impl S4 {
                         let p = point_pos(x as u32, y as u32, 0);
                         put(gfx, image, 0, [p[0] + shift[0], p[1] + shift[1]]);
                     }
-                    let Some(job) = objects.get(i).filter(|o| **o != 0).and_then(|o| *jobs.get(usize::from(*o))?) else { continue };
-                    // each begins with another picture
-                    let frame = (tick + (x * 7 + y * 13) as usize) % gfx.frame_count(job, 0).max(1);
+                    let Some(&obj) = objects.get(i).filter(|o| **o != 0) else { continue };
+                    let Some(job) = jobs.get(usize::from(obj)).copied().flatten() else { continue };
+                    let frame = objects::moves(obj, x, y).picture(tick as u32, gfx.frame_count(job, 0), 0);
                     if let Some(image) = gfx.frame(job, 0, frame) {
                         put(gfx, image, 0, point_pos(x as u32, y as u32, high(x)));
                     }

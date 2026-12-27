@@ -331,6 +331,7 @@ impl Land<'_> {
             }
             add(x, job, dir, point_pos(x as u32, y as u32, w.height[i]), &|at, series| match shows {
                 Shows::All(ahead) => One::moving(at, tint, series, ahead),
+                Shows::ToAndFro(ahead) => One::to_and_fro(at, tint, series, ahead),
                 Shows::Once => One::once(at, tint, series, begun.unwrap_or(self.g.tick)),
                 Shows::Last => One::still(at, tint, series, usize::MAX),
                 Shows::This(n) => One::still(at, tint, series, n),

@@ -28,7 +28,11 @@ const ROWS: [u32; 2] = [1024, 4096];
 const TABLE: [u32; 2] = [2048, 64];
 /// So many pictures at most (they are counted with 16 bits), and in one animation.
 const PICTURES: usize = (TABLE[0] * TABLE[1] / 2) as usize;
-const FRAMES: usize = 0x7fff;
+const FRAMES: usize = 0x3fff;
+/// How they follow each other, beside their number (in the shader as well): once, or forwards and
+/// backwards.
+const ONCE: u32 = 1 << 31;
+const TO_AND_FRO: u32 = 1 << 30;
 /// Rows of the map that lie together on the card.
 const BAND: usize = 16;
 
@@ -128,9 +132,14 @@ impl One {
         Self { at, tint, pictures: series.0, since: ahead }
     }
 
+    /// The same forwards and then backwards; the first and the last picture come once each time.
+    pub fn to_and_fro(at: [f32; 2], tint: [u8; 4], series: Series, ahead: u32) -> Self {
+        Self { at, tint, pictures: series.0 | TO_AND_FRO, since: ahead }
+    }
+
     /// Begins at that tick and stays as its last picture is.
     pub fn once(at: [f32; 2], tint: [u8; 4], series: Series, begun: u32) -> Self {
-        Self { at, tint, pictures: series.0 | 1 << 31, since: begun }
+        Self { at, tint, pictures: series.0 | ONCE, since: begun }
     }
 
     /// Always the same picture of the series, or its last one.
@@ -525,6 +534,15 @@ mod tests {
         let at = drawn(&gpu, &crowd, &places, 12, 0..20);
         assert_eq!([at(1, 0), at(9, 1), at(17, 1), at(1, 3), at(25, 1)].map(|c| c.map(|v| u8::from(v > 128))), [no, g, no, r, b]);
         assert_eq!(places.len(), 3);
+
+        // forwards and then backwards: red, green, blue, green
+        places.set(0, vec![One::to_and_fro([0.0, 0.0], white, series, 0), One::to_and_fro([16.0, 0.0], white, series, 1)]);
+        places.send(&gpu.device, &gpu.queue);
+        let both = |tick: u32| {
+            let at = drawn(&gpu, &crowd, &places, tick, 0..18);
+            [at(1, 0), at(9, 1)].map(|c| c.map(|v| u8::from(v > 128)))
+        };
+        assert_eq!([0, 1, 2, 3, 4].map(both), [[r, g], [g, b], [b, g], [g, r], [r, g]]);
 
         // half of these two is empty: one is as pale as it is small, the other is a mark
         let half: Vec<u8> = (0..16).flat_map(|i| [255, 255, 255, if i % 2 == 0 { 255 } else { 0 }]).collect();

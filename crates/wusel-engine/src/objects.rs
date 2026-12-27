@@ -210,6 +210,8 @@ struct Known {
     grown: Option<usize>,
     /// Of a plant, by its stage.
     stages: [Option<usize>; ROTTEN + 1],
+    /// One of [`GO_ROUND`].
+    goes_round: bool,
 }
 
 /// Looked up by name once: this is asked for everything on the land in every picture, and far
@@ -221,7 +223,7 @@ fn known(obj: u16) -> Option<&'static Known> {
             let name = defines::name(MAP_OBJECT_TYPES, obj.into())?;
             let grown = named_job(name, "GROWNUP");
             let stage = |stage: usize| if is_plant(obj) { stage_job(name, obj, stage as u8) } else { None };
-            Some(Known { grown, stages: std::array::from_fn(stage) })
+            Some(Known { grown, stages: std::array::from_fn(stage), goes_round: GO_ROUND.contains(&name) })
         };
         let last = MAP_OBJECT_TYPES.iter().filter_map(|e| u16::try_from(e.0).ok()).max().unwrap_or(0);
         (0..=last).map(of).collect()
@@ -288,11 +290,45 @@ impl TreeFalls {
 pub(crate) enum Shows {
     /// One a tick, so many ahead of the others.
     All(u32),
+    /// The same forwards and then backwards; the first and the last one come once each time.
+    ToAndFro(u32),
     /// Once from the first to the last one, which stays ([`TreeFalls`]).
     Once,
     Last,
     /// Always this one, or the last one if there are fewer.
     This(usize),
+}
+
+impl Shows {
+    /// The picture of so many; `begun`: the tick at which something that comes [once](Shows::Once) began.
+    pub(crate) fn picture(self, tick: u32, frames: usize, begun: u32) -> usize {
+        let frames = frames.max(1);
+        match self {
+            Shows::All(ahead) => tick.wrapping_add(ahead) as usize % frames,
+            Shows::ToAndFro(ahead) => {
+                let round = (2 * frames - 2).max(1);
+                let n = tick.wrapping_add(ahead) as usize % round;
+                n.min(round - n)
+            }
+            Shows::Once => (tick.wrapping_sub(begun) as usize).min(frames - 1),
+            Shows::Last => frames - 1,
+            Shows::This(n) => n.min(frames - 1),
+        }
+    }
+}
+
+/// Decorations whose pictures begin again after the last one: those with `pingPong` in
+/// `objectInfo.xml`, against its name. Those of all others go forwards and backwards. (Filmed in the
+/// original: a bush, grass, a rock in the sea, a flag and a wave do, a pond and a moai do not.)
+const GO_ROUND: [&str; 7] =
+    ["OBJECT_ALCHEMIST", "OBJECT_CASTLE", "OBJECT_COLOSSUS", "OBJECT_GATE", "OBJECT_MOAI02", "OBJECT_PHAROS", "OBJECT_POND"];
+
+/// Which pictures something shows that is grown or never grows, in this cell: one a tick, and each
+/// cell begins with another one.
+pub(crate) fn moves(obj: u16, x: i32, y: i32) -> Shows {
+    let ahead = (x * 7 + y * 13) as u32;
+    let round = wusel_game::nature::is_tree(obj) || is_plant(obj) || known(obj).is_none_or(|k| k.goes_round);
+    if round { Shows::All(ahead) } else { Shows::ToAndFro(ahead) }
 }
 
 /// How an object (its type and stage) in this cell looks: job, direction and which of its pictures.
@@ -320,8 +356,7 @@ pub(crate) fn object_look(gfx: &GfxFile, obj: u16, stage: u8, x: i32, y: i32) ->
         // while they grow
         if obj == wusel_game::ids::object::HIVE { Shows::All(0) } else { Shows::This(0) }
     } else {
-        // one frame per tick, phase-shifted per cell
-        Shows::All((x * 7 + y * 13) as u32)
+        moves(obj, x, y)
     };
     Some((job, rock.unwrap_or(0) as usize, shows))
 }
@@ -373,15 +408,8 @@ pub fn deco_sprites(
                 continue;
             };
             let frames = gfx.frame_count(job, 0).max(1);
-            let frame = match shows {
-                Shows::All(ahead) => (anim_tick.wrapping_add(ahead) as usize) % frames,
-                Shows::Once => {
-                    let t0 = *falls.0.entry((i, stage)).or_insert(anim_tick);
-                    (anim_tick.wrapping_sub(t0) as usize).min(frames - 1)
-                }
-                Shows::Last => frames - 1,
-                Shows::This(n) => n.min(frames - 1),
-            };
+            let begun = if shows == Shows::Once { *falls.0.entry((i, stage)).or_insert(anim_tick) } else { 0 };
+            let frame = shows.picture(anim_tick, frames, begun);
             let Some(image) = gfx.frame(job, dir, frame) else {
                 continue;
             };
@@ -600,6 +628,30 @@ mod tests {
         // srand(1); rand() == 41, srand(0); rand() == 38 (Microsoft CRT)
         assert_eq!(crt_rand(1), 41);
         assert_eq!(crt_rand(0), 38);
+    }
+
+    #[test]
+    fn decorations_go_to_and_fro() {
+        let row = |shows: Shows, frames: usize| (0..12).map(|t| shows.picture(t, frames, 3)).collect::<Vec<_>>();
+        // the first and the last picture come once: a wave of twelve pictures is back after 22 ticks
+        assert_eq!(row(Shows::ToAndFro(0), 5), [0, 1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 3]);
+        assert_eq!(row(Shows::ToAndFro(6), 5)[..4], [2, 1, 0, 1]);
+        assert_eq!((row(Shows::ToAndFro(9), 1), row(Shows::ToAndFro(0), 0)), (vec![0; 12], vec![0; 12]));
+        assert_eq!(row(Shows::ToAndFro(1), 2)[..4], [1, 0, 1, 0]);
+        let wave = |t: u32| Shows::ToAndFro(0).picture(t, 12, 0);
+        assert!((0..100).all(|t| wave(t) == wave(t + 22)) && (0..22).any(|t| wave(t) != wave(t + 12)));
+        assert_eq!(row(Shows::All(2), 5)[..5], [2, 3, 4, 0, 1]);
+        assert_eq!(row(Shows::Once, 5)[3..9], [0, 1, 2, 3, 4, 4]);
+
+        // who does so
+        let of = |name: &str| moves(defines::value(MAP_OBJECT_TYPES, name).unwrap() as u16, 3, 2);
+        let ahead = 3 * 7 + 2 * 13;
+        for name in ["OBJECT_BUSH1", "OBJECT_GRASS4", "OBJECT_REEVE1", "OBJECT_REED3", "OBJECT_FLAG01", "OBJECT_WAVE216X99", "OBJECT_DARKSPITTER"] {
+            assert_eq!(of(name), Shows::ToAndFro(ahead), "{name}");
+        }
+        for name in GO_ROUND.into_iter().chain(["OBJECT_DARKTREE01A", "OBJECT_WHEAT1", "OBJECT_SUNFLOWER", "OBJECT_HIVE"]) {
+            assert_eq!(of(name), Shows::All(ahead), "{name}");
+        }
     }
 
     #[test]
