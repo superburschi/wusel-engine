@@ -1465,6 +1465,7 @@ impl Scene {
         }
         self.ui
             .update(self.session.game(), player, &self.audio.settings);
+        self.turn_window();
         self.follow_large_map();
         if let Some(zoom) = self.ui.share_zoom(self.zoom()) {
             self.look_from(zoom);

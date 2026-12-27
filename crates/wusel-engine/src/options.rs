@@ -1261,6 +1261,19 @@ mod tests {
         }
     }
 
+    /// The panel of a mission is the one its player has everywhere, whatever rules the campaigns have.
+    #[test]
+    fn a_mission_has_its_players_panel() {
+        let panel = find("modern_panel").unwrap();
+        for (base, there) in [0, 0, 1].into_iter().enumerate() {
+            let mut a = Active::new(Preset::builtin(base));
+            for campaigns in [None, Some(0), Some(1), Some(2)] {
+                a.campaign = campaigns;
+                assert_eq!(chosen(&a, panel), there, "preset {base}, campaigns {campaigns:?}");
+            }
+        }
+    }
+
     #[test]
     fn host_rules_override_rule_options_only() {
         let (rule, local) = (find("big_selection").unwrap(), find("replays").unwrap());
