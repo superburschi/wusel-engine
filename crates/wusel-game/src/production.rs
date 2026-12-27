@@ -167,6 +167,9 @@ impl Game {
                 Next::Job(main, None)
             }
             house::PRODUCTION => {
+                if piles.len() < info.piles.len() && self.add_missing_piles(id, info) {
+                    return Next::Wait(1);
+                }
                 let sum: u32 = outs.iter().map(|p| (p.amount + p.coming) as u32).sum();
                 // A lesson asks for a weapon after its smith had all the time to fill the house with
                 // others, and nothing in it takes those away: what was ordered finds room there.

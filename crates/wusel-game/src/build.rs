@@ -8,7 +8,7 @@ use crate::grid::{DIRS, Pos};
 use crate::ids::{building, good, house, settler};
 use crate::notices::Notice;
 use crate::world::{Edge, cost, flag, ground};
-use wusel_formats::gamedata::BuildingInfo;
+use wusel_formats::gamedata::{BuildingInfo, PileSlot};
 
 /// Levelling slots per player.
 /// Site update interval.
@@ -53,6 +53,16 @@ fn first_update(btype: u16, house_kind: i32) -> u32 {
         house::MILITARY | house::CASTLE => 16,
         house::STORAGE | house::TRADE => 14,
         _ => 2,
+    }
+}
+
+/// What a house uses one of its piles for, and the good it is for (0: any; in a storage, a market
+/// or a port a pile starts free).
+fn slot_use(slot: &PileSlot) -> (PileRole, u8) {
+    match slot.kind {
+        0 => (PileRole::Production, slot.good.max(0) as u8),
+        1 => (PileRole::Deliver, slot.good.max(0) as u8),
+        _ => (PileRole::Trade, 0),
     }
 }
 
@@ -984,6 +994,35 @@ impl Game {
         self.finish_building(id);
     }
 
+    /// The empty pile of a house at `at` for one of its goods. Several may lie on one cell (tools
+    /// of the Vikings' and the Mayans' smith).
+    fn create_slot(&mut self, id: Id, at: Pos, slot: &PileSlot) -> Option<Id> {
+        let pos = at.offset(slot.offset.0, slot.offset.1);
+        let (role, good) = slot_use(slot);
+        self.world.inside(pos).then(|| self.create_pile(pos, good, 0, role, id))?
+    }
+
+    /// In matches of older releases a smith has no pile for a tool that shares its cell with another, and never
+    /// makes it. He gets what he lacks; whether there was something.
+    pub(crate) fn add_missing_piles(&mut self, id: Id, info: &BuildingInfo) -> bool {
+        let Some(at) = self.entities.get(id).map(|e| e.pos) else {
+            return false;
+        };
+        let mut added = false;
+        for (k, slot) in info.piles.iter().enumerate() {
+            let (role, good) = slot_use(slot);
+            let has = |p: &Id| self.entities.pile(*p).is_some_and(|p| p.role == role && p.good == good);
+            if self.entities.building(id).is_none_or(|b| b.piles.iter().any(has)) {
+                continue;
+            }
+            let Some(p) = self.create_slot(id, at, slot) else { continue };
+            let piles = &mut self.entities.building_mut(id).unwrap().piles;
+            piles.insert(k.min(piles.len()), p);
+            added = true;
+        }
+        added
+    }
+
     /// The building becomes ready: piles, role.
     fn finish_building(&mut self, id: Id) {
         let (owner, at, btype) = {
@@ -996,26 +1035,7 @@ impl Game {
             self.notice(owner, at, Notice::StorageReady);
         }
         let info = self.building_info(self.tribe_of(owner), btype).unwrap();
-        let mut piles = Vec::new();
-        for slot in &info.piles {
-            let pos = at.offset(slot.offset.0, slot.offset.1);
-            let role = match slot.kind {
-                0 => PileRole::Production,
-                1 => PileRole::Deliver,
-                _ => PileRole::Trade,
-            };
-            // trade/storage slots start free
-            let good = if slot.good > 0 && role != PileRole::Trade {
-                slot.good as u8
-            } else {
-                0
-            };
-            if self.world.inside(pos) && self.world.pile[self.world.idx(pos)] == 0 {
-                if let Some(p) = self.create_pile(pos, good, 0, role, id) {
-                    piles.push(p);
-                }
-            }
-        }
+        let piles = info.piles.iter().filter_map(|slot| self.create_slot(id, at, slot)).collect();
         let strikers = self
             .entities
             .of(owner)

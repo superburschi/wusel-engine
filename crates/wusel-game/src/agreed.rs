@@ -216,8 +216,7 @@ impl Game {
             }
         }
         // nobody comes any more for the goods that lie there, or brings some
-        for &c in &changed {
-            let pile = self.world.pile[self.world.idx(c)];
+        for pile in self.piles_on(&changed) {
             if let Some(p) = self.entities.pile_mut(pile) {
                 (p.leaving, p.coming) = (0, 0);
             }

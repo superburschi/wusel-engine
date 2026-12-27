@@ -565,6 +565,102 @@ fn smelter_and_smiths() {
     assert!(t.is_some(), "ordered armor made");
 }
 
+/// All tools a smith can make; two of them lie on one cell in some towns.
+const TOOLS: [&str; 7] = ["HAMMER", "SHOVEL", "AXE", "PICKAXE", "SAW", "SCYTHE", "ROD"];
+
+/// A match of one tribe with a tool smith, and coal and iron for eight tools.
+fn smithy(tribe: u8) -> Option<(Game, Id)> {
+    let map = MapFile::open(&install::find()?.join("Map/Campaign/roman01.map")).ok()?;
+    let mut g = Game::from_map_with_tribes(&map, rules(), &[tribe]).unwrap();
+    assert_eq!(g.players[0].tribe, tribe);
+    let smith = place(&mut g, 1, "TOOLSMITH");
+    // (his own hammer, if there is no smith yet)
+    give(&mut g, 1, gd("HAMMER"), 1);
+    give(&mut g, 1, gd("COAL"), 8);
+    give(&mut g, 1, gd("IRONBAR"), 8);
+    Some((g, smith))
+}
+
+/// One of each tool is ordered: he makes all seven, and they lie at his house.
+fn makes_all_tools(g: &mut Game, smith: Id, tribe: u8) {
+    for t in TOOLS {
+        cmd(g, Command::SetToolOrder { player: 1, good: gd(t), count: 1 });
+    }
+    let missing = |g: &Game| TOOLS.into_iter().filter(|t| produced(g, 1, gd(t)) == 0).collect::<Vec<_>>();
+    let t = run_until(g, 12_000, |g| missing(g).is_empty());
+    eprintln!("tribe {tribe}: all tools after {t:?}, {}", describe(g, smith));
+    assert!(t.is_some(), "tribe {tribe} never makes {:?}", missing(g));
+}
+
+/// The smith of every tribe has a pile for each of the seven tools, also where the original puts
+/// several on one cell, and makes them all.
+#[test]
+fn every_smith_makes_every_tool() {
+    std::thread::scope(|s| {
+        for tribe in [0, 1, 2, 4] {
+            s.spawn(move || {
+                let Some((mut g, smith)) = smithy(tribe) else { return };
+                let piles = g.entities.building(smith).unwrap().piles.clone();
+                for t in TOOLS {
+                    let of = |p: &&Id| g.entities.pile(**p).is_some_and(|p| p.role == PileRole::Production && p.good == gd(t));
+                    assert_eq!(piles.iter().filter(of).count(), 1, "tribe {tribe}: piles for {t}");
+                }
+                makes_all_tools(&mut g, smith, tribe);
+            });
+        }
+    });
+}
+
+/// In a match of an older release a tool's pile is missing where another one has its cell: the
+/// smith gets it after loading, and makes what was ordered.
+#[test]
+fn an_older_smith_gets_the_missing_piles() {
+    for tribe in [1, 2] {
+        let Some((mut g, smith)) = smithy(tribe) else { return };
+        let all = g.entities.building(smith).unwrap().piles.clone();
+        let good = |g: &Game, p: Id| g.entities.pile(p).unwrap().good;
+        let goods: Vec<u8> = all.iter().map(|&p| good(&g, p)).collect();
+        // as it was: only the first pile of a cell
+        let mut cells = Vec::new();
+        let (first, later): (Vec<Id>, Vec<Id>) = all.iter().partition(|&&p| {
+            let c = g.entities.get(p).unwrap().pos;
+            let new = !cells.contains(&c);
+            cells.push(c);
+            new
+        });
+        assert_eq!(later.len(), 2, "tribe {tribe}");
+        for &p in &later {
+            g.remove_pile(p);
+        }
+        for &p in &first {
+            let c = g.entities.get(p).unwrap().pos;
+            assert_eq!(g.world.pile[g.world.idx(c)], p, "the other pile keeps the cell");
+        }
+        g.entities.building_mut(smith).unwrap().piles = first;
+        let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        g.rebuild_derived(rules());
+        makes_all_tools(&mut g, smith, tribe);
+        let now: Vec<u8> = g.entities.building(smith).unwrap().piles.iter().map(|&p| good(&g, p)).collect();
+        assert_eq!(now, goods, "tribe {tribe}: in the order of a new house");
+    }
+}
+
+/// Piles that share a cell go over to its new owner together.
+#[test]
+fn piles_of_one_cell_have_one_owner() {
+    let Some((mut g, smith)) = smithy(1) else { return };
+    let piles = g.entities.building(smith).unwrap().piles.clone();
+    let cells: Vec<Pos> = piles.iter().map(|&p| g.entities.get(p).unwrap().pos).collect();
+    for &c in &cells {
+        let i = g.world.idx(c);
+        g.world.owner.set(i, 2);
+    }
+    g.apply_owner_changes(&cells, &[]);
+    for p in piles {
+        assert_eq!(g.entities.get(p).unwrap().owner, 2);
+    }
+}
+
 /// A work-up building turns its inputs into its product.
 fn workup(map: &str, building: &str, inputs: &[&str], out: &str) {
     let Some(mut g) = game(map) else {

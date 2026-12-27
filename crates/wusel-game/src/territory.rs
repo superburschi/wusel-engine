@@ -161,13 +161,9 @@ impl Game {
         let changed = &all[..];
         self.mil.land_version = self.mil.land_version.wrapping_add(1);
         // piles take the owner of their cell
-        for &c in changed {
-            let i = self.world.idx(c);
-            let p = self.world.pile[i];
-            let owner = self.world.owner[i];
-            if self.entities.pile(p).is_some() {
-                self.entities.set_owner(p, owner);
-            }
+        for p in self.piles_on(changed) {
+            let owner = self.world.owner_at(self.entity_pos(p));
+            self.entities.set_owner(p, owner);
         }
         if let Some(t) = self.tiling.as_mut() {
             t.update(&self.world, changed);
