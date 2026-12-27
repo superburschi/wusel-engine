@@ -191,7 +191,7 @@ pub struct Head {
     /// People who carry, dig and build.
     pub people: u16,
     pub soldiers: u16,
-    /// A finished large tower with one man in it, in Settlers IV.
+    /// A finished large tower with one man in it instead of the small one, in Settlers IV.
     pub tower: bool,
 }
 

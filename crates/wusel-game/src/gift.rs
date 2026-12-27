@@ -115,11 +115,22 @@ impl Game {
         self.gift_soldiers(player, soldiers);
     }
 
-    /// Somebody begins with a finished large tower beside his first building, with a swordsman in it.
-    /// `false`: there is no place for one, or his people have none.
+    /// Somebody begins with a finished large tower instead of his first small one, with a swordsman in it;
+    /// whoever was in the small one stands beside it. `false`: there is no place for it, his people have
+    /// none, or he begins with something larger.
     pub fn gift_tower(&mut self, player: u8) -> bool {
-        let Some(at) = self.gift_place(player) else { return false };
-        self.tribe_of(player) != DARK_TRIBE && self.script_building(player, bt::BIG_TOWER, at, FAR, true).is_some()
+        let Some(at) = self.gift_place(player).filter(|_| self.tribe_of(player) != DARK_TRIBE) else { return false };
+        let small = |e: &&crate::entity::Entity| e.alive && matches!(&e.kind, Kind::Building(b) if b.site.is_none() && b.btype == bt::SMALL_TOWER);
+        let Some(first) = self.entities.of(player).filter(small).min_by_key(|e| (e.pos.dist(at), e.id)).map(|e| (e.id, e.pos)) else { return false };
+        // (the land is his only as long as a tower holds it: the large one comes first)
+        if self.script_building(player, bt::BIG_TOWER, first.1, FAR, true).is_none() {
+            return false;
+        }
+        // (nobody sees it fall: it never stood there)
+        let falls = self.falls.len();
+        self.destroy_military(first.0, false);
+        self.falls.truncate(falls);
+        true
     }
 
     fn put_gift(&mut self, player: u8, at: Pos, good: u8) {

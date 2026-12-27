@@ -235,7 +235,7 @@ fn a_better_start_is_a_cheat() {
     }
 }
 
-/// The middle one of Settlers IV begins with a large tower and a man in it, and the hard one with a little
+/// The middle one of Settlers IV begins with a large tower instead of a small one, and the hard one with a little
 /// more than that, unless they play as the original's; the easy one and the classic one do not.
 #[test]
 fn the_hard_one_begins_with_more() {
@@ -246,19 +246,19 @@ fn the_hard_one_begins_with_more() {
         m.set_computer(2, Some(Computer::new(ai, level)));
         m.step(&[]);
         let g = m.s4().unwrap();
-        let large = |(id, t): (&u32, &wusel_game::military::Tower)| {
-            t.occupied && g.entities.get(*id).is_some_and(|e| e.alive && e.owner == 2) && g.entities.building(*id).is_some_and(|b| b.btype == 47)
+        let towers = |btype: u16| {
+            let is = |(id, t): &(&u32, &wusel_game::military::Tower)| t.occupied && g.entities.get(**id).is_some_and(|e| e.alive && e.owner == 2) && g.entities.building(**id).is_some_and(|b| b.btype == btype);
+            g.mil.towers.iter().filter(is).count()
         };
-        (wealth(&m), g.mil.towers.iter().filter(|t| large(*t)).count())
+        (wealth(&m), [towers(46), towers(47)])
     };
     let easy = begin(ai::S4_OWN, 1, true);
     for same in [begin(ai::S4_CLASSIC, 1, true), begin(ai::S4_OWN, 2, false), begin(ai::S4_OWN, 3, false)] {
         assert_eq!(same, easy);
     }
     let ((middle, one), (hard, another)) = (begin(ai::S4_OWN, 2, true), begin(ai::S4_OWN, 3, true));
-    assert_eq!([one, another], [easy.1 + 1; 2], "large towers");
-    // (a tower's door counts among the people)
-    assert_eq!([middle[1] - easy.0[1], middle[2] - easy.0[2]], [1, 1], "the man in it, and its door");
+    assert_eq!([easy.1, one, another], [[1, 0], [0, 1], [0, 1]], "small and large towers");
+    assert_eq!([middle[1] - easy.0[1], middle[2] - easy.0[2]], [1, 0], "the man in it");
     assert_eq!([hard[1] - middle[1], hard[2] - middle[2]], [5, 5], "soldiers and people");
     assert!((12..=24).contains(&(hard[0] - middle[0])), "{} goods", hard[0] - middle[0]);
 }
