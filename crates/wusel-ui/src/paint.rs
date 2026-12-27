@@ -1551,10 +1551,14 @@ impl<'a> Painter<'a> {
             if let Some(a) = a
                 && let Some((pic, w, h)) = self.art.hint(a, self.typing, m.hint, self.th.dark_hints)
             {
+                // (Shift and the key that is shown anyway: too wide for its place, and nobody could read it)
+                if *tabs && n == 0 && w > 1.8 * m.hint {
+                    continue;
+                }
                 let k = (m.hint / w).min(1.0);
                 let x = match (n, it.edge) {
                     // (both behind the tabs, one after the other)
-                    (_, false) => body.right() + m.px(10.0) + if *tabs { n as f32 * crate::tree::hint_room(m) } else { 0.0 },
+                    (_, false) => body.right() + m.px(10.0) + pictures.len() as f32 * crate::tree::hint_room(m),
                     (0, _) => body.x + m.px(8.0),
                     _ => body.right() - m.px(8.0) - w * k,
                 };
