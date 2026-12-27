@@ -56,7 +56,7 @@ fn nobody_is_there_before_they_said_yes() {
     d.show("online");
     assert!(!d.ui.is_open("message"));
     d.click("go-online");
-    d.click("answer:1");
+    d.click("answer:2");
     assert_eq!(goes(&d, "Anna"), 1, "the name that was there");
     assert!(part(&d, "tabs") && d.at("go-online").is_none());
 }
@@ -66,13 +66,13 @@ fn a_name_of_ones_own() {
     let mut d = first_day(sample::full(), Some("Anna"));
     d.show("online");
     d.menu.event(&mut d.ui, &Event { seat: 0, page: "message".into(), id: "text".into(), index: 0, what: What::Text("Kim".into()) });
-    d.click("answer:1");
+    d.click("answer:2");
     assert_eq!((goes(&d, "Kim"), goes(&d, "Anna")), (1, 0));
     // known there already: nothing to type
     let mut d = first_day(sample::full(), None);
     d.show("online");
     assert!(d.reads("play.example") && !d.reads("Your name there"));
-    d.click("answer:1");
+    d.click("answer:2");
     assert_eq!(goes(&d, ""), 1);
 }
 
@@ -90,7 +90,7 @@ fn a_door_to_the_internet() {
     };
     d.say("open", What::Choose(everybody));
     assert!(d.ui.is_open("message") && d.menu.world.lobby.door == Door::Lan, "nothing opens yet");
-    d.click("answer:1");
+    d.click("answer:2");
     assert_eq!((goes(&d, ""), d.asked(|o| *o == Out::Door(Door::Public)), d.menu.world.lobby.door), (1, 1, Door::Public));
 }
 

@@ -240,6 +240,10 @@ pub(crate) enum Then {
     /// The last answer: they do want to cheat in the match below.
     Cheats,
     Account,
+    /// What is typed is the code of an account that another machine shows.
+    Link,
+    /// Such a code of ours: it can be copied, or a new one shown when it is over (`true`).
+    Code(bool),
     /// Over the internet, too, and then these. What is typed is the name there.
     GoOnline(Vec<Out>),
     /// What the page `sources` says about this game (`s2`) or source.
@@ -909,6 +913,11 @@ impl Menu {
                     // (it stays there: they may want to read it once more)
                     let text = text.clone();
                     return self.copy(ui, text);
+                }
+                if let (What::Press, Then::Code(false), "answer:1") = (&e.what, &*then, name) {
+                    // (it stays there: they have yet to type it elsewhere)
+                    let code = q.title.clone();
+                    return self.copy(ui, code);
                 }
                 if let (What::Press, "show-all", Some(_)) = (&e.what, name, &q.all) {
                     q.text = q.all.take().unwrap_or_default();

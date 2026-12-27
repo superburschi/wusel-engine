@@ -45,6 +45,7 @@ fn login(t: &mut WzTransport) -> Result<()> {
                 Event::LoggedIn { account: None, .. } => t.client.register(&base),
                 Event::Registered(a) => {
                     log::info!("warpzone: registered as {}", a.username);
+                    crate::accounts::is_called(&a);
                     crate::release::introduce(&mut t.client);
                     return Ok(());
                 }

@@ -89,9 +89,13 @@ pub enum Out {
     RemoveFriend(String),
     /// Number in `Account::names`.
     Account(usize),
-    /// A new account with this name, or the code of one on another machine.
+    /// A new account with this name, or the code of one on another machine. (With the code somebody
+    /// who has not played over the internet yet says yes to that, too.)
     NewAccount(String),
     LinkAccount(String),
+    /// Ask for a code with which another machine gets this account: `Menu::show_code`. Nobody but
+    /// the people at the screen may read it: it goes into no log, report or file.
+    ShowCode,
     /// Bring `Online::account` up to date: its page opens.
     LookAccount,
     /// Savegames and progress are in the account as well from now on, or not any more (`Keeps`).

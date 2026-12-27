@@ -273,6 +273,8 @@ pub struct Home {
     saved: Option<Receiver<(Vec<wusel_menu::world::Save>, Vec<wusel_menu::world::Replay>)>>,
     /// Another account signs in.
     signing: Option<Receiver<Result<(), String>>>,
+    /// A code for another machine comes, or is shown until then.
+    code: platform::Code,
     /// Something of the account page is being done; what it says then.
     chore: Option<Receiver<Result<String, String>>>,
     /// The chat lines and the set-up of the room shown last.
@@ -734,6 +736,7 @@ impl Home {
             written: ready.of.0,
             saved: None,
             signing: None,
+            code: Default::default(),
             chore: None,
             shown: None,
             arriving: false,
@@ -1402,6 +1405,7 @@ impl Home {
         self.look_folder();
         self.look_games();
         self.look_account();
+        self.look_code();
         self.look_chore();
         self.look_editor();
         if let Some(b) = &mut self.browser {

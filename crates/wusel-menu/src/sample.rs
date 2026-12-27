@@ -1532,6 +1532,7 @@ impl Client {
                 menu.world.duel = Some(Fights { tally, all: *runs, over: true });
                 menu.refresh(ui);
             }
+            Out::ShowCode => menu.show_code(ui, "K7MWP2XQ", 600),
             Out::Copy(text) | Out::SaveText { text, .. } => self.clipboard.clone_from(text),
             Out::Paste => menu.pasted(ui, &self.clipboard.clone()),
             Out::ReadMind(v) => {

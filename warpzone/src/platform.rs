@@ -606,6 +606,10 @@ impl Platform for Warpzone {
         accounts::sign_in(to)
     }
 
+    fn link_code(&self) -> anyhow::Result<(String, std::time::Duration)> {
+        accounts::link_code()
+    }
+
     fn keep_saves(&self, on: bool) -> anyhow::Result<()> {
         cloud::keep(on)
     }
