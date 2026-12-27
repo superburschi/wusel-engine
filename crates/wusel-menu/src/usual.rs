@@ -603,9 +603,16 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
     };
     // (what stands beside the name may fall below it: with the same distance as every other line)
     if theme.same_frame
-        && let Some(n) = body.first_mut().filter(|n| matches!(n.kind, Kind::Row { turns: true }))
+        && let Some(mut n) = body.first_mut()
     {
-        n.gap = Some(gap);
+        // (a sentence about the page is the first line below its name)
+        if skin::says_below(n) {
+            n.gap = Some(gap);
+            n = &mut n.kids[0];
+        }
+        if matches!(n.kind, Kind::Row { turns: true }) {
+            n.gap = Some(gap);
+        }
     }
     let all = column(body).gap(gap).fill();
     let mut all = if theme.panels { all.plate(Plate::Panel) } else { all };
@@ -1395,12 +1402,14 @@ fn all_help(page: &Page, room: &Room, theme: &Theme, low: bool) -> Vec<Node> {
     let beside = !few || !over && all <= w;
     let taken = if beside && !sides.is_empty() { all } else { tabs };
     let mut report = Vec::new();
+    // (on a page of the menu it is no higher than the way back: the name stands where it does on every page)
+    let flat = low || !over;
     for i in items("report") {
         // (its key stands on it, or beside it where it is only one line high)
-        if !i.note.is_empty() && low && if few { taken + 220.0 <= w } else { !narrow } {
+        if !i.note.is_empty() && flat && if few { taken + 220.0 <= w } else { !narrow } {
             report.push(note(&i.note).width(Len::Fit));
         }
-        report.push(button(i, low).least(if narrow { 0.0 } else { 300.0 }, 0.0));
+        report.push(button(i, flat).least(if narrow { 0.0 } else { 300.0 }, 0.0));
     }
     let mut picks: Vec<Node> = sides.iter().map(|b| skin::part(b, room)).collect();
     let search = page.part("search").map(|b| skin::part(b, room));
