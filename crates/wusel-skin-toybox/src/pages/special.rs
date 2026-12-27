@@ -703,7 +703,7 @@ impl Build<'_> {
         if let Some(name) = head.kids.first_mut() {
             name.most_w = head_room;
             if said > 1 {
-                on_lines(name, &self.page.note, said as u16);
+                as_long_as_it_is(name, &self.page.note);
             }
         }
         let mut kids = vec![head, body];
@@ -942,12 +942,12 @@ fn item_stones(l: &Items, pic: Pic, make: impl Fn(&Item, usize) -> Node) -> Node
     n
 }
 
-/// This text in there may take so many lines.
-fn on_lines(n: &mut Node, text: &str, lines: u16) {
+/// This text in there takes as many lines as it needs.
+fn as_long_as_it_is(n: &mut Node, text: &str) {
     if let Kind::Text(t) = &mut n.kind
         && *t.text == *text
     {
-        t.lines = lines;
+        t.lines = 0;
     }
-    n.kids.iter_mut().for_each(|k| on_lines(k, text, lines));
+    n.kids.iter_mut().for_each(|k| as_long_as_it_is(k, text));
 }
