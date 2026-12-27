@@ -37,12 +37,15 @@ impl Ui {
         let Some(page) = self.container(c) else { return };
         let rect = [f32::from(page.x) + 12.0, f32::from(page.y) + top, 182.0, 28.0];
         let [x, y, w, h] = rect;
-        let reason = g.why_idle(id).map(|why| self.reason(&why));
+        let why = g.why_idle(id);
+        let btype = g.entities.building(id).map_or(0, |b| b.btype);
+        let hint = (why == Some(Idle::NoRoom) && full_for(btype).is_some()).then(|| tr!("ui-why-full-hint"));
+        let reason = why.map(|why| self.reason(&why));
         // (mines have the original's number above)
         let is_mine = g.entities.building(id).is_some_and(|b| mine_kind(b.btype).is_some());
         let runs = g.last_runs(id);
         let Some(percent) = efficiency(&runs) else {
-            self.extras.extend(reason.map(|text| Extra { wrap: true, ..Extra::label(rect, text) }));
+            self.extras.extend(reason.map(|text| Extra { wrap: true, tip: hint, ..Extra::label(rect, text) }));
             return;
         };
         let made = runs.iter().filter(|&&made| made).count() as u32;
@@ -77,7 +80,7 @@ impl Ui {
             Idle::NoWorker => "ui-why-no-worker",
             Idle::NoCarrier => "ui-why-no-carrier",
             Idle::Hungry => "ui-why-no-food",
-            Idle::NoRoom => "ui-why-full",
+            Idle::NoRoom => full_for(self.snap.ctx.btype).unwrap_or("ui-why-full"),
             Idle::Enough => "ui-why-target",
             Idle::NothingFound => nothing_for(self.snap.ctx.btype),
             Idle::Empty => "ui-why-empty",
@@ -85,6 +88,16 @@ impl Ui {
             Idle::NoPatients => "ui-why-no-patients",
         };
         tr!(key)
+    }
+}
+
+/// Why a smith has no room for more: what he makes stays with him until somebody fetches it.
+fn full_for(btype: u16) -> Option<&'static str> {
+    use wusel_game::ids::building;
+    match btype {
+        building::TOOLSMITH => Some("ui-why-full-tools"),
+        building::WEAPONSMITH => Some("ui-why-full-weapons"),
+        _ => None,
     }
 }
 

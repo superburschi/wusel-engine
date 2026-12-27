@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use wusel_options::text::{Error, from_text};
-use wusel_options::{BESIDE, BUILTIN, Changes, Difference, EXPERIMENTAL, Game, Kind as Of, OPTIONS, Preset, RECOMMENDED, Scope, Stat, Store, Unit, find, most_like};
+use wusel_options::{BESIDE, BUILTIN, Changes, Difference, EXPERIMENTAL, Game, Kind as Of, OPTIONS, Preset, RECOMMENDED, Scope, Stat, Store, Unit, find, most_like, of_game, shared};
 use wusel_share::{Kind, encode};
 
 fn value(p: &Preset, key: &str) -> i32 {
@@ -85,10 +85,11 @@ fn todays_files() {
     let (p, report) = f.0.read("my-abends").unwrap();
     assert_eq!((p.name.as_str(), p.base, p.custom), ("Abends", 2, true));
     let all: Value = serde_json::from_str(old).unwrap();
-    for (key, v) in all["values"].as_object().unwrap().iter().filter(|(k, _)| *k != "transport_plus") {
+    for (key, v) in all["values"].as_object().unwrap().iter().filter(|(k, _)| !["transport_plus", "hd_ground"].contains(&k.as_str())) {
         assert_eq!(value(&p, key), v.as_i64().unwrap() as i32, "{key}");
     }
     assert!(report.unknown.is_empty() && report.limited.is_empty());
+    assert_eq!([value(&p, "hd_ground"), value(&p, "ground_set")], [1, 3], "snow in the New World");
     // (made from Modern before there was an order of the transports)
     assert_eq!(value(&p, "transport_order"), 1);
     // what is new is as in the preset it was made from
@@ -96,6 +97,51 @@ fn todays_files() {
     f.0.save(&p).unwrap();
     assert_eq!(f.0.load("my-abends").unwrap(), p);
     assert_eq!(f.json("my-abends")["values"]["settler_limit"], "quadruple");
+}
+
+/// Whose pictures one sees was one choice for all games once. A file or code of then means the same for
+/// each of them, until somebody chooses something else for one.
+#[test]
+fn pictures_of_each_game() {
+    const GAMES: [Game; 4] = [Game::S1, Game::S2, Game::S3, Game::Widelands];
+    let of = |p: &Preset, name| GAMES.map(|g| value(p, of_game(name, g)));
+    let f = Folder::new("pictures");
+    // (words, and the numbers of the first versions)
+    let old = json!({ "name": "Old", "base": "recommended", "values": { "look_buildings": "s3", "look_goods": 1, "look_ground": "s5" } });
+    std::fs::write(f.file("my-old"), old.to_string()).unwrap();
+    let (mut p, report) = f.0.read("my-old").unwrap();
+    assert_eq!([of(&p, "look_buildings"), of(&p, "look_goods"), of(&p, "look_nature")], [[2; 4], [1; 4], [0; 4]]);
+    assert_eq!((report.unknown, report.limited.len()), (vec!["look_ground = s5".to_owned()], 0), "said once");
+    assert!(report.missing.contains(&"look_nature") && report.missing.iter().all(|key| shared(key) == *key));
+    // written as it was, for older versions as well
+    f.0.save(&p).unwrap();
+    let written = |f: &Folder, key: &str| f.json("my-old")["values"][key].clone();
+    assert_eq!(["look_buildings", "look_goods", "look_nature", "look_ground"].map(|key| written(&f, key)), ["s3", "s4", "original", "s5"].map(Value::from));
+    assert!(f.json("my-old")["values"].as_object().unwrap().keys().all(|key| shared(key) == key));
+    assert_eq!(f.0.load("my-old").unwrap(), p);
+
+    // II like IV: the others stay as they are
+    set(&mut p, "look_buildings", 1);
+    assert_eq!(of(&p, "look_buildings"), [2, 1, 2, 2]);
+    // and I as it was once
+    set(&mut p, "look_goods_s1", 0);
+    assert_eq!(of(&p, "look_goods"), [0, 1, 1, 1]);
+    f.0.save(&p).unwrap();
+    assert_eq!(f.0.load("my-old").unwrap(), p);
+    assert_eq!(["look_buildings", "look_buildings_s1", "look_goods_s1", "look_goods_s3"].map(|key| written(&f, key)), [json!("s4"), json!("s3"), json!("original"), json!(null)]);
+    let (q, _) = from_text(&p.to_text("0.6.0")).unwrap();
+    assert!(q.differences(&p).is_empty());
+    // all alike again: one value again
+    set(&mut p, "look_buildings", 2);
+    f.0.save(&p).unwrap();
+    assert_eq!([written(&f, "look_buildings"), written(&f, "look_buildings_s1")], [json!("s3"), json!(null)]);
+
+    // the pages of the menu read it in the same way
+    let mut values = old["values"].as_object().unwrap().clone();
+    wusel_options::text::renew(&mut values, 2);
+    assert!(GAMES.iter().all(|g| values[of_game("look_buildings", *g)] == "s3" && values[of_game("look_goods", *g)] == "s4"));
+    wusel_options::text::fold(&mut values);
+    assert_eq!(Value::Object(values), json!({ "look_buildings": "s3", "look_goods": "s4", "look_ground": "s5" }));
 }
 
 /// The transports were two options once, a switch and a choice: files, codes and lists of values with
@@ -144,6 +190,52 @@ fn transports_of_older_presets() {
     let (p, report) = from_text(&encode(Kind::Preset, "9.0.0", &later)).unwrap();
     assert_eq!(report.unknown, ["transport_order = by-weight"]);
     assert_eq!(f.json(&f.0.add(p).unwrap().id)["values"]["transport_order"], "by-weight");
+}
+
+/// The HD ground of Settlers IV had kinds of its own once, beside the option for the originals' ground.
+/// Everybody sees what they saw, and whether the HD textures are used is a switch.
+#[test]
+fn grounds_of_older_presets() {
+    let f = Folder::new("grounds");
+    let words = ["map", "first", "new-world", "snow"];
+    // (the HD ground, the ground)
+    let cases = [
+        (json!({ "hd_ground": "off" }), 0, 0),
+        (json!({ "hd_ground": "map" }), 1, 0),
+        (json!({ "hd_ground": "lava" }), 1, 2),
+        (json!({ "hd_ground": "snow" }), 1, 3),
+        // its own kinds were stronger than what was chosen for the originals
+        (json!({ "hd_ground": "off", "ground_set": "first" }), 0, 1),
+        (json!({ "hd_ground": "map", "ground_set": "new-world" }), 1, 2),
+        (json!({ "hd_ground": "lava", "ground_set": "first" }), 1, 2),
+        (json!({ "hd_ground": "snow", "ground_set": "map" }), 1, 3),
+        // as numbers, as very old files have them
+        (json!({ "hd_ground": 0 }), 0, 0),
+        (json!({ "hd_ground": 1, "ground_set": 1 }), 1, 1),
+        (json!({ "hd_ground": 2 }), 1, 2),
+        (json!({ "hd_ground": 3 }), 1, 3),
+        // and as they are written now
+        (json!({ "hd_ground": true, "ground_set": "snow" }), 1, 3),
+        (json!({ "hd_ground": false, "ground_set": "first" }), 0, 1),
+    ];
+    for (values, fine, now) in cases {
+        for (n, base) in BUILTIN.into_iter().enumerate() {
+            let mut list = values.as_object().unwrap().clone();
+            wusel_options::text::renew(&mut list, n);
+            assert_eq!(list["hd_ground"], json!(fine != 0), "{base}: {values}");
+            assert_eq!(list.get("ground_set").map_or("map", |w| w.as_str().unwrap()), words[now as usize], "{base}: {values}");
+            let data = json!({ "name": "Old", "base": base, "values": values });
+            std::fs::write(f.file("my-old"), data.to_string()).unwrap();
+            let (file, a) = f.0.read("my-old").unwrap();
+            let (code, b) = from_text(&encode(Kind::Preset, "0.5.0", &data)).unwrap();
+            for p in [&file, &code] {
+                assert_eq!([value(p, "hd_ground"), value(p, "ground_set")], [fine, now], "{data}");
+            }
+            assert!(a.unknown.is_empty() && b.unknown.is_empty(), "{data}: {:?} {:?}", a.unknown, b.unknown);
+            f.0.save(&file).unwrap();
+            assert_eq!(f.0.load("my-old").unwrap(), file, "{data}");
+        }
+    }
 }
 
 /// The bar of Settlers IV and what stands in its panel were two options once. Nobody gets the stocks twice
@@ -353,6 +445,32 @@ fn both_names_of_a_preset() {
     assert_eq!((f.0.load(&own.id).unwrap().custom, f.0.load("classic").unwrap().custom), (true, false));
 }
 
+/// A code has a personal option only if it differs from the preset it was made from. Any release reads
+/// the same out of it, and a file has them all (what is the same for several games once).
+#[test]
+fn personal_options_in_a_code() {
+    for base in 0..3 {
+        for o in OPTIONS.iter().filter(|o| o.in_presets() && o.personal) {
+            let mut p = Preset::own("Mine", base);
+            let mentioned = |p: &Preset| {
+                let data = wusel_share::find(&p.to_text("0.6.0")).unwrap().data;
+                OPTIONS.iter().filter(|o| o.personal && !data["values"][o.key].is_null()).map(|o| o.key).collect::<Vec<_>>()
+            };
+            assert!(mentioned(&p).is_empty(), "{}", o.key);
+            let other = o.step(p.value(o), 1);
+            p.set(o, other);
+            assert_eq!(mentioned(&p), [o.key]);
+            let (q, report) = from_text(&p.to_text("0.6.0")).unwrap();
+            assert_eq!((q.value(o), report.missing.len()), (other, 0), "{}", o.key);
+            assert!(OPTIONS.iter().filter(|o| o.in_presets()).all(|o| q.value(o) == p.value(o)), "{}", o.key);
+        }
+    }
+    let f = Folder::new("personal");
+    let id = f.0.add(Preset::own("Mine", 2)).unwrap().id;
+    let file = f.json(&id);
+    assert!(OPTIONS.iter().filter(|o| o.in_presets()).all(|o| file["values"][o.key].is_null() == (shared(o.key) != o.key)));
+}
+
 /// What a code does not mention came later.
 #[test]
 fn missing_entries() {
@@ -366,7 +484,7 @@ fn missing_entries() {
         };
         assert_eq!(p.value(o), expected, "{}", o.key);
     }
-    assert_eq!(report.missing.len(), OPTIONS.iter().filter(|o| o.in_presets()).count() - 1);
+    assert_eq!(report.missing.len(), OPTIONS.iter().filter(|o| o.in_presets() && !o.personal && shared(o.key) == o.key).count() - 1);
     // and stays so when it is passed on
     let (again, report) = from_text(&p.to_text("0.3.0")).unwrap();
     assert!(again.differences(&p).is_empty() && report.missing.is_empty());

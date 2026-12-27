@@ -9,7 +9,7 @@ use crate::among;
 use crate::fingers::{Area, Button};
 use crate::gpu::Gpu;
 use crate::home::{after::known_of, window};
-use crate::options::{has_touch_buttons, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value};
+use crate::options::{has_touch_buttons, look, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value};
 use crate::session::Hearers as To;
 use crate::signals::{may_sound, of_action};
 use crate::pulse::Pulse;
@@ -57,6 +57,7 @@ pub struct Screen {
     files: Vec<PathBuf>,
     /// [`savegame::written`] when they were read.
     written: u32,
+    told: crate::worn::Told,
     /// Seconds until the volumes are looked at again: other screens can
     /// change them.
     levels_in: f32,
@@ -79,7 +80,7 @@ pub(crate) fn open(
     seats: &[Seat],
     names: &BTreeMap<u8, String>,
 ) -> Result<s3::Table> {
-    crate::home::sources::use_packs();
+    let _packs = crate::home::sources::use_packs();
     let state = m.s3().context("no match of Settlers III")?;
     let folder = files::folder(GameId::S3).context("the files of Settlers III are missing")?;
     let who = (1..=m.players()).map(|p| who(m, p, names)).collect();
@@ -92,6 +93,7 @@ pub(crate) fn open(
     }
     table.input.set_phone(crate::touch::is_phone());
     table.set_finer(super::finer(m, seats.len()));
+    table.set_still(crate::simple::on());
     count(&mut table);
     Ok(table)
 }
@@ -156,6 +158,7 @@ impl Screen {
             watches: false,
             files: Vec::new(),
             written: savegame::written(),
+            told: Default::default(),
             levels_in: 0.0,
             strangers_in: 0.0,
             goal_in: 0.0,
@@ -237,6 +240,7 @@ impl Screen {
             s3::Out::Covered { seat, done } => Out::Covered(seat, done),
             s3::Out::Help(asked) => Out::Help(asked),
             s3::Out::SwitchLook => Out::SwitchLook,
+            s3::Out::RelationColours => Out::RelationColours,
             s3::Out::Fullscreen => Out::Fullscreen,
             s3::Out::Screenshot => Out::Screenshot,
             s3::Out::Report { player, area } => Out::Report { player: player.map(|p| p + 1), area },
@@ -518,6 +522,9 @@ impl Table for Screen {
 
     fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match) {
         let Some(state) = m.s3() else { return };
+        if let Some(colors) = self.told.again(m, self.table.viewers(), rgb) {
+            self.table.wear(|p| colors(p.map(|p| p + 1)));
+        }
         self.table.render(gpu, target, size, state);
         self.listen();
     }
@@ -531,6 +538,7 @@ impl Table for Screen {
         if let Some(state) = m.s3() {
             refresh(&mut self.table, state);
             self.table.set_finer(super::finer(m, self.people.len()));
+            self.table.set_still(crate::simple::on());
         }
     }
 
@@ -661,7 +669,12 @@ fn who(m: &Match, player: u8, names: &BTreeMap<u8, String>) -> Who {
 }
 
 pub(super) fn color(m: &Match, player: u8) -> [u8; 3] {
-    let n = usize::from(m.color(player));
+    rgb(m, m.color(player))
+}
+
+/// The colour with this number.
+fn rgb(m: &Match, n: u8) -> [u8; 3] {
+    let n = usize::from(n);
     let own = OWN_COLORS.get(n).copied().flatten().filter(|_| m.mixed().is_none());
     own.map_or_else(|| player_color(n), wusel_formats_s3::contents::ui::player_color)
 }
@@ -693,7 +706,7 @@ pub fn titles(folder: &std::path::Path) -> std::collections::HashMap<String, Str
 /// the match lets people make alliances.
 fn options(treaties: bool) -> s3::Options {
     let free = on("free_zoom");
-    let style = |key: &str| if value(key) == 1 { Style::SettlersFour } else { Style::SettlersThree };
+    let style = |name| if look(name, GameId::S3) == 1 { Style::SettlersFour } else { Style::SettlersThree };
     let ui = if on("window_comfort") { wusel_ui_s3::Options::plus() } else { wusel_ui_s3::Options::vanilla() };
     s3::Options {
         ui: wusel_ui_s3::Options {
@@ -729,6 +742,7 @@ fn options(treaties: bool) -> s3::Options {
         zoom: if free { (0.125, 4.0) } else { (1.0, 1.0) },
         free_zoom: free,
         sharpen: crate::options::sharpen(false),
+        smooth: on("soft_pictures"),
         drag: if on("drag_land") { Drag::Land } else { Drag::View },
         hide_dragging: crate::options::dragging() == crate::options::Dragging::Hidden,
         // (the original does, too, and has a switch for it in its own window)

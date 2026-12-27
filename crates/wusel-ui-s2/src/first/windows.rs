@@ -1536,7 +1536,7 @@ fn options(s: &mut Sheet) -> usize {
         // (a hammer: things are changed by hand there, and the question mark is the help's)
         if let Some(hammer) = good(Good::Hammer) {
             s.button(10, 82, hammer, Act::All(vec![Act::Close, game(Action::TryThings)]));
-            s.tip(s.cx.own(Word::Simulation));
+            s.tip(&s.cx.simulation());
         }
     }
     let keys = !s.cx.texts().keys.is_empty();

@@ -22,6 +22,8 @@ Licence: GPL-3.0-or-later or CC-BY-SA-4.0, as you like.
 | `large.py` | The houses of `roman2.py` large, with Blender |
 | `four.py` | What the buildings for the tribes of The Settlers IV share, made with `kit.py`: materials of each tribe, walls, roofs, goods, glass, crystals |
 | `iv.py` | Renders them; one file for each kind: `stores4.py` storehouse, `gems4.py` gems mine, `labs4.py` laboratory (all for the Romans, Vikings, Mayans and Trojans), `powder4.py` ammunition maker of the Vikings, `vines4.py` vine grower of the Romans; what only The Settlers II knows, for all four: `heads4.py` headquarters, `guards4.py` guard hut, `cata4.py` emplacement of a catapult (its machine is a figure, `../people/engines.py`) |
+| `tents4.py`, `tents3.py` | The tent of those who have only just landed, in place of the headquarters: for all four tribes of The Settlers IV and all four peoples of The Settlers III. Striped or patterned cloth over poles, its entrance held up so that it can be seen from above. Around it a yard of trodden ground with a low fence in the manner of each people: stakes for Romans and Vikings, bundled canes for the Mayans, woven hurdles for the Trojans, a wall of mud bricks for the Egyptians, bamboo for the Asians, stretched hides for the Amazons |
+| `yards.py` | The outline of such a yard, in numbers only: where its fence runs, the gap before the entrance and the path that leads out of it |
 | `trades4.py`, `skins4.py`, `wine4.py` | The trades that fans added to The Settlers II, for the tribes of The Settlers IV: skinner, tannery and leather works, winery and vineyard (that of the Romans is in `vines4.py`). `trades4.py` has their parts: hides in frames and over poles, vats and basins of tan, leather armour, presses, vines, a small house for each tribe |
 | `small4.py`, `places4.py` | Make their pictures small, with light and contrast for each; where flag, door, piles and work are, and which cells of the map they cover, read off the model |
 | `large4.py` | The same renderings at twice the size, for players who use high resolution graphics: as painted with a brush, with wavering lines, dabs along each stone and board and no gloss. Every material gets the light and colour it has in the small picture (a test of the crate compares both). A picture has about 200 kB; `pack.py OUT large` takes them |
@@ -58,6 +60,7 @@ BLENDER/4.5/python/lib/python3.11/site-packages pillow`):
     blender -b --python iv.py -- OUT roman4-store frame 4 24       # `house 0 0` writes only the numbers
     python3 small4.py OUT roman4-store-house 4
     python3 large4.py OUT roman4-lab-house 8                      # needs `house 8 24` of iv.py
+    python3 small4.py OUT roman4-tent-house 8                     # with a large picture: the small one of the same rendering, or thin things differ in light
     blender -b --python mines3.py -- OUT egyptian house 4 40       # and roman, asian, amazon; house and frame
     python3 finish.py OUT/mine3-egyptian-house-x4.png OUT/mine3-egyptian-house-shadow.npy OUT/mine3-egyptian-house 4 .5 1.0
     blender -b --python hunters3.py -- OUT amazon house 4 40      # and egyptian; writes hunter3-amazon-house
@@ -66,6 +69,7 @@ BLENDER/4.5/python/lib/python3.11/site-packages pillow`):
     blender -b --python works3.py -- OUT ammo_roman house 4 40     # and the names in UNIT; house and frame
     blender -b --python last3.py -- OUT gems_roman,lab_roman house 4 40   # one or several of the names in UNIT; house and frame
     blender -b --python heads3.py -- OUT head_roman house 4 24    # and guards3.py, cata3.py: guard_asian, cata_egypt ...; house and frame
+    blender -b --python tents3.py -- OUT tent_roman house 4 24   # house and frame; `finish.py` with the numbers below
     blender -b --python ornaments3.py -- OUT roman house 4 30 1,5  # writes ornament-roman1-house; without numbers all twelve
     blender -b --python fields3.py -- OUT vine 4 30                # and barley; writes field-vine-ripe and so on
     python3 pack.py OUT
@@ -89,6 +93,10 @@ together. What the buildings of `works3.py` and `last3.py` were made with, house
 | lab_egypt | .55 1.05 1.12 1.12 33 |
 | lab_asian | .2 .93 1.1 1.08 |
 | hunter_asian | .25 .93 1.08 1.1 |
+| tent_roman | .55 1.05 1.14 1.06 |
+| tent_egypt | .5 1.0 1.12 1.12 33 |
+| tent_asian | .25 .95 1.1 1.08 |
+| tent_amazon | 1.0 1.0 1.05 .95 |
 | ornaments | .8, for the Egyptians .8 1 1.12 1.12 33 |
 | plants of the fields | .7 |
 

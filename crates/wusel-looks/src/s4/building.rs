@@ -159,6 +159,17 @@ impl Model {
         })
     }
 
+    /// The tent in place of `headquarters`. Whoever goes in finds its entrance where the door of the house is.
+    pub fn tent(files: &Files, tribe: Tribe, headquarters: &Self) -> Option<Self> {
+        let mut tent = Self::drawn(files, tribe, Building::Headquarters, Kind::Tent)?;
+        for n in 0..2 {
+            tent.place.origin[n] += headquarters.door[n] - tent.door[n];
+        }
+        tent.door = headquarters.door;
+        tent.tint = headquarters.tint.or((tribe == Tribe::Dark).then_some(DARK));
+        Some(tent)
+    }
+
     /// A building of our own.
     fn drawn(files: &Files, tribe: Tribe, kind: Building, own: Kind) -> Option<Self> {
         let is_it = |a: &wusel_drawings::Art| a.kind == own && a.manner == manner_s4(tribe);
@@ -196,7 +207,9 @@ impl S4Look {
         at: Moment,
         out: &mut Parts,
     ) -> Option<()> {
-        let m = self.model(self.tribe(what.nation), what.kind)?;
+        let tribe = self.tribe(what.nation);
+        let tent = (what.stage == Stage::Tent).then(|| self.tent(tribe)).flatten();
+        let m = tent.or_else(|| self.model(tribe, what.kind))?;
         match what.stage {
             Stage::Levelling => {
                 // Settlers IV has no sign for this: tools and a first board.
@@ -293,11 +306,6 @@ impl S4Look {
         if let Some(tint) = m.tint {
             tint_from(out, 0, tint);
         }
-        if what.kind == Building::Barracks && what.soldiers > 0 {
-            // The guard hut has no roof to stand on: a guard next to the door.
-            let door = self.barracks_guard(m);
-            self.person(m, SWORDSMAN, 1, 0, door, out);
-        }
         if let Some((machine, stand)) = &m.machine {
             let (direction, throw) = catapult(what.catapult);
             let act = if throw.is_some() { people::Move::Fight } else { people::Move::Walk };
@@ -316,11 +324,6 @@ impl S4Look {
             let beside = Place { origin: [x - 14.0, y + 3.0], ..on_node() };
             put(out, &beside, Picture::new(set::OBJECTS, sign.first), [0.0; 2]);
         }
-    }
-
-    fn barracks_guard(&self, m: &Model) -> [f32; 2] {
-        let (x, y) = (m.door[0] - m.place.origin[0], m.door[1] - m.place.origin[1]);
-        [x / m.place.scale - 26.0, y / m.place.scale + 4.0]
     }
 
     /// Somebody of the building's tribe, `at` in picture pixels.
@@ -414,7 +417,11 @@ impl S4Look {
         }
         let Some(f) = self.object("OBJECT_FLAG01_OBJECT") else { return };
         let soldiers = what.soldiers.min(4) as u32;
-        let flags = if main { soldiers.max(1) } else { soldiers };
+        let flags = match what.stage {
+            Stage::Tent => 0, // they would stand in its cloth
+            _ if main => soldiers.max(1),
+            _ => soldiers,
+        };
         for n in 0..flags {
             let frame = at.frame(f.count, f.count * 90, at.x as u32 * 5 + n * 4);
             let picture = Picture::new(set::OBJECTS, f.first + frame).paint(Paint::PlayerFlag);

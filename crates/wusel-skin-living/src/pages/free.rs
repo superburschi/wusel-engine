@@ -24,9 +24,10 @@ pub fn free(page: &Page, room: &Room) -> Option<Node> {
         (Body::Items(l), "door") => l.items.iter().map(|i| finger + if i.note.is_empty() { 0.0 } else { 10.0 }).sum(),
         (Body::Items(l), "act") => l.items.iter().map(|i| finger + if i.note.is_empty() { 60.0 } else { 196.0 }).sum(),
         (Body::Pick(_), _) => finger + 34.0,
+        (Body::Options(o), _) if !talk => o.len() as f32 * (finger + 10.0),
         (Body::Search { .. }, "say") if talk => finger,
         (Body::Story { .. }, "chat") if talk => 180.0,
-        (Body::Options(_), _) => if talk { finger } else { 2.0 * finger },
+        (Body::Options(_), _) => finger,
         _ => 0.0,
     };
     let mut over = page.parts.iter().map(high).sum::<f32>() - (room.h - 150.0 - finger);
@@ -64,7 +65,13 @@ pub fn free(page: &Page, room: &Room) -> Option<Node> {
                     side.push(n.wide());
                 }
             }
-            (Body::Options(o), _) => side.push(options(key, o)),
+            // (this part of the page is narrow: every line is a button with its name above what is chosen, one
+            // below the other, for there is room enough)
+            (Body::Options(_), _) => {
+                let all: Vec<&Part> = ["level", "open"].iter().filter_map(|s| page.parts.iter().find(|p| p.slot == *s)).chain([p]).collect();
+                side.push(scroll(key, column(wusel_ui::skin::tiles(&all, 0.0)).gap(10.0)));
+            }
+            (Body::Pick(_), "level" | "open") if !talk && page.part("rules").is_some() => {}
             (Body::Pick(k), _) => {
                 // under its name: this part of the page is narrow
                 side.push(column(vec![note(&k.name), wusel_ui::skin::pick(&Pick { name: "".into(), ..k.clone() }).wide()]).gap(0.0));

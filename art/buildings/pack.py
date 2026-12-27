@@ -26,7 +26,7 @@ BUILDINGS += [(name, "Charburner", manner) for name, manner in (("roman4", "S4Ro
 BUILDINGS += [(f"{tribe}4-{name}", kind, f"S4{tribe.title()}s") for name, kind in (("store", "Storehouse"), ("gems", "GemsMine"), ("lab", "Laboratory"))
               for tribe in ("roman", "viking", "mayan", "trojan")]
 BUILDINGS += [("viking4-ammo", "AmmoMaker", "S4Vikings"), ("roman4-vines", "DrinkFarm", "S4Romans")]
-BUILDINGS += [(f"{tribe}4-{name}", kind, f"S4{tribe.title()}s") for name, kind in (("head", "Headquarters"), ("guard", "GuardHut"), ("cata", "Catapult"))
+BUILDINGS += [(f"{tribe}4-{name}", kind, f"S4{tribe.title()}s") for name, kind in (("head", "Headquarters"), ("guard", "GuardHut"), ("cata", "Catapult"), ("tent", "Tent"))
               for tribe in ("roman", "viking", "mayan", "trojan")]
 # The houses of the extra trades of The Settlers II; the Romans' vineyard is the vine grower's (skins4.py, wine4.py).
 TRADES = dict(skinner="Skinner", tannery="Tannery", leather="LeatherWorks", winery="Winery", vineyard="Vineyard")
@@ -67,7 +67,7 @@ BUILDINGS += [("ammo_roman", "AmmoMaker", "S3Romans"), ("ammo_egypt", "AmmoMaker
               ("sulfur_roman", "SulfurMine", "S3Romans"), ("sulfur_egypt", "SulfurMine", "S3Egyptians")]
 BUILDINGS += [("gems_roman", "GemsMine", "S3Romans"), ("gems_asian", "GemsMine", "S3Asians"), ("lab_roman", "Laboratory", "S3Romans"),
               ("lab_egypt", "Laboratory", "S3Egyptians"), ("lab_asian", "Laboratory", "S3Asians"), ("hunter_asian", "Hunter", "S3Asians")]
-BUILDINGS += [(f"{name}_{who}", kind, manner) for name, kind in (("head", "Headquarters"), ("guard", "GuardHut"), ("cata", "Catapult"))
+BUILDINGS += [(f"{name}_{who}", kind, manner) for name, kind in (("head", "Headquarters"), ("guard", "GuardHut"), ("cata", "Catapult"), ("tent", "Tent"))
               for who, manner in zip(("roman", "egypt", "asian", "amazon"), PEOPLES.values())]
 BUILDINGS += [(f"{name}_{who}", kind, manner) for name, kind in TRADES.items()       # trades3.py; the Romans have vine_roman
               for who, manner in zip(("roman", "egypt", "asian", "amazon"), PEOPLES.values()) if (who, name) != ("roman", "vineyard")]
@@ -78,7 +78,7 @@ KINDS += ["GardeningCentre", "Tailor", "SecondCrop", "Smokery", "LianaCutter", "
 KINDS += ["FishBreeder", "SpiderFarm", "GoldSpinner"]
 KINDS += ["ClayPit", "Beekeeper", "CoalBurner", "SewingRoom", "BerryFarm", "Collector", "Diker", "SecondBakery", "RecyclingCentre", "HighTower", "Sentry"]
 KINDS += ["Cook", "GoldSmelter", "StoneWorkshop"]
-KINDS += ["Skinner", "Tannery", "LeatherWorks"]
+KINDS += ["Skinner", "Tannery", "LeatherWorks", "Tent"]
 CROPS = ["vine", "barley"]
 STAGES = ["grow0", "grow1", "grow2", "grow3", "ripe", "harvested"]
 # What lies on the land, with the number of stages, in the order of `land::Thing` (land2.py).

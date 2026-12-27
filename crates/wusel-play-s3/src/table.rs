@@ -373,10 +373,27 @@ impl Table {
         self.rehearse();
     }
 
+    /// The colours in which everybody is drawn on the land and on the small maps, in the order of the
+    /// players, for each pair of eyes (counted from 0; `None`: somebody who only looks on). Lists and
+    /// windows keep those of [`crate::shared::Who`].
+    pub fn wear(&mut self, colors: impl Fn(Option<u8>) -> Vec<[u8; 3]>) {
+        self.shared.wear(colors);
+    }
+
+    /// Of how many players the land is seen.
+    pub fn viewers(&self) -> usize {
+        self.shared.viewers.len()
+    }
+
     /// Things that look like another game's may be shown with finer pictures than that has;
     /// `None`: no more. Each view makes its own store for them when there is something to show.
     pub fn set_finer(&mut self, maker: Option<Maker>) {
         self.shared.set_finer(maker);
+    }
+
+    /// For machines that draw without a card: the ground stays from one picture to the next.
+    pub fn set_still(&mut self, still: bool) {
+        self.shared.set_still(still);
     }
 
     /// Finer pictures of what was seen last are on their way.
@@ -992,7 +1009,8 @@ impl Table {
         asked.house = house.map(|b| b.kind.name().to_owned());
         let goal = game.goal();
         asked.goal = (!goal.is_empty()).then(|| (String::new(), goal.join("\n"))).into_iter().collect();
-        asked.log = self.shared.letters(player).log().map(|(time, words)| (Some(time), told::text(&place.ui, &words))).collect();
+        asked.own_goal = !asked.goal.is_empty();
+        asked.point(place.pointer);
         asked
     }
 
@@ -1432,6 +1450,7 @@ impl Table {
         let own = (std::mem::take(&mut scene.marks.site_posts), std::mem::take(&mut scene.marks.site_signs));
         scene.marks = Marks { site_posts: own.0, site_signs: own.1, ..marks };
         if !self.shared.blind {
+            viewer.view.soft = self.shared.options.smooth;
             viewer.view.prepare(&self.device, &self.queue, scene, camera, size);
         }
         viewer.shows = Some(i);

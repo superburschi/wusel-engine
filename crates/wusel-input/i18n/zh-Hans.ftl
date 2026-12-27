@@ -6,7 +6,7 @@
 # Everywhere
 action-global-fullscreen = 全屏
 action-global-screenshot = 截图
-action-global-report = 报告问题或建议
+action-global-report = 报告错误
 
 # Pages and lists
 action-menu-up = 上
@@ -60,6 +60,7 @@ action-match-zoom-in = 放大
 action-match-zoom-out = 缩小
 action-match-zoom-reset = 标准缩放
 action-match-switch-look = 切换到其他画面并返回
+action-match-relation-colours = 敌友颜色
 action-match-chains = 生产链
 action-match-standing = 对局统计
 
@@ -159,6 +160,7 @@ action-replay-back = 后退
 action-replay-forward = 前进
 action-replay-view = 查看其他玩家
 action-replay-bar = 按钮和观众
+action-replay-film = 开始或结束拍摄
 
 # Playing on from a replay
 action-takeover-start = 从此继续

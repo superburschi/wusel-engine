@@ -56,7 +56,7 @@ pub use preset::{BUILTIN, DEFAULT, Difference, Preset, ORIGINALS, RECOMMENDED, V
 pub use mark::{Mark, clean_group, in_order, short_list};
 pub use store::Store;
 use table::ROWS;
-pub use table::{BECAME, BESIDE, EXPERIMENTAL, GENERAL, GROUPS, Group, MATCH, OPTIONS, TOGETHER, TOPICS};
+pub use table::{APART, BECAME, BESIDE, EXPERIMENTAL, GENERAL, GROUPS, Group, MATCH, OPTIONS, TOGETHER, TOPICS, of_game, shared};
 pub use text::Report;
 pub use wusel_stats::{Changes, Stat, Unit};
 
@@ -172,13 +172,14 @@ pub enum Kind {
     Amount(Amount),
     /// 0 to 10, shown as tens of percent. For settings of the machine only.
     Volume,
-    /// A list that only the client knows. For settings of the machine only.
-    Language,
+    /// A list that only the client knows, such as languages. For settings of the machine only.
+    Listed,
 }
 
 pub struct Opt {
     /// Its name in files, texts and reports, for ever. `opt-<key>` and
-    /// `opt-<key>-desc` are the text keys of its name and description.
+    /// `opt-<key>-desc` are the text keys of its name and description, those of
+    /// [`table::APART`] by the key they share.
     pub key: &'static str,
     /// Former keys.
     pub old: &'static [&'static str],
@@ -198,7 +199,7 @@ pub struct Opt {
 
 impl Opt {
     pub fn name_key(&self) -> String {
-        format!("opt-{}", self.key.replace('_', "-"))
+        format!("opt-{}", shared(self.key).replace('_', "-"))
     }
 
     pub fn desc_key(&self) -> String {
@@ -222,7 +223,7 @@ impl Opt {
             Kind::Switch => v.clamp(0, 1),
             Kind::Choice(words) => v.clamp(0, words.len() as i32 - 1),
             Kind::Volume => v.clamp(0, 10),
-            Kind::Language => v.max(0),
+            Kind::Listed => v.max(0),
             Kind::Amount(a) if v == 0 || v.clamp(a.min, a.max) == a.original => 0,
             Kind::Amount(a) => v.clamp(a.min, a.max),
         }
@@ -261,7 +262,7 @@ impl Opt {
                 row[(at + dir.signum()).rem_euclid(row.len() as i32) as usize]
             }
             Kind::Volume => turn(11),
-            Kind::Language => (v + dir.signum()).max(0),
+            Kind::Listed => (v + dir.signum()).max(0),
             Kind::Amount(a) => {
                 let now = if self.clean(v) == 0 { a.original } else { self.clean(v) };
                 let next = if dir < 0 { (now - 1).div_euclid(a.step) * a.step } else { (now.div_euclid(a.step) + 1) * a.step };

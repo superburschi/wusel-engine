@@ -14,9 +14,10 @@ use wusel_ui::{
     draw::Pic,
     node::*,
     page::*,
+    points::{Letters, Points, for_a_hand},
     screen::Room,
     skin,
-    theme::{Plate, Role},
+    theme::{Plate, Role, Theme},
 };
 
 /// The building site with the name, and before there was one.
@@ -168,12 +169,13 @@ fn games_row(games: &[Item], w: f32, high: f32) -> Node {
         _ => Says::All,
     };
     // (the last one has a longer name than a number)
-    let last = each.max(wide(SHORT[4], 30.0) * 1.05 + GAME + 10.0);
+    let long = games.iter().any(|i| i.id == id(GAMES[4]));
+    let last = if long { each.max(wide(SHORT[4], 30.0) * 1.05 + GAME + 10.0) } else { each };
     let first = (w - last) / (many - 1.0) - BESIDE;
     let (first, last) = if says == Says::Short && first - GAME > wide(SHORT[2], 40.0) * 1.05 { (first, last) } else { (each, each) };
     // (every tile and every gap is a whole number of pixels: the last one takes what they leave)
-    let tile = |i: &Item| if i.id == id(GAMES[4]) { game(i, last, says).wide() } else { game(i, first, says) };
-    let all = games.iter().map(tile).collect();
+    let tile = |(n, i): (usize, &Item)| if n + 1 == games.len() { game(i, last, says).wide() } else { game(i, first, says) };
+    let all = games.iter().enumerate().map(tile).collect();
     row(all).gap(BESIDE).align(Align::Stretch, Align::Start).wide().height(Len::Units(high)).group()
 }
 
@@ -318,13 +320,18 @@ fn choices(page: &Page, room: &Room, w: f32, mut need: f32) -> (Vec<Node>, f32) 
     (kids, need)
 }
 
-pub fn arrange(page: &Page, room: &Room) -> Node {
+pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Node {
     let w = room.w - 2.0 * SIDE - 2.0 * PAD.0;
     let (title, text) = match page.part("story") {
         Some(Body::Story { title, text, .. }) => (title.clone(), text.clone()),
         _ => (page.title.clone(), "".into()),
     };
     let act = items(page, "act");
+    if page.id == id("update")
+        && let Some((i, part)) = act.iter().find_map(|i| Some((i, i.progress?)))
+    {
+        return newest(page, room, theme, (i, part), (&title, &text));
+    }
     if let Some((i, part)) = act.iter().find_map(|i| Some((i, i.progress?))) {
         let (bar, away) = (w.min(1100.0), i.sign == Some(Sign::Cross));
         let mut kids = vec![head(&title).centered().wide(), planks(part, bar, away).id(i.id)];
@@ -340,13 +347,11 @@ pub fn arrange(page: &Page, room: &Room) -> Node {
         }
         // (the way past it, where there is one)
         if let Some(i) = act.iter().find(|i| i.progress.is_none()) {
-            let h = room.finger.max(72.0);
-            let all = i.sign.map(|s| sign(s, 28.0)).into_iter().chain([label(&i.name)]).collect();
-            kids.push(held(i, press(i.id, row(all).gap(10.0)).plate(Plate::Button).height(Len::Units(h))));
-            high += h + GAP;
+            kids.push(past(i, room));
+            high += room.finger.max(72.0) + GAP;
         }
         // (after the setup's there is another page, on which the last letter goes up)
-        let built = if away { 0.95 - 0.95 * part } else if page.id == id("update") { part } else { part * 0.95 };
+        let built = if away { 0.95 - 0.95 * part } else { part * 0.95 };
         return on_paper(room, column(kids).gap(GAP).align(Align::Center, Align::Center), high, built, true);
     }
 
@@ -383,6 +388,40 @@ pub fn arrange(page: &Page, room: &Room) -> Node {
     };
     let all = column(kids).gap(GAP).align(Align::Stretch, Align::Between);
     on_paper(room, all, high.min(most), 1.0, ways.is_empty())
+}
+
+/// The way past what is being done.
+fn past(i: &Item, room: &Room) -> Node {
+    let all = i.sign.map(|s| sign(s, 28.0)).into_iter().chain([label(&i.name)]).collect();
+    held(i, press(i.id, row(all).gap(10.0)).plate(Plate::Button).height(Len::Units(room.finger.max(72.0))))
+}
+
+/// While a newer version is loaded: what it brings, as much of it as there is room for. Where the
+/// building site would leave less than a few points of it there is none.
+fn newest(page: &Page, room: &Room, theme: &Theme, (bar, part): (&Item, f32), (title, text): (&str, &str)) -> Node {
+    /// About three points.
+    const FEW: f32 = 250.0;
+    let w = room.w - 2.0 * SIDE - 2.0 * PAD.0;
+    let low = room.h < 760.0;
+    let line = format!("{} · {}", bar.name, bar.note);
+    let planks_h = if low { 24.0 } else { 154.0 };
+    let (line_size, line_high) = if room.touch { (32.0, 40.0) } else { (30.0, 37.5) };
+    let line_h = f32::from(lines_of(&line, line_size, w)) * line_high;
+    let taken = f32::from(lines_of(title, 40.0, w).min(2)) * 46.0 + line_h + planks_h + room.finger.max(72.0) + 4.0 * GAP;
+    let whole_name = room.screen.w / SHAPE * LETTERS;
+    let with_scene = room.h - 2.0 * PAD.1 - 12.0 - whole_name.max(110.0) - taken;
+    let free = if with_scene >= FEW { with_scene } else { most(room) - taken };
+    let points = Points::of(text, (w, free), &Letters::new(theme).in_the_hand(room.touch));
+    let mut kids = vec![head(title).lines(2).centered().wide()];
+    if !points.is_empty() {
+        kids.push(points.node().width(Len::Units(points.wide)));
+    }
+    kids.push(for_a_hand(label(&line).lines(2).centered().wide(), room.touch));
+    let planks_w = w.min(1100.0);
+    // (on a phone the words need the room of the carrier)
+    kids.push(if low { progress(part).width(Len::Units(planks_w)).height(Len::Units(planks_h)).id(bar.id) } else { planks(part, planks_w, false).id(bar.id) });
+    kids.extend(items(page, "act").iter().filter(|i| i.progress.is_none()).map(|i| for_a_hand(past(i, room), room.touch)));
+    on_paper(room, column(kids).gap(GAP).align(Align::Center, Align::Center), taken + points.high, part, true)
 }
 
 fn text_line(s: &str) -> Node {

@@ -11,6 +11,7 @@ use crate::s3_for_s4::{drink, figures, manner, own_door};
 use crate::s4::building::catapult;
 use crate::s4::figure::Figure;
 use crate::s4::place::Place;
+use wusel_drawings::Kind;
 use wusel_drawings::people::{Job as Trade, Move};
 use wusel_formats_s2::content::Building;
 use wusel_formats_s3::contents::{Action, Building as Three, Direction as To, Good, People, Settler};
@@ -79,7 +80,22 @@ fn stand(
 
 impl Model {
     pub fn new(original: &Original, people: People, kind: Building) -> Option<Self> {
-        let house = house(kind, people)?;
+        Self::of_house(original, people, kind, house(kind, people)?)
+    }
+
+    /// The tent in place of `headquarters`. Whoever goes in finds its entrance where the door of the house is.
+    pub fn tent(original: &Original, people: People, headquarters: &Self) -> Option<Self> {
+        wusel_drawings::art(Kind::Tent, manner(people))?;
+        let house = three::BuildingInfo { own: Some(Kind::Tent), ..headquarters.house };
+        let mut tent = Self::of_house(original, people, Building::Headquarters, house)?;
+        for n in 0..2 {
+            tent.place.origin[n] += headquarters.door[n] - tent.door[n];
+        }
+        tent.door = headquarters.door;
+        Some(tent)
+    }
+
+    fn of_house(original: &Original, people: People, kind: Building, house: three::BuildingInfo) -> Option<Self> {
         let mut parts = three::Parts::default();
         if !original.building(&house, three::Moment::default(), &mut parts) {
             return None;
@@ -146,7 +162,8 @@ impl S3Look {
         out: &mut Parts,
     ) -> Option<()> {
         let people = self.people(what.nation);
-        let m = self.model(people, what.kind)?;
+        let tent = (what.stage == Stage::Tent).then(|| self.tent(people)).flatten();
+        let m = tent.or_else(|| self.model(people, what.kind))?;
         let original = &self.source.original;
         let mark = |what, place: &Place, out: &mut Parts| self.ask(place, out, |l, o| l.mark(what, o));
         match what.stage {
@@ -294,7 +311,7 @@ impl S3Look {
         }
     }
 
-    /// Soldiers behind the windows, on the roof and before the barracks.
+    /// Soldiers behind the windows and on the roof.
     fn garrison(&self, m: &Model, what: &BuildingInfo, scene: &mut three::Parts) {
         let original = &self.source.original;
         let people = m.house.people;
@@ -305,12 +322,6 @@ impl S3Look {
             } else {
                 stand(scene, place.at, 0.0, |o| original.guard(Settler::SwordsmanL1, people, place.right, o));
             }
-        }
-        if what.kind == Building::Barracks && what.soldiers > 0 {
-            let [x, y] = [m.door[0] - m.place.origin[0], m.door[1] - m.place.origin[1]]
-                .map(|v| v / m.place.scale);
-            let guard = standing(Settler::SwordsmanL1, people, To::SouthEast);
-            stand(scene, [x - 18.0, y + 2.0], 10.0, |o| original.settler(&guard, o));
         }
     }
 
@@ -338,7 +349,11 @@ impl S3Look {
             flag(three::FlagKind::Door, [x + [13.0, -15.0][n], y + [-3.0, 3.0][n]], SCALE, n as u64 * 3);
         }
         let soldiers = what.soldiers.min(4) as u32;
-        let flags = if main { soldiers.max(1) } else { soldiers };
+        let flags = match what.stage {
+            Stage::Tent => 0, // they would stand in its cloth
+            _ if main => soldiers.max(1),
+            _ => soldiers,
+        };
         let [x, y] = m.place.at(m.roof[0], m.roof[1]);
         for n in 0..flags {
             let aside = n as f32 - (flags - 1) as f32 / 2.0;

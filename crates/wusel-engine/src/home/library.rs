@@ -3,7 +3,7 @@
 //! Maps, campaigns and free game data to download. `wusel-library` knows what
 //! there is and where it comes from; this shows it on the page.
 
-use super::{Home, gather, maps_to_read};
+use super::{Home, gather, maps_to_read, waiting};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -151,6 +151,7 @@ pub(super) fn why(e: &Error) -> String {
         Error::Gone | Error::Refused(_) | Error::Address(_) | Error::OnlyOnPage => tr!("lib-gone"),
         Error::Changed => tr!("lib-changed"),
         Error::TooLarge | Error::DiskFull => tr!("lib-disk-full"),
+        Error::NoRoom { needs, free } => tr!("lib-no-room", needs = waiting::needed(*needs).as_str(), free = waiting::gigabytes(*free).as_str()),
         Error::ForeignArchive(Foreign::Program) => tr!("lib-program"),
         Error::ForeignArchive(Foreign::Setup) => tr!("lib-setup"),
         Error::ForeignArchive(_) => tr!("lib-unpack"),

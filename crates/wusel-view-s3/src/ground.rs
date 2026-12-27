@@ -68,6 +68,8 @@ pub struct GroundRenderer {
     chunks: Vec<Option<wgpu::Buffer>>,
     visible: Vec<usize>,
     smooth: bool,
+    /// Smooth near as well.
+    pub soft: bool,
 }
 
 impl GroundRenderer {
@@ -208,6 +210,7 @@ impl GroundRenderer {
             chunks: Vec::new(),
             visible: Vec::new(),
             smooth: false,
+            soft: false,
         })
     }
 
@@ -266,7 +269,7 @@ impl GroundRenderer {
             }
             self.visible.push(index);
         }
-        self.smooth = zoom < 1.0;
+        self.smooth = zoom < 1.0 || self.soft && zoom > 1.0;
         let globals = Globals {
             view,
             size: [width as i32, height as i32],

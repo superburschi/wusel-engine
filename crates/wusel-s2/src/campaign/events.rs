@@ -15,6 +15,7 @@ use super::{
     Campaign, Event, Goal, HUMAN, Mission, Outcome, Page, PageKind, Picture, Place, TextFile, TextId, Trigger,
 };
 use crate::{Players, State};
+use crate::data::BuildingType;
 use crate::geometry::Pt;
 use crate::ground::ResourceKind;
 use crate::nature::Picture as MapPicture;
@@ -264,6 +265,21 @@ impl State {
                 }
             })
             .collect()
+    }
+
+    /// The buildings that he has been asked for and that have not stood yet.
+    pub fn mission_lacks(&self) -> Vec<BuildingType> {
+        let mut all = Vec::new();
+        for goal in self.mission_goals().into_iter().filter(|goal| !goal.done && !goal.main) {
+            for (when, met) in goal.parts {
+                if let (Trigger::Built(typ), false) = (when, met)
+                    && !all.contains(&typ)
+                {
+                    all.push(typ);
+                }
+            }
+        }
+        all
     }
 
     /// Finds contradictions, for [`State::check`].

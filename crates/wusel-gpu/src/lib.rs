@@ -5,12 +5,14 @@
 pub mod ahead;
 pub mod among;
 pub mod camera;
+pub mod crowd;
 pub mod fine;
 pub mod gpu;
 pub mod letters;
 pub mod layout;
 pub mod kept;
 pub mod sharpen;
+pub mod stays;
 pub mod parts;
 pub mod pointer;
 pub mod rows;

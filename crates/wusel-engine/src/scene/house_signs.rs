@@ -55,7 +55,8 @@ fn sign(g: &Game, id: Id, which: Which) -> Option<Sign> {
         // somebody is on the way there, or nothing is wrong
         Idle::NoWorker | Idle::NoPatients => None,
     }));
-    which.of(reason, b.priority)
+    // (a house that is finished keeps the mark without using it)
+    which.of(reason, b.priority && b.site.is_some())
 }
 
 impl Scene {
@@ -100,5 +101,24 @@ impl Scene {
                 crate::guise::into_frame(&mut self.ui_batch, &picture, inner);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::many::tests::with;
+    use super::*;
+    use wusel_game::game::Command;
+    use wusel_game::ids::building;
+
+    /// Nobody can take it back there any more: the house has no button for it.
+    #[test]
+    fn a_finished_house_is_no_longer_the_first_one() {
+        let Some((mut g, ids)) = with(&[(building::STORAGEAREA, false)]) else { return };
+        g.step(&[(1, Command::SitePriority { id: ids[0] })]);
+        assert_eq!(sign(&g, ids[0], Which::All), Some(Sign::First));
+        g.entities.building_mut(ids[0]).unwrap().site = None;
+        assert!(g.entities.building(ids[0]).unwrap().priority);
+        assert_ne!(sign(&g, ids[0], Which::All), Some(Sign::First));
     }
 }

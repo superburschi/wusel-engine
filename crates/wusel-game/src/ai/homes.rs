@@ -13,6 +13,8 @@ use crate::ids::settler::CARRIER;
 
 /// Beds that always stay free.
 const FREE_BEDS: i64 = 15;
+/// So many people come out of a house, more or less.
+const A_HOUSE: usize = 30;
 /// So many empty houses stay for the next time people are short.
 const KEPT: usize = 1;
 /// So often it looks whether the old house is gone.
@@ -22,10 +24,17 @@ impl EcoAi {
     /// What a sturdy one does about its people: as long as it is short of them there are houses
     /// going up, several at a time if nobody at all is left to carry anything.
     pub(super) fn homes(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi, pending: &mut Option<u32>) {
-        if !Self::wants_people(g, player, pa) {
+        let short = Self::people_short(g, player, pa);
+        if if pa.skill().crew > 0 { short == 0 } else { !Self::wants_people(g, player, pa) } {
             return self.clear_home(g, player, pa);
         }
-        let most = if Self::all_busy(g, player, pa) { pa.skill().homes.max(1) as usize } else { 1 };
+        // (a house takes its time: as many at once as those it lacks fill)
+        let homes = pa.skill().homes.max(1) as usize;
+        let most = match pa.skill().crew {
+            0 if Self::all_busy(g, player, pa) => homes,
+            0 => 1,
+            _ => (short / A_HOUSE).clamp(1, homes),
+        };
         if self.homes_underway(pa) >= most || self.renew_home(g, player, pa) {
             return;
         }
@@ -50,9 +59,12 @@ impl EcoAi {
     /// Finished houses out of which everybody has come, and without which there are still enough
     /// beds: the biggest first.
     fn empty_homes(g: &Game, player: u8, pa: &PlayerAi) -> Vec<(Id, u16, Pos)> {
-        let free = i64::from(g.players[usize::from(player) - 1].beds) - i64::from(pa.census.settlers(CARRIER)) - FREE_BEDS;
-        let empty = |x: &&Bld| x.built && HOMES.contains(&x.btype) && g.entities.building(x.id).is_some_and(|h| h.to_release == 0 && h.site.is_none());
-        let mut all: Vec<_> = pa.census.buildings.iter().filter(empty).filter(|x| Self::beds_of(g, player, x.btype) <= free).map(|x| (x.id, x.btype, x.pos)).collect();
+        let homes = || pa.census.buildings.iter().filter(|x| x.built && HOMES.contains(&x.btype));
+        // (those who are still to come out of a new one want a bed, too)
+        let to_come: i64 = homes().filter_map(|x| g.entities.building(x.id)).map(|h| i64::from(h.to_release)).sum();
+        let free = i64::from(g.players[usize::from(player) - 1].beds) - i64::from(pa.census.settlers(CARRIER)) - to_come - FREE_BEDS;
+        let empty = |x: &&Bld| g.entities.building(x.id).is_some_and(|h| h.to_release == 0 && h.site.is_none());
+        let mut all: Vec<_> = homes().filter(empty).filter(|x| Self::beds_of(g, player, x.btype) <= free).map(|x| (x.id, x.btype, x.pos)).collect();
         all.sort_unstable_by_key(|x| (std::cmp::Reverse(x.1), x.0));
         all
     }

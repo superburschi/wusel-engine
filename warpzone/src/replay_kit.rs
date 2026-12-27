@@ -21,7 +21,7 @@ use warpzone_kit::replay::{
 };
 use warpzone_kit::spectate::{SPECTATOR_CHANNEL, SpectatorFeed, SpectatorReceiver};
 use wusel_engine::replay::behind::{Behind, Pack, Tick};
-use wusel_engine::replay::{Entry, Header, KEEP, KEYFRAME_TICKS, Parent, Recording, SHELF, Sim, Source, Store, TICK_RATE, Viewer, Writer, tick_bytes};
+use wusel_engine::replay::{Entry, FileStore, Header, KEEP, KEYFRAME_TICKS, Parent, Recording, SHELF, Sim, Source, Store, TICK_RATE, Viewer, Writer, tick_bytes};
 use wusel_engine::session::Session;
 use wusel_match::{Match, Order, Rulebook};
 use wusel_net::msg;
@@ -132,8 +132,17 @@ fn id_of(path: &Path) -> Option<String> {
     known.entry((path.to_path_buf(), path.metadata().ok()?.len())).or_insert_with(|| ReplayReader::open(path).ok()?.id().ok()).clone()
 }
 
-/// The kit's files and spectator streams.
+/// The kit's files and spectator streams. What the engine has recorded before anybody here played
+/// over Warpzone is in its own folder, and stays there; the list has both.
 pub struct KitStore;
+
+fn earlier() -> FileStore {
+    FileStore { dir: wusel_engine::paths::user_dir().join("replays") }
+}
+
+fn is_kits(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == warpzone_kit::replay::EXTENSION)
+}
 
 /// A recording into a kit file (and the spectators' stream).
 pub struct KitWriter {
@@ -248,7 +257,7 @@ impl Store for KitStore {
     fn list(&self) -> Vec<Entry> {
         let files = files();
         let began = |id: &str| files.iter().find(|p| id_of(p).as_deref() == Some(id)).and_then(|p| parse_name(p)).map_or(0, |n| n.started);
-        files
+        let mut all: Vec<Entry> = files
             .iter()
             .cloned()
             .filter_map(|path| {
@@ -264,14 +273,20 @@ impl Store for KitStore {
                 let parent = h.parent.as_ref().map(|p| (began(&p.replay), wusel_engine::replay::seconds(p.tick, &rules)));
                 (seconds > 0).then_some(Entry { path, map, multiplayer, started, players, seconds, games: Vec::new(), needs, parent, cheated })
             })
-            .collect()
+            .collect();
+        all.extend(earlier().list());
+        all.sort_by_key(|e| std::cmp::Reverse(e.started));
+        all
     }
 
     fn any(&self) -> bool {
-        !files().is_empty()
+        !files().is_empty() || earlier().any()
     }
 
     fn open(&self, path: &Path) -> Result<Recording> {
+        if !is_kits(path) {
+            return earlier().open(path);
+        }
         let Name { started, multiplayer, network_values, texture_set, map } = parse_name(path).context("not a replay of this game")?;
         let mut reader = ReplayReader::open(path).with_context(|| format!("opening {}", path.display()))?;
         let id = reader.id().ok();

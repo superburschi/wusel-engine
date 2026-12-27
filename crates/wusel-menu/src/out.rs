@@ -54,6 +54,9 @@ pub enum Out {
     Start(Box<Setup>),
     /// The same, with the panel for whoever tries things in it (alone).
     Simulate(Box<Setup>),
+    /// The same as a test match: all land is seen, and at the place of whoever sits here there is a
+    /// computer player, too. They can give orders all the same.
+    TestMatch(Box<Setup>),
     /// Let these armies fight so many times by the rules in force, beside the pages: how it stands
     /// goes to `World::duel`.
     Duel { armies: Box<[Army; 2]>, place: Place, runs: u32 },
@@ -89,6 +92,17 @@ pub enum Out {
     /// A new account with this name, or the code of one on another machine.
     NewAccount(String),
     LinkAccount(String),
+    /// Bring `Online::account` up to date: its page opens.
+    LookAccount,
+    /// Savegames and progress are in the account as well from now on, or not any more (`Keeps`).
+    KeepSaves(bool),
+    /// Delete what the account has of them, and switch it off.
+    ForgetSaves,
+    /// All savegames as a ZIP file into the player's downloads.
+    ZipSaves,
+    /// They want to play over the internet, under this name (empty: the one the service knows): open
+    /// it, and say in `World::online` how it is then.
+    GoOnline(String),
     // ---- savegames and replays ----
     Load(String),
     /// Host a saved network game: its players get their places back.
@@ -184,6 +198,8 @@ pub enum Out {
     Original(GameId),
     /// Show the film this game begins with ([`GameFiles::intro`](crate::world::GameFiles::intro)).
     Intro(GameId),
+    /// Show the film of this mission once more, before it or (`won`) after it (`Mission::films`).
+    Film { campaign: String, mission: String, won: bool },
     /// Open the manual that came with this game ([`GameFiles::manual`](crate::world::GameFiles::manual)).
     Manual(GameId),
     /// Wait for a key or button and bind it to this control; put its id into
@@ -222,6 +238,8 @@ pub enum Out {
     /// it is.
     HandOver { files: Vec<PathBuf>, source: Option<String>, copy: bool },
     StopHanding,
+    /// Do not look for the file of this source any more (`Source::waits`).
+    StopWaiting(String),
     /// Look once through the player's downloads: `World::downloads`.
     LookInDownloads,
     /// Show what is there of this source in the game, or nothing of it.
@@ -256,12 +274,15 @@ pub enum Out {
     DeleteStart(String),
     // ---- people ----
     /// Whoever presses a button takes a seat of their own while `true`
-    /// (`Seats::open` and not `single`).
+    /// (`Seats::invite`); afterwards neither `open` nor, with one player, not `single`.
     Joining(bool),
     LeaveSeat(usize),
     // ---- the rest ----
     /// Open it in the browser.
     Web(String),
+    /// Open the file of this source in the browser (`Source::browser`), or its
+    /// page if nobody can say where the file is.
+    Browser(String),
     Copy(String),
     /// Read the clipboard and answer with `Menu::pasted`.
     Paste,
@@ -272,8 +293,10 @@ pub enum Out {
     KeepBeside,
     /// End here and begin again with the page `setup` (`World::keeping`).
     Install,
-    /// The player has seen what is new.
+    /// The player has read what is new.
     NewsSeen,
+    /// It has opened by itself: once is enough for this version, read or not.
+    NewsTold,
     Welcomed,
     Extra,
     StopLoading,
@@ -307,6 +330,11 @@ pub enum Out {
     /// Somebody was asked about the place where everything was before (`Keeping::old`); `true`: it
     /// may go.
     OldPlace(bool),
+    /// Somebody was told that there is only one program now (`World::one`); `true`: the second one,
+    /// which is installed, may go.
+    One(bool),
+    /// The answer to whether there shall be an icon on the desktop (`Keeping::asks_desktop`).
+    DesktopIcon(bool),
 }
 
 /// What the pages `places` and `cleanup` ask for.

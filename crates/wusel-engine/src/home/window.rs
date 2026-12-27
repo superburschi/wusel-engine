@@ -6,7 +6,8 @@
 use super::{Act, Begin, Home, Mission, after, won};
 use crate::menu::MenuAction;
 use crate::session::Session;
-use crate::{Args, Running, computers, goal, launch, online, options, platform, replay, savegame, settings, split, table, upscale};
+use crate::ui::lesson_window::Way;
+use crate::{Args, Running, computers, goal, launch, map_words, online, options, platform, replay, savegame, settings, split, table, upscale};
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -93,7 +94,7 @@ pub fn event(r: &mut Running, args: &Args, el: &ActiveEventLoop, event: WindowEv
             advance(r, args, el);
             // (a match has begun: the next frame is its own)
             let Some(home) = r.home.as_mut() else { return r.window.request_redraw() };
-            home.render(&r.gpu, &frame.texture.create_view(&Default::default()), size);
+            home.render(&r.gpu, &frame.view, size);
             let opened = home.opened.take();
             crate::show(r, frame);
             if let Some(since) = opened {
@@ -136,6 +137,9 @@ pub fn advance(r: &mut Running, args: &Args, el: &ActiveEventLoop) {
     let Some(home) = r.home.as_mut() else { return };
     for a in home.frame(dt, (r.config.width, r.config.height)) {
         act(r, args, el, a);
+    }
+    if let Some(files) = r.home.as_mut().and_then(|h| h.film.take()) {
+        crate::show_films(r, files);
     }
 }
 
@@ -212,6 +216,14 @@ pub(crate) fn act(r: &mut Running, args: &Args, el: &ActiveEventLoop, a: Act) {
 /// Into a match, from the pages or from another one.
 pub(crate) fn begin(r: &mut Running, zoom: f32, b: Begin) -> Result<()> {
     let Begin { mut session, texture_set, title, map, seats, mission, trial } = b;
+    // (missions have a briefing, and what goes on has been begun before)
+    let fresh = map.as_deref().filter(|_| mission.is_none() && !trial && !session.is_replay());
+    let words = match (fresh, &r.home) {
+        (Some(map), Some(h)) => map_words::of(&h.menu.world.maps, map),
+        _ => String::new(),
+    };
+    // (what was behind the pages is there again after the match)
+    r.home.iter_mut().for_each(|h| h.shell.rest(0.0, true));
     replay::set_trial(trial);
     if mission.is_none() && !trial {
         crate::my_start::give(&mut session);
@@ -229,15 +241,30 @@ pub(crate) fn begin(r: &mut Running, zoom: f32, b: Begin) -> Result<()> {
         t.session.has_loaded(loading);
         t.mission = mission.as_ref().map(|m| (m.campaign.clone(), m.id.clone()));
         t.attach();
+        if fresh.is_some() {
+            t.words = words;
+            map_words::news(&title, &t.words).iter().for_each(|line| t.message(line));
+        }
         r.views.clear();
         (r.table, r.scene, r.beside) = (Some(t), None, None);
         r.over = None;
     } else {
-        let split::Screen { mut scene, views, mut beside, bar } =
+        let split::Screen { mut scene, mut views, mut beside, bar } =
             split::Screen::open(&r.gpu, r.format, session, texture_set, map.as_deref(), zoom, &seats, upscale::factor(r.config.height) > 1.0)?.named(&title);
         scene.session.has_loaded(loading);
         if let Some(b) = &mut beside {
             b.attach(&mut scene);
+        }
+        if fresh.is_some() {
+            let news: Vec<String> = views.iter_mut().map(|v| &mut v.scene).chain([&mut scene]).filter_map(|s| {
+                s.set_map_words(&words);
+                let line = map_words::news(&s.flow.info.title, s.map_words())?;
+                s.ui.push_message(line.clone(), None, false);
+                Some(line)
+            }).collect();
+            if let (Some(line), Some(b)) = (news.first(), &mut beside) {
+                b.play.message(line);
+            }
         }
         if platform::get().hidden(r) {
             scene.hold = true;
@@ -649,7 +676,12 @@ pub fn back(r: &mut Running, outcome: Option<Outcome>) -> Result<()> {
         won(m, Some(o.seconds as u32));
     }
     open(r)?;
+    let onward = r.onward.take();
     let (bench, Some(home)) = (r.bench.take(), r.home.as_mut()) else { return Ok(()) };
+    if let (Some(way @ (Way::Next | Way::Again)), Some((m, _))) = (onward, &mission) {
+        home.after_lesson(m.clone(), way == Way::Next);
+        return Ok(());
+    }
     match (bench, outcome) {
         // its map was tried
         (Some(b), _) => home.put_bench(b),

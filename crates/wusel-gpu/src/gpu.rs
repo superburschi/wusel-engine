@@ -17,6 +17,15 @@ impl Gpu {
         compatible_surface: Option<&wgpu::Surface<'_>>,
         instance: wgpu::Instance,
     ) -> Result<Self> {
+        Self::on(compatible_surface, instance, &|_| {})
+    }
+
+    /// `found`: is told which interface it will be, before anything is asked of the driver.
+    pub fn on(
+        compatible_surface: Option<&wgpu::Surface<'_>>,
+        instance: wgpu::Instance,
+        found: &dyn Fn(wgpu::Backend),
+    ) -> Result<Self> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface,
@@ -25,6 +34,7 @@ impl Gpu {
         }))
         .context("no suitable GPU adapter")?;
         let info = adapter.get_info();
+        found(info.backend);
         log::info!("GPU: {info:?}");
         let name = format!("{} ({:?}, {})", info.name, info.backend, info.driver);
         let (device, queue) =
@@ -49,12 +59,18 @@ impl Gpu {
 
     /// Instance for offscreen use, or for a window when given winit's display handle.
     pub fn instance(display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>) -> wgpu::Instance {
+        Self::instance_of(display, None)
+    }
+
+    /// With these interfaces only. `None`: with those that the environment names, or that the
+    /// system has first of all.
+    pub fn instance_of(display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>, backends: Option<wgpu::Backends>) -> wgpu::Instance {
         let mut desc = match display {
             Some(d) => wgpu::InstanceDescriptor::new_with_display_handle_from_env(d),
             None => wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
         };
-        if wgpu::Backends::from_env().is_none() {
-            desc.backends = wgpu::Backends::PRIMARY;
+        if let Some(backends) = backends.or(wgpu::Backends::from_env().is_none().then_some(wgpu::Backends::PRIMARY)) {
+            desc.backends = backends;
         }
         wgpu::Instance::new(desc)
     }

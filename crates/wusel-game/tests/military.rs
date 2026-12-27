@@ -389,10 +389,20 @@ fn barracks_produce_soldiers() {
     }
     // where they become soldiers: at the door, or close to it when somebody stands there
     let (mut coming, mut armed) = (Vec::new(), Vec::new());
+    let standing = |g: &Game| -> Vec<(i32, Id)> {
+        let cells = Spiral::get().up_to(3).iter().map(|e| door.offset(e.dx as i32, e.dy as i32));
+        cells.map(|c| (c.dist(door), g.world.map_obj[g.world.idx(c)])).filter(|x| x.1 != 0).collect()
+    };
+    let mut before_him = standing(&g);
     let t = run_until(&mut g, 3000, |g| {
         let now: Vec<Id> = units_of(g, player).into_iter().filter(|&u| g.unit(u).is_some_and(|x| x.recruit.is_some())).collect();
-        armed.extend(coming.iter().filter(|u| !now.contains(u)).filter_map(|&u| g.entities.get(u)).map(|e| e.pos.dist(door)));
-        coming = now;
+        let there = standing(g);
+        for e in coming.iter().filter(|u| !now.contains(u)).filter_map(|&u| g.entities.get(u)) {
+            let far = e.pos.dist(door);
+            assert!(far == 0 || before_him.iter().chain(&there).any(|x| x.0 < far && x.1 != e.id), "armed {far} cells from a free door");
+            armed.push(far);
+        }
+        (coming, before_him) = (now, there);
         g.mil.players[0].soldiers_produced >= 4
             && units_of(g, player)
                 .iter()
@@ -405,9 +415,8 @@ fn barracks_produce_soldiers() {
         .collect();
     eprintln!("recruited after {t:?}: {types:?}, {armed:?} cells from the door");
     assert!(t.is_some());
-    assert_eq!((armed.len(), armed.first()), (4, Some(&0)));
-    // (how many find somebody on the door depends on how close together they come)
-    assert!(armed.iter().all(|d| *d <= 3), "{armed:?}");
+    assert_eq!(armed.len(), 4);
+    assert!(armed.iter().all(|d| *d <= 3) && armed.contains(&0), "{armed:?}");
     assert_eq!(units_of(&g, player).len(), before + 4);
     assert_eq!(types.iter().filter(|&&s| s == 29).count() >= 2, true);
     assert!(types.contains(&33));

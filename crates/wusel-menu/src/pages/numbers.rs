@@ -215,10 +215,15 @@ impl Menu {
         texts[usize::from(is_based)]
     }
 
+    /// Those of the games that are offered.
+    pub(super) fn offered_numbers(&self) -> Vec<&Numbers> {
+        self.world.numbers.iter().filter(|n| self.world.offers(&n.tag)).collect()
+    }
+
     pub(super) fn numbers_of(&self) -> Option<&Numbers> {
-        let l = &self.at.numbers.list;
-        let of = |tag: &str| self.world.numbers.iter().find(|n| n.tag == tag);
-        of(self.game_of(l)).or_else(|| of(tag(self.world.only?))).or(self.world.numbers.first())
+        let (l, all) = (&self.at.numbers.list, self.offered_numbers());
+        let of = |tag: &str| all.iter().find(|n| n.tag == tag);
+        of(self.game_of(l)).or_else(|| of(tag(self.world.only?))).or(all.first()).copied()
     }
 
     pub(super) fn changes(&self, game: &str) -> Changes {
@@ -713,9 +718,10 @@ impl Menu {
                 p = p.with("story", self.empty(title, text));
             }
         }
-        if self.world.numbers.len() > 1 {
-            let names = self.world.numbers.iter().map(|n| badge(&n.tag).to_string()).collect();
-            let at = self.world.numbers.iter().position(|x| x.tag == n.tag).unwrap_or(0);
+        let all = self.offered_numbers();
+        if all.len() > 1 {
+            let names = all.iter().map(|n| badge(&n.tag).to_string()).collect();
+            let at = all.iter().position(|x| x.tag == n.tag).unwrap_or(0);
             p = p.with("game", Body::Pick(Pick { tabs: true, ..self.pick("game", "", names, at) }));
         }
         // (what somebody changed on top of it has a name of its own)
@@ -837,8 +843,8 @@ impl Menu {
     pub(crate) fn on_numbers(&mut self, ui: &mut Ui, e: &Event, name: &str) {
         match (&e.what, name) {
             (What::Choose(n), "game") => {
-                if let Some(x) = self.world.numbers.get(*n) {
-                    self.at.numbers = Shown { list: List { game: x.tag.clone(), ..List::default() }, ..Shown::default() };
+                if let Some(game) = self.offered_numbers().get(*n).map(|x| x.tag.clone()) {
+                    self.at.numbers = Shown { list: List { game, ..List::default() }, ..Shown::default() };
                 }
             }
             (What::Choose(n), "tribe") => self.at.numbers.tribe = *n,

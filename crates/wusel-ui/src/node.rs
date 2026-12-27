@@ -173,6 +173,8 @@ pub enum Sign {
     Laurel,
     /// Still being tried out: a flask.
     Trial,
+    /// Something to watch: a strip of film.
+    Film,
     /// How numbers went: two curves over their axes.
     Curves,
     /// Somebody is ready, or not yet: a green field with a tick, a red one with a cross.
@@ -196,11 +198,12 @@ impl Sign {
 }
 
 /// With their names in a skin (`sign.check`).
-pub const SIGNS: [(Sign, &str); 64] = [
+pub const SIGNS: [(Sign, &str); 65] = [
     (Sign::Ready, "ready"),
     (Sign::Unready, "unready"),
     (Sign::Curves, "curves"),
     (Sign::Trial, "trial"),
+    (Sign::Film, "film"),
     (Sign::Laurel, "laurel"),
     (Sign::Ask, "ask"),
     (Sign::Heart, "heart"),
@@ -284,6 +287,8 @@ pub enum Fit {
     /// Cut off what is too much.
     Cover,
     Whole,
+    /// The same without the empty corners around the land of a slanted map.
+    Land,
 }
 
 /// A window on thousands of rows. Rows and cards are made when they come
@@ -708,6 +713,11 @@ pub struct Node {
     pub hint_over: bool,
     /// Of a text with a number of lines: never narrower than these lines need.
     pub roomy: bool,
+    /// Of a text with a number of lines: always as high as all of them.
+    pub steady: bool,
+    /// The names over the columns of the list below: as far in as the rows of that list, beside whose bar
+    /// (and first letters, if this is true) nothing stands.
+    pub heads: Option<bool>,
     /// Of a picture: only this rectangle, 0 to 1.
     pub part: Option<Rect>,
     /// Of a picture: others of the same size for the states of the button it
@@ -752,6 +762,33 @@ impl Node {
             (*open, self.opens) = (*open && *tabs, true);
         }
         self.kids.iter_mut().for_each(|k| k.open_with(names));
+    }
+
+    /// What can be pressed with one of these names has this sign: a line at its end over the other signs,
+    /// anything else in the middle of its upper edge, for signs of many kinds stand in the corners.
+    /// Where a look has put it somewhere itself ([`besides`]) it stays.
+    pub(crate) fn mark(&mut self, all: &Rc<[(Id, Sign)]>) {
+        if let Kind::Rows(r) = &mut self.kind {
+            // (they are made when they are seen)
+            let (row, all) = (r.row.clone(), all.clone());
+            r.row = Rc::new(move |n| {
+                let mut row = row(n);
+                row.mark(&all);
+                row
+            });
+        }
+        match all.iter().find(|(id, _)| self.press && *id == self.id) {
+            Some((id, s)) if !self.has_mark(*id) => {
+                let (x, y) = if matches!(self.kind, Kind::Row { .. }) { (1.0, -6.0) } else { (0.5, 4.0) };
+                self.kids.push(besides(*id, *s).lies((x, 0.0), (x, 0.0), (0.0, y)));
+            }
+            Some(_) => {}
+            None => self.kids.iter_mut().for_each(|k| k.mark(all)),
+        }
+    }
+
+    fn has_mark(&self, of: Id) -> bool {
+        self.kids.iter().any(|k| k.means == of || k.has_mark(of))
     }
 
     pub fn new(kind: Kind) -> Node {
@@ -802,6 +839,8 @@ impl Node {
             bleed: false,
             hint_over: false,
             roomy: false,
+            steady: false,
+            heads: None,
             part: None,
             stages: [Id::NONE; 3],
             marks: MARKS.with(Rc::clone),
@@ -1082,6 +1121,19 @@ impl Node {
         self
     }
 
+    pub fn steady(mut self) -> Node {
+        self.steady = true;
+        self
+    }
+
+    /// Of a picture.
+    pub fn fitted(mut self, how: Fit) -> Node {
+        if let Kind::Picture { fit, .. } = &mut self.kind {
+            *fit = how;
+        }
+        self
+    }
+
     pub fn trail(mut self) -> Node {
         self.trail = true;
         self
@@ -1202,9 +1254,36 @@ pub fn text(s: &str) -> Node {
     Node::new(Kind::Text(Text { lines: 0, ..words(s, Role::Body) }))
 }
 
-/// Text of any length with `*emphasis*`. Never with what somebody typed.
+/// Text of any length with `*emphasis*`. Never with what somebody typed. A line of nothing but
+/// emphasis right above a list ("• …") is the heading of that list.
 pub fn rich(s: &str) -> Node {
-    Node::new(Kind::Text(Text { lines: 0, rich: true, ..words(s, Role::Body) }))
+    let all = |s: &str| Node::new(Kind::Text(Text { lines: 0, rich: true, ..words(s, Role::Body) }));
+    let lines: Vec<&str> = s.lines().collect();
+    let heads: Vec<(usize, &str)> = lines.windows(2).enumerate().filter_map(|(n, l)| Some((n, heading(l[0])?)).filter(|_| l[1].starts_with("• "))).collect();
+    if heads.is_empty() {
+        return all(s);
+    }
+    let mut kids = Vec::new();
+    let mut from = 0;
+    let ends = heads.iter().map(|h| Some(*h)).chain([None]);
+    for head in ends {
+        let part = lines[from..head.map_or(lines.len(), |h| h.0)].join("\n");
+        if !part.trim().is_empty() {
+            kids.push(all(part.trim_matches('\n')));
+        }
+        if let Some((n, name)) = head {
+            kids.push(Node::new(Kind::Text(Text { lines: 2, rich: true, times: 0.8, ..words(name, Role::Head) })).pad(0.0, 4.0));
+            from = n + 1;
+        }
+    }
+    column(kids).gap(4.0)
+}
+
+/// What stands between the stars of a line that has nothing else.
+fn heading(line: &str) -> Option<&str> {
+    let name = line.strip_prefix('*')?.strip_suffix('*').filter(|n| !n.is_empty() && !n.ends_with('\\'))?;
+    // (a star that is meant as one has a backslash before it)
+    (!name.replace("\\*", "").contains('*')).then_some(name)
 }
 
 pub fn note(s: &str) -> Node {
@@ -1261,6 +1340,14 @@ pub fn seat(n: usize) -> Node {
         *color = None;
     }
     d
+}
+
+/// The small sign for what an item has besides ([`Item::mark`](crate::page::Item::mark)): it can be
+/// told from what is below it whatever that is.
+pub fn besides(of: Id, s: Sign) -> Node {
+    let dot = Node::new(Kind::Disc { color: Some([24, 22, 26, 235]), text: "".into() }).fill();
+    let sign = sign(s, 16.0).tone(Tone::Is([255, 250, 238, 255])).anchor(0.5, 0.5);
+    stack(vec![dot, sign]).width(Len::Units(28.0)).height(Len::Units(28.0)).means(of)
 }
 
 pub fn sign(s: Sign, size: f32) -> Node {

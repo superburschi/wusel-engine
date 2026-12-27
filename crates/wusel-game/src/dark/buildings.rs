@@ -36,6 +36,7 @@ impl Game {
             self.register_dark_building(id);
         }
         match btype {
+            _ if self.rests(id) => self.sched.register(id, UPDATE),
             bt::DARK_TEMPLE | bt::FORTRESS => self.update_temple(id),
             bt::MUSHROOM_FARM => self.update_farm(id),
             _ => self.update_hall(id),
@@ -178,20 +179,20 @@ impl Game {
         }
     }
 
-    /// The temple's strike: with m mushroom farms, enemy fighters on green
-    /// land of the temple's sector within radius `24 − 2·(4 − m)` are struck
-    /// with chance `25·m %`, at most `16·m²` units (m ≥ 4: radius 24,
-    /// always, unlimited). Beyond radius 16 at most `clamp(4 + 4m, 8, 15)`
-    /// units and the chance falls linearly with the distance (the original is
-    /// only known to hit 8..15, falling). A struck unit takes 255 damage 6..21 ticks
-    /// later, and its player sees the temple for a moment.
+    /// The temple's strike: with m mushroom farms, enemy fighters on dark land in the temple's sector
+    /// within radius `24 − 2·(4 − m)` around the cell below it are struck with chance `25·m %`,
+    /// until `16·m²` of them have been looked at (m ≥ 4: radius 24, always, all). Of those beyond
+    /// ring 16 it looks at 8..15 at most, and at nobody after them. A struck unit takes the damage
+    /// 6..21 ticks later, and its player sees the temple for a moment. Whoever stands on green land
+    /// is safe: gardeners make the way.
     fn temple_strike(&mut self, id: Id, owner: u8, at: Pos, m: i32) {
+        const NEAR: i32 = 16;
         let (r, chance, cap) = if m >= 4 {
-            (24, 100, u32::MAX)
+            (24, 100, 0x4000)
         } else {
-            (24 - 2 * (4 - m), 25 * m, (16 * m * m) as u32)
+            (24 - 2 * (4 - m), 25 * m as u32, 16 * m * m)
         };
-        let far_cap = (4 + 4 * m).clamp(8, 15) as u32;
+        let far_cap = (self.rng.next() % 8 + 8) as i32;
         let Some(door) = self.exit_cell(id) else {
             return;
         };
@@ -199,88 +200,59 @@ impl Game {
         if sector == 0 {
             return;
         }
-        // candidates: settlers in spiral order, then war machines / carts
-        // (vehicles with a warrior type) in id order
+        let middle = at.offset(1, 2);
+        let within = |g: &Game, c: Pos| {
+            g.world.inside(c)
+                && g.world.flags[g.world.idx(c)] & (flag::DARK | flag::BLOCKED) == flag::DARK
+                && g.tiling().sector(&g.world, c) == sector
+        };
+        // settlers ring by ring, in each ring before the war machines and carts with a warrior type
         let mut cands: Vec<(Id, u32, Pos, i32)> = Vec::new();
         for e in Spiral::get().up_to(r as usize) {
-            let c = at.offset(e.dx as i32, e.dy as i32);
-            if !self.world.inside(c) {
+            let c = middle.offset(e.dx as i32, e.dy as i32);
+            if !within(self, c) {
                 continue;
             }
-            let i = self.world.idx(c);
-            let o = self.world.map_obj[i];
-            if o < 7 || self.world.flags[i] & flag::DARK != 0 {
-                continue;
-            }
-            let Some(t) = self.entities.get(o) else {
+            let o = self.world.map_obj[self.world.idx(c)];
+            let Some(t) = self.entities.get(o).filter(|t| o >= 7 && t.alive) else {
                 continue;
             };
-            let Kind::Settler(s) = &t.kind else {
-                continue;
-            };
-            if s.stype == DOOR_TYPE
-                || warrior_type(s.stype) == 0
-                || !t.alive
-                || !self.at_war(owner, t.owner)
-                || !self.on_map(o)
-                || self.tiling().sector(&self.world, c) != sector
-            {
-                continue;
+            let fights = matches!(&t.kind, Kind::Settler(s) if s.stype != DOOR_TYPE && warrior_type(s.stype) != 0);
+            if fights && self.at_war(owner, t.owner) && self.on_map(o) {
+                cands.push((o, t.uid, c, e.ring as i32));
             }
-            cands.push((o, t.uid, c, e.ring as i32));
         }
-        for q in 1..=self.players.len() as u8 {
-            if !self.at_war(owner, q) {
-                continue;
-            }
+        for q in (1..=self.players.len() as u8).filter(|&q| self.at_war(owner, q)) {
             for v in self.vehicles_of(q) {
                 let Some(e) = self.entities.get(v).filter(|e| e.alive) else {
                     continue;
                 };
-                let c = e.pos;
-                let d = c.dist(at);
-                if d > r
-                    || !self.world.inside(c)
-                    || self.is_dark(c)
-                    || self.tiling().sector(&self.world, c) != sector
-                {
-                    continue;
+                let d = e.pos.dist(middle);
+                if d <= r && within(self, e.pos) {
+                    cands.push((v, e.uid, e.pos, d));
                 }
-                cands.push((v, e.uid, c, d));
             }
         }
-        let (mut struck, mut far) = (0u32, 0u32);
-        let tick = self.tick;
+        cands.sort_by_key(|c| c.3);
+        let (mut seen, mut far) = (0, 0);
         for (o, uid, c, d) in cands {
-            let mut ch = chance;
-            if d > 16 {
-                if far >= far_cap {
-                    continue;
-                }
-                ch = chance * (r - d + 1) / (r - 16 + 1);
-            }
-            if !self.rng.percent(ch.max(0) as u32) {
-                continue;
-            }
-            if d > 16 {
+            if d > NEAR {
                 far += 1;
+                if far > far_cap {
+                    break;
+                }
             }
-            struck += 1;
-            let delay = 6 + (self.rng.next() & 15);
-            self.mil.future.push(Future {
-                at: tick + delay,
-                kind: FutureKind::Damage {
-                    id: o,
-                    uid,
-                    amount: self.numbers().strike_damage,
-                    by: owner,
-                },
-            });
-            self.dark.events.push(DarkEvent::Strike { from: at, to: c });
-            if let Some(player) = self.entities.get(o).map(|e| e.owner) {
-                self.show_temple(player, at);
+            if self.rng.percent(chance) {
+                let delay = 6 + (self.rng.next() & 15);
+                let kind = FutureKind::Damage { id: o, uid, amount: self.numbers().strike_damage, by: owner };
+                self.mil.future.push(Future { at: self.tick + delay, kind });
+                self.dark.events.push(DarkEvent::Strike { from: at, to: c });
+                if let Some(player) = self.entities.get(o).map(|e| e.owner) {
+                    self.show_temple(player, at);
+                }
             }
-            if struck >= cap {
+            seen += 1;
+            if seen >= cap {
                 break;
             }
         }

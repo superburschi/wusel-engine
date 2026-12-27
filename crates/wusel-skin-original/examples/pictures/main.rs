@@ -5,7 +5,7 @@
 //! `s4-menu-…` are the pages with a made-up world, `s4-empty-…` with nearly nothing in it,
 //! `s4-guests-…` with the other games in it, `s4-room-…` a match with other people, `s4-first-…` the first day, `s4-sheet-…` what lies over a page.
 //! `THEME=<file>` takes another theme without building anything, `CUTS=1` writes the pieces cut out
-//! of the game's files, too.
+//! of the game's files, too. `OFF=<option>` switches an option off, such as `widelands`.
 
 #[allow(dead_code)]
 mod desk;
@@ -135,7 +135,10 @@ fn world_of(name: &str, game: GameId) -> wusel_menu::world::World {
         "guests" => desk::with_guests(game),
         _ => sample::original(game),
     };
-    wusel_menu::world::World { only: Some(game), ..world }
+    let mut world = wusel_menu::world::World { only: Some(game), ..world };
+    let off = std::env::var("OFF").unwrap_or_default();
+    world.options.iter_mut().filter(|o| o.key == off).for_each(|o| o.value = 0);
+    world
 }
 
 /// Something that lies over a page.

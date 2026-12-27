@@ -48,12 +48,28 @@ impl Ui {
         tabs.retain(|k| tables::SUB_TABS.iter().any(|t| t.0 == self.tname(k.tooltip)));
         tabs.sort_by_key(|k| k.x);
         let tab = tabs.into_iter().nth(nth)?;
-        let button = self.by_tip(0, name)?;
-        self.action(0, &button);
-        match self.action(bar, &tab) {
-            ev @ Some(UiEvent::Saves { .. }) => ev,
-            _ => Some(UiEvent::PlaceBuilding(None)),
+        match bar {
+            // (their buttons are for saving and for the menu)
+            7 if super::match_page::on() => self.show_main_tab(tables::MAIN_TABS[main]),
+            8 if super::match_page::on() => self.open_menu(),
+            _ => {
+                let button = self.by_tip(0, name)?;
+                self.action(0, &button);
+            }
         }
+        if bar == 8 && super::match_page::on() {
+            // (the list has a line for each of them)
+            match nth {
+                0 => return Some(UiEvent::Saves { load: false }),
+                3 => {
+                    self.open_page(34);
+                    return Some(UiEvent::PlaceBuilding(None));
+                }
+                _ => {}
+            }
+        }
+        self.action(bar, &tab);
+        Some(UiEvent::PlaceBuilding(None))
     }
 
     /// The page that asks whether to leave the match.
@@ -64,6 +80,18 @@ impl Ui {
     /// Whether it asks that now.
     pub fn asks_to_leave(&self) -> bool {
         self.asked.is_none() && self.is_open(34)
+    }
+
+    /// "Back" on that page; nothing if it does not ask that.
+    pub fn stay(&mut self) -> Option<UiEvent> {
+        if !self.asks_to_leave() {
+            return None;
+        }
+        match crate::home::saving::has_page() {
+            true => self.open_menu(),
+            false => self.open_page(33),
+        }
+        Some(UiEvent::Clicked)
     }
 
     /// The same page asks whether to load this savegame: the question, what it is about, and the
@@ -235,7 +263,7 @@ impl Ui {
             return Some(Jump::To(at));
         }
         let Some(&btype) = self.build_buttons.get(&k.id) else {
-            if let Some(what) = self.counted_at(x, y).filter(|_| super::glance::active()) {
+            if let Some(what) = self.counted_at(x, y).filter(|_| self.glance.counts()) {
                 self.glance.toggle(what);
             }
             return None;

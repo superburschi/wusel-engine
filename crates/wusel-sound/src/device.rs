@@ -19,7 +19,70 @@ pub trait Source: Send + 'static {
 
 type Shared = Arc<Mutex<Box<dyn Source>>>;
 
-/// The default output of the system. Dropping it stops the sound.
+/// Something to hear with: what the system calls it for ever, and what people read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Output {
+    pub id: String,
+    pub name: String,
+}
+
+/// The one somebody has chosen; `None`: whatever the system says.
+static CHOSEN: Mutex<Option<String>> = Mutex::new(None);
+/// It is not there, and another one is heard until it is.
+static MISSING: AtomicBool = AtomicBool::new(false);
+/// Those that were there when somebody looked last.
+static OUTPUTS: Mutex<Vec<Output>> = Mutex::new(Vec::new());
+/// Somebody looks for devices, and when that began. (It can take a while, so never on the way to a
+/// picture.)
+static LOOKS: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// So often it is looked for devices at most.
+const LOOK: Duration = Duration::from_secs(10);
+
+/// What there is to hear with, as far as is known: [`look_for_outputs`].
+pub fn outputs() -> Vec<Output> {
+    lock(&OUTPUTS).clone()
+}
+
+/// Looks for all of them, in the background.
+pub fn look_for_outputs() {
+    let mut looks = lock(&LOOKS);
+    if looks.is_some_and(|t| t.elapsed() < LOOK) {
+        return;
+    }
+    *looks = Some(Instant::now());
+    let look = || {
+        let host = cpal::default_host();
+        let name = |d: cpal::Device| Some(Output { id: d.id().ok()?.to_string(), name: d.to_string() });
+        let all: Vec<Output> = host.output_devices().map(|all| all.filter_map(name).collect()).unwrap_or_default();
+        let chosen = lock(&CHOSEN).clone();
+        if MISSING.load(Ordering::Relaxed) && chosen.is_some_and(|id| all.iter().any(|o| o.id == id)) {
+            open_again();
+        }
+        *lock(&OUTPUTS) = all;
+    };
+    if let Err(e) = std::thread::Builder::new().name("sound outputs".into()).spawn(look) {
+        log::info!("nobody looks for sound devices: {e}");
+    }
+}
+
+/// From now on everything is heard with this one (an [`Output::id`]), if it is there, or with what the
+/// system says.
+pub fn choose(id: Option<String>) {
+    if std::mem::replace(&mut *lock(&CHOSEN), id.clone()) != id {
+        open_again();
+    }
+}
+
+/// Everything that is open changes over to the device that is wanted now.
+fn open_again() {
+    for line in lock(&OPEN).iter().filter_map(Weak::upgrade) {
+        lock(&line.state).wait = Duration::ZERO;
+        line.lost.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The output that is wanted. Dropping it stops the sound.
 pub struct Device(Arc<Line>);
 
 struct Line {
@@ -58,7 +121,7 @@ pub fn rest(on: bool) {
 impl Device {
     /// `source` is told how many frames a second has.
     pub fn open(source: impl FnOnce(u32) -> Box<dyn Source>) -> Result<Self> {
-        let (device, config, format) = usual()?;
+        let (device, config, format) = wanted()?;
         let (rate, channels) = (config.sample_rate, config.channels);
         let source = Arc::new(Mutex::new(source(rate)));
         let lost = Arc::new(AtomicBool::new(false));
@@ -83,8 +146,15 @@ impl Device {
 
     /// Once per frame: opens it again if it was lost.
     pub fn look_after(&self) {
-        if self.0.lost.load(Ordering::Relaxed) && !RESTING.load(Ordering::Relaxed) {
+        if RESTING.load(Ordering::Relaxed) {
+            return;
+        }
+        if self.0.lost.load(Ordering::Relaxed) {
             self.0.reopen();
+        }
+        // (perhaps the chosen one is plugged in again)
+        if MISSING.load(Ordering::Relaxed) {
+            look_for_outputs();
         }
     }
 }
@@ -98,7 +168,7 @@ impl Line {
         // (the old one is closed first: there may be room for one only)
         s.stream = None;
         self.lost.store(false, Ordering::Relaxed);
-        let stream = usual().and_then(|(device, mut config, format)| {
+        let stream = wanted().and_then(|(device, mut config, format)| {
             // what is playing goes on at the rate it was made for
             config.sample_rate = self.rate;
             start(&device, config, format, &self.source, &self.lost)
@@ -134,9 +204,22 @@ fn failed(e: impl std::fmt::Display) -> Error {
     Error::Device(e.to_string())
 }
 
-fn usual() -> Result<(cpal::Device, cpal::StreamConfig, cpal::SampleFormat)> {
-    let device = cpal::default_host().default_output_device().ok_or_else(|| failed("no output device"))?;
-    let supported = device.default_output_config().map_err(failed)?;
+/// The chosen device, or the system's own one as long as that is not there.
+fn wanted() -> Result<(cpal::Device, cpal::StreamConfig, cpal::SampleFormat)> {
+    let host = cpal::default_host();
+    let chosen = lock(&CHOSEN).clone();
+    let own = chosen.as_ref().and_then(|id| host.device_by_id(&id.parse().ok()?)).and_then(|d| Some((d.default_output_config().ok()?, d)));
+    MISSING.store(chosen.is_some() && own.is_none(), Ordering::Relaxed);
+    let (supported, device) = match own {
+        Some(own) => own,
+        None => {
+            if let Some(id) = chosen {
+                log::info!("audio output: {id} is not there, the system's own one is used");
+            }
+            let device = host.default_output_device().ok_or_else(|| failed("no output device"))?;
+            (device.default_output_config().map_err(failed)?, device)
+        }
+    };
     let format = supported.sample_format();
     Ok((device, supported.into(), format))
 }
@@ -162,7 +245,13 @@ fn is_end(kind: ErrorKind) -> bool {
 fn build<T: SizedSample + FromSample<f32>>(device: &cpal::Device, config: cpal::StreamConfig, source: &Shared, lost: &Arc<AtomicBool>) -> Result<cpal::Stream> {
     let (source, lost) = (source.clone(), lost.clone());
     let channels = usize::from(config.channels).max(1);
-    let fill = move |data: &mut [T], _: &cpal::OutputCallbackInfo| into(lock(&source).mix(data.len() / channels), data, channels);
+    let (line, rate) = (Arc::as_ptr(&source).cast::<()>() as usize, config.sample_rate);
+    let fill = move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+        let mut source = lock(&source);
+        let mixed = source.mix(data.len() / channels);
+        crate::tape::plays(line, rate, mixed);
+        into(mixed, data, channels);
+    };
     let error = move |e: cpal::Error| {
         log::warn!("audio stream error: {e}");
         if is_end(e.kind()) {

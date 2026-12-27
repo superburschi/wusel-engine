@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the macOS version on Linux: programs for Apple Silicon and Intel in one
-# "Wusel Engine.app", ad-hoc signed and packed, the public and the Warpzone
-# build.
+# "Wusel Engine.app", ad-hoc signed and packed: one package, for Warpzone's
+# launcher, too.
 #   build-macos.sh <version> [arm64 | x86_64]
-# Writes wusel-engine[-wz]-<version>-macos-universal.zip into the current
+# Writes wusel-engine-<version>-macos-universal.zip into the current
 # folder. With one architecture it only builds and checks the programs.
 # Needs curl, python3 with Pillow (python3-pil) and Rust with the targets
 # aarch64-apple-darwin and x86_64-apple-darwin.
@@ -56,15 +56,13 @@ link="-Clinker=rust-lld -Clinker-flavor=ld64.lld -Clink-args=-platform_version -
 export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS=$link CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS=$link
 
 # (--keep-going: all missing symbols of all programs at once)
-build() { cargo build --release --keep-going -p wusel-engine -p wusel-warpzone "$@"; }
+build() { cargo build --release --keep-going -p wusel-warpzone "$@"; }
 arm=$target/aarch64-apple-darwin/release intel=$target/x86_64-apple-darwin/release
 case ${2:-} in
   arm64) build --target aarch64-apple-darwin; exit ;;
   x86_64) build --target x86_64-apple-darwin; exit ;;
 esac
 build --target aarch64-apple-darwin --target x86_64-apple-darwin
-for name in wusel-engine wusel-engine-wz; do
-  zip=$name-$version-macos-universal.zip
-  python3 "$mac/bundle.py" "$version" "$tools/rcodesign-0.29.0/rcodesign" "$arm/$name" "$intel/$name" "$zip"
-  python3 "$mac/check.py" "$mac/symbols.txt" "$zip"
-done
+zip=wusel-engine-$version-macos-universal.zip
+python3 "$mac/bundle.py" "$version" "$tools/rcodesign-0.29.0/rcodesign" "$arm/wusel-engine-wz" "$intel/wusel-engine-wz" "$zip"
+python3 "$mac/check.py" "$mac/symbols.txt" "$zip"

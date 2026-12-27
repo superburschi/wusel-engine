@@ -8,22 +8,31 @@ struct Inst {
     @location(1) size: vec2<f32>,
     @location(2) uv: vec4<f32>,
     @location(3) tint: vec4<f32>,
+    @location(4) layer: u32,
 };
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) tint: vec4<f32>,
+    @location(2) @interpolate(flat) layer: u32,
     @location(4) @interpolate(flat) edge: vec4<f32>,
 };
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, i: Inst) -> VsOut {
-    let corner = vec2<f32>(f32(vi & 1u), f32((vi >> 1u) & 1u));
+    return placed(vi, i, 0.0);
+}
+
+/// `more`: so many of the picture's own pixels beyond its edge.
+fn placed(vi: u32, i: Inst, more: f32) -> VsOut {
+    let k = more / max(abs(i.uv.zw - i.uv.xy) * 4096.0, vec2<f32>(1.0));
+    let corner = vec2<f32>(f32(vi & 1u), f32((vi >> 1u) & 1u)) * (1.0 + 2.0 * k) - k;
     var o: VsOut;
     o.pos = g.view * vec4<f32>(i.pos + corner * i.size, 0.0, 1.0);
     o.uv = mix(i.uv.xy, i.uv.zw, corner);
     o.tint = i.tint;
+    o.layer = i.layer;
     o.edge = vec4<f32>(min(i.uv.xy, i.uv.zw), max(i.uv.xy, i.uv.zw));
     return o;
 }
@@ -62,6 +71,28 @@ fn even(uv: vec2<f32>, edge: vec4<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f3
 
 @fragment
 fn fs_even(i: VsOut) -> @location(0) vec4<f32> {
+    let c = even(i.uv, i.edge, dpdx(i.uv), dpdy(i.uv)) * i.tint;
+    if (c.a <= 0.0) { discard; }
+    return c;
+}
+
+@fragment
+fn fs_soft(i: VsOut) -> @location(0) vec4<f32> {
+    let c = soft(i.uv, i.edge, i.layer == STRETCHED, dpdx(i.uv), dpdy(i.uv)) * i.tint;
+    if (c.a <= 0.0) { discard; }
+    return c;
+}
+
+/// Without a card, see `plain` in sprite.rs: a pixel of the picture as it is.
+@fragment
+fn fs_plain(i: VsOut) -> @location(0) vec4<f32> {
+    let c = textureLoad(tex, vec2<i32>(i.uv * 4096.0), 0) * i.tint;
+    if (c.a <= 0.0) { discard; }
+    return c;
+}
+
+@fragment
+fn fs_even_plain(i: VsOut) -> @location(0) vec4<f32> {
     let c = even(i.uv, i.edge, dpdx(i.uv), dpdy(i.uv)) * i.tint;
     if (c.a <= 0.0) { discard; }
     return c;

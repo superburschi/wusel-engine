@@ -41,6 +41,16 @@ pub fn own_titles() -> impl Iterator<Item = (String, String)> {
     goods.chain(buildings).chain(soldiers).filter_map(|(word, name)| Some((word.to_owned(), name?)))
 }
 
+impl Ui {
+    /// What the building with this symbolic name (`SAWMILL`) is called for the people at this screen.
+    pub fn called(&self, word: &str) -> Option<String> {
+        use wusel_formats::{defines, own};
+        let is = |(_, name): &&(i32, &'static str)| name.trim_start_matches("BUILDING_") == word;
+        let (id, _) = own::BUILDING_TYPES.iter().chain(defines::BUILDING_TYPES).find(is)?;
+        Some(self.building_name(u16::try_from(*id).ok()?))
+    }
+}
+
 /// A tribe's war machine.
 pub(super) fn war_machine(tribe: u8) -> Option<String> {
     Some(match tribe {

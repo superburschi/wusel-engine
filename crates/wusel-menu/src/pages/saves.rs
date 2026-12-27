@@ -68,7 +68,7 @@ impl Menu {
     fn save_folder(&self) -> Option<&str> {
         let map = self.at.save_folder.as_deref()?;
         let l = &self.at.saves;
-        let there = |s: &Save| s.map == map && of_game(&s.games, self.game_of(l));
+        let there = |s: &Save| s.map == map && self.lists_any(l, &s.games);
         (self.by_map() && l.text.is_empty() && self.world.saves.iter().any(there)).then_some(map)
     }
 
@@ -85,7 +85,7 @@ impl Menu {
         self.kept("save-list", l, || {
             let folder = self.save_folder();
             let inside = |s: &&Save| folder.is_none_or(|map| s.map == map);
-            let shown = |s: &&Save| of_game(&s.games, self.game_of(l)) && Menu::fits(&l.text, &[&s.name, &s.map, &s.when]);
+            let shown = |s: &&Save| self.lists_any(l, &s.games) && Menu::fits(&l.text, &[&s.name, &s.map, &s.when]);
             let make = |s: &Save| {
                 // (a card has no room for words: whose it is has to be seen there, too)
                 let signs = [(s.elsewhere, Sign::Globe), (s.build.is_some(), Sign::Swap), (s.network, Sign::Person)];
@@ -136,7 +136,7 @@ impl Menu {
     /// Of the row that somebody is at, if it is one of a map.
     fn seen_folder(&self, row: &str) -> Option<Body> {
         let map = row.strip_prefix("folder:")?;
-        let of_it = self.world.saves.iter().filter(|s| s.map == map && of_game(&s.games, self.game_of(&self.at.saves)));
+        let of_it = self.world.saves.iter().filter(|s| s.map == map && self.lists_any(&self.at.saves, &s.games));
         let all = folders(of_it);
         let f = all.first()?;
         let last = f.newest().map_or(String::new(), |s| self.tw("folder-last", &[("when", &s.when)]));
@@ -150,7 +150,7 @@ impl Menu {
             let shown = |r: &&Replay| {
                 let mut words = vec![r.name.as_str(), &r.map, &r.when];
                 words.extend(r.players.iter().map(String::as_str));
-                of_game(&r.games, self.game_of(l)) && Menu::fits(&l.text, &words)
+                self.lists_any(l, &r.games) && Menu::fits(&l.text, &words)
             };
             let make = |r: &Replay| {
                 let map = if r.map == r.name { "" } else { r.map.as_str() };
@@ -202,7 +202,7 @@ impl Menu {
 
     pub(crate) fn saves(&self) -> Page {
         let (l, items) = (&self.at.saves, self.save_items());
-        let mut p = self.list_page("saves", l, &items, |t| self.world.saves.iter().any(|s| of_game(&s.games, t)), self.world.saves.len());
+        let mut p = self.list_page("saves", l, &items, |t| self.world.saves.iter().any(|s| of_game(&s.games, t)), self.world.saves.iter().filter(|s| self.world.offers_any(&s.games)).count());
         if let Some(map) = self.save_folder() {
             p.title = map.into();
             p.parts.retain(|x| x.slot != "game");
@@ -230,22 +230,23 @@ impl Menu {
             p = p.with("story", Body::Story { title: s.name.as_str().into(), text: text.into(), pic });
         }
         if let Some(s) = self.chosen_row(&items, l).and_then(|n| self.save_named(&n)) {
-            let titled = |i: Item| Item { note: s.name.as_str().into(), ..i };
             let mut act = Vec::new();
             if s.elsewhere {
-                act.push(titled(self.main("download", "save-fetch", Some(Sign::Down))));
+                act.push(self.main_for("download", "save-fetch", Some(Sign::Down), &s.name));
             } else {
-                let load = titled(self.main("load", "load", Some(Sign::Flag)));
+                let load = self.main_for("load", "load", Some(Sign::Flag), &s.name);
                 act.push(match &s.broken {
                     Some(why) => Item { locked: true, help: why.as_str().into(), ..load },
                     None => load,
                 });
-                if s.network && s.broken.is_none() {
-                    act.push(self.small("host", "save-host", Some(Sign::Person)));
-                }
-                if s.build.is_none() {
-                    act.push(self.small("rename", "rename", None));
-                }
+            }
+            // (what only some of them have stays in its place beside the others)
+            let some = |f: &dyn Fn(&Save) -> bool| self.world.saves.iter().any(f);
+            if some(&|s| s.build.is_none() && !s.elsewhere) {
+                act.push(self.small_if(s.build.is_none() && !s.elsewhere, "rename", "rename", None));
+            }
+            if some(&|s| s.network && !s.elsewhere) {
+                act.push(self.small_if(s.network && s.broken.is_none() && !s.elsewhere, "host", "save-host", Some(Sign::Person)));
             }
             act.push(self.small("delete", "delete", Some(Sign::Cross)));
             p = p.with("act", Body::Items(Items::new("save-act", act)));
@@ -260,7 +261,7 @@ impl Menu {
     pub(crate) fn replays(&self) -> Page {
         let (l, items) = (&self.at.replays, self.replay_items());
         let there = |t: &str| self.world.replays.iter().any(|r| of_game(&r.games, t));
-        let mut p = self.list_page("replays", l, &items, there, self.world.replays.len());
+        let mut p = self.list_page("replays", l, &items, there, self.world.replays.iter().filter(|r| self.world.offers_any(&r.games)).count());
         if let Some(r) = self.seen_row(&items, l).and_then(|n| self.replay_named(&n)) {
             let mut lines = vec![r.map.clone(), self.games_line(&r.games), r.when.clone(), self.tw("played", &[("time", &clock(r.seconds))])];
             if !r.players.is_empty() {
@@ -283,15 +284,19 @@ impl Menu {
         }
         if let Some(r) = self.chosen_row(&items, l).and_then(|n| self.replay_named(&n)) {
             let mut act = vec![match &r.needs {
-                Some(n) => self.release_button("watch", n, "watch"),
+                // (as high as for the others: which version it needs stands beside the list)
+                Some(n) => {
+                    let way = self.release_button("watch", n, "watch");
+                    Item { help: if way.help.is_empty() { way.name.clone() } else { way.help.clone() }, name: self.t("watch-replay").into(), ..way }
+                }
                 None => {
-                    let watch = Item { note: r.name.as_str().into(), ..self.main("watch", "watch-replay", Some(Sign::Right)) };
-                    let help = if r.still == Still::Here { self.t("replay-here") } else { String::new() };
+                    let watch = self.main("watch", "watch-replay", Some(Sign::Right));
+                    let help = if r.still == Still::Here { self.t("replay-here") } else { r.name.clone() };
                     Item { locked: r.still == Still::Here, help: help.into(), ..watch }
                 }
             }];
-            if r.needs.is_none() && r.still != Still::Here && self.door_names().len() > 1 {
-                act.push(self.small("together", "watch-together", Some(Sign::Person)));
+            if self.door_names().len() > 1 {
+                act.push(self.small_if(r.needs.is_none() && r.still != Still::Here, "together", "watch-together", Some(Sign::Person)));
             }
             act.extend([
                 self.small("keep", if r.kept { "replay-let-go" } else { "replay-keep" }, Some(Sign::Star)),

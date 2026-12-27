@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
 use wusel_formats_wl::model::{Animation, BuildingId, CritterId, Data, Frames, ImmovableId, Object, ShipId, Tribe, WareId, WorkerId};
 use wusel_formats_wl::program::AnimationId;
 use wusel_formats_wl::sheet::{Scale, Sprites, pictures, scales, sprites};
@@ -84,7 +84,7 @@ pub struct Index {
     levels: Vec<[Vec<u32>; 4]>,
     signs: u32,
     /// Of the players, the first one being number 1.
-    colors: Vec<[u8; 3]>,
+    colors: RwLock<Vec<[u8; 3]>>,
 }
 
 impl Index {
@@ -141,13 +141,25 @@ impl Index {
             Frames::Files => pictures(files, a, Scale::One).len() as u32,
         };
         let frames = animations.iter().map(|a| count(a).max(1)).collect();
-        Index { animations, frames, wares, workers, buildings, immovables, ships, critters, tribes, levels, signs, colors: colors.to_vec() }
+        Index { animations, frames, wares, workers, buildings, immovables, ships, critters, tribes, levels, signs, colors: RwLock::new(colors.to_vec()) }
     }
 
     /// Of a player's things. (Nobody's are never coloured.)
     pub fn color(&self, player: u8) -> [u8; 3] {
         let n = usize::from(player.max(1) - 1);
-        self.colors.get(n).copied().unwrap_or_else(|| crate::scene::color(n))
+        self.colors().get(n).copied().unwrap_or_else(|| crate::scene::color(n))
+    }
+
+    fn colors(&self) -> RwLockReadGuard<'_, Vec<[u8; 3]>> {
+        self.colors.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// From now on the players are drawn in these colours: whoever looks at the land next may see
+    /// friends and enemies in others than who looked last.
+    pub fn wear(&self, colors: &[[u8; 3]]) {
+        if *self.colors() != colors {
+            colors.clone_into(&mut self.colors.write().unwrap_or_else(PoisonError::into_inner));
+        }
     }
 
     pub fn ware(&self, w: WareId, a: AnimationId) -> u32 {
@@ -245,7 +257,8 @@ const KEPT: usize = 96 << 20;
 pub struct Pictures {
     pub index: Arc<Index>,
     slots: HashMap<Job, Slot>,
-    ready: HashMap<(u32, Scale, u32, u8), Picture>,
+    /// With the colour of their player, if they are somebody's.
+    ready: HashMap<(u32, Scale, u32, Option<[u8; 3]>), Picture>,
     jobs: Sender<Job>,
     done: Receiver<Done>,
     asked: usize,
@@ -347,7 +360,8 @@ impl Pictures {
         } as u32;
         let n = time / a.frame_time.max(1);
         let n = if a.play_once { n.min(frames - 1) } else { n % frames.max(1) };
-        if let Some(p) = self.ready.get(&(job.0, job.1, n, player)).or_else(|| self.ready.get(&(job.0, job.1, n, 0)).filter(|_| player == 0)) {
+        let whose = (player > 0).then(|| self.index.color(player));
+        if let Some(p) = self.ready.get(&(job.0, job.1, n, whose)) {
             return Some(*p);
         }
         let round = self.round;
@@ -358,15 +372,15 @@ impl Pictures {
         l.used = round;
         let f = l.frames.get(n as usize)?;
         let colored;
-        let rgba = if player > 0 && !f.mask.is_empty() {
-            colored = color(&f.rgba, &f.mask, self.index.color(player));
+        let rgba = if let Some(whose) = whose.filter(|_| !f.mask.is_empty()) {
+            colored = color(&f.rgba, &f.mask, whose);
             &colored
         } else {
             &f.rgba
         };
         let sprite = atlas.add(&gpu.device, &gpu.queue, f.width, f.height, rgba, f.offset);
         let p = Picture { sprite, size: 1.0 / l.scale.factor(), height: l.height, top: l.top };
-        self.ready.insert((job.0, job.1, n, player), p);
+        self.ready.insert((job.0, job.1, n, whose), p);
         Some(p)
     }
 }

@@ -115,6 +115,7 @@ pub struct Numbers {
     /// Frames for one stroke of the builder's hammer.
     pub builder_time: u32,
     pub planner_time: u32,
+    /// Places where he digs; on the land of the first game how often he draws for the next one.
     pub geologist_probes: u32,
     pub geologist_radius: u32,
     pub geologist_time: u32,

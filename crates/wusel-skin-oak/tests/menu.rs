@@ -17,6 +17,7 @@ use wusel_skin_oak::pieces;
 use wusel_ui::{
     draw::{Cmd, Pic},
     node::id,
+    page::BACK,
     screen::Screen,
     skin::Plain,
 };
@@ -30,7 +31,7 @@ const WORLDS: [(&str, fn() -> World); 4] = [("full", sample::full), ("empty", sa
 fn first() -> World {
     sample::first("found")
 }
-const LANGUAGES: [&str; 6] = ["en", "de", "fr", "es", "ru", "zh-Hans"];
+const LANGUAGES: [&str; 7] = ["en", "de", "fr", "es", "ru", "zh-Hans", "pl"];
 
 fn kinds(world: &str) -> Vec<&'static str> {
     let of = |k: &&str| match world {
@@ -93,6 +94,25 @@ fn whole(d: &mut Desk) -> Vec<String> {
     out.extend(d.ui.texts().iter().filter(|t| t.size + 0.5 < least).map(|t| format!("small text: {:?} {}", t.text, t.size)));
     out.dedup();
     out
+}
+
+/// The first line of the help stays one: the button for a report stands beside the one that closes it.
+#[test]
+fn the_help_begins_with_one_line() {
+    let wrong = every_size(|size, screen| {
+        let mut out = Vec::new();
+        for language in LANGUAGES {
+            let mut d = Desk::new(None, language, screen, sample::full());
+            d.plug_pad(1);
+            d.show("help");
+            let (report, close) = (d.ui.rect(id("report")).unwrap(), d.ui.rect(BACK).unwrap());
+            if (report.center().1 - close.center().1).abs() > report.h / 2.0 || close.x < report.x + report.w {
+                out.push(format!("{size} {language}: {report:?} {close:?}"));
+            }
+        }
+        out
+    });
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

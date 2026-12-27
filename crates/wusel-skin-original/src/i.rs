@@ -34,8 +34,6 @@ const HIGH: f32 = 240.0;
 const ROCK: (u32, u32) = (320, 200);
 /// Of the picture with its name.
 const NAME: (f32, f32) = (320.0, 40.0);
-/// How far below its name the way to another game begins.
-const LINE: f32 = 16.0;
 /// The side of a party in its frame.
 const PARTY: f32 = 80.0;
 /// Who is in them.
@@ -143,10 +141,11 @@ fn with_the_rest(mut own: BTreeMap<char, Letter>) -> BTreeMap<char, Letter> {
     for (new, of, rows, below) in MORE {
         for (n, o) in new.chars().zip(of.chars()) {
             if let Some(l) = own.get(&o) {
-                own.insert(n, with_accent(l, rows, below));
+                own.insert(n, letters::with_accent(l, rows, below));
             }
         }
     }
+    letters::add_polish(&mut own);
     for (c, top, rows) in NEW {
         let w = rows[0].len() as u32;
         let ink = rows.iter().flat_map(|r| r.bytes().map(|b| b == b'#')).collect();
@@ -166,28 +165,6 @@ fn with_the_rest(mut own: BTreeMap<char, Letter>) -> BTreeMap<char, Letter> {
     own.insert(' ', Letter { step: 5, ..Letter::default() });
     own.insert('\u{a0}', Letter { step: 5, ..Letter::default() });
     own
-}
-
-fn with_accent(l: &Letter, rows: &[&str], below: bool) -> Letter {
-    let more = rows.len() as u32;
-    // in the middle of its strokes
-    let from = (-l.at.0) + (l.step as i32 - 1 - rows[0].len() as i32) / 2;
-    let accent = rows.iter().flat_map(|r| {
-        let mut line = vec![false; l.w as usize];
-        for (x, b) in r.bytes().enumerate() {
-            if let Some(p) = usize::try_from(from + x as i32).ok().and_then(|x| line.get_mut(x)) {
-                *p = b == b'#';
-            }
-        }
-        line
-    });
-    let mut ink: Vec<bool> = accent.collect();
-    if below {
-        ink.splice(0..0, l.ink.iter().copied());
-    } else {
-        ink.extend(&l.ink);
-    }
-    Letter { h: l.h + more, ink, at: (l.at.0, if below { l.at.1 } else { l.at.1 - more as i32 }), ..l.clone() }
 }
 
 /// Its pointer, twice as large, and the middle, which points.
@@ -396,13 +373,12 @@ fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
     b.piece("i.name", from, top, nw, nh);
     if let Some(i) = s.switch {
         // (its letters are the middle of that picture)
-        // (below its small line, which can be read then)
-        let name = (b.x + (from + 38.0 * k) * z, b.y + top * z, 244.0 * k * z, nh * z + LINE);
+        let name = (b.x + (from + 38.0 * k) * z, b.y + top * z, 244.0 * k * z, nh * z);
         b.stage.switch(i, Some(name), room, theme);
     }
 
     let edge = (8.0 * z).min(room.w * 0.04);
-    let under = b.y + (top + nh) * z + if b.low { 6.0 } else { 20.0 } + s.switch.map_or(0.0, |_| board::SWITCH_BELOW + LINE);
+    let under = b.y + (top + nh) * z + if b.low { 6.0 } else { 20.0 } + s.switch.map_or(0.0, |_| board::SWITCH_BELOW);
     let foot = if s.news.is_some() || s.party.is_some() { 34.0 } else { 0.0 } + if b.low { 8.0 } else { 16.0 };
     let whole = room.w - 2.0 * edge;
     // the small entries are words below the signs

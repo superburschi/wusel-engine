@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! All help on one page, and the way to tell the makers something. Over a match it is everything
-//! one can look up in it: what the buttons of the panel do that was open, the keys as they are set,
-//! what the match asks for and plays by, its numbers and its messages. In the menu it is what
-//! stands on the page people come from, and the keys. The search goes through all of it, and through
-//! the buildings and goods, which have a page of their own (`chains`).
+//! All help on one page, and the way to tell the makers something: that button is the largest and
+//! has the same place on every side of it. How the game works comes first (over a match what it asks
+//! for before that, and what it plays by after it), then the keys as they are set, and what the
+//! buttons on the screen do. The search goes through all of it, through the buildings and goods,
+//! which have a page of their own (`chains`), and through the numbers of a match.
 
 use super::List;
 use crate::{
@@ -31,17 +31,12 @@ pub struct Shown {
     pub tab: usize,
     /// Of the keys: keyboard and mouse, controller, fingers.
     pub device: usize,
-    /// Which numbers: the place in [`Menu::kinds`].
-    pub kind: usize,
     /// What there is without a match ([`World::lookup`]).
     own: Lookup,
 }
 
-/// What is chosen first is what most people want who press "?" at a panel.
-const TABS: [&str; 5] = ["here", "keys", "match", "numbers", "log"];
-
-/// So many of them are there without a match.
-const IN_MENU: usize = 2;
+/// The sides of the page, as few as can be.
+const TABS: [&str; 3] = ["how", "keys", "here"];
 
 /// What a finger does, and whether Settlers IV knows it, too.
 const FINGERS: [(&str, bool); 6] = [("tap", true), ("hold", true), ("drag", true), ("box", true), ("two", true), ("tap-two", false)];
@@ -65,7 +60,7 @@ const RULE: &str = "look:rule:";
 const CHANGED: &str = "look:changed:";
 const NUMBER: &str = "look:number:";
 const TABLE: &str = "look:table:";
-const LOG: &str = "look:log:";
+const RULES: &str = "look:rules";
 const BOOK: &str = "look:book:";
 
 /// The beginning of a text, for one line.
@@ -143,14 +138,45 @@ impl Menu {
 
     // ---- what there is ----
 
+    /// The building whose window was open.
+    fn row_of_house(&self, l: &Lookup) -> Option<Item> {
+        let h = l.house.as_ref()?;
+        let t = self.chain_tale(&format!("house:{h}"))?;
+        Some(Item { pic: t.pic, sign: Some(Sign::House), ..self.look_row(&format!("{HOUSE}{h}"), &t.name, &t.note) })
+    }
+
+    /// How it works: what is asked for (a goal that every match has comes after the chapters), what
+    /// was open, the chapters about the game, and what is not as in the original.
+    fn rows_how(&self, l: &Lookup) -> Vec<Item> {
+        // (the one about the building that was open is what they want to know)
+        let near = l.house.as_ref().and_then(|h| book::about(&l.game, h)).map(|c| c.id);
+        let (near, others): (Vec<_>, Vec<_>) = self.chapter_hits(&l.game, "").into_iter().partition(|(c, _)| Some(c.id) == near);
+        let chapters = near.into_iter().chain(others).map(|(c, w)| Item { id: self.id(&format!("{BOOK}{}", c.id)), ..self.book_row(c, w) });
+        let rules = (!l.rules.is_empty()).then(|| Item { sign: Some(Sign::Gear), ..self.look_row(RULES, &self.t("help-rules"), &l.rules.len().to_string()) });
+        let (first, last) = if l.own_goal { (self.rows_of_goals(l), Vec::new()) } else { (Vec::new(), self.rows_of_goals(l)) };
+        first.into_iter().chain(self.row_of_house(l)).chain(chapters).chain(last).chain(rules).chain(self.rows_of_changes(l)).collect()
+    }
+
+    /// Whether there is more to tell of it than its name.
+    fn tells(&self, s: &Sight) -> bool {
+        !s.note.trim().is_empty() || self.house_called(&s.name).is_some()
+    }
+
+    /// First what they pointed at, else the building that was open, and then all that is seen: what
+    /// has only a name comes last.
     fn rows_here(&self, l: &Lookup) -> Vec<Item> {
-        let house = l.house.as_ref().and_then(|h| Some((h, self.chain_tale(&format!("house:{h}"))?)));
-        let house = house.map(|(h, t)| Item { pic: t.pic, sign: Some(Sign::House), ..self.look_row(&format!("{HOUSE}{h}"), &t.name, &t.note) });
-        let seen = l.seen.iter().enumerate().map(|(n, s)| Item {
+        let house = self.row_of_house(l);
+        let mut all: Vec<(usize, &Sight)> = l.seen.iter().enumerate().collect();
+        all.sort_by_key(|(n, s)| !(l.pointed && *n == 0 || self.tells(s)));
+        let seen = all.into_iter().map(|(n, s)| Item {
             pic: s.pictured.then(|| self.pic(Picture::Seen(n))).flatten(),
             ..self.look_row(&format!("{SEEN}{n}"), &s.name, brief(&s.name, &s.note))
         });
-        house.into_iter().chain(seen).collect()
+        let mut out: Vec<Item> = seen.collect();
+        if let Some(house) = house {
+            out.insert(usize::from(l.pointed).min(out.len()), house);
+        }
+        out
     }
 
     /// The keys of the game that is played: those that all games have first, then its own. In the
@@ -189,37 +215,53 @@ impl Menu {
         known.map(|(f, _)| self.look_row(&format!("{FINGER}{f}"), &self.t(&format!("finger-{f}")), &self.t(&format!("finger-{f}-short")))).collect()
     }
 
-    fn rows_of_match(&self, l: &Lookup) -> Vec<Item> {
+    /// What a goal is called: by its own name, but not by that of the map. (Where the map only tells
+    /// of itself, and the match has another rule, that one is the goal.)
+    fn goal_name(&self, l: &Lookup, title: &str) -> String {
+        match title {
+            "" => self.t("help-goal"),
+            t if t == l.map && l.goal.iter().any(|g| g.0 != t) => self.t("help-about"),
+            t if t == l.map => self.t("help-goal"),
+            t => t.into(),
+        }
+    }
+
+    fn rows_of_goals(&self, l: &Lookup) -> Vec<Item> {
         let goal = |(n, (title, text)): (usize, &(String, String))| {
-            let title = if title.is_empty() { self.t("help-goal") } else { title.clone() };
-            Item { sign: Some(Sign::Flag), ..self.look_row(&format!("{GOAL}{n}"), &title, brief(&title, text)) }
+            let name = self.goal_name(l, title);
+            let of_map = title.is_empty() || *title == l.map;
+            let note = if of_map && !l.map.is_empty() { &*l.map } else { brief(&name, text) };
+            Item { sign: Some(Sign::Flag), ..self.look_row(&format!("{GOAL}{n}"), &name, note) }
         };
+        l.goal.iter().enumerate().map(goal).collect()
+    }
+
+    fn rows_of_rules(&self, l: &Lookup) -> Vec<Item> {
         let rule = |(key, value): &(String, i32)| {
             let o = self.world.options.iter().find(|o| o.key == *key)?;
             Some(self.look_row(&format!("{RULE}{key}"), &self.option_name(o), &self.value_name(o, *value)))
         };
+        l.rules.iter().filter_map(rule).collect()
+    }
+
+    /// Of every game with other numbers than its own.
+    fn rows_of_changes(&self, l: &Lookup) -> Vec<Item> {
         let changed = |(n, c): &(Numbers, Changes)| {
             let lines = self.changed_numbers(n, c).len();
             let name = format!("{} ({})", self.t("help-changed"), badge(&n.tag));
             (lines > 0).then(|| Item { sign: Some(Sign::Star), ..self.look_row(&format!("{CHANGED}{}", n.tag), &name, &lines.to_string()) })
         };
-        let goals = l.goal.iter().enumerate().map(goal);
-        goals.chain(l.numbers.iter().filter_map(changed)).chain(l.rules.iter().filter_map(rule)).collect()
+        l.numbers.iter().filter_map(changed).collect()
     }
 
-    /// The kinds of numbers the games of the match have.
-    fn kinds(&self, l: &Lookup) -> Vec<(Subject, &'static str)> {
-        KINDS.into_iter().filter(|k| l.numbers.iter().any(|(n, _)| n.stats.iter().any(|s| s.subject == k.0))).collect()
-    }
-
-    /// `None`: all kinds.
-    fn rows_of_numbers(&self, l: &Lookup, kind: Option<Subject>) -> Vec<Item> {
+    /// (These are only found: nobody reads through all of them.)
+    fn rows_of_numbers(&self, l: &Lookup) -> Vec<Item> {
         let tables = l.tables.iter().enumerate().map(|(n, t)| Item { sign: Some(Sign::Star), ..self.look_row(&format!("{TABLE}{n}"), &t.title, "") });
-        let mut out: Vec<Item> = tables.filter(|_| kind.is_none_or(|k| k == Subject::Unit)).collect();
+        let mut out: Vec<Item> = tables.collect();
         for (n, _) in &l.numbers {
             let mut last = None;
             let mut known = std::collections::HashSet::new();
-            for s in n.stats.iter().filter(|s| kind.is_none_or(|k| k == s.subject)) {
+            for s in n.stats.iter() {
                 if last == Some((s.subject, &s.of)) || !known.insert((KINDS.iter().position(|k| k.0 == s.subject), &s.of)) {
                     continue;
                 }
@@ -235,12 +277,6 @@ impl Menu {
             }
         }
         out
-    }
-
-    /// The newest first.
-    fn rows_of_log(&self, l: &Lookup) -> Vec<Item> {
-        let row = |(n, (at, text)): (usize, &(Option<u32>, String))| self.look_row(&format!("{LOG}{n}"), short(text), &at.map_or(String::new(), |s| clock(s.into())));
-        l.log.iter().enumerate().rev().map(row).collect()
     }
 
     /// All that these words are about.
@@ -273,15 +309,14 @@ impl Menu {
             let (n, _) = l.numbers.iter().find(|n| n.0.tag == game)?;
             Some(n.stats.iter().filter(|s| is_of(s, of)).any(|s| Menu::fits(text, &[&self.subject_name(n, s), &self.field_name(n, s)])))
         };
-        let numbers = self.rows_of_numbers(l, None).into_iter();
+        let numbers = self.rows_of_numbers(l).into_iter();
         out.extend(numbers.filter(|i| Menu::fits(text, &[&i.name]) || fields(&self.name_of(i.id)).unwrap_or(false)));
-        let of_match = self.rows_of_match(l).into_iter().filter(|i| {
+        let of_match = self.rows_of_goals(l).into_iter().chain(self.rows_of_changes(l)).chain(self.rows_of_rules(l)).filter(|i| {
             let about = self.look_text(l, &self.name_of(i.id));
             Menu::fits(text, &[&i.name, &i.note, &about])
         });
         out.extend(of_match);
         out.extend(self.rows_of_fingers(l).into_iter().filter(|i| Menu::fits(text, &[&i.name, &i.note])));
-        out.extend(self.rows_of_log(l).into_iter().filter(|i| Menu::fits(text, &[&i.name])));
         out
     }
 
@@ -347,8 +382,9 @@ impl Menu {
             let mut t = Tale { pic, ..words(&s.name, &s.note) };
             // it builds a house: what that is good for, too
             if let Some(house) = self.look_chain(l, row).and_then(|h| self.chain_tale(&h)) {
-                let told = !t.bits.is_empty();
-                t.bits.extend(house.bits.into_iter().filter(|b| !(told && matches!(b, Bit::Text(_)))));
+                // (its first text says what the note has said already)
+                let again = !t.bits.is_empty() && matches!(house.bits.first(), Some(Bit::Text(_)));
+                t.bits.extend(house.bits.into_iter().skip(again as usize));
             }
             return t;
         }
@@ -368,7 +404,7 @@ impl Menu {
         }
         if let Some(n) = of(GOAL).and_then(|n| n.parse::<usize>().ok()) {
             let (title, text) = l.goal.get(n).cloned().unwrap_or_default();
-            return words(&if title.is_empty() { self.t("help-goal") } else { title }, &text);
+            return words(&self.goal_name(l, &title), &text);
         }
         if let Some((key, value)) = of(RULE).and_then(|k| l.rules.iter().find(|r| r.0 == k)) {
             let Some(o) = self.world.options.iter().find(|o| o.key == *key) else { return Tale::default() };
@@ -376,6 +412,10 @@ impl Menu {
             let usual = o.presets.map(|p| (self.t("original"), self.value_name(o, p[0])));
             t.bits.extend(pairs([(self.t("help-now"), self.value_name(o, *value))].into_iter().chain(usual).collect()));
             return t;
+        }
+        if row == RULES {
+            let all = self.rows_of_rules(l).into_iter().map(|i| (i.name.to_string(), i.note.to_string())).collect();
+            return Tale { sign: Some(Sign::Gear), name: self.t("help-rules").into(), bits: pairs(all).collect(), ..Tale::default() };
         }
         if let Some((n, c)) = of(CHANGED).and_then(|g| l.numbers.iter().find(|n| n.0.tag == g)) {
             return Tale { name: self.t("help-changed").into(), bits: pairs(self.changed_numbers(n, c)).collect(), ..Tale::default() };
@@ -397,12 +437,6 @@ impl Menu {
             let text = Bit::Text(t.text.as_str().into());
             return Tale { name: t.title.as_str().into(), bits: std::iter::once(text).chain(pairs(t.lines.clone())).collect(), ..Tale::default() };
         }
-        if let Some((at, text)) = of(LOG).and_then(|n| l.log.get(n.parse::<usize>().ok()?)) {
-            // (one sentence is all there is to say)
-            let name = short(text);
-            let more = if text.trim().trim_end_matches('.') == name { "" } else { text };
-            return Tale { note: at.map_or(String::new(), |s| clock(s.into())).into(), ..words(name, more) };
-        }
         Tale::default()
     }
 
@@ -422,7 +456,7 @@ impl Menu {
             Some(("to-book", "book", Sign::Right))
         } else if row.starts_with(KEY) {
             Some(("to-controls", "controls", Sign::Keyboard))
-        } else if row.starts_with(RULE) {
+        } else if row.starts_with(RULE) || row == RULES {
             Some(("to-options", "options", Sign::Gear))
         } else {
             None
@@ -435,16 +469,13 @@ impl Menu {
         let shown = &self.at.help;
         let mut p = Page::new("help", "help", &self.t("help"));
         let l = self.looked();
-        let tabs = &TABS[..if self.world.lookup.is_some() { TABS.len() } else { IN_MENU }];
         p = p.note(&l.open);
         let text = shown.list.text.trim();
-        let at = tabs[shown.tab.min(tabs.len() - 1)];
+        let at = TABS[shown.tab.min(TABS.len() - 1)];
         let finding = !text.is_empty();
         let mut at_chains = false;
-        // where the row leads to; and the way to the makers, on every side of the page
+        // where the row leads to
         let mut act = Vec::new();
-        let kinds = self.kinds(l);
-        let kind = shown.kind.min(kinds.len().saturating_sub(1));
         if at == "keys" && !finding && shown.device < 2 {
             let entries = self.key_entries(l, shown.device == 1);
             p = match entries.is_empty() {
@@ -454,11 +485,9 @@ impl Menu {
         } else {
             let items = self.kept("look-list", &shown.list, || match at {
                 _ if finding => self.look_for(l, text),
-                "here" => self.rows_here(l),
+                "how" => self.rows_how(l),
                 "keys" => self.rows_of_fingers(l),
-                "match" => self.rows_of_match(l),
-                "numbers" => self.rows_of_numbers(l, kinds.get(kind).map(|k| k.0)),
-                _ => self.rows_of_log(l),
+                _ => self.rows_here(l),
             });
             match self.seen_row(&items, &shown.list) {
                 None if finding => p = p.with("story", self.empty("no-hits", "no-hits-text")),
@@ -466,39 +495,48 @@ impl Menu {
                 Some(row) => {
                     let about = self.look_tale(l, &row);
                     let first = items.chosen.map(|n| items.items[n].id).unwrap_or_default();
-                    p = p.with("list", Body::Items(items)).with("story", Body::Own(Rc::new(move |room: &Room| tale(&about, room)))).first(first);
+                    // (half a window with nothing in it only looks as if something was missing)
+                    let names = at == "here" && !finding && l.house.is_none() && !l.seen.iter().any(|s| self.tells(s));
+                    p = p.with("list", Body::Items(items)).first(first);
+                    if !names {
+                        p = p.with("story", Body::Own(Rc::new(move |room: &Room| tale(&about, room))));
+                    }
                     if let Some((name, key, sign)) = self.look_leads(l, &row) {
                         at_chains = name == "to-chains";
-                        act.push(self.main(name, key, Some(sign)));
+                        act.push(self.button(name, key, Some(sign), Rank::Normal));
                     }
                 }
             }
         }
         if !finding {
-            let names = tabs.iter().map(|t| self.t(&format!("help-{t}"))).collect();
+            let names = TABS.iter().map(|t| self.t(&format!("help-{t}"))).collect();
             p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("part", "", names, shown.tab) }));
             if at == "keys" {
                 let names = ["keyboard", "controller", "fingers"].iter().map(|n| self.t(n)).collect();
                 p = p.with("device", Body::Pick(self.pick("device", "", names, shown.device)));
             }
-            if at == "numbers" && kinds.len() > 1 {
-                let names = kinds.iter().map(|k| self.t(k.1)).collect();
-                p = p.with("category", Body::Pick(self.pick("category", "", names, kind))).opening("category");
-            }
+        }
+        // the way to the makers, on every side of the page
+        // (a controller has a button for it, which is shown beside it)
+        let key = if self.world.can.phone || self.with_pad { String::new() } else { self.t("help-report-key") };
+        let main = self.main("report", "help-report", Some(Sign::Flag));
+        // (one key is enough: where F2 is said, the menu's own for it is not shown beside it)
+        let report = Item { key: main.key.filter(|_| key.is_empty()), note: key.into(), ..main };
+        p = p.with("report", Body::Items(Items::new("help-report", vec![report])));
+        if !act.is_empty() {
+            p = p.with("act", Body::Items(Items::new("help-act", act)));
         }
         // where one goes on from here
         // (a building leads there itself: not two buttons with one name)
         let has_chains = if self.world.lookup.is_some() { self.help_tribe().is_some() } else { !self.world.have().is_empty() };
-        let chains = (has_chains && !at_chains).then(|| self.small("chains", "chains", None));
-        let chains = chains.into_iter().chain(self.has_book().then(|| self.small("book", "book", None)));
-        act.push(self.button("report", "report", Some(Sign::Flag), Rank::Normal));
-        p = p.with("act", Body::Items(Items::new("help-act", act)));
         let more: Vec<Item> = match at {
             _ if finding => Vec::new(),
-            "here" => chains.chain(l.manual.then(|| self.small("manual", "manual", None))).chain([self.small("credits", "credits", None)]).collect(),
-            "keys" => vec![self.small("controls", "help-set-keys", None)],
-            "match" => vec![self.small("options", "help-set-options", None)],
-            "numbers" => chains.collect(),
+            "how" => {
+                let chains = (has_chains && !at_chains).then(|| self.small("chains", "chains", Some(Sign::Leads)));
+                let manual = l.manual.then(|| self.small("manual", "manual", None));
+                chains.into_iter().chain(manual).chain([self.small("credits", "credits", Some(Sign::Heart))]).collect()
+            }
+            "keys" => vec![self.small("controls", "help-set-keys", Some(Sign::Keyboard))],
             _ => Vec::new(),
         };
         if !more.is_empty() {
@@ -517,6 +555,8 @@ impl Menu {
     fn follow_row(&mut self, ui: &mut Ui, seat: usize, row: &str) {
         if let Some(key) = row.strip_prefix(KEY) {
             self.to_controls(ui, seat, key);
+        } else if row == RULES {
+            self.open(ui, "options");
         } else if let Some(key) = row.strip_prefix(RULE) {
             self.at.options.text = self.world.options.iter().find(|o| o.key == key).map_or(String::new(), |o| self.option_name(o));
             self.open(ui, "options");
@@ -525,15 +565,6 @@ impl Menu {
         } else if let Some(chain) = self.look_chain(self.looked(), row) {
             self.to_chains(ui, &chain);
         }
-    }
-
-    /// The chapter about the building that is shown or was open in the match.
-    fn chapter_here(&self) -> Option<&'static str> {
-        let l = self.world.lookup.as_deref()?;
-        let row = self.lists.borrow().get("look-list").cloned().and_then(|items| self.seen_row(&items, &self.at.help.list));
-        let shown = row.and_then(|r| Some(self.look_chain(l, &r)?.strip_prefix("house:")?.to_owned()));
-        let about = |house: &String| book::about(&l.game, house).map(|c| c.id);
-        shown.as_ref().and_then(about).or_else(|| l.house.as_ref().and_then(about))
     }
 
     fn to_controls(&mut self, ui: &mut Ui, seat: usize, key: &str) {
@@ -556,11 +587,6 @@ impl Menu {
                 self.at.help.device = *n;
                 clear(&mut self.at.help);
             }
-            (What::Choose(n), "category") => {
-                self.at.help.kind = *n;
-                clear(&mut self.at.help);
-            }
-            (What::Press, "category") => self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.into(), e.seat)),
             (What::Text(t), "search") => {
                 clear(&mut self.at.help);
                 self.at.help.list.text = t.clone();
@@ -587,10 +613,6 @@ impl Menu {
                 }
             }
             (What::Press, _) if name.starts_with("key:") => self.to_controls(ui, e.seat, &name[4..]),
-            (What::Press, "book") => {
-                let chapter = self.chapter_here();
-                self.open_book(ui, chapter);
-            }
             // (the text of a chapter leads on in the book)
             (What::Press, _) if name.starts_with("go:") => match self.at_chapter() {
                 true => self.follow_book(ui, e, &name[3..]),

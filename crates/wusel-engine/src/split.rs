@@ -402,11 +402,13 @@ pub fn desk(scene: &Scene, views: &[View], beside: Option<&mut Beside>) -> Desk 
 pub fn pass(primary: &mut Scene, views: &mut [View], mut beside: Option<&mut Beside>, ms: f32) {
     if primary.ahead.is_none() {
         primary.advance_frame(ms, &mut followers(views, beside.as_deref_mut()));
+        primary.own_mil().share_effects(&mut followers(views, beside.as_deref_mut()));
         return follow_jump(primary, views, beside);
     }
     let until = std::time::Instant::now() + crate::ahead::SLICE;
     let mut mils = followers(views, beside.as_deref_mut());
     while primary.step_ahead(&mut mils) && std::time::Instant::now() < until {}
+    primary.own_mil().share_effects(&mut mils);
     if primary.ahead.is_none() {
         // (nobody wants to hear a whole minute at once)
         primary.mil.sounds.clear();
@@ -438,6 +440,7 @@ fn followers<'a>(views: &'a mut [View], beside: Option<&'a mut Beside>) -> Vec<(
 /// Advance the game, following it tick by tick in every view.
 pub fn advance(primary: &mut Scene, views: &mut [View], mut beside: Option<&mut Beside>, ms: f32) {
     primary.advance_views(ms, &mut followers(views, beside.as_deref_mut()));
+    primary.own_mil().share_effects(&mut followers(views, beside.as_deref_mut()));
     follow_jump(primary, views, beside);
 }
 

@@ -24,6 +24,7 @@ mod pathing;
 mod repairs;
 mod script;
 mod shore;
+mod strongest;
 mod sweep;
 mod tweaks;
 mod united;

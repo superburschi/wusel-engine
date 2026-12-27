@@ -61,6 +61,9 @@ pub struct MapEntry {
     pub single_player: bool,
     /// People together against computer players.
     pub coop: bool,
+    /// It has a goal, a script or a text of its own: it may want something else than to defeat
+    /// everybody. Not known of all kinds of maps.
+    pub asks: bool,
     /// See [`crate::Head::needs`].
     pub needs: Option<String>,
     /// From a folder for the player's maps, not one of the game's own.
@@ -133,6 +136,7 @@ pub fn random_maps(game: GameId) -> MapEntry {
         land: None,
         single_player: false,
         coop: false,
+        asks: false,
         needs: None,
         own: false,
     }

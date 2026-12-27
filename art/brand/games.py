@@ -125,41 +125,39 @@ def palm(high=72):
         rock("trunk", top + polar(i * 72, 3.4) - UP * 3, (2.6, 2.6, 2.8), 1, .1, tint=(1.3, .9, .5))
 
 
-def mushroom(high, q, lean=0.0, spots=11):
-    """A stout stem, gills that shine a little, and a cap with pale spots."""
+def mushroom(kind, high, q, lean=0.0):
+    """As they grow in the land of the Dark Tribe (`cap` in ground.py), seen from near: a stout stem and a wide, plain cap,
+    highest in its middle, with an edge that turns down."""
     n = 9
     stem = [V((lean * (i / n) ** 2, 0, high * i / n)) for i in range(n + 1)]
     tube("stem", stem, [q * (.34 - .16 * math.sin(math.pi * min(1, .2 + i / n))) for i in range(n + 1)], 14, wobble=.04)
     c = stem[-1]
     with at(c.x, 0):
         z = high - q * .16
-        lathe("gills", [(q * .1, z + q * .10), (q * .96, z)], 40, vary=0)
-        dome = [(q * math.cos(t) ** .8, z + q * .74 * math.sin(t)) for t in (math.pi / 2 * i / 12 * .995 for i in range(13))]
-        lathe("cap", [(q * .93, z - q * .05)] + dome, 40, lambda w, i: q * .02 * math.sin(3 * w + i * .5), vary=.1)
-        for k in range(spots):
-            w, t = k * 137.5, .25 + 1.15 * ((k + .5) / spots)
-            o = polar(w)
-            p = o * q * math.cos(t) ** .8 + UP * (z + q * .74 * math.sin(t))
-            m = (o * math.cos(t) + UP * math.sin(t)).normalized()
-            s = m.cross(UP).normalized() if abs(m.z) < .98 else V((1, 0, 0))
-            e = q * r(.09, .16)
-            rock("spot", p, (e, e, e * .45), 1, .15, axes=(s, m.cross(s), m), vary=.1)
+        lathe("gills", [(q * .1, z + q * .16), (q * .9, z + q * .02)], 40, vary=0)
+        edge = [(.9, .02), (.94, -.07), (.985, -.05), (1, .04), (.975, .15), (.9, .28), (.79, .40), (.65, .50), (.5, .575), (.36, .63), (.25, .672), (.15, .706), (.07, .73), (.004, .74)]
+        lathe(kind, [(q * a, z + q * b) for a, b in edge], 48, lambda w, i: q * .022 * math.sin(3 * w + .4) + q * .010 * math.sin(7 * w), vary=.05)
+
+
+def growing():
+    rough = dict(crevice=.7)
+    material("brown", [(72, 58, 24), (130, 106, 50), (184, 162, 94)], (.07, .07, .07), 5, (.3, .7), .35, .45, **rough)
+    material("white", [(158, 162, 150), (206, 210, 198), (240, 241, 230)], (.09, .09, .09), 5, (.3, .7), .3, .45, **rough)
+    material("stem", [(118, 104, 82), (178, 164, 134), (216, 206, 178)], (.5, .5, .08), 5, (.3, .7), .7)
+    material("gills", [(120, 100, 70), (190, 172, 132)], (.2, .2, .2), 3, (.3, .7), .2)
 
 
 def fungi():
-    material("cap", [(50, 14, 70), (112, 38, 142), (176, 92, 198)], (.09, .09, .09), 5, (.3, .7), .3, .38, crevice=.7)
-    material("spot", [(214, 206, 170), (250, 246, 220)], (.4, .4, .4), 3, (.3, .7), .4)
-    material("stem", [(118, 104, 92), (188, 174, 150), (228, 218, 194)], (.5, .5, .08), 5, (.3, .7), .7)
-    material("gills", [(150, 92, 170), (214, 150, 224)], (.2, .2, .2), 3, (.3, .7), .2, glow=.25)
-    mushroom(74, 40, 5)
+    growing()
+    mushroom("brown", 74, 40, 5)
 
 
 def fungus():
-    mushroom(40, 23, -5, 8)
+    mushroom("white", 40, 23, -5)
 
 
 def button():
-    mushroom(20, 12, 2, 5)
+    mushroom("brown", 20, 12, 2)
 
 
 def stump():

@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 use wusel_formats::{install, map::MapFile};
-use wusel_game::agreed::Agreed;
-use wusel_game::entity::{Id, Kind, PileRole};
+use wusel_game::agreed::{Agreed, TOWN_RESTS};
+use wusel_game::entity::{Activity, Building, Id, Kind, PileRole, Settler};
 use wusel_game::game::{Command, Game, MS_PER_TICK};
 use wusel_game::grid::{Pos, Spiral};
 use wusel_game::military::{MilEvent, SQUAD_LEADER, bt};
@@ -37,11 +37,15 @@ fn game(map: &str, agreed: Agreed) -> Option<Game> {
 
 /// A free game of these tribes on a map for several, in these teams.
 fn free_game(tribes: &[u8], teams: &[u8], kind: u8, agreed: Agreed) -> Option<Game> {
+    free_game_of(tribes, teams, &vec![kind; tribes.len()], agreed)
+}
+
+fn free_game_of(tribes: &[u8], teams: &[u8], kinds: &[u8], agreed: Agreed) -> Option<Game> {
     let map = wusel_game::randmap::open_map(&install::find()?.join("Map/Multiplayer/Rush Me.map")).ok()?;
     let mut setup = GameSetup::from_map(&map);
     setup.start_resources = 2;
     for (n, s) in setup.slots.iter_mut().enumerate() {
-        *s = if n < tribes.len() { Slot { team: teams[n], kind } } else { Slot { team: 0, kind: 0 } };
+        *s = if n < tribes.len() { Slot { team: teams[n], kind: kinds[n] } } else { Slot { team: 0, kind: 0 } };
     }
     setup.tribes = tribes.to_vec();
     setup.tribes.resize(setup.slots.len(), 0);
@@ -619,6 +623,128 @@ fn whoever_gives_up_leaves_what_was_agreed() {
         assert!(heir.2 > ally.2 + before.2 / 2, "the land goes to the ally");
         assert!(heir.1 >= ally.1 + 5, "and the soldiers");
     }
+}
+
+// ---- the towns of beaten players ----
+
+fn houses(g: &Game, player: u8) -> Vec<(Id, &Building)> {
+    g.entities.iter().filter(|e| e.alive && e.owner == player).filter_map(|e| Some((e.id, g.entities.building(e.id)?))).collect()
+}
+
+fn people(g: &Game, player: u8) -> Vec<(Id, &Settler)> {
+    g.entities.iter().filter(|e| e.alive && e.owner == player).filter_map(|e| Some((e.id, g.entities.settler(e.id)?))).collect()
+}
+
+/// He works, or is on his way to it.
+fn at_work(s: &Settler) -> bool {
+    matches!(s.activity, Activity::Job(_) | Activity::Convert { .. } | Activity::Dig { .. } | Activity::Build { .. } | Activity::Specialist)
+}
+
+/// Goods of a player, wherever they are.
+fn goods(g: &Game, player: u8) -> usize {
+    let lie = g.entities.iter().filter(|e| e.alive && e.owner == player).filter_map(|e| g.entities.pile(e.id)).map(|p| usize::from(p.amount)).sum::<usize>();
+    lie + people(g, player).iter().filter(|(_, s)| s.carrying != 0).count()
+}
+
+/// Two towns of computer players in full swing, and somebody without whom the match would be over.
+fn towns(given_up: u8) -> Option<Game> {
+    let mut g = free_game_of(&[0, 1, 2], &[1, 2, 3], &[2, 2, 1], Agreed { given_up, ..Agreed::default() })?;
+    let busy = |g: &Game| {
+        let h = houses(g, 1);
+        let sites = h.iter().filter(|(_, b)| b.site.is_some()).count();
+        let carriers = people(g, 1).iter().filter(|(_, s)| matches!(&s.activity, Activity::Job(run) if run.return_to.is_some())).count();
+        sites > 1 && h.len() - sites > 8 && carriers > 2
+    };
+    run(&mut g, 4000);
+    assert!(until(&mut g, 12_000, busy), "the town works");
+    Some(g)
+}
+
+/// The first player loses, with a soldier and a geologist on their way.
+fn beaten(g: &mut Game) -> (Id, Pos, Id) {
+    let at = open_cell(g, g.players[0].start);
+    let to = open_cell(g, at.offset(14, 0));
+    let soldier = spawn(g, 1, SWORDSMAN, at);
+    let free = g.free_cell_near(at).expect("free cell");
+    let geologist = g.spawn_settler(1, wusel_game::specialists::GEOLOGIST, free).unwrap();
+    g.step(&[
+        (1, Command::MoveUnits { player: 1, ids: vec![soldier], to, flags: 0 }),
+        (1, Command::MoveSpecialists { player: 1, ids: vec![geologist], to }),
+        (1, Command::GiveUp { player: 1 }),
+    ]);
+    assert!(g.defeated(1) && !g.defeated(2) && !g.defeated(3));
+    assert_eq!(g.unit(soldier).unwrap().dest, Some(to));
+    (soldier, to, geologist)
+}
+
+/// Whatever was agreed: the houses of a beaten player are off, and nobody brings them anything.
+#[test]
+fn the_houses_of_the_beaten_stop() {
+    for given_up in [0, TOWN_RESTS] {
+        let Some(mut g) = towns(given_up) else { return };
+        let on = |g: &Game, p: u8| houses(g, p).iter().map(|(id, b)| (*id, b.working)).collect::<Vec<_>>();
+        let mut same = g.clone();
+        same.step(&[]);
+        let (_, _, geologist) = beaten(&mut g);
+        assert_eq!([on(&g, 2), on(&g, 3)], [on(&same, 2), on(&same, 3)], "the others' houses are as they were");
+        let still = |g: &Game| houses(g, 1).iter().filter(|(_, b)| b.working && !bt::is_tower(b.btype)).count();
+        assert_eq!(still(&g), 0, "no house works");
+        for (id, s) in people(&g, 1) {
+            let Activity::Job(run) = &s.activity else { continue };
+            let Some(pile) = g.entities.pile(run.dest).filter(|p| run.return_to.is_some() && p.role == PileRole::Deliver) else { continue };
+            let tower = g.entities.building(pile.building).is_none_or(|b| bt::is_tower(b.btype));
+            assert!(tower, "{id} brings something to a house that stands still");
+        }
+        run(&mut g, 20);
+        // in the original the others go on with what they do
+        assert_eq!(g.specialist(geologist).is_some(), given_up == 0);
+    }
+}
+
+/// With the rule everybody lays down the work, and it stays like that; soldiers get to where they
+/// were sent. A saved match goes on in the same way.
+#[test]
+fn the_town_of_the_beaten_rests() {
+    let Some(mut g) = towns(TOWN_RESTS) else { return };
+    let (soldier, to, geologist) = beaten(&mut g);
+    assert!(g.town_rests(1) && !g.town_rests(2));
+    run(&mut g, 20);
+    assert!(houses(&g, 1).iter().all(|(_, b)| b.site.is_none() || !b.working), "no site is built on");
+    // (only workers of houses finish their round)
+    let others = people(&g, 1).into_iter().filter(|(_, s)| at_work(s) && !matches!(&s.activity, Activity::Job(run) if run.return_to.is_none())).count();
+    assert_eq!(others, 0, "nobody works outside the houses");
+    assert!(matches!(g.entities.settler(geologist).unwrap().activity, Activity::Idle));
+    let coming = |g: &Game| g.entities.iter().filter(|e| e.alive && e.owner == 1).filter_map(|e| g.entities.pile(e.id)).map(|p| u32::from(p.coming) + u32::from(p.leaving)).sum::<u32>();
+    let mut saved: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+    saved.rebuild_derived(rules());
+
+    run(&mut g, 2000);
+    assert!(pos(&g, soldier).dist(to) <= 3, "the soldier is where he was sent");
+    assert_eq!(people(&g, 1).iter().filter(|(_, s)| at_work(s)).count(), 0, "every round is over");
+    assert_eq!(coming(&g), 0, "nothing is waited for or kept for anybody");
+    let state = |g: &Game| (goods(g, 1), people(g, 1).len(), houses(g, 1).iter().map(|(id, b)| (*id, b.site.is_some())).collect::<Vec<_>>());
+    let before = state(&g);
+    run(&mut g, 1500);
+    let after = state(&g);
+    assert!(after.0 <= before.0 && after.1 <= before.1, "nothing new: {before:?} {after:?}");
+    assert!(after.2.iter().all(|h| before.2.contains(h)), "nothing is built");
+    assert!(people(&g, 2).iter().any(|(_, s)| at_work(s)) && houses(&g, 2).iter().any(|(_, b)| b.working), "the other town goes on");
+    run(&mut saved, 3500);
+    assert_eq!(saved.state_hash(), g.state_hash());
+}
+
+/// It is the same for whoever loses the last tower.
+#[test]
+fn without_a_tower_the_town_rests() {
+    let Some(mut g) = towns(TOWN_RESTS) else { return };
+    for id in houses(&g, 1).into_iter().filter(|(_, b)| bt::is_tower(b.btype)).map(|(id, _)| id).collect::<Vec<_>>() {
+        g.demolish(id, false);
+    }
+    assert!(until(&mut g, 200, |g| g.defeated(1)));
+    run(&mut g, 2000);
+    assert!(houses(&g, 1).iter().all(|(_, b)| !b.working));
+    assert_eq!(people(&g, 1).iter().filter(|(_, s)| at_work(s)).count(), 0);
+    assert!(!g.defeated(2) && people(&g, 2).iter().any(|(_, s)| at_work(s)));
 }
 
 /// The last side that is left has won.

@@ -6,9 +6,21 @@
 use super::{Home, gather};
 use crate::menu::{Question, QuestionKey};
 use crate::platform::{RemoteSave, ToAccount};
-use crate::settings;
-use std::sync::mpsc::channel;
+use crate::{edition, paths, savegame, settings};
+use anyhow::Context;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use wusel_menu::world::Net;
+
+/// A copy of all savegames for the player's downloads. What to say about it.
+pub(super) fn zip_saves() -> anyhow::Result<String> {
+    let folder = super::sources::downloads().with_context(|| tr!("saves-no-downloads"))?;
+    let day = crate::dates::day_at(crate::replay::unix_now());
+    let zip = edition::free_zip(&folder, &format!("{} savegames {day}", wusel_setup::FOLDER));
+    if !edition::pack_saves(&paths::saves_dir(), &zip)? {
+        return Ok(tr!("saves-zip-none"));
+    }
+    Ok(tr!("saves-zipped", file = &*zip.file_name().unwrap_or_default().to_string_lossy()))
+}
 
 impl Home {
     pub(crate) fn failure(&self) -> Option<String> {
@@ -48,7 +60,7 @@ impl Home {
     pub(super) fn ask_again(&mut self) {
         let Some(q) = &self.question else { return };
         let w = &self.menu.world;
-        let first = w.first && self.menu.page() == w.questions();
+        let first = w.first && [w.questions(), "landscape", "start"].contains(&self.menu.page());
         if self.menu.asking().is_some() || first || self.menu.page() == "loading" {
             return;
         }
@@ -87,9 +99,16 @@ impl Home {
         let Some(done) = self.signing.as_ref().and_then(|r| r.try_recv().ok()) else { return };
         self.signing = None;
         self.loaded();
-        // everything that is the player's is another one's now
+        self.other_player();
+        if let Err(why) = done {
+            self.error(&why);
+        }
+    }
+
+    /// Everything that is the player's is another one's now.
+    pub(super) fn other_player(&mut self) {
         let w = &mut self.menu.world;
-        (w.options, w.numbers, w.progress) = (gather::options(), gather::numbers(w.language), super::progress());
+        (w.options, w.progress) = (gather::options(), super::progress());
         gather::presets(w);
         w.campaign_preset = settings::get().campaign_preset.min(2).into();
         w.online.account = gather::account();
@@ -97,11 +116,39 @@ impl Home {
             p.name = crate::platform::own_name();
         }
         self.remote_saves.clear();
-        w.replays = gather::replays();
-        self.saves_changed();
+        // (this reads the games with their numbers and the savegames, too)
         self.speak();
-        if let Err(why) = done {
-            self.error(&why);
+    }
+
+    /// Something of the account page that takes a while; one at a time. `long`: with a page meanwhile.
+    pub(super) fn chore(&mut self, long: bool, work: impl FnOnce() -> anyhow::Result<String> + Send + 'static) {
+        if self.chore.is_some() {
+            return;
+        }
+        if long {
+            self.loading(tr!("menu-loading"), None, false);
+        }
+        let (tx, rx) = channel();
+        let work = move || _ = tx.send(work().map_err(|e| format!("{e:#}")));
+        match std::thread::Builder::new().name("account".into()).spawn(work) {
+            Ok(_) => self.chore = Some(rx),
+            Err(e) => self.error(&e.to_string()),
+        }
+    }
+
+    pub(super) fn look_chore(&mut self) {
+        let done = match self.chore.as_ref().map(Receiver::try_recv) {
+            None | Some(Err(TryRecvError::Empty)) => return,
+            Some(Ok(done)) => done,
+            Some(Err(TryRecvError::Disconnected)) => Ok(String::new()),
+        };
+        self.chore = None;
+        self.loaded();
+        self.menu.world.online.account = gather::account();
+        self.menu.refresh(&mut self.ui);
+        match done {
+            Ok(text) => self.notify(&text),
+            Err(why) => self.error(&why),
         }
     }
 
@@ -114,7 +161,47 @@ impl Home {
         }
     }
 
+    /// Some are written while the pages are there or were being read already ([`super::saving::keep`],
+    /// and the recording of the match before): then they are read again, in a thread. True: they have come.
+    pub(super) fn look_saves(&mut self) -> bool {
+        let Some(come) = &self.saved else {
+            let now = savegame::written();
+            // (the pages over a match see to it themselves)
+            if self.below.is_none() && !self.is_coming() && std::mem::replace(&mut self.written, now) != now {
+                let ((to, from), remote) = (channel(), self.remote_saves.clone());
+                let work = move || _ = to.send((gather::saves(&remote), gather::replays()));
+                match std::thread::Builder::new().name("savegames".into()).spawn(work) {
+                    Ok(_) => self.saved = Some(from),
+                    Err(_) => self.saves_changed(),
+                }
+            }
+            return false;
+        };
+        match come.try_recv() {
+            Ok((saves, replays)) => {
+                let w = &mut self.menu.world;
+                (w.saves, w.replays, w.last) = (saves, replays, None);
+                gather::previews(w);
+                w.last = gather::last(&w.saves);
+                self.saved = None;
+                true
+            }
+            Err(TryRecvError::Empty) => false,
+            Err(TryRecvError::Disconnected) => {
+                self.saved = None;
+                false
+            }
+        }
+    }
+
+    /// The recording of the match before is complete now.
+    pub(super) fn read_again(&mut self) {
+        self.written = savegame::written().wrapping_sub(1);
+    }
+
     pub(super) fn saves_changed(&mut self) {
+        // (what a thread is still reading may be older)
+        (self.saved, self.written) = (None, savegame::written());
         let w = &mut self.menu.world;
         w.saves = gather::saves(&self.remote_saves);
         gather::previews(w);

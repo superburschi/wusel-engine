@@ -272,6 +272,9 @@ fn a_way_to_the_simulation() {
         desk.wait(0.5);
         assert_eq!(desk.find_control(0, button).is_some(), tries);
     }
+    // (after everything that belongs to a match)
+    let leave = |act: &Act| matches!(act, Act::Game(Action::AskToLeave) | Act::Show(Page::Quit));
+    assert!(desk.at_control(0, button).1 > desk.at_control(0, leave).1);
     desk.outs.clear();
     desk.click(desk.at_control(0, button));
     desk.wait(0.5);
@@ -348,7 +351,7 @@ fn all_help() {
     assert_eq!(asked(&mut desk), []);
 }
 
-/// The way to the settings: a key and a button as the option says, for fingers the button.
+/// The way to the settings: a button as the option says, for fingers and a controller, too. No key has it by itself.
 #[test]
 fn the_settings() {
     let Some(mut desk) = desk_of(&[Some(0)], &OWN, options(), &[]) else { return };
@@ -360,18 +363,19 @@ fn the_settings() {
         options
     };
     let state = desk.state.clone();
-    // (the same key with the keys of the original, and F11 is that for the full screen)
+    // (none with the keys of the original either, and F11 is that for the full screen)
     let mut original = with(true, false);
     original.keys = Default::default();
     desk.table.set_options(&state, original);
     asked(&mut desk);
     desk.key_with(Key::ShiftLeft, Key::F12);
-    assert_eq!(asked(&mut desk), 1);
-    desk.table.set_options(&state, with(true, false));
-    desk.key(Key::F11);
     assert_eq!(asked(&mut desk), 0);
-    desk.key_with(Key::ShiftLeft, Key::F12);
-    assert_eq!(asked(&mut desk), 1);
+    desk.table.set_options(&state, with(true, false));
+    for key in [Key::F11, Key::F12] {
+        desk.key(key);
+        desk.key_with(Key::ShiftLeft, key);
+        assert_eq!(asked(&mut desk), 0, "{key:?}");
+    }
     desk.table.place_mut(0).show(Page::System);
     desk.wait(0.5);
     let at = desk.at_control(0, button);

@@ -12,6 +12,7 @@ use crate::{
     world::*,
 };
 use wusel_catalog::Campaign;
+use wusel_input::action::Action;
 use wusel_ui::{
     node::Sign,
     page::*,
@@ -52,6 +53,7 @@ impl Menu {
         let all = [
             (Tab::Games, "sources-games"),
             (Tab::Of(Group::Pictures), "sources-pictures"),
+            (Tab::Of(Group::Sounds), "sources-sounds"),
             (Tab::Of(Group::Maps), "sources-maps"),
             (Tab::Of(Group::Campaigns), "sources-campaigns"),
             (Tab::Of(Group::AddOns), "sources-add-ons"),
@@ -59,7 +61,7 @@ impl Menu {
         ];
         let shown = |t: Tab| match t {
             Tab::Games => true,
-            Tab::Of(g) => self.world.sources.iter().any(|s| s.group == g),
+            Tab::Of(g) => self.of_tab(g).next().is_some(),
             Tab::Downloads => self.world.downloads.looked,
         };
         all.into_iter().filter(|t| shown(t.0)).collect()
@@ -72,7 +74,7 @@ impl Menu {
     }
 
     fn of_tab(&self, group: Group) -> impl Iterator<Item = &Source> {
-        self.world.sources.iter().filter(move |s| s.group == group)
+        self.world.sources.iter().filter(move |s| s.group == group && (s.games.is_empty() || s.games.iter().any(|t| self.world.offers(t))))
     }
 
     fn copies_of<'a>(&'a self, tag: &'a str) -> impl Iterator<Item = (usize, &'a GameCopy)> {
@@ -82,14 +84,15 @@ impl Menu {
     fn source_items(&self) -> Items {
         let l = &self.at.sources.list;
         self.kept("source-list", l, || match self.source_tab() {
-            Tab::Games => TAGS.iter().flat_map(|t| {
+            Tab::Games => self.tags().flat_map(|t| {
                 let copies = self.copies_of(t).map(|(n, c)| self.copy_row(n, c));
                 // (one copy says everything about itself in the game's row)
                 let copies: Vec<_> = copies.collect();
                 std::iter::once(self.game_row(t)).chain(if copies.len() > 1 { copies } else { Vec::new() })
             }).collect(),
             Tab::Of(group) => {
-                let fits = |s: &&Source| l.game.is_empty() || s.games.is_empty() || s.games.contains(&l.game);
+                let game = self.game_of(l);
+                let fits = |s: &&Source| game.is_empty() || s.games.is_empty() || s.games.iter().any(|t| t == game);
                 let mut all: Vec<&Source> = self.of_tab(group).filter(fits).collect();
                 // what is here comes first
                 all.sort_by_key(|s| s.here.is_empty() && !s.built_in);
@@ -133,6 +136,7 @@ impl Menu {
                 progress = s.busy;
                 (self.t("handing"), Sign::Down)
             }
+            _ if s.waits.is_some() => (self.t(if s.waits == Some(Waits::ForFile) { "waits-short" } else { "no-room-short" }), Sign::Down),
             _ if s.here.is_empty() => (self.t("source-away"), if s.press { Sign::Down } else { Sign::Globe }),
             _ if s.here.iter().all(|h| h.gone) => (self.t("source-gone"), Sign::Cross),
             _ if !s.on => (self.t("source-off"), Sign::Lock),
@@ -247,8 +251,16 @@ impl Menu {
             here.push(self.tw("source-newer", &[("n", &s.newer.to_string())]));
         }
         parts.push(here.join("\n"));
+        match s.waits.filter(|_| s.busy.is_none()) {
+            Some(Waits::ForFile) => parts.push(format!("{}\n{}", self.t("waits"), self.t("waits-text"))),
+            Some(Waits::ForRoom { needs, free }) => {
+                let (needs, free) = (self.gigabytes_up(needs), self.gigabytes(free));
+                parts.push(format!("{}\n{}", self.t("no-room"), self.tw("no-room-text", &[("needs", &needs), ("free", &free)])));
+            }
+            None => {}
+        }
         parts.push(s.about.clone());
-        if s.here.is_empty() && !s.steps.is_empty() {
+        if s.here.is_empty() && s.waits.is_none() && s.busy.is_none() && !s.steps.is_empty() {
             let number = |(n, t): (usize, &String)| if s.steps.len() > 1 { format!("{}. {t}", n + 1) } else { t.clone() };
             let steps: Vec<String> = s.steps.iter().enumerate().map(number).collect();
             parts.push(format!("{}\n{}", self.t("source-how"), steps.join("\n")));
@@ -259,8 +271,8 @@ impl Menu {
         } else if !s.own {
             who.push(self.t("author-unknown"));
         }
-        if !s.games.is_empty() && s.games.len() < TAGS.len() {
-            let names: Vec<String> = s.games.iter().map(|t| self.t(&format!("game-{t}"))).collect();
+        if !s.games.is_empty() && self.tags().any(|t| !s.games.iter().any(|g| g == t)) {
+            let names: Vec<String> = s.games.iter().filter(|t| self.world.offers(t)).map(|t| self.t(&format!("game-{t}"))).collect();
             who.push(self.tw("source-for", &[("games", &names.join(", "))]));
         }
         if !s.own {
@@ -303,6 +315,7 @@ impl Menu {
                 }
             }
             Row::Part(_, h) => act.extend(self.here_acts(&[h])),
+            Row::Source(s) if s.built_in && s.group == Group::Sounds => act.push(self.main("look", "source-sound", Some(Sign::Gear))),
             Row::Source(s) if s.built_in => act.push(self.main("look", "source-look", Some(Sign::Gear))),
             Row::Source(s) if s.busy.is_some() => act.push(self.main("stop-handing", "stop-loading", Some(Sign::Cross))),
             Row::Source(s) if s.here.is_empty() => {
@@ -312,7 +325,10 @@ impl Menu {
                         act.push(self.small("page", "open-page", Some(Sign::Globe)));
                     }
                 } else {
-                    act.extend(self.there_and_back(s.page.is_some(), &s.id));
+                    act.extend(match s.browser {
+                        Some(bytes) => self.browser_and_back(s, bytes),
+                        None => self.there_and_back(s.page.is_some(), &s.id),
+                    });
                     act.extend(self.listed(s));
                 }
             }
@@ -322,6 +338,7 @@ impl Menu {
                 } else {
                     act.push(match s.group {
                         Group::Pictures => self.main("look", "source-look", Some(Sign::Gear)),
+                        Group::Sounds => self.main("look", "source-sound", Some(Sign::Gear)),
                         Group::Campaigns => self.main("show", "source-play", Some(Sign::Flag)),
                         _ if s.here.iter().any(|h| h.campaign) => self.main("show", "source-play", Some(Sign::Flag)),
                         _ if s.press && s.here.iter().all(|h| h.maps == 0) => self.main("load", "source-load", Some(Sign::Down)),
@@ -352,6 +369,41 @@ impl Menu {
         }
         let main = two.first().map(|w| w.0);
         two.into_iter().map(|(name, key, sign)| if main == Some(name) { self.main(name, key, Some(sign)) } else { self.small(name, key, Some(sign)) }).collect()
+    }
+
+    /// The same with a button that leads straight to the file; the page is the
+    /// second way then.
+    fn browser_and_back(&self, s: &Source, bytes: u64) -> Vec<Item> {
+        if s.waits.is_some() {
+            let label = self.tw("in-browser", &[("size", &self.gigabytes(bytes))]);
+            let mut all = vec![self.main("file", "waits-file", Some(Sign::Search))];
+            all.push(Item { rank: Rank::Small, sign: Some(Sign::Down), help: self.t("in-browser-waits").into(), ..Item::new(self.id("browser"), &label) });
+            all.extend(s.page.as_ref().map(|_| self.small("page", "open-page", Some(Sign::Globe))));
+            all.push(self.small("stop-waiting", "stop-waiting", Some(Sign::Cross)));
+            return all;
+        }
+        let there = self.at.sources.visited == s.id;
+        let button = |main: bool, name, key, sign| if main { self.main(name, key, Some(sign)) } else { self.small(name, key, Some(sign)) };
+        let label = self.tw("in-browser", &[("size", &self.gigabytes(bytes))]);
+        let (key, rank) = if there { (None, Rank::Small) } else { (Some(Action::Extra), Rank::Main) };
+        let load = Item { key, rank, sign: Some(Sign::Down), help: self.t(if self.can_look() { "in-browser-waits" } else { "in-browser-help" }).into(), ..Item::new(self.id("browser"), &label) };
+        let (name, key, sign) = self.hand_way();
+        let mut two = [load, button(there, name, key, sign)];
+        if there {
+            two.reverse();
+        }
+        let page = s.page.as_ref().map(|_| self.small("page", "open-page", Some(Sign::Globe)));
+        two.into_iter().chain(page).collect()
+    }
+
+    /// The size of a large download, in the thousands that browsers count in.
+    fn gigabytes(&self, bytes: u64) -> String {
+        self.decimal(&format!("{:.1}", bytes as f64 / 1e9))
+    }
+
+    /// (so much has to be there: never less than it says)
+    fn gigabytes_up(&self, bytes: u64) -> String {
+        self.gigabytes(bytes.div_ceil(100_000_000) * 100_000_000)
     }
 
     /// The shorter way to hand over a file: name, words, sign of the button.
@@ -469,6 +521,10 @@ impl Menu {
     /// Go to the page and what it says about this: `s1` … `wl` for a game,
     /// else the id of a source. As long as no game is here: the first page.
     pub fn show_source(&mut self, ui: &mut Ui, id: &str) {
+        // (whoever wants its files wants to see it)
+        if !self.world.offers(id) {
+            self.set_option(ui, WIDELANDS, 1);
+        }
         if self.world.have().is_empty() && TAGS.contains(&id) {
             self.open(ui, "files");
             self.at.files = format!("folder:{id}");
@@ -559,7 +615,7 @@ impl Menu {
             "hand-folder" => return self.out(Out::ChooseShelf(for_source)),
             "stop-handing" => return self.out(Out::StopHanding),
             "look" => {
-                // (of the game that these graphics are for)
+                // (of the game that these graphics or sounds are for)
                 let source = self.chosen_row(&self.source_items(), &self.at.sources.list).and_then(|n| self.source_named(&n));
                 let game = source.and_then(|r| if let Row::Source(s) | Row::Part(s, _) = r { s.games.first().cloned() } else { None });
                 return self.open_options_of(ui, &game.unwrap_or_default());
@@ -614,6 +670,14 @@ impl Menu {
             "page" => {
                 self.at.sources.visited = s.id.clone();
                 self.out(Out::Web(s.page.clone().unwrap_or_default()));
+            }
+            "browser" => {
+                self.at.sources.visited = s.id.clone();
+                self.out(Out::Browser(s.id.clone()));
+            }
+            "stop-waiting" => {
+                self.at.sources.visited.clear();
+                self.out(Out::StopWaiting(s.id.clone()));
             }
             "load" | "list" => {
                 self.at.library.group.clear();

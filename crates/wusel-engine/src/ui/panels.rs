@@ -381,6 +381,7 @@ impl Ui {
     /// Fill the open panels from the game state (call once per frame).
     pub fn update(&mut self, g: &Game, player: u8, audio: &crate::audio::Settings) {
         self.player = player;
+        self.settle_modern();
         // (the view of a new match has the first tower in its middle, and that is on no part of the land)
         self.view_center = self.view_center.map(|p| g.ground_meant(player, p));
         self.seated = self.seated(g);
@@ -427,7 +428,7 @@ impl Ui {
             self.economy = true;
             self.pages.insert(8, 77);
             if self.context == super::Context::None && g.tick < 100 {
-                self.press_tooltip(0, "GUI_MAIN_LOSA_TT");
+                self.press_tooltip(0, if super::match_page::on() { "GUI_MAIN_OPT_TT" } else { "GUI_MAIN_LOSA_TT" });
                 self.open_bar(8, 77);
             }
         }
@@ -493,6 +494,8 @@ impl Ui {
             let on = minimap_bit(id).is_some_and(|b| self.minimap_mask & b != 0);
             self.set_pressed(0, id, on);
         }
+        self.name_match_buttons();
+        let numbers = open.contains(&tables::OVERVIEW);
         for c in open {
             match c {
                 tables::OVERVIEW => self.fill_overview(g, &stats, player),
@@ -503,28 +506,30 @@ impl Ui {
                 26 => self.fill_distribution(g, &ps.supply),
                 47 => self.fill_tools(),
                 46 => self.fill_weapons(&ps.weapon_pct, ps.auto_weapons),
-                28 | 75 | 76 => self.fill_statistics(c, g, &stats),
+                28 | 75 | 76 if self.awake(c) => self.fill_statistics(c, g, &stats),
                 36..=39 => self.fill_options(c),
                 super::settings_pages::OWN => self.fill_own_page(),
                 7 => self.fill_settings_bar(),
                 34 => {
+                    let ours = self.asked.is_none() && super::match_page::on();
                     let t = match &self.asked {
                         Some(a) => a.words[0].clone(),
                         // (there the buttons say what the question is)
-                        None if self.leaving.save => self.leaving.note.clone(),
+                        None if self.leaving.save && !ours => self.leaving.note.clone(),
                         None => {
                             // (the question fills its place: what is lost stands above it)
                             let note = self.leaving.note.clone();
                             if let Some((x, top)) = self.container(34).map(|k| (f32::from(k.x), f32::from(k.y))).filter(|_| !note.is_empty()) {
                                 self.extras.push(Extra { wrap: true, ..Extra::label([x + 13.0, top + 36.0, 184.0, 40.0], note) });
                             }
-                            self.text_by_name("GUI_ACAP_EXTRAS_QUIT")
+                            // (in the same words as the button that led here)
+                            if ours { tr!("ui-leave-question") } else { self.text_by_name("GUI_ACAP_EXTRAS_QUIT") }
                         }
                     };
                     let three = self.asked.is_none() && self.leaving.save;
                     for name in ["GUI_Q_YES_TT", "GUI_Q_NO_TT"] {
                         if let Some(k) = self.by_tip(34, name) {
-                            self.set_hidden(34, k.id, three);
+                            self.set_hidden(34, k.id, three || ours);
                         }
                     }
                     if let Some(k) = self
@@ -541,6 +546,10 @@ impl Ui {
                                     self.extras.push(Extra { wrap: true, ..Extra::label([x + 13.0, top + y, 184.0, h], text) });
                                 }
                             }
+                        }
+                        None if ours => {
+                            let gives_up = !self.watches && !crate::options::campaign() && !g.defeated(player) && g.mil.winner.is_none();
+                            self.fill_answers(gives_up);
                         }
                         None => {
                             // (below its question whether to leave; each button has one place: those that
@@ -563,11 +572,15 @@ impl Ui {
                             }
                             if self.tries {
                                 self.way_to_all(34, free, tr!("ui-simulation"), Local::TryThings);
+                                if let Some(e) = self.extras.last_mut() {
+                                    e.tip = Some(tr!("ui-simulation-tip"));
+                                }
                             }
                         }
                     }
                 }
                 33 => self.fill_saves(),
+                super::match_page::PAGE => self.fill_menu(),
                 people::PAGE => self.fill_people(g),
                 35 => self.fill_briefing(),
                 77 => self.fill_economy(g),
@@ -586,7 +599,23 @@ impl Ui {
             }
         }
         self.snap.spare = spare(&stats.carriers_here, ps.min_carriers);
+        self.arrange(g);
+        if !numbers && self.is_open(tables::OVERVIEW) {
+            // (only now it is known that it has room: not a frame without its numbers)
+            self.fill_overview(g, &stats, player);
+        }
         self.add_fifty();
+    }
+
+    /// The ways to all settings and to the makers of the program, from `y` on.
+    pub(super) fn ways(&mut self, c: usize, y: f32) {
+        // (whoever plays with fingers has no key for it)
+        if self.touch || crate::options::may_open_settings() {
+            self.way_to_all(c, y, tr!("ui-all-settings"), Local::Settings);
+        }
+        if crate::options::may_report() {
+            self.way_to_all(c, y + 30.0, tr!("ui-report"), Local::Report);
+        }
     }
 
     /// A button for one of the pages that lie over the match.
@@ -1137,10 +1166,16 @@ impl Ui {
             // the bottom row is in reading order right to left in the file
             outputs.sort_by_key(|k| k.x);
         } else {
+            // (the original also shows a smith's tools and weapons of which none is there)
+            let made = b.piles.iter().filter(|&&p| g.entities.pile(p).is_some_and(|p| p.role == PileRole::Production));
+            let only_there = made.count() > 1 && crate::options::on("workshop_reasons");
             for &pid in &b.piles {
                 let Some(p) = g.entities.pile(pid) else {
                     continue;
                 };
+                if only_there && p.role == PileRole::Production && p.amount == 0 {
+                    continue;
+                }
                 if p.good == 0 || (p.role == PileRole::Trade && p.amount == 0 && p.coming == 0) {
                     continue;
                 }
@@ -1335,6 +1370,16 @@ impl Ui {
         (sector, settlers, goods)
     }
 
+    /// The arrow for more of a trade says why nobody comes: some always stay carriers, and here
+    /// there are no others.
+    fn say_who_stays(&mut self, c: usize, button: u16, step: (i32, Option<i32>), nobody: bool) {
+        let says = nobody && step.0 > 0 && step.1.is_none() && crate::options::on("explain_refusals");
+        let why = says.then(|| tr!("ui-carriers-stay", n = u32::from(self.snap.min_carriers)));
+        if let Some(s) = self.ctl(c, button) {
+            s.tip = why;
+        }
+    }
+
     /// Specialists page (container 30), like the original's
     /// `UpdateGuiDlgSettlerProductionMenu`: counts realm-wide, wishes
     /// ("+N") and tool stock of the economy sector at the screen centre,
@@ -1365,8 +1410,9 @@ impl Ui {
                 }
                 continue;
             }
-            if Self::step_of(n).is_some() {
+            if let Some(step) = Self::step_of(n) {
                 self.set_disabled(30, k.id, !looks);
+                self.say_who_stays(30, k.id, step, looks && free == 0);
                 continue;
             }
             if !(k.kind == 3 || k.kind == 2) {
@@ -1467,8 +1513,9 @@ impl Ui {
                 self.set_hidden(32, k.id, true);
                 continue;
             }
-            if Self::step_of(n).is_some() {
+            if let Some(step) = Self::step_of(n) {
                 self.set_disabled(32, k.id, !looks);
+                self.say_who_stays(32, k.id, step, looks && self.snap.free == 0 && self.sel.basic != 0);
                 continue;
             }
             // hammer/shovel: stock below, crossed-out icon when there is
@@ -1880,20 +1927,19 @@ impl Ui {
         let Some(cont) = self.container(47).cloned() else {
             return;
         };
-        let mut first = None;
+        if self.sel.tool == 0 {
+            let mut tools = cont.controls.iter().filter(|k| k.kind == 2).filter_map(|k| self.tip_good.get(&k.tooltip));
+            self.sel.tool = tools.next().copied().unwrap_or(0);
+        }
         for k in cont.controls.iter().filter(|k| k.kind == 2) {
             let Some(&g) = self.tip_good.get(&k.tooltip) else {
                 continue;
             };
-            first.get_or_insert(g);
             self.set_pressed(47, k.id, g == self.sel.tool);
             if let Some(l) = label_beside(&cont, k) {
                 let v = self.snap.tool_orders.get(g as usize).copied().unwrap_or(0);
                 self.set_text(47, l.id, Self::order_text(v));
             }
-        }
-        if self.sel.tool == 0 {
-            self.sel.tool = first.unwrap_or(0);
         }
         let Some(line) = self.snap.tool_line.clone() else { return };
         // which one is next, in the corner of its picture
@@ -2178,7 +2224,6 @@ impl Ui {
         let Some((ids, rows)) = Self::stat_ids(c) else {
             return;
         };
-        let n = g.players.len();
         let mode = match c {
             28 => self.sel.war_mode,
             75 => self.sel.land_mode,
@@ -2310,7 +2355,6 @@ impl Ui {
     }
 
     /// The first controls of the columns with players on a statistics page: names, switches, numbers.
-    #[cfg(test)]
     pub(super) fn stat_rows(c: usize) -> Option<[u16; 3]> {
         Self::stat_ids(c)?.1
     }
@@ -2456,13 +2500,10 @@ impl Ui {
             }
             38 => {
                 self.explain_game_page();
-                self.way_to_all(38, 250.0, self.autosave_text(), Local::Autosave);
-                // (whoever plays with fingers has no key for it)
-                if self.touch || crate::options::may_open_settings() {
-                    self.way_to_all(38, 280.0, tr!("ui-all-settings"), Local::Settings);
-                }
-                if crate::options::may_report() {
-                    self.way_to_all(38, 310.0, tr!("ui-report"), Local::Report);
+                // (with fewer pages these are elsewhere: `modern.rs`)
+                if !self.is_modern() {
+                    self.way_to_all(38, 250.0, self.autosave_text(), Local::Autosave);
+                    self.ways(38, 280.0);
                 }
                 if let Some(k) = self.by_tip(38, "GUI_ETT_TT") {
                     self.set_pressed(38, k.id, super::has_long_help());
@@ -2482,8 +2523,9 @@ impl Ui {
                 // (that setting is about missions: elsewhere it is the level of the computer players)
                 let of_computers = self.mission_level.is_none() && crate::options::on("players_page");
                 let common = self.common_level().filter(|_| of_computers);
+                let known = self.level_is_known();
                 for id in [1141, 1142] {
-                    self.set_hidden(38, id, of_computers && common.is_none());
+                    self.set_hidden(38, id, !known);
                 }
                 if let Some(level) = common {
                     self.set_text(38, 1142, level);
@@ -2627,6 +2669,7 @@ impl Ui {
         if self.leaf_action(k.id) {
             return Some(UiEvent::Clicked);
         }
+        self.wake(c, k);
         let name = self.tname(k.tooltip).to_string();
         if k.id == MARKET_TARGET {
             self.script.news.push(News::Button(k.id));
@@ -2644,16 +2687,14 @@ impl Ui {
                 }
                 return Some(UiEvent::Clicked);
             }
+            if let Some(event) = self.match_button(&name) {
+                return Some(event);
+            }
             if let Some(&tab) = tables::MAIN_TABS.iter().find(|t| t.0 == name) {
-                self.script.news.push(News::Button(0));
+                self.hand_turns();
                 self.context = super::Context::None;
                 self.work_area = None;
                 self.unchoose();
-                // (below the page with the savegames is the one that leaves the match)
-                if tab.2 == 33 && !self.economy && crate::home::saving::has_page() {
-                    self.show_main_tab((tab.0, tab.1, 34));
-                    return Some(UiEvent::Saves { load: false });
-                }
                 self.show_main_tab(tab);
                 return Some(UiEvent::PlaceBuilding(None));
             }
@@ -2676,11 +2717,9 @@ impl Ui {
         if let Some(&(_, page)) = tables::SUB_TABS.iter().find(|t| t.0 == name) {
             // an economic contest shows its goods there
             let page = if page == 35 && self.economy { 77 } else { page };
-            if page == 33 && crate::home::saving::has_page() {
-                return Some(UiEvent::Saves { load: false });
-            }
+            let page = if matches!(page, 33 | 34) && super::match_page::on() { super::match_page::PAGE } else { page };
             self.press_radio(c, k.id);
-            self.script.news.push(News::Button(0));
+            self.hand_turns();
             self.open_page(page);
             if (9..=13).contains(&page) {
                 self.unchoose();
@@ -2757,13 +2796,7 @@ impl Ui {
             34 if self.asked.is_some() => self.answer(name == "GUI_Q_YES_TT"),
             34 => match name.as_str() {
                 "GUI_Q_YES_TT" => Some(UiEvent::QuitToMenu),
-                "GUI_Q_NO_TT" => {
-                    match crate::home::saving::has_page() {
-                        true => self.show_main_tab(tables::MAIN_TABS[0]),
-                        false => self.open_page(33),
-                    }
-                    Some(UiEvent::Clicked)
-                }
+                "GUI_Q_NO_TT" => self.stay(),
                 _ => None,
             },
             33 => self.saves_action(k),

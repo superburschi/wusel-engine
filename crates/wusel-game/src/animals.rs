@@ -149,6 +149,36 @@ pub struct Animals {
     /// Cell → slot + 1 (derived, rebuilt after loading).
     #[serde(skip)]
     at: Pieces<u16, 256>,
+    /// (Derived as well.)
+    #[serde(skip)]
+    dry: Dry,
+}
+
+/// The cells in every fourth row and column that are no water. They are asked for in nearly every
+/// tick and hardly ever change, so only where the ground has is counted again.
+#[derive(Clone, Default)]
+struct Dry {
+    ground: Pieces<u8>,
+    width: i32,
+    count: usize,
+}
+
+impl Dry {
+    fn follow(&mut self, now: &Pieces<u8>, width: i32) {
+        let wide = width.max(1) as usize;
+        let counts = |i: usize| i % wide % 4 == 0 && i / wide % 4 == 0;
+        if self.ground.len() != now.len() || self.width != width {
+            let row = |y: usize| (y * wide..((y + 1) * wide).min(now.len())).step_by(4);
+            self.count = (0..now.len().div_ceil(wide)).step_by(4).flat_map(row).filter(|&i| !ground::is_water(now[i])).count();
+            self.width = width;
+        } else {
+            for (_, was, is) in self.ground.differences(now).filter(|d| counts(d.0)) {
+                self.count += usize::from(!ground::is_water(*is));
+                self.count -= usize::from(!ground::is_water(*was));
+            }
+        }
+        self.ground.clone_from(now);
+    }
 }
 
 impl Default for Animals {
@@ -159,6 +189,7 @@ impl Default for Animals {
             next_uid: 1,
             populated: false,
             at: Pieces::default(),
+            dry: Dry::default(),
         }
     }
 }
@@ -348,15 +379,11 @@ impl Game {
     }
 
     /// Share of the land in the map, in percent (of every fourth row and column).
-    fn land_share(&self) -> usize {
+    fn land_share(&mut self) -> usize {
         let w = &self.world;
-        let of = |y: i32| (0..w.w).step_by(4).map(move |x| Pos::new(x, y));
-        let (mut land, mut all) = (0, 0);
-        for c in (0..w.h).step_by(4).flat_map(of) {
-            all += 1;
-            land += !ground::is_water(w.ground[w.idx(c)]) as usize;
-        }
-        (100 * land / all.max(1)).max(1)
+        self.animals.dry.follow(&w.ground, w.w);
+        let all = (w.w.max(0) as usize).div_ceil(4) * (w.h.max(0) as usize).div_ceil(4);
+        (100 * self.animals.dry.count / all.max(1)).max(1)
     }
 
     /// Animals come all game long: every tick one square of the map is drawn, and if none
@@ -932,26 +959,49 @@ impl Game {
     }
 
     /// Fish migration of the world-time cursor (step 2): one unit moves from
-    /// a fish cell to a neighbouring water cell that already holds fish. The
-    /// neighbour is chosen without a random draw (open question 1):
-    /// direction `(cell + tick) mod 6`.
-    pub(crate) fn migrate_fish(&mut self, i: usize) {
+    /// a fish cell to a neighbouring cell of the sea (no river) that already
+    /// holds fish, chosen by chance. (A mistake of the original is not made
+    /// again: a sixteenth fish in a cell makes all of them disappear there.
+    /// Here a cell with 15 is full.)
+    pub fn migrate_fish(&mut self, i: usize) {
         let r = self.world.resource[i];
         if r >> 4 != 0 || r & 15 == 0 {
             return;
         }
         let p = self.world.pos(i);
-        let d = ((i as u32).wrapping_add(self.tick) % 6) as usize;
-        let c = p.offset(DIRS[d].0, DIRS[d].1);
+        let (dx, dy) = DIRS[(self.rng.next() & 0xFF) as usize % 6];
+        let c = p.offset(dx, dy);
         if !self.world.inside(c) {
             return;
         }
         let j = self.world.idx(c);
         let q = self.world.resource[j];
-        let fam = self.world.ground[j] >> 4;
-        if (fam == 0 || fam == 6) && q >> 4 == 0 && q & 15 > 0 && q & 15 < 15 {
+        if self.world.ground[j] <= 8 && q >> 4 == 0 && q & 15 > 0 && q & 15 < 15 {
             self.world.resource[i] = r - 1;
             self.world.resource[j] = q + 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::{Edge, tests::world};
+
+    #[test]
+    fn dry_cells_are_counted_as_they_change() {
+        let mut w = world(43, 30, Edge::End);
+        let count = |w: &crate::world::World| {
+            let of = |y: i32| (0..w.w).step_by(4).map(move |x| Pos::new(x, y));
+            (0..w.h).step_by(4).flat_map(of).filter(|c| !ground::is_water(w.ground[w.idx(*c)])).count()
+        };
+        let mut dry = Dry::default();
+        for step in 0..60 {
+            dry.follow(&w.ground, w.w);
+            assert_eq!(dry.count, count(&w), "{step}");
+            for i in (step * 13 % 50..w.cells()).step_by(17 + step) {
+                w.ground[i] = if step % 3 == 0 { ground::GRASS } else { (i % 20) as u8 };
+            }
         }
     }
 }

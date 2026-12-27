@@ -26,7 +26,7 @@ use wusel_menu::{
     usual::Usual,
     world::{Generator, Picture, World, tag},
 };
-use wusel_skin_original::{Original, Paintings, logo, theme_of};
+use wusel_skin_original::{Original, Paintings, emblem, theme_of};
 use wusel_ui::{
     draw::Pic,
     geom::Sides,
@@ -49,7 +49,7 @@ thread_local! {
     };
 }
 
-pub const LANGUAGES: [&str; 6] = ["en", "de", "fr", "es", "ru", "zh-Hans"];
+pub const LANGUAGES: [&str; 7] = ["en", "de", "fr", "es", "ru", "zh-Hans", "pl"];
 
 /// Where the files of a game are, if they are here.
 pub fn folder(game: GameId) -> Option<PathBuf> {
@@ -336,7 +336,7 @@ pub fn picture(d: &Desk, pic: Pic) -> Option<Image> {
     if let Picture::Game(t) = &p {
         // the real one, if this game is here
         let g = GameId::ALL.into_iter().find(|g| tag(*g) == &**t)?;
-        return logo(g, &folder(g)?, "en", fine());
+        return emblem(g, &[folder(g)?], "en", fine());
     }
     if let Picture::Painting(campaign, _) = &p
         && let Some(Ok(i)) = folder(GameId::S4).map(|f| Paintings::new(&f, fine()).get(campaign))

@@ -1,0 +1,84 @@
+name: Everything
+
+# All programs and tests, and whether it can be built for every system. Asked for by "CI" for what
+# nobody has built and tried yet.
+on:
+  workflow_call:
+    inputs:
+      # programs and tests, for Linux
+      programs: { type: boolean, default: true }
+      # also what takes long (AGENTS.md, "The deep set")
+      deep: { type: boolean, default: false }
+      # the other systems
+      packages: { type: boolean, default: true }
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # (Windows and Android: only whether it can be built)
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_OPT_LEVEL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
+jobs:
+  programs:
+    if: inputs.programs
+    uses: ./.github/workflows/programs.yml
+    with:
+      deep: ${{ inputs.deep }}
+
+  windows:
+    if: inputs.packages
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - shell: bash
+        run: |
+          cargo build -p wusel-engine -p wusel-tool -p wusel-warpzone --config 'profile.dev.package."*".opt-level=0'
+          python .github/scripts/stack.py target/debug/{wusel-engine,wusel-tool,wusel-engine-wz}.exe
+
+  macos:
+    if: inputs.packages
+    # the whole package, as in a release (AGENTS.md, "The macOS build"); it holds nothing up
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: .github/scripts/build-macos.sh 0.0.0
+      # (for somebody with a Mac)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: wusel-engine-*-macos-universal.zip
+          retention-days: 7
+
+  android:
+    if: inputs.packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - run: |
+          TC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$TC/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$TC/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          # (as everybody has it, and without Warpzone)
+          for features in --features=default --no-default-features; do
+            cargo build -p wusel-engine-android "$features" --target aarch64-linux-android \
+              --config 'profile.dev.package."*".opt-level=0'
+          done

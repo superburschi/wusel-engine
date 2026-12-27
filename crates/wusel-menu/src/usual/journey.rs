@@ -230,6 +230,29 @@ fn tale(all: &[&str], (wide, high): (f32, f32), theme: &Theme) -> Node {
     column(all.iter().map(|p| rich(p).times(times)).collect()).gap(APART)
 }
 
+/// What a way leaves free at its two ends together.
+const EDGES: f32 = 24.0;
+
+/// So many lines of a name have room below a station when the way has `rows` rows and is `h` high.
+fn lines_under(rows: usize, h: f32, line: f32) -> usize {
+    ((h / rows as f32 - STATION - LOWER - 8.0) / line).min(4.0) as usize
+}
+
+/// In how many rows the stations of a way can have their names, all of them to be read in full;
+/// `None`: in no way.
+fn rows_with_names(l: &Items, (w, h): (f32, f32), theme: &Theme) -> Option<usize> {
+    let many = l.items.len().max(1);
+    let look = &theme.texts[Role::Note as usize];
+    let line = (look.size * look.line).ceil();
+    // (as small as letters may become; so many lines as there is room for)
+    let letter = look.min.min(look.size) * look.wide;
+    let most = |rows: usize| lines_under(rows, h, line);
+    (1..=many).take_while(|rows| most(*rows) >= 1).find(|rows| {
+        let each = (w - EDGES) / many.div_ceil(*rows) as f32;
+        each >= STATION + 8.0 && l.items.iter().all(|i| lines_of(topic(i), each - 6.0, letter).is_some_and(|n| n <= most(*rows)))
+    })
+}
+
 /// The missions of a campaign as stations of a way, and about how high that is. The second: how much
 /// room there is for them.
 fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
@@ -237,18 +260,13 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
     let note_look = &theme.texts[Role::Note as usize];
     let line = (note_look.size * note_look.line).ceil();
     // names only where all of them can be read at once; the one somebody is at stands below in full
-    let w = w - 24.0;
-    // (as small as letters may become; so many lines as there is room for)
-    let letter = note_look.min.min(note_look.size) * note_look.wide;
-    let lines_in = |rows: usize| ((h / rows as f32 - STATION - LOWER - 8.0) / line).min(4.0) as usize;
-    let fit = (1..=many).take_while(|rows| lines_in(*rows) >= 2).find(|rows| {
-        let each = w / many.div_ceil(*rows) as f32;
-        each >= STATION + 8.0 && l.items.iter().all(|i| lines_of(&i.name, each - 6.0, letter).is_some_and(|n| n <= lines_in(*rows)))
-    });
+    let fit = rows_with_names(l, (w, h), theme);
+    let w = w - EDGES;
+    let lines_in = |rows: usize| lines_under(rows, h, line);
     let most = fit.map_or(2, lines_in);
     let named = fit.is_some();
     let each = many.div_ceil(fit.unwrap_or_else(|| many.div_ceil(((w / (STATION + 4.0)) as usize).max(3))));
-    let names = |i: &Item| lines_of(&i.name, w / each as f32 - 6.0, note_look.size * note_look.wide).unwrap_or(most).min(most);
+    let names = |i: &Item| lines_of(topic(i), w / each as f32 - 6.0, note_look.size * note_look.wide).unwrap_or(most).min(most);
     let under = if named { l.items.iter().map(names).max().unwrap_or(1) as f32 * line } else { 0.0 };
     let high = many.div_ceil(each) as f32 * (STATION + LOWER + under);
     let won = theme.look(Plate::Level).fill;
@@ -270,6 +288,7 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
         if locked {
             over.push(sign(Sign::Lock, 26.0).anchor(0.76, 0.86));
         }
+        over.extend(i.mark.map(|s| besides(i.id, s).anchor(0.86, 0.06)));
         let station = stack(over).width(Len::Units(STATION)).height(Len::Units(STATION)).own(Align::Center);
         let gap = || space().height(Len::Units(LOWER));
         let mut kids = Vec::new();
@@ -278,7 +297,7 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
         }
         kids.push(station);
         if named {
-            kids.push(note(&i.name).tone(if chosen { Tone::Accent } else { Tone::Ink }).lines(most as u16).centered());
+            kids.push(note(topic(i)).tone(if chosen { Tone::Accent } else { Tone::Ink }).lines(most as u16).centered());
         }
         if n % 2 == 0 {
             kids.push(gap());
@@ -293,6 +312,14 @@ fn way(l: &Items, (w, h): (f32, f32), theme: &Theme) -> (Node, f32) {
     };
     let all = l.items.iter().enumerate().map(make).collect();
     (grid(60.0, each, all).gap(0.0).trail().id(l.id), high)
+}
+
+/// The name of a station: without the count before it ("Tutorial 3 · …"), which stands above it.
+fn topic(i: &Item) -> &str {
+    match i.name.split_once(" · ") {
+        Some((count, about)) if !i.badge.is_empty() && count.split(' ').next_back() == Some(&*i.badge) => about,
+        _ => &i.name,
+    }
 }
 
 /// Which way to play: its name over the choices, all of them in sight and so wide together.
@@ -345,7 +372,10 @@ pub(super) fn campaign(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     // the picture of the campaign at the end of the way, where that has more room than it needs
     let pic = about.pic.filter(|_| !low && (room.w - 340.0) / l.items.len() as f32 >= 120.0);
     let pic_h = most.min(160.0);
-    let (stations, way_h) = way(l, (room.w - if pic.is_some() { 2.0 * pic_h + 20.0 } else { 0.0 }, most), theme);
+    let beside = room.w - 2.0 * pic_h - 20.0;
+    // (the names of the missions say more than the picture: it goes where they fit only without it)
+    let pic = pic.filter(|_| rows_with_names(l, (beside, most), theme).is_some() || rows_with_names(l, (room.w, most), theme).is_none());
+    let (stations, way_h) = way(l, (if pic.is_some() { beside } else { room.w }, most), theme);
     let mut first = vec![scroll(page.id.at(8), stations).height(Len::Fit).most(0.0, most).wide()];
     first.extend(pic.map(|p| picture(p, 2.0 * pic_h, pic_h)));
     let way_h = if pic.is_some() { way_h.max(pic_h) } else { way_h }.min(most);
@@ -450,11 +480,20 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     let land = land(room);
     let side_w = if upright { room.w } else { room.w - wide - gap } - pad_x;
     let (mut small_ones, mut picks, mut under) = (Vec::new(), Vec::new(), Vec::new());
+    let mut with_others = None;
     for p in parts.0.drain(..) {
         match &p.body {
             Body::Pick(k) if p.slot == "difficulty" => picks.insert(0, (k, true)),
             Body::Pick(k) => picks.push((k, false)),
-            Body::Items(l) if p.slot == "more" => small_ones.extend(small(l)),
+            Body::Items(l) if p.slot == "more" => {
+                // (at the foot, at the other end than what begins: see the page)
+                for (i, n) in l.items.iter().zip(small(l)) {
+                    match i.id == id("together") {
+                        true => with_others = Some(n),
+                        false => small_ones.push(n),
+                    }
+                }
+            }
             Body::Items(l) => under.extend(small(l)),
             _ => under.push(aside(p, room, true)),
         }
@@ -481,7 +520,7 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
             let side = column(vec![words]).plate(Plate::Card).pad(rim.0, rim.1).wide().height(Len::Units(high));
             let mut out: Vec<Node> = heading(page, Vec::new()).into_iter().collect();
             out.push(row(vec![column(left).gap(14.0).width(Len::Units(wide)), side]).gap(gap).align(Align::Start, Align::Start).fill());
-            under.splice(0..0, small_ones);
+            under.splice(0..0, with_others.into_iter().chain(small_ones));
             out.extend(begins(act, under, room, 300.0));
             return Some(out);
         }
@@ -529,6 +568,7 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
         let side = side.wide().height(Len::Units(side_h));
         row(vec![land, side]).gap(gap).align(Align::Center, Align::Start).fill()
     });
+    under.splice(0..0, with_others);
     out.extend(begins(act, under, room, if upright { 200.0 } else { 300.0 }));
     Some(out)
 }
@@ -541,8 +581,10 @@ fn land_of(n: Node, wide: f32) -> Node {
 /// The foot of a briefing: `under`, and in the corner what begins the mission.
 fn begins(act: Option<&Part>, mut under: Vec<Node>, room: &Room, least: f32) -> Option<Node> {
     let Some(Part { body: Body::Items(a), .. }) = act else { return foot(under, act, room) };
+    // (where many stand side by side on a narrow page, the first one is only as wide as its word)
+    let (least, gap) = if room.w < 1400.0 && under.len() + a.items.len() > 3 { (140.0, 10.0) } else { (least, 16.0) };
     under.push(space().height(Len::Fit).wide());
     under.extend(a.items.iter().skip(1).map(|i| button(i, true).width(Len::Fit)));
     under.extend(a.items.first().map(|i| button(i, true).least(least, 0.0).width(Len::Fit)));
-    Some(row(under).gap(16.0))
+    Some(row(under).gap(gap))
 }

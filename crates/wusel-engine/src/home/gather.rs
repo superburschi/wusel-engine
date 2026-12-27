@@ -12,7 +12,9 @@ use crate::savegame::Head;
 use crate::{dates, releases, replay, savegame, settings, updater, whatsnew};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use wusel_catalog::{Campaign, Language, MapEntry};
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
+use wusel_catalog::{Campaign, Language, MapEntry, campaigns::Films};
 use wusel_library::widelands;
 use wusel_match::setup::Tribe;
 use wusel_match::{GameId, copies, files};
@@ -64,26 +66,56 @@ pub fn lacking(maps: &mut [MapEntry], campaigns: &[Campaign]) {
     }
 }
 
+/// The menu speaks of this game, see `World::offers`.
+pub fn offered(g: GameId) -> bool {
+    g != GameId::Wl || options::on("widelands")
+}
+
+/// Widelands is an add-on that somebody has to switch on. Whoever has used it before there was a switch
+/// finds it on: this is decided once.
+pub fn settle_widelands() {
+    let kept = settings::get();
+    if kept.widelands.is_some() {
+        return;
+    }
+    let tag = tag(GameId::Wl);
+    let of_it = |games: &[GameId]| games.contains(&GameId::Wl);
+    let used = kept.original.as_deref() == Some(tag)
+        || kept.last_tribe.is_some_and(|t| t.starts_with("wl-"))
+        || has_progress(tag)
+        || saves(&[]).iter().any(|s| of_it(&s.games))
+        || replay::list().iter().any(|r| of_it(&r.games));
+    settings::update(|s| s.widelands = Some(used));
+}
+
+/// Somebody has played a campaign of this game.
+fn has_progress(tag: &str) -> bool {
+    let of_it = format!("{tag}:");
+    let left = crate::platform::get().save_dir().join(crate::table::KEPT);
+    left.exists() || super::progress().campaigns.keys().any(|id| id.starts_with(&of_it))
+}
+
 pub fn can() -> Can {
     let caps = online::provider().caps();
     let phone = super::folders::phone();
     Can {
         quit: true,
-        editor: !files::installed().is_empty(),
+        editor: files::installed().into_iter().any(offered),
         library: true,
         community: true,
         minds: true,
-        generator: GameId::ALL.iter().any(|g| files::folder(*g).is_some()),
+        generator: GameId::ALL.into_iter().any(|g| offered(g) && files::folder(g).is_some()),
         lan: caps.address,
         public: caps.visibility,
         friends: caps.friends,
-        code: !caps.address,
+        code: caps.code,
         ranked: caps.ranked,
         watch: caps.spectate,
         speak: true,
         folders: true,
         files: true,
         downloads: true,
+        test_match: crate::options::started_with_debug(),
         phone,
         people: if phone { 1 } else { wusel_match::setup::MAX_LOCAL },
     }
@@ -194,14 +226,24 @@ fn decides(o: &options::Opt) -> bool {
 pub fn options() -> Vec<Opt> {
     // (a mission has the rules of its campaign, a network game those of its host)
     let why = if options::host_rules() { Some(tr!("opt-host-rules")) } else { options::campaign().then(|| tr!("options-of-mission")) };
+    // (for the next time somebody asks)
+    if cfg!(any(windows, target_os = "macos")) {
+        wusel_sound::device::look_for_outputs();
+    }
     let one = |o: &options::Opt| Opt {
         key: o.key.into(),
         category: o.cat.key().into(),
         games: o.games.iter().filter_map(|g| game_of(tag_of(*g))).collect(),
         kind: match o.kind {
             Kind::Switch => OptKind::Switch,
+            // (which of them it is tells its size, or what it is now)
+            Kind::Choice(words) if ["screen", "graphics", "drawing"].contains(&o.key) => {
+                let named = |(v, w): (usize, &wusel_options::Word)| Named::is(w.0, &options::label(o, v as i32));
+                OptKind::Choice(words[..options::choices(o)].iter().enumerate().map(named).collect())
+            }
             Kind::Choice(words) => OptKind::Choice(words[..options::choices(o)].iter().map(|w| Named::key(w.0, w.1)).collect()),
-            Kind::Language => OptKind::Choice(settings::LANGUAGES.iter().map(|l| Named::is(l.1, l.1)).collect()),
+            Kind::Listed if o.key == "sound_output" => OptKind::Choice(crate::outputs::names().iter().map(|n| Named::is(n, n)).collect()),
+            Kind::Listed => OptKind::Choice(settings::LANGUAGES.iter().map(|l| Named::is(l.1, l.1)).collect()),
             Kind::Volume => OptKind::Amount { from: 0, to: 100, step: 10, unit: "%".into() },
             Kind::Amount(a) => OptKind::Amount {
                 from: a.min.min(a.original),
@@ -214,7 +256,7 @@ pub fn options() -> Vec<Opt> {
         value: shown(o, options::value(o.key)),
         rule: o.scope == Scope::Rule,
         lobby: o.scope == Scope::Rule,
-        restart: false,
+        restart: o.key == "graphics",
         off: why.clone().filter(|_| o.scope == Scope::Rule),
         lacks: lacks(o),
         peoples: peoples(o),
@@ -319,7 +361,8 @@ pub fn presets(w: &mut World) {
     w.presets = built_in.chain(balances).map(|p| (p, 0)).chain(own.presets).map(|(p, time)| show(&p, time)).collect();
     deleted.sort_by(|a, b| b.1.cmp(&a.1));
     w.deleted = deleted.iter().map(|(p, time)| show(p, *time)).collect();
-    let active = options::effective().id;
+    // (in a mission, too, whose rules are those of another one: the pages change the player's own)
+    let active = options::own().id;
     w.preset = w.presets.iter().position(|p| p.id == active).unwrap_or(options::RECOMMENDED);
     log::info!("{} presets and {} deleted ones are read after {:?}", w.presets.len(), w.deleted.len(), begun.elapsed());
 }
@@ -351,6 +394,12 @@ fn kept_preset(p: &Preset) -> options::Preset {
 pub fn campaigns(language: Language) -> Vec<Campaign> {
     let mut all = wusel_catalog::campaigns::all(language);
     all.retain(|c| c.game != GameId::S4 || !super::folders::lacks_exe());
+    for c in &mut all {
+        for m in &mut c.missions {
+            let film = |won| crate::video::of(&c.id, &m.id, won).is_some();
+            m.films = Films { before: film(false), after: film(true) };
+        }
+    }
     all
 }
 
@@ -368,8 +417,32 @@ fn titles_of_s4(folder: &Path) -> HashMap<String, String> {
     titles
 }
 
-/// The numbers that can be changed, of all games that are here.
+/// The numbers that can be changed, of all games that are here. To read them takes longer than all
+/// the rest the menu shows, and they are the same every time somebody comes back to it.
 pub fn numbers(language: Language) -> Vec<Numbers> {
+    /// What they were read from, in which languages, and what came of it.
+    type Kept = ((Language, String, Vec<Vec<PathBuf>>, Option<SystemTime>), Vec<Numbers>);
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    let folders: Vec<_> = GameId::ALL.into_iter().map(files::folders).collect();
+    let changed = files::folder(GameId::S4).and_then(|f| changed(&f));
+    let of = (language, crate::tr::language(), folders, changed);
+    // (whoever comes while they are read waits for them)
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, all)) = kept.as_ref().filter(|k| k.0 == of) {
+        return all.clone();
+    }
+    let all = read_numbers(language);
+    *kept = Some((of, all.clone()));
+    all
+}
+
+/// When the files with the rules of Settlers IV were changed last: somebody may be working on them.
+fn changed(folder: &Path) -> Option<SystemTime> {
+    let files = ["GameData", "Config"].into_iter().filter_map(|f| std::fs::read_dir(folder.join(f)).ok()).flatten().flatten();
+    files.filter_map(|f| f.metadata().ok()?.modified().ok()).max()
+}
+
+fn read_numbers(language: Language) -> Vec<Numbers> {
     use wusel_match::{Rulebook, stats};
     let mut book = Rulebook::default();
     let mut all = Vec::new();
@@ -484,7 +557,8 @@ fn saves_in(folder: &Path) -> Vec<Save> {
 
 /// What "Continue" goes on with: the newest savegame that is here, and ours.
 pub fn last(saves: &[Save]) -> Option<Last> {
-    let s = saves.iter().filter(|s| !s.elsewhere && s.build.is_none()).rev().max_by_key(|s| s.written)?;
+    let offered = |s: &&Save| s.games.is_empty() || s.games.iter().any(|g| offered(*g));
+    let s = saves.iter().filter(|s| !s.elsewhere && s.build.is_none()).filter(offered).rev().max_by_key(|s| s.written)?;
     let title = if s.map.is_empty() { s.name.clone() } else { s.map.clone() };
     Some(Last { title, note: s.when.clone(), save: Some(s.id.clone()) })
 }
@@ -547,8 +621,16 @@ pub fn previews(w: &mut World) {
         }
     }
     for c in &w.campaigns {
-        for m in c.missions.iter().filter(|m| m.path().is_some()) {
+        for (n, m) in c.missions.iter().enumerate().filter(|(_, m)| m.path().is_some()) {
             add(&m.title, c.game, Picture::Mission(c.id.clone(), m.id.clone()));
+            // (the lessons of IV were only counted once, by the game and by us)
+            if c.id == "s4:tutorial" {
+                let title = m.title.show(w.language);
+                let word = title.split(" · ").next().unwrap_or_default();
+                for old in [word.to_string(), tr!("flow-tutorial", n = n + 1), format!("Tutorial {}", n + 1)] {
+                    add(&wusel_catalog::Text::Game(old), c.game, Picture::Mission(c.id.clone(), m.id.clone()));
+                }
+            }
         }
     }
     // `games`: empty if nobody knows, and then a name that several games have says nothing
@@ -576,15 +658,15 @@ pub fn previews(w: &mut World) {
 
 pub fn vis(door: Door) -> HostVis {
     match door {
+        Door::Here | Door::Lan => HostVis::Local,
         Door::Friends => HostVis::Friends,
         Door::Public => HostVis::Public,
-        _ => HostVis::Private,
+        Door::Code => HostVis::Private,
     }
 }
 
 /// The rooms and friends as they are now.
 pub fn rooms(b: &Browser, to: &mut Online) {
-    let lan = online::provider().caps().address;
     let room = |r: &online::RoomEntry| Room {
         id: r.id.clone(),
         name: r.name.clone(),
@@ -593,7 +675,7 @@ pub fn rooms(b: &Browser, to: &mut Online) {
         players: r.players,
         most: r.max_players,
         version: r.version.clone(),
-        lan,
+        lan: r.lan,
         friends: r.friends,
         modded: r.modded,
         watchable: r.watchable,
@@ -604,9 +686,9 @@ pub fn rooms(b: &Browser, to: &mut Online) {
         people: r.people.iter().map(|(name, since)| (name.clone(), dates::month(*since))).collect(),
     };
     to.rooms = b.rooms.iter().map(room).collect();
-    to.state = match &b.error {
-        Some(e) => Net::Failed(e.clone()),
-        None if !b.loaded => Net::Busy,
+    to.state = match b.trouble() {
+        Some(e) => Net::Failed(e.to_string()),
+        None if !b.is_loaded() => Net::Busy,
         None => Net::Ready,
     };
     let Some(f) = &b.friends else { return };
@@ -660,10 +742,20 @@ pub fn news(update: &Update) -> Vec<News> {
     whatsnew::all(settings::last_seen_version().as_deref(), next).into_iter().map(news).collect()
 }
 
+/// How it is with the platform's service.
+pub fn service() -> Service {
+    let Some(s) = crate::platform::get().online() else { return Service::None };
+    match crate::settings::get().online_service {
+        false => Service::Off,
+        true if s.opened() => Service::On,
+        true => Service::New { about: s.about(), name: s.asks_name() },
+    }
+}
+
 /// Who is signed in at the platform's service.
 pub fn account() -> Option<Account> {
     let a = crate::platform::get().accounts()?;
-    Some(Account { names: a.names, at: a.at, sync: a.sync })
+    Some(Account { names: a.names, at: a.at, keeps: a.keeps.map(|k| Keeps { on: k.on, full: k.full }) })
 }
 
 /// Folders with the player's own maps.
@@ -765,6 +857,20 @@ mod tests {
             n += 1;
         }
         assert!(n >= 5, "only {n} codes");
+    }
+
+    /// Those of a lesson kept while lessons were only counted have its picture, like those of today.
+    #[test]
+    fn savegames_of_a_lesson() {
+        let mut campaigns = wusel_catalog::campaigns::of(GameId::S4, None, Language::German);
+        let c = campaigns.iter_mut().find(|c| c.id == "s4:tutorial").unwrap();
+        c.missions.iter_mut().for_each(|m| m.map.path = Some(m.map.name.clone().into()));
+        let save = |map: &str| Save { map: map.into(), games: vec![GameId::S4], ..Save::default() };
+        let saves = ["Tutorial 3", "Tutorial 3 · Nahrung", "Tutorial 13"].map(save).to_vec();
+        let mut w = World { campaigns, saves, language: Language::German, ..World::default() };
+        previews(&mut w);
+        let third = Some(Picture::Mission("s4:tutorial".into(), "3".into()));
+        assert_eq!(w.saves.iter().map(|s| s.picture.clone()).collect::<Vec<_>>(), [third.clone(), third, None]);
     }
 
     #[test]

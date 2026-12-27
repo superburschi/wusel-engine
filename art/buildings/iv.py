@@ -15,9 +15,9 @@ import trades4
 
 TRIBES = dict(roman4=four.roman, viking4=four.viking, mayan4=four.mayan, trojan4=four.trojan)
 FILES = dict(store="stores4", gems="gems4", lab="labs4", ammo="powder4", vines="vines4", head="heads4", guard="guards4", cata="cata4",
-             skinner="skins4", tannery="skins4", leather="skins4", winery="wine4", vineyard="wine4")
+             skinner="skins4", tannery="skins4", leather="skins4", winery="wine4", vineyard="wine4", tent="tents4")
 TRADES = "skinner", "tannery", "leather", "winery", "vineyard"
-SCALED = ("head", "guard", "cata") + TRADES     # modelled in the lengths of the kit, built as large as places4 says
+SCALED = ("head", "guard", "cata", "tent") + TRADES     # modelled in the lengths of the kit, built as large as places4 says
 
 
 def make(out, name, what, times, samples):
@@ -26,7 +26,7 @@ def make(out, name, what, times, samples):
     kit.seed(11)
     four.common()
     TRIBES[tribe]()
-    if kind in TRADES:
+    if kind in TRADES or kind == "tent":
         trades4.stuff()
     four.NOTES.clear()
     four.warp.local = kind in SCALED

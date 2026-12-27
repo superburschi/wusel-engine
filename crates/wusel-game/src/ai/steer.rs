@@ -106,6 +106,12 @@ const NOTHING: u32 = 3;
 /// (Stones first: without them nothing can be built that brings new ones. The residence,
 /// because its people carry everything.)
 const FOUNDATION: [(u16, usize); 4] = [(b::STONECUTTER, 1), (b::SAWMILL, 1), (b::WOODCUTTER, 2), (b::RES_MEDIUM, 1)];
+/// Where its first soldiers come from, one after the other.
+const FIRST_SOLDIERS: [u16; 3] = [b::SMELTIRON, b::WEAPONSMITH, b::BARRACKS];
+/// The mines all of these wait for.
+const FIRST_MINES: [u16; 2] = [b::COALMINE, b::IRONMINE];
+/// And the first bread for its mines: without it the coal runs out as soon as the smiths work.
+const FIRST_BREAD: [u16; 3] = [b::MILL, b::BAKERY, b::WATERWORKS];
 /// There are few diggers and builders before that, too.
 const FIRST_SITES: usize = 6;
 
@@ -374,17 +380,45 @@ impl EcoAi {
             if !found {
                 self.no_place.push((btype, g.tick));
                 // more land may have what this land has not
-                if !self.tower_underway(pa) {
+                if !(pa.steer.is_none() && (bt::is_tower(btype) || btype == b::STONECUTTER)) && !self.tower_underway(pa) {
                     self.start_expansion(if btype == b::STONEMINE { 80 } else { -5 }, 0);
                 }
             }
         }
         self.no_place.retain(|x| x.1 + NO_PLACE > g.tick);
-        // stones come before everything else that needs them
+        // stones come before everything else that needs them, those that lie about first
+        let begun = |t: u16| self.planned(t) > 0 || pa.census.buildings.iter().any(|x| !x.built && x.btype == t);
+        if !begins(pa) && !begun(b::STONECUTTER) && self.wants_stonecutter(g, player, pa) {
+            self.wanted = Some((b::STONECUTTER, self.request(Goal::Near { btype: b::STONECUTTER, at: pa.base })));
+            return;
+        }
         let mines = self.count_all(pa, b::STONEMINE);
         if mines < self.stone_mines(g, player, pa) && !self.no_place.iter().any(|x| x.0 == b::STONEMINE) {
             let at = [b::IRONMINE, b::COALMINE].iter().find_map(|t| Self::mean_pos(pa, *t)).unwrap_or(pa.base);
             self.wanted = Some((b::STONEMINE, self.request(Goal::Near { btype: b::STONEMINE, at })));
+            return;
+        }
+        let mine = self.next_mine(g, pa);
+        if let Some(btype) = mine.filter(|t| Self::hands_left(g, player, pa, *t) > 0) {
+            let at = [btype, b::COALMINE, b::IRONMINE].into_iter().find_map(|t| Self::mean_pos(pa, t)).unwrap_or(pa.base);
+            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
+            return;
+        }
+        // (its people need a pickaxe first)
+        if mine.is_some() && pa.census.built(b::TOOLSMITH) > 0 && g.players[usize::from(player) - 1].tool_orders[usize::from(good::PICKAXE)] == 0 {
+            g.ai_cmd(player, Command::SetToolOrder { player, good: good::PICKAXE, count: 1 });
+        }
+        // (a busy town always has as many sites as it may have: its next barracks and its first castle would never
+        // have their turn)
+        if self.wants_barracks(g, pa) {
+            let at = Self::mean_pos(pa, b::WEAPONSMITH).unwrap_or(pa.base);
+            self.wanted = Some((b::BARRACKS, self.request(Goal::Near { btype: b::BARRACKS, at })));
+            return;
+        }
+        if self.forts(pa) == [0; 2]
+            && let Some((btype, at)) = self.next_fort(g, player, pa)
+        {
+            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
             return;
         }
         if pa.census.sites() + self.unplaced() >= most_sites(g, pa) {
@@ -395,6 +429,16 @@ impl EcoAi {
             self.count_all(pa, t) < usize::from(n) && Self::is_of_use(g, pa, t) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some()
         });
         let next = next.map(|w| w.0);
+        let ours = || {
+            let room = self.next_clearing(g, player, pa).map(|at| (b::WOODCUTTER, at));
+            room.or_else(|| self.next_fort(g, player, pa))
+        };
+        if next.is_none()
+            && let Some((btype, at)) = ours()
+        {
+            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
+            return;
+        }
         let Some(btype) = next.or_else(|| self.next_to_grow(g, player, pa)) else { return };
         if btype == bt::SMALL_TOWER {
             // these are for the border: that is what expansion does
@@ -443,8 +487,12 @@ impl EcoAi {
             vec![id]
         } else if let Some(id) = furthest(b::STONEMINE).filter(|_| pa.census.stock(good::STONE) < SCARCE) {
             vec![id]
+        } else if let Some(id) = FIRST_MINES.into_iter().chain(FIRST_SOLDIERS).filter(|t| pa.skill().soon > 0 && pa.census.built(*t) == 0).find_map(furthest) {
+            furthest(bt::SMALL_TOWER).into_iter().chain([id]).collect()
         } else if let Some(id) = HOMES.into_iter().rev().find_map(furthest).filter(|_| Self::few_people(g, player, pa)) {
             vec![id]
+        } else if let Some(id) = FIRST_BREAD.into_iter().filter(|t| Self::is_one_of_the_first(g, pa, *t)).find_map(furthest) {
+            furthest(bt::SMALL_TOWER).into_iter().chain([id]).collect()
         } else {
             let wants = pa.steer.iter().flat_map(|s| &s.wants);
             let want = wants.filter(|w| pa.census.built(w.0) < usize::from(w.1)).find_map(|w| furthest(w.0));
@@ -495,8 +543,16 @@ impl EcoAi {
                 pa.census.stock(good::STONE) < SCARCE && !site
             }
             _ if HOMES.contains(&btype) => Self::few_people(g, player, pa),
-            _ => false,
+            bt::CASTLE => pa.has_ways_of_its_own(g) && pa.census.count(btype) == 0,
+            _ => Self::is_one_of_the_first(g, pa, btype) && pa.census.count(btype) == 0,
         }
+    }
+
+    /// One of the houses its first soldiers and its first bread come from, and none of its kind stands
+    /// yet.
+    fn is_one_of_the_first(g: &Game, pa: &PlayerAi, btype: u16) -> bool {
+        let soon = pa.skill_if_sturdy(g).soon;
+        (soon > 0 && FIRST_SOLDIERS.contains(&btype) || soon > 1 && FIRST_BREAD.contains(&btype)) && pa.census.built(btype) == 0
     }
 
     /// All material of a site is there: whoever finishes it takes nothing from others, and its

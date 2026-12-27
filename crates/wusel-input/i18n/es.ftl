@@ -6,7 +6,7 @@
 # Everywhere
 action-global-fullscreen = Pantalla completa
 action-global-screenshot = Captura de pantalla
-action-global-report = Informar problema o idea
+action-global-report = Informar de un error
 
 # Pages and lists
 action-menu-up = Arriba
@@ -60,6 +60,7 @@ action-match-zoom-in = Acercar
 action-match-zoom-out = Alejar
 action-match-zoom-reset = Zoom normal
 action-match-switch-look = Otros gráficos y vuelta
+action-match-relation-colours = Colores de amigos y enemigos
 action-match-chains = Cadenas de producción
 action-match-standing = Estadísticas de la partida
 
@@ -159,6 +160,7 @@ action-replay-back = Saltar atrás
 action-replay-forward = Saltar adelante
 action-replay-view = Ver a otro jugador
 action-replay-bar = Botones y quién mira
+action-replay-film = Empezar o terminar un vídeo
 
 # Playing on from a replay
 action-takeover-start = Seguir jugando desde aquí

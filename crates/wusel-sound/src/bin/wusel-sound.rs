@@ -5,6 +5,7 @@
 use std::path::Path;
 use wusel_sound::bank::Bank;
 use wusel_sound::music::{Instruments, People, Piece, Source, pieces};
+use wusel_sound::soundfont;
 use wusel_sound::spectrum::{Meter, db};
 use wusel_sound::{Error, Game, Result, wav::wav};
 
@@ -17,6 +18,7 @@ usage: wusel-sound <s1|s2|s3> <folder of the game> [command] [options]
 options for music:
   --cd, --midi             Settlers II: only this source
   --card, --own            sound of an old card, or our own synthesizer
+  --font <file>            instruments of a SoundFont
   --people <name>          Settlers III: roman, egyptian, asian, amazon; else the menu
   --start <s>, --seconds <s>";
 const RATE: u32 = 44100;
@@ -66,6 +68,10 @@ fn options(args: &[String]) -> Result<Options> {
             "--midi" => o.source = Source::Midi,
             "--card" => o.instruments = Instruments::Card,
             "--own" => o.instruments = Instruments::Own,
+            "--font" => {
+                let Some(file) = rest.next() else { return bad(USAGE) };
+                o.instruments = Instruments::Added(soundfont::add(Path::new(file)));
+            }
             "--variant" => o.variant = number(rest.next())?,
             "--start" => o.start = number(rest.next())?,
             "--seconds" => o.seconds = number(rest.next())?,

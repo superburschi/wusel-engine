@@ -213,6 +213,7 @@ struct Layer {
     again: bool,
     list: List,
     texts: Vec<Painted>,
+    ringed: Vec<Rect>,
     /// Where it shows the match (`node::live`).
     live: Option<Rect>,
     /// The page shows no help itself, or not this one.
@@ -344,6 +345,10 @@ struct Seat {
     shown: bool,
     /// Went on by a direction last, not with a pointer.
     steps: bool,
+    /// Is where the pointer is, and nobody has used a button or key since.
+    points: bool,
+    /// The part of a control that is under it.
+    over: Option<Part>,
     since: f64,
     press: Option<Press>,
     edit: Option<Edit>,
@@ -382,6 +387,8 @@ struct Walk {
 
 struct Note {
     text: Rc<str>,
+    /// What it is about, if its words change ([`Ui::notify_of`]).
+    of: &'static str,
     since: f64,
     until: f64,
 }
@@ -404,6 +411,8 @@ pub struct Ui {
     hint_seat: usize,
     /// Keys or a controller are in use here (see `has_buttons`).
     buttons: bool,
+    /// The buttons shown are those of a controller.
+    pad: bool,
     now: f64,
     painted_at: f64,
     out: List,
@@ -470,6 +479,8 @@ const BOARD: Id = id("keyboard");
 const HELP: f64 = 0.7;
 /// So little height, in units, that every line counts: very large letters.
 const LOW: f32 = 640.0;
+/// So much higher the help at the lower edge lies in a frame than below one, at most.
+const LIFTED: f32 = 20.0;
 /// More messages at once hide what they are about.
 const NOTES: usize = 4;
 /// How far a press moves the cross on a plot, and how far it goes in a second, in heights of the
@@ -503,6 +514,7 @@ impl Ui {
             last: 0,
             hint_seat: 0,
             buttons: false,
+            pad: false,
             now: 0.0,
             painted_at: 0.0,
             out: List::default(),
@@ -806,6 +818,7 @@ impl Ui {
             again: false,
             list: List::default(),
             texts: Vec::new(),
+            ringed: Vec::new(),
             live: None,
             unexplained: true,
             foot: (0, 0.0),
@@ -1023,11 +1036,28 @@ impl Ui {
         let until = self.now + seconds;
         match self.notes.iter_mut().find(|n| &*n.text == text) {
             Some(n) => n.until = n.until.max(until),
-            None => self.notes.push(Note { text: text.into(), since: self.now, until }),
+            None => self.notes.push(Note { text: text.into(), of: "", since: self.now, until }),
         }
         let many = self.notes.len().saturating_sub(NOTES);
         self.notes.drain(..many);
         self.sound(self.last, |s| &s.note);
+        self.fresh = true;
+    }
+
+    /// How something goes on: the words of this message take the place of those before, without a sound.
+    pub fn notify_of(&mut self, of: &'static str, text: &str, seconds: f64) {
+        let until = self.now + seconds;
+        match self.notes.iter_mut().find(|n| n.of == of) {
+            Some(n) => (n.text, n.until) = (text.into(), until),
+            None => self.notes.push(Note { text: text.into(), of, since: self.now, until }),
+        }
+        let many = self.notes.len().saturating_sub(NOTES);
+        self.notes.drain(..many);
+        self.fresh = true;
+    }
+
+    pub fn end_note(&mut self, of: &'static str) {
+        self.notes.retain(|n| n.of != of);
         self.fresh = true;
     }
 
@@ -1205,6 +1235,10 @@ impl Ui {
             && let Some(base) = self.told_below(l)
         {
             area.h -= self.layers[base].foot.1;
+            // (in a frame it lies a little higher)
+            if self.th.same_frame {
+                area.h -= self.m.px(LIFTED);
+            }
         }
         area
     }
@@ -1265,6 +1299,15 @@ impl Ui {
         let ground = if self.special.is_none() { self.skin.ground(&Room { h: room.h - high, ..room }, high) } else { None };
         if let Some(n) = ground {
             strip = stack(vec![n, strip]);
+        } else if self.th.same_frame
+            && let [frame] = &mut node.kids[..]
+            && frame.plate == Some(Plate::Panel)
+        {
+            // the frame goes on behind the help, so that it is as large as on a page without
+            let rim = self.th.look(Plate::Panel).pad_y + frame.pad.bottom;
+            frame.pad.bottom += high;
+            strip.pad.bottom += node.pad.bottom + rim / 2.0;
+            return stack(vec![node, strip.anchor(0.5, 1.0)]).fill();
         }
         column(vec![node, strip]).gap(0.0).fill()
     }
@@ -1287,6 +1330,11 @@ impl Ui {
                 let mut node = self.skin.arrange(p, &room).unwrap_or_else(|| standard(p, &room, &self.th));
                 if !p.opens.is_empty() {
                     node.open_with(&p.opens);
+                }
+                let items = p.parts.iter().filter_map(|p| if let Body::Items(l) = &p.body { Some(&l.items) } else { None });
+                let marks: Rc<[(Id, Sign)]> = items.flat_map(|l| l.iter()).filter_map(|i| Some((i.id, i.mark?))).collect();
+                if !marks.is_empty() {
+                    node.mark(&marks);
                 }
                 node
             }
@@ -1850,7 +1898,7 @@ impl Ui {
 
     /// A direction from stick, d-pad or arrow keys.
     fn step(&mut self, seat: usize, dir: Dir, repeated: bool) {
-        self.seats[seat].steps = true;
+        (self.seats[seat].steps, self.seats[seat].points) = (true, false);
         let Some(l) = self.layer_of(seat) else { return };
         let Some(s) = self.layers[l].memory.here[seat] else { return };
         let Some(i) = self.layers[l].tree.find(s.id) else { return };
@@ -1912,9 +1960,14 @@ impl Ui {
                 }
                 _ => by,
             };
-            if let Some(what) = self.turned(l, i, by, next.is_none() && !repeated) {
+            if let Some(what) = self.turned(l, i, by, false) {
                 self.sound(seat, |s| &s.change);
                 return self.event(l, seat, s, what);
+            }
+            // at its end nothing happens: neither from the other end again, nor on to what stands beside it
+            // (unless there is no other way to that, then a new push goes there)
+            if self.keeps_sideways(l, i) && (repeated || next.is_none_or(|to| self.is_led_to(l, seat, s, to))) {
+                return;
             }
         }
         match next {
@@ -1929,6 +1982,18 @@ impl Ui {
             None if !repeated => self.sound(seat, |s| &s.refused),
             None => {}
         }
+    }
+
+    /// Left and right belong to this control's value, also at its end.
+    fn keeps_sideways(&self, l: usize, i: usize) -> bool {
+        let it = &self.layers[l].tree.items[i];
+        !it.off
+            && match &it.node.kind {
+                Kind::Choice { names, .. } => names.len() > 1,
+                Kind::Carousel { stops, .. } => stops.len() > 1,
+                Kind::Slider { from, to, .. } => from != to,
+                _ => false,
+            }
     }
 
     /// Left and right on a control: its new value, or `None` at its end.
@@ -2285,6 +2350,9 @@ impl Ui {
         let before = self.seats[seat].pointer;
         self.seats[seat].pointer = (x, y);
         self.seats[seat].steps = false;
+        if !std::mem::replace(&mut self.seats[seat].points, true) {
+            self.stir();
+        }
         if self.pointers || self.pad_pointers {
             self.fresh = true;
         }
@@ -2318,6 +2386,10 @@ impl Ui {
         let (x, y) = self.seats[seat].pointer;
         let hit = self.hit(l, seat, x, y);
         let shown = hit.is_some() && !self.seats[seat].touches;
+        let over = hit.map(|h| h.1);
+        if std::mem::replace(&mut self.seats[seat].over, over) != over {
+            self.stir();
+        }
         if self.seats[seat].shown != shown {
             self.seats[seat].shown = shown;
             self.stir();
@@ -2443,6 +2515,9 @@ impl Ui {
         }
         let layer = &self.layers[l];
         if layer.sheet.is_some() && !layer.at.contains(x, y) && !self.seats[seat].edit.as_ref().is_some_and(|e| e.board) {
+            if matches!(&layer.source, Source::Page(p) if p.stays) {
+                return;
+            }
             return self.event(l, seat, Spot::default(), What::Back);
         }
         if let Some(w) = self.window_at(l, x, y) {
@@ -3017,6 +3092,7 @@ impl Ui {
         }
         let mouse = || self.mouse_hints.then(|| HintSet::of_mouse(input, who)).flatten();
         let set = HintSet::of(input, who).or_else(mouse);
+        self.pad = matches!(input.hints(who), Hints::Pad(_));
         self.show_hints(who, set);
         if input.devices.pads().next().is_some() {
             self.has_buttons();
@@ -3026,6 +3102,11 @@ impl Ui {
     /// This person goes from one thing to the next by stick, cross or keys, and does not point.
     pub fn steps(&self, seat: usize) -> bool {
         self.seats[seat].steps
+    }
+
+    /// The buttons shown are those of a controller: the names of keys are of no use now.
+    pub fn shows_pad(&self) -> bool {
+        self.pad
     }
 
     /// Button pictures for this person; `None`: none.
@@ -3083,7 +3164,11 @@ impl Ui {
                 self.events.push(Event { seat, page: self.page(), id: Id::NONE, index: 0, what: What::Seat(*e) });
             }
             Out::Hints(h) => {
+                let moves = self.pad_pointers;
                 let s = &mut self.seats[seat];
+                if !moves && !matches!(h, Hints::None) && std::mem::take(&mut s.points) {
+                    self.fresh = true;
+                }
                 match h {
                     Hints::Pad(_) => s.mode = Mode::Pad,
                     Hints::Keys => s.mode = Mode::Keys,
@@ -3481,7 +3566,8 @@ impl Ui {
             let reads = |x: Spot| !s.steps && self.layers[l].tree.find(x.id).is_some_and(|i| self.chart(l, i).is_some());
             if let (Some(x), true) = (self.layers[l].memory.here[n].filter(|x| !reads(*x)), s.shown) {
                 let t = if quick > 0.0 { ((now - s.since) as f32 / quick).clamp(0.05, 1.0) } else { 1.0 };
-                here.push(Here { seat: n, id: x.id, index: x.index, since: s.since, t });
+                let points = s.points.then_some((s.pointer.0, s.pointer.1));
+                here.push(Here { seat: n, id: x.id, index: x.index, since: s.since, t, points });
             }
             if let Some(p) = s.press.filter(|p| p.page == self.layers[l].id && !p.done) {
                 let part = if p.hold > 0.0 { ((now - p.since) as f32 / p.hold).max(0.001) } else { 0.0 };
@@ -3520,8 +3606,9 @@ impl Ui {
         p.dusk = scene::dusk(self.hour);
         p.out.clear();
         p.run(&mut tree);
-        let (list, again, texts, unexplained) = (p.out, p.again, p.texts, p.unexplained);
+        let (list, again, texts, unexplained, ringed) = (p.out, p.again, p.texts, p.unexplained, p.ringed);
         let layer = &mut self.layers[l];
+        layer.ringed = ringed;
         layer.unexplained = unexplained || !tree.items.iter().any(|i| matches!(i.node.kind, Kind::Explain { .. }));
         (layer.list, layer.again, layer.texts, layer.tree, layer.painted) = (list, again, texts, tree, true);
         self.work.painted += 1;
@@ -3581,7 +3668,7 @@ impl Ui {
         let spot = if s.held {
             s.press.filter(|p| p.page == self.layers[l].id)?.spot
         } else if self.long_help && s.shown && self.now - s.since >= HELP {
-            self.layers[l].memory.here[self.last]?
+            self.layers[l].memory.here[self.last].filter(|h| self.is_pointed_at(l, *h))?
         } else {
             return None;
         };
@@ -3593,7 +3680,15 @@ impl Ui {
     fn tip_soon(&self) -> bool {
         let s = &self.seats[self.last];
         let waits = self.long_help && s.used && s.shown && self.now - s.since < HELP;
-        waits && self.layer_of(self.last).is_some_and(|l| self.layers[l].unexplained && self.told_below(l).is_none() && !self.help_of(l).is_empty())
+        let about = |l: usize| self.layers[l].memory.here[self.last].is_some_and(|h| self.is_pointed_at(l, h));
+        waits && self.layer_of(self.last).is_some_and(|l| self.layers[l].unexplained && self.told_below(l).is_none() && about(l) && !self.help_of(l).is_empty())
+    }
+
+    /// With the mouse a page that has just opened begins at something, too, but the pointer is
+    /// still where it was: help next to that would be about something nobody has asked for.
+    fn is_pointed_at(&self, l: usize, spot: Spot) -> bool {
+        let s = &self.seats[self.last];
+        s.mode != Mode::Mouse || self.hit(l, self.last, s.pointer.0, s.pointer.1).is_some_and(|h| h.0 == spot)
     }
 
     /// A small thing over everything else.
@@ -4093,6 +4188,11 @@ impl Ui {
         self.layers.last().map_or(&[], |l| &l.texts)
     }
 
+    /// What has a ring around it on the page a person sees, as last painted.
+    pub fn ringed(&self) -> &[Rect] {
+        self.layers.last().map_or(&[], |l| &l.ringed)
+    }
+
     /// Texts that lie over the page, messages and help, as last painted.
     pub fn floating(&self) -> &[Painted] {
         &self.floating
@@ -4160,12 +4260,36 @@ impl Ui {
     pub fn unreachable(&mut self, seat: usize) -> Vec<(Id, Id)> {
         let Some(l) = self.layer_of(seat) else { return Vec::new() };
         self.ready(l);
+        // (what only stands beside a value is reached from there, see `step`)
+        let (all, ways) = self.ways(l, seat, false);
+        let name = |i: usize| self.layers[l].tree.items[i].node.id;
+        let mut out = Vec::new();
+        for from in &all {
+            let seen = reached(&ways, *from);
+            out.extend(all.iter().filter(|to| !seen.contains(to)).map(|to| (name(*from), name(*to))));
+        }
+        out
+    }
+
+    /// Can one get from here to there without a push to the side at the end of a value?
+    fn is_led_to(&mut self, l: usize, seat: usize, from: Spot, to: Spot) -> bool {
+        let t = &self.layers[l].tree;
+        let (Some(from), Some(to)) = (t.find(from.id), t.find(to.id)) else { return false };
+        reached(&self.ways(l, seat, true).1, from).contains(&to)
+    }
+
+    /// Everything on this person's page, and where one push leads from each. `values_stop`: without
+    /// those to the side on a control whose value they change.
+    fn ways(&mut self, l: usize, seat: usize, values_stop: bool) -> (Vec<usize>, HashMap<usize, Vec<usize>>) {
         let all: Vec<usize> = (0..self.layers[l].tree.items.len()).filter(|i| self.allowed(l, *i, seat)).collect();
         let kept = (self.layers[l].memory.clone(), std::mem::take(&mut self.seats[seat].aim));
         // every step depends on what was scrolled to, so really walk
         let mut ways: HashMap<usize, Vec<usize>> = HashMap::new();
         for i in &all {
             for dir in DIRS {
+                if values_stop && matches!(dir, Dir::Left | Dir::Right) && self.keeps_sideways(l, *i) {
+                    continue;
+                }
                 let id = self.layers[l].tree.items[*i].node.id;
                 let last = match &self.layers[l].tree.items[*i].node.kind {
                     Kind::Rows(r) => r.count - 1,
@@ -4186,22 +4310,22 @@ impl Ui {
             }
         }
         (self.layers[l].memory, self.seats[seat].aim) = kept;
-        let mut out = Vec::new();
-        for from in &all {
-            let (mut seen, mut open) = (vec![*from], vec![*from]);
-            while let Some(i) = open.pop() {
-                for j in ways.get(&i).into_iter().flatten() {
-                    if !seen.contains(j) {
-                        seen.push(*j);
-                        open.push(*j);
-                    }
-                }
-            }
-            let name = |i: usize| self.layers[l].tree.items[i].node.id;
-            out.extend(all.iter().filter(|to| !seen.contains(to)).map(|to| (name(*from), name(*to))));
-        }
-        out
+        (all, ways)
     }
+}
+
+/// Where one gets from here, this place itself among it.
+fn reached(ways: &HashMap<usize, Vec<usize>>, from: usize) -> Vec<usize> {
+    let (mut seen, mut open) = (vec![from], vec![from]);
+    while let Some(i) = open.pop() {
+        for j in ways.get(&i).into_iter().flatten() {
+            if !seen.contains(j) {
+                seen.push(*j);
+                open.push(*j);
+            }
+        }
+    }
+    seen
 }
 
 fn group_id(t: &Tree, i: usize) -> Id {

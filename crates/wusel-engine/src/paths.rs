@@ -28,9 +28,18 @@ pub fn text_of(path: &Path) -> String {
 
 /// A new file for a picture of the screen.
 pub fn screenshot() -> PathBuf {
+    new_file("screenshots", "png")
+}
+
+/// A new file for a film of a replay.
+pub fn film() -> PathBuf {
+    new_file("films", "mp4")
+}
+
+fn new_file(folder: &str, end: &str) -> PathBuf {
     let time = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_secs());
-    let dir = user_dir().join("screenshots");
-    let name = |n: u32| dir.join(format!("{}.png", if n == 0 { time.to_string() } else { format!("{time}-{n}") }));
+    let dir = user_dir().join(folder);
+    let name = |n: u32| dir.join(format!("{}.{end}", if n == 0 { time.to_string() } else { format!("{time}-{n}") }));
     (0..).map(name).find(|p| !p.exists()).unwrap_or_else(|| name(0))
 }
 

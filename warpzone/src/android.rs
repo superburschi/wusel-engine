@@ -18,11 +18,13 @@ pub fn start() -> Vec<String> {
         // Warpzone's own files (identity, mods) in the app's files; set
         // before the first Warpzone call
         let wz = home.join("warpzone");
-        let _ = std::fs::create_dir_all(&wz);
         // SAFETY: still single-threaded (before the event loop and any game thread)
         unsafe { std::env::set_var("WARPZONE_HOME", &wz) };
-        // the player picked in the launcher, before any client exists
-        adopt_launcher_players(players.as_deref(), identity.as_deref());
+        // the player picked in the launcher, before any client exists (nobody else has one to give)
+        if crate::contact::by_launcher() {
+            let _ = std::fs::create_dir_all(&wz);
+            adopt_launcher_players(players.as_deref(), identity.as_deref());
+        }
     }
     crate::warp::set_launch_args(&args);
     args
@@ -76,6 +78,10 @@ pub fn new_launch_pending() -> bool {
     if !wusel_engine::android::take_new_intent() {
         return false;
     }
+    let ours = crate::contact::by_launcher();
+    if !ours && !crate::contact::sent_by_launcher() {
+        return false;
+    }
     let args = wusel_engine::android::string_array_extra("warpzone.args");
     let identity = wusel_engine::android::intent_string("warpzone.identity");
     let players = wusel_engine::android::intent_string("warpzone.players");
@@ -83,7 +89,8 @@ pub fn new_launch_pending() -> bool {
     let key = players.as_deref().and_then(crate::launcher_players::primary_seed).or(identity.clone());
     let current = std::fs::read_to_string(warpzone_core::paths::identity_file()).ok();
     let mut restart = crate::relaunch::needs_restart(&args, key.as_deref(), current.as_deref());
-    if !restart && players.is_some() {
+    // (one that runs on its own takes nothing over before it is started again)
+    if ours && !restart && players.is_some() {
         // same player, maybe other further players: take them over now (the
         // account row reads the list whenever it opens); restart when the
         // account in play went away

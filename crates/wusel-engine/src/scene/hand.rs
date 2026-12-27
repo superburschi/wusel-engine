@@ -88,6 +88,8 @@ pub struct Hand {
     pub(super) way: Option<super::ways::Way>,
     /// How to take back what was ordered.
     pub(super) back: super::back::Back,
+    /// Towers that are being filled with the strongest soldiers near by.
+    pub(super) fillings: Vec<wusel_game::strongest::Filling>,
     /// What a finger has put somewhere to look at it, and where.
     pub(super) tried: Option<(u16, Pos)>,
 }
@@ -384,6 +386,7 @@ impl Scene {
             self.cast(at);
             self.ui.leave_modes();
         } else if let Some(btype) = self.ui.selected_building.or(building) {
+            let at = self.aimed(btype, at);
             if let Some(at) = self.tapped(btype, at) {
                 self.place(btype, at, held.shift);
             }
@@ -649,6 +652,10 @@ impl Scene {
             }
             Action::Halt => self.stop_vehicles(),
             Action::SwitchLook if crate::options::may_switch_pictures() => return Pressed::Event(UiEvent::SwitchLook),
+            Action::RelationColours => match crate::table::turn_colors() {
+                Some(text) => self.ui.push_state(text),
+                None => return Pressed::Nothing,
+            },
             Action::Standing if crate::options::may_compare() => return Pressed::Event(UiEvent::Standing),
             Action::Chains if crate::options::may_open_chains() => {
                 let shown = self.ui.building_shown().and_then(|id| self.session.game().entities.building(id));
@@ -703,9 +710,10 @@ impl Scene {
                 Some(Own::NextPlace) => return done(self.last_place(false)),
                 Some(Own::Clock) => {
                     // (a countdown stays)
+                    let block = self.ui.has_number_block();
                     let script = &mut self.ui.script;
                     let clock = &mut script.clock;
-                    if clock.is_none_or(|c| c == 0) && crate::glance::bar() {
+                    if clock.is_none_or(|c| c == 0) && crate::glance::bar() && !block {
                         (*clock, script.clock_off) = (None, !script.clock_off);
                         // (or the other numbers would tell the time in its place)
                         self.ui.pulse_hidden = script.clock_off;

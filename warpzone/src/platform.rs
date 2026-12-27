@@ -1,13 +1,13 @@
 //! `Warpzone`: the engine's platform hooks, filled with Warpzone — what
 //! used to sit in the client's own code before the engine went public.
 
-use crate::{accounts, achievements, cloud, online_warp, warp, warpmenu};
+use crate::{accounts, achievements, cloud, contact, online_warp, warp, warpmenu};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use wusel_engine::input::{Hints, PadButton, PadFamily, PadNav};
 use wusel_engine::neighbours::{Build, Neighbour};
-use wusel_engine::menu::{Choice, MenuAction, Question, QuestionKey};
-use wusel_engine::platform::{Action, CrashReport, Defaults, Platform, Start, Win};
+use wusel_engine::menu::MenuAction;
+use wusel_engine::platform::{Action, CrashReport, Defaults, OneNow, Platform, Second, Start, Win};
 use wusel_engine::report::{Letter, Receipt, Refused};
 use wusel_engine::scene::Scene;
 use wusel_engine::session::Session;
@@ -27,6 +27,9 @@ pub struct State {
     pub cloud_list_at: std::time::Instant,
     /// `accounts::generation` the sync was started for.
     pub cloud_gen: u32,
+    /// There may be contact with Warpzone (`contact::allowed`), and when somebody last looked.
+    pub online: bool,
+    pub looked: std::time::Instant,
     /// Switching games from warp mode, standby (online_warp.rs).
     pub warp_net: online_warp::WarpNet,
     /// Asked of the engine on the next frame.
@@ -81,8 +84,11 @@ fn choose_place() {
     if let Some(h) = &named {
         home::set_rule(rule(h, home::program_folder().as_deref()));
     } else if home::is_portable() {
+        // (before version 4 they lay between ours)
+        let all = home::folder();
+        let own = if all.join("identity.key").is_file() { all } else { all.join(accounts::FOLDER) };
         // SAFETY: at start, before any other thread of the game runs
-        unsafe { std::env::set_var("WARPZONE_HOME", home::folder()) };
+        unsafe { std::env::set_var("WARPZONE_HOME", own) };
     }
 }
 
@@ -148,114 +154,53 @@ pub fn kit_button(b: PadButton) -> warpzone_kit::input::PadButton {
     }
 }
 
-fn engine_button(b: warpzone_kit::input::PadButton) -> Option<PadButton> {
-    use warpzone_kit::input::PadButton as K;
-    Some(match b {
-        K::South => PadButton::South,
-        K::East => PadButton::East,
-        K::West => PadButton::West,
-        K::North => PadButton::North,
-        K::LeftBumper => PadButton::LeftBumper,
-        K::RightBumper => PadButton::RightBumper,
-        K::LeftTrigger => PadButton::LeftTrigger,
-        K::RightTrigger => PadButton::RightTrigger,
-        K::View => PadButton::View,
-        K::Menu => PadButton::Menu,
-        K::Guide => PadButton::Guide,
-        K::Touchpad => return None,
-    })
-}
-
-fn answer_code(a: warpzone_kit::sync::Answer) -> u8 {
-    use warpzone_kit::sync::Answer;
-    match a {
-        Answer::Yes => 0,
-        Answer::No => 1,
-        Answer::Always => 2,
-    }
-}
-
-fn answer_of(code: u8) -> warpzone_kit::sync::Answer {
-    use warpzone_kit::sync::Answer;
-    match code {
-        0 => Answer::Yes,
-        2 => Answer::Always,
-        _ => Answer::No,
-    }
-}
-
-/// A sync question as the engine's menu shows it: Enter = yes, Esc = no.
-fn question(p: &warpzone_kit::sync::Prompt) -> Question {
-    use warpzone_kit::input::Key;
-    use warpzone_kit::sync::Answer;
-    Question {
-        id: "sync",
-        title: p.title.clone(),
-        text: p.text.clone(),
-        choices: p
-            .options
-            .iter()
-            .map(|o| Choice {
-                answer: answer_code(o.answer),
-                label: o.label.clone(),
-                key: match (&o.key, o.answer) {
-                    (_, Answer::Yes) => QuestionKey::Enter,
-                    (_, Answer::No) => QuestionKey::Esc,
-                    (Key::Char(c), _) => QuestionKey::Char(c.to_ascii_uppercase()),
-                    _ => QuestionKey::None,
-                },
-                button: engine_button(o.button),
-            })
-            .collect(),
-    }
-}
-
 /// Seat 1 picked another account (account row): the new account's sync is
 /// fetched and its cloud savegames listed. The old account's data stays in
 /// its own save directory; its sync publishes it the next time it plays
-/// (publishing now would read the new account's files).
+/// (publishing now would read the new account's files). The same when somebody plays over Warpzone
+/// for the first time, or switches it on or off.
 fn follow_account(r: &mut Running) {
-    let g = accounts::generation();
-    if g == state!(r).cloud_gen || r.exiting.is_some() {
+    if r.exiting.is_some() {
         return;
     }
-    let st = state!(r);
-    st.cloud_gen = g;
-    if st.cloud.take().is_some() {
-        st.cloud = cloud::Cloud::start();
+    let (g, st) = (accounts::generation(), state!(r));
+    if g == st.cloud_gen && st.looked.elapsed() < std::time::Duration::from_millis(500) {
+        return;
     }
+    let online = contact::allowed();
+    st.looked = std::time::Instant::now();
+    if g == st.cloud_gen && online == st.online {
+        return;
+    }
+    (st.cloud_gen, st.online) = (g, online);
+    st.cloud = None;
+    st.cloud = connect(online);
     if let Some(mut f) = r.front() {
         f.set_remote_saves(Vec::new());
     }
-    log::info!("account: now {}, sync restarted", accounts::current());
+    if online {
+        log::info!("account: now {}, sync restarted", accounts::current());
+    } else {
+        log::info!("no contact with Warpzone from now on");
+    }
 }
 
-/// The sync flow: its question on the menu, the answer back, the exit.
+/// What begins with the contact.
+fn connect(online: bool) -> Option<cloud::Cloud> {
+    if !online {
+        return None;
+    }
+    achievements::catch_up();
+    cloud::Cloud::start()
+}
+
+/// The sync with the account, and the exit once it is done.
 fn poll_cloud(r: &mut Running, el: &ActiveEventLoop) {
+    let exiting = r.exiting;
     let Some(c) = state!(r).cloud.as_mut() else { return };
     c.poll();
-    if let Some(mut f) = wusel_engine::front::Front::of(&mut r.home) {
-        if let Some(a) = f.take_answer("sync") {
-            c.answer(answer_of(a));
-            c.poll();
-        }
-        // the sync's own question only: others (the engine's) stay
-        match c.prompt().map(question) {
-            Some(q) if f.question() != Some(&q) => {
-                f.ask(Some(q));
-                r.window.request_redraw();
-            }
-            None if f.question().is_some_and(|q| q.id == "sync") => {
-                f.ask(None);
-                r.window.request_redraw();
-            }
-            _ => {}
-        }
-    }
-    if let Some(t) = r.exiting {
-        if c.done() || t.elapsed() > std::time::Duration::from_secs(20) {
-            el.exit();
-        }
+    if exiting.is_some_and(|t| c.done() || t.elapsed() > std::time::Duration::from_secs(20)) {
+        el.exit();
     }
 }
 
@@ -434,7 +379,8 @@ fn warp_new_game(r: &mut Running, el: &ActiveEventLoop, l: launch::Launch) {
 /// The player leaves a running single-player game: save it, so warp mode
 /// (the launcher's ⚡ button) goes on from here (warp.rs).
 pub fn keep_for_warp(sc: &Scene) {
-    if wusel_engine::vanilla() || sc.session.roster().is_some() || sc.finished() || sc.flow.ended.is_some() {
+    // (without the launcher there is no such button, and nobody would know where that savegame is from)
+    if !contact::by_launcher() || wusel_engine::vanilla() || sc.session.roster().is_some() || sc.finished() || sc.flow.ended.is_some() {
         return;
     }
     let path = wusel_engine::savegame::path_of(warp::LAST_GAME, sc.session.running());
@@ -451,6 +397,7 @@ impl Platform for Warpzone {
     fn init(&self) {
         choose_place();
         migrate_old_folders();
+        contact::begin();
         // the folder the launcher found the game in (the others are found by the engine)
         if std::env::var_os("WUSEL_DATA").is_none()
             && let Some(d) = std::env::var_os("WARPZONE_DATA_GAME").filter(|d| !d.is_empty())
@@ -462,9 +409,11 @@ impl Platform for Warpzone {
         let sb = online_warp::open_standby();
         self.standby_at_start.store(sb.is_some(), std::sync::atomic::Ordering::Relaxed);
         self.standby.lock().unwrap().0 = sb;
-        accounts::remember_launcher_choice();
-        if !wusel_engine::fresh::is_clean() {
-            accounts::tell_others();
+        if contact::opened() {
+            accounts::remember_launcher_choice();
+            if !wusel_engine::fresh::is_clean() {
+                accounts::tell_others();
+            }
         }
     }
 
@@ -525,6 +474,9 @@ impl Platform for Warpzone {
     }
 
     fn defaults(&self) -> Defaults {
+        if !contact::by_launcher() {
+            return Defaults::default();
+        }
         let w = crate::settings_common::common();
         let written = crate::settings_common::written();
         Defaults {
@@ -553,23 +505,52 @@ impl Platform for Warpzone {
     }
 
     fn manages_updates(&self) -> bool {
-        true
+        contact::kept_by_launcher()
     }
 
     fn release_advice(&self, version: &str) -> Option<String> {
-        crate::release::advice(version)
+        crate::release::advice(version).filter(|_| contact::kept_by_launcher())
+    }
+
+    fn one_now(&self) -> Option<OneNow> {
+        #[cfg(target_os = "android")]
+        let second = contact::has_old_app().then_some(Second::App);
+        #[cfg(not(target_os = "android"))]
+        let second = (!contact::by_launcher() && warpzone_core::install::installed(crate::wz::GAME_ID).is_some()).then_some(Second::Launcher);
+        Some(OneNow { achievements: contact::opened(), second })
+    }
+
+    /// (up to version 3 the packages for everybody had nothing of this)
+    fn older_packages(&self) -> Option<&'static str> {
+        contact::opened().then_some("wusel-engine-wz-")
     }
 
     fn can_keep_beside(&self) -> bool {
-        false
+        !contact::by_launcher()
+    }
+
+    fn note(&self) -> Option<&'static str> {
+        Some(accounts::NOTE)
+    }
+
+    fn private(&self) -> &'static [&'static str] {
+        &accounts::PRIVATE
+    }
+
+    fn copy_along(&self, to: &Path) -> std::io::Result<()> {
+        accounts::copy_along(to)
     }
 
     fn report_crash(&self, report: &CrashReport) -> bool {
-        crate::crash::report(report)
+        contact::allowed_in_a_crash() && crate::crash::report(report)
     }
 
     fn sends_reports(&self) -> bool {
         true
+    }
+
+    fn reports_go_to(&self) -> String {
+        wusel_engine::report::host_of(&warpzone_core::server_url()).into()
     }
 
     fn send_report(&self, letter: &Letter) -> Option<Result<Receipt, Refused>> {
@@ -577,7 +558,7 @@ impl Platform for Warpzone {
     }
 
     fn save_dir(&self) -> PathBuf {
-        if wusel_engine::fresh::is_clean() {
+        if wusel_engine::fresh::is_clean() || !contact::opened() {
             return wusel_engine::paths::user_dir();
         }
         accounts::save_dir()
@@ -587,7 +568,10 @@ impl Platform for Warpzone {
         if wusel_engine::fresh::is_clean() {
             return Vec::new();
         }
-        vec![Neighbour { folder: wusel_engine::paths::user_dir(), build: Build::Without("Warpzone".into()) }]
+        if !contact::opened() {
+            return wusel_engine::neighbours::told();
+        }
+        accounts::earlier().into_iter().map(|folder| Neighbour { folder, build: Build::Earlier }).collect()
     }
 
     fn vanilla(&self) -> bool {
@@ -599,10 +583,16 @@ impl Platform for Warpzone {
     }
 
     fn player_name(&self) -> String {
+        if !contact::opened() {
+            return wusel_engine::settings::player_name();
+        }
         accounts::display_name(&accounts::current())
     }
 
     fn accounts(&self) -> Option<wusel_engine::platform::Accounts> {
+        if !contact::allowed() {
+            return None;
+        }
         accounts::on_this_machine()
     }
 
@@ -610,8 +600,16 @@ impl Platform for Warpzone {
         accounts::sign_in(to)
     }
 
+    fn keep_saves(&self, on: bool) -> anyhow::Result<()> {
+        cloud::keep(on)
+    }
+
+    fn forget_saves(&self) -> anyhow::Result<()> {
+        cloud::forget()
+    }
+
     fn main_button(&self) -> Option<(String, String)> {
-        warp::ready().then(|| (tr!("menu-warp"), tr!("menu-warp-tip")))
+        (contact::by_launcher() && warp::ready()).then(|| (tr!("menu-warp"), tr!("menu-warp-tip")))
     }
 
     fn main_button_clicked(&self) -> Option<MenuAction> {
@@ -649,7 +647,7 @@ impl Platform for Warpzone {
 
     fn replays(&self) -> Option<Arc<dyn wusel_engine::replay::Store>> {
         static KIT: std::sync::OnceLock<Arc<dyn wusel_engine::replay::Store>> = std::sync::OnceLock::new();
-        Some(KIT.get_or_init(|| Arc::new(crate::replay_kit::KitStore)).clone())
+        contact::opened().then(|| KIT.get_or_init(|| Arc::new(crate::replay_kit::KitStore)).clone())
     }
 
     fn serve_spectators(&self, link: &mut wusel_net::transport::DynLink, rec: &mut wusel_engine::replay::Recorder) {
@@ -662,8 +660,11 @@ impl Platform for Warpzone {
             // standby: the warp lobby starts on the take-over
             f.rooms().auto_wait = standby.is_some();
         }
+        let online = contact::allowed();
         r.ext = Some(Box::new(State {
-            cloud: cloud::Cloud::start(),
+            cloud: connect(online),
+            online,
+            looked: std::time::Instant::now(),
             cloud_list_at: std::time::Instant::now(),
             cloud_gen: accounts::generation(),
             warp_net: online_warp::WarpNet::new(standby),
@@ -703,10 +704,9 @@ impl Platform for Warpzone {
             let st = state!(r);
             if now - st.cloud_list_at > std::time::Duration::from_secs(2) {
                 st.cloud_list_at = now;
-                let saves = st.cloud.as_ref().map(|c| c.cloud_saves());
+                let saves = st.cloud.as_ref().map(|c| c.saves_elsewhere());
                 if let (Some(saves), Some(mut f)) = (saves, r.front()) {
-                    let remote = |s: warpzone_kit::sync::SaveInfo| wusel_engine::platform::RemoteSave { name: s.name, title: s.title, updated_at: s.updated_at };
-                    f.set_remote_saves(saves.into_iter().map(remote).collect());
+                    f.set_remote_saves(saves);
                 }
             }
         }
@@ -756,9 +756,9 @@ impl Platform for Warpzone {
     }
 
     fn exit(&self, r: &mut Running, el: &ActiveEventLoop) -> bool {
-        // a running game is kept for warp mode, then progress is uploaded
-        // (asking first, unless the player chose "always"); the window
-        // closes when that is done (or after 20 s, or on a second close)
+        // a running game is kept for warp mode, then what is new goes to the
+        // account if the player wants that (cloud.rs); the window closes
+        // when that is done (or after 20 s, or on a second close)
         if r.ext.is_none() || state!(r).cloud.is_none() {
             if let Some(sc) = r.scene.as_ref() {
                 online_warp::keep_scene(sc);
@@ -794,11 +794,10 @@ impl Platform for Warpzone {
     }
 
     fn menu_opened(&self, r: &mut Running) {
-        // the savegames of this game: upload them to the account?
         if r.ext.is_some()
             && let Some(c) = state!(r).cloud.as_mut()
         {
-            c.offer_session_saves();
+            c.send_new();
         }
     }
 
@@ -885,5 +884,37 @@ mod tests {
         // the launcher is portable
         let own = Rule::Here("/stick/Warpzone/portable/wusel-engine".into());
         assert_eq!(of("/stick/Warpzone/portable", "/stick/Warpzone/portable/games/wusel-engine"), own);
+    }
+
+    /// Warpzone's server goes by the patterns of the descriptor: for each system they must fit one
+    /// file of a release and no more. That holds for a new release as it lies on GitHub (of which
+    /// only some files are sent there), and for older ones as the server has them.
+    #[test]
+    fn one_file_for_each_system() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging/warpzone/wusel-engine.toml");
+        let d: toml::Value = toml::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let patterns = d["install"]["assets"].as_table().unwrap();
+        assert_eq!(patterns.keys().map(String::as_str).collect::<Vec<_>>(), ["android", "deck", "linux", "macos", "windows"]);
+        let of = |system: &str, names: &[String]| -> Vec<String> {
+            let pattern = patterns[system].as_str().unwrap();
+            names.iter().filter(|n| warpzone_protocol::descriptor::glob_match(pattern, n)).cloned().collect()
+        };
+        let packages = [("linux", "linux-x86_64.tar.gz"), ("deck", "linux-x86_64.tar.gz"), ("windows", "windows-x86_64.zip"), ("macos", "macos-universal.zip"), ("android", "android.apk")];
+        let others = [
+            "SHA256SUMS", "whats-new.json", "wusel-engine-0.6.1-setup.exe", "wusel-engine-0.6.1-portmaster.zip", "wusel-engine-0.6.1-x86_64.AppImage", "wusel-tool-0.6.1-linux.tar.gz",
+            "wusel-tool-0.6.1-windows.zip", "Wusel-Engine-Android.apk", "Wusel-Engine-Linux.tar.gz", "Wusel-Engine-macOS.zip", "Wusel-Engine-Online-Setup.exe", "Wusel-Engine-Online-Setup.zip",
+            "Wusel-Engine-PortMaster.zip", "Wusel-Engine-Setup.exe", "Wusel-Engine-Windows.zip", "Wusel-Engine-x86_64.AppImage", "Wusel-Engine-x86_64.AppImage.zsync",
+        ];
+        for (system, end) in packages {
+            let new = format!("wusel-engine-0.6.1-{end}");
+            let mut names: Vec<String> = packages[1..].iter().map(|p| format!("wusel-engine-0.6.1-{}", p.1)).chain(others.map(String::from)).collect();
+            assert_eq!(of(system, &names), [new.clone()], "a new release");
+            let old: Vec<String> = packages[1..].iter().map(|p| format!("wusel-engine-wz-0.5.4546-{}", p.1)).collect();
+            assert_eq!(of(system, &old), [format!("wusel-engine-wz-0.5.4546-{end}")], "an older one");
+            // (with both the server takes the first, in the order of the names)
+            names.extend(old.iter().map(|n| n.replace("0.5.4546", "0.6.1")));
+            names.sort();
+            assert_eq!(of(system, &names)[0], new);
+        }
     }
 }

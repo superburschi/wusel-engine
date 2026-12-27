@@ -39,7 +39,13 @@ fn form(language: &str, n: i64) -> &'static str {
     match language.split(['-', '_']).next().unwrap_or("") {
         "zh" | "ja" | "ko" => "other",
         "fr" if n < 2 => "one",
-        "ru" | "uk" | "pl" => match (n % 10, n % 100) {
+        // 1 plik, 22 pliki, but 21 plików
+        "pl" => match (n, n % 10, n % 100) {
+            (1, ..) => "one",
+            (_, 2..=4, tens) if !(12..=14).contains(&tens) => "few",
+            _ => "many",
+        },
+        "ru" | "uk" => match (n % 10, n % 100) {
             (1, tens) if tens != 11 => "one",
             (2..=4, tens) if !(12..=14).contains(&tens) => "few",
             _ => "many",
@@ -130,12 +136,15 @@ mod tests {
         let name = |_: u8| String::new();
         let waves = |l: &str, n| {
             let s = say(
-                &[("en", &[("one", "{n} wave"), ("other", "{n} waves")]), ("ru", &[("one", "{n} волна"), ("few", "{n} волны"), ("many", "{n} волн")])],
+                &[("en", &[("one", "{n} wave"), ("other", "{n} waves")]), ("ru", &[("one", "{n} волна"), ("few", "{n} волны"), ("many", "{n} волн")]), ("pl", &[("one", "{n} fala"), ("few", "{n} fale"), ("many", "{n} fal")])],
                 &[("n", Gap::Number(n))],
             );
             s.read(l, &name)
         };
         assert_eq!([waves("en", 1), waves("en", 0), waves("de", 21)], ["1 wave", "0 waves", "21 waves"]);
         assert_eq!([waves("ru", 21), waves("ru", 3), waves("ru", 12)], ["21 волна", "3 волны", "12 волн"]);
+        // (unlike in Russian, 21 is no "one")
+        let polish = [1, 2, 5, 12, 21, 22, 112].map(|n| waves("pl", n));
+        assert_eq!(polish, ["1 fala", "2 fale", "5 fal", "12 fal", "21 fal", "22 fale", "112 fal"]);
     }
 }

@@ -18,7 +18,8 @@ use wusel_gpu::{
     Camera, Other,
     ahead::{Ahead, Patience, deadline},
     fine::Maker,
-    sprite::{Batch, SpritePipeline},
+    sprite::{Batch, Pixels, SpritePipeline},
+    stays::Stays,
 };
 
 /// Things are drawn up to so many land pixels outside their point: left and
@@ -77,6 +78,13 @@ pub struct View {
     /// Another game draws the land, see [`Self::draw_among`]. To be set before
     /// the first picture.
     pub among: bool,
+    /// Enlarged pictures and an enlarged ground show no pixels. (The original's do.)
+    pub soft: bool,
+    /// For machines that draw without a card: the ground stays from one picture to the next.
+    pub still: bool,
+    stays: Option<Stays>,
+    /// How often all of the ground has become another one.
+    grounds: u64,
 }
 
 impl View {
@@ -101,6 +109,10 @@ impl View {
             size: (1, 1),
             rehearsal: None,
             among: false,
+            soft: false,
+            still: false,
+            stays: None,
+            grounds: 0,
         })
     }
 
@@ -133,6 +145,7 @@ impl View {
                 },
             };
             self.ground_before = Some(std::mem::replace(&mut self.ground, (i, other)));
+            self.grounds += 1;
             break;
         }
         Ok(())
@@ -210,11 +223,15 @@ impl View {
         if !self.among {
             let (look, ground) = &mut self.ground;
             let look = self.looks.get(*look);
+            self.grounds += u64::from(ground.soft != self.soft);
+            ground.soft = self.soft;
             ground.prepare(device, queue, look, &self.land, &changes, area, matrix, zoom, None);
         }
+        self.keep_ground(device, queue, &changes);
         self.sprites.begin(area, zoom);
-        if self.sprites.begin_finer(device, queue) {
-            self.pipeline = SpritePipeline::new(device, self.format, self.sprites.atlas());
+        let pixels = if self.soft { Pixels::Soft } else { Pixels::Hard };
+        if self.sprites.begin_finer(device, queue) || self.pipeline.pixels() != pixels {
+            self.pipeline = SpritePipeline::with(device, self.format, self.sprites.atlas(), pixels);
         }
         if self.land.size().0 > 0 {
             Collector {
@@ -247,8 +264,26 @@ impl View {
             }
         }
         self.sprites.finish(&mut self.batch);
+        self.pipeline.seen_at(zoom);
         self.pipeline.prepare(device, queue, &self.batch, matrix);
         self.prepare_next(device, queue, scene, &changes, area);
+    }
+
+    /// Draws of the ground what is not there yet from the last picture.
+    fn keep_ground(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, changes: &Changes) {
+        if !self.still || self.among {
+            self.stays = None;
+            return;
+        }
+        self.grounds += u64::from(changes.all);
+        let stays = self.stays.get_or_insert_with(|| Stays::new(device, self.format));
+        let mut parts = stays.go((device, queue), self.size, &self.camera, self.camera.zoom, self.grounds);
+        parts.extend(changes.areas(&self.land).filter_map(|a| stays.part_of(a)));
+        if !parts.is_empty() {
+            let mut enc = device.create_command_encoder(&Default::default());
+            stays.draw(&mut enc, &parts, |pass| self.ground.1.draw(pass));
+            queue.submit([enc.finish()]);
+        }
     }
 
     /// The same for the looks that are to come, as far as there is time.
@@ -296,7 +331,10 @@ impl View {
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        self.ground.1.draw(pass);
+        match &self.stays {
+            Some(ground) => ground.put(pass),
+            None => self.ground.1.draw(pass),
+        }
         self.pipeline.draw(pass, self.sprites.atlas(), &self.batch);
     }
 

@@ -12,7 +12,7 @@ use anyhow::Result;
 use std::ops::RangeInclusive;
 use std::path::Path;
 use wusel_formats::gfx::GfxFile;
-use wusel_formats::landtex::LandTextures;
+use wusel_formats::landtex::{FIRST_SET, LandTextures, NEW_WORLD};
 use wusel_formats::map::{Landscape, Tile};
 use wusel_input::draw::Image;
 use wusel_map::doc::{Document, Game, Layer, ThingKind};
@@ -45,6 +45,8 @@ struct Placed {
 
 pub struct S4 {
     pipe: LandscapePipeline,
+    /// The land stays that of the originals, whatever the player has chosen.
+    plain: bool,
     mesh: Option<LandscapeMesh>,
     sprites: SpriteCache,
     sprite_pipe: SpritePipeline,
@@ -99,14 +101,29 @@ fn picture_of(sets: &mut Sets, kind: ThingKind, number: usize, tribe: u8, amount
 impl S4 {
     /// `root`: the folder of the game.
     pub fn open(gpu: &Gpu, format: wgpu::TextureFormat, root: &Path, doc: &Document) -> Result<S4> {
+        let set = if doc.landscape() == 0 { FIRST_SET } else { NEW_WORLD };
+        let textures = LandTextures::open(&root.join("Gfx"), set, true)?;
+        let sprites = SpriteCache::with_hd(gpu, &root.join("Gfx"));
+        Ok(S4 { plain: false, ..Self::with(gpu, format, root, (&textures, set), sprites) })
+    }
+
+    /// The land with this ground, and what stands on it as the originals drew it.
+    pub fn plain(gpu: &Gpu, format: wgpu::TextureFormat, root: &Path, ground: &LandTextures) -> S4 {
+        Self::with(gpu, format, root, (ground, FIRST_SET), SpriteCache::new(&gpu.device))
+    }
+
+    /// Another ground below the same things.
+    pub fn lay(&mut self, gpu: &Gpu, ground: &LandTextures) {
+        self.pipe.lay(&gpu.device, &gpu.queue, ground);
+    }
+
+    fn with(gpu: &Gpu, format: wgpu::TextureFormat, root: &Path, (textures, set): (&LandTextures, u32), sprites: SpriteCache) -> S4 {
         let gfx = root.join("Gfx");
-        let set = if doc.landscape() == 0 { 2 } else { 41 };
-        let textures = LandTextures::open(&gfx, set, true)?;
-        let sprites = SpriteCache::with_hd(gpu, &gfx);
-        Ok(S4 {
-            pipe: LandscapePipeline::new(&gpu.device, &gpu.queue, format, &textures, set),
+        S4 {
+            pipe: LandscapePipeline::new(&gpu.device, &gpu.queue, format, textures, set),
+            plain: true,
             mesh: None,
-            sprite_pipe: SpritePipeline::new(&gpu.device, format, &sprites.atlas),
+            sprite_pipe: SpritePipeline::with(&gpu.device, format, &sprites.atlas, crate::options::pixels()),
             sprites,
             sets: Sets::new(&gfx),
             batch: Batch::default(),
@@ -114,7 +131,7 @@ impl S4 {
             jobs: Vec::new(),
             placed: Vec::new(),
             highest: 0,
-        })
+        }
     }
 
     fn place(&mut self, doc: &Document) {
@@ -162,9 +179,9 @@ impl S4 {
                         let p = point_pos(x as u32, y as u32, 0);
                         put(gfx, image, 0, [p[0] + shift[0], p[1] + shift[1]]);
                     }
-                    let Some(job) = objects.get(i).filter(|o| **o != 0).and_then(|o| *jobs.get(usize::from(*o))?) else { continue };
-                    // each begins with another picture
-                    let frame = (tick + (x * 7 + y * 13) as usize) % gfx.frame_count(job, 0).max(1);
+                    let Some(&obj) = objects.get(i).filter(|o| **o != 0) else { continue };
+                    let Some(job) = jobs.get(usize::from(obj)).copied().flatten() else { continue };
+                    let frame = objects::moves(obj, x, y).picture(tick as u32, gfx.frame_count(job, 0), 0);
                     if let Some(image) = gfx.frame(job, 0, frame) {
                         put(gfx, image, 0, point_pos(x as u32, y as u32, high(x)));
                     }
@@ -248,7 +265,9 @@ impl Canvas for S4 {
         let half = [w as f32 / 2.0 / camera.zoom, h as f32 / 2.0 / camera.zoom];
         let [x, y] = camera.center;
         let seen = [x - half[0], y - half[1], x + half[0], y + half[1]];
-        self.pipe.update(&gpu.device, &gpu.queue);
+        if !self.plain {
+            self.pipe.update(&gpu.device, &gpu.queue);
+        }
         if let Some(mesh) = &mut self.mesh {
             mesh.rebuild(&gpu.device, seen);
         }
@@ -258,6 +277,7 @@ impl Canvas for S4 {
         self.fill(gpu, now, &camera);
         self.sprites.finer = false;
         let matrix = camera.matrix(w, h);
+        self.sprite_pipe.seen_at(camera.zoom);
         self.sprite_pipe.prepare(&gpu.device, &gpu.queue, &self.batch, matrix);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

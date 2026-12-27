@@ -118,6 +118,20 @@ pub enum Session {
 }
 
 impl Session {
+    /// The match is over for whoever sits here. (The memory of a large one takes a while to be given
+    /// back: a thread does it. Others hear of it at once.)
+    pub(crate) fn take_down(self) {
+        match self {
+            Session::Local { game, past, .. } => crate::home::leave::in_background((game, past)),
+            Session::Host(h) => {
+                let h = *h;
+                drop(h.transport);
+                crate::home::leave::in_background(h.game);
+            }
+            other => drop(other),
+        }
+    }
+
     /// A match on this machine alone.
     pub fn local(game: Match, me: u8) -> Session {
         Session::alone(game, Crew::default(), me, Desk::default())
@@ -163,6 +177,14 @@ impl Session {
         match self {
             Session::Local { desk, .. } => Some(desk.map.as_str()).filter(|m| !m.is_empty()),
             _ => None,
+        }
+    }
+
+    /// What that map says of itself.
+    pub fn words_of_savegame(&self) -> &str {
+        match self {
+            Session::Local { desk, .. } => &desk.words,
+            _ => "",
         }
     }
 

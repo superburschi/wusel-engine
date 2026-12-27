@@ -6,7 +6,7 @@
 # Everywhere
 action-global-fullscreen = Полный экран
 action-global-screenshot = Снимок экрана
-action-global-report = Сообщить о проблеме или идее
+action-global-report = Сообщить об ошибке
 
 # Pages and lists
 action-menu-up = Вверх
@@ -60,6 +60,7 @@ action-match-zoom-in = Приблизить
 action-match-zoom-out = Отдалить
 action-match-zoom-reset = Обычный масштаб
 action-match-switch-look = Другая графика и обратно
+action-match-relation-colours = Цвета друзей и врагов
 action-match-chains = Товарные цепочки
 action-match-standing = Статистика игры
 
@@ -159,6 +160,7 @@ action-replay-back = Перемотать назад
 action-replay-forward = Перемотать вперёд
 action-replay-view = Смотреть за другим игроком
 action-replay-bar = Кнопки и зрители
+action-replay-film = Начать или закончить съёмку
 
 # Playing on from a replay
 action-takeover-start = Играть дальше отсюда

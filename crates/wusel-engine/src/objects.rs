@@ -104,6 +104,14 @@ impl SpriteCache {
         Some(s)
     }
 
+    /// From now on everybody is drawn in these colours. What was drawn in others stays.
+    pub(crate) fn wear(&mut self, worn: crate::worn::Worn) {
+        if let Some(Some(faces)) = &mut self.faces {
+            faces.worn = worn.clone();
+        }
+        self.worn = worn;
+    }
+
     pub fn get(
         &mut self,
         device: &wgpu::Device,
@@ -124,29 +132,8 @@ impl SpriteCache {
         if let Some(s) = self.map.get(&key) {
             return Some(*s);
         }
-        let mut img = match gfx.image_for(image, player as usize) {
-            Ok(i) => i,
-            Err(e) => {
-                log::warn!("gfx {} image {image}: {e}", gfx.number);
-                return None;
-            }
-        };
+        let img = decoded(gfx, image, player)?;
         let scale = if img.half_scale() { 0.5 } else { 1.0 };
-        // shadow pixels (alpha 128 from the decoder): the original's game
-        // renderer darkens them by a 50 % black dither, i.e. half the
-        // on-screen brightness; blending happens in linear light here, so
-        // that needs ~78 % black. GUI images draw them solid black.
-        let gui = matches!(gfx.number, 0 | 9 | 18 | 19 | 28 | 29 | 39 | 40);
-        let shadow = if gui { 255 } else { 200 };
-        if gfx.is_smooth() {
-            img.mixed_as_light();
-        } else {
-            for p in img.rgba.chunks_mut(4) {
-                if p[3] == 128 && p[0] == 0 && p[1] == 0 && p[2] == 0 {
-                    p[3] = shadow;
-                }
-            }
-        }
         let offset = [-img.left as f32 * scale, -img.top as f32 * scale];
         let mut s = if is_player_colored(gfx.number) {
             self.atlas.add_loose(device, queue, (img.width, img.height), &img.rgba, offset)
@@ -157,6 +144,33 @@ impl SpriteCache {
         self.map.insert(key, s);
         Some(s)
     }
+}
+
+/// A picture as it is drawn: with shadows as dark as they are to be.
+pub(crate) fn decoded(gfx: &GfxFile, image: usize, player: u8) -> Option<wusel_formats::gfx::Image> {
+    let mut img = match gfx.image_for(image, player as usize) {
+        Ok(i) => i,
+        Err(e) => {
+            log::warn!("gfx {} image {image}: {e}", gfx.number);
+            return None;
+        }
+    };
+    // shadow pixels (alpha 128 from the decoder): the original's game
+    // renderer darkens them by a 50 % black dither, i.e. half the
+    // on-screen brightness; blending happens in linear light here, so
+    // that needs ~78 % black. GUI images draw them solid black.
+    let gui = matches!(gfx.number, 0 | 9 | 18 | 19 | 28 | 29 | 39 | 40);
+    let shadow = if gui { 255 } else { 200 };
+    if gfx.is_smooth() {
+        img.mixed_as_light();
+    } else {
+        for p in img.rgba.chunks_mut(4) {
+            if p[3] == 128 && p[0] == 0 && p[1] == 0 && p[2] == 0 {
+                p[3] = shadow;
+            }
+        }
+    }
+    Some(img)
 }
 
 pub(crate) fn is_plant(obj: u16) -> bool {
@@ -196,6 +210,8 @@ struct Known {
     grown: Option<usize>,
     /// Of a plant, by its stage.
     stages: [Option<usize>; ROTTEN + 1],
+    /// One of [`GO_ROUND`].
+    goes_round: bool,
 }
 
 /// Looked up by name once: this is asked for everything on the land in every picture, and far
@@ -207,7 +223,7 @@ fn known(obj: u16) -> Option<&'static Known> {
             let name = defines::name(MAP_OBJECT_TYPES, obj.into())?;
             let grown = named_job(name, "GROWNUP");
             let stage = |stage: usize| if is_plant(obj) { stage_job(name, obj, stage as u8) } else { None };
-            Some(Known { grown, stages: std::array::from_fn(stage) })
+            Some(Known { grown, stages: std::array::from_fn(stage), goes_round: GO_ROUND.contains(&name) })
         };
         let last = MAP_OBJECT_TYPES.iter().filter_map(|e| u16::try_from(e.0).ok()).max().unwrap_or(0);
         (0..=last).map(of).collect()
@@ -252,6 +268,99 @@ pub struct PlacedSprite {
 #[derive(Default)]
 pub struct TreeFalls(HashMap<(usize, u8), u32>);
 
+impl TreeFalls {
+    /// Before the objects of a picture.
+    pub(crate) fn tidy(&mut self, world: &wusel_game::world::World, tick: u32) {
+        self.0.retain(|&(i, stage), t0| {
+            i < world.deco_stage.len() && world.deco_stage[i] == stage && tick.wrapping_sub(*t0) < 10_000
+        });
+    }
+
+    pub(crate) fn begun(&self, cell: usize, stage: u8) -> Option<u32> {
+        self.0.get(&(cell, stage)).copied()
+    }
+
+    pub(crate) fn begins(&mut self, cell: usize, stage: u8, tick: u32) {
+        self.0.entry((cell, stage)).or_insert(tick);
+    }
+}
+
+/// Which pictures of its job something on the land shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shows {
+    /// One a tick, so many ahead of the others.
+    All(u32),
+    /// The same forwards and then backwards; the first and the last one come once each time.
+    ToAndFro(u32),
+    /// Once from the first to the last one, which stays ([`TreeFalls`]).
+    Once,
+    Last,
+    /// Always this one, or the last one if there are fewer.
+    This(usize),
+}
+
+impl Shows {
+    /// The picture of so many; `begun`: the tick at which something that comes [once](Shows::Once) began.
+    pub(crate) fn picture(self, tick: u32, frames: usize, begun: u32) -> usize {
+        let frames = frames.max(1);
+        match self {
+            Shows::All(ahead) => tick.wrapping_add(ahead) as usize % frames,
+            Shows::ToAndFro(ahead) => {
+                let round = (2 * frames - 2).max(1);
+                let n = tick.wrapping_add(ahead) as usize % round;
+                n.min(round - n)
+            }
+            Shows::Once => (tick.wrapping_sub(begun) as usize).min(frames - 1),
+            Shows::Last => frames - 1,
+            Shows::This(n) => n.min(frames - 1),
+        }
+    }
+}
+
+/// Decorations whose pictures begin again after the last one: those with `pingPong` in
+/// `objectInfo.xml`, against its name. Those of all others go forwards and backwards. (Filmed in the
+/// original: a bush, grass, a rock in the sea, a flag and a wave do, a pond and a moai do not.)
+const GO_ROUND: [&str; 7] =
+    ["OBJECT_ALCHEMIST", "OBJECT_CASTLE", "OBJECT_COLOSSUS", "OBJECT_GATE", "OBJECT_MOAI02", "OBJECT_PHAROS", "OBJECT_POND"];
+
+/// Which pictures something shows that is grown or never grows, in this cell: one a tick, and each
+/// cell begins with another one.
+pub(crate) fn moves(obj: u16, x: i32, y: i32) -> Shows {
+    let ahead = (x * 7 + y * 13) as u32;
+    let round = wusel_game::nature::is_tree(obj) || is_plant(obj) || known(obj).is_none_or(|k| k.goes_round);
+    if round { Shows::All(ahead) } else { Shows::ToAndFro(ahead) }
+}
+
+/// How an object (its type and stage) in this cell looks: job, direction and which of its pictures.
+pub(crate) fn object_look(gfx: &GfxFile, obj: u16, stage: u8, x: i32, y: i32) -> Option<(usize, usize, Shows)> {
+    // a rock: one type for all, a direction for every number of stones
+    let rock = wusel_game::nature::stone_size(obj);
+    let kind = rock.map_or(obj as usize, |_| ROCK);
+    let mut job = plant_job(obj, stage).or_else(|| object_job(gfx, kind))?;
+    let tree = wusel_game::nature::is_tree(obj);
+    if tree {
+        // the stage selects the job: grow 0..2, grown 3, felled 4..10
+        job = job.saturating_sub(3) + stage.min(STAGE_DISAPPEAR) as usize;
+    }
+    let herb = obj == wusel_game::ids::object::SHADOW_HERB;
+    let shows = if tree && stage == STAGE_FALLING || herb && stage != 2 {
+        // falls once and stays down
+        Shows::Once
+    } else if herb {
+        Shows::Last
+    } else if tree && stage >= STAGE_DISAPPEAR {
+        // the stump fades one frame per stage
+        Shows::This(usize::from(stage - STAGE_DISAPPEAR))
+    } else if is_plant(obj) && stage != 3 {
+        // growing, cut, rotten: one still image; hives buzz
+        // while they grow
+        if obj == wusel_game::ids::object::HIVE { Shows::All(0) } else { Shows::This(0) }
+    } else {
+        moves(obj, x, y)
+    };
+    Some((job, rock.unwrap_or(0) as usize, shows))
+}
+
 /// Object type `MINESET1`: how rocks look. The types of the map file (one per size) have
 /// pictures for the editor only, without a shadow.
 const ROCK: usize = 41;
@@ -285,11 +394,7 @@ pub fn deco_sprites(
         return;
     };
     let w = world.w;
-    falls.0.retain(|&(i, stage), t0| {
-        i < world.deco_stage.len()
-            && world.deco_stage[i] == stage
-            && anim_tick.wrapping_sub(*t0) < 10_000
-    });
+    falls.tidy(world, anim_tick);
     for y in rows.0..rows.1 {
         let xs = x0(y);
         for &x in standing.row(y, xs, xs + cols) {
@@ -299,42 +404,13 @@ pub fn deco_sprites(
                 continue;
             }
             let stage = world.deco_stage[i];
-            // a rock: one type for all, a direction for every number of stones
-            let rock = wusel_game::nature::stone_size(obj);
-            let kind = rock.map_or(obj as usize, |_| ROCK);
-            let Some(mut job) = plant_job(obj, stage).or_else(|| object_job(gfx, kind)) else {
+            let Some((job, dir, shows)) = object_look(gfx, obj, stage, x, y) else {
                 continue;
             };
-            let tree = wusel_game::nature::is_tree(obj);
-            if tree {
-                // the stage selects the job: grow 0..2, grown 3, felled 4..10
-                job = job.saturating_sub(3) + stage.min(STAGE_DISAPPEAR) as usize;
-            }
             let frames = gfx.frame_count(job, 0).max(1);
-            let herb = obj == wusel_game::ids::object::SHADOW_HERB;
-            let frame = if tree && stage == STAGE_FALLING || herb && stage != 2 {
-                // falls once and stays down
-                let t0 = *falls.0.entry((i, stage)).or_insert(anim_tick);
-                (anim_tick.wrapping_sub(t0) as usize).min(frames - 1)
-            } else if herb {
-                frames - 1
-            } else if tree && stage >= STAGE_DISAPPEAR {
-                // the stump fades one frame per stage
-                ((stage - STAGE_DISAPPEAR) as usize).min(frames - 1)
-            } else if is_plant(obj) && stage != 3 {
-                // growing, cut, rotten: one still image; hives buzz
-                // while they grow
-                if obj == wusel_game::ids::object::HIVE {
-                    (anim_tick as usize) % frames
-                } else {
-                    0
-                }
-            } else {
-                // one frame per tick, phase-shifted per cell
-                let phase = (x * 7 + y * 13) as u32;
-                ((anim_tick + phase) as usize) % frames
-            };
-            let Some(image) = gfx.frame(job, rock.unwrap_or(0) as usize, frame) else {
+            let begun = if shows == Shows::Once { *falls.0.entry((i, stage)).or_insert(anim_tick) } else { 0 };
+            let frame = shows.picture(anim_tick, frames, begun);
+            let Some(image) = gfx.frame(job, dir, frame) else {
                 continue;
             };
             let Some(sprite) = cache.get(device, queue, gfx, image, 0) else {
@@ -425,6 +501,11 @@ pub(crate) fn wave_job(x: i32, y: i32, size: [i32; 2], ground: u8) -> Option<(us
     wave_at(x, y, size, ground, |_, _| true).map(|(slot, shift)| (WAVE_JOBS[slot], shift))
 }
 
+/// The same where not everything is seen; `visible`: of a cell.
+pub(crate) fn wave_seen(x: i32, y: i32, size: [i32; 2], ground: u8, visible: impl Fn(i32, i32) -> bool) -> Option<(usize, [f32; 2])> {
+    wave_at(x, y, size, ground, |dx, dy| visible(x + dx, y + dy)).map(|(slot, shift)| (WAVE_JOBS[slot], shift))
+}
+
 /// Animated foam sprites on water, with the fog value of their cell.
 /// `fog(x, y)` is the displayed fog value (0..7) of a cell; `waves`: where any may be.
 #[allow(clippy::too_many_arguments)]
@@ -456,12 +537,9 @@ pub fn wave_sprites(
             if world.shade[i] & 0x20 != 0 {
                 continue;
             }
-            let Some((w, shift)) = wave_at(x, y, [w, h], world.ground[i], |dx, dy| {
-                visible(x + dx, y + dy)
-            }) else {
+            let Some((job, shift)) = wave_seen(x, y, [w, h], world.ground[i], visible) else {
                 continue;
             };
-            let job = WAVE_JOBS[w];
             let frames = gfx.frame_count(job, 0).max(1);
             let frame = (tick.wrapping_add(y as u32) as usize) % frames;
             let Some(image) = gfx.frame(job, 0, frame) else {
@@ -550,6 +628,30 @@ mod tests {
         // srand(1); rand() == 41, srand(0); rand() == 38 (Microsoft CRT)
         assert_eq!(crt_rand(1), 41);
         assert_eq!(crt_rand(0), 38);
+    }
+
+    #[test]
+    fn decorations_go_to_and_fro() {
+        let row = |shows: Shows, frames: usize| (0..12).map(|t| shows.picture(t, frames, 3)).collect::<Vec<_>>();
+        // the first and the last picture come once: a wave of twelve pictures is back after 22 ticks
+        assert_eq!(row(Shows::ToAndFro(0), 5), [0, 1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 3]);
+        assert_eq!(row(Shows::ToAndFro(6), 5)[..4], [2, 1, 0, 1]);
+        assert_eq!((row(Shows::ToAndFro(9), 1), row(Shows::ToAndFro(0), 0)), (vec![0; 12], vec![0; 12]));
+        assert_eq!(row(Shows::ToAndFro(1), 2)[..4], [1, 0, 1, 0]);
+        let wave = |t: u32| Shows::ToAndFro(0).picture(t, 12, 0);
+        assert!((0..100).all(|t| wave(t) == wave(t + 22)) && (0..22).any(|t| wave(t) != wave(t + 12)));
+        assert_eq!(row(Shows::All(2), 5)[..5], [2, 3, 4, 0, 1]);
+        assert_eq!(row(Shows::Once, 5)[3..9], [0, 1, 2, 3, 4, 4]);
+
+        // who does so
+        let of = |name: &str| moves(defines::value(MAP_OBJECT_TYPES, name).unwrap() as u16, 3, 2);
+        let ahead = 3 * 7 + 2 * 13;
+        for name in ["OBJECT_BUSH1", "OBJECT_GRASS4", "OBJECT_REEVE1", "OBJECT_REED3", "OBJECT_FLAG01", "OBJECT_WAVE216X99", "OBJECT_DARKSPITTER"] {
+            assert_eq!(of(name), Shows::ToAndFro(ahead), "{name}");
+        }
+        for name in GO_ROUND.into_iter().chain(["OBJECT_DARKTREE01A", "OBJECT_WHEAT1", "OBJECT_SUNFLOWER", "OBJECT_HIVE"]) {
+            assert_eq!(of(name), Shows::All(ahead), "{name}");
+        }
     }
 
     #[test]

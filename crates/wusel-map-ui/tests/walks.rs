@@ -653,10 +653,12 @@ fn looking_changes_nothing() {
         assert!(p.has("its-ground") && p.has("its-height"), "{game:?}: {:?}", p.texts());
         p.drag(MouseButton::Left, a, b);
         assert!(p.has("copy") && !p.has("its-ground"), "{game:?}: a box: {:?}", p.texts());
-        // the right button moves the view, or takes the land along for whoever likes that
-        let there = p.desk.point(b);
+        // the right button moves the view (zoomed in close further than the hand), or takes the land along for whoever likes that
+        let far = p.desk.zoom().max(1.0).sqrt();
+        let there = p.desk.point((a.0 + (b.0 - a.0) * far, a.1 + (b.1 - a.1) * far));
         p.drag(MouseButton::Right, a, b);
         assert_eq!(p.desk.point(a), there, "{game:?}");
+        let there = p.desk.point(a);
         p.desk.set_drag(Drag { pulls: true, hides_pointer: false });
         p.drag(MouseButton::Right, a, b);
         assert_eq!(p.desk.point(b), there, "{game:?}");

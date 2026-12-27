@@ -6,7 +6,7 @@
 use crate::online::HostMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use wusel_catalog::{Campaign, Ground};
 use wusel_input::draw::Image;
 use wusel_match::GameId;
@@ -38,6 +38,8 @@ const THING: (u32, u32) = (240, 160);
 /// How long the games' files stay open when nobody asks for more.
 const KEEP: Duration = Duration::from_secs(2);
 
+const NONE: Image = Image { w: 0, h: 0, rgba: Vec::new() };
+
 enum What {
     /// Of a map, at most so many pixels.
     Preview(PathBuf, (u32, u32)),
@@ -55,7 +57,7 @@ enum What {
     Tribe(Tribe),
     /// Something of a game: of the tribe with this number, or of whoever has it.
     Thing(GameId, Option<u8>, Thing),
-    /// Its name as it writes it itself, in this language.
+    /// The icon of the player's edition of it, or its name as it writes it itself, in this language.
     Game(GameId, &'static str, bool),
     /// Our own sign for it, and whether it is installed.
     Sign(String, bool),
@@ -63,9 +65,51 @@ enum What {
     Dressed(Tribe, Thing, Worn),
 }
 
+/// So long the emblems of the games wait for the slowest of them.
+const TOGETHER: Duration = Duration::from_secs(10);
+
 pub struct Pictures {
     ask: Sender<(Pic, What)>,
     made: Receiver<(Pic, Image)>,
+    emblems: Together,
+}
+
+/// Pictures that stand side by side and are seen all at once or not yet: some of them with the
+/// others still empty would look like a mistake.
+#[derive(Default)]
+struct Together {
+    awaited: Vec<Pic>,
+    held: Vec<(Pic, Image)>,
+    since: Option<Instant>,
+}
+
+impl Together {
+    fn wait_for(&mut self, pic: Pic, now: Instant) {
+        if !self.awaited.contains(&pic) {
+            self.awaited.push(pic);
+        }
+        self.since.get_or_insert(now);
+    }
+
+    /// Of what was made, what may be seen now.
+    fn pass(&mut self, made: impl Iterator<Item = (Pic, Image)>, now: Instant) -> Vec<(Pic, Image)> {
+        let mut seen = Vec::new();
+        for (pic, i) in made {
+            match self.awaited.iter().position(|p| *p == pic) {
+                Some(n) => {
+                    self.awaited.swap_remove(n);
+                    self.held.push((pic, i));
+                }
+                None => seen.push((pic, i)),
+            }
+        }
+        if self.awaited.is_empty() || self.since.is_some_and(|s| now.duration_since(s) >= TOGETHER) {
+            seen.append(&mut self.held);
+            // (whatever comes after all comes by itself)
+            *self = Self::default();
+        }
+        seen
+    }
 }
 
 impl Default for Pictures {
@@ -76,7 +120,7 @@ impl Default for Pictures {
         if let Err(e) = thread {
             log::error!("no thread for pictures: {e}");
         }
-        Self { ask, made }
+        Self { ask, made, emblems: Together::default() }
     }
 }
 
@@ -138,14 +182,14 @@ fn make(asked: &Receiver<(Pic, What)>, send: &Sender<(Pic, Image)>) {
                 let made = paintings.as_mut().and_then(|p| p.get(&campaign).inspect_err(|e| log::info!("no painting of {campaign}: {e}")).ok());
                 made.or_else(|| emblem(name))
             }
-            What::Sign(game, here) => wusel_menu::choice::drawn_sign(&game, here).map(|(w, h, rgba)| Image { w, h, rgba }),
+            // (one without a size says that there is none)
+            What::Sign(game, here) => Some(wusel_menu::choice::drawn_sign(&game, here).map_or(NONE, |(w, h, rgba)| Image { w, h, rgba })),
             What::Game(game, language, fine) => {
-                // (all of them are to be seen at once, and nobody waits for the slowest)
+                // (all of them are to be seen at once: see `Together`)
                 let send = send.clone();
                 std::thread::spawn(move || {
-                    let made = wusel_match::files::folder(game).and_then(|f| wusel_skin_original::logo(game, &f, language, fine));
-                    // (one without a size says that there is none)
-                    send.send((pic, made.unwrap_or(Image { w: 0, h: 0, rgba: Vec::new() })))
+                    let made = wusel_skin_original::emblem(game, &wusel_match::files::folders(game), language, fine);
+                    send.send((pic, made.unwrap_or(NONE)))
                 });
                 None
             }
@@ -198,9 +242,9 @@ fn land(map: &HostMap, repeat: &Repeat) -> Option<Image> {
 }
 
 impl Pictures {
-    /// Ask for a picture. What cannot be drawn stays the skin's empty frame; that there is no name of
-    /// a game is said with a picture without a size.
-    pub fn want(&self, pic: Pic, what: &Picture, campaigns: &[Campaign]) {
+    /// Ask for a picture. What cannot be drawn stays the skin's empty frame; that a game has
+    /// neither an icon nor a name is said with a picture without a size.
+    pub fn want(&mut self, pic: Pic, what: &Picture, campaigns: &[Campaign]) {
         let mission = |campaign: &str, mission: Option<&str>| {
             let c = campaigns.iter().find(|c| c.id == campaign)?;
             match mission {
@@ -236,6 +280,9 @@ impl Pictures {
             _ => None,
         };
         if let Some(what) = what {
+            if matches!(what, What::Game(..) | What::Sign(..)) {
+                self.emblems.wait_for(pic, Instant::now());
+            }
             let _ = self.ask.send((pic, what));
         }
     }
@@ -255,7 +302,47 @@ impl Pictures {
         let _ = self.ask.send((pic, What::Repeated(path, repeat)));
     }
 
-    pub fn take(&self) -> impl Iterator<Item = (Pic, Image)> + '_ {
-        self.made.try_iter()
+    pub fn take(&mut self) -> Vec<(Pic, Image)> {
+        self.emblems.pass(self.made.try_iter(), Instant::now())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wusel_ui::node::id;
+
+    fn made(names: &[&str]) -> Vec<(Pic, Image)> {
+        names.iter().map(|n| (id(n), Image { w: 1, h: 1, rgba: vec![0; 4] })).collect()
+    }
+
+    fn names(seen: &[(Pic, Image)]) -> Vec<Pic> {
+        seen.iter().map(|(p, _)| *p).collect()
+    }
+
+    #[test]
+    fn emblems_are_seen_all_at_once() {
+        let (mut all, now) = (Together::default(), Instant::now());
+        ["one", "two", "three"].iter().for_each(|n| all.wait_for(id(n), now));
+        // (a map does not wait for them)
+        assert_eq!(names(&all.pass(made(&["two", "map"]).into_iter(), now)), [id("map")]);
+        assert!(all.pass(made(&["one"]).into_iter(), now).is_empty());
+        assert!(all.pass(made(&[]).into_iter(), now).is_empty());
+        // one without a picture says so with an empty one, and is waited for no longer
+        let last = all.pass([(id("three"), NONE)].into_iter(), now);
+        assert_eq!(names(&last), [id("two"), id("one"), id("three")]);
+        assert!(all.pass(made(&[]).into_iter(), now).is_empty());
+    }
+
+    #[test]
+    fn a_lost_emblem_does_not_keep_the_others_away() {
+        let (mut all, now) = (Together::default(), Instant::now());
+        ["one", "lost"].iter().for_each(|n| all.wait_for(id(n), now));
+        assert!(all.pass(made(&["one"]).into_iter(), now).is_empty());
+        assert_eq!(names(&all.pass(made(&[]).into_iter(), now + TOGETHER)), [id("one")]);
+        assert_eq!(names(&all.pass(made(&["lost"]).into_iter(), now + TOGETHER)), [id("lost")]);
+        // the next ones wait for each other again
+        ["one", "two"].iter().for_each(|n| all.wait_for(id(n), now + TOGETHER));
+        assert!(all.pass(made(&["one"]).into_iter(), now + TOGETHER).is_empty());
     }
 }

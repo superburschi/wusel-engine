@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
+pub use wusel_menu::world::{OneNow, Second};
 
 /// Display and sound values a launcher chose for all its games. `None`
 /// leaves the engine's own setting.
@@ -47,7 +48,7 @@ pub enum Action {
 }
 
 /// A crash, already free of anything personal (crash.rs builds it).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct CrashReport {
     pub title: String,
     pub body: String,
@@ -93,16 +94,31 @@ pub trait Platform: Send + Sync {
     fn manages_updates(&self) -> bool {
         false
     }
-    /// Where one opens or joins a match, a small button tells of the Warpzone build, which finds
-    /// players over the internet (until the player refuses it). Not in a program that another
-    /// one looks after; whoever has online play of their own says `false`.
+    /// Where one opens or joins a match, a small button tells of the packages of this engine that
+    /// find players over the internet (until the player refuses it). Not in a program that another
+    /// one looks after, nor where there is online play already.
     fn offers_warpzone(&self) -> bool {
-        !self.manages_updates()
+        !self.manages_updates() && self.online().is_none()
     }
     /// The player may have everything copied into a folder beside the program (the options offer
     /// it). Not where the platform keeps more than we know of, such as accounts.
     fn can_keep_beside(&self) -> bool {
         true
+    }
+    /// Everything is copied beside the program (`can_keep_beside`), into this folder: what the
+    /// platform keeps elsewhere comes along.
+    fn copy_along(&self, _to: &std::path::Path) -> std::io::Result<()> {
+        Ok(())
+    }
+    /// The file in the engine's own folder in which the platform notes who plays here: another
+    /// release beside this one gets it, too.
+    fn note(&self) -> Option<&'static str> {
+        None
+    }
+    /// What else of the platform's may lie in the engine's own folder, such as the key of an account.
+    /// As with the note, it is one person's and never part of what is given away (`edition.rs`).
+    fn private(&self) -> &'static [&'static str] {
+        &[]
     }
     /// How this machine gets to another release of the game, for matches and replays with other
     /// rules than ours: `Fetch` or `Here` if the platform can start it (`start_release`),
@@ -114,6 +130,17 @@ pub trait Platform: Send + Sync {
     /// Where `manages_updates`: what to do to join a match that a host with that release plays,
     /// in words for the player. `None`: the engine's (update, or ask the host to).
     fn release_advice(&self, _version: &str) -> Option<String> {
+        None
+    }
+    /// Builds that people had side by side are one program now, and this platform's was one of them:
+    /// whoever comes from an older one is told so once, on the start page. `None`: there is nothing to
+    /// tell. (The engine finds an installed copy beside a launcher's by itself.)
+    fn one_now(&self) -> Option<OneNow> {
+        None
+    }
+    /// How the packages begin that hold older releases with this platform in them, if they were not
+    /// those for everybody: a match of its service can only be joined with one of them.
+    fn older_packages(&self) -> Option<&'static str> {
         None
     }
     /// Start that release for `errand`, and install it before if need be. `true`: it is coming,
@@ -130,6 +157,10 @@ pub trait Platform: Send + Sync {
     /// writes a file that people can pass on.
     fn sends_reports(&self) -> bool {
         !crate::report::URL.is_empty()
+    }
+    /// The name of the server they go to: the page says it before anything is sent.
+    fn reports_go_to(&self) -> String {
+        crate::report::host_of(crate::report::URL).into()
     }
     /// Send a report that somebody has written, and wait for the answer (it is called on a thread
     /// of its own, again later after `Refused::Later`). `None`: not handled, it goes where this
@@ -166,6 +197,16 @@ pub trait Platform: Send + Sync {
     /// settings are those of that one afterwards. This may ask a server; it is
     /// called on a thread of its own.
     fn use_account(&self, _to: ToAccount) -> anyhow::Result<()> {
+        Ok(())
+    }
+    /// The switch of the account page: savegames and progress are in the account as well from now on,
+    /// or not any more. Nobody is asked about it anywhere else. On a thread of its own.
+    fn keep_saves(&self, _on: bool) -> anyhow::Result<()> {
+        Ok(())
+    }
+    /// Delete what the account has of them, and switch it off; the player's own files stay. On a
+    /// thread of its own.
+    fn forget_saves(&self) -> anyhow::Result<()> {
         Ok(())
     }
     /// The local player's name (seat lists, network games).
@@ -275,8 +316,16 @@ pub struct Accounts {
     pub names: Vec<String>,
     /// The one that is signed in.
     pub at: usize,
-    /// Savegames and progress are the same on all machines.
-    pub sync: bool,
+    /// Whether savegames and progress are in the account as well; `None`: it cannot have them.
+    pub keeps: Option<Keeps>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Keeps {
+    /// The switch (`Platform::keep_saves`).
+    pub on: bool,
+    /// The account did not take everything: no room, or a savegame is too large.
+    pub full: bool,
 }
 
 pub enum ToAccount {

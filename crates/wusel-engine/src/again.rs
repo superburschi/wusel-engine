@@ -4,7 +4,7 @@
 //! together (`wusel_net::again`): the settlements to choose from, and what takes over the screen.
 
 use crate::Running;
-use crate::online::{self, HostVis};
+use crate::online;
 use crate::replay::{self, Control, Parent, Viewer, Way};
 use crate::rooms::{Room, begin};
 use crate::session::Session;
@@ -205,7 +205,7 @@ impl Viewer {
         let Some(setup) = self.choice.alone.as_deref().filter(|s| opens && has_open(s)) else { return };
         let Some(opening) = &self.choice.opening else {
             let (setup, (to, from)) = (setup.clone(), channel());
-            std::thread::spawn(move || to.send(online::provider().host_show(setup, HostVis::Private)));
+            std::thread::spawn(move || to.send(online::provider().host_show(setup, online::usual_door())));
             self.choice.opening = Some(from);
             return;
         };

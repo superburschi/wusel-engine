@@ -67,6 +67,10 @@ impl Skin for Blind {
         self.0.arrange(page, room)
     }
 
+    fn builds(&self, page: &Page) -> bool {
+        self.0.builds(page)
+    }
+
     fn backdrop(&self, page: &Page) -> Backdrop {
         self.0.backdrop(page)
     }
@@ -97,6 +101,10 @@ impl Skin for Tried {
 
     fn arrange(&self, page: &Page, room: &Room) -> Option<Node> {
         self.0.arrange(page, room)
+    }
+
+    fn builds(&self, page: &Page) -> bool {
+        self.0.builds(page)
     }
 
     fn backdrop(&self, page: &Page) -> Backdrop {
@@ -155,7 +163,7 @@ pub fn screens() -> Vec<(&'static str, Screen)> {
     ]
 }
 
-/// The words of the menu in its six languages; what only the made-up world
+/// The words of the menu in its seven languages; what only the made-up world
 /// has is English in four of them.
 pub fn say(language: &str) -> Say {
     let plain = sample::say(if language == "de" { "de" } else { "en" });

@@ -21,7 +21,7 @@
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use wusel_match::{GameId, Match};
-use wusel_options::{Amount, Difference, Unit};
+use wusel_options::{Amount, Difference, Unit, of_game, shared};
 pub use wusel_options::{
     BUILTIN, CATEGORIES, Category, DEFAULT, Game, Kind, OPTIONS, Opt, Preset, RECOMMENDED, Scope, Store, VANILLA, balances, clean_name, find,
 };
@@ -83,10 +83,13 @@ pub fn offered(o: &Opt) -> bool {
         // (what is installed has asked before)
         "desktop_entry" => crate::desktop::offered(),
         "offer_warpzone" => crate::platform::get().offers_warpzone(),
+        "online_service" => crate::platform::get().online().is_some(),
         "join_copies" => GameId::ALL.into_iter().any(|g| wusel_match::files::folders(g).len() > 1),
         "hd_graphics" | "hd_ground" | "hd_memory" => crate::hd::folder().is_some(),
         "graphics_packs" => crate::home::sources::has_packs(),
-        "ground_set" => crate::landscape::sets_to_choose(),
+        "ground_set" => crate::landscape::sets_to_choose() || crate::hd::folder().is_some(),
+        "sound_output" => crate::outputs::offered(),
+        "graphics" => choices(o) > 1,
         "look_tribes" => wusel_match::files::folder(GameId::S3).is_some(),
         // what the own menu of a game is like
         "menus_tidy" | "menus_drawn" => value("menu") == 0,
@@ -94,6 +97,10 @@ pub fn offered(o: &Opt) -> bool {
         "front_page" => value("menu") == crate::home::look::VILLAGE,
         // these looks have no evening
         "menu_hour" => !(0..=3).contains(&value("menu")),
+        // (a Mac has nothing to keep a pointer in a window)
+        "keep_pointer" => !cfg!(any(target_os = "android", target_os = "macos")),
+        "pause_away" | "replay_film" => !cfg!(target_os = "android"),
+        "screen" => !cfg!(target_os = "android") && crate::desk_window::sizes().len() > 1,
         "fullscreen" | "resizable_window" | "fullscreen_key" | "controller" | "split_screen" => !cfg!(target_os = "android"),
         _ => true,
     }
@@ -103,6 +110,8 @@ pub fn offered(o: &Opt) -> bool {
 pub fn choices(o: &Opt) -> usize {
     match (o.kind, o.key) {
         (Kind::Choice(_), "pointer") if crate::hd::folder().is_none() => 3,
+        (Kind::Choice(_), "graphics") => crate::interface::choices(),
+        (Kind::Choice(words), "screen") => words.len().min(1 + crate::desk_window::sizes().len()),
         (Kind::Choice(words), _) => words.len(),
         _ => 0,
     }
@@ -122,9 +131,16 @@ pub fn label(o: &Opt, v: i32) -> String {
     let v = there(o, o.clean(v));
     match o.kind {
         Kind::Switch => tr!(if v != 0 { "sp-on" } else { "sp-off" }),
+        Kind::Choice(words) if o.key == "screen" && v > 0 => {
+            let size = crate::desk_window::sizes().get(v as usize - 1).map(|(w, h)| format!(" ({w} × {h})"));
+            tr!(words[v as usize].1) + &size.unwrap_or_default()
+        }
+        Kind::Choice(_) if o.key == "graphics" && v == 0 => crate::interface::by_itself(),
+        Kind::Choice(_) if o.key == "drawing" && v == 0 => crate::simple::by_itself(),
         Kind::Choice(words) => tr!(words[v as usize].1),
         Kind::Volume => format!("{} %", v * 10),
-        Kind::Language => language(v).1.to_string(),
+        Kind::Listed if o.key == "sound_output" => crate::outputs::names().into_iter().nth(v as usize).unwrap_or_else(|| tr!("opt-sound-output-system")),
+        Kind::Listed => language(v).1.to_string(),
         Kind::Amount(a) if v == 0 => tr!("opt-amount-original", n = amount(&a, a.original).as_str()),
         Kind::Amount(a) => amount(&a, v),
     }
@@ -142,7 +158,8 @@ fn language(v: i32) -> (u32, &'static str) {
 /// The value after `v` (`dir` 1) or before it (−1), round and round.
 pub fn step(o: &Opt, v: i32, dir: i32) -> i32 {
     match o.kind {
-        Kind::Language => (v + dir).rem_euclid(crate::settings::LANGUAGES.len() as i32),
+        Kind::Listed if o.key == "sound_output" => (v + dir).rem_euclid(crate::outputs::names().len() as i32),
+        Kind::Listed => (v + dir).rem_euclid(crate::settings::LANGUAGES.len() as i32),
         _ => o.step(v, dir),
     }
 }
@@ -169,6 +186,31 @@ thread_local! {
     /// (tests of whole pages) In this thread every option is there and has this value, or the
     /// nearest it can have.
     pub static EVERY: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+}
+
+thread_local! {
+    /// See [`as_it_comes`].
+    static AS_IT_COMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whatever `what` does in this thread shows a game with its own pictures, peoples and ground, if
+/// `own`: nothing of another game and no pack that was handed over, whatever the player has chosen.
+/// (Finer pictures of the same things stay.)
+pub fn as_it_comes<T>(own: bool, what: impl FnOnce() -> T) -> T {
+    /// (also when `what` panics)
+    struct Before(bool);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            AS_IT_COMES.set(self.0);
+        }
+    }
+    let _before = Before(AS_IT_COMES.replace(own || AS_IT_COMES.get()));
+    what()
+}
+
+/// An option that gives a game other pictures than its own.
+fn is_guise(key: &str) -> bool {
+    is_land(key) || PEOPLES.contains(&key) || matches!(key, "look_tribes" | "graphics_packs" | "ground_set")
 }
 
 /// Raised when values may have changed, see [`version`].
@@ -227,9 +269,10 @@ fn with_active<T>(f: impl FnOnce(&Active) -> T) -> T {
 }
 
 /// Where the settings keep the player's own choice of an option while a preset made from this built-in
-/// one counts. Whoever chooses Vanilla gets its menu, and the one from before when they come back.
+/// one counts. Whoever chooses Vanilla gets its menu and the ground the map says, and what they had before
+/// when they come back.
 fn place(o: &Opt, base: usize) -> String {
-    let vanilla = base == VANILLA && o.key.starts_with("menu");
+    let vanilla = base == VANILLA && (o.key.starts_with("menu") || o.key == "ground_set");
     if vanilla { format!("vanilla_{}", o.key) } else { o.key.into() }
 }
 
@@ -267,6 +310,12 @@ fn read(o: &Opt, word: &str) -> Option<i32> {
     }
 }
 
+/// Nobody has ever said which ground of Settlers IV they want to see, neither here nor in the preset.
+pub fn ground_is_open() -> bool {
+    let kept = crate::settings::get().own;
+    ![RECOMMENDED, VANILLA].iter().any(|base| find("ground_set").is_some_and(|o| kept.contains_key(&place(o, *base)))) && value("ground_set") == 0
+}
+
 /// What of this belongs to the player when the preset `new` follows on `old`: nothing on the screen
 /// changes with it but what `new` may bring along ([`place`]).
 fn kept_for(old: &Active, new: &Preset) -> Vec<(String, String)> {
@@ -296,6 +345,11 @@ pub fn active() -> Preset {
 /// whatever was chosen.
 pub fn forced_vanilla() -> bool {
     crate::platform::get().vanilla()
+}
+
+/// The preset the player has chosen, which the pages show and change.
+pub fn own() -> Preset {
+    if forced_vanilla() { Preset::builtin(VANILLA) } else { active() }
 }
 
 /// The preset whose values apply now.
@@ -341,6 +395,9 @@ pub fn value(key: &str) -> i32 {
         debug_assert!(false, "unknown option {key}");
         return 0;
     };
+    if AS_IT_COMES.get() && is_guise(key) {
+        return 0;
+    }
     #[cfg(test)]
     if let Some(v) = EVERY.get() {
         return o.clean(v);
@@ -350,6 +407,9 @@ pub fn value(key: &str) -> i32 {
     }
     if forced_vanilla() {
         return o.presets[VANILLA];
+    }
+    if let Some(v) = crate::simple::instead(key) {
+        return v;
     }
     with_active(|a| switched(a, o).unwrap_or_else(|| chosen(a, o)))
 }
@@ -368,6 +428,11 @@ fn chosen(a: &Active, o: &Opt) -> i32 {
 /// The option `key` is on (not 0).
 pub fn on(key: &str) -> bool {
     value(key) != 0
+}
+
+/// What enlarged pictures of Settlers IV look like.
+pub fn pixels() -> crate::sprite::Pixels {
+    if on("soft_pictures") { crate::sprite::Pixels::Soft } else { crate::sprite::Pixels::Hard }
 }
 
 /// The mouse pointer while the map is dragged (option `drag_hides_pointer`).
@@ -501,8 +566,23 @@ pub enum Pictures {
 
 const PICTURES: [Pictures; 3] = [Pictures::Lands, Pictures::Fine, Pictures::Tribes];
 
-/// What shows whole games.
+/// What shows whole games. Each game has its own of them, see [`look`].
 const LANDS: [&str; 5] = ["look_buildings", "look_settlers", "look_goods", "look_nature", "look_ground"];
+
+/// One of these, whichever game's.
+fn is_land(key: &str) -> bool {
+    LANDS.contains(&shared(key))
+}
+
+/// Those of one game.
+fn lands(game: Game) -> [&'static str; 5] {
+    LANDS.map(|name| of_game(name, game))
+}
+
+/// Whose pictures this game has for something, such as `look_buildings`.
+pub fn look(name: &'static str, game: GameId) -> i32 {
+    value(of_game(name, game.into()))
+}
 
 /// Who shows a people, whatever its game shows otherwise.
 const PEOPLES: [&str; 10] = [
@@ -519,14 +599,15 @@ const PEOPLES: [&str; 10] = [
 ];
 
 impl Pictures {
-    /// Its options.
+    /// Its options, those of all games.
     fn keys(self) -> impl Iterator<Item = &'static str> {
-        let (keys, more): (&[&str], &[&str]) = match self {
-            Self::Lands => (&LANDS, &PEOPLES),
-            Self::Fine => (&["hd_graphics", "hd_ground"], &[]),
-            Self::Tribes => (&["look_tribes"], &[]),
+        let more: &[&str] = match self {
+            Self::Lands => &PEOPLES,
+            Self::Fine => &["hd_graphics", "hd_ground"],
+            Self::Tribes => &["look_tribes"],
         };
-        keys.iter().chain(more).copied()
+        let lands = [Game::S1, Game::S2, Game::S3, Game::Widelands].into_iter().filter(move |_| self == Self::Lands).flat_map(lands);
+        lands.chain(more.iter().copied())
     }
 
     /// The value with which nothing of the originals is left.
@@ -565,7 +646,7 @@ fn switched(a: &Active, o: &Opt) -> Option<i32> {
         Shown::Originals => 0,
         Shown::Others if kind.values(&a.look).any(|v| v != 0) => a.look.value(o),
         Shown::Others => kind.all(o.key),
-        Shown::Game(game) if LANDS.contains(&o.key) => game,
+        Shown::Game(game) if is_land(o.key) => game,
         Shown::Game(_) => a.look.value(o),
     })
 }
@@ -583,7 +664,7 @@ pub struct Stage<'a> {
 impl Stage<'_> {
     /// Another game's pictures, or those of another people.
     fn is_other(self, o: &Opt, value: i32) -> bool {
-        o.games.contains(&self.game) && if LANDS.contains(&o.key) { self.there.contains(&value) } else { value != 0 }
+        o.games.contains(&self.game) && if is_land(o.key) { self.there.contains(&value) } else { value != 0 }
     }
 
     fn options(self) -> impl Iterator<Item = &'static Opt> {
@@ -595,8 +676,8 @@ impl Stage<'_> {
         if self.kind != Pictures::Lands {
             return vec![Shown::Originals, Shown::Others];
         }
-        let games = || LANDS.iter().filter_map(|key| find(key)).map(|o| preset.value(o));
-        let peoples = self.options().any(|o| !LANDS.contains(&o.key) && self.is_other(o, preset.value(o)));
+        let games = || lands(self.game).into_iter().filter_map(find).map(|o| preset.value(o));
+        let peoples = self.options().any(|o| !is_land(o.key) && self.is_other(o, preset.value(o)));
         // (what the player has chosen may be one of these already)
         let whole = self.there.iter().filter(|game| peoples || games().any(|v| v != **game));
         let own = self.options().any(|o| self.is_other(o, preset.value(o))).then_some(Shown::Others);
@@ -618,9 +699,9 @@ impl Stage<'_> {
 
     /// The one other game from which everything is that is shown now, by its value.
     pub fn whole_game(self) -> Option<i32> {
-        let one = value(LANDS[0]);
+        let one = value(lands(self.game)[0]);
         let all = self.options().filter(|o| o.games.contains(&self.game));
-        let whole = |o: &Opt| value(o.key) == if LANDS.contains(&o.key) { one } else { 0 };
+        let whole = |o: &Opt| value(o.key) == if is_land(o.key) { one } else { 0 };
         (self.there.contains(&one) && all.into_iter().all(whole)).then_some(one)
     }
 }
@@ -678,6 +759,11 @@ pub fn may_ask_for_help() -> bool {
     players_own("help_button")
 }
 
+/// What the map says of itself is in the news when the match begins.
+pub fn may_say_map_words() -> bool {
+    players_own("map_words")
+}
+
 /// The games' own menus have a button to write to the makers of the program.
 pub fn may_report() -> bool {
     players_own("report_button")
@@ -715,6 +801,15 @@ pub fn switch_pictures(stage: Stage) -> Option<Shown> {
     }
     changed();
     Some(now)
+}
+
+/// A key goes on to the next choice of this option, and from the last one to the first: its value now.
+/// (`None`: nothing beyond the original is wanted at all.)
+pub fn turn(key: &str) -> Option<i32> {
+    let o = find(key).filter(|_| !forced_vanilla())?;
+    let next = (value(key) + 1) % choices(o).max(1) as i32;
+    choose([(key, next)]);
+    Some(value(key))
 }
 
 /// These pictures for one match, as if somebody had pressed the key for them; `None` when it is
@@ -777,12 +872,18 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
     match o.key {
         "language" => crate::settings::LANGUAGES.iter().position(|l| l.0 == s.language).unwrap_or(0) as i32,
         "fullscreen" => s.fullscreen.or(crate::platform::get().defaults().fullscreen).unwrap_or(true) as i32,
+        "screen" => s.screen.into(),
+        "keep_pointer" => s.keep_pointer as i32,
         "menu_size" => s.menu_size.into(),
+        "colour_filter" => s.colour_filter.into(),
         "long_help" => s.ext_tips as i32,
         "fx_volume" => (a.fx as i32 + 5) / 10,
         "music_volume" => (a.music as i32 + 5) / 10,
         "work_volume" => (a.work as i32 + 5) / 10,
         "own_music" => a.user_mp3 as i32,
+        "sound_output" => crate::outputs::value(s),
+        "graphics" => crate::interface::value(s),
+        "drawing" => s.drawing.into(),
         "controller" => s.controller as i32,
         "auto_updates" => s.auto_updates as i32,
         "test_versions" => s.test_versions as i32,
@@ -790,9 +891,11 @@ pub fn global_value(o: &Opt, s: &crate::settings::Settings) -> i32 {
         "show_changelog" => s.show_changelog as i32,
         "crash_reports" => s.crash_reports as i32,
         "offer_warpzone" => s.offer_warpzone as i32,
+        "online_service" => s.online_service as i32,
         "join_copies" => s.join_copies as i32,
         "guests" => s.guests as i32,
         "experimental" => s.experimental as i32,
+        "widelands" => s.widelands.unwrap_or(false) as i32,
         _ => 0,
     }
 }
@@ -802,12 +905,18 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
     match o.key {
         "language" => s.language = language(v).0,
         "fullscreen" => s.fullscreen = Some(on),
+        "screen" => s.screen = o.clean(v) as u8,
+        "keep_pointer" => s.keep_pointer = on,
         "menu_size" => s.menu_size = o.clean(v) as u8,
+        "colour_filter" => s.colour_filter = o.clean(v) as u8,
         "long_help" => s.ext_tips = on,
         "fx_volume" => s.fx = Some((v * 10) as u8),
         "music_volume" => s.music = Some((v * 10) as u8),
         "work_volume" => s.work = Some((v * 10) as u8),
         "own_music" => s.user_mp3 = Some(on),
+        "sound_output" => crate::outputs::choose(v, s),
+        "graphics" => crate::interface::choose(v, s),
+        "drawing" => s.drawing = o.clean(v) as u8,
         "controller" => s.controller = on,
         "auto_updates" => s.auto_updates = crate::settings::Updates::of(v.into()),
         "test_versions" => s.test_versions = v != 0,
@@ -815,12 +924,18 @@ fn set_global(o: &Opt, v: i32, s: &mut crate::settings::Settings) {
         "show_changelog" => s.show_changelog = on,
         "crash_reports" => s.crash_reports = on,
         "offer_warpzone" => s.offer_warpzone = on,
+        "online_service" => s.online_service = on,
         "join_copies" => {
             s.join_copies = on;
             wusel_match::lends::join(on);
         }
         "guests" => s.guests = on,
         "experimental" => s.experimental = on,
+        "widelands" => {
+            s.widelands = Some(on);
+            // (nobody is at home in a game that is not there)
+            s.original = s.original.take().filter(|t| on || t != "wl");
+        }
         _ => {}
     }
 }
@@ -970,6 +1085,26 @@ fn summary_of(p: &Preset) -> String {
 mod tests {
     use super::*;
 
+    /// The match behind the menu of one game is drawn like that.
+    #[test]
+    fn as_it_comes_a_game_has_its_own_pictures_whatever_is_chosen() {
+        EVERY.set(Some(1));
+        let guises: Vec<&str> = Pictures::Lands.keys().chain(["look_tribes", "graphics_packs", "ground_set"]).collect();
+        let chosen = || guises.iter().filter(|key| value(key) != 0).count();
+        assert_eq!(chosen(), guises.len());
+        as_it_comes(true, || {
+            assert_eq!(chosen(), 0);
+            assert_eq!(as_it_comes(false, chosen), 0, "one in the other");
+            assert!(on("hd_graphics") && on("menu_match"), "everything else as the player wants it");
+            // (whoever draws in another thread says so there)
+            assert!(!std::thread::spawn(|| AS_IT_COMES.get()).join().unwrap());
+        });
+        assert_eq!(as_it_comes(false, chosen), guises.len());
+        assert!(std::panic::catch_unwind(|| as_it_comes::<()>(true, || panic!("on purpose"))).is_err());
+        assert_eq!(chosen(), guises.len(), "also after a failure");
+        EVERY.set(None);
+    }
+
     /// No switch of this machine is only drawn: what somebody turns on is on, and can be turned off.
     #[test]
     fn the_switches_of_the_machine_do_something() {
@@ -1058,6 +1193,9 @@ mod tests {
         let menu = find("menu").unwrap();
         let fine = find("hd_graphics").unwrap();
         assert_eq!([place(menu, 0), place(menu, 2), place(fine, 0)], ["vanilla_menu", "menu", "hd_graphics"]);
+        // (and the ground as the maps have it)
+        let ground = find("ground_set").unwrap();
+        assert_eq!([place(ground, 0), place(ground, 1), place(ground, 2)], ["vanilla_ground_set", "ground_set", "ground_set"]);
         let after = |old: &Active, base: usize| -> Vec<String> { kept_for(old, &Preset::builtin(base)).into_iter().map(|(k, v)| format!("{k}={v}")).collect() };
         // nobody has chosen anything: only what Vanilla would switch off is kept, but not the menu
         let new = Active::new(Preset::builtin(2));
@@ -1107,17 +1245,17 @@ mod tests {
         // nothing chosen: everything from the other game, and back
         let mut a = new(Preset::builtin(1));
         press(&mut a, Pictures::Lands);
-        assert!(LANDS.iter().all(|key| ask(&a, key) == 1) && PEOPLES.iter().all(|key| ask(&a, key) == 0));
+        assert!(lands(Game::S3).iter().all(|key| ask(&a, key) == 1) && PEOPLES.iter().all(|key| ask(&a, key) == 0));
         assert_eq!([ask(&a, "hd_graphics"), ask(&a, "look_tribes")], [2, 0], "only what was asked for");
         press(&mut a, Pictures::Lands);
         assert!(Pictures::Lands.keys().all(|key| ask(&a, key) == 0));
         // the player's own mixture comes back
         let mut own = Preset::own("Mine", 2);
-        own.set(find("look_settlers").unwrap(), 1);
+        own.set(find("look_settlers_s3").unwrap(), 1);
         let mut a = new(own);
         for expected in [[0, 0], [1, 1], [1, 0], [0, 0]] {
             press(&mut a, Pictures::Lands);
-            assert_eq!([ask(&a, "look_settlers"), ask(&a, "look_buildings")], expected);
+            assert_eq!([ask(&a, "look_settlers_s3"), ask(&a, "look_buildings_s3")], expected);
         }
         // so do small HD pictures without ground
         a.look.set(find("hd_graphics").unwrap(), 1);
@@ -1130,9 +1268,9 @@ mod tests {
         a.campaign = Some(VANILLA);
         assert_eq!(ask(&a, "hd_graphics"), 1);
         a.shown = Default::default();
-        assert_eq!(["hd_graphics", "look_settlers", "look_buildings"].map(|key| ask(&a, key)), [1, 1, 0], "what the player wants on this screen stays");
+        assert_eq!(["hd_graphics", "look_settlers_s3", "look_buildings_s3"].map(|key| ask(&a, key)), [1, 1, 0], "what the player wants on this screen stays");
         press(&mut a, Pictures::Lands);
-        assert_eq!([ask(&a, "look_settlers"), ask(&a, "look_buildings")], [0, 0]);
+        assert_eq!([ask(&a, "look_settlers_s3"), ask(&a, "look_buildings_s3")], [0, 0]);
         // every option is one of the table, and only a matter of this screen
         for kind in PICTURES {
             for key in kind.keys() {
@@ -1164,10 +1302,38 @@ mod tests {
         let mine = [("look_nubians", 7)];
         assert_eq!(walk(&mine, 5), [[0, 0, 0], [1, 1, 7], [2, 2, 7], [0, 0, 7], [0, 0, 0]]);
         // a whole game that is chosen comes only once
-        let three = LANDS.map(|key| (key, 2));
+        let three = lands(Game::S2).map(|key| (key, 2));
         assert_eq!(walk(&three, 4), [[0, 0, 0], [1, 1, 0], [2, 2, 0], [0, 0, 0]]);
         // what cannot be shown here is no step: Settlers II, or somebody of Settlers I
         assert_eq!(walk(&[("look_ground", 3), ("look_first", 1)], 3), [[1, 1, 0], [2, 2, 0], [0, 0, 0]]);
+    }
+
+    /// What somebody chose for Settlers II is not seen in Settlers I: neither in a match after one of II
+    /// nor with the key for other pictures there. What that key shows is seen everywhere.
+    #[test]
+    fn each_game_has_its_own_pictures() {
+        let ask = |a: &Active, game: Game| lands(game).map(|key| switched(a, find(key).unwrap()).unwrap_or_else(|| chosen(a, find(key).unwrap())));
+        let mut preset = Preset::own("Mine", 2);
+        lands(Game::S2).iter().for_each(|key| preset.set(find(key).unwrap(), 2));
+        let mut a = Active::new(preset);
+        let others = [Game::S1, Game::S3, Game::Widelands];
+        for lent in [None, Some((Pictures::Lands, Shown::Game(1))), None] {
+            // (a match of II, and one of I after it)
+            a.lend(lent);
+            let expected = if lent.is_some() { [1; 5] } else { [0; 5] };
+            assert!(others.iter().all(|g| ask(&a, *g) == expected), "{lent:?}");
+            assert_eq!(ask(&a, Game::S2), if lent.is_some() { [1; 5] } else { [2; 5] });
+        }
+        let walk = |a: &mut Active, game: Game| {
+            let step = |_| {
+                a.shown[0] = Some(Stage { kind: Pictures::Lands, game, there: &[1, 2] }.next(a));
+                ask(a, game)
+            };
+            (0..3).map(step).collect::<Vec<_>>()
+        };
+        assert_eq!(walk(&mut a, Game::S1), [[1; 5], [2; 5], [0; 5]]);
+        a.shown = Default::default();
+        assert_eq!(walk(&mut a, Game::S2), [[0; 5], [1; 5], [2; 5]]);
     }
 
     /// Widelands begins with Settlers II, which is most like it.
@@ -1204,6 +1370,19 @@ mod tests {
                         assert_eq!(chosen(&a, o), expected, "{} of preset {base}, campaigns {campaigns}", o.key);
                     }
                 }
+            }
+        }
+    }
+
+    /// The panel of a mission is the one its player has everywhere, whatever rules the campaigns have.
+    #[test]
+    fn a_mission_has_its_players_panel() {
+        let panel = find("modern_panel").unwrap();
+        for (base, there) in [0, 0, 1].into_iter().enumerate() {
+            let mut a = Active::new(Preset::builtin(base));
+            for campaigns in [None, Some(0), Some(1), Some(2)] {
+                a.campaign = campaigns;
+                assert_eq!(chosen(&a, panel), there, "preset {base}, campaigns {campaigns:?}");
             }
         }
     }

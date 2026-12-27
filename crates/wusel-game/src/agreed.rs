@@ -46,8 +46,32 @@ pub struct Agreed {
     /// Whose statistics a player sees before the end: 0 all, 1 those of his side, 2 his own.
     pub statistics: u8,
     /// What somebody who gives up leaves behind: 0 all of it, 1 ruins and free land, 2 his
-    /// soldiers, towers and land to an ally.
+    /// soldiers, towers and land to an ally. Besides [`TOWN_RESTS`] and [`TRADES_AT_ONCE`].
     pub given_up: u8,
+}
+
+/// Added to [`Agreed::given_up`] (there savegames have room for it): the town of a player who has
+/// lost stands still, see `rest.rs`.
+pub const TOWN_RESTS: u8 = 4;
+/// Added to [`Agreed::given_up`] for the same reason, though it has nothing to do with giving up:
+/// people's diggers and builders are chosen all at once, like specialists.
+pub const TRADES_AT_ONCE: u8 = 8;
+
+impl Agreed {
+    /// What somebody who gives up leaves behind, without what is added to it.
+    pub fn leaves(&self) -> u8 {
+        self.given_up % TOWN_RESTS
+    }
+
+    /// The towns of beaten players stand still.
+    pub fn town_rests(&self) -> bool {
+        self.given_up & TOWN_RESTS != 0
+    }
+
+    /// Diggers and builders are chosen all at once (but not those of computer players).
+    pub fn trades_at_once(&self) -> bool {
+        self.given_up & TRADES_AT_ONCE != 0
+    }
 }
 
 /// Computer players set out so long before the peace ends, to be there in time.
@@ -149,7 +173,7 @@ impl Game {
         let Some(p) = self.mil_player(player) else { return };
         p.gave_up = true;
         self.mark_player_lost(player.into());
-        match self.tweaks.agreed.given_up {
+        match self.tweaks.agreed.leaves() {
             1 => self.leave_ruins(player, 0),
             2 => {
                 let heir = self.heir(player);
@@ -200,8 +224,7 @@ impl Game {
             }
         }
         // nobody comes any more for the goods that lie there, or brings some
-        for &c in &changed {
-            let pile = self.world.pile[self.world.idx(c)];
+        for pile in self.piles_on(&changed) {
             if let Some(p) = self.entities.pile_mut(pile) {
                 (p.leaving, p.coming) = (0, 0);
             }

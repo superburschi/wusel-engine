@@ -63,7 +63,7 @@ pub(super) fn worn(game: GameId) -> Worn {
     if game == GameId::S4 {
         return Worn::default();
     }
-    let [buildings, units, goods, ..] = table::styles();
+    let [buildings, units, goods, ..] = table::styles(game);
     let guises = (0u8..).zip(peoples(game)).filter_map(|(n, key)| Some((n, table::guise(key)?)));
     Worn { styles: [buildings, units, goods], guises: guises.collect() }
 }
@@ -73,9 +73,9 @@ fn dressed() -> Vec<(GameId, Subject, u32)> {
     static STYLES: [(&str, Subject); 3] =
         [("look_buildings", Subject::Building), ("look_settlers", Subject::Unit), ("look_goods", Subject::Good)];
     let of = |game: GameId| {
-        let keys = STYLES.iter().map(|s| s.0).chain(peoples(game).iter().copied());
+        let values = STYLES.iter().map(|s| options::look(s.0, game)).chain(peoples(game).iter().map(|key| options::value(key)));
         // (none of them has more than 16 values, and there are at most 8)
-        let look = keys.fold(0u32, |n, key| (n << 4) | (options::value(key) as u32 & 15));
+        let look = values.fold(0u32, |n, v| (n << 4) | (v as u32 & 15));
         let worn = worn(game);
         let all = STYLES.iter().zip(worn.styles).filter(move |(_, style)| *style != Style::Original || !worn.guises.is_empty());
         all.map(move |((_, subject), _)| (game, *subject, look))

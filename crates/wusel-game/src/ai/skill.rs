@@ -10,18 +10,82 @@ macro_rules! skill {
         pub(super) struct Skill { $($(#[$doc])* pub $name: $type,)* }
         /// As the original's.
         const USUAL: Skill = Skill { $($name: $usual,)* };
+        impl Skill {
+            /// Another value for the one with this name, if there is one and it takes this.
+            fn set(&mut self, name: &str, value: &str) -> Option<()> {
+                match name {
+                    $(stringify!($name) => self.$name = Value::read(value)?,)*
+                    _ => return None,
+                }
+                Some(())
+            }
+        }
     };
+}
+
+/// What stands behind a name in [`PlayerAi::try_out`].
+trait Value: Sized {
+    fn read(text: &str) -> Option<Self>;
+}
+
+macro_rules! numbers {
+    ($($t:ty)*) => {$(
+        impl Value for $t {
+            fn read(text: &str) -> Option<$t> {
+                text.parse().ok()
+            }
+        }
+    )*};
+}
+numbers!(i32 u32 usize);
+
+impl Value for [u32; 3] {
+    fn read(text: &str) -> Option<[u32; 3]> {
+        text.split('-').map(Value::read).collect::<Option<Vec<u32>>>()?.try_into().ok()
+    }
 }
 
 skill! {
     /// Time to look for the place of a building, in a hundred of the original's.
     think: i32 = 100,
+    /// At least so many diggers and builders, and more by its sites (0: as many as the original's want).
+    diggers: i32 = 0,
+    builders: i32 = 0,
+    /// The most barracks, in a big town.
+    barracks: usize = 1,
+    /// The most castles and large towers beside its barracks.
+    castles: i32 = 0,
+    large: i32 = 0,
+    /// Large towers it has from the start (`gift_tower`).
+    begins_large: usize = 0,
+    /// 1: small towers whose land others hold as well go, 2: all but one, except towards an enemy.
+    tears_down: i32 = 0,
+    /// 1: its towers near somebody else's land are full, with its strongest soldiers.
+    manned: i32 = 0,
+    /// Somebody goes into a castle or a large tower as long as there are so many soldiers at home for each one in
+    /// it (0: one is enough there, too).
+    garrison: i32 = 0,
     /// Pioneers that take land without towers, in groups.
     pioneers: i32 = 0,
     /// Towers begun at the same time while boards or stones are short.
     short_towers: i32 = 1,
+    /// The boards it wants to be able to make, in percent of what the original's want: so many
+    /// woodcutters and sawmills it builds before everything else.
+    wood: i32 = 100,
+    /// The same for stones.
+    rocks: i32 = 100,
+    /// 1: one more mine as soon as its smelters and smiths wait for coal or ore (`at_work.rs`), 2: also for
+    /// those that are being built.
+    mines: i32 = 0,
+    /// Woodcutters go to the nearest square with so many trees (0: to the one with the most of them).
+    close_wood: i32 = 0,
+    /// Woodcutters in the middle of its town that only clear the land to build on: nobody plants trees
+    /// for them, and they go when there are none left.
+    clearers: i32 = 0,
     /// Foresters for a hundred woodcutters.
     foresters: i32 = 100,
+    /// With fewer boards or stones than this it looks for more of them.
+    enough: u32 = 12,
     /// How big its economy becomes, in percent of a big one (`growth.rs`).
     economy: i32 = 60,
     /// How early it wants mines, weapons and gold: percent of the time that has gone by.
@@ -48,7 +112,15 @@ skill! {
     raids: i32 = 20,
     /// Carriers without work that are enough: with fewer it builds another house.
     spare: i32 = 30,
-    /// Houses at the same time when nobody at all is left to carry anything.
+    /// Carriers that stay carriers, for a hundred buildings (0: always the same few).
+    crew: i32 = 0,
+    /// Carriers it plans its houses for, for a hundred buildings and sites; diggers and builders with nothing
+    /// to do carry, too, when nobody else is free (0: a house when hardly anybody is).
+    people: i32 = 0,
+    /// 1: its first smelter, weaponsmith and barracks are begun one after the other without waiting until
+    /// the one before stands, and their material comes first; 2: then the first mill and bakery, too.
+    soon: i32 = 0,
+    /// The most houses at the same time, when it is very short of people.
     homes: i32 = 1,
     /// Geologists that look at the mountains now and then.
     geologists: i32 = 0,
@@ -58,45 +130,130 @@ skill! {
     led: i32 = 0,
     /// Of a hundred soldiers it trains so many of the first, second and third level.
     mix: [u32; 3] = [100, 0, 0],
-    /// So many weapons may lie about while it waits for gold.
+    /// 1: as long as gold is on its way it trains lower levels than its own only for its towers, or
+    /// when it is attacked.
+    only_best: i32 = 0,
+    /// So many weapons may lie about while it waits for gold, but never as many as its smiths have room for:
+    /// they would stop.
     saves_up: u32 = 0,
 }
 
+/// What all three levels do.
+const OURS: Skill = Skill {
+    diggers: 30,
+    builders: 30,
+    foresters: 50,
+    enough: 24,
+    barracks: 2,
+    castles: 2,
+    large: 3,
+    tears_down: 2,
+    manned: 1,
+    garrison: 2,
+    crew: 100,
+    homes: 3,
+    wood: 200,
+    rocks: 200,
+    close_wood: 8,
+    clearers: 2,
+    mines: 2,
+    people: 150,
+    soon: 2,
+    ..USUAL
+};
+
 /// (Measured over all tribes on six maps, 80 minutes: the hard one is ahead of the middle one in more
 /// than four matches of five, the middle one of the easy one in nearly all. For the hard one gold
-/// early on, houses, carriers to spare and towers torn down did most; more bowmen, only soldiers of
-/// high levels, and swordsmen that go for bowmen first did nothing or harm.)
+/// early on, houses, carriers to spare and towers torn down did most, and later one forester for two
+/// woodcutters and looking for boards and stones before they are short; more bowmen, only soldiers
+/// of high levels, and swordsmen that go for bowmen first did nothing or harm.)
 const LEVELS: [Skill; 3] = [
-    Skill { think: 250, economy: 30, pioneers: 5, geologists: 3, mix: [92, 8, 0], saves_up: 5, ..USUAL },
-    Skill { together: 2, homes: 2, spare: 40, pioneers: 10, geologists: 3, mix: [0, 92, 8], saves_up: 15, led: 4, ..USUAL },
+    // (many hands would only be people who carry nothing: it builds slowly)
+    Skill {
+        think: 250,
+        diggers: 10,
+        builders: 15,
+        wood: 100,
+        rocks: 100,
+        economy: 30,
+        pioneers: 5,
+        geologists: 3,
+        mix: [92, 8, 0],
+        saves_up: 5,
+        castles: 1,
+        large: 0,
+        tears_down: 0,
+        homes: 2,
+        spare: 50,
+        ..OURS
+    },
+    Skill { together: 2, large: 1, begins_large: 1, spare: 70, pioneers: 10, geologists: 3, mix: [0, 100, 0], only_best: 1, saves_up: 15, led: 4, ..OURS },
     Skill {
         think: 30,
         pioneers: 20,
         geologists: 5,
         short_towers: 2,
         economy: 100,
+        begins_large: 1,
+        barracks: 3,
         gold: 200,
         first_gold: 30,
         sites: 25,
         together: 4,
         homes: 3,
-        spare: 60,
+        spare: 80,
         caution: 70,
+        // (against an equal one, too: two that train as well as each other would sit at home for ever)
+        pressed: 60,
         raids: 40,
         mix: [0, 0, 100],
+        only_best: 1,
         saves_up: 20,
         led: 4,
-        ..USUAL
+        ..OURS
     },
 ];
 
 impl PlayerAi {
     /// For what only those do who keep going ([`PlayerAi::sturdy`]).
     pub(super) fn skill(&self) -> Skill {
-        LEVELS[usize::from(self.level.clamp(1, 3)) - 1]
+        self.trial.unwrap_or(LEVELS[usize::from(self.level.clamp(1, 3)) - 1])
+    }
+
+    /// Plays with other values than those of its level, `wood=150,mix=0-90-10`: to measure what each of them
+    /// does (the example `cup` of `wusel-mind`). No match of players calls this, and a saved game forgets it.
+    pub fn try_out(&mut self, text: &str) -> Result<(), String> {
+        self.trial = None;
+        let mut skill = self.skill();
+        for one in text.split(',').map(str::trim).filter(|one| !one.is_empty()) {
+            one.split_once('=').and_then(|(name, value)| skill.set(name, value)).ok_or_else(|| format!("{one}: no such value, see skill.rs"))?;
+        }
+        self.trial = Some(skill);
+        Ok(())
     }
 
     pub(super) fn skill_if_sturdy(&self, g: &Game) -> Skill {
         if self.sturdy(g) { self.skill() } else { USUAL }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_values_can_be_tried_out() {
+        let mut pa = PlayerAi { level: 2, ..PlayerAi::default() };
+        let usual = pa.skill();
+        pa.try_out("wood=150, mix=0-90-10,barracks=5").unwrap();
+        let tried = pa.skill();
+        assert_eq!((tried.wood, tried.mix, tried.barracks), (150, [0, 90, 10], 5));
+        // everything else stays as its level has it, also the second time
+        pa.try_out("rocks=1").unwrap();
+        assert_eq!(format!("{:?}", pa.skill()), format!("{:?}", Skill { rocks: 1, ..usual }));
+        for wrong in ["nothing=1", "wood", "wood=much", "mix=1-2"] {
+            assert!(pa.try_out(wrong).is_err(), "{wrong}");
+        }
+        assert_eq!(pa.skill().rocks, usual.rocks, "after a mistake it plays as usual");
     }
 }

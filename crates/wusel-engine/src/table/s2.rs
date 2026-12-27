@@ -9,22 +9,23 @@ use crate::among;
 use crate::fingers::{Area, Button};
 use crate::gpu::Gpu;
 use crate::options::{
-    self as choices, has_touch_buttons, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value,
+    self as choices, has_touch_buttons, look, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value,
 };
 use crate::pulse::Pulse;
+use crate::records;
 use crate::session::Hearers;
 use crate::signals::{may_sound, of_action};
 use crate::savegame::{self, Head};
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use winit::event::{DeviceEvent, DeviceId, WindowEvent};
 use wusel_input::action::Action;
 use wusel_catalog::MissionTexts;
 use wusel_drawings::pointers::Sign;
 use wusel_formats::gfx::player_color;
 use wusel_match::cheats::Trick;
-use wusel_match::{GameId, Match, Order, Why, files, lends};
+use wusel_match::{GameId, Match, Order, Why, files};
 use wusel_play_s2::eyes::Among;
 use wusel_gpu::{Other, WorldView};
 use wusel_looks::guise::{self as looks, Guise};
@@ -34,7 +35,7 @@ use wusel_play_s2::terrain::Terrain;
 use wusel_play_s2::{self as s2, Cheat, Cheats, Who, letters::Letters};
 use wusel_players::marks::Mark;
 use wusel_sound::speaker::{Settings as Levels, Speaker};
-use wusel_sound::{Game, music};
+use wusel_sound::Game;
 use wusel_match::ai::Thought;
 use wusel_play_s2::names;
 use wusel_ui_s2::game::{Save, Sound as Sliders, Thoughts};
@@ -52,6 +53,7 @@ pub struct Screen {
     files: Vec<PathBuf>,
     /// [`savegame::written`] when they were read.
     written: u32,
+    told: crate::worn::Told,
     /// Seconds until the volumes are looked at again: other screens can
     /// change them.
     levels_in: f32,
@@ -83,14 +85,14 @@ pub(crate) fn open(
     seats: &[Seat],
     names: &BTreeMap<u8, String>,
 ) -> Result<play::Table> {
-    crate::home::sources::use_packs();
+    let _packs = crate::home::sources::use_packs();
     let state = m.s2().context("no match of Settlers II")?;
     // (Settlers I needs nothing of the second game)
     let own = match (files::folder(GameId::S2), game(m)) {
         (None, GameId::S1) => PathBuf::new(),
         (own, _) => own.context("the files of Settlers II are missing")?,
     };
-    let options = options(state);
+    let options = options(state, game(m));
     let files = Files { s2: own, s3: files::folder(GameId::S3), s4: files::folder(GameId::S4), s1: files::folder(GameId::S1) };
     let who = (1..=m.players()).map(|p| who(m, p, names)).collect();
     let landscape = m.scenery().landscape();
@@ -108,8 +110,8 @@ pub(crate) fn open(
 }
 
 /// The options may have changed.
-pub(crate) fn refresh(table: &mut play::Table, gpu: &Gpu, state: &wusel_s2::State) {
-    table.set_options(gpu, options(state));
+pub(crate) fn refresh(table: &mut play::Table, gpu: &Gpu, state: &wusel_s2::State, game: GameId) {
+    table.set_options(gpu, options(state, game));
 }
 
 impl Land for play::Table {
@@ -155,6 +157,7 @@ impl Screen {
             seen: m.tick(),
             files: Vec::new(),
             written: savegame::written(),
+            told: Default::default(),
             levels_in: 0.0,
             goal_in: 0.0,
             land: m.mixed().map(|mixed| mixed.s4.world.ground_version),
@@ -164,7 +167,7 @@ impl Screen {
         screen.list_saves();
         // (the original leaves it to its handbook)
         let new = seats.iter().any(|s| s.player.is_some_and(|p| state.wants_castle(p - 1)));
-        if new && options(state).ui.direct_windows {
+        if new && options(state, game).ui.direct_windows {
             screen.table.message(&tr!("first-castle"));
         }
         Ok(screen)
@@ -194,8 +197,8 @@ impl Screen {
             stereo: on("stereo_effects"),
             ..Default::default()
         };
-        if speaker.settings() != levels {
-            speaker.set_settings(levels);
+        if let Some(tracks) = records::adjust(speaker, self.game, heard(self.game), records::levels(levels)) {
+            self.table.client().tracks = tracks;
         }
         let old = self.table.client().sound;
         let volume = |new: u8, old: u8| if new > 0 { new } else { old.max(10) };
@@ -264,6 +267,7 @@ impl Screen {
             s2::Out::Covered { seat, done } => Out::Covered(seat, done),
             s2::Out::Help(asked) => Out::Help(asked),
             s2::Out::SwitchLook => Out::SwitchLook,
+            s2::Out::RelationColours => Out::RelationColours,
             s2::Out::Fullscreen => Out::Fullscreen,
             s2::Out::Screenshot => Out::Screenshot,
             s2::Out::Report { player, area } => Out::Report { player: player.map(|p| p + 1), area },
@@ -391,18 +395,7 @@ impl Table for Screen {
             speaker.open(game, &folder);
             speaker.load(game);
             // (another copy may have the CD)
-            let read = |from: &Path| music::pieces(game, from, None, Default::default(), Default::default());
-            let mut pieces = Vec::new();
-            if let Some(from) = lends::music(self.game).filter(|f| *f != folder) {
-                pieces = read(&from);
-                if !pieces.is_empty() {
-                    speaker.music_from(game, &from);
-                }
-            }
-            if pieces.is_empty() {
-                pieces = read(&folder);
-            }
-            self.table.client().tracks = pieces.iter().map(|p| p.name()).collect();
+            self.table.client().tracks = records::give(&mut speaker, self.game, game, &folder);
         }
         self.speaker = Some(speaker);
         self.levels();
@@ -492,6 +485,9 @@ impl Table for Screen {
 
     fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match) {
         self.tell_cheats(gpu, m);
+        if let Some(colors) = self.told.again(m, self.table.viewers(), rgb) {
+            self.table.wear(|p| colors(p.map(|p| p + 1)));
+        }
         if let Some(state) = m.s2() {
             self.table.render(gpu, target, size, state);
         }
@@ -504,7 +500,7 @@ impl Table for Screen {
         }
         self.levels_in = 0.0;
         if let Some(state) = m.s2() {
-            refresh(&mut self.table, gpu, state);
+            refresh(&mut self.table, gpu, state, game(m));
             self.table.set_finer(super::finer(m, self.people.len()));
         }
     }
@@ -678,7 +674,12 @@ fn who(m: &Match, player: u8, names: &BTreeMap<u8, String>) -> Who {
 }
 
 pub(super) fn color(m: &Match, player: u8) -> [u8; 3] {
-    let n = usize::from(m.color(player));
+    rgb(m, m.color(player))
+}
+
+/// The colour with this number.
+fn rgb(m: &Match, n: u8) -> [u8; 3] {
+    let n = usize::from(n);
     let own = OWN_COLORS.iter().find(|c| c.0 == n && m.mixed().is_none() && game(m) == GameId::S2);
     own.map_or_else(|| player_color(n), |c| c.1)
 }
@@ -700,6 +701,7 @@ fn catalog_language() -> wusel_catalog::Language {
         "es" => L::Spanish,
         "ru" => L::Russian,
         "zh-Hans" => L::Chinese,
+        "pl" => L::Polish,
         _ => L::English,
     }
 }
@@ -715,10 +717,10 @@ pub(crate) fn guise(key: &str) -> Option<Guise> {
     Guise::all().filter(|g| g.game() == game).nth(number.into())
 }
 
-/// Whose pictures each group of things has, in the order of `wusel_view_s2::look::Group::ALL`;
+/// Whose pictures each group of things has in this game, in the order of `wusel_view_s2::look::Group::ALL`;
 /// marks belong to the interface.
-pub(crate) fn styles() -> [Style; 6] {
-    let style = |key: &str| match value(key) {
+pub(crate) fn styles(game: GameId) -> [Style; 6] {
+    let style = |name| match look(name, game) {
         1 => Style::SettlersFour,
         2 => Style::SettlersThree,
         3 => Style::SettlersTwo,
@@ -735,7 +737,7 @@ pub(crate) fn styles() -> [Style; 6] {
 }
 
 /// What the active preset says about the picture and the interface.
-fn options(state: &wusel_s2::State) -> s2::Options {
+fn options(state: &wusel_s2::State, game: GameId) -> s2::Options {
     let comfort = on("window_comfort");
     let rules = &state.settings.options;
     let ui = if comfort { wusel_ui_s2::Options::plus() } else { wusel_ui_s2::Options::vanilla() };
@@ -761,7 +763,7 @@ fn options(state: &wusel_s2::State) -> s2::Options {
             ..ui
         },
         language: language(),
-        styles: styles(),
+        styles: styles(game),
         // in the order of the nations' numbers
         guises: ["look_romans", "look_vikings", "look_japanese", "look_nubians"].map(guise),
         first: guise("look_first"),

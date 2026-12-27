@@ -7,7 +7,7 @@ pub(crate) mod s2;
 pub(crate) mod s3;
 mod wl;
 pub(crate) use s2::{guise, styles};
-pub(crate) use wl::kept;
+pub(crate) use wl::{KEPT, kept};
 
 use crate::ahead::{self, Ahead};
 use crate::among::Backdrop;
@@ -26,7 +26,7 @@ use crate::session::{Hearers, Session};
 use crate::signals::{self, Eye, Paint, Signals};
 use anyhow::Result;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 use wusel_drawings::pointers::Sign;
 use wusel_input::action::Context;
@@ -38,6 +38,7 @@ use wusel_match::signals::Signal;
 use wusel_match::{GameId, Match, Order};
 use winit::event::{DeviceEvent, DeviceId, WindowEvent};
 use wusel_gpu::{Camera, Other, WorldView};
+use wusel_players::color::By;
 use wusel_players::marks::Mark;
 
 /// When a player's number is to be seen beside the colour.
@@ -47,6 +48,15 @@ pub(crate) fn numbers() -> wusel_players::Show {
         0 => Show::Never,
         1 => Show::Alike,
         _ => Show::Always,
+    }
+}
+
+/// What the colours of the players on the land say.
+pub(crate) fn colors_by() -> By {
+    match value("relation_colours") {
+        0 => By::Player,
+        1 => By::Relation,
+        _ => By::Side,
     }
 }
 
@@ -152,6 +162,8 @@ pub enum Out {
     /// Other pictures instead of the original's, or those again
     /// ([`crate::pictures`]).
     SwitchLook,
+    /// Everybody in the colours of friends and enemies, or in their own.
+    RelationColours,
     /// The player changed them in the game's own window.
     Volumes(Volumes),
     Fullscreen,
@@ -395,6 +407,17 @@ pub trait Land: Send {
     fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match);
 }
 
+/// Turns the page of what the colours on the land say, with a key: what it is now, for a line on the
+/// screen. `None`: the match looks as the original does.
+pub(crate) fn turn_colors() -> Option<String> {
+    let by = crate::options::turn("relation_colours")?;
+    Some(match by {
+        0 => tr!("colours-now-own"),
+        1 => tr!("colours-now-relation"),
+        _ => tr!("colours-now-sides"),
+    })
+}
+
 /// The colour a player has in the game that is played.
 pub fn color(m: &Match, player: u8) -> [u8; 3] {
     match m.game_of(player) {
@@ -450,6 +473,8 @@ pub struct Play {
     banner: Option<String>,
     /// Name of the map, for the replay and savegames.
     pub(crate) title: String,
+    /// What that says of itself, for the help and for savegames; nothing in campaigns.
+    pub(crate) words: String,
     /// The minute, and the number of savegames, for which the table has a name for a new one.
     named: Option<(u64, u32)>,
     /// Campaign and mission, for savegames.
@@ -557,7 +582,7 @@ impl Play {
             by_itself: Default::default(),
             listened: None,
             resyncs: session.resyncs(),
-            banner: None, title, named: None, mission: None, replay, autosave,
+            banner: None, title, words: String::new(), named: None, mission: None, replay, autosave,
             mode: None,
             options,
             playback: None,
@@ -640,7 +665,7 @@ impl Play {
     fn remember(&mut self) {
         let desk = self.session.take_desk();
         if !desk.map.is_empty() {
-            (self.title, self.named) = (desk.map.clone(), None);
+            (self.title, self.words, self.named) = (desk.map.clone(), desk.words.clone(), None);
         }
         if let Some(kept) = &mut self.kept {
             *kept = Kept { memory: desk.memory.clone(), at: None };
@@ -651,7 +676,7 @@ impl Play {
     fn desk(&mut self) -> Desk {
         let m = self.session.running();
         let people = self.seats.iter().filter_map(|s| Some((s.player?, m.known_as(s.player?, &s.name)))).collect();
-        Desk { map: self.title.clone(), people, memory: self.memory(), mission: self.mission.clone(), again: self.session.is_again(), curves: Vec::new() }
+        Desk { map: self.title.clone(), words: crate::map_words::kept(&self.words), people, memory: self.memory(), mission: self.mission.clone(), again: self.session.is_again(), curves: Vec::new() }
     }
 
     /// Write a savegame. That of a network game can be hosted again by
@@ -677,10 +702,14 @@ impl Play {
         Ok(path)
     }
 
-    /// Write one that nobody has asked for.
-    pub(crate) fn keep(&mut self, path: &Path) -> Result<()> {
-        let (desk, crew) = (self.desk(), self.session.crew_memory());
-        savegame::save_with(path, self.session.running(), &crew, self.texture_set, &desk)
+    /// All of it as it is now, for a savegame that nobody has asked for.
+    pub(crate) fn kept(&mut self) -> (crate::session::Kept, u32, Desk) {
+        (self.session.kept(), self.texture_set, self.desk())
+    }
+
+    /// It is over for whoever sits here.
+    pub(crate) fn take_down(self) {
+        self.session.take_down();
     }
 
     /// Up to which second there is a savegame of it.

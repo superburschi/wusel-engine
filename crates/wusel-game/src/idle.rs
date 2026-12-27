@@ -117,7 +117,8 @@ impl Game {
                     return Some(Idle::NoRoom);
                 }
                 let choice = if b.enough.is_empty() { Idle::NoOrders } else { Idle::Enough };
-                no_goods().or(Some(choice))
+                // (with an order he only has not looked yet)
+                no_goods().or_else(|| (!self.smith_has_work(id, b)).then_some(choice))
             }
             house::GATHER => no_room().or_else(|| (!self.finds_work(id, b, info)).then_some(Idle::NothingFound)),
             house::FARM => {

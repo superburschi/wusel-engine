@@ -266,3 +266,43 @@ fn bink_video_bit_exact() {
     assert_eq!(a.sample_rate(), 48000);
     assert_eq!(pcm.len() / 2, 611_200);
 }
+
+/// Where a river, sand and grass meet, the ground's picture shows sand at the sand's corner and grass
+/// at the other one, and water at the river's.
+#[test]
+fn mouths_of_rivers_are_the_right_way_round() {
+    use wusel_formats::landtex::{Drawn, FIRST_SET, LandTextures, NEW_WORLD, picture};
+    let Some(dir) = data() else { return };
+    for set in [FIRST_SET, NEW_WORLD] {
+        // (a Gold Edition without the add-on has only the first)
+        if set == NEW_WORLD && !dir.join(format!("Gfx/{set}.gh6")).exists() {
+            continue;
+        }
+        let land = LandTextures::open(&dir.join("Gfx"), set, true).unwrap();
+        let mean = |page: u8, [x, y]: [f32; 2]| {
+            let mut sum = [0u32; 3];
+            for (dx, dy) in (0..9).map(|n| (n % 3, n / 3)) {
+                let at = ((y as usize + dy - 1) * land.size as usize + x as usize + dx - 1) * 4;
+                (0..3).for_each(|c| sum[c] += u32::from(land.pages[usize::from(page)][at + c]));
+            }
+            sum
+        };
+        // the rim of a hexagon of 64 pixels, clockwise
+        let rim = [[16.0, 0.0], [48.0, 0.0], [64.0, 32.0], [48.0, 64.0], [16.0, 64.0], [0.0, 32.0]];
+        for types in [[96, 48, 16], [99, 16, 48], [0, 48, 16], [0, 16, 48]] {
+            let Drawn::Border(t, 0) = picture(types, true) else { panic!("{types:?}") };
+            let corner = [f32::from(t.cell_x) * 64.0, f32::from(t.cell_y) * 64.0];
+            let at = |[x, y]: [f32; 2]| [corner[0] + x, corner[1] + y];
+            let [r, g, b] = mean(t.page, at([32.0, 32.0]));
+            assert!(b > r && g > r, "water of {types:?} in {set}: {r} {g} {b}");
+            for n in 0..6 {
+                for (of, one, other) in [(types[1], rim[n], rim[(n + 1) % 6]), (types[2], rim[(n + 1) % 6], rim[n])] {
+                    // near this corner, a little towards the other one
+                    let near: [f32; 2] = std::array::from_fn(|i| 32.0 * 0.2 + (one[i] * 0.75 + other[i] * 0.25) * 0.8);
+                    let [r, g, _] = mean(t.page, at(near));
+                    assert_eq!(r > g, of == 48, "{of} of {types:?}, part {n} in {set}: {r} {g}");
+                }
+            }
+        }
+    }
+}

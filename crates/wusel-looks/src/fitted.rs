@@ -74,11 +74,24 @@ pub struct Fitted {
     nation: Option<Nation>,
     /// On the land of another game.
     sizes: Option<Sizes>,
+    /// The headquarters is the castle that the look's game has itself.
+    own_castle: bool,
 }
 
 impl Fitted {
     pub fn new(look: Arc<dyn Look>, nation: Option<Nation>, sizes: Option<Sizes>) -> Self {
-        Self { look, nation, sizes }
+        Self { look, nation, sizes, own_castle: false }
+    }
+
+    /// The headquarters, which is a castle in Settlers I, is shown by the castle of the look's
+    /// game. That also stands for the fortress, which one can build: the headquarters is a
+    /// quarter larger ([`Sizes::castle`]) and has neither soldiers nor flags on its walls.
+    pub fn with_own_castle(self) -> Self {
+        Self { own_castle: true, ..self }
+    }
+
+    fn shown_as(&self, kind: Building) -> Building {
+        if self.own_castle && kind == Building::Headquarters { Building::Fortress } else { kind }
     }
 
     fn who(&self, nation: Nation) -> Nation {
@@ -95,7 +108,12 @@ impl Fitted {
 
     fn building_info(&self, what: &BuildingInfo) -> BuildingInfo {
         let size = self.house(what.kind);
-        BuildingInfo { nation: self.who(what.nation), flag: what.flag.map(|v| v / size), ..*what }
+        let mut info = BuildingInfo { nation: self.who(what.nation), flag: what.flag.map(|v| v / size), ..*what };
+        info.kind = self.shown_as(what.kind);
+        if info.kind != what.kind {
+            (info.soldiers, info.border) = (0, None);
+        }
+        info
     }
 
     fn door_at(&self, kind: Building, door: Door) -> Door {
@@ -168,7 +186,7 @@ impl Look for Fitted {
     }
 
     fn door(&self, kind: Building, nation: Nation) -> Door {
-        self.door_at(kind, self.look.door(kind, self.who(nation)))
+        self.door_at(kind, self.look.door(self.shown_as(kind), self.who(nation)))
     }
 
     fn has_own(&self, what: &BuildingInfo) -> bool {
@@ -268,7 +286,8 @@ mod tests {
 
         fn building(&self, what: &BuildingInfo, _: Moment, out: &mut Parts) -> bool {
             out.scale = 0.5;
-            out.push(PictureId(u64::from(what.nation != Nation::Romans))).at = what.flag;
+            let castle = if what.kind == Building::Fortress { 10 + u64::from(what.soldiers) } else { 0 };
+            out.push(PictureId(castle + u64::from(what.nation != Nation::Romans))).at = what.flag;
             true
         }
 
@@ -299,5 +318,22 @@ mod tests {
         let part = draw(&small);
         assert_eq!((part.picture.0, part.scale, part.at), (1, 0.25, [16.0, 20.0]), "the flag stays where it is");
         assert_eq!(small.door_of(&what), Door::At([5.0, 10.0]));
+    }
+
+    /// The same castle, but larger and with nobody on it.
+    #[test]
+    fn headquarters_and_fortress() {
+        let draw = |look: Fitted, kind| {
+            let mut out = Parts::default();
+            let what = BuildingInfo { soldiers: 5, ..BuildingInfo::new(kind, Nation::Romans) };
+            assert!(look.building(&what, Moment::default(), &mut out));
+            (out.list[0].picture.0, out.list[0].scale)
+        };
+        let plain = || Fitted::new(Arc::new(Plain), None, Some(Sizes::FIRST));
+        let own = || plain().with_own_castle();
+        assert_eq!(draw(plain(), Building::Headquarters), (0, 0.5 * Sizes::FIRST.castle));
+        assert_eq!(draw(own(), Building::Headquarters), (10, 0.5 * Sizes::FIRST.castle));
+        assert_eq!(draw(own(), Building::Fortress), (15, 0.5 * Sizes::FIRST.buildings));
+        assert_eq!(draw(own(), Building::Mill), (0, 0.5 * Sizes::FIRST.buildings));
     }
 }

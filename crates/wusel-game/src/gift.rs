@@ -7,7 +7,7 @@ use crate::entity::{Kind, PileRole};
 use crate::game::Game;
 use crate::grid::{Pos, Spiral};
 use crate::ids::{good, settler};
-use crate::military::DARK_TRIBE;
+use crate::military::{DARK_TRIBE, bt};
 use crate::world::{flag, ground};
 
 /// What comes in turn: mostly what buildings are made of.
@@ -113,6 +113,13 @@ impl Game {
             }
         }
         self.gift_soldiers(player, soldiers);
+    }
+
+    /// Somebody begins with a finished large tower beside his first building, with a swordsman in it.
+    /// `false`: there is no place for one, or his people have none.
+    pub fn gift_tower(&mut self, player: u8) -> bool {
+        let Some(at) = self.gift_place(player) else { return false };
+        self.tribe_of(player) != DARK_TRIBE && self.script_building(player, bt::BIG_TOWER, at, FAR, true).is_some()
     }
 
     fn put_gift(&mut self, player: u8, at: Pos, good: u8) {

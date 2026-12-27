@@ -1280,6 +1280,14 @@ static S3_ROMANS_LEATHERWORKS: [Picture; 4] = [
 ];
 
 #[rustfmt::skip]
+static S3_ROMANS_TENT: [Picture; 4] = [
+    Picture::new(include_bytes!("../pictures/s3-romans/tent-house.png"), [79, 74], false),
+    Picture::new(include_bytes!("../pictures/s3-romans/tent-shadow.png"), [62, 35], true),
+    Picture::new(include_bytes!("../pictures/s3-romans/tent-frame.png"), [79, 74], false),
+    Picture::new(include_bytes!("../pictures/s3-romans/tent-frameshadow.png"), [62, 39], true),
+];
+
+#[rustfmt::skip]
 static S3_EGYPTIANS_CHARBURNER: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s3-egyptians/charburner-house.png"), [56, 74], false),
     Picture::new(include_bytes!("../pictures/s3-egyptians/charburner-shadow.png"), [54, 40], true),
@@ -1496,6 +1504,14 @@ static S3_EGYPTIANS_LEATHERWORKS: [Picture; 4] = [
 ];
 
 #[rustfmt::skip]
+static S3_EGYPTIANS_TENT: [Picture; 4] = [
+    Picture::new(include_bytes!("../pictures/s3-egyptians/tent-house.png"), [83, 58], false),
+    Picture::new(include_bytes!("../pictures/s3-egyptians/tent-shadow.png"), [49, 25], true),
+    Picture::new(include_bytes!("../pictures/s3-egyptians/tent-frame.png"), [83, 55], false),
+    Picture::new(include_bytes!("../pictures/s3-egyptians/tent-frameshadow.png"), [81, 39], true),
+];
+
+#[rustfmt::skip]
 static S3_ASIANS_CHARBURNER: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s3-asians/charburner-house.png"), [59, 84], false),
     Picture::new(include_bytes!("../pictures/s3-asians/charburner-shadow.png"), [52, 46], true),
@@ -1696,6 +1712,14 @@ static S3_ASIANS_LEATHERWORKS: [Picture; 4] = [
 ];
 
 #[rustfmt::skip]
+static S3_ASIANS_TENT: [Picture; 4] = [
+    Picture::new(include_bytes!("../pictures/s3-asians/tent-house.png"), [80, 69], false),
+    Picture::new(include_bytes!("../pictures/s3-asians/tent-shadow.png"), [58, 46], true),
+    Picture::new(include_bytes!("../pictures/s3-asians/tent-frame.png"), [80, 63], false),
+    Picture::new(include_bytes!("../pictures/s3-asians/tent-frameshadow.png"), [58, 35], true),
+];
+
+#[rustfmt::skip]
 static S3_AMAZONS_CHARBURNER: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s3-amazons/charburner-house.png"), [60, 71], false),
     Picture::new(include_bytes!("../pictures/s3-amazons/charburner-shadow.png"), [53, 35], true),
@@ -1888,6 +1912,14 @@ static S3_AMAZONS_LEATHERWORKS: [Picture; 4] = [
 ];
 
 #[rustfmt::skip]
+static S3_AMAZONS_TENT: [Picture; 4] = [
+    Picture::new(include_bytes!("../pictures/s3-amazons/tent-house.png"), [84, 64], false),
+    Picture::new(include_bytes!("../pictures/s3-amazons/tent-shadow.png"), [72, 28], true),
+    Picture::new(include_bytes!("../pictures/s3-amazons/tent-frame.png"), [84, 64], false),
+    Picture::new(include_bytes!("../pictures/s3-amazons/tent-frameshadow.png"), [72, 35], true),
+];
+
+#[rustfmt::skip]
 static S4_ROMANS_CHARBURNER: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s4-romans/charburner-house.png"), [60, 86], false),
     Picture::new(include_bytes!("../pictures/s4-romans/charburner-shadow.png"), [49, 34], true),
@@ -1981,6 +2013,14 @@ static S4_ROMANS_LEATHERWORKS: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s4-romans/leatherworks-shadow.png"), [94, 66], true),
     Picture::new(include_bytes!("../pictures/s4-romans/leatherworks-frame.png"), [74, 123], false),
     Picture::new(include_bytes!("../pictures/s4-romans/leatherworks-frameshadow.png"), [53, 61], true),
+];
+
+#[rustfmt::skip]
+static S4_ROMANS_TENT: [Picture; 4] = [
+    Picture::new(include_bytes!("../pictures/s4-romans/tent-house.png"), [113, 89], false),
+    Picture::new(include_bytes!("../pictures/s4-romans/tent-shadow.png"), [101, 48], true),
+    Picture::new(include_bytes!("../pictures/s4-romans/tent-frame.png"), [113, 89], false),
+    Picture::new(include_bytes!("../pictures/s4-romans/tent-frameshadow.png"), [101, 48], true),
 ];
 
 #[rustfmt::skip]
@@ -2080,6 +2120,14 @@ static S4_VIKINGS_LEATHERWORKS: [Picture; 4] = [
 ];
 
 #[rustfmt::skip]
+static S4_VIKINGS_TENT: [Picture; 4] = [
+    Picture::new(include_bytes!("../pictures/s4-vikings/tent-house.png"), [116, 115], false),
+    Picture::new(include_bytes!("../pictures/s4-vikings/tent-shadow.png"), [88, 48], true),
+    Picture::new(include_bytes!("../pictures/s4-vikings/tent-frame.png"), [116, 115], false),
+    Picture::new(include_bytes!("../pictures/s4-vikings/tent-frameshadow.png"), [88, 48], true),
+];
+
+#[rustfmt::skip]
 static S4_MAYANS_CHARBURNER: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s4-mayans/charburner-house.png"), [97, 102], false),
     Picture::new(include_bytes!("../pictures/s4-mayans/charburner-shadow.png"), [95, 47], true),
@@ -2173,6 +2221,14 @@ static S4_MAYANS_LEATHERWORKS: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s4-mayans/leatherworks-shadow.png"), [91, 52], true),
     Picture::new(include_bytes!("../pictures/s4-mayans/leatherworks-frame.png"), [89, 100], false),
     Picture::new(include_bytes!("../pictures/s4-mayans/leatherworks-frameshadow.png"), [82, 50], true),
+];
+
+#[rustfmt::skip]
+static S4_MAYANS_TENT: [Picture; 4] = [
+    Picture::new(include_bytes!("../pictures/s4-mayans/tent-house.png"), [113, 87], false),
+    Picture::new(include_bytes!("../pictures/s4-mayans/tent-shadow.png"), [106, 49], true),
+    Picture::new(include_bytes!("../pictures/s4-mayans/tent-frame.png"), [113, 76], false),
+    Picture::new(include_bytes!("../pictures/s4-mayans/tent-frameshadow.png"), [106, 42], true),
 ];
 
 #[rustfmt::skip]
@@ -2271,7 +2327,15 @@ static S4_TROJANS_LEATHERWORKS: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s4-trojans/leatherworks-frameshadow.png"), [51, 59], true),
 ];
 
-pub static ALL: [Art; 247] = [
+#[rustfmt::skip]
+static S4_TROJANS_TENT: [Picture; 4] = [
+    Picture::new(include_bytes!("../pictures/s4-trojans/tent-house.png"), [118, 102], false),
+    Picture::new(include_bytes!("../pictures/s4-trojans/tent-shadow.png"), [108, 47], true),
+    Picture::new(include_bytes!("../pictures/s4-trojans/tent-frame.png"), [118, 74], false),
+    Picture::new(include_bytes!("../pictures/s4-trojans/tent-frameshadow.png"), [108, 47], true),
+];
+
+pub static ALL: [Art; 255] = [
     Art {
         kind: Kind::Charburner,
         manner: Manner::S2Romans,
@@ -3626,6 +3690,17 @@ pub static ALL: [Art; 247] = [
         stand: None,
     },
     Art {
+        kind: Kind::Tent,
+        manner: Manner::S3Romans,
+        pictures: &S3_ROMANS_TENT,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: Some(Yard { flag: [22, -31], door: [47, 49], goods: [35, 71] }),
+        plan: None,
+        stand: None,
+    },
+    Art {
         kind: Kind::Charburner,
         manner: Manner::S3Egyptians,
         pictures: &S3_EGYPTIANS_CHARBURNER,
@@ -3923,6 +3998,17 @@ pub static ALL: [Art; 247] = [
         stand: None,
     },
     Art {
+        kind: Kind::Tent,
+        manner: Manner::S3Egyptians,
+        pictures: &S3_EGYPTIANS_TENT,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: Some(Yard { flag: [-2, -47], door: [37, 54], goods: [18, 77] }),
+        plan: None,
+        stand: None,
+    },
+    Art {
         kind: Kind::Charburner,
         manner: Manner::S3Asians,
         pictures: &S3_ASIANS_CHARBURNER,
@@ -4198,6 +4284,17 @@ pub static ALL: [Art; 247] = [
         stand: None,
     },
     Art {
+        kind: Kind::Tent,
+        manner: Manner::S3Asians,
+        pictures: &S3_ASIANS_TENT,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: Some(Yard { flag: [-1, -59], door: [39, 51], goods: [20, 74] }),
+        plan: None,
+        stand: None,
+    },
+    Art {
         kind: Kind::Charburner,
         manner: Manner::S3Amazons,
         pictures: &S3_AMAZONS_CHARBURNER,
@@ -4462,6 +4559,17 @@ pub static ALL: [Art; 247] = [
         stand: None,
     },
     Art {
+        kind: Kind::Tent,
+        manner: Manner::S3Amazons,
+        pictures: &S3_AMAZONS_TENT,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: Some(Yard { flag: [-1, -58], door: [36, 49], goods: [19, 72] }),
+        plan: None,
+        stand: None,
+    },
+    Art {
         kind: Kind::Charburner,
         manner: Manner::S4Romans,
         pictures: &S4_ROMANS_CHARBURNER,
@@ -4591,6 +4699,17 @@ pub static ALL: [Art; 247] = [
         smoke: None,
         yard: Some(Yard { flag: [30, -76], door: [-34, 0], goods: [0, 59] }),
         plan: Some(Plan { blocked: &[(-4, -3, -2), (-3, -3, 0), (-2, -3, 1), (-1, -3, 1), (0, -3, 1), (1, -1, 2), (2, 0, 0)], door: [-1, 2], takes: [3, 4], gives: [2, 4], works: [-2, 2] }),
+        stand: None,
+    },
+    Art {
+        kind: Kind::Tent,
+        manner: Manner::S4Romans,
+        pictures: &S4_ROMANS_TENT,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: Some(Yard { flag: [29, -36], door: [62, 68], goods: [63, 83] }),
+        plan: Some(Plan { blocked: &[(-3, -3, -2), (-2, -4, -1), (-1, -4, 1), (0, -3, 2), (1, -3, 2), (2, -2, -2), (2, 0, 2), (3, 1, 1)], door: [5, 5], takes: [5, 7], gives: [6, 7], works: [0, 4] }),
         stand: None,
     },
     Art {
@@ -4726,6 +4845,17 @@ pub static ALL: [Art; 247] = [
         stand: None,
     },
     Art {
+        kind: Kind::Tent,
+        manner: Manner::S4Vikings,
+        pictures: &S4_VIKINGS_TENT,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: Some(Yard { flag: [35, -33], door: [54, 69], goods: [57, 83] }),
+        plan: Some(Plan { blocked: &[(-3, -3, -2), (-2, -2, -1), (-1, -2, 0), (0, -2, 2), (1, -2, 2), (2, -1, 1), (3, 0, 1)], door: [5, 6], takes: [5, 7], gives: [6, 7], works: [-1, 3] }),
+        stand: None,
+    },
+    Art {
         kind: Kind::Charburner,
         manner: Manner::S4Mayans,
         pictures: &S4_MAYANS_CHARBURNER,
@@ -4858,6 +4988,17 @@ pub static ALL: [Art; 247] = [
         stand: None,
     },
     Art {
+        kind: Kind::Tent,
+        manner: Manner::S4Mayans,
+        pictures: &S4_MAYANS_TENT,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: Some(Yard { flag: [-3, -72], door: [54, 70], goods: [54, 85] }),
+        plan: Some(Plan { blocked: &[(-3, -2, -1), (-2, -2, 0), (-1, -2, 1), (0, -2, 2), (1, -2, 2), (2, -1, 2), (3, 1, 1)], door: [5, 6], takes: [5, 7], gives: [6, 7], works: [0, 4] }),
+        stand: None,
+    },
+    Art {
         kind: Kind::Charburner,
         manner: Manner::S4Trojans,
         pictures: &S4_TROJANS_CHARBURNER,
@@ -4987,6 +5128,17 @@ pub static ALL: [Art; 247] = [
         smoke: None,
         yard: Some(Yard { flag: [30, -69], door: [-17, 7], goods: [-39, 49] }),
         plan: Some(Plan { blocked: &[(-4, -3, -2), (-3, -3, 0), (-2, -3, 1), (-1, -3, 1), (0, -3, 1), (1, -2, -2), (1, 2, 2), (2, -1, -1)], door: [0, 1], takes: [2, 3], gives: [0, 4], works: [-2, 2] }),
+        stand: None,
+    },
+    Art {
+        kind: Kind::Tent,
+        manner: Manner::S4Trojans,
+        pictures: &S4_TROJANS_TENT,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: Some(Yard { flag: [0, -73], door: [45, 63], goods: [49, 77] }),
+        plan: Some(Plan { blocked: &[(-2, -2, 0), (-1, -2, 1), (0, -1, 2), (1, -3, 2), (2, -1, 2), (3, -1, 0), (4, 0, 0)], door: [4, 5], takes: [4, 6], gives: [5, 6], works: [-1, 4] }),
         stand: None,
     },
 ];

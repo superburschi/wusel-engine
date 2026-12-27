@@ -466,6 +466,7 @@ impl Build<'_> {
         let mut kids = vec![picture(&*format!("toy.stone.{name}"), size, h)];
         let role = if size > 100.0 { Role::Title } else { Role::Label };
         kids.push(label(&i.badge).role(role).centered().tone(Tone::Is(ink)).width(Len::Units(size * 0.7)).anchor(0.5, 0.42));
+        kids.extend(i.mark.map(|s| besides(i.id, s).anchor(0.94, 0.04)));
         let mut n = press(i.id, stack(kids)).plate(Plate::Page).chosen(chosen);
         (n.first, n.hold) = (i.first, i.hold);
         // a stone that is still shut can be looked at, but says so
@@ -563,6 +564,9 @@ impl Build<'_> {
                 _ => dropped.push(p),
             }
         }
+        // (the name of the page and what is said below it stay beside that: another row would cost more than a
+        // few lines)
+        let head_room = if top.is_empty() || low { self.w - 2.0 * mx } else { free + self.head_w() + 90.0 };
         let act = rest.slot("act");
         let map = rest.slot("map");
         let explains = !low && self.page.parts.iter().any(|p| matches!(p.body, Body::Explain(_)));
@@ -579,7 +583,9 @@ impl Build<'_> {
             _ if beside >= BESIDE => foot_h.max(140.0),
             _ => foot_h + 140.0,
         };
-        let noted = if self.page.note.is_empty() || low { 0.0 } else { 34.0 };
+        // (what is in the way of a match may take some lines there)
+        let said = if self.page.note.is_empty() || low { 0 } else { self.lines_of(&self.page.note, 27.0, (head_room - 130.0).min(700.0)) };
+        let noted = 34.0 * said as f32;
         let body_h = self.h - 2.0 * my - 120.0 - noted - below;
         let side = if map.is_none() { (self.w * 0.3).min(560.0) } else { (self.w * 0.32).clamp(420.0, 620.0) };
         let mut spare = body_h;
@@ -618,7 +624,7 @@ impl Build<'_> {
                 Body::Search { .. } if !low => talk.extend(search(&p.body).map(|n| Node { key: None, ..n })),
                 Body::Options(o) if spare > 330.0 => {
                     spare -= 300.0;
-                    rules = Some(left.len());
+                    rules = Some((left.len(), o));
                     left.push(self.whole_entries(p.slot, o).tall());
                 }
                 Body::Options(_) if spare > high + 40.0 => {
@@ -676,7 +682,12 @@ impl Build<'_> {
         }
         inside.pad = Sides { right: 8.0, bottom: 10.0, ..Sides::default() };
         let taken = table.rows.len().div_ceil(cols) as f32 * (self.seat_h(size) + 4.0) + 14.0;
-        let below = rules.filter(|_| afar.is_empty() && body_h - taken > 330.0).map(|n| left.remove(n));
+        let below = rules.filter(|_| afar.is_empty() && body_h - taken > 330.0).map(|(n, o)| {
+            left.remove(n);
+            // (there all arrows have room to stand below each other)
+            let all = scroll(id("rules").at(77), column(skin::even_entries(o, room - 60.0)).gap(4.0).pad(0.0, 2.0));
+            tray(vec![all]).tall()
+        });
         let seats = scroll(table.id, inside).width(Len::Fill(1.0));
         let mut body = vec![match below {
             Some(rules) => column(vec![seats.height(Len::Units(taken)), rules]).gap(8.0).width(Len::Fill(1.0)).tall(),
@@ -688,7 +699,14 @@ impl Build<'_> {
             body.insert(0, column(left).gap(8.0).width(Len::Units(side)).tall());
         }
         let body = row(body).align(Align::Stretch, Align::Start).gap(20.0).fill();
-        let mut kids = vec![self.top(top), body];
+        let mut head = self.top(top);
+        if let Some(name) = head.kids.first_mut() {
+            name.most_w = head_room;
+            if said > 1 {
+                as_long_as_it_is(name, &self.page.note);
+            }
+        }
+        let mut kids = vec![head, body];
         match (self.helper(if foot.is_empty() || beside < BESIDE { self.w } else { beside }), foot.is_empty()) {
             (h, true) => kids.extend(h),
             (Some(h), _) if beside >= BESIDE => kids.push(row(vec![h.wide(), in_a_row(foot)]).gap(20.0)),
@@ -922,4 +940,14 @@ fn item_stones(l: &Items, pic: Pic, make: impl Fn(&Item, usize) -> Node) -> Node
         p.pic = Some(pic);
     }
     n
+}
+
+/// This text in there takes as many lines as it needs.
+fn as_long_as_it_is(n: &mut Node, text: &str) {
+    if let Kind::Text(t) = &mut n.kind
+        && *t.text == *text
+    {
+        t.lines = 0;
+    }
+    n.kids.iter_mut().for_each(|k| as_long_as_it_is(k, text));
 }

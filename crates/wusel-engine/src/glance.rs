@@ -15,6 +15,7 @@ pub fn on() -> bool {
 pub const PANEL: i32 = 0;
 pub const CORNER: i32 = 1;
 pub const BOTH: i32 = 2;
+pub const NOTHING: i32 = 3;
 pub const NUMBERS: i32 = 4;
 
 pub fn view() -> i32 {
@@ -24,22 +25,6 @@ pub fn view() -> i32 {
 /// The bar in the upper right corner.
 pub fn bar() -> bool {
     matches!(view(), CORNER | BOTH)
-}
-
-/// One block of numbers and groups takes the lower part of the side panel, where the original has its
-/// overview and the second view of the map.
-pub fn block() -> bool {
-    view() == NUMBERS
-}
-
-/// The original's overview is there, if the window is high enough.
-pub fn overview() -> bool {
-    matches!(view(), PANEL | BOTH)
-}
-
-/// Its second view of the map, too (option `second_view`).
-pub fn second_view() -> bool {
-    !block() && crate::options::value("second_view") == 0
 }
 
 /// The ready sets, the first one for somebody who has never chosen.

@@ -124,7 +124,8 @@ impl History {
             None => (0, Self::default().rings),
         };
         let mut then = History { rings, last_tick: Some(tick), ..History::default() };
-        self.all.range(from..=tick).for_each(|(_, s)| then.push(s));
+        // (back at the savegame's own tick there is nothing after it: `from..=tick` would end before it begins)
+        self.all.range(from..).take_while(|(t, _)| **t <= tick).for_each(|(_, s)| then.push(s));
         (self.rings, self.last_tick) = (then.rings, then.last_tick);
         true
     }
@@ -390,6 +391,10 @@ mod tests {
         (31..=50).for_each(|n| record(&mut saved, n));
         assert!(saved.go(45 * MINUTE));
         assert_eq!(saved.rings, upto(45).rings);
+        assert!(saved.go(30 * MINUTE), "the very moment of the savegame");
+        assert_eq!((&saved.rings, saved.last_tick), (&upto(30).rings, Some(30 * MINUTE)));
+        assert!(saved.go(50 * MINUTE));
+        assert_eq!(saved.rings, upto(50).rings);
         assert!(!saved.go(20 * MINUTE), "nothing is known of the time before the savegame");
     }
 

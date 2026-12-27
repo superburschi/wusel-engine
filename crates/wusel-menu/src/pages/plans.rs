@@ -204,19 +204,21 @@ impl Menu {
                 None => p.with("story", self.empty("no-hits", "no-hits-text")).first("search"),
             };
             let chosen = self.chosen_row(&items, &l.list).and_then(|n| self.plan_at(&n));
-            let titled = |name: String| Item { note: name.into(), ..self.main("take", "plan-take", Some(Sign::Check)) };
-            let act = match chosen {
-                Some(Row::Last(_)) => vec![titled(self.t("plan-last"))],
-                Some(Row::Clean) => vec![titled(self.t("plan-clean"))],
-                Some(Row::Own(p)) => vec![
-                    titled(p.name.clone()),
-                    self.small("star", if p.star { "preset-unstar" } else { "plan-star" }, Some(Sign::Star)),
-                    self.small("share", "preset-share", None),
-                    self.small("rename", "rename", None),
-                    self.small("delete", "delete", Some(Sign::Cross)),
-                ],
-                None => Vec::new(),
-            };
+            let titled = |name: String| self.main_for("take", "plan-take", Some(Sign::Check), &name);
+            let mut act: Vec<Item> = Vec::new();
+            act.extend(chosen.as_ref().map(|c| match c {
+                Row::Last(_) => titled(self.t("plan-last")),
+                Row::Clean => titled(self.t("plan-clean")),
+                Row::Own(p) => titled(p.name.clone()),
+            }));
+            // (what can be done with one's own stays in its place beside the others)
+            if !act.is_empty() && !self.world.plans.is_empty() {
+                let (own, star) = if let Some(Row::Own(p)) = &chosen { (true, p.star) } else { (false, false) };
+                act.extend([
+                    self.small_if(own, "star", if star { "preset-unstar" } else { "plan-star" }, Some(Sign::Star)),
+                    self.small_if(own, "behind:plan-rest", "presets-other", None),
+                ]);
+            }
             if !act.is_empty() {
                 p = p.with("act", Body::Items(Items::new("plan-act", act)));
             }
@@ -230,6 +232,14 @@ impl Menu {
             .with("help", Body::Explain(2))
             .hint(Action::Confirm, &self.t("hint-choose"))
             .hint(Action::Search, &self.t("search"))
+    }
+
+    /// What is seldom done with a match that has a name, as a sheet.
+    pub(crate) fn plan_rest_sheet(&self) -> Option<Page> {
+        let Row::Own(p) = self.chosen_row(&self.plan_items(), &self.at.plans.list).and_then(|n| self.plan_at(&n))? else { return None };
+        let rest = vec![self.small("share", "preset-share", None), self.small("rename", "rename", None), self.small("delete", "delete", Some(Sign::Cross))];
+        let first = rest[0].id;
+        Some(Page::new("behind", "behind", &p.name).with("act", self.small_items("plan-rest", rest)).first(first))
     }
 
     pub(crate) fn on_plans(&mut self, ui: &mut Ui, e: &Event, name: &str) {
@@ -376,7 +386,7 @@ impl Menu {
             return self.error(ui, &text);
         };
         // (the menu of one original game has no place for a match of another)
-        if !self.shows(p.game()) {
+        if self.world.alone().is_some_and(|only| only != p.game()) {
             let text = self.t("paste-none");
             return self.error(ui, &text);
         }

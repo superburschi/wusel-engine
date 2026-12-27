@@ -3,6 +3,7 @@
 //! handed out as map storage piles, so each chain runs quickly.
 
 use wusel_formats::{install, map::MapFile};
+use wusel_game::agreed::TRADES_AT_ONCE;
 use wusel_game::entity::{Activity, Id, JobRun, Kind, PileRole, RoleState};
 use wusel_game::game::{Command, Game, PriorityMove};
 use wusel_game::grid::{Pos, Spiral};
@@ -565,6 +566,112 @@ fn smelter_and_smiths() {
     assert!(t.is_some(), "ordered armor made");
 }
 
+/// All tools a smith can make; two of them lie on one cell in some towns.
+const TOOLS: [&str; 7] = ["HAMMER", "SHOVEL", "AXE", "PICKAXE", "SAW", "SCYTHE", "ROD"];
+
+/// A match of one tribe with a tool smith, and coal and iron for eight tools.
+fn smithy(tribe: u8) -> Option<(Game, Id)> {
+    let map = match tribe {
+        0 => "roman01",
+        1 => "viking01",
+        2 => "maya01",
+        _ => "AO_trojan01",
+    };
+    let mut g = game(&format!("Map/Campaign/{map}.map"))?;
+    assert_eq!(g.players[0].tribe, tribe);
+    let smith = place(&mut g, 1, "TOOLSMITH");
+    // (his own hammer, if there is no smith yet)
+    give(&mut g, 1, gd("HAMMER"), 1);
+    give(&mut g, 1, gd("COAL"), 8);
+    give(&mut g, 1, gd("IRONBAR"), 8);
+    Some((g, smith))
+}
+
+/// One of each tool is ordered: he makes all seven, and they lie at his house.
+fn makes_all_tools(g: &mut Game, smith: Id, tribe: u8) {
+    for t in TOOLS {
+        cmd(g, Command::SetToolOrder { player: 1, good: gd(t), count: 1 });
+    }
+    let missing = |g: &Game| TOOLS.into_iter().filter(|t| produced(g, 1, gd(t)) == 0).collect::<Vec<_>>();
+    let ordered = |g: &Game| g.players[0].tool_orders.iter().any(|&n| n > 0);
+    let t = run_until(g, 12_000, |g| {
+        // (his window never says that there is nothing to do while something is ordered)
+        assert!(!ordered(g) || g.why_idle(smith) != Some(wusel_game::idle::Idle::NoOrders), "tribe {tribe}: {}", describe(g, smith));
+        missing(g).is_empty()
+    });
+    eprintln!("tribe {tribe}: all tools after {t:?}, {}", describe(g, smith));
+    assert!(t.is_some(), "tribe {tribe} never makes {:?}", missing(g));
+}
+
+/// The smith of every tribe has a pile for each of the seven tools, also where the original puts
+/// several on one cell, and makes them all.
+#[test]
+fn every_smith_makes_every_tool() {
+    std::thread::scope(|s| {
+        for tribe in [0, 1, 2, 4] {
+            s.spawn(move || {
+                let Some((mut g, smith)) = smithy(tribe) else { return };
+                let piles = g.entities.building(smith).unwrap().piles.clone();
+                for t in TOOLS {
+                    let of = |p: &&Id| g.entities.pile(**p).is_some_and(|p| p.role == PileRole::Production && p.good == gd(t));
+                    assert_eq!(piles.iter().filter(of).count(), 1, "tribe {tribe}: piles for {t}");
+                }
+                makes_all_tools(&mut g, smith, tribe);
+            });
+        }
+    });
+}
+
+/// In a match of an older release a tool's pile is missing where another one has its cell: the
+/// smith gets it after loading, and makes what was ordered.
+#[test]
+fn an_older_smith_gets_the_missing_piles() {
+    for tribe in [1, 2] {
+        let Some((mut g, smith)) = smithy(tribe) else { return };
+        let all = g.entities.building(smith).unwrap().piles.clone();
+        let good = |g: &Game, p: Id| g.entities.pile(p).unwrap().good;
+        let goods: Vec<u8> = all.iter().map(|&p| good(&g, p)).collect();
+        // as it was: only the first pile of a cell
+        let mut cells = Vec::new();
+        let (first, later): (Vec<Id>, Vec<Id>) = all.iter().partition(|&&p| {
+            let c = g.entities.get(p).unwrap().pos;
+            let new = !cells.contains(&c);
+            cells.push(c);
+            new
+        });
+        assert_eq!(later.len(), 2, "tribe {tribe}");
+        for &p in &later {
+            g.remove_pile(p);
+        }
+        for &p in &first {
+            let c = g.entities.get(p).unwrap().pos;
+            assert_eq!(g.world.pile[g.world.idx(c)], p, "the other pile keeps the cell");
+        }
+        g.entities.building_mut(smith).unwrap().piles = first;
+        let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        g.rebuild_derived(rules());
+        makes_all_tools(&mut g, smith, tribe);
+        let now: Vec<u8> = g.entities.building(smith).unwrap().piles.iter().map(|&p| good(&g, p)).collect();
+        assert_eq!(now, goods, "tribe {tribe}: in the order of a new house");
+    }
+}
+
+/// Piles that share a cell go over to its new owner together.
+#[test]
+fn piles_of_one_cell_have_one_owner() {
+    let Some((mut g, smith)) = smithy(1) else { return };
+    let piles = g.entities.building(smith).unwrap().piles.clone();
+    let cells: Vec<Pos> = piles.iter().map(|&p| g.entities.get(p).unwrap().pos).collect();
+    for &c in &cells {
+        let i = g.world.idx(c);
+        g.world.owner.set(i, 2);
+    }
+    g.apply_owner_changes(&cells, &[]);
+    for p in piles {
+        assert_eq!(g.entities.get(p).unwrap().owner, 2);
+    }
+}
+
 /// A work-up building turns its inputs into its product.
 fn workup(map: &str, building: &str, inputs: &[&str], out: &str) {
     let Some(mut g) = game(map) else {
@@ -665,15 +772,42 @@ fn animal_ranch_and_slaughterhouse() {
 
 #[test]
 fn donkey_ranch_breeds_donkeys() {
-    let Some(mut g) = game("Map/Campaign/roman01.map") else {
-        return;
+    // How often a herd grows is chance (one feeding in four), so there are four beginnings.
+    let one = |other: u32| {
+        let mut g = game("Map/Campaign/roman01.map")?;
+        (0..other).for_each(|_| {
+            g.rng.next();
+        });
+        let ranch = place(&mut g, 1, "DONKEYRANCH");
+        give(&mut g, 1, gd("GRAIN"), 32);
+        give(&mut g, 1, gd("WATER"), 32);
+        let (mut fed, mut grown, mut feeding, mut herd) = (0u32, 0u32, false, 1);
+        for _ in 0..25_000 {
+            g.step(&[]);
+            let b = g.entities.building(ranch).unwrap();
+            let now = b.role == RoleState::Working;
+            fed += u32::from(now && !feeding);
+            grown += b.counter.saturating_sub(herd);
+            (feeding, herd) = (now, b.counter);
+            if fed == 24 {
+                break;
+            }
+        }
+        let donkeys = g.count_settlers(1, 60) as u32;
+        eprintln!("beginning {other}: fed {fed} times, {grown} foals, {donkeys} donkeys: {}", describe(&g, ranch));
+        Some((fed, grown, donkeys))
     };
-    let ranch = place(&mut g, 1, "DONKEYRANCH");
-    give(&mut g, 1, gd("GRAIN"), 32);
-    give(&mut g, 1, gd("WATER"), 32);
-    let t = run_until(&mut g, 25_000, |g| g.count_settlers(1, 60) >= 1);
-    eprintln!("donkey after {t:?}: {}", describe(&g, ranch));
-    assert!(t.is_some(), "a donkey walked out");
+    let all: Vec<_> = std::thread::scope(|s| {
+        let runs = [0, 1, 2, 3].map(|k| s.spawn(move || one(k)));
+        runs.into_iter().filter_map(|r| r.join().unwrap()).collect()
+    });
+    if all.is_empty() {
+        return;
+    }
+    let (fed, lucky) = all.iter().fold((0, 0), |(f, l), r| (f + r.0, l + r.1 + r.2));
+    assert!(fed >= 40, "fed {fed} times");
+    assert!((fed / 8..=fed / 2).contains(&lucky), "{lucky} of {fed} feedings");
+    assert!(all.iter().any(|r| r.2 >= 1), "a donkey walked out");
 }
 
 #[test]
@@ -972,6 +1106,97 @@ fn specialist_wishes() {
     run(&mut g, 40);
     assert_eq!(geologists(&g), 0, "back to carrier");
     assert_eq!(g.players[0].want_special[3], 0);
+}
+
+/// As in the original all the specialists that are wanted are chosen at once, and are carriers again at once;
+/// diggers are chosen one after the other.
+#[test]
+fn specialists_at_once_diggers_in_turn() {
+    let Some(mut g) = game("Map/Campaign/roman01.map") else { return };
+    let settler = |g: &mut Game, stype: u16| {
+        let at = g.free_cell_near(g.players[0].start).expect("free cell");
+        g.spawn_settler(1, stype, at).unwrap();
+    };
+    for _ in 0..20 {
+        settler(&mut g, 1);
+    }
+    run(&mut g, 100);
+    const THIEF: u16 = 48;
+    const DIGGER: u16 = 2;
+    let count = |g: &Game, stype: u16| g.count_settlers(1, stype);
+    let thieves = count(&g, THIEF);
+    cmd(&mut g, Command::WantSpecialists { player: 1, stype: THIEF, delta: 6 });
+    run(&mut g, 17);
+    assert_eq!(count(&g, THIEF), thieves + 6, "no tool, no way to go");
+    cmd(&mut g, Command::WantSpecialists { player: 1, stype: THIEF, delta: -6 });
+    run(&mut g, 17);
+    assert_eq!(count(&g, THIEF), thieves);
+    for _ in 0..4 {
+        settler(&mut g, DIGGER);
+    }
+    // (those of the start still fetch their shovels)
+    run(&mut g, 2000);
+    assert_eq!(g.players[0].want_diggers, 0);
+    let before = count(&g, DIGGER);
+    cmd(&mut g, Command::WantSpecialists { player: 1, stype: DIGGER, delta: -4 });
+    let mut ticks = Vec::new();
+    for _ in 0..100 {
+        let now = count(&g, DIGGER);
+        run(&mut g, 1);
+        if count(&g, DIGGER) != now {
+            assert_eq!(now - count(&g, DIGGER), 1);
+            ticks.push(g.tick);
+        }
+    }
+    assert_eq!(before - count(&g, DIGGER), 4);
+    assert!(ticks.windows(2).all(|t| t[1] - t[0] == 16), "{ticks:?}");
+}
+
+/// People may agree that diggers and builders are chosen all at once, too, and let go at once; a
+/// savegame keeps it, and computer players go on as in the original.
+#[test]
+fn diggers_and_builders_all_at_once() {
+    const DIGGER: u16 = 2;
+    const BUILDER: u16 = 3;
+    // what one pass does: those who are let go, those who go for a tool
+    let pass = |computer: bool, stype: u16, tool: &str| -> Option<(usize, usize)> {
+        let mut g = game("Map/Campaign/roman01.map")?;
+        for who in [1; 20].into_iter().chain([stype; 6]) {
+            let at = g.free_cell_near(g.players[0].start).expect("free cell");
+            g.spawn_settler(1, who, at).unwrap();
+        }
+        // (those of the start still fetch their tools)
+        run(&mut g, 2000);
+        assert_eq!((g.players[0].want_diggers, g.players[0].want_builders), (0, 0));
+        g.tweaks.agreed.given_up = TRADES_AT_ONCE;
+        let mut g: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        g.rebuild_derived(rules());
+        if computer {
+            g.set_ai(1, 1);
+        }
+        let before = g.count_settlers(1, stype);
+        cmd(&mut g, Command::WantSpecialists { player: 1, stype, delta: -5 });
+        // (one pass in 16 ticks: one or two in these)
+        run(&mut g, 16);
+        let gone = before - g.count_settlers(1, stype);
+        if computer {
+            return Some((gone, 0));
+        }
+        give(&mut g, 1, gd(tool), 5);
+        cmd(&mut g, Command::WantSpecialists { player: 1, stype, delta: 5 });
+        run(&mut g, 16);
+        let learns = |e: &&wusel_game::entity::Entity| {
+            matches!(&e.kind, Kind::Settler(s) if s.stype == stype || matches!(s.activity, Activity::Convert { profession, .. } if profession == stype))
+        };
+        let after = g.entities.iter().filter(|e| e.owner == 1 && e.alive).filter(learns).count();
+        Some((gone, after - (before - gone)))
+    };
+    for (stype, tool) in [(DIGGER, "SHOVEL"), (BUILDER, "HAMMER")] {
+        let Some(people) = pass(false, stype, tool) else { return };
+        assert_eq!(people, (5, 5), "{tool}");
+        let computer = pass(true, stype, tool);
+        assert!(matches!(computer, Some((1 | 2, 0))), "{tool}: a computer player {computer:?}");
+    }
 }
 
 /// Place a mine of `name` on the richest deposit near the start.

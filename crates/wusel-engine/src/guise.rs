@@ -24,7 +24,7 @@ use wusel_drawings::small::{self, FALLS, Small};
 use wusel_formats::defines::SETTLER_TYPES;
 use wusel_formats::own;
 use wusel_formats::gamedata::BuildingInfo as Plan;
-use wusel_formats::gfx::GfxFile;
+use wusel_formats::gfx::{GfxFile, player_color};
 use wusel_formats_s3::contents::{Action, Building, Direction, Good, People, Settler};
 use wusel_game::entity::{Activity, Building as House, Entity, Kind, RoleState};
 use wusel_game::game::{Game, MS_PER_TICK};
@@ -49,26 +49,46 @@ const GREY: u8 = u8::MAX - 1;
 
 /// Which people of Settlers III each player looks like here, by his number (0 is nobody).
 #[derive(Default, Clone)]
-pub struct Whose(Vec<Option<People>>);
+pub struct Whose {
+    people: Vec<Option<People>>,
+    /// The tribes of Settlers IV that they play, in the same order.
+    tribes: Vec<u8>,
+}
 
 impl Whose {
     /// Nobody has a guise if this computer has no Settlers III.
     pub fn of(m: &Match, sprites: &mut SpriteCache) -> Self {
-        let guises: Vec<Option<People>> = (0..=m.players()).map(|p| people_of(m, p)).collect();
-        if guises.iter().any(Option::is_some) && sprites.faces().is_some() { Self(guises) } else { Self::default() }
+        let people: Vec<Option<People>> = (0..=m.players()).map(|p| people_of(m, p)).collect();
+        if people.iter().all(Option::is_none) || sprites.faces().is_none() {
+            return Self::default();
+        }
+        let tribes = m.s4().map_or_else(Vec::new, |g| (0..=m.players()).map(|p| g.tribe_of(p)).collect());
+        Self { people, tribes }
     }
 
     pub fn get(&self, player: u8) -> Option<People> {
-        self.0.get(player as usize).copied().flatten()
+        self.people.get(player as usize).copied().flatten()
+    }
+
+    /// The people that a building of `owner` looks like. It stays as it was built when somebody
+    /// else takes it, as in the original: `tribe` is the one that built it. If several players
+    /// have that tribe, nothing says which of them it was: then it is the owner, or the first one.
+    pub fn of_house(&self, owner: u8, tribe: u8) -> Option<People> {
+        if self.tribes.get(usize::from(owner)).is_none_or(|&own| own == tribe) {
+            return self.get(owner);
+        }
+        // (nobody has the number 0)
+        let builder = self.tribes.iter().skip(1).position(|&t| t == tribe)?;
+        self.people[builder + 1]
     }
 
     pub fn nobody(&self) -> bool {
-        self.0.iter().all(Option::is_none)
+        self.people.iter().all(Option::is_none)
     }
 
     /// Everybody by number.
     pub fn all(self) -> Vec<Option<People>> {
-        self.0
+        self.people
     }
 }
 
@@ -94,14 +114,14 @@ pub fn throws_nets(people: Option<People>, missile: u8) -> bool {
 /// A picture, its size in 1/64 and the player's colour in it.
 type Key = (PictureId, u16, u8);
 
-/// A picture of one of our own figures: the address of its move, row, frame and the player's colour in it.
+/// A picture of one of our own figures: the address of its move, row, frame and the number of the colour in it.
 type FigureKey = (usize, usize, usize, u8);
 
 /// The pictures of Settlers III as they are needed here.
 pub struct Faces {
     look: S3Look,
     /// The colours of the players.
-    worn: crate::worn::Worn,
+    pub(crate) worn: crate::worn::Worn,
     sprites: HashMap<Key, Option<SpriteRef>>,
     /// Shadow and body; those of plants have no row and frame.
     figures: HashMap<FigureKey, [Option<SpriteRef>; 2]>,
@@ -121,8 +141,13 @@ impl Faces {
         }
     }
 
-    fn sprite(&mut self, card: Card, atlas: &mut Atlas, part: &Part, scale: f32, color: u8) -> Option<SpriteRef> {
-        let color = if part.shadow { PLAIN } else { color };
+    /// The number of the colour of a player (from 0); grey and plain are what they are.
+    fn number(&self, player: u8) -> u8 {
+        if player >= GREY { player } else { self.worn.color(player) }
+    }
+
+    fn sprite(&mut self, card: Card, atlas: &mut Atlas, part: &Part, scale: f32, player: u8) -> Option<SpriteRef> {
+        let color = if part.shadow { PLAIN } else { self.number(player) };
         let size = (scale * part.scale * 64.0).round() as u16;
         let key = |color| (part.picture, size, color);
         if let Some(s) = self.sprites.get(&key(color)) {
@@ -130,8 +155,7 @@ impl Faces {
         }
         let image = self.look.image(part.picture).filter(|i| i.width > 0 && i.height > 0);
         let sprite = image.map(|image| {
-            let shown = if color >= GREY { 0 } else { color };
-            let mut rgba = painted(&image, self.worn.rgb(shown), part.shadow);
+            let mut rgba = painted(&image, player_color(color.into()), part.shadow);
             if color == GREY {
                 bleach(&mut rgba);
             }
@@ -146,14 +170,14 @@ impl Faces {
     }
 
     /// Shadow and body of one of our own figures.
-    fn figure(&mut self, card: Card, atlas: &mut Atlas, shot: &Shot, color: u8) -> [Option<SpriteRef>; 2] {
+    fn figure(&mut self, card: Card, atlas: &mut Atlas, shot: &Shot, player: u8) -> [Option<SpriteRef>; 2] {
+        let color = self.number(player);
         let key = (std::ptr::from_ref(shot.act) as usize, shot.row, shot.frame, color);
         if let Some(s) = self.figures.get(&key) {
             return *s;
         }
         let frame = shot.act.frame(shot.row, shot.frame);
-        let shown = if color >= GREY { 0 } else { color };
-        let mut body = dressed(&frame, shot.tribe, self.worn.rgb(shown));
+        let mut body = dressed(&frame, shot.tribe, player_color(color.into()));
         if color == GREY {
             bleach(&mut body.rgba);
         }
@@ -195,13 +219,14 @@ impl Faces {
         })
     }
 
-    /// `plan` and `gfx`: of the building of Settlers IV and its tribe.
+    /// `plan`: of the building of Settlers IV and its tribe. `gfx`: the pictures it has there; the
+    /// tribes of our own borrow them, for some buildings under another number.
     fn fit(&mut self, what: &BuildingInfo, tribe: u8, btype: u16, plan: &Plan, gfx: &GfxFile) -> Option<Fit> {
         let key = (what.people, tribe, btype);
         if let Some(fit) = self.fits.get(&key) {
             return *fit;
         }
-        let fit = fit::fit(&self.look, what, btype, plan, gfx);
+        let fit = fit::fit(&self.look, what, wusel_game::dark::set::look(tribe, btype).btype, plan, gfx);
         self.fits.insert(key, fit);
         fit
     }
@@ -774,7 +799,7 @@ pub fn planned(
     brush.building(spot, &Site { what, fit, at: there(at, 0.0), soldiers: Vec::new() })
 }
 
-/// Draws a building of a player who looks like `people`, all of it but its goods and its worker:
+/// Draws a building of somebody who looks like `people` ([`Whose::of_house`]), all of it but its goods and its worker:
 /// those are the scene's. `false`: Settlers III has none like it. `gfx`: the pictures of the
 /// building that it stands for.
 #[allow(clippy::too_many_arguments)]
@@ -888,6 +913,52 @@ mod tests {
 
     fn picture(width: u32, height: u32, origin: [i32; 2], rgba: Vec<u8>) -> Image {
         Image { width, height, origin, rgba, player: None }
+    }
+
+    /// A house keeps the look of its builder, whoever takes it.
+    #[test]
+    fn a_captured_house_stays_as_it_was_built() {
+        const ROMANS: u8 = 0;
+        const VIKINGS: u8 = 1;
+        const TROJANS: u8 = 4;
+        const ASIANS: u8 = 6;
+        let (asian, amazon) = (Some(People::Asian), Some(People::Amazon));
+        let whose = Whose { people: vec![None, None, asian, amazon, None], tribes: vec![0, ROMANS, ASIANS, TROJANS, TROJANS] };
+        // everybody's own
+        assert_eq!([(1, ROMANS), (2, ASIANS), (3, TROJANS), (4, TROJANS)].map(|(p, t)| whose.of_house(p, t)), [None, asian, amazon, None]);
+        // the Romans of Settlers IV took one of the Asians, and the other way round
+        assert_eq!((whose.of_house(1, ASIANS), whose.of_house(2, ROMANS)), (asian, None));
+        // two peoples of Settlers III, and a tribe that nobody plays
+        assert_eq!((whose.of_house(3, ASIANS), whose.of_house(2, TROJANS), whose.of_house(2, VIKINGS)), (asian, amazon, None));
+        assert_eq!(Whose::default().of_house(1, ASIANS), None);
+    }
+
+    /// Whatever the tribes from Settlers III can build has its own picture on its site, also the
+    /// buildings that only they have (with both installed games only).
+    #[test]
+    fn every_house_of_an_adopted_tribe_has_its_picture() {
+        let (Some(dir), Some(mut faces)) = (wusel_formats::install::find(), Faces::open()) else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut sets = crate::objects::Sets::new(&wusel_formats::install::resolve(&dir.join("Gfx")));
+        let mut missing = Vec::new();
+        for &(tribe, home) in GameId::S4.adopted() {
+            let people = same::people(home.number).unwrap();
+            let mut own = 0;
+            for (&id, plan) in &rules.data.buildings[usize::from(tribe)] {
+                let btype = id as u16;
+                let Some(house) = same::building(btype, people) else { continue };
+                let look = wusel_game::dark::set::look(tribe, btype);
+                let gfx = sets.get(10 + u32::from(look.tribe)).unwrap();
+                own += usize::from(look.btype != btype);
+                let what = BuildingInfo { own: house.own, ..BuildingInfo::new(house.kind, people) };
+                // (what Settlers IV itself has no picture of is not drawn at all)
+                if gfx.building_layers(look.btype.into()).is_some() && faces.fit(&what, tribe, btype, plan, gfx).is_none() {
+                    missing.push((people, btype));
+                }
+            }
+            assert!(people == People::Roman || own > 0, "{people:?} have buildings of their own");
+        }
+        assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]

@@ -11,7 +11,8 @@ SCALE = {"roman4-lab": 1.18, "viking4-lab": 1.14, "mayan4-lab": 1.1, "trojan4-la
          "mayan4-gems": 1.16, "trojan4-gems": 1.12, "viking4-ammo": 1.08,
          "roman4-head": 1.1, "viking4-head": 1.07, "mayan4-head": 1.1, "trojan4-head": 1.1,
          "roman4-guard": 1.2, "viking4-guard": 1.1, "mayan4-guard": 1.2, "trojan4-guard": 1.2,
-         "roman4-cata": 1, "viking4-cata": 1.1, "mayan4-cata": 1.06, "trojan4-cata": 1.1}
+         "roman4-cata": 1, "viking4-cata": 1.1, "mayan4-cata": 1.06, "trojan4-cata": 1.1,
+         "roman4-tent": 1, "viking4-tent": 1, "mayan4-tent": 1, "trojan4-tent": 1}
 SCALE.update({f"{t}4-{n}": 1.2 for t in ("roman", "viking", "mayan", "trojan") for n in ("skinner", "tannery", "leather", "winery", "vineyard")})
 PLACES = {
     # name: middle, flag, door, takes, gives, works; of the catapults also where the machine stands
@@ -60,6 +61,10 @@ PLACES = {
     "viking4-vineyard": ((14, 20, 0), (37, 10, 68), (36, 8, 0), (-10, -34, 0), (14, -34, 0), (-49, -26, 0)),
     "mayan4-vineyard": ((14, 20, 0), (40, 44, 99), (-58, 46, 0), (-66, -30, 0), (-20, -50, 0), (-72, 6, 0)),
     "trojan4-vineyard": ((14, 20, 0), (35, 6, 68), (34, 4, 0), (-30, -30, 0), (20, -30, 0), (-60, -20, 0)),
+    "roman4-tent": ((39, 40, 0), (39, -1, 75), (11, -75, 0), (-23, -71, 0), (-4, -92, 0), (-46, 23, 0)),
+    "viking4-tent": ((41, 40, 0), (41, -9, 76), (7, -71, 0), (-27, -67, 0), (-6, -88, 0), (-39, 44, 0)),
+    "mayan4-tent": ((44, 40, 0), (44, 44, 94), (8, -72, 0), (-26, -68, 0), (-8, -88, 0), (-41, 23, 0)),
+    "trojan4-tent": ((0, 0, 0), (0, 0, 98), (-35, -98, 0), (-69, -94, 0), (-47, -116, 0), (-102, 0, 0)),
 }
 FEET = {"mayan4-head": (27, -84, 0), "mayan4-cata": (-12, -92, 0)}    # where the stairs to a raised threshold begin
 NAMES = "flag", "door", "takes", "gives", "works", "stand"

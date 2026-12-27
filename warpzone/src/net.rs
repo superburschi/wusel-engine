@@ -5,13 +5,16 @@
 
 use wusel_engine::platform;
 use wusel_engine::session::Session;
+use wusel_mapkeys::MapKey;
 use anyhow::{Context, Result, bail};
 use wusel_match::setup::Setup;
 use wusel_match::{GameId, Rulebook};
 use wusel_net::lobby::HostLobby;
 use wusel_net::lockstep::{GuestSession, Host};
 use wusel_net::transport::{NetEvent, Transport};
+use crate::contact;
 use crate::wz::WzTransport;
+use warpzone_protocol::names;
 use wusel_engine::online::{Browser, BrowserMsg, Caps, HostMap, HostVis, Online, RankedStatus, RoomEntry, Target};
 use wusel_net::transport::DynLink;
 use std::collections::BTreeMap;
@@ -23,7 +26,7 @@ use warpzone_protocol::api::{Entry, Spectators, Visibility};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn login(t: &mut WzTransport) -> Result<()> {
-    let base = std::env::var("WUSEL_NAME").unwrap_or_else(|_| "settler".into());
+    let base = crate::accounts::wanted_name();
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut attempt = 0u32;
     while Instant::now() < deadline {
@@ -37,6 +40,8 @@ fn login(t: &mut WzTransport) -> Result<()> {
                     crate::release::introduce(&mut t.client);
                     return Ok(());
                 }
+                // (a name that somebody has chosen is theirs as it is, or they choose another)
+                Event::LoggedIn { account: None, .. } if !contact::by_launcher() => t.client.register(&crate::accounts::claim()?),
                 Event::LoggedIn { account: None, .. } => t.client.register(&base),
                 Event::Registered(a) => {
                     log::info!("warpzone: registered as {}", a.username);
@@ -132,6 +137,7 @@ pub fn host_show(mut setup: Setup, vis: HostVis) -> Result<HostLobby<DynLink>> {
     login(&mut t)?;
     t.replay = true;
     let mut about = about(&setup.title(), setup.map.game);
+    mix(&mut about, &setup.games());
     about.insert(REPLAY.into(), "1".into());
     // (whoever wants to watch just comes in)
     let me = open_room(&mut t, vis, about, &setup.games(), None, (Spectators::Nobody, 0));
@@ -143,6 +149,10 @@ pub fn host_show(mut setup: Setup, vis: HostVis) -> Result<HostLobby<DynLink>> {
 pub const REPLAY: &str = "replay";
 /// … and the rules of the match allow cheats.
 pub const CHEATS: &str = "cheats";
+/// … the map has no file, it grows from its name (`map` says it: `RD_LSGN5SF0`): so many points wide.
+pub const RANDOM: &str = "random";
+/// … tribes of several games play: their numbers (as in `game`) with commas.
+pub const MIXED: &str = "mixed";
 
 /// This player's name there.
 fn open_room(
@@ -161,9 +171,9 @@ fn open_room(
         visibility: match vis {
             HostVis::Public => Visibility::Public,
             HostVis::Friends => Visibility::Friends,
-            HostVis::Private => Visibility::Unlisted,
+            HostVis::Private | HostVis::Local => Visibility::Unlisted,
         },
-        entry: if vis == HostVis::Private { Entry::Code } else { Entry::Open },
+        entry: if matches!(vis, HostVis::Private | HostVis::Local) { Entry::Code } else { Entry::Open },
         metadata,
         lockfile,
         spectators,
@@ -176,11 +186,33 @@ fn open_room(
 /// What the room list shows of a match. (Of one that goes on, the title of the map is not known.)
 pub fn about(title: &str, game: GameId) -> BTreeMap<String, String> {
     let mut m = BTreeMap::from([("game".to_string(), (game as u8).to_string())]);
-    if !title.is_empty() {
+    if let Some(width) = random(title, game) {
         m.insert("map".to_string(), title.to_string());
+        m.insert(RANDOM.to_string(), width.to_string());
+    } else if !title.is_empty() {
+        // (a map without a title of its own has the name of its file)
+        m.insert("map".to_string(), title.replace('_', " ").trim().to_string());
     }
     crate::release::tell(&mut m, None);
     m
+}
+
+/// How wide the random map with this title is, before it is repeated (`RD_LSGN5SF0 2 × 2`).
+fn random(title: &str, game: GameId) -> Option<u16> {
+    let ending = match game {
+        GameId::S3 => wusel_mapkeys::s3::ENDING,
+        GameId::S4 => wusel_mapkeys::s4::ENDING,
+        _ => return None,
+    };
+    let key = title.split(' ').next().filter(|k| k.starts_with("RD_"))?;
+    Some(MapKey::from_path(format!("{key}.{ending}").as_ref())?.size())
+}
+
+/// Into the metadata of a room we host: which games play there, if there are several.
+pub fn mix(metadata: &mut BTreeMap<String, String>, games: &[GameId]) {
+    if games.len() > 1 {
+        metadata.insert(MIXED.into(), games.iter().map(|g| (*g as u8).to_string()).collect::<Vec<_>>().join(","));
+    }
 }
 
 /// Whose map a room plays. (Rooms of older versions do not say it.)
@@ -197,7 +229,7 @@ fn people(r: &warpzone_protocol::api::RoomInfo) -> Vec<(String, i64)> {
 fn start_join(target: &Target, t: &mut WzTransport) {
     match target {
         Target::Code(c) => {
-            let c = c.to_ascii_uppercase();
+            let c = names::normalize_code(c);
             t.client.join_code(&c);
             t.room_code = Some(c);
         }
@@ -365,12 +397,15 @@ pub fn host_resume(path: &std::path::Path, book: Rulebook) -> Result<(Session, u
     let seats = roster.seats.len() + roster.free.len() + 1;
     let (spectators, spectator_delay_s) = spectators_for(HostVis::Private);
     t.spectator_delay_s = spectator_delay_s;
-    crate::release::play(&mut t.client, &saved.game.games());
+    let games = saved.game.games();
+    crate::release::play(&mut t.client, &games);
+    let mut metadata = about("", games[0]);
+    mix(&mut metadata, &games);
     t.client.host(HostOptions {
         max_players: room_for(seats),
         visibility: Visibility::Unlisted,
         entry: Entry::Code,
-        metadata: about("", saved.game.games()[0]),
+        metadata,
         spectators,
         spectator_delay_s,
         ..Default::default()
@@ -546,6 +581,7 @@ pub fn browser() -> Browser {
                                         modded: r.lockfile.is_some(),
                                         language: r.audience.languages.first().cloned(),
                                         friends: r.visibility == Visibility::Friends,
+                                        lan: false,
                                         watchable: r.spectators != Spectators::Nobody,
                                         replay: r.metadata.contains_key(REPLAY),
                                         cheats: r.metadata.contains_key(CHEATS),
@@ -747,7 +783,9 @@ pub fn ranked(
 
 /// A Warpzone connection as the account this machine plays with
 /// (accounts::current: the launcher's, the set-up's account row, primary).
-fn transport() -> anyhow::Result<WzTransport> {
+pub(crate) fn transport() -> anyhow::Result<WzTransport> {
+    // (the pages do not come here then; whatever else does ends here)
+    anyhow::ensure!(contact::allowed(), "{}", tr!("online-is-off"));
     crate::wz::set_account(Some(crate::accounts::current()));
     WzTransport::new(VERSION)
 }
@@ -762,7 +800,7 @@ pub fn wz_of(link: &mut DynLink) -> &mut WzTransport {
 /// none of that to be seen.
 fn caps(launcher: bool, vanilla: bool) -> Caps {
     let full = !launcher && !vanilla;
-    Caps { visibility: !launcher, friends: full, ranked: full, spectate: true, address: false }
+    Caps { visibility: !launcher, friends: full, ranked: full, spectate: true, address: false, code: true }
 }
 
 /// Multiplayer over Warpzone, as the engine's `Online`.
@@ -771,6 +809,30 @@ pub struct WarpzoneOnline;
 impl Online for WarpzoneOnline {
     fn caps(&self) -> Caps {
         caps(crate::warp::vanilla(), wusel_engine::vanilla())
+    }
+    /// (without a name nobody can be there: whoever has to choose another one is asked again)
+    fn opened(&self) -> bool {
+        contact::opened() && crate::accounts::asks_name().is_none()
+    }
+    fn about(&self) -> String {
+        crate::accounts::asks_again()
+    }
+    fn asks_name(&self) -> Option<String> {
+        crate::accounts::asks_name()
+    }
+    fn open(&self, name: &str) -> Result<()> {
+        contact::open(name)
+    }
+    fn knows(&self, target: &Target) -> bool {
+        match target {
+            Target::Code(c) => names::is_code(&names::normalize_code(c), names::ROOM_CODE_LEN),
+            // (as the local network has them: an address)
+            Target::Room { id, .. } => id.parse::<std::net::SocketAddr>().is_err(),
+        }
+    }
+    /// (the number of an account)
+    fn knows_player(&self, identity: &str) -> bool {
+        identity.parse::<i64>().is_ok() && identity.len() < 16
     }
     fn host_lobby(&self, map: &std::path::Path, vis: HostVis) -> Result<(HostLobby<DynLink>, HostMap)> {
         host_lobby(map, vis)
@@ -785,7 +847,7 @@ impl Online for WarpzoneOnline {
         host(map)
     }
     fn join(&self, code: &str, book: Rulebook) -> Result<(Session, u32)> {
-        join(&code.to_ascii_uppercase(), book)
+        join(&names::normalize_code(code), book)
     }
     fn host_resume(&self, path: &std::path::Path, book: Rulebook) -> Result<(Session, u32)> {
         host_resume(path, book)
@@ -806,6 +868,41 @@ impl Online for WarpzoneOnline {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// The website and other lists show it as it stands there.
+    #[test]
+    fn a_room_says_its_map_in_words() {
+        let of = |title: &str, game| {
+            let m = about(title, game);
+            (m.get("map").cloned().unwrap_or_default(), m.get(RANDOM).cloned())
+        };
+        let words = |s: &str| (s.to_string(), None);
+        assert_eq!(of("Aztec", GameId::S3), words("Aztec"));
+        assert_eq!(of("Vier_Inseln_2 2 × 2", GameId::S4), words("Vier Inseln 2 2 × 2"));
+        assert_eq!(of("", GameId::S4), words(""));
+        // a random one keeps the name it grows from, whatever language the reader has
+        let key = "LSGN5SF0".parse::<wusel_mapkeys::Key>().unwrap();
+        let (name, width) = (MapKey::S4(key).title(), Some(key.size.to_string()));
+        assert_eq!(of(&name, GameId::S4), (name.clone(), width.clone()));
+        assert_eq!(of(&format!("{name} 2 × 2"), GameId::S4), (format!("{name} 2 × 2"), width));
+        // … but only in its own game, and only if it is one
+        assert_eq!(of(&name, GameId::S2).1, None);
+        assert_eq!(of("RD_nothing", GameId::S4), words("RD nothing"));
+    }
+
+    #[test]
+    fn a_room_says_when_games_are_mixed() {
+        let of = |games: &[GameId]| {
+            let mut m = about("Aztec", GameId::S3);
+            mix(&mut m, games);
+            assert!(m.iter().map(|(k, v)| k.len() + v.len()).sum::<usize>() < 420, "{m:?}");
+            m.get(MIXED).cloned()
+        };
+        assert_eq!(of(&[GameId::S3]), None);
+        assert_eq!(of(&[GameId::S2, GameId::S4]).as_deref(), Some("2,0"));
+    }
+
     /// Whoever plays as in the original has others to play with: only what accounts add is missing.
     #[test]
     fn matches_are_there_without_friends_and_ladder() {

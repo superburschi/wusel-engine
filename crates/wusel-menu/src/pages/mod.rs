@@ -2,6 +2,7 @@
 
 //! What is chosen on each page, and the pieces several pages use.
 
+mod account;
 mod book;
 mod campaigns;
 pub(crate) mod chains;
@@ -16,8 +17,10 @@ mod files;
 mod first_day;
 mod places;
 mod games;
+mod which_ground;
 pub(crate) mod free;
 mod generator;
+mod go_online;
 mod handicap;
 mod help;
 pub(crate) mod key;
@@ -71,6 +74,13 @@ pub struct Pages {
     pub folded: std::collections::BTreeSet<u32>,
     /// This is the first time that the program runs.
     pub newcomer: bool,
+    /// Nobody was asked for the game, because there is only one: its front page tells what the program
+    /// does by itself.
+    pub by_itself: bool,
+    /// The menu of this game opens as soon as the pictures of its grounds are there.
+    pub awaits: Option<GameId>,
+    /// The first menu opens as soon as its look is there.
+    pub dressing: Option<games::Dressing>,
     /// The start page of an original game shows what one can play alone.
     pub single: bool,
     pub campaigns: List,
@@ -138,8 +148,10 @@ pub struct List {
     /// `s2`; empty: all games.
     pub game: String,
     pub text: String,
-    /// Name of a row, such as `save:12`. Empty or gone: the first.
+    /// Name of a row, such as `save:12`. Empty or gone: `at_first`.
     pub chosen: String,
+    /// What is chosen until somebody chooses. Empty or gone: the first.
+    pub at_first: String,
     /// The row somebody is at now; empty: they are somewhere else.
     pub seen: String,
 }
@@ -244,7 +256,7 @@ impl Menu {
 
     /// Number of what is chosen.
     pub(crate) fn chosen_at(&self, items: &Items, l: &List) -> Option<usize> {
-        self.position(items, &l.chosen).or((!items.items.is_empty()).then_some(0))
+        self.position(items, &l.chosen).or_else(|| self.position(items, &l.at_first)).or((!items.items.is_empty()).then_some(0))
     }
 
     /// Name of what is chosen.
@@ -275,12 +287,46 @@ impl Menu {
 
     /// The game whose things a list shows; empty: all of them.
     pub(crate) fn game_of<'a>(&self, l: &'a List) -> &'a str {
-        self.world.alone().map_or(&*l.game, |g| tag(g))
+        let chosen = if self.world.offers(&l.game) { &*l.game } else { "" };
+        self.world.alone().map_or(chosen, |g| tag(g))
+    }
+
+    /// Whether this list shows what belongs to this game.
+    pub(crate) fn lists(&self, l: &List, of: &str) -> bool {
+        match self.game_of(l) {
+            "" => self.world.offers(of),
+            game => game == of,
+        }
+    }
+
+    /// The same for what belongs to several games, or to none.
+    pub(crate) fn lists_any(&self, l: &List, of: &[GameId]) -> bool {
+        match self.game_of(l) {
+            "" => self.world.offers_any(of),
+            game => of.iter().any(|g| tag(*g) == game),
+        }
     }
 
     /// In the menu of one game there is no other, unless as a guest.
     pub(crate) fn shows(&self, g: GameId) -> bool {
-        self.world.alone().is_none_or(|only| only == g)
+        self.world.offers(tag(g)) && self.world.alone().is_none_or(|only| only == g)
+    }
+
+    /// The games there are, by their tags.
+    pub(crate) fn tags(&self) -> impl Iterator<Item = &'static str> + '_ {
+        TAGS.into_iter().filter(move |t| self.world.offers(t))
+    }
+
+    /// The last match, unless it was of a game that is not offered.
+    pub(crate) fn last(&self) -> Option<&crate::world::Last> {
+        let last = self.world.last.as_ref()?;
+        let save = self.world.saves.iter().find(|s| last.save.as_ref() == Some(&s.id));
+        save.is_none_or(|s| self.world.offers_any(&s.games)).then_some(last)
+    }
+
+    /// The game whose things come first: the one whose menu it is, else the one chosen last.
+    pub(crate) fn own_game(&self) -> Option<GameId> {
+        self.world.only.or(self.world.home)
     }
 
     /// These games, the one whose menu it is before its guests.
@@ -293,7 +339,7 @@ impl Menu {
     /// The games there is something of. Empty tag: all. (The page leaves them out if only one
     /// game is shown: `Menu::build`.)
     pub(crate) fn game_tabs(&self, at: &str, there: impl Fn(&str) -> bool) -> (Pick, Vec<&'static str>) {
-        let tags: Vec<&str> = std::iter::once("").chain(TAGS.into_iter().filter(|t| there(t))).collect();
+        let tags: Vec<&str> = std::iter::once("").chain(self.tags().filter(|t| there(t))).collect();
         let names = tags.iter().map(|t| if t.is_empty() { self.t("all-games") } else { badge(t).to_string() }).collect();
         let n = tags.iter().position(|t| *t == at).unwrap_or(0);
         (Pick { tabs: true, ..self.pick("game", "", names, n) }, tags)

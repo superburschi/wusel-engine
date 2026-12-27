@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW, KF_FLAG_CREATE, SHGetKnownFolderPath, ShellLink};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Downloads, FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW, KF_FLAG_CREATE, SHGetKnownFolderPath, ShellLink};
 use windows::core::{GUID, HSTRING, Interface};
 use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
@@ -22,6 +22,11 @@ const PAGE: &str = "https://github.com/wusel-engine/wusel-engine";
 pub fn usual_folder() -> PathBuf {
     let local = known(&FOLDERID_LocalAppData).or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from));
     local.unwrap_or_default().join("Programs").join(FOLDER)
+}
+
+/// Where browsers put what they load, also when somebody has moved it.
+pub fn downloads() -> Option<PathBuf> {
+    known(&FOLDERID_Downloads)
 }
 
 /// (people move their desktop to another disk, or into a cloud's folder)
@@ -43,10 +48,18 @@ pub(crate) fn known_folder() -> Option<PathBuf> {
 
 /// Makes the shortcuts; those that are there now.
 pub(crate) fn entries(of: &Installed) -> Vec<PathBuf> {
-    let name = format!("{FOLDER}.lnk");
     let places = [(of.in_menu, &FOLDERID_Programs), (of.on_desktop, &FOLDERID_Desktop)];
-    let wanted = places.into_iter().filter(|p| p.0).filter_map(|p| Some(known(p.1)?.join(&name)));
-    wanted.filter(|to| shortcut(&of.program(), to).inspect_err(|e| log::warn!("{}: {e}", to.display())).is_ok()).collect()
+    places.into_iter().filter(|p| p.0).filter_map(|p| entry(of, p.1)).collect()
+}
+
+/// Only the one on the desktop.
+pub(crate) fn on_desktop(of: &Installed) -> Option<PathBuf> {
+    entry(of, &FOLDERID_Desktop)
+}
+
+fn entry(of: &Installed, place: &GUID) -> Option<PathBuf> {
+    let to = known(place)?.join(format!("{FOLDER}.lnk"));
+    shortcut(&of.program(), &to).inspect_err(|e| log::warn!("{}: {e}", to.display())).ok().map(|()| to)
 }
 
 fn shortcut(program: &Path, to: &Path) -> windows::core::Result<()> {

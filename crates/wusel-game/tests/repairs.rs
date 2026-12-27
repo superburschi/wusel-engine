@@ -636,6 +636,49 @@ fn a_site_gets_the_gold_before_the_barracks() {
     }
 }
 
+/// Sites ask a little more often than carriers are sent out, so now and then one is on the list
+/// twice. What lies there too much is lost when the house is ready.
+#[test]
+fn a_site_gets_no_more_than_it_is_built_of() {
+    let names = ["WOODCUTTERHUT", "FORESTERHUT", "STONECUTTERHUT", "SAWMILL", "RESIDENCESMALL", "RESIDENCEMEDIUM"];
+    let mut too_many = Vec::new();
+    for (transport_plus, transport_order) in [(false, 0), (true, 0), (false, 1)] {
+        let Some(mut g) = game(ARENA, true) else { return };
+        g.tweaks = Tweaks { transport_plus, transport_order, ..g.tweaks };
+        carriers(&mut g, 30);
+        // (begun one after the other: the two clocks meet at another moment for each)
+        let mut ids = Vec::new();
+        for name in names {
+            ["BOARD", "STONE"].iter().for_each(|good| give(&mut g, gd(good), 8));
+            ids.push(site_where(&mut g, name, |_, _, _| true).0);
+            for _ in 0..7 {
+                g.step(&[]);
+            }
+        }
+        let mut most = vec![[0; 3]; ids.len()];
+        let mut costs = most.clone();
+        run_until(&mut g, 30_000, |g| {
+            for (n, &id) in ids.iter().enumerate() {
+                let Some(s) = site(g, id) else { continue };
+                costs[n] = s.cost;
+                for k in 0..3 {
+                    let there = g.entities.pile(s.piles[k]).map_or(0, |p| p.amount + p.coming);
+                    most[n][k] = most[n][k].max(s.consumed[k] + there);
+                }
+            }
+            ids.iter().all(|&id| site(g, id).is_none())
+        })
+        .expect("all of them are built");
+        for ((name, got), cost) in names.iter().zip(most).zip(costs) {
+            println!("Transport+ {transport_plus}, order {transport_order}: {name} got {got:?} of {cost:?}");
+            if got != cost {
+                too_many.push((transport_plus, transport_order, *name, got, cost));
+            }
+        }
+    }
+    assert!(too_many.is_empty(), "{too_many:?}");
+}
+
 /// Whoever fells a tree does not finish it when his hut is torn down.
 #[test]
 fn a_tree_left_half_felled_stands_again() {

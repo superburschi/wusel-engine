@@ -85,8 +85,11 @@ impl Menu {
             }
             p = p.with("act", Body::Items(Items::new("player-act", act)));
         }
-        let more = vec![self.small("debug", "trick-debug", Some(Sign::Search))];
-        p.with("more", self.small_items("player-more", more)).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+        if !self.world.no_debug {
+            let more = vec![self.small("debug", "trick-debug", Some(Sign::Search))];
+            p = p.with("more", self.small_items("player-more", more));
+        }
+        p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
     }
 
     /// What can be done for one of them, with what the original wants to be typed.

@@ -3,15 +3,21 @@
 //! player, `Tutorial.Exit`), autosaves and the tutorial helper's events.
 
 use crate::landscape;
-use crate::lesson::AGAIN;
+use crate::lesson::{AGAIN, NEXT};
 use crate::scene::Scene;
+use crate::ui::lesson_window::Way;
 use crate::launch::GameResult;
 use wusel_game::entity::Kind;
 use wusel_game::grid::Pos;
 use wusel_game::screen::News;
 use wusel_game::script::ScriptOutput;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// So many lessons there are.
+const LESSONS: usize = 12;
+/// Nobody waits longer for a lesson to say that it is won.
+const PATIENCE: Duration = Duration::from_secs(3);
 
 /// What is being played.
 #[derive(Clone, Debug, Default)]
@@ -43,19 +49,27 @@ pub struct Flow {
     out: bool,
     /// The platform knows that this match was won: once is enough, whoever goes back in it.
     known: bool,
+    /// Where somebody goes from a lesson that is done, and since when they want that.
+    away: Option<(Way, Instant)>,
     /// Tick of the next autosave.
     next_autosave: Option<u32>,
     pub(crate) cheats: crate::cheats::Seen,
     /// What the script knows of this screen (`lesson.rs`).
     pub(crate) said: Vec<crate::lesson::Said>,
+    pub(crate) gone_on: crate::lesson::GoneOn,
 }
 
 impl Flow {
     /// The match is at another time now.
     pub fn jump(&mut self) {
-        (self.ended, self.out) = (None, false);
+        (self.ended, self.out, self.away) = (None, false, None);
         self.said.clear();
     }
+}
+
+/// What a lesson is called, as in the list of all of them.
+fn lesson(n: usize) -> String {
+    wusel_catalog::campaigns::lesson(n as u32).show(crate::home::gather::language())
 }
 
 impl GameInfo {
@@ -73,7 +87,7 @@ impl GameInfo {
                 .to_ascii_lowercase()
                 .strip_prefix("tutorial")
                 .and_then(|n| n.parse().ok());
-            info.title = tr!("flow-tutorial", n = info.tutorial.unwrap_or(0));
+            info.title = info.tutorial.map_or(String::new(), lesson);
         } else if setup.campaign {
             if let Some((c, i)) = crate::campaign::of_map(Path::new(&stem)) {
                 info.campaign = Some((c.id, i));
@@ -104,14 +118,6 @@ impl Scene {
                 briefing = Some((info.title.clone(), texts(&self.ui, &c.briefing_name(i))));
             }
         } else if let Some(n) = info.tutorial {
-            info.title = texts(
-                &self.ui,
-                &if n == 12 {
-                    "GUI_S4S_TTORIAL_12_TT".to_string()
-                } else {
-                    format!("GUI_S4S_TTORIAL{n}_TT")
-                },
-            );
             briefing = Some((
                 info.title.clone(),
                 texts(&self.ui, &format!("GUI_S4S_TTEXP{n}_TT")),
@@ -137,6 +143,10 @@ impl Scene {
             let named = || script.extension().and(script.file_stem()).map(|s| s.to_string_lossy().into_owned());
             info.title = self.session.map_of_savegame().map(str::to_string).or_else(named).unwrap_or_default();
         }
+        if briefing.is_none() {
+            let words = self.session.words_of_savegame();
+            briefing = (!words.is_empty()).then(|| (info.title.clone(), words.to_owned()));
+        }
         self.ui.script.briefing = briefing;
         self.ui.script.tutorial_game = info.tutorial.is_some();
         self.flow.info = info;
@@ -145,10 +155,44 @@ impl Scene {
         self.audio.set_settings(crate::settings::get().audio(a));
     }
 
+    /// What the map says of itself; nothing in campaigns and lessons, which have a briefing.
+    pub(crate) fn map_words(&self) -> &str {
+        let info = &self.flow.info;
+        let said = self.ui.script.briefing.as_ref().filter(|_| info.campaign.is_none() && info.tutorial.is_none());
+        said.map_or("", |b| b.1.trim())
+    }
+
+    /// The same where only the list of maps knew it.
+    pub(crate) fn set_map_words(&mut self, words: &str) {
+        if self.map_words().is_empty() && self.flow.info.campaign.is_none() && self.flow.info.tutorial.is_none() && !words.is_empty() {
+            self.ui.script.briefing = Some((self.flow.info.title.clone(), words.to_owned()));
+        }
+    }
+
+    /// Where somebody wants to go from the lesson, once it is won: the script has to say that first.
+    pub(crate) fn leave_lesson(&mut self, way: Way) {
+        // (somebody may choose anew while it does)
+        if let Some(away) = &mut self.flow.away {
+            away.0 = way;
+            return;
+        }
+        if self.flow.ended.is_none() {
+            self.tell_script(News::Button(NEXT));
+        }
+        self.flow.away = Some((way, Instant::now()));
+    }
+
+    /// It is time to go there.
+    pub(crate) fn goes_on(&self, known: bool) -> Option<Way> {
+        let (way, since) = self.flow.away?;
+        (known || since.elapsed() > PATIENCE).then_some(way)
+    }
+
     /// A lesson that is taken up again, or gone back in, has on the screen what it had.
     pub(crate) fn recall_lesson(&mut self) {
         if self.flow.info.tutorial.is_some() {
             self.ui.script.tutorial = Default::default();
+            self.ui.lesson.begin(self.flow.info.tutorial.map(|n| (n, LESSONS)));
             for out in self.game().script.lesson.again() {
                 self.script_output(out);
             }
@@ -266,7 +310,10 @@ impl Scene {
                 let t = self.ui.text_named(&name);
                 let opening = self.ui.script.tutorial.iter().all(|t| t.is_empty());
                 self.ui.script.tutorial[(line != 0) as usize] = t;
-                self.ui.script.tutorial_names[(line != 0) as usize] = name;
+                let before = std::mem::replace(&mut self.ui.script.tutorial_names[(line != 0) as usize], name);
+                if before != self.ui.script.tutorial_names[(line != 0) as usize] {
+                    self.flow.gone_on.heard();
+                }
                 if opening {
                     self.tell_script(News::Button(AGAIN));
                 }
@@ -296,16 +343,11 @@ impl Scene {
                     self.center_on(p);
                 }
             }
-            ScriptOutput::Effect { sound, x, y, .. } => {
-                // visual effects are not drawn yet; their sound is played
-                if (0..109).contains(&sound) {
-                    if let Some(p) = self.cell_pos(x, y) {
-                        let (w, h) = self.view_size();
-                        let (camera, (w, h)) = self.on_screen(w, h);
-                        let view = crate::audio::View::new(&camera, w, h);
-                        let g = self.session.game();
-                        self.audio.play_at_cell(g, &view, sound as u16, p);
-                    }
+            ScriptOutput::Effect { effect, sound, x, y, delay } => {
+                if let Some(at) = self.cell_pos(x, y) {
+                    let now = self.session.game().tick;
+                    let sound = u16::try_from(sound).ok().filter(|s| *s < 109);
+                    self.own_mil().show_effect(now, delay, at, effect.clamp(0, 85) as u16, sound);
                 }
             }
             ScriptOutput::Sound(id) => {
@@ -314,7 +356,7 @@ impl Scene {
                 }
             }
             ScriptOutput::Marker(m) => {
-                self.ui.script.marker = m.map(|(x, y)| [x, y]);
+                self.ui.lesson_points(m.map(|(x, y)| [x, y]));
             }
             ScriptOutput::WorldCursor(m) => {
                 self.ui.script.world_cursor = m.and_then(|(x, y)| self.cell_pos(x, y));
@@ -324,6 +366,7 @@ impl Scene {
             }
             ScriptOutput::PressButton(d, c) => {
                 let _ = self.ui.press_control(d, c);
+                self.ui.lesson_turns(d, c);
                 // (only what a hand turns to takes the arrow away)
                 self.ui.script.news.retain(|n| *n != News::Button(0));
             }
@@ -393,6 +436,7 @@ impl Scene {
             self.ui.text_named("GUI_SYS_GAME_LOST")
         };
         self.ui.script.banner = Some(text);
+        self.ui.lesson.won = won;
         self.audio.gui_sound(4);
         if won && self.counts() && !std::mem::replace(&mut self.flow.known, true) {
             let g = self.session.game();
@@ -493,6 +537,12 @@ impl Scene {
             return true;
         }
         false
+    }
+
+    /// The same, if it can be seen beside the panel.
+    pub(crate) fn place_in_view(&self, w: u32, h: u32) -> Option<[f32; 2]> {
+        let [x, y, wide, high] = self.open_land((w, h));
+        self.marked_place(w, h).filter(|p| (x..x + wide).contains(&p[0]) && (y..y + high).contains(&p[1]))
     }
 
     /// The cell a lesson speaks of, as a point of the view.

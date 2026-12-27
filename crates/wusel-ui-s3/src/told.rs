@@ -3,10 +3,9 @@
 //! What is on the screen in words, for whoever asks what the buttons do.
 
 use crate::{
-    game::{Action, Game, Words},
+    game::{Action, Game},
     geom::Rect,
     item::{Act, Kind},
-    pages::system,
     ui::Ui,
 };
 
@@ -16,11 +15,6 @@ pub struct Told {
     /// In the interface's own pixels, from the corner of the view.
     pub at: Rect,
     pub name: String,
-}
-
-/// A message or a line of the chat as it is written.
-pub fn text(ui: &Ui, words: &Words) -> String {
-    system::words_of(&ui.look, words).trim().replace('\n', " ")
 }
 
 /// The title of the page that is open and everything with a name, the page first.
@@ -34,8 +28,9 @@ pub fn told(ui: &Ui, game: &dyn Game) -> (String, Vec<Told>) {
             continue;
         }
         let name = match &i.kind {
-            _ if !i.tip.is_empty() => &i.tip,
-            Kind::Button(b) => &b.label,
+            Kind::Button(b) if !b.label.is_empty() && !i.tip.is_empty() => format!("{} {}", b.label, i.tip),
+            _ if !i.tip.is_empty() => i.tip.clone(),
+            Kind::Button(b) => b.label.clone(),
             Kind::Text { text, wrap: false, .. } if n >= own && title.is_empty() => {
                 title = text.trim().into();
                 continue;

@@ -204,6 +204,7 @@ pub fn quit() {
     // give the system a moment to take the window down; a pending crash
     // report is sent on its own thread
     std::thread::sleep(std::time::Duration::from_millis(500));
+    crate::savegame::finish();
     std::process::exit(0);
 }
 
@@ -212,18 +213,42 @@ pub fn quit() {
 use jni::objects::{JObject, JObjectArray, JString, JValue};
 use jni::{Env, JavaVM};
 
-/// The application's package name.
-pub fn package() -> String {
-    static P: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    P.get_or_init(|| {
-        with_activity(|env, activity| {
-            let s = env.call_method(activity, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
-            let s = unsafe { JString::from_raw(env, s.into_raw()) };
-            s.try_to_string(env)
-        })
-        .unwrap_or_default()
+/// Whether another app is installed, one that the manifest names under `queries`.
+pub fn has_app(name: &str) -> bool {
+    with_activity(|env, activity| {
+        let name = env.new_string(name)?;
+        env.call_method(activity, jni::jni_str!("hasApp"), jni::jni_sig!("(Ljava/lang/String;)Z"), &[JValue::Object(&name)])?.z()
     })
-    .clone()
+    .unwrap_or(false)
+}
+
+/// Whether an app has a page for this action, one that the manifest names under `queries`.
+/// `app`: only this one; empty: any.
+pub fn takes_action(action: &str, app: &str) -> bool {
+    with_activity(|env, activity| {
+        let (action, app) = (env.new_string(action)?, env.new_string(app)?);
+        let sig = jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Z");
+        env.call_method(activity, jni::jni_str!("takesAction"), sig, &[JValue::Object(&action), JValue::Object(&app)])?.z()
+    })
+    .unwrap_or(false)
+}
+
+/// Who has installed this app; empty: nobody that is still here, or none that the manifest names under `queries`.
+pub fn installer() -> String {
+    with_activity(|env, activity| {
+        let s = env.call_method(activity, jni::jni_str!("installer"), jni::jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+        if s.is_null() {
+            return Ok(String::new());
+        }
+        let s = unsafe { JString::from_raw(env, s.into_raw()) };
+        s.try_to_string(env)
+    })
+    .unwrap_or_default()
+}
+
+/// The current intent is the start by a launcher, not by the player's own icon.
+pub fn launched() -> bool {
+    with_activity(|env, activity| env.call_method(activity, jni::jni_str!("launched"), jni::jni_sig!("()Z"), &[])?.z()).unwrap_or(false)
 }
 
 /// Run `f` with the activity (JNI).

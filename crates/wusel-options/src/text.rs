@@ -13,12 +13,13 @@
 //! ```
 //!
 //! Everything goes by name. All values are written, with words for choices and
-//! `original` for amounts nobody changed; older versions wrote numbers of
+//! `original` for amounts nobody changed, and what each game has for itself
+//! (`table::APART`) only where it is not as in the first; older versions wrote numbers of
 //! choices, which stay readable. What this version does not understand it keeps
 //! and writes again, until the player gives that option another value.
 
 use crate::preset::{BUILTIN, Preset, RECOMMENDED, by_name, clean_description, clean_name};
-use crate::table::{BECAME, OLD_WORDS};
+use crate::table::{APART, BECAME, OLD_WORDS, shared};
 use crate::{Changes, Game, Kind, OPTIONS, Opt, Scope, Stat, find_in};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -100,7 +101,9 @@ pub(crate) enum Missing {
 /// What nobody here knows stays as it is. `made_from`: the built-in preset it was made from.
 pub fn renew(values: &mut Map<String, Value>, made_from: usize) {
     stock_view(values, made_from);
+    one_ground(values);
     join(values, None);
+    spread(values);
     for (key, v) in std::mem::take(values) {
         let Some(o) = find_in(OPTIONS, &key).filter(|o| o.in_presets()) else {
             values.insert(key, v);
@@ -145,6 +148,30 @@ fn join(values: &mut Map<String, Value>, base: Option<usize>) {
     }
 }
 
+/// What each game has for itself now ([`APART`]) was one value for all of them, and is written as one as
+/// long as it is the same: a game without its own has the first.
+fn spread(values: &mut Map<String, Value>) {
+    for (first, own) in APART {
+        let Some(v) = values.get(*first).cloned() else { continue };
+        for (_, key) in *own {
+            values.entry(*key).or_insert_with(|| v.clone());
+        }
+    }
+}
+
+/// Leaves out what [`spread`] gives back. So a preset that means the same for all games is written as it
+/// always was, for older versions too.
+pub fn fold(values: &mut Map<String, Value>) {
+    for (first, own) in APART {
+        let Some(v) = values.get(*first).cloned() else { continue };
+        for (_, key) in *own {
+            if values.get(*key) == Some(&v) {
+                values.remove(*key);
+            }
+        }
+    }
+}
+
 /// Where Settlers IV shows the stocks were two options once: `side_block`, what stands in the side panel,
 /// and `counters`, the bar beside it, which is that of Settlers III now. Whoever had the bar has it in the
 /// place of the overview, which said the same once more. And whoever has nothing there only because Modern
@@ -179,6 +206,34 @@ fn stock_view(values: &mut Map<String, Value>, made_from: usize) {
     if let Some(view) = view {
         values.insert(NOW.into(), view.into());
     }
+}
+
+/// The ground of Settlers IV was chosen in two places once: `hd_ground` was off, like the map or one of two
+/// kinds, whatever `ground_set` said about the originals'. Now it only says whether the HD textures are
+/// used, and `ground_set` what is to be seen. Nobody sees another ground because of that.
+fn one_ground(values: &mut Map<String, Value>) {
+    let Some(was) = values.get("hd_ground") else { return };
+    let was = match was.as_str() {
+        Some(word) => word.to_owned(),
+        None => was.as_i64().map_or(String::new(), |n| n.to_string()),
+    };
+    let Some((on, kind)) = former_ground(&was) else { return };
+    values.insert("hd_ground".into(), on.into());
+    if let Some(kind) = kind {
+        values.insert("ground_set".into(), kind.into());
+    }
+}
+
+/// What a word or number of `hd_ground` from before means: whether the HD ground is on, and the word of
+/// `ground_set` that says the rest. `None`: it is no such word.
+pub fn former_ground(word: &str) -> Option<(bool, Option<&'static str>)> {
+    Some(match word {
+        "off" => (false, None),
+        "map" => (true, None),
+        "lava" | "2" => (true, Some("new-world")),
+        "snow" | "3" => (true, Some("snow")),
+        _ => return None,
+    })
 }
 
 impl Preset {
@@ -235,14 +290,27 @@ impl Preset {
 
     /// A line of text with everything in it. `engine`: the version of the
     /// engine, for the reader's report.
+    ///
+    /// Personal options ([`Opt::personal`]) that are as in the preset it was made from are left
+    /// out: every reader fills them in the same way, and the line has to fit into a message.
     pub fn to_text(&self, engine: &str) -> String {
-        wusel_share::encode(wusel_share::Kind::Preset, engine, &self.to_data())
+        let mut data = self.to_data();
+        if let Some(Value::Object(values)) = data.get_mut("values") {
+            let base = self.base.min(RECOMMENDED);
+            for o in OPTIONS.iter().filter(|o| o.in_presets() && o.personal) {
+                if self.value(o) == o.presets[base] && !self.kept.values.contains_key(o.key) {
+                    values.remove(o.key);
+                }
+            }
+        }
+        wusel_share::encode(wusel_share::Kind::Preset, engine, &data)
     }
 
     pub(crate) fn to_data(&self) -> Value {
         let mut values: Map<String, Value> =
             OPTIONS.iter().filter(|o| o.in_presets()).map(|o| (o.key.to_owned(), write(o, self.value(o)))).collect();
         values.extend(self.kept.values.clone());
+        fold(&mut values);
         let mut numbers = Map::new();
         for (game, changes) in self.numbers.iter().filter(|(_, c)| !c.is_empty()) {
             numbers.insert(game.clone(), json!(changes));
@@ -335,7 +403,9 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
     let values = values.map(|all| {
         let mut all = all.clone();
         stock_view(&mut all, p.base);
+        one_ground(&mut all);
         join(&mut all, (missing == Missing::AsBase).then_some(p.base));
+        spread(&mut all);
         all
     });
     for (key, v) in values.iter().flatten() {
@@ -347,16 +417,23 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
         if o.key != key && values.as_ref().is_some_and(|all| all.contains_key(o.key)) {
             continue; // it is there with its present key too
         }
+        // (one value for several games is worth one word to people)
+        let first = shared(key);
+        let again = first != key && values.as_ref().is_some_and(|all| all.get(first) == Some(v));
         let (value, exact) = match understand(o, v) {
             Some(found) => found,
             None => {
-                report.unknown.push(entry(o.key, v));
+                if !again {
+                    report.unknown.push(entry(o.key, v));
+                }
                 kept.values.insert(o.key.into(), v.clone());
                 continue;
             }
         };
         if !exact {
-            report.limited.push((o.key.into(), value));
+            if !again {
+                report.limited.push((o.key.into(), value));
+            }
             kept.values.insert(o.key.into(), v.clone());
         }
         p.values.insert(o.key.into(), value);
@@ -366,7 +443,8 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
             continue;
         }
         let unread = kept.values.contains_key(o.key);
-        if !unread {
+        // (a code leaves personal ones out on purpose, and what is the same for several games is there once)
+        if !unread && shared(o.key) == o.key && !(o.personal && missing == Missing::AsBefore) {
             report.missing.push(o.key);
         }
         // (a rule with a word nobody here knows is the original's in a file too:
@@ -421,7 +499,7 @@ fn write(o: &Opt, v: i32) -> Value {
         Kind::Switch => (v != 0).into(),
         Kind::Choice(words) => words[v as usize].0.into(),
         Kind::Amount(a) if v == 0 && a.original != 0 => ORIGINAL.into(),
-        Kind::Amount(_) | Kind::Volume | Kind::Language => v.into(),
+        Kind::Amount(_) | Kind::Volume | Kind::Listed => v.into(),
     }
 }
 

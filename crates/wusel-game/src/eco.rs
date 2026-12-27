@@ -290,6 +290,7 @@ impl Game {
 
     /// Every 16 ticks: transports and recruitment for every eco-sector.
     pub fn economy_pass(&mut self) {
+        self.rest_beaten();
         if self.tweaks.transport_order != 0 || self.tweaks.transport_plus {
             self.full_pass(self.tweaks.transport_order != 0);
             return self.recruit_specialists();
@@ -300,7 +301,7 @@ impl Game {
             for &b in &self.requests[g] {
                 if let Some(e) = self.entities.get(b) {
                     let eco = self.entity_eco(b);
-                    if eco != 0 && !ecos.contains(&(eco, e.owner)) {
+                    if eco != 0 && !ecos.contains(&(eco, e.owner)) && !self.town_rests(e.owner) {
                         ecos.push((eco, e.owner));
                     }
                 }
@@ -545,9 +546,14 @@ impl Game {
     fn recruit_specialists(&mut self) {
         for pi in 0..self.players.len() {
             let player = pi as u8 + 1;
-            for stype in [settler::DIGGER, settler::BUILDER, 46, 47, 48, 49, 50] {
+            if self.town_rests(player) {
+                continue;
+            }
+            // as in the original: all the specialists that are wanted at once, diggers and
+            // builders one after the other
+            for stype in [46, 47, 48, 49, 50, settler::DIGGER, settler::BUILDER] {
                 let want = self.want_mut(player, stype).map_or(0, |w| *w);
-                let done = self.recruit_specialist(player, stype, want, None);
+                let done = self.recruit_specialists_of(player, stype, want, None);
                 if done != 0 {
                     *self.want_mut(player, stype).unwrap() -= done;
                 }
@@ -558,12 +564,28 @@ impl Game {
                 if eco == 0 || self.world.owner_at(w.at) != player {
                     continue;
                 }
-                let n = w.n - self.recruit_specialist(player, w.stype, w.n, Some(eco));
+                let n = w.n - self.recruit_specialists_of(player, w.stype, w.n, Some(eco));
                 if n != 0 {
                     self.players[pi].wanted.push(crate::game::Wanted { n, ..w });
                 }
             }
         }
+    }
+
+    /// What of the wish for a trade is done in one pass: one digger or builder (people may agree
+    /// on all of them), or as many specialists as there are people and tools for.
+    fn recruit_specialists_of(&mut self, player: u8, stype: u16, want: i16, part: Option<u32>) -> i16 {
+        let all = self.tweaks.agreed.trades_at_once() && self.ai_level(player) == 0;
+        let one = matches!(stype, settler::DIGGER | settler::BUILDER) && !all;
+        let mut done = 0;
+        while done != want {
+            let step = self.recruit_specialist(player, stype, want - done, part);
+            done += step;
+            if step == 0 || one {
+                break;
+            }
+        }
+        done
     }
 
     /// One more of a trade that is wanted, or one less: what of it was done.
@@ -732,6 +754,11 @@ impl Game {
     /// Building roles of finished buildings.
     pub fn update_role(&mut self, id: Id) {
         let (owner, at) = self.entities.get(id).map(|e| (e.owner, e.pos)).unwrap();
+        if self.town_rests(owner) {
+            // (nobody comes, nobody goes to work, nobody moves out, unless the house gets another owner)
+            self.sched.register(id, 31);
+            return;
+        }
         let b = self.entities.building(id).unwrap().clone();
         let Some(info) = self.building_info(self.tribe_of(owner), b.btype) else {
             return;

@@ -52,7 +52,8 @@ pub fn report(r: &CrashReport) -> bool {
 pub fn send(letter: &Letter) -> Result<Receipt, Refused> {
     let server = warpzone_core::server_url();
     // (nobody has to have an account: without one it goes without a name)
-    let token = Accounts::open().identity(&crate::accounts::current()).ok().and_then(|who| Api::new(&server, who).login().ok()).map(|l| l.token);
+    let known = crate::contact::allowed();
+    let token = known.then(Accounts::open).and_then(|all| all.identity(&crate::accounts::current()).ok()).and_then(|who| Api::new(&server, who).login().ok()).map(|l| l.token);
     post(&format!("{server}{}", warpzone_protocol::API_PREFIX), token.as_deref(), letter)
 }
 

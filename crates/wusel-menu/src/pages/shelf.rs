@@ -258,7 +258,7 @@ impl Menu {
             self.t(&format!("preset-{}-desc", p.id)).into()
         } else {
             let numbers = p.numbers.iter().map(|(game, c)| (game.as_str(), balances::own_changes(c)));
-            let numbers: Vec<(&str, usize)> = numbers.filter(|n| n.1 > 0).collect();
+            let numbers: Vec<(&str, usize)> = numbers.filter(|n| n.1 > 0 && self.world.offers(n.0)).collect();
             let key = format!("{} {} {options} {numbers:?}", p.base, balances::chosen(&p.numbers).map_or(0, |b| b.number));
             known.lines.entry(key).or_insert_with(|| self.preset_line(self.base_name(p), options, &numbers).into()).clone()
         };
@@ -330,7 +330,7 @@ impl Menu {
         let word = words.iter().find(|w| !f.who.contains(**w))?;
         let changed = self.world.options.iter().filter(|o| p.values.contains_key(&o.key));
         let o = changed.into_iter().find(|o| fold(&self.option_name(o)).contains(word))?;
-        Some(format!("{}: {}", self.option_name(o), self.value_name(o, p.value(o))))
+        Some(format!("{}: {}", self.option_name_in(o, &o.games), self.value_name(o, p.value(o))))
     }
 
     /// The rows of a list. `picked`: those with these ids have a sign instead of the one in use.

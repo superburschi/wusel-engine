@@ -32,6 +32,7 @@ pub struct Screen {
     people: Vec<Seat>,
     /// The tick whose news were shown last.
     seen: u32,
+    told: crate::worn::Told,
     /// Somebody looks at another player ([`Table::watch`]).
     open: bool,
     /// Only when there is a window.
@@ -99,7 +100,7 @@ impl Screen {
         names: &BTreeMap<u8, String>,
     ) -> Result<Self> {
         let table = open(gpu, format, m, seats, names)?;
-        Ok(Self { table, people: seats.to_vec(), seen: m.tick(), open: false, speaker: None, levels_in: 0.0, goal_in: 0.0, left: false })
+        Ok(Self { table, people: seats.to_vec(), seen: m.tick(), told: Default::default(), open: false, speaker: None, levels_in: 0.0, goal_in: 0.0, left: false })
     }
 
     /// The volumes of the settings, for the speaker.
@@ -153,6 +154,7 @@ impl Screen {
             wl::Out::Covered { seat, done } => Out::Covered(seat, done),
             wl::Out::Help(asked) => Out::Help(asked),
             wl::Out::SwitchLook => Out::SwitchLook,
+            wl::Out::RelationColours => Out::RelationColours,
             wl::Out::Fullscreen => Out::Fullscreen,
             wl::Out::Screenshot => Out::Screenshot,
             wl::Out::Report { player, area } => Out::Report { player, area },
@@ -354,6 +356,9 @@ impl Table for Screen {
     }
 
     fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match) {
+        if let Some(colors) = self.told.again(m, self.table.viewers(), |_, n| player_color(n.into())) {
+            self.table.wear(colors);
+        }
         if let Some(state) = m.wl() {
             self.table.render(gpu, target, size, state);
         }
@@ -487,7 +492,7 @@ fn who(m: &Match, player: u8, names: &BTreeMap<u8, String>) -> Who {
 }
 
 /// What Widelands' scenarios leave for later ones.
-const KEPT: &str = "widelands-scenarios.json";
+pub(crate) const KEPT: &str = "widelands-scenarios.json";
 
 /// To be told to the rules before a scenario begins, see [`files::keep`].
 pub(crate) fn kept() -> BTreeMap<String, String> {
@@ -533,13 +538,13 @@ fn options() -> wl::Options {
         pad: if on("pad_strategy") { PadStyle::Strategy } else { PadStyle::Mouse },
         chains: may_open_chains().then(|| tr!("ui-chains")),
         standing: may_compare().then(|| tr!("ui-standing")),
-        try_things: Some(tr!("ui-simulation")),
+        try_things: Some([tr!("ui-simulation"), tr!("ui-simulation-tip")]),
         help: may_ask_for_help().then(|| [tr!("ui-help"), tr!("action-match-wl-help")]),
         report: may_report().then(|| tr!("page-report")),
         client_saves: crate::home::saving::has_page(),
         client_asks: crate::home::saving::asks(),
         keys: crate::options::keys(),
-        styles: super::s2::styles(),
+        styles: super::s2::styles(GameId::Wl),
         guises: guises(),
         look_switch: if may_switch_pictures() { tr!("ui-other-pictures") } else { String::new() },
         smooth: on("smooth_pixels"),

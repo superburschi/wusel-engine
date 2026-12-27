@@ -6,7 +6,7 @@
 # Everywhere
 action-global-fullscreen = Vollbild
 action-global-screenshot = Bildschirmfoto
-action-global-report = Problem oder Idee melden
+action-global-report = Fehler melden
 
 # Pages and lists
 action-menu-up = Nach oben
@@ -60,6 +60,7 @@ action-match-zoom-in = Vergrößern
 action-match-zoom-out = Verkleinern
 action-match-zoom-reset = Normaler Zoom
 action-match-switch-look = Andere Grafik und zurück
+action-match-relation-colours = Farben für Freund und Feind
 action-match-chains = Warenketten
 action-match-standing = Statistik der Partie
 
@@ -159,6 +160,7 @@ action-replay-back = Zurückspringen
 action-replay-forward = Vorspringen
 action-replay-view = Anderen Spieler ansehen
 action-replay-bar = Knöpfe, und wer zusieht
+action-replay-film = Film beginnen oder beenden
 
 # Playing on from a replay
 action-takeover-start = Ab hier weiterspielen

@@ -15,9 +15,12 @@
 //!   priests.
 //! * `tribe.rs`: the Dark Tribe of campaign maps, in place of both.
 
+mod at_work;
+mod clearing;
 pub mod dark;
 mod desk;
 pub mod eco;
+mod forts;
 pub(crate) mod grudge;
 mod growth;
 mod homes;
@@ -122,6 +125,9 @@ pub struct PlayerAi {
     /// What it holds against whom, by player (`grudge.rs`), and how much it puts up with (0: as usual).
     pub wrongs: Vec<(u8, u16)>,
     pub patience: u16,
+    /// Other values than those of its level (`try_out`).
+    #[serde(skip)]
+    trial: Option<skill::Skill>,
 }
 
 impl PlayerAi {

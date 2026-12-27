@@ -191,13 +191,21 @@ pub struct Head {
     /// People who carry, dig and build.
     pub people: u16,
     pub soldiers: u16,
+    /// A finished large tower with one man in it, in Settlers IV.
+    pub tower: bool,
 }
 
 impl Head {
-    /// What the hard one of Settlers IV always has more than the middle one: about as much as the
-    /// middle one has more than the easy one by the game's own start script.
-    const HARD: Head = Head { size: 0, goods: 24, people: 5, soldiers: 5 };
-    const ALL: [Head; 3] = [Head { size: 1, goods: 40, people: 10, soldiers: 0 }, Head { size: 2, goods: 80, people: 20, soldiers: 5 }, Head { size: 3, goods: 120, people: 30, soldiers: 10 }];
+    /// What the middle and the hard one of Settlers IV always have more than the easy one, besides
+    /// what the game's own start script gives them.
+    const MIDDLE: Head = Head { size: 0, goods: 0, people: 0, soldiers: 0, tower: true };
+    /// About as much more than the middle one as that one has more than the easy one by the script.
+    const HARD: Head = Head { goods: 24, people: 5, soldiers: 5, ..Head::MIDDLE };
+    const ALL: [Head; 3] = [
+        Head { size: 1, goods: 40, people: 10, soldiers: 0, tower: false },
+        Head { size: 2, goods: 80, people: 20, soldiers: 5, tower: false },
+        Head { size: 3, goods: 120, people: 30, soldiers: 10, tower: false },
+    ];
 }
 
 /// How quick a computer player is to go to war. Whoever arranges a match chooses it for every seat
@@ -364,7 +372,12 @@ impl Computer {
     /// What it has more at the beginning by itself, besides [`Computer::head`]: not where Settlers IV
     /// is as in the original, and not in missions.
     pub fn own_head(&self) -> Option<Head> {
-        (self.ai == S4_OWN && self.level >= 3).then_some(Head::HARD)
+        match self.level {
+            _ if self.ai != S4_OWN => None,
+            0 | 1 => None,
+            2 => Some(Head::MIDDLE),
+            _ => Some(Head::HARD),
+        }
     }
 
     /// The gifts of this tick. What `cheats` does not name is never given, and never more than

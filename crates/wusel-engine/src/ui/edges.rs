@@ -12,7 +12,7 @@ use wusel_formats::guidat::Container;
 /// Surfaces of the side panel, from the small map down to the second view.
 const PANEL: [u16; 5] = [0, 2, 4, 5, 6];
 /// How wide it is below the small map.
-pub(super) const WIDTH: f32 = 210.0;
+pub const WIDTH: f32 = 210.0;
 /// So much of the frame around a box of the panel is its upper and its lower edge.
 const EDGE: f32 = 16.0;
 /// In the picture of a box, what lies outside its thin golden line: left, above, right and below.
@@ -96,7 +96,7 @@ impl Ui {
             return None;
         }
         let panel = self.open.iter().filter_map(|d| self.container(d.container)).filter(|c| PANEL.contains(&c.slot));
-        let end = f32::from(panel.map(|c| c.y + c.height).max()?);
+        let end = if self.has_boxes() { self.below_end() as f32 } else { f32::from(panel.map(|c| c.y + c.height).max()?) };
         let left = self.screen.1 as f32 - end;
         (left > 0.0).then_some([0.0, end, WIDTH, left])
     }
@@ -104,7 +104,7 @@ impl Ui {
     /// All of it if the panel goes on there, whatever stands on it. (The block of numbers has a box
     /// of its own else, as high as it is: `glance`.)
     pub(super) fn ground(&self) -> Option<[f32; 4]> {
-        self.rest().filter(|_| crate::options::on("to_the_edges") || !crate::glance::block())
+        self.rest().filter(|_| crate::options::on("to_the_edges") || !self.glance.in_block())
     }
 
     /// The panel goes on there.

@@ -55,6 +55,11 @@ pub mod bt {
     }
 }
 
+/// All the health a building of this type can have.
+pub(crate) fn full_health(info: &wusel_formats::gamedata::BuildingInfo) -> i32 {
+    if bt::is_tower(info.id as u16) { info.hitpoints / 4 } else { info.hitpoints }
+}
+
 /// Warrior type of a settler type (release table).
 pub fn warrior_type(stype: u16) -> u8 {
     match stype {
@@ -768,7 +773,7 @@ impl Game {
     /// Everybody begins with this, of 256. (For more players than the original has: as for its
     /// eight.)
     fn strength_at_first(&self) -> i64 {
-        768 / (self.players.len().min(8) as i64 + 4)
+        768 / (self.strength_as_for().unwrap_or(self.players.len().min(8)) as i64 + 4)
     }
 
     /// By player: the material in all buildings, that in ornaments, and how many complete sets
@@ -1427,7 +1432,8 @@ impl Game {
         let b = self.entities.building(id)?;
         let all = match self.mil.towers.get(&id) {
             Some(t) => t.max_hp,
-            None => self.building_info(e.tribe, b.btype)?.hitpoints,
+            // (a tower that stands since a moment has its record soon)
+            None => full_health(&self.building_info(e.tribe, b.btype)?),
         };
         (all > 0).then(|| (e.health.clamp(0, all), all))
     }

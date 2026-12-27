@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Download libwarpzone (the Warpzone platform's C library, loaded at run time
 # for seamless game switching) of the release that warpzone/Cargo.toml pins,
-# for one target, into target/libwarpzone/.
-#   fetch-libwarpzone.sh x86_64-linux-gnu | x86_64-windows-gnu
+# for one target, into target/libwarpzone/; with a folder also into that one, where a package is
+# being put together: the library, its licence and the notices of what is in it.
+#   fetch-libwarpzone.sh x86_64-linux-gnu | x86_64-windows-gnu [folder]
+# (crates/wusel-setup knows the four names: they go along when the program is installed or removed)
 set -euo pipefail
-target=$1
+target=$1 package=${2:-}
 tag=$(sed -n 's/^warpzone-core = .*tag = "\(v[^"]*\)".*/\1/p' warpzone/Cargo.toml)
 ver=${tag#v}
 name="libwarpzone-$ver-$target"
@@ -27,5 +29,11 @@ for f in libwarpzone.so warpzone.dll; do
   [ -f "$src/lib/$f" ] && cp "$src/lib/$f" "$dest/"
 done
 mkdir -p "$dest/licenses"
-cp "$src"/LICENSE-MIT "$src"/LICENSE-APACHE "$src"/THIRD-PARTY-NOTICES.html "$dest/licenses/"
+cp "$src"/LICENSE* "$src"/THIRD-PARTY-NOTICES.html "$dest/licenses/"
 ls -la "$dest"
+if [ -n "$package" ]; then
+  mkdir -p "$package"
+  case $target in *-windows-gnu) cp "$dest/warpzone.dll" "$package/" ;; *) cp "$dest/libwarpzone.so" "$package/" ;; esac
+  cp "$dest/licenses/LICENSE" "$package/LICENSE-libwarpzone"
+  cp "$dest/licenses/THIRD-PARTY-NOTICES.html" "$package/NOTICE-libwarpzone.html"
+fi

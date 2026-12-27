@@ -7,7 +7,7 @@
 
 use wusel_game::entity::Kind;
 use wusel_game::game::Game;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 use warpzone_kit::achievements::Achievements;
 
@@ -155,6 +155,57 @@ pub fn unlock(ids: &[&str]) -> Vec<String> {
     if ids.is_empty() || std::env::var_os("WUSEL_NO_ACHIEVEMENTS").is_some() {
         return Vec::new();
     }
+    if !crate::contact::allowed() {
+        write_down(ids);
+        return Vec::new();
+    }
+    give(ids)
+}
+
+/// What was earned while there was no contact with Warpzone, by the account (empty: nobody had one
+/// yet). They are given with the next contact, nothing of it leaves the machine before.
+const EARNED: &str = "earned.json";
+
+type Earned = BTreeMap<String, BTreeSet<String>>;
+
+fn earned() -> Earned {
+    std::fs::read(wusel_engine::paths::user_dir().join(EARNED)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn keep(all: &Earned) {
+    let file = wusel_engine::paths::user_dir().join(EARNED);
+    let done = if all.is_empty() { std::fs::remove_file(&file) } else { wusel_files::replace(&file, &serde_json::to_vec_pretty(all).unwrap_or_default()) };
+    if let Err(e) = done {
+        log::warn!("{EARNED}: {e}");
+    }
+}
+
+fn whose() -> String {
+    if crate::contact::opened() { crate::accounts::current() } else { String::new() }
+}
+
+fn write_down(ids: &[&str]) {
+    let (mut all, who) = (earned(), whose());
+    let of = all.entry(who).or_default();
+    let before = of.len();
+    of.extend(ids.iter().map(|i| i.to_string()));
+    if of.len() != before {
+        keep(&all);
+    }
+}
+
+/// There is contact again, or for the first time.
+pub fn catch_up() {
+    let mut all = earned();
+    let mut ids = all.remove("").unwrap_or_default();
+    ids.extend(all.remove(&crate::accounts::current()).unwrap_or_default());
+    if !ids.is_empty() {
+        keep(&all);
+        give(&ids.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+}
+
+fn give(ids: &[&str]) -> Vec<String> {
     let account = crate::accounts::current();
     let mut new = Vec::new();
     for id in ids {
@@ -177,7 +228,7 @@ pub fn name(id: &str) -> String {
 
 /// At quit: send what is waiting (briefly), if anything was opened.
 pub fn shutdown() {
-    if let Some(h) = HANDLE.get() {
+    if let Some(h) = HANDLE.get().filter(|_| crate::contact::allowed_in_a_crash()) {
         h.shutdown(std::time::Duration::from_secs(2));
     }
 }

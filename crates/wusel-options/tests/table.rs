@@ -1,7 +1,7 @@
 //! The table: complete, and what it promises holds for every option.
 
 use std::collections::BTreeSet;
-use wusel_options::{BECAME, BUILTIN, CATEGORIES, Category, GENERAL, GROUPS, Game, Kind, MATCH, OPTIONS, Preset, Scope, TOGETHER, TOPICS, VANILLA, find, list, renew_rules, search, value_in};
+use wusel_options::{APART, BECAME, BUILTIN, CATEGORIES, Category, GENERAL, GROUPS, Game, Kind, MATCH, OPTIONS, Preset, Scope, TOGETHER, TOPICS, VANILLA, find, list, of_game, renew_rules, search, shared, value_in};
 
 #[test]
 fn keys_and_values() {
@@ -9,7 +9,7 @@ fn keys_and_values() {
     for o in OPTIONS {
         for key in [o.key].iter().chain(o.old) {
             assert!(keys.insert(*key), "{key} twice");
-            assert!(key.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{key}");
+            assert!(key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'), "{key}");
         }
         assert_eq!(o.scope == Scope::Global, o.cat == Category::General, "{}", o.key);
         assert!(!o.games.is_empty(), "{}: for which games?", o.key);
@@ -21,7 +21,7 @@ fn keys_and_values() {
             for v in o.presets {
                 assert_eq!(o.clean(v), v, "{}", o.key);
             }
-            assert!(!matches!(o.kind, Kind::Volume | Kind::Language), "{}: only for the machine", o.key);
+            assert!(!matches!(o.kind, Kind::Volume | Kind::Listed), "{}: only for the machine", o.key);
         }
         match o.kind {
             Kind::Choice(words) => {
@@ -42,7 +42,7 @@ fn keys_and_values() {
 /// Pressing a button long enough leads through all values and back, both ways.
 #[test]
 fn round_and_round() {
-    for o in OPTIONS.iter().filter(|o| o.kind != Kind::Language) {
+    for o in OPTIONS.iter().filter(|o| o.kind != Kind::Listed) {
         for dir in [1, -1] {
             let mut seen = BTreeSet::from([0]);
             let mut v = o.step(0, dir);
@@ -99,6 +99,7 @@ fn shared_or_personal() {
         "sites_first",
         "site_settings",
         "tool_line",
+        "trades_at_once",
         "pioneer_ways",
         "pioneers_allies",
         "tools_left",
@@ -117,6 +118,7 @@ fn shared_or_personal() {
         "same_tribes",
         "allied_ferries",
         "giving_up",
+        "beaten_rest",
         "economy_match",
         "goal",
         "goal_time",
@@ -161,6 +163,7 @@ fn shared_or_personal() {
         "menu_match",
         "menu_hour",
         "resizable_window",
+        "pause_away",
         "fullscreen_key",
         "frame_limit",
         "net_delay",
@@ -175,10 +178,12 @@ fn shared_or_personal() {
         "chains_button",
         "match_statistics",
         "help_button",
+        "map_words",
         "explain_beside",
         "report_button",
         "touch_buttons",
         "replays",
+        "replay_film",
         "repeat_build",
         "map_search",
         "community_maps",
@@ -208,6 +213,21 @@ fn shared_or_personal() {
         "look_goods",
         "look_nature",
         "look_ground",
+        "look_buildings_s1",
+        "look_settlers_s1",
+        "look_goods_s1",
+        "look_nature_s1",
+        "look_ground_s1",
+        "look_buildings_s3",
+        "look_settlers_s3",
+        "look_goods_s3",
+        "look_nature_s3",
+        "look_ground_s3",
+        "look_buildings_widelands",
+        "look_settlers_widelands",
+        "look_goods_widelands",
+        "look_nature_widelands",
+        "look_ground_widelands",
         "look_first",
         "look_romans",
         "look_vikings",
@@ -222,6 +242,8 @@ fn shared_or_personal() {
         "look_switch",
         "national_catapults",
         "smooth_pixels",
+        "soft_pictures",
+        "even_sails",
         "sharpen",
         "free_zoom",
         "zoom_to_pointer",
@@ -230,6 +252,8 @@ fn shared_or_personal() {
         "road_preview",
         "building_places",
         "place_colours",
+        // who is whose friend, everybody can look up
+        "relation_colours",
         // the colours say the same
         "player_numbers",
         // F7 shows it to anybody
@@ -254,6 +278,8 @@ fn shared_or_personal() {
         "unit_finder",
         "wounded_share",
         "box_first",
+        // anybody could choose and send them by hand
+        "strongest_in",
         // the message about it leads there
         "attack_marks",
         // allies could tell each other in the chat
@@ -274,6 +300,7 @@ fn shared_or_personal() {
         "map_marks",
         "panel_map",
         "panel_size",
+        "lesson_window",
         "large_map",
         // (who is in the fog stays there)
         "live_map",
@@ -296,6 +323,7 @@ fn shared_or_personal() {
         "drag_hides_pointer",
         "map_middle",
         "side_columns",
+        "modern_panel",
         "message_kinds",
         // (the levels were chosen before the match for everybody to see)
         "players_page",
@@ -305,6 +333,7 @@ fn shared_or_personal() {
         "button_hints",
         "rumble",
         "stereo_effects",
+        "cd_music",
         "few_equal_sounds",
     ];
     for o in OPTIONS.iter().filter(|o| o.in_presets()) {
@@ -320,12 +349,12 @@ fn shared_or_personal() {
 
 /// Keys, words and values of the released versions. Never change or remove a key or a word here;
 /// what is new comes at the end. A switch that is a value of a choice now is named with that value,
-/// and its own key never comes back. (What a built-in preset holds may change on purpose: files and
+/// and its own key never comes back. (`hd_ground` was a choice, too: `grounds_of_older_presets`. What a built-in preset holds may change on purpose: files and
 /// codes of presets carry all their values.)
 #[test]
 fn nothing_released_changes() {
-    let released = "resizable_window 0 1 1|fullscreen_key 1 1 1|hd_graphics 0 2 2 off small full|hd_ground 0 0 1 off map lava snow\
-        |touch_buttons 0 1 1|replays 0 0 1|repeat_build 0 1 1 off shift always|map_search 0 1 1|transport_order 0 2 1 original balanced plus\
+    let released = "resizable_window 0 1 1|fullscreen_key 1 1 1|hd_graphics 0 2 2 off small full|hd_ground 0 0 1\
+        |ground_set 0 0 0 map first new-world snow|touch_buttons 0 1 1|replays 0 0 1|repeat_build 0 1 1 off shift always|map_search 0 1 1|transport_order 0 2 1 original balanced plus\
         |settler_limit 0 3 3 original double quadruple none|big_selection 0 1 1|game_speed 0 1 1|split_screen 0 0 0|shared_tribes 0 0 1\
         |coop_campaign 0 0 1|frame_log 0 1 1 off auto on|hd_memory 0 0 0 auto 128 256 512 1024|debug_build_key 0 0 0";
     for line in released.split('|') {
@@ -368,7 +397,7 @@ fn catalog(lang: &str) -> std::collections::BTreeMap<String, String> {
     ftl.lines().filter(|l| l.starts_with(|c: char| c.is_ascii_alphabetic())).filter_map(line).collect()
 }
 
-const LANGUAGES: [&str; 6] = ["en", "de", "fr", "es", "zh-Hans", "ru"];
+const LANGUAGES: [&str; 7] = ["en", "de", "fr", "es", "zh-Hans", "ru", "pl"];
 
 #[test]
 fn texts_in_every_language() {
@@ -393,6 +422,7 @@ fn texts_in_every_language() {
             has(&format!("{}-desc", c.key()));
         }
         for (name, _) in TOGETHER {
+            let name = shared(name);
             has(&format!("opt-{name}"));
             has(&format!("opt-{name}-desc"));
         }
@@ -401,8 +431,10 @@ fn texts_in_every_language() {
             has(&format!("preset-{b}-desc"));
         }
         // two options with one name could not be told apart
-        let names: BTreeSet<_> = OPTIONS.iter().map(|o| &texts[&o.name_key()]).collect();
-        assert_eq!(names.len(), OPTIONS.len(), "{lang}");
+        // (the same one of several games stands under the name of its game)
+        let all = || OPTIONS.iter().filter(|o| shared(o.key) == o.key);
+        let names: BTreeSet<_> = all().map(|o| &texts[&o.name_key()]).collect();
+        assert_eq!(names.len(), all().count(), "{lang}");
     }
 }
 
@@ -522,6 +554,30 @@ fn peoples() {
     }
     // (of I, four of II, five of Widelands)
     assert_eq!(options, 10);
+}
+
+/// What each game has for itself is one option for each of them, with the same choices, and one line.
+#[test]
+fn the_same_for_each_game() {
+    let games = [Game::S1, Game::S2, Game::S3, Game::Widelands];
+    for (first, own) in APART {
+        let all = games.map(|g| of_game(first, g));
+        assert!(all[1] == *first && own.len() == 3 && all.iter().collect::<BTreeSet<_>>().len() == 4, "{first}");
+        assert!(all.iter().all(|name| shared(name) == *first), "{first}");
+        for (name, game) in all.iter().zip(games) {
+            let line = TOGETHER.iter().find(|t| t.0 == *name);
+            let options = line.map_or_else(|| vec![*name], |t| t.1.to_vec()).into_iter().map(|key| find(key).unwrap());
+            for o in options {
+                let like = find(shared(o.key)).unwrap();
+                assert!(o.games == [game] && o.kind == like.kind && o.presets == like.presets && o.name_key() == like.name_key(), "{}", o.key);
+            }
+            if line.is_some() {
+                let with = GROUPS.iter().filter(|g| g.first.iter().any(|part| part.1.contains(name)));
+                assert_eq!(with.map(|g| g.name).collect::<Vec<_>>(), [game.name()], "{name}");
+            }
+        }
+    }
+    assert_eq!([shared("replays"), of_game("replays", Game::S1), of_game("look_goods", Game::S4)], ["replays", "replays", "look_goods"]);
 }
 
 /// What the settings show at first is short, there is such an option, and it does something in the game

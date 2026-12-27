@@ -7,7 +7,6 @@
 //! There is little to read and one large button. Whatever has a good answer already is behind
 //! "More". Only if games were found, or something from before, one more page asks what comes along.
 
-use super::TAGS;
 use crate::{
     menu::{Menu, Over, Then},
     out::{Out, SetupStep},
@@ -68,7 +67,7 @@ impl Menu {
     /// The games, for looks that have a place for them (the pages `files` and `welcome` follow anyway):
     /// what was found is ticked, for the others one can say where they are.
     fn setup_games(&self) -> Vec<Item> {
-        let item = |t: &&str| {
+        let item = |t: &str| {
             let g = self.game_files(t);
             let name = self.t(&format!("game-{t}"));
             let item = Item { badge: badge(t).into(), rank: Rank::Small, ..Item::new(self.id(&format!("setup-game:{t}")), &name) };
@@ -79,11 +78,11 @@ impl Menu {
                     Item { note: edition.into(), help: folder.display().to_string().into(), sign: Some(Sign::Check), ..item }
                 }
                 // (the free one is loaded by the installed program: what this one loads is lost with it)
-                _ if *t == "wl" => Item { note: self.t("files-free").into(), help: self.t("setup-free").into(), sign: Some(Sign::Down), ..item },
+                _ if t == "wl" => Item { note: self.t("files-free").into(), help: self.t("setup-free").into(), sign: Some(Sign::Down), ..item },
                 _ => Item { note: self.t("setup-browse").into(), help: self.t("setup-browse-desc").into(), sign: Some(Sign::Search), ..item },
             }
         };
-        TAGS.iter().map(item).collect()
+        self.tags().map(item).collect()
     }
 
     /// Whether there is something to say about what comes along with a new program.

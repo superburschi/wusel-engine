@@ -273,3 +273,108 @@ fn deposits_give_way_to_flags() {
     state.command(0, &Command::SetFlag { at: place }).expect("a flag");
     assert_eq!((state.world.land.resource(place), state.world.land.resource(right)), (Resource::NOTHING, coal(31)));
 }
+
+/// A castle with a flag that has a road to it, in a world of grass, and coal under all of it.
+fn grass() -> (State, Pt) {
+    use wusel_s2::ground::{Ground, Resource, ResourceKind, Surface};
+    let mission = &MISSIONS[15];
+    let castle = mission.castle.map(at).expect("a castle");
+    let mut state = world(mission.map, &[Some(castle)], &[party(40, 0)]);
+    let size = state.world.size();
+    let flag = size.neighbour(castle, Dir::SE);
+    let coal = Resource { kind: ResourceKind::Coal, amount: 20 };
+    for p in size.points() {
+        state.world.land.set_resource(p, coal);
+        if let wusel_s2::ground::Land::S2(land) = &mut state.world.land {
+            land.set_surfaces(p, Surface::MEADOW, Surface::MEADOW);
+        }
+    }
+    (state, flag)
+}
+
+/// Calls a geologist and waits until he is home again. The places of his signs.
+fn signs_of_a_geologist(state: &mut State, flag: Pt) -> Vec<Pt> {
+    let home = |state: &State| state.people_in_warehouses(0, Job::Geologist);
+    let before = home(state);
+    state.command(0, &Command::CallSpecialist { flag, job: Job::Geologist }).expect("a geologist");
+    let mut frames = 0;
+    let mut left = false;
+    let mut signs: Vec<Pt> = Vec::new();
+    while !left || home(state) < before {
+        steps(state, 20);
+        left |= home(state) < before;
+        for (_, o) in state.objects() {
+            if matches!(o.kind, wusel_s2::object::Kind::Sign(..)) && !signs.contains(&o.pos) {
+                signs.push(o.pos);
+            }
+        }
+        frames += 20;
+        assert!(frames < 200_000, "he does not come home");
+    }
+    signs
+}
+
+/// He digs on mountains only, near his flag, and finds nothing in a meadow.
+#[test]
+fn geologists_know_mountains_only() {
+    use wusel_s2::ground::{Ground, Land, Surface, Use};
+    let (mut state, flag) = grass();
+    assert_eq!(signs_of_a_geologist(&mut state, flag), []);
+    // The land to the right is a mountain.
+    let size = state.world.size();
+    let summit = (0..4).fold(flag, |p, _| size.neighbour(p, Dir::E));
+    for rock in size.around(summit, 3).chain([summit]) {
+        if let Land::S2(land) = &mut state.world.land {
+            land.set_around(rock, Surface::MOUNTAIN);
+        }
+    }
+    // One of them may draw nothing but bad places after his first sign, not all.
+    let mut signs = Vec::new();
+    let mut most = Vec::new();
+    for _ in 0..5 {
+        let before = signs.len();
+        for p in signs_of_a_geologist(&mut state, flag) {
+            if !signs.contains(&p) {
+                signs.push(p);
+            }
+        }
+        most.push(signs.len() - before);
+    }
+    assert!(most.iter().any(|&n| n > 1), "{most:?} {signs:?}");
+    for p in signs {
+        assert!(size.distance(flag, p) <= 4, "{p:?} is far from {flag:?}");
+        assert!(state.world.around(p).iter().any(|s| s.allows == Use::Mine), "{p:?} is no mountain");
+        assert_eq!(state.world.land.resource(p).amount, 20);
+    }
+}
+
+/// On the mountain, at its foot and at the edge of the snow, but not farther up.
+#[test]
+fn places_of_mines() {
+    use wusel_s2::first_land::surface;
+    use wusel_s2::ground::Land;
+    let around = |inner: u8, outer: u8| {
+        let (mut state, flag) = grass();
+        let size = state.world.size();
+        let p = size.around(flag, 12).find(|&p| size.around(p, 3).chain([p]).all(|q| state.object_at(q).is_none())).expect("free land");
+        let Land::S2(land) = &mut state.world.land else { panic!("other land") };
+        for q in size.around(p, 3).chain([p]) {
+            land.set_surfaces(q, surface(outer), surface(outer));
+        }
+        land.set_surfaces(p, surface(inner), surface(outer));
+        state.calc_quality(p)
+    };
+    for (inner, outer, mine) in [
+        (11, 11, true),
+        (13, 5, true),
+        (5, 12, true),
+        (14, 14, true),
+        (14, 13, true),
+        (14, 6, true),
+        (15, 13, false),
+        (9, 13, false),
+        (15, 15, false),
+    ] {
+        assert_eq!(around(inner, outer) == Quality::Mine, mine, "{inner} among {outer}");
+    }
+}

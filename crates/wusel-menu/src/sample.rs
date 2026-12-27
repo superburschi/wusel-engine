@@ -12,7 +12,7 @@ use std::{
 };
 use wusel_catalog::{
     Campaign, Description, Land, MapEntry, Mission, SizeClass, Text as Words, What as Map, Win,
-    campaigns::{Difficulty, Kind, MissionMap},
+    campaigns::{Difficulty, Films, Kind, MissionMap},
 };
 use wusel_match::{
     GameId, Match, Order,
@@ -68,6 +68,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("opt-settlers-desc", "How many settlers a tribe can have.", "Wie viele Siedler ein Volk haben kann."),
     ("opt-swamp", "Dark land returns", "Dunkles Land kehrt zurück"),
     ("opt-swamp-desc", "Land that gardeners have healed can become dark again.", "Land, das Gärtner geheilt haben, kann wieder dunkel werden."),
+    ("opt-widelands", "Widelands", "Widelands"),
+    ("opt-widelands-desc", "The free game in the style of The Settlers II, as an add-on.", "Das freie Spiel im Stil von Die Siedler II, als Zusatz."),
     ("opt-updates", "Load new versions", "Neue Versionen laden"),
     ("opt-updates-desc", "They start the next time.", "Sie starten beim nächsten Mal."),
     ("opt-crashes", "Report crashes", "Abstürze melden"),
@@ -183,7 +185,9 @@ pub fn say(language: &str) -> Say {
     Rc::new(move |key, with| {
         let text = |key: &str| client.get(key).or_else(|| own.get(key)).or_else(|| names.get(key));
         let form = words::numbered(&language, key, with);
-        Some(words::fill(form.and_then(|k| text(&k)).or_else(|| text(key))?, with))
+        // (the client knows the keys)
+        let with: Vec<_> = with.iter().copied().chain([("report", "F2")]).collect();
+        Some(words::fill(form.and_then(|k| text(&k)).or_else(|| text(key))?, &with))
     })
 }
 
@@ -244,6 +248,7 @@ fn campaign(id: &str, game: GameId, title: &str, pack: Option<&str>, missions: u
         // (the eighth, which is the next one in the world with lots of everything, has both)
         tips: (n % 2 == 1).then(|| words("A lookout tower on the hill shows more than you think.")),
         speech: (n % 3 == 1).then(|| format!("/speech/{id}/{n}.mp3").into()),
+        films: Films { before: n % 2 == 1, after: n % 3 == 0 },
         tribe: Some("roman".into()),
         map: MissionMap { name: format!("m{n}.map"), path: (n != 4 || missions < 8).then(|| format!("/maps/{id}/{n}.map").into()) },
         after: n.checked_sub(1).into_iter().collect(),
@@ -285,6 +290,7 @@ fn map(n: usize) -> MapEntry {
         land: (n % 4 > 0).then_some(Land::ALL[n % 6]),
         single_player: n % 7 == 4,
         coop: n % 19 == 0,
+        asks: n % 14 == 0,
         needs: (n % 53 == 52).then(|| "the add-on “Amazons”".into()),
         own: n % 11 == 0,
     }
@@ -320,6 +326,7 @@ fn options() -> Vec<Opt> {
         starts("start_apart", amount(0, 200, 5, " "), [0, 0, 20]),
         starts("start_secret", OptKind::Switch, [0, 0, 0]),
         option("guests", "optcat-general", OptKind::Switch, None, 0),
+        option("widelands", "optcat-general", OptKind::Switch, None, 1),
         option("updates", "optcat-general", OptKind::Switch, None, 1),
         Opt { off: Some("Your launcher decides this.".into()), ..option("crashes", "optcat-general", OptKind::Switch, None, 1) },
     ]
@@ -352,7 +359,7 @@ fn groups() -> Vec<OptTab> {
     let of = |name: &str, first: &[(&str, &[&str])]| OptTab { name: name.into(), first: named(first), more: Vec::new() };
     let rules: [(&str, &[&str]); 2] = [("start", &["start_kind", "start_choose"]), ("players", &["guests"])];
     vec![
-        of("general", &[("", &["hints"]), ("picture", &["zoom"]), ("sound", &["music", "effects"]), ("controls", &["repeat"]), ("program", &["updates"])]),
+        of("general", &[("", &["hints"]), ("picture", &["zoom"]), ("sound", &["music", "effects"]), ("controls", &["repeat"]), ("program", &["updates", "widelands"])]),
         of("s2", &[("play", &["swamp"])]),
         of("s4", &[("picture", &["hd"]), ("play", &["carriers"])]),
         OptTab { more: ["speed", "settlers", "handicap", "start_time", "start_apart", "start_secret"].map(String::from).to_vec(), ..of("match", &rules) },
@@ -367,7 +374,22 @@ fn topics() -> Vec<(String, Vec<String>)> {
 fn news() -> Vec<News> {
     let of = |version: &str, new, lines: &[&str]| News { version: version.into(), date: "24.12.2026".into(), lines: lines.iter().map(|l| format!("• {l}")).collect(), new };
     let long = "The Settlers III and IV: you can set how much of a good shall lie in stock, on the page of the goods in stock or in the window of the workshop; workshops pause while there is enough.";
+    // (the one that comes next brings more than any page has room for)
+    let coming = [
+        "The Settlers II: ships carry more goods.",
+        "The Settlers IV: carriers go round the land of others again.",
+        "The land glides as one piece: houses, trees and settlers no longer tremble while the view moves slowly, behind the menu and in a match. This is the same on every computer, however fast it is, and with every picture there is.",
+        long,
+        "The Settlers IV: a second click on a group shows where it is.",
+        "Random maps: a mountain in the middle with gold and one pass up for each player.",
+        "Widelands: a ship grows with each good that is brought to it.",
+        "The Settlers III: at the start your settlers stand close together as in the original.",
+        "The list of all campaigns shows each one as a painted card with its picture.",
+    ];
+    let coming: Vec<String> = (0..4).flat_map(|n| coming.map(|l| if n == 0 { l.to_string() } else { format!("{l} ({n})") })).collect();
+    let coming: Vec<&str> = coming.iter().map(|l| &**l).collect();
     let mut all = vec![
+        of("0.3.1", false, &coming),
         of("0.3.0", true, &["One menu for all games.", "Campaigns of all games next to each other."]),
         of("0.2.41", true, &[long, "Matches with many players begin sooner.", long, "The attack window says how many are near.", "The Settlers IV: the rings of a fisher go on over water.", long]),
     ];
@@ -444,7 +466,10 @@ fn lookup() -> Lookup {
         game: "s4".into(),
         open: "Sawmill".into(),
         seen: SEEN.iter().map(|(name, note)| Sight { name: (*name).into(), note: (*note).into(), pictured: true }).collect(),
+        pointed: false,
         house: None,
+        own_goal: true,
+        map: "The quiet valley".into(),
         goal: vec![("The quiet valley".into(), "Drive the northern settlers out of the valley.\nYour own people must not starve on the way.".into())],
         rules: vec![("carriers".into(), 1), ("settlers".into(), 8000)],
         numbers: vec![(numbers, changes)],
@@ -453,7 +478,6 @@ fn lookup() -> Lookup {
             text: "So many blows a soldier takes.".into(),
             lines: vec![("Swordsman, level 1".into(), "13 blows".into()), ("Bowman, level 1".into(), "17 arrows".into())],
         }],
-        log: (0..30).map(|n| (Some(40 + n * 95), format!("Message {}: the enemy attacks a tower. Hurry up.", n + 1))).collect(),
         manual: true,
     }
 }
@@ -641,7 +665,7 @@ fn sources(here: bool) -> Vec<Source> {
     let (pictures, maps, campaigns) = (Group::Pictures, Group::Maps, Group::Campaigns);
     let mut all = vec![
         Source { built_in: true, page: None, steps: Vec::new(), licence: Some("GPL-3.0".into()), ..source("drawings", pictures, &TAGS, "Our own drawings", "Trees, houses and people drawn for this program, for whatever a game has no picture of.") },
-        source("fine", pictures, &["s4"], "Fine graphics", "Buildings, settlers and trees of The Settlers IV, drawn twice as fine."),
+        Source { browser: Some(2_159_913_124), ..source("fine", pictures, &["s4"], "Fine graphics", "Buildings, settlers and trees of The Settlers IV, drawn twice as fine.") },
         Source { here: some(vec![part("winter", "Winter", pictures, "s3", 0, 41 << 20)]), ..source("winter", pictures, &["s3"], "Winter", "Snow on the land and the roofs of The Settlers III.") },
         source("ground", pictures, &["s2"], "Rusty ground", "Another ground for The Settlers II, brown as in autumn."),
         Source {
@@ -874,7 +898,7 @@ pub fn full() -> World {
             outgoing: vec![("req-2".into(), "Hanna".into())],
             since: [("Gustav".into(), "December 2026".into())].into(),
             friend_code: Some("WOLF-7731".into()),
-            account: Some(Account { names: vec!["Anna".into()], at: 0, sync: true }),
+            account: Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: false }) }),
             ladders: vec![
                 Ladder { game: GameId::S4, own: Some((12, 1744)), rows: (0..100).map(rung).collect() },
                 Ladder { game: GameId::S2, own: None, rows: (0..3).map(rung).collect() },
@@ -955,10 +979,17 @@ pub fn full() -> World {
     }
 }
 
+/// The lessons of a game, in no order.
+fn lessons(game: GameId) -> Campaign {
+    let mut c = Campaign { kind: Kind::Tutorial, ..campaign(&format!("{}:tutorial", tag(game)), game, "Tutorial", None, 6, false) };
+    c.missions.iter_mut().for_each(|m| m.after.clear());
+    c
+}
+
 /// Three games that have lessons, in the menu for all games.
 pub fn learning() -> World {
     let mut w = full();
-    let lessons = |g: GameId| Campaign { kind: Kind::Tutorial, installed: true, ..campaign(&format!("{}:tutorial", tag(g)), g, "Tutorial", None, 6, false) };
+    let lessons = |g: GameId| Campaign { installed: true, ..lessons(g) };
     // (not in the order in which they are shown)
     w.campaigns.splice(0..0, [GameId::S1, GameId::S3, GameId::S4].map(lessons));
     w
@@ -987,8 +1018,7 @@ pub fn original(game: GameId) -> World {
     let tag = tag(game);
     w.games.iter_mut().filter(|g| g.tag == tag && g.folder.is_none()).for_each(|g| g.folder = Some("/games/settlers".into()));
     w.games.iter_mut().filter(|g| g.tag == tag).for_each(|g| (g.intro, g.manual) = (true, true));
-    let lessons = Campaign { kind: Kind::Tutorial, ..campaign(&format!("{tag}:tutorial"), game, "Tutorial", None, 6, false) };
-    w.campaigns.insert(0, lessons);
+    w.campaigns.insert(0, lessons(game));
     // (there are random maps for all of them but Widelands)
     if game != GameId::Wl && !w.generator.games.contains(&game) {
         w.generator.games.push(game);
@@ -1177,7 +1207,8 @@ pub fn saving() -> Saving {
 /// not work, and with games that are here.
 pub const FIRST: [&str; 8] = ["phone", "allowed", "desk", "typing", "broken", "loading", "failed", "found"];
 
-/// One of [`FIRST`].
+/// One of [`FIRST`], or how many games there are: `one`, `free` (only Widelands), `both` (one and
+/// Widelands), `half` (one, and another one that lacks something).
 pub fn first(name: &str) -> World {
     let hands = !["desk", "typing", "failed"].contains(&name);
     let can = Can { phone: hands, folders: name != "typing", people: if hands { 1 } else { 4 }, ..Can::default() };
@@ -1203,6 +1234,10 @@ pub fn first(name: &str) -> World {
         games: match name {
             "broken" => vec![game("s4", "Settlers 4", Some(why))],
             "found" => vec![game("s3", "S3", None), game("s4", "S4", None)],
+            "one" => vec![game("s4", "S4", None)],
+            "free" => vec![game("wl", "Widelands", None)],
+            "both" => vec![game("s4", "S4", None), game("wl", "Widelands", None)],
+            "half" => vec![game("s3", "S3", None), game("s4", "S4", Some(why))],
             _ => Vec::new(),
         },
         originals: GameId::ALL.to_vec(),
@@ -1244,7 +1279,7 @@ pub fn room_world() -> World {
     w.options.extend(rules_of_matches());
     let entry = w.maps.iter().find(|m| m.players == 6 && m.game == GameId::S4).cloned();
     let mut s = entry.map_or_else(Setup::default, |m| setup(&m));
-    s.machines[0].games = w.have();
+    s.machines[0].games = w.can_play();
     s.apply(0, Wish::Join { local: 0, name: "Anna".into(), device: Device::Controller });
     for (n, name, games) in [(1, "Bruno", vec![GameId::S4]), (2, "Clara with a rather long name", vec![GameId::S2])] {
         s.machines.push(wusel_match::setup::Machine { number: n, name: name.into(), games, memory: 0, ..Default::default() });
@@ -1426,7 +1461,7 @@ impl Client {
             Out::OpenGenerated(r) => {
                 let number = |id: &str, usual| if let Some(Setting::Number(n)) = r.values.get(id) { *n as u8 } else { usual };
                 let (players, teams) = (number("players", 4), number("teams", 0));
-                let mut s = setup(&MapEntry { players, ..map(0) });
+                let mut s = setup(&MapEntry { players, coop: false, ..map(0) });
                 if teams > 1 {
                     let team = |i: usize| (i * usize::from(teams) / usize::from(players)) as u8 + 1;
                     s.places.iter_mut().enumerate().for_each(|(i, p)| p.team = team(i));

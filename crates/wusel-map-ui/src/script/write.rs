@@ -13,6 +13,7 @@ use wusel_input::key::{Key, Mods};
 use wusel_match::script::{
     Paint,
     hints::{self, About, Hints, Map},
+    mistakes::said,
     paints, reference, words,
 };
 use wusel_ui::{
@@ -140,7 +141,8 @@ impl Desk {
             });
             lines.popup = Some(popup(all.collect(), Some(w.chosen - w.first), (caret.0, at), room));
         }
-        let mistakes: Vec<(u32, String, bool)> = w.mistakes().iter().map(|f| (f.line, f.text.replace('`', ""), f.is_error)).collect();
+        let language = self.words.language();
+        let mistakes: Vec<(u32, String, bool)> = w.mistakes().iter().map(|f| (f.line, said(&f.text, language).replace('`', ""), f.is_error)).collect();
         let is_checked = w.checked == Some(w.text.turn());
         let (search, line) = (w.search.clone(), w.text.spot(w.text.caret()).0 as u32 + 1);
         let (can_undo, can_redo) = w.text.steps();

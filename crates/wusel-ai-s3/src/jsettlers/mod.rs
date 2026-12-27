@@ -75,7 +75,7 @@ use wusel_match::{GameId, Match, Order};
 use wusel_s3::arena::BuildingId;
 use wusel_s3::building::mine;
 use wusel_s3::command::Command;
-use wusel_s3::kinds::BuildingKind::{Farm, Fisher};
+use wusel_s3::kinds::BuildingKind::Fisher;
 use wusel_s3::state::State;
 use world::World;
 

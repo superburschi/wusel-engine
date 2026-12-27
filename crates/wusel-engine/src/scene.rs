@@ -9,6 +9,7 @@ use crate::landscape::{self, LandscapeMesh, LandscapePipeline};
 use crate::objects::{self, Sets, SpriteCache};
 use crate::session::Session;
 use wusel_gpu::Other as _;
+use wusel_gpu::stays::Stays;
 use crate::sprite::{Batch, SpritePipeline, SpriteRef};
 use anyhow::{Context, Result};
 use wusel_formats::install;
@@ -37,6 +38,7 @@ mod near_work;
 mod preview;
 pub mod ring;
 mod signals;
+mod strongest;
 mod ways;
 pub(crate) mod stuck;
 pub mod window;
@@ -106,11 +108,15 @@ fn planted(w: &World, whose: &Whose, i: usize) -> Option<wusel_looks::s3_for_s4:
     wusel_looks::s3_for_s4::plant(object, w.deco_stage[i], whose.get(w.owner[i])?)
 }
 
-/// The same for what grows and lies on a field. With the option `stones_in_fog` a stone that can be
+/// The fog over what grows and lies on a field. With the option `stones_in_fog` a stone that can be
 /// quarried is never darker than at the third step, wherever somebody has been.
-fn object_tint(v: u8, object: u16, stones: bool) -> Option<[u8; 4]> {
+pub(crate) fn fog_over(v: u8, object: u16, stones: bool) -> u8 {
     let stone = stones && v < 7 && wusel_game::nature::stone_size(object).is_some();
-    fog_tint(if stone { v.min(3) } else { v })
+    if stone { v.min(3) } else { v }
+}
+
+fn object_tint(v: u8, object: u16, stones: bool) -> Option<[u8; 4]> {
+    fog_tint(fog_over(v, object, stones))
 }
 
 /// The landscape to draw; the fog value goes into gfx bits 3–5 of each
@@ -181,6 +187,13 @@ fn vehicle_at(g: &Game, pos: Pos, v: &wusel_game::vehicle::Vehicle, tick_f: f32)
 /// sweep, in the sweep order of the cell where it was queued.
 fn deferred(p: Pos) -> (u32, u32) {
     (u32::MAX, p.y as u32 * 65536 + p.x as u32)
+}
+
+/// Butterflies, birds and seagulls are above everything on the land, the ships as well: only that
+/// makes them look as if they flew high. `p`: where they come from.
+fn above_all(p: Pos) -> (u32, u32) {
+    let (row, x) = deferred(p);
+    (row, 1 << 31 | x)
 }
 
 /// Land vehicles are sorted at their centre cell (the one holding their id),
@@ -383,7 +396,14 @@ fn building_overlays(
                 }
             }
         } else {
-            for p in moving.parts(e, b, &info, set, g.tick, &mut |job| layer(job).map_or(1, |l| l.1)) {
+            let mut frames = |job: i32| layer(job).map_or(1, |l| l.1);
+            let evenly = b.btype == wusel_game::ids::building::MILL && crate::options::on("even_sails");
+            let parts = if evenly {
+                moving.evenly(e, b, &info, set, g.tick, &mut frames)
+            } else {
+                moving.parts(e, b, &info, set, g.tick, &mut frames)
+            };
+            for p in parts {
                 if let Some((first, _)) = layer(p.job) {
                     show(p.slot, first + p.frame);
                 }
@@ -500,20 +520,8 @@ fn building_overlays(
             push(sp, off);
         }
     }
-    // selection marker (accessory 28) last in the composite
     if selected {
-        if let Some(sp) = sets
-            .get(7)
-            .and_then(|gfx| sprites.get(&gpu.device, &gpu.queue, gfx, 28, 0))
-        {
-            out.push(Draw {
-                sprite: sp,
-                at,
-                order,
-                fraction: 1.0,
-                tint,
-            });
-        }
+        out.extend(frame_round(sprites, sets, gpu, at, order, tint));
     }
     for sp in later {
         out.push(Draw {
@@ -527,6 +535,31 @@ fn building_overlays(
     if on_pier {
         worker_slots.push(WorkerSlot { building: e.id, index: out.len(), order: deferred(e.pos) });
     }
+}
+
+/// The frame round the chosen house (picture 28 of the signs): the last of its pictures.
+fn frame_round(sprites: &mut SpriteCache, sets: &mut Sets, gpu: &Gpu, at: [f32; 2], order: (u32, u32), tint: [u8; 4]) -> Option<Draw> {
+    let sprite = sprites.get(&gpu.device, &gpu.queue, sets.get(7)?, 28, 0)?;
+    Some(Draw { sprite, at, order, fraction: 1.0, tint })
+}
+
+/// What there is to see of a building site, and how much of it, from below.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SitePart {
+    Scaffold(f32),
+    House(f32),
+    /// Round the chosen one.
+    Frame,
+}
+
+/// The parts of a site, those behind first. The first half of the work raises the scaffold, the
+/// second half the finished building over it: nothing stands before the builders worked. The frame
+/// is there from the beginning (as in the original): so one sees which one is chosen.
+fn site_parts(site: &wusel_game::entity::Site, chosen: bool) -> Vec<SitePart> {
+    let done = if site.stage >= 5 { site.work_done as f32 / site.work_total.max(1) as f32 } else { 0.0 };
+    let scaffold = (done > 0.0).then_some(SitePart::Scaffold((2.0 * done).min(1.0)));
+    let house = (done > 0.5).then_some(SitePart::House(2.0 * done - 1.0));
+    [scaffold, house, chosen.then_some(SitePart::Frame)].into_iter().flatten().collect()
 }
 
 /// Mini flag or standard + emblem of an inhabited building.
@@ -825,15 +858,30 @@ pub struct Scene {
     pub land_pipe: LandscapePipeline,
     pub camera: Camera,
     pub session: Session,
-    sprites: SpriteCache,
+    pub(crate) sprites: SpriteCache,
     sharpen: wusel_gpu::sharpen::Sharpen,
+    /// The ground of the last picture, where drawing is simple.
+    stays: Option<Stays>,
     sets: Sets,
     tree_falls: objects::TreeFalls,
+    /// The colours in which the player sees everybody, and what they were found for: what they are to
+    /// say, whose eyes, and when (friends become enemies).
+    seen: crate::worn::Worn,
+    seen_for: Option<(wusel_players::color::By, Option<u8>, u32)>,
     sprite_pipe: SpritePipeline,
     pub(crate) world_version: u64,
     batch: Batch,
     /// The row of cells that each of its sprites belongs to, `u32::MAX`: above everything.
     rows: Vec<u32>,
+    /// What stays where it is, as it is drawn from far away; the last picture was one of those.
+    far: Option<Box<crate::far::Far>>,
+    from_afar: bool,
+    /// The ground of the view as well ([`crate::far_ground`]).
+    ground_from_afar: bool,
+    /// What is drawn now is the window's view.
+    in_window: bool,
+    /// Every picture is put together as near (`WUSEL_NO_FAR`, to compare the two).
+    pub never_far: bool,
     /// The other games in a match with them.
     guests: Option<crate::among::Guests>,
     /// The replay shows what a player of one of them sees.
@@ -968,6 +1016,10 @@ impl World4<'_> {
     /// The own things in front of a row of cells, up to another one.
     fn cells(&self, pass: &mut wgpu::RenderPass, after: Option<i32>, upto: Option<i32>) {
         let s = self.scene;
+        if let Some(far) = s.far.as_ref().filter(|_| s.from_afar) {
+            let others = |pass: &mut wgpu::RenderPass, which| s.sprite_pipe.draw_some(pass, self.atlas, &s.batch, which);
+            return far.draw(pass, after, upto, &s.rows, others);
+        }
         let end = |row: i32| s.rows.partition_point(|&r| r <= row.max(0) as u32);
         let which = after.map_or(0, end)..upto.map_or(s.batch.len(), end);
         s.sprite_pipe.draw_some(pass, self.atlas, &s.batch, which);
@@ -978,7 +1030,15 @@ impl wusel_gpu::Other for World4<'_> {
     fn land(&self, pass: &mut wgpu::RenderPass) {
         let s = self.scene;
         let (w, h) = s.view;
-        s.land_pipe.draw(&self.gpu.queue, pass, &s.land, s.on_screen(w, h).0.matrix(w, h), s.land_rect(w, h));
+        // (the view is in pixels of the interface, the land is drawn in those of the screen: they
+        // differ as soon as the panel is not at its usual size)
+        let (camera, screen) = s.on_screen(w, h);
+        let (view, part) = (camera.matrix(screen.0, screen.1), s.land_rect(w, h));
+        if s.ground_from_afar && !s.in_window {
+            s.land_pipe.draw_painted(&self.gpu.queue, pass, &s.land, view, part);
+        } else {
+            s.land_pipe.draw(&self.gpu.queue, pass, &s.land, view, part);
+        }
         if let Some(guests) = &s.guests {
             guests.flat(pass);
         }
@@ -1029,7 +1089,7 @@ impl Parts {
             None => SpriteCache::with_hd(gpu, &gfx_dir),
         };
         let atlas = &shared.map_or(&sprites, |s| &s.sprites).atlas;
-        let sprite_pipe = SpritePipeline::new(&gpu.device, format, atlas);
+        let sprite_pipe = SpritePipeline::with(&gpu.device, format, atlas, crate::options::pixels());
         let ui_pipe = SpritePipeline::new(&gpu.device, format, atlas);
         let ui = crate::ui::Ui::new(&data, game.tribe_of(player), game.rules().names())?;
         let mil = crate::mil_view::MilView::new(game, player);
@@ -1168,11 +1228,19 @@ impl Scene {
             session,
             sprites,
             sharpen: Default::default(),
+            stays: None,
             sets,
             tree_falls: Default::default(),
+            seen: Default::default(),
+            seen_for: None,
             sprite_pipe,
             batch: Batch::default(),
             rows: Vec::new(),
+            far: None,
+            from_afar: false,
+            ground_from_afar: false,
+            in_window: false,
+            never_far: std::env::var_os("WUSEL_NO_FAR").is_some(),
             guests,
             sight: None,
             acc_ms: 0.0,
@@ -1437,6 +1505,7 @@ impl Scene {
             true => crate::home::saving::question(&self.session, self.saved()),
             false => Default::default(),
         };
+        self.ui.ways = crate::home::saving::ways(&self.session);
         self.mil.critters.center = self.ui.view_center;
         let m = self.session.running();
         if m.race().is_some() || m.scripts().is_some() {
@@ -1447,6 +1516,7 @@ impl Scene {
         }
         self.ui
             .update(self.session.game(), player, &self.audio.settings);
+        self.turn_window();
         self.follow_large_map();
         if let Some(zoom) = self.ui.share_zoom(self.zoom()) {
             self.look_from(zoom);
@@ -1460,6 +1530,7 @@ impl Scene {
         }
         self.follow_houses();
         self.follow_orders();
+        self.fill_towers();
         if let Some(s) = self.ui.take_audio() {
             self.audio.set_settings(s);
             // remembered for the next start (settings.cfg)
@@ -1538,6 +1609,11 @@ impl Scene {
         if self.looked.is_none() {
             self.note_order(&c);
         }
+        if let Command::TowerCommand { id, op: wusel_game::military::TowerOp::Fill } = c
+            && self.fetch_strongest(id)
+        {
+            return;
+        }
         self.send_order(c);
     }
 
@@ -1545,6 +1621,7 @@ impl Scene {
     pub(super) fn send_order(&mut self, c: Command) {
         // (whoever looks at another player plays for nobody)
         if self.looked.is_none() {
+            self.end_filling(&c);
             self.session.command(self.player, c);
         }
     }
@@ -1560,7 +1637,7 @@ impl Scene {
         let known = || self.session.player_names().remove(&player);
         let name = self.name.clone().or_else(known).unwrap_or_else(|| crate::platform::own_name());
         let name = self.session.running().known_as(player, &name);
-        crate::savegame::Desk { map: self.flow.info.title.clone(), people: vec![(player, name)], again: self.session.is_again(), curves: self.ui.kept_history(), ..Default::default() }
+        crate::savegame::Desk { map: self.flow.info.title.clone(), words: crate::map_words::kept(self.map_words()), people: vec![(player, name)], again: self.session.is_again(), curves: self.ui.kept_history(), ..Default::default() }
     }
 
     /// Write a savegame of a match that is played alone.
@@ -1664,6 +1741,9 @@ impl Scene {
     pub(crate) fn forget(&mut self) {
         self.world_version = u64::MAX;
         self.tree_falls = Default::default();
+        if let Some(far) = &mut self.far {
+            far.forget();
+        }
         self.marker_scan = MarkerScan::default();
     }
 
@@ -1749,14 +1829,15 @@ impl Scene {
         }
     }
 
-    /// One minute of the match passes as fast as it can, or until somebody pauses it.
+    /// One minute of the match passes as fast as it can, or until somebody pauses it. (In a
+    /// recording a real one: its bar counts seconds.)
     pub fn skip_minute(&mut self) -> bool {
         if !self.may_skip() {
             return false;
         }
         match &mut self.session {
             Session::Replay(v) => v.jump(60),
-            _ => self.skip_ahead(60_000),
+            _ => self.skip_ahead(crate::ahead::MINUTE_S4),
         }
         true
     }
@@ -1999,8 +2080,19 @@ impl Scene {
         let key = world.ground_version.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ fog_version;
         let due = forced || self.land_refreshed.elapsed() > std::time::Duration::from_millis(100);
         let fog = self.mil.fog.as_ref();
-        if self.land.update(&gpu.device, parts, key, due, |i| tile_of(world, fog, i)) {
+        // (whoever comes from far away sees the land as from there until its triangles are ready)
+        let far = self.camera.zoom * self.enlarged < crate::far_ground::BELOW && !self.never_far && self.land_pipe.can_paint(&gpu.device, &self.land);
+        let needs = match (far, self.ground_from_afar) {
+            (true, _) => landscape::Needs::Nothing,
+            (_, true) => landscape::Needs::Soon,
+            _ => landscape::Needs::All,
+        };
+        if self.land.update(&gpu.device, parts, needs, key, due, |i| tile_of(world, fog, i)) {
             self.land_refreshed = std::time::Instant::now();
+        }
+        self.ground_from_afar = far || needs == landscape::Needs::Soon && !self.land.is_whole();
+        if self.ground_from_afar && let Some(view) = parts.first() {
+            self.land_pipe.paint(gpu, &mut self.land, *view);
         }
     }
 
@@ -2110,14 +2202,18 @@ impl Scene {
                         let own = g.rules().frames(e.tribe, i32::from(s.anim), i32::from(s.dir)).max(1) as usize;
                         disguise::in_the_middle(age % own, own, frames)
                     } else if anim_job {
-                        step.map_or(age % frames, |step| step.picture(age, frames))
+                        // (a sign for the strike is raised once, and stays up)
+                        let own = if s.strike { age.min(frames - 1) } else { age % frames };
+                        step.map_or(own, |step| step.picture(age, frames))
                     } else {
                         0
                     };
                     let at = work::place(g, e, s, tick_f);
                     let order = (e.pos.y as u32 * 4 + 1, e.pos.x as u32);
                     if let Some(people) = whose.get(colour) {
-                        let m = guise::moment(tick_f, anim_start, frames, moving, anim_job, step.is_some_and(work::Step::puts_down));
+                        // (Settlers III has a movement for those without a bed)
+                        let works = anim_job || s.strike;
+                        let m = guise::moment(tick_f, anim_start, frames, moving, works, step.is_some_and(work::Step::puts_down));
                         let pose = wusel_looks::s3_for_s4::pose(stype, anim, carrying, people, m);
                         let spot = Spot { at, order, tint, color: colour.saturating_sub(1) };
                         let mut draws = Vec::new();
@@ -2212,13 +2308,13 @@ impl Scene {
                     let tint = [part(0), part(1), part(2), own_tint[3]];
                     let at = hpos(e.pos);
                     let order = (e.pos.y as u32 * 4 + 2, e.pos.x as u32);
-                    if let Some(people) = whose.get(e.owner) {
+                    let chosen = selected_building == Some(e.id);
+                    if let Some(people) = whose.of_house(e.owner, e.tribe) {
                         let spot = Spot { at, order, tint, color: e.owner.saturating_sub(1) };
                         let first = out.len();
                         let brush = Brush::new(&mut self.sprites, gpu, &mut out);
                         if brush.is_some_and(|mut brush| guise::building(&mut brush, g, e, b, people, spot, gfx, tick_f)) {
                             if b.site.is_none() {
-                                let selected = selected_building == Some(e.id);
                                 building_overlays(
                                     &mut self.sprites,
                                     &mut self.sets,
@@ -2229,7 +2325,7 @@ impl Scene {
                                     at,
                                     order,
                                     tint,
-                                    selected,
+                                    chosen,
                                     Some(people),
                                     &self.mil.moving,
                                     &mut out,
@@ -2238,6 +2334,8 @@ impl Scene {
                                 if fv < 3 {
                                     self.damage.draw((&mut self.sprites, &mut self.sets, gpu), g, e, at, order, false, first, &mut out);
                                 }
+                            } else if chosen {
+                                out.extend(frame_round(&mut self.sprites, &mut self.sets, gpu, at, order, own_tint));
                             }
                             continue;
                         }
@@ -2267,7 +2365,7 @@ impl Scene {
                                 at,
                                 order,
                                 own_tint,
-                                selected_building == Some(e.id),
+                                chosen,
                                 None,
                                 &self.mil.moving,
                                 &mut out,
@@ -2278,38 +2376,20 @@ impl Scene {
                             }
                         }
                         Some(site) => {
-                            if site.stage >= 5 {
-                                // the first half of the work raises the
-                                // scaffold, the second half the finished
-                                // building over it: nothing stands before
-                                // the builders worked
-                                let f = site.work_done as f32 / site.work_total.max(1) as f32;
-                                let scaffold = (2.0 * f).min(1.0);
-                                if scaffold > 0.0
-                                    && let Some(sprite) =
-                                        gfx.layer_frames(layers.start).and_then(|(i, _)| {
-                                            self.sprites.get(&gpu.device, &gpu.queue, gfx, i, 0)
-                                        })
-                                {
-                                    out.push(Draw {
-                                        sprite,
-                                        at,
-                                        order,
-                                        fraction: scaffold,
-                                        tint,
-                                    });
-                                }
-                                if f > 0.5
-                                    && let Some(sprite) = finished
-                                {
-                                    out.push(Draw {
-                                        sprite,
-                                        at,
-                                        order,
-                                        fraction: 2.0 * f - 1.0,
-                                        tint,
-                                    });
-                                }
+                            for part in site_parts(site, chosen) {
+                                let (sprite, fraction) = match part {
+                                    SitePart::Scaffold(f) => {
+                                        let first = gfx.layer_frames(layers.start).map(|l| l.0);
+                                        (first.and_then(|i| self.sprites.get(&gpu.device, &gpu.queue, gfx, i, 0)), f)
+                                    }
+                                    SitePart::House(f) => (finished, f),
+                                    SitePart::Frame => {
+                                        out.extend(frame_round(&mut self.sprites, &mut self.sets, gpu, at, order, own_tint));
+                                        // (nothing comes after it)
+                                        break;
+                                    }
+                                };
+                                out.extend(sprite.map(|sprite| Draw { sprite, at, order, fraction, tint }));
                             }
                         }
                     }
@@ -2635,7 +2715,7 @@ impl Scene {
                 continue;
             };
             for ef in &self.mil.effects {
-                if !w.inside(ef.at) || self.mil.fog_at(ef.at) >= 3 || (ef.effect >= 100) != addon {
+                if tick_f < ef.start as f32 || !w.inside(ef.at) || self.mil.fog_at(ef.at) >= 3 || (ef.effect >= 100) != addon {
                     continue;
                 }
                 let job = if addon {
@@ -2645,7 +2725,7 @@ impl Scene {
                 };
                 let dir = (0..16).find(|&d| gfx.first_frame(job, d).is_some());
                 let Some(dir) = dir else { continue };
-                let age = (tick_f - ef.start as f32).max(0.0) as usize;
+                let age = (tick_f - ef.start as f32) as usize;
                 if age >= gfx.frame_count(job, dir).max(1) {
                     continue;
                 }
@@ -2667,9 +2747,7 @@ impl Scene {
         // butterflies, birds, seagulls (effects, too); fish, dolphins, sharks (animals)
         if let Some(gfx) = self.sets.effects(false) {
             for f in &self.mil.critters.flyers {
-                if self.mil.fog_at(f.from) >= 3 && self.mil.fog_at(f.to) >= 3 {
-                    continue;
-                }
+                let Some(tint) = fog_tint_at(self.mil.fog_at(f.from), false) else { continue };
                 let age = (tick_f - f.start as f32).max(0.0);
                 let job = f.job as usize;
                 let frame = (age as usize + f.frame as usize) % gfx.frame_count(job, f.dir).max(1);
@@ -2682,9 +2760,9 @@ impl Scene {
                 out.push(Draw {
                     sprite,
                     at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-                    order: (f.from.y.max(f.to.y) as u32 * 4 + 3, f.to.x as u32),
+                    order: above_all(f.from),
                     fraction: 1.0,
-                    tint: [255; 4],
+                    tint,
                 });
             }
         }
@@ -3088,13 +3166,31 @@ impl Scene {
         self.screen = crate::upscale::game_size(part, crate::upscale::factor(part.1).min(1.0));
         self.enlarge(if self.bare { 1.0 } else { crate::panel_size::times(self.screen) });
         let (gw, gh) = crate::upscale::game_size(self.screen, self.enlarged);
-        if self.ui_pipe.is_even() != (self.enlarged != 1.0) {
+        let simple = crate::simple::on();
+        // (twice as large is even by itself)
+        if self.ui_pipe.is_even() != (self.enlarged != 1.0 && !(simple && self.enlarged.fract() == 0.0)) {
             let make = if self.ui_pipe.is_even() { SpritePipeline::new } else { SpritePipeline::even };
             self.ui_pipe = make(&gpu.device, target.texture().format(), &self.sprites.atlas);
+        }
+        let pixels = crate::options::pixels();
+        if self.sprite_pipe.pixels() != pixels {
+            self.sprite_pipe = SpritePipeline::with(&gpu.device, target.texture().format(), &self.sprites.atlas, pixels);
+        }
+        self.sprite_pipe.seen_at(self.zoom() * part.0 as f32 / self.screen.0 as f32);
+        // (simple: whole pixels, and a ground that stays)
+        let stays = simple && self.screen == part && !self.blind;
+        let (exact, whole) = (self.camera, wusel_gpu::stays::whole(self.camera, self.zoom()));
+        if stays {
+            self.camera = whole;
         }
         self.prepare_in(gpu, [0, 0, gw, gh]);
         let windowed = !self.only_land && self.ui.window_rect().is_some();
         let mut enc = gpu.device.create_command_encoder(&Default::default());
+        let changed = self.land.take_changed();
+        match stays && self.guests.is_none() && !self.blind {
+            true => self.keep_ground(gpu, &mut enc, target.texture().format(), part, &changed),
+            false => self.stays = None,
+        }
         let load = if clear { wgpu::LoadOp::Clear(wgpu::Color::BLACK) } else { wgpu::LoadOp::Load };
         let land = self.sharpen.land(gpu, target, crate::options::sharpen(crate::hd::on()));
         let into_part = |pass: &mut wgpu::RenderPass| {
@@ -3128,7 +3224,22 @@ impl Scene {
         if windowed {
             self.paint_window(gpu, target, [rect[0], rect[1], part.0, part.1]);
         }
+        if stays && self.camera.center == whole.center {
+            // (slow movements add up)
+            self.camera.center = exact.center;
+        }
         crate::fps::lap(6);
+    }
+
+    /// Draws of the ground what is not there yet from the last picture.
+    fn keep_ground(&mut self, gpu: &Gpu, enc: &mut wgpu::CommandEncoder, format: wgpu::TextureFormat, size: (u32, u32), changed: &[[f32; 4]]) {
+        let mut stays = self.stays.take().unwrap_or_else(|| Stays::new(&gpu.device, format));
+        let mut parts = stays.go((&gpu.device, &gpu.queue), size, &self.camera, self.zoom(), self.land_pipe.version() << 1 | u64::from(self.ground_from_afar));
+        // (beyond the map there is nothing)
+        parts.extend(changed.iter().filter_map(|c| stays.part_of(*c)));
+        let world = self.world(gpu, &self.sprites.atlas, GameId::S4);
+        stays.draw(enc, &parts, |pass| world.land(pass));
+        self.stays = Some(stays);
     }
 
     /// The world as it has been prepared last.
@@ -3137,7 +3248,10 @@ impl Scene {
             return;
         }
         let world = self.world(gpu, &self.sprites.atlas, GameId::S4);
-        world.land(pass);
+        match &self.stays {
+            Some(ground) => ground.put(pass),
+            None => world.land(pass),
+        }
         world.things(pass, None, None);
         if let Some(guests) = &self.guests {
             guests.top(pass);
@@ -3170,6 +3284,7 @@ impl Scene {
             sight.look(&mut self.mil.fog, mixed, self.player - 1);
         }
         self.view = (w, h);
+        self.wear();
         let mut parts = vec![self.land_rect(w, h)];
         if !self.bare {
             self.ui.screen = (w, h);
@@ -3214,6 +3329,10 @@ impl Scene {
             }
         }
         self.tell_stuck_sites();
+        let now = self.session.game().tick;
+        for (sound, at) in self.mil.scripts.due(now) {
+            self.audio.play_at_cell(self.session.game(), &audio_view, sound, at);
+        }
         // sounds of vehicle / Dark Tribe events
         for (id, p) in std::mem::take(&mut self.mil.sounds) {
             let g = self.session.game();
@@ -3235,6 +3354,100 @@ impl Scene {
         crate::fps::lap(5);
     }
 
+    /// From far away the trees and all else that stays where it is come from the card
+    /// ([`crate::far`]); returns whether they do.
+    fn far_away(&mut self, gpu: &Gpu, whose: &Whose, rows: (i32, i32), view: [[f32; 4]; 4]) -> bool {
+        // (the fields and border posts of who looks like a people of Settlers III are not among them)
+        let zoom = self.zoom();
+        if zoom >= crate::far::BELOW || self.never_far || !whose.nobody() {
+            return false;
+        }
+        let far = self.far.get_or_insert_with(|| Box::new(crate::far::Far::new(&gpu.device, self.land_pipe.format)));
+        let g = self.session.game();
+        let there = far.follow(gpu, g, self.mil.fog.as_ref(), &self.spots, &self.sprites.worn, &mut self.sets, &mut self.tree_falls, rows, zoom, fog_tint_at);
+        if there {
+            far.prepare(gpu, view, zoom, g.tick);
+        }
+        there
+    }
+
+    /// Trees, stones, plants and waves of the visible area (animated).
+    fn standing(&mut self, gpu: &Gpu, whose: &Whose, rows: (i32, i32), xmin: &impl Fn(i32) -> i32, cols: i32, draws: &mut Vec<Draw>) {
+        // map objects of the visible area (animated)
+        let world = &self.session.game().world;
+        let tick = self.session.game().tick;
+        // water waves: per cell before the deco object
+        let mut waves = Vec::new();
+        let mil = &self.mil;
+        {
+            objects::wave_sprites(
+                &gpu.device,
+                &gpu.queue,
+                &mut self.sprites,
+                &mut self.sets,
+                world,
+                &self.spots.waves,
+                rows,
+                xmin,
+                cols,
+                tick,
+                |x, y| mil.fog_at(Pos::new(x, y)),
+                &mut waves,
+            );
+        }
+        draws.extend(waves.into_iter().filter_map(|(p, fog)| {
+            Some(Draw {
+                sprite: p.sprite,
+                at: p.at,
+                order: p.order,
+                fraction: 1.0,
+                tint: fog_tint(fog)?,
+            })
+        }));
+        let mut objs = Vec::new();
+        let stones = crate::options::on("stones_in_fog");
+        let tint_at = |p: Pos, i: usize| object_tint(mil.fog_at(p), world.deco[i], stones);
+        objects::deco_sprites(
+            &gpu.device,
+            &gpu.queue,
+            &mut self.sprites,
+            &mut self.sets,
+            world,
+            &self.spots.objects,
+            rows,
+            xmin,
+            cols,
+            tick,
+            &mut self.tree_falls,
+            |p, i| tint_at(p, i).is_none() || planted(world, whose, i).is_some(),
+            &mut objs,
+        );
+        // the fields of who looks like a people of Settlers III
+        for y in if whose.nobody() { 0..0 } else { rows.0..rows.1 } {
+            for &x in self.spots.objects.row(y, xmin(y), xmin(y) + cols) {
+                let (p, i) = (Pos::new(x, y), (y * world.w + x) as usize);
+                let Some((plant, tint)) = planted(world, whose, i).zip(fog_tint(mil.fog_at(p))) else {
+                    continue;
+                };
+                let at = landscape::point_pos(x as u32, y as u32, world.height[i]);
+                let spot = Spot { at, order: (y as u32 * 4, x as u32), tint, color: 0 };
+                if let Some(mut brush) = Brush::new(&mut self.sprites, gpu, draws) {
+                    brush.plant(spot, plant, guise::there(p, tick as f32));
+                }
+            }
+        }
+        draws.extend(objs.into_iter().filter_map(|p| {
+            let cell = Pos::new(p.order.1 as i32, (p.order.0 / 4) as i32);
+            Some(Draw {
+                sprite: p.sprite,
+                at: p.at,
+                order: p.order,
+                fraction: 1.0,
+                tint: tint_at(cell, world.idx(cell))?,
+            })
+        }));
+    }
+
     /// The land and everything on it, as the camera sees it.
     fn prepare_world(&mut self, gpu: &Gpu, w: u32, h: u32) {
         if self.blind {
@@ -3252,83 +3465,12 @@ impl Scene {
         crate::fps::lap(1);
         let (rows, xmin, cols) = self.visible_cells(w, h);
         self.spots.follow(self.session.game());
-        {
-            // map objects of the visible area (animated)
-            let whose = Whose::of(self.session.running(), &mut self.sprites);
-            let world = &self.session.game().world;
-            let tick = self.session.game().tick;
-            // water waves: per cell before the deco object
-            let mut waves = Vec::new();
-            let mil = &self.mil;
-            {
-                objects::wave_sprites(
-                    &gpu.device,
-                    &gpu.queue,
-                    &mut self.sprites,
-                    &mut self.sets,
-                    world,
-                    &self.spots.waves,
-                    rows,
-                    &xmin,
-                    cols,
-                    tick,
-                    |x, y| mil.fog_at(Pos::new(x, y)),
-                    &mut waves,
-                );
-            }
-            draws.extend(waves.into_iter().filter_map(|(p, fog)| {
-                Some(Draw {
-                    sprite: p.sprite,
-                    at: p.at,
-                    order: p.order,
-                    fraction: 1.0,
-                    tint: fog_tint(fog)?,
-                })
-            }));
-            let mut objs = Vec::new();
-            let stones = crate::options::on("stones_in_fog");
-            let tint_at = |p: Pos, i: usize| object_tint(mil.fog_at(p), world.deco[i], stones);
-            objects::deco_sprites(
-                &gpu.device,
-                &gpu.queue,
-                &mut self.sprites,
-                &mut self.sets,
-                world,
-                &self.spots.objects,
-                rows,
-                &xmin,
-                cols,
-                tick,
-                &mut self.tree_falls,
-                |p, i| tint_at(p, i).is_none() || planted(world, &whose, i).is_some(),
-                &mut objs,
-            );
-            // the fields of who looks like a people of Settlers III
-            for y in if whose.nobody() { 0..0 } else { rows.0..rows.1 } {
-                for &x in self.spots.objects.row(y, xmin(y), xmin(y) + cols) {
-                    let (p, i) = (Pos::new(x, y), (y * world.w + x) as usize);
-                    let Some((plant, tint)) = planted(world, &whose, i).zip(fog_tint(mil.fog_at(p))) else {
-                        continue;
-                    };
-                    let at = landscape::point_pos(x as u32, y as u32, world.height[i]);
-                    let spot = Spot { at, order: (y as u32 * 4, x as u32), tint, color: 0 };
-                    if let Some(mut brush) = Brush::new(&mut self.sprites, gpu, &mut draws) {
-                        brush.plant(spot, plant, guise::there(p, tick as f32));
-                    }
-                }
-            }
-            draws.extend(objs.into_iter().filter_map(|p| {
-                let cell = Pos::new(p.order.1 as i32, (p.order.0 / 4) as i32);
-                Some(Draw {
-                    sprite: p.sprite,
-                    at: p.at,
-                    order: p.order,
-                    fraction: 1.0,
-                    tint: tint_at(cell, world.idx(cell))?,
-                })
-            }));
+        let whose = Whose::of(self.session.running(), &mut self.sprites);
+        self.from_afar = self.far_away(gpu, &whose, rows, view);
+        if !self.from_afar {
+            self.standing(gpu, &whose, rows, &xmin, cols, &mut draws);
+            self.border_stones(gpu, rows, &xmin, cols, &mut draws);
         }
-        self.border_stones(gpu, rows, &xmin, cols, &mut draws);
         self.effects(gpu, &mut draws);
         self.work_area_rings(gpu, &mut draws);
         self.house_rings(gpu, &mut draws);
@@ -3354,6 +3496,7 @@ impl Scene {
         self.rows.resize(self.batch.len(), u32::MAX);
         if let Some(guests) = &mut self.guests {
             guests.listen(self.audio.is_heard().then_some(self.audio.settings));
+            guests.wear(&self.seen.all());
             guests.prepare(gpu, self.session.running(), &camera, screen, self.mil.fog.as_ref(), self.acc_ms);
         }
         self.sprites.finer = false;
@@ -3361,10 +3504,24 @@ impl Scene {
             .prepare(&gpu.device, &gpu.queue, &self.batch, view);
     }
 
-    /// Whether everybody's number is to be seen beside their colour.
+    /// Everybody on the land in the colour that the player wants to see. (The sprites are lent from
+    /// one view of a split screen to the next.)
+    fn wear(&mut self) {
+        let m = self.session.running();
+        let now = (crate::table::colors_by(), self.viewer(), m.tick() / 16);
+        if self.seen_for.replace(now) != Some(now) {
+            self.seen = crate::worn::Worn::seen(m, now.0, now.1);
+        }
+        if self.sprites.worn != self.seen {
+            self.sprites.wear(self.seen.clone());
+        }
+    }
+
+    /// Whether everybody's number is to be seen beside their colour. (Friends are alike because
+    /// somebody wants them to be.)
     fn numbered(&self) -> bool {
         let g = self.session.game();
-        let playing = (0..g.players.len()).map(|p| self.sprites.worn.rgb(p as u8));
+        let playing = (0..g.players.len()).map(|p| self.ui.worn.rgb(p as u8));
         crate::table::numbers().now(playing)
     }
 
@@ -3481,6 +3638,9 @@ impl Scene {
         // (it stands with the other numbers otherwise)
         let elsewhere = self.ui.pulse.speed.is_some() && !self.ui.pulse_hidden;
         self.ui.script.speed = (speed != 1.0 && !elsewhere).then(|| crate::pace::said(speed, self.pace.short()));
+        self.ui.lesson.place = self.place_in_view(w, h);
+        let listens = self.game().script.lesson_listens();
+        self.ui.lesson.listens(listens);
         self.ui.draw(
             &gpu.device,
             &gpu.queue,
@@ -3574,6 +3734,43 @@ impl Scene {
                 h,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::SitePart::*;
+    use wusel_game::entity::Site;
+
+    /// The frame is round the chosen site in every stage: marked out, while it is levelled, with
+    /// its material there, half built. Nothing else shows which one it is.
+    #[test]
+    fn the_chosen_site_has_its_frame() {
+        for stage in 2..=5 {
+            let site = Site { stage, work_total: 100, ..Site::default() };
+            assert_eq!(super::site_parts(&site, true), [Frame], "{stage}");
+            assert_eq!(super::site_parts(&site, false), [], "{stage}");
+        }
+        let site = |work_done| Site { stage: 5, work_total: 100, work_done, ..Site::default() };
+        assert_eq!(super::site_parts(&site(25), true), [Scaffold(0.5), Frame]);
+        assert_eq!(super::site_parts(&site(75), true), [Scaffold(1.0), House(0.5), Frame]);
+        assert_eq!(super::site_parts(&site(75), false), [Scaffold(1.0), House(0.5)]);
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    /// No house, tree or person in front of a bird, and no ship.
+    #[test]
+    fn birds_are_above_everything() {
+        let last = Pos::new(2047, 2047);
+        let bird = place_in_sweep(above_all(Pos::new(0, 0)));
+        for below in [(2047 * 4 + 3, u32::MAX), (2047 * 4 + 1, 2047), PEARLS, deferred(last)] {
+            assert!(place_in_sweep(below) < bird, "{below:?}");
+        }
+        assert!(bird < place_in_sweep(above_all(last)), "among themselves row by row");
     }
 }
 

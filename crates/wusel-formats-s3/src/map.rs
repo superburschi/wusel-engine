@@ -234,6 +234,16 @@ pub struct WinConditions {
     pub produce: Option<Vec<(u8, u16)>>,
 }
 
+impl WinConditions {
+    /// Whether a map wants anything else than to defeat everybody.
+    pub fn asks(&self) -> bool {
+        fn any<T>(list: &Option<Vec<T>>) -> bool {
+            list.as_ref().is_some_and(|l| !l.is_empty())
+        }
+        any(&self.defeat) || any(&self.destroy) || any(&self.conquer) || any(&self.survive) || any(&self.produce)
+    }
+}
+
 /// Rolling XOR cipher; the key is the part's type.
 fn decrypt(data: &[u8], key: u8) -> Vec<u8> {
     let mut key = key;

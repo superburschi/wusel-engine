@@ -126,6 +126,7 @@ pub mod store;
 mod there;
 pub mod unpack;
 pub mod update;
+pub mod waiting;
 pub mod widelands;
 
 pub use entry::{Credits, Entry, Index, Kind, Licence, Permission, Source, Words};

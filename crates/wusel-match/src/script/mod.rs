@@ -24,6 +24,7 @@ pub mod hints;
 mod in_s2;
 mod in_wl;
 pub mod lines;
+pub mod mistakes;
 pub mod names_wl;
 mod objects;
 pub mod reference;

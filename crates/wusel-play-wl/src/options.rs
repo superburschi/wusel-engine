@@ -74,8 +74,9 @@ pub struct Options {
     pub chains: Option<String>,
     /// The same for the page that compares everybody in the match ([`crate::Out::Standing`]).
     pub standing: Option<String>,
-    /// The same for the panel in which somebody tries things ([`crate::Out::TryThings`]).
-    pub try_things: Option<String>,
+    /// The same for the panel in which somebody tries things ([`crate::Out::TryThings`]), and a
+    /// sentence about it.
+    pub try_things: Option<[String; 2]>,
     /// The names of the page with everything one can look up ([`crate::Out::Help`]) and of the
     /// encyclopedia: both hang on the button for help then. `None`: it leads to the encyclopedia.
     pub help: Option<[String; 2]>,

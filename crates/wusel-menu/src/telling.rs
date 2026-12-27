@@ -43,15 +43,65 @@ fn about(line: &str) -> (Option<GameId>, String) {
     }
 }
 
+/// What a line about something put right says, in the languages of the notes: that it is "no longer" so
+/// or right "again". Two pieces: the second comes after the first.
+const PUT_RIGHT: [(&str, &str); 24] = [
+    ("no longer", ""),
+    (" again", ""),
+    ("any more", ""),
+    ("Small fixes", ""),
+    ("nicht mehr", ""),
+    (" wieder ", ""),
+    (" wieder.", ""),
+    ("kein", " mehr"),
+    ("behobene Fehler", ""),
+    ("Fehlerbehebungen", ""),
+    (" ne ", " plus"),
+    (" n'", " plus"),
+    (" n’", " plus"),
+    ("à nouveau", ""),
+    ("de nouveau", ""),
+    ("Petites corrections", ""),
+    (" ya no ", ""),
+    ("de nuevo", ""),
+    ("Pequeñas correcciones", ""),
+    ("больше не", ""),
+    ("снова", ""),
+    ("Небольшие исправления", ""),
+    ("不再", ""),
+    ("小修复", ""),
+];
+
+/// Whether a line is about something that was wrong before, as far as its words tell.
+fn put_right(line: &str) -> bool {
+    PUT_RIGHT.iter().any(|(first, then)| line.split_once(first).is_some_and(|(_, rest)| rest.contains(then)))
+}
+
+/// The most important first: what is about the games somebody plays (`mine`) or about the whole
+/// program, then the others; of each what is new before what was put right, and there a line about one
+/// of their games before one about everything. What is left equal stays in its order, the newest first.
+pub(crate) fn sort(lines: &mut [&String], mine: impl Fn(GameId) -> bool) {
+    lines.sort_by_cached_key(|l| {
+        let game = about(l.trim_start_matches("• ")).0;
+        (game.is_some_and(|g| !mine(g)), put_right(l), game.is_none())
+    });
+}
+
+/// It is about the whole program or about one of these games.
+pub(crate) fn is_shown(line: &str, shown: impl Fn(GameId) -> bool) -> bool {
+    about(line.trim_start_matches("• ")).0.is_none_or(shown)
+}
+
 /// The notes of some versions as one text for `Body::Story`: with a heading for each game, first the
-/// one whose menu this is, then what is about the whole program. `name`: the heading of a part.
-pub(crate) fn told(news: &[&News], only: Option<GameId>, name: impl Fn(Option<GameId>) -> String) -> String {
+/// one whose menu this is, then what is about the whole program. `shown`: the games it speaks of,
+/// `name`: the heading of a part.
+pub(crate) fn told(news: &[&News], only: Option<GameId>, shown: impl Fn(GameId) -> bool, name: impl Fn(Option<GameId>) -> String) -> String {
     let bullet = |l: &String| l.starts_with("• ");
     // (written by hand, with headings of its own)
     let (listed, written): (Vec<&News>, Vec<&News>) = news.iter().copied().partition(|n| n.lines.iter().all(bullet));
     let mut lines: Vec<&String> = Vec::new();
     for l in listed.iter().flat_map(|n| &n.lines) {
-        if !lines.contains(&l) {
+        if !lines.contains(&l) && is_shown(l, &shown) {
             lines.push(l);
         }
     }
@@ -110,17 +160,46 @@ mod tests {
     }
 
     #[test]
+    fn the_most_important_first() {
+        let lines = [
+            "• The Settlers II: boats",
+            "• The Settlers IV: carriers go round the land of others again.",
+            "• One menu",
+            "• The menu no longer trembles",
+            "• The Settlers IV: larger maps",
+            "• Widelands: trees no longer fall",
+            "• The Settlers IV: rings",
+        ]
+        .map(String::from);
+        let sorted = |mine: &[GameId]| {
+            let mut all: Vec<&String> = lines.iter().collect();
+            sort(&mut all, |g| mine.contains(&g));
+            all.into_iter().map(|l| lines.iter().position(|x| x == l).unwrap()).collect::<Vec<_>>()
+        };
+        assert_eq!(sorted(&[GameId::S4]), [4, 6, 2, 1, 3, 0, 5]);
+        assert_eq!(sorted(&[GameId::S2]), [0, 2, 3, 4, 6, 1, 5]);
+        // the same in the other languages
+        for l in ["Die Karte zittert nicht mehr", "Ziehen geht wieder unter Windows", "La carte ne tremble plus", "El mapa ya no tiembla", "Карта больше не дрожит", "地图不再抖动", "Kleine Fehlerbehebungen und Verbesserungen."] {
+            assert!(put_right(l), "{l}");
+        }
+        for l in ["Die Karte zeigt mehr", "La carte montre plus de détails", "Es gibt größere Karten", "地图更大"] {
+            assert!(!put_right(l), "{l}");
+        }
+    }
+
+    #[test]
     fn the_parts_and_their_order() {
         let news = |version: &str, lines: &[&str]| News { version: version.into(), lines: lines.iter().map(|l| l.to_string()).collect(), ..News::default() };
         let name = |g: Option<GameId>| g.map_or("Wusel Engine".into(), |g| format!("{g:?}"));
         let new = news("0.5.3", &["• Settlers III: smoke", "• One menu", "• Settlers IV: a * b"]);
         let old = news("0.5.2", &["• Settlers IV: rings", "• One menu"]);
         // the newest first, and what two versions say only once
-        assert_eq!(told(&[&new, &old], None, name), "*Wusel Engine*\n• One menu\n\n*S4*\n• A \\* b\n• Rings\n\n*S3*\n• Smoke");
-        assert!(told(&[&new, &old], Some(GameId::S3), name).starts_with("*S3*\n• Smoke\n\n*Wusel Engine*"));
+        assert_eq!(told(&[&new, &old], None, |_| true, name), "*Wusel Engine*\n• One menu\n\n*S4*\n• A \\* b\n• Rings\n\n*S3*\n• Smoke");
+        assert!(told(&[&new, &old], Some(GameId::S3), |_| true, name).starts_with("*S3*\n• Smoke\n\n*Wusel Engine*"));
         // one part needs no heading, and what was written by hand stays as it is
-        assert_eq!(told(&[&old, &news("0.5.1", &["All games", "• Settlers IV: all"])], Some(GameId::S1), name), "*Wusel Engine*\n• One menu\n\n*S4*\n• Rings\n\n*0.5.1*\nAll games\n• Settlers IV: all");
-        assert_eq!(told(&[&news("0.5.0", &["• Settlers IV: rings"])], None, name), "• Settlers IV: rings");
-        assert_eq!(told(&[], None, name), "");
+        assert_eq!(told(&[&old, &news("0.5.1", &["All games", "• Settlers IV: all"])], Some(GameId::S1), |_| true, name), "*Wusel Engine*\n• One menu\n\n*S4*\n• Rings\n\n*0.5.1*\nAll games\n• Settlers IV: all");
+        assert_eq!(told(&[&news("0.5.0", &["• Settlers IV: rings"])], None, |_| true, name), "• Settlers IV: rings");
+        assert_eq!(told(&[], None, |_| true, name), "");
+        assert!(!told(&[&new, &old], None, |g| g != GameId::S3, name).contains("Smoke"));
     }
 }

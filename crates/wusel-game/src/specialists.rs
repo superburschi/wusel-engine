@@ -403,6 +403,15 @@ impl Game {
         self.release_settler(id);
     }
 
+    /// He leaves his work as it is and puts down what he has stolen.
+    pub(crate) fn spec_lays_down(&mut self, id: Id) {
+        let carrying = self.entities.settler_mut(id).map_or(0, |s| std::mem::take(&mut s.carrying));
+        if carrying != 0 {
+            self.drop_goods(self.entity_pos(id), carrying, 1);
+        }
+        self.spec_finish(id);
+    }
+
     /// Scheduler entry for `Activity::Specialist`.
     pub fn update_specialist(&mut self, id: Id) {
         let Some((uid, stype)) = self
@@ -556,39 +565,45 @@ impl Game {
         let Some(pos) = self.entities.get(id).map(|e| e.pos) else {
             return;
         };
-        let ok = |g: &Game, c: Pos| match stype {
-            GEOLOGIST => g.geologist_cell_ok(id, c),
-            PIONEER => g.pioneer_cell_ok(id, c),
-            _ => g.gardener_cell_ok(id, c),
+        // what he looks for in each block, one after the other: a gardener for mushrooms first
+        let looks: &[fn(&Game, Id, Pos) -> bool] = match stype {
+            GEOLOGIST => &[Game::geologist_cell_ok],
+            PIONEER => &[Game::pioneer_cell_ok],
+            _ => &[Game::beats_mushroom_from, Game::gardener_cell_ok],
         };
         // (a geologist finds no room where somebody stands, himself included; by the option for the
         // room between signs his first one stands just where he is sent to)
         let here = stype != GEOLOGIST || self.tweaks.sign_room != 0;
-        let mut found = (here && sp.done == 0 && sp.from == 0 && ok(self, sp.order)).then_some(sp.order);
+        let mut found = (here && sp.done == 0 && sp.from == 0 && looks.iter().any(|ok| ok(self, id, sp.order))).then_some(sp.order);
         let far = Spiral::get().up_to(radius.clamp(1, crate::grid::SPIRAL_MAX_RING) as usize);
         let from = sp.from as usize;
         if found.is_none() {
             let sector = self.tiling().sector(&self.world, pos);
-            let mut best = i64::MAX;
-            let mut fits = 0;
-            for e in far.iter().skip(from).take(block) {
-                let c = pos.offset(e.dx as i32, e.dy as i32);
-                if !self.world.inside(c) {
-                    if stype == PIONEER {
-                        found = None;
-                        break;
+            for ok in looks {
+                let mut best = i64::MAX;
+                let mut fits = 0;
+                for e in far.iter().skip(from).take(block) {
+                    let c = pos.offset(e.dx as i32, e.dy as i32);
+                    if !self.world.inside(c) {
+                        if stype == PIONEER {
+                            found = None;
+                            break;
+                        }
+                        continue;
                     }
-                    continue;
+                    if c != pos && self.tiling().sector(&self.world, c) == sector && ok(self, id, c) {
+                        fits += 1;
+                        let score = square(c, sp.order) + own * square(c, pos);
+                        if score < best {
+                            (best, found) = (score, Some(c));
+                        }
+                        if fits == enough {
+                            break;
+                        }
+                    }
                 }
-                if c != pos && self.tiling().sector(&self.world, c) == sector && ok(self, c) {
-                    fits += 1;
-                    let score = square(c, sp.order) + own * square(c, pos);
-                    if score < best {
-                        (best, found) = (score, Some(c));
-                    }
-                    if fits == enough {
-                        break;
-                    }
+                if found.is_some() {
+                    break;
                 }
             }
         }
@@ -791,8 +806,8 @@ impl Game {
 
     /// Pioneer: claims neutral land around the ordered cell, one cell per
     /// work cycle, also border stones of an enemy. Gardener (normal
-    /// tribes): works dark cells around the ordered cell; the effect on the
-    /// cell is `gardener_heals` (Dark Tribe land conversion, dark/land.rs).
+    /// tribes): beats down mushrooms and works dark cells around the ordered cell; the effect on
+    /// the cell is `gardener_heals` (Dark Tribe land conversion, dark/land.rs).
     fn update_land_worker(&mut self, id: Id, stype: u16, sp: Spec) {
         let tick = self.tick;
         let owner = self.entities.get(id).map_or(0, |e| e.owner);
@@ -811,12 +826,15 @@ impl Game {
             Phase::GoWork => match self.go_work_cell(id, &sp) {
                 None => {}
                 Some(true) => {
+                    let beats = stype != PIONEER && sp.cell.is_some_and(|c| self.mushroom_before(c).is_some());
                     let t = if stype == PIONEER {
                         self.spec_anim_facing(id, "P_SHOVEL", 31, 2)
+                    } else if beats {
+                        self.spec_anim_facing(id, "GA_BEAT_MUSHROOM", 12, 5)
                     } else {
                         self.spec_anim(id, "GA_WORK", 31, sp.cell)
                     };
-                    self.set_phase(id, Phase::Work { step: 0 }, tick + t);
+                    self.set_phase(id, Phase::Work { step: beats.into() }, tick + t);
                     self.sched.register(id, t);
                 }
                 Some(false) => self.cell_missed(id, stype, &sp),
@@ -826,11 +844,16 @@ impl Game {
                 self.set_phase(id, Phase::Work { step: 1 }, tick + t);
                 self.sched.register(id, t);
             }
-            Phase::Work { .. } => {
+            Phase::Work { step } => {
                 if let Some(c) = sp.cell {
                     self.free_cell(stype, c);
                     if stype == PIONEER {
                         self.pioneer_claim(owner, c);
+                    } else if step == 1 {
+                        // (it may be gone already)
+                        if let Some(m) = self.mushroom_before(c) {
+                            self.crop_to_stage(m, crate::crops::STAGE_ROT);
+                        }
                     } else {
                         self.gardener_heals(c, owner);
                     }
@@ -846,14 +869,19 @@ impl Game {
         }
     }
 
-    /// Free ground nobody stands on or works at.
+    /// Free ground nobody stands on or works at, not that of a building.
     fn unused_by(&self, id: Id, c: Pos) -> bool {
+        self.free_for(id, c) && self.world.flags[self.world.idx(c)] & flag::BUILDING == 0
+    }
+
+    /// Free ground nobody stands on or works at.
+    fn free_for(&self, id: Id, c: Pos) -> bool {
         if !self.world.inside(c) || self.world.blocked(c) {
             return false;
         }
         let i = self.world.idx(c);
         let o = self.world.map_obj[i];
-        (o == 0 || o == id) && self.world.flags[i] & (flag::WORK | flag::BUILDING) == 0
+        (o == 0 || o == id) && self.world.flags[i] & flag::WORK == 0
     }
 
     /// Nobody's land, or a border stone of an enemy away from his towers (with
@@ -871,6 +899,7 @@ impl Game {
         self.unused_by(id, c)
             && ground::props(self.world.ground[self.world.idx(c)]) & ground::LAND != 0
             && self.pioneer_land(owner, c)
+            && (!self.neat_pioneers(owner) || self.joins_land(owner, c))
     }
 
     /// A pioneer's work cycle ends: the cell becomes his owner's land. Military influence later
@@ -882,27 +911,42 @@ impl Game {
         let i = self.world.idx(c);
         let had = std::mem::replace(&mut self.world.owner[i], owner);
         self.wrongs(had, owner, crate::ai::grudge::FIELD);
-        self.apply_owner_changes(&[c], &[]);
+        let mut changed = vec![c];
+        if self.neat_pioneers(owner) {
+            for gap in self.gaps_beside(owner, c) {
+                let i = self.world.idx(gap);
+                self.world.owner[i] = owner;
+                changed.push(gap);
+            }
+        }
+        self.apply_owner_changes(&changed, &[]);
     }
 
+    /// He can beat down a mushroom from here.
+    fn beats_mushroom_from(&self, id: Id, c: Pos) -> bool {
+        let owner = self.entities.get(id).map_or(0, |e| e.owner);
+        self.mushroom_before(c).is_some() && self.free_for(id, c) && self.may_heal(owner, c)
+    }
+
+    /// Dark land, also the open ground around the walls of a building.
     fn gardener_cell_ok(&self, id: Id, c: Pos) -> bool {
         let owner = self.entities.get(id).map_or(0, |e| e.owner);
-        self.unused_by(id, c) && self.world.flags[self.world.idx(c)] & flag::DARK != 0 && self.may_heal(owner, c)
+        self.free_for(id, c) && self.world.flags[self.world.idx(c)] & flag::DARK != 0 && self.may_heal(owner, c)
     }
 
     /// In peace the Dark Tribe keeps its land and what it has built on it.
     fn may_heal(&self, owner: u8, c: Pos) -> bool {
         let hostile = |&b: &Id| self.entities.get(b).is_some_and(|e| self.enemies(owner, e.owner));
-        let near = || self.dark_buildings_near(c, crate::dark::land::COLLAPSE_REACH);
+        let near = || self.dark_buildings_near(c, 12);
         !self.peace() || !self.spared(owner, c) && !near().iter().any(hostile)
     }
 
-    /// A gardener of `owner` finished a cell of dark land: the Dark Tribe
-    /// land module turns it and its neighbours green (dark/land.rs) and
-    /// Dark Tribe buildings that lost their land collapse.
+    /// A gardener of `owner` finished a cell of dark land: it turns green, and Dark Tribe buildings
+    /// with nothing but green ground around their walls collapse (dark/land.rs).
     pub fn gardener_heals(&mut self, c: Pos, owner: u8) {
-        if self.may_heal(owner, c) && self.convert_patch(c, false) > 0 {
-            self.check_collapse(c, owner);
+        if self.may_heal(owner, c) {
+            let turned = self.turn_green(c);
+            self.check_collapse(&turned, owner);
         }
     }
 

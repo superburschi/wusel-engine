@@ -18,12 +18,13 @@ use std::rc::Rc;
 use wgpu::TextureView;
 use winit::event::{ElementState, TouchPhase, WindowEvent};
 use wusel_input::action::{Action, Context, Use};
-use wusel_input::bindings::Slot;
+use wusel_input::bindings::{Bindings, Slot};
+use wusel_input::chord::Chord;
 use wusel_input::device::{Event, EventKind};
 use wusel_input::devices::Devices;
 use wusel_input::hints::Hints;
 use wusel_input::input::{Input, Out};
-use wusel_input::key::Mods;
+use wusel_input::key::{Key, Mods};
 use wusel_input::kind::PadKind;
 use wusel_input::mapper::{Act, Phase, key_inputs};
 use wusel_match::GameId;
@@ -50,6 +51,10 @@ pub trait Timeline {
     }
     fn open(&mut self) {}
     fn has_handle(&self) -> bool {
+        false
+    }
+    /// Something else on the screen opens it: closed there is nothing of it, not even for fingers.
+    fn has_strip(&self) -> bool {
         false
     }
     /// It does not go away by itself now.
@@ -266,6 +271,8 @@ pub struct Playback {
     clock: f64,
     /// Where the bar is.
     panels: Vec<Rect>,
+    /// So far down it reached when it was there last.
+    low: f32,
     pointer: (f32, f32),
     /// The mouse button went down there; it goes up there, too.
     pressed: bool,
@@ -365,6 +372,7 @@ fn id_of(c: Control) -> Id {
         Control::Way(n) => id("way").at(n),
         Control::Lab => id("lab"),
         Control::Close => id("close"),
+        Control::Film => id("film"),
     }
 }
 
@@ -387,6 +395,7 @@ fn sign_of(c: Control, stands: bool) -> Option<Sign> {
         Control::Ways => Sign::Layers,
         Control::Lab => Sign::Gear,
         Control::Close => Sign::Up,
+        Control::Film => Sign::Frame,
         _ => return None,
     })
 }
@@ -401,6 +410,7 @@ fn action_of(c: Control) -> Option<Action> {
         Control::Forward => Action::JumpForward,
         Control::View(_) => Action::OtherView,
         Control::People => Action::ReplayBar,
+        Control::Film => Action::Film,
         Control::By(step, forth) => match (step, forth) {
             (Step::Tick, false) => Action::StepBack,
             (Step::Tick, true) => Action::StepForward,
@@ -415,6 +425,12 @@ fn action_of(c: Control) -> Option<Action> {
         Control::Lab => Action::TryThings,
         _ => return None,
     })
+}
+
+/// What a key stands for in `c`. The menu does not ask which other keys are down.
+fn meant(bindings: &Bindings, c: Context, key: Key, ch: Option<char>, mods: Mods) -> Vec<(Action, Use, Chord)> {
+    let mods = if c == Context::Menu { Mods::NONE } else { mods };
+    bindings.find(c, &key_inputs(key, ch), mods, &[])
 }
 
 /// All there is to press.
@@ -438,6 +454,7 @@ impl Playback {
             paint: Renderer::new(&gpu.device, format),
             clock: 0.0,
             panels: Vec::new(),
+            low: 0.0,
             pointer: (-1.0, -1.0),
             pressed: false,
             fingers: Vec::new(),
@@ -475,6 +492,20 @@ impl Playback {
         [most(Rect::right), most(Rect::bottom)]
     }
 
+    /// So far down, in pixels, it reaches in the middle of the upper edge. While it hides because
+    /// nobody needs it, its place is kept: what stands below does not run away from the pointer.
+    pub fn lower(&self) -> f32 {
+        let middle = self.size.0 as f32 / 2.0;
+        let now = self.panels.iter().filter(|p| p.x <= middle && p.right() >= middle).map(Rect::bottom).fold(0.0, f32::max);
+        if now > 0.0 { now } else { self.low }
+    }
+
+    /// Where the panel at its side begins, if it is there.
+    pub fn side(&self) -> Option<f32> {
+        let middle = self.size.0 as f32 / 2.0;
+        self.panels.iter().map(|p| p.x).filter(|x| *x > middle).reduce(f32::min)
+    }
+
     /// For fingers it is always there, open or as a handle, and has the time on it: no other clock has
     /// to tell it. (With a mouse it comes and goes.)
     pub fn tells_time(&self) -> bool {
@@ -497,6 +528,7 @@ impl Playback {
     fn hide(&mut self) {
         (self.shown, self.focus, self.goal, self.pressed) = (None, None, None, false);
         self.panels.clear();
+        self.low = 0.0;
         self.fingers.clear();
     }
 
@@ -558,11 +590,7 @@ impl Playback {
         for Event { kind, .. } in self.keys.poll() {
             let EventKind::Key { key, ch, down, repeat } = kind else { continue };
             let mods = Mods::ALL.into_iter().map(|(m, _)| m).filter(|m| self.keys.holds(*m)).fold(Mods::NONE, Mods::with);
-            // (a replay has never asked which other keys are down)
-            let find = |c: Context| {
-                let mods = if c == Context::Past { mods } else { Mods::NONE };
-                self.input.player(0).bindings.find(c, &key_inputs(key, ch), mods, &[])
-            };
+            let find = |c: Context| meant(&self.input.player(0).bindings, c, key, ch, mods);
             let armed: &[Context] = if v.is_armed() { &[Context::Lab] } else { &[] };
             let own = armed.iter().chain(v.contexts()).find_map(|c| find(*c).first().map(|f| (*c, f.0, f.1)));
             // (a key held down goes on and on through the time, but does not switch things)
@@ -674,7 +702,7 @@ impl Playback {
         self.clock += f64::from(dt);
         self.size = size;
         // (fingers have no key for it, and some games no button to pause either)
-        if !v.is_open() && !v.has_handle() && !self.ui.screen().touch {
+        if !v.is_open() && (v.has_strip() || !v.has_handle() && !self.ui.screen().touch) {
             return self.hide();
         }
         if screen(size) != self.ui.screen() {
@@ -715,6 +743,7 @@ impl Playback {
             }
         }
         self.panels = self.ui.panels();
+        self.low = self.lower();
     }
 
     /// What a button does, with the key that does the same.
@@ -776,10 +805,13 @@ impl Playback {
     }
 
     pub fn render(&mut self, gpu: &Gpu, target: &TextureView, size: (u32, u32)) {
+        // (everything else is there, and this is no part of it)
+        crate::filming::take(gpu, target);
         if self.shown.is_none() {
             return;
         }
-        for (pic, i) in self.pictures.iter().flat_map(Pictures::take) {
+        self.ui.calm = crate::simple::on();
+        for (pic, i) in self.pictures.iter_mut().flat_map(Pictures::take) {
             self.ui.picture(pic, i.w as f32, i.h as f32);
             self.paint.set(&gpu.device, &gpu.queue, pic, i.w, i.h, &i.rgba);
         }
@@ -922,5 +954,20 @@ fn part_of(row: &lab::Row) -> (&'static str, Body) {
             };
             ("chart", Body::Own(Rc::new(draw)))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wusel_input::action::Actions;
+    use wusel_input::defaults::{Game, Profile};
+
+    #[test]
+    fn keys_with_others_held() {
+        let bindings = Bindings::new(Profile::new(Game::S4), &Actions::new());
+        let of = |key, mods| meant(&bindings, Context::Replay, key, None, mods).first().map(|f| f.0);
+        assert_eq!([of(Key::KeyR, Mods::SHIFT), of(Key::KeyR, Mods::NONE)], [Some(Action::Film), None]);
+        assert_eq!([of(Key::Space, Mods::NONE), of(Key::Space, Mods::SHIFT)], [Some(Action::Pause); 2]);
     }
 }

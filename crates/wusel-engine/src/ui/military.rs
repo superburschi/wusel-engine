@@ -276,9 +276,17 @@ impl Ui {
         let room = tower.map_or([0; 2], |t| [false, true].map(|top| t.top.iter().filter(|x| **x == top).count()));
         let full = one && wish.map(usize::from) == room;
         let last = one && inside.iter().map(Vec::len).sum::<usize>() <= 1 && coming == [0; 2] && wish.iter().sum::<u8>() <= 1;
-        for (name, why) in [("GUI_CT_FULL_TT", full.then_some("ui-tower-full")), ("GUI_CT_EMPTY_TT", last.then_some("ui-tower-last"))] {
+        // (`strongest_in`: a full one takes stronger ones for those it has)
+        let post = crate::options::on("strongest_in").then(|| g.post(id, &[])).flatten();
+        let stronger = post.map(|post| post.next(!g.besieged(id)).is_some());
+        let tip = stronger.map(|s| if s { "ui-tower-strongest" } else { "ui-tower-none-stronger" });
+        let full = (full && stronger != Some(true)).then(|| tip.unwrap_or("ui-tower-full"));
+        for (name, why, tip) in [("GUI_CT_FULL_TT", full, tip), ("GUI_CT_EMPTY_TT", last.then_some("ui-tower-last"), None)] {
             if let Some(k) = self.by_tip(16, name) {
                 self.refuse(16, k.id, why.map(|why| tr!(why)));
+                if let Some(s) = self.ctl(16, k.id).filter(|s| s.tip.is_none()) {
+                    s.tip = tip.map(|tip| tr!(tip));
+                }
             }
         }
     }
@@ -389,7 +397,9 @@ mod tests {
         (0..400).for_each(|_| g.step(&[]));
         assert_eq!([3, 0].map(|options| grey(&mut ui, &g, options)), [[false, true], [false, false]]);
         g.step(&[(1, Command::TowerCommand { id, op: TowerOp::Fill })]);
-        assert_eq!([3, 0].map(|options| grey(&mut ui, &g, options)), [[true, false], [false, false]]);
+        // (a full one still takes stronger ones, if there are any)
+        let stronger = g.post(id, &[]).is_some_and(|post| post.next(!g.besieged(id)).is_some());
+        assert_eq!([3, 0].map(|options| grey(&mut ui, &g, options)), [[!stronger, false], [false, false]]);
     }
 
     #[test]

@@ -3,7 +3,6 @@
 //! The games: which ones are here, how to add one, where to get one. As long
 //! as there is none, this is the first page people see.
 
-use super::TAGS;
 use crate::{
     menu::{Menu, Over, Question, Then},
     out::Out,
@@ -34,7 +33,7 @@ impl Menu {
     /// Before the page is shown: a game that is there but cannot be played is
     /// what people want to know about.
     pub(crate) fn first_game(&mut self) {
-        let broken = self.world.games.iter().find(|g| g.problem.is_some());
+        let broken = self.world.games.iter().find(|g| g.problem.is_some() && self.world.offers(&g.tag));
         self.at.files = broken.map_or_else(String::new, |g| format!("folder:{}", g.tag));
     }
 
@@ -47,13 +46,19 @@ impl Menu {
 
     /// The game that is shown, if it is one of them and not all.
     fn shown_game(&self) -> Option<GameFiles> {
-        let tag = self.at.files.strip_prefix("folder:").filter(|t| TAGS.contains(t))?;
+        let tag = self.at.files.strip_prefix("folder:").and_then(|t| self.tags().find(|x| *x == t))?;
         Some(self.game_files(tag))
     }
 
     fn file_items(&self) -> Items {
-        let chosen = TAGS.iter().position(|t| self.at.files.strip_prefix("folder:") == Some(t));
-        Items { chosen, ..Items::new("file-list", TAGS.iter().map(|t| self.game_row(t)).collect()) }
+        let chosen = self.tags().position(|t| self.at.files.strip_prefix("folder:") == Some(t));
+        Items { chosen, ..Items::new("file-list", self.tags().map(|t| self.game_row(t)).collect()) }
+    }
+
+    /// What this is about, as long as there is no game.
+    fn hello(&self) -> String {
+        let free = self.world.offers("wl").then(|| self.t("files-hello-free"));
+        [self.t("files-hello")].into_iter().chain(free).collect::<Vec<_>>().join(" ")
     }
 
     /// How it is with one game.
@@ -91,7 +96,7 @@ impl Menu {
         let Some(g) = shown else {
             let have: Vec<String> = self.world.have().into_iter().map(|g| self.t(&format!("game-{}", tag(g)))).collect();
             if have.is_empty() {
-                return (self.t("files-which"), format!("{}\n\n{}", plain(&self.t("files-hello")), plain(&self.way())));
+                return (self.t("files-which"), format!("{}\n\n{}", plain(&self.hello()), plain(&self.way())));
             }
             let text = format!("{}\n\n{}", self.tw("files-have", &[("games", &have.join(", "))]), self.t("files-more"));
             return (self.t("files-ready"), plain(&text));
@@ -169,7 +174,7 @@ impl Menu {
             }
         }
         // nobody has to buy anything first
-        let free = self.free_data("wl").filter(|o| shown.is_none() && w.have().is_empty() && !matches!(o.state, OfferState::Loading(_)));
+        let free = self.free_data("wl").filter(|o| w.offers("wl") && shown.is_none() && w.have().is_empty() && !matches!(o.state, OfferState::Loading(_)));
         act.extend(free.map(|o| self.get(o)));
         if let Some(g) = shown.filter(|_| !here) {
             for (n, (_, shop, _)) in SHOPS.iter().enumerate().filter(|(_, s)| s.0 == g.tag) {
@@ -252,7 +257,8 @@ impl Menu {
                 self.over(ui, None, Place::Center, Over::Ask(q, Then::Nothing));
             }
             "sources" => self.open(ui, "sources"),
-            "go-on" => self.open(ui, if self.world.first { self.world.questions() } else { "start" }),
+            "go-on" if self.world.first => self.first_step(ui),
+            "go-on" => self.open(ui, "start"),
             _ => {
                 if let Some(s) = name.strip_prefix("shop:").and_then(|n| SHOPS.get(n.parse::<usize>().ok()?)) {
                     self.out(Out::Web(s.2.into()));

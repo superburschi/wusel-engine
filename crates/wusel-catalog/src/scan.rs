@@ -57,6 +57,8 @@ pub struct Stats {
 
 enum Event {
     Maps(Vec<MapEntry>),
+    /// That was the last of them.
+    Listed,
     Land(Vec<(PathBuf, Land)>),
     Broken(PathBuf, String),
     Done(Stats),
@@ -70,6 +72,8 @@ pub struct MapList {
     /// Files that look like maps but cannot be read, and why.
     pub broken: Vec<(PathBuf, String)>,
     pub done: bool,
+    /// Every map is there; of some it may not be known yet what land they have.
+    pub listed: bool,
     /// Complete once `done` is set.
     pub stats: Stats,
     by_path: HashMap<PathBuf, usize>,
@@ -99,6 +103,7 @@ impl MapList {
             maps: Vec::new(),
             broken: Vec::new(),
             done,
+            listed: done,
             stats: Stats::default(),
             by_path: HashMap::new(),
             events,
@@ -115,7 +120,7 @@ impl MapList {
                 Err(TryRecvError::Empty) => return changed,
                 Err(TryRecvError::Disconnected) => {
                     changed |= !self.done;
-                    self.done = true;
+                    (self.listed, self.done) = (true, true);
                     return changed;
                 }
             }
@@ -128,7 +133,7 @@ impl MapList {
         while let Ok(e) = self.events.recv() {
             self.take(e);
         }
-        self.done = true;
+        (self.listed, self.done) = (true, true);
     }
 
     fn take(&mut self, event: Event) {
@@ -148,10 +153,11 @@ impl MapList {
                     }
                 }
             }
+            Event::Listed => self.listed = true,
             Event::Broken(path, why) => self.broken.push((path, why)),
             Event::Done(stats) => {
                 self.stats = stats;
-                self.done = true;
+                (self.listed, self.done) = (true, true);
             }
         }
     }
@@ -167,7 +173,7 @@ impl Drop for MapList {
 
 const CACHE_FILE: &str = "maps.json";
 /// Raise this when the same file would give other results.
-const CACHE_VERSION: u32 = 2;
+const CACHE_VERSION: u32 = 3;
 
 #[derive(Default, Serialize, Deserialize)]
 struct Cache {
@@ -200,6 +206,8 @@ struct Known {
     single_player: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     coop: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    asks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     needs: Option<String>,
     /// Why it cannot be read.
@@ -335,6 +343,7 @@ fn run(request: &Request, send: &Sender<Event>, stop: &AtomicBool) {
         }
     }
     _ = send.send(Event::Maps(batch));
+    _ = send.send(Event::Listed);
     stats.listed = begin.elapsed();
 
     let open: Vec<&File> =
@@ -421,6 +430,7 @@ fn read(f: &File, formats: &[Format]) -> Option<Known> {
         land: head.land,
         single_player: head.single_player,
         coop: head.coop,
+        asks: head.asks,
         needs: head.needs,
         broken,
     })
@@ -455,6 +465,7 @@ fn entry(f: &File, k: &Known, formats: &[Format], names: &HashMap<String, String
         land: k.land,
         single_player: k.single_player,
         coop: k.coop,
+        asks: k.asks,
         needs: k.needs.clone(),
         own: f.own,
     })

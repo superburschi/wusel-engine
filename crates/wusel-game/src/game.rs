@@ -882,6 +882,7 @@ impl Game {
 
     pub fn rebuild_derived(&mut self, rules: Arc<Rules>) {
         self.rules = Some(self.dark_rules(rules));
+        self.recall_kept();
         if std::mem::take(&mut self.old_ground) {
             self.repair_objects();
         }
@@ -1033,6 +1034,15 @@ impl Game {
         Some(id)
     }
 
+    /// The piles on these cells: the one the land knows of each, and those that share a cell with it.
+    pub(crate) fn piles_on(&self, cells: &[Pos]) -> Vec<Id> {
+        let known = cells.iter().map(|&c| self.world.pile[self.world.idx(c)]).filter(|&p| self.entities.pile(p).is_some());
+        let more = |e: &&crate::entity::Entity| {
+            e.alive && matches!(e.kind, Kind::Pile(_)) && self.world.pile[self.world.idx(e.pos)] != e.id && cells.contains(&e.pos)
+        };
+        known.chain(self.entities.iter().filter(more).map(|e| e.id)).collect()
+    }
+
     pub fn remove_pile(&mut self, id: Id) {
         let Some(e) = self.entities.get(id) else {
             return;
@@ -1040,9 +1050,13 @@ impl Game {
         let pos = e.pos;
         let i = self.world.idx(pos);
         if self.world.pile[i] == id {
-            self.world.pile[i] = 0;
-            self.world.flags[i] &= !flag::REPELLING;
-            self.world.set_move_class(pos, cost::NORMAL);
+            let shares = |o: &&crate::entity::Entity| o.id != id && o.alive && o.pos == pos && matches!(o.kind, Kind::Pile(_));
+            let other = self.entities.of(e.owner).find(shares).map_or(0, |o| o.id);
+            self.world.pile[i] = other;
+            if other == 0 {
+                self.world.flags[i] &= !flag::REPELLING;
+                self.world.set_move_class(pos, cost::NORMAL);
+            }
         }
         if let Some(e) = self.entities.get_mut(id) {
             e.alive = false;

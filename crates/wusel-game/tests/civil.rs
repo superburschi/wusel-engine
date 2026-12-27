@@ -278,8 +278,7 @@ fn hunters_do_not_share_an_animal() {
         there == [true; 2]
     });
     assert!(came.is_some(), "a hunter in each hut");
-    // (they run away from whoever comes near, so there are new ones now and then)
-    let add = |g: &mut Game| {
+    let add = |g: &mut Game| -> usize {
         let mut added = 0;
         for hut in huts {
             let (at, wc) = (g.entities.get(hut).unwrap().pos, g.entities.building(hut).unwrap().work_center);
@@ -287,7 +286,7 @@ fn hunters_do_not_share_an_animal() {
             let cells = cells_near(at.offset(wc.0, wc.1), 12).filter(|&c| g.eco_of(c) == eco).collect::<Vec<_>>();
             added += cells.into_iter().step_by(5).filter(|&c| g.add_animal(4, c).is_some()).take(8).count();
         }
-        assert!(added >= 8, "{added} animals");
+        added
     };
     let reserved = |g: &Game| -> Vec<(Id, Pos)> {
         let alive = g.animals.iter().map(|(_, a)| a).filter(|a| a.hunter != 0 && !matches!(a.state, AState::Dead { .. }));
@@ -297,20 +296,21 @@ fn hunters_do_not_share_an_animal() {
         Activity::Job(r) => r.target,
         _ => None,
     };
-    let both = (0..10).find_map(|n| {
-        add(&mut g);
-        let met = run_until(&mut g, 800, |g| {
+    // (they run away or are shot: there are always new ones, until both hunters are out)
+    let mut both = None;
+    for round in 0..8 {
+        let added = add(&mut g);
+        assert!(round > 0 || added >= 8, "{added} animals");
+        both = run_until(&mut g, 1000, |g| {
             let r = reserved(g);
             assert!(r.len() < 2 || r[0].0 != r[1].0, "one animal for each hunter: {r:?}");
             huts.iter().all(|&h| target(g, h).is_some_and(|t| r.iter().any(|x| x.1 == t)))
         });
-        for h in huts {
-            let house = g.entities.building(h).unwrap();
-            let does = g.entities.settler(house.worker).map(|s| format!("{:?}", s.activity));
-            eprintln!("{n}: hut {h}, inside {}, {} animals, {does:?}", house.worker_inside, g.huntable(g.entity_eco(h)).count());
+        eprintln!("round {round}: {added} animals, both hunt after {both:?}");
+        if both.is_some() {
+            break;
         }
-        met
-    });
+    }
     assert!(both.is_some(), "both hunt at the same time: {:?}, {:?}", reserved(&g), huts.map(|h| target(&g, h)));
     assert_ne!(target(&g, huts[0]), target(&g, huts[1]));
     let gone = g.entities.building(huts[0]).unwrap().worker;
@@ -350,6 +350,32 @@ fn fish_migration_keeps_the_total() {
     if before > 0 {
         assert!(changed > 0, "some fish moved");
     }
+}
+
+#[test]
+fn fish_move_by_chance_and_stay_in_the_sea() {
+    let Some(mut g) = game(ROMAN) else { return };
+    let all = |g: &Game, c: Pos, is: &dyn Fn(u8) -> bool| DIRS.iter().all(|&(x, y)| g.world.inside(c.offset(x, y)) && is(g.world.ground[g.world.idx(c.offset(x, y))]));
+    let at = (0..g.world.cells() as usize).map(|i| g.world.pos(i)).find(|&c| g.world.ground[g.world.idx(c)] < 8 && all(&g, c, &|g| g < 8)).expect("sea");
+    let around: Vec<usize> = DIRS.iter().map(|&(x, y)| g.world.idx(at.offset(x, y))).collect();
+    let middle = g.world.idx(at);
+    // (always the same tick: only chance tells where one goes)
+    let goes = |g: &mut Game, there: u8| {
+        around.iter().for_each(|&i| g.world.resource[i] = there);
+        g.world.resource[middle] = 5;
+        g.migrate_fish(middle);
+        assert_eq!(around.iter().chain([&middle]).map(|&i| u32::from(g.world.resource[i])).sum::<u32>(), 5 + 6 * u32::from(there));
+        around.iter().position(|&i| g.world.resource[i] != there)
+    };
+    let seen: std::collections::BTreeSet<_> = (0..200).map(|_| goes(&mut g, 1)).collect();
+    assert_eq!(seen, (0..6).map(Some).collect(), "to every side");
+    // nobody goes where no fish are, nor where there is no room
+    assert!((0..50).all(|_| goes(&mut g, 0).is_none()));
+    assert!((0..50).all(|_| goes(&mut g, 15).is_none()));
+    // nor up a river
+    let river = around[0];
+    g.world.ground[river] = 0x60;
+    assert!((0..200).all(|_| goes(&mut g, 1) != Some(0)));
 }
 
 // ------------------------------------------------------------- specialists
@@ -560,6 +586,97 @@ fn pioneer_claims_neutral_land() {
     let gained = owned_cells(&g, 1) - before;
     eprintln!("pioneer claimed {gained} cells");
     assert!(gained >= 5, "{gained} cells claimed");
+}
+
+/// A match on the first map that has this: nobody's land, 9 fields to each side, without water,
+/// all of whose open fields can be walked to, with rocks and trees in the middle that end there.
+fn among_rocks() -> Option<(Game, Pos)> {
+    use wusel_game::world::ground::is_water;
+    let mut maps: Vec<_> = std::fs::read_dir(install::find()?.join("Map/Multiplayer")).ok()?.flatten().map(|e| format!("Map/Multiplayer/{}", e.file_name().to_string_lossy())).filter(|m| m.ends_with(".map")).collect();
+    maps.sort_by_key(|m| (!m.contains("Rush"), m.clone()));
+    maps.iter().filter_map(|m| game(m)).find_map(|g| {
+        let w = &g.world;
+        let rocks = |at: Pos| {
+            let sector = g.tiling().sector(w, at);
+            let fits = |c: Pos| w.inside(c) && !w.near_edge(c, 3) && w.owner_at(c) == 0 && !is_water(w.ground[w.idx(c)]) && (w.blocked(c) || g.tiling().sector(w, c) == sector);
+            if !cells_near(at, 9).all(fits) {
+                return None;
+            }
+            let mut all: Vec<Pos> = cells_near(at, 5).filter(|&c| w.blocked(c)).collect();
+            let mut k = 0;
+            while k < all.len() {
+                for n in DIRS.map(|d| all[k].offset(d.0, d.1)) {
+                    if w.blocked(n) && !all.contains(&n) {
+                        all.push(n);
+                    }
+                }
+                if all[k].dist(at) > 7 {
+                    return None;
+                }
+                k += 1;
+            }
+            Some(all.len())
+        };
+        let places = (0..w.h / 3).flat_map(|y| (0..w.w / 3).map(move |x| Pos::new(x * 3, y * 3))).filter(|c| w.free(*c));
+        let (n, y, x) = places.filter_map(|c| rocks(c).map(|n| (n, c.y, c.x))).max()?;
+        (n >= 8).then(|| Pos::new(x, y)).map(|at| (g, at))
+    })
+}
+
+/// Border stones as near to a place as that.
+fn stones_near(g: &Game, at: Pos, r: usize) -> usize {
+    cells_near(at, r).filter(|c| g.border_stone(*c)).count()
+}
+
+/// Nobody can work below rocks and trees. They become the land of whoever has all the open fields
+/// around them, with the last of these, so that no border stones stand around each of them.
+#[test]
+fn land_below_rocks_goes_with_what_is_around_it() {
+    if install::find().is_none() {
+        return;
+    }
+    let (mut g, at) = among_rocks().expect("rocks");
+    let open: Vec<Pos> = cells_near(at, 9).filter(|&c| !g.world.blocked(c)).collect();
+    let rocks: Vec<Pos> = cells_near(at, 5).filter(|&c| g.world.blocked(c)).collect();
+    let bare = |g: &Game| rocks.iter().filter(|c| g.world.owner_at(**c) == 0).count();
+    // from the outside in, one field beside a rock at the end
+    let last = open.iter().copied().find(|c| rocks.iter().any(|r| r.dist(*c) == 1)).unwrap();
+    for &c in open.iter().rev().filter(|c| **c != last) {
+        g.pioneer_claim(1, c);
+    }
+    let missing = bare(&g);
+    g.pioneer_claim(1, last);
+    eprintln!("{} rocks and trees around {at:?}, {missing} left before the last field", rocks.len());
+    assert!(missing > 0);
+    assert_eq!((bare(&g), stones_near(&g, at, 5)), (0, 0));
+    // somebody else's fields around them, one after the other: all theirs in the end
+    open.iter().for_each(|&c| {
+        let i = g.world.idx(c);
+        g.world.owner[i] = 2;
+        g.apply_owner_changes(&[c], &[]);
+    });
+    assert!(rocks.iter().all(|&c| g.world.owner_at(c) == 2));
+}
+
+/// The same with somebody's pioneers at work: when they have been everywhere, no stones are left
+/// inside.
+#[test]
+fn pioneers_among_rocks_leave_no_stones() {
+    if install::find().is_none() {
+        return;
+    }
+    let (mut g, at) = among_rocks().expect("rocks");
+    let ids: Vec<Id> = cells_near(at, 9).filter(|&c| g.world.free(c)).take(30).collect::<Vec<_>>().into_iter().map(|c| spawn(&mut g, 1, wusel_game::specialists::PIONEER, c)).collect();
+    g.step(&[(1, Command::MoveSpecialists { player: 1, ids, to: at })]);
+    let done = |g: &Game| cells_near(at, 9).all(|c| g.world.blocked(c) || g.world.owner_at(c) == 1);
+    let ticks = (0..8000).find(|_| {
+        g.step(&[]);
+        done(&g)
+    });
+    eprintln!("done after {ticks:?} ticks");
+    assert!(ticks.is_some(), "they did not get everywhere");
+    assert_eq!(stones_near(&g, at, 4), 0);
+    assert!(cells_near(at, 4).all(|c| g.world.owner_at(c) == 1));
 }
 
 #[test]
@@ -956,6 +1073,45 @@ fn planted_trees_stand_apart() {
     gaps.sort_unstable();
     assert!(gaps.len() >= 10, "{gaps:?}");
     assert!(gaps[0] >= 3, "{gaps:?}");
+}
+
+/// A site may be placed where a forester or a farmer wants to plant and has not come yet: then he
+/// plants nothing there.
+#[test]
+fn nobody_plants_on_a_building_site() {
+    for (hut, tree) in [("FORESTERHUT", true), ("GRAINFARM", false)] {
+        let Some(mut g) = game(ROMAN) else { return };
+        let hut = place(&mut g, 1, hut);
+        let mut tried = 0;
+        for _ in 0..12_000 {
+            g.step(&[]);
+            // somebody is on his way to a place that he has reserved
+            let aim = g.entities.iter().filter(|e| e.alive).find_map(|e| match &e.kind {
+                Kind::Settler(s) => match &s.activity {
+                    Activity::Job(r) if r.building == hut && r.reserved && r.walking => r.target,
+                    _ => None,
+                },
+                _ => None,
+            });
+            let Some(aim) = aim else { continue };
+            let small = bt("WOODCUTTERHUT");
+            let Some(at) = cells_near(aim, 3).find(|&c| g.check_build(1, small, c).is_some()) else { continue };
+            let Some(site) = g.place_site(1, small, at) else { continue };
+            if !g.is_built_on(aim) {
+                g.apply(1, &Command::Demolish { id: site });
+                continue;
+            }
+            tried += 1;
+            run(&mut g, 200);
+            let there = g.world.deco[g.world.idx(aim)];
+            let planted = if tree { wusel_game::nature::is_tree(there) } else { wusel_game::crops::is_crop(there) };
+            assert!(!planted, "{there} was planted at {aim:?} on the site at {at:?}");
+            if tried == 3 {
+                break;
+            }
+        }
+        assert!(tried > 0, "no site was placed where somebody wanted to plant");
+    }
 }
 
 /// A tree keeps the ground around it from being built on, a heap of stones blocks it: until it

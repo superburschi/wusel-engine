@@ -44,6 +44,8 @@ pub struct Source {
     landscape: Landscape,
     /// The peoples' buildings in the order of [`every`].
     models: [OnceLock<Vec<Option<Model>>>; 4],
+    /// What they have instead of a headquarters after landing.
+    tents: [OnceLock<Option<Model>>; 4],
     ground: OnceLock<Option<Ground>>,
 }
 
@@ -57,7 +59,8 @@ impl Source {
     /// The same with files that are open already.
     pub fn new(original: Arc<Original>, landscape: Landscape) -> Arc<Self> {
         let models = std::array::from_fn(|_| OnceLock::new());
-        Arc::new(Self { original, landscape, models, ground: OnceLock::new() })
+        let tents = std::array::from_fn(|_| OnceLock::new());
+        Arc::new(Self { original, landscape, models, tents, ground: OnceLock::new() })
     }
 }
 
@@ -129,6 +132,13 @@ impl S3Look {
         let all = self.source.models[people as usize]
             .get_or_init(|| every().map(|b| Model::new(&self.source.original, people, b)).collect());
         all[every().position(|b| b == kind)?].as_ref()
+    }
+
+    /// The tent of a mission that begins with one: with it the headquarters has another picture.
+    fn tent(&self, people: People) -> Option<&Model> {
+        let headquarters = || self.model(people, Building::Headquarters);
+        let make = || Model::tent(&self.source.original, people, headquarters()?);
+        self.source.tents[people as usize].get_or_init(make).as_ref()
     }
 
     /// Asks Settlers III and lays its answer on the land.

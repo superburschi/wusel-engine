@@ -94,7 +94,8 @@ const KEYS: Table = &[
     // (F1 is the help everywhere)
     ("menu.details", "ContextMenu, Shift+F10"),
     ("menu.help", "F1"),
-    ("menu.extra", "F2"),
+    // (F2 is for a report; not F4, which Alt+F4 would press as well)
+    ("menu.extra", "F6"),
     ("menu.search", "Ctrl+'f', F3"),
     ("menu.list_up", "WheelUp"),
     ("menu.list_down", "WheelDown"),
@@ -115,6 +116,7 @@ const KEYS: Table = &[
     ("replay.forward", "Period, PageDown"),
     ("replay.view", "KeyV, Tab"),
     ("replay.bar", "KeyO"),
+    ("replay.film", "Shift+KeyR"),
     ("takeover.start", "Enter, NumpadEnter"),
     ("takeover.cancel", "Escape, BrowserBack"),
     // (as in many programs that play films)

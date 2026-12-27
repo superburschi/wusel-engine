@@ -609,7 +609,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Option<Node> {
 fn figure(kind: &str) -> Option<(&'static str, f32)> {
     Some(match kind {
         "welcome" | "loading" => ("iv.boy-shows", 424.0),
-        "options" | "topic" | "first-day" | "extras" | "preset" | "presets" | "controls" | "saves" | "replays" | "honours" | "credits" | "news" | "online" | "files" | "report" => ("iv.boy", 262.0),
+        "options" | "topic" | "first-day" | "account" | "extras" | "preset" | "presets" | "controls" | "saves" | "replays" | "honours" | "credits" | "news" | "online" | "files" | "report" => ("iv.boy", 262.0),
         _ => return None,
     })
 }
@@ -626,8 +626,9 @@ fn start(page: &Page, room: &Room, mut b: Ground, theme: &Theme) -> Node {
     // (one alone beside many others is what the game did not have)
     let more = if s.small.len() == 1 && !tidy && s.all.len() > 4 { s.small.pop() } else { None };
     // the name of the game, larger where few entries stand below it; it is the way to another one
+    // (a little smaller where the room is short: the plate that says so stands below it)
     let (logo, above) = match (tidy, b.low) {
-        (true, true) => (0.85, 11.0),
+        (true, true) => (0.73, 10.0),
         (true, false) => (1.35, 29.0),
         (false, true) => (0.9, 30.0),
         (false, false) => (1.0, 43.0),
@@ -677,7 +678,9 @@ fn start(page: &Page, room: &Room, mut b: Ground, theme: &Theme) -> Node {
     let middle = (right - wide / 2.0 - b.x) / z;
     b.piece("iv.logo", middle - 75.5 * logo, above, 151.0 * logo, 66.0 * logo);
     if let Some(i) = s.switch {
-        let name = (b.x + (middle - 75.5 * logo) * z, b.y + above * z, 151.0 * logo * z, 66.0 * logo * z);
+        // (there is room at both sides of a small name for the word below it)
+        let w = (151.0 * logo * z).max(board::switch_wide(i, theme)).min(wide);
+        let name = (b.x + middle * z - w / 2.0, b.y + above * z, w, 66.0 * logo * z);
         b.stage.switch(i, Some(name), room, theme);
     }
     b.stage.put(list, right - wide, from, wide, needed);

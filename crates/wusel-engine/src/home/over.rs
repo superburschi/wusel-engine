@@ -52,6 +52,8 @@ impl Goal {
             Goal::Settings | Goal::Cheats | Goal::Report { .. } => Under { game, ..Under::default() },
             // (how it went belongs to the match, not to the menu)
             Goal::After | Goal::Statistics => Under { game, part: true, ..Under::default() },
+            // (IV has them like its statistics, beside its panel)
+            Goal::Saves { .. } if game == Some(GameId::S4) => Under { game, part: true, ..Under::default() },
             Goal::Saves { .. } | Goal::Leave { .. } => Under { game, dressed: true, ..Under::default() },
             Goal::Chains { all, .. } => under(all, game),
             Goal::Help(h) => under(&h.all, game),
@@ -93,6 +95,24 @@ pub fn share(area: [u32; 4], (w, h): (u32, u32)) -> Share {
     [of(area[0], w), of(area[1], h), of(area[2], w), of(area[3], h)]
 }
 
+/// What is beside IV's panel, for a window of this size with one view: there the panel stays seen.
+/// On a phone pages need all of it.
+pub(super) fn beside_panel(ui: &crate::ui::Ui, size: (u32, u32)) -> Share {
+    if ui.touch || crate::touch::is_phone() {
+        return WHOLE;
+    }
+    let end = ((ui.panel_end() * crate::panel_size::scale_of(size)).ceil() as u32).min(size.0);
+    share([end, 0, size.0 - end, size.1], size)
+}
+
+/// Where a page over this match goes that is a window: in IV beside the panel.
+pub(super) fn window_of(r: &Running) -> Share {
+    match &r.scene {
+        Some(sc) if r.views.is_empty() && r.beside.is_none() => beside_panel(&sc.ui, (r.config.width, r.config.height)),
+        _ => WHOLE,
+    }
+}
+
 /// The same in pixels. Where a page would not fit, it takes the whole window.
 pub(super) fn area([x, y, w, h]: Share, size: (u32, u32)) -> [u32; 4] {
     let of = |share: f32, all: u32| (share * all as f32).round() as u32;
@@ -122,6 +142,8 @@ pub struct Over {
     asks: Option<u8>,
     /// They ask whoever closes the window.
     closing: bool,
+    /// They ask whether to leave the match.
+    leaves: bool,
     /// They show how everybody does: when that was counted.
     counted: Option<Instant>,
     /// Somebody wants to report something as soon as they are there.
@@ -231,7 +253,7 @@ fn unsay(r: &mut Running) {
 }
 
 /// The game that is played, the first person's if there are several.
-fn game_of(r: &Running) -> Option<GameId> {
+pub(super) fn game_of(r: &Running) -> Option<GameId> {
     r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session)).and_then(first_game)
 }
 
@@ -245,8 +267,9 @@ pub(crate) fn chains(m: &Match, player: u8, house: Option<String>, part: Share, 
     Goal::Chains { all: super::chains::of_match(m, player).into(), house, part, beside }
 }
 
-/// All help for whoever asked, in this part of the window.
-pub(crate) fn help(session: &Session, asked: Asked, part: Share) -> Goal {
+/// All help for whoever asked, in this part of the window. `map`: what it is called, or the mission;
+/// `words`: what it says of itself, if the view has not told that.
+pub(crate) fn help(session: &Session, asked: Asked, map: &str, words: &str, part: Share) -> Goal {
     let (left, top) = (asked.area[0] as f32, asked.area[1] as f32);
     Goal::Help(Box::new(Help {
         all: super::chains::of_match(session.running(), asked.player.unwrap_or(0)),
@@ -254,7 +277,7 @@ pub(crate) fn help(session: &Session, asked: Asked, part: Share) -> Goal {
         seen: asked.seen.iter().map(|s| [s.at[0] - left, s.at[1] - top, s.at[2], s.at[3]]).collect(),
         pictures: Vec::new(),
         window: None,
-        question: Some(Question::of(session, asked)),
+        question: Some(Question::of(session, asked, map, words)),
     }))
 }
 
@@ -266,8 +289,11 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     signals::set_people(r.table.as_ref().map(|t| t.mates()).or(r.scene.as_ref().map(|s| s.mates())).unwrap_or_default());
     let (to, from) = channel();
     let part = match &goal {
-        Goal::Settings | Goal::After | Goal::Statistics | Goal::Cheats | Goal::Saves { .. } | Goal::Leave { .. } => WHOLE,
+        Goal::Settings | Goal::After | Goal::Cheats | Goal::Leave { .. } => WHOLE,
+        Goal::Saves { .. } | Goal::Statistics => window_of(r),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
+        // (whoever has the whole window sees the panel beside it)
+        Goal::Help(h) if h.part == WHOLE => window_of(r),
         Goal::Help(h) => h.part,
     };
     let question = if let Goal::Help(h) = &mut goal { h.question.take() } else { None };
@@ -276,6 +302,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     let under = goal.under(game_of(r));
     let (gpu, format) = (r.gpu.clone(), r.format);
     let closing = matches!(goal, Goal::Leave { closing: true, .. });
+    let leaves = !closing && matches!(goal, Goal::Leave { .. } | Goal::After);
     let with_saves = matches!(goal, Goal::Saves { .. });
     std::thread::spawn(move || {
         let ready = std::thread::scope(|s| {
@@ -287,7 +314,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
         });
         to.send(ready)
     });
-    r.over = Some(Over { goal: Some(goal), drawn: false, coming: Some(from), home: None, part, mouse: None, held: None, asks: None, closing, reports: false, counted: None });
+    r.over = Some(Over { goal: Some(goal), drawn: false, coming: Some(from), home: None, part, mouse: None, held: None, asks: None, closing, leaves, reports: false, counted: None });
     true
 }
 
@@ -299,7 +326,7 @@ pub(super) fn take_up(r: &mut Running, mut home: Box<Home>, part: [u32; 4]) {
     }
     home.input.devices.set_pads(crate::settings::get().controller);
     let part = share(part, (r.config.width, r.config.height));
-    r.over = Some(Over { goal: None, drawn: true, coming: None, home: Some(home), part, mouse: None, held: None, asks: None, closing: false, reports: false, counted: None });
+    r.over = Some(Over { goal: None, drawn: true, coming: None, home: Some(home), part, mouse: None, held: None, asks: None, closing: false, leaves: false, reports: false, counted: None });
     let_go(r);
 }
 
@@ -307,6 +334,11 @@ pub(super) fn take_up(r: &mut Running, mut home: Box<Home>, part: [u32; 4]) {
 pub(super) fn shut(r: &mut Running) {
     unsay(r);
     close(r);
+}
+
+/// The question whether to leave the match is there to be read.
+pub(super) fn asks_to_leave(r: &Running) -> bool {
+    r.over.as_ref().is_some_and(|o| o.leaves && o.home.is_some())
 }
 
 /// They are there, and all events are theirs.
@@ -367,6 +399,7 @@ pub(crate) fn look(r: &mut Running) {
     let size = (w, h);
     let givers = may_give_up(r);
     let players = players(r);
+    let no_debug = !r.debug.is_there();
     let told = matches!(goal, Goal::After).then(|| after::told(r));
     let stands = matches!(goal, Goal::Statistics).then(|| after::standing(r)).flatten();
     let counted = stands.is_some().then(Instant::now);
@@ -378,6 +411,7 @@ pub(crate) fn look(r: &mut Running) {
     match Home::with(&r.gpu, r.format, size, false, ready) {
         Ok(mut home) => {
             (home.menu.world.may_give_up, home.menu.world.players, home.menu.world.saving) = (givers, players, saving);
+            home.menu.world.no_debug = no_debug;
             let session = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session));
             home.menu.world.start_now = session.and_then(crate::my_start::of_match);
             home.menu.world.to_replay = session.is_some_and(|s| crate::again::can_go_back(s, r.behind.as_deref()));
@@ -554,7 +588,7 @@ pub(crate) fn event(r: &mut Running, args: &Args, el: &ActiveEventLoop, event: W
                 return Vec::new(); // the match ended meanwhile
             }
             let part = theirs(r);
-            let view = frame.texture.create_view(&Default::default());
+            let view = frame.view.clone();
             crate::draw_match(r, &view);
             if let Some(home) = r.over.as_mut().and_then(|o| o.home.as_deref_mut()) {
                 home.render_in(&r.gpu, &view, part);

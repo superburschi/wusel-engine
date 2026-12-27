@@ -58,6 +58,57 @@ impl LandTextures {
     }
 }
 
+/// The sets of ground: of most maps, with snow on the mountains, and of "The New World" (the second
+/// mission CD and the one after it), with lava.
+pub const FIRST_SET: u32 = 2;
+pub const NEW_WORLD: u32 = 41;
+
+/// The seamless pages of bare rock and of what lies on top of it, and the one with the borders
+/// between them.
+const ROCK: usize = 8;
+const TOPS: usize = 17;
+const ON_ROCK: usize = 16;
+
+impl LandTextures {
+    /// The ground of "The New World" with snow in the place of the lava, put together from both sets:
+    /// the snow is that of the first one, and the rock between it gets the colours of the other's.
+    pub fn new_world_with_snow(gfx_dir: &Path, high: bool) -> Result<Self> {
+        let mut new = Self::open(gfx_dir, NEW_WORLD, high)?;
+        let old = Self::open(gfx_dir, FIRST_SET, high)?;
+        new.take_snow(&old);
+        Ok(new)
+    }
+
+    /// The same for whoever has read both: this is the new world's, and `from` the first set.
+    pub fn take_snow(&mut self, from: &Self) {
+        let (there, here) = (spread(&from.pages[ROCK]), spread(&self.pages[ROCK]));
+        self.pages[TOPS] = from.pages[TOPS].clone();
+        let mut page = from.pages[ON_ROCK].clone();
+        for p in page.chunks_exact_mut(4) {
+            let [r, g, b] = [0, 1, 2].map(|c| f32::from(p[c]));
+            // snow is bluish and bright, the rock of that set brown
+            let bright = (3.0 * r + 6.0 * g + b) / 10.0;
+            let snow = ((b - r + 15.0) / 30.0).clamp(0.0, 1.0) * ((bright - 50.0) / 50.0).clamp(0.0, 1.0);
+            for (c, was) in [r, g, b].into_iter().enumerate() {
+                let rock = here[c].0 + (was - there[c].0) * here[c].1 / there[c].1.max(1.0);
+                p[c] = (rock * (1.0 - snow) + was * snow).clamp(0.0, 255.0) as u8;
+            }
+        }
+        self.pages[ON_ROCK] = page;
+    }
+}
+
+/// Of red, green and blue of a page: how much there is on average, and how far it goes from that.
+fn spread(page: &[u8]) -> [(f32, f32); 3] {
+    let n = (page.len() / 4).max(1) as f64;
+    [0, 1, 2].map(|c| {
+        let all = || page.iter().skip(c).step_by(4).map(|&v| f64::from(v));
+        let mean = all().sum::<f64>() / n;
+        let far = all().map(|v| (v - mean).powi(2)).sum::<f64>() / n;
+        (mean as f32, far.sqrt() as f32)
+    })
+}
+
 /// Page with a seamless 8×8-vertex tile for a ground type, if any.
 pub fn big_tile_page(t: u8) -> Option<u8> {
     Some(match t {
@@ -125,8 +176,6 @@ const TRANSITIONS: &[(u8, u8, u8, u8, u8, bool)] = &[
     (6, 6, 5, 2, 1, false),
     (48, 0, 5, 0, 2, true),
     (0, 48, 5, 1, 2, true),
-    (7, 5, 5, 2, 2, false),
-    (7, 4, 5, 2, 3, false),
     (0, 1, 6, 0, 0, false),
     (1, 2, 6, 1, 0, false),
     (2, 3, 6, 2, 0, false),
@@ -209,4 +258,201 @@ pub fn transition(pair: u8, single: u8) -> Option<Transition> {
             cell_y: e.4,
             alt_row: e.5,
         })
+}
+
+/// What a triangle of the land is drawn with.
+#[derive(Clone, Copy, Debug)]
+pub enum Drawn {
+    /// A seamless page.
+    Seamless(u8),
+    /// A part of a hexagon: the corner of this number lies in its middle, the others on its rim.
+    Border(Transition, usize),
+}
+
+/// Where a river (or the sea) meets sand and grass at once: water in the middle, and in each of the
+/// six parts, clockwise, first sand and then grass. The cell beside it has them the other way round.
+const MOUTH: Transition = Transition { page: 5, cell_x: 2, cell_y: 2, alt_row: false };
+
+const GRASS: u8 = 16;
+const SAND: u8 = 48;
+const RIVERS: std::ops::RangeInclusive<u8> = 96..=99;
+
+fn is_water(t: u8) -> bool {
+    t <= 7 || RIVERS.contains(&t)
+}
+
+/// The picture for a triangle with these grounds at its corners. `clockwise`: the way the corners go
+/// round, as it is seen on the screen.
+pub fn picture(types: [u8; 3], clockwise: bool) -> Drawn {
+    let t = settled(types);
+    if let Some(drawn) = by_rule(t) {
+        return drawn;
+    }
+    if let Some(odd) = (0..3).find(|&n| is_water(t[n])).filter(|_| t.contains(&SAND) && t.contains(&GRASS)) {
+        let first = (odd + if clockwise { 1 } else { 2 }) % 3;
+        return Drawn::Border(Transition { cell_x: MOUTH.cell_x + u8::from(t[first] != SAND), ..MOUTH }, odd);
+    }
+    // three kinds that never lie side by side: a border between two of them, else a seamless page
+    let border = |odd: usize| transition(t[(odd + 1) % 3], t[odd]).map(|tr| Drawn::Border(tr, odd));
+    let different = t[0] != t[1] && t[1] != t[2] && t[0] != t[2];
+    let any = different.then(|| (0..3).find_map(border)).flatten();
+    any.unwrap_or_else(|| Drawn::Seamless(t.iter().find_map(|&x| big_tile_page(x)).unwrap_or(0)))
+}
+
+/// One kind of ground, or two that have a border.
+fn by_rule(t: [u8; 3]) -> Option<Drawn> {
+    if t[0] == t[1] && t[1] == t[2] {
+        return big_tile_page(t[0]).map(Drawn::Seamless).or_else(|| Some(Drawn::Border(transition(t[0], t[0])?, 2)));
+    }
+    let odd = (0..3).find(|odd| t[(odd + 1) % 3] == t[(odd + 2) % 3])?;
+    Some(Drawn::Border(transition(t[(odd + 1) % 3], t[odd])?, odd))
+}
+
+/// The grounds that a triangle at the water is drawn as if there is no picture for its own: rivers of
+/// different width, and the sea a river flows into, become one water, and every land except sand is
+/// grass. So there is a bank wherever there is land.
+fn settled(t: [u8; 3]) -> [u8; 3] {
+    let waters = t.iter().filter(|&&g| is_water(g)).count();
+    if waters == 0 || by_rule(t).is_some() {
+        return t;
+    }
+    if waters == 3 {
+        let different = t[0] != t[1] && t[1] != t[2] && t[0] != t[2];
+        if different && !t.iter().any(|g| RIVERS.contains(g)) {
+            return t;
+        }
+        // a river is as shallow as the beach, and there are pictures from one depth to the next
+        let depth = t.map(|g| if RIVERS.contains(&g) { 0 } else { g });
+        let least = depth[0].min(depth[1]).min(depth[2]);
+        return depth.map(|d| d.min(least + 1));
+    }
+    let river = t.iter().any(|g| RIVERS.contains(g));
+    let water = if t.contains(&SAND) || !river {
+        0
+    } else {
+        // (the bank of the sea is that of the widest river)
+        let width = |g: u8| if RIVERS.contains(&g) { g } else { *RIVERS.end() };
+        let widths = || t.into_iter().filter(|&g| is_water(g)).map(width);
+        let (least, most) = (widths().min().unwrap_or(0), widths().max().unwrap_or(0));
+        (least + most).div_ceil(2)
+    };
+    t.map(|g| match g {
+        g if is_water(g) => water,
+        SAND => SAND,
+        _ => GRASS,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every ground there are pictures of.
+    fn grounds() -> Vec<u8> {
+        (0..=255u8).filter(|&t| big_tile_page(t) != Some(0) || t == GRASS).collect()
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum Kind {
+        Water,
+        Sand,
+        Green,
+    }
+
+    fn kind(t: u8) -> Kind {
+        match t {
+            SAND => Kind::Sand,
+            t if is_water(t) => Kind::Water,
+            _ => Kind::Green,
+        }
+    }
+
+    /// What the picture shows at each corner.
+    fn shown(drawn: Drawn, clockwise: bool) -> Option<[Kind; 3]> {
+        let Drawn::Border(t, odd) = drawn else { return None };
+        if t.page == MOUTH.page && t.cell_x >= MOUTH.cell_x && t.cell_y == MOUTH.cell_y {
+            let sand = (odd + if (t.cell_x == MOUTH.cell_x) == clockwise { 1 } else { 2 }) % 3;
+            return Some([0, 1, 2].map(|n| if n == odd { Kind::Water } else if n == sand { Kind::Sand } else { Kind::Green }));
+        }
+        let at = |e: &&(u8, u8, u8, u8, u8, bool)| (e.2, e.3, e.4) == (t.page, t.cell_x, t.cell_y);
+        let entry = TRANSITIONS.iter().find(at)?;
+        Some([0, 1, 2].map(|n| kind(if n == odd { entry.1 } else { entry.0 })))
+    }
+
+    /// All triangles that a river can be part of, and so everything around each of its cells:
+    /// water where there is water, sand where there is sand, and a bank in between.
+    #[test]
+    fn rivers_have_banks_everywhere() {
+        let all = grounds();
+        assert!(all.len() > 30, "{all:?}");
+        for river in RIVERS {
+            for &a in &all {
+                for &b in &all {
+                    for t in [[river, a, b], [b, river, a], [a, b, river]] {
+                        for clockwise in [true, false] {
+                            let drawn = picture(t, clockwise);
+                            assert_eq!(shown(drawn, clockwise), Some(t.map(kind)), "{t:?}: {drawn:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_shore_has_a_border_everywhere() {
+        let all = grounds();
+        for &a in &all {
+            for &b in all.iter().filter(|&&b| !is_water(b)) {
+                for t in [[0, a, b], [b, 0, a], [a, b, 0]] {
+                    let drawn = picture(t, true);
+                    assert_eq!(shown(drawn, true), Some(t.map(kind)), "{t:?}: {drawn:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn grounds_with_a_picture_of_their_own_keep_it() {
+        for e in TRANSITIONS {
+            assert_eq!(settled([e.0, e.0, e.1]), [e.0, e.0, e.1]);
+            let Drawn::Border(t, 2) = picture([e.0, e.0, e.1], true) else { panic!("{e:?}") };
+            assert_eq!((t.page, t.cell_x, t.cell_y, t.alt_row), (e.2, e.3, e.4, e.5));
+        }
+        // between rivers of different width the one in the middle, if there is one
+        assert_eq!(settled([96, 98, 16]), [97, 97, 16]);
+        assert_eq!(settled([16, 97, 98]), [16, 98, 98]);
+        assert_eq!(settled([0, 16, 99]), [99, 16, 99]);
+        // no grass in the sea
+        assert_eq!(settled([2, 2, 5]), [2, 2, 3]);
+        assert_eq!(settled([0, 0, 97]), [0, 0, 0]);
+        // where there is no water, nothing changes
+        assert_eq!(settled([17, 32, 33]), [17, 32, 33]);
+    }
+
+    /// Two pixels a page: a darker and a lighter one.
+    fn set(rock: [[u8; 4]; 2], other: u8) -> LandTextures {
+        let mut pages = vec![vec![other; 8]; PAGES];
+        pages[ROCK] = rock.concat();
+        LandTextures { size: 1, pages }
+    }
+
+    #[test]
+    fn snow_lies_on_the_rock_of_the_new_world() {
+        let brown = [[80, 70, 40, 255], [160, 150, 100, 255]];
+        let green = [[70, 80, 60, 255], [150, 170, 130, 255]];
+        let mut old = set(brown, 1);
+        let snow = [200, 220, 250, 255];
+        old.pages[TOPS] = snow.repeat(2);
+        old.pages[ON_ROCK] = [snow, brown[0]].concat();
+        let mut new = set(green, 2);
+        new.take_snow(&old);
+        assert_eq!(new.pages[TOPS], old.pages[TOPS]);
+        assert_eq!(new.pages[ON_ROCK][..4], snow, "snow stays as it is");
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
+        assert!(new.pages[ON_ROCK][4..].iter().zip(green[0]).all(|(a, b)| near(*a, b)), "{:?}", &new.pages[ON_ROCK]);
+        // everything else is the new world's
+        assert_eq!(new.pages[ROCK], green.concat());
+        assert!((0..PAGES).filter(|n| ![ROCK, TOPS, ON_ROCK].contains(n)).all(|n| new.pages[n] == [2; 8]));
+    }
 }

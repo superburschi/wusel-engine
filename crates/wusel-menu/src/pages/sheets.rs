@@ -89,18 +89,23 @@ impl Menu {
         let trials = self.experiments();
         let own = |t: &Tribe| match t {
             _ if Some(*t) == p.tribe => true,
-            _ if !trials && is_hidden(s, *t) => false,
+            _ if !self.offers_tribe(s, *t) || !trials && is_hidden(s, *t) => false,
             _ => !alone || t.game == s.rules() && !t.is_adopted(),
         };
         let tribes = s.all_tribes(n).into_iter().filter(|t| (!p.fixed || Some(*t) == p.tribe) && own(t)).map(Some);
         let mut all: Vec<Played> = chance.chain(tribes).map(|tribe| Played { tribe, guise: None }).collect();
-        for (guise, usual) in s.guises(n).into_iter().filter(|g| !alone && trials || p.guise == Some(g.0)) {
+        for (guise, usual) in s.guises(n).into_iter().filter(|g| !alone && trials && self.offers_tribe(s, g.0) || p.guise == Some(g.0)) {
             let variants = if p.guise == Some(guise) { s.variants(n, guise) } else { vec![usual] };
             let variants = variants.into_iter().filter(|v| !p.fixed || Some(*v) == p.tribe);
             all.extend(variants.map(|v| Played { tribe: Some(v), guise: Some(guise) }));
         }
         all.sort_by_key(|x| (x.kin(s), x.tribe.is_some_and(|t| is_hidden(s, t))));
         all
+    }
+
+    /// Of a game that is offered, or of the one that is played.
+    fn offers_tribe(&self, s: &Setup, t: Tribe) -> bool {
+        [t.game, t.home().game].into_iter().all(|g| g == s.rules() || self.world.offers(tag(g)))
     }
 
     /// Whether the tribes that only have other pictures stand in the list of this place: once somebody
@@ -117,7 +122,7 @@ impl Menu {
 
     /// There are tribes or pictures for this place that only whoever asks for experimental things sees.
     fn hides_trials(&self, s: &Setup, n: u8) -> bool {
-        let there = || s.all_tribes(n).iter().any(|t| is_hidden(s, *t)) || !s.guises(n).is_empty();
+        let there = || s.all_tribes(n).iter().any(|t| self.offers_tribe(s, *t) && is_hidden(s, *t)) || s.guises(n).iter().any(|g| self.offers_tribe(s, g.0));
         !self.experiments() && self.with_foreign() && s.place(n).is_some_and(|p| !p.fixed) && there()
     }
 
@@ -148,7 +153,7 @@ impl Menu {
     /// the same as on the page with the games.
     fn foreign_line(&self, s: &Setup, n: u8) -> Option<Item> {
         let trials = self.experiments();
-        let more = || s.all_tribes(n).iter().any(|t| t.game != s.rules() && (trials || !is_hidden(s, *t)));
+        let more = || s.all_tribes(n).iter().any(|t| t.game != s.rules() && self.offers_tribe(s, *t) && (trials || !is_hidden(s, *t)));
         let there = self.world.host() && self.guests().is_some() && s.place(n).is_some_and(|p| !p.fixed) && more();
         let on = self.with_foreign();
         there.then(|| Item {
@@ -265,8 +270,8 @@ impl Menu {
         if let Some(page) = self.goal_sheet(cell) {
             return Some(page);
         }
-        if let Some(key) = cell.strip_prefix("opt:") {
-            let o = self.world.options.iter().find(|o| o.key == key)?;
+        let of_people = |o: &&Opt| cell.strip_prefix("opt:") == Some(&o.key) && !o.peoples.is_empty();
+        if let Some(o) = self.world.options.iter().find(of_people) {
             let items = self.people_items(o);
             let first = items.chosen.and_then(|c| items.items.get(c)).map(|i| i.id).unwrap_or_default();
             return Some(Page::new("choose", "choose", &self.option_name(o)).with("main", Body::Items(items)).first(first));
@@ -320,14 +325,17 @@ impl Menu {
         if cell == "show-door" {
             return Some((self.t("watch-together"), self.show_doors()));
         }
-        if !cell.starts_with("balance:") && !["filter:group", "filter:show", "category", "group", "tribe", "compare:peoples"].contains(&cell) {
-            return None;
-        }
-        let page = if cell == "filter:group" && self.page() == "presets" { self.filter_sheet() } else { self.shown() };
+        let own = cell.starts_with("balance:") || ["filter:group", "filter:show", "category", "group", "tribe", "compare:peoples"].contains(&cell);
+        let page = match self.list_on(cell) {
+            Some(p) => p,
+            None if !own => return None,
+            None if cell == "filter:group" && self.page() == "presets" => self.filter_sheet(),
+            None => self.shown(),
+        };
         let (title, names, at) = page.parts.iter().find_map(|p| match &p.body {
             Body::Pick(k) if k.id == id(cell) => Some((k.name.clone(), k.names.clone(), k.at)),
             Body::Options(all) => all.iter().find(|e| e.id == id(cell)).and_then(|e| match &e.value {
-                Value::Choice { names, at } => Some((e.name.clone(), names.clone(), *at)),
+                Value::Choice { names, at } | Value::Few { names, at } => Some((e.name.clone(), names.clone(), *at)),
                 _ => None,
             }),
             _ => None,
@@ -340,7 +348,16 @@ impl Menu {
         Some((title.to_string(), Items { chosen: Some(at), ..Items::new("choice", items) }))
     }
 
+    /// The page on which the name of this choice opens a list of all ([`Page::lists`]).
+    fn list_on(&self, cell: &str) -> Option<Page> {
+        self.below_lists().find(|p| p.lists.contains(&id(cell)))
+    }
+
     pub(crate) fn chosen(&mut self, ui: &mut Ui, cell: &str, seat: usize, choice: usize) {
+        if let Some(p) = self.list_on(cell) {
+            // as if somebody had gone there with the arrows
+            return self.event(ui, &Event { seat, page: p.id, id: id(cell), index: 0, what: What::Choose(choice) });
+        }
         match cell {
             "preset-group" => return self.group_chosen(ui, choice),
             "preset-other" => return self.other_chosen(ui, seat, choice),
@@ -430,7 +447,17 @@ impl Menu {
             let (lines, there) = self.computer_lines("ai", &self.computers_here(s, n), p.computer.as_ref());
             chosen = there.map(|c| main.len() + c);
             main.extend(lines);
-            if !people {
+            let here = s.seat_of(n);
+            for (seat, name) in s.seats() {
+                if here == Some(seat) {
+                    chosen = Some(main.len());
+                }
+                let name = self.words_of(name);
+                let help = self.tw("mode-seat", &[("name", &name)]);
+                let sign = Some(Sign::Computer);
+                main.push(Item { sign, help: help.into(), rank: Rank::Small, ..Item::new(self.id(&format!("seat:{seat}")), &name) });
+            }
+            if !people && here.is_none() {
                 if p.computer.is_none() {
                     chosen = Some(main.len() + p.closed as usize);
                 }
@@ -575,7 +602,16 @@ impl Menu {
                     return true;
                 }
                 self.at.free.by_hand.remove(&n);
+                let mine = s.person(0, local).and_then(|p| p.place);
                 self.change(|s| {
+                    // (a script's own player goes where they were, or to a free place)
+                    if let Some(seat) = s.seat_of(n).map(str::to_owned) {
+                        let free = |m: &u8| *m != n && s.place(*m).is_some_and(|p| !p.closed) && !s.taken(*m);
+                        let to = mine.or_else(|| (1..=s.places.len() as u8).rev().find(free));
+                        if !to.is_some_and(|to| s.move_seat(&seat, to)) || mine.is_some() {
+                            return;
+                        }
+                    }
                     s.set_closed(n, false);
                     s.set_computer(n, None);
                     s.apply(0, sit);
@@ -598,6 +634,8 @@ impl Menu {
             (What::Press, _) => {
                 if name == "others" {
                     self.at.free.others ^= true;
+                } else if let Some(seat) = name.strip_prefix("seat:") {
+                    self.change(|s| _ = s.move_seat(seat, n));
                 } else if let Some(line) = name.strip_prefix("ai:") {
                     let (ai, level) = super::computers::behind(line);
                     let levels = s.computers(n).iter().filter(|c| c.ai == ai).count();
@@ -660,6 +698,9 @@ impl Menu {
         if then == Then::Away {
             return self.out(Out::Away([Away::Stay, Away::Leave, Away::Save][answer.min(2)]));
         }
+        if then == Then::Desktop {
+            return self.out(Out::DesktopIcon(answer > 0));
+        }
         if then == Then::Read {
             return self.news_seen();
         }
@@ -668,8 +709,9 @@ impl Menu {
         }
         let typed = text.trim().to_string();
         match then {
-            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Read => {}
+            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Read | Then::Desktop => {}
             Then::Do(all) => all.into_iter().for_each(|o| self.out(o)),
+            Then::Wrong(text) => self.report_wrong(ui, &text),
             Then::Source(id) => self.show_source(ui, &id),
             Then::Update => self.take_update(ui),
             Then::Tried => self.out(if answer == 1 { Out::Quit } else { Out::Install }),
@@ -720,6 +762,7 @@ impl Menu {
             Then::Account if typed.is_empty() => {}
             Then::Account if answer == 1 => self.out(Out::NewAccount(typed)),
             Then::Account => self.out(Out::LinkAccount(typed)),
+            Then::GoOnline(then) => self.go_online(ui, typed, then),
         }
     }
 }

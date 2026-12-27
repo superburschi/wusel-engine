@@ -98,6 +98,11 @@ fn set_status(s: Status) {
     *STATUS.lock().unwrap() = s;
 }
 
+/// For pictures of the pages about it: a version of which so many percent are here.
+pub(crate) fn pretend(version: &str, percent: u8) {
+    set_status(if percent < 100 { Status::Loading(version.into(), percent) } else { Status::Ready(version.into()) });
+}
+
 /// How long until a release is asked again for its package for this system.
 const AGAIN: Duration = Duration::from_secs(30 * 60);
 
@@ -118,6 +123,17 @@ static CAME_LATER: AtomicBool = AtomicBool::new(false);
 /// installed the next time, and nobody needs to hear about it.)
 pub fn came_later() -> bool {
     CAME_LATER.load(Ordering::Relaxed)
+}
+
+/// Started with `--noupdate`: this time nothing is looked up, loaded or installed.
+static LEFT_OUT: AtomicBool = AtomicBool::new(false);
+
+pub fn leave_out() {
+    LEFT_OUT.store(true, Ordering::Relaxed);
+}
+
+pub fn is_left_out() -> bool {
+    LEFT_OUT.load(Ordering::Relaxed)
 }
 
 /// Whether updates run here at all.
@@ -358,9 +374,17 @@ pub(crate) struct Package {
     sums: String,
 }
 
+/// How the names of our packages begin.
+const OURS: &str = "wusel-engine-";
+
 impl Package {
     /// The one whose name ends with `suffix`; `release`: the releases API's answer.
     pub fn of(release: &serde_json::Value, suffix: &str) -> Result<Package> {
+        Package::named(release, OURS, suffix)
+    }
+
+    /// The one whose name begins and ends like this.
+    pub fn named(release: &serde_json::Value, start: &str, suffix: &str) -> Result<Package> {
         let assets = release["assets"].as_array().context("no assets")?;
         let url_of = |pred: &dyn Fn(&str) -> bool| {
             assets
@@ -368,8 +392,10 @@ impl Package {
                 .find(|a| a["name"].as_str().is_some_and(pred))
                 .and_then(|a| Some((a["name"].as_str()?.to_string(), a["browser_download_url"].as_str()?.to_string())))
         };
-        // (the Warpzone build is no package of ours for this, and some are there under a second name)
-        let ours = |n: &str| n.ends_with(suffix) && n.starts_with("wusel-engine-") && !n.starts_with("wusel-engine-wz-") && !n.contains(['/', '\\']);
+        // (behind the name comes the version: those for Warpzone's launcher have a word in between, and
+        // some are there under a second name)
+        let version = |n: &str| n.strip_prefix(start).is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()));
+        let ours = |n: &str| n.ends_with(suffix) && version(n) && !n.contains(['/', '\\']);
         let (name, url) = url_of(&ours).context("the release has no package for this platform")?;
         let (_, sums) = url_of(&|n: &str| n == "SHA256SUMS").context("the release has no SHA256SUMS")?;
         let size = assets.iter().find(|a| a["name"].as_str() == Some(&*name)).and_then(|a| a["size"].as_u64()).unwrap_or(0);
@@ -466,14 +492,25 @@ fn alone(work: impl FnOnce() -> Result<Status>) -> Result<Status> {
     work()
 }
 
+/// A match is over, and nobody has looked since.
+static AFTER_MATCH: AtomicBool = AtomicBool::new(false);
+
+/// Back from a match: the menu looks at once whether there is a newer version, however long the match
+/// was. Whoever plays all evening gets it between two matches.
+pub fn after_match() {
+    AFTER_MATCH.store(true, Ordering::Relaxed);
+}
+
 /// In the menu, never in a match: asks again for what was not there yet. Until there is an answer
 /// everything stays as it is. `reading`: the page about the versions is open, whoever is there wants
 /// to know it now.
 pub fn look_again(reading: bool) {
     let asked = ASKED.lock().unwrap().map(|t| t.elapsed());
-    if !(is_due(&status(), asked, reading) || has_room_now()) || !enabled() || own_suffix().is_none() {
+    let after = AFTER_MATCH.load(Ordering::Relaxed) && is_due_after_match(&status(), asked);
+    if !(is_due(&status(), asked, reading) || after || has_room_now()) || !enabled() || own_suffix().is_none() {
         return;
     }
+    AFTER_MATCH.store(false, Ordering::Relaxed);
     *ASKED.lock().unwrap() = Some(Instant::now());
     let before = status();
     let load = crate::settings::updates() != Updates::Ask;
@@ -524,6 +561,12 @@ fn is_due(now: &Status, asked: Option<Duration>, reading: bool) -> bool {
         Status::There(_) | Status::Ready(_) | Status::Closed(_) | Status::Full(..) | Status::Failed(_) => asked.is_some_and(|t| t >= HOUR),
         Status::Idle | Status::Checking | Status::Loading(..) => false,
     }
+}
+
+/// The same after a match: whatever is known, there may be a newer one by now. (Only not twice in a
+/// minute, for matches that end at once.)
+fn is_due_after_match(now: &Status, asked: Option<Duration>) -> bool {
+    !matches!(now, Status::Idle | Status::Checking | Status::Loading(..)) && asked.is_none_or(|t| t >= SOON)
 }
 
 /// The newest release with a package for this system, of those after `ours` and up to the
@@ -738,6 +781,8 @@ pub(crate) fn start_again() {
 /// Start `exe` and end this process.
 fn restart(exe: &Path, arguments: Vec<OsString>) -> Result<()> {
     home::leave();
+    // (the next one shows every savegame)
+    crate::savegame::finish();
     home::command(exe).args(arguments).spawn().with_context(|| format!("starting {}", exe.display()))?;
     std::process::exit(0)
 }
@@ -1011,6 +1056,11 @@ mod tests {
         assert!(is_due(&Status::NotYet, None, false) && is_due(&Status::NotYet, Some(AGAIN), false));
         for busy in [Status::Idle, Status::Checking, Status::Loading(v(), 5)] {
             assert!(!is_due(&busy, Some(HOUR * 9), false) && !is_due(&busy, Some(HOUR * 9), true));
+            assert!(!is_due_after_match(&busy, Some(HOUR * 9)));
+        }
+        // after a match at once, also where a version is known already
+        for known in [Status::UpToDate, Status::NotYet, Status::Ready(v()), Status::There(v()), Status::Closed(v()), Status::Failed(String::new())] {
+            assert!(!is_due_after_match(&known, Some(SOON / 2)) && is_due_after_match(&known, Some(SOON)));
         }
     }
 
@@ -1024,6 +1074,8 @@ mod tests {
         let assets: Vec<_> = names.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": format!("https://example.org/{n}") })).collect();
         let package = Package::of(&serde_json::json!({ "assets": assets }), suffix).unwrap();
         assert_eq!((package.name, package.url), (engine.clone(), format!("https://example.org/{engine}")));
+        let other = Package::named(&serde_json::json!({ "assets": assets }), "wusel-engine-wz-", suffix).unwrap();
+        assert_eq!(other.name, names[1]);
         // the lasting name ends like the one with a version
         let two = ["Wusel-Engine-x86_64.AppImage", "wusel-engine-0.6.1-x86_64.AppImage.zsync", "wusel-engine-0.6.1-x86_64.AppImage", "SHA256SUMS"];
         let assets: Vec<_> = two.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": n })).collect();

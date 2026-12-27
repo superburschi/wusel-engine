@@ -139,6 +139,11 @@ impl Slant {
         is_land.then_some(Slant { at, lean: step * high as f32 })
     }
 
+    /// All of the land, with the corners that are empty because it leans, in pixels.
+    pub fn around(&self) -> Rect {
+        Rect::new(self.at.x + self.lean.min(0.0), self.at.y, self.at.w + self.lean.abs(), self.at.h)
+    }
+
     /// The largest piece of the land with this shape (width by height), in pixels.
     pub fn filling(&self, aspect: f32) -> Rect {
         // (a little of the edge may be half clear)
@@ -536,6 +541,14 @@ fn sign(s: Sign, px: u32) -> Image {
             let full = [(5.4, 9.6), (10.6, 9.6), (12.4, 13.0), (11.6, 14.0), (4.4, 14.0), (3.6, 13.0)];
             c.fill(&Shape::Poly(full.iter().map(|p| (p.0 * k, p.1 * k)).collect()), ink);
             c.fill(&disc(8.2, 7.4, 0.9), ink);
+        }
+        Sign::Film => {
+            // a picture that plays, between the holes along both edges
+            line(&mut c, &[(1.8, 2.8), (14.2, 2.8), (14.2, 13.2), (1.8, 13.2), (1.8, 2.8)], 1.4);
+            for x in [3.4, 6.2, 9.0, 11.8] {
+                [4.3, 10.9].iter().for_each(|y| c.fill(&square(x - 0.4, *y, 1.6, 0.9, 0.2), ink));
+            }
+            c.fill(&Shape::Poly([(6.4, 5.8), (10.4, 8.05), (6.4, 10.3)].iter().map(|p| (p.0 * k, p.1 * k)).collect()), ink);
         }
         Sign::Curves => {
             line(&mut c, &[(2.4, 2.0), (2.4, 13.6), (14.0, 13.6)], 1.6);

@@ -4,7 +4,7 @@
 //! whoever published it, is loaded from where that is; of the rest there is the
 //! way to its page, and back with the file.
 
-use super::{List, TAGS};
+use super::List;
 use crate::{
     menu::{Menu, Over, Then},
     out::Out,
@@ -79,8 +79,7 @@ impl Menu {
                 };
                 let room = players.is_none_or(|(from, to)| (from..=to).contains(&i.players)) && (size == 0 || i.class == Some(SIZES[size - 1]));
                 let group = if grouped { i.group.is_empty() } else { l.group.is_empty() || i.group == l.group };
-                let game = self.game_of(&l.list);
-                let game = game.is_empty() || i.tag == game;
+                let game = self.lists(&l.list, &i.tag);
                 let mut words = vec![i.title.as_str(), i.site.as_str(), i.group.as_str(), i.collector.as_deref().unwrap_or_default()];
                 words.extend(i.authors.iter().map(String::as_str));
                 state && kind && special && room && group && game && Menu::fits(&l.list.text, &words)
@@ -110,8 +109,7 @@ impl Menu {
     /// The groups of the chosen game with their maps, by name.
     fn library_groups(&self) -> BTreeMap<&str, Vec<&Offer>> {
         let mut out: BTreeMap<&str, Vec<&Offer>> = BTreeMap::new();
-        let game = self.game_of(&self.at.library.list);
-        for i in self.world.library.iter().filter(|i| !i.group.is_empty() && (game.is_empty() || i.tag == game)) {
+        for i in self.world.library.iter().filter(|i| !i.group.is_empty() && self.lists(&self.at.library.list, &i.tag)) {
             out.entry(&i.group).or_default().push(i);
         }
         out
@@ -131,6 +129,7 @@ impl Menu {
     fn library_row(&self, i: &Offer) -> Item {
         let row = Item {
             badge: self.badge_of(&i.tag).into(),
+            map: i.kind == OfferKind::Map,
             pic: if i.drawn { self.pic(Picture::Offer(i.id.clone())) } else { None },
             ..Item::new(self.id(&format!("item:{}", i.id)), &i.title)
         };
@@ -180,8 +179,7 @@ impl Menu {
             .with("filter", Body::Options(filters.collect::<Vec<_>>().into()));
         let note = self.state(&self.world.library_state, "library-reading");
         let count = if self.library_grouped() {
-            let game = self.game_of(&l.list);
-            self.world.library.iter().filter(|i| game.is_empty() || i.tag == game).count()
+            self.world.library.iter().filter(|i| self.lists(&l.list, &i.tag)).count()
         } else {
             // (without the way back out of a group)
             items.items.len() - usize::from(!l.group.is_empty())
@@ -227,7 +225,7 @@ impl Menu {
         let pic = if i.drawn { self.pic(Picture::Offer(i.id.clone())) } else { None };
         p = p.with("story", Body::Story { title: i.title.as_str().into(), text: text.trim().into(), pic });
         if let Some(c) = chosen {
-            let titled = |item: Item| Item { note: c.title.as_str().into(), ..item };
+            let titled = |item: Item| if item.help.is_empty() { Item { help: c.title.as_str().into(), ..item } } else { item };
             let mut act = Vec::new();
             match &c.state {
                 OfferState::Away | OfferState::Failed(_) => act.push(titled(self.main("download", "download", Some(Sign::Down)))),
@@ -405,8 +403,8 @@ impl Menu {
     pub(crate) fn on_library(&mut self, ui: &mut Ui, e: &Event, name: &str) {
         match (&e.what, name) {
             (What::Choose(n), "game") => {
-                let tags: Vec<&str> = TAGS.into_iter().filter(|t| self.world.library.iter().any(|i| i.tag == *t)).collect();
-                self.at.library.list.game = n.checked_sub(1).and_then(|n| tags.get(n)).copied().unwrap_or("").into();
+                let (_, tags) = self.game_tabs("", |t| self.world.library.iter().any(|i| i.tag == t));
+                self.at.library.list.game = tags.get(*n).copied().unwrap_or("").into();
                 self.at.library.group.clear();
             }
             (What::Text(t), "search") => self.at.library.list.text = t.clone(),
