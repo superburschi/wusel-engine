@@ -209,7 +209,7 @@ ui-dark-sphere = Mana pro Kugel: { $n }
 ui-dark-mushrooms = Pilze darin: { $n } von { $max }
 ui-dark-garrison = Innen: { $bows } Bogen, { $swords } Schwert
 ui-tower-strongest = Mit den stärksten Soldaten der Nähe besetzen
-ui-tower-none-stronger = Kein stärkerer in der Nähe
+ui-tower-none-stronger = Niemand Stärkeres in der Nähe
 ui-dark-fill = Füllen
 ui-dark-empty = Einen behalten
 
