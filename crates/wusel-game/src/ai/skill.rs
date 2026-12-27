@@ -10,7 +10,39 @@ macro_rules! skill {
         pub(super) struct Skill { $($(#[$doc])* pub $name: $type,)* }
         /// As the original's.
         const USUAL: Skill = Skill { $($name: $usual,)* };
+        impl Skill {
+            /// Another value for the one with this name, if there is one and it takes this.
+            fn set(&mut self, name: &str, value: &str) -> Option<()> {
+                match name {
+                    $(stringify!($name) => self.$name = Value::read(value)?,)*
+                    _ => return None,
+                }
+                Some(())
+            }
+        }
     };
+}
+
+/// What stands behind a name in [`PlayerAi::try_out`].
+trait Value: Sized {
+    fn read(text: &str) -> Option<Self>;
+}
+
+macro_rules! numbers {
+    ($($t:ty)*) => {$(
+        impl Value for $t {
+            fn read(text: &str) -> Option<$t> {
+                text.parse().ok()
+            }
+        }
+    )*};
+}
+numbers!(i32 u32 usize);
+
+impl Value for [u32; 3] {
+    fn read(text: &str) -> Option<[u32; 3]> {
+        text.split('-').map(Value::read).collect::<Option<Vec<u32>>>()?.try_into().ok()
+    }
 }
 
 skill! {
@@ -185,10 +217,43 @@ const LEVELS: [Skill; 3] = [
 impl PlayerAi {
     /// For what only those do who keep going ([`PlayerAi::sturdy`]).
     pub(super) fn skill(&self) -> Skill {
-        LEVELS[usize::from(self.level.clamp(1, 3)) - 1]
+        self.trial.unwrap_or(LEVELS[usize::from(self.level.clamp(1, 3)) - 1])
+    }
+
+    /// Plays with other values than those of its level, `wood=150,mix=0-90-10`: to measure what each of them
+    /// does (the example `cup` of `wusel-mind`). No match of players calls this, and a saved game forgets it.
+    pub fn try_out(&mut self, text: &str) -> Result<(), String> {
+        self.trial = None;
+        let mut skill = self.skill();
+        for one in text.split(',').map(str::trim).filter(|one| !one.is_empty()) {
+            one.split_once('=').and_then(|(name, value)| skill.set(name, value)).ok_or_else(|| format!("{one}: no such value, see skill.rs"))?;
+        }
+        self.trial = Some(skill);
+        Ok(())
     }
 
     pub(super) fn skill_if_sturdy(&self, g: &Game) -> Skill {
         if self.sturdy(g) { self.skill() } else { USUAL }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_values_can_be_tried_out() {
+        let mut pa = PlayerAi { level: 2, ..PlayerAi::default() };
+        let usual = pa.skill();
+        pa.try_out("wood=150, mix=0-90-10,barracks=5").unwrap();
+        let tried = pa.skill();
+        assert_eq!((tried.wood, tried.mix, tried.barracks), (150, [0, 90, 10], 5));
+        // everything else stays as its level has it, also the second time
+        pa.try_out("rocks=1").unwrap();
+        assert_eq!(format!("{:?}", pa.skill()), format!("{:?}", Skill { rocks: 1, ..usual }));
+        for wrong in ["nothing=1", "wood", "wood=much", "mix=1-2"] {
+            assert!(pa.try_out(wrong).is_err(), "{wrong}");
+        }
+        assert_eq!(pa.skill().rocks, usual.rocks, "after a mistake it plays as usual");
     }
 }

@@ -125,6 +125,9 @@ pub struct PlayerAi {
     /// What it holds against whom, by player (`grudge.rs`), and how much it puts up with (0: as usual).
     pub wrongs: Vec<(u8, u16)>,
     pub patience: u16,
+    /// Other values than those of its level (`try_out`).
+    #[serde(skip)]
+    trial: Option<skill::Skill>,
 }
 
 impl PlayerAi {

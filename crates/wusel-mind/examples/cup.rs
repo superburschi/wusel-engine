@@ -19,6 +19,15 @@
 //! `WUSEL_STURDY=0`: they stand still where the original's do.
 //! `WUSEL_TEMPER=aggressive,usual`: how quick the two are to go to war.
 //! `WUSEL_PEACE=40`: nobody attacks before that minute.
+//! `WUSEL_KEYS=JSHPIIH0,…`: number 100 is the original's random map with the first of these keys, and
+//! so on, for as many players as the key says, in two teams. `WUSEL_TEAMS=1,2`: the players of the
+//! first side. `WUSEL_RANDOM=8,768,70,15`: without keys, the random maps have so many players, this
+//! size, so much land and so rich mountains (5, 10, 15). `WUSEL_SEED=7`: the same with other luck.
+//!
+//! `own:3~wood=150,homes=4` plays with other values than those of its level; their names are in
+//! `crates/wusel-game/src/ai/skill.rs`. `goods=40` and `folk=10` are so many more to begin with,
+//! `notower=1` is without the large tower of the start. So `own:3~wood=150/0 own:3/same`
+//! says what one value does.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -33,7 +42,7 @@ use wusel_game::game::Game;
 use wusel_game::grid::{Pos, Spiral};
 use wusel_game::ids::{good, settler};
 use wusel_game::military::{PRIEST, level, warrior_type, wt};
-use wusel_game::randmap::{Params, map_for_path, name_of};
+use wusel_game::randmap::{Params, map_for_path, name_of, start_positions};
 use wusel_game::rules::Rules;
 use wusel_game::script::{GameSetup, Slot};
 use wusel_game::vehicle::vt;
@@ -72,12 +81,57 @@ fn map_of(number: u32) -> MapFile {
         let file = install::find().expect("no files of Settlers IV").join("Map").join("Multiplayer").join(format!("{name}.map"));
         return MapFile::open(&install::resolve(&file)).expect("a map of the game");
     }
-    let p = Params { seed: number, size: 256, players: 2, mirror: 1, ..Params::default() };
-    map_for_path(Path::new(&name_of(&p))).expect("a random map")
+    if let Some(key) = key_of(number) {
+        return wusel_match::setup::random::settlers_iv(Path::new(&format!("RD_{key}.s4world"))).expect("a random map of the original");
+    }
+    map_for_path(Path::new(&name_of(&random(number)))).expect("a random map")
 }
 
-/// Who it is, and at which level.
+/// The random maps of the original by their keys, if there are any.
+fn key_of(number: u32) -> Option<String> {
+    let keys = std::env::var("WUSEL_KEYS").ok()?;
+    let keys: Vec<&str> = keys.split(',').collect();
+    Some(keys[(number - 100) as usize % keys.len()].to_owned())
+}
+
+fn random(number: u32) -> Params {
+    if let Some(key) = key_of(number) {
+        return Params::from_key(&key).expect("no such random map");
+    }
+    let mut p = Params { seed: number, size: 256, players: 2, mirror: 1, ..Params::default() };
+    if let Ok(text) = std::env::var("WUSEL_RANDOM") {
+        let n: Vec<u32> = text.split(',').map(|n| n.parse().expect("a number")).collect();
+        (p.players, p.size, p.land, p.minerals) = (n[0], n[1], n[2], n[3]);
+    }
+    assert!(p.valid(), "no such random map: {p:?}");
+    p
+}
+
+/// The side of every player: two against each other, or the halves of a mirrored map.
+fn seats(number: u32) -> Vec<usize> {
+    if number < MAPS.len() as u32 || random(number).players == 2 {
+        return vec![0, 1];
+    }
+    let all: Vec<usize> = match std::env::var("WUSEL_TEAMS") {
+        Ok(first) => {
+            let first: Vec<u32> = first.split(',').map(|n| n.parse().expect("a player")).collect();
+            (1..=random(number).players).map(|p| usize::from(!first.contains(&p))).collect()
+        }
+        _ => start_positions(&random(number)).into_iter().map(|(x, y)| usize::from(x < y)).collect(),
+    };
+    assert_eq!(2 * all.iter().sum::<usize>(), all.len(), "the teams are not of the same size");
+    all
+}
+
+/// The tribe of the `nth` player of a side: its own, then the others in turn.
+fn tribe_in_team(first: u8, nth: usize) -> u8 {
+    const ALL: [u8; 7] = [0, 1, 2, 4, 5, 6, 7];
+    ALL.iter().position(|t| *t == first).map_or(first, |i| ALL[(i + nth) % ALL.len()])
+}
+
+/// Who it is, and at which level (without the numbers it tries out).
 fn level_of(who: &str, usual: u8) -> (&str, u8) {
+    let who = who.split('~').next().unwrap_or(who);
     match who.rsplit_once(':').map(|(name, level)| (name, level.parse())) {
         Some((name, Ok(level @ 1..=3))) => (name, level),
         _ => (who, usual),
@@ -103,26 +157,34 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
     let map = map_of(number);
     let mut setup = GameSetup::from_map(&map);
     setup.start_resources = t.goods;
+    let of = seats(number);
     for (n, s) in setup.slots.iter_mut().enumerate() {
-        *s = if n < 2 { Slot { team: n as u8 + 1, kind: 3 } } else { Slot { team: 0, kind: 0 } };
+        *s = of.get(n).map_or(Slot { team: 0, kind: 0 }, |side| Slot { team: *side as u8 + 1, kind: 3 });
     }
-    setup.tribes = sides.iter().map(|s| s.1).collect();
+    let tribes: Vec<u8> = (0..of.len()).map(|n| tribe_in_team(sides[of[n]].1, of[..n].iter().filter(|s| **s == of[n]).count())).collect();
+    let everybody = || (1u8..).zip(of.iter().copied());
+    setup.tribes = tribes.clone();
     setup.tribes.resize(setup.slots.len(), 0);
     let mut g = Game::from_map_with(&map, rules.clone(), setup).expect("a match");
     g.tweaks = wusel_match::options::s4(&wusel_options::Preset::builtin(2).rules(&[wusel_options::Game::S4]));
     g.tweaks.sturdy_computers &= std::env::var("WUSEL_STURDY").map_or(true, |s| s != "0");
+    // (the same map once more, with other luck)
+    if let Ok(seed) = std::env::var("WUSEL_SEED") {
+        g.rng = wusel_game::rng::Rand16::new(seed.parse().expect("a number"));
+    }
     g.tweaks.agreed.peace = std::env::var("WUSEL_PEACE").map_or(0, |s| s.parse().expect("minutes"));
-    assert_eq!([1, 2].map(|p| g.tribe_of(p)), sides.map(|s| s.1), "map {number} has tribes of its own");
+    assert!(everybody().all(|(p, _)| g.tribe_of(p) == tribes[usize::from(p) - 1]), "map {number} has tribes of its own");
     let levels = sides.map(|s| level_of(&s.0, t.level).1);
     let who = sides.map(|s| made(level_of(&s.0, t.level).0, number));
-    for ((p, _), level) in (1..).zip(&who).zip(levels).filter(|((_, w), _)| w.is_none()) {
-        g.set_ai(p, level);
+    for (p, side) in everybody().filter(|(_, side)| who[*side].is_none()) {
+        g.set_ai(p, levels[side]);
     }
     let mut m = Match::from(g);
     let tempers = std::env::var("WUSEL_TEMPER").unwrap_or_default();
     m.set_tempers(tempers.split(',').map(|t| Temper::from_name(t).unwrap_or_default()).collect());
     let mut minds: Vec<(u8, Box<dyn Brain>)> = Vec::new();
-    for ((p, who), level) in (1..).zip(&who).zip(levels) {
+    for (p, side) in everybody() {
+        let (who, level) = (&who[side], levels[side]);
         let c = who.as_ref().map_or(Computer::new(S4_OWN, level), |w| Computer::of(w, level));
         m.set_computer(p, Some(c.clone()));
         if let Some(w) = who {
@@ -130,11 +192,37 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
             minds.push((p, w.begin(seat, &m, None)));
         }
     }
+    let mut without: Vec<u8> = Vec::new();
+    // (`own:3~hands=1,spare=80`: with other numbers)
+    for (n, side) in of.iter().enumerate() {
+        if let Some((_, text)) = sides[*side].0.split_once('~') {
+            // (`goods=40`, `folk=10`: so many more to begin with; `notower=1`: without the large tower of the start)
+            let (more, text): (Vec<&str>, Vec<&str>) = text.split(',').partition(|x| ["goods=", "folk=", "notower="].iter().any(|k| x.starts_with(k)));
+            let g = m.s4_mut().expect("Settlers IV");
+            g.ai.players[n].try_out(&text.join(",")).unwrap();
+            let given = |what: &str| more.iter().find_map(|x| x.strip_prefix(what)).map_or(0, |v| v.parse().expect("so many"));
+            if given("goods=") + given("folk=") > 0 {
+                g.gift_start(n as u8 + 1, given("goods="), given("folk="), 0);
+            }
+            if given("notower=") > 0 {
+                without.push(n as u8 + 1);
+            }
+        }
+    }
     let mut orders: Vec<(u8, Order)> = Vec::new();
+    if !without.is_empty() {
+        m.step(&orders);
+        let g = m.s4().expect("Settlers IV");
+        let large = |e: &&wusel_game::entity::Entity| e.alive && without.contains(&e.owner) && matches!(&e.kind, Kind::Building(b) if b.btype == 47);
+        orders.extend(g.entities.iter().filter(large).map(|e| (e.owner, Order::S4(wusel_game::game::Command::Demolish { id: e.id }))));
+    }
     let mut minute = None;
     let mut told = 0;
     // (soldiers trained, by level and special ones: whoever is there every ten seconds is counted once)
-    let mut seen: [BTreeMap<u32, u16>; 2] = Default::default();
+    let mut seen: Vec<BTreeMap<u32, u16>> = vec![BTreeMap::new(); of.len()];
+    // barracks: looks at them since the last table, and in how many of them one could train at once,
+    // had no weapon, no gold for what is ordered, no room for a weapon that lies outside; who walks there
+    let mut busy: Vec<[u32; 6]> = vec![[0; 6]; of.len()];
     while seconds(&m) < t.minutes * 60 {
         m.step(&orders);
         orders.clear();
@@ -145,17 +233,40 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
             continue;
         }
         let g = m.s4().expect("Settlers IV");
-        for e in g.entities.iter().filter(|e| e.alive && (1..=2).contains(&e.owner)) {
+        for e in g.entities.iter().filter(|e| e.alive && (1..=of.len()).contains(&usize::from(e.owner))) {
             if let Kind::Settler(s) = &e.kind
                 && (wt::SWORD..=wt::LEADER).contains(&warrior_type(s.stype))
             {
                 seen[usize::from(e.owner) - 1].insert(e.uid, s.stype);
             }
         }
+        for e in g.entities.iter().filter(|e| e.alive && (1..=of.len()).contains(&usize::from(e.owner))) {
+            let Kind::Building(x) = &e.kind else { continue };
+            if x.site.is_some() || x.btype != 24 {
+                continue;
+            }
+            let pile = |good: u8| x.piles.iter().filter_map(|p| g.entities.pile(*p)).find(|p| p.good == good);
+            let has = |good: u8| pile(good).map_or(0, |p| i32::from(p.available()));
+            let orders = g.mil.players[usize::from(e.owner) - 1].recruit;
+            let needs: Vec<_> = (0..10).filter(|k| orders[*k] > 0).filter_map(|k| wusel_game::barracks::recruit_need(e.tribe, k)).collect();
+            let armed: Vec<_> = needs.iter().filter(|n| has(n.weapon) >= g.numbers().recruit(n.stype).weapon).collect();
+            let ready = armed.iter().any(|n| has(good::GOLDBAR) >= g.numbers().recruit(n.stype).gold);
+            let c = &g.ai.players[usize::from(e.owner) - 1].census;
+            let full = [good::SWORD, good::BOW].iter().any(|k| pile(*k).is_some_and(|p| !p.has_space(8)) && c.stock(*k) > 0);
+            let walk = g.mil.units.values().filter(|u| u.recruit.as_ref().is_some_and(|r| r.barracks == e.id)).count() as u32;
+            let more = [1, u32::from(ready), u32::from(armed.is_empty()), u32::from(!armed.is_empty() && !ready), u32::from(full), walk];
+            busy[usize::from(e.owner) - 1].iter_mut().zip(more).for_each(|(n, k)| *n += k);
+        }
         let now = seconds(&m) / 60;
         if t.trace > 0 && now >= told + t.trace {
             told = now;
-            for p in 1..=2u8 {
+            for (p, side) in everybody() {
+                let n = std::mem::take(&mut busy[usize::from(p) - 1]);
+                if n[0] > 0 {
+                    println!("  BARRACKS {now} min {} {} player {p}: looks {} ready {} unarmed {} no gold {} full {} walking {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], n[0], n[1], n[2], n[3], n[4], n[5]);
+                }
+            }
+            for (p, side) in everybody() {
                 let c = &g.ai.players[usize::from(p) - 1].census;
                 let mut houses: BTreeMap<u16, u32> = BTreeMap::new();
                 c.buildings.iter().filter(|b| b.built).for_each(|b| *houses.entry(b.btype).or_default() += 1);
@@ -173,6 +284,8 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                     let coming: u32 = s.piles.iter().filter_map(|p| g.entities.pile(*p)).map(|p| u32::from(p.coming)).sum();
                     let what = [(!b.working, "off"), (s.level_left > 0, "d"), (lacks(0), "b"), (lacks(1), "s"), (b.priority, "!"), (elsewhere(id), "x")];
                     let what: String = what.iter().filter(|w| w.0).map(|w| w.1).collect();
+                    // (`_4/120`: diggers there and steps to go)
+                    let what = if s.level_left > 0 { format!("{what}_{}/{}", s.diggers.len(), s.level_left) } else { what };
                     if coming > 0 { format!("{what}+{coming}") } else { what }
                 };
                 let sites: Vec<String> = c.buildings.iter().filter(|b| !b.built).map(|b| format!("{}:{}{}", b.btype, b.progress, waits(b.id))).collect();
@@ -198,6 +311,18 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                     let food: u32 = piles.iter().filter_map(|p| g.entities.pile(*p)).filter(|p| [good::FISH, good::MEAT, good::BREAD].contains(&p.good)).map(|p| u32::from(p.amount)).sum();
                     Some(format!("{}:{}%{food}", b.btype, g.mine_productivity(b.id)))
                 }).collect();
+                // (living soldiers by level, those of the third it has trained; weapons and gold that wait)
+                let living = |n: u8| g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if (wt::SWORD..=wt::LEADER).contains(&warrior_type(s.stype)) && level(s.stype) == n)).count();
+                let trained = seen[usize::from(p) - 1].values().filter(|t| level(**t) == 3).count();
+                // (small and large towers, also those being built, with another one within 20 fields, and within 27: then it covers half)
+                let close = |p: u8| {
+                    let at: Vec<Pos> = g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Building(b) if matches!(b.btype, 46 | 47))).map(|e| e.pos).collect();
+                    let n = |d: i32| at.iter().enumerate().filter(|(i, a)| at.iter().enumerate().any(|(j, b)| *i != j && a.dist(*b) < d)).count();
+                    format!("{}/{}/{}", n(20), n(27), at.len())
+                };
+                let strikers = |p: u8| g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if s.strike)).count();
+                let kinds = |t: &[u16]| t.iter().map(|t| c.built(*t)).sum::<usize>();
+                println!("  {now} min {} {} army: living {}/{}/{} trained3 {trained} weapons {} gold {} beds {}/{} barracks {} homes {} smiths {} smelters {} goldsmelters {} mines {}/{}/{} strike {} close {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], living(1), living(2), living(3), c.stock(good::SWORD) + c.stock(good::BOW), c.stock(good::GOLDBAR), g.players[usize::from(p) - 1].beds, c.settlers(settler::CARRIER), kinds(&[24]), kinds(&[40, 41, 42]), kinds(&[22]), kinds(&[20]), kinds(&[19]), kinds(&[17]), kinds(&[15]), kinds(&[16]), strikers(p), close(p));
                 let priests = g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if s.stype == PRIEST)).count();
                 // people at work who have not moved for a minute, and goods nobody from home gets to
                 let still: Vec<String> = g.entities.iter().filter(|e| e.alive && e.owner == p).filter_map(|e| match &e.kind {
@@ -233,6 +358,33 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                     let near: Vec<u32> = places.iter().filter(|c| g.eco_of(c.offset(flag.0, flag.1)) == g.eco_of(home)).map(|c| around(*c)).collect();
                     format!("{btype}:{}/{}/{}", places.len(), near.len(), near.iter().max().unwrap_or(&0))
                 }).collect();
+                // what those who bring wood and stones find: grown and young trees, rocks (s: does not work)
+                let nature: Vec<String> = c.buildings.iter().filter(|b| b.built && [1, 2, 4].contains(&b.btype)).filter_map(|b| {
+                    let x = g.entities.building(b.id)?;
+                    let radius = g.building_info(g.tribe_of(p), b.btype)?.working_area_radius.clamp(4, 30);
+                    let w = &g.world;
+                    let around = Spiral::get().up_to(radius as usize).iter().map(|e| b.pos.offset(x.work_center.0 + i32::from(e.dx), x.work_center.1 + i32::from(e.dy))).filter(|c| w.inside(*c)).map(|c| w.idx(c));
+                    let (mut grown, mut young, mut rocks) = (0, 0, 0);
+                    around.for_each(|i| match w.deco[i] {
+                        d if wusel_game::nature::is_tree(d) && w.deco_stage[i] < 3 => young += 1,
+                        d if wusel_game::nature::is_tree(d) => grown += 1,
+                        d if wusel_game::nature::stone_size(d).is_some() => rocks += 1,
+                        _ => {}
+                    });
+                    Some(match b.btype { 4 => format!("4:{rocks}"), t => format!("{t}:{grown}+{young}") } + if x.working { "" } else { "s" })
+                }).collect();
+                println!("  {now} min {} {} nature {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], nature.join(" "));
+                // what its carriers have in their hands, and how many are on the way to fetch something
+                let mut loads: BTreeMap<u8, u32> = BTreeMap::new();
+                for e in g.entities.iter().filter(|e| e.alive && e.owner == p) {
+                    if let Kind::Settler(s) = &e.kind && s.is_carrier() && !s.is_idle() {
+                        *loads.entry(s.carrying).or_default() += 1;
+                    }
+                }
+                let mut loads: Vec<(u8, u32)> = loads.into_iter().collect();
+                loads.sort_by_key(|x| std::cmp::Reverse(x.1));
+                println!("  {now} min {} {} loads {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], loads.iter().take(9).map(|(k, n)| format!("{k}:{n}")).collect::<Vec<_>>().join(" "));
+                println!("  {now} min {} {} alone {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], alone(g, p));
                 let strike = g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if s.strike)).count();
                 // what became of the iron, besides swords and bows
                 let made = |goods: &[u8]| -> u32 { goods.iter().map(|k| u32::from(g.players[usize::from(p) - 1].produced[usize::from(*k)])).sum() };
@@ -240,27 +392,53 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                 let special = made(&[good::BATTLEAXE, good::BLOWGUN, good::BACKPACKCATAPULT, good::SLING, good::FIRELANCE, good::NET]);
                 let attacks = g.ai.players[usize::from(p) - 1].mil.as_ref().map_or(0, |m| m.attacks);
                 let of = |types: std::ops::RangeInclusive<u16>| g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if types.contains(&s.stype))).count();
-                println!("  {now} min {} {} medics {} leaders {}", sides[usize::from(p) - 1].0, NAMES[usize::from(g.tribe_of(p))], of(35..=37), of(wusel_game::military::SQUAD_LEADER..=wusel_game::military::SQUAD_LEADER));
-                println!("  {now} min {} {} iron: tools {tools} special {special} attacks {attacks} armour {} land {}", sides[usize::from(p) - 1].0, NAMES[usize::from(g.tribe_of(p))], made(&[good::ARMOR]), g.world.owner.iter().filter(|o| **o == p).count() / 40);
+                println!("  {now} min {} {} medics {} leaders {} tools {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], of(35..=37), of(wusel_game::military::SQUAD_LEADER..=wusel_game::military::SQUAD_LEADER), [good::AXE, good::SAW, good::PICKAXE, good::SHOVEL, good::HAMMER, good::ROD, good::SCYTHE].map(|t| c.stock(t).to_string()).join("/"));
+                let each = [good::AXE, good::SAW, good::PICKAXE, good::SHOVEL, good::HAMMER, good::ROD, good::SCYTHE].map(|k| made(&[k]).to_string()).join("/");
+                println!("  {now} min {} {} tools made {each}", sides[side].0, NAMES[usize::from(g.tribe_of(p))]);
+                println!("  {now} min {} {} iron: tools {tools} special {special} attacks {attacks} armour {} land {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], made(&[good::ARMOR]), g.world.owner.iter().filter(|o| **o == p).count() / 40);
                 let folk = format!("could [{}] {} on strike {strike} still [{}] lost {lost} {} mines {} priests {priests} mana {}", could.join(" "), people.join(" "), still.join(" "), plans.unwrap_or_default(), mines.join(" "), g.players[usize::from(p) - 1].mana);
-                println!("  {now} min {} {}: {:?} {} | {} | {} sites {} | {} | ores {}", sides[usize::from(p) - 1].0, NAMES[usize::from(g.tribe_of(p))], done(g, p, &seen), houses.join(" "), stock.join(" "), sites.len(), sites.join(" "), folk, ores.join(" "));
+                println!("  {now} min {} {}: {:?} {} | {} | {} sites {} | {} | ores {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], done(g, p, &seen), houses.join(" "), stock.join(" "), sites.len(), sites.join(" "), folk, ores.join(" "));
             }
         }
-        if g.loss_rule(1) != g.loss_rule(2) {
+        let [a, b] = [0, 1].map(|side| everybody().filter(|x| x.1 == side).all(|x| g.loss_rule(x.0.into())));
+        if a != b {
             minute = Some(now);
             break;
         }
     }
     let g = m.s4().expect("Settlers IV");
-    let [a, b] = [1, 2].map(|p| worth(g, p));
+    let [a, b] = [0, 1].map(|side| everybody().filter(|x| x.1 == side).map(|x| worth(g, x.0)).sum::<i64>());
     let first = match minute {
-        Some(_) => if g.loss_rule(1) { 0 } else { 100 },
+        Some(_) => if everybody().filter(|x| x.1 == 0).all(|x| g.loss_rule(x.0.into())) { 0 } else { 100 },
         None => a * 100 / (a + b).max(1),
     };
-    End { winner: usize::from(first < 50), minute, parts: [first, 100 - first], done: [1, 2].map(|p| done(g, p, &seen)) }
+    End { winner: usize::from(first < 50), minute, parts: [first, 100 - first], done: [0, 1].map(|side| {
+        let mut sum = [0; COLUMNS.len()];
+        everybody().filter(|x| x.1 == side).for_each(|x| sum.iter_mut().zip(done(g, x.0, &seen)).for_each(|(s, n)| *s += n));
+        sum
+    }) }
 }
 
-fn done(g: &Game, p: u8, seen: &[BTreeMap<u32, u16>; 2]) -> [i64; COLUMNS.len()] {
+/// Fields of a player that do not touch most of the land.
+fn alone(g: &Game, p: u8) -> usize {
+    let w = &g.world;
+    let (mut seen, mut parts) = (vec![false; w.cells()], Vec::new());
+    for i in 0..w.cells() {
+        let (mut todo, mut n) = (vec![i], 0);
+        while let Some(i) = todo.pop() {
+            if w.owner[i] != p || std::mem::replace(&mut seen[i], true) {
+                continue;
+            }
+            n += 1;
+            let at = w.pos(i);
+            todo.extend(wusel_game::grid::DIRS.iter().map(|d| at.offset(d.0, d.1)).filter(|c| w.inside(*c)).map(|c| w.idx(c)));
+        }
+        parts.push(n);
+    }
+    parts.iter().sum::<usize>() - parts.iter().max().unwrap_or(&0)
+}
+
+fn done(g: &Game, p: u8, seen: &[BTreeMap<u32, u16>]) -> [i64; COLUMNS.len()] {
     let i = usize::from(p) - 1;
     let ps = &g.players[i];
     let drink = match g.tribe_of(p) {
@@ -305,8 +483,9 @@ fn numbers_to_try(rules: Rules) -> Arc<Rules> {
     let mut changes = Changes::default();
     for line in std::fs::read_to_string(file).expect("the numbers").lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
         let (key, value) = line.split_once(' ').expect("a name and a number");
-        let (tribe, name) = key.split_once('/').expect("tribe/name");
-        assert!(known.iter().any(|s| s.name == name && s.tribe.map(|t| t.to_string()).as_deref() == Some(tribe)), "no number {key}");
+        // (`balance 230` is a whole balance, see `wusel-balance`)
+        let (tribe, name) = key.split_once('/').map_or((None, key), |(t, n)| (Some(t), n));
+        assert!(known.iter().any(|s| s.name == name && s.tribe.map(|t| t.to_string()).as_deref() == tribe), "no number {key}");
         changes.0.insert(key.into(), value.trim().parse().expect("a number"));
     }
     changed_rules(&Arc::new(rules), &changes)
@@ -342,7 +521,8 @@ fn main() {
     let rules = numbers_to_try(Rules::load(&install::find().expect("no files of Settlers IV"), false).expect("the rules"));
     play::install();
     let matches: Vec<([&Side; 2], u32)> =
-        (from..from + maps).flat_map(|seed| pairs.iter().flat_map(move |[a, b]| [([a, b], seed), ([b, a], seed)])).collect();
+        (from..from + maps).flat_map(|seed| pairs.iter().flat_map(move |[a, b]| [([a, b], seed), ([b, a], seed)])).filter(|(s, _)| s[0] != s[1]).collect();
+    let matches = if matches.is_empty() { pairs.iter().map(|[a, b]| ([a, b], from)).collect() } else { matches };
     let next = AtomicUsize::new(0);
     #[derive(Default)]
     struct Row {
