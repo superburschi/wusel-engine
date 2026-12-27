@@ -23,6 +23,9 @@ pub(super) const GOLD: i32 = 48;
 const SULFUR: i32 = 64;
 pub(super) const MOUNTAIN_STONES: i32 = 80;
 pub(super) const ROCKS: i32 = 96;
+pub(super) const TREES: i32 = 112;
+/// The first towers of a plan go to the rocks and the woods, so many of them.
+const WOODS: usize = 3;
 /// With less of something in its ground than this it goes for more.
 pub(super) const LITTLE: u32 = 40;
 /// Bread (meat) in the count of what the buildings can make that a mine wants for itself.
@@ -157,6 +160,16 @@ impl EcoAi {
         }
         let turn = pa.census.count(b::SMALLTOWER) % EXPAND_CODES.len();
         all.extend(EXPAND_CODES[turn..].iter().chain(&EXPAND_CODES[..turn]));
+        // (whoever follows a plan needs wood and stones for all of it: until it has a mine its first towers go to the
+        // rocks and then to the woods, and all of them do as long as it wants none)
+        let mines = [b::COALMINE, b::IRONMINE];
+        if pa.follows_a_plan() && mines.iter().all(|t| pa.census.count(*t) == 0) {
+            let first = usize::from(pa.skill().begins_large == 0);
+            let own = pa.census.count(b::SMALLTOWER).saturating_sub(first);
+            if own < WOODS || !mines.iter().any(|t| Self::is_wanted(pa, *t)) {
+                all.splice(0..0, if own == 0 { [ROCKS, TREES] } else { [TREES, ROCKS] });
+            }
+        }
         all
     }
 

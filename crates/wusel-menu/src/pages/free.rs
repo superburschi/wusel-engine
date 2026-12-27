@@ -130,8 +130,8 @@ pub enum Peace {
     Chosen,
 }
 
-/// Options that stand beside the players once they are not as usual.
-const SEEN_IF_SET: [&str; 2] = ["peace_time", "same_tribes"];
+/// An option that stands beside the players once it is not as usual.
+const SEEN_IF_SET: &str = "same_tribes";
 
 /// The line that all other rules are behind, and the page with them.
 pub(crate) const MORE_RULES: &str = "more-rules";
@@ -146,9 +146,9 @@ const ABOUT_TRIBES: [&str; 6] = ["same_tribes", "more_tribes", "dark_tribe", "sh
 /// Rules of a match under one heading.
 type Group = (String, Vec<Entry>);
 
-/// Minutes of peace that a match on a random map proposes, by the strongest computer player: easy,
-/// normal, hard.
-const PEACE: [u16; 3] = [90, 60, 45];
+/// Minutes of peace that a match on a random map proposes, and with few goods at the start: then it takes
+/// longer until there are soldiers.
+const PEACE: [u16; 2] = [60, 90];
 
 /// How people begin, once it is said in which way.
 fn is_start(o: &Opt) -> bool {
@@ -272,11 +272,11 @@ impl Menu {
         let before = s.clone();
         f(s);
         self.fill_places();
-        self.mend_peace();
         self.world.setup.iter_mut().for_each(|s| s.share_tribes(None));
         self.mend_repeat(&before);
         self.mend_starts(&before);
         self.mend_goods();
+        self.mend_peace();
         self.name_rules();
         self.tell_guests();
         if let Some(s) = self.world.setup.as_ref().filter(|s| **s != before) {
@@ -298,7 +298,7 @@ impl Menu {
         }
     }
 
-    /// Peace at the beginning on a random map. It follows the computer players until somebody
+    /// Peace at the beginning on a random map. It follows the goods at the start until somebody
     /// chooses another one.
     fn mend_peace(&mut self) {
         let key = "peace_time";
@@ -332,8 +332,9 @@ impl Menu {
         let known = |key: &str| self.world.options.iter().find(|o| o.key == key);
         let wanted = known("random_peace").zip(self.rules_preset()).is_some_and(|(o, p)| p.value(o) != 0);
         let counts = known("peace_time").is_some_and(|o| self.fits_game(o, tag(s.rules())));
-        let level = s.strongest().filter(|_| random && wanted && counts && !s.campaign)?;
-        Some(wusel_match::options::peace_time(PEACE[usize::from(level.min(2))]))
+        s.strongest().filter(|_| random && wanted && counts && !s.campaign)?;
+        let few = ![2, 3].contains(&known_goods(s.goods));
+        Some(wusel_match::options::peace_time(PEACE[usize::from(few)]))
     }
 
     /// Until somebody chooses the goods at the start, they are what the preset says.
@@ -1250,9 +1251,9 @@ impl Menu {
         }
     }
 
-    /// What stands beside the players: whose rules, the goods at the start and how the match is won (how strong
-    /// the computer players are stands above that, see [`Menu::strength_pick`]), and what is not as usual about
-    /// peace and tribes. All others have a page of their own, behind one line that says how many are changed there.
+    /// What stands beside the players: whose rules, the goods at the start, how the match is won and the peace at
+    /// first (how strong the computer players are stands above that, see [`Menu::strength_pick`]), and what is not
+    /// as usual about the tribes. All others have a page of their own, behind one line that says how many are changed there.
     /// Each line is as high as the others: what a goal means is told to whoever is at it.
     fn free_rules(&self, s: &Setup) -> Vec<Entry> {
         let mut out = Vec::new();
@@ -1269,9 +1270,8 @@ impl Menu {
             }));
             out.extend(self.goods_line(s));
             out.extend(self.goal_lines(s).into_iter().map(|e| Entry { help: format!("{} {}", e.note, e.help).trim().into(), note: "".into(), ..e }));
-            for key in SEEN_IF_SET {
-                out.extend(self.options_of_match(s, |o| o.key == key).into_iter().filter(|e| e.changed));
-            }
+            out.extend(self.options_of_match(s, |o| o.key == "peace_time"));
+            out.extend(self.options_of_match(s, |o| o.key == SEEN_IF_SET).into_iter().filter(|e| e.changed));
         }
         // whoever has room for one line only says what the value is about
         if let Some(e) = out.first_mut() {

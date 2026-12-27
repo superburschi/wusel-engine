@@ -401,8 +401,8 @@ fn a_random_map() {
     assert_eq!(again, Some(made), "{:?}", d.client.done);
 }
 
-/// A match on a random map proposes peace at the beginning, the longer the easier the computer
-/// players are. Whoever chooses another time has the last word, also after a restart.
+/// A match on a random map proposes peace at the beginning, a longer one with few goods at the start. Whoever
+/// chooses another time has the last word, also after a restart.
 #[test]
 fn peace_on_a_random_map() {
     use wusel_match::options::peace_time;
@@ -414,16 +414,9 @@ fn peace_on_a_random_map() {
         w
     };
     let peace = |d: &Desk| setup(d).options.iter().find(|o| o.0 == "peace_time").unwrap().1;
-    let level = |d: &mut Desk, n: usize| {
-        d.say("more-rules", What::Press);
-        d.say("everybody", What::Press);
-        for (id, what) in [("all-level", What::Choose(n)), ("", What::Back)] {
-            d.menu.event(&mut d.ui, &Event { seat: 0, page: "everybody".into(), id: id.into(), index: 0, what });
-        }
-        d.wait(0.3);
-        d.say("", What::Back);
-        assert_eq!(d.menu.page(), "free");
-        assert_eq!(setup(d).strongest(), Some(n as u8));
+    let goods = |d: &mut Desk, n: usize| {
+        d.say("goods", What::Choose(n));
+        assert_eq!((d.menu.page(), setup(d).goods), ("free", wusel_match::setup::GOODS[n]));
     };
     let random = |d: &mut Desk| {
         d.show("generator");
@@ -432,8 +425,8 @@ fn peace_on_a_random_map() {
     };
     let mut d = desk(World { preset: 2, ..with_options(fresh()) });
     random(&mut d);
-    for (n, minutes) in [(0, 90), (2, 45), (1, 60)] {
-        level(&mut d, n);
+    for (n, minutes) in [(0, 90), (2, 90), (3, 60), (4, 60)] {
+        goods(&mut d, n);
         assert_eq!(peace(&d), peace_time(minutes), "{n}");
         // (that is said on the page, not only among the rules, and it is no change of the preset)
         let note = d.menu.shown().note.to_string();
@@ -448,16 +441,16 @@ fn peace_on_a_random_map() {
     // after a restart it is still only proposed
     let mut d = again(&d);
     assert_eq!(peace(&d), peace_time(60));
-    level(&mut d, 0);
+    goods(&mut d, 2);
     assert_eq!(peace(&d), peace_time(90));
     // somebody chooses: no peace at all, too
     for own in [1, 0] {
         d.say("opt:peace_time", What::Choose(own));
-        level(&mut d, 2);
+        goods(&mut d, 4);
         random(&mut d);
         assert_eq!(peace(&d), own as i32);
         d = again(&d);
-        level(&mut d, 0);
+        goods(&mut d, 2);
         assert_eq!(peace(&d), own as i32);
     }
     // another preset begins anew, and Vanilla proposes nothing

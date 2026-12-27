@@ -162,6 +162,8 @@ const OURS: Skill = Skill {
     garrison: 2,
     crew: 100,
     homes: 3,
+    fields: 1,
+    plants: 1,
     wood: 200,
     rocks: 200,
     close_wood: 8,

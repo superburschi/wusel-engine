@@ -132,6 +132,9 @@ fn missing(pa: &PlayerAi) -> impl Iterator<Item = (u16, usize)> {
     FOUNDATION.into_iter().filter(move |f| pa.census.built(f.0) < f.1 && !(f.0 == b::STONECUTTER && has_mines))
 }
 
+/// So many woodcutters of a plan bring wood before one makes room.
+const FIRST_CUTTERS: usize = 4;
+
 /// It still lacks what brings wood and stones.
 pub(super) fn begins(pa: &PlayerAi) -> bool {
     missing(pa).any(|f| f.0 != b::RES_MEDIUM)
@@ -474,6 +477,13 @@ impl EcoAi {
             }
             return;
         }
+        // (two of its next woodcutters make room in the middle of the town, before that grows)
+        if plan && next == Some(b::WOODCUTTER) && self.count_all(pa, b::WOODCUTTER) >= FIRST_CUTTERS
+            && let Some(at) = self.next_clearing(g, player, pa)
+        {
+            self.wanted = Some((b::WOODCUTTER, self.request(Goal::Near { btype: b::WOODCUTTER, at })));
+            return;
+        }
         let ours = || {
             let room = self.next_clearing(g, player, pa).map(|at| (b::WOODCUTTER, at));
             // (whoever follows a plan makes room only for what has no place)
@@ -513,6 +523,7 @@ impl EcoAi {
             b::IRONMINE if pa.follows_a_plan() => 32,
             b::GOLDMINE if pa.follows_a_plan() => 48,
             b::STONECUTTER if pa.follows_a_plan() => super::needs::ROCKS,
+            b::WOODCUTTER if pa.follows_a_plan() => super::needs::TREES,
             _ => -5,
         }
     }

@@ -970,7 +970,7 @@ fn a_match_at_one_glance() {
         assert!(all.iter().all(|e| slot != "rules" || e.note.is_empty()), "no line is higher than the others");
         all.iter().map(|e| d.menu.name_of(e.id).to_string()).collect::<Vec<_>>()
     };
-    let first = ["rules-preset", "goods", "opt:goal", "more-rules"];
+    let first = ["rules-preset", "goods", "opt:goal", "opt:peace_time", "more-rules"];
     let mut d = first_match();
     // (as many as there are in truth: only then there is something to search)
     let like = d.menu.world.options.iter().find(|o| o.key == "settlers").cloned().unwrap();
@@ -987,7 +987,7 @@ fn a_match_at_one_glance() {
     d.click("more-rules");
     assert_eq!(d.menu.page(), "match-rules");
     let all = lines(&d, "main");
-    for name in ["open", "opt:peace_time", "opt:same_tribes", "opt:start_kind", "repeat", "opt:settlers", "plans", "generator"] {
+    for name in ["open", "opt:same_tribes", "opt:start_kind", "repeat", "opt:settlers", "plans", "generator"] {
         assert_eq!(all.iter().filter(|n| *n == name).count(), 1, "{name} in {all:?}");
     }
     assert!(first.iter().all(|n| !all.contains(&n.to_string())), "{all:?}");
@@ -1002,10 +1002,9 @@ fn a_match_at_one_glance() {
     // the list stays as it was, and the button says how much is different
     assert_eq!((d.menu.page(), lines(&d, "rules")), ("free", first.map(String::from).to_vec()));
     assert_eq!((changed_behind(&d).as_str(), d.at("more-rules").map(|at| at.1.round())), ("1 changed", Some(button.1.round())));
-    // peace is said beside the players, and so not once more
+    // peace is said beside the players, and so not once more; whose tribes chance gives only if that is changed
     d.say("opt:peace_time", What::Choose(1));
-    assert_eq!(lines(&d, "rules"), ["rules-preset", "goods", "opt:goal", "opt:peace_time", "more-rules"]);
-    assert_eq!(changed_behind(&d), "1 changed");
+    assert_eq!((lines(&d, "rules"), changed_behind(&d).as_str()), (first.map(String::from).to_vec(), "1 changed"));
     // (how people begin has a page of its own)
     d.say("opt:start_kind", What::Choose(1));
     assert_eq!(changed_behind(&d), "2 changed");
@@ -1024,11 +1023,11 @@ fn a_match_at_one_glance_on_a_phone() {
     w.people.truncate(1);
     let mut d = Desk::new("paper", "de", phone, w);
     d.show("free");
-    let names = ["computers", "rules-preset", "goods", "opt:goal", "more-rules"];
+    let names = ["computers", "rules-preset", "goods", "opt:goal", "opt:peace_time", "more-rules"];
     let there = names.map(|n| d.ui.rect(id(n)).unwrap_or_else(|| panic!("{n} cannot be seen")));
     let start = d.ui.rect(id("begin")).expect("the start");
     assert!(there.iter().all(|r| r.y + r.h <= start.y && (r.h - there[0].h).abs() < 1.0), "{there:?}, {start:?}");
-    assert_eq!((there[0].y, there[2].y), (there[1].y, there[3].y));
+    assert_eq!((there[0].y, there[2].y, there[4].y), (there[1].y, there[3].y, there[5].y));
     let now = GOODS.iter().position(|g| *g == setup(&d).goods).unwrap();
     let other = (now + 1) % GOODS.len();
     let at = d.at("goods").unwrap();
