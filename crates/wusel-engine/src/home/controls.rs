@@ -949,7 +949,7 @@ mod tests {
             // (with the keys of every option)
             let rules = crate::keys::Rules {
                 more, same, wasd, strategy: true, speed: more, fullscreen: true, look: true, chains: true,
-                standing: true, settings: true, debug: true, houses: true, ways: true, back: true,
+                standing: true, settings: true, debug: true, houses: true, back: true,
             };
             let s4 = crate::keys::Keys::new(rules, &none());
             let sets = [

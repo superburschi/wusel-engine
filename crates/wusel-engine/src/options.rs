@@ -1022,9 +1022,10 @@ pub fn least_delay() -> u32 {
     [0, 300, 600, 1000].get(value("net_delay") as usize).copied().unwrap_or(0)
 }
 
-/// So many of the savegames that are written by themselves are kept.
+/// So many of the savegames that are written by themselves are kept: the small windows of the
+/// originals have no room for more than the newest.
 pub fn autosave_copies() -> usize {
-    [1, 3, 5, 10].get(value("autosave_copies") as usize).copied().unwrap_or(1)
+    if on("save_page") { 5 } else { 1 }
 }
 
 /// How fast a match with others runs, as its host wants it.

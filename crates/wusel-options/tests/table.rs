@@ -92,8 +92,6 @@ fn shared_or_personal() {
         "cheats",
         "blow_counts",
         "trade_both_ways",
-        "market_room",
-        "trade_call_back",
         "trade_first",
         "small_repairs",
         "sites_first",
@@ -190,7 +188,6 @@ fn shared_or_personal() {
         "destination_list",
         "save_name",
         "save_page",
-        "autosave_copies",
         "save_folders",
         "save_builds",
         "vehicle_details",
@@ -274,8 +271,6 @@ fn shared_or_personal() {
         "healer_area",
         "many_houses",
         "take_back",
-        "copy_orders",
-        "unit_finder",
         // anybody could choose and send them by hand
         "strongest_in",
         // the message about it leads there

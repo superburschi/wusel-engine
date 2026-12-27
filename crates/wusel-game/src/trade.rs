@@ -23,9 +23,9 @@ use std::collections::BTreeMap;
 
 /// Ticks between two looks of a trade building at its goods and bearers.
 const PACE: u32 = 14;
-/// Slots with one good for export at most (without `Tweaks::market_room`).
+/// Slots with one good for export at most (without `Tweaks::small_repairs`).
 const EXPORT_SLOTS: usize = 3;
-/// So many full piles of a good are put beside a trade building to make room (`Tweaks::market_room`),
+/// So many full piles of a good are put beside a trade building to make room (`Tweaks::small_repairs`),
 /// and so far from it they count.
 const BESIDE: (u32, i32) = (3, 14);
 /// Slots kept for what others send (`Tweaks::trade_both_ways`).
@@ -554,7 +554,7 @@ impl Game {
                 self.trade_load(b, target);
             }
             self.trade_unload(b);
-            if self.tweaks.market_room {
+            if self.tweaks.small_repairs {
                 self.trade_make_room(b);
             }
             if target_open && self.tweaks.trade_both_ways {
@@ -610,7 +610,7 @@ impl Game {
         }
         // (the original fills none of them up again before one is empty: with a destination that has
         // no room either, neither side gets on any more)
-        if exports.len() >= most && !self.tweaks.trade_both_ways && !self.tweaks.market_room {
+        if exports.len() >= most && !self.tweaks.trade_both_ways && !self.tweaks.small_repairs {
             return;
         }
         for &p in &exports {
@@ -654,10 +654,10 @@ impl Game {
         self.tweaks.trade_first && self.veh.trade.get(&b).is_some_and(|t| (1..ALWAYS).contains(&t.leave[usize::from(good)]))
     }
 
-    /// Slots with one good for export at most. With `Tweaks::market_room` the goods that are to
+    /// Slots with one good for export at most. With `Tweaks::small_repairs` the goods that are to
     /// leave, and are there to be brought, share all of them.
     fn trade_share(&self, b: Id) -> usize {
-        if !self.tweaks.market_room {
+        if !self.tweaks.small_repairs {
             return EXPORT_SLOTS;
         }
         let orders = &self.veh.trade[&b].orders;
@@ -683,7 +683,7 @@ impl Game {
     }
 
     /// Goods that others send here find no place, as all of them are taken by such as nobody
-    /// fetches (`Tweaks::market_room`): those of one slot are put beside the building, unless many
+    /// fetches (`Tweaks::small_repairs`): those of one slot are put beside the building, unless many
     /// of them lie there already.
     fn trade_make_room(&mut self, b: Id) {
         let mut waits = [false; good::COUNT];
@@ -1016,9 +1016,9 @@ impl Game {
     }
 
     /// So many are under way for trade building `b` and could be called back
-    /// (`Tweaks::trade_call_back`).
+    /// (`Tweaks::trade_both_ways`).
     pub fn trade_under_way(&self, b: Id) -> usize {
-        if !self.tweaks.trade_call_back || b == 0 {
+        if !self.tweaks.trade_both_ways || b == 0 {
             return 0;
         }
         self.trips().iter().filter(|t| self.can_turn(t, b)).count()
@@ -1026,7 +1026,7 @@ impl Game {
 
     /// Those who carry something from `b` bring it back, those who were to fetch it go home.
     pub(crate) fn trade_call_back(&mut self, b: Id) {
-        if !self.tweaks.trade_call_back || b == 0 {
+        if !self.tweaks.trade_both_ways || b == 0 {
             return;
         }
         for t in self.trips() {
@@ -1043,14 +1043,14 @@ impl Game {
     /// Who is loaded at trade building `b`, has something already and could set out with it.
     fn trade_ready(&self, b: Id) -> Option<Trip> {
         let target = self.trade_target(b);
-        if !self.tweaks.trade_call_back || target == 0 || !self.trade_open(target) || !self.trade_possible(b, target) {
+        if !self.tweaks.trade_both_ways || target == 0 || !self.trade_open(target) || !self.trade_possible(b, target) {
             return None;
         }
         self.trips().into_iter().find(|t| t.from == b && t.leg == leg::LOADING && self.trade_goods_of(t.id).iter().any(|x| x.1 > 0))
     }
 
     /// What he has who waits at trade building `b` for more, and how much he can take
-    /// (`Tweaks::trade_call_back`).
+    /// (`Tweaks::trade_both_ways`).
     pub fn trade_loaded_so_far(&self, b: Id) -> Option<(u32, u32)> {
         let t = self.trade_ready(b)?;
         Some((self.trade_goods_of(t.id).iter().map(|x| u32::from(x.1)).sum(), self.trade_load_limit(t.by)))

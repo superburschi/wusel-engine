@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Units are found and chosen more easily (option `unit_finder`): the page "find a settler" knows
+//! Units are found and chosen more easily (option `vehicle_details`): the page "find a settler" knows
 //! donkeys and vehicles, too, and at the pictures of units the right button shows them one after
 //! the other, the wheel takes some of them out of what is chosen and back in.
 
@@ -47,7 +47,7 @@ pub(crate) struct Finder {
 }
 
 pub(crate) fn on() -> bool {
-    crate::options::on("unit_finder")
+    crate::options::on("vehicle_details")
 }
 
 /// Whether the page means this one of the player's when it looks for `what`.

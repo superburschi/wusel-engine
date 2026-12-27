@@ -1456,9 +1456,9 @@ fn full_market_places_do_not_block_each_other() {
 /// A market place gets eight piles of stones that nobody needs, then boards are to come. Slots with
 /// stones for export at once at most, boards that came, stones beside the place in the end, and
 /// whether all goods are still there.
-fn a_full_market(market_room: bool) -> Option<(usize, u32, u32, bool)> {
+fn a_full_market(repairs: bool) -> Option<(usize, u32, u32, bool)> {
     let mut g = game("Map/Campaign/roman01.map")?;
-    g.tweaks.market_room = market_room;
+    g.tweaks.small_repairs = repairs;
     let start = g.players[0].start;
     let a = place_near(&mut g, 1, bt("MARKETPLACE"), start, 40).expect("market A");
     let ap = g.entities.get(a).unwrap().pos;
@@ -1494,7 +1494,7 @@ fn a_full_market(market_room: bool) -> Option<(usize, u32, u32, bool)> {
         }
     }
     let left = (lying(&g, a, board), g.veh.trade[&a].leave[usize::from(board)], g.veh.trade[&a].orders[usize::from(board)]);
-    eprintln!("room {market_room}: {came} boards came, {before} lie there; at the first place {left:?}; stones {}", lying(&g, b, stone));
+    eprintln!("room {repairs}: {came} boards came, {before} lie there; at the first place {left:?}; stones {}", lying(&g, b, stone));
     let beside = |good: u8| -> u32 {
         (g.entities.iter().filter(|e| e.alive && e.pos.dist(bp) < 16))
             .filter_map(|e| g.entities.pile(e.id).filter(|p| p.role == wusel_game::entity::PileRole::Anywhere && p.good == good))
@@ -1512,7 +1512,7 @@ fn a_full_market(market_room: bool) -> Option<(usize, u32, u32, bool)> {
 /// how many at home and how many are left in all, a long time later.
 fn called_back(option: bool) -> Option<[u32; 3]> {
     let mut g = game("Map/Campaign/roman01.map")?;
-    g.tweaks.trade_call_back = option;
+    g.tweaks.trade_both_ways = option;
     let start = g.players[0].start;
     let a = place_near(&mut g, 1, bt("MARKETPLACE"), start, 40).expect("market A");
     let ap = g.entities.get(a).unwrap().pos;
@@ -1554,7 +1554,7 @@ fn traders_can_be_called_back() {
 fn a_waiting_trader_can_be_sent_off() {
     use wusel_game::trade::{ALWAYS, Courier, leg};
     let Some(mut g) = game("Map/Campaign/roman01.map") else { return };
-    g.tweaks.trade_call_back = true;
+    g.tweaks.trade_both_ways = true;
     let start = g.players[0].start;
     let a = place_near(&mut g, 1, bt("MARKETPLACE"), start, 40).expect("market A");
     let ap = g.entities.get(a).unwrap().pos;
@@ -1573,10 +1573,10 @@ fn a_waiting_trader_can_be_sent_off() {
     let (has, room) = g.trade_loaded_so_far(a).unwrap();
     assert!((1..room).contains(&has) && on_him(&g) == (leg::LOADING, has), "{has} of {room}");
     // (without the option it does nothing)
-    g.tweaks.trade_call_back = false;
+    g.tweaks.trade_both_ways = false;
     g.step(&[(1, Command::SendOff { id: a })]);
     assert_eq!((on_him(&g).0, g.trade_loaded_so_far(a)), (leg::LOADING, None));
-    g.tweaks.trade_call_back = true;
+    g.tweaks.trade_both_ways = true;
     let has = on_him(&g).1;
     g.step(&[(1, Command::SendOff { id: a })]);
     let now = on_him(&g);

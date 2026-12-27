@@ -54,8 +54,8 @@ fn slot_of(name: &str, instance: usize) -> String {
 }
 
 /// Before the savegame at `path` is written over by itself: the one that is there stays under the
-/// name with its time, "autosave 2026-12-26 18.40", and of those the oldest go. As many as the
-/// player wants, the newest one included; with a single one all is as it was.
+/// name with its time, "autosave 2026-12-26 18.40", and of those the oldest go. The
+/// newest one is counted, too; with a single one all is as it was.
 pub fn keep_older(path: &Path) {
     keep_of(path, crate::options::autosave_copies(), &jiff::tz::TimeZone::system());
 }

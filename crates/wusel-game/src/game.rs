@@ -161,12 +161,12 @@ pub enum Command {
     /// [`Command::WantSpecialists`] for the part of the land around a cell: only who is free there
     /// learns (or forgets) the trade.
     WantHere { player: u8, stype: u16, delta: i16, at: Pos },
-    /// All who are under way for a trade building turn round (`Tweaks::trade_call_back`).
+    /// All who are under way for a trade building turn round (`Tweaks::trade_both_ways`).
     CallBack { id: Id },
     /// Geologists look at a mountain with their signs close together or far apart, whatever the
     /// match has set for all: `room` as in `Tweaks::sign_room`, which must not be 0 for it.
     Probe { player: u8, ids: Vec<Id>, to: Pos, room: u8 },
-    /// Whoever is loaded at a trade building sets out with what he has (`Tweaks::trade_call_back`).
+    /// Whoever is loaded at a trade building sets out with what he has (`Tweaks::trade_both_ways`).
     SendOff { id: Id },
 }
 
@@ -506,13 +506,9 @@ pub struct Tweaks {
     pub blow_counts: bool,
     /// Market places and ports call bearers for their own goods while others bring goods to
     /// them, and keep room for what comes. (The original's wait until nobody comes any more.)
+    /// Whoever carries goods from there to another one can be called back, and whoever is still
+    /// being loaded can be sent off.
     pub trade_both_ways: bool,
-    /// What is to leave a market place or port shares all its places, not three for each good, and
-    /// goods that nobody fetches there are put beside it when others find no place.
-    pub market_room: bool,
-    /// Whoever carries goods from a market place or port to another one can be called back, and
-    /// whoever is still being loaded can be sent off.
-    pub trade_call_back: bool,
     /// What a market place or port is to send in a certain number goes there before any workshop
     /// gets of it (not what is sent without end).
     pub trade_first: bool,
@@ -527,7 +523,9 @@ pub struct Tweaks {
     /// wherever the order points at it; lookout towers report machines, too; a tree somebody was
     /// felling stands again when he goes; priests step out beside a crowded door; trees and stones
     /// above ore can be cut, and the ore stays; towers of computer players take no land from a
-    /// person on their side.
+    /// person on their side; what is to leave a market place or port shares all its places, not
+    /// three for each good, and goods that nobody fetches there are put beside it when others find
+    /// no place.
     pub small_repairs: bool,
     /// Building sites get their goods before finished buildings. (In the original they ask with
     /// a high number, too, but that of nearly every other building is higher by an overflow.)

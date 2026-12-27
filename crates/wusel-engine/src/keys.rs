@@ -42,6 +42,10 @@ pub enum Own {
     Healthy,
     /// Only these of them stay.
     Only(Which),
+    /// What one soldier has been ordered to do
+    CopyWay,
+    /// is what others are to do, too.
+    PasteWay,
     /// The number 0 has a group, too.
     GroupZero,
     MakeGroupZero,
@@ -95,7 +99,7 @@ pub enum Own {
     Page(u8, u8),
 }
 
-const OWN: [(Own, &str, &str, Use); 61] = [
+const OWN: [(Own, &str, &str, Use); 63] = [
     (Own::Alike, "s4_alike", "Select all like this nearby", Use::Hold),
     (Own::AllAlike, "s4_all_alike", "The same, further away", Use::Hold),
     (Own::Straight, "s4_straight", "Go there without fighting", Use::Press),
@@ -106,6 +110,8 @@ const OWN: [(Own, &str, &str, Use); 61] = [
     (Own::Only(Which::Lowest), "s4_lowest", "Only the lowest level", Use::Press),
     (Own::Only(Which::Patrolling), "s4_patrolling", "Only those on patrol", Use::Press),
     (Own::Only(Which::Idle), "s4_idle", "Only those without orders", Use::Press),
+    (Own::CopyWay, "s4_copy_way", "Copy soldiers' orders", Use::Press),
+    (Own::PasteWay, "s4_paste_way", "Paste soldiers' orders", Use::Press),
     (Own::GroupZero, "s4_group_0", "Select group 0", Use::Press),
     (Own::MakeGroupZero, "s4_make_group_0", "Make group 0", Use::Press),
     (Own::AddGroup(1), "s4_add_group_1", "Add group 1", Use::Press),
@@ -222,6 +228,8 @@ const TABLE: &[Line] = {
         (O(Own::Only(Which::Lowest)), "", "", "", ""),
         (O(Own::Only(Which::Patrolling)), "", "", "", ""),
         (O(Own::Only(Which::Idle)), "", "", "", ""),
+        (O(Own::CopyWay), "", "", "", ""),
+        (O(Own::PasteWay), "", "", "", ""),
         (A(SelectSoldiers), "", "Ctrl+KeyA", "", "PadLeftStick"),
         (O(Own::GroupZero), "Digit0", "", "", ""),
         (O(Own::MakeGroupZero), "Ctrl+Digit0", "", "", ""),
@@ -323,8 +331,6 @@ pub struct Rules {
     pub settings: bool,
     pub debug: bool,
     pub houses: bool,
-    /// Soldiers get the orders of others.
-    pub ways: bool,
     pub back: bool,
 }
 
@@ -345,7 +351,6 @@ impl Rules {
             settings: options::may_open_settings(),
             debug: options::on("debug_build_key"),
             houses: options::on("many_houses"),
-            ways: options::on("copy_orders"),
             back: options::on("take_back"),
         }
     }
@@ -377,8 +382,7 @@ impl Rules {
             "match.s4_settings" => !self.settings,
             "match.s4_debug_build" => !self.debug,
             "match.s4_take_back" | "match.s4_give_again" | "match.s4_build_again" => !self.back,
-            "match.s4_build_like" | "match.s4_all_sites" => !self.houses,
-            "match.s4_copy_house" | "match.s4_paste_house" => !self.houses && !self.ways,
+            "match.s4_build_like" | "match.s4_copy_house" | "match.s4_paste_house" | "match.s4_all_sites" => !self.houses,
             _ => false,
         }
     }
@@ -616,7 +620,7 @@ impl Keys {
             Action::OrderAppend | Action::MakeGroup(_) => units,
             Action::StopWork | Action::StopWorkOfKind | Action::Demolish | Action::WorkArea => house,
             other => match self.own(other) {
-                Some(Own::Patrol | Own::Straight | Own::Wounded | Own::Healthy | Own::Only(_)) => units,
+                Some(Own::Patrol | Own::Straight | Own::Wounded | Own::Healthy | Own::Only(_) | Own::CopyWay | Own::PasteWay) => units,
                 Some(Own::MakeGroupZero | Own::AddGroup(_)) => units,
                 Some(Own::Priority | Own::FillTower | Own::EmptyTower) => house,
                 _ => true,
@@ -678,7 +682,6 @@ mod tests {
             // (another key of the same kind)
             standing: on(n, 9),
             houses: on(n, 10),
-            ways: on(n, 9),
             back: on(n, 10),
         };
         (0..2048).map(rules).collect()

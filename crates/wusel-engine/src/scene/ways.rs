@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What one soldier has been ordered to do is copied to others (the option `copy_orders`): all
-//! places he still goes to, and how. The keys are those for the settings of houses.
+//! What one soldier has been ordered to do is copied to others: all places he still goes to, and
+//! how. The two keys for it are the player's to choose.
 
 use super::Scene;
 use wusel_game::entity::Id;
@@ -41,11 +41,6 @@ impl Way {
 }
 
 impl Scene {
-    /// Soldiers are chosen, and their orders can be copied.
-    pub(super) fn may_copy_ways(&self) -> bool {
-        crate::options::on("copy_orders") && self.ui.units.iter().any(|id| self.session.game().unit(*id).is_some())
-    }
-
     /// The first of the chosen ones who has something to do.
     pub(super) fn copy_way(&mut self) -> bool {
         let g = self.session.game();
@@ -61,7 +56,8 @@ impl Scene {
     pub(super) fn paste_way(&mut self) -> bool {
         let g = self.session.game();
         let ids: Vec<Id> = self.ui.units.iter().copied().filter(|id| g.unit(*id).is_some()).collect();
-        let orders = self.hand.way.as_ref().map_or_else(Vec::new, |w| w.orders(self.player, &ids));
+        let way = self.hand.way.as_ref().filter(|_| !ids.is_empty());
+        let orders = way.map_or_else(Vec::new, |w| w.orders(self.player, &ids));
         let any = !orders.is_empty();
         for c in orders {
             self.player_command(c);
