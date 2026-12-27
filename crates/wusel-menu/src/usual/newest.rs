@@ -8,7 +8,7 @@ use wusel_ui::{
     geom::Sides,
     node::*,
     page::*,
-    points::{self, Letters, Points},
+    points::{self, Letters, Points, for_a_hand},
     screen::Room,
     theme::{Plate, Role, Theme},
 };
@@ -94,15 +94,6 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Node {
         all.pad = Sides::of(pad.0 - panel.pad_x, pad.1 - panel.pad_y);
     }
     column(vec![all.most(most, 0.0)]).align(Align::Center, Align::Start).fill().pad(x, y)
-}
-
-/// In the hand short words are as large as the points above them.
-fn for_a_hand(mut n: Node, touch: bool) -> Node {
-    if touch && let Kind::Text(t) = &mut n.kind {
-        t.times *= 1.06;
-    }
-    n.kids = n.kids.into_iter().map(|n| for_a_hand(n, touch)).collect();
-    n
 }
 
 /// All of it on one calm ground, in so much room.
