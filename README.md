@@ -14,8 +14,7 @@
   <b><a href="https://wusel.warpzone.gg">Website</a></b> ·
   <a href="https://wusel.warpzone.gg/en/news">News</a> ·
   <a href="https://github.com/wusel-engine/wusel-engine/wiki">Wiki</a> ·
-  <a href="https://discord.gg/fzqeXfgyVQ">Discord</a> ·
-  <a href="https://wusel.warpzone.gg/en/play">A little settlement to try in the browser</a>
+  <a href="https://discord.gg/fzqeXfgyVQ">Discord</a>
 </p>
 
 A new program for the games you own: it runs natively on Windows, Linux, macOS and Android, at any
@@ -30,17 +29,20 @@ you want.
 ## Download
 
 <p align="center">
-  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Setup.exe"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-windows.webp" width="264" alt="Download for Windows: the setup, 64-bit"></a>
-  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Linux.tar.gz"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-linux.webp" width="264" alt="Download for Linux and Steam Deck"></a>
-  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-macOS.zip"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-macos.webp" width="264" alt="Download for macOS, Apple Silicon and Intel"></a>
-  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Android.apk"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-android.webp" width="264" alt="Download for Android phones and tablets"></a>
-  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-PortMaster.zip"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-portmaster.webp" width="264" alt="Download for handhelds with PortMaster, experimental"></a>
-  <a href="https://warpzone.gg"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-warpzone.webp" width="264" alt="With the launcher of Warpzone, on all systems"></a>
+  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Setup.exe"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-windows.webp" width="200" alt="Download for Windows: the setup, 64-bit"></a>
+  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Online-Setup.exe"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-online.webp" width="200" alt="Online setup for Windows: a tiny file that loads the newest version"></a>
+  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Linux.tar.gz"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-linux.webp" width="200" alt="Download for Linux and Steam Deck"></a>
+  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-macOS.zip"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-macos.webp" width="200" alt="Download for macOS, Apple Silicon and Intel"></a>
+  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Android.apk"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-android.webp" width="200" alt="Download for Android phones and tablets"></a>
+  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-PortMaster.zip"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-portmaster.webp" width="200" alt="Download for handhelds with PortMaster, experimental"></a>
+  <a href="https://warpzone.gg"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-warpzone.webp" width="200" alt="With the launcher of Warpzone, on all systems"></a>
+  <a href="https://github.com/wusel-engine/wusel-engine/releases"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-files.webp" width="200" alt="All files and older versions"></a>
 </p>
 
 **Windows:** start the file, press *Install*. It needs no administrator and finds your games by
-itself. The programs are not signed with a company certificate, so Windows and macOS warn the first
-time; the [wiki](https://github.com/wusel-engine/wusel-engine/wiki/Installing) explains what to do.
+itself. The *online setup* does the same: a tiny file that loads the newest version first. The
+programs are not signed with a company certificate, so Windows and macOS warn the first time; the
+[wiki](https://github.com/wusel-engine/wusel-engine/wiki/Installing) explains what to do.
 
 <details>
 <summary><b>All files, and which one is for me?</b></summary>
