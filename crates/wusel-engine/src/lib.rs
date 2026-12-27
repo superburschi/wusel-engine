@@ -3619,7 +3619,7 @@ pub fn run_window(el: EventLoop<()>, args: Args) -> Result<()> {
 }
 
 /// Escape in the game: leave the end screen, drop a pick or a selection,
-/// else ask whether to go back to the menu. False when the scene is gone.
+/// else ask whether to go back to the menu; while it asks: stay. False when the scene is gone.
 pub fn game_escape(r: &mut Running, el: &ActiveEventLoop) -> bool {
     if home::aside::back(r) {
         return true;
@@ -3639,7 +3639,7 @@ pub fn game_escape(r: &mut Running, el: &ActiveEventLoop) -> bool {
     // the side panel asks before a match ends, as in the original
     let sc = r.scene.as_mut().unwrap();
     let watching = matches!(sc.session, session::Session::Replay(_));
-    if !watching && let Some(ev) = sc.ui.ask_to_quit() {
+    if !watching && let Some(ev) = sc.ui.stay().or_else(|| sc.ui.ask_to_quit()) {
         ui_event(r, Some(ev));
         return true;
     }

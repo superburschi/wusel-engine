@@ -81,6 +81,18 @@ impl Ui {
         self.asked.is_none() && self.is_open(34)
     }
 
+    /// "Back" on that page; nothing if it does not ask that.
+    pub fn stay(&mut self) -> Option<UiEvent> {
+        if !self.asks_to_leave() {
+            return None;
+        }
+        match crate::home::saving::has_page() {
+            true => self.open_menu(),
+            false => self.open_page(33),
+        }
+        Some(UiEvent::Clicked)
+    }
+
     /// The same page asks whether to load this savegame: the question, what it is about, and the
     /// keys for the answer.
     pub fn ask_to_load(&mut self, path: std::path::PathBuf, words: [String; 3]) -> Option<UiEvent> {

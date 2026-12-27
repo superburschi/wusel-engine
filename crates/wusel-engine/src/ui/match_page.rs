@@ -266,6 +266,9 @@ mod tests {
             assert!(matches!(press(&mut ui, SAVE), Some(UiEvent::Saves { load: false })) && !ui.is_open(LEAVING), "tribe {tribe}");
             press(&mut ui, MENU);
             assert!(ui.is_open(PAGE) && !ui.is_open(LEAVING), "tribe {tribe}");
+            // Escape, while it asks
+            assert!(ui.ask_to_quit().is_some() && ui.stay().is_some() && ui.is_open(PAGE) && !ui.is_open(LEAVING), "tribe {tribe}");
+            assert!(ui.stay().is_none(), "tribe {tribe}: nothing asks");
             // the key for the savegames, while it asks
             assert!(ui.ask_to_quit().is_some() && ui.is_open(LEAVING) && ui.asks_to_leave(), "tribe {tribe}");
             assert!(matches!(ui.open_tab(5, 0), Some(UiEvent::Saves { load: false })) && !ui.is_open(LEAVING), "tribe {tribe}");
