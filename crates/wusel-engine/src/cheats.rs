@@ -7,6 +7,7 @@ use crate::scene::Scene;
 use crate::scene::hand::Mods;
 use crate::session::Session;
 use winit::keyboard::KeyCode;
+use wusel_game::game::MS_PER_TICK;
 use wusel_match::cheats::Trick;
 use wusel_match::{GameId, Order};
 
@@ -17,9 +18,12 @@ pub struct Seen {
     pub sight: bool,
     /// They go on as this player as soon as they can cheat there, too.
     next: Option<u8>,
+    /// The match stands still by a key of the cheats: another of them lets it go on.
+    stands: bool,
 }
 
-const NUMBERS: [KeyCode; 9] = [
+const NUMBERS: [KeyCode; 10] = [
+    KeyCode::Numpad0,
     KeyCode::Numpad1,
     KeyCode::Numpad2,
     KeyCode::Numpad3,
@@ -31,24 +35,38 @@ const NUMBERS: [KeyCode; 9] = [
     KeyCode::Numpad9,
 ];
 
+/// So many milliseconds a tick lasts at the speeds 1 to 9 of the original. (They are no whole
+/// multiples of the usual speed: 2 is 1.5 times as fast, 9 more than 23 times.)
+const TICKS: [u32; 9] = [MS_PER_TICK, 47, 35, 23, 17, 14, 11, 10, 3];
+
 /// What a key does while the cheats are on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Does {
     Sight,
     PlayAs(u8),
-    Speed(f32),
+    /// One of the original's speeds, from 1.
+    Speed(u8),
+    Stand,
+    /// A single tick, then it stands still.
+    Tick,
+}
+
+/// How many times as fast as usual that is.
+fn times(speed: u8) -> f32 {
+    MS_PER_TICK as f32 / TICKS[usize::from(speed.clamp(1, 9)) - 1] as f32
 }
 
 /// `alone`: nobody else plays along at another machine.
 fn does(code: KeyCode, mods: Mods, alone: bool) -> Option<Does> {
     let ctrl = mods == Mods::new(false, true, false);
     let plain = mods == Mods::new(false, false, false);
-    let number = NUMBERS.iter().position(|k| *k == code).map(|i| i as u8 + 1);
+    let number = NUMBERS.iter().position(|k| *k == code).map(|i| i as u8);
     match (code, number) {
         (KeyCode::F8, _) if ctrl => Some(Does::Sight),
-        (_, Some(player)) if ctrl && alone => Some(Does::PlayAs(player)),
-        (_, Some(n)) if plain && alone => Some(Does::Speed(if n == 9 { 20.0 } else { n.into() })),
-        (KeyCode::NumpadDecimal | KeyCode::NumpadComma, _) if plain && alone => Some(Does::Speed(99.0)),
+        (_, Some(player)) if ctrl && alone && player > 0 => Some(Does::PlayAs(player)),
+        (_, Some(0)) if plain && alone => Some(Does::Stand),
+        (_, Some(n)) if plain && alone => Some(Does::Speed(n)),
+        (KeyCode::NumpadDecimal | KeyCode::NumpadComma, _) if plain && alone => Some(Does::Tick),
         _ => None,
     }
 }
@@ -86,10 +104,29 @@ impl Scene {
                 self.session.command(own, Order::Cheat(Trick::Sight(sight)));
             }
             Some(Does::PlayAs(player)) => self.play_as(player),
-            Some(Does::Speed(speed)) => self.speed = speed,
+            Some(Does::Speed(speed)) => {
+                self.speed = times(speed);
+                if std::mem::take(&mut self.flow.cheats.stands) {
+                    self.net.local_paused = false;
+                }
+            }
+            Some(Does::Stand) => self.stand_still(),
+            Some(Does::Tick) => {
+                self.stand_still();
+                let (tick, stands) = (self.session.running().tick_ms(), self.flow.cheats.stands);
+                (self.net.local_paused, self.speed) = (false, 1.0);
+                self.advance(tick as f32);
+                (self.net.local_paused, self.flow.cheats.stands) = (true, stands);
+            }
             None => return false,
         }
         true
+    }
+
+    /// (Whoever has paused it with the usual key goes on with that one.)
+    fn stand_still(&mut self) {
+        self.ahead = None;
+        self.flow.cheats.stands |= !std::mem::replace(&mut self.net.local_paused, true);
     }
 
     /// Whoever plays alone goes on as this player, with the cheats on.
@@ -112,6 +149,7 @@ impl Scene {
             self.clear_selection();
             self.flow.cheats.sight = false;
         }
+        self.flow.cheats.stands &= self.net.local_paused;
         let cheats = self.session.running().cheats();
         let own = self.own_player();
         let (on, sight) = (cheats.on(own), cheats.sees_all(own));
@@ -124,5 +162,31 @@ impl Scene {
             fog.set_reveal(sight);
             self.flow.cheats.sight = sight;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_number_block() {
+        let [plain, ctrl] = [false, true].map(|ctrl| Mods::new(false, ctrl, false));
+        let of = |code, mods| does(code, mods, true);
+        assert_eq!(of(KeyCode::Numpad0, plain), Some(Does::Stand));
+        assert_eq!(of(KeyCode::Numpad1, plain), Some(Does::Speed(1)));
+        assert_eq!(of(KeyCode::Numpad9, plain), Some(Does::Speed(9)));
+        assert_eq!(of(KeyCode::NumpadDecimal, plain), Some(Does::Tick));
+        assert_eq!((of(KeyCode::Numpad0, ctrl), of(KeyCode::Numpad4, ctrl)), (None, Some(Does::PlayAs(4))));
+        // over a network nobody alone decides how fast it goes
+        assert!(NUMBERS.into_iter().chain([KeyCode::NumpadDecimal]).all(|k| does(k, plain, false).is_none()));
+    }
+
+    /// As long as a tick of the original takes, and no whole multiples.
+    #[test]
+    fn speeds_of_the_original() {
+        assert_eq!(times(1), 1.0);
+        let said: Vec<String> = (1..=9).map(|n| crate::pace::said(times(n), None)).collect();
+        assert_eq!(said, ["1×", "1.5×", "2×", "3.1×", "4.2×", "5.1×", "6.5×", "7.1×", "23.7×"]);
     }
 }

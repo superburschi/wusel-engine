@@ -160,8 +160,9 @@ impl Reader<'_> {
         let one = |recipe: Recipe| vec![recipe];
         match info.house_kind {
             house::WORKUP if self.btype == building::CHARCOALMAKER && own.len() >= 2 => {
-                // five times "fetch a log", then "burn"
-                let needs = self.piles(1).into_iter().map(|g| Need::of(good_item(g), 5)).collect();
+                // "fetch a log" several times, then "burn", which takes the last one
+                let logs = self.rules.numbers.charcoal_input.max(1) as u32;
+                let needs = self.piles(1).into_iter().map(|g| Need::of(good_item(g), logs)).collect();
                 one(Recipe { needs, makes: outputs(), time: self.round(), ..Recipe::default() })
             }
             house::WORKUP => one(Recipe { needs: inputs(), makes: outputs(), time: self.round(), ..Recipe::default() }),

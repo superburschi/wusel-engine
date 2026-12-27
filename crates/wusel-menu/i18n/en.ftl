@@ -1599,6 +1599,7 @@ page-chain-fields = on its own fields
 page-chain-below = from the ground below
 page-chain-supplies = hands it out to others
 page-chain-time = { $n } s
+page-chain-time-ways = { $n } s plus the walk
 page-chain-crew = Who works here
 page-chain-tool = Tool
 page-chain-cost = Costs to build

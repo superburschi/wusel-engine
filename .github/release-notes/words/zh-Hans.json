@@ -800,6 +800,9 @@
  "\"Which game?\" shows the emblems of all games together instead of one after the other": "“选择哪个游戏？”会同时显示所有游戏的标志，而不是一个接一个出现",
  "At the first start the menu of your game opens in its own look at once": "首次启动时，游戏菜单会直接以它自己的外观打开",
  "Pictures of another game are now chosen for each game by itself: Settlers II with those of III leaves Settlers I, III and Widelands as they are": "其他游戏的画面现在可为每款游戏单独选择：《工人物语2》使用3代画面时，《工人物语1》《工人物语3》和 Widelands 保持不变",
+ "Production chains: for people who work outside, the page now says that the walk comes on top of the seconds shown": "生产链：对于在户外工作的人，页面现在会注明所示秒数之外还要加上路程",
+ "Settlers IV: with the cheats on, 1 to 9 on the number block are as fast as in the original, 0 pauses, and the comma goes on by a single step": "《工人物语4》：开启作弊后，数字小键盘的 1 到 9 与原版速度一致，0 暂停，逗号键只前进一步",
+ "Production chains: the Vikings' charcoal maker burns six logs for one coal, not five, as in the match": "生产链：维京人的烧炭工每产一份煤要烧六根原木，而不是五根，与对局中一致",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [

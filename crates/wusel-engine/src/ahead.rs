@@ -6,8 +6,12 @@ use crate::upscale::Upscale;
 use crate::{Running, advance_scene, draw_match, game_housekeeping, next_frame, platform, show};
 use std::time::{Duration, Instant};
 use winit::event_loop::ActiveEventLoop;
+use wusel_game::game::{MS_PER_TICK, TICKS_PER_SECOND};
 
 const MINUTE: u64 = 60_000;
+/// A minute as Settlers IV counts them, for this key and for its statistics: 14 ticks a second. (Its
+/// ticks are a little shorter than that, so it is over after 59.6 seconds.)
+pub(crate) const MINUTE_S4: u64 = 60 * TICKS_PER_SECOND as u64 * MS_PER_TICK as u64;
 /// So long the match runs before the window looks again whether somebody wants something.
 pub(crate) const SLICE: Duration = Duration::from_millis(25);
 /// And where the pictures are slow, up to this.
@@ -150,6 +154,15 @@ mod tests {
             let ticks = ahead.unwrap().to(tick) - 12_345;
             assert!((u64::from(ticks) * u64::from(tick)).abs_diff(10 * MINUTE) <= u64::from(tick) / 2 + 1, "{ticks} ticks of {tick} ms");
         }
+    }
+
+    /// The original goes 840 ticks ahead.
+    #[test]
+    fn a_minute_of_settlers_iv() {
+        let one = Ahead::more(None, 100, MINUTE_S4);
+        assert_eq!((one.to(MS_PER_TICK), one.left(100, MS_PER_TICK).0), (940, 1));
+        let ten = (1..10).fold(one, |all, n| Ahead::more(Some(all), 100 + 50 * n, MINUTE_S4));
+        assert_eq!((ten.to(MS_PER_TICK), ten.left(100, MS_PER_TICK).0), (8500, 10));
     }
 
     #[test]

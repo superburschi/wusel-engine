@@ -1610,6 +1610,7 @@ page-chain-fields = на своих полях
 page-chain-below = из земли под зданием
 page-chain-supplies = раздаёт другим
 page-chain-time = { $n } с
+page-chain-time-ways = { $n } с и дорога
 page-chain-crew = Кто здесь работает
 page-chain-tool = Инструмент
 page-chain-cost = Стоимость постройки
