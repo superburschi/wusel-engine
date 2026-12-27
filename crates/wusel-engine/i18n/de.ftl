@@ -1076,7 +1076,7 @@ players-next = Die nächsten acht Spieler
 
 # Settlers II: pictures and interface
 opt-look = Aussehen
-opt-look-desc = Wessen Bilder du siehst: Gebäude, Siedler, Waren, Natur und Boden zusammen. Braucht die Dateien des anderen Spiels. Einzeln stehen sie unter den Experten-Optionen.
+opt-look-desc = Wessen Bilder du in diesem Spiel siehst, und nur in diesem: Gebäude, Siedler, Waren, Natur und Boden zusammen. Braucht die Dateien des anderen Spiels. Einzeln stehen sie unter den Experten-Optionen.
 opt-look-buildings = Bilder der Gebäude
 opt-look-buildings-desc = Wessen Gebäude, Flaggen und Grenzsteine du siehst. Braucht die Dateien des anderen Spiels; was es dort nicht gibt, behält sein eigenes Bild.
 opt-look-buildings-more = Die Regeln bleiben gleich.

@@ -71,6 +71,7 @@ pub(crate) fn to_json(p: &Preset, options: &[Opt]) -> Json {
     if let Some(Json::Object(more)) = unknown.remove("values") {
         values.extend(more);
     }
+    wusel_options::text::fold(&mut values);
     all.insert("values".into(), Json::Object(values));
     let mut numbers: Map<String, Json> = p.numbers.iter().map(|(game, c)| (game_in_files(game).into(), json!(c))).collect();
     if let Some(Json::Object(more)) = unknown.remove("numbers") {
@@ -130,7 +131,11 @@ pub(crate) fn from_json(data: Json, options: &[Opt], numbers: &[Numbers]) -> Opt
         };
         let taken = read.map(|v| o.kind.limit(v));
         if taken.is_none() || taken != read {
-            out.limited.push(key.clone());
+            // (one value for several games is worth one word)
+            let first = wusel_options::shared(&key);
+            if first == key || strange.get(first) != Some(&v) {
+                out.limited.push(key.clone());
+            }
             strange.insert(key.clone(), v);
         }
         if let Some(v) = taken {

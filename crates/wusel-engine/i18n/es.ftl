@@ -1077,7 +1077,7 @@ players-next = Los ocho jugadores siguientes
 
 # Settlers II: pictures and interface
 opt-look = Aspecto
-opt-look-desc = De qué juego son las imágenes: edificios, colonos, bienes, naturaleza y suelo a la vez. Necesita los archivos del otro juego. Uno por uno están en las opciones para expertos.
+opt-look-desc = De qué juego son las imágenes, solo en este juego: edificios, colonos, bienes, naturaleza y suelo a la vez. Necesita los archivos del otro juego. Uno por uno están en las opciones para expertos.
 opt-look-buildings = Imágenes de los edificios
 opt-look-buildings-desc = De qué juego son los edificios, banderas y mojones que ves. Necesita los archivos del otro juego; lo que no tiene conserva su imagen original.
 opt-look-buildings-more = Las reglas no cambian.

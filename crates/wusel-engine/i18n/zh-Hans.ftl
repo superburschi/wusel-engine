@@ -1075,7 +1075,7 @@ players-next = 后八名玩家
 
 # Settlers II: pictures and interface
 opt-look = 外观
-opt-look-desc = 显示哪款游戏的图像：建筑、工人、货物、自然和地面一起设置。需要另一款游戏的文件。可在高级选项中逐项设置。
+opt-look-desc = 本游戏（仅本游戏）显示哪款游戏的图像：建筑、工人、货物、自然和地面一起设置。需要另一款游戏的文件。可在高级选项中逐项设置。
 opt-look-buildings = 建筑图像
 opt-look-buildings-desc = 显示哪款游戏的建筑、旗帜和界石。需要另一款游戏的文件；其中没有的保留原图。
 opt-look-buildings-more = 规则不变。

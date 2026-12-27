@@ -13,12 +13,13 @@
 //! ```
 //!
 //! Everything goes by name. All values are written, with words for choices and
-//! `original` for amounts nobody changed; older versions wrote numbers of
+//! `original` for amounts nobody changed, and what each game has for itself
+//! (`table::APART`) only where it is not as in the first; older versions wrote numbers of
 //! choices, which stay readable. What this version does not understand it keeps
 //! and writes again, until the player gives that option another value.
 
 use crate::preset::{BUILTIN, Preset, RECOMMENDED, by_name, clean_description, clean_name};
-use crate::table::{BECAME, OLD_WORDS};
+use crate::table::{APART, BECAME, OLD_WORDS, shared};
 use crate::{Changes, Game, Kind, OPTIONS, Opt, Scope, Stat, find_in};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -102,6 +103,7 @@ pub fn renew(values: &mut Map<String, Value>, made_from: usize) {
     stock_view(values, made_from);
     one_ground(values);
     join(values, None);
+    spread(values);
     for (key, v) in std::mem::take(values) {
         let Some(o) = find_in(OPTIONS, &key).filter(|o| o.in_presets()) else {
             values.insert(key, v);
@@ -142,6 +144,30 @@ fn join(values: &mut Map<String, Value>, base: Option<usize>) {
             Some(v) => _ = values.insert(choice.to_string(), write(o, v)),
             // (a word of a later version stays)
             None => {}
+        }
+    }
+}
+
+/// What each game has for itself now ([`APART`]) was one value for all of them, and is written as one as
+/// long as it is the same: a game without its own has the first.
+fn spread(values: &mut Map<String, Value>) {
+    for (first, own) in APART {
+        let Some(v) = values.get(*first).cloned() else { continue };
+        for (_, key) in *own {
+            values.entry(*key).or_insert_with(|| v.clone());
+        }
+    }
+}
+
+/// Leaves out what [`spread`] gives back. So a preset that means the same for all games is written as it
+/// always was, for older versions too.
+pub fn fold(values: &mut Map<String, Value>) {
+    for (first, own) in APART {
+        let Some(v) = values.get(*first).cloned() else { continue };
+        for (_, key) in *own {
+            if values.get(*key) == Some(&v) {
+                values.remove(*key);
+            }
         }
     }
 }
@@ -284,6 +310,7 @@ impl Preset {
         let mut values: Map<String, Value> =
             OPTIONS.iter().filter(|o| o.in_presets()).map(|o| (o.key.to_owned(), write(o, self.value(o)))).collect();
         values.extend(self.kept.values.clone());
+        fold(&mut values);
         let mut numbers = Map::new();
         for (game, changes) in self.numbers.iter().filter(|(_, c)| !c.is_empty()) {
             numbers.insert(game.clone(), json!(changes));
@@ -378,6 +405,7 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
         stock_view(&mut all, p.base);
         one_ground(&mut all);
         join(&mut all, (missing == Missing::AsBase).then_some(p.base));
+        spread(&mut all);
         all
     });
     for (key, v) in values.iter().flatten() {
@@ -389,16 +417,23 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
         if o.key != key && values.as_ref().is_some_and(|all| all.contains_key(o.key)) {
             continue; // it is there with its present key too
         }
+        // (one value for several games is worth one word to people)
+        let first = shared(key);
+        let again = first != key && values.as_ref().is_some_and(|all| all.get(first) == Some(v));
         let (value, exact) = match understand(o, v) {
             Some(found) => found,
             None => {
-                report.unknown.push(entry(o.key, v));
+                if !again {
+                    report.unknown.push(entry(o.key, v));
+                }
                 kept.values.insert(o.key.into(), v.clone());
                 continue;
             }
         };
         if !exact {
-            report.limited.push((o.key.into(), value));
+            if !again {
+                report.limited.push((o.key.into(), value));
+            }
             kept.values.insert(o.key.into(), v.clone());
         }
         p.values.insert(o.key.into(), value);
@@ -408,8 +443,8 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
             continue;
         }
         let unread = kept.values.contains_key(o.key);
-        // (a code leaves personal ones out on purpose)
-        if !unread && !(o.personal && missing == Missing::AsBefore) {
+        // (a code leaves personal ones out on purpose, and what is the same for several games is there once)
+        if !unread && shared(o.key) == o.key && !(o.personal && missing == Missing::AsBefore) {
             report.missing.push(o.key);
         }
         // (a rule with a word nobody here knows is the original's in a file too:

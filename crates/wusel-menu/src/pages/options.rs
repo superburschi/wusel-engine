@@ -13,7 +13,7 @@ use super::{TAGS, rest::{MANNERS, OLD_MENU}, shelf::is_strict};
 use std::{collections::BTreeSet, rc::Rc};
 use wusel_input::action::Action;
 use wusel_match::{GameId, setup::{Setup, Tribe}};
-use wusel_options::balances::own_changes;
+use wusel_options::{balances::own_changes, shared};
 use wusel_ui::{
     node::{Id, Sign},
     page::*,
@@ -52,8 +52,14 @@ pub struct Controls {
 /// Where something is said to be, its number among such places, and the lines there.
 type There = (usize, String, Vec<Entry>);
 
+/// The key of its name. (The same option of several games has one name.)
 fn key(o: &Opt) -> String {
-    format!("opt-{}", o.key.replace('_', "-"))
+    format!("opt-{}", shared(&o.key).replace('_', "-"))
+}
+
+/// The same question about another game.
+pub(super) fn twins(a: &Opt, b: &Opt) -> bool {
+    a.key != b.key && shared(&a.key) == shared(&b.key)
 }
 
 /// It works, but is still being tried out.
@@ -144,6 +150,14 @@ impl Menu {
 
     pub(crate) fn option_name(&self, o: &Opt) -> String {
         self.theirs(&key(o))
+    }
+
+    /// The same where no heading says which game it is about, for an option that each game has for itself:
+    /// with the signs of `games`.
+    pub(crate) fn option_name_in(&self, o: &Opt, games: &[GameId]) -> String {
+        let signs = if self.world.options.iter().any(|x| twins(x, o)) { self.badges_of(games) } else { String::new() };
+        let name = self.option_name(o);
+        if signs.is_empty() { name } else { format!("{name} ({signs})") }
     }
 
     /// What a value of a choice does, if there is more to say about each of them.
@@ -469,7 +483,7 @@ impl Menu {
             v => v,
         };
         let changed = all.iter().zip(&values).any(|(o, v)| self.option_entry(o, *v).changed);
-        let text = |end: &str| self.theirs(&format!("opt-{name}{end}"));
+        let text = |end: &str| self.theirs(&format!("opt-{}{end}", shared(name)));
         Some(Entry { id: self.id(&format!("all:{name}")), name: text("").into(), help: text("-desc").into(), value, changed, ..first })
     }
 

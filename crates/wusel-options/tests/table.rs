@@ -1,7 +1,7 @@
 //! The table: complete, and what it promises holds for every option.
 
 use std::collections::BTreeSet;
-use wusel_options::{BECAME, BUILTIN, CATEGORIES, Category, GENERAL, GROUPS, Game, Kind, MATCH, OPTIONS, Preset, Scope, TOGETHER, TOPICS, VANILLA, find, list, renew_rules, search, value_in};
+use wusel_options::{APART, BECAME, BUILTIN, CATEGORIES, Category, GENERAL, GROUPS, Game, Kind, MATCH, OPTIONS, Preset, Scope, TOGETHER, TOPICS, VANILLA, find, list, of_game, renew_rules, search, shared, value_in};
 
 #[test]
 fn keys_and_values() {
@@ -9,7 +9,7 @@ fn keys_and_values() {
     for o in OPTIONS {
         for key in [o.key].iter().chain(o.old) {
             assert!(keys.insert(*key), "{key} twice");
-            assert!(key.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{key}");
+            assert!(key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'), "{key}");
         }
         assert_eq!(o.scope == Scope::Global, o.cat == Category::General, "{}", o.key);
         assert!(!o.games.is_empty(), "{}: for which games?", o.key);
@@ -203,6 +203,21 @@ fn shared_or_personal() {
         "look_goods",
         "look_nature",
         "look_ground",
+        "look_buildings_s1",
+        "look_settlers_s1",
+        "look_goods_s1",
+        "look_nature_s1",
+        "look_ground_s1",
+        "look_buildings_s3",
+        "look_settlers_s3",
+        "look_goods_s3",
+        "look_nature_s3",
+        "look_ground_s3",
+        "look_buildings_widelands",
+        "look_settlers_widelands",
+        "look_goods_widelands",
+        "look_nature_widelands",
+        "look_ground_widelands",
         "look_first",
         "look_romans",
         "look_vikings",
@@ -392,6 +407,7 @@ fn texts_in_every_language() {
             has(&format!("{}-desc", c.key()));
         }
         for (name, _) in TOGETHER {
+            let name = shared(name);
             has(&format!("opt-{name}"));
             has(&format!("opt-{name}-desc"));
         }
@@ -400,8 +416,10 @@ fn texts_in_every_language() {
             has(&format!("preset-{b}-desc"));
         }
         // two options with one name could not be told apart
-        let names: BTreeSet<_> = OPTIONS.iter().map(|o| &texts[&o.name_key()]).collect();
-        assert_eq!(names.len(), OPTIONS.len(), "{lang}");
+        // (the same one of several games stands under the name of its game)
+        let all = || OPTIONS.iter().filter(|o| shared(o.key) == o.key);
+        let names: BTreeSet<_> = all().map(|o| &texts[&o.name_key()]).collect();
+        assert_eq!(names.len(), all().count(), "{lang}");
     }
 }
 
@@ -521,6 +539,30 @@ fn peoples() {
     }
     // (of I, four of II, five of Widelands)
     assert_eq!(options, 10);
+}
+
+/// What each game has for itself is one option for each of them, with the same choices, and one line.
+#[test]
+fn the_same_for_each_game() {
+    let games = [Game::S1, Game::S2, Game::S3, Game::Widelands];
+    for (first, own) in APART {
+        let all = games.map(|g| of_game(first, g));
+        assert!(all[1] == *first && own.len() == 3 && all.iter().collect::<BTreeSet<_>>().len() == 4, "{first}");
+        assert!(all.iter().all(|name| shared(name) == *first), "{first}");
+        for (name, game) in all.iter().zip(games) {
+            let line = TOGETHER.iter().find(|t| t.0 == *name);
+            let options = line.map_or_else(|| vec![*name], |t| t.1.to_vec()).into_iter().map(|key| find(key).unwrap());
+            for o in options {
+                let like = find(shared(o.key)).unwrap();
+                assert!(o.games == [game] && o.kind == like.kind && o.presets == like.presets && o.name_key() == like.name_key(), "{}", o.key);
+            }
+            if line.is_some() {
+                let with = GROUPS.iter().filter(|g| g.first.iter().any(|part| part.1.contains(name)));
+                assert_eq!(with.map(|g| g.name).collect::<Vec<_>>(), [game.name()], "{name}");
+            }
+        }
+    }
+    assert_eq!([shared("replays"), of_game("replays", Game::S1), of_game("look_goods", Game::S4)], ["replays", "replays", "look_goods"]);
 }
 
 /// What the settings show at first is short, there is such an option, and it does something in the game
