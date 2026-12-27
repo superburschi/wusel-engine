@@ -654,7 +654,9 @@ const MINE_NEAR: i32 = 40;
 /// Tools of a kind for buildings that a plan wants and that have no place yet.
 const TOOLS_AHEAD: usize = 3;
 /// Of each tool of a trade so many lie ready then.
-const TOOLS_AT_HAND: u32 = 2;
+const TOOLS_AT_HAND: u32 = 3;
+/// With so many iron bars its smelters rest until there is a smith, and the toolsmith gets the coal.
+const BARS_FOR_TOOLS: u32 = 8;
 /// Sites for which it wants builders and diggers, two and one and a half for each.
 const MOST_MANNED: usize = 25;
 /// More of them only with so many carriers above those the town needs.
@@ -2509,6 +2511,15 @@ impl EcoAi {
                 } else if on && c.paused {
                     c.paused = false;
                     g.ai_cmd(player, Command::SetWorking { id: c.id, on: true });
+                }
+            }
+            // (before there are smiths a plan has better use for the coal: tools)
+            b::SMELTIRON if built && (c.paused || pa.follows_a_plan()) => {
+                let bars = pa.census.stock(good::IRONBAR);
+                let early = pa.follows_a_plan() && pa.census.built(b::WEAPONSMITH) == 0;
+                if c.paused != (early && bars >= if c.paused { BARS_FOR_TOOLS / 2 } else { BARS_FOR_TOOLS }) {
+                    c.paused = !c.paused;
+                    g.ai_cmd(player, Command::SetWorking { id: c.id, on: !c.paused });
                 }
             }
             t if super::at_work::fetches(t) && pa.sturdy(g) => {
