@@ -947,5 +947,6 @@
  "Settlers II with the pictures of III or IV: nobody stands before the guard hut any more, its soldiers are inside as in the original": "《工人物语2》使用3代或4代画面时：兵营门前不再站人，士兵像原版一样待在里面",
  "Settlers IV: the tool smiths of the Vikings and the Mayans make every tool again: hammers and pickaxes, axes and shovels were never made however many were ordered; savegames are repaired when they are loaded": "《工人物语4》：维京人和玛雅人的工具匠重新能制造所有工具：以前无论订购多少，锤子和镐（维京人）、斧头和铲子（玛雅人）都不会被制造；旧存档在载入时会自动修复",
  "Settlers IV: the window of a toolsmith or weaponsmith shows only what really lies there, all seven tools if need be. When he is full it says so (\"Full: nobody fetches the tools\"), and never \"No orders\" while something he can make is ordered. Vanilla shows it as the original does.": "《工人物语4》：工具匠和武器匠的窗口只显示那里真正有的东西，必要时七种工具都会显示。满了就会说明（“已满：没有人来取工具”），只要订购了他能做的东西，就不再显示“没有订单”。Vanilla 保持原版的样子。",
- "Settlers IV: a tower no longer smokes for a moment when it is finished, as if it were damaged (with the balances of Settlers United)": "《工人物语4》：塔楼刚建成时不再冒一阵烟，好像受了损伤一样（使用 Settlers United 的平衡时）。"
+ "Settlers IV: a tower no longer smokes for a moment when it is finished, as if it were damaged (with the balances of Settlers United)": "《工人物语4》：塔楼刚建成时不再冒一阵烟，好像受了损伤一样（使用 Settlers United 的平衡时）。",
+ "Settlers IV: all the thieves, geologists, pioneers, saboteurs and gardeners you ask for are chosen at once, and are free again at once, as in the original, instead of one a second": "《工人物语4》：你要求的盗贼、地质学家、拓荒者、破坏者和园丁会像原版那样一次全部选出，也一次全部恢复自由，而不是每秒一个。"
 }

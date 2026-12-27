@@ -1102,6 +1102,48 @@ fn specialist_wishes() {
     assert_eq!(g.players[0].want_special[3], 0);
 }
 
+/// As in the original all the specialists that are wanted are chosen at once, and are carriers again at once;
+/// diggers are chosen one after the other.
+#[test]
+fn specialists_at_once_diggers_in_turn() {
+    let Some(mut g) = game("Map/Campaign/roman01.map") else { return };
+    let settler = |g: &mut Game, stype: u16| {
+        let at = g.free_cell_near(g.players[0].start).expect("free cell");
+        g.spawn_settler(1, stype, at).unwrap();
+    };
+    for _ in 0..20 {
+        settler(&mut g, 1);
+    }
+    run(&mut g, 100);
+    const THIEF: u16 = 48;
+    const DIGGER: u16 = 2;
+    let count = |g: &Game, stype: u16| g.count_settlers(1, stype);
+    let thieves = count(&g, THIEF);
+    cmd(&mut g, Command::WantSpecialists { player: 1, stype: THIEF, delta: 6 });
+    run(&mut g, 17);
+    assert_eq!(count(&g, THIEF), thieves + 6, "no tool, no way to go");
+    cmd(&mut g, Command::WantSpecialists { player: 1, stype: THIEF, delta: -6 });
+    run(&mut g, 17);
+    assert_eq!(count(&g, THIEF), thieves);
+    for _ in 0..4 {
+        settler(&mut g, DIGGER);
+    }
+    run(&mut g, 100);
+    let before = count(&g, DIGGER);
+    cmd(&mut g, Command::WantSpecialists { player: 1, stype: DIGGER, delta: -4 });
+    let mut ticks = Vec::new();
+    for _ in 0..100 {
+        let now = count(&g, DIGGER);
+        run(&mut g, 1);
+        if count(&g, DIGGER) != now {
+            assert_eq!(now - count(&g, DIGGER), 1);
+            ticks.push(g.tick);
+        }
+    }
+    assert_eq!(before - count(&g, DIGGER), 4);
+    assert!(ticks.windows(2).all(|t| t[1] - t[0] == 16), "{ticks:?}");
+}
+
 /// Place a mine of `name` on the richest deposit near the start.
 fn place_mine(g: &mut Game, name: &str, kind: u8) -> Option<Id> {
     let start = g.players[0].start;

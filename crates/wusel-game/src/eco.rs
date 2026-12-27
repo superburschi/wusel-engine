@@ -540,9 +540,11 @@ impl Game {
             if self.town_rests(player) {
                 continue;
             }
-            for stype in [settler::DIGGER, settler::BUILDER, 46, 47, 48, 49, 50] {
+            // as in the original: all the specialists that are wanted at once, diggers and
+            // builders one after the other
+            for stype in [46, 47, 48, 49, 50, settler::DIGGER, settler::BUILDER] {
                 let want = self.want_mut(player, stype).map_or(0, |w| *w);
-                let done = self.recruit_specialist(player, stype, want, None);
+                let done = self.recruit_specialists_of(player, stype, want, None);
                 if done != 0 {
                     *self.want_mut(player, stype).unwrap() -= done;
                 }
@@ -553,12 +555,27 @@ impl Game {
                 if eco == 0 || self.world.owner_at(w.at) != player {
                     continue;
                 }
-                let n = w.n - self.recruit_specialist(player, w.stype, w.n, Some(eco));
+                let n = w.n - self.recruit_specialists_of(player, w.stype, w.n, Some(eco));
                 if n != 0 {
                     self.players[pi].wanted.push(crate::game::Wanted { n, ..w });
                 }
             }
         }
+    }
+
+    /// What of the wish for a trade is done in one pass: one digger or builder, or as many
+    /// specialists as there are people and tools for.
+    fn recruit_specialists_of(&mut self, player: u8, stype: u16, want: i16, part: Option<u32>) -> i16 {
+        let one = matches!(stype, settler::DIGGER | settler::BUILDER);
+        let mut done = 0;
+        while done != want {
+            let step = self.recruit_specialist(player, stype, want - done, part);
+            done += step;
+            if step == 0 || one {
+                break;
+            }
+        }
+        done
     }
 
     /// One more of a trade that is wanted, or one less: what of it was done.
