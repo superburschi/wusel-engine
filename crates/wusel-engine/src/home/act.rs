@@ -114,6 +114,10 @@ impl Home {
             Out::Account(n) => self.account(ToAccount::Number(n)),
             Out::NewAccount(name) => self.account(ToAccount::New(name)),
             Out::LinkAccount(code) => self.account(ToAccount::Link(code)),
+            Out::LookAccount => self.menu.world.online.account = gather::account(),
+            Out::KeepSaves(on) => self.chore(false, move || platform::get().keep_saves(on).map(|()| String::new())),
+            Out::ForgetSaves => self.chore(true, || platform::get().forget_saves().map(|()| tr!("saves-forgotten"))),
+            Out::ZipSaves => self.chore(true, zip_saves),
             Out::RemoveFriend(name) => self.friend(friends::Op::Remove(name)),
             Out::GoOnline(name) => self.go_online(&name),
 

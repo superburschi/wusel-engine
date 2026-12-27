@@ -229,8 +229,7 @@ impl Menu {
         if let Some(a) = &net.account {
             let name = a.names.get(a.at).cloned().unwrap_or_default();
             let item = named(self.small("account", "account", Some(Sign::Person)), &name);
-            let note = if a.sync { String::new() } else { self.t("sync-off") };
-            p = p.with("account", self.small_items("online-account", vec![Item { note: note.into(), ..item }]));
+            p = p.with("account", self.small_items("online-account", vec![item]));
         }
         let mut more = vec![self.small("host", "host", Some(Sign::Plus))];
         more.extend(self.online_button());
@@ -338,24 +337,7 @@ impl Menu {
                     self.copy(ui, c);
                 }
             }
-            (What::Press, "account") => {
-                let Some(a) = self.world.online.account.clone() else { return };
-                // the next one; a new one with a name or the code of another machine
-                let input = (String::new(), self.t("account-hint"), 40);
-                let text = self.tw("account-text", &[("names", &a.names.join(", "))]);
-                let q = Question { text, input: Some(input), code: true, ..self.question("account", "", &["cancel", "account-new", "account-link"]) };
-                if a.names.len() > 1 {
-                    let next = (a.at + 1) % a.names.len();
-                    self.out(Out::Account(next));
-                    return ui.notify(&a.names[next], 2.5);
-                }
-                self.over(ui, None, Place::Center, Over::Ask(q, Then::Account));
-            }
-            (What::More, "account") => {
-                let input = (String::new(), self.t("account-hint"), 40);
-                let q = Question { input: Some(input), code: true, ..self.question("account", "account-help", &["cancel", "account-new", "account-link"]) };
-                self.over(ui, None, Place::Center, Over::Ask(q, Then::Account));
-            }
+            (What::More, "account") => self.open(ui, "account"),
             (What::Press, "join" | "watch" | "accept" | "decline" | "remove") => self.with_chosen(ui, name),
             (What::Press, _) if name.starts_with("room:") || name.starts_with("friend:") || name.starts_with("request:") => {
                 let items = if friends { self.friend_items() } else { self.room_items() };

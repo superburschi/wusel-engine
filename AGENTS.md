@@ -588,7 +588,9 @@ distribution:
   `wusel_net::transport::Link`;
 - a platform talks to the menu through `Running::front()` (`front.rs`):
   rooms, questions, savegames that are elsewhere. Accounts are
-  `Platform::accounts` and `use_account`;
+  `Platform::accounts` and `use_account`; whether they have the savegames as well is a
+  switch of the menu's account page (`Accounts::keeps`, `keep_saves`, `forget_saves`):
+  nobody is asked about it anywhere else;
 - a platform with a `save_dir` of its own names the others' folders in
   `Platform::neighbours`, and tells them its own with `neighbours::tell` at its
   start and whenever somebody else signs in: every build then lists the

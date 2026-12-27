@@ -755,7 +755,7 @@ pub fn service() -> Service {
 /// Who is signed in at the platform's service.
 pub fn account() -> Option<Account> {
     let a = crate::platform::get().accounts()?;
-    Some(Account { names: a.names, at: a.at, sync: a.sync })
+    Some(Account { names: a.names, at: a.at, keeps: a.keeps.map(|k| Keeps { on: k.on, full: k.full }) })
 }
 
 /// Folders with the player's own maps.

@@ -77,11 +77,11 @@ pub struct Menu {
 }
 
 /// All kinds of pages.
-pub const KINDS: [&str; 58] = [
+pub const KINDS: [&str; 59] = [
     "start", "extras", "games", "campaigns", "campaign", "briefing", "free", "match-rules", "starts", "repeat", "modes", "maps", "library", "generator", "map-key", "symmetry", "online", "ranked", "saves", "saving", "replays",
     "options", "topic", "first-day", "places", "cleanup", "preset", "presets", "numbers", "compare", "balance", "chains", "controls", "files", "people", "editor", "new-map", "honours", "credits",
     "news", "welcome", "loading", "result", "minds", "mind", "duel", "help", "plans", "my-starts", "sources", "own-copies", "edition", "setup", "players", "report", "book", "update",
-    "landscape",
+    "landscape", "account",
 ];
 
 /// Nobody comes back to these.
@@ -444,6 +444,7 @@ impl Menu {
             "briefing" if !self.at.quiet => self.read_aloud(),
             "presets" => self.first_preset(),
             "first-day" => self.start_first_day(),
+            "account" => self.out(Out::LookAccount),
             "people" => {
                 self.first_map();
                 self.out(Out::Joining(true));
@@ -628,6 +629,7 @@ impl Menu {
             "options" => self.options(),
             "topic" => self.topic(),
             "first-day" => self.first_day(),
+            "account" => self.account(),
             "preset" => self.preset_page(),
             "presets" => self.presets(),
             "numbers" => self.numbers(),
@@ -674,7 +676,7 @@ impl Menu {
         // (what has the same parts as the page of the first start looks like it, in every skin)
         let looks = match kind {
             "setup" | "own-copies" | "edition" | "update" => "welcome",
-            "places" | "cleanup" => "first-day",
+            "places" | "cleanup" | "account" => "first-day",
             // (a few lines to turn on and off)
             "my-starts" | ALL_RULES => "topic",
             // (over a match it is a window, and the match stays in sight around it)
@@ -1120,6 +1122,7 @@ impl Menu {
             "saving" => self.on_saving(ui, e, name),
             "options" | "topic" => self.on_options(ui, e, name),
             "first-day" => self.on_first_day(ui, e, name),
+            "account" => self.on_account(ui, e, name),
             "preset" => self.on_preset(ui, e, name),
             "presets" => self.on_presets(ui, e, name),
             "numbers" | "compare" => self.on_numbers(ui, e, name),

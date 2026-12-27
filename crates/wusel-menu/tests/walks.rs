@@ -7368,3 +7368,50 @@ fn every_game_has_a_sign() {
         }
     }
 }
+
+/// Savegames in the account are a switch of its page and nothing else: it shows what is kept, tells
+/// the client at once, and deleting asks first. Otherwise somebody would find no way to say no.
+#[test]
+fn savegames_in_the_account() {
+    let mut d = desk(sample::full());
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into(), "Ben".into()], at: 0, keeps: Some(Keeps::default()) });
+    d.show("online");
+    d.click("account");
+    d.wait(0.5);
+    assert_eq!(d.menu.page(), "account");
+    assert!(d.client.done.contains(&Out::LookAccount), "the page shows what is true now");
+    let on = |d: &Desk| {
+        let page = d.menu.shown();
+        let Some(Body::Options(all)) = page.part("main") else { return None };
+        all.iter().find_map(|e| if let Value::Switch(on) = e.value { Some(on) } else { None })
+    };
+    assert_eq!(on(&d), Some(false));
+    assert!(d.reads("The newest savegame, every later one"), "what is sent stands there: {:?}", d.ui.texts());
+    d.say("keep-saves", What::Switch(true));
+    d.say("zip-saves", What::Press);
+    d.say("account-who", What::Choose(1));
+    for out in [Out::KeepSaves(true), Out::ZipSaves, Out::Account(1)] {
+        assert!(d.client.done.contains(&out), "{out:?}: {:?}", d.client.done);
+    }
+    // the harmless answer comes first
+    for (answer, deleted) in [("answer:0", false), ("answer:1", true)] {
+        d.say("forget-saves", What::Press);
+        d.wait(0.5);
+        assert!(d.ui.is_open("message") && !d.client.done.contains(&Out::ForgetSaves));
+        d.click(answer);
+        d.wait(0.5);
+        assert_eq!(d.client.done.contains(&Out::ForgetSaves), deleted);
+    }
+    // no room for everything: it says so
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: true }) });
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.5);
+    assert!(on(&d) == Some(true) && d.reads("Not every savegame had room"), "{:?}", d.ui.texts());
+    // an account that cannot have them has no switch, but savegames can still be packed
+    d.menu.world.online.account = Some(Account { names: vec!["Anna".into()], at: 0, keeps: None });
+    d.menu.refresh(&mut d.ui);
+    assert_eq!(on(&d), None);
+    d.client.done.clear();
+    d.say("zip-saves", What::Press);
+    assert_eq!(d.client.done, [Out::ZipSaves]);
+}

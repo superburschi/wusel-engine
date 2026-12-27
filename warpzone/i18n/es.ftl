@@ -3,6 +3,7 @@ menu-warp = Warp
 menu-warp-tip = Warp: sigue donde lo dejaste
 menu-downloading-save = Descargando la partida guardada…
 menu-sync-off = La sincronización de Warpzone está desactivada
+saves-not-deleted = No se pudo borrar en la cuenta: { $error }. Inténtalo otra vez.
 online-about = Las partidas por internet pasan por Warpzone (warpzone.gg), gratis: allí van tu nombre, tus logros y las partidas que abres o a las que te unes, tu progreso y tus partidas guardadas solo si estás de acuerdo. Puedes desactivarlo todo en las opciones.
 online-name-wrong = Allí un nombre tiene de 3 a 16 letras (A–Z), cifras, _ o -, y empieza por una letra o una cifra. Prueba con otro.
 online-name-taken = «{ $name }» no se puede usar allí: otra persona ya tiene ese nombre, o no está permitido. Elige otro.
