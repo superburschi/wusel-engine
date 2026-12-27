@@ -90,7 +90,10 @@ files skip themselves without them. Where they are: `WUSEL_DATA` (Settlers IV), 
 - **A game without the client**: `s2-sim` and `s3-sim` run maps without a window, `s2-play` and
   `s3-play` play or film them, `s2-view`, `s3-view`, `wl-view`, `s2-ui`, `s3-ui` and `look-view`
   draw into PNGs.
-- **Computer players against each other**: the example `arena` of `wusel-ai-s2`, `-s3` and `-wl`.
+- **Computer players against each other**: the example `arena` of `wusel-ai-s2`, `-s3` and `-wl`; for Settlers IV
+  `cup` of `wusel-mind`. What one value in `ai/skill.rs` does, two against two on a random map with this key:
+  `WUSEL_KEYS=JSHPIIH0 WUSEL_TEAMS=1,2 WUSEL_PEACE=60 WUSEL_TRACE=5 cargo run --release -p wusel-mind --example cup --
+  own:3~homes=4/0 own:3/same 1 100 60 3 3 2`. The words and variables are at the top of `cup.rs`.
 
 After changes to the rules, orders, savegames, the network or the readers of
 files let the monkey loose for a minute: `cargo run --release -p wusel-match
