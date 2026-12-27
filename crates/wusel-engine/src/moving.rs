@@ -16,36 +16,86 @@ const ALWAYS: i32 = 0;
 const NOW_AND_THEN: i32 = 1;
 const WHEN_STARTED: i32 = 2;
 
+/// The animations of a mill's wheels: its sails, and the wheel at the back of the Trojans' mill.
+const SAILS: i32 = 26;
+const WHEELS: [i32; 2] = [SAILS, 28];
+/// How many ticks the first pictures of a wheel are seen that begins to turn evenly, and backwards
+/// the last ones before it rests.
+const GENTLY: [u32; 3] = [4, 3, 2];
+
 /// What has happened to a part of a house.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct State {
     seen: bool,
-    /// Pictures it has moved on, up to `since` if it runs: the last tick before it began, as the
-    /// next picture is seen at once.
+    /// Ticks it has run, up to `since` if it runs: the last tick before it began, as the next
+    /// picture is seen at once.
     done: u32,
     since: Option<u32>,
+    /// From when until when it ran the last time.
+    ran: Option<(u32, u32)>,
 }
 
 impl State {
     fn at_first(p: &Patch) -> Self {
         let runs = p.kind == ALWAYS && p.ticks != 0;
-        Self { seen: p.kind != WHEN_STARTED, done: 0, since: runs.then_some(0) }
+        Self { seen: p.kind != WHEN_STARTED, done: 0, since: runs.then_some(0), ran: None }
     }
 
     fn steps(&self, tick: u32, pace: u32) -> u32 {
-        // (all that runs from the beginning moves in step)
-        let since = |t: u32| if t == 0 { tick / pace } else { tick.saturating_sub(t) / pace };
-        self.done + self.since.map_or(0, since)
+        self.ticks(tick) / pace
+    }
+
+    /// (All that runs from the beginning moves in step.)
+    fn ticks(&self, tick: u32) -> u32 {
+        self.done + self.since.map_or(0, |t| tick.saturating_sub(t))
+    }
+
+    /// The picture of a wheel that turns evenly, one picture at every tick: it begins gently, and
+    /// when the work is done it turns on to the picture it began with and comes to rest there. So
+    /// it always begins with the first one. (The next sack comes long after it rests.)
+    fn turns(&self, tick: u32, count: u32) -> u32 {
+        let begun = |age: u32| slowly(age, GENTLY);
+        let steps = match (self.since, self.ran) {
+            (Some(from), _) => begun(tick.saturating_sub(from)),
+            // (after loading nobody knows how long it ran)
+            (None, Some((from, to))) if to > from => {
+                let [a, b, c] = GENTLY;
+                let there = begun(to - from);
+                let slow = GENTLY.len() as u32;
+                let even = (count - (there + slow) % count) % count;
+                let after = tick.saturating_sub(to);
+                // (the last pictures: each is seen longer than the one before)
+                there + after.min(even) + moved(after.saturating_sub(even), [c, b, a])
+            }
+            _ => 0,
+        };
+        steps % count
     }
 
     /// `before`: the last tick before that.
-    fn after(self, what: trigger::Slot, before: u32, pace: u32) -> Self {
+    fn after(self, what: trigger::Slot, before: u32) -> Self {
         match what {
             trigger::Slot::Start => Self { seen: true, since: self.since.or(Some(before)), ..self },
-            trigger::Slot::Stop => Self { done: self.steps(before, pace), since: None, ..self },
-            trigger::Slot::Clear => Self { seen: false, done: 0, since: None },
+            trigger::Slot::Stop => {
+                let ran = self.since.map(|from| (from, before)).or(self.ran);
+                Self { done: self.ticks(before), since: None, ran, ..self }
+            }
+            trigger::Slot::Clear => Self { seen: false, done: 0, since: None, ran: None },
         }
     }
+}
+
+/// How many pictures a wheel has moved on that begins to turn: the first ones take so many ticks,
+/// all others one.
+fn slowly(age: u32, first: [u32; 3]) -> u32 {
+    let all: u32 = first.iter().sum();
+    moved(age, first) + age.saturating_sub(all)
+}
+
+/// The same for a wheel that has only these pictures before it.
+fn moved(age: u32, pictures: [u32; 3]) -> u32 {
+    let mut end = 0;
+    pictures.iter().filter(|&&ticks| { end += ticks; end <= age }).count() as u32
 }
 
 #[derive(Debug, Default)]
@@ -121,7 +171,7 @@ impl Moving {
     }
 
     /// The parts of a house that are seen now, in the order of its files; `frames` counts the
-    /// pictures of an animation.
+    /// pictures of an animation. Everything as in the original; see [`Moving::evenly`].
     pub fn parts(&self, e: &Entity, b: &Building, info: &BuildingInfo, tribe: u8, tick: u32, frames: &mut dyn FnMut(i32) -> usize) -> Vec<Part> {
         let empty = House::default();
         let h = self.houses.get(&e.id).filter(|h| h.uid == e.uid).unwrap_or(&empty);
@@ -137,7 +187,20 @@ impl Moving {
             .collect();
         if let Some((p, since)) = &h.extra {
             parts.retain(|q| q.slot != p.slot);
-            parts.push(part(p, State { seen: true, done: 0, since: Some(*since) }, e.uid, pace(tribe), tick, frames(p.job)));
+            parts.push(part(p, State { seen: true, done: 0, since: Some(*since), ran: None }, e.uid, pace(tribe), tick, frames(p.job)));
+        }
+        parts
+    }
+
+    /// The same with the wheels of mills that turn evenly (option `even_sails`): one picture at every
+    /// tick for all tribes, with a gentle beginning and end. In the original those of Romans and
+    /// Vikings show each for three ticks and all are cut off where they are. What is heard stays.
+    pub fn evenly(&self, e: &Entity, b: &Building, info: &BuildingInfo, tribe: u8, tick: u32, frames: &mut dyn FnMut(i32) -> usize) -> Vec<Part> {
+        let mut parts = self.parts(e, b, info, tribe, tick, frames);
+        let house = self.houses.get(&e.id).filter(|h| h.uid == e.uid);
+        for part in parts.iter_mut().filter(|p| WHEELS.contains(&p.job)) {
+            let state = house.and_then(|h| h.parts.get(&part.slot)).copied();
+            part.frame = state.map_or(0, |s| s.turns(tick, round(tribe, part.job, frames(part.job)))) as usize;
         }
         parts
     }
@@ -158,7 +221,7 @@ impl House {
         } else if let Some((what, slot)) = trigger::slot(what) {
             if let Some(p) = info.patches.iter().find(|p| p.slot == slot) {
                 let state = self.parts.entry(slot).or_insert_with(|| State::at_first(p));
-                *state = state.after(what, before, pace(tribe));
+                *state = state.after(what, before);
             }
         } else if let Some(t) = data.triggers.get(usize::from(tribe)).and_then(|t| t.get(&what)) {
             if let Some(smoke) = t.smoke {
@@ -185,9 +248,16 @@ impl House {
             ..info.patches[0].clone()
         };
         let since = self.herd.or(donkeys.then_some(0));
-        let state = State { seen: true, done: if since.is_some() { 0 } else { u32::from(u8::MAX) }, since };
+        let state = State { seen: true, done: if since.is_some() { 0 } else { u32::from(u8::MAX) * pace(tribe) }, since, ran: None };
         Some(part(&p, state, 0, pace(tribe), tick, frames(p.job)))
     }
+}
+
+/// How many pictures of a mill's wheel are one round. The last one of the Vikings' sails is the
+/// first one again, where they would stand still for a moment.
+fn round(tribe: u8, job: i32, frames: usize) -> u32 {
+    let twice = tribe == 1 && job == SAILS && frames > 1;
+    (frames.max(1) - usize::from(twice)) as u32
 }
 
 /// How a part looks and sounds at a tick.
@@ -265,14 +335,106 @@ mod tests {
         let rests = State::at_first(&p);
         assert!(rests.seen);
         assert_eq!(frames(&p, rests, 1, 100..104), [0; 4]);
-        let turns = rests.after(Start, 100, 1);
+        let turns = rests.after(Start, 100);
         assert_eq!(frames(&p, turns, 1, 100..106), [0, 1, 2, 3, 0, 1]);
-        assert_eq!(turns.after(Start, 103, 1), turns, "it turns already");
-        let stopped = turns.after(Stop, 106, 1);
+        assert_eq!(turns.after(Start, 103), turns, "it turns already");
+        let stopped = turns.after(Stop, 106);
         assert_eq!(frames(&p, stopped, 1, 106..110), [2; 4], "and stays as it is");
-        assert_eq!(frames(&p, stopped.after(Start, 200, 1), 1, 200..204), [2, 3, 0, 1]);
+        assert_eq!(frames(&p, stopped.after(Start, 200), 1, 200..204), [2, 3, 0, 1]);
         // those of Romans and Vikings are slower
-        assert_eq!(frames(&p, rests.after(Start, 100, 3), 3, 100..107), [0, 0, 0, 1, 1, 1, 2]);
+        assert_eq!(frames(&p, rests.after(Start, 100), 3, 100..107), [0, 0, 0, 1, 1, 1, 2]);
+        // and go on in the middle of a picture
+        let stopped = rests.after(Start, 100).after(Stop, 105);
+        assert_eq!(frames(&p, stopped.after(Start, 200), 3, 200..205), [1, 2, 2, 2, 3]);
+    }
+
+    #[test]
+    fn sails_turn_evenly_and_come_to_rest() {
+        let rests = State::at_first(&patch(ALWAYS, 0));
+        assert_eq!(rests.turns(100, 5), 0);
+        for count in [1, 5, 8, 9, 17] {
+            for long in 1..80 {
+                let runs = rests.after(Start, 100);
+                let stopped = runs.after(Stop, 100 + long);
+                let seen: Vec<u32> = (100..300).map(|t| if t <= 100 + long { runs.turns(t, count) } else { stopped.turns(t, count) }).collect();
+                assert_eq!(stopped.turns(100 + long, count), runs.turns(100 + long, count), "nothing jumps when he stops");
+                assert!(seen.windows(2).all(|w| w[1] == w[0] || w[1] == (w[0] + 1) % count), "{count}, {long}: {seen:?}");
+                assert_eq!(seen[(long + count + 10) as usize..].iter().max(), Some(&0), "{count}, {long}: at rest where it began");
+                assert_eq!(stopped.after(Start, 400).turns(400, count), 0);
+            }
+        }
+        // at a sack's length: slower at both ends, and one picture at every tick between them
+        let stopped = rests.after(Start, 0).after(Stop, 20);
+        let seen: Vec<u32> = (0..32).map(|t| if t <= 20 { rests.after(Start, 0).turns(t, 5) } else { stopped.turns(t, 5) }).collect();
+        assert_eq!(seen, [0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 2, 3, 3, 3, 4, 4, 4, 4]);
+        assert_eq!(stopped.turns(32, 5), 0);
+        // loaded while he carries the flour
+        assert_eq!(rests.after(Start, 50).after(Stop, 50).turns(52, 5), 0);
+    }
+
+    /// Mills of all tribes at work: which picture is seen at every tick.
+    #[test]
+    fn mills_at_work() {
+        use wusel_game::{entity::PileRole, grid::Spiral};
+        let Some(root) = wusel_formats::install::find() else {
+            eprintln!("game data not found; skipping");
+            return;
+        };
+        let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&root, false).unwrap());
+        let map = wusel_formats::map::MapFile::open(&root.join("Map/Campaign/roman01.map")).unwrap();
+        for tribe in [0, 1, 2, 4] {
+            let mut g = Game::from_map(&map, rules.clone()).unwrap();
+            g.players[0].tribe = tribe;
+            for id in g.entities.iter().filter(|e| e.alive && e.owner == 1).map(|e| e.id).collect::<Vec<_>>() {
+                g.entities.get_mut(id).unwrap().tribe = tribe;
+            }
+            let start = g.players[0].start;
+            let around: Vec<_> = Spiral::get().up_to(40).iter().map(|e| start.offset(e.dx as i32, e.dy as i32)).collect();
+            let site = around.iter().copied().find(|&p| g.check_build(1, building::MILL, p).is_some()).unwrap();
+            let mill = g.place_finished_building(1, building::MILL, site).unwrap();
+            let mut sacks = 0;
+            for &p in around.iter().skip(100) {
+                let i = g.world.idx(p);
+                let free = g.world.free(p) && g.world.pile[i] == 0 && g.world.deco[i] == 0 && g.world.flags[i] & 0x7F == 0;
+                if sacks < 4 && free && g.world.owner[i] == 1 && g.eco_of(p) != 0 {
+                    g.create_pile(p, rules.names().g("GOOD_GRAIN") as u8, 8, PileRole::Storage, 0);
+                    sacks += 1;
+                }
+            }
+            let gfx = wusel_formats::gfx::GfxFile::open(&root.join("Gfx"), 10 + u32::from(tribe)).unwrap();
+            let count = gfx.layer_frames(SAILS as usize).unwrap().1;
+            let info = g.building_info(tribe, building::MILL).unwrap().clone();
+            let mut moving = Moving::of(&g);
+            let mut seen = [Vec::new(), Vec::new()];
+            let mut heard = Vec::new();
+            for _ in 0..4000 {
+                g.step(&[]);
+                moving.on_tick(&g);
+                let e = g.entities.get(mill).unwrap();
+                let Kind::Building(b) = &e.kind else { unreachable!() };
+                let mut frames = |job: i32| gfx.layer_frames(job as usize).map_or(1, |l| l.1);
+                let both = [moving.parts(e, b, &info, tribe, g.tick, &mut frames), moving.evenly(e, b, &info, tribe, g.tick, &mut frames)];
+                heard.push(both.each_ref().map(|p| p.iter().map(|p| p.sound).collect::<Vec<_>>()));
+                for (seen, parts) in seen.iter_mut().zip(&both) {
+                    seen.push(parts.iter().find(|p| p.job == SAILS).unwrap().frame);
+                }
+            }
+            assert!(heard.iter().all(|[a, b]| a == b), "what is heard stays");
+            // how long each picture was seen, and which came after it
+            let runs = seen.each_ref().map(|s| s.chunk_by(|a, b| a == b).map(|c| (c[0], c.len())).collect::<Vec<_>>());
+            for (how, runs) in ["original", "evenly"].iter().zip(&runs) {
+                eprintln!("tribe {tribe}, {count} pictures, {how}: {} pictures seen\n  {:?}", runs.len(), &runs[..runs.len().min(75)]);
+            }
+            let rounds = [count, round(tribe, SAILS, count) as usize];
+            for (runs, round) in runs.iter().zip(rounds) {
+                assert!(runs.len() > 100, "it works");
+                assert!(runs.windows(2).all(|w| w[1].0 == (w[0].0 + 1) % round), "tribe {tribe}: no picture is left out");
+            }
+            let long = runs[1].iter().filter(|r| r.1 > 4).collect::<Vec<_>>();
+            assert!(long.iter().all(|r| r.0 == 0), "tribe {tribe}: it only rests where it began: {long:?}");
+            let even = runs[1].iter().filter(|r| r.1 == 1).count();
+            assert!(even * 10 > runs[1].len() * 7, "tribe {tribe}: {even} of {}", runs[1].len());
+        }
     }
 
     #[test]
@@ -280,11 +442,11 @@ mod tests {
         let p = patch(WHEN_STARTED, 0);
         let out = State::at_first(&p);
         assert!(!out.seen);
-        let burns = out.after(Start, 10, 1);
+        let burns = out.after(Start, 10);
         assert!(burns.seen);
         assert_eq!(frames(&p, burns, 1, 10..17), [0, 1, 2, 3, 3, 3, 3], "one round, then the last picture");
         assert_eq!(frames(&patch(WHEN_STARTED, 6), burns, 1, 10..18), [0, 1, 2, 3, 0, 1, 1, 1]);
-        assert_eq!(burns.after(Clear, 20, 1), out);
+        assert_eq!(burns.after(Clear, 20), out);
         let long = patch(WHEN_STARTED, -1);
         assert_eq!(frames(&long, burns, 1, 263..267), [1, 2, 2, 2]);
     }
@@ -294,10 +456,10 @@ mod tests {
         let heard = |p: &Patch, state: State, pace: u32| (100..124).filter(|&t| part(p, state, 1, pace, t, 4).sound.is_some()).collect::<Vec<_>>();
         let wheel = patch(ALWAYS, 0);
         assert!(heard(&wheel, State::at_first(&wheel), 1).is_empty(), "it stands still");
-        assert_eq!(heard(&wheel, State::at_first(&wheel).after(Start, 100, 1), 1), [101, 105, 109, 113, 117, 121]);
-        assert_eq!(heard(&wheel, State::at_first(&wheel).after(Start, 100, 3), 3), [103, 115]);
+        assert_eq!(heard(&wheel, State::at_first(&wheel).after(Start, 100), 1), [101, 105, 109, 113, 117, 121]);
+        assert_eq!(heard(&wheel, State::at_first(&wheel).after(Start, 100), 3), [103, 115]);
         let once = patch(WHEN_STARTED, 0);
-        assert_eq!(heard(&once, State::at_first(&once).after(Start, 100, 1), 1), [101]);
+        assert_eq!(heard(&once, State::at_first(&once).after(Start, 100), 1), [101]);
     }
 
     /// The Trojans' gold smelter has four parts with a sound: they are only heard at work.
@@ -315,8 +477,8 @@ mod tests {
         for p in &parts {
             let rests = State::at_first(p);
             assert_eq!(rounds(p, rests), 0, "{p:?}");
-            assert_eq!(rounds(p, rests.after(Start, 100, 1).after(Stop, 200, 1)), 0, "{p:?}");
-            assert_eq!(rounds(p, rests.after(Start, 100, 1)), 45, "{p:?}");
+            assert_eq!(rounds(p, rests.after(Start, 100).after(Stop, 200)), 0, "{p:?}");
+            assert_eq!(rounds(p, rests.after(Start, 100)), 45, "{p:?}");
         }
     }
 

@@ -789,6 +789,7 @@
  "For virtual machines, remote desktops and computers without a graphics card: simple drawing with far less work for each picture (option “Drawing”, by itself where there is no card).": "适用于虚拟机、远程桌面和没有显卡的电脑：简单绘制，每幅画面的工作量少得多（“绘制”选项，没有显卡时自动启用）。",
  "For whoever tests computer players: --play <minutes> plays a match of them without a window, as fast as the machine can, with a recording and the statistics as a file.": "适合测试电脑玩家的人：--play <分钟> 不开窗口，以电脑能达到的最快速度让它们对战一局，并把录像和统计数据存为文件。",
  "Settlers IV: computer players put the strongest of the soldiers who wait at home into their castles and large towers, and no longer one man alone": "《工人物语4》：电脑玩家会把在家待命的士兵中最强的派进城堡和大型塔楼，不再只留一个人",
+ "Settlers IV: the sails of mills turn evenly and come to rest gently, no longer in jerks (setting \"Mills turn evenly\", on in Modern)": "《工人物语4》：磨坊的风车叶片匀速转动，缓缓停下，不再卡顿（设置“磨坊匀速转动”，“现代”预设中开启）",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
