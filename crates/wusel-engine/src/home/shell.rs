@@ -8,6 +8,12 @@
 //!
 //! The first time a map is shown, a thread plays its first minutes and keeps
 //! the result; after that it is there at once.
+//!
+//! The menu of one game has only a match of that game, as the game comes: its own peoples, pictures
+//! and ground, whatever the player has chosen for matches ([`options::as_it_comes`]).
+//!
+//! Whoever comes back from a match of their own finds what was there before they went: its last
+//! picture from the first moment on, and then that very match, which goes on ([`Last`]).
 
 use crate::gpu::Gpu;
 use crate::online::{self, HostMap};
@@ -15,10 +21,11 @@ use crate::scene::{Parts, Scene};
 use crate::session::Session;
 use crate::shot::Sheet;
 use crate::table::{Land, open_land};
+use crate::upscale::Upscale;
 use crate::{landscape, options, paths};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
@@ -29,7 +36,7 @@ use wusel_game::game::Game;
 use wusel_game::world::flag;
 use wusel_match::ai::{self, Computer, Crew};
 use wusel_match::live::Live;
-use wusel_match::setup::DARK_TRIBE;
+use wusel_match::setup::{DARK_TRIBE, Setup};
 use wusel_match::{GameId, Match};
 use wusel_ui::geom::Rect;
 
@@ -147,6 +154,10 @@ pub(super) fn roomiest(taken: impl Iterator<Item = Rect>, (w, h): (f32, f32)) ->
 struct Ready {
     what: Made,
     places: Vec<Place>,
+    /// Of the map, for the pictures of the land.
+    ground: u32,
+    /// The match is the one that was there before: so long this place has been seen already.
+    seconds: f64,
     /// How much of the best place is green.
     green: f32,
 }
@@ -187,6 +198,14 @@ impl Stage {
             Self::Other(o) => o.land.sights(&o.game),
         }
     }
+
+    /// The match as it is now.
+    fn now(&self) -> Arc<Match> {
+        match self {
+            Self::Four(scene) => scene.session.kept().game,
+            Self::Other(o) => o.game.shared(),
+        }
+    }
 }
 
 impl Other {
@@ -217,6 +236,7 @@ impl Other {
 }
 
 /// The building it is about, and how the view glides there.
+#[derive(Clone)]
 struct Place {
     at: [f32; 2],
     way: [f32; 2],
@@ -232,6 +252,38 @@ impl Dice {
         self.0 ^= self.0 << 17;
         (self.0 >> 16) as usize % n.max(1)
     }
+}
+
+/// What was behind the pages when a match of the player's began: the next pages begin with it.
+struct Last {
+    /// In the menu of this game alone.
+    own: Option<GameId>,
+    game: GameId,
+    picture: Arc<Upscale>,
+    /// The match of that moment, packed, as soon as a thread has written it down (`None`: it could
+    /// not). As it is it would need much more memory, beside the match of the player.
+    bytes: Arc<OnceLock<Option<Vec<u8>>>>,
+    ground: u32,
+    places: Vec<Place>,
+    seconds: f64,
+    window: Option<(f32, f32)>,
+}
+
+static LAST: Mutex<Option<Last>> = Mutex::new(None);
+
+fn last() -> std::sync::MutexGuard<'static, Option<Last>> {
+    LAST.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether what the menu of `was` had behind it is right for that of `now` (`None`: one of all games).
+fn suits(was: Option<GameId>, now: Option<GameId>) -> bool {
+    was == now
+}
+
+/// What was behind the pages when they closed, and where on the screen the best place of it was:
+/// for the first moment of the next ones.
+pub(super) fn last_picture(own: Option<GameId>) -> Option<(Arc<Upscale>, Option<(f32, f32)>)> {
+    last().as_ref().filter(|l| suits(l.own, own)).map(|l| (l.picture.clone(), l.window))
 }
 
 pub(super) struct Shell {
@@ -255,10 +307,17 @@ pub(super) struct Shell {
     pub window: Option<(f32, f32)>,
     /// Seconds since nobody has seen it.
     unseen: f32,
+    /// How it was asked for last.
+    view: Option<View>,
 }
 
 struct Show {
     stage: Stage,
+    ground: u32,
+    /// The game as it comes, for its own menu.
+    own: bool,
+    /// Seconds since this match came into view.
+    here: f64,
     /// This one and those to come.
     places: Vec<Place>,
     /// Seconds since this one came into view.
@@ -278,13 +337,13 @@ impl Drop for Shell {
 
 impl Shell {
     pub fn new(gpu: Gpu, format: TextureFormat) -> Self {
-        Self { gpu, format, coming: None, stop: Default::default(), show: None, next: None, last: None, only: None, own: None, failed: 0, unseen: 0.0, window: None, dice: Dice(online::seed() | 1) }
+        Self { gpu, format, coming: None, stop: Default::default(), show: None, next: None, last: None, only: None, own: None, failed: 0, unseen: 0.0, window: None, view: None, dice: Dice(online::seed() | 1) }
     }
 
     /// Time goes on. `maps`: what can be shown, once it is known (`done`). `own`: only this game, and
     /// nobody of another one in it.
     pub fn go_on(&mut self, dt: f32, maps: &[MapEntry], done: bool, view: View, own: Option<GameId>) {
-        self.unseen = 0.0;
+        (self.unseen, self.view) = (0.0, Some(view));
         if self.own != own {
             // (a match of any game suits the menu of all of them)
             if own.is_some() {
@@ -301,16 +360,19 @@ impl Shell {
                 }
                 Err(e) => {
                     log::info!("no match behind the pages: {e:#}");
+                    // (its picture stays until there is another one)
+                    *last() = None;
                     self.failed += 1;
                 }
             }
         }
         if let Some(s) = &mut self.show {
-            match &mut s.stage {
+            options::as_it_comes(s.own, || match &mut s.stage {
                 Stage::Four(scene) => scene.go_on_alone(dt * 1000.0),
                 Stage::Other(other) => other.go_on(dt),
-            }
+            });
             s.seconds += f64::from(dt);
+            s.here += f64::from(dt);
             s.look();
             if s.seconds > s.lasts() {
                 (s.seconds, s.looked, s.held) = (0.0, 0.0, None);
@@ -321,7 +383,14 @@ impl Shell {
             }
         }
         if self.show.is_none() {
-            self.show = self.next.take().map(Show::of);
+            let own = self.own.is_some();
+            self.show = self.next.take().map(|r| Show::of(r, own));
+        }
+        if self.is_seen() {
+            // (it is there again, and what comes after it is another one)
+            *last() = None;
+        } else if self.show.is_none() && self.next.is_none() && self.coming.is_none() && !view.framed && self.only.is_none() && self.go_back(view) {
+            return;
         }
         // (two at once need twice the memory: not for a quarter of an hour)
         let ends = self.show.as_ref().is_none_or(|s| s.places.len() <= AHEAD && s.lasts() - s.seconds < SOON);
@@ -330,13 +399,54 @@ impl Shell {
         }
     }
 
-    /// The pages show something else. `now`: all memory is needed.
+    /// The pages show something else. `now`: a match of the player's begins, and all memory is needed.
     pub fn rest(&mut self, dt: f32, now: bool) {
         self.unseen += dt;
         let some = self.show.is_some() || self.next.is_some() || self.coming.is_some();
         if some && (now || self.unseen > REST) {
+            self.remember();
             self.empty();
         }
+    }
+
+    /// Whoever comes back finds it as it is now.
+    fn remember(&mut self) {
+        let Some(view) = self.view.filter(|v| !v.framed && self.only.is_none()) else { return };
+        let mut picture = Upscale::new(&self.gpu, self.format);
+        let target = picture.target(&self.gpu, (view.size.0.max(1), view.size.1.max(1)));
+        // (what has not come yet leaves what was there before)
+        if !self.render(&target, view) {
+            return;
+        }
+        let Some(s) = &self.show else { return };
+        let bytes = Arc::new(OnceLock::new());
+        let (game, written) = (s.stage.now(), bytes.clone());
+        let write = move || _ = written.set(pack(&game).inspect_err(|e| log::info!("the match behind: {e}")).ok());
+        if std::thread::Builder::new().name("match behind".into()).spawn(write).is_err() {
+            return;
+        }
+        let window = s.held.and_then(|h| h.0);
+        *last() = Some(Last { own: self.own, game: s.stage.shown(), picture: Arc::new(picture), bytes, ground: s.ground, places: s.places.clone(), seconds: s.seconds, window });
+    }
+
+    /// The match that was there before the player's own comes again, in the background. False: there
+    /// was none.
+    fn go_back(&mut self, view: View) -> bool {
+        let kept = last();
+        let Some(l) = kept.as_ref().filter(|l| suits(l.own, self.own)) else { return false };
+        let bytes = match l.bytes.get() {
+            // (it is still being written)
+            None => return true,
+            Some(None) => return false,
+            Some(Some(bytes)) => bytes.clone(),
+        };
+        let (ground, places, seconds, window, game) = (l.ground, l.places.clone(), l.seconds, l.window, l.game);
+        drop(kept);
+        self.last = Some(game);
+        self.work(view, window, move |on, _, _| {
+            let game = read(&bytes).context("the match cannot be read any more")?;
+            load(on, game, ground, Choice::Same(places, seconds))
+        })
     }
 
     fn empty(&mut self) {
@@ -349,44 +459,21 @@ impl Shell {
 
     /// Another map, in the background.
     fn prepare(&mut self, maps: &[MapEntry], view: View) {
-        // every game in turn, as far as there is somebody who can play it
-        let played: Vec<GameId> = ai::all().iter().flat_map(|a| a.about().tribes.iter().map(|t| t.game).collect::<Vec<_>>()).collect();
-        let good = |m: &&MapEntry| {
-            let one = (2..=8).contains(&m.players) && !m.single_player && !m.coop && !m.own && m.width <= 640;
-            one && played.contains(&m.game) && path(m).is_some()
-        };
-        let good: Vec<&MapEntry> = maps.iter().filter(good).filter(|m| self.only.or(self.own).is_none_or(|g| g == m.game)).collect();
-        let mut games: Vec<GameId> = good.iter().map(|m| m.game).collect();
-        games.sort();
-        games.dedup();
-        if games.len() > 1 {
-            games.retain(|&g| Some(g) != self.last);
-        }
-        if games.is_empty() {
+        let Some((game, paths)) = pick(maps, self.only.or(self.own), self.last, &mut self.dice) else {
             self.failed = TRIES;
             return;
-        }
-        let game = games[self.dice.roll(games.len())];
+        };
         self.last = Some(game);
-        let mut all: Vec<&MapEntry> = good.into_iter().filter(|m| m.game == game).collect();
-        all.sort_by_key(|m| (m.width * m.height, m.players));
-        all.truncate((all.len() / SMALLEST).max(AT_LEAST));
-        let all: Vec<&Path> = all.into_iter().filter_map(path).collect();
-        let mut all: Vec<PathBuf> = all.into_iter().map(Path::to_path_buf).collect();
-        let paths: Vec<PathBuf> = (0..MAPS.min(all.len())).map(|_| all.swap_remove(self.dice.roll(all.len()))).collect();
-        let (send, coming) = channel();
-        let (stop, gpu, format, window) = (self.stop.clone(), self.gpu.clone(), self.format, view.window(self.window));
-        let mut dice = Dice(online::seed() | 1);
-        let work = move || {
-            let begun = Instant::now();
+        let window = view.window(self.window);
+        self.work(view, window, move |on, dice, begun| {
             let mut ready = Err(anyhow::anyhow!("no map"));
             let mut bare = 0;
             for path in &paths {
-                ready = match begin(path, &mut dice, &stop) {
+                ready = match begin(path, dice, on.stop) {
                     Ok(None) => continue,
                     Ok(Some((game, ground))) => {
                         log::info!("behind the pages: {} after {:.1} s", path.display(), begun.elapsed().as_secs_f32());
-                        load(&gpu, format, (view, window), game, ground, &mut dice, &stop)
+                        load(on, game, ground, Choice::Best(&mut *dice))
                     }
                     Err(e) => Err(e),
                 }
@@ -400,6 +487,18 @@ impl Shell {
                     ready = Err(anyhow::anyhow!("no green map"));
                 }
             }
+            ready
+        });
+    }
+
+    /// A match comes, from a thread. False: there is none.
+    fn work(&mut self, view: View, window: Option<(f32, f32)>, make: impl FnOnce(&On, &mut Dice, Instant) -> Result<Ready> + Send + 'static) -> bool {
+        let (send, coming) = channel();
+        let (stop, gpu, format, own) = (self.stop.clone(), self.gpu.clone(), self.format, self.own.is_some());
+        let work = move || {
+            let begun = Instant::now();
+            let on = On { gpu: &gpu, format, view, window, stop: &stop };
+            let ready = options::as_it_comes(own, || make(&on, &mut Dice(online::seed() | 1), begun));
             log::info!("ready after {:.1} s", begun.elapsed().as_secs_f32());
             _ = send.send(ready);
         };
@@ -407,6 +506,7 @@ impl Shell {
             Ok(_) => self.coming = Some(coming),
             Err(_) => self.failed = TRIES,
         }
+        self.coming.is_some()
     }
 
     /// How large the picture has to be that [`Self::render`] draws on. `None`: there is no match yet.
@@ -420,13 +520,13 @@ impl Shell {
         let (size, zoom) = view.drawn(s.stage.shown());
         let window = s.hold(view.window(self.window), view.size);
         let Some(center) = s.places.last().map(|p| p.seen(s.way(), window, size, zoom)) else { return false };
-        match &mut s.stage {
+        options::as_it_comes(s.own, || match &mut s.stage {
             Stage::Four(scene) => {
                 (scene.camera.center, scene.camera.zoom) = (center, zoom);
                 scene.render(&self.gpu, target, size.0, size.1);
             }
             Stage::Other(other) => other.render(&self.gpu, target, view, center),
-        }
+        });
         true
     }
 
@@ -450,12 +550,13 @@ impl Shell {
     /// How much of the match is to be seen, 0 to 1.
     pub fn light(&self) -> f32 {
         let Some(s) = &self.show else { return 0.0 };
-        (s.seconds.min(s.lasts() - s.seconds) / if glides() { FADE } else { SOFT }).clamp(0.0, 1.0) as f32
+        let since = s.here.min(s.seconds).min(s.lasts() - s.seconds);
+        (since / if glides() { FADE } else { SOFT }).clamp(0.0, 1.0) as f32
     }
 }
 
 impl Show {
-    fn of(r: Ready) -> Self {
+    fn of(r: Ready, own: bool) -> Self {
         let stage = match r.what {
             Made::Four(made) => {
                 let (game, parts) = *made;
@@ -465,7 +566,7 @@ impl Show {
             }
             Made::Other(other) => Stage::Other(other),
         };
-        Self { stage, places: r.places, seconds: 0.0, looked: 0.0, held: None }
+        Self { stage, ground: r.ground, own, here: 0.0, places: r.places, seconds: r.seconds, looked: r.seconds, held: None }
     }
 
     /// Seconds at one place.
@@ -601,23 +702,52 @@ fn homes(game: &Game) -> Vec<[f32; 2]> {
     all.map(|e| landscape::point_pos(e.pos.x as u32, e.pos.y as u32, game.world.height[game.world.idx(e.pos)])).collect()
 }
 
+/// Where a match will be seen, for the thread that makes it.
+struct On<'a> {
+    gpu: &'a Gpu,
+    format: TextureFormat,
+    view: View,
+    window: Option<(f32, f32)>,
+    stop: &'a AtomicBool,
+}
+
+/// Which places of a match are shown.
+enum Choice<'a> {
+    Best(&'a mut Dice),
+    /// Those from before, the first one for so many seconds already.
+    Same(Vec<Place>, f64),
+}
+
 /// Everything that takes time: the ground, the interface, and the pictures of
 /// all that is to be seen at the places the view will go to.
-fn load(gpu: &Gpu, format: TextureFormat, (on, window): (View, Option<(f32, f32)>), game: Match, ground: u32, dice: &mut Dice, stop: &AtomicBool) -> Result<Ready> {
+fn load(&On { gpu, format, view: on, window, stop }: &On, game: Match, ground: u32, choice: Choice) -> Result<Ready> {
     let (size, zoom) = on.drawn(game.games().first().copied().unwrap_or_default());
     let size = (size.0.max(1), size.1.max(1));
     let sheet = Sheet::new(gpu, format, size);
     let target = sheet.view();
     let glide = if on.framed { GLIDE_FRAMED } else { GLIDE };
     let reach = (NEAR.0 * size.0 as f32 / zoom, NEAR.1 * size.1 as f32 / zoom);
-    // `draw`: with this in the middle, then some time passes
-    let mut choose = |homes: Vec<[f32; 2]>, draw: &mut dyn FnMut([f32; 2])| -> Result<(Vec<Place>, f32)> {
+    let seconds = if let Choice::Same(_, seconds) = choice { seconds } else { 0.0 };
+    // `draw`: with this in the middle, then some time (seconds) passes
+    let choose = |homes: Vec<[f32; 2]>, draw: &mut dyn FnMut([f32; 2], f32)| -> Result<(Vec<Place>, f32)> {
+        let dice = match choice {
+            Choice::Best(dice) => dice,
+            Choice::Same(places, seconds) => {
+                // (it goes on where it was: only what is read for its picture is needed)
+                let way = if glides() { seconds } else { PLACE / 2.0 };
+                for _ in 0..2 {
+                    places.last().into_iter().for_each(|p| draw(p.seen(way, window, size, zoom), 0.0));
+                    sheet.read(gpu)?;
+                }
+                return Ok((places, 1.0));
+            }
+        };
         let mut all: Vec<(f32, Place, f32)> = Vec::new();
         for at in busiest(&homes, reach, dice) {
             let near = homes.iter().filter(|h| (h[0] - at[0]).abs() < reach.0 && (h[1] - at[1]).abs() < reach.1).count();
             let place = Place::of(at, glide, dice);
             let mut look = |part: f64| {
-                draw(place.seen(PLACE * part, window, size, zoom));
+                draw(place.seen(PLACE * part, window, size, zoom), 0.4);
                 sheet.read(gpu)
             };
             // (the first picture may still wait for what is read)
@@ -635,7 +765,7 @@ fn load(gpu: &Gpu, format: TextureFormat, (on, window): (View, Option<(f32, f32)
         if glides() {
             for p in &places {
                 for part in [0.0, 1.0] {
-                    draw(p.seen(PLACE * part, window, size, zoom));
+                    draw(p.seen(PLACE * part, window, size, zoom), 0.4);
                 }
             }
         }
@@ -645,25 +775,52 @@ fn load(gpu: &Gpu, format: TextureFormat, (on, window): (View, Option<(f32, f32)
         let land = open_land(gpu, format, &game, 1)?;
         let homes = land.sights(&game);
         let mut other = Other { game: game.into(), land, acc: 0.0, dt: 0.0 };
-        let (places, green) = choose(homes, &mut |center| {
-            other.go_on(0.4);
+        let (places, green) = choose(homes, &mut |center, seconds| {
+            other.go_on(seconds);
             other.render(gpu, &target, on, center);
         })?;
-        return Ok(Ready { what: Made::Other(Box::new(other)), places, green });
+        return Ok(Ready { what: Made::Other(Box::new(other)), places, ground, seconds, green });
     };
     let homes = homes(s4);
     let mut parts = Parts::of_match(gpu, format, &game, PLAYER, ground, None, None)?;
     parts.seen_at(zoom);
     let mut scene = Scene::of_parts(parts, Session::local(game, PLAYER), None, zoom);
     scene.watch_only();
-    let (places, green) = choose(homes, &mut |center| {
+    let (places, green) = choose(homes, &mut |center, seconds| {
         scene.camera.center = center;
-        scene.go_on_alone(400.0);
+        scene.go_on_alone(seconds * 1000.0);
         scene.render(gpu, &target, size.0, size.1);
     })?;
     let (session, parts) = scene.into_parts()?;
     let Session::Local { game, .. } = session else { anyhow::bail!("not a local match") };
-    Ok(Ready { what: Made::Four(Box::new((game.into_match(), parts))), places, green })
+    Ok(Ready { what: Made::Four(Box::new((game.into_match(), parts))), places, ground, seconds, green })
+}
+
+/// Maps to show next: of `only`, else of every game in turn, as far as there is somebody who can
+/// play it. `last`: the game before.
+fn pick(maps: &[MapEntry], only: Option<GameId>, last: Option<GameId>, dice: &mut Dice) -> Option<(GameId, Vec<PathBuf>)> {
+    let played: Vec<GameId> = ai::all().iter().flat_map(|a| a.about().tribes.iter().map(|t| t.game).collect::<Vec<_>>()).collect();
+    let good = |m: &&MapEntry| {
+        let one = (2..=8).contains(&m.players) && !m.single_player && !m.coop && !m.own && m.width <= 640;
+        one && played.contains(&m.game) && path(m).is_some() && only.is_none_or(|g| g == m.game)
+    };
+    let good: Vec<&MapEntry> = maps.iter().filter(good).collect();
+    let mut games: Vec<GameId> = good.iter().map(|m| m.game).collect();
+    games.sort();
+    games.dedup();
+    if games.len() > 1 {
+        games.retain(|&g| Some(g) != last);
+    }
+    if games.is_empty() {
+        return None;
+    }
+    let game = games[dice.roll(games.len())];
+    let mut all: Vec<&MapEntry> = good.into_iter().filter(|m| m.game == game).collect();
+    all.sort_by_key(|m| (m.width * m.height, m.players));
+    all.truncate((all.len() / SMALLEST).max(AT_LEAST));
+    let all: Vec<&Path> = all.into_iter().filter_map(path).collect();
+    let mut all: Vec<PathBuf> = all.into_iter().map(Path::to_path_buf).collect();
+    Some((game, (0..MAPS.min(all.len())).map(|_| all.swap_remove(dice.roll(all.len()))).collect()))
 }
 
 fn path(m: &MapEntry) -> Option<&Path> {
@@ -679,16 +836,34 @@ fn is_dark(m: &Match) -> bool {
     (1..=m.players()).any(|p| m.tribe(p) == DARK_TRIBE) || m.s4().is_some_and(ground)
 }
 
+/// Only this game's own peoples are in it, by its own rules.
+fn is_own(m: &Match, game: GameId) -> bool {
+    let own = |p: u8| m.tribe(p).game == game && !m.tribe(p).is_adopted() && m.guise(p).is_none_or(|t| t.game == game);
+    m.games() == [game] && (1..=m.players()).filter(|p| m.plays(*p)).all(own)
+}
+
 /// The match of a map, some minutes old, and the map's ground. Only the game's own peoples live there,
 /// and not the Dark Tribe. `None`: that map does not suit.
 fn begin(path: &Path, dice: &mut Dice, stop: &AtomicBool) -> Result<Option<(Match, u32)>> {
     let map = HostMap::open(path)?;
     let texture_set = map.texture_set().into();
     let kept = kept_file(path, map.game());
-    if let Some(game) = std::fs::read(&kept).ok().and_then(|b| read(&b)) {
+    if let Some(game) = std::fs::read(&kept).ok().and_then(|b| read(&b)).filter(|m| is_own(m, map.game())) {
         return Ok(Some((game, texture_set)));
     }
-    let mut setup = map.setup("")?;
+    let Some(mut game) = arrange(&map, map.setup("")?, dice)? else { return Ok(None) };
+    let mut crew = Crew::default();
+    for _ in 0..before(map.game()) * 60_000 / game.tick_ms().max(1) {
+        anyhow::ensure!(!stop.load(Ordering::Relaxed), "the pages are gone");
+        let orders = crew.think(&game);
+        game.step(&orders);
+    }
+    keep(&kept, &game);
+    Ok(Some((game, texture_set)))
+}
+
+/// The same at its beginning.
+fn arrange(map: &HostMap, mut setup: Setup, dice: &mut Dice) -> Result<Option<Match>> {
     setup.people.clear();
     for p in 1..=setup.places.len() as u8 {
         // any of them, as good as it can
@@ -708,18 +883,7 @@ fn begin(path: &Path, dice: &mut Dice, stop: &AtomicBool) -> Result<Option<(Matc
             setup.give_tribe(p, Some(tribes.swap_remove(dice.roll(tribes.len()))));
         }
     }
-    let mut game = map.begin(&setup)?;
-    if is_dark(&game) {
-        return Ok(None);
-    }
-    let mut crew = Crew::default();
-    for _ in 0..before(map.game()) * 60_000 / game.tick_ms().max(1) {
-        anyhow::ensure!(!stop.load(Ordering::Relaxed), "the pages are gone");
-        let orders = crew.think(&game);
-        game.step(&orders);
-    }
-    keep(&kept, &game);
-    Ok(Some((game, texture_set)))
+    Ok(Some(map.begin(&setup)?).filter(|m| !is_dark(m) && is_own(m, map.game())))
 }
 
 fn folder() -> PathBuf {
@@ -745,12 +909,17 @@ fn read(bytes: &[u8]) -> Option<Match> {
     Match::from_bytes(&all, &online::rulebook(true).ok()?).ok()
 }
 
+/// What [`read`] reads.
+fn pack(m: &Match) -> std::io::Result<Vec<u8>> {
+    let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+    std::io::Write::write_all(&mut z, &m.to_bytes())?;
+    z.finish()
+}
+
 fn keep(file: &Path, m: &Match) {
     let write = || -> std::io::Result<()> {
         std::fs::create_dir_all(folder())?;
-        let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
-        std::io::Write::write_all(&mut z, &m.to_bytes())?;
-        wusel_files::replace(file, &z.finish()?)?;
+        wusel_files::replace(file, &pack(m)?)?;
         // the oldest ones go
         let mut all: Vec<_> = std::fs::read_dir(folder())?.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
         all.sort();
@@ -781,6 +950,118 @@ mod tests {
         }
         // behind the pages it is as large as the window
         assert_eq!(View { size: (1920, 1080), framed: false }.drawn(GameId::S4), ((1920, 1080), 1.2));
+    }
+
+    /// Maps of every game that fit, and some that do not.
+    fn made_up_maps() -> Vec<MapEntry> {
+        let one = |game: GameId, i: u32| MapEntry {
+            what: What::File(PathBuf::from(format!("{game:?}-{i}"))),
+            name: wusel_catalog::Text::Game(format!("{game:?} {i}")),
+            titles: Vec::new(),
+            width: 128 + 16 * i,
+            height: 128,
+            players: if i == 0 { 1 } else { 4 },
+            own: i == 1,
+            ..wusel_catalog::random_maps(game)
+        };
+        GameId::ALL.into_iter().flat_map(|g| (0..30).map(move |i| one(g, i))).collect()
+    }
+
+    #[test]
+    fn the_menu_of_one_game_takes_only_maps_of_that_game() {
+        use wusel_menu::world::{Opt, OptKind, World};
+        let maps = made_up_maps();
+        let mut dice = Dice(7);
+        let guests = Opt {
+            key: "guests".into(),
+            category: String::new(),
+            games: Vec::new(),
+            kind: OptKind::Switch,
+            presets: None,
+            value: 1,
+            rule: false,
+            lobby: false,
+            restart: false,
+            off: None,
+            lacks: None,
+            peoples: Vec::new(),
+            row: Vec::new(),
+        };
+        let mut world = World { options: vec![guests], ..World::default() };
+        let mut shown = 0;
+        for game in GameId::ALL {
+            world.only = Some(game);
+            assert!(world.has_guests() && world.alone().is_none(), "that is what the lists of maps ask");
+            let mut last = None;
+            for _ in 0..500 {
+                let Some((of, paths)) = pick(&maps, world.only, last, &mut dice) else { break };
+                assert_eq!(of, game);
+                assert!(!paths.is_empty() && paths.iter().all(|p| p.to_string_lossy().starts_with(&format!("{game:?}-"))), "{paths:?}");
+                assert!(!paths.contains(&PathBuf::from(format!("{game:?}-0"))) && !paths.contains(&PathBuf::from(format!("{game:?}-1"))), "too small, or the player's own");
+                (last, shown) = (Some(of), shown + 1);
+            }
+        }
+        assert!(shown >= 4 * 500, "computer players play most games");
+        // the menu of all games shows them in turn, never one twice
+        let mut last = None;
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..500 {
+            let (of, _) = pick(&maps, None, last, &mut dice).unwrap();
+            assert_ne!(Some(of), last);
+            seen.insert(of);
+            last = Some(of);
+        }
+        assert_eq!(seen.len() * 500, shown);
+        assert!(pick(&[], Some(GameId::S4), None, &mut dice).is_none());
+    }
+
+    #[test]
+    fn a_picture_from_before_belongs_to_the_same_menu() {
+        for was in GameId::ALL.map(Some).into_iter().chain([None]) {
+            for now in GameId::ALL.map(Some).into_iter().chain([None]) {
+                assert_eq!(suits(was, now), was == now);
+            }
+        }
+    }
+
+    /// With the games that are here: everything is switched on that mixes them, and matches are
+    /// arranged on maps the menu would take.
+    #[test]
+    fn whoever_plays_behind_a_menu_of_one_game_is_of_that_game() {
+        options::EVERY.set(Some(1));
+        let mut dice = Dice(11);
+        for game in GameId::ALL {
+            let Some(folder) = wusel_match::files::folder(game) else { continue };
+            let request = wusel_catalog::Request::new(wusel_catalog::Language::English);
+            let mut list = wusel_catalog::MapList::start(wusel_catalog::Request { games: Some(vec![(game, folder)]), ..request });
+            list.wait();
+            let (mut arranged, mut mixed) = (0, 0);
+            for _ in 0..4 {
+                let Some((_, paths)) = pick(&list.maps, Some(game), None, &mut dice) else { break };
+                for path in paths.iter().take(2) {
+                    let map = HostMap::open(path).unwrap();
+                    let mut setup = map.setup("").unwrap();
+                    let mut rules = setup.options.clone();
+                    rules.iter_mut().filter(|r| ["more_tribes", "same_tribes", "dark_tribe"].contains(&r.0.as_str())).for_each(|r| r.1 = 1);
+                    setup.set_options(rules);
+                    mixed += usize::from(setup.offered().iter().any(|t| t.game != game || t.is_adopted()));
+                    let Some(m) = options::as_it_comes(true, || arrange(&map, setup, &mut dice)).unwrap() else { continue };
+                    arranged += 1;
+                    assert_eq!(m.games(), [game], "{}", path.display());
+                    for p in (1..=m.players()).filter(|p| m.plays(*p)) {
+                        assert_eq!((m.tribe(p).game, m.looks_like(p).game), (game, game), "{} player {p}", path.display());
+                        assert!(!m.tribe(p).is_adopted() && m.tribe(p) != DARK_TRIBE, "{} player {p}", path.display());
+                    }
+                    // whoever comes back finds the same one
+                    let again = read(&pack(&m).unwrap()).unwrap();
+                    assert_eq!(again.state_hash(), m.state_hash(), "{}", path.display());
+                }
+            }
+            println!("{game:?}: {arranged} matches, on {mixed} maps others could have been chosen");
+            assert!(arranged > 0, "{game:?}: no map suits");
+            assert!(mixed > 0 || game.guests().len() == 1, "{game:?}: nobody else to choose from");
+        }
+        options::EVERY.set(None);
     }
 
     #[test]

@@ -208,6 +208,34 @@ pub fn written() -> u32 {
     WRITTEN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Those that write a savegame of a match that is gone already.
+static WRITING: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());
+
+/// Does `write` in a thread: nobody waits for it but the end of the program ([`finish`]).
+pub fn in_background(write: impl FnOnce() + Send + 'static) {
+    let write = std::sync::Arc::new(std::sync::Mutex::new(Some(write)));
+    let once = |w: &std::sync::Mutex<Option<_>>| w.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let there = write.clone();
+    let work = move || {
+        if let Some(write) = there.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            write();
+        }
+    };
+    let mut all = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|w| !w.is_finished());
+    match std::thread::Builder::new().name("savegame".into()).spawn(work) {
+        Ok(w) => all.push(w),
+        // (then here)
+        Err(_) => once(&write).into_iter().for_each(|write| write()),
+    }
+}
+
+/// Waits until everything is written.
+pub fn finish() {
+    let all = std::mem::take(&mut *WRITING.lock().unwrap_or_else(|e| e.into_inner()));
+    all.into_iter().for_each(|w| _ = w.join());
+}
+
 /// Why the last autosave failed, and when.
 static TROUBLE: std::sync::Mutex<Option<(std::time::Instant, String)>> = std::sync::Mutex::new(None);
 

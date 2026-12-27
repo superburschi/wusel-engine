@@ -216,6 +216,8 @@ pub(crate) fn act(r: &mut Running, args: &Args, el: &ActiveEventLoop, a: Act) {
 /// Into a match, from the pages or from another one.
 pub(crate) fn begin(r: &mut Running, zoom: f32, b: Begin) -> Result<()> {
     let Begin { mut session, texture_set, title, map, seats, mission, trial } = b;
+    // (what was behind the pages is there again after the match)
+    r.home.iter_mut().for_each(|h| h.shell.rest(0.0, true));
     replay::set_trial(trial);
     if mission.is_none() && !trial {
         crate::my_start::give(&mut session);
