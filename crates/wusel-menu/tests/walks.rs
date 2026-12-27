@@ -6460,6 +6460,7 @@ fn the_page_of_players() {
     assert_eq!(did(&d, 0, "debug"), 1);
     // a match with others, and not started with it
     d.menu.world.no_debug = true;
+    d.menu.refresh(&mut d.ui);
     d.wait(0.5);
     assert_eq!(d.at("debug"), None);
 }
