@@ -380,6 +380,15 @@ impl Game {
         self.release_settler(id);
     }
 
+    /// He leaves his work as it is and puts down what he has stolen.
+    pub(crate) fn spec_lays_down(&mut self, id: Id) {
+        let carrying = self.entities.settler_mut(id).map_or(0, |s| std::mem::take(&mut s.carrying));
+        if carrying != 0 {
+            self.drop_goods(self.entity_pos(id), carrying, 1);
+        }
+        self.spec_finish(id);
+    }
+
     /// Scheduler entry for `Activity::Specialist`.
     pub fn update_specialist(&mut self, id: Id) {
         let Some((uid, stype)) = self

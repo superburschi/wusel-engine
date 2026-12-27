@@ -37,6 +37,7 @@ pub mod numbers;
 pub mod orders;
 pub mod path;
 pub mod production;
+pub mod rest;
 pub mod rng;
 pub mod randmap;
 pub mod rules;
