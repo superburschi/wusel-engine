@@ -915,6 +915,7 @@
  "An account without a name cannot keep savegames: the page “Account” says so now, and there you can choose a name": "Ein Konto ohne Namen kann keine Spielstände aufbewahren: Die Seite „Konto“ sagt das jetzt, und dort kannst du einen Namen wählen",
  "The page “Account” shows it at once when you switched the savegames in the account on or off on another device": "Die Seite „Konto“ zeigt es sofort, wenn du die Spielstände im Konto auf einem anderen Gerät ein- oder ausgeschaltet hast",
  "Your second device gets your account without the launcher: the page “Account” shows a code, and the other device takes it there or at the first question about playing over the internet": "Dein zweites Gerät bekommt dein Konto auch ohne den Launcher: Die Seite „Konto“ zeigt einen Code, und das andere Gerät nimmt ihn dort an oder bei der ersten Frage nach dem Spielen über das Internet",
+ "Reports: the picture, the log and the replay that go with a report arrive, and a report whose files find no place is not sent again and again": "Meldungen: Bild, Protokoll und Aufzeichnung zu einer Meldung kommen an, und eine Meldung, deren Dateien keinen Platz finden, wird nicht immer wieder geschickt",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "Kleine Verbesserungen und behobene Fehler im Inneren der Engine, diesmal gibt es nichts Neues zu sehen.",
  "Small fixes and improvements.": "Kleine Fehlerbehebungen und Verbesserungen.",
  "0.4.357": [

@@ -915,6 +915,7 @@
  "An account without a name cannot keep savegames: the page “Account” says so now, and there you can choose a name": "没有名字的账号无法保存存档：“账号”页面现在会说明这一点，你可以在那里取一个名字",
  "The page “Account” shows it at once when you switched the savegames in the account on or off on another device": "在另一台设备上开启或关闭账号存档后，“账号”页面会立即显示",
  "Your second device gets your account without the launcher: the page “Account” shows a code, and the other device takes it there or at the first question about playing over the internet": "无需启动器，第二台设备也能使用你的账号：“账号”页面会显示代码，另一台设备可在同一页面或首次询问是否联机时输入",
+ "Reports: the picture, the log and the replay that go with a report arrive, and a report whose files find no place is not sent again and again": "报告：随报告附上的图片、日志和回放现在能够送达；文件无处存放的报告也不会再反复发送",
  "Small fixes and improvements inside the engine, nothing new to see this time.": "引擎内部的小修复和改进，这次没有新内容可看。",
  "Small fixes and improvements.": "小修复和改进。",
  "0.4.357": [
