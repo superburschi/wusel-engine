@@ -7,7 +7,7 @@ use crate::common;
 use common::*;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use wusel_library::collections::{self, Collection, Files};
+use wusel_library::collections::{self, Checked, Collection, Files};
 use wusel_library::entry::Allowed;
 use wusel_library::{Error, Library, Order, Preview, State};
 use wusel_match::GameId;
@@ -128,7 +128,7 @@ fn loaded_from_the_collection_itself() {
     c.files = Some(Files {
         at: server.url("/0123abc/"),
         allowed: Allowed { by: "the publisher of the collection".into(), on: "2026-12-26".into() },
-        checked: Arc::new(checked.map(|(path, m)| (Files::key(path, &sha256(m)), m.len() as u64)).into()),
+        checked: Arc::new(checked.map(|(path, m)| (Files::key(path, &sha256(m)), Checked { bytes: m.len() as u64, picture: None })).into()),
     });
     let mut config = config(&folder, &list(&server, 1, vec![]));
     config.collections = vec![c];
