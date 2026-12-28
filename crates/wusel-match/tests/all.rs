@@ -6,7 +6,6 @@
 mod common;
 
 mod adopted;
-mod ai;
 mod cheats;
 mod crowd;
 mod duel;
@@ -23,5 +22,4 @@ mod sandbox;
 mod scripts;
 mod starts;
 mod threads;
-mod wl_on_s2;
 mod written;

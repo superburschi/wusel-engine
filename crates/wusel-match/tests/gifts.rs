@@ -30,6 +30,8 @@ impl Brain for Asleep {
 fn sleeper(cheats: &[Cheat]) -> Computer {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        // (the real ones first: whoever asks for the usual one gets the first)
+        crate::common::computers();
         ai::register(Sleeper(About {
             id: "sleeper".into(),
             name: "Sleeper".into(),

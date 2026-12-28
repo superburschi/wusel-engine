@@ -10,6 +10,15 @@ autotests = false
 name = "all"
 path = "tests/all.rs"
 
+# (each alone: their own computer players are the first that can play a tribe, and other tests would take them)
+[[test]]
+name = "ai"
+path = "tests/ai.rs"
+
+[[test]]
+name = "wl_on_s2"
+path = "tests/wl_on_s2.rs"
+
 [dependencies]
 bincode = "1"
 serde = { version = "1", features = ["derive"] }

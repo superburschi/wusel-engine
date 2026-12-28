@@ -946,7 +946,7 @@ crash_reports = 0
             first_launch_done: true,
             told_one: true,
             campaign_preset: 0,
-            last_map: Some("/maps/two words = one.swd".into()),
+            last_map: Some(PathBuf::from(format!("{DISK}/maps/two words = one.swd"))),
             last_tribe: Some("s4-1".into()),
             map_marks: Some(2),
             message_bar: 2,
