@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use wusel_match::{GameId, Match};
 use wusel_options::{Amount, Difference, Unit, of_game, shared};
 pub use wusel_options::{
-    BUILTIN, CATEGORIES, Category, DEFAULT, Game, Kind, OPTIONS, Opt, Preset, RECOMMENDED, Scope, Store, VANILLA, balances, clean_name, find,
+    BUILTIN, CATEGORIES, Category, DEFAULT, FIRST, Game, Kind, OPTIONS, Opt, Preset, RECOMMENDED, Scope, Store, VANILLA, balances, clean_name, find,
 };
 
 /// The player's own presets.

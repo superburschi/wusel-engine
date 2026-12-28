@@ -119,8 +119,9 @@ new mode) must be:
      "Exactly as the original"): off, with the mistakes and limits of the original;
    - *Classic* (`vanilla-plus`): on only for obvious conveniences (any
      resolution …) and repaired faults, so the game still feels the same;
-   - *Modern* (`recommended`, the default): on for non-obtrusive improvements of the
-     interface and the picture, but no significant change of the gameplay;
+   - *Modern* (`recommended`): on for non-obtrusive improvements of the
+     interface and the picture, but no significant change of the gameplay. A new installation
+     begins with *UBO* (`ubo`), which is Modern with that balance for The Settlers IV;
 
    The names in brackets are those in files, savegames and the network: they stay for ever.
 4. **shared or personal**, declared with `rule(…)` or `local(…)` in the

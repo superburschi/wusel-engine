@@ -728,12 +728,18 @@ pub fn player_name() -> String {
         .unwrap_or_else(|| NOBODY.into())
 }
 
+/// The preset that counts until the file of the settings names one. Whoever has such a file has played before: nobody
+/// gets another balance by an update.
+fn first_preset(known: bool) -> &'static str {
+    if known { crate::options::DEFAULT } else { crate::options::FIRST }
+}
+
 /// The current settings (loaded on first use): the machine's, then the
 /// current account's options over them.
 pub fn get() -> Settings {
     let mut cur = CURRENT.lock().unwrap();
     cur.get_or_insert_with(|| {
-        let mut s = Settings::default();
+        let mut s = Settings { preset: first_preset(path().exists()).into(), ..Settings::default() };
         s.read(&crate::paths::text_of(&path()), |k| !is_account_key(k));
         s.read(&crate::paths::text_of(&account_path()), is_account_key);
         wusel_match::lends::join(s.join_copies);
@@ -894,6 +900,7 @@ mod tests {
     /// What a crash finds in the file before anybody has read it.
     #[test]
     fn crash_reports_before_the_settings_are_read() {
+        assert_eq!([first_preset(true), first_preset(false)], ["recommended", "ubo"], "only a new installation begins with another balance");
         assert!(!has_begun_in("language = 2\n") && has_begun_in("language = 2\nfirst_launch_done = 1\n"));
         assert!(crash_reports_in("") && crash_reports_in("language = 2
 crash_reports = 1

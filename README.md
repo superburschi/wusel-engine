@@ -174,8 +174,9 @@ handhelds, and environment variables that name a folder.
 - Every tribe, campaign and mission with **the interface you know**, computer players, random maps
   and map scripts.
 - **How close to the original is your choice**: *Classic* plays like it, with repaired faults and
-  obvious conveniences, *Modern* goes a little further. Every addition has a switch of its own, and
-  one switch makes everything as in the original.
+  obvious conveniences, *Modern* goes a little further. A new installation begins with *UBO*: Modern
+  with the numbers of the Ultimate Balance Option for Settlers IV. Every addition has a switch of its
+  own, and one switch makes everything as in the original.
 - **The menu of your game**, drawn anew, for mouse, touch and controller. There are other looks, too.
 - **HD graphics** of Settlers IV, if you have the [HD patch](https://settlers4-hd.com/) of WizzardMaker
   in your game's folder: its films, too.

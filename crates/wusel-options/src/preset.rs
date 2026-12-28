@@ -14,8 +14,10 @@ pub const BUILTIN: [&str; 3] = ["vanilla", "vanilla-plus", "recommended"];
 pub const VANILLA: usize = 0;
 pub const VANILLA_PLUS: usize = 1;
 pub const RECOMMENDED: usize = 2;
-/// The preset of a new installation.
+/// What settings mean that say nothing about a preset: they are older than the presets.
 pub const DEFAULT: &str = BUILTIN[RECOMMENDED];
+/// The preset of a new installation: the newest UBO, which is Modern with that balance for The Settlers IV.
+pub const FIRST: &str = "ubo";
 
 /// Characters of a preset's name and of its author's.
 const NAME: usize = 32;

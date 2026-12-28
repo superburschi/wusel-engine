@@ -58,6 +58,7 @@ mod tests {
     #[test]
     fn balances_are_presets_like_the_others() {
         assert_eq!(newest().map(|p| p.id).collect::<Vec<_>>(), ["ubo", "ubo-test"]);
+        assert_eq!(preset(crate::FIRST).map(|p| (p.base, p.custom)), Some((RECOMMENDED, false)), "a new installation begins with one of them");
         assert!(of("community").is_none() && versions().any(|p| of(&p.id).unwrap().0.family == Family::Community));
         let recommended = Preset::builtin(RECOMMENDED);
         for p in newest().chain(versions()) {
