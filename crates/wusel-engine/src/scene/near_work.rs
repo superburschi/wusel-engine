@@ -4,6 +4,9 @@
 //! where there is room for them. In the original it lies around the flag, and there it stays if
 //! enough is there. It is an ordinary order after the one to build. When there is nothing left, the
 //! area goes on to the next place, unless the player has moved it.
+//!
+//! The option `farm_areas` does it for farms alone and begins at the place where a farm on open ground
+//! brings most ([`BEST`]).
 
 use std::cmp::Reverse;
 
@@ -24,6 +27,17 @@ const PLACES: usize = 48;
 /// much further than the nearest ones it looks for a better place: vines need a slope.
 const ROOM: usize = 40;
 const FURTHER: i32 = 3;
+
+/// Where the middle of the area brings more than at the flag, seen from the building: 7 % more honey and 17 % more
+/// sunflowers in 45 minutes on open ground (`farmland`, an example of `wusel-game`). For grain and agave no place is
+/// better than the flag by more than 3 %, and where vines grow depends on the slopes.
+const BEST: [(u16, (i32, i32)); 2] = [(building::BEEKEEPERHUT, (0, 3)), (building::SUNFLOWERFARMERHUT, (-2, 5))];
+
+/// Whoever works on fields, vines or hives.
+fn is_a_farm(btype: u16) -> bool {
+    use building::*;
+    [GRAINFARM, VINYARD, AGAVEFARMERHUT, SUNFLOWERFARMERHUT, BEEKEEPERHUT].contains(&btype)
+}
 
 /// A building that was just ordered, and the middle of its working area.
 pub(super) struct Wish {
@@ -56,16 +70,19 @@ fn work(g: &Game, btype: u16, around: Pos, eco: u32) -> Option<(Vec<Pos>, usize)
     Some((cells.filter(|&p| g.search_target_ok(what, p, eco)).collect(), enough))
 }
 
-/// The middle of the working area for `btype` at `at`, unless the usual one is as good.
-pub(super) fn middle(g: &Game, player: u8, btype: u16, at: Pos) -> Option<Pos> {
+/// The middle of the working area for `btype` at `at`, unless the one at the flag is as good. `best`: a farm's begins
+/// where it brings most.
+pub(super) fn middle(g: &Game, player: u8, btype: u16, at: Pos, best: bool) -> Option<Pos> {
     let (x, y) = g.first_work_center(player, btype)?;
     let radius = g.building_info(g.tribe_of(player), btype)?.working_area_radius;
-    let usual = at.offset(x, y);
-    let eco = g.eco_of(usual);
+    let flag = at.offset(x, y);
+    let eco = g.eco_of(flag);
+    let its = BEST.iter().find(|b| best && b.0 == btype).map(|b| at.offset(b.1.0, b.1.1));
+    let usual = its.filter(|&c| g.eco_of(c) == eco).unwrap_or(flag);
     let (work, enough) = work(g, btype, at, eco).filter(|w| eco != 0 && !w.0.is_empty())?;
     let has = |c: Pos| work.iter().filter(|p| p.dist(c) <= radius).take(enough).count();
     if has(usual) == enough {
-        return None;
+        return (usual != flag).then_some(usual);
     }
     let first = work.iter().map(|p| p.dist(usual)).min()?;
     let reach = first + radius * if enough == ROOM { FURTHER } else { 1 };
@@ -79,7 +96,7 @@ pub(super) fn middle(g: &Game, player: u8, btype: u16, at: Pos) -> Option<Pos> {
     };
     let all = places.into_iter().step_by(step).filter_map(on_land).chain([usual]);
     let best = all.max_by_key(|&c| (has(c), Reverse(c.dist(usual)), Reverse((c.x, c.y))))?;
-    (best != usual).then_some(best)
+    (best != flag).then_some(best)
 }
 
 /// Where a building whose work is done finds more of it, its area being around `now`.
@@ -87,7 +104,7 @@ fn next(g: &Game, player: u8, btype: u16, at: Pos, now: Pos) -> Option<Pos> {
     let (x, y) = g.first_work_center(player, btype)?;
     let radius = g.building_info(g.tribe_of(player), btype)?.working_area_radius;
     let usual = at.offset(x, y);
-    let next = middle(g, player, btype, at).unwrap_or(usual);
+    let next = middle(g, player, btype, at, crate::options::on("farm_areas")).unwrap_or(usual);
     let (work, _) = work(g, btype, at, g.eco_of(usual))?;
     (next != now && work.iter().any(|p| p.dist(next) <= radius)).then_some(next)
 }
@@ -116,7 +133,8 @@ impl Scene {
 
     /// The middle of the working area that a building gets there.
     pub(super) fn planned_middle(&mut self, btype: u16, at: Pos) -> Option<Pos> {
-        if !crate::options::on("near_work") {
+        let best = crate::options::on("farm_areas");
+        if !crate::options::on("near_work") && !(best && is_a_farm(btype)) {
             return None;
         }
         let g = self.session.game();
@@ -125,7 +143,7 @@ impl Scene {
         if let Some((_, found)) = self.hand.found.filter(|f| f.0 == asked) {
             return found;
         }
-        let found = middle(g, self.player, btype, at);
+        let found = middle(g, self.player, btype, at, best);
         self.hand.found = Some((asked, found));
         found
     }
@@ -198,7 +216,7 @@ mod tests {
                 let usual = at.offset(x, y);
                 let (cells, enough) = work(&g, btype, at, g.eco_of(usual)).unwrap();
                 let has = |c: Pos| cells.iter().filter(|p| p.dist(c) <= radius).count();
-                match middle(&g, 1, btype, at) {
+                match middle(&g, 1, btype, at, false) {
                     Some(c) => {
                         assert!(has(c) > has(usual) && c.dist(at) < WORK_AREA_REACH && g.eco_of(c) == g.eco_of(usual), "{btype} at {at:?}");
                         // (when that is done, there is more elsewhere or nothing at all)
@@ -214,5 +232,41 @@ mod tests {
             }
             eprintln!("{btype}: {moved} moved, {stayed} as usual");
         }
+    }
+
+    /// A beekeeper on open ground gets the place that was measured, and one who has no room there the
+    /// place with the most.
+    #[test]
+    fn a_farm_begins_where_it_brings_most() {
+        let Some(data) = wusel_formats::install::find() else { return };
+        let Ok(map) = wusel_formats::map::MapFile::open(&data.join("Map/Campaign/viking01.map")) else { return };
+        let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&data, false).unwrap());
+        let mut g = Game::from_map(&map, rules).unwrap();
+        for _ in 0..50 {
+            g.step(&[]);
+        }
+        let (btype, (x, y)) = BEST[0];
+        let radius = g.building_info(g.tribe_of(1), btype).unwrap().working_area_radius;
+        let flag = g.first_work_center(1, btype).unwrap();
+        let (mut open, mut moved) = (0, 0);
+        for s in Spiral::get().up_to(40).iter().step_by(7) {
+            let at = g.players[0].start.offset(s.dx.into(), s.dy.into());
+            let (usual, best) = (at.offset(flag.0, flag.1), at.offset(x, y));
+            if g.check_build(1, btype, at).is_none() || g.eco_of(best) != g.eco_of(usual) {
+                continue;
+            }
+            let (cells, enough) = work(&g, btype, at, g.eco_of(usual)).unwrap();
+            let has = |c: Pos| cells.iter().filter(|p| p.dist(c) <= radius).take(enough).count();
+            let found = middle(&g, 1, btype, at, true);
+            if has(best) == enough {
+                assert_eq!(found, Some(best), "at {at:?}");
+                open += 1;
+            } else if let Some(c) = found {
+                assert!(has(c) >= has(best), "at {at:?}");
+                moved += 1;
+            }
+        }
+        eprintln!("{open} on open ground, {moved} moved");
+        assert!(open > 0);
     }
 }

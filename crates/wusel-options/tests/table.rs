@@ -290,6 +290,8 @@ fn shared_or_personal() {
         "site_houses",
         "placement_preview",
         "near_work",
+        // anybody can move the area there by hand
+        "farm_areas",
         "map_marks",
         "panel_map",
         "panel_size",
