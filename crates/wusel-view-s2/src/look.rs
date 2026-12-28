@@ -334,6 +334,9 @@ pub struct BuildingInfo {
     pub soldiers: u8,
     /// Only military buildings have one, and not before they are occupied.
     pub border: Option<BorderDistance>,
+    /// One flag tells all of that, as in Settlers I: it hangs the higher, the more knights are
+    /// inside, and its cross is the thicker, the nearer the enemy is.
+    pub one_flag: bool,
     pub catapult: Catapult,
     pub expedition: Option<Expedition>,
     /// Where the building's flag is, in land pixels from the building's node;
@@ -358,6 +361,7 @@ impl BuildingInfo {
             productivity: 0,
             soldiers: 0,
             border: None,
+            one_flag: false,
             catapult: Catapult::Resting,
             expedition: None,
             flag: [28.0, 28.0],

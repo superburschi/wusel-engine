@@ -444,6 +444,7 @@ fn building(state: &State, now: Now, id: ObjId, b: &Building, flag: [f32; 2]) ->
             info.work = Some(Progress::new(now.ms() % WORK_ROUND, WORK_ROUND));
         }
         info.soldiers = look.soldiers as u8;
+        info.one_flag = state.is_first(b.node.player);
         info.border = look.border.map(|border| match border {
             Border::Far => BorderDistance::Far,
             Border::Mid => BorderDistance::Middle,

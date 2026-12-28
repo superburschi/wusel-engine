@@ -103,7 +103,7 @@ impl Picture {
 pub fn in_files(id: PictureId) -> Option<InFiles> {
     let (picture, _) = Picture::from_id(id)?;
     let here = InFiles { set: picture.set.into(), number: picture.number };
-    let known = picture.set < SMALL || large(here).is_some();
+    let known = picture.set < OURS || large(here).is_some();
     (known && picture.paint == Paint::None).then_some(here)
 }
 
@@ -149,6 +149,18 @@ const SMALL: u8 = 252;
 /// from the east and the frame.
 pub fn own_small(sheet: usize, row: u32, frame: u32) -> Picture {
     Picture::new(SMALL, (sheet as u32) << 16 | row << 8 | frame)
+}
+
+/// And for the flag of Settlers I on a house with knights in it.
+const GARRISON: u8 = 251;
+
+/// From here on no set is in the files.
+const OURS: u8 = GARRISON;
+
+/// The flag on a house with knights in it, as Settlers I has it: `threat` 0 to 3 is its cross, `high` 0 to 3 how
+/// high it hangs. It stands on its origin and is twice as large as it should be on the land.
+pub fn garrison(threat: u32, high: u32, step: u32) -> Picture {
+    Picture::new(GARRISON, (threat.min(3) * 4 + high.min(3)) * drawn::WAVES + step % drawn::WAVES)
 }
 
 fn load_small(number: u32, shadow: bool) -> Option<Image> {
@@ -230,6 +242,10 @@ pub fn own(id: PictureId) -> Option<Image> {
         BUILDINGS => load_building(picture.number, shadow),
         PEOPLE => load_figure(picture.number, shadow),
         SMALL => load_small(picture.number, shadow),
+        GARRISON if !shadow => {
+            let (which, step) = (picture.number / drawn::WAVES, picture.number % drawn::WAVES);
+            picture::crop(&drawn::garrison(which / 4, which % 4, step))
+        }
         _ => None,
     }
 }
@@ -238,7 +254,7 @@ pub fn own(id: PictureId) -> Option<Image> {
 /// most shadows of smoke are.
 pub fn load(files: &Files, id: PictureId) -> Option<Image> {
     let (picture, shadow) = Picture::from_id(id)?;
-    if picture.set >= SMALL {
+    if picture.set >= OURS {
         return own(id);
     }
     let set = files.set(picture.set)?;

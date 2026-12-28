@@ -53,8 +53,16 @@ pub fn roof(image: &Image) -> Option<[i32; 2]> {
 }
 
 /// Cuts off the empty border, so that a growing wall starts at its lower edge.
+///
+/// The cloth of a flag may be only in the player's layer, so that one counts as well.
 pub fn crop(image: &Image) -> Option<Image> {
-    let [left, top, right, bottom] = bounds(image)?;
+    let [left, top, right, bottom] = match image.player.as_deref() {
+        None => bounds(image)?,
+        Some(player) => {
+            let both = image.rgba.chunks_exact(4).zip(player.chunks_exact(4)).flat_map(|(p, q)| [0, 0, 0, p[3].max(q[3])]);
+            bounds(&Image { width: image.width, height: image.height, origin: image.origin, rgba: both.collect(), player: None })?
+        }
+    };
     let (x, y) = ((left + image.origin[0]) as usize, (top + image.origin[1]) as usize);
     let (w, h) = ((right - left) as usize, (bottom - top) as usize);
     let cut = |pixels: &[u8]| -> Vec<u8> {
@@ -249,6 +257,11 @@ mod tests {
         assert_eq!(c.rgba, [r, r].concat());
         assert_eq!(bounds(&c), bounds(&p));
         assert_eq!(crop(&picture(1, 1, &[o])), None);
+        // a mast, and beside it a cloth that has only the player's colour
+        let mut flag = picture(3, 1, &[r, o, o]);
+        flag.player = Some([o, r, o].concat());
+        let c = crop(&flag).unwrap();
+        assert_eq!((c.width, c.rgba, c.player), (2, [r, o].concat(), Some([o, r].concat())));
     }
 
     #[test]

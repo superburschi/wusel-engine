@@ -8,7 +8,7 @@ use crate::equals::building_s3;
 use crate::look::*;
 use crate::picture;
 use crate::s3_for_s4::{drink, figures, manner, own_door};
-use crate::s4::building::catapult;
+use crate::s4::building::{ON_A_MAST, catapult, garrison};
 use crate::s4::figure::Figure;
 use crate::s4::pictures;
 use crate::s4::place::Place;
@@ -340,7 +340,8 @@ impl S3Look {
     }
 
     /// On military buildings, as in Settlers II: a flag for every soldier up to
-    /// four. One or two more at the door tell that the border is near.
+    /// four, all on one mast. One or two more at the door tell that the border is near.
+    /// Those of Settlers I have the one flag of that game.
     fn banners(&self, m: &Model, people: People, what: &BuildingInfo, at: Moment, out: &mut Parts) {
         use Building as B;
         let main = what.kind == B::Headquarters;
@@ -369,6 +370,11 @@ impl S3Look {
             }
             return;
         }
+        let [roof_x, roof_y] = m.place.at(m.roof[0], m.roof[1]);
+        if what.one_flag && !main {
+            garrison(what, at, |picture, scale| put_own(picture, &Place { scale, origin: [roof_x, roof_y] }, out));
+            return;
+        }
         for n in 0..standards {
             flag(three::FlagKind::Door, [x + [13.0, -15.0][n], y + [-3.0, 3.0][n]], SCALE, n as u64 * 3);
         }
@@ -378,11 +384,8 @@ impl S3Look {
             _ if main => soldiers.max(1),
             _ => soldiers,
         };
-        let [x, y] = m.place.at(m.roof[0], m.roof[1]);
         for n in 0..flags {
-            let aside = n as f32 - (flags - 1) as f32 / 2.0;
-            let origin = [x + aside * 10.0, y + (n % 2) as f32 * 4.0];
-            flag(three::FlagKind::Roof, origin, 1.0, n as u64 * 4);
+            flag(three::FlagKind::Roof, [roof_x, roof_y - ON_A_MAST * n as f32], 1.0, n as u64 * 4);
         }
     }
 

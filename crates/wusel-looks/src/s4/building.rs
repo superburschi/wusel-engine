@@ -68,6 +68,27 @@ pub struct Model {
     tips: Vec<[f32; 2]>,
 }
 
+/// So far one flag is above the other where each stands for a soldier.
+pub(crate) const ON_A_MAST: f32 = 6.0;
+
+/// Whose knights are inside has the flag of Settlers I on the roof: `put` gets its picture and its size.
+pub(crate) fn garrison(what: &BuildingInfo, at: Moment, put: impl FnOnce(Picture, f32)) {
+    let room = match what.kind {
+        Building::Barracks => 3,
+        Building::Guardhouse | Building::Watchtower => 6,
+        _ => 12,
+    };
+    let threat = match what.border {
+        None | Some(BorderDistance::Far) => 0,
+        Some(BorderDistance::Middle) => 1,
+        Some(BorderDistance::Near | BorderDistance::Harbor) => 3,
+    };
+    if what.soldiers > 0 && what.stage != Stage::Tent {
+        let high = (u32::from(what.soldiers) * 4 / room).saturating_sub(1);
+        put(pictures::garrison(threat, high, at.frame(crate::drawn::WAVES, 800, at.x as u32 * 5)), 0.5);
+    }
+}
+
 impl Model {
     pub fn new(files: &Files, tribe: Tribe, kind: Building) -> Option<Self> {
         let equal = building_s4(kind, tribe);
@@ -408,12 +429,18 @@ impl S4Look {
     }
 
     /// On military buildings, as in Settlers II: a flag for every soldier up to
-    /// four. One or two more at the door tell that the border is near.
+    /// four, all on one mast. One or two more at the door tell that the border is near.
+    /// Those of Settlers I have the one flag of that game.
     fn banners(&self, m: &Model, what: &BuildingInfo, at: Moment, out: &mut Parts) {
         use Building as B;
         let main = what.kind == B::Headquarters;
         let military = [B::Barracks, B::Guardhouse, B::Watchtower, B::Fortress];
         if !main && !military.contains(&what.kind) {
+            return;
+        }
+        let on_the_roof = m.place.at(m.flag[0], m.flag[1]);
+        if what.one_flag && !main {
+            garrison(what, at, |picture, scale| put(out, &Place { scale, origin: on_the_roof }, picture, [0.0; 2]));
             return;
         }
         let standards = match what.border {
@@ -445,10 +472,8 @@ impl S4Look {
         for n in 0..flags {
             let frame = at.frame(f.count, f.count * 90, at.x as u32 * 5 + n * 4);
             let picture = Picture::new(set::OBJECTS, f.first + frame).paint(Paint::PlayerFlag);
-            let [x, y] = m.place.at(m.flag[0], m.flag[1]);
-            let aside = n as f32 - (flags - 1) as f32 / 2.0;
-            let in_row = [x + aside * 11.0, y + (n % 2) as f32 * 4.0];
-            let origin = m.tips.get(n as usize).copied().unwrap_or(in_row);
+            let on_the_mast = [on_the_roof[0], on_the_roof[1] - ON_A_MAST * n as f32];
+            let origin = m.tips.get(n as usize).copied().unwrap_or(on_the_mast);
             put(out, &Place { scale: 0.75, origin }, picture, [0.0; 2]);
         }
     }

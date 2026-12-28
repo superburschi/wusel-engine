@@ -22,6 +22,58 @@ impl Drawing {
         [Self::Tongs, Self::Crucible, Self::Cleaver, Self::RollingPin, Self::Boat, Self::Jetty];
 }
 
+/// So many pictures [`garrison`] has until it waves as at first.
+pub const WAVES: u32 = 8;
+
+/// A white flag with a cross on a mast, the sign of Settlers I on a house with knights in it. The nearer the enemy
+/// is (`threat` 0 to 3), the more of a cross it has: none, a bar, a thin one, a thick one. It hangs the higher, the
+/// more knights are inside (`high` 0 to 3).
+pub fn garrison(threat: u32, high: u32, step: u32) -> Image {
+    const W: u32 = 36;
+    const H: u32 = 52;
+    /// Parts of a pixel along each side.
+    const FINE: u32 = 4;
+    let at_step = step as f32 / WAVES as f32;
+    let top = 19.0 - 4.5 * high as f32;
+    let seen = |x: f32, y: f32| -> Option<[f32; 3]> {
+        let knob = (x - 3.0).hypot(y - 3.0);
+        if knob < 2.8 {
+            return Some([236.0, 200.0, 70.0].map(|c| c * (1.1 - 0.16 * knob)));
+        }
+        if (1.6..4.4).contains(&x) && y > 3.0 {
+            return Some([150.0, 98.0, 48.0].map(|c| c * (1.25 - 0.22 * (x - 1.6))));
+        }
+        let along = (x - 4.4) / 28.0;
+        if !(0.0..1.0).contains(&along) {
+            return None;
+        }
+        let turn = std::f32::consts::TAU * (along * 1.1 - at_step);
+        let down = (y - top - turn.sin() * 2.4 * along.sqrt() - along * 1.5) / 18.0;
+        if !(0.0..1.0).contains(&down) {
+            return None;
+        }
+        let (bar, post) = ((down - 0.5).abs(), (along - 0.48).abs());
+        let cross = match threat {
+            0 => false,
+            1 => bar < 0.09,
+            2 => bar < 0.09 || post < 0.06,
+            _ => bar < 0.2 || post < 0.14,
+        };
+        let edge = if !(0.06..0.94).contains(&down) || along > 0.96 { 0.62 } else { 1.0 };
+        let light = (0.86 + 0.14 * turn.cos()) * edge;
+        Some(if cross { [44.0, 38.0, 38.0] } else { [246.0, 244.0, 236.0] }.map(|c| c * light))
+    };
+    let mut rgba = Vec::with_capacity((W * H * 4) as usize);
+    for (y, x) in (0..H).flat_map(|y| (0..W).map(move |x| (y, x))) {
+        let part = |n: u32| (n as f32 + 0.5) / FINE as f32;
+        let parts = (0..FINE * FINE).filter_map(|n| seen(x as f32 + part(n % FINE), y as f32 + part(n / FINE)));
+        let (sum, count) = parts.fold(([0.0; 3], 0), |(sum, count), c| ([0, 1, 2].map(|i| sum[i] + c[i]), count + 1));
+        rgba.extend(sum.map(|c: f32| (c / count.max(1) as f32).clamp(0.0, 255.0) as u8));
+        rgba.push((count * 255 / (FINE * FINE)) as u8);
+    }
+    Image { width: W, height: H, origin: [3, H as i32 - 1], rgba, player: None }
+}
+
 type Point = [f32; 2];
 
 /// A thick line with round ends, lit from the upper left.
