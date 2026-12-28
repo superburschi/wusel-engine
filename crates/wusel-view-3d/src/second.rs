@@ -360,7 +360,7 @@ impl Second {
         (second, made)
     }
 
-    fn scale(&self) -> Scale {
+    pub fn scale(&self) -> Scale {
         if self.game == Game::First { FIRST } else { SECOND }
     }
 

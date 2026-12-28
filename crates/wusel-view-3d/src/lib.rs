@@ -14,6 +14,7 @@ pub mod houses;
 mod many;
 pub mod maps;
 pub mod pick;
+pub mod pose;
 pub mod second;
 pub mod set;
 pub mod sizes;

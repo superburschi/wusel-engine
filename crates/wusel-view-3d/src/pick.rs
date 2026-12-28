@@ -35,7 +35,7 @@ pub struct Spot {
 /// A match as one sees it with a camera.
 pub struct Sight<'a> {
     played: &'a Played,
-    view: &'a View,
+    view: View,
     size: [f32; 2],
     /// Everywhere the map is seen
     rounds: Vec<Round>,
@@ -47,13 +47,13 @@ pub struct Sight<'a> {
 
 impl<'a> Sight<'a> {
     /// `size` of the picture in pixels.
-    pub fn new(played: &'a Played, view: &'a View, size: [f32; 2]) -> Sight<'a> {
+    pub fn new(played: &'a Played, view: &View, size: [f32; 2]) -> Sight<'a> {
         let shape = &played.second.shape;
         let ([x, _, z], far) = view.reach(wild::LIGHT.fades[1]);
         // (a hill is a little higher than its nodes, and a house stands beside its node)
         let top = played.second.levels().iter().fold(f32::MIN, |top, level| top.max(*level)) + shape.field / 2.0;
         let rounds = rounds(shape, [x, z], far + 4.0 * shape.field);
-        Sight { played, view, size, rounds, top, zoom: shape.field / played.pixels()[0] / view.pixel(size[1]) }
+        Sight { played, view: *view, size, rounds, top, zoom: shape.field / played.pixels()[0] / view.pixel(size[1]) }
     }
 
     /// What is under a place, in pixels from the upper left corner.

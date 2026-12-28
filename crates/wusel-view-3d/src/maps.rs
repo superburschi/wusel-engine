@@ -11,6 +11,7 @@ use wusel_gpu3d::Slant;
 use wusel_land::{Cover, Ground, Land, Shape, chance};
 
 use crate::houses::Town;
+use crate::pose::Flat;
 
 /// Something that grows or lies about: which model, and how large beside it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -197,6 +198,11 @@ impl Scale {
     pub fn rise(&self) -> f32 {
         let tilt = Slant::tilt_of(self.pixels[0], self.pixels[1]);
         self.step * self.field / self.pixels[0] / tilt.cos()
+    }
+
+    /// What a camera has to know of it.
+    pub fn flat(&self) -> Flat {
+        Flat { pixels: self.pixels, field: self.field, lift: self.step / self.rise() }
     }
 }
 

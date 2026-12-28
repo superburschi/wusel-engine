@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use wusel_formats_s2::content::Building;
+use wusel_gpu::Camera;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
 use wusel_gpu3d::{Renderer, Terrain, View, World};
@@ -16,6 +17,7 @@ use crate::air::Air;
 use crate::cast::{Cast, everybody};
 use crate::free::{Files, Free};
 use crate::pick::Sight;
+use crate::pose::Site;
 use crate::second::{Choice, Second, house, names};
 use crate::set::{Set, Sets};
 use crate::stage::Stage;
@@ -208,7 +210,7 @@ impl Played {
     }
 
     /// What is where on the picture, for whoever has a mouse or wants to draw something on it.
-    pub fn sight<'a>(&'a self, view: &'a View, size: (u32, u32)) -> Sight<'a> {
+    pub fn sight(&self, view: &View, size: (u32, u32)) -> Sight<'_> {
         Sight::new(self, view, [size.0 as f32, size.1 as f32])
     }
 
@@ -219,5 +221,10 @@ impl Played {
 
     pub fn pixels(&self) -> [f32; 2] {
         self.second.pixels()
+    }
+
+    /// For a [`crate::pose::Pose`]: what a flat picture with this camera shows.
+    pub fn site<'a>(&'a self, camera: Camera, size: (u32, u32), keep: &'a dyn Fn([f32; 2]) -> [f32; 2]) -> Site<'a> {
+        Site { ground: self.show.ground(), flat: self.second.scale().flat(), camera, size, keep }
     }
 }
