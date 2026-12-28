@@ -51,6 +51,9 @@ skill! {
     /// At least so many diggers and builders, and more by its sites (0: as many as the original's want).
     diggers: i32 = 0,
     builders: i32 = 0,
+    /// With so many boards and stones in stock it has more sites for what brings boards, and calls its first diggers at
+    /// once instead of five by five (0: never).
+    full: u32 = 0,
     /// The most barracks, in a big town.
     barracks: usize = 1,
     /// The most castles and large towers beside its barracks.
@@ -58,7 +61,8 @@ skill! {
     large: i32 = 0,
     /// Large towers it has from the start (`gift_tower`).
     begins_large: usize = 0,
-    /// 1: small towers whose land others hold as well go, 2: all but one, except towards an enemy.
+    /// 1: small towers whose land others hold as well go, 2: all but one, except towards an enemy, 3: and all of them
+    /// at once instead of one after the other.
     tears_down: i32 = 0,
     /// 1: its towers near somebody else's land are full, with its strongest soldiers.
     manned: i32 = 0,
@@ -95,6 +99,13 @@ skill! {
     /// A forester with fewer places left to plant a tree has paths in his wood turned into earth again
     /// (`open_woods.rs`; 0: nobody).
     open_woods: i32 = 0,
+    /// That only in need and seldom: when there are fewer logs and boards than this, and one place in the whole town
+    /// at a time (0: always, every forester for himself).
+    in_need: u32 = 0,
+    /// 1: its foresters plant on paved paths where the rules allow it (`Agreed::paths_planted`), and nobody covers any.
+    on_paths: i32 = 0,
+    /// 1: foresters, and houses that have nothing to do there, keep away from rivers as long as there is room elsewhere.
+    rivers: i32 = 0,
     /// 1: one more mine as soon as its smelters and smiths wait for coal or ore (`at_work.rs`), 2: also for
     /// those that are being built.
     mines: i32 = 0,
@@ -187,7 +198,9 @@ const OURS: Skill = Skill {
     barracks: 2,
     castles: 2,
     large: 3,
-    tears_down: 2,
+    tears_down: 3,
+    rivers: 1,
+    on_paths: 1,
     manned: 1,
     garrison: 2,
     crew: 100,
@@ -260,7 +273,10 @@ const LEVELS: [Skill; 3] = [
         whole: 100,
         store: 1,
         border: 13,
+        // (only where the rules of the match forbid its foresters to plant on paths)
         open_woods: 80,
+        in_need: 12,
+        full: 28,
         // (as many soldiers as with 80, and more people for everything else)
         reserve: 20,
         ..OURS
@@ -293,6 +309,11 @@ impl PlayerAi {
         }
         self.trial = Some(skill);
         Ok(())
+    }
+
+    /// Its foresters dig up paved paths, if computer players may.
+    pub(crate) fn plants_on_paths(&self, g: &Game) -> bool {
+        self.level > 0 && self.sturdy(g) && self.skill().on_paths > 0
     }
 
     pub(super) fn skill_if_sturdy(&self, g: &Game) -> Skill {

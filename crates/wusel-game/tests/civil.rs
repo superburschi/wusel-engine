@@ -1075,6 +1075,33 @@ fn planted_trees_stand_apart() {
     assert!(gaps[0] >= 3, "{gaps:?}");
 }
 
+/// In the original no forester plants on a paved path. Where the rules say so he does, and it is grass again then.
+#[test]
+fn foresters_dig_up_paved_paths_where_the_rules_allow_it() {
+    use wusel_game::agreed::{COMPUTERS_PLANT_PATHS, PATHS_PLANTED};
+    use wusel_game::world::ground;
+    for (rule, planted) in [(0, false), (COMPUTERS_PLANT_PATHS, false), (PATHS_PLANTED, true)] {
+        let Some(mut g) = game(ROMAN) else { return };
+        g.tweaks.agreed.given_up |= rule;
+        let hut = place(&mut g, 1, "FORESTERHUT");
+        let at = g.entities.get(hut).unwrap().pos;
+        let wood: Vec<usize> = cells_near(at, 30).filter(|c| g.world.inside(*c)).map(|c| g.world.idx(c)).collect();
+        let free: Vec<usize> = wood.into_iter().filter(|&i| ground::grass_family(g.world.ground[i]) && g.world.deco[i] == 0).collect();
+        let trees = |g: &Game| -> Vec<usize> { free.iter().copied().filter(|&i| wusel_game::nature::is_tree(g.world.deco[i])).collect() };
+        let mut some = Vec::new();
+        for _ in 0..60 {
+            // (whatever nobody walks on turns into grass by itself)
+            free.iter().filter(|&&i| g.world.deco[i] == 0).for_each(|&i| g.world.ground[i] = ground::PAVED_PATH);
+            run(&mut g, 100);
+            let now = trees(&g);
+            some.extend(now.iter().filter(|i| !some.contains(*i)).copied().collect::<Vec<_>>());
+        }
+        assert_eq!(some.len() >= 5, planted, "rule {rule}: {} trees", some.len());
+        assert!(planted || some.is_empty(), "rule {rule}: {} trees", some.len());
+        assert!(some.iter().all(|&i| g.world.ground[i] != ground::PAVED_PATH));
+    }
+}
+
 /// A site may be placed where a forester or a farmer wants to plant and has not come yet: then he
 /// plants nothing there.
 #[test]

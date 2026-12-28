@@ -9,7 +9,7 @@ use super::desk::Desk;
 use super::eco::{Ctrl, EcoAi, Entry};
 use crate::game::{Command, Game};
 use crate::grid::{Pos, Spiral};
-use crate::ids::building;
+use crate::ids::{building, good};
 use crate::military::bt;
 use crate::nature::Search;
 use crate::world::ground;
@@ -22,7 +22,18 @@ const PATH: usize = 8;
 /// So many places are looked at.
 const TRIES: usize = 6;
 
+/// Seldom means once in so long.
+const SELDOM: u32 = 14 * 60 * 5;
+/// So long all of its foresters had a look.
+const A_LOOK: u32 = 14 * 100;
+
 impl EcoAi {
+    /// The time for it, and nothing is covered yet.
+    fn is_its_turn(g: &Game, player: u8) -> bool {
+        let covers = |e: &crate::entity::Entity| matches!(&e.kind, crate::entity::Kind::Building(h) if h.site.is_some() && COVERS.contains(&h.btype));
+        g.tick % SELDOM < A_LOOK && !g.entities.of(player).any(|e| e.alive && covers(e))
+    }
+
     /// A building it has placed only for the ground under it.
     fn only_a_cover(&self, g: &Game, player: u8, at: Pos) -> Option<u32> {
         let id = g.world.map_obj[g.world.idx(at)];
@@ -35,8 +46,9 @@ impl EcoAi {
     /// The wood of the forester `c`, `reach` around `center`: paths in it become earth again when he has hardly any
     /// room left.
     pub(super) fn open_wood(&self, g: &mut Desk, player: u8, pa: &PlayerAi, c: &Ctrl, center: Pos, reach: i32) {
-        let room = pa.skill_if_sturdy(g).open_woods.max(0) as usize;
-        if room == 0 {
+        let skill = pa.skill_if_sturdy(g);
+        let room = skill.open_woods.max(0) as usize;
+        if room == 0 || pa.plants_on_paths(g) && g.tweaks.agreed.paths_planted() > 0 {
             return;
         }
         let eco = g.entity_eco(c.id);
@@ -46,6 +58,11 @@ impl EcoAi {
             for id in covers {
                 g.ai_cmd(player, Command::Demolish { id });
             }
+            return;
+        }
+        // (a site that is only a cover looks odd to whoever plays beside it: with enough wood nobody needs that, and
+        // never at two places)
+        if skill.in_need > 0 && ([good::LOG, good::BOARD].iter().any(|k| pa.census.stock(*k) >= skill.in_need) || !Self::is_its_turn(g, player)) {
             return;
         }
         let has_room = wood.iter().filter(|p| g.search_target_ok(Search::TreeSeedPos, **p, eco)).nth(room - 1).is_some();

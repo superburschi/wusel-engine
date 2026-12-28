@@ -75,6 +75,27 @@ pub(super) fn worth_for_fields(g: &Game, player: u8, btype: u16, pos: Pos, near:
     if free == 0 { 0 } else { (2560 * share / ENOUGH - way - beside_mountains(g, pos)).max(1) }
 }
 
+/// The fields of rivers in the wood of a forester around a place, up to as many as he needs places for trees: whoever
+/// plants there fills the banks, and nobody gets to the water any more.
+pub(super) fn river_around(g: &Game, at: Pos) -> i64 {
+    /// (the heart of a wood)
+    const WOOD: usize = 10;
+    (PART * rivers(g, at, WOOD, PART)).min(60) as i64
+}
+
+/// What speaks against a place right beside a river for whoever has nothing to do there.
+pub(super) fn at_a_river(g: &Game, at: Pos) -> i64 {
+    /// As much as ten cells of way.
+    const BANK: i64 = 100;
+    if rivers(g, at, 4, 1) > 0 { BANK } else { 0 }
+}
+
+/// Of the cells so near one in `step` is looked at: how many of these are a river.
+fn rivers(g: &Game, at: Pos, reach: usize, step: usize) -> usize {
+    let cells = Spiral::get().up_to(reach).iter().step_by(step).map(|e| at.offset(e.dx.into(), e.dy.into()));
+    cells.filter(|c| g.world.inside(*c) && g.world.ground[g.world.idx(*c)] >> 4 == 6).count()
+}
+
 /// What speaks against a place at the foot of a mountain for whoever only needs land.
 pub(super) fn beside_mountains(g: &Game, pos: Pos) -> i64 {
     let around = Spiral::get().up_to(FOOT).iter().step_by(2 * PART).map(|e| pos.offset(e.dx.into(), e.dy.into()));

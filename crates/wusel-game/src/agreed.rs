@@ -46,7 +46,8 @@ pub struct Agreed {
     /// Whose statistics a player sees before the end: 0 all, 1 those of his side, 2 his own.
     pub statistics: u8,
     /// What somebody who gives up leaves behind: 0 all of it, 1 ruins and free land, 2 his
-    /// soldiers, towers and land to an ally. Besides [`TOWN_RESTS`], [`TRADES_AT_ONCE`] and [`LEADER_AROUND`].
+    /// soldiers, towers and land to an ally. Besides [`TOWN_RESTS`], [`TRADES_AT_ONCE`],
+    /// [`LEADER_AROUND`], [`PATHS_PLANTED`] and [`COMPUTERS_PLANT_PATHS`].
     pub given_up: u8,
 }
 
@@ -58,6 +59,10 @@ pub const TOWN_RESTS: u8 = 4;
 pub const TRADES_AT_ONCE: u8 = 8;
 /// Added to it as well: a squad leader helps everybody around him instead of his group, and stays behind them.
 pub const LEADER_AROUND: u8 = 16;
+/// Added to it as well: foresters plant on paved paths, which are gone then.
+pub const PATHS_PLANTED: u8 = 32;
+/// The same, but only those of computer players who keep going.
+pub const COMPUTERS_PLANT_PATHS: u8 = 64;
 
 impl Agreed {
     /// What somebody who gives up leaves behind, without what is added to it.
@@ -78,6 +83,11 @@ impl Agreed {
     /// Squad leaders help everybody around them.
     pub fn leader_around(&self) -> bool {
         self.given_up & LEADER_AROUND != 0
+    }
+
+    /// Whose foresters plant on paved paths: 0 nobody's, 1 those of computer players who keep going, 2 everybody's.
+    pub fn paths_planted(&self) -> u8 {
+        if self.given_up & PATHS_PLANTED != 0 { 2 } else { u8::from(self.given_up & COMPUTERS_PLANT_PATHS != 0) }
     }
 }
 

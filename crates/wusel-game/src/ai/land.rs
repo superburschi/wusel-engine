@@ -91,9 +91,9 @@ const FEW_TOWERS: usize = 1;
 const FAR: i32 = 3;
 
 impl EcoAi {
-    /// One small tower at a time that holds nothing anybody could take: what lies around it is held
+    /// Small towers that hold nothing anybody could take, one at a time or all at once: what lies around it is held
     /// by other manned ones as well, or so far inside that no tower beyond the border reaches it.
-    /// The soldier, the ground and half of the stones and boards are of more use elsewhere, and the
+    /// The soldiers, the ground and half of the stones and boards are of more use elsewhere, and the
     /// land stays: so whoever knows that keeps only one. Where an enemy has land, towers or soldiers near
     /// by every one stays.
     pub(super) fn tear_down(&self, g: &mut Desk, player: u8, pa: &PlayerAi) {
@@ -104,14 +104,14 @@ impl EcoAi {
             let e = g.entities.get(id).filter(|e| e.alive && e.uid == t.uid && e.owner == player)?;
             Some((id, e.pos, g.numbers().territory_reach(g.entities.building(id)?.btype) * 8 / 10))
         };
-        let towers: Vec<(Id, Pos, i32)> = manned.filter_map(holds).collect();
+        let mut towers: Vec<(Id, Pos, i32)> = manned.filter_map(holds).collect();
         let around = |at: Pos, r: i32| {
             let cells = Spiral::get().up_to(r as usize).iter().step_by(STEP).map(move |e| at.offset(e.dx.into(), e.dy.into()));
             cells.filter(|c| g.world.inside(*c))
         };
         // (somebody could stand there and build)
         let beyond = |c: Pos| g.world.owner_at(c) != player && !g.world.blocked(c);
-        let spare = |id: Id, at: Pos| {
+        let spare = |towers: &[(Id, Pos, i32)], id: Id, at: Pos| {
             let near: Vec<_> = towers.iter().filter(|t| t.0 != id && t.1.dist(at) <= 2 * reach).collect();
             let alone = |c: Pos| g.world.owner_at(c) == player && !near.iter().any(|t| t.1.dist(c) <= t.2);
             around(at, reach).filter(|c| alone(*c)).all(|c| !around(c, reach).any(beyond))
@@ -120,17 +120,30 @@ impl EcoAi {
         let quiet = |at: Pos| !around(at, (reach * 3 / 2).min(SPIRAL_MAX_RING)).any(foreign) && super::mil::MilAi::influence(&super::mil::MilAi::units(g), at, 2 * reach, |o| g.enemies(player, o)) == 0;
         let small = |id: Id| g.entities.building(id).is_some_and(|x| x.btype == b::SMALLTOWER);
         // (2: also those that hold land, which stays, down to one, as long as no enemy has a tower far around)
-        let many = pa.skill().tears_down > 1 && towers.iter().filter(|t| small(t.0)).count() > FEW_TOWERS;
+        let many = |towers: &[(Id, Pos, i32)]| pa.skill().tears_down > 1 && towers.iter().filter(|t| small(t.0)).count() > FEW_TOWERS;
         let hostile = |e: &Entity| g.enemies(player, e.owner);
         let far = |at: Pos| g.mil.towers.keys().filter_map(|&id| g.entities.get(id)).filter(|e| e.alive && hostile(e)).all(|e| e.pos.dist(at) > FAR * reach);
         // (the large tower it begins with as well, which stands in the middle of the town: once there is a
         // barracks, and only if another tower as strong holds the land. Never a castle: that holds far more)
         let large = |id: Id| g.entities.building(id).is_some_and(|x| x.btype == b::BIGTOWER);
-        let strong = towers.iter().filter(|t| !small(t.0)).count();
-        let begun_with = |t: &(Id, Pos, i32)| large(t.0) && t.1.dist(pa.base) <= HOME && strong > 1 && pa.census.built(b::BARRACKS) > 0;
-        let old = towers.iter().filter(|t| small(t.0) && t.1.dist(pa.base) > HOME || begun_with(t));
-        let Some(id) = old.filter(|t| spare(t.0, t.1) || many && far(t.1)).find(|t| quiet(t.1)).map(|t| t.0) else { return };
-        g.ai_cmd(player, Command::Demolish { id });
+        let next = |towers: &[(Id, Pos, i32)]| {
+            let strong = towers.iter().filter(|t| !small(t.0)).count();
+            let begun_with = |t: &(Id, Pos, i32)| large(t.0) && t.1.dist(pa.base) <= HOME && strong > 1 && pa.census.built(b::BARRACKS) > 0;
+            let old = towers.iter().filter(|t| small(t.0) && t.1.dist(pa.base) > HOME || begun_with(t));
+            let many = many(towers);
+            old.filter(|t| spare(towers, t.0, t.1) || many && far(t.1)).find(|t| quiet(t.1)).map(|t| t.0)
+        };
+        let most = if pa.skill().tears_down > 2 { towers.len() } else { 1 };
+        let mut gone = Vec::new();
+        while gone.len() < most
+            && let Some(id) = next(&towers)
+        {
+            towers.retain(|t| t.0 != id);
+            gone.push(id);
+        }
+        for id in gone {
+            g.ai_cmd(player, Command::Demolish { id });
+        }
     }
 
     /// Those specialists of a type who have nothing to do.

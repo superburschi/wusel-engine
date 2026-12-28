@@ -374,6 +374,27 @@ impl Game {
             .unwrap_or(0)
     }
 
+    /// The foresters of this player plant on paved paths, too (`Agreed::paths_planted`).
+    fn plants_on_paths(&self, owner: u8) -> bool {
+        match self.tweaks.agreed.paths_planted() {
+            0 => false,
+            1 => self.ai.players.get(usize::from(owner).wrapping_sub(1)).is_some_and(|pa| pa.plants_on_paths(self)),
+            _ => true,
+        }
+    }
+
+    /// A forester could plant here. `desert`: he knows trees that grow in the sand; `paths`: he digs up paved ones.
+    pub(crate) fn tree_fits(&self, p: Pos, desert: bool, paths: bool) -> bool {
+        let w = &self.world;
+        let good = |q: Pos| {
+            w.inside(q) && {
+                let g = w.ground[w.idx(q)];
+                (ground::grass_family(g) || desert && g >> 4 == 4) && (paths || g != ground::PAVED_PATH)
+            }
+        };
+        good(p) && crate::grid::DIRS.iter().all(|d| good(p.offset(d.0, d.1))) && self.object_fits(p, ANY_TREE, 0)
+    }
+
     pub fn search_target_ok(&self, s: Search, p: Pos, eco: u32) -> bool {
         let w = &self.world;
         if !w.inside(p) {
@@ -397,19 +418,8 @@ impl Game {
             }
             Search::Water => w.ground[i] >> 4 == 6,
             Search::TreeSeedPos | Search::TreeSeedPosDesert => {
-                let desert = s == Search::TreeSeedPosDesert;
-                std::iter::once((0, 0))
-                    .chain(crate::grid::DIRS)
-                    .all(|(dx, dy)| {
-                        let q = p.offset(dx, dy);
-                        if !w.inside(q) {
-                            return false;
-                        }
-                        let g = w.ground[w.idx(q)];
-                        (ground::grass_family(g) || (desert && g >> 4 == 4))
-                            && g != ground::PAVED_PATH
-                    })
-                    && self.object_fits(p, ANY_TREE, 0)
+                let paths = self.plants_on_paths(w.owner_at(wp));
+                self.tree_fits(p, s == Search::TreeSeedPosDesert, paths)
             }
             Search::Fish => self.fish_cell(p).is_some() && w.flags[i] & flag::BLOCKED == 0,
             Search::Grain | Search::Vine | Search::Agave | Search::Sunflower => {
@@ -671,6 +681,14 @@ impl Game {
             return;
         }
         let sand = self.world.ground[self.world.idx(p)] >> 4 == 4;
+        if self.tweaks.agreed.paths_planted() > 0 {
+            // (there is a path only if he may dig it up)
+            for q in std::iter::once(p).chain(crate::grid::DIRS.iter().map(|d| p.offset(d.0, d.1))) {
+                if self.world.inside(q) && self.world.ground[self.world.idx(q)] == ground::PAVED_PATH {
+                    self.world.clear_road(self.world.idx(q));
+                }
+            }
+        }
         let dice = self.rng.modulo(8) as u16;
         // (TREE01A..TREE11B are object ids 1..22)
         let first = match crate::folk::kin(tribe) {

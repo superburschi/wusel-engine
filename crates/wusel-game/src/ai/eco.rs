@@ -484,6 +484,9 @@ pub struct Search {
     /// Its barracks stand as near as can be to where weapons and gold come from, new in every tick as well.
     #[serde(skip)]
     pub short_ways: bool,
+    /// Its woods and houses keep away from rivers where they can, new in every tick as well.
+    #[serde(skip)]
+    pub off_rivers: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -681,6 +684,8 @@ const LATE: u32 = 9000;
 pub(super) const MUCH_WOOD: u32 = 60;
 /// With fewer diggers or builders than this nothing gets built.
 const FEW_HANDS: i32 = 5;
+/// So many diggers it calls at once while its stores are full: every site waits for them first.
+const MOST_DIGGERS: i32 = 22;
 
 /// Houses for people, the smallest first.
 pub(super) const HOMES: [u16; 3] = [40, b::RES_MEDIUM, b::RES_BIG];
@@ -1733,6 +1738,9 @@ impl EcoAi {
         };
         // (and lets no tools lie about while it lacks people for them)
         let (td, tb) = if by_sites { (all_d, all_b) } else { (td, tb) };
+        // (while the stores are full a digger is worth more than another carrier)
+        let plenty = by_sites && super::steer::has_plenty(pa, skill);
+        let td = if plenty { td.max(MOST_DIGGERS) } else { td };
         if skill.people > 0 && Self::all_busy(g, player, pa) {
             let wants = g.players.get(usize::from(player) - 1).map_or((0, 0), |p| (p.want_diggers, p.want_builders));
             for (stype, more, want) in [(crate::ids::settler::DIGGER, d - all_d, wants.0), (crate::ids::settler::BUILDER, bl - all_b, wants.1)] {
@@ -1758,7 +1766,7 @@ impl EcoAi {
                     Command::WantSpecialists {
                         player,
                         stype: crate::ids::settler::DIGGER,
-                        delta: shovels.min(5) as i16,
+                        delta: shovels.min(if plenty { td - d } else { 5 }) as i16,
                     },
                 );
             }
@@ -1891,7 +1899,7 @@ impl EcoAi {
                 return true;
             }
         } else {
-            let few = pa.census.sites() < super::steer::most_sites(g, pa) || sturdy && Self::is_urgent(g, player, pa, s.btype);
+            let few = pa.census.sites() < super::steer::most_sites_for(g, pa, s.btype) || sturdy && Self::is_urgent(g, player, pa, s.btype);
             // All parts of a chain are put down at once, and those whose turn has not come rest:
             // what they need themselves can be planned in the meantime. A sturdy computer player
             // has only a few sites and puts down what it can go on with.
@@ -2442,15 +2450,16 @@ impl EcoAi {
     }
 
     /// A forester without room for new trees plants in the square nearby with the most of it.
-    fn wood_elsewhere(&self, g: &mut Desk, player: u8, c: &Ctrl, now: Pos) {
+    fn wood_elsewhere(&self, g: &mut Desk, player: u8, c: &Ctrl, now: Pos, off_rivers: bool) {
         const LITTLE: i64 = 10;
         if Self::room_for_trees(g, player, now) >= LITTLE {
             return;
         }
         let (x, y) = sq_of(c.pos);
         let around = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| sq_center(x + dx, y + dy)));
-        let best = around.filter(|at| g.world.inside(*at)).map(|at| (Self::room_for_trees(g, player, at), at.y, at.x)).max();
-        if let Some((_, y, x)) = best.filter(|b| b.0 >= 3 * LITTLE) {
+        let rooms = around.filter(|at| g.world.inside(*at)).map(|at| (Self::room_for_trees(g, player, at), at)).filter(|b| b.0 >= 3 * LITTLE);
+        let worth = |(room, at): (i64, Pos)| if off_rivers { room - super::ground::river_around(g, at) } else { room };
+        if let Some((_, y, x)) = rooms.map(|b| (worth(b), b.1.y, b.1.x)).max() {
             g.ai_cmd(player, Command::SetWorkArea { id: c.id, at: Pos::new(x, y) });
         }
     }
@@ -2544,7 +2553,7 @@ impl EcoAi {
                 let wood = pa.census.stock(good::LOG);
                 // (whoever never stops grows no wood where nobody needs it)
                 if sturdy && !c.paused && (pa.skill().plants == 0 || wood < MUCH_WOOD / 3) {
-                    self.wood_elsewhere(g, player, c, work_center);
+                    self.wood_elsewhere(g, player, c, work_center, pa.skill().rivers > 0);
                 }
                 // (a sturdy one lets them plant as long as it could do with more wood, and does not
                 // stop them for a few trees more or less)
@@ -2767,6 +2776,7 @@ impl EcoAi {
         search.kept = (pa.skill_if_sturdy(g).fields > 0).then(|| self.kept_ground(g, player));
         search.keeps_a_wood = pa.sturdy(g) && pa.keeps_a_wood();
         search.short_ways = pa.sturdy(g) && pa.short_ways();
+        search.off_rivers = pa.sturdy(g) && pa.skill().rivers > 0;
         let done = self.search_step(g, player, &mut search, &mut job);
         if !done || g.tick < search.ends {
             job.search = Some(search);
@@ -2972,6 +2982,7 @@ impl EcoAi {
             },
             kept: None,
             keeps_a_wood: false,
+            off_rivers: false,
             short_ways: false,
         }
     }
@@ -3275,10 +3286,12 @@ impl EcoAi {
         if s.btype == b::FORESTER {
             let kept = s.kept.as_ref().map_or(0, |k| k.in_the_way(s.btype, pos) + super::ground::beside_mountains(g, pos));
             let wood = if s.keeps_a_wood { Self::wood_around(g, sq_of(pos)) } else { 0 };
-            return EACH * (ROOM - Self::room_for_trees(g, player, pos)).max(0) + kept - wood;
+            let river = if s.off_rivers { EACH * super::ground::river_around(g, pos) } else { 0 };
+            return EACH * (ROOM - Self::room_for_trees(g, player, pos)).max(0) + kept + river - wood;
         }
         if let Some(k) = &s.kept {
-            return k.in_the_way(s.btype, pos);
+            let river = if s.off_rivers { super::ground::at_a_river(g, pos) } else { 0 };
+            return k.in_the_way(s.btype, pos) + river;
         }
         // (every other cell is enough to find a house)
         let cells = Spiral::get().up_to(NEAR).iter().step_by(2).map(|e| pos.offset(e.dx.into(), e.dy.into())).filter(|c| g.world.inside(*c));

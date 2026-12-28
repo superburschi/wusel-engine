@@ -212,10 +212,10 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
             let (more, text): (Vec<&str>, Vec<&str>) = text.split(',').partition(|x| ["goods=", "folk=", "notower="].iter().any(|k| x.starts_with(k)));
             let g = m.s4_mut().expect("Settlers IV");
             // (whoever is no part of the game says its level only when it begins, and the other numbers are that level's)
-            match who[*side] {
-                None => g.ai.players[n].try_out(&text.join(",")).unwrap(),
-                Some(_) => later.push((n, text.join(","))),
+            if who[*side].is_none() {
+                g.ai.players[n].try_out(&text.join(",")).unwrap();
             }
+            later.push((n, text.join(",")));
             let given = |what: &str| more.iter().find_map(|x| x.strip_prefix(what)).map_or(0, |v| v.parse().expect("so many"));
             if given("goods=") + given("folk=") > 0 {
                 g.gift_start(n as u8 + 1, given("goods="), given("folk="), 0);
@@ -249,8 +249,10 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
             orders.extend(mind.think(&m).into_iter().map(|o| (ai::issuer(*p, &o), o)));
         }
         if !later.is_empty() {
+            let begins = m.tick() < 280;
             let all = &mut m.s4_mut().expect("Settlers IV").ai.players;
-            later.retain(|(n, text)| all[*n].level == 0 || all[*n].try_out(text).map(|_| false).unwrap());
+            // (with a plan it calls fewer people than its level alone would, and it has one only after a moment)
+            later.retain(|(n, text)| all[*n].level == 0 || all[*n].try_out(text).map(|_| begins).unwrap());
         }
         if m.tick() % 140 != 0 {
             continue;

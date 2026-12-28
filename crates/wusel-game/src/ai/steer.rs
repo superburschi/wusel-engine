@@ -127,6 +127,8 @@ const FIRST_MINES: [u16; 2] = [b::COALMINE, b::IRONMINE];
 const FIRST_BREAD: [u16; 3] = [b::MILL, b::BAKERY, b::WATERWORKS];
 /// There are few diggers and builders before that, too.
 const FIRST_SITES: usize = 6;
+/// So many while there is plenty.
+const SITES_WITH_PLENTY: usize = 12;
 
 /// What of the foundation is missing. (A town with mines has used up the rocks around it: its
 /// stones come out of the mountains now, and a stonecutter would have nothing to do.)
@@ -145,6 +147,23 @@ pub(super) fn begins(pa: &PlayerAi) -> bool {
 
 pub(super) fn is_scarce(pa: &PlayerAi) -> bool {
     [good::BOARD, good::STONE].iter().any(|k| pa.census.stock(*k) < SCARCE)
+}
+
+/// So many boards and stones that only its people are missing to build more.
+pub(super) fn has_plenty(pa: &PlayerAi, skill: super::skill::Skill) -> bool {
+    skill.full > 0 && [good::BOARD, good::STONE].iter().all(|k| pa.census.stock(*k) >= skill.full)
+}
+
+/// The same for one of this type: while the stores are full there may be more sites for what brings boards, which run
+/// out within minutes and are what everything else waits for then. (More of everything, homes most of all,
+/// used up the first boards: fewer soldiers after an hour.)
+pub(super) fn most_sites_for(g: &Game, pa: &PlayerAi, btype: u16) -> usize {
+    let usual = most_sites(g, pa);
+    if pa.sturdy(g) && brings_material(btype) && has_plenty(pa, pa.skill()) { usual.max(SITES_WITH_PLENTY) } else { usual }
+}
+
+fn brings_material(btype: u16) -> bool {
+    matches!(btype, b::WOODCUTTER | b::SAWMILL)
 }
 
 /// Building sites at the same time.
@@ -472,17 +491,25 @@ impl EcoAi {
             self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
             return;
         }
-        if pa.census.sites() + self.unplaced() >= most_sites(g, pa) {
+        let sites = pa.census.sites() + self.unplaced();
+        let only_material = sites >= most_sites(g, pa);
+        if sites >= most_sites_for(g, pa, b::WOODCUTTER) {
             return;
         }
         let tribe = g.tribe_of(player);
         let spent = self.spent(g, player, pa);
         let there = |t: u16| self.count_all(pa, t).saturating_sub(if t == b::STONECUTTER { spent } else { 0 });
         let lacks = |t: u16, n: u16| there(t) < usize::from(n) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some();
-        let lacking: Vec<u16> = pa.steer.iter().flat_map(|s| &s.wants).filter(|w| lacks(w.0, w.1)).map(|w| w.0).collect();
+        let lacking: Vec<u16> = pa.steer.iter().flat_map(|s| &s.wants).filter(|w| lacks(w.0, w.1) && (!only_material || brings_material(w.0))).map(|w| w.0).collect();
+        if only_material && lacking.is_empty() {
+            return;
+        }
         // (what is short in a town with a plan comes first, and what lies about in heaps can wait)
-        let need = self.next_ornament(g, player, pa).or_else(|| self.next_by_need(g, player, pa));
+        let need = if only_material { None } else { self.next_ornament(g, player, pa).or_else(|| self.next_by_need(g, player, pa)) };
         let next = need.or_else(|| lacking.iter().copied().find(|&t| Self::is_of_use(g, pa, t) && !pa.has_heaps(t) && !(plan && self.lacks_a_tool(g, player, pa, t))));
+        if only_material && next.is_none() {
+            return;
+        }
         if plan && next.is_none() {
             // what cannot be begun now does not hold up the rest of the plan: what lacks a tool before there is a
             // toolsmith, and when hardly anything is being built also what would have nothing to do
