@@ -424,6 +424,7 @@ page-original-more-help = Всё остальное.
 
 page-campaign-no-game = Для этого нужны файлы { $game }.
 page-campaign-no-files = Не хватает файлов: { $files }
+page-campaign-edition = Эта кампания входит в { $edition }.
 page-files-missing = нет файлов
 page-files-how = Если игра у тебя есть, выбери её папку в разделе «Игры и карты». Там же видно, где её взять.
 page-missions-done = Миссии: { $done } из { $n }
@@ -1925,6 +1926,9 @@ page-copies-text = Эта игра есть здесь несколько раз
 page-copy-used-text = Картинки, звуки, тексты и карты берутся из этой копии.
 page-copy-other-text = Эта копия сейчас не используется.
 page-copy-lends = Чего нет в используемой копии, берётся из этой: { $what }.
+page-copy-s4-enough = Этого издания достаточно: в нём есть все кампании и карты. Только английские голоса дополнения есть лишь в английской Gold Edition.
+page-copy-s4-more = С этим изданием можно играть. В History Edition есть больше: «Новый Свет» и другие кампании, более 100 дополнительных карт, а также ролики и голоса на других языках.
+page-copy-s4-all = У тебя есть оба издания, History Edition и Gold Edition: это всё, что существует.
 page-lends-music = музыка
 page-lends-films = фильмы
 page-lends-texts = тексты

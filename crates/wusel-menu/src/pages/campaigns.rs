@@ -149,6 +149,10 @@ impl Menu {
         if !c.installed {
             return self.tw("campaign-no-game", &[("game", &self.t(&format!("game-{}", c.source)))]);
         }
+        // (what only one edition of Settlers IV has, and all of it is missing)
+        if ["s4:md2_", "s4:xmd3_"].iter().any(|n| c.id.starts_with(n)) && c.missing.len() == c.missions.len() {
+            return self.tw("campaign-edition", &[("edition", "History Edition")]);
+        }
         let mut names: Vec<&str> = c.missing.iter().take(4).map(String::as_str).collect();
         if c.missing.len() > 4 {
             names.push("…");

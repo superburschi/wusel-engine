@@ -415,6 +415,7 @@ page-original-more-help = 其他一切。
 
 page-campaign-no-game = 这需要{ $game }的文件。
 page-campaign-no-files = 缺少这些文件：{ $files }
+page-campaign-edition = 此战役属于 { $edition }。
 page-files-missing = 缺少文件
 page-files-how = 如果你有这款游戏，请在“游戏与附加内容”中选择它的文件夹。那里也会告诉你在哪里可以买到。
 page-missions-done = 已完成 { $done }/{ $n } 个任务
@@ -1899,6 +1900,9 @@ page-copies-text = 这款游戏在这里有多份。你可以在下方选择使�
 page-copy-used-text = 图像、声音、文字和地图来自这份副本。
 page-copy-other-text = 目前没有使用这份副本。
 page-copy-lends = 正在使用的副本缺少的内容取自这份副本：{ $what }。
+page-copy-s4-enough = 有这个版本就够了：它包含所有战役和地图。只有资料片的英语语音仅见于英文 Gold Edition。
+page-copy-s4-more = 用这个版本可以游玩。History Edition 内容更多：“新世界”等战役、100 多张额外地图，以及更多语言的影片和语音。
+page-copy-s4-all = 你同时拥有 History Edition 和 Gold Edition：这就是全部内容。
 page-lends-music = 音乐
 page-lends-films = 影片
 page-lends-texts = 文字
