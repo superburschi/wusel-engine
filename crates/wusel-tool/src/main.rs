@@ -12,7 +12,7 @@ const USAGE: &str = "usage: wusel-tool <command> [args]
   gfx-sheet <n> [first] [count]   contact sheet of Gfx/<n>.gfx images -> out/gfx/<n>.png
   gfx-jobs <n> [first] [count]    list job groups (sil), jobs, directions, frames
   gfx-layers <n> <building>       .dil layers (image, frames) of a building (sets 10–14)
-  text <lang> <id|NAME>           show a game text (names read from S4_Main.exe)
+  text <lang> <id|NAME>           show a game text (names read from S4_Main.exe; GUI_* for all that begin so)
   sound <entry> <out.wav>         decode a sound effect entry to PCM WAV
   gui <DATNAME> [container]       list GUI containers/controls (with tooltip texts)
   cursors                  sheet of the exe's cursors (ids 100..150) -> out/cursors.png
@@ -130,11 +130,16 @@ fn main() -> Result<()> {
                 .name_table("AO_BONUS_BRIEFING_01")
                 .unwrap_or_default();
             println!("{} text names from S4_Main.exe", names.len());
+            let all = names.clone();
             let lang = wusel_formats::text::Language(args.get(1).context(USAGE)?.parse()?);
             let t = wusel_formats::text::Texts::load(&d.join("Txt"), lang, names)?;
             let key = args.get(2).context(USAGE)?;
             match key.parse::<usize>() {
                 Ok(id) => println!("{}", t.get(id)),
+                Err(_) if key.ends_with('*') => {
+                    let begin = key.trim_end_matches('*');
+                    all.iter().filter(|n| n.starts_with(begin)).for_each(|n| println!("{n}\t{}", t.by_name(n).unwrap_or_default().replace(['\r', '\n'], " ")));
+                }
                 Err(_) => println!("{}", t.by_name(key).unwrap_or("(no such name)")),
             }
         }

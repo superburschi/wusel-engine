@@ -149,10 +149,10 @@ fn pieces(out: &Path) -> Result<(), Box<dyn Error>> {
     if desk::fine() {
         all.extend(books.iter().flat_map(|b| b.fine(&folder)));
     }
-    // (the board as wide as any screen, as the menu has it now)
+    // (the board as wide as any screen and what stands on it, as the menu has them now)
     for (kind, fine) in [("piece", false), ("fine", true)] {
         let look = wusel_skin_original::Original::with(GameId::S4, &folder, "de", "").fine(fine);
-        all.extend(look.pictures().into_iter().filter(|(name, _)| ["iv.ground", "iv.left", "iv.right"].contains(&name.as_str())).map(|(name, i)| (format!("{kind}-{}", &name[3..]), i)));
+        all.extend(look.pictures().into_iter().filter(|(name, _)| !name.starts_with("iv.menu.") && !name.starts_with("iv.sign.")).map(|(name, i)| (format!("{kind}-{}", &name[3..]), i)));
     }
     fs::create_dir_all(out.join("s4"))?;
     std::thread::scope(|s| {
