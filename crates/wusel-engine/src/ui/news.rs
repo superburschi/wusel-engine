@@ -11,8 +11,8 @@
 //! line; every click goes to the next of them.
 //!
 //! Or it is one plain window as in the original, only easier to read: black, with the newest few lines
-//! of messages and chat together, and two small arrows: more of them, or none. The line for writing is
-//! there as long as somebody writes.
+//! of messages and chat together, and two small signs beside each other in its corner: more of them, and
+//! none. The line for writing is there wherever somebody reads it, otherwise as long as somebody writes.
 
 use super::edges::LINE;
 use super::script::{Msg, game_seconds, hms};
@@ -744,7 +744,7 @@ impl Ui {
         let (width, height) = (self.screen.0 as f32, self.screen.1 as f32);
         let (size, tab) = self.news.shown();
         let line = line_of(self.touch);
-        let writes = self.news.typing.is_some() || self.touch && self.news.may_chat;
+        let writes = self.news.typing.is_some() || self.news.may_chat;
         let all = self.listed(tab, size == Size::Large);
         let left = self.beside_pages(FEW as f32 * line + 2.0 * EDGE);
         if size == Size::Folded || all.is_empty() && !writes {
@@ -765,11 +765,11 @@ impl Ui {
         }
         self.news.read = self.news.chat.len();
         let wide = (width - left).clamp(200.0_f32.min(width), WIDEST);
-        // (its arrows are at the right, one above the other)
-        let words = wide - 2.0 * EDGE - SMALL - 4.0;
+        // (its signs are in the upper corner at the right)
+        let words = wide - 2.0 * EDGE - 2.0 * SMALL - 4.0;
         let past = size == Size::Large;
         let most = if past { ((height / 2.0 / line) as usize).max(FEW + 2) } else { FEW };
-        let rows = if past { most } else { self.rows_in(&all, words, line, most).clamp(2, most) };
+        let rows = if past { most } else { self.rows_in(&all, words, line, most).clamp(if writes { 0 } else { 2 }, most) };
         let high = rows as f32 * line + if writes { line + 4.0 } else { 0.0 } + 2.0 * EDGE;
         let area = [left, height - high, wide, high];
         batch.push_rect(white, area, if see_through() { [0, 0, 0, 128] } else { BLACK });
@@ -777,10 +777,10 @@ impl Ui {
         let sides = [(Sign::Larger, Size::Large, tr!("messages-larger")), (Sign::Cross, Size::Folded, tr!("messages-fold"))];
         for (n, (sign, to, name)) in sides.into_iter().enumerate() {
             let (sign, to, name) = if n == 0 && past { (Sign::Smaller, Size::Open, tr!("messages-smaller")) } else { (sign, to, name) };
-            let side = if n == 0 { area[1] } else { area[1] + high / 2.0 };
-            let place = [left + wide - SMALL - EDGE, side.round(), SMALL + EDGE, (high / 2.0).round()];
+            let sits = [left + wide - EDGE - (2 - n) as f32 * SMALL, area[1] + 1.0, SMALL, SMALL];
+            // (a finger may miss it below)
+            let place = [sits[0], area[1], if n == 0 { SMALL } else { SMALL + EDGE }, high.min(if self.touch { 48.0 } else { SMALL + 4.0 })];
             let colour = if !self.touch && inside(place, self.pointer) { signs::BRIGHT } else { signs::GOLD };
-            let sits = [place[0], if n == 0 { area[1] + 1.0 } else { area[1] + high - SMALL - 1.0 }, SMALL, SMALL];
             self.news.signs.draw(gpu, cache, batch, sign, colour, sits.map(f32::round));
             self.news.drawn.push((place, Press::Size(to), Some(name)));
         }

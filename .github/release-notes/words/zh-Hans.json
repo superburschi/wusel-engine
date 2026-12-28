@@ -1067,5 +1067,9 @@
  "Settlers IV: names of computer players begin with \"AI\", a small number below the free settlers says how many have no work, and the overview of your squads grows downwards": "工人物语4：电脑玩家的名字前有“电脑”，空闲定居者下方的小数字表示有多少人没有工作，部队总览向下扩展",
  "The statistics of a match have a new number for Settlers III and IV: how strong each army is, by its soldiers' levels and their combat strength. They open with it, every number has its button, and whoever plays alone sees all players": "对局统计为工人物语3和4新增一项数字：按士兵等级和战斗力计算的军队实力。统计打开时首先显示它，每个数字都有自己的按钮，单人游戏时可看到所有玩家",
  "Settlers IV: \"free settlers\" is the same number everywhere: carriers that can still learn a trade or become soldiers; its hint says how many carriers there are in all": "工人物语4：“空闲定居者”在各处都是同一个数字：还能学习职业或成为士兵的搬运工；提示会说明搬运工总数",
- "Settlers IV: the question mark for the help is golden and stands beside the computer, the magnifier at the lower left of the small map, and the tabs of the menu are spread evenly": "工人物语4：帮助的问号为金色，位于电脑图标旁；放大镜在小地图左下方；菜单标签均匀分布"
+ "Settlers IV: the question mark for the help is golden and stands beside the computer, the magnifier at the lower left of the small map, and the tabs of the menu are spread evenly": "工人物语4：帮助的问号为金色，位于电脑图标旁；放大镜在小地图左下方；菜单标签均匀分布",
+ "Settlers IV: a right click on the small map shows it large over the match, and one more closes it. Selected soldiers are still sent there (option \"Enlarge the small map\")": "工人物语4：右键点击小地图可将它放大显示在对局上方，再点一次即关闭。已选中的士兵仍会被派往该处（选项“放大小地图”）",
+ "Settlers IV: the question mark for the help is golden and stands beside the computer, and the tabs of the menu are spread evenly": "工人物语4：帮助的问号改为金色，位于电脑按钮旁边；菜单的标签页均匀分布",
+ "Settlers IV: in multiplayer the line for writing is always there in the window of messages and chat": "工人物语4：多人游戏中，消息与聊天窗口始终显示输入行",
+ "Savegames, replays and maps have symbols of their own in the file manager, drawn for every size (Windows and Linux)": "存档、录像和地图在文件管理器中有了各自的图标，每种尺寸都单独绘制（Windows 和 Linux）"
 }

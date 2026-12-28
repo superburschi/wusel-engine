@@ -1,5 +1,5 @@
-//! The option `large_map`: a sign at the small map shows it as large as the view has room for, over
-//! the match, and does all that the small one does. The next press closes it.
+//! The option `large_map`: a right click on the small map shows it as large as the view has room
+//! for, over the match, and it does all that the small one does. The next one closes it.
 
 use std::collections::HashMap;
 
@@ -53,14 +53,14 @@ fn place(size: (i32, i32), (w, h): (u32, u32)) -> [f32; 2] {
 }
 
 impl Scene {
-    /// Before each picture: whether there is a sign, and what has become of the view.
+    /// Whether a right click shows it.
+    pub(super) fn has_large_map(&self) -> bool {
+        crate::options::on("large_map") && largest(self.ui.screen).is_some()
+    }
+
+    /// Before each picture: what has become of the view.
     pub(super) fn follow_large_map(&mut self) {
-        let largest = largest(self.ui.screen);
-        self.ui.map_sign(crate::options::on("large_map") && largest.is_some());
-        if std::mem::take(&mut self.ui.enlarge) {
-            self.enlarge_map();
-        }
-        match largest.filter(|_| self.large.wanted) {
+        match largest(self.ui.screen).filter(|_| self.large.wanted) {
             None => (self.large.wanted, self.large.open) = (false, None),
             Some(size) if self.large.open.as_ref().is_none_or(|l| l.size != size) => {
                 self.large.open = Some(Large { map: Minimap::new(Shape::large(size.0)), size });

@@ -87,7 +87,8 @@ pub(crate) fn renewed(_: &Installed) -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// Our files: how their names end, what Windows calls them itself, and what it shows as their type.
+/// Our files: how their names end, what Windows calls them itself, and what it shows as their type. Their
+/// symbols are in the program, in this order after its own (`packaging/windows/resources.rs`).
 const TYPES: [(&str, &str, &str); 3] = [
     (".wuselsave", "WuselEngine.Save", "Wusel Engine savegame"),
     (".wuselreplay", "WuselEngine.Replay", "Wusel Engine replay"),
@@ -99,10 +100,10 @@ const CLASSES: &str = r"Software\Classes";
 fn open_ours(program: &Path) -> Result<()> {
     let (classes, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(CLASSES)?;
     let program = program.display();
-    for (end, id, name) in TYPES {
+    for ((end, id, name), symbol) in TYPES.into_iter().zip(1..) {
         let (key, _) = classes.create_subkey(id)?;
         key.set_value("", &name)?;
-        key.create_subkey("DefaultIcon")?.0.set_value("", &format!("{program},0"))?;
+        key.create_subkey("DefaultIcon")?.0.set_value("", &format!("{program},{symbol}"))?;
         key.create_subkey(r"shell\open\command")?.0.set_value("", &format!("\"{program}\" \"%1\""))?;
         classes.create_subkey(end)?.0.set_value("", &id)?;
     }

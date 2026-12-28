@@ -33,7 +33,7 @@ Ein neuer Turm bringt nur Land, das niemandem gehört. Was der Turm eines andere
 Pioniere verschieben die Grenze Feld um Feld. Sie sind langsam, brauchen aber weder Bretter noch Soldaten. Sie nehmen auch Felder direkt an der Grenze eines Gegners, nur nicht nahe an dessen Türmen.
 
 # s4.build
-Von der Baustelle zum Gebäude
+So entsteht ein Gebäude
 Erst ebnen Planierer den Boden, dann bauen Bauarbeiter das Gebäude. Auf ebenem Boden gibt es kaum etwas zu graben, am Hang dauert das oft am längsten. Minen brauchen keine Planierer.
 * Bretter und Steine werden bestellt, sobald der erste Planierer da ist.
 * Bauarbeiter kommen, wenn der Boden eben ist und etwas zum Verbauen daliegt.

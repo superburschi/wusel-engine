@@ -2723,10 +2723,6 @@ impl Ui {
             self.script.news.push(News::Button(k.id));
         }
         if c == 0 {
-            if k.id == super::map_sign::SIGN {
-                self.enlarge = true;
-                return Some(UiEvent::Clicked);
-            }
             if let Some(bit) = minimap_bit(k.id) {
                 self.minimap_mask ^= bit;
                 if crate::options::on("map_marks") {

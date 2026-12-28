@@ -13,11 +13,17 @@ const LANGUAGE: u16 = 0x0409;
 /// `root`: the folder of the repository.
 #[allow(dead_code)]
 pub fn link(root: &Path) {
-    link_as(root, NAME, "wusel-engine.exe", &root.join("packaging/windows/program.manifest"));
+    link_with(root, NAME, "wusel-engine.exe", &root.join("packaging/windows/program.manifest"), &["icon.ico", "save.ico", "replay.ico", "map.ico"]);
 }
 
 /// For another program than the engine: what it is, the name of its file, what it asks of the system.
+#[allow(dead_code)]
 pub fn link_as(root: &Path, what: &str, file: &str, manifest: &Path) {
+    link_with(root, what, file, manifest, &["icon.ico"]);
+}
+
+/// `icons`: its own picture, then those of the files it opens.
+fn link_with(root: &Path, what: &str, file: &str, manifest: &Path, icons: &[&str]) {
     let files = root.join("packaging/windows");
     println!("cargo::rerun-if-changed={}", files.display());
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
@@ -27,7 +33,11 @@ pub fn link_as(root: &Path, what: &str, file: &str, manifest: &Path) {
     let mut out = Vec::new();
     // (every file begins with an empty one)
     entry(&mut out, 0, 0, 0, &[]);
-    icon(&mut out, &fs::read(files.join("icon.ico")).unwrap());
+    let (icons, mut pictures) = (icons.iter().map(|name| fs::read(files.join(name)).unwrap()).collect::<Vec<_>>(), 0);
+    let lists: Vec<Vec<u8>> = icons.iter().map(|file| icon(&mut out, &mut pictures, file)).collect();
+    for (list, number) in lists.iter().zip(1..) {
+        entry(&mut out, 14, number, LANGUAGE, list);
+    }
     entry(&mut out, 16, 1, LANGUAGE, &about(&version, what, file));
     entry(&mut out, 24, 1, LANGUAGE, &fs::read(manifest).unwrap());
     let to = Path::new(&env::var("OUT_DIR").unwrap()).join("program.res");
@@ -52,19 +62,20 @@ fn entry(out: &mut Vec<u8>, kind: u16, name: u16, language: u16, data: &[u8]) {
     fill(out);
 }
 
-/// The pictures of all sizes one by one, and a list of them, which is number 1.
-fn icon(out: &mut Vec<u8>, file: &[u8]) {
+/// The pictures of all sizes one by one, numbered on from `last`; what comes back is the list of them.
+fn icon(out: &mut Vec<u8>, last: &mut u16, file: &[u8]) -> Vec<u8> {
     let word = |at: usize| u16::from_le_bytes([file[at], file[at + 1]]);
     let long = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().unwrap()) as usize;
     let mut list = file[..6].to_vec();
     for n in 0..word(4) {
         let at = 6 + 16 * n as usize;
         let (size, from) = (long(at + 8), long(at + 12));
-        entry(out, 3, n + 1, LANGUAGE, &file[from..from + size]);
+        *last += 1;
+        entry(out, 3, *last, LANGUAGE, &file[from..from + size]);
         list.extend(&file[at..at + 12]);
-        list.extend((n + 1).to_le_bytes());
+        list.extend(last.to_le_bytes());
     }
-    entry(out, 14, 1, LANGUAGE, &list);
+    list
 }
 
 /// "Details" in the properties of the file; the name also stands in the list of running programs.

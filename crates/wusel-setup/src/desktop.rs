@@ -16,6 +16,18 @@ const ENTRY: &str = include_str!("../../../packaging/linux/io.github.wusel_engin
 /// What our files are called and how they are known; the entry says that the program opens them.
 const TYPES: &str = include_str!("../../../packaging/linux/io.github.wusel_engine.mime.xml");
 
+/// Their symbols, in the sizes that desktops ask for (`art/brand/files.py`).
+macro_rules! symbols {
+    ($($kind:literal: $($size:literal)*;)*) => {
+        [$($(($kind, $size, include_bytes!(concat!("../../../packaging/files/", $kind, "-", $size, ".png")).as_slice()),)*)*]
+    };
+}
+const SYMBOLS: [(&str, &str, &[u8]); 21] = symbols! {
+    "save": "16" "24" "32" "48" "64" "128" "256";
+    "replay": "16" "24" "32" "48" "64" "128" "256";
+    "map": "16" "24" "32" "48" "64" "128" "256";
+};
+
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
@@ -32,12 +44,12 @@ pub(crate) fn entry() -> PathBuf {
     data().join("applications").join(format!("{NAME}.desktop"))
 }
 
-pub(crate) fn icon() -> (PathBuf, &'static [u8]) {
-    (data().join("icons/hicolor/256x256/apps").join(format!("{NAME}.png")), ICON)
-}
-
-pub(crate) fn types() -> (PathBuf, &'static [u8]) {
-    (data().join("mime/packages").join(format!("{NAME}.xml")), TYPES.as_bytes())
+/// What stands beside the entry: the program's picture, the kinds of our files, and a symbol for each.
+pub(crate) fn beside() -> Vec<(PathBuf, &'static [u8])> {
+    let icons = data().join("icons/hicolor");
+    let symbol = |(kind, size, what): (&str, &str, &'static [u8])| (icons.join(format!("{size}x{size}/mimetypes/{NAME}.{kind}.png")), what);
+    let first = [(icons.join("256x256/apps").join(format!("{NAME}.png")), ICON), (data().join("mime/packages").join(format!("{NAME}.xml")), TYPES.as_bytes())];
+    first.into_iter().chain(SYMBOLS.into_iter().map(symbol)).collect()
 }
 
 /// The desktops look at lists that are made of these files, where there is somebody who makes them.
@@ -60,9 +72,8 @@ pub(crate) fn entries(of: &Installed) -> Vec<PathBuf> {
     if !of.in_menu {
         return Vec::new();
     }
-    let ((icon, picture), (types, names)) = (icon(), types());
-    let all = [(icon, picture.to_vec()), (types, names.to_vec()), (entry(), text(&of.program()).into_bytes())];
-    let made = all.into_iter().filter(|(to, what)| wusel_files::replace(to, what).inspect_err(|e| log::warn!("{}: {e}", to.display())).is_ok()).map(|e| e.0).collect();
+    let all = beside().into_iter().map(|(to, what)| (to, what.to_vec())).chain([(entry(), text(&of.program()).into_bytes())]);
+    let made = all.filter(|(to, what)| wusel_files::replace(to, what).inspect_err(|e| log::warn!("{}: {e}", to.display())).is_ok()).map(|e| e.0).collect();
     tell();
     made
 }

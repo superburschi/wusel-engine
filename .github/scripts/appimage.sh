@@ -32,6 +32,10 @@ date=$(git -C "$top" log -1 --format=%cs)
 sed "s/@VERSION@/$version/; s/@DATE@/$date/" "$top/packaging/linux/$id.appdata.xml" > "$share/metainfo/$id.appdata.xml"
 cp "$top/packaging/icon-256.png" "$share/icons/hicolor/256x256/apps/$id.png"
 cp "$top/packaging/linux/$id.mime.xml" "$share/mime/packages/$id.xml"
+for symbol in "$top"/packaging/files/*.png; do
+  name=${symbol##*/} name=${name%.png}
+  install -Dm 644 "$symbol" "$share/icons/hicolor/${name#*-}x${name#*-}/mimetypes/$id.${name%-*}.png"
+done
 python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).resize((512, 512), Image.LANCZOS).save(sys.argv[2], optimize=True)' \
   "$top/packaging/icon.png" "$share/icons/hicolor/512x512/apps/$id.png"
 # (files, no links: file managers take the picture out without the rest)

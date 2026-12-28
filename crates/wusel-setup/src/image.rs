@@ -4,7 +4,7 @@
 //! nothing is installed: only the menu learns where it is, and the desktop which picture belongs
 //! to its window. Programs that look after AppImages do the same; what they have made stays.
 
-use crate::system::{data, entry, escaped, icon, plain, tell, types, usual};
+use crate::system::{beside, data, entry, escaped, plain, tell, usual};
 use std::io::Result;
 use std::path::{Path, PathBuf};
 
@@ -44,7 +44,7 @@ fn file_of(text: &str) -> Option<PathBuf> {
 }
 
 pub fn put(image: &Path) -> Result<()> {
-    for (to, what) in [icon(), types()] {
+    for (to, what) in beside() {
         wusel_files::replace(&to, what)?;
     }
     wusel_files::replace(&entry(), text(image).as_bytes())?;
@@ -63,7 +63,7 @@ pub fn take(image: &Path) -> Result<()> {
     if known(image) != Known::Ours {
         return Ok(());
     }
-    for (file, _) in [icon(), types()] {
+    for (file, _) in beside() {
         _ = std::fs::remove_file(file);
     }
     std::fs::remove_file(entry())?;
@@ -76,7 +76,8 @@ pub fn take(image: &Path) -> Result<()> {
 pub fn refresh(image: &Path) {
     let Ok(now) = std::fs::read_to_string(entry()) else { return };
     let Some(file) = file_of(&now) else { return };
-    if (file == image || !file.exists()) && now != text(image) {
+    let other = || beside().iter().any(|(at, what)| std::fs::read(at).map_or(true, |is| is != *what));
+    if (file == image || !file.exists()) && (now != text(image) || other()) {
         log::info!("the start menu leads to {} now", image.display());
         if let Err(e) = put(image) {
             log::warn!("{}: {e}", entry().display());

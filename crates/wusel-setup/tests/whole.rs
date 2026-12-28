@@ -59,12 +59,14 @@ fn there_and_gone_again() {
     let beside = ["LICENSE", "LICENSE-fonts", "NOTICE.md", "README.txt", "installed.json", "wusel-engine"];
     assert_eq!(all(&folder), beside);
     assert!(std::os::unix::fs::PermissionsExt::mode(&program.metadata().unwrap().permissions()) & 0o100 != 0);
-    let entries = [
-        ".local/share/applications/io.github.wusel_engine.desktop",
-        ".local/share/icons/hicolor/256x256/apps/io.github.wusel_engine.png",
-        ".local/share/mime/packages/io.github.wusel_engine.xml",
-    ];
-    assert_eq!(all(&anna).iter().filter(|f| f.starts_with(".local")).collect::<Vec<_>>(), entries.iter().collect::<Vec<_>>());
+    let share = |rest: String| format!(".local/share/{rest}");
+    let symbols = ["16", "24", "32", "48", "64", "128", "256"].iter().flat_map(|n| ["save", "replay", "map"].map(|kind| format!("icons/hicolor/{n}x{n}/mimetypes/io.github.wusel_engine.{kind}.png")));
+    let others = ["applications/io.github.wusel_engine.desktop", "icons/hicolor/256x256/apps/io.github.wusel_engine.png", "mime/packages/io.github.wusel_engine.xml"];
+    let mut entries: Vec<String> = others.map(String::from).into_iter().chain(symbols).map(share).collect();
+    entries.sort();
+    let mut made: Vec<String> = all(&anna).into_iter().filter(|f| f.starts_with(".local")).collect();
+    made.sort();
+    assert_eq!(made, entries);
     let there = installed().expect("the menu knows where");
     assert_eq!((there.folder.as_path(), there.version.as_str(), there.in_menu), (folder.as_path(), "0.5.1", true));
 
@@ -181,7 +183,7 @@ fn there_and_gone_again() {
     assert_eq!(known(&image), Known::Ours);
     assert_eq!(all(&anna).iter().filter(|f| f.starts_with(".local")).collect::<Vec<_>>(), entries.iter().collect::<Vec<_>>());
     assert_eq!(installed(), None, "it is not installed");
-    let entry = || fs::read_to_string(anna.join(entries[0])).unwrap();
+    let entry = || fs::read_to_string(anna.join(&entries[0])).unwrap();
     assert!(entry().contains("\nIcon=io.github.wusel_engine\n") && entry().contains("/Wusel \\\\\"Engine\\\\\".AppImage\" %f\n"), "{}", entry());
     // a second one changes nothing as long as the first is there; one that was moved is found again
     let moved = anna.join("Wusel.AppImage");

@@ -8,7 +8,7 @@
     <comment xml:lang="pl">zapis gry Wusel Engine</comment>
     <comment xml:lang="ru">сохранённая игра Wusel Engine</comment>
     <comment xml:lang="zh_CN">Wusel Engine 存档</comment>
-    <icon name="io.github.wusel_engine"/>
+    <icon name="io.github.wusel_engine.save"/>
     <glob pattern="*.wuselsave"/>
   </mime-type>
   <mime-type type="application/x-wusel-replay">
@@ -19,7 +19,7 @@
     <comment xml:lang="pl">powtórka Wusel Engine</comment>
     <comment xml:lang="ru">запись матча Wusel Engine</comment>
     <comment xml:lang="zh_CN">Wusel Engine 录像</comment>
-    <icon name="io.github.wusel_engine"/>
+    <icon name="io.github.wusel_engine.replay"/>
     <glob pattern="*.wuselreplay"/>
   </mime-type>
   <mime-type type="application/x-wusel-map">
@@ -30,7 +30,7 @@
     <comment xml:lang="pl">mapa Wusel Engine</comment>
     <comment xml:lang="ru">карта Wusel Engine</comment>
     <comment xml:lang="zh_CN">Wusel Engine 地图</comment>
-    <icon name="io.github.wusel_engine"/>
+    <icon name="io.github.wusel_engine.map"/>
     <glob pattern="*.wuselmap"/>
   </mime-type>
 </mime-info>

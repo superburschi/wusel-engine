@@ -29,7 +29,6 @@ mod in_land;
 pub mod keys;
 mod leaves;
 pub(crate) mod lesson_window;
-mod map_sign;
 mod map_size;
 mod match_page;
 mod menu_names;
@@ -484,8 +483,6 @@ pub struct Ui {
     pub bar_tells_time: bool,
     /// So far down it reaches in the middle.
     pub bar_below: f32,
-    /// The sign at the small map was pressed.
-    pub enlarge: bool,
     /// How large it is itself (option `panel_map`).
     map_size: map_size::MapSize,
     /// What the panel asks before it pulls a building down.
@@ -627,7 +624,6 @@ impl Ui {
         };
         let (set, mut dat) = pages(folk::kin(tribe))?;
         leaves::add(&mut dat);
-        map_sign::add(&mut dat);
         hospital::add(&mut dat);
         sites::add(&mut dat);
         settings_pages::add(&mut dat);
@@ -746,7 +742,6 @@ impl Ui {
             pulse_hidden: false,
             bar_tells_time: false,
             bar_below: 0.0,
-            enlarge: false,
             map_size: Default::default(),
             work_area: None,
             units: Vec::new(),

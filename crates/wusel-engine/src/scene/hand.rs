@@ -454,13 +454,19 @@ impl Scene {
 
     /// A click with the right button: it ends placing and choosing, casts the chosen
     /// spell, sends the selected units or closes the panel of a building. On the small
-    /// map it is the same; on the interface see [`Jump`].
+    /// map it is the same, but where nobody is to go it shows that map larger (the option
+    /// `large_map`), and the next one closes it. On the interface see [`Jump`].
     pub fn right_click(&mut self, x: f32, y: f32, size: (u32, u32), held: Mods) {
         if self.show_all() {
             return;
         }
         if let Some(at) = self.ordered_at(x, y, size) {
-            self.order_at(at, held);
+            if self.order_at(at, held) {
+            } else if self.cell_on_map(x, y).is_some() && self.has_large_map() {
+                self.enlarge_map();
+            } else {
+                self.ui.close_context();
+            }
         } else if self.ui.covers(x, y) {
             match self.ui.right_click(self.session.game(), x, y, held.ctrl) {
                 Some(Jump::Window) => self.go_to_window(),
@@ -481,17 +487,21 @@ impl Scene {
 
     /// An order as the ring gives it (`held`: with the keys of the original).
     pub(super) fn order_from(&mut self, x: f32, y: f32, size: (u32, u32), held: Mods) {
-        if let Some(at) = self.ordered_at(x, y, size) {
-            self.order_at(at, held);
+        if let Some(at) = self.ordered_at(x, y, size)
+            && !self.order_at(at, held)
+        {
+            self.ui.close_context();
         }
     }
 
-    fn order_at(&mut self, at: Pos, held: Mods) {
-        if self.ui.casting() && !held.alt {
+    /// False: nothing was chosen, and nobody goes there.
+    fn order_at(&mut self, at: Pos, held: Mods) -> bool {
+        let casting = self.ui.casting();
+        if casting && !held.alt {
             self.cast(at);
-        } else if (self.ui.casting() || !self.leave_modes()) && !self.order_units(at, held) {
-            self.ui.close_context();
+            return true;
         }
+        (!casting && self.leave_modes()) || self.order_units(at, held)
     }
 
     /// The nearest of the selected priests casts the chosen spell, the shamans theirs.
