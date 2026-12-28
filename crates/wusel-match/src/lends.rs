@@ -8,6 +8,7 @@
 use crate::copies::at;
 use crate::files::{entry, folder, folders};
 use crate::GameId;
+use crate::tongues::{self, films_in_german};
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -107,8 +108,8 @@ fn films_first(game: GameId, mut all: Vec<PathBuf>, number: u32) -> Vec<PathBuf>
 fn speaks(game: GameId, copy: &Path, number: u32) -> bool {
     let has = |name: &str| at(copy, name).is_some();
     let (german, english, french) = match game {
-        GameId::S4 => (has("Video") && has("VideoEN"), "VideoEN", "VideoFR"),
-        GameId::S3 => (has("S3/ADD/001/01_00_00.DAT") && has("S3/ADD/001/EN"), "S3/ADD/001/EN", "S3/ADD/001/FR"),
+        GameId::S4 => (films_in_german(game, copy), "VideoEN", "VideoFR"),
+        GameId::S3 => (films_in_german(game, copy), "S3/ADD/001/EN", "S3/ADD/001/FR"),
         GameId::S2 => (has("VIDEO/INTRO_GE.avi"), "VIDEO/INTRO_EN.avi", "VIDEO/INTRO_FR.avi"),
         GameId::S1 | GameId::Wl => return false,
     };
@@ -122,8 +123,8 @@ fn speaks(game: GameId, copy: &Path, number: u32) -> bool {
 /// Where a game keeps its films.
 const fn film_folders(game: GameId) -> &'static [&'static str] {
     match game {
-        GameId::S4 => &["Video", "VideoEN", "VideoFR"],
-        GameId::S3 => &["S3/ADD/001", "S3/ADD/001/EN", "S3/ADD/001/FR", "S3QOTA/ADD/1", "S3QOTA/ADD/1/EN", "S3QOTA/ADD/1/FR"],
+        GameId::S4 => &["Video", "VideoEN", "VideoDE", "VideoFR"],
+        GameId::S3 => &["S3/ADD/001", "S3/ADD/001/EN", "S3/ADD/001/DE", "S3/ADD/001/FR", "S3QOTA/ADD/1", "S3QOTA/ADD/1/EN", "S3QOTA/ADD/1/DE", "S3QOTA/ADD/1/FR"],
         GameId::S2 => &["VIDEO"],
         GameId::S1 | GameId::Wl => &[],
     }
@@ -160,8 +161,24 @@ fn text_file(copy: &Path, number: u32) -> Option<PathBuf> {
     at(copy, &format!("Txt/{name}")).or_else(|| Some(install::resolve(&copy.join("Txt").join(name))).filter(|p| p.is_file()))
 }
 
-/// The copy that has Settlers IV's texts in a language the one in use lacks.
+/// The names of the texts that a copy has in this language.
+fn texts_in(copy: &Path, number: u32) -> HashSet<String> {
+    let read = || wusel_formats::text::parse(&std::fs::read(text_file(copy, number)?).ok()?).ok();
+    read().unwrap_or_default().iter().zip(text_names(copy)).filter(|(raw, name)| !raw.is_empty() && !name.is_empty()).map(|(_, name)| name).collect()
+}
+
+/// Everything and more: whoever takes the other one loses nothing.
+fn is_fuller(other: &HashSet<String>, own: &HashSet<String>) -> bool {
+    other.len() > own.len() && own.is_subset(other)
+}
+
+/// The copy that has Settlers IV's texts in a language the one in use lacks. (Or has fewer in: the
+/// fuller ones lie beside them then, in [`MORE`].)
 fn texts_from(used: &Path, others: &[PathBuf], number: u32) -> Option<PathBuf> {
+    let more = used.join(MORE);
+    if text_file(&more, number).is_some() && others.contains(&more) {
+        return Some(more);
+    }
     if text_file(used, number).is_some() {
         return None;
     }
@@ -254,7 +271,7 @@ fn map_files(game: GameId, folder: &Path) -> Vec<(PathBuf, u64)> {
 
 /// Two maps of one size are the same if they agree in a piece in the middle: at the beginning is
 /// their title, in the language of the edition.
-fn same(a: &Path, b: &Path, size: u64) -> bool {
+pub(crate) fn same(a: &Path, b: &Path, size: u64) -> bool {
     const PIECE: u64 = 8192;
     let middle = |p: &Path| -> std::io::Result<Vec<u8>> {
         let (mut f, mut piece) = (std::fs::File::open(p)?, Vec::new());
@@ -353,7 +370,7 @@ impl Files {
         match first.as_str() {
             "" | "snd" | "theme" => Kind::Sounds,
             "gfx" => Kind::Pictures,
-            "video" | "videoen" | "videofr" => Kind::Films,
+            "video" | "videoen" | "videode" | "videofr" => Kind::Films,
             "s3" | "s3qota" if self.to.iter().nth(1).is_some_and(|n| n.eq_ignore_ascii_case("ADD")) => Kind::Films,
             _ if self.to.starts_with(MORE) => Kind::Texts,
             _ => Kind::Maps,
@@ -361,7 +378,7 @@ impl Files {
     }
 }
 
-fn files_of(game: GameId, used: &Path, others: &[PathBuf]) -> Vec<Files> {
+pub(crate) fn files_of(game: GameId, used: &Path, others: &[PathBuf]) -> Vec<Files> {
     let mut out = Vec::new();
     if let Some(copy) = best_music(game, used, others) {
         out.push(Files { names: music_files(game, &copy), from: copy, to: PathBuf::new() });
@@ -370,6 +387,7 @@ fn files_of(game: GameId, used: &Path, others: &[PathBuf]) -> Vec<Files> {
     if game == GameId::S4 {
         others.iter().for_each(|o| parts_of_4(used, o, &mut out));
     }
+    tongues::complete(game, used, others, &mut out);
     for m in maps_of(game, used, others) {
         let Some((from, name)) = m.path.parent().zip(m.path.file_name()) else { continue };
         // (written as it is there: `WORLDS` and `Worlds` would be two folders)
@@ -386,7 +404,7 @@ fn files_of(game: GameId, used: &Path, others: &[PathBuf]) -> Vec<Files> {
 /// Missions, music, voices and pictures of Settlers IV that only another edition has: whole files
 /// with a name that this one does not know. Never what the rules go by (`GameData`, `Config`).
 fn parts_of_4(used: &Path, other: &Path, out: &mut Vec<Files>) {
-    const PLACES: [&str; 5] = ["Map/Campaign", "Snd", "Snd/Campaign", "Snd/CampaignEN", "Gfx"];
+    const PLACES: [&str; 6] = ["Map/Campaign", "Snd", "Snd/Campaign", "Snd/CampaignEN", "Snd/CampaignDE", "Gfx"];
     let mut add = |from: PathBuf, to: PathBuf, mut names: Vec<PathBuf>| {
         names.retain(|n| from.join(n).is_file() && !out.iter().any(|f| f.to == to && f.names.contains(n)));
         if !names.is_empty() {
@@ -401,7 +419,9 @@ fn parts_of_4(used: &Path, other: &Path, out: &mut Vec<Files>) {
         add(from, own.strip_prefix(used).unwrap_or(Path::new(place)).to_path_buf(), names);
     }
     // (texts are numbered as in the program of their own edition, so that comes along)
-    let known = |n: &Path| n.to_str().and_then(|n| n.to_lowercase().strip_prefix("s4_texts.dat")?.parse().ok()).is_some_and(|number| text_file(used, number).is_none() && text_file(&used.join(MORE), number).is_none());
+    let known = |n: &Path| n.to_str().and_then(|n| n.to_lowercase().strip_prefix("s4_texts.dat")?.parse().ok()).is_some_and(|number| {
+        text_file(&used.join(MORE), number).is_none() && (text_file(used, number).is_none() || is_fuller(&texts_in(other, number), &texts_in(used, number)))
+    });
     let texts: Vec<PathBuf> = at(other, "Txt").map(|f| names_in(&f)).unwrap_or_default().into_iter().filter(|n| known(n)).collect();
     let program = install::exe_path(other).and_then(|p| Some((p.parent()?.to_path_buf(), PathBuf::from(p.file_name()?))));
     if let (false, Some(from), Some((home, program))) = (texts.is_empty(), at(other, "Txt"), program) {
@@ -412,7 +432,7 @@ fn parts_of_4(used: &Path, other: &Path, out: &mut Vec<Files>) {
     }
 }
 
-fn names_in(folder: &Path) -> Vec<PathBuf> {
+pub(crate) fn names_in(folder: &Path) -> Vec<PathBuf> {
     let mut names: Vec<PathBuf> = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.file_name().into()).collect();
     names.sort();
     names
@@ -465,12 +485,20 @@ mod tests {
     }
 
     #[test]
+    fn fuller_texts() {
+        let of = |all: &[&str]| all.iter().map(|n| n.to_string()).collect::<HashSet<_>>();
+        assert!(is_fuller(&of(&["a", "b"]), &of(&["a"])));
+        // (as many, or one that would be lost)
+        assert!(!is_fuller(&of(&["a"]), &of(&["a"])) && !is_fuller(&of(&["b", "c", "d"]), &of(&["a", "b"])));
+    }
+
+    #[test]
     fn films_of_the_others() {
         let dir = made("films", &[
             ("cd/S3/ADD/001/01_00_00.dat", b"x"),
             ("he3/S3/ADD/001/01_00_00.DAT", b"x"),
-            ("he3/S3/ADD/001/EN/01_00_00.DAT", b"x"),
-            ("he3/S3/ADD/001/FR/01_00_00.DAT", b"x"),
+            ("he3/S3/ADD/001/EN/01_00_00.DAT", b"y"),
+            ("he3/S3/ADD/001/FR/01_00_00.DAT", b"z"),
             ("he3/S3QOTA/ADD/1/DATAP0_0.DAT", b"x"),
             ("gog/video/INTRO.SMK", b"x"),
             ("he2/VIDEO/INTRO_GE.avi", b"x"),
@@ -501,9 +529,9 @@ mod tests {
         let dir = made("4", &[
             ("gold/Video/S4.bik", b"x"),
             ("gold/Map/User/a.map", b"a"),
-            ("he/Video/S4.bik", b"x"),
+            ("he/Video/S4.bik", b"d"),
             ("he/VideoEN/Vorintro_US.bik", b"x"),
-            ("he/VideoFR/S4.bik", b"x"),
+            ("he/VideoFR/S4.bik", b"f"),
             ("he/Map/User/b.map", b"b of the other one"),
             ("he/Txt/s4_texts.dat1", b"x"),
             ("he/Txt/s4_texts.dat2", b"x"),
@@ -538,7 +566,7 @@ mod tests {
             "Snd/CampaignEN/dark01.mp3 > Snd/CampaignEN/dark01.mp3",
             "Snd/Trojans_settle_03.mp3 > Snd/Trojans_settle_03.mp3",
             "Txt/s4_texts.dat2 > From another edition/Txt/s4_texts.dat2",
-            "VideoEN/Vorintro_US.bik > VideoEN/Vorintro_US.bik",
+            "Video/S4.bik > VideoDE/S4.bik",
             "VideoFR/S4.bik > VideoFR/S4.bik",
         ]);
         let mut kinds: Vec<Kind> = lacks.iter().map(Files::kind).collect();

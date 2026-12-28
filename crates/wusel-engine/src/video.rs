@@ -60,10 +60,10 @@ pub fn intro(game: GameId) -> Option<Vec<PathBuf>> {
 }
 
 /// Settlers III has its films in German, those in other languages in folders beside them. (An edition
-/// with only one language has that there.)
+/// with only one language has that there; then a copy of ours has German in a folder, too.)
 fn names_of_3(folder: &str, name: &str) -> Vec<String> {
     let folders: &[&str] = match crate::settings::language().0 {
-        1 => &["", "EN/"],
+        1 => &["DE/", "", "EN/"],
         2 => &["FR/", "EN/", ""],
         _ => &["EN/", ""],
     };
@@ -82,14 +82,16 @@ fn find(game: GameId, names: &[String]) -> Option<PathBuf> {
 /// copy of the game that has it in this language goes first.
 pub fn path(game_dir: &Path, i: usize) -> Option<PathBuf> {
     let (de, en, fr) = *NAMES.get(i)?;
+    // (only in a copy of ours whose `Video` speaks another language)
+    let beside = de.replace("Video/", "VideoDE/");
     let first = match crate::settings::language().0 {
-        1 => de,
-        2 => fr,
-        _ => en,
+        1 => [&beside, de],
+        2 => [fr, fr],
+        _ => [en, en],
     };
     let en_in_video = en.replace("VideoEN/", "Video/");
     let copies = wusel_match::lends::films(GameId::S4, game_dir, crate::settings::language().0);
-    copies.iter().find_map(|copy| [first, en, &en_in_video, de].into_iter().find_map(|rel| crate::audio::music::find_ci(copy, rel)))
+    copies.iter().find_map(|copy| first.into_iter().chain([en, &en_in_video, de]).find_map(|rel| crate::audio::music::find_ci(copy, rel)))
 }
 
 /// The same video in HD, if the player has it and wants HD graphics.

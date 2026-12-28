@@ -419,6 +419,7 @@ page-original-more-help = Alles Weitere.
 
 page-campaign-no-game = Dafür werden die Dateien von { $game } gebraucht.
 page-campaign-no-files = Diese Dateien fehlen: { $files }
+page-campaign-edition = Diese Kampagne gehört zur { $edition }.
 page-files-missing = Dateien fehlen
 page-files-how = Wenn du das Spiel hast, wähle seinen Ordner unter „Spiele und Zusätze“. Dort steht auch, wo es das Spiel gibt.
 page-missions-done = { $done } von { $n } Missionen
@@ -1924,6 +1925,9 @@ page-copies-text = Dieses Spiel ist mehrmals hier. Darunter kannst du wählen, w
 page-copy-used-text = Bilder, Töne, Texte und Karten kommen aus dieser Kopie.
 page-copy-other-text = Diese Kopie wird gerade nicht benutzt.
 page-copy-lends = Was der benutzten Kopie fehlt, kommt aus dieser: { $what }.
+page-copy-s4-enough = Diese Ausgabe reicht: Sie hat alle Kampagnen und Karten. Nur die englischen Stimmen des Add-ons gibt es allein in der englischen Gold Edition.
+page-copy-s4-more = Mit dieser Ausgabe kannst du spielen. Die History Edition hat mehr: „Die Neue Welt“ und andere Kampagnen, über 100 weitere Karten sowie Filme und Stimmen in mehr Sprachen.
+page-copy-s4-all = Du hast beide, die History Edition und die Gold Edition: Das ist alles, was es gibt.
 page-lends-music = Musik
 page-lends-films = Filme
 page-lends-texts = Texte

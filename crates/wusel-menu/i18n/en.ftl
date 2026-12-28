@@ -420,6 +420,7 @@ page-original-more-help = Everything else.
 
 page-campaign-no-game = This needs the files of { $game }.
 page-campaign-no-files = These files are missing: { $files }
+page-campaign-edition = This campaign is part of the { $edition }.
 page-files-missing = files missing
 page-files-how = If you own the game, choose its folder under “Games and add-ons”. There you also find where to get it.
 page-missions-done = { $done } of { $n } missions
@@ -1925,6 +1926,9 @@ page-copies-text = This game is here more than once. Below you can choose which 
 page-copy-used-text = Pictures, sounds, texts and maps come from this copy.
 page-copy-other-text = This copy is not used now.
 page-copy-lends = What the copy in use lacks is read from this one: { $what }.
+page-copy-s4-enough = This edition is enough: it has all campaigns and maps. Only the English voices of the add-on are in the English Gold Edition alone.
+page-copy-s4-more = You can play with this edition. The History Edition has more: The New World and other campaigns, over 100 more maps, and films and voices in more languages.
+page-copy-s4-all = You have both, the History Edition and the Gold Edition: that is everything there is.
 page-lends-music = music
 page-lends-films = films
 page-lends-texts = texts

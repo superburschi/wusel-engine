@@ -184,6 +184,20 @@ impl Menu {
         lines
     }
 
+    /// Whether this edition of Settlers IV is enough, and what another one would add.
+    fn enough(&self, c: &GameCopy) -> Option<String> {
+        let has = |edition: &str| self.copies_of("s4").any(|(_, o)| o.lacks.is_none() && o.edition == edition);
+        let key = match &*c.edition {
+            _ if c.tag != "s4" || c.lacks.is_some() => return None,
+            // (GOG sells the English one, which has the only voices that the other lacks)
+            "History Edition" | "GOG" if has("History Edition") && has("GOG") => "copy-s4-all",
+            "History Edition" => "copy-s4-enough",
+            "GOG" | "Gold Edition" if !has("History Edition") => "copy-s4-more",
+            _ => return None,
+        };
+        Some(self.t(key))
+    }
+
     /// "music, 2 maps"
     fn lent_by(&self, c: &GameCopy) -> String {
         let l = c.lends;
@@ -212,9 +226,11 @@ impl Menu {
                 if let [(_, only)] = &self.copies_of(&g.tag).collect::<Vec<_>>()[..] {
                     let lacks = only.lacks.iter().map(|l| self.tw("copy-lacks", &[("files", l)]));
                     let langs = Some(only.languages.clone()).filter(|l| !l.is_empty()).map(|l| self.tw("copy-languages", &[("names", &l)]));
-                    langs.into_iter().chain(lacks).for_each(|l| text = format!("{text}\n{}", plain(&l)));
+                    langs.into_iter().chain(lacks).chain(self.enough(only)).for_each(|l| text = format!("{text}\n{}", plain(&l)));
                 } else if self.copies_of(&g.tag).count() > 1 {
                     text = format!("{text}\n\n{}", plain(&self.t("copies-text")));
+                    let enough = self.copies_of(&g.tag).filter(|(_, c)| c.used).find_map(|(_, c)| self.enough(c));
+                    enough.into_iter().for_each(|l| text = format!("{text}\n\n{}", plain(&l)));
                 }
                 (title, text)
             }
@@ -224,7 +240,8 @@ impl Menu {
                     what if what.is_empty() => self.t("copy-other-text"),
                     what => self.tw("copy-lends", &[("what", &what)]),
                 };
-                (self.t(&format!("game-{}", c.tag)), plain(&format!("{}\n\n{more}", self.copy_lines(c).join("\n"))))
+                let enough = self.enough(c).map(|t| format!("\n\n{t}")).unwrap_or_default();
+                (self.t(&format!("game-{}", c.tag)), plain(&format!("{}\n\n{more}{enough}", self.copy_lines(c).join("\n"))))
             }
             Row::Part(s, h) => (h.title.clone(), plain(&format!("{}\n\n{}", self.here_lines(h, false).join("\n"), self.tw("part-of", &[("name", &s.name)])))),
             Row::Found(_, f) => {
