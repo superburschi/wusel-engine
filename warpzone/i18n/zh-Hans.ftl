@@ -18,6 +18,7 @@ friends-accepted = 已接受请求
 friends-declined = 已拒绝请求
 friends-removed = { $name } 不再是你的好友
 friends-hidden = 好友现在看到你处于离线状态
+friends-away = 好友现在看到你处于离开状态
 friends-seen = 好友又能看到你了
 friends-error = Warpzone 提示：{ $error }
 warp-seat-player = 玩家 { $player }

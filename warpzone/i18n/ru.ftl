@@ -18,6 +18,7 @@ friends-accepted = Запрос принят
 friends-declined = Запрос отклонён
 friends-removed = { $name } больше не твой друг
 friends-hidden = Друзья теперь видят, что тебя нет в сети
+friends-away = Друзья теперь видят, что тебя нет на месте
 friends-seen = Друзья снова тебя видят
 friends-error = Ответ Warpzone: { $error }
 warp-seat-player = Игрок { $player }

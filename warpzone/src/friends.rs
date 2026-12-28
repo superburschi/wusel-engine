@@ -4,9 +4,9 @@
 //! browser's Warpzone session (net.rs `Browser`), which also sets our
 //! presence ("playing Wusel Engine") while the screens are open.
 
-use warpzone_protocol::api::{FriendList, RoomInfo, Visibility};
+use warpzone_protocol::api::{FriendList, PresenceUpdate, RoomInfo, Visibility};
 
-pub use wusel_engine::online::friends::{Friend, FriendRoom, Op, View};
+pub use wusel_engine::online::friends::{Friend, FriendRoom, Op, Seen, View};
 
 /// A friend's name as the server lists it (with the server for one on
 /// another Warpzone server).
@@ -41,6 +41,7 @@ pub fn view(list: &FriendList, rooms: &[RoomInfo], code: Option<String>, game: &
             Friend {
                 name: full(&f.username, &f.server),
                 online: f.online,
+                away: f.online && f.away,
                 in_this_game,
                 other_game: f.game.clone().filter(|g| f.online && g != game),
                 room,
@@ -57,18 +58,30 @@ pub fn view(list: &FriendList, rooms: &[RoomInfo], code: Option<String>, game: &
         outgoing: list.outgoing.iter().map(|r| (r.id, full(&r.username, &r.server))).collect(),
         code,
         since: list.incoming.iter().map(|r| (full(&r.username, &r.server), r.account_created)).collect(),
-        hidden: Some(list.appear_offline),
+        seen: Some(match (list.appear_offline, list.away) {
+            (true, _) => Seen::Invisible,
+            (_, true) => Seen::Away,
+            _ => Seen::Online,
+        }),
     }
 }
 
+/// The whole of it goes out each time, and that we still play `game`.
+fn presence(seen: Seen, game: &str) -> PresenceUpdate {
+    PresenceUpdate { appear_offline: Some(seen == Seen::Invisible), away: Some(seen == Seen::Away), game: Some(game.into()) }
+}
+
 /// Carry out `op`; the line to show.
-pub fn run(client: &warpzone_core::client::Client, op: &Op) -> String {
-    let api = client.api();
+pub fn run(api: &warpzone_core::api::Api, op: &Op) -> String {
     match op {
-        Op::Hide(on) => {
-            client.set_appear_offline(*on);
-            if *on { tr!("friends-hidden") } else { tr!("friends-seen") }
-        }
+        Op::Seen(seen) => match api.set_presence(&presence(*seen, crate::wz::GAME_ID)) {
+            Ok(_) => match seen {
+                Seen::Online => tr!("friends-seen"),
+                Seen::Away => tr!("friends-away"),
+                Seen::Invisible => tr!("friends-hidden"),
+            },
+            Err(e) => tr!("friends-error", error = e.to_string().as_str()),
+        },
         Op::Add(who) => {
             let who = who.trim();
             // a friend code is letters and digits only; a name may be one too:
@@ -124,6 +137,7 @@ mod tests {
             since: 0,
             account_created,
             online,
+            away: n == "bob" || n == "zoe",
             game: game.map(String::from),
         };
         let list = FriendList {
@@ -132,6 +146,7 @@ mod tests {
             outgoing: vec![],
             blocks: vec![],
             appear_offline: false,
+            away: true,
         };
         let rooms = vec![
             room("r1", "cid", &["cid", "eve"], Visibility::Friends),
@@ -147,7 +162,16 @@ mod tests {
         // a code room is not joinable from the list
         assert!(v.friends[1].room.is_none() && v.friends[1].in_this_game);
         assert_eq!(v.friends[2].other_game.as_deref(), Some("tetrinet"));
+        // (nobody is away who is not there)
         assert!(!v.friends[3].online);
+        assert_eq!(v.friends.iter().map(|f| f.away).collect::<Vec<_>>(), [false, false, true, false]);
+        assert_eq!(v.seen, Some(Seen::Away));
+        let hidden = FriendList { appear_offline: true, ..list };
+        assert_eq!(view(&hidden, &rooms, None, "wusel-engine").seen, Some(Seen::Invisible));
+        for (seen, wanted) in [(Seen::Online, (false, false)), (Seen::Away, (false, true)), (Seen::Invisible, (true, false))] {
+            let p = presence(seen, "wusel-engine");
+            assert_eq!((p.appear_offline, p.away, p.game.as_deref()), (Some(wanted.0), Some(wanted.1), Some("wusel-engine")));
+        }
         assert_eq!(v.incoming, vec![(7, "dan".to_string())]);
     }
 }

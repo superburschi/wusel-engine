@@ -702,6 +702,7 @@ pub fn rooms(b: &Browser, to: &mut Online) {
         id: f.name.clone(),
         name: f.name.clone(),
         since: dates::month(f.since),
+        away: f.away,
         state: match (&f.room, &f.other_game) {
             (Some(r), _) => Presence::In(Room {
                 id: r.id.clone(),
@@ -727,7 +728,7 @@ pub fn rooms(b: &Browser, to: &mut Online) {
     to.incoming = f.incoming.iter().map(request).collect();
     to.outgoing = f.outgoing.iter().map(request).collect();
     to.friend_code = f.code.clone();
-    to.hidden = f.hidden;
+    to.seen = f.seen;
 }
 
 pub fn update() -> Update {

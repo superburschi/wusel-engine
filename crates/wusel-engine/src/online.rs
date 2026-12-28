@@ -427,6 +427,8 @@ impl Drop for Browser {
 /// Friends on a service that has them (`Caps::friends`): what the friends
 /// screen shows and what the player can ask for there.
 pub mod friends {
+    pub use wusel_menu::world::Seen;
+
     /// What the player asks for on the friends screen.
     #[derive(Clone, Debug, PartialEq)]
     pub enum Op {
@@ -434,8 +436,8 @@ pub mod friends {
         Add(String),
         Answer(i64, bool),
         Remove(String),
-        /// Friends see us as offline from now on, or as we are ([`View::hidden`]).
-        Hide(bool),
+        /// What friends see of us from now on ([`View::seen`]).
+        Seen(Seen),
     }
 
     /// A friend as the screen shows them.
@@ -443,6 +445,8 @@ pub mod friends {
     pub struct Friend {
         pub name: String,
         pub online: bool,
+        /// Online, but not to expect a quick answer from.
+        pub away: bool,
         /// Plays this game right now.
         pub in_this_game: bool,
         /// Plays something else (its name).
@@ -488,8 +492,8 @@ pub mod friends {
         pub code: Option<String>,
         /// When the accounts of those who ask us were made, by name (Unix time).
         pub since: std::collections::BTreeMap<String, i64>,
-        /// Friends see us as offline although we are not. `None`: the service has no such thing.
-        pub hidden: Option<bool>,
+        /// What friends see of us. `None`: the service has no such thing.
+        pub seen: Option<Seen>,
     }
 }
 

@@ -821,7 +821,7 @@ pub fn full() -> World {
             others: (n == 5).then(|| "IV".into()),
         }
     };
-    let friend = |n: usize, name: &str, state| Friend { id: format!("friend-{n}"), name: name.into(), since: if n == 4 { String::new() } else { "November 2025".into() }, state };
+    let friend = |n: usize, name: &str, state| Friend { id: format!("friend-{n}"), name: name.into(), since: if n == 4 { String::new() } else { "November 2025".into() }, state, away: n == 2 || n == 5 };
     let rung = |n: i32| Rung { name: format!("Player {}", n + 1), rating: 1900 - 13 * n, won: (90 - n) as u32, played: 120 };
     let files = |t: &str, edition: &str, folder: &str| GameFiles { tag: t.into(), edition: edition.into(), folder: Some(folder.into()), ..GameFiles::default() };
     let honour = |n: usize| Honour {
@@ -915,7 +915,7 @@ pub fn full() -> World {
             outgoing: vec![("req-2".into(), "Hanna".into())],
             since: [("Gustav".into(), "December 2026".into())].into(),
             friend_code: Some("WOLF-7731".into()),
-            hidden: Some(false),
+            seen: Some(Seen::Online),
             account: Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: false }), nameless: None }),
             ladders: vec![
                 Ladder { game: GameId::S4, own: Some((12, 1744)), rows: (0..100).map(rung).collect() },

@@ -106,6 +106,13 @@ impl Menu {
                     Presence::Here => (self.t("friend-here"), Some(Sign::Person)),
                     Presence::In(r) => (self.tw("friend-in", &[("map", &r.map)]), Some(Sign::Flag)),
                 };
+                let (note, sign) = match (f.away, &f.state) {
+                    (false, _) | (_, Presence::Offline) => (note, sign),
+                    (true, Presence::Online) => (self.t("friend-away"), Some(Sign::Moon)),
+                    // (one can still join them)
+                    (true, Presence::In(_)) => (self.tw("friend-also-away", &[("what", &note)]), sign),
+                    (true, _) => (self.tw("friend-also-away", &[("what", &note)]), Some(Sign::Moon)),
+                };
                 all.push(Item { sign, note: note.into(), help: self.account_since(&f.since).into(), ..Item::new(self.id(&format!("friend:{}", f.id)), &f.name) });
             }
             for (id, name) in &o.outgoing {
@@ -240,8 +247,8 @@ impl Menu {
         if let (Some(c), true) = (&net.friend_code, friends) {
             more.push(named(self.small("copy-friend", "copy-friend", None), &self.tw("friend-code", &[("code", c)])));
         }
-        if let (Some(hidden), true) = (net.hidden, friends) {
-            more.push(self.small("hide", if hidden { "show-me" } else { "hide-me" }, Some(Sign::Eye)));
+        if let (Some(seen), true) = (net.seen, friends) {
+            more.push(self.seen_item("seen-as", seen));
         }
         // (while nobody has a match open there is somebody to ask, and room to say so)
         if !friends && net.rooms.is_empty() {
@@ -315,11 +322,7 @@ impl Menu {
                 let game = self.ladders().get(self.ladder_at()).map(|l| l.game);
                 self.out(Out::Seek(game.filter(|_| !seeking)));
             }
-            (What::Press, "hide") => {
-                let hidden = self.world.online.hidden == Some(true);
-                self.world.online.hidden = Some(!hidden);
-                self.out(Out::Hide(!hidden));
-            }
+            (What::Press, "seen-as") => self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.into(), e.seat)),
             (What::Press, "add-friend") => {
                 let who = std::mem::take(&mut self.at.online.friend);
                 self.out(Out::AddFriend(who.trim().into()));
@@ -354,6 +357,31 @@ impl Menu {
                 }
             }
             _ => _ = self.follow(ui, e, name),
+        }
+    }
+
+    /// One of the things friends can see of whoever plays here.
+    fn seen_item(&self, name: &str, seen: Seen) -> Item {
+        let sign = match seen {
+            Seen::Online => Sign::Person,
+            Seen::Away => Sign::Moon,
+            Seen::Invisible => Sign::Eye,
+        };
+        self.small(name, &format!("seen-{}", seen.word()), Some(sign))
+    }
+
+    /// All of them, to choose from.
+    pub(crate) fn seen_items(&self) -> Option<Items> {
+        let now = self.world.online.seen?;
+        let items = Seen::ALL.iter().enumerate().map(|(n, s)| self.seen_item(&format!("choice:{n}"), *s)).collect();
+        Some(Items { chosen: Seen::ALL.iter().position(|s| *s == now), ..Items::new("choice", items) })
+    }
+
+    pub(crate) fn seen_chosen(&mut self, choice: usize) {
+        let Some(&seen) = Seen::ALL.get(choice) else { return };
+        if self.world.online.seen.is_some_and(|now| now != seen) {
+            self.world.online.seen = Some(seen);
+            self.out(Out::Seen(seen));
         }
     }
 

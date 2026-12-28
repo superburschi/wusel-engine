@@ -551,7 +551,7 @@ pub fn browser() -> Browser {
                         t.client.request_friends();
                     }
                     while let Ok(op) = ops_rx.try_recv() {
-                        let note = crate::friends::run(&t.client, &op);
+                        let note = crate::friends::run(&api, &op);
                         if tx.send(BrowserMsg::Note(note)).is_err() {
                             return;
                         }

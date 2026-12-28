@@ -340,6 +340,9 @@ impl Menu {
         if cell == "show-door" {
             return Some((self.t("watch-together"), self.show_doors()));
         }
+        if cell == "seen-as" {
+            return Some((self.t("seen-as"), self.seen_items()?));
+        }
         let own = cell.starts_with("balance:") || ["filter:group", "filter:show", "category", "group", "tribe", "compare:peoples"].contains(&cell);
         let page = match self.list_on(cell) {
             Some(p) => p,
@@ -378,6 +381,7 @@ impl Menu {
             "preset-other" => return self.other_chosen(ui, seat, choice),
             "numbers-other" => return self.number_act_chosen(ui, seat, choice),
             "show-door" => return self.show_door_chosen(ui, choice),
+            "seen-as" => return self.seen_chosen(choice),
             // as if somebody had gone there with the arrows (on the page itself it need not stand)
             "filter:group" | "filter:balance" | "filter:show" | "category" | "group" | "tribe" | "compare:peoples" | "opt:goal" | "wl-goal" => {
                 let e = Event { seat, page: id(self.page()), id: self.id(cell), index: 0, what: What::Choose(choice) };

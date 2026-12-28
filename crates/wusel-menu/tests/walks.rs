@@ -5808,10 +5808,18 @@ fn invisible_to_friends() {
     let mut d = desk(sample::full());
     d.menu.open(&mut d.ui, "online");
     d.say_on("online", "tab", What::Choose(1));
-    d.say_on("online", "hide", What::Press);
-    assert!(d.asked(|o| matches!(o, Out::Hide(true))) == 1 && d.menu.world.online.hidden == Some(true));
-    d.say_on("online", "hide", What::Press);
-    assert_eq!(d.asked(|o| matches!(o, Out::Hide(false))), 1);
+    for (n, seen) in [(2, Seen::Invisible), (1, Seen::Away), (0, Seen::Online)] {
+        d.say_on("online", "seen-as", What::Press);
+        d.wait(0.3);
+        assert!(matches!(d.menu.on_top().as_ref().and_then(|p| p.part("main")), Some(Body::Items(l)) if l.items.len() == 3));
+        d.say_on(id("choose").at(0), &format!("choice:{n}"), What::Press);
+        d.wait(0.3);
+        assert!(d.asked(|o| *o == Out::Seen(seen)) == 1 && d.menu.world.online.seen == Some(seen));
+    }
+    // the same once more changes nothing
+    d.say_on("online", "seen-as", What::Press);
+    d.say_on(id("choose").at(0), "choice:0", What::Press);
+    assert_eq!(d.asked(|o| matches!(o, Out::Seen(_))), 3);
 }
 
 /// Missions with places on a land: a press on what belongs to one is a press on its name.

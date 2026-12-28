@@ -1338,8 +1338,8 @@ pub struct Online {
     /// The month in which the account of somebody who asks was made ([`Friend::since`]), by name.
     pub since: std::collections::BTreeMap<String, String>,
     pub friend_code: Option<String>,
-    /// Friends see whoever plays here as offline; `None`: the service has no such thing.
-    pub hidden: Option<bool>,
+    /// What friends see of whoever plays here; `None`: the service has no such thing.
+    pub seen: Option<Seen>,
     pub account: Option<Account>,
     pub ladders: Vec<Ladder>,
     /// Looking for somebody to play a rated match: how many do.
@@ -1378,6 +1378,31 @@ pub struct Friend {
     /// The month in which the account was made, as it stands after "since"; empty: not known.
     pub since: String,
     pub state: Presence,
+    /// There, but nobody should expect a quick answer.
+    pub away: bool,
+}
+
+/// What somebody lets their friends see of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Seen {
+    #[default]
+    Online,
+    /// Friends need not expect a quick answer.
+    Away,
+    /// Friends see them as offline.
+    Invisible,
+}
+
+impl Seen {
+    pub const ALL: [Self; 3] = [Self::Online, Self::Away, Self::Invisible];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Online => "online",
+            Self::Away => "away",
+            Self::Invisible => "invisible",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
