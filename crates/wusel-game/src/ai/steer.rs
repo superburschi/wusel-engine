@@ -464,7 +464,9 @@ impl EcoAi {
             return;
         }
         let tribe = g.tribe_of(player);
-        let lacks = |t: u16, n: u16| self.count_all(pa, t) < usize::from(n) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some();
+        let spent = self.spent(g, player, pa);
+        let there = |t: u16| self.count_all(pa, t).saturating_sub(if t == b::STONECUTTER { spent } else { 0 });
+        let lacks = |t: u16, n: u16| there(t) < usize::from(n) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some();
         let lacking: Vec<u16> = pa.steer.iter().flat_map(|s| &s.wants).filter(|w| lacks(w.0, w.1)).map(|w| w.0).collect();
         // (what is short in a town with a plan comes first, and what lies about in heaps can wait)
         let need = self.next_ornament(g, player, pa).or_else(|| self.next_by_need(g, player, pa));

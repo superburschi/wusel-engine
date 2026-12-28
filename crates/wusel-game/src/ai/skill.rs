@@ -78,6 +78,8 @@ skill! {
     rocks: i32 = 100,
     /// With a plan: stones in the rocks on its own land for each stonecutter. With fewer it looks for new land first.
     each: u32 = 20,
+    /// With a plan: a stonecutter with fewer stones than this within reach has its successor begun at other rocks.
+    spent: u32 = 0,
     /// With a plan: trees on its own land for each woodcutter. With fewer its next land is a wood, and its foresters
     /// go to the edge of one (0: it does not look after that).
     grove: i32 = 0,
@@ -182,6 +184,7 @@ const OURS: Skill = Skill {
     grove: 14,
     needs: 1,
     ways: 1,
+    spent: 12,
     ..USUAL
 };
 

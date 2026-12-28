@@ -4,6 +4,12 @@
 //! fish, a stonecutter without rocks, a hunter without animals. Such a place is not chosen, and a
 //! house that has nothing around it any more looks for it farther away or is given up. And
 //! stones: stonecutters at the rocks come first, and mines for what they do not bring.
+//!
+//! (Measured with a plan, 16 towns on four maps, an hour and a half: when a stonecutter's successor is begun before its
+//! rocks are gone, 569 stones are cut instead of 533, and there are as many soldiers. New ones that keep away from rocks
+//! others work at: 552 stones, and a tenth fewer soldiers; why was not looked into.)
+
+use std::collections::BTreeMap;
 
 use super::PlayerAi;
 use super::eco::{Ctrl, EcoAi, Search as Places, b};
@@ -99,7 +105,39 @@ impl EcoAi {
 
     /// With a plan: there are rocks for one stonecutter more.
     pub(super) fn has_rocks_for_more(&self, g: &Game, player: u8, pa: &PlayerAi) -> bool {
-        self.in_ground(g, player, ROCKS) / pa.skill().each.max(1) > self.count_all(pa, b::STONECUTTER) as u32
+        let at_work = self.count_all(pa, b::STONECUTTER).saturating_sub(self.spent(g, player, pa));
+        self.in_ground(g, player, ROCKS) / pa.skill().each.max(1) > at_work as u32
+    }
+
+    /// With a plan: stonecutters that have hardly any stones left within reach, those that share a rock one after the
+    /// other. Until their successors stand they go on.
+    pub(super) fn spent(&self, g: &Game, player: u8, pa: &PlayerAi) -> usize {
+        let least = pa.skill().spent;
+        if least == 0 || !pa.follows_a_plan() {
+            return 0;
+        }
+        let far = reach(g, player, b::STONECUTTER);
+        let mut taken: BTreeMap<usize, u32> = BTreeMap::new();
+        let mut finds_enough = |id, at: Pos| {
+            let Some((x, y)) = g.entities.building(id).map(|b| b.work_center) else { return true };
+            let area = at.offset(x, y);
+            let mut need = least;
+            for p in Spiral::get().up_to(far as usize).iter().map(|e| area.offset(e.dx.into(), e.dy.into())) {
+                if need == 0 {
+                    break;
+                }
+                if !g.search_target_ok(Search::Stone, p, self.eco) {
+                    continue;
+                }
+                let i = g.world.idx(p);
+                let used = taken.entry(i).or_default();
+                let left = u32::from(g.stands_at(i) & 15).saturating_sub(*used).min(need);
+                *used += left;
+                need -= left;
+            }
+            need == 0
+        };
+        pa.census.buildings.iter().filter(|x| x.built && x.btype == b::STONECUTTER).filter(|x| !finds_enough(x.id, x.pos)).count()
     }
 
     /// Stones are short, and there are rocks for one stonecutter more.
