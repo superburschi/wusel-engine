@@ -26,22 +26,29 @@ fn no_way(why: NoTrade) -> Option<String> {
 /// slots for goods that are brought stay empty. Below them its piles take up to two rows.
 const FREE: f32 = 178.0;
 
-/// Goods of the trade bar's four categories (Basics, Food, Tools,
-/// Weapons); a tribe sees those with an icon in its GUI, at most 9.
-const TRADE_GOODS: [&[u8]; 4] = [
-    // log, board, stone, coal, iron ore, gold ore, iron bar, gold bar, sulfur
-    &[22, 7, 32, 10, 21, 15, 20, 14, 33],
-    // fish, meat, bread, grain, flour, water, wine/mead/tequila/oil, honey,
-    // pig, sheep, goat, goose, agave, sunflower
-    &[
-        11, 24, 9, 16, 12, 36, 37, 23, 35, 41, 19, 26, 30, 13, 39, 1, 42,
-    ],
-    // axe, pickaxe, saw, hammer, scythe, rod, shovel
-    &[4, 25, 28, 18, 29, 27, 31],
-    // sword, bow, armour, battle axe, blowgun, backpack catapult, ammo,
-    // gunpowder, explosive arrow
-    &[34, 8, 3, 5, 6, 38, 2, 17, 40],
-];
+/// The goods of the bar beside a trading house, tab by tab (basics, food, tools, weapons), each
+/// at its place in three rows of three as in the original; 0: nothing there. What only one tribe
+/// has comes on top ([`own_goods`]).
+const TRADE_GOODS: [[u8; 9]; 4] = {
+    use gd::*;
+    [
+        [LOG, BOARD, STONE, GOLDBAR, IRONBAR, IRONORE, GOLDORE, COAL, 0],
+        [BREAD, FISH, MEAT, FLOUR, GRAIN, WATER, 0, 0, 0],
+        [HAMMER, SHOVEL, AXE, SAW, SCYTHE, PICKAXE, ROD, 0, 0],
+        [SWORD, BOW, 0, ARMOR, 0, 0, SULFUR, 0, 0],
+    ]
+};
+
+/// What a tribe has of its own in this bar: tab, place, good.
+fn own_goods(tribe: u8) -> &'static [(usize, usize, u8)] {
+    use gd::*;
+    match tribe {
+        1 => &[(1, 6, MEAD), (1, 7, HONEY), (3, 2, BATTLEAXE)],
+        2 => &[(1, 6, TEQUILA), (1, 7, AGAVE), (3, 2, BLOWGUN), (3, 7, GUNPOWDER)],
+        4 => &[(1, 6, SUNFLOWEROIL), (1, 7, SUNFLOWER), (3, 2, BACKPACKCATAPULT), (3, 7, EXPLOSIVEARROW)],
+        _ => &[(1, 6, WINE), (3, 7, AMMO)],
+    }
+}
 
 /// Shipyard bar rows in the file's picture order (warship, trade ship,
 /// ferry — identified from the button images).
@@ -229,8 +236,7 @@ impl Ui {
                 s.tip = name;
             }
             if let Some(l) = counts.get(i) {
-                // (nothing if none is ordered)
-                let v = t.map(|t| orders[t as usize]).filter(|&n| n > 0).map(Self::order_text).unwrap_or_default();
+                let v = t.map(|t| Self::order_text(orders[t as usize])).unwrap_or_default();
                 self.set_text(c, l.id, v);
             }
             if let Some(t) = t {
@@ -319,15 +325,15 @@ impl Ui {
         for k in &cont.controls {
             match self.tname(k.tooltip) {
                 "GUI_CT_TARGET_TT" => self.set_pressed(c, k.id, self.trade_pick == Some(id)),
-                "GUI_CT_TRADE_TT" => self.set_pressed(c, k.id, self.is_open(53)),
-                // (the original shows this arrow to trade with other players only)
-                "GUI_TRADESIDEBAR_TT" if !crate::options::on("destination_list") => {
+                "GUI_TRADESIDEBAR_TT" => self.set_pressed(c, k.id, self.is_open(53)),
+                // (the original shows the two arrows to trade with other players only)
+                "GUI_CT_TRADE_TT" if !crate::options::on("destination_list") => {
                     self.set_hidden(c, k.id, true);
                     if self.is_open(54) {
                         self.toggle_sidebar(54);
                     }
                 }
-                "GUI_TRADESIDEBAR_TT" => {
+                "GUI_CT_TRADE_TT" => {
                     self.set_hidden(c, k.id, false);
                     self.set_pressed(c, k.id, self.is_open(54));
                 }
@@ -374,21 +380,21 @@ impl Ui {
                 self.leave_modes();
                 self.trade_pick = on.then_some(id);
             }
-            "GUI_CT_TRADE_TT" => self.toggle_sidebar(53),
-            "GUI_TRADESIDEBAR_TT" => self.toggle_sidebar(54),
+            "GUI_TRADESIDEBAR_TT" => self.toggle_sidebar(53),
+            "GUI_CT_TRADE_TT" => self.toggle_sidebar(54),
             _ => return None,
         }
         Some(UiEvent::Clicked)
     }
 
-    /// Goods of trade category `cat` this tribe shows.
-    fn trade_goods(&self, cat: u8) -> Vec<u8> {
-        TRADE_GOODS[cat as usize % 4]
-            .iter()
-            .copied()
-            .filter(|g| self.good_button.contains_key(g))
-            .take(9)
-            .collect()
+    /// Goods of trade category `cat` this tribe shows, place by place (0: an empty one).
+    fn trade_goods(&self, cat: u8) -> [u8; 9] {
+        let cat = usize::from(cat % 4);
+        let mut goods = TRADE_GOODS[cat];
+        for &(_, place, good) in own_goods(wusel_game::folk::kin(self.tribe)).iter().filter(|own| own.0 == cat) {
+            goods[place] = good;
+        }
+        goods.map(|g| if self.good_button.contains_key(&g) { g } else { 0 })
     }
 
     // ---- goods-out bar (53): export orders ----
@@ -406,8 +412,8 @@ impl Ui {
             .unwrap_or_default();
         self.snap.trade_orders = orders.clone();
         let goods = self.trade_goods(self.trade_cat);
-        if !goods.contains(&self.trade_good) {
-            self.trade_good = goods.first().copied().unwrap_or(0);
+        if self.trade_good == 0 || !goods.contains(&self.trade_good) {
+            self.trade_good = goods.into_iter().find(|g| *g != 0).unwrap_or(0);
         }
         let tabs: Vec<(u16, u8)> = cont
             .controls
@@ -450,7 +456,7 @@ impl Ui {
         slots.sort_by_key(|k| (k.y, k.x));
         self.snap.bar_goods.clear();
         for (i, k) in slots.iter().enumerate() {
-            let good = goods.get(i).copied();
+            let good = goods.get(i).copied().filter(|g| *g != 0);
             let labels = labels_below(&cont, k);
             match good {
                 Some(gd) => {

@@ -457,7 +457,7 @@ fn a_site_shows_what_can_be_set() {
                     ui.mouse_up(x, y);
                     look(ui, g);
                 };
-                let book = own.iter().find(|k| k.kind == 3 && ui.tname(k.tooltip) != "GUI_TRADESIDEBAR_TT").map(|k| k.id);
+                let book = own.iter().find(|k| k.kind == 3 && ui.tname(k.tooltip) != "GUI_CT_TRADE_TT").map(|k| k.id);
                 let press = |ui: &mut Ui, g: &Game| press_on(ui, g, 14, book.unwrap());
                 match way {
                     Way::Column(c) => {
@@ -487,7 +487,7 @@ fn a_site_shows_what_can_be_set() {
                             crate::options::EVERY.set(Some(2));
                             ui.show_building(id);
                             look(&mut ui, &g);
-                            press_on(&mut ui, &g, 14, 1060);
+                            press_on(&mut ui, &g, 14, 1057);
                             assert_eq!(beside(&ui), Some(PARTNERS), "{name}");
                             press_on(&mut ui, &g, 14, 1061);
                             assert!(ui.trade_pick == Some(id) && ui.is_open(14), "{name}");

@@ -873,10 +873,11 @@ impl Ui {
             house::STORAGE => 23,
             house::MILITARY | house::CASTLE => 16,
             house::SMALLTEMPLE => 20,
-            house::GATHER | house::MINE | house::FARM => 18,
+            house::GATHER | house::FARM => 18,
             // (the forester; the healer has it only as long as it is a building site)
             _ if btype != wusel_game::ids::building::HEALERHUT && works_around(g, tribe, btype) => 18,
-            house::WORKUP | house::PRODUCTION | house::WORKSHOP | house::ANIMALRANCH => 19,
+            // (mines, too: their food lies above what comes out)
+            house::MINE | house::WORKUP | house::PRODUCTION | house::WORKSHOP | house::ANIMALRANCH => 19,
             _ => 15,
         }
     }
@@ -1011,8 +1012,11 @@ impl Ui {
                 let ok = (b.history as u32 & mask).count_ones();
                 self.set_value(c, k.id, (ok * 100 / 15) as i32);
             } else if n == "GUI_CTB_SETTLERS_LEFT" {
-                let l = labels_below(&cont, k).into_iter().next();
-                if let Some(l) = l {
+                // (people come out of residences only)
+                let home = info.as_ref().is_some_and(|i| i.house_kind == house::RESIDENCE);
+                self.set_hidden(c, k.id, !home);
+                if let Some(l) = labels_below(&cont, k).into_iter().next() {
+                    self.set_hidden(c, l.id, !home);
                     self.set_text(c, l.id, b.to_release.to_string());
                 }
             } else if (n == "GUI_CT_FULL_TT" || n == "GUI_CT_EMPTY_TT") && c != 16 {
@@ -1138,14 +1142,8 @@ impl Ui {
             self.update_tower(g, id);
         }
         if c == 22 {
-            // the barracks' output slot (soldiers) is not a pile
-            outputs.clear();
-            for k in cont.controls.iter().filter(|k| icon32(k) && k.y >= 240) {
-                self.set_hidden(c, k.id, true);
-                for l in labels_below(&cont, k) {
-                    self.set_hidden(c, l.id, true);
-                }
-            }
+            // (the slot below is the gold's: nothing here comes out)
+            inputs.append(&mut outputs);
         }
         inputs.sort_by_key(|k| (k.y, k.x));
         outputs.sort_by_key(|k| (k.y, k.x));
@@ -1197,6 +1195,10 @@ impl Ui {
                 };
                 inputs.clear();
             }
+        }
+        if c == 22 {
+            let slots: Vec<u16> = inputs.iter().map(|k| k.id).collect();
+            ins = super::military::barracks_places(&slots, ins);
         }
         for (slots, goods) in [(inputs, ins), (outputs, outs)] {
             for (i, k) in slots.iter().enumerate() {
@@ -1915,11 +1917,13 @@ impl Ui {
 
     // ---- production: tool bar (47) and weapon bar (46) ----
 
+    /// How many are ordered: nothing if none are, as in the original; without end it is its
+    /// letter, or the sign for it.
     pub(super) fn order_text(v: u8) -> String {
-        if v >= 100 {
-            "\u{221e}".into()
-        } else {
-            v.to_string()
+        match v {
+            0 => String::new(),
+            1..100 => v.to_string(),
+            _ => if crate::options::on("workshop_reasons") { "\u{221e}" } else { "E" }.into(),
         }
     }
 
@@ -1928,8 +1932,9 @@ impl Ui {
             return;
         };
         if self.sel.tool == 0 {
-            let mut tools = cont.controls.iter().filter(|k| k.kind == 2).filter_map(|k| self.tip_good.get(&k.tooltip));
-            self.sel.tool = tools.next().copied().unwrap_or(0);
+            // (the first one on the page is chosen: the hammer)
+            let tools = cont.controls.iter().filter(|k| k.kind == 2 && self.tip_good.contains_key(&k.tooltip));
+            self.sel.tool = tools.min_by_key(|k| (k.y, k.x)).map_or(0, |k| self.tip_good[&k.tooltip]);
         }
         for k in cont.controls.iter().filter(|k| k.kind == 2) {
             let Some(&g) = self.tip_good.get(&k.tooltip) else {

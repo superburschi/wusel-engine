@@ -9,6 +9,7 @@ pub mod settler {
 }
 
 pub mod good {
+    pub const AGAVE: u8 = 1;
     pub const AMMO: u8 = 2;
     pub const ARMOR: u8 = 3;
     pub const AXE: u8 = 4;
@@ -19,13 +20,17 @@ pub mod good {
     pub const BREAD: u8 = 9;
     pub const COAL: u8 = 10;
     pub const FISH: u8 = 11;
+    pub const FLOUR: u8 = 12;
     pub const GOLDBAR: u8 = 14;
     pub const GOLDORE: u8 = 15;
     pub const GRAIN: u8 = 16;
+    pub const GUNPOWDER: u8 = 17;
     pub const HAMMER: u8 = 18;
+    pub const HONEY: u8 = 19;
     pub const IRONBAR: u8 = 20;
     pub const IRONORE: u8 = 21;
     pub const LOG: u8 = 22;
+    pub const MEAD: u8 = 23;
     pub const MEAT: u8 = 24;
     pub const PICKAXE: u8 = 25;
     pub const ROD: u8 = 27;
@@ -35,8 +40,13 @@ pub mod good {
     pub const STONE: u8 = 32;
     pub const SULFUR: u8 = 33;
     pub const SWORD: u8 = 34;
+    pub const TEQUILA: u8 = 35;
     pub const WATER: u8 = 36;
+    pub const WINE: u8 = 37;
     pub const BACKPACKCATAPULT: u8 = 38;
+    pub const EXPLOSIVEARROW: u8 = 40;
+    pub const SUNFLOWEROIL: u8 = 41;
+    pub const SUNFLOWER: u8 = 42;
     /// The goods of the game's files. A match draws from these.
     pub const ORIGINAL: usize = 43;
     // those of the engine's own tribes (`folk`)

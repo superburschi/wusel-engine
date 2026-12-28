@@ -7,6 +7,7 @@ use super::{Context, Ui, UiEvent, guise::Shown, label_right, labels_below};
 use wusel_formats::guidat::Control;
 use wusel_game::entity::{Id, Kind};
 use wusel_game::game::{Command, Game};
+use wusel_game::ids::good;
 use wusel_game::military::{TowerOp, warrior_type, wt};
 
 /// Settler type and recruitment slot of a soldier tooltip name such as
@@ -326,12 +327,7 @@ impl Ui {
             self.set_disabled(48, k.id, !barracks);
             if let Some(l) = labels_below(&cont, k).first() {
                 let v = orders[slot as usize];
-                let t = if v >= 100 {
-                    "\u{221e}".to_string()
-                } else {
-                    v.to_string()
-                };
-                self.set_text(48, l.id, t);
+                self.set_text(48, l.id, Self::order_text(v));
             }
         }
     }
@@ -373,9 +369,56 @@ impl Ui {
     }
 }
 
+/// A good, its number and the letters it is written in; good 0: nothing.
+type Good = (u8, String, Option<u8>);
+
+/// The goods of the barracks at the places `slots` of its page (container 22): each has a place
+/// of its own there, the gold the one below. What has none takes a place that is left.
+pub(super) fn barracks_places(slots: &[u16], goods: Vec<Good>) -> Vec<Good> {
+    const SWORD: u16 = 338;
+    const BOW: u16 = 339;
+    const OF_THE_TRIBE: u16 = 334;
+    const ARMOR: u16 = 340;
+    const GOLD: u16 = 345;
+    let mut at = vec![(0, String::new(), None); slots.len()];
+    let mut others = Vec::new();
+    for shown in goods {
+        let own = match shown.0 {
+            good::SWORD => SWORD,
+            good::BOW => BOW,
+            good::BATTLEAXE | good::BLOWGUN | good::BACKPACKCATAPULT => OF_THE_TRIBE,
+            good::ARMOR => ARMOR,
+            good::GOLDBAR => GOLD,
+            _ => 0,
+        };
+        match slots.iter().position(|&k| k == own).filter(|&i| at[i].0 == 0) {
+            Some(i) => at[i] = shown,
+            None => others.push(shown),
+        }
+    }
+    for shown in others {
+        if let Some(free) = at.iter_mut().find(|x| x.0 == 0) {
+            *free = shown;
+        }
+    }
+    at
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_good_of_the_barracks_has_its_place() {
+        let places = |goods: &[u8]| -> Vec<u8> {
+            let goods = goods.iter().map(|&good| (good, "8".to_string(), None)).collect();
+            barracks_places(&[338, 339, 334, 340, 345], goods).iter().map(|x| x.0).collect()
+        };
+        use wusel_game::ids::good::*;
+        assert_eq!(places(&[GOLDBAR, SWORD, BOW, ARMOR]), [SWORD, BOW, 0, ARMOR, GOLDBAR]);
+        assert_eq!(places(&[BLOWGUN, GOLDBAR, ARMOR]), [0, 0, BLOWGUN, ARMOR, GOLDBAR]);
+        assert_eq!(places(&[BOARD, SWORD]), [SWORD, BOARD, 0, 0, 0]);
+    }
 
     #[test]
     fn a_tower_says_what_it_cannot_do() {
