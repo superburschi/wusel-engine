@@ -3304,6 +3304,7 @@ impl Scene {
         if !self.bare {
             self.ui.screen = (w, h);
             self.ui.text.dense = self.enlarged;
+            self.ui.text.edge = crate::options::on("clear_letters");
             self.ui.fit_window();
             parts.extend(self.window_land());
         }
@@ -3640,6 +3641,7 @@ impl Scene {
             others.find(|(_, name)| name == who).map(|(p, _)| p).or_else(|| (crate::platform::get().player_name() == who).then_some(me))
         };
         let may_chat = session.is_multiplayer() && session.chat_allowed();
+        self.net.stays = self.ui.has_one_window();
         let line = |l: &wusel_net::lockstep::Line| crate::ui::news::Heard { who: session.sender(l), by: writer(&l.from), text: l.text.clone(), ours: session.is_ours(l) };
         let to = self.net.hearers(session).filter(|_| may_chat);
         let known = self.ui.heard();

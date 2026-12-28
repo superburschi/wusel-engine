@@ -1,6 +1,6 @@
 # s4.begin
 Die ersten zehn Minuten
-Dein Volk bringt ein paar Waren und wenige Werkzeuge mit. Damit werden {start.diggers} Träger zu Planierern und {start.builders} zu Bauarbeitern. Jedes Haus kostet Bretter und Steine, deshalb kommen diese beiden zuerst.
+Dein Volk bringt ein paar Waren und wenige Werkzeuge mit. Damit werden {start.diggers} Träger zu Planierern und {start.builders} zu Bauarbeitern. Jedes Gebäude kostet Bretter und Steine, deshalb kommen diese beiden zuerst.
 * Zwei oder drei Holzfäller, wo die Bäume dicht stehen, daneben ein Förster, und ein Sägewerk.
 * Zwei Steinmetze an den Felsen.
 * Ein kleiner Turm am Rand deines Landes, in Richtung Gebirge oder was dir sonst fehlt.
@@ -18,32 +18,32 @@ Wikinger | Gras und Sumpf; Met; Axtkrieger, die Türme aufbrechen
 Maya | Gras und Wüste; Tequila; Blasrohre, die lähmen
 Trojaner | Gras, Wüste und Sumpf; Sonnenblumenöl; Katapulte auf dem Rücken, die mehrere zugleich treffen
 * Wikinger können Kohle aus Holz machen: Ein Köhler hilft, wo die Berge keine haben.
-* Maya brauchen für ihre Häuser mehr Steine als Bretter, Wikinger mehr Bretter als Steine.
+* Maya brauchen für ihre Gebäude mehr Steine als Bretter, Wikinger mehr Bretter als Steine.
 * Wein wächst nur an sonnigen Hängen. Getreide, Agaven und Sonnenblumen mögen es eben.
 
 # s4.land
 Land und Grenzen
-Nur Türme und die Burg bringen Land. Es gehört dir, sobald der erste Soldat eingezogen ist, nicht schon, wenn das Haus fertig ist.
+Nur Türme und die Burg bringen Land. Es gehört dir, sobald der erste Soldat eingezogen ist, nicht schon, wenn das Gebäude fertig ist.
 Kleiner Turm | {smalltower.territory} Felder
 Großer Turm | {bigtower.territory} Felder
 Burg | {castle.territory} Felder
 = Wo zwei Grenzen aneinanderstoßen
-Ein neuer Turm bringt nur Land, das niemandem gehört. Was der Turm eines anderen hält, bleibt dessen Land. Fällt ein Turm, bekommt der Sieger alles Land, das kein anderer Turm des Verlierers erreicht, und die Häuser darauf brennen ab.
+Ein neuer Turm bringt nur Land, das niemandem gehört. Was der Turm eines anderen hält, bleibt dessen Land. Fällt ein Turm, bekommt der Sieger alles Land, das kein anderer Turm des Verlierers erreicht, und die Gebäude darauf brennen ab.
 = Ohne Turm
 Pioniere verschieben die Grenze Feld um Feld. Sie sind langsam, brauchen aber weder Bretter noch Soldaten. Sie nehmen auch Felder direkt an der Grenze eines Gegners, nur nicht nahe an dessen Türmen.
 
 # s4.build
-Von der Baustelle zum Haus
-Erst ebnen Planierer den Boden, dann bauen Bauarbeiter das Haus. Auf ebenem Boden gibt es kaum etwas zu graben, am Hang dauert das oft am längsten. Minen brauchen keine Planierer.
+Von der Baustelle zum Gebäude
+Erst ebnen Planierer den Boden, dann bauen Bauarbeiter das Gebäude. Auf ebenem Boden gibt es kaum etwas zu graben, am Hang dauert das oft am längsten. Minen brauchen keine Planierer.
 * Bretter und Steine werden bestellt, sobald der erste Planierer da ist.
 * Bauarbeiter kommen, wenn der Boden eben ist und etwas zum Verbauen daliegt.
-* Ein Stück Material beschäftigt einen Bauarbeiter {construction.time}. An einem großen Haus haben mehr von ihnen Platz als an einem kleinen.
+* Ein Stück Material beschäftigt einen Bauarbeiter {construction.time}. An einem großen Gebäude haben mehr von ihnen Platz als an einem kleinen.
 = Welche Baustelle zuerst
 Eine Baustelle lässt sich als dringend markieren, bis zu zehn in einer Siedlung. Solange einer dringenden Bretter fehlen, bekommt keine andere welche, und bei Steinen ist es genauso. Markier also eine oder zwei, nicht alle.
 = Planierer und Bauarbeiter
-Häuser rufen ihre Arbeiter selbst, Planierer und Bauarbeiter aber nicht. Warten viele Baustellen, dann mach im Menü der Siedler mehr davon. Jeder nimmt eine Schaufel oder einen Hammer mit.
+Gebäude rufen ihre Arbeiter selbst, Planierer und Bauarbeiter aber nicht. Warten viele Baustellen, dann mach im Menü der Siedler mehr davon. Jeder nimmt eine Schaufel oder einen Hammer mit.
 = Abreißen
-Die Hälfte des Materials kommt zurück, ob das Haus fertig war oder nicht.
+Die Hälfte des Materials kommt zurück, ob das Gebäude fertig war oder nicht.
 
 # s4.carry
 Träger und Wege
@@ -57,7 +57,7 @@ In einer Siedlung geht von jeder Ware immer ein Stück auf einmal los, und die L
 = Wer wie viel bekommt
 Manche Waren haben mehrere Abnehmer. Kohle geht an Schmelzen und Schmieden, Getreide an Mühlen und Tierzucht. Die Anteile im Warenmenü entscheiden. Wer null hat, bekommt nie etwas, auch wenn alle anderen voll sind.
 = Lager
-Ein Haus hört auf zu arbeiten, wenn {pile.limit} Stück davorliegen. Ein Lagerplatz nimmt sie ab, aber nur die Waren, die du dort einschaltest. Am Anfang sind alle aus. Stell ihn dorthin, wo die Waren später gebraucht werden, nicht dorthin, wo sie entstehen.
+Ein Gebäude hört auf zu arbeiten, wenn {pile.limit} Stück davorliegen. Ein Lagerplatz nimmt sie ab, aber nur die Waren, die du dort einschaltest. Am Anfang sind alle aus. Stell ihn dorthin, wo die Waren später gebraucht werden, nicht dorthin, wo sie entstehen.
 
 # s4.wood
 Holz und Steine
@@ -96,18 +96,18 @@ Kleine Zeichen stehen für wenig, große für viel. Eine Gruppe von Geologen ist
 Eisen, Gold und Werkzeug
 Aus Eisenerz wird in der Schmelze Eisen, und die Schmiede machen daraus Werkzeug und Waffen. Jeder Schritt braucht ein Stück Kohle. Ein Schwert braucht also ein Eisenerz und zwei Kohle: Plan doppelt so viele Kohle- wie Eisenminen.
 = Werkzeug
-Wer einen neuen Beruf beginnt, nimmt ein Werkzeug mit: ein Holzfäller eine Axt, ein Bergmann eine Spitzhacke, ein Fischer eine Angel. Bleibt ein Haus leer, fehlt oft sein Werkzeug. Bestell beim Werkzeugschmied einzelne Stücke, statt ihn endlos arbeiten zu lassen; sein Eisen fehlt sonst anderswo.
+Wer einen neuen Beruf beginnt, nimmt ein Werkzeug mit: ein Holzfäller eine Axt, ein Bergmann eine Spitzhacke, ein Fischer eine Angel. Bleibt ein Gebäude leer, fehlt oft sein Werkzeug. Bestell beim Werkzeugschmied einzelne Stücke, statt ihn endlos arbeiten zu lassen; sein Eisen fehlt sonst anderswo.
 = Gold
 Goldbarren sind für bessere Soldaten, für Ziergebäude und für den großen Tempel.
 
 # s4.people
 Siedler und Berufe
-Neue Siedler kommen aus Wohnhäusern, alle {settlers.pause} einer, bis alle Plätze des Hauses vergeben sind. Im kleinen Wohnhaus kostet ein Siedler am meisten, im mittleren und im großen etwa gleich viel.
+Neue Siedler kommen aus Wohnhäusern, alle {settlers.pause} einer, bis alle Plätze des Gebäudes vergeben sind. Im kleinen Wohnhaus kostet ein Siedler am meisten, im mittleren und im großen etwa gleich viel.
 Geht ein Wohnhaus verloren, gibt es mehr Träger als Betten. Einige streiken dann, bis es wieder genug Betten gibt.
 = Berufe
-Jeder freie Träger kann alles werden. Häuser rufen ihn selbst; Planierer, Bauarbeiter und Spezialisten bestellst du im Menü der Siedler. Dort kannst du auch jemanden wieder zum Träger machen. Dann legt er sein Werkzeug ab, und ein anderer kann es nehmen.
+Jeder freie Träger kann alles werden. Gebäude rufen ihn selbst; Planierer, Bauarbeiter und Spezialisten bestellst du im Menü der Siedler. Dort kannst du auch jemanden wieder zum Träger machen. Dann legt er sein Werkzeug ab, und ein anderer kann es nehmen.
 = Die letzten Träger
-Du stellst ein, wie viele Träger übrig bleiben müssen. Sind es weniger, bekommt kein Haus seinen Arbeiter, und die Kaserne steht still, egal was dort liegt.
+Du stellst ein, wie viele Träger übrig bleiben müssen. Sind es weniger, bekommt kein Gebäude seinen Arbeiter, und die Kaserne steht still, egal was dort liegt.
 
 # s4.soldiers
 Soldaten
@@ -127,9 +127,9 @@ Kampfkraft
 Derselbe Soldat schlägt härter oder schwächer zu, je nachdem, was sein Volk gebaut hat. Das Menü der Soldaten zeigt dafür zwei Zahlen: eine für fremdes Land und eine für das eigene.
 * Auf fremdem Land beginnst du weit unter 100 Prozent, und je mehr Spieler dabei sind, desto tiefer.
 * Auf eigenem Land sind es nie weniger als 100 Prozent.
-* Jedes fertige Haus zählt so viel, wie es gekostet hat. Gold zählt doppelt.
+* Jedes fertige Gebäude zählt so viel, wie es gekostet hat. Gold zählt doppelt.
 * Ziergebäude zählen das Dreifache ihrer Kosten, und jeder volle Satz aller zwölf bringt noch einmal ein gutes Stück.
-* Je höher sie ist, desto weniger bringt das nächste Haus. Bei 150 Prozent ist Schluss.
+* Je höher sie ist, desto weniger bringt das nächste Gebäude. Bei 150 Prozent ist Schluss.
 Wer früh angreift, kämpft also mit halber Kraft gegen jemanden, der seine ganze hat. Wer erst eine Stunde baut, braucht viel weniger Soldaten.
 
 # s4.attack
@@ -150,7 +150,7 @@ Spezialisten machst du im Menü der Siedler aus freien Trägern. Schick sie an e
 * Pioniere verschieben die Grenze.
 * Gärtner machen das Land des Dunklen Volkes wieder grün.
 * Diebe nehmen anderen Waren weg und bringen sie heim.
-* Saboteure beschädigen Häuser. Einer allein braucht lange; nimm mehrere, und bleib von Türmen weg.
+* Saboteure beschädigen Gebäude. Einer allein braucht lange; nimm mehrere, und bleib von Türmen weg.
 = Verkleidet
 Diebe und Saboteure sehen aus wie Träger dessen, auf dessen Land sie gehen. Kommt ein Soldat nahe heran, durchschaut er sie. Ein Saboteur verrät sich auch, sobald er mit der Arbeit beginnt.
 
@@ -217,7 +217,7 @@ Zerstör erst die Pilzfarmen, dann den Tempel. Bring hinter deinen Soldaten Gär
 Die ersten zehn Minuten
 Du beginnst mit einem Turm, ein paar Waren und Trägern. Bretter und Steine entscheiden, wie schnell du wächst.
 * Drei oder vier Holzfäller, zwei Förster, ein Sägewerk und zwei Steinmetze.
-* Wohnhäuser früh: Jedes neue Haus will einen Arbeiter, und jeder Arbeiter war vorher Träger.
+* Wohnhäuser früh: Jedes neue Gebäude will einen Arbeiter, und jeder Arbeiter war vorher Träger.
 * Türme in Richtung Gebirge, Wasser und gutem Ackerland, bevor andere dort stehen.
 = Dann
 Farmen und Wasserwerke für die Nahrung, danach Minen, Schmelzen und Schmieden. Ein kleiner Tempel lohnt sich früh, denn das Mana sammelt sich, während du anderes tust.
@@ -228,7 +228,7 @@ Schau zuerst auf die freien Träger, dann auf das Werkzeug: Viele Arbeiter komme
 Land
 Türme bringen Land, sobald ein Soldat darin ist. Es reicht {tower.territory} Felder um einen kleinen Turm, {bigtower.territory} um einen großen und {castle.territory} um eine Burg.
 * Land, das der Turm eines anderen hält, wechselt durch einen neuen Turm nicht den Besitzer.
-* Ein gefallener Turm gibt sein Land an andere ab, die es erreichen, und die Häuser darauf sind verloren.
+* Ein gefallener Turm gibt sein Land an andere ab, die es erreichen, und die Gebäude darauf sind verloren.
 * Pioniere verschieben die Grenze Feld um Feld ganz ohne Turm.
 = Welcher Turm
 Kleine Türme sind billig und schnell gebaut und bringen fast so viel Land wie große. Große Türme und Burgen fassen mehr Soldaten und halten länger: Sie gehören an die Grenze.
@@ -238,7 +238,7 @@ Träger und Waren
 Straßen gibt es nicht. Träger gehen den kürzesten Weg übers Land; wo viele gehen, entsteht ein Pfad.
 * Die Reihenfolge der Waren im Menü sagt, was zuerst getragen wird.
 * Die Anteile sagen, wer wie viel Kohle, Getreide, Eisen und Bretter bekommt.
-* Ein Haus hört auf, wenn acht Stück davorliegen.
+* Ein Gebäude hört auf, wenn acht Stück davorliegen.
 = Lager
 Ein Lagerplatz nimmt die Waren, die du für ihn wählst. Stell ihn dorthin, wo sie später gebraucht werden: Dann liegt der lange Weg hinter ihnen, wenn es darauf ankommt.
 = Mehrere Siedlungen
@@ -246,11 +246,11 @@ Land, das nicht zusammenhängt, teilt keine Waren. Esel und Schiffe bringen sie 
 
 # s3.people
 Siedler
-Neue Träger kommen aus Wohnhäusern, und zwar ein einziges Mal: aus einem kleinen {smalllivinghouse.residents}, aus einem mittleren {mediumlivinghouse.residents}, aus einem großen {biglivinghouse.residents}. Danach gibt das Haus keine mehr, stehen bleiben muss es trotzdem: Wer dort wohnt, braucht es.
+Neue Träger kommen aus Wohnhäusern, und zwar ein einziges Mal: aus einem kleinen {smalllivinghouse.residents}, aus einem mittleren {mediumlivinghouse.residents}, aus einem großen {biglivinghouse.residents}. Danach gibt das Gebäude keine mehr, stehen bleiben muss es trotzdem: Wer dort wohnt, braucht es.
 * Im Menü der Siedler sagst du, wie viele Träger, Planierer und Bauarbeiter sein sollen.
 * Wer seinen Arbeitsplatz verliert, wird wieder Träger und legt sein Werkzeug ab.
 * Auch Geologen, Pioniere und Diebe werden dort gemacht, aus freien Trägern.
-Ohne freie Träger bewegt sich keine Ware, bekommt kein Haus einen Arbeiter und wird aus keiner Waffe ein Soldat.
+Ohne freie Träger bewegt sich keine Ware, bekommt kein Gebäude einen Arbeiter und wird aus keiner Waffe ein Soldat.
 
 # s3.food
 Nahrung und Minen
@@ -349,8 +349,8 @@ Eine Straße, auf der viel zu tragen ist, wird zur Hauptstraße und bekommt eine
 
 # s2.build
 Wo man bauen kann
-Die Zeichen auf der Karte sagen, was an einer Stelle Platz hat: eine Fahne, eine Hütte, ein Haus, eine Burg oder ein Bergwerk. Bäume, Felsen, Hänge und Nachbarn machen sie kleiner, und sie ändern sich, sobald in der Nähe etwas geschieht.
-* Ist der Boden uneben, macht ihn für mittlere und große Häuser erst ein Planierer eben, und der braucht eine Schaufel.
+Die Zeichen auf der Karte sagen, was an einer Stelle Platz hat: eine Fahne, eine Hütte, ein Gebäude, eine Burg oder ein Bergwerk. Bäume, Felsen, Hänge und Nachbarn machen sie kleiner, und sie ändern sich, sobald in der Nähe etwas geschieht.
+* Ist der Boden uneben, macht ihn für mittlere und große Gebäude erst ein Planierer eben, und der braucht eine Schaufel.
 * Dann kommt ein Bauarbeiter mit einem Hammer. Jede Baustelle hat einen, und er arbeitet, solange Bretter und Steine da sind.
 * Ein Bauernhof braucht freien Boden um sich herum für seine Felder.
 * Häfen haben eigene Plätze an der Küste. Andere gibt es nicht.
@@ -372,7 +372,7 @@ Nahrung
 * Brot: Bauernhof, Mühle, Brunnen und Bäckerei. Es dauert am längsten, bis es losgeht, hört dafür aber nie auf.
 Nur Bergleute essen, ein Stück für ein Stück Erz. Zwei Bauernhöfe reichen für eine Mühle mit ihrer Bäckerei; Schweine und Bier wollen mehr davon.
 = Wasser
-Ein Brunnen hat Wasser, wo der Boden grün ist. Nahe an Bergen ist er oft trocken, bau ihn also vor den Häusern, die von ihm abhängen.
+Ein Brunnen hat Wasser, wo der Boden grün ist. Nahe an Bergen ist er oft trocken, bau ihn also vor den Gebäuden, die von ihm abhängen.
 
 # s2.mines
 Bergwerke
@@ -391,7 +391,7 @@ Münzprägerei | aus einem Gold und einer Kohle eine Münze
 Schlosserei | aus einem Eisen und einem Brett ein Werkzeug
 Ein Soldat braucht ein Schwert, ein Schild und Bier. Rechne also für jeden zwei Erz und vier Kohle.
 * Schmelzen und Münzprägereien gehören nahe an die Bergwerke: Kohle und Erz machen den meisten Verkehr.
-* Ein Haus, dessen Arbeiter kein Werkzeug hat, bleibt leer. Schau im Lager nach dem Werkzeug, wenn niemand kommt.
+* Ein Gebäude, dessen Arbeiter kein Werkzeug hat, bleibt leer. Schau im Lager nach dem Werkzeug, wenn niemand kommt.
 
 # s2.soldiers
 Soldaten und Münzen
@@ -401,7 +401,7 @@ Eine Münze in einem Militärgebäude hebt dort von jedem Rang einen Soldaten um
 Gefreiter, Ausdauer | {private.health}
 Unteroffizier, Ausdauer | {sergeant.health}
 General, Ausdauer | {general.health}
-* Schick keine Münzen in Häuser, die nur weit weg vom Gegner Land halten.
+* Schick keine Münzen in Gebäude, die nur weit weg vom Gegner Land halten.
 * Starke Soldaten gehören an die Grenze. Die Einstellungen sagen, ob starke oder schwache zuerst hinausgehen.
 
 # s2.land
@@ -411,20 +411,20 @@ Baracke | {barracks.territory}, {barracks.garrison} Soldaten
 Wachstube | {guardhouse.territory}, {guardhouse.garrison} Soldaten
 Wachturm | {watchtower.territory}, {watchtower.garrison} Soldaten
 Festung | {fortress.territory}, {fortress.garrison} Soldaten
-Was ein Gebäude hält, nimmt ihm ein späteres nicht weg. Wird es abgerissen oder verloren, geht sein Land an andere, die es auch erreichen, und Häuser auf verlorenem Land brennen ab.
+Was ein Gebäude hält, nimmt ihm ein späteres nicht weg. Wird es abgerissen oder verloren, geht sein Land an andere, die es auch erreichen, und Gebäude auf verlorenem Land brennen ab.
 = Im Hinterland
-Häuser weit weg von jedem Gegner brauchen nur einen Soldaten, und die Einstellungen schicken die anderen heim. Halten neuere Häuser das Land ringsum, kannst du ein altes abreißen.
+Gebäude weit weg von jedem Gegner brauchen nur einen Soldaten, und die Einstellungen schicken die anderen heim. Halten neuere Gebäude das Land ringsum, kannst du ein altes abreißen.
 
 # s2.attack
 Angreifen
 Wähl ein Militärgebäude eines Gegners. Die Soldaten kommen aus deinen Gebäuden in der Nähe; einer bleibt immer zu Hause. Wie viele gehen können, steht im Fenster, und auch, ob es die starken oder die schwachen tun.
 * Gekämpft wird einer gegen einen vor der Tür. Der Sieger kämpft mit seinen Wunden gegen den nächsten weiter.
 * Ein Soldat mit höherem Rang trifft öfter und hält mehr aus.
-* Nachbarn des angegriffenen Hauses schicken Hilfe.
+* Nachbarn des angegriffenen Gebäudes schicken Hilfe.
 = Danach
-Ist der letzte Verteidiger tot, gehört das Haus dir, und das Land ringsum auch. Gegnerische Häuser darauf brennen ab. Schick sofort Soldaten nach: Drinnen sind nur wenige.
+Ist der letzte Verteidiger tot, gehört das Gebäude dir, und das Land ringsum auch. Gegnerische Gebäude darauf brennen ab. Schick sofort Soldaten nach: Drinnen sind nur wenige.
 = Katapulte
-Ein Katapult wirft Steine auf Häuser des Gegners, bis zu {catapult.range} Schritte weit, und trifft mit {catapult.chance}. Jeder Treffer kostet einen Soldaten. Erobern kann es ein Haus nicht, aber leeren.
+Ein Katapult wirft Steine auf Gebäude des Gegners, bis zu {catapult.range} Schritte weit, und trifft mit {catapult.chance}. Jeder Treffer kostet einen Soldaten. Erobern kann es ein Gebäude nicht, aber leeren.
 
 # s2.stores
 Lagerhäuser
@@ -440,10 +440,10 @@ Eine Werft am Wasser baut zuerst Boote; in ihrem Fenster stellst du sie auf Schi
 * Für neues Land beginnst du im Hafen eine Expedition. Bretter, Steine und ein Bauarbeiter werden gesammelt und verladen. Liegt das Schiff vor einem freien Hafenplatz, dann lass es dort bauen.
 * Eine Erkundung sucht nur nach Land und kommt wieder heim.
 = Krieg zur See
-Soldaten in einem Hafen können Häfen und Häuser in Küstennähe angreifen. Lass in deinem eigenen ein paar, denn andere tun dasselbe.
+Soldaten in einem Hafen können Häfen und Gebäude in Küstennähe angreifen. Lass in deinem eigenen ein paar, denn andere tun dasselbe.
 
 # s1.begin
-Burg und erste Häuser
+Burg und erste Gebäude
 Den Platz der Burg wählst du selbst, und es ist die wichtigste Entscheidung im Spiel: viel freier Boden, Bäume und Felsen in der Nähe, ein Berg nicht zu weit weg und Wasser für Fische.
 * Zwei Holzfäller, ein Förster, ein Steinmetz und ein Sägewerk.
 * Wachhütten für Ritter in Richtung Gebirge.
@@ -465,7 +465,7 @@ Wer was bekommt
 Die Fenster der Einstellungen teilen Nahrung, Bretter, Stahl, Kohle und Getreide auf. Ein Balken auf null heißt: gar nichts.
 * Die Transportreihenfolge sagt, was ein Träger von einer vollen Fahne zuerst nimmt.
 * Werkzeuge entstehen nach Zufall, öfter die mit einem hohen Balken.
-* Je mehr ein Haus schon hat, desto weniger eilig ist es ihm, sodass alle etwas bekommen.
+* Je mehr ein Gebäude schon hat, desto weniger eilig ist es ihm, sodass alle etwas bekommen.
 
 # s1.food
 Nahrung
@@ -492,7 +492,7 @@ Ein Ritter braucht ein Schwert, ein Schild und einen freien Siedler, aber kein B
 # s1.gold
 Gold und Moral
 Gold wird nie ausgegeben. Wie viel von allem Gold der Welt in deiner Hand ist, entscheidet, wie tapfer deine Ritter auf fremdem Land kämpfen.
-* Es zählt in der Burg, in Lagern und in Häusern mit Rittern.
+* Es zählt in der Burg, in Lagern und in Gebäuden mit Rittern.
 * Eine eroberte Burg bringt etwas dazu, eine verlorene nimmt etwas weg.
 * Daheim kämpfen deine Ritter auch ohne Gold gleich gut.
 Kämpfe entscheidet der Zufall, und die stärkere Seite hat die besseren Aussichten. Sicher ist kein Sieg.
@@ -500,15 +500,15 @@ Kämpfe entscheidet der Zufall, und die stärkere Seite hat die besseren Aussich
 # s1.attack
 Angreifen
 Klick auf eine Wachhütte, einen Wachturm oder eine Festung eines Gegners nahe an deiner Grenze. Das Fenster sagt, wie viele Ritter kommen können und von wie weit her.
-* Häuser in der Nähe schicken alle bis auf ihre kleinste Besatzung. Die Burg schickt niemanden.
+* Gebäude in der Nähe schicken alle bis auf ihre kleinste Besatzung. Die Burg schickt niemanden.
 * Die Ritter kämpfen vor der Tür einer gegen einen. Gewinnen deine, geht einer hinein, und das Land gehört dir.
-* Gegnerische Häuser auf diesem Land brennen ab, und du kannst von dort aus weitermachen.
+* Gegnerische Gebäude auf diesem Land brennen ab, und du kannst von dort aus weitermachen.
 = Nicht vergessen
 Was du eroberst, kann weit weg von deinen eigenen Rittern liegen. Gib ihm sofort eine Straße, damit andere nachkommen können.
 
 # wl.begin
 Die ersten Minuten
-Dein Hauptquartier hat Waren, Arbeiter und Soldaten. Alles Weitere musst du selbst herstellen, deshalb entscheiden die ersten Häuser.
+Dein Hauptquartier hat Waren, Arbeiter und Soldaten. Alles Weitere musst du selbst herstellen, deshalb entscheiden die ersten Gebäude.
 * Zuerst kommen Holzfäller, Förster und ein Steinbruch, dann das, womit dein Volk baut: Bretter, Hartholz, Granit, Schilf oder Lehm.
 * Ein kleines Militärgebäude an der Grenze, in Richtung Berge und Wasser.
 * Fahnen auf jeder Straße, so viele wie hinpassen.
@@ -538,7 +538,7 @@ Weit weg vom Hauptquartier macht ein Lagerhaus jeden Weg kürzer. Jedem kannst d
 # wl.workers
 Arbeiter und Erfahrung
 Viele Arbeiter lernen bei der Arbeit. Aus einem Bergmann wird nach einiger Zeit ein Hauer, aus einem Schmied ein Meister. Bessere Gebäude verlangen solche Leute.
-* Lass einfache Häuser also eine Weile laufen, bevor du sie ausbaust.
+* Lass einfache Gebäude also eine Weile laufen, bevor du sie ausbaust.
 * Ein erfahrener Arbeiter kann auch immer die einfache Arbeit tun.
 * Neue Arbeiter werden aus Trägern, wenn ihr Werkzeug im Lager liegt. Kommt keiner, dann stell das Werkzeug her.
 = Ausbauen

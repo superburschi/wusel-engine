@@ -409,6 +409,9 @@ fn savegames_of_every_version_load() {
             curves += 1;
             assert_eq!([Number::Strength, Number::Weapons, Number::Lost].map(seen), [0; 3], "{} did not know them", path.display());
         }
+        if format < 12 {
+            assert_eq!(seen(Number::Army), 0, "{} did not know it", path.display());
+        }
         for _ in 0..500 {
             m.step(&[]);
         }

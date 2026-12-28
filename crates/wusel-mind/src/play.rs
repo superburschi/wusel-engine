@@ -10,11 +10,14 @@ use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::sync::Arc;
 use wusel_match::ai::{About, Ai, Brain, Cheat, Computer, Gift, Lasting, Seat, tribes_of};
-use wusel_match::setup::DARK_TRIBE;
+use wusel_match::setup::{DARK_TRIBE, Tribe};
 use wusel_match::{GameId, Match, Order};
 
 /// Games in which minds can play.
 pub const GAMES: [GameId; 2] = [GameId::S4, GameId::S2];
+
+/// The level at which the usual computer player builds by a plan.
+const HARD: u8 = 3;
 
 /// A computer player made of a recipe.
 pub struct Made {
@@ -24,6 +27,8 @@ pub struct Made {
     text: String,
     /// It has what the usual one of Settlers IV has: [`Ai::is_like_the_usual`].
     like_usual: bool,
+    /// Numbers of the tribes for which the usual one builds by it: [`Ai::builds_for_the_usual`].
+    for_usual: &'static [u8],
 }
 
 impl Made {
@@ -48,6 +53,11 @@ impl Made {
         Some(made)
     }
 
+    /// The hard one of the usual computer players builds by it with these tribes.
+    pub fn for_the_usual(self, tribes: &'static [u8]) -> Made {
+        Made { for_usual: tribes, ..self }
+    }
+
     fn with(recipe: Recipe, text: String) -> Option<Made> {
         let games: Vec<GameId> = recipe.game_ids().into_iter().filter(|g| GAMES.contains(g)).collect();
         let cheats = recipe.cheats();
@@ -64,7 +74,7 @@ impl Made {
             cheats: cheats.into_iter().filter(possible).map(|c| (1, c)).collect(),
             original: false,
         };
-        (!about.tribes.is_empty()).then_some(Made { about, recipe, text, like_usual: false })
+        (!about.tribes.is_empty()).then_some(Made { about, recipe, text, like_usual: false, for_usual: &[] })
     }
 
     pub fn its_recipe(&self) -> &Recipe {
@@ -91,6 +101,10 @@ impl Ai for Made {
 
     fn is_like_the_usual(&self) -> bool {
         self.like_usual
+    }
+
+    fn builds_for_the_usual(&self, tribe: Tribe, level: u8) -> bool {
+        level == HARD && tribe.game == GameId::S4 && self.for_usual.contains(&tribe.number)
     }
 
     fn begin(&self, seat: Seat, m: &Match, memory: Option<&[u8]>) -> Box<dyn Brain> {

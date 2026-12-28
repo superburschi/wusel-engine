@@ -449,8 +449,8 @@ pub const OPTIONS: &[Opt] = &[
         "message_list",
         C::Interface,
         &[S4],
-        Kind::Choice(&[ORIGINAL, ("time", "opt-message-list-time"), ("apart", "opt-message-list-apart")]),
-        [0, 1, 2],
+        Kind::Choice(&[ORIGINAL, ("time", "opt-message-list-time"), ("apart", "opt-message-list-apart"), ("one", "opt-message-list-one")]),
+        [0, 1, 3],
     ),
     local("chat_see_through", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local("ware_pages", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
@@ -489,6 +489,7 @@ pub const OPTIONS: &[Opt] = &[
         ]),
         [0, 0, 0],
     ),
+    local("clear_letters", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     // (the original forgot the button: what is set at the building site counts for good)
     local("healer_area", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("many_houses", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
@@ -579,7 +580,7 @@ pub const OPTIONS: &[Opt] = &[
         [0, 2, 2],
     ),
     // (the arrangement of the original stays in both presets that look like it)
-    local("modern_panel", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
+    local("modern_panel", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local("message_kinds", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     // how strong each computer player is, and nothing to write with where nobody reads
     local("players_page", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
@@ -650,7 +651,7 @@ pub const OPTIONS: &[Opt] = &[
     rule("small_repairs", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("sites_first", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("site_settings", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
-    rule("tool_line", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
+    rule("tool_line", C::Gameplay, &[S4], Kind::Switch, [0, 0, 0]),
     rule("trades_at_once", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("pioneer_ways", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("pioneers_allies", C::Gameplay, &[S4], Kind::Switch, [0, 0, 0]),

@@ -242,12 +242,12 @@ mod tests {
         let harmless = look(&g, carrier, Some(3));
         let all = [Some(1), Some(2), Some(3), None];
         assert!(all.iter().all(|v| look(&g, carrier, *v) == harmless));
-        // he can be seen: own, ally, enemy
-        let [own, ally, enemy, _] = all.map(|v| look(&g, id, v));
-        assert!(own != ally && ally != enemy && own != enemy && ![own, ally, enemy].contains(&harmless));
+        // he can be seen: ally, enemy. Whose he is knows that he does not fight, as whoever looks on
+        let [own, ally, enemy, nobody] = all.map(|v| look(&g, id, v));
+        assert!(ally != enemy && ![ally, enemy].contains(&harmless) && [own, nobody] == [harmless; 2]);
         let before = [enemy, harmless].map(|c| live(&g, c));
         disguised(&mut g, id);
-        assert_eq!(all.map(|v| look(&g, id, v)), [harmless, harmless, harmless, own]);
+        assert_eq!(all.map(|v| look(&g, id, v)), [harmless; 4]);
         assert_eq!([enemy, harmless].map(|c| live(&g, c)), [before[0] - 1, before[1] + 1]);
     }
 

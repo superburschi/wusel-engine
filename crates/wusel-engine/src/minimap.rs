@@ -270,8 +270,14 @@ impl Shown<'_> {
 
     /// What this player sees in somebody or a house: enemies in disguise are none.
     fn what(&self, e: &Entity) -> Option<What> {
+        use wusel_game::specialists::{SABOTEUR, THIEF};
+        // (with the option only who fights is a soldier, and the enemy's thieves and saboteurs that were seen through)
+        let fights = |stype: u16| match crate::options::on("map_marks") {
+            true => super::ui::glance::is_soldier(stype) || matches!(stype, SABOTEUR | THIEF) && self.viewer.is_some_and(|v| v != e.owner),
+            false => wusel_game::military::warrior_type(stype) != 0,
+        };
         Some(match &e.kind {
-            Kind::Settler(st) if wusel_game::military::warrior_type(st.stype) != 0 && !disguise::hides(self.game, e, self.viewer) => What::Soldier,
+            Kind::Settler(st) if fights(st.stype) && !disguise::hides(self.game, e, self.viewer) => What::Soldier,
             Kind::Settler(_) => What::Civilian,
             Kind::Vehicle(_) => What::Soldier,
             Kind::Building(_) => What::Building,

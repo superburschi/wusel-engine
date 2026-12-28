@@ -202,7 +202,11 @@ pub(super) fn standing(r: &Running) -> Option<Outcome> {
     }
     let here = here(r);
     let all = Outcome { title, ..window::standing(m, &names, &here, true) };
-    Some(known_of(all, |p| here.iter().any(|own| *own == p || m.shows_statistics(*own, p))))
+    // (alone there is nobody to keep a secret from, and where it has ended for all of a team it is none)
+    let ours = |p: &u8| here.iter().any(|own| own == p || m.are_allies(*own, *p));
+    let over = || (1..=m.players()).filter(|p| m.plays(*p) && ours(p)).all(|p| window::ended(m, p).is_some());
+    let all_of_them = !session.is_multiplayer() || over();
+    Some(known_of(all, |p| all_of_them || here.iter().any(|own| *own == p || m.shows_statistics(*own, p))))
 }
 
 /// The match is recorded, and nobody who still plays in it could be told what the recording shows.

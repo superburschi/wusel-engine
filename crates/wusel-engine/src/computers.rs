@@ -8,6 +8,7 @@ use wusel_match::ai::{self, About, Computer};
 /// only one. Whoever cheats is always marked, also on machines that do not
 /// have that computer player; whoever does not, but has a bonus, is "Lazy (normal, bonus)".
 pub fn name(c: &Computer) -> String {
+    let c = &c.as_chosen();
     let known = ai::find(c);
     let about = known.as_ref().map(|a| a.about());
     let name = about.map_or_else(|| c.name.clone(), title);

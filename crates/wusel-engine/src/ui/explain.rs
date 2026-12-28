@@ -13,9 +13,9 @@ use crate::text::{Align, TextRenderer};
 
 type Rect = [f32; 4];
 
-/// The letters of the name and of the text below it.
+/// The letters of a name, which are bold above a text, and of that text.
 const NAME: u8 = 9;
-const TEXT: u8 = 6;
+const HEADING: u8 = 7;
 /// The longest line, and what is left free: left, above and below, right. With the panel's frame,
 /// which is wider at the right, and with a line.
 const WIDEST: f32 = 250.0;
@@ -143,7 +143,8 @@ impl Ui {
             text = "";
         }
         let mut lines: Vec<(String, u8)> = Vec::new();
-        for (words, font) in [(name, NAME), (text, TEXT)] {
+        let above = if text.is_empty() { NAME } else { HEADING };
+        for (words, font) in [(name, above), (text, NAME)] {
             if !words.is_empty() {
                 let all = crate::painter::wrap(words, WIDEST, |s| self.text.line_width(s, font));
                 lines.extend(all.into_iter().map(|l| (l, font)));
@@ -161,7 +162,7 @@ impl Ui {
             Some(area) => (level(thing, size[1]), area, screen[1]),
             None => {
                 // (with the columns and lists beside the panel)
-                let parts: Vec<Rect> = self.panel_parts().chain(self.rest()).chain(self.glance.list_beside()).collect();
+                let parts: Vec<Rect> = self.panel_parts().chain(self.boxes_below()).chain(self.rest()).chain(self.glance.list_beside()).collect();
                 let (y, end) = beside_panel(thing, size[1], &parts, screen[1]);
                 // (above the messages, where they are in the way)
                 (y, [0.0, 0.0, end, screen[1]], self.messages_top_at(end + GAP).unwrap_or(screen[1]))

@@ -5,7 +5,7 @@ use crate::sprite::{Atlas, Batch, SpriteRef, linear};
 use std::collections::HashMap;
 
 /// (height px, bold, colour, shadow)
-const TEMPLATES: [(f32, bool, [u8; 3], bool); 21] = [
+const TEMPLATES: [(f32, bool, [u8; 3], bool); 23] = [
     (23.0, true, [117, 193, 219], true),
     (20.0, true, [254, 254, 254], true),
     (20.0, true, [254, 0, 0], true),
@@ -27,6 +27,8 @@ const TEMPLATES: [(f32, bool, [u8; 3], bool); 21] = [
     (18.0, true, [254, 0, 0], true),
     (15.0, true, [254, 254, 0], true),
     (15.0, true, [0, 0, 0], false),
+    (14.0, true, [150, 232, 110], true),
+    (14.0, true, [250, 164, 84], true),
 ];
 
 /// The template of the rows of a list.
@@ -38,6 +40,10 @@ pub const CHOSEN: u8 = 19;
 /// What is around letters of [`ROW`] that stand on the land itself: ours, too.
 pub const AROUND: u8 = 20;
 
+/// Of goods on their way: those that come, and those that are fetched. Ours, too.
+pub const COMES: u8 = 21;
+pub const GOES: u8 = 22;
+
 /// The em size of a font of cell height `px`, as Windows picks it: whole
 /// pixels, by Arial's (and Liberation Sans') ascent + descent of 2288 units in
 /// an em of 2048.
@@ -45,11 +51,24 @@ fn em(px: f32) -> f32 {
     (px * 2048.0 / 2288.0).round()
 }
 
+/// How often letters are drawn: their shadow, a dark edge all around if they are to have one, and
+/// they themselves. `k`: how large they are.
+fn passes(shadow: bool, edge: bool, k: f32, tint: [u8; 4]) -> Vec<([f32; 2], [u8; 4])> {
+    const BLACK: [u8; 4] = [0, 0, 0, 255];
+    let (far, near) = ((2.0 * k).round(), k.round().max(1.0));
+    let around = [[-near, -near], [near, -near], [-near, near], [near, near], [0.0, -near], [-near, 0.0]];
+    let edges = around.into_iter().filter(|_| shadow && edge).map(|at| (at, BLACK));
+    let shade = shadow.then_some(([far; 2], BLACK));
+    shade.into_iter().chain(edges).chain([([0.0; 2], tint)]).collect()
+}
+
 struct Glyph {
     sprite: Option<SpriteRef>,
 }
 
 pub struct TextRenderer {
+    /// Letters with a shadow have a dark edge, too: they can be read on any ground.
+    pub edge: bool,
     regular: fontdue::Font,
     bold: fontdue::Font,
     /// Chinese (and anything else Liberation Sans lacks): a subset of Noto
@@ -87,6 +106,7 @@ impl TextRenderer {
             cjk: None,
             glyphs: HashMap::new(),
             widths: HashMap::new(),
+            edge: false,
             dense: 1.0,
         })
     }
@@ -222,21 +242,16 @@ impl TextRenderer {
             rect[1]
         };
         let tint = linear([color[0], color[1], color[2], 255]);
-        let off = (2.0 * k).round();
-        let passes: &[(f32, [u8; 4])] = if shadow {
-            &[(off, [0, 0, 0, 255]), (0.0, tint)]
-        } else {
-            &[(0.0, tint)]
-        };
+        let passes = passes(shadow, self.edge, k, tint);
         // (all letters of a line begin on the same pixel of the screen)
         let dense = self.dense;
         let dot = |v: f32| (v * dense).round() / dense;
-        for &(o, col) in passes {
+        for &([right, down], col) in &passes {
             let mut x = x0;
             for c in s.chars() {
                 let g = self.glyph(device, queue, atlas, c, px, bold);
                 if let Some(sp) = g.sprite {
-                    let at = [dot(x) + o, dot(y0) + o];
+                    let at = [dot(x) + right, dot(y0) + down];
                     if clip {
                         batch.push_clipped(&sp, at, col, rect[0], rect[0] + rect[2]);
                     } else {
@@ -282,17 +297,13 @@ impl TextRenderer {
         let k = if disabled { 0.6 } else { 1.0 };
         let [r, g, b] = color.map(|c| (c as f32 * k) as u8);
         let tint = linear([r, g, b, 255]);
-        let passes: &[(f32, [u8; 4])] = if shadow {
-            &[(2.0, [0, 0, 0, 255]), (0.0, tint)]
-        } else {
-            &[(0.0, tint)]
-        };
-        for &(off, col) in passes {
+        let passes = passes(shadow, self.edge, 1.0, tint);
+        for &([right, down], col) in &passes {
             let mut x = x0;
             for c in s.chars() {
                 let g = self.glyph(device, queue, atlas, c, px, bold);
                 if let Some(sp) = g.sprite {
-                    batch.push(&sp, [x.round() + off, y0.round() + off], col);
+                    batch.push(&sp, [x.round() + right, y0.round() + down], col);
                 }
                 x += self.advance(c, px, bold);
             }
@@ -309,5 +320,13 @@ mod tests {
         let [row, chosen] = [ROW, CHOSEN].map(|t| TEMPLATES[t as usize]);
         assert_eq!((row.0, row.1, row.3), (chosen.0, chosen.1, chosen.3));
         assert_ne!(row.2, chosen.2);
+    }
+
+    #[test]
+    fn letters_are_drawn_over_what_is_behind_them() {
+        let drawn = |shadow, edge| passes(shadow, edge, 1.0, [9; 4]);
+        assert_eq!(drawn(true, false), [([2.0; 2], [0, 0, 0, 255]), ([0.0; 2], [9; 4])]);
+        assert_eq!((drawn(false, true).len(), drawn(true, true).len()), (1, 8));
+        assert_eq!(drawn(true, true).last(), Some(&([0.0; 2], [9; 4])));
     }
 }

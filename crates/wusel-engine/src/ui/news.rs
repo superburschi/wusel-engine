@@ -9,6 +9,10 @@
 //! somebody puts it away. Large, the box is half as high as the screen and an archive: what is done
 //! is there, too, and one chooses what kinds to see. The same message from several places is one
 //! line; every click goes to the next of them.
+//!
+//! Or it is one plain window as in the original, only easier to read: black, with the newest few lines
+//! of messages and chat together, and two small arrows: more of them, or none. The line for writing is
+//! there as long as somebody writes.
 
 use super::edges::LINE;
 use super::script::{Msg, game_seconds, hms};
@@ -27,6 +31,7 @@ use wusel_game::notices::Notice;
 /// Values of the option.
 const WITH_TIME: i32 = 1;
 const APART: i32 = 2;
+const ONE: i32 = 3;
 /// Letters: a line, one under the pointer, the time, a name.
 const TEXT: u8 = 9;
 const LIT: u8 = 10;
@@ -61,6 +66,13 @@ const ARROW: f32 = 24.0;
 const AROUND: f32 = 14.0;
 const MARK: f32 = 22.0;
 const BESIDE: f32 = 24.0;
+/// The one window: what is behind its lines, how many of them there are and how wide it is at most.
+const BLACK: [u8; 4] = [0, 0, 0, 250];
+const FEW: usize = 5;
+const WIDEST: f32 = 860.0;
+/// So far its lines are from its edges, and so large are its arrows.
+const EDGE: f32 = 6.0;
+const SMALL: f32 = 26.0;
 /// So long what somebody says stands there if the box is closed.
 const TALK: Duration = Duration::from_secs(15);
 /// The window of the original with its buttons (older, newer), and the small picture that opens it.
@@ -75,6 +87,11 @@ pub(super) fn with_time() -> bool {
 
 pub(super) fn apart() -> bool {
     crate::options::value("message_list") == APART
+}
+
+/// One black window for all of it.
+pub(super) fn one() -> bool {
+    crate::options::value("message_list") == ONE
 }
 
 /// The land shines through behind what people say, as behind the original's window.
@@ -143,7 +160,17 @@ impl Size {
         match crate::settings::get().message_bar {
             1 => Size::Open,
             2 => Size::Large,
+            // (the one window is there until somebody closes it)
+            0 if one() => Size::Open,
             _ => Size::Folded,
+        }
+    }
+
+    /// How the settings keep it.
+    fn number(self) -> u8 {
+        match self {
+            Size::Folded if one() => 3,
+            size => size as u8,
         }
     }
 }
@@ -454,7 +481,10 @@ impl News {
     /// How much is to be seen now, and of which list: who writes while it is folded up sees what is
     /// said.
     fn shown(&self) -> (Size, Tab) {
-        if self.is_folded() && self.typing.is_some() { (Size::Open, Tab::Chat) } else { (self.size, self.tab) }
+        match self.is_folded() && self.typing.is_some() {
+            true => (Size::Open, if one() { Tab::All } else { Tab::Chat }),
+            false => (self.size, if one() { Tab::All } else { self.tab }),
+        }
     }
 
     /// Where the box ends at the right, if it is there.
@@ -505,7 +535,12 @@ impl Ui {
 
     /// The chat is not drawn over the land, but here.
     pub fn has_chat(&self) -> bool {
-        apart() && !self.script.tutorial_game
+        (apart() || one()) && !self.script.tutorial_game
+    }
+
+    /// All of it is in one window, whose line for writing stays open. (The keyboard of a phone would cover the land.)
+    pub fn has_one_window(&self) -> bool {
+        one() && self.has_chat() && !self.touch
     }
 
     /// When a line was said.
@@ -575,7 +610,7 @@ impl Ui {
     fn size_news(&mut self, size: Size) {
         (self.news.size, self.news.back) = (size, 0);
         self.script.blink &= size == Size::Folded;
-        crate::settings::update(|s| s.message_bar = size as u8);
+        crate::settings::update(|s| s.message_bar = size.number());
     }
 
     /// The way back from the large box; `false` if it is not large.
@@ -658,6 +693,9 @@ impl Ui {
         if !self.has_chat() {
             return;
         }
+        if one() {
+            return self.draw_one(gpu, cache, sets, batch, white);
+        }
         let (width, height) = (self.screen.0 as f32, self.screen.1 as f32);
         let (size, tab) = self.news.shown();
         let wide = (width - self.beside_pages(high(size, self.touch, height))).max(200.0).min(width);
@@ -699,6 +737,73 @@ impl Ui {
             self.draw_writing(gpu, cache, batch, white, [inner[0], inner[1] + inner[3], inner[2], line]);
         }
         self.draw_lines(gpu, cache, sets, batch, white, inner, line, tab, size == Size::Large);
+    }
+
+    /// The one window: as high as its lines, and closed only as large as the sign that opens it.
+    fn draw_one(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
+        let (width, height) = (self.screen.0 as f32, self.screen.1 as f32);
+        let (size, tab) = self.news.shown();
+        let line = line_of(self.touch);
+        let writes = self.news.typing.is_some() || self.touch && self.news.may_chat;
+        let all = self.listed(tab, size == Size::Large);
+        let left = self.beside_pages(FEW as f32 * line + 2.0 * EDGE);
+        if size == Size::Folded || all.is_empty() && !writes {
+            let new = self.news.chat.len().saturating_sub(self.news.read) + self.waiting();
+            if new == 0 && all.is_empty() {
+                return;
+            }
+            let side = if self.touch { ROW_TOUCH + 12.0 } else { ROW + 12.0 };
+            let count = if new > 0 { new.to_string() } else { String::new() };
+            let beside = if new > 0 { self.text.line_width(&count, NAME).ceil() + 8.0 } else { 0.0 };
+            let at = [left, height - side, side + beside, side];
+            let lit = !self.touch && inside(at, self.pointer);
+            batch.push_rect(white, at, BLACK);
+            self.news.signs.draw(gpu, cache, batch, Sign::Talk, if lit { signs::BRIGHT } else { signs::GOLD }, [at[0] + 4.0, at[1] + 4.0, side - 8.0, side - 8.0]);
+            self.text.draw(gpu.0, gpu.1, &mut cache.atlas, batch, &count, NAME, [at[0] + side, at[1], beside, side], Align::Left, true, false);
+            self.news.area = Some(at);
+            return self.news.drawn.push((at, Press::Size(Size::Open), Some(tr!("messages-unfold"))));
+        }
+        self.news.read = self.news.chat.len();
+        let wide = (width - left).clamp(200.0_f32.min(width), WIDEST);
+        // (its arrows are at the right, one above the other)
+        let words = wide - 2.0 * EDGE - SMALL - 4.0;
+        let past = size == Size::Large;
+        let most = if past { ((height / 2.0 / line) as usize).max(FEW + 2) } else { FEW };
+        let rows = if past { most } else { self.rows_in(&all, words, line, most).clamp(2, most) };
+        let high = rows as f32 * line + if writes { line + 4.0 } else { 0.0 } + 2.0 * EDGE;
+        let area = [left, height - high, wide, high];
+        batch.push_rect(white, area, if see_through() { [0, 0, 0, 128] } else { BLACK });
+        self.news.area = Some(area);
+        let sides = [(Sign::Larger, Size::Large, tr!("messages-larger")), (Sign::Cross, Size::Folded, tr!("messages-fold"))];
+        for (n, (sign, to, name)) in sides.into_iter().enumerate() {
+            let (sign, to, name) = if n == 0 && past { (Sign::Smaller, Size::Open, tr!("messages-smaller")) } else { (sign, to, name) };
+            let side = if n == 0 { area[1] } else { area[1] + high / 2.0 };
+            let place = [left + wide - SMALL - EDGE, side.round(), SMALL + EDGE, (high / 2.0).round()];
+            let colour = if !self.touch && inside(place, self.pointer) { signs::BRIGHT } else { signs::GOLD };
+            let sits = [place[0], if n == 0 { area[1] + 1.0 } else { area[1] + high - SMALL - 1.0 }, SMALL, SMALL];
+            self.news.signs.draw(gpu, cache, batch, sign, colour, sits.map(f32::round));
+            self.news.drawn.push((place, Press::Size(to), Some(name)));
+        }
+        let mut inner = [left + EDGE, area[1] + EDGE, words, rows as f32 * line];
+        if writes {
+            self.draw_writing(gpu, cache, batch, white, [inner[0], inner[1] + inner[3] + 4.0, words, line]);
+        }
+        inner[3] += 0.5;
+        self.draw_lines(gpu, cache, sets, batch, white, inner, line, tab, past);
+    }
+
+    /// How many lines these entries take, at most so many.
+    fn rows_in(&mut self, all: &[Entry], w: f32, line: f32, most: usize) -> usize {
+        let wide = w - 29.0 - self.before() - line - 4.0;
+        let mut rows = 0;
+        for &entry in all.iter().rev() {
+            let wide = wide - self.eye_of(entry, line);
+            rows += self.rows_of(entry, wide, false).len();
+            if rows >= most {
+                return most;
+            }
+        }
+        rows
     }
 
     /// The signs of the lists, and the buttons at the right end, each in a thin golden frame. That of
@@ -890,7 +995,8 @@ impl Ui {
         }
         rows.reverse();
         self.news.back = self.news.back.min(rows.len().saturating_sub(room));
-        let w = self.draw_arrows(gpu, cache, sets, batch, [x, y, w, room as f32 * line], rows.len() > room);
+        // (the one window has arrows only if it is large: the wheel does the same)
+        let w = if one() && !past { w } else { self.draw_arrows(gpu, cache, sets, batch, [x, y, w, room as f32 * line], rows.len() > room) };
         for (n, row) in rows[window(rows.len(), self.news.back, room)].iter().enumerate() {
             self.draw_row(gpu, cache, batch, white, row, [x, y + n as f32 * line, w, line], true);
         }
@@ -950,7 +1056,7 @@ impl Ui {
             self.news.signs.draw(gpu, cache, batch, Sign::Eye, if on_eye { signs::BRIGHT } else { signs::GOLD }, place);
             self.news.drawn.push((look, Press::Look(n), Some(tr!("ui-view-look"))));
         }
-        if away {
+        if away && (!one() || self.touch || inside(at, self.pointer)) {
             self.text.draw(device, queue, &mut cache.atlas, batch, "×", if on_button && !on_eye { LIT } else { TEXT }, button, Align::Center, true, false);
             self.news.drawn.push((button, Press::Away(n), Some(if done { tr!("messages-drop") } else { tr!("messages-away") })));
         }

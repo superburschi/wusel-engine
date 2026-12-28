@@ -450,6 +450,7 @@ fn per_minute(made: &[(u32, u32)]) -> Vec<(u32, u32)> {
 fn told(m: &Match, n: Number) -> (String, &'static str, u8) {
     let percent = m.games()[..] == [GameId::S3] || m.games()[..] == [GameId::S4];
     match n {
+        Number::Army => (tr!("flow-stat-army"), "", 0),
         Number::Settlers => (tr!("flow-stat-settlers"), "", 1),
         Number::Soldiers => (tr!("flow-stat-soldiers"), "", 2),
         Number::Strength => (tr!("flow-stat-strength"), if percent { "%" } else { "" }, 7),
@@ -463,10 +464,11 @@ fn told(m: &Match, n: Number) -> (String, &'static str, u8) {
     }
 }
 
-/// In the order in which people ask for them.
+/// In the order in which people ask for them: the first is the one whose curves are there at once.
 const ORDER: [Number; Number::ALL.len()] = [
-    Number::Settlers,
+    Number::Army,
     Number::Soldiers,
+    Number::Settlers,
     Number::Strength,
     Number::Land,
     Number::Buildings,
@@ -560,6 +562,13 @@ pub(crate) fn standing(m: &Match, names: &BTreeMap<u8, String>, here: &[u8], run
     };
     let more = |n: Number, c: &Course| match n {
         Number::Settlers => table(tr!("flow-stat-people"), 0..Work::Swordsmen as usize),
+        Number::Army => {
+            let levels = m.soldiers_by_level();
+            let row = |c: &Contender| Some((c.number, c.name.clone(), c.color, levels.get(usize::from(c.number) - 1).copied().flatten()?.to_vec()));
+            let columns = (1..=3).map(|n| tr!("flow-stat-level", n = n)).collect();
+            let rows: Vec<_> = players.iter().filter_map(row).collect();
+            if rows.is_empty() { More::Nothing } else { More::Table(Score { name: tr!("flow-stat-levels"), columns, rows }) }
+        }
         Number::Soldiers => table(tr!("flow-stat-arms"), Work::Swordsmen as usize..Work::ALL.len()),
         Number::Land if players.len() > 1 => {
             More::Course(Box::new(Course { name: tr!("flow-stat-share"), unit: "%", shares: true, lines: c.lines.clone(), ..Course::default() }))

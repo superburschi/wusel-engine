@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What has to do with the match itself (option `save_page`): the two small buttons above the panel
-//! are for saving at once and for the menu, a short list in words. Leaving asks one question, on a
-//! page of its own; the large page with the savegames opens only for whoever wants it. Without the
-//! option all of it is as in the game.
+//! What has to do with the match itself (option `save_page`): the lower one of the two small buttons
+//! above the panel opens the menu, a short list in words, beside the goals and the players; the upper
+//! one is for the settings, as in the game. Leaving asks one question, on a page of its own; the large
+//! page with the savegames opens only for whoever wants it. Without the option all of it is as in the
+//! game.
 
 use super::{Extra, Local, Ui, UiEvent, tables};
 use crate::painter::own_control;
@@ -19,18 +20,15 @@ const LEAVING: usize = 34;
 const BAR: usize = 8;
 const TITLE: u16 = 60_070;
 
-const MENU: &str = "GUI_MAIN_OPT_TT";
-const SAVE: &str = "GUI_MAIN_LOSA_TT";
+pub(super) const MENU: &str = "GUI_MAIN_LOSA_TT";
 /// The game's tab for savegames: the list has them.
 const SAVES_TAB: &str = "GUI_SUB_SAVE_TT";
 /// That for leaving is the one of the list.
 pub(super) const TAB: &str = "GUI_SUB_QUIT_TT";
 
-/// The three that are left stand so much further to the left, in the middle of their row.
-const CLOSER: u16 = 24;
-
-/// Whoever holds the button for saving so long wants to see the savegames.
-const LONG: Duration = Duration::from_millis(500);
+/// The three that are left stand at the beginning, in the middle and at the end of the row, as wide as the
+/// page below it.
+const ENDS: (u16, u16) = (13, 197);
 
 /// The answers are where the list was: a second press that comes so soon was meant for that, and must
 /// not throw the match away.
@@ -62,6 +60,14 @@ pub(super) fn add(dat: &mut GuiDat) {
     dat.containers[PAGE] = Some(page);
 }
 
+/// Where things so wide begin that have the same room between each other from one end to the other.
+fn spread(wide: &[u16]) -> Vec<u16> {
+    let room = (ENDS.1 - ENDS.0).saturating_sub(wide.iter().sum());
+    let gaps = (wide.len() as u16).saturating_sub(1).max(1);
+    let before = |n: usize| wide[..n].iter().sum::<u16>() + room * n as u16 / gaps;
+    (0..wide.len()).map(|n| ENDS.0 + before(n)).collect()
+}
+
 impl Ui {
     /// The menu of the match, in the panel.
     pub(super) fn open_menu(&mut self) {
@@ -79,7 +85,7 @@ impl Ui {
         self.asked_since.is_some_and(|t| t.elapsed() < SOON)
     }
 
-    /// One of the two small buttons, if they are ours. `None`: it does what it does in the game.
+    /// The button of the menu, if that is ours. `None`: it does what it does in the game.
     pub(super) fn match_button(&mut self, name: &str) -> Option<UiEvent> {
         match name {
             _ if !on() => None,
@@ -91,32 +97,20 @@ impl Ui {
                 self.open_menu();
                 Some(UiEvent::PlaceBuilding(None))
             }
-            SAVE => {
-                let long = self.saving_since.take().is_some_and(|t| t.elapsed() >= LONG);
-                Some(self.save_match(long))
-            }
             _ => None,
         }
     }
 
-    /// Whether that button waits until it is let go: held for long it does something else.
-    pub(super) fn waits_for_long(&mut self, c: usize, name: &str) -> bool {
-        let waits = c == 0 && name == SAVE && on();
-        self.saving_since = waits.then(Instant::now);
-        waits
+    /// Saves at once, or opens the page with the savegames if that cannot be.
+    pub(super) fn save_match(&self) -> UiEvent {
+        if self.ways.save { UiEvent::SaveNow } else { UiEvent::Saves { load: false } }
     }
 
-    /// Saves at once, or opens the page with the savegames.
-    pub(super) fn save_match(&self, page: bool) -> UiEvent {
-        if page || !self.ways.save { UiEvent::Saves { load: false } } else { UiEvent::SaveNow }
-    }
-
-    /// What those buttons say.
+    /// What the button and its tab say.
     pub(super) fn name_match_buttons(&mut self) {
         let ours = on();
         let names = [
             (0, MENU, tr!("ui-menu"), tr!("ui-menu-about")),
-            (0, SAVE, tr!("ui-save-now"), tr!("ui-save-now-about")),
             (BAR, TAB, tr!("ui-menu"), tr!("ui-menu-about")),
         ];
         for (c, tip, name, about) in names {
@@ -143,9 +137,14 @@ impl Ui {
         }
         let saves = self.by_tip(BAR, SAVES_TAB).map(|k| k.id);
         if let Some(bar) = self.dat.containers.get_mut(BAR).and_then(Option::as_mut) {
-            for k in bar.controls.iter_mut().filter(|k| Some(k.id) != saves) {
-                k.x = if ours { k.x.saturating_sub(CLOSER) } else { k.x + CLOSER };
+            let mut left: Vec<_> = bar.controls.iter_mut().filter(|k| Some(k.id) != saves).collect();
+            left.sort_by_key(|k| k.x);
+            let at = spread(&left.iter().map(|k| k.width).collect::<Vec<_>>());
+            if ours {
+                self.apart = left.iter().map(|k| k.x).collect();
             }
+            let to = if ours { at } else { std::mem::take(&mut self.apart) };
+            left.iter_mut().zip(to).for_each(|(k, x)| k.x = x);
         }
         self.centred = ours;
     }
@@ -249,6 +248,8 @@ impl Ui {
 mod tests {
     use super::*;
 
+    const SETTINGS: &str = "GUI_MAIN_OPT_TT";
+
     /// One thing at a time: saving leaves the panel as it is, the page with the savegames never lies
     /// over the question whether to leave, and without the option the pages are the game's (with the
     /// installed game only).
@@ -264,11 +265,13 @@ mod tests {
                 ui.action(0, &k)
             };
             crate::options::EVERY.set(Some(1));
-            assert!(matches!(press(&mut ui, SAVE), Some(UiEvent::SaveNow)) && ui.is_open(9), "tribe {tribe}");
-            ui.saving_since = Instant::now().checked_sub(LONG);
-            assert!(matches!(press(&mut ui, SAVE), Some(UiEvent::Saves { load: false })) && !ui.is_open(LEAVING), "tribe {tribe}");
-            press(&mut ui, MENU);
+            assert!(!matches!(press(&mut ui, MENU), Some(UiEvent::SaveNow)), "tribe {tribe}: nothing is saved yet");
             assert!(ui.is_open(PAGE) && !ui.is_open(LEAVING), "tribe {tribe}");
+            assert!(matches!(ui.save_match(), UiEvent::SaveNow), "tribe {tribe}");
+            // the computer has the settings
+            press(&mut ui, SETTINGS);
+            assert!(ui.is_open(36) && !ui.is_open(PAGE), "tribe {tribe}");
+            press(&mut ui, MENU);
             // Escape, while it asks
             assert!(ui.ask_to_quit().is_some() && ui.stay().is_some() && ui.is_open(PAGE) && !ui.is_open(LEAVING), "tribe {tribe}");
             assert!(ui.stay().is_none(), "tribe {tribe}: nothing asks");
@@ -297,13 +300,13 @@ mod tests {
             assert!(ui.is_open(37), "tribe {tribe}");
             // what cannot be saved has the page
             ui.ways.save = false;
-            assert!(matches!(press(&mut ui, SAVE), Some(UiEvent::Saves { load: false })), "tribe {tribe}");
+            assert!(matches!(ui.save_match(), UiEvent::Saves { load: false }), "tribe {tribe}");
             crate::options::EVERY.set(Some(0));
             ui.name_match_buttons();
             assert_eq!(row(&ui), (58, 15), "tribe {tribe}: as in the game");
-            press(&mut ui, SAVE);
-            assert!(ui.is_open(33), "tribe {tribe}");
             press(&mut ui, MENU);
+            assert!(ui.is_open(33), "tribe {tribe}");
+            press(&mut ui, SETTINGS);
             assert!(ui.is_open(36), "tribe {tribe}");
             crate::options::EVERY.set(None);
         }

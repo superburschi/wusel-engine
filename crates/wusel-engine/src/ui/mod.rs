@@ -524,8 +524,8 @@ pub struct Ui {
     help_key: Option<(u32, Option<String>)>,
     /// The tabs of the match stand in the middle of their row.
     centred: bool,
-    /// The button for saving is held since then.
-    saving_since: Option<Instant>,
+    /// Where the tabs of that row stand in the game's files, from left to right.
+    apart: Vec<u16>,
     /// Since when the page asks whether to leave.
     asked_since: Option<Instant>,
     /// Volumes before muting with the on/off toggles.
@@ -569,7 +569,7 @@ pub struct Ui {
     /// A "?" as large as a finger, with its size; and the same with the pointer on it.
     mark: [Option<(u32, SpriteRef)>; 2],
     /// The small one, on the panel.
-    steel: [Option<SpriteRef>; 2],
+    relief: [Option<SpriteRef>; 2],
     /// Trade building waiting for a map click on its destination.
     pub trade_pick: Option<Id>,
     /// So many houses are chosen together, with the one whose window is open.
@@ -774,7 +774,7 @@ impl Ui {
             ways: Default::default(),
             help_key: None,
             centred: false,
-            saving_since: None,
+            apart: Vec::new(),
             asked_since: None,
             view_center: None,
             minimap_mask: panels::first_marks(),
@@ -819,7 +819,7 @@ impl Ui {
             ai_names: load_ai_names(),
             extras: Vec::new(),
             mark: [None; 2],
-            steel: [None; 2],
+            relief: [None; 2],
             trade_pick: None,
             houses: 1,
             trade_refused: None,
@@ -1386,7 +1386,7 @@ impl Ui {
                 Some(Local::Leave) => return Some(UiEvent::QuitToMenu),
                 Some(Local::SaveAndLeave) => return Some(UiEvent::SaveAndQuit),
                 Some(Local::Menu) => self.open_menu(),
-                Some(Local::SaveNow) => return Some(self.save_match(false)),
+                Some(Local::SaveNow) => return Some(self.save_match()),
                 Some(Local::Saves { load }) => return Some(UiEvent::Saves { load }),
                 Some(Local::Options) => self.show_main_tab(tables::MAIN_TABS[4]),
                 Some(Local::AskToLeave) => self.ask_to_leave(),
@@ -1460,11 +1460,6 @@ impl Ui {
                 if let Some(s) = self.ctl(c, track) {
                     s.value = Some(v);
                 }
-                Some(UiEvent::Clicked)
-            }
-            2 if self.waits_for_long(c, &self.tname(k.tooltip).to_string()) => {
-                self.held = Some(Held::Button(c, k.id));
-                self.set_pressed(c, k.id, true);
                 Some(UiEvent::Clicked)
             }
             // (20: a field to write in)
@@ -2259,10 +2254,9 @@ mod tests {
         for tribe in [0, 1, 2, 4] {
             let mut ui = Ui::new(&dir, tribe, rules.names()).unwrap();
             let [x, y, w, h] = told::PLACE.map(|v| v as i32);
-            // (the shadow of a sign ends a little before its place does, so that the "?" needs more than what
-            // lies between the places of the two signs above it)
-            let [upper, lower] = [610, 611].map(|id| ui.container(0).unwrap().controls.iter().find(|k| k.id == id).map(|k| (i32::from(k.y), i32::from(k.y + k.height))).unwrap());
-            assert!(y - lower.1 >= lower.0 - upper.1 + 4, "tribe {tribe}: the \"?\" at {y}, the signs {upper:?}, {lower:?}");
+            // (beside the computer, and no higher or lower than that)
+            let computer = ui.container(0).unwrap().controls.iter().find(|k| k.id == 610).unwrap();
+            assert!(x >= i32::from(computer.x + computer.width) && y >= i32::from(computer.y) && y + h <= i32::from(computer.y + computer.height), "tribe {tribe}");
             for main in 0..3 {
                 for nth in 0..5 {
                     ui.open_tab(main, nth);

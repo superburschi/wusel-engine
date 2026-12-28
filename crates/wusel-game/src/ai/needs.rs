@@ -67,8 +67,6 @@ fn of_a_vein(btype: u16, ore: impl Iterator<Item = i32>) -> i32 {
 const FINDS_LITTLE: i32 = 25;
 /// And with fewer than so many it is given up.
 const ALMOST_NOTHING: i32 = 10;
-/// So many carriers without work are enough while there is a plan.
-const FREE_WITH_A_PLAN: usize = 50;
 /// Cells around a mine where its people dig, and how far away the last of them is.
 const DUG: usize = 64;
 const REACHES: i32 = 4;
@@ -279,8 +277,13 @@ impl EcoAi {
     /// So many without work it wants to have. (While a plan is followed the buildings in it come first: no more than
     /// good players keep.)
     fn spare_people(g: &Game, pa: &PlayerAi) -> usize {
-        let usual = pa.skill_if_sturdy(g).spare as usize;
-        if pa.follows_a_plan() { usual.min(FREE_WITH_A_PLAN) } else { usual }
+        let skill = pa.skill_if_sturdy(g);
+        let many = match pa.follows_a_plan() {
+            false => skill.spare,
+            true if pa.census.count(b::WEAPONSMITH) == 0 => skill.free_first,
+            true => skill.free_later,
+        };
+        many as usize
     }
 
     /// It could do with another house: soon nobody will be left for the weapons there are. (What a

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What stands below the side panel with fewer pages (option `modern_panel`): three groups that look
-//! like the original's fields above them and have no buttons of their own. The pencil in the first
-//! line of the first one is for all three: while it is pressed only their names are there, a click on
-//! a name takes a group away (it is struck through) or brings it back, and pulling it puts it at
-//! another place. Where the pencil has no ground to stand on, the page of the interface has it.
-//! Without that option two other ones say what is there (`stock_view`, `second_view`), and with it
+//! like the original's fields above them and have no buttons at all. The page of the interface has one
+//! to change them: then only their names are there, a click on a name takes a group away (it is struck
+//! through) or brings it back, and pulling it puts it at another place. Without that option two other ones say what is there (`stock_view`, `second_view`), and with it
 //! they do so until somebody has changed something here.
 
 use super::edges::WIDTH;
@@ -13,7 +11,7 @@ use super::plate::{Look, SMALLEST};
 use super::signs::Sign;
 use super::{Extra, Local, Ui, tables};
 use crate::glance;
-use wusel_formats::guidat::{Container, Control};
+use wusel_formats::guidat::Container;
 
 /// A box below the panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,10 +81,8 @@ const FRAME: i32 = 10;
 const NAMES: i32 = NAME + 2 * FRAME;
 /// The least the second view has.
 const VIEW_LEAST: i32 = 174;
-/// The pencil: where it begins, how wide it and how high the place for a finger is.
-const PENCIL: [f32; 3] = [176.0, 20.0, 30.0];
-/// So much narrower are the numbers and the squads it stands beside.
-pub(super) const FOR_PENCIL: i32 = 20;
+/// The hook that ends the changing: where it begins and how wide it is.
+const DONE: [f32; 2] = [176.0, 20.0];
 
 /// These two options (`stock_view` and `second_view`) want this below the panel, where it looks as in
 /// the original.
@@ -104,8 +100,9 @@ fn lines_of([stocks, view]: [i32; 2]) -> Vec<Line> {
     let first = if own { Part::Numbers } else { Part::Overview };
     vec![
         Line { part: first, on: asked(first, [stocks, view]) },
-        Line { part: Part::View, on: view == 0 },
+        // (more squads make their box grow down, and nothing above it moves)
         Line { part: Part::Groups, on: true },
+        Line { part: Part::View, on: view == 0 },
     ]
 }
 
@@ -260,18 +257,6 @@ struct Pull {
     pulled: bool,
 }
 
-/// Where what changes the groups is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum Way {
-    /// There is nothing to change: the window ends too soon.
-    #[default]
-    Nowhere,
-    /// The pencil.
-    Pencil,
-    /// The page of the interface has it.
-    Page,
-}
-
 /// What is kept of all that between two frames.
 #[derive(Default)]
 pub(super) struct Below {
@@ -282,9 +267,8 @@ pub(super) struct Below {
     pub end: i32,
     /// Only the names are there, to be switched and pulled.
     pub editing: bool,
-    pub way: Way,
-    /// The group with the pencil.
-    pub lead: Option<Part>,
+    /// There is something to change: the window does not end too soon.
+    pub changes: bool,
     /// Where the names are, and whether one is below the other.
     names: Vec<(Part, [f32; 4])>,
     in_rows: bool,
@@ -376,7 +360,7 @@ impl Ui {
             false => (Vec::new(), false),
         };
         if !self.has_boxes() {
-            (self.modern.below.lead, self.modern.below.editing) = (None, false);
+            self.modern.below.editing = false;
         }
         let [numbers, groups] = [Part::Numbers, Part::Groups].map(|p| self.wants(p));
         self.glance.settle(numbers, groups, self.has_boxes());
@@ -387,9 +371,8 @@ impl Ui {
         self.modern.below.placed.iter().find(|p| p.part == part).copied()
     }
 
-    /// How high the groups that are wanted would be; `lead` has the pencil beside it.
-    fn wishes(&mut self, lead: Option<Part>, room: i32) -> Vec<Wish> {
-        self.modern.below.lead = lead;
+    /// How high the groups that are wanted would be.
+    fn wishes(&mut self, room: i32) -> Vec<Wish> {
         let mut wishes = Vec::new();
         for l in self.modern.below.lines.clone().into_iter().filter(|l| l.on && room >= NAMES) {
             let [all, least] = match l.part.container() {
@@ -411,40 +394,20 @@ impl Ui {
     pub(super) fn arrange_below(&mut self) {
         let top = self.pages_end();
         let room = self.screen.1 as i32 - top;
-        // (the first one that has room has the pencil, and that can make it higher)
-        let first = |placed: &[Placed]| placed.first().map(|p| p.part);
-        let mut placed = stack(top, room, &self.wishes(None, room));
-        let lead = first(&placed);
-        placed = stack(top, room, &self.wishes(lead, room));
-        let fits = first(&placed) == lead;
-        if !fits {
-            placed = stack(top, room, &self.wishes(None, room));
-        }
-        let ground = crate::options::on("to_the_edges");
-        self.modern.below.way = match (room >= NAMES, lead) {
-            (false, _) => Way::Nowhere,
-            (_, Some(_)) if fits => Way::Pencil,
-            (_, None) if ground => Way::Pencil,
-            _ => Way::Page,
-        };
+        let mut placed = stack(top, room, &self.wishes(room));
+        self.modern.below.changes = room >= NAMES;
         self.modern.below.editing &= room >= NAMES;
         let mut end = top;
         if self.modern.below.editing {
             end += self.name_groups(top, room, &placed);
             placed.clear();
-        } else if self.modern.below.way == Way::Pencil {
-            let [x, w, h] = PENCIL;
-            let pencil = Extra::local([x, (top + FRAME + 2) as f32, w, h], "", Local::Customise);
-            self.extras.push(Extra { look: Look::Sign(Sign::Pencil), tip: Some(tr!("ui-below-edit-tip")), ..pencil });
         }
         self.modern.below.end = placed.last().map_or(end, |p| p.y + p.high);
         self.modern.below.placed = placed;
         for part in [Part::Overview, Part::View] {
             let Some(c) = part.container() else { continue };
             if let (Some(p), Some(own)) = (self.below_at(part), self.container(c)) {
-                let lead = self.modern.below.lead == Some(part);
-                let controls = own.controls.iter().map(|k| if lead { beside_pencil(part, k) } else { k.clone() }).collect();
-                let page = Container { y: p.y as u16, height: p.high as u16, controls, ..own.clone() };
+                let page = Container { y: p.y as u16, height: p.high as u16, ..own.clone() };
                 self.lay_as_it_is(c, page);
             }
         }
@@ -458,7 +421,7 @@ impl Ui {
         let lines = self.modern.below.lines.clone();
         let blank = Extra::label([0.0; 4], "");
         let words: Vec<f32> = lines.iter().map(|l| self.text.line_width(&l.part.name(), blank.font)).collect();
-        let (left, wide) = (FRAME as f32, PENCIL[0] - FRAME as f32);
+        let (left, wide) = (FRAME as f32, DONE[0] - FRAME as f32);
         let high_in_rows = ROW * lines.len() as i32 + 2 * FRAME;
         let in_line = beside(left, wide, &words);
         let in_rows = in_line.is_none() && high_in_rows <= room;
@@ -479,7 +442,7 @@ impl Ui {
             let name = Extra::local(at, l.part.name(), Local::Below(l.part));
             self.extras.push(Extra { look: Look::Name { held: held == Some(l.part) }, center: !in_rows, on: l.on, tip: Some(tip), ..name });
         }
-        let [x, w, _] = PENCIL;
+        let [x, w] = DONE;
         let done = Extra::local([x, (top + FRAME) as f32, w, NAME as f32], "", Local::Customise);
         self.extras.push(Extra { look: Look::Sign(Sign::Done), on: true, tip: Some(tr!("ui-below-done")), ..done });
         high
@@ -504,6 +467,11 @@ impl Ui {
         let pages = self.open.iter().filter_map(|d| self.page(d.container)).filter(|c| matches!(c.slot, 0 | 2 | 6));
         let low = pages.filter(|c| f32::from(c.y) + f32::from(c.height) > top);
         low.map(|c| f32::from(c.x) + f32::from(c.width)).fold(super::edges::WIDTH, f32::max)
+    }
+
+    /// The boxes below the panel, for whatever has to stand beside them.
+    pub(super) fn boxes_below(&self) -> impl Iterator<Item = [f32; 4]> {
+        self.modern.below.placed.iter().map(|p| [0.0, p.y as f32, WIDTH, p.high as f32])
     }
 
     /// Where the panel ends with all that is below it.
@@ -581,19 +549,6 @@ impl Ui {
     }
 }
 
-/// The first line of one of the game's own boxes makes room for the pencil at its right end.
-fn beside_pencil(part: Part, k: &Control) -> Control {
-    // (above the line between the goods and the people)
-    const GOODS: u16 = 70;
-    let mut k = k.clone();
-    match part {
-        Part::Overview if k.y < GOODS && k.width < 60 => k.x -= k.x.saturating_sub(14) / 9,
-        Part::View if k.id == tables::CROSSHAIR => k.x -= 12,
-        _ => {}
-    }
-    k
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -607,12 +562,12 @@ mod tests {
     #[test]
     fn the_players_groups_are_kept() {
         let on = |now| lines_of(now).into_iter().filter(|l| l.on).map(|l| l.part).collect::<Vec<_>>();
-        assert_eq!(on([glance::PANEL, 0]), [Part::Overview, Part::View, Part::Groups]);
+        assert_eq!(on([glance::PANEL, 0]), [Part::Overview, Part::Groups, Part::View]);
         assert_eq!(on([glance::PANEL, 1]), [Part::Overview, Part::Groups]);
-        assert_eq!(on([glance::CORNER, 0]), [Part::View, Part::Groups]);
-        assert_eq!(on([glance::BOTH, 0]), [Part::Overview, Part::View, Part::Groups]);
+        assert_eq!(on([glance::CORNER, 0]), [Part::Groups, Part::View]);
+        assert_eq!(on([glance::BOTH, 0]), [Part::Overview, Part::Groups, Part::View]);
         assert_eq!(on([glance::NOTHING, 1]), [Part::Groups]);
-        assert_eq!(on([glance::NUMBERS, 0]), [Part::Numbers, Part::View, Part::Groups]);
+        assert_eq!(on([glance::NUMBERS, 0]), [Part::Numbers, Part::Groups, Part::View]);
         for stocks in [glance::NOTHING, glance::NUMBERS] {
             let mut mine = lines_of([stocks, 1]);
             mine.swap(0, 2);

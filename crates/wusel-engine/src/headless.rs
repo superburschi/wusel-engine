@@ -169,6 +169,7 @@ const NAMES: [(&str, Number); Number::ALL.len()] = [
     ("strength", Number::Strength),
     ("weapons", Number::Weapons),
     ("lost", Number::Lost),
+    ("army", Number::Army),
 ];
 
 fn statistics(m: &Match, title: &str, seed: u64, took: Duration) -> Value {

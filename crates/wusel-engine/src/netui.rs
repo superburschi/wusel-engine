@@ -20,6 +20,8 @@ const FONT: u8 = 9;
 pub struct NetUi {
     /// Chat line being typed (Enter opens, Enter sends, Esc cancels).
     pub input: Option<String>,
+    /// Enter only sends: the line stays for the next one until somebody presses Esc or clicks on the land.
+    pub stays: bool,
     /// What stood in it when the keyboard of a phone was put away, for the next time.
     draft: String,
     /// Whom the lines are for.
@@ -59,7 +61,7 @@ impl NetUi {
             match key {
                 PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => {
                     let line = std::mem::take(line);
-                    self.input = None;
+                    self.input = self.stays.then(String::new);
                     if !line.trim().is_empty()
                         && let Err(why) = session.say_to(session.player(), self.to.clone(), line.trim())
                     {
@@ -85,6 +87,13 @@ impl NetUi {
     pub fn open_chat(&mut self, session: &Session) {
         if session.chat_allowed() {
             self.input = Some(std::mem::take(&mut self.draft));
+        }
+    }
+
+    /// A click on the land: whoever has the line open all the time plays on.
+    pub fn leave_line(&mut self) {
+        if self.stays && self.input.is_some() {
+            self.put_aside();
         }
     }
 

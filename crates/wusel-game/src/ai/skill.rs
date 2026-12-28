@@ -140,6 +140,10 @@ skill! {
     /// 1: its first smelter, weaponsmith and barracks are begun one after the other without waiting until
     /// the one before stands, and their material comes first; 2: then the first mill and bakery, too.
     soon: i32 = 0,
+    /// While it follows a plan: carriers without work that are enough before its first weaponsmith is begun, and
+    /// after that.
+    free_first: i32 = 25,
+    free_later: i32 = 80,
     /// The most houses at the same time, when it is very short of people.
     homes: i32 = 1,
     /// Geologists that look at the mountains now and then.
@@ -245,13 +249,16 @@ const LEVELS: [Skill; 3] = [
 /// The most diggers and builders it wants when it follows a plan, however few sites it has: that brings its first
 /// iron to the smiths instead of into thirty shovels and hammers (level 3 after an hour: 76 instead of 69).
 const WITH_A_PLAN: [i32; 2] = [20, 22];
+/// So many homes at a time while it follows one: after an hour 78 carriers are free instead of 25, and there are as
+/// many soldiers of level 3 and twelve more of the others.
+const HOMES_WITH_A_PLAN: i32 = 5;
 
 impl PlayerAi {
     /// For what only those do who keep going ([`PlayerAi::sturdy`]).
     pub(super) fn skill(&self) -> Skill {
         let own = LEVELS[usize::from(self.level.clamp(1, 3)) - 1];
         let [diggers, builders] = WITH_A_PLAN;
-        let planned = |own: Skill| Skill { diggers: own.diggers.min(diggers), builders: own.builders.min(builders), ..own };
+        let planned = |own: Skill| Skill { diggers: own.diggers.min(diggers), builders: own.builders.min(builders), homes: own.homes.max(HOMES_WITH_A_PLAN), ..own };
         self.trial.unwrap_or_else(|| if self.follows_a_plan() { planned(own) } else { own })
     }
 

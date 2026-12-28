@@ -135,6 +135,8 @@ struct Plan {
     about: &'static str,
     /// Numbers of the tribes it is for; none: all.
     tribes: &'static [u8],
+    /// Those with which the usual hard computer player builds by it.
+    usual: &'static [u8],
     json: &'static str,
 }
 
@@ -144,6 +146,7 @@ static PLANS: [Plan; 5] = [
         name: "Romans test, small",
         about: "Experimental. Builds by a plan, step by step: a little wood and stone, food and the first barracks early, then more of everything.",
         tribes: &[],
+        usual: &[0],
         json: include_str!("styles/plan-romans.json"),
     },
     Plan {
@@ -151,6 +154,7 @@ static PLANS: [Plan; 5] = [
         name: "Romans test, medium",
         about: "Experimental. Builds by a plan, step by step: like the small one, but with more wood, stone and food before the first barracks.",
         tribes: &[],
+        usual: &[],
         json: include_str!("styles/plan-romans-middle.json"),
     },
     Plan {
@@ -158,6 +162,7 @@ static PLANS: [Plan; 5] = [
         name: "Romans test, large",
         about: "Experimental. Builds by a plan of good players, step by step: wood and stones in quantity first, then food, then mines and smelters, and the barracks last.",
         tribes: &[],
+        usual: &[],
         json: include_str!("styles/plan-romans-full.json"),
     },
     Plan {
@@ -165,6 +170,7 @@ static PLANS: [Plan; 5] = [
         name: "Vikings test",
         about: "Experimental. Builds by a plan of good players for Vikings: very much wood and stones, then food, then many mines, and the barracks last.",
         tribes: &[1],
+        usual: &[],
         json: include_str!("styles/plan-vikings-food.json"),
     },
     Plan {
@@ -172,6 +178,7 @@ static PLANS: [Plan; 5] = [
         name: "Vikings mana test",
         about: "Experimental. Builds by a plan of good players for Vikings: very much wood and stones, then mead for the temples, whose priests make iron of stones, and the barracks last.",
         tribes: &[1],
+        usual: &[],
         json: include_str!("styles/plan-vikings-mana.json"),
     },
 ];
@@ -180,7 +187,7 @@ static PLANS: [Plan; 5] = [
 pub fn plans() -> impl Iterator<Item = Made> {
     PLANS.iter().filter_map(|p| {
         let (recipe, _) = Recipe::read(p.json).ok()?;
-        Made::plan(Recipe { id: p.id.into(), name: p.name.into(), about: p.about.into(), author: "Wusel Engine".into(), ..recipe }, p.tribes)
+        Made::plan(Recipe { id: p.id.into(), name: p.name.into(), about: p.about.into(), author: "Wusel Engine".into(), ..recipe }, p.tribes).map(|made| made.for_the_usual(p.usual))
     })
 }
 

@@ -4,7 +4,9 @@
 
 use super::plate::Look;
 use super::{Extra, Ui, panels};
-use wusel_game::entity::{Id, PileRole};
+use crate::text::{COMES, GOES};
+use wusel_formats::guidat::{Container, Control};
+use wusel_game::entity::{Id, Pile, PileRole};
 use wusel_game::expected::Expected;
 use wusel_game::game::Game;
 use wusel_game::idle::Idle;
@@ -20,7 +22,48 @@ const AGAIN: u32 = 28;
 /// What was worked out last: of which house with the middle of its work where, and when.
 pub(super) type Known = (Id, (i32, i32), u32, Option<Expected>);
 
+/// Goods of a pile that carriers have in hand or go for.
+#[derive(Clone, Copy, Default)]
+pub(super) struct OnTheWay {
+    comes: u8,
+    goes: u8,
+}
+
+impl OnTheWay {
+    /// What the people of the house itself bring and take does not count.
+    pub(super) fn of(p: &Pile) -> Self {
+        let (comes, goes) = (p.coming, p.leaving.min(p.amount));
+        match p.role {
+            PileRole::Production => OnTheWay { comes: 0, goes },
+            PileRole::Trade => OnTheWay { comes, goes },
+            _ => OnTheWay { comes, goes: 0 },
+        }
+    }
+}
+
 impl Ui {
+    /// Beside the number `shown` of a pile on the page: how many more are coming, and how many are being fetched.
+    /// Both at once (in a storage) stand on both sides of it.
+    pub(super) fn show_on_the_way(&mut self, page: &Container, label: &Control, shown: &str, way: OnTheWay) {
+        if way.comes == 0 && way.goes == 0 || !crate::options::on("workshop_reasons") {
+            return;
+        }
+        let half = self.text.line_width(shown, label.font) / 2.0;
+        let middle = f32::from(page.x + label.x) + f32::from(label.width) / 2.0;
+        let (y, h) = (f32::from(page.y + label.y), f32::from(label.height));
+        let mut put = |text: String, font: u8, tip: String, left: bool| {
+            let wide = self.text.line_width(&text, font) + 6.0;
+            let x = if left { middle - half - wide + 1.0 } else { middle + half - 1.0 };
+            self.extras.push(Extra { font, tip: Some(tip), ..Extra::label([x.round(), y, wide, h], text) });
+        };
+        if way.comes > 0 {
+            put(format!("+{}", way.comes), COMES, tr!("ui-goods-come", n = u32::from(way.comes)), false);
+        }
+        if way.goes > 0 {
+            put(format!("\u{2212}{}", way.goes), GOES, tr!("ui-goods-go", n = u32::from(way.goes)), way.comes > 0);
+        }
+    }
+
     /// What the house brings where it is. Its worker's ways are walked for it, so not in every picture.
     fn expected(&mut self, g: &Game, id: Id) -> Option<Expected> {
         let center = g.entities.building(id)?.work_center;
@@ -48,9 +91,31 @@ impl Ui {
         Some([f32::from(page.x + left), f32::from(page.y) + TOP, f32::from(right - left), 2.0 * LINE])
     }
 
+    /// The picture of the worker stands a little higher, away from the first line, if there are lines, and so does
+    /// how many of these buildings are not finished, above it.
+    fn lift_worker(&mut self, c: usize, up: bool) {
+        // (each with its kind and size; in the files they are below the end of these heights, and go up into them)
+        const PARTS: [(u8, [u16; 2], std::ops::RangeInclusive<u16>, u16); 2] = [(6, [20, 45], 77..=82, 6), (4, [30, 20], 60..=64, 5)];
+        let page = self.dat.containers.get_mut(c).and_then(Option::as_mut);
+        for k in page.into_iter().flat_map(|p| &mut p.controls).filter(|k| k.x == 20) {
+            let part = PARTS.iter().find(|p| (p.0, p.1) == (k.kind, [k.width, k.height]) && (*p.2.start()..=p.2.end() + p.3).contains(&k.y));
+            let Some((.., high, by)) = part else { continue };
+            match (up, high.contains(&k.y)) {
+                (true, false) => k.y -= by,
+                (false, true) => k.y += by,
+                _ => {}
+            }
+        }
+    }
+
     /// The panel `c` of the building `id`.
     pub(super) fn update_reason(&mut self, g: &Game, id: Id, c: usize) {
-        if !matches!(c, 15 | 18 | 19 | 20 | 21 | 24) || !crate::options::on("workshop_reasons") {
+        let says = crate::options::on("workshop_reasons");
+        if !matches!(c, 15 | 18 | 19 | 20 | 21 | 24) {
+            return;
+        }
+        self.lift_worker(c, says);
+        if !says {
             return;
         }
         let Some(rect) = self.above_the_line(c) else { return };
@@ -69,25 +134,38 @@ impl Ui {
                 s.tip = Some(tr!("ui-expected-bar", percent = e.percent()));
             }
         }
+        let [x, y, w, h] = rect;
+        let shown = expected.filter(|e| e.ticks > 0).zip(made);
+        if let Some((e, good)) = shown {
+            let ten = e.in_ten_minutes();
+            let mut tip = tr!("ui-expected-rate", good = &self.good_name(good));
+            if let Some(last) = &last {
+                tip = format!("{tip} {last}");
+            }
+            let rate = tr!("ui-per-minute", whole = ten / 10, tenth = ten % 10);
+            let text = format!("{rate}  ·  {} %", e.percent());
+            self.extras.push(Extra { look: Look::Good(good), tip: Some(tip), ..Extra::label([x, y, w, LINE], text) });
+        }
+        // (why it stands still comes below what it could bring, and has both lines if there is none)
         if let Some(why) = g.why_idle(id) {
             let full = why == Idle::NoRoom && full_for(btype).is_some();
-            let tip = if full { Some(tr!("ui-why-full-hint")) } else { last };
             let text = self.reason(&why);
-            let [x, y, w, h] = rect;
-            // (one line stands in the middle of both)
-            let rect = if self.text.line_width(&text, 9) <= w - 6.0 { [x, y + LINE / 2.0, w, LINE] } else { [x, y, w, h] };
-            self.extras.push(Extra { wrap: true, tip, ..Extra::label(rect, text) });
+            let fits = self.text.line_width(&text, 9) <= w - 6.0;
+            let short = if shown.is_some() && !fits { self.shortened(&text, 9, w - 6.0) } else { text.clone() };
+            let tip = match full {
+                true => Some(tr!("ui-why-full-hint")),
+                false if short != text => Some(text),
+                false => last,
+            };
+            let rect = match (shown.is_some(), fits) {
+                (true, _) => [x, y + LINE, w, LINE],
+                (false, true) => [x, y + LINE / 2.0, w, LINE],
+                (false, false) => [x, y, w, h],
+            };
+            self.extras.push(Extra { wrap: shown.is_none(), tip, ..Extra::label(rect, short) });
             return;
         }
-        let (Some(e), Some(good)) = (expected.filter(|e| e.ticks > 0), made) else { return };
-        let [x, y, w, _] = rect;
-        let ten = e.in_ten_minutes();
-        let mut tip = tr!("ui-expected-rate", good = &self.good_name(good));
-        if let Some(last) = last {
-            tip = format!("{tip} {last}");
-        }
-        let rate = tr!("ui-per-minute", whole = ten / 10, tenth = ten % 10);
-        self.extras.push(Extra { look: Look::Good(good), tip: Some(tip), ..Extra::label([x, y, w, LINE], rate) });
+        let Some((e, _)) = shown else { return };
         if let Some(left) = left_for(g, tribe, btype) {
             let text = match left {
                 Left::Trees => tr!("ui-left-trees", n = e.left),

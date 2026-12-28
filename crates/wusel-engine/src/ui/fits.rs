@@ -152,7 +152,6 @@ impl Ui {
                     let on = pages.iter().flat_map(|p| p.controls.iter().map(move |k| (p, k))).find(|(p, k)| self.drawn(p, k).is_some_and(|there| meet(rect, there)));
                     out.extend(on.map(|(p, k)| format!("{name} {rect:?} lies on control {} ({}) of page {}", k.id, self.tname(k.tooltip), p.index)));
                 } else if !within(rect, [0.0, self.pages_end() as f32, super::edges::WIDTH, self.screen.1 as f32]) {
-                    // (the pencil can stand in a box of ours)
                     out.push(format!("{name} {rect:?} is beside every page"));
                 }
                 continue;
@@ -854,8 +853,8 @@ fn the_panel_changes_during_a_match() {
     TRIED.set(false);
 }
 
-/// In a lesson, too, whose pages are the original's, the three groups stand below the panel with their
-/// pencil. Without this panel there is what the original has.
+/// In a lesson, too, whose pages are the original's, the three groups stand below the panel. Without this
+/// panel there is what the original has. Nothing there changes them.
 #[test]
 fn boxes_below_in_a_lesson() {
     use super::below::{KEPT, Part};
@@ -879,23 +878,11 @@ fn boxes_below_in_a_lesson() {
             KEPT.take();
             (0..2).for_each(|_| ui.update(&g, 1, &sound));
             let order: Vec<Part> = ui.modern.below.placed.iter().map(|p| p.part).collect();
-            let pencil = ui.extras.iter().find(|e| e.clickable() && e.local == Some(Local::Customise)).map(|e| e.rect);
             let about = format!("lesson {lesson}, modern {modern}");
             assert_eq!(ui.is_modern(), modern && !lesson, "{about}");
-            assert_eq!(pencil.is_some(), modern, "{about}");
             assert!(ui.is_open(tables::OVERVIEW), "{about}");
-            let Some([x, y, w, h]) = pencil else {
-                assert!(order.is_empty(), "{about}");
-                continue;
-            };
-            assert_eq!(order, [Part::Overview, Part::View, Part::Groups], "{about}");
-            for editing in [true, false] {
-                ui.click(x + w / 2.0, y + h / 2.0);
-                ui.mouse_up(x + w / 2.0, y + h / 2.0);
-                ui.update(&g, 1, &sound);
-                let names = ui.extras.iter().filter(|e| matches!(e.local, Some(Local::Below(_)))).count();
-                assert_eq!(names, if editing { 3 } else { 0 }, "{about}");
-            }
+            assert_eq!(order, if modern { &[Part::Overview, Part::Groups, Part::View][..] } else { &[] }, "{about}");
+            assert!(!ui.extras.iter().any(|e| e.local == Some(Local::Customise)), "{about}");
         }
     }
     crate::options::EVERY.set(None);
@@ -935,11 +922,11 @@ fn the_first_frame_is_complete() {
     TRIED.set(false);
 }
 
-/// With fewer pages three groups stand below them. The pencil in the first line of the first one leaves
-/// only their names: a click there takes one away or brings it back, and pulling changes the order.
+/// With fewer pages three groups stand below them. A button on the page of the interface leaves only
+/// their names: a click there takes one away or brings it back, and pulling changes the order.
 #[test]
 fn boxes_below_fewer_pages() {
-    use super::below::{KEPT, Part, Way};
+    use super::below::{KEPT, Part};
     let Some(dir) = wusel_formats::install::find() else { return };
     let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
     let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
@@ -979,27 +966,20 @@ fn boxes_below_fewer_pages() {
         g.mil.players[0].groups[n].clone_from(&groups[0]);
     }
     frame(&mut ui, &g);
-    assert_eq!(order(&ui), [Part::Overview, Part::View, Part::Groups]);
-    let last = ui.modern.below.placed[2];
-    assert!(last.high == 46 && last.y + last.high == 1024, "{last:?}");
+    assert_eq!(order(&ui), [Part::Overview, Part::Groups, Part::View]);
+    let squads = ui.modern.below.placed[1];
+    assert!(squads.high == 46 && squads.y == 768, "{squads:?}");
     let [_, y, _, high] = ui.window_rect().unwrap();
-    assert!(y > 768 && high > 100 && y + high < last.y as u32);
-    // the game's own box is where it is clicked, and the pencil lies on nothing
+    assert!(y > 768 + 46 && high > 100 && y + high < 1024);
+    // the game's own box is where it is clicked
     let page = ui.page(tables::OVERVIEW).unwrap().clone();
     let k = page.controls.iter().find(|k| k.id == 621).unwrap();
     let (x, y) = (f32::from(page.x + k.x) + 5.0, f32::from(page.y + k.y) + 5.0);
     assert!(ui.control_at(x, y).is_some_and(|(c, k)| c == tables::OVERVIEW && k.id == 621));
-    let free = |ui: &Ui, c: usize| {
-        let (page, pencil) = (ui.page(c).unwrap(), button(ui, Local::Customise).unwrap());
-        let at = |k: &Control| [f32::from(page.x + k.x), f32::from(page.y + k.y), f32::from(k.width), f32::from(k.height)];
-        assert!(page.controls.iter().all(|k| !meet(at(k), pencil)), "{pencil:?}");
-        assert!(within(pencil, [0.0, f32::from(page.y), 210.0, f32::from(page.height)]));
-    };
-    free(&ui, tables::OVERVIEW);
     // only the names, in one line
     let high = ui.modern.below.placed[0].y;
     press(&mut ui, &g, Local::Customise);
-    let names = [Part::Overview, Part::View, Part::Groups].map(|p| button(&ui, Local::Below(p)).unwrap());
+    let names = [Part::Overview, Part::Groups, Part::View].map(|p| button(&ui, Local::Below(p)).unwrap());
     assert!(order(&ui).is_empty() && !ui.is_open(tables::OVERVIEW) && ui.window_rect().is_none());
     assert!(names.iter().all(|r| r[1] == names[0][1]) && ui.below_end() == high + 46, "{names:?}");
     // a click takes one away: it is struck through, and there again after another one
@@ -1007,10 +987,9 @@ fn boxes_below_fewer_pages() {
     let name = |ui: &Ui, part: Part| ui.extras.iter().find(|e| e.local == Some(Local::Below(part))).unwrap().clone();
     assert!(!name(&ui, Part::Overview).on && name(&ui, Part::View).on);
     press(&mut ui, &g, Local::Customise);
-    assert_eq!(order(&ui), [Part::View, Part::Groups]);
-    free(&ui, tables::WINDOW);
+    assert_eq!(order(&ui), [Part::Groups, Part::View]);
     turn(&mut ui, &g, Part::Overview);
-    assert_eq!(order(&ui), [Part::Overview, Part::View, Part::Groups]);
+    assert_eq!(order(&ui), [Part::Overview, Part::Groups, Part::View]);
     // pulled to the front, and nothing is switched by that
     press(&mut ui, &g, Local::Customise);
     let [x, y, w, h] = button(&ui, Local::Below(Part::Groups)).unwrap();
@@ -1027,10 +1006,10 @@ fn boxes_below_fewer_pages() {
     ui.screen = (1366, 768);
     frame(&mut ui, &g);
     assert!(order(&ui) == [Part::Overview] && ui.modern.below.end == 768);
-    // without any of them the pencil stands on the empty ground
+    // without any of them the page still has the button
     ui.screen = (1280, 1024);
     frame(&mut ui, &g);
-    for part in [Part::Overview, Part::View, Part::Groups] {
+    for part in [Part::Overview, Part::Groups, Part::View] {
         turn(&mut ui, &g, part);
     }
     assert!(order(&ui).is_empty() && button(&ui, Local::Customise).is_some() && ui.window_rect().is_none());
@@ -1062,7 +1041,7 @@ fn boxes_below_fewer_pages() {
     // where the window ends with the panel there is nothing to change
     ui.screen = (1024, 640);
     frame(&mut ui, &g);
-    assert!(ui.modern.below.way == Way::Nowhere && button(&ui, Local::Customise).is_none() && order(&ui).is_empty());
+    assert!(!ui.modern.below.changes && button(&ui, Local::Customise).is_none() && order(&ui).is_empty());
     // without the option it is what the other options say
     ui.screen = (1920, 1080);
     TRIED.set(false);

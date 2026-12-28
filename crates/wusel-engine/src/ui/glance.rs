@@ -78,8 +78,10 @@ fn parts(sum: usize) -> &'static [u8] {
     }
 }
 
-fn is_soldier(stype: u16) -> bool {
-    matches!(stype, 29..=44 | 61..=63)
+/// Whether somebody of this kind fights: no pioneers, geologists and the like.
+pub(crate) fn is_soldier(stype: u16) -> bool {
+    use wusel_game::military::{self, wt};
+    matches!(military::warrior_type(stype), wt::SWORD | wt::BOW | wt::SPECIAL | wt::LEADER)
 }
 
 impl What {
@@ -367,11 +369,6 @@ fn bands([x, y, w, h]: Area, groups: usize, row: i32) -> Vec<Area> {
 /// What a box as wide as the panel has within its frame, which is wider on the right.
 fn within_box([x, y, w, h]: Area) -> Area {
     [x + FRAME, y + FRAME, w - FRAME - RIGHT, h - 2 * FRAME]
-}
-
-/// With the pencil at its right end.
-fn slimmer([x, y, w, h]: Area, slim: bool) -> Area {
-    [x, y, if slim { w - below::FOR_PENCIL } else { w }, h]
 }
 
 fn on(area: &Area, (x, y): (f32, f32)) -> bool {
@@ -838,8 +835,7 @@ impl Ui {
     pub(super) fn numbers_high(&mut self, room: i32) -> [i32; 2] {
         let shown = self.glance.shown();
         let (numbers, widest) = self.sorts(&shown);
-        let slim = self.beside_pencil(Part::Numbers);
-        let inner = |high: i32| slimmer(within_box([0, 0, super::edges::WIDTH as i32, high]), slim);
+        let inner = |high: i32| within_box([0, 0, super::edges::WIDTH as i32, high]);
         let end = |high: i32| {
             let b = block(inner(high), numbers, widest, 0)?;
             Some((b.cells.len(), b.end() + FRAME))
@@ -863,11 +859,6 @@ impl Ui {
         [rows, rows.min(1)].map(|rows| if rows > 0 { rows as i32 * GROUP + 2 * FRAME } else { 0 })
     }
 
-    /// The pencil stands beside the first line of this box.
-    fn beside_pencil(&self, part: Part) -> bool {
-        self.glance.boxes && self.modern.below.lead == Some(part)
-    }
-
     /// The box with the groups: where it is, and where they are.
     fn draw_groups(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) -> Option<(Area, Vec<(Area, u8)>)> {
         let p = self.below_at(Part::Groups)?;
@@ -875,7 +866,7 @@ impl Ui {
         let (rows, many) = ((p.high - 2 * FRAME) / GROUP, self.glance.groups.len() as i32);
         let row = BESIDE.into_iter().find(|row| (many + row - 1) / row <= rows).unwrap_or(BESIDE[3]);
         let groups = self.glance.groups.clone();
-        let all = bands(slimmer(within_box(area), self.beside_pencil(Part::Groups)), groups.len(), row);
+        let all = bands(within_box(area), groups.len(), row);
         for (&at, band) in all.iter().zip(&groups) {
             if on(&at, self.pointer) {
                 outline(batch, white, rect(at), UNDER);
@@ -912,7 +903,7 @@ impl Ui {
         let shown = self.glance.shown();
         let groups = if boxes { Vec::new() } else { self.glance.groups.clone() };
         let (numbers, widest) = self.sorts(&shown);
-        let Some(all) = block(slimmer(within_box(area), self.beside_pencil(Part::Numbers)), numbers, widest, groups.len()) else { return false };
+        let Some(all) = block(within_box(area), numbers, widest, groups.len()) else { return false };
         // (where the panel goes on to the lower edge it has its ground already)
         if boxes || self.ground().is_none() {
             area[3] = all.end() + FRAME - area[1];

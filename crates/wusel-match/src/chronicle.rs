@@ -44,10 +44,14 @@ pub enum Number {
     Weapons,
     /// Own soldiers lost; 0 where the game does not count them (Settlers I to III).
     Lost,
+    /// So many swordsmen of the first level at 100 percent would be as strong abroad as all soldiers
+    /// together are now, by their health, their blows and the strength of their player. Only in
+    /// Settlers III and IV: 0 where another game is part of the match.
+    Army,
 }
 
 impl Number {
-    pub const ALL: [Number; 10] = [
+    pub const ALL: [Number; 11] = [
         Number::Land,
         Number::Buildings,
         Number::Settlers,
@@ -58,6 +62,7 @@ impl Number {
         Number::Strength,
         Number::Weapons,
         Number::Lost,
+        Number::Army,
     ];
 
     /// How it is now, not what has come together since the start.
@@ -65,9 +70,13 @@ impl Number {
         !matches!(self, Number::Goods | Number::Gold | Number::Beaten | Number::Weapons | Number::Lost)
     }
 
-    /// Not known in saves before [`COMPLETE`].
-    fn is_late(self) -> bool {
-        matches!(self, Number::Strength | Number::Weapons | Number::Lost)
+    /// Not known in saves before this format.
+    fn since(self) -> u32 {
+        match self {
+            Number::Strength | Number::Weapons | Number::Lost => COMPLETE,
+            Number::Army => ARMY,
+            _ => 0,
+        }
     }
 }
 
@@ -106,6 +115,8 @@ pub type Sample = [u32; Number::ALL.len()];
 
 /// Savegames know all numbers since this format, and when somebody was out.
 pub(crate) const COMPLETE: u32 = 10;
+/// … and how strong the soldiers are together since this one.
+pub(crate) const ARMY: u32 = 12;
 
 /// The most samples that are kept. When there are more, every other one goes.
 const MOST: usize = 240;
@@ -129,6 +140,8 @@ pub struct Chronicle {
     ends: Vec<End>,
     /// In a match from a save before [`COMPLETE`]: the first minute with all numbers.
     late: u32,
+    /// The same of a save before [`ARMY`].
+    later: u32,
 }
 
 impl Chronicle {
@@ -159,7 +172,11 @@ impl Chronicle {
     /// Minutes since the start and the number then, oldest first.
     pub fn curve(&self, player: u8, number: Number) -> impl Iterator<Item = (u32, u32)> {
         let at = usize::from(player).wrapping_sub(1);
-        let from = if number.is_late() { self.late } else { 0 };
+        let from = match number.since() {
+            0 => 0,
+            ARMY => self.later,
+            _ => self.late,
+        };
         let known = self.samples.iter().filter(move |s| s.0 >= from);
         known.filter_map(move |(minute, all)| Some((*minute, all.get(at)?[number as usize])))
     }
@@ -202,11 +219,16 @@ impl Match {
             }
     }
 
-    /// It comes from a save before [`COMPLETE`].
-    pub(crate) fn begin_late(&mut self) {
+    /// It comes from a save of this format: what that did not know begins now.
+    pub(crate) fn begin_late(&mut self, format: u32) {
         let minute = (self.seconds() / 60) as u32 + 1;
-        Arc::make_mut(&mut self.chronicle).late = minute;
-        self.write_ends(true);
+        if format < ARMY {
+            Arc::make_mut(&mut self.chronicle).later = minute;
+        }
+        if format < COMPLETE {
+            Arc::make_mut(&mut self.chronicle).late = minute;
+            self.write_ends(true);
+        }
     }
 
     /// How everybody is doing now, by player.
@@ -228,6 +250,9 @@ impl Match {
                         *s = s3[at];
                     }
                     s[Number::Strength as usize] = 0;
+                    if m.s2().is_some() {
+                        s[Number::Army as usize] = 0;
+                    }
                 }
                 all
             }
@@ -256,6 +281,88 @@ impl Match {
                         *p = None;
                     } else if m.plays_s3(player) {
                         *p = of_s3.get(usize::from(player) - 1).copied().flatten();
+                    }
+                }
+                all
+            }
+        }
+    }
+}
+
+/// How strong soldiers are together who have these health points times damage each: whoever has half as
+/// many must be four times as good, for both the blows and the time they are dealt in are fewer.
+#[derive(Default)]
+struct Army {
+    soldiers: f64,
+}
+
+impl Army {
+    fn add(&mut self, health: i32, blow: i32) {
+        self.soldiers += (f64::from(health.max(0)) * f64::from(blow.max(0))).sqrt();
+    }
+
+    /// In swordsmen like this one, for a strength in percent.
+    fn as_many(&self, (health, blow): (i32, i32), strength: f64) -> u32 {
+        let one = (f64::from(health.max(1)) * f64::from(blow.max(1))).sqrt();
+        (self.soldiers * (strength.max(0.0) / 100.0).sqrt() / one).round() as u32
+    }
+}
+
+fn armies_of_s4(g: &Game) -> Vec<u32> {
+    let mut all: Vec<Army> = g.players.iter().map(|_| Army::default()).collect();
+    for e in g.entities.iter().filter(|e| e.alive) {
+        let (Kind::Settler(s), Some(a)) = (&e.kind, all.get_mut(usize::from(e.owner).wrapping_sub(1))) else { continue };
+        if is_fighter(s.stype) && let Some((health, _)) = g.settler_hp(e.id) {
+            a.add(health, g.base_damage(e.tribe, s.stype));
+        }
+    }
+    let first = (g.max_hp(0, SWORDSMAN), g.base_damage(0, SWORDSMAN));
+    (1u8..).zip(&all).map(|(p, a)| a.as_many(first, f64::from(g.offence(p)) * 100.0 / 256.0)).collect()
+}
+
+/// The Romans' swordsman of the first level, with whom all are compared.
+const SWORDSMAN: u16 = 29;
+
+fn is_fighter(stype: u16) -> bool {
+    matches!(warrior_type(stype), wt::SWORD | wt::BOW | wt::SPECIAL | wt::LEADER)
+}
+
+/// How many soldiers of the first, the second and the third level somebody has.
+pub type Levels = [u32; 3];
+
+impl Match {
+    /// By player; empty for those of the games whose soldiers have other ranks.
+    pub fn soldiers_by_level(&self) -> Vec<Option<Levels>> {
+        let s4 = |g: &Game| -> Vec<Option<Levels>> {
+            let mut all = vec![Levels::default(); g.players.len()];
+            for e in g.entities.iter().filter(|e| e.alive) {
+                let (Kind::Settler(s), Some(l)) = (&e.kind, all.get_mut(usize::from(e.owner).wrapping_sub(1))) else { continue };
+                if is_fighter(s.stype) {
+                    l[usize::from(wusel_game::military::level(s.stype).clamp(1, 3)) - 1] += 1;
+                }
+            }
+            all.into_iter().map(Some).collect()
+        };
+        let s3 = |g: &S3| -> Vec<Option<Levels>> {
+            let mut all = vec![Levels::default(); g.players.len()];
+            for m in g.movables.iter().filter(|m| m.kind.arm().is_some()) {
+                if let Some(l) = all.get_mut(usize::from(m.player)) {
+                    l[usize::from(m.kind.level()).min(2)] += 1;
+                }
+            }
+            all.into_iter().map(Some).collect()
+        };
+        match &self.part {
+            Part::S4(g) => s4(g),
+            Part::S3(g) => s3(g),
+            Part::S2(_) | Part::Wl(_) => vec![None; usize::from(self.players())],
+            Part::Mixed(m) => {
+                let (mut all, of_s3) = (s4(&m.s4), m.s3().map(s3).unwrap_or_default());
+                for (player, l) in (1u8..).zip(&mut all) {
+                    if m.plays_s2(player) {
+                        *l = None;
+                    } else if m.plays_s3(player) {
+                        *l = of_s3.get(usize::from(player) - 1).copied().flatten();
                     }
                 }
                 all
@@ -326,6 +433,7 @@ fn of_s4(g: &Game) -> Vec<Sample> {
         add(p, Number::Lost, m.losses);
         add(p, Number::Strength, (m.offence.max(0) * 100 / 256) as u32);
     }
+    (1u8..).zip(armies_of_s4(g)).for_each(|(p, n)| add(p, Number::Army, n));
     for e in g.entities.iter().filter(|e| e.alive) {
         match &e.kind {
             Kind::Building(_) => add(e.owner, Number::Buildings, 1),
@@ -353,6 +461,7 @@ fn of_s2(g: &S2) -> Vec<Sample> {
             now(S2Stat::Military),
             p.statistics.made_of[S2Good::Sword] + p.statistics.made_of[S2Good::ShieldRomans],
             0,
+            0,
         ]
     };
     g.players.iter().map(one).collect()
@@ -360,12 +469,20 @@ fn of_s2(g: &S2) -> Vec<Sample> {
 
 fn of_s3(g: &S3) -> Vec<Sample> {
     let Some(r) = g.read() else { return Vec::new() };
+    let mut armies: Vec<Army> = g.players.iter().map(|_| Army::default()).collect();
+    for m in g.movables.iter().filter(|m| m.kind.arm().is_some()) {
+        if let Some(a) = armies.get_mut(usize::from(m.player)) {
+            a.add(m.health, m.kind.strength());
+        }
+    }
+    let first = (MovableKind::Swordsman1.health(), MovableKind::Swordsman1.strength());
     let of = |(player, (s, p)): (u8, (wusel_s3::history::Sample, &wusel_s3::player::Player))| {
         let made = |good: Good| p.statistics.produced.get(good.index()).copied().unwrap_or(0);
         let goods = p.statistics.produced.iter().sum();
         let weapons = Good::ALL_WEAPONS.into_iter().filter(|w| *w != Good::MedicBag).map(made).sum();
         let strength = if p.playing { r.combat_strength(player, false).max(0) as u32 / 10 } else { 0 };
-        [s.land, s.buildings, s.settlers, s.soldiers, goods, made(Good::Gold), s.kills, strength, weapons, 0]
+        let army = armies[usize::from(player)].as_many(first, f64::from(strength));
+        [s.land, s.buildings, s.settlers, s.soldiers, goods, made(Good::Gold), s.kills, strength, weapons, 0, army]
     };
     (0u8..).zip(r.samples().into_iter().zip(&g.players)).map(of).collect()
 }
@@ -377,7 +494,7 @@ fn of_wl(g: &Wl) -> Vec<Sample> {
         let gold = p.produced.get(gold).copied().unwrap_or(0);
         let now = |n: Count| c[n as usize];
         // (its weapons come in too many parts and kinds to be one number)
-        [now(Count::Land), now(Count::Buildings), workers, soldiers, goods, gold, p.counts.killed, now(Count::Military), 0, p.counts.lost]
+        [now(Count::Land), now(Count::Buildings), workers, soldiers, goods, gold, p.counts.killed, now(Count::Military), 0, p.counts.lost, 0]
     };
     // (the first one is nobody)
     g.counts().into_iter().zip(g.people()).zip(&g.players).skip(1).map(of).collect()
@@ -409,9 +526,24 @@ mod tests {
     fn what_an_old_save_did_not_know_begins_late() {
         let mut c = Chronicle::default();
         (0..20).for_each(|m| c.add(m, vec![[m; Number::ALL.len()]]));
-        c.late = 12;
+        (c.late, c.later) = (12, 14);
         let first = |n: Number| c.curve(1, n).next();
         assert_eq!((first(Number::Land), first(Number::Strength), first(Number::Lost)), (Some((0, 0)), Some((12, 12)), Some((12, 12))));
+        assert_eq!(first(Number::Army), Some((14, 14)));
+    }
+
+    #[test]
+    fn an_army_is_as_strong_as_so_many_swordsmen() {
+        let of = |n: u32, health, blow, strength| {
+            let mut a = Army::default();
+            (0..n).for_each(|_| a.add(health, blow));
+            a.as_many((100, 10), strength)
+        };
+        assert_eq!((of(0, 100, 10, 150.0), of(7, 100, 10, 100.0)), (0, 7));
+        // four times the health or four times the blow is worth two of them, both of it four
+        assert_eq!((of(10, 400, 10, 100.0), of(10, 100, 40, 100.0), of(10, 400, 40, 100.0)), (20, 20, 40));
+        // the strength in percent makes each blow so much harder
+        assert_eq!((of(100, 100, 10, 144.0), of(100, 100, 10, 25.0)), (120, 50));
     }
 
     #[test]

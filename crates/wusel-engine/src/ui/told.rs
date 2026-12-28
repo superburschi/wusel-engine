@@ -12,9 +12,9 @@ use wusel_formats::guidat::Control;
 use wusel_game::ids::building;
 use wusel_input::lookup::Asked;
 
-/// Where the "?" for all help stands: at the panel, below the two buttons left of the small map, in
-/// one line with them and as far from the lower one as they are from each other.
-pub(super) const PLACE: [f32; 4] = [8.0, 88.0, 23.0, 23.0];
+/// Where the "?" for all help stands: at the panel, beside the upper one of the two buttons left of the small
+/// map, in the middle between that and the map's slanting frame, and as high as the button.
+pub(super) const PLACE: [f32; 4] = [47.0, 9.0, 30.0, 30.0];
 
 /// A "?" of gold with a dark line around it, for the button as large as a finger. `on`: the pointer
 /// or a finger is on it.
@@ -39,13 +39,13 @@ pub(super) fn mark(side: u32, on: bool) -> Vec<u8> {
     out
 }
 
-/// A "?" of blue steel like the game's own signs on the panel (the arrow to the next building, the
-/// magnifiers): lit from above on the left, with a hard shadow. `on`: the pointer is on it.
-fn steel(side: u32, on: bool) -> Vec<u8> {
-    const LIGHT: [f32; 3] = [250.0, 252.0, 255.0];
-    const MIDDLE: [f32; 3] = [158.0, 172.0, 206.0];
-    const DARK: [f32; 3] = [58.0, 66.0, 100.0];
-    const EDGE: [f32; 3] = [22.0, 24.0, 40.0];
+/// A "?" with the metal of the signs of the message window ([`super::signs`]): lit from above on the left,
+/// and with a hard shadow like the buttons beside it. `on`: the pointer is on it.
+fn relief(side: u32, on: bool) -> Vec<u8> {
+    const LIGHT: [f32; 3] = [242.0, 217.0, 164.0];
+    const MIDDLE: [f32; 3] = [226.0, 170.0, 52.0];
+    const DARK: [f32; 3] = [102.0, 76.0, 24.0];
+    const EDGE: [f32; 3] = [24.0, 16.0, 8.0];
     // (so much of the square, and the rest is for the shadow)
     const SIZE: f32 = 0.84;
     let bold = |x: f32, y: f32| question(x, y) - 0.06;
@@ -114,7 +114,7 @@ impl Ui {
     /// A "?": for all help or for what one building needs.
     pub(super) fn draw_question(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch, e: &Extra) {
         // (drawn in twice the size: the interface may be shown larger)
-        const STEEL: u32 = 2 * PLACE[2] as u32;
+        const LARGE: u32 = 2 * PLACE[2] as u32;
         let (px, py) = self.pointer;
         let on = usize::from(e.contains(px, py));
         let [x, y, w, h] = e.rect;
@@ -130,10 +130,10 @@ impl Ui {
             }
             return;
         }
-        let steel = *self.steel[on].get_or_insert_with(|| cache.atlas.add(device, queue, STEEL, STEEL, &steel(STEEL, on == 1), [0.0; 2]));
+        let sign = *self.relief[on].get_or_insert_with(|| cache.atlas.add(device, queue, LARGE, LARGE, &relief(LARGE, on == 1), [0.0; 2]));
         // (that of a building is smaller than its name is high; a finger may be a little beside it)
         let edge = if matches!(e.local, Some(Local::Chains(_))) { 3.0 } else { 0.0 };
-        batch.push_rect(&steel, [x + edge, y + edge, w - 2.0 * edge, h - 2.0 * edge], [255; 4]);
+        batch.push_rect(&sign, [x + edge, y + edge, w - 2.0 * edge, h - 2.0 * edge], [255; 4]);
     }
 
     /// The kind of the chosen building, and where its panel is. Nothing: that is not open.
@@ -207,13 +207,13 @@ mod tests {
     #[test]
     fn the_sign_for_help_fits_its_place() {
         const SIDE: u32 = 2 * PLACE[2] as u32;
-        let (plain, lit) = (steel(SIDE, false), steel(SIDE, true));
+        let (plain, lit) = (relief(SIDE, false), relief(SIDE, true));
         let edge = |n: u32| n % SIDE == 0 || n / SIDE == 0 || n % SIDE == SIDE - 1 || n / SIDE == SIDE - 1;
         assert!((0..SIDE * SIDE).filter(|n| edge(*n)).all(|n| plain[(n * 4 + 3) as usize] < 128));
         let bright = |p: &[u8]| p.iter().map(|v| u32::from(*v)).sum::<u32>();
         assert!(bright(&lit) > bright(&plain));
-        // blue steel, not grey
+        // gold, not grey
         let of = |i: usize| plain.chunks(4).map(|p| u32::from(p[i])).sum::<u32>();
-        assert!(of(2) * 10 > of(0) * 11);
+        assert!(of(0) * 10 > of(2) * 13);
     }
 }

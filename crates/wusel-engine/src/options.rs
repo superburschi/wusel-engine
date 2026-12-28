@@ -1379,8 +1379,10 @@ mod tests {
     #[test]
     fn a_mission_has_its_players_panel() {
         let panel = find("modern_panel").unwrap();
-        for (base, there) in [0, 0, 1].into_iter().enumerate() {
-            let mut a = Active::new(Preset::builtin(base));
+        for (base, there) in (0..3).flat_map(|base| [(base, 0), (base, 1)]) {
+            let mut own = Preset::own("Mine", base);
+            own.set(panel, there);
+            let mut a = Active::new(own);
             for campaigns in [None, Some(0), Some(1), Some(2)] {
                 a.campaign = campaigns;
                 assert_eq!(chosen(&a, panel), there, "preset {base}, campaigns {campaigns:?}");

@@ -1,6 +1,6 @@
 # s4.begin
 The first ten minutes
-Your people bring some goods and a few tools. With them {start.diggers} carriers become diggers and {start.builders} become builders. Every house costs boards and stone, so these two come first.
+Your people bring some goods and a few tools. With them {start.diggers} carriers become diggers and {start.builders} become builders. Every building costs boards and stone, so these two come first.
 * Two or three woodcutters where trees stand close together, a forester beside them, and a sawmill.
 * Two stonecutters at the rocks.
 * A small tower at the edge of your land, towards the mountains or whatever you lack.
@@ -18,32 +18,32 @@ Vikings | grass and swamp; mead; axe warriors who break towers
 Mayans | grass and desert; tequila; blowguns that freeze
 Trojans | grass, desert and swamp; sunflower oil; catapults on the back that hit several at once
 * Vikings can make coal from wood: a charcoal maker helps where the mountains have none.
-* Mayans need more stone than boards for their houses, Vikings more boards than stone.
+* Mayans need more stone than boards for their buildings, Vikings more boards than stone.
 * Wine grows only on slopes in the sun. Grain, agaves and sunflowers want flat ground.
 
 # s4.land
 Land and borders
-Only towers and the castle win land. It is yours as soon as the first soldier has moved in, not when the house is finished.
+Only towers and the castle win land. It is yours as soon as the first soldier has moved in, not when the building is finished.
 Small tower | {smalltower.territory} fields
 Big tower | {bigtower.territory} fields
 Castle | {castle.territory} fields
 = Where two borders meet
-A new tower takes land that belongs to nobody. What somebody else's tower holds stays theirs. When a tower is lost, the winner gets all the land that no other tower of the loser reaches, and the houses on it burn.
+A new tower takes land that belongs to nobody. What somebody else's tower holds stays theirs. When a tower is lost, the winner gets all the land that no other tower of the loser reaches, and the buildings on it burn.
 = Without a tower
 Pioneers move the border field by field. They are slow, but they need neither boards nor soldiers. They also take fields right at the border of an enemy, though not those close to one of its towers.
 
 # s4.build
-From site to house
-First diggers level the ground, then builders put up the house. On flat ground a site needs hardly any digging, on a slope this often takes longest. Mines need no diggers at all.
+From site to building
+First diggers level the ground, then builders put up the building. On flat ground a site needs hardly any digging, on a slope this often takes longest. Mines need no diggers at all.
 * Boards and stone are ordered as soon as the first digger is there.
 * Builders come when the ground is level and something lies there to work with.
-* One piece of material keeps one builder busy for {construction.time}. A large house has room for more builders than a small one.
+* One piece of material keeps one builder busy for {construction.time}. A large building has room for more builders than a small one.
 = Which site is first
 A site can be marked as urgent, up to ten in one settlement. As long as an urgent site lacks boards, no other site gets any, and it is the same with stone. So mark one or two, not all.
 = Diggers and builders
-Houses call for their workers themselves, but not for diggers and builders. If many sites wait, make more of them in the settlers' menu. Each one takes a shovel or a hammer.
+Buildings call for their workers themselves, but not for diggers and builders. If many sites wait, make more of them in the settlers' menu. Each one takes a shovel or a hammer.
 = Tearing down
-Half of the material comes back, whether the house is finished or not.
+Half of the material comes back, whether the building is finished or not.
 
 # s4.carry
 Carriers and paths
@@ -57,7 +57,7 @@ In a settlement one piece of each good sets out at a time, and the list of goods
 = Who gets how much
 Some goods have several takers. Coal goes to smelters and smiths, grain to mills and ranches. The shares in the goods menu decide. Whoever has a share of zero never gets anything, even if everything else is full.
 = Storage
-A house stops working when {pile.limit} pieces lie in front of it. A storage area takes them away, but only the goods you switch on there. At first all are off. Place it where the goods are needed later, not where they are made.
+A building stops working when {pile.limit} pieces lie in front of it. A storage area takes them away, but only the goods you switch on there. At first all are off. Place it where the goods are needed later, not where they are made.
 
 # s4.wood
 Wood and stone
@@ -96,18 +96,18 @@ Small signs stand for little, large ones for much. A group of geologists is done
 Iron, gold and tools
 Iron ore becomes iron in the smelter, and the smiths turn iron into tools and weapons. Every step takes one piece of coal. So a sword needs one piece of iron ore and two of coal: plan twice as many coal mines as iron mines.
 = Tools
-Whoever starts a new job takes a tool along: a woodcutter an axe, a miner a pickaxe, a fisher a rod. If a house stays empty, its tool is often missing. Order single tools from the toolsmith instead of letting him work for ever; his iron is missing elsewhere.
+Whoever starts a new job takes a tool along: a woodcutter an axe, a miner a pickaxe, a fisher a rod. If a building stays empty, its tool is often missing. Order single tools from the toolsmith instead of letting him work for ever; his iron is missing elsewhere.
 = Gold
 Gold bars are for better soldiers, for ornaments and for the big temple.
 
 # s4.people
 Settlers and jobs
-New settlers come from residences, one every {settlers.pause}, until all places of the house have been given out. The small residence costs most for each settler, the medium and the large one about the same.
+New settlers come from residences, one every {settlers.pause}, until all places of the building have been given out. The small residence costs most for each settler, the medium and the large one about the same.
 If a residence is lost, there are more carriers than beds. Some of them refuse to work until there are enough beds again.
 = Jobs
-Every free carrier can become anything. Houses call for him themselves; diggers, builders and specialists you order in the settlers' menu. There you can also send somebody back to being a carrier. He then puts his tool down, and it can be used again.
+Every free carrier can become anything. Buildings call for him themselves; diggers, builders and specialists you order in the settlers' menu. There you can also send somebody back to being a carrier. He then puts his tool down, and it can be used again.
 = The last carriers
-You set how many carriers must be left. If there are fewer, no house gets its worker and the barracks stand still, whatever lies there.
+You set how many carriers must be left. If there are fewer, no building gets its worker and the barracks stand still, whatever lies there.
 
 # s4.soldiers
 Soldiers
@@ -127,9 +127,9 @@ Fighting strength
 The same soldier hits harder or softer, depending on how much his people have built. The soldiers' menu shows this as two numbers: one for foreign land and one for your own.
 * In foreign land you begin well below 100 percent, and the more players there are, the lower.
 * On your own land it is never below 100 percent.
-* Every finished house adds as much as it cost. Gold counts twice.
+* Every finished building adds as much as it cost. Gold counts twice.
 * Ornaments count three times what they cost, and every full set of all twelve gives a good piece on top.
-* The higher it is, the less each house adds. At 150 percent it ends.
+* The higher it is, the less each building adds. At 150 percent it ends.
 So whoever attacks early fights at half strength against somebody who has all of theirs. Whoever builds for an hour first needs far fewer soldiers.
 
 # s4.attack
@@ -150,7 +150,7 @@ You make specialists in the settlers' menu, from free carriers. Send them to a p
 * Pioneers move the border.
 * Gardeners make the land of the Dark Tribe green again.
 * Thieves take goods from others and bring them home.
-* Saboteurs damage houses. One alone needs long; take several, and stay away from towers.
+* Saboteurs damage buildings. One alone needs long; take several, and stay away from towers.
 = In disguise
 Thieves and saboteurs look like carriers of those whose land they walk on. If a soldier comes close, he sees through it. A saboteur also shows himself as soon as he begins to work.
 
@@ -217,7 +217,7 @@ Destroy the mushroom farms first, then the temple. Bring gardeners behind your s
 The first ten minutes
 You begin with a tower, some goods and carriers. Boards and stone decide how fast you grow.
 * Three or four woodcutters, two foresters, a sawmill and two stonecutters.
-* Residences early: every new house wants a worker, and every worker was a carrier before.
+* Residences early: every new building wants a worker, and every worker was a carrier before.
 * Towers towards mountains, water and good farmland, before others stand there.
 = Then
 Farms and waterworks for the food, then the mines, smelters and smiths. A small temple early on pays off, because mana collects while you do other things.
@@ -228,7 +228,7 @@ Look at the free carriers first, then at the tools: many workers do not come bec
 Land
 Towers win land as soon as a soldier is inside. It reaches {tower.territory} fields around a small tower, {bigtower.territory} around a big one and {castle.territory} around a castle.
 * Land that somebody else's tower holds does not change hands because of a new tower.
-* A fallen tower gives up its land to others who reach it, and the houses on it are lost.
+* A fallen tower gives up its land to others who reach it, and the buildings on it are lost.
 * Pioneers move the border field by field without any tower.
 = Which tower
 Small towers are cheap and quick, and for land they are nearly as good as large ones. Large towers and castles hold more soldiers and stand longer: they belong to the border.
@@ -238,7 +238,7 @@ Carriers and goods
 There are no roads. Carriers take the shortest way over the ground; where many walk a path wears in.
 * The order of goods in the menu says what is carried first.
 * The shares say who gets how much of coal, grain, iron and boards.
-* A house stops when eight pieces lie in front of it.
+* A building stops when eight pieces lie in front of it.
 = Storage
 A storage yard takes the goods you choose for it. Put it close to where they are needed later: then the long way is behind them when it matters.
 = Several settlements
@@ -246,11 +246,11 @@ Land that does not hang together shares no goods. Donkeys and ships bring them a
 
 # s3.people
 Settlers
-New carriers come from residences, all of them once: a small one gives {smalllivinghouse.residents}, a medium one {mediumlivinghouse.residents}, a large one {biglivinghouse.residents}. After that the house gives none, but it has to stay: those who live there need it.
+New carriers come from residences, all of them once: a small one gives {smalllivinghouse.residents}, a medium one {mediumlivinghouse.residents}, a large one {biglivinghouse.residents}. After that the building gives none, but it has to stay: those who live there need it.
 * In the settlers' menu you say how many are to be carriers, diggers and builders.
 * Whoever loses a workplace becomes a carrier again and puts the tool down.
 * Geologists, pioneers and thieves are made there, too, from free carriers.
-Without free carriers no goods move, no house gets a worker and no weapon becomes a soldier.
+Without free carriers no goods move, no building gets a worker and no weapon becomes a soldier.
 
 # s3.food
 Food and mines
@@ -349,8 +349,8 @@ A road with much to carry becomes a main road and gets a donkey as a second carr
 
 # s2.build
 Where one can build
-The signs on the map say what has room at a place: a flag, a hut, a house, a castle or a mine. Trees, rocks, slopes and neighbours make them smaller, and they change as soon as something nearby does.
-* Where the ground is uneven, a planner levels it first for medium and large houses, and needs a shovel.
+The signs on the map say what has room at a place: a flag, a hut, a building, a castle or a mine. Trees, rocks, slopes and neighbours make them smaller, and they change as soon as something nearby does.
+* Where the ground is uneven, a planner levels it first for medium and large buildings, and needs a shovel.
 * Then a builder comes with a hammer. Each site has one, and he works as long as there are boards and stone.
 * A farm needs free ground around it for its fields.
 * Harbours have places of their own on the coast. There are no others.
@@ -372,7 +372,7 @@ Food
 * Bread: farm, mill, well and bakery. It takes longest to begin, but it never ends.
 Only miners eat, one piece for one piece of ore. Two farms are enough for a mill with its bakery; pigs and beer want more farms.
 = Water
-A well has water where the ground is green. Close to mountains it is often dry, so build it before the houses that depend on it.
+A well has water where the ground is green. Close to mountains it is often dry, so build it before the buildings that depend on it.
 
 # s2.mines
 Mines
@@ -391,7 +391,7 @@ Mint | one gold and one coal make one coin
 Metalworks | one iron and one board make one tool
 A soldier needs a sword, a shield and beer. So count two pieces of ore and four of coal for each of them.
 * Smelters and mints belong near the mines: coal and ore are the heaviest traffic.
-* A house whose worker has no tool stays empty. Look at the tools in the store when nobody comes.
+* A building whose worker has no tool stays empty. Look at the tools in the store when nobody comes.
 
 # s2.soldiers
 Soldiers and coins
@@ -401,7 +401,7 @@ A coin in a military building raises one soldier of each rank there by one. So c
 Private, health | {private.health}
 Sergeant, health | {sergeant.health}
 General, health | {general.health}
-* Do not send coins to houses that only hold land far from the enemy.
+* Do not send coins to buildings that only hold land far from the enemy.
 * Strong soldiers belong to the border. The settings say whether strong or weak ones go out first.
 
 # s2.land
@@ -411,20 +411,20 @@ Barracks | {barracks.territory}, {barracks.garrison} soldiers
 Guardhouse | {guardhouse.territory}, {guardhouse.garrison} soldiers
 Watchtower | {watchtower.territory}, {watchtower.garrison} soldiers
 Fortress | {fortress.territory}, {fortress.garrison} soldiers
-What one building holds, a later one does not take. If a building is torn down or lost, its land goes to those who reach it as well, and houses on land that is lost burn.
+What one building holds, a later one does not take. If a building is torn down or lost, its land goes to those who reach it as well, and buildings on land that is lost burn.
 = Inland
-Houses far from any enemy need one soldier only, and the settings send the others home. Once newer houses hold the land around it, an old one can be torn down.
+Buildings far from any enemy need one soldier only, and the settings send the others home. Once newer buildings hold the land around it, an old one can be torn down.
 
 # s2.attack
 Attacking
 Choose a military building of an enemy. Soldiers come from your buildings close by; one always stays at home. How many can go is said in the window, and whether the strong or the weak ones do.
 * They fight one against one in front of the door. The winner goes on to fight the next with the wounds he has.
 * A soldier of a higher rank hits more often and endures more.
-* Neighbours of the attacked house send help.
+* Neighbours of the attacked building send help.
 = Afterwards
-When the last defender is dead, the house is yours, and the land around it. Enemy houses on it burn. Send soldiers after them at once: only few are inside.
+When the last defender is dead, the building is yours, and the land around it. Enemy buildings on it burn. Send soldiers after them at once: only few are inside.
 = Catapults
-A catapult throws stones at enemy houses up to {catapult.range} steps away and hits with {catapult.chance}. Each hit costs one soldier. It cannot take a house, but it empties it.
+A catapult throws stones at enemy buildings up to {catapult.range} steps away and hits with {catapult.chance}. Each hit costs one soldier. It cannot take a building, but it empties it.
 
 # s2.stores
 Storehouses
@@ -440,10 +440,10 @@ A shipyard by the water builds boats first; its window switches it over to ships
 * For a new land start an expedition in the harbour. Boards, stone and a builder are collected and loaded. When the ship lies off a free harbour place, tell it to build there.
 * An exploration only looks for land and comes home again.
 = War by sea
-Soldiers in a harbour can attack harbours and houses near the coast. Keep some in your own, because others do the same.
+Soldiers in a harbour can attack harbours and buildings near the coast. Keep some in your own, because others do the same.
 
 # s1.begin
-Castle and first houses
+Castle and first buildings
 You choose the place of the castle yourself, and it is the most important choice of the game: large free ground, trees and rocks near by, a mountain not too far, and water for fish.
 * Two lumberjacks, a forester, a stonecutter and a sawmill.
 * Huts for knights towards the mountains.
@@ -465,7 +465,7 @@ Who gets what
 The windows of the settings divide food, boards, steel, coal and grain. A bar at zero means: nothing at all.
 * The order of transport says what a carrier takes first from a full flag.
 * Tools are made by chance, more often those with a high bar.
-* The more a house has already, the less urgent it is, so that all get something.
+* The more a building has already, the less urgent it is, so that all get something.
 
 # s1.food
 Food
@@ -492,7 +492,7 @@ A knight needs a sword, a shield and a free settler, and no beer. The window of 
 # s1.gold
 Gold and morale
 Gold is never spent. How much of all gold of the world is in your hands decides how bravely your knights fight abroad.
-* It counts in the castle, in stocks and in houses with knights.
+* It counts in the castle, in stocks and in buildings with knights.
 * A castle you have taken adds to it, a lost one takes away.
 * At home your knights fight as well without gold.
 Fights are decided by chance, and the stronger side has the better chance. No victory is certain.
@@ -500,15 +500,15 @@ Fights are decided by chance, and the stronger side has the better chance. No vi
 # s1.attack
 Attacking
 Click a hut, tower or fortress of an enemy close to your border. The window says how many knights can come, and from how far.
-* Houses near by send all but their smallest garrison. The castle sends nobody.
+* Buildings near by send all but their smallest garrison. The castle sends nobody.
 * The knights fight one against one at the door. If yours win, one goes in, and the land is yours.
-* Enemy houses on that land burn, and you can go on from there.
+* Enemy buildings on that land burn, and you can go on from there.
 = Keep in mind
 What you take may be far from your own knights. Give it a road at once, so that others can come.
 
 # wl.begin
 The first minutes
-Your headquarters holds goods, workers and soldiers. Nothing else comes for free, so the first houses decide.
+Your headquarters holds goods, workers and soldiers. Nothing else comes for free, so the first buildings decide.
 * Woodcutters, foresters and a quarry come first, then whatever your people build with: planks, blackwood, granite, reed or clay.
 * A small military building at the border, towards mountains and water.
 * Flags on every road, as many as will fit.
@@ -538,7 +538,7 @@ Far from the headquarters a warehouse shortens every way. You can tell each one 
 # wl.workers
 Workers and experience
 Many workers learn while they work. A miner becomes a chief miner after some time, a smith a master smith. Better buildings ask for such people.
-* So keep simple houses running for a while before you enlarge them.
+* So keep simple buildings running for a while before you enlarge them.
 * An experienced worker can always do the simple work as well.
 * New workers come from carriers, if their tool is in a warehouse. If one does not come, make the tool.
 = Enlarging

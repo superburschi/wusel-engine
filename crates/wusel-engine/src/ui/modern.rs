@@ -716,7 +716,7 @@ impl Ui {
             }
         }
         self.extras.push(Extra::local(line(264.0, 26.0), self.autosave_text(), Local::Autosave));
-        if self.modern.below.way == super::below::Way::Page && !self.modern.below.editing {
+        if self.modern.below.changes && !self.modern.below.editing {
             self.extras.push(Extra { tip: Some(tr!("ui-below-edit-tip")), ..Extra::local(line(296.0, 26.0), tr!("ui-below-edit"), Local::Customise) });
         }
     }

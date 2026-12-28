@@ -400,6 +400,7 @@ pub fn number_name(n: Number) -> String {
         Number::Strength => tr!("flow-stat-strength"),
         Number::Weapons => tr!("flow-stat-weapons"),
         Number::Lost => tr!("flow-stat-lost"),
+        Number::Army => tr!("flow-stat-army"),
     }
 }
 

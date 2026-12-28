@@ -140,7 +140,7 @@ pub struct Settings {
 }
 
 /// Folded up, open, large.
-const BAR: [&str; 3] = ["folded", "open", "large"];
+const BAR: [&str; 4] = ["folded", "open", "large", "closed"];
 
 /// The words for it.
 const SIZES: [&str; 4] = ["small", "normal", "large", "largest"];

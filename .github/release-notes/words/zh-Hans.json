@@ -1053,5 +1053,19 @@
  "The Settlers IV: ten missions with mistakes of the original are put right, found and described by UltimateSpinDash. No more ships and soldiers come for beaten enemies, places that decide a mission are marked, and Bahlum-Kuk is won as its description says": "工人物语4：修正了十个任务中的原版错误，由 UltimateSpinDash 发现并说明。被击败的敌人不再得到船只和士兵，决定胜负的地点有标记，Bahlum-Kuk 按任务说明判定胜利",
  "Settlers IV: computer players train no squad leaders any more; the gold goes into soldiers": "工人物语4：电脑玩家不再训练队长，黄金用于训练士兵",
  "Settlers IV: every own donkey can be clicked, an empty one, too, and the search picks the next donkey": "工人物语4：可以点击自己的任何一头驴子，空载的也可以；搜索会选中下一头驴子",
- "Settlers IV: mines and the huts for wood, stone, fish and water say what they bring in a minute and how much is left there; the bar beside the house shows how good the place is": "工人物语4：矿井以及伐木、采石、捕鱼和取水的小屋会显示每分钟的产出和剩余的数量；建筑旁边的长条表示这个位置有多好"
+ "Settlers IV: mines and the huts for wood, stone, fish and water say what they bring in a minute and how much is left there; the bar beside the house shows how good the place is": "工人物语4：矿井以及伐木、采石、捕鱼和取水的小屋会显示每分钟的产出和剩余的数量；建筑旁边的长条表示这个位置有多好",
+ "Settlers IV: the hard computer player builds its Roman town by our building plan (medium or many goods): after an hour it has more than twice as many soldiers of level 3 as before": "工人物语4：困难的电脑玩家按我们的建设方案建造罗马城镇（中等或大量货物）：一小时后，三级士兵的数量是以前的两倍以上",
+ "Settlers IV: beside the goods of a building stands how many are on their way to it (+2) and how many are being fetched (−2)": "工人物语4：建筑的货物旁边会显示有多少正在运来（+2），有多少正被取走（−2）",
+ "Settlers IV: the page of a building always says what it brings in a minute and how good its place is in percent, also while its store is full, and that a worker is on the way": "工人物语4：建筑页面始终显示每分钟的产出和位置好坏的百分比，仓库已满时也一样，并会说明工人正在路上",
+ "Settlers IV: messages and chat stand together in one dark window with five lines that can be unfolded; Enter only sends, Esc or a click on the land closes the line (option \"Messages and chat\")": "工人物语4：消息与聊天合在一个深色窗口中，共五行，可以展开；回车只负责发送，按 Esc 或点击地面关闭输入行（选项“消息与聊天”）",
+ "Settlers IV: the tabs, the page of goods and the statistics are as in the original again (the option \"Modern side panel\" puts them together)": "工人物语4：标签、货物页面和统计恢复为原版的样子（选项“现代侧边面板”会把它们合并）",
+ "Settlers IV: the lower button beside the small map opens the menu of the match instead of saving at once, and the computer above it opens the settings": "工人物语4：小地图旁下方的按钮会打开对局菜单，不再立即存档；上方的电脑图标打开设置",
+ "Settlers IV: numbers and texts have a dark edge and are easier to read, and hints have a bold heading (option \"Clear letters\")": "工人物语4：数字和文字有深色边缘，更容易看清，提示的标题为粗体（选项“清晰文字”）",
+ "Settlers IV: the toolsmith makes one of each ordered tool by turns again, as in the original (the option \"Tools in the order you want\" goes by yours)": "工人物语4：工具匠重新像原版那样轮流制作每种已订购的工具（选项“按你的顺序制作工具”则按你的顺序）",
+ "Settlers IV: on the small map only those who fight count as soldiers, and enemy thieves and saboteurs once they are uncovered": "工人物语4：小地图上只有会作战的人算作士兵，另加已被识破的敌方盗贼和破坏者",
+ "Settlers IV: the statistics of the match open in the middle over it and no longer stop it": "工人物语4：对局统计在画面中央打开，不再暂停对局",
+ "Settlers IV: names of computer players begin with \"AI\", a small number below the free settlers says how many have no work, and the overview of your squads grows downwards": "工人物语4：电脑玩家的名字前有“电脑”，空闲定居者下方的小数字表示有多少人没有工作，部队总览向下扩展",
+ "The statistics of a match have a new number for Settlers III and IV: how strong each army is, by its soldiers' levels and their combat strength. They open with it, every number has its button, and whoever plays alone sees all players": "对局统计为工人物语3和4新增一项数字：按士兵等级和战斗力计算的军队实力。统计打开时首先显示它，每个数字都有自己的按钮，单人游戏时可看到所有玩家",
+ "Settlers IV: \"free settlers\" is the same number everywhere: carriers that can still learn a trade or become soldiers; its hint says how many carriers there are in all": "工人物语4：“空闲定居者”在各处都是同一个数字：还能学习职业或成为士兵的搬运工；提示会说明搬运工总数",
+ "Settlers IV: the question mark for the help is golden and stands beside the computer, the magnifier at the lower left of the small map, and the tabs of the menu are spread evenly": "工人物语4：帮助的问号为金色，位于电脑图标旁；放大镜在小地图左下方；菜单标签均匀分布"
 }

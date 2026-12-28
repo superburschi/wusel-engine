@@ -2,7 +2,7 @@
 
 //! Pages over a match that runs, the settings, the chains of goods or all help: whoever changes a
 //! setting sees it at once behind them, and on closing them is back where they were. A match alone waits
-//! meanwhile, one with others in the network goes on. One that has ended asks here what comes
+//! meanwhile, but for how it stands: that is only looked at. One with others in the network goes on. One that has ended asks here what comes
 //! next ([`after`]). (The small window beside a building's panel is no such page: [`super::aside`].)
 
 use super::look::Under;
@@ -110,6 +110,15 @@ pub(super) fn window_of(r: &Running) -> Share {
     match &r.scene {
         Some(sc) if r.views.is_empty() && r.beside.is_none() => beside_panel(&sc.ui, (r.config.width, r.config.height)),
         _ => WHOLE,
+    }
+}
+
+/// What is only looked at leaves land around it, unless it needs all of the window.
+fn in_the_middle([x, y, w, h]: Share) -> Share {
+    const PART: [f32; 2] = [0.84, 0.86];
+    match [x, y, w, h] == WHOLE {
+        true => WHOLE,
+        false => [x + w * (1.0 - PART[0]) / 2.0, y + h * (1.0 - PART[1]) / 2.0, w * PART[0], h * PART[1]],
     }
 }
 
@@ -290,7 +299,8 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     let (to, from) = channel();
     let part = match &goal {
         Goal::Settings | Goal::After | Goal::Cheats | Goal::Leave { .. } => WHOLE,
-        Goal::Saves { .. } | Goal::Statistics => window_of(r),
+        Goal::Saves { .. } => window_of(r),
+        Goal::Statistics => in_the_middle(window_of(r)),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
         // (whoever has the whole window sees the panel beside it)
         Goal::Help(h) if h.part == WHOLE => window_of(r),
@@ -607,13 +617,14 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
     let dt = (now - r.last_frame).as_secs_f32();
     r.last_frame = now;
     let [.., w, h] = theirs(r);
-    if let Some(t) = r.table.as_mut().filter(|t| t.session.is_shared()) {
+    let looks = r.over.as_ref().is_some_and(|o| o.counted.is_some());
+    if let Some(t) = r.table.as_mut().filter(|t| looks || t.session.is_shared()) {
         t.advance(dt * 1000.0);
     }
     if r.table.is_some() && crate::again::follow(r, el) {
         return Vec::new();
     }
-    if r.scene.as_ref().is_some_and(|sc| sc.session.is_shared()) {
+    if r.scene.as_ref().is_some_and(|sc| looks || sc.session.is_shared()) {
         crate::advance_scene(r, dt * 1000.0);
         if crate::game_housekeeping(r, el) {
             r.over = None;
@@ -622,8 +633,7 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
     }
     drop_input(r);
     window::follow(r);
-    let shared = session(r).is_some_and(|s| s.is_shared());
-    let stands = if shared && r.over.as_ref().is_some_and(|o| o.counted.is_some_and(|c| c.elapsed() > COUNTED)) { after::standing(r) } else { None };
+    let stands = if r.over.as_ref().is_some_and(|o| o.counted.is_some_and(|c| c.elapsed() > COUNTED)) { after::standing(r) } else { None };
     let Some(mut home) = r.over.as_mut().and_then(|o| o.home.take()) else { return Vec::new() };
     if let Some(now) = stands {
         home.menu.world.result = Some(now);

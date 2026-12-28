@@ -29,8 +29,6 @@ pub(crate) enum Sign {
     Smaller,
     /// A window closes.
     Cross,
-    /// Something can be changed.
-    Pencil,
     /// To look at a place without going there.
     Eye,
     /// It is done: a tick.
@@ -101,11 +99,6 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Larger => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow(at, -0.12)),
         Sign::Smaller => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow([x, -y], -0.7)),
         Sign::Cross => stroke(at, [-0.6, -0.6], [0.6, 0.6], [0.18, 0.18]).min(stroke(at, [0.6, -0.6], [-0.6, 0.6], [0.18, 0.18])),
-        // (and the line it writes)
-        Sign::Pencil => {
-            let wood = stroke(at, [0.52, -0.6], [-0.26, 0.14], [0.31, 0.31]);
-            wood.min(stroke(at, [-0.26, 0.14], [-0.72, 0.56], [0.31, 0.04])).min(plate(at, [0.0, 0.84], [0.82, 0.11], 0.08))
-        }
         // (where two circles meet, and the pupil in it)
         Sign::Eye => {
             let lens = (x.hypot(y - 0.56) - 1.12).max(x.hypot(y + 0.56) - 1.12);
@@ -175,8 +168,8 @@ mod tests {
     /// Nothing is cut off at the edge, and at 16 pixels no two look alike.
     #[test]
     fn small_and_still_different() {
-        const ALL: [Sign; 13] = [
-            Sign::All, Sign::Talk, Sign::Note, Sign::More, Sign::Up, Sign::Down, Sign::Larger, Sign::Smaller, Sign::Level(1), Sign::Level(2), Sign::Level(3), Sign::Done, Sign::Pencil,
+        const ALL: [Sign; 12] = [
+            Sign::All, Sign::Talk, Sign::Note, Sign::More, Sign::Up, Sign::Down, Sign::Larger, Sign::Smaller, Sign::Level(1), Sign::Level(2), Sign::Level(3), Sign::Done,
         ];
         for side in [16_u32, 18, 24, 40] {
             let seen = |sign: Sign| picture(sign, side, GOLD).chunks(4).map(|p| p[3] > 127).collect::<Vec<_>>();

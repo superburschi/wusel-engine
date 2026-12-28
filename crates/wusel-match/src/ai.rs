@@ -355,6 +355,13 @@ impl Computer {
             && self.gifts.iter().map(|g| g.cheat).eq(self.cheats.iter().copied().filter(|&c| Gift::usual(c).is_some()))
     }
 
+    /// As somebody chose it: the usual one of Settlers IV, if another only builds for it ([`builder`]).
+    pub fn as_chosen(&self) -> Computer {
+        let builds = || self.recipe.is_empty() && get(&self.ai).is_some_and(|a| a.is_like_the_usual() && a.about().name != self.name);
+        let ai = if self.ai != S4_OWN && builds() { S4_OWN } else { &self.ai };
+        Computer { ai: ai.into(), ..self.clone() }
+    }
+
     /// How strong it is among its own, in three steps: 1, 2 or 3. `None`: it has one level only, or
     /// nobody here knows it.
     pub fn step(&self) -> Option<u8> {
@@ -465,6 +472,12 @@ pub trait Ai: Send + Sync {
     /// It is the usual computer player of Settlers IV in everything but what it builds, and begins with
     /// as much as that one: [`Computer::own_head`]. (Only for those that are part of the program.)
     fn is_like_the_usual(&self) -> bool {
+        false
+    }
+
+    /// The usual computer player of Settlers IV builds by its order, at this level and with this tribe, without
+    /// anybody choosing that ([`builder`]). (Only for those that are part of the program.)
+    fn builds_for_the_usual(&self, _tribe: Tribe, _level: u8) -> bool {
         false
     }
 
@@ -627,6 +640,13 @@ pub fn find(computer: &Computer) -> Option<Arc<dyn Ai>> {
     }
     (computer.recipe.len() <= MOST_RECIPE).then_some(())?;
     MAKER.get()?(&computer.recipe).filter(|a| a.about().id == computer.ai)
+}
+
+/// Whose order the usual computer player of Settlers IV builds by with this tribe: that one sits down for it,
+/// with its name and everything else it has. `None`: it builds as the rules do.
+pub fn builder(chosen: &Computer, tribe: Tribe) -> Option<Computer> {
+    let ai = all().into_iter().find(|a| chosen.ai == S4_OWN && a.is_like_the_usual() && a.builds_for_the_usual(tribe, chosen.level))?;
+    Some(Computer { ai: ai.about().id.clone(), ..chosen.clone() })
 }
 
 /// Those that can play this tribe.

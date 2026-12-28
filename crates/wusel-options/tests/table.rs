@@ -324,6 +324,7 @@ fn shared_or_personal() {
         "players_page",
         "second_view",
         "fine_bars",
+        "clear_letters",
         "pad_strategy",
         "button_hints",
         "rumble",

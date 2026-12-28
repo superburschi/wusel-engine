@@ -2,6 +2,7 @@
 //! barracks' recruitment bar (48).
 
 use super::finder::is_of;
+use super::reasons::OnTheWay;
 use super::sidebars::{Columns, GROUPS, SPELLS, columns};
 use super::{Context, Ui, UiEvent, guise::Shown, label_right, labels_below};
 use wusel_formats::guidat::Control;
@@ -370,7 +371,7 @@ impl Ui {
 }
 
 /// A good, its number and the letters it is written in; good 0: nothing.
-type Good = (u8, String, Option<u8>);
+pub(super) type Good = (u8, String, Option<u8>, OnTheWay);
 
 /// The goods of the barracks at the places `slots` of its page (container 22): each has a place
 /// of its own there, the gold the one below. What has none takes a place that is left.
@@ -380,7 +381,7 @@ pub(super) fn barracks_places(slots: &[u16], goods: Vec<Good>) -> Vec<Good> {
     const OF_THE_TRIBE: u16 = 334;
     const ARMOR: u16 = 340;
     const GOLD: u16 = 345;
-    let mut at = vec![(0, String::new(), None); slots.len()];
+    let mut at = vec![(0, String::new(), None, OnTheWay::default()); slots.len()];
     let mut others = Vec::new();
     for shown in goods {
         let own = match shown.0 {
@@ -411,7 +412,7 @@ mod tests {
     #[test]
     fn each_good_of_the_barracks_has_its_place() {
         let places = |goods: &[u8]| -> Vec<u8> {
-            let goods = goods.iter().map(|&good| (good, "8".to_string(), None)).collect();
+            let goods = goods.iter().map(|&good| (good, "8".to_string(), None, OnTheWay::default())).collect();
             barracks_places(&[338, 339, 334, 340, 345], goods).iter().map(|x| x.0).collect()
         };
         use wusel_game::ids::good::*;

@@ -29,6 +29,8 @@ const CURVES: usize = 8;
 const TABS: f32 = 84.0;
 /// … and of curves that can be read.
 const LOWEST: f32 = 290.0;
+/// The least a number's button needs for its name.
+const NAME: f32 = 108.0;
 /// Tabs and the button of a crowd have room beside each other from about this width on.
 const TURNS: f32 = 760.0;
 /// Where the table and the curves have room beside each other: so wide and so high.
@@ -206,12 +208,23 @@ impl Parts {
     }
 }
 
+/// The numbers, each with a button of its own, in as many lines as it takes: behind two arrows nobody finds
+/// them.
+fn all_tabs(k: &Pick) -> Node {
+    let one = |(n, name): (usize, &Rc<str>)| {
+        press(k.id.at(n), column(vec![label(name).lines(1)]).align(Align::Center, Align::Center)).plate(Plate::Tab).chosen(n == k.at).picks(k.id, n, true).pad(-10.0, 0.0)
+    };
+    node::grid(NAME, k.names.len(), k.names.iter().enumerate().map(one).collect()).gap(4.0).wide()
+}
+
 impl Board {
     fn arrange(&self, room: &Room) -> Node {
         let Some(c) = &self.view else { return self.table() };
         let tabs = |k: &Pick| node::tabs(k.id, &k.names.iter().map(|n| &**n).collect::<Vec<_>>(), k.at);
-        let whole = 46.0 + self.entries.len() as f32 * LINE.max(room.finger + 10.0);
-        let below = whole + TABS + LOWEST <= room.h;
+        let line_high = LINE.max(room.finger + 10.0);
+        let whole = 46.0 + self.entries.len() as f32 * line_high;
+        // (of many players a few can be seen, and the others by moving the table: the page looks the same for all)
+        let below = whole.min(46.0 + 4.0 * line_high) + TABS + LOWEST <= room.h;
         // what is left for the curves, for so much with the tabs: these are as high as a finger needs, and in a
         // narrow place the button of a crowd stands below them
         let free = |wide: f32, high: f32| {
@@ -228,7 +241,9 @@ impl Board {
         let crowd = self.crowd.as_ref().map(|(id, name)| press(*id, row(vec![label(name)])).plate(Plate::Tab));
         let more = self.more.as_ref().map(|(id, name, on)| press(*id, row(vec![label(name)])).plate(Plate::Tab).chosen(*on));
         // (where the names of the numbers are long the button stands below them; there is one at most)
-        let line = turning([tabs(&self.subjects).wide()].into_iter().chain(more).chain(crowd).collect()).late().gap(12.0).align(Align::Center, Align::Start);
+        // (for a crowd the second views stand among them: too many, and the curves would have no room)
+        let numbers = if below && self.crowd.is_none() { all_tabs(&self.subjects) } else { tabs(&self.subjects).wide() };
+        let line = turning([numbers].into_iter().chain(more).chain(crowd).collect()).late().gap(12.0).align(Align::Center, Align::Start);
         if beside {
             let curves = column(vec![line, c.arrange(self.chart, free(room.w * 0.42, room.h))]).gap(14.0);
             // (as many columns as have room there: the long names of a few do not push the curves aside)
@@ -514,7 +529,8 @@ impl Menu {
             let name = if all { self.t("curves-best") } else { self.t("curves-all") };
             (self.id(if all { "curves:best" } else { "curves:all" }), name)
         });
-        let names = || r.courses.iter().map(|c| c.name.clone());
+        let brief = |c: &Course| if c.short.is_empty() { c.name.clone() } else { c.short.clone() };
+        let names = || r.courses.iter().map(brief);
         // (a crowd has its own button there, and room for one)
         let many = subject.is_some_and(|c| c.lines.len() > CURVES);
         let more = subject.filter(|_| !many).and_then(|c| Some((self.id("more"), c.more.name()?.to_string(), at.more)));

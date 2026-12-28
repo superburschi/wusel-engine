@@ -351,6 +351,7 @@ fn press(r: &mut Running) -> bool {
         // (nothing else: it was in front of the land)
     } else {
         // on the map: act on release (click or selection box)
+        sc.net.leave_line();
         r.press = Some(r.cursor);
     }
     false

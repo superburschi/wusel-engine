@@ -4,6 +4,7 @@
 //! all four tribe layouts.
 
 use super::plate::Look;
+use super::reasons::OnTheWay;
 use super::sites::Way;
 use super::{people, tables, wares};
 use super::{Extra, Local, Ui, UiEvent, guise::Shown, label_beside, label_right, labels_below};
@@ -431,7 +432,7 @@ impl Ui {
             self.economy = true;
             self.pages.insert(8, 77);
             if self.context == super::Context::None && g.tick < 100 {
-                self.press_tooltip(0, if super::match_page::on() { "GUI_MAIN_OPT_TT" } else { "GUI_MAIN_LOSA_TT" });
+                self.press_tooltip(0, super::match_page::MENU);
                 self.open_bar(8, 77);
             }
         }
@@ -446,6 +447,7 @@ impl Ui {
         self.count_free(g);
         self.fill_glance(g, &stats);
         // count labels
+        let (one_number, free) = (crate::options::on("fine_bars"), spare(&stats.carriers_here, ps.min_carriers));
         let binds: Vec<(usize, u16, String)> = self
             .bindings
             .iter()
@@ -470,6 +472,8 @@ impl Ui {
                     Bind::Working => self
                         .count(&stats, player, &[settler::CARRIER])
                         .saturating_sub(stats.strike[pi]),
+                    // (with the option "free" means the same everywhere, as in the overview)
+                    Bind::Free if one_number => free,
                     Bind::Free => stats.idle[pi],
                     Bind::Strike => stats.strike[pi],
                     Bind::Beds => ps.beds,
@@ -479,6 +483,15 @@ impl Ui {
             .collect();
         for (c, id, s) in binds {
             self.set_text(c, id, s);
+        }
+        let all = self.count(&stats, player, &[settler::CARRIER]);
+        let about = one_number.then(|| tr!("ui-free-carriers", all = all, free = free, rest = all.saturating_sub(free)));
+        for (c, tip) in open.iter().flat_map(|c| ["GUI_JOB_FREE_TT", "GUI_JOB_CAR_TT"].map(|t| (*c, t))) {
+            if let Some(k) = self.by_tip(c, tip)
+                && let Some(s) = self.ctl(c, k.id)
+            {
+                s.about.clone_from(&about);
+            }
         }
         if open.contains(&31) {
             self.fill_beds(g, player, ps.beds);
@@ -607,7 +620,32 @@ impl Ui {
             // (only now it is known that it has room: not a frame without its numbers)
             self.fill_overview(g, &stats, player);
         }
+        self.add_idle(&stats);
         self.add_fifty();
+    }
+
+    /// In the overview: how many people have no work, small below the free settlers, and what both
+    /// numbers mean.
+    fn add_idle(&mut self, s: &Stats) {
+        const FREE: [u16; 2] = [626, 631];
+        const YELLOW: u8 = 12;
+        if !self.is_open(tables::OVERVIEW) {
+            return;
+        }
+        let [carriers, diggers, builders, workers] = s.waiting;
+        let all = s.waiting.iter().sum::<u32>();
+        let on = crate::options::on("fine_bars");
+        let about = on.then(|| tr!("ui-idle", all = all, carriers = carriers, diggers = diggers, builders = builders, workers = workers));
+        for id in FREE {
+            if let Some(k) = self.ctl(tables::OVERVIEW, id) {
+                k.about.clone_from(&about);
+            }
+        }
+        let Some(page) = self.page(tables::OVERVIEW).filter(|_| on) else { return };
+        let Some(k) = page.controls.iter().find(|k| k.id == FREE[1]) else { return };
+        let [x, y] = [page.x + k.x, page.y + k.y + k.height - 3].map(f32::from);
+        let label = Extra::label([x, y, k.width.into(), 14.0], all.to_string());
+        self.extras.push(Extra { font: YELLOW, center: true, ..label });
     }
 
     /// The ways to all settings and to the makers of the program, from `y` on.
@@ -1151,18 +1189,19 @@ impl Ui {
         inputs.sort_by_key(|k| (k.y, k.x));
         outputs.sort_by_key(|k| (k.y, k.x));
         // goods shown in the slots
-        let mut ins: Vec<(u8, String, Option<u8>)> = Vec::new();
-        let mut outs: Vec<(u8, String, Option<u8>)> = Vec::new();
+        let mut ins: Vec<super::military::Good> = Vec::new();
+        let mut outs: Vec<super::military::Good> = Vec::new();
         if let Some(site) = site {
             // top row: delivered (arrow into the house); bottom row: missing ("!"), as long as
             // something is, and red if there is not enough of it
             for (m, (missing, short)) in super::short::waits_for(g, id, site).into_iter().enumerate() {
                 // (each good has its own place in both rows, also if there is nothing of another one)
                 let good = if site.cost[m] > 0 { super::short::MATERIAL[m] } else { 0 };
-                let here = g.entities.pile(site.piles[m]).map_or(0, |p| p.amount);
-                ins.push((good, here.to_string(), None));
+                let pile = g.entities.pile(site.piles[m]);
+                let here = pile.map_or(0, |p| p.amount);
+                ins.push((good, here.to_string(), None, pile.map(OnTheWay::of).unwrap_or_default()));
                 let (number, font) = super::short::on_site(missing, short);
-                outs.push((if missing > 0 { good } else { 0 }, number, font));
+                outs.push((if missing > 0 { good } else { 0 }, number, font, OnTheWay::default()));
             }
             // the bottom row is in reading order right to left in the file
             outputs.sort_by_key(|k| k.x);
@@ -1180,7 +1219,7 @@ impl Ui {
                 if p.good == 0 || (p.role == PileRole::Trade && p.amount == 0 && p.coming == 0) {
                     continue;
                 }
-                let entry = (p.good, p.amount.to_string(), None);
+                let entry = (p.good, p.amount.to_string(), None, OnTheWay::of(p));
                 match p.role {
                     PileRole::Deliver => ins.push(entry),
                     PileRole::Production | PileRole::Trade => outs.push(entry),
@@ -1207,7 +1246,7 @@ impl Ui {
             for (i, k) in slots.iter().enumerate() {
                 let labels = labels_below(&cont, k);
                 match goods.get(i).filter(|g| g.0 != 0) {
-                    Some((good, txt, font)) => {
+                    Some((good, txt, font, way)) => {
                         let img = self
                             .good_icon
                             .get(good)
@@ -1228,6 +1267,7 @@ impl Ui {
                             if let Some(s) = self.ctl(c, l.id) {
                                 s.font = *font;
                             }
+                            self.show_on_the_way(&cont, l, txt, *way);
                         }
                     }
                     None => {
