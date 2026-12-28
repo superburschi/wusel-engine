@@ -124,9 +124,10 @@ impl EcoAi {
         let hostile = |e: &Entity| g.enemies(player, e.owner);
         let far = |at: Pos| g.mil.towers.keys().filter_map(|&id| g.entities.get(id)).filter(|e| e.alive && hostile(e)).all(|e| e.pos.dist(at) > FAR * reach);
         // (the large tower it begins with as well, which stands in the middle of the town: once there is a
-        // barracks, and only if another tower as strong holds the land)
+        // barracks, and only if another tower as strong holds the land. Never a castle: that holds far more)
+        let large = |id: Id| g.entities.building(id).is_some_and(|x| x.btype == b::BIGTOWER);
         let strong = towers.iter().filter(|t| !small(t.0)).count();
-        let begun_with = |t: &(Id, Pos, i32)| !small(t.0) && t.1.dist(pa.base) <= HOME && strong > 1 && pa.census.built(b::BARRACKS) > 0;
+        let begun_with = |t: &(Id, Pos, i32)| large(t.0) && t.1.dist(pa.base) <= HOME && strong > 1 && pa.census.built(b::BARRACKS) > 0;
         let old = towers.iter().filter(|t| small(t.0) && t.1.dist(pa.base) > HOME || begun_with(t));
         let Some(id) = old.filter(|t| spare(t.0, t.1) || many && far(t.1)).find(|t| quiet(t.1)).map(|t| t.0) else { return };
         g.ai_cmd(player, Command::Demolish { id });

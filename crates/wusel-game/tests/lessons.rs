@@ -324,6 +324,7 @@ impl Pupil {
 fn play(lesson: u32, plan: &[Task]) -> Option<Result<Pupil, String>> {
     let mut p = Pupil::new(game(&format!("Map/Tutorial/Tutorial{lesson:02}.map"))?);
     let tell = std::env::var_os("WUSEL_LESSON").is_some();
+    let mut last = 0;
     // `WUSEL_LESSON_SKIP=9-11,20-21`: on from a step where it stands still, to see what comes after it
     let skips = std::env::var("WUSEL_LESSON_SKIP").unwrap_or_default();
     let skips: Vec<(i32, i32)> = skips.split(',').filter_map(|s| s.split_once('-')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).collect();
@@ -351,6 +352,10 @@ fn play(lesson: u32, plan: &[Task]) -> Option<Result<Pupil, String>> {
             l.set_global("gTutorialStep", wusel_script::Value::Num(f64::from(*to)));
             continue;
         }
+        if tell && std::env::var_os("WUSEL_LESSON_TOWN").is_some() && p.g.tick / 2000 != last / 2000 {
+            println!("-- {} min\n{}", p.g.tick / 840, p.has());
+        }
+        last = p.g.tick;
         if p.g.tick - since > PATIENCE {
             return Some(Err(format!("lesson {lesson} stands still in step {step}: {:?}\n{}", p.g.script.asked, p.has())));
         }
