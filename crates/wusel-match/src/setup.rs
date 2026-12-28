@@ -704,7 +704,8 @@ impl Setup {
         let players: Vec<_> = match map {
             MapData::S4(m) => {
                 self.set_campaign(m);
-                (self.mission, self.difficulty) = (Some((campaign.into(), mission.into())), difficulty);
+                // (it has two levels, as the original)
+                (self.mission, self.difficulty) = (Some((campaign.into(), mission.into())), difficulty.min(1));
                 return Ok(());
             }
             MapData::S2(m) => {
@@ -1948,7 +1949,6 @@ impl Setup {
         if self.campaign {
             setup = GameSetup::for_map_path(map, path.ok_or("a campaign mission without its file")?, &rules.game_dir);
             setup.campaign = !setup.tutorial;
-            // (its scripts know two)
             setup.difficulty = self.difficulty.min(1);
             if self.difficulty > 0 {
                 // hard computer players are kind 3 (as in single player)
@@ -1980,8 +1980,8 @@ impl Setup {
             game.tweaks.agreed = Default::default();
             // (a mission is made for the towers it begins with, and its script says who attacks)
             (game.tweaks.keeps_towers, game.tweaks.never_provoked) = (true, true);
-            // (easy and normal are those of the original, against its own computer players)
-            game.tweaks.sturdy_computers &= self.difficulty > 1;
+            // (they are played against the computer players of the original)
+            game.tweaks.sturdy_computers = false;
         }
         // (missions are as they are, and Settlers IV by itself has all it needs)
         let stone_mine = game.tweaks.stone_mine && !self.campaign && others.contains(&GameId::S3);
@@ -2009,11 +2009,7 @@ impl Setup {
             let plays = |g| others.contains(&g);
             return Ok(Mixed::new(game, &starts, plays(GameId::S2).then(s2), plays(GameId::S3).then(s3))?.into());
         }
-        let mut m = Match::from(game);
-        if self.campaign && self.difficulty > 1 {
-            m.mission_is_hard();
-        }
-        Ok(m)
+        Ok(game.into())
     }
 
     /// The players as Settlers III has them. Who plays another game does not play there.

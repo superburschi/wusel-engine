@@ -453,10 +453,10 @@ fn the_other_balancing_travels_with_the_match() {
     }
 }
 
-/// The campaigns of Settlers IV have three levels, with computer players of that level; at the third
-/// they start with more on top. The scripts know the first two.
+/// The campaigns of Settlers IV have the two levels of the original, against its computer players.
+/// Whoever has chosen a third one in an older version gets the second.
 #[test]
-fn a_mission_of_settlers_iv_has_three_levels() {
+fn a_mission_of_settlers_iv_has_two_levels() {
     let Some(folder) = files::folder(GameId::S4) else { return };
     let book: Rulebook = std::sync::Arc::new(wusel_game::rules::Rules::load(&folder, false).unwrap()).into();
     let begin = |path: &PathBuf, difficulty: u8| {
@@ -467,30 +467,25 @@ fn a_mission_of_settlers_iv_has_three_levels() {
         s.options.push(("sturdy_computers".into(), 1));
         s.begin(&map, Some(path), &book, 7).unwrap()
     };
-    // (what the scripts are told, the level of each player, who starts with more)
+    // (what the scripts are told, the level of each player, whether they are ours)
     let of = |m: &Match| {
         let g = m.s4().unwrap();
-        let players = 1..=g.players.len() as u8;
-        let more: Vec<bool> = players.clone().map(|p| m.computer(p).is_some_and(|c| c.head().is_some())).collect();
-        (g.script.setup.difficulty, players.map(|p| m.ai_level(p)).collect::<Vec<_>>(), more)
+        (g.script.setup.difficulty, (1..=g.players.len() as u8).map(|p| m.ai_level(p)).collect::<Vec<_>>(), g.tweaks.sturdy_computers)
     };
     // (some have nobody to fight)
     let mut maps: Vec<PathBuf> = std::fs::read_dir(folder.join("Map/Campaign")).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "map")).collect();
     maps.sort();
     let plays = |p: &&PathBuf| of(&begin(p, 0)).1.iter().any(|level| *level > 0);
     let path = maps.iter().find(plays).expect("a mission with computer players");
-    let [easy, normal, hard] = [0, 1, 2].map(|d| of(&begin(path, d)));
-    let at = |level: u8| easy.1.iter().map(|l| l * level).collect::<Vec<_>>();
-    assert_eq!((easy.0, normal.0, hard.0), (0, 1, 1));
-    assert_eq!((&easy.1, &normal.1, &hard.1), (&at(1), &at(2), &at(3)));
-    assert!(!easy.2.contains(&true) && !normal.2.contains(&true));
-    assert_eq!(hard.2, at(3).iter().map(|l| *l > 0).collect::<Vec<_>>());
-    // (the first two are played against the computer player of the original)
-    assert_eq!([0, 1, 2].map(|d| begin(path, d).s4().unwrap().tweaks.sturdy_computers), [false, false, true]);
-    let mut m = begin(path, 2);
+    let [easy, normal, third] = [0, 1, 2].map(|d| of(&begin(path, d)));
+    let twice: Vec<_> = easy.1.iter().map(|l| l * 2).collect();
+    assert_eq!((easy.0, easy.2), (0, false));
+    assert_eq!(normal, (1, twice, false));
+    assert_eq!(third, normal);
+    let mut m = begin(path, 1);
     (0..50).for_each(|_| m.step(&[]));
     let mut again = Match::from_bytes(&m.to_bytes(), &book).unwrap();
-    assert_eq!(of(&again), hard);
+    assert_eq!(of(&again), normal);
     [&mut m, &mut again].into_iter().for_each(|m| (0..50).for_each(|_| m.step(&[])));
     assert_eq!(again.state_hash(), m.state_hash());
 }

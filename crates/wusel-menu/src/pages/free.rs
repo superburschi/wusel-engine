@@ -1342,7 +1342,7 @@ impl Menu {
         let mut out = Vec::new();
         if s.campaign {
             // (as many as its campaign's page has)
-            let levels = if matches!(s.rules(), GameId::S4 | GameId::Wl) { 3 } else { 2 };
+            let levels = if s.rules() == GameId::Wl { 3 } else { 2 };
             let names: Vec<_> = ["easy", "normal", "hard"][..levels].iter().map(|l| self.level_name(l).into()).collect();
             let at = usize::from(s.difficulty).min(names.len() - 1);
             out.push(self.of_match("level-of-mission", "difficulty", Value::Choice { names, at }, false));

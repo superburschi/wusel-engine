@@ -909,7 +909,6 @@ pub fn launch_game(
         2
     };
     let mut setup = wusel_game::script::GameSetup::for_map_path(&map, &l.map, &rules.game_dir);
-    // (the scripts know two)
     setup.difficulty = l.difficulty.min(1);
     match &l.slots {
         Some(slots) => setup.slots = slots.clone(),
@@ -946,13 +945,11 @@ pub fn launch_game(
     let mut game = wusel_game::game::Game::from_map_with(&map, rules, setup)?;
     game.tweaks = tweaks;
     if is_mission {
-        // (nobody has agreed on anything there)
+        // (nobody has agreed on anything there, and its computer players are those of the original)
         game.tweaks.agreed = Default::default();
+        game.tweaks.sturdy_computers = false;
     }
     let mut m: wusel_match::Match = game.into();
-    if l.slots.is_none() && l.difficulty > 1 {
-        m.mission_is_hard();
-    }
     if is_free {
         m.set_goal(&options::rules(&[wusel_match::GameId::S4]));
     }

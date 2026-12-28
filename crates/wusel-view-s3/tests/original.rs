@@ -333,9 +333,10 @@ fn our_own_buildings_are_drawn() {
             seen.push(house);
             let stage = Stage::Construction { frame: 1.0, walls: 0.5 };
             assert_eq!(shown(&BuildingInfo { stage, ..ours }).len(), 4);
-            // an ornament belongs to nobody who would hoist a flag on it
+            // an ornament (or the stone of a site) belongs to nobody who would hoist a flag on it
             let places = look.places_of(&ours);
-            assert_eq!(places.is_some_and(|p| p.flag.is_some()), !kind.is_ornament(), "{people:?} {kind:?}");
+            let nobody_enters = kind.is_ornament() || kind == Own::SiteStone;
+            assert_eq!(places.is_some_and(|p| p.flag.is_some()), !nobody_enters, "{people:?} {kind:?}");
             assert_ne!(places, look.places(Building::Lumberjack, people));
         }
         let healer = BuildingInfo { own: Some(Own::Healer), ..plain };
