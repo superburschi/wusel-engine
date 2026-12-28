@@ -345,7 +345,7 @@ impl Rules {
             strategy: options::on("pad_strategy"),
             speed,
             fullscreen: options::on("fullscreen_key"),
-            look: options::may_switch_pictures(),
+            look: options::may_switch_pictures() && crate::pictures::four_has_others(),
             chains: options::may_open_chains(),
             standing: options::may_compare(),
             settings: options::may_open_settings(),
@@ -365,6 +365,9 @@ impl Rules {
             A(Faster | Slower) if !self.speed => "",
             A(Chains) if self.chains => "Shift+F1",
             A(Standing) if self.standing => "Shift+F8",
+            // (the same key in all games; the original shows its clock with it)
+            A(SwitchLook) if self.look => "F7",
+            O(Own::Clock) if self.look => "Shift+F7",
             O(Own::DebugBuild) if self.debug => "KeyB",
             _ => return None,
         })
@@ -807,9 +810,9 @@ mod tests {
             (Key::NumpadSubtract, NONE, a(A::Slower)),
             (Key::F11, NONE, a(A::Fullscreen)),
             (Key::F7, SHIFT, o(Own::Clock)),
+            (Key::F7, NONE, a(A::SwitchLook)),
             (Key::F1, SHIFT, a(A::Chains)),
             (Key::F8, SHIFT, a(A::Standing)),
-            (Key::F7, NONE, o(Own::Clock)),
             (Key::F12, SHIFT, o(Own::SkipMinute)),
             (Key::KeyW, NONE, page(0, 1)),
         ]);
@@ -837,7 +840,8 @@ mod tests {
         let k = keys(rules);
         let o = |own| k.action(own);
         for (key, mods, action) in [
-            (Key::F7, NONE, o(Own::Clock)),
+            (Key::F7, NONE, A::SwitchLook),
+            (Key::F7, SHIFT, o(Own::Clock)),
             (Key::F1, SHIFT, A::Chains),
             (Key::F8, SHIFT, A::Standing),
             (Key::F10, NONE, A::GameMenu),

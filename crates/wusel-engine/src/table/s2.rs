@@ -513,6 +513,10 @@ impl Table for Screen {
         self.table.is_loading()
     }
 
+    fn looks(&self) -> (u32, bool) {
+        (self.table.looks_put_on(), self.table.is_changing_looks())
+    }
+
     fn views(&self) -> Vec<WorldView> {
         self.table.views()
     }

@@ -141,6 +141,8 @@ pub struct Table {
     coming: Option<Receiver<Fetched>>,
     /// Other pictures are being made ready.
     rehearses: bool,
+    /// How often other pictures were put on.
+    dressed: u32,
     /// A chapter is over: a picture and the words below it, until somebody presses something.
     closing: Option<(Arc<Image>, String)>,
 }
@@ -303,6 +305,7 @@ impl Table {
             own_look,
             coming: None,
             rehearses: false,
+            dressed: 0,
             closing: None,
         };
         table.set_seats(gpu, state, seats)?;
@@ -379,6 +382,7 @@ impl Table {
 
     fn dress(&mut self, gpu: &Gpu) {
         self.rehearses = false;
+        self.dressed += 1;
         if let Err(error) = self.shared.dress(gpu) {
             log::warn!("other pictures: {error:#}");
         }
@@ -441,6 +445,11 @@ impl Table {
     /// The pictures of [`Self::set_options`] are not to be seen yet.
     pub fn is_changing_looks(&self) -> bool {
         self.coming.is_some() || self.rehearses
+    }
+
+    /// Another number whenever other pictures were put on.
+    pub fn looks_put_on(&self) -> u32 {
+        self.dressed
     }
 
     /// Waits until the pictures of [`Self::set_options`] are there: for pictures and tests.

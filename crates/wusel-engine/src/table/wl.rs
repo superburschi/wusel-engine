@@ -385,6 +385,10 @@ impl Table for Screen {
         self.table.is_loading()
     }
 
+    fn looks(&self) -> (u32, bool) {
+        (0, self.table.is_changing_looks())
+    }
+
     fn reset(&mut self, m: &Match) {
         self.seen = m.tick();
         if let Some(state) = m.wl() {

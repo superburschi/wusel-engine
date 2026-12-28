@@ -192,6 +192,8 @@ pub struct Table {
     has_four: bool,
     /// Other pictures are being made ready.
     rehearses: Option<Patience>,
+    /// How often other pictures were put on.
+    dressed: u32,
 }
 
 impl Table {
@@ -246,6 +248,7 @@ impl Table {
             coming: None,
             has_four,
             rehearses: None,
+            dressed: 0,
         };
         table.set_seats(state, seats)?;
         Ok(table)
@@ -329,6 +332,7 @@ impl Table {
 
     fn dress(&mut self) {
         self.rehearses = None;
+        self.dressed += 1;
         if let Err(error) = self.shared.dress((&self.device, &self.queue)) {
             log::warn!("other pictures: {error:#}");
         }
@@ -407,6 +411,11 @@ impl Table {
     /// The pictures of [`Self::set_options`] are not to be seen yet.
     pub fn is_changing_looks(&self) -> bool {
         self.coming.is_some() || self.rehearses.is_some()
+    }
+
+    /// Another number whenever other pictures were put on.
+    pub fn looks_put_on(&self) -> u32 {
+        self.dressed
     }
 
     /// Waits until the pictures of [`Self::set_options`] are there: for pictures and tests.

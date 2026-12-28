@@ -89,12 +89,14 @@ enum Way {
     Stretched,
     Sharper(f32),
     Coloured(Colours),
+    /// Over what is there, more or less of it.
+    Over,
 }
 
 impl Way {
     fn entry(self) -> &'static str {
         match self {
-            Way::Stretched => "fs",
+            Way::Stretched | Way::Over => "fs",
             Way::Sharper(_) => "sharper",
             Way::Coloured(_) => "colours",
         }
@@ -103,7 +105,7 @@ impl Way {
     fn constants(self, format: wgpu::TextureFormat) -> Vec<(&'static str, f64)> {
         const NAMES: [&str; 9] = ["rr", "rg", "rb", "gr", "gg", "gb", "br", "bg", "bb"];
         match self {
-            Way::Stretched => Vec::new(),
+            Way::Stretched | Way::Over => Vec::new(),
             Way::Sharper(strength) => vec![("strength", strength.into())],
             Way::Coloured(m) => {
                 let parts = NAMES.into_iter().zip(m.into_iter().flatten().map(f64::from));
@@ -155,6 +157,11 @@ impl Upscale {
         Self::with(gpu, format, Way::Coloured(colours))
     }
 
+    /// For [`Self::keep`] and [`Self::present_over`].
+    pub fn over(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
+        Self::with(gpu, format, Way::Over)
+    }
+
     fn with(gpu: &Gpu, format: wgpu::TextureFormat, way: Way) -> Self {
         let dev = &gpu.device;
         let module = dev.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -201,6 +208,13 @@ impl Upscale {
             bind_group_layouts: &[Some(&layout)],
             ..Default::default()
         });
+        // (as much of it as the pass says)
+        let share = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Constant,
+            dst_factor: wgpu::BlendFactor::OneMinusConstant,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let blend = matches!(way, Way::Over).then_some(wgpu::BlendState { color: share, alpha: share });
         let pipeline = dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("upscale"),
             layout: Some(&pl),
@@ -219,7 +233,7 @@ impl Upscale {
                 },
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: None,
+                    blend,
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
@@ -268,7 +282,10 @@ impl Upscale {
                 dimension: wgpu::TextureDimension::D2,
                 format: self.format,
                 // (it is read for a film)
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
             self.hold(gpu, tex, size);
@@ -319,6 +336,37 @@ impl Upscale {
         let rows = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * width), rows_per_image: Some(height) };
         gpu.queue.write_texture(texture.as_image_copy(), rgba, rows, size);
         self.hold(gpu, texture, (width, height));
+    }
+
+    /// The picture that `other` has now, for later.
+    pub fn keep(&mut self, gpu: &Gpu, other: &Self) {
+        let Some((from, _, _, size)) = &other.target else { return };
+        self.target(gpu, *size);
+        let Some((to, ..)) = &self.target else { return };
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        enc.copy_texture_to_texture(from.as_image_copy(), to.as_image_copy(), from.size());
+        gpu.queue.submit([enc.finish()]);
+    }
+
+    /// The kept picture over what is in `frame`: `share` of it (0 to 1), the rest stays.
+    pub fn present_over(&self, gpu: &Gpu, frame: &wgpu::TextureView, share: f32) {
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("over"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: frame,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                })],
+                ..Default::default()
+            });
+            let share = f64::from(share);
+            pass.set_blend_constant(wgpu::Color { r: share, g: share, b: share, a: share });
+            self.draw(&mut pass);
+        }
+        gpu.queue.submit([enc.finish()]);
     }
 
     /// Stretch the last drawn game picture over `frame`.
@@ -398,6 +446,10 @@ mod tests {
         let _same = coloured.target(&gpu, (640, 360));
         coloured.present(&gpu, &screen.create_view(&Default::default()));
         up.present_higher(&gpu, &screen.create_view(&Default::default()), (640, 360), 170.4);
+        let mut over = Upscale::over(&gpu, format);
+        over.keep(&gpu, &up);
+        assert_eq!(over.picture().map(|p| p.1), Some((320, 180)));
+        over.present_over(&gpu, &screen.create_view(&Default::default()), 0.5);
         let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
     }
 

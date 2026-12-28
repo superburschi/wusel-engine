@@ -70,6 +70,11 @@ pub fn switch_lands(games: &[GameId]) -> Option<String> {
     })
 }
 
+/// There is something for [`switch_four`] to show.
+pub fn four_has_others() -> bool {
+    crate::hd::folder().is_some() || files::folder(GameId::S3).is_some()
+}
+
 /// In Settlers IV: the HD graphics; whoever does not have them can have the tribes of
 /// Settlers III.
 pub fn switch_four() -> Option<String> {

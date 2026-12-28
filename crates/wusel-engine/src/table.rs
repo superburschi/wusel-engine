@@ -234,6 +234,8 @@ pub trait Table {
     fn is_loading(&self) -> bool {
         false
     }
+    /// How often its graphics have changed, and whether they are not yet those that the options say.
+    fn looks(&self) -> (u32, bool);
     /// The views of the world in this picture, if another game's part of the match is to be
     /// drawn in them.
     fn views(&self) -> Vec<WorldView> {
@@ -1643,6 +1645,12 @@ impl Play {
     /// HD graphics for the picture just drawn are still being loaded.
     pub fn is_loading(&self) -> bool {
         self.table.is_loading()
+    }
+
+    /// How often its graphics have changed, and whether they are not yet those that the options say: those are being read.
+    pub fn looks(&self) -> (u32, bool) {
+        let (count, changing) = self.table.looks();
+        (count, changing || self.options != crate::options::version())
     }
 
     /// The name of the map or mission.

@@ -29,7 +29,7 @@ fn wanted() -> Option<Eyes> {
 impl Frame {
     pub fn new(r: &mut Running, window: wgpu::SurfaceTexture) -> Self {
         let eyes = wanted();
-        let has_step = eyes.is_some() || filming::is_on();
+        let has_step = eyes.is_some() || filming::is_on() || r.fade.keeps();
         let old = r.filter.0.take().filter(|f| f.0 == eyes && has_step);
         let step = || match eyes {
             Some(eyes) => Upscale::coloured(&r.gpu, r.format, helped(eyes)),
@@ -42,6 +42,11 @@ impl Frame {
             None => window.texture.create_view(&Default::default()),
         };
         Self { window, view, has_step }
+    }
+
+    /// Where it lies until it is shown, if it can be kept.
+    pub fn picture<'a>(&self, filter: &'a Filter) -> Option<&'a Upscale> {
+        filter.0.as_ref().filter(|_| self.has_step).map(|f| &f.1)
     }
 
     /// Everything is drawn.

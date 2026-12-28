@@ -114,7 +114,7 @@ pub const TABLE: &[Function] = &[
     f("match.zoom_in", "WheelUp, PageUp", "PadLeftTrigger+PadRightStickUp", "PadRightBumper").alone("PageUp"),
     f("match.zoom_out", "WheelDown, PageDown", "PadLeftTrigger+PadRightStickDown", "PadLeftBumper").alone("PageDown"),
     f("match.zoom_reset", "NumpadDivide", "PadRightStick", "PadRightStick"),
-    // (whoever wants other pictures chooses them once)
+    // (each game says itself whether it has a key for it)
     f("match.switch_look", "", "PadLeftTrigger+PadRight", "").kept(),
     f("match.relation_colours", "Shift+F2", "", ""),
     f("match.minimap_view", "'m'", "PadView", "PadNorth+PadView"),

@@ -74,6 +74,7 @@ pub mod notice;
 pub mod options;
 mod outputs;
 mod eyes;
+mod fade;
 mod filming;
 mod interface;
 mod simple;
@@ -1014,6 +1015,8 @@ pub struct Running {
     /// When the last one was shown.
     shown: std::time::Instant,
     filter: eyes::Filter,
+    /// From some graphics to others.
+    fade: fade::Fade,
     started: interface::Begun,
     pub config: wgpu::SurfaceConfiguration,
     pub gpu: Gpu,
@@ -1342,6 +1345,7 @@ impl App {
             unshown: false,
             shown: std::time::Instant::now(),
             filter: Default::default(),
+            fade: Default::default(),
             started,
             config,
             gpu,
@@ -2718,8 +2722,10 @@ fn next_frame(r: &mut Running) -> Option<eyes::Frame> {
 
 /// The picture of [`next_frame`] is done.
 fn show(r: &mut Running, frame: eyes::Frame) {
+    fade::over(r, &frame);
     paint_pointer(r, &frame.view);
     frame.present(r);
+    fade::switch(r);
     r.started.seen();
     filming::shown();
     simple::shown();
@@ -2840,10 +2846,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
             return;
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
-        table::Out::SwitchLook => match pictures::switch_lands(&t.session.running().games()) {
-            Some(text) => Ok(text),
-            None => return,
-        },
+        table::Out::SwitchLook => return r.fade.ask(fade::Asked::Table),
         table::Out::RelationColours => match table::turn_colors() {
             Some(text) => Ok(text),
             None => return,
@@ -2936,10 +2939,7 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
             return;
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
-        table::Out::SwitchLook => match pictures::switch_lands(&sc.session.running().games()) {
-            Some(text) => text,
-            None => return,
-        },
+        table::Out::SwitchLook => return r.fade.ask(fade::Asked::Beside),
         table::Out::RelationColours => match table::turn_colors() {
             Some(text) => text,
             None => return,
@@ -4209,11 +4209,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 sc.find_settlers(t, m);
             }
         }
-        ui::UiEvent::SwitchLook => {
-            if let (Some(text), Some(sc)) = (pictures::switch_four(), r.scene.as_mut()) {
-                sc.ui.push_state(text);
-            }
-        }
+        ui::UiEvent::SwitchLook => r.fade.ask(fade::Asked::Scene),
         ui::UiEvent::GiveUp => {
             let player = r.scene.as_ref().map_or(0, |sc| sc.player);
             home::over::ask_give_up(r, player);
