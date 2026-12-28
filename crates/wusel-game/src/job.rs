@@ -68,6 +68,10 @@ impl Game {
             return;
         };
         s.walker.stop();
+        // (whoever stood bent down there has not yet begun to take up the tool)
+        if matches!(act, Activity::Convert { .. }) && !s.strike {
+            s.anim = 0;
+        }
         s.activity = act;
         s.anim_start = tick;
         self.sched.register(id, 1);
@@ -638,62 +642,43 @@ impl Game {
                 }
             },
             Activity::Job(run) => self.run_job(id, run),
-            Activity::Convert {
-                profession,
-                tool_pile,
-                then,
-            } => {
-                let Some(ppos) = self
-                    .entities
-                    .get(tool_pile)
-                    .filter(|e| e.alive)
-                    .map(|e| e.pos)
-                else {
+            Activity::Convert { profession, tool_pile, then } => {
+                // he has it in his hands
+                if tool_pile == 0 {
+                    self.takes_up_trade(id, profession, then);
+                    return;
+                }
+                let Some(ppos) = self.entities.get(tool_pile).filter(|e| e.alive).map(|e| e.pos) else {
                     self.conversion_failed(id, profession, then);
                     return;
                 };
+                // he bends down for it as for any other good (JOB_CARRIER_GET_GOOD_CHANGE_JOB)
+                let rules = self.rules();
+                let stoop = rules.names().g("C_DOWN_NONE");
+                let half = rules.frames(self.tribe_of(self.entities.get(id).map_or(0, |e| e.owner)), stoop, s.dir.into()) / 2;
+                if i32::from(s.anim) == stoop {
+                    let Some(p) = self.entities.pile_mut(tool_pile) else { return self.conversion_failed(id, profession, then) };
+                    let (took, good) = (p.amount > 0, p.good);
+                    p.amount = p.amount.saturating_sub(1);
+                    p.leaving = p.leaving.saturating_sub(1);
+                    self.release_slot_if_empty(tool_pile);
+                    if !took {
+                        self.conversion_failed(id, profession, then);
+                        return;
+                    }
+                    let s = self.entities.settler_mut(id).unwrap();
+                    s.carrying = good;
+                    s.activity = Activity::Convert { profession, tool_pile: 0, then };
+                    self.sched.register(id, half.max(1));
+                    return;
+                }
                 match self.go(id, ppos, wflag::TARGET_OBJECT) {
                     Ok(Some(t)) => self.sched.register(id, t),
                     Ok(None) => {
-                        let took = match self.entities.pile_mut(tool_pile) {
-                            Some(p) if p.amount > 0 => {
-                                p.amount -= 1;
-                                p.leaving = p.leaving.saturating_sub(1);
-                                true
-                            }
-                            Some(p) => {
-                                p.leaving = p.leaving.saturating_sub(1);
-                                false
-                            }
-                            None => false,
-                        };
-                        self.release_slot_if_empty(tool_pile);
-                        if !took {
-                            self.conversion_failed(id, profession, then);
-                            return;
-                        }
-                        self.entities.settler_mut(id).unwrap().stype = profession;
-                        crate::script_api::settler_changed_type(self, profession);
-                        self.unit_made(id);
-                        if then != 0 {
-                            if let (Some(e), Some(owner)) = (
-                                self.entities.get(then),
-                                self.entities.get(id).map(|e| e.owner),
-                            ) {
-                                let at = e.pos;
-                                let btype = self.entities.building(then).map_or(0, |b| b.btype);
-                                if let Some(info) = self.building_info(self.tribe_of(owner), btype)
-                                {
-                                    self.assign_worker(
-                                        then,
-                                        id,
-                                        at.offset(info.door.0, info.door.1),
-                                    );
-                                    return;
-                                }
-                            }
-                        }
-                        self.release_settler(id);
+                        let tick = self.tick;
+                        let s = self.entities.settler_mut(id).unwrap();
+                        (s.anim, s.anim_start) = (stoop as u16, tick);
+                        self.sched.register(id, half.saturating_sub(1).max(1));
                     }
                     Err(()) => {
                         if let Some(p) = self.entities.pile_mut(tool_pile) {
@@ -713,10 +698,42 @@ impl Game {
         }
     }
 
+    /// A carrier with the tool in his hands is one of the trade from now on (the tool is used
+    /// up), and goes to the house `then` that waits for him.
+    fn takes_up_trade(&mut self, id: Id, profession: u16, then: Id) {
+        let s = self.entities.settler_mut(id).unwrap();
+        (s.stype, s.carrying, s.anim) = (profession, 0, 0);
+        crate::script_api::settler_changed_type(self, profession);
+        self.unit_made(id);
+        if then != 0 {
+            if let (Some(e), Some(owner)) = (self.entities.get(then), self.entities.get(id).map(|e| e.owner)) {
+                let at = e.pos;
+                let btype = self.entities.building(then).map_or(0, |b| b.btype);
+                if let Some(info) = self.building_info(self.tribe_of(owner), btype) {
+                    self.assign_worker(then, id, at.offset(info.door.0, info.door.1));
+                    return;
+                }
+            }
+        }
+        self.release_settler(id);
+    }
+
+    /// The tool somebody has just taken up lies on the ground again.
+    pub(crate) fn lays_tool_down(&mut self, id: Id) {
+        let Some(e) = self.entities.get_mut(id) else { return };
+        let at = e.pos;
+        let Kind::Settler(s) = &mut e.kind else { return };
+        if matches!(s.activity, Activity::Convert { .. }) && s.carrying != 0 {
+            let tool = std::mem::take(&mut s.carrying);
+            self.drop_goods(at, tool, 1);
+        }
+    }
+
     /// A carrier's conversion failed (tool gone, unreachable): he stays a
     /// carrier, the wanted delta is restored or the building asks again.
     pub(crate) fn conversion_failed(&mut self, id: Id, profession: u16, then: Id) {
         let owner = self.entities.get(id).map_or(0, |e| e.owner);
+        self.lays_tool_down(id);
         if then == 0 {
             if let Some(w) = self.want_mut(owner, profession) {
                 *w += 1;

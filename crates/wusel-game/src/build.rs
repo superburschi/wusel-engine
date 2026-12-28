@@ -1318,6 +1318,7 @@ impl Game {
                 p.leaving = p.leaving.saturating_sub(1);
             }
             self.release_slot_if_empty(tool_pile);
+            self.lays_tool_down(w);
         }
         self.release_settler(w);
         if self.tweaks.tools_left > 0 {
