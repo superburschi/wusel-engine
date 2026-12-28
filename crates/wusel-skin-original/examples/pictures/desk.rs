@@ -74,7 +74,7 @@ pub fn with_guests(game: GameId) -> World {
 }
 
 /// The pictures of the HD patch are asked for: `FINE=1`.
-fn fine() -> bool {
+pub fn fine() -> bool {
     std::env::var("FINE").is_ok_and(|v| v == "1")
 }
 

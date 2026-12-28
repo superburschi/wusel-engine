@@ -87,14 +87,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let language = wanted.iter().find(|w| LANGUAGES.contains(&w.as_str())).map_or("en", String::as_str).to_string();
     let games: Vec<&str> = wanted.iter().map(String::as_str).filter(|w| !LANGUAGES.contains(w)).collect();
     fs::create_dir_all(&out)?;
+    if wanted.iter().any(|w| w == "pieces") {
+        return pieces(&out);
+    }
     let (files, came) = mpsc::channel::<File>();
     let to = out.clone();
     // (packing a picture takes as long as drawing it)
-    let writer = std::thread::spawn(move || came.into_iter().try_for_each(|(name, i)| match i.w {
-        // (a text for drafts)
-        0 => Ok(fs::write(to.join(name), i.rgba)?),
-        _ => save(&to.join(name), (i.w, i.h), &i.rgba),
-    }));
+    let writer = std::thread::spawn(move || came.into_iter().try_for_each(|(name, i)| save(&to.join(name), (i.w, i.h), &i.rgba)));
     let here: Vec<(GameId, PathBuf)> = GAMES.into_iter().filter(|g| games.is_empty() || games.contains(&tag(*g))).filter_map(|g| Some((g, desk::folder(g)?))).collect();
     // (each look on a thread of its own)
     let done: Vec<Result<(Vec<Entry>, String), String>> = std::thread::scope(|s| {
@@ -129,6 +128,25 @@ fn main() -> Result<(), Box<dyn Error>> {
     writer.join().map_err(|_| "nobody writes the pictures")??;
     fs::write(out.join("index.html"), include_str!("page.html").replace("/*DATA*/", &data(&looks, &all, &walks)))?;
     println!("{}", out.join("index.html").display());
+    Ok(())
+}
+
+/// Only what drafts of new pages of Settlers IV are made of: the original's pieces (`FINE=1`: those of the
+/// HD patch, too) and `original.js`, which says where they stand. A few at once: packing takes longest.
+fn pieces(out: &Path) -> Result<(), Box<dyn Error>> {
+    let folder = desk::folder(GameId::S4).ok_or("no files of Settlers IV")?;
+    let books = original::books(&folder);
+    let mut all: Vec<(String, Image)> = books.iter().flat_map(|b| b.pieces()).collect();
+    if desk::fine() {
+        all.extend(books.iter().flat_map(|b| b.fine(&folder)));
+    }
+    fs::create_dir_all(out.join("s4"))?;
+    std::thread::scope(|s| {
+        let parts: Vec<_> = all.chunks(all.len().div_ceil(8).max(1)).map(|part| s.spawn(move || part.iter().try_for_each(|(name, i)| save(&out.join(format!("s4/{name}.png")), (i.w, i.h), &i.rgba)))).collect();
+        parts.into_iter().try_for_each(|p| p.join().unwrap_or(Ok(())))
+    })?;
+    fs::write(out.join("s4/original.js"), format!("const original = {{{}}};\n", books.iter().map(|b| b.places()).collect::<Vec<_>>().join(",\n")))?;
+    println!("{} pieces", all.len());
     Ok(())
 }
 
@@ -314,15 +332,10 @@ impl Catalog {
             self.keep(game, "pages", kind, "usual", i)?;
         }
         if game == GameId::S4 {
-            let (pieces, places) = original::pieces(folder)?;
-            for (n, i) in pieces {
-                self.files.send((format!("s4/piece-{n}.png").into(), i))?;
-            }
-            self.files.send(("s4/original.js".into(), Image { w: 0, h: 0, rgba: places.into_bytes() }))?;
-            for p in original::pages(folder)? {
-                self.keep(game, "original", &format!("page {}", p.number), "usual", p.picture)?;
-                if let Some(e) = self.entry("original", &format!("page {}", p.number)) {
-                    e.place = format!("GUISetStartscreens.DAT, page {}; {} places for texts", p.number, p.texts.len());
+            for p in original::books(folder).iter().flat_map(|b| b.pages()) {
+                self.keep(game, "original", &p.name, "usual", p.picture)?;
+                if let Some(e) = self.entry("original", &p.name) {
+                    e.place = format!("{} places for texts", p.texts);
                 }
             }
         }
