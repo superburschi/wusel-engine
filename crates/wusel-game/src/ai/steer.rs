@@ -149,17 +149,21 @@ pub(super) fn is_scarce(pa: &PlayerAi) -> bool {
     [good::BOARD, good::STONE].iter().any(|k| pa.census.stock(*k) < SCARCE)
 }
 
-/// So many boards and stones that only its people are missing to build more.
-pub(super) fn has_plenty(pa: &PlayerAi, skill: super::skill::Skill) -> bool {
-    skill.full > 0 && [good::BOARD, good::STONE].iter().all(|k| pa.census.stock(*k) >= skill.full)
+/// The tribe number of the Vikings.
+const VIKINGS: u8 = 1;
+
+/// So many boards and stones that only its people are missing to build more. (Vikings need theirs for something else:
+/// in six series of four matches they had a fifth fewer soldiers of level 3 after 90 minutes with it, the others as many.)
+pub(super) fn has_plenty(g: &Game, player: u8, pa: &PlayerAi, skill: super::skill::Skill) -> bool {
+    skill.full > 0 && g.tribe_of(player) != VIKINGS && [good::BOARD, good::STONE].iter().all(|k| pa.census.stock(*k) >= skill.full)
 }
 
 /// The same for one of this type: while the stores are full there may be more sites for what brings boards, which run
 /// out within minutes and are what everything else waits for then. (More of everything, homes most of all,
 /// used up the first boards: fewer soldiers after an hour.)
-pub(super) fn most_sites_for(g: &Game, pa: &PlayerAi, btype: u16) -> usize {
+pub(super) fn most_sites_for(g: &Game, player: u8, pa: &PlayerAi, btype: u16) -> usize {
     let usual = most_sites(g, pa);
-    if pa.sturdy(g) && brings_material(btype) && has_plenty(pa, pa.skill()) { usual.max(SITES_WITH_PLENTY) } else { usual }
+    if pa.sturdy(g) && brings_material(btype) && has_plenty(g, player, pa, pa.skill()) { usual.max(SITES_WITH_PLENTY) } else { usual }
 }
 
 fn brings_material(btype: u16) -> bool {
@@ -493,7 +497,7 @@ impl EcoAi {
         }
         let sites = pa.census.sites() + self.unplaced();
         let only_material = sites >= most_sites(g, pa);
-        if sites >= most_sites_for(g, pa, b::WOODCUTTER) {
+        if sites >= most_sites_for(g, player, pa, b::WOODCUTTER) {
             return;
         }
         let tribe = g.tribe_of(player);

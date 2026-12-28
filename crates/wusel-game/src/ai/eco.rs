@@ -1739,7 +1739,7 @@ impl EcoAi {
         // (and lets no tools lie about while it lacks people for them)
         let (td, tb) = if by_sites { (all_d, all_b) } else { (td, tb) };
         // (while the stores are full a digger is worth more than another carrier)
-        let plenty = by_sites && super::steer::has_plenty(pa, skill);
+        let plenty = by_sites && super::steer::has_plenty(g, player, pa, skill);
         let td = if plenty { td.max(MOST_DIGGERS) } else { td };
         if skill.people > 0 && Self::all_busy(g, player, pa) {
             let wants = g.players.get(usize::from(player) - 1).map_or((0, 0), |p| (p.want_diggers, p.want_builders));
@@ -1899,7 +1899,7 @@ impl EcoAi {
                 return true;
             }
         } else {
-            let few = pa.census.sites() < super::steer::most_sites_for(g, pa, s.btype) || sturdy && Self::is_urgent(g, player, pa, s.btype);
+            let few = pa.census.sites() < super::steer::most_sites_for(g, player, pa, s.btype) || sturdy && Self::is_urgent(g, player, pa, s.btype);
             // All parts of a chain are put down at once, and those whose turn has not come rest:
             // what they need themselves can be planned in the meantime. A sturdy computer player
             // has only a few sites and puts down what it can go on with.
