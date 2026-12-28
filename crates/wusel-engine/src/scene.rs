@@ -3005,6 +3005,11 @@ impl Scene {
         let g = self.session.game();
         if finder::only_shown(t) {
             if let Some(at) = self.ui.next_shown(g, t) {
+                // (chosen like anybody else who is found, so that one sees which it is)
+                let found: Vec<Id> = self.ui.finder.last.filter(|&id| crate::mil_view::donkey_to_see(g, player, id)).into_iter().collect();
+                self.end_placing();
+                self.mil.selected.clone_from(&found);
+                self.ui.units = found;
                 self.center_on(at);
             }
             return;

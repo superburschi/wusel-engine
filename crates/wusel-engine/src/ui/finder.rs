@@ -292,17 +292,16 @@ pub(super) mod tests {
         crate::options::EVERY.set(None);
     }
 
-    /// As in the original a click on a donkey shows its load; with `vehicle_details` only a laden
-    /// one can be looked at.
+    /// As in the original a click on an own donkey shows its load, or that it has none.
     #[test]
     fn donkeys_can_be_looked_at() {
         use crate::mil_view::{SelKind, sel_kind};
         let Some((mut ui, g, _)) = some() else { return };
         let donkey = all(&g, 1, settler::DONKEY)[0];
-        crate::options::EVERY.set(Some(3));
-        assert_eq!(sel_kind(&g, 1, donkey), None);
-        crate::options::EVERY.set(Some(0));
-        assert_eq!((sel_kind(&g, 1, donkey), sel_kind(&g, 2, donkey)), (Some(SelKind::Donkey), None));
+        for how in [3, 0] {
+            crate::options::EVERY.set(Some(how));
+            assert_eq!((sel_kind(&g, 1, donkey), sel_kind(&g, 2, donkey)), (Some(SelKind::Donkey), None));
+        }
         ui.player = 1;
         ui.units = vec![donkey];
         assert_eq!(ui.selection_panel(&g), 41);

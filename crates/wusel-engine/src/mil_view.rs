@@ -694,13 +694,12 @@ pub fn selectable_kopter(g: &Game, player: u8, id: Id) -> bool {
     })
 }
 
-/// An own donkey one can look at, as in the original. With the option `vehicle_details` only the
-/// laden ones: the others stand about where the people walk who are to be chosen.
+/// An own donkey one can look at, as in the original.
 pub fn donkey_to_see(g: &Game, player: u8, id: Id) -> bool {
     let own = |e: &wusel_game::entity::Entity| {
         e.alive && e.owner == player && matches!(&e.kind, Kind::Settler(s) if s.stype == wusel_game::ids::settler::DONKEY && s.visible)
     };
-    g.entities.get(id).is_some_and(own) && g.on_map(id) && (!crate::options::on("vehicle_details") || g.donkey_load(id).iter().any(|x| x.1 > 0))
+    g.entities.get(id).is_some_and(own) && g.on_map(id)
 }
 
 /// Kind of a selectable entity.

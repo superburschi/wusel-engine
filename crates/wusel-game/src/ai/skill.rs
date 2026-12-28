@@ -160,6 +160,8 @@ skill! {
 
 /// What all three levels do.
 const OURS: Skill = Skill {
+    // (a leader costs armour and the gold of his level, and makes only the few of his own group stronger)
+    leaders: 0,
     diggers: 30,
     builders: 30,
     foresters: 50,
