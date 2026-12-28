@@ -95,7 +95,7 @@ fn portrait(first: SelKind) -> u16 {
     match first {
         SelKind::Units => SWORDS,
         SelKind::Specialists => TOOLS,
-        SelKind::Vehicles | SelKind::Kopter => MACHINES,
+        SelKind::Vehicles | SelKind::Kopter | SelKind::Donkey => MACHINES,
     }
 }
 

@@ -643,7 +643,10 @@ fn it_builds_only_what_the_plan_says() {
     (0..25 * 60_000 / 71).for_each(|_| g.step(&[]));
     let more: Vec<u16> = kinds(&g).into_iter().filter(|t| !before.contains(t) && wants.iter().all(|w| w.0 != *t)).collect();
     assert!(more.is_empty(), "nobody asked for {more:?}");
-    let there = |g: &Game, t: u16| g.ai.players[0].census.built(t);
+    // (a stonecutter whose rocks are used up goes, the next one may still be a building site, or a mine for stones
+    // stands in its place)
+    let is = |b: u16, t: u16| b == t || (t, b) == (4, 14);
+    let there = |g: &Game, t: u16| g.entities.iter().filter(|e| e.alive && e.owner == 1 && g.entities.building(e.id).is_some_and(|b| is(b.btype, t))).count();
     assert!(wants.iter().all(|w| there(&g, w.0) >= usize::from(w.1)), "{}", summary(&g, 1));
     g.step(&[(0, told(dial::AS_USUAL))]);
     (0..15 * 60_000 / 71).for_each(|_| g.step(&[]));
@@ -1063,10 +1066,10 @@ fn a_barracks_is_begun_with_the_first_weaponsmith() {
     for o in openings() {
         eprintln!("goods {}, levels {:?}: (half minutes a weaponsmith was there and no barracks begun, a barracks stood) {:?}", o.goods, o.levels, o.no_barracks);
     }
-    // (it needs much room, and four minutes may go by until there is some; one town in thirty looks
-    // for it twice as long)
+    // (it needs much room, and four minutes may go by until there is some; one town in thirty waits
+    // for a new tower's land)
     let waited: Vec<usize> = openings().iter().flat_map(|o| o.no_barracks).map(|n| n.0).collect();
-    assert!(waited.iter().filter(|n| **n > 8).count() <= 1 && waited.iter().all(|n| *n <= 20), "{waited:?}");
+    assert!(waited.iter().filter(|n| **n > 8).count() <= 1 && waited.iter().all(|n| *n <= 28), "{waited:?}");
     let stands = openings().iter().flat_map(|o| o.no_barracks).filter(|n| n.1 > 0).count();
     assert!(stands >= 6, "{stands} have a barracks after half an hour");
 }

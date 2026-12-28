@@ -119,6 +119,7 @@ enum Sel {
     Specialists,
     Vehicles,
     Kopter,
+    Donkey,
 }
 
 impl Ui {
@@ -130,6 +131,7 @@ impl Ui {
                 Some(Kind::Settler(s)) if s.stype == wusel_game::dark::MANAKOPTER => {
                     return Sel::Kopter;
                 }
+                Some(Kind::Settler(s)) if s.stype == wusel_game::ids::settler::DONKEY => return Sel::Donkey,
                 Some(Kind::Settler(s))
                     if wusel_game::specialists::is_specialist(s.stype)
                         || s.stype == wusel_game::dark::DARK_GARDENER =>
@@ -149,6 +151,7 @@ impl Ui {
             Sel::Soldiers => 45,
             Sel::Specialists => 44,
             Sel::Kopter => 40,
+            Sel::Donkey => 41,
             // one ferry, cart or trade ship has a page of its own
             Sel::Vehicles => match self.only_vehicle(g).filter(|_| !self.general_page) {
                 Some(vt::FERRY) => 42,
@@ -167,6 +170,7 @@ impl Ui {
         match c {
             44 => self.fill_specialist_panel(g, &cont),
             42 => self.fill_ferry(g, &cont),
+            41 if self.sel_of(g) == Sel::Donkey => self.fill_donkey(g, &cont),
             41 => self.fill_load(g, &cont),
             _ if self.sel_of(g) == Sel::Kopter => self.fill_kopter(g, &cont),
             _ => self.fill_vehicles(g, &cont),
@@ -582,13 +586,6 @@ impl Ui {
             self.text_or("GUI_CAPTION_SHIP_TRADE", "Trade Ship")
         };
         self.title(c, cont, title);
-        let mut slots: Vec<Control> = cont
-            .controls
-            .iter()
-            .filter(|k| k.kind == 6 && k.width == 32 && k.height == 32)
-            .cloned()
-            .collect();
-        slots.sort_by_key(|k| (k.y, k.x));
         // a foundation cart shows what it has of what it needs
         let goods: Vec<(u8, String)> = if v.foundation {
             let there = |good: u8| v.cargo.iter().filter(|c| c.0 == good).map(|c| u32::from(c.1)).sum::<u32>();
@@ -596,35 +593,7 @@ impl Ui {
         } else {
             v.goods.iter().filter(|g| g.1 > 0).map(|&(good, n)| (good, n.to_string())).collect()
         };
-        for (i, k) in slots.iter().enumerate() {
-            let labels = labels_below(cont, k);
-            match goods.get(i) {
-                Some((good, n)) => {
-                    let img = self
-                        .good_icon
-                        .get(good)
-                        .copied()
-                        .or_else(|| self.good_button.get(good).map(|p| p.0))
-                        .unwrap_or(k.image);
-                    let tip = self.good_name(*good);
-                    if let Some(s) = self.ctl(c, k.id) {
-                        s.hidden = false;
-                        s.image = Some((img, 0));
-                        s.tip = Some(tip);
-                    }
-                    for l in &labels {
-                        self.set_hidden(c, l.id, false);
-                        self.set_text(c, l.id, n.clone());
-                    }
-                }
-                None => {
-                    self.set_hidden(c, k.id, true);
-                    for l in &labels {
-                        self.set_hidden(c, l.id, true);
-                    }
-                }
-            }
-        }
+        self.fill_slots(cont, &goods);
         let aboard = v.passengers.iter().filter(|&&(p, uid)| g.entities.get(p).is_some_and(|e| e.alive && e.uid == uid)).count();
         for k in &cont.controls {
             let n = self.tname(k.tooltip).to_string();
@@ -662,6 +631,66 @@ impl Ui {
         self.snap.wheelers = if cart { vec![id] } else { Vec::new() };
         self.snap.next_vehicle = self.next_vehicle(g, id, v.vtype);
         self.health_of_one(g, cont, id);
+    }
+
+    /// The goods on the page of a load, each with its number.
+    fn fill_slots(&mut self, cont: &Container, goods: &[(u8, String)]) {
+        let c = 41;
+        let mut slots: Vec<Control> = cont.controls.iter().filter(|k| k.kind == 6 && k.width == 32 && k.height == 32).cloned().collect();
+        slots.sort_by_key(|k| (k.y, k.x));
+        for (i, k) in slots.iter().enumerate() {
+            let labels = labels_below(cont, k);
+            match goods.get(i) {
+                Some((good, n)) => {
+                    let img = self
+                        .good_icon
+                        .get(good)
+                        .copied()
+                        .or_else(|| self.good_button.get(good).map(|p| p.0))
+                        .unwrap_or(k.image);
+                    let tip = self.good_name(*good);
+                    if let Some(s) = self.ctl(c, k.id) {
+                        s.hidden = false;
+                        s.image = Some((img, 0));
+                        s.tip = Some(tip);
+                    }
+                    for l in &labels {
+                        self.set_hidden(c, l.id, false);
+                        self.set_text(c, l.id, n.clone());
+                    }
+                }
+                None => {
+                    self.set_hidden(c, k.id, true);
+                    for l in &labels {
+                        self.set_hidden(c, l.id, true);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A donkey: what it carries, and nothing to be ordered.
+    fn fill_donkey(&mut self, g: &Game, cont: &Container) {
+        let c = 41;
+        let Some(&id) = self.units.first() else { return };
+        self.title(c, cont, tr!("ui-donkeys"));
+        let goods: Vec<(u8, String)> = g.donkey_load(id).iter().filter(|g| g.1 > 0).map(|&(good, n)| (good, n.to_string())).collect();
+        self.fill_slots(cont, &goods);
+        for k in &cont.controls {
+            let n = self.tname(k.tooltip).to_string();
+            if k.kind == 6 && k.width == 120 && k.height == 82 {
+                self.set_hidden(c, k.id, true);
+                let place = [f32::from(cont.x + k.x) + 40.0, f32::from(cont.y + k.y) + 20.0, 40.0, 40.0];
+                self.extras.push(Extra { look: Look::Who(super::sidebars::Member::Settler(wusel_game::ids::settler::DONKEY)), ..Extra::label(place, "") });
+            } else if ["GUI_VEHICLE_FOUNDATION_TT", "GUI_VEHICLE_NEWSETTLEMENT_TT", "GUI_JOB_PION_TT", "GUI_CT_UNLOAD_TT", "GUI_CT_DSTROY_TT"].contains(&n.as_str()) {
+                self.set_hidden(c, k.id, true);
+                for l in labels_below(cont, k) {
+                    self.set_hidden(c, l.id, true);
+                }
+            }
+        }
+        self.snap.wheelers.clear();
+        self.snap.next_vehicle = None;
     }
 
     // ---- manakopter (40) ----

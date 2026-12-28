@@ -47,7 +47,7 @@ impl Scene {
             Some(SelKind::Units) => vec![Order::Then, Order::March, Order::Halt, Order::Patrol],
             Some(SelKind::Specialists) => vec![Order::Walk],
             Some(SelKind::Vehicles) => vec![Order::March, Order::Halt],
-            Some(SelKind::Kopter) | None => return Vec::new(),
+            Some(SelKind::Kopter | SelKind::Donkey) | None => return Vec::new(),
         };
         // (with all of them wounded it would change nothing)
         if (1..selected.len()).contains(&self.ui.wounded()) {

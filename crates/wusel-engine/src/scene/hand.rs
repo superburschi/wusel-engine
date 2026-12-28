@@ -13,7 +13,7 @@ use wusel_input::action::Action;
 use super::{Scene, to_screen};
 use crate::keys::{Keys, Own};
 use crate::landscape;
-use crate::mil_view::{SelKind, Sort, sel_kind, selectable, sort_of};
+use crate::mil_view::{DONKEYS, SelKind, Sort, sel_kind, selectable, sort_of};
 use crate::ui::UiEvent;
 use crate::ui::keys::Jump;
 use crate::ui::zoom::Reach;
@@ -168,7 +168,9 @@ impl Scene {
             };
             (d < (r * zoom).powi(2)).then_some((d, id, sort))
         };
-        let best = self.own_units().into_iter().filter_map(hit).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let g = self.session.game();
+        let donkeys = g.entities.of(self.player).filter_map(|e| Some((e.id, sort_of(g, self.player, e.id).filter(|s| s.class == DONKEYS)?)));
+        let best = self.own_units().into_iter().chain(donkeys).filter_map(hit).min_by(|a, b| a.0.total_cmp(&b.0))?;
         Some((best.1, best.2))
     }
 
@@ -330,6 +332,9 @@ impl Scene {
     pub fn assign_group(&mut self, n: u8) {
         let player = self.player;
         let ids = self.mil.selected.clone();
+        if ids.iter().any(|&id| sel_kind(self.session.game(), player, id) == Some(SelKind::Donkey)) {
+            return;
+        }
         self.player_command(Command::SetGroup { player, group: n, ids });
     }
 
@@ -521,7 +526,7 @@ impl Scene {
         let g = self.session.game();
         let player = self.player;
         let ids = self.mil.selected.clone();
-        let Some(kind) = ids.iter().find_map(|&id| sel_kind(g, player, id)) else { return false };
+        let Some(kind) = ids.iter().find_map(|&id| sel_kind(g, player, id)).filter(|k| *k != SelKind::Donkey) else { return false };
         for c in self.orders(kind, ids, to, held) {
             self.player_command(c);
         }
@@ -601,6 +606,7 @@ impl Scene {
                 all
             }
             SelKind::Kopter => ids.into_iter().map(|kopter| Command::DarkFly { kopter, to }).collect(),
+            SelKind::Donkey => Vec::new(),
             SelKind::Units => {
                 let on = |flag: u8, held: bool| if held { flag } else { 0 };
                 let flags = on(mv::APPEND, held.shift) | on(mv::PATROL, held.ctrl) | on(mv::FORCED, held.alt);

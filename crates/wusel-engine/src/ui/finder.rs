@@ -292,6 +292,26 @@ pub(super) mod tests {
         crate::options::EVERY.set(None);
     }
 
+    /// As in the original a click on a donkey shows its load; with `vehicle_details` only a laden
+    /// one can be looked at.
+    #[test]
+    fn donkeys_can_be_looked_at() {
+        use crate::mil_view::{SelKind, sel_kind};
+        let Some((mut ui, g, _)) = some() else { return };
+        let donkey = all(&g, 1, settler::DONKEY)[0];
+        crate::options::EVERY.set(Some(3));
+        assert_eq!(sel_kind(&g, 1, donkey), None);
+        crate::options::EVERY.set(Some(0));
+        assert_eq!((sel_kind(&g, 1, donkey), sel_kind(&g, 2, donkey)), (Some(SelKind::Donkey), None));
+        ui.player = 1;
+        ui.units = vec![donkey];
+        assert_eq!(ui.selection_panel(&g), 41);
+        ui.show_units();
+        ui.update(&g, 1, &crate::audio::Settings::default());
+        assert!(ui.is_open(41));
+        crate::options::EVERY.set(None);
+    }
+
     #[test]
     fn some_of_the_chosen_ones_stay() {
         use crate::keys::Which;

@@ -1256,6 +1256,14 @@ impl Game {
         }
     }
 
+    /// What a donkey has on its back.
+    pub fn donkey_load(&self, id: Id) -> &[(u8, u8)] {
+        match self.veh.couriers.get(&id) {
+            Some(Courier::Trade { load, .. }) => load,
+            _ => &[],
+        }
+    }
+
     /// Does `id` carry goods to a trade building? Only then he is worth an
     /// attack.
     pub(crate) fn trade_loaded(&self, id: Id) -> bool {

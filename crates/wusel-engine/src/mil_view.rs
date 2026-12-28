@@ -653,6 +653,8 @@ pub enum SelKind {
     Vehicles,
     /// The Dark Tribe's manakopter.
     Kopter,
+    /// Nobody orders a donkey about; a click shows what it carries.
+    Donkey,
 }
 
 /// An own soldier/priest that can be selected and ordered.
@@ -692,6 +694,15 @@ pub fn selectable_kopter(g: &Game, player: u8, id: Id) -> bool {
     })
 }
 
+/// An own donkey one can look at, as in the original. With the option `vehicle_details` only the
+/// laden ones: the others stand about where the people walk who are to be chosen.
+pub fn donkey_to_see(g: &Game, player: u8, id: Id) -> bool {
+    let own = |e: &wusel_game::entity::Entity| {
+        e.alive && e.owner == player && matches!(&e.kind, Kind::Settler(s) if s.stype == wusel_game::ids::settler::DONKEY && s.visible)
+    };
+    g.entities.get(id).is_some_and(own) && g.on_map(id) && (!crate::options::on("vehicle_details") || g.donkey_load(id).iter().any(|x| x.1 > 0))
+}
+
 /// Kind of a selectable entity.
 pub fn sel_kind(g: &Game, player: u8, id: Id) -> Option<SelKind> {
     if selectable_unit(g, player, id) {
@@ -702,6 +713,8 @@ pub fn sel_kind(g: &Game, player: u8, id: Id) -> Option<SelKind> {
         Some(SelKind::Specialists)
     } else if selectable_kopter(g, player, id) {
         Some(SelKind::Kopter)
+    } else if donkey_to_see(g, player, id) {
+        Some(SelKind::Donkey)
     } else {
         None
     }
@@ -720,6 +733,9 @@ pub struct Sort {
     pub arm: u8,
 }
 
+/// [`Sort::class`] of donkeys: no box takes them.
+pub const DONKEYS: u8 = 0;
+
 /// [`Sort::class`] of soldiers.
 pub const SOLDIERS: u8 = 3;
 
@@ -737,6 +753,7 @@ pub fn sort_of(g: &Game, player: u8, id: Id) -> Option<Sort> {
     match (&g.entities.get(id)?.kind, kind) {
         (Kind::Vehicle(v), _) => sort(if wusel_game::vehicle::is_ship(v.vtype) { 5 } else { 4 }, 0, 0),
         (_, SelKind::Kopter) => sort(4, 1, 0),
+        (_, SelKind::Donkey) => sort(DONKEYS, 0, 0),
         (Kind::Settler(s), SelKind::Units) => match warrior_type(s.stype) {
             wt::PRIEST => sort(SOLDIERS, 0, 0),
             arm => sort(SOLDIERS, 0, arm),
