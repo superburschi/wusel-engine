@@ -1020,5 +1020,21 @@
  "Settlers IV: the large Romans test begins with six stonecutters as well": "《工人物语 4》：罗马人测试（大）也以六名石匠开局",
  "Settlers IV: computer players that follow a test plan look into their stores: they make no more of what lies about in heaps and build first what everybody waits for; after 70 minutes they build ornaments from gold to spare": "《工人物语 4》：按测试计划发展的电脑玩家会查看库存：堆积如山的东西暂不再生产，先建大家都在等的建筑；70 分钟后用多余的黄金建造装饰物",
  "Main menu: for now there is a button to watch a hard computer player with the small Romans test on the test map": "主菜单：暂时有一个按钮，可以在测试地图上观看困难电脑玩家执行罗马人测试（小）",
- "A match in which only computer players play no longer says after ten seconds that you are out": "只有电脑玩家的对局不再在十秒后提示你已出局"
+ "A match in which only computer players play no longer says after ten seconds that you are out": "只有电脑玩家的对局不再在十秒后提示你已出局",
+ "With a controller at a phone held upright, all letters of the keyboard on the screen are on it": "手机竖屏使用手柄时，屏幕键盘上的所有字母都能显示",
+ "Settlers IV: the list of ports to trade with says \"Hafen\" where \"Hafen/Anlegestelle\" has no room": "工人物语4：德语版的贸易港口列表在放不下“Hafen/Anlegestelle”时显示“Hafen”",
+ "The large tower that a strong computer player begins with stands exactly at the start place": "强力电脑玩家开局拥有的大型塔楼正好位于起始位置",
+ "Soldiers in a tower that was taken look like their own people, no longer like those who built it": "被占领塔楼中的士兵显示为自己民族的样子，不再是建造者的样子",
+ "The town of a player who is beaten after the match was already decided comes to rest, too": "在胜负已定之后才被击败的玩家，其城镇也会停止运作",
+ "Savegames are now files ending in .wuselsave and recordings in .wuselreplay; those you have get their new names once, and files with the old ones still open": "存档文件现在以 .wuselsave 结尾，录像以 .wuselreplay 结尾；已有文件会自动改名一次，旧扩展名的文件仍可打开",
+ "Windows and Linux: a double click on a savegame, a recording or a map opens it in the installed Wusel Engine": "Windows 和 Linux：双击存档、录像或地图即可在已安装的 Wusel Engine 中打开",
+ "The showcase opens a page first: the computer players' plan, strength, tribe, map and rules can be chosen": "演示现在会先打开一个页面：可选择电脑玩家的计划、强度、民族、地图和规则",
+ "Computer players that follow a plan are called the same in a match as in the menu, in your language": "按计划建造的电脑玩家在对局中的名称与菜单中一致，并使用你的语言",
+ "Settlers IV: computer players tear down a woodcutter that has no trees left and no forester near": "工人物语4：电脑玩家会拆除周围没有树木、附近也没有护林员的伐木小屋",
+ "Settlers IV: a computer player gives up the large tower it began with once it has a barracks and another strong tower": "工人物语4：电脑玩家拥有兵营和另一座坚固塔楼后，会放弃开局时的大型塔楼",
+ "Settlers IV: in an agreed peace, until 15 minutes before its end, computer players make weapons and no armour for leaders and healers": "工人物语4：在约定的和平期内，直到结束前 15 分钟，电脑玩家只打造武器，不为队长和医务兵打造盔甲",
+ "Settlers IV: computer players let their geologists look at every mountain in their land": "工人物语4：电脑玩家会让地质学家勘察自己领地内的每一座山",
+ "Settlers IV: computer players keep fewer ranches and slaughterhouses, and hunters only where there is enough game": "工人物语4：电脑玩家减少牧场和屠宰场，且只在猎物充足的地方安排猎人",
+ "Settlers IV: computer players bring goods to ornaments first, build more of them once all gold is dug, and send several fishers at once when the gold miners lack fish": "工人物语4：电脑玩家优先为装饰物送货，在所有金矿都已开采后建造更多装饰物，金矿缺鱼时会同时派出多名渔夫",
+ "Settlers IV: the small Romans test digs more iron and gold and goes on building while a tool is still being made: about 105 soldiers of the third level after an hour instead of 88": "工人物语4：小型罗马测试计划开采更多铁和黄金，并在工具制作期间继续建造：一小时后约有 105 名三级士兵，之前为 88 名"
 }
