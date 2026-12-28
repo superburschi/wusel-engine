@@ -467,7 +467,7 @@ impl EcoAi {
         let lacks = |t: u16, n: u16| self.count_all(pa, t) < usize::from(n) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some();
         let lacking: Vec<u16> = pa.steer.iter().flat_map(|s| &s.wants).filter(|w| lacks(w.0, w.1)).map(|w| w.0).collect();
         // (what is short in a town with a plan comes first, and what lies about in heaps can wait)
-        let need = self.next_by_need(g, player, pa).or_else(|| self.next_ornament(g, player, pa));
+        let need = self.next_ornament(g, player, pa).or_else(|| self.next_by_need(g, player, pa));
         let next = need.or_else(|| lacking.iter().copied().find(|&t| Self::is_of_use(g, pa, t) && !pa.has_heaps(t) && !(plan && self.lacks_a_tool(g, player, pa, t))));
         if plan && next.is_none() {
             // what cannot be begun now does not hold up the rest of the plan: what lacks a tool before there is a
@@ -529,7 +529,9 @@ impl EcoAi {
             self.wanted = Some((btype, self.request(Goal::Chain { good: drink, target: None })));
             return;
         }
-        let at = Self::beside(tribe, btype).into_iter().find_map(|t| Self::mean_pos(pa, t)).unwrap_or(pa.base);
+        let at = Self::between(pa, btype)
+            .or_else(|| Self::beside(tribe, btype).into_iter().find_map(|t| Self::mean_pos(pa, t)))
+            .unwrap_or(pa.base);
         self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
     }
 

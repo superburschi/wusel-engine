@@ -84,6 +84,8 @@ skill! {
     /// 1, with a plan: of what lies about in heaps it makes no more for now, and what everybody waits for comes first
     /// (`supply.rs`).
     needs: i32 = 0,
+    /// With a plan, 1: its barracks stand where the ways from the weaponsmiths and gold smelters are short.
+    ways: i32 = 0,
     /// 1: one more mine as soon as its smelters and smiths wait for coal or ore (`at_work.rs`), 2: also for
     /// those that are being built.
     mines: i32 = 0,
@@ -179,6 +181,7 @@ const OURS: Skill = Skill {
     soon: 2,
     grove: 14,
     needs: 1,
+    ways: 1,
     ..USUAL
 };
 

@@ -481,6 +481,9 @@ pub struct Search {
     /// Its foresters go to the edge of a wood (`supply.rs`), new in every tick as well.
     #[serde(skip)]
     pub keeps_a_wood: bool,
+    /// Its barracks stand as near as can be to where weapons and gold come from, new in every tick as well.
+    #[serde(skip)]
+    pub short_ways: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -824,7 +827,7 @@ impl Group {
 }
 
 /// Middle of some positions.
-fn mean(v: &[Pos]) -> Option<Pos> {
+pub(super) fn mean(v: &[Pos]) -> Option<Pos> {
     let n = v.len() as i32;
     (n > 0).then(|| Pos::new(v.iter().map(|p| p.x).sum::<i32>() / n, v.iter().map(|p| p.y).sum::<i32>() / n))
 }
@@ -2758,6 +2761,7 @@ impl EcoAi {
         let mut search = job.search.take().unwrap();
         search.kept = (pa.skill_if_sturdy(g).fields > 0).then(|| self.kept_ground(g, player));
         search.keeps_a_wood = pa.sturdy(g) && pa.keeps_a_wood();
+        search.short_ways = pa.sturdy(g) && pa.short_ways();
         let done = self.search_step(g, player, &mut search, &mut job);
         if !done || g.tick < search.ends {
             job.search = Some(search);
@@ -2963,6 +2967,7 @@ impl EcoAi {
             },
             kept: None,
             keeps_a_wood: false,
+            short_ways: false,
         }
     }
 
@@ -3105,7 +3110,7 @@ impl EcoAi {
     /// (and nothing at all for houses and barracks), for the weakest link only the ground.
     fn last_value(&self, g: &Game, player: u8, s: &Search, kind: u8, pos: Pos, level: u8) -> i64 {
         match (kind, s.btype) {
-            (JOB_NEAR, t) if is_processing(t) => 4000 - 220 * i64::from(pos.dist(s.reference)) - self.lacks_room(g, player, s, pos),
+            (JOB_NEAR, t) if is_processing(t) || t == b::BARRACKS && s.short_ways => 4000 - 220 * i64::from(pos.dist(s.reference)) - self.lacks_room(g, player, s, pos),
             (JOB_NEAR, b::BARRACKS | 40 | b::RES_MEDIUM | b::RES_BIG | b::BIGTEMPLE) => 1000 - s.kept.as_ref().map_or(0, |k| k.in_the_way(s.btype, pos)),
             (JOB_WEAKEST, t) if is_processing(t) => 3000 - 10 * i64::from(level),
             _ => self.value(g, player, s, pos, level),
@@ -3210,6 +3215,7 @@ impl EcoAi {
                 };
                 base - pos.dist(s.reference) as i64 - 25 * d_river
             }
+            b::BARRACKS if s.short_ways => (3000 - 10 * level - 10 * i64::from(pos.dist(s.reference)) - self.lacks_room(g, player, s, pos)).max(1),
             b::BARRACKS | 40 | b::RES_MEDIUM | b::RES_BIG | b::BIGTEMPLE => (1000 - 80 * level - self.lacks_room(g, player, s, pos)).max(1),
             b::SMALLTOWER if s.sturdy && !self.wins_land(g, player, pos, s.anywhere) => 0,
             // whatever brings new land

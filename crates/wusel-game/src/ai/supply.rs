@@ -95,6 +95,11 @@ impl PlayerAi {
     pub(super) fn keeps_a_wood(&self) -> bool {
         self.has_a_plan() && self.skill().grove > 0
     }
+
+    /// Whether its barracks stand near its weaponsmiths and gold smelters.
+    pub(super) fn short_ways(&self) -> bool {
+        self.has_a_plan() && self.skill().ways > 0
+    }
 }
 
 impl EcoAi {
@@ -127,6 +132,10 @@ impl EcoAi {
                 _ => b::GRAINFARM,
             };
             all.extend([b::FISHER, bread]);
+        }
+        // (flour nobody bakes for want of water, whatever else there is to eat)
+        if few(good::WATER) && much(FLOUR) && !all.contains(&b::WATERWORKS) {
+            all.push(b::WATERWORKS);
         }
         // (whoever digs for gold eats fish: a whole fleet goes out if it must, and more of them the longer their ways)
         if c.built(b::GOLDMINE) > 0 && few(good::FISH) && !all.contains(&b::FISHER) {

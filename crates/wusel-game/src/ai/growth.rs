@@ -4,10 +4,11 @@
 //! stand about, and nothing happens in its town for the rest of the match.
 
 use super::desk::Desk;
-use super::eco::{EcoAi, Entry, HOMES, MUCH_WOOD, b, prod};
+use super::eco::{EcoAi, Entry, HOMES, MUCH_WOOD, b, mean, prod};
 use super::steer::{SCARCE, begins, dial};
 use super::{PlayerAi, info};
 use crate::game::{Command, Game};
+use crate::grid::Pos;
 use crate::ids::{building, good};
 
 /// A big economy, in the order in which a tenth of it is built after the other.
@@ -192,6 +193,14 @@ impl EcoAi {
             super::steer::most_sites(g, pa).saturating_sub(pa.census.sites() + self.unplaced()),
         ];
         limits.into_iter().fold(wanted, usize::min).saturating_sub(1)
+    }
+
+    /// The middle between those a barracks gets its weapons and gold from, for who looks at the ways: beside a far
+    /// tower it has work, too, but every sword is on its way for minutes.
+    pub(super) fn between(pa: &PlayerAi, btype: u16) -> Option<Pos> {
+        let near = btype == b::BARRACKS && pa.short_ways();
+        let of = [b::WEAPONSMITH, b::SMELTGOLD].into_iter().filter(|_| near);
+        mean(&of.filter_map(|t| Self::mean_pos(pa, t)).collect::<Vec<_>>())
     }
 
     /// Next to which buildings a building of a kind belongs, the best first.
