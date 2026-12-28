@@ -4963,6 +4963,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wusel-gpu3d"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "wgpu",
+ "wusel-gpu",
+ "wusel-land",
+ "wusel-model",
+]
+
+[[package]]
 name = "wusel-haul"
 version = "0.5.0"
 
@@ -4986,6 +4998,13 @@ dependencies = [
  "png",
  "winit",
  "x11rb",
+]
+
+[[package]]
+name = "wusel-land"
+version = "0.5.0"
+dependencies = [
+ "bytemuck",
 ]
 
 [[package]]
@@ -5234,6 +5253,16 @@ dependencies = [
  "wusel-match",
  "wusel-mind",
  "wusel-ui",
+]
+
+[[package]]
+name = "wusel-model"
+version = "0.5.0"
+dependencies = [
+ "bytemuck",
+ "png",
+ "serde_json",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -5617,6 +5646,25 @@ dependencies = [
  "wusel-formats-s3",
  "wusel-gpu",
  "wusel-players",
+]
+
+[[package]]
+name = "wusel-view-3d"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "log",
+ "png",
+ "wgpu",
+ "wusel-formats",
+ "wusel-formats-s1",
+ "wusel-formats-s2",
+ "wusel-formats-s3",
+ "wusel-gpu",
+ "wusel-gpu3d",
+ "wusel-land",
+ "wusel-model",
+ "wusel-view-s2",
 ]
 
 [[package]]

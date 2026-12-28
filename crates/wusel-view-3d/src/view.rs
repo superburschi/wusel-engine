@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! All of it together: where everything comes from, a picture of a world, and a match of the second game.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::Result;
+use wusel_formats_s2::content::Building;
+use wusel_gpu::gpu::Gpu;
+use wusel_gpu3d::crowd::Crowd;
+use wusel_gpu3d::{Renderer, Terrain, View, World};
+use wusel_view_s2::scene::{Scene, What};
+
+use crate::air::Air;
+use crate::cast::{Cast, everybody};
+use crate::free::{Files, Free};
+use crate::pick::Sight;
+use crate::second::{Choice, Second, house, names};
+use crate::set::{Set, Sets};
+use crate::stage::Stage;
+use crate::stock::{Shelf, Stock, Wanted};
+use crate::{Ground, wild};
+
+/// Where everything comes from.
+pub struct Sources {
+    /// The folder of the fourth game: the painted ground
+    pub fourth: PathBuf,
+    /// Our own pictures of the ground, seen from close by
+    pub files: Files,
+    pub sets: Arc<Sets>,
+}
+
+impl Sources {
+    /// Models of people and houses, the best ones first, and the folder of the fourth game. What grows is
+    /// in our own `files`.
+    pub fn new(mut sets: Vec<Box<dyn Set>>, fourth: &Path, files: Files) -> Sources {
+        sets.push(Box::new(Free::new(files.clone())));
+        Sources { fourth: fourth.to_owned(), files, sets: Sets::new(sets).into() }
+    }
+}
+
+/// A world as it is on the card.
+pub struct Show {
+    pub renderer: Renderer,
+    pub terrain: Terrain,
+    pub crowd: Crowd,
+    /// Tells how many milliseconds the processor has worked, for whoever wants to know
+    pub watch: Option<fn() -> f64>,
+    /// How many of them the last picture took: the land, what stands there and moves, handing it over, and until the card has it
+    pub spent: [f32; 4],
+}
+
+impl Show {
+    pub fn new(renderer: Renderer, terrain: Terrain, crowd: Crowd) -> Show {
+        Show { renderer, terrain, crowd, watch: None, spent: [0.0; 4] }
+    }
+
+    /// What one walks on there.
+    pub fn ground(&self) -> Ground<'_> {
+        Ground(self.terrain.land())
+    }
+
+    /// Draws all of `size`. `time` in seconds moves water, grass and clouds; what the stage holds has been told before.
+    pub fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), view: &View, time: f32, stage: Option<&mut Stage>) {
+        self.picture(gpu, Some(target), size, view, time, stage);
+    }
+
+    /// The same for whoever has a pass of their own, in which [`Show::paint`] follows.
+    pub fn prepare(&mut self, gpu: &Gpu, size: (u32, u32), view: &View, time: f32, stage: Option<&mut Stage>) {
+        self.picture(gpu, None, size, view, time, stage);
+    }
+
+    /// Lays the picture over the pass's viewport.
+    pub fn paint(&self, pass: &mut wgpu::RenderPass<'_>) {
+        self.renderer.paint(pass);
+    }
+
+    fn picture(&mut self, gpu: &Gpu, target: Option<&wgpu::TextureView>, size: (u32, u32), view: &View, time: f32, mut stage: Option<&mut Stage>) {
+        let watch = self.watch.unwrap_or(|| 0.0);
+        let mut times = vec![watch()];
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        self.renderer.guest = target.is_none();
+        let part = self.renderer.begin(gpu, &mut encoder, size);
+        // (both are asked)
+        if self.crowd.renewed() | self.terrain.renewed() {
+            self.renderer.changed();
+        }
+        let (light, far, high) = (&wild::LIGHT, wild::LIGHT.fades[1], part.1 as f32);
+        let suns = &self.renderer.suns(view, light);
+        self.terrain.look(gpu, &self.renderer, &mut encoder, view, suns, (far, part));
+        times.push(watch());
+        self.crowd.look(&self.terrain.shape, view, suns, far, high);
+        if let Some(stage) = &mut stage {
+            stage.look(gpu, (&self.terrain.shape, view, suns), far, high);
+        }
+        times.push(watch());
+        let (things, shading) = (self.crowd.seen(), self.crowd.shading());
+        let world = World {
+            light,
+            time,
+            land: Some(&self.terrain),
+            places: self.crowd.places(),
+            things: &things,
+            stamps: Some(self.crowd.stamps()),
+            moving: stage.as_deref().map(Stage::moving),
+            smoke: stage.as_deref().and_then(Stage::smoke),
+            suns,
+            shading: shading.each_ref().map(|s| &s[..]),
+        };
+        self.renderer.prepare(gpu, &mut encoder, size, view, world);
+        if let Some(target) = target {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("window"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: Default::default(),
+                })],
+                timestamp_writes: self.renderer.last(),
+                ..Default::default()
+            });
+            self.renderer.paint(&mut pass);
+            drop(pass);
+            self.renderer.done(&mut encoder);
+        }
+        times.push(watch());
+        gpu.queue.submit([encoder.finish()]);
+        times.push(watch());
+        self.spent = std::array::from_fn(|i| (times[i + 1] - times[i]) as f32);
+    }
+
+    /// Was everything there for the last picture, or will the next one from there be sharper?
+    pub fn settled(&self) -> bool {
+        self.terrain.settled() && self.terrain.painted()[1] == 0
+    }
+
+    /// Triangles of the last picture, for people who want to know.
+    pub fn told(&self, stage: Option<&Stage>) -> String {
+        let ([ground, water, grass], [many, triangles, stamps, shading]) = (self.terrain.triangles(), self.crowd.count());
+        let [tiles, ..] = self.terrain.painted();
+        let life = stage.map_or_else(String::new, |stage| {
+            let [many, triangles, shading, own] = stage.moving().count();
+            let clouds = stage.smoke().map_or(0, |s| s.count());
+            format!("; {many} moving {triangles}, for the sun {shading}, {own} poses of their own, {clouds} clouds")
+        });
+        format!("triangles: ground {ground} in {tiles} tiles, water {water}, grass {grass}, {many} things {triangles}, {stamps} pictures of things, for the sun {shading}{life}")
+    }
+}
+
+/// A match of the second game, or of the first one: it is told by the same scene as `wusel-view-s2` draws, but
+/// with the whole map in it.
+pub struct Played {
+    pub show: Show,
+    pub stage: Stage,
+    pub second: Second,
+}
+
+impl Played {
+    pub fn new(gpu: &Gpu, renderer: Renderer, Sources { fourth, files, sets, .. }: &Sources, scene: &Scene, choice: &Choice) -> Result<Played> {
+        let cast = Second::cast(scene, &sets.folks().into_iter().collect::<Vec<_>>(), choice);
+        let folks: std::collections::BTreeSet<_> = cast.iter().map(|(_, by)| *by).collect();
+        // Whatever may be built, and what already is there of the addons
+        let there = scene.things.iter().filter_map(|t| match t.what {
+            What::Building(info) => Some(info.kind),
+            _ => None,
+        });
+        let houses: std::collections::BTreeSet<_> = Building::ALL.into_iter().chain(there).map(house).collect();
+        let wanted = Wanted { houses: folks.iter().flat_map(|folk| houses.iter().map(|house| (*folk, *house))).collect(), folks, alive: true };
+        let began = std::time::Instant::now();
+        let after = |what: &str| log::info!("{what} after {:.1} s", began.elapsed().as_secs_f32());
+        let mut shelf = Shelf::default();
+        let mut stock = Stock::new(gpu, &renderer, sets, &wanted, &mut shelf)?;
+        after("houses");
+        stock.sow(gpu, &renderer, names(), &mut shelf)?;
+        after("plants");
+        let air = Air::new(gpu, &renderer, sets)?;
+        let company = Cast::new(gpu, &renderer, sets, &everybody(&wanted.folks), (&stock, &shelf, air.as_ref()))?;
+        after("people");
+        let crowd = Crowd::new(gpu, &renderer, shelf.models, shelf.kinds, Vec::new());
+        let (second, land) = Second::new(scene, &stock, cast, choice);
+        let terrain = wild::terrain(gpu, &renderer, land, second.large(), (fourth, files))?;
+        after("land");
+        // (they are only read once, and are large)
+        sets.rest();
+        let mut played = Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, company, air), second };
+        played.tell(scene);
+        Ok(played)
+    }
+
+    /// What there is to be seen from now on.
+    pub fn tell(&mut self, scene: &Scene) {
+        self.second.show(scene, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
+    }
+
+    pub fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), view: &View) {
+        self.second.know(gpu, &mut self.show.renderer);
+        let time = self.stage.time();
+        self.show.draw(gpu, target, size, view, time, Some(&mut self.stage));
+    }
+
+    /// See [`Show::prepare`]; [`Show::paint`] follows.
+    pub fn prepare(&mut self, gpu: &Gpu, size: (u32, u32), view: &View) {
+        self.second.know(gpu, &mut self.show.renderer);
+        let time = self.stage.time();
+        self.show.prepare(gpu, size, view, time, Some(&mut self.stage));
+    }
+
+    /// What is where on the picture, for whoever has a mouse or wants to draw something on it.
+    pub fn sight<'a>(&'a self, view: &'a View, size: (u32, u32)) -> Sight<'a> {
+        Sight::new(self, view, [size.0 as f32, size.1 as f32])
+    }
+
+    /// Where a node of the scene is.
+    pub fn place(&self, x: u16, y: u16) -> [f32; 2] {
+        self.show.terrain.shape.place(self.second.node(x, y))
+    }
+
+    pub fn pixels(&self) -> [f32; 2] {
+        self.second.pixels()
+    }
+}

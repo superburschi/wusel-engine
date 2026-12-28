@@ -45,6 +45,10 @@ Every crate describes itself at the top of its `src/lib.rs`: read that before yo
 | **Pictures and sound** | |
 | `wusel-gpu` | Drawing shared by all games |
 | `wusel-view-s2`, `-s3`, `-wl` | Draw a match of Settlers II (and I), III, Widelands |
+| `wusel-model` | A 3D model as the renderer takes it, wherever it comes from; reads `.glb` |
+| `wusel-land` | The ground of a map of any game as a surface in space: heights, kinds of ground, water, roads. Knows no game |
+| `wusel-gpu3d` | Draws such ground, models and people from any camera: sun, shadows, water, grass, smoke, fog. Knows no game either |
+| `wusel-view-3d` | Shows a match in 3D: takes the same scene as the 2D view of its game, and the models from sets (`set.rs`), wherever those have them from. Knows no rules |
 | `wusel-ui-s2`, `wusel-ui-s3` | The original interfaces of Settlers II and III |
 | `wusel-play-s2`, `-s3`, `-wl` | Rules, view, interface and input of one game put together, for one to twelve people at one screen |
 | `wusel-looks` | The graphics of one game for the rules of another |

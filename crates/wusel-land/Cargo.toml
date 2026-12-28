@@ -1,0 +1,9 @@
+[package]
+name = "wusel-land"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The ground of a map of any game as a 3D surface: heights, kinds of ground, water, grass"
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }

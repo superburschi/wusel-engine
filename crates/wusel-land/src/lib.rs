@@ -1,0 +1,968 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The ground of a map of any game as a surface to look at from all sides. A game says how
+//! high its nodes are and what lies on its triangles or nodes ([`Cover`]); [`Land`] makes the
+//! rest of it: soft slopes between the nodes, a bed below the water, shores, places for grass.
+//!
+//! What a player has to see stays as the game has it: every node keeps its height (except under
+//! water, where nobody stands) and every triangle its kind of ground.
+//!
+//! While a game runs the land changes: ground is levelled, trees and houses come and go. Then only
+//! what lies around that is worked out again, and [`Land::touched`] tells where. Water stays water.
+//!
+//! The world: x to the east, y up, z to the south.
+
+use std::collections::HashMap;
+
+mod mesh;
+mod shape;
+
+pub use mesh::{Net, Tuft};
+pub use shape::{AROUND, Area, DEEP, Shape, Spot, chance};
+
+/// What the ground is, for the eye. The games have more kinds that differ only in their rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ground {
+    Water,
+    /// Water that is nowhere deep
+    River,
+    Meadow,
+    Flowers,
+    Steppe,
+    /// Dry, with little grass
+    Earth,
+    Swamp,
+    Beach,
+    Desert,
+    Rock,
+    /// Grass between rocks
+    HighMeadow,
+    /// Rocks with a little grass between them
+    Scree,
+    Snow,
+    Lava,
+    Mud,
+    /// Trodden by many feet
+    Path,
+}
+
+/// Parts of the surface: the first ten are pictures, in the order of [`LAYERS`].
+type Mix = [f32; 12];
+pub const LAYERS: [&str; 10] =
+    ["meadow", "steppe", "swamp", "beach", "desert", "rock", "snow", "lava", "mud", "path"];
+const ROCK: usize = 5;
+const PATH: usize = 9;
+/// How deep the sea is far from any shore.
+pub const SEA: f32 = 4.5;
+const FLOWERS: usize = 10;
+const WOOD: usize = 11;
+/// Kinds that make the ground bumpy: rock the most, the others less.
+const ROUGH: [usize; 4] = [ROCK, 6, 7, 4];
+
+impl Ground {
+    pub fn wet(self) -> bool {
+        matches!(self, Ground::Water | Ground::River)
+    }
+
+    fn mix(self) -> Mix {
+        let mut mix = [0.0; 12];
+        let parts: &[(usize, f32)] = match self {
+            Ground::Meadow => &[(0, 1.0)],
+            Ground::Flowers => &[(0, 1.0), (FLOWERS, 1.0)],
+            Ground::Steppe => &[(0, 0.5), (1, 0.5)],
+            Ground::Earth => &[(PATH, 0.72), (1, 0.28)],
+            Ground::Swamp => &[(2, 1.0)],
+            // (what is seen of the bed)
+            Ground::River => &[(2, 0.5), (3, 0.5)],
+            Ground::Water | Ground::Beach => &[(3, 1.0)],
+            Ground::Desert => &[(4, 1.0)],
+            Ground::Rock => &[(ROCK, 1.0)],
+            Ground::HighMeadow => &[(0, 0.6), (ROCK, 0.4)],
+            Ground::Scree => &[(ROCK, 0.68), (1, 0.32)],
+            Ground::Snow => &[(6, 1.0)],
+            Ground::Lava => &[(7, 1.0)],
+            Ground::Mud => &[(8, 1.0)],
+            Ground::Path => &[(PATH, 1.0)],
+        };
+        for (part, much) in parts {
+            mix[*part] = *much;
+        }
+        mix
+    }
+}
+
+fn blend<const N: usize>(parts: impl IntoIterator<Item = ([f32; N], f32)>) -> [f32; N] {
+    let mut sum = [0.0; N];
+    for (part, much) in parts {
+        sum.iter_mut().zip(part).for_each(|(s, p)| *s += p * much);
+    }
+    sum
+}
+
+/// What a game knows a kind of ground for.
+#[derive(Clone)]
+pub enum Cover {
+    /// For every node the triangle below it and the one to the right of it (I and II)
+    Triangles(Vec<[Ground; 2]>),
+    /// For every node itself (III and IV)
+    Nodes(Vec<Ground>),
+}
+
+/// Where a house stands: level ground, trodden around it and on the way to its door.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Yard {
+    /// Middle of the house in the world
+    pub at: [f32; 2],
+    /// From there to its furthest wall
+    pub wide: f32,
+    /// Where the way from its door ends, and how wide that is
+    pub way: [f32; 2],
+    pub across: f32,
+}
+
+/// A road, trodden or paved, from one place to the next.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Way {
+    pub from: [f32; 2],
+    pub to: [f32; 2],
+    /// Across
+    pub wide: f32,
+}
+
+/// Yards and ways by squares of the world, so that nobody has to look at all of them.
+#[derive(Clone, Default)]
+struct Squares {
+    /// With the height of the ground there
+    yards: Vec<(Yard, f32)>,
+    ways: Vec<Way>,
+    /// Numbers of the yards and of the ways that reach into a square
+    at: HashMap<(i32, i32), [Vec<u32>; 2]>,
+    /// Numbers of those that are gone
+    free: [Vec<u32>; 2],
+}
+
+impl Yard {
+    /// So far around it and its way something changes.
+    fn reach(&self) -> f32 {
+        1.9 * self.wide + 1.5
+    }
+
+    /// How much the ground there has its height, from 0 to 1.
+    fn level(&self, place: [f32; 2]) -> f32 {
+        let level = 1.0 - ((far(place, self.at) - self.wide) / (0.8 * self.wide)).clamp(0.0, 1.0);
+        level * level * (3.0 - 2.0 * level)
+    }
+
+    /// How trodden it is there around it.
+    fn trodden(&self, place: [f32; 2]) -> f32 {
+        (1.25 - (far(place, self.at) / self.wide).powi(2) * 0.75).clamp(0.0, 1.0)
+    }
+
+    fn way(&self) -> Way {
+        Way { from: self.at, to: self.way, wide: self.across }
+    }
+}
+
+fn far([x, z]: [f32; 2], [a, b]: [f32; 2]) -> f32 {
+    ((x - a) * (x - a) + (z - b) * (z - b)).sqrt()
+}
+
+impl Way {
+    fn reach(&self) -> f32 {
+        self.wide + 0.5
+    }
+
+    /// How trodden it is there: its edge is as wide as a third of it.
+    fn trodden(&self, place: [f32; 2]) -> f32 {
+        // From the nearest place between both ends
+        let way = [self.to[0] - self.from[0], self.to[1] - self.from[1]];
+        let long = way[0] * way[0] + way[1] * way[1];
+        let along = (((place[0] - self.from[0]) * way[0] + (place[1] - self.from[1]) * way[1]) / long.max(1e-6)).clamp(0.0, 1.0);
+        let beside = far(place, [self.from[0] + way[0] * along, self.from[1] + way[1] * along]);
+        (2.0 - 3.0 * beside / self.wide).clamp(0.0, 1.0)
+    }
+}
+
+const SQUARE: f32 = 12.0;
+
+impl Squares {
+    fn of(at: [f32; 2]) -> (i32, i32) {
+        ((at[0] / SQUARE).floor() as i32, (at[1] / SQUARE).floor() as i32)
+    }
+
+    /// The squares where something between two places is felt that reaches so far around them.
+    fn near([a, b]: [[f32; 2]; 2], reach: f32) -> impl Iterator<Item = (i32, i32)> {
+        let low = Self::of([0, 1].map(|k| a[k].min(b[k]) - reach));
+        let high = Self::of([0, 1].map(|k| a[k].max(b[k]) + reach));
+        (low.0..=high.0).flat_map(move |x| (low.1..=high.1).map(move |z| (x, z)))
+    }
+
+    /// The number of a new yard (0) or way (1).
+    fn number(&mut self, sort: usize, last: usize) -> u32 {
+        self.free[sort].pop().unwrap_or(last as u32)
+    }
+
+    fn yard(&mut self, yard: Yard, height: f32) {
+        let number = self.number(0, self.yards.len());
+        Self::near([yard.at, yard.way], yard.reach()).for_each(|at| self.at.entry(at).or_default()[0].push(number));
+        put(&mut self.yards, number, (yard, height));
+    }
+
+    fn way(&mut self, way: Way) {
+        let number = self.number(1, self.ways.len());
+        Self::near([way.from, way.to], way.reach()).for_each(|at| self.at.entry(at).or_default()[1].push(number));
+        put(&mut self.ways, number, way);
+    }
+
+    /// Forgets a yard (0) or a way (1) there that is the wanted one.
+    fn remove(&mut self, sort: usize, ends: [[f32; 2]; 2], reach: f32, wanted: impl Fn(&Squares, usize) -> bool) {
+        let all = self.at.get(&Self::of(ends[0])).map_or(&[][..], |s| &s[sort]);
+        let Some(number) = all.iter().copied().find(|n| wanted(self, *n as usize)) else { return };
+        for at in Self::near(ends, reach) {
+            if let Some(square) = self.at.get_mut(&at) {
+                square[sort].retain(|n| *n != number);
+            }
+        }
+        self.free[sort].push(number);
+    }
+}
+
+/// Puts something where its number says, which is at most the next one.
+fn put<T>(all: &mut Vec<T>, number: u32, new: T) {
+    match all.get_mut(number as usize) {
+        Some(old) => *old = new,
+        None => all.push(new),
+    }
+}
+
+/// Where the land is another one than before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Touched {
+    /// Around these nodes it has another height or look
+    Nodes(Area),
+    /// Only roads lie elsewhere there
+    Roads(Area),
+}
+
+impl Touched {
+    /// The same elsewhere.
+    pub fn on(self, area: Area) -> Touched {
+        match self {
+            Touched::Nodes(_) => Touched::Nodes(area),
+            Touched::Roads(_) => Touched::Roads(area),
+        }
+    }
+
+    /// Makes one of those that are close to each other.
+    pub fn gather(all: &[Touched]) -> Vec<Touched> {
+        let nodes = Area::gather(all.iter().filter_map(|t| if let Touched::Nodes(a) = t { Some(*a) } else { None }));
+        let roads = Area::gather(all.iter().filter_map(|t| if let Touched::Roads(a) = t { Some(*a) } else { None }));
+        nodes.into_iter().map(Touched::Nodes).chain(roads.into_iter().map(Touched::Roads)).collect()
+    }
+}
+
+#[derive(Clone)]
+pub struct Land {
+    pub shape: Shape,
+    squares: Squares,
+    cover: Cover,
+    /// Where one stands, or the bed below the water
+    heights: Vec<f32>,
+    /// So far below the height that the game knows is that bed
+    depths: Vec<f32>,
+    /// Trees at each node
+    trees: Vec<u8>,
+    /// How much it rises to the east and to the south
+    slopes: Vec<[f32; 2]>,
+    mixes: Vec<Mix>,
+    /// Surface of the water at nodes at or next to it
+    levels: Vec<Option<f32>>,
+    /// Is there a river, not a lake or the sea?
+    rivers: Vec<bool>,
+    /// How much of the sky a node sees
+    open: Vec<f32>,
+    touched: Vec<Touched>,
+}
+
+/// The land at one place.
+#[derive(Clone, Copy, Debug)]
+struct Here {
+    height: f32,
+    mix: Mix,
+    /// How trodden by yards and ways
+    worn: f32,
+    /// The water there, if any is near
+    level: Option<f32>,
+    /// Of a river, from 0 to 1
+    river: f32,
+    open: f32,
+}
+
+impl Land {
+    /// `heights` in the world and `cover` for every node, row by row; `woods`: where trees stand.
+    pub fn new(shape: Shape, heights: Vec<f32>, cover: Cover, woods: &[(i32, i32)]) -> Land {
+        let all = || (0..shape.rows).flat_map(|r| (0..shape.columns).map(move |c| (c, r)));
+        let mut land = Land {
+            shape,
+            squares: Squares::default(),
+            mixes: all().map(|node| node_mix(&shape, &cover, node)).collect(),
+            cover,
+            levels: vec![None; heights.len()],
+            rivers: vec![false; heights.len()],
+            open: vec![1.0; heights.len()],
+            slopes: vec![[0.0; 2]; heights.len()],
+            depths: vec![0.0; heights.len()],
+            trees: vec![0; heights.len()],
+            touched: Vec::new(),
+            heights,
+        };
+        let shade = land.shade();
+        for tree in woods {
+            land.trees[shape.index(*tree)] += 1;
+            for (step, much) in shade.iter().filter(|(step, _)| shape.on(add(*tree, *step))) {
+                let wood = &mut land.mixes[shape.index(add(*tree, *step))][WOOD];
+                *wood = (*wood + much).min(1.0);
+            }
+        }
+        land.dig(&all().collect::<Vec<_>>());
+        all().for_each(|node| land.lean(node));
+        land
+    }
+
+    /// Which way the ground falls at a node, and how much of the sky one sees there.
+    fn lean(&mut self, node: (i32, i32)) {
+        let (shape, i) = (self.shape, self.shape.index(node));
+        let (mut slope, mut above) = ([0.0; 2], 0.0);
+        for step in AROUND {
+            let rise = self.heights[shape.index(add(node, step))] - self.heights[i];
+            let way = shape.place(step);
+            slope = [0, 1].map(|k| slope[k] + rise * way[k] / (3.0 * shape.field * shape.field));
+            above += rise / (6.0 * shape.field);
+        }
+        self.slopes[i] = slope;
+        self.open[i] = (1.0 - 1.6 * above).clamp(0.45, 1.0);
+    }
+
+    /// A node and its neighbours on the map.
+    fn close(&self, node: (i32, i32)) -> impl Iterator<Item = (i32, i32)> + use<> {
+        let shape = self.shape;
+        std::iter::once((0, 0)).chain(AROUND).map(move |step| add(node, step)).filter(move |n| shape.on(*n))
+    }
+
+    /// How high a node is, as [`Land::raise`] takes it.
+    pub fn raised(&self, node: (i32, i32)) -> f32 {
+        let i = self.shape.index(node);
+        self.heights[i] + self.depths[i]
+    }
+
+    /// Gives nodes another height.
+    pub fn raise(&mut self, nodes: &[((i32, i32), f32)]) {
+        for (node, height) in nodes {
+            let i = self.shape.index(*node);
+            self.heights[i] = height - self.depths[i];
+        }
+        for (node, _) in nodes {
+            for near in self.close(*node) {
+                self.lean(near);
+                let i = self.shape.index(near);
+                if self.levels[i].is_some() {
+                    self.levels[i] = self.level(near, &|node| self.grounds(node).iter().any(|g| g.wet()));
+                }
+            }
+            self.touch(*node, 1);
+        }
+    }
+
+    /// Something else grows or lies on a node: for I and II on the triangle below it and the one to the
+    /// right of it, for III and IV the first one on the node itself.
+    pub fn turn(&mut self, node: (i32, i32), to: [Ground; 2]) {
+        let i = self.shape.index(node);
+        match &mut self.cover {
+            Cover::Triangles(all) => all[i] = to,
+            Cover::Nodes(all) => all[i] = to[0],
+        }
+        for near in self.close(node) {
+            let i = self.shape.index(near);
+            let wood = self.mixes[i][WOOD];
+            self.mixes[i] = node_mix(&self.shape, &self.cover, near);
+            self.mixes[i][WOOD] = wood;
+        }
+        self.touch(node, 1);
+    }
+
+    /// A tree has come to stand on a node.
+    pub fn plant(&mut self, node: (i32, i32)) {
+        let i = self.shape.index(node);
+        self.trees[i] += 1;
+        self.wood(node);
+    }
+
+    /// One is gone from there.
+    pub fn fell(&mut self, node: (i32, i32)) {
+        let i = self.shape.index(node);
+        self.trees[i] = self.trees[i].saturating_sub(1);
+        self.wood(node);
+    }
+
+    /// The ground below trees is not a meadow: how much around each one.
+    fn shade(&self) -> Vec<((i32, i32), f32)> {
+        let wide = self.shape.field.max(2.5);
+        let reach = (1.5 * wide / self.shape.field) as i32;
+        let steps = Area { from: [-reach; 2], to: [reach; 2] }.all();
+        let much = |step| {
+            let [x, z] = self.shape.place(step);
+            (step, 0.8 * (-(x * x + z * z) / (0.6 * wide * wide)).exp())
+        };
+        steps.map(much).collect()
+    }
+
+    /// Works out again what the trees around a node do to the ground.
+    fn wood(&mut self, node: (i32, i32)) {
+        let shade = self.shade();
+        let mut reach = 0;
+        for here in shade.iter().map(|(step, _)| add(node, *step)).filter(|n| self.shape.on(*n)) {
+            let all = shade.iter().map(|((c, r), much)| ((here.0 - c, here.1 - r), much));
+            let all = all.filter(|(n, _)| self.shape.on(*n));
+            let wood = all.map(|(n, much)| f32::from(self.trees[self.shape.index(n)]) * much).sum::<f32>().min(1.0);
+            let i = self.shape.index(here);
+            self.mixes[i][WOOD] = wood;
+            reach = reach.max((here.0 - node.0).abs());
+        }
+        self.touch(node, reach);
+    }
+
+    fn touch(&mut self, (c, r): (i32, i32), around: i32) {
+        self.touched.push(Touched::Nodes(Area { from: [c, r], to: [c, r] }.further(around)));
+    }
+
+    /// All nodes between which something is that reaches so far around these places.
+    fn nodes([a, b]: [[f32; 2]; 2], reach: f32, shape: &Shape) -> Area {
+        let [x, z] = [0, 1].map(|k| [a[k].min(b[k]) - reach, a[k].max(b[k]) + reach]);
+        let ends = [[x[0], z[0]], [x[1], z[0]], [x[0], z[1]], [x[1], z[1]]].map(|[x, z]| shape.grid(x, z));
+        let end = |i: usize, f: fn(f32, f32) -> f32| ends.iter().map(|e| e[i]).reduce(f).unwrap_or(0.0);
+        Area { from: [0, 1].map(|i| end(i, f32::min).floor() as i32), to: [0, 1].map(|i| end(i, f32::max).ceil() as i32) }
+    }
+
+    /// Where it has changed since the last time one asked.
+    pub fn touched(&mut self) -> Vec<Touched> {
+        Touched::gather(&std::mem::take(&mut self.touched))
+    }
+
+    /// The same place as often as the map repeats itself in sight.
+    fn copies(&self) -> Vec<[f32; 2]> {
+        let Some([right, down]) = self.shape.again() else { return vec![[0.0; 2]] };
+        (-1..=1)
+            .flat_map(|i| (-1..=1).map(move |j| (i as f32, j as f32)))
+            .map(|(i, j)| [right[0] * i + down[0] * j, right[1] * i + down[1] * j])
+            .collect()
+    }
+
+    /// Puts yards into the land, each on the height that its middle has now.
+    pub fn build(&mut self, yards: &[Yard]) {
+        let heights: Vec<_> = yards.iter().map(|yard| self.height(yard.at[0], yard.at[1])).collect();
+        for [x, z] in self.copies() {
+            for (yard, height) in yards.iter().zip(&heights) {
+                let moved = |p: [f32; 2]| [p[0] + x, p[1] + z];
+                self.squares.yard(Yard { at: moved(yard.at), way: moved(yard.way), ..*yard }, *height);
+            }
+        }
+        yards.iter().for_each(|yard| self.settled(yard));
+    }
+
+    /// Takes yards away that have been built; the ground is as it was before.
+    pub fn raze(&mut self, yards: &[Yard]) {
+        for [x, z] in self.copies() {
+            for yard in yards {
+                let moved = |p: [f32; 2]| [p[0] + x, p[1] + z];
+                let old = Yard { at: moved(yard.at), way: moved(yard.way), ..*yard };
+                self.squares.remove(0, [old.at, old.way], old.reach(), |all, n| all.yards[n].0 == old);
+            }
+        }
+        yards.iter().for_each(|yard| self.settled(yard));
+    }
+
+    /// A yard has come or gone.
+    fn settled(&mut self, yard: &Yard) {
+        self.touched.push(Touched::Nodes(Self::nodes([yard.at; 2], 1.8 * yard.wide, &self.shape)));
+        self.worn_by([yard.at; 2], 1.3 * yard.wide);
+        self.worn_by([yard.at, yard.way], yard.across);
+    }
+
+    fn worn_by(&mut self, ends: [[f32; 2]; 2], reach: f32) {
+        self.touched.push(Touched::Roads(Self::nodes(ends, reach, &self.shape)));
+    }
+
+    /// Puts roads on the land.
+    pub fn tread(&mut self, ways: &[Way]) {
+        for [x, z] in self.copies() {
+            for way in ways {
+                let moved = |p: [f32; 2]| [p[0] + x, p[1] + z];
+                self.squares.way(Way { from: moved(way.from), to: moved(way.to), wide: way.wide });
+            }
+        }
+        ways.iter().for_each(|way| self.worn_by([way.from, way.to], way.wide));
+    }
+
+    /// Takes roads away that are there.
+    pub fn untread(&mut self, ways: &[Way]) {
+        for [x, z] in self.copies() {
+            for way in ways {
+                let moved = |p: [f32; 2]| [p[0] + x, p[1] + z];
+                let old = Way { from: moved(way.from), to: moved(way.to), wide: way.wide };
+                self.squares.remove(1, [old.from, old.to], old.reach(), |all, n| all.ways[n] == old);
+            }
+        }
+        ways.iter().for_each(|way| self.worn_by([way.from, way.to], way.wide));
+    }
+
+    /// How trodden the ground is there by yards and ways, from 0 to 1.
+    pub fn worn(&self, x: f32, z: f32) -> f32 {
+        self.trodden([x, z]).map_or(0.0, |t| t.1)
+    }
+
+    /// The same as a picture with `per` dots for a field, row by row: roads are narrower than the
+    /// ground has corners.
+    pub fn roads(&self, per: i32) -> Vec<u8> {
+        let shape = self.shape.finer(per);
+        let cores = std::thread::available_parallelism().map_or(4, |n| n.get()) as i32;
+        let rows = (shape.rows + cores - 1) / cores;
+        std::thread::scope(|scope| {
+            let some = |from| Area { from: [0, from], to: [shape.columns - 1, (from + rows).min(shape.rows) - 1] };
+            let parts = (0..shape.rows).step_by(rows as usize).map(some);
+            let running: Vec<_> = parts.map(|area| scope.spawn(move || self.roads_on(per, area))).collect();
+            running.into_iter().flat_map(|part| part.join().expect("a part of the roads")).collect()
+        })
+    }
+
+    /// Only these dots of it.
+    pub fn roads_on(&self, per: i32, area: Area) -> Vec<u8> {
+        let shape = self.shape.finer(per);
+        let [wide, high] = area.size();
+        let mut dots = vec![0u8; (wide * high) as usize];
+        // What is near, each once
+        let ([west, _], [east, _]) = (shape.place((area.from[0], area.to[1])), shape.place((area.to[0], area.from[1])));
+        let [north, south] = [area.from[1], area.to[1]].map(|row| shape.place((0, row))[1]);
+        let mut near = [Vec::new(), Vec::new()];
+        for square in Squares::near([[west, north], [east, south]], 0.0).filter_map(|at| self.squares.at.get(&at)) {
+            near.iter_mut().zip(square).for_each(|(near, all)| near.extend_from_slice(all));
+        }
+        near.iter_mut().for_each(|all| {
+            all.sort_unstable();
+            all.dedup();
+        });
+        // Puts something on it that lies between two places and reaches so far around them
+        let mut put = |[a, b]: [[f32; 2]; 2], reach: f32, trodden: &dyn Fn([f32; 2]) -> f32| {
+            let [x, z] = [0, 1].map(|k| [a[k].min(b[k]) - reach, a[k].max(b[k]) + reach]);
+            let [from, to] = z.map(|z| shape.grid(0.0, z)[1]);
+            for row in (from.ceil() as i32).max(area.from[1])..=(to.floor() as i32).min(area.to[1]) {
+                let [from, to] = x.map(|x| x / shape.field + row as f32 / 2.0);
+                for column in (from.ceil() as i32).max(area.from[0])..=(to.floor() as i32).min(area.to[0]) {
+                    let on = (trodden(shape.place((column, row))) * 255.0).round() as u8;
+                    let dot = &mut dots[((row - area.from[1]) * wide + column - area.from[0]) as usize];
+                    *dot = on.max(*dot);
+                }
+            }
+        };
+        for (yard, _) in near[0].iter().map(|n| &self.squares.yards[*n as usize]) {
+            put([yard.at; 2], 1.3 * yard.wide, &|at| yard.trodden(at));
+            put([yard.at, yard.way], yard.across, &|at| yard.way().trodden(at));
+        }
+        for way in near[1].iter().map(|n| &self.squares.ways[*n as usize]) {
+            put([way.from, way.to], way.wide, &|at| way.trodden(at));
+        }
+        dots
+    }
+
+    /// The height a yard wants there and how much.
+    fn levelled(&self, place: [f32; 2]) -> Option<[f32; 2]> {
+        let [yards, _] = self.squares.at.get(&Squares::of(place))?;
+        let mut found: Option<[f32; 2]> = None;
+        for (yard, height) in yards.iter().map(|n| &self.squares.yards[*n as usize]) {
+            let level = yard.level(place);
+            let old = found.unwrap_or([*height, 0.0]);
+            found = Some(if level > old[1] { [*height, level] } else { old });
+        }
+        found
+    }
+
+    /// That, and how trodden the ground is.
+    fn trodden(&self, place: [f32; 2]) -> Option<([f32; 2], f32)> {
+        let [yards, ways] = self.squares.at.get(&Squares::of(place))?;
+        let mut found: Option<([f32; 2], f32)> = None;
+        for (yard, height) in yards.iter().map(|n| &self.squares.yards[*n as usize]) {
+            let level = yard.level(place);
+            let old = found.unwrap_or(([*height, 0.0], 0.0));
+            let height = if level > old.0[1] { [*height, level] } else { old.0 };
+            found = Some((height, yard.trodden(place).max(yard.way().trodden(place)).max(old.1)));
+        }
+        for way in ways.iter().map(|n| &self.squares.ways[*n as usize]) {
+            let old = found.unwrap_or(([0.0; 2], 0.0));
+            found = Some((old.0, old.1.max(way.trodden(place))));
+        }
+        found
+    }
+
+    /// Lets the ground fall below the water, the further from the shore the deeper.
+    fn dig(&mut self, all: &[(i32, i32)]) {
+        let shape = self.shape;
+        let (mut wet, mut river) = (vec![false; shape.nodes()], vec![false; shape.nodes()]);
+        // Steps to the nearest dry ground
+        let mut far = vec![i32::MAX; shape.nodes()];
+        for node in all {
+            let i = shape.index(*node);
+            let around = self.grounds(*node);
+            wet[i] = around.iter().any(|g| g.wet());
+            river[i] = around.contains(&Ground::River);
+            if around.iter().any(|g| !g.wet()) {
+                far[i] = 0;
+            }
+        }
+        let mut edge: Vec<_> = all.iter().copied().filter(|n| far[shape.index(*n)] == 0).collect();
+        while !edge.is_empty() {
+            let mut next = Vec::new();
+            for node in edge {
+                let steps = far[shape.index(node)] + 1;
+                for step in AROUND {
+                    let there = add(node, step);
+                    let i = shape.index(there);
+                    if far[i] > steps {
+                        far[i] = steps;
+                        next.push(there);
+                    }
+                }
+            }
+            edge = next;
+        }
+        for node in all {
+            self.levels[shape.index(*node)] = self.level(*node, &|node| wet[shape.index(node)]);
+        }
+        for i in 0..self.heights.len() {
+            let deepest = if river[i] { 0.7 } else { SEA };
+            let far = far[i].min(1000) as f32;
+            if wet[i] {
+                let depth = deepest * (1.0 - (-0.35 * far * shape.field / deepest).exp());
+                // (the sea around a map that ends goes on from its edge)
+                let (c, r) = (i as i32 % shape.columns, i as i32 / shape.columns);
+                let edge = c.min(r).min(shape.columns - 1 - c).min(shape.rows - 1 - r) as f32 * shape.field;
+                let out = if shape.round.is_some() || river[i] { 0.0 } else { (1.0 - edge / 12.0).max(0.0) };
+                let out = out * out * (3.0 - 2.0 * out) * (far / 4.0).min(1.0);
+                self.depths[i] = depth + (deepest - depth) * out;
+                self.heights[i] -= self.depths[i];
+            }
+        }
+        self.rivers = river;
+    }
+
+    /// Surface of the water at a node, if there is any at it or next to it: a little below where one can
+    /// still stand.
+    fn level(&self, node: (i32, i32), wet: &dyn Fn((i32, i32)) -> bool) -> Option<f32> {
+        let below = 0.035 * self.shape.field;
+        let height = |node| {
+            let i = self.shape.index(node);
+            self.heights[i] + self.depths[i] - below
+        };
+        if wet(node) {
+            return Some(height(node));
+        }
+        let near: Vec<f32> = AROUND.map(|step| add(node, step)).into_iter().filter(|n| wet(*n)).map(height).collect();
+        (!near.is_empty()).then(|| (near.iter().sum::<f32>() / near.len() as f32).min(height(node)))
+    }
+
+    /// The kind of ground at a node, for I and II the one below it.
+    pub fn ground(&self, node: (i32, i32)) -> Ground {
+        self.grounds(node)[0]
+    }
+
+    /// Kinds of ground at a node: its own, or those of the six triangles around it.
+    fn grounds(&self, node: (i32, i32)) -> Vec<Ground> {
+        grounds(&self.shape, &self.cover, node)
+    }
+
+    /// Kinds of ground there, or only those that `take` takes.
+    fn mixed<const N: usize>(&self, spot: &Spot, nodes: [usize; 3], take: impl Fn(&Mix) -> [f32; N]) -> [f32; N] {
+        let mix = blend((0..3).map(|i| (take(&self.mixes[nodes[i]]), spot.near[i])));
+        let Cover::Triangles(grounds) = &self.cover else { return mix };
+        // What lies on this triangle, strongest in its middle, nothing at its sides
+        let own = take(&grounds[nodes[0]][spot.half].mix());
+        let much = (27.0 * spot.near.iter().product::<f32>()).min(1.0) * 0.85;
+        blend([(mix, 1.0 - much), (own, much)])
+    }
+
+    /// Height of the ground without any yards, where it is so [`ROUGH`].
+    fn bare(&self, spot: &Spot, nodes: [usize; 3], [column, row]: [f32; 2], [rock, others @ ..]: [f32; 4]) -> f32 {
+        let [x, z] = self.shape.at(column, row);
+        // Between the nodes half flat, half as each corner would go on
+        const SOFT: f32 = 0.75;
+        let mut height = 0.0;
+        for i in 0..3 {
+            let ([cx, cz], [sx, sz]) = (self.shape.place(spot.corners[i]), self.slopes[nodes[i]]);
+            let on = (x - cx) * sx + (z - cz) * sz;
+            height += spot.near[i] * (self.heights[nodes[i]] + SOFT * on);
+        }
+        // Rocks are not smooth, but nodes stay where they are
+        let off = 1.5 * (1.0 - spot.near.iter().map(|n| n * n).sum::<f32>());
+        let rough = 0.012 + 0.2 * rock + 0.05 * (others[0] + others[1] + others[2]);
+        let bumps = shape::hills(&self.shape, column, row, 2) * 0.6 + shape::hills(&self.shape, column, row, 4) * 0.4;
+        height + off * rough * bumps * self.shape.field
+    }
+
+    /// The height alone, as [`Land::here`] tells it: that is much less work.
+    fn high(&self, column: f32, row: f32) -> f32 {
+        let spot = self.shape.spot(column, row);
+        let nodes = spot.corners.map(|c| self.shape.index(c));
+        let height = self.bare(&spot, nodes, [column, row], self.mixed(&spot, nodes, |mix| ROUGH.map(|i| mix[i])));
+        let [level, much] = self.levelled(self.shape.at(column, row)).unwrap_or_default();
+        height + (level - height) * much
+    }
+
+    fn here(&self, column: f32, row: f32) -> Here {
+        let spot = self.shape.spot(column, row);
+        let nodes = spot.corners.map(|c| self.shape.index(c));
+        let mut mix = self.mixed(&spot, nodes, |mix| *mix);
+        if let Cover::Triangles(_) = &self.cover {
+            mix[WOOD] = (0..3).map(|i| self.mixes[nodes[i]][WOOD] * spot.near[i]).sum();
+        }
+        let mut height = self.bare(&spot, nodes, [column, row], ROUGH.map(|i| mix[i]));
+        let mut worn = 0.0;
+        if let Some(([level, much], on)) = self.trodden(self.shape.at(column, row)) {
+            height += (level - height) * much;
+            worn = on;
+        }
+        let levels = nodes.map(|n| self.levels[n]);
+        let level = levels.iter().any(Option::is_some).then(|| {
+            // (where only some corners know, the others take what those say)
+            let known: f32 = (0..3).filter(|i| levels[*i].is_some()).map(|i| spot.near[i]).sum();
+            let sum: f32 = (0..3).filter_map(|i| Some(levels[i]? * spot.near[i])).sum();
+            if known > 0.0 { sum / known } else { f32::MIN }
+        });
+        let open = (0..3).map(|i| self.open[nodes[i]] * spot.near[i]).sum();
+        let river = (0..3).filter(|i| self.rivers[nodes[*i]]).map(|i| spot.near[i]).sum();
+        Here { height, mix, worn, level, river, open }
+    }
+
+    /// Height of the ground, under water of its bed.
+    pub fn height(&self, x: f32, z: f32) -> f32 {
+        let [column, row] = self.shape.grid(x, z);
+        self.high(column, row)
+    }
+
+    /// Surface of the water there, if there is any.
+    pub fn water(&self, x: f32, z: f32) -> Option<f32> {
+        let [column, row] = self.shape.grid(x, z);
+        let here = self.here(column, row);
+        here.level.filter(|level| *level > here.height)
+    }
+}
+
+fn add(a: (i32, i32), b: (i32, i32)) -> (i32, i32) {
+    (a.0 + b.0, a.1 + b.1)
+}
+
+fn grounds(shape: &Shape, cover: &Cover, node: (i32, i32)) -> Vec<Ground> {
+    match cover {
+        Cover::Nodes(grounds) => vec![grounds[shape.index(node)]],
+        Cover::Triangles(grounds) => {
+            let at = |step, half: usize| grounds[shape.index(add(node, step))][half];
+            let (own, left, up) = ((0, 0), (-1, -1), (0, -1));
+            vec![at(own, 0), at(own, 1), at(left, 0), at(left, 1), at(up, 0), at((-1, 0), 1)]
+        }
+    }
+}
+
+fn node_mix(shape: &Shape, cover: &Cover, node: (i32, i32)) -> Mix {
+    let around = grounds(shape, cover, node);
+    // Dry ground alone says how a shore looks, and a little sand
+    let dry: Vec<_> = around.iter().filter(|g| !g.wet()).collect();
+    let wet = around.len() - dry.len();
+    if dry.is_empty() {
+        return around[0].mix();
+    }
+    let sand = 0.5 * wet as f32 / around.len() as f32;
+    let each = (1.0 - sand) / dry.len() as f32;
+    blend(dry.iter().map(|g| (g.mix(), each)).chain([(Ground::Beach.mix(), sand)]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shape(round: Option<i32>) -> Shape {
+        Shape { columns: 10, rows: 8, field: 6.0, round }
+    }
+
+    fn land(round: Option<i32>, ground: impl Fn(i32, i32) -> Ground) -> Land {
+        let shape = shape(round);
+        let all = (0..8).flat_map(|r| (0..10).map(move |c| (c, r)));
+        let heights = (0..80).map(|i| (i * 37 % 11) as f32).collect();
+        let cover = Cover::Triangles(all.map(|(c, r)| [ground(c, r); 2]).collect());
+        Land::new(shape, heights, cover, &[(4, 4)])
+    }
+
+    #[test]
+    fn nodes_keep_their_height() {
+        let land = land(None, |_, _| Ground::Rock);
+        for (c, r) in [(1, 1), (5, 6), (9, 7)] {
+            let [x, z] = land.shape.place((c, r));
+            let high = ((r * 10 + c) * 37 % 11) as f32;
+            assert!((land.height(x, z) - high).abs() < 0.02, "{c} {r}");
+        }
+        assert_eq!(land.water(0.0, 0.0), None);
+    }
+
+    #[test]
+    fn no_steps_between_triangles() {
+        let land = land(Some(4), |c, _| if c % 3 == 0 { Ground::Rock } else { Ground::Meadow });
+        for i in 0..200 {
+            let t = i as f32 * 0.37;
+            // Both sides of a slanted and of a level side
+            for (a, b) in [((t, t + 1e-3), (t, t - 1e-3)), ((t, 3.0 + 1e-3), (t, 3.0 - 1e-3))] {
+                let [a, b] = [a, b].map(|(c, r)| land.here(c, r));
+                assert!((a.height - b.height).abs() < 0.05);
+                assert!(a.mix.iter().zip(b.mix).all(|(a, b)| (a - b).abs() < 0.03));
+            }
+        }
+        // Round the world
+        let (a, b) = (land.here(2.3, 1.6), land.here(2.3 + 4.0 + 10.0, 1.6 + 8.0));
+        assert!((a.height - b.height).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_triangle_keeps_its_ground() {
+        let shape = shape(None);
+        let mut grounds = vec![[Ground::Meadow; 2]; 80];
+        grounds[shape.index((3, 3))][0] = Ground::Rock;
+        let land = Land::new(shape, vec![0.0; 80], Cover::Triangles(grounds), &[]);
+        assert!(land.here(3.333, 3.667).mix[ROCK] > 0.8);
+        assert!(land.here(3.667, 3.333).mix[ROCK] < 0.2);
+    }
+
+    #[test]
+    fn water_has_a_bed_and_a_shore() {
+        let shape = shape(None);
+        let ground = |i: usize| if i % 10 < 5 { Ground::Meadow } else { Ground::Water };
+        let land = Land::new(shape, vec![3.0; 80], Cover::Nodes((0..80).map(ground).collect()), &[]);
+        let at = |c| {
+            let [x, z] = shape.place((c, 4));
+            (land.height(x, z), land.water(x, z))
+        };
+        assert_eq!(at(2), (3.0, None));
+        assert_eq!(at(4), (3.0, None));
+        let ((near, level), (far, _)) = (at(5), at(9));
+        assert!(near < 2.5 && far < near);
+        assert!((level.unwrap() - 2.79).abs() < 1e-4);
+    }
+
+    #[test]
+    fn yards_are_level() {
+        let mut land = land(Some(4), |_, _| Ground::Meadow);
+        let [x, z] = land.shape.place((4, 4));
+        let (high, far) = (land.height(x, z), land.height(x + 24.0, z));
+        land.build(&[Yard { at: [x, z], wide: 5.0, way: [x, z + 9.0], across: 0.8 }]);
+        for (dx, dz) in [(0.0, 0.0), (4.0, 0.0), (-3.0, 3.0), (0.0, -4.5)] {
+            assert!((land.height(x + dx, z + dz) - high).abs() < 1e-3);
+        }
+        assert_eq!(land.height(x + 24.0, z), far);
+        let on = |dx: f32, dz: f32| {
+            let [c, r] = land.shape.grid(x + dx, z + dz);
+            land.here(c, r).worn
+        };
+        assert!(on(0.0, 0.0) > 0.99 && on(0.0, 8.5) > 0.99 && on(9.0, 0.0) < 0.01);
+        // The same place, once round the world
+        let [right, _] = land.shape.again().unwrap();
+        assert!((land.height(x + right[0] + 3.0, z + right[1]) - high).abs() < 1e-3);
+    }
+
+    /// Whatever is done to a land, it is as if it had been so from the beginning.
+    #[test]
+    fn a_changed_land_is_as_a_new_one() {
+        for round in [None, Some(4)] {
+            let shape = shape(round);
+            let high = |i: i32| (i * 37 % 11) as f32;
+            let wet = |i: i32| i % 10 > 6;
+            let cover = |stone: bool| {
+                let ground = |i| if wet(i) { Ground::Water } else if stone && i == 42 { Ground::Rock } else { Ground::Meadow };
+                Cover::Triangles((0..80).map(|i| [ground(i); 2]).collect())
+            };
+            let mut heights: Vec<f32> = (0..80).map(high).collect();
+            let mut land = Land::new(shape, heights.clone(), cover(false), &[(4, 4), (0, 0)]);
+            let parts = 4;
+            let mut net = land.net(parts);
+            let mut roads = land.roads(6);
+            let places = [(1, 1), (0, 7), (5, 3)].map(|n| shape.place(n));
+            let yard = |i: usize| Yard { at: places[i], wide: 5.0, way: [places[i][0], places[i][1] + 9.0], across: 0.8 };
+            let way = Way { from: places[0], to: places[2], wide: 1.0 };
+            land.build(&[yard(1), yard(0)]);
+            land.tread(&[way]);
+            land.raze(&[yard(1)]);
+            land.raise(&[((6, 5), 20.0), ((3, 0), 8.0)]);
+            land.plant((9, 7));
+            land.fell((4, 4));
+            land.turn((2, 4), [Ground::Rock; 2]);
+            // The same at once
+            heights[56] = 20.0;
+            heights[3] = 8.0;
+            let mut other = Land::new(shape, heights, cover(true), &[(0, 0), (9, 7)]);
+            let level = land.height(places[0][0], places[0][1]);
+            other.build(&[yard(0)]);
+            other.tread(&[way]);
+            assert!((other.height(places[0][0], places[0][1]) - level).abs() < 1e-3);
+            // And what is told to have changed is all that has
+            let fine = shape.finer(6);
+            for touched in land.touched() {
+                match touched {
+                    Touched::Nodes(area) => {
+                        for piece in land.stirred(parts, area) {
+                            let part = land.part(parts, piece);
+                            for (i, (c, r)) in piece.all().enumerate() {
+                                let at = (r * net.columns + c) as usize;
+                                (net.heights[at], net.faces[at], net.mixes[at]) = (part.heights[i], part.faces[i], part.mixes[i]);
+                            }
+                        }
+                    }
+                    Touched::Roads(area) => {
+                        for piece in fine.pieces(area.finer(6)) {
+                            for (dot, new) in piece.all().zip(land.roads_on(6, piece)) {
+                                roads[fine.index(dot)] = new;
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(land.touched().is_empty());
+            let new = other.net(parts);
+            for i in 0..new.heights.len() {
+                let close = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 2e-3);
+                let at = (i as i32 % new.columns, i as i32 / new.columns);
+                assert!(close(&net.heights[i], &new.heights[i]), "{round:?} {at:?}: {:?} {:?}", net.heights[i], new.heights[i]);
+                assert!(close(&net.faces[i], &new.faces[i]), "{round:?} {at:?}: {:?} {:?}", net.faces[i], new.faces[i]);
+                assert!(net.mixes[i].iter().zip(new.mixes[i]).all(|(a, b)| a.abs_diff(b) < 2), "{round:?} {at:?}");
+            }
+            assert!(roads.iter().zip(other.roads(6)).all(|(a, b)| a.abs_diff(b) < 2));
+            // The picture says the same as the land
+            let dots = (0..fine.rows).flat_map(|r| (0..fine.columns).map(move |c| (c, r)));
+            for (dot, on) in dots.zip(other.roads(6)) {
+                let [x, z] = fine.place(dot);
+                assert_eq!((other.worn(x, z) * 255.0).round() as u8, on, "{round:?} {dot:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn roads_lie_on_the_land() {
+        let mut land = land(Some(4), |_, _| Ground::Meadow);
+        let [a, b] = [(3, 3), (4, 3)].map(|n| land.shape.place(n));
+        let high = land.height(a[0] + 3.0, a[1]);
+        land.tread(&[Way { from: a, to: b, wide: 1.0 }]);
+        assert_eq!(land.height(a[0] + 3.0, a[1]), high);
+        assert!(land.worn(a[0] + 3.0, a[1] + 0.2) > 0.99 && land.worn(a[0] + 3.0, a[1] + 0.8) < 0.01);
+        let [right, _] = land.shape.again().unwrap();
+        assert!(land.worn(a[0] + 3.0 + right[0], a[1] + right[1]) > 0.99);
+    }
+
+    #[test]
+    fn below_trees_is_wood() {
+        let land = land(None, |_, _| Ground::Meadow);
+        assert!(land.here(4.0, 4.0).mix[WOOD] > 0.7);
+        assert!(land.here(8.0, 4.0).mix[WOOD] < 0.01);
+    }
+}

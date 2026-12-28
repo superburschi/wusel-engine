@@ -1,0 +1,1112 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the pictures of the second game (and of the first one, which is played by the same rules) are made
+//! from, told to the [`Stage`]: a scene as `wusel-view-s2` draws it, with all of the map in it. The land
+//! follows it, too.
+
+use wusel_formats_s2::content::{Building, Good, Job, MapPicture, Nation};
+use wusel_formats_s2::map::Resource;
+use wusel_formats_s2::terrain::Landscape;
+use wusel_gpu::gpu::Gpu;
+use wusel_gpu3d::crowd::Crowd;
+use wusel_gpu3d::{Cloud, Place, Renderer, Terrain};
+use wusel_land::{Cover, Land, Shape, Way as Path, Yard};
+use wusel_view_s2::look::{
+    AnimalPose, BorderDistance, BuildingInfo, Catapult, Direction, Fight, FireInfo, NatureInfo, Person, PileInfo, Pose, Progress, SettlerInfo, ShipInfo, Species,
+    Stage as Built, TreePhase, Work,
+};
+use wusel_view_s2::scene::{self, Fog, Grid, RoadKind, Scene, Thing, Way, What as Told};
+
+use crate::Ground;
+use crate::gait::{Actor, Table, digest, towards};
+use crate::houses::{Fit, Old, across, yard};
+use crate::maps::{self, FIRST, Game, SECOND, Scale, Sort, What};
+use crate::set::Found;
+use crate::sizes::kinds;
+use crate::stage::{Building as Seen, Stage, State, falls};
+use crate::stock::{Put, Stock};
+use crate::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware, Who, casting};
+use crate::wild;
+
+type Node = (i32, i32);
+
+/// What the player may choose about it.
+#[derive(Clone, Debug, Default)]
+pub struct Choice {
+    /// Who shows which people
+    pub folks: Vec<(Folk, Folk)>,
+    /// Two peoples of a match don't look alike, if there are enough
+    pub apart: bool,
+    /// Signs above houses that don't work, as in the 10th Anniversary
+    pub signs: bool,
+}
+
+/// The people of the second game in words of all games.
+pub fn folk(nation: Nation) -> Folk {
+    match nation {
+        Nation::Romans => Folk::Roman,
+        Nation::Vikings => Folk::Viking,
+        Nation::Africans => Folk::African,
+        Nation::Japanese => Folk::Japanese,
+    }
+}
+
+pub fn trade(job: Job) -> Trade {
+    match job {
+        Job::Helper => Trade::Helper,
+        Job::Woodcutter => Trade::Woodcutter,
+        Job::Fisher => Trade::Fisher,
+        Job::Forester => Trade::Forester,
+        Job::Carpenter => Trade::Carpenter,
+        Job::Stonemason => Trade::Stonemason,
+        Job::Hunter => Trade::Hunter,
+        Job::Farmer => Trade::Farmer,
+        Job::Miller => Trade::Miller,
+        Job::Baker => Trade::Baker,
+        Job::Butcher => Trade::Butcher,
+        Job::Miner => Trade::Miner,
+        Job::Brewer => Trade::Brewer,
+        Job::PigBreeder => Trade::PigBreeder,
+        Job::DonkeyBreeder => Trade::DonkeyBreeder,
+        Job::IronFounder => Trade::IronFounder,
+        Job::Minter => Trade::Minter,
+        Job::Metalworker => Trade::Metalworker,
+        Job::Armorer => Trade::Armorer,
+        Job::Builder => Trade::Builder,
+        Job::Planer => Trade::Digger,
+        Job::Private => Trade::Private,
+        Job::PrivateFirstClass => Trade::PrivateFirstClass,
+        Job::Sergeant => Trade::Sergeant,
+        Job::Officer => Trade::Officer,
+        Job::General => Trade::General,
+        Job::Geologist => Trade::Geologist,
+        Job::Shipwright => Trade::Shipwright,
+        Job::Scout => Trade::Scout,
+        Job::CharBurner => Trade::CharBurner,
+        Job::Winegrower => Trade::Winegrower,
+        Job::Vintner => Trade::Vintner,
+        Job::TempleServant => Trade::TempleServant,
+        Job::Skinner => Trade::Skinner,
+        Job::Tanner => Trade::Tanner,
+        Job::LeatherWorker => Trade::LeatherWorker,
+    }
+}
+
+pub fn ware(good: Good) -> Ware {
+    match good {
+        Good::Beer => Ware::Beer,
+        Good::Tongs => Ware::Tongs,
+        Good::Hammer => Ware::Hammer,
+        Good::Axe => Ware::Axe,
+        Good::Saw => Ware::Saw,
+        Good::PickAxe => Ware::PickAxe,
+        Good::Shovel => Ware::Shovel,
+        Good::Crucible => Ware::Crucible,
+        Good::RodAndLine => Ware::RodAndLine,
+        Good::Scythe => Ware::Scythe,
+        Good::WaterEmpty => Ware::EmptyBucket,
+        Good::Water => Ware::Water,
+        Good::Cleaver => Ware::Cleaver,
+        Good::RollingPin => Ware::RollingPin,
+        Good::Bow => Ware::Bow,
+        Good::Boat => Ware::Boat,
+        Good::Sword => Ware::Sword,
+        Good::Iron => Ware::Iron,
+        Good::Flour => Ware::Flour,
+        Good::Fish => Ware::Fish,
+        Good::Bread => Ware::Bread,
+        Good::ShieldRomans | Good::ShieldVikings | Good::ShieldAfricans | Good::ShieldJapanese => Ware::Shield,
+        Good::Wood => Ware::Wood,
+        Good::Boards => Ware::Boards,
+        Good::Stones => Ware::Stones,
+        Good::Grain => Ware::Grain,
+        Good::Coins => Ware::Coins,
+        Good::Gold => Ware::Gold,
+        Good::IronOre => Ware::IronOre,
+        Good::Coal => Ware::Coal,
+        Good::Meat => Ware::Meat,
+        Good::Ham => Ware::Pig,
+        Good::Grapes => Ware::Grapes,
+        Good::Wine => Ware::Wine,
+        Good::Skins => Ware::Skins,
+        Good::Leather => Ware::Leather,
+        Good::Armor => Ware::Armor,
+    }
+}
+
+pub fn house(building: Building) -> House {
+    match building {
+        Building::Headquarters => House::Headquarters,
+        Building::Barracks => House::Barracks,
+        Building::Guardhouse => House::Guardhouse,
+        Building::Watchtower => House::Watchtower,
+        Building::Fortress => House::Fortress,
+        Building::GraniteMine => House::GraniteMine,
+        Building::CoalMine => House::CoalMine,
+        Building::IronMine => House::IronMine,
+        Building::GoldMine => House::GoldMine,
+        Building::LookoutTower => House::LookoutTower,
+        Building::Catapult => House::Catapult,
+        Building::Woodcutter => House::Woodcutter,
+        Building::Fishery => House::Fishery,
+        Building::Quarry => House::Quarry,
+        Building::Forester => House::Forester,
+        Building::Slaughterhouse => House::Slaughterhouse,
+        Building::Hunter => House::Hunter,
+        Building::Brewery => House::Brewery,
+        Building::Armory => House::Armory,
+        Building::Metalworks => House::Metalworks,
+        Building::IronSmelter => House::IronSmelter,
+        Building::PigFarm => House::PigFarm,
+        Building::Storehouse => House::Storehouse,
+        Building::Mill => House::Mill,
+        Building::Bakery => House::Bakery,
+        Building::Sawmill => House::Sawmill,
+        Building::Mint => House::Mint,
+        Building::Well => House::Well,
+        Building::Shipyard => House::Shipyard,
+        Building::Farm => House::Farm,
+        Building::DonkeyBreeding => House::DonkeyBreeding,
+        Building::Harbor => House::Harbor,
+        Building::Skinner => House::Skinner,
+        Building::Vineyard => House::Vineyard,
+        Building::Winery => House::Winery,
+        Building::Temple => House::SmallTemple,
+        Building::Tannery => House::Tannery,
+        Building::LeatherWorks => House::LeatherWorks,
+        Building::Charburner => House::Charburner,
+    }
+}
+
+fn beast(species: Species) -> Beast {
+    match species {
+        Species::PolarBear => Beast::Bear,
+        Species::WhiteRabbit | Species::GreyRabbit => Beast::Rabbit,
+        Species::Fox => Beast::Fox,
+        Species::Stag => Beast::Stag,
+        Species::Deer => Beast::Deer,
+        Species::Duck => Beast::Duck,
+        Species::Sheep => Beast::Sheep,
+    }
+}
+
+fn found(resource: Resource) -> Found {
+    match resource {
+        Resource::Water => Found::Water,
+        Resource::Coal => Found::Coal,
+        Resource::Iron => Found::Iron,
+        Resource::Gold => Found::Gold,
+        Resource::Granite => Found::Stones,
+        // (nobody looks for them)
+        Resource::Fish => Found::Nothing,
+    }
+}
+
+/// To the neighbour there.
+fn step(direction: Direction) -> Node {
+    match direction {
+        Direction::East => (1, 0),
+        Direction::SouthEast => (1, 1),
+        Direction::SouthWest => (0, 1),
+        Direction::West => (-1, 0),
+        Direction::NorthWest => (-1, -1),
+        Direction::NorthEast => (0, -1),
+    }
+}
+
+const PLAYER: [u8; 3] = [150, 150, 150];
+
+fn seconds(progress: Progress) -> (f32, Option<f32>) {
+    (progress.done as f32 / 1e3, Some(progress.length.max(1) as f32 / 1e3))
+}
+
+/// The names of all that may grow and lie about in a match of the second game, whatever the map.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    let trees = (0..9).flat_map(|kind| [Game::First, Game::Second].map(|game| game.tree(kind).file));
+    let lies = (500..=559).filter_map(maps::decoration).map(|what| what.file);
+    trees.chain(lies).chain(["granite", "wheat", "vines", "grass", "fern", "whiteflowers", "flowers", "pebbles"])
+}
+
+/// A house that stands somewhere.
+#[derive(Clone, Copy)]
+struct Stood {
+    /// The last picture it was in
+    stamp: u32,
+    kind: (Folk, House),
+    home: usize,
+    fit: Fit,
+    /// Its level ground, if that has been made
+    yard: Option<Yard>,
+    owner: [u8; 3],
+    size: usize,
+}
+
+/// What grows on a node or lies there.
+#[derive(Clone, Copy, Default)]
+struct Plot {
+    stamp: u32,
+    told: Option<NatureInfo>,
+    /// The height it was put on
+    level: f32,
+    put: Option<Put>,
+}
+
+pub struct Second {
+    game: Game,
+    pub shape: Shape,
+    landscape: Landscape,
+    /// Who shows each people of the match
+    cast: Vec<(Folk, Folk)>,
+    signs: bool,
+    stamp: u32,
+    /// The land as it was told the last time
+    lifts: Vec<f32>,
+    terrains: Vec<[u8; 2]>,
+    roads: Vec<[Option<RoadKind>; 3]>,
+    stones: Vec<[u8; 4]>,
+    /// Where one stands on each node
+    levels: Vec<f32>,
+    houses: Table<u32, Stood>,
+    plots: Vec<Plot>,
+    /// Those with something that was told
+    grown: Vec<u32>,
+    /// Since when a tree lies there
+    lying: Table<u32, (u32, f32)>,
+    /// Border stones, one spot a row, and what it depends on
+    border: Vec<u64>,
+    /// What the player knew of each node of the scene the last time
+    fog: Vec<Fog>,
+    /// Which nodes of the scene lie amid what the player does not know. They are all as high as `flat`:
+    /// hills would show themselves before the sky, however black they are
+    hidden: Vec<bool>,
+    flat: f32,
+    /// What the player knows of the nodes here, if the renderer has not been told yet: see [`wusel_gpu3d::Renderer::known`]
+    known: Option<Vec<u8>>,
+    /// Whether the land has just been made
+    new: bool,
+}
+
+/// What stands on a node, as a number for [`Stage::stand`].
+#[derive(Clone, Copy)]
+enum At {
+    House = 0,
+    Flag,
+    Ruin,
+    Heap,
+    Border,
+}
+
+/// The one in the middle, by size.
+fn middle(mut all: Vec<f32>) -> f32 {
+    let half = all.len() / 2;
+    if all.is_empty() { 0.0 } else { *all.select_nth_unstable_by(half, f32::total_cmp).1 }
+}
+
+fn spot(node: usize, at: At) -> u64 {
+    (node as u64) << 3 | at as u64
+}
+
+impl Second {
+    /// Who has to be there to show this scene: each people of the match, and by whom.
+    pub fn cast(scene: &Scene, there: &[Folk], choice: &Choice) -> Vec<(Folk, Folk)> {
+        let mut folks: Vec<Folk> = scene.players.iter().map(|p| folk(p.nation)).collect();
+        folks.sort();
+        folks.dedup();
+        casting(&folks, there, &choice.folks, choice.apart)
+    }
+
+    /// The land of a scene with its roads and houses, and what tells the stage about it from then on.
+    pub fn new(scene: &Scene, stock: &Stock, cast: Vec<(Folk, Folk)>, choice: &Choice) -> (Second, Land) {
+        let land = &scene.land;
+        let game = if land.grid == Grid::FIRST { Game::First } else { Game::Second };
+        let shape = game.shape(land.width, land.height);
+        let nodes = shape.nodes();
+        let mut second = Second {
+            game, shape, cast,
+            landscape: land.landscape,
+            signs: choice.signs,
+            stamp: 0,
+            lifts: vec![0.0; nodes],
+            terrains: vec![[0; 2]; nodes],
+            roads: vec![[None; 3]; nodes],
+            stones: vec![[0; 4]; nodes],
+            levels: Vec::new(),
+            houses: Table::default(),
+            plots: vec![Plot::default(); nodes],
+            grown: Vec::new(),
+            lying: Table::default(),
+            border: Vec::new(),
+            fog: Vec::new(),
+            hidden: Vec::new(),
+            flat: middle((0..land.heights.len()).map(|i| land.lift_of(i)).collect()),
+            known: None,
+            new: true,
+        };
+        second.see(land);
+        let mut heights = vec![0.0; nodes];
+        let mut cover = vec![[wusel_land::Ground::Meadow; 2]; nodes];
+        for (from, node) in second.nodes(land) {
+            let i = shape.index(node);
+            heights[i] = second.rise(land, from);
+            cover[i] = land.terrains[from].map(|id| maps::terrain(land.landscape, id));
+        }
+        second.remember(land);
+        let tree = |t: &&Thing| matches!(t.what, Told::Nature(NatureInfo::Tree { phase: TreePhase::Grown | TreePhase::Young { .. }, .. }, _));
+        let woods: Vec<Node> = scene.things.iter().filter(tree).map(|t| second.node(t.x, t.y)).collect();
+        let mut made = Land::new(shape, heights, Cover::Triangles(cover), &woods);
+        if let Some((change, _)) = second.differs(scene, stock) {
+            change(&mut made);
+        }
+        (second, made)
+    }
+
+    fn scale(&self) -> Scale {
+        if self.game == Game::First { FIRST } else { SECOND }
+    }
+
+    /// How much larger the ground is painted than in the fourth game.
+    pub fn large(&self) -> (f32, Game) {
+        (if self.game == Game::First { 1.0 } else { 1.6 }, self.game)
+    }
+
+    pub fn pixels(&self) -> [f32; 2] {
+        self.scale().pixels
+    }
+
+    /// All nodes: their number in the scene, and where they are here.
+    fn nodes(&self, land: &scene::Land) -> impl Iterator<Item = (usize, Node)> + use<> {
+        let (game, shape, wide) = (self.game, self.shape, i32::from(land.width));
+        (0..land.heights.len()).map(move |i| (i, game.node(&shape, (i as i32 % wide, i as i32 / wide))))
+    }
+
+    pub fn node(&self, x: u16, y: u16) -> Node {
+        self.game.node(&self.shape, (i32::from(x), i32::from(y)))
+    }
+
+    /// The node next to a place in the world, as the scene counts them.
+    pub fn nearest(&self, [x, z]: [f32; 2]) -> (u16, u16) {
+        let [column, row] = self.shape.grid(x, z);
+        let spot = self.shape.spot(column, row);
+        let nearest = usize::from(spot.near[1] > spot.near[0]);
+        let nearest = if spot.near[2] > spot.near[nearest] { 2 } else { nearest };
+        let node = self.shape.index(spot.corners[nearest]) as i32;
+        // (that is on the map itself)
+        let (x, y) = self.game.told(&self.shape, (node % self.shape.columns, node / self.shape.columns));
+        (x as u16, y as u16)
+    }
+
+    /// How high one stands on each node.
+    pub(crate) fn levels(&self) -> &[f32] {
+        &self.levels
+    }
+
+    /// How high it is somewhere, but for what is between the nodes.
+    pub(crate) fn level(&self, [x, z]: [f32; 2]) -> f32 {
+        let [column, row] = self.shape.grid(x, z);
+        let spot = self.shape.spot(column, row);
+        (0..3).map(|i| self.levels[self.shape.index(spot.corners[i])] * spot.near[i]).sum()
+    }
+
+    /// All houses that the player knows: their nodes as the scene counts them, where they stand, and the
+    /// lowest and the highest corner of each in its own directions.
+    pub(crate) fn boxes<'a>(&'a self, stock: &'a Stock) -> impl Iterator<Item = ((u16, u16), Place, [[f32; 3]; 2])> + 'a {
+        self.houses.iter().map(|(index, stood)| {
+            let index = *index as i32;
+            let node = (index % self.shape.columns, index / self.shape.columns);
+            let (x, y) = self.game.told(&self.shape, node);
+            ((x as u16, y as u16), self.place(stock, node, stood), stock.homes[stood.home].home.ends)
+        })
+    }
+
+    /// How far a node is lifted, as far as the player may know.
+    fn lift(&self, land: &scene::Land, node: usize) -> f32 {
+        if self.hidden.get(node) == Some(&true) { self.flat } else { land.lift_of(node) }
+    }
+
+    fn rise(&self, land: &scene::Land, node: usize) -> f32 {
+        self.lift(land, node) / land.grid.step as f32 * self.scale().rise()
+    }
+
+    fn remember(&mut self, land: &scene::Land) {
+        self.lifts = (0..land.heights.len()).map(|i| self.lift(land, i)).collect();
+        self.terrains.clone_from(&land.terrains);
+    }
+
+    /// Takes over what the player knows of the land.
+    fn see(&mut self, land: &scene::Land) {
+        self.fog.clone_from(&land.fog);
+        let mut known = vec![255; self.shape.nodes()];
+        for (from, node) in self.nodes(land) {
+            known[self.shape.index(node)] = match self.fog.get(from).copied().unwrap_or_default() {
+                Fog::Unseen => 0,
+                Fog::Seen => 128,
+                Fog::Visible => 255,
+            };
+        }
+        // (the nodes next to those that are known shape the slopes there)
+        let around = [(0, 0), (1, 0), (1, 1), (0, 1), (-1, 0), (-1, -1), (0, -1)];
+        let hidden = |(c, r): Node| around.iter().all(|(dc, dr)| known[self.shape.index((c + dc, r + dr))] == 0);
+        self.hidden = self.nodes(land).map(|(_, node)| hidden(node)).collect();
+        self.known = Some(known);
+    }
+
+    fn by(&self, nation: Nation) -> Folk {
+        let folk = folk(nation);
+        self.cast.iter().find(|(f, _)| *f == folk).map_or(folk, |(_, by)| *by)
+    }
+
+    /// Tells the stage what is there at the time of the scene, and gives the land the form it has by then.
+    pub fn show(&mut self, scene: &Scene, terrain: &mut Terrain, crowd: &mut Crowd, stage: &mut Stage) {
+        self.stamp = self.stamp.wrapping_add(1);
+        if self.fog != scene.land.fog {
+            self.see(&scene.land);
+        }
+        self.follow(scene, terrain, &stage.stock);
+        let ground = Ground(terrain.land());
+        stage.begin(scene.time as f32 / 1e3);
+        // Where a border stone has to make room for something, and which way
+        let mut aside: Vec<(usize, [f32; 2])> = Vec::new();
+        for thing in &scene.things {
+            let node = self.node(thing.x, thing.y);
+            let index = self.shape.index(node);
+            if self.stones[index][0] != 0 {
+                aside.extend(match thing.what {
+                    Told::Nature(NatureInfo::Tree { .. }, _) => Some((index, [0.5, 1.0])),
+                    Told::Nature(NatureInfo::Granite { .. }, _) => Some((index, [0.8, 1.6])),
+                    Told::Nature(NatureInfo::Decoration(MapPicture::Map(number)), _) => match maps::decoration(number).map(|what| what.sort) {
+                        Some(maps::Sort::Tree) => Some((index, [0.5, 1.0])),
+                        Some(maps::Sort::Rock) => Some((index, [0.8, 1.6])),
+                        _ => None,
+                    },
+                    Told::Flag { .. } => Some((index, [-0.9, 0.3])),
+                    _ => None,
+                });
+            }
+            let fog = scene.land.fog.get(scene.land.index(thing.x, thing.y)).copied().unwrap_or_default();
+            if fog == Fog::Unseen {
+                continue;
+            }
+            let owner = scene.players.get(usize::from(thing.player)).map_or(PLAYER, |p| p.color);
+            let at = Here { node, index, at: self.shape.place(node), owner, seen: fog == Fog::Visible };
+            match thing.what {
+                Told::Building(info) => self.building(stage, ground, &at, &info),
+                Told::Fire(info) => {
+                    let nation = scene.players.get(usize::from(thing.player)).map_or(Nation::Romans, |p| p.nation);
+                    self.fire(stage, &at, self.by(nation), info);
+                }
+                Told::Flag { goods, .. } => self.flag(stage, &at, goods),
+                Told::Nature(info, way) => self.nature(stage, ground, &at, info, way),
+                Told::ShipSite(done) => {
+                    let nation = scene.players.get(usize::from(thing.player)).map_or(Nation::Romans, |p| p.nation);
+                    stage.dock(Who::Ship(self.by(nation)), Place::new(self.on(&at), 0.0, 1.0).owned(owner), f32::from(done) / 100.0);
+                }
+                Told::Settler(info, way) if at.seen => self.settler(stage, ground, &at, &info, way),
+                Told::Ship(info, way) if at.seen => self.ship(stage, ground, &at, info, way),
+                _ => {}
+            }
+        }
+        self.shots(scene, stage, ground);
+        aside.sort_unstable_by_key(|(index, _)| *index);
+        let mut aside = aside.as_slice();
+        for (row, key) in self.border.iter().enumerate() {
+            let (shape, stones, levels) = (self.shape, &self.stones, &self.levels);
+            let wide = shape.columns as usize;
+            let (here, below) = aside.split_at(aside.partition_point(|(index, _)| *index < (row + 1) * wide));
+            aside = below;
+            let key = here.iter().fold(*key, |key, (index, by)| digest((key, index, by.map(f32::to_bits))));
+            stage.stand(spot(row, At::Border), key, |stock, puts| {
+                for i in row * wide..(row + 1) * wide {
+                    if let Some(player) = scene.players.get(usize::from(stones[i][0]).wrapping_sub(1)) {
+                        let node = ((i % wide) as i32, row as i32);
+                        let [x, z] = shape.place(node);
+                        let at = match here.iter().find(|(index, _)| *index == i) {
+                            Some((_, [dx, dz])) => [x + dx, ground.height(x + dx, z + dz), z + dz],
+                            None => [x, levels[i], z],
+                        };
+                        puts.extend(stock.border(at, terrain.land().ground(node).wet(), player.color));
+                    }
+                }
+            });
+        }
+        stage.end(crowd);
+        self.clear(terrain.land(), &stage.stock, crowd);
+        self.new = false;
+    }
+
+    /// Tells the renderer what the player knows of the land by now; before each picture.
+    pub fn know(&mut self, gpu: &Gpu, renderer: &mut Renderer) {
+        if let Some(known) = self.known.take() {
+            renderer.known(gpu, &self.shape, &known);
+        }
+    }
+
+    /// What has to be done to the land so that it is as in the scene, and around which nodes it changes, and how far.
+    fn differs(&mut self, scene: &Scene, stock: &Stock) -> Option<(impl Fn(&mut Land) + Send + 'static + use<>, Vec<(Node, i32)>)> {
+        let (told, shape, stamp) = (&scene.land, self.shape, self.stamp);
+        let mut raised = Vec::new();
+        let mut turned = Vec::new();
+        let mut moved: Vec<(Node, i32)> = Vec::new();
+        let higher = |i: usize| self.lift(told, i) != self.lifts[i];
+        if self.terrains != told.terrains || (0..self.lifts.len()).any(higher) {
+            for (from, node) in self.nodes(told) {
+                if higher(from) {
+                    raised.push((node, self.rise(told, from)));
+                    moved.push((node, 2));
+                }
+                if self.terrains[from] != told.terrains[from] {
+                    turned.push((node, told.terrains[from].map(|id| maps::terrain(self.landscape, id))));
+                    moved.push((node, 2));
+                }
+            }
+            self.remember(told);
+        }
+
+        // Roads, and the yards of houses
+        let mut ways = [Vec::new(), Vec::new()];
+        if self.roads != told.roads {
+            let wide = across(self.game);
+            for (from, node) in self.nodes(told) {
+                for (i, to) in [(1, 0), (1, 1), (0, 1)].into_iter().enumerate() {
+                    // (nothing is trodden on the water)
+                    let [was, is] = [&self.roads, &told.roads].map(|r| r[from][i].filter(|k| *k != RoadKind::Boat));
+                    let ([x, z], [dx, dz]) = (shape.place(node), shape.place(to));
+                    let way = |kind| Path { from: [x, z], to: [x + dx, z + dz], wide: if kind == RoadKind::Upgraded { wide * 1.35 } else { wide } };
+                    if was != is {
+                        ways[0].extend(was.map(way));
+                        ways[1].extend(is.map(way));
+                        moved.extend([(node, 1), ((node.0 + to.0, node.1 + to.1), 1)]);
+                    }
+                }
+            }
+            self.roads.clone_from(&told.roads);
+        }
+        let mut yards = [Vec::new(), Vec::new()];
+        for thing in &scene.things {
+            let node = self.node(thing.x, thing.y);
+            let index = shape.index(node) as u32;
+            match thing.what {
+                Told::Building(info) => {
+                    let kind = (self.by(info.nation), house(info.kind));
+                    if self.houses.get(&index).is_none_or(|h| h.kind != kind)
+                        && let Some((home, fit)) = self.fit(stock, kind)
+                    {
+                        // (another one stands there now)
+                        yards[0].extend(self.houses.remove(&index).and_then(|h| h.yard));
+                        let owner = scene.players.get(usize::from(thing.player)).map_or(PLAYER, |p| p.color);
+                        let size = match info.kind {
+                            Building::Headquarters | Building::Fortress | Building::Harbor | Building::Farm | Building::PigFarm | Building::DonkeyBreeding => 2,
+                            Building::Woodcutter | Building::Fishery | Building::Quarry | Building::Forester | Building::Hunter | Building::Barracks | Building::Guardhouse | Building::LookoutTower | Building::Well => 0,
+                            Building::GraniteMine | Building::CoalMine | Building::IronMine | Building::GoldMine => 0,
+                            _ => 1,
+                        };
+                        self.houses.insert(index, Stood { stamp, kind, home, fit, yard: None, owner, size });
+                    }
+                    if let Some(stood) = self.houses.get_mut(&index) {
+                        stood.stamp = stamp;
+                        if stood.yard.is_none() && info.stage != Built::Levelling {
+                            let yard = yard(self.game, &shape, node, &stood.fit);
+                            stood.yard = Some(yard);
+                            yards[1].push(yard);
+                            moved.push((node, 4));
+                        }
+                    }
+                }
+                Told::Fire(_) => drop(self.houses.get_mut(&index).map(|stood| stood.stamp = stamp)),
+                _ => {}
+            }
+        }
+        self.houses.retain(|index, stood| {
+            if stood.stamp != stamp {
+                yards[0].extend(stood.yard);
+                moved.push(((*index as i32 % shape.columns, *index as i32 / shape.columns), 4));
+            }
+            stood.stamp == stamp
+        });
+
+        let [old, new] = yards;
+        let [untrodden, trodden] = ways;
+        if raised.is_empty() && turned.is_empty() && old.is_empty() && new.is_empty() && untrodden.is_empty() && trodden.is_empty() {
+            return None;
+        }
+        let change = move |land: &mut Land| {
+            land.raze(&old);
+            land.untread(&untrodden);
+            land.raise(&raised);
+            for (node, to) in &turned {
+                land.turn(*node, *to);
+            }
+            land.build(&new);
+            land.tread(&trodden);
+        };
+        Some((change, moved))
+    }
+
+    /// Brings the land to where the scene is.
+    fn follow(&mut self, scene: &Scene, terrain: &mut Terrain, stock: &Stock) {
+        let (told, shape) = (&scene.land, self.shape);
+        let moved = self.differs(scene, stock).map(|(change, moved)| {
+            terrain.change(change);
+            moved
+        });
+        let moved = moved.unwrap_or_default();
+        let land = terrain.land();
+        let ground = Ground(land);
+        let level = |i: usize| {
+            let [x, z] = shape.place((i as i32 % shape.columns, i as i32 / shape.columns));
+            ground.height(x, z)
+        };
+        if self.new {
+            self.levels = (0..shape.nodes()).map(level).collect();
+        } else {
+            for ((c, r), far) in &moved {
+                for (dc, dr) in (-far..=*far).flat_map(|dr| (-far..=*far).map(move |dc| (dc, dr))) {
+                    let i = shape.index((c + dc, r + dr));
+                    self.levels[i] = level(i);
+                    // (what grows by itself may not be there any longer, or may stand higher)
+                    if self.plots[i].told.is_none() {
+                        self.plots[i].level = f32::NAN;
+                        self.grown.push(i as u32);
+                    }
+                }
+            }
+        }
+        if self.new || self.stones != told.stones || !moved.is_empty() {
+            for (from, node) in self.nodes(told) {
+                self.stones[shape.index(node)] = told.stones[from];
+            }
+            let rows = self.stones.chunks(shape.columns as usize).zip(self.levels.chunks(shape.columns as usize));
+            let row = |(stones, levels): (&[[u8; 4]], &[f32])| {
+                let there = stones.iter().zip(levels).enumerate().filter(|(_, (s, _))| s[0] != 0);
+                there.fold(0, |key, (i, (s, level))| digest((key, i, s[0], level.to_bits())))
+            };
+            self.border = rows.map(row).collect();
+        }
+    }
+
+    /// The model of a house, and how it stands there. One that the pictures of the old game don't show
+    /// is as large as whatever is like it.
+    fn fit(&self, stock: &Stock, (folk, house): (Folk, House)) -> Option<(usize, Fit)> {
+        let home = stock.home(folk, house)?;
+        let kind = house.chain().chain([House::Storehouse]).find_map(|h| kinds(self.game).iter().find(|k| k.house == h))?;
+        let old = Old::new(self.pixels(), self.shape.field);
+        Some((home, Fit::new(self.game, &old, kind, &stock.homes[home].home)))
+    }
+
+    /// Where a house stands.
+    fn place(&self, stock: &Stock, node: Node, stood: &Stood) -> Place {
+        let [x, z] = self.shape.place(node);
+        let level = self.levels[self.shape.index(node)];
+        // (its yard is as high as its middle; before there is one, as high as its node)
+        Place::new([x + stood.fit.off[0], level, z + stood.fit.off[1]], stock.homes[stood.home].home.turn, stood.fit.scale)
+    }
+
+    /// Where one goes in, a little behind the door, seen from a node.
+    fn door(&self, stage: &Stage, node: Node) -> Option<[f32; 2]> {
+        let stood = self.houses.get(&(self.shape.index(node) as u32))?;
+        let home = &stage.stock.homes[stood.home].home;
+        let place = self.place(&stage.stock, node, stood);
+        let [x, y, z] = home.entry;
+        let [dx, _, dz] = place.on([x, y, z - 0.7]);
+        let [x, z] = self.shape.place(node);
+        // (from node to node over the edge of the world)
+        Some([dx - x, dz - z])
+    }
+
+    fn on(&self, here: &Here) -> [f32; 3] {
+        [here.at[0], self.levels[here.index], here.at[1]]
+    }
+
+    fn building(&self, stage: &mut Stage, ground: Ground, here: &Here, info: &BuildingInfo) {
+        let Some(stood) = self.houses.get(&(here.index as u32)) else { return };
+        let place = self.place(&stage.stock, here.node, stood);
+        let one = |good: Option<Good>| good.map(|good| (ware(good), 1));
+        let mut seen = Seen { goods: [one(info.heap[0]), one(info.heap[1]), one(info.heap[2]), None], ..Seen::new(spot(here.index, At::House), stood.home, place, here.owner) };
+        match info.stage {
+            Built::Levelling => {
+                // Something is going to be there
+                let at = self.on(here);
+                let key = digest(at.map(f32::to_bits));
+                stage.stand(spot(here.index, At::Heap), key, |stock, puts| puts.extend(stock.sign(Found::Nothing, 0).map(|kind| (kind, Place::new(at, 0.0, 1.0)))));
+                return;
+            }
+            Built::Construction { boards, stones, frame, walls } => {
+                seen.state = State::Rising { frame: f32::from(frame) / 100.0, walls: f32::from(walls) / 100.0 };
+                let lies = |ware, many: u8| (many > 0).then_some((ware, many.min(6)));
+                seen.goods = [lies(Ware::Boards, boards), lies(Ware::Stones, stones), None, None];
+            }
+            Built::Finished | Built::Tent => {
+                let soldiers = matches!(info.kind, Building::Barracks | Building::Guardhouse | Building::Watchtower | Building::Fortress);
+                seen.open = info.door_open && here.seen;
+                seen.lively = if info.staffed { f32::from(info.productivity) / 100.0 } else { 0.0 };
+                seen.soldiers = match info.border.filter(|_| soldiers) {
+                    Some(border) => Some((
+                        info.soldiers,
+                        Some(match border {
+                            BorderDistance::Far => 0,
+                            BorderDistance::Middle => 1,
+                            BorderDistance::Near | BorderDistance::Harbor => 2,
+                        }),
+                    )),
+                    None if info.kind == Building::Headquarters => Some((5, None)),
+                    None => None,
+                };
+                if here.seen {
+                    let work = info.work.or(match info.catapult {
+                        Catapult::Aiming { progress, .. } => Some(progress),
+                        _ => None,
+                    });
+                    seen.work = work.map(seconds).map(|(since, long)| (since, long.unwrap_or(1.0)));
+                    seen.worker = stage.stock.homes[stood.home].house.trade().map(|trade| Who::Person(self.by(info.nation), trade));
+                    seen.tells = match info.stopped {
+                        _ if !self.signs => None,
+                        true if soldiers => Some(Puff::NoCoins),
+                        true => Some(Puff::Stopped),
+                        false if soldiers && info.border.is_none() => Some(Puff::NoSoldiers),
+                        false if info.staffed && info.work.is_none() && info.productivity <= 25 && !soldiers => Some(Puff::Asleep),
+                        false => None,
+                    };
+                }
+                if let Some(expedition) = info.expedition {
+                    let lies = |ware, many: u8| (many > 0).then_some((ware, many.min(6)));
+                    seen.goods = [lies(Ware::Boards, expedition.boards), lies(Ware::Stones, expedition.stones), None, None];
+                    if expedition.builder && here.seen {
+                        let (at, turn) = self.before(stage, here.node, [-14.0, 0.0]);
+                        stage.person(&Actor::new(Who::Person(self.by(info.nation), Trade::Builder), at, turn + std::f32::consts::PI, here.owner), ground);
+                    }
+                }
+            }
+        }
+        stage.house(&seen);
+    }
+
+    /// `folk`: whose house it was, if nobody has seen it.
+    fn fire(&self, stage: &mut Stage, here: &Here, folk: Folk, info: FireInfo) {
+        let since = info.progress.done as f32 / 1e3;
+        let Some(stood) = self.houses.get(&(here.index as u32)) else {
+            let turn = stage.stock.homes.first().map_or(0.0, |h| h.home.turn);
+            let place = Place::new(self.on(here), turn, 1.0);
+            let key = digest(place.at.map(f32::to_bits));
+            return stage.stand(spot(here.index, At::Ruin), key, |stock, puts| puts.extend(stock.ruin(folk, &place, usize::from(info.large))));
+        };
+        let place = self.place(&stage.stock, here.node, stood);
+        let sinking = since * crate::stage::SINKS < 1.0;
+        if sinking {
+            stage.house(&Seen { state: State::Sinking(since), ..Seen::new(spot(here.index, At::House), stood.home, place, stood.owner) });
+        }
+        let (folk, size) = (stood.kind.0, stood.size);
+        // (its walls are gone before all of its ruin is to be seen)
+        if since * crate::stage::SINKS > 0.7 {
+            stage.stand(spot(here.index, At::Ruin), digest(place.at.map(f32::to_bits)), |stock, puts| puts.extend(stock.ruin(folk, &place, size)));
+        }
+    }
+
+    fn flag(&self, stage: &mut Stage, here: &Here, goods: [Option<Good>; 8]) {
+        let at = self.on(here);
+        let goods = if here.seen { goods } else { [None; 8] };
+        let key = digest((at.map(f32::to_bits), here.owner, goods.map(|g| g.map(|g| g as u8))));
+        let owner = here.owner;
+        stage.stand(spot(here.index, At::Flag), key, |stock, puts| {
+            puts.extend(stock.flag(at, owner));
+            // One heap for each kind of ware, always at the same place if that is free
+            let mut heaps: [Option<(Ware, usize)>; 6] = [None; 6];
+            for good in goods.into_iter().flatten() {
+                let ware = ware(good);
+                let first = ware as usize * 5 % 6;
+                let heap = (0..6).map(|i| (first + i) % 6).find(|h| heaps[*h].is_none_or(|(w, many)| w == ware && many < 6));
+                if let Some(heap) = heap {
+                    let (_, many) = heaps[heap].get_or_insert((ware, 0));
+                    puts.extend(stock.ware(ware, (*many, heap), at));
+                    *many += 1;
+                }
+            }
+        });
+    }
+
+    fn nature(&mut self, stage: &mut Stage, ground: Ground, here: &Here, info: NatureInfo, way: Option<Way>) {
+        if let NatureInfo::Animal { species, direction, pose, fading } = info {
+            if here.seen {
+                let who = Who::Beast(beast(species));
+                let (at, turn) = self.on_way(stage, here, direction, way);
+                let actor = Actor::new(who, at, turn, here.owner);
+                let actor = match pose {
+                    AnimalPose::Stand => actor,
+                    AnimalPose::Walk { .. } => actor.doing(Doing::Walk, 0.0, None),
+                    AnimalPose::Dead => actor.doing(Doing::Die, 1e3, None),
+                };
+                let left = 1.0 - fading.map_or(0.0, Progress::fraction);
+                stage.person(&Actor { size: left.max(0.05), ..actor }, ground);
+            }
+            return;
+        }
+        let level = self.levels[here.index];
+        let at = [here.at[0], level, here.at[1]];
+        let which = here.index as u32;
+        if let NatureInfo::Tree { kind, phase: phase @ (TreePhase::Falling(_) | TreePhase::Lying) } = info {
+            // It falls over somewhere, and then the earth has it back
+            let what = self.game.tree(kind);
+            let (since, long, sunk) = match phase {
+                TreePhase::Falling(progress) => (progress.done as f32 / 1e3, progress.length as f32 / 1e3, 0.0),
+                _ => {
+                    let time = stage.time();
+                    let (_, from) = *self.lying.entry(which).and_modify(|l| l.0 = self.stamp).or_insert((self.stamp, time));
+                    (1e3, 1.0, (time - from).max(0.0))
+                }
+            };
+            if let Some((kind, mut place)) = wild::put(stage.stock.nature(what.file), &what, which, at) {
+                let (angle, side) = (falls(since, long), wusel_land::chance(which * 31 + 7) * std::f32::consts::TAU);
+                place.at[1] -= sunk * 0.5;
+                if sunk < 6.0 {
+                    stage.leans((kind, place), [angle * side.cos(), angle * side.sin()]);
+                }
+            }
+            return;
+        }
+        let plot = &mut self.plots[here.index];
+        plot.stamp = self.stamp;
+        if plot.told == Some(info) && plot.level == level {
+            return;
+        }
+        let none = plot.told.is_none();
+        (plot.told, plot.level) = (Some(info), level);
+        let put = self.growth(&stage.stock, info, which, at);
+        let plot = &mut self.plots[here.index];
+        if none {
+            self.grown.push(which);
+        }
+        if plot.put != put {
+            stage.instead(plot.put, put);
+            plot.put = put;
+        }
+    }
+
+    /// Something that grows or lies there and doesn't move, however far it has grown.
+    fn growth(&self, stock: &Stock, info: NatureInfo, which: u32, at: [f32; 3]) -> Option<Put> {
+        // (not another one for every picture)
+        let part = |progress: Option<Progress>| (progress.map_or(0.0, Progress::fraction) * 8.0).floor() / 8.0;
+        let size = |what: What, size: f32| What { size: what.size * size, ..what };
+        let field = |wine, grown: u8, growing| self.game.field(wine, ((f32::from(grown) + part(growing)) / 3.0).min(1.0));
+        let what = match info {
+            NatureInfo::Tree { kind, phase: TreePhase::Young { size: grown, growing } } => {
+                size(self.game.tree(kind), 0.2 + 0.8 * (f32::from(grown) + part(growing)) / 3.0)
+            }
+            NatureInfo::Tree { kind, .. } => self.game.tree(kind),
+            NatureInfo::Granite { size, .. } => self.game.granite((f32::from(size) + 1.0) / 6.0),
+            NatureInfo::Grain { size, growing, .. } => field(false, size, growing),
+            NatureInfo::Vine { size, growing, .. } => field(true, size, growing),
+            NatureInfo::GrainWithering { size: grown, progress, .. } => size(field(false, grown, None), 1.0 - 0.9 * part(Some(progress))),
+            NatureInfo::VineWithering { size: grown, progress, .. } => size(field(true, grown, None), 1.0 - 0.9 * part(Some(progress))),
+            NatureInfo::CutVine { .. } => size(field(true, 0, None), 0.7),
+            NatureInfo::Decoration(MapPicture::Map(number)) => maps::decoration(number)?,
+            NatureInfo::Sign { found: what, fading } => {
+                let (what, much) = what.map_or((Found::Nothing, 0), |(what, much)| (found(what), much / 3));
+                return Some((stock.sign(what, much.min(2))?, Place::new(at, 0.0, 1.0 - 0.9 * part(fading))));
+            }
+            NatureInfo::Skeleton { kind } => {
+                let turn = wusel_land::chance(which * 13 + 5) * std::f32::consts::TAU;
+                return Some((stock.bones(kind.into())?, Place::new(at, turn, 1.0)));
+            }
+            NatureInfo::Pile(pile) => {
+                let (ware, heap) = match pile {
+                    PileInfo::Wood(_) | PileInfo::Cover(_) => (Ware::Wood, 0),
+                    _ => (Ware::Coal, 0),
+                };
+                return stock.ware(ware, (0, heap), at);
+            }
+            _ => return None,
+        };
+        wild::put(stock.nature(what.file), &what, which, at)
+    }
+
+    /// What isn't there any longer makes room for what grows by itself, unless something is in its way.
+    fn clear(&mut self, land: &Land, stock: &Stock, crowd: &mut Crowd) {
+        let (stamp, shape) = (self.stamp, self.shape);
+        if self.new {
+            self.grown = (0..shape.nodes() as u32).collect();
+        }
+        let mut changes = [Vec::new(), Vec::new()];
+        let (plots, levels) = (&mut self.plots, &self.levels);
+        self.grown.retain(|index| {
+            let i = *index as usize;
+            let plot = &mut plots[i];
+            if plot.stamp == stamp {
+                return true;
+            }
+            if plot.told.is_some() || plot.level != levels[i] || self.new {
+                let node = (i as i32 % shape.columns, i as i32 / shape.columns);
+                let [x, z] = shape.place(node);
+                let put = maps::sown(land, node).and_then(|what| wild::put(stock.nature(what.file), &what, *index, [x, levels[i], z]));
+                changes[0].extend(plot.put);
+                changes[1].extend(put);
+                *plot = Plot { stamp: 0, told: None, level: levels[i], put };
+            }
+            false
+        });
+        let [old, new] = changes;
+        if !(old.is_empty() && new.is_empty()) {
+            crowd.instead(&old, &new);
+        }
+        self.lying.retain(|_, (last, _)| *last == stamp);
+    }
+
+    /// Where somebody is who may be on the way to the next node, and which way he looks.
+    fn on_way(&self, stage: &Stage, here: &Here, direction: Direction, way: Option<Way>) -> ([f32; 2], f32) {
+        let ([x, z], to) = (here.at, step(direction));
+        let [mut dx, mut dz] = self.shape.place(to);
+        match way {
+            None => (here.at, towards([dx, dz])),
+            Some(Way::FromDoor(offset)) => {
+                let (at, turn) = self.before(stage, here.node, offset);
+                // (from one place to the next along the wall)
+                let walks = matches!(direction, Direction::East | Direction::West);
+                (at, if walks { turn - std::f32::consts::PI + towards([dx, 0.0]) } else { turn })
+            }
+            Some(Way::ToNext(part)) => {
+                let mut from = [0.0; 2];
+                if direction == Direction::NorthWest
+                    && let Some(door) = self.door(stage, (here.node.0 - 1, here.node.1 - 1))
+                {
+                    (dx, dz) = (dx + door[0], dz + door[1]);
+                } else if direction == Direction::SouthEast
+                    && let Some(door) = self.door(stage, here.node)
+                {
+                    from = door;
+                }
+                let (part, over) = (part.clamp(0.0, 1.0), [dx - from[0], dz - from[1]]);
+                ([x + from[0] + over[0] * part, z + from[1] + over[1] * part], towards(over))
+            }
+        }
+    }
+
+    /// In front of a house, by the pixels of the old picture from its door; and which way to turn to look at
+    /// it.
+    fn before(&self, stage: &Stage, node: Node, [px, py]: [f32; 2]) -> ([f32; 2], f32) {
+        let [x, z] = self.shape.place(node);
+        let Some(stood) = self.houses.get(&(self.shape.index(node) as u32)) else {
+            let each = self.shape.field / self.pixels()[0];
+            return ([x + px * each, z + py * each], std::f32::consts::PI);
+        };
+        let place = self.place(&stage.stock, node, stood);
+        let [low, high] = stage.stock.homes[stood.home].home.ends;
+        let (middle, half) = ((low[0] + high[0]) / 2.0, (high[0] - low[0]) / 2.0);
+        let [x, _, z] = place.on([middle + px / 20.0 * 0.7 * half, 0.0, high[2] + 0.6 / place.size]);
+        ([x, z], place.turn + std::f32::consts::PI)
+    }
+
+    fn settler(&self, stage: &mut Stage, ground: Ground, here: &Here, info: &SettlerInfo, way: Option<Way>) {
+        use std::f32::consts::{FRAC_PI_2, PI};
+        let folk = self.by(info.nation);
+        let who = match info.person {
+            Person::Worker(job) => Who::Person(folk, trade(job)),
+            Person::Carrier { .. } | Person::Boat => Who::Person(folk, Trade::Carrier),
+            Person::Donkey => Who::Donkey,
+        };
+        let ([x, z], turn) = self.on_way(stage, here, info.direction, way);
+        let beside = |dx: f32, dz: f32| ([x + dx, z + dz], towards([-dx, -dz]));
+        let boat = matches!(info.person, Person::Boat);
+        let (mut at, mut looks) = ([x, z], turn);
+        let (doing, since, long) = match info.pose {
+            Pose::Stand if boat => (Doing::Float, 0.0, None),
+            Pose::Walk { .. } if boat => (Doing::Row, 0.0, None),
+            Pose::Stand => (Doing::Stand, 0.0, None),
+            Pose::Walk { .. } => (Doing::Walk, 0.0, None),
+            // (on the water nobody reads a book)
+            Pose::Idle { .. } if boat => (Doing::Float, 0.0, None),
+            Pose::Idle { number, progress } => {
+                let (since, long) = seconds(progress);
+                (Doing::Idle(number as u8), since, long)
+            }
+            Pose::Work(work, progress) => {
+                let (since, long) = seconds(progress);
+                let doing = match work {
+                    Work::Chop => {
+                        (at, looks) = beside(-1.05, 0.25);
+                        Doing::Chop
+                    }
+                    Work::Quarry => {
+                        (at, looks) = beside(-1.3, 0.9);
+                        Doing::Quarry
+                    }
+                    Work::Plant => {
+                        (at, looks) = beside(0.0, -0.6);
+                        Doing::Plant
+                    }
+                    Work::Sow => Doing::Sow,
+                    Work::Harvest => Doing::Harvest,
+                    Work::Fish { .. } => Doing::Fish,
+                    Work::Shoot => Doing::Shoot,
+                    Work::Gut => {
+                        (at, looks) = beside(-0.9, 0.0);
+                        Doing::Gut
+                    }
+                    Work::Dig => Doing::Prospect,
+                    Work::Cheer => Doing::Cheer,
+                    Work::Level => Doing::Level,
+                    Work::Build { .. } => Doing::Build,
+                    Work::BuildShip => {
+                        (at, looks) = beside(0.4, 2.3);
+                        Doing::BuildShip
+                    }
+                };
+                (doing, since, long)
+            }
+            Pose::Fight { left, act, progress } => {
+                let (since, long) = seconds(progress);
+                let side = if left { -1.0 } else { 1.0 };
+                let apart = if act == Fight::StepApart { progress.fraction() } else { 1.0 };
+                (at, looks) = ([x + 0.8 * apart * side, z], if left { -FRAC_PI_2 } else { FRAC_PI_2 });
+                match act {
+                    Fight::StepApart => (Doing::Stand, 0.0, None),
+                    Fight::Attack => (Doing::Attack, since, long),
+                    Fight::Parry(_) => (Doing::Parry, since, long),
+                    Fight::Hit { .. } => (Doing::Struck, since, long),
+                    Fight::Die => (Doing::Die, since, long),
+                }
+            }
+        };
+        let actor = Actor::new(who, at, looks.rem_euclid(2.0 * PI), here.owner).doing(doing, since, long).holds(info.carrying.map(ware));
+        stage.person(&actor, ground);
+    }
+
+    fn ship(&self, stage: &mut Stage, ground: Ground, here: &Here, info: ShipInfo, way: Option<Way>) {
+        let (at, turn) = self.on_way(stage, here, info.direction, way);
+        let holds = match info {
+            _ if info.expedition => Some(Ware::Expedition),
+            _ if info.loaded => Some(Ware::Cargo),
+            _ => None,
+        };
+        let doing = if info.sailing { Doing::Walk } else { Doing::Stand };
+        stage.person(&Actor::new(Who::Ship(self.by(info.nation)), at, turn, here.owner).doing(doing, 0.0, None).holds(holds), ground);
+    }
+
+    /// The stones of catapults.
+    fn shots(&self, scene: &Scene, stage: &mut Stage, ground: Ground) {
+        for shot in &scene.shots {
+            let [from, to] = [shot.from, shot.to].map(|(x, y)| self.shape.place(self.node(x, y)));
+            let key = digest((shot.from, shot.to));
+            let flying = shot.bursting.is_none();
+            let part = if flying { shot.flight.fraction() } else { 1.0 };
+            let [x, z] = [0, 1].map(|i| from[i] + (to[i] - from[i]) * part);
+            let far = (to[0] - from[0]).hypot(to[1] - from[1]);
+            let up = 4.0 * part * (1.0 - part) * far * 0.35 + 2.5 * (1.0 - part);
+            let at = [x, ground.height(x, z) + up, z];
+            let puff = stage.air.as_ref().and_then(|air| air.puff(if flying { Puff::Shot } else { Puff::Hit }));
+            if let Some(effect) = puff {
+                stage.blows(digest((key, flying)), Cloud::new(effect, at, 0.0, key as u32));
+            }
+            let stone = What { size: 0.3, left: Some(0.0), sort: Sort::Rock, file: "granite" };
+            if let Some(put) = wild::put(stage.stock.nature(stone.file), &stone, key as u32, at).filter(|_| flying) {
+                stage.leans(put, [part * 9.0, part * 5.0]);
+            }
+        }
+    }
+}
+
+/// Where something is.
+struct Here {
+    node: Node,
+    index: usize,
+    at: [f32; 2],
+    owner: [u8; 3],
+    /// Does somebody of the player see it now?
+    seen: bool,
+}

@@ -188,6 +188,15 @@ change by TheRealDrNick (commit 83c8c3408 of their fork), both under the same li
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+## hextile-demo — MIT License
+
+How `crates/wusel-gpu3d` lays a picture over wide ground without its repetitions being seen
+(`corners` in `src/net.wgsl`, `paint` in `src/page.wgsl`, and where `src/land.wgsl` does the same) follows
+"Practical Real-Time Hex-Tiling" by Morten S. Mikkelsen (JCGT 11/2, 2022) and its demo,
+https://github.com/mmikk/hextile-demo, under the terms of the MIT License printed above.
+
+    Copyright (c) 2022 mmikk
+
 ## innoextract — zlib License
 
 `crates/wusel-inno` (reads the files in setup programs made with Inno Setup, such as GOG's) is
