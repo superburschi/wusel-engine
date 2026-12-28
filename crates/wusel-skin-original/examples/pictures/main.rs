@@ -9,52 +9,32 @@
 
 #[allow(dead_code)]
 mod desk;
+mod studio;
 
 use desk::{Desk, LANGUAGES, screens};
-use std::{error::Error, fs, path::PathBuf};
-use wusel_gpu::{gpu::Gpu, shot::render_to_png};
+use std::{error::Error, fs, path::{Path, PathBuf}};
+use studio::Studio;
+use wusel_gpu::shot::save;
 use wusel_input::device::PadButton;
 use wusel_match::GameId;
 use wusel_menu::{KINDS, sample, world::tag};
 use wusel_skin_original::GAMES;
-use wusel_ui::{draw::List, node::id, render::Renderer, screen::Screen, skin::Skin};
+use wusel_ui::node::id;
 
-const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// Sheets that lie over a page.
 const SHEETS: [&str; 6] = ["seat", "tribe", "rename", "behind", "support", "leave"];
 
-struct Studio {
-    gpu: Gpu,
-    r: Renderer,
-    out: PathBuf,
-}
-
-impl Studio {
-    /// A page of the menu, once everything on it is there.
-    fn shoot(&mut self, d: &mut Desk, name: &str, screen: Screen) -> Result<(), Box<dyn Error>> {
-        d.wait(1.0);
-        for pic in std::mem::take(&mut d.wanted) {
-            if let Some(i) = desk::picture(d, pic) {
-                self.r.set(&self.gpu.device, &self.gpu.queue, pic, i.w, i.h, &i.rgba);
-            }
-        }
-        for (pic, i) in d.ui.take_pictures() {
-            self.r.set(&self.gpu.device, &self.gpu.queue, pic, i.w, i.h, &i.rgba);
-        }
-        let mut list = List::default();
-        let mut page = d.ui.paint(d.now).list.clone();
-        d.skin.alive(&mut page, d.now, false);
-        list.append(&page);
-        let size = (screen.w as u32, screen.h as u32);
-        self.r.prepare(&self.gpu.device, &self.gpu.queue, size, &list, d.ui.fonts());
-        render_to_png(&self.gpu, FORMAT, size, &self.out.join(format!("{name}.png")), |view, _, _| draw(&self.gpu, &self.r, view))?;
-        println!("{name}");
-        if d.ui.rect(id("all of it")).is_some() {
-            println!("    higher than the screen");
-        }
-        d.ui.problems().iter().for_each(|p| println!("    {p}"));
-        Ok(())
+/// A page of the menu, once everything on it is there.
+fn shoot(s: &mut Studio, d: &mut Desk, to: &Path) -> Result<(), Box<dyn Error>> {
+    d.wait(1.0);
+    let i = s.shoot(d)?;
+    save(to, (i.w, i.h), &i.rgba)?;
+    println!("{}", to.file_stem().unwrap_or_default().display());
+    if d.ui.rect(id("all of it")).is_some() {
+        println!("    higher than the screen");
     }
+    d.ui.problems().iter().for_each(|p| println!("    {p}"));
+    Ok(())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -62,25 +42,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = PathBuf::from(args.next().ok_or("where to?")?);
     let filter: Vec<String> = args.collect();
     fs::create_dir_all(&out)?;
-    let gpu = Gpu::new(None, Gpu::instance(None))?;
-    let r = Renderer::new(&gpu.device, FORMAT);
-    let mut s = Studio { gpu, r, out };
+    let mut s = Studio::new()?;
     let wanted = |name: &str| filter.iter().all(|f| f.split('+').any(|f| name.contains(f)));
     for game in GAMES {
         let Some(folder) = desk::folder(game) else {
             println!("no files of {game:?}");
             continue;
         };
-        // (a renderer keeps the letters it has drawn, and each game has others under the same number)
-        s.r = Renderer::new(&s.gpu.device, FORMAT);
+        s.clear();
         let start = std::time::Instant::now();
-        for (name, i) in desk::look(game, &folder, "en").pictures() {
-            s.r.set(&s.gpu.device, &s.gpu.queue, id(&name), i.w, i.h, &i.rgba);
+        for (name, i) in s.dress(game, &folder, "en") {
             if std::env::var_os("CUTS").is_some() {
-                let file = fs::File::create(s.out.join(format!("cut-{name}.png")))?;
-                let mut e = png::Encoder::new(file, i.w, i.h);
-                e.set_color(png::ColorType::Rgba);
-                e.write_header()?.write_image_data(&i.rgba)?;
+                save(&out.join(format!("cut-{name}.png")), (i.w, i.h), &i.rgba)?;
             }
         }
         println!("{game:?}: its pictures were ready in {:.0?}", start.elapsed());
@@ -102,9 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         // (some have words on them)
                         if loaded != language {
                             loaded = language;
-                            for (name, i) in desk::look(game, &folder, language).pictures() {
-                                s.r.set(&s.gpu.device, &s.gpu.queue, id(&name), i.w, i.h, &i.rgba);
-                            }
+                            s.dress(game, &folder, language);
                         }
                         let mut d = Desk::new(game, &folder, language, screen, world_of(world, game));
                         d.plug_pad(1);
@@ -116,7 +87,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         if input == "pad" {
                             d.push(1, PadButton::Down);
                         }
-                        s.shoot(&mut d, &name, screen)?;
+                        shoot(&mut s, &mut d, &out.join(format!("{name}.png")))?;
                     }
                 }
             }
@@ -158,21 +129,4 @@ fn sheet(d: &mut Desk, which: &str) {
         d.click_at(at);
     }
     d.wait(0.6);
-}
-
-fn draw(gpu: &Gpu, r: &Renderer, view: &wgpu::TextureView) {
-    let mut enc = gpu.device.create_command_encoder(&Default::default());
-    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("pages"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-        })],
-        ..Default::default()
-    });
-    r.draw(&mut pass);
-    drop(pass);
-    gpu.queue.submit([enc.finish()]);
 }
