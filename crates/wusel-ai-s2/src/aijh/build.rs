@@ -431,6 +431,10 @@ pub fn military(mind: &mut Mind, v: View, around: Pt) -> Option<BuildingType> {
     if from_sea && !mind.chance.one_in(10) {
         return Some(if v.is_allowed(B::Watchtower) { B::Watchtower } else { largest });
     }
+    // In the first game a hut holds as much land as a fortress, for a fifth of the goods.
+    if v.own().is_first() && !v.is_enemy_near(around, 14) {
+        return Some(smallest);
+    }
     if matches!(largest, B::Watchtower | B::Fortress)
         && mind.find_upgrade(v).is_none()
         && mind.counts.sites[largest] < 1

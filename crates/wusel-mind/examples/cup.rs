@@ -442,6 +442,7 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                 let each = [good::AXE, good::SAW, good::PICKAXE, good::SHOVEL, good::HAMMER, good::ROD, good::SCYTHE].map(|k| made(&[k]).to_string()).join("/");
                 println!("  {now} min {} {} tools made {each}", sides[side].0, NAMES[usize::from(g.tribe_of(p))]);
                 println!("  {now} min {} {} guards: {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], guards(g, p));
+                println!("  {now} min {} {} woods: {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], woods(g, p));
                 println!("  {now} min {} {} iron: tools {tools} special {special} attacks {attacks} armour {} land {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], made(&[good::ARMOR]), g.world.owner.iter().filter(|o| **o == p).count() / 40);
                 let folk = format!("could [{}] {} on strike {strike} still [{}] lost {lost} {} mines {} priests {priests} mana {}", could.join(" "), people.join(" "), still.join(" "), plans.unwrap_or_default(), mines.join(" "), g.players[usize::from(p) - 1].mana);
                 println!("  {now} min {} {}: {:?} {} | {} | {} sites {} | {} | ores {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], done(g, p, &seen), houses.join(" "), stock.join(" "), sites.len(), sites.join(" "), folk, ores.join(" "));
@@ -489,6 +490,32 @@ fn guards(g: &Game, p: u8) -> String {
     let part = |k: usize| near[k] * 100 / n[k].max(1);
     let together = men.iter().filter(|m| men.iter().filter(|o| o.dist(**m) <= 12).count() >= 6).count();
     format!("border {} guarded {} %, towards enemies {} guarded {} %, fighters {} in groups {}", n[0], part(0), n[1], part(1), men.len(), together)
+}
+
+/// Of the land around the foresters: where a tree could be planted now, and where only a paved path forbids it.
+fn woods(g: &Game, p: u8) -> String {
+    let w = &g.world;
+    let huts: Vec<_> = g.entities.iter().filter(|e| e.alive && e.owner == p).filter_map(|e| match &e.kind {
+        Kind::Building(b) if b.btype == 2 && b.site.is_none() => Some((e.id, e.pos.offset(b.work_center.0, b.work_center.1), b.btype)),
+        _ => None,
+    }).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    let (mut free, mut paved, mut full) = (0, 0, 0);
+    for (id, at, kind) in &huts {
+        let Some(radius) = g.building_info(g.tribe_of(p), *kind).map(|i| i.working_area_radius.clamp(1, 60)) else { continue };
+        let mine = (free, paved);
+        for c in wusel_game::grid::Spiral::get().up_to(radius as usize).iter().map(|s| at.offset(s.dx.into(), s.dy.into())) {
+            if !w.inside(c) || !seen.insert(w.idx(c)) || w.owner_at(c) != p {
+                continue;
+            }
+            free += usize::from(g.search_target_ok(wusel_game::nature::Search::TreeSeedPos, c, g.entity_eco(*id)));
+            let round = || std::iter::once(c).chain((0..6).map(|d| c.step(d))).filter(|c| w.inside(*c)).map(|c| w.ground[w.idx(c)]);
+            let grass = round().all(wusel_game::world::ground::grass_family) && !w.blocked(c);
+            paved += usize::from(grass && round().any(|x| x == wusel_game::world::ground::PAVED_PATH));
+        }
+        full += usize::from(free - mine.0 < 12);
+    }
+    format!("{} foresters, {full} with hardly any room, {free} places free, {paved} only paved", huts.len())
 }
 
 /// Fields of a player that do not touch most of the land.

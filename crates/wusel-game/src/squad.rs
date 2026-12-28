@@ -4,8 +4,8 @@
 
 use crate::entity::Id;
 use crate::game::Game;
-use crate::grid::Pos;
-use crate::military::{Mode, SQUAD_LEADER};
+use crate::grid::{Pos, Spiral};
+use crate::military::{Mode, SQUAD_LEADER, warrior_type, wt};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -14,6 +14,10 @@ pub const REFORM_TICKS: u32 = 45;
 /// Longest pause of a leader per walking order (ticks; deadlock guard,
 /// our choice).
 const MAX_PAUSE: u32 = 90;
+/// So far a squad leader helps (cells), with [`crate::agreed::LEADER_AROUND`].
+pub const AROUND: usize = 10;
+/// So near his fighters have to be that he lets them go first.
+const BEHIND: usize = 6;
 
 /// State of a squad leader with a group.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -49,6 +53,32 @@ pub fn radius(n: usize) -> i32 {
 }
 
 impl Game {
+    /// Somebody of the owner of `id` stands so near to him who is `one`.
+    fn stands_around(&self, id: Id, steps: usize, one: impl Fn(u16) -> bool) -> bool {
+        let Some(e) = self.entities.get(id) else { return false };
+        Spiral::get().up_to(steps).iter().any(|s| {
+            let c = e.pos.offset(i32::from(s.dx), i32::from(s.dy));
+            self.world.inside(c) && {
+                let o = self.world.map_obj[self.world.idx(c)];
+                o != id
+                    && self.entities.get(o).is_some_and(|x| x.alive && x.owner == e.owner)
+                    && self.entities.settler(o).is_some_and(|x| one(x.stype))
+            }
+        })
+    }
+
+    /// With [`crate::agreed::LEADER_AROUND`]: a squad leader is near enough to help `id`.
+    pub(crate) fn led_from_near(&self, id: Id) -> bool {
+        !self.is_leader(id) && self.stands_around(id, AROUND, |t| t == SQUAD_LEADER)
+    }
+
+    /// With the same: a squad leader among fighters leaves the enemies to them, unless one stands beside him.
+    pub(crate) fn stays_behind(&self, id: Id) -> bool {
+        self.tweaks.agreed.leader_around()
+            && self.is_leader(id)
+            && self.stands_around(id, BEHIND, |t| matches!(warrior_type(t), wt::SWORD | wt::BOW))
+    }
+
     /// The primary group of squad leader `id` (the one group he is in).
     pub fn leader_group(&self, id: Id) -> Option<Vec<Id>> {
         let owner = self.entities.get(id)?.owner;

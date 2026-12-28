@@ -78,6 +78,7 @@ pub fn offered(o: &Opt) -> bool {
         return true;
     }
     match o.key {
+        key if wusel_options::SETTLED.contains(&key) => false,
         // a platform that installs updates itself has no use for it
         "auto_updates" | "test_versions" => !crate::platform::get().manages_updates(),
         // (what is installed has asked before)
@@ -223,14 +224,14 @@ pub fn version() -> u32 {
 }
 
 /// As many threads for matches as the option `threads` says, also when it has just changed, and new random maps
-/// as `river_mouths` says: for everybody who lets a match go on or chooses one.
+/// whose rivers reach the sea: for everybody who lets a match go on or chooses one.
 pub(crate) fn use_cores() {
     const THREADS: [usize; 6] = [0, 1, 2, 4, 8, 16];
     static SEEN: AtomicU32 = AtomicU32::new(u32::MAX);
     let now = version();
     if SEEN.swap(now, Ordering::Relaxed) != now {
         wusel_threads::pool::set(THREADS.get(value("threads") as usize).copied().unwrap_or(0));
-        wusel_mapkeys::rivers_reach_the_sea(on("river_mouths"));
+        wusel_mapkeys::rivers_reach_the_sea(true);
     }
 }
 

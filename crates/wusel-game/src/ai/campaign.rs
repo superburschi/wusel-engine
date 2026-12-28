@@ -76,9 +76,11 @@ impl MilAi {
     /// are outside, wherever they are, and those in the towers there.
     pub(super) fn is_enough(&self, g: &Game, player: u8, pa: &PlayerAi, (owner, at): (u8, Pos), percent: i32) -> bool {
         let strength = |s: &Squad| s.members.iter().filter_map(|m| g.entities.settler(m.0)).map(|s| i64::from(super::mil::weight(s.stype))).sum::<i64>();
-        let mut squads: Vec<i64> = self.squads.iter().filter(|s| s.kind == sk::DEFENCE && Self::squad_counts(g, s).0 > 0).map(strength).collect();
+        let at_home = self.stay_at_home(g, player, pa, at);
+        let goes = |i: usize| at_home.as_ref().is_none_or(|x| !x.contains(&i));
+        let mut squads: Vec<i64> = (0..self.squads.len()).filter(|&i| goes(i)).map(|i| &self.squads[i]).filter(|s| s.kind == sk::DEFENCE && Self::squad_counts(g, s).0 > 0).map(strength).collect();
         squads.sort_unstable();
-        let stay = 1 + squads.len() * pa.skill_if_sturdy(g).guard.max(0) as usize / 100;
+        let stay = if at_home.is_some() { 0 } else { 1 + squads.len() * pa.skill_if_sturdy(g).guard.max(0) as usize / 100 };
         let [abroad, home] = Self::abroad_and_at_home(g, player, pa, owner);
         let mine: i64 = squads.iter().skip(stay).sum::<i64>() * abroad;
         let outside: i64 = Self::units(g).iter().filter(|u| u.1 == owner && u.0.dist(at) > AROUND).map(|u| i64::from(super::mil::weight(u.3)) * home).sum();
@@ -107,7 +109,7 @@ impl MilAi {
         if mine * 100 < theirs * percent {
             return self.all_home(g, player);
         }
-        self.call_the_others(g, pa);
+        self.call_the_others(g, player, pa);
         let (now, target, uid) = (g.tick, self.attack.target, self.attack.target_uid);
         let Some(door) = Self::door(g, target) else { return };
         for i in 0..self.squads.len() {
@@ -126,7 +128,7 @@ impl MilAi {
     }
 
     /// Those who are at home follow when they are a group that counts; the guard stays.
-    fn call_the_others(&mut self, g: &mut Desk, pa: &PlayerAi) {
+    fn call_the_others(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi) {
         if g.tick < self.attack.next_check {
             return;
         }
@@ -134,8 +136,12 @@ impl MilAi {
         let size = |s: &Squad| Self::squad_counts(g, s);
         let mut home: Vec<(usize, usize)> = (0..self.squads.len()).filter(|&i| self.squads[i].kind == sk::DEFENCE).map(|i| (size(&self.squads[i]), i)).map(|(c, i)| (c.0 + c.1, i)).collect();
         home.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        let stay = 1 + home.len() * pa.skill_if_sturdy(g).guard.max(0) as usize / 100;
-        home.truncate(home.len().saturating_sub(stay));
+        if let Some(stay) = self.stay_at_home(g, player, pa, self.attack.target_pos) {
+            home.retain(|x| !stay.contains(&x.1));
+        } else {
+            let stay = 1 + home.len() * pa.skill_if_sturdy(g).guard.max(0) as usize / 100;
+            home.truncate(home.len().saturating_sub(stay));
+        }
         if home.iter().map(|x| x.0).sum::<usize>() < GROUP {
             return;
         }

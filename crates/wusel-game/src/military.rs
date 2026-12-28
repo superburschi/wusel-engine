@@ -1114,6 +1114,7 @@ impl Game {
         let (blood, squad) = self
             .unit(id)
             .map_or((false, false), |u| (u.bloodlust_until > tick, u.squad));
+        let squad = if self.tweaks.agreed.leader_around() { self.led_from_near(id) } else { squad };
         if blood {
             let inc = self
                 .rules()

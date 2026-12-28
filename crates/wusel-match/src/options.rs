@@ -11,7 +11,7 @@ use crate::{
     race::{Goal, MINUTES, Race},
     starts::{self, Starts},
 };
-use wusel_game::agreed::{Agreed, TOWN_RESTS, TRADES_AT_ONCE};
+use wusel_game::agreed::{Agreed, LEADER_AROUND, TOWN_RESTS, TRADES_AT_ONCE};
 use wusel_game::game::Tweaks;
 use wusel_options::{Game, find, value_in};
 use wusel_s2::settings::{
@@ -419,7 +419,8 @@ pub fn s4(values: &[(String, i32)]) -> Tweaks {
             statistics: v("statistics_of_others") as u8,
             given_up: v("giving_up") as u8
                 + if v("beaten_rest") != 0 { TOWN_RESTS } else { 0 }
-                + if v("trades_at_once") != 0 { TRADES_AT_ONCE } else { 0 },
+                + if v("trades_at_once") != 0 { TRADES_AT_ONCE } else { 0 }
+                + if v("leader_for_all") == 2 { LEADER_AROUND } else { 0 },
         },
     }
 }
@@ -481,7 +482,7 @@ pub fn of_s4(t: &Tweaks) -> Values {
         ("endless_fish", t.agreed.endless_fish.into()),
         ("ground_stays", t.agreed.ground.into()),
         ("allied_ferries", t.agreed.allied_ferries.into()),
-        ("leader_for_all", t.agreed.leader_for_all.into()),
+        ("leader_for_all", if t.agreed.leader_around() { 2 } else { t.agreed.leader_for_all.into() }),
         ("statistics_of_others", t.agreed.statistics.into()),
         ("giving_up", t.agreed.leaves().into()),
         ("beaten_rest", t.agreed.town_rests().into()),

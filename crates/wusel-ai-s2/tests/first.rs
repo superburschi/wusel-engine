@@ -74,3 +74,44 @@ fn the_first_mission_can_be_won() {
     eprintln!("{end:?} minutes; {:?}\n{:?}\nrefused {:?}", built(0), built(1), t.refused);
     assert!(end.is_some() && g.winners.contains(0usize) && !g.winners.contains(1usize), "nobody has won: {end:?}");
 }
+
+/// Its opponent beside somebody who only puts his castle there: what the comparison of the two shows every ten
+/// minutes. `cargo test -p wusel-ai-s2 --test all -- --ignored --nocapture the_opponent_alone`
+#[test]
+#[ignore = "for reading, not a check"]
+fn the_opponent_alone() {
+    let mut t = mission(1, 1);
+    t.play(20);
+    t.m.set_computer(1, None);
+    for minute in 1..=std::env::var("WUSEL_MINUTES").map_or(120, |m| m.parse().unwrap()) {
+        t.play(MINUTE);
+        if minute % 5 == 0 {
+            let g = t.m.s2().unwrap();
+            let built = BuildingType::ALL.into_iter().map(|b| (b, g.count_buildings(1, b))).filter(|b| b.1 != (0, 0)).collect::<Vec<_>>();
+            let share = |a: usize, b: usize| 100 * a / (a + b).max(1);
+            let land = |n: u8| t.land(n) as usize;
+            let knights = |n: usize| SOLDIERS.iter().map(|&j| g.players[n].stock.people[j]).sum::<u32>();
+            eprintln!(
+                "{minute:3} min: land {}:{} = {} %, houses {}:{} = {} %, knights {}:{}; {built:?}",
+                land(1), land(2), share(land(2), land(1)), t.buildings(1), t.buildings(2), share(t.buildings(2), t.buildings(1)), knights(0), knights(1),
+            );
+        }
+    }
+}
+
+/// In the original it has 2.6 times the land of its castle after a quarter of an hour, four times after half an hour
+/// and five times after an hour, by huts alone, and some twenty houses then.
+#[test]
+fn the_first_opponent_takes_land_with_huts() {
+    let mut t = mission(1, 1);
+    t.play(20);
+    t.m.set_computer(1, None);
+    let castle = t.land(2);
+    let mut times = |minutes: u32| {
+        t.play(minutes * MINUTE);
+        (t.land(2) * 10 / castle, t.count(2, BuildingType::Fortress).0)
+    };
+    let (half, full) = (times(30), times(30));
+    assert!(half.0 >= 24 && full.0 >= 36, "{half:?} {full:?}");
+    assert_eq!((half.1, full.1), (0, 0), "fortresses");
+}

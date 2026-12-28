@@ -464,6 +464,7 @@ fn a_mission_of_settlers_iv_has_three_levels() {
         let mut s = Setup::for_map(&map, "Mission", "Host", files::installed()).unwrap();
         s.apply(0, Wish::Join { local: 0, name: "P".into(), device: Device::Mouse });
         s.set_mission(&map, "s4:roman", "1", difficulty).unwrap();
+        s.options.push(("sturdy_computers".into(), 1));
         s.begin(&map, Some(path), &book, 7).unwrap()
     };
     // (what the scripts are told, the level of each player, who starts with more)
@@ -484,6 +485,8 @@ fn a_mission_of_settlers_iv_has_three_levels() {
     assert_eq!((&easy.1, &normal.1, &hard.1), (&at(1), &at(2), &at(3)));
     assert!(!easy.2.contains(&true) && !normal.2.contains(&true));
     assert_eq!(hard.2, at(3).iter().map(|l| *l > 0).collect::<Vec<_>>());
+    // (the first two are played against the computer player of the original)
+    assert_eq!([0, 1, 2].map(|d| begin(path, d).s4().unwrap().tweaks.sturdy_computers), [false, false, true]);
     let mut m = begin(path, 2);
     (0..50).for_each(|_| m.step(&[]));
     let mut again = Match::from_bytes(&m.to_bytes(), &book).unwrap();

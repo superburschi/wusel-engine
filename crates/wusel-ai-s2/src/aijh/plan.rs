@@ -252,7 +252,14 @@ impl Mind {
 
     fn wants_military(&self, v: View, typ: BuildingType) -> bool {
         let ordered: u32 = MILITARY.iter().map(|&b| self.ordered(b)).sum();
-        if typ.is_military() && self.counts.military_sites() + ordered >= self.pace.military_sites {
+        // (in the first game they are huts: even its weakest opponents have two at a time, as long as knights move in)
+        let empty = |id| v.state().military(id).troops.is_empty();
+        let sites = match v.own().is_first() {
+            true if v.military().any(empty) => 0,
+            true => self.pace.military_sites.max(2),
+            false => self.pace.military_sites,
+        };
+        if typ.is_military() && self.counts.military_sites() + ordered >= sites {
             return false;
         }
         if typ.is_military() && self.steer.land.is_some_and(|enough| v.land() >= enough) {

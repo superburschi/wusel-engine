@@ -719,7 +719,7 @@ impl MilAi {
                 {
                     s.tower = 0;
                     8
-                } else if let Some(f) = Self::ensign(g, s.tower) {
+                } else if let Some(f) = self.stands_at(g, player, pa, &s) {
                     let walking = Self::walking(g, &s);
                     let center = Self::squad_center(g, &s);
                     let away = center.is_some_and(|c| c.dist(f) > 8);
@@ -813,10 +813,11 @@ impl MilAi {
             .iter()
             .filter(|u| matches!(warrior_type(u.1), wt::SWORD | wt::BOW))
             .count();
-        let unprotected = goals
-            .iter()
-            .find(|x| !protected.contains(&x.0))
-            .map(|x| x.0);
+        let calm = !goals.iter().any(|x| x.3 > 0 && !protected.contains(&x.0));
+        let unprotected = calm
+            .then(|| self.next_to_guard(g, player, pa, &goals, None).map(|x| x.0))
+            .flatten()
+            .or_else(|| goals.iter().find(|x| !protected.contains(&x.0)).map(|x| x.0));
         let size_of = |g: &Game, s: &Squad| {
             let c = Self::squad_counts(g, s);
             c.0 + c.1
@@ -887,7 +888,9 @@ impl MilAi {
                 self.recruit_into(g, player, i, k, &mut pool, (bows, led));
             }
         }
-        self.rebalance(g, player, &goals);
+        if !self.meet_them(g, player, pa) || !goals.iter().any(|x| x.3 > 0) {
+            self.rebalance(g, player, pa, &goals);
+        }
         self.assign_priests(g, player, &pool);
         // tell the attack agent
         let ev =
@@ -969,7 +972,7 @@ impl MilAi {
     }
 
     /// Rebalancing.
-    fn rebalance(&mut self, g: &mut Desk, player: u8, goals: &[(Id, i64, i64, i32)]) {
+    fn rebalance(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi, goals: &[(Id, i64, i64, i32)]) {
         let protected: Vec<(usize, Id)> = self
             .squads
             .iter()
@@ -995,6 +998,9 @@ impl MilAi {
                 .max_by_key(|x| (x.1, std::cmp::Reverse(x.0)))
                 .map(|x| x.0);
             (from.map(|x| x.1), to)
+        } else if Self::at_the_border(g, pa) {
+            let Some((from, to)) = self.spread_out(g, player, pa, goals) else { return };
+            (Some(from), Some(to))
         } else {
             let mut from: Option<(u32, usize, Pos)> = None;
             for &(i, t) in &protected {
@@ -1579,6 +1585,13 @@ impl MilAi {
         }
         if all {
             count = limit.min(n);
+        } else if ours.whole > 0 && limit >= 0 {
+            // (who stands where enemies are near stays there)
+            let at = g.entities.get(target).map_or(self.attack.target_pos, |e| e.pos);
+            if let Some(stay) = self.stay_at_home(g, player, pa, at) {
+                cands.retain(|x| !stay.contains(&x.1));
+                count = cands.len() as i32;
+            }
         }
         count = count.min(50);
         if count <= 0 || cands.is_empty() {
@@ -1588,6 +1601,9 @@ impl MilAi {
             .entities
             .get(target)
             .map_or(self.attack.target_pos, |e| e.pos);
+        // (a whole army gathers at one place, where the nearest of its groups would)
+        let nearest = cands.iter().filter_map(|x| Self::squad_center(g, &self.squads[x.1])).min_by_key(|c| (c.dist(tpos), c.y, c.x));
+        let one_place = nearest.filter(|_| ours.whole > 0 && Self::has_one_place(g, pa)).and_then(|c| sneak_position(g, player, c, tpos));
         for &(_, i) in cands.iter().take(count as usize) {
             let s = &mut self.squads[i];
             s.kind = sk::ATTACK;
@@ -1595,7 +1611,7 @@ impl MilAi {
             s.status = 1;
             s.target = target;
             s.next_visit = g.tick;
-            if let Some(p) = Self::sneak_from(g, player, s, tpos) {
+            if let Some(p) = one_place.or_else(|| Self::sneak_from(g, player, s, tpos)) {
                 Self::order(g, player, s, p);
             }
         }
@@ -2039,7 +2055,7 @@ fn nearest_own_tower(g: &Game, player: u8, p: Pos) -> Option<(Id, u32)> {
 
 /// Enemy and own territory scores around a tower: 64·centre square
 /// + 4·ring 1 + ring 2 (squares holding such land).
-fn territory_scores(g: &Game, player: u8, at: Pos) -> (i64, i64) {
+pub(super) fn territory_scores(g: &Game, player: u8, at: Pos) -> (i64, i64) {
     let (cx, cy) = super::sq_of(at);
     let mut e = 0i64;
     let mut o = 0i64;

@@ -262,6 +262,13 @@ impl Game {
                         let found = if let Some(crate::axe::AxeAct::Walk(b, spot)) = axe {
                             Some((b, spot, wflag::CLOSE_ENOUGH))
                         } else if let Some(t) = self.scan(id, c) {
+                            if self.stays_behind(id) {
+                                // (he looks again when the others have gone ahead)
+                                self.set_target(id, 0, false, tick + 15);
+                                self.set_still(id);
+                                self.sched.register(id, 15);
+                                return;
+                            }
                             Some((t, self.entity_pos(t), wflag::TARGET_OBJECT))
                         } else if self.reach(id).first > 1 {
                             self.evade_scan(id, c).map(|(t, to)| (t, to, wflag::CLOSE_ENOUGH))

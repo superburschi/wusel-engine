@@ -1230,3 +1230,55 @@ fn a_leader_and_his_group() {
         assert_eq!(better(&g), [false; 3], "without him");
     }
 }
+
+/// With `LEADER_AROUND` whoever stands near a squad leader hits harder, in no group at all, and he himself leaves the
+/// enemies to the others.
+#[test]
+fn a_leader_and_everybody_around_him() {
+    let hit = |around: bool, far: i32| -> Option<i32> {
+        let mut g = game(ISSOS)?;
+        g.tweaks.agreed.given_up = if around { wusel_game::agreed::LEADER_AROUND } else { 0 };
+        let at = g.players[0].start;
+        let man = spawn(&mut g, 1, 31, at);
+        spawn(&mut g, 1, SQUAD_LEADER, at.offset(far, 0));
+        // (chance rounds the bonus up or down)
+        Some((0..200).map(|_| g.attack_damage(man, false)).sum())
+    };
+    let Some(alone) = hit(false, 4) else { return };
+    let near = hit(true, 4).unwrap();
+    assert!((108..=112).contains(&(near * 100 / alone)), "{near} instead of {alone}");
+    assert_eq!(hit(true, 25), Some(alone), "too far away");
+}
+
+/// He walks with his men and lets them fight, but whoever comes up to him has to deal with him; alone he fights like
+/// anybody.
+#[test]
+fn a_leader_stays_behind_his_men() {
+    // the nearest he came to the enemies while his men stood, and whether he hit one
+    let fight = |around: bool, men: usize| -> Option<(i32, i32)> {
+        let mut g = game(ISSOS)?;
+        g.tweaks.agreed.given_up = if around { wusel_game::agreed::LEADER_AROUND } else { 0 };
+        let at = open_cell(&g, g.players[0].start);
+        let there = open_cell(&g, at.offset(11, 0));
+        clear_units_near(&mut g, at, 40);
+        let leader = spawn(&mut g, 1, SQUAD_LEADER, at);
+        let men: Vec<Id> = (0..men).map(|_| spawn(&mut g, 1, 31, at)).collect();
+        let foes: Vec<Id> = (0..4).map(|_| spawn(&mut g, 2, 29, there)).collect();
+        let nearest = |g: &Game, id: Id| foes.iter().filter(|f| g.unit(**f).is_some()).map(|f| g.entities.get(*f).unwrap().pos.dist(g.entities.get(id).unwrap().pos)).min().unwrap_or(99);
+        let (mut his, mut theirs) = (99, 99);
+        for _ in 0..400 {
+            g.step(&[]);
+            if foes.iter().all(|f| g.unit(*f).is_none()) || g.unit(leader).is_none() {
+                break;
+            }
+            his = his.min(nearest(&g, leader));
+            theirs = men.iter().filter(|m| g.unit(**m).is_some()).map(|m| nearest(&g, *m)).min().unwrap_or(99).min(theirs);
+        }
+        Some((his, theirs))
+    };
+    let Some(before) = fight(false, 6) else { return };
+    let (his, theirs) = fight(true, 6).unwrap();
+    assert!(theirs <= 2 && his > before.0 + 1, "before {before:?}, now {his} and his men {theirs}");
+    let alone = fight(true, 0).unwrap().0;
+    assert!(alone <= before.0, "alone {alone}");
+}

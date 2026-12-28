@@ -90,6 +90,11 @@ skill! {
     ways: i32 = 0,
     /// 1: a store for gold and weapons beside its barracks (`store.rs`).
     store: i32 = 0,
+    /// How the groups of soldiers hold its land, see `border.rs`.
+    border: i32 = 0,
+    /// A forester with fewer places left to plant a tree has paths in his wood turned into earth again
+    /// (`open_woods.rs`; 0: nobody).
+    open_woods: i32 = 0,
     /// 1: one more mine as soon as its smelters and smiths wait for coal or ore (`at_work.rs`), 2: also for
     /// those that are being built.
     mines: i32 = 0,
@@ -254,6 +259,8 @@ const LEVELS: [Skill; 3] = [
         // (16 matches against single squads: 57 percent of the land, and no coming and going)
         whole: 100,
         store: 1,
+        border: 13,
+        open_woods: 80,
         // (as many soldiers as with 80, and more people for everything else)
         reserve: 20,
         ..OURS

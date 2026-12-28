@@ -45,6 +45,9 @@ const fn amount(unit: Unit, original: i32, (min, max): (i32, i32), step: i32) ->
 /// offered them, and a new match does not have them.
 pub const EXPERIMENTAL: [&str; 2] = ["dark_tribe", "more_tribes"];
 
+/// Settled for everybody. Presets, files and codes still carry a value, but nobody asks for it, and nobody is offered it.
+pub const SETTLED: [&str; 1] = ["river_mouths"];
+
 /// Agreed for a match like its other rules, but chosen for each of them anew and seen on their own: a match
 /// with an hour of peace still has the rules of its preset.
 pub const BESIDE: [&str; 9] =
@@ -633,7 +636,14 @@ pub const OPTIONS: &[Opt] = &[
     // (a tribe more to choose: nothing changes for whoever does not)
     rule("dark_tribe", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("archers_retreat", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
-    rule("leader_for_all", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
+    // (before there was a third way, 0 and 1 were off and on)
+    rule(
+        "leader_for_all",
+        C::Gameplay,
+        &[S4],
+        Kind::Choice(&[ORIGINAL, ("group", "opt-leader-for-all-group"), ("around", "opt-leader-for-all-around")]),
+        [0, 1, 1],
+    ),
     rule("signs_stay", C::Gameplay, &[S3, S4], Kind::Switch, [0, 0, 1]),
     rule(
         "sign_room",

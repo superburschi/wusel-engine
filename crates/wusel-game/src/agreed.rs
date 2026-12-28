@@ -46,7 +46,7 @@ pub struct Agreed {
     /// Whose statistics a player sees before the end: 0 all, 1 those of his side, 2 his own.
     pub statistics: u8,
     /// What somebody who gives up leaves behind: 0 all of it, 1 ruins and free land, 2 his
-    /// soldiers, towers and land to an ally. Besides [`TOWN_RESTS`] and [`TRADES_AT_ONCE`].
+    /// soldiers, towers and land to an ally. Besides [`TOWN_RESTS`], [`TRADES_AT_ONCE`] and [`LEADER_AROUND`].
     pub given_up: u8,
 }
 
@@ -56,6 +56,8 @@ pub const TOWN_RESTS: u8 = 4;
 /// Added to [`Agreed::given_up`] for the same reason, though it has nothing to do with giving up:
 /// people's diggers and builders are chosen all at once, like specialists.
 pub const TRADES_AT_ONCE: u8 = 8;
+/// Added to it as well: a squad leader helps everybody around him instead of his group, and stays behind them.
+pub const LEADER_AROUND: u8 = 16;
 
 impl Agreed {
     /// What somebody who gives up leaves behind, without what is added to it.
@@ -71,6 +73,11 @@ impl Agreed {
     /// Diggers and builders are chosen all at once (but not those of computer players).
     pub fn trades_at_once(&self) -> bool {
         self.given_up & TRADES_AT_ONCE != 0
+    }
+
+    /// Squad leaders help everybody around them.
+    pub fn leader_around(&self) -> bool {
+        self.given_up & LEADER_AROUND != 0
     }
 }
 

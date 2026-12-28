@@ -2484,6 +2484,9 @@ impl EcoAi {
         let work_center = c.pos.offset(bld.work_center.0, bld.work_center.1);
         let radius =
             super::info(g, tribe, c.btype).map_or(10, |i| i.working_area_radius.clamp(4, 30));
+        if built && c.btype == b::FORESTER {
+            self.open_wood(g, player, pa, c, work_center, radius);
+        }
         match c.btype {
             // (areas are chosen and foresters asked for as soon as the site is there)
             b::WOODCUTTER => {
