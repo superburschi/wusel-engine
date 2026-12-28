@@ -202,6 +202,13 @@ struct Due {
     work: bool,
 }
 
+/// Whether a work whose animation has `frames` pictures comes past `frame` by its end after `ticks`, seen so
+/// far up to picture `last`. A work takes one tick less than its pictures: the last one belongs to the tick in
+/// which the next thing begins. (The steel hisses in the water on the last of six.)
+fn heard_at_the_end(last: i64, ticks: i64, frames: i64, frame: i64) -> bool {
+    (last + 1..=ticks).any(|k| k % frames == frame && (k < ticks || k % frames != 0))
+}
+
 /// Per-settler job sound progress.
 struct Track {
     anim: u16,
@@ -763,6 +770,19 @@ impl Audio {
                     }
                     let fights = self.fight_parts.get(s.anim as usize).copied().unwrap_or(false);
                     fighting |= fights;
+                    let ended = if self.tracks.is_empty() { None } else { self.tracks.get(&e.uid) };
+                    let ended = ended.filter(|t| t.anim != s.anim && t.start < s.anim_start).map(|t| (t.anim, t.last, s.anim_start - t.start));
+                    if let Some((anim, last, ticks)) = ended
+                        && self.their_sound(e.owner, s.stype, anim).is_none()
+                        && let Some(js) = self.job_sounds.get(&anim).copied()
+                        && let frames = rules.frames(e.tribe, anim as i32, s.dir as i32).max(1) as i64
+                        && heard_at_the_end(last.max(i64::from(ticks) - frames), i64::from(ticks), frames, js.frame as i64)
+                    {
+                        let at = crate::scene::work::place(game, e, s, tick_f);
+                        if view.on_screen(at, 64) && !hidden(e.pos) {
+                            due.push(Due { noise: Noise::Ours(js.sound as u16), at, work: true });
+                        }
+                    }
                     let js = self.job_sounds.get(&s.anim).copied();
                     let their = self.their_sound(e.owner, s.stype, s.anim);
                     if js.is_none() && their.is_none() {
@@ -1132,6 +1152,18 @@ pub fn self_test(root: &Path) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_picture_of_a_work_is_heard() {
+        // steel in the water: six pictures in five ticks, the sound on the last; seen up to the fifth, or not at all
+        assert!(heard_at_the_end(4, 5, 6, 5) && heard_at_the_end(-1, 5, 6, 5));
+        // the Trojans' takes 13 ticks for twice seven pictures: both were heard on the way
+        assert!(!heard_at_the_end(12, 13, 7, 5));
+        // a hammer of twelve pictures, 23 ticks, on the seventh
+        assert!(!heard_at_the_end(22, 23, 12, 6) && heard_at_the_end(17, 23, 12, 6));
+        // the first picture belongs to what comes next
+        assert!(!heard_at_the_end(5, 6, 6, 0));
+    }
 
     #[test]
     fn volume_formula() {
