@@ -22,7 +22,7 @@ get runtime type2-runtime/releases/download/20251108/runtime-x86_64 2fca8b443c92
 cp "${TOOLS:-$work}/tool" "$work/appimagetool"; chmod +x "$work/appimagetool"
 
 d=$work/AppDir share=$work/AppDir/usr/share
-mkdir -p "$d/usr/bin" "$share"/{applications,metainfo,licenses/wusel-engine} "$share"/icons/hicolor/{256x256,512x512}/apps
+mkdir -p "$d/usr/bin" "$share"/{applications,metainfo,licenses/wusel-engine} "$share"/icons/hicolor/{256x256,512x512}/apps "$share"/mime/packages
 install -m 755 "$program" "$d/usr/bin/wusel-engine"
 # (crates/wusel-formats/src/home.rs knows an AppImage by these two places)
 ln -s usr/bin/wusel-engine "$d/AppRun"
@@ -31,6 +31,7 @@ ln -s "usr/share/applications/$id.desktop" "$d/$id.desktop"
 date=$(git -C "$top" log -1 --format=%cs)
 sed "s/@VERSION@/$version/; s/@DATE@/$date/" "$top/packaging/linux/$id.appdata.xml" > "$share/metainfo/$id.appdata.xml"
 cp "$top/packaging/icon-256.png" "$share/icons/hicolor/256x256/apps/$id.png"
+cp "$top/packaging/linux/$id.mime.xml" "$share/mime/packages/$id.xml"
 python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).resize((512, 512), Image.LANCZOS).save(sys.argv[2], optimize=True)' \
   "$top/packaging/icon.png" "$share/icons/hicolor/512x512/apps/$id.png"
 # (files, no links: file managers take the picture out without the rest)

@@ -494,7 +494,9 @@ pub(super) fn with_words(game: GameId, stats: Vec<wusel_match::stats::Stat>, fol
 /// before leaving comes first, and then the newest. Those of other builds on this machine are
 /// among them.
 pub fn saves(elsewhere: &[RemoteSave]) -> Vec<Save> {
-    let mut all = saves_in(&crate::paths::saves_dir());
+    let own = crate::paths::saves_dir();
+    savegame::rename_earlier(&own);
+    let mut all = saves_in(&own);
     with_neighbours(&mut all, &crate::neighbours::shown());
     for s in elsewhere {
         let when = dates::moment(s.updated_at);
@@ -545,8 +547,12 @@ fn saves_in(folder: &Path) -> Vec<Save> {
     for (path, head, date) in savegame::list_matches_in(folder) {
         all.push(one(&path, savegame::display_name(&path), date, when(&path), head));
     }
-    for path in std::fs::read_dir(folder.join("network")).into_iter().flatten().flatten().map(|f| f.path()) {
-        if path.extension().is_some_and(|e| e == "s4mp") {
+    // (somebody who got one from a friend may have put it beside the others)
+    for within in [folder.join("network"), folder.into()] {
+        for path in std::fs::read_dir(within).into_iter().flatten().flatten().map(|f| f.path()) {
+            if !savegame::is_named(&path) || !savegame::is_network(&path) {
+                continue;
+            }
             let at = when(&path);
             let head = savegame::head_at(&path).unwrap_or_default();
             all.push(Save { network: true, ..one(&path, savegame::display_name(&path), dates::moment(seconds(at) as i64), at, head) });
@@ -781,7 +787,7 @@ mod tests {
         };
         write(own.join("Winter.s4save"), "the same");
         write(own.join("Spring.s4save"), "of ours");
-        for (name, what) in [("Winter.s4save", "the same"), ("Spring.s4save", "of theirs"), ("unsaved-s4.s4save", "left there"), ("network/Us.s4mp", "all of us")] {
+        for (name, what) in [("Winter.s4save", "the same"), ("Spring.s4save", "of theirs"), ("unsaved-s4.s4save", "left there"), ("network/Us.s4mp", "all of us"), ("From a friend.s4mp", "of them")] {
             write(theirs.join("saves").join(name), what);
         }
         let mut list = saves_in(&own);
@@ -790,9 +796,9 @@ mod tests {
         let n = Neighbour { folder: theirs.clone(), build: Build::Of("Launcher".into()) };
         with_neighbours(&mut list, &[n]);
         let from: Vec<&Save> = list.iter().filter(|s| s.build.is_some()).collect();
-        assert_eq!((list.len(), from.len()), (5, 3), "{list:?}");
+        assert_eq!((list.len(), from.len()), (6, 4), "{list:?}");
         assert!(from.iter().all(|s| Path::new(&s.id).starts_with(&theirs) && !s.unsaved && s.build.as_ref().is_some_and(|b| b.contains("Launcher"))));
-        assert_eq!(from.iter().filter(|s| s.network).count(), 1);
+        assert_eq!(from.iter().filter(|s| s.network).count(), 2);
         assert!(last(&list).and_then(|l| l.save).is_some_and(|id| Path::new(&id).starts_with(&own)));
         std::fs::remove_dir_all(&all).unwrap();
     }

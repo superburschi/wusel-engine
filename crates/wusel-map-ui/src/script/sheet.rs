@@ -701,7 +701,7 @@ mod tests {
         assert_eq!(s.caret(), s.text().len());
         s.choose_lines(0, 0);
         s.insert("");
-        assert!(s.is_empty());
+        assert!(s.text.is_empty());
     }
 
     #[test]
@@ -745,7 +745,7 @@ mod tests {
         assert!(s.undo());
         assert_eq!(shown(&s), "a\nbb\ncccc|c");
         s.become_text("");
-        assert!(s.is_empty() && s.undo());
+        assert!(s.text.is_empty() && s.undo());
         assert_eq!(s.text(), "a\nbb\nccccc");
     }
 }

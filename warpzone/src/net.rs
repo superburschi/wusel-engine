@@ -388,7 +388,7 @@ pub fn join(code: &str, book: Rulebook) -> Result<(Session, u32)> {
     Ok((Session::Guest(Box::new(g)), texture_set))
 }
 
-/// Host a saved network game again (`.s4mp`): the players get their seats
+/// Host a saved network game again (`saves/network`): the players get their seats
 /// back when they join with the new room code; it starts paused.
 pub fn host_resume(path: &std::path::Path, book: Rulebook) -> Result<(Session, u32)> {
     let (saved, roster) = wusel_engine::savegame::load_network(path, book)?;

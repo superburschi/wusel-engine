@@ -357,6 +357,34 @@ pub fn start_next(version: &str, errand: Errand) -> Result<()> {
     Ok(())
 }
 
+/// The last release that knows recordings by their earlier ending only.
+const EARLIER_ENDING: &str = "0.5.4854";
+
+/// The same recording under a name that such a release looks into, beside its program.
+fn named_for(version: &str, folder: &Path, errand: Errand) -> Errand {
+    let Errand::Replay(file) = &errand else { return errand };
+    if updater::newer(version, EARLIER_ENDING) || !crate::replay::is_plain(file) {
+        return errand;
+    }
+    let link = || -> std::io::Result<PathBuf> {
+        let there = folder.join(HANDED);
+        std::fs::create_dir_all(&there)?;
+        let to = there.join(file.file_name().unwrap_or_default()).with_extension(crate::replay::EARLIER);
+        _ = std::fs::remove_file(&to);
+        std::fs::hard_link(file, &to).or_else(|_| std::fs::copy(file, &to).map(|_| ()))?;
+        Ok(to)
+    };
+    match link() {
+        Ok(to) => Errand::Replay(to),
+        Err(e) => {
+            log::warn!("{}: {e}", file.display());
+            errand
+        }
+    }
+}
+
+const HANDED: &str = "handed";
+
 pub(crate) fn arguments(errand: &Errand) -> Vec<String> {
     match errand {
         Errand::Join(at) => vec!["--invite".into(), at.clone()],
@@ -392,7 +420,7 @@ pub fn run_next() {
     let Some(next) = NEXT.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
     log::info!("release {} runs now", next.version);
     let mut c = std::process::Command::new(&next.program);
-    c.args(arguments(&next.errand)).env("WUSEL_HOME", next.folder.join("home")).env(BESIDE, updater::VERSION).env_remove(FAILED);
+    c.args(arguments(&named_for(&next.version, &next.folder, next.errand.clone()))).env("WUSEL_HOME", next.folder.join("home")).env(BESIDE, updater::VERSION).env_remove(FAILED);
     for game in GameId::ALL {
         // (it may look for the games in other places)
         if let Some(folder) = wusel_match::files::folder(game) {
@@ -407,6 +435,7 @@ pub fn run_next() {
         Ok(s) => log::info!("release {} has ended: {s}", next.version),
         Err(e) => log::warn!("starting {}: {e}", next.program.display()),
     }
+    _ = std::fs::remove_dir_all(next.folder.join(HANDED));
     bring_back(&next.folder, &next.version);
     let own = wusel_formats::home::program().map(|exe| {
         let mut c = wusel_formats::home::command(&exe);

@@ -11,9 +11,9 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Downloads, FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW, KF_FLAG_CREATE, SHGetKnownFolderPath, ShellLink};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Downloads, FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW, KF_FLAG_CREATE, SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, ShellLink, SHGetKnownFolderPath};
 use windows::core::{GUID, HSTRING, Interface};
-use winreg::{RegKey, enums::HKEY_CURRENT_USER};
+use winreg::{RegKey, enums::{HKEY_CURRENT_USER, KEY_ALL_ACCESS}};
 
 const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WuselEngine";
 const PAGE: &str = "https://github.com/wusel-engine/wusel-engine";
@@ -82,7 +82,53 @@ fn shortcut(program: &Path, to: &Path) -> windows::core::Result<()> {
     }
 }
 
-/// The entry in "Apps".
+/// (a shortcut somebody has thrown away does not come back with an update)
+pub(crate) fn renewed(_: &Installed) -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// Our files: how their names end, what Windows calls them itself, and what it shows as their type.
+const TYPES: [(&str, &str, &str); 3] = [
+    (".wuselsave", "WuselEngine.Save", "Wusel Engine savegame"),
+    (".wuselreplay", "WuselEngine.Replay", "Wusel Engine replay"),
+    (".wuselmap", "WuselEngine.Map", "Wusel Engine map"),
+];
+const CLASSES: &str = r"Software\Classes";
+
+/// They open with this program.
+fn open_ours(program: &Path) -> Result<()> {
+    let (classes, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(CLASSES)?;
+    let program = program.display();
+    for (end, id, name) in TYPES {
+        let (key, _) = classes.create_subkey(id)?;
+        key.set_value("", &name)?;
+        key.create_subkey("DefaultIcon")?.0.set_value("", &format!("{program},0"))?;
+        key.create_subkey(r"shell\open\command")?.0.set_value("", &format!("\"{program}\" \"%1\""))?;
+        classes.create_subkey(end)?.0.set_value("", &id)?;
+    }
+    types_changed();
+    Ok(())
+}
+
+/// Nobody opens them any more, unless another program does by now.
+fn leave_ours() {
+    let Ok(classes) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(CLASSES, KEY_ALL_ACCESS) else { return };
+    for (end, id, _) in TYPES {
+        _ = classes.delete_subkey_all(id);
+        if classes.open_subkey(end).and_then(|k| k.get_value::<String, _>("")).is_ok_and(|v| v == id) {
+            _ = classes.delete_subkey_all(end);
+        }
+    }
+    types_changed();
+}
+
+/// The folders that are open draw their files anew.
+fn types_changed() {
+    // SAFETY: nothing is handed over
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) }
+}
+
+/// The entry in "Apps", and that our files open with it.
 pub(crate) fn sign_up(of: &Installed) -> Result<()> {
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(KEY)?;
     let program = of.program();
@@ -106,10 +152,15 @@ pub(crate) fn sign_up(of: &Installed) -> Result<()> {
     for (name, value) in [("EstimatedSize", size as u32), ("NoModify", 1), ("NoRepair", 1)] {
         key.set_value(name, &value)?;
     }
+    // (it works without)
+    if let Err(e) = open_ours(&program) {
+        log::warn!("the types of our files: {e}");
+    }
     Ok(())
 }
 
 pub(crate) fn sign_off() {
+    leave_ours();
     _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(KEY);
 }
 

@@ -480,17 +480,9 @@ impl Menu {
                     ("cancel", OfferState::Loading(_)) => self.out(Out::StopDownload(i.id)),
                     ("" | "play", OfferState::Here { .. }) if i.kind == OfferKind::Data => {}
                     ("" | "play", OfferState::Here { map, .. }) => match map {
-                        Some(path) if self.world.maps.iter().any(|m| m.path() == Some(path.as_path())) => {
-                            self.take_map(path.clone());
-                            self.open(ui, "free");
-                        }
                         Some(path) => {
-                            // the catalogue has not read it yet
-                            let game = wusel_match::GameId::ALL.into_iter().find(|g| tag(*g) == i.tag).unwrap_or(wusel_match::GameId::S2);
-                            self.wait_for_map(&i.title);
-                            self.at.free.shown = Some(Picture::Map(path.clone()));
-                            self.out(Out::OpenMap { game, path: path.clone(), name: i.title });
-                            self.open(ui, "free");
+                            let game = wusel_match::GameId::ALL.into_iter().find(|g| tag(*g) == i.tag);
+                            self.play_on(ui, game, path.clone(), &i.title);
                         }
                         None => {
                             self.at.campaigns.game = i.tag.clone();

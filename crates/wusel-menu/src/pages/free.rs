@@ -387,6 +387,18 @@ impl Menu {
         self.open_map(path);
     }
 
+    /// The page for a match on the map in this file, also if the catalogue has not read it yet.
+    pub fn play_on(&mut self, ui: &mut Ui, game: Option<GameId>, path: PathBuf, title: &str) {
+        if self.world.maps.iter().any(|m| m.path() == Some(&path)) {
+            self.take_map(path);
+        } else {
+            self.wait_for_map(title);
+            self.at.free.shown = Some(Picture::Map(path.clone()));
+            self.out(Out::OpenMap { game: game.unwrap_or(GameId::S2), path, name: title.into() });
+        }
+        self.open(ui, "free");
+    }
+
     fn open_map(&mut self, path: PathBuf) {
         if let Some(key) = MapKey::from_path(&path) {
             return self.open_key(key, 0);
@@ -455,7 +467,8 @@ impl Menu {
         });
     }
 
-    /// Watch the computer player with the small plan for Romans on the map the plan was made on: nothing to arrange.
+    /// Watch a computer player: with the small plan for Romans on the map the plan was made on, until somebody
+    /// chooses another plan, tribe, map or rule.
     /// (For now: the button goes when the plan is as good as it shall be.)
     pub(crate) fn open_showcase(&mut self, ui: &mut Ui) {
         let Ok(key) = SHOWCASE.parse() else { return };
@@ -463,7 +476,7 @@ impl Menu {
         self.forget_map();
         (self.at.free.testing, self.at.free.showing) = (true, true);
         self.take_key_map(key, 0);
-        self.begin(ui);
+        self.open(ui, "free");
     }
 
     /// Two hard Romans with the same plan, one of them at the place of whoever watches, with the rules, the goods and the
@@ -499,10 +512,15 @@ impl Menu {
     fn begin_test_match(&mut self) {
         let Some(mut s) = self.arranged() else { return };
         // (whoever sits here has a computer player like the others, with the same goods at the start)
-        let other = s.places.iter().find_map(|p| p.computer.clone());
+        let other = s.places.iter().find(|p| p.computer.is_some()).cloned();
         for n in s.players_of(self.world.machine) {
-            if let Some(p) = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n)) {
-                p.computer = other.clone();
+            let mine = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n));
+            if let (Some(p), Some(other)) = (mine, &other) {
+                p.computer = other.computer.clone();
+                // (a plan is for its tribe)
+                if self.at.free.showing {
+                    p.tribe = other.tribe;
+                }
             }
         }
         self.out(Out::TestMatch(s));
@@ -1622,6 +1640,8 @@ impl Menu {
         let w = &self.world;
         let title = self.t(if w.setup.as_ref().is_some_and(|s| s.campaign) {
             "free-mission"
+        } else if self.at.free.showing {
+            "showcase"
         } else if self.at.free.testing {
             "test-match"
         } else {
@@ -1681,7 +1701,11 @@ impl Menu {
             }
         }
         let state = self.state(&w.lobby.state, "room-opening").filter(|_| w.together());
-        let again = if self.at.free.testing { self.t("test-match-you") } else { String::new() };
+        let again = match (self.at.free.showing, self.at.free.testing) {
+            (true, _) => self.t("showcase-you"),
+            (_, true) => self.t("test-match-you"),
+            _ => String::new(),
+        };
         let modes = w.setup.as_ref().filter(|s| s.scripted()).map(|s| format!("{}: {}", self.t("modes"), self.modes_line(s)));
         let goal = modes.or_else(|| self.other_goal(w.setup.as_ref()?)).unwrap_or_default();
         let peace = w.setup.as_ref().and_then(|s| self.peace_at_first(s)).unwrap_or_default();

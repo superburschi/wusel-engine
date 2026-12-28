@@ -46,8 +46,9 @@ fn plain(stem: &str, longest: usize) -> String {
     stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).take(longest).collect()
 }
 
-fn ending(path: &Path) -> String {
-    path.extension().map_or_else(|| savegame::EXT.into(), |e| e.to_string_lossy().into_owned())
+/// In the account savegames have the endings of 0.5.4854 and older: those releases look for them.
+fn ending(path: &Path) -> &'static str {
+    if savegame::is_match(path) { "wsave" } else { "s4save" }
 }
 
 /// A savegame's name in the account. Names that lose something get a number made of the whole name:
@@ -85,8 +86,10 @@ pub(crate) fn written(path: &Path) -> i64 {
 
 /// The player's own savegames on this machine, of all games.
 pub(crate) fn own_saves() -> Vec<PathBuf> {
-    let files = std::fs::read_dir(wusel_engine::paths::saves_dir()).into_iter().flatten().flatten().map(|e| e.path());
-    files.filter(|p| p.extension().is_some_and(|e| e == savegame::EXT || e == savegame::MATCH_EXT)).collect()
+    let folder = wusel_engine::paths::saves_dir();
+    savegame::rename_earlier(&folder);
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path());
+    files.filter(|p| savegame::is_named(p) && !savegame::is_network(p)).collect()
 }
 
 /// Whether there can be such a switch at all.
@@ -436,12 +439,12 @@ impl Cloud {
 
 /// A downloaded save goes into the saves folder under its title. What has that name here stays.
 fn keep_download(name: &str, path: &Path, list: &[RemoteSave]) -> Option<PathBuf> {
-    let ending = if savegame::is_match(path) { savegame::MATCH_EXT } else { savegame::EXT };
+    let ending = ending(path);
     let title = list.iter().find(|s| s.name == name).map_or_else(
         || name.trim_start_matches("save-").trim_end_matches(&format!(".{ending}")).to_string(),
         |s| s.title.clone(),
     );
-    let free = |n: u32| savegame::path_for(&if n == 1 { title.clone() } else { format!("{title} ({n})") }).with_extension(ending);
+    let free = |n: u32| savegame::path_for(&if n == 1 { title.clone() } else { format!("{title} ({n})") });
     let dest = (1..100).map(free).find(|p| !p.exists())?;
     if let Some(d) = dest.parent() {
         let _ = std::fs::create_dir_all(d);
@@ -498,7 +501,7 @@ mod tests {
         let Some(store) = begun("a_switch_and_no_question") else { return };
         assert_eq!(keeps(), Some(Keeps { on: false, full: false }));
         let cloud = Cloud::start().unwrap();
-        saved(&write("first.s4save"));
+        saved(&write("first.wuselsave"));
         cloud.send_new();
         sent();
         assert!(waiting(&store).is_empty() && SESSION_SAVES.lock().unwrap().is_empty());
@@ -507,7 +510,7 @@ mod tests {
         p.keep_saves(true).unwrap();
         assert_eq!(keeps(), Some(Keeps { on: true, full: false }));
         assert!(is_on(&own_store().unwrap().1), "it is kept with the account");
-        saved(&write("second.s4save"));
+        saved(&write("second.wuselsave"));
         cloud.send_new();
         sent();
         let mut all = waiting(&store);
@@ -531,7 +534,7 @@ mod tests {
             assert_eq!(keeps(), Some(Keeps { on, full: false }));
         }
         let cloud = Cloud::start().unwrap();
-        saved(&write("evening.s4save"));
+        saved(&write("evening.wuselsave"));
         cloud.send_new();
         sent();
         assert_eq!(waiting(&store), ["evening"]);
@@ -541,7 +544,8 @@ mod tests {
     #[test]
     fn names_in_the_account() {
         let of = |name: &str| blob_name(Path::new(name));
-        assert_eq!(of("The_Bay-1.s4save"), "save-The_Bay-1.s4save");
+        // (as earlier releases call them, which look for them there as well)
+        assert_eq!(of("The_Bay-1.wuselsave"), "save-The_Bay-1.s4save");
         let all = ["Осень.s4save", "Весна.s4save", "Осень.wsave", "The Bay.s4save", "The_Bay.s4save"].map(of);
         assert_eq!(all.iter().collect::<std::collections::HashSet<_>>().len(), all.len(), "{all:?}");
         for name in all.into_iter().chain([of(&format!("{}.s4save", "ö".repeat(90)))]) {

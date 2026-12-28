@@ -201,6 +201,8 @@ fn install_from(own: &Path, wish: &Wish, version: &str, tell: &dyn Fn(f32)) -> R
 pub fn refresh(version: &str) {
     let Some(mut now) = home::program_folder().as_deref().and_then(Installed::read).filter(|i| i.version != version) else { return };
     now.version = version.into();
+    let new = system::renewed(&now);
+    now.entries.extend(new.into_iter().filter(|e| !now.entries.contains(e)).collect::<Vec<_>>());
     if let Err(e) = now.write().and_then(|()| system::sign_up(&now)) {
         log::warn!("{MARK}: {e}");
     }

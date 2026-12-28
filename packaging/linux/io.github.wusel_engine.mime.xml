@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-wusel-save">
+    <comment>Wusel Engine savegame</comment>
+    <comment xml:lang="de">Wusel-Engine-Spielstand</comment>
+    <comment xml:lang="es">partida guardada de Wusel Engine</comment>
+    <comment xml:lang="fr">partie sauvegardée de Wusel Engine</comment>
+    <comment xml:lang="pl">zapis gry Wusel Engine</comment>
+    <comment xml:lang="ru">сохранённая игра Wusel Engine</comment>
+    <comment xml:lang="zh_CN">Wusel Engine 存档</comment>
+    <icon name="io.github.wusel_engine"/>
+    <glob pattern="*.wuselsave"/>
+  </mime-type>
+  <mime-type type="application/x-wusel-replay">
+    <comment>Wusel Engine replay</comment>
+    <comment xml:lang="de">Wusel-Engine-Wiederholung</comment>
+    <comment xml:lang="es">repetición de Wusel Engine</comment>
+    <comment xml:lang="fr">rediffusion de Wusel Engine</comment>
+    <comment xml:lang="pl">powtórka Wusel Engine</comment>
+    <comment xml:lang="ru">запись матча Wusel Engine</comment>
+    <comment xml:lang="zh_CN">Wusel Engine 录像</comment>
+    <icon name="io.github.wusel_engine"/>
+    <glob pattern="*.wuselreplay"/>
+  </mime-type>
+  <mime-type type="application/x-wusel-map">
+    <comment>Wusel Engine map</comment>
+    <comment xml:lang="de">Wusel-Engine-Karte</comment>
+    <comment xml:lang="es">mapa de Wusel Engine</comment>
+    <comment xml:lang="fr">carte de Wusel Engine</comment>
+    <comment xml:lang="pl">mapa Wusel Engine</comment>
+    <comment xml:lang="ru">карта Wusel Engine</comment>
+    <comment xml:lang="zh_CN">Wusel Engine 地图</comment>
+    <icon name="io.github.wusel_engine"/>
+    <glob pattern="*.wuselmap"/>
+  </mime-type>
+</mime-info>

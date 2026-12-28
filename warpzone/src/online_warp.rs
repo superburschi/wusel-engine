@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use winit::event_loop::ActiveEventLoop;
 
 /// The save an online match is kept in when it is left in warp mode.
-pub const ONLINE_SAVE: &str = "Warp game.s4mp";
+pub const ONLINE_SAVE: &str = "Warp game.wuselsave";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Role {
@@ -309,7 +309,7 @@ fn switch_classic(r: &mut Running, el: &ActiveEventLoop, to: &str, room: Option<
 }
 
 /// Keep the running game for warp mode: a single-player game as the warp
-/// save, an online match as `Warp game.s4mp` (hosting it again resumes it).
+/// save, an online match as `Warp game.wuselsave` (hosting it again resumes it).
 pub fn keep_running_game(r: &Running) {
     let Some(sc) = r.scene.as_ref() else { return };
     keep_scene(sc);

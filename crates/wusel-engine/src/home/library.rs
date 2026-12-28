@@ -3,6 +3,7 @@
 //! Maps, campaigns and free game data to download. `wusel-library` knows what
 //! there is and where it comes from; this shows it on the page.
 
+use super::opened::{self, Ours};
 use super::{Home, gather, maps_to_read, waiting};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -71,7 +72,8 @@ impl Shelf {
         }
     }
 
-    fn map(&self, id: &str) -> Option<PathBuf> {
+    /// The file of a map that is installed.
+    pub(super) fn map(&self, id: &str) -> Option<PathBuf> {
         let i = self.installed.iter().find(|i| i.entry.id == id)?;
         Some(i.path(i.maps.first()?))
     }
@@ -216,6 +218,7 @@ impl Home {
         match text_with_codes(&path) {
             // (several files at once are one text)
             Some(text) => self.dropped = format!("{}{text}\n", self.dropped),
+            None if opened::what(&path).is_some_and(|w| w != Ours::Map) => self.open_file(path),
             None => {
                 let source = self.menu.hand_for();
                 self.hand_over(vec![path], source, false);

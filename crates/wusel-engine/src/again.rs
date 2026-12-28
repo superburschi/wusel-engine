@@ -79,7 +79,7 @@ fn name_of(computer: &Computer) -> String {
     let about = known.as_ref().map(|a| a.about());
     let name = match about {
         Some(a) if a.original => crate::tr::text("page-ai-original"),
-        Some(a) => a.name.clone(),
+        Some(a) => crate::computers::called(a),
         None => computer.name.clone(),
     };
     let level = about.filter(|a| a.levels.len() > 1).and_then(|a| a.levels.get(usize::from(computer.level).saturating_sub(1)));

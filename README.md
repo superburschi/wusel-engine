@@ -229,6 +229,8 @@ handhelds, and environment variables that name a folder.
   compare two ways. **Who wins?** lets two armies of your choice fight up to a thousand times.
 - **Saves that keep working**: a game saved with an older version loads in every newer one.
 - **No fuss about versions**: if a match or a replay needs another one, one press fetches it.
+- **A double click opens them**: savegames (`.wuselsave`), replays (`.wuselreplay`) and maps (`.wuselmap`),
+  on Windows and Linux once Wusel Engine is installed.
 
 ### <img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/emblem-controls.webp" width="44" align="center" alt=""> At home everywhere
 

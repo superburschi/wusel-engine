@@ -253,6 +253,12 @@ pub fn parse_args_from(args: impl Iterator<Item = String>) -> Result<Args> {
             _ => map = Some(PathBuf::from(a)),
         }
     }
+    // a file that somebody has opened in the system: the menu is there, too
+    if !(shot.is_some() || headless.is_some() || play.is_some() || host || join.is_some() || load.is_some() || replay.is_some() || watch.is_some())
+        && let Some(file) = map.take_if(|m| home::opened::what(m).is_some())
+    {
+        intent = Some(menu::LaunchIntent::Open(std::path::absolute(&file).unwrap_or(file)));
+    }
     // the platform starts a game itself (resumed, or new with its settings)
     let mut start_launch = None;
     let mut resume = false;
@@ -742,7 +748,7 @@ fn make_session(args: &Args) -> Result<(session::Session, u32)> {
         return online::provider().join(code, online::rulebook(true)?);
     }
     if args.host {
-        if args.map.extension().is_some_and(|e| e == "s4mp") {
+        if savegame::is_network(&args.map) {
             return online::provider().host_resume(&args.map, online::rulebook(true)?);
         }
         return online::provider().host(&args.map);
@@ -3042,6 +3048,11 @@ fn run_all() -> Result<()> {
     let args = parse_args()?;
     // (whoever starts first is the first one)
     wusel_formats::home::instance();
+    if let Some(menu::LaunchIntent::Open(file)) = &args.intent
+        && home::opened::pass_on(file)
+    {
+        return Ok(());
+    }
     console::open();
     home::beside::move_along();
     home::window::use_folders();
@@ -3987,7 +3998,7 @@ pub fn quick_save(r: &mut Running) {
     let Some(sc) = r.scene.as_mut() else { return };
     if let Some(roster) = sc.session.roster() {
         // network game: a save any of its players can host again
-        let path = savegame::network_dir().join(savegame::slot("quicksave") + ".s4mp");
+        let path = savegame::network_path_of(&savegame::slot("quicksave"), sc.session.running());
         let desk = split::desk(sc, &r.views, r.beside.as_mut());
         match savegame::save_network_with(&path, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk, &roster) {
             Ok(()) => {
@@ -4011,7 +4022,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
     let result = match sc.session.roster() {
         // network game: with its seats, resumable by any of its players
         Some(roster) => {
-            let p = savegame::network_dir().join(path.with_extension("s4mp").file_name().unwrap());
+            let p = savegame::network_path_of(name, sc.session.running());
             savegame::save_network_with(&p, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk, &roster)
         }
         None => savegame::save_with(&path, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk),

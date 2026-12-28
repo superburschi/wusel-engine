@@ -163,6 +163,11 @@ pub(crate) fn act(r: &mut Running, args: &Args, el: &ActiveEventLoop, a: Act) {
             crate::toggle_fullscreen(r);
             Ok(())
         }
+        Act::Front => {
+            r.window.set_minimized(false);
+            r.window.focus_window();
+            Ok(())
+        }
         Act::Choose(what) => {
             if let Some(h) = r.home.as_mut() {
                 h.ask_player(&r.window, what);

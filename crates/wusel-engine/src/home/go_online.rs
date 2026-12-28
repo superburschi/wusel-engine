@@ -26,7 +26,7 @@ impl Home {
             Out::Join(id) | Out::Watch(id) => its(Target::Room { id: id.clone(), secret: None }),
             Out::JoinCode(code) => its(Target::Code(code.clone())),
             // (while it is off, those from there go on in the local network)
-            Out::Load(id) | Out::HostSave(id) if on && id.ends_with(".s4mp") => {
+            Out::Load(id) | Out::HostSave(id) if on && savegame::is_network(Path::new(id)) => {
                 savegame::network_host(Path::new(id)).ok().flatten().is_some_and(|h| s.knows_player(&h))
             }
             _ => false,

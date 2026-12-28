@@ -6,12 +6,15 @@
 use crate::{FOLDER, Installed, REMOVE};
 use std::io::Result;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 /// Also what the window says it is, so that both have the same picture.
 pub const NAME: &str = "io.github.wusel_engine";
 const ICON: &[u8] = include_bytes!("../../../packaging/icon-256.png");
 /// As it is in an AppImage.
 const ENTRY: &str = include_str!("../../../packaging/linux/io.github.wusel_engine.desktop");
+/// What our files are called and how they are known; the entry says that the program opens them.
+const TYPES: &str = include_str!("../../../packaging/linux/io.github.wusel_engine.mime.xml");
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
@@ -33,6 +36,20 @@ pub(crate) fn icon() -> (PathBuf, &'static [u8]) {
     (data().join("icons/hicolor/256x256/apps").join(format!("{NAME}.png")), ICON)
 }
 
+pub(crate) fn types() -> (PathBuf, &'static [u8]) {
+    (data().join("mime/packages").join(format!("{NAME}.xml")), TYPES.as_bytes())
+}
+
+/// The desktops look at lists that are made of these files, where there is somebody who makes them.
+pub(crate) fn tell() {
+    for (program, folder) in [("update-mime-database", "mime"), ("update-desktop-database", "applications")] {
+        let folder = data().join(folder);
+        if folder.is_dir() {
+            _ = Command::new(program).arg(folder).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        }
+    }
+}
+
 /// The folder of the program that is in the menu.
 pub(crate) fn known_folder() -> Option<PathBuf> {
     let text = std::fs::read_to_string(entry()).ok()?;
@@ -43,9 +60,16 @@ pub(crate) fn entries(of: &Installed) -> Vec<PathBuf> {
     if !of.in_menu {
         return Vec::new();
     }
-    let (icon, picture) = icon();
-    let all = [(icon, picture.to_vec()), (entry(), text(&of.program()).into_bytes())];
-    all.into_iter().filter(|(to, what)| wusel_files::replace(to, what).inspect_err(|e| log::warn!("{}: {e}", to.display())).is_ok()).map(|e| e.0).collect()
+    let ((icon, picture), (types, names)) = (icon(), types());
+    let all = [(icon, picture.to_vec()), (types, names.to_vec()), (entry(), text(&of.program()).into_bytes())];
+    let made = all.into_iter().filter(|(to, what)| wusel_files::replace(to, what).inspect_err(|e| log::warn!("{}: {e}", to.display())).is_ok()).map(|e| e.0).collect();
+    tell();
+    made
+}
+
+/// An update may say more in its entries. (Whoever has thrown them away does not get them back.)
+pub(crate) fn renewed(of: &Installed) -> Vec<PathBuf> {
+    if entry().is_file() { entries(of) } else { Vec::new() }
 }
 
 /// (where a desktop shows icons at all, it wants to be asked about each)
@@ -96,7 +120,9 @@ pub(crate) fn sign_up(_: &Installed) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn sign_off() {}
+pub(crate) fn sign_off() {
+    tell();
+}
 
 /// The file of a program that runs can go: it is open until the end.
 pub fn leave(folder: &Path) -> Result<()> {

@@ -18,10 +18,96 @@ const MAGIC_V1: &[u8; 8] = b"S4SAVE01";
 /// version of the game that wrote it.
 const MAGIC: &[u8; 8] = b"S4SAVE02";
 
-/// File extension of savegames.
-pub const EXT: &str = "s4save";
-/// Of matches with others.
-const NETWORK_EXT: &str = "s4mp";
+/// File extension of all savegames. What one of them is stands at its beginning ([`kind_of`]).
+pub const EXT: &str = "wuselsave";
+/// What they had up to 0.5.4854: of Settlers IV, of the other games, of matches with others. Such files
+/// can still be loaded from anywhere; those in the player's folder get the new one ([`rename_earlier`]).
+pub const EARLIER: [(&str, Kind); 3] = [("s4save", Kind::S4), ("wsave", Kind::Other), ("s4mp", Kind::Network)];
+
+/// What a savegame is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A match of Settlers IV.
+    S4,
+    /// One of the other games, or of several.
+    Other,
+    /// A match with others, with its seats: any of them can host it again.
+    Network,
+}
+
+fn ending(path: &Path) -> &str {
+    path.extension().and_then(|e| e.to_str()).unwrap_or_default()
+}
+
+/// Whether a file calls itself a savegame of ours.
+pub fn is_named(path: &Path) -> bool {
+    let end = ending(path);
+    end.eq_ignore_ascii_case(EXT) || EARLIER.iter().any(|e| end.eq_ignore_ascii_case(e.0))
+}
+
+/// What is in a savegame, by its first bytes; where they say nothing (a damaged one, or none at all) by
+/// its earlier ending.
+pub fn kind_of(path: &Path) -> Option<Kind> {
+    let mut first = [0; 8];
+    if std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut first)).is_ok() {
+        match &first {
+            MAGIC | MAGIC_V1 => return Some(Kind::S4),
+            MATCH_MAGIC => return Some(Kind::Other),
+            NET_MAGIC => return Some(Kind::Network),
+            _ => {}
+        }
+    }
+    EARLIER.iter().find(|e| ending(path).eq_ignore_ascii_case(e.0)).map(|e| e.1)
+}
+
+/// The savegames in the player's folder with an ending of 0.5.4854 or older get that of today. Nothing is
+/// written over: where two have the same name, the newer one keeps it and the other gets its game or a
+/// number behind it. (At every look into the folder: an older release may have been played with, or
+/// somebody has copied files there.)
+pub fn rename_earlier(folder: &Path) {
+    for folder in [folder.to_path_buf(), folder.join("network")] {
+        let files = std::fs::read_dir(&folder).into_iter().flatten().flatten().map(|f| f.path());
+        let mut old: Vec<_> = files.filter(|p| EARLIER.iter().any(|e| ending(p) == e.0)).collect();
+        if old.is_empty() {
+            continue;
+        }
+        old.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
+        for path in old {
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let of_game = head_at(&path).and_then(|h| h.game).map(|g| with_game(&stem, g));
+            let numbers = (2..1000).map(|n| format!("{stem} {n}"));
+            let names = std::iter::once(stem.clone()).chain(of_game).chain(numbers);
+            let Some(new) = names.map(|n| folder.join(format!("{n}.{EXT}"))).find(|p| !p.exists()) else { continue };
+            match std::fs::rename(&path, &new) {
+                Ok(()) => log::info!("{} is called {} now", path.display(), new.file_name().unwrap_or_default().to_string_lossy()),
+                Err(e) => log::warn!("{} keeps its name: {e}", path.display()),
+            }
+        }
+    }
+}
+
+/// Where a savegame is that was noted under this name: it may have got today's ending since.
+pub fn now_at(path: &Path) -> Option<std::path::PathBuf> {
+    if path.is_file() {
+        return Some(path.into());
+    }
+    let (_, kind) = EARLIER.iter().find(|e| ending(path) == e.0)?;
+    let stem = path.file_stem()?.to_str()?;
+    let names = std::iter::once(stem.to_owned()).chain(GameId::ALL.map(|g| with_game(stem, g)));
+    names.map(|n| path.with_file_name(format!("{n}.{EXT}"))).find(|p| p.is_file() && kind_of(p) == Some(*kind))
+}
+
+/// The name of a savegame whose plain name another game has already.
+fn with_game(name: &str, game: GameId) -> String {
+    let of = match game {
+        GameId::S1 => "I",
+        GameId::S2 => "II",
+        GameId::S3 => "III",
+        GameId::S4 => "IV",
+        GameId::Wl => "Widelands",
+    };
+    format!("{name} ({of})")
+}
 
 /// Save slot path for a player-chosen name (characters that are not safe
 /// in file names on Linux and Windows become `_`).
@@ -65,10 +151,8 @@ fn keep_of(path: &Path, copies: usize, zone: &jiff::tz::TimeZone) {
     if copies < 2 {
         return;
     }
-    // (another game's match has the same name with another ending: that is an older one as well)
     let files = || std::fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.path());
-    let is_save = |p: &Path| p.extension().is_some_and(|e| [EXT, MATCH_EXT, NETWORK_EXT].iter().any(|x| e == *x));
-    for p in files().filter(|p| is_save(p) && p.file_stem().is_some_and(|s| s == name.as_str())) {
+    for p in files().filter(|p| is_named(p) && p.file_stem().is_some_and(|s| s == name.as_str())) {
         let Some(at) = std::fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|t| jiff::Timestamp::try_from(t).ok()) else { continue };
         let ending = p.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
         let older = folder.join(format!("{name} {}.{ending}", at.to_zoned_datetime(zone.clone()).strftime(COPY_TIME)));
@@ -77,7 +161,7 @@ fn keep_of(path: &Path, copies: usize, zone: &jiff::tz::TimeZone) {
         }
     }
     let time = |p: &Path| copy_time(&p.file_stem()?.to_string_lossy(), &name);
-    let mut older: Vec<_> = files().filter(|p| is_save(p)).filter_map(|p| Some((time(&p)?, p))).collect();
+    let mut older: Vec<_> = files().filter(|p| is_named(p)).filter_map(|p| Some((time(&p)?, p))).collect();
     older.sort();
     let many = older.len().saturating_sub(copies - 1);
     for (_, p) in &older[..many] {
@@ -115,8 +199,8 @@ const NAME_LENGTH: usize = 40;
 pub fn suggest(title: &str) -> String {
     let taken = |name: &str| {
         let own = path_for(name);
-        let online = own.with_extension(NETWORK_EXT).file_name().map(|f| network_dir().join(f));
-        own.with_extension(MATCH_EXT).exists() || own.exists() || online.is_some_and(|f| f.exists())
+        let online = own.file_name().map(|f| network_dir().join(f));
+        own.exists() || online.is_some_and(|f| f.exists())
     };
     suggest_at(title, &jiff::ZonedDateTime::now(), taken)
 }
@@ -147,7 +231,6 @@ fn suggest_at(title: &str, now: &jiff::ZonedDateTime, taken: impl Fn(&str) -> bo
 
 /// Savegames of the other games' matches.
 const MATCH_MAGIC: &[u8; 8] = b"WMATCH01";
-pub const MATCH_EXT: &str = "wsave";
 
 /// What a savegame has.
 pub struct Loaded {
@@ -392,22 +475,42 @@ fn load_bytes(d: &[u8], path: &Path, book: &Rulebook) -> Result<Loaded> {
     }
 }
 
-/// The ending of a savegame of this match.
-pub fn ext_of(m: &Match) -> &'static str {
-    if m.only_s4().is_some() { EXT } else { MATCH_EXT }
+/// Save slot path for a match. What has that name and is of another game stays: this one says its own game
+/// then, as "quicksave (III)".
+pub fn path_of(name: &str, m: &Match) -> std::path::PathBuf {
+    path_beside(path_for(name), m.games().first().copied())
 }
 
-/// Save slot path for a match.
-pub fn path_of(name: &str, m: &Match) -> std::path::PathBuf {
-    path_for(name).with_extension(ext_of(m))
+/// The same for a match with others, with its seats.
+pub fn network_path_of(name: &str, m: &Match) -> std::path::PathBuf {
+    let file = path_for(name);
+    path_beside(network_dir().join(file.file_name().unwrap_or_default()), m.games().first().copied())
+}
+
+fn path_beside(path: std::path::PathBuf, game: Option<GameId>) -> std::path::PathBuf {
+    // (one that says nothing about itself is an old one of Settlers IV)
+    let there = path.exists().then(|| head_at(&path).and_then(|h| h.game).unwrap_or(GameId::S4));
+    match (there, game) {
+        (Some(there), Some(game)) if there != game => {
+            let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            path.with_file_name(format!("{}.{EXT}", with_game(&name, game)))
+        }
+        _ => path,
+    }
 }
 
 /// The newest savegame of a name, whatever game it is of.
 pub fn latest(name: &str) -> std::path::PathBuf {
-    let own = path_for(name);
-    let other = own.with_extension(MATCH_EXT);
-    let written = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    if written(&other) > written(&own) { other } else { own }
+    rename_earlier(&crate::paths::saves_dir());
+    latest_of(path_for(name))
+}
+
+fn latest_of(own: std::path::PathBuf) -> std::path::PathBuf {
+    let name = own.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let others = GameId::ALL.map(|g| own.with_file_name(format!("{}.{EXT}", with_game(&name, g))));
+    let written = |p: &std::path::PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    // (without any it is the plain one, which is then missed under the name people know)
+    others.into_iter().chain([own]).max_by_key(written).unwrap_or_default()
 }
 
 /// How many play in a match.
@@ -438,8 +541,12 @@ fn save_match(m: &Match, crew: &[u8], texture_set: u32, desk: &Desk) -> Result<V
 
 /// Whether a file is a savegame of a match of Settlers II or III.
 pub fn is_match(path: &Path) -> bool {
-    let mut first = [0; MATCH_MAGIC.len()];
-    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut first)).is_ok() && first == *MATCH_MAGIC
+    kind_of(path) == Some(Kind::Other)
+}
+
+/// Whether a file is one of a match with others.
+pub fn is_network(path: &Path) -> bool {
+    kind_of(path) == Some(Kind::Network)
 }
 
 /// The beginning of a match's savegame, the version that wrote it, and where
@@ -467,7 +574,14 @@ pub struct SaveEntry {
 
 /// Those in the player's folder, the newest first.
 pub fn list_s4() -> Vec<SaveEntry> {
-    list_s4_in(&crate::paths::saves_dir())
+    list_s4_in(&own_folder())
+}
+
+/// The player's folder, with savegames as they are called today.
+fn own_folder() -> std::path::PathBuf {
+    let folder = crate::paths::saves_dir();
+    rename_earlier(&folder);
+    folder
 }
 
 pub fn list_s4_in(folder: &Path) -> Vec<SaveEntry> {
@@ -476,7 +590,9 @@ pub fn list_s4_in(folder: &Path) -> Vec<SaveEntry> {
         let modified = std::fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
         SaveEntry { name: display_name(&path), date: format_time(modified), path, modified }
     };
-    let mut all: Vec<SaveEntry> = files.filter(|p| p.extension().is_some_and(|x| x == "s4save")).map(entry).collect();
+    // (one that cannot be read is among them, so that somebody sees it)
+    let is_ours = |p: &std::path::PathBuf| is_named(p) && p.is_file() && matches!(kind_of(p), Some(Kind::S4) | None);
+    let mut all: Vec<SaveEntry> = files.filter(is_ours).map(entry).collect();
     all.sort_by_key(|s| std::cmp::Reverse(s.modified));
     all
 }
@@ -489,13 +605,13 @@ fn format_time(t: std::time::SystemTime) -> String {
 /// The savegames of Settlers II and III matches: file, what it says about
 /// itself, date. The newest first.
 pub fn list_matches() -> Vec<(std::path::PathBuf, Head, String)> {
-    list_matches_in(&crate::paths::saves_dir())
+    list_matches_in(&own_folder())
 }
 
 pub fn list_matches_in(folder: &Path) -> Vec<(std::path::PathBuf, Head, String)> {
     let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path());
     let mut found: Vec<_> = files
-        .filter(|p| p.extension().is_some_and(|e| e == MATCH_EXT))
+        .filter(|p| is_named(p))
         .filter_map(|p| {
             let mut first = Vec::new();
             std::fs::File::open(&p).ok()?.take(HEAD).read_to_end(&mut first).ok()?;
@@ -1025,9 +1141,9 @@ mod tests {
             all.sort();
             all
         };
-        // one every ten minutes from 18:40 on; the third is of a match with another game
+        // one every ten minutes from 18:40 on; the third was written by an older release
         let write = |n: u64, copies: usize| {
-            let path = folder.join(format!("autosave.{}", if n == 2 { MATCH_EXT } else { EXT }));
+            let path = folder.join(if n == 2 { "autosave.wsave".into() } else { format!("autosave.{EXT}") });
             keep_of(&path, copies, &jiff::tz::TimeZone::UTC);
             std::fs::write(&path, n.to_string()).unwrap();
             let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_798_310_400 + n * 600);
@@ -1041,9 +1157,81 @@ mod tests {
         assert_eq!(there().len(), own.len() + 1, "one, written over: {:?}", there());
         (2..5).for_each(|n| write(n, 3));
         let copies: Vec<_> = there().into_iter().filter(|n| !own.contains(&n.as_str())).collect();
-        assert_eq!(copies, ["autosave 2026-12-26 19.00.wsave", "autosave 2026-12-26 19.10.s4save", "autosave.s4save"]);
+        assert_eq!(copies, ["autosave 2026-12-26 19.00.wsave", "autosave 2026-12-26 19.10.wuselsave", "autosave.wuselsave"]);
         assert_eq!(there().len(), own.len() + 3, "nobody else's is gone: {:?}", there());
         assert_eq!(std::fs::read_to_string(folder.join(&copies[1])).unwrap(), "3");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    fn a_folder(name: &str) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!("wusel-{}-{name}", std::process::id()));
+        _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("network")).unwrap();
+        folder
+    }
+
+    /// The beginning of a savegame of this game, as far as lists look.
+    fn begun(game: GameId) -> Vec<u8> {
+        let head = serde_json::to_vec(&Head { game: Some(game), ..Head::default() }).unwrap();
+        [&MATCH_MAGIC[..], &[1, b'1'], &(head.len() as u32).to_le_bytes(), &head].concat()
+    }
+
+    fn written_at(path: &Path, what: &[u8], second: u64) {
+        std::fs::write(path, what).unwrap();
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_798_310_400 + second);
+        std::fs::File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+    }
+
+    #[test]
+    fn earlier_savegames_get_the_ending_of_today() {
+        let folder = a_folder("endings");
+        let four = [&MAGIC[..], b"four"].concat();
+        let net = [&NET_MAGIC[..], b"us"].concat();
+        // (two with one name: the later one keeps it)
+        written_at(&folder.join("Winter.s4save"), &four, 1);
+        written_at(&folder.join("Winter.wsave"), &begun(GameId::S3), 2);
+        written_at(&folder.join("autosave.s4save"), &four, 4);
+        written_at(&folder.join("autosave.wsave"), &begun(GameId::S2), 3);
+        // (one of today is never touched, and what is no savegame neither)
+        written_at(&folder.join("Bay.wuselsave"), b"today", 1);
+        written_at(&folder.join("Bay.s4save"), &four, 5);
+        written_at(&folder.join("notes.txt"), b"mine", 1);
+        written_at(&folder.join("network/Us.s4mp"), &net, 1);
+        let there = |of: &str| {
+            let mut all: Vec<_> = std::fs::read_dir(folder.join(of)).unwrap().flatten().filter(|f| f.path().is_file()).map(|f| f.file_name().into_string().unwrap()).collect();
+            all.sort();
+            all
+        };
+        for _ in 0..2 {
+            rename_earlier(&folder);
+            let all = ["Bay 2.wuselsave", "Bay.wuselsave", "Winter 2.wuselsave", "Winter.wuselsave", "autosave (II).wuselsave", "autosave.wuselsave", "notes.txt"];
+            assert_eq!((there(""), there("network")), (all.map(String::from).to_vec(), vec!["Us.wuselsave".to_string()]));
+        }
+        let what = |name: &str| std::fs::read(folder.join(name)).unwrap();
+        assert_eq!((what("Bay.wuselsave"), what("Bay 2.wuselsave"), what("autosave.wuselsave")), (b"today".to_vec(), four.clone(), four));
+        assert_eq!([kind_of(&folder.join("Winter.wuselsave")), kind_of(&folder.join("autosave.wuselsave")), kind_of(&folder.join("network/Us.wuselsave"))], [Some(Kind::Other), Some(Kind::S4), Some(Kind::Network)]);
+        // the lists have each of them once, and whoever has noted the old name finds it
+        assert_eq!((list_s4_in(&folder).len(), list_matches_in(&folder).len()), (4, 2));
+        assert_eq!(now_at(&folder.join("autosave.wsave")), Some(folder.join("autosave (II).wuselsave")));
+        assert_eq!(now_at(&folder.join("autosave.s4save")), Some(folder.join("autosave.wuselsave")));
+        assert_eq!(now_at(&folder.join("gone.s4save")), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// A quicksave of one game never takes the place of another game's.
+    #[test]
+    fn each_game_has_a_place_of_its_own() {
+        let folder = a_folder("beside");
+        let plain = folder.join("quicksave.wuselsave");
+        let of = |g: GameId| path_beside(plain.clone(), Some(g));
+        assert_eq!(of(GameId::S3), plain, "nobody has it yet");
+        written_at(&plain, &begun(GameId::S3), 1);
+        assert_eq!((of(GameId::S3), of(GameId::S4)), (plain.clone(), folder.join("quicksave (IV).wuselsave")));
+        written_at(&of(GameId::S4), &[&MAGIC[..], b"four"].concat(), 2);
+        assert_eq!(latest_of(plain.clone()), of(GameId::S4), "the last one, of whatever game");
+        written_at(&plain, &begun(GameId::S3), 3);
+        assert_eq!(latest_of(plain.clone()), plain);
+        assert_eq!(latest_of(folder.join("never.wuselsave")), folder.join("never.wuselsave"));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -1080,7 +1268,7 @@ mod tests {
         assert_eq!(found, head);
         assert!(head.players > 0);
         // that of a network game says the same, after those who play in it
-        let network = path.with_extension("s4mp");
+        let network = path.with_file_name(format!("wusel-{}-with-others.{EXT}", std::process::id()));
         let people = wusel_net::msg::Roster::default();
         save_network_with(&network, &m, &Crew::default().to_bytes(), 0, &Desk { mission: head.mission.clone(), ..desk_of(&head) }, &people).unwrap();
         let found = head_at(&network);

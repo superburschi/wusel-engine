@@ -44,6 +44,7 @@ mod release;
 pub(crate) mod reporting;
 mod monkey;
 mod newest;
+pub mod opened;
 mod noise;
 pub mod script;
 mod seen;
@@ -104,6 +105,8 @@ pub enum Act {
     /// What a button of the platform does.
     Platform(crate::menu::MenuAction),
     Fullscreen,
+    /// Before the windows of other programs.
+    Front,
     Screenshot,
     /// Somebody wants the help: keep a picture of what is there, then open it.
     Help,
@@ -323,6 +326,8 @@ pub struct Home {
     /// The settings over a match ([`over`]), and the page under them: whoever goes back
     /// to it is done.
     below: Option<&'static str>,
+    /// Files that were opened in the system.
+    to_open: opened::Opened,
     /// That match.
     under: Under,
     /// A page with much on it is open, and whoever opened it sits near the screen.
@@ -764,6 +769,7 @@ impl Home {
             touched: 0.0,
             waits: Default::default(),
             below: None,
+            to_open: opened::Opened::default(),
             under: ready.under,
             near: None,
             places: places::Places::wanted(),
@@ -953,6 +959,7 @@ impl Home {
         match intent {
             I::Join(t) => self.join(t.clone()),
             I::Watch(t) => self.watch_room(t.clone()),
+            I::Open(file) => self.open_file(file.clone()),
             I::Host => match self.rooms.host_again(crate::platform::get().host_visibility()) {
                 Ok(true) => self.connecting(Ok(())),
                 Ok(false) => self.open("free"),
@@ -1104,6 +1111,7 @@ impl Home {
             self.heard(seat, heard);
         }
         self.look_bench();
+        self.look_opened();
         self.look();
         // answers may ask for more
         for _ in 0..8 {

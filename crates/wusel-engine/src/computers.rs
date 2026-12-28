@@ -32,7 +32,13 @@ pub fn of_level(c: &Computer) -> Option<String> {
 
 /// The one of the original game has no name of its own.
 pub fn title(about: &About) -> String {
-    if about.original { tr!("ai-computer") } else { about.name.clone() }
+    if about.original { tr!("ai-computer") } else { called(about) }
+}
+
+/// What it is called in the player's language, as in the menu.
+pub fn called(about: &About) -> String {
+    let key = format!("page-ai-{}-name", about.id);
+    if crate::tr::has(&key) { crate::tr::text(&key) } else { about.name.clone() }
 }
 
 pub fn level(name: &str) -> String {
@@ -52,6 +58,18 @@ pub fn level(name: &str) -> String {
 mod tests {
     use super::*;
     use wusel_match::ai::Cheat;
+
+    /// A match says the same name as the menu, and not what the plan's file says in English.
+    #[test]
+    fn a_plan_has_a_name_in_every_language() {
+        crate::home::minds::install();
+        for id in ["plan-romans", "plan-romans-middle", "plan-romans-full", "plan-vikings-food", "plan-vikings-mana"] {
+            let c = Computer::new(id, 3);
+            let about = ai::find(&c).expect("it is there").about().clone();
+            assert!(crate::tr::has(&format!("page-ai-{id}-name")), "{id}");
+            assert!(name(&c).starts_with(&called(&about)), "{}", name(&c));
+        }
+    }
 
     #[test]
     fn cheating_is_marked() {

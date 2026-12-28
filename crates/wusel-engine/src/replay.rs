@@ -531,7 +531,9 @@ pub struct FileStore {
 }
 
 const MAGIC: &[u8; 8] = b"WUSELRP1";
-const EXTENSION: &str = "replay";
+pub const EXTENSION: &str = "wuselreplay";
+/// Up to 0.5.4854.
+pub const EARLIER: &str = "replay";
 /// Records: a keyframe (tick, compressed state), the commands of a tick
 /// (tick, commands), a checksum (tick, checksum), and at the end and whenever that changes
 /// what the lists say of the match (tick, 1 if somebody cheated, who had the debug view).
@@ -558,15 +560,27 @@ fn parse_name(path: &Path) -> Option<(i64, bool, u32, String)> {
     Some((started, mp, ts, it.next().unwrap_or("").to_string()))
 }
 
+/// Whether a file is a recording as this crate writes it. (A platform may have files of its own.)
+pub fn is_plain(path: &Path) -> bool {
+    let mut first = [0; MAGIC.len()];
+    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut first)).is_ok() && first == *MAGIC
+}
+
 impl FileStore {
     /// The replay files, newest first (names start with the time).
+    /// Those of an older release get today's ending; where that name is taken they stay as they are.
     fn files(&self) -> Vec<PathBuf> {
         let mut v: Vec<PathBuf> = std::fs::read_dir(&self.dir)
             .into_iter()
             .flatten()
             .flatten()
             .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == EXTENSION))
+            .filter(|p| p.extension().is_some_and(|e| e == EXTENSION || e == EARLIER) && is_plain(p))
+            .map(|p| {
+                let new = p.with_extension(EXTENSION);
+                let moved = p != new && !new.exists() && std::fs::rename(&p, &new).is_ok();
+                if moved { new } else { p }
+            })
             .collect();
         v.sort_by_key(|p| std::cmp::Reverse(parse_name(p).map_or(0, |n| n.0)));
         v

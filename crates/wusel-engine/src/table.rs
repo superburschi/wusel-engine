@@ -688,18 +688,15 @@ impl Play {
         let (desk, crew) = (self.desk(), self.session.crew_memory());
         let m = self.session.running();
         // (Settlers III and Widelands do not ask for a name)
-        let path = match name {
-            "" => savegame::path_of(&savegame::suggest(&self.title), m),
-            name => savegame::path_of(name, m),
-        };
+        let name = if name.is_empty() { savegame::suggest(&self.title) } else { name.into() };
         let Some(roster) = self.session.roster() else {
+            let path = savegame::path_of(&name, m);
             savegame::save_with(&path, m, &crew, self.texture_set, &desk)?;
             self.saved_at = m.seconds();
             crate::platform::get().saved(&path);
             return Ok(path);
         };
-        let file = path.with_extension("s4mp");
-        let path = savegame::network_dir().join(file.file_name().unwrap_or_default());
+        let path = savegame::network_path_of(&name, m);
         savegame::save_network_with(&path, m, &crew, self.texture_set, &desk, &roster)?;
         self.saved_at = m.seconds();
         Ok(path)

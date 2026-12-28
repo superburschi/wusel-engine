@@ -31,8 +31,11 @@ fn on_map(name: &str, computers: &[Computer], seed: u64) -> Option<Table> {
         eprintln!("skipped: WUSEL_DATA_S2 is not set");
         return None;
     };
-    let path = std::env::split_paths(&roots).find_map(|root| find(&root, name));
-    let path = path.unwrap_or_else(|| panic!("there is no {name}"));
+    // (each edition has other maps beside the campaigns)
+    let Some(path) = std::env::split_paths(&roots).find_map(|root| find(&root, name)) else {
+        eprintln!("skipped: this edition of The Settlers II has no {name}");
+        return None;
+    };
     let map = MapData::open(GameId::S2, &path).unwrap();
     let mut setup = Setup::for_map(&map, name, "Test", vec![GameId::S2]).unwrap();
     let mut left = computers.iter();

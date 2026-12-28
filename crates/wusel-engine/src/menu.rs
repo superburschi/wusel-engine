@@ -53,4 +53,6 @@ pub enum LaunchIntent {
     Host,
     /// Watch a room as a spectator (the platform asks for it with the join).
     Watch(crate::online::Target),
+    /// A file of ours was opened in the system: a savegame, a replay or a map.
+    Open(std::path::PathBuf),
 }

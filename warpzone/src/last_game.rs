@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use warpzone_core::sync::Store;
 use warpzone_kit::sync::keys::WARP;
 use warpzone_kit::warp::{FileKv, KvStore};
+use wusel_engine::savegame;
 
 /// In the account's own folder.
 const FILE: &str = "last-game.json";
@@ -145,15 +146,17 @@ fn member(key: &str, value: &Value) -> Value {
 /// The savegame of a record on this machine. One without a folder, or with that of another machine,
 /// is the one of that name here, if it is not older than the record (`when`).
 pub fn save_here(save: &str, when: i64) -> Option<PathBuf> {
-    if save.contains(SEPARATORS) && Path::new(save).is_file() {
-        return Some(save.into());
+    if let Some(there) = Path::new(save).parent().filter(|p| *p != Path::new("")).and_then(|_| savegame::now_at(Path::new(save))) {
+        return Some(there);
     }
     let name = Path::new(name_of(save));
-    let (stem, ending) = (name.file_stem()?.to_str()?, name.extension());
+    let stem = name.file_stem()?.to_str()?;
+    // (the other machine may have an earlier release, where the ending says of what it is)
+    let kind = savegame::EARLIER.iter().find(|e| name.extension().is_some_and(|x| x == e.0)).map(|e| e.1);
     // (what is fetched from the account and has that name here already is "name (2)")
     let same = |p: &Path| {
         let rest = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix(stem));
-        p.extension() == ending && rest.is_some_and(|r| r.is_empty() || r.starts_with(" (") && r.ends_with(')'))
+        kind.is_none_or(|k| savegame::kind_of(p) == Some(k)) && rest.is_some_and(|r| r.is_empty() || r.starts_with(" (") && r.ends_with(')'))
     };
     let all = crate::cloud::own_saves().into_iter().filter(|p| same(p));
     // (writing it takes a moment, and no two clocks are the same)
@@ -203,7 +206,8 @@ mod tests {
     fn save(name: &str) -> PathBuf {
         let path = wusel_engine::paths::saves_dir().join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, name).unwrap();
+        // (as one of Settlers IV begins)
+        std::fs::write(&path, format!("S4SAVE02{name}")).unwrap();
         path
     }
 
@@ -251,11 +255,11 @@ mod tests {
         std::fs::create_dir_all(map.parent().unwrap()).unwrap();
         std::fs::write(&map, "x").unwrap();
         crate::warp::record_new(&launch(map.clone()));
-        let path = save("Last game.s4save");
+        let path = save("Last game.wuselsave");
         crate::warp::record_save(&path);
         crate::cloud::saved(&path);
         crate::warp::record_online(&map, &[(1, None)], 2, 1, 2);
-        crate::warp::record_online_save(&wusel_engine::savegame::network_dir().join("Warp game.s4mp"));
+        crate::warp::record_online_save(&wusel_engine::savegame::network_dir().join("Warp game.wuselsave"));
         store.set("progress", json!(["co_r01"])).unwrap();
         store.set("settings", wusel_engine::settings::get().portable()).unwrap();
         cloud.send_new();
@@ -267,7 +271,7 @@ mod tests {
         for s in store.saves().unwrap() {
             strings(&json!([s.name, s.meta]), &mut all);
         }
-        assert!(["Last game.s4save", "The Bay.map", "co_r01"].iter().all(|n| all.iter().any(|s| s == n)), "{all:?}");
+        assert!(["Last game.wuselsave", "The Bay.map", "co_r01"].iter().all(|n| all.iter().any(|s| s == n)), "{all:?}");
         let folder = home.file_name().unwrap().to_str().unwrap();
         for s in &all {
             assert!(!s.contains(SEPARATORS) && !s.contains(folder), "{s:?} is sent");
@@ -284,7 +288,7 @@ mod tests {
     #[test]
     fn switched_off_it_stays_here() {
         let Some((_, store)) = begun("switched_off_it_stays_here") else { return };
-        let path = save("Evening.s4save");
+        let path = save("Evening.wuselsave");
         crate::warp::record_save(&path);
         assert!(there(&store).is_none() && !store.entries().unwrap().contains_key(WARP));
         assert_eq!(resumed(), Some(path.clone()));
@@ -302,7 +306,7 @@ mod tests {
     #[test]
     fn records_of_earlier_versions() {
         let Some((_, store)) = begun("records_of_earlier_versions") else { return };
-        let path = save("Evening.s4save");
+        let path = save("Evening.wuselsave");
         let set = warpzone_kit::warp::player_set_key(&crate::warp::players());
         let record = |save: &str, when: i64| json!({ &set: { "mode": "free", "settings": { "map": "Map/User/a.map" }, "save": save, "updated_at": when } });
         store.set_queued(WARP, record(path.to_str().unwrap(), crate::cloud::written(&path))).unwrap();
@@ -313,15 +317,18 @@ mod tests {
         // one of another machine: the savegame of that name, unless it is an older one
         keep(&store, true);
         let now = warpzone_kit::unix_now();
-        for theirs in ["C:\\Users\\Anna\\saves\\Evening.s4save", "/home/anna/saves/Evening.s4save", "Evening.s4save"] {
+        // (that machine may have a release that calls it otherwise)
+        for theirs in ["C:\\Users\\Anna\\saves\\Evening.s4save", "/home/anna/saves/Evening.wuselsave", "Evening.s4save"] {
             store.set_queued(WARP, record(theirs, now + 30)).unwrap();
             assert_eq!(resumed(), Some(path.clone()), "{theirs}");
             store.set_queued(WARP, record(theirs, now + 3600)).unwrap();
             assert_eq!(resumed(), None, "{theirs}");
         }
-        store.set_queued(WARP, record("/home/anna/saves/Evening.s4save", now + 30)).unwrap();
+        store.set_queued(WARP, record("Evening.wsave", now + 30)).unwrap();
+        assert_eq!(resumed(), None, "that is one of another game");
+        store.set_queued(WARP, record("/home/anna/saves/Evening.wuselsave", now + 30)).unwrap();
         assert!(settle(&store, true));
-        assert_eq!(there(&store).unwrap()[&set]["save"], "Evening.s4save");
+        assert_eq!(there(&store).unwrap()[&set]["save"], "Evening.wuselsave");
         assert_eq!(there(&store).unwrap()[&set]["settings"]["map"], json!(["Map", "User", "a.map"]));
     }
 
@@ -337,7 +344,7 @@ mod tests {
         assert!(journal.is_file(), "{journal:?}");
         std::fs::write(&journal, r#"{"next": 9, "ops": []}"#).unwrap();
         assert!(!settle(&store, false) && there(&store).is_some());
-        crate::warp::record_save(&save("Evening.s4save"));
+        crate::warp::record_save(&save("Evening.wuselsave"));
         assert!(there(&store).is_some(), "nor does a match that begins at once");
         assert!(settle(&store, true) && there(&store).is_none());
     }

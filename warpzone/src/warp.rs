@@ -464,7 +464,7 @@ fn online_from_json(o: &Value, data: Option<&Path>) -> Option<Online> {
         return None;
     }
     let map = last_game::map_here(&o["map"], data.unwrap_or(Path::new("")));
-    let save = o["save"].as_str().map(PathBuf::from).filter(|p| p.is_file());
+    let save = o["save"].as_str().and_then(|p| wusel_engine::savegame::now_at(Path::new(p)));
     if map.is_none() && save.is_none() {
         return None;
     }

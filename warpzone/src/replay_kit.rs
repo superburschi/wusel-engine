@@ -140,8 +140,21 @@ fn earlier() -> FileStore {
     FileStore { dir: wusel_engine::paths::user_dir().join("replays") }
 }
 
+/// (by what is in it: people call their files what they like)
 fn is_kits(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == warpzone_kit::replay::EXTENSION)
+    !wusel_engine::replay::is_plain(path)
+}
+
+/// For a file that somebody has given another name: what its header says.
+fn named_by(h: &ReplayHeader, path: &Path) -> Name {
+    let people = h.participants.iter().filter(|p| h.seats.iter().any(|s| s.seat == p.seat && !s.bot)).count();
+    Name {
+        started: h.started,
+        multiplayer: people > 1,
+        network_values: h.seed & OWN_VALUES == 0,
+        texture_set: h.seed as u32,
+        map: path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+    }
 }
 
 /// A recording into a kit file (and the spectators' stream).
@@ -287,11 +300,11 @@ impl Store for KitStore {
         if !is_kits(path) {
             return earlier().open(path);
         }
-        let Name { started, multiplayer, network_values, texture_set, map } = parse_name(path).context("not a replay of this game")?;
         let mut reader = ReplayReader::open(path).with_context(|| format!("opening {}", path.display()))?;
         let id = reader.id().ok();
         anyhow::ensure!(reader.header().game == GAME_ID, "not a replay of this game");
         let h = reader.header();
+        let Name { started, multiplayer, network_values, texture_set, map } = parse_name(path).unwrap_or_else(|| named_by(h, path));
         let names: BTreeMap<u32, String> =
             h.participants.iter().filter_map(|p| p.name.clone().map(|n| (p.seat, n))).collect();
         let header = Header {

@@ -343,21 +343,21 @@ mod tests {
         let lift = f32::from(doc.get(Layer::Height, start)) * MEASURE.lift;
         let eye = Eye { middle: (x, y - lift), zoom: 1.0, size: (320, 240) };
         let picture = |canvas: &mut S4, doc: &Document| {
-            let path = std::env::temp_dir().join(format!("wusel-ground-{}.png", std::process::id()));
             let now = Moment { doc, eye, time: 1.0 };
+            let draw = |canvas: &mut S4| crate::shot::pixels(&gpu, FORMAT, eye.size, |view, _, _| canvas.draw(&gpu, view, &now)).unwrap();
             // (HD graphics come when they are read)
             loop {
-                crate::shot::render_to_png(&gpu, FORMAT, eye.size, &path, |view, _, _| canvas.draw(&gpu, view, &now)).unwrap();
+                draw(canvas);
                 if !canvas.sprites.loading() && !canvas.pipe.loading() {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
-            crate::shot::render_to_png(&gpu, FORMAT, eye.size, &path, |view, _, _| canvas.draw(&gpu, view, &now)).unwrap();
-            let bytes = std::fs::read(&path).unwrap();
-            std::fs::remove_file(&path).unwrap();
-            bytes
+            draw(canvas)
         };
+        // points of the picture that are plainly not the same (no two of a computer without a graphics card
+        // are the same to the last bit)
+        let differ = |a: &[u8], b: &[u8]| a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 6)).count();
         let before = picture(&mut canvas, &doc);
         let mut e = wusel_map::edit::Editor::new(doc);
         e.take_changes();
@@ -376,10 +376,12 @@ mod tests {
         assert!(!changed.whole);
         canvas.show(e.doc(), &changed);
         let after = picture(&mut canvas, e.doc());
-        assert!(before != after, "the change is not to be seen");
+        let changed = differ(&before, &after);
+        assert!(changed > 2000, "the change is not to be seen: {changed}");
         let mut other = S4::open(&gpu, FORMAT, &root, e.doc()).unwrap();
         other.show(e.doc(), &whole);
-        assert!(after == picture(&mut other, e.doc()), "another picture after opening again");
+        let another = differ(&after, &picture(&mut other, e.doc()));
+        assert!(another < 80, "another picture after opening again: {another} points");
 
         // everything the lists offer has a picture (what turns to the water: the first of its kind)
         let offered = look::stocks(Game::S4, 0).into_iter().flat_map(|s| s.mix.into_iter().map(|m| m.0));

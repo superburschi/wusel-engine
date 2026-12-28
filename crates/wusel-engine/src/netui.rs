@@ -137,14 +137,14 @@ impl NetUi {
         due
     }
 
-    /// Save it (in the background) to `saves/network/autosave.s4mp`. `desk`: what lists show of it.
+    /// Save it (in the background) to `saves/network/autosave.wuselsave`. `desk`: what lists show of it.
     pub fn autosave(&mut self, session: &Session, texture_set: u32, desk: crate::savegame::Desk, by_itself: crate::savegame::ByItself) {
         let Some(roster) = session.roster() else {
             return;
         };
         let kept = session.kept();
         self.saving = Some(std::thread::spawn(move || {
-            let path = crate::savegame::network_dir().join(crate::savegame::slot("autosave") + ".s4mp");
+            let path = crate::savegame::network_path_of(&crate::savegame::slot("autosave"), &kept.game);
             crate::savegame::keep_older(&path);
             match kept.crew().and_then(|crew| crate::savegame::save_network_with(&path, &kept.game, &crew, texture_set, &desk, &roster)) {
                 Ok(()) => {

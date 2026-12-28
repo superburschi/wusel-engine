@@ -627,9 +627,9 @@ impl Home {
         }
     }
 
-    fn load(&mut self, id: &str) {
+    pub(super) fn load(&mut self, id: &str) {
         let path = PathBuf::from(id);
-        if path.extension().is_some_and(|e| e == "s4mp") {
+        if savegame::is_network(&path) {
             let r = self.rooms.host_save(&path);
             return self.connecting(r);
         }

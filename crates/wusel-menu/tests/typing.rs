@@ -114,7 +114,10 @@ fn our_keys_fit_on_a_phone() {
                 d.ui.system_keyboard = true;
                 d.plug_pad(1);
                 d.show("saves");
-                d.ui.focus(0, Id::from("search"), 0);
+                d.say("rename", What::Press);
+                d.wait(0.5);
+                d.ui.focus(0, "text", 0);
+                d.push(1, B::South);
                 d.push(1, B::South);
                 d.wait(0.5);
                 let on = format!("{look} {} x {} {language}", screen.w, screen.h);

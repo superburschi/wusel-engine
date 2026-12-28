@@ -507,7 +507,7 @@ impl Home {
         #[cfg(target_os = "android")]
         {
             // "open with", or shared by another app
-            let files = crate::android::take_handed();
+            let files: Vec<PathBuf> = crate::android::take_handed().into_iter().filter_map(|f| self.keep_ours(f)).collect();
             if !files.is_empty() {
                 self.hand_over(files, None, false);
             }
@@ -529,6 +529,9 @@ impl Home {
 
     /// What became of the files somebody handed over, all at once.
     fn tell(&mut self, all: Vec<Added>) {
+        if self.is_opened(&all) {
+            return;
+        }
         let (mut good, mut bad) = (Vec::new(), Vec::new());
         let mut source = None;
         for a in all {

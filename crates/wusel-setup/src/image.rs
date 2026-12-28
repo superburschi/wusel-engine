@@ -4,7 +4,7 @@
 //! nothing is installed: only the menu learns where it is, and the desktop which picture belongs
 //! to its window. Programs that look after AppImages do the same; what they have made stays.
 
-use crate::system::{data, entry, escaped, icon, plain, usual};
+use crate::system::{data, entry, escaped, icon, plain, tell, types, usual};
 use std::io::Result;
 use std::path::{Path, PathBuf};
 
@@ -44,9 +44,12 @@ fn file_of(text: &str) -> Option<PathBuf> {
 }
 
 pub fn put(image: &Path) -> Result<()> {
-    let (to, picture) = icon();
-    wusel_files::replace(&to, picture)?;
-    wusel_files::replace(&entry(), text(image).as_bytes())
+    for (to, what) in [icon(), types()] {
+        wusel_files::replace(&to, what)?;
+    }
+    wusel_files::replace(&entry(), text(image).as_bytes())?;
+    tell();
+    Ok(())
 }
 
 fn text(image: &Path) -> String {
@@ -60,8 +63,12 @@ pub fn take(image: &Path) -> Result<()> {
     if known(image) != Known::Ours {
         return Ok(());
     }
-    _ = std::fs::remove_file(icon().0);
-    std::fs::remove_file(entry())
+    for (file, _) in [icon(), types()] {
+        _ = std::fs::remove_file(file);
+    }
+    std::fs::remove_file(entry())?;
+    tell();
+    Ok(())
 }
 
 /// At every start: the file of our entry was moved or has another name now, or a newer version

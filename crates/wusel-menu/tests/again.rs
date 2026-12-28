@@ -795,7 +795,8 @@ fn looking_changes_nothing() {
     assert_eq!(d.asked(|o| matches!(o, Out::Remember(_))), 0, "{:?}", d.client.done);
 }
 
-/// The button to watch a computer player: nothing to arrange, and what was arranged before is still there afterwards.
+/// The button to watch a computer player: everything is arranged, somebody may change it, and what was arranged before
+/// is still there afterwards.
 #[test]
 fn a_computer_player_to_watch() {
     let mut d = arranged();
@@ -811,14 +812,38 @@ fn a_computer_player_to_watch() {
         }
         assert!(d.row("showcase").is_some(), "first page {front}, menu of {only:?}");
     }
-    d.say("showcase", What::Press);
-    d.wait(0.6);
-    let begun = d.client.done.iter().find_map(|o| if let Out::TestMatch(s) = o { Some(s.clone()) } else { None }).expect("it begins by itself");
-    let there: Vec<_> = begun.places.iter().filter_map(|p| p.computer.as_ref().map(|c| (c.ai.as_str(), c.level, p.tribe.map(|t| t.number)))).collect();
-    assert_eq!(there, [("plan-romans", 3, Some(0)); 2], "one of them where somebody sits");
-    assert_eq!(begun.places.iter().filter(|p| p.closed).count(), begun.places.len() - 2);
-    assert_eq!(begun.goods, 3);
-    assert!(begun.options.iter().any(|o| o.0 == "peace_time" && o.1 != 0), "{:?}", begun.options);
+    let mut begin = |change: &dyn Fn(&mut Desk, usize)| {
+        d.say("showcase", What::Press);
+        d.wait(0.6);
+        assert_eq!((d.menu.page(), d.asked(|o| matches!(o, Out::TestMatch(_)))), ("free", 0), "nothing begins by itself");
+        let there = setup(&d);
+        let of: Vec<_> = there.places.iter().enumerate().filter(|p| p.1.computer.is_some()).map(|p| p.0 + 1).collect();
+        assert_eq!((of.len(), there.goods), (1, 3), "the opponent; whoever watches has the other place");
+        change(&mut d, of[0]);
+        d.say("begin", What::Press);
+        d.wait(0.6);
+        let begun = d.client.done.iter().find_map(|o| if let Out::TestMatch(s) = o { Some(s.clone()) } else { None }).expect("it begins");
+        d.client.done.clear();
+        assert_eq!(begun.places.iter().filter(|p| p.closed).count(), begun.places.len() - 2);
+        assert!(begun.options.iter().any(|o| o.0 == "peace_time" && o.1 != 0), "{:?}", begun.options);
+        d.menu.home(&mut d.ui);
+        d.wait(0.3);
+        if d.at("showcase").is_none() {
+            d.show("extras");
+        }
+        begun.places.iter().filter_map(|p| p.computer.as_ref().map(|c| (c.ai.clone(), c.level, p.tribe.map(|t| t.number)))).collect::<Vec<_>>()
+    };
+    let twice = |ai: &str, level, tribe| vec![(ai.to_owned(), level, Some(tribe)); 2];
+    assert_eq!(begin(&|_, _| {}), twice("plan-romans", 3, 0), "one of them where somebody sits");
+    let another = begin(&|d, place| {
+        d.say(&format!("who:{place}"), What::Press);
+        d.wait(0.3);
+        d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: wusel_ui::node::id("seat"), id: "build".into(), index: 0, what: What::Choose(3) });
+        d.wait(0.2);
+        d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: wusel_ui::node::id("seat"), id: "ai:s4@2".into(), index: 0, what: What::Press });
+        d.wait(0.2);
+    });
+    assert_eq!(another, twice("plan-vikings-food", 2, 1), "both have what was chosen for the opponent");
     d.menu.home(&mut d.ui);
     d.wait(0.3);
     d.show("free");
