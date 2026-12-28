@@ -261,7 +261,15 @@ fn campaign(id: &str, game: GameId, title: &str, pack: Option<&str>, missions: u
         tribe: Some("roman".into()),
         map: MissionMap { name: format!("m{n}.map"), path: (n != 4 || missions < 8).then(|| format!("/maps/{id}/{n}.map").into()) },
         after: n.checked_sub(1).into_iter().collect(),
-        place: (id == "s2:world").then_some(((60 + n as u16 * 57) % 600, (90 + n as u16 * 131) % 420)),
+        place: (id == "s2:world").then_some(((40 + n as u16 * 57) % 520, (60 + n as u16 * 131) % 380)),
+        outline: match id == "s2:world" {
+            // (above its place)
+            true => {
+                let (x, y) = ((40 + n as u16 * 57) % 520, (60 + n as u16 * 131) % 380);
+                vec![(x, y), (x + 20, y), (x + 20, y - 40), (x, y - 40)]
+            }
+            false => Vec::new(),
+        },
     };
     let difficulties = if chosen { vec![Difficulty::Easy, Difficulty::Normal, Difficulty::Hard] } else { Vec::new() };
     Campaign {
@@ -907,6 +915,7 @@ pub fn full() -> World {
             outgoing: vec![("req-2".into(), "Hanna".into())],
             since: [("Gustav".into(), "December 2026".into())].into(),
             friend_code: Some("WOLF-7731".into()),
+            hidden: Some(false),
             account: Some(Account { names: vec!["Anna".into()], at: 0, keeps: Some(Keeps { on: true, full: false }), nameless: None }),
             ladders: vec![
                 Ladder { game: GameId::S4, own: Some((12, 1744)), rows: (0..100).map(rung).collect() },

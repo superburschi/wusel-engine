@@ -205,7 +205,7 @@ fn press(d: &mut Desk, name: &str) {
 pub fn picture(d: &Desk, pic: Pic) -> Option<Image> {
     let of = |s: &str| s.bytes().fold(7u32, |n, b| n.wrapping_mul(31).wrapping_add(b as u32)) % 97;
     Some(match d.menu.picture(pic)? {
-        Picture::Campaign(c) => pictures::land(640, 480, of(&c)),
+        Picture::Campaign(c, _) => pictures::land(640, 480, of(&c)),
         Picture::Emblem(c) => pictures::land(640, 480, of(c)),
         Picture::Painting(c, _) => pictures::land(640, 480, of(&c)),
         Picture::Mission(c, m) | Picture::Briefing(c, m) => pictures::land(320, 200, of(&c) + of(&m)),

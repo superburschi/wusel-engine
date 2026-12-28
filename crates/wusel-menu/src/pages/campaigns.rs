@@ -10,7 +10,7 @@ use crate::{
     world::*,
 };
 use std::rc::Rc;
-use wusel_catalog::{Campaign, Mission, Progress, campaigns::{Difficulty, Films, Kind}};
+use wusel_catalog::{Campaign, Mission, Progress, campaigns::{Difficulty, Films, Kind, LAND}};
 use wusel_input::action::Action;
 use wusel_options::{BUILTIN, RECOMMENDED, VANILLA, VANILLA_PLUS};
 use wusel_ui::{
@@ -324,8 +324,13 @@ impl Menu {
         self.refresh(ui);
     }
 
+    fn won_of(&self, c: &Campaign) -> Vec<String> {
+        c.missions.iter().filter(|m| self.world.progress.win(&c.id, &m.id).is_some()).map(|m| m.id.clone()).collect()
+    }
+
     fn mission_items(&self, c: &Campaign) -> Items {
         let open = self.open_missions(c);
+        let on_land = |(x, y): (u16, u16)| (f32::from(x) / f32::from(LAND.0), f32::from(y) / f32::from(LAND.1));
         let make = |(n, m): (usize, &wusel_catalog::Mission)| {
             let win = self.world.progress.win(&c.id, &m.id);
             let mut note = m.tribe.as_ref().map_or(String::new(), |t| self.t(&format!("people-{t}")));
@@ -346,7 +351,8 @@ impl Menu {
                 sign: win.is_some().then_some(Sign::Check),
                 steps: Some((u16::from(win.is_some()), 1)),
                 mark: film.then_some(Sign::Play),
-                place: m.place.map(|(x, y)| (x as f32 / 640.0, y as f32 / 480.0)),
+                place: m.place.map(on_land),
+                outline: m.outline.iter().copied().map(on_land).collect(),
                 ..Item::new(self.id(&format!("mission:{}", m.id)), &self.cat(&m.title))
             };
             match (open[n], missing) {
@@ -377,7 +383,7 @@ impl Menu {
         if let Some(m) = seen {
             let text = self.told_of(c, m, true);
             let world = c.missions.iter().any(|m| m.place.is_some());
-            let pic = if world { Picture::Campaign(c.id.clone()) } else { Picture::Mission(c.id.clone(), m.id.clone()) };
+            let pic = if world { Picture::Campaign(c.id.clone(), self.won_of(c)) } else { Picture::Mission(c.id.clone(), m.id.clone()) };
             p = p.with("story", Body::Story { title: self.cat(&m.title).into(), text: text.into(), pic: self.pic(pic) });
         }
         // (a lesson has nothing to choose or to read before it: it begins right here)

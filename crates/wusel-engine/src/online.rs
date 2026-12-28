@@ -434,6 +434,8 @@ pub mod friends {
         Add(String),
         Answer(i64, bool),
         Remove(String),
+        /// Friends see us as offline from now on, or as we are ([`View::hidden`]).
+        Hide(bool),
     }
 
     /// A friend as the screen shows them.
@@ -486,6 +488,8 @@ pub mod friends {
         pub code: Option<String>,
         /// When the accounts of those who ask us were made, by name (Unix time).
         pub since: std::collections::BTreeMap<String, i64>,
+        /// Friends see us as offline although we are not. `None`: the service has no such thing.
+        pub hidden: Option<bool>,
     }
 }
 

@@ -39,6 +39,7 @@ pub mod moss;
 pub mod stuff;
 pub mod wl;
 
+pub use ii::world;
 pub use iv::Paintings;
 
 use std::borrow::Cow;

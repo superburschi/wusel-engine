@@ -12,16 +12,23 @@ use crate::{Language, Text, files::Files, texts::S2Texts};
 use wusel_formats_s2::map::Header;
 use wusel_match::GameId;
 
-const CONTINENTS: [(&str, (u16, u16)); 9] = [
-    ("europe", (243, 97)),
-    ("namerica", (55, 78)),
-    ("samerica", (122, 193)),
-    ("green", (166, 36)),
-    ("africa", (241, 176)),
-    ("nasia", (366, 87)),
-    ("sasia", (375, 145)),
-    ("japan", (486, 136)),
-    ("austra", (441, 264)),
+/// Where the game's picture of the world, which is 512 by 340 large, begins on the land that is shown.
+/// (There is less sea around it than on the page of the game: names have more room.)
+pub const WORLD_AT: (u16, u16) = (20, 36);
+
+/// Of every continent: the name of its map, its place on that picture, and roughly what is part of it.
+type Continent = (&'static str, (u16, u16), &'static [(u16, u16)]);
+
+const CONTINENTS: [Continent; 9] = [
+    ("europe", (243, 97), &[(210, 60), (250, 48), (290, 62), (286, 100), (264, 130), (208, 128)]),
+    ("namerica", (55, 78), &[(4, 12), (60, 10), (132, 38), (102, 78), (98, 108), (76, 120), (92, 158), (60, 144), (14, 92)]),
+    ("samerica", (122, 193), &[(80, 160), (120, 156), (172, 186), (150, 232), (114, 280), (102, 274), (100, 226), (77, 194)]),
+    ("green", (166, 36), &[(132, 6), (206, 4), (200, 52), (158, 84), (144, 76)]),
+    ("africa", (241, 176), &[(190, 144), (224, 130), (284, 134), (322, 160), (320, 184), (280, 245), (236, 256), (214, 206), (187, 176)]),
+    ("nasia", (366, 87), &[(292, 64), (410, 40), (470, 48), (486, 80), (456, 90), (456, 120), (290, 120), (287, 100)]),
+    ("sasia", (375, 145), &[(290, 121), (456, 121), (440, 160), (440, 196), (412, 206), (390, 170), (338, 206), (323, 184), (322, 158), (286, 134)]),
+    ("japan", (486, 136), &[(484, 98), (498, 110), (492, 146), (450, 170), (444, 160), (476, 130)]),
+    ("austra", (441, 264), &[(402, 244), (440, 238), (476, 232), (486, 270), (470, 294), (402, 286)]),
 ];
 
 pub fn campaigns(mut files: Option<&mut Files>, language: Language) -> Vec<Campaign> {
@@ -42,10 +49,12 @@ pub fn campaigns(mut files: Option<&mut Files>, language: Language) -> Vec<Campa
         m.tribe = Some("roman".into());
         chapters.push(m);
     }
-    let world = CONTINENTS.iter().zip(1..).map(|(&(id, place), i)| Mission {
+    let on_page = |(x, y): (u16, u16)| (x + WORLD_AT.0, y + WORLD_AT.1);
+    let world = CONTINENTS.iter().zip(1..).map(|(&(id, place, outline), i)| Mission {
         id: id.into(),
         after: Vec::new(),
-        place: Some(place),
+        place: Some(on_page(place)),
+        outline: outline.iter().copied().map(on_page).collect(),
         ..mission(
             i,
             // the maps' titles are German in every edition
@@ -53,7 +62,11 @@ pub fn campaigns(mut files: Option<&mut Files>, language: Language) -> Vec<Campa
             map_file(&mut files, format!("DATA/MAPS2/{}.WLD", id.to_uppercase())),
         )
     });
-    let world: Vec<Mission> = world.collect();
+    let mut world: Vec<Mission> = world.collect();
+    for m in &mut world {
+        let others = head_of(m).map_or(0, |h| h.players.saturating_sub(1));
+        m.task = (others > 0).then(|| Text::numbered(if others == 1 { "catalog-s2-world-task-one" } else { "catalog-s2-world-task" }, others.into()));
+    }
     let installed = files.is_some();
     let mut campaign = |id: &str, kind, entry, missions: Vec<Mission>| Campaign {
         id: format!("s2:{id}"),
@@ -76,9 +89,38 @@ pub fn campaigns(mut files: Option<&mut Files>, language: Language) -> Vec<Campa
 }
 
 fn title_in(mission: &Mission) -> Option<String> {
+    let title = head_of(mission)?.title;
+    (!title.trim().is_empty()).then(|| title.trim().to_string())
+}
+
+fn head_of(mission: &Mission) -> Option<Header> {
     use std::io::Read;
     let mut head = Vec::new();
     std::fs::File::open(mission.path()?).ok()?.take(4096).read_to_end(&mut head).ok()?;
-    let title = Header::read(&mut wusel_formats_s2::reader::Reader::new(&head)).ok()?.title;
-    (!title.trim().is_empty()).then(|| title.trim().to_string())
+    Header::read(&mut wusel_formats_s2::reader::Reader::new(&head)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn inside(all: &[(u16, u16)], (x, y): (f32, f32)) -> bool {
+        let of = |n: usize| (f32::from(all[n].0), f32::from(all[n].1));
+        (0..all.len()).filter(|n| {
+            let (a, b) = (of(*n), of((n + 1) % all.len()));
+            (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0
+        }).count() % 2 == 1
+    }
+
+    /// Everything of the world is on the land that is shown, and each continent has its own part of it.
+    #[test]
+    fn continents_have_their_own_ground() {
+        let land = super::super::LAND;
+        for (id, place, outline) in CONTINENTS {
+            assert!(outline.iter().chain([&place]).all(|p| p.0 + WORLD_AT.0 < land.0 && p.1 + WORLD_AT.1 < land.1), "{id}");
+            let at = (f32::from(place.0) + 0.5, f32::from(place.1) + 0.5);
+            let whose: Vec<_> = CONTINENTS.iter().filter(|c| inside(c.2, at)).map(|c| c.0).collect();
+            assert_eq!(whose, [id]);
+        }
+    }
 }

@@ -640,6 +640,7 @@ pub fn item_places(l: &Items, pic: Option<crate::draw::Pic>, size: Option<(f32, 
     let mut n = places(l.id, kids);
     if let Kind::Places(p) = &mut n.kind {
         (p.pic, p.size) = (pic, size);
+        p.areas = l.items.iter().map(|i| i.outline.clone()).collect();
     }
     n
 }

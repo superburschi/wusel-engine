@@ -185,6 +185,8 @@ pub struct Item {
     pub steps: Option<(u16, u16)>,
     /// On a map or picture, 0 to 1.
     pub place: Option<(f32, f32)>,
+    /// What belongs to it there, corner by corner: a press on any of that is one on it.
+    pub outline: Rc<[(f32, f32)]>,
     pub locked: bool,
     pub first: bool,
     pub key: Option<Action>,

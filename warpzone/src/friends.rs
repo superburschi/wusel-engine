@@ -57,12 +57,18 @@ pub fn view(list: &FriendList, rooms: &[RoomInfo], code: Option<String>, game: &
         outgoing: list.outgoing.iter().map(|r| (r.id, full(&r.username, &r.server))).collect(),
         code,
         since: list.incoming.iter().map(|r| (full(&r.username, &r.server), r.account_created)).collect(),
+        hidden: Some(list.appear_offline),
     }
 }
 
 /// Carry out `op`; the line to show.
-pub fn run(api: &warpzone_core::api::Api, op: &Op) -> String {
+pub fn run(client: &warpzone_core::client::Client, op: &Op) -> String {
+    let api = client.api();
     match op {
+        Op::Hide(on) => {
+            client.set_appear_offline(*on);
+            if *on { tr!("friends-hidden") } else { tr!("friends-seen") }
+        }
         Op::Add(who) => {
             let who = who.trim();
             // a friend code is letters and digits only; a name may be one too:

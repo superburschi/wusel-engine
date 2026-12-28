@@ -351,6 +351,9 @@ pub(super) fn campaign(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     if l.items.is_empty() {
         return None;
     }
+    if let Some(all) = on_land(page, l, parts, room, theme) {
+        return Some(all);
+    }
     // (the button that goes on stands in the corner of the mission itself, if there is nothing else at
     // the foot and no frame has it)
     let slots = ["main", "story", "act", "help", "difficulty"];
@@ -444,6 +447,77 @@ pub(super) fn campaign(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     } else if !own {
         out.extend(foot(under, act, room));
     }
+    Some(out)
+}
+
+/// Missions that lie on one land: it is as large as there is room for, with their names at their
+/// places, and beside it stands what there is to say about the one somebody looks at. A press on the
+/// land means what lies there.
+fn on_land(page: &Page, l: &Items, parts: &mut Parts, room: &Room, theme: &Theme) -> Option<Vec<Node>> {
+    let Some(Body::Story { title, text, pic: Some(land) }) = page.part("story") else { return None };
+    let own = page.part("act").is_some_and(|b| matches!(b, Body::Items(_)));
+    let below = if own { 0.0 } else { foot_h(parts.0.iter().copied().find(|p| p.slot == "act"), room) + 16.0 };
+    let top = if is_inside(page) { 44.0 } else { (room.finger + 8.0).max(100.0) };
+    let high = room.h - top - below - 16.0;
+    let wide = (high * LAND).min(room.w * 0.68);
+    let high = high.min(wide / LAND);
+    if !l.items.iter().all(|i| i.place.is_some()) || wide < 560.0 || room.w - wide < 300.0 {
+        return None;
+    }
+    let (land, seen) = (*land, l.items.iter().find(|i| i.name == *title));
+    for slot in ["main", "story", "help"] {
+        parts.take(slot);
+    }
+    let act = parts.take("act");
+
+    let name_h = { let look = &theme.texts[Role::Note as usize]; (look.size * look.line).ceil() + 10.0 };
+    let make = |i: &Item| {
+        let chosen = l.chosen.is_some_and(|n| l.items[n].id == i.id);
+        let locked = i.locked.then(|| sign(Sign::Lock, 22.0));
+        let won = (i.sign == Some(Sign::Check)).then(|| sign(Sign::Laurel, 26.0).tone(Tone::Is(GOLD)));
+        let name = note(&i.name).tone(Tone::Ink).lines(1);
+        let name = row(won.into_iter().chain(locked).chain([name]).collect()).gap(6.0);
+        let help = if i.help.is_empty() { &i.note } else { &i.help };
+        // (below its place, where the game marks what is won)
+        // (small enough to leave the land to be seen, which can be pressed as well)
+        let plate = if chosen { Plate::Main } else { Plate::Button };
+        let n = held(i, press(i.id, name)).plate(plate).pad(10.0 - theme.look(plate).pad_x, 0.0).chosen(chosen).help(help);
+        column(vec![space().height(Len::Units(wide * 0.03)), n.width(Len::Fit).height(Len::Units(name_h))]).gap(0.0).align(Align::Center, Align::Start)
+    };
+    let mut map = skin::item_places(l, Some(land), None, make);
+    if let Kind::Places(p) = &mut map.kind {
+        p.pin = (0.5, 0.0);
+    }
+    let map = map.width(Len::Units(wide)).height(Len::Units(high)).own(Align::Start);
+
+    let card = theme.look(Plate::Card);
+    let side_w = room.w - wide - 20.0 - 2.0 * card.pad_x;
+    let mut side = vec![head(title).lines(1)];
+    // (where it is low, what can be chosen and read goes before its picture)
+    let chosen_h = if parts.0.iter().any(|p| p.slot == "difficulty") { 150.0 } else { 0.0 };
+    let button_h = if own { theme.target.max(room.finger) + 24.0 } else { 0.0 };
+    let left = high - 2.0 * card.pad_y - chosen_h - button_h;
+    if let Some(p) = seen.and_then(|i| i.pic).filter(|_| left >= 480.0) {
+        side.push(whole(p, side_w, (side_w * 0.75).min(left * 0.45)));
+    }
+    side.extend(seen.filter(|i| !i.note.is_empty()).map(|i| note(&i.note).lines(1)));
+    side.push(scroll(page.id.at(5), column(paragraphs(text).iter().map(|p| rich(p)).collect()).gap(APART)).fill());
+    let mut under: Vec<Node> = Vec::new();
+    for p in parts.0.drain(..) {
+        match &p.body {
+            Body::Pick(k) if p.slot == "difficulty" => side.push(levels(k, side_w, theme)),
+            Body::Pick(k) => side.push(pick(k)),
+            Body::Items(l) => under.extend(small(l)),
+            _ => under.push(aside(p, room, true)),
+        }
+    }
+    if let (Some(Part { body: Body::Items(a), .. }), true) = (act, own) {
+        side.extend(a.items.iter().map(|i| button(i, true).wide()));
+    }
+    let side = column(side).gap(12.0).plate(Plate::Card).wide().height(Len::Units(high));
+    let mut out: Vec<Node> = heading(page, Vec::new()).into_iter().collect();
+    out.push(row(vec![map, side]).gap(20.0).align(Align::Stretch, Align::Start).fill());
+    out.extend(foot(under, act.filter(|_| !own), room));
     Some(out)
 }
 

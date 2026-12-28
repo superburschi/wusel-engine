@@ -74,6 +74,20 @@ pub const COLORS: u8 = crate::MOST_PLAYERS as u8;
 /// Names are cut to this many characters.
 const NAME: usize = 32;
 
+/// What a colour is for a player who may choose it ([`Setup::wear`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wear {
+    Free,
+    /// They have it already.
+    Own,
+    /// This computer player has it, and takes the old one in exchange.
+    Swap(u8),
+    /// This player has it: people, who keep it.
+    Taken(u8),
+    /// This player has one that would be mixed up with it.
+    Alike(u8),
+}
+
 /// A tribe of one of the games, by its number there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Tribe {
@@ -1166,12 +1180,29 @@ impl Setup {
         self.place_mut(at)
     }
 
-    /// How many colours there are to choose from: all that have a name, and more if there are
+    /// How many colours there are to choose from ([`wusel_players::color::CHOICE`]), and more if there are
     /// more players.
     pub fn colors(&self) -> u8 {
-        let named = wusel_formats::gfx::PLAYER_COLORS.len();
+        let named = wusel_players::color::CHOICE;
         let worn = self.places.iter().map(|p| usize::from(p.color) + 1).max().unwrap_or(0);
         named.max(self.places.len()).max(worn).min(COLORS.into()) as u8
+    }
+
+    /// What stands in the way of this colour for `player`. Only what somebody plays with counts; who sits at a
+    /// place that is still free gets out of the way ([`Setup::set_color`]).
+    pub fn wear(&self, player: u8, color: u8) -> Wear {
+        use wusel_players::color::{color as rgb, too_alike};
+        let others = || (1..=self.places.len() as u8).filter(|n| *n != player).map(|n| (n, &self.places[n as usize - 1]));
+        let people = |n: u8| self.at(n).next().is_some();
+        let plays = |n: u8, p: &Place| !p.closed && (people(n) || p.computer.is_some());
+        if self.place(player).is_some_and(|p| p.color == color) {
+            return Wear::Own;
+        }
+        if let Some((n, _)) = others().find(|(n, p)| p.color == color && plays(*n, p)) {
+            return if people(n) { Wear::Taken(n) } else { Wear::Swap(n) };
+        }
+        let alike = |p: &Place| too_alike(rgb(p.color.into()), rgb(color.into()));
+        others().find(|(n, p)| plays(*n, p) && alike(p)).map_or(Wear::Free, |(n, _)| Wear::Alike(n))
     }
 
     /// Give `player` a colour. A colour has one owner: whoever had it takes
@@ -2209,6 +2240,24 @@ mod tests {
 
     fn join(s: &mut Setup, machine: u32, local: u8) -> bool {
         s.apply(machine, Wish::Join { local, name: format!("P{machine}.{local}"), device: Device::Controller })
+    }
+
+    #[test]
+    fn colours_that_are_left() {
+        let mut s = setup(3);
+        assert!(s.set_computer(3, Some(Computer::new(ai::S4_OWN, 2))));
+        s.add_machine(1, "Other");
+        assert!(join(&mut s, 0, 0) && join(&mut s, 1, 0));
+        assert_eq!((s.person(0, 0).unwrap().place, s.person(1, 0).unwrap().place), (Some(1), Some(2)));
+        let (people, computer) = (s.places[1].color, s.places[2].color);
+        assert_eq!((s.wear(1, 0), s.wear(1, people), s.wear(1, computer)), (Wear::Own, Wear::Taken(2), Wear::Swap(3)));
+        // red and blue have others beside them
+        (s.places[0].color, s.places[1].color, s.places[2].color) = (9, 0, 1);
+        let near = |s: &Setup, n: u8| (0..s.colors()).find(|c| s.wear(1, *c) == Wear::Alike(n));
+        assert!(near(&s, 2).is_some() && near(&s, 3).is_some() && s.colors() == 64);
+        assert!((0..64).filter(|c| s.wear(1, *c) == Wear::Free).count() > 40);
+        // whoever is not there yet is no reason
+        assert!(s.set_computer(3, None) && near(&s, 3).is_none() && s.wear(1, computer) == Wear::Free);
     }
 
     #[test]

@@ -87,6 +87,8 @@ pub enum Out {
     AddFriend(String),
     AnswerFriend { id: String, yes: bool },
     RemoveFriend(String),
+    /// Friends see whoever plays here as offline from now on, or as they are (`Online::hidden`).
+    Hide(bool),
     /// Number in `Account::names`.
     Account(usize),
     /// A new account with this name, or the code of one on another machine. (With the code somebody

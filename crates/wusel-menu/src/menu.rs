@@ -110,6 +110,8 @@ pub(crate) const EXPERIMENTS: &str = "experiments";
 pub(crate) const FOREIGN: &str = "foreign";
 /// The one that unfolds the tribes that only have other pictures.
 pub(crate) const PICTURES: &str = "tribes-pictures";
+/// The line that shows the colours without a name as well.
+pub(crate) const COLORS_MORE: &str = "colors-more";
 /// The question that tells what is new: its text has headings.
 pub(crate) const TOLD: &str = "told";
 
@@ -957,6 +959,9 @@ impl Menu {
                     self.refresh(ui);
                 } else if let (What::Press, PICTURES, Some(place)) = (&e.what, name, cell.strip_prefix("tribe:").and_then(|n| n.parse().ok())) {
                     self.fold_pictures(place);
+                    self.refresh(ui);
+                } else if e.what == What::Press && name == COLORS_MORE {
+                    self.at.free.all_colors = true;
                     self.refresh(ui);
                 }
             }

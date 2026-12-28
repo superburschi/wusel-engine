@@ -865,12 +865,15 @@ impl Build<'_> {
         column(all).gap(14.0).least(least.min(self.w - 80.0), 0.0).most(wide.min(self.w - 40.0), 0.0)
     }
 
-    /// Whether these are colours to choose from: their pictures are plain.
+    /// Whether these are colours to choose from: their pictures are plain. (The last line may show more of them.)
     fn colours(&self, l: &Items) -> bool {
-        l.items.len() > 1 && l.items.iter().enumerate().all(|(n, i)| i.pic == Some(id(&format!("color:{n}"))))
+        l.items.len() > 1 && l.items.iter().enumerate().all(|(n, i)| i.pic == Some(id(&format!("color:{n}"))) || (n > 0 && n + 1 == l.items.len() && i.pic.is_none()))
     }
 
     fn colour(&self, i: &Item, chosen: bool) -> Node {
+        if i.pic.is_none() {
+            return press(i.id, sign(i.sign.unwrap_or(Sign::Down), 30.0).anchor(0.5, 0.5)).height(Len::Units(84.0f32.max(self.finger))).help(&i.name);
+        }
         let mut over = vec![solid(INK, 16.0)];
         let mut c = framed(i.pic.unwrap_or(Id::NONE), 1.0, 1.0);
         c.w = Len::Fill(1.0);

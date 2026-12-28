@@ -159,7 +159,8 @@ fn texts_are_in_the_players_language() {
             for (j, m) in c.missions.iter().enumerate() {
                 let others = [&de[i].missions[j], &fr[i].missions[j]];
                 assert_eq!(others.map(|o| &o.id), [&m.id; 2]);
-                if m.task.is_some() {
+                // (texts of ours are told in the language of whoever reads them)
+                if matches!(m.task, Some(Text::Game(_))) {
                     assert!(others.iter().all(|o| o.task != m.task), "{} {}: {:?}", c.id, m.id, m.task);
                 }
             }

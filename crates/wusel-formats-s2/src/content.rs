@@ -717,6 +717,8 @@ pub mod io {
     pub const SOLDIERS_WEAK: usize = 30;
     pub const SOLDIERS_STRONG: usize = 31;
     pub const YES: usize = 32;
+    /// Tents and a soldier: a continent that is won.
+    pub const CAMP: usize = 232;
     pub const UP: usize = 33;
     pub const DOWN: usize = 34;
     pub const OBSERVE: usize = 36;

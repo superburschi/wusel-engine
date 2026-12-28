@@ -1379,6 +1379,11 @@ impl Lay<'_> {
         for (&k, r) in kids.iter().zip(at) {
             self.place(k, r);
         }
+        for (&k, area) in kids.iter().zip(&p.areas) {
+            if let Some(j) = self.t.inside(k).find(|j| self.t.items[*j].node.press) {
+                self.t.items[j].area = area.iter().map(|(u, v)| (whole.x + u * whole.w, whole.y + v * whole.h)).collect();
+            }
+        }
         let it = &mut self.t.items[i];
         (it.view, it.size) = (inner, size);
     }

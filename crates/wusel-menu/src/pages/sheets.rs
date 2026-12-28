@@ -5,7 +5,7 @@
 use super::computers::{builds, is_a_plan, only_tribe};
 use super::named;
 use crate::{
-    menu::{EXPERIMENTS, FOREIGN, Menu, PICTURES, Question, Then},
+    menu::{COLORS_MORE, EXPERIMENTS, FOREIGN, Menu, PICTURES, Question, Then},
     out::{Out, SetupStep},
     words::plain,
     world::*,
@@ -15,7 +15,7 @@ use wusel_formats::gfx::PLAYER_COLORS;
 use wusel_match::{
     GameId, Handicap,
     ai::{self, Cheat, Computer, Temper},
-    setup::{DARK_TRIBE, Setup, Tribe, Wish},
+    setup::{DARK_TRIBE, Setup, Tribe, Wear, Wish},
 };
 use wusel_ui::{
     node::{Sign, id},
@@ -258,12 +258,26 @@ impl Menu {
 
     fn color_items(&self, s: &Setup, n: u8, name: &str) -> Items {
         let make = |c: u8| {
-            // a colour somebody plays with stays theirs
-            let theirs = (1..=s.places.len() as u8).any(|o| o != n && s.places[o as usize - 1].color == c && s.at(o).next().is_some());
+            // a colour somebody plays with stays theirs, and nobody takes one that looks like it
+            let why = match s.wear(n, c) {
+                Wear::Taken(_) => Some(self.t("color-taken")),
+                Wear::Alike(o) => Some(self.tw("color-alike", &[("name", &self.who_at(s, o))])),
+                _ => None,
+            };
             let item = Item { rank: Rank::Small, pic: Some(id(&format!("color:{c}"))), ..Item::new(self.id(&format!("{name}:{c}")), &self.color_name(c)) };
-            if theirs { Item { locked: true, help: self.t("color-taken").into(), ..item } } else { item }
+            match why {
+                Some(why) => Item { locked: true, help: why.into(), ..item },
+                None => item,
+            }
         };
-        Items { chosen: s.place(n).map(|p| p.color as usize), ..Items::new(name, (0..s.colors()).map(make).collect()) }
+        let (named, now) = (PLAYER_COLORS.len(), s.place(n).map(|p| usize::from(p.color)));
+        // (those with a name are enough for nearly everybody)
+        let all = self.at.free.all_colors || s.places.len() > named || now.is_some_and(|c| c >= named);
+        let mut items: Vec<Item> = (0..if all { s.colors() } else { named as u8 }).map(make).collect();
+        if !all {
+            items.push(Item { rank: Rank::Small, sign: Some(Sign::Down), ..Item::new(self.id(COLORS_MORE), &self.t(COLORS_MORE)) });
+        }
+        Items { chosen: now, ..Items::new(name, items) }
     }
 
     /// A short list next to a cell.
@@ -665,6 +679,10 @@ impl Menu {
             }
             (What::Press, PICTURES) => {
                 self.fold_pictures(n);
+                return false;
+            }
+            (What::Press, COLORS_MORE) => {
+                self.at.free.all_colors = true;
                 return false;
             }
             (What::Press, _) => {

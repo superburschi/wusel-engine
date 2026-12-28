@@ -346,6 +346,8 @@ pub struct Places {
     pub pin: (f32, f32),
     /// Push children apart that would cover each other.
     pub spread: bool,
+    /// Of each child that has some: what else on the whole is pressed like the button in it.
+    pub areas: Vec<Rc<[(f32, f32)]>>,
 }
 
 /// Things on a scene.
@@ -1497,7 +1499,7 @@ pub fn table(id: impl Into<Id>, columns: Vec<Column>, body: Vec<Node>) -> Node {
 /// Free places without a picture of their own.
 pub fn places(id: impl Into<Id>, kids: Vec<((f32, f32), Node)>) -> Node {
     let (at, kids) = kids.into_iter().unzip();
-    let p = Places { pic: None, size: None, at, pin: (0.5, 0.5), spread: true };
+    let p = Places { pic: None, size: None, at, pin: (0.5, 0.5), spread: true, areas: Vec::new() };
     Node { kids, ..Node::new(Kind::Places(p)).id(id).fill() }
 }
 

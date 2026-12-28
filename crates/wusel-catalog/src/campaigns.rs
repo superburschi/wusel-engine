@@ -105,8 +105,10 @@ pub struct Mission {
     /// to open this one; empty = open from the start. In a campaign told in a
     /// row this is the mission before.
     pub after: Vec<usize>,
-    /// Place on the campaign's picture (Settlers II's world: 640 x 480).
+    /// Place on the campaign's land, which is [`LAND`] large (Settlers II's world).
     pub place: Option<(u16, u16)>,
+    /// … and about what belongs to it there, corner by corner: a press on any of it means this mission.
+    pub outline: Vec<(u16, u16)>,
 }
 
 /// The films of a mission: one before it, and one for whoever has won it.
@@ -178,6 +180,12 @@ pub fn of_map<'a>(campaigns: &'a [Campaign], map: &Path) -> Option<(&'a Campaign
     exact.or_else(|| campaigns.iter().find_map(|c| Some((c, c.missions.iter().find(|m| file(m))?))))
 }
 
+/// How large the land is on which the missions of a campaign have places.
+pub const LAND: (u16, u16) = (552, 414);
+
+/// The same, and where the picture of the world of Settlers II begins on it.
+pub const WORLD: ((u16, u16), (u16, u16)) = (LAND, s2::WORLD_AT);
+
 /// The parts all builders share. Missions told in a row; others change `after`.
 fn mission(number: usize, title: Text, map: MissionMap) -> Mission {
     Mission {
@@ -192,6 +200,7 @@ fn mission(number: usize, title: Text, map: MissionMap) -> Mission {
         map,
         after: if number > 1 { vec![number - 2] } else { Vec::new() },
         place: None,
+        outline: Vec::new(),
     }
 }
 

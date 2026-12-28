@@ -240,6 +240,9 @@ impl Menu {
         if let (Some(c), true) = (&net.friend_code, friends) {
             more.push(named(self.small("copy-friend", "copy-friend", None), &self.tw("friend-code", &[("code", c)])));
         }
+        if let (Some(hidden), true) = (net.hidden, friends) {
+            more.push(self.small("hide", if hidden { "show-me" } else { "hide-me" }, Some(Sign::Eye)));
+        }
         // (while nobody has a match open there is somebody to ask, and room to say so)
         if !friends && net.rooms.is_empty() {
             more.push(self.discord());
@@ -311,6 +314,11 @@ impl Menu {
                 let seeking = self.world.online.seeking.is_some();
                 let game = self.ladders().get(self.ladder_at()).map(|l| l.game);
                 self.out(Out::Seek(game.filter(|_| !seeking)));
+            }
+            (What::Press, "hide") => {
+                let hidden = self.world.online.hidden == Some(true);
+                self.world.online.hidden = Some(!hidden);
+                self.out(Out::Hide(!hidden));
             }
             (What::Press, "add-friend") => {
                 let who = std::mem::take(&mut self.at.online.friend);

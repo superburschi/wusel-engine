@@ -30,6 +30,10 @@ pub const FIRST: [[u8; 3]; 20] = [
     [48, 44, 48],
 ];
 
+/// So many people choose from, however few play ([`too_alike`] says which are left beside those that others wear).
+/// The rest is for matches with more players than that.
+pub const CHOICE: usize = 64;
+
 /// What the land looks like from above: meadow, forest, desert, water, mountain.
 const LAND: [[u8; 3]; 5] = [[84, 112, 40], [44, 72, 28], [196, 168, 104], [32, 72, 128], [120, 112, 104]];
 
@@ -108,6 +112,14 @@ fn more() -> Vec<[u8; 3]> {
     out
 }
 
+/// Closer than this, and two colours are mixed up on a small map.
+const ALIKE: u32 = 110;
+
+/// Would people mix up these two on a small map? Nobody should choose the one while somebody wears the other.
+pub fn too_alike(a: [u8; 3], b: [u8; 3]) -> bool {
+    apart(seen(a), seen(b)) < ALIKE
+}
+
 /// Whom a picture in other colours helps.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Eyes {
@@ -135,7 +147,7 @@ pub fn helped(eyes: Eyes) -> [[f32; 3]; 3] {
 /// does not say whose something is. Counts people as well who see less red, green or blue, but
 /// only what they really cannot tell apart: with the usual colours it begins at nine players.
 pub fn too_similar(colors: &[[u8; 3]]) -> bool {
-    let eyes = std::iter::once((None, 110)).chain(EYES.into_iter().map(|e| (Some(e), 25)));
+    let eyes = std::iter::once((None, ALIKE)).chain(EYES.into_iter().map(|e| (Some(e), 25)));
     eyes.into_iter().any(|(eyes, least)| {
         let all: Vec<_> = colors.iter().map(|c| seen_by(*c, eyes)).collect();
         all.iter().enumerate().any(|(i, a)| all[..i].iter().any(|b| apart(*a, *b) < least))
@@ -213,7 +225,10 @@ mod tests {
             (0..n).flat_map(|i| (0..i).map(move |j| (i, j))).map(|(i, j)| (apart(s[i], s[j]), i, j)).min().unwrap()
         };
         assert!((2..=8).all(|n| !too_similar(&all[..n])) && (9..=250).all(|n| too_similar(&all[..n])));
-        assert!(closest(64).0 >= 50, "{:?}", closest(64));
+        assert!(closest(CHOICE).0 >= 80, "{:?}", closest(CHOICE));
+        // beside the first eight there is still a lot to choose from
+        let left = (8..CHOICE).filter(|c| all[..8].iter().all(|o| !too_alike(all[*c], *o))).count();
+        assert!(left >= 40 && all[..8].iter().enumerate().all(|(i, a)| all[..i].iter().all(|b| !too_alike(*a, *b))), "{left}");
         assert!(closest(250).0 >= 25, "{:?}", closest(250));
     }
 

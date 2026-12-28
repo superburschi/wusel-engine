@@ -191,7 +191,7 @@ fn mission(i: &Installed, m: &InstalledMap, number: u32, title: Option<String>, 
 
 fn blank(number: u32, title: Option<String>, map: MissionMap) -> Mission {
     let title = title.map_or_else(|| Text::numbered("catalog-chapter", number), Text::Game);
-    Mission { id: number.to_string(), title, story: None, task: None, tips: None, speech: None, films: Films::default(), tribe: None, map, after: Vec::new(), place: None }
+    Mission { id: number.to_string(), title, story: None, task: None, tips: None, speech: None, films: Films::default(), tribe: None, map, after: Vec::new(), place: None, outline: Vec::new() }
 }
 
 /// Settlers II's words for a mission, in the player's language if they are there.
@@ -271,6 +271,7 @@ pub(crate) fn campaign(
             map: MissionMap { name, path },
             after,
             place: None,
+            outline: Vec::new(),
         }
     };
     let missions: Vec<Mission> = list.iter().enumerate().map(mission).collect();

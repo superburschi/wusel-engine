@@ -45,6 +45,9 @@ enum What {
     Preview(PathBuf, (u32, u32)),
     /// Of the map of this mission of this campaign, with everybody's place.
     Briefing(PathBuf, String, String),
+    /// The world of Settlers II as the game shows it, with a camp at each of these places; if it cannot
+    /// be read, the map of a mission.
+    World(Vec<(u16, u16)>, Option<PathBuf>),
     /// One of our emblems.
     Emblem(&'static str),
     /// What a game has painted of this campaign, or this emblem of ours.
@@ -173,6 +176,11 @@ fn make(asked: &Receiver<(Pic, What)>, send: &Sender<(Pic, Image)>) {
                 let found = portraits.dressed(tribe, &thing, &worn).or_else(|| portraits.find(tribe.game, Some(tribe.number), &thing));
                 found.map(|p| framed(&p, matches!(thing, Thing::Good(_))))
             }
+            What::World(won, or) => {
+                let folder = wusel_match::files::folder(GameId::S2).ok_or_else(|| "not installed".to_string());
+                let made = folder.and_then(|f| wusel_skin_original::world(&f, wusel_catalog::campaigns::WORLD, &won)).inspect_err(|e| log::info!("no picture of the world: {e}"));
+                made.ok().or_else(|| or.and_then(|p| preview(&p, MAP)))
+            }
             What::Emblem(name) => emblem(name),
             What::Painting(campaign, name) => {
                 // (the HD patch has its pages arranged in another way: parts of them show their edges)
@@ -267,7 +275,11 @@ impl Pictures {
             Picture::MapLarge(path) => Some(What::Preview(path.clone(), MAP_LARGE)),
             Picture::Emblem(name) => Some(What::Emblem(name)),
             Picture::Painting(campaign, name) => Some(What::Painting(campaign.clone(), name)),
-            Picture::Campaign(c) => mission(c, None).map(|p| What::Preview(p.to_owned(), MAP)),
+            Picture::Campaign(id, won) => {
+                let c = campaigns.iter().find(|c| c.id == *id);
+                let won = c.into_iter().flat_map(|c| won.iter().filter_map(|m| c.mission(m)?.place)).collect();
+                c.map(|c| What::World(won, c.missions.iter().find_map(|m| m.path()).map(Path::to_owned)))
+            }
             Picture::Mission(c, m) => mission(c, Some(m)).map(|p| What::Preview(p.to_owned(), MAP)),
             Picture::Briefing(c, m) => mission(c, Some(m)).map(|p| What::Briefing(p.to_owned(), c.clone(), m.clone())),
             Picture::Tribe(tribe) => Some(What::Tribe(*tribe)),

@@ -727,6 +727,7 @@ pub fn rooms(b: &Browser, to: &mut Online) {
     to.incoming = f.incoming.iter().map(request).collect();
     to.outgoing = f.outgoing.iter().map(request).collect();
     to.friend_code = f.code.clone();
+    to.hidden = f.hidden;
 }
 
 pub fn update() -> Update {

@@ -5777,6 +5777,61 @@ fn without_the_game() {
     assert!(d.reads("needs the files"), "it says why");
 }
 
+/// The colours without a name are asked for, and one that looks like somebody's is not to be had.
+#[test]
+fn more_colours() {
+    use wusel_match::GameId;
+    let mut d = desk(sample::full());
+    d.show("maps");
+    let m = d.menu.world.maps.iter().find(|m| m.players >= 3 && m.game == GameId::S4 && !m.single_player && m.needs.is_none()).cloned().unwrap();
+    let path = m.path().unwrap().display().to_string();
+    d.say(&format!("map:{path}"), What::Press);
+    d.say(&format!("map:{path}"), What::Press);
+    d.wait(0.5);
+    let own = d.menu.world.setup.as_ref().and_then(|s| s.person(0, 0)?.place).expect("a place");
+    d.click(&format!("who:{own}"));
+    d.wait(0.3);
+    let count = |d: &Desk| match d.menu.on_top().as_ref().and_then(|p| p.part("color")) {
+        Some(Body::Items(l)) => (l.items.len(), l.items.iter().filter(|i| i.locked).count()),
+        _ => panic!("no colours"),
+    };
+    assert_eq!(count(&d).0, 21);
+    d.say_on("seat", "colors-more", What::Press);
+    d.wait(0.3);
+    let (all, locked) = count(&d);
+    assert!(all == 64 && (2..30).contains(&locked), "{all} {locked}");
+}
+
+/// Friends need not know who is there.
+#[test]
+fn invisible_to_friends() {
+    let mut d = desk(sample::full());
+    d.menu.open(&mut d.ui, "online");
+    d.say_on("online", "tab", What::Choose(1));
+    d.say_on("online", "hide", What::Press);
+    assert!(d.asked(|o| matches!(o, Out::Hide(true))) == 1 && d.menu.world.online.hidden == Some(true));
+    d.say_on("online", "hide", What::Press);
+    assert_eq!(d.asked(|o| matches!(o, Out::Hide(false))), 1);
+}
+
+/// Missions with places on a land: a press on what belongs to one is a press on its name.
+#[test]
+fn a_continent_is_pressed_on_the_land() {
+    let mut d = desk(sample::full());
+    d.menu.open_campaign(&mut d.ui, "s2:world");
+    d.wait(0.5);
+    let land = d.ui.rect("mission-list".into()).expect("the land");
+    let page = d.menu.shown();
+    let Some(Body::Items(all)) = page.part("main") else { panic!("no missions") };
+    let i = &all.items[1];
+    let (from, to) = (i.outline[0], i.outline[2]);
+    let at = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+    let at = (land.x + land.w * at.0, land.y + land.h * at.1);
+    assert!(!d.ui.rect(i.id).expect("its name").contains(at.0, at.1));
+    let events = d.click_at(at, 0.0);
+    assert!(events.iter().any(|e| e.id == i.id && matches!(e.what, What::Press)), "{events:?}");
+}
+
 /// A mission that is not open yet: whoever wants to play it all the same is asked first.
 #[test]
 fn a_mission_out_of_its_turn() {

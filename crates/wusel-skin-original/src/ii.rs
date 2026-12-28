@@ -289,6 +289,33 @@ pub fn logo(folder: &Path, language: &str) -> Result<Image, String> {
     Ok(art::twice(&art::trimmed(&name)))
 }
 
+/// Its picture of the world on the sea behind it, for the Mission CD's campaign, and a camp at each of
+/// these places. `size`: of what is shown of the page, `at`: where the picture begins on it.
+pub fn world(folder: &Path, (size, at): ((u16, u16), (u16, u16)), camps: &[(u16, u16)]) -> Result<Image, String> {
+    let open = |file: &str| {
+        let l = Lbm::open(&resolve(folder, file)).map_err(|e| format!("{file}: {e}"))?;
+        Ok::<_, String>(image(&l.picture, &l.palette))
+    };
+    let (mut page, mut land) = (open("GFX/PICS/SETUP990.LBM")?, open("GFX/PICS/WORLD.LBM")?);
+    // (bright red is what is not land)
+    for p in land.rgba.chunks_exact_mut(4).filter(|p| p[0] > 200 && p[1] < 8 && p[2] < 8) {
+        p[3] = 0;
+    }
+    // (on its own page it lies at 64, 70)
+    let more = (64 - i32::from(at.0), 70 - i32::from(at.1));
+    page = art::crop(&page, Cut(more.0, more.1, size.0.into(), size.1.into()));
+    art::put(&mut page, &land, (at.0.into(), at.1.into()));
+    let colours = Palette::open(&resolve(folder, content::PALETTE)).map_err(|e| e.to_string())?;
+    let io = Archive::open(&resolve(folder, content::IO_ARCHIVE)).map_err(|e| e.to_string())?;
+    if let Some(camp) = io.picture(content::io::CAMP).map(|p| image(p, &colours)) {
+        for (x, y) in camps {
+            let at = (i32::from(*x) - camp.w as i32 / 2, i32::from(*y) - camp.h as i32 / 2);
+            art::put(&mut page, &camp, at);
+        }
+    }
+    Ok(art::twice(&page))
+}
+
 /// What is behind a page.
 fn place(kind: &str) -> &'static str {
     match kind {

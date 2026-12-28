@@ -85,6 +85,8 @@ pub struct Free {
     /// The places in whose list of tribes somebody has unfolded those that only have other pictures
     /// (`false`: folded again), until the list is opened the next time.
     pub pictures: BTreeMap<u8, bool>,
+    /// Somebody has asked for the colours that have no name.
+    pub all_colors: bool,
 }
 
 /// The goods at the start.

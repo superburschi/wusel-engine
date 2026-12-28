@@ -1338,6 +1338,8 @@ pub struct Online {
     /// The month in which the account of somebody who asks was made ([`Friend::since`]), by name.
     pub since: std::collections::BTreeMap<String, String>,
     pub friend_code: Option<String>,
+    /// Friends see whoever plays here as offline; `None`: the service has no such thing.
+    pub hidden: Option<bool>,
     pub account: Option<Account>,
     pub ladders: Vec<Ladder>,
     /// Looking for somebody to play a rated match: how many do.
@@ -1765,8 +1767,8 @@ pub struct Line {
 /// `Ui::picture`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Picture {
-    /// The land of a campaign, for places on it.
-    Campaign(String),
+    /// The land of a campaign, for places on it, and those of its missions that are won.
+    Campaign(String, Vec<String>),
     /// The sign of a people on its colour, by the names of `wusel_drawings::emblems`.
     Emblem(&'static str),
     /// Of a campaign, by its id: what the game itself has painted of that, from its files; where it
@@ -1833,7 +1835,7 @@ impl Picture {
     pub fn is_made(&self) -> bool {
         use Picture::*;
         match self {
-            Campaign(_) | Emblem(_) | Painting(..) | Mission(..) | Briefing(..) | Map(_) | MapLarge(_) | Repeated { .. } | Land(_) | Offer(_) | Generated(_) | Symmetry(..) => true,
+            Campaign(..) | Emblem(_) | Painting(..) | Mission(..) | Briefing(..) | Map(_) | MapLarge(_) | Repeated { .. } | Land(_) | Offer(_) | Generated(_) | Symmetry(..) => true,
             Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Sign(..) | Picture::Report | Ground(_) => true,
             Subject(_, _, kind, _) | Dressed(_, _, kind, ..) => matches!(kind, self::Subject::Building | self::Subject::Unit | self::Subject::Good),
             Honour(_) => false,
