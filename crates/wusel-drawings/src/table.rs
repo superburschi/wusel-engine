@@ -1256,6 +1256,12 @@ static S3_ROMANS_WINERY: [Picture; 4] = [
 ];
 
 #[rustfmt::skip]
+static S3_ROMANS_SITESTONE: [Picture; 2] = [
+    Picture::new(include_bytes!("../pictures/s3-romans/sitestone-house.png"), [19, 13], false),
+    Picture::new(include_bytes!("../pictures/s3-romans/sitestone-shadow.png"), [16, 11], true),
+];
+
+#[rustfmt::skip]
 static S3_ROMANS_SKINNER: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s3-romans/skinner-house.png"), [57, 59], false),
     Picture::new(include_bytes!("../pictures/s3-romans/skinner-shadow.png"), [51, 27], true),
@@ -1992,6 +1998,12 @@ static S4_ROMANS_WINERY: [Picture; 4] = [
 ];
 
 #[rustfmt::skip]
+static S4_ROMANS_SITESTONE: [Picture; 2] = [
+    Picture::new(include_bytes!("../pictures/s4-romans/sitestone-house.png"), [22, 15], false),
+    Picture::new(include_bytes!("../pictures/s4-romans/sitestone-shadow.png"), [18, 12], true),
+];
+
+#[rustfmt::skip]
 static S4_ROMANS_SKINNER: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s4-romans/skinner-house.png"), [96, 107], false),
     Picture::new(include_bytes!("../pictures/s4-romans/skinner-shadow.png"), [93, 56], true),
@@ -2335,7 +2347,7 @@ static S4_TROJANS_TENT: [Picture; 4] = [
     Picture::new(include_bytes!("../pictures/s4-trojans/tent-frameshadow.png"), [108, 47], true),
 ];
 
-pub static ALL: [Art; 255] = [
+pub static ALL: [Art; 257] = [
     Art {
         kind: Kind::Charburner,
         manner: Manner::S2Romans,
@@ -3657,6 +3669,17 @@ pub static ALL: [Art; 255] = [
         stand: None,
     },
     Art {
+        kind: Kind::SiteStone,
+        manner: Manner::S3Romans,
+        pictures: &S3_ROMANS_SITESTONE,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: None,
+        plan: None,
+        stand: None,
+    },
+    Art {
         kind: Kind::Skinner,
         manner: Manner::S3Romans,
         pictures: &S3_ROMANS_SKINNER,
@@ -4666,6 +4689,17 @@ pub static ALL: [Art; 255] = [
         smoke: Some((0, [-7, -116])),
         yard: Some(Yard { flag: [31, -70], door: [-21, 9], goods: [7, 66] }),
         plan: Some(Plan { blocked: &[(-5, -3, -3), (-4, -3, -2), (-3, -3, -1), (-2, -3, 1), (-1, -2, 2), (0, -2, 3), (1, -2, -2), (1, 1, 3), (2, -1, -1), (2, 2, 3), (3, 0, 0)], door: [0, 1], takes: [3, 4], gives: [3, 5], works: [-1, 4] }),
+        stand: None,
+    },
+    Art {
+        kind: Kind::SiteStone,
+        manner: Manner::S4Romans,
+        pictures: &S4_ROMANS_SITESTONE,
+        snow: false,
+        door_y: 0,
+        smoke: None,
+        yard: None,
+        plan: None,
         stand: None,
     },
     Art {

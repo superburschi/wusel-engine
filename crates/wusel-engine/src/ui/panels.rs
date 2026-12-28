@@ -41,8 +41,14 @@ pub(super) enum Bind {
 /// How many carriers may still learn a trade: in each economy sector those above the least
 /// number, whether they stand about, carry something or are on their way to a tool. Those
 /// outside all sectors don't count.
-fn spare(carriers: &HashMap<u32, u32>, least: u16) -> u32 {
-    carriers.iter().filter(|(sector, _)| **sector != 0).map(|(_, n)| n.saturating_sub(least.into())).sum()
+fn spare(carriers: &HashMap<u32, [u32; 2]>, least: u16) -> u32 {
+    carriers.iter().filter(|(sector, _)| **sector != 0).map(|(_, [n, _])| n.saturating_sub(least.into())).sum()
+}
+
+/// How many of them can do so at once: either those at work or the least number has to be taken off,
+/// whichever is more. (Whoever works is one of those who stay.)
+fn free_now(carriers: &HashMap<u32, [u32; 2]>, least: u16) -> u32 {
+    carriers.iter().filter(|(sector, _)| **sector != 0).map(|(_, [n, idle])| n.saturating_sub(least.into()).min(*idle)).sum()
 }
 
 /// Per-frame numbers about all players.
@@ -55,8 +61,8 @@ pub(super) struct Stats {
     pub(super) local: HashMap<u16, u32>,
     /// Per player index: idle carriers, striking carriers.
     idle: Vec<u32>,
-    /// The local player's carriers in each of their economy sectors.
-    carriers_here: HashMap<u32, u32>,
+    /// The local player's carriers in each of their economy sectors, and those of them without work.
+    carriers_here: HashMap<u32, [u32; 2]>,
     strike: Vec<u32>,
     /// The local player's settlers without work, see [`super::glance::idle`].
     pub(super) waiting: [u32; 4],
@@ -350,7 +356,9 @@ impl Ui {
                     }
                     if st.stype == settler::CARRIER {
                         if e.owner == self.player {
-                            *s.carriers_here.entry(eco_at(e.pos)).or_default() += 1;
+                            let here = s.carriers_here.entry(eco_at(e.pos)).or_default();
+                            here[0] += 1;
+                            here[1] += u32::from(super::glance::idle(st).is_some());
                         }
                         if st.strike {
                             s.strike[pi] += 1;
@@ -447,7 +455,7 @@ impl Ui {
         self.count_free(g);
         self.fill_glance(g, &stats);
         // count labels
-        let (one_number, free) = (crate::options::on("fine_bars"), spare(&stats.carriers_here, ps.min_carriers));
+        let (one_number, free) = (crate::options::on("fine_bars"), free_now(&stats.carriers_here, ps.min_carriers));
         let binds: Vec<(usize, u16, String)> = self
             .bindings
             .iter()
@@ -708,7 +716,7 @@ impl Ui {
             (625, goods(&[good::GOLDBAR]).to_string()),
             (624, goods(&[good::SWORD, good::BOW, good::BATTLEAXE, good::BLOWGUN, good::BACKPACKCATAPULT]).to_string()),
             (630, goods(&[good::BREAD, good::MEAT, good::FISH]).to_string()),
-            (631, spare(&s.carriers_here, ps.min_carriers).to_string()),
+            (631, if crate::options::on("fine_bars") { free_now } else { spare }(&s.carriers_here, ps.min_carriers).to_string()),
             (632, ps.beds.to_string()),
             (633, self.count(s, player, &soldiers).to_string()),
             (637, percent(g.offence(player))),
@@ -2871,18 +2879,20 @@ impl Ui {
 
 #[cfg(test)]
 mod tests {
-    use super::{spare, spread};
+    use super::{free_now, spare, spread};
 
     /// Carriers, and what the original showed for them in the first minutes of a match; while
     /// it showed them, some carried building material and up to ten went for their tools.
     #[test]
     fn carriers_that_may_learn_a_trade() {
         for (carriers, shown) in [(100, 95), (99, 94), (90, 85), (88, 83), (87, 82), (86, 81)] {
-            assert_eq!(spare(&[(1, carriers)].into(), 5), shown);
+            assert_eq!(spare(&[(1, [carriers, 20])].into(), 5), shown);
         }
         // each sector keeps its own, and nobody is taken from outside
-        assert_eq!(spare(&[(1, 20), (2, 3), (0, 9)].into(), 5), 15);
-        assert_eq!(spare(&[(1, 20)].into(), 25), 0);
+        let sectors = [(1, [20, 12]), (2, [3, 3]), (0, [9, 9])].into();
+        assert_eq!((spare(&sectors, 5), spare(&sectors, 25)), (15, 0));
+        // at once only those without work, and never the reserve: 8 are at work, or 10 or 25 have to stay
+        assert_eq!([5, 8, 10, 25].map(|least| free_now(&sectors, least)), [12, 12, 10, 0]);
     }
 
     #[test]

@@ -1071,5 +1071,12 @@
  "Settlers IV: a right click on the small map shows it large over the match, and one more closes it. Selected soldiers are still sent there (option \"Enlarge the small map\")": "工人物语4：右键点击小地图可将它放大显示在对局上方，再点一次即关闭。已选中的士兵仍会被派往该处（选项“放大小地图”）",
  "Settlers IV: the question mark for the help is golden and stands beside the computer, and the tabs of the menu are spread evenly": "工人物语4：帮助的问号改为金色，位于电脑按钮旁边；菜单的标签页均匀分布",
  "Settlers IV: in multiplayer the line for writing is always there in the window of messages and chat": "工人物语4：多人游戏中，消息与聊天窗口始终显示输入行",
- "Savegames, replays and maps have symbols of their own in the file manager, drawn for every size (Windows and Linux)": "存档、录像和地图在文件管理器中有了各自的图标，每种尺寸都单独绘制（Windows 和 Linux）"
+ "Savegames, replays and maps have symbols of their own in the file manager, drawn for every size (Windows and Linux)": "存档、录像和地图在文件管理器中有了各自的图标，每种尺寸都单独绘制（Windows 和 Linux）",
+ "Settlers IV: the hard computer player attacks with its whole army or not at all: it waits until it is as strong as those it would meet": "工人物语4：困难电脑玩家要么全军出击，要么按兵不动：它会等到实力不弱于将要遇到的对手",
+ "Settlers IV: with few goods the computer player gets its economy going: a toolsmith with coal and iron comes early, and it makes the tools it lacks": "工人物语4：初始货物较少时，电脑玩家也能发展经济：尽早建造工具匠并供应煤和铁，打造缺少的工具",
+ "Settlers IV: the hard computer player builds a storage area for gold and weapons before the barracks as soon as it can spare boards and stones, and keeps fewer settlers back from its army": "工人物语4：困难电脑玩家一有多余的木板和石头，就先于兵营建造存放黄金和武器的仓库，并留下更少的定居者不参军",
+ "Settlers IV: \"Free settlers\" are those who can learn a trade at once, everywhere the same number (option \"Bars move smoothly\")": "工人物语4：“空闲定居者”指能立即学习职业的人，各处显示同一数字（选项“平滑的进度条”）",
+ "Settlers IV: the rivers of new random maps reach the sea; in the original they end a little before it (option \"Rivers reach the sea\")": "工人物语4：新随机地图的河流会流入大海；原版中河流在离海不远处中断（选项“河流入海”）",
+ "Settlers III: equal armies have equal chances, no matter who joined first": "工人物语3：实力相同的军队胜算相同，与谁先加入无关",
+ "Settlers I and II: a new building site begins with a stone in the graphics of Settlers III and IV, too": "工人物语1和2：使用工人物语3和4的画面时，新工地也以一块基石开始"
 }

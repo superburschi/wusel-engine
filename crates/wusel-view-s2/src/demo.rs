@@ -293,6 +293,8 @@ fn town(b: &mut Builder, player: u8, nation: Nation, kinds: &[(Building, Option<
         } else if player == 3 && i >= 24 {
             info.stage = match i {
                 24 => Stage::Levelling,
+                // (nobody has begun yet)
+                25 => Stage::Construction { boards: 0, stones: 0, frame: 0, walls: 0 },
                 _ => Stage::Construction { boards: 3, stones: 2, frame: 100, walls: 60 },
             };
         } else if matches!(kind, Building::Storehouse | Building::Fortress) {

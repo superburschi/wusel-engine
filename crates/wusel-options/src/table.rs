@@ -648,6 +648,8 @@ pub const OPTIONS: &[Opt] = &[
     rule("blow_counts", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("trade_both_ways", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("trade_first", C::Gameplay, &[S4], Kind::Switch, [0, 0, 0]),
+    // (whoever arranges the match sends its map)
+    local("river_mouths", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("small_repairs", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("sites_first", C::Gameplay, &[S4], Kind::Switch, [0, 1, 1]),
     rule("site_settings", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),

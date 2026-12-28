@@ -441,6 +441,7 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
                 println!("  {now} min {} {} medics {} leaders {} tools {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], of(35..=37), of(wusel_game::military::SQUAD_LEADER..=wusel_game::military::SQUAD_LEADER), [good::AXE, good::SAW, good::PICKAXE, good::SHOVEL, good::HAMMER, good::ROD, good::SCYTHE].map(|t| c.stock(t).to_string()).join("/"));
                 let each = [good::AXE, good::SAW, good::PICKAXE, good::SHOVEL, good::HAMMER, good::ROD, good::SCYTHE].map(|k| made(&[k]).to_string()).join("/");
                 println!("  {now} min {} {} tools made {each}", sides[side].0, NAMES[usize::from(g.tribe_of(p))]);
+                println!("  {now} min {} {} guards: {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], guards(g, p));
                 println!("  {now} min {} {} iron: tools {tools} special {special} attacks {attacks} armour {} land {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], made(&[good::ARMOR]), g.world.owner.iter().filter(|o| **o == p).count() / 40);
                 let folk = format!("could [{}] {} on strike {strike} still [{}] lost {lost} {} mines {} priests {priests} mana {}", could.join(" "), people.join(" "), still.join(" "), plans.unwrap_or_default(), mines.join(" "), g.players[usize::from(p) - 1].mana);
                 println!("  {now} min {} {}: {:?} {} | {} | {} sites {} | {} | ores {}", sides[side].0, NAMES[usize::from(g.tribe_of(p))], done(g, p, &seen), houses.join(" "), stock.join(" "), sites.len(), sites.join(" "), folk, ores.join(" "));
@@ -463,6 +464,31 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
         everybody().filter(|x| x.1 == side).for_each(|x| sum.iter_mut().zip(done(g, x.0, &seen)).for_each(|(s, n)| *s += n));
         sum
     }) }
+}
+
+/// How much of its border on land somebody guards: at least six fighters within 24 cells. Then the same where an enemy
+/// lives within 60 cells, and how many of all fighters stand with five others.
+fn guards(g: &Game, p: u8) -> String {
+    let w = &g.world;
+    let men: Vec<Pos> = g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Settler(s) if matches!(warrior_type(s.stype), wt::SWORD | wt::BOW))).map(|e| e.pos).collect();
+    let all = |i: usize| Pos::new(i as i32 % w.w, i as i32 / w.w);
+    let theirs: Vec<Pos> = (0..w.owner.len()).step_by(97).filter(|i| w.owner[*i] != 0 && g.enemies(p, w.owner[*i])).map(all).collect();
+    let (mut n, mut near) = ([0; 2], [0; 2]);
+    for i in (0..w.owner.len()).step_by(3).filter(|i| w.owner[*i] == p) {
+        let at = all(i);
+        if w.blocked(at) || !(0..6).any(|d| w.inside(at.step(d)) && w.owner_at(at.step(d)) != p) {
+            continue;
+        }
+        let guarded = men.iter().filter(|m| m.dist(at) <= 24).count() >= 6;
+        let kinds = 1 + usize::from(theirs.iter().any(|t| t.dist(at) <= 60));
+        for k in 0..kinds {
+            n[k] += 1;
+            near[k] += usize::from(guarded);
+        }
+    }
+    let part = |k: usize| near[k] * 100 / n[k].max(1);
+    let together = men.iter().filter(|m| men.iter().filter(|o| o.dist(**m) <= 12).count() >= 6).count();
+    format!("border {} guarded {} %, towards enemies {} guarded {} %, fighters {} in groups {}", n[0], part(0), n[1], part(1), men.len(), together)
 }
 
 /// Fields of a player that do not touch most of the land.

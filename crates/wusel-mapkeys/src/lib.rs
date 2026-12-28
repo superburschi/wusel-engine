@@ -32,4 +32,4 @@ pub mod s3;
 pub mod s4;
 
 pub use key::{Key, Mirror, NoKey};
-pub use name::MapKey;
+pub use name::{MapKey, rivers_reach_the_sea};

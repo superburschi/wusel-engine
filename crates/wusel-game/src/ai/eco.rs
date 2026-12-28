@@ -59,7 +59,7 @@ pub mod b {
 }
 
 /// Goods not in `ids::good`.
-mod gd {
+pub(super) mod gd {
     pub const AGAVE: u8 = 1;
     pub const GOAT: u8 = 13;
     pub const GOLDORE: u8 = 15;
@@ -1649,7 +1649,9 @@ impl EcoAi {
         let toolsmith_working = census.built(b::TOOLSMITH) > 0;
         let toolsmith_known = self.count_all(pa, b::TOOLSMITH) > 0;
         let iron_smelter = self.count_all(pa, b::SMELTIRON) > 0;
-        if toolsmith_known || !iron_smelter {
+        if let Some(first) = self.first_tool(g, player, pa) {
+            self.order_the_first(g, player, first);
+        } else if toolsmith_known || !iron_smelter {
             if toolsmith_working {
                 let orders = g.players[player as usize - 1].tool_orders.clone();
                 for (k, &t) in tools.iter().enumerate() {
@@ -1901,7 +1903,7 @@ impl EcoAi {
             let nobody = if sturdy { self.hands_left(g, player, pa, s.btype) <= 0 } else { pa.census.stock(t) == 0 && !Self::has_trained(g, player, pa, s.btype) };
             if nobody {
                 let toolsmith = pa.census.built(b::TOOLSMITH) > 0;
-                if toolsmith && g.players[player as usize - 1].tool_orders[t as usize] == 0 {
+                if toolsmith && !self.is_poor(g, player, pa) && g.players[player as usize - 1].tool_orders[t as usize] == 0 {
                     g.ai_cmd(player, Command::SetToolOrder { player, good: t, count: 1 });
                 }
                 if !begun && (sturdy || !toolsmith) {
@@ -1909,7 +1911,7 @@ impl EcoAi {
                 }
             }
         }
-        begun || Self::is_wanted(pa, s.btype) || Self::prerequisite(g, pa, s.btype)
+        begun || Self::is_wanted(pa, s.btype) || Self::prerequisite(g, pa, s.btype) || Self::is_for_the_poor(s.btype) && self.is_poor(g, player, pa) || s.btype == crate::ids::building::STORAGEAREA
     }
 
     /// People manager.
@@ -1934,7 +1936,7 @@ impl EcoAi {
         let carriers = c.settlers(CARRIER) as i32;
         let working =
             (c.built(b::COALMINE) + c.built(b::STONECUTTER) + c.built(b::WOODCUTTER)) as i32;
-        let min = (7 * working + 10).min(carriers - 10).clamp(5, 80) as u16;
+        let min = (7 * working + 10).min(carriers - 10).clamp(5, pa.skill_if_sturdy(g).reserve.max(5) as i32) as u16;
         if g.players[player as usize - 1].min_carriers != min {
             g.ai_cmd(player, Command::SetMinCarriers { player, count: min });
         }
@@ -2290,7 +2292,7 @@ impl EcoAi {
                 }
                 if !self.permission(g, player, pa, s, key) {
                     // (a plan goes on without what would wait for a tool nobody makes)
-                    let in_vain = pa.follows_a_plan() && self.lacks_a_tool(g, player, pa, s.btype);
+                    let in_vain = (pa.follows_a_plan() || self.is_poor(g, player, pa)) && self.lacks_a_tool(g, player, pa, s.btype);
                     return (!in_vain, in_vain);
                 }
                 // (another one may have come there since the place was chosen, also one it has conquered)

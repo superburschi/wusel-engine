@@ -10,8 +10,9 @@ use crate::picture;
 use crate::s3_for_s4::{drink, figures, manner, own_door};
 use crate::s4::building::catapult;
 use crate::s4::figure::Figure;
+use crate::s4::pictures;
 use crate::s4::place::Place;
-use wusel_drawings::Kind;
+use wusel_drawings::{Kind, Manner};
 use wusel_drawings::people::{Job as Trade, Move};
 use wusel_formats_s2::content::Building;
 use wusel_formats_s3::contents::{Action, Building as Three, Direction as To, Good, People, Settler};
@@ -181,7 +182,7 @@ impl S3Look {
                 scene.list.retain(|p| p.visible > 0.0);
                 lay(&mut scene, &m.place, Paint::None, out);
                 if frame == 0.0 {
-                    mark(MarkInfo::SiteSign, &on_node(), out)?;
+                    put_own(pictures::site_stone(Manner::S3Romans)?, &on_node(), out);
                 }
                 // Before the house, left of the way to the flag.
                 for (good, count, [x, y]) in

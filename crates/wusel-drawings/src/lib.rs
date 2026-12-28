@@ -169,6 +169,8 @@ pub enum Kind {
     GoldSmelter,
     /// Makes tools and weapons of stone.
     StoneWorkshop,
+    /// The first stone of a new building: one for all peoples of a game, and never half built.
+    SiteStone,
     /// Skins animals and stretches their hides to dry.
     Skinner,
     /// Makes leather of hides in vats of tan.
@@ -181,7 +183,7 @@ pub enum Kind {
 
 impl Kind {
     /// The place in this list is the number of the kind: new ones go to the end.
-    pub const ALL: [Self; 79] = [
+    pub const ALL: [Self; 80] = [
         Self::Charburner,
         Self::Residence,
         Self::Healer,
@@ -257,6 +259,7 @@ impl Kind {
         Self::Cook,
         Self::GoldSmelter,
         Self::StoneWorkshop,
+        Self::SiteStone,
         Self::Skinner,
         Self::Tannery,
         Self::LeatherWorks,
@@ -646,7 +649,12 @@ mod tests {
     #[test]
     fn pictures_are_whole_and_stand_on_their_point() {
         for a in all() {
-            assert_eq!(a.pictures.len(), if a.snow { 7 } else { 4 }, "{:?}", a.kind);
+            let count = match a.kind {
+                Kind::SiteStone => 2,
+                _ if a.snow => 7,
+                _ => 4,
+            };
+            assert_eq!(a.pictures.len(), count, "{:?}", a.kind);
             for (n, p) in a.pictures.iter().enumerate() {
                 let what = format!("{:?} {n}", a.kind);
                 let i = p.get();
@@ -677,7 +685,8 @@ mod tests {
     #[test]
     fn the_yard_belongs_to_the_house() {
         for a in all() {
-            assert_eq!(a.yard.is_none(), a.manner.shadow() == 64 || a.kind.is_ornament(), "{:?}", a.kind);
+            let nobody_enters = a.kind.is_ornament() || a.kind == Kind::SiteStone;
+            assert_eq!(a.yard.is_none(), a.manner.shadow() == 64 || nobody_enters, "{:?}", a.kind);
             let Some(yard) = a.yard else { continue };
             let what = format!("{:?} {:?}", a.kind, a.manner);
             let (house, [x, y]) = (a.house(false).get(), a.house(false).origin);
@@ -701,7 +710,7 @@ mod tests {
     fn ground_plans_leave_room_for_the_settlers() {
         for a in all() {
             let what = format!("{:?} {:?}", a.kind, a.manner);
-            assert_eq!(a.plan.is_some(), a.manner.shadow() == 128, "{what}: only Settlers IV");
+            assert_eq!(a.plan.is_some(), a.manner.shadow() == 128 && a.kind != Kind::SiteStone, "{what}: only Settlers IV");
             let Some(plan) = a.plan else { continue };
             let yard = a.kind == Kind::Storehouse;
             assert_eq!(plan.blocks([0, 0]), !yard, "{what}: the house stands on its point");

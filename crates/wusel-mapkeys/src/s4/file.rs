@@ -2,7 +2,7 @@
 
 //! The map that a name stands for, as a file of Settlers IV.
 
-use super::{Map, Sizes, generate, ground};
+use super::{Map, Sizes, generate, ground, water};
 use crate::key::Key;
 use crate::kept::Kept;
 use std::path::Path;
@@ -17,13 +17,20 @@ const PICTURE: usize = 256;
 /// Makes the map that a name stands for; `None` if it is the name of a file.
 /// Settlers IV has to be installed.
 pub fn open(path: &Path) -> Option<Result<MapFile>> {
-    static MADE: Kept<(Key, Sizes)> = Kept::new();
+    static MADE: Kept<(Key, Sizes, bool)> = Kept::new();
     let is_one = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ENDING));
     is_one.then(|| {
         let key = crate::name::key_in::<Key>(path).ok_or_else(|| Error::Invalid(format!("{}: {}", path.display(), crate::NoKey)))?;
         let game = wusel_formats::install::find().ok_or_else(|| Error::Invalid("Settlers IV is not installed".into()))?;
-        let with = (key, Sizes::read(&game)?);
-        MapFile::parse(MADE.get(&with, || generate(&with.0, &with.1).file()).to_vec())
+        let with = (key, Sizes::read(&game)?, crate::name::to_the_sea(path));
+        let make = || {
+            let mut map = generate(&with.0, &with.1);
+            if with.2 {
+                water::to_the_sea(&mut map);
+            }
+            map.file()
+        };
+        MapFile::parse(MADE.get(&with, make).to_vec())
     })
 }
 

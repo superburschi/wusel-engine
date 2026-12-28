@@ -77,7 +77,8 @@ KINDS += ["Vineyard", "Winery", "SheepFarm", "Stonemason", "Colosseum", "Outpost
 KINDS += ["GardeningCentre", "Tailor", "SecondCrop", "Smokery", "LianaCutter", "RareTrees", "RareTreeCutter"]
 KINDS += ["FishBreeder", "SpiderFarm", "GoldSpinner"]
 KINDS += ["ClayPit", "Beekeeper", "CoalBurner", "SewingRoom", "BerryFarm", "Collector", "Diker", "SecondBakery", "RecyclingCentre", "HighTower", "Sentry"]
-KINDS += ["Cook", "GoldSmelter", "StoneWorkshop"]
+KINDS += ["Cook", "GoldSmelter", "StoneWorkshop", "SiteStone"]
+BUILDINGS += [("sitestone3", "SiteStone", "S3Romans"), ("sitestone4", "SiteStone", "S4Romans")]
 KINDS += ["Skinner", "Tannery", "LeatherWorks", "Tent"]
 CROPS = ["vine", "barley"]
 STAGES = ["grow0", "grow1", "grow2", "grow3", "ripe", "harvested"]
@@ -210,14 +211,20 @@ def cut(src, name):
             about["stand"] = spots[3]
     elif name.startswith("ornament"):
         node, about = (72, 136), dict(door_y=0)
+    elif name.startswith("sitestone"):       # there is no half-built one
+        node, about = (45, 46), dict(door_y=0)
     else:
         node, about = (72, 87), dict(door_y=0, smoke=[0, -6, -62], yard=dict(flag=[32, -27], door=[25, 16], goods=[-18, 22]))
     pictures = {}
     for what, file in dict(house="house", shadow="house-shadow", frame="frame", frameshadow="frame-shadow").items():
+        if name.startswith("sitestone") and what.startswith("frame"):
+            continue
         im = Image.open(f"{src}/{name}-{file}.png").convert("RGBA")
         x, y, r, b = im.getchannel("A").getbbox()
         pictures[what] = im.crop((x, y, r, b))
         about[what] = [node[0] - x, node[1] - y]
+    if name == "sitestone4":                 # the shadows of that game are a little lighter
+        pictures["shadow"].putalpha(pictures["shadow"].getchannel("A").point(lambda v: 128 if v else 0))
     return pictures, about
 
 

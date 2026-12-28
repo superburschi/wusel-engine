@@ -10,7 +10,7 @@ use super::play::{Overlay, Play, TICK};
 use super::{S4Look, number, on_node, picture, put, tint_from};
 use crate::equals::{Tribe, building_s4, manner_s4};
 use crate::look::*;
-use wusel_drawings::{FRAME, HOUSE, Kind, people};
+use wusel_drawings::{FRAME, HOUSE, Kind, Manner, people};
 use wusel_formats::defines;
 use wusel_formats_s2::content::Building;
 
@@ -222,7 +222,7 @@ impl S4Look {
                 self.grow(&m.place, m.scaffold, frame, out);
                 self.grow(&m.place, m.finished, walls, out);
                 if frame == 0.0 {
-                    put(out, &on_node(), self.pile("GOOD_SHOVEL", 1)?, [14.0, -14.0]);
+                    put(out, &on_node(), pictures::site_stone(Manner::S4Romans)?, [0.0; 2]);
                 }
                 if let Some(tint) = m.tint {
                     tint_from(out, 0, tint);

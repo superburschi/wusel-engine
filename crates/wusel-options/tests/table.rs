@@ -331,6 +331,7 @@ fn shared_or_personal() {
         "stereo_effects",
         "cd_music",
         "few_equal_sounds",
+        "river_mouths",
     ];
     for o in OPTIONS.iter().filter(|o| o.in_presets()) {
         let want = if matches!(o.cat, Category::Economy | Category::Military) || rule.contains(&o.key) {

@@ -16,6 +16,7 @@
 //! * `tribe.rs`: the Dark Tribe of campaign maps, in place of both.
 
 mod at_work;
+mod campaign;
 mod clearing;
 pub mod dark;
 mod desk;
@@ -28,9 +29,11 @@ mod homes;
 mod land;
 pub mod mil;
 mod needs;
+mod poor;
 pub mod script_squads;
 mod skill;
 pub mod steer;
+mod store;
 mod supply;
 pub mod tribe;
 

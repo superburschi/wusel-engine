@@ -949,6 +949,8 @@ struct Opening {
     no_tool: [(usize, u16); 2],
     stone_mines: [usize; 2],
     no_barracks: [(usize, usize); 2],
+    /// Toolsmiths that stand or are being built.
+    smiths: [usize; 2],
 }
 
 fn openings() -> &'static [Opening] {
@@ -1006,8 +1008,9 @@ fn openings() -> &'static [Opening] {
             let pairs = towers.iter().enumerate().flat_map(|(n, a)| towers[..n].iter().map(|b| a.dist(*b)));
             pairs.min().unwrap_or(i32::MAX)
         });
-        let stone_mines = [1, 2].map(|p| g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Building(b) if b.btype == 14)).count());
-        Some(Opening { goods, levels, on_strike, nearest, in_vain, no_tool, stone_mines, no_barracks })
+        let count = |btype: u16| [1, 2].map(|p| g.entities.iter().filter(|e| e.alive && e.owner == p && matches!(&e.kind, Kind::Building(b) if b.btype == btype)).count());
+        let (stone_mines, smiths) = (count(14), count(21));
+        Some(Opening { goods, levels, on_strike, nearest, in_vain, no_tool, stone_mines, no_barracks, smiths })
     };
     ALL.get_or_init(|| {
         std::thread::scope(|s| {
@@ -1016,6 +1019,56 @@ fn openings() -> &'static [Opening] {
             all.into_iter().filter_map(|t| t.join().unwrap()).collect()
         })
     })
+}
+
+/// With few goods there is neither a rod nor a scythe: only a toolsmith makes one, and without him nothing
+/// goes on. (Easy ones may take longer.)
+#[test]
+fn with_few_goods_they_have_a_toolsmith() {
+    for o in openings() {
+        eprintln!("goods {}, levels {:?}: toolsmiths {:?}", o.goods, o.levels, o.smiths);
+        for (level, smiths) in o.levels.into_iter().zip(o.smiths) {
+            assert!(level == 1 || o.goods != 1 || smiths > 0, "goods {}, levels {:?}: {:?}", o.goods, o.levels, o.smiths);
+        }
+    }
+}
+
+/// Whoever is strong enough sets out with nearly everybody at once, and whoever is not stays at home.
+#[test]
+fn one_army_goes_or_none() {
+    let Some(mut g) = game(RUSH) else { return };
+    (g.tweaks.make_way, g.tweaks.sturdy_computers) = (true, true);
+    for (p, soldiers) in [(1, 60), (2, 15)] {
+        arm(&mut g, p, soldiers);
+        g.set_ai(p, 3);
+        // (abroad as well as at home: only how many there are counts)
+        g.mil.players[usize::from(p) - 1].strength_override = 100;
+        g.ai_set_var(p, "AttackDelay", [1, 1, 1]);
+    }
+    let attacks = |g: &Game| [0, 1].map(|p: usize| g.ai.players[p].mil.as_ref().map_or(0, |m| m.attacks));
+    let gone = |g: &Game| {
+        let squads = &g.ai.players[0].mil.as_ref().unwrap().squads;
+        // (2: on their way to an enemy)
+        let men = |out: bool| squads.iter().filter(|s| !out || s.target != 0).map(|s| s.members.len()).sum::<usize>();
+        (men(true), men(false))
+    };
+    for half_minute in 1..=60 {
+        for _ in 0..30 * 14 {
+            g.step(&[]);
+            if attacks(&g) != [0, 0] {
+                break;
+            }
+        }
+        let now = attacks(&g);
+        if now != [0, 0] {
+            let (out, all) = gone(&g);
+            eprintln!("after {half_minute} half minutes: attacks {now:?}, {out} of {all} are on their way");
+            assert_eq!(now[1], 0, "the weaker one attacks");
+            assert!(out * 10 >= all * 6, "only {out} of {all} go");
+            return;
+        }
+    }
+    panic!("nobody attacks: {}", summary(&g, 1));
 }
 
 /// Whoever has no bed goes on strike. That does not happen to a computer player in the first twenty

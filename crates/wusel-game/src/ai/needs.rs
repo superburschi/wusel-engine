@@ -392,7 +392,8 @@ impl EcoAi {
         let sites = pa.census.buildings.iter().filter(|x| !x.built).map(|x| x.btype);
         let first = [b::COALMINE, b::IRONMINE, b::TOOLSMITH];
         let there = |t: u16| pa.census.count(t) > 0;
-        let keeps = pa.census.built(b::TOOLSMITH) == 0 && (there(btype) || !first.contains(&btype));
+        let lasts = pa.census.built(b::TOOLSMITH) > 0 && pa.census.stock(good::IRONBAR) > 0;
+        let keeps = !lasts && (there(btype) || !first.contains(&btype));
         let kept = first.into_iter().filter(|&t| keeps && t != btype && !there(t));
         // each trade by itself: a miner without work is of no use to a stonecutter's hut
         let mut trades: BTreeMap<i32, (i32, i32)> = BTreeMap::from([(who(btype), (0, 0))]);

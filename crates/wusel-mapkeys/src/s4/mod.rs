@@ -27,6 +27,7 @@ use layout::{Cell, Layout};
 pub use file::{ENDING, open};
 pub use finish::Sizes;
 pub use preview::{Preview, preview};
+pub use water::to_the_sea;
 
 /// Kinds of ground.
 pub(crate) mod ground {

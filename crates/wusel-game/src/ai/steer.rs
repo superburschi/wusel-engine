@@ -421,6 +421,18 @@ impl EcoAi {
             }
         }
         self.no_place.retain(|x| x.1 + NO_PLACE > g.tick);
+        // (nobody would ever make the tools the rest waits for)
+        if let Some(btype) = self.next_of_the_poor(g, player, pa) {
+            let at = Self::between(pa, btype).unwrap_or(pa.base);
+            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
+            return;
+        }
+        self.tell_the_store(g, player, pa);
+        if let Some(at) = self.next_store(g, pa) {
+            let btype = crate::ids::building::STORAGEAREA;
+            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
+            return;
+        }
         // stones come before everything else that needs them, those that lie about first
         let begun = |t: u16| self.planned(t) > 0 || pa.census.buildings.iter().any(|x| !x.built && x.btype == t);
         // (a plan says when it is time for the next one, unless there is nothing left to build with)

@@ -109,3 +109,33 @@ fn two_games() {
     let t = tally(&book, [army(GameId::S3, 0, &[(of(GameId::S3), 10)]), army(GameId::S4, 0, &[(of(GameId::S4), 10)])], Place::Between, 8);
     assert!(t.percent()[2] <= 25, "{t:?}");
 }
+
+/// How much it matters who has the first turn and who stands on the left, for equal armies:
+/// `cargo test … the_four_ways_round -- --ignored --nocapture` (`N`: fights of each way).
+#[test]
+#[ignore = "for measuring"]
+fn the_four_ways_round() {
+    let n: u64 = std::env::var("N").ok().and_then(|n| n.parse().ok()).unwrap_or(100);
+    for game in [GameId::S3, GameId::S4] {
+        let Some(book) = book(game) else { continue };
+        let all = soldiers(Tribe { game, number: 0 });
+        for (name, men) in [("one kind", vec![(all[0].kind, 20)]), ("mixed", all.iter().take(9).map(|s| (s.kind, 6)).collect())] {
+            let armies = [army(game, 0, &men), army(game, 0, &men)];
+            let field = Field::new(Duel { armies, place: Place::Between, options: Vec::new(), changes: Default::default() }, &book).unwrap();
+            let wins: Vec<(u64, Option<usize>)> = std::thread::scope(|s| {
+                let hands: Vec<_> = (0..8).map(|h| { let field = &field; s.spawn(move || (0..4 * n).filter(|i| i % 8 == h).map(|i| (i % 4, field.fight(i).unwrap().winner)).collect::<Vec<_>>()) }).collect();
+                hands.into_iter().flat_map(|h| h.join().unwrap()).collect()
+            });
+            // (odd seeds: the second army is the first player; two and three: the first player on the right)
+            let first_player = |way: u64, w: usize| (w as u64) ^ (way & 1) == 0;
+            let (mut first, mut left) = (0, 0);
+            for (way, w) in &wins {
+                let Some(w) = *w else { continue };
+                let is_first = first_player(*way, w);
+                first += usize::from(is_first);
+                left += usize::from(is_first == (way & 2 == 0));
+            }
+            println!("{game:?} {name}: of {} fights the first player wins {first}, the left side {left}", wins.len());
+        }
+    }
+}

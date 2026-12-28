@@ -547,7 +547,9 @@ impl World<'_> {
         self.write_history();
         self.s.now += SLICE;
         self.peace_turn();
-        for task in self.s.timer.next() {
+        let mut tasks = self.s.timer.next();
+        self.soldiers_in_turn(&mut tasks);
+        for task in tasks {
             match task {
                 Task::Movable(id, turn) => self.movable_turn(id, turn),
                 Task::Building(id) => self.building_turn(id),
@@ -559,6 +561,20 @@ impl World<'_> {
                 Task::Arrow(arrow) => self.arrow_lands(arrow),
                 Task::Shot(shot) => self.shot_lands(shot),
             }
+        }
+    }
+
+    /// Two soldiers who strike at the same moment would always strike in the same order, and the army
+    /// that was there first would win more often: now and then the last one of them begins.
+    fn soldiers_in_turn(&self, tasks: &mut [Task]) {
+        // (as good as by chance, so that no rhythm of strikes meets the same order again and again)
+        if (self.s.now / SLICE).wrapping_mul(0x9e37_79b9) >> 31 == 0 {
+            return;
+        }
+        let is_soldier = |t: &Task| matches!(t, Task::Movable(id, _) if self.s.movables.get(*id).is_some_and(|m| m.kind.is_soldier()));
+        let at: Vec<usize> = (0..tasks.len()).filter(|&i| is_soldier(&tasks[i])).collect();
+        for (&a, &b) in at.iter().zip(at.iter().rev()).take(at.len() / 2) {
+            tasks.swap(a, b);
         }
     }
 

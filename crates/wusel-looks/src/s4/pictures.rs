@@ -6,7 +6,7 @@ use super::files::{Files, set};
 use crate::drawn::{self, Drawing};
 use crate::look::{Image, InFiles, PictureId};
 use crate::picture;
-use wusel_drawings::{Pixels, people, small};
+use wusel_drawings::{HOUSE, Kind, Manner, Pixels, people, small};
 use wusel_formats::gfx::is_player_colored;
 
 /// How dark shadows are: Settlers II takes 64, Settlers IV 128. Over the
@@ -125,6 +125,12 @@ const BUILDINGS: u8 = 254;
 /// of its picture. The shadow is the picture after it.
 pub fn own_building(art: u32, picture: usize) -> Picture {
     Picture::new(BUILDINGS, art * 16 + picture as u32)
+}
+
+/// The first stone of a new building, as `manner`'s game would show it.
+pub fn site_stone(manner: Manner) -> Option<Picture> {
+    let is_it = |a: &wusel_drawings::Art| (a.kind, a.manner) == (Kind::SiteStone, manner);
+    Some(own_building(wusel_drawings::all().iter().position(is_it)? as u32, HOUSE))
 }
 
 /// The same for our own figures.

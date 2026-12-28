@@ -25,7 +25,7 @@ const TRIES: usize = 50;
 const FREE: usize = 96;
 
 /// Flags of a point.
-const BLOCKED: u8 = 1;
+pub(super) const BLOCKED: u8 = 1;
 const NO_HOUSE: u8 = 0x40;
 const TAKEN: u8 = 0x43;
 

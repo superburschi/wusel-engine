@@ -1067,6 +1067,7 @@ impl Home {
     /// about both.
     pub fn frame(&mut self, dt: f32, size: (u32, u32)) -> Vec<Act> {
         self.clock += f64::from(dt);
+        options::use_cores();
         self.size = size;
         // (the picture before this one was seen)
         if self.menu.world.first && self.awake && self.menu.tells_own_doings() {

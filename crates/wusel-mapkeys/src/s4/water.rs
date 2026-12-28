@@ -3,16 +3,17 @@
 //! Rivers from the starts and from anywhere to the sea.
 
 use super::blob::{Waiting, near};
+use super::finish::BLOCKED;
 use super::layout::{Cell, DESERT, LAND, Layout, MOUNTAIN, RIVER, SEA};
 use super::{Map, WAYS, ground};
 use crate::chance::Chance;
 use crate::key::Mirror;
+use std::collections::HashSet;
 
 /// The original's list of points that wait is a ring of this size.
 const WAITING: usize = 1024;
 /// A river that has got lost ends here.
 const LOST: usize = 1 << 16;
-
 
 pub fn rivers(map: &mut Map, layout: &mut Layout, chance: &mut Chance) {
     let s = layout.scale;
@@ -44,6 +45,73 @@ pub fn rivers(map: &mut Map, layout: &mut Layout, chance: &mut Chance) {
         }
         river(map, middle(c), end, chance);
     }
+}
+
+/// So many points at most lie between a river and the sea.
+const GAP: usize = 6;
+
+/// The rivers of the original end two or three points before the sea. On a finished map this leads each of
+/// them that comes close to it there, by the shortest way; all else stays.
+pub fn to_the_sea(map: &mut Map) {
+    let is_river = |g: u8| (ground::RIVER..=ground::MOUTH).contains(&g);
+    let w = map.size;
+    let mut seen = vec![false; map.ground.len()];
+    for i in 0..map.ground.len() {
+        if seen[i] || !is_river(map.ground[i]) {
+            continue;
+        }
+        // the whole river with its arms
+        seen[i] = true;
+        let mut river = vec![i];
+        let mut next = 0;
+        while let Some(at) = river.get(next).copied() {
+            next += 1;
+            for n in near(at, w) {
+                if is_river(map.ground[n]) && !std::mem::replace(&mut seen[n], true) {
+                    river.push(n);
+                }
+            }
+        }
+        // (from its lower part, if there is a way)
+        let low: Vec<usize> = river.iter().copied().filter(|at| map.ground[*at] == ground::MOUTH).collect();
+        let way = way_to_the_sea(map, &river, &low).or_else(|| way_to_the_sea(map, &river, &river));
+        for at in way.into_iter().flatten() {
+            map.ground[at] = ground::MOUTH;
+            (map.object[at], map.resource[at]) = (0, 0);
+            seen[at] = true;
+        }
+    }
+}
+
+/// The points between a part of a river and the shallow water; none lie between them if it is there already.
+fn way_to_the_sea(map: &Map, river: &[usize], part: &[usize]) -> Option<Vec<usize>> {
+    // each point with the one before it
+    let mut found: Vec<(usize, Option<usize>)> = part.iter().map(|at| (*at, None)).collect();
+    let mut known: HashSet<usize> = river.iter().copied().collect();
+    let mut from = 0;
+    for _ in 0..=GAP {
+        let to = found.len();
+        for k in from..to {
+            for n in near(found[k].0, map.size) {
+                if map.ground[n] == ground::SHORE {
+                    let mut way = Vec::new();
+                    let mut at = k;
+                    while let (point, Some(before)) = found[at] {
+                        way.push(point);
+                        at = before;
+                    }
+                    return Some(way);
+                }
+                // (not through trees and stones)
+                let free = map.flags[n] & BLOCKED == 0 && matches!(map.ground[n], 16..=31 | ground::BEACH);
+                if free && known.insert(n) {
+                    found.push((n, Some(k)));
+                }
+            }
+        }
+        from = to;
+    }
+    None
 }
 
 /// The nearest shallow water, over everything.

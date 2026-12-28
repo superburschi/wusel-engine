@@ -88,6 +88,8 @@ skill! {
     needs: i32 = 0,
     /// With a plan, 1: its barracks stand where the ways from the weaponsmiths and gold smelters are short.
     ways: i32 = 0,
+    /// 1: a store for gold and weapons beside its barracks (`store.rs`).
+    store: i32 = 0,
     /// 1: one more mine as soon as its smelters and smiths wait for coal or ore (`at_work.rs`), 2: also for
     /// those that are being built.
     mines: i32 = 0,
@@ -130,10 +132,17 @@ skill! {
     pressed: i32 = 80,
     /// Of a hundred attacks so many go for a single tower, with one squad.
     raids: i32 = 20,
+    /// It attacks with one army that goes on from tower to tower (`campaign.rs`), and only with so many percent of
+    /// its enemy's fighters (0: with single squads, as the original's).
+    whole: i32 = 0,
+    /// The squads that stay at home then, in percent, besides one.
+    guard: i32 = 0,
     /// Carriers without work that are enough: with fewer it builds another house.
     spare: i32 = 30,
     /// Carriers that stay carriers, for a hundred buildings (0: always the same few).
     crew: i32 = 0,
+    /// The most carriers it keeps from learning a trade.
+    reserve: u32 = 80,
     /// Carriers it plans its houses for, for a hundred buildings and sites; diggers and builders with nothing
     /// to do carry, too, when nobody else is free (0: a house when hardly anybody is).
     people: i32 = 0,
@@ -219,7 +228,7 @@ const LEVELS: [Skill; 3] = [
         spare: 50,
         ..OURS
     },
-    Skill { together: 2, large: 1, begins_large: 1, spare: 70, pioneers: 10, geologists: 3, mix: [0, 100, 0], only_best: 1, saves_up: 15, led: 4, ..OURS },
+    Skill { together: 2, large: 1, begins_large: 1, spare: 70, pioneers: 10, geologists: 3, mix: [0, 100, 0], only_best: 1, saves_up: 15, led: 4, whole: 100, ..OURS },
     Skill {
         think: 30,
         pioneers: 20,
@@ -242,6 +251,11 @@ const LEVELS: [Skill; 3] = [
         only_best: 1,
         saves_up: 20,
         led: 4,
+        // (16 matches against single squads: 57 percent of the land, and no coming and going)
+        whole: 100,
+        store: 1,
+        // (as many soldiers as with 80, and more people for everything else)
+        reserve: 20,
         ..OURS
     },
 ];

@@ -124,3 +124,39 @@ fn mirrors() {
         })), "{mirror:?}: {:?}", map.starts);
     }
 }
+
+/// With the option the rivers go on to the sea, and nothing else changes.
+#[test]
+fn rivers_to_the_sea() {
+    let is_river = |g: u8| (96..=99).contains(&g);
+    // those that touch the shallow water, and all but the puddles
+    let rivers = |map: &Map| {
+        let near = |(x, y): (i32, i32)| [(-1, 0), (0, 1), (1, 1), (1, 0), (0, -1), (-1, -1)].map(|(a, b)| (x + a, y + b));
+        let mut left: std::collections::BTreeSet<(i32, i32)> =
+            (0..map.size).flat_map(|y| (0..map.size).map(move |x| (x, y))).filter(|c| is_river(map.ground_at(*c))).collect();
+        let (mut there, mut all) = (0, 0);
+        while let Some(first) = left.pop_first() {
+            let (mut river, mut wet, mut points) = (vec![first], false, 0);
+            while let Some(c) = river.pop() {
+                points += 1;
+                wet |= near(c).iter().any(|n| map.ground_at(*n) == 0);
+                river.extend(near(c).into_iter().filter(|n| left.remove(n)));
+            }
+            if points > 4 {
+                (there, all) = (there + i32::from(wet), all + 1);
+            }
+        }
+        (there, all)
+    };
+    for key in ["LSGN5SF0", "JSHKFBH0", "JSHTH5H0"] {
+        let before = map(key, &Sizes::all(1, 1));
+        let mut after = before.clone();
+        s4::to_the_sea(&mut after);
+        let ((few, all), (most, _)) = (rivers(&before), rivers(&after));
+        assert!(few * 2 < all && most * 10 >= all * 9, "{key}: {few} of {all}, then {most}");
+        let new = (0..before.ground.len()).filter(|i| before.ground[*i] != after.ground[*i]);
+        assert!(new.clone().count() < 6 * all as usize);
+        assert!(new.clone().all(|i| after.ground[i] == 99 && matches!(before.ground[i], 16..=31 | 48)));
+        assert_eq!((&before.height, &before.flags, &before.starts), (&after.height, &after.flags, &after.starts));
+    }
+}

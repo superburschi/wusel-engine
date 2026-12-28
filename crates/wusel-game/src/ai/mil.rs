@@ -351,7 +351,7 @@ impl MilAi {
             && g.on_map(m.0)
     }
 
-    fn squad_counts(g: &Game, s: &Squad) -> (usize, usize, usize, usize) {
+    pub(super) fn squad_counts(g: &Game, s: &Squad) -> (usize, usize, usize, usize) {
         let mut c = (0, 0, 0, 0);
         for &(id, _) in &s.members {
             match g.entities.settler(id).map(|x| warrior_type(x.stype)) {
@@ -369,7 +369,7 @@ impl MilAi {
         sneak_position(g, player, Self::squad_center(g, s)?, target)
     }
 
-    fn squad_center(g: &Game, s: &Squad) -> Option<Pos> {
+    pub(super) fn squad_center(g: &Game, s: &Squad) -> Option<Pos> {
         let ps: Vec<Pos> = s
             .members
             .iter()
@@ -385,13 +385,13 @@ impl MilAi {
         ))
     }
 
-    fn walking(g: &Game, s: &Squad) -> bool {
+    pub(super) fn walking(g: &Game, s: &Squad) -> bool {
         s.members
             .iter()
             .any(|m| g.unit(m.0).is_some_and(|u| u.dest.is_some()))
     }
 
-    fn order(g: &mut Desk, player: u8, s: &mut Squad, to: Pos) {
+    pub(super) fn order(g: &mut Desk, player: u8, s: &mut Squad, to: Pos) {
         let ids: Vec<Id> = s.members.iter().map(|m| m.0).collect();
         if ids.is_empty() || !g.world.inside(to) {
             return;
@@ -411,15 +411,15 @@ impl MilAi {
     }
 
     /// Ensign (flag cell) of a building.
-    fn ensign(g: &Game, id: Id) -> Option<Pos> {
+    pub(super) fn ensign(g: &Game, id: Id) -> Option<Pos> {
         super::building_offset(g, id, false)
     }
 
-    fn door(g: &Game, id: Id) -> Option<Pos> {
+    pub(super) fn door(g: &Game, id: Id) -> Option<Pos> {
         super::building_offset(g, id, true)
     }
 
-    fn tower_valid(g: &Game, id: Id, uid: u32) -> bool {
+    pub(super) fn tower_valid(g: &Game, id: Id, uid: u32) -> bool {
         g.entities.get(id).is_some_and(|e| e.alive && e.uid == uid)
             && g.entities
                 .building(id)
@@ -1361,7 +1361,8 @@ impl MilAi {
                 if g.peace_left() > early {
                     return (0, 0);
                 }
-                if presses || provoked.is_some() {
+                let whole = pa.skill_if_sturdy(g).whole > 0;
+                if presses || provoked.is_some() || whole {
                     self.attack.chance = self.attack.chance.max(pct(PRESSES));
                 }
                 let r1 = g.rng.next();
@@ -1369,8 +1370,8 @@ impl MilAi {
                     let r2 = g.rng.next();
                     let raids = pa.skill_if_sturdy(g).raids - 20 + pa.var(var::ATTACK_CHANCE_PARTIAL);
                     // (what they have saved up in peace goes all at once)
-                    let partial = r2 < pct(raids.clamp(1, 100) as u32) && !presses;
-                    if (partial || mode > 1 || waits) && self.find_target(g, player, pa, partial) {
+                    let partial = r2 < pct(raids.clamp(1, 100) as u32) && !presses && !whole;
+                    if (partial || mode > 1 || waits || whole) && self.find_target(g, player, pa, partial) {
                         let limit = if partial { 1 } else { 0 };
                         if self.send_squads(g, player, pa, limit, self.attack.target, false) {
                             self.attack.state = 1;
@@ -1440,7 +1441,11 @@ impl MilAi {
                 (0, 0)
             }
             _ => {
-                self.check_squads(g, player);
+                if pa.skill_if_sturdy(g).whole > 0 {
+                    self.campaign(g, player, pa);
+                } else {
+                    self.check_squads(g, player);
+                }
                 if !self.squads.iter().any(|s| s.kind == sk::ATTACK) {
                     self.all_home(g, player);
                 }
@@ -1511,7 +1516,8 @@ impl MilAi {
             pa.var(var::ATTACK_THRESHOLD_TOTAL)
         };
         let caution = pa.skill_if_sturdy(g).caution * if Self::presses(g, pa) { pa.skill().pressed } else { 100 } / 100;
-        let threshold = (threshold * caution / 100).max(1);
+        let whole = pa.skill_if_sturdy(g).whole;
+        let threshold = if whole > 0 { Self::enough(g, pa) } else { (threshold * caution / 100).max(1) };
         let mut goals: Vec<(&Id, &OffGoal)> = self.off.iter().collect();
         goals.sort_by(|a, b| b.1.influence.cmp(&a.1.influence).then(a.0.cmp(b.0)));
         let mut excluded: Vec<u8> = Vec::new();
@@ -1534,7 +1540,8 @@ impl MilAi {
             // all the same.)
             let counts = pa.has_ways_of_its_own(g) && pa.provoked_by(g) != Some(o.owner);
             let strength = if counts { (g.offence(player), g.defence(o.owner)) } else { (1, 1) };
-            if !dares((ev.fighters, ef), strength, threshold) {
+            let dares = if whole > 0 { self.is_enough(g, player, pa, (o.owner, o.pos), threshold) } else { dares((ev.fighters, ef), strength, threshold) };
+            if !dares {
                 excluded.push(o.owner);
                 continue;
             }
@@ -1562,7 +1569,8 @@ impl MilAi {
             .collect();
         cands.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         let n = self.squads.iter().filter(|s| s.kind == sk::DEFENCE).count() as i32;
-        let home = pa.dial(super::steer::dial::HOME).unwrap_or(20);
+        let ours = pa.skill_if_sturdy(g);
+        let home = pa.dial(super::steer::dial::HOME).unwrap_or(if ours.whole > 0 { ours.guard } else { 20 });
         let mut count = n - n * home / 100 - 1;
         if limit > 0 {
             count = count.min(limit);

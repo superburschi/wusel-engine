@@ -39,6 +39,7 @@ Licence: GPL-3.0-or-later or CC-BY-SA-4.0, as you like.
 | `places3.py` | Where flag, door, goods and machine are at them |
 | `fields3.py` | The plants of the two growers: vines and barley, six stages each |
 | `ornaments3.py` | Twelve ornaments for each of the four peoples of The Settlers III |
+| `sitestone.py` | The first stone of a new building, for The Settlers III and IV: the sites of the first two games begin with one |
 | `pack.py` | Puts finished pictures into the crate and writes its table |
 
 Needs Python 3.11 with numpy and Pillow, and Blender 4.5 for the buildings of The Settlers III and IV and the large pictures
@@ -71,6 +72,7 @@ BLENDER/4.5/python/lib/python3.11/site-packages pillow`):
     blender -b --python heads3.py -- OUT head_roman house 4 24    # and guards3.py, cata3.py: guard_asian, cata_egypt ...; house and frame
     blender -b --python tents3.py -- OUT tent_roman house 4 24   # house and frame; `finish.py` with the numbers below
     blender -b --python ornaments3.py -- OUT roman house 4 30 1,5  # writes ornament-roman1-house; without numbers all twelve
+    blender -b --python sitestone.py -- OUT sitestone3 8 40       # and sitestone4; `finish.py` with 8 .6
     blender -b --python fields3.py -- OUT vine 4 30                # and barley; writes field-vine-ripe and so on
     python3 pack.py OUT
     blender -b --python large.py -- OUT burner 4 40
