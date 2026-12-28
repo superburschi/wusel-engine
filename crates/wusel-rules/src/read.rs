@@ -71,6 +71,7 @@ pub const ASIDE: &[Aside] = &[
     aside(SHARED, "folders", &[], "Where the games are installed."),
     aside(SHARED, "copies", &[], "Which copies of a game are there, for the page that lists them."),
     aside(SHARED, "lends", &[], "Where music, films, texts and maps are read; a map goes to everybody as it is."),
+    aside(SHARED, "tongues", &[], "In which language films and voices are."),
     aside(SHARED, "adopted", &[], "Which tribes the host may offer."),
     aside(SHARED, "again", &[], HOST),
     aside(SHARED, "guise", &[], "Whose pictures somebody has."),

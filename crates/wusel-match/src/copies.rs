@@ -115,7 +115,7 @@ fn read_of(game: GameId) -> &'static [&'static str] {
         GameId::S2 => &["DATA", "GFX", "LOCA", "WORLDS", "*.TXT", "*.gog", "*.ins", "*.cue", "TS2.exe"],
         GameId::S3 => &["GFX", "Map", "SND", "Theme", "DATA*.DAT", "S3/MIS_M", "S3MCD/MAP", "S3QOTA/MIS_M"],
         GameId::S4 => &[
-            "Config", "GameData", "Gfx", "Map", "Menu", "Script", "Snd", "Txt", "Video", "VideoEN", "VideoFR", "game.lib", "gfx.lib",
+            "Config", "GameData", "Gfx", "Map", "Menu", "Script", "Snd", "Txt", "Video", "VideoEN", "VideoDE", "VideoFR", "game.lib", "gfx.lib",
             "S4_Main.exe", "GfxEngine.dll", "Exe/S4_Main.exe", "Exe/GfxEngine.dll", crate::lends::MORE,
         ],
         GameId::Wl => &["*"],

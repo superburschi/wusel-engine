@@ -4,6 +4,7 @@
 
 use super::{Campaign, Difficulty, Kind, Mission, game, map_file, missing, mission};
 use crate::{Language, Text, files::Files, texts::S4Texts};
+use std::path::PathBuf;
 use wusel_match::GameId;
 
 struct Row {
@@ -85,16 +86,21 @@ fn tribe(letter: u8) -> &'static str {
 }
 
 impl Row {
-    /// Who reads the briefing of mission `i` aloud. The add-on has that in German only, and the
-    /// mission CDs have nothing.
-    fn speech(&self, i: usize, language: Language) -> Option<String> {
-        let folder = match (self.pack, language) {
-            (Base | AddOn, Language::German) => "Campaign",
-            (Base, _) => "CampaignEN",
-            _ => return None,
+    /// Who reads the briefing of mission `i` aloud: the player's language first, then what the plain
+    /// folder has. That is German in the History Edition, which has the add-on in German only: nobody
+    /// else hears it. In an edition with one language it is that one. The mission CDs have nothing.
+    fn speech(&self, i: usize, language: Language, files: &mut Files) -> Option<PathBuf> {
+        if !matches!(self.pack, Base | AddOn) {
+            return None;
+        }
+        let mut has = |folder: &str| files.find(folder).is_some();
+        let folders: &[&str] = match language {
+            Language::German => &["Snd/CampaignDE", "Snd/Campaign"],
+            _ if has("Snd/CampaignEN") && !has("Snd/CampaignDE") => &["Snd/CampaignEN"],
+            _ => &["Snd/CampaignEN", "Snd/Campaign"],
         };
         // (the same names as the maps have)
-        Some(format!("Snd/{folder}/{}{i:0digits$}.mp3", self.map, digits = self.digits))
+        folders.iter().find_map(|f| files.find(&format!("{f}/{}{i:0digits$}.mp3", self.map, digits = self.digits)))
     }
 
     fn map_name(&self, i: usize) -> String {
@@ -129,7 +135,7 @@ pub fn campaigns(mut files: Option<&mut Files>, language: Language) -> Vec<Campa
             m.task = get(&task);
             m.story = get(&story);
             m.tips = get(&tips);
-            m.speech = row.speech(i, language).and_then(|name| files.as_mut()?.find(&name));
+            m.speech = files.as_mut().and_then(|f| row.speech(i, language, f));
             let letters = row.tribes.as_bytes();
             m.tribe = Some(tribe(letters[(i - 1) % letters.len()]).into());
             m
@@ -213,4 +219,37 @@ pub fn of_stored_name(stem: &str) -> Option<(String, String)> {
     }
     let lesson: u32 = stem.strip_prefix("tutorial")?.parse().ok()?;
     (1..=12).contains(&lesson).then(|| ("s4:tutorial".into(), lesson.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The player's language first; German for others only where nobody could know better.
+    #[test]
+    fn voices_of_every_edition() {
+        let dir = std::env::temp_dir().join(format!("wusel-voices-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&dir);
+        for f in [
+            "he/Campaign/dark01.mp3", "he/Campaign/AO_maya1.mp3", "he/CampaignEN/dark01.mp3", "gold/Campaign/dark01.mp3", "gold/Campaign/AO_maya1.mp3",
+            "ours/Campaign/dark01.mp3", "ours/Campaign/AO_maya1.mp3", "ours/CampaignDE/dark01.mp3", "ours/CampaignDE/AO_maya1.mp3",
+        ] {
+            let (copy, rest) = f.split_once('/').unwrap();
+            let p = dir.join(copy).join("Snd").join(rest);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"").unwrap();
+        }
+        let of = |copy: &str, id: &str, language| {
+            let row = ROWS.iter().find(|r| r.id == id).unwrap();
+            let found = row.speech(1, language, &mut Files::new(&dir.join(copy)))?;
+            Some(found.parent()?.file_name()?.to_str()?.to_owned())
+        };
+        let both = |copy, id| [Language::German, Language::English].map(|l| of(copy, id, l).unwrap_or_default());
+        assert_eq!(both("he", "dark"), ["Campaign", "CampaignEN"]);
+        assert_eq!(both("he", "ao_maya"), ["Campaign", ""]);
+        assert_eq!(both("gold", "ao_maya"), ["Campaign", "Campaign"]);
+        assert_eq!([both("ours", "dark"), both("ours", "ao_maya")], [["CampaignDE", "Campaign"]; 2]);
+        assert_eq!(both("ours", "md_dark"), ["", ""]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
