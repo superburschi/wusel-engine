@@ -26,6 +26,7 @@ use wusel_players::sites::{self, Palette};
 mod along;
 mod area;
 mod back;
+mod castle;
 mod extra;
 pub mod hand;
 mod damage;
@@ -2350,7 +2351,12 @@ impl Scene {
                     match &b.site {
                         None => {
                             let first = out.len();
-                            if let Some(sprite) = finished {
+                            let body = g
+                                .building_info(e.tribe, b.btype)
+                                .and_then(|info| castle::body(info.house_kind, &info.patches, layers.start))
+                                .and_then(|layer| gfx.layer_frames(layer))
+                                .and_then(|(i, _)| self.sprites.get(&gpu.device, &gpu.queue, gfx, i, 0));
+                            if let Some(sprite) = body.or(finished) {
                                 out.push(Draw {
                                     sprite,
                                     at,

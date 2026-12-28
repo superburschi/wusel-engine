@@ -790,6 +790,7 @@ fn buildings(w: &mut Walk, r: &mut Rules, id: u16, word: &str) {
         }
         let list = info.anim_lists.first().copied();
         let (mine, door) = (info.house_kind == house::MINE, info.door);
+        let bowmen = info.soldiers.iter().filter(|s| s.top).count();
         if let Some(list) = list.or_else(|| r.data.settlers[tribe].get(&info.inhabitant)?.anim_lists.get(1).copied()).filter(|_| mine) {
             work(w, r, whose, list, door);
         }
@@ -797,6 +798,15 @@ fn buildings(w: &mut Walk, r: &mut Rules, id: u16, word: &str) {
             for t in &types {
                 if let Some(b) = r.data.buildings[tribe].get_mut(t) {
                     set(b, v);
+                }
+            }
+        }
+        if id == bt::CASTLE {
+            for t in &types {
+                if let (Some(b), Some(&(x, y, direction))) = (r.data.buildings[tribe].get_mut(t), ONE_MORE_BOWMAN.get(tribe)) {
+                    if let Some(s) = b.soldiers.iter_mut().filter(|s| s.top).nth(bowmen).filter(|_| direction > 0) {
+                        *s = SoldierSpot { offset: (x, y), direction, top: true };
+                    }
                 }
             }
         }
@@ -901,8 +911,12 @@ fn in_time(mut nodes: Vec<JobNode>, ticks: i32, door: (i32, i32), time: impl Fn(
     nodes
 }
 
+/// Where a castle with one bowman more than usual has him, and where he looks (the places of
+/// the Ultimate Balance Option, by tribe; the Dark Tribe has no such castle).
+const ONE_MORE_BOWMAN: [(i32, i32, i32); 5] = [(0, -168, 5), (-8, -88, 1), (4, -128, 5), (0, 0, 0), (1, 46, 1)];
+
 /// Give a military building `n` places for bowmen (`top`) or swordsmen. More
-/// than its data has share the spots there are.
+/// than its data has share the last spot.
 fn places(spots: &mut Vec<SoldierSpot>, top: bool, n: i32) {
     let own: Vec<SoldierSpot> = spots.iter().filter(|s| s.top == top).cloned().collect();
     if own.is_empty() {
@@ -913,7 +927,7 @@ fn places(spots: &mut Vec<SoldierSpot>, top: bool, n: i32) {
         kept += (s.top == top) as i32;
         s.top != top || kept <= n
     });
-    spots.extend((own.len()..n as usize).map(|i| own[i % own.len()].clone()));
+    spots.extend((own.len()..n as usize).filter_map(|_| own.last().cloned()));
 }
 
 /// Set a number of a settler type's data.

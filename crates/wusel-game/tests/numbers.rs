@@ -341,6 +341,8 @@ fn buildings_and_goods() {
         ("bigtower.garrison.swordsmen", 5),
         ("bigtower.garrison.bowmen", 1),
         ("bigtower.health", 40),
+        ("castle.garrison.swordsmen", 6),
+        ("castle.garrison.bowmen", 6),
         ("pile.limit", 20),
         ("bigtemple.priests", 1),
         ("bigtemple.mana", 77),
@@ -352,6 +354,14 @@ fn buildings_and_goods() {
         for t in (58..=63).chain([76, 77]) {
             assert_eq!(r.data.buildings[tribe][&t].gold, 4);
         }
+    }
+    // the sixth bowman of a castle has a place of his own, more swordsmen stand behind the last
+    for tribe in [0, 1, 2, 4] {
+        let at = |top: bool| -> Vec<_> { r.data.buildings[tribe][&48].soldiers.iter().filter(|s| s.top == top).map(|s| s.offset).collect() };
+        let (up, down) = (at(true), at(false));
+        assert_eq!((up.len(), down.len()), (6, 6));
+        assert!(!up[..5].contains(&up[5]), "tribe {tribe}: {up:?}");
+        assert_eq!(down[4], down[5]);
     }
     // Each in a game of its own, on some island that has room for it. Returns
     // beds and mana from before, too.
