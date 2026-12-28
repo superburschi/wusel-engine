@@ -98,6 +98,7 @@ const groups = [
   ["roles", "Letters", "What a text is; the theme says how that looks."],
   ["signs", "Signs", ""],
   ["pages", "Pages", "Every page of the menu, with made-up data."],
+  ["original", "As the original has it", "The pages before a match as the files of the game lay them out, in their own size (800 x 600). What the game writes there while it runs is missing."],
 ];
 let at = 0, been = [], marks = false;
 const $ = q => document.querySelector(q);
@@ -116,7 +117,7 @@ function card(e) {
   a.append(make("h3", "[" + e.name + "]"));
   if (e.says) a.append(make("p", e.says));
   if (e.place) a.append(make("p", e.place, { className: "place" }));
-  if (e.group != "pages") {
+  if (e.group != "pages" && e.group != "original") {
     const p = make("p", e.pages.length ? "On " + e.pages.length + " pages: " : "On no page of the menu now.", { className: "pages" });
     e.pages.forEach((n, i) => p.append(i ? ", " : "", make("a", n, { href: "#pages-" + n })));
     a.append(p);

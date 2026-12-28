@@ -15,6 +15,7 @@
 mod desk;
 #[path = "../pictures/studio.rs"]
 mod studio;
+mod original;
 mod walk;
 
 use desk::{Desk, LANGUAGES};
@@ -89,7 +90,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (files, came) = mpsc::channel::<File>();
     let to = out.clone();
     // (packing a picture takes as long as drawing it)
-    let writer = std::thread::spawn(move || came.into_iter().try_for_each(|(name, i)| save(&to.join(name), (i.w, i.h), &i.rgba)));
+    let writer = std::thread::spawn(move || came.into_iter().try_for_each(|(name, i)| match i.w {
+        // (a text for drafts)
+        0 => Ok(fs::write(to.join(name), i.rgba)?),
+        _ => save(&to.join(name), (i.w, i.h), &i.rgba),
+    }));
     let here: Vec<(GameId, PathBuf)> = GAMES.into_iter().filter(|g| games.is_empty() || games.contains(&tag(*g))).filter_map(|g| Some((g, desk::folder(g)?))).collect();
     // (each look on a thread of its own)
     let done: Vec<Result<(Vec<Entry>, String), String>> = std::thread::scope(|s| {
@@ -307,6 +312,19 @@ impl Catalog {
             let i = self.s.shoot(&mut d)?;
             self.count(&d.ui, kind);
             self.keep(game, "pages", kind, "usual", i)?;
+        }
+        if game == GameId::S4 {
+            let (pieces, places) = original::pieces(folder)?;
+            for (n, i) in pieces {
+                self.files.send((format!("s4/piece-{n}.png").into(), i))?;
+            }
+            self.files.send(("s4/original.js".into(), Image { w: 0, h: 0, rgba: places.into_bytes() }))?;
+            for p in original::pages(folder)? {
+                self.keep(game, "original", &format!("page {}", p.number), "usual", p.picture)?;
+                if let Some(e) = self.entry("original", &format!("page {}", p.number)) {
+                    e.place = format!("GUISetStartscreens.DAT, page {}; {} places for texts", p.number, p.texts.len());
+                }
+            }
         }
         let stops = walk::walk(&new);
         let mut told = Vec::new();
