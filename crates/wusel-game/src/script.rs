@@ -648,6 +648,7 @@ impl Game {
             self.script.just_loaded = false;
             self.script_event(event::FIRST_TICK_OF_NEW_OR_LOADED_GAME, &[]);
         }
+        self.tend_mission();
         self.script_event(event::TICK, &[]);
         if t.is_multiple_of(5) {
             self.script_event(event::FIVE_TICKS, &[]);
@@ -657,6 +658,8 @@ impl Game {
                 self.economy_victory_check();
             } else if !self.script.events[event::VICTORY_CONDITION_CHECK as usize].is_empty() {
                 self.script_event(event::VICTORY_CONDITION_CHECK, &[]);
+            } else if self.asks_by_itself() {
+                self.script_call_global("VictoryConditionCheck", Vec::new());
             } else {
                 self.default_victory_check();
             }
@@ -734,6 +737,7 @@ impl Game {
             return;
         }
         self.mil.winner = Some(team);
+        self.mission_won(team);
         self.mil
             .events
             .push(crate::military::MilEvent::Won { alliance: team });

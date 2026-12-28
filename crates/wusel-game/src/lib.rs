@@ -30,6 +30,7 @@ pub mod idle;
 pub mod ids;
 pub mod job;
 pub mod magic;
+mod mended;
 pub mod military;
 pub mod nature;
 pub mod notices;

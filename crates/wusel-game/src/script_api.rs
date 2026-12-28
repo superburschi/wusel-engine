@@ -945,7 +945,7 @@ fn land_explored_check(g: &mut Game, _: &mut Lua, a: &A) -> Vec<Value> {
 }
 
 fn land_explored(g: &mut Game, _: &mut Lua, _: &A) -> Vec<Value> {
-    let done = g.explore.as_ref().is_some_and(|f| f.almost_all_explored(g));
+    let done = g.nobody_to_find() || g.explore.as_ref().is_some_and(|f| f.almost_all_explored(g));
     n(done as i32)
 }
 
@@ -1079,7 +1079,11 @@ fn add_settlers(g: &mut Game, _: &mut Lua, a: &A) -> Vec<Value> {
     {
         return none();
     }
-    g.script_add_settlers(p as u8, t as u16, Pos::new(x, y), cnt as u32);
+    let at = Pos::new(x, y);
+    if g.comes_too_late(p as u8) || crate::military::is_unit(t as u16) && g.no_room_to_land(p as u8, at) {
+        return none();
+    }
+    g.script_add_settlers(p as u8, t as u16, at, cnt as u32);
     none()
 }
 
@@ -1255,7 +1259,7 @@ fn add_vehicle(g: &mut Game, _: &mut Lua, a: &A) -> Vec<Value> {
     let Some(t) = vehicle_type(t) else {
         return n(0);
     };
-    if !valid_xy(g, x, y) || !g.script.used(p) {
+    if !valid_xy(g, x, y) || !g.script.used(p) || g.comes_too_late(p as u8) {
         return n(0);
     }
     let at = Pos::new(x, y);

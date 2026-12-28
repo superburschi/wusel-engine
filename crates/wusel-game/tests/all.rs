@@ -18,6 +18,7 @@ mod folk;
 mod guests;
 mod known;
 mod lessons;
+mod mended;
 mod military;
 mod numbers;
 mod pathing;
