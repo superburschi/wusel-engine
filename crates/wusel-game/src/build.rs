@@ -507,6 +507,14 @@ impl Game {
         let mut piles = [0; 3];
         for k in 0..3 {
             if cost[k] > 0 {
+                // (a pile takes the place of a stake)
+                if self.world.inside(spots[k]) {
+                    let i = self.world.idx(spots[k]);
+                    if self.world.deco[i] == STAKE {
+                        self.world.deco[i] = 0;
+                        self.world.deco_version += 1;
+                    }
+                }
                 piles[k] = self
                     .create_pile(spots[k], goods[k], 0, PileRole::Site, id)
                     .unwrap_or(0);
@@ -554,13 +562,14 @@ impl Game {
             2 | 3 => {
                 self.call_digger(id, &site);
                 let site = self.entities.building(id).unwrap().site.clone().unwrap();
-                let diggers = site.diggers.len().max(1) as u32;
+                let diggers = site.diggers.len() as u32;
                 if site.level_left == 0 {
                     self.levelling_done(id);
-                } else if site.stage == 2 && site.level_left / diggers < 25 {
+                } else if site.stage == 2 && diggers > 0 && site.level_left / diggers < 25 {
                     self.site_mut(id).stage = 3;
                 }
-                if site.stage == 3 || site.digger_came {
+                // (while there is still much to dig nothing is brought: it would only lie about)
+                if self.entities.building(id).and_then(|b| b.site.as_ref()).is_some_and(|s| s.stage == 3) {
                     self.order_material(id);
                 }
             }

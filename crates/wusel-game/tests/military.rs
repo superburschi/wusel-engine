@@ -701,12 +701,19 @@ fn orders_again_and_again_in_a_crowd() {
     let crowd: Vec<Id> = (0..60).map(|i| spawn(&mut g, 1, if i % 3 == 0 { 32 } else { 29 }, a)).collect();
     run(&mut g, 60);
     let mut wrong = Vec::new();
-    for (name, ids) in [("the first", &crowd[..1]), ("the fourth", &crowd[3..4]), ("twelve", &crowd[..12]), ("everybody", &crowd[..])] {
-        let order = |to: Pos| Command::MoveUnits { player: 1, ids: ids.to_vec(), to, flags: 0 };
-        let near = if ids.len() > 1 { 12 } else { 4 };
-        let once = means(&sent_again(&g, ids, to, near, 0, &order));
+    // (one alone is lucky or not with those who stand in his way: several, one after the other)
+    let alone: Vec<&[Id]> = (0..24).step_by(3).map(|i| &crowd[i..=i]).collect();
+    for (name, groups) in [("one", &alone[..]), ("twelve", &[&crowd[..12]]), ("everybody", &[&crowd[..]])] {
+        let sent = |every: u32| {
+            let made = |ids: &&[Id]| {
+                let order = |to: Pos| Command::MoveUnits { player: 1, ids: ids.to_vec(), to, flags: 0 };
+                sent_again(&g, ids, to, if ids.len() > 1 { 12 } else { 4 }, every, &order)
+            };
+            means(&groups.iter().flat_map(made).collect::<Vec<_>>())
+        };
+        let once = sent(0);
         for every in [1, 3, 11] {
-            let again = means(&sent_again(&g, ids, to, near, every, &order));
+            let again = sent(every);
             let line = format!("{name} every {every}: fields in 150 ticks {:.1} {:.1}, there at {:.0} {:.0}", once.0, again.0, once.1, again.1);
             println!("{line}");
             if again.1 > once.1 * 1.25 || again.1 < once.1 * 0.85 {

@@ -560,7 +560,7 @@ impl EcoAi {
         self.look_at_hurried(g, player, pa);
         let sites = || pa.census.buildings.iter().filter(|x| !x.built);
         let stuck = |id: &Id| self.hurried.iter().any(|h| h.id == *id && h.since + STUCK < g.tick);
-        let orders = |s: &Site| (s.stage >= 3 || s.digger_came) && Self::lacks(g, s, 0).max(Self::lacks(g, s, 1)) > 0;
+        let orders = |s: &Site| s.stage >= 3 && Self::lacks(g, s, 0).max(Self::lacks(g, s, 1)) > 0;
         let working = |id: &Id| g.entities.building(*id).is_some_and(|x| x.working && x.site.as_ref().is_some_and(orders)) && !stuck(id);
         let furthest = |t: u16| sites().filter(|x| x.btype == t && working(&x.id)).max_by_key(|x| (x.progress, std::cmp::Reverse(x.uid))).map(|x| x.id);
         let source = Self::source_site(pa);

@@ -153,24 +153,30 @@ fn boards_and_stones_of(chance: u32, order: u8, stones: Option<PriorityMove>) ->
     g.rng = Rand16::new(Rand16::GAME_SEED + chance);
     let start = g.players[0].start;
     let near = Spiral::get().up_to(40).iter().map(|e| start.offset(e.dx as i32, e.dy as i32));
-    let sites = near.filter_map(|p| g.place_site(1, bt("RESIDENCEBIG"), p)).take(8).count();
-    assert_eq!(sites, 8);
+    let sites: Vec<Id> = near.filter_map(|p| g.place_site(1, bt("RESIDENCEBIG"), p)).take(8).collect();
+    assert_eq!(sites.len(), 8);
     let carriers: Vec<Id> = g.entities.iter().filter(|e| matches!(&e.kind, Kind::Settler(s) if s.stype == 1)).map(|e| e.id).collect();
     carriers.into_iter().skip(6).for_each(|id| g.kill_entity(id, 0));
     give(&mut g, gd("BOARD"), 60);
     give(&mut g, gd("STONE"), 60);
-    // (they ask for goods when somebody has come to level the ground)
-    for _ in 0..8 {
+    // (they ask for goods when most of the ground is level)
+    for _ in 0..64 {
         let p = g.free_cell_near(start).unwrap();
         g.spawn_settler(1, 2, p);
     }
     if let Some(to) = stones {
         g.apply(1, &Command::MoveTransportPriority { player: 1, good: gd("STONE"), to });
     }
+    let asks = |g: &Game| sites.iter().all(|id| g.entities.building(*id).and_then(|b| b.site.as_ref()).is_some_and(|s| s.stage > 2));
+    let waited = (0..6000).find(|_| {
+        g.step(&[]);
+        asks(&g)
+    });
+    assert!(waited.is_some(), "somewhere nobody levels the ground");
     for _ in 0..1700 {
         g.step(&[]);
     }
-    let sites: Vec<_> = g.entities.iter().filter_map(|e| g.entities.building(e.id)?.site.as_ref()).collect();
+    let sites: Vec<_> = sites.iter().filter_map(|id| g.entities.building(*id)?.site.as_ref()).collect();
     let sent = |k: usize| sites.iter().map(|s| u32::from(s.consumed[k]) + g.entities.pile(s.piles[k]).map_or(0, |p| u32::from(p.amount + p.coming))).sum();
     Some((sent(0), sent(1)))
 }

@@ -20,7 +20,7 @@ const ME: u8 = 1;
 /// So often they look what is to be done.
 const LOOKS: u32 = 7;
 /// Nobody stays longer in one step.
-const PATIENCE: u32 = 40_000;
+const PATIENCE: u32 = 60_000;
 
 fn rules() -> Arc<wusel_game::rules::Rules> {
     static R: OnceLock<Arc<wusel_game::rules::Rules>> = OnceLock::new();
