@@ -46,6 +46,14 @@ impl EcoAi {
         true
     }
 
+    /// A woodcutter who has worked his way into the forest has nothing left around him, and nobody plants
+    /// there: his house goes, and the next one is built where trees are. (Not one of the last few.)
+    pub(super) fn felled_all(g: &Game, pa: &PlayerAi, c: &Ctrl) -> bool {
+        let (eco, (x, y)) = (g.entity_eco(c.id), sq_of(c.pos));
+        let mut around = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy)));
+        pa.census.built(b::WOODCUTTER) > OTHERS && around.all(|(x, y)| Self::content(g, c.btype, x, y, eco) == 0)
+    }
+
     /// This woodcutter is one of those who only make room: they are the nearest to the middle.
     pub(super) fn only_clears(g: &Game, pa: &PlayerAi, it: (Pos, Id)) -> bool {
         let most = Self::clearers(g, pa);

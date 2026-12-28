@@ -656,6 +656,6 @@ impl Hands for S4Hands<'_> {
     fn has_begun(&self, building: &'static Thing, count: u16) -> bool {
         let body = self.body.borrow();
         let types = types(self.game, building, self.game.tribe_of(body.player));
-        body.own(self.game).is_some_and(|p| types.iter().all(|t| p.census.count(*t) >= usize::from(count)))
+        body.own(self.game).is_some_and(|p| types.iter().all(|t| p.census.count(*t) + p.put_off(*t) >= usize::from(count)))
     }
 }

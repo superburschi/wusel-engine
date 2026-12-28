@@ -110,6 +110,9 @@ const JAM: u32 = 14 * 8;
 /// time: many of them would share the little there is, and none gets ready.
 pub(super) const SCARCE: u32 = 12;
 const SCARCE_SITES: usize = 5;
+/// With fewer sites, and so many people who only carry, a town could build more.
+const IDLE_SITES: usize = 4;
+const IDLE_HANDS: u32 = 25;
 /// So little of a good is nothing: what is counted may lie where nobody gets it.
 const NOTHING: u32 = 3;
 /// What has to stand before anything else is worth its material.
@@ -386,6 +389,15 @@ impl PlayerAi {
         self.mil.as_ref().is_some_and(|m| m.attack.state != 0)
     }
 
+    /// Buildings of a type that have a place but nobody who could work in them yet, as long as there is so much to
+    /// build with that a plan need not wait for their tools: it goes on, and they come when the tools are there.
+    pub fn put_off(&self, btype: u16) -> usize {
+        let c = &self.census;
+        let plenty = [good::BOARD, good::STONE].iter().all(|k| c.stock(*k) >= SCARCE) && c.settlers(crate::ids::settler::CARRIER) >= IDLE_HANDS;
+        let few = c.buildings.iter().filter(|x| !x.built && !bt::is_tower(x.btype)).count() < IDLE_SITES;
+        if plenty && few { self.eco.as_ref().map_or(0, |e| e.planned(btype)) } else { 0 }
+    }
+
     /// Buildings it was told to have ([`Steer::wants`]) and has just found no place for.
     pub fn without_place(&self) -> impl Iterator<Item = u16> {
         self.eco.iter().flat_map(|e| e.no_place.iter().map(|x| x.0))
@@ -553,8 +565,10 @@ impl EcoAi {
             0 => g.tick,
             since => since,
         };
+        // (an ornament makes all its soldiers stronger at once: it never waits for its goods)
+        let ornaments = || sites().filter(|x| (bt::EYECATCHER_FIRST..=bt::EYECATCHER_LAST).contains(&x.btype) && working(&x.id)).map(|x| x.id);
         let first: Vec<Id> = if !is_scarce(pa) {
-            Vec::new()
+            ornaments().collect()
         } else if self.alert != 0 {
             furthest(self.alert).into_iter().collect()
         } else if let Some(t) = source {
@@ -572,7 +586,7 @@ impl EcoAi {
         } else {
             let wants = pa.steer.iter().flat_map(|s| &s.wants);
             let want = wants.filter(|w| pa.census.built(w.0) < usize::from(w.1)).find_map(|w| furthest(w.0));
-            furthest(bt::SMALL_TOWER).into_iter().chain(want).collect()
+            furthest(bt::SMALL_TOWER).into_iter().chain(ornaments()).chain(want).collect()
         };
         let differs = |id: &Id| g.entities.building(*id).is_some_and(|x| x.site.is_some() && x.priority != first.contains(id));
         let ids: Vec<Id> = sites().map(|x| x.id).filter(differs).collect();

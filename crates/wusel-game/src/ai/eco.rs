@@ -665,6 +665,8 @@ const TOOLS_AHEAD: usize = 3;
 const ROOM_FOR_TOOLS: u32 = 3;
 /// With so many iron bars its smelters rest until there is a smith, and the toolsmith gets the coal.
 const BARS_FOR_TOOLS: u32 = 8;
+/// One ranch for so many iron mines, and one more.
+const RANCH_FEEDS: usize = 3;
 /// Sites for which it wants builders and diggers, two and one and a half for each.
 const MOST_MANNED: usize = 25;
 /// More of them only with so many carriers above those the town needs.
@@ -1194,6 +1196,10 @@ impl EcoAi {
         }
         if pa.sturdy(g) {
             v = Self::grown(g, pa, good_, t, v);
+            // (the meat is for the iron mines: more animals only eat the corn)
+            if good_ == good::MEAT && self.count_all(pa, b::RANCH) > pa.census.count(b::IRONMINE) / RANCH_FEEDS {
+                v = 0;
+            }
         }
         match pa.dial(dial::WAR_GOODS) {
             Some(p) if !matches!(good_, good::STONE | good::BOARD) => v * p / 100,
@@ -2491,6 +2497,10 @@ impl EcoAi {
                 let (sx, sy) = sq_of(c.pos);
                 let trees = Self::content(g, c.btype, sx, sy, g.entity_eco(c.id));
                 let near = |t: u16| pa.census.buildings.iter().filter(|x| x.btype == t && x.pos.dist(c.pos) < 50).count();
+                if built && !moved && pa.sturdy(g) && near(b::FORESTER) + self.planned(b::FORESTER) == 0 && Self::felled_all(g, pa, c) {
+                    g.ai_cmd(player, Command::Demolish { id: c.id });
+                    return true;
+                }
                 // (those from state 4 on are among the buildings)
                 let planned = |until: u8| {
                     let is = |e: &Entry| matches!(e, Entry::Site(s) if s.state <= until && s.btype == b::FORESTER && s.pos.dist(c.pos) < 50);

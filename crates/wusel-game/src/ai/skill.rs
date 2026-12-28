@@ -234,10 +234,17 @@ const LEVELS: [Skill; 3] = [
     },
 ];
 
+/// The most diggers and builders it wants when it follows a plan, however few sites it has: that brings its first
+/// iron to the smiths instead of into thirty shovels and hammers (level 3 after an hour: 76 instead of 69).
+const WITH_A_PLAN: [i32; 2] = [20, 22];
+
 impl PlayerAi {
     /// For what only those do who keep going ([`PlayerAi::sturdy`]).
     pub(super) fn skill(&self) -> Skill {
-        self.trial.unwrap_or(LEVELS[usize::from(self.level.clamp(1, 3)) - 1])
+        let own = LEVELS[usize::from(self.level.clamp(1, 3)) - 1];
+        let [diggers, builders] = WITH_A_PLAN;
+        let planned = |own: Skill| Skill { diggers: own.diggers.min(diggers), builders: own.builders.min(builders), ..own };
+        self.trial.unwrap_or_else(|| if self.follows_a_plan() { planned(own) } else { own })
     }
 
     /// Plays with other values than those of its level, `wood=150,mix=0-90-10`: to measure what each of them

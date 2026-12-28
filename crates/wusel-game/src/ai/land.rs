@@ -14,7 +14,7 @@ use crate::specialists::{GEOLOGIST, PIONEER, SABOTEUR, is_sign};
 
 /// Every which cell around a tower is looked at.
 const STEP: usize = 5;
-/// The tower next to the first building of all stays.
+/// A small tower next to the first building of all stays.
 const HOME: i32 = 16;
 /// Nobody's fields a square has to have before pioneers go there.
 const WORTH: i32 = 24;
@@ -34,6 +34,8 @@ const WAY: i32 = 3;
 const JOINS: i32 = 300;
 /// A tool for a specialist is only made with more iron than this.
 const SPARE_IRON: u32 = 8;
+/// So many geologists it calls for if it has none.
+const CALLED: u32 = 2;
 /// Geologists are out for a while and at home three times as long.
 const OUT: u32 = 3 * 840;
 
@@ -121,7 +123,11 @@ impl EcoAi {
         let many = pa.skill().tears_down > 1 && towers.iter().filter(|t| small(t.0)).count() > FEW_TOWERS;
         let hostile = |e: &Entity| g.enemies(player, e.owner);
         let far = |at: Pos| g.mil.towers.keys().filter_map(|&id| g.entities.get(id)).filter(|e| e.alive && hostile(e)).all(|e| e.pos.dist(at) > FAR * reach);
-        let old = towers.iter().filter(|t| small(t.0) && t.1.dist(pa.base) > HOME);
+        // (the large tower it begins with as well, which stands in the middle of the town: once there is a
+        // barracks, and only if another tower as strong holds the land)
+        let strong = towers.iter().filter(|t| !small(t.0)).count();
+        let begun_with = |t: &(Id, Pos, i32)| !small(t.0) && t.1.dist(pa.base) <= HOME && strong > 1 && pa.census.built(b::BARRACKS) > 0;
+        let old = towers.iter().filter(|t| small(t.0) && t.1.dist(pa.base) > HOME || begun_with(t));
         let Some(id) = old.filter(|t| spare(t.0, t.1) || many && far(t.1)).find(|t| quiet(t.1)).map(|t| t.0) else { return };
         g.ai_cmd(player, Command::Demolish { id });
     }
@@ -238,32 +244,35 @@ impl EcoAi {
         }
     }
 
-    /// Geologists look at the mountains in its land now and then, up to `most` of them; those who
-    /// have done so carry things again.
+    /// Geologists look at every mountain in its land, as people's do: those it begins with, and otherwise up to
+    /// `most` of them now and then. They stay geologists as long as there is a mountain to look at.
     pub(super) fn geologists(&self, g: &mut Desk, player: u8, pa: &PlayerAi, most: u32) {
         let out = (g.tick / OUT) % 4 == 1;
         let w = &g.world;
         let mountain = |c: Pos| w.inside(c) && w.ground[w.idx(c)] >> 4 == 2;
         let signed = |c: Pos| Spiral::get().up_to(4).iter().map(|e| c.offset(e.dx.into(), e.dy.into())).any(|n| w.inside(n) && is_sign(w.deco[w.idx(n)]));
         let known = |c: Pos| mountain(c) && !w.blocked(c) && w.owner_at(c) == player && !signed(c);
-        let squares = || self.own_squares(g, player).into_iter().map(|q| sq_center(q.0, q.1)).filter(|c| known(*c));
+        // (the middle of a square, and those of its quarters: a mountain may only touch it)
+        let points = |q: (i32, i32)| [(0, 0), (-4, -4), (4, -4), (-4, 4), (4, 4)].map(|d| sq_center(q.0, q.1).offset(d.0, d.1));
+        let squares = || self.own_squares(g, player).into_iter().filter_map(|q| points(q).into_iter().find(|c| known(*c)));
         let mut orders = Vec::new();
         let mut taken: Vec<Pos> = Vec::new();
+        let there = pa.census.settlers(GEOLOGIST);
         for (id, at) in Self::idle_specialists(g, player, GEOLOGIST) {
             let sector = g.tiling().sector(w, at);
             let fits = |c: &Pos| g.tiling().sector(w, *c) == sector && taken.iter().all(|t| t.dist(*c) > SQ);
-            let to = if out { squares().filter(fits).min_by_key(|c| (c.dist(at), c.y, c.x)) } else { None };
-            orders.push(match to {
+            // (whoever has seen all of them waits for new land)
+            match squares().filter(fits).min_by_key(|c| (c.dist(at), c.y, c.x)) {
                 Some(to) => {
                     taken.push(to);
-                    Command::MoveSpecialists { player, ids: vec![id], to }
+                    orders.push(Command::MoveSpecialists { player, ids: vec![id], to });
                 }
-                None => Command::DismissSpecialists { player, ids: vec![id] },
-            });
+                None if there > most => orders.push(Command::DismissSpecialists { player, ids: vec![id] }),
+                None => {}
+            }
         }
-        let there = pa.census.settlers(GEOLOGIST);
         // (not before there is a smith: the first hammers are his and the builders')
-        if out && there < most && pa.census.built(b::TOOLSMITH) > 0 && orders.is_empty() && squares().nth(there as usize).is_some() {
+        if out && there < most.min(CALLED) && pa.census.built(b::TOOLSMITH) > 0 && orders.is_empty() && squares().nth(there as usize).is_some() {
             Self::call(g, player, pa, GEOLOGIST, good::HAMMER, 1, &mut orders);
         }
         orders.into_iter().for_each(|o| g.ai_cmd(player, o));

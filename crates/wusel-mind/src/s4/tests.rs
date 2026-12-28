@@ -119,10 +119,10 @@ fn war_machines_are_ordered_and_sent() {
     assert_eq!(orders(&play(&mut calm, &mut Body::new(1, 2, false, &[]), 20, |b, g| b.machines(g, &peaceful))), 0);
     assert_eq!(orders(&play(&mut g, &mut body, 20, |b, g| b.machines(g, &warlike))), 1);
 
-    let tower = build(&mut g, bt::SMALL_TOWER);
-    let tower = g.entities.get(tower).unwrap().pos;
+    build(&mut g, bt::SMALL_TOWER);
+    let towers: Vec<Pos> = g.mil.towers.keys().filter_map(|id| g.entities.get(*id)).filter(|e| e.owner == 1).map(|e| e.pos).collect();
     let near = Spiral::get().up_to(40).iter().map(|e| start.offset(e.dx.into(), e.dy.into()));
-    let places: Vec<Pos> = near.filter(|p| g.world.inside(*p) && p.dist(tower) > 12).collect();
+    let places: Vec<Pos> = near.filter(|p| g.world.inside(*p) && towers.iter().all(|t| p.dist(*t) > 14)).collect();
     let machine = places.into_iter().find_map(|p| g.add_vehicle(1, vt::WARMACHINE, p, -1)).unwrap();
     let told = play(&mut g, &mut body, 30, |b, g| b.machines(g, &warlike));
     assert!(told.iter().any(|c| matches!(c, Command::MoveVehicles { ids, .. } if ids.contains(&machine))), "{told:?}");

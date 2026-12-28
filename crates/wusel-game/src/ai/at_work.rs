@@ -22,6 +22,9 @@ const MOST_CUTTERS: usize = 6;
 /// Less coal or ore than this in all its stores and houses: somebody waits for it.
 const HARDLY_ANY: u32 = 8;
 
+/// So many animals have to be about for a hunter: fewer are shot before his hut has paid.
+const HERD: usize = 5;
+
 /// Houses whose people fetch something out of a working area in which it may be missing.
 pub(super) fn fetches(btype: u16) -> bool {
     matches!(btype, b::WATERWORKS | b::FISHER | b::STONECUTTER | b::HUNTER)
@@ -50,6 +53,9 @@ impl EcoAi {
     pub(super) fn first_way(&self, g: &Game, player: u8, s: &Places, pos: Pos) -> Option<i32> {
         let (x, y) = g.first_work_center(player, s.btype).unwrap_or_default();
         let center = pos.offset(x, y);
+        if s.btype == b::HUNTER && g.huntable(self.eco).filter(|p| p.dist(center) <= FARTHEST).nth(HERD - 1).is_none() {
+            return None;
+        }
         nearest(g, s.btype, center, reach(g, player, s.btype), self.eco).map(|p| p.dist(center))
     }
 

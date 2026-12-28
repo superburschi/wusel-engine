@@ -146,6 +146,9 @@ pub struct MilAi {
     pub attacks: u32,
 }
 
+/// So long before an agreed peace ends it begins to call for leaders and specialists.
+const PREPARES: u32 = 15 * 840;
+
 /// So long after an agreed peace it presses harder: each time it thinks of an attack it begins one
 /// with this chance (percent), with all it has ([`super::skill`] says how much stronger it has to be).
 const FRESH_WAR: u32 = 20 * 840;
@@ -1073,7 +1076,10 @@ impl MilAi {
         let tribe = g.tribe_of(player);
         let mut special = 0;
         self.want_specialists = false;
+        // (while an agreed peace lasts there is nobody to lead or to heal: iron and coal go into weapons)
+        let gathers = pa.sturdy(g) && g.peace_left() > PREPARES;
         let enough = match pa.dial(super::steer::dial::SPECIAL) {
+            _ if gathers => 0,
             Some(percent) => (sw + bw) * i64::from(percent) / 100,
             None if pa.level != 1 => (sw + bw) / 8,
             None => 0,
@@ -1093,7 +1099,8 @@ impl MilAi {
             .iter()
             .filter(|s| Self::squad_counts(g, s).3 == 0 && s.members.len() >= led)
             .count() as i64;
-        let armor = ((no_leader - leaders_pool) / 2).clamp(0, 2).min(pa.skill_if_sturdy(g).leaders.into());
+        let leaders = if gathers { 0 } else { pa.skill_if_sturdy(g).leaders };
+        let armor = ((no_leader - leaders_pool) / 2).clamp(0, 2).min(leaders.into());
         // soldier limit
         let fighters = sw + bw + ev.specialists as i64 + ev.leaders as i64;
         let abs = pa.var(var::SOLDIER_LIMIT_ABSOLUTE) as i64;
@@ -1249,6 +1256,10 @@ impl MilAi {
         let draw = g.rng.modulo(100);
         let [first, second, _] = skill.mix;
         let level = if draw < first { 0 } else if draw < first + second { 1 } else { 2 };
+        // (of the last gold there is an ornament gets its share: a level less costs one soldier little, and all of
+        // them are stronger for it)
+        let shares = level == 2 && super::eco::EcoAi::ornament_waits(g, pa) && pa.eco.as_ref().is_some_and(|e| e.gold_is_taken(g, player, pa));
+        let level = if shares { 1 } else { level };
         // (a smith whose store is full makes no more: whoever waits for gold loses all the weapons that
         // could have been made in the meantime)
         let saves_up = match pa.census.built(super::eco::b::WEAPONSMITH) as u32 {

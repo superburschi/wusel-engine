@@ -1200,7 +1200,13 @@ fn towers_nobody_needs_are_torn_down() {
     let manned = g.mil.towers.iter().filter(|(id, t)| t.occupied && g.entities.get(**id).is_some_and(|e| e.alive && e.owner == 1)).count();
     // (whoever is told to tear everything down that is not near the enemy has only new ones left there)
     let enemy: Vec<Pos> = g.mil.towers.keys().filter_map(|&id| g.entities.get(id)).filter(|e| e.alive && e.owner == 2).map(|e| e.pos).collect();
-    let quiet = before.iter().filter(|t| t.1.dist(g.players[0].start) > 20 && enemy.iter().all(|e| e.dist(t.1) > 120)).count();
+    // (nor do those go that hold the land against somebody else's)
+    let foreign = |c: Pos| g.world.inside(c) && !matches!(g.world.owner_at(c), 0 | 1);
+    let at_border = |at: Pos| Spiral::get().up_to(74).iter().any(|e| foreign(at.offset(e.dx.into(), e.dy.into())));
+    // (nor with the other's soldiers near)
+    let people: Vec<Pos> = g.entities.iter().filter(|e| e.alive && e.owner == 2 && matches!(e.kind, Kind::Settler(_))).map(|e| e.pos).collect();
+    let alone = |at: Pos| enemy.iter().all(|e| e.dist(at) > 150) && people.iter().all(|e| e.dist(at) > 74);
+    let quiet = before.iter().filter(|t| t.1.dist(g.players[0].start) > 20 && alone(t.1) && !at_border(t.1)).count();
     eprintln!("{gone} torn down, {} left, {quiet} of them far from the enemy, {manned} manned: {left:?}", before.len());
     assert!(gone > 0 && manned > 0 && quiet <= 3);
 }

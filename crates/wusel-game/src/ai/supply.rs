@@ -6,7 +6,8 @@
 
 use super::PlayerAi;
 use super::desk::Desk;
-use super::eco::{EcoAi, b, prod};
+use super::eco::{EcoAi, b, prod, sq_amount};
+use super::needs::GOLD;
 use super::steer::dial;
 use crate::game::{Command, Game};
 use crate::ids::good;
@@ -24,9 +25,11 @@ const READY: u32 = 12;
 const ARMS: u32 = 8;
 /// So many of its mines eat before food counts.
 const EATERS: usize = 3;
+/// So many fishers' huts are built at the same time when the gold miners have nothing to eat.
+const FLEET: usize = 3;
 /// More than so many of a kind it never has because something is short.
 const MOST: [(u16, usize); 12] = [
-    (b::FISHER, 10),
+    (b::FISHER, 14),
     (b::BAKERY, 9),
     (b::MILL, 5),
     (b::GRAINFARM, 14),
@@ -42,6 +45,11 @@ const MOST: [(u16, usize); 12] = [
 /// Ornaments come so late, only of gold no soldier waits for, and one after the other. (Ticks; gold bars.)
 const ORNAMENTS_FROM: u32 = 70 * 60_000 / 71;
 const SPARE_GOLD: u32 = 10;
+/// The same when there is no more gold to be had.
+const LAST_GOLD_FROM: u32 = 45 * 60_000 / 71;
+const LITTLE_GOLD: u32 = 4;
+/// With less in the ground for each of its gold mines it is nearly used up.
+const FOR_A_MINE: u32 = 40;
 /// The most the strength of soldiers abroad can be, of 256.
 const STRONGEST: i32 = 384;
 /// Trees in the squares around a forester's hut that count, and each of them as so many tenths of a field of way.
@@ -120,6 +128,10 @@ impl EcoAi {
             };
             all.extend([b::FISHER, bread]);
         }
+        // (whoever digs for gold eats fish: a whole fleet goes out if it must, and more of them the longer their ways)
+        if c.built(b::GOLDMINE) > 0 && few(good::FISH) && !all.contains(&b::FISHER) {
+            all.push(b::FISHER);
+        }
         let arms = c.stock(good::SWORD) + c.stock(good::BOW);
         if arms >= ARMS {
             // (swords without gold are soldiers of the first kind)
@@ -137,7 +149,8 @@ impl EcoAi {
                 _ => b::IRONMINE,
             });
         }
-        let begun = |t: u16| self.planned(t) > 0 || c.buildings.iter().any(|x| !x.built && x.btype == t);
+        let at_once = |t: u16| if t == b::FISHER { FLEET } else { 1 };
+        let begun = |t: u16| self.planned(t) + c.buildings.iter().filter(|x| !x.built && x.btype == t).count() >= at_once(t);
         let room = |t: u16| MOST.iter().any(|m| m.0 == t && self.count_all(pa, t) < m.1) && !self.no_place.iter().any(|x| x.0 == t);
         all.retain(|t| !begun(*t) && room(*t) && !Self::lacks_food(pa, *t) && Self::is_of_use(g, pa, *t));
         let next = all.iter().copied().find(|t| self.hands_left(g, player, pa, *t) > 0);
@@ -156,7 +169,10 @@ impl EcoAi {
     /// those it has the fewest of, as long as there is something to gain.
     pub(super) fn next_ornament(&self, g: &Game, player: u8, pa: &PlayerAi) -> Option<u16> {
         let c = &pa.census;
-        let calm = g.tick >= ORNAMENTS_FROM && self.alert == 0 && c.stock(good::GOLDBAR) >= SPARE_GOLD && c.stock(good::SWORD) + c.stock(good::BOW) < ARMS;
+        // (when nobody can get at more gold it goes into what helps all soldiers, before the last of it is a soldier)
+        let last = self.gold_is_taken(g, player, pa);
+        let (from, spare, arms) = if last { (LAST_GOLD_FROM, LITTLE_GOLD, u32::MAX) } else { (ORNAMENTS_FROM, SPARE_GOLD, ARMS) };
+        let calm = g.tick >= from && self.alert == 0 && c.stock(good::GOLDBAR) >= spare && c.stock(good::SWORD) + c.stock(good::BOW) < arms;
         if !pa.looks_at_stores() || !calm || g.offence(player) >= STRONGEST {
             return None;
         }
@@ -166,6 +182,20 @@ impl EcoAi {
         }
         let there = |t: &u16| super::info(g, g.tribe_of(player), *t).is_some() && !self.no_place.iter().any(|x| x.0 == *t);
         kinds().filter(there).min_by_key(|t| (self.count_all(pa, *t), *t))
+    }
+
+    /// All gold it can get at has its mines: there is none in nobody's land any more, or its own is nearly used up.
+    pub(super) fn gold_is_taken(&self, g: &Game, player: u8, pa: &PlayerAi) -> bool {
+        let res = &g.ai.res;
+        let mines = pa.census.built(b::GOLDMINE) as u32;
+        let free = || (0..res.h).flat_map(|y| (0..res.w).map(move |x| (x, y))).any(|(x, y)| res.get(x, y).is_some_and(|s| s.owned_by(0u8) > 0) && sq_amount(g, x, y, GOLD) > 0);
+        mines > 0 && (self.in_ground(g, player, GOLD) < mines * FOR_A_MINE || !free())
+    }
+
+    /// An ornament is being built and waits for its gold.
+    pub(super) fn ornament_waits(g: &Game, pa: &PlayerAi) -> bool {
+        let sites = pa.census.buildings.iter().filter(|x| !x.built && (bt::EYECATCHER_FIRST..=bt::EYECATCHER_LAST).contains(&x.btype));
+        sites.filter_map(|x| g.entities.building(x.id)?.site.as_ref()).any(|s| Self::lacks(g, s, 2) > 0)
     }
 
     /// What speaks for a forester's hut at this place: the wood that stands there already.
