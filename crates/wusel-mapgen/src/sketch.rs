@@ -30,8 +30,8 @@ use wusel_map::grid::{Grid, Images};
 /// Cells of the longer side of a sheet.
 pub const LEAST: u16 = 24;
 pub const MOST: u16 = 96;
-/// Sheets of later versions may be larger than those of this one.
-const LARGEST: u16 = 256;
+/// Sheets drawn by a program (a coast from a real map) may be larger, and those of later versions as well.
+const LARGEST: u16 = 1024;
 const MOST_STARTS: usize = wusel_map::doc::MAX_PLAYERS;
 /// Places are in 256ths of a cell.
 pub const CELL: i32 = 256;

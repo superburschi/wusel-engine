@@ -34,7 +34,7 @@ pub struct Guide {
     pub sheet: Sketch,
     grid: Grid,
     /// By point: the cell it lies in.
-    cell: Vec<u16>,
+    cell: Vec<u32>,
     /// By point: from water (-256) to land (256).
     pub side: Vec<i16>,
     /// The same with coasts bent only a little: how far from the pen's line.
@@ -279,7 +279,7 @@ impl Guide {
         for i in 0..n {
             let near = corners(space, &coarse, i);
             let at = |list: &[i32]| near.iter().map(|(c, w)| list[*c] * w).sum::<i32>() / 256;
-            out.cell[i] = near.iter().max_by_key(|c| c.1).map_or(0, |c| c.0) as u16;
+            out.cell[i] = near.iter().max_by_key(|c| c.1).map_or(0, |c| c.0) as u32;
             let calm = at(&still);
             // never so much that a hole could open far inside
             let bays = teeth.get(i).map_or(0, |t| t * bend / 1000 * (more as i32).min(48) / 128);
@@ -468,7 +468,7 @@ impl Guide {
     /// How much more land the largest home has than the smallest, in percent.
     /// `reach`: steps from a start that count.
     pub fn uneven(&self, starts: &[usize], reach: i32) -> i32 {
-        let homes: Vec<usize> = starts.iter().map(|&i| self.cell[i].into()).collect();
+        let homes: Vec<usize> = starts.iter().map(|&i| self.cell[i] as usize).collect();
         let reach = (reach / self.step).max(1);
         let mut have = vec![0i64; homes.len()];
         // on a large sheet a part of the cells tells enough
@@ -576,7 +576,7 @@ pub fn fit_homes(plan: &mut Plan, set: &mut Values) {
         for (b, &j) in plan.starts.iter().enumerate().skip(a + 1) {
             let is_said = |t: &Trouble| t.what == Wrong::TooClose(a, b) || t.what == Wrong::TooClose(b, a);
             if plan.space.distance(i, j) < least && !g.troubles.iter().any(is_said) {
-                g.troubles.push(Trouble { what: Wrong::TooClose(a, b), cells: vec![g.cell[i].into(), g.cell[j].into()] });
+                g.troubles.push(Trouble { what: Wrong::TooClose(a, b), cells: vec![g.cell[i] as usize, g.cell[j] as usize] });
             }
         }
     }

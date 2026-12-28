@@ -70,7 +70,9 @@ fn once_for_all() {
         std::fs::write(root.join("game.lib"), archive("Txt")).unwrap();
         std::fs::write(root.join("Gfx.lib"), archive("Gfx")).unwrap();
         let program = || {
-            let mut c = Command::new(std::env::current_exe().unwrap());
+            // (this very program, also when a newer one has been built in its place)
+            let me = if cfg!(target_os = "linux") { "/proc/self/exe".into() } else { std::env::current_exe().unwrap() };
+            let mut c = Command::new(me);
             c.args(["--exact", &one]).env("WUSEL_TEST_GOLD", &root).env("WUSEL_HOME", &home);
             c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap()
         };
