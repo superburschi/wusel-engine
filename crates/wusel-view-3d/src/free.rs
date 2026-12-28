@@ -33,18 +33,7 @@ impl Files {
 
     pub fn picture(&self, name: &str) -> Result<Picture> {
         let file = self.read(name).with_context(|| format!("no {name}"))?;
-        let mut decoder = png::Decoder::new(std::io::Cursor::new(file));
-        decoder.set_transformations(png::Transformations::normalize_to_color8());
-        let mut reader = decoder.read_info()?;
-        let mut bytes = vec![0; reader.output_buffer_size()];
-        let info = reader.next_frame(&mut bytes)?;
-        bytes.truncate(info.buffer_size());
-        let rgba = match info.color_type {
-            png::ColorType::Rgba => bytes,
-            png::ColorType::Rgb => bytes.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
-            other => anyhow::bail!("{name}: {other:?}"),
-        };
-        Ok(Picture::new(info.width, info.height, rgba))
+        Picture::png(&file).with_context(|| name.to_owned())
     }
 }
 

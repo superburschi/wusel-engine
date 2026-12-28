@@ -10,6 +10,23 @@ use crate::{Alpha, Error, Map, Material, Mesh, Model, Part, Picture, Result, Ver
 
 const DAMAGED: Error = Error::Damaged("something is missing");
 const DEEPEST: usize = 64;
+/// More than any model has: a small file may name the same numbers and pictures again and again.
+const MOST_CORNERS: usize = 1 << 24;
+const MOST_PIXELS: usize = 1 << 28;
+
+/// What a file may still ask for.
+struct Left {
+    /// Each has one place at most: a few that name each other several times would never end
+    nodes: usize,
+    corners: usize,
+}
+
+impl Left {
+    fn take(&mut self, corners: usize) -> Result<()> {
+        self.corners = self.corners.checked_sub(corners).ok_or(Error::Damaged("too many triangles"))?;
+        Ok(())
+    }
+}
 
 struct Glb<'a> {
     json: Value,
@@ -19,16 +36,23 @@ struct Glb<'a> {
 pub fn read(file: &[u8]) -> Result<Model> {
     let glb = Glb::open(file)?;
     let mut model = Model::default();
+    let mut pixels = 0;
     for image in glb.list("images") {
-        model.pictures.push(glb.picture(image)?.into());
+        let picture = glb.picture(image)?;
+        pixels += picture.width as usize * picture.height as usize;
+        if pixels > MOST_PIXELS {
+            return Err(Error::Damaged("too many pictures"));
+        }
+        model.pictures.push(picture.into());
     }
     for material in glb.list("materials") {
         model.materials.push(glb.material(material)?);
     }
     let scene = glb.json["scene"].as_u64().unwrap_or(0) as usize;
     let nodes = glb.list("scenes").get(scene).and_then(|s| s["nodes"].as_array());
+    let mut left = Left { nodes: glb.list("nodes").len(), corners: MOST_CORNERS };
     for node in nodes.into_iter().flatten() {
-        glb.node(node, ONE, 0, &mut model)?;
+        glb.node(node, ONE, 0, &mut left, &mut model)?;
     }
     // Parts without a material get the usual one
     let missing = model.materials.len();
@@ -158,7 +182,10 @@ impl<'a> Glb<'a> {
         let data = data.get(start..).ok_or(DAMAGED)?;
         let stride = stride.unwrap_or(0).max(size * wide);
         let count = index(&accessor["count"]).unwrap_or(0);
-        if count > (data.len() + stride - size * wide) / stride {
+        // (the last row ends with its numbers, not with the gap after them)
+        let last = count.checked_sub(1).map(|last| last.checked_mul(stride));
+        let end = last.map(|start| start.and_then(|s| s.checked_add(size * wide)));
+        if end.is_some_and(|end| end.is_none_or(|end| end > data.len())) {
             return Err(DAMAGED);
         }
         let row = |i: usize| {
@@ -168,23 +195,24 @@ impl<'a> Glb<'a> {
         Ok((0..count).map(row).collect())
     }
 
-    fn node(&self, node: &Value, above: Matrix, deep: usize, model: &mut Model) -> Result<()> {
+    fn node(&self, node: &Value, above: Matrix, deep: usize, left: &mut Left, model: &mut Model) -> Result<()> {
         let node = index(node).and_then(|i| self.list("nodes").get(i)).ok_or(DAMAGED)?;
-        if deep > DEEPEST {
+        if deep > DEEPEST || left.nodes == 0 {
             return Err(Error::Damaged("nodes within themselves"));
         }
+        left.nodes -= 1;
         let whole = after(above, matrix(node));
         if let Some(mesh) = index(&node["mesh"]) {
             let mesh = self.list("meshes").get(mesh).ok_or(DAMAGED)?;
-            model.meshes.push(self.mesh(mesh, whole)?);
+            model.meshes.push(self.mesh(mesh, whole, left)?);
         }
         for child in node["children"].as_array().into_iter().flatten() {
-            self.node(child, whole, deep + 1, model)?;
+            self.node(child, whole, deep + 1, left, model)?;
         }
         Ok(())
     }
 
-    fn mesh(&self, mesh: &Value, m: Matrix) -> Result<Mesh> {
+    fn mesh(&self, mesh: &Value, m: Matrix, left: &mut Left) -> Result<Mesh> {
         let mut out = Mesh { name: mesh["name"].as_str().unwrap_or("").into(), ..Mesh::default() };
         // Normals under a matrix with different sizes along the axes: its cofactors
         let part = |a: usize, b: usize| -> [f32; 3] {
@@ -201,6 +229,7 @@ impl<'a> Glb<'a> {
             }
             let has = &primitive["attributes"];
             let places = self.rows::<3>(&has["POSITION"], 0.0)?;
+            left.take(places.len())?;
             let first = out.vertices.len();
             out.vertices.extend(places.iter().map(|p| Vertex {
                 place: std::array::from_fn(|i| (0..3).map(|k| m[k][i] * p[k]).sum::<f32>() + m[3][i]),
@@ -233,7 +262,9 @@ impl<'a> Glb<'a> {
             if primitive["indices"].is_null() {
                 out.indices.extend(first as u32..out.vertices.len() as u32);
             } else {
-                for index in self.indices(&primitive["indices"])? {
+                let indices = self.indices(&primitive["indices"])?;
+                left.take(indices.len())?;
+                for index in indices {
                     if index as usize >= places.len() {
                         return Err(Error::Damaged("triangle without a vertex"));
                     }
@@ -316,25 +347,7 @@ impl<'a> Glb<'a> {
         if !data.starts_with(b"\x89PNG") {
             return Err(Error::Unknown("pictures other than PNG".into()));
         }
-        let wrong = |_| Error::Damaged("wrong picture");
-        let mut decoder = png::Decoder::new(data);
-        decoder.set_transformations(png::Transformations::normalize_to_color8());
-        let mut reader = decoder.read_info().map_err(wrong)?;
-        let mut bytes = vec![0; reader.output_buffer_size()];
-        let info = reader.next_frame(&mut bytes).map_err(wrong)?;
-        let bytes = &bytes[..info.buffer_size()];
-        let rgba = match info.color_type {
-            png::ColorType::Rgba => bytes.to_vec(),
-            png::ColorType::Rgb => {
-                bytes.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect()
-            }
-            png::ColorType::Grayscale => bytes.iter().flat_map(|&p| [p, p, p, 255]).collect(),
-            png::ColorType::GrayscaleAlpha => {
-                bytes.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()
-            }
-            png::ColorType::Indexed => return Err(Error::Damaged("wrong picture")),
-        };
-        Ok(Picture::new(info.width, info.height, rgba))
+        Picture::png(data)
     }
 }
 
@@ -408,5 +421,17 @@ mod tests {
         let needs = TRIANGLE.replacen('{', r#"{"extensionsRequired":["KHR_new"],"#, 1);
         let error = read(&glb(&needs, &data())).unwrap_err();
         assert_eq!(error.to_string(), "the model needs KHR_new");
+        // Rows so far apart that adding it up goes beyond what a number holds
+        let far = format!("\"byteLength\":36,\"byteStride\":{}", u64::MAX);
+        assert!(read(&glb(&TRIANGLE.replace("\"byteLength\":36", &far), &data())).is_err());
+    }
+
+    /// Forty nodes that each name the next one twice: a billion visits and more, if somebody makes them all.
+    #[test]
+    fn nodes_named_twice() {
+        let nodes: Vec<_> = (1..40).map(|next| format!(r#"{{"children":[{next},{next}]}}"#)).collect();
+        let json = format!(r#"{{"scenes":[{{"nodes":[0]}}],"nodes":[{},{{}}]}}"#, nodes.join(","));
+        let error = read(&glb(&json, &[])).unwrap_err();
+        assert_eq!(error.to_string(), "damaged model: nodes within themselves");
     }
 }

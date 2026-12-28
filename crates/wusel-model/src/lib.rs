@@ -14,6 +14,7 @@ pub mod glb;
 pub mod motion;
 mod trim;
 
+use std::io::Cursor;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -173,6 +174,9 @@ pub struct Picture {
     pub packed: Option<Packed>,
 }
 
+/// Pixels along a side of a picture, as many as every graphics card takes.
+const LARGEST: u32 = 8192;
+
 /// A picture in blocks of 4×4 pixels, and after it all its smaller sizes down to a single pixel, each half
 /// as large as the one before.
 #[derive(Clone, Debug, PartialEq)]
@@ -220,6 +224,31 @@ impl Packed {
 impl Picture {
     pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Picture {
         Picture { width, height, rgba, packed: None }
+    }
+
+    /// A PNG file. How large it says it is is looked at before room is made for it.
+    pub fn png(file: &[u8]) -> Result<Picture> {
+        let wrong = |_| Error::Damaged("wrong picture");
+        let mut decoder = png::Decoder::new(Cursor::new(file));
+        decoder.set_transformations(png::Transformations::normalize_to_color8());
+        let (width, height) = decoder.read_header_info().map_err(wrong)?.size();
+        if width.max(height) > LARGEST {
+            return Err(Error::Damaged("picture too large"));
+        }
+        let mut reader = decoder.read_info().map_err(wrong)?;
+        let mut bytes = vec![0; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut bytes).map_err(wrong)?;
+        bytes.truncate(info.buffer_size());
+        let rgba = match info.color_type {
+            png::ColorType::Rgba => bytes,
+            png::ColorType::Rgb => bytes.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+            png::ColorType::Grayscale => bytes.iter().flat_map(|&p| [p, p, p, 255]).collect(),
+            png::ColorType::GrayscaleAlpha => {
+                bytes.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()
+            }
+            png::ColorType::Indexed => return Err(Error::Damaged("wrong picture")),
+        };
+        Ok(Picture::new(info.width, info.height, rgba))
     }
 
     /// Has no pixel that belongs to this triangle of it, or is next to it, less alpha than `least`?
@@ -389,6 +418,21 @@ mod tests {
             pictures: vec![Picture::new(32, 16, rgba).into()],
             bones: Vec::new(),
         }
+    }
+
+    /// A few bytes that say they are a picture of 1.6 billion pixels: refused before there is room for it.
+    #[test]
+    fn pictures_too_large_to_be_true() {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, 40_000, 40_000);
+        encoder.set_color(png::ColorType::Rgba);
+        drop(encoder.write_header().unwrap());
+        assert_eq!(Picture::png(&file).unwrap_err().to_string(), "damaged model: picture too large");
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, 2, 1);
+        encoder.set_color(png::ColorType::GrayscaleAlpha);
+        encoder.write_header().unwrap().write_image_data(&[9, 8, 7, 6]).unwrap();
+        assert_eq!(Picture::png(&file).unwrap(), Picture::new(2, 1, vec![9, 9, 9, 8, 7, 7, 7, 6]));
     }
 
     #[test]
