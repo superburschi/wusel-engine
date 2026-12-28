@@ -32,24 +32,32 @@ fn image(set: &GfxFile, n: u16) -> Option<Image> {
     set.image(n as usize).ok().map(|i| Image { w: i.width, h: i.height, rgba: i.rgba })
 }
 
+/// Every picture of the sets that menus and the panel of a match are made of, by set and number: to look
+/// for a sign that is there already.
+pub fn all_pictures(folder: &Path) -> Vec<(u32, usize, Image)> {
+    // (1: the coats of arms)
+    let mut sets = BTreeSet::from([1]);
+    sets.extend(books(folder).iter().map(|b| b.number));
+    sets.extend(["Romans", "Vikings", "Mayas", "Trojans"].iter().filter_map(|t| book(folder, "panel", &format!("GUISet{t}.DAT"))).map(|b| b.number));
+    let all = sets.into_iter().filter_map(|n| Some((n, GfxFile::open(&folder.join("Gfx"), n).ok()?)));
+    all.flat_map(|(n, set)| (0..set.len()).filter_map(|i| Some((n, i, image(&set, i as u16).filter(|p| p.w > 1 && p.h > 1)?))).collect::<Vec<_>>()).collect()
+}
+
 /// All there are. No file says which set of pictures belongs to it: it is the one in which each has the
 /// size that its place has.
 pub fn books(folder: &Path) -> Vec<Book> {
+    FILES.iter().filter_map(|(name, file)| book(folder, name, file)).collect()
+}
+
+fn book(folder: &Path, name: &'static str, file: &str) -> Option<Book> {
     let sets: Vec<(u32, GfxFile)> = (0..64).filter_map(|n| Some((n, GfxFile::open(&folder.join("Gfx"), n).ok()?))).collect();
-    let mut out = Vec::new();
-    for (name, file) in FILES {
-        let Ok(all) = GuiDat::open(&folder.join("Menu").join(file)) else { continue };
+        let all = GuiDat::open(&folder.join("Menu").join(file)).ok()?;
         let pages: Vec<Container> = all.containers.into_iter().flatten().collect();
         // (a few of them say enough)
         let places: Vec<(u16, u16, u16)> = pages.iter().flat_map(|c| std::iter::once((c.background, c.width, c.height)).chain(c.controls.iter().filter(|k| k.kind != 9 && k.image > 0).map(|k| (k.image, k.width, k.height)))).step_by(5).take(40).collect();
         let fits = |set: &GfxFile| places.iter().filter(|p| set.image(p.0 as usize).is_ok_and(|i| i.width.abs_diff(p.1 as u32) < 2 && i.height.abs_diff(p.2 as u32) < 2)).count();
-        if let Some((number, _)) = sets.iter().max_by_key(|s| fits(&s.1))
-            && let Ok(set) = GfxFile::open(&folder.join("Gfx"), *number)
-        {
-            out.push(Book { name, number: *number, set, pages });
-        }
-    }
-    out
+    let number = sets.iter().max_by_key(|s| fits(&s.1))?.0;
+    Some(Book { name, number, set: GfxFile::open(&folder.join("Gfx"), number).ok()?, pages })
 }
 
 /// One page: its picture as large as in the game.

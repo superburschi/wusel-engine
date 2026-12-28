@@ -37,6 +37,7 @@ use wusel_match::GameId;
 use wusel_menu::{KINDS, sample, world::tag};
 use wusel_skin_original::GAMES;
 use wusel_ui::{
+    skin::Skin,
     examples::{BLOCKS, Example, PARTS, PICTURE, USED, VALUES},
     geom::Rect,
     node::{Align, Id, Kind, Len, Node, SIGNS, column, id, label, note, press, row, sign, space, text},
@@ -87,6 +88,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let language = wanted.iter().find(|w| LANGUAGES.contains(&w.as_str())).map_or("en", String::as_str).to_string();
     let games: Vec<&str> = wanted.iter().map(String::as_str).filter(|w| !LANGUAGES.contains(w)).collect();
     fs::create_dir_all(&out)?;
+    if wanted.iter().any(|w| w == "assets") {
+        let all = original::all_pictures(&desk::folder(GameId::S4).ok_or("no files of Settlers IV")?);
+        fs::create_dir_all(out.join("assets"))?;
+        std::thread::scope(|s| all.chunks(all.len().div_ceil(8).max(1)).for_each(|part| _ = s.spawn(|| part.iter().for_each(|(set, n, i)| _ = save(&out.join(format!("assets/{set}-{n}.png")), (i.w, i.h), &i.rgba)))));
+        fs::write(out.join("assets/list.js"), format!("const assets = [{}];\n", all.iter().map(|(set, n, i)| format!("[{set},{n},{},{}]", i.w, i.h)).collect::<Vec<_>>().join(",")))?;
+        println!("{} pictures", all.len());
+        return Ok(());
+    }
     if wanted.iter().any(|w| w == "pieces") {
         return pieces(&out);
     }
@@ -139,6 +148,11 @@ fn pieces(out: &Path) -> Result<(), Box<dyn Error>> {
     let mut all: Vec<(String, Image)> = books.iter().flat_map(|b| b.pieces()).collect();
     if desk::fine() {
         all.extend(books.iter().flat_map(|b| b.fine(&folder)));
+    }
+    // (the board as wide as any screen, as the menu has it now)
+    for (kind, fine) in [("piece", false), ("fine", true)] {
+        let look = wusel_skin_original::Original::with(GameId::S4, &folder, "de", "").fine(fine);
+        all.extend(look.pictures().into_iter().filter(|(name, _)| ["iv.ground", "iv.left", "iv.right"].contains(&name.as_str())).map(|(name, i)| (format!("{kind}-{}", &name[3..]), i)));
     }
     fs::create_dir_all(out.join("s4"))?;
     std::thread::scope(|s| {
