@@ -432,8 +432,11 @@ impl<'a> Start<'a> {
         let each = high + gap.0 + 1.0;
         // the small ones a little apart from the others
         let (apart, small_high) = (2.0 * gap.0, self.small_high(high, theme));
-        // (each of their signs is at least as wide as a finger needs it, and so is an entry high)
-        let signs = if self.is_tidy() && !self.small.is_empty() { (self.small.len() + self.last.len()) as f32 * (high + 8.0) } else { 0.0 };
+        // (each of their signs is at least as wide as a finger needs it, and so is an entry high; its box
+        // has room around it, too)
+        let around = theme.box_of(&press(id.at(0), space()).look("small")).map_or(0.0, |l| 2.0 * l.pad_x);
+        let signs = (self.small.len() + self.last.len()) as f32 * (high.max(self.size.1 + around) + BETWEEN);
+        let signs = if self.is_tidy() && !self.small.is_empty() { signs } else { 0.0 };
         let small = if self.small.is_empty() { 0.0 } else { small_high + apart };
         let all = &self.all;
         // the last ones stand below the small ones where that many lines have room, else among them
