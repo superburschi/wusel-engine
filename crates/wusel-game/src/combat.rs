@@ -253,7 +253,24 @@ impl Game {
                         self.start_attack(id, b);
                         return;
                     }
-                    if self.enemy_near(pos, owner) || self.medic_has_patient(id, c) {
+                    // (a squad leader who helps everybody around him leaves the enemies to them and stays behind)
+                    let foe = if self.stays_behind(id) { self.scan(id, c).or_else(|| self.fought_around(id)) } else { None };
+                    if let Some(foe) = foe.filter(|_| self.immediate_check(id, c).is_none()) {
+                        match self.place_behind(id, self.entity_pos(foe)) {
+                            Some(to) => {
+                                chasing = true;
+                                target = foe;
+                                heading = Some((to, wflag::CLOSE_ENOUGH));
+                                next_full = tick + (4 * pos.dist(to)).clamp(8, 30) as u32;
+                            }
+                            None => {
+                                self.set_target(id, 0, false, tick + 15);
+                                self.set_still(id);
+                                self.sched.register(id, 15);
+                                return;
+                            }
+                        }
+                    } else if self.enemy_near(pos, owner) || self.medic_has_patient(id, c) {
                         if let Some(t) = self.immediate_check(id, c) {
                             self.set_target(id, t, false, next_full);
                             self.start_attack(id, t);
@@ -262,13 +279,6 @@ impl Game {
                         let found = if let Some(crate::axe::AxeAct::Walk(b, spot)) = axe {
                             Some((b, spot, wflag::CLOSE_ENOUGH))
                         } else if let Some(t) = self.scan(id, c) {
-                            if self.stays_behind(id) {
-                                // (he looks again when the others have gone ahead)
-                                self.set_target(id, 0, false, tick + 15);
-                                self.set_still(id);
-                                self.sched.register(id, 15);
-                                return;
-                            }
                             Some((t, self.entity_pos(t), wflag::TARGET_OBJECT))
                         } else if self.reach(id).first > 1 {
                             self.evade_scan(id, c).map(|(t, to)| (t, to, wflag::CLOSE_ENOUGH))

@@ -1,20 +1,26 @@
-//! The numbers in the upper right corner of a match (`crate::pulse`): one line, small and white.
+//! The numbers in the upper right corner of a match (`crate::pulse`): one line on a dark plate, the speed in front.
 
 use super::Ui;
 use crate::objects::SpriteCache;
 use crate::pulse::Pulse;
-use crate::sprite::Batch;
+use crate::sprite::{Batch, SpriteRef};
 use crate::text::{AROUND, Align, ROW};
 
-/// The white letters with a shadow, a little smaller than they are.
+/// The white letters with a shadow, a little larger than they are.
 const LETTERS: u8 = ROW;
-/// Dark on all sides, too: whatever lies below them, rock and snow as well, they can be read.
+/// Dark on all sides, too.
 const SIDES: [[f32; 2]; 8] = [[-1.0, -1.0], [0.0, -1.0], [1.0, -1.0], [-1.0, 0.0], [1.0, 0.0], [-1.0, 1.0], [0.0, 1.0], [1.0, 1.0]];
-const SIZE: f32 = 13.0 / 15.0;
-pub(super) const HIGH: f32 = 18.0;
+const SIZE: f32 = 17.0 / 15.0;
+/// The plate, what is around it and what is between its frame and the numbers.
+const PLATE: f32 = 24.0;
+const AROUND_IT: f32 = 3.0;
+const WITHIN: f32 = 8.0;
+const HIGH: f32 = PLATE + 2.0 * AROUND_IT;
+const DARK: [u8; 4] = [14, 11, 6, 170];
+const FRAME: [u8; 4] = [206, 156, 58, 255];
 /// Between two numbers, and to the edge of the window.
 const GAP: f32 = 12.0;
-const SIDE: f32 = 6.0;
+const SIDE: f32 = AROUND_IT + WITHIN;
 
 /// Where each of them stands that is so wide: the first in the corner, the others beside it as far
 /// as there is room.
@@ -37,7 +43,8 @@ impl Ui {
         // (a bar in this corner may have the time with it, or the one in the middle)
         let twice = self.bar_tells_time || self.glance.has_clock() && !self.script.clock_off;
         let time = self.pulse.time.clone().filter(|_| !twice);
-        Pulse { time, ..self.pulse.clone() }.lines()
+        let speed = self.pulse.speed.as_ref().map(|speed| tr!("game-speed", speed = speed.as_str()));
+        Pulse { time, speed, ..self.pulse.clone() }.lines()
     }
 
     /// How much of the corner they take.
@@ -50,14 +57,19 @@ impl Ui {
         !self.pulse_hidden && self.pulse.time.is_some()
     }
 
-    pub(super) fn draw_pulse(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch) {
+    pub(super) fn draw_pulse(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef) {
         let shown = self.pulse_shown();
         let wide: Vec<f32> = shown.iter().map(|s| self.text.line_width(s, LETTERS) * SIZE).collect();
         let (right, y) = (self.corner_right(), self.glance.height());
         let left = super::edges::WIDTH.max(self.map_shape().w as f32);
-        for ((text, x), w) in shown.iter().zip(places(&wide, left, right)).zip(&wide) {
+        let places = places(&wide, left, right);
+        let Some(first) = places.last() else { return };
+        let plate = [first - WITHIN, y + AROUND_IT, right - AROUND_IT - first + WITHIN, PLATE];
+        batch.push_rect(white, plate, DARK);
+        super::glance::outline(batch, white, plate, FRAME);
+        for ((text, x), w) in shown.iter().zip(places).zip(&wide) {
             for ([dx, dy], template) in SIDES.map(|by| (by, AROUND)).into_iter().chain([([0.0, 0.0], LETTERS)]) {
-                let rect = [x + dx, y + dy, w.ceil(), HIGH];
+                let rect = [x + dx, y + AROUND_IT + 2.0 + dy, w.ceil(), PLATE];
                 self.text.draw_styled(device, queue, &mut cache.atlas, batch, text, template, rect, Align::Right, true, SIZE, false, false);
             }
         }
@@ -72,11 +84,11 @@ mod tests {
     #[test]
     fn the_time_stands_still() {
         let first = |wide: &[f32]| places(wide, 210.0, 800.0)[0];
-        assert_eq!(first(&[50.0]), 744.0);
+        assert_eq!(first(&[50.0]), 739.0);
         assert_eq!(first(&[50.0]), first(&[50.0, 44.0, 30.0]));
-        assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 800.0), [744.0, 688.0, 646.0]);
+        assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 800.0), [739.0, 683.0, 641.0]);
         // (a phone held upright)
-        assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 360.0), [304.0, 248.0]);
+        assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 360.0), [299.0, 243.0]);
         assert_eq!(places(&[50.0], 210.0, 230.0).len(), 1);
     }
 

@@ -210,6 +210,23 @@ impl Scene {
         self.draw_rings(gpu, (w, h), &rings, size);
     }
 
+    /// How far selected squad leaders help, where they help everybody around them.
+    pub(super) fn draw_led(&mut self, gpu: &Gpu, (w, h): (u32, u32)) {
+        const GOLD: [u8; 3] = [255, 214, 64];
+        let g = self.session.game();
+        if !g.tweaks.agreed.leader_around() || self.viewer() != Some(self.player) {
+            return;
+        }
+        let leads = |id: &&Id| g.entities.settler(**id).is_some_and(|s| s.stype == wusel_game::military::SQUAD_LEADER);
+        let leaders = self.mil.selected.iter().filter(leads).filter_map(|id| g.entities.get(*id));
+        let all: Vec<Shooter> = leaders.map(|e| Shooter { at: e.pos, range: wusel_game::squad::AROUND as i32, round: true }).collect();
+        if all.is_empty() {
+            return;
+        }
+        let ring = (Pos::new(0, 0), ranges::around(&all, Shooter::ring, Shooter::covers), GOLD);
+        self.draw_rings(gpu, (w, h), &[ring], (6.0 * self.camera.zoom).clamp(5.0, 12.0));
+    }
+
     /// What the chosen spell reaches, and towers and those who are selected (option `ranges`), see
     /// [`ranges`].
     pub(super) fn draw_ranges(&mut self, gpu: &Gpu, (w, h): (u32, u32)) {

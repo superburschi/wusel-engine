@@ -1085,5 +1085,10 @@
  "Settlers IV: the rivers of new random maps always reach the sea; there is no option for it any more": "工人物语4：新随机地图上的河流始终流入大海，不再有相关选项",
  "Settlers IV: missions on easy and normal are played against the computer player of the original": "工人物语4：简单和普通难度的任务中，对手是原版的电脑玩家",
  "Settlers I: the computer players take land with guard huts, as in the original, instead of fortresses: the first opponent soon has twice the land it had": "工人物语1：电脑玩家像原版一样用哨所而不是要塞来占领土地，第一个对手很快就拥有以前两倍的土地",
- "Settlers IV: in peace the hard computer player's soldiers guard its border in groups; when its army leaves some stay at home, and together they meet whoever comes": "工人物语4：和平时期，困难电脑玩家的士兵分组守卫边境；大军出征时会有部分士兵留守，并共同迎击来犯者"
+ "Settlers IV: in peace the hard computer player's soldiers guard its border in groups; when its army leaves some stay at home, and together they meet whoever comes": "工人物语4：和平时期，困难电脑玩家的士兵分组守卫边境；大军出征时会有部分士兵留守，并共同迎击来犯者",
+ "Settlers IV: a line shows the way of selected units, and flags in your colour stand at their goals, also at places given with Shift and at both ends of a patrol (option \"Ways of selected people\")": "工人物语4：线条显示所选单位的路线，你颜色的旗帜标出目的地，包括按Shift指定的地点和巡逻的两端（选项“所选单位的路线”）",
+ "F7 changes the graphics with a soft crossfade, now also in Settlers IV if it has other graphics (its HD graphics or Settlers III installed); the clock is then on Shift+F7": "F7 以柔和的淡入淡出切换画面，工人物语4现在也可以（需有高清画面或已安装工人物语3）；此时时钟改为 Shift+F7",
+ "Settlers IV: the clock stands on a dark plate, larger and with the speed in front; only one number tells the free settlers; the buttons of a tower say clearly what they do": "工人物语4：时钟更大，带深色底板，前面显示游戏速度；空闲工人只显示一个数字；塔楼按钮清楚说明其作用",
+ "Settlers IV: a squad leader who helps everybody around him stays behind the bowmen, a ring shows how far he helps, and his group no longer gathers around him (option \"A squad leader helps\")": "工人物语4：帮助周围所有人的队长会待在弓箭手后面，圆环显示其范围，他的小队不再向他聚拢（选项“队长的作用范围”）",
+ "Settlers IV: the hard computer player builds more while its stores are full, tears down towers it does not need at once, keeps its woods away from rivers and opens old paths only when wood is short": "工人物语4：困难电脑玩家在库存充足时建造更多，立即拆除不需要的塔楼，让林区远离河流，只有缺木材时才清除旧道路"
 }

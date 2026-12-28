@@ -39,6 +39,7 @@ mod near_work;
 mod preview;
 pub mod ring;
 mod signals;
+mod stops;
 mod strongest;
 mod ways;
 pub(crate) mod stuck;
@@ -924,6 +925,9 @@ pub struct Scene {
     stuck: stuck::Sites,
     /// Dots for places to build, with the colours they were made for.
     site_dots: Option<(Palette, [SpriteRef; sites::STEPS])>,
+    /// The ways of the selected units, and what they are drawn with: pole and cloth of a flag, rim and dot of a line.
+    stops: stops::Known,
+    stop_pictures: Option<[SpriteRef; 4]>,
     land_refreshed: std::time::Instant,
     /// Where something stands on the land.
     spots: crate::spots::Spots,
@@ -1269,6 +1273,8 @@ impl Scene {
             damage,
             stuck: Default::default(),
             site_dots: None,
+            stops: Default::default(),
+            stop_pictures: None,
             land_refreshed: std::time::Instant::now(),
             spots: Default::default(),
             white: None,
@@ -2894,6 +2900,58 @@ impl Scene {
         }
     }
 
+    /// The way of the selected units and flags at their goals, see `stops`.
+    fn goal_marks(&mut self, gpu: &Gpu) {
+        if !crate::options::on("goal_marks") {
+            return;
+        }
+        let g = self.session.game();
+        let ways = self.stops.ways(g, &self.mil.selected);
+        let Some(first) = self.mil.selected.first().filter(|_| !ways.is_empty()) else { return };
+        let owner = g.entities.get(*first).map_or(self.player, |e| e.owner);
+        let [flag, cloth, rim, dot] = *self.stop_pictures.get_or_insert_with(|| {
+            use stops::drawn::{self, DOT, FINE, FLAG, FOOT};
+            let fine = 1.0 / FINE as f32;
+            let mut add = |(w, h): (u32, u32), picture: Vec<u8>, [x, y]: [f32; 2]| {
+                let s = self.sprites.atlas.add(&gpu.device, &gpu.queue, w * FINE, h * FINE, &picture, [0.0; 2]);
+                SpriteRef { size: s.size.map(|v| v * fine), offset: [-x, -y], ..s }
+            };
+            let middle = [DOT as f32 / 2.0; 2];
+            [add(FLAG, drawn::pole(), FOOT), add(FLAG, drawn::pennant(), FOOT), add((DOT, DOT), drawn::dot(2.2), middle), add((DOT, DOT), drawn::dot(1.2), middle)]
+        });
+        let [r, green, b] = self.sprites.worn.rgb(owner.saturating_sub(1));
+        // (in full colour: a dark one would not be seen on the land)
+        let most = u32::from(r.max(green).max(b).max(1));
+        let [r, green, b] = [r, green, b].map(|v| (u32::from(v) * 255 / most) as u8);
+        let full = [r, green, b, 255];
+        // (from far away it is no smaller)
+        let k = (1.0 / self.camera.zoom).max(1.0);
+        let w = &g.world;
+        let height = |x: i32, y: i32| {
+            let p = Pos::new(x, y);
+            if w.inside(p) { f32::from(w.height[w.idx(p)]) } else { 0.0 }
+        };
+        // (between the nodes it is as high as they are together)
+        let at = |[x, y]: [f32; 2]| {
+            let (left, top) = (x.floor(), y.floor());
+            let (tx, ty, x0, y0) = (x - left, y - top, left as i32, top as i32);
+            let row = |y| height(x0, y) * (1.0 - tx) + height(x0 + 1, y) * tx;
+            let high = row(y0) * (1.0 - ty) + row(y0 + 1) * ty;
+            [(x - y * 0.5) * landscape::TILE_W, y * landscape::TILE_H - high * landscape::HEIGHT_PX]
+        };
+        for way in &ways {
+            let line: Vec<[f32; 2]> = way.line.iter().map(|p| at(*p)).collect();
+            let dots = stops::dots(&line, k);
+            dots.iter().for_each(|p| self.batch.push_scaled(&rim, *p, k, [0, 0, 0, 255]));
+            dots.iter().for_each(|p| self.batch.push_scaled(&dot, *p, k, full));
+        }
+        for p in ways.iter().flat_map(|way| &way.flags) {
+            let p = at([p.x as f32, p.y as f32]);
+            self.batch.push_scaled(&flag, p, k * stops::drawn::LARGE, [255; 4]);
+            self.batch.push_scaled(&cloth, p, k * stops::drawn::LARGE, full);
+        }
+    }
+
     /// The signs above the selected units.
     fn selection_marks(&mut self, gpu: &Gpu) {
         let g = self.session.game();
@@ -3508,6 +3566,7 @@ impl Scene {
             }
             self.rows.resize(self.batch.len(), if d.order.0 == u32::MAX { u32::MAX } else { d.order.0 / 4 });
         }
+        self.goal_marks(gpu);
         self.selection_marks(gpu);
         self.rows.resize(self.batch.len(), u32::MAX);
         if let Some(guests) = &mut self.guests {
@@ -3612,6 +3671,7 @@ impl Scene {
                 }
             }
         }
+        self.draw_led(gpu, (w, h));
         self.draw_ranges(gpu, (w, h));
         self.draw_house_signs(gpu, (w, h));
         self.tower_numbers(gpu, w, h);

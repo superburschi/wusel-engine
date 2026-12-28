@@ -499,6 +499,7 @@ pub const OPTIONS: &[Opt] = &[
     local("take_back", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     // (ordinary orders, which anybody could give by hand)
     local("strongest_in", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
+    local("goal_marks", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("attack_marks", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("signals", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("map_drawing", C::Interface, ALL, Kind::Switch, [0, 0, 1]),

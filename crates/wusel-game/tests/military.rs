@@ -1282,3 +1282,44 @@ fn a_leader_stays_behind_his_men() {
     let alone = fight(true, 0).unwrap().0;
     assert!(alone <= before.0, "alone {alone}");
 }
+
+/// While his bowmen shoot he is behind them, and his group goes where it was sent instead of gathering around him.
+#[test]
+fn a_leader_stays_behind_the_bowmen() {
+    let Some(mut g) = game(ISSOS) else { return };
+    g.tweaks.agreed.given_up = wusel_game::agreed::LEADER_AROUND;
+    let at = open_cell(&g, g.players[0].start);
+    clear_units_near(&mut g, at, 45);
+    // (he begins in front of them)
+    let (front, there) = (open_cell(&g, at.offset(5, 0)), open_cell(&g, at.offset(22, 0)));
+    let leader = spawn(&mut g, 1, SQUAD_LEADER, front);
+    let bows: Vec<Id> = (0..6).map(|_| spawn(&mut g, 1, 34, at)).collect();
+    let foes: Vec<Id> = (0..3).map(|_| spawn(&mut g, 2, 29, there)).collect();
+    let place = |g: &Game, id: Id| g.unit(id).is_some().then(|| g.entities.get(id).unwrap().pos);
+    let ids = bows.iter().copied().chain([leader]).collect();
+    g.step(&[(1, Command::MoveUnits { player: 1, ids, to: there, flags: 0 })]);
+    let mut looks = (0, 0);
+    for t in 0..600 {
+        g.step(&[]);
+        let near: Vec<Pos> = foes.iter().filter_map(|f| place(&g, *f)).collect();
+        let to = |p: Pos| near.iter().map(|f| f.dist(p)).min().unwrap_or(99);
+        let shoot: Vec<i32> = bows.iter().filter(|b| g.unit(**b).is_some_and(|u| u.target != 0 || u.attack_target != 0)).filter_map(|b| place(&g, *b)).map(to).collect();
+        let (Some(own), Some(first)) = (place(&g, leader), shoot.iter().min()) else { continue };
+        if t > 60 {
+            looks = (looks.0 + 1, looks.1 + i32::from(to(own) > *first));
+        }
+    }
+    assert!(looks.0 > 20 && looks.1 * 10 >= looks.0 * 8, "behind them {} of {} times", looks.1, looks.0);
+    // nobody turns round because he stays where he is
+    let mut g = game(ISSOS).unwrap();
+    g.tweaks.agreed.given_up = wusel_game::agreed::LEADER_AROUND;
+    let leader = spawn(&mut g, 1, SQUAD_LEADER, at);
+    let man = spawn(&mut g, 1, 31, at);
+    g.step(&[(1, Command::SetGroup { player: 1, group: 1, ids: vec![leader, man] })]);
+    let to = open_cell(&g, at.offset(20, 0));
+    g.step(&[(1, Command::MoveUnits { player: 1, ids: vec![man], to, flags: 0 })]);
+    for _ in 0..500 {
+        g.step(&[]);
+    }
+    assert!(place(&g, man).unwrap().dist(to) <= 2, "he went back to his leader");
+}

@@ -273,6 +273,7 @@ fn shared_or_personal() {
         "take_back",
         // anybody could choose and send them by hand
         "strongest_in",
+        "goal_marks",
         // the message about it leads there
         "attack_marks",
         // allies could tell each other in the chat

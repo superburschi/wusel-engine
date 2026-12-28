@@ -281,7 +281,11 @@ impl Ui {
         // (`strongest_in`: a full one takes stronger ones for those it has)
         let post = crate::options::on("strongest_in").then(|| g.post(id, &[])).flatten();
         let stronger = post.map(|post| post.next(!g.besieged(id)).is_some());
-        let tip = stronger.map(|s| if s { "ui-tower-strongest" } else { "ui-tower-none-stronger" });
+        let tip = stronger.map(|s| match s {
+            true if full => "ui-tower-exchange",
+            true => "ui-tower-strongest",
+            false => "ui-tower-none-stronger",
+        });
         let full = (full && stronger != Some(true)).then(|| tip.unwrap_or("ui-tower-full"));
         for (name, why, tip) in [("GUI_CT_FULL_TT", full, tip), ("GUI_CT_EMPTY_TT", last.then_some("ui-tower-last"), None)] {
             if let Some(k) = self.by_tip(16, name) {

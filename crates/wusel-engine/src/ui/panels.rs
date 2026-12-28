@@ -632,11 +632,9 @@ impl Ui {
         self.add_fifty();
     }
 
-    /// In the overview: how many people have no work, small below the free settlers, and what both
-    /// numbers mean.
+    /// In the overview: what the number of the free settlers means, and how many people have no work.
     fn add_idle(&mut self, s: &Stats) {
         const FREE: [u16; 2] = [626, 631];
-        const YELLOW: u8 = 12;
         if !self.is_open(tables::OVERVIEW) {
             return;
         }
@@ -649,11 +647,6 @@ impl Ui {
                 k.about.clone_from(&about);
             }
         }
-        let Some(page) = self.page(tables::OVERVIEW).filter(|_| on) else { return };
-        let Some(k) = page.controls.iter().find(|k| k.id == FREE[1]) else { return };
-        let [x, y] = [page.x + k.x, page.y + k.y + k.height - 3].map(f32::from);
-        let label = Extra::label([x, y, k.width.into(), 14.0], all.to_string());
-        self.extras.push(Extra { font: YELLOW, center: true, ..label });
     }
 
     /// The ways to all settings and to the makers of the program, from `y` on.

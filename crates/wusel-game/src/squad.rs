@@ -18,6 +18,8 @@ const MAX_PAUSE: u32 = 90;
 pub const AROUND: usize = 10;
 /// So near his fighters have to be that he lets them go first.
 const BEHIND: usize = 6;
+/// So many steps behind them he stands.
+const STEPS: i32 = 4;
 
 /// State of a squad leader with a group.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -53,18 +55,22 @@ pub fn radius(n: usize) -> i32 {
 }
 
 impl Game {
+    /// Those of the owner of `id` who stand so near to him and are `one`, the nearest first.
+    fn around<'a>(&'a self, id: Id, steps: usize, one: impl Fn(u16) -> bool + 'a) -> impl Iterator<Item = Id> + 'a {
+        let who = self.entities.get(id).map(|e| (e.pos, e.owner));
+        who.into_iter().flat_map(move |(pos, _)| Spiral::get().up_to(steps).iter().map(move |s| pos.offset(s.dx.into(), s.dy.into()))).filter(|c| self.world.inside(*c)).map(|c| self.world.map_obj[self.world.idx(c)]).filter(move |o| {
+            let own = self.entities.get(*o).is_some_and(|x| x.alive && who.is_some_and(|w| w.1 == x.owner));
+            *o != id && own && self.entities.settler(*o).is_some_and(|x| one(x.stype))
+        })
+    }
+
     /// Somebody of the owner of `id` stands so near to him who is `one`.
     fn stands_around(&self, id: Id, steps: usize, one: impl Fn(u16) -> bool) -> bool {
-        let Some(e) = self.entities.get(id) else { return false };
-        Spiral::get().up_to(steps).iter().any(|s| {
-            let c = e.pos.offset(i32::from(s.dx), i32::from(s.dy));
-            self.world.inside(c) && {
-                let o = self.world.map_obj[self.world.idx(c)];
-                o != id
-                    && self.entities.get(o).is_some_and(|x| x.alive && x.owner == e.owner)
-                    && self.entities.settler(o).is_some_and(|x| one(x.stype))
-            }
-        })
+        self.around(id, steps, one).next().is_some()
+    }
+
+    fn men_around(&self, id: Id, one: impl Fn(u16) -> bool) -> Vec<Id> {
+        self.around(id, AROUND, one).collect()
     }
 
     /// With [`crate::agreed::LEADER_AROUND`]: a squad leader is near enough to help `id`.
@@ -77,6 +83,30 @@ impl Game {
         self.tweaks.agreed.leader_around()
             && self.is_leader(id)
             && self.stands_around(id, BEHIND, |t| matches!(warrior_type(t), wt::SWORD | wt::BOW))
+    }
+
+    /// With the same: whom those around him are fighting.
+    pub(crate) fn fought_around(&self, id: Id) -> Option<Id> {
+        let men = self.men_around(id, |t| matches!(warrior_type(t), wt::SWORD | wt::BOW));
+        men.into_iter().filter_map(|m| self.unit(m)).map(|u| u.target.max(u.attack_target)).find(|t| *t != 0 && self.entities.get(*t).is_some_and(|e| e.alive))
+    }
+
+    /// The same: where he goes while an enemy at `foe` is near, behind the bowmen around him or, if there are none,
+    /// behind the swordsmen. `None` if he stands there already or has nobody.
+    pub(crate) fn place_behind(&self, id: Id, foe: Pos) -> Option<Pos> {
+        let own = self.entities.get(id)?.pos;
+        let men = [wt::BOW, wt::SWORD].map(|kind| self.men_around(id, |t| warrior_type(t) == kind));
+        let men: Vec<Pos> = men.iter().find(|m| !m.is_empty())?.iter().filter_map(|m| self.entities.get(*m)).map(|e| e.pos).collect();
+        let n = men.len() as i32;
+        let middle = Pos::new(men.iter().map(|p| p.x).sum::<i32>() / n, men.iter().map(|p| p.y).sum::<i32>() / n);
+        let far = middle.dist(foe).max(1);
+        if own.dist(foe) >= far + STEPS / 2 {
+            return None;
+        }
+        let aim = middle.offset((middle.x - foe.x) * STEPS / far, (middle.y - foe.y) * STEPS / far);
+        let sector = self.tiling().sector(&self.world, own);
+        let near = Spiral::get().up_to(STEPS as usize).iter().map(|s| aim.offset(s.dx.into(), s.dy.into()));
+        near.into_iter().find(|&c| self.world.inside(c) && self.world.free(c) && self.tiling().sector(&self.world, c) == sector)
     }
 
     /// The primary group of squad leader `id` (the one group he is in).
@@ -102,6 +132,11 @@ impl Game {
     /// Every 45 ticks: re-form the groups of all squad leaders.
     pub fn squads_tick(&mut self) {
         if self.tick % REFORM_TICKS != 0 {
+            return;
+        }
+        // (whoever helps everybody around him has no group that keeps to him)
+        if self.tweaks.agreed.leader_around() {
+            self.squads.leaders.clear();
             return;
         }
         // leaders with groups, in id order
