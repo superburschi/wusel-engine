@@ -13,6 +13,7 @@ pub mod dark;
 pub mod eco;
 pub mod entity;
 pub mod ferry;
+pub mod expected;
 pub mod fog;
 pub mod folk;
 pub mod forbidden;

@@ -35,6 +35,8 @@ pub(crate) enum Look {
     Sign(Sign),
     /// A box as those in the side panel.
     Box,
+    /// A small picture of this good, with the words beside it.
+    Good(u8),
     /// Words that are struck through unless it is on. `held`: somebody pulls them.
     Name { held: bool },
 }
@@ -75,6 +77,7 @@ pub(super) fn room(e: &Extra) -> [f32; 4] {
         Look::Switch => SWITCH.2 + 2.0,
         Look::Choice => CHOICE.2 + 4.0,
         Look::Sign(_) => 26.0,
+        Look::Good(_) => h + 3.0,
         Look::Name { .. } => return [x + 4.0, y, w - 8.0, h],
         Look::Plate if !e.clear && (e.clickable() || e.on) => return [x + 5.0, y, w - 10.0, h],
         _ => return [x + 3.0, y, w - 6.0, h],
@@ -180,7 +183,7 @@ impl Ui {
             }
             // (its own picture and where it stands)
             let mark = match e.look {
-                Look::Plate | Look::Level(_) | Look::Line | Look::Who(_) | Look::Sign(_) | Look::Box | Look::Name { .. } => None,
+                Look::Plate | Look::Level(_) | Look::Line | Look::Who(_) | Look::Sign(_) | Look::Box | Look::Good(_) | Look::Name { .. } => None,
                 Look::Switch | Look::Choice => {
                     let (off, on, wide) = if e.look == Look::Switch { SWITCH } else { CHOICE };
                     Some((if e.on { on } else { off }, [x, y + ((h - wide) / 2.0).round()]))
@@ -188,6 +191,14 @@ impl Ui {
                 Look::Picture(up, down) | Look::Thrice(up, down, _) => Some((if held { down } else { up }, [x, y])),
             };
             let Some(gfx) = sets.get(self.set) else { continue };
+            if let Look::Good(good) = e.look {
+                let icon = self.good_icon.get(&good).copied();
+                if let Some(s) = icon.and_then(|image| self.image(device, queue, cache, gfx, image, 0)) {
+                    let k = (h / s.size[0].max(s.size[1])).min(1.0);
+                    let (wide, high) = ((s.size[0] * k).round(), (s.size[1] * k).round());
+                    batch.push_rect(&s, [x + ((h - wide) / 2.0).round(), y + ((h - high) / 2.0).round(), wide, high], [255; 4]);
+                }
+            }
             if let Some((image, mut at)) = mark {
                 if let Some(s) = self.image(device, queue, cache, gfx, image, if e.off { 2 } else { over as u8 }) {
                     if matches!(e.look, Look::Picture(..) | Look::Thrice(..)) {

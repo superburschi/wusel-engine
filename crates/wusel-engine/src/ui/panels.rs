@@ -212,6 +212,9 @@ pub(super) fn sends_priests(g: &Game, tribe: u8, btype: u16) -> bool {
     g.tweaks.priests_place && g.building_info(tribe, btype).is_some_and(|i| i.house_kind == house::BIGTEMPLE)
 }
 
+/// How much of the work in a mine brings something, on its page. (Those of the gatherers have one, too.)
+pub(super) const MINES_BAR: u16 = 1137;
+
 /// The way to the chains in a building's panel: at the end of the line with its name, the same for
 /// all of them, away from the game's buttons.
 pub(super) fn chains_place(c: &Container) -> [f32; 4] {
@@ -1004,7 +1007,7 @@ impl Ui {
                 self.set_hidden(c, k.id, sidebar.is_none());
                 let open = sidebar.is_some_and(|s| self.is_open(s));
                 self.set_pressed(c, k.id, open);
-            } else if n == "GUI_CT_MINEPRODUCTIV_TT" {
+            } else if n == "GUI_CT_MINEPRODUCTIV_TT" || k.kind == 10 && k.id == MINES_BAR {
                 let mine = info.as_ref().is_some_and(|i| i.house_kind == house::MINE);
                 self.set_hidden(c, k.id, !mine);
                 let len = b.history_len.min(15) as u32;

@@ -94,6 +94,40 @@ impl Search {
     }
 }
 
+/// One look of a worker around the middle of his working area, whose `l` cells are counted from the inside out: 75
+/// cells from where he stopped (`seen.0`), then 50 further out (`seen.1`). Which cell he found, and whether he has
+/// been through all of them for nothing.
+pub(crate) fn look_around(seen: &mut (u32, u32), l: u32, mut ok: impl FnMut(u32) -> bool) -> (Option<u32>, bool) {
+    let (mut c0, mut c1) = *seen;
+    // the second look is always further out than the first one
+    c1 = c1.max(c0 + 75);
+    let mut look = |from: u32, n: u32| (from..(from + n).min(l)).find(|&i| ok(i));
+    let mut empty = false;
+    let mut found = look(c0, 75);
+    if found.is_some() {
+        c0 = 0;
+    } else {
+        c0 += 75.min(l.saturating_sub(c0));
+        found = look(c1, 50);
+        if let Some(i) = found {
+            if i <= 150 || c0 >= 150 {
+                c0 = 0;
+            }
+            c1 = i;
+        } else {
+            c1 += 50.min(l.saturating_sub(c1));
+            if c0 >= l {
+                empty = true;
+                (c0, c1) = (0, 0);
+            } else if c1 >= l {
+                c1 = 0;
+            }
+        }
+    }
+    *seen = (c0, c1);
+    (found, empty)
+}
+
 impl Search {
     /// Offset from the found cell to the cell where the worker stands
     /// (the original's search table).
@@ -471,51 +505,18 @@ impl Game {
         let spiral = Spiral::get();
         // (the last cell of the outermost ring is never looked at)
         let l = spiral.last(radius.min(crate::grid::SPIRAL_MAX_RING as usize)) as u32;
-        let (mut c0, mut c1) = bld.search[kind];
-        // the second look is always further out than the first one
-        c1 = c1.max(c0 + 75);
-        let scan = |g: &mut Game, from: u32, n: u32| -> (Option<(u32, Pos)>, u32) {
-            let mut k = 0;
-            while k < n && from + k < l {
-                let e = spiral.entries[(from + k) as usize];
-                let p = center.offset(e.dx as i32, e.dy as i32);
-                if g.search_target_ok(s, p, eco) && g.roomy(s, p) {
-                    return (Some((from + k, p)), k + 1);
-                }
-                k += 1;
-            }
-            (None, k)
+        let mut seen = bld.search[kind];
+        let place = |i: u32| {
+            let e = spiral.entries[i as usize];
+            center.offset(e.dx as i32, e.dy as i32)
         };
-        let (found0, n0) = scan(self, c0, 75);
-        let mut result = None;
-        let (mut warn, mut warned) = (false, bld.warned);
-        if let Some((idx, p)) = found0 {
-            c0 = 0;
-            let _ = idx;
-            result = Some(p);
-        } else {
-            c0 += n0;
-            let (found1, n1) = scan(self, c1, 50);
-            if let Some((idx, p)) = found1 {
-                if idx <= 150 || c0 >= 150 {
-                    c0 = 0;
-                }
-                c1 = idx;
-                result = Some(p);
-            } else {
-                c1 += n1;
-                if c0 >= l {
-                    // the whole area is empty: said the second time
-                    if kind == 0 {
-                        warn = bld.warned;
-                        warned = !bld.warned;
-                    }
-                    c0 = 0;
-                    c1 = 0;
-                } else if c1 >= l {
-                    c1 = 0;
-                }
-            }
+        let (found, empty) = look_around(&mut seen, l, |i| self.search_target_ok(s, place(i), eco) && self.roomy(s, place(i)));
+        let result = found.map(place);
+        // (the whole area is empty: said the second time)
+        let mut warned = bld.warned;
+        let warn = empty && kind == 0 && warned;
+        if empty && kind == 0 {
+            warned = !warned;
         }
         if result.is_some() {
             self.work_offset = s.work_offset();
@@ -531,7 +532,7 @@ impl Game {
         }
         let bm = self.entities.building_mut(b)?;
         bm.warned = warned;
-        bm.search[kind] = (c0, c1);
+        bm.search[kind] = seen;
         if kind == 1 && result.is_some() {
             bm.search[0] = (0, 0);
         }

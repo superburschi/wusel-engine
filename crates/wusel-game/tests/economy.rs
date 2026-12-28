@@ -415,6 +415,11 @@ fn water_works_draw_from_river() {
     let t = run_until(&mut g, 6000, |g| produced(g, 1, water) >= 2);
     eprintln!("water after {t:?}: {}", describe(&g, ww));
     assert!(t.is_some());
+    // (and as often as his house says)
+    let told = g.expected_of(ww).expect("known").ticks;
+    let four = run_until(&mut g, 4 * told * 2, |g| produced(g, 1, water) >= 6).expect("four more");
+    eprintln!("a bucket every {} ticks, expected {told}", four / 4);
+    assert!((four / 4).abs_diff(told) * 100 <= told * 12);
 }
 
 /// A new working area lies around the flag, and water counts where the worker can get to it.

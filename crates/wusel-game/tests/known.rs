@@ -559,3 +559,70 @@ fn land_of_a_tower() {
     }
     assert!(good, "see the table");
 }
+
+/// What a house is expected to do is what it does: ticks from one piece to the next, measured over `n` of them.
+fn as_expected(g: &mut Game, id: Id, n: u32, name: &str) -> bool {
+    let mut told = None;
+    let (mut first, mut made) = (0, 0);
+    for _ in 0..40_000 {
+        g.step(&[]);
+        set_piles(g, id, PileRole::Deliver, 8);
+        let there = g.output_total(id);
+        set_piles(g, id, PileRole::Production, 0);
+        if there > 0 {
+            // (from the first one on: before that he has to come and get his tool)
+            if told.is_none() {
+                (told, first) = (g.expected_of(id), g.tick);
+            } else {
+                made += there;
+            }
+            if made >= n {
+                break;
+            }
+        }
+    }
+    let told = told.unwrap_or_else(|| panic!("{name} brings something"));
+    assert!(made >= n, "{name}: {made} of {n}");
+    let real = (g.tick - first) / made;
+    println!("{name}: {real} ticks, expected {told:?}, {} %", told.percent());
+    // (where luck has a hand in it, as much more as two of its standard deviations)
+    let luck = 200.0 * (f64::from(100 - told.chance) / 100.0 / f64::from(made)).sqrt();
+    f64::from(real.abs_diff(told.ticks)) * 100.0 <= f64::from(told.ticks) * (12.0 + luck)
+}
+
+#[test]
+fn houses_work_as_expected() {
+    let Some(base) = match_of(&[0, 0]) else { return };
+    let mut good = true;
+    for (name, n) in [("WOODCUTTERHUT", 6), ("STONECUTTERHUT", 6), ("FISHERHUT", 24)] {
+        let mut g = base.clone();
+        let mut id = with_building(&mut g, name);
+        // (some need water: where it says there is some)
+        let btype = g.entities.building(id).unwrap().btype;
+        if g.expected_of(id).is_none_or(|e| e.left == 0) {
+            more_land(&mut g);
+            let start = g.players[0].start;
+            let near = Spiral::get().up_to(70).iter().map(|e| start.offset(e.dx as i32, e.dy as i32));
+            let good_place = |p: &Pos| g.check_build(1, btype, *p).is_some() && g.expected_at(1, btype, *p, (0, 0)).is_some_and(|e| e.left > 9 && e.fields < 25);
+            let at = near.into_iter().find(good_place).expect("a good place");
+            let second = g.place_finished_building(1, btype, at).expect("a building");
+            let first = std::mem::replace(&mut id, second);
+            g.step(&[(1, Command::Demolish { id: first })]);
+        }
+        good &= as_expected(&mut g, id, n, name);
+    }
+    // a mine: some cells with much, some with a single piece, most with nothing
+    for (rich, poor) in [(64, 0), (20, 10), (6, 0)] {
+        let mut g = base.clone();
+        let id = with_building(&mut g, "COALMINE");
+        let at = g.entities.get(id).unwrap().pos;
+        for (i, e) in Spiral::get().entries[..64].iter().enumerate() {
+            let c = at.offset(e.dx as i32, e.dy as i32);
+            let cell = g.world.idx(c);
+            g.world.resource[cell] = if i < rich { 0x1F } else if i < rich + poor { 0x11 } else { 0 };
+        }
+        g.tweaks.agreed.mines = 2;
+        good &= as_expected(&mut g, id, if poor == 0 && rich < 64 { 20 } else { 60 }, &format!("COALMINE {rich}/{poor}"));
+    }
+    assert!(good, "see the lines above");
+}

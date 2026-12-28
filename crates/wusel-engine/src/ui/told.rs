@@ -131,8 +131,8 @@ impl Ui {
             return;
         }
         let steel = *self.steel[on].get_or_insert_with(|| cache.atlas.add(device, queue, STEEL, STEEL, &steel(STEEL, on == 1), [0.0; 2]));
-        // (a finger may be a little beside the one of a building)
-        let edge = if matches!(e.local, Some(Local::Chains(_))) { 2.0 } else { 0.0 };
+        // (that of a building is smaller than its name is high; a finger may be a little beside it)
+        let edge = if matches!(e.local, Some(Local::Chains(_))) { 3.0 } else { 0.0 };
         batch.push_rect(&steel, [x + edge, y + edge, w - 2.0 * edge, h - 2.0 * edge], [255; 4]);
     }
 

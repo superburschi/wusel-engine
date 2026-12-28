@@ -189,7 +189,7 @@ fn starting_places() {
         p.hold(Key::ControlLeft, true);
         p.press(MouseButton::Left, to);
         p.hold(Key::ControlLeft, false);
-        assert!(starts(&p) == 2 && p.reads("Press where player 2 begins"), "{:?}", p.texts());
+        p.until(|p| starts(p) == 2 && p.reads("Press where player 2 begins"));
         p.click(id("kind:0"));
         p.click(id("sketch-take"));
         assert_eq!((starts(&p), p.desk.recipe().unwrap().sketch.as_ref().unwrap().start(0)), (1, None));
