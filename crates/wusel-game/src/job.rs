@@ -1018,11 +1018,11 @@ impl Game {
                     .get(run.dest)
                     .map(|e| (e.pos, wflag::TARGET_OBJECT))
             }
-            // to the work position (exact arrival); jobs without one
-            // (hunter, thief…) approach the target object
+            // to the very cell he works on, in the middle of the grain, too; jobs without one
+            // (the hunter's) approach the target
             task::GO_TO_TARGET => match (run.work, run.target) {
-                (Some(w), Some(t)) if w != t => Some((w, 0)),
-                (_, t) => t.map(|t| (t, wflag::TARGET_OBJECT)),
+                (Some(w), _) => Some((w, 0)),
+                (None, t) => t.map(|t| (t, wflag::TARGET_OBJECT)),
             },
             task::GO_TO_POS => Some((run.anchor.offset(node.x, node.y), 0)),
             task::GO_HOME => b_at.and_then(|at| {

@@ -368,8 +368,21 @@ fn grain_mill_bakery_chain() {
     give(&mut g, 1, gd("WATER"), 8);
     let (grain, flour, bread) = (gd("GRAIN"), gd("FLOUR"), gd("BREAD"));
     let mut stirs = [Vec::new(), Vec::new()];
+    let wheat = |g: &Game| -> Vec<Pos> {
+        let fields = g.entities.iter().filter(|e| e.alive && matches!(&e.kind, Kind::Deco(d) if [209, 210].contains(&d.obj)));
+        fields.map(|e| e.pos).filter(|p| p.dist(g.entities.get(farm).expect("stands").pos) < 30).collect()
+    };
+    let (mut fields, mut sown) = (wheat(&g), 0);
     let t = (0..20_000).find(|_| {
+        let farmer = g.entities.building(farm).and_then(|b| g.entities.get(b.worker)).map(|e| e.pos);
         run(&mut g, 1);
+        // the farmer sows where he stands, and not beside it (then he goes home at once)
+        let now = wheat(&g);
+        for p in now.iter().filter(|p| !fields.contains(p)) {
+            assert_eq!(farmer, Some(*p));
+            sown += 1;
+        }
+        fields = now;
         for (house, what) in &g.stirs {
             if let Some(i) = [mill, bakery].iter().position(|h| h == house) {
                 stirs[i].push(*what);
@@ -393,6 +406,7 @@ fn grain_mill_bakery_chain() {
         .count();
     eprintln!("growing wheat entities {crops}");
     assert!(t.is_some(), "bread produced from grain the farm grew");
+    assert!(sown > 3, "{sown}");
     // the wheel turns while the miller works, the baker heats his oven and opens it twice
     let [wheel, oven] = stirs;
     assert!(wheel.len() >= 4 && wheel.chunks(2).all(|c| [22, 32].starts_with(c)), "{wheel:?}");

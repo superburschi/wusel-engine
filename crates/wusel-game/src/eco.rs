@@ -831,7 +831,9 @@ impl Game {
                 let mut run = JobRun::new(list, id, at);
                 run.target = target;
                 let (ox, oy) = self.work_offset;
-                run.work = target.map(|t| t.offset(ox, oy));
+                // (the hunter comes near what he is after, which walks about)
+                let hunts = self.entities.settler(worker).is_some_and(|s| s.stype == crate::animals::HUNTER);
+                run.work = target.filter(|_| !hunts).map(|t| t.offset(ox, oy));
                 if let Some(t) = target {
                     let i = self.world.idx(t);
                     self.world.flags[i] |= crate::world::flag::WORK;
