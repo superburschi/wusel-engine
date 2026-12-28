@@ -141,11 +141,33 @@ fn drawn(look: &S2Look, art: &Art, what: &BuildingInfo, at: Moment, out: &mut Pa
     if let Some(mast) = mast(art) {
         soldiers(what, mast, at, out);
     }
+    if art.kind == Own::Castle {
+        castle_flags(art, what.nation, at, out);
+    }
     if what.stopped {
         // On the wall to the right of the door.
         let y = art.door_y as f32;
         out.push(map(content::map::STOP_SIGN)).at(y + 7.0, y - 14.0);
     }
+}
+
+/// Whose castle it is: a pennant on every roof and a flag on both sides of the gate.
+fn castle_flags(art: &Art, nation: Nation, at: Moment, out: &mut Parts) {
+    let place = at.x as u32 * 3 + at.y as u32 * 5;
+    for (n, &[x, y]) in art.tips.iter().enumerate() {
+        let step = at.frame(8, 2 * LOOP, place + n as u32 * 170);
+        out.push(map(3162 + step as usize)).at(x as f32, y as f32);
+    }
+    let Some(yard) = art.yard else { return };
+    const SMALL: f32 = 0.7;
+    out.scale = SMALL;
+    for (n, [x, y]) in [[-13.0, 1.0], [12.0, -3.0]].into_iter().enumerate() {
+        let step = at.frame(8, 2 * LOOP, place + n as u32 * 230);
+        let flag = content::nation::flag(content::nation::Flag::Normal, step as usize);
+        let [x, y] = [yard.door[0] as f32 + x, yard.door[1] as f32 + y].map(|v| v / SMALL);
+        sprite(out, NATIONS + nation as u32, flag, x, y);
+    }
+    out.scale = 1.0;
 }
 
 /// The stone and the goods on a building site.

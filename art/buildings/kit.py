@@ -277,7 +277,7 @@ def ring(count, radius, z=0, a0=0, a1=360):
         yield o * radius + V((0, 0, z)), o, V((-o.y, o.x, 0))
 
 
-def drum(mat, r0, r1, z0, z1, high=5, long=9, deep=3, skip=None, tints=None, round_=False, gap=.5, vary=.25, swell=None, bevel=.8):
+def drum(mat, r0, r1, z0, z1, high=5, long=9, deep=3, skip=None, tints=None, round_=False, gap=.5, vary=.25, swell=None, bevel=.8, stand=1):
     """A round wall of stones, radius r0 below and r1 above; swell(t) adds to it."""
     rows = max(1, round((z1 - z0) / high))
     h = (z1 - z0) / rows
@@ -300,7 +300,7 @@ def drum(mat, r0, r1, z0, z1, high=5, long=9, deep=3, skip=None, tints=None, rou
             if round_:
                 rock(mat, p + slope * h / 2 - out * (deep * .5 - r(0, .8)), (w * .54, deep * .7, h * .56), .7, .3, (d, out, slope), **k)
             else:
-                box(mat, p - d * (w - gap) / 2 + slope * gap / 2 + out * r(-.1, .5), -out * deep, slope * (h - gap), d * (w - gap), bevel, .3, **k)
+                box(mat, p - d * (w - gap) / 2 + slope * gap / 2 + out * r(-.1, .5) * stand, -out * deep, slope * (h - gap), d * (w - gap), bevel, .3, **k)
 
 
 def planks(mat, corner, along, across, count, thick=1.2, tints=None, gap=.35, ragged=1.5, parts=1, bevel=.4, vary=.22, warp=.6):

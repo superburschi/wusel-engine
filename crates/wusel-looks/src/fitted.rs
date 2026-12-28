@@ -5,12 +5,12 @@
 //! larger.
 
 use std::sync::Arc;
-use wusel_drawings::wares::Ware;
+use wusel_drawings::{Kind, wares::Ware};
 use wusel_formats_s1::content::object;
 use wusel_formats_s2::content::{Building, Good, MapPicture, Nation, map};
 use wusel_view_s2::look::{
     BuildingInfo, Door, FireInfo, FlagKind, GoodPlace, Ground, GroundTexture, Image, InFiles, Look, Mapping, MarkInfo,
-    Moment, NatureInfo, Parts, PictureId, SettlerInfo, ShipInfo, ShotInfo, TreePhase,
+    Moment, NatureInfo, Parts, PictureId, SettlerInfo, ShipInfo, ShotInfo, Stage, TreePhase,
 };
 
 /// How large things are on other land than that of Settlers II.
@@ -76,11 +76,13 @@ pub struct Fitted {
     sizes: Option<Sizes>,
     /// The headquarters is the castle that the look's game has itself.
     own_castle: bool,
+    /// The headquarters is the castle of Settlers I, as we have drawn it for the look.
+    first_castle: bool,
 }
 
 impl Fitted {
     pub fn new(look: Arc<dyn Look>, nation: Option<Nation>, sizes: Option<Sizes>) -> Self {
-        Self { look, nation, sizes, own_castle: false }
+        Self { look, nation, sizes, own_castle: false, first_castle: false }
     }
 
     /// The headquarters, which is a castle in Settlers I, is shown by the castle of the look's
@@ -88,6 +90,12 @@ impl Fitted {
     /// quarter larger ([`Sizes::castle`]) and has neither soldiers nor flags on its walls.
     pub fn with_own_castle(self) -> Self {
         Self { own_castle: true, ..self }
+    }
+
+    /// The headquarters is the castle of Settlers I, drawn anew in the manner of the look's game.
+    /// Where there is no such drawing, it stays as it is without.
+    pub fn with_first_castle(self) -> Self {
+        Self { first_castle: true, ..self }
     }
 
     fn shown_as(&self, kind: Building) -> Building {
@@ -109,6 +117,12 @@ impl Fitted {
     fn building_info(&self, what: &BuildingInfo) -> BuildingInfo {
         let size = self.house(what.kind);
         let mut info = BuildingInfo { nation: self.who(what.nation), flag: what.flag.map(|v| v / size), ..*what };
+        if self.first_castle && what.kind == Building::Headquarters && what.stage != Stage::Tent {
+            let castle = BuildingInfo { own: Some(Kind::Castle), ..info };
+            if self.look.has_own(&castle) {
+                return castle;
+            }
+        }
         info.kind = self.shown_as(what.kind);
         if info.kind != what.kind {
             (info.soldiers, info.border) = (0, None);
@@ -186,7 +200,7 @@ impl Look for Fitted {
     }
 
     fn door(&self, kind: Building, nation: Nation) -> Door {
-        self.door_at(kind, self.look.door(self.shown_as(kind), self.who(nation)))
+        self.door_of(&BuildingInfo::new(kind, nation))
     }
 
     fn has_own(&self, what: &BuildingInfo) -> bool {
@@ -287,6 +301,7 @@ mod tests {
         fn building(&self, what: &BuildingInfo, _: Moment, out: &mut Parts) -> bool {
             out.scale = 0.5;
             let castle = if what.kind == Building::Fortress { 10 + u64::from(what.soldiers) } else { 0 };
+            let castle = if what.own == Some(Kind::Castle) { 20 } else { castle };
             out.push(PictureId(castle + u64::from(what.nation != Nation::Romans))).at = what.flag;
             true
         }
@@ -335,5 +350,11 @@ mod tests {
         assert_eq!(draw(own(), Building::Headquarters), (10, 0.5 * Sizes::FIRST.castle));
         assert_eq!(draw(own(), Building::Fortress), (15, 0.5 * Sizes::FIRST.buildings));
         assert_eq!(draw(own(), Building::Mill), (0, 0.5 * Sizes::FIRST.buildings));
+        let first = || own().with_first_castle();
+        assert_eq!(draw(first(), Building::Headquarters), (20, 0.5 * Sizes::FIRST.castle));
+        assert_eq!(draw(first(), Building::Fortress), (15, 0.5 * Sizes::FIRST.buildings));
+        // nobody has drawn it for them
+        let vikings = Fitted::new(Arc::new(Plain), Some(Nation::Vikings), None).with_own_castle().with_first_castle();
+        assert_eq!(draw(vikings, Building::Headquarters), (11, 0.5));
     }
 }

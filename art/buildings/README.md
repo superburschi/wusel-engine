@@ -23,6 +23,7 @@ Licence: GPL-3.0-or-later or CC-BY-SA-4.0, as you like.
 | `four.py` | What the buildings for the tribes of The Settlers IV share, made with `kit.py`: materials of each tribe, walls, roofs, goods, glass, crystals |
 | `iv.py` | Renders them; one file for each kind: `stores4.py` storehouse, `gems4.py` gems mine, `labs4.py` laboratory (all for the Romans, Vikings, Mayans and Trojans), `powder4.py` ammunition maker of the Vikings, `vines4.py` vine grower of the Romans; what only The Settlers II knows, for all four: `heads4.py` headquarters, `guards4.py` guard hut, `cata4.py` emplacement of a catapult (its machine is a figure, `../people/engines.py`) |
 | `tents4.py`, `tents3.py` | The tent of those who have only just landed, in place of the headquarters: for all four tribes of The Settlers IV and all four peoples of The Settlers III. Striped or patterned cloth over poles, its entrance held up so that it can be seen from above. Around it a yard of trodden ground with a low fence in the manner of each people: stakes for Romans and Vikings, bundled canes for the Mayans, woven hurdles for the Trojans, a wall of mud bricks for the Egyptians, bamboo for the Asians, stretched hides for the Amazons |
+| `first.py`, `first2.py`, `first3.py`, `first4.py` | The castle with which a match of The Settlers I begins, for all peoples of The Settlers II, III and IV alike: its plan in numbers, made up from a description in words, and one program for each manner |
 | `yards.py` | The outline of such a yard, in numbers only: where its fence runs, the gap before the entrance and the path that leads out of it |
 | `trades4.py`, `skins4.py`, `wine4.py` | The trades that fans added to The Settlers II, for the tribes of The Settlers IV: skinner, tannery and leather works, winery and vineyard (that of the Romans is in `vines4.py`). `trades4.py` has their parts: hides in frames and over poles, vats and basins of tan, leather armour, presses, vines, a small house for each tribe |
 | `small4.py`, `places4.py` | Make their pictures small, with light and contrast for each; where flag, door, piles and work are, and which cells of the map they cover, read off the model |
@@ -71,6 +72,9 @@ BLENDER/4.5/python/lib/python3.11/site-packages pillow`):
     blender -b --python last3.py -- OUT gems_roman,lab_roman house 4 40   # one or several of the names in UNIT; house and frame
     blender -b --python heads3.py -- OUT head_roman house 4 24    # and guards3.py, cata3.py: guard_asian, cata_egypt ...; house and frame
     blender -b --python tents3.py -- OUT tent_roman house 4 24   # house and frame; `finish.py` with the numbers below
+    python3 first2.py OUT                                         # `pack.py OUT first` packs it
+    blender -b --python first3.py -- OUT castle_roman house 4 20  # house and frame; `finish.py` with the numbers below
+    blender -b --python iv.py -- OUT one4-castle house 8 10       # house and frame; then small4.py and large4.py
     blender -b --python ornaments3.py -- OUT roman house 4 30 1,5  # writes ornament-roman1-house; without numbers all twelve
     blender -b --python sitestone.py -- OUT sitestone3 8 40       # and sitestone4; `finish.py` with 8 .6
     blender -b --python fields3.py -- OUT vine 4 30                # and barley; writes field-vine-ripe and so on
@@ -96,6 +100,7 @@ together. What the buildings of `works3.py` and `last3.py` were made with, house
 | lab_asian | .2 .93 1.1 1.08 |
 | hunter_asian | .25 .93 1.08 1.1 |
 | tent_roman | .55 1.05 1.14 1.06 |
+| castle_roman | .55 1.05 1.14 1.06 |
 | tent_egypt | .5 1.0 1.12 1.12 33 |
 | tent_asian | .25 .95 1.1 1.08 |
 | tent_amazon | 1.0 1.0 1.05 .95 |

@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use wusel_formats_s1::content::object;
+use wusel_drawings::Kind;
 use wusel_formats_s2::content::{Building, Good, Job, MapPicture, Nation};
 use wusel_formats_s2::map::Resource;
 use wusel_formats_s2::terrain::Landscape;
@@ -120,6 +121,29 @@ fn tents() {
         });
         assert_ne!(house.0, tent.0, "{people:?}");
         assert!(tent.1 < house.1, "{people:?}: flags of the soldiers stand on a roof, not in cloth");
+    }
+}
+
+/// The castle of Settlers I is the same house for everybody, with a flag on each of its seven roofs and two at the gate.
+#[test]
+fn castles_of_the_first_game() {
+    let Some(source) = open(Landscape::Greenland) else { return };
+    let mut seen = None;
+    for &who in People::ALL {
+        let mut c = Check::new(S3Look::new(source.clone(), who));
+        let info = BuildingInfo::new(Building::Headquarters, Nation::Romans);
+        let castle = BuildingInfo { own: Some(Kind::Castle), ..info };
+        assert!(!c.look.has_own(&info));
+        let house = c.ask(&format!("{who:?}"), |l, o| l.building(&info, Moment::default(), o));
+        let drawn = c.ask(&format!("{who:?}: castle"), |l, o| l.building(&castle, Moment::default(), o));
+        let first = |parts: &Parts| parts.list.iter().find(|p| !p.shadow).unwrap().picture;
+        assert!(c.look.has_own(&castle));
+        assert_ne!(first(&house), first(&drawn), "{who:?}");
+        assert!(seen.is_none_or(|p| p == first(&drawn)), "{who:?}");
+        seen = Some(first(&drawn));
+        assert_eq!(drawn.list.iter().filter(|p| !p.shadow).count(), 1 + 7 + 2, "{who:?}");
+        let Door::At([x, y]) = c.look.door_of(&castle) else { panic!("{who:?}") };
+        assert!((0.0..20.0).contains(&x) && (-15.0..0.0).contains(&y), "{who:?}: {x} {y}");
     }
 }
 

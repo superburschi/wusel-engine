@@ -4,6 +4,7 @@
 
 CORNER = (140, 206)              # where the corner of the model lies in the canvas
 # the middle of the house, which lies on the point of the map, the foot of the flag on the roof, the threshold, free ground for goods
+CORNERS = {"castle_roman": (150, 310)}           # of a larger canvas
 PLACES = {
     "head_roman": (1.12, (28, 32, 0), (68, 17, 117), (28, -27, 0), (-14, -30, 0)),
     "head_egypt": (1.0, (42, 28, 0), (46, 45, 102), (42, -24, 0), (2, -44, 0)),
@@ -41,5 +42,19 @@ PLACES = {
     "vineyard_asian": (1.0, (4, 18, 0), (21, 30, 60), (21, 0, 0), (34, -26, 0)),
     "vineyard_amazon": (1.0, (14, 16, 0), (24, 24, 64), (24, -28, 0), (50, -40, 0)),
 }
+
+# The castle of first.py stands on a grid of its own, and has a flag on every roof.
+TIPS = {}
+
+
+def castle():
+    import first
+    at = lambda p: (1.3 * p[0], 1.3 * p[1], 1.56 * p[2])           # `P` of first3.py
+    TIPS["castle_roman"] = [at(p) for p in first.tips()]
+    PLACES["castle_roman"] = (1.04, at(first.NODE), TIPS["castle_roman"][0], at(first.DOOR), at(first.GOODS))
+
+
+castle()
+
 # where each machine turns: a point on its deck
 STAND = dict(cata_roman=(26, 27, 22), cata_egypt=(30, 30, 24), cata_asian=(26, 27, 24), cata_amazon=(33, 33, 23))

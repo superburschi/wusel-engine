@@ -83,6 +83,12 @@ static S4_ROMANS_TENT: [Picture; 2] = [
 ];
 
 #[rustfmt::skip]
+static S4_ROMANS_CASTLE: [Picture; 2] = [
+    Picture::new(include_bytes!("../pictures/s4-romans/large/castle-house.png"), [217, 594], false),
+    Picture::new(include_bytes!("../pictures/s4-romans/large/castle-frame.png"), [218, 378], false),
+];
+
+#[rustfmt::skip]
 static S4_VIKINGS_LABORATORY: [Picture; 2] = [
     Picture::new(include_bytes!("../pictures/s4-vikings/large/laboratory-house.png"), [245, 283], false),
     Picture::new(include_bytes!("../pictures/s4-vikings/large/laboratory-frame.png"), [239, 283], false),
@@ -317,7 +323,7 @@ static S4_TROJANS_TENT: [Picture; 2] = [
 ];
 
 /// The house and the frame of a building, with their shadows.
-pub static ALL: [(Kind, Manner, &[Picture; 2]); 52] = [
+pub static ALL: [(Kind, Manner, &[Picture; 2]); 53] = [
     (Kind::Charburner, Manner::S4Romans, &S4_ROMANS_CHARBURNER),
     (Kind::Laboratory, Manner::S4Romans, &S4_ROMANS_LABORATORY),
     (Kind::GemsMine, Manner::S4Romans, &S4_ROMANS_GEMSMINE),
@@ -331,6 +337,7 @@ pub static ALL: [(Kind, Manner, &[Picture; 2]); 52] = [
     (Kind::Tannery, Manner::S4Romans, &S4_ROMANS_TANNERY),
     (Kind::LeatherWorks, Manner::S4Romans, &S4_ROMANS_LEATHERWORKS),
     (Kind::Tent, Manner::S4Romans, &S4_ROMANS_TENT),
+    (Kind::Castle, Manner::S4Romans, &S4_ROMANS_CASTLE),
     (Kind::Laboratory, Manner::S4Vikings, &S4_VIKINGS_LABORATORY),
     (Kind::GemsMine, Manner::S4Vikings, &S4_VIKINGS_GEMSMINE),
     (Kind::AmmoMaker, Manner::S4Vikings, &S4_VIKINGS_AMMOMAKER),

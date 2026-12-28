@@ -11,7 +11,8 @@ TRIBE = dict(
     roman4=dict(FOUR, gain=1.12, black=.05, clay=.1),
     viking4=dict(FOUR, gain=1.55, black=.07, sharp=.55, seam=.4, color=1.0),
     mayan4=dict(FOUR, gain=1.02, black=.08, sharp=.3),
-    trojan4=dict(FOUR, gain=1.12, black=.08, sharp=.25, seam=.3))
+    trojan4=dict(FOUR, gain=1.12, black=.08, sharp=.25, seam=.3),
+    one4=dict(FOUR, gain=1.12, black=.03, clay=.1, seam=.06, sharp=.12, edge=.76))
 ONE = {
     "roman4-store": dict(gain=1.22, gamma=1.2),
     "viking4-store": dict(gain=1.25, gamma=1.1, sharp=.3, seam=.45),

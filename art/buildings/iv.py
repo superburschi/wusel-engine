@@ -13,11 +13,11 @@ import kit
 import places4
 import trades4
 
-TRIBES = dict(roman4=four.roman, viking4=four.viking, mayan4=four.mayan, trojan4=four.trojan)
+TRIBES = dict(roman4=four.roman, viking4=four.viking, mayan4=four.mayan, trojan4=four.trojan, one4=four.roman)
 FILES = dict(store="stores4", gems="gems4", lab="labs4", ammo="powder4", vines="vines4", head="heads4", guard="guards4", cata="cata4",
-             skinner="skins4", tannery="skins4", leather="skins4", winery="wine4", vineyard="wine4", tent="tents4")
+             skinner="skins4", tannery="skins4", leather="skins4", winery="wine4", vineyard="wine4", tent="tents4", castle="first4")
 TRADES = "skinner", "tannery", "leather", "winery", "vineyard"
-SCALED = ("head", "guard", "cata", "tent") + TRADES     # modelled in the lengths of the kit, built as large as places4 says
+SCALED = ("head", "guard", "cata", "tent", "castle") + TRADES     # modelled in the lengths of the kit, built as large as places4 says
 
 
 def make(out, name, what, times, samples):

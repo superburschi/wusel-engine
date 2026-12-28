@@ -26,6 +26,7 @@ use pictures::Picture;
 use place::{Place, SCALE};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
+use wusel_drawings::Kind;
 use wusel_formats::defines;
 use wusel_formats_s2::content::{Building, Good, Nation};
 use wusel_formats_s2::terrain::Landscape;
@@ -38,6 +39,8 @@ pub struct Source {
     models: [OnceLock<Vec<Option<Model>>>; 5],
     /// What they have instead of a headquarters after landing.
     tents: [OnceLock<Option<Model>>; 5],
+    /// The castle of Settlers I, drawn by us, which they have in matches of that game.
+    castles: [OnceLock<Option<Model>>; 5],
     ground: OnceLock<Option<Ground>>,
 }
 
@@ -49,6 +52,7 @@ impl Source {
             landscape,
             models: std::array::from_fn(|_| OnceLock::new()),
             tents: std::array::from_fn(|_| OnceLock::new()),
+            castles: std::array::from_fn(|_| OnceLock::new()),
             ground: OnceLock::new(),
         }))
     }
@@ -127,6 +131,19 @@ impl S4Look {
         self.source.tents[tribe as usize].get_or_init(make).as_ref()
     }
 
+    /// The castle of Settlers I ([`BuildingInfo::own`]).
+    fn castle(&self, tribe: Tribe) -> Option<&Model> {
+        self.source.castles[tribe as usize].get_or_init(|| Model::castle(self.files(), tribe)).as_ref()
+    }
+
+    /// What shows a building.
+    fn model_of(&self, what: &BuildingInfo) -> Option<&Model> {
+        let tribe = self.tribe(what.nation);
+        let tent = || self.tent(tribe).filter(|_| what.stage == Stage::Tent);
+        let castle = || self.castle(tribe).filter(|_| what.own == Some(Kind::Castle));
+        tent().or_else(castle).or_else(|| self.model(tribe, what.kind))
+    }
+
     /// Pictures of an object by the name of its animation.
     fn object(&self, name: &str) -> Option<Frames> {
         let job = number(defines::MAP_OBJECT_ANIMATION_JOBS, name)?;
@@ -198,6 +215,14 @@ impl Look for S4Look {
 
     fn door(&self, kind: Building, nation: Nation) -> Door {
         self.model(self.tribe(nation), kind).map_or(Door::OnWay { y: 8.0 }, |m| Door::At(m.door))
+    }
+
+    fn door_of(&self, what: &BuildingInfo) -> Door {
+        self.model_of(what).map_or(Door::OnWay { y: 8.0 }, |m| Door::At(m.door))
+    }
+
+    fn has_own(&self, what: &BuildingInfo) -> bool {
+        what.own == Some(Kind::Castle) && self.castle(self.tribe(what.nation)).is_some()
     }
 
     fn fire(&self, what: &FireInfo, at: Moment, out: &mut Parts) -> bool {

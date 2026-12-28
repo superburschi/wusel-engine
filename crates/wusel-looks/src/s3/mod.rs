@@ -26,6 +26,7 @@ use crate::s4::place::Place;
 use building::Model;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
+use wusel_drawings::Kind;
 use wusel_formats_s2::content::{Building, Good, Nation};
 use wusel_formats_s2::terrain::Landscape;
 use wusel_formats_s3::contents::People;
@@ -46,6 +47,8 @@ pub struct Source {
     models: [OnceLock<Vec<Option<Model>>>; 4],
     /// What they have instead of a headquarters after landing.
     tents: [OnceLock<Option<Model>>; 4],
+    /// The castle of Settlers I, drawn by us, which they have in matches of that game.
+    castles: [OnceLock<Option<Model>>; 4],
     ground: OnceLock<Option<Ground>>,
 }
 
@@ -60,7 +63,8 @@ impl Source {
     pub fn new(original: Arc<Original>, landscape: Landscape) -> Arc<Self> {
         let models = std::array::from_fn(|_| OnceLock::new());
         let tents = std::array::from_fn(|_| OnceLock::new());
-        Arc::new(Self { original, landscape, models, tents, ground: OnceLock::new() })
+        let castles = std::array::from_fn(|_| OnceLock::new());
+        Arc::new(Self { original, landscape, models, tents, castles, ground: OnceLock::new() })
     }
 }
 
@@ -139,6 +143,19 @@ impl S3Look {
         let headquarters = || self.model(people, Building::Headquarters);
         let make = || Model::tent(&self.source.original, people, headquarters()?);
         self.source.tents[people as usize].get_or_init(make).as_ref()
+    }
+
+    /// The castle of Settlers I ([`BuildingInfo::own`]).
+    fn castle(&self, people: People) -> Option<&Model> {
+        self.source.castles[people as usize].get_or_init(|| Model::castle(&self.source.original, people)).as_ref()
+    }
+
+    /// What shows a building.
+    fn model_of(&self, what: &BuildingInfo) -> Option<&Model> {
+        let people = self.people(what.nation);
+        let tent = || self.tent(people).filter(|_| what.stage == Stage::Tent);
+        let castle = || self.castle(people).filter(|_| what.own == Some(Kind::Castle));
+        tent().or_else(castle).or_else(|| self.model(people, what.kind))
     }
 
     /// Asks Settlers III and lays its answer on the land.
@@ -251,6 +268,14 @@ impl Look for S3Look {
 
     fn door(&self, kind: Building, nation: Nation) -> Door {
         self.model(self.people(nation), kind).map_or(Door::OnWay { y: 8.0 }, |m| Door::At(m.door))
+    }
+
+    fn door_of(&self, what: &BuildingInfo) -> Door {
+        self.model_of(what).map_or(Door::OnWay { y: 8.0 }, |m| Door::At(m.door))
+    }
+
+    fn has_own(&self, what: &BuildingInfo) -> bool {
+        what.own == Some(Kind::Castle) && self.castle(self.people(what.nation)).is_some()
     }
 
     fn fire(&self, what: &FireInfo, at: Moment, out: &mut Parts) -> bool {

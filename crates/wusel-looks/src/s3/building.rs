@@ -37,6 +37,8 @@ pub struct Model {
     machine: Option<(Figure, [f32; 2])>,
     /// The ground plan in the rules of Settlers III.
     plan: Option<&'static BuildingData>,
+    /// Of the castle: the ends of its roofs, on the land.
+    tips: Vec<[f32; 2]>,
 }
 
 /// The house that shows a building of Settlers II.
@@ -96,6 +98,18 @@ impl Model {
         Some(tent)
     }
 
+    /// The castle of Settlers I, as large as we have drawn it: it covers the same nodes as there.
+    pub fn castle(original: &Original, people: People) -> Option<Self> {
+        let art = wusel_drawings::art(Kind::Castle, manner(people))?;
+        let house = three::BuildingInfo { own: Some(Kind::Castle), ..house(Building::Headquarters, people)? };
+        let mut castle = Self::of_house(original, people, Building::Headquarters, house)?;
+        castle.place = on_node();
+        let at = |[x, y]: [i16; 2]| on_node().at(x as f32, y as f32);
+        castle.door = at(art.yard?.door);
+        castle.tips = art.tips.iter().map(|&tip| at(tip)).collect();
+        Some(castle)
+    }
+
     fn of_house(original: &Original, people: People, kind: Building, house: three::BuildingInfo) -> Option<Self> {
         let mut parts = three::Parts::default();
         if !original.building(&house, three::Moment::default(), &mut parts) {
@@ -141,6 +155,7 @@ impl Model {
             roof: flag.or(roof)?,
             machine: Figure::among(figures::tribe(people), Trade::Catapult).zip(machine),
             plan,
+            tips: Vec::new(),
         })
     }
 }
@@ -162,9 +177,7 @@ impl S3Look {
         at: Moment,
         out: &mut Parts,
     ) -> Option<()> {
-        let people = self.people(what.nation);
-        let tent = (what.stage == Stage::Tent).then(|| self.tent(people)).flatten();
-        let m = tent.or_else(|| self.model(people, what.kind))?;
+        let m = self.model_of(what)?;
         let original = &self.source.original;
         let mark = |what, place: &Place, out: &mut Parts| self.ask(place, out, |l, o| l.mark(what, o));
         match what.stage {
@@ -346,6 +359,16 @@ impl S3Look {
             self.ask(&Place { scale, origin }, out, |l, o| l.flag(kind, people, now, o));
         };
         let [x, y] = m.door;
+        if !m.tips.is_empty() {
+            // Whose castle it is: a flag on every roof and one on both sides of the gate.
+            for (n, &tip) in m.tips.iter().enumerate() {
+                flag(three::FlagKind::Roof, tip, 1.0, n as u64 * 4);
+            }
+            for (n, [dx, dy]) in [[-16.0, 1.0], [15.0, -4.0]].into_iter().enumerate() {
+                flag(three::FlagKind::Door, [x + dx, y + dy], SCALE, n as u64 * 3);
+            }
+            return;
+        }
         for n in 0..standards {
             flag(three::FlagKind::Door, [x + [13.0, -15.0][n], y + [-3.0, 3.0][n]], SCALE, n as u64 * 3);
         }

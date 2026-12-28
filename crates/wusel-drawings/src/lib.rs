@@ -179,11 +179,13 @@ pub enum Kind {
     LeatherWorks,
     /// The headquarters of those who have only just landed, as in the first mission of The Settlers II.
     Tent,
+    /// The castle with which a match of The Settlers I begins, one for all peoples of a game ([`art`]).
+    Castle,
 }
 
 impl Kind {
     /// The place in this list is the number of the kind: new ones go to the end.
-    pub const ALL: [Self; 80] = [
+    pub const ALL: [Self; 81] = [
         Self::Charburner,
         Self::Residence,
         Self::Healer,
@@ -264,6 +266,7 @@ impl Kind {
         Self::Tannery,
         Self::LeatherWorks,
         Self::Tent,
+        Self::Castle,
     ];
 
     /// Its place in [`Self::ALL`].
@@ -383,7 +386,7 @@ fn decode(file: &[u8]) -> Result<Pixels, png::DecodingError> {
     Ok(Pixels { width: info.width, height: info.height, rgba })
 }
 
-/// Places at a building of The Settlers III or IV, in pixels from its point.
+/// Places at a building, in pixels from its point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Yard {
     /// The foot of the small flag in the player's colour, on the roof.
@@ -427,12 +430,14 @@ pub struct Art {
     pub door_y: i8,
     /// Where smoke rises while somebody works, and which of the game's kinds of smoke.
     pub smoke: Option<(u8, [i16; 2])>,
-    /// Not for The Settlers II: there the flag stands on the road.
+    /// Not for The Settlers II, where the flag stands on the road and the door on the way to it. Only the castle has one there.
     pub yard: Option<Yard>,
     /// Only for The Settlers IV, where every building has a ground plan of its own.
     pub plan: Option<Plan>,
     /// Of an emplacement: where its machine stands.
     pub stand: Option<[i16; 2]>,
+    /// The ends of its roofs, for small flags in the player's colour. Only the castle has them.
+    pub tips: &'static [[i16; 2]],
 }
 
 impl Art {
@@ -522,8 +527,19 @@ pub fn all() -> &'static [Art] {
     &table::ALL
 }
 
+/// Who has the picture of a building: there is one castle for all peoples of a game.
+const fn painted(kind: Kind, manner: Manner) -> Manner {
+    match (kind, manner) {
+        (Kind::Castle, Manner::S2Vikings | Manner::S2Nubians | Manner::S2Japanese) => Manner::S2Romans,
+        (Kind::Castle, Manner::S3Egyptians | Manner::S3Asians | Manner::S3Amazons) => Manner::S3Romans,
+        (Kind::Castle, Manner::S4Vikings | Manner::S4Mayans | Manner::S4Trojans) => Manner::S4Romans,
+        _ => manner,
+    }
+}
+
 /// `None`: the tribe has such a building of its own, or nobody has drawn it yet.
 pub fn art(kind: Kind, manner: Manner) -> Option<&'static Art> {
+    let manner = painted(kind, manner);
     all().iter().find(|a| a.kind == kind && a.manner == manner)
 }
 
@@ -536,6 +552,7 @@ pub fn picture(kind: Kind, manner: Manner, number: usize) -> Option<&'static Pic
 /// with the shadow, for those who play with high resolution graphics.
 pub fn large(kind: Kind, manner: Manner, number: usize) -> Option<&'static Picture> {
     let which = [HOUSE, FRAME].iter().position(|&n| n == number)?;
+    let manner = painted(kind, manner);
     let (_, _, pictures) = large_table::ALL.iter().find(|l| (l.0, l.1) == (kind, manner))?;
     pictures.get(which)
 }
@@ -630,6 +647,16 @@ mod tests {
     }
 
     #[test]
+    fn all_peoples_of_a_game_have_the_same_castle() {
+        for manner in Manner::ALL {
+            let castle = art(Kind::Castle, manner).unwrap_or_else(|| panic!("{manner:?}"));
+            assert_eq!(castle.manner.shadow(), manner.shadow(), "{manner:?}");
+            assert_eq!(large(Kind::Castle, manner, HOUSE).is_some(), manner.shadow() == 128, "{manner:?}");
+        }
+        assert!(art(Kind::Tent, Manner::S2Vikings).is_none());
+    }
+
+    #[test]
     fn who_grows_something_has_its_plants() {
         for manner in [Manner::S3Romans, Manner::S3Egyptians, Manner::S3Asians, Manner::S3Amazons] {
             assert_eq!(art(Kind::DrinkFarm, manner).is_some(), Crop::of(manner).is_some(), "{manner:?}");
@@ -660,6 +687,8 @@ mod tests {
                 let i = p.get();
                 // Those of The Settlers IV are half as large again, and high gables throw long shadows.
                 let (wide, high) = match a.plan {
+                    // Its towers are higher than everything else.
+                    _ if a.kind == Kind::Castle => (400, 370),
                     Some(_) if p.shadow => (360, 260),
                     Some(_) => (260, 280),
                     // The largest house of all.
@@ -685,8 +714,9 @@ mod tests {
     #[test]
     fn the_yard_belongs_to_the_house() {
         for a in all() {
-            let nobody_enters = a.kind.is_ornament() || a.kind == Kind::SiteStone;
-            assert_eq!(a.yard.is_none(), a.manner.shadow() == 64 || nobody_enters, "{:?}", a.kind);
+let nobody_enters = a.kind.is_ornament() || a.kind == Kind::SiteStone;
+            assert_eq!(a.yard.is_none(), (a.manner.shadow() == 64 && a.kind != Kind::Castle) || nobody_enters, "{:?}", a.kind);
+            assert_eq!(a.tips.is_empty(), a.kind != Kind::Castle, "{:?}", a.kind);
             let Some(yard) = a.yard else { continue };
             let what = format!("{:?} {:?}", a.kind, a.manner);
             let (house, [x, y]) = (a.house(false).get(), a.house(false).origin);
@@ -696,6 +726,9 @@ mod tests {
                 inside && house.rgba[(y as usize * house.width as usize + x as usize) * 4 + 3] > 0
             };
             assert!(covered(yard.flag), "{what}: flag");
+            // (a roof ends in a point, which can lie between two pixels)
+            let near = |&[x, y]: &[i16; 2]| (-2..=2).any(|i| (0..=4).any(|j| covered([x + i, y + j])));
+            assert!(a.tips.iter().all(near), "{what}: flags on its roofs");
             assert!(yard.flag[1] < -20, "{what}: flag");
             // A storehouse has its door behind the yard, and the goods lie on the slabs there.
             let store = a.kind == Kind::Storehouse;

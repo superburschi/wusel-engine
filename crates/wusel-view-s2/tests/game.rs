@@ -461,28 +461,40 @@ fn our_own_buildings_are_drawn() {
                 _ => None,
             };
             let ours = wusel_drawings::all().iter().filter_map(|a| Some((a.kind, nation(a)?)));
-            assert_eq!(ours.clone().count(), 4 + 19 + 15 + 19 + 24 + 16);
+            assert_eq!(ours.clone().count(), 4 + 19 + 15 + 19 + 24 + 16 + 1);
             let (drawn, mut stood_in) = (ours.clone(), 0);
             for (own, nation) in ours {
                 let plain = BuildingInfo::new(Building::Woodcutter, nation);
                 let info = BuildingInfo { own: Some(own), ..plain };
                 let house = shown(&info);
-                assert_eq!(house.len(), 2, "a shadow and a house: {own:?}");
+                // The castle has a pennant on every roof and two flags with their shadows at the gate.
+                let castle = own == Own::Castle;
+                let parts = 2 + if castle { 7 + 4 } else { 0 };
+                assert_eq!(house.len(), parts, "a shadow and a house: {own:?}");
                 assert_ne!(house, shown(&plain), "{own:?}");
-                assert_eq!(shown(&BuildingInfo { door_open: true, ..info }).len(), 3, "{own:?}");
+                assert_eq!(shown(&BuildingInfo { door_open: true, ..info }).len(), parts + 1, "{own:?}");
                 // Each soldier has his flag on the mast, see `mast` in `s2look/buildings.rs`.
                 let military = matches!(own, Own::Outpost | Own::Barrier | Own::Citadel | Own::HighTower | Own::Sentry);
                 let flags = if military { 3 } else { 0 };
-                assert_eq!(shown(&BuildingInfo { soldiers: 3, ..info }).len(), 2 + flags, "{own:?}");
+                assert_eq!(shown(&BuildingInfo { soldiers: 3, ..info }).len(), parts + flags, "{own:?}");
                 let site = Stage::Construction { boards: 2, stones: 1, frame: 100, walls: 50 };
                 // the stone of the site with its shadow, two boards and a stone; frame and walls
                 assert_eq!(shown(&BuildingInfo { stage: site, ..info }).len(), 5 + 4, "{own:?}");
-                let Door::OnWay { y } = look.door_of(&info) else { panic!("{own:?}") };
-                assert!((10.0..20.0).contains(&y), "{own:?}");
+                match look.door_of(&info) {
+                    Door::OnWay { y } => assert!(!castle && (10.0..20.0).contains(&y), "{own:?}"),
+                    // its gate lies behind the point, and its bridge leads down to the road
+                    Door::At([x, y]) => assert!(castle && (0.0..20.0).contains(&x) && (-15.0..0.0).contains(&y), "{own:?}"),
+                }
                 assert_eq!([&info, &plain].map(|i| look.has_own(i)), [true, false]);
                 let without = |&n: &Nation| !drawn.clone().any(|d| d == (own, n));
                 if let Some(nation) = Nation::ALL.into_iter().find(without) {
                     let others = BuildingInfo { nation, ..info };
+                    if castle {
+                        // one for all four: only the flags at the gate are theirs
+                        assert_eq!(shown(&others)[..2], house[..2], "{nation:?}");
+                        assert!(look.has_own(&others));
+                        continue;
+                    }
                     assert_eq!(shown(&others), shown(&BuildingInfo { own: None, ..others }), "{own:?} {nation:?}");
                     assert!(!look.has_own(&others));
                     stood_in += 1;

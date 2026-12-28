@@ -64,6 +64,8 @@ pub struct Model {
     /// Game ticks per frame of moving parts.
     frame_ticks: u32,
     tribe: u8,
+    /// Of the castle: the ends of its roofs, on the land.
+    tips: Vec<[f32; 2]>,
 }
 
 impl Model {
@@ -156,6 +158,7 @@ impl Model {
             tint: None,
             frame_ticks: if matches!(tribe, Tribe::Roman | Tribe::Viking) { 3 } else { 1 },
             tribe: tribe as u8,
+            tips: Vec::new(),
         })
     }
 
@@ -170,11 +173,25 @@ impl Model {
         Some(tent)
     }
 
+    /// The castle of Settlers I, as large as we have drawn it: it covers the same nodes as there.
+    /// The Dark Tribe has none.
+    pub fn castle(files: &Files, tribe: Tribe) -> Option<Self> {
+        if tribe == Tribe::Dark {
+            return None;
+        }
+        let art = wusel_drawings::art(Kind::Castle, manner_s4(tribe))?;
+        let mut castle = Self::drawn(files, tribe, Building::Headquarters, Kind::Castle)?;
+        castle.place = on_node();
+        let at = |[x, y]: [i16; 2]| on_node().at(x as f32, y as f32);
+        castle.door = at(art.yard?.door);
+        castle.tips = art.tips.iter().map(|&tip| at(tip)).collect();
+        Some(castle)
+    }
+
     /// A building of our own.
     fn drawn(files: &Files, tribe: Tribe, kind: Building, own: Kind) -> Option<Self> {
-        let is_it = |a: &wusel_drawings::Art| a.kind == own && a.manner == manner_s4(tribe);
-        let number = wusel_drawings::all().iter().position(is_it)?;
-        let art = &wusel_drawings::all()[number];
+        let art = wusel_drawings::art(own, manner_s4(tribe))?;
+        let number = wusel_drawings::all().iter().position(|a| std::ptr::eq(a, art))?;
         let picture = |what| pictures::own_building(number as u32, what);
         let bounds = picture::body(&pictures::load(files, picture(HOUSE).id())?)?;
         let pixel = |[x, y]: [i16; 2]| [x as f32, y as f32];
@@ -196,6 +213,7 @@ impl Model {
             tint: None,
             frame_ticks: 1,
             tribe: tribe as u8,
+            tips: Vec::new(),
         })
     }
 }
@@ -207,9 +225,7 @@ impl S4Look {
         at: Moment,
         out: &mut Parts,
     ) -> Option<()> {
-        let tribe = self.tribe(what.nation);
-        let tent = (what.stage == Stage::Tent).then(|| self.tent(tribe)).flatten();
-        let m = tent.or_else(|| self.model(tribe, what.kind))?;
+        let m = self.model_of(what)?;
         match what.stage {
             Stage::Levelling => {
                 // Settlers IV has no sign for this: tools and a first board.
@@ -406,12 +422,15 @@ impl S4Look {
             Some(BorderDistance::Middle) => 1,
             Some(BorderDistance::Near | BorderDistance::Harbor) => 2,
         };
+        // Whose castle it is: a flag on every roof and one on both sides of the gate.
+        let castle = !m.tips.is_empty();
+        let (standards, beside) = if castle { (2, [[-17.0, 1.0], [15.0, -4.0]]) } else { (standards, [[13.0, -3.0], [-15.0, 3.0]]) };
         if let Some(f) = self.object("OBJECT_FLAG_OBJECT") {
             for n in 0..standards {
                 let step = at.frame(WAVES, 1100, at.x as u32 * 5 + n as u32 * 3);
                 let flag = Picture::new(set::OBJECTS, f.first).paint(Paint::Wave(step as u8));
                 let [x, y] = m.door;
-                let origin = [x + [13.0, -15.0][n], y + [-3.0, 3.0][n]];
+                let origin = [x + beside[n][0], y + beside[n][1]];
                 put(out, &Place { scale: 0.19, origin }, flag, [0.0; 2]);
             }
         }
@@ -419,6 +438,7 @@ impl S4Look {
         let soldiers = what.soldiers.min(4) as u32;
         let flags = match what.stage {
             Stage::Tent => 0, // they would stand in its cloth
+            _ if castle => m.tips.len() as u32,
             _ if main => soldiers.max(1),
             _ => soldiers,
         };
@@ -427,7 +447,8 @@ impl S4Look {
             let picture = Picture::new(set::OBJECTS, f.first + frame).paint(Paint::PlayerFlag);
             let [x, y] = m.place.at(m.flag[0], m.flag[1]);
             let aside = n as f32 - (flags - 1) as f32 / 2.0;
-            let origin = [x + aside * 11.0, y + (n % 2) as f32 * 4.0];
+            let in_row = [x + aside * 11.0, y + (n % 2) as f32 * 4.0];
+            let origin = m.tips.get(n as usize).copied().unwrap_or(in_row);
             put(out, &Place { scale: 0.75, origin }, picture, [0.0; 2]);
         }
     }

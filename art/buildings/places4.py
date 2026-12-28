@@ -4,6 +4,7 @@
 The places are points of the models: the middle that lies on the point of the map, the foot of the flag on the roof, the
 threshold, free ground for what the building needs, for what it makes, and where somebody works outside. The smoke is in
 the models themselves. What they cover of the ground is read off the finished model."""
+import first
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -12,7 +13,7 @@ SCALE = {"roman4-lab": 1.18, "viking4-lab": 1.14, "mayan4-lab": 1.1, "trojan4-la
          "roman4-head": 1.1, "viking4-head": 1.07, "mayan4-head": 1.1, "trojan4-head": 1.1,
          "roman4-guard": 1.2, "viking4-guard": 1.1, "mayan4-guard": 1.2, "trojan4-guard": 1.2,
          "roman4-cata": 1, "viking4-cata": 1.1, "mayan4-cata": 1.06, "trojan4-cata": 1.1,
-         "roman4-tent": 1, "viking4-tent": 1, "mayan4-tent": 1, "trojan4-tent": 1}
+         "roman4-tent": 1, "viking4-tent": 1, "mayan4-tent": 1, "trojan4-tent": 1, "one4-castle": 1.46}
 SCALE.update({f"{t}4-{n}": 1.2 for t in ("roman", "viking", "mayan", "trojan") for n in ("skinner", "tannery", "leather", "winery", "vineyard")})
 PLACES = {
     # name: middle, flag, door, takes, gives, works; of the catapults also where the machine stands
@@ -66,6 +67,10 @@ PLACES = {
     "mayan4-tent": ((44, 40, 0), (44, 44, 94), (8, -72, 0), (-26, -68, 0), (-8, -88, 0), (-41, 23, 0)),
     "trojan4-tent": ((0, 0, 0), (0, 0, 98), (-35, -98, 0), (-69, -94, 0), (-47, -116, 0), (-102, 0, 0)),
 }
+# The castle of first.py, with a flag on every roof; its piles are for show, since nobody builds it.
+CASTLE = lambda p: (1.3 * p[0], 1.3 * p[1], 1.56 * p[2])                # `P` of first4.py
+TIPS = {"one4-castle": [CASTLE(p) for p in first.tips()]}
+PLACES["one4-castle"] = tuple(map(CASTLE, (first.NODE, first.tips()[0], first.DOOR, (-30, -44, 0), first.GOODS, (-52, 6, 0))))
 FEET = {"mayan4-head": (27, -84, 0), "mayan4-cata": (-12, -92, 0)}    # where the stairs to a raised threshold begin
 # The tents' yards have their gap where PLACES says; on the map people stop at the entrance of the tent itself: door, takes, gives, works.
 INSIDE = {
@@ -88,6 +93,12 @@ def places(name):
     """In pixels from the point of the building."""
     mid = pixel(name, PLACES[name][0])
     return {n: [round(a - b) for a, b in zip(pixel(name, p), mid)] for n, p in zip(NAMES, PLACES[name][1:])}
+
+
+def tips(name):
+    """The ends of the roofs, in pixels from the point of the building."""
+    mid = pixel(name, PLACES[name][0])
+    return [[round(a - b) for a, b in zip(pixel(name, p), mid)] for p in TIPS.get(name, ())]
 
 
 def ground(name, piles, high=6, eaves=6, gaps=8, size=260):

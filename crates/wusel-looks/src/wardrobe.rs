@@ -169,9 +169,12 @@ impl Place {
             (_, sizes) => {
                 let fitted = Fitted::new(look, nation, sizes);
                 // (the Dark Tribe has a temple in its middle, and no castle)
-                let has_castle = dress.game() != Game::Two && dress != Dress::As(Guise::Four(Tribe::Dark));
-                let first = sizes == Some(Sizes::FIRST);
-                Arc::new(if first && has_castle { fitted.with_own_castle() } else { fitted })
+                let has_castle = sizes == Some(Sizes::FIRST) && dress != Dress::As(Guise::Four(Tribe::Dark));
+                Arc::new(match dress.game() {
+                    _ if !has_castle => fitted,
+                    Game::Two => fitted.with_first_castle(),
+                    Game::Three | Game::Four => fitted.with_own_castle().with_first_castle(),
+                })
             }
         })
     }

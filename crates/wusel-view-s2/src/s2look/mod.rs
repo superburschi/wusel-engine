@@ -19,7 +19,7 @@ use crate::look::*;
 use crate::scene::Player;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use wusel_drawings::land;
+use wusel_drawings::{Art, land};
 use wusel_drawings::wares::{self, Ware};
 use wusel_formats_s2::archive::Archive;
 use wusel_formats_s2::bob::Bob;
@@ -315,6 +315,7 @@ impl Look for S2Look {
 
     fn door_of(&self, what: &BuildingInfo) -> Door {
         match buildings::own(what) {
+            Some(Art { yard: Some(yard), .. }) => Door::At(yard.door.map(f32::from)),
             Some(art) => Door::OnWay { y: art.door_y as f32 },
             None => self.door(what.kind, what.nation),
         }

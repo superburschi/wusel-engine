@@ -80,6 +80,9 @@ KINDS += ["ClayPit", "Beekeeper", "CoalBurner", "SewingRoom", "BerryFarm", "Coll
 KINDS += ["Cook", "GoldSmelter", "StoneWorkshop", "SiteStone"]
 BUILDINGS += [("sitestone3", "SiteStone", "S3Romans"), ("sitestone4", "SiteStone", "S4Romans")]
 KINDS += ["Skinner", "Tannery", "LeatherWorks", "Tent"]
+KINDS += ["Castle"]
+# The castle of the first game, one for all peoples of a look (first2.py, first3.py, first4.py).
+BUILDINGS += [("first", "Castle", "S2Romans"), ("castle_roman", "Castle", "S3Romans"), ("one4-castle", "Castle", "S4Romans")]
 CROPS = ["vine", "barley"]
 STAGES = ["grow0", "grow1", "grow2", "grow3", "ripe", "harvested"]
 # What lies on the land, with the number of stages, in the order of `land::Thing` (land2.py).
@@ -204,11 +207,14 @@ def cut(src, name):
     elif name in places3.PLACES:
         unit, *points = places3.PLACES[name]
         stand = [places3.STAND[name]] if name in places3.STAND else []
-        node, *spots = [[round(v) for v in pixel(unit, *p, places3.CORNER)] for p in points + stand]
+        tips = places3.TIPS.get(name, [])
+        node, *spots = [[round(v) for v in pixel(unit, *p, places3.CORNERS.get(name, places3.CORNER))] for p in points + stand + tips]
         spots = [[x - node[0], y - node[1]] for x, y in spots]
         about = dict(door_y=0, yard=dict(zip(("flag", "door", "goods"), spots)))
         if stand:
             about["stand"] = spots[3]
+        if tips:
+            about["tips"] = spots[-len(tips):]
     elif name.startswith("ornament"):
         node, about = (72, 136), dict(door_y=0)
     elif name.startswith("sitestone"):       # there is no half-built one
@@ -232,6 +238,8 @@ def cut4(src, name):
     """The same for the buildings of iv.py, whose house and frame have a canvas of their own."""
     spots, pictures = places4.places(name), {}
     about = dict(door_y=0, yard=dict(flag=spots["flag"], door=spots["door"], goods=spots["gives"]))
+    if name in places4.TIPS:
+        about["tips"] = places4.tips(name)
     for what in ("house", "frame"):
         with open(f"{src}/{name}-{what}.json") as f:
             model = json.load(f)
@@ -251,6 +259,17 @@ def cut4(src, name):
     return pictures, about
 
 
+def settle(house, about):
+    """A roof ends between two pixels: its flag stands on the nearest one that is drawn. Goods lie below the rocks."""
+    alpha, (ox, oy) = house.convert("RGBA").getchannel("A"), about["house"]
+    drawn = lambda x, y: 0 <= x + ox < house.width and 0 <= y + oy < house.height and alpha.getpixel((x + ox, y + oy)) > 0
+    near = sorted(((i, j) for i in range(-3, 4) for j in range(-1, 6)), key=lambda d: d[0] ** 2 + d[1] ** 2)
+    about["tips"] = [next([x + i, y + j] for i, j in near if drawn(x + i, y + j)) for x, y in about["tips"]]
+    about["yard"]["flag"] = about["tips"][0]
+    x, y = about["yard"]["goods"]
+    about["yard"]["goods"] = [x, next(v for v in range(y, y + 20) if not drawn(x, v)) + 1]
+
+
 def take(src, name, kind, manner):
     folder = f"{CRATE}/pictures/{FOLDER[manner]}"
     os.makedirs(folder, exist_ok=True)
@@ -260,6 +279,8 @@ def take(src, name, kind, manner):
         pictures = {what: Image.open(f"{src}/{name}-{what}.png") for what in ORDER if what in about}
     else:
         pictures, about = cut(src, name)
+    if "tips" in about:
+        settle(pictures["house"], about)
     for what, im in pictures.items():
         im, extra = small(im)
         im.save(f"{folder}/{kind.lower()}-{what}.png", optimize=True, **extra)
@@ -377,6 +398,7 @@ def table():
             smoke = f"Some(({smoke[0]}, [{smoke[1]}, {smoke[2]}]))" if smoke else "None"
             yard = f"Some(Yard {{ {', '.join(f'{k}: [{x}, {y}]' for k, (x, y) in yard.items())} }})" if yard else "None"
             stand = "Some([{}, {}])".format(*about["stand"]) if "stand" in about else "None"
+            tips = ", ".join(f"[{x}, {y}]" for x, y in about.get("tips", []))
             plan = "None"
             if "plan" in about:
                 cells = about["plan"]
@@ -385,7 +407,7 @@ def table():
             statics.append(f"#[rustfmt::skip]\nstatic {own}: [Picture; {len(pictures)}] = [\n{''.join(pictures)}];\n")
             rows.append(f"    Art {{\n        kind: Kind::{rust(kind)},\n        manner: Manner::{manner},\n        pictures: &{own},\n"
                         f"        snow: {str('winter' in about).lower()},\n        door_y: {about['door_y']},\n        smoke: {smoke},\n"
-                        f"        yard: {yard},\n        plan: {plan},\n        stand: {stand},\n    }},\n")
+                        f"        yard: {yard},\n        plan: {plan},\n        stand: {stand},\n        tips: &[{tips}],\n    }},\n")
     with open(f"{CRATE}/src/table.rs", "w") as f:
         f.write("// SPDX-License-Identifier: GPL-3.0-or-later\n\n//! Written by `art/buildings/pack.py`.\n\n"
                 "use crate::{Art, Kind, Manner, Picture, Plan, Yard};\n\n" + "\n".join(statics) +
