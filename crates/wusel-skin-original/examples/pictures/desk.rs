@@ -74,7 +74,7 @@ pub fn with_guests(game: GameId) -> World {
 }
 
 /// The pictures of the HD patch are asked for: `FINE=1`.
-fn fine() -> bool {
+pub fn fine() -> bool {
     std::env::var("FINE").is_ok_and(|v| v == "1")
 }
 
@@ -83,6 +83,25 @@ pub fn look(game: GameId, folder: &Path, language: &str) -> Original {
     let theme = std::env::var("THEME").ok().and_then(|f| std::fs::read_to_string(f).ok());
     let look = Original::with(game, folder, language, theme.as_deref().unwrap_or(theme_of(game))).fine(fine());
     if drawn() { look.drawn() } else { look }
+}
+
+/// The boxes a look has besides the usual ones, by their names in its theme; its own pictures as such
+/// are left out.
+pub fn look_names(game: GameId, folder: &Path, language: &str) -> Vec<String> {
+    let look = look(game, folder, language);
+    let own: Vec<&str> = theme_of(game).lines().filter_map(|l| l.trim().strip_prefix("look.")?.split(['.', ' ', '=']).next()).collect();
+    look.theme().named.iter().map(|l| l.0.clone()).filter(|n| own.contains(&n.as_str())).collect()
+}
+
+/// The name of the file its theme is in.
+pub fn theme_file(game: GameId) -> &'static str {
+    match game {
+        GameId::S1 => "i",
+        GameId::S2 => "ii",
+        GameId::S3 => "iii",
+        GameId::S4 => "iv",
+        GameId::Wl => "wl",
+    }
 }
 
 /// Our own menus for the games: `DRAWN=1`, and in the tests of this name.
@@ -343,8 +362,11 @@ pub fn picture(d: &Desk, pic: Pic) -> Option<Image> {
     {
         return Some(i);
     }
-    let n = id(&format!("{p:?}")).0 as u32 % 97;
-    let (w, h) = (480u32, 300u32);
+    Some(hills(480, 300, id(&format!("{p:?}")).0 as u32 % 97))
+}
+
+/// Some land; another one for each number.
+pub fn hills(w: u32, h: u32, n: u32) -> Image {
     let mut rgba = Vec::new();
     for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x as f32 / 90.0, y as f32 / 90.0))) {
         let z = (x * 1.7 + n as f32).sin() + (y * 2.1 + x * 0.6 + n as f32 * 0.3).cos() + ((x - y) * 3.0).sin() * 0.3;
@@ -352,5 +374,5 @@ pub fn picture(d: &Desk, pic: Pic) -> Option<Image> {
         let c: [f32; 3] = if z < -0.7 { [38.0, 92.0, 140.0] } else if z < -0.5 { [196.0, 178.0, 120.0] } else if z > 1.2 { [126.0, 116.0, 106.0] } else { [82.0, 122.0, 52.0] };
         rgba.extend(c.map(|v| (v * shade).clamp(0.0, 255.0) as u8).into_iter().chain([255]));
     }
-    Some(Image { w, h, rgba })
+    Image { w, h, rgba }
 }

@@ -48,6 +48,7 @@
 //! | [`files`] | Large pictures, read when a page shows them |
 //! | [`party`] | Everybody at this screen and elsewhere, as one area of a page |
 //! | [`node`] | The widgets, for skins and pages of their own kind |
+//! | [`examples`] | One of each of them, for the catalogue of the interface |
 //! | [`ui`] | Pages on top of each other, focus of everybody, input, events |
 //! | [`draw`], [`render`] | The list of things to draw, and wgpu drawing it |
 //! | [`tree`], [`text`], [`focus`], [`scroll`], [`paint`], [`board`] | The inside: places, lines of text, ways of the focus, windows, looks, keyboard |
@@ -190,6 +191,7 @@
 pub mod art;
 pub mod board;
 pub mod draw;
+pub mod examples;
 pub mod files;
 pub mod focus;
 pub mod geom;

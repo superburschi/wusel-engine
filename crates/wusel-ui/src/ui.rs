@@ -1163,6 +1163,25 @@ impl Ui {
         out
     }
 
+    /// The page that lies uppermost, as it was given: what it offers in any look.
+    pub fn offers(&self) -> Option<&Page> {
+        self.layers.iter().rev().find_map(|l| if let Source::Page(p) = &l.source { Some(p) } else { None })
+    }
+
+    /// All blocks that stand on what is open now, with the rows of lists that have been seen: for
+    /// whoever wants to know what a page is made of (the catalogue).
+    pub fn blocks(&self) -> Vec<&Node> {
+        fn of<'a>(t: &'a Tree, out: &mut Vec<&'a Node>) {
+            for i in t.items.iter().filter(|i| !i.gone) {
+                out.push(&i.node);
+                i.rows.values().for_each(|t| of(t, out));
+            }
+        }
+        let mut out = Vec::new();
+        self.layers.iter().for_each(|l| of(&l.tree, &mut out));
+        out
+    }
+
     /// The fields of what lies uppermost, also those further down.
     pub fn fields(&self) -> Vec<Id> {
         let Some(l) = (0..self.layers.len()).rev().find(|l| self.is_seen(*l)) else { return Vec::new() };
