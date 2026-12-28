@@ -78,6 +78,8 @@ pub struct Free {
     pub testing: bool,
     /// It is the one to watch a computer player in ([`Menu::open_showcase`]).
     pub showing: bool,
+    /// Who plays at the place of whoever watches there, if not the same as the opponent.
+    pub shown_here: Option<String>,
     /// The map that is on its way was for something nobody wants any more.
     pub dropped: bool,
     /// The places in whose list of tribes somebody has unfolded those that only have other pictures
@@ -447,7 +449,7 @@ impl Menu {
 
     /// Nobody arranges a test match any more: what was arranged before comes back.
     pub(crate) fn leave_test_match(&mut self) {
-        self.at.free.showing = false;
+        (self.at.free.showing, self.at.free.shown_here) = (false, None);
         if std::mem::take(&mut self.at.free.testing) {
             self.at.free.dropped = self.at.free.waiting.is_some();
             self.world.setup = None;
@@ -513,17 +515,27 @@ impl Menu {
         let Some(mut s) = self.arranged() else { return };
         // (whoever sits here has a computer player like the others, with the same goods at the start)
         let other = s.places.iter().find(|p| p.computer.is_some()).cloned();
+        let here = self.plays_here(&s);
         for n in s.players_of(self.world.machine) {
             let mine = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n));
             if let (Some(p), Some(other)) = (mine, &other) {
-                p.computer = other.computer.clone();
+                p.computer = here.clone();
                 // (a plan is for its tribe)
                 if self.at.free.showing {
-                    p.tribe = other.tribe;
+                    p.tribe = here.as_ref().and_then(super::computers::only_tribe).or(other.tribe);
                 }
             }
         }
         self.out(Out::TestMatch(s));
+    }
+
+    /// The computer player at the place of whoever watches: like the opponent, or by the plan chosen there, as strong.
+    pub(crate) fn plays_here(&self, s: &Setup) -> Option<Computer> {
+        let other = s.places.iter().find_map(|p| p.computer.clone())?;
+        Some(match &self.at.free.shown_here {
+            Some(ai) if self.at.free.showing => Computer::like(ai, &other),
+            _ => other,
+        })
     }
 
     fn open_generated(&mut self, r: Recipe) {
@@ -1127,7 +1139,11 @@ impl Menu {
         let (handicap, mark) = (s.handicap(n), self.handicap_name(s.handicap(n)));
         let who = if !names.is_empty() {
             let names = names.join(" + ");
-            if mark.is_empty() { names } else { format!("{names} ({mark})") }
+            match self.plays_here(s).filter(|_| self.at.free.showing && own.is_some()) {
+                Some(c) => format!("{names}: {}", self.computer_words(&c, Temper::Usual, "").0),
+                None if mark.is_empty() => names,
+                None => format!("{names} ({mark})"),
+            }
         } else if let Some(c) = &p.computer {
             // (without a help there it has to be said in words)
             let (temper, sign) = (s.temper(n), handicap.sign());

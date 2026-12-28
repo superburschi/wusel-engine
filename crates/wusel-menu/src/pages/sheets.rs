@@ -2,7 +2,7 @@
 
 //! What lies over a page: short lists, one place of a match, answers.
 
-use super::computers::{builds, is_a_plan};
+use super::computers::{builds, is_a_plan, only_tribe};
 use super::named;
 use crate::{
     menu::{EXPERIMENTS, FOREIGN, Menu, PICTURES, Question, Then},
@@ -477,6 +477,13 @@ impl Menu {
         if !main.is_empty() {
             page = page.with("main", Body::Items(Items { chosen, ..Items::new("seat-who", main) }));
         }
+        // (watching a computer player, somebody may let another plan play here than at the opponent's place)
+        if own.is_some() && self.at.free.showing {
+            let all = super::computers::builds(&s.computers(n));
+            let names = std::iter::once(self.t("showcase-same")).chain(self.build_names(&all)).collect();
+            let at = self.at.free.shown_here.as_ref().and_then(|ai| all.iter().position(|b| b.ai == *ai)).map_or(0, |at| at + 1);
+            page = page.with("build", Body::Pick(self.pick("show-build", "build", names, at)));
+        }
         if let Some(c) = &p.computer {
             if let Some(at) = builds.iter().position(|b| b.ai == c.ai) {
                 page = page.with("build", Body::Pick(self.pick("build", "build", self.build_names(&builds), at)));
@@ -584,15 +591,19 @@ impl Menu {
                 }
                 return false;
             }
+            (What::Choose(b), "show-build") => {
+                self.at.free.shown_here = b.checked_sub(1).and_then(|b| builds(&s.computers(n)).get(b).map(|c| c.ai.clone()));
+                return false;
+            }
             (What::Choose(b), "build") => {
-                let all = builds(&s.computers(n));
+                let all = super::computers::builds(&s.computers(n));
                 if let (Some(old), Some(new)) = (s.place(n).and_then(|p| p.computer.clone()), all.get(*b)) {
                     let mut new = Computer::like(&new.ai, &old);
                     // what people allowed it stays allowed
                     let before = ai::find(&old).map(|a| a.about().cheats_at(old.level)).unwrap_or_default();
                     old.cheats.iter().filter(|c| !before.contains(c)).for_each(|c| _ = new.set_cheat(*c, true));
                     // (one that plays a single tribe plays that one)
-                    let only = ai::find(&new).and_then(|a| if let [one] = a.about().tribes[..] { Some(one) } else { None });
+                    let only = only_tribe(&new);
                     self.set_by_hand(n, Some(new));
                     if let Some(tribe) = only {
                         self.change(|s| _ = s.give_guise(n, Some(tribe), None));

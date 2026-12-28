@@ -844,6 +844,16 @@ fn a_computer_player_to_watch() {
         d.wait(0.2);
     });
     assert_eq!(another, twice("plan-vikings-food", 2, 1), "both have what was chosen for the opponent");
+    // (the opponent's plan again, and another one where somebody sits)
+    let against = begin(&|d, _| {
+        let here = setup(d).places.iter().position(|p| p.computer.is_none() && !p.closed).map(|p| p + 1).unwrap();
+        d.say(&format!("who:{here}"), What::Press);
+        d.wait(0.3);
+        d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: wusel_ui::node::id("seat"), id: "show-build".into(), index: 0, what: What::Choose(4) });
+        d.wait(0.2);
+    });
+    assert_eq!(against.iter().filter(|c| **c == ("plan-romans".into(), 3, Some(0))).count(), 1, "{against:?}");
+    assert!(against.contains(&("plan-vikings-food".into(), 3, Some(1))), "with the people it plays: {against:?}");
     d.menu.home(&mut d.ui);
     d.wait(0.3);
     d.show("free");

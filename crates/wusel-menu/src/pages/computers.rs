@@ -4,7 +4,10 @@
 //! its levels, then the original's, and all others behind one line.
 
 use crate::menu::Menu;
-use wusel_match::ai::{self, Computer};
+use wusel_match::{
+    ai::{self, Computer},
+    setup::Tribe,
+};
 use wusel_ui::{node::Sign, page::*};
 
 /// Between who it is and the level.
@@ -29,6 +32,11 @@ pub(crate) fn behind(line: &str) -> (&str, Option<u8>) {
 /// It is the usual one but for what it builds.
 pub(crate) fn is_a_plan(c: &Computer) -> bool {
     ai::find(c).is_some_and(|a| a.is_like_the_usual())
+}
+
+/// The tribe of a computer player that plays no other.
+pub(crate) fn only_tribe(c: &Computer) -> Option<Tribe> {
+    ai::find(c).and_then(|a| if let [one] = a.about().tribes[..] { Some(one) } else { None })
 }
 
 /// Whose way of building one can choose besides the level: that of the original's, the usual one, and those that keep to
