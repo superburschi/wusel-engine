@@ -92,7 +92,7 @@ pub fn told() {
 impl Crash {
     /// Who played then, as far as that is known.
     pub(super) fn names(&self) -> Vec<String> {
-        let recorded = self.replay.as_ref().filter(|p| p.is_file()).and_then(|p| replay::store().open(p).ok());
+        let recorded = self.replay.as_ref().filter(|p| p.is_file()).and_then(|p| replay::open(p).ok());
         recorded.map(|r| r.header.names()).unwrap_or_default()
     }
 
@@ -107,7 +107,7 @@ impl Crash {
     }
 
     fn recorded(&self, path: &std::path::Path) -> Result<parts::Part> {
-        let r = replay::store().open(path)?;
+        let r = replay::open(path)?;
         let names = r.header.names();
         let last = r.film.states.last().and_then(|t| r.shelf.get(*t)).unwrap_or_else(|| r.film.first.clone().into());
         // (the state is only for the facts: a match of another release may not be read any more)

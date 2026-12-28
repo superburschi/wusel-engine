@@ -406,6 +406,11 @@ pub fn store() -> Arc<dyn Store> {
         .unwrap_or_else(|| OWN.get_or_init(|| Arc::new(FileStore { dir: crate::paths::user_dir().join("replays") })).clone())
 }
 
+/// Any recording, wherever it lies and whatever it is called.
+pub fn open(path: &Path) -> Result<Recording> {
+    crate::platform::get().replay_reader(path).unwrap_or_else(store).open(path)
+}
+
 pub fn list() -> Vec<Entry> {
     store().list()
 }
@@ -419,7 +424,7 @@ pub fn any() -> bool {
 pub(crate) fn read(path: &Path) -> Result<(Recording, Option<u64>)> {
     let still = secret::own().still(path);
     anyhow::ensure!(still != Still::Here, "{}", tr!("replay-still-here"));
-    let recording = store().open(path)?;
+    let recording = open(path)?;
     let version = recording.header.version.as_str();
     anyhow::ensure!(recording.header.is_ours(), "{}", tr!("replay-other-release", version = version));
     let Still::Left(token) = still else { return Ok((recording, None)) };

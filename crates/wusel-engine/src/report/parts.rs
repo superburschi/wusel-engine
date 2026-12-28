@@ -137,7 +137,7 @@ impl Playing {
         if self.replay.is_some() {
             std::thread::sleep(Duration::from_millis(300));
         }
-        let recorded = self.replay.as_ref().map(|p| replay::store().open(p));
+        let recorded = self.replay.as_ref().map(|p| replay::open(p));
         let recording = match (recorded, self.film) {
             (Some(Ok(r)), _) => r,
             (_, Some((film, shelf))) => Recording { header: self.header.clone(), id: None, film, shelf },

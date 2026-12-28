@@ -243,6 +243,11 @@ pub trait Platform: Send + Sync {
     fn replays(&self) -> Option<Arc<dyn crate::replay::Store>> {
         None
     }
+    /// Who reads this file, if it is a recording in a form of the platform's own (known by its first
+    /// bytes, not by its name). Also asked while `replays` is `None`: somebody may have been given one.
+    fn replay_reader(&self, _path: &std::path::Path) -> Option<Arc<dyn crate::replay::Store>> {
+        None
+    }
     /// Host: serve the game's spectators from the recording (every frame).
     fn serve_spectators(&self, _link: &mut wusel_net::transport::DynLink, _rec: &mut crate::replay::Recorder) {}
     /// Multiplayer beyond the local network.

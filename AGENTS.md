@@ -658,6 +658,9 @@ distribution:
   menus write "since December 2026" beside the names; 0 is "not known" and writes
   nothing. Whatever is kept about somebody goes by `Transport::peer_identity` (the
   number of the account), never by the name: people can change that;
+- a platform with recordings in a form of its own keeps them through `Platform::replays` and says
+  with `replay_reader` which files are its own, by their first bytes. They end in
+  `replay::EXTENSION` as well, so a double click opens them, also where `replays` is `None`;
 - crash reports go to the address in `WUSEL_CRASH_URL` at build time
   (empty: none);
 - what people write themselves on the page "Report a problem or an idea" (`report/`: the words,

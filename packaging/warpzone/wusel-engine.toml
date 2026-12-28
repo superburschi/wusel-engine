@@ -318,6 +318,10 @@ bot_training = "n/a"
 platforms_equal = true
 unsupported_reason = { online_native = "Online you play with everybody who has Wusel Engine, not with players of the original program." }
 
+# Our recordings in the launcher's folder (`EXTENSION` in crates/wusel-engine/src/replay.rs).
+[replays]
+extension = "wuselreplay"
+
 [[data]]
 id = "game"
 label = { en = "The Settlers IV game files (History Edition or Gold Edition)", de = "Die Spieldateien von Die Siedler IV (History Edition oder Gold Edition)", fr = "Les fichiers de The Settlers IV (History Edition ou Gold Edition)", es = "Los archivos de The Settlers IV (History Edition o Gold Edition)", zh-Hans = "《工人物语4》的游戏文件（History Edition 或 Gold Edition）", ru = "Файлы игры The Settlers IV (History Edition или Gold Edition)", pl = "Pliki gry The Settlers IV (History Edition lub Gold Edition)" }

@@ -660,6 +660,11 @@ impl Platform for Warpzone {
         contact::opened().then(|| KIT.get_or_init(|| Arc::new(crate::replay_kit::KitStore)).clone())
     }
 
+    /// (only reads the file: nobody has to have said yes to Warpzone for it)
+    fn replay_reader(&self, path: &Path) -> Option<Arc<dyn wusel_engine::replay::Store>> {
+        crate::replay_kit::is_kits(path).then(|| Arc::new(crate::replay_kit::KitStore) as Arc<dyn wusel_engine::replay::Store>)
+    }
+
     fn serve_spectators(&self, link: &mut wusel_net::transport::DynLink, rec: &mut wusel_engine::replay::Recorder) {
         crate::replay_kit::serve(link, rec);
     }

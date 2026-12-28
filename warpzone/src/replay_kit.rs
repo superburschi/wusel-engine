@@ -1,9 +1,10 @@
-//! Replays of the Warpzone build: the kit's `.wzreplay` files under
+//! Replays of the Warpzone build: the kit's recordings under
 //! `<wz home>/replays/<game id>/` (the launcher lists and opens them), and the
 //! host's recording streamed to the room's spectators.
 //!
 //! The file name carries what the viewer needs before the first keyframe:
-//! `<start>-<kind><texture set>-<map>.wzreplay`. The kind tells whether people at
+//! `<start>-<kind><texture set>-<map>.wuselreplay` (`.wzreplay` before; Warpzone's launcher
+//! lists both, see `[replays]` in the descriptor). The kind tells whether people at
 //! several machines played (`mp`, `np`) or not (`sp`, `ap`), and which of the two tables of
 //! values Settlers IV was played with: that of network games (`mp`, `ap`) or the other
 //! one. The header's `seed` holds the texture set and the table, too, for spectators,
@@ -21,7 +22,7 @@ use warpzone_kit::replay::{
 };
 use warpzone_kit::spectate::{SPECTATOR_CHANNEL, SpectatorFeed, SpectatorReceiver};
 use wusel_engine::replay::behind::{Behind, Pack, Tick};
-use wusel_engine::replay::{Entry, FileStore, Header, KEEP, KEYFRAME_TICKS, Parent, Recording, SHELF, Sim, Source, Store, TICK_RATE, Viewer, Writer, tick_bytes};
+use wusel_engine::replay::{EXTENSION, Entry, FileStore, Header, KEEP, KEYFRAME_TICKS, Parent, Recording, SHELF, Sim, Source, Store, TICK_RATE, Viewer, Writer, tick_bytes};
 use wusel_engine::session::Session;
 use wusel_match::{Match, Order, Rulebook};
 use wusel_net::msg;
@@ -112,12 +113,23 @@ fn kind(multiplayer: bool, network_values: bool) -> &'static str {
 const OWN_VALUES: u64 = 1 << 32;
 
 fn files() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir())
+    files_in(&dir())
+}
+
+/// The kit's recordings in a folder, newest first. Those of an older release get today's ending;
+/// where that name is taken they stay as they are.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == warpzone_kit::replay::EXTENSION))
+        .filter(|p| p.extension().is_some_and(|e| e == EXTENSION || e == warpzone_kit::replay::EXTENSION) && is_kits(p))
+        .map(|p| {
+            let new = p.with_extension(EXTENSION);
+            let moved = p != new && !new.exists() && std::fs::rename(&p, &new).is_ok();
+            if moved { new } else { p }
+        })
         .collect();
     v.sort_by_key(|p| std::cmp::Reverse(parse_name(p).map_or(0, |n| n.started)));
     v
@@ -141,8 +153,8 @@ fn earlier() -> FileStore {
 }
 
 /// (by what is in it: people call their files what they like)
-fn is_kits(path: &Path) -> bool {
-    !wusel_engine::replay::is_plain(path)
+pub fn is_kits(path: &Path) -> bool {
+    warpzone_protocol::replay::is_replay_file(path)
 }
 
 /// For a file that somebody has given another name: what its header says.
@@ -243,10 +255,10 @@ impl Store for KitStore {
             ..Default::default()
         };
         let kind = kind(h.multiplayer, h.network_values());
-        let mut path = dir.join(format!("{}-{kind}{}-{}.wzreplay", h.started, h.texture_set, slug(&h.map)));
+        let mut path = dir.join(format!("{}-{kind}{}-{}.{EXTENSION}", h.started, h.texture_set, slug(&h.map)));
         let mut n = 1;
         while path.exists() {
-            path = dir.join(format!("{}{n}-{kind}{}-{}.wzreplay", h.started, h.texture_set, slug(&h.map)));
+            path = dir.join(format!("{}{n}-{kind}{}-{}.{EXTENSION}", h.started, h.texture_set, slug(&h.map)));
             n += 1;
         }
         let options = ReplayOptions { keyframe_ticks: KEYFRAME_TICKS, stream, ..Default::default() };
@@ -592,4 +604,43 @@ pub fn live_viewer(transport: crate::wz::WzTransport, map: String, timeout: Dura
     let v = Viewer::live(Box::new(live), &header)?;
     let ts = v.texture_set;
     Ok((Session::Replay(Box::new(v)), ts))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_recordings_get_our_ending() {
+        let f = std::env::temp_dir().join(format!("wusel-kit-endings-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&f);
+        std::fs::create_dir_all(&f).unwrap();
+        let magic = warpzone_protocol::replay::MAGIC;
+        let write = |name: &str, begins: &[u8], rest: &str| std::fs::write(f.join(name), [begins, rest.as_bytes()].concat()).unwrap();
+        write("100-sp0-Tal.wzreplay", magic, "a");
+        write("200-mp1-Berg.wzreplay", magic, "b");
+        write("200-mp1-Berg.wuselreplay", magic, "c");
+        write("300-sp0-See.wuselreplay", magic, "d");
+        // not the kit's: neither listed nor touched
+        write("400-sp0-Plain.wuselreplay", b"WUSELRP1", "");
+        write("500-sp0-Notes.wzreplay", b"", "only words");
+        let names = || files_in(&f).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let first = names();
+        assert_eq!((first[0].as_str(), first[3].as_str(), first.len()), ("300-sp0-See.wuselreplay", "100-sp0-Tal.wuselreplay", 4));
+        // a name that was taken: both are still there
+        let text = |name: &str| std::fs::read(f.join(name)).unwrap().last().copied();
+        assert_eq!((text("200-mp1-Berg.wzreplay"), text("200-mp1-Berg.wuselreplay"), text("100-sp0-Tal.wuselreplay")), (Some(b'b'), Some(b'c'), Some(b'a')));
+        assert!(f.join("500-sp0-Notes.wzreplay").exists() && !f.join("100-sp0-Tal.wzreplay").exists());
+        assert_eq!(names().len(), 4);
+        std::fs::remove_dir_all(&f).unwrap();
+    }
+
+    /// The launcher lists what the descriptor names.
+    #[test]
+    fn the_descriptor_names_our_ending() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging/warpzone/wusel-engine.toml");
+        let d: toml::Value = toml::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(d["replays"]["extension"].as_str(), Some(EXTENSION));
+        assert!(warpzone_protocol::descriptor::valid_extension(EXTENSION));
+    }
 }
