@@ -111,6 +111,20 @@ fn briefings_have_a_voice() {
     }
 }
 
+/// Those of Settlers III are read in three languages, the mission CD's in none.
+#[test]
+fn briefings_of_three_have_a_voice() {
+    for (_, folder) in games().into_iter().filter(|(g, f)| *g == GameId::S3 && !is_gold(*g, f)) {
+        for language in [Language::German, Language::English, Language::French, Language::Polish] {
+            for c in campaigns::of(GameId::S3, Some(&folder), language) {
+                let spoken = c.missions.iter().filter(|m| m.speech.as_ref().is_some_and(|p| p.is_file())).count();
+                let all = if matches!(c.kind, Kind::Main | Kind::AddOn) { c.missions.len() } else { 0 };
+                assert_eq!(spoken, all, "{} {language:?}", c.id);
+            }
+        }
+    }
+}
+
 /// Not every copy of Widelands' data has all scenarios.
 #[test]
 fn widelands_has_tutorials_and_campaigns() {

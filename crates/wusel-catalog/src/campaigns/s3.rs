@@ -20,18 +20,34 @@ struct Row {
     /// The player's people per mission; one letter stands for all.
     tribes: &'static str,
     count: usize,
+    /// Who reads the briefings aloud: folder and beginning of the file's name, the mission's number follows. The
+    /// mission CD has nobody.
+    voice: Option<[&'static str; 2]>,
 }
 
 const ROWS: [Row; 8] = [
-    Row { id: "roman", kind: Kind::Main, title: 215, briefing: 0, map: "S3/MIS_M/R/R", digits: 1, tribes: "r", count: 8 },
-    Row { id: "egyptian", kind: Kind::Main, title: 216, briefing: 8, map: "S3/MIS_M/E/E", digits: 1, tribes: "e", count: 8 },
-    Row { id: "asian", kind: Kind::Main, title: 217, briefing: 16, map: "S3/MIS_M/A/J", digits: 1, tribes: "a", count: 8 },
-    Row { id: "cd_roman", kind: Kind::MissionCd, title: 287, briefing: 24, map: "S3MCD/MAP/MIS_M/R/R", digits: 1, tribes: "r", count: 8 },
-    Row { id: "cd_egyptian", kind: Kind::MissionCd, title: 288, briefing: 32, map: "S3MCD/MAP/MIS_M/E/E", digits: 1, tribes: "e", count: 8 },
-    Row { id: "cd_asian", kind: Kind::MissionCd, title: 289, briefing: 40, map: "S3MCD/MAP/MIS_M/A/J", digits: 1, tribes: "a", count: 8 },
-    Row { id: "amazon", kind: Kind::AddOn, title: 347, briefing: 48, map: "S3QOTA/MIS_M/Z/Z", digits: 2, tribes: "z", count: 12 },
-    Row { id: "gods", kind: Kind::AddOn, title: 348, briefing: 60, map: "S3QOTA/MIS_M/G/G", digits: 2, tribes: "raeaearreara", count: 12 },
+    Row { id: "roman", kind: Kind::Main, title: 215, briefing: 0, map: "S3/MIS_M/R/R", digits: 1, tribes: "r", count: 8, voice: Some(["S3/MIS_V/R", "SRGS"]) },
+    Row { id: "egyptian", kind: Kind::Main, title: 216, briefing: 8, map: "S3/MIS_M/E/E", digits: 1, tribes: "e", count: 8, voice: Some(["S3/MIS_V/E", "SRGR"]) },
+    Row { id: "asian", kind: Kind::Main, title: 217, briefing: 16, map: "S3/MIS_M/A/J", digits: 1, tribes: "a", count: 8, voice: Some(["S3/MIS_V/A", "SRGT"]) },
+    Row { id: "cd_roman", kind: Kind::MissionCd, title: 287, briefing: 24, map: "S3MCD/MAP/MIS_M/R/R", digits: 1, tribes: "r", count: 8, voice: None },
+    Row { id: "cd_egyptian", kind: Kind::MissionCd, title: 288, briefing: 32, map: "S3MCD/MAP/MIS_M/E/E", digits: 1, tribes: "e", count: 8, voice: None },
+    Row { id: "cd_asian", kind: Kind::MissionCd, title: 289, briefing: 40, map: "S3MCD/MAP/MIS_M/A/J", digits: 1, tribes: "a", count: 8, voice: None },
+    Row { id: "amazon", kind: Kind::AddOn, title: 347, briefing: 48, map: "S3QOTA/MIS_M/Z/Z", digits: 2, tribes: "z", count: 12, voice: Some(["S3QOTA/MIS_V/Z", "SPZB"]) },
+    Row { id: "gods", kind: Kind::AddOn, title: 348, briefing: 60, map: "S3QOTA/MIS_M/G/G", digits: 2, tribes: "raeaearreara", count: 12, voice: Some(["S3QOTA/MIS_V/G", "SPGB"]) },
 ];
+
+impl Row {
+    /// The file with the briefing of mission `i` read aloud: German beside the others, English for everybody else.
+    fn speech(&self, i: usize, language: Language) -> Option<String> {
+        let [folder, name] = self.voice?;
+        let language = match language {
+            Language::German => "",
+            Language::French => "FR/",
+            _ => "EN/",
+        };
+        Some(format!("{folder}/{language}{name}{i:02}.WAV"))
+    }
+}
 
 /// The tips stand this far behind the briefings.
 const TIPS: usize = 72;
@@ -81,6 +97,7 @@ pub fn campaigns(mut files: Option<&mut Files>, language: Language) -> Vec<Campa
                 m.story = Some(Text::Game(b.story)).filter(|t| *t != Text::Game(String::new()));
             }
             m.tips = game(texts.and_then(|t| t.tips(entry + TIPS)));
+            m.speech = row.speech(i, language).and_then(|name| files.as_mut()?.find(&name));
             let letters = row.tribes.as_bytes();
             m.tribe = Some(tribe(letters[(i - 1) % letters.len()]).into());
             m

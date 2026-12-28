@@ -83,7 +83,7 @@ fn bad(e: impl std::fmt::Display) -> Error {
     Error::Invalid(e.to_string())
 }
 
-/// Decodes a file (MP3 or Ogg Vorbis, by its ending) from `start` seconds on, calling `sink`
+/// Decodes a file (MP3, Ogg Vorbis or WAV, by its ending) from `start` seconds on, calling `sink`
 /// with stereo frames at `rate` (0 keeps the file's own). `sink` returns false to stop.
 /// Returns the file's rate.
 pub fn file(
@@ -235,6 +235,25 @@ mod tests {
             Ok(())
         }));
         assert!(done.recv_timeout(std::time::Duration::from_secs(10)).is_ok());
+    }
+
+    /// What Settlers III reads aloud: one channel, 16 bits, 22050 times a second.
+    #[test]
+    fn a_wav_file_is_read() {
+        let tone = |i: u32| (8000.0 * (TAU * 440.0 * i as f32 / 22050.0).sin()) as i16;
+        let sound: Vec<u8> = (0..22050).flat_map(|i| tone(i).to_le_bytes()).collect();
+        let head = [&16u32.to_le_bytes()[..], &1u16.to_le_bytes(), &1u16.to_le_bytes(), &22050u32.to_le_bytes(), &44100u32.to_le_bytes(), &2u16.to_le_bytes(), &16u16.to_le_bytes()].concat();
+        let size = (sound.len() as u32).to_le_bytes();
+        let whole = [b"RIFF", &(sound.len() as u32 + 36).to_le_bytes()[..], b"WAVEfmt ", &head, b"data", &size, &sound].concat();
+        let mut heard = Vec::new();
+        let mut all = |x: &[f32]| {
+            heard.extend_from_slice(x);
+            true
+        };
+        coded(Box::new(Cursor::new(whole)), "wav", 0.0, 48000, &mut all).unwrap();
+        assert!((heard.len() as i64 / 2 - 48000).abs() < 100, "{}", heard.len());
+        let left: Vec<f32> = heard.iter().step_by(2).copied().collect();
+        assert!((loudest_near(&left, 48000.0, 440.0) - 440.0).abs() < 1.0);
     }
 
     #[test]

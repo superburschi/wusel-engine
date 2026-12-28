@@ -8,7 +8,8 @@ use crate::{audio, options, records, settings};
 use std::path::{Path, PathBuf};
 use wusel_match::{GameId, files};
 use wusel_sound::{
-    Game, Notice,
+    Game, Notice, decode,
+    mixer::Event,
     speaker::{Settings as Levels, Speaker},
     wl,
 };
@@ -21,6 +22,8 @@ pub(super) struct Noise {
     /// Of the options that say which music it is.
     options: u32,
     from: Source,
+    /// Somebody who reads aloud, where that is not Settlers IV's.
+    reader: Option<u64>,
 }
 
 enum Source {
@@ -31,7 +34,7 @@ enum Source {
 
 /// Whether this look is one in which somebody can read aloud.
 pub(super) fn speaks(which: Which) -> bool {
-    heard(which) == GameId::S4
+    heard(which) != GameId::Wl
 }
 
 /// Whose sounds the pages have.
@@ -54,7 +57,7 @@ impl Noise {
             GameId::S1 => other(game, Game::S1, &folder),
             GameId::Wl => widelands(&folder),
         };
-        Some(Noise { game, folder, music: records::place(game), options: options::version(), from })
+        Some(Noise { game, folder, music: records::place(game), options: options::version(), from, reader: None })
     }
 
     /// It is what this look sounds like.
@@ -78,7 +81,14 @@ impl Noise {
         }
         match &mut self.from {
             Source::Four(a) => a.keep_up(),
-            Source::Other(s, _) => s.update(&[], &[]),
+            Source::Other(s, game) => {
+                s.update(&[], &[]);
+                let over = s.others().iter().any(|e| matches!(e, Event::StreamEnded(id) if self.reader == Some(*id)));
+                if over {
+                    self.reader = None;
+                    s.music(*game, None);
+                }
+            }
             Source::Widelands(s) => s.update(),
         }
     }
@@ -100,17 +110,36 @@ impl Noise {
         }
     }
 
-    /// Read this aloud, or be silent. (Only Settlers IV has anybody who does.)
+    /// Read this aloud, or be silent. (Widelands has nobody who does.)
     pub fn speak(&mut self, file: Option<&Path>) {
         match (&mut self.from, file) {
             (Source::Four(a), Some(f)) => a.speak(f),
             (Source::Four(a), None) => a.hush(),
-            _ => {}
+            (Source::Other(s, game), file) => {
+                let was = self.reader.take();
+                was.iter().for_each(|id| s.desk().stop_stream(*id, 100));
+                let gain = f32::from(levels().effects.min(100)) / 100.0;
+                match file.filter(|_| gain > 0.0).map(Path::to_path_buf) {
+                    Some(f) => {
+                        s.stop_music(300);
+                        let rate = s.desk().rate();
+                        let sound = decode::stream(f.display().to_string(), move |sink| decode::file(&f, 0.0, rate, sink).map(|_| ()));
+                        self.reader = Some(s.desk().stream(sound, gain));
+                    }
+                    None if was.is_some() => s.music(*game, None),
+                    None => {}
+                }
+            }
+            (Source::Widelands(_), _) => {}
         }
     }
 
     pub fn is_speaking(&self) -> bool {
-        matches!(&self.from, Source::Four(a) if a.is_speaking())
+        match &self.from {
+            Source::Four(a) => a.is_speaking(),
+            Source::Other(..) => self.reader.is_some(),
+            Source::Widelands(_) => false,
+        }
     }
 
     /// For the videos of Settlers IV, which play through it.

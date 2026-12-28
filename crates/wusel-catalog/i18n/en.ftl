@@ -3,7 +3,7 @@
 ## Campaigns
 
 catalog-s1-missions = Missions
-catalog-s1-missions-story = Thirty worlds against ever stronger neighbours.
+catalog-s1-missions-story = Thirty worlds against ever stronger neighbours. The original has no names for them, only these passwords.
 catalog-s1-training = Training games
 catalog-s1-training-story = Six short tasks to learn the game.
 catalog-s1-training-1 = Hut, tower and fortress

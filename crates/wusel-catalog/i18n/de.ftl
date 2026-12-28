@@ -3,7 +3,7 @@
 ## Campaigns
 
 catalog-s1-missions = Missionen
-catalog-s1-missions-story = Dreißig Welten gegen immer stärkere Nachbarn.
+catalog-s1-missions-story = Dreißig Welten gegen immer stärkere Nachbarn. Namen haben sie im Original nicht, nur diese Kennwörter.
 catalog-s1-training = Übungsspiele
 catalog-s1-training-story = Sechs kurze Aufgaben zum Kennenlernen.
 catalog-s1-training-1 = Hütte, Turm und Burg

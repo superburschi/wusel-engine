@@ -3,7 +3,7 @@
 ## Campaigns
 
 catalog-s1-missions = Миссии
-catalog-s1-missions-story = Тридцать миров, где соседи становятся всё сильнее.
+catalog-s1-missions-story = Тридцать миров, где соседи становятся всё сильнее. В оригинале у них нет названий, только эти пароли.
 catalog-s1-training = Учебные игры
 catalog-s1-training-story = Шесть коротких заданий для знакомства с игрой.
 catalog-s1-training-1 = Хижина, башня и крепость

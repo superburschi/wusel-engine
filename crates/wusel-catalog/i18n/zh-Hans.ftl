@@ -3,7 +3,7 @@
 ## Campaigns
 
 catalog-s1-missions = 任务
-catalog-s1-missions-story = 三十个世界，邻居越来越强。
+catalog-s1-missions-story = 三十个世界，邻居越来越强。原版中它们没有名称，只有这些密码。
 catalog-s1-training = 训练关卡
 catalog-s1-training-story = 六个简短任务，学习游戏。
 catalog-s1-training-1 = 小屋、塔楼和要塞
