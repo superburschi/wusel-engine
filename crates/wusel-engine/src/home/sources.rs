@@ -646,6 +646,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(windows, ignore = "only Linux has this file")]
     fn the_folder_for_downloads() {
         let home = Path::new("/home/anna");
         let of = |text: &str| xdg(text, home);

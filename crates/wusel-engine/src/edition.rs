@@ -456,6 +456,9 @@ fn moment(when: SystemTime) -> zip::DateTime {
 mod tests {
     use super::*;
 
+    /// Without one, a path is not a whole one on Windows.
+    const DISK: &str = if cfg!(windows) { "C:" } else { "" };
+
     fn write(folder: &Path, files: &[&str]) {
         for name in files {
             let path = folder.join(name);
@@ -474,7 +477,7 @@ mod tests {
     fn goods(top: &Path) -> Goods {
         let (ours, two) = (top.join("ours"), top.join("Spiele/Siedler 2"));
         write(&ours, &["options.cfg", "presets/mine.json", "player-id", "log.txt", "cache/big", "saves/Herbst.sav", "replays/1.rep", "library/s2/own/x/a.swd", "data/widelands/1.2/data/tribes", "data/pack/1/a"]);
-        std::fs::write(ours.join("settings.cfg"), "language = 1\nfolder_s2 = /old/place\nfolder_s3 = /other\n").unwrap();
+        std::fs::write(ours.join("settings.cfg"), format!("language = 1\nfolder_s2 = {DISK}/old/place\nfolder_s3 = {DISK}/other\n")).unwrap();
         write(&two, &["DATA/a.lst", "GFX/b.lbm", "S2.EXE", "goggame-1.info"]);
         write(&top.join("GOG/Worlds"), &["theirs.swd", "ours.swd"]);
         goods_again(top)
@@ -507,7 +510,7 @@ mod tests {
         g.make(&some, &to, &watch).unwrap();
         assert_eq!(there(&to), ALL);
         assert_eq!(watch.done.into_inner(), rows.iter().filter(|r| wants(&some, r.0)).map(|r| r.1).sum::<u64>());
-        assert_eq!(paths::text_of(&to.join("portable/settings.cfg")), "language = 1\nfolder_s2 = ./games/The Settlers II\nfolder_s3 = /other\n");
+        assert_eq!(paths::text_of(&to.join("portable/settings.cfg")), format!("language = 1\nfolder_s2 = ./games/The Settlers II\nfolder_s3 = {DISK}/other\n"));
         // again, now with everything: a game that was fetched stands among the games
         std::fs::write(top.join("ours/saves/Winter.sav"), "new").unwrap();
         let g = goods_again(&top);
@@ -563,7 +566,7 @@ mod tests {
         assert_eq!(there(&games), ["The Settlers II/DATA/theirs"]);
         let saves = there(&data.join("saves"));
         assert_eq!(saves, ["Herbst (2).sav", "Herbst.sav"], "none is lost");
-        assert!(paths::text_of(&data.join("settings.cfg")).contains("folder_s2 = /old/place\n"));
+        assert!(paths::text_of(&data.join("settings.cfg")).contains(&format!("folder_s2 = {DISK}/old/place\n")));
         std::fs::remove_dir_all(&top).unwrap();
     }
 

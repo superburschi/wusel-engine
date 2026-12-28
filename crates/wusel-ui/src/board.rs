@@ -73,6 +73,10 @@ pub fn view(l: &Look, room: &Room) -> Node {
     // six lines with their gaps have to fit, however large everything is
     let high = ((room.h - 110.0) / 6.0 - 8.0).clamp(36.0, 64.0);
     let high = if room.touch { high.max(room.finger.min((room.h - 90.0) / 6.0 - 8.0)) } else { high };
+    let longest = all.iter().map(|r| r.len()).max().unwrap_or(0) as f32;
+    let wanted = longest * (room.finger + 8.0) + 80.0;
+    // (upright the longest row has no room for a finger's width each, as with the keyboards of phones)
+    let slim = wanted > room.w - 16.0;
     let mut kids = Vec::new();
     let mut preview = field("", "", 0).id(PREVIEW.at(l.seat)).height(Len::Units(high)).wide();
     // nobody can go there
@@ -105,11 +109,10 @@ pub fn view(l: &Look, room: &Room) -> Node {
                 _ => None,
             };
             k.first = if l.number { r == 1 && n == 1 } else { r == 2 && n == 4 };
-            k.width(Len::Fill(share)).height(Len::Units(high))
+            k.width(Len::Fill(share)).height(Len::Units(high)).slim(slim)
         });
         kids.push(row(made.collect()).gap(8.0));
     }
-    let longest = all.iter().map(|r| r.len()).max().unwrap_or(0) as f32;
-    let w = (longest * (room.finger + 8.0) + 80.0).max(if l.number { 480.0 } else { 1060.0 }).min(room.w - 16.0);
+    let w = wanted.max(if l.number { 480.0 } else { 1060.0 }).min(room.w - 16.0);
     column(kids).gap(8.0).plate(Plate::Sheet).width(Len::Units(w))
 }

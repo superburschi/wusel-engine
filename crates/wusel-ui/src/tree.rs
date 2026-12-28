@@ -501,7 +501,7 @@ impl Lay<'_> {
                 _ => self.natural_in(i) + self.t.items[i].pad.wide(),
             };
             let mut w = self.limit_w(i, w);
-            if self.t.items[i].can_focus() {
+            if self.t.items[i].can_focus() && !self.t.items[i].node.slim {
                 w = w.max(self.m.finger);
             }
             self.t.items[i].natural = w;
@@ -564,7 +564,7 @@ impl Lay<'_> {
                 _ => self.least_in(i) + self.t.items[i].pad.wide(),
             };
             let mut w = self.limit_w(i, w);
-            if self.t.items[i].can_focus() {
+            if self.t.items[i].can_focus() && !self.t.items[i].node.slim {
                 w = w.max(self.m.finger);
             }
             self.t.items[i].least = w;

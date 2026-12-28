@@ -228,6 +228,10 @@ pub const LANGUAGES: &[(u32, &str)] = &[
 /// Language number of the user's locale (`LC_ALL`/`LC_MESSAGES`/`LANG`, else what Windows or macOS
 /// says), mapped like the original maps the Windows locale.
 fn system_language() -> u32 {
+    // (tests say what they expect in English, on every computer)
+    if cfg!(test) {
+        return language_for("en");
+    }
     let told = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty());
     language_for(&told.or_else(system_locale).unwrap_or_default())
 }
@@ -866,19 +870,22 @@ pub fn load_texts(game_dir: &std::path::Path) -> (Option<wusel_formats::text::Te
 mod tests {
     use super::*;
 
+    /// Without one, a path is not a whole one on Windows.
+    const DISK: &str = if cfg!(windows) { "C:" } else { "" };
+
     /// Two running programs with the same folder, and an older version's file.
     #[test]
     fn only_what_was_changed_here_is_written() {
         let of = |text: &str| Settings::parse(text).text("# head\n", |k| !is_account_key(k));
         let started = of("language = 1\nfx_volume = 30\npreset = mine\n");
         // the other one has chosen another preset and a folder, and is of a later version
-        let file = of("language = 1\nfx_volume = 30\npreset = theirs\nfolder_s3 = /games/III\n") + "later = 7\nscroll_speed = 9\n";
+        let file = of("language = 1\nfx_volume = 30\npreset = theirs\nfolder_s3 = @/games/III\n".replace('@', DISK).as_str()) + "later = 7\nscroll_speed = 9\n";
         let mut here = Settings::parse(&started);
         (here.language, here.fx) = (2, None);
         let new = with_changes(&file, &started, &here.text("# head\n", |k| !is_account_key(k)), is_account_key);
         let read = Settings::parse(&new);
         assert_eq!((read.language, read.fx, read.preset.as_str()), (2, None, "theirs"));
-        assert_eq!(read.folders["s3"], PathBuf::from("/games/III"));
+        assert_eq!(read.folders["s3"], PathBuf::from(format!("{DISK}/games/III")));
         assert!(new.starts_with("# head\n") && new.contains("\nlater = 7\n") && !new.contains("scroll_speed"), "{new}");
         // nothing there yet
         assert_eq!(with_changes("", &started, &started, is_account_key), started);
@@ -941,7 +948,7 @@ crash_reports = 0
             guests: true,
             experimental: true,
             widelands: Some(true),
-            folders: [("s2".to_string(), PathBuf::from("/games/The Settlers II"))].into(),
+            folders: [("s2".to_string(), PathBuf::from(format!("{DISK}/games/The Settlers II")))].into(),
             counters: [("s3".to_string(), "carriers,coal".to_string()), ("s4".to_string(), String::new())].into(),
             menu_size: 3,
             screen: 2,

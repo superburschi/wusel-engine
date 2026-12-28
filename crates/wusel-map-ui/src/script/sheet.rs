@@ -101,11 +101,6 @@ impl Sheet {
         self.lines.len()
     }
 
-    /// There is always a line, but there may be nothing in it.
-    pub fn is_empty(&self) -> bool {
-        self.text.is_empty()
-    }
-
     /// The bytes of a line, without its end.
     pub fn line_at(&self, n: usize) -> Range<usize> {
         let n = n.min(self.lines.len() - 1);

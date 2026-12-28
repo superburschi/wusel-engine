@@ -101,6 +101,34 @@ fn no_field_is_covered() {
     assert!(found.iter().all(|f| f.0 >= 5), "there are fields on the pages: {:?}", found.iter().map(|f| f.0).collect::<Vec<_>>());
 }
 
+/// With a controller at a phone the keys on the screen are ours: all of them are on it, also held
+/// upright and with the longest rows (Russian and Polish have twelve letters in one).
+#[test]
+fn our_keys_fit_on_a_phone() {
+    let mut wrong = Vec::new();
+    for look in LOOKS {
+        for screen in phones() {
+            for language in ["en", "de", "es", "fr", "ru", "pl"] {
+                let mut d = Desk::new(if look == "paper" { look } else { "night" }, language, screen, sample::full());
+                wear(&mut d, look, language);
+                d.ui.system_keyboard = true;
+                d.plug_pad(1);
+                d.show("saves");
+                d.ui.focus(0, Id::from("search"), 0);
+                d.push(1, B::South);
+                d.wait(0.5);
+                let on = format!("{look} {} x {} {language}", screen.w, screen.h);
+                if !d.ui.is_open(Id::from("keyboard").at(0)) {
+                    wrong.push(format!("{on}: no keys"));
+                    continue;
+                }
+                wrong.extend(d.ui.problems().into_iter().map(|p| format!("{on}: {p}")));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} mistakes:\n{}", wrong.len(), wrong.iter().take(60).map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));
+}
+
 /// A question is left by its answers: no look has another button beside them that does the same as the
 /// first one. Esc still leads back.
 #[test]

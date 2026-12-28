@@ -107,6 +107,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(windows, ignore = "only Android has these folders")]
     fn folders_of_android() {
         let of = |s: &str| of_tree(s, Path::new("/storage/emulated/0")).map(|p| p.display().to_string());
         let disk = "content://com.android.externalstorage.documents/tree/";

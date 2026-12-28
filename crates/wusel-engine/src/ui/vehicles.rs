@@ -569,12 +569,9 @@ impl Ui {
         self.extras.push(Extra { look: Look::Choice, font: 9, on: target == 0, ..none });
         y += 22.0;
         for (d, t, bt, _) in cands.into_iter().take(9) {
-            let mut b = Extra::button(
-                [x, y, w, 20.0],
-                format!("{} ({d})", self.building_name(bt)),
-                vec![Command::SetTradeTarget { id, target: t }],
-            );
+            let mut b = Extra::button([x, y, w, 20.0], "", vec![Command::SetTradeTarget { id, target: t }]);
             (b.look, b.font, b.on) = (Look::Choice, 9, t == target);
+            self.name_place(&mut b, bt, d);
             self.extras.push(b);
             y += 22.0;
         }
@@ -594,7 +591,9 @@ impl Ui {
             let end = cont.y as f32 + cont.height as f32 - 46.0;
             let room = ((end - y) / 18.0).max(1.0) as usize;
             for (d, _, bt) in far.into_iter().take(room) {
-                self.extras.push(Extra::label([x + 8.0, y, w - 8.0, 18.0], format!("{} ({d})", self.building_name(bt))));
+                let mut line = Extra::label([x + 8.0, y, w - 8.0, 18.0], "");
+                self.name_place(&mut line, bt, d);
+                self.extras.push(line);
                 y += 18.0;
             }
         }
@@ -603,6 +602,18 @@ impl Ui {
         pick.font = 9;
         pick.on = self.trade_pick == Some(id);
         self.extras.push(pick);
+    }
+
+    /// A building to trade with and how far away it is. Where a name of two parts has no room
+    /// (German: "Hafen/Anlegestelle"), the first one says enough.
+    fn name_place(&mut self, line: &mut Extra, btype: u16, far: i32) {
+        let name = self.building_name(btype);
+        line.text = format!("{name} ({far})");
+        if self.text.line_width(&line.text, line.font) * super::plate::SMALLEST > super::plate::room(line)[2]
+            && let Some((first, _)) = name.split_once('/')
+        {
+            line.text = format!("{} ({far})", first.trim_end());
+        }
     }
 
     fn text_or_vehicle(&self, name: &str, fallback: &str) -> String {

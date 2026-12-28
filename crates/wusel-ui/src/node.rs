@@ -687,6 +687,9 @@ pub struct Node {
     /// is not there now, so that nothing moves when it comes. A control in a row with it is as wide as
     /// both.
     pub thumb: bool,
+    /// May be narrower than a finger: where a whole row of them has to fit, as the keys of a keyboard on
+    /// a phone held upright.
+    pub slim: bool,
     /// A line that may be too long: it moves past when somebody is at it, and
     /// all of it can be read elsewhere.
     pub brief: bool,
@@ -828,6 +831,7 @@ impl Node {
             begun: false,
             ends: false,
             thumb: false,
+            slim: false,
             brief: false,
             tight: false,
             trail: false,
@@ -1081,6 +1085,13 @@ impl Node {
     #[inline]
     pub fn thumb(mut self) -> Node {
         self.thumb = true;
+        self
+    }
+
+    /// See [`Node::slim`].
+    #[inline]
+    pub fn slim(mut self, on: bool) -> Node {
+        self.slim = on;
         self
     }
 

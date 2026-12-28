@@ -285,9 +285,8 @@ fn grass() -> (State, Pt) {
     let coal = Resource { kind: ResourceKind::Coal, amount: 20 };
     for p in size.points() {
         state.world.land.set_resource(p, coal);
-        if let wusel_s2::ground::Land::S2(land) = &mut state.world.land {
-            land.set_surfaces(p, Surface::MEADOW, Surface::MEADOW);
-        }
+        let wusel_s2::ground::Land::S2(land) = &mut state.world.land;
+        land.set_surfaces(p, Surface::MEADOW, Surface::MEADOW);
     }
     (state, flag)
 }
@@ -324,9 +323,8 @@ fn geologists_know_mountains_only() {
     let size = state.world.size();
     let summit = (0..4).fold(flag, |p, _| size.neighbour(p, Dir::E));
     for rock in size.around(summit, 3).chain([summit]) {
-        if let Land::S2(land) = &mut state.world.land {
-            land.set_around(rock, Surface::MOUNTAIN);
-        }
+        let Land::S2(land) = &mut state.world.land;
+        land.set_around(rock, Surface::MOUNTAIN);
     }
     // One of them may draw nothing but bad places after his first sign, not all.
     let mut signs = Vec::new();
@@ -357,7 +355,7 @@ fn places_of_mines() {
         let (mut state, flag) = grass();
         let size = state.world.size();
         let p = size.around(flag, 12).find(|&p| size.around(p, 3).chain([p]).all(|q| state.object_at(q).is_none())).expect("free land");
-        let Land::S2(land) = &mut state.world.land else { panic!("other land") };
+        let Land::S2(land) = &mut state.world.land;
         for q in size.around(p, 3).chain([p]) {
             land.set_surfaces(q, surface(outer), surface(outer));
         }

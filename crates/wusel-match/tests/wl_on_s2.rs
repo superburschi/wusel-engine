@@ -64,7 +64,9 @@ fn whose_tribes_play_is_one_choice() {
     assert_eq!(s.wl, Some(WlGame::default()));
     // Vikings are Barbarians now, Romans the Empire; whoever left it to chance still does
     assert_eq!([1, 2, 3].map(|n| s.place(n).unwrap().tribe), [Some(WL(0)), Some(WL(1)), None]);
-    let idle = |level| Some(("idle-Wl".to_string(), level));
+    // (another test may have brought one that is asked before ours)
+    let first = ai::stand_in(WL(0)).unwrap().ai;
+    let idle = |level| Some((first.clone(), level));
     assert_eq!([1, 2, 3].map(|n| who(&s, n)), [None, idle(3), idle(1)]);
     assert_eq!(s.tribes(1), (0..5).map(WL).collect::<Vec<_>>());
     assert!(!s.apply(0, Wish::Tribe { local: 0, tribe: Some(S2(0)) }) && s.apply(0, Wish::Tribe { local: 0, tribe: Some(WL(3)) }));
@@ -85,7 +87,7 @@ fn whose_tribes_play_is_one_choice() {
     // and back: nobody in Settlers II is like the Frisians
     assert!(s.set_rules(GameId::S2));
     assert_eq!((s.rules, s.wl, s.place(1).unwrap().tribe, s.place(2).unwrap().tribe), (None, None, None, Some(S2(0))));
-    assert_eq!(who(&s, 2), Some(("idle-S2".to_string(), 3)));
+    assert_eq!(who(&s, 2), Some((ai::stand_in(S2(0)).unwrap().ai, 3)));
 }
 
 /// Maps of Return to the Roots are free, and so is Widelands.
