@@ -1669,8 +1669,7 @@ impl Scene {
         if paused && !self.session.is_on_its_way() {
             return;
         }
-        // a single-player game stands still under the platform's menu
-        if self.overlay.as_ref().is_some_and(|o| o.pauses()) && self.session.roster().is_none() {
+        if self.stands_below() {
             return;
         }
         if self.frozen {
@@ -1778,6 +1777,11 @@ impl Scene {
         self.session.take_script_output();
     }
 
+    /// A single-player game stands still under the platform's menu.
+    fn stands_below(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|o| o.pauses()) && self.session.roster().is_none()
+    }
+
     /// The time of a frame of the window: what a fast match cannot do in time is left out.
     pub(crate) fn advance_frame(&mut self, ms: f32, views: &mut [(u8, &mut crate::mil_view::MilView)]) {
         self.session.share_speed(&mut self.speed);
@@ -1791,6 +1795,8 @@ impl Scene {
                 break;
             }
         }
+        // (what it waited for people who were loading it, or stood under a menu, is no slowness: it is measured anew after that)
+        let stands = stands || self.stands_below() || self.session.stands();
         let m = self.session.running();
         self.pace.look(std::time::Instant::now(), m.tick(), m.tick_ms(), if stands { 0.0 } else { speed });
     }
@@ -1814,7 +1820,7 @@ impl Scene {
             return None;
         }
         let net = self.session.standing();
-        let reached = self.pace.behind().filter(|_| !self.session.stands());
+        let reached = self.pace.behind();
         let brake = self.brake.look(std::time::Instant::now(), reached, net);
         Some(crate::pulse::Paced { wanted: self.game_speed(), brake, net: net.map(|_| self.session.delay()) })
     }

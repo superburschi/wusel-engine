@@ -988,9 +988,9 @@ impl Session {
     }
 
     /// It stands for a reason that is told elsewhere, so it is not slow: people are still loading it, it
-    /// begins in a moment, or the host is gone.
+    /// begins in a moment, or the connection to the host is gone.
     pub fn stands(&self) -> bool {
-        matches!(self, Session::Guest(g) if g.host_lost) || self.begins().is_some() || self.loads().is_some()
+        matches!(self, Session::Guest(g) if g.host_lost || g.kicked.is_some()) || self.begins().is_some() || self.loads().is_some()
     }
 
     /// The match stands still for people who are still loading it.
