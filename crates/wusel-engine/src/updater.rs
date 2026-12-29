@@ -308,7 +308,7 @@ fn write_whole(to: &Path, mut from: impl std::io::Read, watch: &mut dyn FnMut(us
             }
         }
         drop(f);
-        Ok(std::fs::rename(&tmp, to)?)
+        Ok(wusel_setup::swap(&tmp, to)?)
     };
     write().inspect_err(|_| _ = std::fs::remove_file(&tmp))
 }
@@ -871,7 +871,7 @@ fn install(package: &Path) -> Result<PathBuf> {
                 std::fs::create_dir_all(d)?;
             }
             moved.extend(wusel_setup::aside(&dest)?.map(|old| (dest.clone(), old)));
-            std::fs::rename(&f, &dest).or_else(|_| std::fs::copy(&f, &dest).map(|_| ()))?;
+            wusel_setup::swap(&f, &dest).or_else(|_| std::fs::copy(&f, &dest).map(|_| ()))?;
             placed.push(rel.to_path_buf());
         }
         Ok(())
@@ -880,7 +880,7 @@ fn install(package: &Path) -> Result<PathBuf> {
         // put the old files back
         for (dest, old) in moved.into_iter().rev() {
             let _ = std::fs::remove_file(&dest);
-            let _ = std::fs::rename(&old, &dest);
+            let _ = wusel_setup::swap(&old, &dest);
         }
         return Err(e).context("the program folder is not writable");
     }

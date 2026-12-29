@@ -13,7 +13,12 @@ pub fn aside(file: &Path) -> std::io::Result<Option<PathBuf>> {
         return Ok(None);
     }
     let old = old_name(file);
-    wusel_files::rename(file, &old).map(|()| Some(old))
+    swap(file, &old).map(|()| Some(old))
+}
+
+/// Moves a file of the program. A virus scanner may read a new one of this size for some seconds.
+pub fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
+    wusel_files::rename_within(from, to, Duration::from_secs(10))
 }
 
 /// A free name for the old one. (Windows cannot delete one that still runs, say in another window.)
@@ -34,7 +39,7 @@ pub fn delete(file: &Path) -> std::io::Result<()> {
     loop {
         match std::fs::remove_file(file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied && tries < 10 => tries += 1,
+            Err(e) if wusel_files::held(&e) && tries < 10 => tries += 1,
             done => return done,
         }
         std::thread::sleep(Duration::from_millis(50));
