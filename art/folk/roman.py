@@ -48,7 +48,7 @@ def cap(h, a, b, drop, wide=.34, paint_=paint.RIDGE, lift=.1):
             h.face(points, uv, paint_.picture, paint_.tint, [low, low, up, up] if s > 0 else [up, up, low, low])
 
 
-def gabled(h, l, r, half, eaves, ridge, z=0.0, over=.45, ends=(.35, .35), paint_=paint.TILES, thick=.2, back=None, along="x", x=0.0, board=paint.PLASTER, sides=(1, 1)):
+def gabled(h, l, r, half, eaves, ridge, z=0.0, over=.45, ends=(.35, .35), paint_=paint.TILES, thick=.2, back=None, along="x", x=0.0, board=paint.PLASTER, sides=(1, 1), crest=paint.RIDGE):
     """A roof of tiles along x from `l` to `r` (or along z when so told, from `l` behind to `r` in front, around `x`)."""
     def place():
         # Along z: what is right in the drawing goes to the front
@@ -74,10 +74,10 @@ def gabled(h, l, r, half, eaves, ridge, z=0.0, over=.45, ends=(.35, .35), paint_
             for end, out in ((l, -1), (r, 1)):
                 a, b = np.array([end, low - thick * .4, s * far]), np.array([end, ridge - thick * .4, 0])
                 h.beam(a, b, .2, .26, board, board, up=(0, 1, 0))
-        cap(h, (l, ridge, 0), (r, ridge, 0), ((ridge - eaves) / half, (ridge - eaves) / (back or half)))
+        cap(h, (l, ridge, 0), (r, ridge, 0), ((ridge - eaves) / half, (ridge - eaves) / (back or half)), paint_=crest)
 
 
-def hipped(h, w, d, eaves, ridge, half=0.0, x=0.0, z=0.0, over=.45, paint_=paint.TILES, thick=.2, caps=True):
+def hipped(h, w, d, eaves, ridge, half=0.0, x=0.0, z=0.0, over=.45, paint_=paint.TILES, thick=.2, caps=True, crest=paint.RIDGE):
     """Rises from all four sides to a ridge `half` long to each side along x (a point when 0)."""
     with h.at(x, 0, z):
         steep = (ridge - eaves) / d
@@ -96,9 +96,9 @@ def hipped(h, w, d, eaves, ridge, half=0.0, x=0.0, z=0.0, over=.45, paint_=paint
         if caps:
             for sx in (-1, 1):
                 for sz in (-1, 1):
-                    cap(h, (sx * ow, low, sz * od), (sx * half, ridge, 0), .55, .3)
+                    cap(h, (sx * ow, low, sz * od), (sx * half, ridge, 0), .55, .3, crest)
             if half:
-                cap(h, (-half - .1, ridge, 0), (half + .1, ridge, 0), steep)
+                cap(h, (-half - .1, ridge, 0), (half + .1, ridge, 0), steep, paint_=crest)
 
 
 def pediment(h, l, r, y, relief, z=0.0, deep=.4, side=STONE):
@@ -272,7 +272,7 @@ def vineyard():
     """A villa with vines on a trellis beside it and the vat where the grapes are trodden."""
     h = House(32)
     # The house: two floors to the left, a lower wing to the right, a porch before the door
-    walls(h, 2.5, 2.3, 5.4, -.4, -3.0, holes=[h.gap(2.9, 1.25, 2.2)], peaks=(None, 7.3, None, 7.3))
+    walls(h, 2.5, 2.3, 5.4, -.4, -3.0, holes=[h.gap(2.9, 1.25, 2.2)], peaks=(None, 7.15, None, 7.15))
     gabled(h, -2.9, 2.1, 2.3, 5.4, 7.2, z=-3.0)
     with h.on((-2.9, -.7), (2.1, -.7)):
         arched(h, 2.9, 1.25, 2.2)

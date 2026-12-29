@@ -106,8 +106,8 @@ documents = ["LICENCES.md", "COPYING"]
 [entry.get]
 url = "https://github.com/wusel-engine/wusel-engine/releases/download/models-1/wusel-models-1.zip"
 pack = "zip"
-bytes = 37055839
-sha256 = "f4a8c7b2b86b4abbe393590a0a1cbecbb049b235d578ce3863d8d8b70c6d20a8"
+bytes = 37049263
+sha256 = "5b98a89678e0c3fc45c2e7f10143de7836a2fd81cdbf4e272f082ac9bcc4f33b"
 keep = [
   { from = "things/", to = "things/" },
   { from = "beasts/", to = "beasts/" },

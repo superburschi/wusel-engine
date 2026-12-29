@@ -68,7 +68,7 @@ class House:
 
     def __post_init__(self):
         self.m, self.part, self.dice, self.colour, self.walls = np.eye(4), "still", np.random.default_rng(self.seed), (1, 1, 1), None
-        self.sheets = 0
+        self.sheets, self.there = 0, set()
 
     # Where it is built
 
@@ -122,14 +122,24 @@ class House:
         return self.sheets
 
     def face(self, points, uv, picture, tint=(1, 1, 1), normals=None, solid=True, sheet=None, lies=None):
+        """It is seen from both sides, its back in the light that falls on the back. `normals` say which side is the front;
+        without them it is the one from which the corners go round to the left."""
         points = np.asarray(points, float)
+        n = np.zeros(3)
+        for i in range(1, len(points) - 1):
+            n += np.cross(points[i] - points[0], points[i + 1] - points[0])
         if normals is None:
-            n = np.zeros(3)
-            for i in range(1, len(points) - 1):
-                n += np.cross(points[i] - points[0], points[i + 1] - points[0])
             normals = np.tile(unit(n), (len(points), 1))
+        elif n @ np.mean(normals, 0) < 0:
+            points, uv, normals = points[::-1], uv[::-1], normals[::-1]
+            lies = None if lies is None else lies[::-1]
         turn = self.m[:3, :3]
         world = points @ turn.T + self.m[:3, 3]
+        # One that lies on another one would only flicker with it
+        key = (self.part, *sorted(tuple(p) for p in (world * 1000).round().astype(int).tolist()))
+        if key in self.there:
+            return
+        self.there.add(key)
         normals = np.asarray(normals, float) @ turn.T
         normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
         tint = tuple(min(a * b, 1) for a, b in zip(tint, self.colour))
@@ -233,15 +243,20 @@ class House:
         at = lambda i, k: np.array([math.sin(angles[k]) * rings[i][0] * uneven[i][k], rings[i][1], math.cos(angles[k]) * rings[i][0] * uneven[i][k]])
         rows = max(1, math.ceil(high / paint.high - 0.05))
         sheet, arc = self.sheet(), float(np.mean(rings[:, 0])) * abs(angles[1] - angles[0])
+        # Whole sides for each time the picture is there, or a side would show what lies beside it in the game's picture
+        repeat = min(round(repeat), sides)
+        begins = [round(m * sides / repeat) for m in range(repeat + 1)]
+        time = np.searchsorted(begins, np.arange(sides), "right") - 1
         for i in range(len(rings) - 1):
             dr, dy = rings[i + 1] - rings[i]
             for k in range(sides):
                 corners = [(i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)]
                 points = [at(*c) for c in corners]
                 normals = [unit((math.sin(angles[c]) * dy, -dr, math.cos(angles[c]) * dy)) for _, c in corners] if smooth else None
-                u0, u1 = k / sides * repeat, (k + 1) / sides * repeat
-                n = math.floor(u0 + 1e-6)
-                (u0, u1) = (u0 - n, u1 - n) if n % 2 == 0 else (1 - u0 + n, 1 - u1 + n)
+                n = int(time[k])
+                u0, u1 = ((j - begins[n]) / (begins[n + 1] - begins[n]) for j in (k, k + 1))
+                if n % 2:
+                    u0, u1 = 1 - u0, 1 - u1
                 v0, v1 = far[i] / high * rows, far[i + 1] / high * rows
                 n = math.floor(v0 + 1e-6)
                 (v0, v1) = (v0 - n, min(v1 - n, 1)) if n % 2 == 0 else (1 - v0 + n, max(1 - v1 + n, 0))

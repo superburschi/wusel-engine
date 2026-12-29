@@ -152,6 +152,17 @@ SHIELD = (SMELTER, [(282, 135), (503, 135), (503, 103), (392, 4), (282, 103)])
 LIONS = (DEPOT, [(250, 60), (472, 60), (472, 42), (360, 8), (250, 42)])
 ARCH_DOOR = (MILL, 185, 153, 285, 325, 37)
 
+# What is white, golden and blue of theirs, and their camps' boards with a red foot
+HARBOUR, HEADQUARTERS, CAMP, COAL_PIT = "pb_r_harbor01", "pb_r_castle01", "pb_r_barracks01", "pb_r_coalmine01"
+BLUE_BAND = area(HARBOUR, 136, 382, 265, 466, fine=68)
+BLUE_PANES, ROUND_PANE = area(HARBOUR, 214, 222, 286, 298), area(HARBOUR, 298, 212, 368, 284)
+WHITE_MARBLE, GREY_MARBLE = area(HEADQUARTERS, 2, 202, 128, 328), area(HEADQUARTERS, 2, 2, 134, 126)
+NICHE, GREAT_GATE, GILDED = area(HEADQUARTERS, 134, 190, 208, 318), area(HEADQUARTERS, 3, 334, 139, 470), area(HEADQUARTERS, 348, 200, 424, 284)
+EAGLE = area(CAMP, 262, 126, 380, 254)
+CAMP_BOARDS, CAMP_WOOD = area(CAMP, 2, 258, 272, 512, fine=68), area(CAMP, 2, 2, 254, 252)
+CRACKED, GREY_ROCK, GREEN_ROCK = area(ORE, 4, 260, 252, 508), area(COAL_PIT, 328, 196, 382, 380), area(COAL_PIT, 386, 260, 510, 508)
+RIDER = (HEADQUARTERS, [(152, 180), (304, 180), (226, 16)])
+
 # The Africans' houses. Of skins, masks and skulls there is one half: the other one is the same, mirrored
 WARDEN, MILLER, SAWMILL, HERD, MINTER, SWINE, COALS, MASH = ("pb_n_forester01", "pb_n_mill01", "pb_n_sawmill01", "pb_n_donkeybreeding01",
                                                              "pb_n_mint01", "pb_n_piggery01", "pb_n_coalmine01", "pb_n_brewery01")

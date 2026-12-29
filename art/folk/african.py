@@ -220,7 +220,10 @@ def skull(h, x, y, z, size=.8, horns=True, turn=0.0, lean=0.0):
     w = size * .48
     with h.at(x, y, z, turn=turn, lean=lean):
         for s in (-1, 1):
-            p, uv = [(0, 0, .14 * size), (s * w, 0, 0), (s * w, size, -.02), (0, size, .22 * size)], [c.at(0, 0), c.at(1, 0), c.at(1, 1), c.at(0, 1)]
+            # Along the outline of the bone: a skull on a stake has no wall behind it
+            line = ((.04, .025), (.24, .025), (.42, .25), (.66, .29), (.85, .5), (.85, .78), (.55, .93), (.04, .94))
+            p = [(s * w * u, size * v, (1 - u) * (.14 + .08 * v) * size - .02 * u * v) for u, v in line]
+            uv = [c.at(u, v) for u, v in line]
             if s < 0:
                 p, uv = p[::-1], uv[::-1]
             h.face(p, uv, c.picture, (1, 1, 1))
