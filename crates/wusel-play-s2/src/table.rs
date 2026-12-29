@@ -355,7 +355,7 @@ impl Table {
 
     /// Where something grows or lies that is missing in 3D because nobody has a model of it.
     pub fn solid_gaps(&self) -> Vec<(u16, u16)> {
-        self.places.iter().filter_map(|p| self.shared.solid(p.viewer)).flat_map(|played| played.second.gaps()).collect()
+        self.places.iter().filter_map(|p| self.shared.solid(p.viewer)).flat_map(|played| played.realm.gaps()).collect()
     }
 
     /// Waits until it can be shown in 3D, if it shall be: for pictures and tests.

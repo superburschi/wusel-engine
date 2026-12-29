@@ -8,9 +8,8 @@ use wusel_formats_s1::content::object;
 use wusel_formats_s2::content::{Building, Good, Job, Nation};
 use wusel_formats_s2::map::Resource;
 use wusel_formats_s2::terrain::Landscape;
-use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
-use wusel_gpu3d::{Cloud, Place, Renderer, Terrain};
+use wusel_gpu3d::{Cloud, Place, Terrain};
 use wusel_land::{Cover, Land, Shape, Way as Path, Yard};
 use wusel_view_s2::look::{
     AnimalPose, BorderDistance, BuildingInfo, Catapult, Direction, Fight, FireInfo, NatureInfo, Person, PileInfo, Pose, Progress, SettlerInfo, ShipInfo, Species,
@@ -28,6 +27,7 @@ use crate::set::Found;
 use crate::sizes::kinds;
 use crate::stage::{Building as Seen, Stage, State, falls};
 use crate::stock::{Dwelling, Put, Stock};
+use crate::view::Realm;
 use crate::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware, Who, casting};
 use crate::wild;
 
@@ -414,6 +414,56 @@ impl Game {
     }
 }
 
+impl Realm for Second {
+    fn shape(&self) -> &Shape {
+        &self.shape
+    }
+
+    fn scale(&self) -> Scale {
+        Second::scale(self)
+    }
+
+    fn node(&self, x: u16, y: u16) -> Node {
+        Second::node(self, x, y)
+    }
+
+    fn nearest(&self, [x, z]: [f32; 2]) -> (u16, u16) {
+        let [column, row] = self.shape.grid(x, z);
+        let spot = self.shape.spot(column, row);
+        let nearest = usize::from(spot.near[1] > spot.near[0]);
+        let nearest = if spot.near[2] > spot.near[nearest] { 2 } else { nearest };
+        let node = self.shape.index(spot.corners[nearest]) as i32;
+        // (that is on the map itself)
+        let (x, y) = self.game.told(&self.shape, (node % self.shape.columns, node / self.shape.columns));
+        (x as u16, y as u16)
+    }
+
+    fn levels(&self) -> &[f32] {
+        &self.levels
+    }
+
+    fn ends(&self) -> [f32; 2] {
+        self.ends
+    }
+
+    fn has_flag(&self, (x, y): (u16, u16)) -> bool {
+        self.flags[self.shape.index(Second::node(self, x, y))] == self.stamp
+    }
+
+    fn boxes<'a>(&'a self, stock: &'a Stock) -> Box<dyn Iterator<Item = ((u16, u16), Place, [[f32; 3]; 2])> + 'a> {
+        Box::new(self.houses.iter().map(|(index, stood)| {
+            let index = *index as i32;
+            let node = (index % self.shape.columns, index / self.shape.columns);
+            let (x, y) = self.game.told(&self.shape, node);
+            ((x as u16, y as u16), self.place(stock, node, stood), stock.homes[stood.home].home.ends)
+        }))
+    }
+
+    fn known(&mut self) -> Option<Vec<u8>> {
+        self.known.take()
+    }
+}
+
 impl Second {
     /// Who has to be there to show this scene: each people of the match, and by whom.
     pub fn cast(scene: &Scene, there: &[Folk], choice: &Choice) -> Vec<(Folk, Folk)> {
@@ -509,51 +559,6 @@ impl Second {
         bare.map(move |(i, _)| {
             let (x, y) = self.game.told(&self.shape, ((i % columns) as i32, (i / columns) as i32));
             (x as u16, y as u16)
-        })
-    }
-
-    /// The node next to a place in the world, as the scene counts them.
-    pub fn nearest(&self, [x, z]: [f32; 2]) -> (u16, u16) {
-        let [column, row] = self.shape.grid(x, z);
-        let spot = self.shape.spot(column, row);
-        let nearest = usize::from(spot.near[1] > spot.near[0]);
-        let nearest = if spot.near[2] > spot.near[nearest] { 2 } else { nearest };
-        let node = self.shape.index(spot.corners[nearest]) as i32;
-        // (that is on the map itself)
-        let (x, y) = self.game.told(&self.shape, (node % self.shape.columns, node / self.shape.columns));
-        (x as u16, y as u16)
-    }
-
-    /// How high one stands on each node.
-    pub(crate) fn levels(&self) -> &[f32] {
-        &self.levels
-    }
-
-    /// The lowest and the highest of them.
-    pub(crate) fn ends(&self) -> [f32; 2] {
-        self.ends
-    }
-
-    /// How high it is somewhere, but for what is between the nodes.
-    pub(crate) fn level(&self, [x, z]: [f32; 2]) -> f32 {
-        let [column, row] = self.shape.grid(x, z);
-        let spot = self.shape.spot(column, row);
-        (0..3).map(|i| self.levels[self.shape.index(spot.corners[i])] * spot.near[i]).sum()
-    }
-
-    /// All houses that the player knows: their nodes as the scene counts them, where they stand, and the
-    /// lowest and the highest corner of each in its own directions.
-    /// Was a flag told of there the last time?
-    pub fn has_flag(&self, (x, y): (u16, u16)) -> bool {
-        self.flags[self.shape.index(self.node(x, y))] == self.stamp
-    }
-
-    pub(crate) fn boxes<'a>(&'a self, stock: &'a Stock) -> impl Iterator<Item = ((u16, u16), Place, [[f32; 3]; 2])> + 'a {
-        self.houses.iter().map(|(index, stood)| {
-            let index = *index as i32;
-            let node = (index % self.shape.columns, index / self.shape.columns);
-            let (x, y) = self.game.told(&self.shape, node);
-            ((x as u16, y as u16), self.place(stock, node, stood), stock.homes[stood.home].home.ends)
         })
     }
 
@@ -681,13 +686,6 @@ impl Second {
             },
             NatureInfo::Sign { .. } => Some([-0.9, 0.2]),
             _ => None,
-        }
-    }
-
-    /// Tells the renderer what the player knows of the land by now; before each picture.
-    pub fn know(&mut self, gpu: &Gpu, renderer: &mut Renderer) {
-        if let Some(known) = self.known.take() {
-            renderer.known(gpu, &self.shape, &known);
         }
     }
 
