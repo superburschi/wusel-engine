@@ -153,6 +153,8 @@ const PREPARES: u32 = 15 * 840;
 /// with this chance (percent), with all it has ([`super::skill`] says how much stronger it has to be).
 const FRESH_WAR: u32 = 20 * 840;
 const PRESSES: u32 = 50;
+/// Bowmen for a hundred swordsmen.
+const BOWS: i64 = 50;
 /// So many weapons lie at a smith who stops then.
 const SMITH_HOLDS: u32 = 8;
 /// By then whoever has gold in the ground makes bars of it, or never will.
@@ -1005,12 +1007,11 @@ impl MilAi {
 
     /// Bowmen for a hundred swordsmen: more than usual when its enemies have more.
     fn bows(g: &Game, player: u8, pa: &PlayerAi) -> i64 {
-        let usual = i64::from(pa.skill_if_sturdy(g).bows.max(1));
         if !pa.has_ways_of_its_own(g) {
-            return usual;
+            return BOWS;
         }
         let theirs = (1..).zip(&g.ai.eval).filter(|e| g.enemies(player, e.0)).fold((0, 0), |n, (_, e)| (n.0 + i64::from(e.swordsmen), n.1 + i64::from(e.bowmen)));
-        usual.max(bows_against(theirs))
+        BOWS.max(bows_against(theirs))
     }
 
     /// Weapon orders to the economy.
@@ -1025,7 +1026,7 @@ impl MilAi {
         let share = Self::bows(g, player, pa);
         let d = sw - bw * 100 / share;
         let (mut swords, mut bows) = match d {
-            _ if share > i64::from(pa.skill_if_sturdy(g).bows) => weapons_for((sw, bw), share),
+            _ if share > BOWS => weapons_for((sw, bw), share),
             0..=6 => (12, 12),
             7..=12 => (4, 12),
             13.. => (0, 16),
@@ -1509,7 +1510,7 @@ impl MilAi {
         cands.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         let n = self.squads.iter().filter(|s| s.kind == sk::DEFENCE).count() as i32;
         let ours = pa.skill_if_sturdy(g);
-        let home = pa.dial(super::steer::dial::HOME).unwrap_or(if ours.whole > 0 { ours.guard } else { 20 });
+        let home = pa.dial(super::steer::dial::HOME).unwrap_or(if ours.whole > 0 { 0 } else { 20 });
         let mut count = n - n * home / 100 - 1;
         if limit > 0 {
             count = count.min(limit);

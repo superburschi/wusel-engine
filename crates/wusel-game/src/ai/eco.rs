@@ -666,7 +666,7 @@ impl EcoAi {
     pub(super) fn target(&self, g: &Game, pa: &PlayerAi, tribe: u8, good_: u8) -> i32 {
         let t = match pa.dial(dial::WAR_TIME) {
             Some(p) => (u64::from(g.tick) * 100 / p as u64).min(u32::MAX.into()) as u32,
-            None => (u64::from(g.tick) * pa.skill_if_sturdy(g).pace as u64 / 100) as u32,
+            None => g.tick,
         };
         // (whoever has used up the rocks around it has no second stonecutter any more, but mines, and
         // without this goal it never digs for coal and iron)

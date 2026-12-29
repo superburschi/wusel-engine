@@ -31,6 +31,8 @@ pub(super) const LITTLE: u32 = 40;
 /// Bread (meat) in the count of what the buildings can make that a mine wants for itself.
 const BREAD_EACH: i32 = 14;
 const MEAT_EACH: i32 = 20;
+/// Fish for each mine, in the count of what its fishers can make.
+const FISH_EACH: i32 = 42;
 /// So much of a food is more than those need who like it best.
 const SPARE_FOOD: u32 = 10;
 const MOST_FISH: i32 = 160;
@@ -39,8 +41,13 @@ const MOST_FISH: i32 = 160;
 const BOARDS: i32 = 155;
 /// Ticks after which it wants to make ten more.
 const GROWS: u32 = 2000;
+/// The most weapons above what the original wants to be able to make.
+const MORE_WEAPONS: i32 = 200;
 /// With fewer carriers without work than this it wants another house for them.
 const IDLE: usize = 8;
+/// While it follows a plan, carriers without work that are enough before its first weaponsmith is begun, and after that.
+const FREE_AT_FIRST: usize = 25;
+const FREE_LATER: usize = 80;
 
 /// Carriers that stay carriers, however many weapons there are: with fewer of them nobody
 /// brings the next house its material, and then nobody comes any more.
@@ -216,7 +223,7 @@ impl EcoAi {
         match good_ {
             good::BOARD if few(good::BOARD) => v.max(BOARDS) + later(20_000, 100),
             good::STONE if few(good::STONE) => v + later(6000, 60),
-            good::SWORD if war => v + later(10_000, pa.skill().weapons),
+            good::SWORD if war => v + later(10_000, MORE_WEAPONS),
             good::GOLDBAR if war => v.max(pa.skill().first_gold) + later(16_000, pa.skill().gold),
             good::GOLDBAR if Self::gold_first(g, pa) && Self::working(pa, b::SMELTIRON) > 0 => v.max(pa.skill().first_gold),
             _ if t > 5000 => v.max(Self::food_for_mines(g, pa, good_)),
@@ -277,13 +284,11 @@ impl EcoAi {
     /// So many without work it wants to have. (While a plan is followed the buildings in it come first: no more than
     /// good players keep.)
     fn spare_people(g: &Game, pa: &PlayerAi) -> usize {
-        let skill = pa.skill_if_sturdy(g);
-        let many = match pa.follows_a_plan() {
-            false => skill.spare,
-            true if pa.census.count(b::WEAPONSMITH) == 0 => skill.free_first,
-            true => skill.free_later,
-        };
-        many as usize
+        match pa.follows_a_plan() {
+            false => pa.skill_if_sturdy(g).spare as usize,
+            true if pa.census.count(b::WEAPONSMITH) == 0 => FREE_AT_FIRST,
+            true => FREE_LATER,
+        }
     }
 
     /// It could do with another house: soon nobody will be left for the weapons there are. (What a
@@ -493,7 +498,7 @@ impl EcoAi {
             // (there long before any bread)
             good::FISH if must_eat => {
                 let mines = has(b::COALMINE) + has(b::IRONMINE) + has(b::GOLDMINE) + has(b::SULFURMINE);
-                (pa.skill().fish * (1 + mines)).min(MOST_FISH)
+                (FISH_EACH * (1 + mines)).min(MOST_FISH)
             }
             _ => 0,
         }
