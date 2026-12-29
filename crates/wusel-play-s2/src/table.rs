@@ -771,6 +771,13 @@ impl Table {
         self.shared.among = Some(among);
     }
 
+    /// What a player sees by the other game's fog; `None`: what the state says.
+    pub fn set_sight(&mut self, state: &State, player: u8, sight: Option<Vec<bool>>) {
+        for viewer in self.shared.viewers.iter_mut().filter(|v| v.player == Some(player)) {
+            viewer.eyes.set_sight(state, sight.clone());
+        }
+    }
+
     /// Where the seats' views are in the window, and what they show; after them the observation
     /// windows that were open in the last picture: for [`Self::render_among`].
     pub fn views(&self) -> Vec<WorldView> {
@@ -1720,9 +1727,9 @@ impl Table {
             }
         }
         if let Some(player) = place.seat.player.filter(|_| military == Military::Attack) {
-            let finder = &mut *self.shared.finder.borrow_mut();
+            let (finder, eyes) = (&mut *self.shared.finder.borrow_mut(), &self.shared.viewers[place.viewer].eyes);
             for p in seen.nodes() {
-                if place.targets.attackable(state, finder, player, p) {
+                if eyes.sees(state, p) && place.targets.attackable(state, finder, player, p) {
                     marks.push(Mark::new(p.x, p.y, MarkInfo::Target));
                 }
             }
@@ -1755,7 +1762,7 @@ impl Table {
             let here = || {
                 let shows = hovers && !place.over_window(around!(self, state));
                 let q = q.filter(|_| shows)?;
-                aid::reach(state, place.seat.player, q).map(|reach| (q, reach))
+                aid::reach(state, &self.shared.viewers[place.viewer].eyes, q).map(|reach| (q, reach))
             };
             if let Some((center, reach)) = menu.or_else(here) {
                 let ring = aid::ring(state, center, reach);

@@ -38,9 +38,6 @@ pub struct Fog {
     rwm: bool,
     #[serde(skip)]
     rwm_cycles: u32,
-    /// Somebody else fills it: [`Fog::given`].
-    #[serde(skip)]
-    given: bool,
     /// What `stat` was made from.
     #[serde(skip)]
     made_from: Option<MadeFrom>,
@@ -142,7 +139,6 @@ impl Fog {
             rwm_request: false,
             rwm: false,
             rwm_cycles: 0,
-            given: false,
             made_from: None,
         };
         f.compute_static(g);
@@ -159,33 +155,10 @@ impl Fog {
         f
     }
 
-    /// Fog of another game's player, who sees by other rules: nothing at first, then what
-    /// [`Fog::set`] says.
-    pub fn given(g: &Game, player: u8) -> Fog {
-        let none = || vec![7; g.world.cells()];
-        Fog {
-            player,
-            allies_reveal: false,
-            w: g.world.w,
-            h: g.world.h,
-            stat: Vec::new(),
-            dynamic: Vec::new(),
-            shown: none(),
-            previous: none(),
-            phase: 0,
-            version: 0,
-            rwm_request: false,
-            rwm: false,
-            rwm_cycles: 0,
-            given: true,
-            made_from: None,
-        }
-    }
-
     /// The match is at another time now: who sees what is as it is there, and what was seen stays
     /// known.
     pub fn renew(&mut self, g: &Game) {
-        if self.given || self.rwm {
+        if self.rwm {
             return;
         }
         let before = std::mem::replace(self, Fog::new(g, self.player));
@@ -198,21 +171,16 @@ impl Fog {
         (self.version, self.allies_reveal, self.rwm_request) = (before.version + 1, before.allies_reveal, before.rwm_request);
     }
 
-    /// Made by [`Fog::given`].
-    pub fn is_given(&self) -> bool {
-        self.given
-    }
-
-    pub fn set(&mut self, p: Pos, value: u8) {
-        if p.x < 0 || p.y < 0 || p.x >= self.w || p.y >= self.h {
-            return;
+    /// These places have been explored before, whoever remembers it.
+    pub fn know(&mut self, known: impl IntoIterator<Item = Pos>) {
+        for p in known {
+            if (0..self.w).contains(&p.x) && (0..self.h).contains(&p.y) {
+                let i = (p.y * self.w + p.x) as usize;
+                self.shown[i] = self.shown[i].min(3);
+                self.previous[i] = self.previous[i].min(3);
+            }
         }
-        let i = (p.y * self.w + p.x) as usize;
-        self.previous[i] = self.shown[i];
-        if self.shown[i] != value {
-            self.shown[i] = value;
-            self.version += 1;
-        }
+        self.version += 1;
     }
 
     fn sees_for_us(&self, g: &Game, owner: u8) -> bool {
@@ -293,6 +261,8 @@ impl Fog {
                     spots.push((p, 35));
                 }
             }
+            // (soldiers, ships and lookouts of players of other games)
+            spots.extend(g.guest_eyes.iter().filter(|e| self.sees_for_us(g, e.owner)).map(|e| (e.at, e.radius)));
             spots.extend(g.revealed.iter().filter(|r| r.until > g.tick && self.sees_for_us(g, r.player)).map(|r| (r.at, r.radius)));
         }
         let sp = Spiral::get();
@@ -319,9 +289,6 @@ impl Fog {
 
     /// One tick of the 40-tick fog cycle: 32 reveal slices, then 8 display bands.
     pub fn update(&mut self, g: &Game) {
-        if self.given {
-            return;
-        }
         if (g.world.w, g.world.h) != (self.w, self.h) {
             *self = Fog::new(g, self.player);
             return;

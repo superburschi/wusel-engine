@@ -887,8 +887,6 @@ pub struct Scene {
     pub never_far: bool,
     /// The other games in a match with them.
     guests: Option<crate::among::Guests>,
-    /// The replay shows what a player of one of them sees.
-    pub(crate) sight: Option<crate::among::Sight>,
     /// Milliseconds of game time not yet simulated.
     acc_ms: f32,
     /// Local player.
@@ -1249,7 +1247,6 @@ impl Scene {
             in_window: false,
             never_far: std::env::var_os("WUSEL_NO_FAR").is_some(),
             guests,
-            sight: None,
             acc_ms: 0.0,
             player,
             texture_set,
@@ -1735,7 +1732,6 @@ impl Scene {
             self.ui.units = self.mil.selected.clone();
         }
         self.ui.history_at(self.session.running(), g);
-        self.sight = self.sight.take().map(|_| Default::default());
         self.converting.clear();
         self.recall_lesson();
         self.forget();
@@ -1912,9 +1908,11 @@ impl Scene {
         let g = self.session.game();
         self.mil = crate::mil_view::MilView::new(g, self.player);
         self.looked = None;
-        let open = view == 0 || self.shown_open;
-        self.sight = (!open && g.is_guest(view)).then(Default::default);
-        if open {
+        // (a player of another game may have explored more than there is to be seen now)
+        if self.mil.fog_on && let Some(mixed) = self.session.running().mixed().filter(|_| g.is_guest(view)) {
+            self.mil.fog = crate::among::fog_of(mixed, view);
+        }
+        if view == 0 || self.shown_open {
             self.mil.fog_on = false;
             self.mil.fog = None;
         }
@@ -3352,11 +3350,6 @@ impl Scene {
     pub(crate) fn prepare_in(&mut self, gpu: &Gpu, rect: [u32; 4]) {
         let (w, h) = (rect[2].max(1), rect[3].max(1));
         crate::fps::begin();
-        if let (Some(sight), Some(mixed)) = (&mut self.sight, self.session.running().mixed())
-            && self.mil.fog_on
-        {
-            sight.look(&mut self.mil.fog, mixed, self.player - 1);
-        }
         self.view = (w, h);
         self.wear();
         let mut parts = vec![self.land_rect(w, h)];
