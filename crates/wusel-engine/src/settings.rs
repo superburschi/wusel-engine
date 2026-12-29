@@ -823,6 +823,16 @@ pub fn hand_on(to: &Path, before: &str, now: &str) {
     }
 }
 
+/// What stays when everybody begins with new settings: the language, where the games are, and what somebody has agreed to or
+/// refused.
+const KEPT: [&str; 6] = ["language", "auto_updates", "test_versions", "crash_reports", "offer_warpzone", "online_service"];
+
+/// The lines of these settings that stay then.
+pub fn kept_for_all(text: &str) -> String {
+    let stays = |l: &&str| l.split_once('=').is_some_and(|(k, _)| KEPT.contains(&k.trim()) || k.trim().starts_with("folder_"));
+    text.lines().filter(stays).map(|l| format!("{l}\n")).collect()
+}
+
 /// These settings for a program elsewhere: the games lie in these folders now, by their tags, and
 /// what was written as seen from this program is written out.
 pub fn with_folders(text: &str, mut places: BTreeMap<&str, String>) -> String {

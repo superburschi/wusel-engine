@@ -187,6 +187,8 @@ pub(crate) enum Then {
     /// It belongs to the client.
     Client,
     Nothing,
+    /// The one answer: begin with new settings. Whoever closes the window has not agreed.
+    StartOver,
     /// The land in 3D: the client has all it needs.
     Solid,
     /// Games are missing for the land in 3D: this source (or game) has their folder, and these pages sell them.
@@ -970,7 +972,7 @@ impl Menu {
                     return self.refresh(ui);
                 }
                 // (only its own button says that it has been read)
-                if closes && *then == Then::Read {
+                if closes && [Then::Read, Then::StartOver].contains(then) {
                     self.close(ui, sheet);
                     return self.refresh(ui);
                 }

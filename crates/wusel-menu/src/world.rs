@@ -174,6 +174,8 @@ pub struct World {
     pub keeping: Keeping,
     /// Until it was told.
     pub one: Option<OneNow>,
+    /// This release changes much: whoever has played before begins once with new settings.
+    pub starts_over: bool,
     /// The program runs as its own setup.
     pub installing: Option<Installing>,
     /// Copies of the games in a folder of ours; `None`: this is not the place for it.
