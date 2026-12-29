@@ -1084,8 +1084,18 @@ impl Game {
         self.enter(id, tower, of_map);
     }
 
-    /// Destroy a military building (0 hp, burnt, demolished).
+    /// Destroy a military building (0 hp, burnt).
     pub fn destroy_military(&mut self, id: Id, kill_inside: bool) {
+        self.raze_military(id, kill_inside, false);
+    }
+
+    /// Its owner pulls it down: everybody steps out, and as with every other house half of the
+    /// material lies there.
+    pub(crate) fn pull_down_military(&mut self, id: Id) {
+        self.raze_military(id, false, true);
+    }
+
+    fn raze_military(&mut self, id: Id, kill_inside: bool, by_player: bool) {
         let at = self.entities.get(id).map(|e| e.pos);
         if kill_inside {
             self.notice_for(id, Notice::Destroyed);
@@ -1119,7 +1129,7 @@ impl Game {
         }
         let was_occupied = t.as_ref().is_some_and(|t| t.occupied);
         self.mil.towers.remove(&id);
-        self.demolish(id, false);
+        self.demolish(id, by_player);
         if was_occupied {
             if let Some(at) = at {
                 self.territory_update(at, 0);
@@ -1146,22 +1156,16 @@ impl Game {
 
     /// Player demolishes a building (game command;for military ones).
     pub fn demolish_cmd(&mut self, id: Id) {
-        let Some(e) = self.entities.get(id).filter(|e| e.alive) else {
+        if self.entities.get(id).is_none_or(|e| !e.alive) {
             return;
-        };
-        let owner = e.owner;
+        }
         let Some(b) = self.entities.building(id) else {
             return;
         };
         if bt::is_tower(b.btype) && b.site.is_none() {
-            if self.besieged(id) {
-                return;
+            if !self.besieged(id) {
+                self.pull_down_military(id);
             }
-            let btype = b.btype;
-            if self.dark_playable(owner) {
-                self.dark_refund(owner, btype);
-            }
-            self.destroy_military(id, false);
             return;
         }
         self.mil.barracks.remove(&id);

@@ -8,7 +8,7 @@ use crate::numbers::{changed, house, island, near, rules, site, spawn};
 use std::sync::Arc;
 use wusel_formats::cfg::Value;
 use wusel_formats::defines::{BUILDING_TYPES, SETTLER_TYPES, VEHICLE_TYPES};
-use wusel_game::entity::{Id, Kind};
+use wusel_game::entity::{Id, Kind, PileRole};
 use wusel_game::game::{Command, Game};
 use wusel_game::grid::{Pos, Spiral};
 use wusel_game::ids::good;
@@ -265,6 +265,37 @@ fn a_new_tower_is_whole() {
     });
 }
 
+/// Goods of this kind that lie about, in nobody's stock.
+fn lying(g: &Game, what: u8) -> u32 {
+    let all = g.entities.iter().filter(|e| e.alive);
+    all.filter_map(|e| if let Kind::Pile(p) = &e.kind { (p.role == PileRole::Anywhere && p.good == what).then_some(u32::from(p.amount)) } else { None }).sum()
+}
+
+/// Whoever pulls down a house of his own gets half of what it cost back, rounded down for each good: of
+/// towers as of all others. (The small one of the Vikings leaves a board with UBO, where it takes one
+/// stone and three boards.)
+#[test]
+fn half_of_every_house_comes_back() {
+    let Some(rules) = rules() else { return };
+    let ubo = with(&rules, ubo());
+    const HOUSES: [u16; 5] = [46, 47, 48, 13, 40]; // small and large tower, castle, sawmill, small residence
+    for (r, tribe) in [&rules, &ubo].into_iter().flat_map(|r| [0, 1, 2, 4].map(|t| (r, t))) {
+        for btype in HOUSES {
+            let (mut g, id) = on_island(r, &[tribe, 1 - tribe.min(1)], |g| house(g, 1, btype));
+            g.step(&[]);
+            let info = g.building_info(tribe, btype).unwrap();
+            let half = [(good::BOARD, info.boards), (good::STONE, info.stone), (good::GOLDBAR, info.gold)].map(|(k, n)| (k, n.max(0) as u32 / 2));
+            let before = half.map(|(k, _)| lying(&g, k));
+            g.step(&[(1, Command::Demolish { id })]);
+            let more: Vec<(u8, u32)> = half.iter().zip(before).map(|((k, _), b)| (*k, lying(&g, *k) - b)).collect();
+            assert_eq!(more, half, "tribe {tribe}, building {btype}, balance {}", r.numbers.sites_attacked);
+            if btype == 46 && tribe == 1 && Arc::ptr_eq(r, &ubo) {
+                assert_eq!(more, [(good::BOARD, 1), (good::STONE, 0), (good::GOLDBAR, 0)]);
+            }
+        }
+    }
+}
+
 /// A small temple of the Vikings takes two boards and a stone less: less work, and it stands sooner. At the
 /// same places, and at several: diggers and carriers have good and bad days.
 #[test]
@@ -458,6 +489,134 @@ fn spells_by_the_numbers() {
     let three = [("0/attackspell.amount.min", 3), ("0/attackspell.amount.max", 3), ("0/attackspell.damage", 5)];
     assert_eq!(first(&three, 0, 2, [47, 31], &struck), [3, 0]);
     assert_eq!(first(&[three[0], three[1], three[2], ("0/attackspell.soldiers.first", 1)], 0, 2, [47, 31], &struck), [0, 3]);
+}
+
+/// The Vikings turn 32 stones into iron bars, never one more or less, and the bars lie beside the storage
+/// area, not in it.
+#[test]
+fn stone_to_iron_to_the_unit() {
+    let Some(rules) = rules() else { return };
+    let rules = with(&rules, ubo());
+    const STORE: u16 = wusel_game::ids::building::STORAGEAREA;
+    for each in [8u8, 7, 5] {
+        let (mut g, store) = on_island(&rules, &[1, 0], |g| house(g, 1, STORE));
+        g.step(&[]);
+        let slots = g.entities.building(store).unwrap().piles.clone();
+        let filled = &slots[..if each == 5 { 5 } else { 6 }];
+        for p in filled {
+            let p = g.entities.pile_mut(*p).unwrap();
+            (p.good, p.amount) = (good::STONE, each);
+        }
+        let all = filled.len() as u32 * u32::from(each);
+        let stock = |g: &Game, what: u8| g.storage_contents(store).iter().filter(|c| c.0 == what).map(|c| u32::from(c.1)).sum::<u32>();
+        // (what lies about on the island is not what this is about)
+        let loose: Vec<Id> = g.entities.iter().filter(|e| e.alive && matches!(&e.kind, Kind::Pile(p) if p.role == PileRole::Anywhere)).map(|e| e.id).collect();
+        loose.into_iter().for_each(|p| g.remove_pile(p));
+        assert_eq!(stock(&g, good::STONE), all);
+        let at = g.entities.get(slots[0]).unwrap().pos;
+        g.cast_spell_free(1, 1, at);
+        let turned = all.min(32);
+        assert_eq!((stock(&g, good::STONE), stock(&g, good::IRONBAR), lying(&g, good::IRONBAR)), (all - turned, 0, turned), "{each} in each");
+    }
+}
+
+/// The spell for more game brings its deer also where no more animals would come by themselves; only the original
+/// takes the mana for nothing. How many there may be goes by the size of the map, from its largest ones on.
+#[test]
+fn a_land_full_of_animals() {
+    let Some(rules) = rules() else { return };
+    let rules = with(&rules, ubo());
+    std::thread::scope(|s| {
+        for (size, most) in [(1024, 1000), (1536, 2250)] {
+            let rules = rules.clone();
+            s.spawn(move || {
+                let p = wusel_game::randmap::Params { seed: 3, size, land: 60, players: 2, ..Default::default() };
+                let map = wusel_formats::map::MapFile::parse(wusel_game::randmap::generate(&p)).unwrap();
+                for repairs in [true, false] {
+                    let mut g = Game::from_map_with_tribes(&map, rules.clone(), &[1, 0]).unwrap();
+                    g.tweaks.small_repairs = repairs;
+                    g.step(&[]);
+                    let start = g.players[0].start;
+                    let cells = (0..size as i32).flat_map(|y| (0..size as i32).map(move |x| Pos::new(x, y))).step_by(7);
+                    let far = cells.filter(|c| c.dist(start) > 40);
+                    for c in far {
+                        if g.animals.count() > 5000 || g.add_animal(5, c).is_none() && g.animals.count() >= if repairs { most } else { 1000 } {
+                            break;
+                        }
+                    }
+                    let full = g.animals.count();
+                    assert_eq!(full, if repairs { most } else { 1000 }, "{size}, repairs {repairs}");
+                    g.cast_spell_free(1, 2, start);
+                    assert_eq!(g.animals.count() - full, if repairs { 20 } else { 0 }, "{size}, repairs {repairs}");
+                }
+            });
+        }
+    });
+}
+
+/// Every spell of every tribe does something where there is something for it to do, with the numbers of the
+/// game and with those of the balances.
+#[test]
+fn every_spell_does_something() {
+    let Some(rules) = rules() else { return };
+    for r in [rules.clone(), with(&rules, ubo())] {
+        for tribe in [0u8, 1, 2, 4] {
+            let (mut g, tower) = on_island(&r, &[tribe, 1 - tribe.min(1)], |g| house(g, 2, 46));
+            g.step(&[]);
+            let start = g.players[0].start;
+            let at = near(&g, start, 60, |g, c| g.world.free(c) && g.world.ground[g.world.idx(c)] == 16).unwrap();
+            let priest = soldier(&mut g, 1, 45, at);
+            for kind in [29, 32] {
+                statue(&mut g, 1, kind, at);
+                statue(&mut g, 2, kind, at);
+            }
+            let (src, _) = g.converted_goods(tribe);
+            let pile = near(&g, at, 6, |g, c| g.world.free(c) && g.world.pile[g.world.idx(c)] == 0).unwrap();
+            g.create_pile(pile, src, 8, PileRole::Anywhere, 0).unwrap();
+            let own_tower = house(&mut g, 1, 46);
+            let mine = near(&g, start, 70, |g, c| g.world.ground[g.world.idx(c)] == 32 && g.world.resource[g.world.idx(c)] & 15 > 0);
+            let sea = near(&g, start, 70, |g, c| g.world.ground[g.world.idx(c)] >> 4 == 0 && g.world.resource[g.world.idx(c)] == 0);
+            let field = near(&g, at, 20, |g, c| g.world.free(c) && g.world.ground[g.world.idx(c)] == 16);
+            field.into_iter().for_each(|c| g.plant(c, wusel_game::ids::plant::GRAIN, 0));
+            let desert = near(&g, at, 25, |g, c| g.world.free(c) && g.world.ground[g.world.idx(c)] == 16 && c.dist(at) > 14);
+            for c in desert.into_iter().flat_map(|c| Spiral::get().up_to(3).iter().map(move |e| c.offset(e.dx.into(), e.dy.into()))) {
+                let i = g.world.idx(c);
+                g.world.ground[i] = [80, 64, 16, 16, 16][usize::from(tribe)];
+            }
+            let of = |id: Option<Id>| id.and_then(|i| g.entities.get(i)).map(|e| e.pos);
+            for k in 0..8u8 {
+                let target = match (tribe, k) {
+                    (0, 2) => sea,
+                    (0, 7) => mine,
+                    (_, 3) => desert,
+                    (4, 4) => of(own_tower),
+                    (1, 7) => of(Some(tower)),
+                    (2, 2) => field,
+                    _ => Some(at),
+                };
+                // (what an island does not have: ore, or a mine to fill)
+                let Some(target) = target.filter(|_| (tribe, k) != (4, 2)) else { continue };
+                let look = |g: &Game| {
+                    let piles: Vec<_> = g.entities.iter().filter(|e| e.alive).filter_map(|e| if let Kind::Pile(p) = &e.kind { Some((e.pos, p.good, p.amount)) } else { None }).collect();
+                    let people: Vec<_> = g.entities.iter().filter(|e| e.alive).filter_map(|e| g.entities.settler(e.id).map(|s| (e.id, e.owner, s.stype, e.pos))).collect();
+                    let units: Vec<_> = people.iter().filter_map(|p| g.unit(p.0).map(|u| (u.shield_until, u.frozen_until, u.frightened_until, u.bloodlust_until, u.invisible_until, g.settler_hp(p.0)))).collect();
+                    let land: u64 = (0..g.world.cells()).map(|i| u64::from(g.world.ground[i]) + 1000 * u64::from(g.world.resource[i]) + 77 * u64::from(g.world.deco[i])).sum();
+                    let gates: Vec<_> = g.mil.towers.values().map(|t| t.fortified_until).collect();
+                    (format!("{piles:?} {people:?} {units:?} {land} {gates:?}"), g.animals.count(), g.spells.fast_crops.len(), g.mil.fog_spots.len() + g.spells.terrain.len(), g.mil.future.len())
+                };
+                let mut done = g.clone();
+                done.step(&[(1, Command::CastSpell { priest, spell: k, at: target })]);
+                done.players[0].mana = done.players[0].mana.max(500);
+                let mut idle = done.clone();
+                done.cast_spell_free(1, k, target);
+                assert!(look(&done) != look(&idle), "tribe {tribe}, spell {k}, with UBO: {}", !Arc::ptr_eq(&r, &rules));
+                if (tribe, k) == (1, 2) {
+                    let more = done.animals.count() - idle.animals.count();
+                    assert!(if Arc::ptr_eq(&r, &rules) { (4..=8).contains(&more) } else { more == 20 }, "{more} deer");
+                }
+            }
+        }
+    }
 }
 
 /// The spell that changes land, as it is and as the balances have it: with what grows and stands there,

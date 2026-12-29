@@ -74,7 +74,7 @@ pub(super) fn fell(g: &mut Game, id: Id, mode: i32, with_people: bool) -> bool {
     }
     let is_tower = g.entities.building(id).is_some_and(|b| bt::is_tower(b.btype) && b.site.is_none());
     match (mode, is_tower) {
-        (1, true) => g.destroy_military(id, false),
+        (1, true) => g.pull_down_military(id),
         (1, false) => g.demolish_cmd(id),
         // (whoever is in a tower that burns stays inside, but here the people are not meant)
         (_, true) if !with_people => g.destroy_military(id, false),
