@@ -19,7 +19,8 @@ pub static HISTORY: History = History {
     root: "Game",
     current: crate::SAVE_FORMAT,
     layouts: &[
-        layout!(16, "0.6.0 –", "16.json"),
+        layout!(17, "after 0.5.4945", "17.json"),
+        layout!(16, "0.5 with network protocol 26", "16.json"),
         layout!(15, "0.5 with network protocol 25", "15.json"),
         layout!(14, "0.5 with network protocol 24", "14.json"),
         layout!(13, "0.5 with network protocol 23", "13.json"),
@@ -119,6 +120,9 @@ pub fn upgrade(g: &mut crate::game::Game, from: u32) {
     }
     if from < 15 {
         g.peaceful_ones_are_patient();
+    }
+    if from < 17 {
+        g.all_put_down();
     }
     if from < 7 && !g.ai.res.sq.is_empty() {
         // whose land the squares are was a table with a place for each of twenty players

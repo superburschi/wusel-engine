@@ -1104,6 +1104,7 @@ impl Game {
             }
             self.sched.register(id, 1);
         }
+        self.set_free(id);
     }
 
     /// A site that is stopped lets everybody go who works for it or brings it something;

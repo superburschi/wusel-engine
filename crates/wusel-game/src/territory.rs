@@ -4,11 +4,9 @@
 //! and taken by the other game.
 
 use crate::ai::grudge;
-use crate::entity::{Activity, Id, Kind};
+use crate::entity::{Id, Kind};
 use crate::game::Game;
 use crate::grid::{DIRS, Pos, Spiral};
-use crate::military::warrior_type;
-use crate::walk::wflag;
 use crate::world::{flag, ground};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -326,75 +324,5 @@ impl Game {
                 .get(self.world.idx(p))
                 .copied()
                 .unwrap_or(false)
-    }
-
-    // ---------------------------------------------------------- fleeing
-
-    /// Idle civilians standing on another player's land flee to own land,
-    /// or are deleted when there is none.
-    pub fn civilians_flee(&mut self) {
-        let mut flee: Vec<(Id, Pos, u8)> = Vec::new();
-        for e in self.entities.iter() {
-            let Kind::Settler(s) = &e.kind else { continue };
-            if !e.alive || e.owner == 0 || warrior_type(s.stype) != 0 || s.home != 0 {
-                continue;
-            }
-            if !matches!(s.activity, Activity::Idle) || !s.visible {
-                continue;
-            }
-            let land = self.world.owner_at(e.pos);
-            if land == 0 || land == e.owner {
-                if self.mil.fleeing.contains_key(&e.id) {
-                    flee.push((e.id, e.pos, 0)); // arrived: no longer fleeing
-                }
-                continue;
-            }
-            flee.push((e.id, e.pos, e.owner));
-        }
-        for (id, pos, owner) in flee {
-            if owner == 0 {
-                self.mil.fleeing.remove(&id);
-                continue;
-            }
-            let uid = self.entities.get(id).unwrap().uid;
-            if !self.mil.fleeing.contains_key(&id) && self.dark_catch(id, self.world.owner_at(pos), owner) {
-                continue;
-            }
-            let attempts = match self.mil.fleeing.get(&id) {
-                Some(&(u, a)) if u == uid => a,
-                _ => 0,
-            };
-            if attempts >= 4 {
-                self.kill_entity(id, 0);
-                continue;
-            }
-            self.mil.fleeing.insert(id, (uid, attempts + 1));
-            let sector = self.tiling().sector(&self.world, pos);
-            let target = Spiral::get()
-                .up_to(40)
-                .iter()
-                .map(|s| pos.offset(s.dx as i32, s.dy as i32))
-                .find(|&c| {
-                    self.world.inside(c)
-                        && self.world.owner[self.world.idx(c)] == owner
-                        && self.world.free(c)
-                        && self.tiling().sector(&self.world, c) == sector
-                });
-            match target {
-                Some(t) => {
-                    self.start_activity(
-                        id,
-                        Activity::GoTo {
-                            to: t,
-                            enter: false,
-                        },
-                    );
-                    if let Some(s) = self.entities.settler_mut(id) {
-                        s.walker.go(t, wflag::CLOSE_ENOUGH);
-                    }
-                }
-                None => self.kill_entity(id, 0),
-            }
-        }
     }
 }

@@ -177,6 +177,8 @@ impl Game {
                 && s.activity != Activity::Courier
                 && !crate::dark::walks_freely(s.stype)
         });
+        // (whoever has to get off it walks on any land)
+        let worker = worker && !self.flees(id);
         if worker && owner > 0 { WalkerKind::Worker { owner } } else { WalkerKind::Normal }
     }
 
