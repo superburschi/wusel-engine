@@ -21,6 +21,9 @@ static UNABLE: AtomicBool = AtomicBool::new(false);
 pub fn card(gpu: &Gpu) {
     let able = is_able(gpu.adapter.get_info().backend, gpu.adapter.get_downlevel_capabilities().is_webgpu_compliant());
     UNABLE.store(!able, Ordering::Relaxed);
+    if !able {
+        log::info!("the land in 3D cannot be drawn with {:?}: {:?}", gpu.adapter.get_info().backend, gpu.adapter.get_downlevel_capabilities());
+    }
 }
 
 /// `whole`: the card can do whatever `wgpu` promises.

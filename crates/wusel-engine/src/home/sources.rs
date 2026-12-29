@@ -326,6 +326,18 @@ pub(super) fn know_packs(library: &Library) {
     solid::use_folders(library.graphics(Graphics::Tenth), library.is_on(solid::MODELS), library.graphics(Graphics::Nature));
 }
 
+/// The same for a match that begins without the menu, which would have done it: a launcher goes on with a
+/// saved one, or a file is named on the command line.
+pub fn know_packs_without_menu() {
+    let (library, since) = (super::library::start(), Instant::now());
+    // (it reads two small files; a match with the usual pictures is better than none)
+    while !library.status().ready && since.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    know_packs(&library);
+    log::info!("the packs are known after {:?}", since.elapsed());
+}
+
 /// Is there anything the option `graphics_packs` could show?
 pub fn has_packs() -> bool {
     PACKS.lock().unwrap_or_else(PoisonError::into_inner).iter().any(Option::is_some)

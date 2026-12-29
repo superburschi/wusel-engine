@@ -234,6 +234,10 @@ pub trait Table {
     fn is_loading(&self) -> bool {
         false
     }
+    /// What takes so long to be read that somebody waits for it: a sign until it is there.
+    fn waits_for(&self) -> Option<String> {
+        None
+    }
     /// How often its graphics have changed, and whether they are not yet those that the options say.
     fn looks(&self) -> (u32, bool);
     /// The views of the world in this picture, if another game's part of the match is to be
@@ -1253,7 +1257,7 @@ impl Play {
         } else if let Some(m) = self.mode.filter(|m| m.speed != 1.0 && !m.watches && !self.table.tells_speed()) {
             signs.push(tr!("game-speed", speed = pace::said(m.speed, m.reached).as_str()));
         }
-        signs.extend(self.loads.clone());
+        signs.extend(self.loads.clone().or_else(|| self.table.waits_for()));
         self.table.sign((!signs.is_empty()).then(|| (signs.join("   "), peace.is_some_and(|p| p.warns()))));
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let now = Some((now.as_secs() / 60, savegame::written()));

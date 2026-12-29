@@ -66,7 +66,9 @@ fn question(games: &[GameId]) -> Option<Needs> {
     if !may || !games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) {
         return None;
     }
-    Needs::now().filter(|n| n.asks(remembered::get(ANSWER).as_str()))
+    let (needs, said) = (Needs::now(), remembered::get(ANSWER));
+    log::info!("the land in 3D: {}, needs {needs:?}, said before: {said}", if needs.is_some() { "possible" } else { "not on this computer" });
+    needs.filter(|n| n.asks(said.as_str()))
 }
 
 /// Somebody has pressed the key in a match without Settlers IV.

@@ -495,11 +495,7 @@ impl Table for Screen {
             self.table.message(&tr!("look-3d-failed"));
         }
         if self.table.solid() == Solid::Coming {
-            let before = self.solid_waits;
             self.solid_waits += dt;
-            if before <= 1.0 && self.solid_waits > 1.0 {
-                self.table.message(&tr!("look-3d-coming"));
-            }
         }
         let wanted = self.table.frame(state, m.s2_news(self.seen), dt, part, size);
         self.seen = m.tick();
@@ -546,6 +542,10 @@ impl Table for Screen {
 
     fn is_loading(&self) -> bool {
         self.table.is_loading()
+    }
+
+    fn waits_for(&self) -> Option<String> {
+        (self.table.solid() == Solid::Coming && self.solid_waits > 1.0).then(|| tr!("look-3d-coming"))
     }
 
     fn looks(&self) -> (u32, bool) {
