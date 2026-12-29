@@ -560,7 +560,7 @@ pub enum Wish {
 pub enum Problem {
     /// Nobody plays.
     Empty,
-    /// This machine lacks the files of a game that is needed.
+    /// This machine lacks the files of a game that the match touches ([`crate::touched`]).
     Files { machine: u32, game: GameId },
     /// Its release plays the game by other rules; `None`: matches of several games.
     Release { machine: u32, game: Option<GameId> },
@@ -827,7 +827,7 @@ impl Setup {
         let before = std::mem::replace(&mut self.map, map).game;
         (self.campaign, self.mission, self.script) = (false, None, None);
         let before_rules = self.rules.filter(|r| self.map.game.rules().contains(r) && self.map.game == before);
-        self.rules = before_rules.or_else(|| self.only_rules());
+        self.rules = before_rules;
         self.wl = (self.rules() == GameId::Wl).then(|| self.wl.unwrap_or_default());
         self.repeat = Repeat::default();
         (self.starts.now, self.starts.areas) = (None, Vec::new());
@@ -902,13 +902,6 @@ impl Setup {
     pub fn all_rules(&self) -> &'static [GameId] {
         let all = self.map.game.rules();
         if self.campaign { &all[..1] } else { all }
-    }
-
-    /// If the host only has the files of another game that can play the map.
-    fn only_rules(&self) -> Option<GameId> {
-        let own = self.map.game;
-        let has = |g: &GameId| self.machines.first().is_some_and(|m| m.games.contains(g));
-        own.rules().iter().copied().find(has).filter(|g| *g != own)
     }
 
     /// Host: whose rules and tribes the match has. Everybody who has chosen a tribe gets the most
@@ -1526,8 +1519,9 @@ impl Setup {
         }
     }
 
-    /// The games whose files every machine needs: the one whose rules the match has and those of
-    /// all tribes in play (every machine computes the whole match).
+    /// The games whose rules every machine needs: those of the match and of all tribes in play
+    /// (every machine computes the whole match). [`Setup::touched`] are those that have to be
+    /// installed.
     pub fn games(&self) -> Vec<GameId> {
         let mut g = vec![self.rules()];
         g.extend(self.show.iter().flat_map(|s| s.games.iter().copied()));
@@ -1544,13 +1538,11 @@ impl Setup {
         if self.players().is_empty() {
             v.push(Problem::Empty);
         }
-        let games = self.games();
+        let (games, touched) = (self.games(), self.touched());
         for m in &self.machines {
-            let missing = |game: GameId| match m.apart.contains(&game) {
-                true => Problem::Release { machine: m.number, game: Some(game) },
-                false => Problem::Files { machine: m.number, game },
-            };
-            v.extend(games.iter().filter(|g| !m.games.contains(g)).map(|&g| missing(g)));
+            v.extend(touched.iter().filter(|g| !m.has(**g)).map(|&game| Problem::Files { machine: m.number, game }));
+            let apart = games.iter().filter(|g| m.apart.contains(g));
+            v.extend(apart.map(|&game| Problem::Release { machine: m.number, game: Some(game) }));
             if m.unmixed && is_mix(&games) {
                 v.push(Problem::Release { machine: m.number, game: None });
             }
@@ -1591,6 +1583,10 @@ impl Setup {
             let mut choices: Vec<Tribe> = choices.iter().copied().filter(|t| !computer || own.contains(t)).collect();
             if choices.is_empty() && computer {
                 choices = own;
+            }
+            // (and nobody one whose games somebody lacks)
+            if choices.iter().any(|t| self.everybody_has(*t)) {
+                choices.retain(|t| self.everybody_has(*t));
             }
             self.for_all_alike(n, &mut choices);
             let p = &mut self.places[n as usize - 1];
@@ -1698,15 +1694,12 @@ impl Setup {
                 m.set_handicap(n, handicap);
             }
         }
-        // (building orders are made for a war with goods to begin with, and the original's computer players have none)
-        let value = |key| wusel_options::value_in(&s.options, key);
-        let orders = !s.campaign && map.game() == GameId::S4 && matches!(s.goods, 2 | 3) && value("sturdy_computers") != 0 && value("goal") == 0;
         // the missions of Settlers IV have their own
         if !(s.campaign && map.game() == GameId::S4) {
             for n in s.players() {
                 let place = &s.places[n as usize - 1];
                 if let Some(c) = &place.computer {
-                    let builder = place.tribe.filter(|_| orders).and_then(|t| ai::builder(c, t));
+                    let builder = place.tribe.and_then(|t| s.builder(c, t));
                     m.set_computer(n, Some(builder.unwrap_or_else(|| c.clone())));
                 }
             }
@@ -1716,6 +1709,24 @@ impl Setup {
         }
         m.set_tempers((1..=s.places.len() as u8).map(|n| s.temper(n)).collect());
         Ok(m)
+    }
+
+    /// Whose order this computer player builds by in this match, with this tribe ([`ai::builder`]).
+    pub fn builder(&self, computer: &Computer, tribe: Tribe) -> Option<Computer> {
+        // (building orders are made for a war with goods to begin with, and the original's computer players have none)
+        let value = |key| wusel_options::value_in(&self.options, key);
+        let orders = !self.campaign && self.map.game == GameId::S4 && matches!(self.goods, 2 | 3) && value("sturdy_computers") != 0 && value("goal") == 0;
+        ai::builder(computer, tribe).filter(|_| orders)
+    }
+
+    /// The usual computer player of Settlers IV plays this tribe in this match better than it used to: by an order
+    /// ([`Setup::builder`]), or, of the Mayans and the Trojans, without what only an order can use.
+    pub fn plays_improved(&self, computer: &Computer, tribe: Tribe) -> bool {
+        // (`wusel_game::ai::PlayerAi::plain`; `tests/improved.rs` compares both)
+        const WITHOUT_ORDER: [u8; 2] = [2, 4];
+        let sturdy = !self.campaign && self.map.game == GameId::S4 && wusel_options::value_in(&self.options, "sturdy_computers") != 0;
+        let plain = sturdy && computer.ai == ai::S4_OWN && computer.level >= 2 && tribe.game == GameId::S4 && WITHOUT_ORDER.contains(&tribe.number);
+        plain || self.builder(computer, tribe).is_some()
     }
 
     /// Does anybody play another game than this one?

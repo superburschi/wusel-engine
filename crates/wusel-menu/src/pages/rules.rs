@@ -128,11 +128,6 @@ impl Menu {
         }
     }
 
-    /// The options everybody shares, as a preset has them.
-    pub(crate) fn rules_of_preset(&self, preset: usize) -> Vec<(String, i32)> {
-        self.world.presets.get(preset).map(|p| self.said_by(p).options).unwrap_or_default()
-    }
-
     /// Whether both mean the same for a match, whatever else is in them.
     pub(crate) fn same_rules(&self, a: &Preset, b: &Preset) -> bool {
         let mut proposed = self.world.options.iter().filter(|o| PROPOSED.contains(&o.key.as_str()));

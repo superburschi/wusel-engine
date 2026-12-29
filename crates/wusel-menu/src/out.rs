@@ -222,6 +222,8 @@ pub enum Out {
     CountParts,
     /// Put these parts of it aside and start the program again.
     FirstDay(Vec<String>),
+    /// The settings go because this release changes much (`World::starts_over`), and the program starts again.
+    StartOver,
     /// Bring back what was put aside before ([`Aside`](crate::world::Aside), its id), and start again.
     BringBack(String),
     /// Show the system's window for folders (`s2`, `wl` …; empty: whatever is
@@ -341,6 +343,9 @@ pub enum Out {
     /// Somebody was told that there is only one program now (`World::one`); `true`: the second one,
     /// which is installed, may go.
     One(bool),
+    /// Somebody was told that their files of Settlers IV are not as we know them (`World::odd`); `true`: they go on with them,
+    /// and the makers of the program are to hear which these are.
+    OddTold(bool),
     /// The answer to whether there shall be an icon on the desktop (`Keeping::asks_desktop`).
     DesktopIcon(bool),
 }

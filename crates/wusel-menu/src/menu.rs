@@ -187,6 +187,12 @@ pub(crate) enum Then {
     /// It belongs to the client.
     Client,
     Nothing,
+    /// About odd files (`World::odd`): choose another copy, or go on with them.
+    Odd,
+    /// About maps that are missing: that is all, or tell the makers of the program.
+    OddMaps,
+    /// The one answer: begin with new settings. Whoever closes the window has not agreed.
+    StartOver,
     /// The land in 3D: the client has all it needs.
     Solid,
     /// Games are missing for the land in 3D: this source (or game) has their folder, and these pages sell them.
@@ -970,7 +976,7 @@ impl Menu {
                     return self.refresh(ui);
                 }
                 // (only its own button says that it has been read)
-                if closes && *then == Then::Read {
+                if closes && [Then::Read, Then::StartOver].contains(then) {
                     self.close(ui, sheet);
                     return self.refresh(ui);
                 }
@@ -1068,6 +1074,11 @@ impl Menu {
 
     /// What somebody did. Give it everything `Ui::run` returns.
     pub fn event(&mut self, ui: &mut Ui, e: &Event) {
+        self.do_event(ui, e);
+        self.tell_changed(ui);
+    }
+
+    fn do_event(&mut self, ui: &mut Ui, e: &Event) {
         self.touch(&e.what);
         if let What::Seat(s) = e.what {
             self.seated(e.seat, Seated::from(s));

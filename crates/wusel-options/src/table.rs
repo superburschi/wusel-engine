@@ -456,7 +456,8 @@ pub const OPTIONS: &[Opt] = &[
         C::Interface,
         ALL,
         Kind::Choice(&[("off", "sp-off"), ("time", "opt-clock-time"), ("all", "opt-clock-all")]),
-        [0, 1, 2],
+        // (also beside the look of the original: the founder's word)
+        [2, 2, 2],
     ),
     local("counters", C::Interface, &[S3], Kind::Switch, [0, 0, 0]),
     // (two options in older files, see `stock_view` in text.rs)

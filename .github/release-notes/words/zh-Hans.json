@@ -1139,5 +1139,15 @@
  "Settlers II in 3D: gates, ruins, wrecks, snowmen and all the other things on the maps look like what they are": "工人物语 II 的 3D 画面：大门、废墟、沉船、雪人以及地图上的其他物件都有了应有的样子",
  "Settlers I and II in 3D: the knights' castle, and the tent of the first Roman mission": "工人物语 I 和 II 的 3D 画面：骑士城堡，以及第一个罗马任务中的帐篷",
  "Settlers I and II in 3D on touch screens: two fingers moved together up or down tilt the view, and twisting them turns it": "触摸屏上的工人物语 I 和 II 的 3D 画面：双指一起上下移动可倾斜视角，双指旋转可转动视角",
- "Settlers I and II in 3D: smoother in large settlements": "工人物语 I 和 II 的 3D 画面：大型定居点中更加流畅"
+ "Settlers I and II in 3D: smoother in large settlements": "工人物语 I 和 II 的 3D 画面：大型定居点中更加流畅",
+ "The Settlers IV: Mayans and Trojans played by the computer are stronger on normal and hard": "工人物语4：电脑控制的玛雅人和特洛伊人在普通和困难难度下更强",
+ "On a map of The Settlers IV, tribes of the other games see by its rules, too: their own land, the land of their allies, towers and soldiers": "在《工人物语4》的地图上，其他游戏的部族也按它的规则获得视野：自己的领地、盟友的领地、塔楼和士兵",
+ "The Settlers IV: \"AI test\" on the first page lets the AI play against itself on a map that is ready to start": "《工人物语4》：首页上的“AI 测试”让 AI 在准备好的地图上自己对战",
+ "The Settlers IV: a click on a computer player's sign in the lobby goes on to the next strength, as in the original": "《工人物语4》：在大厅中点击电脑玩家的标志会切换到下一个强度，与原版一样",
+ "Every game that a match takes something from has to be installed: rules, map, tribes and graphics. If one is missing, the game says which": "一局游戏用到的每一款游戏都必须已安装：规则、地图、部族和图像。缺少哪一款，游戏会告诉你",
+ "This version starts you off with fresh settings once. Your savegames, replays, maps, own presets and won campaigns stay, and the old settings can be brought back under \"Everything as on the first day\"": "这个版本会让你从全新设置开始一次。存档、录像、地图、你自己的预设和已赢得的战役都会保留，旧设置可以在“一切如第一天”中恢复",
+ "Windows: removing the program no longer leaves warpzone.dll behind": "Windows：卸载程序后不再残留 warpzone.dll",
+ "The Settlers IV: if your game files have been changed or are incomplete, you're told once which ones, with a tip for a fresh install. You can still play on": "工人物语4：如果你的游戏文件被改动过或不完整，会提示你一次是哪些文件，并建议重新安装游戏。你仍然可以继续玩",
+ "The Settlers IV: the time of day, the time of the match and the frame rate are large and easy to read at the upper right, in every look": "工人物语4：右上角以清晰的大字显示当前时间、对局时间和帧率，任何外观下都是如此",
+ "The Settlers IV: the side panel goes on down to the edge of the screen in every look": "工人物语4：任何外观下，侧边栏都会一直延伸到屏幕底部"
 }

@@ -6,7 +6,7 @@
 //! there while the option `debug_view` is on, after a start with `--debug`, and for whoever plays
 //! alone, there without a key as soon as they have switched the cheats on: [`KEY`] with Ctrl shows
 //! and hides it. In a match with others the option alone shows nothing but how the match runs. Its strip in the middle of the upper edge, and
-//! [`KEY`] with Shift, lead to the other players ([`crate::look`]); Escape leads back from them.
+//! [`KEY`] with Shift, lead to the other players ([`crate::look`]) and back again. Escape is the match's.
 //! All the numbers are below the strip, folded away until somebody wants them. Only its buttons take
 //! a click: everywhere else the match has it, also between the lines.
 //!
@@ -139,8 +139,6 @@ pub enum Press {
     Done,
     /// Look at the next player, or at the one before.
     Look { back: bool },
-    /// The own view again.
-    Own,
     /// Open or close the panel for trying things, or the bar of the time.
     Aid { lab: bool },
 }
@@ -353,9 +351,7 @@ impl DebugView {
 
     fn key(&mut self, code: KeyCode) -> Option<Press> {
         let (ctrl, shift) = (self.held.control_key(), self.held.shift_key());
-        if code == KeyCode::Escape && self.looks.plays && self.looks.at.is_some() {
-            Some(Press::Own)
-        } else if code != KEY {
+        if code != KEY {
             None
         } else if shift {
             (self.is_on() && self.looks.may).then_some(Press::Look { back: ctrl })

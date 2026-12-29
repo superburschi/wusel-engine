@@ -174,6 +174,10 @@ pub struct World {
     pub keeping: Keeping,
     /// Until it was told.
     pub one: Option<OneNow>,
+    /// Files of Settlers IV are not as in any edition we know. Until it was told.
+    pub odd: Option<OddFiles>,
+    /// This release changes much: whoever has played before begins once with new settings.
+    pub starts_over: bool,
     /// The program runs as its own setup.
     pub installing: Option<Installing>,
     /// Copies of the games in a folder of ours; `None`: this is not the place for it.
@@ -491,6 +495,18 @@ pub struct Aside {
     pub when: String,
     /// As in [`FirstDay::parts`].
     pub parts: Vec<String>,
+}
+
+/// What is odd about the files of Settlers IV.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OddFiles {
+    pub folder: String,
+    /// Files the game goes by, changed or missing.
+    pub changed: Vec<String>,
+    /// Maps that every copy has, but not this one.
+    pub maps: Vec<String>,
+    /// With changed files people may play all the same.
+    pub may_go_on: bool,
 }
 
 /// Where the files of a game are.

@@ -372,7 +372,10 @@ impl Home {
     pub(super) fn edit_map(&mut self, path: PathBuf) {
         let title = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         self.draft(title.clone(), Some(Picture::Map(path.clone())), move || {
-            let doc = with_files(titled(formats::open(&path)?, &title));
+            let doc = titled(formats::open(&path)?, &title);
+            // (like a match: a map is only worked on where all its games are)
+            crate::owned::check_games(doc.games_needed().into_iter().filter_map(game_id))?;
+            let doc = with_files(doc);
             let own = is_own(&path) && !path.starts_with(copies());
             Ok(Draft { doc, is_loose: path.starts_with(copies()), file: own.then_some(path), sketch: None })
         });

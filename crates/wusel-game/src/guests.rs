@@ -21,6 +21,15 @@ use crate::world::flag;
 /// Soldiers by level.
 pub type Troops = [u32; 3];
 
+/// Somebody of a guest's who sees land that is not his: on a map with this game everybody sees
+/// as its players do ([`crate::fog`]). His land and towers are known here anyway.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Eye {
+    pub owner: u8,
+    pub at: Pos,
+    pub radius: i32,
+}
+
 /// Swordsman and bowman of level 1.
 const SWORD: u16 = 29;
 const BOW: u16 = 32;
@@ -35,6 +44,11 @@ fn level(stype: u16) -> Option<usize> {
 }
 
 impl Game {
+    /// How far a soldier of a guest sees: like a swordsman here.
+    pub fn guest_soldier_sees(&self) -> i32 {
+        self.numbers().view[usize::from(SWORD)]
+    }
+
     pub fn is_guest(&self, player: u8) -> bool {
         player != 0 && self.script.setup.slots.get(usize::from(player) - 1).is_some_and(|s| s.kind == Slot::GUEST)
     }

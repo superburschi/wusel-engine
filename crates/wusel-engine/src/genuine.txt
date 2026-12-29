@@ -1,0 +1,239 @@
+rule b1828250fb9a8794e98305458716ad3299d8a5d61583268d343da786abc6c0cb GameData/buildingInfo.xml
+rule e8f4de686a39cc73257178820818aaaacede7165eba368fea52567b5da2d6392 GameData/buildingInfo.xml
+rule 0430ef9758456c479f4686ebf5d8733986180706f6e2329700fbda73534a1dd9 GameData/BuildingTrigger.xml
+rule 158a7397ff70922bbb4e0d0485eedc14aabc9fedb2510a0cf1af7178b16a56c2 GameData/jobInfo.xml
+rule 279b0d4226fb44ec9ff4c2566feb9c6f2a01ebbddd50c4c33d4d39df7338dec9 GameData/objectInfo.xml
+rule c50659fb64049d0b6c1550e0a089db38ff8e7a3be3ab3230bf4254e7aa20da62 GameData/SettlerValues.xml
+rule 9dcfe0c4c2991591fa04233b2f90e2f0b0f590fad427f658418842790ff827d2 GameData/SettlerValuesMp.xml
+rule 63aeec6ff03712d9052a48ae1416f2f3e57e500594e73ee9ea224bc0e6679aad GameData/VehicleInfo.xml
+rule 860395c4ae455784f9e4ccb983e10afae015e476dacd7890275e7474ace0574d Config/Animals.cfg
+rule 7c541207be13b986f275dfd00469e18ac9caded72e66a6ba5396420d46552a14 Config/Balancing.cfg
+rule 90bd35e3caea0718cce3be5a771a6abbd93946006e9a0c1ccd3f50f97f8419f3 Config/Magic.cfg
+rule 5a69deefc08d9670772f87638fafd64f54be355ba59517d893fe99d84bcc9539 Config/Transport.cfg
+rule ddf099f7e1b8a7e4e5ae5b50887bbaa5a443ebd4fe644030d6b93cade9da773f Gfx/20.jil
+rule 5f0689db614c7b3768920f5659d7303a6ea34dabc5adfe028c9e73989a389482 Gfx/20.dil
+rule c3884ac7046365176d103ad896cef06da509d0cce7f1588e682b280f21976633 Gfx/20.gil
+rule 1c4c60f6cd486763cf394c0bf56bf1dfacac3361d3312c8f53c1fd5db958c912 Gfx/21.jil
+rule 8b247b94b0d92b75be3ccfe6d393e55290eab15ba9777647467c131d9e7718ef Gfx/21.dil
+rule cd229278bf0cdc4c581cd0d6f4bf40cc8725c157d2a56899c0c196d989523bf7 Gfx/21.gil
+rule a441d3acb90a4a60689e12bf9b7b46cb8eaf88085666b52705687f4ac7b0e2aa Gfx/22.jil
+rule d59fb09404f10779b9ab32c4289ec0d790b21d8236559abfeca40e844e115d94 Gfx/22.dil
+rule a246cbc2cfa6fbe11aa8cc5683930fef59c19386f416ed15e689988342a9ad50 Gfx/22.gil
+rule 6afe160605ae13060f6d953b43ead502a92c219df4a9609129eda80bb04dc069 Gfx/23.jil
+rule 86d8a07c6e74254ea1fa4dda37e92d5f72ba131a5341acb647f2387437e69659 Gfx/23.dil
+rule efb97073c2f578db12c6b35bda9a32f60537f81267371944f009d259afaecc06 Gfx/23.gil
+rule 049e5307442432f5780b5b82077d37ffbe03eee971ab7e792ea114f239f2e5e3 Gfx/24.jil
+rule 8b061b40d7b9b7e391fac8d9818da1685568b6c49bdbbcf01bca8080611158e9 Gfx/24.dil
+rule a37e5b12188503cf5046d55cf2a66be041b8aa87c3b132570579d7b3b3b268d5 Gfx/24.gil
+map Map/Campaign/AO_Viking1.map
+map Map/Campaign/AO_Viking2.map
+map Map/Campaign/AO_Viking3.map
+map Map/Campaign/AO_Viking4.map
+map Map/Campaign/AO_maya1.map
+map Map/Campaign/AO_maya2.map
+map Map/Campaign/AO_maya3.map
+map Map/Campaign/AO_maya4.map
+map Map/Campaign/AO_roman1.map
+map Map/Campaign/AO_roman2.map
+map Map/Campaign/AO_roman3.map
+map Map/Campaign/AO_roman4.map
+map Map/Campaign/AO_settle1.map
+map Map/Campaign/AO_settle2.map
+map Map/Campaign/AO_settle3.map
+map Map/Campaign/AO_settle4.map
+map Map/Campaign/AO_trojan01.map
+map Map/Campaign/AO_trojan02.map
+map Map/Campaign/AO_trojan03.map
+map Map/Campaign/AO_trojan04.map
+map Map/Campaign/AO_trojan05.map
+map Map/Campaign/AO_trojan06.map
+map Map/Campaign/AO_trojan07.map
+map Map/Campaign/AO_trojan08.map
+map Map/Campaign/AO_trojan09.map
+map Map/Campaign/AO_trojan10.map
+map Map/Campaign/AO_trojan11.map
+map Map/Campaign/AO_trojan12.map
+map Map/Campaign/MD_Bonus.map
+map Map/Campaign/MD_conflict1.map
+map Map/Campaign/MD_conflict2.map
+map Map/Campaign/MD_conflict3.map
+map Map/Campaign/MD_maya1.map
+map Map/Campaign/MD_maya2.map
+map Map/Campaign/MD_maya3.map
+map Map/Campaign/MD_maya4.map
+map Map/Campaign/MD_maya5.map
+map Map/Campaign/MD_roman1.map
+map Map/Campaign/MD_roman2.map
+map Map/Campaign/MD_roman3.map
+map Map/Campaign/MD_roman4.map
+map Map/Campaign/MD_roman5.map
+map Map/Campaign/MD_settle1.map
+map Map/Campaign/MD_settle2.map
+map Map/Campaign/MD_settle3.map
+map Map/Campaign/MD_viking1.map
+map Map/Campaign/MD_viking2.map
+map Map/Campaign/MD_viking3.map
+map Map/Campaign/MD_viking4.map
+map Map/Campaign/MD_viking5.map
+map Map/Campaign/dark01.map
+map Map/Campaign/dark02.map
+map Map/Campaign/dark03.map
+map Map/Campaign/dark04.map
+map Map/Campaign/dark05.map
+map Map/Campaign/dark06.map
+map Map/Campaign/dark07.map
+map Map/Campaign/dark08.map
+map Map/Campaign/dark09.map
+map Map/Campaign/dark10.map
+map Map/Campaign/dark11.map
+map Map/Campaign/dark12.map
+map Map/Campaign/maya01.map
+map Map/Campaign/maya02.map
+map Map/Campaign/maya03.map
+map Map/Campaign/roman01.map
+map Map/Campaign/roman02.map
+map Map/Campaign/roman03.map
+map Map/Campaign/viking01.map
+map Map/Campaign/viking02.map
+map Map/Campaign/viking03.map
+map Map/Multiplayer/4 Isles.map
+map Map/Multiplayer/Alien.map
+map Map/Multiplayer/AncientGlory.map
+map Map/Multiplayer/Arena.map
+map Map/Multiplayer/Barretar.map
+map Map/Multiplayer/Big Brother.map
+map Map/Multiplayer/Big Moloch.map
+map Map/Multiplayer/Borderline.map
+map Map/Multiplayer/CentraPoint.map
+map Map/Multiplayer/Central.map
+map Map/Multiplayer/Choices.map
+map Map/Multiplayer/Clan Fun.map
+map Map/Multiplayer/Cockroach.map
+map Map/Multiplayer/Countdown.map
+map Map/Multiplayer/Deadsimple.map
+map Map/Multiplayer/Dollar.map
+map Map/Multiplayer/DoubleCross.map
+map Map/Multiplayer/Eris.map
+map Map/Multiplayer/InTrouble.map
+map Map/Multiplayer/Interdependence.map
+map Map/Multiplayer/Island Jumping.map
+map Map/Multiplayer/Islands.map
+map Map/Multiplayer/Keep Smiling.map
+map Map/Multiplayer/Lenara.map
+map Map/Multiplayer/Macaton.map
+map Map/Multiplayer/Mount Doom.map
+map Map/Multiplayer/Nightmare.map
+map Map/Multiplayer/Oasis.map
+map Map/Multiplayer/Omega.map
+map Map/Multiplayer/Orbit.map
+map Map/Multiplayer/Outback.map
+map Map/Multiplayer/Planets.map
+map Map/Multiplayer/Rivers.map
+map Map/Multiplayer/Rocks.map
+map Map/Multiplayer/Roemerberg.map
+map Map/Multiplayer/Rush Me.map
+map Map/Multiplayer/Rush Puppy.map
+map Map/Multiplayer/Schmetterling.map
+map Map/Multiplayer/SeaQuest.map
+map Map/Multiplayer/SixPack.map
+map Map/Multiplayer/Stripeland.map
+map Map/Multiplayer/Terror.map
+map Map/Multiplayer/Tomb.map
+map Map/Multiplayer/Treasure Island.map
+map Map/Multiplayer/UnitedNations.map
+map Map/Multiplayer/Utopia.map
+map Map/Multiplayer/Virus.map
+map Map/Multiplayer/WheelOfFortune.map
+map Map/Multiplayer/XTerminate.map
+map Map/Singleplayer/Aeneas.map
+map Map/Singleplayer/AllGreen.map
+map Map/Singleplayer/Assimilate.map
+map Map/Singleplayer/BadSurprise.map
+map Map/Singleplayer/Bahlum-Kuk.map
+map Map/Singleplayer/Camelot.map
+map Map/Singleplayer/CoastofDeath.map
+map Map/Singleplayer/Conspiracy.map
+map Map/Singleplayer/Cordoba.map
+map Map/Singleplayer/DarkThunder.map
+map Map/Singleplayer/FearFortress.map
+map Map/Singleplayer/Fledermaus.map
+map Map/Singleplayer/Flying Horror.map
+map Map/Singleplayer/Fortress.map
+map Map/Singleplayer/FreedomForce.map
+map Map/Singleplayer/Golden Land.map
+map Map/Singleplayer/Grand Thief Settlers.map
+map Map/Singleplayer/Harbour Island.map
+map Map/Singleplayer/Harbour.map
+map Map/Singleplayer/Himalaya.map
+map Map/Singleplayer/Karthago.map
+map Map/Singleplayer/LanoEstacado.map
+map Map/Singleplayer/Limes.map
+map Map/Singleplayer/MagicBarbarian.map
+map Map/Singleplayer/Meteors.map
+map Map/Singleplayer/MiddleIslands.map
+map Map/Singleplayer/Mislead Alliance.map
+map Map/Singleplayer/Monster.map
+map Map/Singleplayer/NewStart.map
+map Map/Singleplayer/Papilion.map
+map Map/Singleplayer/Pathes.map
+map Map/Singleplayer/Phoenix.map
+map Map/Singleplayer/SearchofMjoelnir.map
+map Map/Singleplayer/SettleDown.map
+map Map/Singleplayer/Sherwoodforest.map
+map Map/Singleplayer/Surrounded.map
+map Map/Singleplayer/TheCross.map
+map Map/Singleplayer/Wacah Chan.map
+map Map/Tutorial/Tutorial01.map
+map Map/Tutorial/Tutorial02.map
+map Map/Tutorial/Tutorial03.map
+map Map/Tutorial/Tutorial04.map
+map Map/Tutorial/Tutorial05.map
+map Map/Tutorial/Tutorial06.map
+map Map/Tutorial/Tutorial07.map
+map Map/Tutorial/Tutorial08.map
+map Map/Tutorial/Tutorial09.map
+map Map/Tutorial/Tutorial10.map
+map Map/Tutorial/Tutorial11.map
+map Map/Tutorial/Tutorial12.map
+map-he Map/Campaign/MCD2_maya1.map
+map-he Map/Campaign/MCD2_maya2.map
+map-he Map/Campaign/MCD2_maya3.map
+map-he Map/Campaign/MCD2_maya4.map
+map-he Map/Campaign/MCD2_maya5.map
+map-he Map/Campaign/MCD2_roman1.map
+map-he Map/Campaign/MCD2_roman2.map
+map-he Map/Campaign/MCD2_roman3.map
+map-he Map/Campaign/MCD2_roman4.map
+map-he Map/Campaign/MCD2_roman5.map
+map-he Map/Campaign/MCD2_trojan1.map
+map-he Map/Campaign/MCD2_trojan2.map
+map-he Map/Campaign/MCD2_trojan3.map
+map-he Map/Campaign/MCD2_trojan4.map
+map-he Map/Campaign/MCD2_trojan5.map
+map-he Map/Campaign/MCD2_viking1.map
+map-he Map/Campaign/MCD2_viking2.map
+map-he Map/Campaign/MCD2_viking3.map
+map-he Map/Campaign/MCD2_viking4.map
+map-he Map/Campaign/MCD2_viking5.map
+map-he Map/Campaign/XMD3_maya1.map
+map-he Map/Campaign/XMD3_maya2.map
+map-he Map/Campaign/XMD3_maya3.map
+map-he Map/Campaign/XMD3_maya4.map
+map-he Map/Campaign/XMD3_roman1.map
+map-he Map/Campaign/XMD3_roman2.map
+map-he Map/Campaign/XMD3_roman3.map
+map-he Map/Campaign/XMD3_roman4.map
+map-he Map/Campaign/XMD3_trojan1.map
+map-he Map/Campaign/XMD3_trojan2.map
+map-he Map/Campaign/XMD3_trojan3.map
+map-he Map/Campaign/XMD3_trojan4.map
+map-he Map/Campaign/XMD3_viking1.map
+map-he Map/Campaign/XMD3_viking2.map
+map-he Map/Campaign/XMD3_viking3.map
+map-he Map/Campaign/XMD3_viking4.map
+map-he Map/Multiplayer/Domino.map
+map-he Map/Multiplayer/Issos Brawl.map
+map-he Map/Multiplayer/Marathon.map
+map-he Map/Multiplayer/Massada.map
+map-he Map/Singleplayer/Chief of the Thieves.map
+map-he Map/Singleplayer/Eleven Towers.map

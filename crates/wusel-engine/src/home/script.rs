@@ -77,6 +77,7 @@ const PATIENCE: Duration = Duration::from_secs(180);
 /// The match that `play` has shown.
 impl On {
     fn open(gpu: &Gpu, format: wgpu::TextureFormat, mut b: Begin) -> Result<On> {
+        crate::owned::check_session(&b.session)?;
         let loading = b.session.load();
         if table::wanted(&b.session, &b.seats) {
             let mut t = table::Play::new(gpu, format, b.session, b.texture_set, &b.title, b.seats)?;

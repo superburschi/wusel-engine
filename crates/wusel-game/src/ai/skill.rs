@@ -266,6 +266,17 @@ const LEVELS: [Skill; 3] = [
     },
 ];
 
+/// The Mayans and the Trojans ([`PlayerAi::plain`]) have more soldiers without all that only a plan can use: on hard
+/// 343 instead of 257 after 90 minutes, 174 of them of level 3 instead of 148 (better in every match of eighteen), on
+/// the middle level 134 instead of 118 after an hour; and in war they win as often or more often. Not the Vikings:
+/// they grow better so, too, and lost four matches of four. Who follows a plan would lose a quarter of its soldiers.
+fn without_a_plan(own: Skill) -> Skill {
+    let Skill { think, enough, economy, sites, wood, rocks, plants, fields, geologists, .. } = USUAL;
+    let Skill { open_woods, first_gold, people, mines, crew, begins_large, saves_up, clearers, .. } = USUAL;
+    let own = Skill { think, enough, economy, sites, wood, rocks, plants, fields, geologists, ..own };
+    Skill { open_woods, first_gold, people, mines, crew, begins_large, saves_up, clearers, ..own }
+}
+
 /// The most diggers and builders it wants when it follows a plan, however few sites it has: that brings its first
 /// iron to the smiths instead of into thirty shovels and hammers (level 3 after an hour: 76 instead of 69).
 const WITH_A_PLAN: [i32; 2] = [20, 22];
@@ -279,7 +290,11 @@ impl PlayerAi {
         let own = LEVELS[usize::from(self.level.clamp(1, 3)) - 1];
         let [diggers, builders] = WITH_A_PLAN;
         let planned = |own: Skill| Skill { diggers: own.diggers.min(diggers), builders: own.builders.min(builders), homes: own.homes.max(HOMES_WITH_A_PLAN), ..own };
-        self.trial.unwrap_or_else(|| if self.follows_a_plan() { planned(own) } else { own })
+        self.trial.unwrap_or_else(|| match self.level {
+            _ if self.follows_a_plan() => planned(own),
+            2.. if self.plain => without_a_plan(own),
+            _ => own,
+        })
     }
 
     /// Plays with other values than those of its level, `wood=150,mix=0-90-10`: to measure what each of them
@@ -322,5 +337,19 @@ mod tests {
             assert!(pa.try_out(wrong).is_err(), "{wrong}");
         }
         assert_eq!(pa.skill().rocks, usual.rocks, "after a mistake it plays as usual");
+    }
+
+    #[test]
+    fn mayans_and_trojans_do_without_what_only_a_plan_can_use() {
+        let of = |plain, level| format!("{:?}", PlayerAi { level, plain, ..PlayerAi::default() }.skill());
+        assert_eq!(of(true, 1), of(false, 1), "easy stays easy");
+        assert_ne!(of(true, 2), of(false, 2));
+        assert_ne!(of(true, 3), of(false, 3));
+        let mut pa = PlayerAi { level: 3, plain: true, ..PlayerAi::default() };
+        assert_eq!((pa.skill().open_woods, pa.skill().begins_large, pa.skill().economy), (0, 0, USUAL.economy));
+        assert_eq!(pa.skill().leaders, LEVELS[2].leaders, "in war it is as good as ever");
+        pa.steer = Some(super::super::steer::Steer { dials: vec![(super::super::steer::dial::PLAN, super::super::steer::dial::ONLY_WANTS)], ..Default::default() });
+        let planned = pa.skill();
+        assert_eq!((planned.open_woods, planned.economy), (LEVELS[2].open_woods, LEVELS[2].economy), "with a plan it needs all of it");
     }
 }

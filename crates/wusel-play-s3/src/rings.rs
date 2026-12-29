@@ -11,7 +11,6 @@ use wusel_formats_s3::picture::Picture;
 use wusel_players::ranges::{self, BOWMEN, ENEMIES, FAR, LAND, PRIEST, SPELL, Show, edge};
 use wusel_players::sites;
 use wusel_s3::building::Part;
-use wusel_s3::fog::View;
 use wusel_s3::geo::{Circle, Land, Pos, grid_distance};
 use wusel_s3::kinds::{Arm, BuildingKind, MovableKind, People};
 use wusel_s3::state::State;
@@ -46,10 +45,11 @@ fn around(all: &[(Pos, i32)], color: [u8; 3]) -> Ring {
 /// What the own towers in view can hit, and those of enemies that are seen.
 fn towers(place: &Place, a: Around, player: u8) -> Option<[Ring; 2]> {
     let (state, reader) = (a.state, a.state.read()?);
-    let heights = a.shared.viewers[place.me.viewer].eyes.scene.land.heights();
+    let eyes = &a.shared.viewers[place.me.viewer].eyes;
+    let heights = eyes.scene.land.heights();
     let of = |own: bool, color: [u8; 3]| {
         let towers = state.buildings.iter().filter(|b| matches!(&b.part, Part::Tower(t) if t.is_manned()));
-        let towers = towers.filter(|b| if own { b.player == player } else { !reader.same_team(b.player, player) && reader.view(player, b.pos) == View::Visible });
+        let towers = towers.filter(|b| if own { b.player == player } else { !reader.same_team(b.player, player) && eyes.sees(b.pos) });
         let in_view = |&(at, range): &(Pos, i32)| {
             // (a field is less than 32 pixels wide)
             let edge = 32.0 * range as f32 * place.me.eye.zoom;

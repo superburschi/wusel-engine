@@ -268,6 +268,16 @@ look.sunk.edge_scale = 0.9
 look.act = button
 look.act.pad_x = 8
 look.act.pad_y = 0
+# what is only being tried out, among the buttons of the first page
+look.trial = row
+look.trial.picture = iv.trial
+look.trial.picture_focus = iv.trial-lit
+look.trial.picture_down = iv.trial-down
+look.trial.picture_chosen = iv.trial-down
+look.trial.variants = 1
+look.trial.pad_x = 6
+look.trial.pad_y = 0
+look.trial.ink = ffe23a
 # (a map in a list that is not open)
 look.folder = quiet
 look.folder.pad_x = 4

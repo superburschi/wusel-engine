@@ -249,6 +249,9 @@ pub trait Table {
     fn views(&self) -> Vec<WorldView> {
         Vec::new()
     }
+    /// There, everybody sees by the fog of Settlers IV: this is what a player (counted from 0) sees
+    /// now. `None`: everything.
+    fn set_sight(&mut self, _m: &Match, _player: u8, _fog: Option<&wusel_game::fog::Fog>) {}
     /// [`Table::render`] with these parts, one for each of the [`Table::views`].
     fn render_among(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match, _others: &[&dyn Other]) {
         self.render(gpu, target, size, m);
@@ -1479,6 +1482,9 @@ impl Play {
             let views = self.table.views();
             match backdrop.prepare(gpu, &mut self.session, &views, self.acc, owner.as_deref_mut()) {
                 Ok(()) => {
+                    for (player, fog) in backdrop.sights() {
+                        self.table.set_sight(self.session.running(), player, fog);
+                    }
                     let worlds: Vec<_> = backdrop.worlds(gpu, owner.as_deref()).collect();
                     let others: Vec<&dyn Other> = worlds.iter().map(|w| &**w).collect();
                     return self.table.render_among(gpu, target, size, self.session.running(), &others);

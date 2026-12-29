@@ -20,6 +20,7 @@ mod along;
 mod moments;
 pub mod moving;
 mod worn;
+mod genuine;
 mod guise;
 mod disguise;
 mod glance;
@@ -73,6 +74,7 @@ mod my_start;
 pub mod notice;
 pub mod options;
 mod outputs;
+pub mod owned;
 mod eyes;
 mod fade;
 mod filming;
@@ -723,8 +725,14 @@ fn demo_builds(scene: &mut Scene, names: &[String]) {
     }
 }
 
-/// Create the session (local, host or guest) and its landscape texture set.
+/// The session (local, host or guest) that the command line asks for, and its landscape texture set.
 fn make_session(args: &Args) -> Result<(session::Session, u32)> {
+    let made = open_session(args)?;
+    owned::check_session(&made.0)?;
+    Ok(made)
+}
+
+fn open_session(args: &Args) -> Result<(session::Session, u32)> {
     if let Some(p) = &args.replay {
         // (the folder of a report: its match, at the moment somebody pressed the button)
         let of_report = p.is_dir();
@@ -2179,7 +2187,6 @@ impl ApplicationHandler for App {
         {
             match press {
                 debug_view::Press::Look { back } => look_further(r, back),
-                debug_view::Press::Own => look_at(r, None),
                 debug_view::Press::Aid { lab } => {
                     if let Some(s) = r.table.as_mut().map(|t| &mut t.session).or(r.scene.as_mut().map(|s| &mut s.session)) {
                         s.turn_aid(lab);
@@ -2677,6 +2684,8 @@ fn draw_debug(r: &mut Running, view: &wgpu::TextureView) {
         r.debug.draw(&r.gpu, r.format, view, size, &t.session, under, looks, beside);
     } else if let Some(sc) = &r.scene {
         let times = if r.is_split() { 1.0 } else { upscale::factor(size.1).max(1.0) };
+        // (nor over how long the peace lasts)
+        let top = top.max(sc.ui.peace_reaches() * sc.enlarged * times);
         let beside = debug_view::Beside { top, left: ui::PANEL_WIDTH * sc.enlarged * times, right, names: &|word| sc.ui.called(word) };
         r.debug.draw(&r.gpu, r.format, view, size, &sc.session, debug_view::Under::of_scene(sc, r.cursor), looks, beside);
     }
@@ -2798,6 +2807,11 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
     }
 }
 
+/// A savegame goes on only where all its games are.
+fn owned_here(saved: savegame::Loaded) -> Result<savegame::Loaded> {
+    owned::check(&saved.game).map(|()| saved)
+}
+
 /// What the people in a match of another game asked the client for.
 fn table_wish(r: &mut Running, wish: table::Out) {
     let Some(t) = r.table.as_mut() else { return };
@@ -2809,7 +2823,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
             .inspect(|path| log::info!("saved {}", path.display()))
             .map(|path| tr!("game-saved", name = savegame::display_name(&path).as_str()))
             .map_err(|e| tr!("game-save-failed", error = format!("{e:#}").as_str())),
-        table::Out::Load(path) => match online::rulebook(false).and_then(|b| savegame::load(&path, b)) {
+        table::Out::Load(path) => match online::rulebook(false).and_then(|b| savegame::load(&path, b)).and_then(owned_here) {
             // the screen belongs to the game: another one needs a new table
             Ok(m)
                 if (m.game.games() != t.session.running().games() || m.game.mixed().is_some())
@@ -3580,7 +3594,7 @@ fn without_window(args: Args) -> Result<()> {
             });
             let middle = (f64::from(w) / 2.0, f64::from(h) / 2.0);
             let looks = debug_view::Looks { may: scene.may_look(), at: scene.looks_at(), plays: true, speed: scene.speed_now(), aids: scene.session.aids() };
-            debug.draw(&gpu, format, view, (w, h), &scene.session, debug_view::Under::of_scene(&scene, middle), looks, debug_view::Beside { left: ui::PANEL_WIDTH * scene.enlarged, names: &|word| scene.ui.called(word), ..debug_view::Beside::NOTHING });
+            debug.draw(&gpu, format, view, (w, h), &scene.session, debug_view::Under::of_scene(&scene, middle), looks, debug_view::Beside { top: scene.ui.peace_reaches() * scene.enlarged, left: ui::PANEL_WIDTH * scene.enlarged, names: &|word| scene.ui.called(word), ..debug_view::Beside::NOTHING });
             if cursor::painted() {
                 let id = Some(cursor::choose(&scene, cursor::Input { scrolling: scene.scrolling, ..Default::default() }));
                 let mut pointer = cursor::Cursors::default();
@@ -4082,7 +4096,7 @@ fn load_into(r: &mut Running, path: &std::path::Path) {
         );
         return;
     };
-    match savegame::load(path, rules) {
+    match savegame::load(path, rules).and_then(owned_here) {
         // with another game the match may need another screen
         Ok(saved) if saved.game.only_s4().is_none() || sc.session.running().mixed().is_some() => {
             let (seats, zoom, texture_set) = (table::seats_of(&saved), sc.zoom(), saved.texture_set);

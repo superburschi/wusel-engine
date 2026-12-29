@@ -79,7 +79,14 @@ pub struct Free {
     /// It is the one to watch a computer player in ([`Menu::open_showcase`]).
     pub showing: bool,
     /// Who plays at the place of whoever watches there, if not the same as the opponent.
-    pub shown_here: Option<String>,
+    pub shown_here: Option<Computer>,
+    /// How that one was arranged at first, and what has been said since of the changes ([`Menu::tell_changed`]).
+    pub shown_first: Option<Box<Setup>>,
+    pub shown_said: u8,
+    /// Whose rules matches had before that one ([`Profile::like`]).
+    pub rules_before: Option<Option<String>>,
+    /// How strong the computer players of a match were before that one ([`Free::all`]).
+    pub all_before: Option<Option<Computer>>,
     /// The map that is on its way was for something nobody wants any more.
     pub dropped: bool,
     /// The places in whose list of tribes somebody has unfolded those that only have other pictures
@@ -453,7 +460,13 @@ impl Menu {
 
     /// Nobody arranges a test match any more: what was arranged before comes back.
     pub(crate) fn leave_test_match(&mut self) {
-        (self.at.free.showing, self.at.free.shown_here) = (false, None);
+        (self.at.free.showing, self.at.free.shown_here, self.at.free.shown_first) = (false, None, None);
+        if let Some(like) = self.at.free.rules_before.take() {
+            self.at.free.rules.like = like;
+        }
+        if let Some(all) = self.at.free.all_before.take() {
+            self.at.free.all = all;
+        }
         if std::mem::take(&mut self.at.free.testing) {
             self.at.free.dropped = self.at.free.waiting.is_some();
             self.world.setup = None;
@@ -473,44 +486,52 @@ impl Menu {
         });
     }
 
-    /// Watch a computer player: with the small plan for Romans on the map the plan was made on, until somebody
-    /// chooses another plan, tribe, map or rule.
-    /// (For now: the button goes when the plan is as good as it shall be.)
+    /// Watch the computer player that everybody gets on hard, on the map it is tried out on, until somebody chooses
+    /// another one, or another tribe, map or rule.
+    /// (For now: the button goes when it is as good as it shall be.)
     pub(crate) fn open_showcase(&mut self, ui: &mut Ui) {
         let Ok(key) = SHOWCASE.parse() else { return };
         self.world.setup = None;
         self.forget_map();
-        (self.at.free.testing, self.at.free.showing) = (true, true);
+        (self.at.free.testing, self.at.free.showing, self.at.free.shown_here) = (true, true, None);
+        (self.at.free.shown_first, self.at.free.shown_said) = (None, 0);
+        // (what is chosen there is for that match alone)
+        let all = self.at.free.all.take();
+        self.at.free.all_before.get_or_insert(all);
         self.take_key_map(key, 0);
         self.open(ui, "free");
     }
 
-    /// Two hard Romans with the same plan, one of them at the place of whoever watches, with the rules, the goods and the
-    /// peace the plan is measured with.
+    /// Two hard Romans, one of them at the place of whoever watches and the other at the first one that is left, with the
+    /// rules, the goods and the peace they are measured with. The other places are empty; whoever is put there is Roman, too,
+    /// and in a team of their own.
     fn arrange_showcase(&mut self) {
-        let rules = self.preset_at("ubo").map(|n| self.rules_of_preset(n));
+        // (the numbers of that balance, too; until somebody leaves this match)
+        let before = self.at.free.rules.like.clone();
+        self.at.free.rules_before.get_or_insert(before);
+        self.rules_like_those_of("ubo");
+        self.set_rules();
         let me = self.world.machine;
         // (else they become what the player's own preset says)
         self.at.free.goods.chosen = true;
         self.change(|s| {
-            if let Some(all) = rules {
-                s.set_options(all);
-            }
             let mut all = std::mem::take(&mut s.options);
             all.retain(|o| o.0 != "peace_time");
             all.push(("peace_time".into(), wusel_match::options::peace_time(PEACE[0])));
             s.set_options(all);
             s.goods = 3;
             let mine = s.players_of(me).first().map_or(0, |n| usize::from(*n) - 1);
-            let other = (mine + s.places.len() / 2) % s.places.len().max(1);
+            let other = usize::from(mine == 0);
+            let mut team = 1;
             for (n, p) in s.places.iter_mut().enumerate() {
-                (p.computer, p.closed) = (None, n != mine && n != other);
-                if n == mine || n == other {
-                    (p.tribe, p.team) = (Some(Tribe { game: GameId::S4, number: 0 }), if n == mine { 1 } else { 2 });
-                }
-                if n == other {
-                    p.computer = Some(Computer::new(SHOWN_PLAN, 3));
-                }
+                (p.computer, p.closed) = ((n == other).then(shown), n != mine && n != other);
+                p.tribe = Some(Tribe { game: GameId::S4, number: 0 });
+                p.team = if n == mine {
+                    1
+                } else {
+                    team += 1;
+                    team
+                };
             }
         });
     }
@@ -518,15 +539,13 @@ impl Menu {
     fn begin_test_match(&mut self) {
         let Some(mut s) = self.arranged() else { return };
         // (whoever sits here has a computer player like the others, with the same goods at the start)
-        let other = s.places.iter().find(|p| p.computer.is_some()).cloned();
-        let here = self.plays_here(&s);
+        let Some(here) = self.plays_here(&s) else { return self.out(Out::TestMatch(s)) };
         for n in s.players_of(self.world.machine) {
-            let mine = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n));
-            if let (Some(p), Some(other)) = (mine, &other) {
-                p.computer = here.clone();
+            if let Some(p) = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n)) {
+                p.computer = Some(here.clone());
                 // (a plan is for its tribe)
                 if self.at.free.showing {
-                    p.tribe = here.as_ref().and_then(super::computers::only_tribe).or(other.tribe);
+                    p.tribe = super::computers::only_tribe(&here).or(p.tribe);
                 }
             }
         }
@@ -535,11 +554,82 @@ impl Menu {
 
     /// The computer player at the place of whoever watches: like the opponent, or by the plan chosen there, as strong.
     pub(crate) fn plays_here(&self, s: &Setup) -> Option<Computer> {
-        let other = s.places.iter().find_map(|p| p.computer.clone())?;
+        let other = s.places.iter().find_map(|p| p.computer.clone()).or_else(|| self.at.free.showing.then(shown))?;
         Some(match &self.at.free.shown_here {
-            Some(ai) if self.at.free.showing => Computer::like(ai, &other),
+            Some(here) if self.at.free.showing => here.clone(),
             _ => other,
         })
+    }
+
+    /// What is arranged there is not what the showcase is for any more: somebody plays who is not better than they used to be.
+    fn shows_others(&self, s: &Setup) -> bool {
+        // (nor is there anything to say where nobody knows such an order)
+        if ai::builder(&shown(), Tribe { game: GameId::S4, number: 0 }).is_none() {
+            return false;
+        }
+        let (here, mine) = (self.plays_here(s), s.players_of(self.world.machine));
+        s.players().into_iter().any(|n| {
+            let Some(p) = s.place(n) else { return false };
+            let c = if mine.contains(&n) { here.as_ref() } else { p.computer.as_ref() };
+            c.is_some_and(|c| super::computers::only_tribe(c).filter(|_| mine.contains(&n)).or(p.tribe).is_none_or(|t| !s.plays_improved(c, t)))
+        })
+    }
+
+    /// Something about the showcase is not as it was arranged any more: whoever changes it first reads that, and once more
+    /// as soon as somebody plays who is not better than they used to be.
+    pub(crate) fn tell_changed(&mut self, ui: &mut Ui) {
+        if !self.at.free.showing || self.is_reading() || !["free", ALL_RULES].contains(&self.page()) {
+            return;
+        }
+        let Some(s) = &self.world.setup else { return };
+        let Some(first) = &self.at.free.shown_first else {
+            self.at.free.shown_first = Some(Box::new(s.clone()));
+            return;
+        };
+        let of = |s: &Setup| -> Vec<_> { s.places.iter().map(|p| (p.computer.clone(), p.closed, p.tribe, p.team, p.temper)).collect() };
+        let here = self.plays_here(s).is_none_or(|c| c == shown());
+        let same = here && s.map == first.map && s.goods == first.goods && s.options == first.options && s.changes == first.changes && of(s) == of(first);
+        let now = if self.shows_others(s) { 2 } else { u8::from(!same) };
+        if now <= self.at.free.shown_said {
+            return;
+        }
+        self.at.free.shown_said = now;
+        let mut q = self.question("showcase-changed", "showcase-changed-text", &["ok"]);
+        if now > 1 {
+            q.text = format!("{}\n\n{}", q.text, self.t("showcase-other"));
+        }
+        self.over(ui, None, Place::Center, Over::Ask(q, crate::menu::Then::Nothing));
+    }
+
+    /// The next strength for the computer player of a place, as a press on its sign goes through them in the original:
+    /// easy, normal, hard, then the one that plays as it did in the original, and from the beginning.
+    fn next_strength(&mut self, n: u8) {
+        let Some(s) = self.world.setup.as_ref().filter(|s| self.world.host() && !s.campaign) else { return };
+        let here = self.plays_here(s).filter(|_| self.at.free.showing);
+        let own = here.is_some() && self.own_at(s, n).is_some();
+        let Some(now) = (if own { here.clone() } else { s.place(n).and_then(|p| p.computer.clone()) }) else { return };
+        let offered = self.computers_here(s, n);
+        let Some(usual) = offered.first().map(|c| c.ai.clone()) else { return };
+        let plan = super::computers::is_a_plan(&now);
+        let old = |ai: &str| ai == ai::S4_CLASSIC && usual == ai::S4_OWN;
+        let among = if plan || now.ai == usual || old(&now.ai) { usual.as_str() } else { now.ai.as_str() };
+        let mut all: Vec<Computer> = offered.iter().filter(|c| c.ai == among || among == usual && old(&c.ai)).cloned().collect();
+        all.sort_by_key(|c| (old(&c.ai), c.level));
+        if plan {
+            // (another level still builds by the plan that was chosen)
+            all.iter_mut().filter(|c| c.ai == usual).for_each(|c| *c = Computer::new(&now.ai, c.level));
+        }
+        let at = all.iter().position(|c| (&c.ai, c.level) == (&now.ai, now.level)).map_or(0, |at| at + 1);
+        let Some(new) = all.get(at % all.len().max(1)).cloned() else { return };
+        if own {
+            self.at.free.shown_here = Some(new);
+        } else {
+            // (the one where somebody sits stays who it is)
+            if self.at.free.showing {
+                self.at.free.shown_here = here;
+            }
+            self.set_by_hand(n, Some(new));
+        }
     }
 
     fn open_generated(&mut self, r: Recipe) {
@@ -871,6 +961,7 @@ impl Menu {
     pub fn map_opened(&mut self, ui: &mut Ui, map: Result<Setup, String>) {
         let is_there = map.is_ok();
         self.take_opened(ui, map);
+        self.tell_changed(ui);
         if self.at.free.starts_soon && !self.is_reading() {
             self.stay_here(ui);
             // (not the match on the map before it)
@@ -1087,6 +1178,14 @@ impl Menu {
             None => Some(c.level.to_string()),
         };
         let level = if mark.is_empty() { level } else { Some(format!("{}{mark}", level.unwrap_or_default())) };
+        // (where it is shown it has a short name, with its level)
+        let (name, level) = match level {
+            Some(l) if self.at.free.showing && c.ai == ai::S4_OWN => {
+                let large: String = l.chars().take(1).flat_map(char::to_uppercase).chain(l.chars().skip(1)).collect();
+                (self.tw("showcase-who", &[("level", &large)]), None)
+            }
+            level => (name, level),
+        };
         let more = level.into_iter().chain((temper != Temper::Usual).then(|| self.t(&format!("temper-{}", temper.name()))));
         (name, more.collect())
     }
@@ -1145,7 +1244,7 @@ impl Menu {
         let who = if !names.is_empty() {
             let names = names.join(" + ");
             match self.plays_here(s).filter(|_| self.at.free.showing && own.is_some()) {
-                Some(c) => format!("{names}: {}", self.computer_words(&c, Temper::Usual, "").0),
+                Some(c) => self.computer_marked(&c, Temper::Usual, handicap.sign()),
                 None if mark.is_empty() => names,
                 None => format!("{names} ({mark})"),
             }
@@ -1154,7 +1253,11 @@ impl Menu {
             let (temper, sign) = (s.temper(n), handicap.sign());
             if s.campaign { self.computer_with(c, temper, sign) } else { self.computer_marked(c, temper, sign) }
         } else {
-            self.t(if p.closed { "place-closed" } else { "place-open" })
+            self.t(match p.closed {
+                _ if self.at.free.showing => "showcase-empty",
+                true => "place-closed",
+                false => "place-open",
+            })
         };
         // guests may look at a computer player too: how it cheats is no secret
         let who = if s.campaign || (!host && p.closed) {
@@ -1174,10 +1277,15 @@ impl Menu {
             let name = self.team_name(p.team);
             team = if mine && !s.campaign { cell(format!("team:{n}"), name, "team-help") } else { Cell::Note(name.into()) };
             state = self.state_cell(s, n);
+            // (the computer plays where somebody sits)
+            if let (Cell::Sign(_), Some(c)) = (&state, self.plays_here(s).filter(|_| self.at.free.showing && own.is_some())) {
+                state = Cell::Sign(super::computers::strength(&c));
+            }
         }
         if mine {
-            // (a look may let people press the number itself)
+            // (a look may let people press the number itself, and the sign of a computer player)
             self.id(&format!("color:{n}"));
+            self.id(&format!("strength:{n}"));
         }
         let seat = own.map(usize::from);
         let mut cells = vec![Cell::Place { number: n as usize, color: color(p.color) }, who, tribe, team, state];
@@ -1825,7 +1933,16 @@ impl Menu {
                     None => {}
                 }
             }
-            (What::Choose(n), "computers") if host => self.choose_strength(*n),
+            (What::Choose(n), "computers") if host => {
+                // (in the showcase that is for both)
+                self.at.free.shown_here = None;
+                self.choose_strength(*n);
+            }
+            (What::Press, _) if name.starts_with("strength:") => {
+                if let Ok(n) = name["strength:".len()..].parse() {
+                    self.next_strength(n);
+                }
+            }
             (What::Press, "fill") if host => self.fill_all(),
             (What::Text(t), "say") => self.at.free.say = t.clone(),
             (What::Done, "say") => {
@@ -1940,9 +2057,13 @@ impl Menu {
     }
 }
 
-/// The random map the founders try plans on, and the plan that is shown there.
+/// The random map the founders try the computer players on.
 const SHOWCASE: &str = "JSHKFBH0";
-const SHOWN_PLAN: &str = "plan-romans";
+
+/// Who is shown there: the usual one, as everybody gets it on hard. (What it builds by is its own business.)
+fn shown() -> Computer {
+    Computer::new(ai::S4_OWN, 3)
+}
 
 /// Behind a computer player that cheats, where there is no room for the word.
 pub(super) const CHEATS: &str = "*";

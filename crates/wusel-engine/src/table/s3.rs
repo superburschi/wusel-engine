@@ -558,6 +558,12 @@ impl Table for Screen {
         self.table.views()
     }
 
+    fn set_sight(&mut self, m: &Match, player: u8, fog: Option<&wusel_game::fog::Fog>) {
+        if let Some(state) = m.s3() {
+            self.table.set_sight(state, player, fog.map(among::seen_by_s3));
+        }
+    }
+
     fn render_among(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), m: &Match, others: &[&dyn Other]) {
         let Some(state) = m.s3() else { return };
         self.table.render_among(gpu, target, size, state, others);

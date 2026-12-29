@@ -5,7 +5,11 @@
 
 use crate::desk;
 use desk::Desk;
-use wusel_match::{GameId, setup::{Setup, Tribe}};
+use wusel_match::{
+    GameId,
+    ai::{Computer, S4_OWN},
+    setup::{Setup, Tribe},
+};
 use wusel_menu::{Out, sample, world::*};
 use wusel_ui::{
     page::{Body, Value},
@@ -801,11 +805,9 @@ fn looking_changes_nothing() {
 fn a_computer_player_to_watch() {
     let mut d = arranged();
     let before = setup(&d).map;
-    // (the menu of Settlers IV has no way to it any more, that of all games has)
-    d.menu.world.only = Some(GameId::S4);
-    d.show("extras");
-    assert!(d.row("showcase").is_none());
-    for (front, only) in [(1, None), (0, None)] {
+    let strength = kept(&d).computer;
+    // (the menu of Settlers IV has it on its first page, that of all games behind one more button)
+    for (front, only) in [(1, None), (0, None), (0, Some(GameId::S4))] {
         d.menu.world.options.iter_mut().filter(|o| o.key == "front_page").for_each(|o| o.value = front);
         d.menu.world.only = only;
         d.menu.home(&mut d.ui);
@@ -816,14 +818,76 @@ fn a_computer_player_to_watch() {
         }
         assert!(d.row("showcase").is_some(), "first page {front}, menu of {only:?}");
     }
+    d.menu.world.presets.extend(sample::many().presets.into_iter().filter(|p| p.id == "ubo"));
+    // (a rule that the sample has not, as the table has it)
+    let rule = d.menu.world.options.iter().find(|o| o.key == "carriers").unwrap().clone();
+    let sturdy = wusel_options::find("sturdy_computers").map(|o| o.presets);
+    d.menu.world.options.push(Opt { key: "sturdy_computers".into(), presets: sturdy, value: 0, ..rule });
+    // the computer players at the first two places, nobody at the others
+    d.say("showcase", What::Press);
+    d.wait(0.6);
+    let who = |d: &Desk| {
+        let page = d.menu.shown();
+        let Some(Body::People(all)) = page.part("people") else { panic!("nobody") };
+        all.rows.iter().map(|r| if let wusel_ui::page::Cell::Press { name, .. } = &r.cells[1] { name.to_string() } else { String::new() }).collect::<Vec<_>>()
+    };
+    let there = who(&d);
+    assert_eq!(there[..2], ["Wusel AI Hard", "Wusel AI Hard"], "the same is said of both");
+    assert!(there.len() > 2 && there[2..].iter().all(|w| w == "Empty"), "{there:?}");
+    let ubo = wusel_options::balances::of("ubo").unwrap().0;
+    assert_eq!(setup(&d).called.id, ubo.id(), "its numbers, too, not only its options");
+    // a press on the sign goes on to the next strength, for this place alone, and round again; what is changed is said once
+    let asked = |d: &mut Desk| d.at("answer:0").is_some();
+    assert!(!asked(&mut d), "nothing is changed yet");
+    d.say("strength:1", What::Press);
+    d.wait(0.3);
+    assert!(asked(&mut d), "somebody has changed something");
+    d.click("answer:0");
+    assert_eq!(who(&d)[1], "Wusel AI Hard", "the other one stays");
+    let mut seen = vec![who(&d)[0].clone()];
+    for _ in 0..3 {
+        d.say("strength:1", What::Press);
+        d.wait(0.3);
+        assert!(!asked(&mut d), "said once");
+        seen.push(who(&d)[0].clone());
+    }
+    assert_eq!(seen[1..], ["Wusel AI Easy", "Wusel AI Normal", "Wusel AI Hard"], "{seen:?}");
+    assert!(!seen[0].starts_with("Wusel AI"), "first the one of the original: {seen:?}");
+    for _ in 0..4 {
+        d.say("strength:2", What::Press);
+        d.wait(0.2);
+        assert_eq!(who(&d)[0], "Wusel AI Hard");
+    }
+    assert_eq!(who(&d)[1], "Wusel AI Hard", "once around");
+    assert_eq!(kept(&d).computer, strength, "what is chosen here is for this match alone");
+    // one more: with a team of its own, Roman, too, and those who were there stay who they are
+    d.say("who:3", What::Press);
+    d.wait(0.3);
+    d.menu.event(&mut d.ui, &Event { seat: 0, page: "seat".into(), id: "ai:s4@3".into(), index: 0, what: What::Press });
+    d.wait(0.2);
+    d.say("begin", What::Press);
+    d.wait(0.6);
+    let begun = d.client.done.iter().find_map(|o| if let Out::TestMatch(s) = o { Some(s.clone()) } else { None }).expect("it begins");
+    d.client.done.clear();
+    let usual = Computer::new(S4_OWN, 3);
+    for (n, p) in begun.places.iter().enumerate().take(3) {
+        assert_eq!((p.computer.as_ref(), p.tribe.map(|t| (t.game, t.number)), p.team, p.closed), (Some(&usual), Some((GameId::S4, 0)), n as u8 + 1, false), "place {}", n + 1);
+    }
+    // (under these a hard Roman builds by the better plan: `a_hard_roman_builds_by_the_plan` in wusel-mind)
+    let value = |key| wusel_options::value_in(&begun.options, key);
+    assert_eq!((begun.goods, value("goal"), value("sturdy_computers")), (3, 0, 1));
+    d.menu.world.only = None;
+    d.menu.home(&mut d.ui);
+    d.wait(0.3);
+    d.show("extras");
     let mut begin = |change: &dyn Fn(&mut Desk, usize)| {
         d.say("showcase", What::Press);
         d.wait(0.6);
         assert_eq!((d.menu.page(), d.asked(|o| matches!(o, Out::TestMatch(_)))), ("free", 0), "nothing begins by itself");
         let there = setup(&d);
         let of: Vec<_> = there.places.iter().enumerate().filter(|p| p.1.computer.is_some()).map(|p| p.0 + 1).collect();
-        assert_eq!((of.len(), there.goods), (1, 3), "the opponent; whoever watches has the other place");
-        change(&mut d, of[0]);
+        assert_eq!((of, there.goods), (vec![2], 3), "the opponent; whoever watches has the first place");
+        change(&mut d, 2);
         d.say("begin", What::Press);
         d.wait(0.6);
         let begun = d.client.done.iter().find_map(|o| if let Out::TestMatch(s) = o { Some(s.clone()) } else { None }).expect("it begins");
@@ -838,7 +902,7 @@ fn a_computer_player_to_watch() {
         begun.places.iter().filter_map(|p| p.computer.as_ref().map(|c| (c.ai.clone(), c.level, p.tribe.map(|t| t.number)))).collect::<Vec<_>>()
     };
     let twice = |ai: &str, level, tribe| vec![(ai.to_owned(), level, Some(tribe)); 2];
-    assert_eq!(begin(&|_, _| {}), twice("plan-romans", 3, 0), "one of them where somebody sits");
+    assert_eq!(begin(&|_, _| {}), twice(S4_OWN, 3, 0), "the one that everybody gets, once where somebody sits");
     let another = begin(&|d, place| {
         d.say(&format!("who:{place}"), What::Press);
         d.wait(0.3);
@@ -856,12 +920,14 @@ fn a_computer_player_to_watch() {
         d.menu.event(&mut d.ui, &wusel_ui::ui::Event { seat: 0, page: wusel_ui::node::id("seat"), id: "show-build".into(), index: 0, what: What::Choose(4) });
         d.wait(0.2);
     });
-    assert_eq!(against.iter().filter(|c| **c == ("plan-romans".into(), 3, Some(0))).count(), 1, "{against:?}");
+    assert_eq!(against.iter().filter(|c| **c == (S4_OWN.into(), 3, Some(0))).count(), 1, "{against:?}");
     assert!(against.contains(&("plan-vikings-food".into(), 3, Some(1))), "with the people it plays: {against:?}");
     d.menu.home(&mut d.ui);
     d.wait(0.3);
     d.show("free");
     assert_eq!(setup(&d).map, before);
+    assert_eq!(kept(&d).computer, strength, "nor do the computer players play as there");
+    assert_ne!(setup(&d).called.id, ubo.id(), "nor are the rules those of the showcase any more");
 }
 
 /// For whoever looks for mistakes: computer players alone on a new random map, arranged first and then begun.

@@ -460,6 +460,10 @@ pub struct Game {
     /// What a script lets players see (scripted.rs).
     #[serde(default)]
     pub revealed: Vec<crate::scripted::Revealed>,
+    /// Who sees for the guests besides their towers (guests.rs). Only for pictures, so it is not
+    /// saved: the match says it again.
+    #[serde(skip)]
+    pub guest_eyes: Vec<crate::guests::Eye>,
 }
 
 /// Rule changes beyond the original game (the engine's gameplay options),
@@ -727,6 +731,7 @@ impl Game {
             tweaks: Tweaks { united_scripts: united, ..Tweaks::default() },
             forbidden: Vec::new(),
             revealed: Vec::new(),
+            guest_eyes: Vec::new(),
         };
         g.dark.players = played;
         g.rules = g.rules.take().map(|r| g.dark_rules(r));

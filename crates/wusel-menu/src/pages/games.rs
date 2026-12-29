@@ -558,6 +558,8 @@ impl Menu {
         let friends = w.online.friends.iter().filter(|f| f.state != Presence::Offline).count();
         main.push(Item { badge: if friends > 0 { friends.to_string().into() } else { "".into() }, ..me });
         main.push(self.small("extras", "support", Some(Sign::Ask)));
+        // (for now: see `Menu::open_showcase`)
+        main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
         if can.editor {
             main.push(self.small("editor", "editor", Some(Sign::Brush)));
         }

@@ -1,5 +1,5 @@
 //! The numbers of a match (option `clock`), in Settlers IV in the upper right corner and in the other
-//! games at the small map: how long it has lasted, how many pictures a second there are, in a
+//! games at the small map: in Settlers IV what the clock on the wall shows, how long it has lasted, how many pictures a second there are, in a
 //! network match how long the way there and back takes, and a speed other than the usual one.
 
 /// How the option counts.
@@ -11,20 +11,29 @@ pub struct Pulse {
     pub rate: Option<String>,
     pub delay: Option<String>,
     pub speed: Option<String>,
+    /// What the clock on the wall shows: not among the [`Pulse::lines`], they have no room for it.
+    pub hour: Option<String>,
 }
 
 impl Pulse {
     /// `speed`: the wanted one, and what the machine reaches if that is less.
     pub fn now(seconds: i64, delay: Option<u32>, speed: (f32, Option<f32>)) -> Pulse {
-        Pulse::of(crate::options::value("clock"), seconds, crate::fps::rate(), delay, speed)
+        let option = crate::options::value("clock");
+        let hour = (option > 0).then(|| {
+            let minutes = crate::dates::on_the_wall().rem_euclid(86_400) / 60;
+            format!("{:02}:{:02}", minutes / 60, minutes % 60)
+        });
+        Pulse { hour, ..Pulse::of(option, seconds, crate::fps::rate(), delay, speed) }
     }
 
     fn of(option: i32, seconds: i64, rate: u32, delay: Option<u32>, (speed, reached): (f32, Option<f32>)) -> Pulse {
         Pulse {
             time: (option > 0).then(|| crate::ui::script::hms(seconds)),
-            rate: (option == ALL && rate > 0).then(|| format!("{rate} FPS")),
+            // (nothing has been counted yet: its place is there)
+            rate: (option == ALL).then(|| if rate > 0 { format!("{rate} FPS") } else { "– FPS".into() }),
             delay: delay.filter(|_| option == ALL).map(|ms| format!("{ms} ms")),
             speed: (option > 0 && (speed - 1.0).abs() > 0.01).then(|| crate::pace::said(speed, reached)),
+            hour: None,
         }
     }
 
@@ -46,7 +55,6 @@ mod tests {
         assert_eq!(lines(1, 5, 60, None, 0.5), ["0:00:05", "0.5×"]);
         assert_eq!(lines(2, 5, 60, Some(40), 2.0), ["0:00:05", "60 FPS", "40 ms", "2×"]);
         assert_eq!(lines(1, 5, 60, None, crate::pace::MOST), ["0:00:05", "∞×"]);
-        // (nothing has been counted yet)
-        assert_eq!(lines(2, 5, 0, None, 1.0), ["0:00:05"]);
+        assert_eq!(lines(2, 5, 0, None, 1.0), ["0:00:05", "– FPS"]);
     }
 }

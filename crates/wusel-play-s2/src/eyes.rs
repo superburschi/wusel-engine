@@ -78,6 +78,9 @@ pub struct Eyes {
     stood: Vec<(Option<ObjId>, bool)>,
     /// The next rows for it; `None`: everything.
     rows: Option<usize>,
+    /// The nodes this player sees now, if the match goes by another game's fog; what he remembers
+    /// is still that of the state.
+    sight: Option<Vec<bool>>,
 }
 
 impl Eyes {
@@ -91,7 +94,17 @@ impl Eyes {
             *to = *from;
         }
         let scene = Scene::new(land, players);
-        let mut eyes = Self { player, scene, slice: 0, stones: Vec::new(), changes: 0, among: None, stood: Vec::new(), rows: None };
+        let mut eyes = Self {
+            player,
+            scene,
+            slice: 0,
+            stones: Vec::new(),
+            changes: 0,
+            among: None,
+            stood: Vec::new(),
+            rows: None,
+            sight: None,
+        };
         eyes.look_everywhere(state);
         eyes
     }
@@ -108,6 +121,22 @@ impl Eyes {
                 self.node(state, p);
             }
         }
+    }
+
+    /// What this player sees by the other game's fog; `None`: what the state says.
+    pub fn set_sight(&mut self, state: &State, sight: Option<Vec<bool>>) {
+        let old = std::mem::replace(&mut self.sight, sight);
+        let seen = |s: &Option<Vec<bool>>, i: usize| s.as_ref()?.get(i).copied();
+        for (i, p) in state.world.size().points().enumerate() {
+            if seen(&old, i) != seen(&self.sight, i) {
+                self.node(state, p);
+            }
+        }
+    }
+
+    /// Can this place be seen now?
+    pub fn sees(&self, state: &State, p: Pt) -> bool {
+        *self.knows(state, p) == Knows::Visible
     }
 
     /// Does the other game draw this?
@@ -176,14 +205,18 @@ impl Eyes {
         self.node(state, p);
     }
 
-    fn knows<'a>(&self, state: &'a State, p: Pt) -> &'a Knows {
+    /// What these eyes know of a node.
+    pub fn knows<'a>(&self, state: &'a State, p: Pt) -> &'a Knows {
         if let Some(seen) = self.among.as_ref().and_then(|a| a.seen.as_ref()) {
             let sees = seen.get(state.world.index(p)).copied().unwrap_or(false);
             return if sees { &Knows::Visible } else { &Knows::Unseen };
         }
-        match self.player {
-            Some(player) => state.fog_with_allies(p, player),
-            None => &Knows::Visible,
+        let Some(player) = self.player else { return &Knows::Visible };
+        let own = state.fog_with_allies(p, player);
+        match self.sight.as_ref().map(|s| s.get(state.world.index(p)).copied().unwrap_or(false)) {
+            Some(true) => &Knows::Visible,
+            Some(false) if *own == Knows::Visible => &Knows::Unseen,
+            _ => own,
         }
     }
 

@@ -46,16 +46,19 @@ pub fn cut(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4]) -> Vec<[u8; 3]> {
 /// land the new barracks will bring, not the border there is.
 #[test]
 fn rings_only_where_they_say_something() {
-    use wusel_play_s2::aid::{known, reach};
+    use wusel_formats_s2::terrain::Landscape;
+    use wusel_play_s2::{aid::{known, reach}, eyes::Eyes, terrain::Terrain};
     let (mut finished, mut sites) = (0, 0);
     for state in [settlement(0), settlement(9000)] {
-        assert_eq!(reach(&state, Some(0), HOMES[0]), None);
+        let eyes = |player| Eyes::new(&state, &Terrain::guess(&state, Landscape::Greenland), Vec::new(), player);
+        let (all, each) = (eyes(None), [0, 1, 2].map(|p| eyes(Some(p))));
+        assert_eq!(reach(&state, &each[0], HOMES[0]), None);
         for (_, o) in state.objects() {
             let (Kind::Building(_) | Kind::Site(_)) = &o.kind else { continue };
-            let (typ, stands) = known(&state, None, o.pos).unwrap();
+            let (typ, stands) = known(&state, &all, o.pos).unwrap();
             let player = state.world.owner(o.pos) - 1;
             let holds = state.book(player).house(typ).territory > 0;
-            assert_eq!(reach(&state, Some(player), o.pos), (!stands || !holds).then(|| state.reach(player, typ)), "{typ:?}");
+            assert_eq!(reach(&state, &each[usize::from(player)], o.pos), (!stands || !holds).then(|| state.reach(player, typ)), "{typ:?}");
             if holds && stands { finished += 1 } else if holds { sites += 1 }
         }
     }
@@ -321,4 +324,33 @@ fn only_the_land() {
     // the bar at the bottom is gone
     let bar = [400, 560, 100, 30];
     assert_ne!(cut(&with, size.0, bar), cut(&without, size.0, bar));
+}
+
+/// On the land of another game that game says what a player sees; what he remembers is still his own.
+#[test]
+fn another_game_says_what_is_seen() {
+    use wusel_formats_s2::terrain::Landscape;
+    use wusel_play_s2::{aid::known, eyes::Eyes, terrain::Terrain};
+    use wusel_s2::visibility::Fog as Knows;
+    let state = settlement(9000);
+    let size = state.world.size();
+    let mut eyes = Eyes::new(&state, &Terrain::guess(&state, Landscape::Greenland), Vec::new(), Some(0));
+    let (own, other) = (HOMES[0], HOMES[1]);
+    let begin = |eyes: &Eyes| size.points().map(|p| eyes.sees(&state, p)).collect::<Vec<_>>();
+    let before = begin(&eyes);
+    assert!(eyes.sees(&state, own) && !eyes.sees(&state, other) && known(&state, &eyes, other).is_none());
+
+    // The other game says: the neighbour's headquarters and nothing else.
+    eyes.set_sight(&state, Some(size.points().map(|p| p == other).collect()));
+    assert!(eyes.sees(&state, other) && !eyes.sees(&state, own));
+    assert!(known(&state, &eyes, other).is_some_and(|(_, stands)| stands) && known(&state, &eyes, own).is_none());
+    for p in size.points().filter(|&p| p != other) {
+        match state.fog_with_allies(p, 0) {
+            Knows::Visible => assert_eq!(*eyes.knows(&state, p), Knows::Unseen, "{p:?}"),
+            memory => assert_eq!(eyes.knows(&state, p), memory, "{p:?}"),
+        }
+    }
+
+    eyes.set_sight(&state, None);
+    assert_eq!(begin(&eyes), before);
 }

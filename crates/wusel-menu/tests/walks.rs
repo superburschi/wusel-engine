@@ -3912,7 +3912,7 @@ fn the_menu_of_an_original_game() {
         _ => Vec::new(),
     };
     // as little as possible, and nothing is further away than two steps
-    let all = ["Tutorial", "Campaigns", "Single player", "Multiplayer", "Load game", "Profile: Anna", "Help", "Map editor", "Options", "Quit"];
+    let all = ["Tutorial", "Campaigns", "Single player", "Multiplayer", "Load game", "Profile: Anna", "Help", "AI test", "Map editor", "Options", "Quit"];
     assert_eq!(names(&d, "main"), all);
     // what friends see of whoever plays is chosen beside their number
     let aside = |d: &Desk| d.menu.shown().aside.iter().map(|i| i.name.to_string()).collect::<Vec<_>>();
@@ -5553,6 +5553,82 @@ fn there_is_only_one_now() {
     d.menu.open(&mut d.ui, "start");
     d.menu.tell_one(&mut d.ui);
     assert!(!d.ui.is_open("message"));
+}
+
+/// Files of Settlers IV that are not as in any edition we know: whoever goes on with them says so, and the makers of the
+/// program hear of it; maps that are missing are only mentioned.
+#[test]
+fn odd_files_are_told() {
+    use wusel_menu::world::OddFiles;
+    let files = |n: usize| (0..n).map(|n| format!("GameData/file{n}.xml")).collect::<Vec<_>>();
+    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true };
+    let told = |odd: &OddFiles| {
+        let mut d = desk(World { odd: Some(odd.clone()), ..sample::full() });
+        d.show("options");
+        d.menu.tell_odd(&mut d.ui);
+        assert!(!d.ui.is_open("message"), "not over another page");
+        d.menu.open(&mut d.ui, "start");
+        d.wait(0.5);
+        d.menu.tell_odd(&mut d.ui);
+        d.wait(0.4);
+        assert!(d.ui.is_open("message"));
+        d
+    };
+    let mut d = told(&odd);
+    assert!(d.reads("/games/IV") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
+    d.click("answer:1");
+    assert_eq!((d.asked(|o| *o == Out::OddTold(true)), d.asked(|o| *o == Out::AskReport)), (1, 0));
+    d.menu.tell_odd(&mut d.ui);
+    assert!(!d.ui.is_open("message"), "once");
+    // another copy, or the same one again when it is whole
+    let mut d = told(&odd);
+    d.click("answer:0");
+    assert_eq!((d.menu.page(), d.asked(|o| matches!(o, Out::OddTold(_)))), ("files", 0));
+    d.menu.open(&mut d.ui, "start");
+    d.wait(0.5);
+    d.menu.tell_odd(&mut d.ui);
+    assert!(d.ui.is_open("message"), "nothing has been answered yet");
+    // from 0.6 on there is no way round
+    let mut d = told(&OddFiles { may_go_on: false, ..odd.clone() });
+    assert_eq!(d.at("answer:1"), None);
+    // only maps: nothing is wrong with the game
+    let mut d = told(&OddFiles { changed: Vec::new(), ..odd });
+    assert!(d.reads("Everything else works") && !d.reads("afresh once"));
+    d.click("answer:0");
+    assert_eq!((d.asked(|o| *o == Out::OddTold(false)), d.asked(|o| *o == Out::AskReport)), (1, 0));
+}
+
+/// A release that changes much: whoever has played before has to agree to begin with new settings, and nothing else is asked
+/// before that. Whoever is new is not asked.
+#[test]
+fn everybody_begins_afresh_once() {
+    let mut d = desk(World { starts_over: true, news_opens: true, ..sample::full() });
+    d.show("options");
+    d.menu.ask_start_over(&mut d.ui);
+    assert!(!d.ui.is_open("message"), "not over another page");
+    d.menu.open(&mut d.ui, "start");
+    d.wait(0.5);
+    for _ in 0..2 {
+        d.menu.ask_start_over(&mut d.ui);
+        d.menu.tell_unread(&mut d.ui);
+        d.wait(0.4);
+        assert!(d.reads("your settings go back") && d.reads("savegames") && d.reads("Everything as on the first day") && d.reads("big beta"));
+        assert_eq!((d.at("answer:1"), d.asked(|o| *o == Out::StartOver)), (None, 0));
+        // closing it is no way round
+        d.say_on("message", "", What::Back);
+        d.wait(0.4);
+        assert!(!d.ui.is_open("message"));
+    }
+    d.menu.ask_start_over(&mut d.ui);
+    d.wait(0.4);
+    d.click("answer:0");
+    assert_eq!(d.asked(|o| *o == Out::StartOver), 1);
+    for w in [World { starts_over: true, first: true, ..sample::full() }, sample::full()] {
+        let mut d = desk(w);
+        d.menu.open(&mut d.ui, "start");
+        d.menu.ask_start_over(&mut d.ui);
+        assert!(!d.ui.is_open("message"));
+    }
 }
 
 /// Whoever has no icon on the desktop is asked once, on the first page; "no" and "back" are answers.
