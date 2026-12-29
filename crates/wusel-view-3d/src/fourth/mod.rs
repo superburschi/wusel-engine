@@ -66,6 +66,8 @@ pub enum Built {
     /// How much of the scaffold and of the house is there, from 0 to 1
     Rising([f32; 2]),
     Done,
+    /// Only shown at the place where the player may build it
+    Planned,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -569,8 +571,10 @@ impl Fourth {
                 Built::Levelling => false,
                 Built::Rising([frame, walls]) => frame + walls > 0.0,
                 Built::Done => true,
+                // (it leaves nothing behind)
+                Built::Planned => false,
             };
-            if stood.yard.is_none() && house.built != Built::Levelling {
+            if stood.yard.is_none() && !matches!(house.built, Built::Levelling | Built::Planned) {
                 let yard = yard(Game::Fourth, &self.shape, node, &stood.fit);
                 stood.yard = Some(yard);
                 self.yards[1].push(yard);
@@ -776,6 +780,7 @@ impl Fourth {
                 return stage.stand(spot(house.id.into(), At::Sign), key, |stock, puts| puts.extend(stock.sign(Found::Nothing, 0).map(|kind| (kind, Place::new(at, 0.0, 0.8)))));
             }
             Built::Rising([frame, walls]) => seen.state = State::Rising { frame, walls },
+            Built::Planned => {}
             Built::Done => {
                 let busy = self.busy.get(&house.id);
                 // (a movement is over sooner or later, but a house goes on)
