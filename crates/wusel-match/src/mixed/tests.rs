@@ -137,6 +137,40 @@ fn soldiers_fall_in_both() {
     run(&mut m, 20);
 }
 
+/// A player of Settlers II sees his headquarters and his soldiers under way by the rules of Settlers
+/// IV, and nothing of the other's.
+#[test]
+fn guests_see_by_the_rules_of_settlers_four() {
+    use wusel_game::fog::Fog;
+    let Some((mut m, _)) = begin() else { return };
+    run(&mut m, 20);
+    let mixed = parts(&mut m);
+    let home = |mixed: &Mixed, own: bool| {
+        let pair = *mixed.pairs().iter().find(|p| p.real_in_s2 == own).unwrap();
+        mixed.s4.entities.get(pair.s4).unwrap().pos
+    };
+    let homes = [home(mixed, true), home(mixed, false)];
+    let sees = |mixed: &Mixed| [1, 2].map(|player| homes.map(|p| Fog::new(&mixed.s4, player).visible(p)));
+    assert_eq!(sees(mixed), [[true, false], [false, true]]);
+    // As far as the castle for which Settlers IV takes the headquarters: 45 cells.
+    let fog = Fog::new(&mixed.s4, 1);
+    let around = |n: i32| [(n, 0), (-n, 0), (0, n), (0, -n)].map(|(x, y)| homes[0].offset(x, y)).into_iter().filter(|&p| mixed.s4.world.inside(p));
+    assert!(around(40).all(|p| fog.visible(p)) && around(40).count() > 1);
+
+    // The soldiers are in the headquarters. On his way to a new guardhouse one sees the land.
+    assert!(mixed.s4.guest_eyes.is_empty(), "{:?}", mixed.s4.guest_eyes);
+    let mut probe = mixed.s2.as_ref().unwrap().clone();
+    let at = wusel_s2::opening::build_near_headquarters(&mut probe, 0, BuildingType::Guardhouse).unwrap();
+    *mixed.s2.as_mut().unwrap() = probe;
+    let radius = mixed.s4.guest_soldier_sees();
+    let under_way = (0..400).any(|_| {
+        run(&mut m, 20);
+        let mixed = m.mixed().unwrap();
+        mixed.s4.guest_eyes.iter().any(|e| (e.owner, e.radius) == (1, radius) && Fog::new(&mixed.s4, 1).visible(e.at))
+    });
+    assert!(under_way, "no soldier goes to {at:?} in {} ticks", m.tick());
+}
+
 /// Whoever has no tower left is out of the match in both games.
 #[test]
 fn without_towers_a_player_is_out_in_both() {

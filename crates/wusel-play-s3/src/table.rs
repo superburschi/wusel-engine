@@ -542,9 +542,19 @@ impl Table {
             shared.terrain.set_heights(&among.heights);
         }
         for viewer in &mut shared.viewers {
-            viewer.eyes.set_among(state, &shared.terrain, among.seen.clone());
+            // (a player's own sight stays: [`Self::set_sight`])
+            let seen = among.seen.clone().or_else(|| viewer.eyes.sight());
+            viewer.eyes.set_among(state, &shared.terrain, seen);
         }
         shared.among = Some(among);
+    }
+
+    /// What a player sees by the other game's fog; `None`: what the state says.
+    pub fn set_sight(&mut self, state: &State, player: u8, sight: Option<Vec<u8>>) {
+        let shared = &mut self.shared;
+        for viewer in shared.viewers.iter_mut().filter(|v| v.player == Some(player)) {
+            viewer.eyes.set_among(state, &shared.terrain, sight.clone());
+        }
     }
 
     /// Who there is of the other games, for the small map.

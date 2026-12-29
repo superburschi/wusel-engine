@@ -5,7 +5,9 @@ use super::Mixed;
 use crate::GameId;
 use wusel_game::entity::Kind;
 use wusel_game::grid::Pos;
+use wusel_game::guests::Eye;
 use wusel_game::military::warrior_type;
+use wusel_s2::data::Job;
 use wusel_s2::object::Kind as Kind2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +28,41 @@ pub struct Somebody {
     pub what: What,
 }
 
+/// Ticks until Settlers IV is told again who sees for its guests: more often than its fog asks.
+pub(super) const EYES: u32 = 20;
+/// So far ships and war machines of guests see, as those of Settlers IV.
+const VEHICLE_SEES: i32 = 20;
+
 impl Mixed {
+    /// On this land everybody sees by the rules of Settlers IV. It knows the land and the towers of
+    /// its guests; here it learns where their soldiers, ships and lookouts are.
+    pub(super) fn look_out(&mut self) {
+        let (soldier, lookout) = (self.s4.guest_soldier_sees(), self.s4.numbers().lookout_sight);
+        let mut eyes = Vec::new();
+        if let Some(s3) = self.s3() {
+            let movables = s3.movables.iter().filter(|m| m.visible && m.aboard.is_none() && !s3.is_guest(m.player));
+            eyes.extend(movables.filter_map(|m| {
+                let radius = if m.kind.is_ship() || m.kind.is_machine() { VEHICLE_SEES } else if m.kind.is_soldier() { soldier } else { return None };
+                Some(Eye { owner: m.player + 1, at: to_s4(m.pos), radius })
+            }));
+            let lookouts = s3.buildings.iter().filter(|b| b.kind == wusel_s3::kinds::BuildingKind::LookoutTower && b.is_occupied() && !s3.is_guest(b.player));
+            eyes.extend(lookouts.map(|b| Eye { owner: b.player + 1, at: to_s4(b.pos), radius: lookout }));
+        }
+        if let Some(s2) = self.s2() {
+            eyes.extend(s2.objects().filter_map(|(id, o)| {
+                let (player, radius) = match &o.kind {
+                    // (scouts look around for their player, too)
+                    Kind2::Figure(f) if (f.job.is_soldier() || f.job == Job::Scout) && s2.world.figures(o.pos).contains(&id) => (f.player, soldier),
+                    Kind2::Ship(s) => (s.player, VEHICLE_SEES),
+                    Kind2::Building(b) if b.typ == wusel_s2::data::BuildingType::LookoutTower && b.has_worker() => (b.node.player, lookout),
+                    _ => return None,
+                };
+                (!s2.is_guest(player)).then(|| Eye { owner: player + 1, at: self.grid().cell(o.pos), radius })
+            }));
+        }
+        self.s4.guest_eyes = eyes;
+    }
+
     /// Where the finished military buildings of the guests stand, with the player.
     pub fn towers(&self) -> Vec<(Pos, u8)> {
         let mut all = Vec::new();

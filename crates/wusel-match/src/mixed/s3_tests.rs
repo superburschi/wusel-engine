@@ -341,6 +341,54 @@ fn soldiers_fight_in_the_open() {
     assert_eq!(again.state_hash(), m.state_hash());
 }
 
+/// Whoever plays a tribe of another game sees what a player of Settlers IV would see there: his
+/// land, his towers, his soldiers, and all that of his allies, but nothing of the others.
+#[test]
+fn guests_see_by_the_rules_of_settlers_four() {
+    let Some((mut m, book)) = begin(&[EGYPTIANS, MAYANS]) else { return };
+    run(&mut m, 20);
+    let (s3, s4) = parts(&mut m);
+    let (home, theirs, field) = (s4.players[0].start, s4.players[1].start, open_field(s4));
+    let soldier = s4.guest_soldier_sees();
+    let sees = |s4: &Game, player: u8, p: Pos| wusel_game::fog::Fog::new(s4, player).visible(p);
+    // (nobody's tower or land reaches there)
+    assert!(soldier > 5 && field.dist(home) > 45 && field.dist(theirs) > 45, "{soldier}, {field:?} from {home:?} and {theirs:?}");
+    assert!(sees(s4, 1, home) && !sees(s4, 1, field) && !sees(s4, 1, theirs) && !sees(s4, 2, home) && !sees(s4, 2, field));
+    // (land of his own counts, however far from a tower)
+    let fog = wusel_game::fog::Fog::new(s4, 1);
+    let all = (0..s4.world.h).flat_map(|y| (0..s4.world.w).map(move |x| Pos::new(x, y)));
+    let land: Vec<Pos> = all.filter(|&p| s4.world.owner[s4.world.idx(p)] == 1).collect();
+    assert!(land.len() > 100 && land.iter().all(|&p| fog.visible(p)));
+
+    // One soldier in the field is enough to see it, for him and for nobody else.
+    let scout = s3.spawn_for_test(0, MovableKind::Swordsman1, 1, s3_ground::to_s3(field))[0];
+    run(&mut m, 20);
+    let at = s3_ground::to_s4(parts(&mut m).0.movables.get(scout).unwrap().pos);
+    let eyes = &m.mixed().unwrap().s4.guest_eyes;
+    assert!(eyes.iter().any(|e| (e.owner, e.at, e.radius) == (1, at, soldier)), "{eyes:?}");
+    assert!(eyes.iter().all(|e| e.owner == 1), "Settlers IV looks for its own players itself: {eyes:?}");
+    let s4 = parts(&mut m).1;
+    assert!(sees(s4, 1, field) && !sees(s4, 2, field));
+
+    // It is not saved, and known again at once.
+    let again = Match::from_bytes(&m.to_bytes(), &book).unwrap();
+    assert_eq!(again.mixed().unwrap().s4.guest_eyes, m.mixed().unwrap().s4.guest_eyes);
+    assert_eq!(again.state_hash(), m.state_hash());
+}
+
+/// Allies share what they see, whatever games their tribes come from.
+#[test]
+fn guests_see_for_their_allies() {
+    let Some((mut m, _)) = begin(&[EGYPTIANS, MAYANS]) else { return };
+    run(&mut m, 20);
+    let s4 = parts(&mut m).1;
+    let homes = [s4.players[0].start, s4.players[1].start];
+    let sees = |s4: &Game| [1, 2].map(|player| homes.map(|p| wusel_game::fog::Fog::new(s4, player).visible(p)));
+    assert_eq!(sees(s4), [[true, false], [false, true]]);
+    s4.mil.players[1].alliance = s4.alliance(1);
+    assert_eq!(sees(s4), [[true, true], [true, true]]);
+}
+
 /// In the peace at the beginning troops of both games stand beside each other, and one of them
 /// at a tower of the other game. Nobody is hurt and nothing is taken before it is over.
 #[test]

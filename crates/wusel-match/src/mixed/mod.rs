@@ -31,6 +31,7 @@ pub(crate) use s3_ground::{STEEPER, map_of_s3};
 pub use s3_link::{S3Link, TowerPair};
 
 use crate::save_layout;
+use people::EYES;
 use serde::{Deserialize, Serialize};
 use wusel_formats_s3::map::StartGoods;
 use wusel_game::game::{Command as S4Command, Game, MS_PER_TICK};
@@ -184,6 +185,9 @@ impl Mixed {
             link.run(s3, &mut self.s4, tick);
             news.s3 = s3.take_notices();
         }
+        if tick.is_multiple_of(EYES) {
+            self.look_out();
+        }
         news
     }
 
@@ -335,6 +339,8 @@ impl Mixed {
         };
         ready(&mut s4);
         s4.set_ahead(rest.ahead);
-        Ok(Self { s2, s4, s3, rest })
+        let mut mixed = Self { s2, s4, s3, rest };
+        mixed.look_out();
+        Ok(mixed)
     }
 }
