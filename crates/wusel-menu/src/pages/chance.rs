@@ -156,7 +156,6 @@ impl Menu {
         entries.push(line("seed", Value::Text { text: key.seed.to_string().into(), hint: self.t("key-seed-hint").into(), most: 6 }));
         entries.push(line("text", Value::Text { text: typed.into(), hint: self.t("key-hint").into(), most: super::key::TYPED }));
         entries.push(self.covered_line());
-
         let mut lines: Vec<String> = k.wrong.iter().map(|_| self.t("key-wrong")).collect();
         lines.extend(self.state(&w.state, "generating"));
         lines.extend(super::key::is_larger(&all).then(|| self.t("key-larger")));
@@ -314,14 +313,12 @@ impl Menu {
                 self.generator_for(GameId::S4);
                 self.set_dial("richness", Setting::Number(ORES[2]));
             }
-
             (What::Press, _) if name.starts_with("played:") => {
                 if let Ok(key) = name[7..].parse() {
                     self.take_key(key);
                 }
             }
             (What::Press, "take") if self.at.keyed.wrong.is_none() => {
-                self.has_played(&key.into());
                 self.at.free.wished = Some((Some(MapKey::from(key).path()), self.at.keyed.wish.clone()));
                 return false;
             }

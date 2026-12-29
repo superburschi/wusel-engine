@@ -1712,7 +1712,6 @@ impl Menu {
         if let Some(s) = &w.setup {
             p = p.with("rules", Body::Options(self.free_rules(s).into())).opening("rules-preset").opening("opt:goal").opening("wl-goal");
         }
-
         if let Some(pick) = self.strength_pick() {
             p = p.with("level", Body::Pick(pick));
         }
@@ -1782,7 +1781,6 @@ impl Menu {
     pub(crate) fn on_free(&mut self, ui: &mut Ui, e: &Event, name: &str, seat: usize) {
         let host = self.world.host();
         match (&e.what, name) {
-
             (What::Press, "begin") if host => self.begin(ui),
             (What::Press, "simulate") if !self.world.together() => {
                 self.begin(ui);
@@ -1909,6 +1907,10 @@ impl Menu {
         let Some(s) = self.arranged() else { return };
         // (as it was arranged: chance decides anew the next time)
         if let Some(p) = self.plan_now() {
+            // (whoever only looked at a random map has not played on it)
+            if let Some(key) = self.at.keyed.key.filter(|k| self.is_page_of_four() && p.path.as_ref() == Some(&k.path())) {
+                self.has_played(&key);
+            }
             self.world.memory.last = Some(p);
             (self.at.free.recalled, self.touched) = (false, true);
         }

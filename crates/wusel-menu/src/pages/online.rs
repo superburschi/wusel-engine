@@ -322,7 +322,6 @@ impl Menu {
             }
             match self.seen_row(&items, &o.rooms).and_then(|n| of(&n)) {
                 Some(r) => p = p.with("list", Body::Items(items.clone())).with("story", self.room_story(r)),
-
                 None => {
                     let text = match net.service {
                         Service::Off => "rooms-none-off",

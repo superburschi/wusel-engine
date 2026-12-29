@@ -342,7 +342,11 @@ impl Menu {
     fn filters_mut(&mut self, kind: &str) -> Vec<(&'static str, usize, &mut usize)> {
         use crate::pages::{library, maps};
         match kind {
-            "maps" => maps::FILTERS.iter().zip(&mut self.at.maps.filter).map(|(f, at)| (f.0, f.1, at)).collect(),
+            "maps" => {
+                let m = &mut self.at.maps;
+                let all = maps::FILTERS.iter().chain(&maps::OF_FOUR).zip(m.filter.iter_mut().chain(&mut m.of_four));
+                all.map(|(f, at)| (f.0, f.1, at)).collect()
+            }
             "library" => library::FILTERS.iter().zip(&mut self.at.library.filter).map(|(f, at)| (f.0, f.1, at)).collect(),
             _ => Vec::new(),
         }
@@ -354,7 +358,11 @@ impl Menu {
         let chosen = |names: &[(&str, usize)], at: &[usize]| names.iter().zip(at).filter(|(_, at)| **at > 0).map(|(f, at)| (f.0.to_string(), *at)).collect();
         let (game, filters) = match kind {
             "campaigns" => (&at.campaigns.game, BTreeMap::new()),
-            "maps" => (&at.maps.list.game, chosen(&maps::FILTERS, &at.maps.filter)),
+            "maps" => {
+                let mut all: BTreeMap<String, usize> = chosen(&maps::FILTERS, &at.maps.filter);
+                all.append(&mut chosen(&maps::OF_FOUR, &at.maps.of_four));
+                (&at.maps.list.game, all)
+            }
             "library" => (&at.library.list.game, chosen(&library::FILTERS, &at.library.filter)),
             "saves" => (&at.saves.game, BTreeMap::new()),
             "replays" => (&at.replays.game, BTreeMap::new()),

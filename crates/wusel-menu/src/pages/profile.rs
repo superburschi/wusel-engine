@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Whoever plays here, and their friends beside it, on one page (Settlers IV): what they played last, what they have
+//! Whoever plays here, and in Settlers IV their friends beside it, on one page: what they played last, what they have
 //! achieved, and the ways to everything else about them.
 
 use super::named;
@@ -46,19 +46,20 @@ impl Menu {
         }
         let one = |h: &Honour| Item { note: h.text.as_str().into(), pic: self.pic(Picture::Honour(h.id.clone())), ..Item::new(self.id(&format!("shown:{}", h.id)), &h.name) };
         let newest: Vec<Item> = w.honours.iter().filter(|h| h.done).take(NEWEST).map(one).collect();
-        if !newest.is_empty() {
+        if self.is_page_of_four() && !newest.is_empty() {
             p = p.with("honours", Body::Items(Items::new("profile-honours", newest)));
         }
 
         // the friends, those who are there first
         let service = w.can.friends && !matches!(net.service, Service::New { .. });
-        if service {
+        let beside = self.is_page_of_four();
+        if service && beside {
             let there = |i: &Item| i.sign.is_none();
             let mut all: Vec<Item> = self.friend_items().items.iter().map(|i| Item { note: i.note.clone(), ..i.clone() }).collect();
             all.sort_by_key(there);
             p = p.with("friends", Body::Items(Items::new("profile-friends", all)));
             p = p.with("code", self.search("code", &self.at.online.friend, "friend-hint")).code(self.id("code"));
-        } else if self.is_page_of_four() {
+        } else if beside {
             p = p.with("friends", Body::Items(Items::new("profile-friends", Vec::new())));
         }
 
@@ -67,8 +68,12 @@ impl Menu {
         p.aside = vec![over("profile-last", "profile-last", "replays-none-text"), over("friends", "friends", if service { "friends-none-text" } else { "friends-offline" })];
 
         let mut more = Vec::new();
-        if service && !self.at.online.friend.trim().is_empty() {
+        if service && beside && !self.at.online.friend.trim().is_empty() {
             more.push(self.small("add-friend", "add-friend", None));
+        }
+        if service && !beside {
+            // (the other menus have a page for them, and here no room on small screens)
+            more.push(self.small("friends", "friends", None));
         }
         if let (Some(c), true) = (&net.friend_code, service) {
             more.push(named(self.small("copy-friend", "copy-friend", None), &self.tw("friend-code", &[("code", c)])));
@@ -99,6 +104,10 @@ impl Menu {
             // (what can be done with a friend stands on the page of the friends)
             (What::Press, _) if name.starts_with("friend:") || name.starts_with("request:") => {
                 self.at.online.friends.chosen = name.into();
+                self.at.online.tab = 1;
+                self.open(ui, "online");
+            }
+            (What::Press, "friends") => {
                 self.at.online.tab = 1;
                 self.open(ui, "online");
             }

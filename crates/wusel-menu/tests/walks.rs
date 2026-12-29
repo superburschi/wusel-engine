@@ -4601,7 +4601,12 @@ fn a_random_map_with_what_its_match_needs() {
     let setup = d.menu.world.setup.clone().expect("its map is there");
     let peace = setup.options.iter().find(|o| o.0 == "peace_time").map(|o| o.1);
     assert_eq!((setup.goods, peace), (1, Some(wusel_match::options::peace_time(90))));
-    // the next time it is among those that were played, and there is much of everything again
+    // nobody has played on it yet, and as soon as somebody has it is there the next time, with much of everything again
+    let recent = |d: &Desk| d.menu.world.memory.random.played.len();
+    assert_eq!(recent(&d), 0);
+    d.say("begin", What::Press);
+    d.wait(0.3);
+    assert_eq!((d.asked(|o| matches!(o, Out::Start(_))), recent(&d)), (1, 1));
     d.show("maps");
     d.say("folders", What::Choose(2));
     let page = d.menu.shown();

@@ -932,3 +932,39 @@ fn a_test_match() {
     d.show("free");
     assert_eq!(setup(&d).map, before);
 }
+
+/// Settlers IV chooses whose maps there are and turns the order round, which the other menus know nothing of: it comes back
+/// as it was, and hides nothing there.
+#[test]
+fn whose_maps_there_are_comes_back() {
+    let four = |memory| World { memory, plans: Vec::new(), ..sample::original(GameId::S4) };
+    let at = |d: &Desk| {
+        let page = d.menu.shown();
+        let Some(Body::Pick(whose)) = page.part("filter") else { panic!("no choice") };
+        let Some(Body::Items(list)) = page.part("list") else { panic!("no list") };
+        let by = list.titles.iter().find(|h| h.sorts).expect("it is sorted by something");
+        (whose.at, by.name.to_string(), by.falls)
+    };
+    let mut d = desk(four(Memory::default()));
+    d.show("maps");
+    let all = d.menu.world.maps.len();
+    d.say("map-from", What::Choose(1));
+    d.say("sort:players", What::Press);
+    d.wait(0.3);
+    let once = at(&d);
+    d.say("sort:players", What::Press);
+    d.say("map-from", What::Choose(4));
+    d.wait(0.3);
+    let now = at(&d);
+    assert!(now.0 == 4 && now.1 == once.1 && now.2 != once.2, "{once:?} {now:?}");
+    let left = kept(&d);
+    let mut d = desk(four(Memory::read(&left.to_json())));
+    d.show("maps");
+    assert_eq!(at(&d), now);
+    let mut d = desk(World { memory: left, ..sample::full() });
+    d.show("maps");
+    assert!(d.menu.world.maps.len() >= all && !read(&d, "list").is_empty());
+    let Some(Body::Options(filters)) = d.menu.shown().part("filter").cloned() else { panic!("no filters") };
+    // (by what they are sorted is the same question everywhere)
+    assert!(filters.iter().all(|e| !e.changed || e.id == wusel_ui::node::id("filter:sort")), "nothing is hidden there");
+}

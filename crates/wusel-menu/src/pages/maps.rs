@@ -24,13 +24,22 @@ pub struct Maps {
     /// Opened from the editor.
     pub for_editor: bool,
     /// Which choice of each filter.
-    pub filter: [usize; 6],
+    pub filter: [usize; FILTERS.len()],
+    /// The same of what only the page of Settlers IV has, [`OF_FOUR`].
+    pub of_four: [usize; OF_FOUR.len()],
     /// Only those of this source (`World::sources`).
     pub origin: String,
 }
 
 /// The filters, with the number of their choices, "all" included.
 pub(crate) const FILTERS: [(&str, usize); 6] = [("players", 7), ("size", 5), ("kind", 3), ("origin", 3), ("land", 7), ("sort", 3)];
+
+/// What the page of Settlers IV has besides: whose maps there are (all, the game's, the player's from the time before, those made here,
+/// and loaded ones), and whether the list is sorted the other way round. They have a place of their own: the other menus
+/// have other choices there.
+pub(crate) const OF_FOUR: [(&str, usize); 2] = [("whose", 5), ("falls", 2)];
+const WHOSE: usize = 0;
+const FALLS: usize = 1;
 
 /// Where the originals kept their maps, as choices of the filters `kind` and `origin`. The first:
 /// all of them.
@@ -60,12 +69,7 @@ fn key(m: &MapEntry) -> String {
 
 /// Its place in [`FILTERS`]; the sources that have brought maps follow its own choices.
 const ORIGIN: usize = 3;
-/// The last of them, and how many ways there are; from there on they are the other way round (Settlers IV).
 const SORT: usize = 5;
-const SORTS: usize = 3;
-/// Whose maps there are on the page of Settlers IV: all, the game's, the player's from the time before, those made here, and
-/// loaded ones.
-const FROM: usize = 5;
 
 impl Menu {
     /// The choices of the filters `kind` and `origin`. In the menu of an original game there are its
@@ -73,7 +77,7 @@ impl Menu {
     fn map_kind(&self) -> (usize, usize) {
         let m = &self.at.maps;
         match self.world.only {
-            Some(GameId::S4) => (FOLDERS[self.folder()].0, m.filter[3]),
+            Some(GameId::S4) => (FOLDERS[self.folder()].0, m.of_four[WHOSE]),
             Some(_) => FOLDERS[self.folder()],
             None => (m.filter[2], m.filter[3]),
         }
@@ -86,7 +90,7 @@ impl Menu {
     }
 
     /// Settlers IV has a page of its own for them: single player and multiplayer beside each other, and whose they are is
-    /// chosen above the list ([`FROM`]).
+    /// chosen above the list ([`OF_FOUR`]).
     pub(crate) fn is_page_of_four(&self) -> bool {
         self.world.only == Some(GameId::S4)
     }
@@ -96,7 +100,7 @@ impl Menu {
         self.origin(m).is_some_and(|o| !self.world.sources.iter().any(|s| s.id == o.source && s.own))
     }
 
-    /// Whose it is, as one of [`FROM`].
+    /// Whose it is, as one of [`OF_FOUR`].
     fn whose(&self, m: &MapEntry) -> usize {
         let here = |p: &std::path::Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wuselmap"));
         match m.path() {
@@ -208,7 +212,7 @@ impl Menu {
     /// By what the list is sorted, and whether it begins at the other end: the most players and the largest maps come first.
     fn map_order(&self) -> (usize, bool) {
         let n = self.at.maps.filter[SORT];
-        (n % SORTS, (n % SORTS != 0) != (n >= SORTS && self.is_page_of_four()))
+        (n, (n != 0) != (self.at.maps.of_four[FALLS] != 0 && self.is_page_of_four()))
     }
 
     fn map_filter(&self) -> (Filter, SortBy) {
@@ -346,8 +350,8 @@ impl Menu {
         }
         p = match self.is_page_of_four() {
             true => {
-                let names = (0..FROM).map(|n| self.t(&format!("maps-from-{n}"))).collect();
-                p.with("filter", Body::Pick(self.pick("map-from", "", names, m.filter[ORIGIN])))
+                let names = (0..OF_FOUR[WHOSE].1).map(|n| self.t(&format!("maps-from-{n}"))).collect();
+                p.with("filter", Body::Pick(self.pick("map-from", "", names, m.of_four[WHOSE])))
             }
             false => p.with("filter", Body::Options(self.map_filters().into())),
         };
@@ -531,19 +535,21 @@ impl Menu {
                 let folder = n.checked_sub(1).and_then(|n| self.folders().get(n).copied()).unwrap_or(0);
                 self.set_folder(folder);
             }
-            (What::Choose(n), "map-from") => self.at.maps.filter[ORIGIN] = if *n == self.at.maps.filter[ORIGIN] { 0 } else { (*n).min(FROM - 1) },
+            (What::Choose(n), "map-from") => {
+                let now = &mut self.at.maps.of_four[WHOSE];
+                *now = if n == now { 0 } else { (*n).min(OF_FOUR[WHOSE].1 - 1) };
+            }
             (What::Press, "map-from") => self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.into(), e.seat)),
             (What::Text(t), "search") => self.at.maps.list.text = t.clone(),
             (What::Press, "sort:name" | "sort:players" | "sort:size") => {
                 let by = ["sort:name", "sort:players", "sort:size"].iter().position(|s| *s == name).unwrap_or(0);
                 // (once more: by name again)
-                let four = self.is_page_of_four();
-                let now = &mut self.at.maps.filter[SORT];
-                *now = match () {
-                    _ if *now % SORTS != by => by,
+                let (four, m) = (self.is_page_of_four(), &mut self.at.maps);
+                (m.filter[SORT], m.of_four[FALLS]) = match m.filter[SORT] == by {
+                    false => (by, 0),
                     // (there the other way round)
-                    _ if four => (*now + SORTS) % (2 * SORTS),
-                    _ => 0,
+                    true if four => (by, 1 - m.of_four[FALLS]),
+                    true => (0, 0),
                 };
             }
             (What::Choose(n), _) if name.starts_with("filter:") => {

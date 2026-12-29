@@ -725,7 +725,7 @@ impl Menu {
             }
             "show" => {
                 self.at.maps.list = List::default();
-                self.at.maps.filter = Default::default();
+                (self.at.maps.filter, self.at.maps.of_four) = Default::default();
                 self.at.maps.origin = s.id.clone();
                 self.open(ui, "maps");
             }

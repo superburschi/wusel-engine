@@ -1259,7 +1259,6 @@ fn modes_row(b: &mut Ground, modes: &Pick, x: f32, y: f32, wide: f32, theme: &Th
         let help = modes.notes.get(n).map_or("", |h| &**h);
         b.put(what.picks(modes.id, n, true).off(n == last && !on).help(help), from, y + 1.0, w, 26.0);
         if on {
-
             corners(b, from, y + 1.0, w, 26.0);
         }
         from += w + 8.0;
@@ -1602,7 +1601,6 @@ fn listed(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
         let high = end - inner - 9.0;
         match body {
             Body::Items(list) => {
-
                 let many = (high / 26.0).floor() * 26.0;
                 b.put(dense(list, l - 28.0, z, theme), left + 8.0, inner, l - 12.0, many);
             }
