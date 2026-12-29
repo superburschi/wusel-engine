@@ -12,7 +12,8 @@
 //!
 //! Or it is one plain window as in the original, only easier to read: black, with the newest few lines
 //! of messages and chat together, and two small signs beside each other in its corner: more of them, and
-//! none. The line for writing is there wherever somebody reads it, otherwise as long as somebody writes.
+//! none. The line for writing is there as long as somebody writes, as in the original: Enter opens it, and Enter sends
+//! what is written and closes it. Whoever has no keys finds it wherever they read what was said.
 
 use super::edges::LINE;
 use super::script::{Msg, game_seconds, hms};
@@ -538,9 +539,10 @@ impl Ui {
         (apart() || one()) && !self.script.tutorial_game
     }
 
-    /// All of it is in one window, whose line for writing stays open. (The keyboard of a phone would cover the land.)
-    pub fn has_one_window(&self) -> bool {
-        one() && self.has_chat() && !self.touch
+
+    /// The line for writing is there: somebody writes, or a finger needs it to begin.
+    fn has_line(&self) -> bool {
+        self.news.typing.is_some() || self.touch && self.news.may_chat
     }
 
     /// When a line was said.
@@ -732,7 +734,7 @@ impl Ui {
         let line = line_of(self.touch);
         let mut inner = lines_in(area);
         (inner[1], inner[3]) = (inner[1] + HEAD + GAP, inner[3] - HEAD - GAP);
-        if talks && (self.news.may_chat || self.news.typing.is_some()) {
+        if talks && self.has_line() {
             inner[3] -= line;
             self.draw_writing(gpu, cache, batch, white, [inner[0], inner[1] + inner[3], inner[2], line]);
         }
@@ -744,7 +746,7 @@ impl Ui {
         let (width, height) = (self.screen.0 as f32, self.screen.1 as f32);
         let (size, tab) = self.news.shown();
         let line = line_of(self.touch);
-        let writes = self.news.typing.is_some() || self.news.may_chat;
+        let writes = self.has_line();
         let all = self.listed(tab, size == Size::Large);
         let left = self.beside_pages(FEW as f32 * line + 2.0 * EDGE);
         if size == Size::Folded || all.is_empty() && !writes {
@@ -788,8 +790,11 @@ impl Ui {
         if writes {
             self.draw_writing(gpu, cache, batch, white, [inner[0], inner[1] + inner[3] + 4.0, words, line]);
         }
-        inner[3] += 0.5;
-        self.draw_lines(gpu, cache, sets, batch, white, inner, line, tab, past);
+        // (nobody who writes the first line needs to hear that there is none)
+        if rows > 0 {
+            inner[3] += 0.5;
+            self.draw_lines(gpu, cache, sets, batch, white, inner, line, tab, past);
+        }
     }
 
     /// How many lines these entries take, at most so many.

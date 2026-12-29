@@ -33,7 +33,7 @@ pub fn news(map: &str, text: &str) -> Option<String> {
     if !crate::options::may_say_map_words() {
         return None;
     }
-    let help = crate::options::may_ask_for_help().then(|| {
+    let help = crate::options::may_open_help().then(|| {
         let keys = crate::keys::Keys::new(crate::keys::Rules::now(true), &crate::home::controls::read());
         keys.called(crate::keys::Own::Manual).filter(|_| !crate::touch::is_phone())
     });

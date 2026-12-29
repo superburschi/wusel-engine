@@ -20,8 +20,6 @@ const FONT: u8 = 9;
 pub struct NetUi {
     /// Chat line being typed (Enter opens, Enter sends, Esc cancels).
     pub input: Option<String>,
-    /// Enter only sends: the line stays for the next one until somebody presses Esc or clicks on the land.
-    pub stays: bool,
     /// What stood in it when the keyboard of a phone was put away, for the next time.
     draft: String,
     /// Whom the lines are for.
@@ -61,7 +59,7 @@ impl NetUi {
             match key {
                 PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => {
                     let line = std::mem::take(line);
-                    self.input = self.stays.then(String::new);
+                    self.input = None;
                     if !line.trim().is_empty()
                         && let Err(why) = session.say_to(session.player(), self.to.clone(), line.trim())
                     {
@@ -87,13 +85,6 @@ impl NetUi {
     pub fn open_chat(&mut self, session: &Session) {
         if session.chat_allowed() {
             self.input = Some(std::mem::take(&mut self.draft));
-        }
-    }
-
-    /// A click on the land: whoever has the line open all the time plays on.
-    pub fn leave_line(&mut self) {
-        if self.stays && self.input.is_some() {
-            self.put_aside();
         }
     }
 
@@ -289,6 +280,24 @@ mod tests {
         assert_eq!(net.shown_of(3), [2]);
         net.input = Some(String::new());
         assert_eq!(net.shown_of(3), [0, 1, 2]);
+    }
+
+    /// Enter sends what is written and closes the line, as in the original; Esc only closes it.
+    #[test]
+    fn a_line_is_sent_and_closed() {
+        let mut session = crate::among::placeholder().unwrap();
+        let mut net = NetUi::default();
+        let enter = PhysicalKey::Code(KeyCode::Enter);
+        assert!(!net.key(&mut session, enter, None), "that key only opens it, and somebody else asks for that");
+        net.input = Some("hello".into());
+        assert!(net.key(&mut session, enter, None));
+        assert_eq!((net.input.as_deref(), net.refused.is_some()), (None, false));
+        assert_eq!(session.chat().last().map(|l| l.text.as_str()), Some("hello"));
+        // nothing written: nothing is said
+        net.input = Some(" ".into());
+        assert!(net.key(&mut session, enter, None) && net.input.is_none() && session.chat().len() == 1);
+        net.input = Some("wait".into());
+        assert!(net.key(&mut session, PhysicalKey::Code(KeyCode::Escape), None) && net.input.is_none() && session.chat().len() == 1);
     }
 
     #[test]

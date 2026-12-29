@@ -72,6 +72,11 @@ pub(super) fn is_trial(o: &Opt) -> bool {
     wusel_options::EXPERIMENTAL.contains(&&*o.key)
 }
 
+/// Nobody has approved it for Settlers IV yet, and it is for that game alone.
+fn is_waiting(o: &Opt) -> bool {
+    o.games == [GameId::S4] && wusel_options::WAITING.contains(&&*o.key)
+}
+
 impl Menu {
     // ---- one option ----
 
@@ -86,12 +91,14 @@ impl Menu {
 
     /// Something that is still being tried out, and nobody has asked for that.
     pub(crate) fn left_out(&self, o: &Opt) -> bool {
-        is_trial(o) && !self.experiments()
+        // (where all is about Settlers IV, what it shares with others has nothing to say either)
+        let waits = is_waiting(o) || self.is_page_of_four() && wusel_options::WAITING.contains(&&*o.key);
+        (is_trial(o) || waits) && !self.experiments()
     }
 
     /// People to play that nobody is offered now.
     pub(crate) fn hides_tribes(&self, s: &Setup) -> bool {
-        let of = |o: &Opt| self.left_out(o) && self.fits_game(o, tag(s.rules()));
+        let of = |o: &Opt| is_trial(o) && self.left_out(o) && self.fits_game(o, tag(s.rules()));
         self.world.host() && !s.campaign && self.world.options.iter().any(of)
     }
 
@@ -258,7 +265,7 @@ impl Menu {
         Entry {
             changed: o.presets.is_some_and(|p| o.in_game(p[base.min(2)], game) != value),
             off: o.off.is_some() || fixed,
-            mark: is_trial(o).then(|| (Sign::Trial, self.t("experimental").into())),
+            mark: (is_trial(o) || is_waiting(o)).then(|| (Sign::Trial, self.t("experimental").into())),
             ..Entry::new(self.id(&format!("opt:{}", o.key)), &self.option_name(o), &self.option_help(o, value), control)
         }
     }
