@@ -72,6 +72,11 @@ pub(super) fn is_trial(o: &Opt) -> bool {
     wusel_options::EXPERIMENTAL.contains(&&*o.key)
 }
 
+/// Nobody has approved it for Settlers IV yet, and it is for that game alone.
+fn is_waiting(o: &Opt) -> bool {
+    o.games == [GameId::S4] && wusel_options::WAITING.contains(&&*o.key)
+}
+
 impl Menu {
     // ---- one option ----
 
@@ -86,12 +91,14 @@ impl Menu {
 
     /// Something that is still being tried out, and nobody has asked for that.
     pub(crate) fn left_out(&self, o: &Opt) -> bool {
-        is_trial(o) && !self.experiments()
+        // (where all is about Settlers IV, what it shares with others has nothing to say either)
+        let waits = is_waiting(o) || self.is_page_of_four() && wusel_options::WAITING.contains(&&*o.key);
+        (is_trial(o) || waits) && !self.experiments()
     }
 
     /// People to play that nobody is offered now.
     pub(crate) fn hides_tribes(&self, s: &Setup) -> bool {
-        let of = |o: &Opt| o.rule && self.left_out(o) && self.fits_game(o, tag(s.rules()));
+        let of = |o: &Opt| o.rule && is_trial(o) && self.left_out(o) && self.fits_game(o, tag(s.rules()));
         self.world.host() && !s.campaign && self.world.options.iter().any(of)
     }
 
@@ -258,7 +265,7 @@ impl Menu {
         Entry {
             changed: o.presets.is_some_and(|p| o.in_game(p[base.min(2)], game) != value),
             off: o.off.is_some() || fixed,
-            mark: is_trial(o).then(|| (Sign::Trial, self.t("experimental").into())),
+            mark: (is_trial(o) || is_waiting(o)).then(|| (Sign::Trial, self.t("experimental").into())),
             ..Entry::new(self.id(&format!("opt:{}", o.key)), &self.option_name(o), &self.option_help(o, value), control)
         }
     }
@@ -628,8 +635,7 @@ impl Menu {
     /// The looks besides the usual one are for whoever looks for them: with all options, in a search,
     /// or while one of them is worn.
     fn shows_looks(&self, value: i32) -> bool {
-        let usual = wusel_options::find("menu").map_or(1, |o| o.presets[wusel_options::RECOMMENDED]);
-        self.at.options.experts || !self.at.options.text.is_empty() || value != usual
+        self.at.options.experts || !self.at.options.text.is_empty() || value != wusel_options::OUR_MENU
     }
 
     /// Its lines: whose it is, and for ours what it looks like.
@@ -655,7 +661,6 @@ impl Menu {
         if o.off.is_some() || way == self.menu_way(o) {
             return;
         }
-        let usual = wusel_options::find("menu").map_or(1, |o| o.presets[wusel_options::RECOMMENDED]);
         if way > 0 {
             let value = i32::from(way == 1);
             // (it is not among the others while the menu is ours)
@@ -664,7 +669,7 @@ impl Menu {
                 false => self.out(Out::Set { key: "menus_drawn".into(), value }),
             }
         }
-        self.set_option(ui, "menu", if way == 0 { usual } else { 0 });
+        self.set_option(ui, "menu", if way == 0 { wusel_options::OUR_MENU } else { 0 });
     }
 
     /// The lines of an option in a list.

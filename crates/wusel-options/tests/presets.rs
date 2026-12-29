@@ -634,3 +634,20 @@ fn new_codes() {
     println!("{}\n", p.to_text(engine));
     println!("{}\n", encode(Kind::Preset, "7.0.1", &future()));
 }
+
+/// Whoever goes from Vanilla to Classic or Modern gets no other form of the menu with it, but all the rest.
+#[test]
+fn a_preset_brings_no_menu() {
+    for key in ["menu", "front_page"] {
+        assert_eq!(find(key).unwrap().presets, [0; 3], "{key}");
+    }
+    // (whether the old menus of the other games are tidied up is a matter of Vanilla alone)
+    for key in ["menus_tidy", "menus_drawn"] {
+        let of = find(key).unwrap().presets;
+        assert_eq!(of[1], of[2], "{key}");
+    }
+    let modern = Preset::builtin(RECOMMENDED);
+    for o in OPTIONS.iter().filter(|o| o.in_presets()) {
+        assert_eq!(modern.value(o), o.presets[RECOMMENDED], "{}", o.key);
+    }
+}

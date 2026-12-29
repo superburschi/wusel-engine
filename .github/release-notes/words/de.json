@@ -1110,5 +1110,18 @@
  "Settlers IV: fewer computer players to choose from; those still on trial appear when experimental things are shown": "Die Siedler IV: weniger Computergegner zur Auswahl; die noch in Erprobung erscheinen, wenn Experimentelles gezeigt wird",
  "Settlers IV: long matches and winding forward need less computing": "Siedler IV: Lange Partien und das Vorspulen brauchen weniger Rechenzeit",
  "Linux: the AppImage is there again and keeps itself up to date": "Linux: Das AppImage ist wieder dabei und hält sich selbst aktuell",
- "Settlers IV: the small map of a large map is drawn faster": "Siedler IV: Die kleine Karte wird auf großen Karten schneller gezeichnet"
+ "Settlers IV: the small map of a large map is drawn faster": "Siedler IV: Die kleine Karte wird auf großen Karten schneller gezeichnet",
+ "The menu of Settlers IV is new: every page stands on the game's own board, with dense lists that can be sorted, and none is wider than 16:9": "Das Menü von Siedler IV ist neu: Jede Seite steht auf der eigenen Tafel des Spiels, mit dichten Listen, die sich sortieren lassen, und keine ist breiter als 16:9",
+ "Settlers IV has one menu now, made of its own pictures; the options for other forms of it are gone there": "Siedler IV hat jetzt ein einziges Menü aus seinen eigenen Bildern; die Optionen für andere Formen davon entfallen dort",
+ "Random maps of Settlers IV: goods, goal and peace are chosen with the map, HGHG and HGLG with one press, and the maps played last come back with another": "Zufallskarten von Siedler IV: Waren, Ziel und Frieden werden mit der Karte gewählt, HGHG und HGLG mit einem Druck, und die zuletzt gespielten Karten kommen mit einem weiteren zurück",
+ "The first page of Settlers IV leads to your profile, with your last matches, your achievements and your friends": "Die erste Seite von Siedler IV führt zu deinem Profil mit deinen letzten Partien, deinen Erfolgen und deinen Freunden",
+ "Multiplayer in Settlers IV: a filter shows only matches with friends, and they stand first": "Mehrspieler in Siedler IV: Ein Filter zeigt nur Partien mit Freunden, und sie stehen vorn",
+ "Maps from the net are always offered; the option for them is gone": "Karten aus dem Netz werden immer angeboten; die Option dafür entfällt",
+ "Reporting a mistake is on Ctrl+F1, F2 still works": "Einen Fehler melden liegt auf Strg+F1, F2 geht weiterhin",
+ "Settlers IV: in a match, Enter opens the chat and Enter sends and closes it, as in the original": "Siedler IV: In einer Partie öffnet Enter den Chat, und Enter sendet und schließt ihn, wie im Original",
+ "Settlers IV: the two signs above the panel open the game's own pages for savegames and settings again": "Siedler IV: Die zwei Zeichen über der Leiste öffnen wieder die eigenen Seiten des Spiels für Spielstände und Einstellungen",
+ "Settlers IV: the \"?\", chains of goods and other additions to a match are shown with \"Show experimental things\"; F1 still opens the help": "Siedler IV: Das „?“, Warenketten und andere Zusätze in einer Partie erscheinen mit „Experimentelles zeigen“; F1 öffnet weiterhin die Hilfe",
+ "Settlers IV: a click on the coloured number of a player in the lobby chooses the colour": "Siedler IV: Ein Klick auf die farbige Zahl eines Spielers in der Lobby wählt die Farbe",
+ "Settlers IV starts with its new menu, also for whoever had another one; presets no longer change the menu": "Siedler IV beginnt mit seinem neuen Menü, auch wer vorher ein anderes hatte; Voreinstellungen ändern das Menü nicht mehr",
+ "Large maps with much going on are drawn faster": "Große Karten, auf denen viel los ist, werden schneller gezeichnet"
 }

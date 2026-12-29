@@ -3897,6 +3897,7 @@ fn leave_match(r: &mut Running, result: Option<launch::GameResult>) {
         beside: r.beside.take(),
         waiting: Default::default(),
     };
+    options::plays_four(false);
     home::leave::begin(r, old, result, outcome);
 }
 

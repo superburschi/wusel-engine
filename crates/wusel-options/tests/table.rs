@@ -612,3 +612,12 @@ fn groups_of_the_settings() {
         assert!(of.iter().enumerate().all(|(n, key)| find(key).is_some() && !of[..n].contains(key)), "{name}: {of:?}");
     }
 }
+
+/// What waits for a word in Settlers IV is there, belongs to the player alone, and has something of the original to fall back on.
+#[test]
+fn what_waits_is_of_the_interface() {
+    for key in wusel_options::WAITING {
+        let o = wusel_options::find(key).unwrap_or_else(|| panic!("{key} is gone"));
+        assert!(o.scope == wusel_options::Scope::Local && o.fits(&[wusel_options::Game::S4]), "{key}");
+    }
+}

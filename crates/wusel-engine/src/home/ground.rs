@@ -269,7 +269,7 @@ impl Canvas for S4 {
             self.pipe.update(&gpu.device, &gpu.queue);
         }
         if let Some(mesh) = &mut self.mesh {
-            mesh.rebuild(&gpu.device, seen);
+            mesh.rebuild(gpu, seen);
         }
         self.sprites.begin_frame(&gpu.device, &gpu.queue, camera.zoom);
         self.batch.clear();

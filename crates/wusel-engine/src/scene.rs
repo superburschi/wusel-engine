@@ -1209,6 +1209,7 @@ impl Scene {
 
     /// `parts`: made for this session's match and player.
     pub fn of_parts(parts: Parts, session: Session, center: Option<[f32; 2]>, zoom: f32) -> Self {
+        crate::options::plays_four(true);
         let saved_at = session.running().seconds();
         let Parts { player, data, texture_set, sprites, sprite_pipe, ui_pipe, ui, mil, land, land_pipe, sets, damage, guests } = parts;
         let game = session.game();
@@ -2095,7 +2096,7 @@ impl Scene {
             (_, true) => landscape::Needs::Soon,
             _ => landscape::Needs::All,
         };
-        if self.land.update(&gpu.device, parts, needs, key, due, |i| tile_of(world, fog, i)) {
+        if self.land.update(gpu, parts, needs, key, due, |i| tile_of(world, fog, i)) {
             self.land_refreshed = std::time::Instant::now();
         }
         self.ground_from_afar = far || needs == landscape::Needs::Soon && !self.land.is_whole();
@@ -3702,7 +3703,6 @@ impl Scene {
             others.find(|(_, name)| name == who).map(|(p, _)| p).or_else(|| (crate::platform::get().player_name() == who).then_some(me))
         };
         let may_chat = session.is_multiplayer() && session.chat_allowed();
-        self.net.stays = self.ui.has_one_window();
         let line = |l: &wusel_net::lockstep::Line| crate::ui::news::Heard { who: session.sender(l), by: writer(&l.from), text: l.text.clone(), ours: session.is_ours(l) };
         let to = self.net.hearers(session).filter(|_| may_chat);
         let known = self.ui.heard();

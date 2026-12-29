@@ -5971,6 +5971,17 @@ fn more_colours() {
     d.wait(0.3);
     let (all, locked) = count(&d);
     assert!(all == 64 && (2..30).contains(&locked), "{all} {locked}");
+
+    // a look may have the number pressed itself, which leads straight to them
+    d.key(Key::Escape);
+    d.wait(0.5);
+    let color = |d: &Desk| d.menu.world.setup.as_ref().and_then(|s| s.place(own)).map(|p| p.color);
+    let before = color(&d);
+    d.say(&format!("color:{own}"), What::Press);
+    d.wait(0.3);
+    d.say_on("seat", "its-color:9", What::Press);
+    d.wait(0.3);
+    assert!(before != Some(9) && color(&d) == Some(9), "{before:?} {:?}", color(&d));
 }
 
 /// Friends need not know who is there.

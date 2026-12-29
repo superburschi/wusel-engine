@@ -561,6 +561,7 @@ impl Play {
             // (the seats begin with it, `seen_as`)
             play.view = (vec![v.view(); play.seats.len()], v.open);
         }
+        crate::options::plays_four(false);
         play.session.keep_past();
         play.playback = play.session.timeline(&mut play.paused).is_some().then(|| Playback::new(gpu, format));
         play.tell_mode();

@@ -1110,5 +1110,18 @@
  "Settlers IV: fewer computer players to choose from; those still on trial appear when experimental things are shown": "工人物语4：可选的电脑玩家更少；仍在试验中的会在显示实验内容时出现",
  "Settlers IV: long matches and winding forward need less computing": "工人物语4：长时间对局和快进所需的计算更少",
  "Linux: the AppImage is there again and keeps itself up to date": "Linux：AppImage 重新提供，并会自动更新",
- "Settlers IV: the small map of a large map is drawn faster": "工人物语4：大型地图的小地图绘制更快"
+ "Settlers IV: the small map of a large map is drawn faster": "工人物语4：大型地图的小地图绘制更快",
+ "The menu of Settlers IV is new: every page stands on the game's own board, with dense lists that can be sorted, and none is wider than 16:9": "工人物语4的菜单焕然一新：每个页面都位于游戏自己的面板上，列表紧凑且可以排序，并且不会宽于16:9",
+ "Settlers IV has one menu now, made of its own pictures; the options for other forms of it are gone there": "工人物语4现在只有一套由其自身图片构成的菜单；其他样式的选项已从那里移除",
+ "Random maps of Settlers IV: goods, goal and peace are chosen with the map, HGHG and HGLG with one press, and the maps played last come back with another": "工人物语4的随机地图：物资、目标与和平时间随地图一起选择，HGHG和HGLG一键即可，最近玩过的地图再按一下就能找回",
+ "The first page of Settlers IV leads to your profile, with your last matches, your achievements and your friends": "工人物语4的首页可以进入你的个人资料，其中有你最近的对局、成就和好友",
+ "Multiplayer in Settlers IV: a filter shows only matches with friends, and they stand first": "工人物语4多人游戏：可以筛选只显示有好友的对局，并且它们排在最前面",
+ "Maps from the net are always offered; the option for them is gone": "始终提供来自网络的地图；相应的选项已移除",
+ "Reporting a mistake is on Ctrl+F1, F2 still works": "报告错误的快捷键为Ctrl+F1，F2仍然可用",
+ "Settlers IV: in a match, Enter opens the chat and Enter sends and closes it, as in the original": "工人物语4：对局中按回车打开聊天，再按回车发送并关闭，与原版一致",
+ "Settlers IV: the two signs above the panel open the game's own pages for savegames and settings again": "工人物语4：面板上方的两个标志重新打开游戏自己的存档页面和设置页面",
+ "Settlers IV: the \"?\", chains of goods and other additions to a match are shown with \"Show experimental things\"; F1 still opens the help": "工人物语4：对局中的“?”、商品链和其他附加内容在开启“显示实验性内容”后显示；F1仍可打开帮助",
+ "Settlers IV: a click on the coloured number of a player in the lobby chooses the colour": "工人物语4：在大厅点击玩家的彩色编号即可选择颜色",
+ "Settlers IV starts with its new menu, also for whoever had another one; presets no longer change the menu": "工人物语4启动时使用新菜单，即使之前用的是别的菜单；预设不再更改菜单",
+ "Large maps with much going on are drawn faster": "热闹的大地图绘制得更快"
 }
