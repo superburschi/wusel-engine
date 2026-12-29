@@ -189,6 +189,8 @@ thread_local! {
     /// (tests of whole pages) In this thread every option is there and has this value, or the
     /// nearest it can have.
     pub static EVERY: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+    /// As if a match of Settlers IV ran.
+    pub static PLAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 thread_local! {
@@ -415,6 +417,9 @@ pub fn value(key: &str) -> i32 {
     if let Some(v) = crate::simple::instead(key) {
         return v;
     }
+    if waits(key) {
+        return 0;
+    }
     with_active(|a| switched(a, o).unwrap_or_else(|| chosen(a, o)))
 }
 
@@ -427,6 +432,40 @@ fn chosen(a: &Active, o: &Opt) -> i32 {
         Some(_) if o.scope == Scope::Rule => resolve(o, &applied(a), &a.session),
         _ => resolve(o, &a.preset, &a.session),
     }
+}
+
+/// A match of Settlers IV runs.
+static OF_FOUR: AtomicBool = AtomicBool::new(false);
+
+/// A match begins, of Settlers IV or of another game.
+pub fn plays_four(it_is: bool) {
+    if OF_FOUR.swap(it_is, Ordering::Relaxed) != it_is {
+        changed();
+    }
+}
+
+/// A match of Settlers IV runs, and nobody has asked for what is still being tried out: its panel has the
+/// pages of the original and no others.
+pub fn is_plain() -> bool {
+    is_of_four() && !crate::settings::get().experimental
+}
+
+#[cfg(not(test))]
+fn is_of_four() -> bool {
+    OF_FOUR.load(Ordering::Relaxed)
+}
+
+/// (Tests run side by side: one that has a scene must not change what another one asks for.)
+#[cfg(test)]
+fn is_of_four() -> bool {
+    PLAIN.get()
+}
+
+/// Nobody has approved this for Settlers IV yet: there it is as in the original ([`wusel_options::WAITING`]).
+pub fn waits(key: &str) -> bool {
+    // (the original's page with the savegames has no room for fingers)
+    let needed = key == "save_page" && crate::touch::is_phone();
+    wusel_options::WAITING.contains(&key) && !needed && is_plain()
 }
 
 /// The option `key` is on (not 0).
@@ -758,6 +797,11 @@ pub fn may_compare() -> bool {
     players_own("match_statistics")
 }
 
+/// The key for the help opens ours. (It does so also where no button leads there.)
+pub fn may_open_help() -> bool {
+    may_ask_for_help() || waits("help_button")
+}
+
 /// The "?" at the panel leads to everything one can look up.
 pub fn may_ask_for_help() -> bool {
     players_own("help_button")
@@ -789,7 +833,7 @@ fn players_own(key: &str) -> bool {
     if let Some(v) = EVERY.get() {
         return v != 0;
     }
-    !forced_vanilla() && find(key).is_some_and(|o| with_active(|a| a.look.value(o) != 0))
+    !forced_vanilla() && !waits(key) && find(key).is_some_and(|o| with_active(|a| a.look.value(o) != 0))
 }
 
 /// From the originals to other pictures, to the next ones and back, until the player does it
@@ -1190,6 +1234,19 @@ mod tests {
         assert_eq!(summary_of(&p), "preset=custom base=recommended: replays=0 frame_log=2");
         p.set_numbers(Game::S4, wusel_options::Changes([("tower.health".to_string(), 5)].into()));
         assert_eq!(summary_of(&p), "preset=custom base=recommended: replays=0 frame_log=2 numbers=1");
+    }
+
+    /// What nobody has approved is as in the original in a match of Settlers IV, and as the preset says elsewhere.
+    #[test]
+    fn a_match_of_four_waits_for_a_word() {
+        assert!(wusel_options::WAITING.iter().all(|key| !waits(key)));
+        PLAIN.set(true);
+        for key in wusel_options::WAITING {
+            assert_eq!(value(key), 0, "{key}");
+        }
+        assert!(!may_ask_for_help() && may_open_help() && !may_open_chains(), "the key for the help stays");
+        assert!(!waits("message_list"));
+        PLAIN.set(false);
     }
 
     /// Another preset changes nothing that belongs to the screen, but Vanilla brings its own menu.

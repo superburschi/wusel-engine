@@ -351,7 +351,6 @@ fn press(r: &mut Running) -> bool {
         // (nothing else: it was in front of the land)
     } else {
         // on the map: act on release (click or selection box)
-        sc.net.leave_line();
         r.press = Some(r.cursor);
     }
     false
@@ -537,7 +536,7 @@ pub(crate) fn act(r: &mut Running, el: &ActiveEventLoop, action: Action) {
         Action::ScrollRight => sc.camera.center[0] += step,
         Action::ScrollUp => sc.camera.center[1] -= step,
         Action::ScrollDown => sc.camera.center[1] += step,
-        _ if known.own(action) == Some(crate::keys::Own::Manual) && options::may_ask_for_help() => {
+        _ if known.own(action) == Some(crate::keys::Own::Manual) && options::may_open_help() => {
             ui_event(r, Some(crate::ui::UiEvent::Help));
         }
         _ if known.own(action) == Some(crate::keys::Own::Manual) => {
