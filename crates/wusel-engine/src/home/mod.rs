@@ -22,6 +22,7 @@ mod first_day;
 pub mod folders;
 pub(crate) mod gather;
 mod generator;
+mod genuine;
 mod go_online;
 mod ground;
 mod lands;
@@ -318,6 +319,8 @@ pub struct Home {
     /// Everything is being put into one folder or file, or back.
     wrapping: Option<wrapping::Work>,
     tidying: Option<tidying::Work>,
+    /// Whether the files of Settlers IV are as we know them is looked up.
+    genuine: Option<genuine::Looking>,
     /// The window is there, with sound and devices.
     awake: bool,
     /// When (`clock`) the skin moves something the next time.
@@ -767,6 +770,7 @@ impl Home {
             old_place: None,
             wrapping: None,
             tidying: None,
+            genuine: None,
             awake: false,
             lively: 0.0,
             touched: 0.0,

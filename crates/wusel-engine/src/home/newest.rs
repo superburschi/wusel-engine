@@ -41,6 +41,7 @@ impl Default for Waiting {
 impl Home {
     /// Every frame. True if the page has to be drawn again.
     pub(super) fn look_update(&mut self) -> bool {
+        self.look_at_files();
         updater::look_again(self.menu.page() == "news");
         let update = super::gather::update();
         let w = &mut self.menu.world;
@@ -56,6 +57,7 @@ impl Home {
         } else if self.at_beginning() && self.clock - self.touched > 1.0 {
             // (not under the hand of somebody who is about to press something)
             self.menu.tell_moved(&mut self.ui);
+            self.menu.tell_odd(&mut self.ui);
             self.menu.tell_one(&mut self.ui);
             self.menu.ask_desktop(&mut self.ui);
             self.menu.tell_unread(&mut self.ui);
