@@ -1117,5 +1117,11 @@
  "The first page of Settlers IV leads to your profile, with your last matches, your achievements and your friends": "工人物语4的首页可以进入你的个人资料，其中有你最近的对局、成就和好友",
  "Multiplayer in Settlers IV: a filter shows only matches with friends, and they stand first": "工人物语4多人游戏：可以筛选只显示有好友的对局，并且它们排在最前面",
  "Maps from the net are always offered; the option for them is gone": "始终提供来自网络的地图；相应的选项已移除",
- "Reporting a mistake is on Ctrl+F1, F2 still works": "报告错误的快捷键为Ctrl+F1，F2仍然可用"
+ "Reporting a mistake is on Ctrl+F1, F2 still works": "报告错误的快捷键为Ctrl+F1，F2仍然可用",
+ "Settlers IV: in a match, Enter opens the chat and Enter sends and closes it, as in the original": "工人物语4：对局中按回车打开聊天，再按回车发送并关闭，与原版一致",
+ "Settlers IV: the two signs above the panel open the game's own pages for savegames and settings again": "工人物语4：面板上方的两个标志重新打开游戏自己的存档页面和设置页面",
+ "Settlers IV: the \"?\", chains of goods and other additions to a match are shown with \"Show experimental things\"; F1 still opens the help": "工人物语4：对局中的“?”、商品链和其他附加内容在开启“显示实验性内容”后显示；F1仍可打开帮助",
+ "Settlers IV: a click on the coloured number of a player in the lobby chooses the colour": "工人物语4：在大厅点击玩家的彩色编号即可选择颜色",
+ "Settlers IV starts with its new menu, also for whoever had another one; presets no longer change the menu": "工人物语4启动时使用新菜单，即使之前用的是别的菜单；预设不再更改菜单",
+ "Large maps with much going on are drawn faster": "热闹的大地图绘制得更快"
 }

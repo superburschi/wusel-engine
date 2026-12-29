@@ -390,5 +390,11 @@
  "The first page of Settlers IV leads to your profile, with your last matches, your achievements and your friends": "Pierwsza strona Settlers IV prowadzi do twojego profilu z ostatnimi partiami, osiągnięciami i znajomymi",
  "Multiplayer in Settlers IV: a filter shows only matches with friends, and they stand first": "Tryb wieloosobowy w Settlers IV: filtr pokazuje tylko partie ze znajomymi, i stoją one na początku",
  "Maps from the net are always offered; the option for them is gone": "Mapy z sieci są zawsze oferowane; opcja dla nich znikła",
- "Reporting a mistake is on Ctrl+F1, F2 still works": "Zgłoszenie błędu jest pod Ctrl+F1, F2 nadal działa"
+ "Reporting a mistake is on Ctrl+F1, F2 still works": "Zgłoszenie błędu jest pod Ctrl+F1, F2 nadal działa",
+ "Settlers IV: in a match, Enter opens the chat and Enter sends and closes it, as in the original": "Settlers IV: w rozgrywce Enter otwiera czat, a ponowny Enter wysyła i zamyka go, jak w oryginale",
+ "Settlers IV: the two signs above the panel open the game's own pages for savegames and settings again": "Settlers IV: dwa znaki nad panelem znów otwierają własne strony gry z zapisami i ustawieniami",
+ "Settlers IV: the \"?\", chains of goods and other additions to a match are shown with \"Show experimental things\"; F1 still opens the help": "Settlers IV: „?”, łańcuchy towarów i inne dodatki w rozgrywce pojawiają się z opcją „Pokazuj rzeczy eksperymentalne”; F1 nadal otwiera pomoc",
+ "Settlers IV: a click on the coloured number of a player in the lobby chooses the colour": "Settlers IV: kliknięcie kolorowego numeru gracza w poczekalni wybiera kolor",
+ "Settlers IV starts with its new menu, also for whoever had another one; presets no longer change the menu": "Settlers IV zaczyna się od nowego menu, także u tych, którzy mieli inne; zestawy ustawień nie zmieniają już menu",
+ "Large maps with much going on are drawn faster": "Duże mapy, na których wiele się dzieje, są rysowane szybciej"
 }

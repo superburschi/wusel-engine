@@ -1117,5 +1117,11 @@
  "The first page of Settlers IV leads to your profile, with your last matches, your achievements and your friends": "La primera página de The Settlers IV lleva a tu perfil, con tus últimas partidas, tus logros y tus amigos",
  "Multiplayer in Settlers IV: a filter shows only matches with friends, and they stand first": "Multijugador en The Settlers IV: un filtro muestra solo las partidas con amigos, y estas aparecen primero",
  "Maps from the net are always offered; the option for them is gone": "Los mapas de la red se ofrecen siempre; la opción correspondiente desaparece",
- "Reporting a mistake is on Ctrl+F1, F2 still works": "Informar de un error está en Ctrl+F1, F2 sigue funcionando"
+ "Reporting a mistake is on Ctrl+F1, F2 still works": "Informar de un error está en Ctrl+F1, F2 sigue funcionando",
+ "Settlers IV: in a match, Enter opens the chat and Enter sends and closes it, as in the original": "The Settlers IV: en una partida, Intro abre el chat e Intro envía y lo cierra, como en el original",
+ "Settlers IV: the two signs above the panel open the game's own pages for savegames and settings again": "The Settlers IV: los dos símbolos sobre el panel vuelven a abrir las páginas propias del juego para partidas guardadas y ajustes",
+ "Settlers IV: the \"?\", chains of goods and other additions to a match are shown with \"Show experimental things\"; F1 still opens the help": "The Settlers IV: el «?», las cadenas de mercancías y otros añadidos en una partida aparecen con «Mostrar lo experimental»; F1 sigue abriendo la ayuda",
+ "Settlers IV: a click on the coloured number of a player in the lobby chooses the colour": "The Settlers IV: un clic en el número de color de un jugador en la sala elige el color",
+ "Settlers IV starts with its new menu, also for whoever had another one; presets no longer change the menu": "The Settlers IV empieza con su menú nuevo, también para quien tenía otro; los ajustes predefinidos ya no cambian el menú",
+ "Large maps with much going on are drawn faster": "Los mapas grandes con mucha actividad se dibujan más rápido"
 }
