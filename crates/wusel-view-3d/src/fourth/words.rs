@@ -3,7 +3,7 @@
 //! The numbers of the files of The Settlers IV for people, their movements, goods, houses and animals, in the
 //! words of [`crate::terms`].
 
-use crate::terms::{Beast, Doing, Folk, House, Trade, Ware};
+use crate::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware};
 use std::sync::LazyLock;
 use wusel_formats::defines::{GOODS, SETTLER_JOB_PARTS_ANIMATIONS};
 
@@ -268,8 +268,6 @@ pub fn house(kind: u16) -> Option<House> {
         49 => House::MushroomFarm,
         50 => House::DarkTemple,
         51 => House::Fortress,
-        // Twelve monuments, by what they are like
-        64..=75 => [House::Statue, House::Obelisk, House::Fountain, House::Shrine][usize::from(kind - 64) % 4],
         80 => House::ManakopterHall,
         81 => House::OilPress,
         82 => House::SunflowerFarm,
@@ -279,9 +277,89 @@ pub fn house(kind: u16) -> Option<House> {
     })
 }
 
+/// The twelve monuments of each people, which nobody lives in: a model for each.
+const MONUMENTS: [[&str; 12]; 4] = [
+    ["roman-1", "roman-2", "roman-3", "roman-4", "roman-5", "roman-6", "roman-7", "roman-8", "roman-9", "roman-10", "roman-11", "roman-12"],
+    ["viking-1", "viking-2", "viking-3", "viking-4", "viking-5", "viking-6", "viking-7", "viking-8", "viking-9", "viking-10", "viking-11", "viking-12"],
+    ["maya-1", "maya-2", "maya-3", "maya-4", "maya-5", "maya-6", "maya-7", "maya-8", "maya-9", "maya-10", "maya-11", "maya-12"],
+    ["trojan-1", "trojan-2", "trojan-3", "trojan-4", "trojan-5", "trojan-6", "trojan-7", "trojan-8", "trojan-9", "trojan-10", "trojan-11", "trojan-12"],
+];
+
+/// All monuments of a people. (The Dark Tribe has none of its own.)
+pub fn monuments(tribe: u8) -> &'static [&'static str] {
+    match folk(tribe) {
+        Folk::Viking => &MONUMENTS[1],
+        Folk::Mayan => &MONUMENTS[2],
+        Folk::Trojan => &MONUMENTS[3],
+        _ => &MONUMENTS[0],
+    }
+}
+
+/// The model of a monument, if this kind of house is one.
+pub fn monument(tribe: u8, kind: u16) -> Option<&'static str> {
+    monuments(tribe).get(usize::from(kind.checked_sub(64)?)).copied()
+}
+
 /// All of a people's houses.
 pub fn houses() -> impl Iterator<Item = House> {
     (1..=86).filter_map(house).collect::<std::collections::BTreeSet<_>>().into_iter()
+}
+
+/// All animals there are.
+pub fn beasts() -> Vec<Beast> {
+    let all = (0..=17).filter_map(beast).chain((11..=16).filter_map(flier)).chain([25, 26, 28, 36].into_iter().filter_map(swimmer));
+    all.collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+}
+
+/// An animal in the air, by its number among the effects.
+pub fn flier(effect: u16) -> Option<Beast> {
+    Some(match effect {
+        11..=13 => Beast::Butterfly,
+        14 => Beast::Bird,
+        15 | 16 => Beast::Gull,
+        _ => return None,
+    })
+}
+
+/// One that comes out of the water, by its number among the pictures of animals.
+pub fn swimmer(picture: u16) -> Option<Beast> {
+    Some(match picture {
+        25 => Beast::Dolphin,
+        26 => Beast::Monster,
+        28 => Beast::Shark,
+        36 => Beast::Fish,
+        _ => return None,
+    })
+}
+
+/// What an effect of the files is in the air, and its size. What belongs to a house, flies or is an animal is told
+/// in another way.
+pub fn effect(number: u16) -> Option<(Puff, f32)> {
+    Some(match number {
+        2 => (Puff::Hit, 0.8),
+        3 | 85 => (Puff::Splash, 1.0),
+        4 | 62 | 63 | 66 => (Puff::Collapse, 0.6),
+        6 => (Puff::Slimy, 0.5),
+        20 | 21 => (Puff::Spores, 1.0),
+        22 => (Puff::Burst, 0.8),
+        23 | 49 | 50 => (Puff::Lightning, 1.0),
+        // Gifts, other goods, and all that comes or is gone by magic
+        24..=29 | 38 | 51..=57 => (Puff::Sparkle, 1.0),
+        // Snow melts, land bears fruit, animals and fish come
+        30..=32 | 36 | 37 | 42 | 43 | 48 => (Puff::Growth, 1.0),
+        33 | 34 | 35 | 39 | 41 => (Puff::Blessing, 1.0),
+        44 | 45 | 47 => (Puff::Frost, 1.0),
+        40 | 46 | 64 | 76 => (Puff::Curse, 1.0),
+        58 | 60 | 61 | 77 => (Puff::Collapse, 1.0),
+        65 => (Puff::Slimy, 1.0),
+        67..=69 => (Puff::Curse, 1.0),
+        59 | 70..=75 | 79..=83 => (Puff::Smoulder, 0.6),
+        78 => (Puff::Curse, 1.3),
+        107 | 112 | 113 => (Puff::Hit, 0.6),
+        114 => (Puff::Burst, 1.5),
+        100.. => (Puff::Sparkle, 1.0),
+        _ => return None,
+    })
 }
 
 /// An animal on land. (What swims is shown by its movement in the water alone.)
@@ -311,10 +389,14 @@ mod tests {
     fn everybody_and_everything_has_a_word() {
         let goods: Vec<_> = (1..=42).filter(|good| ware(*good).is_none()).collect();
         assert!(goods.is_empty(), "{goods:?}");
-        let houses: Vec<_> = BUILDING_TYPES.iter().filter(|(n, _)| (1..=82).contains(n) && house(*n as u16).is_none()).collect();
+        let houses: Vec<_> = BUILDING_TYPES.iter().filter(|(n, _)| (1..=82).contains(n) && house(*n as u16).is_none() && monument(0, *n as u16).is_none()).collect();
         assert!(houses.is_empty(), "{houses:?}");
         let people: Vec<_> = SETTLER_TYPES.iter().filter(|(n, _)| (1..=66).contains(n) && *n != 60 && trade(*n as u16).is_none()).collect();
         assert!(people.is_empty(), "{people:?}");
+        // (what flies, belongs to somebody or is an animal is no effect of its own)
+        let others = [0, 1, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 84];
+        let effects: Vec<_> = wusel_formats::defines::EFFECTS.iter().filter(|(n, _)| !others.contains(n) && effect(*n as u16).is_none()).collect();
+        assert!(effects.is_empty(), "{effects:?}");
         let swims = [10, 11, 12, 15];
         let animals: Vec<_> = ANIMAL_TYPES.iter().filter(|(n, _)| (1..=17).contains(n) && !swims.contains(n) && beast(*n as u16).is_none()).collect();
         assert!(animals.is_empty(), "{animals:?}");

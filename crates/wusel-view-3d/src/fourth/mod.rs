@@ -5,6 +5,7 @@
 //! else what is near the camera.
 
 pub mod objects;
+mod piles;
 pub mod words;
 
 use std::collections::BTreeSet;
@@ -24,12 +25,15 @@ use crate::set::Found;
 use crate::sizes;
 use crate::stage::{Building, SINKS, Stage, State, falls};
 use crate::stock::{Put, Stock, Wanted};
-use crate::terms::{Doing, Folk, House as Home, Machine, Puff, Ware, Who, casting};
+use crate::terms::{Beast, Doing, Folk, Machine, Puff, Ware, Who, casting};
 use crate::view::{Played, Realm, Sources, load};
 use crate::wild;
-use objects::Shown;
+use objects::{OWN, Shown};
 
 type Node = (i32, i32);
+
+/// How far piles of goods are turned.
+const PILED: f32 = -0.6;
 
 /// The land as it is now. Nodes are counted row by row.
 pub trait Fields {
@@ -115,6 +119,10 @@ pub struct Person {
     pub good: u8,
     /// The house in which this one works
     pub home: Option<u32>,
+    /// Falls since then, and is gone
+    pub falls: bool,
+    /// Seconds since a net has fallen over them
+    pub caught: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -168,7 +176,11 @@ pub struct Animal {
 pub enum Missile {
     Arrow,
     Stone,
-    Magic,
+    Net,
+    /// Dark magic, slime and spores
+    Bolt,
+    Slime,
+    Spores,
 }
 
 /// Something that is thrown or shot.
@@ -180,6 +192,8 @@ pub struct Shot {
     pub to: [f32; 2],
     /// How much of its way it has flown
     pub part: f32,
+    /// Seconds its whole way takes
+    pub long: f32,
     pub size: f32,
 }
 
@@ -187,10 +201,33 @@ pub struct Shot {
 #[derive(Clone, Copy, Debug)]
 pub struct Effect {
     pub id: u64,
-    pub puff: Puff,
+    /// The effect as in the files, those of the add-ons from 100 on
+    pub kind: u16,
     pub at: [f32; 2],
-    pub high: f32,
-    pub size: f32,
+    /// Seconds since it began
+    pub since: f32,
+}
+
+/// A small animal that is only there to be seen: in the air, or once out of the water.
+#[derive(Clone, Copy, Debug)]
+pub struct Critter {
+    pub id: u64,
+    /// By its picture: those in the air are effects, those in the water animals ([`words::flier`], [`words::swimmer`])
+    pub beast: Beast,
+    /// Where it comes from and goes to
+    pub way: [[f32; 2]; 2],
+    pub part: f32,
+    /// Seconds since it came
+    pub since: f32,
+}
+
+/// Who fell goes up to heaven.
+#[derive(Clone, Copy, Debug)]
+pub struct Angel {
+    pub id: u64,
+    pub at: [f32; 2],
+    /// How much of its way it has done
+    pub part: f32,
 }
 
 /// Everything that the match says for one picture.
@@ -211,6 +248,8 @@ pub struct Told<'a> {
     pub animals: Vec<Animal>,
     pub shots: Vec<Shot>,
     pub effects: Vec<Effect>,
+    pub critters: Vec<Critter>,
+    pub angels: Vec<Angel>,
     /// What the camera looks at, and how far around it something has to be shown
     pub about: ([f32; 2], f32),
 }
@@ -224,13 +263,25 @@ pub struct Choice {
     pub apart: bool,
 }
 
+/// The model of a house.
+#[derive(Clone, Copy, PartialEq)]
+enum Looks {
+    /// One of the houses in stock
+    Home(usize),
+    /// A monument
+    Made(&'static str),
+}
+
 /// A house that stands somewhere, or did just now.
 struct Stood {
     stamp: u32,
     node: Node,
-    kind: (Folk, Home),
-    home: usize,
+    /// Who built it, and what it is in the files
+    kind: (Folk, u16),
+    looks: Looks,
     fit: Fit,
+    /// How high it is on the flat picture, in units
+    high: f32,
     yard: Option<Yard>,
     owner: [u8; 3],
     seen: bool,
@@ -238,6 +289,26 @@ struct Stood {
     walls: bool,
     /// When it was gone
     gone: Option<f32>,
+}
+
+impl Stood {
+    fn turn(&self, stock: &Stock) -> f32 {
+        match self.looks {
+            Looks::Home(home) => stock.homes[home].home.turn,
+            Looks::Made(_) => 0.0,
+        }
+    }
+
+    /// Its lowest and its highest corner, in its own directions.
+    fn ends(&self, stock: &Stock) -> [[f32; 3]; 2] {
+        match self.looks {
+            Looks::Home(home) => stock.homes[home].home.ends,
+            Looks::Made(_) => {
+                let half = self.fit.wide / self.fit.scale / 2.0;
+                [[-half, 0.0, -half], [half, self.high / self.fit.scale, half]]
+            }
+        }
+    }
 }
 
 /// What stands on a node.
@@ -285,6 +356,8 @@ pub struct Fourth {
     near: Table<(i32, i32), Vec<u32>>,
     /// Trees that fall or lie, and since when
     felled: Table<u32, Felled>,
+    /// On which nodes something burns all the time
+    fires: Table<u32, &'static str>,
 }
 
 /// Seconds between two changes of the land.
@@ -334,9 +407,9 @@ fn node_of(shape: &Shape, index: usize) -> Node {
 }
 
 /// The names of all that may grow, lie or drive about there.
-fn names() -> impl Iterator<Item = &'static str> + Send {
-    let own = ["stubble", "wheat", "vines", "granite", "heap", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch"];
-    let all: BTreeSet<_> = objects::names().chain(own).chain(["arrow"]).collect();
+pub fn names(tribes: impl Iterator<Item = u8>) -> impl Iterator<Item = &'static str> + Send {
+    let own = ["stubble", "wheat", "vines", "granite", "heap", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch", "arrow", "net", "angel"];
+    let all: BTreeSet<_> = objects::names().chain(own).chain(tribes.flat_map(words::monuments).copied()).collect();
     all.into_iter()
 }
 
@@ -357,19 +430,24 @@ fn machine(kind: Craft, folk: Folk) -> Option<(Machine, f32)> {
     })
 }
 
+/// All that some peoples drive and fly.
+pub fn machines(folks: &[Folk]) -> BTreeSet<Machine> {
+    let kinds = |folk| [Craft::Machine, Craft::Cart, Craft::Manakopter].into_iter().filter_map(move |kind| machine(kind, folk));
+    folks.iter().flat_map(|folk| kinds(*folk)).map(|(machine, _)| machine).collect()
+}
+
 impl Played<Fourth> {
     pub fn fourth(gpu: &Gpu, renderer: Renderer, sources: &Sources, told: &Told, choice: &Choice) -> Result<Played<Fourth>> {
         let folks: Vec<Folk> = told.players.iter().map(|(_, tribe)| words::folk(*tribe)).collect::<BTreeSet<_>>().into_iter().collect();
         let there: Vec<_> = sources.sets.folks().into_iter().collect();
         let cast = casting(&folks, &there, &choice.folks, choice.apart);
-        let machines: BTreeSet<_> =
-            folks.iter().flat_map(|folk| [Craft::Machine, Craft::Cart, Craft::Manakopter].into_iter().filter_map(|kind| machine(kind, *folk))).map(|m| m.0).collect();
+        let machines = machines(&folks);
         let folks: BTreeSet<_> = cast.iter().map(|(_, by)| *by).collect();
         let houses = folks.iter().flat_map(|folk| words::houses().map(|house| (*folk, house))).collect();
         let wanted = Wanted { houses, folks, alive: true };
-        let mut all = everybody(&wanted.folks);
+        let mut all = everybody(&wanted.folks, &words::beasts());
         all.extend(machines.into_iter().map(Who::Machine));
-        let loaded = load(gpu, &renderer, sources, (&wanted, names(), (1.0, Country::Green)), &all)?;
+        let loaded = load(gpu, &renderer, sources, (&wanted, names(told.players.iter().map(|p| p.1)), (1.0, Country::Green)), &all)?;
         let (realm, land) = Fourth::new(told, cast);
         Ok(Played::of(gpu, renderer, loaded, realm, land))
     }
@@ -411,7 +489,7 @@ impl Realm for Fourth {
 
     fn boxes<'a>(&'a self, stock: &'a Stock) -> Box<dyn Iterator<Item = ((u16, u16), Place, [[f32; 3]; 2])> + 'a> {
         let there = self.houses.values().filter(|h| h.gone.is_none() && h.walls);
-        Box::new(there.map(|h| ((h.node.0 as u16, h.node.1 as u16), self.place(stock, h), stock.homes[h.home].home.ends)))
+        Box::new(there.map(|h| ((h.node.0 as u16, h.node.1 as u16), self.place(stock, h), h.ends(stock))))
     }
 
     fn known(&mut self) -> Option<Vec<u8>> {
@@ -450,6 +528,7 @@ impl Fourth {
             busy: Table::default(),
             near: Table::default(),
             felled: Table::default(),
+            fires: Table::default(),
         };
         fourth.hidden = (0..nodes).map(|i| fourth.amid(i)).collect();
         let heights = (0..nodes).map(|i| fourth.rise(fields, i)).collect();
@@ -481,7 +560,7 @@ impl Fourth {
     fn place(&self, stock: &Stock, stood: &Stood) -> Place {
         let [x, z] = self.shape.place(stood.node);
         let level = self.levels[self.shape.index(stood.node)];
-        Place::new([x + stood.fit.off[0], level, z + stood.fit.off[1]], stock.homes[stood.home].home.turn, stood.fit.scale)
+        Place::new([x + stood.fit.off[0], level, z + stood.fit.off[1]], stood.turn(stock), stood.fit.scale)
     }
 
     fn show(&mut self, told: &Told, terrain: &mut Terrain, crowd: &mut Crowd, stage: &mut Stage) {
@@ -521,13 +600,33 @@ impl Fourth {
             self.shot(stage, ground, shot);
         }
         for effect in &told.effects {
+            let Some((puff, size)) = words::effect(effect.kind) else { continue };
             let [x, z] = self.shape.at(effect.at[0], effect.at[1]);
-            if let Some(puff) = stage.air.as_ref().and_then(|air| air.puff(effect.puff)) {
-                let at = [x, ground.height(x, z) + effect.high, z];
-                stage.blows(digest((effect.id, 77)), Cloud { size: effect.size, ..Cloud::new(puff, at, 0.0, effect.id as u32) });
+            if let Some(puff) = stage.air.as_ref().and_then(|air| air.puff(puff)) {
+                let at = [x, ground.height(x, z), z];
+                stage.blows(digest((effect.id, 77)), Cloud { size, ..Cloud::new(puff, at, effect.since, effect.id as u32) });
+            }
+        }
+        for critter in &told.critters {
+            self.critter(stage, ground, critter);
+        }
+        for angel in &told.angels {
+            let [x, z] = self.shape.at(angel.at[0], angel.at[1]);
+            // (up there it gets smaller and smaller)
+            let size = LARGE * ((1.0 - angel.part) * 3.0).min(1.0);
+            let at = [x, ground.height(x, z) + 0.5 + 4.0 * angel.part, z];
+            if let Some((kind, mut place)) = wild::put(stage.stock.nature("angel"), &maps::made("angel", size), 0, at, Country::Green) {
+                place.turn = 0.0;
+                stage.leans((kind, place), [0.0; 2]);
             }
         }
         self.fall(told, stage);
+        for (node, file) in &self.fires {
+            let [x, z] = self.shape.place(node_of(&self.shape, *node as usize));
+            if self.far(told, [x, z]) < 0.0 {
+                burns(stage, file, &Place::new([x, self.levels[*node as usize], z], 0.0, OWN), *node);
+            }
+        }
         stage.end(crowd);
     }
 
@@ -559,15 +658,21 @@ impl Fourth {
     fn settle(&mut self, told: &Told, stock: &Stock) {
         let old = Old::new(SCALE.pixels, self.shape.field);
         for house in &told.houses {
-            let Some(kind) = words::house(house.kind).map(|h| (self.by(house.tribe), h)) else { continue };
+            let kind = (self.by(house.tribe), house.kind);
             let owner = self.color(house.owner);
             let node = self.node(house.node.0, house.node.1);
             if self.houses.get(&house.id).is_none_or(|h| h.kind != kind || h.node != node || h.gone.is_some()) {
-                let Some(home) = stock.home(kind.0, kind.1) else { continue };
                 let (from, size) = house.picture;
-                let fit = Fit::new(Game::Fourth, &old, &sizes::Kind { name: "", size, from, house: kind.1 }, &stock.homes[home].home);
+                let zoom = SCALE.pixels[0] / self.shape.field;
+                let (looks, fit) = if let Some(made) = words::monument(house.tribe, house.kind) {
+                    (Looks::Made(made), Fit { scale: OWN, off: [0.0; 2], wide: f32::from(size[0]) / zoom })
+                } else {
+                    let Some((home, house)) = words::house(house.kind).and_then(|house| Some((stock.home(kind.0, house)?, house))) else { continue };
+                    (Looks::Home(home), Fit::new(Game::Fourth, &old, &sizes::Kind { name: "", size, from, house }, &stock.homes[home].home))
+                };
+                let high = f32::from(size[1]) / zoom;
                 self.forget(house.id);
-                let stood = Stood { stamp: 0, node, kind, home, fit, yard: None, owner, seen: false, walls: false, gone: None };
+                let stood = Stood { stamp: 0, node, kind, looks, fit, high, yard: None, owner, seen: false, walls: false, gone: None };
                 self.houses.insert(house.id, stood);
                 for square in self.squares(node, fit.wide) {
                     self.near.entry(square).or_default().push(house.id);
@@ -696,6 +801,10 @@ impl Fourth {
             let i = index as usize;
             let (object, border) = if self.fog[i] >= UNSEEN { ((0, 0), 0) } else { (told.fields.object(i), told.fields.border(i)) };
             let was = self.plots[i].object;
+            match objects::object(object.0, object.1) {
+                Shown::Stands(what) if object.0 != 0 && !objects::fires(what.file).is_empty() => drop(self.fires.insert(index, what.file)),
+                _ => drop(self.fires.remove(&index)),
+            }
             let put = self.grows(told, (land, &stage.stock), index, (was, object), border);
             let plot = &mut self.plots[i];
             (plot.object, plot.border) = (object, border);
@@ -728,8 +837,24 @@ impl Fourth {
                     put(&what, index.wrapping_mul(16).wrapping_add(i), [x, ground.height(x, z), z])
                 }));
             }
+            Shown::Stands(what) if what.file == objects::FOLIAGE => {
+                puts.extend((0..).zip(objects::litter(object.0)).filter_map(|(i, [dx, dz])| {
+                    let [x, z] = [x + dx, z + dz];
+                    put(&what, index.wrapping_mul(32).wrapping_add(i), [x, ground.height(x, z), z])
+                }));
+            }
             Shown::Stands(What { sort: Sort::Flag(whose), .. }) => puts.extend(stock.flag([x, level, z], self.color(whose as u8 + 1))),
-            Shown::Stands(what) => puts.extend(put(&what, index, [x, level, z])),
+            Shown::Stands(what) => {
+                let turned = objects::turned(object.0);
+                let at = match objects::beside(object.0) {
+                    [0.0, 0.0] => [x, level, z],
+                    [dx, dz] => [x + dx, ground.height(x + dx, z + dz), z + dz],
+                };
+                puts.extend(put(&what, index, at).map(|(kind, mut place)| {
+                    place.turn += turned;
+                    (kind, place)
+                }));
+            }
             Shown::Falls(what) | Shown::Lies(what) => {
                 let falls = matches!(shown, Shown::Falls(_));
                 // (who comes later finds it on the ground)
@@ -780,7 +905,15 @@ impl Fourth {
         if self.far(told, [place.at[0], place.at[2]]) > stood.fit.wide {
             return;
         }
-        let mut seen = Building::new(spot(house.id.into(), At::House), stood.home, place, stood.owner);
+        let home = match stood.looks {
+            Looks::Home(home) => home,
+            Looks::Made(file) if house.built != Built::Levelling => {
+                self.monument(stage, house, stood, file, place);
+                return self.smokes(stage, house, stood, &place);
+            }
+            Looks::Made(_) => 0,
+        };
+        let mut seen = Building::new(spot(house.id.into(), At::House), home, place, stood.owner);
         match house.built {
             Built::Levelling => {
                 let at = self.place(&stage.stock, stood).at;
@@ -793,7 +926,7 @@ impl Fourth {
                 let busy = self.busy.get(&house.id);
                 // (a movement is over sooner or later, but a house goes on)
                 seen.work = house.work.or(busy.map(|(_, since)| (since.rem_euclid(WORKS), WORKS)));
-                seen.worker = busy.map(|(who, _)| *who).or_else(|| stage.stock.homes[stood.home].house.trade().map(|trade| Who::Person(self.by(house.tribe), trade)));
+                seen.worker = busy.map(|(who, _)| *who).or_else(|| stage.stock.homes[home].house.trade().map(|trade| Who::Person(self.by(house.tribe), trade)));
                 seen.open = busy.is_some();
                 seen.lively = if seen.work.is_some() { 1.0 } else { 0.0 };
                 seen.soldiers = house.soldiers.map(|many| (many, None));
@@ -801,14 +934,26 @@ impl Fourth {
             }
         }
         stage.house(&seen);
-        if house.hurt > 0 {
-            self.smokes(stage, house, stood, &place);
+        self.smokes(stage, house, stood, &place);
+    }
+
+    /// Nobody lives in it and nothing moves there, but some have a fire.
+    fn monument(&self, stage: &mut Stage, house: &House, stood: &Stood, file: &'static str, place: Place) {
+        let Some((kind, _)) = wild::put(stage.stock.nature(file), &maps::made(file, OWN), 0, place.at, Country::Green) else { return };
+        match house.built {
+            Built::Rising([frame, walls]) => {
+                stage.rises((kind, place), place.at[1] + stood.high * 1.3 * (frame + walls) / 2.0);
+            }
+            _ => {
+                stage.stand(spot(house.id.into(), At::House), digest((place.at.map(f32::to_bits), file)), |_, puts| puts.push((kind, place)));
+                burns(stage, file, &place, house.id);
+            }
         }
     }
 
     /// What rises from a house that has been hit: the worse, the more.
     fn smokes(&self, stage: &mut Stage, house: &House, stood: &Stood, place: &Place) {
-        let [low, high] = stage.stock.homes[stood.home].home.ends;
+        let [low, high] = stood.ends(&stage.stock);
         for i in 0..u32::from(house.hurt.min(6)) {
             let [a, b] = [0, 1].map(|n| 0.25 + 0.5 * wusel_land::chance(house.id.wrapping_mul(16).wrapping_add(i * 2 + n)));
             // (every second one burns once it is bad)
@@ -831,7 +976,14 @@ impl Fourth {
             }
             if since * SINKS < 1.0 {
                 let state = State::Sinking(since);
-                stage.house(&Building { state, ..Building::new(spot((*id).into(), At::House), stood.home, place, stood.owner) });
+                match stood.looks {
+                    Looks::Home(home) => stage.house(&Building { state, ..Building::new(spot((*id).into(), At::House), home, place, stood.owner) }),
+                    Looks::Made(file) => {
+                        let by = (since * SINKS).powi(2) * stood.high;
+                        let put = wild::put(stage.stock.nature(file), &maps::made(file, OWN), 0, [place.at[0], place.at[1] - by, place.at[2]], Country::Green);
+                        put.into_iter().for_each(|put| stage.leans(put, [0.0; 2]));
+                    }
+                }
             }
             let size = match stood.fit.wide {
                 ..5.0 => 0,
@@ -868,7 +1020,7 @@ impl Fourth {
         ids.iter().find_map(|id| {
             let stood = self.houses.get(id).filter(|h| h.walls && h.gone.is_none())?;
             let place = self.place(stock, stood);
-            let [low, high] = stock.homes[stood.home].home.ends;
+            let [low, high] = stood.ends(stock);
             let [dx, dz] = self.shape.way([place.at[0], place.at[2]], [x, z]);
             let [x, _, z] = place.within([dx, 0.0, dz]);
             // (roofs reach over the walls)
@@ -898,15 +1050,38 @@ impl Fourth {
             at = beside;
         }
         let doing = match act.doing {
+            _ if person.falls => Doing::Die,
             _ if person.walks => Doing::Walk,
             Some(doing) if works => doing,
             _ => Doing::Stand,
         };
         let holds = words::weapon(person.kind).or(act.holds).or_else(|| words::ware(person.good));
-        let actor = Actor::new(who, at, way(&self.shape, person.dir.into()), self.color(person.owner)).doing(doing, person.since, None).holds(holds);
+        let actor = Actor::new(who, at, way(&self.shape, person.dir.into()), self.color(person.owner)).doing(doing, person.since, person.falls.then_some(FALLS)).holds(holds);
         // (the better a soldier, the taller)
         let size = LARGE * (1.0 + 0.04 * f32::from(words::rank(person.kind).saturating_sub(1)));
         stage.person(&Actor { id: Some(person.id), size, ..actor }, ground);
+        if let Some(since) = person.caught {
+            let at = [at[0], ground.height(at[0], at[1]) + 2.0 * (1.0 - 4.0 * since).max(0.0), at[1]];
+            if let Some(net) = wild::put(stage.stock.nature("net"), &maps::made("net", size), 0, at, Country::Green) {
+                stage.leans(net, [0.0; 2]);
+            }
+        }
+    }
+
+    /// Those in the air go to and fro, those in the water come out of it once.
+    fn critter(&self, stage: &mut Stage, ground: Ground, critter: &Critter) {
+        let [from, to] = critter.way.map(|at| self.shape.at(at[0], at[1]));
+        let [dx, dz] = self.shape.way(from, to);
+        let at = [from[0] + dx * critter.part, from[1] + dz * critter.part];
+        let dice = digest((critter.id, 3)) as u32 >> 8;
+        // (in the flat view they are larger, too, than they would be)
+        let (up, size) = match critter.beast {
+            Beast::Butterfly => (1.0 + 0.25 * (critter.since * 3.0 + dice as f32).sin(), 1.6),
+            Beast::Bird | Beast::Gull => (4.0 + (dice % 8) as f32 * 0.3, 2.0),
+            _ => (0.0, LARGE),
+        };
+        let actor = Actor::new(Who::Beast(critter.beast), at, towards([dx, dz]), [255; 3]).doing(Doing::Stand, critter.since, None);
+        stage.person(&Actor { id: Some(1 << 43 | critter.id), size, up, ..actor }, ground);
     }
 
     fn pile(&self, stage: &mut Stage, ground: Ground, pile: &Pile) {
@@ -920,10 +1095,16 @@ impl Fourth {
         let level = ground.height(at[0], at[1]);
         let key = digest((pile.amount, at.map(f32::to_bits), level.to_bits()));
         stage.stand(spot(which >> 3, At::Pile), key, |stock, puts| {
-            // (heaps lie around a flag; this one has its place for itself)
-            let Some((_, first)) = stock.ware(ware, (0, 0), at, |_, _| level) else { return };
-            let middle = [2.0 * at[0] - first.at[0], 2.0 * at[1] - first.at[2]];
-            puts.extend((0..usize::from(pile.amount)).filter_map(|number| stock.ware(ware, (number, 0), middle, |x, z| ground.height(x, z))));
+            let Some((kind, ends)) = stock.lying(ware) else { return };
+            // (askew, as goods lie there)
+            let around = Place::new([at[0], 0.0, at[1]], PILED, 1.0);
+            puts.extend((0..usize::from(pile.amount)).map(|number| {
+                let mut place = piles::place(ware, number, ends);
+                place.at = around.on(place.at);
+                place.at[1] += ground.height(place.at[0], place.at[2]).max(level - 0.3);
+                place.turn += PILED;
+                (kind, place)
+            }));
         });
     }
 
@@ -977,15 +1158,27 @@ impl Fourth {
         let at = [x, low + (high - low) * part + 4.0 * part * (1.0 - part) * bow, z];
         let key = digest((shot.id, 78));
         match shot.kind {
-            Missile::Magic => {
-                if let Some(effect) = stage.air.as_ref().and_then(|air| air.puff(Puff::Shot)) {
-                    stage.blows(key, Cloud { size: shot.size, ..Cloud::new(effect, at, 0.0, key as u32) });
+            Missile::Bolt | Missile::Slime | Missile::Spores => {
+                let puff = match shot.kind {
+                    Missile::Bolt => Puff::Bolt,
+                    Missile::Slime => Puff::Slime,
+                    _ => Puff::Spores,
+                };
+                if let Some(effect) = stage.air.as_ref().and_then(|air| air.puff(puff)) {
+                    // What has come out of it stays behind
+                    let speed = if (0.01..0.99).contains(&part) { 1.0 / shot.long.max(0.1) } else { 0.0 };
+                    stage.blows(key, Cloud { size: shot.size, way: [dx * speed, (high - low) * speed, dz * speed], ..Cloud::new(effect, at, part * shot.long, key as u32) });
                 }
             }
             Missile::Stone => {
                 let stone = What { size: 0.3 * shot.size, left: Some(0.0), ..maps::rock("heap", 1.0) };
                 if let Some(put) = wild::put(stage.stock.nature(stone.file), &stone, key as u32, at, Country::Green) {
                     stage.leans(put, [part * 9.0, part * 5.0]);
+                }
+            }
+            Missile::Net => {
+                if let Some(put) = wild::put(stage.stock.nature("net"), &maps::made("net", shot.size), 0, at, Country::Green) {
+                    stage.leans(put, [part * 6.0, 0.0]);
                 }
             }
             Missile::Arrow => {
@@ -999,6 +1192,14 @@ impl Fourth {
     }
 }
 
+/// The fires on one of our own models. (They burn already when they are seen for the first time)
+fn burns(stage: &mut Stage, file: &str, place: &Place, id: u32) {
+    let Some(effect) = stage.air.as_ref().and_then(|air| air.puff(Puff::Flames)) else { return };
+    for (i, at) in (0..).zip(objects::fires(file)) {
+        stage.blows(digest((spot(id.into(), At::Fire), "own", i)), Cloud { size: 0.8, ..Cloud::new(effect, place.on(*at), 3.0, id ^ i) });
+    }
+}
+
 fn ground(fields: &dyn Fields, node: usize) -> Kind {
     match fields.ground(node) {
         (_, true) => Kind::Lava,
@@ -1008,6 +1209,8 @@ fn ground(fields: &dyn Fields, node: usize) -> Kind {
 
 /// Seconds in which a house does its work once, as long as somebody is at it.
 const WORKS: f32 = 8.0;
+/// Seconds in which somebody falls.
+const FALLS: f32 = 0.9;
 /// How high a manakopter flies.
 const FLIES: f32 = 5.0;
 /// Units from the middle of a cart to its donkey.

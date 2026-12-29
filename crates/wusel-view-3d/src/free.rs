@@ -45,7 +45,8 @@ type Animal = Arc<(Model, Vec<Clip>)>;
 
 /// Trees, bushes, rocks, flowers, mushrooms …: whatever is called [`Thing::Named`]. Animals, each in a file
 /// `beasts/<its name>.glb` with the movements `stand`, `walk` and `die`; machines in `machines/<its name>.glb`,
-/// some of which `shoot`. And wares, `wares/<its name>.glb`, as they lie on the ground.
+/// some of which `shoot`. And wares, `wares/<its name>.glb`, as they are carried; if one is another way on a pile, that
+/// is `wares/<its name>-piled.glb`.
 pub struct Free {
     files: Files,
     /// Those that were read, by their names
@@ -128,8 +129,9 @@ impl Set for Free {
         Ok(Some(model))
     }
 
-    fn ware(&self, ware: Ware, _on: On) -> Result<Option<Model>> {
-        let Some(file) = self.files.read(&format!("wares/{}.glb", ware.name())) else { return Ok(None) };
+    fn ware(&self, ware: Ware, on: On) -> Result<Option<Model>> {
+        let piled = (on == On::Ground).then(|| self.files.read(&format!("wares/{}-piled.glb", ware.name()))).flatten();
+        let Some(file) = piled.or_else(|| self.files.read(&format!("wares/{}.glb", ware.name()))) else { return Ok(None) };
         glb::read(&file).with_context(|| ware.name()).map(Some)
     }
 

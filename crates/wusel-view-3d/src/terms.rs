@@ -310,6 +310,25 @@ terms! {
         NoSoldiers "no-soldiers",
         NoCoins "no-coins",
         NoSoldiersNoCoins "no-soldiers-no-coins",
+        // Only in some of the games
+        /// Something falls into the water
+        Splash "splash",
+        /// Something bursts in fire
+        Burst "burst",
+        Lightning "lightning",
+        /// Dark magic in the air, and what it does where it arrives
+        Bolt "bolt",
+        Curse "curse",
+        /// The same of slime
+        Slime "slime",
+        Slimy "slimy",
+        /// Of mushrooms, on their way
+        Spores "spores",
+        // Good magic: something comes or is gone, somebody is stronger, something grows, somebody freezes
+        Sparkle "sparkle",
+        Blessing "blessing",
+        Growth "growth",
+        Frost "frost",
     }
 }
 
@@ -330,6 +349,15 @@ terms! {
         Bull "bull" => Elk,
         Chicken "chicken" => Duck,
         Bug "bug" => Rabbit,
+        // In the air
+        Butterfly "butterfly",
+        Bird "bird",
+        Gull "gull" => Bird,
+        // In the water
+        Fish "fish",
+        Dolphin "dolphin" => Fish,
+        Shark "shark" => Dolphin,
+        Monster "monster" => Dolphin,
     }
 }
 

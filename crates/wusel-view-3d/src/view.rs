@@ -21,7 +21,7 @@ use crate::free::{Files, Free};
 use crate::pick::Sight;
 use crate::maps::{Country, Scale};
 use crate::pose::Site;
-use crate::second::{Choice, Second, homes, names};
+use crate::second::{BEASTS, Choice, Second, homes, names};
 use crate::set::{Set, Sets};
 use crate::stage::Stage;
 use crate::stock::{Shelf, Stock, Wanted};
@@ -258,7 +258,7 @@ impl Played {
         let folks: std::collections::BTreeSet<_> = cast.iter().map(|(_, by)| *by).collect();
         let houses = homes(scene);
         let wanted = Wanted { houses: folks.iter().flat_map(|folk| houses.iter().map(|house| (*folk, *house))).collect(), folks, alive: true };
-        let loaded = load(gpu, &renderer, sources, (&wanted, names(&scene.land), Second::large(&scene.land)), &everybody(&wanted.folks))?;
+        let loaded = load(gpu, &renderer, sources, (&wanted, names(&scene.land), Second::large(&scene.land)), &everybody(&wanted.folks, &BEASTS))?;
         let (realm, land) = Second::new(scene, &loaded.stock, cast, choice);
         let mut played = Played::of(gpu, renderer, loaded, realm, land);
         played.tell(scene);

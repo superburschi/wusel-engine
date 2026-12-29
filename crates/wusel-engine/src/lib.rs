@@ -411,7 +411,7 @@ fn debug_guises(scene: &mut Scene, list: &str) {
 /// `v<type>` vehicle, `b<NAME>` finished building (`BUILDING_` omitted),
 /// `s<type>` settler (soldiers become units), `k` manakopter, `a<species>`
 /// animal, `o<object>/<stage>` what grows or stands on a map, `g<NAME>:<n>` goods, `m<n>` mana, `l<player>` in one team with them; each optionally `@x,y` (else near the
-/// player's start), `:p<player>`, `:a<ammo>` (vehicles). `c<cmd>` runs a
+/// player's start), `f<effect>` an effect of the files, `:p<player>`, `:a<ammo>` (vehicles). `c<cmd>` runs a
 /// command on the newest spawned entity: `cwork:<type>:<n>` workshop order,
 /// `ctrade:<GOOD>:<n>` export order, `ctarget` trade target = previous
 /// building, `chide[:<GOOD>]` a disguise, for a thief with his loot. Returns the first spawn position.
@@ -517,6 +517,11 @@ fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
                 if let Some(p) = game.players.get_mut(player.saturating_sub(1) as usize) {
                     p.mana = arg.parse().unwrap_or(100);
                 }
+                None
+            }
+            "f" => {
+                let p = near(game, &|c| game.world.free(c))?;
+                scene.mil.show_effect(game.tick, 0, p, arg.parse().ok()?, None);
                 None
             }
             "l" => {

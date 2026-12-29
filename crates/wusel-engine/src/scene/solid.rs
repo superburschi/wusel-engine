@@ -7,9 +7,9 @@
 //! Nothing of it is there before the player wants it. Then a thread gets everything ready, and the flat picture
 //! stays until it is.
 
-use super::{Scene, disguise, pastime, pile_patch, vehicle_progress, work, worker_patch};
+use super::{Scene, Whose, disguise, guise, pastime, pile_patch, vehicle_progress, work, worker_patch};
 use crate::gpu::Gpu;
-use crate::mil_view::{self, fx};
+use crate::mil_view;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
@@ -24,10 +24,9 @@ use wusel_game::world::{Edge, World, flag};
 use wusel_gpu::Camera;
 use wusel_gpu3d::{Pace, Renderer, View};
 use wusel_threads::pieces::Pieces;
-use wusel_view_3d::fourth::{Animal, Built, Changed, Craft, Effect, Fields, Fourth, House, Missile, Person, Pile, Shot, Told, Vehicle};
+use wusel_view_3d::fourth::{Angel, Animal, Built, Changed, Craft, Critter, Effect, Fields, Fourth, House, Missile, Person, Pile, Shot, Told, Vehicle, words};
 use wusel_view_3d::pick::{Sight, Spot};
 use wusel_view_3d::pose::Pose;
-use wusel_view_3d::terms::Puff;
 use wusel_view_3d::view::Played;
 
 /// Milliseconds the card may take for a picture, as in the other games.
@@ -261,6 +260,8 @@ impl Scene {
                     animals: Vec::new(),
                     shots: Vec::new(),
                     effects: Vec::new(),
+                    critters: Vec::new(),
+                    angels: Vec::new(),
                     about: ([0.0; 2], 0.0),
                 };
                 let choice = wusel_view_3d::fourth::Choice { apart: true, ..Default::default() };
@@ -324,8 +325,11 @@ impl Scene {
         let planned = self.planned();
         self.measure(gpu, self.preview().map(|p| p.btype));
         let planned = planned.map(|p| House { picture: self.solid.pictures.get(&(p.tribe, p.kind)).copied().unwrap_or(HOUSE), ..p });
+        let whose = Whose::of(self.session.running(), &mut self.sprites);
+        let throws = (0..=u8::MAX).map(|owner| guise::throws_nets(whose.get(owner), missile::DART)).collect::<Vec<_>>();
         let g = self.session.game();
         self.damage.tidy(g);
+        let caught: HashMap<_, _> = self.mil.nets.iter().filter(|n| throws[usize::from(n.owner)]).filter_map(|n| Some((n.over, n.since?))).collect();
         let new = Land::of(g, self.mil.fog.as_ref());
         let changed = self.solid.land.as_ref().map(|old| old.changed(&new)).unwrap_or_default();
         let around = Around::new(&g.world, about, tick_f);
@@ -342,6 +346,8 @@ impl Scene {
             animals: Vec::new(),
             shots: Vec::new(),
             effects: Vec::new(),
+            critters: Vec::new(),
+            angels: Vec::new(),
             about,
         };
         if let Some(planned) = &planned {
@@ -420,6 +426,8 @@ impl Scene {
                         since: around.since(since),
                         good: if good == 0 { 0 } else { wusel_game::folk::good_like(good) },
                         home: worker_patch(g, e.id, s).map(|id| id as u32),
+                        falls: false,
+                        caught: caught.get(&e.id).map(|since| around.since(*since)),
                     });
                 }
                 Kind::Vehicle(v) => {
@@ -465,7 +473,31 @@ impl Scene {
                 dead: matches!(a.state, wusel_game::animals::AState::Dead { .. }),
             });
         }
-        self.flying(&around, &mut told.shots);
+        for f in &self.mil.fallen {
+            if !g.world.inside(f.at) || self.mil.fog_at(f.at) >= FOG || !around.has(f.at) {
+                continue;
+            }
+            let tribe = g.tribe_of(f.owner);
+            told.people.push(Person {
+                id: 1 << 44 | whence(f.start, f.at, Pos::new(f.stype.into(), f.owner.into())) & 0xff_ffff_ffff,
+                kind: wusel_game::folk::moves_like(f.stype),
+                tribe: wusel_game::folk::person(tribe, f.stype),
+                owner: f.owner,
+                at: [f.at.x as f32, f.at.y as f32],
+                aside: [0.0; 2],
+                dir: f.dir % 6,
+                movement: 0,
+                walks: false,
+                works: false,
+                since: around.since(f.start),
+                good: 0,
+                home: None,
+                falls: true,
+                caught: None,
+            });
+        }
+        self.flying(&around, &throws, &mut told.shots);
+        self.beside(&around, &mut told);
         self.happening(&around, &mut told.effects);
         if let Some(played) = &mut self.solid.played {
             played.tell(&told);
@@ -523,8 +555,9 @@ impl Scene {
         }
     }
 
-    fn flying(&self, around: &Around, shots: &mut Vec<Shot>) {
+    fn flying(&self, around: &Around, throws: &[bool], shots: &mut Vec<Shot>) {
         let place = |p: Pos| [p.x as f32, p.y as f32];
+        let seconds = |ticks: u32| ticks as f32 / TICKS_PER_SECOND as f32;
         for m in &self.mil.missiles {
             let age = around.tick - m.start as f32;
             if age < 0.0 || age >= m.ticks as f32 || !around.has(m.to) && !around.has(m.from) {
@@ -538,37 +571,81 @@ impl Scene {
                 continue;
             }
             let (kind, size) = match m.missile {
+                missile::DART if throws[usize::from(m.owner)] => (Missile::Net, 1.0),
                 missile::ARROW | missile::DART => (Missile::Arrow, 1.0),
-                missile::SLIME => (Missile::Magic, 1.0),
+                missile::SLIME => (Missile::Slime, 1.0),
                 missile::SMALL_STONE | missile::BULLET => (Missile::Stone, 0.5),
                 missile::BIG_STONE => (Missile::Stone, 1.2),
                 _ => (Missile::Stone, 0.9),
             };
             let part = (age / m.ticks.saturating_sub(1).max(1) as f32).min(1.0);
-            shots.push(Shot { id: whence(m.start, m.from, m.to), kind, from: place(m.from), to: place(m.to), part, size });
+            shots.push(Shot { id: whence(m.start, m.from, m.to), kind, from: place(m.from), to: place(m.to), part, long: seconds(m.ticks), size });
         }
         for &(from, to, start) in &self.mil.strikes {
             let part = (around.tick - start as f32) / mil_view::STRIKE_TICKS as f32;
             if (0.0..1.0).contains(&part) && self.mil.fog_at(to) < FOG && around.has(to) {
-                shots.push(Shot { id: whence(start, from, to), kind: Missile::Magic, from: place(from), to: place(to), part, size: 1.5 });
+                shots.push(Shot { id: whence(start, from, to), kind: Missile::Bolt, from: place(from), to: place(to), part, long: seconds(mil_view::STRIKE_TICKS), size: 1.0 });
+            }
+        }
+        for &(from, to, start, grow, until) in &self.mil.spores {
+            let age = around.tick - start as f32;
+            if age < 0.0 || self.mil.fog_at(from) >= FOG || !around.has(from) && !around.has(to) {
+                continue;
+            }
+            let part = ((age - grow as f32) / (until - start - grow).max(1) as f32).clamp(0.0, 1.0);
+            shots.push(Shot { id: whence(start, from, to), kind: Missile::Spores, from: place(from), to: place(to), part, long: seconds(until - start - grow), size: 1.0 });
+        }
+    }
+
+    fn happening(&mut self, around: &Around, effects: &mut Vec<Effect>) {
+        for ef in &self.mil.effects {
+            let age = around.tick - ef.start as f32;
+            if age < 0.0 || self.mil.fog_at(ef.at) >= FOG || !around.has(ef.at) {
+                continue;
+            }
+            // (as long as its pictures last)
+            let addon = ef.effect >= 100;
+            let Some(gfx) = self.sets.effects(addon) else { continue };
+            let job = usize::from(ef.effect) - if addon { 100 } else { 0 };
+            let Some(dir) = (0..16).find(|d| gfx.first_frame(job, *d).is_some()) else { continue };
+            if age < gfx.frame_count(job, dir).max(1) as f32 {
+                let id = whence(ef.start, ef.at, Pos::new(ef.effect.into(), 0));
+                effects.push(Effect { id, kind: ef.effect, at: [ef.at.x as f32, ef.at.y as f32], since: around.since(ef.start) });
             }
         }
     }
 
-    fn happening(&self, around: &Around, effects: &mut Vec<Effect>) {
-        for ef in &self.mil.effects {
-            let age = around.tick - ef.start as f32;
-            if !(0.0..60.0).contains(&age) || self.mil.fog_at(ef.at) >= FOG || !around.has(ef.at) {
+    /// Small animals and angels.
+    fn beside(&mut self, around: &Around, told: &mut Told) {
+        let place = |p: Pos| [p.x as f32, p.y as f32];
+        let seconds = |ticks: f32| ticks.max(0.0) / TICKS_PER_SECOND as f32;
+        for f in &self.mil.critters.flyers {
+            let Some(beast) = words::flier(f.job) else { continue };
+            if self.mil.fog_at(f.from) >= FOG || !around.has(f.from) && !around.has(f.to) {
                 continue;
             }
-            let (puff, size) = match ef.effect {
-                fx::IMPACT_HOUSE | fx::CRUSHSMALL | fx::DESTROYSMALL => (Puff::Collapse, 0.6),
-                fx::CRUSHBIG | fx::DESTROYBIG | fx::KOPTER_EXPLODE | fx::MUSHROOMFARM_CRASH => (Puff::Collapse, 1.0),
-                fx::DARKFLAME => (Puff::Flames, 0.8),
-                fx::DARKSMOKE => (Puff::Smoulder, 1.0),
-                _ => (Puff::Hit, 1.0),
-            };
-            effects.push(Effect { id: whence(ef.start, ef.at, Pos::new(ef.effect.into(), 0)), puff, at: [ef.at.x as f32, ef.at.y as f32], high: 0.0, size });
+            let age = (around.tick - f.start as f32).max(0.0);
+            let id = whence(f.start, f.from, f.to) & 0xff_ffff_ffff;
+            told.critters.push(Critter { id, beast, way: [place(f.from), place(f.to)], part: (age / f.ticks.max(1) as f32).min(1.0), since: seconds(age) });
+        }
+        for s in &self.mil.critters.swimmers {
+            let Some(beast) = words::swimmer(s.job) else { continue };
+            let age = around.tick - s.start as f32;
+            let long = self.sets.get(8).map_or(0, |gfx| gfx.frame_count(usize::from(s.job), s.dir));
+            if self.mil.fog_at(s.at) >= FOG || !around.has(s.at) || age >= long as f32 {
+                continue;
+            }
+            let to = s.at.step(s.dir as u8);
+            let id = whence(s.start, s.at, to) & 0xff_ffff_ffff;
+            told.critters.push(Critter { id, beast, way: [place(s.at), place(to)], part: 0.0, since: seconds(age) });
+        }
+        // An angel has twelve pictures
+        let long = (12 * mil_view::ANGEL_FRAME_TICKS) as f32;
+        for a in &self.mil.angels {
+            let part = (around.tick - a.start as f32).max(0.0) / long;
+            if part < 1.0 && self.mil.fog_at(a.at) < FOG && around.has(a.at) {
+                told.angels.push(Angel { id: whence(a.start, a.at, a.at), at: place(a.at), part });
+            }
         }
     }
 }
@@ -698,3 +775,85 @@ impl Around {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::objects::{OBJECTS_SET, Sets, object_look};
+    use std::collections::HashMap;
+    use wusel_view_3d::fourth::objects::{Shown, name, object, turned};
+    use wusel_view_3d::maps::Sort;
+    use wusel_view_3d::set::Thing;
+
+    /// Left, right, upper and lower end in units of the world, as the flat picture shows them.
+    type Ends = [f32; 4];
+
+    fn flat(sets: &mut Sets, number: u16, stage: u8) -> Option<Ends> {
+        let gfx = sets.get(OBJECTS_SET)?;
+        let (job, dir, _) = object_look(gfx, number, stage, 0, 0)?;
+        let image = gfx.image(gfx.frame(job, dir, 0)?).ok()?;
+        let mut ends = [i32::MAX, i32::MIN, i32::MAX, i32::MIN];
+        for (i, _) in image.rgba.chunks_exact(4).enumerate().filter(|(_, c)| c[3] == 255) {
+            let (x, y) = (i as i32 % image.width as i32 - image.left, i as i32 / image.width as i32 - image.top);
+            ends = [ends[0].min(x), ends[1].max(x), ends[2].min(y), ends[3].max(y)];
+        }
+        let size = if image.half_scale() { 32.0 } else { 16.0 };
+        (ends[0] <= ends[1]).then(|| ends.map(|e| e as f32 / size))
+    }
+
+    /// What stands about on a map is as large in 3D as it is in the flat picture.
+    #[test]
+    fn everything_is_as_large_as_in_the_flat_picture() {
+        let folders = ["WUSEL_DATA", "WUSEL_DATA_S2NG", "WUSEL_DATA_3D"].map(std::env::var_os);
+        let [Some(_), Some(tenth), Some(free)] = folders else { return };
+        let Some(data) = wusel_formats::install::find() else { return };
+        let models = wusel_models_s2ng::Tenth::open(tenth).unwrap();
+        let ours = wusel_view_3d::view::Sources::new(vec![Box::new(models)], &data, wusel_view_3d::free::Files::folder(free)).sets;
+        let mut sets = Sets::new(&wusel_formats::install::resolve(&data.join("Gfx")));
+        let (mut models, mut wrong, mut looked) = (HashMap::new(), Vec::new(), 0);
+        let shows = std::env::var_os("WUSEL_SHOW_SIZES").is_some();
+        for number in 1..=290 {
+            let Shown::Stands(what) = object(number, 3) else { continue };
+            let Some(flat) = flat(&mut sets, number, 3) else { continue };
+            if matches!(what.sort, Sort::Flag(_)) {
+                continue;
+            }
+            let Some(model) = models.entry(what.file).or_insert_with(|| ours.thing(Thing::Named(what.file)).unwrap().map(|m| m.1)) else { continue };
+            let turns = if what.sort == Sort::Made { vec![turned(number)] } else { (0..8).map(|i| i as f32 * 0.785).collect() };
+            let mut each = Vec::new();
+            let near = model.meshes.iter().filter(|m| !m.name.contains('.') || m.name.ends_with("near")).collect::<Vec<_>>();
+            let one = what.left.map(|left| (left * near.len() as f32) as usize);
+            for (_, mesh) in near.iter().enumerate().filter(|(i, _)| one.is_none_or(|one| one.min(near.len() - 1) == *i)) {
+                let mut mean = [0.0; 4];
+                for turn in &turns {
+                    let (sin, cos) = turn.sin_cos();
+                    let mut ends = [f32::MAX, f32::MIN, f32::MAX, f32::MIN];
+                    for v in &mesh.vertices {
+                        let [x, y, z] = v.place.map(|p| p * what.size);
+                        let (x, z) = (x * cos + z * sin, z * cos - x * sin);
+                        let down = z * 0.577 - y * 0.816;
+                        ends = [ends[0].min(x), ends[1].max(x), ends[2].min(down), ends[3].max(down)];
+                    }
+                    mean.iter_mut().zip(ends).for_each(|(m, e)| *m += e / turns.len() as f32);
+                }
+                each.push(mean);
+            }
+            let size = |e: &Ends| [e[1] - e[0], e[3] - e[2]];
+            let ours: Vec<[f32; 2]> = each.iter().map(size).collect();
+            let mean = [0, 1].map(|i| ours.iter().map(|s| s[i]).sum::<f32>() / ours.len() as f32);
+            // (how much larger it would have to be)
+            let times = (size(&flat)[0] * size(&flat)[1] / (mean[0] * mean[1])).sqrt();
+            let [name, file] = [name(number), what.file];
+            if shows {
+                println!("{number} {name} {file} {:.1?} {flat:.1?} | {ours:.1?} | {:.1?}: {times:.2}", size(&flat), each[0]);
+            }
+            looked += 1;
+            // (dry leaves lie around in patches)
+            if !(0.7..1.4).contains(&times) && file != wusel_view_3d::fourth::objects::FOLIAGE {
+                wrong.push(format!("{number} {name}, shown as {file}: {times:.2}"));
+            }
+        }
+        assert!(looked > 200, "only {looked} of them have a picture and a model");
+        assert!(wrong.is_empty(), "should be so many times as large: {wrong:#?}");
+    }
+}

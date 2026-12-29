@@ -21,7 +21,7 @@ use wusel_view_3d::free::Files;
 use wusel_view_3d::set::{Body, Burst, Found, Home, Move, On, Part, Pieces, Rig, Set, Thing, Yard};
 use wusel_view_3d::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware, Who};
 
-use crate::Painted;
+use crate::{Painted, magic};
 
 pub(crate) const FOLKS: [(Folk, Tribe); 3] = [(Folk::Roman, Tribe::Roman), (Folk::African, Tribe::African), (Folk::Chinese, Tribe::Chinese)];
 
@@ -643,6 +643,8 @@ impl Set for Tenth {
         }
         // Its houses never burn
         all.push(Effect::flames(FLAMES));
+        // ... and it knows no magic
+        all.extend(smoke.map(magic::effects).unwrap_or_default());
         Ok(Some((self.data.picture(effects::PICTURE)?, all)))
     }
 
@@ -665,6 +667,7 @@ impl Set for Tenth {
             Puff::NoSoldiers => "sleep_nosoldier",
             Puff::NoCoins => "sleep_nocoin",
             Puff::NoSoldiersNoCoins => "sleep_nosoldierandcoin",
+            other => other.name(),
         })
     }
 }

@@ -201,6 +201,9 @@ pub fn house(building: Building) -> House {
     }
 }
 
+/// All that [`beast`] says.
+pub const BEASTS: [Beast; 7] = [Beast::Bear, Beast::Rabbit, Beast::Fox, Beast::Stag, Beast::Deer, Beast::Duck, Beast::Sheep];
+
 fn beast(species: Species) -> Beast {
     match species {
         Species::PolarBear => Beast::Bear,

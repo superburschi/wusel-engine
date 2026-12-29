@@ -357,6 +357,12 @@ impl Stock {
         Some((*kind, place))
     }
 
+    /// A ware as it lies there, and the lowest and the highest corner of it: for heaps that are not those beside a
+    /// flag.
+    pub fn lying(&self, ware: Ware) -> Option<(usize, [[f32; 3]; 2])> {
+        self.wares.get(&ware).map(|lying| (lying.kind, lying.ends))
+    }
+
     /// What is left of a house that has fallen in, `size` from 0 to 2.
     pub fn ruin(&self, folk: Folk, house: &Place, size: usize) -> Option<Put> {
         Some((self.ruins.get(&folk)?[size.min(2)]?, Place::new(house.at, house.turn, 1.0)))

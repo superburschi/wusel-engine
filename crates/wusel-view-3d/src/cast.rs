@@ -173,11 +173,11 @@ fn armed(who: Who, ware: Ware) -> bool {
         && matches!(ware, Ware::Sword | Ware::Longbow | Ware::BattleAxe | Ware::Blowgun | Ware::BackpackCatapult)
 }
 
-/// Everybody there may be in a match of these peoples.
-pub fn everybody(folks: &BTreeSet<Folk>) -> Vec<Who> {
+/// Everybody there may be in a match of these peoples, with these animals.
+pub fn everybody(folks: &BTreeSet<Folk>, beasts: &[Beast]) -> Vec<Who> {
     let mut all: Vec<Who> = folks.iter().flat_map(|f| Trade::ALL.iter().map(|t| Who::Person(*f, *t))).collect();
     all.extend(folks.iter().map(|f| Who::Ship(*f)));
-    all.extend(Beast::ALL.iter().map(|b| Who::Beast(*b)));
+    all.extend(beasts.iter().map(|b| Who::Beast(*b)));
     all.extend([Who::Donkey, Who::Boat]);
     all
 }
