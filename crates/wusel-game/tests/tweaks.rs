@@ -16,7 +16,7 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 
 fn game(map: &str, tweaks: Tweaks) -> Option<Game> {
     let d = install::find()?;
-    let map = MapFile::open(&d.join(map)).ok()?;
+    let map = MapFile::open(&d.join(map)).inspect_err(|e| eprintln!("skipped: {map}: {e}")).ok()?;
     let mut g = Game::from_map(&map, rules()).unwrap();
     g.tweaks = tweaks;
     Some(g)

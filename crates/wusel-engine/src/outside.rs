@@ -38,10 +38,10 @@ fn find_manual(game: &Path, language: &str) -> Option<PathBuf> {
     // (the editions keep it in different folders)
     let own: &[&str] = match language {
         "de" => &["Handbuch"],
-        "fr" => &["Handbook/french"],
+        "fr" => &["Handbook/french/Manual", "Handbook/french"],
         _ => &[],
     };
-    // (The Settlers I and II have it beside the program, in one file for each language)
+    // (The Settlers I and II have it beside the program, in one file for each language; III of GOG in one for all)
     let beside = |end: &str| {
         let files = std::fs::read_dir(game).ok()?;
         let name = files.flatten().filter_map(|f| f.file_name().into_string().ok()).find(|n| n.to_lowercase().ends_with(end))?;
@@ -52,7 +52,7 @@ fn find_manual(game: &Path, language: &str) -> Option<PathBuf> {
         "fr" => beside("manual-fr.pdf"),
         _ => None,
     };
-    if let Some(found) = first.or_else(|| beside("manual-en.pdf")) {
+    if let Some(found) = first.or_else(|| beside("manual-en.pdf")).or_else(|| beside("manual.pdf")) {
         return Some(found);
     }
     own.iter().chain(&["Manual", "Handbook/english", "Handbuch"]).find_map(|folder| {
@@ -130,12 +130,44 @@ pub fn paste() -> String {
 
 #[cfg(test)]
 mod tests {
+    use wusel_match::GameId;
+
     #[test]
     fn manual_of_the_whole_game() {
         let best = |names: &[&str]| super::best_manual(names.iter().map(|n| n.to_string()));
         assert_eq!(best(&["Addon Manual.pdf", "Manual.pdf", "tips.html"]).as_deref(), Some("Manual.pdf"));
         assert_eq!(best(&["Manual.pdf", "Gold Manual.pdf"]).as_deref(), Some("Gold Manual.pdf"));
         assert_eq!(best(&["tips.html"]), None);
+    }
+
+    /// Whatever is opened comes along into our copies.
+    #[test]
+    fn manuals_of_all_editions() {
+        let top = std::env::temp_dir().join(format!("wusel-manuals-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&top);
+        let made = |edition: &str, files: &[&str]| {
+            for f in files {
+                let p = top.join(edition).join(f);
+                std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+                std::fs::write(p, "x").unwrap();
+            }
+            top.join(edition)
+        };
+        let two = made("2", &["A - Manual-DE.pdf", "A - Manual-EN.pdf", "A - Manual-FR.pdf"]);
+        let three = made("3", &["The - Manual.pdf", "MANUAL/main.htm"]);
+        let four = made("4", &["Handbuch/Gold.pdf", "Handbook/english/Gold.pdf", "Handbook/french/Manual/Gold.pdf"]);
+        let gold = made("gold", &["Manual/Gold Manual.pdf"]);
+        let all = [
+            (GameId::S2, &two, "de", "A - Manual-DE.pdf"), (GameId::S2, &two, "fr", "A - Manual-FR.pdf"), (GameId::S1, &two, "pl", "A - Manual-EN.pdf"),
+            (GameId::S3, &three, "de", "The - Manual.pdf"),
+            (GameId::S4, &four, "de", "Handbuch/Gold.pdf"), (GameId::S4, &four, "fr", "Handbook/french/Manual/Gold.pdf"), (GameId::S4, &four, "en", "Handbook/english/Gold.pdf"),
+            (GameId::S4, &gold, "de", "Manual/Gold Manual.pdf"),
+        ];
+        for (game, folder, language, wanted) in all {
+            assert_eq!(super::find_manual(folder, language), Some(folder.join(wanted)), "{wanted}");
+            assert!(wusel_match::copies::is_needed(game, wanted), "{wanted}");
+        }
+        std::fs::remove_dir_all(&top).unwrap();
     }
 
     #[test]

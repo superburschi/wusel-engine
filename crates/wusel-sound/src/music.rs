@@ -233,10 +233,12 @@ fn by_number(name: &str) -> String {
     out
 }
 
+/// Where Settlers II has the settings for the sound card.
+pub const CARD: [&str; 2] = ["DRIVERS/SETT_SND.OPL", "DRIVERS/SETT_SND.AD"];
+
 /// The settings for the sound card in a folder of Settlers II.
 pub fn card(folder: &Path) -> Option<Arc<Library>> {
-    let files = ["DRIVERS/SETT_SND.OPL", "DRIVERS/SETT_SND.AD"];
-    let mut paths = files.iter().map(|f| f2::resolve(folder, f)).filter(|p| p.is_file());
+    let mut paths = CARD.iter().map(|f| f2::resolve(folder, f)).filter(|p| p.is_file());
     match Library::open(&paths.next()?) {
         Ok(l) => Some(Arc::new(l)),
         Err(e) => {

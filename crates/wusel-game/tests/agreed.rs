@@ -26,7 +26,7 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 
 /// Everybody against everybody.
 fn game(map: &str, agreed: Agreed) -> Option<Game> {
-    let map = MapFile::open(&install::find()?.join(map)).ok()?;
+    let map = MapFile::open(&install::find()?.join(map)).inspect_err(|e| eprintln!("skipped: {map}: {e}")).ok()?;
     let mut g = Game::from_map(&map, rules()).unwrap();
     for (i, mp) in g.mil.players.iter_mut().enumerate() {
         mp.alliance = i as u8 + 1;

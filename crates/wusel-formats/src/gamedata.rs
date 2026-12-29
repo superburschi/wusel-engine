@@ -562,6 +562,10 @@ impl GameData {
     /// Load from the game's `GameData` directory; `multiplayer` selects
     /// `SettlerValuesMp.xml` where there is one.
     pub fn load(dir: &Path, multiplayer: bool) -> Result<Self> {
+        // (in the Gold Edition it is in an archive, which not everybody has opened who knows the folder)
+        if let Some(root) = dir.parent() {
+            crate::install::prepare_archives(root);
+        }
         let names = Names::default();
         let mut gd = GameData {
             buildings: vec![HashMap::new(); TRIBES],

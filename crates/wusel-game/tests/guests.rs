@@ -20,7 +20,7 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 
 /// Everybody against everybody, the last player comes from another game.
 fn game() -> Option<Game> {
-    let map = MapFile::open(&install::find()?.join(ISSOS)).ok()?;
+    let map = MapFile::open(&install::find()?.join(ISSOS)).inspect_err(|e| eprintln!("skipped: {ISSOS}: {e}")).ok()?;
     let mut setup = GameSetup::from_map(&map);
     for (i, slot) in setup.slots.iter_mut().enumerate() {
         *slot = Slot { team: i as u8 + 1, kind: if i as u8 + 1 == GUEST { Slot::GUEST } else { 1 } };

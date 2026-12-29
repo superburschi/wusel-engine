@@ -280,7 +280,7 @@ fn settle_and_compare(host: &mut Host<UdpTransport>, guests: &mut [GuestSession<
 #[test]
 fn lockstep_game_with_loss_and_reconnect() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let mut t = UdpHost::bind(0, "host", "host-id").unwrap();
     t.set_timeout(Duration::from_millis(1500));
@@ -366,7 +366,7 @@ fn lockstep_game_with_loss_and_reconnect() {
 #[test]
 fn host_migration() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let t = UdpHost::bind(0, "host", "host-id").unwrap();
     let port = t.local_port();

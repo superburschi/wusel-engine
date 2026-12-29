@@ -50,7 +50,14 @@ fn pictures_and_sound() {
     let mut wrong = Vec::new();
     for (game, name, size, rate, tenths, sum, loud) in FILMS {
         let Some(data) = file(game, name) else { continue };
-        let mut film = Film::open(data).unwrap();
+        let film = Film::open(data);
+        // Settlers III from GOG has its films in this kind, which nobody has written a decoder for yet.
+        // (As soon as there is one, this test wants to know what they are like: a table for them, too.)
+        if film.as_ref().is_err_and(|e| e.to_string().contains("\"IV50\"")) {
+            eprintln!("skipped: {name} is Indeo 5, which cannot be played yet");
+            continue;
+        }
+        let mut film = film.unwrap();
         let of = [film.width, film.height, film.shape.0, film.shape.1];
         let sound = film.sound.unwrap();
         assert_eq!(sound.channels, 2);

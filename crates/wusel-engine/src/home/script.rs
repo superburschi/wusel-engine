@@ -24,6 +24,7 @@
 //! | `check [pages]` | every page (or these): text that is cut or covered, letters no font has, texts that are missing |
 //! | `key <name>`, `click <id>`, `point <x> <y>` | in the map editor and on the land, a key on the pages, too; places in parts of the window (on the land: of the person's view), from 0 to 1 |
 //! | `until land` | everybody can choose where to begin |
+//! | `complete` | our copies of the games get what was left out of them, as when a window opens |
 //! | `until replay` | the list of replays has been read |
 //! | `look <x> <y> <zoom>` | on the land: at which part of it, from 0 to 1; the zoom 1 shows all of it |
 //! | `memory` | how much there is of it, and what for |
@@ -410,6 +411,10 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
             "wait" => {
                 let end = Instant::now() + Duration::from_secs_f32(rest.parse()?);
                 frames(&mut h, size, &mut begun, |_| Instant::now() >= end)?;
+            }
+            "complete" => {
+                h.complete_copies();
+                frames(&mut h, size, &mut begun, |h| h.owning.is_none())?;
             }
             // (the lists of files are read beside the menu)
             "until" if rest == "replay" => frames(&mut h, size, &mut begun, |h| !h.menu.world.replays.is_empty())?,

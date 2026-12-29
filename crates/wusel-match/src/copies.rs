@@ -106,7 +106,8 @@ fn lacks(game: GameId, folder: &Path) -> Vec<&'static str> {
 }
 
 /// What we read of each game, as names in its folder; `*` stands for anything at the beginning or
-/// the end. The rest is programs, films we cannot show, manuals and savegames of the original.
+/// the end of the last one. The rest is programs and savegames of the original. Whatever is read of a game has
+/// to be here or in [`beside_of`], or our copies of it lack it: the tests of all who read ask [`is_needed`].
 fn read_of(game: GameId) -> &'static [&'static str] {
     match game {
         // (the programs of the first two: for the icon of the History Edition in them)
@@ -117,8 +118,25 @@ fn read_of(game: GameId) -> &'static [&'static str] {
         GameId::S4 => &[
             "Config", "GameData", "Gfx", "Map", "Menu", "Script", "Snd", "Txt", "Video", "VideoEN", "VideoDE", "VideoFR", "game.lib", "gfx.lib",
             "S4_Main.exe", "GfxEngine.dll", "Exe/S4_Main.exe", "Exe/GfxEngine.dll", crate::lends::MORE,
+            // (keys that somebody has set in Settlers United)
+            "Plugins/HotkeysConfig/default.json",
         ],
         GameId::Wl => &["*"],
+    }
+}
+
+/// Where the manuals lie, in whichever game and edition.
+const MANUALS: [&str; 6] = ["*.pdf", "Manual/*.pdf", "Handbook/english/*.pdf", "Handbook/french/*.pdf", "Handbook/french/Manual/*.pdf", "Handbuch/*.pdf"];
+
+/// Films, spoken briefings, recorded music and manuals: read as well, but nothing that the rules go by, so a copy
+/// can get them later ([`crate::lends::left_out`]).
+fn beside_of(game: GameId) -> &'static [&'static str] {
+    match game {
+        GameId::S1 => &["intro.wmv"],
+        // (how the music sounds on a sound card, the CD as other programs write it, and what somebody has recorded)
+        GameId::S2 => &["VIDEO", "DRIVERS/SETT_SND.*", "*.bin", "*.img", "*.mp3", "*.ogg"],
+        GameId::S3 => &["S3/ADD", "S3/MIS_V", "S3QOTA/ADD", "S3QOTA/MIS_V"],
+        GameId::S4 | GameId::Wl => &[],
     }
 }
 
@@ -127,14 +145,27 @@ const MARKS: [&str; 4] = ["goggame-*.ico", "goggame-*.info", "uplay_install.mani
 
 /// The files and folders in this copy of a game that we read, as they are written there.
 pub fn needed(game: GameId, folder: &Path) -> Vec<PathBuf> {
-    let names: Vec<String> = std::fs::read_dir(folder).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    found(folder, read_of(game).iter().chain(&MARKS).chain(beside_of(game)).chain(&MANUALS))
+}
+
+/// Of them, films, spoken briefings, recorded music and manuals.
+pub(crate) fn beside(game: GameId, folder: &Path) -> Vec<PathBuf> {
+    found(folder, beside_of(game).iter().chain(&MANUALS))
+}
+
+fn found<'a>(folder: &Path, wanted: impl Iterator<Item = &'a &'a str>) -> Vec<PathBuf> {
+    let names = |f: &Path| -> Vec<String> { std::fs::read_dir(f).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).collect() };
+    let top = names(folder);
     let mut out = Vec::new();
-    for wanted in read_of(game).iter().chain(&MARKS) {
-        if wanted.contains('/') {
-            out.extend(at(folder, wanted).and_then(|p| Some(p.strip_prefix(folder).ok()?.to_path_buf())));
-        } else {
+    for wanted in wanted {
+        match wanted.rsplit_once('/') {
+            Some((place, last)) => {
+                let Some(at) = at(folder, place) else { continue };
+                let Ok(within) = at.strip_prefix(folder) else { continue };
+                out.extend(names(&at).iter().filter(|n| fits(n, last)).map(|n| within.join(n)));
+            }
             // (where `DATA` and `data` are two folders, both may have something)
-            out.extend(names.iter().filter(|n| fits(n, wanted)).map(PathBuf::from));
+            None => out.extend(top.iter().filter(|n| fits(n, wanted)).map(PathBuf::from)),
         }
     }
     out.sort();
@@ -142,14 +173,12 @@ pub fn needed(game: GameId, folder: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// The same for one file that is still packed, by its path in the folder of the game.
+/// The same for one file, by its path in the folder of the game: one that is still packed, or one that somebody is about
+/// to read.
 pub fn is_needed(game: GameId, path: &str) -> bool {
-    let first = path.split('/').next().unwrap_or(path);
-    read_of(game).iter().chain(&MARKS).any(|w| match w.contains('/') {
-        // (a folder with all that is in it, or this file)
-        true => path.get(..w.len()).is_some_and(|p| p.eq_ignore_ascii_case(w)) && matches!(path.as_bytes().get(w.len()), None | Some(b'/')),
-        false => fits(first, w),
-    })
+    // (a folder with all that is in it, or this file)
+    let is_in = |wanted: &&str| path.split('/').count() >= wanted.split('/').count() && wanted.split('/').zip(path.split('/')).all(|(w, p)| fits(p, w));
+    read_of(game).iter().chain(&MARKS).chain(beside_of(game)).chain(&MANUALS).any(is_in)
 }
 
 fn fits(name: &str, wanted: &str) -> bool {
@@ -191,6 +220,12 @@ mod tests {
         if cfg!(target_os = "linux") {
             // (written in two ways: Windows has one folder of it)
             assert_eq!(read(GameId::S2, "gog"), ["DATA", "WORLDS", "data", "goggame-1.ico", "goggame-1.info"]);
+        }
+        for (game, yes) in [(GameId::S1, "intro.wmv"), (GameId::S2, "video/INTRO_GE.avi"), (GameId::S2, "Drivers/sett_snd.opl"), (GameId::S3, "S3/MIS_V/R/EN/SRGS01.WAV"), (GameId::S3, "s3/mis_m/r/r1.map"), (GameId::S4, "Handbuch/Gold.pdf"), (GameId::S4, "Exe/S4_Main.exe")] {
+            assert!(is_needed(game, yes), "{yes}");
+        }
+        for (game, no) in [(GameId::S1, "INTRO.EXE"), (GameId::S2, "DRIVERS/SETSOUND.EXE"), (GameId::S3, "S3"), (GameId::S3, "S3/ADDITIONAL/x"), (GameId::S3, "S3.EXE"), (GameId::S4, "Handbuch/tips.html"), (GameId::S4, "Exe/S4_Editor.exe")] {
+            assert!(!is_needed(game, no), "{no}");
         }
         assert!(fits("SETTLERS2.gog", "*.GOG") && fits("data_en.dat", "DATA*.DAT") && !fits("data.txt", "DATA*.DAT") && !fits("Map2", "Map"));
         std::fs::remove_dir_all(&dir).unwrap();

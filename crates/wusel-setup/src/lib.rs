@@ -15,7 +15,7 @@ pub mod image;
 #[cfg_attr(not(windows), path = "desktop.rs")]
 mod system;
 
-pub use aside::{Alone, Later, aside, delete};
+pub use aside::{Alone, Later, aside, delete, swap};
 #[cfg(windows)]
 pub use system::downloads;
 pub use system::{leave, usual_folder, was_last};
@@ -379,7 +379,7 @@ fn paper(text: &str) -> Vec<u8> {
 }
 
 fn copy(from: &Path, to: &Path, later: &mut Later, tell: &dyn Fn(f32)) -> std::io::Result<()> {
-    let new = to.with_extension("part");
+    let new = aside::part(to);
     let work = || {
         let (mut from, mut file) = (File::open(from)?, File::create(&new)?);
         let all = from.metadata()?.len().max(1);
@@ -400,9 +400,9 @@ fn copy(from: &Path, to: &Path, later: &mut Later, tell: &dyn Fn(f32)) -> std::i
     #[cfg(unix)]
     std::fs::set_permissions(&new, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
     let old = aside(to)?;
-    if let Err(e) = wusel_files::rename(&new, to) {
-        _ = old.as_ref().map(|old| std::fs::rename(old, to));
-        _ = std::fs::remove_file(&new);
+    if let Err(e) = swap(&new, to) {
+        _ = old.as_ref().map(|old| swap(old, to));
+        _ = delete(&new);
         return Err(e);
     }
     later.0.extend(old.filter(|o| std::fs::remove_file(o).is_err()));

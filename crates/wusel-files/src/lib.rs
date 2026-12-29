@@ -9,7 +9,7 @@ pub mod carry;
 use std::fs::{File, OpenOptions};
 use std::io::{Error, ErrorKind, Result, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What is written beside the file until it is complete.
 const ENDING: &str = "new";
@@ -28,16 +28,34 @@ pub fn replace(path: &Path, data: &[u8]) -> Result<()> {
 /// Moves a file or folder. Windows refuses that for a moment while a virus
 /// scanner or somebody else reads one of the two.
 pub fn rename(from: &Path, to: &Path) -> Result<()> {
-    let mut wait = 10;
+    rename_within(from, to, Duration::from_secs(1))
+}
+
+/// The same with more patience for a file that somebody has open: a scanner reads a large one, say a
+/// new program, for longer than a moment. (Not for what is saved while somebody plays: the caller stands still meanwhile.)
+pub fn rename_within(from: &Path, to: &Path, longest: Duration) -> Result<()> {
+    let (start, mut wait) = (Instant::now(), Duration::from_millis(10));
     loop {
         match std::fs::rename(from, to) {
-            Err(e) if cfg!(windows) && e.kind() == ErrorKind::PermissionDenied && wait < 1000 => {
-                std::thread::sleep(Duration::from_millis(wait));
-                wait *= 2;
+            // (no access at all is mostly there to stay)
+            Err(e) if held(&e) && start.elapsed() < if in_use(&e) { longest } else { longest.min(Duration::from_secs(1)) } => {
+                std::thread::sleep(wait);
+                wait = (wait * 2).min(Duration::from_millis(500));
             }
             done => return done,
         }
     }
+}
+
+/// Whether it may work in a moment: Windows says so in one of three ways while somebody else has
+/// the file open.
+pub fn held(e: &Error) -> bool {
+    cfg!(windows) && (e.kind() == ErrorKind::PermissionDenied || in_use(e))
+}
+
+/// A sharing violation or a lock violation, which are no `PermissionDenied`.
+fn in_use(e: &Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33))
 }
 
 /// Whether this is a file that somebody is still writing (or has left behind: [`left_behind`]).
@@ -120,6 +138,29 @@ mod tests {
             }
         });
         assert_eq!(Folder(folder.0.join("deep")).names(), ["settings.json"]);
+    }
+
+    /// As a virus scanner does it: open, and nobody else may move it.
+    #[cfg(windows)]
+    #[test]
+    fn waits_for_somebody_who_reads() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let folder = Folder::new("held");
+        let (new, to) = (folder.0.join("a.part"), folder.0.join("a.exe"));
+        replace(&new, b"new").unwrap();
+        let open = || OpenOptions::new().read(true).share_mode(1).open(&new).unwrap();
+        let reader = open();
+        let e = std::fs::rename(&new, &to).unwrap_err();
+        assert!(held(&e), "{e:?}");
+        assert!(rename_within(&new, &to, Duration::from_millis(50)).is_err(), "not for ever");
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                drop(reader);
+            });
+            rename(&new, &to).unwrap();
+        });
+        assert_eq!(folder.names(), ["a.exe"]);
     }
 
     #[test]

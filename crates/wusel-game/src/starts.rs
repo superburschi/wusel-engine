@@ -367,7 +367,7 @@ mod tests {
             return;
         };
         let rules = Arc::new(Rules::load(&data, true).unwrap());
-        for name in ["Alien", "Clan Fun", "Marathon", "Rivers", "Virus"] {
+        for name in ["Alien", "Clan Fun", "SixPack", "Rivers", "Virus"] {
             let map = MapFile::open(&data.join("Map/Multiplayer").join(format!("{name}.map"))).unwrap();
             let mut g = Game::empty_land(&map, rules.clone()).unwrap();
             let quick = g.first_tower_fits();

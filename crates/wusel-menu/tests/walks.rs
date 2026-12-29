@@ -5382,13 +5382,13 @@ fn a_copy_of_the_games() {
     d.click("answer:1");
     assert_eq!(last(&mut d), Some(Drop));
     // another edition has more than the copy: that comes along, and is said first
-    let lacks = wusel_menu::world::Lacks { maps: 82, films: 18, sounds: 22, pictures: 0, texts: 14, bytes: 320 << 20 };
+    let lacks = wusel_menu::world::Lacks { maps: 82, films: 18, sounds: 22, pictures: 0, texts: 14, manuals: 1, bytes: 320 << 20 };
     let c = d.menu.world.own_copies.as_mut().unwrap();
     c.rows[0].lacks = Some(lacks);
     c.rows[2].begun = 0;
     d.menu.refresh(&mut d.ui);
     d.say("own-more", What::Press);
-    assert!(story(&d).contains("82 maps, 18 films, 22 sounds and voices, texts in 14 languages"), "{}", story(&d));
+    assert!(story(&d).contains("82 maps, 18 films, 22 sounds and voices, texts in 14 languages, 1 manual"), "{}", story(&d));
     d.say("own-ok", What::Press);
     assert_eq!(last(&mut d), Some(More));
     // nothing is copied for somebody who only looks
