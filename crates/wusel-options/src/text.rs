@@ -100,6 +100,7 @@ pub(crate) enum Missing {
 /// the keys and words of today where others were written, and none of what `understand` forgives.
 /// What nobody here knows stays as it is. `made_from`: the built-in preset it was made from.
 pub fn renew(values: &mut Map<String, Value>, made_from: usize) {
+    values.retain(|key, _| !GONE.contains(&&**key));
     stock_view(values, made_from);
     one_ground(values);
     join(values, None);
@@ -223,6 +224,10 @@ fn one_ground(values: &mut Map<String, Value>) {
         values.insert("ground_set".into(), kind.into());
     }
 }
+
+/// Options there were in earlier versions: what they chose is so for everybody now, and a text that names them is not
+/// newer than this program.
+const GONE: [&str; 1] = ["community_maps"];
 
 /// What a word or number of `hd_ground` from before means: whether the HD ground is on, and the word of
 /// `ground_set` that says the rest. `None`: it is no such word.
@@ -409,6 +414,9 @@ pub(crate) fn read(table: &'static [Opt], data: &Value, missing: Missing) -> Opt
         all
     });
     for (key, v) in values.iter().flatten() {
+        if GONE.contains(&&**key) {
+            continue;
+        }
         let Some(o) = find_in(table, key).filter(|o| o.in_presets()) else {
             report.unknown.push(key.clone());
             kept.values.insert(key.clone(), v.clone());
