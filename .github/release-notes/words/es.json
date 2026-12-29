@@ -1143,5 +1143,6 @@
  "Copies of the games now have the films, spoken briefings and manuals, too. Copies made earlier get them by themselves while the original is installed.": "Las copias de los juegos ahora tienen también las películas, las instrucciones habladas de las misiones y los manuales. Las copias hechas antes los reciben solas mientras el original esté instalado.",
  "The Settlers IV: everybody in a match needs this version. It cannot be played together with an older one.": "The Settlers IV: todos los que jueguen una partida necesitan esta versión. No se puede jugar junto con una anterior.",
  "Windows: installing and updating wait while a virus scanner is still reading the new program, instead of giving up": "Windows: la instalación y la actualización esperan mientras un antivirus aún lee el programa nuevo, en lugar de rendirse",
- "Phones and small screens: only the frames within a menu page scroll, no longer the whole page as well": "Móviles y pantallas pequeñas: en una página del menú solo se desplazan los recuadros, ya no también la página entera"
+ "Phones and small screens: only the frames within a menu page scroll, no longer the whole page as well": "Móviles y pantallas pequeñas: en una página del menú solo se desplazan los recuadros, ya no también la página entera",
+ "The Settlers IV: matches start again when Settlers III lies in the same folder beside the program; its folder was taken for IV": "The Settlers IV: las partidas vuelven a empezar cuando Settlers III está en la misma carpeta junto al programa; su carpeta se tomaba por la de IV"
 }
