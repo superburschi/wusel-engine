@@ -176,6 +176,8 @@ pub struct World {
     pub one: Option<OneNow>,
     /// Files of Settlers IV are not as in any edition we know. Until it was told.
     pub odd: Option<OddFiles>,
+    /// This release changes much: whoever has played before begins once with new settings.
+    pub starts_over: bool,
     /// The program runs as its own setup.
     pub installing: Option<Installing>,
     /// Copies of the games in a folder of ours; `None`: this is not the place for it.

@@ -63,6 +63,18 @@ impl Menu {
             .first(first)
     }
 
+    /// This release changes much: before anything else whoever has played before agrees to begin with new settings. There is
+    /// one answer, and whoever closes the window is asked again on the first page.
+    pub fn ask_start_over(&mut self, ui: &mut Ui) {
+        if !self.world.starts_over || self.page() != "start" || !self.sheets.is_empty() || self.world.first {
+            return;
+        }
+        let back = self.tw("start-over-back", &[("page", &self.t("first-day"))]);
+        let text = [self.t("start-over-text"), self.t("start-over-stays"), back, self.t("start-over-beta")];
+        let q = Question { text: text.join("\n\n"), ..self.question("start-over", "", &["start-over-ok"]) };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::StartOver));
+    }
+
     pub(crate) fn on_first_day(&mut self, ui: &mut Ui, e: &Event, name: &str) {
         match (&e.what, name) {
             (What::Switch(on), _) if name.starts_with("part-") => {

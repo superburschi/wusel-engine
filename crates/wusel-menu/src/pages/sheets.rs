@@ -788,12 +788,15 @@ impl Menu {
             self.at.files = format!("folder:{}", tag(GameId::S4));
             return self.open(ui, "files");
         }
+        if then == Then::StartOver {
+            return self.out(Out::StartOver);
+        }
         if answer == 0 {
             return;
         }
         let typed = text.trim().to_string();
         match then {
-            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Solid | Then::Buy(..) | Then::Read | Then::Desktop => {}
+            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Solid | Then::Buy(..) | Then::Read | Then::StartOver | Then::Desktop => {}
             Then::Do(all) => all.into_iter().for_each(|o| self.out(o)),
             Then::Odd => {
                 self.world.odd = None;

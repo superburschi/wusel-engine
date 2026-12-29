@@ -5598,6 +5598,39 @@ fn odd_files_are_told() {
     assert_eq!((d.asked(|o| *o == Out::OddTold(false)), d.asked(|o| *o == Out::AskReport)), (1, 0));
 }
 
+/// A release that changes much: whoever has played before has to agree to begin with new settings, and nothing else is asked
+/// before that. Whoever is new is not asked.
+#[test]
+fn everybody_begins_afresh_once() {
+    let mut d = desk(World { starts_over: true, news_opens: true, ..sample::full() });
+    d.show("options");
+    d.menu.ask_start_over(&mut d.ui);
+    assert!(!d.ui.is_open("message"), "not over another page");
+    d.menu.open(&mut d.ui, "start");
+    d.wait(0.5);
+    for _ in 0..2 {
+        d.menu.ask_start_over(&mut d.ui);
+        d.menu.tell_unread(&mut d.ui);
+        d.wait(0.4);
+        assert!(d.reads("your settings go back") && d.reads("savegames") && d.reads("Everything as on the first day") && d.reads("big beta"));
+        assert_eq!((d.at("answer:1"), d.asked(|o| *o == Out::StartOver)), (None, 0));
+        // closing it is no way round
+        d.say_on("message", "", What::Back);
+        d.wait(0.4);
+        assert!(!d.ui.is_open("message"));
+    }
+    d.menu.ask_start_over(&mut d.ui);
+    d.wait(0.4);
+    d.click("answer:0");
+    assert_eq!(d.asked(|o| *o == Out::StartOver), 1);
+    for w in [World { starts_over: true, first: true, ..sample::full() }, sample::full()] {
+        let mut d = desk(w);
+        d.menu.open(&mut d.ui, "start");
+        d.menu.ask_start_over(&mut d.ui);
+        assert!(!d.ui.is_open("message"));
+    }
+}
+
 /// Whoever has no icon on the desktop is asked once, on the first page; "no" and "back" are answers.
 #[test]
 fn an_icon_on_the_desktop() {

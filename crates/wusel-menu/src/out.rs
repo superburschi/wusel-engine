@@ -222,6 +222,8 @@ pub enum Out {
     CountParts,
     /// Put these parts of it aside and start the program again.
     FirstDay(Vec<String>),
+    /// The settings go because this release changes much (`World::starts_over`), and the program starts again.
+    StartOver,
     /// Bring back what was put aside before ([`Aside`](crate::world::Aside), its id), and start again.
     BringBack(String),
     /// Show the system's window for folders (`s2`, `wl` …; empty: whatever is

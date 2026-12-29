@@ -56,6 +56,8 @@ impl Home {
             self.wait_for_update();
         } else if self.at_beginning() && self.clock - self.touched > 1.0 {
             // (not under the hand of somebody who is about to press something)
+            // (first of all, and as long as nobody has agreed nothing else)
+            self.menu.ask_start_over(&mut self.ui);
             self.menu.tell_moved(&mut self.ui);
             self.menu.tell_odd(&mut self.ui);
             self.menu.tell_one(&mut self.ui);
