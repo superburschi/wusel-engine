@@ -29,6 +29,8 @@ pub struct Maps {
     pub of_four: [usize; OF_FOUR.len()],
     /// Only those of this source (`World::sources`).
     pub origin: String,
+    /// Somebody has handed over this one: it is shown as soon as it is among the others.
+    pub added: Option<PathBuf>,
 }
 
 /// The filters, with the number of their choices, "all" included.
@@ -504,9 +506,37 @@ impl Menu {
         last.or_else(|| self.usual_map(self.world.maps.iter().filter(shown), 2..=2)).map_or(String::new(), key)
     }
 
+    /// Somebody has just handed over this map. In the menu of one game the maps for several have a tab of their own, so
+    /// whoever looks for it finds it chosen, wherever they were before.
+    pub fn map_added(&mut self, path: PathBuf) {
+        self.at.maps.added = Some(path);
+        self.show_added();
+    }
+
+    fn show_added(&mut self) {
+        let is_it = |m: &&MapEntry| m.path().is_some() && m.path() == self.at.maps.added.as_deref();
+        let Some(m) = self.world.maps.iter().find(is_it) else { return };
+        let (name, single, whose) = (key(m), m.single_player, self.whose(m));
+        self.at.maps.added = None;
+        if !self.has_folders() {
+            return;
+        }
+        let now = self.at.maps.of_four[WHOSE];
+        if self.is_page_of_four() && now != 0 && now != whose {
+            self.at.maps.of_four[WHOSE] = 0;
+        }
+        let of = if single { SINGLE } else { SEVERAL };
+        let folder = if self.is_page_of_four() || !self.folders().contains(&OWN) { of } else { OWN };
+        self.set_folder(folder);
+        let list = &mut self.at.maps.list;
+        (list.text, list.chosen, list.seen) = (String::new(), name, String::new());
+        self.lists.borrow_mut().remove("map-list");
+    }
+
     /// There may be more maps than before. (Nobody asks for the text of each that comes first for a
     /// moment.)
     pub(crate) fn maps_came(&mut self) {
+        self.show_added();
         match self.world.maps_done {
             true => self.describe(),
             false => self.at.maps.list.at_first = self.map_at_first(),

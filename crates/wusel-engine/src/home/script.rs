@@ -10,6 +10,7 @@
 //! | `phone <n>` | from the beginning, on a phone with `n` pixels per millimetre |
 //! | `scale <n>` | the system of the computer shows everything `n` times as large; 0: it is a television |
 //! | `newer <version> <n>` | as if this version were being loaded and `n` percent of it were here; what it brings stands in `whats-new.json` in the player's folder |
+//! | `begin` | from the beginning, as when the program starts: after `newer` with the page about that version |
 //! | `wait <seconds>` | |
 //! | `until <page>` | at most three minutes |
 //! | `door` | wait until others can come in, and print the code |
@@ -353,6 +354,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
             // what the system says about the screen: `scale 1.5`, `scale 0` for a television
             "scale" => super::folders::set_scale(rest.parse()?),
             "newer" => crate::updater::pretend(first, second.parse()?),
+            "begin" => h = Home::with(&gpu, format, size, false, Home::prepare_first(&gpu, size).with_newest())?,
             "press" => event(rest, What::Press),
             "close" => event("", What::Back),
             "hand" => {

@@ -65,7 +65,7 @@ impl Goal {
 
 /// Pages about these chains, over a match of this game.
 pub(super) fn under(all: &Chains, game: Option<GameId>) -> Under {
-    Under { game: all.tribes.first().map(|t| t.game).or(game), part: true, dressed: false }
+    Under { game: all.tribes.first().map(|t| t.game).or(game), part: true, ..Under::default() }
 }
 
 /// Everything one can look up.

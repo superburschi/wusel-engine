@@ -674,7 +674,12 @@ impl Home {
         }
         let keys = controls::Keys::new();
         let bindings = controls::of_pages(&keys.changes);
-        let look = Look::new(screen(size).unit(), ready.under);
+        let newest = ready.newest && crate::updater::comes_first() && world.installing.is_none();
+        let under = Under { before: newest, ..ready.under };
+        let look = Look::new(screen(size).unit(), under);
+        if newest {
+            world.only = look.which.only(under);
+        }
         let mut fonts = fonts();
         let pictures = match ready.look == (look.which, look.unit) && !ready.under.dressed {
             _ if look.is_fixed() => drawn::Drawn { now: look.skin.packed(), ..Default::default() },
@@ -778,7 +783,7 @@ impl Home {
             waits: Default::default(),
             below: None,
             to_open: opened::Opened::default(),
-            under: ready.under,
+            under,
             near: None,
             places: places::Places::wanted(),
             untidy: f64::INFINITY,
@@ -799,7 +804,7 @@ impl Home {
         } else {
             home.menu.world.dresses = true;
             home.look_lands();
-            match ready.newest && crate::updater::comes_first() && home.menu.world.installing.is_none() {
+            match newest {
                 true => home.menu.open(&mut home.ui, "update"),
                 false => home.open_first(),
             }
@@ -1221,6 +1226,20 @@ impl Home {
     /// elsewhere. (Mouse, keys and fingers wake the program themselves.)
     pub fn rest(&self) -> f64 {
         if self.input.devices.pads().next().is_some() { 1.0 / 60.0 } else { 0.05 }
+    }
+
+    /// The menu begins: with the look it has, not with that of the page before it ([`Under::before`]). Nobody waits longer
+    /// for it than a moment.
+    pub(super) fn look_of_the_menu(&mut self) {
+        if !std::mem::take(&mut self.under.before) {
+            return;
+        }
+        let since = std::time::Instant::now();
+        self.change_look(self.ui.screen());
+        while self.changing.is_some() && since.elapsed().as_secs() < 3 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            self.change_look(self.ui.screen());
+        }
     }
 
     /// Another look, or this one for another size of the screen. It is drawn beside the pages,
