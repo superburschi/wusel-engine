@@ -314,7 +314,6 @@ page-odd-maps = Karten von Siedler IV fehlen
 page-odd-maps-text = Diese Karten fehlen: { $names }. Alles andere läuft auch ohne sie.
 page-odd-more = und { $count } weitere
 page-odd-go-on = Trotzdem weiter und melden
-page-odd-quiet = Weiter ohne Melden
 page-odd-report = Melden
 page-desktop = Symbol auf den Desktop legen?
 page-desktop-text = Damit startest du Wusel Engine von dort. Die Frage kommt nur einmal.

@@ -44,12 +44,12 @@ impl Home {
         self.genuine.iter_mut().for_each(|l| l.odd = Some(odd.clone()));
     }
 
-    /// They have heard it, and hear it again when the files change. `tell`: the makers of the program are told
-    /// which these are, as the button says.
-    pub(super) fn odd_told(&mut self, tell: bool) {
+    /// They have heard it, and hear it again when the files change. `goes_on`: they play with changed files, and the makers of
+    /// the program are told which these are, as the button says.
+    pub(super) fn odd_told(&mut self, goes_on: bool) {
         let Some(odd) = self.genuine.as_ref().and_then(|l| l.odd.as_ref()) else { return };
         remembered::set(TOLD, odd.sum().into());
-        if tell && report::can_send() {
+        if goes_on && report::can_send() {
             let words = report::Words { text: format!("Plays Settlers IV with other files\n{}", odd.words()), ..report::Words::default() };
             if let Err(e) = report::queue::hand_in(&report::letter(&words, &[])) {
                 log::warn!("the report about the files is not written: {e:#}");

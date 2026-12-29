@@ -319,7 +319,6 @@ page-odd-maps = Brakuje map Settlers IV
 page-odd-maps-text = Brakuje tych map: { $names }. Wszystko inne działa bez nich.
 page-odd-more = i jeszcze { $count }
 page-odd-go-on = Mimo to dalej i zgłoś
-page-odd-quiet = Dalej bez zgłaszania
 page-odd-report = Zgłoś
 page-desktop = Umieścić ikonę na pulpicie?
 page-desktop-text = Uruchamia Wusel Engine prosto z pulpitu. To pytanie pojawia się tylko raz.

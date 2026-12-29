@@ -310,7 +310,6 @@ page-odd-maps = 缺少《工人物语 4》的地图
 page-odd-maps-text = 缺少这些地图：{ $names }。没有它们其他内容也能正常运行。
 page-odd-more = 以及另外 { $count } 个
 page-odd-go-on = 仍然继续并报告
-page-odd-quiet = 继续，不报告
 page-odd-report = 报告
 page-desktop = 在桌面上放一个图标？
 page-desktop-text = 可以从桌面启动 Wusel Engine。只会问这一次。
