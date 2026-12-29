@@ -139,6 +139,13 @@ terms! {
         MushroomFarm "mushroom-farm" => Forester,
         DarkTemple "dark-temple" => LargeTemple,
         ManakopterHall "manakopter-hall" => VehicleHall,
+        /// Piles of goods under the sky
+        Stockyard "stockyard" => Storehouse,
+        // Monuments, which are only there to be looked at
+        Statue "statue",
+        Obelisk "obelisk" => Statue,
+        Fountain "fountain" => Statue,
+        Shrine "shrine" => Statue,
     }
 }
 
@@ -201,6 +208,11 @@ terms! {
         Shaman "shaman" => Priest,
         Slave "slave" => Carrier,
         MushroomFarmer "mushroom-farmer" => Gardener,
+        Medic "medic" => Healer,
+        Blowgunner "blowgunner" => Bowman,
+        Catapultist "catapultist" => Bowman,
+        Landscaper "landscaper" => Gardener,
+        Angel "angel" => TempleServant,
     }
 }
 
@@ -305,6 +317,12 @@ terms! {
         Sheep "sheep" => Deer,
         Bear "bear" => Elk,
         Duck "duck",
+        Boar "boar" => Bear,
+        Wolf "wolf" => Fox,
+        Jaguar "jaguar" => Fox,
+        Bull "bull" => Elk,
+        Chicken "chicken" => Duck,
+        Bug "bug" => Rabbit,
     }
 }
 

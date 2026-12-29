@@ -93,7 +93,7 @@ const WARES: [(Ware, &str); 31] = [
 ];
 
 /// What lies about on some maps, by the words of `wusel_view_3d::maps`.
-const LYING: [(&str, &str); 8] = [
+const LYING: [(&str, &str); 11] = [
     ("gate", "lo_gate01"),
     ("wreck", "lo_wreck02"),
     ("skeleton", "lo_bones_02"),
@@ -102,6 +102,9 @@ const LYING: [(&str, &str); 8] = [
     ("spire", "lo_lavarock00"),
     ("peak", "lo_lavarock01"),
     ("crag", "lo_lavarock02"),
+    ("agave", "lo_agave01"),
+    ("seaweed", "lo_waterplant01"),
+    ("shell", "lo_shell01"),
 ];
 
 pub(crate) const HOUSES: [(House, &str); 32] = [

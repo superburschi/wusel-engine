@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The numbers of the files of The Settlers IV for people, their movements, goods, houses and animals, in the
+//! words of [`crate::terms`].
+
+use crate::terms::{Beast, Doing, Folk, House, Trade, Ware};
+use std::sync::LazyLock;
+use wusel_formats::defines::{GOODS, SETTLER_JOB_PARTS_ANIMATIONS};
+
+pub fn folk(tribe: u8) -> Folk {
+    match tribe {
+        0 => Folk::Roman,
+        1 => Folk::Viking,
+        2 => Folk::Mayan,
+        3 => Folk::Dark,
+        4 => Folk::Trojan,
+        _ => Folk::Roman,
+    }
+}
+
+/// Their trade by the number of their type. (Donkeys and the manakopter have none.)
+pub fn trade(kind: u16) -> Option<Trade> {
+    Some(match kind {
+        1 => Trade::Carrier,
+        2 => Trade::Digger,
+        3 => Trade::Builder,
+        4 => Trade::Woodcutter,
+        5 => Trade::Stonemason,
+        6 => Trade::Forester,
+        7 => Trade::Farmer,
+        8 => Trade::PigBreeder,
+        9 => Trade::Fisher,
+        10 => Trade::Helper,
+        11 => Trade::Hunter,
+        12 => Trade::Carpenter,
+        13 => Trade::IronFounder,
+        14 => Trade::Miner,
+        15 => Trade::Metalworker,
+        16 => Trade::Miller,
+        17 => Trade::Baker,
+        18 => Trade::Butcher,
+        19 => Trade::Shipwright,
+        20 => Trade::Healer,
+        21 => Trade::CharBurner,
+        22 => Trade::AmmoMaker,
+        23 => Trade::VehicleMaker,
+        24 => Trade::Vintner,
+        25 => Trade::Beekeeper,
+        26 | 28 => Trade::Brewer,
+        27 | 64 => Trade::Winegrower,
+        29 => Trade::Private,
+        30 => Trade::Sergeant,
+        31 => Trade::Officer,
+        32..=34 => Trade::Bowman,
+        35..=37 => Trade::Medic,
+        38..=40 => Trade::Warrior,
+        41..=43 => Trade::Blowgunner,
+        44 => Trade::SquadLeader,
+        45 => Trade::Priest,
+        46 => Trade::Saboteur,
+        47 => Trade::Pioneer,
+        48 => Trade::Thief,
+        49 => Trade::Geologist,
+        50 | 52 => Trade::Gardener,
+        51 => Trade::Landscaper,
+        53 => Trade::MushroomFarmer,
+        54 => Trade::Shaman,
+        55 => Trade::Slave,
+        56 => Trade::TempleServant,
+        57..=59 => Trade::Angel,
+        61..=63 => Trade::Catapultist,
+        65 => Trade::Miller,
+        66 => Trade::VehicleMaker,
+        _ => return None,
+    })
+}
+
+/// The rank of a soldier, from 1 to 3; everybody else has 0.
+pub fn rank(kind: u16) -> u8 {
+    match kind {
+        29..=43 => ((kind - 29) % 3 + 1) as u8,
+        57..=59 => (kind - 56) as u8,
+        61..=63 => (kind - 60) as u8,
+        _ => 0,
+    }
+}
+
+/// A good as the names of goods and movements have it.
+fn ware_named(name: &str) -> Option<Ware> {
+    Some(match name {
+        "AGAVE" | "SMALLAGAVE" => Ware::Agave,
+        "AMMO" => Ware::Ammo,
+        "ARMOR" => Ware::Armor,
+        "AXE" | "BATTLEAXE" => Ware::Axe,
+        "BLOWGUN" => Ware::Lance,
+        "BOARD" => Ware::Boards,
+        "BOW" => Ware::Bow,
+        "BREAD" => Ware::Bread,
+        "COAL" => Ware::Coal,
+        "FISH" => Ware::Fish,
+        "FLOUR" | "DOUGH" => Ware::Flour,
+        "GOAT" | "SHEEP" => Ware::Sheep,
+        "GOLDBAR" => Ware::GoldBar,
+        "GOLDORE" => Ware::Gold,
+        "GRAIN" | "PLANT" | "FULL_FOOD" => Ware::Grain,
+        "GUNPOWDER" => Ware::Gunpowder,
+        "HAMMER" => Ware::Hammer,
+        "HONEY" | "BEEHIVE" => Ware::Honey,
+        "IRONBAR" | "STEEL" | "GLOWSTEEL" => Ware::Iron,
+        "IRONORE" => Ware::IronOre,
+        "LOG" => Ware::Wood,
+        "MEAD" => Ware::Mead,
+        "MEAT" => Ware::Meat,
+        "PICKAXE" => Ware::PickAxe,
+        "PIG" | "ANIMAL" => Ware::Pig,
+        "ROD" => Ware::RodAndLine,
+        "SAW" => Ware::Saw,
+        "SCYTHE" | "MACHETE" => Ware::Scythe,
+        "SHOVEL" => Ware::Shovel,
+        "STONE" => Ware::Stones,
+        "SULFUR" => Ware::Sulfur,
+        "SWORD" => Ware::Sword,
+        "TEQUILA" => Ware::Tequila,
+        "WATER" | "FULL_WATER" => Ware::Water,
+        "EMPTY_WATER" | "EMPTY_FOOD" | "EMPTYHONEY" => Ware::EmptyBucket,
+        "WINE" => Ware::Wine,
+        "GRAPE" => Ware::Grapes,
+        "BACKPACKCATAPULT" => Ware::Cargo,
+        "GOOSE" => Ware::Goose,
+        "EXPLOSIVEARROW" => Ware::Ammo,
+        "SUNFLOWEROIL" | "OIL" => Ware::Oil,
+        "SUNFLOWER" | "SMALL_PLANT" => Ware::Sunflowers,
+        _ => return None,
+    })
+}
+
+/// Goods of tribes that the game did not have come as the good they look like.
+pub fn ware(good: u8) -> Option<Ware> {
+    let name = GOODS.iter().find(|(n, _)| *n == i32::from(good))?.1;
+    ware_named(name.trim_start_matches("GOOD_"))
+}
+
+/// What somebody does in one of the movements of the files, and what they hold.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Act {
+    /// `None`: they are on their way
+    pub doing: Option<Doing>,
+    pub holds: Option<Ware>,
+}
+
+/// For names like `C_WALK_LOG`: who, what, and with what.
+fn act(name: &str) -> Act {
+    let (who, does) = name.split_once('_').unwrap_or(("", name));
+    let does = does.trim_start_matches("0").trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches('_');
+    let with = |after: &str| does.strip_prefix(after).map(|rest| ware_named(rest.trim_start_matches('_')));
+    let act = |doing| Act { doing: Some(doing), holds: None };
+    if let Some(holds) = with("WALK") {
+        return Act { doing: None, holds };
+    }
+    if let Some(holds) = with("PUSHIN").or_else(|| with("PUSHOUT")) {
+        return Act { doing: None, holds };
+    }
+    if let Some(holds) = with("PICKUP").or_else(|| with("GET")) {
+        return Act { doing: Some(Doing::Pickup), holds };
+    }
+    if let Some(holds) = with("DOWN").or_else(|| with("DROP")).or_else(|| with("TIP")).or_else(|| with("PUTAWAY")) {
+        return Act { doing: Some(Doing::PutDown), holds };
+    }
+    act(match (who, does) {
+        (_, "CUT_TREE") => Doing::Chop,
+        (_, "HACK") => Doing::Quarry,
+        (_, "CUT_GRAIN") => Doing::Harvest,
+        ("V" | "SFF", "WORK_PLANT") | ("AF", "WORK_MACHETE") | (_, "FILL_GRAPE") => Doing::Harvest,
+        (_, does) if does.starts_with("PLANT") || does == "CREATE_FARM" => Doing::Plant,
+        (_, does) if does.starts_with("SEED") || does == "FEED" || does == "WORK_WATER" => Doing::Sow,
+        ("FI", _) => Doing::Fish,
+        (_, "SHOOT" | "THROW_STONE") => Doing::Shoot,
+        ("G", _) => Doing::Prospect,
+        ("D" | "LS" | "P", _) | (_, "SHOVEL" | "WORK_SHOVEL" | "SHOVEL_UP") => Doing::Level,
+        ("B", _) => Doing::Build,
+        ("SYW", _) => Doing::BuildShip,
+        (_, "FIGHT" | "DUEL" | "STEAL") => Doing::Attack,
+        ("SA", _) => Doing::Quarry,
+        (_, "HEAL" | "CASTSPELL" | "CONJURE" | "ENSLAVE") => Doing::Cheer,
+        (_, does) if does.starts_with("STRIKE") => Doing::Cheer,
+        (_, does) if does.starts_with("IDLE") || does.starts_with("FUDDEL") => Doing::Idle(does.bytes().last().unwrap_or(0) % 16),
+        (_, "IMPATIENT_STAND" | "ANIM" | "STAND" | "FLY") => Doing::Stand,
+        _ => Doing::Craft,
+    })
+}
+
+/// The movement with such a number.
+pub fn movement(number: u16) -> Act {
+    static ALL: LazyLock<Vec<Act>> = LazyLock::new(|| {
+        let most = SETTLER_JOB_PARTS_ANIMATIONS.iter().map(|(n, _)| *n).max().unwrap_or(0);
+        let mut all = vec![Act { doing: Some(Doing::Stand), holds: None }; most as usize + 1];
+        for (number, name) in SETTLER_JOB_PARTS_ANIMATIONS.iter().filter(|(n, _)| *n >= 0) {
+            all[*number as usize] = act(name);
+        }
+        all
+    });
+    ALL.get(usize::from(number)).copied().unwrap_or_default()
+}
+
+pub fn house(kind: u16) -> Option<House> {
+    Some(match kind {
+        1 => House::Woodcutter,
+        2 => House::Forester,
+        3 => House::Sawmill,
+        4 => House::Quarry,
+        5 => House::Well,
+        6 => House::Fishery,
+        7 => House::Hunter,
+        8 => House::Slaughterhouse,
+        9 => House::Mill,
+        10 => House::Bakery,
+        11 | 84 => House::Farm,
+        12 => House::PigFarm,
+        13 => House::DonkeyBreeding,
+        14 => House::GraniteMine,
+        15 => House::IronMine,
+        16 => House::GoldMine,
+        17 => House::CoalMine,
+        18 => House::SulfurMine,
+        19 => House::Mint,
+        20 => House::IronSmelter,
+        21 => House::Metalworks,
+        22 => House::Armory,
+        23 => House::VehicleHall,
+        24 => House::Barracks,
+        25 => House::Charburner,
+        26 => House::Training,
+        27 => House::Healer,
+        28 | 29 => House::AmmoMaker,
+        30 => House::Forester,
+        31 | 58..=63 | 76 | 77 => House::Shipyard,
+        32 | 52..=57 | 78 | 79 => House::Harbor,
+        33 => House::Market,
+        34 => House::Stockyard,
+        35 => House::Vineyard,
+        36 => House::AgaveFarm,
+        37 | 85 => House::Distillery,
+        38 => House::Beekeeper,
+        39 => House::Meadery,
+        40 => House::SmallResidence,
+        41 => House::Residence,
+        42 => House::LargeResidence,
+        43 => House::SmallTemple,
+        44 => House::LargeTemple,
+        45 => House::LookoutTower,
+        46 => House::Guardhouse,
+        47 => House::Watchtower,
+        48 => House::Castle,
+        49 => House::MushroomFarm,
+        50 => House::DarkTemple,
+        51 => House::Fortress,
+        // Twelve monuments, by what they are like
+        64..=75 => [House::Statue, House::Obelisk, House::Fountain, House::Shrine][usize::from(kind - 64) % 4],
+        80 => House::ManakopterHall,
+        81 => House::OilPress,
+        82 => House::SunflowerFarm,
+        83 => House::Brewery,
+        86 => House::Laboratory,
+        _ => return None,
+    })
+}
+
+/// All of a people's houses.
+pub fn houses() -> impl Iterator<Item = House> {
+    (1..=86).filter_map(house).collect::<std::collections::BTreeSet<_>>().into_iter()
+}
+
+/// An animal on land. (What swims is shown by its movement in the water alone.)
+pub fn beast(kind: u16) -> Option<Beast> {
+    Some(match kind {
+        1 => Beast::Boar,
+        2 | 3 => Beast::Bug,
+        4 => Beast::Deer,
+        5 => Beast::Stag,
+        6 => Beast::Fox,
+        7 => Beast::Chicken,
+        8 => Beast::Jaguar,
+        9 | 16 => Beast::Rabbit,
+        13 => Beast::Bear,
+        14 => Beast::Wolf,
+        17 => Beast::Bull,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wusel_formats::defines::{ANIMAL_TYPES, BUILDING_TYPES, SETTLER_TYPES};
+
+    #[test]
+    fn everybody_and_everything_has_a_word() {
+        let goods: Vec<_> = (1..=42).filter(|good| ware(*good).is_none()).collect();
+        assert!(goods.is_empty(), "{goods:?}");
+        let houses: Vec<_> = BUILDING_TYPES.iter().filter(|(n, _)| (1..=82).contains(n) && house(*n as u16).is_none()).collect();
+        assert!(houses.is_empty(), "{houses:?}");
+        let people: Vec<_> = SETTLER_TYPES.iter().filter(|(n, _)| (1..=66).contains(n) && *n != 60 && trade(*n as u16).is_none()).collect();
+        assert!(people.is_empty(), "{people:?}");
+        let swims = [10, 11, 12, 15];
+        let animals: Vec<_> = ANIMAL_TYPES.iter().filter(|(n, _)| (1..=17).contains(n) && !swims.contains(n) && beast(*n as u16).is_none()).collect();
+        assert!(animals.is_empty(), "{animals:?}");
+    }
+
+    /// The names of the movements say it all: here is what is made of them.
+    #[test]
+    fn movements_are_understood() {
+        let find = |name: &str| SETTLER_JOB_PARTS_ANIMATIONS.iter().find(|(_, n)| *n == name).map(|(number, _)| movement(*number as u16)).unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(find("C_WALK_LOG"), Act { doing: None, holds: Some(Ware::Wood) });
+        assert_eq!(find("C_WALK"), Act { doing: None, holds: None });
+        assert_eq!(find("WC_CUT_TREE").doing, Some(Doing::Chop));
+        assert_eq!(find("WC_PICKUP_LOG"), Act { doing: Some(Doing::Pickup), holds: Some(Ware::Wood) });
+        assert_eq!(find("SML01_FIGHT").doing, Some(Doing::Attack));
+        assert_eq!(find("BML02_SHOOT").doing, Some(Doing::Shoot));
+        assert_eq!(find("W_WALK_EMPTY_WATER").holds, Some(Ware::EmptyBucket));
+        assert_eq!(find("FG_CUT_GRAIN").doing, Some(Doing::Harvest));
+        // Whoever goes with something has it in a hand or on the back
+        let carriers = SETTLER_JOB_PARTS_ANIMATIONS.iter().filter(|(_, name)| name.starts_with("C_WALK_"));
+        let empty: Vec<_> = carriers.filter(|(number, _)| movement(*number as u16).holds.is_none()).collect();
+        assert!(empty.is_empty(), "{empty:?}");
+    }
+}
