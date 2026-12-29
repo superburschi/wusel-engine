@@ -132,7 +132,7 @@ fn check_get(get: &mut Get, kind: Kind, hosts: &[String]) -> std::result::Result
     }
     let most = match (kind, get.pack) {
         (Kind::Data, _) => MAX_DATA,
-        (Kind::AddOn, _) => MAX_DATA / 4,
+        (Kind::AddOn | Kind::Pictures, _) => MAX_DATA / 4,
         (_, crate::entry::Pack::None) => MAX_MAP,
         (_, crate::entry::Pack::Zip) => MAX_ARCHIVE,
     };

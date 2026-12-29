@@ -1937,6 +1937,7 @@ step-unpack = If it is not a ZIP or 7z archive, unpack it.
 step-hand-over = Come back and press “My downloads”, or drop the file or folder on this window.
 step-hand-over-phone = Come back and press “My downloads”, or open the file with this app.
 step-one-press = Press “Load it here” and choose from the list.
+step-one-press-size = Press “Load it here” ({ $size } MB).
 lib-no-room = There is not enough room: { $needs } GB are needed, and { $free } GB are free. Nothing has been unpacked.
 step-by-itself = Then it is set up by itself as soon as the file is in your downloads folder. If you save it elsewhere, press “Choose the file …”.
 waited-now = { $name } is being set up … { $part } %

@@ -30,7 +30,8 @@ players = 4
 get = { url = "https://example.org/two-rivers.map", bytes = 123456, sha256 = "…" }
 ```
 
-A campaign has `kind = "campaign"` and its `missions` (`id`, `title`, and `file` or `map`).
+A campaign has `kind = "campaign"` and its `missions` (`id`, `title`, and `file` or `map`). Pictures and models that a
+game does not have itself have `kind = "pictures"`, and `unlocks` says what they are for.
 
 **You know a page with maps, a campaign or graphics.** The page "Games and add-ons" of the program says what there is,
 whose it is and where it is found, and the player loads it there and hands it over. All of that stands in

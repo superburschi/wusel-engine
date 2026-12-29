@@ -45,13 +45,37 @@ fn the_list_can_be_published() {
             assert!(e.permission.to_download(), "{id}: nobody allowed the download");
             assert!(e.licence != "not-stated" || e.allowed_by.is_some(), "{id}: which licence, or who said yes?");
         }
-        if e.kind == Kind::Data {
+        if matches!(e.kind, Kind::Data | Kind::Pictures) {
             assert!(e.source_code.is_some() && e.version.is_some() && !e.documents.is_empty(), "{id}: what its licence asks for");
         }
         for m in e.missions.iter().filter_map(|m| m.map.as_deref()) {
             assert!(index.get(m).is_some(), "{id}: its map {m} is missing");
         }
     }
+}
+
+/// The view in 3D gets its trees with one press: from the place the page of sources names, in the parts
+/// it reads, and with the words of their licences.
+#[test]
+fn the_trees_and_stones_for_the_view_in_3d() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/built-in/index.json.gz");
+    let (index, _) = index::read(&std::fs::read(path).unwrap(), Trust::Published).unwrap();
+    let known = wusel_library::known::find("own-models").unwrap();
+    let of = |e: &&wusel_library::Entry| e.id.split('/').nth(1) == known.one_press.as_deref();
+    let [e] = index.entries.iter().filter(of).collect::<Vec<_>>()[..] else { panic!("one entry") };
+    assert_eq!((e.kind, e.unlocks[0].what.as_str(), known.games.contains(&e.game)), (Kind::Pictures, "nature", true));
+    let get = e.get.as_ref().unwrap();
+    for part in ["things/", "ground/", "LICENCES.md", "COPYING"] {
+        assert!(get.keep.iter().any(|k| k.from == part && k.to == part), "{part}");
+    }
+    assert!(get.bytes < 40_000_000, "nobody waits for more");
+    // a program that does not know the kind goes without it, and not without the list
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&std::fs::read(path).unwrap()[..]), &mut text).unwrap();
+    let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    std::io::Write::write_all(&mut packed, text.replace("\"kind\":\"pictures\"", "\"kind\":\"later\"").as_bytes()).unwrap();
+    let (rest, left_out) = index::read(&packed.finish().unwrap(), Trust::Published).unwrap();
+    assert_eq!((rest.entries.len(), left_out.len()), (index.entries.len() - 1, 1));
 }
 
 #[test]

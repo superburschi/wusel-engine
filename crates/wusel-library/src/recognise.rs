@@ -5,6 +5,8 @@
 //! the file or folder says nothing here.
 
 use crate::facts::game_name;
+use crate::kept;
+use crate::known::Known;
 use crate::unpack::{MAP_ENDINGS, has_ending};
 use std::path::Path;
 use wusel_match::GameId;
@@ -18,19 +20,53 @@ pub enum Graphics {
     Ground,
     /// Files of The Settlers III: `siedler3_00.f8007e01f.dat`.
     S3,
+    /// The Settlers II 10th Anniversary, of which the view in 3D takes people, houses and wares:
+    /// `settings/buildings.xml`.
+    Tenth,
+    /// Trees, stones and ground for the view in 3D: `things/fir.glb` and `ground/`.
+    Nature,
 }
 
 impl Graphics {
     pub fn game(self) -> GameId {
         match self {
             Graphics::Hd => GameId::S4,
-            Graphics::Ground => GameId::S2,
+            Graphics::Ground | Graphics::Tenth | Graphics::Nature => GameId::S2,
             Graphics::S3 => GameId::S3,
         }
     }
 
-    pub fn of(game: &str) -> Option<Graphics> {
-        [Graphics::Hd, Graphics::Ground, Graphics::S3].into_iter().find(|g| game_name(g.game()) == game)
+    const ALL: [Graphics; 5] = [Graphics::Hd, Graphics::Ground, Graphics::S3, Graphics::Tenth, Graphics::Nature];
+
+    /// As the library writes it down.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Graphics::Hd | Graphics::Ground | Graphics::S3 => kept::GRAPHICS,
+            Graphics::Tenth => kept::MODELS,
+            Graphics::Nature => kept::NATURE,
+        }
+    }
+
+    /// What was written down with this word for this game.
+    pub(crate) fn of(word: &str, game: &str) -> Option<Graphics> {
+        Self::ALL.into_iter().find(|g| g.word() == word && game_name(g.game()) == game)
+    }
+
+    /// Where all of this kind is from, if there is only one such place.
+    pub(crate) fn source(self) -> Option<&'static str> {
+        match self {
+            Graphics::Hd | Graphics::Ground | Graphics::S3 => None,
+            Graphics::Tenth => Some("s2-10th"),
+            Graphics::Nature => Some("own-models"),
+        }
+    }
+
+    /// Can it be from there?
+    pub(crate) fn fits(self, source: &Known) -> bool {
+        match self.source() {
+            Some(only) => source.id == only,
+            None => source.games.iter().any(|g| g == game_name(self.game())) && Self::ALL.iter().all(|g| g.source() != Some(&source.id)),
+        }
     }
 }
 
@@ -101,6 +137,16 @@ pub fn look<S: AsRef<str>>(files: &[S]) -> Option<Seen> {
     let s1 = |f: &str| ["spad.pa", "spae.pa", "spaf.pa"].iter().find_map(|n| f.strip_suffix(n)).map(|p| p.strip_suffix("loca/").unwrap_or(p).len());
     if let Some(at) = places(&s1).first() {
         return game(GameId::S1, at);
+    }
+    for at in places(&|f| f.strip_suffix("settings/buildings.xml").map(str::len)) {
+        if has(&format!("{at}character/")) && has(&format!("{at}buildings/")) {
+            return seen(What::Graphics(Graphics::Tenth), &own(at));
+        }
+    }
+    for at in places(&|f| part(f, "things/").filter(|i| f.ends_with(".glb") && !f[i + 7..].contains('/'))) {
+        if has(&format!("{at}ground/")) {
+            return seen(What::Graphics(Graphics::Nature), &own(at));
+        }
     }
 
     let sheets = |f: &str| {
@@ -240,6 +286,10 @@ mod tests {
         assert_eq!(of(&["paks-lite/2#SnowOrig.pak"]), graphics(Graphics::Hd, ""));
         assert_eq!(of(&["Winter/siedler3_00.f8007e01f.dat", "readme.txt"]), graphics(Graphics::S3, ""));
         assert_eq!(of(&["TEX_RUSTY/TEX5.LBM"]), graphics(Graphics::Ground, ""));
+        // (with maps of its own, which are not for any game we play)
+        let tenth = ["Tenth/data/buildings/bakery.xml", "Tenth/data/Character/x.xml", "Tenth/data/map/a.map", "Tenth/data/Settings/Buildings.xml", "Tenth/unins000.exe"];
+        assert_eq!(of(&tenth), graphics(Graphics::Tenth, "Tenth/data/"));
+        assert_eq!(of(&["pack/things/fir.glb", "pack/ground/snow_02.colour.webp", "pack/COPYING"]), graphics(Graphics::Nature, "pack/"));
 
         assert_eq!(of(&["a/b.txt", "a/B.MAP"]), Some((What::Maps, "".into())));
         assert_eq!(of(&["X.wad/addon", "X.wad/a.wmf"]), Some((What::Maps, "".into())));
@@ -251,7 +301,7 @@ mod tests {
         assert_eq!(of(&["cover.jpg", "Rip/02.mp3", "Rip/03.MP3", "x/1.ogg"]), music("Rip/"));
         assert_eq!(of(&["demo.mp3", "GM/Big.SF2", "GM/readme.txt"]), Some((What::Instruments, "GM/".into())));
         assert_eq!(of(&["a/b.map", "a/1.mp3"]), Some((What::Maps, "".into())));
-        for nothing in [&["cd.cue", "other/cd.bin"][..], &["SETTLERS2.gog"], &["paks/readme.txt"], &["holiday.jpg", "letter.odt"], &[], &["mygfx/siedler3_xx.dat"], &["xtex5.lbm"]] {
+        for nothing in [&["cd.cue", "other/cd.bin"][..], &["SETTLERS2.gog"], &["paks/readme.txt"], &["holiday.jpg", "letter.odt"], &[], &["mygfx/siedler3_xx.dat"], &["xtex5.lbm"], &["settings/buildings.xml"], &["things/fir.glb"]] {
             assert_eq!(of(nothing), None, "{nothing:?}");
         }
     }

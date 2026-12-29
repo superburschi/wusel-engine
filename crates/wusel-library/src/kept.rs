@@ -119,6 +119,10 @@ pub const GRAPHICS: &str = "graphics";
 pub const MUSIC: &str = "music";
 /// A SoundFont, for the notes of the games.
 pub const INSTRUMENTS: &str = "instruments";
+/// People, houses and wares for the view in 3D.
+pub const MODELS: &str = "models";
+/// Trees, stones and ground for the view in 3D.
+pub const NATURE: &str = "nature";
 
 /// Folders of a pack that stay out: in it, or in the one folder it consists of.
 fn left_out(known: &Known, folder: &Path) -> Vec<PathBuf> {

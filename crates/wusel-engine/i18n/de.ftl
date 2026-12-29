@@ -1937,6 +1937,7 @@ step-unpack = Wenn es kein ZIP- oder 7z-Archiv ist, entpacke es.
 step-hand-over = Komm zurück und drücke „Meine Downloads“, oder zieh die Datei oder den Ordner auf dieses Fenster.
 step-hand-over-phone = Komm zurück und drücke „Meine Downloads“, oder öffne die Datei mit dieser App.
 step-one-press = Drücke „Hier laden“ und wähle aus der Liste.
+step-one-press-size = Drücke „Hier laden“ ({ $size } MB).
 lib-no-room = Der Platz reicht nicht: { $needs } GB werden gebraucht, { $free } GB sind frei. Es wurde nichts ausgepackt.
 step-by-itself = Dann wird sie von selbst eingerichtet, sobald sie in deinem Ordner „Downloads“ liegt. Wenn du sie woanders speicherst, drücke „Datei auswählen …“.
 waited-now = { $name } wird eingerichtet … { $part } %

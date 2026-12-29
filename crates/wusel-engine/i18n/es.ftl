@@ -1938,6 +1938,7 @@ step-unpack = Si no es un archivo ZIP o 7z, descomprímelo.
 step-hand-over = Vuelve y pulsa «Mis descargas», o suelta el archivo o la carpeta en esta ventana.
 step-hand-over-phone = Vuelve y pulsa «Mis descargas», o abre el archivo con esta app.
 step-one-press = Pulsa «Descargar aquí» y elige de la lista.
+step-one-press-size = Pulsa «Descargar aquí» ({ $size } MB).
 lib-no-room = No hay espacio suficiente: hacen falta { $needs } GB y hay { $free } GB libres. No se ha descomprimido nada.
 step-by-itself = Después se instala por sí solo en cuanto el archivo esté en tu carpeta de descargas. Si lo guardas en otro sitio, pulsa «Elegir el archivo…».
 waited-now = Instalando { $name }… { $part } %

@@ -2,12 +2,12 @@
 
 //! The land of Settlers I and II in 3D ([`wusel_view_3d`]): whether this computer can show it, and what it is
 //! made of. The people and houses are from The Settlers II 10th Anniversary, the ground is painted like that
-//! of Settlers IV, and trees, stones and fine ground come from a folder of free ones.
+//! of Settlers IV, and trees, stones and fine ground come from a folder of free ones that the library loads.
 
 use anyhow::{Context as _, Result};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use wusel_gpu::Gpu;
 use wusel_match::{GameId, files};
 use wusel_models_s2ng::Tenth;
@@ -29,6 +29,38 @@ fn is_able(backend: wgpu::Backend, whole: bool) -> bool {
     whole && backend != wgpu::Backend::Gl && !cfg!(target_os = "android")
 }
 
+/// What the library has for it, all of it switched on.
+#[derive(Default)]
+struct Given {
+    models: Option<PathBuf>,
+    /// The game is not wanted for this, wherever it is.
+    without: bool,
+    free: Option<PathBuf>,
+}
+
+static GIVEN: Mutex<Given> = Mutex::new(Given { models: None, without: false, free: None });
+
+fn given() -> MutexGuard<'static, Given> {
+    GIVEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The first of the folders with the 10th Anniversary and of those with free trees and stones.
+/// `on`: that game may be used, also where it is found by itself.
+pub fn use_folders(models: Vec<PathBuf>, on: bool, free: Vec<PathBuf>) {
+    *given() = Given { models: models.into_iter().next(), without: !on, free: free.into_iter().next() };
+}
+
+/// The 10th Anniversary.
+fn models() -> Option<PathBuf> {
+    let given = given();
+    if given.without { None } else { given.models.clone().or_else(files::tenth) }
+}
+
+fn free() -> Option<PathBuf> {
+    let named = std::env::var_os("WUSEL_DATA_3D").map(PathBuf::from).filter(|f| f.join("ground").is_dir());
+    named.or_else(|| given().free.clone())
+}
+
 /// The folders it is made from.
 #[derive(Clone, PartialEq, Eq)]
 struct Folders {
@@ -39,8 +71,20 @@ struct Folders {
 
 /// `None`: something is missing.
 fn folders() -> Option<Folders> {
-    let free = std::env::var_os("WUSEL_DATA_3D").map(PathBuf::from).filter(|f| f.join("ground").is_dir());
-    Some(Folders { free: free?, models: files::tenth()?, painted: files::folder(GameId::S4)? })
+    Some(Folders { free: free()?, models: models()?, painted: files::folder(GameId::S4)? })
+}
+
+/// The 10th Anniversary and the free pack in the list of sources.
+pub const MODELS: &str = "s2-10th";
+pub const FREE: &str = "own-models";
+
+/// The source of what is missing, if that is all there is to it. (First what has to be bought: nobody
+/// loads the rest in vain.)
+pub fn lacks() -> Option<&'static str> {
+    if UNABLE.load(Ordering::Relaxed) || files::folder(GameId::S4).is_none() {
+        return None;
+    }
+    if models().is_none() { Some(MODELS) } else { free().is_none().then_some(FREE) }
 }
 
 /// The land can be shown in 3D here.

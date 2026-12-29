@@ -1945,6 +1945,7 @@ step-unpack = Jeśli to nie jest archiwum ZIP ani 7z, rozpakuj je.
 step-hand-over = Wróć i naciśnij „Moje pobrane” albo upuść plik lub folder na to okno.
 step-hand-over-phone = Wróć i naciśnij „Moje pobrane” albo otwórz plik tą aplikacją.
 step-one-press = Naciśnij „Pobierz tutaj” i wybierz z listy.
+step-one-press-size = Naciśnij „Pobierz tutaj” ({ $size } MB).
 lib-no-room = Za mało miejsca: potrzeba { $needs } GB, a wolne są { $free } GB. Nic nie zostało rozpakowane.
 step-by-itself = Potem zainstaluje się sam, gdy tylko plik będzie w folderze pobranych. Jeśli zapisujesz gdzie indziej, naciśnij „Wybierz plik…”.
 waited-now = Instalowanie: { $name }… { $part } %

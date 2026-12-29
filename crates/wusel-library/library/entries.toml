@@ -84,3 +84,34 @@ from = "url"
 url = "https://raw.githubusercontent.com/widelands/widelands/1cbe8aa45b3b3e5626b36257944184aad6af5da5/data/maps/Amoebae.wmf/minimap.png"
 bytes = 55583
 sha256 = "7ceeec8067c440c28719496dbfc660966ba02b9cf1da7b1da3b1f5ae2acd366a"
+
+# Trees, stones, ground and houses for the view in 3D. Made by art/wild/pack.py in the engine's repository; its
+# README.md says what to do for a new one.
+[[entry]]
+id = "s2/own-models/wild"
+game = "s2"
+kind = "pictures"
+source = "own-models"
+title = { und = "Wusel Engine: trees and stones", en = "Trees and stones in 3D", de = "Bäume und Steine in 3D", fr = "Arbres et rochers en 3D", es = "Árboles y piedras en 3D", ru = "Деревья и камни в 3D", "zh-Hans" = "3D 树木与石头", pl = "Drzewa i kamienie w 3D" }
+about = { en = "Trees, stones, plants, ground and a few houses for The Settlers I and II in 3D. They are free for everybody.", de = "Bäume, Steine, Pflanzen, Boden und ein paar Häuser für Die Siedler I und II in 3D. Sie sind frei für alle.", fr = "Arbres, rochers, plantes, sols et quelques maisons pour The Settlers I et II en 3D. Ils sont libres pour tous.", es = "Árboles, piedras, plantas, suelo y algunas casas para The Settlers I y II en 3D. Son libres para todos.", ru = "Деревья, камни, растения, земля и несколько домов для The Settlers I и II в 3D. Они свободны для всех.", "zh-Hans" = "《工人物语》1 和 2 的 3D 画面所用的树木、石头、植物、地面和几座房屋。任何人都可自由使用。", pl = "Drzewa, kamienie, rośliny, podłoże i kilka domów do The Settlers I i II w 3D. Są wolne dla wszystkich." }
+authors = ["Wusel Engine", "Rob Tuytel", "Dario Barresi", "Rico Cilliers", "Dimitrios Savva", "ambientCG"]
+authors_from = "hand"
+version = "1"
+date = "2026-12-29"
+page = "https://github.com/wusel-engine/wusel-engine/tree/main/art/wild"
+source_code = "https://github.com/wusel-engine/wusel-engine/tree/main/art/wild"
+unlocks = [{ what = "nature" }]
+documents = ["LICENCES.md", "COPYING"]
+
+[entry.get]
+url = "https://github.com/wusel-engine/wusel-engine/releases/download/models-1/wusel-models-1.zip"
+pack = "zip"
+bytes = 35336622
+sha256 = "9881bed5956cc47a8371cf77953a7aed1bfc3ab51b259c5cb0ac1e91cfb2a76e"
+keep = [
+  { from = "things/", to = "things/" },
+  { from = "ground/", to = "ground/" },
+  { from = "houses/", to = "houses/" },
+  { from = "LICENCES.md", to = "LICENCES.md" },
+  { from = "COPYING", to = "COPYING" },
+]

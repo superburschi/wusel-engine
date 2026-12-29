@@ -118,7 +118,7 @@ impl Folders {
     fn root(&self, kind: Kind) -> &Path {
         match kind {
             Kind::Map | Kind::Campaign => &self.maps,
-            Kind::Data | Kind::AddOn => &self.data,
+            Kind::Data | Kind::AddOn | Kind::Pictures => &self.data,
         }
     }
 
@@ -468,7 +468,7 @@ pub(crate) fn sidecar(folder: &Path, map: &str) -> Option<String> {
 pub fn install(folders: &Folders, work: Work, entry: &Entry, version: &str, content: &Content, maps: Vec<InstalledMap>) -> Result<Installed> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let bytes = content.files.iter().map(|f| f.bytes).sum();
-    if matches!(entry.kind, Kind::Data | Kind::AddOn) {
+    if entry.kind.is_files() {
         fs::write(work.path().join(SOURCE_FILE), source_text(entry))?;
     }
     let record = Record { format: 1, entry: entry.clone(), installed: now, maps, bytes };
