@@ -23,7 +23,7 @@ pub const ALL: [(&str, &str, &str); 15] = [
 ];
 
 /// Game (`s2`), shop, page. Plain links: nobody pays for them.
-pub const SHOPS: [(&str, &str, &str); 8] = [
+pub const SHOPS: [(&str, &str, &str); 9] = [
     ("s1", "Ubisoft", "https://www.ubisoft.com/en-gb/games/the-settlers-history-edition"),
     ("s2", "GOG", "https://www.gog.com/en/game/the_settlers_2_gold_edition"),
     ("s2", "Ubisoft", "https://www.ubisoft.com/en-gb/games/the-settlers-ii-veni-vidi-vici-history-edition"),
@@ -32,4 +32,6 @@ pub const SHOPS: [(&str, &str, &str); 8] = [
     ("s4", "GOG", "https://www.gog.com/en/game/the_settlers_4_gold_edition"),
     ("s4", "Ubisoft", "https://www.ubisoft.com/en-gb/games/the-settlers-iv-history-edition"),
     ("wl", "widelands.org", "https://www.widelands.org/"),
+    // (it is played in no other way than in 3D: its people and houses)
+    ("s2-10th", "GOG", "https://www.gog.com/en/game/the_settlers_2_10th_anniversary"),
 ];

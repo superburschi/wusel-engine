@@ -80,14 +80,17 @@ fn folders() -> Option<Folders> {
 /// The 10th Anniversary and the free pack in the list of sources.
 pub const MODELS: &str = "s2-10th";
 pub const FREE: &str = "own-models";
+/// Its ground is painted as in The Settlers IV.
+pub const GROUND: &str = "s4";
 
 /// The source of what is missing, if that is all there is to it. (First what has to be bought: nobody
 /// loads the rest in vain.)
 pub fn lacks() -> Option<&'static str> {
-    if UNABLE.load(Ordering::Relaxed) || files::folder(GameId::S4).is_none() {
+    if UNABLE.load(Ordering::Relaxed) {
         return None;
     }
-    if models().is_none() { Some(MODELS) } else { free().is_none().then_some(FREE) }
+    let all = [(MODELS, models().is_none()), (GROUND, files::folder(GameId::S4).is_none()), (FREE, free().is_none())];
+    all.into_iter().find(|a| a.1).map(|a| a.0)
 }
 
 /// The land can be shown in 3D here.

@@ -187,8 +187,10 @@ pub(crate) enum Then {
     /// It belongs to the client.
     Client,
     Nothing,
-    /// The land in 3D: the client has all it needs, or it is this source.
-    Solid(Option<String>),
+    /// The land in 3D: the client has all it needs.
+    Solid,
+    /// Games are missing for the land in 3D: this source (or game) has their folder, and these pages sell them.
+    Buy(String, Vec<&'static str>),
     /// The last answer is "yes": do this.
     Do(Vec<Out>),
     /// Whether there shall be an icon on the desktop: "no" is an answer, too.
@@ -955,6 +957,13 @@ impl Menu {
                     // (it stays there: they have yet to type it elsewhere)
                     let code = q.title.clone();
                     return self.copy(ui, code);
+                }
+                if let (What::Press, Then::Buy(_, shops)) = (&e.what, &*then)
+                    && let Some(shop) = name.strip_prefix("answer:").and_then(|n| shops.get(n.parse::<usize>().ok()?.checked_sub(2)?))
+                {
+                    // (it stays there: two games may be missing)
+                    let shop = shop.to_string();
+                    return self.out(Out::Web(shop));
                 }
                 if let (What::Press, "show-all", Some(_)) = (&e.what, name, &q.all) {
                     q.text = q.all.take().unwrap_or_default();

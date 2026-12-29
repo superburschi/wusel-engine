@@ -27,8 +27,8 @@ pub enum Needs {
     /// Everything is here.
     Nothing,
     Pack,
-    /// The game its people and houses are from.
-    Game,
+    /// A game it is made of: its people and houses, or its ground.
+    Game(&'static str),
 }
 
 impl Needs {
@@ -36,8 +36,8 @@ impl Needs {
     fn now() -> Option<Needs> {
         match solid::lacks() {
             None => solid::offered().then_some(Needs::Nothing),
-            Some(solid::MODELS) => Some(Needs::Game),
-            Some(_) => Some(Needs::Pack),
+            Some(solid::FREE) => Some(Needs::Pack),
+            Some(game) => Some(Needs::Game(game)),
         }
     }
 
@@ -45,17 +45,17 @@ impl Needs {
     fn asks(self, answer: Option<&str>) -> bool {
         match answer {
             None => true,
-            Some(NO_GAME) => self != Needs::Game,
+            Some(NO_GAME) => !matches!(self, Needs::Game(_)),
             Some(_) => false,
         }
     }
 
-    /// The source to show, and the megabytes to load.
+    /// The game that has to come first, and the megabytes to load.
     pub(super) fn told(self) -> (Option<&'static str>, Option<u32>) {
         match self {
             Needs::Nothing => (None, None),
             Needs::Pack => (None, Some(MEGABYTES)),
-            Needs::Game => (Some(solid::MODELS), None),
+            Needs::Game(game) => (Some(game), None),
         }
     }
 }
@@ -76,7 +76,7 @@ pub(crate) fn pressed(r: &mut Running) {
     let games = r.table.as_ref().map(|t| t.session.running().games());
     match games.filter(|_| r.fetch.is_none()).and_then(|g| question(&g)) {
         Some(needs) => {
-            if needs == Needs::Game {
+            if matches!(needs, Needs::Game(_)) {
                 remembered::set(ANSWER, NO_GAME.into());
             }
             over::open(r, over::Goal::Solid(needs));
@@ -89,7 +89,7 @@ pub(crate) fn pressed(r: &mut Running) {
 pub(super) fn answered(r: &mut Running, yes: bool) {
     let needs = Needs::now();
     if !yes {
-        if needs != Some(Needs::Game) {
+        if !matches!(needs, Some(Needs::Game(_))) {
             remembered::set(ANSWER, NO.into());
         }
         // (then the key does what it does without 3D)
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn nobody_is_asked_twice() {
-        let all = [Needs::Nothing, Needs::Pack, Needs::Game];
+        let all = [Needs::Nothing, Needs::Pack, Needs::Game(solid::MODELS)];
         assert_eq!(all.map(|n| n.asks(None)), [true; 3]);
         assert_eq!(all.map(|n| n.asks(Some(NO))), [false; 3]);
         // the game has come since
