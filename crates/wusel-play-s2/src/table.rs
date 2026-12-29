@@ -345,6 +345,14 @@ impl Table {
         self.solid.state(&self.shared)
     }
 
+    /// The part of the window's size the land in 3D is drawn in, each way, and the milliseconds the card took
+    /// for the last one it has told of.
+    pub fn solid_size(&self) -> Option<(f32, f32)> {
+        let shown = self.places.iter().find_map(|p| self.shared.solid(p.viewer))?;
+        let pace = &shown.show.renderer.pace;
+        Some((pace.part(), pace.last))
+    }
+
     /// Waits until it can be shown in 3D, if it shall be: for pictures and tests.
     pub fn finish_solid(&mut self, gpu: &Gpu, state: &State) {
         self.solid_goes_on(gpu, state, true);

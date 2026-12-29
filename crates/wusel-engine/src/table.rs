@@ -230,6 +230,10 @@ pub trait Table {
     /// Waits for pictures that are still being read: for screenshots without a
     /// window, and tests.
     fn finish(&mut self, _gpu: &Gpu, _m: &Match) {}
+    /// How large the land in 3D is drawn, and how long the card takes: [`wusel_play_s2::Table::solid_size`].
+    fn solid_size(&self) -> Option<(f32, f32)> {
+        None
+    }
     /// Finer pictures of what was drawn last are still being read.
     fn is_loading(&self) -> bool {
         false
@@ -1170,6 +1174,11 @@ impl Play {
         for _ in 0..ticks {
             self.session.advance(ms, &mut self.acc);
         }
+    }
+
+    /// [`Table::solid_size`]
+    pub fn solid_size(&self) -> Option<(f32, f32)> {
+        self.table.solid_size()
     }
 
     /// One frame. What is left over in the answer is for the client.

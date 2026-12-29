@@ -96,6 +96,8 @@ pub struct FrameStats {
     work_us: u64,
     sim_us: u64,
     sim_worst_us: u64,
+    /// The land in 3D: the part of the window's size it is drawn in, and the card's milliseconds for it.
+    pub land: Option<(f32, f32)>,
 }
 
 impl FrameStats {
@@ -119,6 +121,7 @@ impl FrameStats {
             work_us: 0,
             sim_us: 0,
             sim_worst_us: 0,
+            land: None,
         }
     }
 
@@ -178,8 +181,9 @@ impl FrameStats {
             .map(|(name, us)| format!("{name} {:.1}", ms(us) / n as f64))
             .collect();
         let phases = if phases.is_empty() { String::new() } else { format!("; draw: {}", phases.join(", ")) };
+        let land = self.land.map(|(part, ms)| format!("; land in 3D: {:.0} %, {ms:.1} ms", part * 100.0));
         Some(format!(
-            "frames: {} in {:.1} s, {:.1} fps, mean {:.1} ms, worst {:.1} ms, dropped at 60 Hz {}, cpu {:.1} ms/frame (sim {:.1}, worst {:.1}){}",
+            "frames: {} in {:.1} s, {:.1} fps, mean {:.1} ms, worst {:.1} ms, dropped at 60 Hz {}, cpu {:.1} ms/frame (sim {:.1}, worst {:.1}){}{}",
             n,
             self.start.elapsed().as_secs_f64(),
             1000.0 / mean,
@@ -190,6 +194,7 @@ impl FrameStats {
             ms(self.sim_us) / n as f64,
             ms(self.sim_worst_us),
             phases,
+            land.unwrap_or_default(),
         ))
     }
 }

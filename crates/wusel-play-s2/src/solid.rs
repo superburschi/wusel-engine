@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use wgpu::ErrorFilter;
 use wusel_gpu::{Camera, Gpu};
-use wusel_gpu3d::Renderer;
+use wusel_gpu3d::{Pace, Renderer};
 use wusel_s2::State;
 use wusel_s2::geometry::Pt;
 use wusel_view_3d::pick::{Sight, Spot, Walls};
@@ -23,6 +23,10 @@ use wusel_view_3d::view::{Played, Sources};
 use wusel_view_s2::look::MarkInfo;
 use wusel_view_s2::scene::{Land, Mark, neighbour};
 use wusel_view_s2::view::{self, Window};
+
+/// Milliseconds the card may take for the land: marks, windows and the system need the rest of a sixtieth of a
+/// second. If it cannot, the land is drawn smaller and stretched; the interface always stays sharp.
+const GOAL: f32 = 12.0;
 
 /// What there is of the picture in 3D.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,7 +71,7 @@ impl Builder {
     pub fn go_on(&mut self, gpu: &Gpu, shared: &mut Shared, state: &State, now: Now, used: &[usize], wait: bool) {
         loop {
             if self.coming.is_none() {
-                self.begin(gpu, shared, state, now, used);
+                self.begin(gpu, shared, state, now, used, wait);
             }
             let Some((viewer, coming)) = &self.coming else { return };
             let made = match coming.try_recv() {
@@ -87,7 +91,7 @@ impl Builder {
         }
     }
 
-    fn begin(&mut self, gpu: &Gpu, shared: &mut Shared, state: &State, now: Now, used: &[usize]) {
+    fn begin(&mut self, gpu: &Gpu, shared: &mut Shared, state: &State, now: Now, used: &[usize], wait: bool) {
         let wanted = self.failed.is_none() && shared.wants_solid();
         let Some(find) = self.find.clone().filter(|_| wanted) else { return };
         let Some(&viewer) = used.iter().find(|&&i| shared.viewers[i].solid.is_none()) else { return };
@@ -97,7 +101,14 @@ impl Builder {
         let (send, coming) = channel();
         // (nobody waits any more if the match is over)
         let make = move || {
-            let new = || Played::new(&gpu, Renderer::new(&gpu, format), &*find()?, &scene, &Default::default());
+            let new = || {
+                let mut renderer = Renderer::new(&gpu, format);
+                // (whoever waits takes single pictures: nobody hurries, and they shall always be the same)
+                if !wait {
+                    renderer.pace = Pace::new(&gpu, GOAL);
+                }
+                Played::new(&gpu, renderer, &*find()?, &scene, &Default::default())
+            };
             _ = send.send(allowed(&gpu, new));
         };
         match std::thread::Builder::new().name("3d".into()).spawn(make) {
