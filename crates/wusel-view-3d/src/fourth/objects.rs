@@ -28,19 +28,19 @@ pub fn name(object: u16) -> &'static str {
     name.trim_start_matches("OBJECT_")
 }
 
-/// Two pictures of each tree, which differ a little (see examples/species.rs).
+/// Two pictures of each tree, which differ a little.
 const TREES: [[What; 2]; 11] = [
-    [tree("round", 1.0), tree("roundblue", 1.0)],
-    [tree("gnarled", 1.05); 2],
-    [tree("birch", 1.0); 2],
-    [tree("large", 1.0); 2],
-    [tree("fir", 0.95); 2],
-    [tree("palm", 1.1); 2],
-    [tree("mossy", 1.0); 2],
-    [tree("pine", 1.05); 2],
-    [tree("willow", 1.0); 2],
-    [tree("tallpalm", 1.15); 2],
-    [tree("banana", 1.0); 2],
+    [tree("round", 0.78), tree("roundblue", 0.78)],
+    [tree("gnarled", 0.82); 2],
+    [tree("birch", 0.78); 2],
+    [tree("large", 0.78); 2],
+    [tree("fir", 0.74); 2],
+    [tree("palm", 0.86); 2],
+    [tree("mossy", 0.78); 2],
+    [tree("pine", 0.82); 2],
+    [tree("willow", 0.78); 2],
+    [tree("tallpalm", 0.9); 2],
+    [tree("banana", 0.78); 2],
 ];
 
 const TREE: std::ops::RangeInclusive<u16> = 1..=40;
@@ -74,7 +74,7 @@ fn looks(number: u16, stage: u8) -> Option<Shown> {
     let plant = |file, size: f32| small(file, size * grown);
     Some(Shown::Stands(match number {
         1..=22 => TREES[usize::from((number - 1) / 2)][usize::from((number - 1) % 2)],
-        23..=40 => tree("dead", 0.9),
+        23..=40 => tree("dead", 0.75),
         // Editors' marks
         86 | 272..=278 => return Some(Shown::Nothing),
         256..=271 => return Some(Shown::Nothing),
@@ -120,8 +120,8 @@ fn looks(number: u16, stage: u8) -> Option<Shown> {
         _ if begins("RUIN") => made("towerruin", 0.8),
         _ if begins("SNOWMAN") || begins("DARKSNOWMAN") => made("snowman", 1.0),
         _ if begins("DARKROPE") => made("spire", 0.6),
-        _ if begins("JUNGLE_TREE") => tree("large", 1.1),
-        _ if begins("PALMPLANT") => tree("lowpalm", 1.0),
+        _ if begins("JUNGLE_TREE") => tree("large", 0.95),
+        _ if begins("PALMPLANT") => tree("lowpalm", 0.85),
         _ if begins("WELL") => made("well", 1.0),
         _ if begins("POND") => made("pond", 1.0),
         _ if begins("DARKPOND") => made("dark-pond", 1.0),

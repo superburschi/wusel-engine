@@ -268,7 +268,7 @@ impl Game {
             Game::Second => ("heap", 1.0, left),
             Game::Tenth => ("granite", 0.9, left),
             Game::Third => ("granite", 0.66, left),
-            Game::Fourth => ("granite", 1.0, left),
+            Game::Fourth => ("granite", 0.62, left),
         };
         What { file, size, left: Some(left), sort: Sort::Rock }
     }

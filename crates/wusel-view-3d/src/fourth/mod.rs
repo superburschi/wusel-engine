@@ -293,6 +293,8 @@ const PACE: f32 = 0.2;
 const SQUARE: i32 = 8;
 /// Seconds after which nothing is left of a house.
 const RUINS: f32 = 9.0;
+/// How large people are against those of the second game, whose houses are the same.
+const LARGE: f32 = 1.3;
 /// How large border stones are against those of the second game.
 const POST: f32 = 0.5;
 /// From this step of the fog on nothing is to be seen but the ground, and hardly that.
@@ -897,7 +899,7 @@ impl Fourth {
         let holds = act.holds.or_else(|| words::ware(person.good));
         let actor = Actor::new(who, at, way(&self.shape, person.dir.into()), self.color(person.owner)).doing(doing, person.since, None).holds(holds);
         // (the better a soldier, the taller)
-        let size = 1.0 + 0.04 * f32::from(words::rank(person.kind).saturating_sub(1));
+        let size = LARGE * (1.0 + 0.04 * f32::from(words::rank(person.kind).saturating_sub(1)));
         stage.person(&Actor { id: Some(person.id), size, ..actor }, ground);
     }
 
