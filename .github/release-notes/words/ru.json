@@ -1110,5 +1110,12 @@
  "Settlers IV: fewer computer players to choose from; those still on trial appear when experimental things are shown": "The Settlers IV: меньше компьютерных игроков на выбор; те, что ещё испытываются, появляются при показе экспериментального",
  "Settlers IV: long matches and winding forward need less computing": "The Settlers IV: долгие партии и перемотка вперёд требуют меньше вычислений",
  "Linux: the AppImage is there again and keeps itself up to date": "Linux: AppImage снова есть и обновляется сам",
- "Settlers IV: the small map of a large map is drawn faster": "The Settlers IV: мини-карта больших карт рисуется быстрее"
+ "Settlers IV: the small map of a large map is drawn faster": "The Settlers IV: мини-карта больших карт рисуется быстрее",
+ "The menu of Settlers IV is new: every page stands on the game's own board, with dense lists that can be sorted, and none is wider than 16:9": "Меню The Settlers IV новое: каждая страница стоит на собственной доске игры, с плотными списками, которые можно сортировать, и ни одна не шире 16:9",
+ "Settlers IV has one menu now, made of its own pictures; the options for other forms of it are gone there": "У The Settlers IV теперь одно меню из его собственных картинок; настройки для других его видов там убраны",
+ "Random maps of Settlers IV: goods, goal and peace are chosen with the map, HGHG and HGLG with one press, and the maps played last come back with another": "Случайные карты The Settlers IV: товары, цель и мир выбираются вместе с картой, HGHG и HGLG — одним нажатием, а последние сыгранные карты возвращаются ещё одним",
+ "The first page of Settlers IV leads to your profile, with your last matches, your achievements and your friends": "Первая страница The Settlers IV ведёт в ваш профиль: последние партии, достижения и друзья",
+ "Multiplayer in Settlers IV: a filter shows only matches with friends, and they stand first": "Сетевая игра в The Settlers IV: фильтр показывает только партии с друзьями, и они стоят первыми",
+ "Maps from the net are always offered; the option for them is gone": "Карты из сети предлагаются всегда; настройка для них убрана",
+ "Reporting a mistake is on Ctrl+F1, F2 still works": "Сообщить об ошибке — Ctrl+F1, F2 по-прежнему работает"
 }

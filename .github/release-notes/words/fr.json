@@ -1110,5 +1110,12 @@
  "Settlers IV: fewer computer players to choose from; those still on trial appear when experimental things are shown": "The Settlers IV : moins de joueurs ordinateur au choix ; ceux encore à l’essai apparaissent quand vous affichez les éléments expérimentaux",
  "Settlers IV: long matches and winding forward need less computing": "The Settlers IV : les longues parties et l'avance rapide demandent moins de calcul",
  "Linux: the AppImage is there again and keeps itself up to date": "Linux : l'AppImage est de retour et se met à jour tout seul",
- "Settlers IV: the small map of a large map is drawn faster": "The Settlers IV : la petite carte des grandes cartes se dessine plus vite"
+ "Settlers IV: the small map of a large map is drawn faster": "The Settlers IV : la petite carte des grandes cartes se dessine plus vite",
+ "The menu of Settlers IV is new: every page stands on the game's own board, with dense lists that can be sorted, and none is wider than 16:9": "Le menu de The Settlers IV est nouveau : chaque page est posée sur le panneau du jeu, avec des listes compactes que vous pouvez trier, et aucune ne dépasse le format 16:9",
+ "Settlers IV has one menu now, made of its own pictures; the options for other forms of it are gone there": "The Settlers IV a maintenant un seul menu, fait de ses propres images ; les options pour d'autres formes y disparaissent",
+ "Random maps of Settlers IV: goods, goal and peace are chosen with the map, HGHG and HGLG with one press, and the maps played last come back with another": "Cartes aléatoires de The Settlers IV : les marchandises, l'objectif et la paix se choisissent avec la carte, HGHG et HGLG d'un seul appui, et les dernières cartes jouées reviennent d'un autre",
+ "The first page of Settlers IV leads to your profile, with your last matches, your achievements and your friends": "La première page de The Settlers IV mène à votre profil, avec vos dernières parties, vos succès et vos amis",
+ "Multiplayer in Settlers IV: a filter shows only matches with friends, and they stand first": "Multijoueur dans The Settlers IV : un filtre n'affiche que les parties avec des amis, et elles viennent en premier",
+ "Maps from the net are always offered; the option for them is gone": "Les cartes du net sont toujours proposées ; l'option correspondante disparaît",
+ "Reporting a mistake is on Ctrl+F1, F2 still works": "Signaler une erreur se fait avec Ctrl+F1, F2 fonctionne toujours"
 }
