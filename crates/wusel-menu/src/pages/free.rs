@@ -1175,6 +1175,10 @@ impl Menu {
             team = if mine && !s.campaign { cell(format!("team:{n}"), name, "team-help") } else { Cell::Note(name.into()) };
             state = self.state_cell(s, n);
         }
+        if mine {
+            // (a look may let people press the number itself)
+            self.id(&format!("color:{n}"));
+        }
         let seat = own.map(usize::from);
         let mut cells = vec![Cell::Place { number: n as usize, color: color(p.color) }, who, tribe, team, state];
         let together = s.machines.len() > 1;
@@ -1832,8 +1836,9 @@ impl Menu {
             }
             (What::Undone, "say") => self.at.free.say.clear(),
             (What::Press, "everybody") if host => self.over(ui, None, Place::Center, Over::Everybody),
-            (What::Press, _) if name.starts_with("who:") => {
-                if let Ok(n) = name[4..].parse() {
+            // (the colours stand first on that sheet)
+            (What::Press, _) if name.starts_with("who:") || name.starts_with("color:") => {
+                if let Some(Ok(n)) = name.split_once(':').map(|x| x.1.parse()) {
                     self.over(ui, None, Place::At(e.id), Over::Seat(n));
                 }
             }
