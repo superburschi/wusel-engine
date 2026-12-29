@@ -1,7 +1,7 @@
 //! Tribes of one game as full tribes of another: Vikings of Settlers IV who live on the economy
 //! and by the rules of Settlers III, beside its own four. They keep what makes them themselves
 //! (their own numbers, drink, special fighter, war machine and spells), which the rules of the
-//! *host* game know.
+//! *host* game know. Both games have to be installed ([`crate::touched`]).
 //!
 //! Such a tribe is simply a further number of the host game: [`Tribe`] says whose rules a place
 //! plays by, as for every other. [`Tribe::home`] says who they are at home: their name, and whose
@@ -207,7 +207,7 @@ mod tests {
             assert!(s.apply(0, wish(adopted)));
             let p = s.place(1).unwrap();
             assert_eq!((p.tribe, p.guise, p.looks_like()), (Some(adopted), None, Some(home)));
-            assert_eq!(s.games(), [game], "nobody needs the files of the other game");
+            assert_eq!((s.games(), s.touched()), (vec![game], vec![GameId::S3, GameId::S4]), "rules of one, files of both");
             assert!(s.guises(1).contains(&(home, usual)), "and the pictures alone can be had as well");
             // chance knows them too
             let all = s.tribes(1);

@@ -173,7 +173,7 @@ impl Viewer {
                     names.push(crate::platform::get().player_name());
                 }
                 let mut setup = replay::room_for(m, &self.map, &names[0]);
-                setup.show = Some(Show { games: m.games(), ..Show::default() });
+                setup.show = Some(Show { games: m.touched(), ..Show::default() });
                 for (local, name) in (0..).zip(names) {
                     setup.apply(HOST, Wish::Join { local, name, device: Device::default() });
                 }
@@ -229,7 +229,7 @@ impl Viewer {
     fn enter(&mut self, mut lobby: HostLobby<DynLink>) {
         let (Way::Film { screen, clock }, Some(setup)) = (&self.way, self.choice.alone.take()) else { return };
         let m = &screen.game;
-        lobby.show(screen.film().clone(), screen.shelf().clone(), m.tick_ms(), m.games());
+        lobby.show(screen.film().clone(), screen.shelf().clone(), m.tick_ms(), m.touched());
         if let Some(show) = &mut lobby.show {
             show.ask(Who { machine: HOST, local: 0 }, Ask::Go(clock.tick()));
         }

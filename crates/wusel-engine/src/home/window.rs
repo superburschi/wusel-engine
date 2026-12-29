@@ -221,6 +221,7 @@ pub(crate) fn act(r: &mut Running, args: &Args, el: &ActiveEventLoop, a: Act) {
 /// Into a match, from the pages or from another one.
 pub(crate) fn begin(r: &mut Running, zoom: f32, b: Begin) -> Result<()> {
     let Begin { mut session, texture_set, title, map, seats, mission, trial } = b;
+    crate::owned::check_session(&session)?;
     // (missions have a briefing, and what goes on has been begun before)
     let fresh = map.as_deref().filter(|_| mission.is_none() && !trial && !session.is_replay());
     let words = match (fresh, &r.home) {

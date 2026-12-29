@@ -1963,6 +1963,7 @@ found-add-on = Un añadido para Widelands
 show-loading = Recibiendo la repetición de { $name }
 show-broken = La repetición ha llegado dañada. Entra otra vez para recibirla de nuevo.
 show-missing-files = Esta repetición necesita los archivos de { $game }, y no están aquí.
+match-needs-games = A esta partida le falta { $games }: tiene que estar instalado todo juego del que toma algo. Si lo tienes, elige su carpeta en «Juegos y extras». Ahí también verás dónde conseguirlo.
 show-not-here = Con esta conexión no se pueden ver repeticiones juntos.
 show-alone = { $reason } Sigues mirando por tu cuenta.
 show-jumping = De camino: { $percent } %
