@@ -239,6 +239,7 @@ page-own-films = { $n } 段影片
 page-own-sounds = { $n } 个音效和语音
 page-own-pictures = { $n } 个图像文件
 page-own-texts = { $n } 种语言的文字
+page-own-manuals = { $n } 份手册
 page-places = 文件都在哪里
 page-places-help = 程序、设置、存档、地图和游戏所在的文件夹。在这里也可以把一切放进一个文件夹，或者清理。
 page-places-now = 现在的情况

@@ -809,6 +809,7 @@ impl Home {
         home.look_along();
         if window {
             home.wake();
+            home.complete_copies();
         }
         Ok(home)
     }

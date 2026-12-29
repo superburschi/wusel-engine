@@ -42,27 +42,31 @@ pub fn intro(game: GameId) -> Option<Vec<PathBuf>> {
         let all: Vec<PathBuf> = FIRST.into_iter().filter_map(|i| path(&folder, i)).collect();
         return (!all.is_empty()).then_some(all);
     }
+    Some(vec![find(game, &first_names(game, crate::settings::language().0))?])
+}
+
+/// The names that the film may have which one of the first three games begins with, for this language.
+fn first_names(game: GameId, language: u32) -> Vec<String> {
     let of_2 = |language| format!("VIDEO/INTRO_{language}.avi");
-    let names = match game {
+    match game {
         GameId::S1 => vec!["intro.wmv".into()],
         GameId::S2 => {
-            let own = match crate::settings::language().0 {
+            let own = match language {
                 1 => "GE",
                 2 => "FR",
                 _ => "EN",
             };
             vec![of_2(own), of_2("EN"), of_2("GE"), "VIDEO/INTRO.SMK".into()]
         }
-        GameId::S3 => names_of_3("S3/ADD/001", "01_00_00.DAT"),
-        _ => return None,
-    };
-    Some(vec![find(game, &names)?])
+        GameId::S3 => names_of_3("S3/ADD/001", "01_00_00.DAT", language),
+        _ => Vec::new(),
+    }
 }
 
 /// Settlers III has its films in German, those in other languages in folders beside them. (An edition
 /// with only one language has that there; then a copy of ours has German in a folder, too.)
-fn names_of_3(folder: &str, name: &str) -> Vec<String> {
-    let folders: &[&str] = match crate::settings::language().0 {
+fn names_of_3(folder: &str, name: &str, language: u32) -> Vec<String> {
+    let folders: &[&str] = match language {
         1 => &["DE/", "", "EN/"],
         2 => &["FR/", "EN/", ""],
         _ => &["EN/", ""],
@@ -135,7 +139,7 @@ pub fn of(campaign: &str, mission: &str, won: bool) -> Option<Vec<PathBuf>> {
     let files = match place {
         Place::First(game) => intro(game)?,
         Place::Table(film) => vec![path(&files::folder(GameId::S4)?, film)?],
-        Place::Three(folder, name) => vec![find(GameId::S3, &names_of_3(folder, &name))?],
+        Place::Three(folder, name) => vec![find(GameId::S3, &names_of_3(folder, &name, crate::settings::language().0))?],
     };
     Some(files)
 }
@@ -828,6 +832,35 @@ mod tests {
             J2 02_01_01, J4 02_01_02, J6 02_01_03, J8 02_01_04, Z03 DATAP0_1, Z08 DATAP0_2, Z12 DATAP0_3, G03 DATAP0_4, G08 DATAP0_5, G12 DATAP0_6";
         assert_eq!(three(true).join(", "), won);
         assert_eq!([("s4:dark", "0"), ("dark", "1"), ("s4:dark", "x")].map(|(c, m)| place_of(c, m, false)), [None, None, None]);
+    }
+
+    /// Our copies of the games have every film that is shown, and the other things that are read besides the game itself.
+    #[test]
+    fn copies_have_all_films() {
+        use wusel_catalog::{Language, campaigns};
+        use wusel_match::{copies::is_needed, lends::map_folders};
+        let mut all: Vec<(GameId, String)> = Vec::new();
+        for (de, en, fr) in NAMES {
+            all.extend([de.to_owned(), en.to_owned(), fr.to_owned(), de.replace("Video/", "VideoDE/")].map(|n| (GameId::S4, n)));
+        }
+        for game in [GameId::S1, GameId::S2, GameId::S3, GameId::S4] {
+            all.extend((0..4).flat_map(|l| first_names(game, l)).map(|n| (game, n)));
+            all.extend(map_folders(game).iter().map(|f| (game, f.0.to_owned())));
+            for c in campaigns::of(game, None, Language::English) {
+                for m in &c.missions {
+                    all.push((game, m.map.name.clone()));
+                    for won in [false, true] {
+                        if let Some(Place::Three(folder, name)) = place_of(&c.id, &m.id, won) {
+                            all.extend((0..4).flat_map(|l| names_of_3(folder, &name, l)).map(|n| (game, n)));
+                        }
+                    }
+                }
+            }
+        }
+        all.extend(wusel_sound::music::CARD.map(|n| (GameId::S2, n.to_owned())));
+        // (the maps of Settlers I have no file of their own)
+        let lost: Vec<_> = all.iter().filter(|(g, n)| *g != GameId::S1 || n.contains('.')).filter(|(g, n)| !is_needed(*g, n)).collect();
+        assert!(all.len() > 200 && lost.is_empty(), "{lost:?}");
     }
 
     #[test]
