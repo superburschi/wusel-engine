@@ -6,7 +6,7 @@ use crate::sprite::{Atlas, Batch, SpriteRef, linear};
 use std::collections::HashMap;
 
 /// (height px, bold, colour, shadow)
-const TEMPLATES: [(f32, bool, [u8; 3], bool); 23] = [
+const TEMPLATES: [(f32, bool, [u8; 3], bool); 28] = [
     (23.0, true, [117, 193, 219], true),
     (20.0, true, [254, 254, 254], true),
     (20.0, true, [254, 0, 0], true),
@@ -30,6 +30,11 @@ const TEMPLATES: [(f32, bool, [u8; 3], bool); 23] = [
     (15.0, true, [0, 0, 0], false),
     (14.0, true, [150, 232, 110], true),
     (14.0, true, [250, 164, 84], true),
+    (13.0, true, [254, 254, 254], true),
+    (13.0, true, [185, 179, 164], true),
+    (12.0, true, [143, 227, 107], true),
+    (12.0, true, [255, 138, 74], true),
+    (12.0, true, [185, 179, 164], true),
 ];
 
 /// The template of the rows of a list.
@@ -44,6 +49,14 @@ pub const AROUND: u8 = 20;
 /// Of goods on their way: those that come, and those that are fetched. Ours, too.
 pub const COMES: u8 = 21;
 pub const GOES: u8 = 22;
+
+/// The overview of Settlers IV: a number, and one that is nothing. Below them, a little smaller: what
+/// is more or free, what is less or missing, and nothing of that. Ours, too.
+pub const COUNT: u8 = 23;
+pub const NOTHING: u8 = 24;
+pub const MORE: u8 = 25;
+pub const LESS: u8 = 26;
+pub const LESS_NOTHING: u8 = 27;
 
 /// The em size of a font of cell height `px`, as Windows picks it: whole
 /// pixels, by Arial's (and Liberation Sans') ascent + descent of 2288 units in

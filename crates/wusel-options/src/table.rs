@@ -475,6 +475,8 @@ pub const OPTIONS: &[Opt] = &[
         // (what the original shows is there in every preset)
         [0, 0, 0],
     ),
+    // the overview itself: a small handle on it changes this, too
+    local("overview", C::Interface, &[S4], Kind::Choice(&[("classic", "opt-overview-classic"), ("modern", "opt-overview-modern")]), [0, 1, 1]),
     local("second_view", C::Interface, &[S4], Kind::Choice(&[ORIGINAL, ("off", "sp-off")]), [0, 0, 0]),
     local("to_the_edges", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local(
