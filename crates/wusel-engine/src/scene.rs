@@ -961,6 +961,8 @@ pub struct Scene {
     /// Single player: times the normal speed (the `game_speed` option).
     pub speed: f32,
     pub pace: Pace,
+    /// What slows it down.
+    pub(crate) brake: crate::pulse::Watch,
     /// When the match was last saved or loaded, in its own seconds.
     pub saved_at: u64,
     pub by_itself: crate::savegame::ByItself,
@@ -1291,6 +1293,7 @@ impl Scene {
             frozen: false,
             speed: 1.0,
             pace: Pace::default(),
+            brake: Default::default(),
             saved_at,
             by_itself: Default::default(),
             ahead: None,
@@ -1490,6 +1493,7 @@ impl Scene {
         self.count_houses();
         let seconds = crate::ui::script::game_seconds(self.session.game().clock());
         self.ui.pulse = crate::pulse::Pulse::now(seconds, self.session.delay(), (self.game_speed(), self.pace.short()));
+        self.ui.pulse.pace = self.paced();
         self.one_of_both();
         // the interface may narrow the selection (select wounded); the
         // scene drops dead units
@@ -1800,6 +1804,19 @@ impl Scene {
             Session::Host(_) | Session::Guest(_) => crate::options::match_speed(),
             _ => 1.0,
         }
+    }
+
+    /// How fast it should be, and what slows it down. Whoever watches a replay or looks back decides
+    /// that alone, and what is still being loaded has a message of its own.
+    fn paced(&mut self) -> Option<crate::pulse::Paced> {
+        if crate::options::value("clock") == 0 || self.session.is_replay() || self.session.is_back() {
+            self.brake = Default::default();
+            return None;
+        }
+        let net = self.session.standing();
+        let reached = self.pace.behind().filter(|_| !self.session.stands());
+        let brake = self.brake.look(std::time::Instant::now(), reached, net);
+        Some(crate::pulse::Paced { wanted: self.game_speed(), brake, net: net.map(|_| self.session.delay()) })
     }
 
     /// + / −: faster or slower (single player with the option `game_speed`; the host of a match with

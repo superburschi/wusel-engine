@@ -2,6 +2,7 @@
 //! (lockstep over a network link, crates/wusel-net).
 
 use wusel_game::game::Game;
+use crate::pulse::Net;
 use crate::savegame::{Desk, Loaded};
 use wusel_match::ai::Crew;
 use wusel_match::cheats::{Said, Trick};
@@ -567,6 +568,11 @@ impl Session {
                 }
                 // run at the nominal rate; catch up quickly when far behind
                 let ready = g.ready_ticks();
+                // (many ticks may also be there because the way is long and the match fast)
+                let time = ready as f32 * tick_ms / crate::options::match_speed().max(0.1);
+                if ready >= wusel_net::lockstep::MAX_LEAD * 2 / 3 && (time >= 300.0 || time > 1.5 * g.round_trip().unwrap_or(0) as f32) {
+                    g.lagged = Some(Instant::now());
+                }
                 let mut budget = (*acc / tick_ms) as u32;
                 if ready > 8 {
                     budget = budget.max(ready - 4);
@@ -626,6 +632,20 @@ impl Session {
             Session::Guest(g) => g.round_trip(),
             Session::Local { .. } | Session::Replay(_) => None,
         }
+    }
+
+    /// How this machine gets on in a network match. Whoever hosts waits for a guest that lags behind;
+    /// a guest has run all that came from the host, while one that is too slow itself has more and more
+    /// ticks before it.
+    pub fn standing(&self) -> Option<Net> {
+        let lags = |at: Instant| at.elapsed() < Duration::from_millis(500);
+        Some(match self {
+            Session::Local { .. } | Session::Replay(_) => return None,
+            Session::Guest(g) if g.lagged.is_some_and(lags) => Net::Lags,
+            Session::Host(h) if !h.waiting_for().is_empty() => Net::Waits,
+            Session::Guest(g) if g.ready_ticks() < 2 => Net::Waits,
+            Session::Host(_) | Session::Guest(_) => Net::Runs,
+        })
     }
 
     /// One-line network status for the window title.
@@ -965,6 +985,12 @@ impl Session {
             }
             Session::Guest(g) => g.request_pause(g.paused == 0),
         }
+    }
+
+    /// It stands for a reason that is told elsewhere, so it is not slow: people are still loading it, it
+    /// begins in a moment, or the host is gone.
+    pub fn stands(&self) -> bool {
+        matches!(self, Session::Guest(g) if g.host_lost) || self.begins().is_some() || self.loads().is_some()
     }
 
     /// The match stands still for people who are still loading it.
