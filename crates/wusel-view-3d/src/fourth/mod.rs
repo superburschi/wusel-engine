@@ -408,7 +408,7 @@ fn node_of(shape: &Shape, index: usize) -> Node {
 
 /// The names of all that may grow, lie or drive about there.
 pub fn names(tribes: impl Iterator<Item = u8>) -> impl Iterator<Item = &'static str> + Send {
-    let own = ["stubble", "wheat", "vines", "granite", "heap", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch", "arrow", "net", "angel"];
+    let own = ["stubble", "wheat", "vines", "granite", "heap", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch", "arrow", "net", "angel", "pointer"];
     let all: BTreeSet<_> = objects::names().chain(own).chain(tribes.flat_map(words::monuments).copied()).collect();
     all.into_iter()
 }
@@ -600,6 +600,14 @@ impl Fourth {
             self.shot(stage, ground, shot);
         }
         for effect in &told.effects {
+            if effect.kind == words::POINTER {
+                let [x, z] = self.shape.at(effect.at[0], effect.at[1]);
+                let at = [x, ground.height(x, z) + 1.4 + 0.6 * (told.time * 5.0).sin(), z];
+                if let Some(put) = wild::put(stage.stock.nature("pointer"), &maps::made("pointer", LARGE), 0, at, Country::Green) {
+                    stage.leans(put, [0.0; 2]);
+                }
+                continue;
+            }
             let Some((puff, size)) = words::effect(effect.kind) else { continue };
             let [x, z] = self.shape.at(effect.at[0], effect.at[1]);
             if let Some(puff) = stage.air.as_ref().and_then(|air| air.puff(puff)) {
@@ -613,7 +621,7 @@ impl Fourth {
         for angel in &told.angels {
             let [x, z] = self.shape.at(angel.at[0], angel.at[1]);
             // (up there it gets smaller and smaller)
-            let size = LARGE * ((1.0 - angel.part) * 3.0).min(1.0);
+            let size = 0.8 * ((1.0 - angel.part) * 1.6).min(1.0);
             let at = [x, ground.height(x, z) + 0.5 + 4.0 * angel.part, z];
             if let Some((kind, mut place)) = wild::put(stage.stock.nature("angel"), &maps::made("angel", size), 0, at, Country::Green) {
                 place.turn = 0.0;
@@ -1115,9 +1123,9 @@ impl Fourth {
         let (at, turn, owner) = (self.shape.at(vehicle.at[0], vehicle.at[1]), way(&self.shape, vehicle.dir), self.color(vehicle.owner));
         let height = ground.height(at[0], at[1]);
         let ship = match vehicle.kind {
-            Craft::Warship => 0.7,
-            Craft::Transport => 0.75,
-            Craft::Ferry => 0.6,
+            Craft::Warship => 1.6,
+            Craft::Transport => 1.4,
+            Craft::Ferry => 1.35,
             Craft::Machine | Craft::Cart | Craft::Manakopter => return self.drives(stage, ground, vehicle, Actor::new(Who::Boat, at, turn, owner)),
         };
         let who = Who::Ship(folk);
@@ -1127,6 +1135,16 @@ impl Fourth {
         let doing = if vehicle.walks { Doing::Walk } else { Doing::Stand };
         let actor = Actor::new(who, at, turn, owner).doing(doing, 0.0, None).holds(vehicle.loaded.then_some(Ware::Cargo));
         stage.person(&Actor { id: Some(1 << 41 | vehicle.id), size: ship, ..actor }, ground);
+        if let Some((machine, shoots)) = machine(Craft::Machine, words::folk(vehicle.tribe)).filter(|_| vehicle.kind == Craft::Warship) {
+            // What tells it from the others: its people's war machine stands on the deck, before the mast
+            let (sin, cos) = turn.sin_cos();
+            let doing = match vehicle.fired {
+                Some(since) if since < shoots => (Doing::Shoot, since, Some(shoots)),
+                _ => (Doing::Stand, 0.0, None),
+            };
+            let actor = Actor::new(Who::Machine(machine), [at[0] - sin * DECK[0], at[1] + cos * DECK[0]], turn, owner).doing(doing.0, doing.1, doing.2);
+            stage.person(&Actor { id: Some(1 << 44 | vehicle.id), size: DECK[2], up: DECK[1], ..actor }, ground);
+        }
     }
 
     /// What goes on wheels or flies; `actor` is where it is.
@@ -1215,5 +1233,7 @@ const WORKS: f32 = 8.0;
 const FALLS: f32 = 0.9;
 /// How high a manakopter flies.
 const FLIES: f32 = 5.0;
+/// Where the war machine of a warship stands: so far before its middle, so high above the water, and how large.
+const DECK: [f32; 3] = [2.3, 2.0, 0.75];
 /// Units from the middle of a cart to its donkey.
 const SHAFTS: f32 = 1.6;

@@ -332,29 +332,34 @@ pub fn swimmer(picture: u16) -> Option<Beast> {
     })
 }
 
+/// The effect that is an arrow over a place, for whoever learns the game.
+pub const POINTER: u16 = 57;
+
 /// What an effect of the files is in the air, and its size. What belongs to a house, flies or is an animal is told
 /// in another way.
 pub fn effect(number: u16) -> Option<(Puff, f32)> {
     Some(match number {
         2 => (Puff::Hit, 0.8),
         3 | 85 => (Puff::Splash, 1.0),
-        4 | 62 | 63 | 66 => (Puff::Collapse, 0.6),
+        4 | 62 | 63 => (Puff::Collapse, 0.6),
         6 => (Puff::Slimy, 0.5),
         20 | 21 => (Puff::Spores, 1.0),
-        22 => (Puff::Burst, 0.8),
+        // Fire from the sky, snow that melts in it, whatever flies and falls
+        22 | 30..=32 => (Puff::Burst, 0.8),
+        66 => (Puff::Burst, 1.3),
         23 | 49 | 50 => (Puff::Lightning, 1.0),
-        // Gifts, other goods, and all that comes or is gone by magic
-        24..=29 | 38 | 51..=57 => (Puff::Sparkle, 1.0),
-        // Snow melts, land bears fruit, animals and fish come
-        30..=32 | 36 | 37 | 42 | 43 | 48 => (Puff::Growth, 1.0),
-        33 | 34 | 35 | 39 | 41 => (Puff::Blessing, 1.0),
+        // Gifts, other goods, and all that comes or is gone by magic; a shield, and courage
+        24..=29 | 33 | 34 | 38 | 39 | 51..=56 | POINTER => (Puff::Sparkle, 1.0),
+        // Land bears fruit, animals and fish come
+        36 | 37 | 42 | 43 | 48 => (Puff::Growth, 1.0),
+        35 | 41 => (Puff::Blessing, 1.0),
         44 | 45 | 47 => (Puff::Frost, 1.0),
-        40 | 46 | 64 | 76 => (Puff::Curse, 1.0),
+        40 => (Puff::Curse, 1.0),
+        46 | 67..=69 => (Puff::Reek, 0.7),
         58 | 60 | 61 | 77 => (Puff::Collapse, 1.0),
         65 => (Puff::Slimy, 1.0),
-        67..=69 => (Puff::Curse, 1.0),
-        59 | 70..=75 | 79..=83 => (Puff::Smoulder, 0.6),
-        78 => (Puff::Curse, 1.3),
+        59 | 64 | 70..=76 | 79..=83 => (Puff::Smoulder, 0.6),
+        78 => (Puff::Flames, 0.6),
         107 | 112 | 113 => (Puff::Hit, 0.6),
         114 => (Puff::Burst, 1.5),
         100.. => (Puff::Sparkle, 1.0),

@@ -777,6 +777,12 @@ def net(w):
         w.tube([at(i, k) for i in range(n)], 0.028, rope, CLOTH, 4, True)
 
 
+def pointer(w):
+    """An arrow that points down at a place on the land."""
+    red = rgb(196, 16, 12)
+    w.turned((0, 0.0, 0), UP, [(0.0, 0.02), (0.95, 0.72), (1.0, 0.7), (1.0, 0.33), (2.5, 0.36), (2.55, 0.3), (2.55, 0.0)], red, METAL, 20)
+
+
 def angel(w):
     """A soldier who goes up: white, with wings."""
     white, light = rgb(252, 250, 255), rgb(255, 238, 190)
@@ -926,7 +932,7 @@ SIGHTS = {
     "column": column, "broken-column": brokencolumn, "fallen-column": fallencolumn, "column-rubble": columnrubble,
     "two-columns": columns(False, (-1.2, 0), (1.2, 0)), "two-columns-ivy": columns(True, (-1.2, 0), (1.2, 0)),
     "three-columns": columns(False, (-1.2, 1.2), (-1.2, -1.2), (1.2, -1.2)), "three-columns-ivy": columns(True, (-1.2, 1.2), (-1.2, -1.2), (1.2, -1.2)),
-    "castle": castle, "pharos": pharos, "colossus": colossus, "alchemist": alchemist, "arrow": arrow, "net": net, "angel": angel,
+    "castle": castle, "pharos": pharos, "colossus": colossus, "alchemist": alchemist, "arrow": arrow, "net": net, "angel": angel, "pointer": pointer,
 }
 # Large ones stand with an edge to whoever looks from the south, as houses do
 TURNED = {"horse": -0.6, "horse-wreck": -0.6, "horse-frame": -0.6}
