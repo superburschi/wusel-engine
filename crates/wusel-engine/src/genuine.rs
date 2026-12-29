@@ -7,7 +7,7 @@
 //! Gold Edition of GOG and three editions on disc. They hardly differ, so there is one list for all: a file is right if any
 //! of them has it like that. What the languages, patches of the pictures or other scripts of missions change is not in it, nor
 //! the program of the game: names and pointers are read from it, and no rules, so it only has to be there. Maps are known by
-//! their names.
+//! their names; four that the History Edition has only from its makers' own tests are left out, as nobody would miss them.
 
 use crate::paths;
 use serde::{Deserialize, Serialize};
@@ -145,7 +145,7 @@ mod tests {
     #[test]
     fn the_list_can_be_read() {
         let kinds = |kind: &str| known().filter(|k| k.0 == kind).count();
-        assert_eq!((kinds("rule"), kinds("map"), kinds("map-he")), (27, 170, 46));
+        assert_eq!((kinds("rule"), kinds("map"), kinds("map-he")), (27, 170, 42));
         assert_eq!(known().count(), KNOWN.lines().count());
         assert!(known().filter(|k| !k.0.starts_with("map")).all(|k| k.1.len() == 64 && k.1.bytes().all(|b| b.is_ascii_hexdigit())));
     }

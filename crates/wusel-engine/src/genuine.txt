@@ -237,7 +237,3 @@ map-he Map/Multiplayer/Marathon.map
 map-he Map/Multiplayer/Massada.map
 map-he Map/Singleplayer/Chief of the Thieves.map
 map-he Map/Singleplayer/Eleven Towers.map
-map-he Map/Singleplayer/Testmap_bigfight.map
-map-he Map/Singleplayer/magie_test.map
-map-he Map/Singleplayer/test_magie.map
-map-he Map/Singleplayer/test_trojan.map
