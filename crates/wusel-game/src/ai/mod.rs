@@ -135,10 +135,16 @@ pub struct PlayerAi {
     /// What it holds against whom, by player (`grudge.rs`), and how much it puts up with (0: as usual).
     pub wrongs: Vec<(u8, u16)>,
     pub patience: u16,
+    /// Of a tribe that grows better without what only a plan can use (`skill.rs`). Noted when it begins: whoever
+    /// began before there was this plays on as it did.
+    pub plain: bool,
     /// Other values than those of its level (`try_out`).
     #[serde(skip)]
     trial: Option<skill::Skill>,
 }
+
+/// The Mayans and the Trojans, see [`PlayerAi::plain`].
+const PLAIN: [u8; 2] = [2, 4];
 
 impl PlayerAi {
     fn new() -> Self {
@@ -396,6 +402,7 @@ impl Game {
         self.ai.players[i].level = level;
         if was == 0 {
             let mut pa = std::mem::take(&mut self.ai.players[i]);
+            pa.plain = PLAIN.contains(&self.tribe_of(player));
             pa.base = self.ai_pick_base(player).unwrap_or(self.players[i].start);
             self.ai_census(player, &mut pa.census);
             if self.dark_playable(player) {
