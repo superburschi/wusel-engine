@@ -85,6 +85,8 @@ pub struct Free {
     pub shown_said: u8,
     /// Whose rules matches had before that one ([`Profile::like`]).
     pub rules_before: Option<Option<String>>,
+    /// How strong the computer players of a match were before that one ([`Free::all`]).
+    pub all_before: Option<Option<Computer>>,
     /// The map that is on its way was for something nobody wants any more.
     pub dropped: bool,
     /// The places in whose list of tribes somebody has unfolded those that only have other pictures
@@ -462,6 +464,9 @@ impl Menu {
         if let Some(like) = self.at.free.rules_before.take() {
             self.at.free.rules.like = like;
         }
+        if let Some(all) = self.at.free.all_before.take() {
+            self.at.free.all = all;
+        }
         if std::mem::take(&mut self.at.free.testing) {
             self.at.free.dropped = self.at.free.waiting.is_some();
             self.world.setup = None;
@@ -490,6 +495,9 @@ impl Menu {
         self.forget_map();
         (self.at.free.testing, self.at.free.showing, self.at.free.shown_here) = (true, true, None);
         (self.at.free.shown_first, self.at.free.shown_said) = (None, 0);
+        // (what is chosen there is for that match alone)
+        let all = self.at.free.all.take();
+        self.at.free.all_before.get_or_insert(all);
         self.take_key_map(key, 0);
         self.open(ui, "free");
     }
