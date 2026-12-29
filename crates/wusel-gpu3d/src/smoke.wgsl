@@ -30,6 +30,7 @@ const EFFECTS = 40;
 const BALL = 1.0;
 const CLOUD = 2.0;
 const GLOW = 3.0;
+const FLAME = 4.0;
 
 @group(1) @binding(0) var<uniform> effects: array<Effect, EFFECTS>;
 @group(1) @binding(1) var puffs: texture_2d<f32>;
@@ -48,7 +49,7 @@ struct Cloud {
 
 struct Puff {
     @builtin(position) at: vec4f,
-    // On this picture, and how far the next one is
+    // On this picture, and how far the next one is. Of a flame: how much of its life is over, and its dice
     @location(0) uv: vec2f,
     // From -1 to 1
     @location(1) corner: vec2f,
@@ -60,7 +61,7 @@ struct Puff {
     // Width of a picture if there is another after this; how much of that; which size of the picture;
     // how much denser it is because others are left out
     @location(5) @interpolate(flat) how: vec4f,
-    // Haze over it; is it light itself?
+    // Haze over it; is it light itself (2: a flame)?
     @location(6) @interpolate(flat) far: vec3f,
 }
 
@@ -175,6 +176,11 @@ fn vs_puff(@builtin(vertex_index) index: u32, cloud: Cloud) -> Puff {
     if lit == GLOW {
         return out;
     }
+    if lit == FLAME {
+        out.uv = vec2f(t, roll() * 6.2832);
+        out.far.z = 2.0;
+        return out;
+    }
     // As a ball each, or as a part of the whole cloud; softly, light goes through
     let bulge = normalize(from_source - turned(effect.place.xyz, cloud.how.x) * cloud.at.w + towards * size * 0.5 + vec3f(0.0, 0.01, 0.0));
     let round_by = select(select(0.0, 1.0, lit == BALL), 0.45, lit == CLOUD);
@@ -186,8 +192,25 @@ fn vs_puff(@builtin(vertex_index) index: u32, cloud: Cloud) -> Puff {
     return out;
 }
 
+// A tongue of fire at this place in its square: colour, and how much it hides
+fn flame(corner: vec2f, t: f32, turn: f32) -> vec4f {
+    let up = corner.y * 0.5 + 0.5;
+    // What runs upwards along its edges
+    let sway = sin(up * 5.0 - t * 9.0 + turn) * 0.3 + sin(up * 12.0 - t * 17.0 + turn * 2.0) * 0.12;
+    let wide = 0.9 * sqrt(up) * (1.0 - up);
+    let hot = saturate(1.0 - abs(corner.x + sway * up) / max(wide, 0.001)) * (1.15 - 0.5 * up - 0.35 * t);
+    let red = mix(vec3f(0.3, 0.008, 0.0), vec3f(1.0, 0.16, 0.004), smoothstep(0.0, 0.3, hot));
+    let colour = mix(mix(red, vec3f(1.0, 0.55, 0.04), smoothstep(0.2, 0.5, hot)), vec3f(1.0, 0.9, 0.4), smoothstep(0.5, 0.9, hot));
+    return vec4f(colour, smoothstep(0.0, 0.35, hot));
+}
+
 @fragment
 fn fs_puff(in: Puff) -> @location(0) vec4f {
+    if in.far.z > 1.5 {
+        let fire = flame(in.corner, in.uv.x, in.uv.y);
+        let dense = fire.a * min(in.colour.a * in.how.w, 1.0);
+        return vec4f(kept_light(fire.rgb * in.colour.rgb) * dense * in.far.x, dense * 0.8);
+    }
     var texel = textureSampleLevel(puffs, puffs_sampler, in.uv, in.how.z);
     if in.how.x > 0.0 {
         let next = textureSampleLevel(puffs, puffs_sampler, in.uv + vec2f(in.how.x, 0.0), in.how.z);

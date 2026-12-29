@@ -104,7 +104,7 @@ impl Town {
         }
         if !self.granite.is_empty() {
             things.retain_mut(|t| {
-                if t.what.file != "granite" || t.what.left.is_none() {
+                if !matches!(t.what.file, "granite" | "heap") || t.what.left.is_none() {
                     return true;
                 }
                 t.what.left = self.granite.get(&t.node).copied();

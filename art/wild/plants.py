@@ -297,6 +297,20 @@ def wheat(t, r, part, v):
             t.round(t.soft, top, [(-0.02, 0.02, 0.8), (0.12, 0.062, 1.0), (0.3, 0.012, 1.1)], np.clip(high * light, 0, 1), 4, way)
 
 
+def stubble(t, r, part, v):
+    """A tuft of what is left of a field: short. 0: weeds and flowers of the corn are already between it; 1: straw alone."""
+    for i in range(int([84, 60][v] * part)):
+        a, far = r.uniform(0, 6.3), np.sqrt(r.random()) * (1 + 0.08 * np.sin(5 * i))
+        x, z = np.cos(a) * far * 0.85, np.sin(a) * far * 0.85
+        straw = v == 1 or i % 3 == 0
+        low, high = (rgb(150, 100, 24), rgb(246, 210, 90)) if straw else (rgb(20, 76, 12), rgb(96, 168, 40))
+        light = r.uniform(0.75, 1.15)
+        t.blade(np.array([x, -0.03, z]), turned(r.uniform(0, 6.3), r.uniform(0.8, 1.5)), r.uniform(0.22, 0.4) * (1 if straw else 1.35),
+                0.075 / part ** 0.6, 0.15 if straw else 0.7, low * light, np.clip(high * light, 0, 1), 2)
+        if v == 0 and i % 14 == 0:
+            t.petals(np.array([x, r.uniform(0.28, 0.4), z]), unit(UP + r.normal(0, 0.3, 3)), 0.13, rgb(226, 60, 30) if i % 28 else rgb(250, 200, 60), rgb(90, 30, 20), 4)
+
+
 def vines(t, r, part, v):
     """Vines on sticks in two rows."""
     grown = [0.4, 0.65, 0.85, 1.0][v]
@@ -360,6 +374,8 @@ def all():
     yield plant("wheat", 16, 4, wheat)
     yield plant("vines", 17, 4, vines)
     yield plant("flag", 18, 4, flag)
+    yield plant("blueflowers", 19, 2, flowers([rgb(70, 104, 250), rgb(50, 74, 226), rgb(120, 150, 255)]))
+    yield plant("stubble", 20, 2, stubble)
 
 
 if __name__ == "__main__":

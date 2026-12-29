@@ -296,8 +296,8 @@ impl Stock {
         flags.map(move |(kind, (at, size))| (kind, Place::new(house.on(*at), house.turn, size * house.size).owned(owner)))
     }
 
-    pub fn border(&self, at: [f32; 3], sea: bool, owner: [u8; 3]) -> Option<Put> {
-        Some((self.border[usize::from(sea)]?, Place::new(at, 0.0, 1.0).owned(owner)))
+    pub fn border(&self, at: [f32; 3], size: f32, sea: bool, owner: [u8; 3]) -> Option<Put> {
+        Some((self.border[usize::from(sea)]?, Place::new(at, 0.0, size).owned(owner)))
     }
 
     /// What a geologist has found, and how much of it from 0 to 2.
@@ -322,11 +322,16 @@ impl Stock {
         [one(self.soldiers[many.min(SOLDIERS)], 1.0), near].into_iter().flatten()
     }
 
-    /// A ware beside a flag: which one of its heap, and which heap.
-    pub fn ware(&self, ware: Ware, (number, heap): (usize, usize), [x, y, z]: [f32; 3]) -> Option<Put> {
-        let Lying { kind, ends, shown: (set, ware) } = self.wares.get(&ware)?;
-        let ([right, up, south], turn) = self.sets.get(*set).heap(*ware, number, heap, *ends);
-        Some((*kind, Place::new([x + right, y + up, z + south], turn, 1.0)))
+    /// A ware beside a flag: which one of its heap, and which heap. `ground` is how high it is somewhere.
+    pub fn ware(&self, ware: Ware, (number, heap): (usize, usize), [x, z]: [f32; 2], ground: impl Fn(f32, f32) -> f32) -> Option<Put> {
+        let Lying { kind, ends: [low, high], shown: (set, ware) } = self.wares.get(&ware)?;
+        let ([right, up, south], turn) = self.sets.get(*set).heap(*ware, number, heap, [*low, *high]);
+        let mut place = Place::new([x + right, 0.0, z + south], turn, 1.0);
+        // On a slope one end is a bit in the air, or something flat would be gone
+        let corners = [[low[0], low[2]], [low[0], high[2]], [high[0], low[2]], [high[0], high[2]]];
+        let highest = corners.map(|[x, z]| place.on([x, 0.0, z])).into_iter().map(|[x, _, z]| ground(x, z)).fold(f32::MIN, f32::max);
+        place.at[1] = up + (ground(place.at[0], place.at[2]) + highest) / 2.0;
+        Some((*kind, place))
     }
 
     /// What is left of a house that has fallen in, `size` from 0 to 2.

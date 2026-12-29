@@ -102,6 +102,17 @@ impl Site<'_> {
     fn aspect(&self) -> f32 {
         self.size.0.max(1) as f32 / self.size.1.max(1) as f32
     }
+
+    /// From a camera over the land to the middle of its picture.
+    fn far(&self) -> f32 {
+        self.size.1.max(1) as f32 * self.unit() / (2.0 * (ANGLE / 2.0).tan())
+    }
+
+    /// How high the middle of the picture is: that of much ground from far away, so that the camera doesn't go up
+    /// and down with each hill, and of what one looks at from near.
+    fn mean(&self, [x, z]: [f32; 2]) -> f32 {
+        self.ground.mean(x, z, (self.far() * 0.2).min(20.0))
+    }
 }
 
 /// How somebody looks at the land.
@@ -161,8 +172,7 @@ impl Pose {
         match self.walk {
             Some([tall, head]) => Eye { place: [x, ground(x, z) + tall, z], turn: self.turn, tilt: head, angle: ANGLE },
             None => {
-                let far = site.size.1.max(1) as f32 * site.unit() / (2.0 * (ANGLE / 2.0).tan());
-                Eye::over([x, site.ground.mean(x, z), z], far, self.turn, self.tilt, ANGLE, ground)
+                Eye::over([x, site.mean([x, z]), z], site.far(), self.turn, self.tilt, ANGLE, ground)
             }
         }
     }
@@ -293,7 +303,7 @@ impl Pose {
     fn plane(&self, site: &Site, [x, y]: [f32; 2]) -> Option<[f32; 2]> {
         let to = self.eye(site);
         let [mx, mz] = self.place(site);
-        let high = site.ground.mean(mx, mz);
+        let high = site.mean([mx, mz]);
         let [from, way] = to.view(site.aspect()).ray([x / site.size.0.max(1) as f32, y / site.size.1.max(1) as f32]);
         let far = (high - from[1]) / way[1].min(-1e-6);
         // (close to the horizon a pixel is a mile)

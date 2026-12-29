@@ -46,6 +46,8 @@ pub enum Lit {
     Cloud,
     /// It is light itself, which is added to what is behind it
     Glow,
+    /// A flame: light, too, but what is behind it is hidden. Its shape needs no picture
+    Flame,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +80,31 @@ pub struct Effect {
     pub lit: Lit,
     /// Lies on the ground or on water instead of looking at the viewer
     pub lies: bool,
+}
+
+impl Effect {
+    /// Tongues of fire over about a unit of ground, some two units high.
+    pub fn flames(name: &str) -> Effect {
+        Effect {
+            name: name.into(),
+            many: 9,
+            once: false,
+            place: Spread { middle: [0.0, 0.4, 0.0], off: [0.7, 0.2, 0.7] },
+            speed: Spread { middle: [0.0, 0.75, 0.0], off: [0.1, 0.35, 0.1] },
+            size: Spread { middle: 0.95, off: 0.45 },
+            life: Spread { middle: 0.9, off: 0.25 },
+            gap: Spread { middle: 0.1, off: 0.05 },
+            colour: Spread { middle: [1.0, 1.0, 1.0, 1.0], off: [0.0; 4] },
+            picture: [0.0; 4],
+            frames: 1,
+            faster: Curve::ONE,
+            larger: Curve([0.45, 2.2, -1.9, 0.0]),
+            brighter: Curve::ONE,
+            denser: Curve([0.0, 6.5, -11.5, 5.0]),
+            lit: Lit::Flame,
+            lies: false,
+        }
+    }
 }
 
 #[cfg(test)]

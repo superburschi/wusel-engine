@@ -275,6 +275,9 @@ terms! {
     Puff {
         /// Dust where a house falls in
         Collapse "collapse",
+        /// Of a house that burns: its flames, and what rises from them
+        Flames "flames",
+        Reek "reek",
         ShipWake "ship-wake",
         BoatWake "boat-wake",
         /// Out of the charburner's pile

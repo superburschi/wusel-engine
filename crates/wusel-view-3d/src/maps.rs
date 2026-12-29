@@ -243,7 +243,11 @@ impl Game {
     /// What lies about, by the picture the game has for it.
     pub fn lying(self, picture: MapPicture) -> Option<What> {
         match picture {
-            MapPicture::Map(number) => decoration(number),
+            // (there straw on bare earth, here weeds in the green)
+            MapPicture::Map(number) => decoration(number).map(|what| match what.file {
+                STUBBLE if self == Game::First => What { size: 0.75, left: Some(0.9), ..what },
+                _ => what,
+            }),
             MapPicture::Mission { file, index } => found_there(file, index),
             MapPicture::First(number) => first_object(number.try_into().ok()?),
         }
@@ -256,14 +260,20 @@ impl Game {
 
     /// Granite to be cut, of which so much is left.
     pub fn granite(self, left: f32) -> What {
-        let size = match self {
-            Game::First => 0.72,
-            Game::Second => 1.15,
-            Game::Tenth => 0.9,
-            Game::Third => 0.66,
-            Game::Fourth => 1.0,
+        let (file, size, left) = match self {
+            // (without the spire that only whole heaps of the second game have)
+            Game::First => ("heap", 0.55, left * 0.8),
+            Game::Second => ("heap", 1.0, left),
+            Game::Tenth => ("granite", 0.9, left),
+            Game::Third => ("granite", 0.66, left),
+            Game::Fourth => ("granite", 1.0, left),
         };
-        What { file: "granite", size, left: Some(left), sort: Sort::Rock }
+        What { file, size, left: Some(left), sort: Sort::Rock }
+    }
+
+    /// How far the edge of such a heap is from its middle, to the side.
+    pub fn edge(self, left: f32) -> f32 {
+        self.granite(left).size * (0.75 + 2.45 * left)
     }
 
     /// Of these fields.
@@ -502,15 +512,18 @@ pub fn first_object(object: u8) -> Option<What> {
         o::PINE..o::PALM => tree("fir", 0.55),
         o::PALM..o::WATER_TREE => tree("palm", 0.62),
         28..=31 => tree("willow", 0.3),
-        o::STONE..o::SANDSTONE => Game::First.granite(f32::from(80 - object) / 8.0),
-        o::SANDSTONE => rock("sandstone", 1.3),
-        81 => rock("sandstone", 0.75),
-        o::CROSS | o::SMALL_STONE => small("pebbles", 0.6),
-        85 => rock("sandstone", 0.45),
+        o::STONE..o::SANDSTONE => Game::First.granite((f32::from(80 - object) - 0.5) / 8.0),
+        o::SANDSTONE => What { left: Some(1.0), ..rock("brownheap", 1.0) },
+        81 => What { left: Some(0.5), ..rock("brownheap", 1.0) },
+        o::CROSS => made("cross", 0.9),
+        o::SMALL_STONE => What { left: Some(0.0), ..rock("heap", 0.45) },
+        85 => What { left: Some(0.0), ..rock("brownheap", 0.65) },
+        o::SKELETON => small("bones", 0.55),
+        87 => small("skull", 0.5),
         o::STUMP => small("stump", 0.8),
         o::WATER_STONE | 89 => rock("pebbles", 1.4),
-        o::CACTUS | 91 => rock("cactus", 0.9),
-        o::DEAD_TREE => tree("dead", 0.45),
+        o::CACTUS | 91 => rock("cactus", 0.42),
+        o::DEAD_TREE => tree("bare", 0.3),
         _ => return None,
     })
 }
@@ -545,6 +558,15 @@ pub fn terrain(landscape: Landscape, id: u8) -> Ground {
     }
 }
 
+/// Tufts of what is left of a field; there are several on each, see [`tufts`].
+pub const STUBBLE: &str = "stubble";
+
+/// Where the tufts of a cut field are, from its middle, if they are as large as in the second game.
+pub fn tufts() -> impl Iterator<Item = [f32; 2]> {
+    let row = |z: i32, many: i32| (0..many).map(move |i| [(i as f32 - (many - 1) as f32 / 2.0) * 1.45, z as f32 * 1.15]);
+    row(-1, 3).chain(row(0, 4)).chain(row(1, 3))
+}
+
 /// What lies about on maps of the second game, by the number of its picture. As large as there, where a field is 56
 /// pixels wide and six units here.
 pub fn decoration(picture: usize) -> Option<What> {
@@ -555,17 +577,20 @@ pub fn decoration(picture: usize) -> Option<What> {
         503 | 551 => small("pebbles", 0.75),
         504 | 552 => rock("palestone", 0.4),
         505 => small("branch", 1.6),
-        506 => tree("dead", 0.75),
+        506 => tree("bare", 0.5),
         507 => small("skeleton", 1.5),
         508 => small("bones", 1.0),
         509 => small("redflowers", 0.65),
         510 | 542 => rock("bush", 0.75),
         // (the only one of these that is in the way)
         511 => rock("palestone", 1.3),
-        512 => rock("cactus", 1.05),
-        513 => rock("cactus", 0.85),
+        512 => rock("cactus", 0.9),
+        513 => rock("cactus", 0.7),
         514 => small("reed", 0.75),
         515 => small("grass", 0.9),
+        531 => small("stump", 0.55),
+        // What is left of a field, with either kind of grain
+        536 | 541 => What { left: Some(0.1), ..small(STUBBLE, 1.0) },
         543 => rock("bush", 0.55),
         544 => small("bush", 0.35),
         545 => small("reed", 0.6),
@@ -574,7 +599,7 @@ pub fn decoration(picture: usize) -> Option<What> {
         554 => small("pebbles", 1.1),
         555 => small("pebbles", 0.9),
         556 => small("fern", 1.0),
-        557 => small("flowers", 0.7),
+        557 => small("blueflowers", 0.7),
         558 => small("grass", 0.55),
         559 => made("snowman", 1.0),
         560 => made("gate", 1.0),
@@ -640,7 +665,7 @@ fn second(path: &Path) -> Result<Known> {
         cover[i] = [below, right].map(|id| terrain(landscape, id));
         let what = match map.object(x, y) {
             Some(Object::Tree { kind, .. }) => Game::Second.tree(kind, landscape.into()),
-            Some(Object::Granite { size, .. }) => Game::Second.granite((f32::from(size) + 1.0) / 6.0),
+            Some(Object::Granite { size, .. }) => Game::Second.granite((f32::from(size) + 0.5) / 6.0),
             Some(Object::Decoration { picture, .. }) => match Game::Second.lying(picture) {
                 Some(what) => what,
                 None => continue,

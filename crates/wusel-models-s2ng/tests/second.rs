@@ -126,7 +126,7 @@ fn every_word_of_the_second_game_has_its_own_thing() {
         assert!(played.stage.cast.body(Who::Ship(by)).is_some() && played.stage.cast.ship_site(by).is_some());
     }
     for good in Good::ALL {
-        assert!(played.stage.stock.ware(ware(good), (0, 0), [0.0; 3]).is_some(), "{good:?} lies there");
+        assert!(played.stage.stock.ware(ware(good), (0, 0), [0.0; 2], |_, _| 0.0).is_some(), "{good:?} lies there");
         assert!(played.stage.cast.load(On::Boat, ware(good)).is_some(), "{good:?} in a boat");
         let body = played.stage.cast.body(Who::Person(Folk::Roman, trade(Job::Builder))).expect("a builder");
         assert!(played.stage.cast.act(body, Doing::Walk, Some(ware(good))).holds.is_some(), "{good:?} is carried");
@@ -439,7 +439,7 @@ fn a_stone_of_the_border_makes_room() {
         let index = scene.land.index(x, y);
         scene.land.stones[index][0] = 1;
         played.tell(&scene);
-        let kind = played.stage.stock.border([0.0; 3], false, COLOURS[0]).expect("a stone").0;
+        let kind = played.stage.stock.border([0.0; 3], 1.0, false, COLOURS[0]).expect("a stone").0;
         let mut found = Vec::new();
         played.show.crowd.each([-1e3; 2], [1e3; 2], |k, place| found.extend((k == kind).then_some([place.at[0], place.at[2]])));
         assert_eq!(found.len(), 1);
@@ -453,6 +453,40 @@ fn a_stone_of_the_border_makes_room() {
     // (a mushroom is no tree)
     assert!(far(stone(played, 9, 9, Some(NatureInfo::Decoration(MapPicture::Map(0))))) < 0.01);
     assert!(far(stone(played, 9, 9, None)) < 0.01);
+}
+
+#[test]
+fn stones_stand_halfway_and_beside_roads() {
+    played!(played);
+    let stones = |played: &mut Played, scene: &Scene| {
+        played.tell(scene);
+        let kind = played.stage.stock.border([0.0; 3], 1.0, false, COLOURS[0]).expect("a stone").0;
+        let mut found = Vec::new();
+        played.show.crowd.each([-1e3; 2], [1e3; 2], |k, place| found.extend((k == kind).then_some([place.at[0], place.at[2]])));
+        found
+    };
+    let mut scene = at(1.0, Vec::new());
+    let index = scene.land.index(9, 9);
+    scene.land.stones[index] = [1, 1, 0, 1];
+    let (node, east) = (played.place(9, 9), played.place(10, 9));
+    let half = [(node[0] + east[0]) / 2.0, node[1]];
+    let far = |from: [f32; 2], all: &[[f32; 2]]| all.iter().map(|at| (at[0] - from[0]).hypot(at[1] - from[1])).fold(f32::MAX, f32::min);
+    let all = stones(played, &scene);
+    assert_eq!(all.len(), 3);
+    assert!(far(node, &all) < 0.01 && far(half, &all) < 0.01, "{all:?}");
+
+    // Nobody walks through them
+    scene.land.set_road(9, 9, Direction::East, Some(RoadKind::Normal));
+    let all = stones(played, &scene);
+    assert_eq!(all.len(), 3);
+    let beside = |at: &[f32; 2]| (at[0] - at[0].clamp(node[0], east[0])).hypot(at[1] - node[1]);
+    assert!(all.iter().all(|at| beside(at) > 0.9), "{all:?}");
+    assert!(far(node, &all) < 1.3 && far(half, &all) < 1.3, "{all:?}");
+
+    // What nobody has seen does not show itself by them
+    let to = scene.land.index(10, 9);
+    scene.land.fog[to] = Fog::Unseen;
+    assert_eq!(stones(played, &scene).len(), 2);
 }
 
 #[test]

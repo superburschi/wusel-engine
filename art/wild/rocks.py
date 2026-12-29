@@ -234,9 +234,33 @@ def lumps(r):
     return out
 
 
+# So wide and so high are the heaps of the second game, from the last block to a whole one
+HEAPS = [(1.9, 1.25), (3.4, 1.5), (4.2, 1.7), (5.4, 1.9), (6.3, 2.4), (6.0, 2.3)]
+
+
+def heap(r, wide, high, spire=0.0):
+    """Broad blocks with a blunt point beside and behind each other, more wide than deep; from the last of them a spire may rise."""
+    count = max(1, round((wide / 1.75) ** 1.55))
+    out, angle = [], r.uniform(-0.3, 0.3)
+    for i in range(count):
+        far = 0.0 if count == 1 else np.sqrt((i + 0.35) / count)
+        angle += 2.399
+        size = r.uniform(1.65, 2.1) * (1 if count > 1 else 1.05)
+        reach = max(wide - size * 0.95, 0) / 2
+        at = [np.cos(angle) * far * reach, np.sin(angle) * far * reach * 0.62]
+        tall = high * mix(1.0, 0.55, far ** 1.5) * r.uniform(0.85, 1.05)
+        out.append(Block(r, at, size, tall, 0.3, 6, 0.42))
+    for i in range(3 if spire else 0):
+        a = 0.8 + i * 2.2
+        out.append(Block(r, [np.cos(a) * 0.5 * i / 2, -0.25 + np.sin(a) * 0.42 * i / 2], [1.35, 1.05, 0.95][i], spire * [1.0, 0.72, 0.6][i], 0.07, 5, 0.12))
+    return out
+
+
 GREY = ((8, 11, 8), (132, 138, 128), (252, 254, 246))
 SAND = ((46, 18, 4), (200, 124, 48), (255, 220, 144))
 PALE = ((30, 28, 16), (170, 162, 118), (252, 248, 216))
+WARM = ((22, 18, 18), (124, 114, 108), (236, 226, 216))
+BROWN = ((38, 20, 12), (156, 112, 86), (240, 210, 184))
 DARK = ((16, 12, 12), (74, 46, 40), (160, 104, 84))
 
 
@@ -246,6 +270,8 @@ def files():
     yield "palestone", PALE, [lambda r: lumps(r) + rubble(r, 4, 1.7)] * 4
     yield "darkstone", DARK, [lambda r: spikes(r) + rubble(r, 5, 1.4)] * 2 + [lambda r: lumps(r) + rubble(r, 3, 1.6)]
     yield "pebbles", GREY, [lambda r: rubble(r, 5, 0.55)] * 4
+    yield "heap", WARM, [lambda r, w=w, h=h, i=i: heap(r, w, h, 4.7 if i == 5 else 0) + rubble(r, 5 + i, 0.52 * w) for i, (w, h) in enumerate(HEAPS)]
+    yield "brownheap", BROWN, [lambda r, w=w, h=h, s=s: heap(r, w, h, s) + rubble(r, 2, 0.5 * w) for w, h, s in ((1.8, 1.2, 0), (3.2, 1.7, 0), (3.6, 2.6, 5.4))]
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)

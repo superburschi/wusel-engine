@@ -403,7 +403,7 @@ impl Stage {
             let side = if door > (ends[0][0] + ends[1][0]) / 2.0 { 0.25 } else { 0.75 };
             let from = place.on([ends[0][0] + side * (ends[1][0] - ends[0][0]), 0.0, ends[1][2] + 1.0 / place.size]);
             for (heap, (ware, many)) in goods.iter().enumerate().filter_map(|(i, good)| Some((i, (*good)?))) {
-                puts.extend((0..usize::from(many)).filter_map(|i| stock.ware(ware, (i, heap), from)));
+                puts.extend((0..usize::from(many)).filter_map(|i| stock.ware(ware, (i, heap), [from[0], from[2]], |_, _| from[1])));
             }
         });
     }
@@ -455,8 +455,8 @@ impl Stage {
     }
 
     /// Something that somebody else keeps in mind stands there now instead of something else.
-    pub fn instead(&mut self, old: Option<Put>, new: Option<Put>) {
-        self.changes.push([old.into_iter().collect(), new.into_iter().collect()]);
+    pub fn instead(&mut self, old: Vec<Put>, new: Vec<Put>) {
+        self.changes.push([old, new]);
     }
 
     /// All has been told. What stands somewhere goes to the crowd.

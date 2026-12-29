@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later OR CC-BY-SA-4.0
 """Makes what lies about for `wild.rs` and neither grows nor is a stone: a snowman, the ribs of a very large animal,
-rolls of parchment. A person beside them is 2.5 high.
+rolls of parchment, a cross. A person beside them is 2.5 high.
 PYTHONDONTWRITEBYTECODE=1 blender -b --factory-startup --python odds.py -- FOLDER [names…]"""
 import os
 import sys
@@ -107,5 +107,28 @@ def scrolls(t, r, part, v):
         t.round(t.hard, start + way * long * 0.45, [(0, thick * 1.05, 0.9), (0.14, thick * 1.05, 1.1)], RIBBON, sides, way)
 
 
+def cross(t, r, part, v):
+    """On a grave: two beams, and some earth."""
+    sides = 14 if part > 0.6 else 8 if part > 0.3 else 5
+    t.round(t.hard, [0, 0, 0.0], [(-0.25, 0.4, 0.75), (0.0, 0.34, 0.85), (0.1, 0.2, 0.95), (0.14, 0.0, 1.05)], rgb(128, 90, 58), sides)
+    lean = unit(np.array([0.05, 1.0, -0.04]))
+    beam(t, [0, -0.5, 0], np.array([0, 0, 0]) + lean * 2.1, 0.2, 0.16)
+    beam(t, np.array([-0.52, 0, 0.0]) + lean * 1.5, np.array([0.52, 0.03, 0.0]) + lean * 1.5, 0.19, 0.17)
+
+
+def beam(t, a, b, wide, deep):
+    a, b = np.array(a, float), np.array(b, float)
+    way = unit(b - a)
+    side = unit(np.cross(way, [0.0, 0.0, 1.0]))
+    out = np.cross(side, way)
+    light, dark = rgb(172, 118, 70), rgb(96, 60, 34)
+    corners = [side * sx * wide / 2 + out * sz * deep / 2 for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    faces = [([a + corners[k], a + corners[(k + 1) % 4], b + corners[(k + 1) % 4], b + corners[k]], corners[k] + corners[(k + 1) % 4]) for k in range(4)]
+    faces += [([a + c for c in corners], -way), ([b + c for c in corners], way)]
+    for places, normal in faces:
+        colour = np.concatenate([np.array([dark, mix(dark, light, 0.4), light, mix(dark, light, 0.8)]), np.ones((4, 1))], 1)
+        t.hard.add(np.array(places), np.repeat([unit(normal)], 4, 0), np.zeros((4, 2)), np.zeros((4, 2)), colour, [[0, 1, 2], [0, 2, 3]])
+
+
 if __name__ == "__main__":
-    write([plant("snowman", 3, 1, snowman), plant("ribs", 4, 1, ribs), plant("scrolls", 5, 1, scrolls)])
+    write([plant("cross", 6, 1, cross), plant("snowman", 3, 1, snowman), plant("ribs", 4, 1, ribs), plant("scrolls", 5, 1, scrolls)])

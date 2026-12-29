@@ -73,9 +73,9 @@ impl Ground<'_> {
         }
     }
 
-    /// How high the ground around a place is: calmer than the height of a single one.
-    pub fn mean(&self, x: f32, z: f32) -> f32 {
-        let steps = || (-4..=4).map(|n| n as f32 * 5.0);
+    /// How high the ground up to `reach` away from a place is: calmer than the height of a single one.
+    pub fn mean(&self, x: f32, z: f32, reach: f32) -> f32 {
+        let steps = || (-4..=4).map(|n| n as f32 * reach / 4.0);
         steps().flat_map(|a| steps().map(move |b| (a, b))).map(|(a, b)| self.height(x + a, z + b)).sum::<f32>() / 81.0
     }
 }

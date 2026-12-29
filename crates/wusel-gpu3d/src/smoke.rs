@@ -132,6 +132,7 @@ fn told(effect: &Effect, high: u32) -> Told {
         effect::Lit::Ball => 1.0,
         effect::Lit::Cloud => 2.0,
         effect::Lit::Glow => 3.0,
+        effect::Lit::Flame => 4.0,
     };
     let is = |yes| f32::from(u8::from(yes));
     Told([
