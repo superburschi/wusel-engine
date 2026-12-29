@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The random maps in the menu of Settlers IV: everything a match on one needs is on this page, with the maps
+//! that were played last. It begins with what people play with others: many ores, many goods, an hour of peace.
+
+use super::key::game_of;
+use crate::{menu::Menu, out::Out, words::plain, world::*};
+use serde::{Deserialize, Serialize};
+use wusel_mapkeys::{Key, MapKey, Mirror};
+use wusel_match::{GameId, options::peace_time, setup::Setup};
+use wusel_ui::{
+    node::Sign,
+    page::*,
+    ui::{Event, Ui, What},
+};
+
+/// What a match on the next random map begins with: its key says nothing of that.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Wish {
+    /// As in a setup: 1 few, 2 medium, 3 many.
+    pub goods: u8,
+    /// Values of the options of these names.
+    pub peace_time: i32,
+    pub goal: i32,
+    /// Nobody sees the land before the match.
+    #[serde(default)]
+    pub covered: bool,
+}
+
+impl Default for Wish {
+    fn default() -> Wish {
+        Wish { goods: 3, peace_time: peace_time(60), goal: 0, covered: false }
+    }
+}
+
+/// A random map somebody has played on.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Played {
+    pub key: String,
+    /// Seconds since 1970.
+    #[serde(default)]
+    pub at: u64,
+}
+
+/// So many of them are remembered.
+const PLAYED: usize = 20;
+
+/// Many ores with many goods or with few, as people call it: goods, and minutes of peace.
+const MODES: [(&str, u8, u16); 2] = [("HGHG", 3, 60), ("HGLG", 1, 90)];
+
+/// Few ores in our generator, as usual, and many: percents.
+const ORES: [i32; 3] = [50, 100, 200];
+
+/// Settings of our generator that stand on the page, with the names they have there.
+const OURS: [(&str, &str); 4] = [("size", "size"), ("symmetry", "mirror"), ("water", "land"), ("richness", "minerals")];
+
+/// The most minerals the original offers.
+const MUCH: u8 = 15;
+
+/// What people play with others.
+pub(crate) const USUAL: Key = Key { seed: 0, size: 1024, land: 90, minerals: MUCH, mirror: Mirror::Short, players: 8 };
+
+impl Menu {
+    /// Which of [`MODES`] it is.
+    fn mode_of(&self, k: &Key) -> Option<usize> {
+        let w = &self.at.keyed.wish;
+        MODES.iter().position(|(_, goods, minutes)| k.minerals == MUCH && w.goal == 0 && (w.goods, w.peace_time) == (*goods, peace_time(*minutes)))
+    }
+
+    /// Whoever comes here finds much of everything, and the rest as they left it.
+    pub(crate) fn much_again(&mut self) {
+        self.at.keyed.wish.goods = 3;
+        if let Some(MapKey::S4(k)) = self.at.keyed.key
+            && k.minerals != MUCH
+        {
+            self.take_key(Key { minerals: MUCH, ..k }.into());
+        }
+    }
+
+    /// The page as it was left the last time.
+    pub(crate) fn last_random(&self) -> Option<Key> {
+        match self.world.memory.random.key.as_deref()?.parse() {
+            Ok(MapKey::S4(k)) => Some(Key { minerals: MUCH, ..k }),
+            _ => None,
+        }
+    }
+
+    /// Somebody plays on it: it stands first among those of the last time.
+    pub(crate) fn has_played(&mut self, key: &MapKey) {
+        let all = &mut self.world.memory.random.played;
+        let key = key.to_string();
+        all.retain(|p| p.key != key);
+        all.insert(0, Played { key, at: super::shelf::now() });
+        all.truncate(PLAYED);
+    }
+
+    /// `today`, `yesterday`, or how many days ago.
+    fn days_ago(&self, at: u64) -> String {
+        const DAY: u64 = 86400;
+        match (super::shelf::now() / DAY).saturating_sub(at / DAY) {
+            _ if at == 0 => String::new(),
+            0 => self.t("today"),
+            1 => self.t("yesterday"),
+            n => self.tw("days-ago", &[("n", &n.to_string())]),
+        }
+    }
+
+    /// One of the options of a match, for the next one.
+    fn wished(&self, key: &str, value: i32) -> Option<Entry> {
+        let o = self.world.options.iter().find(|o| o.key == key)?;
+        let e = self.option_entry_in(o, value, tag(GameId::S4));
+        Some(Entry { id: self.id(&format!("key-{key}")), name: self.t(&format!("key-{}", key.replace('_', "-"))).into(), changed: false, undo: None, ..e })
+    }
+
+    fn modes_pick(&self, at: Option<usize>) -> Body {
+        let mut modes: Vec<String> = MODES.iter().map(|m| m.0.into()).collect();
+        modes.push(self.t("key-mode-own"));
+        let notes = (0..modes.len()).map(|n| self.t(&format!("key-mode-{n}")).into()).collect();
+        Body::Pick(Pick { tabs: true, notes, ..self.pick("key-mode", "key-mode", modes, at.unwrap_or(MODES.len())) })
+    }
+
+    fn few_named(&self, name: &str, names: &[&str], at: usize) -> Entry {
+        let names = names.iter().map(|n| self.t(n).into()).collect();
+        Entry::new(self.id(&format!("key-{name}")), &self.t(&format!("key-{name}")), &self.t(&format!("key-{name}-help")), Value::Choice { names, at })
+    }
+
+    /// The game's own maps, or ours.
+    fn generator_line(&self, at: usize) -> Entry {
+        self.few_named("generator", &["key-generator-0", "key-generator-1"], at)
+    }
+
+    fn goods_wished(&self) -> Entry {
+        self.few_named("goods", &["goods-few", "goods-medium", "goods-many"], usize::from(self.at.keyed.wish.goods.clamp(1, 3)) - 1)
+    }
+
+    fn covered_line(&self) -> Entry {
+        Entry::new(self.id("key-covered"), &self.t("key-covered"), &self.t("key-covered-help"), Value::Switch(self.at.keyed.wish.covered))
+    }
+
+    pub(crate) fn random_of_four(&self, key: Key) -> Page {
+        let (k, w) = (&self.at.keyed, &self.world.generator);
+        let all = MapKey::from(key);
+        let mut p = Page::new("map-key", "map-key", &self.t("random-maps"));
+        if let Some(tabs) = self.map_folders(true) {
+            p = p.with("folders", tabs);
+        }
+        p = p.with("modes", self.modes_pick(self.mode_of(&key)));
+        let line = |name: &str, value: Value| Entry::new(self.id(&format!("key-{name}")), &self.t(&format!("key-{name}")), &self.t(&format!("key-{name}-help")), value);
+        let mut entries = vec![self.generator_line(0)];
+        entries.extend(["size", "mirror", "land", "minerals"].map(|list| self.key_choice(&all, list)));
+        entries.push(self.goods_wished());
+        entries.extend(self.wished("goal", k.wish.goal));
+        entries.push(self.key_choice(&all, "players"));
+        entries.extend(self.wished("peace_time", k.wish.peace_time));
+        let typed = k.wrong.clone().unwrap_or_else(|| all.to_string());
+        entries.push(line("seed", Value::Text { text: key.seed.to_string().into(), hint: self.t("key-seed-hint").into(), most: 6 }));
+        entries.push(line("text", Value::Text { text: typed.into(), hint: self.t("key-hint").into(), most: super::key::TYPED }));
+        entries.push(self.covered_line());
+
+        let mut lines: Vec<String> = k.wrong.iter().map(|_| self.t("key-wrong")).collect();
+        lines.extend(self.state(&w.state, "generating"));
+        lines.extend(super::key::is_larger(&all).then(|| self.t("key-larger")));
+        let pic = (w.picture > 0 && !k.wish.covered).then(|| self.pic(Picture::Generated(w.picture))).flatten();
+        let mut take = self.main("take", "generator-take", Some(Sign::Check));
+        if k.wrong.is_some() {
+            (take.locked, take.help) = (true, self.t("key-wrong").into());
+        }
+        let copied = if super::key::is_larger(&all) { "key-copy-help-larger" } else { "key-copy-help" };
+        let copy = Item { help: self.t(copied).into(), ..self.small("copy", "key-copy", None) };
+        p = p
+            .with("main", Body::Options(entries.into()))
+            .with("story", Body::Story { title: "".into(), text: plain(&lines.join("\n")).into(), pic })
+            .with("act", Body::Items(Items::new("map-key-act", vec![take, self.small("reseed", "reseed", Some(Sign::Dice))])))
+            .with("more", self.small_items("map-key-more", vec![self.small("paste", "key-paste", None), copy]));
+        p = self.with_played(p, &all.to_string());
+        p.code(self.id("key-seed")).code(self.id("key-text")).first("take")
+    }
+
+    fn with_played(&self, mut p: Page, now: &str) -> Page {
+        let items = self.played_items(now);
+        if !items.items.is_empty() {
+            return p.with("recent", Body::Items(items));
+        }
+        p.aside.push(Item { help: self.t("key-played-none").into(), ..Item::new(self.id("played"), &self.t("key-played")) });
+        p
+    }
+
+    fn played_items(&self, now: &str) -> Items {
+        let one = |p: &Played| -> Option<Item> {
+            let key: MapKey = p.key.parse().ok().filter(|k| game_of(k) == GameId::S4)?;
+            let cells = [key.size().to_string(), key.players().to_string(), self.days_ago(p.at)];
+            let i = Item::new(self.id(&format!("played:{}", p.key)), &p.key);
+            Some(Item { pic: self.pic(Picture::Map(key.path())), map: true, note: cells.join(" · ").into(), cells: cells.map(Into::into).into(), ..i })
+        };
+        let items: Vec<Item> = self.world.memory.random.played.iter().filter_map(one).collect();
+        let chosen = items.iter().position(|i| &*i.name == now);
+        let head = |name: &str, key: &str| Head { id: self.id(name), name: self.t(key).into(), wide: 90.0, sorts: false, falls: false };
+        let titles = [head("played", "key-played"), head("played-size", "filter-size"), head("played-players", "key-players"), head("played-at", "key-played-at")];
+        Items { chosen, titles: titles.into(), ..Items::new("played-all", items) }
+    }
+
+    /// Our own generator with the same settings at the same places.
+    pub(crate) fn our_random_of_four(&self) -> Page {
+        let (g, k, w) = (&self.at.generator, &self.at.keyed, &self.world.generator);
+        let mut p = Page::new("generator", "generator", &self.t("random-maps")).code(self.id("seed"));
+        if let Some(tabs) = self.map_folders(true) {
+            p = p.with("folders", tabs);
+        }
+        p = p.with("modes", self.modes_pick(self.our_mode()));
+        let mut entries = vec![self.generator_line(1)];
+        entries.extend(OURS.iter().filter_map(|(id, name)| self.our_choice(id, name)));
+        entries.extend([self.goods_wished()]);
+        entries.extend(self.wished("goal", k.wish.goal));
+        entries.extend(self.our_choice("players", "players"));
+        entries.extend(self.wished("peace_time", k.wish.peace_time));
+        let seed = Value::Text { text: g.recipe.seed.as_str().into(), hint: self.t("seed-hint").into(), most: 24 };
+        entries.push(Entry::new(self.id("seed"), &self.t("seed"), &self.t("seed-help"), seed));
+        entries.push(self.covered_line());
+        let mut lines: Vec<String> = self.state(&w.state, "generating").into_iter().collect();
+        lines.extend(w.notes.iter().cloned());
+        let pic = (w.picture > 0 && !k.wish.covered).then(|| self.pic(Picture::Generated(w.picture))).flatten();
+        let act = vec![self.main("take", "generator-take", Some(Sign::Check)), self.small("reseed", "reseed", Some(Sign::Dice))];
+        let copy = Item { help: self.t("copy-text-help").into(), ..self.small("copy", "key-copy", None) };
+        p = p
+            .with("main", Body::Options(entries.into()))
+            .with("story", Body::Story { title: "".into(), text: plain(&lines.join("\n")).into(), pic })
+            .with("act", Body::Items(Items::new("generator-act", act)))
+            .with("more", self.small_items("generator-more", vec![self.small("paste", "key-paste", None), copy]));
+        self.with_played(p, "").first("take")
+    }
+
+    fn our_mode(&self) -> Option<usize> {
+        let w = &self.at.keyed.wish;
+        let much = self.dial("richness").is_none_or(|d| self.setting(d) == Setting::Number(ORES[2]));
+        MODES.iter().position(|(_, goods, minutes)| much && w.goal == 0 && (w.goods, w.peace_time) == (*goods, peace_time(*minutes)))
+    }
+
+    /// A setting of our generator as one of a few, for those that are numbers: which, and what each of them is.
+    fn few_of(&self, id: &str) -> Vec<(i32, String)> {
+        let within = |all: Vec<(i32, String)>| match self.dial(id).map(|d| &d.kind) {
+            Some(DialKind::Amount { from, to, .. }) => all.into_iter().filter(|(v, _)| (from..=to).contains(&v)).collect(),
+            _ => Vec::new(),
+        };
+        within(match id {
+            "size" => super::key::sizes().into_iter().map(|s| (s.into(), self.size(s.into(), s.into()))).collect(),
+            // (people think of the land, not of the water)
+            "water" => (1..=9).map(|n| (100 - 10 * n, format!("{} %", 10 * n))).collect(),
+            "richness" => ORES.iter().enumerate().map(|(n, v)| (*v, self.t(&format!("key-minerals-{n}")))).collect(),
+            _ => (1..=8).map(|n| (n, n.to_string())).collect(),
+        })
+    }
+
+    fn our_choice(&self, id: &str, name: &str) -> Option<Entry> {
+        let d = self.dial(id)?;
+        let e = self.dial_entry(d);
+        let named = |value: Value| Entry { name: self.t(&format!("key-{name}")).into(), changed: false, undo: None, value, ..e.clone() };
+        let Setting::Number(now) = self.setting(d) else { return Some(named(e.value.clone())) };
+        let few = self.few_of(id);
+        let at = few.iter().enumerate().min_by_key(|(_, (v, _))| (v - now).abs())?.0;
+        Some(named(Value::Choice { names: few.into_iter().map(|f| f.1.into()).collect(), at }))
+    }
+
+    /// `false`: see [`Menu::on_generator`].
+    pub(crate) fn on_our_random_of_four(&mut self, ui: &mut Ui, e: &Event, name: &str) -> bool {
+        match (&e.what, name) {
+            (What::Choose(n), "key-mode") => {
+                if let Some((_, goods, minutes)) = MODES.get(*n) {
+                    let wish = &mut self.at.keyed.wish;
+                    (wish.goods, wish.peace_time, wish.goal) = (*goods, peace_time(*minutes), 0);
+                    self.set_dial("richness", Setting::Number(ORES[2]));
+                }
+            }
+            (What::Choose(0), "key-generator") => {
+                self.key_for(GameId::S4);
+                self.start_key();
+                self.open(ui, "map-key");
+            }
+            (What::Choose(n), _) if name.strip_prefix("dial:").is_some_and(|id| !self.few_of(id).is_empty()) => {
+                if let Some((v, _)) = self.few_of(&name[5..]).get(*n) {
+                    self.set_dial(&name[5..], Setting::Number(*v));
+                }
+            }
+            (What::Press, _) if name.starts_with("played:") => {
+                if let Ok(key) = name[7..].parse() {
+                    self.take_key(key);
+                    self.open(ui, "map-key");
+                }
+            }
+            (What::Press, "paste") => self.out(Out::Paste),
+            (What::Press, "take") => {
+                self.at.free.wished = Some((None, self.at.keyed.wish.clone()));
+                return false;
+            }
+            _ => return self.on_wish(e, name),
+        }
+        true
+    }
+
+    /// `false`: it is about the key itself, see [`Menu::on_map_key`].
+    pub(crate) fn on_random_of_four(&mut self, ui: &mut Ui, e: &Event, name: &str, key: Key) -> bool {
+        match (&e.what, name) {
+            (What::Choose(n), "key-mode") => {
+                if let Some((_, goods, minutes)) = MODES.get(*n) {
+                    // (all of it as people play it, but for the number)
+                    let wish = &mut self.at.keyed.wish;
+                    (wish.goods, wish.peace_time, wish.goal) = (*goods, peace_time(*minutes), 0);
+                    let usual = self.usual_of_four();
+                    self.take_key(Key { seed: key.seed, ..usual }.into());
+                }
+            }
+            (What::Choose(1), "key-generator") => {
+                self.at.generator.for_editor = false;
+                self.open(ui, "generator");
+                self.generator_for(GameId::S4);
+                self.set_dial("richness", Setting::Number(ORES[2]));
+            }
+
+            (What::Press, _) if name.starts_with("played:") => {
+                if let Ok(key) = name[7..].parse() {
+                    self.take_key(key);
+                }
+            }
+            (What::Press, "take") if self.at.keyed.wrong.is_none() => {
+                self.has_played(&key.into());
+                self.at.free.wished = Some((Some(MapKey::from(key).path()), self.at.keyed.wish.clone()));
+                return false;
+            }
+            _ => return self.on_wish(e, name),
+        }
+        true
+    }
+
+    /// What the key of a map says nothing of.
+    fn on_wish(&mut self, e: &Event, name: &str) -> bool {
+        match (&e.what, name) {
+            (What::Choose(_), "key-generator") => {}
+            (What::Choose(n), "key-goods") => self.at.keyed.wish.goods = (*n).min(2) as u8 + 1,
+            (What::Choose(_), "key-goal" | "key-peace_time") => {
+                let o = self.world.options.iter().find(|o| o.key == name[4..]);
+                let v = o.and_then(|o| self.new_value_in(o, &e.what, tag(GameId::S4)).map(|v| o.in_game(v, tag(GameId::S4))));
+                let wish = &mut self.at.keyed.wish;
+                let to = if name == "key-goal" { &mut wish.goal } else { &mut wish.peace_time };
+                *to = v.unwrap_or(*to);
+            }
+            (What::Switch(on), "key-covered") => self.at.keyed.wish.covered = *on,
+            _ => return false,
+        }
+        true
+    }
+
+    /// What people call a match on a random map of Settlers IV if it still is one of these. It is chosen with the map, not here.
+    pub(crate) fn mode_of_match(&self, s: &Setup) -> Option<&'static str> {
+        let Some(MapKey::S4(key)) = self.key_of(s).filter(|_| self.is_page_of_four()) else { return None };
+        let is = |name: &str| s.options.iter().find(|o| o.0 == name).map_or(0, |o| o.1);
+        let mode = MODES.iter().find(|(_, goods, minutes)| (s.goods, is("goal"), is("peace_time")) == (*goods, 0, peace_time(*minutes)));
+        mode.filter(|_| key.minerals == MUCH).map(|m| m.0)
+    }
+
+    /// Its map is there: the match begins as it was arranged on the page of random maps.
+    pub(crate) fn grant_wish(&mut self) {
+        let Some((path, wish)) = self.at.free.wished.take() else { return };
+        let on = &self.at.free.on;
+        let there = if path.is_some() { on.path == path } else { on.recipe.is_some() };
+        if !there {
+            return;
+        }
+        self.at.free.goods.chosen = true;
+        self.at.free.peace = super::free::Peace::Chosen;
+        self.change(|s| {
+            s.goods = wish.goods;
+            let mut all = std::mem::take(&mut s.options);
+            for (key, v) in [("peace_time", wish.peace_time), ("goal", wish.goal)] {
+                all.retain(|o| o.0 != key);
+                all.push((key.into(), v));
+            }
+            s.set_options(all);
+        });
+        if wish.covered {
+            self.at.free.shown = None;
+        }
+    }
+
+    pub(crate) fn usual_of_four(&self) -> Key {
+        // (large maps are too much for some devices)
+        if self.world.generator.modest { Key { size: 512, players: 4, ..USUAL } } else { USUAL }
+    }
+}

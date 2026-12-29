@@ -26,10 +26,12 @@ pub struct Keyed {
     /// So many teams in III and in IV, 0: everybody alone. As in the original the key says nothing of
     /// them.
     pub teams: [u8; 2],
+    /// What the match on it begins with (Settlers IV).
+    pub wish: super::chance::Wish,
 }
 
 /// Letters of a typed key, and of what may stand around it.
-const TYPED: usize = 24;
+pub(crate) const TYPED: usize = 24;
 
 /// Those who have a page for random maps.
 const GAMES: [GameId; 2] = [GameId::S3, GameId::S4];
@@ -63,7 +65,7 @@ fn lists(key: &MapKey) -> &'static [&'static str] {
 const SIDES: Key = Key { seed: 0, size: 1024, land: 90, minerals: 15, mirror: Mirror::Both, players: 8 };
 
 /// The sizes of maps of Settlers IV: those of the original, then the larger ones.
-fn sizes() -> Vec<u16> {
+pub(crate) fn sizes() -> Vec<u16> {
     (256..=1024).step_by(64).chain(Key::LARGER).collect()
 }
 
@@ -71,7 +73,7 @@ fn sizes() -> Vec<u16> {
 const USUAL_SIZES: usize = 13;
 
 /// Larger than the original offers: its page does not take this key.
-fn is_larger(key: &MapKey) -> bool {
+pub(crate) fn is_larger(key: &MapKey) -> bool {
     matches!(key, MapKey::S4(k) if k.is_larger())
 }
 
@@ -177,6 +179,9 @@ impl Menu {
         match self.world.only.filter(|g| self.key_games().contains(g)) {
             Some(g) => {
                 self.key_for(g);
+                if self.is_page_of_four() {
+                    self.much_again();
+                }
                 self.open(ui, "map-key");
             }
             None => {
@@ -219,11 +224,15 @@ impl Menu {
     /// The menu of an original game where everything is as that game had it: with its values, sizes and
     /// teams. (A game chosen in our menu alone makes it none: it only says what is shown.)
     pub fn is_as_it_was(&self) -> bool {
-        self.world.only.is_some() && !self.tidy()
+        // (Settlers IV has one menu, whatever is chosen for the others)
+        self.world.only.is_some_and(|g| g != GameId::S4) && self.switched("menus_tidy") == Some(false)
     }
 
     /// What our own menu begins with; that of the original has the original's values.
     fn first_key(&self) -> Option<MapKey> {
+        if self.is_page_of_four() {
+            return Some(self.last_random().unwrap_or_else(|| self.usual_of_four()).into());
+        }
         let modest = Key { size: 512, players: 4, ..SIDES };
         (!self.is_as_it_was()).then(|| if self.world.generator.modest { modest } else { SIDES }.into())
     }
@@ -231,7 +240,7 @@ impl Menu {
     pub(crate) fn take_key(&mut self, key: MapKey) {
         let k = &mut self.at.keyed;
         let other = k.key.filter(|old| game_of(old) != game_of(&key)).or(k.other);
-        *k = Keyed { key: Some(key), other, wrong: None, shown: true, teams: k.teams };
+        *k = Keyed { key: Some(key), other, wrong: None, shown: true, teams: k.teams, wish: std::mem::take(&mut k.wish) };
         self.out(Out::MakeKey(key));
     }
 
@@ -250,12 +259,43 @@ impl Menu {
         })
     }
 
+    /// One of the settings that are lists.
+    pub(crate) fn key_choice(&self, key: &MapKey, list: &str) -> Entry {
+        let game = game_of(key);
+        let (at, mut all) = place(key, list);
+        if game == GameId::S4 && list == "size" && self.is_as_it_was() && at < USUAL_SIZES {
+            all = USUAL_SIZES;
+        }
+        let name = |n: usize| {
+            let there = choose(key, list, n);
+            match list {
+                "size" => {
+                    let size = self.size(there.size().into(), there.size().into());
+                    if is_larger(&there) { format!("{size} +") } else { size }
+                }
+                "land" => format!("{} %", 10 * (n + 1)),
+                "players" => there.players().to_string(),
+                _ => self.t(&format!("key-{list}-{n}")),
+            }
+        };
+        let value = Value::Choice { names: (0..all).map(|n| name(n).into()).collect(), at };
+        let name = format!("key-{list}");
+        let mut e = Entry::new(self.id(&name), &self.t(&name), &self.key_text(game, &format!("{name}-help")), value);
+        if game == GameId::S4 && list == "size" && all > USUAL_SIZES {
+            e.help = format!("{} {}", e.help, self.t("key-size-larger")).into();
+        }
+        e
+    }
+
     pub(crate) fn map_key(&self) -> Page {
         let (k, w) = (&self.at.keyed, &self.world.generator);
         let mut p = Page::new("map-key", "map-key", &self.t("map-key"));
         let Some(key) = k.key.filter(|_| self.can_key()) else {
             return p.with("story", self.empty("map-key-none", "map-key-none-text"));
         };
+        if let (MapKey::S4(k), true) = (key, self.is_page_of_four()) {
+            return self.random_of_four(k);
+        }
         let (game, games) = (game_of(&key), self.key_games());
         // (it is one of the tabs of the maps)
         if self.comes_from("map-key", "maps")
@@ -281,27 +321,7 @@ impl Menu {
                 }
                 entries.push(e);
             }
-            let (at, mut all) = place(&key, list);
-            if game == GameId::S4 && *list == "size" && self.is_as_it_was() && at < USUAL_SIZES {
-                all = USUAL_SIZES;
-            }
-            let name = |n: usize| {
-                let there = choose(&key, list, n);
-                match *list {
-                    "size" => {
-                        let size = self.size(there.size().into(), there.size().into());
-                        if is_larger(&there) { format!("{size} +") } else { size }
-                    }
-                    "land" => format!("{} %", 10 * (n + 1)),
-                    "players" => there.players().to_string(),
-                    _ => self.t(&format!("key-{list}-{n}")),
-                }
-            };
-            let mut e = line(list, Value::Choice { names: (0..all).map(|n| name(n).into()).collect(), at });
-            if game == GameId::S4 && *list == "size" && all > USUAL_SIZES {
-                e.help = format!("{} {}", e.help, self.t("key-size-larger")).into();
-            }
-            entries.push(e);
+            entries.push(self.key_choice(&key, list));
         }
         let all = teams(&key);
         if all.len() > 1 {
@@ -345,6 +365,11 @@ impl Menu {
 
     pub(crate) fn on_map_key(&mut self, ui: &mut Ui, e: &Event, name: &str) {
         let Some(key) = self.at.keyed.key else { return };
+        if let (MapKey::S4(k), true) = (key, self.is_page_of_four())
+            && self.on_random_of_four(ui, e, name, k)
+        {
+            return;
+        }
         match (&e.what, name) {
             (What::Choose(n), "game") => {
                 if let Some(game) = self.key_games().get(*n).copied() {

@@ -5,7 +5,9 @@ panels = false
 page_width = 2200
 target = 58
 gap = 12
-bar = 16
+bar = 18
+bar_stays = true
+quiet_lists = true
 go = cut
 travel = 0
 quick = 0.06
@@ -197,11 +199,17 @@ level.fill = b8741c
 level.fill2 = 8a4a10
 level.radius = 6
 knob.picture = iv.knob
-rail.fill = 14180890
-rail.radius = 6
-grip.fill = d6a23c
-grip.fill2 = 8a5a18
-grip.radius = 6
+# (a groove cut into the board, and in it a stone with the golden edge of the buttons)
+rail.fill = 00000000
+rail.picture = iv.sunk
+rail.edges = 14
+rail.edge_scale = 0.36
+grip.fill = 00000000
+grip.picture = iv.button
+grip.variants = 4
+grip.edges = 18 18 18 22
+grip.edge_scale = 0.42
+grip.repeat = both
 knob_w = 54
 knob_h = 40
 switch.picture = iv.check
@@ -232,6 +240,9 @@ look.stone.pad_y = 0
 # (behind the help: below the rocks it is dark)
 look.below = quiet
 look.below.fill = 14110cff
+# (beside a page on a screen that is wider than 16:9)
+look.beside = quiet
+look.beside.fill = 000000ff
 # (a sign with its word below it)
 look.small = button
 look.small.pad_x = 6
@@ -240,6 +251,71 @@ look.version.fill = 120b04e6
 look.version.line = 1
 look.version.line_color = b8913f
 look.version.ink = fefe00
+# mere words that lead somewhere; the second one while there is something new
+look.word = quiet
+look.word.pad_x = 4
+look.word.pad_y = 0
+look.word.ink = e8ecc8
+look.word-new = quiet
+look.word-new.pad_x = 4
+look.word-new.pad_y = 0
+look.word-new.ink = fefe32
+# a field that lies deeper than the board, and a line of a list in it
+look.sunk = quiet
+look.sunk.picture = iv.sunk
+look.sunk.edges = 14
+look.sunk.edge_scale = 0.9
+look.act = button
+look.act.pad_x = 8
+look.act.pad_y = 0
+# (a map in a list that is not open)
+look.folder = quiet
+look.folder.pad_x = 4
+look.folder.pad_y = 0
+# (a line that is cut into the board: dark, and lit below)
+look.cut = quiet
+look.cut.fill = 171c08cc
+# (the golden corners around one of a few that is chosen)
+look.corners = quiet
+look.corners.picture = iv.ring
+look.corners.edges = 28
+look.corners.edge_scale = 0.7
+look.cut-lit = quiet
+look.cut-lit.fill = b9b77a99
+# (the one that is open)
+look.act-on = button
+look.act-on.pad_x = 8
+look.act-on.pad_y = 0
+look.act-on.picture = iv.button-down
+look.act-on.picture_focus = iv.button-down
+look.act-on.ink = ffe14a
+look.bare = quiet
+look.bare.pad_x = 0
+look.bare.pad_y = 0
+look.head = quiet
+look.head.pad_x = 4
+look.head.pad_y = 0
+# what opens below a choice
+look.list = quiet
+look.list.fill = 2b1c0dff
+look.list.line = 2
+look.list.line_color = b8913f
+look.list.pad_x = 4
+look.list.pad_y = 4
+look.pick = quiet
+look.pick.pad_x = 10
+look.pick.pad_y = 0
+look.pick-on = quiet
+look.pick-on.pad_x = 10
+look.pick-on.pad_y = 0
+look.pick-on.fill = 7a4e22e0
+look.pick-on.ink = fefe32
+look.line = row
+look.line.pad_x = 4
+look.line.pad_y = 0
+# a thin line between two of them
+look.between = quiet
+look.between.fill = c7b26fb0
 # which version this is: apart from everything else, but to be read
 look.plaque = quiet
 look.plaque.fill = 120b04e6

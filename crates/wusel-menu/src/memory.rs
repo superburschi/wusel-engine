@@ -10,7 +10,7 @@
 use crate::{
     menu::Menu,
     out::Out,
-    pages::{numbers, report::Along, shelf::Which},
+    pages::{chance::{Played, Wish}, numbers, report::Along, shelf::Which},
     shared,
     world::*,
 };
@@ -20,6 +20,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
 };
+use wusel_mapkeys::MapKey;
 use wusel_match::{GameId, ai::Computer, setup::Setup};
 use wusel_options::{BUILTIN, base_of, clean_name};
 use wusel_ui::ui::What;
@@ -58,6 +59,11 @@ pub struct Random {
     /// With which values the page began then: [`BEGINNING`]. Whoever had only looked at it before
     /// they changed gets the new ones.
     pub beginning: u8,
+    /// The key of Settlers IV that stands on its page, and what a match on it begins with.
+    pub key: Option<String>,
+    pub wish: Wish,
+    /// The random maps that were played on, the last one first.
+    pub played: Vec<Played>,
 }
 
 /// 0: the usual values of all settings. 1: a template, two teams in the west and in the east.
@@ -139,7 +145,7 @@ impl Memory {
         Memory {
             now: v.get("now").and_then(Plan::read),
             last: v.get("last").and_then(Plan::read),
-            random: Random { recipe: part(random, "recipe"), last: part(random, "last"), group: part(random, "group"), locks: part(random, "locks"), beginning: part(random, "beginning") },
+            random: Random { recipe: part(random, "recipe"), last: part(random, "last"), group: part(random, "group"), locks: part(random, "locks"), beginning: part(random, "beginning"), key: part(random, "key"), wish: part(random, "wish"), played: part(random, "played") },
             new_map: part(v, "new_map"),
             lists: part(v, "lists"),
             computer: part(v, "computer"),
@@ -306,7 +312,10 @@ impl Menu {
         }
         let g = &at.generator;
         if !g.recipe.seed.is_empty() {
-            m.random = Random { recipe: Some(g.recipe.clone()), last: m.random.last, group: g.group, locks: g.locks.clone(), beginning: BEGINNING };
+            m.random = Random { recipe: Some(g.recipe.clone()), group: g.group, locks: g.locks.clone(), beginning: BEGINNING, ..m.random };
+        }
+        if let Some(key @ MapKey::S4(_)) = at.keyed.key.or(at.keyed.other).filter(|_| self.world.only == Some(GameId::S4)) {
+            (m.random.key, m.random.wish) = (Some(key.to_string()), at.keyed.wish.clone());
         }
         if at.editor.touched {
             m.new_map = Some(self.new_map_now());
@@ -393,6 +402,7 @@ impl Menu {
         let m = self.world.memory.clone();
         (self.at.free.all, self.at.statistics.subject, self.at.quiet) = (m.computer, m.table, m.quiet);
         self.at.report.along = m.report;
+        self.at.keyed.wish = Wish { goods: 3, ..m.random.wish };
         self.at.generator.group = m.random.group;
         self.at.generator.locks = m.random.locks;
         if let Some(n) = &m.new_map {

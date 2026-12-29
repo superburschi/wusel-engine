@@ -801,7 +801,11 @@ fn looking_changes_nothing() {
 fn a_computer_player_to_watch() {
     let mut d = arranged();
     let before = setup(&d).map;
-    for (front, only) in [(1, None), (0, None), (0, Some(GameId::S4))] {
+    // (the menu of Settlers IV has no way to it any more, that of all games has)
+    d.menu.world.only = Some(GameId::S4);
+    d.show("extras");
+    assert!(d.row("showcase").is_none());
+    for (front, only) in [(1, None), (0, None)] {
         d.menu.world.options.iter_mut().filter(|o| o.key == "front_page").for_each(|o| o.value = front);
         d.menu.world.only = only;
         d.menu.home(&mut d.ui);
@@ -878,7 +882,12 @@ fn a_test_match() {
         d.menu.world.only = only;
         d.menu.home(&mut d.ui);
         d.wait(0.3);
-        assert!(d.at("test-match").is_some(), "first page {front}, menu of {only:?}");
+        if only.is_some() {
+            // (that of Settlers IV has only what one plays; the rest is behind the help)
+            d.click("extras");
+            d.wait(0.3);
+        }
+        assert!(d.at("test-match").is_some() || d.row("test-match").is_some(), "first page {front}, menu of {only:?}");
     }
     // it is the way of a random map, with another end
     d.say("test-match", What::Press);

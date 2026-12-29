@@ -77,11 +77,11 @@ pub struct Menu {
 }
 
 /// All kinds of pages.
-pub const KINDS: [&str; 59] = [
+pub const KINDS: [&str; 60] = [
     "start", "extras", "games", "campaigns", "campaign", "briefing", "free", "match-rules", "starts", "repeat", "modes", "maps", "library", "generator", "map-key", "symmetry", "online", "ranked", "saves", "saving", "replays",
     "options", "topic", "first-day", "places", "cleanup", "preset", "presets", "numbers", "compare", "balance", "chains", "controls", "files", "people", "editor", "new-map", "honours", "credits",
     "news", "welcome", "loading", "result", "minds", "mind", "duel", "help", "plans", "my-starts", "sources", "own-copies", "edition", "setup", "players", "report", "book", "update",
-    "landscape", "account",
+    "landscape", "account", "profile",
 ];
 
 /// Nobody comes back to these.
@@ -452,6 +452,8 @@ impl Menu {
             "presets" => self.first_preset(),
             "first-day" => self.start_first_day(),
             "account" => self.out(Out::LookAccount),
+            // (who is there now)
+            "profile" => self.out(Out::Look(true)),
             "people" => {
                 self.first_map();
                 self.out(Out::Joining(true));
@@ -462,7 +464,14 @@ impl Menu {
 
     fn gone(&mut self, kind: &str) {
         match kind {
-            "online" => self.out(Out::Look(false)),
+            "online" => {
+                self.out(Out::Look(false));
+                if self.is_page_of_four() {
+                    // (whoever comes again looks for a match)
+                    self.at.online.tab = 0;
+                }
+            }
+            "profile" => self.out(Out::Look(false)),
             "briefing" if self.world.speaking => self.out(Out::Speak(None)),
             "people" => self.out(Out::Joining(false)),
             "duel" => {
@@ -528,7 +537,17 @@ impl Menu {
             // (out of the savegames of one map to those of all)
             "saves" if self.leave_save_folder() => return self.refresh(ui),
             // (out of the group first)
-            "library" if !self.at.library.group.is_empty() => return self.open_group(ui, ""),
+            "library" if !self.at.library.group.is_empty() && !self.is_page_of_four() => return self.open_group(ui, ""),
+            // (from the campaigns of one pack to all packs)
+            "campaigns" if self.at.pack.is_some() && self.is_page_of_four() => {
+                self.at.pack = None;
+                return self.refresh(ui);
+            }
+            // (from one's friends to the matches)
+            "online" if self.at.online.tab == 1 && self.is_page_of_four() && !self.comes_from("online", "profile") => {
+                self.at.online.tab = 0;
+                return self.refresh(ui);
+            }
             "setup" => return self.out(Out::Quit),
             "update" => return self.play_old(),
             // (as each map is made)
@@ -604,7 +623,7 @@ impl Menu {
         self.sheets.last().and_then(|s| self.sheet(s))
     }
 
-    fn build(&self, kind: &str) -> Page {
+    pub(crate) fn build(&self, kind: &str) -> Page {
         // (the match is to be seen there, below the question)
         if kind == "start" && (self.world.ended.is_some() || self.world.bare) {
             return Page { id: id(kind), kind: EMPTY.into(), ..Page::default() };
@@ -669,8 +688,13 @@ impl Menu {
             "my-starts" => self.my_starts(),
             "players" => self.players(),
             "report" => self.report(),
+            "profile" => self.profile(),
             _ => self.insert.as_ref().map_or_else(Page::default, |i| i.page(&self.world, &self.say)),
         };
+        // (Settlers IV says what something does on its own board, not below it)
+        if self.is_page_of_four() && p.told.take().is_some() && p.part("help").is_none() {
+            p = p.with("help", Body::Explain(2));
+        }
         // a skin may put any slot behind a button: see `behind`
         for slot in p.parts.iter().map(|p| p.slot).chain(["*"]) {
             self.id(&format!("behind:{slot}"));
@@ -792,13 +816,22 @@ impl Menu {
             Over::Ask(q, _) => self.message(q),
             Over::House(of) => self.house_sheet(of)?,
             Over::Behind(slot) if slot == "filters" => self.filter_sheet(),
+            Over::Behind(slot) if slot == "land" => self.land_sheet()?,
             Over::Behind(slot) if slot == "map-rest" => self.map_rest_sheet()?,
+            Over::Behind(slot) if slot == "library-rest" => self.library_rest_sheet()?,
             Over::Behind(slot) if slot == "plan-rest" => self.plan_rest_sheet()?,
             Over::Behind(slot) if slot == "several" => self.several_sheet()?,
             Over::Behind(slot) if slot.starts_with("value:") => self.value_sheet(&slot[6..])?,
             // (its front page has no place for them, only the way there)
             Over::Behind(slot) if slot == "rules" && self.page() == "start" => {
                 Page::new("behind", "behind", &self.t("by-itself")).with("rules", Body::Options(self.own_doings().into()))
+            }
+            // (the picture is on the page, and here is all there is to read)
+            Over::Behind(slot) if slot == "story" && ["maps", "library"].contains(&self.page()) => {
+                let all = self.build(self.page());
+                let Some(Body::Story { title, text, .. }) = all.part("story") else { return None };
+                let story = Body::Story { title: "".into(), text: text.clone(), pic: None };
+                Page::new("behind", "behind", title).with("story", story)
             }
             Over::Behind(slot) => {
                 let all = self.build(self.page());
@@ -824,7 +857,7 @@ impl Menu {
         p = self.with_lists(p);
         p.id = s.id;
         // (somebody who presses beside a window has not read it yet; a list of names is no window)
-        p.stays = !matches!(s.over, Over::Choose(..) | Over::House(_));
+        p.stays = !matches!(&s.over, Over::Choose(..) | Over::House(_)) && !matches!(&s.over, Over::Behind(slot) if slot == "land");
         // (a question is left by its first answer: a button beside it that does the same only makes one
         // wonder. What is new can be closed without having been read)
         Some(if matches!(&s.over, Over::Ask(q, _) if q.id != TOLD) { p } else { p.back(&self.t("close")) })
@@ -904,7 +937,7 @@ impl Menu {
 
     fn sheet_event(&mut self, ui: &mut Ui, n: usize, e: &Event, name: &str) {
         let (sheet, owner) = (self.sheets[n].id, self.sheets[n].seat);
-        let closes = e.what == What::Back || (e.what == What::Press && e.id == BACK);
+        let closes = e.what == What::Back || (matches!(e.what, What::Press | What::More) && e.id == BACK);
         match &mut self.sheets[n].over {
             Over::Ask(q, then) => {
                 if let (What::Text(t), Some(i), "text") = (&e.what, &mut q.input, name) {
@@ -1069,6 +1102,7 @@ impl Menu {
         match &e.what {
             What::Back => self.back(ui),
             What::Press if e.id == BACK => self.back(ui),
+            What::More if &*name == "behind:land" => self.over(ui, None, Place::Center, Over::Behind("land".into())),
             What::Press if name.starts_with("behind:") => self.over(ui, None, Place::Center, Over::Behind(name[7..].into())),
             _ => self.on_page(ui, e, &name, e.seat),
         }
@@ -1138,6 +1172,7 @@ impl Menu {
             "options" | "topic" => self.on_options(ui, e, name),
             "first-day" => self.on_first_day(ui, e, name),
             "account" => self.on_account(ui, e, name),
+            "profile" => self.on_profile(ui, e, name),
             "preset" => self.on_preset(ui, e, name),
             "presets" => self.on_presets(ui, e, name),
             "numbers" | "compare" => self.on_numbers(ui, e, name),
@@ -1163,7 +1198,13 @@ impl Menu {
             _ => self.on_rest(ui, e, name),
         }
         self.refresh(ui);
-        if name == "search" && matches!(e.what, What::Text(_)) {
+        let other = match e.what {
+            What::Text(_) => name == "search",
+            What::Press => name.starts_with("sort:"),
+            What::Choose(_) => ["map-from", "library-group"].contains(&&*name),
+            _ => false,
+        };
+        if other {
             ui.to_top();
         }
     }
@@ -1174,6 +1215,8 @@ impl Menu {
             self.show_offer(ui);
             return true;
         }
+        // (one page for whoever plays and their friends)
+        let name = if name == "people" && self.page() == "start" && self.is_page_of_four() { "profile" } else { name };
         let there = e.what == What::Press && KINDS.contains(&name);
         if there && !(name == "news" && self.tell_news(ui)) {
             self.open(ui, name);

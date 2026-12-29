@@ -29,6 +29,10 @@ pub struct Online {
     pub ladder: usize,
     /// They have been asked whether they want to play over the internet.
     pub asked: bool,
+    /// Those of the local network, not those from afar, once somebody has chosen (Settlers IV).
+    pub lan: Option<bool>,
+    /// Only matches somebody they know takes part in (Settlers IV: the friends are no tab there, but a filter).
+    pub known: bool,
 }
 
 impl Menu {
@@ -72,12 +76,15 @@ impl Menu {
 
     fn room_items(&self) -> Items {
         let l = &self.at.online.rooms;
-        let shown = |r: &&Room| self.lists_any(l, &r.games);
+        let known = self.at.online.known && self.is_page_of_four();
+        let lan = self.is_page_of_four().then(|| self.shows_lan());
+        let shown = |r: &&Room| self.lists_any(l, &r.games) && lan.is_none_or(|on| r.lan == on) && (!known || lan == Some(true) || self.with_friends(r));
         self.kept("room-list", l, || {
             let make = |r: &Room| {
                 let item = Item {
                     badge: r.games.first().map_or("", |g| self.badge_of(tag(*g))).into(),
                     note: self.room_note(r).into(),
+                    cells: self.room_cells(r).into(),
                     ..Item::new(self.id(&format!("room:{}", r.id)), &r.name)
                 };
                 match self.room_problem(r) {
@@ -85,11 +92,117 @@ impl Menu {
                     None => self.needy(item, r.needs.as_ref(), false),
                 }
             };
-            self.world.online.rooms.iter().filter(shown).map(make).collect()
+            let mut all: Vec<&Room> = self.world.online.rooms.iter().filter(shown).collect();
+            if self.is_page_of_four() {
+                // (those with friends first)
+                all.sort_by_key(|r| !self.with_friends(r));
+            }
+            all.into_iter().map(make).collect()
         })
     }
 
-    fn friend_items(&self) -> Items {
+    /// The same in columns: its map, how many are there, and what else matters.
+    fn room_cells(&self, r: &Room) -> Vec<std::rc::Rc<str>> {
+        let state = match () {
+            _ if r.needs.is_some() => self.needs_note(r.needs.as_ref()),
+            _ if r.replay => self.t("room-replay"),
+            _ if r.running => self.t("room-running"),
+            _ if r.friends => self.t("room-friends"),
+            _ if r.cheats => self.t("with-cheats"),
+            _ => String::new(),
+        };
+        [r.map.clone(), format!("{}/{}", r.players, r.most), state].map(Into::into).to_vec()
+    }
+
+    /// Whether the page of Settlers IV shows the local network: as chosen, else where the internet is not used.
+    fn shows_lan(&self) -> bool {
+        let can = &self.world.can;
+        can.lan && self.at.online.lan.unwrap_or(self.world.online.service != Service::On)
+    }
+
+    /// The map of a match, if it is here: those with others tell only its name.
+    fn map_of_room(&self, r: &Room) -> Option<wusel_ui::draw::Pic> {
+        let m = self.world.maps.iter().find(|m| self.cat(&m.name) == r.map)?;
+        self.pic(Picture::Map(m.path()?.to_path_buf()))
+    }
+
+    /// The matches of others in the menu of Settlers IV: over them whoever plays, and the way in by a code.
+    fn online_of_four(&self) -> Page {
+        let (o, can, net) = (&self.at.online, &self.world.can, &self.world.online);
+        let new = matches!(net.service, Service::New { .. });
+        let lan = self.shows_lan();
+        let mut p = Page::new("online", "online", &self.t("original-multi"));
+        if let Some(s) = self.state(&net.state, "looking") {
+            p = p.note(&s);
+        }
+        let mut tabs = vec![self.t("net-online")];
+        tabs.extend((can.ranked && !new).then(|| self.t("league")));
+        tabs.extend(can.lan.then(|| self.t("net-lan")));
+        let at = if lan { tabs.len() - 1 } else { 0 };
+        p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("net", "", tabs, at) }));
+        if !lan && can.friends && !new {
+            let known = Entry::new(self.id("room-known"), &self.t("rooms-friends"), &self.t("rooms-friends-help"), Value::Switch(o.known));
+            p = p.with("known", Body::Options(vec![known].into()));
+        }
+        let name = net.account.as_ref().and_then(|a| a.names.get(a.at)).cloned().or_else(|| self.world.people.first().map(|p| p.name.clone())).unwrap_or_default();
+        let me = named(self.small("profile", "profile", None), if name.is_empty() { "…" } else { &name });
+        p = p.with("account", self.small_items("online-account", vec![me]));
+        if can.code || can.lan {
+            let hint = if can.code && !lan { "code-hint" } else { "address-hint" };
+            p = p.with("code", self.search("code", &o.code, hint)).code(self.id("code"));
+            p = p.with("join", self.small_items("online-join", vec![self.small_if(!o.code.trim().is_empty(), "join-code", "join-short", None)]));
+        }
+        p = p.with("host", self.small_items("online-host", vec![self.small("host", "create-game", None)]));
+        let items = self.room_items();
+        let of = |name: &str| net.rooms.iter().find(|r| name.strip_prefix("room:") == Some(r.id.as_str()));
+        match self.seen_row(&items, &o.rooms).and_then(|n| of(&n)) {
+            Some(r) => {
+                let mut story = self.room_story(r);
+                if let Body::Story { pic, .. } = &mut story {
+                    *pic = self.map_of_room(r);
+                }
+                p = p.with("list", Body::Items(items.clone())).with("story", story);
+            }
+            None => {
+                let text = match net.service {
+                    _ if o.known && !lan && !net.rooms.is_empty() => "rooms-none-friends",
+                    _ if lan => "rooms-none-lan",
+                    Service::On => "rooms-none-text",
+                    _ => "rooms-none-off",
+                };
+                p = p.with("story", self.empty("rooms-none", text));
+            }
+        }
+        if let Some(r) = self.chosen_row(&items, &o.rooms).and_then(|n| of(&n)) {
+            let join = match &r.needs {
+                Some(n) => self.release_button("join", n, "join"),
+                None => Item { note: r.name.as_str().into(), ..self.main("join", if r.replay { "watch-match" } else { "join" }, Some(Sign::Flag)) },
+            };
+            let mut act = vec![join];
+            if r.watchable && can.watch && r.needs.is_none() {
+                act.push(self.small("watch", "watch-match", None));
+            }
+            p = p.with("act", Body::Items(Items::new("online-act", act)));
+        }
+        let mut more = Vec::new();
+        more.extend(self.online_button());
+        if net.rooms.is_empty() {
+            more.push(self.discord());
+        }
+        more.extend(self.offer());
+        if !more.is_empty() {
+            p = p.with("more", self.small_items("online-more", more));
+        }
+        p.hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// A friend takes part, or it is open for friends.
+    fn with_friends(&self, r: &Room) -> bool {
+        let there = |f: &Friend| matches!(&f.state, Presence::In(x) if x.id == r.id) || r.people.iter().any(|p| p.0 == f.name);
+        r.friends || self.world.online.friends.iter().any(there)
+    }
+
+    pub(crate) fn friend_items(&self) -> Items {
         self.kept("friend-list", &self.at.online.friends, || {
             let o = &self.world.online;
             let since = |name: &String| o.since.get(name).map_or_else(String::new, |s| self.account_since(s));
@@ -153,8 +266,14 @@ impl Menu {
         // (friends and rated matches are the service's, and nobody has asked it for anything yet)
         let new = matches!(net.service, Service::New { .. });
         let friends = o.tab == 1 && can.friends && !new;
+        if self.is_page_of_four() && !friends {
+            return self.online_of_four();
+        }
         let mut p = Page::new("online", "online", &self.t(if self.world.only.is_some() { "original-multi" } else { "online" }));
-        if can.friends && !new {
+        if self.is_page_of_four() {
+            // (a page of its own, from the profile)
+            p.title = self.t("friends").into();
+        } else if can.friends && !new {
             let names = vec![self.t("tab-rooms"), self.t("friends")];
             p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("tab", "", names, friends as usize) }));
         }
@@ -203,6 +322,7 @@ impl Menu {
             }
             match self.seen_row(&items, &o.rooms).and_then(|n| of(&n)) {
                 Some(r) => p = p.with("list", Body::Items(items.clone())).with("story", self.room_story(r)),
+
                 None => {
                     let text = match net.service {
                         Service::Off => "rooms-none-off",
@@ -309,6 +429,10 @@ impl Menu {
         let friends = self.at.online.tab == 1 && self.world.can.friends;
         match (&e.what, name) {
             (What::Choose(n), "tab") => self.at.online.tab = *n,
+            (What::Switch(on), "room-known") => self.at.online.known = *on,
+            // (the matches for a place in the ranking have a page of their own)
+            (What::Choose(1), "net") if self.world.can.ranked && !matches!(self.world.online.service, Service::New { .. }) => self.open(ui, "ranked"),
+            (What::Choose(n), "net") => self.at.online.lan = Some(*n > 0),
             (What::Choose(n), "ladder") => self.at.online.ladder = *n,
             (What::Choose(n), "game") => {
                 let net = &self.world.online;
@@ -361,7 +485,7 @@ impl Menu {
     }
 
     /// One of the things friends can see of whoever plays here.
-    fn seen_item(&self, name: &str, seen: Seen) -> Item {
+    pub(crate) fn seen_item(&self, name: &str, seen: Seen) -> Item {
         let sign = match seen {
             Seen::Online => Sign::Person,
             Seen::Away => Sign::Moon,

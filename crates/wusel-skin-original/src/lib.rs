@@ -47,6 +47,7 @@ use std::path::{Path, PathBuf};
 use wusel_input::draw::Image;
 use wusel_match::GameId;
 use wusel_ui::{
+    draw::List,
     node::{Node, space},
     page::Page,
     screen::Room,
@@ -197,12 +198,21 @@ impl Skin for Original {
             return coat::arrange(page, room, &self.theme, self.named);
         }
         match self.game {
-            GameId::S4 => iv::arrange(page, room, &self.theme),
+            GameId::S4 => iv::arrange(page, room, &self.theme, self.fine),
             GameId::S3 => iii::arrange(page, room, &self.theme),
             GameId::S2 => ii::arrange(page, room, &self.theme, self.named),
             GameId::S1 => i::arrange(page, room, &self.theme),
             GameId::Wl => wl::arrange(page, room, &self.theme),
         }
+    }
+
+    /// In Settlers IV the help stands on the board like every other page.
+    fn builds(&self, page: &Page) -> bool {
+        self.game == GameId::S4 && !self.drawn && &*page.kind == "help"
+    }
+
+    fn alive(&self, list: &mut List, now: f64, calm: bool) -> f64 {
+        if self.game == GameId::S4 && !self.drawn { iv::alive(list, now, calm) } else { f64::INFINITY }
     }
 
     fn frames(&self) -> bool {

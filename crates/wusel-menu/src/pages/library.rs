@@ -28,7 +28,12 @@ pub struct Library {
     pub group: String,
     /// Which choice of each of [`FILTERS`].
     pub filter: [usize; FILTERS.len()],
+    /// By which column the page of Settlers IV is sorted, and from [`SORTS`] on the other way round.
+    pub sort: usize,
 }
+
+/// The columns: name, players, size.
+const SORTS: [&str; 3] = ["sort:name", "sort:players", "sort:size"];
 
 /// The filters, with the number of their choices, "all" included.
 pub(crate) const FILTERS: [(&str, usize); 5] = [("players", 7), ("size", 5), ("special", 5), ("state", 4), ("what", 4)];
@@ -39,6 +44,20 @@ const LIST: &str = "library-list";
 const KINDS: [OfferKind; 3] = [OfferKind::Map, OfferKind::Campaign, OfferKind::Data];
 const PLAYERS: [Option<(u8, u8)>; 7] = [None, Some((1, 1)), Some((2, 2)), Some((3, 3)), Some((4, 4)), Some((5, 8)), Some((9, 255))];
 const SIZES: [SizeClass; 4] = [SizeClass::Small, SizeClass::Medium, SizeClass::Large, SizeClass::Huge];
+
+/// The name of a map without what its collector put around it for sorting: "B01-Kampf-der-Titanen-8er" is "Kampf der
+/// Titanen", for the pack and the players stand beside it. Whatever is made in another way stays as it is ("RG8-014").
+fn plain_name(title: &str) -> String {
+    let Some((pack, name)) = title.split_once('-') else { return title.into() };
+    let letters = pack.bytes().take_while(u8::is_ascii_uppercase).count();
+    let is_pack = (1..=2).contains(&letters) && pack.len() == letters + 2 && pack.bytes().skip(letters).all(|b| b.is_ascii_digit());
+    if !is_pack || !name.chars().any(char::is_alphabetic) {
+        return title.into();
+    }
+    let players = |s: &str| s.strip_suffix("er").is_some_and(|n| !n.is_empty() && n.len() <= 2 && n.bytes().all(|b| b.is_ascii_digit()));
+    let name = name.rsplit_once('-').filter(|(_, end)| players(end)).map_or(name, |(name, _)| name);
+    name.replace(['-', '_'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
+}
 
 /// How many of them are on this computer.
 fn here(maps: &[&Offer]) -> usize {
@@ -57,7 +76,10 @@ impl Menu {
         l.group.is_empty() && l.list.text.trim().is_empty() && l.filter == [0; FILTERS.len()]
     }
 
-    fn library_items(&self) -> Items {
+    pub(super) fn library_items(&self) -> Items {
+        if self.is_page_of_four() {
+            return self.library_columns();
+        }
         let l = &self.at.library;
         let grouped = self.library_grouped();
         let mut items = self.kept(LIST, &l.list, || {
@@ -104,6 +126,160 @@ impl Menu {
         // (the groups stand before the maps)
         items.sorted = !grouped && l.group.is_empty();
         items
+    }
+
+    /// By which column, and whether the largest comes first (as on the page of the maps).
+    fn library_order(&self) -> (usize, bool) {
+        let n = self.at.library.sort;
+        (n % SORTS.len(), (n % SORTS.len() != 0) != (n >= SORTS.len()))
+    }
+
+    /// The maps of the page of Settlers IV: a plain list with columns, of one group or of all.
+    fn library_columns(&self) -> Items {
+        let l = &self.at.library;
+        let (by, falls) = self.library_order();
+        let mut items = self.kept(LIST, &l.list, || {
+            let fits = |i: &&Offer| {
+                // (it is found by both of its names)
+                let name = plain_name(&i.title);
+                let mut words = vec![&*name, i.title.as_str(), i.site.as_str(), i.group.as_str(), i.collector.as_deref().unwrap_or_default()];
+                words.extend(i.authors.iter().map(String::as_str));
+                i.kind == OfferKind::Map && self.lists(&l.list, &i.tag) && (l.group.is_empty() || i.group == l.group) && Menu::fits(&l.list.text, &words)
+            };
+            let mut all: Vec<&Offer> = self.world.library.iter().filter(fits).collect();
+            all.sort_by_cached_key(|i| plain_name(&i.title).to_lowercase());
+            match by {
+                1 => all.sort_by_key(|i| i.players),
+                2 => all.sort_by_key(|i| i.size.0 * i.size.1),
+                _ => {}
+            }
+            if falls {
+                all.reverse();
+            }
+            all.into_iter().map(|i| self.library_columns_of(i)).collect()
+        });
+        items.sorted = by == 0;
+        let names = [("maps-name", 0.0), ("filter-sort-1", 136.0), ("filter-sort-2", 190.0)];
+        let head = |(n, (name, wide)): (usize, (&str, f32))| Head { id: self.id(SORTS[n]), name: self.t(name).into(), wide, sorts: by == n, falls: by == n && falls };
+        items.titles = names.into_iter().enumerate().map(head).collect();
+        items
+    }
+
+    fn library_columns_of(&self, i: &Offer) -> Item {
+        let size = if i.size.0 > 0 { self.size(i.size.0, i.size.1) } else { String::new() };
+        let bytes = if i.bytes > 0 && i.press { self.megabytes(i.bytes) } else { String::new() };
+        Item { name: plain_name(&i.title).into(), cells: vec![i.players.to_string().into(), size.into(), bytes.into()].into(), ..self.library_row(i) }
+    }
+
+    /// The page in the menu of Settlers IV: made like the one of its maps, with the groups above the list.
+    fn library_of_four(&self) -> Page {
+        let l = &self.at.library;
+        let items = self.library_items();
+        let mut p = Page::new("library", "library", &self.t("maps-load"));
+        if let Some(tabs) = self.map_folders(false) {
+            p = p.with("tabs", tabs);
+        }
+        let groups = self.library_groups();
+        let names = std::iter::once(self.t("maps-from-0")).chain(groups.keys().map(|g| g.to_string())).collect();
+        let at = groups.keys().position(|g| **g == *l.group).map_or(0, |n| n + 1);
+        p = p.with("search", self.search("search", &l.list.text, "search")).with("filter", Body::Pick(self.pick("library-group", "", names, at)));
+        let shown: Vec<&Offer> = items.items.iter().filter_map(|i| self.library_named(&self.name_of(i.id))).collect();
+        let count = self.tw("maps-here-of", &[("n", &here(&shown).to_string()), ("all", &shown.len().to_string())]);
+        p = p.note(&self.state(&self.world.library_state, "library-reading").unwrap_or(count));
+        // (all at once only of a group: nobody wants every map there is)
+        let bytes: u64 = shown.iter().filter(|i| to_load(i)).map(|i| i.bytes).sum();
+        let all = match () {
+            _ if !l.group.is_empty() && shown.iter().any(|i| matches!(i.state, OfferState::Loading(_))) => self.small("stop-all", "stop-loading", None),
+            _ if !l.group.is_empty() && bytes > 0 => {
+                Item { name: self.tw("download-all", &[("size", &self.megabytes(bytes))]).into(), ..self.small("download-all", "download", None) }
+            }
+            _ => self.small("again", "maps-load-more", None),
+        };
+        p = p.with("more", self.small_items("library-more", vec![all]));
+        let seen = self.seen_row(&items, &l.list).and_then(|n| self.library_named(&n));
+        let chosen = self.chosen_row(&items, &l.list).and_then(|n| self.library_named(&n));
+        let Some(i) = seen else {
+            let (title, text) = match (&self.world.library_state, self.world.library.is_empty()) {
+                (Net::Busy, true) => ("library-reading", "library-reading-text"),
+                (_, true) => ("library-none", "library-none-text"),
+                _ if l.list.text.trim().is_empty() => ("library-none", "library-none-text"),
+                _ => ("no-hits", "no-hits-text"),
+            };
+            return p.with("story", self.empty(title, text)).first("search");
+        };
+        let first = items.chosen.map(|n| items.items[n].id).unwrap_or_default();
+        p = p.with("list", Body::Items(items)).with("story", self.library_told(i)).first(first);
+        if !i.text.trim().is_empty() {
+            p.aside.push(self.small("behind:story", "maps-text", None));
+        }
+        if i.drawn {
+            p.aside.push(self.small("behind:land", "maps-large", None));
+        }
+        if let Some(c) = chosen {
+            let titled = |item: Item| Item { help: c.title.as_str().into(), ..item };
+            let mut act = vec![titled(match &c.state {
+                OfferState::Away | OfferState::Failed(_) => self.main("download", "download", Some(Sign::Down)),
+                OfferState::Loading(_) => self.main("cancel", "stop-loading", Some(Sign::Cross)),
+                OfferState::Linked => self.main("page", "open-page", Some(Sign::Globe)),
+                OfferState::Here { .. } => self.main("play", "play", Some(Sign::Flag)),
+            })];
+            if !self.library_rest(c).is_empty() {
+                act.push(self.small("behind:library-rest", "presets-other", None));
+            }
+            p = p.with("act", Body::Items(Items::new("library-act", act)));
+        }
+        p.hint(Action::Confirm, &self.t("hint-choose")).hint(Action::Search, &self.t("search"))
+    }
+
+    /// First the facts, then what its maker tells.
+    fn library_told(&self, i: &Offer) -> Body {
+        let by = if i.authors.is_empty() { self.t("author-unknown") } else { self.tw("by", &[("name", &i.authors.join(", "))]) };
+        let licence = i.licence.as_ref().map_or_else(|| self.t("licence-none"), |l| self.tw("licence", &[("name", l)]));
+        let bytes = if i.bytes > 0 { self.megabytes(i.bytes) } else { String::new() };
+        let mut facts = vec![Menu::line(&[&self.library_size(i), &bytes]), Menu::line(&[&by, &self.tw("from-site", &[("site", &i.site)])]), licence];
+        match &i.state {
+            OfferState::Failed(why) => facts.insert(0, self.tw("download-failed", &[("why", why)])),
+            OfferState::Linked => facts.push(self.tw("only-linked", &[("button", &self.t(self.hand_way().1))])),
+            _ => {}
+        }
+        facts.extend(i.source.as_ref().map(|s| self.tw("source-code", &[("page", s)])));
+        let text = format!("{}\n\n{}", plain(&facts.join("\n")), plain(&i.text));
+        let pic = if i.drawn { self.pic(Picture::Offer(i.id.clone())) } else { None };
+        Body::Story { title: plain_name(&i.title).into(), text: text.trim().into(), pic }
+    }
+
+    /// What is seldom done with one of them.
+    fn library_rest(&self, i: &Offer) -> Vec<Item> {
+        let mut rest = Vec::new();
+        match &i.state {
+            OfferState::Linked => {
+                let (name, key, sign) = self.hand_way();
+                rest.push(self.small(name, key, Some(sign)));
+                rest.extend(self.collection_acts(i));
+                rest.dedup_by_key(|i| i.id);
+                return rest;
+            }
+            OfferState::Here { newer, own, .. } => {
+                if *newer && i.press {
+                    rest.push(self.small("download", "update-it", Some(Sign::Up)));
+                }
+                if !own {
+                    rest.push(self.small("remove", "remove", Some(Sign::Cross)));
+                }
+            }
+            _ => {}
+        }
+        rest.push(self.small("page", "open-page", Some(Sign::Globe)));
+        rest
+    }
+
+    /// The same as a sheet, for the one that is chosen.
+    pub(crate) fn library_rest_sheet(&self) -> Option<Page> {
+        let chosen = self.chosen_row(&self.library_items(), &self.at.library.list);
+        let i = self.library_named(&chosen?)?;
+        let rest = self.library_rest(i);
+        let first = rest.first()?.id;
+        Some(Page::new("behind", "behind", &i.title).with("act", self.small_items("library-rest", rest)).first(first))
     }
 
     /// The groups of the chosen game with their maps, by name.
@@ -163,6 +339,9 @@ impl Menu {
     }
 
     pub(crate) fn library(&self) -> Page {
+        if self.is_page_of_four() {
+            return self.library_of_four();
+        }
         let l = &self.at.library;
         let items = self.library_items();
         let (game, _) = self.game_tabs(&l.list.game, |t| self.world.library.iter().any(|i| i.tag == t));
@@ -430,6 +609,19 @@ impl Menu {
                 }
             }
             (What::Press, "again") => self.out(Out::Offers(true)),
+            // (only in the menu of Settlers IV)
+            (What::Choose(n), "folders") => self.leave_for_folder(ui, *n),
+            (What::Press, "library-group") => self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.into(), e.seat)),
+            (What::Choose(n), "library-group") => {
+                self.at.library.group = n.checked_sub(1).and_then(|n| self.library_groups().keys().nth(n).map(|g| g.to_string())).unwrap_or_default();
+                self.at.library.list.chosen.clear();
+                self.at.library.list.seen.clear();
+            }
+            (What::Press, _) if SORTS.contains(&name) => {
+                let by = SORTS.iter().position(|s| *s == name).unwrap_or(0);
+                let now = &mut self.at.library.sort;
+                *now = if *now % SORTS.len() == by { (*now + SORTS.len()) % (2 * SORTS.len()) } else { by };
+            }
             (What::Press, "download-all") => self.load_group(true),
             (What::Press, "stop-all") => self.load_group(false),
             (What::Press, "all-groups") => self.open_group(ui, ""),
@@ -496,4 +688,18 @@ impl Menu {
             _ => {}
         }
     }
+}
+
+#[test]
+fn names_without_the_collectors_marks() {
+    let all = [
+        ("B01-Kampf-der-Titanen-8er", "Kampf der Titanen"),
+        ("M03-SF_Welteroberungsmetzel-Remaster-2er", "SF Welteroberungsmetzel Remaster"),
+        ("BM01-Q-Wegelagerer-4er", "Q Wegelagerer"),
+        ("SZ02-WM2006-Metzelchen", "WM2006 Metzelchen"),
+        ("RG8-014", "RG8-014"),
+        ("TM2022-045", "TM2022-045"),
+        ("Aeneas", "Aeneas"),
+    ];
+    all.iter().for_each(|(title, name)| assert_eq!(plain_name(title), *name));
 }

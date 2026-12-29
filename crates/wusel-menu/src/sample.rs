@@ -313,7 +313,7 @@ fn map(n: usize) -> MapEntry {
         coop: n % 19 == 0,
         asks: n % 14 == 0,
         needs: (n % 53 == 52).then(|| "the add-on “Amazons”".into()),
-        new_world: false,
+        new_world: n % 3 == 1 && n % 5 == 1,
         own: n % 11 == 0,
     }
 }

@@ -561,6 +561,8 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     let side_w = if upright { room.w } else { room.w - wide - gap } - pad_x;
     let (mut small_ones, mut picks, mut under) = (Vec::new(), Vec::new(), Vec::new());
     let mut with_others = None;
+    // (how long the small buttons are in one line: long words turn into a second and a third one)
+    let mut long = 0.0;
     for p in parts.0.drain(..) {
         match &p.body {
             Body::Pick(k) if p.slot == "difficulty" => picks.insert(0, (k, true)),
@@ -570,7 +572,11 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
                 for (i, n) in l.items.iter().zip(small(l)) {
                     match i.id == id("together") {
                         true => with_others = Some(n),
-                        false => small_ones.push(n),
+                        false => {
+                            // (a button for a finger has more around its word)
+                            long += broad_as(&i.name) + room.finger * 0.35 + if i.sign.is_some() { 42.0 } else { 12.0 };
+                            small_ones.push(n);
+                        }
                     }
                 }
             }
@@ -611,7 +617,8 @@ pub(super) fn briefing(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
     // Large buttons leave little of the card for the words: then what can be chosen stands side by
     // side, what is of less use goes to the foot, and at last all of it moves along with the words.
     let button_h = room.finger.max(60.0) + 14.0;
-    let left_over = |buttons: bool, lines: usize| side_h - pad_y - if buttons { button_h } else { 0.0 } - lines as f32 * (button_h + 44.0);
+    let turns = (long / side_w.max(1.0)).ceil().max(1.0);
+    let left_over = |buttons: bool, lines: usize| side_h - pad_y - if buttons { turns * button_h } else { 0.0 } - lines as f32 * (button_h + 44.0);
     let few = left_over(!small_ones.is_empty(), picks.len()) < 260.0;
     let abreast = few && !upright && !low && picks.len() == 2 && side_w >= 820.0;
     let lines = if abreast { 1 } else { picks.len() };

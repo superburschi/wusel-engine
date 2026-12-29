@@ -3,17 +3,18 @@
 //! Choosing a map.
 
 use super::{List, sources};
-use crate::{menu::Menu, out::Out, words::plain, world::*};
+use crate::{menu::{Menu, Over}, out::Out, words::plain, world::*};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
 };
 use wusel_catalog::{Description, Filter, Land, MapEntry, SizeClass, SortBy, What as Map, find};
 use wusel_input::action::Action;
+use wusel_match::GameId;
 use wusel_ui::{
     node::Sign,
     page::*,
-    ui::{Event, Ui, What},
+    ui::{Event, Place, Ui, What},
 };
 
 #[derive(Default)]
@@ -59,20 +60,60 @@ fn key(m: &MapEntry) -> String {
 
 /// Its place in [`FILTERS`]; the sources that have brought maps follow its own choices.
 const ORIGIN: usize = 3;
+/// The last of them, and how many ways there are; from there on they are the other way round (Settlers IV).
+const SORT: usize = 5;
+const SORTS: usize = 3;
+/// Whose maps there are on the page of Settlers IV: all, the game's, the player's from the time before, those made here, and
+/// loaded ones.
+const FROM: usize = 5;
 
 impl Menu {
     /// The choices of the filters `kind` and `origin`. In the menu of an original game there are its
     /// folders instead.
     fn map_kind(&self) -> (usize, usize) {
         let m = &self.at.maps;
-        if self.world.only.is_some() { FOLDERS[self.folder()] } else { (m.filter[2], m.filter[3]) }
+        match self.world.only {
+            Some(GameId::S4) => (FOLDERS[self.folder()].0, m.filter[3]),
+            Some(_) => FOLDERS[self.folder()],
+            None => (m.filter[2], m.filter[3]),
+        }
+    }
+
+    /// The folders of the game are tabs above the maps, with its random maps among them: where all is as it was, and in
+    /// Settlers IV, whose first page leads to one page for all maps.
+    pub(crate) fn has_folders(&self) -> bool {
+        self.world.only.is_some_and(|g| g == GameId::S4 || !self.tidy())
+    }
+
+    /// Settlers IV has a page of its own for them: single player and multiplayer beside each other, and whose they are is
+    /// chosen above the list ([`FROM`]).
+    pub(crate) fn is_page_of_four(&self) -> bool {
+        self.world.only == Some(GameId::S4)
+    }
+
+    /// Somebody else has made it, and it was loaded.
+    fn is_loaded(&self, m: &MapEntry) -> bool {
+        self.origin(m).is_some_and(|o| !self.world.sources.iter().any(|s| s.id == o.source && s.own))
+    }
+
+    /// Whose it is, as one of [`FROM`].
+    fn whose(&self, m: &MapEntry) -> usize {
+        let here = |p: &std::path::Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wuselmap"));
+        match m.path() {
+            _ if self.is_loaded(m) => 4,
+            Some(p) if m.own && here(p) => 3,
+            Some(p) if m.own && !super::shipped::is_shipped(p) => 2,
+            _ => 1,
+        }
     }
 
     /// The folders there is something in.
     fn folders(&self) -> Vec<usize> {
         let maps: Vec<&MapEntry> = self.world.maps.iter().filter(|x| x.path().is_some() && self.lists(&self.at.maps.list, &x.source)).collect();
         // (nobody plays those of one player with others)
-        let here = |n: &usize| maps.iter().any(|x| is_in(x, FOLDERS[*n])) && !(*n == SINGLE && self.others() && !self.tidy());
+        let four = self.is_page_of_four();
+        let of = |n: usize| if four { (FOLDERS[n].0, 0) } else { FOLDERS[n] };
+        let here = |n: &usize| !(four && *n == OWN) && maps.iter().any(|x| is_in(x, of(*n))) && !(*n == SINGLE && self.others() && self.has_folders());
         (SINGLE..=OWN).filter(here).collect()
     }
 
@@ -80,8 +121,8 @@ impl Menu {
     fn folder(&self) -> usize {
         let f = &self.at.maps.filter;
         let all = self.folders();
-        let now = FOLDERS.iter().position(|x| *x == (f[2], f[3])).filter(|n| all.contains(n));
-        now.or(all.first().copied().filter(|_| !self.tidy())).unwrap_or(0)
+        let now = FOLDERS.iter().position(|x| x.0 == f[2] && (x.1 == f[3] || self.is_page_of_four())).filter(|n| all.contains(n));
+        now.or(all.first().copied().filter(|_| self.has_folders())).unwrap_or(0)
     }
 
     fn folder_name(&self, n: usize) -> String {
@@ -94,9 +135,8 @@ impl Menu {
     }
 
     fn map_tabs(&self) -> Vec<Tab> {
-        // (whoever comes here has pressed "maps" or "random map" before: only where all is as that game
-        // had it are both beside its folders, as there)
-        if self.world.only.is_none() || self.tidy() {
+        // (elsewhere whoever comes here has pressed "maps" or "random map" before)
+        if !self.has_folders() {
             return Vec::new();
         }
         let folders = self.folders();
@@ -130,6 +170,14 @@ impl Menu {
         (tabs.len() > 1).then(|| Body::Pick(Pick { tabs: true, ..self.pick("folders", "", names.collect(), at) }))
     }
 
+    /// Another tab, from the page that loads maps: that is none of them.
+    pub(super) fn leave_for_folder(&mut self, ui: &mut Ui, n: usize) {
+        match self.map_tabs().get(n) {
+            Some(Tab::Random) => self.open_random(ui),
+            _ => self.take_folder(ui, n, true),
+        }
+    }
+
     /// Another tab. `random`: the page for random maps is open.
     pub(crate) fn take_folder(&mut self, ui: &mut Ui, n: usize, random: bool) {
         match self.map_tabs().get(n) {
@@ -148,13 +196,28 @@ impl Menu {
     }
 
     fn set_folder(&mut self, n: usize) {
+        let four = self.is_page_of_four();
         let f = &mut self.at.maps.filter;
+        if four {
+            f[2] = FOLDERS[n].0;
+            return;
+        }
         (f[2], f[3]) = FOLDERS[n];
+    }
+
+    /// By what the list is sorted, and whether it begins at the other end: the most players and the largest maps come first.
+    fn map_order(&self) -> (usize, bool) {
+        let n = self.at.maps.filter[SORT];
+        (n % SORTS, (n % SORTS != 0) != (n >= SORTS && self.is_page_of_four()))
     }
 
     fn map_filter(&self) -> (Filter, SortBy) {
         let m = &self.at.maps;
-        let [players, size, _, _, land, sort] = m.filter;
+        let [mut players, mut size, _, _, mut land, _] = m.filter;
+        if self.is_page_of_four() {
+            // (chosen on another page: nobody would see here why maps are missing)
+            (players, size, land) = (0, 0, 0);
+        }
         let kind = self.map_kind().0;
         let players = [None, Some(1..=1), Some(2..=2), Some(3..=3), Some(4..=4), Some(5..=8), Some(9..=255)][players].clone();
         let sizes = [SizeClass::Small, SizeClass::Medium, SizeClass::Large, SizeClass::Huge];
@@ -167,7 +230,7 @@ impl Menu {
             language: self.world.language,
             ..Filter::default()
         };
-        (filter, [SortBy::Name, SortBy::Players, SortBy::Size][sort])
+        (filter, [SortBy::Name, SortBy::Players, SortBy::Size][self.map_order().0])
     }
 
     fn map_items(&self) -> Items {
@@ -178,7 +241,7 @@ impl Menu {
             // (random ones have their own page)
             let apart = self.random_apart();
             // (a source may be gone, or switched off, since it was chosen)
-            let origin = self.map_sources().into_iter().find(|s| s.id == m.origin);
+            let origin = self.map_sources().into_iter().find(|s| s.id == m.origin && !self.is_page_of_four());
             let from = |x: &MapEntry| origin.is_none_or(|s| self.origin(x).is_some_and(|o| o.source == s.id));
             // a random map is only something to play on
             let random = |x: &MapEntry| match &x.what {
@@ -186,17 +249,23 @@ impl Menu {
                 Map::Random(r) => !apart && !m.for_editor && self.world.can.generator && !r.sizes.is_empty(),
             };
             let shown = |x: &MapEntry| {
-                self.lists(&m.list, &x.source) && (own == 0 || (own == 2) == x.own) && from(x) && random(x)
+                let whose = match own {
+                    0 => true,
+                    n if self.is_page_of_four() => self.whose(x) == n,
+                    n => (n == 2) == x.own,
+                };
+                self.lists(&m.list, &x.source) && whose && from(x) && random(x)
             };
-            let found = find(&self.world.maps, &filter, sort, sort != SortBy::Name);
+            let found = find(&self.world.maps, &filter, sort, self.map_order().1);
             found.into_iter().map(|n| &self.world.maps[n]).filter(|x| shown(x)).map(|x| self.map_row(x)).collect()
         });
-        items.sorted = m.filter[5] == 0;
+        let (by, falls) = self.map_order();
+        items.sorted = by == 0;
         // (as wide as their names in the widest letters of a look, and as "1024 × 1024")
         let wide = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 32.0 } else { 20.0 }).sum::<f32>() + 6.0;
         let head = |(n, (key, least)): (usize, (&str, f32))| {
-            let name = self.t(&format!("filter-sort-{n}"));
-            Head { id: self.id(&format!("sort:{key}")), wide: wide(&name).max(least), name: name.into(), sorts: m.filter[5] == n, falls: false }
+            let name = if n == 0 && self.is_page_of_four() { self.t("maps-name") } else { self.t(&format!("filter-sort-{n}")) };
+            Head { id: self.id(&format!("sort:{key}")), wide: wide(&name).max(least), name: name.into(), sorts: by == n, falls: by == n && falls }
         };
         items.titles = [("name", 0.0), ("players", 60.0), ("size", 190.0)].into_iter().enumerate().map(head).collect();
         items
@@ -205,10 +274,15 @@ impl Menu {
     fn map_row(&self, m: &MapEntry) -> Item {
         let players = self.tw("map-players", &[("n", &m.players.to_string())]);
         let size = if m.width > 0 { self.size(m.width, m.height) } else { String::new() };
+        let mut cells: Vec<std::rc::Rc<str>> = vec![m.players.to_string().into(), size.as_str().into()];
+        if self.is_page_of_four() {
+            // (behind the columns, for a look that has signs for it: which choice of `map-from`)
+            cells.push(self.whose(m).to_string().into());
+        }
         let item = Item {
             badge: self.badge_of(&m.source).into(),
             note: Menu::line(&[&players, &size]).into(),
-            cells: vec![std::rc::Rc::<str>::from(m.players.to_string()), size.as_str().into()].into(),
+            cells: cells.into(),
             map: true,
             pic: m.path().and_then(|p| self.pic(Picture::Map(p.into()))),
             sign: matches!(m.what, Map::Random(_)).then_some(Sign::Dice),
@@ -237,7 +311,7 @@ impl Menu {
     pub(crate) fn map_filters(&self) -> Vec<Entry> {
         let entry = |(n, (name, count)): (usize, &(&str, usize))| {
             let mut names: Vec<std::rc::Rc<str>> = (0..*count).map(|c| self.t(&format!("filter-{name}-{c}")).into()).collect();
-            let mut at = self.at.maps.filter[n];
+            let mut at = self.at.maps.filter[n] % count;
             if n == ORIGIN {
                 let all = self.map_sources();
                 at = all.iter().position(|s| s.id == self.at.maps.origin).map_or(at, |n| count + n);
@@ -263,14 +337,20 @@ impl Menu {
             p = p.with("tabs", tabs);
         }
         p = p.with("game", Body::Pick(game)).with("search", self.search("search", &m.list.text, "search"));
-        let folders = if self.world.only.is_some() && self.tidy() { self.folders() } else { Vec::new() };
+        let folders = if self.world.only.is_some() && !self.has_folders() { self.folders() } else { Vec::new() };
         if folders.len() > 1 {
             let all: Vec<usize> = std::iter::once(0).chain(folders).collect();
             let at = all.iter().position(|n| *n == self.folder()).unwrap_or(0);
             let names = all.iter().map(|n| self.folder_name(*n)).collect();
             p = p.with("kind", Body::Pick(self.pick("map-kind", "filter-kind", names, at)));
         }
-        p = p.with("filter", Body::Options(self.map_filters().into()));
+        p = match self.is_page_of_four() {
+            true => {
+                let names = (0..FROM).map(|n| self.t(&format!("maps-from-{n}"))).collect();
+                p.with("filter", Body::Pick(self.pick("map-from", "", names, m.filter[ORIGIN])))
+            }
+            false => p.with("filter", Body::Options(self.map_filters().into())),
+        };
         match seen {
             Some(x) => {
                 let first = items.chosen.map(|n| items.items[n].id).unwrap_or_default();
@@ -279,6 +359,15 @@ impl Menu {
             None if !self.world.maps_done => p = p.with("story", self.empty("maps-reading", "maps-reading-text")),
             None if self.world.maps.is_empty() => p = p.with("story", self.empty("maps-none", "maps-none-text")),
             None => p = p.with("story", self.empty("no-hits", "no-hits-text")).first("search"),
+        }
+        let told = seen.and_then(|x| x.path()).and_then(|p| self.at.maps.described.get(p));
+        if self.is_page_of_four() && told.is_some_and(|d| !d.text.is_empty() || !d.tips.is_empty()) {
+            // (for a look that shows only its beginning: all of it in a window)
+            p.aside.push(self.small("behind:story", "maps-text", None));
+        }
+        if self.is_page_of_four() && seen.is_some_and(|x| x.path().is_some()) {
+            // (a press or the right button on the picture)
+            p.aside.push(self.small("behind:land", "maps-large", None));
         }
         if let Some(x) = chosen {
             let take = if m.for_editor { "maps-open" } else { "maps-take" };
@@ -300,7 +389,7 @@ impl Menu {
             }
         }
         // what can be loaded and what is found elsewhere
-        more.push(self.small("sources", "library", None));
+        more.push(self.small("sources", if self.is_page_of_four() { "maps-load" } else { "library" }, None));
         p = p.with("more", self.small_items("map-more", more));
         p.hint(Action::Confirm, &self.t("hint-choose")).hint(Action::Search, &self.t("search"))
     }
@@ -320,6 +409,23 @@ impl Menu {
         rest
     }
 
+    /// The land of what the page shows, as large as the screen allows.
+    pub(crate) fn land_sheet(&self) -> Option<Page> {
+        let all = self.build(self.page());
+        let Some(Body::Story { title, .. }) = all.part("story") else { return None };
+        let pic = match self.page() {
+            "library" => {
+                let n = self.seen_row(&self.library_items(), &self.at.library.list)?;
+                self.pic(Picture::Offer(n.strip_prefix("item:")?.into()))
+            }
+            _ => {
+                let n = self.seen_row(&self.map_items(), &self.at.maps.list)?;
+                self.pic(Picture::MapLarge(self.map_named(&n)?.path()?.into()))
+            }
+        };
+        Some(Page::new("behind", "behind", &title).with("land", Body::Story { title: "".into(), text: "".into(), pic: Some(pic?) }))
+    }
+
     /// The same as a sheet, for the map that is chosen.
     pub(crate) fn map_rest_sheet(&self) -> Option<Page> {
         let chosen = self.chosen_row(&self.map_items(), &self.at.maps.list);
@@ -331,7 +437,7 @@ impl Menu {
 
     fn map_story(&self, m: &MapEntry) -> Body {
         let described = m.path().and_then(|p| self.at.maps.described.get(p));
-        let mut lines = vec![self.t(&format!("game-{}", m.source))];
+        let mut lines = if self.is_page_of_four() { Vec::new() } else { vec![self.t(&format!("game-{}", m.source))] };
         let origin = self.origin(m);
         let people = origin.map(|o| o.people.join(", ")).filter(|p| !p.is_empty());
         if let Some(a) = m.author.as_ref().or(people.as_ref()) {
@@ -344,7 +450,11 @@ impl Menu {
             lines.push(Menu::line(&[&self.tw("from-source", &[("name", &s.name)]), &licence]));
         }
         let size = if m.width > 0 { self.size(m.width, m.height) } else { String::new() };
-        let land = m.land.map_or(String::new(), |l| self.cat(&l.text()));
+        // (with only one game most are green: there it says no more than whether it is one of the add-on's)
+        let land = match m.land {
+            _ if self.is_page_of_four() => if m.new_world { self.t("maps-new-world") } else { String::new() },
+            l => l.map_or(String::new(), |l| self.cat(&l.text())),
+        };
         lines.push(Menu::line(&[&self.tw("map-players", &[("n", &m.players.to_string())]), &size, &land]));
         let mut kind = Vec::new();
         if m.single_player {
@@ -357,7 +467,10 @@ impl Menu {
         if m.own && origin.is_none_or(|o| self.world.sources.iter().any(|s| s.id == o.source && s.own)) {
             kind.push(self.t("map-own"));
         }
-        lines.push(kind.join(" · "));
+        // (there the tabs and the list say so already)
+        if !self.is_page_of_four() {
+            lines.push(kind.join(" · "));
+        }
         if let Some(n) = &m.needs {
             lines.push(self.tw("map-needs", &[("what", n)]));
         }
@@ -418,12 +531,20 @@ impl Menu {
                 let folder = n.checked_sub(1).and_then(|n| self.folders().get(n).copied()).unwrap_or(0);
                 self.set_folder(folder);
             }
+            (What::Choose(n), "map-from") => self.at.maps.filter[ORIGIN] = if *n == self.at.maps.filter[ORIGIN] { 0 } else { (*n).min(FROM - 1) },
+            (What::Press, "map-from") => self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.into(), e.seat)),
             (What::Text(t), "search") => self.at.maps.list.text = t.clone(),
             (What::Press, "sort:name" | "sort:players" | "sort:size") => {
                 let by = ["sort:name", "sort:players", "sort:size"].iter().position(|s| *s == name).unwrap_or(0);
                 // (once more: by name again)
-                let now = &mut self.at.maps.filter[5];
-                *now = if *now == by { 0 } else { by };
+                let four = self.is_page_of_four();
+                let now = &mut self.at.maps.filter[SORT];
+                *now = match () {
+                    _ if *now % SORTS != by => by,
+                    // (there the other way round)
+                    _ if four => (*now + SORTS) % (2 * SORTS),
+                    _ => 0,
+                };
             }
             (What::Choose(n), _) if name.starts_with("filter:") => {
                 if let Some(f) = FILTERS.iter().position(|f| f.0 == &name[7..]) {
@@ -440,6 +561,10 @@ impl Menu {
                 let chosen = self.chosen_row(&items, &self.at.maps.list);
                 let from = chosen.and_then(|n| Some(self.origin(self.map_named(&n)?)?.source.clone()));
                 return from.into_iter().for_each(|id| self.show_source(ui, &id));
+            }
+            (What::Press, "sources") if self.is_page_of_four() && self.world.can.library => {
+                (self.at.library.list, self.at.library.group) = (List::default(), String::new());
+                self.open(ui, "library");
             }
             (What::Press, "sources") => {
                 (self.at.sources.tab, self.at.sources.list) = (sources::Tab::Of(Group::Maps), List::default());
