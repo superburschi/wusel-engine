@@ -243,8 +243,12 @@ mod tests {
         assert_eq!((w.minutes, w.seed), (2, 7));
         assert!(wanted(&["--seed", "7"]).is_err() && wanted(&["--play", "x"]).is_err() && wanted(&["--play"]).is_err());
 
-        // (Settlers I makes its land without any files)
+        // (Settlers I makes its land without any files, but nobody plays a game that is not installed)
         let map = Path::new("8667715887436237-4.s1world");
+        if wusel_match::files::folder(wusel_match::GameId::S1).is_none() {
+            assert!(play(map, &w).is_err());
+            return;
+        }
         let folder = std::env::temp_dir().join(format!("wusel-headless-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let one = |n: u32, seed: u64| {

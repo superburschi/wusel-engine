@@ -63,6 +63,7 @@ pub const ASIDE: &[Aside] = &[
     aside(SHARED, "options", &["race"], HOST),
     aside(SHARED, "repeat", &[], HOST),
     aside(SHARED, "same_tribes", &[], HOST),
+    aside(SHARED, "touched", &[], "Which games have to be installed, asked before a match begins."),
     aside(SHARED, "modes", &[], HOST),
     aside(SHARED, "starts", &[], HOST),
     aside(SHARED, "load", &[], HOST),
