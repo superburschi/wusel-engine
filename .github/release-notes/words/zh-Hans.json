@@ -1133,5 +1133,7 @@
  "On a map of The Settlers IV, tribes of the other games see by its rules, too: their own land, the land of their allies, towers and soldiers": "在《工人物语4》的地图上，其他游戏的部族也按它的规则获得视野：自己的领地、盟友的领地、塔楼和士兵",
  "The Settlers IV: \"AI test\" on the first page lets the AI play against itself on a map that is ready to start": "《工人物语4》：首页上的“AI 测试”让 AI 在准备好的地图上自己对战",
  "The Settlers IV: a click on a computer player's sign in the lobby goes on to the next strength, as in the original": "《工人物语4》：在大厅中点击电脑玩家的标志会切换到下一个强度，与原版一样",
- "Every game that a match takes something from has to be installed: rules, map, tribes and graphics. If one is missing, the game says which": "一局游戏用到的每一款游戏都必须已安装：规则、地图、部族和图像。缺少哪一款，游戏会告诉你"
+ "Every game that a match takes something from has to be installed: rules, map, tribes and graphics. If one is missing, the game says which": "一局游戏用到的每一款游戏都必须已安装：规则、地图、部族和图像。缺少哪一款，游戏会告诉你",
+ "This version starts you off with fresh settings once. Your savegames, replays, maps, own presets and won campaigns stay, and the old settings can be brought back under \"Everything as on the first day\"": "这个版本会让你从全新设置开始一次。存档、录像、地图、你自己的预设和已赢得的战役都会保留，旧设置可以在“一切如第一天”中恢复",
+ "Windows: removing the program no longer leaves warpzone.dll behind": "Windows：卸载程序后不再残留 warpzone.dll"
 }
