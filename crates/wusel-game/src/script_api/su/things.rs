@@ -250,7 +250,7 @@ pub(super) fn role(g: &mut Game, _: &mut Lua, a: &A) -> Vec<Value> {
             let in_tower = g.unit(id).is_some_and(|u| u.inside || u.guard);
             match (s.stype, warrior_type(s.stype)) {
                 _ if in_tower => 41,
-                _ if g.mil.fleeing.contains_key(&id) => 35,
+                _ if g.flees(id) => 35,
                 (1, _) => 30,
                 (2, _) => 32,
                 (3, _) => 29,
