@@ -619,9 +619,10 @@ distribution:
   packages of a release goes into the list in `wusel_setup`, or it stays behind
   when somebody removes the program. `.github/scripts/test-setup.ps1` tries all
   of it on Windows before each release;
-- `packaging/online-setup/` is a small program of its own, the online setup for Windows. The same
-  file is in every release, so read its README before you change anything there. What it needs of a
-  release are two names: `SHA256SUMS` and `Wusel-Engine-Setup.exe`, never rename them;
+- the online setup, one small file for each system that loads the newest version, has a repository
+  of its own: https://github.com/wusel-engine/setup. What it needs of a release are the names
+  `SHA256SUMS`, `Wusel-Engine-Setup.exe`, `Wusel-Engine-Linux.tar.gz` and `Wusel-Engine-macOS.zip`:
+  never rename them;
 - the updater (`updater.rs`) looks for a newer version while the program starts, for three seconds
   at most. If there is one, the menu begins with the page `update`, which loads it and starts it, and
   can always be left. With too little room for it nothing is loaded, and the menu says how much is
