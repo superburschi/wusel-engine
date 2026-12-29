@@ -955,13 +955,15 @@ impl Fourth {
     fn smokes(&self, stage: &mut Stage, house: &House, stood: &Stood, place: &Place) {
         let [low, high] = stood.ends(&stage.stock);
         for i in 0..u32::from(house.hurt.min(6)) {
-            let [a, b] = [0, 1].map(|n| 0.25 + 0.5 * wusel_land::chance(house.id.wrapping_mul(16).wrapping_add(i * 2 + n)));
-            // (every second one burns once it is bad)
-            let burns = house.hurt >= 3 && i % 2 == 0;
-            let at = place.on([low[0] + (high[0] - low[0]) * a, high[1] * if burns { 0.35 } else { 0.6 }, low[2] + (high[2] - low[2]) * b]);
-            let puff = if burns { Puff::Flames } else { Puff::Reek };
-            if let Some(effect) = stage.air.as_ref().and_then(|air| air.puff(puff)) {
-                stage.blows(digest((spot(house.id.into(), At::Fire), i)), Cloud { size: if burns { 1.0 } else { 0.6 }, ..Cloud::new(effect, at, 0.0, house.id ^ i) });
+            // (at the walls all around it: inside of them nobody would see much of it)
+            let turn = (i as f32 + 0.3 * wusel_land::chance(house.id.wrapping_mul(16).wrapping_add(i))) * 2.4 + house.id as f32;
+            let [a, b] = [turn.cos(), turn.sin()].map(|x| 0.5 + 0.4 * x);
+            let at = place.on([low[0] + (high[0] - low[0]) * a, high[1] * 0.5, low[2] + (high[2] - low[2]) * b]);
+            // (smoke with a small fire below it, there at once as on the flat picture)
+            for (n, (puff, size)) in [(Puff::Reek, 1.2), (Puff::Flames, 0.7)].into_iter().enumerate() {
+                if let Some(effect) = stage.air.as_ref().and_then(|air| air.puff(puff)) {
+                    stage.blows(digest((spot(house.id.into(), At::Fire), i, n)), Cloud { size, ..Cloud::new(effect, at, 3.0, house.id ^ i) });
+                }
             }
         }
     }

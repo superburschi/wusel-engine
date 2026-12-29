@@ -411,7 +411,8 @@ fn debug_guises(scene: &mut Scene, list: &str) {
 /// `v<type>` vehicle, `b<NAME>` finished building (`BUILDING_` omitted),
 /// `s<type>` settler (soldiers become units), `k` manakopter, `a<species>`
 /// animal, `o<object>/<stage>` what grows or stands on a map, `g<NAME>:<n>` goods, `m<n>` mana, `l<player>` in one team with them; each optionally `@x,y` (else near the
-/// player's start), `f<effect>` an effect of the files, `:p<player>`, `:a<ammo>` (vehicles). `c<cmd>` runs a
+/// player's start), `f<effect>` an effect of the files, `:p<player>`, `:a<ammo>` (vehicles), `:u<percent>` (a house still
+/// being built, so far), `:h<percent>` (health). `c<cmd>` runs a
 /// command on the newest spawned entity: `cwork:<type>:<n>` workshop order,
 /// `ctrade:<GOOD>:<n>` export order, `ctarget` trade target = previous
 /// building, `chide[:<GOOD>]` a disguise, for a thief with his loot. Returns the first spawn position.
@@ -426,6 +427,7 @@ fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
     );
     let mut first = None;
     let mut spawned: Vec<wusel_game::entity::Id> = Vec::new();
+    let mut hurt: Vec<(wusel_game::entity::Id, i32)> = Vec::new();
     for item in list.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         let mut parts = item.split(':');
         let head = parts.next().unwrap_or("");
@@ -441,12 +443,17 @@ fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
         };
         let mut player = local;
         let mut ammo = 16u16;
+        let (mut built, mut health) = (None::<u32>, None::<i32>);
         let rest: Vec<&str> = parts.collect();
         for r in &rest {
             if let Some(p) = r.strip_prefix('p').and_then(|p| p.parse().ok()) {
                 player = p;
             } else if let Some(a) = r.strip_prefix('a').and_then(|a| a.parse().ok()) {
                 ammo = a;
+            } else if let Some(u) = r.strip_prefix('u').and_then(|u| u.parse().ok()) {
+                built = Some(u);
+            } else if let Some(h) = r.strip_prefix('h').and_then(|h| h.parse().ok()) {
+                health = Some(h);
             }
         }
         let start = game
@@ -607,8 +614,22 @@ fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
         };
         if let Some((id, p)) = id {
             log::info!("spawned {item} → id {id} at {p:?}");
+            if let (Some(b), Some(done)) = (game.entities.building_mut(id), built) {
+                b.site = Some(wusel_game::entity::Site { stage: 5, work_total: 100, work_done: done, ..Default::default() });
+            }
+            hurt.extend(health.map(|h| (id, h)));
             spawned.push(id);
             first.get_or_insert(p);
+        }
+    }
+    let game = scene.session.game_mut()?;
+    for (id, percent) in hurt {
+        if game.entities.building(id).is_some_and(|b| wusel_game::military::bt::is_tower(b.btype)) {
+            game.ensure_tower(id);
+        }
+        let all = game.house_health(id).map(|h| h.1);
+        if let (Some(all), Some(e)) = (all, game.entities.get_mut(id)) {
+            e.health = all * percent / 100;
         }
     }
     first
@@ -3593,6 +3614,14 @@ fn without_window(args: Args) -> Result<()> {
                         let ev = scene.ui.mouse_up(x, y);
                         debug_ui_event(&mut scene, ev);
                         scene.ui_frame();
+                    }
+                }
+                if let Some(player) = std::env::var("WUSEL_DEBUG_TEAR").ok().filter(|_| k == 0).and_then(|p| p.parse::<u8>().ok()) {
+                    // "0": after the first picture all houses of this player are torn down
+                    if let Some(game) = scene.session.game_mut() {
+                        let of = |e: &&wusel_game::entity::Entity| e.alive && e.owner == player && matches!(e.kind, wusel_game::entity::Kind::Building(_));
+                        let ids: Vec<_> = game.entities.iter().filter(of).map(|e| e.id).collect();
+                        ids.into_iter().for_each(|id| game.apply(player, &wusel_game::game::Command::Demolish { id }));
                     }
                 }
                 scene.advance(every * wusel_game::game::MS_PER_TICK as f32);
