@@ -199,7 +199,6 @@ fn numbers(m: &Match, player: u8) -> Vec<String> {
 pub struct Kept {
     player: u8,
     mil: MilView,
-    sight: Option<crate::among::Sight>,
     center: [f32; 2],
 }
 
@@ -253,7 +252,7 @@ impl Scene {
         (mil.fog, mil.fog_on) = (None, false);
         let (own, before) = (self.player, std::mem::replace(&mut self.mil, mil));
         if self.looked.is_none() {
-            self.looked = Some(Kept { player: own, mil: before, sight: self.sight.take(), center: self.camera.center });
+            self.looked = Some(Kept { player: own, mil: before, center: self.camera.center });
         }
         self.show_as(player);
         if let Some(start) = self.game().players.get(usize::from(player) - 1).map(|p| p.start) {
@@ -263,7 +262,7 @@ impl Scene {
 
     fn look_back(&mut self) {
         let Some(k) = self.looked.take() else { return };
-        (self.mil, self.sight) = (k.mil, k.sight);
+        self.mil = k.mil;
         // (what was to be heard then)
         self.mil.sounds.clear();
         self.show_as(k.player);

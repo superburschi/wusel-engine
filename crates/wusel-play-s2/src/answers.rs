@@ -205,7 +205,7 @@ impl Answers<'_> {
         }
         let (id, b) = building_at(state, p)?;
         let ally = b.node.player != self.player && state.is_ally(self.player, b.node.player);
-        let known = *state.fog_with_allies(p, self.player) == Fog::Visible;
+        let known = self.eyes.sees(state, p);
         (ally && known && matches!(b.what, What::Warehouse(_))).then_some((id, b))
     }
 
@@ -413,7 +413,7 @@ fn store_orders(store: &Warehouse) -> Vec<(Kept, ui::StoreOrder)> {
         .collect()
 }
 
-/// Can a player attack this building, as far as he knows?
+/// Can a player attack this building, as far as he knows by the rules of this game?
 pub fn attackable(state: &State, player: u8, p: Pt) -> bool {
     let Some((id, _)) = building_at(state, p) else { return false };
     *state.fog_with_allies(p, player) == Fog::Visible && state.is_attackable(id, player)
@@ -607,7 +607,7 @@ impl Game for Answers<'_> {
             && state.building_at(p).is_none()
             && state.world.owner(p) == self.player + 1
             && state.world.on_road(p);
-        let attack = attackable(state, self.player, p)
+        let attack = (self.eyes.sees(state, p) && attackable(state, self.player, p))
             .then(|| {
                 let finder = &mut *self.finder.borrow_mut();
                 let groups = state.attackers_by_distance(finder, self.player, p).map(|n| n as u16);
@@ -942,7 +942,7 @@ impl Game for Answers<'_> {
 
     fn sight(&self, at: Point) -> ui::Sight {
         let (state, p) = (self.state, names::rules_point(at));
-        if !state.world.size().contains(p) || (!self.watches && *state.fog_with_allies(p, self.player) == Fog::Unseen) {
+        if !state.world.size().contains(p) || (!self.watches && *self.eyes.knows(state, p) == Fog::Unseen) {
             return ui::Sight::default();
         }
         ui::Sight {

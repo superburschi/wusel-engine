@@ -296,7 +296,10 @@ impl Eyes {
     /// is this.
     pub fn set_among(&mut self, state: &State, terrain: &Terrain, seen: Option<Vec<u8>>) {
         let first = !std::mem::replace(&mut self.among, true);
+        let had_sight = self.seen.is_some();
         self.seen = seen.filter(|s| s.len() == self.scene.land.heights.len());
+        // (another fog altogether, not only another tick of it)
+        let turned = had_sight != self.seen.is_some();
         // (whose picture it is may be known only later)
         let fog = if self.has_fog() { self.scene.land.heights.len() } else { 0 };
         let differs = self.scene.land.fog.len() != fog;
@@ -307,8 +310,15 @@ impl Eyes {
             for (i, player) in self.scene.players.iter_mut().enumerate() {
                 player.posts = !state.is_guest(i as u8);
             }
+        }
+        if first || differs || turned {
             self.look_everywhere(state, terrain);
         }
+    }
+
+    /// What these eyes see by the other game's fog.
+    pub(crate) fn sight(&self) -> Option<Vec<u8>> {
+        self.seen.clone()
     }
 
     /// Not everything can be seen.
@@ -959,5 +969,26 @@ mod tests {
         }
         assert!(eyes.scene.land.fog != begin, "nobody went anywhere");
         assert!(heard > 8, "the view heard nothing after look {heard}");
+    }
+
+    /// On the land of another game that game says what a player sees.
+    #[test]
+    fn another_game_says_what_is_seen() {
+        let mut state = trial::meadow((160, 120), &[People::Roman, People::Egyptian], Options::default());
+        (0..60).for_each(|_| state.step());
+        let terrain = Terrain::new(&state);
+        let mut eyes = Eyes::new(&state, &terrain, Vec::new(), Some(0));
+        let (own, other) = (state.players[0].start, state.players[1].start);
+        assert!(eyes.sees(own) && !eyes.sees(other) && eyes.sight().is_none());
+
+        let mut seen = vec![0; 160 * 120];
+        let at = |p: Pos| (p.xy().1 * 160 + p.xy().0) as usize;
+        seen[at(other)] = VISIBLE;
+        eyes.set_among(&state, &terrain, Some(seen.clone()));
+        assert!(eyes.sees(other) && !eyes.sees(own));
+        assert_eq!(eyes.sight(), Some(seen));
+
+        eyes.set_among(&state, &terrain, None);
+        assert!(eyes.sees(own) && !eyes.sees(other));
     }
 }

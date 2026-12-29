@@ -7,6 +7,7 @@
 //! Marks on the map that help to decide: how far a building reaches, where
 //! military buildings can stand and what can be attacked.
 
+use crate::eyes::Eyes;
 use std::cell::RefCell;
 use wusel_s2::State;
 use wusel_s2::data::{BuildingType, Quality};
@@ -27,28 +28,27 @@ pub enum Military {
 }
 
 /// The building a player knows of at a node, also from memory, and whether it is finished.
-pub fn known(state: &State, player: Option<u8>, p: Pt) -> Option<(BuildingType, bool)> {
-    let fog = player.map(|player| state.fog_with_allies(p, player));
-    match fog {
-        None | Some(Fog::Visible) => match &state.obj(state.object_at(p)?)?.kind {
+pub fn known(state: &State, eyes: &Eyes, p: Pt) -> Option<(BuildingType, bool)> {
+    match eyes.knows(state, p) {
+        Fog::Visible => match &state.obj(state.object_at(p)?)?.kind {
             Kind::Building(b) => Some((b.typ, true)),
             Kind::Site(s) => Some((s.typ, false)),
             _ => None,
         },
-        Some(Fog::Remembered(memory)) => match memory.object {
+        Fog::Remembered(memory) => match memory.object {
             Some(Seen::Building { typ, .. }) => Some((typ, true)),
             Some(Seen::Site { typ, .. }) => Some((typ, false)),
             _ => None,
         },
-        Some(Fog::Unseen) => None,
+        Fog::Unseen => None,
     }
 }
 
 /// How far the building at a node reaches, if that says something the map does not show anyway: a
 /// finished one that holds land has its border stones.
-pub fn reach(state: &State, player: Option<u8>, p: Pt) -> Option<u32> {
-    let (typ, stands) = known(state, player, p)?;
-    let player = player.unwrap_or(0);
+pub fn reach(state: &State, eyes: &Eyes, p: Pt) -> Option<u32> {
+    let (typ, stands) = known(state, eyes, p)?;
+    let player = eyes.player.unwrap_or(0);
     let holds = state.book(player).house(typ).territory > 0;
     (!stands || !holds).then(|| state.reach(player, typ))
 }
