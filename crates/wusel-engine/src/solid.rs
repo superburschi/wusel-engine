@@ -19,17 +19,20 @@ static UNABLE: AtomicBool = AtomicBool::new(false);
 
 /// The window is drawn with this.
 pub fn card(gpu: &Gpu) {
-    let able = is_able(gpu.adapter.get_info().backend, gpu.adapter.get_downlevel_capabilities().is_webgpu_compliant());
+    let (backend, can) = (gpu.adapter.get_info().backend, gpu.adapter.get_downlevel_capabilities());
+    let able = is_able(backend, &can);
     UNABLE.store(!able, Ordering::Relaxed);
     if !able {
-        log::info!("the land in 3D cannot be drawn with {:?}: {:?}", gpu.adapter.get_info().backend, gpu.adapter.get_downlevel_capabilities());
+        log::info!("the land in 3D cannot be drawn with {backend:?}: {can:?}");
     }
 }
 
-/// `whole`: the card can do whatever `wgpu` promises.
-fn is_able(backend: wgpu::Backend, whole: bool) -> bool {
-    // (nobody has tried it on a telephone)
-    whole && backend != wgpu::Backend::Gl && !cfg!(target_os = "android")
+/// The card can do whatever `wgpu` promises, but for a window seen in two formats: no telephone has that, and
+/// nothing here needs it.
+fn is_able(backend: wgpu::Backend, can: &wgpu::DownlevelCapabilities) -> bool {
+    let flags = can.flags | wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS;
+    let whole = wgpu::DownlevelCapabilities { flags, ..can.clone() }.is_webgpu_compliant();
+    whole && backend != wgpu::Backend::Gl
 }
 
 /// What the library has for it, all of it switched on.
@@ -122,7 +125,11 @@ mod tests {
     /// Old cards and OpenGL lack what it draws with: nobody is offered it there.
     #[test]
     fn a_card_that_cannot_do_it() {
-        assert!(is_able(Backend::Vulkan, true) && is_able(Backend::Dx12, true) && is_able(Backend::Metal, true));
-        assert!(!is_able(Backend::Gl, true) && !is_able(Backend::Vulkan, false));
+        let whole = wgpu::DownlevelCapabilities::default();
+        let without = |flags| wgpu::DownlevelCapabilities { flags: whole.flags - flags, ..whole.clone() };
+        assert!([Backend::Vulkan, Backend::Dx12, Backend::Metal].iter().all(|&b| is_able(b, &whole)));
+        assert!(!is_able(Backend::Gl, &whole));
+        assert!(is_able(Backend::Vulkan, &without(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS)));
+        assert!(!is_able(Backend::Vulkan, &without(wgpu::DownlevelFlags::INDEPENDENT_BLEND)));
     }
 }
