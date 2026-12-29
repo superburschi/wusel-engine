@@ -295,6 +295,7 @@ impl Menu {
         match i.kind {
             OfferKind::Campaign => return self.tw("missions-count", &[("n", &i.missions.to_string())]),
             OfferKind::Data => return self.t("free-game"),
+            OfferKind::Pictures => return self.t("sources-pictures"),
             OfferKind::Map => {}
         }
         let players = self.tw("map-players", &[("n", &i.players.to_string())]);
@@ -416,7 +417,7 @@ impl Menu {
                     act.extend(self.collection_acts(c));
                 }
                 OfferState::Here { newer, own, .. } => {
-                    if c.kind != OfferKind::Data {
+                    if !matches!(c.kind, OfferKind::Data | OfferKind::Pictures) {
                         act.push(titled(self.main("play", "play", Some(Sign::Flag))));
                     }
                     if *newer && c.press {
@@ -670,7 +671,7 @@ impl Menu {
                         self.out(Out::Download(i.id));
                     }
                     ("cancel", OfferState::Loading(_)) => self.out(Out::StopDownload(i.id)),
-                    ("" | "play", OfferState::Here { .. }) if i.kind == OfferKind::Data => {}
+                    ("" | "play", OfferState::Here { .. }) if matches!(i.kind, OfferKind::Data | OfferKind::Pictures) => {}
                     ("" | "play", OfferState::Here { map, .. }) => match map {
                         Some(path) => {
                             let game = wusel_match::GameId::ALL.into_iter().find(|g| tag(*g) == i.tag);

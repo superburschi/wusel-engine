@@ -3343,6 +3343,46 @@ fn a_map_from_the_community() {
     assert_eq!((d.menu.page(), d.asked(|o| *o == Out::LookInDownloads)), ("sources", 1));
 }
 
+/// Models for a game are no game: without this they would be offered as the files somebody plays it
+/// from, and "Play" would lead to a page that has nothing of them.
+#[test]
+fn pictures_for_a_game_are_not_its_files() {
+    let models = |state| Offer {
+        id: "s1/own-models/wild".into(),
+        kind: OfferKind::Pictures,
+        title: "Trees and stones".into(),
+        authors: vec!["A. Painter".into()],
+        tag: "s1".into(),
+        press: true,
+        bytes: 34 << 20,
+        state,
+        ..Offer::default()
+    };
+    let has = |d: &Desk, part: &str, name: &str| match d.menu.shown().part(part) {
+        Some(Body::Items(i)) => i.items.iter().any(|i| i.id == name.into()),
+        _ => panic!("no {part}"),
+    };
+    let mut d = desk(World { library: vec![models(OfferState::Away)], ..sample::full() });
+    // the page about the games' own files does not offer them
+    d.show("files");
+    d.say("folder:s1", What::Press);
+    assert!(!has(&d, "act", "get") && !d.reads("A. Painter"));
+    // the library does
+    d.show("library");
+    d.choose("item:s1/own-models/wild");
+    assert!(has(&d, "act", "download") && d.reads("A. Painter"));
+    // they are here: they can be removed and not played, and a press on the row does nothing
+    d.menu.world.library = vec![models(OfferState::Here { map: None, newer: false, own: false })];
+    d.menu.refresh(&mut d.ui);
+    assert!(has(&d, "act", "remove") && !has(&d, "act", "play"));
+    d.say("item:s1/own-models/wild", What::Press);
+    assert_eq!(d.menu.page(), "library");
+    // and who made them is thanked, also when somebody has brought them along
+    d.menu.world.library = vec![models(OfferState::Here { map: None, newer: false, own: true })];
+    d.show("credits");
+    assert!(has(&d, "list", "credit:s1/own-models/wild"));
+}
+
 /// Collections come in groups: they stand in the list like folders, until somebody looks for something.
 #[test]
 fn groups_of_maps() {
