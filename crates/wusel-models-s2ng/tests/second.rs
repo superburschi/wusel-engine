@@ -673,7 +673,7 @@ fn the_mouse_finds_what_is_drawn_there() {
         for (i, view) in views(played, x, y).iter().enumerate() {
             let sight = played.sight(view, PICTURE);
             let middle = sight.under([size[0] / 2.0, size[1] / 2.0]);
-            assert_eq!(middle, Under { node: Some((x, y)), house: None }, "camera {i}");
+            assert_eq!((middle.node, middle.house), (Some((x, y)), None), "camera {i}");
             let (mut seen, mut hidden, mut others) = (0, 0, 0);
             for (x, y) in (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))) {
                 for spot in sight.spots((x, y)) {
