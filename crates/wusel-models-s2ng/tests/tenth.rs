@@ -139,6 +139,25 @@ fn everybody_has_a_model() {
     assert_ne!(tenth.moves(Who::Donkey, Doing::Walk, Some(Ware::Wood)), tenth.moves(Who::Donkey, Doing::Walk, None));
 }
 
+/// (In the files the earth has them at once, but the hunter still comes for them.)
+#[test]
+fn dead_animals_lie_on_the_ground() {
+    let Some(tenth) = tenth() else { return };
+    for beast in [Beast::Rabbit, Beast::Deer, Beast::Elk].map(Who::Beast) {
+        let body = tenth.body(beast).unwrap();
+        let model = tenth.model(&body).unwrap();
+        let clip = tenth.clip(&body.rig, &tenth.moves(beast, Doing::Die, None).unwrap().clip, false).unwrap();
+        let ends = |step: usize| {
+            let heights = model.posed(0, clip.pose(step)).into_iter().map(|p| p[1]);
+            heights.fold([f32::MAX, f32::MIN], |[low, high], y| [low.min(y), high.max(y)])
+        };
+        let ([_, stood], [low, high]) = (ends(0), ends(clip.steps()));
+        println!("{beast:?}: {stood:.2} high, lies from {low:.2} to {high:.2} after {:.2} s", clip.seconds);
+        assert!(high < stood / 2.0, "{beast:?} has not fallen");
+        assert!(high > 0.25 && high > -low, "{beast:?} is more below the ground than above it");
+    }
+}
+
 fn effects(tenth: &Tenth) -> Vec<String> {
     tenth.effects().unwrap().unwrap().1.into_iter().map(|e| e.name).collect()
 }

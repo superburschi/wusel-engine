@@ -229,6 +229,21 @@ fn faster(mut clip: Clip) -> Clip {
     clip
 }
 
+/// Until it lies on the ground. Then the earth has it at once in the 10th's files; but it is for the game to
+/// say when it is gone, and somebody may still want to have it.
+fn lying(mut clip: Clip) -> Clip {
+    /// Units a second: what falls is faster than what sinks.
+    const SINKS: f32 = 0.9;
+    let steps = clip.steps();
+    let heights: Vec<f32> = (0..=steps).map(|step| clip.pose(step).first().map_or(0.0, |all| all.point([0.0; 3])[1])).collect();
+    let most = SINKS * clip.seconds / steps.max(1) as f32;
+    let down = (1..=steps).rev().find(|s| (heights[s - 1] - heights[*s]).abs() > most).unwrap_or(0);
+    let last = (down..steps).find(|s| heights[s + 1] < heights[down] - 0.03).unwrap_or(steps);
+    clip.poses.truncate((last + 1) * clip.bones);
+    clip.seconds *= last as f32 / steps.max(1) as f32;
+    clip
+}
+
 fn part(moves: Moves) -> Part {
     Part { mesh: moves.mesh, bones: moves.bones, clips: moves.clips.into_iter().map(faster).collect() }
 }
@@ -442,7 +457,8 @@ impl Set for Tenth {
     }
 
     fn clip(&self, rig: &str, name: &str, round: bool) -> Result<Clip> {
-        Ok(faster(self.skeleton(rig)?.clip(&self.data, name, RATE, round).with_context(|| name.to_owned())?))
+        let clip = faster(self.skeleton(rig)?.clip(&self.data, name, RATE, round).with_context(|| name.to_owned())?);
+        Ok(if self.animals.iter().any(|a| a.dies == name) { lying(clip) } else { clip })
     }
 
     fn house(&self, folk: Folk, house: House) -> Result<Option<Home>> {
