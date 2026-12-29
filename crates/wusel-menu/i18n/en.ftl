@@ -315,6 +315,7 @@ page-odd-maps = Maps of Settlers IV are missing
 page-odd-maps-text = These maps are missing: { $names }. Everything else works without them.
 page-odd-more = and { $count } more
 page-odd-go-on = Go on anyway and report it
+page-odd-quiet = Go on without reporting
 page-odd-report = Report
 page-desktop = Put an icon on the desktop?
 page-desktop-text = It starts Wusel Engine from there. You are only asked once.

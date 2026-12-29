@@ -319,6 +319,7 @@ page-odd-maps = Не хватает карт Settlers IV
 page-odd-maps-text = Нет этих карт: { $names }. Всё остальное работает и без них.
 page-odd-more = и ещё { $count }
 page-odd-go-on = Всё равно продолжить и сообщить
+page-odd-quiet = Продолжить без сообщения
 page-odd-report = Сообщить
 page-desktop = Поместить значок на рабочий стол?
 page-desktop-text = С него можно запускать Wusel Engine. Этот вопрос задаётся один раз.

@@ -5580,6 +5580,12 @@ fn odd_files_are_told() {
     assert_eq!((d.asked(|o| *o == Out::OddTold(true)), d.asked(|o| *o == Out::AskReport)), (1, 0));
     d.menu.tell_odd(&mut d.ui);
     assert!(!d.ui.is_open("message"), "once");
+    // nobody has to report anything to play
+    let mut d = told(&odd);
+    d.click("answer:2");
+    assert_eq!(d.asked(|o| *o == Out::OddTold(false)), 1);
+    d.menu.tell_odd(&mut d.ui);
+    assert!(!d.ui.is_open("message"), "once, too");
     // another copy, or the same one again when it is whole
     let mut d = told(&odd);
     d.click("answer:0");

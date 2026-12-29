@@ -343,8 +343,8 @@ pub enum Out {
     /// Somebody was told that there is only one program now (`World::one`); `true`: the second one,
     /// which is installed, may go.
     One(bool),
-    /// Somebody was told that their files of Settlers IV are not as we know them (`World::odd`); `true`: they go on with them,
-    /// and the makers of the program are to hear which these are.
+    /// Somebody was told that their files of Settlers IV are not as we know them (`World::odd`), and they go on with them;
+    /// `true`: the makers of the program are to hear which these are.
     OddTold(bool),
     /// The answer to whether there shall be an icon on the desktop (`Keeping::asks_desktop`).
     DesktopIcon(bool),

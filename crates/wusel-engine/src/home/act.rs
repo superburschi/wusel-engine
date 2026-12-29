@@ -331,7 +331,7 @@ impl Home {
             Out::Places(step) => self.places_step(step),
             Out::OldPlace(gone) => self.old_place(gone),
             Out::One(gone) => self.told_one(gone),
-            Out::OddTold(goes_on) => self.odd_told(goes_on),
+            Out::OddTold(tell) => self.odd_told(tell),
             Out::DesktopIcon(on) => self.desktop_icon(on),
             Out::NewsTold => crate::remembered::set(super::newest::NEWS_TOLD, online::VERSION.into()),
             Out::NewsSeen => {

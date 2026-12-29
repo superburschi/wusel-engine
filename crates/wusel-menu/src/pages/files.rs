@@ -134,7 +134,8 @@ impl Menu {
         (self.t(&format!("game-{}", g.tag)), lines.join("\n"))
     }
 
-    /// Files of Settlers IV are not as in any edition we know: whoever goes on with them is asked no more, until they change again.
+    /// Files of Settlers IV are not as in any edition we know: whoever goes on with them, with or without
+    /// a word to the makers of the program, is asked no more until they change again.
     pub fn tell_odd(&mut self, ui: &mut Ui) {
         if self.page() != "start" || !self.sheets.is_empty() || self.world.first {
             return;
@@ -155,7 +156,7 @@ impl Menu {
         }
         let mut lines = vec![self.tw("odd-text", &[("folder", &plain(&odd.folder))]), some(&odd.changed), self.tw("odd-ask", &[("page", &self.t("own-copies"))])];
         lines.extend(maps);
-        let answers: &[&str] = if odd.may_go_on { &["files-other", "odd-go-on"] } else { &["files-other"] };
+        let answers: &[&str] = if odd.may_go_on { &["files-other", "odd-go-on", "odd-quiet"] } else { &["files-other"] };
         let q = Question { text: lines.join("\n\n"), ..self.question("odd", "", answers) };
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Odd));
     }
