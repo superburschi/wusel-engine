@@ -243,10 +243,20 @@ fn known(at: vec2f) -> f32 {
     return much * much;
 }
 
+// Land that the player does not know is black from above. For somebody who stands there it would be a black wall
+// all around: it is lost in haze for them. From how flat a place is seen, 0 to 1
+fn low(world: vec3f) -> f32 {
+    let way = frame.eye.xyz - world;
+    return (1.0 - smoothstep(0.04, 0.16, way.y / max(length(way), 0.001))) * frame.eye.w;
+}
+
 // What comes to the viewer of the light of a place, and how much of the haze between
+fn between(hidden: f32, known: f32, low: f32) -> vec2f {
+    return vec2f((1.0 - hidden) * known, max(hidden, saturate(1.0 - known * 8.0) * low));
+}
+
 fn air(world: vec3f) -> vec2f {
-    let far = hidden(world);
-    return vec2f((1.0 - far) * known(world.xz), far);
+    return between(hidden(world), known(world.xz), low(world));
 }
 
 fn hazy(light: vec3f, air: vec2f) -> vec3f {

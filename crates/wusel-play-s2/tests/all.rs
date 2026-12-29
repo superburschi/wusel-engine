@@ -9,5 +9,6 @@ mod figures;
 mod input;
 mod looks;
 mod mission;
+mod solid;
 mod table;
 mod war;

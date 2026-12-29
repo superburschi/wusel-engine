@@ -17,7 +17,7 @@ use wusel_ui_s2::window::Window;
 use wusel_view_s2::scene::Fog;
 
 /// A small settlement after some minutes.
-fn settlement(frames: u32) -> State {
+pub fn settlement(frames: u32) -> State {
     use BuildingType::*;
     let mut state = wild(3);
     for player in 0..3 {
@@ -36,7 +36,7 @@ fn desk(state: State, seats: &[Option<u8>], options: Options, size: (u32, u32)) 
 }
 
 /// The part of a picture that belongs to a seat, or a part of that.
-fn cut(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4]) -> Vec<[u8; 3]> {
+pub fn cut(pixels: &[u8], width: u32, [x, y, w, h]: [u32; 4]) -> Vec<[u8; 3]> {
     let at = |x: u32, y: u32| ((y * width + x) * 4) as usize;
     let rows = y..y + h;
     rows.flat_map(|y| (x..x + w).map(move |x| at(x, y))).map(|i| [pixels[i], pixels[i + 1], pixels[i + 2]]).collect()

@@ -89,6 +89,8 @@ pub struct Site<'a> {
     pub size: (u32, u32),
     /// Brings the middle of a flat picture back to the map.
     pub keep: &'a dyn Fn([f32; 2]) -> [f32; 2],
+    /// Is there a house where nobody can be on foot?
+    pub walls: &'a dyn Fn([f32; 3]) -> bool,
 }
 
 impl Site<'_> {
@@ -188,12 +190,49 @@ impl Pose {
         }
     }
 
-    /// Stands up in the middle of the picture, or looks from above again.
+    /// Stands up in the middle of the picture, or looks from above again. If there is a house, it is in front of
+    /// them then.
     pub fn stand(&mut self, site: &Site) -> [f32; 2] {
-        let at = self.place(site);
+        let mut at = self.place(site);
         self.depart(site);
         self.walk = if self.walk.is_none() { Some([TALL[0], -0.05]) } else { None };
+        if self.walk.is_some() {
+            at = self.beside(site, at);
+        }
         self.go(site, at)
+    }
+
+    /// For every picture: whoever walks and was taken into a house, as by a click on the small map, stands
+    /// in front of it.
+    pub fn follow(&mut self, site: &Site) -> [f32; 2] {
+        if self.walk.is_none() || self.seen == site.camera.center {
+            return site.camera.center;
+        }
+        let at = self.place(site);
+        self.go(site, self.beside(site, at))
+    }
+
+    /// Can somebody on their feet be there?
+    fn free(&self, site: &Site, [x, z]: [f32; 2]) -> bool {
+        self.walk.is_none_or(|[tall, _]| !(site.walls)([x, site.ground.height(x, z) + tall, z]))
+    }
+
+    /// The same place, or if a house is there, one from where it is seen: some steps back, or to some side if
+    /// that is not possible.
+    fn beside(&self, site: &Site, at: [f32; 2]) -> [f32; 2] {
+        /// Half units back until one is outside, and then to see more than a wall
+        const BACK: i32 = 60;
+        const MORE: i32 = 10;
+        if self.free(site, at) {
+            return at;
+        }
+        let ways = [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 2.5, -2.5, PI].map(|aside| (self.turn + aside).sin_cos());
+        let found = ways.into_iter().find_map(|(sin, cos)| {
+            let back = |by: i32| [at[0] - sin * by as f32 / 2.0, at[1] + cos * by as f32 / 2.0];
+            let out = (1..BACK).find(|by| self.free(site, back(*by)))?;
+            (out..out + MORE).take_while(|by| self.free(site, back(*by))).last().map(back)
+        });
+        found.unwrap_or(at)
     }
 
     /// Looks north and as steep as the flat picture does, or straight ahead on foot.
@@ -223,7 +262,11 @@ impl Pose {
     fn aside(&mut self, site: &Site, right: f32, ahead: f32) -> [f32; 2] {
         let at = self.place(site);
         let [r, a] = self.ways();
-        self.go(site, std::array::from_fn(|i| at[i] + r[i] * right + a[i] * ahead))
+        let to: [f32; 2] = std::array::from_fn(|i| at[i] + r[i] * right + a[i] * ahead);
+        // Along a wall instead of into it. (Around whom a house was built, they may leave it)
+        let ways = [to, [to[0], at[1]], [at[0], to[1]], at];
+        let free = ways.into_iter().find(|to| self.free(site, *to)).filter(|_| self.free(site, at));
+        self.go(site, free.unwrap_or(to))
     }
 
     /// Moves the picture by pixels, to the right and down.
@@ -324,7 +367,7 @@ mod tests {
     }
 
     fn site<'a>(land: &'a Land, center: [f32; 2], zoom: f32) -> Site<'a> {
-        Site { ground: Ground(land), flat: flat(), camera: Camera { center, zoom }, size: SIZE, keep: &keep }
+        Site { ground: Ground(land), flat: flat(), camera: Camera { center, zoom }, size: SIZE, keep: &keep, walls: &|_| false }
     }
 
     fn close(a: [f32; 2], b: [f32; 2], by: f32) -> bool {
@@ -403,6 +446,40 @@ mod tests {
         assert!((walked[0] - stood[0] - WALK / 6.0 * 56.0).abs() < 0.5, "{walked:?}");
         let eye = pose.view(&site(&land, walked, 1.0)).eye;
         assert!((eye[1] - 1.0 - TALL[0]).abs() < 0.2, "{eye:?}");
+    }
+
+    #[test]
+    fn nobody_walks_into_a_house() {
+        let land = land();
+        let first = site(&land, [1500.0, 1400.0], 1.0);
+        let [x, z] = first.flat.under(first.camera.center, |x, z| first.ground.height(x, z));
+        // Eight wide and deep, five high
+        let walls = |at: [f32; 3]| (at[0] - x).abs() < 4.0 && (at[2] - z).abs() < 4.0 && at[1] < 6.0;
+        let there = |center: [f32; 2]| Site { walls: &walls, camera: Camera { center, zoom: 1.0 }, ..first };
+        let mut pose = Pose::new(&first.flat);
+        let stood = pose.stand(&there(first.camera.center));
+        let [_, _, south, _] = { pose.tick(1.0); pose.view(&there(stood)).eye };
+        assert!(south - z > 6.0 && south - z < 12.0, "{} before it", south - z);
+        // Two seconds ahead: there is a wall. Then aside along it, and past it
+        let on = |pose: &mut Pose, mut center: [f32; 2], way: [f32; 2]| {
+            for _ in 0..40 {
+                center = pose.steer(&there(center), way, 5.0, 0.05);
+            }
+            center
+        };
+        let before = on(&mut pose, stood, [0.0, -1.0]);
+        let eye = pose.view(&there(before)).eye;
+        assert!((eye[0] - x).abs() < 0.1 && (4.0..4.5).contains(&(eye[2] - z)), "{eye:?} at {x}, {z}");
+        let along = on(&mut pose, before, [0.7, -0.7]);
+        let eye = pose.view(&there(along)).eye;
+        assert!(eye[0] > x + 4.0 && eye[2] < z + 4.0, "{eye:?} at {x}, {z}");
+        // The small map takes them right into it: they stand before it again
+        let again = pose.follow(&there(first.camera.center));
+        assert!(close(again, stood, 0.5), "{again:?} {stood:?}");
+        // High enough one sees over the roof
+        let risen = pose.zoom(&there(again), 0.2, [0.0; 2]).center;
+        let over = on(&mut pose, risen, [0.0, -0.35]);
+        assert!(pose.view(&there(over)).eye[2] < z + 4.0);
     }
 
     #[test]

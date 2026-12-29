@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The land in 3D below the same marks, windows and orders. Here without anybody's models: only the
+//! land itself, with the painted ground of The Settlers IV (`WUSEL_DATA`) and grey pictures as ours.
+
+use crate::common;
+use crate::table::cut;
+use common::*;
+use std::path::Path;
+use std::sync::Arc;
+use wusel_input::device::{EventKind, KEYBOARD, MouseButton};
+use wusel_input::key::Key;
+use wusel_play_s2::{Find, Options, Seat, Solid};
+use wusel_s2::State;
+use wusel_s2::commands::Command;
+use wusel_s2::geometry::Pt;
+use wusel_ui_s2::game::Point;
+use wusel_ui_s2::window::Window;
+use wusel_view_3d::free::Files;
+use wusel_view_3d::view::Sources;
+
+const WINDOW: (u32, u32) = (1000, 700);
+
+/// A picture of one colour.
+fn grey() -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut picture = png::Encoder::new(&mut file, 64, 64);
+    picture.set_color(png::ColorType::Rgba);
+    picture.write_header().unwrap().write_image_data(&[128, 128, 128, 255].repeat(64 * 64)).unwrap();
+    file
+}
+
+/// The painted ground, and nothing that stands on it.
+fn bare(fourth: &Path) -> Arc<Sources> {
+    let picture = grey();
+    let files = Files::new(move |name| name.starts_with("ground/").then(|| picture.clone()));
+    Sources::new(Vec::new(), fourth, files).into()
+}
+
+pub fn options(solid: bool) -> Options {
+    Options { solid, edge_scroll: false, ..Options::recommended() }
+}
+
+fn solid(state: State, seats: &[Option<u8>], size: (u32, u32)) -> Option<Desk> {
+    let sources = bare(&folder4()?);
+    solid_of(sources, state, seats, size)
+}
+
+/// These are found at once.
+fn found(sources: Arc<Sources>) -> Option<Find> {
+    Some(Arc::new(move || Ok(sources.clone())))
+}
+
+/// A desk where the land is seen in 3D.
+pub fn solid_of(sources: Arc<Sources>, state: State, seats: &[Option<u8>], size: (u32, u32)) -> Option<Desk> {
+    let mut desk = Desk::new(gpu()?, folders().into_iter().next()?, state, seats, options(true), size);
+    desk.table.set_solid(found(sources));
+    desk.table.finish_solid(&desk.gpu, &desk.state);
+    assert_eq!(desk.table.solid(), Solid::On);
+    desk.frame();
+    Some(desk)
+}
+
+/// How many of the pixels are others.
+fn differs(a: &[u8], b: &[u8]) -> f32 {
+    let others = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(a, b)| (0..3).any(|i| a[i].abs_diff(b[i]) > 24));
+    others.count() as f32 / (a.len() / 4) as f32
+}
+
+/// The middle button pulls the view round, so many pixels in all. (The pointer goes back after each picture.)
+pub fn turn(desk: &mut Desk, (x, y): (f32, f32)) {
+    const TIMES: u8 = 20;
+    desk.mouse((500.0, 350.0));
+    desk.button(MouseButton::Middle, true);
+    for _ in 0..TIMES {
+        desk.mouse((500.0 + x / f32::from(TIMES), 350.0 + y / f32::from(TIMES)));
+        // The table puts the pointer back, and the system tells it of that move, too
+        desk.mouse((500.0, 350.0));
+    }
+    desk.button(MouseButton::Middle, false);
+}
+
+/// Holds a key for so long.
+pub fn hold(desk: &mut Desk, key: Key, seconds: f32) {
+    for down in [true, false] {
+        desk.table.input.devices.window(KEYBOARD, EventKind::Key { key, ch: None, down, repeat: false });
+        desk.wait(if down { seconds } else { 0.1 });
+    }
+}
+
+/// Nodes all over the view that somebody could point at there.
+fn aims(desk: &mut Desk) -> Vec<(Pt, (f32, f32))> {
+    let place = desk.table.place(0).area;
+    let size = SIZE;
+    let mut all = Vec::new();
+    for p in size.points().step_by(7) {
+        let at = desk.at_node(0, p);
+        let inside = |v: f32, from: u32, long: u32| v > from as f32 + 60.0 && v < from as f32 + long as f32 - 60.0;
+        if inside(at.0, place.x, place.w) && inside(at.1, place.y, place.h) {
+            all.push((p, at));
+        }
+    }
+    all
+}
+
+/// The same way to and from: who points at where a node is has that node or, behind a hill, one before it.
+pub fn points_right(desk: &mut Desk, what: &str) {
+    let all = aims(desk);
+    assert!(all.len() >= 8, "{what}: {} nodes", all.len());
+    let mut wrong = Vec::new();
+    for &(p, at) in &all {
+        desk.mouse(at);
+        let node = desk.table.place(0).node(desk.table.shared());
+        if (node.x, node.y) != (p.x, p.y) {
+            wrong.push((p, node));
+        }
+    }
+    assert!(wrong.len() * 5 <= all.len(), "{what}: {wrong:?} of {}", all.len());
+}
+
+#[test]
+fn nothing_of_it_is_there_without_the_option() {
+    let (Some(folder), Some(fourth), Some(gpu)) = (folders().into_iter().next(), folder4(), gpu()) else { return };
+    let mut plain = Desk::new(gpu.clone(), folder.clone(), wild(3), &[Some(0)], options(false), WINDOW);
+    let before = plain.draw("solid-plain");
+    assert_eq!(plain.table.solid(), Solid::Off);
+    // Models alone do nothing, and neither does the wish alone
+    plain.table.set_solid(found(bare(&fourth)));
+    plain.table.finish_solid(&plain.gpu, &plain.state);
+    assert_eq!(plain.table.solid(), Solid::Off);
+    assert!(plain.draw("solid-plain") == before);
+    let mut wish = Desk::new(gpu, folder, wild(3), &[Some(0)], options(true), WINDOW);
+    wish.table.finish_solid(&wish.gpu, &wish.state);
+    assert_eq!(wish.table.solid(), Solid::Off);
+    assert!(wish.draw("solid-plain") == before);
+    // Its keys and buttons do what they always did
+    for desk in [&mut plain, &mut wish] {
+        let from = desk.table.place(0).eye.center;
+        desk.mouse((500.0, 350.0));
+        desk.button(MouseButton::Middle, true);
+        desk.mouse((460.0, 350.0));
+        desk.button(MouseButton::Middle, false);
+        assert_ne!(desk.table.place(0).eye.center, from, "the middle button drags");
+    }
+}
+
+#[test]
+fn the_flat_picture_stays_until_it_is_there() {
+    let (Some(folder), Some(fourth), Some(gpu)) = (folders().into_iter().next(), folder4(), gpu()) else { return };
+    let mut desk = Desk::new(gpu, folder, wild(3), &[Some(0)], options(true), WINDOW);
+    let flat = desk.draw("solid-flat");
+    // What cannot be read is no reason to see nothing
+    desk.table.set_solid(found(bare(Path::new("nowhere"))));
+    desk.table.finish_solid(&desk.gpu, &desk.state);
+    assert!(matches!(desk.table.solid(), Solid::Failed(_)), "{:?}", desk.table.solid());
+    assert!(desk.draw("solid-flat") == flat);
+    // Nor is what the card does not take the end of the program
+    let (sources, device) = (bare(&fourth), desk.gpu.device.clone());
+    desk.table.set_solid(Some(Arc::new(move || {
+        // (for nothing)
+        _ = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 4, usage: wgpu::BufferUsages::empty(), mapped_at_creation: false });
+        Ok(sources.clone())
+    })));
+    desk.table.finish_solid(&desk.gpu, &desk.state);
+    assert!(matches!(desk.table.solid(), Solid::Failed(_)), "{:?}", desk.table.solid());
+    desk.table.set_solid(found(bare(&fourth)));
+    assert_eq!(desk.table.solid(), Solid::Coming);
+    assert!(desk.draw("solid-flat") == flat);
+    desk.table.finish_solid(&desk.gpu, &desk.state);
+    assert_eq!(desk.table.solid(), Solid::On);
+    let there = desk.draw("solid-on");
+    assert!(differs(&flat, &there) > 0.5, "{}", differs(&flat, &there));
+    // And back, at once
+    desk.table.set_options(&desk.gpu, options(false));
+    desk.table.finish_looks(&desk.gpu);
+    assert!(differs(&desk.draw("solid-back"), &flat) < 0.01);
+    desk.table.set_options(&desk.gpu, options(true));
+    assert_eq!(desk.table.solid(), Solid::On);
+    assert!(differs(&desk.draw("solid-again"), &there) < 0.05);
+}
+
+#[test]
+fn one_points_at_what_one_sees() {
+    let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
+    points_right(&mut desk, "from above");
+    // What the flat picture has in the middle is there, too
+    let home = desk.at_node(0, HOMES[0]);
+    desk.table.set_options(&desk.gpu, options(false));
+    let flat = desk.at_node(0, HOMES[0]);
+    desk.table.set_options(&desk.gpu, options(true));
+    assert!((home.0 - flat.0).abs() < 12.0 && (home.1 - flat.1).abs() < 12.0, "{home:?} {flat:?}");
+
+    turn(&mut desk, (240.0, 30.0));
+    desk.draw("solid-turned");
+    let turned = desk.at_node(0, HOMES[0]);
+    points_right(&mut desk, "turned");
+    // A click alone puts it back
+    desk.mouse((500.0, 350.0));
+    desk.button(MouseButton::Middle, true);
+    desk.button(MouseButton::Middle, false);
+    desk.wait(1.5);
+    let back = desk.at_node(0, HOMES[0]);
+    assert!((home.0 - back.0).abs() < 2.0 && (home.1 - back.1).abs() < 2.0, "{home:?} {turned:?} {back:?}");
+}
+
+#[test]
+fn whoever_walks_sees_from_there_and_comes_back() {
+    let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
+    let (from, home) = (desk.table.place(0).eye.center, desk.at_node(0, HOMES[0]));
+    desk.key(Key::KeyW);
+    desk.hold_key(Key::KeyW, true);
+    desk.hold_key(Key::KeyW, false);
+    desk.wait(1.5);
+    let on_foot = desk.draw("solid-walks");
+    // Forwards, then a look around: the place does not change by that
+    hold(&mut desk, Key::ArrowUp, 1.0);
+    let there = desk.table.place(0).eye.center;
+    assert_ne!(there, from);
+    hold(&mut desk, Key::ControlLeft, 0.1);
+    desk.table.input.devices.window(KEYBOARD, EventKind::Key { key: Key::ControlLeft, ch: None, down: true, repeat: false });
+    hold(&mut desk, Key::ArrowRight, 0.6);
+    desk.table.input.devices.window(KEYBOARD, EventKind::Key { key: Key::ControlLeft, ch: None, down: false, repeat: false });
+    desk.frame();
+    assert_eq!(desk.table.place(0).eye.center, there);
+    assert!(differs(&desk.draw("solid-walked"), &on_foot) > 0.1);
+    desk.hold_key(Key::KeyW, true);
+    desk.hold_key(Key::KeyW, false);
+    desk.wait(1.5);
+    let back = desk.at_node(0, HOMES[0]);
+    assert_ne!(back, home);
+    points_right(&mut desk, "up again");
+}
+
+#[test]
+fn orders_go_where_one_points() {
+    let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
+    // (turned round, everything is on the other side)
+    turn(&mut desk, (600.0, 0.0));
+    let home = desk.state.players[0].hq.unwrap();
+    let size = desk.state.world.size();
+    let near = size.around(home, 5).filter(|&p| size.distance(home, p) > 2);
+    let place = desk.table.place(0).area;
+    let free: Vec<Pt> = near.filter(|&p| desk.state.may_build(0, wusel_s2::data::BuildingType::Woodcutter, p).is_ok()).collect();
+    let seen = free.into_iter().find(|&p| {
+        let (x, y) = desk.at_node(0, p);
+        (200.0..place.w as f32 - 200.0).contains(&x) && (150.0..place.h as f32 - 200.0).contains(&y)
+    });
+    let p = seen.expect("a place in view");
+    let at = desk.at_node(0, p);
+    desk.click(at);
+    desk.wait(0.3);
+    desk.draw("solid-window");
+    let opens = desk.table.place(0).ui.windows().last().copied();
+    assert_eq!(opens, Some(Window::Node(Point { x: p.x, y: p.y })));
+    assert_eq!(desk.orders, Vec::<(u8, Command)>::new());
+}
+
+/// Each has their own way of looking, and who comes later gets theirs while the match goes on.
+#[test]
+fn several_people_look_in_their_own_way() {
+    let size = (1600, 700);
+    let Some(mut desk) = solid(wild(3), &[Some(0), None], size) else { return };
+    let cut = |desk: &mut Desk, seat: usize| {
+        let area = desk.table.place(seat).area;
+        cut(&desk.draw("solid-two"), size.0, [area.x + 40, area.y + 40, area.w - 80, area.h - 160])
+    };
+    let differs = |a: &[[u8; 3]], b: &[[u8; 3]]| {
+        a.iter().zip(b).filter(|(a, b)| (0..3).any(|i| a[i].abs_diff(b[i]) > 24)).count() as f32 / a.len() as f32
+    };
+    // (whoever presses something first sits in the first place)
+    desk.click((500.0, 350.0));
+    desk.wait(0.5);
+    let [mine, theirs] = [0, 1].map(|seat| cut(&mut desk, seat));
+    turn(&mut desk, (400.0, 60.0));
+    let [turned, still] = [0, 1].map(|seat| cut(&mut desk, seat));
+    assert!(differs(&mine, &turned) > 0.1, "{}", differs(&mine, &turned));
+    assert!(differs(&theirs, &still) < 0.05, "{}", differs(&theirs, &still));
+
+    let seat = |player| Seat { player, name: String::new() };
+    desk.table.set_seats(&desk.gpu, &desk.state, vec![seat(Some(0)), seat(None), seat(Some(1))]).unwrap();
+    desk.frame();
+    let flat = cut(&mut desk, 2);
+    desk.table.finish_solid(&desk.gpu, &desk.state);
+    assert_eq!(desk.table.solid(), Solid::On);
+    let there = cut(&mut desk, 2);
+    assert!(differs(&flat, &there) > 0.5, "{}", differs(&flat, &there));
+}
+
+/// A window of the land stays the flat picture it is, wherever its owner looks.
+#[test]
+fn the_window_of_the_land_is_the_same() {
+    let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
+    let state = desk.state.clone();
+    desk.table.open(&state, 0, Window::World(0));
+    turn(&mut desk, (400.0, 60.0));
+    let mut looks = [true, false].map(|solid| {
+        desk.table.set_options(&desk.gpu, options(solid));
+        desk.table.finish_looks(&desk.gpu);
+        let pixels = desk.draw("solid-observes");
+        let [_, view] = desk.table.views()[..] else { panic!("no window of the land") };
+        cut(&pixels, WINDOW.0, view.area)
+    });
+    let [solid, flat] = &mut looks;
+    let other = solid.iter().zip(flat.iter()).filter(|(a, b)| a != b).count();
+    assert!(solid.len() > 5000 && other * 50 < solid.len(), "{other} of {} pixels are others", solid.len());
+}

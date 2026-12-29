@@ -481,6 +481,32 @@ impl View {
         self.prepare_next(&Canvas { gpu, scene, lens: Lens::new(camera, size) });
     }
 
+    /// Instead of [`Self::prepare`] while another view shows this scene, but not its marks: each of these
+    /// comes with where it belongs on the target and how large it is there. [`Self::paint_things`] draws them.
+    /// `camera`: as [`Self::prepare`] would get it now.
+    pub fn prepare_marks<'a>(
+        &mut self,
+        gpu: &Gpu,
+        size: (u32, u32),
+        scene: &Scene,
+        camera: &Camera,
+        marks: impl IntoIterator<Item = (&'a Mark, [f32; 2], f32)>,
+    ) {
+        let whole = [size.0 as f32, size.1 as f32];
+        self.sprites.clear();
+        self.row_ends.clear();
+        self.sprites.begin_finer(&gpu.device, &gpu.queue);
+        self.by_node.fill(scene);
+        for (mark, at, zoom) in marks {
+            let lens = Lens { origin: at.map(|v| -v.round()), zoom, size: whole };
+            self.mark(&Canvas { gpu, scene, lens }, mark, [0.0; 2]);
+        }
+        self.sprites.prepare(&gpu.device, &gpu.queue, size, self.smooth);
+        let lens = Lens::new(camera, size);
+        self.window = lens.window(&scene.land, [0, 0, 0]);
+        self.prepare_next(&Canvas { gpu, scene, lens });
+    }
+
     /// The same for the looks that are to come, as far as there is time.
     fn prepare_next(&mut self, canvas: &Canvas) {
         let Some(mut next) = self.rehearsal.take() else { return };
@@ -534,14 +560,17 @@ impl View {
                 if let Some(d) = mark.toward {
                     at = add(at, land.way(x, y, d).map(|v| (v / 2.0).trunc()));
                 }
-                let brush = Brush { at, color: shades_of([255; 3]), light: 255, shadow: None, owner: NOBODY, folk: None };
-                let own = mark.other.as_slice();
-                self.ask(canvas, Group::Marks, brush, own, |l, o| l.mark(mark.what, o));
+                self.mark(canvas, mark, at);
             }
         }
         for shot in &scene.shots {
             self.shot(canvas, window, shot);
         }
+    }
+
+    fn mark(&mut self, canvas: &Canvas, mark: &Mark, at: [f32; 2]) {
+        let brush = Brush { at, color: shades_of([255; 3]), light: 255, shadow: None, owner: NOBODY, folk: None };
+        self.ask(canvas, Group::Marks, brush, mark.other.as_slice(), |l, o| l.mark(mark.what, o));
     }
 
     /// The second half of [`Self::draw`]: draws into a pass of the size given

@@ -24,6 +24,8 @@ use wusel_ui_s2::input::{Button, Event, Key, Way};
 use wusel_ui_s2::item::{Act, Item, Kind, row_height};
 use wusel_ui_s2::window::Window;
 use wusel_ui_s2::{Seat as Screen, Ui};
+use wusel_view_3d::pick::Sight;
+use wusel_view_3d::pose::{Pose, Site};
 use wusel_view_s2::scene::Land;
 use wusel_view_s2::view;
 
@@ -47,6 +49,8 @@ pub struct World {
 enum Held {
     /// The map. `origin`: where the pointer goes back to.
     Map { last: (f32, f32), origin: (f32, f32), land: bool },
+    /// The view, which turns: only in 3D.
+    Turn { last: (f32, f32), origin: (f32, f32), moved: bool },
     /// Something in a window.
     Window(Button),
     /// A list, by a finger.
@@ -68,6 +72,11 @@ const ROAD_SENT: f64 = 3.0;
 /// Pixels at the edge of a view that move it.
 const EDGE: f32 = 3.0;
 const CHAT_LENGTH: usize = 160;
+/// How far the view in 3D turns and tilts for a pixel of the mouse, and somebody's head who walks there.
+const TURN: [f32; 2] = [0.005, 0.004];
+const HEAD: f32 = 0.0025;
+/// The same for a second of a held key.
+const TURNS: [f32; 2] = [1.8, 1.0];
 
 pub struct Typing {
     pub text: String,
@@ -79,6 +88,8 @@ pub struct Place {
     pub viewer: usize,
     pub ui: Ui,
     pub eye: Eye,
+    /// From where they look at the land in 3D, once they have: `eye` says what is in the middle.
+    pose: Option<Pose>,
     pub area: Area,
     /// Pixels of the window.
     pub pointer: (f32, f32),
@@ -165,6 +176,7 @@ impl Place {
             viewer,
             ui,
             eye: Eye::new(land, start),
+            pose: None,
             area: Area { x: 0, y: 0, w: 640, h: 480 },
             // In no view, so that it begins in the middle of its own.
             pointer: (-1.0, -1.0),
@@ -250,7 +262,7 @@ impl Place {
     pub fn sign(&self) -> Sign {
         use wusel_ui_s2::look::Part;
         match (&self.held, self.ui.cursor()) {
-            (Some(Held::Map { .. }), _) | (_, Part::HandScroll) => Sign::Scroll,
+            (Some(Held::Map { .. } | Held::Turn { .. }), _) | (_, Part::HandScroll) => Sign::Scroll,
             (_, Part::HandDown) => Sign::Hand,
             (_, Part::HandRoad) => Sign::Road,
             _ => Sign::Arrow,
@@ -262,11 +274,97 @@ impl Place {
         self.eye.camera(self.near)
     }
 
-    /// The node below the pointer.
+    /// The node below the pointer, or in the middle if that is in the sky.
     pub fn node(&self, shared: &Shared) -> Point {
-        let camera = self.camera();
-        let (x, y) = view::pick_node(self.land(shared), &camera, self.area.size(), self.local());
-        Point { x, y }
+        self.aims(shared).unwrap_or_else(|| self.viewpoint(shared).center)
+    }
+
+    /// The node below the pointer, if there is one.
+    pub(crate) fn aims(&self, shared: &Shared) -> Option<Point> {
+        self.node_below(shared, self.local()).map(|(x, y)| Point { x, y })
+    }
+
+    /// The node at a point of the view: none in the sky. In 3D that of a house if one points at its roof,
+    /// but not for a road, which wants the ground.
+    pub(crate) fn node_below(&self, shared: &Shared, at: [f32; 2]) -> Option<(u16, u16)> {
+        match self.sight(shared) {
+            Some(sight) => {
+                let under = sight.under(at);
+                under.house.filter(|_| self.ui.road().is_none()).or(under.node)
+            }
+            None => Some(view::pick_node(self.land(shared), &self.camera(), self.area.size(), at)),
+        }
+    }
+
+    // --- In 3D ---
+
+    /// Does something with the view in 3D, if that is what they see.
+    fn posed<R>(&mut self, shared: &Shared, does: impl FnOnce(&mut Pose, &Site) -> R) -> Option<R> {
+        let played = shared.solid(self.viewer)?;
+        let land = self.land(shared);
+        let (keep, walls) = (|center| land.keep(center), |at| played.walls(at));
+        let site = played.site(self.camera(), self.area.size(), &keep, &walls);
+        Some(does(self.pose.get_or_insert_with(|| Pose::new(&site.flat)), &site))
+    }
+
+    /// The camera in 3D, if that is what they look through.
+    pub(crate) fn view(&self, shared: &Shared) -> Option<wusel_gpu3d::View> {
+        let played = shared.solid(self.viewer)?;
+        let land = self.land(shared);
+        let (keep, walls) = (|center| land.keep(center), |at| played.walls(at));
+        let site = played.site(self.camera(), self.area.size(), &keep, &walls);
+        Some(self.pose.as_ref().map_or_else(|| Pose::new(&site.flat).view(&site), |pose| pose.view(&site)))
+    }
+
+    /// Are they on their feet in the land?
+    pub(crate) fn walks(&self, shared: &Shared) -> bool {
+        shared.solid(self.viewer).is_some() && self.pose.as_ref().is_some_and(Pose::walks)
+    }
+
+    /// What is where in their view, if they see the land in 3D.
+    pub(crate) fn sight<'a>(&self, shared: &'a Shared) -> Option<Sight<'a>> {
+        let view = self.view(shared)?;
+        Some(shared.solid(self.viewer)?.sight(&view, self.area.size()))
+    }
+
+    /// Moves the view by pixels of the screen.
+    pub fn scroll(&mut self, shared: &Shared, by: [f32; 2]) {
+        match self.posed(shared, |pose, site| pose.scroll(site, by)) {
+            Some(center) => self.eye.center = center,
+            None => self.eye.scroll(&shared.viewers[self.viewer].eyes.scene.land, self.near, by),
+        }
+    }
+
+    /// The pointer has gone on from there while it holds the map.
+    fn drag(&mut self, shared: &Shared, from: (f32, f32), land: bool) {
+        let to = self.local();
+        let from = [from.0 - self.area.x as f32, from.1 - self.area.y as f32];
+        let by = [to[0] - from[0], to[1] - from[1]];
+        let held = self.posed(shared, |pose, site| {
+            if pose.walks() {
+                let head = if land { -HEAD } else { HEAD };
+                pose.look(by[0] * head, -by[1] * head);
+                return Some(site.camera.center);
+            }
+            land.then(|| pose.drag(site, from, to))
+        });
+        match held.flatten() {
+            Some(center) => self.eye.center = center,
+            // The original moves the view twice as far as the mouse.
+            None => self.scroll(shared, by.map(|v| if land { -v } else { v * 2.0 })),
+        }
+    }
+
+    /// Turns the view to the right and looks further up, for so many pixels.
+    fn turn(&mut self, shared: &Shared, [right, up]: [f32; 2]) {
+        self.posed(shared, |pose, _| pose.look(right * TURN[0], up * TURN[1]));
+    }
+
+    /// On their feet or from above: only in 3D.
+    fn stand(&mut self, shared: &Shared) {
+        if let Some(center) = self.posed(shared, |pose, site| pose.stand(site)) {
+            self.eye.center = center;
+        }
     }
 
     pub fn unsay(&mut self, text: &str) {
@@ -336,11 +434,13 @@ impl Place {
         self.pointer = (x, y);
         match &mut self.held {
             Some(Held::Map { last, land, .. }) => {
-                let by = [x - last.0, y - last.1];
-                *last = (x, y);
-                // The original moves the view twice as far as the mouse.
-                let by = if *land { by.map(|v| -v) } else { by.map(|v| v * 2.0) };
-                self.eye.scroll(&a.shared.viewers[self.viewer].eyes.scene.land, self.near, by);
+                let (from, land) = (std::mem::replace(last, (x, y)), *land);
+                self.drag(a.shared, from, land);
+            }
+            Some(Held::Turn { last, moved, .. }) => {
+                let from = std::mem::replace(last, (x, y));
+                *moved |= from != (x, y);
+                self.turn(a.shared, [x - from.0, from.1 - y]);
             }
             Some(Held::List { y: last }) => {
                 let row = (row_height(&self.ui.look) * self.ui.scale() as i32) as f32;
@@ -359,7 +459,7 @@ impl Place {
     /// At the end of a frame the mouse goes back to where it began to move
     /// the view.
     pub fn end_frame(&mut self, a: Around) {
-        if let Some(Held::Map { last, origin, .. }) = &mut self.held
+        if let Some(Held::Map { last, origin, .. } | Held::Turn { last, origin, .. }) = &mut self.held
             && a.can_warp
             && !self.touch
             && *last != *origin
@@ -533,6 +633,19 @@ impl Place {
                     self.feed(a, Event::Released(button));
                 }
             }
+            Do::TurnMap if down => {
+                self.begin_drag(a);
+                if let Some(Held::Map { last, origin, .. }) = self.held {
+                    self.held = Some(Held::Turn { last, origin, moved: false });
+                }
+            }
+            Do::TurnMap if up => match self.held.take() {
+                Some(Held::Window(button)) => _ = self.feed(a, Event::Released(button)),
+                // (only pressed: back to how the flat picture shows it)
+                Some(Held::Turn { moved: false, .. }) => _ = self.posed(a.shared, |pose, site| pose.straight(site)),
+                _ => {}
+            },
+            Do::Walk if down => self.stand(a.shared),
             Do::ZoomIn | Do::ZoomOut | Do::ListUp | Do::ListDown => {
                 let more = matches!(input.action, Do::ZoomIn | Do::ListUp);
                 let list = matches!(input.action, Do::ListUp | Do::ListDown);
@@ -542,8 +655,7 @@ impl Place {
             Do::Statistics if down => self.open(a, Window::Statistics),
             Do::Numbers if down => self.no_numbers = !self.no_numbers,
             Do::Ping | Do::PingAttack | Do::PingDefend if down => {
-                if !self.over_window(a) {
-                    let Point { x, y } = self.node(a.shared);
+                if let Some(Point { x, y }) = self.aims(a.shared).filter(|_| !self.over_window(a)) {
                     self.out.push(Out::Signal { seat: self.number, what: input.action, at: (x, y) });
                 }
             }
@@ -556,8 +668,9 @@ impl Place {
             Do::NextOfKind | Do::PreviousOfKind if down => self.next_house(a, input.action == Do::PreviousOfKind),
             Do::StopWork | Do::StopWorkOfKind if down => self.stop_work(a, input.action == Do::StopWorkOfKind),
             Do::RepeatBuilding if down => {
-                if let Some(kind) = self.placed.filter(|_| self.seat.player.is_some() && !self.over_window(a)) {
-                    self.todo.push(Action::Build(self.node(a.shared), kind));
+                let kind = self.placed.filter(|_| self.seat.player.is_some() && !self.over_window(a));
+                if let Some((at, kind)) = self.aims(a.shared).zip(kind) {
+                    self.todo.push(Action::Build(at, kind));
                 }
             }
             Do::LastMessage if down => {
@@ -692,15 +805,32 @@ impl Place {
         let low = wusel_gpu::farthest(low, scale as f32, self.area.size(), self.land(shared).size());
         let zoom = (self.eye.zoom * by).clamp(low, high);
         let [x, y] = self.local();
+        let solid = self.posed(shared, |pose, site| {
+            // (whoever walks rises instead)
+            let zoom = if pose.walks() { site.camera.zoom * by } else { zoom * scale as f32 };
+            pose.zoom(site, zoom, [x, y])
+        });
+        if let Some(camera) = solid {
+            (self.eye.center, self.eye.zoom) = (camera.center, camera.zoom / scale as f32);
+            return;
+        }
         let at = [x - self.area.w as f32 / 2.0, y - self.area.h as f32 / 2.0];
         self.eye.zoom_to(self.land(shared), scale, zoom, at);
     }
 
-    /// Moves and zooms the view while keys or sticks are held.
-    pub fn glide(&mut self, a: Around, scroll: (f32, f32), zoom: f32, dt: f32, only: bool) {
+    /// Moves, zooms and turns the view while keys or sticks are held.
+    pub fn glide(&mut self, a: Around, scroll: (f32, f32), zoom: f32, turn: (f32, f32), dt: f32, only: bool) {
         let options = &a.shared.options;
         let (mut x, mut y) = scroll;
-        let mouse = self.hints == Hints::None && !self.touch;
+        let center = self.posed(a.shared, |pose, site| {
+            pose.tick(dt);
+            if turn != (0.0, 0.0) {
+                pose.look(turn.0 * TURNS[0] * dt, turn.1 * TURNS[1] * dt);
+            }
+            pose.follow(site)
+        });
+        self.eye.center = center.unwrap_or(self.eye.center);
+        let mouse = self.hints == Hints::None && !self.touch && !self.walks(a.shared);
         if options.edge_scroll && only && mouse && !self.outside && self.held.is_none() && !a.shared.mode.paused {
             let [px, py] = self.local();
             let edge = |at: f32, size: u32| (at >= size as f32 - EDGE) as i8 - (at < EDGE) as i8;
@@ -710,8 +840,11 @@ impl Place {
         let scale = self.near;
         if (x, y) != (0.0, 0.0) {
             let way = options.scroll_speed * scale as f32 * dt;
-            let land = self.land(a.shared);
-            self.eye.scroll(land, scale, [x.clamp(-1.0, 1.0) * way, y.clamp(-1.0, 1.0) * way]);
+            let to = [x, y].map(|v| v.clamp(-1.0, 1.0));
+            match self.posed(a.shared, |pose, site| pose.steer(site, to, way, dt)) {
+                Some(center) => self.eye.center = center,
+                None => self.scroll(a.shared, to.map(|v| v * way)),
+            }
         }
         if zoom != 0.0 && options.free_zoom {
             self.zoom(a.shared, (zoom * dt * 1.5).exp());
@@ -733,7 +866,7 @@ impl Place {
     /// Where the hand began to drag the map, if it does.
     pub fn drags_map(&self) -> Option<(f32, f32)> {
         match self.held {
-            Some(Held::Map { origin, .. }) if !self.touch => Some(origin),
+            Some(Held::Map { origin, .. } | Held::Turn { origin, .. }) if !self.touch => Some(origin),
             _ => None,
         }
     }
@@ -780,7 +913,9 @@ impl Place {
         if self.ui.paused && !self.ui.options.busy_pause {
             return;
         }
-        self.press_point(a, self.node(a.shared));
+        if let Some(at) = self.aims(a.shared) {
+            self.press_point(a, at);
+        }
     }
 
     pub fn press_point(&mut self, a: Around, at: Point) {
@@ -798,7 +933,7 @@ impl Place {
         if a.shared.look.first.is_none() || (self.ui.paused && !self.ui.options.busy_pause) {
             return false;
         }
-        let at = self.node(a.shared);
+        let Some(at) = self.aims(a.shared) else { return false };
         let game = a.shared.answers(a.state, self.viewpoint(a.shared));
         let builds = self.ui.road().is_some();
         if a.shared.options.quick_orders && !builds && game.node(at).flag.is_some() {
@@ -821,7 +956,7 @@ impl Place {
             self.feed(a, Event::Key(Key::Back));
             return;
         }
-        let at = self.node(a.shared);
+        let Some(at) = self.aims(a.shared) else { return };
         let node = a.shared.answers(a.state, self.viewpoint(a.shared)).node(at);
         if node.flag.is_some() {
             self.start_road(a, at);
@@ -929,8 +1064,10 @@ impl Place {
 
     /// For every picture: what somebody draws goes on to where the pointer is.
     pub fn draw_on(&mut self, a: Around) {
-        if self.draws && !self.over_window(a) {
-            let Point { x, y } = self.node(a.shared);
+        if self.draws
+            && !self.over_window(a)
+            && let Some(Point { x, y }) = self.aims(a.shared)
+        {
             self.out.push(Out::Signal { seat: self.number, what: Do::Draw, at: (x, y) });
         }
     }

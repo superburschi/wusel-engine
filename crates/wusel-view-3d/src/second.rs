@@ -264,8 +264,9 @@ pub struct Second {
     terrains: Vec<[u8; 2]>,
     roads: Vec<[Option<RoadKind>; 3]>,
     stones: Vec<[u8; 4]>,
-    /// Where one stands on each node
+    /// Where one stands on each node, and the lowest and the highest of them
     levels: Vec<f32>,
+    ends: [f32; 2],
     houses: Table<u32, Stood>,
     plots: Vec<Plot>,
     /// Those with something that was told
@@ -331,6 +332,7 @@ impl Second {
             roads: vec![[None; 3]; nodes],
             stones: vec![[0; 4]; nodes],
             levels: Vec::new(),
+            ends: [0.0; 2],
             houses: Table::default(),
             plots: vec![Plot::default(); nodes],
             grown: Vec::new(),
@@ -398,6 +400,11 @@ impl Second {
     /// How high one stands on each node.
     pub(crate) fn levels(&self) -> &[f32] {
         &self.levels
+    }
+
+    /// The lowest and the highest of them.
+    pub(crate) fn ends(&self) -> [f32; 2] {
+        self.ends
     }
 
     /// How high it is somewhere, but for what is between the nodes.
@@ -669,6 +676,9 @@ impl Second {
                     }
                 }
             }
+        }
+        if self.new || !moved.is_empty() {
+            self.ends = self.levels.iter().fold([f32::MAX, f32::MIN], |[low, high], l| [low.min(*l), high.max(*l)]);
         }
         if self.new || self.stones != told.stones || !moved.is_empty() {
             for (from, node) in self.nodes(told) {

@@ -90,6 +90,7 @@
 //! | [`eyes`], [`doing`], [`terrain`], [`coming`] | from the state to a scene |
 //! | [`answers`], [`letters`], [`mission`], [`names`] | from the state to the windows |
 //! | [`orders`] | from the windows to commands |
+//! | [`solid`] | the land in 3D instead of the flat picture |
 //! | [`sounds`], [`words`], [`keys`], [`options`], [`layout`], [`camera`] | as they say |
 //!
 //! Views of the same player share a scene and the pictures on the graphics
@@ -131,6 +132,7 @@ pub mod out;
 mod overlay;
 pub mod seat;
 pub mod shared;
+pub mod solid;
 pub mod sounds;
 pub mod table;
 pub mod terrain;
@@ -142,5 +144,6 @@ pub use options::{Options, Style};
 pub use out::{Heard, Out};
 pub use seat::Seat;
 pub use shared::{Mode, Who};
+pub use solid::{Find, Solid};
 pub use table::{Beside, Files, Table};
 pub use terrain::Terrain;

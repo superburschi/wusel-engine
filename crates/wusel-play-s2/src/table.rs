@@ -19,6 +19,7 @@ use crate::out::{Heard, Out};
 use crate::overlay;
 use crate::seat::{Around, Place, Seat, World, speed};
 use crate::shared::{Mode, Setup, Shared, Who};
+use crate::solid::{self, Find, Seen, Solid};
 use crate::sounds;
 use crate::terrain::Terrain;
 use crate::words::{self, Word};
@@ -31,7 +32,7 @@ use wusel_formats_s2::Image;
 use wusel_formats_s2::content::sound;
 use wusel_formats_s2::lbm::Lbm;
 use wusel_gpu::fine::Maker;
-use wusel_gpu::{Camera, Gpu};
+use wusel_gpu::Gpu;
 use wusel_input::cover::Cover;
 use wusel_input::device::{KEYBOARD, MOUSE};
 use wusel_input::devices::Devices;
@@ -61,6 +62,7 @@ use wusel_ui_s2::game::{self as ui, Action, Click, Game, Point, Road, Setting};
 use wusel_ui_s2::gpu::Renderer;
 use wusel_ui_s2::paint::Painter;
 use wusel_ui_s2::told;
+use wusel_view_3d::view::Played;
 use wusel_view_s2::look::{Look, MarkInfo, Site};
 use wusel_view_s2::s2look::S2Look;
 use wusel_view_s2::scene::{Land, Mark, Player, RoadKind};
@@ -145,6 +147,8 @@ pub struct Table {
     dressed: u32,
     /// A chapter is over: a picture and the words below it, until somebody presses something.
     closing: Option<(Arc<Image>, String)>,
+    /// Gets the land in 3D ready.
+    solid: solid::Builder,
 }
 
 /// What the first game brings along: how it looks, its interface and its words.
@@ -307,6 +311,7 @@ impl Table {
             rehearses: false,
             dressed: 0,
             closing: None,
+            solid: Default::default(),
         };
         table.set_seats(gpu, state, seats)?;
         Ok(table)
@@ -317,10 +322,40 @@ impl Table {
     /// The keys the players have changed.
     pub fn set_controls(&mut self, changes: wusel_input::controls::Controls) {
         self.shared.keys.changes = changes;
+        self.bind();
+    }
+
+    fn bind(&mut self) {
         let options = &self.shared.options;
         for (i, place) in self.places.iter().enumerate() {
             let bindings = self.shared.keys.bindings(options.pad, options.quick_orders, place.alone);
             self.input.player_mut(i).bindings = bindings;
+        }
+    }
+
+    /// Who finds the models with which the land is shown in 3D while [`Options::solid`] is on; `None`: it
+    /// stays flat. Until they are ready, seconds later, the flat picture is shown, and nobody is asked
+    /// before somebody wants that. After [`Solid::Failed`] this tries it again.
+    pub fn set_solid(&mut self, find: Option<Find>) {
+        self.solid.set_find(find);
+    }
+
+    /// Is the land shown in 3D?
+    pub fn solid(&self) -> Solid {
+        self.solid.state(&self.shared)
+    }
+
+    /// Waits until it can be shown in 3D, if it shall be: for pictures and tests.
+    pub fn finish_solid(&mut self, gpu: &Gpu, state: &State) {
+        self.solid_goes_on(gpu, state, true);
+    }
+
+    fn solid_goes_on(&mut self, gpu: &Gpu, state: &State, wait: bool) {
+        let used: Vec<usize> = self.places.iter().map(|p| p.viewer).collect();
+        self.solid.go_on(gpu, &mut self.shared, state, Now::new(state, self.part), &used, wait);
+        let turns = matches!(self.solid(), Solid::Coming | Solid::On);
+        if std::mem::replace(&mut self.shared.keys.solid, turns) != turns {
+            self.bind();
         }
     }
 
@@ -439,7 +474,8 @@ impl Table {
 
     /// Finer pictures of what was seen last are on their way.
     pub fn is_loading(&self) -> bool {
-        self.shared.viewers.iter().any(|v| v.view.is_loading())
+        let solid = self.solid() == Solid::On;
+        self.shared.viewers.iter().any(|v| v.view.is_loading() || solid && v.solid.as_ref().is_some_and(|played| !played.show.settled()))
     }
 
     /// The pictures of [`Self::set_options`] are not to be seen yet.
@@ -921,10 +957,10 @@ impl Table {
         }
         let only = self.places.len() == 1 && self.area.is_none();
         for i in 0..self.places.len() {
-            let (scroll, zoom) = (self.input.scroll(i), self.input.zoom(i));
+            let (scroll, zoom, turn) = (self.input.scroll(i), self.input.zoom(i), self.input.turn(i));
             let a = around!(self, state);
             let place = &mut self.places[i];
-            place.glide(a, scroll, zoom, dt, only);
+            place.glide(a, scroll, zoom, turn, dt, only);
             place.draw_on(a);
             place.settle_focus(a);
             place.end_frame(a);
@@ -1219,18 +1255,18 @@ impl Table {
 
     /// Takes in what has changed on the land.
     fn look(&mut self, state: &State) {
-        for (n, viewer) in self.shared.viewers.iter_mut().enumerate() {
-            let land = &viewer.eyes.scene.land;
+        for n in 0..self.shared.viewers.len() {
+            let land = &self.shared.viewers[n].eyes.scene.land;
             let mut windows = Vec::new();
             for place in self.places.iter().filter(|p| p.viewer == n) {
                 let scale = place.ui.scale();
-                windows.push(view::window(land, &place.camera(), place.area.size()));
+                windows.push(Seen::new(place, &self.shared).window);
                 // At most a quarter of the view.
                 let size = (place.area.w / 2, place.area.h / 2);
                 windows.extend(place.worlds.values().map(|w| view::window(land, &w.eye.camera(scale), size)));
             }
             if !windows.is_empty() {
-                viewer.eyes.look(state, &windows);
+                self.shared.viewers[n].eyes.look(state, &windows);
             }
         }
     }
@@ -1354,10 +1390,9 @@ impl Table {
         for place in &self.places {
             let eyes = &self.shared.viewers[place.viewer].eyes;
             let land = &eyes.scene.land;
-            let camera = place.camera();
-            let window = view::window(land, &camera, place.area.size());
+            let seen = Seen::new(place, &self.shared);
             let whole = self.size.0 as f32;
-            for p in eyes::nodes(land, &window) {
+            for p in eyes::nodes(land, &seen.window) {
                 if land.fog[land.index(p.x, p.y)] != wusel_view_s2::scene::Fog::Visible {
                     continue;
                 }
@@ -1367,7 +1402,7 @@ impl Table {
                     if known || heard.iter().filter(|(_, h)| h.sound == sound).count() >= 3 {
                         return;
                     }
-                    let x = place.area.x as f32 + screen(land, &camera, place.area.size(), p)[0];
+                    let x = place.area.x as f32 + seen.screen((p.x, p.y))[0];
                     let volume = place.eye.zoom.clamp(0.3, 1.0);
                     let pan = (x / whole * 2.0 - 1.0).clamp(-1.0, 1.0) * 0.7;
                     let at = Some((p.x, p.y));
@@ -1433,10 +1468,8 @@ impl Table {
     pub fn water(&self, state: &State) -> u32 {
         let (mut water, mut all) = (0, 0);
         for place in &self.places {
-            let land = place.land(&self.shared);
-            let camera = place.camera();
-            let window = view::window(land, &camera, place.area.size());
-            for p in eyes::nodes(land, &window) {
+            let window = Seen::new(place, &self.shared).window;
+            for p in eyes::nodes(place.land(&self.shared), &window) {
                 all += 1;
                 let around = state.world.around(p);
                 water += around.iter().all(|s| s.kind == wusel_s2::ground::SurfaceKind::Water) as u32;
@@ -1466,6 +1499,7 @@ impl Table {
             self.arrange();
         }
         self.take_looks(gpu, false);
+        self.solid_goes_on(gpu, state, false);
         let now = Now::new(state, self.part);
         let begun = self.worlds(gpu, target, state, now, others);
         if self.shared.bare {
@@ -1516,7 +1550,9 @@ impl Table {
             None => wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         };
         let first = load;
-        let land = self.sharpen.land(gpu, target, self.shared.options.sharpen);
+        // (that is for enlarged pictures, and there are none in 3D)
+        let flat = self.places.iter().all(|p| self.shared.solid(p.viewer).is_none());
+        let land = self.sharpen.land(gpu, target, if flat { self.shared.options.sharpen } else { 0 });
         loop {
             let mut busy = vec![false; self.shared.viewers.len()];
             let (round, later): (Vec<_>, Vec<_>) =
@@ -1535,7 +1571,9 @@ impl Table {
                     let place = &self.places[i];
                     let crate::layout::Area { x, y, w, h } = place.area;
                     let other = others.get(i).copied();
-                    paint(&mut pass, &self.shared.viewers[place.viewer], [x, y, w, h], self.size, other);
+                    let viewer = &self.shared.viewers[place.viewer];
+                    let solid = self.shared.solid(place.viewer);
+                    paint(&mut pass, viewer, solid, [x, y, w, h], self.size, other);
                 }
                 if goes_on {
                     whole(&mut pass, &land);
@@ -1570,10 +1608,16 @@ impl Table {
     /// Prepares the world of a seat's view.
     fn world(&mut self, gpu: &Gpu, state: &State, now: Now, i: usize) {
         let place = &self.places[i];
-        let camera = place.camera();
-        let window = view::window(place.land(&self.shared), &camera, place.area.size());
-        let marks = self.marks(state, i, &window);
-        let place = &self.places[i];
+        let (camera, size, view) = (place.camera(), place.area.size(), place.view(&self.shared));
+        let seen = Seen::new(place, &self.shared);
+        let mut window = seen.window;
+        let mut marks = self.marks(state, i, &seen);
+        let mut placed = Vec::new();
+        if view.is_some() {
+            // (one sees to the horizon)
+            window = solid::all(place.land(&self.shared));
+            placed = seen.marks(std::mem::take(&mut marks));
+        }
         let mut roads: Vec<&Road> = place.sent.iter().map(|s| &s.0).collect();
         roads.extend(place.ui.road());
         let preview = self.preview(state, i);
@@ -1584,8 +1628,13 @@ impl Table {
         viewer.eyes.scene.marks = marks;
         let hidden: Vec<_> = roads.iter().flat_map(|r| lay(&mut viewer.eyes.scene.land, r)).collect();
         viewer.view.smooth = smooth;
-        if !self.shared.blind {
-            viewer.view.prepare(gpu, place.area.size(), &viewer.eyes.scene, &camera);
+        if let (Some(view), Some(solid)) = (&view, &mut viewer.solid) {
+            solid.tell(&viewer.eyes.scene);
+            solid.prepare(gpu, size, view);
+            let marks = placed.iter().map(|(mark, at, zoom)| (mark, *at, *zoom));
+            viewer.view.prepare_marks(gpu, size, &viewer.eyes.scene, &camera, marks);
+        } else if !self.shared.blind {
+            viewer.view.prepare(gpu, size, &viewer.eyes.scene, &camera);
         }
         for (node, old) in hidden.into_iter().rev() {
             viewer.eyes.scene.land.roads[node] = old;
@@ -1613,7 +1662,7 @@ impl Table {
         viewer.view.smooth = self.shared.options.smooth;
         viewer.view.prepare(gpu, (w, h), &viewer.eyes.scene, &camera);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        paint(&mut pass(&mut encoder, target, wgpu::LoadOp::Load), viewer, at.area, self.size, other);
+        paint(&mut pass(&mut encoder, target, wgpu::LoadOp::Load), viewer, None, at.area, self.size, other);
         gpu.queue.submit([encoder.finish()]);
     }
 
@@ -1621,7 +1670,7 @@ impl Table {
     fn preview(&self, state: &State, i: usize) -> Option<Road> {
         let place = &self.places[i];
         let road = place.ui.road().filter(|_| self.shared.options.road_preview && !place.touch)?;
-        let to = place.node(&self.shared);
+        let to = place.aims(&self.shared)?;
         let game = self.shared.answers(state, place.viewpoint(&self.shared));
         let way = game.road(road, to)?;
         let mut more = Road { start: *road.points.last()?, points: Vec::new(), route: Vec::new(), ..road.clone() };
@@ -1649,7 +1698,7 @@ impl Table {
         std::iter::once(Mark::new(at.x, at.y, MarkInfo::Cursor(site))).chain(around).collect()
     }
 
-    fn marks(&self, state: &State, i: usize, window: &view::Window) -> Vec<Mark> {
+    fn marks(&self, state: &State, i: usize, seen: &Seen) -> Vec<Mark> {
         let place = &self.places[i];
         let land = place.land(&self.shared);
         let options = &self.shared.options;
@@ -1661,7 +1710,7 @@ impl Table {
         // (a setting of the second game; the first one has no pictures for it)
         let military = if is_first { Military::Off } else { options.military_aid };
         if let Some(player) = place.seat.player.filter(|_| place.shows_places(&self.shared)) {
-            for p in eyes::nodes(land, window) {
+            for p in seen.nodes() {
                 if let Some(site) = names::site_mark(state.quality(p, player)) {
                     marks.push(Mark::new(p.x, p.y, MarkInfo::Site(site)));
                     if military != Military::Off && aid::military_site(state, p, player) {
@@ -1672,7 +1721,7 @@ impl Table {
         }
         if let Some(player) = place.seat.player.filter(|_| military == Military::Attack) {
             let finder = &mut *self.shared.finder.borrow_mut();
-            for p in eyes::nodes(land, window) {
+            for p in seen.nodes() {
                 if place.targets.attackable(state, finder, player, p) {
                     marks.push(Mark::new(p.x, p.y, MarkInfo::Target));
                 }
@@ -1698,21 +1747,22 @@ impl Table {
         // Nothing hovers over the map while a finger or a window is used.
         let steps = place.contexts(&self.shared).contains(&input_context::MENU);
         let hovers = !place.touch && !steps && !place.waiting;
-        let q = names::rules_point(place.node(&self.shared));
+        let q = place.aims(&self.shared).map(names::rules_point);
         if options.ui.ranges {
             // Of the building in a menu, else of the one below the pointer.
             let game = self.shared.answers(state, place.viewpoint(&self.shared));
             let menu = place.ui.range(&game).map(|(at, reach)| (names::rules_point(at), u32::from(reach)));
             let here = || {
                 let shows = hovers && !place.over_window(around!(self, state));
-                aid::reach(state, place.seat.player, q).filter(|_| shows).map(|reach| (q, reach))
+                let q = q.filter(|_| shows)?;
+                aid::reach(state, place.seat.player, q).map(|reach| (q, reach))
             };
             if let Some((center, reach)) = menu.or_else(here) {
                 let ring = aid::ring(state, center, reach);
                 marks.extend(ring.into_iter().map(|p| Mark::new(p.x, p.y, MarkInfo::Range)));
             }
         }
-        if hovers && (!is_first || self.shared.options.ui.direct_windows) {
+        if let Some(q) = q.filter(|_| hovers && (!is_first || self.shared.options.ui.direct_windows)) {
             let p = names::point(q);
             let site = place.seat.player.and_then(|player| names::site_mark(state.quality(q, player)));
             marks.push(Mark::new(p.x, p.y, MarkInfo::Cursor(site)));
@@ -1728,10 +1778,9 @@ impl Table {
         place.ui.scrolls = drags;
         let place = &self.places[i];
         let mut below = Painter::new(&a.shared.look);
-        let camera = place.camera();
-        let window = view::window(place.land(a.shared), &camera, place.area.size());
-        overlay::numbers(place, a, &window, &mut below);
-        overlay::buildings(place, a, &window, &mut below);
+        let seen = Seen::new(place, a.shared);
+        overlay::numbers(place, a, &seen, &mut below);
+        overlay::buildings(place, a, &seen, &mut below);
         let mut draws = below.out;
         let game = a.shared.answers(state, place.viewpoint(a.shared));
         draws.extend(place.ui.paint(&game));
@@ -1804,15 +1853,13 @@ impl Table {
 
     /// Moves a view by pixels of the screen.
     pub fn scroll(&mut self, seat: usize, by: [f32; 2]) {
-        let place = &mut self.places[seat];
-        place.eye.scroll(&self.shared.viewers[place.viewer].eyes.scene.land, place.near, by);
+        self.places[seat].scroll(&self.shared, by);
     }
 
     /// Where a node is in the window.
     pub fn screen(&self, seat: usize, node: Pt) -> (f32, f32) {
         let place = &self.places[seat];
-        let camera = place.camera();
-        let [x, y] = screen(place.land(&self.shared), &camera, place.area.size(), node);
+        let [x, y] = Seen::new(place, &self.shared).screen((node.x, node.y));
         (place.area.x as f32 + x, place.area.y as f32 + y)
     }
 }
@@ -1828,18 +1875,6 @@ mod input_context {
 fn shades(look: &S2Look, nation: wusel_formats_s2::content::Nation, color: [u8; 3]) -> Player {
     let own = (0..8).map(|i| look.player(nation, i));
     own.into_iter().find(|p| p.color == color).unwrap_or_else(|| Player::new(nation, color))
-}
-
-/// Pixels of a view where a node is; of several places the one nearest to the
-/// middle.
-fn screen(land: &Land, camera: &Camera, size: (u32, u32), p: Pt) -> [f32; 2] {
-    let at = land.place(p.x as i32, p.y as i32);
-    let whole = land.size();
-    let size = [size.0 as f32, size.1 as f32];
-    [0, 1].map(|i| {
-        let away = (at[i] - camera.center[i] + whole[i] / 2.0).rem_euclid(whole[i]) - whole[i] / 2.0;
-        away * camera.zoom + size[i] / 2.0
-    })
 }
 
 /// Puts a road on the land for a picture. Returns what was there.
@@ -1898,10 +1933,12 @@ fn whole(pass: &mut wgpu::RenderPass, target: &wgpu::TextureView) {
     pass.set_scissor_rect(0, 0, w, h);
 }
 
-/// Draws what a viewer's view has prepared into a part of the target.
+/// Draws what a viewer's view has prepared into a part of the target. `solid`: that is only the marks,
+/// and the land comes from there.
 fn paint(
     pass: &mut wgpu::RenderPass,
     viewer: &crate::shared::Viewer,
+    solid: Option<&Played>,
     [x, y, w, h]: [u32; 4],
     whole: (u32, u32),
     other: Option<&dyn view::Other>,
@@ -1913,8 +1950,12 @@ fn paint(
     }
     pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
     pass.set_scissor_rect(x, y, right - x, bottom - y);
-    match other {
-        Some(other) => viewer.view.paint_among(pass, other),
-        None => viewer.view.paint(pass),
+    match (solid, other) {
+        (Some(solid), _) => {
+            solid.show.paint(pass);
+            viewer.view.paint_things(pass);
+        }
+        (None, Some(other)) => viewer.view.paint_among(pass, other),
+        (None, None) => viewer.view.paint(pass),
     }
 }

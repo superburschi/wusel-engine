@@ -19,6 +19,7 @@ test = false
 anyhow.workspace = true
 log.workspace = true
 png.workspace = true
+pollster = "1.0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wgpu = "30.0.1"
@@ -27,11 +28,13 @@ wusel-drawings = { path = "../wusel-drawings" }
 wusel-formats-s1 = { path = "../wusel-formats-s1" }
 wusel-formats-s2 = { path = "../wusel-formats-s2" }
 wusel-gpu = { path = "../wusel-gpu" }
+wusel-gpu3d = { path = "../wusel-gpu3d" }
 wusel-input = { path = "../wusel-input" }
 wusel-looks = { path = "../wusel-looks" }
 wusel-players = { path = "../wusel-players" }
 wusel-s2 = { path = "../wusel-s2" }
 wusel-ui-s2 = { path = "../wusel-ui-s2" }
+wusel-view-3d = { path = "../wusel-view-3d" }
 wusel-view-s2 = { path = "../wusel-view-s2" }
 
 [dev-dependencies]

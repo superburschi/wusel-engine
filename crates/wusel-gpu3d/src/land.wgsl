@@ -44,7 +44,8 @@ struct Point {
     // What changes so slowly that the corners are enough: the sun that clouds let through, the part
     // that the haze hides, how hot lava is there
     @location(5) slow: vec3f,
-    @location(6) place: vec2f,
+    // Its last: how flat it is seen, as `low`
+    @location(6) place: vec3f,
 }
 
 @vertex
@@ -61,7 +62,7 @@ fn vs_land(@builtin(vertex_index) number: u32, tile: Tile) -> Point {
     let hot = smoothstep(0.25, 0.7, hills(flat / look.shallow.w * 0.09 + frame.rays[0].w * 0.02).x);
     return Point(frame.matrix * vec4f(world, 1.0), tile.own.xy + steps * tile.own.z,
         tile.other.xy + steps * tile.other.z, vec3f(tile.own.w, tile.other.w, tile.more.y),
-        suns.fine, suns.coarse, vec3f(between_clouds(world), hidden(world), hot), flat);
+        suns.fine, suns.coarse, vec3f(between_clouds(world), hidden(world), hot), vec3f(flat, low(world)));
 }
 
 // Dark red at its edge, yellow where it is hottest
@@ -88,7 +89,7 @@ fn fs_land(in: Point) -> @location(0) vec4f {
     if colour.a > 0.01 {
         light += embers(smoothstep(0.62 - 0.62 * in.slow.z, 1.0, colour.a) * (0.25 + 0.75 * in.slow.z));
     }
-    return vec4f(kept_light(hazy(light, vec2f((1.0 - in.slow.y) * known(in.place), in.slow.y))), 1.0);
+    return vec4f(kept_light(hazy(light, between(in.slow.y, known(in.place.xy), in.place.z))), 1.0);
 }
 
 // What dull ground throws back in the colour of the light
@@ -266,7 +267,8 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
     hides = mix(hides, 1.0, white);
     // Where it ends it is thin
     let thin = saturate(depth / 0.05);
-    colour = colour * (1.0 - haze) * known(p.xz) + frame.haze.rgb * hides * haze;
+    let air = between(haze, known(p.xz), low(p));
+    colour = colour * air.x + frame.haze.rgb * hides * air.y;
     // (the light of what is below is already as it is kept: so is this)
     return vec4f(kept_light(colour / max(hides, 0.001)) * hides, hides) * thin;
 }

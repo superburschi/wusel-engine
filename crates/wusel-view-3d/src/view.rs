@@ -224,7 +224,25 @@ impl Played {
     }
 
     /// For a [`crate::pose::Pose`]: what a flat picture with this camera shows.
-    pub fn site<'a>(&'a self, camera: Camera, size: (u32, u32), keep: &'a dyn Fn([f32; 2]) -> [f32; 2]) -> Site<'a> {
-        Site { ground: self.show.ground(), flat: self.second.scale().flat(), camera, size, keep }
+    pub fn site<'a>(
+        &'a self,
+        camera: Camera,
+        size: (u32, u32),
+        keep: &'a dyn Fn([f32; 2]) -> [f32; 2],
+        walls: &'a dyn Fn([f32; 3]) -> bool,
+    ) -> Site<'a> {
+        Site { ground: self.show.ground(), flat: self.second.scale().flat(), camera, size, keep, walls }
+    }
+
+    /// Is that in a house, or so close to its wall that one would see through it?
+    pub fn walls(&self, [x, y, z]: [f32; 3]) -> bool {
+        const CLOSE: f32 = 0.7;
+        let shape = &self.second.shape;
+        self.second.boxes(&self.stage.stock).any(|(_, place, [low, high])| {
+            let [dx, dz] = shape.way([place.at[0], place.at[2]], [x, z]);
+            let at = place.within([dx, y - place.at[1], dz]);
+            let close = CLOSE / place.size;
+            (0..3).all(|i| at[i] > low[i] - close && at[i] < high[i] + close)
+        })
     }
 }
