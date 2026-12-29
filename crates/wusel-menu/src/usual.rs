@@ -656,7 +656,8 @@ fn fills(page: &Page, room: &Room, theme: &Theme) -> bool {
 /// A small screen in somebody's hands: there is room for much, but whatever is touched takes a lot
 /// of it.
 fn is_held(room: &Room) -> bool {
-    room.touch && room.h < 1040.0
+    // (also where the letters are small and the finger is not: eleven rows are few)
+    room.touch && room.h < (12.0 * room.finger).max(1040.0)
 }
 
 /// Around a page.
@@ -688,7 +689,7 @@ fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
         }
     }
     let rim = if theme.panels { 2.0 * theme.look(Plate::Panel).pad_y } else { 0.0 };
-    let list = scroll(page.id.at(1), column(kids).gap(12.0)).height(Len::Fit).most(0.0, room.h - 32.0 - rim);
+    let list = scroll(page.id.at(1), column(kids).gap(12.0)).height(Len::Fit).most(0.0, room.h - 36.0 - rim);
     let list = column(vec![list]).width(Len::Units(width));
     let list = if theme.panels { list.plate(Plate::Panel) } else { list };
     foot.extend(skin::hints(page));
@@ -1002,7 +1003,8 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
     let both = tale.is_some();
     // (between a story and several rows of buttons there is no room for it on a small screen: it
     // floats beside what somebody is at)
-    let tight = both && !side.is_empty() && (room.h < 940.0 || is_held(room)) && act.is_some_and(|p| count(&p.body) > 1);
+    let buttons = act.map_or(0, |p| if let Body::Items(l) = &p.body { l.items.len() } else { 0 });
+    let tight = both && (buttons > 1 && !side.is_empty() && (room.h < 940.0 || is_held(room)) || buttons > 2 && is_held(room));
     let explains = explains.filter(|_| !tight);
     // (and of those buttons only the one of the page stays where they take the most)
     let mut stays = None;
@@ -1011,21 +1013,35 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
         side.extend(l.items.iter().enumerate().filter(|(n, _)| *n != main).map(|(_, i)| button(i, true)));
         stays = Some(button(&l.items[main], low));
     }
-    beside.extend(tale.map(|t| if page.is_steady() { t } else { scroll(page.id.at(5), t) }));
-    if !side.is_empty() {
-        let side = scroll(page.id.at(2), column(side).gap(if is_held(room) { 8.0 } else { 14.0 }));
-        beside.push(if both { side.height(Len::Fit).most(0.0, room.h * 0.34) } else { side });
+    let with_side = !side.is_empty();
+    if both && with_side && is_held(room) {
+        // (two windows above each other would be two slits there: one for both, and what the page is for
+        // stays below it)
+        // (one that begins at its top for whatever is chosen has a name of its own, see `steady_story`)
+        let own = tale.as_ref().filter(|t| matches!(t.kind, Kind::Scroll { .. })).map(|t| t.id);
+        let tale = tale.map(|mut t| if own.is_some() { t.kids.pop().unwrap_or_else(space) } else { t });
+        side.splice(0..0, tale);
+        let all = scroll(own.unwrap_or(page.id.at(5)), column(side).gap(8.0));
+        beside.push(if own.is_some() { all.steady() } else { all });
+    } else {
+        beside.extend(tale.map(|t| if page.is_steady() { t } else { scroll(page.id.at(5), t) }));
+        if !side.is_empty() {
+            let side = scroll(page.id.at(2), column(side).gap(if is_held(room) { 8.0 } else { 14.0 }));
+            beside.push(if both { side.height(Len::Fit).most(0.0, room.h * 0.34) } else { side });
+        }
     }
     if let (Some(n), false, true) = (explains, low, has_side) {
         // (beside a story and a corner that is taken every line counts)
-        beside.push(explain(if (both && corner.is_some()) || is_held(room) { 2 } else { n.max(3) }).wide());
+        let full = both && (corner.is_some() || with_side && room.h < 1100.0);
+        beside.push(explain(if full || is_held(room) { 2 } else { n.max(3) }).wide());
     } else if let (Some(n), false) = (explains, low) {
         foot.push(explain(n).wide());
     }
     beside.extend(only);
     let beside_taken = beside.is_empty() && act.is_some_and(|p| matches!(p.body, Body::Own(_)));
     if let Some(a) = act {
-        let mut all = stays.unwrap_or_else(|| aside(a, room, low));
+        // (four buttons as high as they like would push the page out of its window)
+        let mut all = stays.unwrap_or_else(|| aside(a, room, low || buttons > 3 && room.h < 1100.0));
         let below = beside.is_empty() && (wide_table || matches!(a.body, Body::Own(_)));
         // the line about the buttons lies beside the corner, not under it
         if let (Some(_), Len::Units(h), false) = (corner, all.h, below || low || page.hints.is_empty()) {

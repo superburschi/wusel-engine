@@ -412,7 +412,9 @@ pub(super) fn campaign(page: &Page, parts: &mut Parts, room: &Room, theme: &Them
         // (a number alone says nothing that its place on the way does not say)
         let line = seen.filter(|i| !low && !i.note.is_empty()).map(|i| format!("{} · {}", i.badge, i.note));
         let line_h = if line.is_some() { body.size * body.line + 12.0 } else { 0.0 };
-        let tips_h = tips.map_or(0.0, |t| tall_as(&[t], side_w - 24.0, 1.0, theme) + 12.0);
+        // (a line more than reckoned costs the land a little of its height, a line less than there are would
+        // push the page out of its window)
+        let tips_h = tips.map_or(0.0, |t| tall_as(&[t], side_w - 24.0, 1.0, theme) + (body.size * body.line).ceil() + 12.0);
         let button_h = if own { theme.target.max(room.finger) + 40.0 } else { 0.0 };
         let land_h = (high - line_h - tips_h - button_h).min(side_w * 0.7);
         if let Some(p) = seen.and_then(|i| i.pic).or(*pic).filter(|_| land_h >= 80.0) {

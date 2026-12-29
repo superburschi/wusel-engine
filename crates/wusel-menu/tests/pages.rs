@@ -9,6 +9,7 @@ use wusel_input::{device::PadButton as B, key::Key};
 use wusel_menu::{KINDS, sample, world::World};
 use wusel_ui::{
     draw::Cmd,
+    geom::Sides,
     node::{Id, id},
     page::{Body, Cell, Value},
     screen::Screen,
@@ -33,6 +34,50 @@ fn kinds(world: &str) -> Vec<&'static str> {
 fn sizes() -> Vec<(&'static str, Screen)> {
     let some = std::env::var("WUSEL_SIZES").unwrap_or_default();
     screens().into_iter().filter(|s| some.is_empty() || some.split(',').any(|x| x == s.0)).collect()
+}
+
+/// Only frames within a page move, never the page with everything on it: two bars beside each other
+/// are one too many, above all under a finger (a tester's phone). Where the letters are the largest there
+/// are, a few pages have no other way.
+#[test]
+fn no_page_moves_as_a_whole() {
+    let phone = |d: f32| Screen { safe: Sides { left: 96.0, bottom: 40.0, ..Default::default() }, ..Screen::new(2400.0, 1080.0) }.touched(d);
+    let all = [
+        ("small phone", phone(19.0), &["briefing", "files", "free", "result"][..]),
+        ("phone", phone(17.0), &[]),
+        ("phone of the report", phone(15.7), &[]),
+        ("the same, small letters", phone(15.7).zoomed(0.8), &[]),
+        ("large phone", phone(13.0), &[]),
+        ("few dots", phone(11.0), &[]),
+        ("wide phone", Screen::new(1600.0, 720.0).touched(10.6), &[]),
+        ("tablet", Screen::new(1920.0, 1200.0).touched(8.8), &[]),
+        ("hand", Screen::new(1280.0, 800.0).touched(8.5), &[]),
+        ("handheld", Screen::new(1280.0, 720.0), &[]),
+        ("desk", Screen::new(1920.0, 1080.0), &[]),
+    ];
+    let bad = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for (size, screen, known) in all {
+            let bad = &bad;
+            s.spawn(move || {
+                for (world, make) in WORLDS {
+                    for skin in SKINS {
+                        for kind in kinds(world).into_iter().filter(|k| !known.contains(k)) {
+                            let mut d = Desk::new(skin, "de", screen, make());
+                            d.show(kind);
+                            d.wait(0.3);
+                            if d.ui.moves_as_a_whole() {
+                                let r = d.ui.room();
+                                bad.lock().unwrap().push(format!("{size} ({:.0}x{:.0}): {kind}, {world}, {skin}", r.w, r.h));
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let bad = bad.into_inner().unwrap();
+    assert!(bad.is_empty(), "these pages move as a whole:\n{}", bad.join("\n"));
 }
 
 /// One thread per size.
