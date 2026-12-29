@@ -169,7 +169,7 @@ pub struct JobRun {
     pub good: u8,
     /// Origin of the *_VIRTUAL offsets (building hotspot or work target).
     pub anchor: Pos,
-    /// Where the carrier accepted the job (it walks back there).
+    /// Where the carrier accepted the job: only carriers have it.
     pub return_to: Option<Pos>,
     /// `target` carries a work reservation (world flag 0x20) of this job.
     pub reserved: bool,

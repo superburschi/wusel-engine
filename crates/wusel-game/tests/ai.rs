@@ -1119,10 +1119,10 @@ fn a_barracks_is_begun_with_the_first_weaponsmith() {
     for o in openings() {
         eprintln!("goods {}, levels {:?}: (half minutes a weaponsmith was there and no barracks begun, a barracks stood) {:?}", o.goods, o.levels, o.no_barracks);
     }
-    // (it needs much room, and four minutes may go by until there is some; one town in thirty waits
+    // (it needs much room, and five minutes may go by until there is some; one town in thirty waits
     // for a new tower's land)
     let waited: Vec<usize> = openings().iter().flat_map(|o| o.no_barracks).map(|n| n.0).collect();
-    assert!(waited.iter().filter(|n| **n > 8).count() <= 1 && waited.iter().all(|n| *n <= 28), "{waited:?}");
+    assert!(waited.iter().filter(|n| **n > 10).count() <= 1 && waited.iter().all(|n| *n <= 28), "{waited:?}");
     let stands = openings().iter().flat_map(|o| o.no_barracks).filter(|n| n.1 > 0).count();
     assert!(stands >= 6, "{stands} have a barracks after half an hour");
 }

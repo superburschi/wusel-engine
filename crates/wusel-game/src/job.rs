@@ -757,19 +757,8 @@ impl Game {
             Some(false) => return self.job_failed(id, run),
             None => {}
         }
-        if let Some(to) = run.return_to {
-            // carriers walk back to where they accepted the job, available again
-            self.release_settler(id);
-            if self.eco_of(to) == self.eco_of(self.entities.get(id).unwrap().pos) {
-                self.entities
-                    .settler_mut(id)
-                    .unwrap()
-                    .walker
-                    .go(to, wflag::CLOSE_ENOUGH);
-            }
-        } else {
-            self.release_settler(id);
-        }
+        // (a carrier stays where he has put his good down, until he is called again or stands in the way)
+        self.release_settler(id);
     }
 
     pub(crate) fn release_work_cell(&mut self, p: Pos) {
