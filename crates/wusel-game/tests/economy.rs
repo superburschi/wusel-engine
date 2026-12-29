@@ -8,6 +8,7 @@ use wusel_game::entity::{Activity, Id, JobRun, Kind, PileRole, RoleState};
 use wusel_game::game::{Command, Game, PriorityMove};
 use wusel_game::grid::{Pos, Spiral};
 use wusel_game::nature::Search;
+use wusel_game::script::ScriptOutput;
 use std::sync::{Arc, OnceLock};
 
 fn rules() -> Arc<wusel_game::rules::Rules> {
@@ -671,6 +672,32 @@ fn makes_all_tools(g: &mut Game, smith: Id, tribe: u8) {
     });
     eprintln!("tribe {tribe}: all tools after {t:?}, {}", describe(g, smith));
     assert!(t.is_some(), "tribe {tribe} never makes {:?}", missing(g));
+}
+
+/// A script that counts the settlers of a place finds the smith inside his smithy, too: at the door
+/// he went in by, as one of his trade and among all, and nowhere else.
+#[test]
+fn scripts_count_whoever_is_inside() {
+    let Some((mut g, smith)) = smithy(0) else { return };
+    let inside = |g: &Game| g.entities.building(smith).is_some_and(|b| b.worker_inside);
+    let (place, tribe) = (g.entities.get(smith).unwrap().pos, 0);
+    let door = g.building_info(tribe, bt("TOOLSMITH")).unwrap().door;
+    let (x, y) = (place.x + door.0, place.y + door.1);
+    let count = |g: &mut Game, who: &str, (x, y): (i32, i32), r: i32| -> i32 {
+        g.script.outbox.clear();
+        g.run_line(1, &format!("dbg.stm(Settlers.AmountInArea(1, Settlers.{who}, {x}, {y}, {r}))"));
+        let said = |o: &ScriptOutput| if let ScriptOutput::Literal(t) = o { t.parse().ok() } else { None };
+        g.script.outbox.iter().find_map(said).unwrap()
+    };
+    assert!(run_until(&mut g, 4_000, inside).is_some());
+    let man = g.entities.building(smith).unwrap().worker;
+    assert!(!g.on_map(man), "he has no cell of his own");
+    assert_eq!((count(&mut g, "SMITH", (x, y), 0), count(&mut g, "SMITH", (x, y), 3)), (1, 1));
+    assert_eq!(count(&mut g, "SMITH", (x + 4, y), 3), 0, "not beside it");
+    assert_eq!(count(&mut g, "MINER", (x, y), 3), 0, "no other trade");
+    let everybody = count(&mut g, "ANY_SETTLER", (x, y), 0);
+    let outside = g.world.map_obj[g.world.idx(Pos { x, y })];
+    assert_eq!(everybody, 1 + i32::from(g.entities.settler(outside).is_some()));
 }
 
 /// The smith of every tribe has a pile for each of the seven tools, also where the original puts

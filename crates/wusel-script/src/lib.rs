@@ -20,7 +20,7 @@ mod interp;
 pub mod lexer;
 pub mod parser;
 pub mod pattern;
-mod stdlib;
+pub mod stdlib;
 pub mod value;
 
 pub use value::{LStr, Table, Value};

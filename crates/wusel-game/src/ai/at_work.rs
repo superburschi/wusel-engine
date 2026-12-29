@@ -25,6 +25,8 @@ const FARTHEST: i32 = 40;
 /// A stonecutter for so many stones in the rocks, and so many of them at most.
 const ROCKS_EACH: u32 = 40;
 const MOST_CUTTERS: usize = 6;
+/// With a plan: stones in the rocks on its own land for each stonecutter. With fewer it looks for new land first.
+const FOR_ONE_MORE: u32 = 20;
 /// Less coal or ore than this in all its stores and houses: somebody waits for it.
 const HARDLY_ANY: u32 = 8;
 
@@ -106,7 +108,7 @@ impl EcoAi {
     /// With a plan: there are rocks for one stonecutter more.
     pub(super) fn has_rocks_for_more(&self, g: &Game, player: u8, pa: &PlayerAi) -> bool {
         let at_work = self.count_all(pa, b::STONECUTTER).saturating_sub(self.spent(g, player, pa));
-        self.in_ground(g, player, ROCKS) / pa.skill().each.max(1) > at_work as u32
+        self.in_ground(g, player, ROCKS) / FOR_ONE_MORE > at_work as u32
     }
 
     /// With a plan: stonecutters that have hardly any stones left within reach, those that share a rock one after the

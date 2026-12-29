@@ -359,6 +359,7 @@ impl Game {
             self.make_unit(p);
         } else {
             self.sched.register(p, 1);
+            self.put_down(p);
         }
         true
     }

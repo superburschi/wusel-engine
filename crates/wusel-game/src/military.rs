@@ -505,7 +505,7 @@ pub struct Military {
     pub barracks: BTreeMap<Id, Barracks>,
     /// Lookout towers: alarm currently on.
     pub lookouts: BTreeMap<Id, (u32, bool)>,
-    /// Fleeing civilians: (uid, attempts).
+    /// Civilians on foreign land: (uid, walks so far, or whose land he was put down on; `flight.rs`).
     pub fleeing: BTreeMap<Id, (u32, u8)>,
     /// Winning alliance.
     pub winner: Option<u8>,
@@ -1268,7 +1268,7 @@ impl Game {
                 }
                 self.happens_to(id, |player, unit, at| Happened::Died { player, unit, stype, at, by: killer });
                 let w = warrior_type(stype);
-                let fleeing = self.mil.fleeing.contains_key(&id);
+                let fleeing = self.flees(id);
                 if visible && ((2..=6).contains(&w) || fleeing) {
                     let r = self.rng.next();
                     let angel = if r < 33 * 65536 / 100 {
@@ -1397,9 +1397,7 @@ impl Game {
         if t % 16 == 1 {
             self.recompute_strength();
         }
-        if t % 16 == 3 {
-            self.civilians_flee();
-        }
+        self.civilians_flee();
         // Defeat/victory: the script update's default check (script.rs)
         if t % 31 == 5 {
             self.lookout_alarms();

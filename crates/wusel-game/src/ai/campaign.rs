@@ -80,7 +80,7 @@ impl MilAi {
         let goes = |i: usize| at_home.as_ref().is_none_or(|x| !x.contains(&i));
         let mut squads: Vec<i64> = (0..self.squads.len()).filter(|&i| goes(i)).map(|i| &self.squads[i]).filter(|s| s.kind == sk::DEFENCE && Self::squad_counts(g, s).0 > 0).map(strength).collect();
         squads.sort_unstable();
-        let stay = if at_home.is_some() { 0 } else { 1 + squads.len() * pa.skill_if_sturdy(g).guard.max(0) as usize / 100 };
+        let stay = usize::from(at_home.is_none());
         let [abroad, home] = Self::abroad_and_at_home(g, player, pa, owner);
         let mine: i64 = squads.iter().skip(stay).sum::<i64>() * abroad;
         let outside: i64 = Self::units(g).iter().filter(|u| u.1 == owner && u.0.dist(at) > AROUND).map(|u| i64::from(super::mil::weight(u.3)) * home).sum();
@@ -139,8 +139,7 @@ impl MilAi {
         if let Some(stay) = self.stay_at_home(g, player, pa, self.attack.target_pos) {
             home.retain(|x| !stay.contains(&x.1));
         } else {
-            let stay = 1 + home.len() * pa.skill_if_sturdy(g).guard.max(0) as usize / 100;
-            home.truncate(home.len().saturating_sub(stay));
+            home.pop();
         }
         if home.iter().map(|x| x.0).sum::<usize>() < GROUP {
             return;

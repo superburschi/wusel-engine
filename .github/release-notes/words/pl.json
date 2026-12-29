@@ -396,5 +396,7 @@
  "Settlers IV: the \"?\", chains of goods and other additions to a match are shown with \"Show experimental things\"; F1 still opens the help": "Settlers IV: „?”, łańcuchy towarów i inne dodatki w rozgrywce pojawiają się z opcją „Pokazuj rzeczy eksperymentalne”; F1 nadal otwiera pomoc",
  "Settlers IV: a click on the coloured number of a player in the lobby chooses the colour": "Settlers IV: kliknięcie kolorowego numeru gracza w poczekalni wybiera kolor",
  "Settlers IV starts with its new menu, also for whoever had another one; presets no longer change the menu": "Settlers IV zaczyna się od nowego menu, także u tych, którzy mieli inne; zestawy ustawień nie zmieniają już menu",
- "Large maps with much going on are drawn faster": "Duże mapy, na których wiele się dzieje, są rysowane szybciej"
+ "Large maps with much going on are drawn faster": "Duże mapy, na których wiele się dzieje, są rysowane szybciej",
+ "The Settlers IV: missions that count settlers in an area now also count those working inside their buildings, as in the original": "Settlers IV: misje, które liczą osadników na danym obszarze, liczą teraz także tych, którzy pracują wewnątrz budynków, tak jak w oryginale",
+ "The Settlers IV: settlers on land that isn't theirs walk home, or wander about and disappear if they have none nearby, as in the original. Those a mission has put there stay.": "Settlers IV: osadnicy na obcej ziemi wracają do domu, a jeśli nie ma go w pobliżu, błąkają się i znikają, tak jak w oryginale. Ci, których postawiła tam misja, zostają."
 }

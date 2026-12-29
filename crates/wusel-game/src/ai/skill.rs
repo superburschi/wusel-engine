@@ -69,8 +69,6 @@ skill! {
     /// Somebody goes into a castle or a large tower as long as there are so many soldiers at home for each one in
     /// it (0: one is enough there, too).
     garrison: i32 = 0,
-    /// The same before there is a barracks, when the next towers need them, too (0: one is enough).
-    early: i32 = 0,
     /// Pioneers that take land without towers, in groups.
     pioneers: i32 = 0,
     /// Towers begun at the same time while boards or stones are short.
@@ -80,8 +78,6 @@ skill! {
     wood: i32 = 100,
     /// The same for stones.
     rocks: i32 = 100,
-    /// With a plan: stones in the rocks on its own land for each stonecutter. With fewer it looks for new land first.
-    each: u32 = 20,
     /// With a plan: a stonecutter with fewer stones than this within reach has its successor begun at other rocks.
     spent: u32 = 0,
     /// With a plan: trees on its own land for each woodcutter. With fewer its next land is a wood, and its foresters
@@ -126,10 +122,7 @@ skill! {
     enough: u32 = 12,
     /// How big its economy becomes, in percent of a big one (`growth.rs`).
     economy: i32 = 60,
-    /// How early it wants mines, weapons and gold: percent of the time that has gone by.
-    pace: i32 = 100,
-    /// The most weapons and gold it wants to be able to make, above what the original wants.
-    weapons: i32 = 200,
+    /// The most gold it wants to be able to make, above what the original wants.
     gold: i32 = 75,
     /// The gold it wants to begin with, at least.
     first_gold: i32 = 0,
@@ -138,10 +131,6 @@ skill! {
     /// Buildings of the same kind it puts down together, as far as goods, tools and work for them
     /// are there.
     together: i32 = 1,
-    /// Fish for each mine whose people eat, in the count of what its fishers can make.
-    fish: i32 = 42,
-    /// Bowmen for a hundred swordsmen.
-    bows: i32 = 50,
     /// Percent of the strength over its enemy that the scripts' variables ask for before it attacks.
     caution: i32 = 100,
     /// The same after a peace people have agreed on, in percent of that.
@@ -151,8 +140,6 @@ skill! {
     /// It attacks with one army that goes on from tower to tower (`campaign.rs`), and only with so many percent of
     /// its enemy's fighters (0: with single squads, as the original's).
     whole: i32 = 0,
-    /// The squads that stay at home then, in percent, besides one.
-    guard: i32 = 0,
     /// Carriers without work that are enough: with fewer it builds another house.
     spare: i32 = 30,
     /// Carriers that stay carriers, for a hundred buildings (0: always the same few).
@@ -165,10 +152,6 @@ skill! {
     /// 1: its first smelter, weaponsmith and barracks are begun one after the other without waiting until
     /// the one before stands, and their material comes first; 2: then the first mill and bakery, too.
     soon: i32 = 0,
-    /// While it follows a plan: carriers without work that are enough before its first weaponsmith is begun, and
-    /// after that.
-    free_first: i32 = 25,
-    free_later: i32 = 80,
     /// The most houses at the same time, when it is very short of people.
     homes: i32 = 1,
     /// Geologists that look at the mountains now and then.

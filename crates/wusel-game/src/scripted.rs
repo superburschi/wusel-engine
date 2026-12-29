@@ -53,6 +53,7 @@ impl Game {
                 }
             }
             self.unit_made(id);
+            self.put_down(id);
             all.push(id);
         }
         all

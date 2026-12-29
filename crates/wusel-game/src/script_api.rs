@@ -44,7 +44,8 @@ impl A<'_> {
 
     pub fn s(&self, k: usize) -> Option<String> {
         match self.0.get(k) {
-            Some(Value::Str(s)) => Some(s.to_string_lossy()),
+            // (a number is as good as its digits, as in the original's Lua)
+            Some(v @ (Value::Str(_) | Value::Num(_))) => Some(wusel_script::stdlib::tostring(v)),
             _ => None,
         }
     }
@@ -1109,6 +1110,21 @@ fn settlers_in_area(g: &Game, p: i32, t: i32, x: i32, y: i32, r: i32) -> Vec<Id>
         .collect()
 }
 
+/// Those at work or at rest inside their buildings: they have no cell of their own, but whoever
+/// counts them finds them where they went in (as the original does).
+fn workers_inside(g: &Game, p: i32, t: i32, area: &[Pos]) -> usize {
+    let Some(&middle) = area.first() else { return 0 };
+    let reach = area.last().map_or(0, |&far| 2 * middle.dist(far) + 2);
+    let inside = |b: &crate::entity::Building| {
+        let e = g.entities.get(b.worker).filter(|e| e.alive && b.worker_inside)?;
+        let Kind::Settler(s) = &e.kind else { return None };
+        ((t == ANY_SETTLER || s.stype as i32 == t) && !g.on_map(b.worker)).then_some(e.pos)
+    };
+    let owned = g.entities.of(u8::try_from(p).unwrap_or(0)).filter(|e| e.alive);
+    let places = owned.filter_map(|e| if let Kind::Building(b) = &e.kind { inside(b) } else { None });
+    places.filter(|at| middle.dist(*at) <= reach && area.contains(at)).count()
+}
+
 fn settlers_amount_in_area(g: &mut Game, _: &mut Lua, a: &A) -> Vec<Value> {
     let (p, t, x, y, r) = (a.i(0), a.i(1), a.i(2), a.i(3), a.i(4));
     if !(1..=g.script.players() as i32).contains(&p) || !valid_xy(g, x, y) || t == -1 {
@@ -1121,8 +1137,9 @@ fn settlers_amount_in_area(g: &mut Game, _: &mut Lua, a: &A) -> Vec<Value> {
         g.entities.settler(id).is_some_and(|s| s.stype == crate::military::DOOR_TYPE)
             && g.entities.get(id).is_some_and(|e| e.alive && e.owner as i32 == p)
     };
-    let doors = if t == ANY_SETTLER { g.spiral_area(x, y, r).iter().filter(|c| doors(c)).count() } else { 0 };
-    n((settlers_in_area(g, p, t, x, y, r).len() + doors) as i32)
+    let area = g.spiral_area(x, y, r);
+    let doors = if t == ANY_SETTLER { area.iter().filter(|c| doors(c)).count() } else { 0 };
+    n((settlers_in_area(g, p, t, x, y, r).len() + workers_inside(g, p, t, &area) + doors) as i32)
 }
 
 fn settlers_amount_in_sector(g: &mut Game, _: &mut Lua, a: &A) -> Vec<Value> {

@@ -970,6 +970,7 @@ impl Game {
                     self.script_new_unit(p, id);
                 }
             }
+            self.put_down(id);
             (left, last) = (left - 1, id);
         }
         last

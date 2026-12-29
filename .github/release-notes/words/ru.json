@@ -1123,5 +1123,7 @@
  "Settlers IV: the \"?\", chains of goods and other additions to a match are shown with \"Show experimental things\"; F1 still opens the help": "The Settlers IV: «?», цепочки товаров и другие дополнения в партии видны с настройкой «Показывать экспериментальное»; F1 по-прежнему открывает справку",
  "Settlers IV: a click on the coloured number of a player in the lobby chooses the colour": "The Settlers IV: щелчок по цветному номеру игрока в лобби выбирает цвет",
  "Settlers IV starts with its new menu, also for whoever had another one; presets no longer change the menu": "The Settlers IV начинается с нового меню, даже если раньше было другое; наборы настроек больше не меняют меню",
- "Large maps with much going on are drawn faster": "Большие карты, на которых много происходит, рисуются быстрее"
+ "Large maps with much going on are drawn faster": "Большие карты, на которых много происходит, рисуются быстрее",
+ "The Settlers IV: missions that count settlers in an area now also count those working inside their buildings, as in the original": "The Settlers IV: миссии, которые считают поселенцев на участке, теперь считают и тех, кто работает внутри зданий, как в оригинале",
+ "The Settlers IV: settlers on land that isn't theirs walk home, or wander about and disappear if they have none nearby, as in the original. Those a mission has put there stay.": "The Settlers IV: поселенцы на чужой земле идут домой, а если своей земли рядом нет, бродят и исчезают, как в оригинале. Те, кого туда поставила миссия, остаются."
 }

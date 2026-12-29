@@ -56,7 +56,7 @@ The [latest release](https://github.com/wusel-engine/wusel-engine/releases/lates
 | Windows, a small file | [`Wusel-Engine-Online-Setup.exe`](https://github.com/wusel-engine/setup/releases/latest/download/Wusel-Engine-Online-Setup.exe): loads the newest setup, checks it and starts it. Its address never changes, and it has [a repository of its own](https://github.com/wusel-engine/setup) |
 | Windows, without installing | `wusel-engine-…-windows-x86_64.zip`: unpack, start `wusel-engine.exe` |
 | Linux, Steam Deck | `wusel-engine-…-linux-x86_64.tar.gz`: unpack, start `wusel-engine`, or `wusel-engine-setup` for an entry in the menu |
-| Linux, in one line | `curl -fsSL https://github.com/wusel-engine/setup/releases/latest/download/Wusel-Engine-Online-Setup.sh \| sh`: loads the newest version, checks it and puts it into your menu |
+| Linux and macOS, in one line | `curl -fsSL https://github.com/wusel-engine/setup/releases/latest/download/Wusel-Engine-Online-Setup.sh \| sh`: loads the newest version, checks it and puts it into your menu or your Applications |
 | Linux, as one file | `wusel-engine-…-x86_64.AppImage`: put it where you like, allow it to be started, start it. It asks about the start menu and keeps itself up to date |
 | macOS (Apple Silicon and Intel) | `wusel-engine-…-macos-universal.zip`: unpack, open *Wusel Engine*. It may come a little later than the others |
 | Android (64-bit ARM) | `wusel-engine-…-android.apk` |

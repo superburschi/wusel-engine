@@ -77,7 +77,7 @@ pub const PRESETS: &[Preset] = &[
     preset("desert", "Desert", "Sand, palms and a few green places", &[
         ("theme", "south", "wasteland"), ("desert", "85", "80"), ("lakes", "30", "30"), ("trees", "palms", "palms"), ("hills", "60", "60"), ("forest", "30", "30"),
     ]),
-    preset("fortress", "Closed homes", "Mountains without a way through: nobody meets early", &[
+    preset("fortress", "Behind the mountains", "Mountains without a way through: nobody meets early", &[
         ("frontier", "mountains", "mountains"), ("passes", "0", "0"), ("style", "lakes", "lakes"), ("water", "25", "25"), ("size", "576", "144"),
     ]),
     preset("original", "Like the original", "What the maps that came with the game look like", &[

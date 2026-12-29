@@ -8,11 +8,12 @@
 //!   resource map, the per-player census.
 //! * `desk.rs`: how all of them think at the same time.
 //! * `eco.rs`: economic AI: schedule, managers, planner, sites.
+//! * `hands.rs`: tools, diggers and builders.
 //! * `dark.rs`: the economy of the Dark Tribe.
 //! * `steer.rs`: orders to a computer player from outside.
 //! * `grudge.rs`: who has done something to it.
-//! * `mil.rs`: military AI: evaluations, squads, recruitment, attack,
-//!   priests.
+//! * `mil.rs`: military AI: evaluations, squads, recruitment, attack.
+//! * `priests.rs`: priests and their spells.
 //! * `tribe.rs`: the Dark Tribe of campaign maps, in place of both.
 
 mod at_work;
@@ -26,12 +27,14 @@ mod forts;
 pub(crate) mod grudge;
 mod ground;
 mod growth;
+mod hands;
 mod homes;
 mod land;
 pub mod mil;
 mod needs;
 mod open_woods;
 mod poor;
+mod priests;
 pub mod script_squads;
 mod skill;
 pub mod steer;

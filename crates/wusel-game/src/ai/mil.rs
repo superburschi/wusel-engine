@@ -1,6 +1,6 @@
 //! Military AI for the normal tribes: agent scheduler, defence and offence
 //! evaluation, defence squads, recruitment and weapon orders, the attack
-//! state machine, tower occupation and priests.
+//! state machine and tower occupation.
 
 use super::desk::Desk;
 use super::{PlayerAi, pct, var};
@@ -153,6 +153,8 @@ const PREPARES: u32 = 15 * 840;
 /// with this chance (percent), with all it has ([`super::skill`] says how much stronger it has to be).
 const FRESH_WAR: u32 = 20 * 840;
 const PRESSES: u32 = 50;
+/// Bowmen for a hundred swordsmen.
+const BOWS: i64 = 50;
 /// So many weapons lie at a smith who stops then.
 const SMITH_HOLDS: u32 = 8;
 /// By then whoever has gold in the ground makes bars of it, or never will.
@@ -169,7 +171,7 @@ pub fn weight(stype: u16) -> i32 {
     }
 }
 
-fn is_fighter(stype: u16) -> bool {
+pub(super) fn is_fighter(stype: u16) -> bool {
     matches!(
         warrior_type(stype),
         wt::SWORD | wt::BOW | wt::SPECIAL | wt::LEADER
@@ -765,147 +767,101 @@ impl MilAi {
         wait
     }
 
-    fn disband(&mut self, i: usize) {
-        self.squads.remove(i);
+    /// The towers that somebody should guard: those most of the enemy's influence is around, then those that are worth
+    /// most to it. For each: enemy's influence, own worth, enemies there.
+    fn towers_to_guard(&self) -> Vec<(Id, i64, i64, i32)> {
+        let mut threatened: Vec<(Id, &DefGoal)> = self.goals.iter().filter(|(_, x)| x.enemy > 0 || x.infl > 0).map(|(&k, v)| (k, v)).collect();
+        threatened.sort_by(|a, b| b.1.infl.cmp(&a.1.infl).then(a.0.cmp(&b.0)));
+        threatened.truncate(31);
+        let mut dear: Vec<(Id, &DefGoal)> = self.goals.iter().map(|(&k, v)| (k, v)).collect();
+        dear.sort_by(|a, b| b.1.owner.cmp(&a.1.owner).then(a.0.cmp(&b.0)));
+        dear.truncate(31);
+        let mut goals: Vec<(Id, i64, i64, i32)> = Vec::new();
+        for (id, x) in threatened.into_iter().chain(dear) {
+            if goals.len() < 48 && !goals.iter().any(|x| x.0 == id) {
+                goals.push((id, x.infl, x.owner, x.enemy));
+            }
+        }
+        goals
     }
 
     /// Squad management.
     fn squad_agent(&mut self, g: &mut Desk, player: u8, pa: &mut PlayerAi) -> (u32, u32) {
-        // goal lists
-        let mut infl: Vec<(Id, &DefGoal)> = self
-            .goals
-            .iter()
-            .filter(|(_, x)| x.enemy > 0 || x.infl > 0)
-            .map(|(&k, v)| (k, v))
-            .collect();
-        infl.sort_by(|a, b| b.1.infl.cmp(&a.1.infl).then(a.0.cmp(&b.0)));
-        infl.truncate(31);
-        let mut owner: Vec<(Id, &DefGoal)> = self.goals.iter().map(|(&k, v)| (k, v)).collect();
-        owner.sort_by(|a, b| b.1.owner.cmp(&a.1.owner).then(a.0.cmp(&b.0)));
-        owner.truncate(31);
-        let mut goals: Vec<(Id, i64, i64, i32)> = Vec::new();
-        for (id, gl) in infl.into_iter().chain(owner) {
-            if goals.len() < 48 && !goals.iter().any(|x| x.0 == id) {
-                goals.push((id, gl.infl, gl.owner, gl.enemy));
-            }
-        }
-        // clean squads
+        let goals = self.towers_to_guard();
         for s in &mut self.squads {
             s.members.retain(|&m| Self::member_valid(g, player, m));
         }
-        let n_def = self.squads.iter().filter(|s| s.kind == sk::DEFENCE).count();
-        let size_s = SQUAD_MIN_FIGHTERS + n_def * SQUAD_MIN_EXTRA;
-        let mut protected: Vec<Id> = Vec::new();
-        let mut k = 0;
-        while k < self.squads.len() {
-            let s = &self.squads[k];
-            if s.kind == sk::DEFENCE {
-                if !goals.iter().any(|x| x.0 == s.tower) {
-                    self.disband(k);
-                    continue;
-                }
-                protected.push(s.tower);
-            }
-            k += 1;
-        }
-        let pool = self.pool(g, player, pa);
-        let free = pool
-            .iter()
-            .filter(|u| matches!(warrior_type(u.1), wt::SWORD | wt::BOW))
-            .count();
-        let calm = !goals.iter().any(|x| x.3 > 0 && !protected.contains(&x.0));
-        let unprotected = calm
-            .then(|| self.next_to_guard(g, player, pa, &goals, None).map(|x| x.0))
-            .flatten()
-            .or_else(|| goals.iter().find(|x| !protected.contains(&x.0)).map(|x| x.0));
-        let size_of = |g: &Game, s: &Squad| {
+        let guards = |s: &Squad| s.kind == sk::DEFENCE;
+        let full = SQUAD_MIN_FIGHTERS + self.squads.iter().filter(|s| guards(s)).count() * SQUAD_MIN_EXTRA;
+        self.squads.retain(|s| !guards(s) || goals.iter().any(|x| x.0 == s.tower));
+        let mut pool = self.pool(g, player, pa);
+        let fighters = |pool: &[(Id, u16, Pos)]| pool.iter().filter(|u| matches!(warrior_type(u.1), wt::SWORD | wt::BOW)).count();
+        let free = fighters(&pool);
+        let size = |g: &Game, s: &Squad| {
             let c = Self::squad_counts(g, s);
             c.0 + c.1
         };
-        let largest = self
-            .squads
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.kind == sk::DEFENCE)
-            .max_by_key(|(i, s)| (size_of(g, s), usize::MAX - i))
-            .map(|(i, s)| (i, size_of(g, s)));
-        if free < size_s && unprotected.is_some() {
-            if let Some((i, n)) = largest {
-                if n > 2 * size_s {
-                    self.disband(i);
-                    return (5, 0);
-                }
+        if let Some(tower) = self.nobody_guards(g, player, pa, &goals) {
+            let sizes = self.squads.iter().enumerate().filter(|(_, s)| guards(s)).map(|(i, s)| (size(g, s), i));
+            let largest = sizes.max_by_key(|&(n, i)| (n, usize::MAX - i));
+            if let Some((_, i)) = largest.filter(|x| free < full && x.0 > 2 * full) {
+                self.squads.remove(i);
+                return (5, 0);
             }
-        }
-        let need: usize = self
-            .squads
-            .iter()
-            .filter(|s| s.kind == sk::DEFENCE)
-            .map(|s| size_s.saturating_sub(size_of(g, s)))
-            .sum();
-        let have_squads = self.squads.iter().any(|s| s.kind == sk::DEFENCE);
-        let threshold = if have_squads {
-            size_s
-        } else {
-            size_s.min(free)
-        };
-        if free > 0 && free >= need + threshold {
-            if let Some(t) = unprotected {
-                let uid = g.entities.get(t).map_or(0, |e| e.uid);
-                let id = self.next_squad;
-                self.next_squad += 1;
-                self.squads.push(Squad {
-                    id,
-                    kind: sk::DEFENCE,
-                    members: Vec::new(),
-                    tower: t,
-                    tower_uid: uid,
-                    target: 0,
-                    target_uid: 0,
-                    dest: None,
-                    order_tick: 0,
-                    status: 1,
-                    guard_since: 0,
-                    next_visit: g.tick,
-                    sneaking: false,
-                });
-                protected.push(t);
+            let missing: usize = self.squads.iter().filter(|s| guards(s)).map(|s| full.saturating_sub(size(g, s))).sum();
+            let more = if largest.is_some() { full } else { full.min(free) };
+            if free > 0 && free >= missing + more {
+                self.new_guard(g, tower);
             }
         }
         // fill undersized squads
-        let under: Vec<usize> = (0..self.squads.len())
-            .filter(|&i| self.squads[i].kind == sk::DEFENCE && size_of(g, &self.squads[i]) < size_s)
-            .collect();
-        let need: usize = under
-            .iter()
-            .map(|&i| size_s - size_of(g, &self.squads[i]))
-            .sum();
-        let mut pool = pool;
+        let under: Vec<(usize, usize)> = self.squads.iter().enumerate().filter(|(_, s)| guards(s)).map(|(i, s)| (i, size(g, s))).filter(|x| x.1 < full).collect();
         if free > 0 && !under.is_empty() {
-            let k = SQUAD_MAX_RECRUITS.min(need.max(free) / under.len()).max(1);
+            let missing: usize = under.iter().map(|x| full - x.1).sum();
+            let k = SQUAD_MAX_RECRUITS.min(missing.max(free) / under.len()).max(1);
             let (bows, led) = (Self::bows(g, player, pa) as usize, pa.skill_if_sturdy(g).led as usize);
-            for &i in &under {
+            for &(i, _) in &under {
                 self.recruit_into(g, player, i, k, &mut pool, (bows, led));
             }
         }
         if !self.meet_them(g, player, pa) || !goals.iter().any(|x| x.3 > 0) {
             self.rebalance(g, player, pa, &goals);
         }
-        self.assign_priests(g, player, &pool);
+        self.assign_priests(g, &pool);
         // tell the attack agent
-        let ev =
-            g.ai.eval
-                .get(player as usize - 1)
-                .cloned()
-                .unwrap_or_default();
+        let ev = g.ai.eval.get(player as usize - 1).cloned().unwrap_or_default();
         self.fighters = (ev.swordsmen + ev.bowmen + ev.specialists + ev.leaders) as i32;
         self.value = ev.fighters;
         self.weapon_orders(g, player, pa);
-        let free_after = pool
-            .iter()
-            .filter(|u| matches!(warrior_type(u.1), wt::SWORD | wt::BOW))
-            .count();
-        (if free_after > 10 { 10 } else { 0 }, 0)
+        (if fighters(&pool) > 10 { 10 } else { 0 }, 0)
+    }
+
+    /// The tower that should have the next squad.
+    fn nobody_guards(&self, g: &Game, player: u8, pa: &PlayerAi, goals: &[(Id, i64, i64, i32)]) -> Option<Id> {
+        let guarded = |id: Id| self.squads.iter().any(|s| s.kind == sk::DEFENCE && s.tower == id);
+        let calm = !goals.iter().any(|x| x.3 > 0 && !guarded(x.0));
+        let chosen = if calm { self.next_to_guard(g, player, pa, goals, None).map(|x| x.0) } else { None };
+        chosen.or_else(|| goals.iter().find(|x| !guarded(x.0)).map(|x| x.0))
+    }
+
+    /// A squad for that tower, with nobody in it yet.
+    fn new_guard(&mut self, g: &Game, tower: Id) {
+        self.squads.push(Squad {
+            id: self.next_squad,
+            kind: sk::DEFENCE,
+            members: Vec::new(),
+            tower,
+            tower_uid: g.entities.get(tower).map_or(0, |e| e.uid),
+            target: 0,
+            target_uid: 0,
+            dest: None,
+            order_tick: 0,
+            status: 1,
+            guard_since: 0,
+            next_visit: g.tick,
+            sneaking: false,
+        });
+        self.next_squad += 1;
     }
 
     /// A squad takes `k` fighters nearest to its tower.
@@ -1051,12 +1007,11 @@ impl MilAi {
 
     /// Bowmen for a hundred swordsmen: more than usual when its enemies have more.
     fn bows(g: &Game, player: u8, pa: &PlayerAi) -> i64 {
-        let usual = i64::from(pa.skill_if_sturdy(g).bows.max(1));
         if !pa.has_ways_of_its_own(g) {
-            return usual;
+            return BOWS;
         }
         let theirs = (1..).zip(&g.ai.eval).filter(|e| g.enemies(player, e.0)).fold((0, 0), |n, (_, e)| (n.0 + i64::from(e.swordsmen), n.1 + i64::from(e.bowmen)));
-        usual.max(bows_against(theirs))
+        BOWS.max(bows_against(theirs))
     }
 
     /// Weapon orders to the economy.
@@ -1071,7 +1026,7 @@ impl MilAi {
         let share = Self::bows(g, player, pa);
         let d = sw - bw * 100 / share;
         let (mut swords, mut bows) = match d {
-            _ if share > i64::from(pa.skill_if_sturdy(g).bows) => weapons_for((sw, bw), share),
+            _ if share > BOWS => weapons_for((sw, bw), share),
             0..=6 => (12, 12),
             7..=12 => (4, 12),
             13.. => (0, 16),
@@ -1347,105 +1302,11 @@ impl MilAi {
 
     /// Attack agent.
     fn attack_agent(&mut self, g: &mut Desk, player: u8, pa: &mut PlayerAi) -> (u32, u32) {
-        let now = g.tick;
         match self.attack.state {
-            0 => {
-                let mode = pa.var(var::ATTACK_MODE);
-                let presses = Self::presses(g, pa) && mode > 0;
-                let waits = mode <= 0 || now <= pa.waits(g) && !presses;
-                // (somebody who has gone too far is attacked all the same, and nobody else)
-                let provoked = pa.provoked_by(g);
-                if now <= self.attack.next_check || waits && provoked.is_none() {
-                    return (0, 0);
-                }
-                if waits {
-                    self.attack.against = provoked.unwrap_or(0);
-                }
-                // in peace they gather their army and set out when it is nearly over (with an axis
-                // they may not go near the enemy before)
-                let early = if g.tweaks.agreed.axis { 0 } else { crate::agreed::SET_OUT };
-                if g.peace_left() > early {
-                    return (0, 0);
-                }
-                let whole = pa.skill_if_sturdy(g).whole > 0;
-                if presses || provoked.is_some() || whole {
-                    self.attack.chance = self.attack.chance.max(pct(PRESSES));
-                }
-                let r1 = g.rng.next();
-                if r1 < self.attack.chance {
-                    let r2 = g.rng.next();
-                    let raids = pa.skill_if_sturdy(g).raids - 20 + pa.var(var::ATTACK_CHANCE_PARTIAL);
-                    // (what they have saved up in peace goes all at once)
-                    let partial = r2 < pct(raids.clamp(1, 100) as u32) && !presses && !whole;
-                    if (partial || mode > 1 || waits || whole) && self.find_target(g, player, pa, partial) {
-                        let limit = if partial { 1 } else { 0 };
-                        if self.send_squads(g, player, pa, limit, self.attack.target, false) {
-                            self.attack.state = 1;
-                            self.attacks += 1;
-                            return (0, 0);
-                        }
-                    }
-                }
-                if waits {
-                    self.attack.against = 0;
-                }
-                if self.attack.chance < pct(16) {
-                    self.attack.chance += pct(2);
-                }
-                (512 + (g.rng.next() & 256), 0)
-            }
-            1 => {
-                let attackers: Vec<usize> = (0..self.squads.len())
-                    .filter(|&i| self.squads[i].kind == sk::ATTACK)
-                    .collect();
-                if !Self::tower_valid(g, self.attack.target, self.attack.target_uid)
-                    || !g
-                        .entities
-                        .get(self.attack.target)
-                        .is_some_and(|e| g.enemies(player, e.owner))
-                {
-                    if !self.find_target(g, player, pa, false) {
-                        self.all_home(g, player);
-                        return (0, 0);
-                    }
-                }
-                if attackers.is_empty() {
-                    self.all_home(g, player);
-                    return (0, 0);
-                }
-                if attackers
-                    .iter()
-                    .any(|&i| self.squads[i].sneaking && Self::walking(g, &self.squads[i]))
-                {
-                    return (0, 0);
-                }
-                if g.peace() {
-                    return (0, 0);
-                }
-                self.attack.state = 2;
-                (0, 0)
-            }
-            2 => {
-                if Self::tower_valid(g, self.attack.target, self.attack.target_uid)
-                    && g.entities
-                        .get(self.attack.target)
-                        .is_some_and(|e| g.enemies(player, e.owner))
-                {
-                    let target = self.attack.target;
-                    let to = Self::door(g, target).unwrap_or(self.attack.target_pos);
-                    for s in self.squads.iter_mut().filter(|s| s.kind == sk::ATTACK) {
-                        s.sneaking = false;
-                        s.target = target;
-                        s.target_uid = self.attack.target_uid;
-                        Self::order(g, player, s, to);
-                        s.status = 3;
-                    }
-                    self.attack.state = 3;
-                } else {
-                    self.all_home(g, player);
-                }
-                (0, 0)
-            }
+            0 => return (self.sets_out(g, player, pa), 0),
+            1 => self.gathers(g, player, pa),
+            2 if self.has_target(g, player) => self.goes_for_it(g, player),
+            2 => self.all_home(g, player),
             _ => {
                 if pa.skill_if_sturdy(g).whole > 0 {
                     self.campaign(g, player, pa);
@@ -1455,9 +1316,82 @@ impl MilAi {
                 if !self.squads.iter().any(|s| s.kind == sk::ATTACK) {
                     self.all_home(g, player);
                 }
-                (0, 0)
             }
         }
+        (0, 0)
+    }
+
+    /// The tower it goes for still stands and belongs to an enemy.
+    fn has_target(&self, g: &Game, player: u8) -> bool {
+        Self::tower_valid(g, self.attack.target, self.attack.target_uid) && g.entities.get(self.attack.target).is_some_and(|e| g.enemies(player, e.owner))
+    }
+
+    /// Nobody is on his way: whether it attacks now, and when it thinks about it again.
+    fn sets_out(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi) -> u32 {
+        let mode = pa.var(var::ATTACK_MODE);
+        let presses = Self::presses(g, pa) && mode > 0;
+        let waits = mode <= 0 || g.tick <= pa.waits(g) && !presses;
+        // (somebody who has gone too far is attacked all the same, and nobody else)
+        let provoked = pa.provoked_by(g);
+        if g.tick <= self.attack.next_check || waits && provoked.is_none() {
+            return 0;
+        }
+        if waits {
+            self.attack.against = provoked.unwrap_or(0);
+        }
+        // in peace they gather their army and set out when it is nearly over (with an axis they may not go near the
+        // enemy before)
+        let early = if g.tweaks.agreed.axis { 0 } else { crate::agreed::SET_OUT };
+        if g.peace_left() > early {
+            return 0;
+        }
+        let whole = pa.skill_if_sturdy(g).whole > 0;
+        if presses || provoked.is_some() || whole {
+            self.attack.chance = self.attack.chance.max(pct(PRESSES));
+        }
+        if g.rng.next() < self.attack.chance {
+            let raids = pa.skill_if_sturdy(g).raids - 20 + pa.var(var::ATTACK_CHANCE_PARTIAL);
+            // (what they have saved up in peace goes all at once)
+            let partial = g.rng.next() < pct(raids.clamp(1, 100) as u32) && !presses && !whole;
+            if (partial || mode > 1 || waits || whole)
+                && self.find_target(g, player, pa, partial)
+                && self.send_squads(g, player, pa, i32::from(partial), self.attack.target, false)
+            {
+                self.attack.state = 1;
+                self.attacks += 1;
+                return 0;
+            }
+        }
+        if waits {
+            self.attack.against = 0;
+        }
+        if self.attack.chance < pct(16) {
+            self.attack.chance += pct(2);
+        }
+        512 + (g.rng.next() & 256)
+    }
+
+    /// Its squads gather near the enemy, until the last of them is there.
+    fn gathers(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi) {
+        if !self.has_target(g, player) && !self.find_target(g, player, pa, false) || !self.squads.iter().any(|s| s.kind == sk::ATTACK) {
+            return self.all_home(g, player);
+        }
+        let on_the_way = self.squads.iter().any(|s| s.kind == sk::ATTACK && s.sneaking && Self::walking(g, s));
+        if !on_the_way && !g.peace() {
+            self.attack.state = 2;
+        }
+    }
+
+    /// All of them attack at once.
+    fn goes_for_it(&mut self, g: &mut Desk, player: u8) {
+        let (target, uid) = (self.attack.target, self.attack.target_uid);
+        let to = Self::door(g, target).unwrap_or(self.attack.target_pos);
+        for s in self.squads.iter_mut().filter(|s| s.kind == sk::ATTACK) {
+            (s.sneaking, s.target, s.target_uid) = (false, target, uid);
+            Self::order(g, player, s, to);
+            s.status = 3;
+        }
+        self.attack.state = 3;
     }
 
     /// Script `AI.AttackNow`: no strength check, no minimum army;
@@ -1576,7 +1510,7 @@ impl MilAi {
         cands.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         let n = self.squads.iter().filter(|s| s.kind == sk::DEFENCE).count() as i32;
         let ours = pa.skill_if_sturdy(g);
-        let home = pa.dial(super::steer::dial::HOME).unwrap_or(if ours.whole > 0 { ours.guard } else { 20 });
+        let home = pa.dial(super::steer::dial::HOME).unwrap_or(if ours.whole > 0 { 0 } else { 20 });
         let mut count = n - n * home / 100 - 1;
         if limit > 0 {
             count = count.min(limit);
@@ -1701,316 +1635,6 @@ impl MilAi {
         self.attack.against = 0;
         self.attack.chance = pct(2);
         self.attack.next_check = g.tick + (g.rng.next() & 127) + 512;
-    }
-
-    // ------------------------------------------------------------------ priests
-
-    fn assign_priests(&mut self, g: &Game, _player: u8, pool: &[(Id, u16, Pos)]) {
-        self.priests.retain(|p| {
-            g.entities
-                .get(p.id)
-                .is_some_and(|e| e.alive && e.uid == p.uid)
-                && g.unit(p.id).is_some()
-        });
-        for u in pool.iter().filter(|u| warrior_type(u.1) == wt::PRIEST) {
-            if !self.priests.iter().any(|p| p.id == u.0) {
-                let uid = g.entities.get(u.0).map_or(0, |e| e.uid);
-                self.priests.push(Priest {
-                    id: u.0,
-                    uid,
-                    next: g.tick,
-                });
-            }
-        }
-    }
-
-    /// Priests escort the biggest defence squad and cast spells.
-    fn priests_tick(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi) {
-        if self.priests.is_empty() {
-            return;
-        }
-        let now = g.tick;
-        let escort = self
-            .squads
-            .iter()
-            .filter(|s| s.kind == sk::DEFENCE || s.kind == sk::ATTACK)
-            .max_by_key(|s| (s.members.len(), std::cmp::Reverse(s.id)))
-            .and_then(|s| Self::squad_center(g, s));
-        for k in 0..self.priests.len() {
-            let pr = self.priests[k].clone();
-            if pr.next > now {
-                continue;
-            }
-            let Some(e) = g.entities.get(pr.id).filter(|e| e.alive && e.uid == pr.uid) else {
-                continue;
-            };
-            let pos = e.pos;
-            let busy = g.unit(pr.id).is_some_and(|u| u.spell.is_some() || u.inside);
-            if busy {
-                self.priests[k].next = now + 30;
-                continue;
-            }
-            let next = match self.choose_spell(g, player, pa, pos) {
-                Some((spell, at)) => {
-                    g.ai_cmd(
-                        player,
-                        Command::CastSpell {
-                            priest: pr.id,
-                            spell,
-                            at,
-                        },
-                    );
-                    now + 45 + (g.rng.next() & 31)
-                }
-                None => {
-                    if let Some(c) = escort {
-                        if c.dist(pos) > 10 && g.unit(pr.id).is_some_and(|u| u.dest.is_none()) {
-                            g.ai_cmd(
-                                player,
-                                Command::MoveUnits {
-                                    player,
-                                    ids: vec![pr.id],
-                                    to: c,
-                                    flags: 0,
-                                },
-                            );
-                        }
-                    }
-                    now + 30
-                }
-            };
-            self.priests[k].next = next;
-        }
-    }
-
-    /// Where at least six own soldiers stand idle, too far from `at` to come in time: most of them.
-    fn help_from(g: &Game, player: u8, at: Pos) -> Option<Pos> {
-        let idle = g.units_of(player).filter(|(_, u, _)| !u.inside && u.recruit.is_none() && u.target == 0);
-        let far: Vec<Pos> = idle.filter(|(e, _, s)| is_fighter(s.stype) && e.pos.dist(at) > 30).map(|(e, ..)| e.pos).collect();
-        let around = |c: Pos| far.iter().filter(|p| p.dist(c) <= 8).count();
-        let best = far.iter().map(|&c| (around(c), std::cmp::Reverse((c.x, c.y)), c)).max_by_key(|b| (b.0, b.1))?;
-        (best.0 >= 6).then_some(best.2)
-    }
-
-    /// The spell of a priest whose tribe has a table: each of the three for
-    /// the fight that the mana is there for is as likely as the others and as
-    /// none, if there is somebody it is good for.
-    fn folk_spell(
-        g: &mut Desk,
-        player: u8,
-        tribe: u8,
-        at: Pos,
-        units: &[(Id, Pos, u8, u16)],
-        allowed: [bool; 3],
-    ) -> Option<(u8, Pos)> {
-        use crate::folk::Effect;
-        use crate::magic::spell;
-        let foes: Vec<bool> = (0..=crate::MAX_PLAYERS as u8).map(|o| g.enemies(player, o)).collect();
-        let foe = |u: &(Id, Pos, u8, u16)| foes.get(u.2 as usize).copied().unwrap_or(false);
-        // who a spell is good for, and how many of them make it worth its price
-        let mut choices: Vec<(u8, Pos)> = Vec::new();
-        for (i, allowed) in allowed.into_iter().enumerate() {
-            let k = spell::DEFENCE + i as u8;
-            let what = crate::folk::effect(tribe, k);
-            let suits = |u: &&(Id, Pos, u8, u16)| match what {
-                Effect::Pioneers | Effect::NoArrows | Effect::Of(2, spell::ATTACK) => foe(u) && warrior_type(u.3) == wt::BOW,
-                Effect::Of(1, spell::ATTACK) => u.2 == player && warrior_type(u.3) != wt::BOW,
-                Effect::Of(0, spell::DEFENCE) | Effect::Of(2, spell::SOLDIERS) | Effect::Of(4, spell::ATTACK) => u.2 == player,
-                _ => foe(u),
-            };
-            if what == Effect::CallHelp {
-                // where most of the others stand together
-                if allowed {
-                    choices.extend(Self::help_from(g, player, at).map(|c| (k, c)));
-                }
-                continue;
-            }
-            let good = units.iter().filter(suits).count();
-            let place = units.iter().filter(suits).min_by_key(|u| (u.1.dist(at), u.0)).map(|u| u.1);
-            let enough = if matches!(what, Effect::Pioneers | Effect::NoArrows) { 4 } else { 6 };
-            if !allowed || good < enough {
-                continue;
-            }
-            if what == Effect::Of(2, spell::DEFENCE) {
-                // the enemies around the priest go far away
-                let (w, h) = (g.world.w.max(33) as u32, g.world.h.max(33) as u32);
-                let away = (0..5).find_map(|_| {
-                    let c = Pos::new((g.rng.next() % (w - 32) + 16) as i32, (g.rng.next() % (h - 32) + 16) as i32);
-                    (g.world.inside(c) && !g.world.blocked(c)).then_some(c)
-                });
-                choices.extend(away.map(|c| (k, c)));
-            } else {
-                choices.extend(place.map(|c| (k, c)));
-            }
-        }
-        if choices.is_empty() {
-            return None;
-        }
-        let pick = g.rng.next() as usize % (choices.len() + 1);
-        choices.get(pick).copied()
-    }
-
-    /// Spell decision of one priest.
-    fn choose_spell(&self, g: &mut Desk, player: u8, pa: &PlayerAi, at: Pos) -> Option<(u8, Pos)> {
-        use crate::magic::spell;
-        if pa.var(var::MAGIC_MODE) != 0 || g.peace() {
-            return None;
-        }
-        let mask = pa.var(var::SPELL_MASK) as u32;
-        let mana = g.players[player as usize - 1].mana as i32;
-        let allowed = |k: u8| mask & (1 << k) != 0 && g.spell_cost(player, k) <= mana;
-        let (a4, a5, a6, a7) = (allowed(4), allowed(5), allowed(6), allowed(7));
-        if !(a4 || a5 || a6 || a7) {
-            return None;
-        }
-        let units: Vec<(Id, Pos, u8, u16)> = g
-            .mil
-            .units
-            .iter()
-            .filter_map(|(&id, u)| {
-                if u.inside || u.recruit.is_some() {
-                    return None;
-                }
-                let e = g.entities.get(id).filter(|e| e.alive && e.uid == u.uid)?;
-                let s = g.entities.settler(id)?;
-                (is_fighter(s.stype) && e.pos.dist(at) <= 20)
-                    .then_some((id, e.pos, e.owner, s.stype))
-            })
-            .collect();
-        let foes: Vec<bool> = (0..=g.players.len() as u8).map(|o| g.enemies(player, o)).collect();
-        let enemy = |o: u8| foes.get(o as usize).copied().unwrap_or(false);
-        let enemies = units.iter().filter(|u| enemy(u.2)).count() as i64;
-        let allies = units.iter().filter(|u| !enemy(u.2)).count() as i64;
-        let nearest = |f: &dyn Fn(&(Id, Pos, u8, u16)) -> bool, r: i32| {
-            units
-                .iter()
-                .filter(|u| f(u) && u.1.dist(at) <= r)
-                .min_by_key(|u| (u.1.dist(at), u.0))
-                .map(|u| u.1)
-        };
-        let tribe = g.tribe_of(player);
-        // Viking: Thor's hammer first
-        if tribe == 1 && a7 && g.rng.next() < pct(15) {
-            let tower = g
-                .mil
-                .towers
-                .keys()
-                .filter_map(|&id| g.entities.get(id))
-                .filter(|e| e.alive && enemy(e.owner) && e.pos.dist(at) <= 20)
-                .min_by_key(|e| (e.pos.dist(at), e.id))
-                .map(|e| e.pos);
-            if let Some(t) = tower {
-                return Some((spell::SPECIAL, t));
-            }
-        }
-        if enemies == 0 {
-            return None;
-        }
-        if enemies < 5 && (g.rng.next() as i64) >= enemies * pct(20) as i64 {
-            return None;
-        }
-        if crate::folk::get(tribe).is_some() {
-            return Self::folk_spell(g, player, tribe, at, &units, [a4, a5, a6]);
-        }
-        let mut w = [5i64, 5, 5, 5]; // spells 4, 5, 6, none
-        match tribe {
-            0 | 1 => {
-                if allies < 10 && (g.rng.next() as i64) >= allies * pct(10) as i64 {
-                    if tribe == 0 {
-                        w[0] = 0;
-                    } else {
-                        w[1] = 0;
-                    }
-                }
-            }
-            2 => {
-                let bowmen = units
-                    .iter()
-                    .filter(|u| enemy(u.2) && warrior_type(u.3) == wt::BOW)
-                    .count() as i64;
-                if bowmen < 10 && (g.rng.next() as i64) >= bowmen * pct(10) as i64 {
-                    w[1] = 0;
-                }
-                if allies < 5
-                    || (allies < 10 && (g.rng.next() as i64) >= pct(20) as i64 * (allies - 5))
-                {
-                    w[2] = 0;
-                }
-            }
-            _ => {
-                w = [5, 0, 5, 5];
-                if !units
-                    .iter()
-                    .any(|u| enemy(u.2) && warrior_type(u.3) != wt::BOW)
-                {
-                    w[0] = 0;
-                }
-                if enemies < 10 && (g.rng.next() as i64) >= pct(20) as i64 * (enemies - 5) {
-                    w[2] = 0;
-                }
-            }
-        }
-        if !a4 {
-            w[0] = 0;
-        }
-        if !a5 {
-            w[1] = 0;
-        }
-        if !a6 {
-            w[2] = 0;
-        }
-        let sum: i64 = w.iter().sum();
-        if sum <= 0 {
-            return None;
-        }
-        let mut r = (g.rng.next() as i64) % sum;
-        let mut pick = 3;
-        for (i, &x) in w.iter().enumerate() {
-            if r < x {
-                pick = i;
-                break;
-            }
-            r -= x;
-        }
-        let own = |u: &(Id, Pos, u8, u16)| u.2 == player;
-        let foe = |u: &(Id, Pos, u8, u16)| enemy(u.2);
-        let target = match (tribe, pick) {
-            (_, 3) => return None,
-            (0, 0) => nearest(
-                &|u| own(u) && matches!(warrior_type(u.3), wt::SWORD | wt::LEADER),
-                15,
-            )
-            .or_else(|| nearest(&own, 20)),
-            (0, _) => nearest(&foe, 20),
-            (1, 1) => nearest(&own, 20),
-            (1, _) => nearest(&foe, 20),
-            (2, 0) => {
-                let (w, h) = (g.world.w as u32, g.world.h as u32);
-                let mut p = None;
-                for _ in 0..5 {
-                    let x = g.rng.next() % (w - 32) + 16;
-                    let y = g.rng.next() % (h - 32) + 16;
-                    let c = Pos::new(x as i32, y as i32);
-                    if !g.world.blocked(c) {
-                        p = Some(c);
-                        break;
-                    }
-                }
-                p
-            }
-            (2, 1) => nearest(&|u| foe(u) && warrior_type(u.3) == wt::BOW, 20),
-            (2, _) => nearest(&own, 20),
-            (_, 0) => g
-                .mil
-                .towers
-                .keys()
-                .filter_map(|&id| g.entities.get(id))
-                .filter(|e| e.alive && e.owner == player && e.pos.dist(at) <= 20)
-                .min_by_key(|e| (e.pos.dist(at), e.id))
-                .map(|e| e.pos),
-            (_, _) => nearest(&foe, 20),
-        }?;
-        Some((pick as u8 + 4, target))
     }
 }
 
