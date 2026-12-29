@@ -21,6 +21,11 @@ pub fn swap(from: &Path, to: &Path) -> std::io::Result<()> {
     wusel_files::rename_within(from, to, Duration::from_secs(10))
 }
 
+/// What the new one is called until all of it is there.
+pub(crate) fn part(file: &Path) -> PathBuf {
+    file.with_extension("part")
+}
+
 /// A free name for the old one. (Windows cannot delete one that still runs, say in another window.)
 fn old_name(p: &Path) -> PathBuf {
     let name = |n: u32| {
@@ -46,9 +51,10 @@ pub fn delete(file: &Path) -> std::io::Result<()> {
     }
 }
 
-/// All old ones of our files in this folder.
+/// All old ones of our files in this folder, and new ones that never got their name.
 pub(crate) fn sweep(folder: &Path) {
-    let old = |name: &str| crate::ours().any(|o| name.strip_prefix(o).is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".old")));
+    let unfinished = |o: &str, name: &str| part(Path::new(o)) == Path::new(name);
+    let old = |name: &str| crate::ours().any(|o| unfinished(o, name) || name.strip_prefix(o).is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".old")));
     for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         if e.file_name().to_str().is_some_and(old) {
             _ = delete(&e.path());
@@ -136,6 +142,21 @@ mod tests {
         // (a folder stands for what cannot be deleted)
         std::fs::create_dir(tmp.join("wusel-engine.exe.old")).unwrap();
         assert_eq!(old_name(&exe), tmp.join("wusel-engine.exe.1.old"));
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn leftovers_of_ours_go_and_nothing_else() {
+        let tmp = std::env::temp_dir().join(format!("wusel-sweep-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let program = Path::new(crate::PROGRAM);
+        let (new, old) = (part(program), PathBuf::from(format!("{}.1.old", crate::PROGRAM)));
+        for f in [program, &new, &old, Path::new("other.part"), Path::new("other.old")] {
+            std::fs::write(tmp.join(f), b"").unwrap();
+        }
+        sweep(&tmp);
+        assert!(!tmp.join(&new).exists() && !tmp.join(&old).exists());
+        assert!([program, Path::new("other.part"), Path::new("other.old")].iter().all(|f| tmp.join(f).exists()));
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

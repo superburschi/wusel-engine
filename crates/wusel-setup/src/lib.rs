@@ -379,7 +379,7 @@ fn paper(text: &str) -> Vec<u8> {
 }
 
 fn copy(from: &Path, to: &Path, later: &mut Later, tell: &dyn Fn(f32)) -> std::io::Result<()> {
-    let new = to.with_extension("part");
+    let new = aside::part(to);
     let work = || {
         let (mut from, mut file) = (File::open(from)?, File::create(&new)?);
         let all = from.metadata()?.len().max(1);
@@ -402,7 +402,7 @@ fn copy(from: &Path, to: &Path, later: &mut Later, tell: &dyn Fn(f32)) -> std::i
     let old = aside(to)?;
     if let Err(e) = swap(&new, to) {
         _ = old.as_ref().map(|old| swap(old, to));
-        _ = std::fs::remove_file(&new);
+        _ = delete(&new);
         return Err(e);
     }
     later.0.extend(old.filter(|o| std::fs::remove_file(o).is_err()));
