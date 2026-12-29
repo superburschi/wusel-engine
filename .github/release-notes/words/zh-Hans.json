@@ -1123,5 +1123,7 @@
  "Settlers IV: the \"?\", chains of goods and other additions to a match are shown with \"Show experimental things\"; F1 still opens the help": "工人物语4：对局中的“?”、商品链和其他附加内容在开启“显示实验性内容”后显示；F1仍可打开帮助",
  "Settlers IV: a click on the coloured number of a player in the lobby chooses the colour": "工人物语4：在大厅点击玩家的彩色编号即可选择颜色",
  "Settlers IV starts with its new menu, also for whoever had another one; presets no longer change the menu": "工人物语4启动时使用新菜单，即使之前用的是别的菜单；预设不再更改菜单",
- "Large maps with much going on are drawn faster": "热闹的大地图绘制得更快"
+ "Large maps with much going on are drawn faster": "热闹的大地图绘制得更快",
+ "The Settlers IV: missions that count settlers in an area now also count those working inside their buildings, as in the original": "工人物语4：需要统计某区域内居民的任务，现在也会像原版一样计入正在建筑内工作的居民",
+ "The Settlers IV: settlers on land that isn't theirs walk home, or wander about and disappear if they have none nearby, as in the original. Those a mission has put there stay.": "工人物语4：身处他人领地的居民会像原版一样走回自己的领地；如果附近没有，就会四处游荡然后消失。由任务安置在那里的居民会留在原地。"
 }
