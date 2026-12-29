@@ -13,7 +13,7 @@ use wusel_play_s2::Solid;
 use wusel_view_3d::free::Files;
 use wusel_view_3d::view::Sources;
 
-fn sources() -> Option<Arc<Sources>> {
+pub fn sources() -> Option<Arc<Sources>> {
     let [tenth, free] = ["WUSEL_DATA_S2NG", "WUSEL_DATA_3D"].map(std::env::var_os);
     let tenth = Tenth::open(tenth?).expect("the game's files");
     let files = Files::folder(free?);
@@ -75,4 +75,37 @@ fn a_settlement_with_everything_on_it() {
     desk.wait(0.5);
     assert_eq!(desk.table.solid(), Solid::Off);
     desk.draw("tenth-flat");
+}
+
+/// As in the flat picture one gets at a flag or a mark through the house before it, and else at the house.
+#[test]
+fn flags_behind_houses_are_pointed_at() {
+    let Some(sources) = sources() else { return };
+    let state = settlement(9000);
+    let homes: Vec<_> = state.world.size().points().filter(|p| state.building_at(*p).is_some()).collect();
+    let flags: Vec<_> = state.world.size().points().filter(|p| state.flag_at(*p).is_some()).collect();
+    let Some(mut desk) = solid_of(sources, state, &[Some(0)], (1600, 1000)) else { return };
+    // From the north all houses stand before their flags
+    turn(&mut desk, (628.0, 0.0));
+    desk.wait(0.2);
+    desk.draw("tenth-north");
+    let inside = |(x, y): (f32, f32)| (60.0..1540.0).contains(&x) && (60.0..900.0).contains(&y);
+    let node = |desk: &mut Desk, at| {
+        desk.mouse(at);
+        let there = desk.table.place(0).node(desk.table.shared());
+        (there.x, there.y)
+    };
+    let seen: Vec<_> = flags.iter().map(|p| (*p, desk.at_node(0, *p))).filter(|(_, at)| inside(*at)).collect();
+    assert!(seen.len() > 5, "{} flags", seen.len());
+    for (p, at) in seen {
+        assert_eq!(node(&mut desk, at), (p.x, p.y), "a flag");
+    }
+    // Their roofs are still theirs, if nothing is there behind them
+    let roofs: Vec<_> = homes.iter().map(|p| (*p, desk.at_node(0, *p))).filter(|(_, at)| inside(*at)).collect();
+    let mut many = 0;
+    for (p, (x, y)) in &roofs {
+        many += usize::from(node(&mut desk, (*x, *y - 40.0)) == (p.x, p.y));
+    }
+    let all = roofs.len();
+    assert!(all > 3 && many * 2 > all, "{many} of {all} roofs");
 }

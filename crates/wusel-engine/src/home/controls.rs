@@ -1010,5 +1010,9 @@ mod tests {
         ]);
         // (that of Widelands has another key for it)
         assert!(of(Layout::default())[0].starts_with("F11 ("), "{:?}", of(Layout::default()));
+        // Where the letters move the map, walking has another key, and the texts say so
+        for same in [false, true] {
+            assert_eq!(of(Layout { same, wasd: true })[8], "Shift + W");
+        }
     }
 }

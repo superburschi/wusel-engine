@@ -353,6 +353,11 @@ impl Table {
         Some((pace.part(), pace.last))
     }
 
+    /// Where something grows or lies that is missing in 3D because nobody has a model of it.
+    pub fn solid_gaps(&self) -> Vec<(u16, u16)> {
+        self.places.iter().filter_map(|p| self.shared.solid(p.viewer)).flat_map(|played| played.second.gaps()).collect()
+    }
+
     /// Waits until it can be shown in 3D, if it shall be: for pictures and tests.
     pub fn finish_solid(&mut self, gpu: &Gpu, state: &State) {
         self.solid_goes_on(gpu, state, true);
@@ -1643,6 +1648,8 @@ impl Table {
         if view.is_some() {
             placed = seen.marks(std::mem::take(&mut marks));
         }
+        let clicks = |mark: &Mark| matches!(mark.what, MarkInfo::Site(_) | MarkInfo::Military | MarkInfo::Target);
+        let marked = placed.iter().filter(|(mark, ..)| clicks(mark)).map(|(mark, ..)| (mark.x, mark.y)).collect();
         let mut roads: Vec<&Road> = place.sent.iter().map(|s| &s.0).collect();
         roads.extend(place.ui.road());
         let preview = self.preview(state, i);
@@ -1672,6 +1679,7 @@ impl Table {
             viewer.eyes.scene.land.roads[node] = old;
         }
         viewer.eyes.scene.marks.clear();
+        self.places[i].marked = marked;
     }
 
     /// An observation window's part of the world.

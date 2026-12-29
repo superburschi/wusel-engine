@@ -631,12 +631,12 @@ pub fn found_there(file: usize, index: usize) -> Option<What> {
         (2, 2) => made("hutruin", 1.0),
         (2, 4) => made("towerruin", 1.0),
         (2, 6) => made("castleruin", 1.0),
-        (2, 8) => small("skull", 1.0),
+        (2, 8) => made("doll", 1.0),
         (3, 0) => made("boat", 1.0),
         (4, 0) => made("scrolls", 1.0),
-        (5, 0 | 2) => small("skeleton", 1.4),
-        // A cave
-        (5, 4) => rock("palestone", 1.4),
+        (5, 0) => made("whale", 1.0),
+        (5, 2) => made("whaleleft", 1.0),
+        (5, 4) => made("cave", 1.0),
         _ => return None,
     })
 }
@@ -818,6 +818,26 @@ mod tests {
         // The neighbour in the south-east, where the flag is
         let (c, r) = Game::Tenth.node(&shape, (3, 4));
         assert_eq!(Game::Tenth.node(&shape, (3, 3)), (c + 4, r + 4));
+    }
+
+    /// Whatever may lie on a map of the first or the second game has a model.
+    #[test]
+    fn all_objects_of_maps_have_models() {
+        use wusel_formats_s2::map::Object;
+        let mut without = Vec::new();
+        let mut pictures = 0;
+        for (kind, index) in (0..=255).flat_map(|kind| (0..=255).map(move |index| (kind, index))) {
+            if let Some(Object::Decoration { picture, .. }) = Object::read(kind, index) {
+                pictures += 1;
+                if Game::Second.lying(picture).is_none() {
+                    without.push(format!("II: {kind:#x} {index:#x} {picture:?}"));
+                }
+            }
+        }
+        assert!(pictures >= 0x36, "{pictures}");
+        // (what is less than 72 are trees and signs, and beyond 92 fields and what is felled)
+        without.extend((72..=92).filter(|o| first_object(*o).is_none()).map(|o| format!("I: {o}")));
+        assert!(without.is_empty(), "{without:#?}");
     }
 
     #[test]

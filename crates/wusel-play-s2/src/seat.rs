@@ -127,6 +127,8 @@ pub struct Place {
     sized: Option<(Area, Screen, u32)>,
     /// Pixels of the screen for one of the land at its usual size.
     pub near: u32,
+    /// Nodes with marks in 3D on which one clicks, even where a house is in front of them.
+    pub(crate) marked: Vec<(u16, u16)>,
     held: Option<Held>,
     /// The point whose window was open last, for new observation windows.
     chosen: Option<Point>,
@@ -201,6 +203,7 @@ impl Place {
             number: index,
             sized: None,
             near: 1,
+            marked: Vec::new(),
             held: None,
             chosen: None,
             todo: Vec::new(),
@@ -286,12 +289,14 @@ impl Place {
     }
 
     /// The node at a point of the view: none in the sky. In 3D that of a house if one points at its roof,
-    /// but not for a road, which wants the ground.
+    /// but not for a road, which wants the ground, nor if there is a flag or a mark behind it: as in the flat
+    /// picture one gets at them through the house.
     pub(crate) fn node_below(&self, shared: &Shared, at: [f32; 2]) -> Option<(u16, u16)> {
         match self.sight(shared) {
             Some(sight) => {
                 let under = sight.under(at);
-                under.house.filter(|_| self.ui.road().is_none()).or(under.node)
+                let wanted = |node: &(u16, u16)| self.ui.road().is_some() || sight.has_flag(*node) || self.marked.contains(node);
+                under.node.filter(|node| under.close && wanted(node)).or(under.house).or(under.node)
             }
             None => Some(view::pick_node(self.land(shared), &self.camera(), self.area.size(), at)),
         }

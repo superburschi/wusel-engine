@@ -21,6 +21,9 @@ pub struct Under {
     pub node: Option<Node>,
     /// The house in front of it
     pub house: Option<Node>,
+    /// Is that a house one would look behind to get at the node? Then a little of the ground there is hidden
+    /// by it, but not a whole country.
+    pub close: bool,
 }
 
 /// Where a node is seen.
@@ -54,6 +57,9 @@ impl Walls {
 
 /// What is no further beyond an edge of the picture than this part of it may still reach into it.
 const BESIDE: f32 = 0.1;
+
+/// So many fields behind the front of a house one still points at the ground through it.
+const BEHIND: f32 = 6.0;
 
 /// The map itself or a repetition of it, one of those that are on the picture.
 struct Again {
@@ -144,7 +150,14 @@ impl<'a> Sight<'a> {
                 }
             }
         }
-        Under { node, house }
+        // (on foot nobody sees anything of what is there)
+        let close = self.view.focus > 0.0 && ground.is_some_and(|t| t - nearest < BEHIND * self.field());
+        Under { node, house, close }
+    }
+
+    /// Has a node a flag?
+    pub fn has_flag(&self, node: Node) -> bool {
+        self.played.second.has_flag(node)
     }
 
     /// Is a node on the picture, or was it if no hill were before it?

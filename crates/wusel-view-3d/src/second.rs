@@ -502,6 +502,16 @@ impl Second {
         self.game.node(&self.shape, (i32::from(x), i32::from(y)))
     }
 
+    /// Nodes, as the scene counts them, where something grows or lies that nobody has a model of.
+    pub fn gaps(&self) -> impl Iterator<Item = (u16, u16)> + use<'_> {
+        let columns = self.shape.columns as usize;
+        let bare = self.plots.iter().enumerate().filter(|(_, plot)| plot.told.is_some() && plot.put.is_empty());
+        bare.map(move |(i, _)| {
+            let (x, y) = self.game.told(&self.shape, ((i % columns) as i32, (i / columns) as i32));
+            (x as u16, y as u16)
+        })
+    }
+
     /// The node next to a place in the world, as the scene counts them.
     pub fn nearest(&self, [x, z]: [f32; 2]) -> (u16, u16) {
         let [column, row] = self.shape.grid(x, z);
@@ -533,6 +543,11 @@ impl Second {
 
     /// All houses that the player knows: their nodes as the scene counts them, where they stand, and the
     /// lowest and the highest corner of each in its own directions.
+    /// Was a flag told of there the last time?
+    pub fn has_flag(&self, (x, y): (u16, u16)) -> bool {
+        self.flags[self.shape.index(self.node(x, y))] == self.stamp
+    }
+
     pub(crate) fn boxes<'a>(&'a self, stock: &'a Stock) -> impl Iterator<Item = ((u16, u16), Place, [[f32; 3]; 2])> + 'a {
         self.houses.iter().map(|(index, stood)| {
             let index = *index as i32;
@@ -976,6 +991,9 @@ impl Second {
                     None if info.kind == Building::Headquarters && stage.stock.homes[stood.home].home.flags.is_empty() => Some((5, None)),
                     None => None,
                 };
+                seen.stopped = info.stopped;
+                // (without a board there is still the sign of the 10th Anniversary)
+                let signs = self.signs || info.stopped && !stage.stock.has_board();
                 if here.seen {
                     let work = info.work.or(match info.catapult {
                         Catapult::Aiming { progress, .. } => Some(progress),
@@ -984,7 +1002,7 @@ impl Second {
                     seen.work = work.map(seconds).map(|(since, long)| (since, long.unwrap_or(1.0)));
                     seen.worker = stage.stock.homes[stood.home].house.trade().map(|trade| Who::Person(self.by(info.nation), trade));
                     seen.tells = match info.stopped {
-                        _ if !self.signs => None,
+                        _ if !signs => None,
                         true if soldiers => Some(Puff::NoCoins),
                         true => Some(Puff::Stopped),
                         false if soldiers && info.border.is_none() => Some(Puff::NoSoldiers),

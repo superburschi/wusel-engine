@@ -44,6 +44,9 @@ pub fn radius(model: &Model) -> f32 {
     model.meshes.iter().flat_map(|m| &m.vertices).map(|v| far(v.place)).fold(0.0, f32::max)
 }
 
+/// What the board is called that says that somebody has stopped the work of a house.
+const STOP: &str = "stopsign";
+
 /// Where a variant stands among the others: numbers go by what they are worth (2 before 10), names come after them.
 fn rank(variant: &str) -> (u32, &str) {
     (variant.parse().unwrap_or(u32::MAX), variant)
@@ -177,6 +180,8 @@ pub struct Stock {
     sets: Arc<Sets>,
     /// At a road
     flag: Option<usize>,
+    /// Beside the door of a house where the player has stopped the work
+    stop: Option<usize>,
     /// What shows how far a country goes, on land and on the sea
     border: [Option<usize>; 2],
     /// In front of houses with so many soldiers
@@ -210,6 +215,7 @@ impl Stock {
         let ready = many(&all, |(thing, stamps)| -> Result<_> {
             Ok(sets.thing(*thing)?.map(|(_, model)| Ready::one(gpu, renderer, model, CORNERS, *stamps)))
         })?;
+        let stop = sets.thing(Thing::Named(STOP))?.map(|(_, model)| shelf.put(Ready::grown(gpu, renderer, model)));
         let there: Table<Thing, usize> = all.iter().zip(ready).filter_map(|((thing, _), ready)| Some((*thing, shelf.put(ready?)))).collect();
         let one = |thing| there.get(&thing).copied();
 
@@ -226,6 +232,7 @@ impl Stock {
         }
         let mut stock = Stock {
             flag: one(Thing::Flag),
+            stop,
             border: [one(Thing::Border), one(Thing::Buoy)],
             soldiers: std::array::from_fn(|many| one(Thing::Soldiers(many as u8))),
             near: [0, 1, 2].map(|near| one(Thing::Near(near))),
@@ -296,6 +303,20 @@ impl Stock {
     pub fn flies(&self, home: usize, house: &Place, owner: [u8; 3]) -> impl Iterator<Item = Put> {
         let flags = self.flag.iter().flat_map(move |kind| self.homes[home].home.flags.iter().map(move |flag| (*kind, flag)));
         flags.map(move |(kind, (at, size))| (kind, Place::new(house.on(*at), house.turn, size * house.size).owned(owner)))
+    }
+
+    pub(crate) fn has_board(&self) -> bool {
+        self.stop.is_some()
+    }
+
+    /// The board beside the door of a house whose work the player has stopped, if any set has one.
+    pub fn stopped(&self, home: usize, house: &Place) -> Option<Put> {
+        /// From the middle of the door to its right, and before it
+        const ASIDE: [f32; 2] = [1.9, 0.5];
+        let [x, y, z] = self.homes[home].home.entry;
+        // (not all doors are down on the ground, and those are in the middle of the house)
+        let z = if z > 0.0 { z } else { self.homes[home].home.ends[1][2] };
+        Some((self.stop?, Place::new(house.on([x + ASIDE[0], y, z + ASIDE[1]]), house.turn, 1.0)))
     }
 
     pub fn border(&self, at: [f32; 3], size: f32, sea: bool, owner: [u8; 3]) -> Option<Put> {

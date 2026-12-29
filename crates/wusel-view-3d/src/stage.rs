@@ -64,6 +64,8 @@ pub struct Building {
     pub soldiers: Option<(u8, Option<u8>)>,
     /// What it wants to tell
     pub tells: Option<Puff>,
+    /// The player has stopped its work: a board says so
+    pub stopped: bool,
     /// What lies in front of it, and how much
     pub goods: [Option<(Ware, u8)>; 4],
 }
@@ -71,7 +73,7 @@ pub struct Building {
 impl Building {
     pub fn new(spot: u64, home: usize, place: Place, owner: [u8; 3]) -> Building {
         Building {
-            spot, home, place, owner, state: State::Done, open: false, work: None, worker: None, lively: 0.0, soldiers: None, tells: None, goods: [None; 4],
+            spot, home, place, owner, state: State::Done, open: false, work: None, worker: None, lively: 0.0, soldiers: None, tells: None, stopped: false, goods: [None; 4],
         }
     }
 }
@@ -388,7 +390,7 @@ impl Stage {
         let done = state == State::Done;
         let height = place.at.map(f32::to_bits);
         let owned = building.soldiers.is_some() || !self.stock.homes[home].home.flags.is_empty();
-        let key = digest((done, home, height, building.soldiers, owned.then_some(owner), building.goods));
+        let key = digest((done, home, height, building.soldiers, owned.then_some(owner), building.stopped, building.goods));
         let goods = building.goods;
         self.stand(spot, key, |stock, puts| {
             if done {
@@ -397,6 +399,7 @@ impl Stage {
                 if let Some((many, near)) = building.soldiers {
                     puts.extend(stock.soldiers(&place, ends, many.into(), near.map(usize::from), owner));
                 }
+                puts.extend(stock.stopped(home, &place).filter(|_| building.stopped));
             }
             // In front of it, on the other side of the door
             let door = stock.homes[home].home.entry[0];
