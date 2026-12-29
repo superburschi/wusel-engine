@@ -7,6 +7,9 @@
 //! leaves a note ([`order`]) and the program starts again; the next one does it
 //! ([`begin`]) before anything has read a file.
 //!
+//! A release that changes much begins like that for everybody, once ([`ROUND`]): whoever has played before agrees to it on
+//! the first page, and keeps their language and where their games are.
+//!
 //! `--clean`: a start as on the first day that leaves all of this alone ([`clean`]).
 
 use crate::{options, paths, platform, updater};
@@ -21,6 +24,10 @@ pub const PARTS: [&str; 6] = ["settings", "presets", "minds", "library", "saves"
 const NOTE: &str = "reset.json";
 const CONTENTS: &str = "contents.json";
 const FOLDER: &str = "before-reset-";
+/// Counted up in a release that everybody is to begin with new settings. How many of them somebody has been through stands in
+/// a file of its own ([`MARK`]): the settings go, and older ones can come back.
+const ROUND: u32 = 1;
+const MARK: &str = "fresh-start";
 /// Set while the program runs with `--clean`, also for those it starts.
 const CLEAN: &str = "WUSEL_CLEAN";
 
@@ -29,6 +36,8 @@ const CLEAN: &str = "WUSEL_CLEAN";
 pub enum Order {
     /// These parts go into a folder.
     Reset(Vec<String>),
+    /// The settings do, because this release changes much.
+    Once,
     /// What is in this folder comes back.
     Back(String),
     /// What is made again by itself goes.
@@ -152,6 +161,15 @@ impl Homes {
     fn carry_out(&self, order: &Order, when: i64) -> Result<()> {
         match order {
             Order::Reset(parts) => self.put_aside(parts, when).map(|f| log::info!("as on the first day: {parts:?} went to {f:?}")),
+            Order::Once => {
+                let kept = crate::settings::kept_for_all(&paths::text_of(&self.own.join("settings.cfg")));
+                let folder = self.put_aside(&["settings".to_string()], when)?;
+                // (first of all: from now on nobody is asked again)
+                note_round(&self.own)?;
+                wusel_files::replace(&self.own.join("settings.cfg"), kept.as_bytes())?;
+                log::info!("new settings for a new release: the old ones went to {folder:?}");
+                Ok(())
+            }
             Order::Clear => {
                 for folder in crate::whereabouts::CACHES {
                     _ = std::fs::remove_dir_all(self.own.join(folder)).inspect_err(|e| log::debug!("{folder}: {e}"));
@@ -215,6 +233,34 @@ fn earlier_in(own: &Path) -> Vec<Earlier> {
 /// What was put aside before, the newest first.
 pub fn earlier() -> Vec<Earlier> {
     earlier_in(&paths::user_dir())
+}
+
+// ------------------------------------------------------- once for everybody
+
+/// Somebody has been through all rounds there are.
+fn note_round(own: &Path) -> Result<()> {
+    Ok(wusel_files::replace(&own.join(MARK), ROUND.to_string().as_bytes())?)
+}
+
+/// Whoever begins now has the new settings already.
+pub fn begins_now() {
+    if let Err(e) = note_round(&paths::user_dir()) {
+        log::warn!("{MARK}: {e}");
+    }
+}
+
+/// How many rounds somebody has been through. (Pages that a script opens are not to be covered by the question unless the
+/// file asks for it.)
+fn rounds(own: &Path, scripted: bool) -> u32 {
+    let there = std::fs::read_to_string(own.join(MARK)).ok().and_then(|t| t.trim().parse().ok());
+    there.unwrap_or(if scripted { ROUND } else { 0 })
+}
+
+/// Somebody has played before and is to begin with new settings. Not in a release beside this one, nor with `--clean`: both
+/// have a folder of their own.
+pub fn is_due() -> bool {
+    let own = crate::releases::beside().is_none() && !is_clean();
+    own && crate::settings::first_launch_done() && rounds(&paths::user_dir(), std::env::var_os("WUSEL_PAGES").is_some()) < ROUND
 }
 
 // ------------------------------------------------------------- starting again
@@ -348,6 +394,33 @@ mod tests {
             assert_eq!(tree(&d), before, "{parts:?}");
             let _ = std::fs::remove_dir_all(&d);
         }
+    }
+
+    #[test]
+    fn a_new_release_asks_once() {
+        let d = temporary("once");
+        let homes = furnished(&d);
+        let before = "language = 1\nscroll_speed = 9\nfolder_s4 = /games/IV\ntest_versions = 1\ngraphics = gl\nfirst_launch_done = 1\n";
+        std::fs::write(homes.own.join("settings.cfg"), before).unwrap();
+        assert_eq!((rounds(&homes.own, false), rounds(&homes.own, true)), (0, ROUND), "a script is not asked");
+        homes.carry_out(&Order::Once, 1_000_000).unwrap();
+        assert_eq!(rounds(&homes.own, false), ROUND);
+        // who they are, where their games lie and what this computer needs stays, and nothing else of the settings
+        let now = std::fs::read_to_string(homes.own.join("settings.cfg")).unwrap();
+        assert_eq!(now, format!("language = 1\nfolder_s4 = /games/IV\ntest_versions = 1\ngraphics = gl\npreset = {}\n", options::FIRST));
+        for kept in ["own/player-id", "own/presets/castle.json", "own/replays/a.wrep", "own/maps/my.wmap", "accounts/7/saves/one.wsave", "accounts/7/progress.json", "accounts/7/library/map/7/entry.json"] {
+            assert!(d.join(kept).is_file(), "{kept}");
+        }
+        assert!(!homes.own.join("controls.txt").exists() && !homes.player.join("options.cfg").exists());
+        // the old ones can come back, and even then nobody is asked again
+        let name = earlier_in(&homes.own)[0].folder.clone();
+        homes.carry_out(&Order::Back(name), 1_000_100).unwrap();
+        assert_eq!(std::fs::read_to_string(homes.own.join("settings.cfg")).unwrap(), before);
+        assert_eq!(rounds(&homes.own, false), ROUND);
+        // damaged: once more is better than never
+        std::fs::write(homes.own.join(MARK), "?").unwrap();
+        assert_eq!(rounds(&homes.own, false), 0);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

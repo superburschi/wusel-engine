@@ -1970,6 +1970,7 @@ found-add-on = Dodatek do Widelands
 show-loading = Pobieranie powtórki od { $name }
 show-broken = Powtórka dotarła uszkodzona. Dołącz ponownie, by pobrać ją jeszcze raz.
 show-missing-files = Ta powtórka potrzebuje plików { $game }, a tu ich nie ma.
+match-needs-games = Tej partii brakuje { $games }: każda gra, z której coś bierze, musi być zainstalowana. Jeśli ją masz, wskaż jej folder w „Gry i dodatki”. Tam też dowiesz się, skąd ją wziąć.
 show-not-here = Przez to połączenie nie można oglądać powtórek razem.
 show-alone = { $reason } Oglądasz dalej bez innych.
 show-jumping = W drodze: { $percent }%

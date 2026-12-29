@@ -199,6 +199,8 @@ pub fn was_last() -> bool {
             _ => break,
         }
     }
+    // (the program had this one open until its end)
+    crate::LIBRARY.iter().for_each(|f| _ = crate::delete(&folder.join(f)));
     _ = std::fs::remove_dir(folder);
     // this file goes with the last program that has it open, but only if it does not run any more:
     // a small one of the system that takes four seconds, so that this one has ended for sure

@@ -1962,6 +1962,7 @@ found-add-on = Ein Zusatz für Widelands
 show-loading = Die Wiederholung von { $name } wird geholt
 show-broken = Die Wiederholung ist beschädigt angekommen. Tritt noch einmal bei, um sie neu zu holen.
 show-missing-files = Diese Wiederholung braucht die Dateien von { $game }, und die sind nicht da.
+match-needs-games = Für diese Partie fehlt { $games }: Jedes Spiel, von dem sie etwas nimmt, muss installiert sein. Wenn du es hast, wähle seinen Ordner unter „Spiele und Zusätze“. Dort steht auch, wo es das Spiel gibt.
 show-not-here = Über diese Verbindung kann man Wiederholungen nicht zusammen ansehen.
 show-alone = { $reason } Du siehst allein weiter zu.
 show-jumping = Unterwegs dorthin: { $percent } %

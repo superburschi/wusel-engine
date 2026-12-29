@@ -1957,6 +1957,7 @@ found-add-on = Widelands 附加内容
 show-loading = 正在获取录像：{ $name }
 show-broken = 收到的录像已损坏。请重新加入以再次获取。
 show-missing-files = 这段录像需要 { $game } 的文件，但这里没有。
+match-needs-games = 这局游戏还需要 { $games }：凡是用到其内容的游戏都必须已安装。如果你有这款游戏，请在“游戏与附加内容”中选择它的文件夹。那里也会告诉你在哪里可以买到。
 show-not-here = 此连接无法一起观看录像。
 show-alone = { $reason } 你将独自继续观看。
 show-jumping = 正在跳转：{ $percent }%

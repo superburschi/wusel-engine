@@ -1962,6 +1962,7 @@ found-add-on = An add-on for Widelands
 show-loading = Getting the replay of { $name }
 show-broken = The replay arrived damaged. Join again to get it once more.
 show-missing-files = This replay needs the files of { $game }, and they are not here.
+match-needs-games = This match also needs { $games }: every game it takes something from has to be installed. If you own it, choose its folder under “Games and add-ons”. There you also find where to get it.
 show-not-here = Replays cannot be watched together over this connection.
 show-alone = { $reason } You go on watching alone.
 show-jumping = On the way there: { $percent } %

@@ -667,9 +667,10 @@ fn on_a_map_of_settlers_3() {
     assert_eq!((steeper(&m), steeper(&again)), (STEEPER, STEEPER));
 
     let (mut m, book) = begin_on(GameId::S3, MAP, &[MAYANS, MAYANS]).unwrap();
-    assert_eq!(m.games(), [GameId::S4]);
+    assert_eq!((m.games(), m.touched()), (vec![GameId::S4], vec![GameId::S3, GameId::S4]));
+    assert_eq!(Match::from_bytes(&m.to_bytes(), &book).unwrap().touched(), m.touched(), "nobody plays Settlers III, but the land is from there");
     m.step(&[]);
     assert_eq!((steeper(&m), steeper(&Match::from_bytes(&m.to_bytes(), &book).unwrap())), (STEEPER, STEEPER));
     let Some((m, _)) = begin(&[EGYPTIANS, MAYANS]) else { return };
-    assert_eq!(steeper(&m), 0, "its own hills are as they are");
+    assert_eq!((steeper(&m), m.touched()), (0, vec![GameId::S3, GameId::S4]), "its own hills are as they are");
 }
