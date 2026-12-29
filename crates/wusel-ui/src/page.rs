@@ -155,6 +155,8 @@ pub struct Head {
     pub wide: f32,
     /// The list is sorted by it.
     pub sorts: bool,
+    /// … and the largest is at the top, or the end of the alphabet.
+    pub falls: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -310,6 +310,8 @@ pub struct Rows {
     pub ids: Rc<[Id]>,
     /// The room of its bar stays free also where all of it can be seen: titles above it stay over their columns.
     pub steady: bool,
+    /// Exactly as high as `row_h`: whoever sets this has seen to it that a finger still finds them.
+    pub dense: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1450,7 +1452,7 @@ pub fn setting(id: impl Into<Id>, name: &str, control: Node) -> Node {
 }
 
 pub fn rows(id: impl Into<Id>, count: usize, row_h: f32, row: impl Fn(usize) -> Node + 'static) -> Node {
-    let rows = Rows { count, row: Rc::new(row), row_h, card_w: 0.0, letters: Rc::from([]), chosen: None, ids: Rc::from([]), steady: false };
+    let rows = Rows { count, row: Rc::new(row), row_h, card_w: 0.0, letters: Rc::from([]), chosen: None, ids: Rc::from([]), steady: false, dense: false };
     Node::new(Kind::Rows(rows)).id(id).fill()
 }
 

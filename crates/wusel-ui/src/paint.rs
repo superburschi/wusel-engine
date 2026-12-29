@@ -1614,7 +1614,9 @@ impl<'a> Painter<'a> {
         if let Some(n) = names.get(*at) {
             let mut r = middle;
             let mut n = n.clone();
-            if it.node.opens {
+            if it.node.opens && self.th.quiet_lists {
+                n = n.trim_end_matches(crate::page::SIGN_ROOM).into();
+            } else if it.node.opens {
                 // the sign stands in the blank behind the name, or at the end of the room for it
                 let d = m.px(22.0);
                 let bare = n.trim_end_matches(crate::page::SIGN_ROOM);
@@ -1798,6 +1800,10 @@ impl<'a> Painter<'a> {
         if let Some((rail, grip)) = parts::bar(&t.items[i], at, self.m) {
             self.plate(rail.shift(dx, dy).snapped(), Plate::Rail, 0.0, false, false);
             self.plate(grip.shift(dx, dy).snapped(), Plate::Grip, 0.0, false, false);
+        } else if self.th.bar_stays
+            && let Some(rail) = parts::still_bar(&t.items[i], self.m)
+        {
+            self.plate(rail.shift(dx, dy).snapped(), Plate::Rail, 0.0, false, false);
         }
     }
 

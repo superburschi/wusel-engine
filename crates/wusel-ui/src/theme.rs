@@ -466,6 +466,10 @@ pub struct Theme {
     pub gap: f32,
     /// Of scroll bars.
     pub bar: f32,
+    /// Long lists with columns and texts beside them show their bar also while there is nothing to scroll.
+    pub bar_stays: bool,
+    /// A choice with arrows has no sign for the list its name opens.
+    pub quiet_lists: bool,
     /// Over the page behind a dialog.
     pub dim: Color,
     /// Seconds a change of pages takes.
@@ -641,6 +645,8 @@ impl Default for Theme {
             target: 64.0,
             gap: 14.0,
             bar: 12.0,
+            bar_stays: false,
+            quiet_lists: false,
             dim: [10, 14, 24, 150],
             travel: 0.35,
             quick: 0.12,
@@ -899,6 +905,8 @@ impl Theme {
         f("panels", F::Flag(&mut self.panels));
         f("same_frame", F::Flag(&mut self.same_frame));
         f("painted_name", F::Flag(&mut self.painted_name));
+        f("bar_stays", F::Flag(&mut self.bar_stays));
+        f("quiet_lists", F::Flag(&mut self.quiet_lists));
         f("page_width", F::Num(&mut self.page_width));
         f("dark_hints", F::Flag(&mut self.dark_hints));
         f("confirm_badge", F::Flag(&mut self.confirm_badge));

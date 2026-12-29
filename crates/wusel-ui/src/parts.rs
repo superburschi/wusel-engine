@@ -216,6 +216,16 @@ pub fn bar(it: &Item, at: f32, m: &Measures) -> Option<(Rect, Rect)> {
     Some((rail, Rect { y, h, ..rail }))
 }
 
+/// The same where all of it is visible, for a look whose bars stay (`Theme::bar_stays`): only its way.
+pub fn still_bar(it: &Item, m: &Measures) -> Option<Rect> {
+    let x = match &it.node.kind {
+        Kind::Rows(r) if r.steady => it.view.right() + m.px(8.0),
+        Kind::Scroll { across: false } if it.node.steady => it.view.right() - m.bar,
+        _ => return None,
+    };
+    Some(Rect::new(x, it.view.y, m.bar, it.view.h))
+}
+
 /// Whether a slider goes from something to a great many times that, as the sizes of maps do. Its
 /// usual values would all lie at its left end, so each doubling takes the same way on it.
 fn doubles(from: f32, to: f32) -> bool {

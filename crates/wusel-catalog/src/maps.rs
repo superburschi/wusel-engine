@@ -66,6 +66,8 @@ pub struct MapEntry {
     pub asks: bool,
     /// See [`crate::Head::needs`].
     pub needs: Option<String>,
+    /// Made for "The New World", the second Mission CD of Settlers IV, whether that is there or not.
+    pub new_world: bool,
     /// From a folder for the player's maps, not one of the game's own.
     pub own: bool,
 }
@@ -138,6 +140,7 @@ pub fn random_maps(game: GameId) -> MapEntry {
         coop: false,
         asks: false,
         needs: None,
+        new_world: false,
         own: false,
     }
 }
