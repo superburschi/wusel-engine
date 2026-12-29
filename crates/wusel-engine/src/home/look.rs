@@ -18,7 +18,7 @@ use wusel_skin_village::Village;
 use wusel_ui::skin::{Plain, Skin};
 
 /// Its number in the option `menu`.
-pub const VILLAGE: i32 = 4;
+pub const VILLAGE: i32 = wusel_options::OUR_MENU;
 
 /// Which look it is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,6 +50,8 @@ pub(super) struct Under {
 #[derive(Clone, PartialEq)]
 pub(super) struct Asked {
     option: i32,
+    /// The program is only being installed: that has a look of its own.
+    setup: bool,
     game: Option<String>,
     language: &'static str,
     folk: &'static str,
@@ -76,7 +78,12 @@ fn drawn(g: GameId) -> bool {
 
 /// The menu is that of Settlers IV: there is nothing to choose about what it is like.
 pub fn is_settled() -> bool {
-    options::value("menu") == 0 && original(None) == Some(GameId::S4)
+    original(None) == Some(GameId::S4)
+}
+
+/// Whose menu it is: the option `menu`, but Settlers IV has one menu, whatever somebody has chosen before there was that.
+pub fn form() -> i32 {
+    if is_settled() { 0 } else { options::value("menu") }
 }
 
 /// This game can lend its menu: ours for it needs nothing of its files, not even its name.
@@ -104,13 +111,20 @@ impl Asked {
     /// Cheap enough for every picture.
     pub fn now(under: Under) -> Asked {
         // (the setup is made for this one, whatever the program looks like later)
-        let option = if crate::setup::wanted() { VILLAGE } else { options::value("menu") };
-        let plain = Asked { option, game: None, language: "", folk: if option == 6 { folk_of(&played()) } else { "" }, guests: false, fine: false, drawn: false, under };
-        if option != 0 && !under.part {
-            return plain;
+        let setup = crate::setup::wanted();
+        let option = if setup { VILLAGE } else { options::value("menu") };
+        Asked {
+            option,
+            setup,
+            // (also with another menu: that of Settlers IV takes its place)
+            game: settings::get().original,
+            language: language_of(&crate::tr::language()),
+            folk: if option == 6 { folk_of(&played()) } else { "" },
+            guests: options::on("guests"),
+            fine: fine(),
+            drawn: options::on("menus_drawn"),
+            under,
         }
-        let game = if option == 0 { settings::get().original } else { None };
-        Asked { game, language: language_of(&crate::tr::language()), guests: options::on("guests"), fine: fine(), drawn: options::on("menus_drawn"), ..plain }
     }
 
     /// Looks at the disk.
@@ -119,13 +133,14 @@ impl Asked {
             true => Which::Drawn(g, self.language),
             false => Which::Original(g, self.language, self.fine && g == GameId::S4 && crate::hd::folder().is_some()),
         };
-        if self.option != 0
+        let option = if !self.setup && is_settled() { 0 } else { self.option };
+        if option != 0
             && self.under.part
             && let Some(g) = self.under.game.filter(|g| lends(*g))
         {
             return of(g);
         }
-        match self.option {
+        match option {
             0 => original(self.under.game).map_or(Which::Ours(0), of),
             6 => Which::Stone(self.folk),
             n => Which::Ours(n),
@@ -142,7 +157,7 @@ impl Which {
     pub fn only(self, under: Under) -> Option<GameId> {
         match self {
             // (the menu itself has another look)
-            Which::Original(..) | Which::Drawn(..) if under.part && options::value("menu") != 0 => None,
+            Which::Original(..) | Which::Drawn(..) if under.part && form() != 0 => None,
             Which::Original(g, ..) | Which::Drawn(g, _) => Some(g),
             Which::Ours(0) => under.game,
             Which::Ours(_) | Which::Stone(_) => None,

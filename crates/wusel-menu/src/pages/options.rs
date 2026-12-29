@@ -628,8 +628,7 @@ impl Menu {
     /// The looks besides the usual one are for whoever looks for them: with all options, in a search,
     /// or while one of them is worn.
     fn shows_looks(&self, value: i32) -> bool {
-        let usual = wusel_options::find("menu").map_or(1, |o| o.presets[wusel_options::RECOMMENDED]);
-        self.at.options.experts || !self.at.options.text.is_empty() || value != usual
+        self.at.options.experts || !self.at.options.text.is_empty() || value != wusel_options::OUR_MENU
     }
 
     /// Its lines: whose it is, and for ours what it looks like.
@@ -655,7 +654,6 @@ impl Menu {
         if o.off.is_some() || way == self.menu_way(o) {
             return;
         }
-        let usual = wusel_options::find("menu").map_or(1, |o| o.presets[wusel_options::RECOMMENDED]);
         if way > 0 {
             let value = i32::from(way == 1);
             // (it is not among the others while the menu is ours)
@@ -664,7 +662,7 @@ impl Menu {
                 false => self.out(Out::Set { key: "menus_drawn".into(), value }),
             }
         }
-        self.set_option(ui, "menu", if way == 0 { usual } else { 0 });
+        self.set_option(ui, "menu", if way == 0 { wusel_options::OUR_MENU } else { 0 });
     }
 
     /// The lines of an option in a list.
