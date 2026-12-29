@@ -131,7 +131,7 @@ fn first_picture(r: &Running) -> Option<Upscale> {
 
 /// Whether the first page is that of our own menu, with its own picture.
 fn is_our_menu() -> bool {
-    options::value("menu") == super::look::VILLAGE && crate::settings::first_launch_done()
+    super::look::form() == super::look::VILLAGE && crate::settings::first_launch_done()
 }
 
 fn first_picture_of(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Option<Upscale> {

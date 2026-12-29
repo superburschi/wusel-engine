@@ -45,6 +45,9 @@ const fn amount(unit: Unit, original: i32, (min, max): (i32, i32), step: i32) ->
 /// offered them, and a new match does not have them.
 pub const EXPERIMENTAL: [&str; 2] = ["dark_tribe", "more_tribes"];
 
+/// The look of our own menu for all games, for whoever wants that one: a value of the option `menu`.
+pub const OUR_MENU: i32 = 4;
+
 /// Settled for everybody. Presets, files and codes still carry a value, but nobody asks for it, and nobody is offered it.
 pub const SETTLED: [&str; 1] = ["river_mouths"];
 
@@ -198,7 +201,7 @@ pub const OPTIONS: &[Opt] = &[
     global("online_service", Kind::Switch),
     global("offer_warpzone", Kind::Switch),
     global("join_copies", Kind::Switch),
-    // whose main menu: with the original one only Settlers IV can be started
+    // whose main menu: no preset has another one than the game's own, whoever wants ours says so
     personal(
         "menu",
         C::Interface,
@@ -212,7 +215,7 @@ pub const OPTIONS: &[Opt] = &[
             ("oak", "opt-menu-oak"),
             ("stone", "opt-menu-stone"),
         ]),
-        [0, 4, 4],
+        [0, 0, 0],
     ),
     // … and what the first page of ours is: the entries of a game's own menu, or a village whose houses
     // lead on
