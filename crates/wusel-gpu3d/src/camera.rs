@@ -91,7 +91,11 @@ impl View {
     /// Where a place is on the picture, as in [`View::ray`], and how far ahead: a pixel there is so many
     /// times as large as [`View::pixel`]. None if it is behind the eye.
     pub fn on(&self, place: Vec3) -> Option<([f32; 2], f32)> {
-        let [x, y, _, w] = self.matrix.point(place);
+        View::divided(self.matrix.point(place))
+    }
+
+    /// The same for what [`View::matrix`] makes of a place.
+    pub fn divided([x, y, _, w]: [f32; 4]) -> Option<([f32; 2], f32)> {
         (w >= NEAR).then(|| ([0.5 + 0.5 * x / w, 0.5 - 0.5 * y / w], w))
     }
 

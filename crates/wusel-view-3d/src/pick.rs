@@ -5,7 +5,7 @@
 
 use wusel_gpu3d::land::{Round, rounds};
 use wusel_gpu3d::{Place, View};
-use wusel_land::DEEP;
+use wusel_land::{DEEP, Shape};
 use wusel_view_s2::view::Window;
 
 use crate::view::Played;
@@ -52,13 +52,56 @@ impl Walls {
     }
 }
 
+/// What is no further beyond an edge of the picture than this part of it may still reach into it.
+const BESIDE: f32 = 0.1;
+
+/// The map itself or a repetition of it, one of those that are on the picture.
+struct Again {
+    round: Round,
+    /// What that adds to a place of the map, as [`View::matrix`] makes it
+    moved: [f32; 4],
+}
+
+impl Again {
+    /// Those in which a node could be on the picture, or a house beside one: on a small map that is one or
+    /// two of dozens. `low` and `top` are the ends of the land.
+    fn seen(view: &View, shape: &Shape, [low, top]: [f32; 2], rounds: Vec<Round>) -> Vec<Again> {
+        /// So many fields houses are higher than the land, and reach beyond the edges of the map
+        const HOUSE: i32 = 4;
+        let ends = |last: i32| [-HOUSE, last + HOUSE];
+        let corners = ends(shape.columns).map(|c| ends(shape.rows).map(|r| shape.place((c, r))));
+        let high = [low, top + HOUSE as f32 * shape.field];
+        let corners: Vec<_> = corners.iter().flatten().flat_map(|[x, z]| high.map(|y| view.matrix.point([*x, y, *z]))).collect();
+        let m = &view.matrix.0;
+        let all = rounds.into_iter().map(|round| {
+            let [x, z] = round.moved;
+            Again { round, moved: std::array::from_fn(|i| m[0][i] * x + m[2][i] * z) }
+        });
+        // (not if all corners are beyond the same edge, or behind the eye)
+        let most = 1.0 + 2.0 * BESIDE;
+        let edges: [fn([f32; 4], f32) -> bool; 5] =
+            [|p, m| p[0] < -m * p[3], |p, m| p[0] > m * p[3], |p, m| p[1] < -m * p[3], |p, m| p[1] > m * p[3], |p, _| p[3] < 0.0];
+        all.filter(|again| !edges.iter().any(|beyond| corners.iter().all(|p| beyond(again.put(*p), most)))).collect()
+    }
+
+    fn put(&self, place: [f32; 4]) -> [f32; 4] {
+        std::array::from_fn(|i| place[i] + self.moved[i])
+    }
+
+    /// Where a place of the map is on the picture, from 0 to 1, and how far ahead.
+    fn on(&self, place: [f32; 4]) -> Option<([f32; 2], f32)> {
+        let inside = |n: &f32| (-BESIDE..=1.0 + BESIDE).contains(n);
+        View::divided(self.put(place)).filter(|(at, _)| at.iter().all(inside))
+    }
+}
+
 /// A match as one sees it with a camera.
 pub struct Sight<'a> {
     played: &'a Played,
     view: View,
     size: [f32; 2],
     /// Everywhere the map is seen
-    rounds: Vec<Round>,
+    rounds: Vec<Again>,
     /// The highest there is
     top: f32,
     /// Pixels for one of the old pictures, one unit ahead
@@ -73,6 +116,7 @@ impl<'a> Sight<'a> {
         // (a hill is a little higher than its nodes, and a house stands beside its node)
         let top = played.second.ends()[1] + shape.field / 2.0;
         let rounds = rounds(shape, [x, z], far + 4.0 * shape.field);
+        let rounds = Again::seen(view, shape, [played.second.ends()[0], top], rounds);
         Sight { played, view: *view, size, rounds, top, zoom: shape.field / played.pixels()[0] / view.pixel(size[1]) }
     }
 
@@ -92,7 +136,7 @@ impl<'a> Sight<'a> {
         let mut nearest = ground.unwrap_or(far);
         let mut house = None;
         for (node, place, ends) in second.boxes(&stage.stock) {
-            for round in &self.rounds {
+            for Again { round, .. } in &self.rounds {
                 let mut place = place;
                 (place.at[0], place.at[2]) = (place.at[0] + round.moved[0], place.at[2] + round.moved[1]);
                 if let Some(t) = through(&place, ends, from, way).filter(|t| *t < nearest) {
@@ -105,8 +149,8 @@ impl<'a> Sight<'a> {
 
     /// Is a node on the picture, or was it if no hill were before it?
     pub fn shows(&self, node: Node) -> bool {
-        let place = self.node(node);
-        self.rounds.iter().any(|round| self.on(place, round).is_some())
+        let place = self.view.matrix.point(self.node(node));
+        self.rounds.iter().any(|again| again.on(place).is_some())
     }
 
     /// The houses that are not further away than that.
@@ -173,19 +217,13 @@ impl<'a> Sight<'a> {
         [x, second.levels()[second.shape.index(node)], z]
     }
 
-    /// Where a place of the map is in the world and on the picture in one of the rounds, and how far ahead.
-    fn on(&self, [x, level, z]: [f32; 3], round: &Round) -> Option<([f32; 3], [f32; 2], f32)> {
-        let place = [x + round.moved[0], level, z + round.moved[1]];
-        let ([x, y], ahead) = self.view.on(place)?;
-        // (what is there is larger than a point)
-        let inside = |n: f32| (-0.1..=1.1).contains(&n);
-        (inside(x) && inside(y)).then_some((place, [x * self.size[0], y * self.size[1]], ahead))
-    }
-
     fn everywhere(&self, place: [f32; 3]) -> impl Iterator<Item = Spot> {
-        self.rounds.iter().filter_map(move |round| {
-            let (place, at, ahead) = self.on(place, round)?;
-            Some(Spot { at, zoom: self.zoom / ahead, hidden: self.hidden(place), ahead, place })
+        let seen = self.view.matrix.point(place);
+        self.rounds.iter().filter_map(move |again| {
+            let ([x, y], ahead) = again.on(seen)?;
+            let ([right, down], [wide, high]) = (again.round.moved, self.size);
+            let place = [place[0] + right, place[1], place[2] + down];
+            Some(Spot { at: [x * wide, y * high], zoom: self.zoom / ahead, hidden: self.hidden(place), ahead, place })
         })
     }
 
@@ -226,7 +264,38 @@ fn through(place: &Place, [low, high]: [[f32; 3]; 2], from: [f32; 3], way: [f32;
 
 #[cfg(test)]
 mod tests {
+    use wusel_gpu3d::Eye;
+
     use super::*;
+
+    #[test]
+    fn no_repetition_is_left_out_in_which_a_node_is_seen() {
+        let shape = Shape { columns: 32, rows: 24, field: 3.6, round: Some(12) };
+        let ends = [-2.0, 9.0];
+        let level = |c: i32, r: i32| ends[((c * 7 + r * 5) % 3 == 0) as usize];
+        let (mut kept, mut there) = (0, 0);
+        for i in 0..60 {
+            let i = i as f32;
+            // From above and from the ground, in all directions, also from beyond the edge of the map
+            let (turn, tilt) = (i * 0.7, -1.4 + 1.5 * (i * 0.37).fract());
+            let eye = Eye { place: [i * 9.1 - 150.0, 12.0 + 90.0 * (i * 0.61).fract(), 100.0 - i * 5.3], turn, tilt, angle: 0.8 };
+            let view = eye.view(16.0 / 9.0);
+            let all = rounds(&shape, [eye.place[0], eye.place[2]], 400.0);
+            let seen = Again::seen(&view, &shape, ends, all.clone());
+            (kept, there) = (kept + seen.len(), there + all.len());
+            for round in all {
+                let on = |c: i32, r: i32| {
+                    let [x, z] = shape.place((c, r));
+                    view.on([x + round.moved[0], level(c, r), z + round.moved[1]])
+                };
+                let left_out = !seen.iter().any(|a| a.round == round);
+                let nodes = || (0..shape.rows).flat_map(|r| (0..shape.columns).map(move |c| (c, r)));
+                let beside = |n: &f32| (-BESIDE..=1.0 + BESIDE).contains(n);
+                assert!(!left_out || !nodes().any(|(c, r)| on(c, r).is_some_and(|(at, _)| at.iter().all(beside))), "{eye:?}, {round:?}");
+            }
+        }
+        assert!(kept * 2 < there, "{kept} of {there}");
+    }
 
     #[test]
     fn a_ray_hits_a_box_where_it_stands() {
