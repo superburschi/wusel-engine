@@ -1137,5 +1137,7 @@
  "Every game that a match takes something from has to be installed: rules, map, tribes and graphics. If one is missing, the game says which": "一局游戏用到的每一款游戏都必须已安装：规则、地图、部族和图像。缺少哪一款，游戏会告诉你",
  "This version starts you off with fresh settings once. Your savegames, replays, maps, own presets and won campaigns stay, and the old settings can be brought back under \"Everything as on the first day\"": "这个版本会让你从全新设置开始一次。存档、录像、地图、你自己的预设和已赢得的战役都会保留，旧设置可以在“一切如第一天”中恢复",
  "Windows: removing the program no longer leaves warpzone.dll behind": "Windows：卸载程序后不再残留 warpzone.dll",
- "The Settlers IV: if your game files have been changed or are incomplete, you're told once which ones, with a tip for a fresh install. You can still play on": "工人物语4：如果你的游戏文件被改动过或不完整，会提示你一次是哪些文件，并建议重新安装游戏。你仍然可以继续玩"
+ "The Settlers IV: if your game files have been changed or are incomplete, you're told once which ones, with a tip for a fresh install. You can still play on": "工人物语4：如果你的游戏文件被改动过或不完整，会提示你一次是哪些文件，并建议重新安装游戏。你仍然可以继续玩",
+ "The Settlers IV: the time of day, the time of the match and the frame rate are large and easy to read at the upper right, in every look": "工人物语4：右上角以清晰的大字显示当前时间、对局时间和帧率，任何外观下都是如此",
+ "The Settlers IV: the side panel goes on down to the edge of the screen in every look": "工人物语4：任何外观下，侧边栏都会一直延伸到屏幕底部"
 }
