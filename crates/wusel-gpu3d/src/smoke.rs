@@ -13,6 +13,7 @@ use wusel_model::{Effect, Picture, effect};
 use crate::draw::{self, Renderer};
 use crate::load::{Texture, Use};
 use crate::math::{Vec3, add, dot, times};
+use crate::span::Span;
 use crate::{View, land};
 
 /// So many effects there may be, as `smoke.wgsl` has it.
@@ -92,6 +93,12 @@ pub struct Smoke {
 }
 
 impl Known {
+    /// How far anything of a cloud is from its place at most.
+    fn most(&self, cloud: &Cloud) -> f32 {
+        let (middle, radius) = self.ball;
+        (dot(middle, middle).sqrt() + radius) * cloud.size + dot(cloud.way, cloud.way).sqrt() * self.life
+    }
+
     fn of(effect: &Effect) -> Known {
         let moments = || (0..=16).map(|i| i as f32 / 16.0);
         let life = effect.life.middle + effect.life.off;
@@ -178,8 +185,9 @@ impl Smoke {
     /// Finds out which of them this view shows, at most `far` away, in a picture `high` pixels high.
     pub fn look(&mut self, gpu: &Gpu, all: &[Cloud], (shape, view): (&Shape, &View), far: f32, high: f32) {
         let (edges, pixel) = (view.edges(), view.pixel(high));
+        let balls = all.iter().map(|cloud| (cloud.at, self.known[cloud.effect].most(cloud)));
+        let rounds = Span::new(balls).rounds(shape, view, &[], far);
         let (at, far) = view.reach(far);
-        let rounds = land::rounds(shape, [at[0], at[2]], far);
         let mut seen = Vec::new();
         for cloud in all {
             let known = &self.known[cloud.effect];

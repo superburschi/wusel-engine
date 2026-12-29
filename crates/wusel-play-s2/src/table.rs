@@ -1283,7 +1283,13 @@ impl Table {
             let mut windows = Vec::new();
             for place in self.places.iter().filter(|p| p.viewer == n) {
                 let scale = place.ui.scale();
-                windows.push(Seen::new(place, &self.shared).window);
+                let window = Seen::new(place, &self.shared).window;
+                let count = |windows: &[view::Window]| windows.iter().map(|w| w.columns * w.rows).sum::<u32>();
+                // (from above that is far less than everything around the eye)
+                match &place.parts {
+                    parts if !parts.is_empty() && count(parts) < count(&[window]) => windows.extend(parts),
+                    _ => windows.push(window),
+                }
                 // At most a quarter of the view.
                 let size = (place.area.w / 2, place.area.h / 2);
                 windows.extend(place.worlds.values().map(|w| view::window(land, &w.eye.camera(scale), size)));
@@ -1655,11 +1661,12 @@ impl Table {
         let preview = self.preview(state, i);
         roads.extend(&preview);
         let smooth = self.shared.options.smooth;
+        let parts = seen.parts();
         let viewer = &mut self.shared.viewers[place.viewer];
         let mut rows = 0..0;
         if view.is_some() {
             // (one sees to the horizon)
-            rows = viewer.eyes.show_on(state, now);
+            rows = viewer.eyes.show_on(state, now, &parts);
         } else {
             viewer.eyes.forget();
             viewer.eyes.show(state, now, &window);
@@ -1679,7 +1686,7 @@ impl Table {
             viewer.eyes.scene.land.roads[node] = old;
         }
         viewer.eyes.scene.marks.clear();
-        self.places[i].marked = marked;
+        (self.places[i].marked, self.places[i].parts) = (marked, parts);
     }
 
     /// An observation window's part of the world.

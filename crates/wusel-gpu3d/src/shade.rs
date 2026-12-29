@@ -25,7 +25,7 @@ pub struct Sun {
     /// Has it to be painted for the next picture?
     pub(crate) new: bool,
     /// The ball that is lit there
-    middle: Vec3,
+    pub(crate) middle: Vec3,
     radius: f32,
     /// On it to the right and up, and to the sun
     ways: [Vec3; 3],
@@ -48,6 +48,13 @@ impl Sun {
         let last = [-whole(right) / radius, -whole(up) / radius, deep, 1.0];
         let matrix = Matrix([column(0), column(1), column(2), last]);
         Sun { matrix, pixel, new: true, middle, radius, ways: [right, up, to], edges: None }
+    }
+
+    /// The three ways of [`Sun::hits`], and between where on them, from its middle, something may be.
+    pub(crate) fn room(&self) -> [(Vec3, [f32; 2]); 3] {
+        let [right, up, to] = self.ways;
+        let wide = [-self.radius, self.radius];
+        [(right, wide), (up, wide), (to, [-HIGH * self.radius, f32::MAX])]
     }
 
     /// Could anything of a ball throw a shadow into what is lit here?

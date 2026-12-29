@@ -181,6 +181,11 @@ impl<'a> Seen<'a> {
         eyes::nodes(self.land, &self.window).filter(|p| self.sight.as_ref().is_none_or(|sight| sight.shows((p.x, p.y))))
     }
 
+    /// In 3D the parts of the map where anything that moves could be seen.
+    pub fn parts(&self) -> Vec<Window> {
+        self.sight.as_ref().map_or(Vec::new(), Sight::parts)
+    }
+
     /// Is there a house in front of it for whoever walks, or is it so many fields away from them?
     fn hidden(&self, spot: &Spot, own: (u16, u16), far: f32) -> bool {
         self.walls.as_ref().is_some_and(|(walls, field)| spot.ahead > far * field || walls.hide(spot, own))

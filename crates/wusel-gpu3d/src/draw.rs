@@ -28,6 +28,7 @@ const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgb10a2Unorm;
 pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 /// A mesh with a material, in as many places as wanted.
+#[derive(Clone)]
 pub struct Thing<'a> {
     pub mesh: &'a Mesh,
     /// Which of the mesh's indices
@@ -37,6 +38,14 @@ pub struct Thing<'a> {
     pub places: Range<u32>,
     /// How coarse it may be lit: see [`crate::crowd::Level`]
     pub away: u8,
+}
+
+impl Thing<'_> {
+    /// Is it the next part of the same mesh, in the same places, and moves with the wind in the same way?
+    fn follows(&self, other: &Thing) -> bool {
+        let same = std::ptr::eq(self.mesh, other.mesh) && self.places == other.places && self.away == other.away;
+        same && self.part.start == other.part.end && self.material.sway == other.material.sway
+    }
 }
 
 /// Where something stands. (There are many: as short as possible.)
@@ -168,15 +177,13 @@ struct Lit {
 struct Laid {
     /// So many pixels are drawn on
     part: [f32; 2],
-    /// How large the sheet is
-    sheet: [f32; 2],
     vivid: f32,
     /// 1 if the picture is smaller than the window
     smaller: f32,
-    rest: [f32; 2],
 }
 
-/// What is drawn on, as large as the window: the picture may be smaller, then it is in the corner.
+/// What is drawn on. Not larger than the picture: a card that draws in tiles empties and keeps all of
+/// it, whatever is drawn.
 struct Sheet {
     size: (u32, u32),
     /// With all samples of a pixel, if there is more than one
@@ -769,10 +776,8 @@ impl Renderer {
         let part = self.pace.part_of(size);
         let laid = Laid {
             part: [part.0 as f32, part.1 as f32],
-            sheet: [size.0 as f32, size.1 as f32],
             vivid: light.vivid,
             smaller: f32::from(u8::from(part != size)),
-            rest: [0.0; 2],
         };
         gpu.queue.write_buffer(&self.laid, 0, bytemuck::bytes_of(&laid));
         for ((_, buffer, _), sun) in self.shades.iter().zip(&suns.all).filter(|(_, sun)| sun.new) {
@@ -784,8 +789,8 @@ impl Renderer {
             (self.painted, self.age, self.old) = (Some(coarse), 0, false);
         }
         self.write_places(gpu, places);
-        if self.sheet.as_ref().is_none_or(|s| s.size != size) {
-            self.sheet = Some(self.sheet(gpu, size));
+        if self.sheet.as_ref().is_none_or(|s| s.size != part) {
+            self.sheet = Some(self.sheet(gpu, part));
         }
         let (Some(sheet), Some(places)) = (&self.sheet, &self.places) else { return };
         self.pace.begin();
@@ -803,13 +808,13 @@ impl Renderer {
             });
             pass.set_bind_group(0, bind, &[]);
             pass.set_vertex_buffer(1, places.slice(..));
-            draw(&mut pass, &self.shade_solid, shading[i], |m, _| m.alpha == Alpha::Solid);
+            draw_dark(&mut pass, &self.shade_solid, shading[i], |_| true);
             draw(&mut pass, &self.shade_cut, shading[i], |m, _| m.cut());
             if let Some(moving) = moving.filter(|_| i == 0)
                 && moving.begin(&mut pass, 1)
             {
                 let things = moving.things(1);
-                draw(&mut pass, &self.moved.shade_solid, &things, |m, away| m.alpha == Alpha::Solid && away != CUT);
+                draw_dark(&mut pass, &self.moved.shade_solid, &things, |away| away != CUT);
                 draw(&mut pass, &self.moved.shade_cut, &things, |m, away| m.cut() && away != CUT);
                 draw(&mut pass, &self.moved.shade_grown, &things, |m, away| m.alpha != Alpha::Blend && away == CUT);
                 pass.set_vertex_buffer(1, places.slice(..));
@@ -842,8 +847,6 @@ impl Renderer {
             timestamp_writes: if self.guest { self.pace.both(first) } else { first },
             ..Default::default()
         });
-        pass.set_viewport(0.0, 0.0, part.0 as f32, part.1 as f32, 0.0, 1.0);
-        pass.set_scissor_rect(0, 0, part.0, part.1);
         pass.set_bind_group(0, &self.frame_bind, &[]);
         pass.set_vertex_buffer(1, places.slice(..));
         let mut mark = |pass: &mut _, name| {
@@ -1020,15 +1023,33 @@ fn draw(
     things: &[Thing],
     wanted: impl Fn(&Material, u8) -> bool,
 ) {
-    let mut last: Option<&Thing> = None;
-    for thing in things.iter().filter(|t| wanted(t.material, t.away)) {
+    draw_each(pass, pipeline, things.iter().filter(|t| wanted(t.material, t.away)).cloned());
+}
+
+/// The shadows of all that is solid. They don't look like anything, so that parts of a mesh are drawn as one that
+/// follow each other, whatever they are made of; only the wind has to move them the same way.
+fn draw_dark(pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, things: &[Thing], wanted: impl Fn(u8) -> bool) {
+    let mut things = things.iter().filter(|t| t.material.alpha == Alpha::Solid && wanted(t.away)).cloned().peekable();
+    let whole = std::iter::from_fn(|| {
+        let mut thing = things.next()?;
+        while let Some(next) = things.next_if(|next| next.follows(&thing)) {
+            thing.part.end = next.part.end;
+        }
+        Some(thing)
+    });
+    draw_each(pass, pipeline, whole);
+}
+
+fn draw_each<'a>(pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, things: impl Iterator<Item = Thing<'a>>) {
+    let mut last: Option<Thing> = None;
+    for thing in things {
         if last.is_none() {
             pass.set_pipeline(pipeline);
         }
-        if last.is_none_or(|l| !std::ptr::eq(l.material, thing.material)) {
+        if last.as_ref().is_none_or(|l| !std::ptr::eq(l.material, thing.material)) {
             pass.set_bind_group(1, &thing.material.bind, &[]);
         }
-        if last.is_none_or(|l| !std::ptr::eq(l.mesh, thing.mesh)) {
+        if last.as_ref().is_none_or(|l| !std::ptr::eq(l.mesh, thing.mesh)) {
             pass.set_vertex_buffer(0, thing.mesh.vertices.slice(..));
             pass.set_index_buffer(thing.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
             if let Some(holds) = &thing.mesh.holds {

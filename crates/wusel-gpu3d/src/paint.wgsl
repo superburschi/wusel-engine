@@ -7,10 +7,8 @@
 // The target makes screen colours of what it gets: undo that before
 override linear: bool = false;
 struct Laid {
-    // So many pixels of the picture are drawn on, from its corner
+    // How large the picture is
     part: vec2f,
-    // How large it is
-    sheet: vec2f,
     // How vivid the colours are
     vivid: f32,
     // 1 if there are fewer pixels than in the window
@@ -52,7 +50,7 @@ fn vs_paint(@builtin(vertex_index) i: u32) -> Corner {
 
 // The picture at a place given in its pixels
 fn drawn(at: vec2f) -> vec3f {
-    return textureSampleLevel(done, done_sampler, clamp(at, vec2f(0.5), laid.part - 0.5) / laid.sheet, 0.0).rgb;
+    return textureSampleLevel(done, done_sampler, clamp(at, vec2f(0.5), laid.part - 0.5) / laid.part, 0.0).rgb;
 }
 
 // Larger than it was drawn, without getting blurred: Catmull and Rom's curve through four pixels each

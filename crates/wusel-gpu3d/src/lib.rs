@@ -29,6 +29,7 @@ pub mod quick;
 mod roads;
 mod shade;
 mod smoke;
+mod span;
 mod stamps;
 mod tiles;
 
