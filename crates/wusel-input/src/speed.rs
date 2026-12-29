@@ -46,7 +46,12 @@ impl Pace {
 
     /// What it reaches, if that is clearly less than what is wanted.
     pub fn short(&self) -> Option<f32> {
-        self.reached.filter(|&r| self.wanted > 1.0 && r < self.wanted * 0.93)
+        self.behind().filter(|_| self.wanted > 1.0)
+    }
+
+    /// The same also where no more than the normal speed is wanted.
+    pub fn behind(&self) -> Option<f32> {
+        self.reached.filter(|&r| self.wanted >= 1.0 && r < self.wanted * 0.93)
     }
 }
 

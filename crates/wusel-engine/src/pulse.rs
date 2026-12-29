@@ -1,6 +1,9 @@
 //! The numbers of a match (option `clock`), in Settlers IV in the upper right corner and in the other
-//! games at the small map: in Settlers IV what the clock on the wall shows, how long it has lasted, how many pictures a second there are, in a
-//! network match how long the way there and back takes, and a speed other than the usual one.
+//! games at the small map: how long it has lasted, how many pictures a second there are, in a network match
+//! how long the way there and back takes, and a speed other than the usual one. Settlers IV has room for one
+//! line more while something keeps the match from being as fast as it should be ([`Brake`]).
+
+use std::time::{Duration, Instant};
 
 /// How the option counts.
 const ALL: i32 = 2;
@@ -11,19 +14,102 @@ pub struct Pulse {
     pub rate: Option<String>,
     pub delay: Option<String>,
     pub speed: Option<String>,
-    /// What the clock on the wall shows: not among the [`Pulse::lines`], they have no room for it.
-    pub hour: Option<String>,
+    /// Only in Settlers IV, which does not use [`Pulse::speed`]: how fast the match should be, and what slows it down.
+    pub pace: Option<Paced>,
+}
+
+/// How fast a match of Settlers IV should be, and is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Paced {
+    pub wanted: f32,
+    pub brake: Option<Brake>,
+    /// In a network match: how long the way there and back takes, if that is known.
+    pub net: Option<Option<u32>>,
+}
+
+impl Eq for Paced {}
+
+/// A match is slower than it should be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Brake {
+    /// Times the normal speed.
+    pub reached: f32,
+    pub by: By,
+}
+
+/// Who slows it down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+    /// This machine, and nobody else has to wait for it.
+    Machine,
+    /// This machine, for everybody.
+    Us,
+    /// The machine of somebody else.
+    Others,
+}
+
+/// How a machine gets on in a network match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Net {
+    Runs,
+    /// It has to wait for another one,
+    Waits,
+    /// or others for this one.
+    Lags,
+}
+
+/// Finds out what slows a match down, without haste: a short hiccup is not told, and what is told
+/// stays for a while.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Watch {
+    shown: Option<Brake>,
+    /// Since when it is another way than what is shown.
+    other: Option<Instant>,
+    /// When this machine last waited for another one, and when it was last behind itself.
+    waited: Option<Instant>,
+    lagged: Option<Instant>,
+}
+
+impl Watch {
+    /// So long something slows the match down before that is told, and is over before that goes.
+    const CALM: Duration = Duration::from_secs(2);
+    /// So long both of these count: more than [`wusel_input::speed::Pace`] needs to measure.
+    const COUNTS: Duration = Duration::from_secs(3);
+
+    /// `reached`: how fast the match is, if that is too slow. `net`: with others over a network.
+    pub fn look(&mut self, now: Instant, reached: Option<f32>, net: Option<Net>) -> Option<Brake> {
+        match net {
+            Some(Net::Waits) => self.waited = Some(now),
+            Some(Net::Lags) => self.lagged = Some(now),
+            Some(Net::Runs) | None => {}
+        }
+        let lately = |at: Option<Instant>| at.is_some_and(|at| now.saturating_duration_since(at) < Self::COUNTS);
+        // (whoever has caught up with the others waits for them for a moment, too)
+        let by = match net {
+            None => By::Machine,
+            Some(_) if lately(self.waited) && !lately(self.lagged) => By::Others,
+            Some(_) => By::Us,
+        };
+        let is = reached.map(|reached| Brake { reached, by });
+        if is.is_some() == self.shown.is_some() {
+            (self.shown, self.other) = (is, None);
+        } else if now.saturating_duration_since(*self.other.get_or_insert(now)) >= Self::CALM {
+            (self.shown, self.other) = (is, None);
+        }
+        self.shown
+    }
+}
+
+/// "13×", "0,7×": from ten on nobody needs a tenth.
+pub fn times(speed: f32) -> String {
+    let speed = if speed >= 10.0 { speed.round() } else { speed };
+    wusel_menu::words::decimal(crate::home::gather::language(), &crate::pace::said(speed, None))
 }
 
 impl Pulse {
     /// `speed`: the wanted one, and what the machine reaches if that is less.
     pub fn now(seconds: i64, delay: Option<u32>, speed: (f32, Option<f32>)) -> Pulse {
-        let option = crate::options::value("clock");
-        let hour = (option > 0).then(|| {
-            let minutes = crate::dates::on_the_wall().rem_euclid(86_400) / 60;
-            format!("{:02}:{:02}", minutes / 60, minutes % 60)
-        });
-        Pulse { hour, ..Pulse::of(option, seconds, crate::fps::rate(), delay, speed) }
+        Pulse::of(crate::options::value("clock"), seconds, crate::fps::rate(), delay, speed)
     }
 
     fn of(option: i32, seconds: i64, rate: u32, delay: Option<u32>, (speed, reached): (f32, Option<f32>)) -> Pulse {
@@ -33,7 +119,7 @@ impl Pulse {
             rate: (option == ALL).then(|| if rate > 0 { format!("{rate} FPS") } else { "– FPS".into() }),
             delay: delay.filter(|_| option == ALL).map(|ms| format!("{ms} ms")),
             speed: (option > 0 && (speed - 1.0).abs() > 0.01).then(|| crate::pace::said(speed, reached)),
-            hour: None,
+            pace: None,
         }
     }
 
@@ -46,6 +132,44 @@ impl Pulse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It comes after two seconds, stays while the number changes, and goes two seconds after it is over.
+    #[test]
+    fn what_slows_it_down_is_told_calmly() {
+        let start = Instant::now();
+        let at = |s: f32| start + Duration::from_secs_f32(s);
+        let brake = |reached, by| Some(Brake { reached, by });
+        let mut w = Watch::default();
+        assert_eq!(w.look(at(0.0), Some(13.0), None), None);
+        assert_eq!(w.look(at(1.9), Some(13.0), None), None);
+        assert_eq!(w.look(at(2.1), Some(13.0), None), brake(13.0, By::Machine));
+        assert_eq!(w.look(at(2.2), Some(14.0), None), brake(14.0, By::Machine));
+        assert_eq!(w.look(at(3.0), None, None), brake(14.0, By::Machine));
+        // (a moment without it is no end)
+        assert_eq!(w.look(at(4.0), Some(12.0), None), brake(12.0, By::Machine));
+        assert_eq!(w.look(at(5.0), None, None), brake(12.0, By::Machine));
+        assert_eq!(w.look(at(7.1), None, None), None);
+        // a hiccup is not told
+        assert_eq!(w.look(at(8.0), Some(5.0), None), None);
+        assert_eq!(w.look(at(8.5), None, None), None);
+        assert_eq!(w.look(at(10.4), Some(5.0), None), None);
+    }
+
+    #[test]
+    fn who_slows_it_down() {
+        let start = Instant::now();
+        let at = |s: f32| start + Duration::from_secs_f32(s);
+        let by = |net: &dyn Fn(u32) -> Net| {
+            let mut w = Watch::default();
+            (0..100).filter_map(|n| w.look(at(n as f32 * 0.1), Some(0.7), Some(net(n)))).last().map(|b| b.by)
+        };
+        assert_eq!(by(&|_| Net::Runs), Some(By::Us));
+        // (a host does not wait all the time: a guest tells only now and then how far it is)
+        assert_eq!(by(&|n| if n % 20 == 0 { Net::Waits } else { Net::Runs }), Some(By::Others));
+        assert_eq!(by(&|n| if n < 10 { Net::Waits } else { Net::Runs }), Some(By::Us), "long ago");
+        // (a guest that stood still for a moment waits as soon as it has caught up)
+        assert_eq!(by(&|n| if n % 20 == 0 { Net::Lags } else { Net::Waits }), Some(By::Us));
+    }
 
     #[test]
     fn what_is_written() {
