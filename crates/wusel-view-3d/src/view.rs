@@ -2,6 +2,7 @@
 
 //! All of it together: where everything comes from, a picture of a world, and a match of the second game.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -187,7 +188,13 @@ impl Played {
 
     /// What there is to be seen from now on.
     pub fn tell(&mut self, scene: &Scene) {
-        self.second.show(scene, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
+        self.tell_on(scene, 0..scene.land.height.into());
+    }
+
+    /// The same, but trees, stones and whatever else stands still may be missing in the scene outside of these rows:
+    /// it stays as it was told the last time.
+    pub fn tell_on(&mut self, scene: &Scene, rows: Range<usize>) {
+        self.second.show(scene, rows, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
     }
 
     pub fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), view: &View) {

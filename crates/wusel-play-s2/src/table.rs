@@ -1613,12 +1613,10 @@ impl Table {
         let place = &self.places[i];
         let (camera, size, view) = (place.camera(), place.area.size(), place.view(&self.shared));
         let seen = Seen::new(place, &self.shared);
-        let mut window = seen.window;
+        let window = seen.window;
         let mut marks = self.marks(state, i, &seen);
         let mut placed = Vec::new();
         if view.is_some() {
-            // (one sees to the horizon)
-            window = solid::all(place.land(&self.shared));
             placed = seen.marks(std::mem::take(&mut marks));
         }
         let mut roads: Vec<&Road> = place.sent.iter().map(|s| &s.0).collect();
@@ -1627,12 +1625,19 @@ impl Table {
         roads.extend(&preview);
         let smooth = self.shared.options.smooth;
         let viewer = &mut self.shared.viewers[place.viewer];
-        viewer.eyes.show(state, now, &window);
+        let mut rows = 0..0;
+        if view.is_some() {
+            // (one sees to the horizon)
+            rows = viewer.eyes.show_on(state, now);
+        } else {
+            viewer.eyes.forget();
+            viewer.eyes.show(state, now, &window);
+        }
         viewer.eyes.scene.marks = marks;
         let hidden: Vec<_> = roads.iter().flat_map(|r| lay(&mut viewer.eyes.scene.land, r)).collect();
         viewer.view.smooth = smooth;
         if let (Some(view), Some(solid)) = (&view, &mut viewer.solid) {
-            solid.tell(&viewer.eyes.scene);
+            solid.tell_on(&viewer.eyes.scene, rows);
             solid.prepare(gpu, size, view);
             let marks = placed.iter().map(|(mark, at, zoom)| (mark, *at, *zoom));
             viewer.view.prepare_marks(gpu, size, &viewer.eyes.scene, &camera, marks);

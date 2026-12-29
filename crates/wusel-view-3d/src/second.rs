@@ -18,6 +18,8 @@ use wusel_view_s2::look::{
 };
 use wusel_view_s2::scene::{self, Fog, Grid, RoadKind, Scene, Thing, Way, What as Told};
 
+use std::ops::Range;
+
 use crate::Ground;
 use crate::gait::{Actor, Table, digest, towards};
 use crate::houses::{Fit, Old, across, yard};
@@ -319,6 +321,7 @@ pub struct Second {
     signs: bool,
     stamp: u32,
     /// The land as it was told the last time
+    heights: Vec<u8>,
     lifts: Vec<f32>,
     terrains: Vec<[u8; 2]>,
     roads: Vec<[Option<RoadKind>; 3]>,
@@ -332,8 +335,10 @@ pub struct Second {
     /// Bare earth where a field was, the same way
     soils: Table<u32, (u32, Path)>,
     plots: Vec<Plot>,
-    /// Those with something that was told
+    /// Those to be looked at before their row is told of again
     grown: Vec<u32>,
+    /// When each node was told to have a flag
+    flags: Vec<u32>,
     /// Since when a tree lies there
     lying: Table<u32, (u32, f32)>,
     /// The border stones of each row
@@ -429,6 +434,7 @@ impl Second {
             landscape: land.landscape,
             signs: choice.signs,
             stamp: 0,
+            heights: Vec::new(),
             lifts: vec![0.0; nodes],
             terrains: vec![[0; 2]; nodes],
             roads: vec![[None; 3]; nodes],
@@ -440,6 +446,7 @@ impl Second {
             soils: Table::default(),
             plots: vec![Plot::default(); nodes],
             grown: Vec::new(),
+            flags: vec![0; nodes],
             lying: Table::default(),
             posts: vec![Vec::new(); shape.rows as usize],
             marked: vec![false; nodes],
@@ -462,7 +469,7 @@ impl Second {
         let tree = |t: &&Thing| matches!(t.what, Told::Nature(NatureInfo::Tree { phase: TreePhase::Grown | TreePhase::Young { .. }, .. }, _));
         let woods: Vec<Node> = scene.things.iter().filter(tree).map(|t| second.node(t.x, t.y)).collect();
         let mut made = Land::new(shape, heights, Cover::Triangles(cover), &woods);
-        if let Some((change, _)) = second.differs(scene, stock) {
+        if let Some((change, _)) = second.differs(scene, 0..land.height.into(), stock) {
             change(&mut made);
         }
         (second, made)
@@ -546,6 +553,7 @@ impl Second {
 
     fn remember(&mut self, land: &scene::Land) {
         self.lifts = (0..land.heights.len()).map(|i| self.lift(land, i)).collect();
+        self.heights.clone_from(&land.heights);
         self.terrains.clone_from(&land.terrains);
     }
 
@@ -573,36 +581,19 @@ impl Second {
         self.cast.iter().find(|(f, _)| *f == folk).map_or(folk, |(_, by)| *by)
     }
 
-    /// Tells the stage what is there at the time of the scene, and gives the land the form it has by then.
-    pub fn show(&mut self, scene: &Scene, terrain: &mut Terrain, crowd: &mut Crowd, stage: &mut Stage) {
+    /// Tells the stage what is there at the time of the scene, and gives the land the form it has by then. In other
+    /// `rows` of the scene than these, trees, stones and whatever else stands still may be left out: it stays as it was.
+    pub fn show(&mut self, scene: &Scene, rows: Range<usize>, terrain: &mut Terrain, crowd: &mut Crowd, stage: &mut Stage) {
         self.stamp = self.stamp.wrapping_add(1);
         if self.fog != scene.land.fog {
             self.see(&scene.land);
         }
-        self.follow(scene, terrain, &stage.stock);
+        self.follow(scene, rows.clone(), terrain, &stage.stock);
         let ground = Ground(terrain.land());
         stage.begin(scene.time as f32 / 1e3);
-        // Where a border stone has to make room for something, and which way
-        let mut aside: Vec<(usize, [f32; 2])> = Vec::new();
         for thing in &scene.things {
             let node = self.node(thing.x, thing.y);
             let index = self.shape.index(node);
-            if self.marked[index] {
-                aside.extend(match thing.what {
-                    Told::Nature(NatureInfo::Tree { .. }, _) => Some((index, [0.5, 1.0])),
-                    Told::Nature(NatureInfo::Granite { .. }, _) => Some((index, [0.8, 1.6])),
-                    Told::Nature(NatureInfo::Pile(_) | NatureInfo::Ashes, _) => Some((index, [2.6, 2.8])),
-                    Told::Nature(NatureInfo::Decoration(picture), _) => match self.game.lying(picture).map(|what| what.sort) {
-                        Some(maps::Sort::Tree) => Some((index, [0.5, 1.0])),
-                        Some(maps::Sort::Rock) => Some((index, [0.8, 1.6])),
-                        Some(maps::Sort::Made) => Some((index, [2.6, 2.8])),
-                        _ => None,
-                    },
-                    Told::Nature(NatureInfo::Sign { .. }, _) => Some((index, [-0.9, 0.2])),
-                    Told::Flag { .. } => Some((index, [-0.9, 0.3])),
-                    _ => None,
-                });
-            }
             let fog = scene.land.fog.get(scene.land.index(thing.x, thing.y)).copied().unwrap_or_default();
             if fog == Fog::Unseen {
                 continue;
@@ -615,7 +606,10 @@ impl Second {
                     let nation = scene.players.get(usize::from(thing.player)).map_or(Nation::Romans, |p| p.nation);
                     self.fire(stage, &at, self.by(nation), info);
                 }
-                Told::Flag { goods, .. } => self.flag(stage, ground, &at, goods),
+                Told::Flag { goods, .. } => {
+                    self.flags[index] = self.stamp;
+                    self.flag(stage, ground, &at, goods);
+                }
                 Told::Nature(info, way) => self.nature(stage, ground, &at, info, way),
                 Told::ShipSite(done) => {
                     let nation = scene.players.get(usize::from(thing.player)).map_or(Nation::Romans, |p| p.nation);
@@ -627,21 +621,18 @@ impl Second {
             }
         }
         self.shots(scene, stage, ground);
-        aside.sort_unstable_by_key(|(index, _)| *index);
-        let mut aside = aside.as_slice();
         // (twice as close together as in the other game, and a third smaller)
         let size = if self.game == Game::First { 0.68 } else { 1.0 };
         for (row, posts) in self.posts.iter().enumerate() {
-            let wide = self.shape.columns as usize;
-            let (here, below) = aside.split_at(aside.partition_point(|(index, _)| *index < (row + 1) * wide));
-            aside = below;
-            let key = posts.iter().fold(posts.len() as u64, |key, p| digest((key, p.owner, p.at.map(f32::to_bits))));
-            let key = here.iter().fold(key, |key, (index, by)| digest((key, index, by.map(f32::to_bits))));
+            let aside = |post: &Post| self.aside(post.node).filter(|_| post.there);
+            let key = posts.iter().fold(posts.len() as u64, |key, p| {
+                digest((key, p.owner, p.at.map(f32::to_bits), aside(p).map(|by| by.map(f32::to_bits))))
+            });
             stage.stand(spot(row, At::Border), key, |stock, puts| {
                 for post in posts {
                     let Some(player) = scene.players.get(usize::from(post.owner).wrapping_sub(1)) else { continue };
-                    let at = match here.iter().find(|(index, _)| post.there && *index == post.node) {
-                        Some((_, [dx, dz])) => {
+                    let at = match aside(post) {
+                        Some([dx, dz]) => {
                             let [x, z] = self.shape.place((post.node as i32 % self.shape.columns, row as i32));
                             [x + dx, ground.height(x + dx, z + dz), z + dz]
                         }
@@ -654,8 +645,28 @@ impl Second {
             });
         }
         stage.end(crowd);
-        self.clear(terrain.land(), &stage.stock, crowd);
+        self.clear(&scene.land, rows, terrain.land(), &stage.stock, crowd);
         self.new = false;
+    }
+
+    /// Where a border stone on a node has to make room for something, and which way.
+    fn aside(&self, node: usize) -> Option<[f32; 2]> {
+        if self.flags[node] == self.stamp {
+            return Some([-0.9, 0.3]);
+        }
+        match self.plots[node].told? {
+            NatureInfo::Tree { .. } => Some([0.5, 1.0]),
+            NatureInfo::Granite { .. } => Some([0.8, 1.6]),
+            NatureInfo::Pile(_) | NatureInfo::Ashes => Some([2.6, 2.8]),
+            NatureInfo::Decoration(picture) => match self.game.lying(picture)?.sort {
+                maps::Sort::Tree => Some([0.5, 1.0]),
+                maps::Sort::Rock => Some([0.8, 1.6]),
+                maps::Sort::Made => Some([2.6, 2.8]),
+                _ => None,
+            },
+            NatureInfo::Sign { .. } => Some([-0.9, 0.2]),
+            _ => None,
+        }
     }
 
     /// Tells the renderer what the player knows of the land by now; before each picture.
@@ -666,13 +677,15 @@ impl Second {
     }
 
     /// What has to be done to the land so that it is as in the scene, and around which nodes it changes, and how far.
-    fn differs(&mut self, scene: &Scene, stock: &Stock) -> Option<(impl Fn(&mut Land) + Send + 'static + use<>, Vec<(Node, i32)>)> {
+    fn differs(&mut self, scene: &Scene, rows: Range<usize>, stock: &Stock) -> Option<(impl Fn(&mut Land) + Send + 'static + use<>, Vec<(Node, i32)>)> {
         let (told, shape, stamp) = (&scene.land, self.shape, self.stamp);
         let mut raised = Vec::new();
         let mut turned = Vec::new();
         let mut moved: Vec<(Node, i32)> = Vec::new();
         let higher = |i: usize| self.lift(told, i) != self.lifts[i];
-        if self.terrains != told.terrains || (0..self.lifts.len()).any(higher) {
+        // (each picture asks, so what is quickly compared comes first)
+        let same = self.terrains == told.terrains && self.heights == told.heights && told.lift.is_empty() && !self.learnt;
+        if !same && (self.terrains != told.terrains || (0..self.lifts.len()).any(higher)) {
             for (from, node) in self.nodes(told) {
                 if higher(from) {
                     raised.push((node, self.rise(told, from)));
@@ -761,19 +774,25 @@ impl Second {
                 _ => {}
             }
         }
+        let game = self.game;
+        let stays = |node: Node, last: u32| last == stamp || !rows.contains(&(game.told(&shape, node).1 as usize));
         self.piles.retain(|index, (told, yard)| {
-            if *told != stamp {
+            let node = (*index as i32 % shape.columns, *index as i32 / shape.columns);
+            let stays = stays(node, *told);
+            if !stays {
                 yards[0].push(*yard);
-                moved.push(((*index as i32 % shape.columns, *index as i32 / shape.columns), 2));
+                moved.push((node, 2));
             }
-            *told == stamp
+            stays
         });
         self.soils.retain(|index, (told, soil)| {
-            if *told != stamp {
+            let node = (*index as i32 % shape.columns, *index as i32 / shape.columns);
+            let stays = stays(node, *told);
+            if !stays {
                 ways[0].push(*soil);
-                moved.push(((*index as i32 % shape.columns, *index as i32 / shape.columns), 1));
+                moved.push((node, 1));
             }
-            *told == stamp
+            stays
         });
         self.houses.retain(|index, stood| {
             if stood.stamp != stamp {
@@ -802,9 +821,9 @@ impl Second {
     }
 
     /// Brings the land to where the scene is.
-    fn follow(&mut self, scene: &Scene, terrain: &mut Terrain, stock: &Stock) {
+    fn follow(&mut self, scene: &Scene, rows: Range<usize>, terrain: &mut Terrain, stock: &Stock) {
         let (told, shape) = (&scene.land, self.shape);
-        let moved = self.differs(scene, stock).map(|(change, moved)| {
+        let moved = self.differs(scene, rows, stock).map(|(change, moved)| {
             terrain.change(change);
             moved
         });
@@ -1052,6 +1071,9 @@ impl Second {
         let which = here.index as u32;
         if let NatureInfo::Tree { kind, phase: phase @ (TreePhase::Falling(_) | TreePhase::Lying) } = info {
             // It falls over somewhere, and then the earth has it back
+            if self.plots[here.index].told.is_some() {
+                self.grown.push(which);
+            }
             let what = self.game.tree(kind, self.country());
             let (since, long, sunk) = match phase {
                 TreePhase::Falling(progress) => (progress.done as f32 / 1e3, progress.length as f32 / 1e3, 0.0),
@@ -1082,13 +1104,9 @@ impl Second {
         if plot.told == Some(info) && plot.level == level {
             return;
         }
-        let none = plot.told.is_none();
         (plot.told, plot.level) = (Some(info), level);
         let put = self.growth(&stage.stock, ground, info, which, at);
         let plot = &mut self.plots[here.index];
-        if none {
-            self.grown.push(which);
-        }
         if plot.put != put {
             stage.instead(std::mem::replace(&mut plot.put, put.clone()), put);
         }
@@ -1151,29 +1169,29 @@ impl Second {
     }
 
     /// What isn't there any longer makes room for what grows by itself, unless something is in its way.
-    fn clear(&mut self, land: &Land, stock: &Stock, crowd: &mut Crowd) {
+    fn clear(&mut self, told: &scene::Land, rows: Range<usize>, land: &Land, stock: &Stock, crowd: &mut Crowd) {
         let (stamp, shape, country) = (self.stamp, self.shape, self.country());
+        let mut look = std::mem::take(&mut self.grown);
         if self.new {
-            self.grown = (0..shape.nodes() as u32).collect();
+            look = (0..shape.nodes() as u32).collect();
+        } else {
+            let wide = usize::from(told.width);
+            let here = (rows.start * wide..rows.end * wide).map(|i| shape.index(self.node((i % wide) as u16, (i / wide) as u16)));
+            look.extend(here.filter(|i| self.plots[*i].told.is_some()).map(|i| i as u32));
         }
         let mut changes = [Vec::new(), Vec::new()];
-        let (plots, levels) = (&mut self.plots, &self.levels);
-        self.grown.retain(|index| {
-            let i = *index as usize;
-            let plot = &mut plots[i];
-            if plot.stamp == stamp {
-                return true;
-            }
-            if plot.told.is_some() || plot.level != levels[i] || self.new {
+        for index in look {
+            let i = index as usize;
+            let (plot, level) = (&mut self.plots[i], self.levels[i]);
+            if plot.stamp != stamp && (plot.told.is_some() || plot.level != level || self.new) {
                 let node = (i as i32 % shape.columns, i as i32 / shape.columns);
                 let [x, z] = shape.place(node);
-                let put = maps::sown(land, node, country).and_then(|what| wild::put(stock.nature(what.file), &what, *index, [x, levels[i], z], country));
+                let put = maps::sown(land, node, country).and_then(|what| wild::put(stock.nature(what.file), &what, index, [x, level, z], country));
                 changes[0].append(&mut plot.put);
                 changes[1].extend(put);
-                *plot = Plot { stamp: 0, told: None, level: levels[i], put: put.into_iter().collect() };
+                *plot = Plot { stamp: 0, told: None, level, put: put.into_iter().collect() };
             }
-            false
-        });
+        }
         let [old, new] = changes;
         if !(old.is_empty() && new.is_empty()) {
             crowd.instead(&old, &new);

@@ -389,6 +389,41 @@ fn whatever_is_no_longer_told_is_gone() {
 }
 
 #[test]
+fn what_stands_in_rows_that_are_not_told_stays() {
+    played!(played);
+    let empty = places(played);
+    let tree = |x, y| thing(x, y, What::Nature(NatureInfo::Tree { kind: 0, phase: TreePhase::Grown }, None));
+    let pile = thing(20, 20, What::Nature(NatureInfo::Pile(PileInfo::Cover(100)), None));
+    let house = thing(6, 24, What::Building(BuildingInfo::new(Building::Well, Nation::Romans)));
+    played.tell(&at(1.0, vec![tree(4, 4), tree(12, 12), pile, house]));
+    let all = places(played);
+    let far = |all: &BTreeSet<(usize, [i32; 3])>| all.iter().filter(|t| !empty.contains(*t)).count();
+
+    // Trees and piles may be left out in other rows, houses may not
+    played.tell_on(&at(1.1, vec![tree(4, 4), house]), 0..8);
+    assert_eq!(places(played), all);
+    played.tell_on(&at(1.2, vec![house]), 0..8);
+    let fewer = places(played);
+    assert!(fewer.is_subset(&all) && far(&fewer) < far(&all), "the tree in one of the rows is gone");
+    played.tell_on(&at(1.3, vec![house]), 8..16);
+    let fewest = places(played);
+    assert!(fewest.is_subset(&fewer) && far(&fewest) < far(&fewer), "and now the other one");
+    played.tell_on(&at(1.4, Vec::new()), 0..8);
+    let pile_only = places(played);
+    played.tell_on(&at(1.5, Vec::new()), 16..32);
+    assert!(pile_only.len() >= places(played).len());
+    assert_eq!(places(played), empty);
+
+    // One that begins to fall makes room at once
+    played.tell(&at(2.0, vec![tree(4, 4), tree(12, 12)]));
+    let there = standing(played).values().sum::<usize>();
+    let falls = thing(12, 12, What::Nature(NatureInfo::Tree { kind: 0, phase: TreePhase::Falling(progress(0.1, 2.4)) }, None));
+    played.tell_on(&at(2.1, vec![falls]), 24..32);
+    assert_eq!(standing(played).values().sum::<usize>(), there - 1);
+    assert_eq!(played.stage.movers().len(), 1);
+}
+
+#[test]
 fn nobody_sees_through_the_fog() {
     played!(played);
     let empty = places(played);
