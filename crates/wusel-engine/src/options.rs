@@ -397,6 +397,12 @@ fn resolve(o: &Opt, preset: &Preset, session: &Session) -> i32 {
 
 /// The current value of option `key` (0 for unknown keys).
 pub fn value(key: &str) -> i32 {
+    let v = set_to(key);
+    if v != 0 && waits(key) { 0 } else { v }
+}
+
+/// The value it is set to, also where it does nothing yet ([`waits`]): what the settings show.
+pub fn set_to(key: &str) -> i32 {
     let Some(o) = find(key) else {
         debug_assert!(false, "unknown option {key}");
         return 0;
@@ -416,9 +422,6 @@ pub fn value(key: &str) -> i32 {
     }
     if let Some(v) = crate::simple::instead(key) {
         return v;
-    }
-    if waits(key) {
-        return 0;
     }
     with_active(|a| switched(a, o).unwrap_or_else(|| chosen(a, o)))
 }
@@ -1244,6 +1247,12 @@ mod tests {
         for key in wusel_options::WAITING {
             assert_eq!(value(key), 0, "{key}");
         }
+        // (the settings show what somebody has chosen: it counts in the other games)
+        let kept = |plain: bool| {
+            PLAIN.set(plain);
+            wusel_options::WAITING.map(set_to)
+        };
+        assert_eq!(kept(false), kept(true));
         assert!(!may_ask_for_help() && may_open_help() && !may_open_chains(), "the key for the help stays");
         assert!(!waits("message_list"));
         PLAIN.set(false);
