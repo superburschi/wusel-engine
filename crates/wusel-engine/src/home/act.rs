@@ -192,6 +192,7 @@ impl Home {
             Out::Offers(at_once) => self.look_for_offers(at_once),
             Out::CountParts => self.count_parts(),
             Out::FirstDay(parts) => self.start_anew(crate::fresh::Order::Reset(parts)),
+            Out::StartOver => self.start_anew(crate::fresh::Order::Once),
             Out::BringBack(id) => self.start_anew(crate::fresh::Order::Back(id)),
             Out::Download(id) => self.download(&id),
             Out::StopDownload(id) => self.stop_download(&id),
@@ -340,6 +341,7 @@ impl Home {
             Out::Welcomed => {
                 crate::desktop::settle();
                 settings::set_first_launch_done();
+                crate::fresh::begins_now();
                 updater::start();
                 self.menu.world.first = false;
                 settings::set_last_seen_version(online::VERSION);

@@ -46,6 +46,17 @@ fn solid(state: State, seats: &[Option<u8>], size: (u32, u32)) -> Option<Desk> {
     solid_of(sources, state, seats, size)
 }
 
+/// The same in a match of the first game.
+fn first(state: State, folder: std::path::PathBuf) -> Option<Desk> {
+    let sources = bare(&folder4()?);
+    let mut desk = Desk::first(gpu()?, folder, state, &[Some(0)], options(true), WINDOW);
+    desk.table.set_solid(found(sources));
+    desk.table.finish_solid(&desk.gpu, &desk.state);
+    assert_eq!(desk.table.solid(), Solid::On);
+    desk.frame();
+    Some(desk)
+}
+
 /// These are found at once.
 fn found(sources: Arc<Sources>) -> Option<Find> {
     Some(Arc::new(move || Ok(sources.clone())))
@@ -91,10 +102,15 @@ pub fn hold(desk: &mut Desk, key: Key, seconds: f32) {
 /// Nodes all over the view that somebody could point at there.
 fn aims(desk: &mut Desk) -> Vec<(Pt, (f32, f32))> {
     let place = desk.table.place(0).area;
-    let size = SIZE;
+    let size = desk.state.world.size();
     let mut all = Vec::new();
     for p in size.points().step_by(7) {
         let at = desk.at_node(0, p);
+        // (towards the horizon they are too small for that)
+        let next = desk.at_node(0, Pt { x: (p.x + 1) % size.w, ..p });
+        if (next.0 - at.0).hypot(next.1 - at.1) < 16.0 {
+            continue;
+        }
         let inside = |v: f32, from: u32, long: u32| v > from as f32 + 60.0 && v < from as f32 + long as f32 - 60.0;
         if inside(at.0, place.x, place.w) && inside(at.1, place.y, place.h) {
             all.push((p, at));
@@ -253,6 +269,29 @@ fn orders_go_where_one_points() {
     let opens = desk.table.place(0).ui.windows().last().copied();
     assert_eq!(opens, Some(Window::Node(Point { x: p.x, y: p.y })));
     assert_eq!(desk.orders, Vec::<(u8, Command)>::new());
+}
+
+/// In the first game, too: a castle by pressing twice where it is to stand, and then a place for a house.
+#[test]
+fn the_first_game_goes_where_one_points() {
+    let Some((folder, state)) = new_land() else { return };
+    let castle = state.best_castle().unwrap();
+    let Some(mut desk) = first(state, folder) else { return };
+    points_right(&mut desk, "before the castle");
+    for _ in 0..2 {
+        assert_eq!(desk.orders, []);
+        desk.click(desk.at_node(0, castle));
+    }
+    assert_eq!(desk.orders, [(0, Command::PlaceCastle { at: castle })]);
+    desk.wait(1.0);
+    desk.draw("solid-castle");
+    points_right(&mut desk, "with the castle");
+    let at = free_place(&desk.state, 0, wusel_s2::data::BuildingType::Woodcutter, 4);
+    desk.click(desk.at_node(0, at));
+    if desk.table.place(0).ui.windows().is_empty() {
+        desk.click(desk.at_node(0, at));
+    }
+    assert_eq!(desk.table.place(0).ui.windows(), [Window::Node(Point { x: at.x, y: at.y })]);
 }
 
 /// Each has their own way of looking, and who comes later gets theirs while the match goes on.

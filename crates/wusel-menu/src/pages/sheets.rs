@@ -788,12 +788,15 @@ impl Menu {
         if then == Then::Read {
             return self.news_seen();
         }
+        if then == Then::StartOver {
+            return self.out(Out::StartOver);
+        }
         if answer == 0 {
             return;
         }
         let typed = text.trim().to_string();
         match then {
-            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Solid | Then::Buy(..) | Then::Read | Then::Desktop => {}
+            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Solid | Then::Buy(..) | Then::Read | Then::StartOver | Then::Desktop => {}
             Then::Do(all) => all.into_iter().for_each(|o| self.out(o)),
             Then::Wrong(text) => self.report_wrong(ui, &text),
             Then::Source(id) => self.show_source(ui, &id),
