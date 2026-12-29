@@ -216,6 +216,10 @@ impl Ai for Dummy {
         self.0.id.starts_with("plan-")
     }
 
+    fn is_on_trial(&self) -> bool {
+        self.is_like_the_usual()
+    }
+
     fn begin(&self, _: ai::Seat, _: &Match, _: Option<&[u8]>) -> Box<dyn Brain> {
         Box::new(Asleep)
     }

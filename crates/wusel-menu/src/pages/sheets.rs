@@ -135,14 +135,18 @@ impl Menu {
         }
     }
 
-    /// Computer players that only play tribes of other games are there with those, or if one of them
-    /// plays already.
+    /// Computer players that only play tribes of other games are there with those, those on trial with the
+    /// other experimental things, or if one of them plays already.
     pub(super) fn computers_here(&self, s: &Setup, n: u8) -> Vec<Computer> {
         let mut all = s.computers(n);
+        let now = s.place(n).and_then(|p| p.computer.as_ref());
+        // (whoever shows the plans has them all)
+        if !self.experiments() && !self.at.free.showing {
+            all.retain(|c| now.is_some_and(|x| x.ai == c.ai) || !ai::find(c).is_some_and(|a| a.is_on_trial()));
+        }
         if self.with_foreign() || s.place(n).is_some_and(|p| p.fixed) {
             return all;
         }
-        let now = s.place(n).and_then(|p| p.computer.as_ref());
         let at_home = |c: &Computer| ai::find(c).is_some_and(|a| a.about().tribes.iter().any(|t| t.game == s.rules()));
         if all.iter().any(at_home) {
             all.retain(|c| at_home(c) || now.is_some_and(|x| x.ai == c.ai));
@@ -463,7 +467,7 @@ impl Menu {
             main.push(self.small("watch", "place-watch", None));
         }
         // (what the usual one builds is chosen below: here are its levels)
-        let builds = if host && own.is_none() && !s.campaign { builds(&s.computers(n)) } else { Vec::new() };
+        let builds = if host && own.is_none() && !s.campaign { builds(&self.computers_here(s, n)) } else { Vec::new() };
         if host && own.is_none() {
             let mut offered = self.computers_here(s, n);
             offered.retain(|c| c.ai == ai::S4_OWN || !builds.iter().any(|b| b.ai == c.ai));
@@ -497,10 +501,12 @@ impl Menu {
         }
         // (watching a computer player, somebody may let another plan play here than at the opponent's place)
         if own.is_some() && self.at.free.showing {
-            let all = super::computers::builds(&s.computers(n));
+            let all = super::computers::builds(&self.computers_here(s, n));
             let names = std::iter::once(self.t("showcase-same")).chain(self.build_names(&all)).collect();
             let at = self.at.free.shown_here.as_ref().and_then(|ai| all.iter().position(|b| b.ai == *ai)).map_or(0, |at| at + 1);
-            page = page.with("build", Body::Pick(self.pick("show-build", "build", names, at)));
+            if !all.is_empty() {
+                page = page.with("build", Body::Pick(self.pick("show-build", "build", names, at)));
+            }
         }
         if let Some(c) = &p.computer {
             if let Some(at) = builds.iter().position(|b| b.ai == c.ai) {
@@ -610,11 +616,11 @@ impl Menu {
                 return false;
             }
             (What::Choose(b), "show-build") => {
-                self.at.free.shown_here = b.checked_sub(1).and_then(|b| builds(&s.computers(n)).get(b).map(|c| c.ai.clone()));
+                self.at.free.shown_here = b.checked_sub(1).and_then(|b| builds(&self.computers_here(s, n)).get(b).map(|c| c.ai.clone()));
                 return false;
             }
             (What::Choose(b), "build") => {
-                let all = super::computers::builds(&s.computers(n));
+                let all = builds(&self.computers_here(s, n));
                 if let (Some(old), Some(new)) = (s.place(n).and_then(|p| p.computer.clone()), all.get(*b)) {
                     let mut new = Computer::like(&new.ai, &old);
                     // what people allowed it stays allowed

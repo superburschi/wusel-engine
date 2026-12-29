@@ -40,15 +40,15 @@ pub(crate) fn only_tribe(c: &Computer) -> Option<Tribe> {
 }
 
 /// Whose way of building one can choose besides the level: that of the original's, the usual one, and those that keep to
-/// a plan. Nobody, if there is no such plan for this place. `offered` as in `Setup::computers`.
+/// a plan. Nobody, if there is only one for this place. `offered` as in `Setup::computers`.
 pub(crate) fn builds(offered: &[Computer]) -> Vec<Computer> {
-    if offered.first().is_none_or(|c| c.ai != ai::S4_OWN) || !offered.iter().any(is_a_plan) {
+    if offered.first().is_none_or(|c| c.ai != ai::S4_OWN) {
         return Vec::new();
     }
     let mut all: Vec<Computer> = offered.iter().filter(|c| c.ai == ai::S4_CLASSIC || c.ai == ai::S4_OWN || is_a_plan(c)).cloned().collect();
     all.sort_by_key(|c| c.ai != ai::S4_CLASSIC);
     all.dedup_by(|a, b| a.ai == b.ai);
-    all
+    if all.len() < 2 { Vec::new() } else { all }
 }
 
 impl Menu {

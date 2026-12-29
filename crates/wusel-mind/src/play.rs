@@ -103,6 +103,11 @@ impl Ai for Made {
         self.like_usual
     }
 
+    /// (the styles and plans of the engine; never what people have made)
+    fn is_on_trial(&self) -> bool {
+        self.text.is_empty()
+    }
+
     fn builds_for_the_usual(&self, tribe: Tribe, level: u8) -> bool {
         level == HARD && tribe.game == GameId::S4 && self.for_usual.contains(&tribe.number)
     }

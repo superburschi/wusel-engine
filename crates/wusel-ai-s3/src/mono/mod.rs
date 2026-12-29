@@ -210,6 +210,11 @@ impl Ai for Mono {
         true
     }
 
+    /// (the single characters: each people has its own with [`Mono::by_tribe`])
+    fn is_on_trial(&self) -> bool {
+        self.character.is_some()
+    }
+
     fn begin(&self, seat: Seat, m: &Match, memory: Option<&[u8]>) -> Box<dyn Brain> {
         let player = m.s3().and_then(|s| s.players.get(usize::from(seat.player.saturating_sub(1))));
         let people = player.map_or(People::Roman, |p| p.people);
