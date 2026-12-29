@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `.glb`: glTF 2.0 in one file, as Blender and most other programs write it. Read is what a
-//! still model needs, with PNG or WebP pictures; whatever else a file says it cannot do without is an
-//! error, never a wrong picture.
+//! `.glb`: glTF 2.0 in one file, as Blender and most other programs write it. Read is what models need, those
+//! that move, too, with PNG or WebP pictures; whatever else a file says it cannot do without is an error, never a
+//! wrong picture.
+
+mod moves;
 
 use serde_json::Value;
 
-use crate::{Alpha, Error, Map, Material, Mesh, Model, Part, Picture, Result, Vertex};
+use crate::{Alpha, Clip, Error, Map, Material, Mesh, Model, Part, Picture, Result, Vertex};
+use moves::{Bones, Skin};
 
 const DAMAGED: Error = Error::Damaged("something is missing");
 const DEEPEST: usize = 64;
@@ -36,36 +39,17 @@ struct Glb<'a> {
     data: &'a [u8],
 }
 
+/// The model as it stands while nothing happens.
 pub fn read(file: &[u8]) -> Result<Model> {
+    Ok(Glb::open(file)?.model()?.0)
+}
+
+/// The same with all that it can do.
+pub fn moving(file: &[u8]) -> Result<(Model, Vec<Clip>)> {
     let glb = Glb::open(file)?;
-    let mut model = Model::default();
-    let mut pixels = 0;
-    for image in glb.list("images") {
-        let picture = glb.picture(image)?;
-        pixels += picture.width as usize * picture.height as usize;
-        if pixels > MOST_PIXELS {
-            return Err(Error::Damaged("too many pictures"));
-        }
-        model.pictures.push(picture.into());
-    }
-    for material in glb.list("materials") {
-        model.materials.push(glb.material(material)?);
-    }
-    let scene = glb.json["scene"].as_u64().unwrap_or(0) as usize;
-    let nodes = glb.list("scenes").get(scene).and_then(|s| s["nodes"].as_array());
-    let mut left = Left { nodes: glb.list("nodes").len(), corners: MOST_CORNERS };
-    for node in nodes.into_iter().flatten() {
-        glb.node(node, ONE, 0, &mut left, &mut model)?;
-    }
-    // Parts without a material get the usual one
-    let missing = model.materials.len();
-    let parts = model.meshes.iter_mut().flat_map(|m| &mut m.parts);
-    let bare: Vec<&mut Part> = parts.filter(|p| p.material >= missing).collect();
-    if !bare.is_empty() {
-        bare.into_iter().for_each(|p| p.material = missing);
-        model.materials.push(Material::default());
-    }
-    Ok(model)
+    let (model, bones) = glb.model()?;
+    let clips = glb.clips(&model, &bones)?;
+    Ok((model, clips))
 }
 
 /// Columns, as glTF has them.
@@ -75,6 +59,38 @@ const ONE: Matrix =
 
 fn after(a: Matrix, b: Matrix) -> Matrix {
     b.map(|c| std::array::from_fn(|i| (0..4).map(|k| a[k][i] * c[k]).sum()))
+}
+
+/// Where a corner comes with this matrix, and which way it looks.
+#[derive(Clone)]
+struct Turn {
+    place: Matrix,
+    normals: [[f32; 3]; 3],
+    mirrored: bool,
+}
+
+impl Turn {
+    fn new(m: Matrix) -> Turn {
+        // Normals under a matrix with different sizes along the axes: its cofactors
+        let part = |a: usize, b: usize| -> [f32; 3] {
+            let next = |i: usize, by: usize| (i + by) % 3;
+            std::array::from_fn(|i| m[a][next(i, 1)] * m[b][next(i, 2)] - m[a][next(i, 2)] * m[b][next(i, 1)])
+        };
+        let normals = [part(1, 2), part(2, 0), part(0, 1)];
+        let mirrored = (0..3).map(|i| m[0][i] * normals[0][i]).sum::<f32>() < 0.0;
+        Turn { place: m, normals, mirrored }
+    }
+
+    fn place(&self, p: [f32; 3]) -> [f32; 3] {
+        std::array::from_fn(|i| (0..3).map(|k| self.place[k][i] * p[k]).sum::<f32>() + self.place[3][i])
+    }
+
+    fn normal(&self, n: [f32; 3]) -> [f32; 3] {
+        let n: [f32; 3] = std::array::from_fn(|i| (0..3).map(|k| self.normals[k][i] * n[k]).sum());
+        let length = n.iter().map(|n| n * n).sum::<f32>().sqrt();
+        let sign = if self.mirrored { -1.0 } else { 1.0 };
+        n.map(|n| sign * n / length.max(f32::MIN_POSITIVE))
+    }
 }
 
 fn numbers<const N: usize>(value: &Value, missing: [f32; N]) -> [f32; N] {
@@ -95,9 +111,17 @@ fn matrix(node: &Value) -> Matrix {
         let m = numbers::<16>(&node["matrix"], [0.0; 16]);
         return std::array::from_fn(|c| std::array::from_fn(|r| m[c * 4 + r]));
     }
-    let [x, y, z, w] = numbers(&node["rotation"], [0.0, 0.0, 0.0, 1.0]);
-    let [a, b, c] = numbers(&node["scale"], [1.0; 3]);
-    let [i, j, k] = numbers(&node["translation"], [0.0; 3]);
+    let (at, turn, size) = parts(node);
+    put(at, turn, size)
+}
+
+/// Where a node is, how it is turned and how large.
+fn parts(node: &Value) -> ([f32; 3], [f32; 4], [f32; 3]) {
+    let turn = numbers(&node["rotation"], [0.0, 0.0, 0.0, 1.0]);
+    (numbers(&node["translation"], [0.0; 3]), turn, numbers(&node["scale"], [1.0; 3]))
+}
+
+fn put([i, j, k]: [f32; 3], [x, y, z, w]: [f32; 4], [a, b, c]: [f32; 3]) -> Matrix {
     let turn = [
         [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w)],
         [2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w)],
@@ -135,6 +159,44 @@ impl<'a> Glb<'a> {
         Ok(Glb { json, data })
     }
 
+    /// And which nodes its bones are.
+    fn model(&self) -> Result<(Model, Bones)> {
+        let mut model = Model::default();
+        let mut pixels = 0;
+        for image in self.list("images") {
+            let picture = self.picture(image)?;
+            pixels += picture.width as usize * picture.height as usize;
+            if pixels > MOST_PIXELS {
+                return Err(Error::Damaged("too many pictures"));
+            }
+            model.pictures.push(picture.into());
+        }
+        for material in self.list("materials") {
+            model.materials.push(self.material(material)?);
+        }
+        let scene = self.json["scene"].as_u64().unwrap_or(0) as usize;
+        let nodes = self.list("scenes").get(scene).and_then(|s| s["nodes"].as_array());
+        let mut left = Left { nodes: self.list("nodes").len(), corners: MOST_CORNERS };
+        let mut bones = self.bones()?;
+        for node in nodes.into_iter().flatten() {
+            self.node(node, (ONE, None), 0, &mut left, &mut bones, &mut model)?;
+        }
+        // (their bones may come after them)
+        for (mesh, of, skin) in std::mem::take(&mut bones.skinned) {
+            let skin = self.skin(&skin, &bones)?;
+            model.meshes[mesh] = self.mesh(&of, &skin, &mut left)?;
+        }
+        // Parts without a material get the usual one
+        let missing = model.materials.len();
+        let parts = model.meshes.iter_mut().flat_map(|m| &mut m.parts);
+        let bare: Vec<&mut Part> = parts.filter(|p| p.material >= missing).collect();
+        if !bare.is_empty() {
+            bare.into_iter().for_each(|p| p.material = missing);
+            model.materials.push(Material::default());
+        }
+        Ok((model, bones))
+    }
+
     fn list(&self, name: &str) -> &[Value] {
         self.json[name].as_array().map_or(&[], Vec::as_slice)
     }
@@ -162,6 +224,7 @@ impl<'a> Glb<'a> {
             Some("VEC2") => 2,
             Some("VEC3") => 3,
             Some("VEC4") => 4,
+            Some("MAT4") => 16,
             _ => return Err(DAMAGED),
         };
         let kind = accessor["componentType"].as_u64().unwrap_or(0);
@@ -199,56 +262,59 @@ impl<'a> Glb<'a> {
         Ok((0..count).map(row).collect())
     }
 
-    fn node(&self, node: &Value, above: Matrix, deep: usize, left: &mut Left, model: &mut Model) -> Result<()> {
-        let node = index(node).and_then(|i| self.list("nodes").get(i)).ok_or(DAMAGED)?;
+    /// `above`: where the node is that it hangs on, and which bone moves it.
+    fn node(&self, node: &Value, above: (Matrix, Option<usize>), deep: usize, left: &mut Left, bones: &mut Bones, model: &mut Model) -> Result<()> {
+        let number = index(node).ok_or(DAMAGED)?;
+        let node = self.list("nodes").get(number).ok_or(DAMAGED)?;
         if deep > DEEPEST || left.nodes == 0 {
             return Err(Error::Damaged("nodes within themselves"));
         }
         left.nodes -= 1;
-        let whole = after(above, matrix(node));
+        let own = matrix(node);
+        let whole = after(above.0, own);
+        let on = match bones.is(number) {
+            true => Some(bones.add(number, node, (own, whole), above.1, model)?),
+            false => above.1,
+        };
         if let Some(mesh) = index(&node["mesh"]) {
             let mesh = self.list("meshes").get(mesh).ok_or(DAMAGED)?;
-            model.meshes.push(self.mesh(mesh, whole, left)?);
+            if node["skin"].is_null() {
+                model.meshes.push(self.mesh(mesh, &Skin::one(whole, on), left)?);
+            } else {
+                // (where the node is does not matter then)
+                bones.skinned.push((model.meshes.len(), mesh.clone(), node["skin"].clone()));
+                model.meshes.push(Mesh::default());
+            }
         }
         for child in node["children"].as_array().into_iter().flatten() {
-            self.node(child, whole, deep + 1, left, model)?;
+            self.node(child, (whole, on), deep + 1, left, bones, model)?;
         }
         Ok(())
     }
 
-    fn mesh(&self, mesh: &Value, m: Matrix, left: &mut Left) -> Result<Mesh> {
+    fn mesh(&self, mesh: &Value, skin: &Skin, left: &mut Left) -> Result<Mesh> {
         let mut out = Mesh { name: mesh["name"].as_str().unwrap_or("").into(), ..Mesh::default() };
-        // Normals under a matrix with different sizes along the axes: its cofactors
-        let part = |a: usize, b: usize| -> [f32; 3] {
-            let next = |i: usize, by: usize| (i + by) % 3;
-            std::array::from_fn(|i| {
-                m[a][next(i, 1)] * m[b][next(i, 2)] - m[a][next(i, 2)] * m[b][next(i, 1)]
-            })
-        };
-        let normals = [part(1, 2), part(2, 0), part(0, 1)];
-        let mirrored = (0..3).map(|i| m[0][i] * normals[0][i]).sum::<f32>() < 0.0;
         for primitive in mesh["primitives"].as_array().into_iter().flatten() {
             if primitive["mode"].as_u64().is_some_and(|mode| mode != 4) {
                 return Err(Error::Unknown("something other than triangles".into()));
             }
             let has = &primitive["attributes"];
+            if has["NORMAL"].is_null() {
+                return Err(Error::Unknown("normals to be made".into()));
+            }
             let places = self.rows::<3>(&has["POSITION"], 0.0)?;
             left.take(places.len())?;
+            let normals = self.rows::<3>(&has["NORMAL"], 0.0)?;
+            if normals.len() != places.len() {
+                return Err(DAMAGED);
+            }
             let first = out.vertices.len();
-            out.vertices.extend(places.iter().map(|p| Vertex {
-                place: std::array::from_fn(|i| (0..3).map(|k| m[k][i] * p[k]).sum::<f32>() + m[3][i]),
-                ..Vertex::default()
+            let (holds, turns) = self.corners(has, skin, places.len())?;
+            out.skin.extend(holds);
+            out.vertices.extend(places.iter().zip(normals).zip(turns.iter().cycle()).map(|((p, n), turn)| {
+                Vertex { place: turn.place(*p), normal: turn.normal(n), ..Vertex::default() }
             }));
             let new = &mut out.vertices[first..];
-            if !has["NORMAL"].is_null() {
-                for (v, n) in new.iter_mut().zip(self.rows::<3>(&has["NORMAL"], 0.0)?) {
-                    let n: [f32; 3] =
-                        std::array::from_fn(|i| (0..3).map(|k| normals[k][i] * n[k]).sum());
-                    let length = n.iter().map(|n| n * n).sum::<f32>().sqrt();
-                    let sign = if mirrored { -1.0 } else { 1.0 };
-                    v.normal = n.map(|n| sign * n / length.max(f32::MIN_POSITIVE));
-                }
-            }
             if !has["TEXCOORD_0"].is_null() {
                 let uvs = self.rows(&has["TEXCOORD_0"], 0.0)?;
                 new.iter_mut().zip(uvs).for_each(|(v, uv)| v.uv = uv);
@@ -276,11 +342,8 @@ impl<'a> Glb<'a> {
                 }
             }
             let new = &mut out.indices[start..];
-            if mirrored {
+            if skin.is_mirrored() {
                 new.chunks_exact_mut(3).for_each(|t| t.swap(1, 2));
-            }
-            if has["NORMAL"].is_null() {
-                return Err(Error::Unknown("normals to be made".into()));
             }
             let end = start + (out.indices.len() - start) / 3 * 3;
             let material = index(&primitive["material"]).unwrap_or(usize::MAX);
@@ -357,11 +420,11 @@ impl<'a> Glb<'a> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     /// A file with these contents.
-    fn glb(json: &str, data: &[u8]) -> Vec<u8> {
+    pub fn glb(json: &str, data: &[u8]) -> Vec<u8> {
         let mut json = json.as_bytes().to_vec();
         json.resize(json.len().next_multiple_of(4), b' ');
         let mut file = b"glTF".to_vec();
