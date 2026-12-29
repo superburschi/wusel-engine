@@ -1,5 +1,8 @@
 //! wgpu device setup shared by the window and offscreen (screenshot) paths.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
 use anyhow::{Context, Result};
 
 #[derive(Clone)]
@@ -56,6 +59,23 @@ impl Gpu {
             queue,
             name,
         })
+    }
+
+    /// What fills the card's memory, for the log: all of it, and the most of it by name. `None` where the
+    /// interface does not tell.
+    pub fn memory(&self) -> Option<String> {
+        let report = self.device.generate_allocator_report()?;
+        let mut names: BTreeMap<&str, (u64, usize)> = BTreeMap::new();
+        for one in &report.allocations {
+            let (size, count) = names.entry(&one.name).or_default();
+            *size += one.size;
+            *count += 1;
+        }
+        let mut names: Vec<_> = names.into_iter().collect();
+        names.sort_by_key(|(_, (size, _))| Reverse(*size));
+        let mb = |bytes: u64| (bytes >> 20).to_string();
+        let most: Vec<_> = names.iter().take(12).map(|(name, (size, count))| format!("{name} {} in {count}", mb(*size))).collect();
+        Some(format!("{} MB used of {} MB: {}", mb(report.total_allocated_bytes), mb(report.total_reserved_bytes), most.join(", ")))
     }
 
     /// Instance for offscreen use, or for a window when given winit's display handle.

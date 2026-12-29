@@ -480,8 +480,8 @@ impl Second {
     }
 
     /// How much larger the ground is painted than in the fourth game, and how it looks.
-    pub fn large(&self) -> (f32, Country) {
-        (if self.game == Game::First { 1.0 } else { 1.6 }, self.country())
+    pub fn large(land: &scene::Land) -> (f32, Country) {
+        (if Game::of(land) == Game::First { 1.0 } else { 1.6 }, land.landscape.into())
     }
 
     pub fn pixels(&self) -> [f32; 2] {

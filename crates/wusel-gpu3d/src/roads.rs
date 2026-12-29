@@ -47,15 +47,16 @@ impl Dots {
     }
 }
 
-/// Dots for a field: as many as show the edge of a road.
-fn dots(shape: &Shape) -> i32 {
-    let wanted = (shape.field / 0.2).ceil() as i32;
+/// Dots for a field: as many as show the edge of a road, if they are `large` times as large as usual.
+fn dots(shape: &Shape, large: f32) -> i32 {
+    let wanted = (shape.field / (0.2 * large)).ceil() as i32;
     wanted.min(8192 / shape.columns.max(shape.rows)).clamp(1, 24)
 }
 
 impl Roads {
-    pub fn new(gpu: &Gpu, land: &Land) -> Roads {
-        let per = dots(&land.shape);
+    /// `large`: see [`crate::Care::dots`].
+    pub fn new(gpu: &Gpu, land: &Land, large: f32) -> Roads {
+        let per = dots(&land.shape, large);
         let shape = land.shape.finer(per);
         let size = [shape.columns, shape.rows];
         let sizes = size[0].min(size[1]).ilog2() + 1;

@@ -15,8 +15,6 @@ use crate::load::Loaded;
 
 /// So many sides in a row and so many rows, as in `stamp.wgsl`.
 const SIDES: u32 = 8;
-/// Dots of a picture along a side.
-const DOTS: u32 = 48;
 /// They are painted so many times larger first, two to the power of this.
 const LARGER: u32 = 2;
 /// Sizes that are kept; the directions have one less and are half as large.
@@ -117,7 +115,8 @@ impl Renderer {
             })
         };
         // A sheet for one thing after the other, with all its smaller sizes
-        let large = (SIDES * DOTS) << LARGER;
+        let side = SIDES * self.care.stamps;
+        let large = side << LARGER;
         let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
         let sheets = [COLOUR, NORMAL].map(|f| texture(large, LARGER + SIZES, 1, f, drawn | wgpu::TextureUsages::COPY_SRC));
         let hidden = texture(large, 1, 1, DEPTH, drawn).create_view(&Default::default());
@@ -142,7 +141,7 @@ impl Renderer {
         // All together
         let layers = of.len().max(2) as u32;
         let kept = [(COLOUR, 0), (NORMAL, 1)]
-            .map(|(f, less)| texture((SIDES * DOTS) >> less, SIZES - less, layers, f, wgpu::TextureUsages::COPY_DST));
+            .map(|(f, less)| texture(side >> less, SIZES - less, layers, f, wgpu::TextureUsages::COPY_DST));
 
         let mut stamps = [Stamp { middle: [0.0; 3], radius: 1.0 }; MOST];
         for ((z, (model, mesh, (middle, radius))), stamp) in (0..).zip(of).zip(&mut stamps) {
@@ -186,7 +185,7 @@ impl Renderer {
             }
             for ((sheet, kept), less) in sheets.iter().zip(&kept).zip(0..) {
                 for level in 0..SIZES - less {
-                    let size = (SIDES * DOTS) >> (less + level);
+                    let size = side >> (less + level);
                     encoder.copy_texture_to_texture(
                         wgpu::TexelCopyTextureInfo { mip_level: LARGER + less + level, ..sheet.as_image_copy() },
                         wgpu::TexelCopyTextureInfo {

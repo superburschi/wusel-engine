@@ -167,18 +167,32 @@ impl Played {
         let wanted = Wanted { houses: folks.iter().flat_map(|folk| houses.iter().map(|house| (*folk, *house))).collect(), folks, alive: true };
         let began = std::time::Instant::now();
         let after = |what: &str| log::info!("{what} after {:.1} s", began.elapsed().as_secs_f32());
-        let mut shelf = Shelf::default();
-        let mut stock = Stock::new(gpu, &renderer, sets, &wanted, &mut shelf)?;
-        after("houses");
-        stock.sow(gpu, &renderer, names(&scene.land), &mut shelf)?;
-        after("plants");
-        let air = Air::new(gpu, &renderer, sets)?;
-        let company = Cast::new(gpu, &renderer, sets, &everybody(&wanted.folks), (&stock, &shelf, air.as_ref()))?;
-        after("people");
-        let crowd = Crowd::new(gpu, &renderer, shelf.models, shelf.kinds, Vec::new());
+        let things = || -> Result<_> {
+            let mut shelf = Shelf::default();
+            let mut stock = Stock::new(gpu, &renderer, sets, &wanted, &mut shelf)?;
+            after("houses");
+            stock.sow(gpu, &renderer, names(&scene.land), &mut shelf)?;
+            after("plants");
+            let air = Air::new(gpu, &renderer, sets)?;
+            let company = Cast::new(gpu, &renderer, sets, &everybody(&wanted.folks), (&stock, &shelf, air.as_ref()))?;
+            after("people");
+            Ok((stock, air, company, Crowd::new(gpu, &renderer, shelf.models, shelf.kinds, Vec::new())))
+        };
+        // (one doesn't have to wait for the other)
+        let (ground, things) = std::thread::scope(|scope| {
+            let ground = scope.spawn(|| {
+                let look = wild::ground(&renderer, Second::large(&scene.land), (fourth, files));
+                after("ground");
+                look
+            });
+            let things = things();
+            (ground.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), things)
+        });
+        let (ground, (stock, air, company, crowd)) = (ground?, things?);
         let (second, land) = Second::new(scene, &stock, cast, choice);
-        let terrain = wild::terrain(gpu, &renderer, land, second.large(), (fourth, files))?;
+        let terrain = renderer.terrain(gpu, land, &ground);
         after("land");
+        gpu.memory().inspect(|memory| log::info!("the card's memory: {memory}"));
         // (they are only read once, and are large)
         sets.rest();
         let mut played = Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, company, air), second };

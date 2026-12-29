@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// Does it for all of them, on some of the processor's cores: others need theirs, too. What comes out is in
 /// the same order, and the first error among it is that of the first one that has any.
 pub fn many<T: Sync, R: Send, E: Send>(all: &[T], one: impl Fn(&T) -> Result<R, E> + Sync) -> Result<Vec<R>, E> {
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 6).min(all.len());
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get() * 3 / 4).clamp(1, 6).min(all.len());
     let next = AtomicUsize::new(0);
     let work = || {
         let mut done = Vec::new();

@@ -141,6 +141,14 @@ impl PartialEq for Step {
 
 impl Eq for Step {}
 
+/// Room for what [`Work::heirs`] finds: it is asked very often.
+#[derive(Default)]
+struct Heirs {
+    /// Who, and by whom
+    heirs: Vec<(u32, u32)>,
+    others: Vec<u32>,
+}
+
 struct Work<'a> {
     mesh: &'a Mesh,
     /// Several of the mesh's corners may be at one place: with other directions, or elsewhere on the picture
@@ -171,9 +179,9 @@ impl Work<'_> {
 
     /// Which corner at `to` takes the place of each at `from`: that at the other end of an edge of both.
     /// Others get the nearest on the picture; how many those are comes second.
-    fn heirs(&self, from: u32, to: u32) -> (Vec<(u32, u32)>, usize) {
-        let mut heirs: Vec<(u32, u32)> = Vec::new();
-        let mut others = Vec::new();
+    fn heirs(&self, from: u32, to: u32, Heirs { heirs, others }: &mut Heirs) -> usize {
+        heirs.clear();
+        others.clear();
         for &t in &self.at[from as usize] {
             let corners = self.triangles[t as usize];
             let one = |spot| corners.into_iter().find(|v| self.spots[*v as usize] == spot);
@@ -188,7 +196,7 @@ impl Work<'_> {
         others.dedup();
         others.retain(|own| heirs.iter().all(|h| h.0 != *own));
         let on = |v: u32| self.mesh.vertices[v as usize].uv;
-        for &own in &others {
+        for &own in &*others {
             let far = |v: &u32| (on(*v)[0] - on(own)[0]).hypot(on(*v)[1] - on(own)[1]);
             let there = self.at[to as usize].iter().flat_map(|t| self.triangles[*t as usize]);
             let there = there.filter(|v| self.spots[*v as usize] == to);
@@ -196,13 +204,14 @@ impl Work<'_> {
                 heirs.push((own, heir));
             }
         }
-        (heirs, others.len())
+        others.len()
     }
 
-    fn step(&self, from: u32, to: u32) -> Step {
+    fn step(&self, from: u32, to: u32, room: &mut Heirs) -> Step {
         let way = sub(self.places[to as usize], self.places[from as usize]);
         let long = dot(way, way);
-        let (heirs, torn) = self.heirs(from, to);
+        let torn = self.heirs(from, to, room);
+        let heirs = &room.heirs;
         // Pictures shall not tear, and what hangs on one bone shall not hang on another
         let bones = heirs.first().map_or(0.0, |&(a, b)| self.apart(a, b));
         let counts = self.counts[from as usize].max(self.counts[to as usize]);
@@ -389,7 +398,8 @@ pub fn coarser(mesh: &Mesh, most: usize) -> Mesh {
             planes.times(work.counts[*spot as usize]);
         }
     }
-    let mut steps: BinaryHeap<Step> = edges.keys().flat_map(|&[a, b]| [work.step(a, b), work.step(b, a)]).collect();
+    let room = &mut Heirs::default();
+    let mut steps: BinaryHeap<Step> = edges.keys().flat_map(|&[a, b]| [work.step(a, b, room), work.step(b, a, room)]).collect();
     while left > most {
         let Some(Step { from, to, changes, .. }) = steps.pop() else { break };
         if changes != [work.changes[from as usize], work.changes[to as usize]] || work.flips(from, to) {
@@ -400,8 +410,9 @@ pub fn coarser(mesh: &Mesh, most: usize) -> Mesh {
         if has[piece] < few + work.at[from as usize].iter().filter(between).count() {
             continue;
         }
-        let (heirs, _) = work.heirs(from, to);
-        for &(own, heir) in &heirs {
+        work.heirs(from, to, room);
+        let heirs = &room.heirs;
+        for &(own, heir) in heirs {
             let planes = work.planes[own as usize];
             work.planes[heir as usize].add(&planes);
         }
@@ -424,8 +435,8 @@ pub fn coarser(mesh: &Mesh, most: usize) -> Mesh {
         work.changes[from as usize] += 1;
         work.changes[to as usize] += 1;
         for next in work.neighbours(to) {
-            steps.push(work.step(next, to));
-            steps.push(work.step(to, next));
+            steps.push(work.step(next, to, room));
+            steps.push(work.step(to, next, room));
         }
     }
     // Only the corners that are still used

@@ -542,7 +542,7 @@ impl Renderer {
         let shaded = |fragment| {
             make(&sun, Way { vertex: "vs_shade", fragment, shade: true, ..SEEN })
         };
-        let moving_layout = layout(device, &[LIST, PICTURE]);
+        let moving_layout = layout(device, &[LIST, PICTURE, LIST]);
         let smoke_layout = layout(device, &[UNIFORM, PICTURE, FILTER]);
         let moved = |vertex, fragment, smooth| {
             let way = Way { given: MOVED, vertex, fragment: Some(fragment), smooth, ..SEEN };

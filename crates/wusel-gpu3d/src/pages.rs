@@ -20,8 +20,6 @@ const EDGE: u32 = 8;
 pub const DOTS: f32 = (SIDE - 2 * EDGE) as f32;
 /// Sizes of a page: whole, half, a quarter; with less care only the first two.
 const SIZES: [u32; 2] = [2, 3];
-/// How many there are.
-pub const MOST: u32 = 256;
 /// New ones for a picture, so that none takes long: on a card that cannot draw it as large as the window,
 /// and otherwise. With the second number they are there in time on a fast flight, too. One of them is for
 /// a page where the land has changed, if there is such a one.
@@ -41,7 +39,8 @@ pub(crate) struct Kit {
     pub layout: wgpu::BindGroupLayout,
     seen: wgpu::Sampler,
     soft: wgpu::Sampler,
-    /// Sizes of a page
+    /// How many there are, and their sizes
+    most: u32,
     sizes: u32,
     /// Parts of one that are painted with one picture each; 1: several whole ones with each
     parts: u32,
@@ -282,6 +281,7 @@ impl Kit {
             layout: layout(device, &[STACK, STACK, FILTER]),
             seen: sampler(care.sharp.min(8), wgpu::MipmapFilterMode::Linear),
             soft: sampler(1, wgpu::MipmapFilterMode::Nearest),
+            most: care.kept.clamp(1, device.limits().max_texture_array_layers),
             sizes: SIZES[usize::from(care.pages)],
             parts: care.parts.clamp(1, SIDE),
         }
@@ -291,7 +291,7 @@ impl Kit {
 impl Pages {
     pub fn new(gpu: &Gpu, kit: &Kit) -> Pages {
         let device = &gpu.device;
-        let most = MOST.min(device.limits().max_texture_array_layers);
+        let most = kit.most;
         let pictures = FORMATS.map(|format| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("3d pages"),

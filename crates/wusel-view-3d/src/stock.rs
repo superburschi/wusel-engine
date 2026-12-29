@@ -19,8 +19,10 @@ use crate::terms::{Folk, House, Ware};
 
 /// So many soldiers a flag can tell of.
 pub const SOLDIERS: usize = 5;
-/// So many pixels has half of a thing that is only drawn as a picture of it (which has 48 dots for all).
-pub const STAMPS: f32 = 25.0;
+/// So many pixels has half of a thing that is only drawn as a picture of it (which has 48 dots for all, on a phone 32).
+const STAMPS: f32 = 25.0;
+/// The same for houses: there are fewer of them, and one looks at them longer.
+pub const HOUSES: f32 = 15.0;
 /// So many pixels the radius of a tree has at most when a trunk of the next coarser look will do.
 const TRUNKS: [f32; 2] = [600.0, 120.0];
 /// And of anything without holes for each triangle: with less of them its corners would be seen.
@@ -119,7 +121,7 @@ impl Ready {
         home.model.stiff();
         let mesh = usize::from(!alive);
         let levels = vec![Level { leaves: mesh, solid: mesh, most: f32::MAX, away: 0 }];
-        let kind = Kind { model: 0, levels, painted: 1, radius: radius(&home.model), least: 1.0, stamps: STAMPS };
+        let kind = Kind { model: 0, levels, painted: 1, radius: radius(&home.model), least: 1.0, stamps: HOUSES };
         let loaded = renderer.load(gpu, &home.model);
         // (the card has them now, and they are large)
         home.model.pictures = Vec::new();

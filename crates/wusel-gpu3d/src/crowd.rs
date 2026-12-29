@@ -109,6 +109,8 @@ pub struct Crowd {
     places: Vec<Place>,
     ranges: [Vec<(usize, Level, Range<u32>)>; 1 + LAYERS],
     stamps: Stamps,
+    /// For each kind the number of its picture among those
+    pressed: Vec<u32>,
     /// For each kind where a picture of it stands; again in the picture and in each one of the sun
     stamped: [Lists; 1 + LAYERS],
     stood: [Vec<Stood>; 1 + LAYERS],
@@ -118,13 +120,20 @@ pub struct Crowd {
 
 impl Crowd {
     pub fn new(gpu: &Gpu, renderer: &Renderer, models: Vec<Arc<Loaded>>, mut kinds: Vec<Kind>, things: Vec<(usize, Place)>) -> Crowd {
-        kinds.iter_mut().skip(stamps::MOST).for_each(|k| k.stamps = 0.0);
         kinds.iter_mut().filter(|k| models[k.model].is_owned()).for_each(|k| k.stamps = 0.0);
+        // (many are never seen as a picture)
+        kinds.iter_mut().filter(|k| k.stamps > 0.0).skip(stamps::MOST).for_each(|k| k.stamps = 0.0);
         let finest = |k: &Kind| {
             let model = &*models[k.model];
             (model, k.painted, model.ball(k.painted))
         };
-        let stamps = renderer.stamps(gpu, &kinds.iter().map(finest).collect::<Vec<_>>());
+        let stamps = renderer.stamps(gpu, &kinds.iter().filter(|k| k.stamps > 0.0).map(finest).collect::<Vec<_>>());
+        let mut count = 0;
+        let pressed = kinds.iter().map(|k| {
+            count += u32::from(k.stamps > 0.0);
+            count.saturating_sub(1)
+        });
+        let pressed = pressed.collect();
         // (from here on for the radius from its place, as everything else)
         kinds.iter_mut().for_each(|k| k.stamps *= k.radius / models[k.model].ball(k.painted).1);
         let mut squares: BTreeMap<_, Vec<_>> = BTreeMap::new();
@@ -145,6 +154,7 @@ impl Crowd {
             places: Vec::new(),
             ranges: Default::default(),
             stamps,
+            pressed,
             stamped: std::array::from_fn(|_| Lists(vec![Vec::new(); kinds.len()])),
             stood: Default::default(),
             kinds,
@@ -319,10 +329,10 @@ impl Crowd {
         }
         for (stamped, stood) in self.stamped.iter().zip(&mut self.stood) {
             stood.clear();
-            for (number, list) in (0..).zip(&stamped.0).filter(|(_, list)| !list.is_empty()) {
+            for (number, list) in self.pressed.iter().zip(&stamped.0).filter(|(_, list)| !list.is_empty()) {
                 let from = self.places.len() as u32;
                 self.places.extend_from_slice(list);
-                stood.push((number, from..self.places.len() as u32));
+                stood.push((*number, from..self.places.len() as u32));
             }
         }
     }

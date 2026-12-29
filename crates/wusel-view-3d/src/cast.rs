@@ -18,7 +18,7 @@ use crate::air::Air;
 use crate::many::many;
 use crate::set::{Body, On, Part, Pieces, Sets};
 use wusel_gpu3d::quick::Table;
-use crate::stock::{Dwelling, STAMPS, Shelf, Stock, radius};
+use crate::stock::{Dwelling, HOUSES, Shelf, Stock, radius};
 use crate::terms::{Beast, Doing, Folk, Trade, Ware, Who};
 
 /// Different clothes for each kind of them.
@@ -380,7 +380,7 @@ impl Making {
     /// A part of a house.
     fn part(&mut self, Dwelling { home, loaded, .. }: &Dwelling, part: &Part) -> Works {
         let of = self.bare(&part.bones);
-        let figure = self.figure(Figure::part(&home.model, loaded, part.mesh, &part.bones, (1, STAMPS)));
+        let figure = self.figure(Figure::part(&home.model, loaded, part.mesh, &part.bones, (1, HOUSES)));
         let mut motions: Vec<Motion> = part.clips.iter().map(|clip| self.motion(clip.clone(), of, false)).collect();
         let still = motions.remove(0).clip;
         Works { figure, still, motions }

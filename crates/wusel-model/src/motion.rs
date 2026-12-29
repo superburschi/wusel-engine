@@ -222,15 +222,25 @@ impl crate::Model {
     /// How far a clip moves what hangs on each bone away from where the meshes have it.
     pub fn far(&self, clip: &Clip) -> Vec<f32> {
         let mut far = vec![0.0f32; self.bones.len()];
+        // (each place once: corners share them)
+        let mut places: Vec<Vec<[f32; 3]>> = vec![Vec::new(); self.bones.len()];
+        for (vertex, hold) in self.meshes.iter().flat_map(|m| m.vertices.iter().zip(&m.skin)) {
+            for (bone, _) in hold.bones.iter().zip(hold.parts).filter(|h| h.1 > 0) {
+                places[usize::from(*bone)].push(vertex.place);
+            }
+        }
+        for places in &mut places {
+            places.sort_unstable_by_key(|p| p.map(f32::to_bits));
+            places.dedup();
+        }
         for step in 0..=clip.steps() {
-            let skin: Vec<Affine> = self.bones.iter().zip(clip.pose(step)).map(|(b, at)| at.of(&b.unbind)).collect();
-            for (vertex, hold) in self.meshes.iter().flat_map(|m| m.vertices.iter().zip(&m.skin)) {
-                for (bone, _) in hold.bones.iter().zip(hold.parts).filter(|h| h.1 > 0) {
-                    let bone = usize::from(*bone);
-                    let to = skin[bone].point(vertex.place);
-                    let off: f32 = (0..3).map(|i| (to[i] - vertex.place[i]).powi(2)).sum();
-                    far[bone] = far[bone].max(off);
-                }
+            for (((bone, at), far), places) in self.bones.iter().zip(clip.pose(step)).zip(&mut far).zip(&places) {
+                let skin = at.of(&bone.unbind);
+                *far = places.iter().fold(*far, |far, place| {
+                    let to = skin.point(*place);
+                    let [x, y, z] = [0, 1, 2].map(|i| to[i] - place[i]);
+                    far.max(x * x + y * y + z * z)
+                });
             }
         }
         far.into_iter().map(f32::sqrt).collect()

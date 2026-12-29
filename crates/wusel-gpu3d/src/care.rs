@@ -19,13 +19,22 @@ pub struct Care {
     pub clouds: bool,
     /// Does high grass grow around the eye?
     pub grass: bool,
-    /// Has everything the small bumps that its pictures know? Those of the ground are painted on its pages
+    /// Has everything the small bumps, the gloss and the light of its own that its pictures know? The bumps of the
+    /// ground are painted on its pages
     pub bumps: bool,
     /// Are pages of the ground painted with everything there is? Otherwise with the two kinds there are most of
     pub pages: bool,
     /// Into how many parts a new one is divided, of which each picture paints one; with 1 each picture paints as
     /// many whole ones as the card seems to have time for
     pub parts: u32,
+    /// So many pages the ground has at most
+    pub kept: u32,
+    /// Side of the largest pictures the ground is painted with, in pixels
+    pub ground: u32,
+    /// The same for those of everything else, unless the card knows them packed
+    pub paint: u32,
+    /// Dots of a small picture of a whole thing, along a side
+    pub stamps: u32,
     /// So many times as large as usual are the dots of the ground
     pub dots: f32,
     /// So many times as far as usual the nets of ground and water may be off
@@ -49,6 +58,10 @@ impl Care {
         bumps: true,
         pages: true,
         parts: 1,
+        kept: 256,
+        ground: 1024,
+        paint: u32::MAX,
+        stamps: 48,
         dots: 1.0,
         nets: 1.0,
         coarse: 1.0,
@@ -67,6 +80,10 @@ impl Care {
         bumps: false,
         pages: false,
         parts: 4,
+        kept: 96,
+        ground: 512,
+        paint: 512,
+        stamps: 32,
         dots: 1.8,
         nets: 2.0,
         coarse: 1.6,

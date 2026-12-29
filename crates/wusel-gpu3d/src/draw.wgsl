@@ -69,6 +69,8 @@ fn read(given: Given, stood: Stood) -> In {
 // What moves hangs on bones: where they are in each pose, one after the other; three pixels for each,
 // a row of its matrix each, and 512 of them beside each other
 @group(2) @binding(0) var poses: texture_2d<f32>;
+// The same for those that were made for this picture alone, whose numbers have the highest bit: exact ones
+@group(2) @binding(2) var own_poses: texture_2d<f32>;
 // The colours of clothes: 16 suits beside each other, with 16 shades of 16 kinds of stuff
 @group(2) @binding(1) var dyes: texture_2d<f32>;
 
@@ -82,6 +84,14 @@ struct Moved {
 }
 
 fn bone(number: u32) -> mat3x4f {
+    if number >= 1u << 31u {
+        let at = vec2u(number % 512u * 3u, (number & 0x7fffffffu) / 512u);
+        return mat3x4f(
+            textureLoad(own_poses, at, 0),
+            textureLoad(own_poses, at + vec2u(1u, 0u), 0),
+            textureLoad(own_poses, at + vec2u(2u, 0u), 0),
+        );
+    }
     let at = vec2u(number % 512u * 3u, number / 512u);
     return mat3x4f(
         textureLoad(poses, at, 0),
