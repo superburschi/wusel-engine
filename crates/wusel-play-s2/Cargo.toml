@@ -38,4 +38,5 @@ wusel-view-3d = { path = "../wusel-view-3d" }
 wusel-view-s2 = { path = "../wusel-view-s2" }
 
 [dev-dependencies]
+wusel-models-s2ng = { path = "../wusel-models-s2ng" }
 wusel-formats-s3 = { path = "../wusel-formats-s3", default-features = false }

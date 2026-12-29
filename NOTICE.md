@@ -197,6 +197,13 @@ https://github.com/mmikk/hextile-demo, under the terms of the MIT License printe
 
     Copyright (c) 2022 mmikk
 
+## OpenS2X — Apache License 2.0
+
+How the files of The Settlers II 10th Anniversary are laid out, `crates/wusel-formats-s2ng` knows from the
+descriptions in OpenS2X (its folder `specs`), https://github.com/Jensenzo/OpenS2X (commit 22c73f4e7dd8), an
+engine of its own for that game. The code here is ours; none of theirs is in it. Their terms:
+https://www.apache.org/licenses/LICENSE-2.0
+
 ## innoextract — zlib License
 
 `crates/wusel-inno` (reads the files in setup programs made with Inno Setup, such as GOG's) is

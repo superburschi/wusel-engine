@@ -4909,6 +4909,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wusel-formats-s2ng"
+version = "0.5.0"
+dependencies = [
+ "crc32fast",
+ "roxmltree",
+ "sha2",
+ "thiserror 2.0.24",
+ "wusel-formats-hd",
+ "wusel-model",
+]
+
+[[package]]
 name = "wusel-formats-s3"
 version = "0.5.0"
 dependencies = [
@@ -5267,6 +5279,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "wusel-models-s2ng"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "log",
+ "wgpu",
+ "wusel-formats-s2",
+ "wusel-formats-s2ng",
+ "wusel-gpu",
+ "wusel-gpu3d",
+ "wusel-land",
+ "wusel-model",
+ "wusel-view-3d",
+ "wusel-view-s2",
+]
+
+[[package]]
 name = "wusel-net"
 version = "0.5.0"
 dependencies = [
@@ -5319,6 +5348,7 @@ dependencies = [
  "wusel-gpu3d",
  "wusel-input",
  "wusel-looks",
+ "wusel-models-s2ng",
  "wusel-players",
  "wusel-s2",
  "wusel-ui-s2",
