@@ -3,7 +3,7 @@
 //! Everything that stands or lies about on the card: houses, trees and rocks, flags, stones at a border,
 //! wares on their heaps, ruins. What none of the sets has isn't there, and nobody has to care.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -13,6 +13,7 @@ use wusel_gpu3d::{Loaded, Place, Renderer};
 use wusel_model::{Model, coarser};
 
 use crate::many::many;
+use wusel_gpu3d::quick::Table;
 use crate::set::{Found, Home, On, Sets, Thing};
 use crate::terms::{Folk, House, Ware};
 
@@ -180,15 +181,15 @@ pub struct Stock {
     soldiers: [Option<usize>; SOLDIERS + 1],
     /// And how near a strange country is: far, less, near
     near: [Option<usize>; 3],
-    signs: HashMap<(Found, u8), usize>,
+    signs: Table<(Found, u8), usize>,
     bones: Vec<usize>,
-    wares: HashMap<Ware, Lying>,
+    wares: Table<Ware, Lying>,
     /// What is left of a small, a middle-sized and a large house
-    ruins: HashMap<Folk, [Option<usize>; 3]>,
-    nature: HashMap<&'static str, Vec<usize>>,
+    ruins: Table<Folk, [Option<usize>; 3]>,
+    nature: Table<&'static str, Vec<usize>>,
     pub homes: Vec<Dwelling>,
     /// Their numbers
-    known: HashMap<(Folk, House), usize>,
+    known: Table<(Folk, House), usize>,
 }
 
 /// Something that is there: the number of its kind, and where.
@@ -207,12 +208,12 @@ impl Stock {
         let ready = many(&all, |(thing, stamps)| -> Result<_> {
             Ok(sets.thing(*thing)?.map(|(_, model)| Ready::one(gpu, renderer, model, CORNERS, *stamps)))
         })?;
-        let there: HashMap<Thing, usize> = all.iter().zip(ready).filter_map(|((thing, _), ready)| Some((*thing, shelf.put(ready?)))).collect();
+        let there: Table<Thing, usize> = all.iter().zip(ready).filter_map(|((thing, _), ready)| Some((*thing, shelf.put(ready?)))).collect();
         let one = |thing| there.get(&thing).copied();
 
         let lying: Vec<_> = sets.wares(On::Ground)?.into_iter().filter_map(|(ware, (set, model))| Some((ware, set, model.bounds()?, model))).collect();
         let ready = many(&lying, |(.., model)| Ok::<_, anyhow::Error>(Ready::one(gpu, renderer, model.clone(), CORNERS, 0.0)))?;
-        let mut wares: HashMap<Ware, Lying> = HashMap::new();
+        let mut wares: Table<Ware, Lying> = Table::default();
         for ((ware, set, ends, _), ready) in lying.into_iter().zip(ready) {
             wares.insert(ware, Lying { kind: shelf.put(ready), ends, shown: (set, ware) });
         }
@@ -230,10 +231,10 @@ impl Stock {
             bones: (0..5).filter_map(|which| one(Thing::Bones(which))).collect(),
             ruins: wanted.folks.iter().map(|folk| (*folk, [0, 1, 2].map(|size| one(Thing::Ruin(*folk, size))))).collect(),
             wares,
-            nature: HashMap::new(),
+            nature: Table::default(),
             sets: sets.clone(),
             homes: Vec::new(),
-            known: HashMap::new(),
+            known: Table::default(),
         };
         let houses: Vec<(Folk, House)> = wanted.houses.iter().copied().collect();
         let ready = many(&houses, |(folk, house)| -> Result<_> {

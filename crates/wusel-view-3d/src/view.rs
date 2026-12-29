@@ -87,7 +87,7 @@ impl Show {
         if self.crowd.renewed() | self.terrain.renewed() {
             self.renderer.changed();
         }
-        let (light, far, high) = (&wild::LIGHT, wild::LIGHT.fades[1], part.1 as f32);
+        let (light, far, high) = (&wild::LIGHT, wild::LIGHT.fades[1], part.1 as f32 / self.renderer.care.coarse);
         let suns = &self.renderer.suns(view, light);
         self.terrain.look(gpu, &self.renderer, &mut encoder, view, suns, (far, part));
         times.push(watch());

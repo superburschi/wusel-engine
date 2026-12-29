@@ -6,8 +6,6 @@ use crate::View;
 use crate::camera::Edges;
 use crate::math::{Matrix, Vec3, add, cross, dot, sub, times, unit};
 
-/// Pixels of one picture, each way.
-pub const SIZE: u32 = 2048;
 /// A fine one for what is close, a coarse one for the rest.
 pub const LAYERS: usize = 2;
 
@@ -33,11 +31,12 @@ pub struct Sun {
 }
 
 impl Sun {
-    fn new((middle, radius): (Vec3, f32), to: Vec3) -> Sun {
+    /// `side`: pixels of the picture, each way.
+    fn new((middle, radius): (Vec3, f32), to: Vec3, side: u32) -> Sun {
         let right = unit(cross(if to[1].abs() < 0.99 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] }, to));
         let up = cross(to, right);
         // Whole pixels only, or edges would crawl while the camera moves
-        let pixel = 2.0 * radius / SIZE as f32;
+        let pixel = 2.0 * radius / side as f32;
         let whole = |along: Vec3| (dot(middle, along) / pixel).round() * pixel;
         let column = |i: usize| {
             [right[i] / radius, up[i] / radius, -to[i] / (2.0 * HIGH * radius), 0.0]
@@ -76,13 +75,13 @@ pub struct Suns {
 const MORE: f32 = 0.15;
 
 impl Suns {
-    /// `reach`: how far from an eye in the world shadows are drawn. `last`: the coarse picture as it was
+    /// `reach`: how far from an eye in the world shadows are drawn; `side`: pixels of a picture. `last`: the coarse picture as it was
     /// painted last, if what it shows is still the same.
-    pub(crate) fn new(view: &View, to: Vec3, reach: f32, last: Option<Sun>) -> Suns {
+    pub(crate) fn new(view: &View, to: Vec3, (reach, side): (f32, u32), last: Option<Sun>) -> Suns {
         let to = unit(to);
         if let Some(ball) = view.ground {
             // A view from far above needs only one
-            let one = Sun { edges: Some(view.edges()), ..Sun::new(ball, to) };
+            let one = Sun { edges: Some(view.edges()), ..Sun::new(ball, to, side) };
             return Suns { all: [one, Sun { new: false, ..one }], to };
         }
         let middle = |radius: f32| {
@@ -101,9 +100,9 @@ impl Suns {
         });
         let far = match good {
             Some(sun) => Sun { new: false, ..sun },
-            None => Sun::new((wanted, reach * (1.0 + MORE)), to),
+            None => Sun::new((wanted, reach * (1.0 + MORE)), to, side),
         };
-        let near = Sun { edges: Some(view.edges()), ..Sun::new((middle(near), near), to) };
+        let near = Sun { edges: Some(view.edges()), ..Sun::new((middle(near), near), to, side) };
         Suns { all: [near, far], to }
     }
 }
@@ -117,7 +116,7 @@ mod tests {
     fn the_sun_sees_the_upper_thing_first() {
         let to = unit([0.3, 0.8, 0.5]);
         for at in [[0.0; 3], [40.0, 3.0, -900.0]] {
-            let matrix = Sun::new((at, 10.0), to).matrix;
+            let matrix = Sun::new((at, 10.0), to, 2048).matrix;
             let (low, high) = (matrix.point(at), matrix.point(add(at, times(to, 30.0))));
             assert!(high[2] < low[2] && high[2] > 0.0 && low[2] < 1.0);
             assert!(low[..2].iter().zip(&high[..2]).all(|(a, b)| (a - b).abs() < 1e-3));
@@ -128,7 +127,7 @@ mod tests {
     #[test]
     fn close_things_are_in_the_fine_picture() {
         let eye = Eye { place: [5.0, 2.0, 5.0], turn: 2.0, tilt: -0.1, angle: 1.0 };
-        let [fine, coarse] = Suns::new(&eye.view(1.5), [1.0, 1.0, 0.0], 120.0, None).all;
+        let [fine, coarse] = Suns::new(&eye.view(1.5), [1.0, 1.0, 0.0], (120.0, 2048), None).all;
         assert!(fine.pixel < coarse.pixel && coarse.new);
         let mut there = eye;
         there.fly(10.0, 0.0, 0.0);
@@ -140,7 +139,7 @@ mod tests {
     #[test]
     fn the_coarse_picture_stays_for_a_while() {
         let mut eye = Eye { place: [5.0, 2.0, 5.0], turn: 2.0, tilt: -0.1, angle: 1.0 };
-        let suns = |eye: Eye, last| Suns::new(&eye.view(1.5), [1.0, 1.0, 0.0], 120.0, last).all[1];
+        let suns = |eye: Eye, last| Suns::new(&eye.view(1.5), [1.0, 1.0, 0.0], (120.0, 2048), last).all[1];
         let first = suns(eye, None);
         eye.fly(10.0, 0.0, 0.0);
         let same = suns(eye, Some(first));
@@ -151,7 +150,7 @@ mod tests {
 
     #[test]
     fn what_throws_shadows_in() {
-        let sun = Sun::new(([0.0; 3], 10.0), unit([1.0, 1.0, 0.0]));
+        let sun = Sun::new(([0.0; 3], 10.0), unit([1.0, 1.0, 0.0]), 2048);
         assert!(sun.hits([0.0; 3], 1.0) && sun.hits([50.0, 50.0, 0.0], 1.0));
         assert!(!sun.hits([-50.0, -50.0, 0.0], 1.0) && !sun.hits([50.0, 0.0, 0.0], 1.0) && !sun.hits([0.0, 0.0, 12.0], 1.0));
     }

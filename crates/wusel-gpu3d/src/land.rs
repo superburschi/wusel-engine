@@ -255,7 +255,8 @@ impl Renderer {
         let paints: Vec<_> = look.kinds.iter().map(|t| &t.paint).collect();
         let paints = load::stack(gpu, &paints, Use::Surface);
         let (colours, bumps) = (load::stack(gpu, &colours, Use::Surface), load::stack(gpu, &bumps, Use::Numbers));
-        let tiles = Tiles::new(land.shape, (columns, rows), &net, 0.8);
+        let mut tiles = Tiles::new(land.shape, (columns, rows), &net, 0.8);
+        tiles.rough = self.care.nets;
         let of_land = Nets::new(gpu, &net);
         let all = Area { from: [0; 2], to: [net.columns - 1, net.rows - 1] };
         of_land.write(gpu, all, &net, &tiles.heights(all));
@@ -293,7 +294,7 @@ impl Renderer {
             pages: Pages::new(gpu, &self.pages),
             net: (index_buffer(gpu, bytemuck::cast_slice(&corners)), kinds),
             sea,
-            grass: Grass::new(gpu, &land, look.grass, look.reach, look.tufts),
+            grass: Grass::new(gpu, &land, if self.care.grass { look.grass } else { 0.0 }, look.reach, look.tufts),
             sharp: 0,
             told: gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("3d land"),
@@ -473,7 +474,7 @@ impl Terrain {
         let near = 4.0 * (at[1] - self.tiles.height([at[0], at[2]])).max(2.0);
         let look = |step: i32| {
             let far_less = 0.1 * step.min(FAR_LESS) as f32;
-            let sharp = SHARP * 1.15f32.powi((step - FAR_LESS).max(0));
+            let sharp = renderer.care.dots * SHARP * 1.15f32.powi((step - FAR_LESS).max(0));
             self.tiles.seen(view, &rounds, pixel, far, pages::DOTS, |away| sharp * (away / near).max(1.0).powf(far_less))
         };
         // (it is about as sharp as in the last picture)

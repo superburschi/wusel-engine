@@ -275,7 +275,7 @@ fn fs_cut(in: Point, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let a = c.a * kept(on(in, 0u));
     let alpha = saturate((a - look.cut) / max(fwidth(a), 0.001) + 0.5);
     let there = felt(in);
-    if alpha <= 0.0 {
+    if alpha <= EDGE {
         discard;
     }
     return vec4f(seen(in, front, c.rgb, there), alpha);
@@ -335,7 +335,7 @@ fn fs_leaf(in: Leaf) -> @location(0) vec4f {
     // (`w` is one by the distance here: they are gone at half of where they begin to vanish)
     let clear = saturate(2.0 - frame.rays[2].w * in.at.w);
     let alpha = saturate((a - look.cut) / max(fwidth(a), 0.001) + 0.5) * clear;
-    if alpha <= 0.0 {
+    if alpha <= EDGE {
         discard;
     }
     let is_fine = max(abs(in.fine.x), abs(in.fine.y)) < 0.98;
@@ -421,7 +421,7 @@ fn fs_plain_cut(in: Plain, @builtin(front_facing) front: bool) -> @location(0) v
     let a = c.a * in.colour.a * kept(in.uv);
     let alpha = saturate((a - look.cut) / max(fwidth(a), 0.001) + 0.5);
     let light = plain(in, front, c.rgb * in.colour.rgb, 1.0);
-    if alpha <= 0.0 {
+    if alpha <= EDGE {
         discard;
     }
     return vec4f(light, alpha);
@@ -451,7 +451,7 @@ fn fs_grown(in: Plain, @builtin(front_facing) front: bool) -> @location(0) vec4f
     let there = saturate(0.5 - in.colour.a / max(fwidth(in.colour.a), 1e-6));
     let alpha = there * select(1.0, hole, look.cut > 0.0);
     let light = plain(in, front, c.rgb * in.colour.rgb, 1.0);
-    if alpha <= 0.0 {
+    if alpha <= EDGE {
         discard;
     }
     return vec4f(light, alpha);
@@ -506,7 +506,7 @@ fn fs_whole_cut(in: Whole) -> @location(0) vec4f {
     let c = textureSampleBias(colour_map, pictures, in.uv, -0.75);
     let a = c.a * in.light.a * kept(in.uv);
     let alpha = saturate((a - look.cut) / max(fwidth(a), 0.001) + 0.5);
-    if alpha <= 0.0 {
+    if alpha <= EDGE {
         discard;
     }
     return vec4f(kept_light(snowed(dried(c.rgb, in.haze.w), in.haze.w) * in.light.rgb + in.haze.rgb), alpha);
@@ -630,7 +630,7 @@ fn fs_sky(in: Ray) -> @location(0) vec4f {
     let way = normalize(in.way);
     let sun = max(dot(way, frame.to.xyz), 0.0);
     let glare = 0.3 * pow(sun, 40.0) + 20.0 * smoothstep(0.9996, 0.9998, sun);
-    return vec4f(kept_light(heaven(way, 7) + glare * frame.sun.rgb), 1.0);
+    return vec4f(kept_light(heaven(way, select(3, 7, CLOUDS)) + glare * frame.sun.rgb), 1.0);
 }
 
 // The pictures of the sun

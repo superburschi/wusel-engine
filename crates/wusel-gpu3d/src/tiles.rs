@@ -205,6 +205,8 @@ pub struct Tiles {
     levels: Vec<(i32, Vec<Bounds>)>,
     /// No tile is smaller
     least: i8,
+    /// How much further than usual the ground may be off, for a card that is slow with corners
+    pub rough: f32,
 }
 
 impl Tiles {
@@ -233,6 +235,7 @@ impl Tiles {
             waters,
             levels: sizes.iter().map(|[columns, rows]| (*columns, vec![Bounds::NONE; (columns * rows) as usize])).collect(),
             least: (least / shape.field).log2().ceil() as i8,
+            rough: 1.0,
         };
         let all = Area { from: [0; 2], to: new.net.map(|n| n - 1) };
         new.bound(all, net, all);
@@ -530,6 +533,7 @@ impl Tiles {
                     let level = (bounds.wet && high - low < EVEN).then_some(high);
                     // (seen from above it is no use to know how high it is)
                     let aside = (1.0 - to_eye[1] * to_eye[1]).max(0.0).sqrt() + unsure;
+                    let size = size * self.rough;
                     let most = ROUGH * size / aside.clamp(0.4, 1.0);
                     let (cells, off) = self.needed(&tile, &bounds, 0, most, SHORE * size);
                     let [most, size] = if level.is_some() { [f32::MAX; 2] } else { [most, SHORE * size] };

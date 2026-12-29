@@ -354,7 +354,7 @@ impl Renderer {
             entries: &entries,
         });
         let has_more = [of.normal_map, of.surface_map, of.glow_map].iter().any(Option::is_some) || of.glow != [0.0; 3];
-        let sort = match (of.through > 0.0, has_more || of.metal > 0.0) {
+        let sort = match (of.through > 0.0, self.care.bumps && (has_more || of.metal > 0.0)) {
             _ if of.dyed => Sort::Dyed,
             _ if of.owned => Sort::Owned,
             (true, _) => Sort::Leaves,
