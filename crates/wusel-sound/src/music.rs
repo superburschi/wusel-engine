@@ -505,7 +505,11 @@ mod tests {
         jukebox.set_lists(&mut desk, vec![list]);
         jukebox.start(&mut desk, 0);
         assert!(jukebox.playing().is_some());
-        run(&mut desk, &mut jukebox, &mut Rng::new(3), 1.0);
+        // (a thread of its own opens the files: on a busy computer that takes its time)
+        let (mut rng, until) = (Rng::new(3), std::time::Instant::now() + std::time::Duration::from_secs(20));
+        while jukebox.playing().is_some() && std::time::Instant::now() < until {
+            run(&mut desk, &mut jukebox, &mut rng, 0.1);
+        }
         assert!(jukebox.playing().is_none());
         jukebox.start(&mut desk, 5);
         jukebox.change(&mut desk, 7);
