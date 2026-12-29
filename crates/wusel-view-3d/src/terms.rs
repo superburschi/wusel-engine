@@ -69,6 +69,10 @@ terms! {
     /// A house.
     House {
         Headquarters "headquarters",
+        /// The seat of each player in I
+        KnightsCastle "knights-castle" => Castle,
+        /// What Romans sleep in who have just been washed ashore in II
+        Tent "tent" => Headquarters,
         // For soldiers, from small to large
         Barracks "barracks",
         Guardhouse "guardhouse",

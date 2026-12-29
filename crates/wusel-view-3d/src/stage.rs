@@ -387,11 +387,13 @@ impl Stage {
         // What doesn't move
         let done = state == State::Done;
         let height = place.at.map(f32::to_bits);
-        let key = digest((done, home, height, building.soldiers.map(|(many, near)| (many, near, owner)), building.goods));
+        let owned = building.soldiers.is_some() || !self.stock.homes[home].home.flags.is_empty();
+        let key = digest((done, home, height, building.soldiers, owned.then_some(owner), building.goods));
         let goods = building.goods;
         self.stand(spot, key, |stock, puts| {
             if done {
                 puts.push((stock.homes[home].kind, place));
+                puts.extend(stock.flies(home, &place, owner));
                 if let Some((many, near)) = building.soldiers {
                     puts.extend(stock.soldiers(&place, ends, many.into(), near.map(usize::from), owner));
                 }

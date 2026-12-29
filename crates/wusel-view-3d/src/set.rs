@@ -102,6 +102,8 @@ pub struct Home {
     pub ends: [[f32; 3]; 2],
     /// Where one goes in, on the ground
     pub entry: [f32; 3],
+    /// Where flags of its owner fly, and how large they are
+    pub flags: Vec<([f32; 3], f32)>,
     /// How it stands in the world of a game that sees all houses from the same side
     pub turn: f32,
     /// What stands there while it is being built, piece by piece: see [`Pieces`]

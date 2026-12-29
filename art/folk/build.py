@@ -202,6 +202,8 @@ def write(house, name, folder):
         "moves": {n: {"kind": m.kind, "at": near(m.at), "axis": near(m.axis), "far": m.far, "seconds": m.seconds} for n, m in house.moves.items()},
         "bursts": house.bursts,
     }
+    if house.flags:
+        told["flags"] = house.flags
     Path(f"{folder}/houses/{name}.json").write_text(json.dumps(told, indent=1) + "\n")
     print(f"{name}: {count} triangles, {len(sheets)} sheets, light {WIDE}x{tall} at {fine:.1f} pixels a unit, ends {told['ends']}, {time.time() - start:.0f} s", flush=True)
 

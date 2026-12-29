@@ -31,7 +31,7 @@ pub fn kinds(game: Game) -> &'static [Kind] {
 }
 
 const FIRST: &[Kind] = &[
-    kind("Headquarters", [55, 97], [-28, -78], House::Headquarters),
+    kind("Headquarters", [55, 97], [-28, -78], House::KnightsCastle),
     kind("Barracks", [31, 26], [-15, -20], House::Barracks),
     kind("Guardhouse", [34, 44], [-18, -38], House::Guardhouse),
     kind("Watchtower", [34, 44], [-18, -38], House::Watchtower),
@@ -60,6 +60,7 @@ const FIRST: &[Kind] = &[
 
 const SECOND: &[Kind] = &[
     kind("Headquarters", [114, 130], [-71, -116], House::Headquarters),
+    kind("Tent", [112, 58], [-70, -44], House::Tent),
     kind("Barracks", [67, 53], [-32, -39], House::Barracks),
     kind("Guardhouse", [67, 79], [-32, -65], House::Guardhouse),
     kind("Watchtower", [60, 96], [-36, -83], House::Watchtower),

@@ -65,6 +65,7 @@ class House:
     bursts: list = field(default_factory=list)
     entry: list = field(default_factory=lambda: [0, 0, 0])
     stands: list = field(default_factory=list)
+    flags: list = field(default_factory=list)
 
     def __post_init__(self):
         self.m, self.part, self.dice, self.colour, self.walls = np.eye(4), "still", np.random.default_rng(self.seed), (1, 1, 1), None
@@ -111,6 +112,10 @@ class House:
 
     def burst(self, effect, at, begins=0.0, ends=None):
         self.bursts.append({"effect": effect, "from": self.world(at).round(3).tolist(), "begins": begins, "ends": ends})
+
+    def flag(self, x, y, z, size=1.0):
+        """Here flies the flag of whoever owns the house. It isn't part of the model: whoever shows the house has it."""
+        self.flags.append({"at": self.world((x, y, z)).round(3).tolist(), "size": size})
 
     def rnd(self, low, high):
         return float(self.dice.uniform(low, high))

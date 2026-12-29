@@ -134,6 +134,26 @@ pub fn ware(good: Good) -> Ware {
     }
 }
 
+/// What a building looks like in its game.
+pub fn stands(game: Game, building: Building, stage: Built) -> House {
+    match (house(building), stage) {
+        (House::Headquarters, Built::Tent) => House::Tent,
+        (House::Headquarters, _) if game == Game::First => House::KnightsCastle,
+        (house, _) => house,
+    }
+}
+
+/// All that may come to stand in the land of a scene, and what already is there of the addons.
+pub fn homes(scene: &Scene) -> std::collections::BTreeSet<House> {
+    let game = Game::of(&scene.land);
+    let there = scene.things.iter().filter_map(|thing| match thing.what {
+        Told::Building(info) => Some(info.kind),
+        _ => None,
+    });
+    let tent = (game == Game::Second).then_some(House::Tent);
+    Building::ALL.into_iter().chain(there).map(|building| stands(game, building, Built::Finished)).chain(tent).collect()
+}
+
 pub fn house(building: Building) -> House {
     match building {
         Building::Headquarters => House::Headquarters,
@@ -627,7 +647,7 @@ impl Second {
             let index = shape.index(node) as u32;
             match thing.what {
                 Told::Building(info) => {
-                    let kind = (self.by(info.nation), house(info.kind));
+                    let kind = (self.by(info.nation), stands(self.game, info.kind, info.stage));
                     if self.houses.get(&index).is_none_or(|h| h.kind != kind)
                         && let Some((home, fit)) = self.fit(stock, kind)
                     {
@@ -814,7 +834,8 @@ impl Second {
                             BorderDistance::Near | BorderDistance::Harbor => 2,
                         }),
                     )),
-                    None if info.kind == Building::Headquarters => Some((5, None)),
+                    // (what flies flags of its own needs none beside the door)
+                    None if info.kind == Building::Headquarters && stage.stock.homes[stood.home].home.flags.is_empty() => Some((5, None)),
                     None => None,
                 };
                 if here.seen {

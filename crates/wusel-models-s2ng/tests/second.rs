@@ -17,9 +17,9 @@ use wusel_models_s2ng::Tenth;
 use wusel_view_3d::free::Files;
 use wusel_view_3d::maps;
 use wusel_view_3d::pick::Under;
-use wusel_view_3d::second::{Choice, Second, folk, house, names, trade, ware};
+use wusel_view_3d::second::{Choice, Second, folk, homes, house, names, trade, ware};
 use wusel_view_3d::set::On;
-use wusel_view_3d::terms::{Beast, Doing, Folk, Puff, Who};
+use wusel_view_3d::terms::{Beast, Doing, Folk, House, Puff, Who};
 use wusel_view_3d::view::{Played, Sources};
 use wusel_view_s2::look::*;
 use wusel_view_s2::scene::{Fog, Grid, Land, Player, RoadKind, Scene, Thing, Way, What};
@@ -248,6 +248,38 @@ fn a_house_grows_and_falls() {
     assert_eq!(ruin.len(), 1, "{ruin:?}");
     played.tell(&at(60.0, Vec::new()));
     assert_eq!(places(played), empty);
+}
+
+#[test]
+fn the_first_night_is_spent_in_a_tent() {
+    played!(played);
+    let empty = standing(played);
+    let kinds = |played: &Played, house| {
+        let home = &played.stage.stock.homes[played.stage.stock.home(Folk::Roman, house).expect("a model")];
+        (home.kind, home.shown, home.home.flags.len())
+    };
+    let (castle, _, none) = kinds(played, House::Headquarters);
+    let (tent, shown, flags) = kinds(played, House::Tent);
+    assert_eq!((shown, none, flags), (House::Tent, 0, 1));
+    let tell = |played: &mut Played, stage| {
+        let info = BuildingInfo { stage, ..BuildingInfo::new(Building::Headquarters, Nation::Romans) };
+        played.tell(&at(1.0, vec![thing(10, 10, What::Building(info))]));
+        standing(played)
+    };
+    let there = tell(played, Stage::Tent);
+    assert_eq!((there.get(&tent), there.get(&castle)), (Some(&1), None));
+    assert_eq!(there.values().sum::<usize>(), empty.values().sum::<usize>() + 2, "the tent and its flag");
+    // The next mission begins in the same place
+    let there = tell(played, Stage::Finished);
+    assert_eq!((there.get(&tent), there.get(&castle)), (None, Some(&1)));
+}
+
+#[test]
+fn knights_live_in_a_castle_of_their_own() {
+    let first = Scene::new(Land { grid: Grid::FIRST, ..Land::new(Landscape::Greenland, SIZE.0, SIZE.1, 8) }, vec![]);
+    let (first, second) = (homes(&first), homes(&meadow()));
+    assert!(first.contains(&House::KnightsCastle) && !first.contains(&House::Headquarters) && !first.contains(&House::Tent));
+    assert!(second.contains(&House::Headquarters) && second.contains(&House::Tent) && !second.contains(&House::KnightsCastle));
 }
 
 /// The first game counts its ground and what lies about by numbers of its own.

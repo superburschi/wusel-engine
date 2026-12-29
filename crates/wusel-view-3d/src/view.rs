@@ -6,19 +6,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
-use wusel_formats_s2::content::Building;
 use wusel_gpu::Camera;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
 use wusel_gpu3d::{Renderer, Terrain, View, World};
-use wusel_view_s2::scene::{Scene, What};
+use wusel_view_s2::scene::Scene;
 
 use crate::air::Air;
 use crate::cast::{Cast, everybody};
 use crate::free::{Files, Free};
 use crate::pick::Sight;
 use crate::pose::Site;
-use crate::second::{Choice, Second, house, names};
+use crate::second::{Choice, Second, homes, names};
 use crate::set::{Set, Sets};
 use crate::stage::Stage;
 use crate::stock::{Shelf, Stock, Wanted};
@@ -163,12 +162,7 @@ impl Played {
     pub fn new(gpu: &Gpu, renderer: Renderer, Sources { fourth, files, sets, .. }: &Sources, scene: &Scene, choice: &Choice) -> Result<Played> {
         let cast = Second::cast(scene, &sets.folks().into_iter().collect::<Vec<_>>(), choice);
         let folks: std::collections::BTreeSet<_> = cast.iter().map(|(_, by)| *by).collect();
-        // Whatever may be built, and what already is there of the addons
-        let there = scene.things.iter().filter_map(|t| match t.what {
-            What::Building(info) => Some(info.kind),
-            _ => None,
-        });
-        let houses: std::collections::BTreeSet<_> = Building::ALL.into_iter().chain(there).map(house).collect();
+        let houses = homes(scene);
         let wanted = Wanted { houses: folks.iter().flat_map(|folk| houses.iter().map(|house| (*folk, *house))).collect(), folks, alive: true };
         let began = std::time::Instant::now();
         let after = |what: &str| log::info!("{what} after {:.1} s", began.elapsed().as_secs_f32());

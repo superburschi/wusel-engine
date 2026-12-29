@@ -493,6 +493,7 @@ impl Set for Tenth {
             yard: known.yard.as_ref().map(yard).transpose()?,
             frame: known.frame.as_ref().map(frame).transpose()?,
             ends: look.ends,
+            flags: Vec::new(),
             turn: TURNED,
             model: look.model,
             door: look.door.map(part),

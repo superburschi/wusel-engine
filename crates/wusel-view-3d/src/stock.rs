@@ -286,6 +286,12 @@ impl Stock {
         Some((self.flag?, Place::new(at, 0.0, 1.0).owned(owner)))
     }
 
+    /// The flags that a house flies.
+    pub fn flies(&self, home: usize, house: &Place, owner: [u8; 3]) -> impl Iterator<Item = Put> {
+        let flags = self.flag.iter().flat_map(move |kind| self.homes[home].home.flags.iter().map(move |flag| (*kind, flag)));
+        flags.map(move |(kind, (at, size))| (kind, Place::new(house.on(*at), house.turn, size * house.size).owned(owner)))
+    }
+
     pub fn border(&self, at: [f32; 3], sea: bool, owner: [u8; 3]) -> Option<Put> {
         Some((self.border[usize::from(sea)]?, Place::new(at, 0.0, 1.0).owned(owner)))
     }

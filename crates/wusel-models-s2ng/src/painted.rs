@@ -198,10 +198,12 @@ fn home(mut model: Model, told: &Value) -> Result<Home> {
         let effect = told["effect"].as_str().context("smoke of nothing")?.to_owned();
         anyhow::Ok(Burst { effect, from: place(&told["from"])?, begins: told["begins"].as_f64().unwrap_or(0.0) as f32, ends: told["ends"].as_f64().map(|t| t as f32) })
     };
+    let flag = |told: &Value| anyhow::Ok((place(&told["at"])?, number(&told["size"])?));
     Ok(Home {
         bursts: told["bursts"].as_array().into_iter().flatten().map(burst).collect::<Result<_>>()?,
         ends: [place(&told["ends"][0])?, place(&told["ends"][1])?],
         entry: place(&told["entry"])?,
+        flags: told["flags"].as_array().into_iter().flatten().map(flag).collect::<Result<_>>()?,
         turn: TURNED,
         yard: None,
         frame: None,
