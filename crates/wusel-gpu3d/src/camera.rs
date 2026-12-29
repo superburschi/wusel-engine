@@ -23,12 +23,20 @@ pub struct View {
     pub ground: Option<(Vec3, f32)>,
     /// Nearer than this leaves begin to vanish, so that a crown is not in the way of a camera that is in it.
     pub clear: f32,
+    /// How far away the ground is that somebody over the land looks at: there shadows are finest. 0 if they are
+    /// in the middle of it.
+    pub focus: f32,
 }
 
 impl View {
     /// The same with another [`View::clear`].
     pub fn clearing(self, clear: f32) -> View {
         View { clear, ..self }
+    }
+
+    /// The same with another [`View::focus`].
+    pub fn focusing(self, focus: f32) -> View {
+        View { focus, ..self }
     }
 
     /// Could any of a ball be in the picture? (Sometimes yes for one just outside.)
@@ -213,6 +221,7 @@ impl Eye {
             rays: [ahead, times(right, aspect / scale), times(up, 1.0 / scale)],
             ground: None,
             clear: 0.0,
+            focus: 0.0,
         }
     }
 
@@ -275,6 +284,7 @@ impl Slant {
             rays: [directions[2], [0.0; 3], [0.0; 3]],
             ground: Some((self.middle, wide.hypot(high) / 2.0)),
             clear: 0.0,
+            focus: 0.0,
         }
     }
 }

@@ -126,6 +126,8 @@ pub struct Pose {
     at: [f32; 2],
     /// The middle of the flat picture that belongs to it
     seen: [f32; 2],
+    /// How high the middle of the picture is taken to be there, once somebody has moved it: see [`Pose::settle`]
+    level: Option<f32>,
     /// From where the camera flies to where it should be, and how much of the way is behind it
     flight: Option<(Eye, f32)>,
 }
@@ -133,7 +135,7 @@ pub struct Pose {
 impl Pose {
     /// As the flat picture shows it.
     pub fn new(flat: &Flat) -> Pose {
-        Pose { turn: 0.0, tilt: Slant::tilt_of(flat.pixels[0], flat.pixels[1]), walk: None, at: [0.0; 2], seen: [f32::NAN; 2], flight: None }
+        Pose { turn: 0.0, tilt: Slant::tilt_of(flat.pixels[0], flat.pixels[1]), walk: None, at: [0.0; 2], seen: [f32::NAN; 2], level: None, flight: None }
     }
 
     /// Is somebody on their feet?
@@ -151,8 +153,15 @@ impl Pose {
         if self.seen == site.camera.center { self.at } else { site.flat.under(site.camera.center, |x, z| site.ground.height(x, z)) }
     }
 
+    /// How high the middle of the picture is.
+    fn level(&self, site: &Site) -> f32 {
+        let known = self.level.filter(|_| self.seen == site.camera.center);
+        known.unwrap_or_else(|| site.mean(self.place(site)))
+    }
+
     /// Goes there, and tells the middle of the flat picture.
     fn go(&mut self, site: &Site, at: [f32; 2]) -> [f32; 2] {
+        self.level = self.walk.is_none().then(|| self.level(site));
         let there = site.flat.on(at, site.ground.height(at[0], at[1]));
         let kept = (site.keep)(there);
         let units = site.flat.units();
@@ -172,7 +181,7 @@ impl Pose {
         match self.walk {
             Some([tall, head]) => Eye { place: [x, ground(x, z) + tall, z], turn: self.turn, tilt: head, angle: ANGLE },
             None => {
-                Eye::over([x, site.mean([x, z]), z], site.far(), self.turn, self.tilt, ANGLE, ground)
+                Eye::over([x, self.level(site), z], site.far(), self.turn, self.tilt, ANGLE, ground)
             }
         }
     }
@@ -180,8 +189,8 @@ impl Pose {
     pub fn view(&self, site: &Site) -> View {
         let to = self.eye(site);
         let eye = self.flight.map_or(to, |(from, done)| between(&from, &to, done * done * (3.0 - 2.0 * done)));
-        let clear = if self.walk.is_some() { 0.0 } else { CLEAR };
-        eye.view(site.aspect()).clearing(clear)
+        let (clear, focus) = if self.walk.is_some() { (0.0, 0.0) } else { (CLEAR, site.far()) };
+        eye.view(site.aspect()).clearing(clear).focusing(focus)
     }
 
     /// Begins to fly from where the camera is to where it will be.
@@ -197,6 +206,20 @@ impl Pose {
             if *done >= 1.0 {
                 self.flight = None;
             }
+        }
+    }
+
+    /// Lets the camera follow the height of the land it moves over, little by little and only if that is quite
+    /// another one: it goes over the level ground of a house and over small hills as if they were not there.
+    pub fn settle(&mut self, site: &Site, seconds: f32) {
+        /// So much of the distance to the middle of the picture that may lie higher or lower
+        const FREE: f32 = 0.05;
+        /// Of what is more than that so much is gone after a second: all but a seventh
+        const PACE: f32 = 2.0;
+        if self.level.is_some() && self.seen == site.camera.center {
+            let (level, free) = (self.level(site), FREE * site.far());
+            let off = site.mean(self.at) - level;
+            self.level = Some(level + (off - off.clamp(-free, free)) * (1.0 - (-PACE * seconds).exp()));
         }
     }
 
@@ -313,8 +336,7 @@ impl Pose {
     /// Where the land in the middle would be seen there if it were flat, as seen from above it.
     fn plane(&self, site: &Site, [x, y]: [f32; 2]) -> Option<[f32; 2]> {
         let to = self.eye(site);
-        let [mx, mz] = self.place(site);
-        let high = site.mean([mx, mz]);
+        let high = self.level(site);
         let [from, way] = to.view(site.aspect()).ray([x / site.size.0.max(1) as f32, y / site.size.1.max(1) as f32]);
         let far = (high - from[1]) / way[1].min(-1e-6);
         // (close to the horizon a pixel is a mile)
@@ -344,6 +366,8 @@ impl Pose {
         let at = self.place(site);
         let closer = Site { camera: Camera { zoom, ..site.camera }, ..*site };
         let before = self.plane(site, there);
+        // (the closer, the more it matters how high the ground right there is)
+        self.level = None;
         let (Some(before), Some(after)) = (before, self.plane(&closer, there)) else {
             return Camera { center: self.go(&closer, at), zoom };
         };
@@ -542,5 +566,42 @@ mod tests {
         assert!(half < high - 1.0 && half > TALL[0] + 2.0, "{half}");
         pose.tick(FLIGHT);
         assert!((pose.view(&site).eye[1] - 1.0 - TALL[0]).abs() < 0.2);
+    }
+
+    /// The ground of a house on a slope is level, with steps around it.
+    #[test]
+    fn the_camera_goes_calmly_over_houses_and_up_mountains() {
+        let shape = Shape { columns: 64, rows: 64, field: 6.0, round: Some(32) };
+        // Up to the east, one height of the second game for each field. Behind the house a mountain, or none
+        let high = |x: i32, top: f32| 0.5 * (32 - (x - 32).abs()) as f32 + top * (3 - (x - 43).abs()).clamp(0, 2) as f32 / 2.0;
+        for (top, calm) in [(0.0, 1.0), (6.0, 8.0)] {
+            let heights = (0..shape.nodes() as i32).map(|i| high(i % 64, top)).collect();
+            let mut land = Land::new(shape, heights, Cover::Triangles(vec![[wusel_land::Ground::Meadow; 2]; shape.nodes()]), &[]);
+            let at = shape.place((36, 20));
+            land.build(&[wusel_land::Yard { at, wide: 7.0, way: [at[0], at[1] + 9.0], across: 2.0 }]);
+            for zoom in [1.0, 2.0, 4.0] {
+                let begin = [(at[0] - 12.0) / 6.0 * 56.0, at[1] / (6.0 * DEEP) * 28.0];
+                let first = site(&land, begin, zoom);
+                let mut pose = Pose::new(&first.flat);
+                let (mut center, mut before) = (begin, pose.view(&first).eye);
+                let mut most = 0.0f32;
+                for _ in 0..600 {
+                    center = pose.scroll(&site(&land, center, zoom), [6.0, 0.0]);
+                    let on = site(&land, center, zoom);
+                    pose.settle(&on, 1.0 / 60.0);
+                    let eye = pose.view(&on).eye;
+                    assert!(eye[1] > on.ground.height(eye[0], eye[2]) + 1.0, "in the ground");
+                    // Pixels that the middle of the picture goes up or down from one picture to the next
+                    most = most.max((eye[1] - before[1]).abs() / on.unit());
+                    before = eye;
+                }
+                assert!(most < calm, "{most} pixels at once, enlarged {zoom}, mountain of {top}");
+                // And in the end it is about as high above the land as ever
+                let on = site(&land, center, zoom);
+                (0..240).for_each(|_| pose.settle(&on, 1.0 / 60.0));
+                let off = pose.level(&on) - on.mean(pose.place(&on));
+                assert!(off.abs() < 0.06 * on.far(), "{off}");
+            }
+        }
     }
 }

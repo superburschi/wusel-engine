@@ -837,6 +837,7 @@ impl Place {
         let (mut x, mut y) = scroll;
         let center = self.posed(a.shared, |pose, site| {
             pose.tick(dt);
+            pose.settle(site, dt);
             if turn != (0.0, 0.0) {
                 pose.look(turn.0 * TURNS[0] * dt, turn.1 * TURNS[1] * dt);
             }
