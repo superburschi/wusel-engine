@@ -410,7 +410,7 @@ fn debug_guises(scene: &mut Scene, list: &str) {
 /// Offscreen test set-ups (`WUSEL_DEBUG_SPAWN`, items separated by `;`):
 /// `v<type>` vehicle, `b<NAME>` finished building (`BUILDING_` omitted),
 /// `s<type>` settler (soldiers become units), `k` manakopter, `a<species>`
-/// animal, `g<NAME>:<n>` goods, `m<n>` mana, `l<player>` in one team with them; each optionally `@x,y` (else near the
+/// animal, `o<object>/<stage>` what grows or stands on a map, `g<NAME>:<n>` goods, `m<n>` mana, `l<player>` in one team with them; each optionally `@x,y` (else near the
 /// player's start), `:p<player>`, `:a<ammo>` (vehicles). `c<cmd>` runs a
 /// command on the newest spawned entity: `cwork:<type>:<n>` workshop order,
 /// `ctrade:<GOOD>:<n>` export order, `ctarget` trade target = previous
@@ -530,6 +530,15 @@ fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
                 let sp: u8 = arg.parse().unwrap_or(4);
                 let p = near(game, &|c| game.world.free(c) && c.dist(start) > 8)?;
                 game.add_animal(sp, p);
+                None
+            }
+            "o" => {
+                let (what, stage) = arg.split_once('/').unwrap_or((arg, "3"));
+                let p = near(game, &|c| game.world.free(c) && c.dist(start) > 8)?;
+                let i = game.world.idx(p);
+                game.world.deco[i] = what.parse().unwrap_or(1);
+                game.world.deco_stage[i] = stage.parse().unwrap_or(3);
+                game.world.deco_version += 1;
                 None
             }
             "g" => {
@@ -895,15 +904,18 @@ fn border_scroll(r: &mut Running, dt: f32) {
     if dx == 0.0 && dy == 0.0 {
         return;
     }
-    // 300..1500 design pixels per second, like holding an arrow key
-    let speed = 300.0 + st.scroll_speed as f32 * 12.0;
-    let d = speed * dt.min(0.1);
-    if let Some(sc) = r.scene.as_mut() {
-        let (zoom, cam) = (sc.zoom(), &mut sc.camera);
-        cam.center[0] += dx as f32 * d / zoom;
-        cam.center[1] += dy as f32 * d / zoom;
+    let d = border_speed() * dt.min(0.1);
+    // (whoever walks turns their head with the mouse)
+    if let Some(sc) = r.scene.as_mut().filter(|sc| !sc.walks()) {
+        let d = d * sc.camera.zoom / sc.zoom();
+        sc.scroll([dx as f32 * d, dy as f32 * d]);
     }
     r.window.request_redraw();
+}
+
+/// 300..1500 pixels of the screen per second, like holding an arrow key
+pub(crate) fn border_speed() -> f32 {
+    300.0 + settings::get().scroll_speed as f32 * 12.0
 }
 
 pub fn launch_game(
@@ -1637,12 +1649,14 @@ impl App {
                 }
                 pad::Action::Do(action) => hands::act(r, el, action),
                 pad::Action::Before(act) => bar_act(r, 0, &act),
-                pad::Action::Pan(dx, dy) => {
+                pad::Action::Pan(way, pixels, seconds) => {
                     if let Some(sc) = r.scene.as_mut() {
-                        let k = r.scale;
-                        let cam = &mut sc.camera;
-                        cam.center[0] += dx / k / cam.zoom;
-                        cam.center[1] += dy / k / cam.zoom;
+                        sc.steer(way, pixels / r.scale, seconds);
+                    }
+                }
+                pad::Action::Turn(way, seconds) => {
+                    if let Some(sc) = r.scene.as_mut() {
+                        sc.turn_on(way, seconds);
                     }
                 }
                 pad::Action::Escape => {
@@ -1720,17 +1734,17 @@ impl App {
                         hands::act(r, el, action);
                     }
                 }),
-                pad::Action::Pan(dx, dy) => {
+                pad::Action::Pan(..) | pad::Action::Turn(..) => {
                     let k = sizes.get(slot).map_or(1.0, |s| panel_size::scale_of(*s));
-                    let cam = if slot == 0 {
-                        r.scene.as_mut().map(|s| &mut s.camera)
-                    } else {
-                        r.views.get_mut(slot - 1).map(|v| &mut v.scene.camera)
-                    };
-                    if let Some(cam) = cam {
-                        cam.center[0] += dx / k / cam.zoom;
-                        cam.center[1] += dy / k / cam.zoom;
-                    }
+                    // (the match itself is with the first view, and in 3D its land is needed)
+                    self.as_view(el, slot, |app, _| {
+                        let Some(sc) = app.run.as_deref_mut().and_then(|r| r.scene.as_mut()) else { return };
+                        match a {
+                            pad::Action::Pan(way, pixels, seconds) => sc.steer(way, pixels / k, seconds),
+                            pad::Action::Turn(way, seconds) => sc.turn_on(way, seconds),
+                            _ => {}
+                        }
+                    });
                 }
                 pad::Action::Escape => self.as_view(el, slot, |app, el| {
                     if let Some(r) = app.run.as_deref_mut() {
@@ -2266,7 +2280,12 @@ impl ApplicationHandler for App {
                 r.window.request_redraw();
                 return;
             }
+            r.touch.turns = r.scene.as_ref().is_some_and(|sc| sc.in_3d());
             let events: Vec<_> = left.into_iter().flat_map(|t| r.touch.handle(t, menu)).collect();
+            let turned = std::mem::take(&mut r.touch.turned);
+            if turned != [0.0; 2] && let Some(sc) = r.scene.as_mut() {
+                sc.turn_steps(turned, [r.cursor.0 as f32, r.cursor.1 as f32]);
+            }
             #[cfg(target_os = "android")]
             if events.iter().any(|e| {
                 matches!(
@@ -2450,6 +2469,7 @@ impl ApplicationHandler for App {
                 let now = std::time::Instant::now();
                 let interval = now - r.last_frame;
                 border_scroll(r, interval.as_secs_f32());
+                hands::glide(r, interval.as_secs_f32());
                 watch_scene(r, interval.as_secs_f32());
                 advance_scene(r, interval.as_secs_f32() * 1000.0);
                 let sim = now.elapsed();

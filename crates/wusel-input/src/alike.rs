@@ -120,7 +120,8 @@ pub const TABLE: &[Function] = &[
     f("match.turn_right", "Ctrl+ArrowRight", "PadRightTrigger+PadRightStickRight", "PadNorth+PadRightStickRight"),
     f("match.tilt_up", "Ctrl+ArrowUp", "PadRightTrigger+PadRightStickUp", "PadNorth+PadRightStickUp"),
     f("match.tilt_down", "Ctrl+ArrowDown", "PadRightTrigger+PadRightStickDown", "PadNorth+PadRightStickDown"),
-    f("match.walk", "'w'", "", "").alone("Ctrl+KeyW"),
+    // (W alone is a page in III and IV; whoever has nothing else on it walks with that, too)
+    f("match.walk", "Ctrl+KeyW", "", ""),
     // (each game says itself whether it has a key for it)
     f("match.switch_look", "", "PadLeftTrigger+PadRight", "").kept(),
     f("match.relation_colours", "Shift+F2", "", ""),
@@ -286,8 +287,9 @@ pub fn bindings(
 const TIME: [&str; 4] = ["match.skip_minute", "match.faster", "match.slower", "match.normal_speed"];
 
 /// The functions themselves with their keys, for a page that changes them for all games at
-/// once ([`Whose::All`](crate::controls::Whose::All)).
-pub fn functions(profile: Profile, layout: Layout, changes: &Controls) -> (Actions, Bindings) {
+/// once ([`Whose::All`](crate::controls::Whose::All)). `solid`: the land of some game is seen in 3D, where the
+/// middle button turns the view.
+pub fn functions(profile: Profile, layout: Layout, solid: bool, changes: &Controls) -> (Actions, Bindings) {
     let mut actions = Actions::new();
     for f in TABLE.iter().filter(|f| !f.names.is_empty()) {
         if let Some(id) = f.id.strip_prefix("match.") {
@@ -297,6 +299,9 @@ pub fn functions(profile: Profile, layout: Layout, changes: &Controls) -> (Actio
     let mut none = Bindings::new(profile, &actions);
     for i in actions.list().iter().filter(|i| i.context == Context::Match) {
         none.set(i.context, i.action, &[]);
+    }
+    if solid {
+        none.set(Context::Match, Action::TurnMap, &read("DragMiddle"));
     }
     let mut b = none.clone();
     apply(&mut b, &none, &actions, layout, &|_| false);

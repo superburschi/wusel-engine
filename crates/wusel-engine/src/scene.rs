@@ -42,6 +42,7 @@ pub mod ring;
 mod signals;
 mod solid;
 mod solid_marks;
+mod steer;
 mod stops;
 mod strongest;
 mod ways;
