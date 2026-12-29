@@ -217,6 +217,8 @@ pub struct Shown<'a> {
     pub live: bool,
     /// Everybody's number in their country.
     pub numbered: bool,
+    /// The option `map_marks`: only who fights is a soldier, and the enemy's thieves and saboteurs that were seen through.
+    pub marks: bool,
     pub worn: &'a Worn,
 }
 
@@ -268,11 +270,40 @@ impl Shown<'_> {
         border.then(|| (q565(self.worn.rgb(owner - 1).map(i32::from)), false))
     }
 
+    /// The same for the cells of a row that have something. Of the million cells of a large map most have nothing:
+    /// they are passed over without a look at anything else.
+    fn on_row(&self, y: i32, mut found: impl FnMut(Pos, [u8; 3], bool)) {
+        let land = &self.game.world;
+        let row = land.idx(Pos::new(0, y));
+        let mut x = 0;
+        while x < land.w {
+            let things = land.map_obj.rest(row + x as usize);
+            let owners = land.owner.rest(row + x as usize);
+            let stones: &[bool] = match self.mask & 8 != 0 || self.game.mil.border.is_empty() {
+                true => &[],
+                false => self.game.mil.border.rest(row + x as usize),
+            };
+            let long = things.len().min(owners.len()).min((land.w - x) as usize);
+            let (things, owners) = (&things[..long], &owners[..long]);
+            for (i, (thing, owner)) in things.iter().zip(owners).enumerate() {
+                // (without any stones there are none to look for)
+                let owned = *owner != 0 && (self.mask & 8 != 0 || stones.get(i) == Some(&true));
+                if *thing == 0 && !owned {
+                    continue;
+                }
+                let p = Pos::new(x + i as i32, y);
+                if let Some((color, object)) = self.on(p) {
+                    found(p, color, object);
+                }
+            }
+            x += long as i32;
+        }
+    }
+
     /// What this player sees in somebody or a house: enemies in disguise are none.
     fn what(&self, e: &Entity) -> Option<What> {
         use wusel_game::specialists::{SABOTEUR, THIEF};
-        // (with the option only who fights is a soldier, and the enemy's thieves and saboteurs that were seen through)
-        let fights = |stype: u16| match crate::options::on("map_marks") {
+        let fights = |stype: u16| match self.marks {
             true => super::ui::glance::is_soldier(stype) || matches!(stype, SABOTEUR | THIEF) && self.viewer.is_some_and(|v| v != e.owner),
             false => wusel_game::military::warrior_type(stype) != 0,
         };
@@ -388,18 +419,13 @@ impl Minimap {
             }
         }
         for _ in 0..parts {
+            // (whole rows: what lies side by side is read quickly)
             let part = (self.parts.wrapping_mul(NEXT) % PARTS) as i32;
-            let (px, py) = (part % 8, part / 8);
-            for y in (py..world.h).step_by(8) {
-                for x in (px..world.w).step_by(8) {
-                    let p = Pos::new(x, y);
-                    if let Some((color, object)) = shown.on(p) {
-                        changed |= self.mark((world.w, world.h), p, color, object);
-                    }
-                }
+            for y in (part..world.h).step_by(PARTS as usize) {
+                shown.on_row(y, |p, color, object| changed |= self.mark((world.w, world.h), p, color, object));
             }
-            for j in (py..n).step_by(8) {
-                for i in (px..n).step_by(8) {
+            for j in (part..n).step_by(PARTS as usize) {
+                for i in 0..n {
                     // (somebody has gone: the border below them, or the land)
                     let color = shows(&self.marks[(j * n + i) as usize], self.parts);
                     changed |= self.put(i, j, color.unwrap_or_else(|| shown.land(n, i, j)));
@@ -606,7 +632,7 @@ mod tests {
         game.rebuild_border();
         let worn = Worn::default();
         for (mask, live, shape) in [(7, true, SMALL), (7, false, SMALL), (15, true, SMALL), (7, true, Shape::large(2)), (15, false, Shape::large(3))] {
-            let shown = Shown { game: &game, me: 1, viewer: None, fog: None, mask, live, numbered: false, worn: &worn };
+            let shown = Shown { game: &game, me: 1, viewer: None, fog: None, mask, live, numbered: false, marks: true, worn: &worn };
             let mut map = Minimap::new(shape);
             let mut now = Instant::now();
             assert!(map.update(&shown, now, Vec::new).is_some());

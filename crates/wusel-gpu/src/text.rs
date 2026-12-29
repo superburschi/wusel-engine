@@ -1,6 +1,7 @@
 //! Text rendering with an Arial-metric TrueType font (Liberation Sans, OFL)
 //! in the original's 19 font templates, and one of our own.
 
+use crate::quick::Quickly;
 use crate::sprite::{Atlas, Batch, SpriteRef, linear};
 use std::collections::HashMap;
 
@@ -74,10 +75,10 @@ pub struct TextRenderer {
     /// Chinese (and anything else Liberation Sans lacks): a subset of Noto
     /// Sans SC (OFL, assets/fonts/NotoSansSC-OFL.txt), loaded on first use.
     cjk: Option<fontdue::Font>,
-    glyphs: HashMap<(char, u32, bool, u32), Glyph>,
+    glyphs: HashMap<(char, u32, bool, u32), Glyph, Quickly>,
     /// Letter widths by (letter, cell height, bold), whole pixels as Windows
     /// sets them: they decide where a line breaks.
-    widths: HashMap<(char, u32, bool), f32>,
+    widths: HashMap<(char, u32, bool), f32, Quickly>,
     /// Pixels of the screen for one here: the letters of an enlarged interface are made as large
     /// as they are seen, on the same places.
     pub dense: f32,
@@ -104,8 +105,8 @@ impl TextRenderer {
                 "../../../assets/fonts/LiberationSans-Bold.ttf"
             ))?,
             cjk: None,
-            glyphs: HashMap::new(),
-            widths: HashMap::new(),
+            glyphs: HashMap::default(),
+            widths: HashMap::default(),
             edge: false,
             dense: 1.0,
         })
