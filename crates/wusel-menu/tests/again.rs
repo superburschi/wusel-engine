@@ -805,6 +805,7 @@ fn looking_changes_nothing() {
 fn a_computer_player_to_watch() {
     let mut d = arranged();
     let before = setup(&d).map;
+    let strength = kept(&d).computer;
     // (the menu of Settlers IV has it on its first page, that of all games behind one more button)
     for (front, only) in [(1, None), (0, None), (0, Some(GameId::S4))] {
         d.menu.world.options.iter_mut().filter(|o| o.key == "front_page").for_each(|o| o.value = front);
@@ -858,6 +859,7 @@ fn a_computer_player_to_watch() {
         assert_eq!(who(&d)[0], "Wusel AI Hard");
     }
     assert_eq!(who(&d)[1], "Wusel AI Hard", "once around");
+    assert_eq!(kept(&d).computer, strength, "what is chosen here is for this match alone");
     // one more: with a team of its own, Roman, too, and those who were there stay who they are
     d.say("who:3", What::Press);
     d.wait(0.3);
@@ -924,6 +926,7 @@ fn a_computer_player_to_watch() {
     d.wait(0.3);
     d.show("free");
     assert_eq!(setup(&d).map, before);
+    assert_eq!(kept(&d).computer, strength, "nor do the computer players play as there");
     assert_ne!(setup(&d).called.id, ubo.id(), "nor are the rules those of the showcase any more");
 }
 
