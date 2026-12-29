@@ -166,9 +166,7 @@ impl Homes {
                 let folder = self.put_aside(&["settings".to_string()], when)?;
                 // (first of all: from now on nobody is asked again)
                 note_round(&self.own)?;
-                if !kept.is_empty() {
-                    wusel_files::replace(&self.own.join("settings.cfg"), kept.as_bytes())?;
-                }
+                wusel_files::replace(&self.own.join("settings.cfg"), kept.as_bytes())?;
                 log::info!("new settings for a new release: the old ones went to {folder:?}");
                 Ok(())
             }
@@ -408,7 +406,8 @@ mod tests {
         homes.carry_out(&Order::Once, 1_000_000).unwrap();
         assert_eq!(rounds(&homes.own, false), ROUND);
         // who they are and where their games lie stays, and nothing else of the settings
-        assert_eq!(std::fs::read_to_string(homes.own.join("settings.cfg")).unwrap(), "language = 1\nfolder_s4 = /games/IV\ntest_versions = 1\n");
+        let now = std::fs::read_to_string(homes.own.join("settings.cfg")).unwrap();
+        assert_eq!(now, format!("language = 1\nfolder_s4 = /games/IV\ntest_versions = 1\npreset = {}\n", options::FIRST));
         for kept in ["own/player-id", "own/presets/castle.json", "own/replays/a.wrep", "own/maps/my.wmap", "accounts/7/saves/one.wsave", "accounts/7/progress.json", "accounts/7/library/map/7/entry.json"] {
             assert!(d.join(kept).is_file(), "{kept}");
         }
