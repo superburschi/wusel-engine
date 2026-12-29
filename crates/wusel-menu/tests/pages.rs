@@ -512,6 +512,15 @@ fn the_page_of_players_fits() {
             if d.at("answer:1").is_none() {
                 out.push("no question".into());
             }
+            for (source, megabytes) in [(Some("s2-10th"), None), (None, Some(35)), (None, None)] {
+                d.key(Key::Escape);
+                d.menu.ask_solid(&mut d.ui, source, megabytes);
+                d.wait(0.7);
+                out.extend(d.ui.problems());
+                if d.at("answer:1").is_none() {
+                    out.push(format!("no question about 3D: {source:?} {megabytes:?}"));
+                }
+            }
             wrong.extend(out.into_iter().map(|p| format!("{skin} {size} {language}: {p}")));
         }
     }

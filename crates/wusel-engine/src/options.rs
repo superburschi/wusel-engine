@@ -766,7 +766,7 @@ pub fn may_switch_pictures() -> bool {
 /// The land of Settlers I and II is seen in 3D, or flat for a while with the key for other pictures: the
 /// player wants that, and there is everything for it here.
 pub fn wants_solid() -> bool {
-    players_own("view_3d") && value("experimental") != 0 && crate::simple::instead("view_3d").is_none() && crate::solid::offered()
+    players_own("view_3d") && crate::simple::instead("view_3d").is_none() && crate::solid::offered()
 }
 
 /// The settings can be opened during a match, with a key and a button.

@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The key for other pictures while the land of Settlers I and II could be seen in 3D and nobody has switched
+//! that on: whoever presses it in a match is asked whether they want it. What it still needs is loaded while the
+//! match goes on, and then the land is in 3D by itself.
+
+use super::{library, over, sources};
+use crate::table::Play;
+use crate::{Running, fade, options, remembered, solid};
+use wusel_library::{Library, State};
+use wusel_match::GameId;
+
+/// The free trees and stones in the library, and how much that is to load.
+const PACK: &str = "s2/own-models/wild";
+const MEGABYTES: u32 = 35;
+
+/// What somebody has said, in `remembered.json`: nobody is asked twice.
+const ANSWER: &str = "view_3d_answer";
+/// They do not want it.
+const NO: &str = "no";
+/// They know that a game is missing for it: with that game they can be asked again.
+const NO_GAME: &str = "no-game";
+
+/// What it takes to see the land in 3D.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    /// Everything is here.
+    Nothing,
+    Pack,
+    /// The game its people and houses are from.
+    Game,
+}
+
+impl Needs {
+    /// `None`: it cannot be shown on this computer.
+    fn now() -> Option<Needs> {
+        match solid::lacks() {
+            None => solid::offered().then_some(Needs::Nothing),
+            Some(solid::MODELS) => Some(Needs::Game),
+            Some(_) => Some(Needs::Pack),
+        }
+    }
+
+    /// Whether to ask somebody who has given this answer before.
+    fn asks(self, answer: Option<&str>) -> bool {
+        match answer {
+            None => true,
+            Some(NO_GAME) => self != Needs::Game,
+            Some(_) => false,
+        }
+    }
+
+    /// The source to show, and the megabytes to load.
+    pub(super) fn told(self) -> (Option<&'static str>, Option<u32>) {
+        match self {
+            Needs::Nothing => (None, None),
+            Needs::Pack => (None, Some(MEGABYTES)),
+            Needs::Game => (Some(solid::MODELS), None),
+        }
+    }
+}
+
+/// What to ask in a match with these games, if anything.
+fn question(games: &[GameId]) -> Option<Needs> {
+    let may = options::may_switch_pictures() && !options::wants_solid() && crate::simple::instead("view_3d").is_none();
+    if !may || !games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) {
+        return None;
+    }
+    let (needs, said) = (Needs::now(), remembered::get(ANSWER));
+    log::info!("the land in 3D: {}, needs {needs:?}, said before: {said}", if needs.is_some() { "possible" } else { "not on this computer" });
+    needs.filter(|n| n.asks(said.as_str()))
+}
+
+/// Somebody has pressed the key in a match without Settlers IV.
+pub(crate) fn pressed(r: &mut Running) {
+    let games = r.table.as_ref().map(|t| t.session.running().games());
+    match games.filter(|_| r.fetch.is_none()).and_then(|g| question(&g)) {
+        Some(needs) => {
+            if needs == Needs::Game {
+                remembered::set(ANSWER, NO_GAME.into());
+            }
+            over::open(r, over::Goal::Solid(needs));
+        }
+        None => r.fade.ask(fade::Asked::Table),
+    }
+}
+
+/// The pages have closed over it.
+pub(super) fn answered(r: &mut Running, yes: bool) {
+    let needs = Needs::now();
+    if !yes {
+        if needs != Some(Needs::Game) {
+            remembered::set(ANSWER, NO.into());
+        }
+        // (then the key does what it does without 3D)
+        return r.fade.ask(fade::Asked::Table);
+    }
+    options::choose([("view_3d", 1)]);
+    match needs {
+        Some(Needs::Pack) => r.fetch = Some(Fetch { library: library::start(), asked: false }),
+        _ => r.table.iter_mut().for_each(shown),
+    }
+}
+
+fn shown(t: &mut Play) {
+    t.loads = None;
+    t.message(&tr!("look-now-3d"));
+}
+
+/// What is being loaded for it while the match goes on.
+pub(crate) struct Fetch {
+    library: Library,
+    asked: bool,
+}
+
+/// How far it is.
+enum Step {
+    /// In percent.
+    Loads(u32),
+    Done,
+    Failed(String),
+}
+
+impl Fetch {
+    /// `None`: as before.
+    fn step(&mut self) -> Option<Step> {
+        if !self.asked {
+            if !self.library.status().ready {
+                return None;
+            }
+            self.asked = true;
+            // (somebody may have switched it off, or their download stopped half-way)
+            self.library.switch(solid::FREE, true);
+            self.library.download(PACK);
+        } else if !self.library.poll() {
+            return None;
+        }
+        Some(match self.library.state(PACK) {
+            State::Installed | State::Update | State::AlreadyThere(_) => Step::Done,
+            State::Failed(e) => Step::Failed(library::why(&e)),
+            State::Unknown | State::OnlyOnPage | State::Offline => Step::Failed(tr!("lib-gone")),
+            State::Available | State::Waiting => Step::Loads(0),
+            State::Loading { done, total } | State::Paused { done, total } => Step::Loads((done * 100 / total.max(1)) as u32),
+            State::Unpacking { .. } | State::Checking => Step::Loads(100),
+        })
+    }
+}
+
+/// Before each frame of a match.
+pub(super) fn look(r: &mut Running) {
+    let (Some(fetch), Some(t)) = (r.fetch.as_mut(), r.table.as_mut()) else {
+        r.fetch = None; // (the match has ended: what is here of it stays)
+        return;
+    };
+    match fetch.step() {
+        None => return,
+        Some(Step::Loads(percent)) => return t.loads = Some(tr!("look-3d-loads", percent = percent)),
+        Some(Step::Done) => {
+            sources::know_packs(&fetch.library);
+            // (it has changed what the match can show)
+            options::choose([("view_3d", 1)]);
+            shown(t);
+        }
+        Some(Step::Failed(why)) => {
+            t.loads = None;
+            t.message(&tr!("look-3d-not-loaded", why = why.as_str()));
+        }
+    }
+    r.fetch = None;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn nobody_is_asked_twice() {
+        let all = [Needs::Nothing, Needs::Pack, Needs::Game];
+        assert_eq!(all.map(|n| n.asks(None)), [true; 3]);
+        assert_eq!(all.map(|n| n.asks(Some(NO))), [false; 3]);
+        // the game has come since
+        assert_eq!(all.map(|n| n.asks(Some(NO_GAME))), [true, true, false]);
+    }
+
+    /// The question says how much it is, and the library knows it by this name.
+    #[test]
+    fn what_is_loaded() {
+        let home = std::env::temp_dir().join(format!("wusel-into-3d-{}", std::process::id()));
+        let library = Library::start(wusel_library::Config::new(&home));
+        let since = Instant::now();
+        while !library.status().ready && since.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let bytes = library.entry(PACK).and_then(|e| e.get).expect("the pack is in the list").bytes;
+        assert_eq!((bytes as f64 / f64::from(1 << 20)).round() as u32, MEGABYTES);
+        drop(library);
+        _ = std::fs::remove_dir_all(home);
+    }
+}

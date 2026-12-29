@@ -7,7 +7,7 @@
 
 use super::look::Under;
 use super::lookup::{self, Question};
-use super::{Act, Home, Prepared, after, cheating, reporting, saving, window};
+use super::{Act, Home, Prepared, after, cheating, into_3d, reporting, saving, window};
 use crate::report::Parts;
 use crate::table::Seat;
 use crate::{Args, Running, options, session::Session, shot, signals};
@@ -36,6 +36,8 @@ pub enum Goal {
     Statistics,
     /// Do they really want to cheat in it?
     Cheats,
+    /// Do they want its land in 3D?
+    Solid(into_3d::Needs),
     /// Its savegames. `load`: whoever asked wants another match.
     Saves { load: bool },
     /// Somebody leaves it, or closes the window: `note` says since when nothing is saved.
@@ -49,7 +51,7 @@ impl Goal {
     /// `game`: that of the match.
     pub(super) fn under(&self, game: Option<GameId>) -> Under {
         match self {
-            Goal::Settings | Goal::Cheats | Goal::Report { .. } => Under { game, ..Under::default() },
+            Goal::Settings | Goal::Cheats | Goal::Solid(_) | Goal::Report { .. } => Under { game, ..Under::default() },
             // (how it went belongs to the match, not to the menu)
             Goal::After | Goal::Statistics => Under { game, part: true, ..Under::default() },
             // (IV has them like its statistics, beside its panel)
@@ -298,7 +300,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     signals::set_people(r.table.as_ref().map(|t| t.mates()).or(r.scene.as_ref().map(|s| s.mates())).unwrap_or_default());
     let (to, from) = channel();
     let part = match &goal {
-        Goal::Settings | Goal::After | Goal::Cheats | Goal::Leave { .. } => WHOLE,
+        Goal::Settings | Goal::After | Goal::Cheats | Goal::Solid(_) | Goal::Leave { .. } => WHOLE,
         Goal::Saves { .. } => window_of(r),
         Goal::Statistics => in_the_middle(window_of(r)),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
@@ -384,6 +386,7 @@ pub(crate) fn look(r: &mut Running) {
         cheating::look(r);
         reporting::tell_match(r);
     }
+    into_3d::look(r);
     if r.table.is_none() && r.scene.is_none() {
         r.over = None;
         r.asides.clear();
@@ -655,7 +658,8 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
         Act::Away(away) => Some(Kept::Away(*away)),
         _ => None,
     });
-    let done = home.is_done() || answered || after.is_some() || cheats.is_some() || kept.is_some() || acts.iter().any(|a| matches!(a, Act::GiveUp(_)));
+    let solid = acts.iter().find_map(|a| if let Act::Solid(yes) = a { Some(*yes) } else { None });
+    let done = home.is_done() || answered || after.is_some() || cheats.is_some() || solid.is_some() || kept.is_some() || acts.iter().any(|a| matches!(a, Act::GiveUp(_)));
     // the client does what they ask for in the place where it knows them
     let menu = r.home.replace(*home);
     for a in acts {
@@ -699,6 +703,11 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
             Cheat::Asked(yes) => cheating::answered(r, yes),
             Cheat::Trick(player, trick) => cheating::act(r, player, &trick),
         }
+        return missed;
+    }
+    if let Some(yes) = solid {
+        let missed = close(r);
+        into_3d::answered(r, yes);
         return missed;
     }
     if let Some(kept) = kept {

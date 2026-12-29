@@ -93,7 +93,9 @@ impl Menu {
     pub(crate) fn left_out(&self, o: &Opt) -> bool {
         // (where all is about Settlers IV, what it shares with others has nothing to say either)
         let waits = is_waiting(o) || self.is_page_of_four() && wusel_options::WAITING.contains(&&*o.key);
-        (is_trial(o) || waits) && !self.experiments()
+        // (what somebody has switched on in the match can be switched off here)
+        let chosen = o.presets.is_none() && o.value != 0;
+        (is_trial(o) && !chosen || waits) && !self.experiments()
     }
 
     /// People to play that nobody is offered now.
