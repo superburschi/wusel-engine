@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use wusel_gpu3d::{Place, Slant};
 use wusel_land::{AROUND, Ground, Shape, Way, Yard};
 
-use crate::maps::{Found, Game, Sort, Thing, What};
+use crate::maps::{Country, Found, Game, Sort, Thing, What};
 use crate::set::Home;
 use crate::sizes::{Kind, kinds};
 use crate::stock::Stock;
@@ -78,7 +78,7 @@ impl Town {
     }
 
     /// Trees, stones and fields as they are by now. If no tree is listed, the map's stay.
-    pub fn grow(&self, game: Game, shape: &Shape, things: &mut Vec<Thing>) {
+    pub fn grow(&self, (game, country): (Game, Country), shape: &Shape, things: &mut Vec<Thing>) {
         things.retain(|t| !self.gone.contains(&t.node));
         if !self.trees.is_empty() {
             let tree = |t: &Thing| t.what.sort == Sort::Tree && t.what.file != "dead";
@@ -89,7 +89,7 @@ impl Town {
                 there.insert(thing.node);
                 let (kind, grown) = self.trees[&thing.node];
                 if game != Game::First {
-                    thing.what = game.tree(kind);
+                    thing.what = game.tree(kind, country);
                 }
                 thing.what.size *= young(grown);
             }
@@ -97,7 +97,7 @@ impl Town {
             let mut new: Vec<_> = self.trees.iter().filter(|(node, _)| !there.contains(node)).collect();
             new.sort_by_key(|(node, _)| shape.index(**node));
             things.extend(new.into_iter().map(|(node, (kind, grown))| {
-                let mut what = game.tree(*kind);
+                let mut what = game.tree(*kind, country);
                 what.size *= young(*grown);
                 Thing { what, node: *node }
             }));
@@ -292,7 +292,8 @@ pub fn settle(found: &mut Found, town: Town, stock: &Stock, folk: Folk) -> Vec<B
         let Some(state) = state(house) else { continue };
         let Some((built, fit)) = models.get_mut(&(house.name.as_str(), state)) else { continue };
         let [x, z] = yard.at;
-        built.places.push(Place::new([x, land.height(x, z), z], stock.homes[built.home].home.turn, fit.scale));
+        let place = Place::new([x, land.height(x, z), z], stock.homes[built.home].home.turn, fit.scale);
+        built.places.push(if found.country == Country::Winter { place.snowy() } else { place });
         built.ways.push(yard.way);
     }
     // Nothing grows on roads or between walls. (What a list of the game says about trees is right)
@@ -349,7 +350,7 @@ impl Town {
         let there = |(c, r): Node| (start.0 + c, start.1 + r);
         let on = |(c, r): Node| shape.round.is_some() || ((3..shape.columns - 3).contains(&c) && (3..shape.rows - 3).contains(&r));
         let dry = |node: Node| {
-            on(node) && !matches!(land.ground(node), Ground::Water | Ground::River | Ground::Swamp | Ground::Rock | Ground::Scree | Ground::Lava | Ground::Snow)
+            on(node) && !matches!(land.ground(node), Ground::Water | Ground::River | Ground::Swamp | Ground::Rock | Ground::Scree | Ground::Lava | Ground::Snow | Ground::Ice)
         };
         // Middle and radius of what is built
         let mut built: Vec<([f32; 2], f32)> = Vec::new();
@@ -488,7 +489,7 @@ mod tests {
         let ground = |i: usize| if i % 128 < 50 { Ground::Water } else { Ground::Meadow };
         let cover = wusel_land::Cover::Nodes((0..shape.nodes()).map(ground).collect());
         let land = Land::new(shape, vec![2.0; shape.nodes()], cover, &[]);
-        let found = Found { game: Game::Fourth, land, things: Vec::new(), start: (70, 64), pixels: [24.0, 12.0], large: 1.0 };
+        let found = Found { game: Game::Fourth, land, things: Vec::new(), start: (70, 64), pixels: [24.0, 12.0], large: 1.0, country: Country::Green };
         let town = Town::few(&found, false);
         assert_eq!(town.houses.len(), first(Game::Fourth).len());
         assert!(town.houses.iter().all(|h| h.node.0 > 52));

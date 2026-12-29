@@ -111,8 +111,8 @@ struct Point {
     @location(2) uv: vec2f,
     @location(3) uv2: vec2f,
     @location(4) colour: vec4f,
-    // Part of the sun that clouds let through
-    @location(5) @interpolate(flat) clear: f32,
+    // Part of the sun that clouds let through, and whether snow lies on it
+    @location(5) @interpolate(flat) clear: vec2f,
 }
 
 fn turned(p: vec3f, turn: f32) -> vec3f {
@@ -145,6 +145,26 @@ fn thinned(in: In, world: vec3f) -> vec3f {
     return mix(trunk, world, left);
 }
 
+// How much snow lies on it, which is to be seen where it is level: `up` is how far it looks to the sky.
+// (The last number of its tint tells, but for its highest bit: 1 for snow, 2 for what has withered, 127 for an
+// owner's colour)
+fn snowy(tint: vec4f, up: f32) -> f32 {
+    let told = u32(tint.a * 255.0 + 0.5) & 127u;
+    return select(select(-9.0, -20.0, told == 2u), up, told == 1u);
+}
+
+// Withered leaves have the colour of their tint: only light and dark are left of their own
+fn dried(c: vec3f, up: f32) -> vec3f {
+    return select(c, vec3f(dot(c, vec3f(0.3, 0.6, 0.1))), up < -15.0);
+}
+
+// A colour with that much snow on it: it stays on what is bright, as that is what juts out
+fn snowed(c: vec3f, up: f32) -> vec3f {
+    let bright = dot(c, vec3f(0.3, 0.6, 0.1));
+    let snow = vec3f(0.74, 0.8, 0.9) * (0.75 + min(bright, 0.5));
+    return mix(c, snow, smoothstep(0.55, 1.1, up + 1.2 * bright));
+}
+
 fn painted(in: In) -> vec4f {
     // (127 as the last number: it isn't a tint, but the owner's colour)
     let tint = select(in.tint * (255.0 / 128.0), vec4f(1.0), abs(in.tint.a * 255.0 - 127.0) < 0.5);
@@ -170,7 +190,7 @@ fn point_of(in: In) -> Point {
     out.uv = in.uv;
     out.uv2 = in.uv2;
     out.colour = painted(in);
-    out.clear = between_clouds(in.at.xyz);
+    out.clear = vec2f(between_clouds(in.at.xyz), snowy(in.tint, 0.0));
     return out;
 }
 
@@ -228,8 +248,8 @@ fn seen(in: Point, front: bool, colour: vec3f, there: Felt) -> vec3f {
         normal = normalize((right * there.normal.x - down * there.normal.y) / sqrt(size) + flat * there.normal.z);
     }
 
-    let sunny = in.clear * unshaded(in.world, flat);
-    let stuff = Stuff(normal, colour, look.rough * there.surface.x, look.metal * there.surface.y, there.open, look.through, sunny);
+    let sunny = in.clear.x * unshaded(in.world, flat);
+    let stuff = Stuff(normal, snowed(colour, in.clear.y + normal.y), look.rough * there.surface.x, look.metal * there.surface.y, there.open, look.through, sunny);
     return kept_light(hazy(lit(in.world, stuff) + there.glow, air(in.world)));
 }
 
@@ -271,8 +291,8 @@ struct Leaf {
     @location(1) sun: vec4f,
     // And the sky; w: how solid it is
     @location(2) sky: vec4f,
-    // What does not come from the leaf's colour
-    @location(3) haze: vec3f,
+    // What does not come from the leaf's colour; w: how much snow lies on it
+    @location(3) haze: vec4f,
     // Where it is on the pictures of the sun
     @location(4) fine: vec3f,
     @location(5) coarse: vec3f,
@@ -301,7 +321,7 @@ fn leaf_of(in: In) -> Leaf {
     out.uv = select(in.uv, in.uv2, (look.second & 1u) == 1u);
     out.sun = vec4f((bright.matt - dark.matt) * colour.rgb, (bright.mirror.g - dark.mirror.g) / frame.sun.g) * there.x;
     out.sky = vec4f(dark.matt * colour.rgb * there.x, colour.a);
-    out.haze = hazy(dark.mirror, there);
+    out.haze = vec4f(hazy(dark.mirror, there), snowy(in.tint, normal.y));
     let at = suns_see(world, normal);
     out.fine = at.fine;
     out.coarse = at.coarse;
@@ -324,7 +344,7 @@ fn fs_leaf(in: Leaf) -> @location(0) vec4f {
     if at.z < 1.0 && max(abs(at.x), abs(at.y)) < 0.98 {
         sunny = textureSampleCompareLevel(shades, shade_sampler, vec2f(at.x, -at.y) * 0.5 + 0.5, select(1, 0, is_fine), at.z);
     }
-    let light = c.rgb * (in.sun.rgb * sunny + in.sky.rgb) + in.sun.w * sunny * frame.sun.rgb + in.haze;
+    let light = snowed(dried(c.rgb, in.haze.w), in.haze.w) * (in.sun.rgb * sunny + in.sky.rgb) + in.sun.w * sunny * frame.sun.rgb + in.haze.rgb;
     return vec4f(kept_light(light), alpha);
 }
 
@@ -336,10 +356,11 @@ struct Plain {
     @location(0) uv: vec2f,
     @location(1) uv2: vec2f,
     @location(2) colour: vec4f,
-    // How it lies to the sun, how to the sky, and how much of the sun it throws back at once
-    @location(3) lies: vec3f,
-    // What does not come from its colour
-    @location(4) haze: vec3f,
+    // How it lies to the sun, how to the sky, how much of the sun it throws back at once, and whether
+    // snow lies on it
+    @location(3) lies: vec4f,
+    // What does not come from its colour; w: how much of what does the air lets through
+    @location(4) haze: vec4f,
     @location(5) fine: vec3f,
     @location(6) coarse: vec3f,
 }
@@ -367,9 +388,9 @@ fn plain_of(in: In) -> Plain {
     out.at = frame.matrix * vec4f(world, 1.0);
     out.uv = select(in.uv, in.uv2, (look.second & 1u) == 1u);
     out.uv2 = select(in.uv, in.uv2, (look.second >> 3u & 1u) == 1u);
-    out.colour = vec4f(colour.rgb * there.x, colour.a);
-    out.lies = vec3f(dot(normal, frame.to.xyz) * clear, normal.y * 0.5, glint / frame.sun.g * there.x);
-    out.haze = hazy(light.mirror, there);
+    out.colour = colour;
+    out.lies = vec4f(dot(normal, frame.to.xyz) * clear, normal.y * 0.5, glint / frame.sun.g * there.x, snowy(in.tint, 0.0));
+    out.haze = vec4f(hazy(light.mirror, there), there.x);
     out.fine = at.fine;
     out.coarse = at.coarse;
     return out;
@@ -382,11 +403,11 @@ fn plain(in: Plain, front: bool, c: vec3f, shiny: f32) -> vec3f {
         open = textureSample(shade_map, pictures, in.uv2).r;
     }
     // (the back is lit from its own side)
-    let lies = select(-in.lies, in.lies, front);
+    let lies = select(-in.lies.xyz, in.lies.xyz, front);
     let sunny = unshaded_at(in.fine, in.coarse) * step(0.0, lies.x);
     let sky = mix(frame.ground.rgb, frame.sky.rgb * 1.1, lies.y + 0.5);
-    let light = c * (frame.sun.rgb * (lies.x * sunny) + sky * open);
-    return kept_light(light + max(lies.z, 0.0) * shiny * sunny * frame.sun.rgb + in.haze);
+    let light = snowed(c, in.lies.w + 2.0 * lies.y) * (frame.sun.rgb * (lies.x * sunny) + sky * open);
+    return kept_light(light * in.haze.w + max(lies.z, 0.0) * shiny * sunny * frame.sun.rgb + in.haze.rgb);
 }
 
 @fragment
@@ -443,8 +464,8 @@ struct Whole {
     @location(0) uv: vec2f,
     // Of the colour of the picture so much is seen; alpha: how solid it is
     @location(1) light: vec4f,
-    // And that comes from the air between, and from its surface as from a mirror
-    @location(2) haze: vec3f,
+    // And that comes from the air between, and from its surface as from a mirror; w: how much snow lies on it
+    @location(2) haze: vec4f,
 }
 
 @vertex
@@ -470,14 +491,14 @@ fn whole_of(in: In) -> Whole {
     out.at = frame.matrix * vec4f(world, 1.0);
     out.uv = select(in.uv, in.uv2, (look.second & 1u) == 1u);
     out.light = vec4f(light.matt * colour.rgb * there.x, colour.a);
-    out.haze = hazy(light.mirror, there);
+    out.haze = vec4f(hazy(light.mirror, there), snowy(in.tint, normal.y));
     return out;
 }
 
 @fragment
 fn fs_whole(in: Whole) -> @location(0) vec4f {
     let c = textureSample(colour_map, pictures, in.uv).rgb;
-    return vec4f(kept_light(c * in.light.rgb + in.haze), 1.0);
+    return vec4f(kept_light(snowed(c, in.haze.w) * in.light.rgb + in.haze.rgb), 1.0);
 }
 
 @fragment
@@ -488,7 +509,7 @@ fn fs_whole_cut(in: Whole) -> @location(0) vec4f {
     if alpha <= 0.0 {
         discard;
     }
-    return vec4f(kept_light(c.rgb * in.light.rgb + in.haze), alpha);
+    return vec4f(kept_light(snowed(dried(c.rgb, in.haze.w), in.haze.w) * in.light.rgb + in.haze.rgb), alpha);
 }
 
 @fragment
@@ -531,19 +552,15 @@ fn dyed(uv: vec2f, suit: u32, owner: vec3f) -> vec4f {
 fn vs_dyed(given: Given, moved: Moved) -> Plain {
     let in = posed(given, moved);
     var out = plain_of(in);
-    out.colour = vec4f(in.tint.rgb, air(out_world(in)).x);
+    out.colour = vec4f(in.tint.rgb, 1.0);
     out.uv2 = vec2f(f32(moved.more.w), 0.0);
     return out;
-}
-
-fn out_world(in: In) -> vec3f {
-    return in.at.xyz + in.at.w * turned(in.place, in.turn);
 }
 
 @fragment
 fn fs_dyed(in: Plain, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let c = dyed(in.uv, u32(in.uv2.x + 0.5), in.colour.rgb);
-    return vec4f(plain(in, front, c.rgb * in.colour.a, c.a * 2.0), 1.0);
+    return vec4f(plain(in, front, c.rgb, c.a * 2.0), 1.0);
 }
 
 // Flags, sails: where the picture has the owner's colour says its alpha, as an amount of light
@@ -560,14 +577,14 @@ fn vs_owned_moved(given: Given, moved: Moved) -> Plain {
 
 fn owned_of(in: In) -> Plain {
     var out = plain_of(in);
-    out.colour = vec4f(linear(in.tint.rgb), air(out_world(in)).x);
+    out.colour = vec4f(linear(in.tint.rgb), 1.0);
     return out;
 }
 
 @fragment
 fn fs_owned(in: Plain, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let c = textureSample(colour_map, pictures, in.uv);
-    return vec4f(plain(in, front, (c.rgb + c.a * in.colour.rgb) * in.colour.a, 1.0), 1.0);
+    return vec4f(plain(in, front, c.rgb + c.a * in.colour.rgb, 1.0), 1.0);
 }
 
 struct WholeDyed {
@@ -585,7 +602,7 @@ fn vs_whole_dyed(given: Given, moved: Moved) -> WholeDyed {
     let dress = vec4f(in.tint.rgb, f32(moved.more.w));
     in.tint = vec4f(128.0 / 255.0);
     let out = whole_of(in);
-    return WholeDyed(out.at, out.uv, out.light.rgb, out.haze, dress);
+    return WholeDyed(out.at, out.uv, out.light.rgb, out.haze.rgb, dress);
 }
 
 @fragment

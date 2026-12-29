@@ -20,7 +20,7 @@ use wusel_view_s2::scene::{self, Fog, Grid, RoadKind, Scene, Thing, Way, What as
 use crate::Ground;
 use crate::gait::{Actor, Table, digest, towards};
 use crate::houses::{Fit, Old, across, yard};
-use crate::maps::{self, FIRST, Game, SECOND, Scale, Sort, What};
+use crate::maps::{self, Country, FIRST, Game, SECOND, Scale, Sort, What};
 use crate::set::Found;
 use crate::sizes::kinds;
 use crate::stage::{Building as Seen, Stage, State, falls};
@@ -220,11 +220,11 @@ fn seconds(progress: Progress) -> (f32, Option<f32>) {
     (progress.done as f32 / 1e3, Some(progress.length.max(1) as f32 / 1e3))
 }
 
-/// The names of all that may grow and lie about in a match of the second game, whatever the map.
-pub fn names() -> impl Iterator<Item = &'static str> {
-    let trees = (0..9).flat_map(|kind| [Game::First, Game::Second].map(|game| game.tree(kind).file));
+/// The names of all that may grow and lie about in a match of the second game in such a country, whatever the map.
+pub fn names(country: Country) -> impl Iterator<Item = &'static str> {
+    let trees = (0..9).flat_map(move |kind| [Game::First, Game::Second].map(|game| game.tree(kind, country).file));
     let lies = (500..=559).filter_map(maps::decoration).map(|what| what.file);
-    trees.chain(lies).chain(["granite", "wheat", "vines", "grass", "fern", "whiteflowers", "flowers", "pebbles"])
+    trees.chain(lies).chain(["granite", "wheat", "vines", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch"])
 }
 
 /// A house that stands somewhere.
@@ -366,13 +366,17 @@ impl Second {
         if self.game == Game::First { FIRST } else { SECOND }
     }
 
-    /// How much larger the ground is painted than in the fourth game.
-    pub fn large(&self) -> (f32, Game) {
-        (if self.game == Game::First { 1.0 } else { 1.6 }, self.game)
+    /// How much larger the ground is painted than in the fourth game, and how it looks.
+    pub fn large(&self) -> (f32, Country) {
+        (if self.game == Game::First { 1.0 } else { 1.6 }, self.country())
     }
 
     pub fn pixels(&self) -> [f32; 2] {
         self.scale().pixels
+    }
+
+    fn country(&self) -> Country {
+        self.landscape.into()
     }
 
     /// All nodes: their number in the scene, and where they are here.
@@ -712,7 +716,8 @@ impl Second {
         let [x, z] = self.shape.place(node);
         let level = self.levels[self.shape.index(node)];
         // (its yard is as high as its middle; before there is one, as high as its node)
-        Place::new([x + stood.fit.off[0], level, z + stood.fit.off[1]], stock.homes[stood.home].home.turn, stood.fit.scale)
+        let place = Place::new([x + stood.fit.off[0], level, z + stood.fit.off[1]], stock.homes[stood.home].home.turn, stood.fit.scale);
+        if self.country() == Country::Winter { place.snowy() } else { place }
     }
 
     /// Where one goes in, a little behind the door, seen from a node.
@@ -858,7 +863,7 @@ impl Second {
         let which = here.index as u32;
         if let NatureInfo::Tree { kind, phase: phase @ (TreePhase::Falling(_) | TreePhase::Lying) } = info {
             // It falls over somewhere, and then the earth has it back
-            let what = self.game.tree(kind);
+            let what = self.game.tree(kind, self.country());
             let (since, long, sunk) = match phase {
                 TreePhase::Falling(progress) => (progress.done as f32 / 1e3, progress.length as f32 / 1e3, 0.0),
                 _ => {
@@ -867,7 +872,7 @@ impl Second {
                     (1e3, 1.0, (time - from).max(0.0))
                 }
             };
-            if let Some((kind, mut place)) = wild::put(stage.stock.nature(what.file), &what, which, at) {
+            if let Some((kind, mut place)) = wild::put(stage.stock.nature(what.file), &what, which, at, self.country()) {
                 let (angle, side) = (falls(since, long), wusel_land::chance(which * 31 + 7) * std::f32::consts::TAU);
                 place.at[1] -= sunk * 0.5;
                 if sunk < 6.0 {
@@ -902,9 +907,9 @@ impl Second {
         let field = |wine, grown: u8, growing| self.game.field(wine, ((f32::from(grown) + part(growing)) / 3.0).min(1.0));
         let what = match info {
             NatureInfo::Tree { kind, phase: TreePhase::Young { size: grown, growing } } => {
-                size(self.game.tree(kind), 0.2 + 0.8 * (f32::from(grown) + part(growing)) / 3.0)
+                size(self.game.tree(kind, self.country()), 0.2 + 0.8 * (f32::from(grown) + part(growing)) / 3.0)
             }
-            NatureInfo::Tree { kind, .. } => self.game.tree(kind),
+            NatureInfo::Tree { kind, .. } => self.game.tree(kind, self.country()),
             NatureInfo::Granite { size, .. } => self.game.granite((f32::from(size) + 1.0) / 6.0),
             NatureInfo::Grain { size, growing, .. } => field(false, size, growing),
             NatureInfo::Vine { size, growing, .. } => field(true, size, growing),
@@ -929,12 +934,12 @@ impl Second {
             }
             _ => return None,
         };
-        wild::put(stock.nature(what.file), &what, which, at)
+        wild::put(stock.nature(what.file), &what, which, at, self.country())
     }
 
     /// What isn't there any longer makes room for what grows by itself, unless something is in its way.
     fn clear(&mut self, land: &Land, stock: &Stock, crowd: &mut Crowd) {
-        let (stamp, shape) = (self.stamp, self.shape);
+        let (stamp, shape, country) = (self.stamp, self.shape, self.country());
         if self.new {
             self.grown = (0..shape.nodes() as u32).collect();
         }
@@ -949,7 +954,7 @@ impl Second {
             if plot.told.is_some() || plot.level != levels[i] || self.new {
                 let node = (i as i32 % shape.columns, i as i32 / shape.columns);
                 let [x, z] = shape.place(node);
-                let put = maps::sown(land, node).and_then(|what| wild::put(stock.nature(what.file), &what, *index, [x, levels[i], z]));
+                let put = maps::sown(land, node, country).and_then(|what| wild::put(stock.nature(what.file), &what, *index, [x, levels[i], z], country));
                 changes[0].extend(plot.put);
                 changes[1].extend(put);
                 *plot = Plot { stamp: 0, told: None, level: levels[i], put };
@@ -1109,7 +1114,7 @@ impl Second {
                 stage.blows(digest((key, flying)), Cloud::new(effect, at, 0.0, key as u32));
             }
             let stone = What { size: 0.3, left: Some(0.0), sort: Sort::Rock, file: "granite" };
-            if let Some(put) = wild::put(stage.stock.nature(stone.file), &stone, key as u32, at).filter(|_| flying) {
+            if let Some(put) = wild::put(stage.stock.nature(stone.file), &stone, key as u32, at, Country::Green).filter(|_| flying) {
                 stage.leans(put, [part * 9.0, part * 5.0]);
             }
         }

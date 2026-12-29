@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The land of a map: the painted ground of The Settlers IV from the user's own copy, and close by
-//! free pictures ([`crate::free`]); and what grows and lies about there.
+//! free pictures ([`crate::free`]); and what grows and lies about there. What country it is decides on both.
 
 use std::path::Path;
 
@@ -15,7 +15,7 @@ use wusel_model::Picture;
 
 use crate::Ground;
 use crate::free::Files;
-use crate::maps::{Found, Game, Sort as Of, What};
+use crate::maps::{Coat, Country, Found, Sort as Of, What};
 use crate::stock::{Put, Stock};
 
 /// The colours of the players of a map.
@@ -35,6 +35,7 @@ pub const LIGHT: Light = Light {
 };
 
 /// One kind of ground, in the order of [`wusel_land::LAYERS`], then below trees and high rock.
+#[derive(Clone, Copy)]
 struct Sort {
     /// The free picture of it from close by, units across, depth of its bumps, how much it is seen
     close: (&'static str, f32, f32, f32),
@@ -47,6 +48,13 @@ struct Sort {
 
 const fn kind(close: (&'static str, f32, f32, f32), turns: bool, page: (usize, f32), tint: f32) -> Sort {
     Sort { close, turns, page, tint: [tint; 3] }
+}
+
+impl Sort {
+    /// The same ground from another page of the fourth game, in other colours.
+    const fn of(self, page: usize, tint: [f32; 3]) -> Sort {
+        Sort { page: (page, self.page.1), tint, ..self }
+    }
 }
 
 const KINDS: [Sort; PICTURES] = [
@@ -64,12 +72,51 @@ const KINDS: [Sort; PICTURES] = [
     kind(("aerial_rocks_02", 22.0, 1.0, 0.8), false, (8, 2.1), 1.05),
 ];
 
-/// Dry earth and roads of the Tenth are khaki, not ochre, and its sand is pale.
-const KHAKI: Sort = kind(("Ground080", 3.4, 0.4, 0.7), true, (42, 1.0), 1.55);
-const PALE: Sort = kind(("Ground080", 5.0, 0.5, 0.7), true, (29, 1.0), 1.35);
+// Which of them is which
+const MEADOW: usize = 0;
+const STEPPE: usize = 1;
 const BEACH: usize = 3;
 const DESERT: usize = 4;
+const ROCK: usize = 5;
+const SNOW: usize = 6;
 const PATH: usize = 9;
+const WOOD: usize = 10;
+const HIGH: usize = 11;
+/// Bare earth, khaki.
+const BARE: Sort = kind(("Ground080", 3.4, 0.4, 0.7), true, (42, 1.0), 1.55);
+
+/// What is painted differently in a country, compared with [`KINDS`].
+fn paints(country: Country) -> Vec<(usize, Sort)> {
+    match country {
+        Country::Green => Vec::new(),
+        // Dry earth and roads are khaki, not ochre, and sand is pale
+        Country::Khaki => {
+            let pale = kind(("Ground080", 5.0, 0.5, 0.7), true, (29, 1.0), 1.35);
+            vec![(PATH, BARE), (DESERT, pale), (BEACH, pale)]
+        }
+        // Everything is olive, slate and beige
+        Country::Waste => vec![
+            (MEADOW, KINDS[STEPPE].of(42, [1.0, 1.06, 1.25])),
+            (STEPPE, KINDS[STEPPE].of(42, [0.68, 0.78, 1.4])),
+            (WOOD, KINDS[WOOD].of(35, [1.8, 1.25, 1.7])),
+            (BEACH, BARE.of(29, [1.0, 0.9, 1.2])),
+            (DESERT, BARE.of(32, [1.55, 1.42, 1.65])),
+            (PATH, BARE.of(42, [1.55, 1.4, 1.85])),
+            (ROCK, KINDS[ROCK].of(8, [0.78, 0.74, 0.85])),
+            (HIGH, KINDS[HIGH].of(8, [0.8, 0.78, 0.95])),
+        ],
+        // Snow down to the water, bare earth and rocks between it, and ice (see `Ground::Ice`)
+        Country::Winter => vec![
+            (STEPPE, BARE.of(42, [1.55, 1.35, 1.5])),
+            (WOOD, BARE.of(42, [1.3, 1.2, 1.5])),
+            (BEACH, KINDS[SNOW].of(17, [0.82, 0.88, 0.95])),
+            (DESERT, kind(("snow_02", 7.0, 0.2, 0.25), true, (4, 1.0), 1.0).of(4, [4.0, 1.6, 1.25])),
+            (PATH, BARE.of(42, [1.5, 1.4, 1.9])),
+            (ROCK, KINDS[ROCK].of(8, [1.0, 1.06, 1.9])),
+            (HIGH, KINDS[HIGH].of(8, [1.05, 1.12, 2.0])),
+        ],
+    }
+}
 
 /// Pixels of a painted picture each way.
 const PAINTED: u32 = 1024;
@@ -131,7 +178,7 @@ fn larger(small: &Picture, times: u32, tint: [f32; 3]) -> Picture {
 
 /// `large`: how much larger than in the fourth game the painted ground is drawn. In other games
 /// one looks from farther away, compared with people.
-fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, game: Game) -> Result<Look> {
+fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, country: Country) -> Result<Look> {
     let pages = pages(fourth)?;
     let tile = |kind: &Sort| -> Result<Paint> {
         let (name, wide, depth, fine) = kind.close;
@@ -140,12 +187,8 @@ fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, game: Game) ->
         let (paint, across) = (painted(&pages, kind.page.0, kind.tint), PAGE.map(|p| p * kind.page.1 * large));
         Ok(Paint { paint, across, colour, fine, bumps, wide, depth, turns: kind.turns })
     };
-    let mut kinds: [&Sort; PICTURES] = KINDS.each_ref();
-    if game == Game::Tenth {
-        kinds[PATH] = &KHAKI;
-        kinds[DESERT] = &PALE;
-        kinds[BEACH] = &PALE;
-    }
+    let mut kinds = KINDS;
+    paints(country).into_iter().for_each(|(which, sort)| kinds[which] = sort);
     // (reading the pictures takes most of the time to start)
     let tiles: Vec<Result<Paint>> = std::thread::scope(|scope| {
         let all: Vec<_> = kinds.iter().map(|k| scope.spawn(|| tile(k))).collect();
@@ -153,11 +196,18 @@ fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, game: Game) ->
     });
     let tiles: Vec<Paint> = tiles.into_iter().collect::<Result<_>>()?;
     let Ok(tiles) = tiles.try_into() else { anyhow::bail!("twelve pictures") };
+    let (water, shallow, murky, lively) = match country {
+        Country::Green | Country::Khaki => ([0.012, 0.15, 0.42], [0.04, 0.52, 0.62], 1.5, 1.0),
+        // (a moor)
+        Country::Waste => ([0.03, 0.036, 0.012], [0.11, 0.12, 0.045], 4.0, 0.12),
+        Country::Winter => ([0.006, 0.06, 0.22], [0.02, 0.2, 0.4], 1.7, 0.35),
+    };
     Ok(Look {
         kinds: tiles,
-        water: [0.012, 0.15, 0.42],
-        shallow: [0.04, 0.52, 0.62],
-        murky: 1.5,
+        water,
+        shallow,
+        murky,
+        lively,
         grass,
         tufts: 13.0,
         reach: 85.0,
@@ -166,9 +216,9 @@ fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, game: Game) ->
 }
 
 /// The pictures for it are from the folder of the fourth game and from our own files.
-pub fn terrain(gpu: &Gpu, renderer: &Renderer, land: Land, (large, game): (f32, Game), from: (&Path, &Files)) -> Result<Terrain> {
+pub fn terrain(gpu: &Gpu, renderer: &Renderer, land: Land, (large, country): (f32, Country), from: (&Path, &Files)) -> Result<Terrain> {
     // Grass hardly reaches to the knee of a person, who is as large in all games
-    let look = look(from, 0.34, large, game)?;
+    let look = look(from, 0.34, large, country)?;
     Ok(renderer.terrain(gpu, land, &look))
 }
 
@@ -188,7 +238,7 @@ pub fn grown(found: &Found, stock: &Stock) -> (Vec<Put>, Vec<Stands>) {
         let at = [x, Ground(&found.land).height(x, z), z];
         if let Of::Flag(whose) = thing.what.sort {
             things.extend(stock.flag(at, OWNERS[whose % OWNERS.len()]));
-        } else if let Some((kind, place)) = put(stock.nature(thing.what.file), &thing.what, i as u32, at) {
+        } else if let Some((kind, place)) = put(stock.nature(thing.what.file), &thing.what, i as u32, at, found.country) {
             things.push((kind, place));
             if thing.what.sort == Of::Tree {
                 trees.push((thing.node, kind, place));
@@ -200,14 +250,20 @@ pub fn grown(found: &Found, stock: &Stock) -> (Vec<Put>, Vec<Stands>) {
 
 /// One of the `variants` of something that grows there. No two are quite alike: `which` it is of all makes the
 /// difference, so the same one always looks the same.
-pub fn put(variants: &[usize], what: &What, which: u32, at: [f32; 3]) -> Option<Put> {
+pub fn put(variants: &[usize], what: &What, which: u32, at: [f32; 3], country: Country) -> Option<Put> {
     let dice = |n: u32| chance(which.wrapping_mul(8).wrapping_add(n));
     let scale = what.size * (0.88 + 0.24 * dice(0));
     let much = if what.sort == Of::Rock { 0.12 } else { 0.24 };
     let shade = 1.0 - much / 2.0 + much * dice(1);
     let warm = 0.94 + 0.12 * dice(2);
-    let tint = [shade * warm, shade, shade * (2.0 - warm) * 0.96];
+    let (own, coat) = country.coat(what.file);
+    let tint = [shade * warm * own[0], shade * own[1], shade * (2.0 - warm) * 0.96 * own[2]];
     let place = Place::new(at, dice(3) * std::f32::consts::TAU, scale).tinted(tint);
+    let place = match coat {
+        Coat::None => place,
+        Coat::Snow => place.snowy(),
+        Coat::Dry => place.withered(),
+    };
     let part = what.left.unwrap_or_else(|| dice(4));
     let kind = variants.get(((part * variants.len() as f32) as usize).min(variants.len().max(1) - 1))?;
     Some((*kind, place))

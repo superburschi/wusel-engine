@@ -120,7 +120,8 @@ struct Print {
     @location(0) uv: vec2f,
     // What comes from the sun; w: how much more of it comes through against it
     @location(1) sun: vec4f,
-    @location(2) @interpolate(flat) tint: vec3f,
+    // w: whether snow lies on it or it has withered
+    @location(2) @interpolate(flat) tint: vec4f,
     // Where the sun is, as the thing stands
     @location(3) @interpolate(flat) to: vec3f,
     @location(4) @interpolate(flat) number: u32,
@@ -144,7 +145,8 @@ fn vs_stamp(in: Stood, @builtin(vertex_index) i: u32) -> Print {
     out.at = frame.matrix * vec4f(world, 1.0);
     out.uv = corner.uv;
     out.sun = vec4f(sunlight(lit, frame.to.xyz) * frame.sun.rgb, to_fourth(max(-dot(to_eye, frame.to.xyz), 0.0)) * 0.7);
-    out.tint = unpack4x8unorm(in.more.y).rgb * (255.0 / 128.0);
+    let tint = unpack4x8unorm(in.more.y);
+    out.tint = vec4f(tint.rgb * (255.0 / 128.0), snowy(tint, 0.0));
     out.to = turned(frame.to.xyz, -turn);
     out.number = number;
     out.air = air(middle);
@@ -165,7 +167,7 @@ fn fs_stamp(in: Print) -> @location(0) vec4f {
     var light = in.sun.rgb * (max(height, 0.0) + through * (max(-height, 0.0) * 0.6 + in.sun.w) * vec3f(1.25, 1.15, 0.5));
     light += mix(frame.ground.rgb, frame.sky.rgb * 1.1, normal.y * 0.5 + 0.5);
     light += through * frame.sun.rgb * vec3f(0.05, 0.07, 0.02);
-    let seen = c.rgb / c.a * in.tint * light + 0.02 * frame.sky.rgb;
+    let seen = snowed(dried(c.rgb / c.a, in.tint.w) * in.tint.rgb, in.tint.w + normal.y) * light + 0.02 * frame.sky.rgb;
     return vec4f(kept_light(hazy(seen, in.air)), c.a);
 }
 
