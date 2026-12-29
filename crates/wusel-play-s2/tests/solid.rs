@@ -8,7 +8,7 @@ use crate::table::cut;
 use common::*;
 use std::path::Path;
 use std::sync::Arc;
-use wusel_input::device::{EventKind, KEYBOARD, MouseButton};
+use wusel_input::device::{EventKind, KEYBOARD, MouseButton, TouchPhase};
 use wusel_input::key::Key;
 use wusel_play_s2::{Find, Options, Seat, Solid};
 use wusel_s2::State;
@@ -292,6 +292,53 @@ fn the_first_game_goes_where_one_points() {
         desk.click(desk.at_node(0, at));
     }
     assert_eq!(desk.table.place(0).ui.windows(), [Window::Node(Point { x: at.x, y: at.y })]);
+}
+
+/// Two fingers, from one pair of places to another in small steps, and up again.
+fn two_fingers(desk: &mut Desk, from: [(f32, f32); 2], to: [(f32, f32); 2]) {
+    const STEPS: u8 = 24;
+    let fingers = [1, 2];
+    for (finger, at) in fingers.into_iter().zip(from) {
+        desk.finger(finger, TouchPhase::Down, at);
+    }
+    for step in 1..=STEPS {
+        let part = f32::from(step) / f32::from(STEPS);
+        for (finger, (a, b)) in fingers.into_iter().zip(from.into_iter().zip(to)) {
+            desk.finger(finger, TouchPhase::Move, (a.0 + (b.0 - a.0) * part, a.1 + (b.1 - a.1) * part));
+        }
+    }
+    for (finger, at) in fingers.into_iter().zip(to) {
+        desk.finger(finger, TouchPhase::Up, at);
+    }
+    // The view glides there. (And what follows is done with the mouse, for which everything is smaller)
+    desk.wait(1.0);
+    desk.mouse((500.0, 350.0));
+    desk.wait(1.0);
+}
+
+#[test]
+fn two_fingers_tilt_and_turn_it() {
+    let around = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)];
+    // How wide and how high a few nodes around the middle are on the screen, and which way is east
+    let looks = |desk: &mut Desk| {
+        let [west, east, north, south] = around.map(|(x, y): (f32, f32)| {
+            desk.at_node(0, Pt { x: (HOMES[0].x as f32 + 4.0 * x) as u16, y: (HOMES[0].y as f32 + 4.0 * y) as u16 })
+        });
+        let long = |a: (f32, f32), b: (f32, f32)| (b.0 - a.0).hypot(b.1 - a.1);
+        (long(north, south) / long(west, east), (east.1 - west.1).atan2(east.0 - west.0))
+    };
+    let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
+    let (high, east) = looks(&mut desk);
+    two_fingers(&mut desk, [(420.0, 450.0), (580.0, 450.0)], [(420.0, 350.0), (580.0, 350.0)]);
+    let (tilted, still) = looks(&mut desk);
+    assert!((tilted / high - 1.0).abs() > 0.1, "{high} {tilted}");
+    assert!((still - east).abs() < 0.1, "{east} {still}");
+    desk.draw("solid-tilted");
+    points_right(&mut desk, "tilted by two fingers");
+    two_fingers(&mut desk, [(400.0, 350.0), (600.0, 350.0)], [(430.0, 280.0), (570.0, 420.0)]);
+    let (_, turned) = looks(&mut desk);
+    assert!((turned - still).abs() > 0.15, "{still} {turned}");
+    points_right(&mut desk, "turned by two fingers");
 }
 
 /// Each has their own way of looking, and who comes later gets theirs while the match goes on.
