@@ -320,7 +320,7 @@ impl Menu {
         if at.editor.touched {
             m.new_map = Some(self.new_map_now());
         }
-        m.computer.clone_from(&at.free.all);
+        m.computer.clone_from(at.free.all_before.as_ref().unwrap_or(&at.free.all));
         (m.table, m.quiet) = (at.statistics.subject, at.quiet);
         m.report.clone_from(&at.report.along);
         for kind in LISTS {
