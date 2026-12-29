@@ -28,6 +28,7 @@ mod area;
 mod back;
 mod castle;
 mod extra;
+mod first;
 pub mod hand;
 mod damage;
 mod house_signs;
@@ -1628,6 +1629,9 @@ impl Scene {
         // (whoever looks at another player plays for nobody)
         if self.looked.is_none() {
             self.end_filling(&c);
+            if let Command::SitePriority { id } = c {
+                self.hand.first.note(self.session.game(), id);
+            }
             self.session.command(self.player, c);
         }
     }

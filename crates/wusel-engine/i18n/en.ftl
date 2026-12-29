@@ -159,6 +159,16 @@ ui-ammo = Ammunition: { $count ->
     [one] 1 shot
    *[other] { $count } shots
 }
+sites-first = Priority for { $count ->
+    [one] 1 site
+   *[other] { $count } sites
+    }: { $name }
+sites-first-some = Priority for { $count } of { $all } sites: { $name }
+sites-not-first = No more priority for { $count ->
+    [one] 1 site
+   *[other] { $count } sites
+    }: { $name }
+sites-none-first = No site has priority any more
 ui-request-ammo = Request ammunition
 ui-manakopter = Manakopter
 ui-kopter-flying = flying

@@ -160,6 +160,16 @@ ui-ammo = Munición: { $count ->
     [one] 1 disparo
    *[other] { $count } disparos
 }
+sites-first = Prioridad para { $count ->
+    [one] 1 obra
+   *[other] { $count } obras
+    }: { $name }
+sites-first-some = Prioridad para { $count } de { $all } obras: { $name }
+sites-not-first = Ya sin prioridad: { $count ->
+    [one] 1 obra
+   *[other] { $count } obras
+    }: { $name }
+sites-none-first = Ninguna obra tiene ya prioridad
 ui-request-ammo = Pedir munición
 ui-manakopter = Manacóptero
 ui-kopter-flying = volando

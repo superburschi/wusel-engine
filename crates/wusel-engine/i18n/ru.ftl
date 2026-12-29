@@ -161,6 +161,20 @@ ui-ammo = Боеприпасы: { $count ->
     [many] { $count } выстрелов
    *[other] { $count } выстрела
 }
+sites-first = Приоритет: { $count ->
+    [one] { $count } стройка
+    [few] { $count } стройки
+    [many] { $count } строек
+   *[other] { $count } стройки
+    }: { $name }
+sites-first-some = Приоритет у { $count } из { $all } строек: { $name }
+sites-not-first = Без приоритета: { $count ->
+    [one] { $count } стройка
+    [few] { $count } стройки
+    [many] { $count } строек
+   *[other] { $count } стройки
+    }: { $name }
+sites-none-first = Ни у одной стройки больше нет приоритета
 ui-request-ammo = Запросить боеприпасы
 ui-manakopter = Манакоптер
 ui-kopter-flying = летит
