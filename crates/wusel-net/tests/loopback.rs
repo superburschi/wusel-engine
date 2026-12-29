@@ -17,7 +17,7 @@ use wusel_net::transport::loopback::{Endpoint, Hub};
 #[test]
 fn three_players_stay_in_sync_and_recover_from_desync() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(60);
     let mut host = Host::new(
@@ -264,7 +264,7 @@ fn lobby_then_synchronized_start() {
 #[test]
 fn stalled_guest_detaches_and_reconnects_to_its_seat() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(40);
     let mut host = Host::new(
@@ -373,7 +373,7 @@ fn stalled_guest_detaches_and_reconnects_to_its_seat() {
 #[test]
 fn host_migration() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(30);
     let mut host = Host::new(
@@ -474,7 +474,7 @@ fn host_migration() {
 #[test]
 fn chat_and_pause() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(20);
     let mut host = Host::new(
@@ -573,7 +573,7 @@ fn chat_and_pause() {
 #[test]
 fn resume_saved_game() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(20);
     let mut host = Host::new(
@@ -682,7 +682,7 @@ fn resume_saved_game() {
 #[test]
 fn archon_shared_seats_and_migration() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(30);
     let mut host = Host::new(
@@ -891,7 +891,7 @@ fn coop_campaign_lobby() {
 #[test]
 fn host_options_reach_every_guest() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(60);
     let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, game, 1, vec![2, 3]);
@@ -933,7 +933,7 @@ fn host_options_reach_every_guest() {
 #[test]
 fn orders_larger_than_a_datagram() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let mut game = Game::from_map(&map, rules()).unwrap();
     game.tweaks.big_selection = true;
     let hub = Hub::new(30);
@@ -977,7 +977,7 @@ fn orders_larger_than_a_datagram() {
 fn a_beaten_town_rests_everywhere() {
     use wusel_match::{Order, Rulebook};
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let mut game = Game::from_map(&map, rules()).unwrap();
     game.tweaks.agreed.given_up = wusel_game::agreed::TOWN_RESTS;
     let start: Match = game.clone().into();
@@ -1110,11 +1110,11 @@ fn several_people_at_each_machine() {
     use wusel_net::lobby::HostLobby;
     use wusel_net::transport::Transport;
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let hub = Hub::new(30);
     let end = |id| Endpoint { id, hub: hub.clone() };
     let join = |local: u8| Wish::Join { local, name: format!("Person {local}"), device: Device::Controller };
-    let mut lobby = HostLobby::new(end(1), Setup::for_s4(&map, "Marathon", "host", vec![GameId::S4]).unwrap());
+    let mut lobby = HostLobby::new(end(1), Setup::for_s4(&map, "SixPack", "host", vec![GameId::S4]).unwrap());
     lobby.wish(join(1));
     let mut guests = Vec::new();
     for (id, name) in [(2, "alice"), (3, "bob")] {
@@ -1208,7 +1208,7 @@ fn several_people_at_each_machine() {
 #[test]
 fn back_before_the_old_connection_died() {
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(20);
     let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, game, 1, vec![2]);
@@ -1249,7 +1249,7 @@ fn nonsense_reports_change_nothing() {
     use wusel_net::msg::{Msg, encode};
     use wusel_net::transport::Transport;
     let Some(d) = install::find() else { return };
-    let map = MapFile::open(&d.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
     let game = Game::from_map(&map, rules()).unwrap();
     let hub = Hub::new(20);
     let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, game, 1, vec![2]);
@@ -1293,7 +1293,7 @@ fn nonsense_reports_change_nothing() {
 /// How long a guest stands still (milliseconds) while the way to the host takes 40 ms, and now and
 /// then nearly half a second for a moment.
 fn stands_still(least_delay: u32) -> Option<u32> {
-    let map = MapFile::open(&install::find()?.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&install::find()?.join("Map/Multiplayer/SixPack.map")).unwrap();
     let hub = Hub::new(40);
     let end = |id| Endpoint { id, hub: hub.clone() };
     let mut host = Host::new(end(1), Game::from_map(&map, rules()).unwrap(), 1, vec![2]);

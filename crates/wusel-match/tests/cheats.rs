@@ -159,7 +159,7 @@ fn lines_and_victory() {
     use wusel_game::{game::Game, rules::Rules};
     let Some(dir) = files::folder(GameId::S4) else { return };
     let rules = std::sync::Arc::new(Rules::load(&dir, true).unwrap());
-    let map = MapFile::open(&dir.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&dir.join("Map/Multiplayer/SixPack.map")).unwrap();
     let mut m: Match = Game::from_map(&map, rules).unwrap().into();
     m.play_alone(true);
     for _ in 0..20 {

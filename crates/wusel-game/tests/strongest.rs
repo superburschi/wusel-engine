@@ -13,7 +13,7 @@ use wusel_game::strongest::{Filling, Next, Post};
 /// A tower of player 1 with room for both kinds, two weak ones of each in it and nobody else about.
 fn tower() -> Option<(Game, Id)> {
     let d = install::find()?;
-    let map = MapFile::open(&d.join("Map/Multiplayer/Issos Brawl.map")).ok()?;
+    let map = MapFile::open(&d.join("Map/Multiplayer/Issos Brawl.map")).inspect_err(|e| eprintln!("skipped: Issos Brawl: {e}")).ok()?;
     let rules = Arc::new(wusel_game::rules::Rules::load(&d, false).unwrap());
     let mut g = Game::from_map(&map, rules).unwrap();
     let mine = |g: &Game, id: Id| g.entities.get(id).is_some_and(|e| e.alive && e.owner == 1);

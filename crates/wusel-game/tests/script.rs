@@ -21,7 +21,7 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 fn open(rel: &str) -> Option<(MapFile, PathBuf)> {
     let d = install::find()?;
     let p = d.join(rel);
-    Some((MapFile::open(&p).ok()?, p))
+    Some((MapFile::open(&p).inspect_err(|e| eprintln!("skipped: {rel}: {e}")).ok()?, p))
 }
 
 fn game(rel: &str) -> Option<Game> {
@@ -191,8 +191,9 @@ fn all_map_scripts_run_without_errors() {
             }
         }
     }
-    txt(&d.join("Script"), &mut scripts);
-    let script_root = d.join("Script");
+    // (the Gold Edition has them in an archive)
+    let script_root = install::resolve(&d.join("Script"));
+    txt(&script_root, &mut scripts);
     let unused: Vec<String> = scripts
         .iter()
         .filter(|p| !p.to_string_lossy().contains("Internal"))
@@ -349,6 +350,10 @@ fn first_towers_stand_at_the_start() {
     let (mut all, mut off) = (0, Vec::new());
     for p in list.iter().step_by(every) {
         let Ok(m) = MapFile::open(p) else { continue };
+        // (such a map has towers of its own, wherever its author wanted them)
+        if !m.buildings().unwrap().is_empty() {
+            continue;
+        }
         let g = Game::from_map_path(&m, p, rules()).unwrap();
         for (i, player) in g.players.iter().enumerate() {
             let own = |e: &&wusel_game::entity::Entity| e.owner == i as u8 + 1 && matches!(&e.kind, Kind::Building(b) if b.btype == 46);

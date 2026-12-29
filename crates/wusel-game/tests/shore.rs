@@ -24,7 +24,7 @@ fn rules() -> Arc<Rules> {
 }
 
 fn game(map: &str) -> Option<Game> {
-    let map = MapFile::open(&install::find()?.join(map)).ok()?;
+    let map = MapFile::open(&install::find()?.join(map)).inspect_err(|e| eprintln!("skipped: {map}: {e}")).ok()?;
     Game::from_map(&map, rules()).ok()
 }
 
@@ -71,9 +71,14 @@ fn eight_directions() {
 /// Maps name one of the eight, and that is what stands there, wherever the water is.
 #[test]
 fn maps_say_the_direction() {
-    let mut n = 0;
+    let Some(d) = install::find() else { return };
+    let (mut n, mut missing) = (0, 0);
     for name in ["Map/Campaign/AO_trojan09.map", "Map/Campaign/MCD2_roman1.map", "Map/Campaign/MCD2_trojan1.map"] {
-        let Some(map) = install::find().and_then(|d| MapFile::open(&d.join(name)).ok()) else { continue };
+        // (the Gold Edition has only the first)
+        let Ok(map) = MapFile::open(&d.join(name)) else {
+            missing += 1;
+            continue;
+        };
         let g = Game::from_map(&map, rules()).unwrap();
         let there: BTreeMap<_, _> = harbours(&g).into_iter().map(|h| (h.3, h.2)).collect();
         for b in map.buildings().unwrap().iter().filter(|b| wusel_game::shore::at_shore(b.kind.into())) {
@@ -81,7 +86,7 @@ fn maps_say_the_direction() {
             n += 1;
         }
     }
-    assert!(n >= 10 || install::find().is_none(), "{n}");
+    assert!(n >= if missing == 0 { 10 } else { 4 }, "{n}");
 }
 
 /// Where a port can stand on a coast that winds, it turns with it, always close to the water.

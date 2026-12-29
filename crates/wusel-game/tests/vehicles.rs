@@ -19,7 +19,7 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 
 fn game(map: &str) -> Option<Game> {
     let d = install::find()?;
-    let map = MapFile::open(&d.join(map)).ok()?;
+    let map = MapFile::open(&d.join(map)).inspect_err(|e| eprintln!("skipped: {map}: {e}")).ok()?;
     let mut g = Game::from_map(&map, rules()).unwrap();
     for (i, mp) in g.mil.players.iter_mut().enumerate() {
         mp.alliance = i as u8 + 1;
@@ -935,6 +935,7 @@ fn script_vehicle_functions() {
     };
     let path = d.join("Map/Campaign/MCD2_viking1.map");
     let Ok(map) = MapFile::open(&path) else {
+        eprintln!("skipped: no {}", path.display());
         return;
     };
     let mut g = Game::from_map_path(&map, &path, rules()).unwrap();

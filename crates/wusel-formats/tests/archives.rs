@@ -50,6 +50,35 @@ fn many_threads(root: &Path) {
     });
 }
 
+/// Whoever loads the rules from a folder gets what is in its archives, without opening them first.
+/// (The program of `rules_open_them`.)
+#[test]
+fn one_that_loads() {
+    if let Some(root) = std::env::var_os("WUSEL_TEST_GOLD_RULES").map(PathBuf::from) {
+        // (there are no rules in this one)
+        assert!(wusel_formats::gamedata::GameData::load(&root.join("GameData"), false).is_err());
+        all_there(&root);
+    }
+}
+
+#[test]
+fn rules_open_them() {
+    let base = std::env::temp_dir().join(format!("wusel-gold-rules-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let root = base.join("game");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("game.lib"), archive("Txt")).unwrap();
+    std::fs::write(root.join("Gfx.lib"), archive("Gfx")).unwrap();
+    let one = module_path!().split_once("::").map_or("one_that_loads".into(), |(_, m)| format!("{m}::one_that_loads"));
+    let mut c = Command::new(std::env::current_exe().unwrap());
+    let out = c.args(["--exact", &one]).env("WUSEL_TEST_GOLD_RULES", &root).env("WUSEL_HOME", base.join("home")).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+    // nothing is written into the folder of the game
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 2);
+    std::fs::remove_dir_all(&base).unwrap();
+}
+
 /// One of the programs of `once_for_all`.
 #[test]
 fn one_program() {
