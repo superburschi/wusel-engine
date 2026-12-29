@@ -10,6 +10,7 @@ pub mod air;
 pub mod cast;
 pub mod free;
 pub mod gait;
+mod hand;
 pub mod houses;
 mod many;
 pub mod maps;

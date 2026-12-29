@@ -66,7 +66,7 @@ macro_rules! played {
 }
 
 fn thing(x: u16, y: u16, what: What) -> Thing {
-    Thing { x, y, player: 0, what }
+    Thing { x, y, player: 0, number: 0, what }
 }
 
 fn at(time: f32, things: Vec<Thing>) -> Scene {

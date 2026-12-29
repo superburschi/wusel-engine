@@ -627,7 +627,8 @@ impl Second {
                 continue;
             }
             let owner = scene.players.get(usize::from(thing.player)).map_or(PLAYER, |p| p.color);
-            let at = Here { node, index, at: self.shape.place(node), owner, seen: fog == Fog::Visible };
+            let who = (thing.number > 0).then(|| thing.number.into());
+            let at = Here { node, index, at: self.shape.place(node), owner, who, seen: fog == Fog::Visible };
             match thing.what {
                 Told::Building(info) => self.building(stage, ground, &at, &info),
                 Told::Fire(info) => {
@@ -1087,7 +1088,7 @@ impl Second {
             if here.seen {
                 let who = Who::Beast(beast(species));
                 let (at, turn) = self.on_way(stage, here, direction, way);
-                let actor = Actor::new(who, at, turn, here.owner);
+                let actor = Actor { id: here.who, ..Actor::new(who, at, turn, here.owner) };
                 let actor = match pose {
                     AnimalPose::Stand => actor,
                     AnimalPose::Walk { .. } => actor.doing(Doing::Walk, 0.0, None),
@@ -1359,7 +1360,7 @@ impl Second {
             }
         };
         let actor = Actor::new(who, at, looks.rem_euclid(2.0 * PI), here.owner).doing(doing, since, long).holds(info.carrying.map(ware));
-        stage.person(&actor, ground);
+        stage.person(&Actor { id: here.who, ..actor }, ground);
     }
 
     fn ship(&self, stage: &mut Stage, ground: Ground, here: &Here, info: ShipInfo, way: Option<Way>) {
@@ -1370,7 +1371,8 @@ impl Second {
             _ => None,
         };
         let doing = if info.sailing { Doing::Walk } else { Doing::Stand };
-        stage.person(&Actor::new(Who::Ship(self.by(info.nation)), at, turn, here.owner).doing(doing, 0.0, None).holds(holds), ground);
+        let ship = Actor::new(Who::Ship(self.by(info.nation)), at, turn, here.owner).doing(doing, 0.0, None).holds(holds);
+        stage.person(&Actor { id: here.who, ..ship }, ground);
     }
 
     /// The stones of catapults.
@@ -1402,6 +1404,8 @@ struct Here {
     index: usize,
     at: [f32; 2],
     owner: [u8; 3],
+    /// See [`Actor::id`]
+    who: Option<u64>,
     /// Does somebody of the player see it now?
     seen: bool,
 }

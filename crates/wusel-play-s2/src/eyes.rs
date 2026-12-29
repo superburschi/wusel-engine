@@ -359,7 +359,7 @@ impl Eyes {
     /// The whole map with its trees, stones and houses, for the small map.
     pub fn whole_map(&self, state: &State) -> Scene {
         let mut things = Vec::new();
-        let mut add = |p: Pt, what| things.push(Thing { x: p.x, y: p.y, player: 0, what });
+        let mut add = |p: Pt, what| things.push(Thing { x: p.x, y: p.y, player: 0, number: 0, what });
         for p in state.world.size().points() {
             let seen = match self.knows(state, p) {
                 Knows::Unseen => None,
@@ -422,15 +422,13 @@ impl Eyes {
         }
         for &id in state.world.figures(p) {
             let Some(object) = state.obj(id) else { continue };
-            if let Some(look) = state.fight_look(id) {
-                let two = coming::fight(
-                    look.fighters.map(|f| f.map(|f| fighter(state, f))),
-                    now.progress(look.since, look.length),
-                );
-                self.scene.things.extend(two.map(|(player, what)| Thing { x: p.x, y: p.y, player, what }));
+            if let (Kind::Fight(fight), Some(look)) = (&object.kind, state.fight_look(id)) {
+                let one = |i: usize| look.fighters[i].map(|f| fighter(state, fight.fighters[i].map_or(0, number), f));
+                let two = coming::fight([one(0), one(1)], now.progress(look.since, look.length));
+                self.scene.things.extend(two.map(|(player, number, what)| Thing { x: p.x, y: p.y, player, number, what }));
             }
             if let Some((player, what)) = moving(state, now, id, &object.kind) {
-                self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
+                self.scene.things.push(Thing { x: p.x, y: p.y, player, number: number(id), what });
             }
         }
     }
@@ -442,7 +440,7 @@ impl Eyes {
     fn object(&mut self, state: &State, now: Now, p: Pt, id: ObjId, kind: &Kind) {
         let flag = if matches!(kind, Kind::Building(_) | Kind::Site(_)) { self.way_to_flag(p) } else { [0.0; 2] };
         if let Some((player, what)) = standing(state, now, id, kind, flag) {
-            self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
+            self.scene.things.push(Thing { x: p.x, y: p.y, player, number: 0, what });
         }
     }
 
@@ -464,14 +462,14 @@ impl Eyes {
             }
             Seen::Flag { player, look, .. } => {
                 let what = What::Flag { kind: flag_kind(look), goods: [None; 8] };
-                self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
+                self.scene.things.push(Thing { x: p.x, y: p.y, player, number: 0, what });
                 return;
             }
             Seen::Tree { kind, size } => What::Nature(tree(kind, size), None),
             Seen::Granite { kind, size } => What::Nature(NatureInfo::Granite { kind, size }, None),
         };
         let player = owner.saturating_sub(1);
-        self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
+        self.scene.things.push(Thing { x: p.x, y: p.y, player, number: 0, what });
     }
 }
 
@@ -602,9 +600,15 @@ fn building(state: &State, now: Now, id: ObjId, b: &Building, flag: [f32; 2]) ->
     info
 }
 
-fn fighter(state: &State, f: wusel_s2::appearance::Fighter) -> Fighter {
+/// For [`Thing::number`].
+fn number(id: ObjId) -> u32 {
+    id.number.wrapping_add(1)
+}
+
+fn fighter(state: &State, number: u32, f: wusel_s2::appearance::Fighter) -> Fighter {
     Fighter {
         player: f.player,
+        number,
         nation: names::nation(state.players[f.player as usize].nation),
         job: names::job_shown(f.job),
         act: match f.act {

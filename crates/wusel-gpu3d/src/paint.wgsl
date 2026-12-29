@@ -55,6 +55,39 @@ fn enlarged(at: vec2f) -> vec3f {
     return all / (north + west + here + east + south);
 }
 
+// What the screen shows for a colour of the picture. (What is darker or brighter than the cube is as its edge.)
+fn shown(kept: vec3f) -> vec4f {
+    let side = f32(textureDimensions(tones).x);
+    return vec4f(textureSampleLevel(tones, done_sampler, (kept * (side - 1.0) + 0.5) / side, 0.0).rgb, 1.0);
+}
+
+// How much of what sets a pixel off from those around it is added once more
+const SHARPER = 0.6;
+
+// The colours of the screen for a picture that is smaller than the window, for a card that takes long for
+// each pixel of the window: it gets sharper here, because after that it is only enlarged.
+@fragment
+fn fs_finish(in: Corner) -> @location(0) vec4f {
+    let at = vec2i(in.at.xy);
+    let last = vec2i(laid.part) - 1;
+    let here = textureLoad(done, at, 0).rgb;
+    let west = textureLoad(done, vec2i(max(at.x - 1, 0), at.y), 0).rgb;
+    let east = textureLoad(done, vec2i(min(at.x + 1, last.x), at.y), 0).rgb;
+    let north = textureLoad(done, vec2i(at.x, max(at.y - 1, 0)), 0).rgb;
+    let south = textureLoad(done, vec2i(at.x, min(at.y + 1, last.y)), 0).rgb;
+    let darkest = min(min(min(west, east), min(north, south)), here);
+    let brightest = max(max(max(west, east), max(north, south)), here);
+    let sharp = here + (here - (west + east + north + south) * 0.25) * SHARPER;
+    // (nothing gets darker or brighter than something next to it)
+    return shown(clamp(sharp, darkest, brightest));
+}
+
+// That picture, enlarged
+@fragment
+fn fs_finished(in: Corner) -> @location(0) vec4f {
+    return vec4f(textureSampleLevel(done, done_sampler, in.uv, 0.0).rgb, 1.0);
+}
+
 @fragment
 fn fs_paint(in: Corner) -> @location(0) vec4f {
     let at = in.uv * laid.part;
@@ -64,7 +97,5 @@ fn fs_paint(in: Corner) -> @location(0) vec4f {
     } else {
         kept = drawn(at);
     }
-    // (what is darker or brighter than the cube is as its edge)
-    let side = f32(textureDimensions(tones).x);
-    return vec4f(textureSampleLevel(tones, done_sampler, (kept * (side - 1.0) + 0.5) / side, 0.0).rgb, 1.0);
+    return shown(kept);
 }

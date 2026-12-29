@@ -92,7 +92,7 @@ mod tests {
         for _ in 0..60 {
             let eye = Eye { place: [any(600.0) - 100.0, 8.0 + any(90.0), any(500.0) - 100.0], turn: any(6.3), tilt: -any(1.5), angle: 0.7 };
             let view = eye.view(1.6);
-            let suns = Suns::new(&view, [-0.62, 0.62, 0.48], (170.0, 1024), None);
+            let suns = Suns::new(&view, [-0.62, 0.62, 0.48], (170.0, 1024), [None; 2]);
             let all = rounds(&shape, [view.eye[0], view.eye[2]], 500.0);
             let few = span.rounds(&shape, &view, &suns.all, 500.0);
             (near, kept) = (near + all.len(), kept + few.len());

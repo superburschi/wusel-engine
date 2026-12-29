@@ -191,6 +191,8 @@ struct Sheet {
     depth: wgpu::TextureView,
     done: wgpu::TextureView,
     bind: wgpu::BindGroup,
+    /// In the colours of the screen, if that is made of it before it is enlarged
+    finished: Option<(wgpu::TextureView, wgpu::BindGroup)>,
 }
 
 pub struct Renderer {
@@ -216,6 +218,8 @@ pub struct Renderer {
     sea: wgpu::RenderPipeline,
     grass: wgpu::RenderPipeline,
     paint: wgpu::RenderPipeline,
+    /// The same in two steps
+    finish: [wgpu::RenderPipeline; 2],
     moved: MovedWays,
     smoke: wgpu::RenderPipeline,
     pub(crate) smoke_layout: wgpu::BindGroupLayout,
@@ -239,9 +243,9 @@ pub struct Renderer {
     mist: Mist,
     /// For each picture of the sun: the picture and its matrix
     shades: [(wgpu::TextureView, wgpu::Buffer, wgpu::BindGroup); shade::LAYERS],
-    /// The coarse one as it was painted last
-    painted: Option<Sun>,
-    /// So many pictures ago, and whether it would look different by now
+    /// As they were painted last
+    painted: [Option<Sun>; shade::LAYERS],
+    /// The coarse one so many pictures ago, and whether it would look different by now
     age: u32,
     old: bool,
     places: Option<wgpu::Buffer>,
@@ -489,12 +493,17 @@ fn pipeline(
     })
 }
 
+/// Of the finished picture before it is enlarged, for a target of this one.
+fn finished(target: wgpu::TextureFormat) -> wgpu::TextureFormat {
+    if target.is_srgb() { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm }
+}
+
 /// The pipeline that brings the finished picture to the caller.
 fn painter(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
     layout: &wgpu::BindGroupLayout,
-    format: wgpu::TextureFormat,
+    (fragment, format): (&str, wgpu::TextureFormat),
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("3d paint"),
@@ -511,7 +520,7 @@ fn painter(
         },
         fragment: Some(wgpu::FragmentState {
             module: shader,
-            entry_point: Some("fs_paint"),
+            entry_point: Some(fragment),
             compilation_options: Default::default(),
             targets: &[Some(format.into())],
         }),
@@ -539,7 +548,7 @@ impl Renderer {
         let land = module("3d land", concat!(include_str!("common.wgsl"), include_str!("net.wgsl"), include_str!("land.wgsl")));
         let page = module("3d pages", concat!(include_str!("common.wgsl"), include_str!("net.wgsl"), include_str!("page.wgsl")));
         let puffs = module("3d smoke", concat!(include_str!("common.wgsl"), include_str!("smoke.wgsl")));
-        let painted = device.create_shader_module(wgpu::include_wgsl!("paint.wgsl"));
+        let painted = module("3d paint", include_str!("paint.wgsl"));
         let frame_layout = layout(device, &[UNIFORM, SHADES, COMPARE, PICTURE, FILTER, PICTURE]);
         let shade_layout = layout(device, &[UNIFORM]);
         let material_layout = layout(
@@ -685,7 +694,8 @@ impl Renderer {
             grass: pipeline(device, &land, &on_land, grass, care.samples),
             smoke: pipeline(device, &puffs, &[&frame_layout, &smoke_layout], water(smoke::GIVEN, "vs_puff", "fs_puff"), care.samples),
             smoke_layout,
-            paint: painter(device, &painted, &paint_layout, format),
+            paint: painter(device, &painted, &paint_layout, ("fs_paint", format)),
+            finish: [("fs_finish", finished(format)), ("fs_finished", format)].map(|way| painter(device, &painted, &paint_layout, way)),
             moved,
             moving_layout,
             material_layout,
@@ -704,7 +714,7 @@ impl Renderer {
             kept,
             mist,
             shades: std::array::from_fn(layer),
-            painted: None,
+            painted: [None; shade::LAYERS],
             age: 0,
             old: false,
             places: None,
@@ -722,7 +732,12 @@ impl Renderer {
     pub fn suns(&self, view: &View, light: &Light) -> Suns {
         /// While the world changes all the time, the coarse one is painted again after so many pictures.
         const OFTEN: u32 = 24;
-        Suns::new(view, light.to, (light.reach, self.care.shade), self.painted.filter(|_| !self.old || self.age < OFTEN))
+        let [fine, coarse] = self.painted;
+        // (one painted for the last picture may be good for this one, too)
+        let fine = fine.filter(|sun| self.care.turns && sun.new);
+        // (and that is when there is time for the coarse one)
+        let coarse = coarse.filter(|_| !self.old || self.age < OFTEN || self.care.turns && fine.is_none());
+        Suns::new(view, light.to, (light.reach, self.care.shade), [fine, coarse])
     }
 
     /// Something has changed in the world that throws shadows. Those of what is close are right in the
@@ -792,18 +807,20 @@ impl Renderer {
             gpu.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&lit));
         }
         self.age = self.age.saturating_add(1);
+        self.painted[0] = Some(fine);
         if coarse.new {
-            (self.painted, self.age, self.old) = (Some(coarse), 0, false);
+            (self.painted[1], self.age, self.old) = (Some(coarse), 0, false);
         }
         self.write_places(gpu, places);
+        let small = self.care.finished && part != size;
         if self.tones.as_ref().is_none_or(|(vivid, _)| *vivid != light.vivid) {
             self.tones = Some((light.vivid, tone::cube(gpu, light.vivid, self.target)));
             self.sheet = None;
         }
         if let Some((_, tones)) = &self.tones
-            && self.sheet.as_ref().is_none_or(|s| s.size != part)
+            && self.sheet.as_ref().is_none_or(|s| s.size != part || s.finished.is_some() != small)
         {
-            self.sheet = Some(self.sheet(gpu, part, tones));
+            self.sheet = Some(self.sheet(gpu, part, tones, small));
         }
         let (Some(sheet), Some(places)) = (&self.sheet, &self.places) else { return };
         self.pace.begin();
@@ -857,7 +874,7 @@ impl Renderer {
                 },
             })],
             depth_stencil_attachment: Some(depth(&sheet.depth, 0.0, wgpu::StoreOp::Discard)),
-            timestamp_writes: if self.guest { self.pace.both(first) } else { first },
+            timestamp_writes: if self.guest && sheet.finished.is_none() { self.pace.both(first) } else { first },
             ..Default::default()
         });
         pass.set_bind_group(0, &self.frame_bind, &[]);
@@ -928,6 +945,17 @@ impl Renderer {
             mark(&mut pass, "smoke");
         }
         drop(pass);
+        if let Some((finished, _)) = &sheet.finished {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("3d finish"),
+                color_attachments: &[Some(over(finished))],
+                timestamp_writes: self.pace.last().filter(|_| self.guest),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.finish[0]);
+            pass.set_bind_group(0, &sheet.bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
         if let Some(clock) = &mut clock {
             clock.between(encoder, "end");
             clock.end(encoder);
@@ -952,8 +980,12 @@ impl Renderer {
     /// Lays the picture over the pass's viewport.
     pub fn paint(&self, pass: &mut wgpu::RenderPass<'_>) {
         if let Some(sheet) = &self.sheet {
-            pass.set_pipeline(&self.paint);
-            pass.set_bind_group(0, &sheet.bind, &[]);
+            let (way, bind) = match &sheet.finished {
+                Some((_, bind)) => (&self.finish[1], bind),
+                None => (&self.paint, &sheet.bind),
+            };
+            pass.set_pipeline(way);
+            pass.set_bind_group(0, bind, &[]);
             pass.draw(0..3, 0..1);
         }
     }
@@ -963,7 +995,8 @@ impl Renderer {
         write(gpu, &mut self.places, "3d places", bytemuck::cast_slice(if places.is_empty() { &none } else { places }));
     }
 
-    fn sheet(&self, gpu: &Gpu, size: (u32, u32), tones: &wgpu::TextureView) -> Sheet {
+    /// `small`: is it finished before it is enlarged?
+    fn sheet(&self, gpu: &Gpu, size: (u32, u32), tones: &wgpu::TextureView, small: bool) -> Sheet {
         let texture = |format, sample_count, more| {
             let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("3d sheet"),
@@ -979,19 +1012,28 @@ impl Renderer {
         };
         let samples = self.care.samples;
         let done = texture(COLOUR, 1, wgpu::TextureUsages::TEXTURE_BINDING);
-        let resources = vec![
-            wgpu::BindingResource::TextureView(&done),
-            wgpu::BindingResource::Sampler(&self.stay),
-            self.laid.as_entire_binding(),
-            wgpu::BindingResource::TextureView(tones),
-        ];
+        let shown = |picture: &wgpu::TextureView| {
+            let resources = vec![
+                wgpu::BindingResource::TextureView(picture),
+                wgpu::BindingResource::Sampler(&self.stay),
+                self.laid.as_entire_binding(),
+                wgpu::BindingResource::TextureView(tones),
+            ];
+            bind(&gpu.device, &self.paint_layout, resources)
+        };
+        let finished = small.then(|| {
+            let picture = texture(finished(self.target), 1, wgpu::TextureUsages::TEXTURE_BINDING);
+            let bind = shown(&picture);
+            (picture, bind)
+        });
         Sheet {
             size,
             // (nobody needs them once the picture is there: a card that draws in tiles has no memory for them)
             colour: (samples > 1).then(|| texture(COLOUR, samples, wgpu::TextureUsages::TRANSIENT_ATTACHMENT)),
             depth: texture(DEPTH, samples, wgpu::TextureUsages::TRANSIENT_ATTACHMENT),
-            bind: bind(&gpu.device, &self.paint_layout, resources),
+            bind: shown(&done),
             done,
+            finished,
         }
     }
 }

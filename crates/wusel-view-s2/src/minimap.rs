@@ -279,7 +279,7 @@ mod tests {
         land.fog[3] = Fog::Seen;
         land.fog[4] = Fog::Unseen;
         let house = BuildingInfo::new(Building::Well, Nation::Romans);
-        let things = vec![Thing { x: 2, y: 0, player: 0, what: What::Building(house) }];
+        let things = vec![Thing { x: 2, y: 0, player: 0, number: 0, what: What::Building(house) }];
         let scene = Scene { things, ..Scene::new(land, vec![Player::new(Nation::Romans, [200, 0, 0])]) };
         let picture = draw(&scene, &ground, Layers::default());
         let at = |x: usize, y: usize| &picture[(y * 8 + x) * 4..][..3];

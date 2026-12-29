@@ -357,6 +357,8 @@ pub struct Thing {
     pub y: u16,
     /// Number in [`Scene::players`]; no matter for nature.
     pub player: u8,
+    /// Whoever moves keeps this number, and nobody else has it. 0 if the match does not tell.
+    pub number: u32,
     pub what: What,
 }
 

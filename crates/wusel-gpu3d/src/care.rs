@@ -13,6 +13,8 @@ pub struct Care {
     pub shade: u32,
     /// Have shadows soft edges?
     pub soft: bool,
+    /// Is the fine picture of the sun painted only for every second picture? Then the shadow of whoever walks is one behind
+    pub turns: bool,
     /// Has water waves of many sizes, strokes of light and a sky in it? Otherwise only a few of all that
     pub waves: bool,
     /// Have clouds small tatters, and shadows that go over the land?
@@ -41,6 +43,11 @@ pub struct Care {
     pub nets: f32,
     /// Things are as coarse as if they were so many times smaller
     pub coarse: f32,
+    /// Puffs of smoke that hide less than this become fewer instead of fainter
+    pub thin: f32,
+    /// Does a picture smaller than the window get its colours before it is enlarged? That takes a card little time for
+    /// each pixel of the window, but edges are less smooth
+    pub finished: bool,
     /// How sharp a surface stays at a flat angle, at most: 1 to 16
     pub sharp: u16,
     /// The smallest part of the window that is drawn, each way
@@ -52,6 +59,7 @@ impl Care {
         samples: 4,
         shade: 2048,
         soft: true,
+        turns: false,
         waves: true,
         clouds: true,
         grass: true,
@@ -65,6 +73,8 @@ impl Care {
         dots: 1.0,
         nets: 1.0,
         coarse: 1.0,
+        thin: 0.05,
+        finished: false,
         sharp: 16,
         least: 0.4,
     };
@@ -74,6 +84,7 @@ impl Care {
         samples: 1,
         shade: 1024,
         soft: false,
+        turns: true,
         waves: false,
         clouds: false,
         grass: false,
@@ -86,7 +97,9 @@ impl Care {
         stamps: 32,
         dots: 1.8,
         nets: 2.0,
-        coarse: 1.6,
+        coarse: 2.3,
+        thin: 0.1,
+        finished: true,
         sharp: 2,
         least: 0.4,
     };
@@ -98,7 +111,7 @@ impl Care {
         if slow { Care::LEAN } else { Care::FULL }
     }
 
-    /// A shader for it: the constants at the top of `common.wgsl` tell what there is.
+    /// A shader for it: its constants tell what there is.
     pub(crate) fn shader(&self, text: &str) -> String {
         let mut text = text.to_owned();
         for (name, is) in self.told() {
@@ -112,13 +125,14 @@ impl Care {
         text
     }
 
-    fn told(&self) -> [(&'static str, String); 4] {
+    fn told(&self) -> [(&'static str, String); 5] {
         [
             ("SOFT", self.soft.to_string()),
             ("WAVES", self.waves.to_string()),
             ("CLOUDS", self.clouds.to_string()),
             // Without samples a pixel is there or not
             ("EDGE", if self.samples > 1 { "0.0" } else { "0.5" }.to_owned()),
+            ("THIN", self.thin.to_string()),
         ]
     }
 }
@@ -129,12 +143,12 @@ mod tests {
 
     #[test]
     fn shaders_know_all_of_it() {
-        let common = include_str!("common.wgsl");
-        assert_eq!(Care::FULL.shader(common), common);
-        let lean = Care::LEAN.shader(common);
+        let all = concat!(include_str!("common.wgsl"), include_str!("smoke.wgsl"));
+        assert_eq!(Care::FULL.shader(all), all);
+        let lean = Care::LEAN.shader(all);
         for (name, is) in Care::LEAN.told() {
             assert!(lean.contains(&format!("const {name} = {is};")), "{name}");
-            assert!(!common.contains(&format!("const {name} = {is};")), "{name}");
+            assert!(!all.contains(&format!("const {name} = {is};")), "{name}");
         }
     }
 }

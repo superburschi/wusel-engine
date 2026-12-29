@@ -1616,7 +1616,13 @@ impl Table {
             if let Some(solid) = alone.and_then(|v| self.shared.viewers[v].solid.as_mut()) {
                 solid.show.renderer.done(&mut encoder);
             }
-            gpu.queue.submit([encoder.finish()]);
+            let orders = encoder.finish();
+            for &i in &round {
+                if let Some(solid) = &mut self.shared.viewers[self.places[i].viewer].solid {
+                    solid.show.handed();
+                }
+            }
+            gpu.queue.submit([orders]);
             if goes_on {
                 return true;
             }
