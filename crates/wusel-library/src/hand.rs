@@ -482,7 +482,7 @@ fn wanted(seen: &Seen, first: &str, path: &str) -> Option<String> {
             let rest = &path[at.len()..];
             let below = |r: &str, folders: &[&str]| r.split_once('/').is_some_and(|(f, _)| folders.iter().any(|x| f.eq_ignore_ascii_case(x)));
             let ours = |r: &str| match seen.what {
-                // (of a game only what we read: no programs, no films nobody can show)
+                // (of a game only what we read: no programs)
                 What::Game(g) => wusel_match::copies::is_needed(g, r),
                 // (the patch has letters and a program for the original, too)
                 What::Graphics(Graphics::Hd) => below(r, &HD_PARTS),

@@ -116,3 +116,18 @@ pub fn campaigns(mut files: Option<&mut Files>, language: Language) -> Vec<Campa
     list.push(tutorial);
     list
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A voice that is not on the list would be missing in every copy that the program makes of the game.
+    #[test]
+    fn copies_have_all_voices() {
+        let all: Vec<String> = ROWS.iter().flat_map(|r| [Language::German, Language::English, Language::French].into_iter().filter_map(|l| r.speech(1, l))).collect();
+        assert_eq!(all.len(), 15);
+        for name in &all {
+            assert!(wusel_match::copies::is_needed(GameId::S3, name), "{name}");
+        }
+    }
+}

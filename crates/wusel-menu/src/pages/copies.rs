@@ -59,7 +59,7 @@ impl Menu {
             let n: usize = all.iter().map(|l| n(l)).sum();
             (n > 0).then(|| self.tw(key, &[("n", &n.to_string())]))
         };
-        let all = [of("maps-count", |l| l.maps), of("own-films", |l| l.films), of("own-sounds", |l| l.sounds), of("own-pictures", |l| l.pictures), of("own-texts", |l| l.texts)];
+        let all = [of("maps-count", |l| l.maps), of("own-films", |l| l.films), of("own-sounds", |l| l.sounds), of("own-pictures", |l| l.pictures), of("own-texts", |l| l.texts), of("own-manuals", |l| l.manuals)];
         all.into_iter().flatten().collect::<Vec<_>>().join(", ")
     }
 

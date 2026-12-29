@@ -362,20 +362,54 @@ pub enum Kind {
     Sounds,
     Pictures,
     Texts,
+    Manuals,
 }
 
 impl Files {
     pub fn kind(&self) -> Kind {
+        let ends = |end: &str| self.names.first().and_then(|n| n.extension()).is_some_and(|e| e.eq_ignore_ascii_case(end));
+        if ends("pdf") {
+            return Kind::Manuals;
+        }
+        if ends("wmv") {
+            return Kind::Films;
+        }
         let first = self.to.iter().next().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         match first.as_str() {
-            "" | "snd" | "theme" => Kind::Sounds,
+            "" | "snd" | "theme" | "drivers" => Kind::Sounds,
             "gfx" => Kind::Pictures,
             "video" | "videoen" | "videode" | "videofr" => Kind::Films,
             "s3" | "s3qota" if self.to.iter().nth(1).is_some_and(|n| n.eq_ignore_ascii_case("ADD")) => Kind::Films,
+            "s3" | "s3qota" if self.to.iter().nth(1).is_some_and(|n| n.eq_ignore_ascii_case("MIS_V")) => Kind::Sounds,
             _ if self.to.starts_with(MORE) => Kind::Texts,
             _ => Kind::Maps,
         }
     }
+}
+
+/// Films, spoken briefings, recorded music and manuals that a copy of ours lacks and the game it was made from has: up to
+/// 0.5.5022 they were left out. Nothing else of it: whoever has a copy may change the game as they like.
+pub fn left_out(game: GameId, copy: &Path, from: &Path) -> Vec<Files> {
+    let mut out: Vec<Files> = Vec::new();
+    let mut places = crate::copies::beside(game, from);
+    while let Some(place) = places.pop() {
+        let full = from.join(&place);
+        if full.is_dir() {
+            places.extend(names_in(&full).into_iter().map(|n| place.join(n)));
+            continue;
+        }
+        let there = place.to_str().is_some_and(|p| at(copy, &p.replace('\\', "/")).is_some());
+        let (Some(to), Some(name)) = (place.parent(), place.file_name()) else { continue };
+        if there || !full.is_file() {
+            continue;
+        }
+        let one = Files { from: from.join(to), names: vec![name.into()], to: to.into() };
+        match out.iter_mut().find(|f| f.to == one.to && f.kind() == one.kind()) {
+            Some(f) => f.names.extend(one.names),
+            None => out.push(one),
+        }
+    }
+    out
 }
 
 pub(crate) fn files_of(game: GameId, used: &Path, others: &[PathBuf]) -> Vec<Files> {
@@ -490,6 +524,39 @@ mod tests {
         assert!(is_fuller(&of(&["a", "b"]), &of(&["a"])));
         // (as many, or one that would be lost)
         assert!(!is_fuller(&of(&["a"]), &of(&["a"])) && !is_fuller(&of(&["b", "c", "d"]), &of(&["a", "b"])));
+    }
+
+    /// A copy as it was made up to 0.5.5022.
+    #[test]
+    fn what_was_left_out_comes_later() {
+        let dir = made("left-out", &[
+            ("he/S3/ADD/001/01_00_00.DAT", b"x"),
+            ("he/S3/ADD/001/EN/01_00_00.DAT", b"x"),
+            ("he/S3/MIS_V/R/SRGS01.WAV", b"x"),
+            ("he/S3/MIS_M/R/R1.MAP", b"x"),
+            ("he/S3/MIS_M/R/MOD.MAP", b"changed since"),
+            ("he/GFX/new.dat", b"changed since"),
+            ("he/Manual.pdf", b"x"),
+            ("copy/s3/MIS_M/R/R1.MAP", b"x"),
+            ("copy/S3/ADD/001/01_00_00.dat", b"x"),
+            ("one/intro.wmv", b"x"),
+            ("one/Manual-EN.pdf", b"x"),
+            ("one/INTRO.EXE", b"x"),
+        ]);
+        let of = |game, copy: &str, from: &str| {
+            let files = left_out(game, &dir.join(copy), &dir.join(from));
+            let mut all: Vec<_> = files.iter().flat_map(|f| f.names.iter().map(|n| (f.kind(), f.to.join(n).display().to_string().replace('\\', "/")))).collect();
+            all.sort();
+            all
+        };
+        let some = |all: &[(Kind, &str)]| all.iter().map(|(k, n)| (*k, n.to_string())).collect::<Vec<_>>();
+        if !cfg!(target_os = "linux") {
+            // (there `s3` and `S3` are two folders)
+            assert_eq!(of(GameId::S3, "copy", "he"), some(&[(Kind::Films, "S3/ADD/001/EN/01_00_00.DAT"), (Kind::Sounds, "S3/MIS_V/R/SRGS01.WAV"), (Kind::Manuals, "Manual.pdf")]));
+        }
+        assert_eq!(of(GameId::S1, "nothing", "one"), some(&[(Kind::Films, "intro.wmv"), (Kind::Manuals, "Manual-EN.pdf")]));
+        assert!(of(GameId::S3, "he", "he").is_empty() && of(GameId::S3, "copy", "gone").is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

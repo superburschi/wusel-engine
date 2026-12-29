@@ -569,6 +569,7 @@ pub struct Lacks {
     pub pictures: usize,
     /// Languages.
     pub texts: usize,
+    pub manuals: usize,
     pub bytes: u64,
 }
 
