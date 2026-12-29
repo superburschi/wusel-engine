@@ -209,9 +209,13 @@ def write(house, name, folder):
 def main():
     folder, *wanted = sys.argv[sys.argv.index("--") + 1:]
     for people in PEOPLES:
-        if not os.path.exists(f"{HERE}/{people}.py"):
-            continue
-        for house, make in importlib.import_module(people).HOUSES.items():
+        # `roman.py` and whatever else begins with that word: `roman_town.py` …
+        houses = {}
+        for file in sorted(Path(HERE).glob(f"{people}*.py")):
+            more = importlib.import_module(file.stem).HOUSES
+            assert not houses.keys() & more.keys(), f"{file.name} makes a house that another file makes"
+            houses |= more
+        for house, make in houses.items():
             name = f"{people}-{house}"
             if not wanted or name in wanted or people in wanted:
                 write(make(), name, folder)
