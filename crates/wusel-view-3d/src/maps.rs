@@ -78,6 +78,8 @@ pub enum Game {
 pub enum Country {
     #[default]
     Green,
+    /// That of the second game: green, with a savannah where others have a desert
+    Plains,
     /// That of the Tenth: green, but its earth is khaki
     Khaki,
     /// Burned by volcanoes: olive and brown, with bare trees and moors
@@ -98,7 +100,7 @@ pub(crate) enum Coat {
 impl From<Landscape> for Country {
     fn from(landscape: Landscape) -> Country {
         match landscape {
-            Landscape::Greenland => Country::Green,
+            Landscape::Greenland => Country::Plains,
             Landscape::Wasteland => Country::Waste,
             Landscape::Winterworld => Country::Winter,
         }
@@ -110,7 +112,7 @@ impl Country {
     fn tree(self, kind: u8) -> What {
         let kind = usize::from(kind % 9);
         match self {
-            Country::Green | Country::Khaki => [
+            Country::Green | Country::Plains | Country::Khaki => [
                 tree("cypress", 0.95),
                 tree("birch", 0.95),
                 tree("round", 0.85),
@@ -436,7 +438,7 @@ pub fn sown(land: &Land, node: (i32, i32), country: Country) -> Option<What> {
             8 => small("flowers", 0.4),
             _ => small("pebbles", 0.35),
         },
-        Ground::Steppe | Ground::Earth | Ground::HighMeadow => [small("grass", 0.42), small("pebbles", 0.45)][usize::from(dice(1) > 0.7)],
+        Ground::Steppe | Ground::Savannah | Ground::Straw | Ground::Earth | Ground::HighMeadow => [small("grass", 0.42), small("pebbles", 0.45)][usize::from(dice(1) > 0.7)],
         Ground::Thaw => [small("grass", 0.42), small("fern", 0.5)][usize::from(dice(1) > 0.7)],
         Ground::Rock | Ground::Scree | Ground::Desert | Ground::Tundra => small("pebbles", 0.6),
         _ => return None,
@@ -548,8 +550,11 @@ pub fn terrain(landscape: Landscape, id: u8) -> Ground {
             // (in the green country that is the coast's pale sand)
             "desert" if landscape == Landscape::Greenland => Ground::Beach,
             "desert" | "wasteland" => Ground::Desert,
-            "savannah" | "steppe" | "d steppe" => Ground::Steppe,
+            // (both feed less than a meadow does, the steppe the least: one has to see it)
+            "savannah" => Ground::Savannah,
+            "steppe" => Ground::Straw,
             "l steppe" => Ground::Earth,
+            "d steppe" => Ground::Steppe,
             "meadow flowers" | "flower pasture" => Ground::Flowers,
             "taiga" | "tundra" | "tundra flower" => Ground::Tundra,
             "ice" => Ground::Ice,

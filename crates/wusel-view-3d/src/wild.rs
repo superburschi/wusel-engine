@@ -91,6 +91,8 @@ const BARE: Sort = kind(("Ground080", 3.4, 0.4, 0.7), true, (42, 1.0), 1.55);
 fn paints(country: Country) -> Vec<(usize, Sort)> {
     match country {
         Country::Green => Vec::new(),
+        // (see `Ground::Savannah`)
+        Country::Plains => vec![(DESERT, KINDS[STEPPE].of(42, [1.3, 1.48, 0.82]))],
         // Dry earth and roads are khaki, not ochre, and sand is pale
         Country::Khaki => {
             let pale = kind(("Ground080", 5.0, 0.5, 0.7), true, (29, 1.0), 1.35);
@@ -197,7 +199,7 @@ fn look((fourth, files): (&Path, &Files), most: u32, grass: f32, large: f32, cou
     })?;
     let Ok(tiles) = tiles.try_into() else { anyhow::bail!("twelve pictures") };
     let (water, shallow, murky, lively) = match country {
-        Country::Green | Country::Khaki => ([0.012, 0.15, 0.42], [0.04, 0.52, 0.62], 1.5, 1.0),
+        Country::Green | Country::Plains | Country::Khaki => ([0.012, 0.15, 0.42], [0.04, 0.52, 0.62], 1.5, 1.0),
         // (a moor)
         Country::Waste => ([0.03, 0.036, 0.012], [0.11, 0.12, 0.045], 4.0, 0.12),
         Country::Winter => ([0.006, 0.06, 0.22], [0.02, 0.2, 0.4], 1.7, 0.35),

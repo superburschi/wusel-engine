@@ -29,6 +29,10 @@ pub enum Ground {
     Meadow,
     Flowers,
     Steppe,
+    /// Dry grass. (It has the picture of the desert, which is not in the same land: see [`Ground::mix`])
+    Savannah,
+    /// The same with more bare earth than grass
+    Straw,
     /// Dry, with little grass
     Earth,
     Swamp,
@@ -76,6 +80,9 @@ impl Ground {
             Ground::Meadow => &[(0, 1.0)],
             Ground::Flowers => &[(0, 1.0), (FLOWERS, 1.0)],
             Ground::Steppe => &[(0, 0.5), (1, 0.5)],
+            // (there is no real desert in the lands with these two)
+            Ground::Savannah => &[(4, 0.85), (0, 0.15)],
+            Ground::Straw => &[(4, 0.5), (PATH, 0.5)],
             Ground::Earth => &[(PATH, 0.72), (1, 0.28)],
             Ground::Swamp => &[(2, 1.0)],
             // (what is seen of the bed)
@@ -712,7 +719,25 @@ impl Land {
         let off = 1.5 * (1.0 - spot.near.iter().map(|n| n * n).sum::<f32>());
         let rough = 0.012 + 0.2 * rock + 0.05 * (others[0] + others[1] + others[2]);
         let bumps = shape::hills(&self.shape, column, row, 2) * 0.6 + shape::hills(&self.shape, column, row, 4) * 0.4;
-        height + off * rough * bumps * self.shape.field
+        height + off * rough * bumps * self.shape.field - self.washed(&spot.corners, spot.near, spot.half)
+    }
+
+    /// How much deeper it is in a triangle of water than at its corners. One can stand at all of those along a
+    /// brook, but from one of its triangles to the next the water goes on.
+    fn washed(&self, corners: &[(i32, i32); 3], [a, b, c]: [f32; 3], half: usize) -> f32 {
+        let Cover::Triangles(grounds) = &self.cover else { return 0.0 };
+        let node = corners[0];
+        if !grounds[self.shape.index(node)][half].wet() {
+            return 0.0;
+        }
+        // The triangles behind the sides across from each corner; behind the end of a map the sea goes on
+        let (steps, other) = if half == 0 { ([(0, 1), (0, 0), (-1, 0)], 1) } else { ([(1, 0), (0, -1), (0, 0)], 0) };
+        let on = steps.map(|step| {
+            let there = add(node, step);
+            f32::from(!self.shape.on(there) || grounds[self.shape.index(there)][other].wet())
+        });
+        let much = 4.0 * (on[0] * b * c + on[1] * a * c + on[2] * a * b) + 12.0 * a * b * c;
+        0.15 * self.shape.field * much
     }
 
     /// The height alone, as [`Land::here`] tells it: that is much less work.
@@ -859,6 +884,32 @@ mod tests {
         let ((near, level), (far, _)) = (at(5), at(9));
         assert!(near < 2.5 && far < near);
         assert!((level.unwrap() - 2.79).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_brook_goes_on() {
+        // One row of triangles, up and down the hills
+        let mut grounds = vec![[Ground::Meadow; 2]; 80];
+        grounds[30..40].fill([Ground::Water; 2]);
+        let heights = (0..80).map(|i| (i * 37 % 11) as f32 * 0.15).collect();
+        let land = Land::new(shape(Some(0)), heights, Cover::Triangles(grounds), &[]);
+        for i in 0..400 {
+            let [x, z] = land.shape.at(i as f32 * 0.025, 3.5);
+            assert!(land.water(x, z).is_some_and(|level| level > land.height(x, z) + 0.1), "{i}");
+        }
+        // Not where one stands
+        for node in (0..10).flat_map(|c| [(c, 3), (c, 4), (c, 2)]) {
+            let [x, z] = land.shape.place(node);
+            assert_eq!(land.water(x, z), None, "{node:?}");
+        }
+        // No steps at the banks and between its triangles
+        for i in 0..400 {
+            let t = i as f32 * 0.025;
+            for (a, b) in [((t, 2.999), (t, 3.001)), ((t, 3.0 + t.fract() - 1e-3), (t, 3.0 + t.fract() + 1e-3))] {
+                let [a, b] = [a, b].map(|(c, r)| land.here(c, r).height);
+                assert!((a - b).abs() < 0.03, "{i}: {a} {b}");
+            }
+        }
     }
 
     #[test]
