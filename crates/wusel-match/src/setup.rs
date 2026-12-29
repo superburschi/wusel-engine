@@ -1698,15 +1698,12 @@ impl Setup {
                 m.set_handicap(n, handicap);
             }
         }
-        // (building orders are made for a war with goods to begin with, and the original's computer players have none)
-        let value = |key| wusel_options::value_in(&s.options, key);
-        let orders = !s.campaign && map.game() == GameId::S4 && matches!(s.goods, 2 | 3) && value("sturdy_computers") != 0 && value("goal") == 0;
         // the missions of Settlers IV have their own
         if !(s.campaign && map.game() == GameId::S4) {
             for n in s.players() {
                 let place = &s.places[n as usize - 1];
                 if let Some(c) = &place.computer {
-                    let builder = place.tribe.filter(|_| orders).and_then(|t| ai::builder(c, t));
+                    let builder = place.tribe.and_then(|t| s.builder(c, t));
                     m.set_computer(n, Some(builder.unwrap_or_else(|| c.clone())));
                 }
             }
@@ -1716,6 +1713,14 @@ impl Setup {
         }
         m.set_tempers((1..=s.places.len() as u8).map(|n| s.temper(n)).collect());
         Ok(m)
+    }
+
+    /// Whose order this computer player builds by in this match, with this tribe ([`ai::builder`]).
+    pub fn builder(&self, computer: &Computer, tribe: Tribe) -> Option<Computer> {
+        // (building orders are made for a war with goods to begin with, and the original's computer players have none)
+        let value = |key| wusel_options::value_in(&self.options, key);
+        let orders = !self.campaign && self.map.game == GameId::S4 && matches!(self.goods, 2 | 3) && value("sturdy_computers") != 0 && value("goal") == 0;
+        ai::builder(computer, tribe).filter(|_| orders)
     }
 
     /// Does anybody play another game than this one?

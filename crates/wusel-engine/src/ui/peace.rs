@@ -17,7 +17,15 @@ pub(crate) fn text(peace: Peace) -> String {
     }
 }
 
+/// How high the sign is.
+const HIGH: f32 = 22.0;
+
 impl Ui {
+    /// How far down that sign reaches.
+    pub(crate) fn peace_reaches(&self) -> f32 {
+        if self.script.peace.is_some() { HIGH } else { 0.0 }
+    }
+
     /// What the sign says, its letters and its place.
     pub(super) fn peace_sign(&mut self) -> Option<(String, u8, [f32; 4])> {
         let peace = self.script.peace?;
@@ -25,7 +33,7 @@ impl Ui {
         let w = (self.text.line_width(&text, font) + 24.0).round();
         // in the middle of the land, right of the panel
         let x = (210.0 + (self.screen.0 as f32 - 210.0 - w) / 2.0).max(210.0).round();
-        Some((text, font, [x, 0.0, w, 22.0]))
+        Some((text, font, [x, 0.0, w, HIGH]))
     }
 
     pub(super) fn draw_peace(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef) {

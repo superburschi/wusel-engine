@@ -1057,6 +1057,11 @@ impl Menu {
 
     /// What somebody did. Give it everything `Ui::run` returns.
     pub fn event(&mut self, ui: &mut Ui, e: &Event) {
+        self.do_event(ui, e);
+        self.tell_changed(ui);
+    }
+
+    fn do_event(&mut self, ui: &mut Ui, e: &Event) {
         self.touch(&e.what);
         if let What::Seat(s) = e.what {
             self.seated(e.seat, Seated::from(s));
