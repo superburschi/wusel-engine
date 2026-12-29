@@ -1117,7 +1117,8 @@ impl Menu {
             }
             (What::Press, _) if self.lacking(name).is_some() => {
                 let id = self.lacking(name).unwrap_or_default();
-                self.show_source(ui, &id);
+                // (two games it needs have to be bought)
+                if name == "opt:view_3d" && matches!(&*id, "s2-10th" | "s4") { self.sell_solid(ui, &id) } else { self.show_source(ui, &id) }
             }
             (What::Press, _) if name.starts_with("give-up:") => {
                 if let Ok(player) = name["give-up:".len()..].parse() {

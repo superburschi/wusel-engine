@@ -7585,12 +7585,13 @@ fn cheats_are_asked_for_once() {
     assert_eq!(said(&d), [1, 1]);
 }
 
-/// The key for other pictures asks about the land in 3D: the match goes on with either answer. Where a game is
-/// missing for it, there are the pages that say where to get it, and they end like all others.
+/// The key for other pictures asks about the land in 3D: the match goes on with either answer. Where games are
+/// missing for it, it says what each is for and where it is sold.
 #[test]
 fn the_land_in_3d_is_asked_for() {
     let mut d = desk(sample::full());
-    let source = d.menu.world.sources.iter().find(|s| !s.built_in).map(|s| s.id.clone()).expect("a source");
+    let source = "s2-10th".to_string();
+    d.menu.world.sources.iter_mut().find(|s| !s.built_in).expect("a source").id = source.clone();
     d.menu.world.bare = true;
     d.menu.refresh(&mut d.ui);
     let said = |d: &Desk| [false, true].map(|yes| d.asked(|o| *o == Out::Solid(yes)));
@@ -7605,11 +7606,26 @@ fn the_land_in_3d_is_asked_for() {
     assert!(!d.texts().join("|").contains(" MB"), "{:?}", d.texts());
     d.click("answer:1");
     assert_eq!(said(&d), [1, 1]);
+    // one is missing: there is one shop, and the question stays there
     d.menu.ask_solid(&mut d.ui, Some(&source), None);
     d.wait(0.5);
+    let shops = |d: &mut Desk| (2..9).filter(|n| d.at(&*format!("answer:{n}")).is_some()).count();
+    assert_eq!((d.reads("3D needs another game"), shops(&mut d)), (true, 1), "{:?}", d.texts());
+    d.click("answer:2");
+    d.wait(0.5);
+    assert!(d.asked(|o| matches!(o, Out::Web(page) if page.contains("10th"))) == 1 && d.reads("3D needs another game"));
+    d.click("answer:0");
+    d.wait(0.5);
+    assert_eq!((said(&d), d.menu.world.bare), ([2, 1], false));
+    // both are: whoever has one of them shows its folder
+    d.menu.world.games.iter_mut().filter(|g| g.tag == "s4").for_each(|g| g.folder = None);
+    d.menu.world.bare = true;
+    d.menu.ask_solid(&mut d.ui, Some(&source), None);
+    d.wait(0.5);
+    assert_eq!(shops(&mut d), 3, "{:?}", d.texts());
     d.click("answer:1");
     d.wait(0.5);
-    assert_eq!((said(&d), d.menu.page(), d.menu.world.bare), ([1, 1], "sources", false));
+    assert_eq!((said(&d), d.menu.page(), d.menu.world.bare), ([2, 1], "sources", false));
 }
 
 /// Wherever a match is listed, everybody reads that somebody cheated in it, or may.
