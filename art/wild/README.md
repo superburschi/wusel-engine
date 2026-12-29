@@ -19,6 +19,9 @@ Haven and ambientCG (CC0), which `fetch.py` gets; they are not in this repositor
 | `craft.py` | What the next one builds with: beams, wheels, blocks of stone, cloth; it paints their grain and counts how much light comes between them |
 | `machines.py` | Makes the war machines, carts and the flying machine of Settlers IV, with wheels that roll and arms that throw |
 | `wares.py` | Goods of Settlers III and IV, and the weapons of its soldiers |
+| `carve.py` | What `craft.py` has, and for the next two: rows of stones, columns, leaves, a face carved into stone |
+| `sights.py` | What stands about on the maps of Settlers IV: wells, ruins, columns, signs, wrecks, the things of the Dark Tribe |
+| `monuments.py` | The monuments people can build in Settlers IV, twelve of each people |
 | `pile.py` | Makes a charburner's pile, from the first logs to the ashes: its variants are stages |
 | `odds.py` | Makes what lies about on the campaign's maps: a snowman, the ribs of a large animal, a whale's skeleton, scrolls, a doll beside broken spears, a cross on a grave; and the board beside a door behind which no work is done |
 | `glb.py` | Reads pictures and writes glTF files for all of these |
@@ -28,7 +31,7 @@ Haven and ambientCG (CC0), which `fetch.py` gets; they are not in this repositor
 Needs Blender 4.5, Python 3.11 with Pillow, and ImageMagick:
 
     python3 -I fetch.py FOLDER
-    for f in trees rocks plants beasts beasts_fourth machines wares pile odds; do blender -b --factory-startup --python $f.py -- FOLDER; done
+    for f in trees rocks plants beasts beasts_fourth machines wares sights monuments pile odds; do blender -b --factory-startup --python $f.py -- FOLDER; done
     (cd ../folk; blender -b --factory-startup --python build.py -- FOLDER)
     python3 -I pack.py FOLDER OUT
 
@@ -38,7 +41,8 @@ The houses that go into the same archive are in `../folk`.
 `blender … --python trees.py -- FOLDER birch willow`.
 
 A person beside them is 2.5 high. Each file has some variants of one thing, and each of them for three
-distances: `0.near`, `0.mid`, `0.far`, `1.near`, … Animals are one mesh, with movements of the names `stand`, `walk`
+distances: `0.near`, `0.mid`, `0.far`, `1.near`, … What lies in a pile otherwise than somebody carries it has a second
+model, `<name>-piled`. Animals are one mesh, with movements of the names `stand`, `walk`
 and `die`.
 
 The archive is `wusel-models-<version>.zip`, 42 MB, and no part of the program: it lies at a release of its own,

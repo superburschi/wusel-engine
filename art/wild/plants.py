@@ -331,6 +331,105 @@ def vines(t, r, part, v):
                     t.round(t.soft, hang, [(-0.34, 0.02, 0.8), (-0.18, 0.09, 0.95), (0.0, 0.12, 1.1), (0.08, 0.03, 1.2)], rgb(96, 24, 150), 6, UP)
 
 
+def vine(t, r, part, v):
+    """A single one at its stick, from young to ripe."""
+    grown = [0.4, 0.65, 0.85, 1.0][v]
+    t.round(t.soft, np.zeros(3), [(-0.05, 0.07, 0.7), (2.7, 0.05, 1.0)], rgb(130, 84, 36), 6, UP)
+    for i in range(int(110 * part * grown)):
+        a, up = r.uniform(0, 6.3), r.uniform(0.5, 2.5 * grown + 0.25)
+        far = r.uniform(0.05, 0.35) * grown
+        light = r.uniform(0.7, 1.2)
+        t.blade(np.array([np.cos(a) * far, up, np.sin(a) * far]), turned(a, r.uniform(-0.5, 0.7)), r.uniform(0.35, 0.6), 0.27 / part ** 0.5, 0.8,
+                rgb(24, 84, 10) * light, np.clip(rgb(110, 176, 34) * light, 0, 1), 3)
+    if v > 1:
+        for i in range([0, 0, 4, 8][v]):
+            a = i * 2.4
+            hang = np.array([np.cos(a) * 0.52, r.uniform(0.75, 2.0), np.sin(a) * 0.52])
+            for k in range(14 if part > 0.6 else 4):
+                q = k / 14 if part > 0.6 else k / 4
+                b, out = k * 2.4, 0.15 * (1 - q) ** 0.6
+                size = 0.062 if part > 0.6 else 0.12
+                at = hang + np.array([np.cos(b) * out, -0.5 * q, np.sin(b) * out])
+                t.round(t.hard, at, [(-size, 0.0, 0.7), (-size * 0.5, size * 0.87, 0.8), (size * 0.5, size * 0.87, 1.05), (size, 0.0, 1.2)], [rgb(70, 60, 180), rgb(104, 40, 160)][k % 2], 6 if part > 0.6 else 4, UP)
+
+
+def agave(t, r, part, v):
+    """Long pointed leaves, yellow at their edges, and a red stalk with blossoms out of their middle."""
+    for i in range(18 if part > 0.6 else 10):
+        a = i * 2.4
+        t.blade(np.array([np.cos(a) * 0.07, 0.02, np.sin(a) * 0.07]), turned(a, mix(1.25, 0.35, (i % 6) / 5)), r.uniform(1.1, 1.45), 0.2, 1.0, rgb(50, 96, 16), rgb(190, 200, 60), 5, 0.4)
+    red = rgb(186, 52, 28)
+    t.round(t.soft, np.zeros(3), [(0, 0.05, 0.7), (2.2, 0.035, 1.0), (3.5, 0.012, 1.1)], red, 6, UP)
+    for i in range(int(46 * mix(part, 1, 0.3))):
+        q = i / 46 / mix(part, 1, 0.3)
+        a, up = i * 2.4, 1.95 + 1.5 * q
+        t.blade(np.array([0, up, 0]), turned(a, 0.6), 0.5 * (1.05 - 0.75 * q), 0.075 / part ** 0.4, 0.2, red * 0.7, rgb(236, 92, 44), 2)
+
+
+def foxglove(t, r, part, v):
+    """Stalks full of bells."""
+    clump(t, r, part, v, 26, 0.5, (0.5, 0.9), 0.17, (rgb(20, 80, 12), rgb(130, 190, 50)))
+    for i in range(4):
+        a, far = i * 1.7, 0.0 if i == 0 else 0.42
+        at = np.array([np.cos(a) * far, 0, np.sin(a) * far])
+        way, high = unit(UP + turned(a, 0) * 0.12 * (i > 0)), [2.9, 2.3, 2.0, 2.4][i]
+        t.round(t.soft, at, [(0, 0.035, 0.7), (high, 0.015, 1)], rgb(110, 150, 50), 5, way)
+        many = int(24 * mix(part, 1, 0.3))
+        for k in range(many):
+            q = k / many
+            out = turned(k * 2.4, -0.25)
+            size = mix(1.0, 0.4, q)
+            foot = at + way * (0.75 + (high - 0.85) * q)
+            colour = mix(rgb(206, 40, 170), rgb(236, 110, 210), r.random())
+            t.round(t.soft, foot, [(0.0, 0.03, 0.8), (0.1 * size, 0.085 * size, 0.95), (0.24 * size, 0.1 * size, 1.05), (0.32 * size, 0.15 * size, 1.2)], colour, 6 if part > 0.6 else 4, out)
+
+
+def orchid(t, r, part, v):
+    """One large violet blossom over broad leaves."""
+    for i in range(8):
+        a = i * 0.785 + r.normal(0, 0.1)
+        t.blade(np.array([np.cos(a) * 0.05, 0.02, np.sin(a) * 0.05]), turned(a, mix(0.35, 0.9, i % 2)), r.uniform(0.75, 1.0), 0.34, 0.7, rgb(16, 90, 60), rgb(70, 186, 130), 5 if part > 0.6 else 3)
+    t.round(t.soft, np.zeros(3), [(0, 0.035, 0.7), (1.25, 0.03, 1)], rgb(70, 140, 70), 5, UP)
+    top = np.array([0, 1.25, 0])
+    for k, (size, rise) in enumerate(((0.62, 0.55), (0.52, 1.0), (0.4, 1.35))):
+        for i in range(6):
+            a = i * 1.047 + k * 0.5
+            t.blade(top, turned(a, rise), size, 0.26, -0.4, rgb(96, 16, 140), rgb(222, 120, 246), 4 if part > 0.6 else 2)
+    t.round(t.hard, top, [(0.0, 0.1, 0.8), (0.2, 0.08, 1.1), (0.27, 0.0, 1.2)], rgb(250, 214, 60), 7, UP)
+
+
+def coral(t, r, part, v):
+    """A bush without leaves: thick dark arms that fork, with orange fruits like cups at them."""
+    skin, fruit = rgb(48, 84, 84), rgb(238, 104, 40)
+    for i in range(8):
+        a, high = i * 2.4, r.uniform(1.4, 3.3) if i else 3.7
+        way = unit(UP + turned(a, 0) * r.uniform(0.25, 0.8) * (i > 0))
+        at = np.array([np.cos(a) * 0.12, -0.05, np.sin(a) * 0.12])
+        # (in three pieces, each a little more upright)
+        thick = 0.17
+        for k in range(3):
+            long = high / 3
+            t.round(t.soft, at, [(-0.03, thick, 0.75 + 0.1 * k), (long, thick * 0.72, 0.9 + 0.1 * k)], skin, 7 if part > 0.6 else 4, way)
+            at, thick = at + way * long * 0.98, thick * 0.72
+            if k < 2 and (i + k) % 2 == 0:
+                side = unit(way + turned(a + 1.5 - 3 * k, 0.2) * 0.9)
+                t.round(t.soft, at, [(-0.03, thick * 0.8, 0.8), (0.55, thick * 0.3, 1.05)], skin, 6 if part > 0.6 else 4, side)
+                cup = at + side * 0.5
+                t.round(t.hard, cup, [(-0.04, 0.05, 0.75), (0.08, 0.17, 0.95), (0.22, 0.2, 1.1), (0.16, 0.12, 0.7), (0.1, 0.0, 0.6)], fruit, 9 if part > 0.6 else 5, unit(UP + side * 0.5))
+            way = unit(way + UP * 0.45 + r.normal(0, 0.16, 3))
+        t.round(t.soft, at, [(0, thick, 1.0), (0.22, 0.0, 1.15)], skin, 6 if part > 0.6 else 4, way)
+
+
+def foliage(t, r, part, v):
+    """Dry leaves on the ground, below trees. A small patch: many of them follow the land."""
+    wide = deep = 1.9
+    for i in range(int(46 * part)):
+        a, far = r.uniform(0, 6.3), np.sqrt(r.random()) * (1 + 0.12 * np.sin(5 * i))
+        colour = [rgb(150, 98, 30), rgb(190, 136, 50), rgb(104, 66, 24), rgb(128, 96, 40)][r.integers(4)] * r.uniform(0.8, 1.15)
+        start = np.array([np.cos(a) * far * wide, r.uniform(0.02, 0.12), np.sin(a) * far * deep])
+        t.blade(start, turned(r.uniform(0, 6.3), r.uniform(-0.05, 0.7)), r.uniform(0.45, 0.75), 0.27 / part ** 0.5, 0.9, colour * 0.7, np.clip(colour, 0, 1), 3 if part > 0.6 else 2)
+
+
 def flag(t, r, part, v):
     """A pole one unit high with a cloth in a player's colour, blown to the east."""
     colour = [rgb(24, 70, 236), rgb(226, 24, 16), rgb(250, 214, 20), rgb(24, 176, 40)][v]
@@ -376,6 +475,12 @@ def all():
     yield plant("flag", 18, 4, flag)
     yield plant("blueflowers", 19, 2, flowers([rgb(70, 104, 250), rgb(50, 74, 226), rgb(120, 150, 255)]))
     yield plant("stubble", 20, 2, stubble)
+    yield plant("vine", 21, 4, vine)
+    yield plant("bloomingagave", 22, 1, agave)
+    yield plant("foxglove", 23, 1, foxglove)
+    yield plant("orchid", 24, 1, orchid)
+    yield plant("coralbush", 25, 2, coral)
+    yield plant("foliage", 26, 3, foliage)
 
 
 if __name__ == "__main__":

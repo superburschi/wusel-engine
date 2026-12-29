@@ -796,7 +796,50 @@ def tuft(r, i):
     return paper.done()
 
 
-def bough(r, i=0):
+def haunted(r):
+    """A bare tree with crooked arms, from which weeds hang in long straps."""
+    p = gnarled(r)
+    p.cards, small = [], 0
+    kept = []
+    for points, radii, rank in p.sticks:
+        if rank == 2:
+            small += 1
+            if small % 3:
+                continue
+            tip = points[-1] + (points[-1] - points[0]) * 0.35
+            points, radii = curve(points[0], points[2], tip, 4), np.linspace(0.13, 0.03, 5)
+            for q in (0.35, 0.7, 1.0):
+                a = r.uniform(0, 6.3)
+                at = points[0] + (tip - points[0]) * q
+                p.cards.append((at, -UP + r.normal(0, 0.05, 3), np.array([np.cos(a), 0, np.sin(a)]), r.uniform(1.8, 3.4)))
+        kept.append((points, radii, rank))
+    p.sticks = kept
+    return p
+
+
+def straps(r, colours):
+    """A few long ones side by side; they hang, so the picture is upside down."""
+    paper, n = Paper(), CELL
+    for i in range(4):
+        x, long = n * (0.2 + 0.2 * i + r.uniform(-0.05, 0.05)), n * r.uniform(0.5, 0.97)
+        steps = int(long / 10)
+        for k in range(steps):
+            at = np.array([x + 9 * np.sin(k * 0.21 + i), n - k * 10 - 4])
+            light = r.uniform(0.75, 1.1) * mix(0.8, 1.1, k / steps)
+            paper.line(at, at + [r.normal(0, 3), -14], mix(34, 18, k / steps), np.array(colours[i % len(colours)]) / 255 * light)
+    return paper.done()
+
+
+def dry(r):
+    """A bush that has long dried up: twigs, and a few leaves at them."""
+    high = r.uniform(2.2, 2.8)
+    crown = Crown(r, high * 0.45, high * 0.6, high * 0.56, 0.3, 0.8)
+    p = broadleaf(r, high, 0.08, crown, 13, 0.62, 0.11, (0.2, 1.2), -0.15, 0.2, 5, 2)
+    p.sticks = [(points, radii * (1.0 if rank == 0 else 1.5), rank) for points, radii, rank in p.sticks]
+    return p
+
+
+def bough(r, i=0, dark=(0.03, 0.36, 0.18), light_=(0.2, 0.68, 0.26), extra=None):
     """Of a fir: broad layers of needles, light at their tips."""
     paper, n = Paper(), CELL
     paper.line((n / 2, n - 2), (n / 2, n * 0.15), 9, (0.3, 0.2, 0.1))
@@ -816,7 +859,9 @@ def bough(r, i=0):
                     start = at + ahead * long * q * 0.86
                     size = n * 0.105 * mix(1, 0.7, q)
                     paper.line(start, start + size * np.array([np.sin(a), -np.cos(a)]), r.uniform(5, 8),
-                               np.clip(light * mix(np.array([0.03, 0.36, 0.18]), np.array([0.2, 0.68, 0.26]), r.random()), 0, 1))
+                               np.clip(light * mix(np.array(dark), np.array(light_), r.random()), 0, 1))
+    if extra:
+        extra(paper, r, [(n * a, n * b) for a, b in ((0.3, 0.6), (0.7, 0.6), (0.5, 0.35), (0.25, 0.8), (0.75, 0.8))])
     return paper.done()
 
 
@@ -852,10 +897,10 @@ def broad(r, colours):
     return paper.done()
 
 
-def fir():
-    r = np.random.default_rng(8)
+def fir(seed=8, bark=DARK, **colours):
+    r = np.random.default_rng(seed)
     file = File()
-    look = materials(file, "pine_bark", DARK, sheet([bough(r) for _ in range(4)]), (1, 1, 1), 0.15, 0.4)
+    look = materials(file, "pine_bark", bark, sheet([bough(r, **colours) for _ in range(4)]), (1, 1, 1), 0.15, 0.4)
     for v in range(3):
         r = np.random.default_rng(800 + v)
         high = r.uniform(8.4, 10.0)
@@ -1107,7 +1152,19 @@ def cactus():
     return file
 
 
+SILVER = ((22, 44, 30), (112, 144, 112), (214, 230, 200))
+PURPLE = ((44, 0, 34), (186, 22, 116), (255, 120, 190))
+VIOLET = ((22, 0, 60), (96, 30, 170), (190, 130, 250))
+WINE = ((24, 4, 6), (96, 20, 24), (190, 70, 60))
+STRAW = ((70, 56, 26), (180, 160, 100), (246, 234, 180))
+OLIVE = ((8, 14, 2), (62, 78, 22), (170, 176, 76))
+DRY = ((36, 20, 4), (134, 90, 30), (226, 176, 90))
+RUST = ((34, 10, 6), (138, 60, 34), (224, 132, 84))
+PLUM = ((26, 8, 16), (110, 44, 54), (190, 110, 112))
+BLACK = ((6, 14, 14), (26, 48, 46), (80, 112, 104))
 LEAF = {
+    "silver": painted(egg(0.7), SILVER, 6), "purple": painted(egg(0.42), PURPLE, 6), "violet": painted(egg(0.42), VIOLET, 6),
+    "wine": painted(egg(0.5), WINE, 6), "straw": painted(egg(0.5), STRAW, 6), "olive": painted(egg(0.46), OLIVE, 7), "dry": painted(egg(0.36), DRY, 5),
     "green": painted(egg(0.72), GREEN), "yellow": painted(egg(0.72), YELLOW), "blue": painted(egg(0.7), BLUE),
     "pale": painted(egg(0.66), PALE), "gold": painted(egg(0.66), GOLD), "copper": painted(egg(0.72), COPPER),
     "large": painted(egg(0.86, 0.36), GREEN, 6), "large2": painted(egg(0.86, 0.36), BLUE, 6),
@@ -1136,6 +1193,16 @@ def species():
     yield leafy("bush", 13, lambda r, i: twig(r, of("green", "yellow", "blue"), 120, 7, 4), bush, "bark_brown_02", DARK)
     yield leafy("flowerbush", 14, lambda r, i: twig(r, of("green", "blue"), 112, 7, 4, extra=blossoms(9, 34, [(240, 70, 60), (250, 210, 60)])),
                 bush, "bark_brown_02", DARK)
+    # Bushes and trees that only the fourth game has
+    yield leafy("silverbush", 21, lambda r, i: twig(r, of("silver"), 118, 7, 4, extra=fruits(9, 15, (226, 40, 44))), bush, "bark_brown_02", DARK)
+    yield leafy("purplebush", 22, lambda r, i: twig(r, of("purple", "purple", "violet"), 150, 5, 3, full=0.7), bush, "bark_brown_02", ROSE)
+    yield leafy("blackbush", 23, lambda r, i: twig(r, of("wine", "wine", "straw"), 104, 8, 4, extra=fruits(3, 15, (214, 30, 34))), bush, "bark_brown_02", DARK)
+    yield leafy("darkbush", 24, lambda r, i: twig(r, of("olive"), 150, 6, 4, extra=fruits(4, 15, (226, 96, 90))), bush, "bark_brown_02", DARK)
+    yield leafy("drybush", 25, lambda r, i: twig(r, of("dry"), 150, 4, 2, full=0.6), dry, "bark_brown_02", DARK)
+    yield leafy("darktree", 26, lambda r, i: straps(r, [(150, 160, 62), (120, 134, 52), (176, 178, 84)]), haunted, "bark_brown_02", RUST, dark=0.75)
+    yield leafy("violettree", 27, lambda r, i: straps(r, [(176, 186, 40), (140, 156, 36), (202, 206, 70)]), haunted, "bark_brown_02", PLUM, dark=0.75)
+    yield "darkfir", lambda: fir(28, BLACK, dark=(0.03, 0.1, 0.11), light_=(0.1, 0.24, 0.22), extra=fruits(5, 30, (240, 116, 62)))
+    yield "darkpalm", palm(29, (3.6, 4.1), 9, 1.7, 0.4, lambda r, i: broad(r, OLIVE), 0.2, 0.7)
     yield "fir", fir
     yield "palm", palm(15, (5.0, 6.4), 17, 4.3, 0.44, lambda r, i: frond(r, GREEN, i == 3))
     yield "tallpalm", palm(16, (8.0, 9.6), 17, 3.7, 0.26, lambda r, i: frond(r, YELLOW, i == 3))

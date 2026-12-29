@@ -20,7 +20,7 @@ HOME = Path(__file__).resolve().parent
 WORDS = {"LICENCES.md": HOME / "LICENCES.md", "COPYING": HOME.parents[1] / "LICENSE"}
 FLOAT, BYTE, SHORT, WORD = 5126, 5120, 5123, 5125
 # What the programs call their lists of what they make, and where that lies
-PLACES = {"KINDS": "beasts", "MACHINES": "machines", "SIGHTS": "things", "WARES": "wares"}
+PLACES = {"KINDS": "beasts", "MACHINES": "machines", "SIGHTS": "things", "WARES": "wares", "PILED": "wares"}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
 

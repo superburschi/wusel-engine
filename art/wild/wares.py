@@ -169,7 +169,7 @@ def agave(w):
         leaf(w, V([0, 0.42, 0]), unit(out), 0.5, 0.075, rgb(96, 158, 128), 0.2)
 
 
-def flower(w, at, way, wide, petals=11, heart=rgb(92, 54, 26), colour=rgb(255, 200, 20)):
+def flower(w, at, way, wide, petals=11, heart=rgb(134, 80, 34), colour=rgb(255, 200, 20)):
     way = unit(way)
     a = unit(np.cross(way, [0.3, 0.2, 1.0]))
     b = np.cross(way, a)
@@ -177,8 +177,8 @@ def flower(w, at, way, wide, petals=11, heart=rgb(92, 54, 26), colour=rgb(255, 2
         x = i * 2 * PI / petals
         out = a * math.cos(x) + b * math.sin(x)
         side = np.cross(way, out)
-        w.sheet([[at + out * wide * r + side * s * wide * t + way * wide * 0.12 * r for s in (-1, 1)] for r, t in ((0.4, 0.1), (0.75, 0.2), (1.0, 0.03))], colour * w.dice.uniform(0.9, 1.1), CLOTH, 0.01)
-    w.ball(at, (wide * 0.52, wide * 0.2), heart, CLOTH, 9, way, True)
+        w.sheet([[at + out * wide * r + side * s * wide * t + way * wide * 0.12 * r for s in (-1, 1)] for r, t in ((0.4, 0.16), (0.8, 0.27), (1.12, 0.05))], colour * w.dice.uniform(0.9, 1.1), CLOTH, 0.01)
+    w.ball(at, (wide * 0.43, wide * 0.16), heart, CLOTH, 9, way, True)
     w.ball(at, (wide * 0.5, wide * 0.12), GREEN, CLOTH, 7, -way, True)
 
 
@@ -316,11 +316,87 @@ WARES = {"gold-bar": goldbar, "sulfur": sulfur, "grapes": grapes, "wine": wine, 
          "battle-axe": battleaxe, "backpack-catapult": backpack, "explosive-arrow": explosivearrow}
 
 
+# How they are on a pile, where they are not as somebody carries them
+
+def ingot(w):
+    low, high, long, tall = 0.13, 0.085, 0.38, 0.19
+    c = [V([a, b, z * long * (1 if b == 0 else 0.92)]) for z in (-1, 1) for a, b in ((-low, 0), (low, 0), (high, tall), (-high, tall))]
+    for face in ((0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (0, 3, 2, 1), (4, 5, 6, 7)):
+        p = V([c[i] for i in face])
+        n = np.cross(p[1] - p[0], p[2] - p[0])
+        n *= np.sign(n @ (p.mean(0) - V([0, tall / 2, 0])))
+        w.add(p, [n] * 4, [(0, 0), (0.2, 0), (0.2, 0.7), (0, 0.7)], rgb(236, 196, 84), METAL, [[0, 1, 2], [0, 2, 3]])
+
+
+def standing(w, body, head, legs, horns=None):
+    """An animal that waits; it looks to the south."""
+    w.tube([(0, 0.52, -0.5), (0, 0.56, -0.36), (0, 0.58, 0), (0, 0.58, 0.28), (0, 0.56, 0.42)], [0.1, 0.21, 0.25, 0.23, 0.12], body, CLOTH, 11)
+    if w.woolly:
+        for i in range(26):
+            a, z = i * 2.4, -0.42 + 0.8 * ((i * 7) % 26) / 26
+            r = 0.21 - 0.1 * abs(z)
+            w.ball((r * math.cos(a), 0.58 + r * math.sin(a), z), 0.105, body * w.dice.uniform(0.92, 1.05), CLOTH, 6)
+    w.tube([(0, 0.62, 0.36), (0, 0.8, 0.52), (0, 0.84, 0.6)], [0.14, 0.11, 0.1], body if w.woolly else head, CLOTH, 8)
+    w.tube([(0, 0.88, 0.52), (0, 0.84, 0.66), (0, 0.74, 0.82)], [0.1, 0.1, 0.055], head, CLOTH, 8)
+    for s in (-1, 1):
+        w.ball((0.085 * s, 0.86, 0.66), 0.018, rgb(20, 18, 18), METAL, 5)
+        leaf(w, V([0.08 * s, 0.9, 0.55]), unit(V([s, 0.1, -0.1])), 0.16, 0.045, legs)
+        if horns is not None:
+            w.tube([(0.05 * s, 0.94, 0.54), (0.08 * s, 1.08, 0.46), (0.12 * s, 1.12, 0.32), (0.14 * s, 1.06, 0.24)], [0.035, 0.03, 0.022, 0.008], horns, STONE, 5)
+        for z in (-0.32, 0.28):
+            w.tube([(0.13 * s, 0.45, z), (0.13 * s, 0.24, z + 0.02), (0.13 * s, 0.06, z)], [0.075, 0.045, 0.036], legs, CLOTH, 6)
+            w.rod((0.13 * s, 0.06, z), (0.13 * s, 0.0, z + 0.01), 0.045, rgb(40, 34, 32), METAL, 6)
+    w.tube([(0, 0.62, -0.48), (0, 0.52, -0.58), (0, 0.4, -0.6)], [0.05, 0.05, 0.02], body, CLOTH, 5)
+
+
+def sheepstands(w):
+    w.woolly = True
+    standing(w, WOOL, SKIN, SKIN)
+
+
+def goatstands(w):
+    w.woolly = False
+    c, brown = rgb(222, 206, 180), rgb(120, 88, 60)
+    standing(w, c, c * 0.95, brown, rgb(90, 80, 70))
+    w.tube([(0, 0.7, 0.78), (0, 0.56, 0.78)], [0.04, 0.008], brown, CLOTH, 5)
+
+
+def goosestands(w):
+    white, orange = rgb(250, 250, 248), rgb(248, 140, 26)
+    w.tube([(0, 0.5, -0.46), (0, 0.42, -0.28), (0, 0.38, 0.0), (0, 0.42, 0.2), (0, 0.5, 0.3)], [0.03, 0.15, 0.22, 0.18, 0.1], white, CLOTH, 11)
+    w.tube([(0, 0.46, 0.22), (0, 0.66, 0.36), (0, 0.86, 0.34), (0, 0.98, 0.36)], [0.11, 0.065, 0.05, 0.055], white, CLOTH, 8)
+    w.ball((0, 1.0, 0.39), (0.085, 0.08), white, CLOTH, 8)
+    w.turned((0, 0.99, 0.45), (0, -0.15, 1), [(0, 0.045), (0.08, 0.035), (0.15, 0.0)], orange, METAL, 7)
+    for s in (-1, 1):
+        w.ball((0.07 * s, 1.02, 0.42), 0.014, rgb(20, 18, 18), METAL, 5)
+        for i in range(3):
+            leaf(w, V([0.17 * s, 0.5 - 0.06 * i, 0.16 - 0.03 * i]), unit(V([0.12 * s, 0.05 - 0.05 * i, -1])), 0.55 - 0.05 * i, 0.1, white * (0.93 - 0.07 * i), 0.1)
+        w.rod((0.09 * s, 0.24, 0.0), (0.09 * s, 0.03, 0.02), 0.022, orange, METAL, 5)
+        leaf(w, V([0.09 * s, 0.03, -0.02]), unit(V([0.2 * s, 0.02, 1])), 0.17, 0.06, orange, 0.0, 2)
+
+
+def sunflowersstand(w):
+    for i, (x, z) in enumerate(((-0.14, 0.1), (0.15, 0.06), (0.0, -0.14))):
+        head = V([x * 1.7, 0.86 - 0.13 * z / 0.14 + 0.05 * i, z * 1.2 + 0.1])
+        w.tube([(x * 0.4, 0, z * 0.4), (x, 0.45, z), head], 0.028, GREEN, CLOTH, 5)
+        flower(w, head, (x * 1.2, 0.75, 0.8), 0.2, 10)
+        leaf(w, V([x * 0.8, 0.3, z * 0.8]), unit(V([x * 6, 0.4, z * 6 + 0.3])), 0.34, 0.1, LEAF)
+
+
+def backpackstands(w):
+    w.put((0, 0.42, 0), (-PI / 2 + 0.12, 0, 0))
+    backpack(w)
+    w.put()
+
+
+PILED = {"gold-bar-piled": ingot, "sheep-piled": sheepstands, "goat-piled": goatstands, "goose-piled": goosestands, "sunflowers-piled": sunflowersstand, "backpack-catapult-piled": backpackstands}
+
+
 def main():
     folder, *wanted = sys.argv[sys.argv.index("--") + 1:]
     # (they are small: a quarter of the picture does)
     pictures = {"grain": glb.png(glb.half(glb.half(grain()))), "dress": glb.png(dress())}
-    for number, (name, build) in enumerate(WARES.items()):
+    for number, (name, build) in enumerate([*WARES.items(), *PILED.items()]):
         if wanted and name not in wanted:
             continue
         w = Work(0.55, number + 1)
