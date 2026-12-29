@@ -24,9 +24,9 @@ use wusel_view_s2::look::MarkInfo;
 use wusel_view_s2::scene::{Land, Mark, neighbour};
 use wusel_view_s2::view::{self, Window};
 
-/// Milliseconds the card may take for the land: marks, windows and the system need the rest of a sixtieth of a
-/// second. If it cannot, the land is drawn smaller and stretched; the interface always stays sharp.
-const GOAL: f32 = 12.0;
+/// Milliseconds the card may take for a picture: the system needs the rest of a sixtieth of a second. If it cannot,
+/// the land is drawn smaller and stretched; the interface always stays sharp.
+const GOAL: f32 = 13.5;
 
 /// What there is of the picture in 3D.
 #[derive(Clone, Debug, PartialEq, Eq)]

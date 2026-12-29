@@ -47,6 +47,9 @@ pub struct Show {
     pub renderer: Renderer,
     pub terrain: Terrain,
     pub crowd: Crowd,
+    /// Does the pass it is painted in count for the size of the next pictures? Then that one gets
+    /// [`Renderer::last`], and [`Renderer::done`] has to follow.
+    pub whole: bool,
     /// Tells how many milliseconds the processor has worked, for whoever wants to know
     pub watch: Option<fn() -> f64>,
     /// How many of them the last picture took: the land, what stands there and moves, handing it over, and until the card has it
@@ -55,7 +58,7 @@ pub struct Show {
 
 impl Show {
     pub fn new(renderer: Renderer, terrain: Terrain, crowd: Crowd) -> Show {
-        Show { renderer, terrain, crowd, watch: None, spent: [0.0; 4] }
+        Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4] }
     }
 
     /// What one walks on there.
@@ -82,7 +85,7 @@ impl Show {
         let watch = self.watch.unwrap_or(|| 0.0);
         let mut times = vec![watch()];
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        self.renderer.guest = target.is_none();
+        self.renderer.guest = target.is_none() && !self.whole;
         let part = self.renderer.begin(gpu, &mut encoder, size);
         // (both are asked)
         if self.crowd.renewed() | self.terrain.renewed() {

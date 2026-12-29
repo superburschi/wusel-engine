@@ -346,7 +346,7 @@ impl Table {
     }
 
     /// The part of the window's size the land in 3D is drawn in, each way, and the milliseconds the card took
-    /// for the last one it has told of.
+    /// for the last picture it has told of.
     pub fn solid_size(&self) -> Option<(f32, f32)> {
         let shown = self.places.iter().find_map(|p| self.shared.solid(p.viewer))?;
         let pace = &shown.show.renderer.pace;
@@ -1575,16 +1575,22 @@ impl Table {
             let mut busy = vec![false; self.shared.viewers.len()];
             let (round, later): (Vec<_>, Vec<_>) =
                 waiting.into_iter().partition(|&i| !std::mem::replace(&mut busy[self.places[i].viewer], true));
+            let goes_on = later.is_empty() && !self.shared.bare && !self.sharpen.is_on();
+            // (then the size of the land in 3D goes by all that is drawn, the interface as well)
+            let alone = round.first().filter(|_| goes_on && round.len() == 1).map(|&i| self.places[i].viewer);
             for &i in &round {
+                if let Some(solid) = &mut self.shared.viewers[self.places[i].viewer].solid {
+                    solid.show.whole = alone.is_some();
+                }
                 self.world(gpu, state, now, i);
             }
-            let goes_on = later.is_empty() && !self.shared.bare && !self.sharpen.is_on();
             if goes_on {
                 self.interfaces(gpu, state);
             }
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             {
-                let mut pass = pass(&mut encoder, &land, load);
+                let watch = alone.and_then(|v| self.shared.solid(v)?.show.renderer.last());
+                let mut pass = watched(&mut encoder, &land, load, watch);
                 for &i in round.iter().filter(|_| !self.shared.blind) {
                     let place = &self.places[i];
                     let crate::layout::Area { x, y, w, h } = place.area;
@@ -1597,6 +1603,9 @@ impl Table {
                     whole(&mut pass, &land);
                     self.renderer.draw(&mut pass, 0);
                 }
+            }
+            if let Some(solid) = alone.and_then(|v| self.shared.viewers[v].solid.as_mut()) {
+                solid.show.renderer.done(&mut encoder);
             }
             gpu.queue.submit([encoder.finish()]);
             if goes_on {
@@ -1937,6 +1946,16 @@ fn pass<'a>(
     target: &wgpu::TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPass<'a> {
+    watched(encoder, target, load, None)
+}
+
+/// One that tells when it is over.
+fn watched<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+    load: wgpu::LoadOp<wgpu::Color>,
+    timestamp_writes: Option<wgpu::RenderPassTimestampWrites>,
+) -> wgpu::RenderPass<'a> {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("table"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1945,6 +1964,7 @@ fn pass<'a>(
             resolve_target: None,
             ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
         })],
+        timestamp_writes,
         ..Default::default()
     })
 }
