@@ -625,6 +625,7 @@ impl Home {
                 power: gather::power(),
                 first: !settings::first_launch_done(),
                 one: tidying::one_now(),
+                starts_over: crate::fresh::is_due(),
                 ground_is_open: options::ground_is_open(),
                 first_day: first_day::offered(),
                 campaigns: gather::campaigns(language),

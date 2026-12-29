@@ -610,7 +610,8 @@ impl Menu {
             return self.out(Out::EditMap(path));
         }
         let source = m.source.clone();
-        if !m.game.rules().iter().any(|g| self.world.installed(tag(*g))) {
+        // (whoever plays with another game's rules on it needs the files of the map's own game, too)
+        if !self.world.installed(tag(m.game)) {
             let text = format!("{}\n\n{}", self.tw("campaign-no-game", &[("game", &self.t(&format!("game-{source}")))]), self.t("files-how"));
             let title = self.cat(&m.name);
             return self.no_files(ui, &title, text, &source);

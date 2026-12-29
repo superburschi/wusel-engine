@@ -204,6 +204,7 @@
  "The page of a match no longer says \"As last time\"": "Na stronie gry nie ma już napisu „Jak ostatnio”",
  "With `--debug`, the test match is a random map with everything chosen already: change what you like, then start it": "Z `--debug` rozgrywka testowa to losowa mapa, na której wszystko jest już wybrane: zmień, co chcesz, i zacznij",
  "Windows about new versions are wider and have a cross; pressing beside them no longer closes them, and all changes can be shown there": "Okna o nowych wersjach są szersze i mają krzyżyk; kliknięcie obok już ich nie zamyka, a wszystkie zmiany można w nich wyświetlić",
+ "Settlers I in 3D: a click reaches the place one points at: the castle, houses and roads could not be placed": "Settlers I w 3D: kliknięcie trafia w miejsce, na które się wskazuje: nie dało się postawić zamku, domów ani dróg",
  "The title of a page always stands in the same place": "Tytuł strony jest zawsze w tym samym miejscu",
  "The statistics of a running match open in a window over it, like the help": "Statystyki trwającej partii otwierają się w oknie nad nią, tak jak pomoc",
  "The tabs of the help stay where they are when one is chosen": "Zakładki pomocy pozostają na swoim miejscu po wybraniu jednej z nich",
@@ -405,5 +406,8 @@
  "The Settlers IV: Mayans and Trojans played by the computer are stronger on normal and hard": "Settlers IV: Majowie i Trojanie, którymi gra komputer, są silniejsi na poziomie normalnym i trudnym",
  "On a map of The Settlers IV, tribes of the other games see by its rules, too: their own land, the land of their allies, towers and soldiers": "Na mapie Settlers IV także plemiona z innych gier widzą według jej zasad: własną ziemię, ziemię sojuszników, wieże i żołnierzy",
  "The Settlers IV: \"AI test\" on the first page lets the AI play against itself on a map that is ready to start": "Settlers IV: „Test SI” na pierwszej stronie pozwala SI grać przeciwko sobie na gotowej do startu mapie",
- "The Settlers IV: a click on a computer player's sign in the lobby goes on to the next strength, as in the original": "Settlers IV: kliknięcie znaku gracza komputerowego w lobby przełącza na następny poziom, jak w oryginale"
+ "The Settlers IV: a click on a computer player's sign in the lobby goes on to the next strength, as in the original": "Settlers IV: kliknięcie znaku gracza komputerowego w lobby przełącza na następny poziom, jak w oryginale",
+ "Every game that a match takes something from has to be installed: rules, map, tribes and graphics. If one is missing, the game says which": "Każda gra, z której partia coś bierze, musi być zainstalowana: zasady, mapa, plemiona i grafika. Jeśli którejś brakuje, gra powie której",
+ "This version starts you off with fresh settings once. Your savegames, replays, maps, own presets and won campaigns stay, and the old settings can be brought back under \"Everything as on the first day\"": "Ta wersja raz zaczyna od świeżych ustawień. Zapisane gry, powtórki, mapy, własne profile i wygrane kampanie zostają, a stare ustawienia można przywrócić w „Wszystko jak pierwszego dnia”",
+ "Windows: removing the program no longer leaves warpzone.dll behind": "Windows: po usunięciu programu nie zostaje już plik warpzone.dll"
 }

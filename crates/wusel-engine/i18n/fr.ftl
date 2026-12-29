@@ -1963,6 +1963,7 @@ found-add-on = Un ajout pour Widelands
 show-loading = Réception de la rediffusion de { $name }
 show-broken = La rediffusion est arrivée abîmée. Rejoins encore une fois pour la recevoir de nouveau.
 show-missing-files = Cette rediffusion a besoin des fichiers de { $game }, et ils ne sont pas ici.
+match-needs-games = Il manque { $games } à cette partie : chaque jeu dont elle reprend quelque chose doit être installé. Si tu l’as, choisis son dossier sous « Jeux et ajouts ». Tu y verras aussi où te le procurer.
 show-not-here = Cette connexion ne permet pas de regarder des rediffusions ensemble.
 show-alone = { $reason } Tu continues à regarder seul.
 show-jumping = En route : { $percent } %

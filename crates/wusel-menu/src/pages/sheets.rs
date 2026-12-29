@@ -399,8 +399,8 @@ impl Menu {
         }
         if let Some(key) = cell.strip_prefix("opt:") {
             let people = self.world.options.iter().find(|o| o.key == key).and_then(|o| o.peoples.get(choice).copied().flatten());
-            return match people.filter(|t| !self.world.installed(tag(t.game))) {
-                Some(t) => self.lacks(ui, t),
+            return match people.and_then(|t| Some((t, self.game_lacking(t)?))) {
+                Some((t, game)) => self.lacks(ui, t, game),
                 None => self.set_option(ui, key, choice as i32),
             };
         }
@@ -431,17 +431,21 @@ impl Menu {
         }
     }
 
-    /// The files of a tribe's game are missing.
-    fn lacks(&mut self, ui: &mut Ui, t: Tribe) {
-        let text = format!("{}\n\n{}", self.tw("campaign-no-game", &[("game", &self.t(&format!("game-{}", tag(t.game))))]), self.t("files-how"));
-        self.no_files(ui, &self.tribe_name(t), text, tag(t.game));
+    /// The game whose files are missing here for this tribe: the one it plays by, or the one it comes from.
+    fn game_lacking(&self, t: Tribe) -> Option<GameId> {
+        t.touches().into_iter().find(|g| !self.world.installed(tag(*g)))
+    }
+
+    fn lacks(&mut self, ui: &mut Ui, t: Tribe, game: GameId) {
+        let text = format!("{}\n\n{}", self.tw("campaign-no-game", &[("game", &self.t(&format!("game-{}", tag(game))))]), self.t("files-how"));
+        self.no_files(ui, &self.tribe_name(t), text, tag(game));
     }
 
     fn set_tribe(&mut self, ui: &mut Ui, n: u8, choice: usize) {
         let Some(s) = &self.world.setup else { return };
         let Some(Played { tribe, guise }) = self.tribe_choices(s, n).get(choice).copied() else { return };
-        if let Some(t) = guise.or(tribe).filter(|t| !self.world.installed(tag(t.game))) {
-            return self.lacks(ui, t);
+        if let Some((t, game)) = [guise, tribe].into_iter().flatten().find_map(|t| Some((t, self.game_lacking(t)?))) {
+            return self.lacks(ui, t, game);
         }
         match self.own_at(s, n) {
             Some(local) => self.wish(Wish::Guise { local, tribe, guise }),
@@ -784,12 +788,15 @@ impl Menu {
         if then == Then::Read {
             return self.news_seen();
         }
+        if then == Then::StartOver {
+            return self.out(Out::StartOver);
+        }
         if answer == 0 {
             return;
         }
         let typed = text.trim().to_string();
         match then {
-            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Solid | Then::Buy(..) | Then::Read | Then::Desktop => {}
+            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Solid | Then::Buy(..) | Then::Read | Then::StartOver | Then::Desktop => {}
             Then::Do(all) => all.into_iter().for_each(|o| self.out(o)),
             Then::Wrong(text) => self.report_wrong(ui, &text),
             Then::Source(id) => self.show_source(ui, &id),

@@ -111,6 +111,20 @@ damaged maps, states and codes. A fault comes with a seed that repeats it.
 Set `CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true` to notice overflows. The steps `check`
 (all menu pages) and `monkey` (clicks in a match) of `WUSEL_PAGES` do the same for the interface.
 
+## Whoever mixes games has all of them
+
+A firm rule: every game that a match touches is installed, with every player. A game is touched
+by its rules, by its map, by its tribes, also where another game has adopted them, and by its
+pictures and sounds. It does not matter that the match could go on without its files: free
+rules, our own drawings or a stand-in never take the place of a game somebody does not have.
+Whoever plays Settlers II with the graphics of IV has both.
+
+`crates/wusel-match/src/touched.rs` says which games those are, `Setup::problems` keeps a
+match from beginning, and `crates/wusel-engine/src/owned.rs` refuses whatever comes in another
+way: a savegame, a recording, somebody else's room, a map in the editor, the command line. A
+new way into a match, and a new thing to mix, goes through them and has a test with a game
+missing. Widelands is free, but it has to be installed all the same.
+
 ## Everything beyond the original is an option
 
 The original game is the reference. Whatever the engine does differently

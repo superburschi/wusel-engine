@@ -119,6 +119,7 @@ fn is_open(m: &Match, players: &[u8]) -> bool {
 
 pub fn play(map: &Path, wanted: &Wanted) -> Result<()> {
     let (mut m, map) = begin(map, wanted)?;
+    crate::owned::check(&m)?;
     let recording = wanted.record.as_deref().map(|to| Recording::begin(&m, &map, to)).transpose()?;
     let (mut recording, mut crew, mut orders) = (recording, Crew::default(), Vec::new());
     let ticks = wanted.minutes * 60 * 1000 / m.tick_ms();
