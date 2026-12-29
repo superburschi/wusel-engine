@@ -1273,6 +1273,16 @@ fn opener(b: &mut Ground, (at, name, value, help, off): (Id, &str, &str, &str, b
     b.put(press(at, what).plate(Plate::Field).off(off).help(help), x, y + 15.0, w, 26.0);
 }
 
+/// The number of whoever plays, in their colour: whoever may choose the people or the team of a place chooses its colour with a press on
+/// it. (It is also behind the name, with all there is to say about the place.)
+fn colour(p: &Person) -> Option<Node> {
+    let Some(Cell::Place { number, color }) = p.cells.first() else { return None };
+    let mine = [id(&format!("tribe:{number}")), id(&format!("team:{number}"))];
+    let of = |c: &Cell| if let Cell::Press { id, .. } = c { mine.contains(id) } else { false };
+    let name = p.cells.iter().find_map(|c| if let Cell::Press { name, .. } | Cell::Name(name) = c { Some(name.clone()) } else { None })?;
+    p.cells.iter().any(of).then(|| press(id(&format!("color:{number}")), row(vec![disc(*color, *number)])).plate(Plate::Quiet).pad(-12.0, 0.0).help(&name))
+}
+
 /// A match before it begins: who plays, on the left; the map on the right; what is said, or to be known, below.
 fn lobby(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     if !Places::fits(b, room, 26.0) || b.h > 640.0 {
@@ -1338,7 +1348,7 @@ fn lobby(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     let people = broad(end);
     b.ornament(space().look("sunk"), x, y, people, end - y);
     match (page.part("people"), page.part("story")) {
-        (Some(Body::People(t)), _) => b.put(scroll(page.id.at(3), wusel_ui::skin::people(t).height(Len::Fit)), x + 8.0, y + 6.0, people - 14.0, end - y - 12.0),
+        (Some(Body::People(t)), _) => b.put(scroll(page.id.at(3), wusel_ui::skin::people_with(t, &colour).height(Len::Fit)), x + 8.0, y + 6.0, people - 14.0, end - y - 12.0),
         (_, Some(Body::Story { title, text, .. })) => b.put(column(vec![label(title).tone(Tone::Accent).lines(2), rich(text).times(SMALL)]).gap(6.0), x + 14.0, y + 10.0, people - 28.0, end - y - 20.0),
         _ => {}
     }
