@@ -156,6 +156,12 @@ impl<T, const SIZE: usize> Pieces<T, SIZE> {
         &self.pieces[n][..(self.len - n * SIZE).min(SIZE)]
     }
 
+    /// The items from `i` to the end of its piece: for whoever reads many that lie side by side.
+    #[inline]
+    pub fn rest(&self, i: usize) -> &[T] {
+        &self.part(i / SIZE)[i % SIZE..]
+    }
+
     /// How many pieces two lists have in common.
     pub fn shared_with(&self, other: &Self) -> usize {
         self.pieces.iter().zip(&other.pieces).filter(|(a, b)| Arc::ptr_eq(a, b)).count()

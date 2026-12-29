@@ -193,6 +193,7 @@
   _isatty
   _kill
   _lchown
+  _ldexpf
   _linkat
   _log
   _log10

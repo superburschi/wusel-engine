@@ -481,6 +481,12 @@ pub trait Ai: Send + Sync {
         false
     }
 
+    /// One of the program's own that is still being tried out, or only another manner of the usual one:
+    /// offered only to whoever asks for experimental things.
+    fn is_on_trial(&self) -> bool {
+        false
+    }
+
     /// What it gets if it has a cheat of [`Cheat::GIFTS`], where that is not the usual.
     fn gifts(&self) -> Vec<Gift> {
         Vec::new()

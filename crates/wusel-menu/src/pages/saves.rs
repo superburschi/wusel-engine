@@ -53,6 +53,9 @@ pub(crate) fn folders<'a>(saves: impl IntoIterator<Item = &'a Save>) -> Vec<Fold
     all
 }
 
+/// What the page of Settlers IV shows, one at a time: of one player, of campaigns, of matches with others, and replays.
+const KINDS_OF_SAVES: [&str; 4] = ["original-alone", "campaigns", "original-multi", "recordings"];
+
 /// The name of its row.
 pub(crate) fn folder_row(map: &str) -> String {
     format!("folder:{map}")
@@ -74,6 +77,10 @@ impl Menu {
 
     /// Out of a folder, if somebody is in one.
     pub(crate) fn leave_save_folder(&mut self) -> bool {
+        // (in Settlers IV the folders stand beside what is in them)
+        if self.is_page_of_four() {
+            return false;
+        }
         let Some(map) = self.save_folder().map(folder_row) else { return false };
         self.at.save_folder = None;
         (self.at.saves.chosen, self.at.saves.seen) = (map, String::new());
@@ -82,6 +89,9 @@ impl Menu {
 
     fn save_items(&self) -> Items {
         let l = &self.at.saves;
+        if self.is_page_of_four() {
+            return self.saves_in_folder();
+        }
         self.kept("save-list", l, || {
             let folder = self.save_folder();
             let inside = |s: &&Save| folder.is_none_or(|map| s.map == map);
@@ -127,6 +137,72 @@ impl Menu {
             let last = all.iter().filter(|s| s.map.is_empty() && !s.unsaved).map(|s| make(s));
             first.chain(maps.iter().map(dir)).chain(last).collect()
         })
+    }
+
+    // ---- Settlers IV: the maps at the left, and what was saved of each beside them ----
+
+    /// Which of [`KINDS_OF_SAVES`] it is.
+    fn kind_of_save(s: &Save) -> usize {
+        match &s.picture {
+            _ if s.network => 2,
+            Some(Picture::Mission(..)) => 1,
+            _ => 0,
+        }
+    }
+
+    /// The kind that is shown: the one somebody chose, else that of what was saved last.
+    fn save_kind(&self) -> usize {
+        let last = || self.world.saves.iter().filter(|s| self.world.offers_any(&s.games)).max_by_key(|s| (s.unsaved, s.written)).map(Menu::kind_of_save);
+        self.at.save_kind.or_else(last).unwrap_or(0)
+    }
+
+    fn saves_of_kind(&self) -> Vec<&Save> {
+        let kind = self.save_kind();
+        self.world.saves.iter().filter(|s| self.world.offers_any(&s.games) && Menu::kind_of_save(s) == kind).collect()
+    }
+
+    /// The map whose savegames are shown: the one somebody chose, else the one saved last.
+    fn folder_of_four(&self) -> Option<String> {
+        let all = folders(self.saves_of_kind());
+        let chosen = self.at.save_folder.as_ref().filter(|m| all.iter().any(|f| f.map == **m));
+        chosen.cloned().or_else(|| all.first().map(|f| f.map.to_string()))
+    }
+
+    fn saves_in_folder(&self) -> Items {
+        let l = &self.at.saves;
+        let folder = self.folder_of_four();
+        self.kept("save-list", l, || {
+            // (whoever searches finds them in all folders)
+            let shown = |s: &&Save| if l.text.is_empty() { Some(&s.map) == folder.as_ref() } else { Menu::fits(&l.text, &[&s.name, &s.map, &s.when]) };
+            let make = |s: &Save| {
+                let sign = [(s.elsewhere, Sign::Globe), (s.build.is_some(), Sign::Swap)].into_iter().find(|s| s.0).map(|s| s.1);
+                let time = if s.seconds > 0 { clock(s.seconds) } else { String::new() };
+                let cells = [time, s.when.clone()];
+                let item = Item { note: cells.join(" · ").into(), cells: cells.map(Into::into).into(), sign, ..Item::new(self.id(&format!("save:{}", s.id)), &s.name) };
+                match &s.broken {
+                    Some(why) => Menu::lock(Item { help: why.as_str().into(), ..item }),
+                    None => item,
+                }
+            };
+            self.saves_of_kind().into_iter().filter(shown).map(make).collect()
+        })
+    }
+
+    fn kinds_of_saves(&self, at: usize) -> Body {
+        let names = KINDS_OF_SAVES.map(|k| self.t(k)).to_vec();
+        Body::Pick(Pick { tabs: true, ..self.pick("save-kind", "", names, at) })
+    }
+
+    /// The parts that the savegames of Settlers IV have before the others: the kinds, and the maps.
+    fn with_folders(&self, p: Page) -> Page {
+        let p = p.with("tabs", self.kinds_of_saves(self.save_kind()));
+        let all = folders(self.saves_of_kind());
+        let now = self.folder_of_four();
+        let none = self.t("no-map");
+        let one = |f: &Folder| Item { note: f.newest().map_or("", |s| &s.when).into(), ..Item::new(self.id(&folder_row(f.map)), if f.map.is_empty() { &none } else { f.map }) };
+        let chosen = all.iter().position(|f| Some(f.map) == now.as_deref());
+        let items = Items { chosen, ..Items::new("save-folders", all.iter().map(one).collect()) };
+        if items.items.is_empty() { p } else { p.with("folders", Body::Items(items)) }
     }
 
     pub(crate) fn save_count(&self, n: usize) -> String {
@@ -202,8 +278,12 @@ impl Menu {
 
     pub(crate) fn saves(&self) -> Page {
         let (l, items) = (&self.at.saves, self.save_items());
-        let mut p = self.list_page("saves", l, &items, |t| self.world.saves.iter().any(|s| of_game(&s.games, t)), self.world.saves.iter().filter(|s| self.world.offers_any(&s.games)).count());
-        if let Some(map) = self.save_folder() {
+        let many = self.world.saves.iter().filter(|s| self.world.offers_any(&s.games)).count();
+        let mut p = self.list_page("saves", l, &items, |t| self.world.saves.iter().any(|s| of_game(&s.games, t)), many);
+        if self.is_page_of_four() {
+            p.title = self.t("original-load").into();
+            p = self.with_folders(p);
+        } else if let Some(map) = self.save_folder() {
             p.title = map.into();
             p.parts.retain(|x| x.slot != "game");
         }
@@ -252,7 +332,7 @@ impl Menu {
             p = p.with("act", Body::Items(Items::new("save-act", act)));
         }
         // (the start page of one game has no other way to them)
-        if self.world.only.is_some() && self.tidy() {
+        if self.world.only.is_some() && self.tidy() && !self.is_page_of_four() {
             p = p.with("more", self.small_items("saves-more", vec![self.small("replays", "replays", Some(Sign::Play))]));
         }
         p
@@ -262,6 +342,10 @@ impl Menu {
         let (l, items) = (&self.at.replays, self.replay_items());
         let there = |t: &str| self.world.replays.iter().any(|r| of_game(&r.games, t));
         let mut p = self.list_page("replays", l, &items, there, self.world.replays.iter().filter(|r| self.world.offers_any(&r.games)).count());
+        if self.is_page_of_four() {
+            p.title = self.t("original-load").into();
+            p = p.with("tabs", self.kinds_of_saves(KINDS_OF_SAVES.len() - 1));
+        }
         if let Some(r) = self.seen_row(&items, l).and_then(|n| self.replay_named(&n)) {
             let mut lines = vec![r.map.clone(), self.games_line(&r.games), r.when.clone(), self.tw("played", &[("time", &clock(r.seconds))])];
             if !r.players.is_empty() {
@@ -319,6 +403,21 @@ impl Menu {
                 let tag = tags.get(*n).copied().unwrap_or("").to_string();
                 if let Some(l) = self.at.list(kind) {
                     l.game = tag;
+                }
+            }
+            (What::Choose(n), "save-kind") => {
+                (self.at.save_folder, self.at.saves.chosen, self.at.saves.seen) = Default::default();
+                if *n + 1 == KINDS_OF_SAVES.len() {
+                    if saves {
+                        self.open(ui, "replays");
+                    }
+                    return;
+                }
+                self.at.save_kind = Some(*n);
+                match saves {
+                    true => ui.to_top(),
+                    false if self.comes_from("replays", "saves") => self.back(ui),
+                    false => self.open(ui, "saves"),
                 }
             }
             (What::Press, "replays") if saves => self.open(ui, "replays"),

@@ -217,6 +217,8 @@ pub struct Shown<'a> {
     pub live: bool,
     /// Everybody's number in their country.
     pub numbered: bool,
+    /// The option `map_marks`: only who fights is a soldier, and the enemy's thieves and saboteurs that were seen through.
+    pub marks: bool,
     pub worn: &'a Worn,
 }
 
@@ -268,11 +270,40 @@ impl Shown<'_> {
         border.then(|| (q565(self.worn.rgb(owner - 1).map(i32::from)), false))
     }
 
+    /// The same for the cells of a row that have something. Of the million cells of a large map most have nothing:
+    /// they are passed over without a look at anything else.
+    fn on_row(&self, y: i32, mut found: impl FnMut(Pos, [u8; 3], bool)) {
+        let land = &self.game.world;
+        let row = land.idx(Pos::new(0, y));
+        let mut x = 0;
+        while x < land.w {
+            let things = land.map_obj.rest(row + x as usize);
+            let owners = land.owner.rest(row + x as usize);
+            let stones: &[bool] = match self.mask & 8 != 0 || self.game.mil.border.is_empty() {
+                true => &[],
+                false => self.game.mil.border.rest(row + x as usize),
+            };
+            let long = things.len().min(owners.len()).min((land.w - x) as usize);
+            let (things, owners) = (&things[..long], &owners[..long]);
+            for (i, (thing, owner)) in things.iter().zip(owners).enumerate() {
+                // (without any stones there are none to look for)
+                let owned = *owner != 0 && (self.mask & 8 != 0 || stones.get(i) == Some(&true));
+                if *thing == 0 && !owned {
+                    continue;
+                }
+                let p = Pos::new(x + i as i32, y);
+                if let Some((color, object)) = self.on(p) {
+                    found(p, color, object);
+                }
+            }
+            x += long as i32;
+        }
+    }
+
     /// What this player sees in somebody or a house: enemies in disguise are none.
     fn what(&self, e: &Entity) -> Option<What> {
         use wusel_game::specialists::{SABOTEUR, THIEF};
-        // (with the option only who fights is a soldier, and the enemy's thieves and saboteurs that were seen through)
-        let fights = |stype: u16| match crate::options::on("map_marks") {
+        let fights = |stype: u16| match self.marks {
             true => super::ui::glance::is_soldier(stype) || matches!(stype, SABOTEUR | THIEF) && self.viewer.is_some_and(|v| v != e.owner),
             false => wusel_game::military::warrior_type(stype) != 0,
         };
@@ -388,18 +419,14 @@ impl Minimap {
             }
         }
         for _ in 0..parts {
+            // (whole rows: what lies side by side is read quickly)
             let part = (self.parts.wrapping_mul(NEXT) % PARTS) as i32;
-            let (px, py) = (part % 8, part / 8);
-            for y in (py..world.h).step_by(8) {
-                for x in (px..world.w).step_by(8) {
-                    let p = Pos::new(x, y);
-                    if let Some((color, object)) = shown.on(p) {
-                        changed |= self.mark((world.w, world.h), p, color, object);
-                    }
-                }
+            for y in (part..world.h).step_by(PARTS as usize) {
+                shown.on_row(y, |p, color, object| self.set((world.w, world.h), p, color, object));
+                changed |= self.show_row(world.h, y);
             }
-            for j in (py..n).step_by(8) {
-                for i in (px..n).step_by(8) {
+            for j in (part..n).step_by(PARTS as usize) {
+                for i in 0..n {
                     // (somebody has gone: the border below them, or the land)
                     let color = shows(&self.marks[(j * n + i) as usize], self.parts);
                     changed |= self.put(i, j, color.unwrap_or_else(|| shown.land(n, i, j)));
@@ -439,29 +466,50 @@ impl Minimap {
         changed
     }
 
+    /// The pixels of one side of the map that a cell of a side this long has: on a large map there are several.
+    fn pixels(&self, v: i32, size: i32) -> std::ops::Range<i32> {
+        let n = self.shape.n;
+        let first = ((v as f32 * (n as f32 / size as f32)).round() as i32).min(n - 1);
+        first..(first + (n - 1) / size + 1).min(n)
+    }
+
     /// Somebody, a house (`object`) or a border on a cell of a land of this size; whether the
     /// picture is another one now.
-    fn mark(&mut self, (w, h): (i32, i32), p: Pos, color: [u8; 3], object: bool) -> bool {
-        let n = self.shape.n;
-        let harmless = object && color == q565(OTHER.map(i32::from));
-        let new = Mark { seen: self.parts, order: u32::from(harmless) << 31 | (p.y * w + p.x) as u32, color };
-        let at = |v: i32, size: i32| ((v as f32 * (n as f32 / size as f32)).round() as i32).min(n - 1);
-        let (i0, j0) = (at(p.x, w), at(p.y, h));
-        // (on a large map a cell has several pixels)
-        let (i1, j1) = ((n - 1) / w + 1, (n - 1) / h + 1);
+    fn mark(&mut self, land: (i32, i32), p: Pos, color: [u8; 3], object: bool) -> bool {
+        self.set(land, p, color, object);
+        self.show(self.pixels(p.x, land.0), self.pixels(p.y, land.1))
+    }
+
+    /// Shows what was marked in a row of a land this high. Only once all of it is marked: until then those who
+    /// have not been looked at again would seem to be gone, and the picture another one.
+    fn show_row(&mut self, h: i32, y: i32) -> bool {
+        self.show(0..self.shape.n, self.pixels(y, h))
+    }
+
+    /// Shows what was marked just now on these pixels; whether the picture is another one.
+    fn show(&mut self, columns: std::ops::Range<i32>, rows: std::ops::Range<i32>) -> bool {
         let mut changed = false;
-        for (i, j) in (j0..(j0 + j1).min(n)).flat_map(|j| (i0..(i0 + i1).min(n)).map(move |i| (i, j))) {
-            let marks = &mut self.marks[(j * n + i) as usize];
-            let mark = &mut marks[usize::from(object)];
-            if mark.fresh(new.seen) && mark.order < new.order {
-                continue;
-            }
-            *mark = new;
-            if let Some(color) = shows(marks, new.seen) {
+        for (i, j) in rows.flat_map(|j| columns.clone().map(move |i| (i, j))) {
+            let marks = &self.marks[(j * self.shape.n + i) as usize];
+            if marks.iter().any(|m| m.seen == self.parts) && let Some(color) = shows(marks, self.parts) {
                 changed |= self.put(i, j, color);
             }
         }
         changed
+    }
+
+    /// Marks somebody, a house (`object`) or a border on a cell of a land of this size.
+    fn set(&mut self, (w, h): (i32, i32), p: Pos, color: [u8; 3], object: bool) {
+        let n = self.shape.n;
+        let harmless = object && color == q565(OTHER.map(i32::from));
+        let new = Mark { seen: self.parts, order: u32::from(harmless) << 31 | (p.y * w + p.x) as u32, color };
+        let (columns, rows) = (self.pixels(p.x, w), self.pixels(p.y, h));
+        for (i, j) in rows.flat_map(|j| columns.clone().map(move |i| (i, j))) {
+            let mark = &mut self.marks[(j * n + i) as usize][usize::from(object)];
+            if !(mark.fresh(new.seen) && mark.order < new.order) {
+                *mark = new;
+            }
+        }
     }
 
     fn numbers(&self, shown: &Shown) -> Numbers {
@@ -606,7 +654,7 @@ mod tests {
         game.rebuild_border();
         let worn = Worn::default();
         for (mask, live, shape) in [(7, true, SMALL), (7, false, SMALL), (15, true, SMALL), (7, true, Shape::large(2)), (15, false, Shape::large(3))] {
-            let shown = Shown { game: &game, me: 1, viewer: None, fog: None, mask, live, numbered: false, worn: &worn };
+            let shown = Shown { game: &game, me: 1, viewer: None, fog: None, mask, live, numbered: false, marks: true, worn: &worn };
             let mut map = Minimap::new(shape);
             let mut now = Instant::now();
             assert!(map.update(&shown, now, Vec::new).is_some());

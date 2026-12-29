@@ -11,7 +11,7 @@
 //! very state that was checked. A map that has come since, or has changed, has
 //! no address before somebody checked it: `library/collection.py`.
 
-use crate::entry::{Allowed, Entry, Get, Kind, Permission, Source, Words};
+use crate::entry::{Allowed, Entry, Get, Kind, Permission, Preview, Source, Words};
 use crate::error::{Error, Result};
 use crate::facts::hex;
 use crate::http::{Client, Request};
@@ -45,8 +45,16 @@ pub struct Files {
     /// The folder of the state that was checked; ends with `/`.
     pub at: String,
     pub allowed: Allowed,
-    /// [`Files::key`] of each, and its size.
-    pub checked: Arc<HashMap<String, u64>>,
+    /// By the [`Files::key`] of each.
+    pub checked: Arc<HashMap<String, Checked>>,
+}
+
+/// A map that was checked.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Checked {
+    pub bytes: u64,
+    /// SHA-256 and size of the picture of its land.
+    pub picture: Option<(String, u64)>,
 }
 
 impl Files {
@@ -55,15 +63,31 @@ impl Files {
         hex(&Sha256::digest(format!("{path} {}", sha256.to_ascii_lowercase())))
     }
 
-    /// Lines with key and size.
-    fn list(text: &str) -> HashMap<String, u64> {
-        let of = |l: &str| l.split_once(' ').and_then(|(key, bytes)| Some((key.to_string(), bytes.parse().ok()?)));
+    /// Lines with key and size, and hash and size of the picture if there is one.
+    fn list(text: &str) -> HashMap<String, Checked> {
+        let of = |l: &str| {
+            let words: Vec<&str> = l.split(' ').collect();
+            let (key, bytes, picture) = match words[..] {
+                [key, bytes] => (key, bytes, None),
+                [key, bytes, hash, size] => (key, bytes, Some((hash.to_string(), size.parse().ok()?))),
+                _ => return None,
+            };
+            Some((key.to_string(), Checked { bytes: bytes.parse().ok()?, picture }))
+        };
         text.lines().filter(|l| !l.starts_with('#')).filter_map(of).collect()
     }
 
-    fn get(&self, path: &str, sha256: &str) -> Option<Get> {
-        let bytes = *self.checked.get(&Self::key(path, sha256))?;
-        Some(Get { url: format!("{}{path}", self.at), bytes, sha256: sha256.to_ascii_lowercase(), ..Get::default() })
+    /// The map at this place, and its picture at the other one.
+    fn get(&self, path: &str, sha256: &str, picture: Option<&str>) -> Option<(Get, Option<Preview>)> {
+        let checked = self.checked.get(&Self::key(path, sha256))?;
+        let preview = checked.picture.as_ref().zip(picture).map(|((hash, bytes), path)| Preview {
+            from: "url".into(),
+            url: format!("{}{path}", self.at),
+            bytes: *bytes,
+            sha256: hash.clone(),
+        });
+        let get = Get { url: format!("{}{path}", self.at), bytes: checked.bytes, sha256: sha256.to_ascii_lowercase(), ..Get::default() };
+        Some((get, preview))
     }
 }
 
@@ -111,6 +135,8 @@ struct Line {
     /// For the way to its page, and its place in the collection.
     #[serde(rename = "map_url")]
     map: String,
+    #[serde(rename = "preview_url")]
+    picture: String,
     #[serde(rename = "map_sha256")]
     sha256: String,
 }
@@ -151,7 +177,9 @@ fn entry(c: &Collection, l: &Line) -> std::result::Result<Entry, String> {
     let has = |word: &str| upper.contains(word);
     let random = has("RANDOM") && has("MIRRORED");
     let place = place_of(&c.source.page, &escaped(&l.map));
-    let get = c.files.as_ref().zip(place.as_ref()).and_then(|(f, p)| f.get(&p.path, &l.sha256));
+    let picture = place_of(&c.source.page, &escaped(&l.picture)).map(|p| p.path);
+    let found = c.files.as_ref().zip(place.as_ref()).and_then(|(f, p)| f.get(&p.path, &l.sha256, picture.as_deref()));
+    let (get, preview) = found.map_or((None, None), |(get, preview)| (Some(get), preview));
     Ok(Entry {
         id: format!("{}/{}/{name}", c.game, c.key),
         game: c.game.clone(),
@@ -174,6 +202,7 @@ fn entry(c: &Collection, l: &Line) -> std::result::Result<Entry, String> {
         source: c.key.clone(),
         page: place.and_then(|p| p.page()).unwrap_or_else(|| c.source.page.clone()),
         get,
+        preview,
         known: vec![l.sha256.to_ascii_lowercase()],
         ..Entry::default()
     })
@@ -399,12 +428,15 @@ mod tests {
     /// Without a yes there is never an address, and with one only for what was checked.
     #[test]
     fn an_address_needs_a_yes_and_a_check() {
-        let line = |name: &str, n: u8| json!({"name": name, "map_url": format!("{HOST}/Maps/{name}.map"), "map_sha256": sha(n).to_uppercase()});
+        let line = |name: &str, n: u8| {
+            json!({"name": name, "map_url": format!("{HOST}/Maps/{name}.map"), "preview_url": format!("{HOST}/Maps/Previews/{name}.png"),
+                   "map_sha256": sha(n).to_uppercase()})
+        };
         let text = json!([line("Two Rivers", 1), line("changed", 2), line("moved", 3), line("new", 4)]).to_string();
         let mut c = collection();
         assert!(read(&c, text.as_bytes()).unwrap().0.iter().all(|e| e.get.is_none() && e.allowed_by.is_none()));
         let list = [("Maps/Two%20Rivers.map", 1, 700), ("Maps/changed.map", 9, 700), ("Maps/old/moved.map", 3, 700)];
-        let checked = list.map(|(path, n, bytes)| (Files::key(path, &sha(n)), bytes)).into();
+        let checked = list.map(|(path, n, bytes)| (Files::key(path, &sha(n)), Checked { bytes, picture: Some((sha(7), 70)) })).into();
         let allowed = Allowed { by: "its publisher".into(), on: "2026-12-26".into() };
         let at = "https://raw.githubusercontent.com/somebody/maps/0123abc/".to_string();
         c.files = Some(Files { at, allowed: allowed.clone(), checked: Arc::new(checked) });
@@ -413,7 +445,10 @@ mod tests {
         assert_eq!(get.url, "https://raw.githubusercontent.com/somebody/maps/0123abc/Maps/Two%20Rivers.map");
         assert_eq!((get.bytes, get.sha256.as_str(), all[0].permission), (700, sha(1).as_str(), Permission::Yes));
         assert_eq!(all[0].allowed_by.as_ref(), Some(&allowed));
-        assert!(all[1..].iter().all(|e| e.get.is_none() && e.allowed_by.is_none() && !e.permission.to_download()));
+        let picture = all[0].preview.as_ref().unwrap();
+        assert_eq!(picture.url, "https://raw.githubusercontent.com/somebody/maps/0123abc/Maps/Previews/Two%20Rivers.png");
+        assert_eq!((picture.from.as_str(), picture.bytes, &picture.sha256), ("url", 70, &sha(7)));
+        assert!(all[1..].iter().all(|e| e.get.is_none() && e.preview.is_none() && e.allowed_by.is_none() && !e.permission.to_download()));
         // a yes says who and when
         for (by, on) in [("", "2026-12-26"), ("its publisher", "")] {
             c.files.as_mut().unwrap().allowed = Allowed { by: by.into(), on: on.into() };
@@ -433,7 +468,12 @@ mod tests {
             // one fixed state of the project itself
             let commit = files.at.strip_prefix("https://raw.githubusercontent.com/settlers-united/s4-maps/").and_then(|c| c.strip_suffix('/')).unwrap();
             assert!(commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()), "{commit}");
-            assert!(files.checked.len() > 1000 && files.checked.iter().all(|(key, bytes)| is_sha256(key) && (1..=index::MAX_MAP).contains(bytes)));
+            assert!(files.checked.len() > 1000);
+            for (key, map) in files.checked.iter() {
+                assert!(is_sha256(key) && (1..=index::MAX_MAP).contains(&map.bytes), "{key}");
+                let (hash, bytes) = map.picture.as_ref().expect("a picture of its land");
+                assert!(is_sha256(hash) && (1..=index::MAX_PICTURE).contains(bytes), "{key}");
+            }
         }
         let lines = CHECKED.map(|(_, text)| text.lines().filter(|l| !l.starts_with('#')).count());
         assert_eq!(lines, CHECKED.map(|(_, text)| Files::list(text).len()), "a broken line, or one twice");

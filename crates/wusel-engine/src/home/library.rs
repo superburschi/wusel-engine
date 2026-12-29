@@ -129,10 +129,9 @@ impl Shelf {
 }
 
 /// The games whose maps by others are looked for in the collections: nobody plays those of a game
-/// they do not have, and in the original there are none.
+/// they do not have.
 fn collected() -> Vec<GameId> {
-    let on = crate::options::on("community_maps");
-    [GameId::S3, GameId::S4].into_iter().filter(|g| on && wusel_match::files::folder(*g).is_some()).collect()
+    [GameId::S3, GameId::S4].into_iter().filter(|g| wusel_match::files::folder(*g).is_some()).collect()
 }
 
 /// Whether the page of maps has a list of those of this source.

@@ -69,9 +69,19 @@ fn played() -> String {
     settings::get().last_tribe.unwrap_or_default()
 }
 
+/// Our own menu for this game in place of the one it had. (Settlers IV has one menu, made of its own pictures.)
+fn drawn(g: GameId) -> bool {
+    g != GameId::S4 && options::on("menus_drawn")
+}
+
+/// The menu is that of Settlers IV: there is nothing to choose about what it is like.
+pub fn is_settled() -> bool {
+    options::value("menu") == 0 && original(None) == Some(GameId::S4)
+}
+
 /// This game can lend its menu: ours for it needs nothing of its files, not even its name.
 fn lends(g: GameId) -> bool {
-    files::folder(g).is_some_and(|f| options::on("menus_drawn") || Original::is_there(g, &f))
+    files::folder(g).is_some_and(|f| drawn(g) || Original::is_there(g, &f))
 }
 
 /// The original game whose menu it is: of the match it lies over, else the one chosen last, else
@@ -105,7 +115,7 @@ impl Asked {
 
     /// Looks at the disk.
     pub fn which(&self) -> Which {
-        let of = |g: GameId| match self.drawn {
+        let of = |g: GameId| match self.drawn && g != GameId::S4 {
             true => Which::Drawn(g, self.language),
             false => Which::Original(g, self.language, self.fine && g == GameId::S4 && crate::hd::folder().is_some()),
         };

@@ -431,7 +431,7 @@ fn lasts(g: &Game, me: u8, spot: &Spot) -> bool {
     }
     let why = g.why_idle(id);
     match what {
-        Notice::NoSoldiers => g.mil.towers.contains_key(&id) && g.tower_counts(id).0 == [0, 0],
+        Notice::NoSoldiers => g.mil.towers.contains_key(&id) && g.inside_tower(id) == [0, 0],
         Notice::NoSettler => matches!(why, Some(Idle::NoCarrier | Idle::NoWorker | Idle::NoTool(_))),
         Notice::NoTool(_) => matches!(why, Some(Idle::NoTool(_) | Idle::NoCarrier)),
         _ => matches!(why, Some(Idle::NothingFound | Idle::Empty)),

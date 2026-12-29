@@ -842,7 +842,7 @@ impl Lay<'_> {
                 (s.size * s.line).ceil() * *lines as f32
             }
             Kind::Rows(r) if matches!(self.t.items[i].node.h, Len::Fill(_)) => {
-                (if r.card_w > 0.0 { 1.0 } else { 2.0 }) * m.px(r.row_h).max(m.target)
+                (if r.card_w > 0.0 { 1.0 } else { 2.0 }) * m.px(r.row_h).max(if r.dense { 1.0 } else { m.target })
             }
             Kind::Rows(_) => self.rows_size(i, w).1,
             Kind::Carousel { .. } => m.px(320.0),
@@ -900,10 +900,10 @@ impl Lay<'_> {
     /// to the next.
     fn rows_size(&self, i: usize, w: f32) -> (usize, f32, (f32, f32)) {
         let Kind::Rows(r) = &self.t.items[i].node.kind else { return (1, 0.0, (w, 1.0)) };
-        let Rows { count, row_h, card_w, .. } = *r;
+        let Rows { count, row_h, card_w, dense, .. } = *r;
         let gap = self.gap(i);
         let cols = if card_w > 0.0 { (((w + gap) / (self.m.px(card_w) + gap)) as usize).max(1) } else { 1 };
-        let step = ((w + gap) / cols as f32, self.m.px(row_h).max(self.m.target) + gap);
+        let step = ((w + gap) / cols as f32, self.m.px(row_h).max(if dense { 1.0 } else { self.m.target }) + gap);
         (cols, count.div_ceil(cols) as f32 * step.1 - gap, step)
     }
 
@@ -1069,7 +1069,7 @@ impl Lay<'_> {
                     let much = self.t.inside(k).end() - k > MUCH;
                     let long = if much { self.height(k, beside) } else { 0.0 };
                     h = if long > inner.h * 1.5 { long } else { self.height(k, inner.w) };
-                    if h > inner.h + 0.5 {
+                    if h > inner.h + 0.5 || self.th.bar_stays && self.t.items[i].node.steady {
                         (w, h) = (beside, self.height(k, beside));
                     }
                 }

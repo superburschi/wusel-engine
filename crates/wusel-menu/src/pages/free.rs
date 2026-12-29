@@ -87,6 +87,8 @@ pub struct Free {
     pub pictures: BTreeMap<u8, bool>,
     /// Somebody has asked for the colours that have no name.
     pub all_colors: bool,
+    /// How the match on this random map is to begin, until the map is there.
+    pub wished: Option<(Option<PathBuf>, super::chance::Wish)>,
 }
 
 /// The goods at the start.
@@ -989,6 +991,7 @@ impl Menu {
                         self.arrange_test_match();
                     }
                 }
+                self.grant_wish();
                 self.give_other_numbers(&before);
                 if let Some(s) = self.world.setup.clone() {
                     self.out(Out::Setup(Box::new(s)));
@@ -1328,7 +1331,7 @@ impl Menu {
         Item {
             pic,
             badge: badge(tag(s.map.game)).into(),
-            note: Menu::line(&[&word, &self.room_line(s), &size]).into(),
+            note: Menu::line(&[&word, &self.room_line(s), &size, self.mode_of_match(s).unwrap_or_default()]).into(),
             sign: trial.then_some(Sign::Trial),
             ..super::named(item, &s.title())
         }
@@ -1363,7 +1366,17 @@ impl Menu {
         // (what is said here is not said again)
         let changed = self.other_rules_of(s).iter().flat_map(|g| &g.1).filter(|e| e.changed && out.iter().all(|o| o.id != e.id)).count();
         let says = if changed == 0 { String::new() } else { self.tw("rules-changed", &[("n", &changed.to_string())]) };
-        out.push(Entry::new(self.id(MORE_RULES), &self.t("rules-more"), &self.t("rules-more-help"), Value::Press(says.into())));
+        if self.is_page_of_four() {
+            // (the words of the game's own page)
+            for e in &mut out {
+                for (of, word) in [("rules-preset", "map-presets"), ("opt:goal", "key-goal"), ("goods", "key-goods")] {
+                    if e.id == self.id(of) {
+                        e.name = self.t(word).into();
+                    }
+                }
+            }
+        }
+        out.push(Entry::new(self.id(MORE_RULES), &self.t(if self.is_page_of_four() { "presets-other" } else { "rules-more" }), &self.t("rules-more-help"), Value::Press(says.into())));
         out
     }
 
@@ -1662,6 +1675,8 @@ impl Menu {
             "showcase"
         } else if self.at.free.testing {
             "test-match"
+        } else if self.is_page_of_four() {
+            "new-match-four"
         } else {
             "free"
         });
@@ -1675,6 +1690,10 @@ impl Menu {
             p = p.with("story", Body::Story { title: title.into(), text: plain(&failed.unwrap_or_default()).into(), pic: None });
         }
         p = p.with("map", Body::Items(Items::new("free-map", vec![self.map_item()])));
+        if self.is_page_of_four() && w.host() {
+            // (for a look that shows the map and has a button for another one below it)
+            p.aside.push(self.small("maps", "free-other-map", None));
+        }
         // the button is always there and says one word; what is in the way stands with the rest about the match
         // (for a guest that is the host's business)
         let way = self.in_the_way().filter(|_| w.host() && w.setup.is_some() && self.at.free.waiting.is_none());
@@ -1726,7 +1745,8 @@ impl Menu {
         };
         let modes = w.setup.as_ref().filter(|s| s.scripted()).map(|s| format!("{}: {}", self.t("modes"), self.modes_line(s)));
         let goal = modes.or_else(|| self.other_goal(w.setup.as_ref()?)).unwrap_or_default();
-        let peace = w.setup.as_ref().and_then(|s| self.peace_at_first(s)).unwrap_or_default();
+        // (on the board of Settlers IV the peace stands among the fields)
+        let peace = w.setup.as_ref().filter(|_| !self.is_page_of_four()).and_then(|s| self.peace_at_first(s)).unwrap_or_default();
         let rules = self.host_chooses().unwrap_or_else(|| Menu::line(&[&again, &goal, &peace]));
         let cheats = if w.together() && self.with_cheats() { self.t("with-cheats") } else { String::new() };
         let marked = w.setup.as_ref().is_some_and(|s| !s.campaign && s.computer_places().iter().any(|n| s.at(*n).next().is_none() && s.place(*n).and_then(|p| p.computer.as_ref()).is_some_and(self::cheats)));
@@ -1887,6 +1907,10 @@ impl Menu {
         let Some(s) = self.arranged() else { return };
         // (as it was arranged: chance decides anew the next time)
         if let Some(p) = self.plan_now() {
+            // (whoever only looked at a random map has not played on it)
+            if let Some(key) = self.at.keyed.key.filter(|k| self.is_page_of_four() && p.path.as_ref() == Some(&k.path())) {
+                self.has_played(&key);
+            }
             self.world.memory.last = Some(p);
             (self.at.free.recalled, self.touched) = (false, true);
         }

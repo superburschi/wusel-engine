@@ -3651,6 +3651,7 @@ impl Scene {
             mask: self.ui.minimap_mask,
             live: crate::options::on("live_map"),
             numbered: self.numbered(),
+            marks: crate::options::on("map_marks"),
             worn: &self.sprites.worn,
         };
         let others = || self.session.running().mixed().map(|m| m.people(GameId::S4)).unwrap_or_default();

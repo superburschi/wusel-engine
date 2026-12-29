@@ -57,6 +57,13 @@ pub struct Walker {
     fine_failures: u8,
 }
 
+impl Walker {
+    /// Where he is going, without the way there.
+    pub(crate) fn outline(&self) -> Walker {
+        Walker { coarse: VecDeque::new(), fine: VecDeque::new(), ..*self }
+    }
+}
+
 impl Default for Walker {
     fn default() -> Self {
         Self {

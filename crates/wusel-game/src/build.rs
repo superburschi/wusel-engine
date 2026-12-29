@@ -221,41 +221,38 @@ impl Game {
         let mut h = [0i32; (N * N) as usize];
         let mut orig = [0i32; (N * N) as usize];
         let mut st = [0u8; (N * N) as usize];
-        // the rows in which something has moved
-        let mut moved = 0u32;
+        // the rows in which something has moved, and those in which something ever has
+        let (mut moved, mut touched) = (0u32, 0u32);
         const FIXED: u8 = 100;
-        for j in 0..N {
-            for i in 0..N {
-                let k = (j * N + i) as usize;
-                st[k] = 0;
-                let p = Pos::new(at.x - 15 + i, at.y - 15 + j);
-                if !w.inside(p) {
-                    st[k] = FIXED;
-                    continue;
-                }
-                let c = w.idx(p);
-                h[k] = w.height[c] as i32;
-                orig[k] = h[k];
-                if i == 0 || j == 0 || i == N - 1 || j == N - 1 {
-                    st[k] = FIXED;
-                } else if w.flags[c] & flag::DIG != 0 {
-                    st[k] = FIXED;
-                    for (dx, dy) in DIRS {
-                        let (ni, nj) = (i + dx, j + dy);
-                        if (0..N).contains(&ni) && (0..N).contains(&nj) {
-                            st[(nj * N + ni) as usize] = FIXED;
-                        }
-                    }
-                } else if w.flags[c] & 0x49 != 0 && !(dark && self.dark_swallows(c))
-                    || w.owner[c] != owner
-                    || w.ground[c] >> 4 == 3
-                {
-                    st[k] = FIXED;
-                }
+        const UNKNOWN: u8 = 255;
+        st.fill(UNKNOWN);
+        let edge = |i: i32, j: i32| i == 0 || j == 0 || i == N - 1 || j == N - 1;
+        let is_dug = |i: i32, j: i32| {
+            let p = Pos::new(at.x - 15 + i, at.y - 15 + j);
+            !edge(i, j) && w.inside(p) && w.flags[w.idx(p)] & flag::DIG != 0
+        };
+        // Whether a cell can be moved, and how high it is. (Most of the window is never asked for.)
+        let look = |k: usize| -> (u8, i32) {
+            let (i, j) = (k as i32 % N, k as i32 / N);
+            let p = Pos::new(at.x - 15 + i, at.y - 15 + j);
+            if !w.inside(p) {
+                return (FIXED, 0);
             }
-        }
+            let c = w.idx(p);
+            let fixed = edge(i, j)
+                || w.flags[c] & flag::DIG != 0
+                || w.flags[c] & 0x49 != 0 && !(dark && self.dark_swallows(c))
+                || w.owner[c] != owner
+                || w.ground[c] >> 4 == 3
+                // (beside what is dug already, but only on these sides)
+                || [(1, 0), (1, 1), (0, 1)].iter().any(|(dx, dy)| is_dug(i + dx, j + dy));
+            (if fixed { FIXED } else { 0 }, w.height[c].into())
+        };
         for &c in &dig {
             let k = win(c)?;
+            if st[k] == UNKNOWN {
+                orig[k] = look(k).1;
+            }
             h[k] = h0;
             st[k] = 1;
             moved |= 1 << (k as i32 / N);
@@ -266,6 +263,7 @@ impl Game {
                     continue;
                 }
                 moved &= !(1 << j);
+                touched |= 1 << j;
                 for i in 1..N - 1 {
                     let k = (j * N + i) as usize;
                     if st[k] != 1 {
@@ -282,6 +280,10 @@ impl Game {
                     ];
                     for ((dx, dy), lo, hi) in checks {
                         let nk = ((j + dy) * N + (i + dx)) as usize;
+                        if st[nk] == UNKNOWN {
+                            (st[nk], orig[nk]) = look(nk);
+                            h[nk] = orig[nk];
+                        }
                         for bound in [lo, hi] {
                             let violated = if bound == lo { h[nk] < lo } else { h[nk] > hi };
                             if violated {
@@ -300,7 +302,7 @@ impl Game {
         }
         let mut cost = 0u32;
         let mut dig_map = Vec::new();
-        for j in 1..N - 1 {
+        for j in (1..N - 1).filter(|j| touched & 1 << j != 0) {
             for i in 1..N - 1 {
                 let k = (j * N + i) as usize;
                 let d = (h[k] - orig[k]).unsigned_abs();

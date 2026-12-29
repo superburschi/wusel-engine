@@ -30,7 +30,7 @@ you want.
 
 <p align="center">
   <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Setup.exe"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-windows.webp" width="200" alt="Download for Windows: the setup, 64-bit"></a>
-  <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Online-Setup.exe"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-online.webp" width="200" alt="Online setup for Windows: a tiny file that loads the newest version"></a>
+  <a href="https://github.com/wusel-engine/setup/releases/latest/download/Wusel-Engine-Online-Setup.exe"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-online.webp" width="200" alt="Online setup for Windows: a tiny file that loads the newest version"></a>
   <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Linux.tar.gz"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-linux.webp" width="200" alt="Download for Linux and Steam Deck"></a>
   <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-macOS.zip"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-macos.webp" width="200" alt="Download for macOS, Apple Silicon and Intel"></a>
   <a href="https://github.com/wusel-engine/wusel-engine/releases/latest/download/Wusel-Engine-Android.apk"><img src="https://raw.githubusercontent.com/wusel-engine/media/main/brand/get-android.webp" width="200" alt="Download for Android phones and tablets"></a>
@@ -53,9 +53,10 @@ The [latest release](https://github.com/wusel-engine/wusel-engine/releases/lates
 | System | File |
 |---|---|
 | **Windows** (64-bit) | `wusel-engine-…-setup.exe`: start it, press *Install* |
-| Windows, a small file | `Wusel-Engine-Online-Setup.exe`: loads the newest setup, checks it and starts it |
+| Windows, a small file | [`Wusel-Engine-Online-Setup.exe`](https://github.com/wusel-engine/setup/releases/latest/download/Wusel-Engine-Online-Setup.exe): loads the newest setup, checks it and starts it. Its address never changes, and it has [a repository of its own](https://github.com/wusel-engine/setup) |
 | Windows, without installing | `wusel-engine-…-windows-x86_64.zip`: unpack, start `wusel-engine.exe` |
 | Linux, Steam Deck | `wusel-engine-…-linux-x86_64.tar.gz`: unpack, start `wusel-engine`, or `wusel-engine-setup` for an entry in the menu |
+| Linux, in one line | `curl -fsSL https://github.com/wusel-engine/setup/releases/latest/download/Wusel-Engine-Online-Setup.sh \| sh`: loads the newest version, checks it and puts it into your menu |
 | Linux, as one file | `wusel-engine-…-x86_64.AppImage`: put it where you like, allow it to be started, start it. It asks about the start menu and keeps itself up to date |
 | macOS (Apple Silicon and Intel) | `wusel-engine-…-macos-universal.zip`: unpack, open *Wusel Engine*. It may come a little later than the others |
 | Android (64-bit ARM) | `wusel-engine-…-android.apk` |

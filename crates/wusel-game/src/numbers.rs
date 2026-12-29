@@ -281,7 +281,7 @@ impl Numbers {
             saboteur_reach: 0,
             thief_drops: 0,
             // -, warship, ferry, transport ship, war machine, cart
-            vehicle_step: [8, 8, 8, 8, 14, 11],
+            vehicle_step: [8; 6],
             vehicle_range: [20; 6],
             vehicle_view: [20, 25, 25, 25, 20, 20],
             machines_all: 0,
@@ -678,6 +678,7 @@ impl Rules {
         }
         r.change(changes, &mut hash);
         r.changes = changes.clone();
+        r.animals = Default::default();
         if hash != original.hash {
             r.hash = hash;
             r.original = Some(Arc::new(original.clone()));

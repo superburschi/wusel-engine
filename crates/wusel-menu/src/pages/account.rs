@@ -35,12 +35,28 @@ impl Menu {
             all.push(Entry { note: note.into(), ..Entry::new(self.id("keep-saves"), &self.t("keep-saves"), "", Value::Switch(k.on)) });
         }
         all.push(press("zip-saves", "save"));
+        if self.is_page_of_four()
+            && let Some(e) = all.last_mut()
+        {
+            // (where they go is said to whoever is at it)
+            (e.help, e.name) = (format!("{}. {}", e.name, e.help).into(), self.t("account-export").into());
+        }
+        if self.is_page_of_four() {
+            // (what is won in the campaigns, as a file: there is a page for that kind of thing)
+            all.extend([press("keep-progress", "save"), press("take-progress", "load")]);
+        }
         all.extend(keeps.filter(|_| !nameless).map(|_| press("forget-saves", "delete")));
         if account.is_some() {
             all.extend([press("show-code", "show-code-press"), press("enter-code", "enter-code-press"), press("account-other", "account-new")]);
         }
         let first = all.iter().find(|e| !matches!(e.value, Value::Head)).map(|e| e.id).unwrap_or_default();
-        Page::new("account", "account", &self.t("account")).with("main", Body::Options(all.into())).first(first)
+        let mut p = Page::new("account", "account", &self.t("account")).with("main", Body::Options(all.into())).first(first);
+        if self.is_page_of_four() {
+            // (for a look with a field for each of them)
+            let field = |name: &str, none: &str| Item { help: self.t(none).into(), ..Item::new(self.id(name), &self.t(name)) };
+            p.aside = vec![field("account-here", "account-here-none"), field("account-files", "account-files"), field("account-elsewhere", "account-elsewhere-none")];
+        }
+        p
     }
 
     pub(crate) fn on_account(&mut self, ui: &mut Ui, e: &Event, name: &str) {
@@ -49,6 +65,7 @@ impl Menu {
             (What::Switch(on), "keep-saves") => self.out(Out::KeepSaves(*on)),
             (What::Press, "name-first") => self.ask_name(ui),
             (What::Press, "zip-saves") => self.out(Out::ZipSaves),
+            (What::Press, "keep-progress" | "take-progress") => self.on_campaigns(ui, e, name),
             (What::Press, "forget-saves") => {
                 let q = self.question("forget-saves", "forget-saves-text", &["no", "delete"]);
                 self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::ForgetSaves])));

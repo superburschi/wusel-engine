@@ -216,6 +216,10 @@ impl Ai for Dummy {
         self.0.id.starts_with("plan-")
     }
 
+    fn is_on_trial(&self) -> bool {
+        self.is_like_the_usual()
+    }
+
     fn begin(&self, _: ai::Seat, _: &Match, _: Option<&[u8]>) -> Box<dyn Brain> {
         Box::new(Asleep)
     }
@@ -309,6 +313,7 @@ fn map(n: usize) -> MapEntry {
         coop: n % 19 == 0,
         asks: n % 14 == 0,
         needs: (n % 53 == 52).then(|| "the add-on “Amazons”".into()),
+        new_world: n % 3 == 1 && n % 5 == 1,
         own: n % 11 == 0,
     }
 }

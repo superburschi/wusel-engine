@@ -132,7 +132,7 @@ jobs:
           { cat notes.md; echo; cat rules.txt; } > release.md
           # (the same files again under names that stay: the buttons of the README lead to them)
           ../.github/scripts/lasting-names.sh "$V" .
-          # (the small online setup for Windows: always the same file)
+          # (a copy of the small online setup, for older links)
           ../.github/scripts/online-setup.sh .
           sha256sum wusel-engine-* wusel-tool-* Wusel-Engine-* > SHA256SUMS
           cat SHA256SUMS

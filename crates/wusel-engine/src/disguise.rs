@@ -230,12 +230,12 @@ mod tests {
         let worn = crate::worn::Worn::default();
         let look = |g: &Game, id: Id, viewer: Option<u8>| {
             let at = g.entities.get(id).unwrap().pos;
-            let shown = Shown { game: g, me: viewer.unwrap_or(1), viewer, fog: None, mask: 2 | 4, live: false, numbered: false, worn: &worn };
+            let shown = Shown { game: g, me: viewer.unwrap_or(1), viewer, fog: None, mask: 2 | 4, live: false, numbered: false, worn: &worn, marks: true };
             shown.on(at).unwrap().0
         };
         // the same with everybody in every picture: how many of a colour there are for the enemy
         let live = |g: &Game, color: [u8; 3]| {
-            let shown = Shown { game: g, me: 3, viewer: Some(3), fog: None, mask: 2 | 4, live: true, numbered: false, worn: &worn };
+            let shown = Shown { game: g, me: 3, viewer: Some(3), fog: None, mask: 2 | 4, live: true, numbered: false, worn: &worn, marks: true };
             assert!(shown.on(g.entities.get(id).unwrap().pos).is_none_or(|on| !on.1));
             people(SMALL, &shown, &[]).iter().filter(|p| p.1 == color).count()
         };

@@ -43,7 +43,7 @@ impl Menu {
     }
 
     /// The key of the map of the match, if it is made of one.
-    fn key_of(&self, s: &Setup) -> Option<wusel_mapkeys::MapKey> {
+    pub(crate) fn key_of(&self, s: &Setup) -> Option<wusel_mapkeys::MapKey> {
         let key = s.map.name.strip_prefix("RD_").filter(|_| self.key_games().contains(&s.map.game))?;
         key.parse().ok().filter(|k| super::key::game_of(k) == s.map.game)
     }
