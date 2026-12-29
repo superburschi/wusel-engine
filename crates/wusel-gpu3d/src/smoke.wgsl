@@ -26,7 +26,7 @@ struct Effect {
 }
 
 // As in `smoke.rs`
-const EFFECTS = 40;
+const EFFECTS = 64;
 const BALL = 1.0;
 const CLOUD = 2.0;
 const GLOW = 3.0;

@@ -16,7 +16,7 @@ use crate::math::{Vec3, add, dot, times};
 use crate::{View, land};
 
 /// So many effects there may be, as `smoke.wgsl` has it.
-const EFFECTS: usize = 40;
+const EFFECTS: usize = 64;
 /// A cloud whose puffs are this large in the picture, in pixels, shows all of them; the smaller the
 /// fewer, down to a part of them.
 const ALL: f32 = 90.0;
