@@ -438,146 +438,163 @@ impl EcoAi {
             if !found {
                 self.no_place.push((btype, g.tick));
                 // more land may have what this land has not
-                if !(pa.steer.is_none() && (bt::is_tower(btype) || btype == b::STONECUTTER)) && !self.tower_underway(pa) {
-                    self.start_expansion(Self::land_for(pa, btype), 0);
+                if pa.steer.is_some() || !(bt::is_tower(btype) || btype == b::STONECUTTER) {
+                    self.look_for_land(pa, btype);
                 }
             }
         }
         self.no_place.retain(|x| x.1 + NO_PLACE > g.tick);
+        if let Some((btype, goal)) = self.next_wanted(g, player, pa) {
+            self.wanted = Some((btype, self.request(goal)));
+        }
+    }
+
+    /// The building it asks for next, and where.
+    fn next_wanted(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi) -> Option<(u16, Goal)> {
+        let near = |btype: u16, at: Option<Pos>| Some((btype, Goal::Near { btype, at: at.unwrap_or(pa.base) }));
         // (nobody would ever make the tools the rest waits for)
         if let Some(btype) = self.next_of_the_poor(g, player, pa) {
-            let at = Self::between(pa, btype).unwrap_or(pa.base);
-            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
-            return;
+            return near(btype, Self::between(pa, btype));
         }
         self.tell_the_store(g, player, pa);
         if let Some(at) = self.next_store(g, pa) {
-            let btype = crate::ids::building::STORAGEAREA;
-            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
-            return;
+            return near(crate::ids::building::STORAGEAREA, Some(at));
         }
-        // stones come before everything else that needs them, those that lie about first
+        if let Some((btype, at)) = self.comes_first(g, player, pa) {
+            return near(btype, at);
+        }
+        let plan = pa.follows_a_plan();
+        let next = self.next_it_was_told(g, player, pa)?;
+        // (a plan asks for more stonecutters than there are rocks: they would use up the last stones for nothing)
+        if plan && next == Some(b::STONECUTTER) && !self.has_rocks_for_more(g, player, pa) {
+            self.no_place.push((b::STONECUTTER, g.tick));
+            self.look_for_land(pa, b::STONECUTTER);
+            return None;
+        }
+        if plan && next == Some(b::WOODCUTTER) && self.count_all(pa, b::WOODCUTTER) >= FIRST_CUTTERS {
+            // (and for more woodcutters than there are trees: a tower at the next wood, and they come all the same)
+            if self.lacks_a_wood(g, player, pa) {
+                self.look_for_land(pa, b::WOODCUTTER);
+            }
+            // (two of its next woodcutters make room in the middle of the town, before that grows)
+            if let Some(at) = self.next_clearing(g, player, pa) {
+                return near(b::WOODCUTTER, Some(at));
+            }
+        }
+        let btype = match next {
+            Some(btype) => btype,
+            None => match self.clearing_or_fort(g, player, pa) {
+                Some((btype, at)) => return near(btype, Some(at)),
+                None => self.next_to_grow(g, player, pa)?,
+            },
+        };
+        if btype == bt::SMALL_TOWER {
+            // these are for the border: that is what expansion does
+            if !self.tower_underway(pa) {
+                self.start_expansion(-5, 0);
+            }
+            return None;
+        }
+        // the first ones of a brewery stand together where the ground is good for its farm
+        let tribe = g.tribe_of(player);
+        let (drink, _) = super::eco::drink(tribe);
+        let brewing = super::eco::chain(drink, tribe);
+        if btype != b::GRAINFARM && brewing.contains(&btype) && brewing.iter().filter(|t| **t != b::GRAINFARM).all(|t| self.count_all(pa, *t) == 0) {
+            return Some((btype, Goal::Chain { good: drink, target: None }));
+        }
+        near(btype, Self::between(pa, btype).or_else(|| Self::beside(tribe, btype).into_iter().find_map(|t| Self::mean_pos(pa, t))))
+    }
+
+    /// What comes before everything it was told to have: stones, those that lie about first, and without a plan also
+    /// its mines, its barracks and its first castle.
+    fn comes_first(&self, g: &mut Desk, player: u8, pa: &PlayerAi) -> Option<(u16, Option<Pos>)> {
         let begun = |t: u16| self.planned(t) > 0 || pa.census.buildings.iter().any(|x| !x.built && x.btype == t);
         // (a plan says when it is time for the next one, unless there is nothing left to build with)
         let plan = pa.follows_a_plan();
         let waits = plan && pa.census.stock(good::STONE) >= NOTHING;
         if !begins(pa) && !begun(b::STONECUTTER) && !waits && self.wants_stonecutter(g, player, pa) {
-            self.wanted = Some((b::STONECUTTER, self.request(Goal::Near { btype: b::STONECUTTER, at: pa.base })));
-            return;
+            return Some((b::STONECUTTER, None));
         }
-        let mines = self.count_all(pa, b::STONEMINE);
-        if mines < self.stone_mines(g, player, pa) && !self.no_place.iter().any(|x| x.0 == b::STONEMINE) {
-            let at = [b::IRONMINE, b::COALMINE].iter().find_map(|t| Self::mean_pos(pa, *t)).unwrap_or(pa.base);
-            self.wanted = Some((b::STONEMINE, self.request(Goal::Near { btype: b::STONEMINE, at })));
-            return;
+        let near_one_of = |types: &[u16]| types.iter().find_map(|t| Self::mean_pos(pa, *t));
+        if self.count_all(pa, b::STONEMINE) < self.stone_mines(g, player, pa) && !self.no_place.iter().any(|x| x.0 == b::STONEMINE) {
+            return Some((b::STONEMINE, near_one_of(&[b::IRONMINE, b::COALMINE])));
         }
-        let mine = if plan { None } else { self.next_mine(g, pa) };
-        if let Some(btype) = mine.filter(|t| self.hands_left(g, player, pa, *t) > 0) {
-            let at = [btype, b::COALMINE, b::IRONMINE].into_iter().find_map(|t| Self::mean_pos(pa, t)).unwrap_or(pa.base);
-            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
-            return;
+        if plan {
+            return None;
         }
-        // (its people need a pickaxe first)
-        if mine.is_some() && pa.census.built(b::TOOLSMITH) > 0 && g.players[usize::from(player) - 1].tool_orders[usize::from(good::PICKAXE)] == 0 {
-            g.ai_cmd(player, Command::SetToolOrder { player, good: good::PICKAXE, count: 1 });
+        if let Some(mine) = self.next_mine(g, pa) {
+            if self.hands_left(g, player, pa, mine) > 0 {
+                return Some((mine, near_one_of(&[mine, b::COALMINE, b::IRONMINE])));
+            }
+            // (its people need a pickaxe first)
+            if pa.census.built(b::TOOLSMITH) > 0 && g.players[usize::from(player) - 1].tool_orders[usize::from(good::PICKAXE)] == 0 {
+                g.ai_cmd(player, Command::SetToolOrder { player, good: good::PICKAXE, count: 1 });
+            }
         }
         // (a busy town always has as many sites as it may have: its next barracks and its first castle would never
         // have their turn)
-        if !plan && self.wants_barracks(g, pa) {
-            let at = Self::mean_pos(pa, b::WEAPONSMITH).unwrap_or(pa.base);
-            self.wanted = Some((b::BARRACKS, self.request(Goal::Near { btype: b::BARRACKS, at })));
-            return;
+        if self.wants_barracks(g, pa) {
+            return Some((b::BARRACKS, Self::mean_pos(pa, b::WEAPONSMITH)));
         }
-        if !plan
-            && self.forts(pa) == [0; 2]
-            && let Some((btype, at)) = self.next_fort(g, player, pa)
-        {
-            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
-            return;
-        }
+        let fort = if self.forts(pa) == [0; 2] { self.next_fort(g, player, pa) } else { None };
+        fort.map(|(btype, at)| (btype, Some(at)))
+    }
+
+    /// The next of the buildings it was told to have, or what the town needs before that. `Some(None)`: something of
+    /// its own can have its turn; `None`: nothing now.
+    fn next_it_was_told(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi) -> Option<Option<u16>> {
+        let plan = pa.follows_a_plan();
         let sites = pa.census.sites() + self.unplaced();
-        let only_material = sites >= most_sites(g, pa);
         if sites >= most_sites_for(g, player, pa, b::WOODCUTTER) {
-            return;
+            return None;
         }
+        let only_material = sites >= most_sites(g, pa);
         let tribe = g.tribe_of(player);
         let spent = self.spent(g, player, pa);
         let there = |t: u16| self.count_all(pa, t).saturating_sub(if t == b::STONECUTTER { spent } else { 0 });
         let lacks = |t: u16, n: u16| there(t) < usize::from(n) && !self.no_place.iter().any(|x| x.0 == t) && info(g, tribe, t).is_some();
         let lacking: Vec<u16> = pa.steer.iter().flat_map(|s| &s.wants).filter(|w| lacks(w.0, w.1) && (!only_material || brings_material(w.0))).map(|w| w.0).collect();
         if only_material && lacking.is_empty() {
-            return;
+            return None;
         }
         // (what is short in a town with a plan comes first, and what lies about in heaps can wait)
         let need = if only_material { None } else { self.next_ornament(g, player, pa).or_else(|| self.next_by_need(g, player, pa)) };
-        let next = need.or_else(|| lacking.iter().copied().find(|&t| Self::is_of_use(g, pa, t) && !pa.has_heaps(t) && !(plan && self.lacks_a_tool(g, player, pa, t))));
-        if only_material && next.is_none() {
-            return;
+        let can_begin = |t: u16| Self::is_of_use(g, pa, t) && !pa.has_heaps(t) && !(plan && self.lacks_a_tool(g, player, pa, t));
+        let next = need.or_else(|| lacking.iter().copied().find(|&t| can_begin(t)));
+        if next.is_none() && (only_material || plan && self.pass_over(g, player, pa, &lacking)) {
+            return None;
         }
-        if plan && next.is_none() {
-            // what cannot be begun now does not hold up the rest of the plan: what lacks a tool before there is a
-            // toolsmith, and when hardly anything is being built also what would have nothing to do
-            let idle = pa.census.stock(good::BOARD) >= SCARCE && pa.census.buildings.iter().filter(|x| !x.built && !bt::is_tower(x.btype)).count() < 2;
-            let before = self.no_place.len();
-            for t in lacking {
-                if (idle || pa.has_heaps(t) || self.lacks_a_tool(g, player, pa, t)) && !self.no_place.iter().any(|x| x.0 == t) {
-                    self.no_place.push((t, g.tick));
-                }
+        Some(next)
+    }
+
+    /// What cannot be begun now does not hold up the rest of the plan: what lacks a tool before there is a toolsmith,
+    /// and when hardly anything is being built also what would have nothing to do. Whether there was any of it.
+    fn pass_over(&mut self, g: &Game, player: u8, pa: &PlayerAi, lacking: &[u16]) -> bool {
+        let sites = pa.census.buildings.iter().filter(|x| !x.built && !bt::is_tower(x.btype)).count();
+        let idle = pa.census.stock(good::BOARD) >= SCARCE && sites < 2;
+        let before = self.no_place.len();
+        for &t in lacking {
+            if (idle || pa.has_heaps(t) || self.lacks_a_tool(g, player, pa, t)) && !self.no_place.iter().any(|x| x.0 == t) {
+                self.no_place.push((t, g.tick));
             }
-            if self.no_place.len() > before {
-                return;
-            }
         }
-        // (a plan asks for more stonecutters than there are rocks: they would use up the last stones for nothing)
-        if plan && next == Some(b::STONECUTTER) && !self.has_rocks_for_more(g, player, pa) {
-            self.no_place.push((b::STONECUTTER, g.tick));
-            if !self.tower_underway(pa) {
-                self.start_expansion(Self::land_for(pa, b::STONECUTTER), 0);
-            }
-            return;
+        self.no_place.len() > before
+    }
+
+    /// Room in the middle of the town, or a castle. Whoever follows a plan makes room only for what has no place.
+    fn clearing_or_fort(&self, g: &Game, player: u8, pa: &PlayerAi) -> Option<(u16, Pos)> {
+        let room = self.next_clearing(g, player, pa).map(|at| (b::WOODCUTTER, at));
+        if pa.follows_a_plan() {
+            return room.filter(|_| self.no_place.iter().any(|x| Self::is_of_use(g, pa, x.0) && self.hands_left(g, player, pa, x.0) > 0));
         }
-        // (and for more woodcutters than there are trees: a tower at the next wood, and they come all the same)
-        if plan && next == Some(b::WOODCUTTER) && self.count_all(pa, b::WOODCUTTER) >= FIRST_CUTTERS && !self.tower_underway(pa) && self.lacks_a_wood(g, player, pa) {
-            self.start_expansion(Self::land_for(pa, b::WOODCUTTER), 0);
+        room.or_else(|| self.next_fort(g, player, pa))
+    }
+
+    /// The next tower goes where that building would have a place.
+    fn look_for_land(&mut self, pa: &PlayerAi, btype: u16) {
+        if !self.tower_underway(pa) {
+            self.start_expansion(Self::land_for(pa, btype), 0);
         }
-        // (two of its next woodcutters make room in the middle of the town, before that grows)
-        if plan && next == Some(b::WOODCUTTER) && self.count_all(pa, b::WOODCUTTER) >= FIRST_CUTTERS
-            && let Some(at) = self.next_clearing(g, player, pa)
-        {
-            self.wanted = Some((b::WOODCUTTER, self.request(Goal::Near { btype: b::WOODCUTTER, at })));
-            return;
-        }
-        let ours = || {
-            let room = self.next_clearing(g, player, pa).map(|at| (b::WOODCUTTER, at));
-            // (whoever follows a plan makes room only for what has no place)
-            let no_room = || self.no_place.iter().any(|x| Self::is_of_use(g, pa, x.0) && self.hands_left(g, player, pa, x.0) > 0);
-            if plan { room.filter(|_| no_room()) } else { room.or_else(|| self.next_fort(g, player, pa)) }
-        };
-        if next.is_none()
-            && let Some((btype, at)) = ours()
-        {
-            self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
-            return;
-        }
-        let Some(btype) = next.or_else(|| self.next_to_grow(g, player, pa)) else { return };
-        if btype == bt::SMALL_TOWER {
-            // these are for the border: that is what expansion does
-            if !self.tower_underway(pa) {
-                self.start_expansion(-5, 0);
-            }
-            return;
-        }
-        // the first ones of a brewery stand together where the ground is good for its farm
-        let (drink, _) = super::eco::drink(tribe);
-        let brewing = super::eco::chain(drink, tribe);
-        if btype != b::GRAINFARM && brewing.contains(&btype) && brewing.iter().filter(|t| **t != b::GRAINFARM).all(|t| self.count_all(pa, *t) == 0) {
-            self.wanted = Some((btype, self.request(Goal::Chain { good: drink, target: None })));
-            return;
-        }
-        let at = Self::between(pa, btype)
-            .or_else(|| Self::beside(tribe, btype).into_iter().find_map(|t| Self::mean_pos(pa, t)))
-            .unwrap_or(pa.base);
-        self.wanted = Some((btype, self.request(Goal::Near { btype, at })));
     }
 
     /// What the next land is for when a building of this type has found no place.
