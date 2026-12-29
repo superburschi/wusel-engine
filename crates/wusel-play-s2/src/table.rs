@@ -1283,18 +1283,16 @@ impl Table {
             let mut windows = Vec::new();
             for place in self.places.iter().filter(|p| p.viewer == n) {
                 let scale = place.ui.scale();
-                let window = Seen::new(place, &self.shared).window;
-                let count = |windows: &[view::Window]| windows.iter().map(|w| w.columns * w.rows).sum::<u32>();
-                // (from above that is far less than everything around the eye)
-                match &place.parts {
-                    parts if !parts.is_empty() && count(parts) < count(&[window]) => windows.extend(parts),
-                    _ => windows.push(window),
+                // (the picture in 3D looks for itself, but takes some to see everything: a new road would be
+                // gone for a moment)
+                if place.parts.is_empty() || place.sent.is_some() {
+                    windows.push(Seen::new(place, &self.shared).window);
                 }
                 // At most a quarter of the view.
                 let size = (place.area.w / 2, place.area.h / 2);
                 windows.extend(place.worlds.values().map(|w| view::window(land, &w.eye.camera(scale), size)));
             }
-            if !windows.is_empty() {
+            if self.places.iter().any(|p| p.viewer == n) {
                 self.shared.viewers[n].eyes.look(state, &windows);
             }
         }

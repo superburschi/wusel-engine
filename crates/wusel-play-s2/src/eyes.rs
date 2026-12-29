@@ -63,8 +63,10 @@ const SLICES: usize = 20;
 /// Whoever keeps in mind what stands still is told all of it in so many pictures ([`Eyes::show_on`]), but in one
 /// of no more than so many nodes, unless that would take too many of them.
 const PICTURES: usize = 8;
-const NODES: usize = 4096;
-const SLOWEST: usize = 32;
+const NODES: usize = 2048;
+const SLOWEST: usize = 60;
+/// What is near is compared with the state in so many of them, every so many rows in each.
+const NEAR: usize = 3;
 
 pub struct Eyes {
     /// Whose eyes; nobody's see everything.
@@ -84,6 +86,8 @@ pub struct Eyes {
     always: BTreeSet<u32>,
     /// The next rows for it; `None`: everything.
     rows: Option<usize>,
+    /// Which rows of what is near are next, of [`NEAR`]
+    near: usize,
     /// The nodes this player sees now, if the match goes by another game's fog; what he remembers
     /// is still that of the state.
     sight: Option<Vec<bool>>,
@@ -110,6 +114,7 @@ impl Eyes {
             stood: Vec::new(),
             always: BTreeSet::new(),
             rows: None,
+            near: 0,
             sight: None,
         };
         eyes.look_everywhere(state);
@@ -171,7 +176,7 @@ impl Eyes {
     }
 
     /// Once per game frame: the next slice of the land and everything in the
-    /// windows.
+    /// windows. ([`Eyes::show_on`] looks at what is near by itself.)
     pub fn look(&mut self, state: &State, windows: &[Window]) {
         let size = state.world.size();
         let count = size.count();
@@ -271,7 +276,8 @@ impl Eyes {
     /// The same for the whole map and for somebody who keeps in mind what stands there, like the picture in 3D: houses
     /// and flags, and in the windows `near` everything that moves; but of what stands still only that in some rows, in
     /// others for each picture. Which ones is the answer; after [`Eyes::forget`] it is all of them. No node may be in
-    /// two windows, and none beyond the edge of the map.
+    /// two windows, and none beyond the edge of the map. The land in the windows is compared with the state, too, and
+    /// whatever is new there is told, within [`NEAR`] pictures.
     pub fn show_on(&mut self, state: &State, now: Now, near: &[Window]) -> Range<usize> {
         let size = state.world.size();
         let (wide, high) = (usize::from(size.w), usize::from(size.h));
@@ -285,14 +291,20 @@ impl Eyes {
         for i in rows.start * wide..rows.end * wide {
             self.keep(state, now, i, true);
         }
+        let turn = self.near;
+        self.near = (turn + 1) % NEAR;
         for window in near {
             for y in window.y as usize..window.y as usize + window.rows as usize {
                 for i in (y * wide + window.x as usize..).take(window.columns as usize) {
-                    // (something new is seen at once there)
-                    if !rows.contains(&y) {
-                        self.keep(state, now, i, false);
-                    }
                     let p = size.point(i);
+                    if y % NEAR == turn {
+                        let before = self.scene.land.fog[i];
+                        self.compare(state, p);
+                        if !rows.contains(&y) {
+                            // (what comes out of the fog is as new as what has just been built)
+                            self.keep(state, now, i, before != self.scene.land.fog[i]);
+                        }
+                    }
                     if !state.world.figures(p).is_empty() {
                         self.moves_at(state, now, p);
                     }

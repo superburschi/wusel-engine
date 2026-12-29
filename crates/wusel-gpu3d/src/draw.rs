@@ -20,7 +20,7 @@ use crate::pages::Kit;
 use crate::shade::{Sun, Suns};
 use crate::smoke::{self, Smoke};
 use crate::stamps::{Press, Stamps, Stood};
-use crate::{Matrix, Vec3, View, noise, shade};
+use crate::{Matrix, Vec3, View, noise, shade, tone};
 
 /// Roots of amounts of light: finer steps where it is dark and smooth edges, without more bits than
 /// the colours of the screen have, which are made from it once it is finished.
@@ -177,9 +177,9 @@ struct Lit {
 struct Laid {
     /// So many pixels are drawn on
     part: [f32; 2],
-    vivid: f32,
     /// 1 if the picture is smaller than the window
     smaller: f32,
+    rest: f32,
 }
 
 /// What is drawn on. Not larger than the picture: a card that draws in tiles empties and keeps all of
@@ -246,6 +246,9 @@ pub struct Renderer {
     old: bool,
     places: Option<wgpu::Buffer>,
     sheet: Option<Sheet>,
+    /// The format of the pass that gets the picture, and the colours of the screen for it
+    target: wgpu::TextureFormat,
+    tones: Option<(f32, wgpu::TextureView)>,
     /// How large the picture is
     pub pace: Pace,
     /// As it was made
@@ -301,6 +304,11 @@ fn entry(binding: u32, ty: wgpu::BindingType) -> wgpu::BindGroupLayoutEntry {
 pub(crate) const PICTURE: wgpu::BindingType = wgpu::BindingType::Texture {
     sample_type: wgpu::TextureSampleType::Float { filterable: true },
     view_dimension: wgpu::TextureViewDimension::D2,
+    multisampled: false,
+};
+const CUBE: wgpu::BindingType = wgpu::BindingType::Texture {
+    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+    view_dimension: wgpu::TextureViewDimension::D3,
     multisampled: false,
 };
 pub(crate) const STACK: wgpu::BindingType = wgpu::BindingType::Texture {
@@ -504,10 +512,7 @@ fn painter(
         fragment: Some(wgpu::FragmentState {
             module: shader,
             entry_point: Some("fs_paint"),
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &[("linear", f64::from(u8::from(format.is_srgb())))],
-                ..Default::default()
-            },
+            compilation_options: Default::default(),
             targets: &[Some(format.into())],
         }),
         primitive: Default::default(),
@@ -541,7 +546,7 @@ impl Renderer {
             device,
             &[UNIFORM, FILTER, PICTURE, PICTURE, PICTURE, PICTURE, PICTURE],
         );
-        let paint_layout = layout(device, &[PICTURE, FILTER, UNIFORM]);
+        let paint_layout = layout(device, &[PICTURE, FILTER, UNIFORM, CUBE]);
         let land_layout = layout(device, &[UNIFORM, FILTER, STACK, STACK, STACK, PICTURE, LIST, PICTURE, STACK, PICTURE]);
         let world = [&frame_layout, &material_layout];
         let sun = [&shade_layout, &material_layout];
@@ -704,6 +709,8 @@ impl Renderer {
             old: false,
             places: None,
             sheet: None,
+            target: format,
+            tones: None,
             pace: Pace::fixed(1.0),
             care,
             guest: false,
@@ -776,8 +783,8 @@ impl Renderer {
         let part = self.pace.part_of(size);
         let laid = Laid {
             part: [part.0 as f32, part.1 as f32],
-            vivid: light.vivid,
             smaller: f32::from(u8::from(part != size)),
+            rest: 0.0,
         };
         gpu.queue.write_buffer(&self.laid, 0, bytemuck::bytes_of(&laid));
         for ((_, buffer, _), sun) in self.shades.iter().zip(&suns.all).filter(|(_, sun)| sun.new) {
@@ -789,8 +796,14 @@ impl Renderer {
             (self.painted, self.age, self.old) = (Some(coarse), 0, false);
         }
         self.write_places(gpu, places);
-        if self.sheet.as_ref().is_none_or(|s| s.size != part) {
-            self.sheet = Some(self.sheet(gpu, part));
+        if self.tones.as_ref().is_none_or(|(vivid, _)| *vivid != light.vivid) {
+            self.tones = Some((light.vivid, tone::cube(gpu, light.vivid, self.target)));
+            self.sheet = None;
+        }
+        if let Some((_, tones)) = &self.tones
+            && self.sheet.as_ref().is_none_or(|s| s.size != part)
+        {
+            self.sheet = Some(self.sheet(gpu, part, tones));
         }
         let (Some(sheet), Some(places)) = (&self.sheet, &self.places) else { return };
         self.pace.begin();
@@ -950,7 +963,7 @@ impl Renderer {
         write(gpu, &mut self.places, "3d places", bytemuck::cast_slice(if places.is_empty() { &none } else { places }));
     }
 
-    fn sheet(&self, gpu: &Gpu, size: (u32, u32)) -> Sheet {
+    fn sheet(&self, gpu: &Gpu, size: (u32, u32), tones: &wgpu::TextureView) -> Sheet {
         let texture = |format, sample_count, more| {
             let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("3d sheet"),
@@ -970,6 +983,7 @@ impl Renderer {
             wgpu::BindingResource::TextureView(&done),
             wgpu::BindingResource::Sampler(&self.stay),
             self.laid.as_entire_binding(),
+            wgpu::BindingResource::TextureView(tones),
         ];
         Sheet {
             size,

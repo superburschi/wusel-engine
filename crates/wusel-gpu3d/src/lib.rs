@@ -32,6 +32,7 @@ mod smoke;
 mod span;
 mod stamps;
 mod tiles;
+mod tone;
 
 pub use camera::{Eye, Slant, View};
 pub use care::Care;

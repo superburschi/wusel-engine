@@ -93,7 +93,8 @@ fn eyes(state: &State, player: Option<u8>) -> Eyes {
     Eyes::new(state, &Terrain::guess(state, Landscape::Greenland), colors, player)
 }
 
-/// The picture in 3D keeps in mind what stands still, and is told of it a few rows at a time.
+/// The picture in 3D keeps in mind what stands still, and is told of it a few rows at a time. What is new close by
+/// comes within three pictures.
 #[test]
 fn what_stands_still_is_told_in_turns() {
     for player in [None, Some(0)] {
@@ -110,13 +111,13 @@ fn what_stands_still_is_told_in_turns() {
             views.iter().any(|v| there(v.x, v.columns, thing.x) && there(v.y, v.rows, thing.y))
         };
         let (mut told, mut left_out, mut elsewhere) = (HashSet::new(), 0, 0);
-        let mut waits: HashMap<(u16, u16), u32> = HashMap::new();
+        let mut waits: [HashMap<(u16, u16), u32>; 2] = Default::default();
         let mut next = 0;
         play(state, 4, 2500, |state| {
             let now = Now::new(state, 0.5);
-            for eyes in [&mut whole, &mut parts, &mut near] {
-                eyes.look(state, &[all]);
-            }
+            whole.look(state, &[all]);
+            parts.look(state, &[]);
+            near.look(state, &[]);
             whole.show(state, now, &all);
             let rows = parts.show_on(state, now, &[all]);
             // Everything the first time, and then one part after the other
@@ -129,28 +130,36 @@ fn what_stands_still_is_told_in_turns() {
                 seen.insert(format!("{thing:?}"));
                 told.insert((thing.x, thing.y));
             }
+            let mut waiting = HashMap::new();
             for thing in whole.scene.things.iter().filter(|t| !seen.contains(&format!("{t:?}"))) {
-                assert!(matches!(thing.what, What::Nature(_, None)), "{thing:?} moves, but is not told");
                 assert!(!rows.contains(&thing.y.into()), "{thing:?} is in {rows:?}, but is not told");
-                assert!(told.contains(&(thing.x, thing.y)), "{thing:?} is new, but is not told");
+                let at = (thing.x, thing.y);
+                if !matches!(thing.what, What::Nature(_, None)) || !told.contains(&at) {
+                    let stands = matches!(thing.what, What::Nature(..) | What::Building(_) | What::Flag { .. });
+                    assert!(stands, "{thing:?} moves, but is not told");
+                    waiting.insert(at, waits[0].get(&at).map_or(1, |n| n + 1));
+                    assert!(waiting[&at] <= 2, "{thing:?} is new, but is not told");
+                }
                 left_out += 1;
             }
+            waits[0] = waiting;
 
             assert_eq!(near.show_on(state, now, &views), rows);
             let there: HashSet<String> = near.scene.things.iter().map(|t| format!("{t:?}")).collect();
             assert!(there.is_subset(&is_there));
             let mut waiting = HashMap::new();
             for thing in parts.scene.things.iter().filter(|t| !there.contains(&format!("{t:?}"))) {
-                assert!(!viewed(thing) || matches!(thing.what, What::Nature(..)), "{thing:?} is near, but is not told");
+                let stands = matches!(thing.what, What::Nature(..) | What::Building(_) | What::Flag { .. });
+                assert!(!viewed(thing) || stands, "{thing:?} is near, but is not told");
                 if matches!(thing.what, What::Building(_) | What::Flag { .. }) {
                     // (a new one, until it is the turn of its row)
                     let at = (thing.x, thing.y);
-                    waiting.insert(at, waits.get(&at).map_or(1, |n| n + 1));
-                    assert!(waiting[&at] <= 8, "{thing:?} is left out");
+                    waiting.insert(at, waits[1].get(&at).map_or(1, |n| n + 1));
+                    assert!(waiting[&at] <= if viewed(thing) { 2 } else { 8 }, "{thing:?} is left out");
                 }
                 elsewhere += 1;
             }
-            waits = waiting;
+            waits[1] = waiting;
         });
         assert!(left_out > 30_000, "only {left_out} are left out");
         // (a player hardly sees anything beyond the first part, which is their own land)

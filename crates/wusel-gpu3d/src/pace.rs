@@ -41,7 +41,8 @@ impl Steps {
 
     /// The card took so many milliseconds for a picture with so many steps.
     fn told(&mut self, steps: u32, time: f32) {
-        if steps != self.now || time <= 0.0 {
+        // (without a goal the size stays)
+        if steps != self.now || time <= 0.0 || self.goal <= 0.0 {
             return;
         }
         self.times.push(time);
@@ -110,6 +111,11 @@ impl Pace {
     pub fn fixed(part: f32) -> Pace {
         let steps = (part * ALL as f32).round() as u32;
         Pace { steps: Steps::new(0.0, steps.clamp(1, ALL)), last: 0.0, watch: None }
+    }
+
+    /// Always this part of the window's size, but [`Pace::last`] is told.
+    pub fn measured(gpu: &Gpu, part: f32) -> Pace {
+        Pace { steps: Pace::fixed(part).steps, ..Pace::new(gpu, f32::INFINITY) }
     }
 
     /// As large as the card can draw it in so many milliseconds. If the card cannot tell its times the
