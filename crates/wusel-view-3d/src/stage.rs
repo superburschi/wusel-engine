@@ -207,7 +207,7 @@ impl Stage {
         let time = self.gaits.time;
         let act = self.cast.act(body, gait.doing, actor.holds);
         let [x, z] = gait.at;
-        let place = Place::new([x, ground.height(x, z), z], gait.turn, actor.size).owned(actor.owner);
+        let place = Place::new([x, ground.height(x, z) + actor.up, z], gait.turn, actor.size).owned(actor.owner);
         let somebody = self.cast.somebody(body);
         let mut mover = Mover::new(somebody.figure, place, gait.step);
         mover.before = gait.before(time);

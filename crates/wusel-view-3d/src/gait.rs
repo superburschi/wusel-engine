@@ -61,12 +61,14 @@ pub struct Actor {
     pub holds: Option<Ware>,
     pub owner: [u8; 3],
     pub size: f32,
+    /// Units above the ground
+    pub up: f32,
 }
 
 impl Actor {
     /// Who just stands there.
     pub fn new(who: Who, at: [f32; 2], turn: f32, owner: [u8; 3]) -> Actor {
-        Actor { who, id: None, at, turn, doing: Doing::Stand, since: 0.0, long: None, holds: None, owner, size: 1.0 }
+        Actor { who, id: None, at, turn, doing: Doing::Stand, since: 0.0, long: None, holds: None, owner, size: 1.0, up: 0.0 }
     }
 
     pub fn doing(self, doing: Doing, since: f32, long: Option<f32>) -> Actor {

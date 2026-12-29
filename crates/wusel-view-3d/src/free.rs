@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use anyhow::{Context, Result};
 use wusel_model::{Clip, Model, Picture, glb};
 
-use crate::set::{Body, Move, Rig, Set, Thing};
+use crate::set::{Body, Move, On, Rig, Set, Thing};
 use crate::terms::{Doing, Ware, Who};
 
 type Read = dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync;
@@ -43,12 +43,22 @@ impl Files {
 
 type Animal = Arc<(Model, Vec<Clip>)>;
 
-/// Trees, bushes, rocks, flowers, mushrooms …: whatever is called [`Thing::Named`]. And animals, each in a file
-/// `beasts/<its name>.glb` with the movements `stand`, `walk` and `die`.
+/// Trees, bushes, rocks, flowers, mushrooms …: whatever is called [`Thing::Named`]. Animals, each in a file
+/// `beasts/<its name>.glb` with the movements `stand`, `walk` and `die`; machines in `machines/<its name>.glb`,
+/// some of which `shoot`. And wares, `wares/<its name>.glb`, as they lie on the ground.
 pub struct Free {
     files: Files,
     /// Those that were read, by their names
     animals: Mutex<HashMap<String, Animal>>,
+}
+
+/// The file of somebody, without its end.
+fn file(who: Who) -> Option<String> {
+    match who {
+        Who::Beast(beast) => Some(format!("beasts/{}", beast.name())),
+        Who::Machine(machine) => Some(format!("machines/{}", machine.name())),
+        _ => None,
+    }
 }
 
 impl Free {
@@ -62,7 +72,7 @@ impl Free {
         if let Some(animal) = animals.get(name) {
             return Ok(Some(animal.clone()));
         }
-        let Some(file) = self.files.read(&format!("beasts/{name}.glb")) else { return Ok(None) };
+        let Some(file) = self.files.read(&format!("{name}.glb")) else { return Ok(None) };
         let animal = Arc::new(glb::moving(&file).with_context(|| name.to_owned())?);
         animals.insert(name.to_owned(), animal.clone());
         Ok(Some(animal))
@@ -79,21 +89,21 @@ impl Set for Free {
     }
 
     fn body(&self, who: Who) -> Option<Body> {
-        let Who::Beast(beast) = who else { return None };
+        let name = file(who)?;
         // (a file that is damaged is there, too: loading it tells what is wrong)
-        let there = self.animal(beast.name()).map_or(true, |animal| animal.is_some());
-        there.then(|| Body { rig: beast.name().into(), model: beast.name().into(), suits: None })
+        let there = self.animal(&name).map_or(true, |animal| animal.is_some());
+        there.then(|| Body { rig: name.clone(), model: name, suits: None })
     }
 
     fn moves(&self, who: Who, doing: Doing, _holds: Option<Ware>) -> Option<Move> {
-        let Who::Beast(beast) = who else { return None };
         let clip = match doing {
             Doing::Stand => "stand",
             Doing::Walk => "walk",
             Doing::Die => "die",
+            Doing::Shoot => "shoot",
             _ => return None,
         };
-        let animal = self.animal(beast.name()).ok()??;
+        let animal = self.animal(&file(who)?).ok()??;
         animal.1.iter().any(|c| c.name == clip).then(|| Move { clip: clip.into(), round: doing.round(), puffs: Vec::new() })
     }
 
@@ -116,6 +126,11 @@ impl Set for Free {
         let mut model = glb::read(&file).with_context(|| name.to_owned())?;
         model.trim();
         Ok(Some(model))
+    }
+
+    fn ware(&self, ware: Ware, _on: On) -> Result<Option<Model>> {
+        let Some(file) = self.files.read(&format!("wares/{}.glb", ware.name())) else { return Ok(None) };
+        glb::read(&file).with_context(|| ware.name()).map(Some)
     }
 
     fn rest(&self) {

@@ -380,6 +380,7 @@ impl Set for Tenth {
             }
             Who::Donkey => body(DONKEY.into(), DONKEY.into()),
             Who::Boat => body(BOAT.into(), BOAT.into()),
+            Who::Machine(_) => return None,
             Who::Ship(folk) => {
                 let name = format!("{SHIP}{}", self.ship(find(&FOLKS, folk)?.name())?.tribe.name());
                 body(name.clone(), name)
@@ -416,7 +417,7 @@ impl Set for Tenth {
                 }))
             }
             Who::Donkey => self.donkey.moves(act(doing)?.0, held).map(plain),
-            Who::Boat => None,
+            Who::Boat | Who::Machine(_) => None,
             Who::Ship(folk) => {
                 let ship = self.ship(find(&FOLKS, folk)?.name())?;
                 match doing {

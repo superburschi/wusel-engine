@@ -24,7 +24,7 @@ use crate::set::Found;
 use crate::sizes;
 use crate::stage::{Building, SINKS, Stage, State, falls};
 use crate::stock::{Put, Stock, Wanted};
-use crate::terms::{Doing, Folk, House as Home, Puff, Ware, Who, casting};
+use crate::terms::{Doing, Folk, House as Home, Machine, Puff, Ware, Who, casting};
 use crate::view::{Played, Realm, Sources, load};
 use crate::wild;
 use objects::Shown;
@@ -336,23 +336,25 @@ fn node_of(shape: &Shape, index: usize) -> Node {
 /// The names of all that may grow, lie or drive about there.
 fn names() -> impl Iterator<Item = &'static str> + Send {
     let own = ["stubble", "wheat", "vines", "granite", "heap", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch"];
-    let all: BTreeSet<_> = objects::names().chain(own).chain(MACHINES.iter().map(|(_, _, name)| *name)).chain(["arrow"]).collect();
+    let all: BTreeSet<_> = objects::names().chain(own).chain(["arrow"]).collect();
     all.into_iter()
 }
 
-/// What a people has of its own; the one of the first folk stands in for all others.
-const MACHINES: [(Craft, Folk, &str); 6] = [
-    (Craft::Machine, Folk::Roman, "catapult"),
-    (Craft::Machine, Folk::Viking, "hammer-machine"),
-    (Craft::Machine, Folk::Mayan, "stone-machine"),
-    (Craft::Machine, Folk::Trojan, "ballista"),
-    (Craft::Cart, Folk::Roman, "cart"),
-    (Craft::Manakopter, Folk::Roman, "manakopter"),
-];
-
-fn machine(kind: Craft, folk: Folk) -> Option<&'static str> {
-    let of = |folk| MACHINES.iter().find(|(k, f, _)| (*k, *f) == (kind, folk)).map(|m| m.2);
-    of(folk).or_else(|| of(Folk::Roman))
+/// The machine or cart of a people, and seconds a shot of it takes.
+fn machine(kind: Craft, folk: Folk) -> Option<(Machine, f32)> {
+    use Machine::*;
+    Some(match (kind, folk) {
+        (Craft::Machine, Folk::Viking) => (HammerMachine, 3.0),
+        (Craft::Machine, Folk::Mayan) => (StoneMachine, 2.4),
+        (Craft::Machine, Folk::Trojan) => (Ballista, 2.6),
+        (Craft::Machine, _) => (Catapult, 3.0),
+        (Craft::Cart, Folk::Viking) => (VikingCart, 0.0),
+        (Craft::Cart, Folk::Mayan) => (MayanCart, 0.0),
+        (Craft::Cart, Folk::Trojan) => (TrojanCart, 0.0),
+        (Craft::Cart, _) => (RomanCart, 0.0),
+        (Craft::Manakopter, _) => (Manakopter, 0.0),
+        _ => return None,
+    })
 }
 
 impl Played<Fourth> {
@@ -360,10 +362,14 @@ impl Played<Fourth> {
         let folks: Vec<Folk> = told.players.iter().map(|(_, tribe)| words::folk(*tribe)).collect::<BTreeSet<_>>().into_iter().collect();
         let there: Vec<_> = sources.sets.folks().into_iter().collect();
         let cast = casting(&folks, &there, &choice.folks, choice.apart);
+        let machines: BTreeSet<_> =
+            folks.iter().flat_map(|folk| [Craft::Machine, Craft::Cart, Craft::Manakopter].into_iter().filter_map(|kind| machine(kind, *folk))).map(|m| m.0).collect();
         let folks: BTreeSet<_> = cast.iter().map(|(_, by)| *by).collect();
         let houses = folks.iter().flat_map(|folk| words::houses().map(|house| (*folk, house))).collect();
         let wanted = Wanted { houses, folks, alive: true };
-        let loaded = load(gpu, &renderer, sources, (&wanted, names(), (1.0, Country::Green)), &everybody(&wanted.folks))?;
+        let mut all = everybody(&wanted.folks);
+        all.extend(machines.into_iter().map(Who::Machine));
+        let loaded = load(gpu, &renderer, sources, (&wanted, names(), (1.0, Country::Green)), &all)?;
         let (realm, land) = Fourth::new(told, cast);
         Ok(Played::of(gpu, renderer, loaded, realm, land))
     }
@@ -929,17 +935,7 @@ impl Fourth {
             Craft::Warship => 0.7,
             Craft::Transport => 0.75,
             Craft::Ferry => 0.6,
-            Craft::Machine | Craft::Cart | Craft::Manakopter => {
-                let Some(name) = machine(vehicle.kind, words::folk(vehicle.tribe)) else { return };
-                let what = maps::made(name, 1.0);
-                let up = if vehicle.flies { FLIES } else { 0.0 };
-                let Some((kind, mut place)) = wild::put(stage.stock.nature(name), &what, 0, [at[0], height + up, at[1]], Country::Green) else { return };
-                place.turn = turn;
-                let place = place.owned(owner);
-                // (it kicks when it shoots)
-                let kick = vehicle.fired.map_or(0.0, |since| (-since * 5.0).exp() * 0.12);
-                return stage.leans((kind, place), [0.0, -kick]);
-            }
+            Craft::Machine | Craft::Cart | Craft::Manakopter => return self.drives(stage, ground, vehicle, Actor::new(Who::Boat, at, turn, owner)),
         };
         let who = Who::Ship(folk);
         if vehicle.done < 1.0 {
@@ -948,6 +944,27 @@ impl Fourth {
         let doing = if vehicle.walks { Doing::Walk } else { Doing::Stand };
         let actor = Actor::new(who, at, turn, owner).doing(doing, 0.0, None).holds(vehicle.loaded.then_some(Ware::Cargo));
         stage.person(&Actor { id: Some(1 << 41 | vehicle.id), size: ship, ..actor }, ground);
+    }
+
+    /// What goes on wheels or flies; `actor` is where it is.
+    fn drives(&self, stage: &mut Stage, ground: Ground, vehicle: &Vehicle, actor: Actor) {
+        let Some((machine, shoots)) = machine(vehicle.kind, words::folk(vehicle.tribe)) else { return };
+        let doing = |doing| actor.doing(doing, 0.0, None);
+        let does = match vehicle.fired {
+            Some(since) if since < shoots => actor.doing(Doing::Shoot, since, Some(shoots)),
+            // (its screw turns fast)
+            _ if vehicle.walks || vehicle.flies => doing(Doing::Walk),
+            _ => doing(Doing::Stand),
+        };
+        let up = if vehicle.flies { FLIES } else { 0.0 };
+        stage.person(&Actor { who: Who::Machine(machine), id: Some(1 << 41 | vehicle.id), up, ..does }, ground);
+        if vehicle.kind == Craft::Cart {
+            // The donkey is in the shafts
+            let ([x, z], (sin, cos)) = (actor.at, actor.turn.sin_cos());
+            let at = [x - sin * SHAFTS, z + cos * SHAFTS];
+            let does = doing(if vehicle.walks { Doing::Walk } else { Doing::Stand });
+            stage.person(&Actor { who: Who::Donkey, id: Some(1 << 42 | vehicle.id), at, ..does }, ground);
+        }
     }
 
     fn shot(&self, stage: &mut Stage, ground: Ground, shot: &Shot) {
@@ -993,3 +1010,5 @@ fn ground(fields: &dyn Fields, node: usize) -> Kind {
 const WORKS: f32 = 8.0;
 /// How high a manakopter flies.
 const FLIES: f32 = 5.0;
+/// Units from the middle of a cart to its donkey.
+const SHAFTS: f32 = 1.6;

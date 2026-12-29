@@ -270,7 +270,7 @@ impl Cast {
         for (body, (who, set, (rig, _), Body { rig: name, .. })) in like.iter().enumerate() {
             let of = sets.get(*set);
             for doing in doings() {
-                let wares = Ware::ALL.iter().map(|w| Some(*w)).filter(|_| carries(doing) && !matches!(who, Who::Beast(_) | Who::Ship(_)));
+                let wares = Ware::ALL.iter().map(|w| Some(*w)).filter(|_| carries(doing) && !matches!(who, Who::Beast(_) | Who::Ship(_) | Who::Machine(_)));
                 for ware in wares.chain([None]) {
                     let holds = ware.or_else(|| of.tool(*who, doing));
                     let Some(way) = doing.chain().find_map(|doing| of.moves(*who, doing, holds)) else { continue };
