@@ -3,9 +3,9 @@
 //! The start page.
 
 use super::named;
-use crate::{menu::Menu, out::Out, words::plain, world::*};
+use crate::{menu::{Menu, Over}, out::Out, words::plain, world::*};
 use wusel_match::{GameId, setup::Device};
-use wusel_ui::{node::Sign, page::*, ui::{Event, Ui, What}};
+use wusel_ui::{node::Sign, page::*, ui::{Event, Place, Ui, What}};
 use wusel_input::action::Action;
 
 /// The sign of what somebody plays with.
@@ -178,6 +178,9 @@ impl Menu {
 
     /// Everything the start page leads to and has no room for.
     pub(crate) fn extras(&self) -> Page {
+        if self.is_page_of_four() {
+            return self.support_of_four();
+        }
         Page::new("extras", "extras", &self.t("extras"))
             .with("main", Body::Items(Items::new("extras-main", self.seldom())))
             .with("help", Body::Explain(2))
@@ -219,6 +222,9 @@ impl Menu {
                 ui.notify(&text, 4.0);
             }
             "tutorial" => self.open_lessons(ui),
+            "seen-as" => self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.into(), e.seat)),
+            "hd-patch" => self.out(Out::Web(super::games::HD.1.into())),
+            "engine" => self.out(Out::Web(super::rest::OURS.into())),
             "quit" => self.back(ui),
             "test-match" => self.open_test_match(ui),
             "showcase" => self.open_showcase(ui),

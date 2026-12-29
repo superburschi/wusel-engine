@@ -5,6 +5,7 @@
 mod account;
 mod book;
 mod campaigns;
+pub(crate) mod chance;
 pub(crate) mod chains;
 mod compare;
 mod computers;
@@ -38,11 +39,13 @@ mod people;
 mod plans;
 mod players;
 mod presets;
+mod profile;
 mod release;
 pub(crate) mod rest;
 mod saves;
 pub(crate) mod saving;
 mod setup;
+mod shipped;
 mod sheets;
 pub(crate) mod shelf;
 mod sources;
@@ -92,6 +95,8 @@ pub struct Pages {
     /// Only the lessons are shown, of all games that have some.
     pub lessons: bool,
     pub campaign: campaigns::Open,
+    /// How strong the computer players of the campaigns are, once somebody has chosen it over all of them (Settlers IV).
+    pub level: Option<wusel_catalog::campaigns::Difficulty>,
     /// The tips of the mission that is open are shown.
     pub tips: bool,
     /// Nobody begins to read a briefing aloud by themselves.
@@ -110,6 +115,8 @@ pub struct Pages {
     pub saves: List,
     /// The map whose savegames are open in it.
     pub save_folder: Option<String>,
+    /// Which kind of them is shown (Settlers IV), once somebody has chosen one.
+    pub save_kind: Option<usize>,
     pub saving: saving::At,
     pub replays: List,
     pub options: options::Options,

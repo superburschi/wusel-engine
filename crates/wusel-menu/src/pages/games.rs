@@ -25,16 +25,8 @@ type Entries = &'static [(&'static str, &'static str)];
 /// CD; `single`: what one can play alone ([`alone`]).
 fn of_the_original(g: GameId) -> Entries {
     match g {
-        GameId::S4 => &[
-            ("tutorial", "original-tutorial"),
-            ("packs", ""),
-            ("single", "original-alone"),
-            ("online", "original-multi"),
-            ("manual", "manual"),
-            ("options", "options"),
-            ("saves", "original-load"),
-            ("credits", "original-credits"),
-        ],
+        // (it has one menu, whatever is chosen: see [`Menu::tidy`])
+        GameId::S4 => FOUR,
         GameId::S3 => &[
             ("tutorial", "original-tutorial"),
             ("campaigns", "campaigns"),
@@ -94,6 +86,23 @@ const SIGNS: [(&str, Sign); 5] = [
     ("continue", Sign::Play),
     ("saves", Sign::Save),
 ];
+
+/// The first page of Settlers IV: whoever plays is at the top, then how to learn it, what to play, and right above the
+/// way out what is seldom needed. Going on with the last match is the first line behind "Load game".
+const FOUR: Entries = &[
+    ("tutorial", "lessons"),
+    ("campaigns", "campaigns"),
+    ("maps", "original-alone"),
+    ("online", "original-multi"),
+    ("saves", "original-load"),
+];
+
+/// Their signs, for looks that show them.
+const FOUR_SIGNS: [(&str, Sign); 5] =
+    [("tutorial", Sign::House), ("campaigns", Sign::Flag), ("maps", Sign::Computer), ("online", Sign::Globe), ("saves", Sign::Save)];
+
+/// Who made the finer pictures of Settlers IV, and where.
+pub(crate) const HD: (&str, &str) = ("HD-Patch by WizzardMaker", "https://settlers4-hd.com/");
 
 /// The games beside each other where one chooses: the two oldest and the free one that is like them,
 /// then the others.
@@ -354,9 +363,9 @@ impl Menu {
     }
 
     /// In the menu of an original game: few entries, all campaigns behind one button and all maps in
-    /// one list. If not, everything is where that game had it.
+    /// one list. If not, everything is where that game had it. (Settlers IV has one menu for everybody.)
     pub(crate) fn tidy(&self) -> bool {
-        self.switched("menus_tidy").unwrap_or(true)
+        self.world.only == Some(GameId::S4) || self.switched("menus_tidy").unwrap_or(true)
     }
 
     /// Whether a switch of the options is on; `None`: there is none.
@@ -414,7 +423,7 @@ impl Menu {
             return self.single(all, tidy, w.people.len() < 2 && !w.together());
         }
         if tidy {
-            return self.start_tidy(g);
+            return if g == GameId::S4 { self.start_four() } else { self.start_tidy(g) };
         }
         let entries = of_the_original(g);
         let mut main: Vec<Item> = entries.iter().flat_map(|e| self.start_entry(g, *e)).collect();
@@ -496,9 +505,6 @@ impl Menu {
         if let Some(i) = main.get_mut(last.unwrap_or(0)) {
             i.first = true;
         }
-        if g == GameId::S4 {
-            main.extend(self.showcase(Rank::Normal));
-        }
         main.extend(self.test_match(Rank::Normal));
         main.push(self.small("behind:support", "support", Some(Sign::Ask)));
         main.push(self.small("options", "options", Some(Sign::Gear)));
@@ -528,6 +534,81 @@ impl Menu {
             p = p.with("news", self.small_items("start-news", vec![n]));
         }
         self.explained(p, self.start_entry(g, ("manual", "manual")))
+    }
+
+    /// The first page of Settlers IV ([`FOUR`]).
+    fn start_four(&self) -> Page {
+        let (w, can, g) = (&self.world, &self.world.can, GameId::S4);
+        let mut main: Vec<Item> = FOUR.iter().flat_map(|e| self.start_entry(g, *e)).collect();
+        for i in &mut main {
+            i.sign = FOUR_SIGNS.iter().find(|s| i.id == self.id(s.0)).map(|s| s.1);
+        }
+        if let Some(i) = main.first_mut() {
+            i.first = true;
+            if self.last().is_none() && i.id == self.id("tutorial") {
+                i.note = self.t("tutorial-new").into();
+            }
+        }
+        // who plays: the name they have chosen, and how many friends are there
+        let me = self.small("people", "profile", Some(Sign::Person));
+        let me = match w.people.first().map(|p| p.name.trim()).filter(|n| !n.is_empty()) {
+            Some(name) => named(me, &self.tw("profile-of", &[("name", name)])),
+            None => me,
+        };
+        let friends = w.online.friends.iter().filter(|f| f.state != Presence::Offline).count();
+        main.push(Item { badge: if friends > 0 { friends.to_string().into() } else { "".into() }, ..me });
+        main.push(self.small("extras", "support", Some(Sign::Ask)));
+        if can.editor {
+            main.push(self.small("editor", "editor", Some(Sign::Brush)));
+        }
+        main.push(self.small("options", "options", Some(Sign::Gear)));
+        if can.quit {
+            main.push(Item { rank: Rank::Normal, ..self.small("quit", "quit", Some(Sign::Cross)) });
+        }
+        let mut p = Page::new("start", "start", &self.t(&format!("game-{}", tag(g)))).with("main", Body::Items(Items::new("start-main", main)));
+        p = p.with("switch", self.small_items("start-switch", vec![self.small("games", "switch-game", Some(Sign::Swap))]));
+        if w.people.len() > 1 || w.together() {
+            p = p.with("people", Body::Party(self.party()));
+        }
+        // which version this is leads to what is new in it; a newer one, or a crash, says so instead
+        let this = || {
+            let name = self.tw("changelog", &[("version", &w.version)]);
+            let rank = if !w.first && w.is_unread() { Rank::Main } else { Rank::Small };
+            Item { rank, ..named(self.small("news", "news", None), &name) }
+        };
+        let unread = self.tw("news-unread", &[("version", &w.version)]);
+        let told = self.start_news().filter(|i| *i.name != *unread).map(|i| Item { rank: if !w.first && w.is_new() { Rank::Main } else { Rank::Small }, ..i });
+        if let Some(n) = told.or_else(|| (!w.version.is_empty()).then(this)) {
+            p = p.with("news", self.small_items("start-news", vec![n]));
+        }
+        // for a look that has a place for them: what friends see of whoever plays, whose program this is, and whose finer
+        // pictures of the game these are (if it uses them)
+        let hd = Item { rank: Rank::Small, help: HD.1.into(), ..Item::new(self.id("hd-patch"), HD.0) };
+        let engine = Item { rank: Rank::Small, help: super::rest::OURS.into(), ..Item::new(self.id("engine"), "Wusel Engine") };
+        let seen = w.online.seen.filter(|_| can.friends).map(|s| self.seen_item("seen-as", s));
+        p.aside = seen.into_iter().chain([hd, engine]).collect();
+        p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// "Help" on the first page of Settlers IV: a page of its own with everything that explains the game, whom to tell about
+    /// mistakes, and whose work it is.
+    pub(crate) fn support_of_four(&self) -> Page {
+        let (w, g) = (&self.world, GameId::S4);
+        let mut all = self.start_entry(g, ("manual", "manual"));
+        let more = |name: &str, word: &str, on: bool| on.then(|| self.small(name, word, None));
+
+        all.extend(more("controls", "controls", true));
+        all.extend(more("report", "report-bug", true));
+        all.extend(more("credits", "credits", true));
+        all.extend(more("discord", "discord", true));
+        all.extend(more("intro", "intro", w.games.iter().any(|x| x.tag == tag(g) && x.intro)));
+        // (whoever looks for mistakes: only while the option for that is on)
+        all.extend(self.test_match(Rank::Small));
+        let plain = |i: Item| Item { sign: None, rank: Rank::Normal, note: "".into(), ..i };
+        Page::new("extras", "extras", &self.t("support"))
+            .with("main", Body::Items(Items::new("extras-main", all.into_iter().map(plain).collect())))
+            .with("help", Body::Explain(2))
+            .hint(Action::Confirm, &self.t("hint-choose"))
     }
 
     /// The same for all games together, in the look whose first page is a painted place: whoever wants

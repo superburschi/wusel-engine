@@ -24,6 +24,8 @@ use wusel_ui::{
 pub struct Options {
     /// The name of one of [`World::groups`](crate::world::World::groups); empty, or not here: the first.
     pub group: String,
+    /// What the settings are about that are shown in Settlers IV, by its name ([`Menu::option_parts`]).
+    pub part: String,
     /// All that the group has, not only the few.
     pub experts: bool,
     /// Instead of a group: what the preset makes different.
@@ -136,6 +138,8 @@ impl Menu {
     /// A value in words.
     pub(crate) fn value_name(&self, o: &Opt, v: i32) -> String {
         match &o.kind {
+            // (in Settlers IV people speak of 60 and 90 minutes)
+            _ if o.key == "peace_time" && v > 0 && self.is_page_of_four() => self.tw("minutes", &[("n", &wusel_match::options::peace_minutes(v).to_string())]),
             OptKind::Switch => match self.ways(o) {
                 Some(two) => two[usize::from(v != 0)].clone(),
                 None => self.t(if v != 0 { "on" } else { "off" }),
@@ -447,7 +451,45 @@ impl Menu {
     /// Whoever comes back begins with the few again, not with what was looked for.
     pub(crate) fn left_options(&mut self) {
         let group = std::mem::take(&mut self.at.options.group);
-        self.at.options = Options { group, ..Options::default() };
+        let part = std::mem::take(&mut self.at.options.part);
+        self.at.options = Options { group, part, ..Options::default() };
+    }
+
+    /// The settings of Settlers IV: what they are about stands at the left, and only one of these parts is open. Those of
+    /// the program and of the game are together in them; what a new match begins with is one of them, and so is what only
+    /// few people need.
+    fn option_parts(&self) -> Vec<(String, Vec<Entry>)> {
+        let mut parts: Vec<(String, Vec<Entry>)> = Vec::new();
+        let (mut last, mut seen) = (Vec::new(), BTreeSet::new());
+        for g in self.option_tabs() {
+            let mut all: Vec<Entry> = self.group_entries(g).into_iter().filter(|e| matches!(e.value, Value::Head) || e.id == self.id("experts") || seen.insert(e.id)).collect();
+            if let Some(n) = all.iter().position(|e| e.id == self.id("experts")) {
+                last.extend(all.split_off(n).into_iter().skip(1));
+            }
+            let whole = self.group_name(g);
+            if g.name == MATCH {
+                parts.push((whole, all));
+                continue;
+            }
+            let mut name = self.t("options-tab-general");
+            for e in all {
+                if let Value::Head = e.value {
+                    // (the words of the game)
+                    let words = [("picture", "graphics"), ("sound", "sounds"), ("controls", "keys"), ("play", "play")];
+                    let own = words.iter().find(|w| *e.name == *self.t(&format!("options-{}", w.0)));
+                    name = own.map_or_else(|| e.name.to_string(), |w| self.t(&format!("options-part-{}", w.1)));
+                    continue;
+                }
+                match parts.iter_mut().find(|p| p.0 == name) {
+                    Some(p) => p.1.push(e),
+                    None => parts.push((name.clone(), vec![e])),
+                }
+            }
+        }
+        if !last.is_empty() {
+            parts.push((self.t("options-part-experts"), last));
+        }
+        parts
     }
 
     fn group_name(&self, g: &OptTab) -> String {
@@ -855,7 +897,8 @@ impl Menu {
         let more = self.expert_entries(g, &shown);
         let count = more.iter().filter(|e| !matches!(e.value, Value::Head)).count();
         if count > 0 {
-            let open = self.at.options.experts;
+            // (in Settlers IV they are a part of their own, see `option_parts`)
+            let open = self.at.options.experts || self.is_page_of_four();
             let word = self.t(if open { "options-experts-hide" } else { "option-show" });
             let title = self.tw("options-experts", &[("n", &count.to_string())]);
             all.push(Entry::new(self.id("experts"), &title, &self.t("options-experts-help"), Value::Press(word.into())));
@@ -959,6 +1002,22 @@ impl Menu {
     pub(crate) fn options(&self) -> Page {
         let (groups, open) = (self.option_tabs(), self.open_tab());
         let (finding, changed) = (self.finding(), self.at.options.changed);
+        if self.is_page_of_four() && !finding && !changed {
+            let mut parts = self.option_parts();
+            let at = parts.iter().position(|p| p.0 == self.at.options.part).unwrap_or(0);
+            let names: Vec<String> = parts.iter().map(|p| p.0.clone()).collect();
+            let entries = if parts.is_empty() { Vec::new() } else { parts.swap_remove(at).1 };
+            let game = self.world.over.map_or(String::new(), |g| self.t(&format!("game-{}", tag(g))));
+            let mut p = self.options_page("options", "options", entries, NO_HITS).note(&game);
+            if names.len() > 1 {
+                p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("category", "options-category", names, at) })).opening("category");
+            }
+            let mut more = vec![self.small("sources", "sources", None)];
+            if !self.world.presets.is_empty() {
+                more.push(self.small("presets", "presets", None));
+            }
+            return p.with("more", self.small_items("options-more", more));
+        }
         let (entries, none) = match open {
             _ if finding => (self.found_options(), NO_HITS),
             Some(g) if !changed => (self.group_entries(g), NO_HITS),
@@ -1009,6 +1068,11 @@ impl Menu {
 
     pub(crate) fn on_options(&mut self, ui: &mut Ui, e: &Event, name: &str) {
         match (&e.what, name) {
+            (What::Choose(n), "category") if self.is_page_of_four() => {
+                if let Some((part, _)) = self.option_parts().into_iter().nth(*n) {
+                    self.at.options = Options { part, group: std::mem::take(&mut self.at.options.group), ..Options::default() };
+                }
+            }
             (What::Choose(n), "category") => {
                 // (whoever is at what was found stays there)
                 if let Some(group) = self.option_tabs().get(*n).map(|g| g.name.clone()) {

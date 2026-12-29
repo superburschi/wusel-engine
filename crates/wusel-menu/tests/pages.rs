@@ -339,6 +339,10 @@ fn the_table_says_all_slots_and_ids() {
         ("start", "people"),
         // (only if there are many)
         ("match-rules", "search"),
+        // (only in the menu of Settlers IV)
+        ("profile", "friends"),
+        ("profile", "code"),
+        ("profile", "honours"),
     ];
     for kind in KINDS.into_iter().filter(|k| *k != "mind") {
         let slots = row(kind).split('|').nth(2).unwrap();

@@ -1254,7 +1254,8 @@ impl Home {
         let s = wusel_menu::first::screen(self.menu.page(), screen(self.size));
         // (as long as it is open it keeps its size)
         // (in a menu whose pages all have the same frame the help is as large as the others)
-        let one_of_many = self.menu.page() == "help" && self.menu.world.lookup.is_none() && self.look.skin.theme().same_frame;
+        let four = self.menu.world.only == Some(GameId::S4) && ["help", "book"].contains(&self.menu.page());
+        let one_of_many = self.menu.world.lookup.is_none() && (four || self.menu.page() == "help" && self.look.skin.theme().same_frame);
         let much = ["chains", "help", "book", BESIDE].contains(&self.menu.page()) && !one_of_many;
         self.near = much.then(|| self.near.unwrap_or_else(wusel_input::devices::is_near));
         self.ui.set_screen(if self.near == Some(true) { s.nearby() } else { s });

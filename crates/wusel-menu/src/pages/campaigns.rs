@@ -75,7 +75,74 @@ fn whole(pic: Pic) -> Node {
     n
 }
 
+/// Which of the five packs of Settlers IV it is, for a look that has the game's own pictures for them: the game itself, the Trojans,
+/// the Mission CD, the New World, and the large campaigns. 0: none of them.
+fn pack_number(c: &Campaign) -> usize {
+    let is = |all: &[&str]| all.iter().any(|a| c.id.strip_prefix("s4:").is_some_and(|n| n.starts_with(a)));
+    match () {
+        _ if is(&["md2_"]) => 4,
+        _ if is(&["xmd3_"]) => 5,
+        _ if is(&["md_"]) => 3,
+        _ if is(&["trojan", "ao_"]) => 2,
+        _ if is(&["roman", "viking", "maya", "dark"]) => 1,
+        _ => 0,
+    }
+}
+
 impl Menu {
+    /// Settlers IV shows first what the campaigns belong to, then the campaigns of one of these, then their missions.
+    fn shows_packs(&self) -> bool {
+        self.is_page_of_four() && self.at.pack.is_none() && !self.at.lessons && self.packs_shown().iter().filter(|p| !p.lessons).count() > 1
+    }
+
+    /// How strong the computer players of all campaigns are: chosen once, over the campaigns.
+    pub(crate) fn level_of_campaigns(&self) -> Difficulty {
+        let last = || self.world.progress.last.as_ref().and_then(|c| self.world.progress.campaigns.get(c)?.difficulty);
+        self.at.level.or_else(last).filter(|d| *d != Difficulty::Hard).unwrap_or(Difficulty::Normal)
+    }
+
+    fn level_pick(&self) -> Pick {
+        let all = [Difficulty::Easy, Difficulty::Normal];
+        let at = all.iter().position(|d| *d == self.level_of_campaigns()).unwrap_or(1);
+        self.pick("campaign-level", "campaign-level", all.iter().map(|d| self.cat(&d.text())).collect(), at)
+    }
+
+    /// The first page of the campaigns in Settlers IV.
+    fn all_packs(&self) -> Page {
+        let one = |p: Pack| {
+            let (done, all) = count(&self.world.progress, p.all.iter().copied());
+            let first = p.all.first()?;
+            let ready = p.all.iter().any(|c| c.ready());
+            let item = Item {
+                note: if ready { self.tw("missions-done", &[("done", &done.to_string()), ("n", &all.to_string())]) } else { self.t("files-missing") }.into(),
+                pic: self.painting(first),
+                badge: pack_number(first).to_string().into(),
+                ..Item::new(self.id(&format!("pack:{}", p.name)), &if first.pack.is_none() { self.t("base-game") } else { p.name.clone() })
+            };
+            Some(if ready { item } else { Menu::lock(Item { help: self.campaign_missing(first).into(), ..item }) })
+        };
+        let items: Vec<Item> = self.packs_shown().into_iter().filter(|p| !p.lessons).filter_map(one).collect();
+        let first = items.first().map(|i| i.id).unwrap_or_default();
+        Page::new("campaigns", "campaigns", &self.t("campaigns"))
+            .with("main", Body::Items(Items::new("campaign-packs", items)))
+            .with("level", Body::Pick(self.level_pick()))
+            .first(first)
+            .hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    fn open_pack_of_four(&mut self, ui: &mut Ui, name: &str) {
+        let Some(p) = self.packs_shown().into_iter().find(|p| p.name == name) else { return };
+        let of = p.all.first().and_then(|c| c.pack.as_ref()).map_or(String::new(), |p| self.cat(p));
+        let ready: Vec<String> = p.all.iter().filter(|c| c.ready()).map(|c| c.id.clone()).collect();
+        let missing = p.all.first().filter(|_| ready.is_empty()).map(|c| format!("campaign:{}", c.id));
+        if let Some(c) = missing {
+            return self.on_campaigns(ui, &Event { seat: 0, page: self.top(), id: c.as_str().into(), index: 0, what: What::Press }, &c);
+        }
+        (self.at.pack, self.at.campaigns) = (Some(of), List::default());
+        self.refresh(ui);
+        ui.to_top();
+    }
+
     /// What the campaigns of the game whose list is shown belong to, the lessons first. Nothing if all
     /// of them stand in one list: those of several games, a game with nothing to it, and where every
     /// add-on has an entry of its own on the first page.
@@ -136,13 +203,17 @@ impl Menu {
     fn campaign_title(&self, c: &Campaign) -> String {
         let pack = c.pack.as_ref().map_or(String::new(), |p| self.cat(p));
         let title = self.cat(&c.title);
+        if let (true, Some((_, own))) = (self.is_page_of_four(), title.split_once(": ")) {
+            // (what it is stands on the page before)
+            return own.into();
+        }
         // some titles name their pack already, or the page does
         if title.contains(&pack) || self.at.pack.as_ref() == Some(&pack) { title } else { format!("{pack}: {title}") }
     }
 
     /// Its name in the list, where what it belongs to may stand beside it already.
     fn campaign_listed(&self, c: &Campaign) -> String {
-        if self.packs_shown().is_empty() { self.campaign_title(c) } else { self.cat(&c.title) }
+        if self.packs_shown().is_empty() || self.is_page_of_four() { self.campaign_title(c) } else { self.cat(&c.title) }
     }
 
     fn campaign_missing(&self, c: &Campaign) -> String {
@@ -174,7 +245,7 @@ impl Menu {
         let name = |n: &usize| format!("preset-{}", BUILTIN[*n]);
         let help = format!("{} {}", self.t(&format!("{}-desc", name(&now))), self.t("campaign-preset-help"));
         let at = all.iter().position(|n| *n == now).unwrap_or(0);
-        Pick { help: help.into(), ..self.pick("preset", "rules-word", all.iter().map(|n| self.t(&name(n))).collect(), at) }
+        Pick { help: help.into(), ..self.pick("preset", if self.is_page_of_four() { "map-presets" } else { "rules-word" }, all.iter().map(|n| self.t(&name(n))).collect(), at) }
     }
 
     pub(super) fn choose_campaign_preset(&mut self, n: usize) {
@@ -229,11 +300,16 @@ impl Menu {
     }
 
     pub(crate) fn campaigns(&self) -> Page {
+        if self.shows_packs() {
+            return self.all_packs();
+        }
         let l = &self.at.campaigns;
         let items = self.campaign_items();
         let (game, _) = self.game_tabs(&l.game, |t| self.world.campaigns.iter().any(|c| c.source == t));
         let pack = self.at.pack.as_ref().filter(|_| self.world.only.is_some());
         let title = self.t(if self.at.lessons { "original-tutorial" } else { "campaigns" });
+        let base = self.t("base-game");
+        let title = if pack.is_some_and(|p| p.is_empty()) && self.is_page_of_four() { base } else { title };
         let mut p = Page::new("campaigns", "campaigns", pack.filter(|p| !p.is_empty()).unwrap_or(&title));
         if !self.world.campaigns.iter().any(|c| self.world.offers(&c.source)) {
             return p.with("story", self.empty("campaigns-none", "campaigns-none-text"));
@@ -265,6 +341,10 @@ impl Menu {
         let last = Some(l.chosen.clone()).filter(|c| self.campaign_named(c).is_some()).or(last);
         // (among the lessons only one of them)
         let last = last.filter(|c| !self.at.lessons || self.all_lessons().iter().any(|l| c.strip_prefix("campaign:") == Some(&*l.id)));
+        if self.is_page_of_four() {
+            // (the rules stand before each mission, and what is kept of the progress on the page of the account)
+            return p.first(last.map_or(Id::NONE, |l| self.id(&l))).hint(Action::Confirm, &self.t("hint-choose"));
+        }
         let more = [("keep-progress", Sign::Save), ("take-progress", Sign::Down)].map(|(n, sign)| self.small(n, n, Some(sign)));
         p.with("preset", Body::Pick(Pick { key: Some(Action::Extra), ..self.campaign_preset() }))
             .with("more", Body::Items(Items::new("campaigns-more", more.into())))
@@ -289,6 +369,7 @@ impl Menu {
         let next = self.world.progress.next_mission(c).map(|n| format!("mission:{}", c.missions[n].id));
         let last = self.world.progress.campaigns.get(id).and_then(|p| p.difficulty);
         let normal = c.difficulties.contains(&Difficulty::Normal).then_some(Difficulty::Normal);
+        let last = if self.is_page_of_four() { Some(self.level_of_campaigns()) } else { last };
         let difficulty = last.filter(|d| c.difficulties.contains(d)).or(normal).or(c.difficulties.first().copied());
         self.at.campaign = Open { id: id.into(), list: List { chosen: next.unwrap_or_default(), ..List::default() }, difficulty };
         self.open(ui, "campaign");
@@ -384,6 +465,11 @@ impl Menu {
         let mut p = Page::new("campaign", "campaign", &self.campaign_title(c)).note(&note).with("main", Body::Items(items));
         let about = c.story.as_ref().map_or(String::new(), |s| plain(&self.cat(s)));
         p.about = Some(About { text: about.into(), pic: self.painting(c) });
+        if self.is_page_of_four() && c.installed {
+            // (who tells of it stands beside its missions, as large as in the game)
+            p.about = Some(About { text: "".into(), pic: self.pic(Picture::Painting(format!("page:{}", c.id), emblem(c))) });
+            p.aside.push(Item::new(self.id(&format!("teller:{}", c.id)), ""));
+        }
         if let Some(m) = seen {
             let text = self.told_of(c, m, true);
             let world = c.missions.iter().any(|m| m.place.is_some());
@@ -428,6 +514,9 @@ impl Menu {
         let Some((c, n, m)) = self.mission_open() else {
             return Page::new("briefing", "briefing", &self.t("briefing")).with("story", self.empty("campaigns-none", "campaigns-none-text"));
         };
+        if self.is_page_of_four() {
+            return self.briefing_of_four(c, m);
+        }
         let people = m.tribe.as_ref().map_or(String::new(), |t| self.t(&format!("people-{t}")));
         let number = self.tw("briefing-number", &[("n", &(n + 1).to_string())]);
         let land = self.pic(Picture::Briefing(c.id.clone(), m.id.clone()));
@@ -462,6 +551,40 @@ impl Menu {
         if self.world.can.people > 1 || self.world.can.lan {
             more.push(self.small("together", "campaign-together", Some(Sign::Person)));
         }
+        p = p.with("preset", Body::Pick(self.campaign_preset()));
+        if !more.is_empty() {
+            p = p.with("more", Body::Items(Items::new("briefing-more", more)));
+        }
+        p.first(self.id("play")).hint(Action::Extra, &self.t("play"))
+    }
+
+    /// In Settlers IV all a mission has to say is on this page and nowhere before it: its name and task, what happened, its land
+    /// and the tips.
+    fn briefing_of_four(&self, c: &Campaign, m: &Mission) -> Page {
+        let words = |t: &wusel_catalog::Text| plain(self.cat(t).trim());
+        let mut p = Page::new("briefing", "briefing", &self.campaign_title(c));
+        // (its place is there before the picture is, and also for a mission without one)
+        let land = self.pic(Picture::Briefing(c.id.clone(), m.id.clone()));
+        p = p.with("main", Body::Own(Rc::new(move |_| land.map_or_else(node::space, whole))));
+        let task = m.task.as_ref().map_or(String::new(), words);
+        let of_all = c.story.as_ref().filter(|s| words(*s) != task);
+        let story = m.story.as_ref().or(of_all).map_or(String::new(), words);
+        p = p.with("task", Body::Story { title: self.cat(&m.title).into(), text: task.into(), pic: None });
+        p = p.with("story", Body::Story { title: "".into(), text: story.into(), pic: None });
+        if let Some(t) = &m.tips {
+            p = p.with("tips", Body::Story { title: self.t("mission-tips").into(), text: words(t).into(), pic: None });
+        }
+        let films = self.films_of(c, m);
+        let mut more = Vec::new();
+        if m.speech.is_some() && self.world.can.speak {
+            more.push(self.small("listen", if self.world.speaking { "briefing-hush" } else { "briefing-listen" }, None));
+        }
+        more.extend(films.before.then(|| self.small("film", "mission-film", None)));
+        more.extend(films.after.then(|| self.small("film-won", "mission-film-won", None)));
+        if self.world.can.people > 1 || self.world.can.lan {
+            more.push(self.small("together", "campaign-together", None));
+        }
+        p = p.with("act", Body::Items(Items::new("briefing-act", vec![self.main("play", "play", Some(Sign::Flag))])));
         p = p.with("preset", Body::Pick(self.campaign_preset()));
         if !more.is_empty() {
             p = p.with("more", Body::Items(Items::new("briefing-more", more)));
@@ -540,6 +663,8 @@ impl Menu {
                 self.at.campaigns.game = tags.get(*n).copied().unwrap_or("").into();
                 self.at.shelf = None;
             }
+            (What::Choose(n), "campaign-level") => self.at.level = Some([Difficulty::Easy, Difficulty::Normal][(*n).min(1)]),
+            (What::Press, _) if name.starts_with("pack:") && self.is_page_of_four() => self.open_pack_of_four(ui, &name[5..]),
             (What::Choose(n), "packs") => {
                 let name = self.packs_shown().get(*n).map(|p| p.name.clone());
                 self.at.shelf = name;

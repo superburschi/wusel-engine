@@ -185,7 +185,6 @@ fn shared_or_personal() {
         "replay_film",
         "repeat_build",
         "map_search",
-        "community_maps",
         "destination_list",
         "save_name",
         "save_page",

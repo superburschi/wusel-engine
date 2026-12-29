@@ -467,6 +467,7 @@ fn entry(f: &File, k: &Known, formats: &[Format], names: &HashMap<String, String
         coop: k.coop,
         asks: k.asks,
         needs: k.needs.clone(),
+        new_world: k.needs.as_deref() == Some("s4:new-world"),
         own: f.own,
     })
 }

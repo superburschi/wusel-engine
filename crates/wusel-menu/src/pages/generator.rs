@@ -88,7 +88,13 @@ impl Menu {
         }
     }
 
-    fn setting(&self, d: &Dial) -> Setting {
+    pub(crate) fn set_dial(&mut self, id: &str, to: Setting) {
+        if self.dial(id).is_some() {
+            self.change_recipe(|r| _ = r.values.insert(id.into(), to));
+        }
+    }
+
+    pub(crate) fn setting(&self, d: &Dial) -> Setting {
         self.at.generator.recipe.values.get(&d.id).cloned().unwrap_or_else(|| d.usual.clone())
     }
 
@@ -151,7 +157,7 @@ impl Menu {
         self.setting(d) != d.usual
     }
 
-    fn dial_entry(&self, d: &Dial) -> Entry {
+    pub(crate) fn dial_entry(&self, d: &Dial) -> Entry {
         let now = self.setting(d);
         let value = match (&d.kind, &now) {
             (DialKind::Switch, s) => Value::Switch(*s == Setting::On(true)),
@@ -212,7 +218,7 @@ impl Menu {
         Some(Entry::new(self.id("recipe"), &self.t("template"), &self.t("template-help"), Value::Choice { names, at }))
     }
 
-    fn dial(&self, id: &str) -> Option<&Dial> {
+    pub(crate) fn dial(&self, id: &str) -> Option<&Dial> {
         self.world.generator.dials.iter().find(|d| d.id == id)
     }
 
@@ -304,6 +310,9 @@ impl Menu {
         if w.dials.is_empty() {
             return p.with("story", self.empty("generator-none", "generator-none-text"));
         }
+        if self.is_page_of_four() && !g.for_editor {
+            return self.our_random_of_four();
+        }
         // (it is one of the tabs of the maps)
         if self.comes_from("generator", "maps")
             && let Some(tabs) = self.map_folders(true)
@@ -387,6 +396,9 @@ impl Menu {
     }
 
     pub(crate) fn on_generator(&mut self, ui: &mut Ui, e: &Event, name: &str) {
+        if self.is_page_of_four() && !self.at.generator.for_editor && self.on_our_random_of_four(ui, e, name) {
+            return;
+        }
         let of = |prefix: &str| name.strip_prefix(prefix).map(String::from);
         match (&e.what, name) {
             (What::Choose(n), "group") => self.at.generator.group = *n,

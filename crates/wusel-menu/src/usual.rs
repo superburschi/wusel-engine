@@ -57,6 +57,8 @@ impl Skin for Usual {
             "house" => return Some(house(page, room)),
             "saving" => return Some(saving(page, room)),
             STANDING => return Some(standing(page, room)),
+            // (a look may have a place for it among its other pages)
+            "help" if self.0.builds(page) => {}
             "help" | HELPING => return Some(helping(page, room, self.0.theme_of(&page.kind).unwrap_or(self.theme()))),
             _ => {}
         }
@@ -402,9 +404,9 @@ fn steady_story((title, text, pic): (&Rc<str>, &Rc<str>, Option<wusel_ui::draw::
     let own = page.id.at(5).at(wusel_ui::node::id(title).0 as usize);
     if low {
         kids.push(rich(text));
-        return scroll(own, column(kids));
+        return scroll(own, column(kids)).steady();
     }
-    kids.push(scroll(own, rich(text)));
+    kids.push(scroll(own, rich(text)).steady());
     column(kids).fill()
 }
 
@@ -561,6 +563,9 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Node {
 
 /// `apart`: where the button for what has no room goes, if it is not to stand on the page.
 fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<Node>>) -> Node {
+    // (a briefing in several fields, for a look that has them: here it is one text)
+    let one = in_one_text(page);
+    let page = one.as_ref().unwrap_or(page);
     match &*page.kind {
         "choose" | "seat" | "message" | "behind" => return sheet(page, room),
         "start" if page.is_plain() => return front::arrange(page, room, theme, None),
@@ -622,6 +627,25 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
     }
     let (x, y) = margin(page, room, theme);
     column(vec![all.most(theme.page_width * room.fine, 0.0)]).align(Align::Center, Align::Start).fill().pad(x, y)
+}
+
+/// The name of a mission, its task, its story and the tips as one story, if they stand apart from each other.
+fn in_one_text(page: &Page) -> Option<Page> {
+    let of = |slot: &str| if let Some(Body::Story { title, text, .. }) = page.part(slot) { Some((title.to_string(), text.to_string())) } else { None };
+    let (name, task) = of("task")?;
+    let mut all: Vec<String> = Vec::new();
+    all.push(name.clone());
+    all.extend(Some(task).filter(|t| !t.is_empty()).map(|t| format!("*{t}*")));
+    all.extend(of("story").map(|s| s.1).filter(|t| !t.is_empty()));
+    all.extend(of("tips").map(|(head, t)| format!("*{head}*\n{t}")));
+    let mut p = page.clone();
+    p.parts.retain(|x| !["task", "tips"].contains(&x.slot));
+    for x in &mut p.parts {
+        if let (Body::Story { text, .. }, "story") = (&mut x.body, x.slot) {
+            *text = all.join("\n\n").into();
+        }
+    }
+    Some(p)
 }
 
 /// On a small screen a page with a frame of its own takes all of it: every line counts there.

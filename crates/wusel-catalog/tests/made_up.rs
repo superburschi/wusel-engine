@@ -175,7 +175,7 @@ fn heads_of_all_formats() {
     let m = by_name(&list, "together");
     assert_eq!((m.single_player, m.coop, m.needs.as_deref(), m.land), (false, true, Some("s4:add-on"), Some(Land::Swamp)));
     let m = by_name(&list, "new");
-    assert_eq!((m.players, m.needs.as_deref(), m.land), (4, Some("s4:new-world"), Some(Land::Winter)));
+    assert_eq!((m.players, m.needs.as_deref(), m.new_world, m.land), (4, Some("s4:new-world"), true, Some(Land::Winter)));
 
     // (those of Settlers IV here have a text, the others nothing of their own)
     let asks: Vec<_> = ["Cold Island", "amazons", "old one", "alone", "together", "new"].map(|n| by_name(&list, n).asks).into();
