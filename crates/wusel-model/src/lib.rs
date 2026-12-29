@@ -342,6 +342,21 @@ impl Mesh {
 }
 
 impl Model {
+    /// Puts another one beside it, which hangs on the same bones if on any.
+    pub fn with(&mut self, other: Model) {
+        let (pictures, materials) = (self.pictures.len(), self.materials.len());
+        self.pictures.extend(other.pictures);
+        self.materials.extend(other.materials.into_iter().map(|mut material| {
+            let maps = [&mut material.colour_map, &mut material.normal_map, &mut material.surface_map, &mut material.shade_map, &mut material.glow_map];
+            maps.into_iter().flatten().for_each(|map| map.picture += pictures);
+            material
+        }));
+        self.meshes.extend(other.meshes.into_iter().map(|mut mesh| {
+            mesh.parts.iter_mut().for_each(|part| part.material += materials);
+            mesh
+        }));
+    }
+
     /// Makes one mesh of all, with one part for each material.
     pub fn join(&mut self) {
         let mut all = Mesh::default();
@@ -439,6 +454,19 @@ mod tests {
             pictures: vec![Picture::new(32, 16, rgba).into()],
             bones: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_model_beside_another_one_keeps_its_own_pictures() {
+        let mut both = squares();
+        let mut other = squares();
+        other.materials[0].alpha = Alpha::Blend;
+        both.with(other);
+        both.join();
+        assert_eq!((both.meshes.len(), both.pictures.len()), (1, 2));
+        let shown = both.meshes[0].parts.iter().map(|p| (p.indices.clone(), &both.materials[p.material]));
+        let shown = shown.map(|(indices, m)| (indices, m.alpha, m.colour_map.as_ref().map(|map| map.picture))).collect::<Vec<_>>();
+        assert_eq!(shown, [(0..12, Alpha::Cut(0.5), Some(0)), (12..24, Alpha::Blend, Some(1))]);
     }
 
     /// A few bytes that say they are a picture of 1.6 billion pixels: refused before there is room for it.

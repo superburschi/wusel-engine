@@ -91,6 +91,18 @@ const WARES: [(Ware, &str); 31] = [
     (Ware::Bow, "Spear"),
 ];
 
+/// What lies about on some maps, by the words of `wusel_view_3d::maps`.
+const LYING: [(&str, &str); 8] = [
+    ("gate", "lo_gate01"),
+    ("wreck", "lo_wreck02"),
+    ("skeleton", "lo_bones_02"),
+    ("bones", "lo_bones_03"),
+    ("skull", "lo_skull01"),
+    ("spire", "lo_lavarock00"),
+    ("peak", "lo_lavarock01"),
+    ("crag", "lo_lavarock02"),
+];
+
 pub(crate) const HOUSES: [(House, &str); 32] = [
     (House::Headquarters, "Castle"),
     (House::Barracks, "Barracks"),
@@ -573,7 +585,26 @@ impl Set for Tenth {
             }
             Thing::Bones(4..) => there("map/objects/lo_skull01.gr2")?,
             Thing::Bones(which) => there(&format!("map/objects/lo_bones_0{which}.gr2"))?,
-            Thing::Named(_) => None,
+            // (a gate through which one can go is full of light)
+            Thing::Named("opengate") => {
+                let (Some(mut gate), Some(mut light)) = (there("map/objects/lo_gate01.gr2")?, there("map/objects/lo_gate_water.gr2")?) else { return Ok(None) };
+                for material in &mut light.materials {
+                    (material.colour, material.glow, material.alpha) = ([0.35, 0.7, 1.0, 0.75], [0.12, 0.38, 0.62], Alpha::Blend);
+                }
+                gate.with(light);
+                gate.join();
+                Some(gate)
+            }
+            Thing::Named("boat") => {
+                let Some(name) = self.people.item("Boat") else { return Ok(None) };
+                let mut boat = self.object(name)?;
+                boat.moved(&ABOUT);
+                Some(boat)
+            }
+            Thing::Named(name) => match find(&LYING, name) {
+                Some(file) => there(&format!("map/objects/{file}.gr2"))?,
+                None => None,
+            },
         })
     }
 

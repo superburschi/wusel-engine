@@ -2,7 +2,7 @@
 
 Made for the view in 3D of Wusel Engine, https://github.com/wusel-engine/wusel-engine. Nothing here comes from a game.
 
-## Trees, bushes, stones, plants, a charburner's pile, animals: `things/`, `beasts/`
+## Trees, bushes, stones, plants, a charburner's pile, a snowman and the like, animals: `things/`, `beasts/`
 
 (c) 2026 the Wusel Engine contributors. You may use them under the GNU General Public License, version 3 or any later
 version (the text is in `COPYING`), or under the Creative Commons licence CC-BY-SA-4.0

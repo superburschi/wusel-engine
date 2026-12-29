@@ -244,7 +244,7 @@ fn seconds(progress: Progress) -> (f32, Option<f32>) {
 pub fn names(land: &scene::Land) -> impl Iterator<Item = &'static str> + use<> {
     let (game, country) = (Game::of(land), land.landscape.into());
     let trees = (0..9).map(move |kind| game.tree(kind, country).file);
-    let lies = (500..=559).filter_map(maps::decoration).map(|what| what.file);
+    let lies = maps::all_lying().map(|what| what.file);
     let lies = lies.chain((0..=255).filter(move |_| game == Game::First).filter_map(maps::first_object).map(|what| what.file));
     trees.chain(lies).chain(["granite", "wheat", "vines", "pile", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch"])
 }
@@ -537,6 +537,7 @@ impl Second {
                     Told::Nature(NatureInfo::Decoration(picture), _) => match self.game.lying(picture).map(|what| what.sort) {
                         Some(maps::Sort::Tree) => Some((index, [0.5, 1.0])),
                         Some(maps::Sort::Rock) => Some((index, [0.8, 1.6])),
+                        Some(maps::Sort::Made) => Some((index, [2.6, 2.8])),
                         _ => None,
                     },
                     Told::Flag { .. } => Some((index, [-0.9, 0.3])),

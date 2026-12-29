@@ -1,7 +1,7 @@
 # Trees, stones, animals and ground for the view in 3D
 
 Programs that make what grows and lies on the land when a match is seen in 3D (`crates/wusel-view-3d`, there `wild.rs`):
-trees, bushes, stones, grass, mushrooms, flowers, a charburner's pile, and the animals that no other set of models has.
+trees, bushes, stones, grass, mushrooms, flowers, a charburner's pile, a snowman, and the animals that no other set of models has.
 Nothing in them comes from a game: what kind of tree stands somewhere, the match says; how it looks was made up here,
 large leaves in strong colours as in a picture book.
 
@@ -16,14 +16,15 @@ Haven and ambientCG (CC0), which `fetch.py` gets; they are not in this repositor
 | `plants.py` | Makes grass, reeds, wheat, mushrooms, flowers, water lilies, fallen branches, vines |
 | `beasts.py` | Makes a fox, a sheep, a polar bear and a duck, with bones and what they do: stand, walk, die |
 | `pile.py` | Makes a charburner's pile, from the first logs to the ashes: its variants are stages |
-| `glb.py` | Reads pictures and writes glTF files for the five above |
+| `odds.py` | Makes what lies about on the campaign's maps: a snowman, the ribs of a large animal, scrolls |
+| `glb.py` | Reads pictures and writes glTF files for the six above |
 | `pack.py` | Makes all of it small and puts it into the archive that players load |
 | `LICENCES.md` | Goes into this archive: what is in it, whose it is and what may be done with it |
 
 Needs Blender 4.5, Python 3.11 with Pillow, and ImageMagick:
 
     python3 -I fetch.py FOLDER
-    for f in trees rocks plants beasts pile; do blender -b --factory-startup --python $f.py -- FOLDER; done
+    for f in trees rocks plants beasts pile odds; do blender -b --factory-startup --python $f.py -- FOLDER; done
     (cd ../folk; blender -b --factory-startup --python build.py -- FOLDER)
     python3 -I pack.py FOLDER OUT
 

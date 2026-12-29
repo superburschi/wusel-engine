@@ -13,10 +13,14 @@ use wusel_formats_s2ng::{Data, frames};
 use wusel_model::{Affine, Alpha, Bone, Clip, Hold, Map, Mesh, Model, glb};
 
 use wusel_view_3d::free::Files;
-use wusel_view_3d::set::{Burst, Home, Part, Pieces, Set};
+use wusel_view_3d::set::{Burst, Home, Part, Pieces, Set, Thing};
 use wusel_view_3d::terms::{Folk, House};
 
 use crate::tenth::{FOLKS, HOLE, HOUSES, TURNED, find};
+
+/// What stands about on a map and belongs to nobody: a camp, and what is left of old houses.
+const NOBODYS: [(&str, &str); 4] =
+    [("camp", "roman-tent"), ("hutruin", "roman-ruined-guardhouse"), ("towerruin", "roman-ruined-tower"), ("castleruin", "roman-ruined-castle")];
 
 /// Poses in a second.
 const RATE: f32 = 20.0;
@@ -91,6 +95,14 @@ impl Set for Painted {
             log::warn!("our own {} {}: {e:#}", folk.name(), house.name());
             None
         }))
+    }
+
+    fn thing(&self, thing: Thing) -> Result<Option<Model>> {
+        let Thing::Named(name) = thing else { return Ok(None) };
+        let Some(file) = find(&NOBODYS, name).and_then(|file| self.files.read(&format!("houses/{file}.glb"))) else { return Ok(None) };
+        let mut model = glb::read(&file).with_context(|| format!("our own {name}"))?;
+        self.paint(&mut model)?;
+        Ok(Some(model))
     }
 }
 

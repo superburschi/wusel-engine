@@ -33,6 +33,8 @@ pub enum Sort {
     Rock,
     /// Whatever isn't in the way
     Small,
+    /// Somebody made it, so there is only one like it, as large as it is and always with its front to +z
+    Made,
     /// And whose it is
     Flag(usize),
 }
@@ -47,6 +49,10 @@ pub const fn rock(file: &'static str, size: f32) -> What {
 
 pub const fn small(file: &'static str, size: f32) -> What {
     What { file, size, left: None, sort: Sort::Small }
+}
+
+pub const fn made(file: &'static str, size: f32) -> What {
+    What { file, size, left: None, sort: Sort::Made }
 }
 
 pub struct Thing {
@@ -150,6 +156,8 @@ impl Country {
             // (that is how its pictures have them: fields and palms stay as they are)
             (Country::Winter, "palm" | "lowpalm" | "wheat" | "vines" | "pile") => ([1.0; 3], Coat::None),
             (Country::Winter, _) => ([1.0; 3], Coat::Snow),
+            // The 10th's are of black lava, those of the second game of pale stone
+            (_, "spire" | "peak" | "crag") => ([1.9, 1.75, 1.6], Coat::None),
             _ => ([1.0; 3], Coat::None),
         }
     }
@@ -236,8 +244,8 @@ impl Game {
     pub fn lying(self, picture: MapPicture) -> Option<What> {
         match picture {
             MapPicture::Map(number) => decoration(number),
+            MapPicture::Mission { file, index } => found_there(file, index),
             MapPicture::First(number) => first_object(number.try_into().ok()?),
-            _ => None,
         }
     }
 
@@ -537,23 +545,81 @@ pub fn terrain(landscape: Landscape, id: u8) -> Ground {
     }
 }
 
-/// What lies about on maps of the second game, by the number of its picture.
+/// What lies about on maps of the second game, by the number of its picture. As large as there, where a field is 56
+/// pixels wide and six units here.
 pub fn decoration(picture: usize) -> Option<What> {
     Some(match picture {
-        500 | 552 => small("mushroom", 1.0),
-        501 => small("toadstool", 0.8),
-        502..=504 | 553..=557 => small("pebbles", 0.9),
+        500 | 550 => small("mushroom", 0.9),
+        501 => small("toadstool", 0.6),
+        502 => small("pebbles", 0.5),
+        503 | 551 => small("pebbles", 0.75),
+        504 | 552 => rock("palestone", 0.4),
         505 => small("branch", 1.6),
-        506 => tree("dead", 0.62),
-        510 => small("redflowers", 0.9),
-        511 | 542..=544 => rock("bush", 0.9),
-        512 => rock("granite", 0.9),
-        513 | 514 => rock("cactus", 1.0),
-        515 | 545..=547 => small("reed", 0.8),
-        558 => small("fern", 1.0),
-        559 => small("whiteflowers", 0.8),
+        506 => tree("dead", 0.75),
+        507 => small("skeleton", 1.5),
+        508 => small("bones", 1.0),
+        509 => small("redflowers", 0.65),
+        510 | 542 => rock("bush", 0.75),
+        // (the only one of these that is in the way)
+        511 => rock("palestone", 1.3),
+        512 => rock("cactus", 1.05),
+        513 => rock("cactus", 0.85),
+        514 => small("reed", 0.75),
+        515 => small("grass", 0.9),
+        543 => rock("bush", 0.55),
+        544 => small("bush", 0.35),
+        545 => small("reed", 0.6),
+        546 => small("reed", 0.45),
+        553 => small("pebbles", 1.4),
+        554 => small("pebbles", 1.1),
+        555 => small("pebbles", 0.9),
+        556 => small("fern", 1.0),
+        557 => small("flowers", 0.7),
+        558 => small("grass", 0.55),
+        559 => made("snowman", 1.0),
+        560 => made("gate", 1.0),
+        561 => made("opengate", 1.0),
         _ => return None,
     })
+}
+
+/// The files with pictures for the missions of the second game, and how many numbers each has. (Every second one is a
+/// shadow)
+const MISSIONS: [usize; 6] = [2, 32, 10, 2, 2, 6];
+
+/// What lies about on maps of the second game and has its picture in one of the files for its missions.
+pub fn found_there(file: usize, index: usize) -> Option<What> {
+    Some(match (file, index) {
+        (0, 0) => made("wreck", 1.0),
+        // Seven groups of spires of rock, from small ones to large ones
+        (1, 0) => rock("crag", 0.3),
+        (1, 2) => rock("peak", 0.28),
+        (1, 4) => rock("spire", 0.3),
+        (1, 6) => rock("spire", 0.33),
+        (1, 8) => rock("peak", 0.45),
+        (1, 10) => rock("spire", 0.42),
+        (1, 12) => rock("peak", 0.5),
+        (1, 20) => tree("dead", 0.75),
+        (1, 22) => tree("dead", 0.82),
+        (1, 30) => rock("ribs", 1.0),
+        (2, 0) => made("camp", 1.0),
+        (2, 2) => made("hutruin", 1.0),
+        (2, 4) => made("towerruin", 1.0),
+        (2, 6) => made("castleruin", 1.0),
+        (2, 8) => small("skull", 1.0),
+        (3, 0) => made("boat", 1.0),
+        (4, 0) => made("scrolls", 1.0),
+        (5, 0 | 2) => small("skeleton", 1.4),
+        // A cave
+        (5, 4) => rock("palestone", 1.4),
+        _ => return None,
+    })
+}
+
+/// All that [`decoration`] and [`found_there`] have a model for.
+pub fn all_lying() -> impl Iterator<Item = What> {
+    let missions = MISSIONS.into_iter().enumerate().flat_map(|(file, many)| (0..many).filter_map(move |index| found_there(file, index)));
+    (500..=561).filter_map(decoration).chain(missions)
 }
 
 fn second(path: &Path) -> Result<Known> {
@@ -575,7 +641,7 @@ fn second(path: &Path) -> Result<Known> {
         let what = match map.object(x, y) {
             Some(Object::Tree { kind, .. }) => Game::Second.tree(kind, landscape.into()),
             Some(Object::Granite { size, .. }) => Game::Second.granite((f32::from(size) + 1.0) / 6.0),
-            Some(Object::Decoration { picture: MapPicture::Map(number), .. }) => match decoration(number) {
+            Some(Object::Decoration { picture, .. }) => match Game::Second.lying(picture) {
                 Some(what) => what,
                 None => continue,
             },

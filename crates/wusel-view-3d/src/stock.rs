@@ -24,6 +24,9 @@ pub const STAMPS: f32 = 25.0;
 const TRUNKS: [f32; 2] = [600.0, 120.0];
 /// And of anything without holes for each triangle: with less of them its corners would be seen.
 const CORNERS: f32 = 0.7;
+/// The same for what lies about only here and there: it can stay finer for longer. (Of thin things that
+/// belong to it, a handle for example, a coarser level leaves only splinters.)
+const RARE: f32 = CORNERS / 3.0;
 
 /// Models and the kinds of things they are, before the crowd gets them.
 #[derive(Default)]
@@ -59,8 +62,8 @@ struct Ready {
 }
 
 impl Ready {
-    /// One thing, whatever its meshes are. `stamps`: see [`Kind`].
-    fn one(gpu: &Gpu, renderer: &Renderer, mut model: Model, stamps: f32) -> Ready {
+    /// One thing, whatever its meshes are. `corners`: [`CORNERS`] or [`RARE`]; `stamps`: see [`Kind`].
+    fn one(gpu: &Gpu, renderer: &Renderer, mut model: Model, corners: f32, stamps: f32) -> Ready {
         model.join();
         let count = |m: &wusel_model::Mesh| m.indices.len() / 3;
         let mut levels = vec![Level { leaves: 0, solid: 0, most: f32::MAX, away: 0 }];
@@ -70,7 +73,7 @@ impl Ready {
                 break;
             }
             let mesh = model.meshes.len();
-            levels.push(Level { leaves: mesh, solid: mesh, most: CORNERS * count(&next) as f32, away: 0 });
+            levels.push(Level { leaves: mesh, solid: mesh, most: corners * count(&next) as f32, away: 0 });
             model.meshes.push(next);
         }
         let kind = Kind { model: 0, levels, painted: 0, radius: radius(&model), least: 1.0, stamps };
@@ -83,7 +86,7 @@ impl Ready {
         // (a tree that falls moves)
         model.stiff();
         if !model.meshes.iter().any(|m| m.name.contains('.')) {
-            return Ready::one(gpu, renderer, model, STAMPS);
+            return Ready::one(gpu, renderer, model, RARE, STAMPS);
         }
         let holes = |mesh: usize| model.meshes[mesh].parts.iter().any(|p| model.materials[p.material].alpha != wusel_model::Alpha::Solid);
         let mut variants: std::collections::BTreeMap<(u32, &str), Vec<Level>> = Default::default();
@@ -202,13 +205,13 @@ impl Stock {
         all.extend((0..5).map(|which| (Thing::Bones(which), STAMPS)));
         all.extend(wanted.folks.iter().flat_map(|folk| (0..3).map(|size| (Thing::Ruin(*folk, size), STAMPS))));
         let ready = many(&all, |(thing, stamps)| -> Result<_> {
-            Ok(sets.thing(*thing)?.map(|(_, model)| Ready::one(gpu, renderer, model, *stamps)))
+            Ok(sets.thing(*thing)?.map(|(_, model)| Ready::one(gpu, renderer, model, CORNERS, *stamps)))
         })?;
         let there: HashMap<Thing, usize> = all.iter().zip(ready).filter_map(|((thing, _), ready)| Some((*thing, shelf.put(ready?)))).collect();
         let one = |thing| there.get(&thing).copied();
 
         let lying: Vec<_> = sets.wares(On::Ground)?.into_iter().filter_map(|(ware, (set, model))| Some((ware, set, model.bounds()?, model))).collect();
-        let ready = many(&lying, |(.., model)| Ok::<_, anyhow::Error>(Ready::one(gpu, renderer, model.clone(), 0.0)))?;
+        let ready = many(&lying, |(.., model)| Ok::<_, anyhow::Error>(Ready::one(gpu, renderer, model.clone(), CORNERS, 0.0)))?;
         let mut wares: HashMap<Ware, Lying> = HashMap::new();
         for ((ware, set, ends, _), ready) in lying.into_iter().zip(ready) {
             wares.insert(ware, Lying { kind: shelf.put(ready), ends, shown: (set, ware) });

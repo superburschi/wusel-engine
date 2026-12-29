@@ -251,14 +251,16 @@ pub fn grown(found: &Found, stock: &Stock) -> (Vec<Put>, Vec<Stands>) {
 /// One of the `variants` of something that grows there. No two are quite alike: `which` it is of all makes the
 /// difference, so the same one always looks the same.
 pub fn put(variants: &[usize], what: &What, which: u32, at: [f32; 3], country: Country) -> Option<Put> {
-    let dice = |n: u32| chance(which.wrapping_mul(8).wrapping_add(n));
+    // (what somebody made is as it is)
+    let dice = |n: u32| if what.sort == Of::Made { 0.5 } else { chance(which.wrapping_mul(8).wrapping_add(n)) };
     let scale = what.size * (0.88 + 0.24 * dice(0));
     let much = if what.sort == Of::Rock { 0.12 } else { 0.24 };
     let shade = 1.0 - much / 2.0 + much * dice(1);
     let warm = 0.94 + 0.12 * dice(2);
     let (own, coat) = country.coat(what.file);
     let tint = [shade * warm * own[0], shade * own[1], shade * (2.0 - warm) * 0.96 * own[2]];
-    let place = Place::new(at, dice(3) * std::f32::consts::TAU, scale).tinted(tint);
+    let turn = if what.sort == Of::Made { 0.0 } else { dice(3) * std::f32::consts::TAU };
+    let place = Place::new(at, turn, scale).tinted(tint);
     let place = match coat {
         Coat::None => place,
         Coat::Snow => place.snowy(),

@@ -305,6 +305,38 @@ fn the_land_of_the_first_game_is_its_own() {
 }
 
 #[test]
+fn whatever_lies_about_in_the_second_game_is_there() {
+    use wusel_formats_s2::map::{Map, Object};
+    played!(played);
+    for what in maps::all_lying() {
+        assert!(!played.stage.stock.nature(what.file).is_empty(), "{}", what.file);
+    }
+    // And its maps have nothing else (`WUSEL_DATA_S2`)
+    let Some(second) = std::env::var_os("WUSEL_DATA_S2") else { return };
+    let mut folders = std::env::split_paths(&second).collect::<Vec<_>>();
+    let mut seen = BTreeSet::new();
+    while let Some(folder) = folders.pop() {
+        for path in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let map = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("swd") || e.eq_ignore_ascii_case("wld"));
+            let Some(map) = map.then(|| Map::open(&path).ok()).flatten() else { continue };
+            let (width, height) = (map.header.width, map.header.height);
+            for (x, y) in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {
+                if let Some(Object::Decoration { picture, .. }) = map.object(x, y)
+                    && seen.insert(format!("{picture:?}"))
+                {
+                    assert!(maps::Game::Second.lying(picture).is_some(), "{picture:?} at {x}, {y} of {}", path.display());
+                }
+            }
+        }
+    }
+    assert!(seen.len() > 40, "{} pictures", seen.len());
+}
+
+#[test]
 fn whatever_is_no_longer_told_is_gone() {
     played!(played);
     let empty = places(played);
