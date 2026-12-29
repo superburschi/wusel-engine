@@ -1310,13 +1310,12 @@ fn strengths(mut n: Node, t: &People) -> Node {
     for p in &t.rows {
         let Some((at, s)) = p.cells.iter().enumerate().find_map(|(at, c)| Some((at, strong(c)?))) else { continue };
         let Some(cell) = n.kids.iter_mut().find(|k| k.id == p.id).and_then(|k| k.kids.get_mut(at)) else { continue };
-        let mut all = vec![space().wide(), sign(s, 34.0), space().wide()];
+        // (at the right end of the line)
+        let mut all = vec![space().wide(), sign(s, 34.0), space().width(Len::Units(10.0))];
         if p.seat.is_some() {
-            // (the computer stands below the others')
-            all.insert(1, sign(Sign::Mouse, 34.0));
-            all.insert(3, space().width(Len::Units(34.0)));
+            all.splice(1..1, [sign(Sign::Mouse, 34.0), space().width(Len::Units(6.0))]);
         }
-        let all = row(all).gap(6.0);
+        let all = row(all).gap(0.0);
         // (whoever may choose the team of a place may choose who plays there)
         let team = p.cells.iter().find_map(|c| if let Cell::Press { id: i, .. } = c { (1..=t.rows.len()).find(|n| *i == id(&format!("team:{n}"))) } else { None });
         let name = p.cells.iter().find_map(|c| if let Cell::Press { name, .. } | Cell::Name(name) = c { Some(name.clone()) } else { None });
