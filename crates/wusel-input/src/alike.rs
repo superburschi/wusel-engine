@@ -19,7 +19,7 @@ use crate::{
 
 /// The key to report a mistake or an idea with: that is no order in a match but for whoever makes
 /// the program, so the games have it whichever keys they have besides.
-pub const REPORT: &str = "F2, Ctrl+F11";
+pub const REPORT: &str = "Ctrl+F1, F2, Ctrl+F11";
 
 /// The same beside the own keys of a game that needs F2 for something else.
 pub const REPORT_BESIDE: &str = "Ctrl+F11";
@@ -224,7 +224,7 @@ pub const TABLE: &[Function] = &[
     f("match.pointer_right", "", "PadLeftStickRight", "PadLeftStickRight").alone("KeyD"),
 
     // What only one game has, where the key it had is needed above.
-    f("match.s2_read_me", "Ctrl+F1", "", ""),
+    f("match.s2_read_me", "Alt+F1", "", ""),
     f("match.s2_music", "Ctrl+'m'", "", ""),
     f("match.s3_select_near", "Alt+MouseLeft", "PadRightTrigger+PadNorth", "").alone("Alt+Space"),
     f("match.s3_keep_group", "Ctrl+'g'", "PadRightTrigger+PadDown", ""),

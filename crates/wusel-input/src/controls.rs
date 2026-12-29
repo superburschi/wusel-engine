@@ -41,6 +41,7 @@ const RENAMES: &[(&str, &str)] = &[];
 /// Keys that came after players had written down their own: whoever has one of them for something
 /// else keeps it there, and what is named here does without it.
 const LATE: &[(&str, &str)] = &[
+    ("global.report", "Ctrl+F1"),
     ("global.report", "F2"),
     ("menu.extra", "F6"),
     ("match.s3_panel_small", "Shift+F5"),
@@ -381,11 +382,11 @@ mod tests {
         let of = |text: &str| Controls::parse(text).bindings(Profile::new(Game::S4), &actions);
         let text = |b: &Bindings, c, a| Chord::list_text(b.chords(c, a));
         let b = of("");
-        assert_eq!((text(&b, C::Global, A::Report), text(&b, C::Menu, A::Search)), ("F2, Ctrl+F11".into(), "Ctrl+'f', F3, PadLeftStick".into()));
+        assert_eq!((text(&b, C::Global, A::Report), text(&b, C::Menu, A::Search)), ("Ctrl+F1, F2, Ctrl+F11".into(), "Ctrl+'f', F3, PadLeftStick".into()));
 
         let own = "controls = 1\nall.keys.menu.search = F2\n";
         let b = of(own);
-        assert_eq!((text(&b, C::Menu, A::Search), text(&b, C::Global, A::Report)), ("F2, PadLeftStick".into(), "Ctrl+F11".into()));
+        assert_eq!((text(&b, C::Menu, A::Search), text(&b, C::Global, A::Report)), ("F2, PadLeftStick".into(), "Ctrl+F1, Ctrl+F11".into()));
         assert_eq!(b.conflicts(&Labels::default()), []);
         // that is no change of the player's, and it is not written down as one
         assert!(!b.is_changed(C::Global, A::Report));
@@ -398,7 +399,7 @@ mod tests {
         assert!(!b.chords(C::Menu, A::Extra).contains(&chord("F6")));
         assert_eq!(b.conflicts(&Labels::default()), []);
         // a key of a match does nothing in the menus, so the report keeps its own there
-        assert_eq!(text(&of("s4.keys.match.pause = F2"), C::Global, A::Report), "F2, Ctrl+F11");
+        assert_eq!(text(&of("s4.keys.match.pause = F2"), C::Global, A::Report), "Ctrl+F1, F2, Ctrl+F11");
         // what the player has given the report stays, and so does what was wished for twice
         assert_eq!(text(&of("all.keys.global.report = F2\nall.keys.menu.search = F2"), C::Global, A::Report), "F2");
     }
