@@ -32,14 +32,14 @@ const SMOOTH: f32 = 18.0;
 const FAR: f32 = 12.0;
 /// And what is smaller than this is not to be seen.
 const LEAST: f32 = 0.6;
-/// A triangle covers at most so many pixels, or a finer level is taken.
-const LARGEST: f32 = 12.0;
+/// A triangle covers at most so many pixels, or a finer level is taken: people have small eyes.
+const LARGEST: f32 = 1.0;
 /// How something may be drawn at each level: close by, far away, cut.
 const WAYS: usize = 3;
 /// How [`Thing::away`] says the last one.
 pub(crate) const CUT: u8 = 3;
 /// No level has less triangles than this.
-const FEWEST: usize = 32;
+const FEWEST: usize = 100;
 
 /// So many bones there must be for everything in it to hang on one.
 fn needed(mesh: &wusel_model::Mesh) -> usize {
