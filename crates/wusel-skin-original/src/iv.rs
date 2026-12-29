@@ -733,9 +733,10 @@ fn plain(board: &Image, menu: &Image, source: &Source) -> Result<Image, String> 
     lay(board, Cut(150, 112, 206, 34), (404, 84), Fade::all(8));
     lay(menu, Cut(596, 490, 138, 110), (596, 490), Fade { bottom: 0, ..Fade::all(8) });
     lay(menu, Cut(490, 548, 120, 52), (490, 548), Fade { left: 6, right: 6, ..Fade::NONE });
-    lay(board, Cut(490 - TILE as i32, 490, 116, 60), (490, 490), Fade { bottom: 0, ..Fade::all(8) });
-    // (below its figures the dark line is another one)
-    lay(board, Cut(300, 545, 120, 13), (490, 545), Fade { top: 3, ..Fade::NONE });
+    // (as far as the last of its dark figures reaches: with the HD patch that is a little further)
+    lay(board, Cut(490 - TILE as i32, 490, 152, 60), (490, 490), Fade { bottom: 0, ..Fade::all(8) });
+    // (below them the dark line is another one)
+    lay(board, Cut(300, 545, 152, 13), (490, 545), Fade { top: 3, right: 6, ..Fade::NONE });
     decorate(&mut p, (0, 0), source)?;
     Ok(p)
 }
@@ -1662,11 +1663,13 @@ fn listed(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     }
 
     // what can be done, below the list, and what is said about whatever somebody is at
-    let foot = if settings && left > x { end + 26.0 } else { end + 8.0 };
+    let foot = if settings && left > x { end + 18.0 } else { end + 8.0 };
     let wide = b.w - PLATE.0 - 8.0 - x;
     let many = buttons_from(b, &buttons, (x, foot), wide, theme);
     if many < 2 {
-        let (y, free) = (foot + 29.0 * many as f32, 536.0 - foot - 29.0 * many as f32);
+        // (the shadow of the buttons belongs to them)
+        let y = foot + 29.0 * many as f32 + if many > 0 { 4.0 } else { 0.0 };
+        let free = 546.0 - y;
         // (what is said about the page, until somebody is at something)
         if !page.note.is_empty() {
             b.put(note(&page.note).times(SMALL).lines(2).brief(), x + 2.0, y, wide - 4.0, free);
