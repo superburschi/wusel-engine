@@ -273,6 +273,8 @@ terms! {
         Collapse "collapse",
         ShipWake "ship-wake",
         BoatWake "boat-wake",
+        /// Out of the charburner's pile
+        Smoulder "smoulder",
         /// A stone of a catapult in the air, and where it hits
         Shot "shot",
         Hit "hit",

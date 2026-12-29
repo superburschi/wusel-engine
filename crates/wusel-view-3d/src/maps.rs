@@ -147,12 +147,16 @@ impl Country {
             (Country::Waste, "willow") => ([1.6, 0.78, 0.36], Coat::Dry),
             (Country::Waste, "grass" | "fern" | "bush") => ([1.3, 1.05, 0.5], Coat::Dry),
             // (that is how its pictures have them: fields and palms stay as they are)
-            (Country::Winter, "palm" | "lowpalm" | "wheat" | "vines") => ([1.0; 3], Coat::None),
+            (Country::Winter, "palm" | "lowpalm" | "wheat" | "vines" | "pile") => ([1.0; 3], Coat::None),
             (Country::Winter, _) => ([1.0; 3], Coat::Snow),
             _ => ([1.0; 3], Coat::None),
         }
     }
 }
+
+/// How many pictures of the charburner's pile there are: four while the wood is put up, three while it gets its
+/// cover, one that smoulders, five while the cover comes off, six while the coal is taken away, and what is left.
+pub const STAGES: usize = 20;
 
 impl Game {
     /// The land of a world of the first or the second game with so many nodes each way.
@@ -244,6 +248,11 @@ impl Game {
         };
         let (file, size) = if wine { ("vines", 1.0) } else { ("wheat", size) };
         What { file, size, left: Some(grown), sort: Sort::Small }
+    }
+
+    /// The charburner's pile at one of its [`STAGES`].
+    pub fn pile(self, stage: usize) -> What {
+        What { file: "pile", size: 1.0, left: Some((stage as f32 + 0.5) / STAGES as f32), sort: Sort::Small }
     }
 }
 

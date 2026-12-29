@@ -15,6 +15,7 @@ use wusel_gpu3d::moving::Cut;
 use wusel_gpu3d::{Eye, Mover, Renderer, Slant, View};
 use wusel_models_s2ng::Tenth;
 use wusel_view_3d::free::Files;
+use wusel_view_3d::maps;
 use wusel_view_3d::pick::Under;
 use wusel_view_3d::second::{Choice, Second, folk, house, trade, ware};
 use wusel_view_3d::set::On;
@@ -366,6 +367,78 @@ fn a_stone_of_the_border_makes_room() {
     // (a mushroom is no tree)
     assert!(far(stone(played, 9, 9, Some(NatureInfo::Decoration(MapPicture::Map(0))))) < 0.01);
     assert!(far(stone(played, 9, 9, None)) < 0.01);
+}
+
+#[test]
+fn a_charburners_pile_is_built_burns_and_is_carried_away() {
+    played!(played);
+    let empty = places(played);
+    let node = played.place(9, 9);
+    let mut time = 0.0;
+    let mut tell = |played: &mut Played, what: NatureInfo| {
+        time += 1.0;
+        played.tell(&at(time, vec![thing(9, 9, What::Nature(what, None))]));
+        let there: Vec<_> = places(played).difference(&empty).copied().collect();
+        let [(kind, place)] = there[..] else { panic!("{what:?}: {there:?}") };
+        let far = (place[0] as f32 / 100.0 - node[0]).hypot(place[2] as f32 / 100.0 - node[1]);
+        assert!(far < 0.5, "{what:?} is {far} from its node");
+        (kind, played.stage.clouds().iter().filter(|c| c.ended.is_none()).count())
+    };
+    // Everything the rules tell, one after the other: from the first logs to the ashes
+    let percents = [0u8, 16, 33, 50, 66, 83];
+    let mut stages: Vec<usize> = Vec::new();
+    let steps = (percents.map(PileInfo::Wood).into_iter())
+        .chain(percents.map(PileInfo::Cover))
+        .chain([PileInfo::Smouldering])
+        .chain((0..6).map(PileInfo::Uncovering))
+        .chain((0..6).map(PileInfo::Harvest));
+    for pile in steps {
+        let (kind, smokes) = tell(played, NatureInfo::Pile(pile));
+        assert_eq!(smokes, usize::from(pile == PileInfo::Smouldering), "{pile:?}");
+        if stages.last() != Some(&kind) {
+            stages.push(kind);
+        }
+    }
+    stages.push(tell(played, NatureInfo::Ashes).0);
+    // (the cover is whole twice: before it burns and before it is taken off)
+    let different: BTreeSet<_> = stages.iter().copied().collect();
+    assert_eq!((stages.len(), different.len()), (maps::STAGES + 1, maps::STAGES), "{stages:?}");
+
+    // Whoever works on it stands beside it, not in it
+    let person = SettlerInfo {
+        person: Person::Worker(Job::CharBurner),
+        nation: Nation::Romans,
+        carrying: None,
+        direction: Direction::East,
+        pose: Pose::Work(Work::Level, progress(1.0, 5.0)),
+        armored: false,
+        clothes: None,
+        load: None,
+    };
+    let pile = thing(9, 9, What::Nature(NatureInfo::Pile(PileInfo::Cover(50)), None));
+    played.tell(&at(100.0, vec![pile, thing(9, 9, What::Settler(person, None))]));
+    let body = played.stage.cast.body(Who::Person(Folk::Roman, trade(Job::CharBurner))).expect("a charburner");
+    let burner = figure(played, played.stage.cast.somebody(body).figure).expect("he is there").place.at;
+    assert!((2.9..4.0).contains(&(burner[0] - node[0]).hypot(burner[2] - node[1])), "{burner:?} {node:?}");
+}
+
+#[test]
+fn a_pile_lies_on_level_trodden_ground_until_it_is_gone() {
+    played!(played);
+    // On the side of a hill, where a heap on a slope would hang in the air at one side
+    let look = |played: &mut Played, time: f32, there: bool| {
+        let things = there.then(|| thing(15, 9, What::Nature(NatureInfo::Pile(PileInfo::Wood(0)), None)));
+        played.tell(&Scene { things: things.into_iter().collect(), ..hills(time) });
+        let [x, z] = played.place(15, 9);
+        let ground = played.show.ground();
+        let heights = [0.0, -2.5, 2.5].map(|dx| ground.height(x + dx, z));
+        (heights, ground.0.worn(x, z + 1.0))
+    };
+    let (before, worn) = look(played, 1.0, false);
+    assert!((before[1] - before[2]).abs() > 0.5 && worn == 0.0, "{before:?} {worn}");
+    let (level, worn) = look(played, 2.0, true);
+    assert!(level.iter().all(|h| (h - before[0]).abs() < 0.01) && worn > 0.9, "{before:?} {level:?} {worn}");
+    assert_eq!(look(played, 3.0, false), (before, 0.0));
 }
 
 #[test]

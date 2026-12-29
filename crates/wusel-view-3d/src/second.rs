@@ -224,7 +224,23 @@ fn seconds(progress: Progress) -> (f32, Option<f32>) {
 pub fn names(country: Country) -> impl Iterator<Item = &'static str> {
     let trees = (0..9).flat_map(move |kind| [Game::First, Game::Second].map(|game| game.tree(kind, country).file));
     let lies = (500..=559).filter_map(maps::decoration).map(|what| what.file);
-    trees.chain(lies).chain(["granite", "wheat", "vines", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch"])
+    trees.chain(lies).chain(["granite", "wheat", "vines", "pile", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch"])
+}
+
+/// So far around the charburner's pile the ground is level and trodden.
+const PILE: f32 = 3.3;
+
+/// Which of the [`maps::STAGES`] the charburner's pile is at.
+fn burnt(pile: PileInfo) -> usize {
+    match pile {
+        PileInfo::Wood(percent) => usize::from(percent / 25).min(3),
+        // (without any it is the wood alone)
+        PileInfo::Cover(percent) => 3 + usize::from((percent.min(100) + 17) / 33),
+        PileInfo::Smouldering => 7,
+        PileInfo::Uncovering(0) => 6,
+        PileInfo::Uncovering(step) => 7 + usize::from(step.min(5)),
+        PileInfo::Harvest(step) => 13 + usize::from(step.min(5)),
+    }
 }
 
 /// A house that stands somewhere.
@@ -268,6 +284,8 @@ pub struct Second {
     levels: Vec<f32>,
     ends: [f32; 2],
     houses: Table<u32, Stood>,
+    /// Where charburners have their piles, and when that was told
+    piles: Table<u32, (u32, Yard)>,
     plots: Vec<Plot>,
     /// Those with something that was told
     grown: Vec<u32>,
@@ -295,6 +313,7 @@ enum At {
     Ruin,
     Heap,
     Border,
+    Pile,
 }
 
 /// The one in the middle, by size.
@@ -334,6 +353,7 @@ impl Second {
             levels: Vec::new(),
             ends: [0.0; 2],
             houses: Table::default(),
+            piles: Table::default(),
             plots: vec![Plot::default(); nodes],
             grown: Vec::new(),
             lying: Table::default(),
@@ -484,6 +504,7 @@ impl Second {
                 aside.extend(match thing.what {
                     Told::Nature(NatureInfo::Tree { .. }, _) => Some((index, [0.5, 1.0])),
                     Told::Nature(NatureInfo::Granite { .. }, _) => Some((index, [0.8, 1.6])),
+                    Told::Nature(NatureInfo::Pile(_) | NatureInfo::Ashes, _) => Some((index, [2.6, 2.8])),
                     Told::Nature(NatureInfo::Decoration(MapPicture::Map(number)), _) => match maps::decoration(number).map(|what| what.sort) {
                         Some(maps::Sort::Tree) => Some((index, [0.5, 1.0])),
                         Some(maps::Sort::Rock) => Some((index, [0.8, 1.6])),
@@ -623,9 +644,26 @@ impl Second {
                     }
                 }
                 Told::Fire(_) => drop(self.houses.get_mut(&index).map(|stood| stood.stamp = stamp)),
+                Told::Nature(NatureInfo::Pile(_) | NatureInfo::Ashes, _) => {
+                    let pile = self.piles.entry(index).or_insert_with(|| {
+                        let at = shape.place(node);
+                        let yard = Yard { at, wide: PILE, way: at, across: 1.0 };
+                        yards[1].push(yard);
+                        moved.push((node, 2));
+                        (stamp, yard)
+                    });
+                    pile.0 = stamp;
+                }
                 _ => {}
             }
         }
+        self.piles.retain(|index, (told, yard)| {
+            if *told != stamp {
+                yards[0].push(*yard);
+                moved.push(((*index as i32 % shape.columns, *index as i32 / shape.columns), 2));
+            }
+            *told == stamp
+        });
         self.houses.retain(|index, stood| {
             if stood.stamp != stamp {
                 yards[0].extend(stood.yard);
@@ -881,6 +919,13 @@ impl Second {
             }
             return;
         }
+        if here.seen
+            && info == NatureInfo::Pile(PileInfo::Smouldering)
+            && let Some(effect) = stage.air.as_ref().and_then(|air| air.puff(Puff::Smoulder))
+        {
+            let top = [at[0], level + 2.5, at[2]];
+            stage.blows(spot(here.index, At::Pile), Cloud::new(effect, top, 0.0, which));
+        }
         let plot = &mut self.plots[here.index];
         plot.stamp = self.stamp;
         if plot.told == Some(info) && plot.level == level {
@@ -925,13 +970,8 @@ impl Second {
                 let turn = wusel_land::chance(which * 13 + 5) * std::f32::consts::TAU;
                 return Some((stock.bones(kind.into())?, Place::new(at, turn, 1.0)));
             }
-            NatureInfo::Pile(pile) => {
-                let (ware, heap) = match pile {
-                    PileInfo::Wood(_) | PileInfo::Cover(_) => (Ware::Wood, 0),
-                    _ => (Ware::Coal, 0),
-                };
-                return stock.ware(ware, (0, heap), at);
-            }
+            NatureInfo::Pile(pile) => self.game.pile(burnt(pile)),
+            NatureInfo::Ashes => self.game.pile(maps::STAGES - 1),
             _ => return None,
         };
         wild::put(stock.nature(what.file), &what, which, at, self.country())
@@ -1060,7 +1100,13 @@ impl Second {
                     }
                     Work::Dig => Doing::Prospect,
                     Work::Cheer => Doing::Cheer,
-                    Work::Level => Doing::Level,
+                    Work::Level => {
+                        // (what he works on is as high as he is)
+                        if info.person == Person::Worker(Job::CharBurner) {
+                            (at, looks) = beside(-0.7, 3.4);
+                        }
+                        Doing::Level
+                    }
                     Work::Build { .. } => Doing::Build,
                     Work::BuildShip => {
                         (at, looks) = beside(0.4, 2.3);

@@ -599,6 +599,7 @@ impl Set for Tenth {
             Puff::Collapse => "demolitiondust",
             Puff::ShipWake => "shipfx",
             Puff::BoatWake => "boatfx",
+            Puff::Smoulder => "whitesmoke",
             Puff::Shot => "boulderfly",
             Puff::Hit => "boulderhit",
             Puff::Asleep => "sleep",
