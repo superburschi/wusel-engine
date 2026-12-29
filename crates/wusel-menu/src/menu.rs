@@ -187,6 +187,10 @@ pub(crate) enum Then {
     /// It belongs to the client.
     Client,
     Nothing,
+    /// About odd files (`World::odd`): choose another copy, or go on with them.
+    Odd,
+    /// About maps that are missing: that is all, or tell the makers of the program.
+    OddMaps,
     /// The one answer: begin with new settings. Whoever closes the window has not agreed.
     StartOver,
     /// The land in 3D: the client has all it needs.

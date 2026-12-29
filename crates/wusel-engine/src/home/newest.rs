@@ -41,6 +41,7 @@ impl Default for Waiting {
 impl Home {
     /// Every frame. True if the page has to be drawn again.
     pub(super) fn look_update(&mut self) -> bool {
+        self.look_at_files();
         updater::look_again(self.menu.page() == "news");
         let update = super::gather::update();
         let w = &mut self.menu.world;
@@ -58,6 +59,7 @@ impl Home {
             // (first of all, and as long as nobody has agreed nothing else)
             self.menu.ask_start_over(&mut self.ui);
             self.menu.tell_moved(&mut self.ui);
+            self.menu.tell_odd(&mut self.ui);
             self.menu.tell_one(&mut self.ui);
             self.menu.ask_desktop(&mut self.ui);
             self.menu.tell_unread(&mut self.ui);
