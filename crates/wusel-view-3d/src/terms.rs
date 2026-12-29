@@ -276,6 +276,13 @@ terms! {
         Rice "rice" => Grain,
         Lance "lance" => Bow,
         Clay "clay" => Stones,
+        Goat "goat" => Sheep,
+        Blowgun "blowgun" => Lance,
+        /// For soldiers, where [`Ware::Bow`] is what hunters have
+        Longbow "longbow" => Bow,
+        BattleAxe "battle-axe" => Axe,
+        BackpackCatapult "backpack-catapult" => Ammo,
+        ExplosiveArrow "explosive-arrow" => Ammo,
         // On a ship
         Cargo "cargo",
         Expedition "expedition" => Cargo,
@@ -515,6 +522,9 @@ pub fn casting(match_has: &[Folk], there: &[Folk], chosen: &[(Folk, Folk)], apar
             None => rest.push(*folk),
         }
     }
+    // Whose best likeness nobody has comes first: Mayans are the Africans, also beside Vikings who need somebody
+    let best = |folk: &Folk| folk.near().find(|by| there.contains(by));
+    rest.sort_by_key(|folk| cast.iter().any(|(_, taken)| Some(*taken) == best(folk)));
     for folk in rest {
         let able = || folk.near().filter(|by| there.contains(by));
         let free = able().find(|by| !cast.iter().any(|(_, taken)| taken == by));
@@ -584,6 +594,8 @@ mod tests {
         // Romans are Romans, so Trojans take the next best, and what is left is for the Vikings
         assert_eq!([Folk::Roman, Folk::Trojan, Folk::Viking].map(|w| one(true, &[], w)), [Folk::Roman, Folk::Chinese, Folk::African]);
         assert_eq!(one(false, &[(Folk::Viking, Folk::Chinese)], Folk::Viking), Folk::Chinese);
+        let fourth = casting(&[Folk::Roman, Folk::Viking, Folk::Mayan], &TENTH, &[], true);
+        assert_eq!(fourth, [(Folk::Roman, Folk::Roman), (Folk::Mayan, Folk::African), (Folk::Viking, Folk::Chinese)]);
         // Nobody can choose who isn't there
         assert_eq!(one(false, &[(Folk::Viking, Folk::Mayan)], Folk::Viking), Folk::Roman);
         assert_eq!(casting(&four, &[], &[], true), []);

@@ -902,7 +902,7 @@ impl Fourth {
             Some(doing) if works => doing,
             _ => Doing::Stand,
         };
-        let holds = act.holds.or_else(|| words::ware(person.good));
+        let holds = words::weapon(person.kind).or(act.holds).or_else(|| words::ware(person.good));
         let actor = Actor::new(who, at, way(&self.shape, person.dir.into()), self.color(person.owner)).doing(doing, person.since, None).holds(holds);
         // (the better a soldier, the taller)
         let size = LARGE * (1.0 + 0.04 * f32::from(words::rank(person.kind).saturating_sub(1)));

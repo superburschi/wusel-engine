@@ -75,6 +75,18 @@ pub fn trade(kind: u16) -> Option<Trade> {
     })
 }
 
+/// The weapon that shows from afar what kind of soldier somebody is.
+pub fn weapon(kind: u16) -> Option<Ware> {
+    Some(match trade(kind)? {
+        Trade::Private | Trade::Sergeant | Trade::Officer | Trade::SquadLeader => Ware::Sword,
+        Trade::Bowman => Ware::Longbow,
+        Trade::Warrior => Ware::BattleAxe,
+        Trade::Blowgunner => Ware::Blowgun,
+        Trade::Catapultist => Ware::BackpackCatapult,
+        _ => return None,
+    })
+}
+
 /// The rank of a soldier, from 1 to 3; everybody else has 0.
 pub fn rank(kind: u16) -> u8 {
     match kind {
@@ -91,15 +103,17 @@ fn ware_named(name: &str) -> Option<Ware> {
         "AGAVE" | "SMALLAGAVE" => Ware::Agave,
         "AMMO" => Ware::Ammo,
         "ARMOR" => Ware::Armor,
-        "AXE" | "BATTLEAXE" => Ware::Axe,
-        "BLOWGUN" => Ware::Lance,
+        "AXE" => Ware::Axe,
+        "BATTLEAXE" => Ware::BattleAxe,
+        "BLOWGUN" => Ware::Blowgun,
         "BOARD" => Ware::Boards,
-        "BOW" => Ware::Bow,
+        "BOW" => Ware::Longbow,
         "BREAD" => Ware::Bread,
         "COAL" => Ware::Coal,
         "FISH" => Ware::Fish,
         "FLOUR" | "DOUGH" => Ware::Flour,
-        "GOAT" | "SHEEP" => Ware::Sheep,
+        "GOAT" => Ware::Goat,
+        "SHEEP" => Ware::Sheep,
         "GOLDBAR" => Ware::GoldBar,
         "GOLDORE" => Ware::Gold,
         "GRAIN" | "PLANT" | "FULL_FOOD" => Ware::Grain,
@@ -125,9 +139,9 @@ fn ware_named(name: &str) -> Option<Ware> {
         "EMPTY_WATER" | "EMPTY_FOOD" | "EMPTYHONEY" => Ware::EmptyBucket,
         "WINE" => Ware::Wine,
         "GRAPE" => Ware::Grapes,
-        "BACKPACKCATAPULT" => Ware::Cargo,
+        "BACKPACKCATAPULT" => Ware::BackpackCatapult,
         "GOOSE" => Ware::Goose,
-        "EXPLOSIVEARROW" => Ware::Ammo,
+        "EXPLOSIVEARROW" => Ware::ExplosiveArrow,
         "SUNFLOWEROIL" | "OIL" => Ware::Oil,
         "SUNFLOWER" | "SMALL_PLANT" => Ware::Sunflowers,
         _ => return None,

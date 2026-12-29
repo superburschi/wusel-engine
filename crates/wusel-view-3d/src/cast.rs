@@ -166,6 +166,13 @@ fn carries(doing: Doing) -> bool {
     matches!(doing, Doing::Stand | Doing::Walk | Doing::Pickup | Doing::PutDown)
 }
 
+/// Soldiers with a weapon in the hand walk and fight as they do without: it is no load for them.
+fn armed(who: Who, ware: Ware) -> bool {
+    use Trade::*;
+    matches!(who, Who::Person(_, Private | Sergeant | Officer | SquadLeader | Bowman | Warrior | Blowgunner | Catapultist))
+        && matches!(ware, Ware::Sword | Ware::Longbow | Ware::BattleAxe | Ware::Blowgun | Ware::BackpackCatapult)
+}
+
 /// Everybody there may be in a match of these peoples.
 pub fn everybody(folks: &BTreeSet<Folk>) -> Vec<Who> {
     let mut all: Vec<Who> = folks.iter().flat_map(|f| Trade::ALL.iter().map(|t| Who::Person(*f, *t))).collect();
@@ -270,10 +277,12 @@ impl Cast {
         for (body, (who, set, (rig, _), Body { rig: name, .. })) in like.iter().enumerate() {
             let of = sets.get(*set);
             for doing in doings() {
-                let wares = Ware::ALL.iter().map(|w| Some(*w)).filter(|_| carries(doing) && !matches!(who, Who::Beast(_) | Who::Ship(_) | Who::Machine(_)));
+                let loaded = carries(doing) && !matches!(who, Who::Beast(_) | Who::Ship(_) | Who::Machine(_));
+                let wares = Ware::ALL.iter().filter(|ware| loaded || armed(*who, **ware)).map(|w| Some(*w));
                 for ware in wares.chain([None]) {
                     let holds = ware.or_else(|| of.tool(*who, doing));
-                    let Some(way) = doing.chain().find_map(|doing| of.moves(*who, doing, holds)) else { continue };
+                    let load = holds.filter(|ware| !armed(*who, *ware));
+                    let Some(way) = doing.chain().find_map(|doing| of.moves(*who, doing, load)) else { continue };
                     let holds = holds.and_then(|h| h.chain().find_map(|w| held.get(&(*rig, w))).copied());
                     ways.push(((body, doing, ware), (*rig, *set, name), way, holds));
                 }
@@ -333,13 +342,14 @@ impl Cast {
         self.bodies.len()
     }
 
-    /// How that body does something. What it holds only matters where it is carried.
+    /// How that body does something. What it holds only matters where it is carried, or if it is a weapon.
     pub fn act(&self, body: usize, doing: Doing, holds: Option<Ware>) -> &Act {
         let doing = match doing {
             Doing::Idle(which) => Doing::Idle(which - which % (255 / IDLES + 1)),
             _ => doing,
         };
-        self.acts.get(&(body, doing, holds.filter(|_| carries(doing)))).unwrap_or(&self.nobody)
+        let act = |holds| self.acts.get(&(body, doing, holds));
+        holds.and_then(|ware| act(Some(ware))).or_else(|| act(None)).unwrap_or(&self.nobody)
     }
 
     /// A ware in a boat or on a ship.
