@@ -422,7 +422,8 @@ impl Minimap {
             // (whole rows: what lies side by side is read quickly)
             let part = (self.parts.wrapping_mul(NEXT) % PARTS) as i32;
             for y in (part..world.h).step_by(PARTS as usize) {
-                shown.on_row(y, |p, color, object| changed |= self.mark((world.w, world.h), p, color, object));
+                shown.on_row(y, |p, color, object| self.set((world.w, world.h), p, color, object));
+                changed |= self.show_row(world.h, y);
             }
             for j in (part..n).step_by(PARTS as usize) {
                 for i in 0..n {
@@ -465,29 +466,50 @@ impl Minimap {
         changed
     }
 
+    /// The pixels of one side of the map that a cell of a side this long has: on a large map there are several.
+    fn pixels(&self, v: i32, size: i32) -> std::ops::Range<i32> {
+        let n = self.shape.n;
+        let first = ((v as f32 * (n as f32 / size as f32)).round() as i32).min(n - 1);
+        first..(first + (n - 1) / size + 1).min(n)
+    }
+
     /// Somebody, a house (`object`) or a border on a cell of a land of this size; whether the
     /// picture is another one now.
-    fn mark(&mut self, (w, h): (i32, i32), p: Pos, color: [u8; 3], object: bool) -> bool {
-        let n = self.shape.n;
-        let harmless = object && color == q565(OTHER.map(i32::from));
-        let new = Mark { seen: self.parts, order: u32::from(harmless) << 31 | (p.y * w + p.x) as u32, color };
-        let at = |v: i32, size: i32| ((v as f32 * (n as f32 / size as f32)).round() as i32).min(n - 1);
-        let (i0, j0) = (at(p.x, w), at(p.y, h));
-        // (on a large map a cell has several pixels)
-        let (i1, j1) = ((n - 1) / w + 1, (n - 1) / h + 1);
+    fn mark(&mut self, land: (i32, i32), p: Pos, color: [u8; 3], object: bool) -> bool {
+        self.set(land, p, color, object);
+        self.show(self.pixels(p.x, land.0), self.pixels(p.y, land.1))
+    }
+
+    /// Shows what was marked in a row of a land this high. Only once all of it is marked: until then those who
+    /// have not been looked at again would seem to be gone, and the picture another one.
+    fn show_row(&mut self, h: i32, y: i32) -> bool {
+        self.show(0..self.shape.n, self.pixels(y, h))
+    }
+
+    /// Shows what was marked just now on these pixels; whether the picture is another one.
+    fn show(&mut self, columns: std::ops::Range<i32>, rows: std::ops::Range<i32>) -> bool {
         let mut changed = false;
-        for (i, j) in (j0..(j0 + j1).min(n)).flat_map(|j| (i0..(i0 + i1).min(n)).map(move |i| (i, j))) {
-            let marks = &mut self.marks[(j * n + i) as usize];
-            let mark = &mut marks[usize::from(object)];
-            if mark.fresh(new.seen) && mark.order < new.order {
-                continue;
-            }
-            *mark = new;
-            if let Some(color) = shows(marks, new.seen) {
+        for (i, j) in rows.flat_map(|j| columns.clone().map(move |i| (i, j))) {
+            let marks = &self.marks[(j * self.shape.n + i) as usize];
+            if marks.iter().any(|m| m.seen == self.parts) && let Some(color) = shows(marks, self.parts) {
                 changed |= self.put(i, j, color);
             }
         }
         changed
+    }
+
+    /// Marks somebody, a house (`object`) or a border on a cell of a land of this size.
+    fn set(&mut self, (w, h): (i32, i32), p: Pos, color: [u8; 3], object: bool) {
+        let n = self.shape.n;
+        let harmless = object && color == q565(OTHER.map(i32::from));
+        let new = Mark { seen: self.parts, order: u32::from(harmless) << 31 | (p.y * w + p.x) as u32, color };
+        let (columns, rows) = (self.pixels(p.x, w), self.pixels(p.y, h));
+        for (i, j) in rows.flat_map(|j| columns.clone().map(move |i| (i, j))) {
+            let mark = &mut self.marks[(j * n + i) as usize][usize::from(object)];
+            if !(mark.fresh(new.seen) && mark.order < new.order) {
+                *mark = new;
+            }
+        }
     }
 
     fn numbers(&self, shown: &Shown) -> Numbers {
