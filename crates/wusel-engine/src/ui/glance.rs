@@ -601,9 +601,9 @@ impl Ui {
         self.glance.block
     }
 
-    /// Closes the list; false if it was closed.
+    /// Closes the list, and the box about the numbers in the corner; false if both were closed.
     pub fn close_counters(&mut self) -> bool {
-        std::mem::take(&mut self.glance.open)
+        std::mem::take(&mut self.glance.open) | std::mem::take(&mut self.pulse_open)
     }
 
     /// The goods of the page with all goods, as they stand there.

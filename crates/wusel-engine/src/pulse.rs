@@ -71,8 +71,11 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// So long something slows the match down before that is told, and is over before that goes.
-    const CALM: Duration = Duration::from_secs(2);
+    /// So long something slows the match down before that is told: a little more than the two spans of
+    /// [`wusel_input::speed::Pace`] that one short standstill can fall into.
+    const COMES: Duration = Duration::from_millis(3200);
+    /// So long it is over before that goes.
+    const GOES: Duration = Duration::from_secs(2);
     /// So long both of these count: more than [`wusel_input::speed::Pace`] needs to measure.
     const COUNTS: Duration = Duration::from_secs(3);
 
@@ -91,9 +94,10 @@ impl Watch {
             Some(_) => By::Us,
         };
         let is = reached.map(|reached| Brake { reached, by });
+        let calm = if is.is_some() { Self::COMES } else { Self::GOES };
         if is.is_some() == self.shown.is_some() {
             (self.shown, self.other) = (is, None);
-        } else if now.saturating_duration_since(*self.other.get_or_insert(now)) >= Self::CALM {
+        } else if now.saturating_duration_since(*self.other.get_or_insert(now)) >= calm {
             (self.shown, self.other) = (is, None);
         }
         self.shown
@@ -133,7 +137,7 @@ impl Pulse {
 mod tests {
     use super::*;
 
-    /// It comes after two seconds, stays while the number changes, and goes two seconds after it is over.
+    /// It comes after three seconds, stays while the number changes, and goes two seconds after it is over.
     #[test]
     fn what_slows_it_down_is_told_calmly() {
         let start = Instant::now();
@@ -141,10 +145,10 @@ mod tests {
         let brake = |reached, by| Some(Brake { reached, by });
         let mut w = Watch::default();
         assert_eq!(w.look(at(0.0), Some(13.0), None), None);
-        assert_eq!(w.look(at(1.9), Some(13.0), None), None);
-        assert_eq!(w.look(at(2.1), Some(13.0), None), brake(13.0, By::Machine));
-        assert_eq!(w.look(at(2.2), Some(14.0), None), brake(14.0, By::Machine));
-        assert_eq!(w.look(at(3.0), None, None), brake(14.0, By::Machine));
+        assert_eq!(w.look(at(3.1), Some(13.0), None), None);
+        assert_eq!(w.look(at(3.3), Some(13.0), None), brake(13.0, By::Machine));
+        assert_eq!(w.look(at(3.4), Some(14.0), None), brake(14.0, By::Machine));
+        assert_eq!(w.look(at(3.6), None, None), brake(14.0, By::Machine));
         // (a moment without it is no end)
         assert_eq!(w.look(at(4.0), Some(12.0), None), brake(12.0, By::Machine));
         assert_eq!(w.look(at(5.0), None, None), brake(12.0, By::Machine));
@@ -153,6 +157,24 @@ mod tests {
         assert_eq!(w.look(at(8.0), Some(5.0), None), None);
         assert_eq!(w.look(at(8.5), None, None), None);
         assert_eq!(w.look(at(10.4), Some(5.0), None), None);
+    }
+
+    /// Nobody is told of a standstill of a second, whenever it falls into what [`wusel_input::speed::Pace`] measures.
+    #[test]
+    fn a_hiccup_is_not_told() {
+        let start = Instant::now();
+        let told = |from: u32, long: u32| {
+            let (mut pace, mut w, mut tick, mut left) = (wusel_input::speed::Pace::default(), Watch::default(), 0, 0);
+            (0..1200).any(|n| {
+                let (now, stands) = (start + Duration::from_millis(u64::from(n) * 16), (from..from + long).contains(&(n * 16)));
+                left += if stands { 0 } else { 16 };
+                (tick, left) = (tick + left / 71, left % 71);
+                pace.look(now, tick, 71, 1.0);
+                w.look(now, pace.behind(), Some(Net::Waits)).is_some()
+            })
+        };
+        assert!((0..100).all(|n| !told(5000 + n * 16, 1000)));
+        assert!(told(5000, 6000), "a long one is");
     }
 
     #[test]
