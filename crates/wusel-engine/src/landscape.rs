@@ -10,6 +10,7 @@ use wusel_formats::map::{Landscape, Tile};
 use wgpu::util::DeviceExt;
 use wusel_threads::pool;
 use crate::far_ground::FarGround;
+use crate::gpu::Gpu;
 
 /// Screen size of one map step at zoom 1.0: 24 px across, 12 px per
 /// row, each height unit lifts 0.0515625·24 px.
@@ -210,6 +211,34 @@ pub enum Needs {
     Nothing,
 }
 
+/// What is out of date in a chunk's triangles.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Old {
+    /// One bit for each of its rows.
+    rows: u64,
+    /// Some of it was higher or lower before.
+    moved: bool,
+}
+
+impl Old {
+    fn is_there(self) -> bool {
+        self.rows != 0
+    }
+
+    /// The rows that follow each other, first and behind the last.
+    fn runs(self) -> Vec<(u32, u32)> {
+        let (mut rows, mut from, mut runs) = (self.rows, 0, Vec::new());
+        while rows != 0 {
+            let first = rows.trailing_zeros();
+            let long = (rows >> first).trailing_ones();
+            runs.push((from + first, from + first + long));
+            from += first + long;
+            rows = rows.checked_shr(first + long).unwrap_or(0);
+        }
+        runs
+    }
+}
+
 struct Chunk {
     /// The triangles and their number; `None`: not built, or put away.
     mesh: Option<(wgpu::Buffer, u32)>,
@@ -229,9 +258,9 @@ pub struct LandscapeMesh {
     land: Landscape,
     /// Per chunk: the caller's change key when its cells were last scanned.
     scanned: Vec<u64>,
-    /// Per chunk: a cell it is built from changed since it was built, and since it was painted as
-    /// it looks from far away.
-    dirty: Vec<bool>,
+    /// Per chunk: which cells it is built from changed since it was built, and whether any did since it was
+    /// painted as it looks from far away.
+    dirty: Vec<Old>,
     dirty_far: Vec<bool>,
     /// All chunks that were wanted last are there.
     whole: bool,
@@ -258,22 +287,29 @@ fn chunk_bounds(land: &Landscape, cx: u32, cy: u32) -> [f32; 4] {
     bounds
 }
 
-fn chunk_mesh(device: &wgpu::Device, land: &Landscape, cx: u32, cy: u32) -> Chunk {
-    let mut verts = Vec::with_capacity((CHUNK * CHUNK * 6) as usize);
-    for y in cy * CHUNK..((cy + 1) * CHUNK).min(land.h - 1) {
+/// The triangles of some rows of a chunk, and what they take up. Every cell has its place among those of the chunk.
+fn rows(land: &Landscape, cx: u32, cy: u32, (first, end): (u32, u32)) -> (Vec<Vertex>, [f32; 4]) {
+    let mut verts = Vec::with_capacity(((end - first) * CHUNK * 6) as usize);
+    for y in cy * CHUNK + first..(cy * CHUNK + end).min(land.h - 1) {
         for x in cx * CHUNK..((cx + 1) * CHUNK).min(land.w - 1) {
             for (pts, odd_wedge) in triangles(x, y) {
                 triangle(land, x, pts, odd_wedge, &mut verts);
             }
         }
     }
-    let mut bounds = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
-    for v in &verts {
-        bounds[0] = bounds[0].min(v.pos[0]);
-        bounds[1] = bounds[1].min(v.pos[1]);
-        bounds[2] = bounds[2].max(v.pos[0]);
-        bounds[3] = bounds[3].max(v.pos[1]);
-    }
+    let bounds = verts.iter().fold(NOWHERE, |b, v| both(b, [v.pos[0], v.pos[1], v.pos[0], v.pos[1]]));
+    (verts, bounds)
+}
+
+const NOWHERE: [f32; 4] = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+
+/// What both of them take up.
+fn both(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+
+fn chunk_mesh(device: &wgpu::Device, land: &Landscape, cx: u32, cy: u32) -> Chunk {
+    let (verts, bounds) = rows(land, cx, cy, (0, CHUNK));
     let vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("landscape chunk"),
         contents: if verts.is_empty() {
@@ -281,7 +317,7 @@ fn chunk_mesh(device: &wgpu::Device, land: &Landscape, cx: u32, cy: u32) -> Chun
         } else {
             bytemuck::cast_slice(&verts)
         },
-        usage: wgpu::BufferUsages::VERTEX,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
     });
     Chunk { mesh: Some((vbuf, verts.len() as u32)), bounds, seen: 0 }
 }
@@ -304,7 +340,7 @@ impl LandscapeMesh {
             per_row,
             land,
             scanned: vec![UNSCANNED; n],
-            dirty: vec![false; n],
+            dirty: vec![Old::default(); n],
             dirty_far: vec![false; n],
             whole: false,
             near: vec![false; n],
@@ -317,7 +353,7 @@ impl LandscapeMesh {
     /// Take over these cells: for whoever knows what has changed. Then
     /// `rebuild` takes the place of `update`.
     pub fn change(&mut self, cells: impl Iterator<Item = usize>, mut tile: impl FnMut(usize) -> Tile) {
-        take_changes(&mut self.land, self.per_row, cells, &mut tile, [&mut self.dirty, &mut self.dirty_far]);
+        take_changes(&mut self.land, self.per_row, cells, &mut tile, &mut self.dirty, &mut self.dirty_far);
     }
 
     /// The places in view that look different since the last time.
@@ -340,7 +376,7 @@ impl LandscapeMesh {
     /// Far zoomed out only [`AT_ONCE`] of them are in each picture, one after the other.
     /// Returns whether a throttled scan ran, and none is left. `first`: what the first of the parts
     /// needs, the others need all.
-    pub fn update(&mut self, device: &wgpu::Device, parts: &[[f32; 4]], first: Needs, key: u64, due: bool, mut tile: impl FnMut(usize) -> Tile) -> bool {
+    pub fn update(&mut self, gpu: &Gpu, parts: &[[f32; 4]], first: Needs, key: u64, due: bool, mut tile: impl FnMut(usize) -> Tile) -> bool {
         let pr = self.per_row;
         let n = self.chunks.len();
         let rows = n as u32 / pr;
@@ -374,7 +410,7 @@ impl LandscapeMesh {
             let (w, h) = (self.land.w, self.land.h);
             let cells = (cy * CHUNK..((cy + 1) * CHUNK).min(h))
                 .flat_map(move |y| (cx * CHUNK..((cx + 1) * CHUNK).min(w)).map(move |x| (y * w + x) as usize));
-            take_changes(&mut self.land, pr, cells, &mut tile, [&mut self.dirty, &mut self.dirty_far]);
+            take_changes(&mut self.land, pr, cells, &mut tile, &mut self.dirty, &mut self.dirty_far);
         }
         self.time += 1;
         if first != Needs::All {
@@ -382,16 +418,16 @@ impl LandscapeMesh {
             for &rect in parts.iter().skip(1) {
                 others.iter_mut().zip(self.visible(rect)).for_each(|(v, here)| *v |= here);
             }
-            self.rebuild_these(device, &others, usize::MAX);
+            self.rebuild_these(gpu, &others, usize::MAX);
         }
         match first {
-            Needs::All => self.rebuild_these(device, &visible, usize::MAX),
-            Needs::Soon => self.rebuild_these(device, &visible, BESIDES),
+            Needs::All => self.rebuild_these(gpu, &visible, usize::MAX),
+            Needs::Soon => self.rebuild_these(gpu, &visible, BESIDES),
             // (what has changed since is to be made anew anyway: whoever comes nearer sees the land as from
             // far away until then, and not as it once was)
             Needs::Nothing => {
-                let old = self.chunks.iter_mut().zip(&mut self.dirty).filter(|(_, dirty)| **dirty);
-                old.for_each(|(chunk, dirty)| (chunk.mesh, *dirty) = (None, false));
+                let old = self.chunks.iter_mut().zip(&mut self.dirty).filter(|(_, dirty)| dirty.is_there());
+                old.for_each(|(chunk, dirty)| (chunk.mesh, *dirty) = (None, Old::default()));
             }
         }
         let there = |(chunk, wanted): (&Chunk, &bool)| !wanted || chunk.mesh.is_some();
@@ -403,10 +439,10 @@ impl LandscapeMesh {
 
     /// Build the chunks in view (`rect`, world pixels) again whose cells have
     /// changed.
-    pub fn rebuild(&mut self, device: &wgpu::Device, rect: [f32; 4]) {
+    pub fn rebuild(&mut self, gpu: &Gpu, rect: [f32; 4]) {
         let visible = self.visible(rect);
         self.time += 1;
-        self.rebuild_these(device, &visible, usize::MAX);
+        self.rebuild_these(gpu, &visible, usize::MAX);
     }
 
     /// All triangles are there for what was in view in the last update.
@@ -423,22 +459,47 @@ impl LandscapeMesh {
         self.chunks.iter().map(|c| overlaps(c.bounds, rect)).collect()
     }
 
-    /// At most so many of them.
-    fn rebuild_these(&mut self, device: &wgpu::Device, which: &[bool], most: usize) {
+    /// At most so many of them. Those that are there get only the rows that are out of date: in a town somebody
+    /// treads a path or the fog moves in every one of them all the time.
+    fn rebuild_these(&mut self, gpu: &Gpu, which: &[bool], most: usize) {
         let wanted = |i: &usize| which[*i];
         // (the missing ones first: others may change all the time)
         let missing = (0..self.chunks.len()).filter(wanted).filter(|&i| self.chunks[i].mesh.is_none());
-        let changed = (0..self.chunks.len()).filter(wanted).filter(|&i| self.chunks[i].mesh.is_some() && self.dirty[i]);
+        let changed = (0..self.chunks.len()).filter(wanted).filter(|&i| self.chunks[i].mesh.is_some() && self.dirty[i].is_there());
         let todo: Vec<usize> = missing.chain(changed).take(most).collect();
+        enum Made {
+            Whole(Chunk),
+            Rows(Vec<(u32, Vec<Vertex>, [f32; 4])>),
+        }
         // (some at a time, so that they need not all be in memory twice)
         for some in todo.chunks(64) {
-            let (land, per_row) = (&self.land, self.per_row);
-            let made = pool::map(some.len(), |n| chunk_mesh(device, land, some[n] as u32 % per_row, some[n] as u32 / per_row));
-            for (&i, chunk) in some.iter().zip(made) {
-                if self.chunks[i].mesh.is_some() {
-                    self.changed.extend([self.chunks[i].bounds, chunk.bounds]);
+            let (land, per_row, chunks, dirty) = (&self.land, self.per_row, &self.chunks, &self.dirty);
+            let made = pool::map(some.len(), |n| {
+                let (cx, cy) = (some[n] as u32 % per_row, some[n] as u32 / per_row);
+                match chunks[some[n]].mesh.is_some() {
+                    false => Made::Whole(chunk_mesh(&gpu.device, land, cx, cy)),
+                    true => Made::Rows(dirty[some[n]].runs().into_iter().map(|run| (run.0, rows(land, cx, cy, run))).map(|(y, (v, b))| (y, v, b)).collect()),
                 }
-                (self.chunks[i], self.dirty[i]) = (chunk, false);
+            });
+            for (&i, made) in some.iter().zip(made) {
+                let old = std::mem::take(&mut self.dirty[i]);
+                match made {
+                    Made::Whole(chunk) => self.chunks[i] = chunk,
+                    Made::Rows(runs) => {
+                        let chunk = &mut self.chunks[i];
+                        let wide = CHUNK.min(self.land.w - 1 - i as u32 % self.per_row * CHUNK);
+                        let mut place = if old.moved { chunk.bounds } else { NOWHERE };
+                        for (first, verts, bounds) in runs.iter().filter(|r| !r.1.is_empty()) {
+                            let at = u64::from(first * wide * 6) * size_of::<Vertex>() as u64;
+                            chunk.mesh.iter().for_each(|m| gpu.queue.write_buffer(&m.0, at, bytemuck::cast_slice(verts)));
+                            place = both(place, *bounds);
+                        }
+                        if place != NOWHERE {
+                            chunk.bounds = both(chunk.bounds, place);
+                            self.changed.push(place);
+                        }
+                    }
+                }
             }
         }
         (0..self.chunks.len()).filter(wanted).for_each(|i| self.chunks[i].seen = self.time);
@@ -459,13 +520,14 @@ fn overlaps(b: [f32; 4], r: [f32; 4]) -> bool {
 }
 
 /// Copy the changed ones of `cells` into `land` and mark the chunks built
-/// from them (`per_row` chunks a row) in both `dirty`.
+/// from them (`per_row` chunks a row) in `dirty` and `far`.
 fn take_changes(
     land: &mut Landscape,
     per_row: u32,
     cells: impl Iterator<Item = usize>,
     tile: &mut impl FnMut(usize) -> Tile,
-    mut dirty: [&mut [bool]; 2],
+    dirty: &mut [Old],
+    far: &mut [bool],
 ) {
     let w = land.w;
     let key = |t: &Tile| [t.height, t.terrain, t.sub, t.flags];
@@ -473,12 +535,16 @@ fn take_changes(
         let t = tile(i);
         let old = &mut land.tiles[i];
         if key(&t) != key(old) {
+            let moved = t.height != old.height;
             *old = t;
             // a chunk reads its cells plus one row/column beyond them
             let (x, y) = (i as u32 % w, i as u32 / w);
-            for cy in [y.saturating_sub(1) / CHUNK, y / CHUNK] {
+            for row in [y.saturating_sub(1), y] {
                 for cx in [x.saturating_sub(1) / CHUNK, x / CHUNK] {
-                    dirty.iter_mut().for_each(|d| d[(cy * per_row + cx) as usize] = true);
+                    let n = (row / CHUNK * per_row + cx) as usize;
+                    dirty[n].rows |= 1 << (row % CHUNK);
+                    dirty[n].moved |= moved;
+                    far[n] = true;
                 }
             }
         }
@@ -1010,23 +1076,53 @@ mod tests {
         let mut land = Landscape { w: size, h: size, tiles: vec![Tile::default(); (size * size) as usize] };
         let at = |x: u32, y: u32| (y * size + x) as usize;
         let changes = |land: &mut Landscape, raised: Vec<usize>| {
-            let mut dirty = [false; 4];
+            let mut dirty = [Old::default(); 4];
             let mut tile = |i: usize| Tile { height: raised.contains(&i) as u8, ..Tile::default() };
-            let mut far = dirty;
-            take_changes(land, 2, 0..(size * size) as usize, &mut tile, [&mut dirty, &mut far]);
-            assert_eq!(dirty, far);
-            dirty
+            let mut far = [false; 4];
+            take_changes(land, 2, 0..(size * size) as usize, &mut tile, &mut dirty, &mut far);
+            assert_eq!(dirty.map(Old::is_there), far);
+            assert!(dirty.iter().all(|d| d.moved == d.is_there()));
+            dirty.map(|d| d.rows)
         };
-        assert_eq!(changes(&mut land, vec![]), [false; 4]);
-        // inside chunk 0
-        assert_eq!(changes(&mut land, vec![at(5, 5)]), [true, false, false, false]);
+        assert_eq!(changes(&mut land, vec![]), [0; 4]);
+        // inside chunk 0: the triangles below it, and those of the row before
+        assert_eq!(changes(&mut land, vec![at(5, 5)]), [0b11_0000, 0, 0, 0]);
         // back to flat: chunk 0 again
-        assert_eq!(changes(&mut land, vec![]), [true, false, false, false]);
+        assert_eq!(changes(&mut land, vec![]), [0b11_0000, 0, 0, 0]);
         // the first cell of chunk 3 is the border of chunks 0, 1 and 2 too
-        assert_eq!(changes(&mut land, vec![at(CHUNK, CHUNK)]), [true; 4]);
+        assert_eq!(changes(&mut land, vec![at(CHUNK, CHUNK)]), [1 << 63, 1 << 63, 1, 1]);
         assert_eq!(land.tiles[at(CHUNK, CHUNK)].height, 1);
         // unchanged: nothing to rebuild
-        assert_eq!(changes(&mut land, vec![at(CHUNK, CHUNK)]), [false; 4]);
+        assert_eq!(changes(&mut land, vec![at(CHUNK, CHUNK)]), [0; 4]);
+    }
+
+    #[test]
+    fn rows_follow_each_other() {
+        let runs = |rows| Old { rows, moved: false }.runs();
+        assert_eq!(runs(0), []);
+        assert_eq!(runs(0b1101_1000), [(3, 5), (6, 8)]);
+        assert_eq!(runs(1 | 1 << 63), [(0, 1), (63, 64)]);
+        assert_eq!(runs(u64::MAX), [(0, 64)]);
+    }
+
+    /// Some rows of a chunk are the same triangles as in the whole of it, at the place where they are written.
+    #[test]
+    fn rows_have_their_place_in_the_chunk() {
+        // (narrower and lower than two chunks)
+        let (w, h) = (CHUNK + 20, CHUNK + 9);
+        let tiles = (0..w * h).map(|i| Tile { height: (i * 7 % 31) as u8, terrain: [16, 48, 32][(i / 5 % 3) as usize], sub: (i % 16) as u8, flags: 0 }).collect();
+        let land = Landscape { w, h, tiles };
+        let bytes = |v: &[Vertex]| bytemuck::cast_slice::<_, u8>(v).to_vec();
+        for (cx, cy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let whole = bytes(&rows(&land, cx, cy, (0, CHUNK)).0);
+            let wide = CHUNK.min(w - 1 - cx * CHUNK);
+            for run in [(0, 1), (3, 9), (7, 64), (63, 64)] {
+                let some = bytes(&rows(&land, cx, cy, run).0);
+                let at = (run.0 * wide * 6) as usize * size_of::<Vertex>();
+                assert!(some.is_empty() || whole[at..][..some.len()] == some, "{cx} {cy} {run:?}");
+                assert_eq!(some.is_empty(), cy * CHUNK + run.0 >= h - 1);
+            }
+        }
     }
 
     #[test]

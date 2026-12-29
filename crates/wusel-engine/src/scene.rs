@@ -2096,7 +2096,7 @@ impl Scene {
             (_, true) => landscape::Needs::Soon,
             _ => landscape::Needs::All,
         };
-        if self.land.update(&gpu.device, parts, needs, key, due, |i| tile_of(world, fog, i)) {
+        if self.land.update(gpu, parts, needs, key, due, |i| tile_of(world, fog, i)) {
             self.land_refreshed = std::time::Instant::now();
         }
         self.ground_from_afar = far || needs == landscape::Needs::Soon && !self.land.is_whole();
