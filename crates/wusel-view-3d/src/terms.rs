@@ -513,7 +513,7 @@ impl Folk {
         use Folk::*;
         let near: &[Folk] = match self {
             Roman => &[Trojan, Atlantean],
-            Viking => &[Frisian, Barbarian, Scot, Bavarian, Roman],
+            Viking => &[Frisian, Barbarian, Scot, Bavarian, Roman, Chinese],
             African => &[Egyptian, Mayan, Amazon],
             Japanese => &[Chinese],
             Chinese => &[Japanese],
