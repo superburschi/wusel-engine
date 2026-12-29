@@ -11,12 +11,12 @@ Haven and ambientCG (CC0), which `fetch.py` gets; they are not in this repositor
 | File | What |
 |---|---|
 | `fetch.py` | Gets the free pictures and puts each into two: colour with height, and slope with roughness and openness |
-| `trees.py` | Grows the trees: a skeleton of branches, on it cards with whole twigs, painted leaf by leaf |
-| `rocks.py` | Makes stones and boulders: blocks that lean on each other, with cracks and rubble |
-| `plants.py` | Makes grass, reeds, wheat, mushrooms, flowers, water lilies, fallen branches, vines |
+| `trees.py` | Grows the trees: a skeleton of branches, on it cards with whole twigs, painted leaf by leaf; also dead ones and cactuses |
+| `rocks.py` | Makes stones and boulders: blocks that lean on each other, with cracks and rubble; heaps of granite that get smaller |
+| `plants.py` | Makes grass, reeds, wheat, stubble, mushrooms, flowers, water lilies, fallen branches, vines |
 | `beasts.py` | Makes a fox, a sheep, a polar bear and a duck, with bones and what they do: stand, walk, die |
 | `pile.py` | Makes a charburner's pile, from the first logs to the ashes: its variants are stages |
-| `odds.py` | Makes what lies about on the campaign's maps: a snowman, the ribs of a large animal, scrolls |
+| `odds.py` | Makes what lies about on the campaign's maps: a snowman, the ribs of a large animal, scrolls, a cross on a grave |
 | `glb.py` | Reads pictures and writes glTF files for the six above |
 | `pack.py` | Makes all of it small and puts it into the archive that players load |
 | `LICENCES.md` | Goes into this archive: what is in it, whose it is and what may be done with it |
@@ -37,6 +37,6 @@ A person beside them is 2.5 high. Each file has some variants of one thing, and 
 distances: `0.near`, `0.mid`, `0.far`, `1.near`, … Animals are one mesh, with movements of the names `stand`, `walk`
 and `die`.
 
-The archive is `wusel-models-<version>.zip`, 37 MB, and no part of the program: it lies at a release of its own,
+The archive is `wusel-models-<version>.zip`, 42 MB, and no part of the program: it lies at a release of its own,
 `models-<version>`, and its entry `s2/own-models/wild` stands in `crates/wusel-library/library/entries.toml` with size and
 SHA-256. A changed archive gets a new version, a new release and a new entry under the same id.

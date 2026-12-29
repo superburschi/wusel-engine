@@ -12,7 +12,7 @@ use wusel_match::GameId;
 
 /// The free trees and stones in the library, and how much that is to load.
 const PACK: &str = "s2/own-models/wild";
-const MEGABYTES: u32 = 35;
+const MEGABYTES: u32 = 42;
 
 /// What somebody has said, in `remembered.json`: nobody is asked twice.
 const ANSWER: &str = "view_3d_answer";
