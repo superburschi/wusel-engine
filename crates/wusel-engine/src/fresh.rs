@@ -400,14 +400,14 @@ mod tests {
     fn a_new_release_asks_once() {
         let d = temporary("once");
         let homes = furnished(&d);
-        let before = "language = 1\nscroll_speed = 9\nfolder_s4 = /games/IV\ntest_versions = 1\nfirst_launch_done = 1\n";
+        let before = "language = 1\nscroll_speed = 9\nfolder_s4 = /games/IV\ntest_versions = 1\ngraphics = gl\nfirst_launch_done = 1\n";
         std::fs::write(homes.own.join("settings.cfg"), before).unwrap();
         assert_eq!((rounds(&homes.own, false), rounds(&homes.own, true)), (0, ROUND), "a script is not asked");
         homes.carry_out(&Order::Once, 1_000_000).unwrap();
         assert_eq!(rounds(&homes.own, false), ROUND);
-        // who they are and where their games lie stays, and nothing else of the settings
+        // who they are, where their games lie and what this computer needs stays, and nothing else of the settings
         let now = std::fs::read_to_string(homes.own.join("settings.cfg")).unwrap();
-        assert_eq!(now, format!("language = 1\nfolder_s4 = /games/IV\ntest_versions = 1\npreset = {}\n", options::FIRST));
+        assert_eq!(now, format!("language = 1\nfolder_s4 = /games/IV\ntest_versions = 1\ngraphics = gl\npreset = {}\n", options::FIRST));
         for kept in ["own/player-id", "own/presets/castle.json", "own/replays/a.wrep", "own/maps/my.wmap", "accounts/7/saves/one.wsave", "accounts/7/progress.json", "accounts/7/library/map/7/entry.json"] {
             assert!(d.join(kept).is_file(), "{kept}");
         }
