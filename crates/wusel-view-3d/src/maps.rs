@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
+use wusel_formats_s2::content::MapPicture;
 use wusel_formats_s2::terrain::{HEIGHT_STEP, Landscape, TRIANGLE_HEIGHT, TRIANGLE_WIDTH};
 use wusel_gpu3d::Slant;
 use wusel_land::{Cover, Ground, Land, Shape, chance};
@@ -212,8 +213,7 @@ impl Game {
         match self {
             // (played by the rules of the second game, whose kinds these are)
             Game::First => match kind {
-                0 | 6 | 8 => tree("fir", 0.55),
-                3..=5 => tree("palm", 0.62),
+                0 | 8 => tree("fir", 0.55),
                 _ => tree(["round", "roundblue"][usize::from(kind % 2)], 0.55),
             },
             Game::Second | Game::Fourth | Game::Tenth => country.tree(kind),
@@ -225,6 +225,25 @@ impl Game {
                 _ => tree("roundblue", 0.84),
             },
         }
+    }
+
+    /// What the ground with this number is.
+    pub fn ground(self, landscape: Landscape, id: u8) -> Ground {
+        if self == Game::First { first_ground(id) } else { terrain(landscape, id) }
+    }
+
+    /// What lies about, by the picture the game has for it.
+    pub fn lying(self, picture: MapPicture) -> Option<What> {
+        match picture {
+            MapPicture::Map(number) => decoration(number),
+            MapPicture::First(number) => first_object(number.try_into().ok()?),
+            _ => None,
+        }
+    }
+
+    /// How many blocks of granite lie on one heap at most.
+    pub fn blocks(self) -> u8 {
+        if self == Game::First { 8 } else { 6 }
     }
 
     /// Granite to be cut, of which so much is left.
@@ -427,7 +446,6 @@ fn show(names: &str) -> Found {
 }
 
 fn first(digits: u64) -> Result<Known> {
-    use wusel_formats_s1::content::object as o;
     use wusel_formats_s1::map::{Map, MapNumber, Size};
     let number = MapNumber::from_digits(digits).context("not a number of a world")?;
     let map = Map::generate(number, Size::MISSION);
@@ -438,38 +456,15 @@ fn first(digits: u64) -> Result<Known> {
         field: scale.field,
         round: Some(0),
     };
-    let ground = |kind: u8| match kind {
-        0..=3 => Ground::Water,
-        4..=7 => Ground::Meadow,
-        8..=10 => Ground::Beach,
-        14.. => Ground::Snow,
-        _ => Ground::Rock,
-    };
     let mut things = Vec::new();
     for row in 0..shape.rows {
         for column in 0..shape.columns {
             let object = map.cell(column, row).object;
-            let what = match object {
-                o::TREE..o::PINE => tree(["round", "roundblue"][usize::from(object / 2 % 2)], 0.55),
-                o::PINE..o::PALM => tree("fir", 0.55),
-                o::PALM..o::WATER_TREE => tree("palm", 0.62),
-                28..=31 => tree("willow", 0.3),
-                o::STONE..o::SANDSTONE => Game::First.granite(f32::from(80 - object) / 8.0),
-                o::SANDSTONE => rock("sandstone", 1.3),
-                81 => rock("sandstone", 0.75),
-                o::CROSS | o::SMALL_STONE => small("pebbles", 0.6),
-                85 => rock("sandstone", 0.45),
-                o::STUMP => small("stump", 0.8),
-                o::WATER_STONE | 89 => rock("pebbles", 1.4),
-                o::CACTUS | 91 => rock("cactus", 0.9),
-                o::DEAD_TREE => tree("dead", 0.45),
-                _ => continue,
-            };
-            things.push(Thing { what, node: (column, row) });
+            things.extend(first_object(object).map(|what| Thing { what, node: (column, row) }));
         }
     }
     let heights = map.cells.iter().map(|c| f32::from(c.height) * scale.rise()).collect();
-    let cover = Cover::Triangles(map.cells.iter().map(|c| [ground(c.up), ground(c.down)]).collect());
+    let cover = Cover::Triangles(map.cells.iter().map(|c| [first_ground(c.up), first_ground(c.down)]).collect());
     // (in this game everybody looks for a place themselves: some meadow)
     let meadow = |c: i32, r: i32| {
         let near = (-6..=6).flat_map(|i| (-6..=6).map(move |k| (c + i, r + k)));
@@ -478,6 +473,38 @@ fn first(digits: u64) -> Result<Known> {
     let nodes = (0..shape.rows).flat_map(|r| (0..shape.columns).map(move |c| (c, r)));
     let start = nodes.max_by_key(|(c, r)| meadow(*c, *r)).unwrap_or_default();
     Ok(Known { game: Game::First, shape, heights, cover, things, start, scale, large: 1.0, country: Country::Green })
+}
+
+/// What one of the sixteen kinds of ground of the first game is.
+pub fn first_ground(kind: u8) -> Ground {
+    match kind {
+        0..=3 => Ground::Water,
+        4..=7 => Ground::Meadow,
+        8..=10 => Ground::Beach,
+        14.. => Ground::Snow,
+        _ => Ground::Rock,
+    }
+}
+
+/// What grows and lies about on the worlds of the first game, by its number there.
+pub fn first_object(object: u8) -> Option<What> {
+    use wusel_formats_s1::content::object as o;
+    Some(match object {
+        o::TREE..o::PINE => tree(["round", "roundblue"][usize::from(object / 2 % 2)], 0.55),
+        o::PINE..o::PALM => tree("fir", 0.55),
+        o::PALM..o::WATER_TREE => tree("palm", 0.62),
+        28..=31 => tree("willow", 0.3),
+        o::STONE..o::SANDSTONE => Game::First.granite(f32::from(80 - object) / 8.0),
+        o::SANDSTONE => rock("sandstone", 1.3),
+        81 => rock("sandstone", 0.75),
+        o::CROSS | o::SMALL_STONE => small("pebbles", 0.6),
+        85 => rock("sandstone", 0.45),
+        o::STUMP => small("stump", 0.8),
+        o::WATER_STONE | 89 => rock("pebbles", 1.4),
+        o::CACTUS | 91 => rock("cactus", 0.9),
+        o::DEAD_TREE => tree("dead", 0.45),
+        _ => return None,
+    })
 }
 
 /// What a terrain of the second game is.
@@ -530,7 +557,6 @@ pub fn decoration(picture: usize) -> Option<What> {
 }
 
 fn second(path: &Path) -> Result<Known> {
-    use wusel_formats_s2::content::MapPicture;
     use wusel_formats_s2::map::{Layer, Map, Object};
     let map = Map::open(path)?;
     let landscape = map.landscape()?;

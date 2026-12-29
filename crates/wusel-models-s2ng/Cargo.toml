@@ -21,6 +21,7 @@ wusel-view-3d = { path = "../wusel-view-3d" }
 
 [dev-dependencies]
 wgpu = "30.0.1"
+wusel-formats-s1 = { path = "../wusel-formats-s1" }
 wusel-formats-s2 = { path = "../wusel-formats-s2" }
 wusel-gpu = { path = "../wusel-gpu" }
 wusel-gpu3d = { path = "../wusel-gpu3d" }

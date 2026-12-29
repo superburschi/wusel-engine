@@ -17,12 +17,12 @@ use wusel_models_s2ng::Tenth;
 use wusel_view_3d::free::Files;
 use wusel_view_3d::maps;
 use wusel_view_3d::pick::Under;
-use wusel_view_3d::second::{Choice, Second, folk, house, trade, ware};
+use wusel_view_3d::second::{Choice, Second, folk, house, names, trade, ware};
 use wusel_view_3d::set::On;
 use wusel_view_3d::terms::{Beast, Doing, Folk, Puff, Who};
 use wusel_view_3d::view::{Played, Sources};
 use wusel_view_s2::look::*;
-use wusel_view_s2::scene::{Fog, Land, Player, RoadKind, Scene, Thing, Way, What};
+use wusel_view_s2::scene::{Fog, Grid, Land, Player, RoadKind, Scene, Thing, Way, What};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const SIZE: (u16, u16) = (32, 32);
@@ -248,6 +248,28 @@ fn a_house_grows_and_falls() {
     assert_eq!(ruin.len(), 1, "{ruin:?}");
     played.tell(&at(60.0, Vec::new()));
     assert_eq!(places(played), empty);
+}
+
+/// The first game counts its ground and what lies about by numbers of its own.
+#[test]
+fn the_land_of_the_first_game_is_its_own() {
+    use wusel_formats_s1::map::{Map, MapNumber, Size};
+    let first = maps::Game::First;
+    let kinds = (0..16).map(|kind| format!("{:?}", first.ground(Landscape::Greenland, kind))).collect::<BTreeSet<_>>();
+    assert_eq!(first.ground(Landscape::Greenland, 5), maps::Game::Second.ground(Landscape::Greenland, 8));
+    assert_eq!(kinds.len(), 5, "water, meadow, sand, rock and snow: {kinds:?}");
+    // Whatever stands on its worlds is found among what is read for a match there.
+    let land = Land { grid: Grid::FIRST, ..Land::new(Landscape::Greenland, SIZE.0, SIZE.1, 5) };
+    let names = names(&land).collect::<BTreeSet<_>>();
+    let world = Map::generate(MapNumber::from_digits(8667715887436237).expect("a world"), Size::MISSION);
+    let mut lie = 0;
+    for object in world.cells.iter().map(|cell| cell.object) {
+        if let Some(what) = first.lying(MapPicture::First(object.into())) {
+            assert!(names.contains(what.file), "{object}: {}", what.file);
+            lie += 1;
+        }
+    }
+    assert!(lie > 100, "{lie} things");
 }
 
 #[test]

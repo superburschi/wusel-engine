@@ -5288,6 +5288,7 @@ dependencies = [
  "log",
  "serde_json",
  "wgpu",
+ "wusel-formats-s1",
  "wusel-formats-s2",
  "wusel-formats-s2ng",
  "wusel-gpu",

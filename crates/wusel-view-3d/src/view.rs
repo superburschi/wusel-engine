@@ -175,7 +175,7 @@ impl Played {
         let mut shelf = Shelf::default();
         let mut stock = Stock::new(gpu, &renderer, sets, &wanted, &mut shelf)?;
         after("houses");
-        stock.sow(gpu, &renderer, names(scene.land.landscape.into()), &mut shelf)?;
+        stock.sow(gpu, &renderer, names(&scene.land), &mut shelf)?;
         after("plants");
         let air = Air::new(gpu, &renderer, sets)?;
         let company = Cast::new(gpu, &renderer, sets, &everybody(&wanted.folks), (&stock, &shelf, air.as_ref()))?;

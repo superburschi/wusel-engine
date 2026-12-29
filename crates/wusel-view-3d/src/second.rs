@@ -4,7 +4,7 @@
 //! from, told to the [`Stage`]: a scene as `wusel-view-s2` draws it, with all of the map in it. The land
 //! follows it, too.
 
-use wusel_formats_s2::content::{Building, Good, Job, MapPicture, Nation};
+use wusel_formats_s2::content::{Building, Good, Job, Nation};
 use wusel_formats_s2::map::Resource;
 use wusel_formats_s2::terrain::Landscape;
 use wusel_gpu::gpu::Gpu;
@@ -220,10 +220,12 @@ fn seconds(progress: Progress) -> (f32, Option<f32>) {
     (progress.done as f32 / 1e3, Some(progress.length.max(1) as f32 / 1e3))
 }
 
-/// The names of all that may grow and lie about in a match of the second game in such a country, whatever the map.
-pub fn names(country: Country) -> impl Iterator<Item = &'static str> {
-    let trees = (0..9).flat_map(move |kind| [Game::First, Game::Second].map(|game| game.tree(kind, country).file));
+/// The names of all that may grow and lie about in a match on such land, whatever the map.
+pub fn names(land: &scene::Land) -> impl Iterator<Item = &'static str> + use<> {
+    let (game, country) = (Game::of(land), land.landscape.into());
+    let trees = (0..9).map(move |kind| game.tree(kind, country).file);
     let lies = (500..=559).filter_map(maps::decoration).map(|what| what.file);
+    let lies = lies.chain((0..=255).filter(move |_| game == Game::First).filter_map(maps::first_object).map(|what| what.file));
     trees.chain(lies).chain(["granite", "wheat", "vines", "pile", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch"])
 }
 
@@ -326,6 +328,13 @@ fn spot(node: usize, at: At) -> u64 {
     (node as u64) << 3 | at as u64
 }
 
+impl Game {
+    /// Whose land it is, of the two that are played by the same rules.
+    fn of(land: &scene::Land) -> Game {
+        if land.grid == Grid::FIRST { Game::First } else { Game::Second }
+    }
+}
+
 impl Second {
     /// Who has to be there to show this scene: each people of the match, and by whom.
     pub fn cast(scene: &Scene, there: &[Folk], choice: &Choice) -> Vec<(Folk, Folk)> {
@@ -338,7 +347,7 @@ impl Second {
     /// The land of a scene with its roads and houses, and what tells the stage about it from then on.
     pub fn new(scene: &Scene, stock: &Stock, cast: Vec<(Folk, Folk)>, choice: &Choice) -> (Second, Land) {
         let land = &scene.land;
-        let game = if land.grid == Grid::FIRST { Game::First } else { Game::Second };
+        let game = Game::of(land);
         let shape = game.shape(land.width, land.height);
         let nodes = shape.nodes();
         let mut second = Second {
@@ -370,7 +379,7 @@ impl Second {
         for (from, node) in second.nodes(land) {
             let i = shape.index(node);
             heights[i] = second.rise(land, from);
-            cover[i] = land.terrains[from].map(|id| maps::terrain(land.landscape, id));
+            cover[i] = land.terrains[from].map(|id| second.game.ground(land.landscape, id));
         }
         second.remember(land);
         let tree = |t: &&Thing| matches!(t.what, Told::Nature(NatureInfo::Tree { phase: TreePhase::Grown | TreePhase::Young { .. }, .. }, _));
@@ -505,7 +514,7 @@ impl Second {
                     Told::Nature(NatureInfo::Tree { .. }, _) => Some((index, [0.5, 1.0])),
                     Told::Nature(NatureInfo::Granite { .. }, _) => Some((index, [0.8, 1.6])),
                     Told::Nature(NatureInfo::Pile(_) | NatureInfo::Ashes, _) => Some((index, [2.6, 2.8])),
-                    Told::Nature(NatureInfo::Decoration(MapPicture::Map(number)), _) => match maps::decoration(number).map(|what| what.sort) {
+                    Told::Nature(NatureInfo::Decoration(picture), _) => match self.game.lying(picture).map(|what| what.sort) {
                         Some(maps::Sort::Tree) => Some((index, [0.5, 1.0])),
                         Some(maps::Sort::Rock) => Some((index, [0.8, 1.6])),
                         _ => None,
@@ -586,7 +595,7 @@ impl Second {
                     moved.push((node, 2));
                 }
                 if self.terrains[from] != told.terrains[from] {
-                    turned.push((node, told.terrains[from].map(|id| maps::terrain(self.landscape, id))));
+                    turned.push((node, told.terrains[from].map(|id| self.game.ground(self.landscape, id))));
                     moved.push((node, 2));
                 }
             }
@@ -955,13 +964,13 @@ impl Second {
                 size(self.game.tree(kind, self.country()), 0.2 + 0.8 * (f32::from(grown) + part(growing)) / 3.0)
             }
             NatureInfo::Tree { kind, .. } => self.game.tree(kind, self.country()),
-            NatureInfo::Granite { size, .. } => self.game.granite((f32::from(size) + 1.0) / 6.0),
+            NatureInfo::Granite { size, .. } => self.game.granite((f32::from(size) + 1.0) / f32::from(self.game.blocks())),
             NatureInfo::Grain { size, growing, .. } => field(false, size, growing),
             NatureInfo::Vine { size, growing, .. } => field(true, size, growing),
             NatureInfo::GrainWithering { size: grown, progress, .. } => size(field(false, grown, None), 1.0 - 0.9 * part(Some(progress))),
             NatureInfo::VineWithering { size: grown, progress, .. } => size(field(true, grown, None), 1.0 - 0.9 * part(Some(progress))),
             NatureInfo::CutVine { .. } => size(field(true, 0, None), 0.7),
-            NatureInfo::Decoration(MapPicture::Map(number)) => maps::decoration(number)?,
+            NatureInfo::Decoration(picture) => self.game.lying(picture)?,
             NatureInfo::Sign { found: what, fading } => {
                 let (what, much) = what.map_or((Found::Nothing, 0), |(what, much)| (found(what), much / 3));
                 return Some((stock.sign(what, much.min(2))?, Place::new(at, 0.0, 1.0 - 0.9 * part(fading))));
