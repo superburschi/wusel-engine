@@ -930,6 +930,9 @@ impl Table {
             wusel_input::action::Action::Order | wusel_input::action::Action::RightClick => Some(false),
             _ => None,
         };
+        for (i, place) in self.places.iter().enumerate() {
+            self.input.player_mut(i).touch.turns = self.shared.solid(place.viewer).is_some();
+        }
         let clock = self.shared.clock;
         for (i, out) in self.input.update(clock, &views) {
             if i >= self.places.len() {

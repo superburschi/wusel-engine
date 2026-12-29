@@ -263,6 +263,17 @@ impl Pose {
         }
     }
 
+    /// Turns to the right around what is at a place of the picture, or around whoever is on foot.
+    pub fn turn_at(&mut self, site: &Site, right: f32, there: [f32; 2]) -> [f32; 2] {
+        let at = self.place(site);
+        let before = self.plane(site, there).filter(|_| self.walk.is_none());
+        self.look(right, 0.0);
+        match (before, self.plane(site, there)) {
+            (Some(before), Some(after)) => self.go(site, std::array::from_fn(|i| at[i] + before[i] - after[i])),
+            _ => site.camera.center,
+        }
+    }
+
     /// To the right and ahead in the world.
     fn ways(&self) -> [[f32; 2]; 2] {
         let (sin, cos) = self.turn.sin_cos();
@@ -436,6 +447,8 @@ mod tests {
         assert_eq!(camera.zoom, 2.0);
         let closer = site(&land, camera.center, 2.0);
         assert!(close(below(&pose, &closer, to), held, 0.1));
+        let turned = site(&land, pose.turn_at(&closer, 0.5, to), 2.0);
+        assert!((pose.turned() - 1.3).abs() < 1e-4 && close(below(&pose, &turned, to), held, 0.1));
     }
 
     #[test]

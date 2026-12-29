@@ -16,6 +16,7 @@ use wusel_input::action::{Action as Do, Context};
 use wusel_input::entry::{self, Entry, Field};
 use wusel_input::hints::Hints;
 use wusel_input::mapper::{Act as Input, Phase};
+use wusel_input::touch;
 use wusel_s2::State;
 use wusel_s2::arena::ObjId;
 use wusel_ui_s2::game::{Action, Game, Inside, Point, Road};
@@ -646,6 +647,18 @@ impl Place {
                 _ => {}
             },
             Do::Walk if down => self.stand(a.shared),
+            // (by two fingers or a wheel; keys and sticks do it in `glide`)
+            Do::TurnLeft | Do::TurnRight if input.phase == Phase::Step => {
+                let right = if input.action == Do::TurnRight { touch::TURN } else { -touch::TURN } * input.amount.abs();
+                let there = self.local();
+                if let Some(center) = self.posed(a.shared, |pose, site| pose.turn_at(site, right, there)) {
+                    self.eye.center = center;
+                }
+            }
+            Do::TiltUp | Do::TiltDown if input.phase == Phase::Step => {
+                let up = if input.action == Do::TiltUp { touch::TILT } else { -touch::TILT } * input.amount.abs();
+                self.posed(a.shared, |pose, _| pose.look(0.0, up));
+            }
             Do::ZoomIn | Do::ZoomOut | Do::ListUp | Do::ListDown => {
                 let more = matches!(input.action, Do::ZoomIn | Do::ListUp);
                 let list = matches!(input.action, Do::ListUp | Do::ListDown);

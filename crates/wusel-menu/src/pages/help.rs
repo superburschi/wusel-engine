@@ -38,8 +38,8 @@ pub struct Shown {
 /// The sides of the page, as few as can be.
 const TABS: [&str; 3] = ["how", "keys", "here"];
 
-/// What a finger does, and whether Settlers IV knows it, too.
-const FINGERS: [(&str, bool); 6] = [("tap", true), ("hold", true), ("drag", true), ("box", true), ("two", true), ("tap-two", false)];
+/// What a finger does.
+const FINGERS: [&str; 8] = ["tap", "hold", "drag", "box", "two", "turn", "tilt", "tap-two"];
 
 const KINDS: [(Subject, &str); 5] = [
     (Subject::Unit, "help-units"),
@@ -211,8 +211,13 @@ impl Menu {
     }
 
     fn rows_of_fingers(&self, l: &Lookup) -> Vec<Item> {
-        let known = FINGERS.iter().filter(|f| f.1 || l.game != "s4");
-        known.map(|(f, _)| self.look_row(&format!("{FINGER}{f}"), &self.t(&format!("finger-{f}")), &self.t(&format!("finger-{f}-short")))).collect()
+        let known = FINGERS.iter().filter(|f| match **f {
+            "tap-two" => l.game != "s4",
+            // (where there is a view in 3D)
+            "turn" | "tilt" => matches!(l.game.as_str(), "s1" | "s2"),
+            _ => true,
+        });
+        known.map(|f| self.look_row(&format!("{FINGER}{f}"), &self.t(&format!("finger-{f}")), &self.t(&format!("finger-{f}-short")))).collect()
     }
 
     /// What a goal is called: by its own name, but not by that of the map. (Where the map only tells
