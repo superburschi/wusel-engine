@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! On screens larger than the original knew (option `to_the_edges`): the side panel of
-//! Settlers IV goes on to the lower edge, and the messages take all of that edge beside it.
+//! On screens larger than the original knew: the side panel of Settlers IV goes on to the lower
+//! edge, and with the option `to_the_edges` the messages take all of that edge beside it.
 
 use super::glance::{CHOSEN, UNDER, outline};
 use super::{Ui, tables};
@@ -23,6 +23,9 @@ pub(super) const LINE: f32 = 3.0;
 const RIM: f32 = 5.0;
 /// The one below the small map, in the picture of that page.
 const BAR: [f32; 4] = [40.0, 168.0, 120.0, 4.0];
+/// The brown stone below the small map in the picture of that page, as wide as the panel, with the bar at its side:
+/// from which line to which.
+const STONE: (f32, f32) = (180.0, 208.0);
 /// The window with the messages: its rows of text and the line for typing.
 const ROWS: std::ops::RangeInclusive<u16> = 958..=961;
 const TYPED: u16 = 969;
@@ -63,6 +66,19 @@ fn middle(of: f32, long: f32) -> Vec<(f32, f32, f32)> {
     all.into_iter().skip(1).map(|(from, to, at)| (from, to, at - EDGE)).collect()
 }
 
+/// So much of [`STONE`], every other time mirrored, so that no seam shows.
+fn stones(high: f32) -> Vec<(f32, f32, f32)> {
+    let (first, last) = STONE;
+    let mut all = Vec::new();
+    let (mut at, mut mirrored) = (0.0, false);
+    while at < high {
+        let part = (high - at).min(last - first);
+        all.push(if mirrored { (last, last - part, at) } else { (first, first + part, at) });
+        (at, mirrored) = (at + part, !mirrored);
+    }
+    all
+}
+
 /// Pieces of a picture beside and below each other, from a corner on.
 fn lay(batch: &mut Batch, s: &SpriteRef, [x, y]: [f32; 2], across: &[(f32, f32, f32)], down: &[(f32, f32, f32)]) {
     for &(y0, y1, below) in down {
@@ -92,9 +108,10 @@ fn widened(window: &Container, more: u16) -> Container {
 impl Ui {
     /// What is left below the side panel: x, y, width and height.
     pub(super) fn rest(&self) -> Option<[f32; 4]> {
-        if !crate::options::on("to_the_edges") && !self.glance.takes_window() {
-            return None;
-        }
+        if crate::options::on("to_the_edges") || self.glance.takes_window() { self.left_below() } else { None }
+    }
+
+    fn left_below(&self) -> Option<[f32; 4]> {
         let panel = self.open.iter().filter_map(|d| self.container(d.container)).filter(|c| PANEL.contains(&c.slot));
         let end = if self.has_boxes() { self.below_end() as f32 } else { f32::from(panel.map(|c| c.y + c.height).max()?) };
         let left = self.screen.1 as f32 - end;
@@ -104,13 +121,23 @@ impl Ui {
     /// All of it if the panel goes on there, whatever stands on it. (The block of numbers has a box
     /// of its own else, as high as it is: `glance`.)
     pub(super) fn ground(&self) -> Option<[f32; 4]> {
-        self.rest().filter(|_| crate::options::on("to_the_edges") || !self.glance.in_block())
+        self.left_below().filter(|_| crate::options::on("to_the_edges") || !self.glance.in_block())
     }
 
-    /// The panel goes on there.
+    /// The panel goes on there: nothing but its brown stone, or a box for the numbers that stand in it.
     pub(super) fn draw_rest(&self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch) {
-        if let Some(rest) = self.ground() {
-            self.draw_box(gpu, cache, sets, batch, rest);
+        match self.ground() {
+            Some(rest) if self.glance.in_block() && !self.has_boxes() => self.draw_box(gpu, cache, sets, batch, rest),
+            Some(rest) => self.draw_stone(gpu, cache, sets, batch, rest),
+            None => {}
+        }
+    }
+
+    fn draw_stone(&self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: [f32; 4]) {
+        let Some(page) = self.container(0) else { return };
+        let page = sets.get(self.set).and_then(|gfx| cache.get(device, queue, gfx, page.background.into(), 0));
+        if let Some(page) = page {
+            lay(batch, &page, [x, y], &[(0.0, w, 0.0)], &stones(h));
         }
     }
 
@@ -192,6 +219,22 @@ mod tests {
                 at += (to - from).abs();
             }
             assert_eq!((at, all[0].0, all[all.len() - 1].1), (long, before, of - after));
+        }
+    }
+
+    /// As high as what is left, without a gap, and where two pieces touch they show the same line.
+    #[test]
+    fn stone_of_any_height() {
+        for high in [1.0, 28.0, 57.0, 400.0] {
+            let all = stones(high);
+            let mut at = 0.0;
+            for (from, to, place) in &all {
+                assert_eq!(*place, at);
+                assert!(from.min(*to) >= STONE.0 && from.max(*to) <= STONE.1);
+                at += (to - from).abs();
+            }
+            assert_eq!(at, high);
+            assert!(all.windows(2).all(|two| two[0].1 == two[1].0));
         }
     }
 

@@ -16,7 +16,12 @@ fn keys_and_values() {
         if o.in_presets() {
             // (what the original shows as well and can be switched off here, and the key for
             // the full screen, which is the same everywhere)
-            let original = i32::from(matches!(o.key, "site_houses" | "fullscreen_key"));
+            let original = match o.key {
+                "site_houses" | "fullscreen_key" => 1,
+                // (the time and the frame rate stand there in every look)
+                "clock" => 2,
+                _ => 0,
+            };
             assert_eq!(o.presets[VANILLA], original, "{} in Vanilla", o.key);
             for v in o.presets {
                 assert_eq!(o.clean(v), v, "{}", o.key);
@@ -254,7 +259,7 @@ fn shared_or_personal() {
         "relation_colours",
         // the colours say the same
         "player_numbers",
-        // F7 shows it to anybody
+        // everybody has it, in every look
         "clock",
         "counters",
         "stock_view",
