@@ -2,9 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-/// Directories that mark a usable installation.
+/// Does this folder hold Settlers IV? `Gfx` and `Map` alone are not enough: on
+/// Windows, Settlers III's folders have the same names. Its rules lie in
+/// `GameData`, or in the archive of the Gold Edition.
 fn looks_like_install(p: &Path) -> bool {
-    p.join("Gfx").is_dir() && p.join("Map").is_dir()
+    p.join("Gfx").is_dir() && p.join("Map").is_dir() && ["GameData", "game.lib"].iter().any(|rules| crate::text::find_ci(p, rules).is_some())
 }
 
 static CHOSEN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
@@ -313,4 +315,36 @@ pub fn resolve(path: &Path) -> PathBuf {
 pub fn exe_path(root: &Path) -> Option<PathBuf> {
     crate::text::find_ci(root, "S4_Main.exe")
         .or_else(|| crate::text::find_ci(&crate::text::find_ci(root, "Exe")?, "S4_Main.exe"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder with these files, empty ones.
+    fn folder(name: &str, files: &[&str]) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("wusel-install-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for f in files {
+            let f = d.join(f);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, b"").unwrap();
+        }
+        d
+    }
+
+    /// All games in one folder, `S3` before `S4`: the rules of IV were looked for in III.
+    #[test]
+    fn another_settlers_is_not_the_fourth() {
+        // (`Gfx`, so that a system that tells upper from lower case sees it, too)
+        let three = folder("a3", &["Gfx/Siedler3_00.f8007e01f.dat", "Map/a.map"]);
+        let four = folder("b4", &["Gfx/2.gfx", "Map/a.map", "GameData/buildingInfo.xml"]);
+        let gold = folder("c4", &["Gfx/2.gfx", "Map/a.map", "game.lib"]);
+        let all = [three, four.clone(), gold.clone()];
+        let found: Vec<_> = all.iter().filter(|p| looks_like_install(p)).collect();
+        assert_eq!(found, [&four, &gold]);
+        for d in all {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
 }

@@ -18,7 +18,8 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use wusel_match::{GameId, Match, chronicle::{Number, Work}, files, race::Team};
 use wusel_menu::world::{Contender, Course, Line, More, Outcome, Score};
 
-/// The folders of the games as the player has chosen them. Once, at start.
+/// The folders of the games as the player has chosen them, or as they are found. At start, and
+/// after each new search.
 pub fn use_folders() {
     for (tag, folder) in settings::get().folders {
         match super::gather::game_of(&tag) {
@@ -29,6 +30,8 @@ pub fn use_folders() {
             _ => log::warn!("{tag} is not in {} any more", folder.display()),
         }
     }
+    // one search decides for everybody: a match of Settlers IV reads the folder that the pages show
+    wusel_formats::install::choose(files::folder(GameId::S4));
 }
 
 /// Show the pages, from the beginning.
@@ -725,6 +728,13 @@ fn screenshot(r: &mut Running) {
 #[cfg(test)]
 mod tests {
     use super::per_minute;
+
+    /// Two searches once had two answers: the pages showed Settlers IV, and a match read Settlers III.
+    #[test]
+    fn a_match_reads_the_folder_that_is_shown() {
+        super::use_folders();
+        assert_eq!(wusel_formats::install::find(), wusel_match::files::folder(wusel_match::GameId::S4));
+    }
 
     #[test]
     fn goods_per_minute() {
