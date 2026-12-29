@@ -3,7 +3,6 @@
 //! ([`Match::touched`] says which games those are. The lobby asks for them before a match, too.)
 
 use crate::session::Session;
-use crate::tr;
 use anyhow::Result;
 use wusel_match::{GameId, Match};
 
@@ -13,11 +12,16 @@ fn words(missing: &[GameId]) -> String {
     tr!("match-needs-games", games = games.join(", ").as_str())
 }
 
-/// Whether this match may be played or shown here.
-pub fn check(m: &Match) -> Result<()> {
-    let missing = m.missing();
+/// Whether all these games are installed here.
+pub fn check_games(games: impl IntoIterator<Item = GameId>) -> Result<()> {
+    let missing: Vec<GameId> = games.into_iter().filter(|g| wusel_match::files::folder(*g).is_none()).collect();
     anyhow::ensure!(missing.is_empty(), "{}", words(&missing));
     Ok(())
+}
+
+/// Whether this match may be played or shown here.
+pub fn check(m: &Match) -> Result<()> {
+    check_games(m.touched())
 }
 
 /// The same for a match that is about to begin. (A guest may still wait for it.)

@@ -3,11 +3,12 @@
 //! A game is touched by its rules, by its map, by its tribes, also where another game has adopted
 //! them, and by pictures that somebody's settlers have from it. It does not matter whether the
 //! match could go on without its files: our own rules and drawings never stand in for a game that
-//! is not there. [`Setup::problems`] asks for it before a match, [`Match::missing`] wherever one
-//! comes from: a savegame, a recording, somebody else's room, the command line.
+//! is not there. [`Setup::problems`] asks for it before a match, the client's `owned` with
+//! [`Match::touched`] wherever one comes from: a savegame, a recording, somebody else's room,
+//! the command line.
 
 use crate::setup::{Machine, Setup, Tribe};
-use crate::{GameId, Match, files};
+use crate::{GameId, Match};
 
 impl Tribe {
     /// The games it touches: the one whose rules it plays by, and the one where it is at home.
@@ -16,10 +17,9 @@ impl Tribe {
     }
 }
 
-fn in_order(mut games: Vec<GameId>) -> Vec<GameId> {
-    games.sort();
-    games.dedup();
-    games
+/// Each of them once, in the order of the series.
+fn in_order(games: &[GameId]) -> Vec<GameId> {
+    GameId::ALL.into_iter().filter(|g| games.contains(g)).collect()
 }
 
 impl Machine {
@@ -40,7 +40,7 @@ impl Setup {
         for p in self.players().iter().filter_map(|&n| self.place(n)) {
             games.extend([p.tribe, p.guise].into_iter().flatten().flat_map(Tribe::touches));
         }
-        in_order(games)
+        in_order(&games)
     }
 
     /// Whether every machine can play this tribe and has the games it touches.
@@ -63,14 +63,7 @@ impl Match {
         if self.s4().is_some_and(|g| g.steeper() != 0) {
             games.push(GameId::S3);
         }
-        in_order(games)
-    }
-
-    /// The games it touches that are not installed here: then it cannot be played or shown.
-    pub fn missing(&self) -> Vec<GameId> {
-        let mut games = self.touched();
-        games.retain(|g| files::folder(*g).is_none());
-        games
+        in_order(&games)
     }
 }
 
