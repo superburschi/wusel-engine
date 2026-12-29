@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use wusel_input::draw::Image;
 use wusel_library::{Config, Entry, Error, Filter, Foreign, Index, Installed, Kind, Library, Preview, SortBy, State, Versions, collections, find, known};
 use wusel_match::GameId;
-use wusel_menu::world::{Net, Offer, OfferKind, OfferState};
+use wusel_menu::world::{Net, Offer, OfferKind, OfferState, tag};
 use wusel_ui::draw::Pic;
 
 /// Pixels of a picture, at most.
@@ -36,12 +36,17 @@ pub struct Shelf {
     visited: bool,
 }
 
+/// The library of this player.
+pub(super) fn start() -> Library {
+    let mut config = Config::new(&crate::platform::get().save_dir());
+    config.folders = gather::library_folders();
+    config.collections = collections::known();
+    Library::start(config)
+}
+
 impl Shelf {
     pub fn open() -> Self {
-        let mut config = Config::new(&crate::platform::get().save_dir());
-        config.folders = gather::library_folders();
-        config.collections = collections::known();
-        let library = Library::start(config);
+        let library = start();
         library.collect_for(collected());
         Self {
             library,
@@ -89,6 +94,7 @@ impl Shelf {
                 Kind::Map => OfferKind::Map,
                 Kind::Campaign => OfferKind::Campaign,
                 Kind::Data | Kind::AddOn => OfferKind::Data,
+                Kind::Pictures => OfferKind::Pictures,
             },
             title: e.title.show(language).into(),
             authors: e.authors.clone(),
@@ -105,7 +111,7 @@ impl Shelf {
             date: e.date.clone(),
             text: e.about.show(language).into(),
             site: source.map_or_else(String::new, |s| s.name.clone()),
-            from: known::all().iter().find(|k| e.id.split('/').nth(1).is_some_and(|part| k.owns(part))).map(|k| k.id.clone()),
+            from: known_source(e).map(|k| k.id.clone()),
             press: e.get.is_some(),
             page: if e.page.is_empty() { source.map_or_else(String::new, |s| s.page.clone()) } else { e.page.clone() },
             licence,
@@ -120,7 +126,13 @@ impl Shelf {
         let here = |e: &Entry| self.library.is_installed(&e.id);
         let order = find(&self.index.entries, &Filter::default(), SortBy::Title, false, gather::language(), here);
         // nobody plays maps of a game they do not have; a free game can be loaded
-        let playable = |e: &&Entry| e.kind == Kind::Data || here(e) || e.game_id().is_some_and(|g| wusel_match::files::folder(g).is_some());
+        let has = |g: GameId| wusel_match::files::folder(g).is_some();
+        let playable = |e: &&Entry| match e.kind {
+            Kind::Data => true,
+            // (one that is good for several games stands with the first of them)
+            Kind::Pictures => here(e) || GameId::ALL.into_iter().any(|g| has(g) && known_source(e).is_some_and(|k| k.games.iter().any(|x| *x == tag(g)))),
+            _ => here(e) || e.game_id().is_some_and(has),
+        };
         let mut all: Vec<Offer> = order.into_iter().map(|i| &self.index.entries[i]).filter(playable).map(|e| self.offer(e)).collect();
         // first what can be played today
         all.sort_by_key(|o| o.state == OfferState::Linked);
@@ -134,9 +146,15 @@ fn collected() -> Vec<GameId> {
     [GameId::S3, GameId::S4].into_iter().filter(|g| wusel_match::files::folder(*g).is_some()).collect()
 }
 
+/// Where something in the list is from, by the middle of its id.
+fn known_source(e: &Entry) -> Option<&'static known::Known> {
+    let part = e.id.split('/').nth(1)?;
+    known::all().iter().find(|k| k.owns(part))
+}
+
 /// Whether the page of maps has a list of those of this source.
 pub(super) fn is_listed(k: &known::Known) -> bool {
-    k.index.is_some() && collected().iter().any(|g| k.games.iter().any(|x| *x == wusel_menu::world::tag(*g)))
+    k.index.is_some() && collected().iter().any(|g| k.games.iter().any(|x| *x == tag(*g)))
 }
 
 /// A site as people call it.
@@ -262,7 +280,7 @@ impl Home {
         let shelf = &mut self.shelf;
         let status = shelf.library.status();
         let w = &mut self.menu.world;
-        let empty = shelf.index.entries.iter().all(|e| e.kind == Kind::Data);
+        let empty = shelf.index.entries.iter().all(|e| e.kind.is_files());
         w.library_state = match status.problem {
             _ if !status.ready || status.refreshing && empty => Net::Busy,
             // (the list we have stays in use)

@@ -15,13 +15,14 @@ use wusel_gpu3d::moving::Cut;
 use wusel_gpu3d::{Eye, Mover, Renderer, Slant, View};
 use wusel_models_s2ng::Tenth;
 use wusel_view_3d::free::Files;
+use wusel_view_3d::maps;
 use wusel_view_3d::pick::Under;
-use wusel_view_3d::second::{Choice, Second, folk, house, trade, ware};
+use wusel_view_3d::second::{Choice, Second, folk, house, names, trade, ware};
 use wusel_view_3d::set::On;
-use wusel_view_3d::terms::{Doing, Folk, Puff, Who};
+use wusel_view_3d::terms::{Beast, Doing, Folk, Puff, Who};
 use wusel_view_3d::view::{Played, Sources};
 use wusel_view_s2::look::*;
-use wusel_view_s2::scene::{Fog, Land, Player, RoadKind, Scene, Thing, Way, What};
+use wusel_view_s2::scene::{Fog, Grid, Land, Player, RoadKind, Scene, Thing, Way, What};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const SIZE: (u16, u16) = (32, 32);
@@ -38,7 +39,9 @@ fn open() -> Option<(Gpu, Played)> {
     let (tenth, fourth) = (tenth?, fourth?);
     let gpu = Gpu::new(None, Gpu::instance(None)).ok()?;
     let files = Files::folder(free?);
-    let sources = Sources::new(vec![Box::new(Tenth::open(tenth).expect("the game's files"))], Path::new(&fourth), files);
+    let tenth = Tenth::open(tenth).expect("the game's files");
+    let ours = tenth.painted(files.clone());
+    let sources = Sources::new(vec![Box::new(tenth), Box::new(ours)], Path::new(&fourth), files);
     let renderer = Renderer::new(&gpu, FORMAT);
     let played = Played::new(&gpu, renderer, &sources, &meadow(), &Choice::default()).expect("a meadow");
     Some((gpu, played))
@@ -114,7 +117,8 @@ fn every_word_of_the_second_game_has_its_own_thing() {
     for nation in Nation::ALL {
         let by = cast.iter().find(|(f, _)| *f == folk(nation)).expect("somebody shows them").1;
         for building in Building::ALL {
-            assert!(played.stage.stock.home(by, house(building)).is_some(), "{by:?} {building:?}");
+            let home = played.stage.stock.home(by, house(building)).expect("a model");
+            assert_eq!(played.stage.stock.homes[home].shown, house(building), "for {by:?}");
         }
         for job in Job::ALL {
             assert!(played.stage.cast.body(Who::Person(by, trade(job))).is_some(), "{by:?} {job:?}");
@@ -127,6 +131,27 @@ fn every_word_of_the_second_game_has_its_own_thing() {
         let body = played.stage.cast.body(Who::Person(Folk::Roman, trade(Job::Builder))).expect("a builder");
         assert!(played.stage.cast.act(body, Doing::Walk, Some(ware(good))).holds.is_some(), "{good:?} is carried");
     }
+}
+
+#[test]
+fn animals_the_tenth_lacks_are_ours() {
+    played!(played);
+    let own = [Beast::Rabbit, Beast::Deer, Beast::Fox, Beast::Sheep, Beast::Bear, Beast::Duck].map(Who::Beast);
+    let bodies: BTreeSet<usize> = own.iter().map(|who| played.stage.cast.body(*who).unwrap_or_else(|| panic!("no {who:?}"))).collect();
+    assert_eq!(bodies.len(), own.len(), "one stands in for another");
+    // A fox walks as fast as its feet go, and a dead one lies there
+    let fox = |pose| {
+        let animal = NatureInfo::Animal { species: Species::Fox, direction: Direction::East, pose, fading: None };
+        vec![thing(9, 9, What::Nature(animal, None))]
+    };
+    let body = played.stage.cast.body(Who::Beast(Beast::Fox)).unwrap();
+    assert!(played.stage.cast.act(body, Doing::Walk, None).motion.stride > 0.5);
+    played.tell(&at(1.0, fox(AnimalPose::Stand)));
+    let stands = played.stage.movers().to_vec();
+    played.tell(&at(2.0, fox(AnimalPose::Dead)));
+    let lies = played.stage.movers().to_vec();
+    assert!(!stands.is_empty() && stands.len() == lies.len() && stands[0].figure == lies[0].figure);
+    assert_ne!(stands[0].step, lies[0].step);
 }
 
 #[test]
@@ -223,6 +248,28 @@ fn a_house_grows_and_falls() {
     assert_eq!(ruin.len(), 1, "{ruin:?}");
     played.tell(&at(60.0, Vec::new()));
     assert_eq!(places(played), empty);
+}
+
+/// The first game counts its ground and what lies about by numbers of its own.
+#[test]
+fn the_land_of_the_first_game_is_its_own() {
+    use wusel_formats_s1::map::{Map, MapNumber, Size};
+    let first = maps::Game::First;
+    let kinds = (0..16).map(|kind| format!("{:?}", first.ground(Landscape::Greenland, kind))).collect::<BTreeSet<_>>();
+    assert_eq!(first.ground(Landscape::Greenland, 5), maps::Game::Second.ground(Landscape::Greenland, 8));
+    assert_eq!(kinds.len(), 5, "water, meadow, sand, rock and snow: {kinds:?}");
+    // Whatever stands on its worlds is found among what is read for a match there.
+    let land = Land { grid: Grid::FIRST, ..Land::new(Landscape::Greenland, SIZE.0, SIZE.1, 5) };
+    let names = names(&land).collect::<BTreeSet<_>>();
+    let world = Map::generate(MapNumber::from_digits(8667715887436237).expect("a world"), Size::MISSION);
+    let mut lie = 0;
+    for object in world.cells.iter().map(|cell| cell.object) {
+        if let Some(what) = first.lying(MapPicture::First(object.into())) {
+            assert!(names.contains(what.file), "{object}: {}", what.file);
+            lie += 1;
+        }
+    }
+    assert!(lie > 100, "{lie} things");
 }
 
 #[test]
@@ -342,6 +389,78 @@ fn a_stone_of_the_border_makes_room() {
     // (a mushroom is no tree)
     assert!(far(stone(played, 9, 9, Some(NatureInfo::Decoration(MapPicture::Map(0))))) < 0.01);
     assert!(far(stone(played, 9, 9, None)) < 0.01);
+}
+
+#[test]
+fn a_charburners_pile_is_built_burns_and_is_carried_away() {
+    played!(played);
+    let empty = places(played);
+    let node = played.place(9, 9);
+    let mut time = 0.0;
+    let mut tell = |played: &mut Played, what: NatureInfo| {
+        time += 1.0;
+        played.tell(&at(time, vec![thing(9, 9, What::Nature(what, None))]));
+        let there: Vec<_> = places(played).difference(&empty).copied().collect();
+        let [(kind, place)] = there[..] else { panic!("{what:?}: {there:?}") };
+        let far = (place[0] as f32 / 100.0 - node[0]).hypot(place[2] as f32 / 100.0 - node[1]);
+        assert!(far < 0.5, "{what:?} is {far} from its node");
+        (kind, played.stage.clouds().iter().filter(|c| c.ended.is_none()).count())
+    };
+    // Everything the rules tell, one after the other: from the first logs to the ashes
+    let percents = [0u8, 16, 33, 50, 66, 83];
+    let mut stages: Vec<usize> = Vec::new();
+    let steps = (percents.map(PileInfo::Wood).into_iter())
+        .chain(percents.map(PileInfo::Cover))
+        .chain([PileInfo::Smouldering])
+        .chain((0..6).map(PileInfo::Uncovering))
+        .chain((0..6).map(PileInfo::Harvest));
+    for pile in steps {
+        let (kind, smokes) = tell(played, NatureInfo::Pile(pile));
+        assert_eq!(smokes, usize::from(pile == PileInfo::Smouldering), "{pile:?}");
+        if stages.last() != Some(&kind) {
+            stages.push(kind);
+        }
+    }
+    stages.push(tell(played, NatureInfo::Ashes).0);
+    // (the cover is whole twice: before it burns and before it is taken off)
+    let different: BTreeSet<_> = stages.iter().copied().collect();
+    assert_eq!((stages.len(), different.len()), (maps::STAGES + 1, maps::STAGES), "{stages:?}");
+
+    // Whoever works on it stands beside it, not in it
+    let person = SettlerInfo {
+        person: Person::Worker(Job::CharBurner),
+        nation: Nation::Romans,
+        carrying: None,
+        direction: Direction::East,
+        pose: Pose::Work(Work::Level, progress(1.0, 5.0)),
+        armored: false,
+        clothes: None,
+        load: None,
+    };
+    let pile = thing(9, 9, What::Nature(NatureInfo::Pile(PileInfo::Cover(50)), None));
+    played.tell(&at(100.0, vec![pile, thing(9, 9, What::Settler(person, None))]));
+    let body = played.stage.cast.body(Who::Person(Folk::Roman, trade(Job::CharBurner))).expect("a charburner");
+    let burner = figure(played, played.stage.cast.somebody(body).figure).expect("he is there").place.at;
+    assert!((2.9..4.0).contains(&(burner[0] - node[0]).hypot(burner[2] - node[1])), "{burner:?} {node:?}");
+}
+
+#[test]
+fn a_pile_lies_on_level_trodden_ground_until_it_is_gone() {
+    played!(played);
+    // On the side of a hill, where a heap on a slope would hang in the air at one side
+    let look = |played: &mut Played, time: f32, there: bool| {
+        let things = there.then(|| thing(15, 9, What::Nature(NatureInfo::Pile(PileInfo::Wood(0)), None)));
+        played.tell(&Scene { things: things.into_iter().collect(), ..hills(time) });
+        let [x, z] = played.place(15, 9);
+        let ground = played.show.ground();
+        let heights = [0.0, -2.5, 2.5].map(|dx| ground.height(x + dx, z));
+        (heights, ground.0.worn(x, z + 1.0))
+    };
+    let (before, worn) = look(played, 1.0, false);
+    assert!((before[1] - before[2]).abs() > 0.5 && worn == 0.0, "{before:?} {worn}");
+    let (level, worn) = look(played, 2.0, true);
+    assert!(level.iter().all(|h| (h - before[0]).abs() < 0.01) && worn > 0.9, "{before:?} {level:?} {worn}");
+    assert_eq!(look(played, 3.0, false), (before, 0.0));
 }
 
 #[test]

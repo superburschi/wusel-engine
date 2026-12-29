@@ -1508,6 +1508,8 @@ pub enum OfferKind {
     /// Tribes, worlds, graphics of a free game such as Widelands, or an
     /// add-on for it.
     Data,
+    /// Pictures or models for a game that its own files do not have.
+    Pictures,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

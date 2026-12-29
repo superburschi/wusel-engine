@@ -295,6 +295,7 @@ impl Menu {
         match i.kind {
             OfferKind::Campaign => return self.tw("missions-count", &[("n", &i.missions.to_string())]),
             OfferKind::Data => return self.t("free-game"),
+            OfferKind::Pictures => return self.t("sources-pictures"),
             OfferKind::Map => {}
         }
         let players = self.tw("map-players", &[("n", &i.players.to_string())]);
@@ -416,7 +417,7 @@ impl Menu {
                     act.extend(self.collection_acts(c));
                 }
                 OfferState::Here { newer, own, .. } => {
-                    if c.kind != OfferKind::Data {
+                    if !matches!(c.kind, OfferKind::Data | OfferKind::Pictures) {
                         act.push(titled(self.main("play", "play", Some(Sign::Flag))));
                     }
                     if *newer && c.press {
@@ -561,6 +562,14 @@ impl Menu {
         }
     }
 
+    pub(super) fn load_offer(&mut self, id: String) {
+        // the page shows it at once
+        if let Some(x) = self.world.library.iter_mut().find(|x| x.id == id) {
+            x.state = OfferState::Loading(0.0);
+        }
+        self.out(Out::Download(id));
+    }
+
     /// No name: back to all of them.
     pub(crate) fn open_group(&mut self, ui: &mut Ui, name: &str) {
         let first = self.library_groups().get(name).and_then(|maps| maps.first()).map(|i| format!("item:{}", i.id));
@@ -663,14 +672,10 @@ impl Menu {
                         self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::Remove(i.id)])));
                     }
                     ("" | "download", OfferState::Away | OfferState::Failed(_)) | ("download", OfferState::Here { .. }) => {
-                        // the page shows it at once
-                        if let Some(x) = self.world.library.iter_mut().find(|x| x.id == i.id) {
-                            x.state = OfferState::Loading(0.0);
-                        }
-                        self.out(Out::Download(i.id));
+                        self.load_offer(i.id);
                     }
                     ("cancel", OfferState::Loading(_)) => self.out(Out::StopDownload(i.id)),
-                    ("" | "play", OfferState::Here { .. }) if i.kind == OfferKind::Data => {}
+                    ("" | "play", OfferState::Here { .. }) if matches!(i.kind, OfferKind::Data | OfferKind::Pictures) => {}
                     ("" | "play", OfferState::Here { map, .. }) => match map {
                         Some(path) => {
                             let game = wusel_match::GameId::ALL.into_iter().find(|g| tag(*g) == i.tag);

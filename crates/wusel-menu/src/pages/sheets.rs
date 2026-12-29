@@ -763,6 +763,18 @@ impl Menu {
         if then == Then::Cheats {
             return self.out(Out::Cheats(answer > 0));
         }
+        if then == Then::Solid {
+            return self.out(Out::Solid(answer > 0));
+        }
+        if let Then::Buy(source, _) = &then {
+            // (what they read now ends like any other page)
+            let bare = std::mem::take(&mut self.world.bare);
+            return match answer {
+                0 if bare => self.out(Out::Solid(false)),
+                0 => {}
+                _ => self.show_source(ui, source),
+            };
+        }
         if then == Then::Away {
             return self.out(Out::Away([Away::Stay, Away::Leave, Away::Save][answer.min(2)]));
         }
@@ -777,7 +789,7 @@ impl Menu {
         }
         let typed = text.trim().to_string();
         match then {
-            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Read | Then::Desktop => {}
+            Then::Client | Then::Nothing | Then::Ended | Then::Away | Then::Cheats | Then::Solid | Then::Buy(..) | Then::Read | Then::Desktop => {}
             Then::Do(all) => all.into_iter().for_each(|o| self.out(o)),
             Then::Wrong(text) => self.report_wrong(ui, &text),
             Then::Source(id) => self.show_source(ui, &id),

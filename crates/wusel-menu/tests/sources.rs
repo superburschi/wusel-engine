@@ -236,6 +236,38 @@ fn looking_in_the_downloads() {
     assert!(!has(&d, "act", "take"));
 }
 
+/// A source that is one thing alone is loaded by its button. Before, the button only showed the maps of
+/// its game, hundreds of them, with that one thing somewhere below.
+#[test]
+fn one_thing_alone_is_loaded_at_once() {
+    let mut w = sample::full();
+    let pack = Source { press: true, ..w.sources.iter().find(|s| s.id == "free").unwrap().clone() };
+    let of_it = |name: &str| Offer { id: format!("s2/{name}/wild"), kind: OfferKind::Pictures, title: name.into(), tag: "s2".into(), from: Some(name.into()), press: true, ..Offer::default() };
+    for name in ["models", "both"] {
+        w.sources.push(Source { id: name.into(), group: Group::Pictures, games: vec!["s1".into(), "s2".into()], here: Vec::new(), newer: 0, ..pack.clone() });
+    }
+    w.library.extend([of_it("models"), of_it("both"), Offer { id: "s2/both/tame".into(), ..of_it("both") }]);
+    let mut d = desk(w);
+    d.menu.show_source(&mut d.ui, "models");
+    d.wait(0.4);
+    d.click("load");
+    d.wait(0.4);
+    assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Download("s2/models/wild".into()))), ("library", 1));
+    // the page is about it, and shows how far it is
+    assert_eq!(story(&d).0, "models");
+    assert!(has(&d, "act", "cancel") && !has(&d, "act", "download"));
+    // a second time it only shows it
+    d.menu.show_source(&mut d.ui, "models");
+    d.wait(0.4);
+    d.click("load");
+    assert_eq!((d.menu.page(), d.asked(|o| matches!(o, Out::Download(_)))), ("library", 1));
+    // of several things the player chooses
+    d.menu.show_source(&mut d.ui, "both");
+    d.wait(0.4);
+    d.click("load");
+    assert_eq!((d.menu.page(), d.asked(|o| matches!(o, Out::Download(_)))), ("library", 1));
+}
+
 #[test]
 fn switching_off_and_removing() {
     let mut d = desk(sample::full());

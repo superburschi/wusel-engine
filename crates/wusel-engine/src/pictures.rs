@@ -46,17 +46,20 @@ pub fn begin(own: Option<GameId>, games: &[GameId]) {
 }
 
 /// In a match with these games: Settlers I, II and III and Widelands can have the pictures of
-/// others. A line for the people here; `None`: the option is off.
+/// others, and whoever plays Settlers I or II in 3D sees them flat. A line for the people here; `None`:
+/// the option is off.
 pub fn switch_lands(games: &[GameId]) -> Option<String> {
+    if options::wants_solid() && games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) {
+        let stage = Stage { kind: Pictures::Solid, game: borrower(games).0, there: &[] };
+        let flat = options::switch_pictures(stage)? == Shown::Originals;
+        return Some(if flat { tr!("look-now-2d") } else { tr!("look-now-3d") });
+    }
     if !options::may_switch_pictures() {
         return None;
     }
     let (game, most, needs) = borrower(games);
-    let mut there: Vec<i32> = (1..=most).filter(|v| files::folder(LENDERS[*v as usize - 1]).is_some()).collect();
-    if game == Game::Widelands {
-        // (Settlers II is most like it)
-        there.reverse();
-    }
+    // (Settlers II after its own pictures, then III, then IV)
+    let there: Vec<i32> = (1..=most).rev().filter(|v| files::folder(LENDERS[*v as usize - 1]).is_some()).collect();
     if there.is_empty() {
         return Some(tr!(needs));
     }

@@ -78,6 +78,15 @@ reserved), which are not in this repository themselves:
 
 Everything else in them (shapes, settlers, signs, colours) was made for this project.
 
+## Trees, stones, houses and ground of the view in 3D — GPL-3.0-or-later or CC-BY-SA-4.0, and CC0 1.0
+
+The programs in `art/wild` and `art/folk` make a pack that is not part of the program or of this repository:
+players load it once (`crates/wusel-library`). Its trees, stones, plants and houses are the project's own, under
+either of the two licences, as you like; the houses name the pictures of The Settlers II - 10th Anniversary that
+they are painted with, and the engine takes those from the player's own copy. Its ground and the relief of bark
+and rock are made from free pictures (CC0 1.0, no rights reserved) of Poly Haven and ambientCG;
+`art/wild/LICENCES.md`, which is in the pack, names each of them with its author and page.
+
 ## rttr-map-generator — GPL-2.0-or-later
 
 Parts of `crates/wusel-mapgen` (start places, exact shares of land and water, rivers, woods,

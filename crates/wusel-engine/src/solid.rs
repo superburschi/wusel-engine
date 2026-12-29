@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The land of Settlers I and II in 3D ([`wusel_view_3d`]): whether this computer can show it, and what it is
+//! made of. The people and houses are from The Settlers II 10th Anniversary, the ground is painted like that
+//! of Settlers IV, and trees, stones and fine ground come from a folder of free ones that the library loads.
+
+use anyhow::{Context as _, Result};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use wusel_gpu::Gpu;
+use wusel_match::{GameId, files};
+use wusel_models_s2ng::Tenth;
+use wusel_view_3d::free::Files;
+use wusel_view_3d::view::Sources;
+
+/// The window's card cannot draw it.
+static UNABLE: AtomicBool = AtomicBool::new(false);
+
+/// The window is drawn with this.
+pub fn card(gpu: &Gpu) {
+    let able = is_able(gpu.adapter.get_info().backend, gpu.adapter.get_downlevel_capabilities().is_webgpu_compliant());
+    UNABLE.store(!able, Ordering::Relaxed);
+    if !able {
+        log::info!("the land in 3D cannot be drawn with {:?}: {:?}", gpu.adapter.get_info().backend, gpu.adapter.get_downlevel_capabilities());
+    }
+}
+
+/// `whole`: the card can do whatever `wgpu` promises.
+fn is_able(backend: wgpu::Backend, whole: bool) -> bool {
+    // (nobody has tried it on a telephone)
+    whole && backend != wgpu::Backend::Gl && !cfg!(target_os = "android")
+}
+
+/// What the library has for it, all of it switched on.
+#[derive(Default)]
+struct Given {
+    models: Option<PathBuf>,
+    /// The game is not wanted for this, wherever it is.
+    without: bool,
+    free: Option<PathBuf>,
+}
+
+static GIVEN: Mutex<Given> = Mutex::new(Given { models: None, without: false, free: None });
+
+fn given() -> MutexGuard<'static, Given> {
+    GIVEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The first of the folders with the 10th Anniversary and of those with free trees and stones.
+/// `on`: that game may be used, also where it is found by itself.
+pub fn use_folders(models: Vec<PathBuf>, on: bool, free: Vec<PathBuf>) {
+    *given() = Given { models: models.into_iter().next(), without: !on, free: free.into_iter().next() };
+}
+
+/// The 10th Anniversary.
+fn models() -> Option<PathBuf> {
+    let given = given();
+    if given.without { None } else { given.models.clone().or_else(files::tenth) }
+}
+
+fn free() -> Option<PathBuf> {
+    let named = std::env::var_os("WUSEL_DATA_3D").map(PathBuf::from).filter(|f| f.join("ground").is_dir());
+    named.or_else(|| given().free.clone())
+}
+
+/// The folders it is made from.
+#[derive(Clone, PartialEq, Eq)]
+struct Folders {
+    models: PathBuf,
+    painted: PathBuf,
+    free: PathBuf,
+}
+
+/// `None`: something is missing.
+fn folders() -> Option<Folders> {
+    Some(Folders { free: free()?, models: models()?, painted: files::folder(GameId::S4)? })
+}
+
+/// The 10th Anniversary and the free pack in the list of sources.
+pub const MODELS: &str = "s2-10th";
+pub const FREE: &str = "own-models";
+/// Its ground is painted as in The Settlers IV.
+pub const GROUND: &str = "s4";
+
+/// The source of what is missing, if that is all there is to it. (First what has to be bought: nobody
+/// loads the rest in vain.)
+pub fn lacks() -> Option<&'static str> {
+    if UNABLE.load(Ordering::Relaxed) {
+        return None;
+    }
+    let all = [(MODELS, models().is_none()), (GROUND, files::folder(GameId::S4).is_none()), (FREE, free().is_none())];
+    all.into_iter().find(|a| a.1).map(|a| a.0)
+}
+
+/// The land can be shown in 3D here.
+pub fn offered() -> bool {
+    !UNABLE.load(Ordering::Relaxed) && folders().is_some()
+}
+
+/// What it is made of. The first time this reads for a moment.
+pub fn sources() -> Result<Arc<Sources>> {
+    static KNOWN: Mutex<Option<(Folders, Arc<Sources>)>> = Mutex::new(None);
+    let folders = folders().context("files are missing")?;
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, sources)) = known.as_ref().filter(|k| k.0 == folders) {
+        return Ok(sources.clone());
+    }
+    let models = Tenth::open(&folders.models).with_context(|| folders.models.display().to_string())?;
+    let free = Files::folder(&folders.free);
+    let houses = models.painted(free.clone());
+    let sources = Arc::new(Sources::new(vec![Box::new(models), Box::new(houses)], &folders.painted, free));
+    *known = Some((folders, sources.clone()));
+    Ok(sources)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wgpu::Backend;
+
+    /// Old cards and OpenGL lack what it draws with: nobody is offered it there.
+    #[test]
+    fn a_card_that_cannot_do_it() {
+        assert!(is_able(Backend::Vulkan, true) && is_able(Backend::Dx12, true) && is_able(Backend::Metal, true));
+        assert!(!is_able(Backend::Gl, true) && !is_able(Backend::Vulkan, false));
+    }
+}

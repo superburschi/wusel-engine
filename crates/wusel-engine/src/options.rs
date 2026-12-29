@@ -89,6 +89,7 @@ pub fn offered(o: &Opt) -> bool {
         "hd_graphics" | "hd_ground" | "hd_memory" => crate::hd::folder().is_some(),
         "graphics_packs" => crate::home::sources::has_packs(),
         "ground_set" => crate::landscape::sets_to_choose() || crate::hd::folder().is_some(),
+        "view_3d" => crate::solid::offered(),
         "sound_output" => crate::outputs::offered(),
         "graphics" => choices(o) > 1,
         "look_tribes" => wusel_match::files::folder(GameId::S3).is_some(),
@@ -179,9 +180,9 @@ struct Active {
     /// sees is the player's own there, too.
     campaign: Option<usize>,
     /// What the key for the pictures says, for each of [`Pictures`].
-    shown: [Option<Shown>; 3],
+    shown: [Option<Shown>; PICTURES.len()],
     /// What it said before a match began with other pictures, see [`lend`].
-    before: Option<[Option<Shown>; 3]>,
+    before: Option<[Option<Shown>; PICTURES.len()]>,
 }
 
 #[cfg(test)]
@@ -609,9 +610,11 @@ pub enum Pictures {
     Fine,
     /// and the tribes of Settlers III there.
     Tribes,
+    /// Settlers I and II in 3D.
+    Solid,
 }
 
-const PICTURES: [Pictures; 3] = [Pictures::Lands, Pictures::Fine, Pictures::Tribes];
+const PICTURES: [Pictures; 4] = [Pictures::Lands, Pictures::Fine, Pictures::Tribes, Pictures::Solid];
 
 /// What shows whole games. Each game has its own of them, see [`look`].
 const LANDS: [&str; 5] = ["look_buildings", "look_settlers", "look_goods", "look_nature", "look_ground"];
@@ -652,6 +655,7 @@ impl Pictures {
             Self::Lands => &PEOPLES,
             Self::Fine => &["hd_graphics", "hd_ground"],
             Self::Tribes => &["look_tribes"],
+            Self::Solid => &["view_3d"],
         };
         let lands = [Game::S1, Game::S2, Game::S3, Game::Widelands].into_iter().filter(move |_| self == Self::Lands).flat_map(lands);
         lands.chain(more.iter().copied())
@@ -759,6 +763,12 @@ pub fn may_switch_pictures() -> bool {
     players_own("look_switch")
 }
 
+/// The land of Settlers I and II is seen in 3D, or flat for a while with the key for other pictures: the
+/// player wants that, and there is everything for it here.
+pub fn wants_solid() -> bool {
+    players_own("view_3d") && crate::simple::instead("view_3d").is_none() && crate::solid::offered()
+}
+
 /// The settings can be opened during a match, with a key and a button.
 pub fn may_open_settings() -> bool {
     players_own("match_settings")
@@ -842,9 +852,10 @@ fn players_own(key: &str) -> bool {
 
 /// From the originals to other pictures, to the next ones and back, until the player does it
 /// again or chooses pictures in the settings; no preset is changed. What is
-/// shown now; `None`: the option `look_switch` is off.
+/// shown now; `None`: the option for it is off, `look_switch` or that of 3D.
 pub fn switch_pictures(stage: Stage) -> Option<Shown> {
-    if !may_switch_pictures() {
+    let may = if stage.kind == Pictures::Solid { wants_solid() } else { may_switch_pictures() };
+    if !may {
         return None;
     }
     let now = with_active(|a| stage.next(a));
@@ -1314,7 +1325,11 @@ mod tests {
     fn one_key_for_other_pictures() {
         let ask = |a: &Active, key: &str| switched(a, find(key).unwrap()).unwrap_or_else(|| chosen(a, find(key).unwrap()));
         let press = |a: &mut Active, kind: Pictures| {
-            let game = if kind == Pictures::Lands { Game::S3 } else { Game::S4 };
+            let game = match kind {
+                Pictures::Lands => Game::S3,
+                Pictures::Solid => Game::S1,
+                _ => Game::S4,
+            };
             a.shown[kind as usize] = Some(Stage { kind, game, there: &[1] }.next(a));
         };
         let new = Active::new;
@@ -1340,6 +1355,12 @@ mod tests {
         assert_eq!([ask(&a, "hd_graphics"), ask(&a, "hd_ground")], [0, 0]);
         press(&mut a, Pictures::Fine);
         assert_eq!([ask(&a, "hd_graphics"), ask(&a, "hd_ground")], [1, 0]);
+        // whoever plays in 3D sees the flat land with it, and the other pictures stay as they are
+        a.look.set(find("view_3d").unwrap(), 1);
+        for expected in [0, 1, 0, 1] {
+            press(&mut a, Pictures::Solid);
+            assert_eq!([ask(&a, "view_3d"), ask(&a, "hd_graphics")], [expected, 1]);
+        }
         // campaigns have the rules of another preset, but this is no rule
         a.campaign = Some(VANILLA);
         assert_eq!(ask(&a, "hd_graphics"), 1);

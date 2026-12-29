@@ -213,6 +213,7 @@ fn lacks(o: &options::Opt) -> Option<String> {
     let source = match o.key {
         "hd_graphics" | "hd_ground" if crate::hd::folder().is_none() && files::folder(GameId::S4).is_some() => super::sources::HD,
         "graphics_packs" if !super::sources::has_packs() => super::sources::PACK,
+        "view_3d" => crate::solid::lacks()?,
         _ => return None,
     };
     Some(source.into())

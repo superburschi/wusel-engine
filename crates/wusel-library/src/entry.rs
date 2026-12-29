@@ -57,6 +57,16 @@ pub enum Kind {
     Data,
     /// An add-on for such a game.
     AddOn,
+    /// Pictures and models for games whose own files do not have them. (Programs that do not know
+    /// this word leave the entry out, and do not take it for the files of a game.)
+    Pictures,
+}
+
+impl Kind {
+    /// It stands with the data and not with the maps.
+    pub fn is_files(self) -> bool {
+        !matches!(self, Kind::Map | Kind::Campaign)
+    }
 }
 
 /// What the author or the site allows.
@@ -234,7 +244,7 @@ pub struct Place {
 }
 
 /// What a data pack brings: `tribes`, `worlds`, `maps`, `campaigns`,
-/// `music`, `sounds`, `add-ons`.
+/// `music`, `sounds`, `add-ons`; of pictures `models`, `nature`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Unlock {
     pub what: String,
@@ -433,7 +443,7 @@ impl Entry {
     /// The name of the folder for this version of the files.
     pub fn version_name(&self) -> String {
         let hash = || self.get.as_ref().map(|g| g.version_number());
-        let named = self.version.as_deref().filter(|_| matches!(self.kind, Kind::Data | Kind::AddOn));
+        let named = self.version.as_deref().filter(|_| self.kind.is_files());
         let named = named.map(crate::names::safe).filter(|v| !v.is_empty());
         named.or_else(hash).unwrap_or_else(|| "1".into())
     }

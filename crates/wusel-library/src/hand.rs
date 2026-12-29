@@ -136,18 +136,15 @@ impl Hand<'_> {
     }
 
     fn parcel<'k, S: AsRef<str>>(&self, order: &Order, name: String, hash: String, inside: &[S], seen: Seen) -> Parcel<'k> {
-        let game = match seen.what {
-            What::Graphics(g) => Some(game_name(g.game())),
-            _ => None,
-        };
+        let only = if let What::Graphics(g) = seen.what { g.source() } else { None };
         // somebody may well hand over a map from the entry of the graphics
         let fits = |k: &&Known| match seen.what {
-            What::Graphics(_) => k.kind == Sort::Pictures && game.is_none_or(|g| k.games.iter().any(|x| x == g)),
+            What::Graphics(g) => k.kind == Sort::Pictures && g.fits(k),
             What::Game(_) => false,
             What::Music | What::Instruments => k.kind == Sort::Sounds,
             _ => !matches!(k.kind, Sort::Pictures | Sort::Sounds),
         };
-        let from = order.source.as_deref().and_then(known::find).filter(fits);
+        let from = only.or(order.source.as_deref()).and_then(known::find).filter(fits);
         let source = from.or_else(|| known::recognise(&name, Some(&hash), inside.iter().map(AsRef::as_ref)).filter(fits));
         Parcel { name, hash, source, seen }
     }
@@ -232,8 +229,8 @@ impl Hand<'_> {
             What::Game(_) => Ok(Got { folder: Some(folder.join(&parcel.seen.at)), ..got(parcel.seen.what, 0) }),
             What::Graphics(g) if !order.copy => {
                 let first = names.iter().find(|n| is_picture(n)).map_or("", |n| store::before(n));
-                let at = folder.join(if g == Graphics::Hd { &parcel.seen.at } else { first });
-                let watched = watched(kept::GRAPHICS, game_name(g.game()), at.clone());
+                let at = folder.join(if matches!(g, Graphics::Ground | Graphics::S3) { first } else { &parcel.seen.at });
+                let watched = watched(g.word(), game_name(g.game()), at.clone());
                 Ok(Got { folder: Some(at), watched: Some(watched), ..got(parcel.seen.what, 0) })
             }
             What::Music | What::Instruments if !order.copy => {
@@ -377,7 +374,7 @@ impl Hand<'_> {
     fn data(&self, parcel: Parcel, work: Work, files: Vec<Unpacked>) -> Result<Got> {
         let (game, what) = match parcel.seen.what {
             What::Game(g) => (g, "game"),
-            What::Graphics(g) => (g.game(), "graphics"),
+            What::Graphics(g) => (g.game(), g.word()),
             What::Music => (GameId::S2, kept::MUSIC),
             What::Instruments => (GameId::S2, kept::INSTRUMENTS),
             _ => return Err(Error::Unknown),
@@ -443,6 +440,9 @@ impl Hand<'_> {
 pub(crate) const ARCHIVES: [&str; 2] = ["zip", "7z"];
 /// The folders of the HD graphics that are read: their pictures, films, pointers and settings.
 pub const HD_PARTS: [&str; 5] = ["paks", "paks-lite", "movies", "cursor", "settings"];
+/// Folders of The Settlers II 10th Anniversary that nobody reads: more than half of it. (`scripts` stays: smoke and
+/// dust are described there.)
+const TENTH_REST: [&str; 4] = ["sound", "video", "language", "editor"];
 
 /// Is it a file that a collection of maps needs?
 fn belongs(source: Option<&Known>, path: &str, archives: bool) -> bool {
@@ -480,11 +480,15 @@ fn wanted(seen: &Seen, first: &str, path: &str) -> Option<String> {
             // the same folder may be written in two ways
             let at = path.get(..seen.at.len()).filter(|a| a.eq_ignore_ascii_case(&seen.at))?;
             let rest = &path[at.len()..];
-            // (the patch has letters and a program for the original, too)
-            let read = |r: &str| r.split_once('/').is_some_and(|(f, _)| HD_PARTS.iter().any(|x| f.eq_ignore_ascii_case(x)));
-            let all = seen.what != What::Graphics(Graphics::Hd);
-            // (of a game only what we read: no programs, no films nobody can show)
-            let ours = |r: &str| if let What::Game(g) = seen.what { wusel_match::copies::is_needed(g, r) } else { all || read(r) };
+            let below = |r: &str, folders: &[&str]| r.split_once('/').is_some_and(|(f, _)| folders.iter().any(|x| f.eq_ignore_ascii_case(x)));
+            let ours = |r: &str| match seen.what {
+                // (of a game only what we read: no programs, no films nobody can show)
+                What::Game(g) => wusel_match::copies::is_needed(g, r),
+                // (the patch has letters and a program for the original, too)
+                What::Graphics(Graphics::Hd) => below(r, &HD_PARTS),
+                What::Graphics(Graphics::Tenth) => !below(r, &TENTH_REST),
+                _ => true,
+            };
             Some(rest.to_string()).filter(|r| !r.is_empty() && ours(r))
         }
     }

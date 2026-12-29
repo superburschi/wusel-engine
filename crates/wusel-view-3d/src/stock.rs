@@ -38,6 +38,11 @@ pub fn radius(model: &Model) -> f32 {
     model.meshes.iter().flat_map(|m| &m.vertices).map(|v| far(v.place)).fold(0.0, f32::max)
 }
 
+/// Where a variant stands among the others: numbers go by what they are worth (2 before 10), names come after them.
+fn rank(variant: &str) -> (u32, &str) {
+    (variant.parse().unwrap_or(u32::MAX), variant)
+}
+
 /// So many pixels the radius of a thing has at most when that look is good enough.
 fn level(name: &str) -> (f32, u8) {
     match name {
@@ -73,7 +78,7 @@ impl Ready {
     }
 
     /// Something that grows or lies about: its meshes are called `<variant>.<level>` ([`crate::set::Set::thing`]).
-    /// Has a kind for each variant.
+    /// Has a kind for each variant, in the order of their numbers.
     fn grown(gpu: &Gpu, renderer: &Renderer, mut model: Model) -> Ready {
         // (a tree that falls moves)
         model.stiff();
@@ -81,14 +86,14 @@ impl Ready {
             return Ready::one(gpu, renderer, model, STAMPS);
         }
         let holes = |mesh: usize| model.meshes[mesh].parts.iter().any(|p| model.materials[p.material].alpha != wusel_model::Alpha::Solid);
-        let mut variants: std::collections::BTreeMap<&str, Vec<Level>> = Default::default();
+        let mut variants: std::collections::BTreeMap<(u32, &str), Vec<Level>> = Default::default();
         for (mesh, of) in model.meshes.iter().enumerate() {
             let (variant, name) = of.name.split_once('.').unwrap_or((&of.name, "near"));
             let (mut most, away) = level(name);
             if away > 0 && !holes(mesh) {
                 most = most.min(CORNERS * (of.indices.len() / 3) as f32);
             }
-            variants.entry(variant).or_default().push(Level { leaves: mesh, solid: mesh, most, away });
+            variants.entry(rank(variant)).or_default().push(Level { leaves: mesh, solid: mesh, most, away });
         }
         let radius = radius(&model);
         let kinds = variants.into_values().map(|mut levels| {
@@ -143,6 +148,8 @@ pub struct Dwelling {
     /// What it was asked for as; the model may be another one that stands in for it
     pub folk: Folk,
     pub house: House,
+    /// What the model really is
+    pub shown: House,
     pub home: Home,
     pub loaded: Arc<Loaded>,
     /// In the crowd
@@ -227,17 +234,17 @@ impl Stock {
         };
         let houses: Vec<(Folk, House)> = wanted.houses.iter().copied().collect();
         let ready = many(&houses, |(folk, house)| -> Result<_> {
-            let Some((.., mut home)) = sets.house(*folk, *house)? else { return Ok(None) };
-            Ok(Some((Ready::house(gpu, renderer, &mut home, wanted.alive), home)))
+            let Some((_, shown, mut home)) = sets.house(*folk, *house)? else { return Ok(None) };
+            Ok(Some((Ready::house(gpu, renderer, &mut home, wanted.alive), shown, home)))
         })?;
         for ((folk, house), ready) in houses.into_iter().zip(ready) {
-            let Some((ready, home)) = ready else {
+            let Some((ready, shown, home)) = ready else {
                 log::warn!("nobody has a model of {}", house.name());
                 continue;
             };
             let kind = shelf.put(ready);
             stock.known.insert((folk, house), stock.homes.len());
-            stock.homes.push(Dwelling { folk, house, home, loaded: shelf.models[shelf.kinds[kind].model].clone(), kind });
+            stock.homes.push(Dwelling { folk, house, shown, home, loaded: shelf.models[shelf.kinds[kind].model].clone(), kind });
         }
         Ok(stock)
     }
@@ -315,5 +322,18 @@ impl Stock {
     /// What is left of a house that has fallen in, `size` from 0 to 2.
     pub fn ruin(&self, folk: Folk, house: &Place, size: usize) -> Option<Put> {
         Some((self.ruins.get(&folk)?[size.min(2)]?, Place::new(house.at, house.turn, 1.0)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tenth_variant_comes_after_the_second() {
+        // Else a pile of wood would turn into coal in between
+        let mut names = ["10", "old", "2", "0", "19", "big", "9"];
+        names.sort_by_key(|name| rank(name));
+        assert_eq!(names, ["0", "2", "9", "10", "19", "big", "old"]);
     }
 }

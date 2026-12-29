@@ -220,7 +220,7 @@ pub trait Set: Send + Sync {
     }
 
     /// Something that stands there as a whole. Things of nature may have meshes named `<which>.<level>`:
-    /// some that differ, each from fine to coarse.
+    /// some that differ, each from fine to coarse. Where the variants are steps of one thing, `which` is a number.
     fn thing(&self, _thing: Thing) -> Result<Option<Model>> {
         Ok(None)
     }

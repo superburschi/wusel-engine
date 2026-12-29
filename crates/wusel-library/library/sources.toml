@@ -48,6 +48,14 @@ hosts = ["github.com", "codeload.github.com", "raw.githubusercontent.com"]
 licence = "GPL-2.0-or-later"
 permission = "licence"
 
+# Trees, stones and ground for the view in 3D: art/wild in the engine's repository.
+[own-models]
+name = "Wusel Engine"
+page = "https://github.com/wusel-engine/wusel-engine"
+hosts = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+licence = "GPL-3.0-or-later"
+permission = "licence"
+
 [wl-addons]
 name = "Widelands add-ons"
 page = "https://github.com/widelands/wl_addons_server"

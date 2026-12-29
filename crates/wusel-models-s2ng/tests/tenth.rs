@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the installed 10th Anniversary (`WUSEL_DATA_S2NG`) has of all that is needed: without it there is
-//! nothing to test.
+//! What the installed 10th Anniversary (`WUSEL_DATA_S2NG`) has of all that is needed, and what our own houses
+//! (`WUSEL_DATA_3D`) add to it: without it there is nothing to test.
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use wusel_models_s2ng::Tenth;
-use wusel_view_3d::set::{Found, On, Set, Sets, Thing};
+use wusel_view_3d::free::Files;
+use wusel_view_3d::set::{Found, Home, On, Set, Sets, Thing};
 use wusel_view_3d::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware, Who};
 
 fn tenth() -> Option<&'static Tenth> {
@@ -138,10 +139,43 @@ fn everybody_has_a_model() {
     assert_ne!(tenth.moves(Who::Donkey, Doing::Walk, Some(Ware::Wood)), tenth.moves(Who::Donkey, Doing::Walk, None));
 }
 
+/// (In the files the earth has them at once, but the hunter still comes for them.)
+#[test]
+fn dead_animals_lie_on_the_ground() {
+    let Some(tenth) = tenth() else { return };
+    for beast in [Beast::Rabbit, Beast::Deer, Beast::Elk].map(Who::Beast) {
+        let body = tenth.body(beast).unwrap();
+        let model = tenth.model(&body).unwrap();
+        let clip = tenth.clip(&body.rig, &tenth.moves(beast, Doing::Die, None).unwrap().clip, false).unwrap();
+        let ends = |step: usize| {
+            let heights = model.posed(0, clip.pose(step)).into_iter().map(|p| p[1]);
+            heights.fold([f32::MAX, f32::MIN], |[low, high], y| [low.min(y), high.max(y)])
+        };
+        let ([_, stood], [low, high]) = (ends(0), ends(clip.steps()));
+        println!("{beast:?}: {stood:.2} high, lies from {low:.2} to {high:.2} after {:.2} s", clip.seconds);
+        assert!(high < stood / 2.0, "{beast:?} has not fallen");
+        assert!(high > 0.25 && high > -low, "{beast:?} is more below the ground than above it");
+    }
+}
+
+fn effects(tenth: &Tenth) -> Vec<String> {
+    tenth.effects().unwrap().unwrap().1.into_iter().map(|e| e.name).collect()
+}
+
+/// What is true for every house, whoever made it.
+fn sound(home: &Home, effects: &[String]) {
+    let ([low, high], entry) = (home.ends, home.entry);
+    println!("{low:.1?} {high:.1?}, in at {entry:.1?}, {} meshes, {} bursts", home.model.meshes.len(), home.bursts.len());
+    assert!(high[1] > 2.0 && home.model.meshes.len() == 2 + usize::from(home.door.is_some()) + usize::from(home.work.is_some()));
+    assert!((0..3).all(|i| entry[i] > low[i] - 2.5 && entry[i] < high[i] + 2.5));
+    assert!(home.bursts.iter().all(|b| effects.contains(&b.effect)), "{:?}", home.bursts);
+    assert!(home.door.iter().chain(&home.work).all(|p| p.clips.len() > 1 && p.clips[0].steps() < 2));
+}
+
 /// One people a test, so that they run beside each other.
 fn houses_of(folk: Folk) {
     let Some(tenth) = tenth() else { return };
-    let effects: Vec<String> = tenth.effects().unwrap().unwrap().1.into_iter().map(|e| e.name).collect();
+    let effects = effects(tenth);
     let (mut doors, mut works, mut frames) = (0, 0, 0);
     for house in House::ALL.iter().copied().take_while(|h| *h != House::Charburner) {
         if matches!(house, House::Training | House::Castle | House::SulfurMine | House::GemMine) {
@@ -149,12 +183,8 @@ fn houses_of(folk: Folk) {
             continue;
         }
         let home = tenth.house(folk, house).unwrap().unwrap_or_else(|| panic!("{folk:?} {house:?}"));
-        let ([low, high], entry) = (home.ends, home.entry);
-        println!("{house:?}: {low:.1?} {high:.1?}, in at {entry:.1?}, {} meshes, {} bursts", home.model.meshes.len(), home.bursts.len());
-        assert!(high[1] > 2.0 && home.model.meshes.len() == 2 + usize::from(home.door.is_some()) + usize::from(home.work.is_some()));
-        assert!((0..3).all(|i| entry[i] > low[i] - 2.5 && entry[i] < high[i] + 2.5), "{house:?}");
-        assert!(home.bursts.iter().all(|b| effects.contains(&b.effect)), "{:?}", home.bursts);
-        assert!(home.door.iter().chain(&home.work).all(|p| p.clips.len() > 1 && p.clips[0].steps() < 2));
+        println!("{house:?}:");
+        sound(&home, &effects);
         assert_eq!(home.yard.is_some(), matches!(house, House::PigFarm | House::DonkeyBreeding), "{house:?}");
         doors += usize::from(home.door.is_some());
         works += usize::from(home.work.is_some());
@@ -177,6 +207,36 @@ fn houses_of_the_africans() {
 #[test]
 fn houses_of_the_chinese() {
     houses_of(Folk::Chinese);
+}
+
+/// The houses of the second game's later version, which came after the 10th Anniversary had been made.
+#[test]
+fn our_own_houses_fit_the_peoples() {
+    let (Some(tenth), Some(free)) = (tenth(), std::env::var_os("WUSEL_DATA_3D")) else { return };
+    let (own, effects) = (tenth.painted(Files::folder(free)), effects(tenth));
+    let (ours, last) = (House::ALL.iter().skip_while(|h| **h != House::Charburner), House::SmallTemple);
+    let ours: Vec<House> = ours.copied().take_while(|h| *h != last).chain([last]).collect();
+    assert_eq!(ours.len(), 7);
+    for (folk, house) in tenth.folks().iter().flat_map(|f| ours.iter().map(move |h| (*f, *h))) {
+        println!("{folk:?} {house:?}:");
+        assert!(tenth.house(folk, house).unwrap().is_none());
+        let home = own.house(folk, house).unwrap().unwrap_or_else(|| panic!("{folk:?} {house:?}"));
+        sound(&home, &effects);
+        assert!(home.door.is_some() && home.frame.is_some());
+        // All pictures are there: the game's for the paint, ours for the light
+        let (materials, pictures) = (&home.model.materials, home.model.pictures.len());
+        let painted = materials.iter().filter(|m| m.name.starts_with("paint:"));
+        assert!(painted.count() > 2 && materials.iter().all(|m| m.colour_map.is_some_and(|c| c.picture < pictures) && m.shade_map.is_some_and(|s| s.second)));
+        let triangles: usize = home.model.meshes[1].indices.len() / 3;
+        assert!((1000..5000).contains(&triangles), "{triangles} triangles");
+        // What it hangs on, its scaffold, is as large as it is
+        let ([low, high], [from, to]) = (home.ends, home.frame.unwrap().model.bounds().unwrap());
+        assert!([0, 2].iter().all(|i| (low[*i] + high[*i] - from[*i] - to[*i]).abs() < 0.1) && to[1] > high[1] * 0.3, "{from:?} {to:?}");
+    }
+    assert!(own.house(Folk::Viking, House::Winery).unwrap().is_none() && own.house(Folk::Roman, House::Mill).unwrap().is_none());
+    for broken in [None, Some(b"{}".to_vec())] {
+        assert!(tenth.painted(Files::new(move |_| broken.clone())).house(Folk::Roman, House::Winery).unwrap().is_none());
+    }
 }
 
 #[test]

@@ -42,8 +42,8 @@ const fn amount(unit: Unit, original: i32, (min, max): (i32, i32), step: i32) ->
 }
 
 /// The options that work, but are still being tried out. Without the option `experimental` nobody is
-/// offered them, and a new match does not have them.
-pub const EXPERIMENTAL: [&str; 2] = ["dark_tribe", "more_tribes"];
+/// offered them, and a new match does not have them. (Not all of them are rules.)
+pub const EXPERIMENTAL: [&str; 3] = ["dark_tribe", "more_tribes", "view_3d"];
 
 /// What this program adds to the interface of Settlers IV and nobody has approved yet: a match of that game looks and
 /// works as in the original there until somebody asks for experimental things (option `experimental`), whatever their
@@ -350,6 +350,7 @@ pub const OPTIONS: &[Opt] = &[
     local("look_amazons", C::Display, &[Widelands], PEOPLE, [0, 0, 0]),
     local("look_tribes", C::Display, &[S4], Kind::Choice(&[ORIGINAL, ("s3", "opt-look-s3")]), [0, 0, 0]),
     local("look_switch", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 1, 1]),
+    personal("view_3d", C::Display, &[S1, S2], Kind::Switch, [0, 0, 0]),
     local("national_catapults", C::Display, &[S2], Kind::Switch, [0, 0, 1]),
     local("smooth_pixels", C::Display, &[S1, S2, Widelands], Kind::Switch, [0, 0, 0]),
     local("soft_pictures", C::Display, &[S3, S4], Kind::Switch, [0, 0, 1]),
@@ -1187,7 +1188,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s1",
         &[
-            ("picture", &["look_s1"]),
+            ("picture", &["look_s1", "view_3d"]),
             ("handling", &["building_places", "quick_orders", "road_preview", "window_comfort"]),
             ("play", &["first_pace", "first_fog", "settler_limit"]),
         ],
@@ -1195,7 +1196,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s2",
         &[
-            ("picture", &["look", "graphics_packs", "soft_fog"]),
+            ("picture", &["look", "graphics_packs", "soft_fog", "view_3d"]),
             ("sound", &["cd_music"]),
             ("handling", &["building_places", "road_preview", "building_ranges", "soldier_health"]),
             ("play", &["pace", "tool_ordering", "build_order"]),

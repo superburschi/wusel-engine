@@ -320,6 +320,8 @@ pub enum Out {
     Trick { player: u8, trick: String },
     /// Whether the first cheat of the match is to be done.
     Cheats(bool),
+    /// Whether the land of the match is to be seen in 3D.
+    Solid(bool),
     Quit,
     /// Past the page `update`: with the version that is here.
     PlayOld,

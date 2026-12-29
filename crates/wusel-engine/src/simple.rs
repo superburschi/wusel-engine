@@ -16,8 +16,8 @@ static NO_CARD: AtomicBool = AtomicBool::new(false);
 const PICTURE: Duration = Duration::from_millis(33);
 
 /// What these options are where drawing is simple: as if somebody had chosen it.
-const INSTEAD: [(&str, i32); 6] =
-    [("hd_graphics", 0), ("hd_ground", 0), ("sharpen", 0), ("smooth_pixels", 0), ("soft_pictures", 0), ("soft_fog", 0)];
+const INSTEAD: [(&str, i32); 7] =
+    [("hd_graphics", 0), ("hd_ground", 0), ("sharpen", 0), ("smooth_pixels", 0), ("soft_pictures", 0), ("soft_fog", 0), ("view_3d", 0)];
 
 /// The window is drawn with this.
 pub fn card(info: &wgpu::AdapterInfo) {

@@ -81,6 +81,19 @@ impl Place {
         let [r, g, b] = tint.map(|t| (t * 128.0).round() as u8);
         Place { tint: [r, g, b, 128], ..self }
     }
+
+    /// Snow lies on it, wherever it is level. After its tint; what is somebody's has none.
+    pub fn snowy(self) -> Place {
+        let [r, g, b, _] = self.tint;
+        // (see `snowy` in `draw.wgsl`)
+        Place { tint: [r, g, b, 129], ..self }
+    }
+
+    /// Its leaves are dry: they have the colour of its tint, not their own green. After its tint, too.
+    pub fn withered(self) -> Place {
+        let [r, g, b, _] = self.tint;
+        Place { tint: [r, g, b, 130], ..self }
+    }
 }
 
 /// Amounts of light, not colours of a screen: twice as much is twice the number. A white

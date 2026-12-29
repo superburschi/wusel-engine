@@ -515,8 +515,10 @@ impl Place {
 
     /// For [`Cut::Below`].
     fn other(self) -> Place {
-        let [r, g, b, _] = self.tint;
-        Place { tint: [r, g, b, 0], ..self }
+        let [r, g, b, last] = self.tint;
+        // (whether snow lies on it or it has withered is still told)
+        let told = if matches!(last, 129 | 130) { last - 128 } else { 0 };
+        Place { tint: [r, g, b, told], ..self }
     }
 }
 

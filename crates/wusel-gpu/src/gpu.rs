@@ -40,8 +40,9 @@ impl Gpu {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("wusel-engine"),
-                // for finer pictures (fine.rs), where the card has it
-                required_features: adapter.features() & wgpu::Features::TEXTURE_COMPRESSION_BC,
+                // for finer pictures (fine.rs) and to know how long 3D takes, where the card has it
+                required_features: adapter.features()
+                    & (wgpu::Features::TEXTURE_COMPRESSION_BC | wgpu::Features::TIMESTAMP_QUERY),
                 required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
                 // (otherwise it takes 200 MB before there is anything, and more in such steps; and
                 // with `MemoryUsage` still 64 MB for the next small picture)

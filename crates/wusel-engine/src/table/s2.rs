@@ -9,7 +9,7 @@ use crate::among;
 use crate::fingers::{Area, Button};
 use crate::gpu::Gpu;
 use crate::options::{
-    self as choices, has_touch_buttons, look, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value,
+    self as choices, has_touch_buttons, look, may_ask_for_help, may_compare, may_open_chains, may_open_settings, may_report, may_switch_pictures, on, value, wants_solid,
 };
 use crate::pulse::Pulse;
 use crate::records;
@@ -19,6 +19,7 @@ use crate::savegame::{self, Head};
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use winit::event::{DeviceEvent, DeviceId, WindowEvent};
 use wusel_input::action::Action;
 use wusel_catalog::MissionTexts;
@@ -32,7 +33,7 @@ use wusel_looks::guise::{self as looks, Guise};
 use wusel_play_s2::options::{Drag, Language, Military, PadStyle, Places, Style};
 use wusel_play_s2::table::{self as play, Beside, Files};
 use wusel_play_s2::terrain::Terrain;
-use wusel_play_s2::{self as s2, Cheat, Cheats, Who, letters::Letters};
+use wusel_play_s2::{self as s2, Cheat, Cheats, Solid, Who, letters::Letters};
 use wusel_players::marks::Mark;
 use wusel_sound::speaker::{Settings as Levels, Speaker};
 use wusel_sound::Game;
@@ -65,6 +66,12 @@ pub struct Screen {
     watched: bool,
     /// The land is shown without fog, whoever's windows these are.
     open: bool,
+    /// It shall be seen in 3D, and the table knows who finds the models.
+    solid: bool,
+    /// The people here have read that this does not work.
+    solid_failed: bool,
+    /// Seconds since then in which it was not there yet; whoever waits for longer than one is told.
+    solid_waits: f32,
 }
 
 /// Settlers I or II.
@@ -163,8 +170,12 @@ impl Screen {
             land: m.mixed().map(|mixed| mixed.s4.world.ground_version),
             watched: false,
             open: false,
+            solid: false,
+            solid_failed: false,
+            solid_waits: 0.0,
         };
         screen.list_saves();
+        screen.tell_solid();
         // (the original leaves it to its handbook)
         let new = seats.iter().any(|s| s.player.is_some_and(|p| state.wants_castle(p - 1)));
         if new && options(state, game).ui.direct_windows {
@@ -182,6 +193,16 @@ impl Screen {
             (path, save)
         };
         (self.files, self.table.client().saves) = ours.map(shown).unzip();
+    }
+
+    /// Tells the table who finds the models for 3D, each time somebody switches it on: so what did not work is
+    /// tried again.
+    fn tell_solid(&mut self) {
+        let solid = shows_solid();
+        if std::mem::replace(&mut self.solid, solid) != solid {
+            (self.solid_failed, self.solid_waits) = (false, 0.0);
+            self.table.set_solid(solid.then(|| Arc::new(crate::solid::sources) as s2::Find));
+        }
     }
 
     /// The volumes of the settings, for the speaker and the game's own window.
@@ -470,6 +491,12 @@ impl Table for Screen {
             // (only who plays can answer, not who watches or looks at somebody else)
             client.asked = if self.watched { Vec::new() } else { all.map(|p| crate::told::asked(m, p, &names)).map(|a| a.map(question)).collect() };
         }
+        if matches!(self.table.solid(), Solid::Failed(_)) && !std::mem::replace(&mut self.solid_failed, true) {
+            self.table.message(&tr!("look-3d-failed"));
+        }
+        if self.table.solid() == Solid::Coming {
+            self.solid_waits += dt;
+        }
         let wanted = self.table.frame(state, m.s2_news(self.seen), dt, part, size);
         self.seen = m.tick();
         let out = wanted.into_iter().filter_map(|o| self.translate(o)).collect();
@@ -503,18 +530,26 @@ impl Table for Screen {
             refresh(&mut self.table, gpu, state, game(m));
             self.table.set_finer(super::finer(m, self.people.len()));
         }
+        self.tell_solid();
     }
 
-    fn finish(&mut self, gpu: &Gpu, _: &Match) {
+    fn finish(&mut self, gpu: &Gpu, m: &Match) {
         self.table.finish_looks(gpu);
+        if let Some(state) = m.s2() {
+            self.table.finish_solid(gpu, state);
+        }
     }
 
     fn is_loading(&self) -> bool {
         self.table.is_loading()
     }
 
+    fn waits_for(&self) -> Option<String> {
+        (self.table.solid() == Solid::Coming && self.solid_waits > 1.0).then(|| tr!("look-3d-coming"))
+    }
+
     fn looks(&self) -> (u32, bool) {
-        (self.table.looks_put_on(), self.table.is_changing_looks())
+        (self.table.looks_put_on(), self.table.is_changing_looks() || self.table.solid() == Solid::Coming)
     }
 
     fn views(&self) -> Vec<WorldView> {
@@ -744,6 +779,11 @@ pub(crate) fn styles(game: GameId) -> [Style; 6] {
     ]
 }
 
+/// The land is seen in 3D, not only now and then.
+fn shows_solid() -> bool {
+    wants_solid() && on("view_3d")
+}
+
 /// What the active preset says about the picture and the interface.
 fn options(state: &wusel_s2::State, game: GameId) -> s2::Options {
     let comfort = on("window_comfort");
@@ -758,7 +798,7 @@ fn options(state: &wusel_s2::State, game: GameId) -> s2::Options {
             soldier_health: on("soldier_health"),
             ranges: on("building_ranges"),
             thoughts: on("computer_thoughts"),
-            look_switch: may_switch_pictures(),
+            look_switch: may_switch_pictures() || wants_solid(),
             settings: may_open_settings(),
             touch_settings: has_touch_buttons(),
             chains: may_open_chains(),
@@ -777,6 +817,7 @@ fn options(state: &wusel_s2::State, game: GameId) -> s2::Options {
         first: guise("look_first"),
         national_catapults: on("national_catapults"),
         smooth: on("smooth_pixels"),
+        solid: shows_solid(),
         sharpen: crate::options::sharpen(false),
         soft_fog: on("soft_fog"),
         panel_size: crate::panel_size::percent(),

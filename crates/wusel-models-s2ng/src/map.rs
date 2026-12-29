@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use wusel_formats_s2ng::Data;
 use wusel_formats_s2ng::map::{FIELD, FINE, Map, STEP, WATER, names};
 use wusel_land::{Cover, Ground, Shape, chance};
-use wusel_view_3d::maps::{Game, Known, Scale, Thing, What, corner, rock, small, tree};
+use wusel_view_3d::maps::{Country, Game, Known, Scale, Thing, What, corner, rock, small, tree};
 
 /// What the Tenth calls the pictures of its ground, for green, desert and lava country.
 fn paved(name: &str) -> Ground {
@@ -128,5 +128,5 @@ pub fn read(name: &str, data: &Data) -> Result<Known> {
     let start = map.starts.first().map_or([map.width / 2, map.height / 2], |s| *s);
     let start = Game::Tenth.node(&shape, (start[0] as i32, start[1] as i32));
     let cover = Cover::Nodes(cover);
-    Ok(Known { game: Game::Tenth, shape, heights, cover, things, start, scale, large: 1.15 })
+    Ok(Known { game: Game::Tenth, shape, heights, cover, things, start, scale, large: 1.15, country: Country::Khaki })
 }

@@ -16,10 +16,13 @@ use wusel_formats_s2ng::stacks::Stacks;
 use wusel_formats_s2ng::{Data, effects, frames};
 use wusel_model::{Affine, Alpha, Bone, Clip, Effect, Model, Picture, Suit};
 
+use wusel_view_3d::free::Files;
 use wusel_view_3d::set::{Body, Burst, Found, Home, Move, On, Part, Pieces, Rig, Set, Thing, Yard};
 use wusel_view_3d::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware, Who};
 
-const FOLKS: [(Folk, Tribe); 3] = [(Folk::Roman, Tribe::Roman), (Folk::African, Tribe::African), (Folk::Chinese, Tribe::Chinese)];
+use crate::Painted;
+
+pub(crate) const FOLKS: [(Folk, Tribe); 3] = [(Folk::Roman, Tribe::Roman), (Folk::African, Tribe::African), (Folk::Chinese, Tribe::Chinese)];
 
 const TRADES: [(Trade, &str); 30] = [
     (Trade::Carrier, "Carrier"),
@@ -88,7 +91,7 @@ const WARES: [(Ware, &str); 31] = [
     (Ware::Bow, "Spear"),
 ];
 
-const HOUSES: [(House, &str); 32] = [
+pub(crate) const HOUSES: [(House, &str); 32] = [
     (House::Headquarters, "Castle"),
     (House::Barracks, "Barracks"),
     (House::Guardhouse, "GuardHouse"),
@@ -126,9 +129,11 @@ const HOUSES: [(House, &str); 32] = [
 const BEASTS: [(Beast, &str); 3] = [(Beast::Deer, "Deer"), (Beast::Rabbit, "Rabbit"), (Beast::Elk, "Elk")];
 
 /// Its houses look to the south-east when they stand like this.
-const TURNED: f32 = -std::f32::consts::FRAC_PI_6;
+pub(crate) const TURNED: f32 = -std::f32::consts::FRAC_PI_6;
 /// Poses for each second of the files: of people, and of what moves at houses, which is slower.
 const RATE: f32 = 20.0;
+/// Alpha of the game's pictures below which there is a hole.
+pub(crate) const HOLE: u8 = 128;
 const SLOW: f32 = 12.0;
 
 /// Half a turn: people and animals look to the north in the files, and what they have with them does, too.
@@ -143,7 +148,7 @@ const DONKEY: &str = "donkey";
 const BOAT: &str = "boat";
 const SHIP: &str = "ship ";
 
-fn find<T: Copy + PartialEq, U: Copy>(list: &[(T, U)], one: T) -> Option<U> {
+pub(crate) fn find<T: Copy + PartialEq, U: Copy>(list: &[(T, U)], one: T) -> Option<U> {
     list.iter().find(|(name, _)| *name == one).map(|(_, there)| *there)
 }
 
@@ -224,6 +229,21 @@ fn faster(mut clip: Clip) -> Clip {
     clip
 }
 
+/// Until it lies on the ground. Then the earth has it at once in the 10th's files; but it is for the game to
+/// say when it is gone, and somebody may still want to have it.
+fn lying(mut clip: Clip) -> Clip {
+    /// Units a second: what falls is faster than what sinks.
+    const SINKS: f32 = 0.9;
+    let steps = clip.steps();
+    let heights: Vec<f32> = (0..=steps).map(|step| clip.pose(step).first().map_or(0.0, |all| all.point([0.0; 3])[1])).collect();
+    let most = SINKS * clip.seconds / steps.max(1) as f32;
+    let down = (1..=steps).rev().find(|s| (heights[s - 1] - heights[*s]).abs() > most).unwrap_or(0);
+    let last = (down..steps).find(|s| heights[s + 1] < heights[down] - 0.03).unwrap_or(steps);
+    clip.poses.truncate((last + 1) * clip.bones);
+    clip.seconds *= last as f32 / steps.max(1) as f32;
+    clip
+}
+
 fn part(moves: Moves) -> Part {
     Part { mesh: moves.mesh, bones: moves.bones, clips: moves.clips.into_iter().map(faster).collect() }
 }
@@ -270,6 +290,11 @@ impl Tenth {
 
     pub fn data(&self) -> &Arc<Data> {
         &self.data
+    }
+
+    /// Our own houses for its peoples, from `files`. It is asked for them after this one.
+    pub fn painted(&self, files: Files) -> Painted {
+        Painted::new(self.data.clone(), files, self.houses.clone())
     }
 
     fn job(&self, folk: Folk, trade: Trade) -> Option<&Job> {
@@ -432,7 +457,8 @@ impl Set for Tenth {
     }
 
     fn clip(&self, rig: &str, name: &str, round: bool) -> Result<Clip> {
-        Ok(faster(self.skeleton(rig)?.clip(&self.data, name, RATE, round).with_context(|| name.to_owned())?))
+        let clip = faster(self.skeleton(rig)?.clip(&self.data, name, RATE, round).with_context(|| name.to_owned())?);
+        Ok(if self.animals.iter().any(|a| a.dies == name) { lying(clip) } else { clip })
     }
 
     fn house(&self, folk: Folk, house: House) -> Result<Option<Home>> {
@@ -573,6 +599,7 @@ impl Set for Tenth {
             Puff::Collapse => "demolitiondust",
             Puff::ShipWake => "shipfx",
             Puff::BoatWake => "boatfx",
+            Puff::Smoulder => "whitesmoke",
             Puff::Shot => "boulderfly",
             Puff::Hit => "boulderhit",
             Puff::Asleep => "sleep",

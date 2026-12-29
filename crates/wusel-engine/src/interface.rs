@@ -194,6 +194,7 @@ pub(crate) fn open(window: &Arc<Window>, el: &ActiveEventLoop) -> Result<(wgpu::
     let set = |gpu: &Gpu| {
         let info = gpu.adapter.get_info();
         crate::simple::card(&info);
+        crate::solid::card(gpu);
         *USED.lock().unwrap_or_else(PoisonError::into_inner) = Some(info.backend);
     };
     // (somebody is trying something out)

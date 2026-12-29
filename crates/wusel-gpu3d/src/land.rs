@@ -50,6 +50,8 @@ pub struct Look {
     pub water: Vec3,
     pub shallow: Vec3,
     pub murky: f32,
+    /// How much it glitters in the sun and foams at the shore: 1 for the sea, less for a moor
+    pub lively: f32,
     /// Height of high grass; 0 for none
     pub grass: f32,
     /// Tufts on a unit close to the eye, and how far away the last ones stand
@@ -69,6 +71,7 @@ struct Told {
     shallow: [f32; 4],
     grid: [f32; 4],
     net: [f32; 4],
+    more: [f32; 4],
 }
 
 /// A tile that is drawn, as the shader wants it.
@@ -240,6 +243,7 @@ impl Renderer {
                 land.shape.round.unwrap_or(0) as f32,
                 roads.per as f32,
             ],
+            more: [look.lively, 0.0, 0.0, 0.0],
         };
         let told = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("3d land"),

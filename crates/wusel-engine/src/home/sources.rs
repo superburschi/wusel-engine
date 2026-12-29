@@ -5,7 +5,7 @@
 //! finds out; here are the words for it.
 
 use super::{Home, gather, library::why, waiting};
-use crate::{hd, options, outside, paths, records, settings};
+use crate::{hd, options, outside, paths, records, settings, solid};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -87,20 +87,24 @@ fn group(k: Sort) -> Group {
     }
 }
 
-/// `alone`: nobody has to come back with the file.
-fn step(s: Step, alone: bool) -> String {
+/// `alone`: nobody has to come back with the file. `bytes`: of the only thing one press loads.
+fn step(s: Step, alone: bool, bytes: Option<u64>) -> String {
     let phone = super::folders::phone();
     match s {
         Step::Page => tr!("step-page"),
         Step::PageMap => tr!("step-page-map"),
         Step::GithubZip => tr!("step-github-zip"),
         Step::Installer => tr!("step-installer"),
+        Step::Game => tr!("step-game"),
         Step::Browser => tr!("step-browser"),
         Step::Unpack => tr!("step-unpack"),
         Step::HandOver if alone => tr!("step-by-itself"),
         Step::HandOver if phone => tr!("step-hand-over-phone"),
         Step::HandOver => tr!("step-hand-over"),
-        Step::OnePress => tr!("step-one-press"),
+        Step::OnePress => match bytes {
+            Some(b) => tr!("step-one-press-size", size = b.div_ceil(1 << 20)),
+            None => tr!("step-one-press"),
+        },
         Step::Nothing => String::new(),
     }
 }
@@ -131,7 +135,7 @@ fn is_game(h: &Holding) -> bool {
     h.kind == Sort::AddOns && known::find(&h.source).is_none()
 }
 
-pub(super) fn sources(library: &Library, newer: &[Offer]) -> Vec<Source> {
+pub(super) fn sources(library: &Library, offers: &[Offer]) -> Vec<Source> {
     let holdings = library.holdings();
     let language = gather::language();
     let looks = !super::folders::no_access();
@@ -141,11 +145,15 @@ pub(super) fn sources(library: &Library, newer: &[Offer]) -> Vec<Source> {
         if k.id == HD && all.is_empty() && let Some(f) = hd::there() {
             all.push(Here { title: k.name.clone(), group: Group::Pictures, tag: "s4".into(), folder: f.root.clone(), watched: true, ..Here::default() });
         }
+        if k.id == solid::MODELS && all.is_empty() && let Some(folder) = files::tenth() {
+            all.push(Here { title: k.name.clone(), group: Group::Pictures, tag: "s2".into(), folder, watched: true, ..Here::default() });
+        }
         let mut people = k.people.clone();
         if k.more_people && !people.is_empty() {
             people.push(tr!("and-others"));
         }
-        let of_source = |o: &&Offer| k.one_press.as_deref().is_some_and(|s| o.id.split('/').nth(1) == Some(s)) && matches!(o.state, OfferState::Here { newer: true, .. });
+        let offered: Vec<&Offer> = offers.iter().filter(|o| k.one_press.as_deref().is_some_and(|s| o.id.split('/').nth(1) == Some(s))).collect();
+        let bytes = if let [only] = offered[..] { Some(only.bytes).filter(|b| *b > 0) } else { None };
         Source {
             id: k.id.clone(),
             group: group(k.kind),
@@ -156,14 +164,14 @@ pub(super) fn sources(library: &Library, newer: &[Offer]) -> Vec<Source> {
             people,
             licence: Some(k.licence.clone()).filter(|l| l != "not-stated"),
             page: Some(k.page.clone()).filter(|p| !p.is_empty()),
-            steps: k.steps.iter().map(|s| step(*s, k.browser.is_some() && looks)).filter(|s| !s.is_empty()).collect(),
+            steps: k.steps.iter().map(|s| step(*s, k.browser.is_some() && looks, bytes)).filter(|s| !s.is_empty()).collect(),
             browser: k.browser.as_ref().map(|b| b.bytes),
             press: k.one_press.is_some(),
             listed: super::library::is_listed(k),
             built_in: k.built_in,
             own: false,
             on: library.is_on(&k.id),
-            newer: newer.iter().filter(of_source).count(),
+            newer: offered.iter().filter(|o| matches!(o.state, OfferState::Here { newer: true, .. })).count(),
             here: all,
             busy: None,
             waits: None,
@@ -308,12 +316,26 @@ fn keep(folders: &mut BTreeMap<String, PathBuf>, folder: &Path) {
 /// Of II (ground) and III, as far as they are here and switched on.
 static PACKS: Mutex<[Option<PathBuf>; 2]> = Mutex::new([None, None]);
 
-fn know_packs(library: &Library) {
+/// From now on the graphics, music and models are used that are installed there.
+pub(super) fn know_packs(library: &Library) {
     let first = |g| library.graphics(g).into_iter().next();
     *PACKS.lock().unwrap_or_else(PoisonError::into_inner) = [first(Graphics::Ground), first(Graphics::S3)];
     records::use_own(library.music(GameId::S2));
     records::use_instruments(library.instruments());
     hd::use_folders(library.graphics(Graphics::Hd), library.is_on(HD));
+    solid::use_folders(library.graphics(Graphics::Tenth), library.is_on(solid::MODELS), library.graphics(Graphics::Nature));
+}
+
+/// The same for a match that begins without the menu, which would have done it: a launcher goes on with a
+/// saved one, or a file is named on the command line.
+pub fn know_packs_without_menu() {
+    let (library, since) = (super::library::start(), Instant::now());
+    // (it reads two small files; a match with the usual pictures is better than none)
+    while !library.status().ready && since.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    know_packs(&library);
+    log::info!("the packs are known after {:?}", since.elapsed());
 }
 
 /// Is there anything the option `graphics_packs` could show?
@@ -722,11 +744,12 @@ mod tests {
     fn words_for_every_step() {
         for k in known::all() {
             for s in &k.steps {
-                for text in [step(*s, false), step(*s, true)] {
+                for text in [step(*s, false, None), step(*s, true, None), step(*s, false, Some(35_000_000))] {
                     assert!(*s == Step::Nothing || (text.len() > 10 && !text.starts_with("step-")), "{s:?}: {text}");
                 }
             }
         }
-        assert!(known::find(HD).is_some() && known::find(PACK).is_some());
+        assert!(step(Step::OnePress, false, Some(35_000_000)).contains("34"), "how much it is, before anybody loads it");
+        assert!([HD, PACK, solid::MODELS, solid::FREE].iter().all(|id| known::find(id).is_some()));
     }
 }

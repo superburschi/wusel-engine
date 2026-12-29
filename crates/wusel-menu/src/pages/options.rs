@@ -93,12 +93,14 @@ impl Menu {
     pub(crate) fn left_out(&self, o: &Opt) -> bool {
         // (where all is about Settlers IV, what it shares with others has nothing to say either)
         let waits = is_waiting(o) || self.is_page_of_four() && wusel_options::WAITING.contains(&&*o.key);
-        (is_trial(o) || waits) && !self.experiments()
+        // (what somebody has switched on in the match can be switched off here)
+        let chosen = o.presets.is_none() && o.value != 0;
+        (is_trial(o) && !chosen || waits) && !self.experiments()
     }
 
     /// People to play that nobody is offered now.
     pub(crate) fn hides_tribes(&self, s: &Setup) -> bool {
-        let of = |o: &Opt| is_trial(o) && self.left_out(o) && self.fits_game(o, tag(s.rules()));
+        let of = |o: &Opt| o.rule && is_trial(o) && self.left_out(o) && self.fits_game(o, tag(s.rules()));
         self.world.host() && !s.campaign && self.world.options.iter().any(of)
     }
 
@@ -121,7 +123,7 @@ impl Menu {
             return;
         }
         let game = self.world.setup.as_ref().map_or("", |s| tag(s.rules()));
-        let keys: Vec<String> = self.world.options.iter().filter(|o| is_trial(o) && self.fits_game(o, game)).map(|o| o.key.clone()).collect();
+        let keys: Vec<String> = self.world.options.iter().filter(|o| o.rule && is_trial(o) && self.fits_game(o, game)).map(|o| o.key.clone()).collect();
         keys.iter().for_each(|k| self.option_of_match(k, &What::Switch(true)));
     }
 
@@ -1115,7 +1117,8 @@ impl Menu {
             }
             (What::Press, _) if self.lacking(name).is_some() => {
                 let id = self.lacking(name).unwrap_or_default();
-                self.show_source(ui, &id);
+                // (two games it needs have to be bought)
+                if name == "opt:view_3d" && matches!(&*id, "s2-10th" | "s4") { self.sell_solid(ui, &id) } else { self.show_source(ui, &id) }
             }
             (What::Press, _) if name.starts_with("give-up:") => {
                 if let Ok(player) = name["give-up:".len()..].parse() {

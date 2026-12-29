@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
+use wusel_formats_s2::content::MapPicture;
 use wusel_formats_s2::terrain::{HEIGHT_STEP, Landscape, TRIANGLE_HEIGHT, TRIANGLE_WIDTH};
 use wusel_gpu3d::Slant;
 use wusel_land::{Cover, Ground, Land, Shape, chance};
@@ -66,6 +67,98 @@ pub enum Game {
     Tenth,
 }
 
+/// What a land looks like: the same kinds of ground, trees and houses look different in each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Country {
+    #[default]
+    Green,
+    /// That of the Tenth: green, but its earth is khaki
+    Khaki,
+    /// Burned by volcanoes: olive and brown, with bare trees and moors
+    Waste,
+    /// Under snow
+    Winter,
+}
+
+/// What a country does to all that grows there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Coat {
+    None,
+    Snow,
+    /// Its leaves are as dry as straw
+    Dry,
+}
+
+impl From<Landscape> for Country {
+    fn from(landscape: Landscape) -> Country {
+        match landscape {
+            Landscape::Greenland => Country::Green,
+            Landscape::Wasteland => Country::Waste,
+            Landscape::Winterworld => Country::Winter,
+        }
+    }
+}
+
+impl Country {
+    /// A tree of the kind the second game has this number for.
+    fn tree(self, kind: u8) -> What {
+        let kind = usize::from(kind % 9);
+        match self {
+            Country::Green | Country::Khaki => [
+                tree("cypress", 0.95),
+                tree("birch", 0.95),
+                tree("round", 0.85),
+                tree("palm", 0.75),
+                tree("palm", 0.8),
+                tree("lowpalm", 1.4),
+                tree("pine", 0.62),
+                tree("copper", 0.82),
+                tree("fir", 1.0),
+            ][kind],
+            Country::Waste => [
+                tree("dead", 1.4),
+                tree("willow", 0.72),
+                tree("dead", 1.25),
+                tree("willow", 0.78),
+                tree("dead", 1.5),
+                tree("lowpalm", 1.4),
+                tree("dead", 1.3),
+                tree("copper", 0.82),
+                tree("willow", 0.82),
+            ][kind],
+            Country::Winter => [
+                tree("cypress", 0.95),
+                tree("birch", 0.95),
+                tree("fir", 0.85),
+                tree("palm", 0.75),
+                tree("palm", 0.8),
+                tree("lowpalm", 1.4),
+                tree("pine", 0.62),
+                tree("fir", 0.92),
+                tree("fir", 1.0),
+            ][kind],
+        }
+    }
+
+    /// How something that grows or lies about there differs from the same elsewhere: its tint, and what
+    /// happened to it.
+    pub(crate) fn coat(self, file: &str) -> ([f32; 3], Coat) {
+        match (self, file) {
+            (Country::Waste, "dead") => ([1.5, 1.2, 1.05], Coat::None),
+            (Country::Waste, "willow") => ([1.6, 0.78, 0.36], Coat::Dry),
+            (Country::Waste, "grass" | "fern" | "bush") => ([1.3, 1.05, 0.5], Coat::Dry),
+            // (that is how its pictures have them: fields and palms stay as they are)
+            (Country::Winter, "palm" | "lowpalm" | "wheat" | "vines" | "pile") => ([1.0; 3], Coat::None),
+            (Country::Winter, _) => ([1.0; 3], Coat::Snow),
+            _ => ([1.0; 3], Coat::None),
+        }
+    }
+}
+
+/// How many pictures of the charburner's pile there are: four while the wood is put up, three while it gets its
+/// cover, one that smoulders, five while the cover comes off, six while the coal is taken away, and what is left.
+pub const STAGES: usize = 20;
+
 impl Game {
     /// The land of a world of the first or the second game with so many nodes each way.
     pub fn shape(self, width: u16, height: u16) -> Shape {
@@ -116,25 +209,14 @@ impl Game {
     }
 
     /// A tree of the kind the game has this number for.
-    pub fn tree(self, kind: u8) -> What {
+    pub fn tree(self, kind: u8, country: Country) -> What {
         match self {
             // (played by the rules of the second game, whose kinds these are)
             Game::First => match kind {
-                0 | 6 | 8 => tree("fir", 0.55),
-                3..=5 => tree("palm", 0.62),
+                0 | 8 => tree("fir", 0.55),
                 _ => tree(["round", "roundblue"][usize::from(kind % 2)], 0.55),
             },
-            Game::Second | Game::Fourth | Game::Tenth => [
-                tree("cypress", 0.95),
-                tree("birch", 0.95),
-                tree("round", 0.85),
-                tree("palm", 0.75),
-                tree("palm", 0.8),
-                tree("lowpalm", 1.4),
-                tree("pine", 0.62),
-                tree("copper", 0.82),
-                tree("fir", 1.0),
-            ][usize::from(kind % 9)],
+            Game::Second | Game::Fourth | Game::Tenth => country.tree(kind),
             Game::Third => match kind {
                 2 | 3 => tree("gnarled", 0.72),
                 4 | 5 => tree("gnarled", 0.55),
@@ -143,6 +225,25 @@ impl Game {
                 _ => tree("roundblue", 0.84),
             },
         }
+    }
+
+    /// What the ground with this number is.
+    pub fn ground(self, landscape: Landscape, id: u8) -> Ground {
+        if self == Game::First { first_ground(id) } else { terrain(landscape, id) }
+    }
+
+    /// What lies about, by the picture the game has for it.
+    pub fn lying(self, picture: MapPicture) -> Option<What> {
+        match picture {
+            MapPicture::Map(number) => decoration(number),
+            MapPicture::First(number) => first_object(number.try_into().ok()?),
+            _ => None,
+        }
+    }
+
+    /// How many blocks of granite lie on one heap at most.
+    pub fn blocks(self) -> u8 {
+        if self == Game::First { 8 } else { 6 }
     }
 
     /// Granite to be cut, of which so much is left.
@@ -167,6 +268,11 @@ impl Game {
         let (file, size) = if wine { ("vines", 1.0) } else { ("wheat", size) };
         What { file, size, left: Some(grown), sort: Sort::Small }
     }
+
+    /// The charburner's pile at one of its [`STAGES`].
+    pub fn pile(self, stage: usize) -> What {
+        What { file: "pile", size: 1.0, left: Some((stage as f32 + 0.5) / STAGES as f32), sort: Sort::Small }
+    }
 }
 
 pub struct Found {
@@ -180,6 +286,7 @@ pub struct Found {
     /// How much larger the ground is painted than in the fourth game: from the old camera of the
     /// other games one sees more land
     pub large: f32,
+    pub country: Country,
 }
 
 /// Units from node to node, so that a person is about 1.9 high in all games.
@@ -216,6 +323,7 @@ pub struct Known {
     pub start: (i32, i32),
     pub scale: Scale,
     pub large: f32,
+    pub country: Country,
 }
 
 /// Reads maps that this crate knows nothing about; `None` for all others.
@@ -235,7 +343,7 @@ pub fn read(name: &str, list: Option<&Path>, reader: Reader) -> Result<(Found, O
     });
     let town = town.transpose()?;
     if let Some(town) = &town {
-        town.grow(map.game, &map.shape, &mut map.things);
+        town.grow((map.game, map.country), &map.shape, &mut map.things);
         // (a world of the first game doesn't say where one begins)
         let castle = town.houses.iter().find(|h| h.name == "Headquarters");
         if let Some(castle) = castle.filter(|_| map.game == Game::First) {
@@ -250,8 +358,8 @@ pub fn read(name: &str, list: Option<&Path>, reader: Reader) -> Result<(Found, O
     let woods = map.things.iter().filter(|t| t.what.sort == Sort::Tree && t.what.file != "dead");
     let woods: Vec<_> = woods.map(|t| t.node).collect();
     let land = Land::new(map.shape, map.heights, map.cover, &woods);
-    let Known { game, things, start, scale, large, .. } = map;
-    Ok((Found { game, land, things, start, pixels: scale.pixels, large }, town))
+    let Known { game, things, start, scale, large, country, .. } = map;
+    Ok((Found { game, land, things, start, pixels: scale.pixels, large, country }, town))
 }
 
 fn file(name: &str, reader: Reader) -> Result<Known> {
@@ -276,18 +384,18 @@ fn file(name: &str, reader: Reader) -> Result<Known> {
 
 /// Small plants that no map has, so that a wide meadow isn't empty: thick in some places, none in
 /// others, and too small to be taken for something that counts.
-pub fn sow(Found { land, things, .. }: &mut Found) {
+pub fn sow(Found { land, things, country, .. }: &mut Found) {
     let taken: std::collections::HashSet<_> = things.iter().map(|t| t.node).collect();
     for i in 0..land.shape.nodes() {
         let node = (i as i32 % land.shape.columns, i as i32 / land.shape.columns);
         if !taken.contains(&node) {
-            things.extend(sown(land, node).map(|what| Thing { what, node }));
+            things.extend(sown(land, node, *country).map(|what| Thing { what, node }));
         }
     }
 }
 
 /// What grows by itself on a node where nothing else is.
-pub fn sown(land: &Land, node: (i32, i32)) -> Option<What> {
+pub fn sown(land: &Land, node: (i32, i32), country: Country) -> Option<What> {
     let each = land.shape.field * land.shape.field * 0.866;
     let i = land.shape.index(node) as u32;
     let dice = |n: u32| chance(i * 7 + n + 90_001);
@@ -297,6 +405,12 @@ pub fn sown(land: &Land, node: (i32, i32)) -> Option<What> {
         return None;
     }
     Some(match land.ground(node) {
+        // (nothing blooms there)
+        Ground::Meadow | Ground::Flowers if country == Country::Waste => match (dice(1) * 10.0) as u32 {
+            0..=4 => small("grass", 0.4),
+            5 | 6 => small("branch", 0.5),
+            _ => small("pebbles", 0.4),
+        },
         Ground::Meadow | Ground::Flowers => match (dice(1) * 10.0) as u32 {
             0..=4 => small("grass", 0.4),
             5 | 6 => small("fern", 0.55),
@@ -305,7 +419,8 @@ pub fn sown(land: &Land, node: (i32, i32)) -> Option<What> {
             _ => small("pebbles", 0.35),
         },
         Ground::Steppe | Ground::Earth | Ground::HighMeadow => [small("grass", 0.42), small("pebbles", 0.45)][usize::from(dice(1) > 0.7)],
-        Ground::Rock | Ground::Scree | Ground::Desert => small("pebbles", 0.6),
+        Ground::Thaw => [small("grass", 0.42), small("fern", 0.5)][usize::from(dice(1) > 0.7)],
+        Ground::Rock | Ground::Scree | Ground::Desert | Ground::Tundra => small("pebbles", 0.6),
         _ => return None,
     })
 }
@@ -327,11 +442,10 @@ fn show(names: &str) -> Found {
     }
     let cover = Cover::Nodes(vec![Ground::Meadow; shape.nodes()]);
     let land = Land::new(shape, vec![1.0; shape.nodes()], cover, &[]);
-    Found { game: Game::Fourth, land, things, start: (80, 80), pixels: [24.0, 12.0], large: 1.0 }
+    Found { game: Game::Fourth, land, things, start: (80, 80), pixels: [24.0, 12.0], large: 1.0, country: Country::Green }
 }
 
 fn first(digits: u64) -> Result<Known> {
-    use wusel_formats_s1::content::object as o;
     use wusel_formats_s1::map::{Map, MapNumber, Size};
     let number = MapNumber::from_digits(digits).context("not a number of a world")?;
     let map = Map::generate(number, Size::MISSION);
@@ -342,38 +456,15 @@ fn first(digits: u64) -> Result<Known> {
         field: scale.field,
         round: Some(0),
     };
-    let ground = |kind: u8| match kind {
-        0..=3 => Ground::Water,
-        4..=7 => Ground::Meadow,
-        8..=10 => Ground::Beach,
-        14.. => Ground::Snow,
-        _ => Ground::Rock,
-    };
     let mut things = Vec::new();
     for row in 0..shape.rows {
         for column in 0..shape.columns {
             let object = map.cell(column, row).object;
-            let what = match object {
-                o::TREE..o::PINE => tree(["round", "roundblue"][usize::from(object / 2 % 2)], 0.55),
-                o::PINE..o::PALM => tree("fir", 0.55),
-                o::PALM..o::WATER_TREE => tree("palm", 0.62),
-                28..=31 => tree("willow", 0.3),
-                o::STONE..o::SANDSTONE => Game::First.granite(f32::from(80 - object) / 8.0),
-                o::SANDSTONE => rock("sandstone", 1.3),
-                81 => rock("sandstone", 0.75),
-                o::CROSS | o::SMALL_STONE => small("pebbles", 0.6),
-                85 => rock("sandstone", 0.45),
-                o::STUMP => small("stump", 0.8),
-                o::WATER_STONE | 89 => rock("pebbles", 1.4),
-                o::CACTUS | 91 => rock("cactus", 0.9),
-                o::DEAD_TREE => tree("dead", 0.45),
-                _ => continue,
-            };
-            things.push(Thing { what, node: (column, row) });
+            things.extend(first_object(object).map(|what| Thing { what, node: (column, row) }));
         }
     }
     let heights = map.cells.iter().map(|c| f32::from(c.height) * scale.rise()).collect();
-    let cover = Cover::Triangles(map.cells.iter().map(|c| [ground(c.up), ground(c.down)]).collect());
+    let cover = Cover::Triangles(map.cells.iter().map(|c| [first_ground(c.up), first_ground(c.down)]).collect());
     // (in this game everybody looks for a place themselves: some meadow)
     let meadow = |c: i32, r: i32| {
         let near = (-6..=6).flat_map(|i| (-6..=6).map(move |k| (c + i, r + k)));
@@ -381,7 +472,39 @@ fn first(digits: u64) -> Result<Known> {
     };
     let nodes = (0..shape.rows).flat_map(|r| (0..shape.columns).map(move |c| (c, r)));
     let start = nodes.max_by_key(|(c, r)| meadow(*c, *r)).unwrap_or_default();
-    Ok(Known { game: Game::First, shape, heights, cover, things, start, scale, large: 1.0 })
+    Ok(Known { game: Game::First, shape, heights, cover, things, start, scale, large: 1.0, country: Country::Green })
+}
+
+/// What one of the sixteen kinds of ground of the first game is.
+pub fn first_ground(kind: u8) -> Ground {
+    match kind {
+        0..=3 => Ground::Water,
+        4..=7 => Ground::Meadow,
+        8..=10 => Ground::Beach,
+        14.. => Ground::Snow,
+        _ => Ground::Rock,
+    }
+}
+
+/// What grows and lies about on the worlds of the first game, by its number there.
+pub fn first_object(object: u8) -> Option<What> {
+    use wusel_formats_s1::content::object as o;
+    Some(match object {
+        o::TREE..o::PINE => tree(["round", "roundblue"][usize::from(object / 2 % 2)], 0.55),
+        o::PINE..o::PALM => tree("fir", 0.55),
+        o::PALM..o::WATER_TREE => tree("palm", 0.62),
+        28..=31 => tree("willow", 0.3),
+        o::STONE..o::SANDSTONE => Game::First.granite(f32::from(80 - object) / 8.0),
+        o::SANDSTONE => rock("sandstone", 1.3),
+        81 => rock("sandstone", 0.75),
+        o::CROSS | o::SMALL_STONE => small("pebbles", 0.6),
+        85 => rock("sandstone", 0.45),
+        o::STUMP => small("stump", 0.8),
+        o::WATER_STONE | 89 => rock("pebbles", 1.4),
+        o::CACTUS | 91 => rock("cactus", 0.9),
+        o::DEAD_TREE => tree("dead", 0.45),
+        _ => return None,
+    })
 }
 
 /// What a terrain of the second game is.
@@ -393,16 +516,22 @@ pub fn terrain(landscape: Landscape, id: u8) -> Ground {
         (Kind::Lava, "lava many stone") => Ground::Rock,
         (Kind::Lava, _) => Ground::Lava,
         (Kind::Snow, _) => Ground::Snow,
-        (Kind::Mountain, "mountain meadow" | "alp pasture") => Ground::HighMeadow,
+        // (the one of the wasteland is only called so: nothing but dark stones)
+        (Kind::Mountain, "mountain meadow" | "alp pasture") if landscape != Landscape::Wasteland => Ground::HighMeadow,
         (Kind::Mountain, _) => Ground::Rock,
+        // Water with floes on it, on which nobody can walk
+        (Kind::Land, "ice floe") => Ground::Water,
+        (Kind::Land, "tundra 2" | "tundra 3" | "tundra 4") => Ground::Thaw,
         (Kind::Land, name) => match name.trim_end_matches([' ', '1', '2', '3', '4']) {
             "swamp" => Ground::Swamp,
             // (in the green country that is the coast's pale sand)
             "desert" if landscape == Landscape::Greenland => Ground::Beach,
             "desert" | "wasteland" => Ground::Desert,
-            "savannah" | "steppe" | "d steppe" | "l steppe" | "tundra" => Ground::Steppe,
-            "meadow flowers" | "flower pasture" | "tundra flower" => Ground::Flowers,
-            "ice floe" | "ice" | "taiga" => Ground::Snow,
+            "savannah" | "steppe" | "d steppe" => Ground::Steppe,
+            "l steppe" => Ground::Earth,
+            "meadow flowers" | "flower pasture" => Ground::Flowers,
+            "taiga" | "tundra" | "tundra flower" => Ground::Tundra,
+            "ice" => Ground::Ice,
             _ => Ground::Meadow,
         },
     }
@@ -428,7 +557,6 @@ pub fn decoration(picture: usize) -> Option<What> {
 }
 
 fn second(path: &Path) -> Result<Known> {
-    use wusel_formats_s2::content::MapPicture;
     use wusel_formats_s2::map::{Layer, Map, Object};
     let map = Map::open(path)?;
     let landscape = map.landscape()?;
@@ -445,7 +573,7 @@ fn second(path: &Path) -> Result<Known> {
         let (below, right) = map.terrains(x, y);
         cover[i] = [below, right].map(|id| terrain(landscape, id));
         let what = match map.object(x, y) {
-            Some(Object::Tree { kind, .. }) => Game::Second.tree(kind),
+            Some(Object::Tree { kind, .. }) => Game::Second.tree(kind, landscape.into()),
             Some(Object::Granite { size, .. }) => Game::Second.granite((f32::from(size) + 1.0) / 6.0),
             Some(Object::Decoration { picture: MapPicture::Map(number), .. }) => match decoration(number) {
                 Some(what) => what,
@@ -457,7 +585,7 @@ fn second(path: &Path) -> Result<Known> {
     }
     let start = map.start_positions().into_iter().flatten().next().unwrap_or((width / 2, height / 2));
     let (cover, start) = (Cover::Triangles(cover), node(start.0, start.1));
-    Ok(Known { game: Game::Second, shape, heights, cover, things, start, scale, large: 1.6 })
+    Ok(Known { game: Game::Second, shape, heights, cover, things, start, scale, large: 1.6, country: landscape.into() })
 }
 
 /// The numbers the third and the fourth game share.
@@ -488,7 +616,7 @@ fn third(map: &wusel_formats_s3::map::MapFile) -> Result<Known> {
     for (i, tile) in area.tiles.iter().enumerate() {
         let node = (i as i32 % shape.columns, i as i32 / shape.columns);
         let what = match map_object(tile.object) {
-            Some(MapObject::Tree(kind)) => Game::Third.tree(kind),
+            Some(MapObject::Tree(kind)) => Game::Third.tree(kind, Country::Green),
             Some(MapObject::CuttableStone(left)) => Game::Third.granite(f32::from(left) / 12.0),
             Some(MapObject::Decoration(name, n)) => match name {
                 "big stone" => rock("palestone", 0.8),
@@ -513,7 +641,7 @@ fn third(map: &wusel_formats_s3::map::MapFile) -> Result<Known> {
     let heights = area.tiles.iter().map(|t| f32::from(t.height) * scale.rise()).collect();
     let cover = Cover::Nodes(area.tiles.iter().map(|t| ground(t.landscape)).collect());
     let start = map.players()?.first().map_or((shape.columns / 2, shape.rows / 2), |p| (p.start_x as i32, p.start_y as i32));
-    Ok(Known { game: Game::Third, shape, heights, cover, things, start, scale, large: 1.0 })
+    Ok(Known { game: Game::Third, shape, heights, cover, things, start, scale, large: 1.0, country: Country::Green })
 }
 
 fn fourth(path: &Path) -> Result<Known> {
@@ -572,7 +700,7 @@ fn fourth(path: &Path) -> Result<Known> {
     let heights = land.tiles.iter().map(|t| f32::from(t.height) * scale.rise()).collect();
     let cover = Cover::Nodes(land.tiles.iter().map(|t| ground(t.terrain)).collect());
     let start = map.players()?.first().map_or((shape.columns / 2, shape.rows / 2), |p| (p.start.0 as i32, p.start.1 as i32));
-    Ok(Known { game: Game::Fourth, shape, heights, cover, things, start, scale, large: 1.0 })
+    Ok(Known { game: Game::Fourth, shape, heights, cover, things, start, scale, large: 1.0, country: Country::Green })
 }
 
 /// The node of the land at these coordinates of the Tenth's fine grid.

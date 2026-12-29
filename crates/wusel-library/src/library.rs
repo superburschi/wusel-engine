@@ -141,6 +141,8 @@ pub struct Holding {
     pub source: String,
     pub title: String,
     pub kind: Sort,
+    /// Of pictures: which.
+    pub graphics: Option<Graphics>,
     /// Of sounds: a SoundFont, not recordings.
     pub instruments: bool,
     /// `s1` … `wl`; empty for nothing.
@@ -476,24 +478,20 @@ impl Library {
         })
     }
 
-    /// Folders with graphics in place of a game's own, the newest first.
+    /// Folders with graphics in place of a game's own, or for its view in 3D, the newest first.
     pub fn graphics(&self, which: Graphics) -> Vec<PathBuf> {
-        self.of_kind(Sort::Pictures, which.game())
+        self.those(|h| h.graphics == Some(which))
     }
 
     /// Folders with recordings to be played in place of a game's own music, the newest first.
     pub fn music(&self, game: GameId) -> Vec<PathBuf> {
-        self.of_kind(Sort::Sounds, game)
+        let game = facts::game_name(game);
+        self.those(|h| h.kind == Sort::Sounds && h.game == game && !h.instruments)
     }
 
     /// Folders with a SoundFont for the notes of the games, the newest first.
     pub fn instruments(&self) -> Vec<PathBuf> {
         self.those(|h| h.instruments)
-    }
-
-    fn of_kind(&self, kind: Sort, game: GameId) -> Vec<PathBuf> {
-        let game = facts::game_name(game);
-        self.those(|h| h.kind == kind && h.game == game && !h.instruments)
     }
 
     fn those(&self, fits: impl Fn(&Holding) -> bool) -> Vec<PathBuf> {
@@ -606,18 +604,20 @@ impl Inner {
         let copies = self.installed.iter().map(|i| {
             let source = source_of(&i.entry);
             let is = |what: &str| i.entry.unlocks.iter().any(|u| u.what == what);
+            let graphics = i.entry.unlocks.iter().find_map(|u| Graphics::of(&u.what, &i.entry.game));
             Holding {
                 id: i.entry.id.clone(),
                 source: source.into(),
                 title: i.entry.title.show(Language::English).into(),
                 kind: match known::find(source).map(|k| k.kind) {
-                    _ if is(kept::GRAPHICS) => Sort::Pictures,
+                    _ if graphics.is_some() || i.entry.kind == Kind::Pictures => Sort::Pictures,
                     _ if is(kept::MUSIC) || is(kept::INSTRUMENTS) => Sort::Sounds,
                     Some(k) if !matches!(k, Sort::Pictures | Sort::Sounds) => k,
                     _ if i.entry.kind == Kind::Campaign => Sort::Campaign,
                     _ if matches!(i.entry.kind, Kind::Data | Kind::AddOn) => Sort::AddOns,
                     _ => Sort::Maps,
                 },
+                graphics,
                 instruments: is(kept::INSTRUMENTS),
                 game: i.entry.game.clone(),
                 folder: i.folder.clone(),
@@ -631,7 +631,7 @@ impl Inner {
             }
         });
         let kind = |w: &kept::Watched| match &*w.what {
-            kept::GRAPHICS => Some(Sort::Pictures),
+            kept::GRAPHICS | kept::MODELS | kept::NATURE => Some(Sort::Pictures),
             kept::MUSIC | kept::INSTRUMENTS => Some(Sort::Sounds),
             _ => None,
         };
@@ -640,6 +640,7 @@ impl Inner {
             source: w.source.clone(),
             title: w.folder.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             kind,
+            graphics: Graphics::of(&w.what, &w.game),
             instruments: w.what == kept::INSTRUMENTS,
             game: w.game.clone(),
             folder: w.folder.clone(),
@@ -1048,7 +1049,7 @@ impl Shared {
         let get = entry.get.as_ref().ok_or(Error::OnlyOnPage)?;
         let hosts = &index.source(entry).ok_or(Error::OnlyOnPage)?.hosts;
         let folders = &self.config.folders;
-        let limits = if matches!(entry.kind, Kind::Data | Kind::AddOn) { Limits::DATA } else { Limits::MAPS };
+        let limits = if entry.kind.is_files() { Limits::DATA } else { Limits::MAPS };
         let work = folders.work(entry.kind)?;
         if !get.files.is_empty() {
             let content = self.load_files(entry, get, hosts, &work, watch)?;

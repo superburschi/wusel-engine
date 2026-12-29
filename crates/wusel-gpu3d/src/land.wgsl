@@ -262,7 +262,7 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
 
     colour = colour * (1.0 - back) + image * back;
     hides = 1.0 - (1.0 - hides) * (1.0 - back);
-    let white = saturate(max(foam, sparkle * 0.85));
+    let white = saturate(max(foam, sparkle * 0.85)) * look.more.x;
     colour = mix(colour * hides, vec3f(0.93, 0.98, 1.0) * light, white);
     hides = mix(hides, 1.0, white);
     // Where it ends it is thin

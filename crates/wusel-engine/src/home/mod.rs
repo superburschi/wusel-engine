@@ -27,6 +27,7 @@ mod ground;
 mod lands;
 pub(crate) mod leave;
 mod installing;
+pub(crate) mod into_3d;
 mod library;
 pub(crate) mod look;
 pub(crate) mod lookup;
@@ -129,6 +130,8 @@ pub enum Act {
     Ended { leave: bool },
     /// Whether they want to cheat in the match below.
     Cheats(bool),
+    /// And whether they want its land in 3D.
+    Solid(bool),
     /// Save the match below under this name.
     SaveMatch(String),
     /// What somebody says who was about to leave it.
@@ -891,6 +894,12 @@ impl Home {
                 self.menu.world.bare = true;
                 self.menu.refresh(&mut self.ui);
                 self.menu.ask_cheats(&mut self.ui);
+            }
+            over::Goal::Solid(needs) => {
+                let (source, megabytes) = needs.told();
+                self.menu.world.bare = true;
+                self.menu.refresh(&mut self.ui);
+                self.menu.ask_solid(&mut self.ui, source, megabytes);
             }
             over::Goal::Saves { load } => self.menu.open_saving(&mut self.ui, load),
             over::Goal::Leave { note, save, .. } => {

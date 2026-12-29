@@ -36,6 +36,8 @@ pub enum Step {
     GithubZip,
     /// Put it into the game with its own installer.
     Installer,
+    /// It is a game of its own: install it, or get it there.
+    Game,
     /// The button "Load it in the browser" ([`Browser`]).
     Browser,
     /// Unpack what is no archive we can open.

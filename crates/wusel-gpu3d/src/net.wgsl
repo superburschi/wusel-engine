@@ -31,6 +31,8 @@ struct Look {
     // Corners of the net for a field; 1 if the map goes round, and columns one is further right
     // after going round it from top to bottom; dots of the picture of the roads for a field
     net: vec4f,
+    // x: how much the water glitters and foams
+    more: vec4f,
 }
 
 @group(1) @binding(0) var<uniform> look: Look;

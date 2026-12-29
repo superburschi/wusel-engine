@@ -40,6 +40,12 @@ pub enum Ground {
     /// Rocks with a little grass between them
     Scree,
     Snow,
+    /// Snow with bare earth here and there
+    Tundra,
+    /// Snow with grass here and there
+    Thaw,
+    /// Of frozen water. (There is no desert in the same land: see [`Ground::mix`])
+    Ice,
     Lava,
     Mud,
     /// Trodden by many feet
@@ -75,11 +81,14 @@ impl Ground {
             // (what is seen of the bed)
             Ground::River => &[(2, 0.5), (3, 0.5)],
             Ground::Water | Ground::Beach => &[(3, 1.0)],
-            Ground::Desert => &[(4, 1.0)],
+            // (a land has no more than so many pictures: where there is ice, it has that of the desert)
+            Ground::Desert | Ground::Ice => &[(4, 1.0)],
             Ground::Rock => &[(ROCK, 1.0)],
             Ground::HighMeadow => &[(0, 0.6), (ROCK, 0.4)],
             Ground::Scree => &[(ROCK, 0.68), (1, 0.32)],
             Ground::Snow => &[(6, 1.0)],
+            Ground::Tundra => &[(6, 0.62), (1, 0.38)],
+            Ground::Thaw => &[(6, 0.5), (0, 0.5)],
             Ground::Lava => &[(7, 1.0)],
             Ground::Mud => &[(8, 1.0)],
             Ground::Path => &[(PATH, 1.0)],

@@ -5,8 +5,9 @@
 //! the word the original wants for it. What they do is the client's ([`Out::Trick`]).
 
 use crate::{
-    menu::{Menu, Over, Then},
+    menu::{Menu, Over, Question, Then},
     out::Out,
+    thanks::SHOPS,
     words::plain,
     world::*,
 };
@@ -135,5 +136,34 @@ impl Menu {
     pub fn ask_cheats(&mut self, ui: &mut Ui) {
         let q = self.question("ask-cheats", "ask-cheats-text", &["no", "ask-cheats-yes"]);
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Cheats));
+    }
+
+    /// Whether they want the land of their match in 3D. `lacks`: the game that has to come first, else
+    /// `megabytes` to load for it.
+    pub fn ask_solid(&mut self, ui: &mut Ui, lacks: Option<&str>, megabytes: Option<u32>) {
+        if let Some(source) = lacks {
+            return self.sell_solid(ui, source);
+        }
+        let (more, yes) = match megabytes {
+            Some(n) => (Some(self.tw("ask-3d-load", &[("size", &n.to_string())])), "ask-3d-do"),
+            None => (None, "ask-3d-on"),
+        };
+        let text = [Some(self.t("ask-3d-text")), more].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+        let q = Question { text, ..self.question("ask-3d", "", &["no", yes]) };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Solid));
+    }
+
+    /// The land in 3D is made of games people have to own. What each of those that are missing is for, and where
+    /// it is sold. `lacks`: the first of them.
+    pub(crate) fn sell_solid(&mut self, ui: &mut Ui, lacks: &str) {
+        let missing = [("s2-10th", lacks == "s2-10th"), ("s4", !self.world.installed("s4"))].into_iter().filter(|g| g.1).map(|g| g.0);
+        let missing = missing.collect::<Vec<_>>();
+        let games = missing.iter().map(|g| self.t(&format!("need-3d-{g}"))).collect::<Vec<_>>();
+        let text = [vec![self.t("need-3d-text")], games, vec![self.t("need-3d-then")]].concat().join("\n\n");
+        let shops = SHOPS.iter().filter(|s| missing.contains(&s.0)).collect::<Vec<_>>();
+        let mut q = Question { text, ..self.question("need-3d", "", &["later", "need-3d-have"]) };
+        q.answers.extend(shops.iter().map(|(game, shop, _)| self.tw(&format!("need-3d-buy-{game}"), &[("shop", shop)])));
+        let then = Then::Buy(lacks.into(), shops.iter().map(|s| s.2).collect());
+        self.over(ui, None, Place::Center, Over::Ask(q, then));
     }
 }
