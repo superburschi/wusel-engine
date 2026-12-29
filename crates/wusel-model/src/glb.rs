@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `.glb`: glTF 2.0 in one file, as Blender and most other programs write it. Read is what a
-//! still model needs, with PNG pictures; whatever else a file says it cannot do without is an
+//! still model needs, with PNG or WebP pictures; whatever else a file says it cannot do without is an
 //! error, never a wrong picture.
 
 use serde_json::Value;
@@ -10,6 +10,9 @@ use crate::{Alpha, Error, Map, Material, Mesh, Model, Part, Picture, Result, Ver
 
 const DAMAGED: Error = Error::Damaged("something is missing");
 const DEEPEST: usize = 64;
+/// What a file may need: numbers of fewer bits, and pictures as WebP. Both make it a lot smaller.
+const KNOWN: [&str; 2] = ["KHR_mesh_quantization", WEBP];
+const WEBP: &str = "EXT_texture_webp";
 /// More than any model has: a small file may name the same numbers and pictures again and again.
 const MOST_CORNERS: usize = 1 << 24;
 const MOST_PIXELS: usize = 1 << 28;
@@ -125,7 +128,8 @@ impl<'a> Glb<'a> {
             at += 8 + part.len();
         }
         let json: Value = json.ok_or(DAMAGED)?;
-        if let Some(needed) = json["extensionsRequired"].as_array().and_then(|e| e.first()) {
+        let mut needed = json["extensionsRequired"].as_array().into_iter().flatten();
+        if let Some(needed) = needed.find(|e| !e.as_str().is_some_and(|e| KNOWN.contains(&e))) {
             return Err(Error::Unknown(needed.as_str().unwrap_or("an extension").to_owned()));
         }
         Ok(Glb { json, data })
@@ -305,7 +309,8 @@ impl<'a> Glb<'a> {
             return Ok(None);
         }
         let texture = index(&of["index"]).and_then(|i| self.list("textures").get(i));
-        let picture = texture.and_then(|t| index(&t["source"])).ok_or(DAMAGED)?;
+        let source = |t: &Value| index(&t["extensions"][WEBP]["source"]).or(index(&t["source"]));
+        let picture = texture.and_then(source).ok_or(DAMAGED)?;
         if picture >= self.list("images").len() {
             return Err(DAMAGED);
         }
@@ -344,10 +349,10 @@ impl<'a> Glb<'a> {
         let Some((data, _)) = self.bytes(&image["bufferView"]) else {
             return Err(Error::Unknown("a picture that is not in the file".into()));
         };
-        if !data.starts_with(b"\x89PNG") {
-            return Err(Error::Unknown("pictures other than PNG".into()));
+        if !data.starts_with(b"\x89PNG") && !data.starts_with(b"RIFF") {
+            return Err(Error::Unknown("pictures other than PNG and WebP".into()));
         }
-        Picture::png(data)
+        Picture::read(data)
     }
 }
 
@@ -409,6 +414,39 @@ mod tests {
         let json = TRIANGLE.replacen('{', leaf, 1).replace("\"indices\":1", "\"indices\":1,\"material\":0");
         let model = read(&glb(&json, &data())).unwrap();
         assert_eq!((model.materials[0].through, model.materials[0].sway), (0.25, 0.5));
+    }
+
+    /// Places in 16 bits and normals in 8, both with a gap behind them, and a picture as WebP: as files are
+    /// that have to be small.
+    #[test]
+    fn small_files() {
+        let mut picture = Vec::new();
+        image_webp::WebPEncoder::new(&mut picture).encode(&[1, 2, 3, 255, 4, 5, 6, 128], 2, 1, image_webp::ColorType::Rgba8).unwrap();
+        picture.resize(picture.len().next_multiple_of(4), 0);
+        let places: [[u16; 4]; 3] = [[65535, 0, 0, 0], [0, 65535, 0, 0], [0, 0, 32768, 0]];
+        let mut data: Vec<u8> = places.iter().flatten().flat_map(|n| n.to_le_bytes()).collect();
+        data.extend([127u8, 0, 0, 0, 0, 129, 0, 0, 0, 0, 127, 0]);
+        data.extend(&picture);
+        let json = format!(
+            r#"{{"extensionsRequired":["KHR_mesh_quantization","EXT_texture_webp"],"scenes":[{{"nodes":[0]}}],
+            "nodes":[{{"mesh":0,"scale":[4,4,4],"translation":[1,0,0]}}],
+            "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"NORMAL":1}},"material":0}}]}}],
+            "materials":[{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":0}}}}}}],
+            "textures":[{{"extensions":{{"EXT_texture_webp":{{"source":0}}}}}}],"images":[{{"bufferView":2}}],
+            "bufferViews":[{{"buffer":0,"byteLength":24,"byteStride":8}},{{"buffer":0,"byteOffset":24,"byteLength":12,"byteStride":4}},
+                {{"buffer":0,"byteOffset":36,"byteLength":{}}}],
+            "accessors":[{{"bufferView":0,"componentType":5123,"normalized":true,"count":3,"type":"VEC3"}},
+                {{"bufferView":1,"componentType":5120,"normalized":true,"count":3,"type":"VEC3"}}]}}"#,
+            picture.len()
+        );
+        let model = read(&glb(&json, &data)).unwrap();
+        let corners = &model.meshes[0].vertices;
+        assert_eq!(corners[0].place, [5.0, 0.0, 0.0]);
+        assert_eq!(corners[1].place, [1.0, 4.0, 0.0]);
+        assert!((corners[2].place[2] - 2.0).abs() < 1e-4, "{:?}", corners[2]);
+        assert_eq!([0, 1, 2].map(|i| corners[i].normal), [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]]);
+        assert_eq!(model.pictures[0].rgba, [1, 2, 3, 255, 4, 5, 6, 128]);
+        assert_eq!(model.materials[0].colour_map, Some(Map { picture: 0, second: false }));
     }
 
     #[test]

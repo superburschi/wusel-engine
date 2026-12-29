@@ -226,7 +226,28 @@ impl Picture {
         Picture { width, height, rgba, packed: None }
     }
 
-    /// A PNG file. How large it says it is is looked at before room is made for it.
+    /// A PNG or WebP file.
+    pub fn read(file: &[u8]) -> Result<Picture> {
+        if file.starts_with(b"RIFF") { Picture::webp(file) } else { Picture::png(file) }
+    }
+
+    /// How large it says it is is looked at before room is made for it.
+    pub fn webp(file: &[u8]) -> Result<Picture> {
+        let wrong = |_| Error::Damaged("wrong picture");
+        let mut decoder = image_webp::WebPDecoder::new(Cursor::new(file)).map_err(wrong)?;
+        let (width, height) = decoder.dimensions();
+        if width.max(height) > LARGEST {
+            return Err(Error::Damaged("picture too large"));
+        }
+        let mut bytes = vec![0; decoder.output_buffer_size().ok_or(Error::Damaged("picture too large"))?];
+        decoder.read_image(&mut bytes).map_err(wrong)?;
+        if !decoder.has_alpha() {
+            bytes = bytes.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+        }
+        Ok(Picture::new(width, height, bytes))
+    }
+
+    /// The same for a PNG file.
     pub fn png(file: &[u8]) -> Result<Picture> {
         let wrong = |_| Error::Damaged("wrong picture");
         let mut decoder = png::Decoder::new(Cursor::new(file));

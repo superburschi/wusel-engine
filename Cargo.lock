@@ -5260,6 +5260,7 @@ name = "wusel-model"
 version = "0.5.0"
 dependencies = [
  "bytemuck",
+ "image-webp",
  "png",
  "serde_json",
  "thiserror 2.0.24",

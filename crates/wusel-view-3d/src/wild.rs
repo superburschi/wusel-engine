@@ -135,7 +135,7 @@ fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, game: Game) ->
     let pages = pages(fourth)?;
     let tile = |kind: &Sort| -> Result<Paint> {
         let (name, wide, depth, fine) = kind.close;
-        let of = |what: &str| files.picture(&format!("ground/{name}.{what}.png"));
+        let of = |what: &str| files.picture(&format!("ground/{name}.{what}"));
         let (colour, bumps) = (of("colour")?, of("bumps")?);
         let (paint, across) = (painted(&pages, kind.page.0, kind.tint), PAGE.map(|p| p * kind.page.1 * large));
         Ok(Paint { paint, across, colour, fine, bumps, wide, depth, turns: kind.turns })

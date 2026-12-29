@@ -31,9 +31,10 @@ impl Files {
         (self.0)(name)
     }
 
+    /// `name` without what kind of file it is.
     pub fn picture(&self, name: &str) -> Result<Picture> {
-        let file = self.read(name).with_context(|| format!("no {name}"))?;
-        Picture::png(&file).with_context(|| name.to_owned())
+        let file = ["webp", "png"].iter().find_map(|kind| self.read(&format!("{name}.{kind}")));
+        Picture::read(&file.with_context(|| format!("no {name}"))?).with_context(|| name.to_owned())
     }
 }
 
