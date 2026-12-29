@@ -1368,7 +1368,15 @@ impl<T: Transport> GuestSession<T> {
     /// Whether the match needs [`GuestSession::set_rules`] with the values of Settlers IV for one
     /// player.
     pub fn needs_values_alone(&self) -> bool {
-        self.options.iter().flatten().any(|(key, on)| key == VALUES_ALONE && *on != 0) || self.lobby.as_ref().is_some_and(|l| l.campaign)
+        match &self.options {
+            Some(options) => options.iter().any(|(key, on)| key == VALUES_ALONE && *on != 0),
+            // (until the host has said it, which comes before the match: most likely)
+            None => self.is_campaign(),
+        }
+    }
+
+    fn is_campaign(&self) -> bool {
+        self.lobby.as_ref().is_some_and(|l| l.campaign)
     }
 
     fn read_state(&mut self, tick: u32, packed: &[u8]) {
@@ -1578,7 +1586,8 @@ impl<T: Transport> GuestSession<T> {
                                 let tick = *tick;
                                 self.snapshot = None;
                                 // (without its files there is nothing to choose)
-                                if self.needs_values_alone() && !self.single_player_rules && self.rules.s4.is_some() {
+                                let (alone, has) = (self.needs_values_alone(), self.single_player_rules);
+                                if alone != has && (alone || self.is_campaign()) && self.rules.s4.is_some() {
                                     self.waiting = Some((tick, bytes));
                                 } else {
                                     self.read_state(tick, &bytes);

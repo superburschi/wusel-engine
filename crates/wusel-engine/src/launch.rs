@@ -27,6 +27,14 @@ pub struct Launch {
     pub changes: Changes,
 }
 
+/// A map of Settlers IV: a file of the game or of our editor, or made by its name.
+pub fn open_map(path: &Path) -> anyhow::Result<MapFile> {
+    match wusel_match::setup::MapData::open(GameId::S4, path).map_err(anyhow::Error::msg)? {
+        wusel_match::setup::MapData::S4(map) => Ok(*map),
+        _ => anyhow::bail!("{}: the land of another game", path.display()),
+    }
+}
+
 /// The tribes of a quick match: the game's own, and with "More tribes" those of other games.
 pub fn quick_tribes() -> Vec<u8> {
     let more = crate::options::on("more_tribes");
@@ -119,7 +127,7 @@ struct MapInfo {
 
 impl MapInfo {
     fn read(path: &Path) -> MapInfo {
-        let Ok(m) = wusel_match::setup::random::settlers_iv(path) else { return MapInfo::default() };
+        let Ok(m) = open_map(path) else { return MapInfo::default() };
         let g = m.general().ok();
         let tribes: Vec<u8> = m.players().unwrap_or_default().iter().map(|p| p.tribe.min(255) as u8).collect();
         let setup = m.chunks.iter().filter(|c| c.kind == 3 && c.subtype < 10).min_by_key(|c| c.subtype).and_then(|c| m.unpack(c).ok());
