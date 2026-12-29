@@ -503,7 +503,7 @@ impl Menu {
         if own.is_some() && self.at.free.showing {
             let all = super::computers::builds(&self.computers_here(s, n));
             let names = std::iter::once(self.t("showcase-same")).chain(self.build_names(&all)).collect();
-            let at = self.at.free.shown_here.as_ref().and_then(|ai| all.iter().position(|b| b.ai == *ai)).map_or(0, |at| at + 1);
+            let at = self.at.free.shown_here.as_ref().and_then(|c| all.iter().position(|b| b.ai == c.ai)).map_or(0, |at| at + 1);
             if !all.is_empty() {
                 page = page.with("build", Body::Pick(self.pick("show-build", "build", names, at)));
             }
@@ -616,7 +616,9 @@ impl Menu {
                 return false;
             }
             (What::Choose(b), "show-build") => {
-                self.at.free.shown_here = b.checked_sub(1).and_then(|b| builds(&self.computers_here(s, n)).get(b).map(|c| c.ai.clone()));
+                let other = s.places.iter().find_map(|p| p.computer.clone());
+                let new = b.checked_sub(1).and_then(|b| builds(&self.computers_here(s, n)).get(b).cloned());
+                self.at.free.shown_here = new.map(|c| other.map_or(c.clone(), |o| Computer::like(&c.ai, &o)));
                 return false;
             }
             (What::Choose(b), "build") => {

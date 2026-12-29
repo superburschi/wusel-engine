@@ -320,6 +320,9 @@ pub fn pictures(folder: &Path, german: bool, fine: bool) -> Result<Vec<(String, 
         large(&mut p, &format!("iv.bar.{}", n + 1), first, (9, 8, 9, 9), (3, 5), (30, 95 * n as u32))?;
     }
     large(&mut p, "iv.slab", 149, (8, 8, 9, 9), (3, 7), (70, 40))?;
+    // (the brown plate in red: for what is only being tried out)
+    let red = |n: usize| Ok::<_, String>(reddened(&art::grown(&get(n)?, (9 * k, 8 * k, 9 * k, 9 * k), (3, 5), &moss, (30 * k, 0), Fade { left: 3, top: 3, right: 1, bottom: 1 }.by(k))));
+    buttons(&mut p, "iv.trial", red(151)?, red(152)?);
     let (key, down) = (get(128)?, get(129)?);
     buttons(&mut p, "iv.key", key, down);
 
@@ -338,10 +341,15 @@ pub fn pictures(folder: &Path, german: bool, fine: bool) -> Result<Vec<(String, 
         ("down", 113),
         ("star", 253),
         ("computer", 93),
+        // (how strong one is: the game's own computers, from yellow to red)
+        ("easy", 93),
+        ("fair", 95),
+        ("hard", 97),
     ];
     for (name, n) in signs {
         p.add(&format!("iv.sign.{name}"), get(n)?);
     }
+    p.add("iv.sign.classic", art::grey(&get(93)?));
     p.add("iv.sign.laurel", art::squared(&art::trimmed(&get(146)?)));
     // (whoever has not got the Mission CD has others for some of them)
     let more = Source::of(folder, 18, fine).ok().filter(|s| s.k() == k);
@@ -583,6 +591,17 @@ fn yellow(i: &Image) -> Image {
         let more = f32::from(p[1].saturating_sub(p[0].max(p[2])));
         p[0] = (f32::from(p[0]) + 1.45 * more).min(255.0) as u8;
         p[1] = (f32::from(p[1]) + 0.2 * more).min(255.0) as u8;
+    }
+    out
+}
+
+/// Brown wood in red.
+fn reddened(i: &Image) -> Image {
+    let mut out = i.clone();
+    for p in out.rgba.chunks_exact_mut(4) {
+        for (c, by) in p.iter_mut().zip([1.22, 0.72, 0.6]) {
+            *c = (f32::from(*c) * by).min(255.0) as u8;
+        }
     }
     out
 }
@@ -1284,6 +1303,30 @@ fn colour(p: &Person) -> Option<Node> {
     p.cells.iter().any(of).then(|| press(id(&format!("color:{number}")), row(vec![disc(*color, *number)])).plate(Plate::Quiet).pad(-12.0, 0.0).help(&name))
 }
 
+/// The signs of the computer players say how strong they are, and a press on one goes on to the next strength, as in the
+/// original. Where one plays at the place of whoever sits here (the page that shows it), the mouse stands beside its sign.
+fn strengths(mut n: Node, t: &People) -> Node {
+    let strong = |c: &Cell| if let Cell::Sign(s @ (Sign::Easy | Sign::Fair | Sign::Hard | Sign::Classic)) = c { Some(*s) } else { None };
+    for p in &t.rows {
+        let Some((at, s)) = p.cells.iter().enumerate().find_map(|(at, c)| Some((at, strong(c)?))) else { continue };
+        let Some(cell) = n.kids.iter_mut().find(|k| k.id == p.id).and_then(|k| k.kids.get_mut(at)) else { continue };
+        // (at the right end of the line)
+        let mut all = vec![space().wide(), sign(s, 34.0), space().width(Len::Units(10.0))];
+        if p.seat.is_some() {
+            all.splice(1..1, [sign(Sign::Mouse, 34.0), space().width(Len::Units(6.0))]);
+        }
+        let all = row(all).gap(0.0);
+        // (whoever may choose the team of a place may choose who plays there)
+        let team = p.cells.iter().find_map(|c| if let Cell::Press { id: i, .. } = c { (1..=t.rows.len()).find(|n| *i == id(&format!("team:{n}"))) } else { None });
+        let name = p.cells.iter().find_map(|c| if let Cell::Press { name, .. } | Cell::Name(name) = c { Some(name.clone()) } else { None });
+        *cell = match team {
+            Some(n) => press(id(&format!("strength:{n}")), all).plate(Plate::Quiet).pad(0.0, 0.0).help(name.as_deref().unwrap_or_default()),
+            None => all,
+        };
+    }
+    n
+}
+
 /// A match before it begins: who plays, on the left; the map on the right; what is said, or to be known, below.
 fn lobby(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     if !Places::fits(b, room, 26.0) || b.h > 640.0 {
@@ -1348,8 +1391,19 @@ fn lobby(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     let broad = |y: f32| if y > PLATE.1 - 6.0 { (b.w - PLATE.0 - 6.0 - x).min(l) } else { l };
     let people = broad(end);
     b.ornament(space().look("sunk"), x, y, people, end - y);
+    // (nothing but signs in the last column: it is as narrow as they are, and there on every screen)
+    let people_of = |t: &People| {
+        let mut t = t.clone();
+        if let Some(c) = t.columns.last_mut().filter(|_| t.rows.iter().all(|r| matches!(r.cells.last(), Some(Cell::Sign(_) | Cell::Empty)))) {
+            (c.w, c.least) = (Len::Units(124.0), 124.0);
+        }
+        t
+    };
     match (page.part("people"), page.part("story")) {
-        (Some(Body::People(t)), _) => b.put(scroll(page.id.at(3), wusel_ui::skin::people_with(t, &colour).height(Len::Fit)), x + 8.0, y + 6.0, people - 14.0, end - y - 12.0),
+        (Some(Body::People(t)), _) => {
+            let t = &people_of(t);
+            b.put(scroll(page.id.at(3), strengths(wusel_ui::skin::people_with(t, &colour), t).height(Len::Fit)), x + 8.0, y + 6.0, people - 14.0, end - y - 12.0)
+        }
         (_, Some(Body::Story { title, text, .. })) => b.put(column(vec![label(title).tone(Tone::Accent).lines(2), rich(text).times(SMALL)]).gap(6.0), x + 14.0, y + 10.0, people - 28.0, end - y - 20.0),
         _ => {}
     }
@@ -2406,6 +2460,8 @@ fn maps(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
 struct Entries<'a> {
     groups: Vec<Vec<&'a Item>>,
     last: Vec<&'a Item>,
+    /// What is only being tried out: apart from the others, smaller, and red.
+    trial: Option<&'a Item>,
     quit: Option<&'a Item>,
     switch: Option<&'a Item>,
     news: Option<&'a Item>,
@@ -2423,6 +2479,10 @@ impl<'a> Entries<'a> {
     const NEXT: f32 = 37.0;
     /// More of it between two groups.
     const GROUP: f32 = 8.0;
+    /// The same where one more stands between them.
+    const CLOSE: (f32, f32) = (34.5, 6.5);
+    /// How much narrower at each side that one is.
+    const IN: f32 = 14.0;
     const FROM: f32 = 129.0;
     const QUIT: f32 = 511.0;
     /// How large the stone beside the friends is.
@@ -2439,8 +2499,8 @@ impl<'a> Entries<'a> {
         let some = |names: &[&str]| names.iter().filter_map(|n| find(n)).collect::<Vec<_>>();
         let groups = [some(&["people"]), some(&["tutorial", "extras"]), some(&["campaigns", "maps", "online"])];
         let last = some(&["saves", "editor", "options"]);
-        let quit = find("quit");
-        let known = groups.iter().map(Vec::len).sum::<usize>() + last.len() + usize::from(quit.is_some());
+        let (trial, quit) = (find("showcase"), find("quit"));
+        let known = groups.iter().map(Vec::len).sum::<usize>() + last.len() + usize::from(trial.is_some()) + usize::from(quit.is_some());
         if known != all.len() || groups.iter().any(Vec::is_empty) {
             return None;
         }
@@ -2450,7 +2510,7 @@ impl<'a> Entries<'a> {
         // (a long name of a player is cut off, it does not change the page)
         let widest = all.iter().filter(|i| i.id != id("people")).map(|i| board::wide(&i.name, Role::Label, theme)).fold(0.0, f32::max);
         let fits = !b.low && b.w >= 780.0 && Self::HIGH * b.z >= room.finger.max(44.0) && widest <= (w - 20.0) * b.z * 1.15;
-        fits.then_some(Entries { groups: groups.into(), last, quit, switch: s.switch, news: s.news, party: s.party, seen: seen.first().copied(), foot, x, w })
+        fits.then_some(Entries { groups: groups.into(), last, trial, quit, switch: s.switch, news: s.news, party: s.party, seen: seen.first().copied(), foot, x, w })
     }
 
     fn arrange(self, room: &Room, mut b: Ground, theme: &Theme, hd: bool) -> Node {
@@ -2494,17 +2554,25 @@ impl<'a> Entries<'a> {
                 b.put(board::acts(s, n).help(&format!("{}: {}", s.name, s.help)), x + w - 20.0 - side / 2.0, y + 1.5, side, side);
             }
         };
+        let (next, group_gap) = if self.trial.is_some() { Self::CLOSE } else { (Self::NEXT, Self::GROUP) };
         let mut y = Self::FROM;
         for group in &self.groups {
             for i in group {
                 one(&mut b, i, y);
-                y += Self::NEXT;
+                y += next;
             }
-            y += Self::GROUP;
+            y += group_gap;
         }
-        let below = if self.quit.is_some() { Self::QUIT - Self::GROUP } else { Self::QUIT + Self::NEXT };
+        let below = if self.quit.is_some() { Self::QUIT - group_gap } else { Self::QUIT + next };
         for (n, i) in self.last.iter().rev().enumerate() {
-            one(&mut b, i, below - (n + 1) as f32 * Self::NEXT);
+            one(&mut b, i, below - (n + 1) as f32 * next);
+        }
+        if let Some(i) = self.trial {
+            // (in the middle of what is left between the others)
+            let (from, to) = (y - group_gap - next + Self::HIGH, below - self.last.len() as f32 * next);
+            let sign = picture(id("iv.level.normal"), 28.0 * z, 21.0 * z);
+            let what = row(vec![space().wide(), sign, label(&i.name).lines(1), space().wide()]).gap(8.0 * z);
+            b.put(board::acts(i, press(i.id, what).look("trial")), x + Self::IN, (from + to - Self::HIGH) / 2.0, w - 2.0 * Self::IN, Self::HIGH);
         }
         if let Some(i) = self.quit {
             one(&mut b, i, Self::QUIT);

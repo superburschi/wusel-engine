@@ -2179,7 +2179,6 @@ impl ApplicationHandler for App {
         {
             match press {
                 debug_view::Press::Look { back } => look_further(r, back),
-                debug_view::Press::Own => look_at(r, None),
                 debug_view::Press::Aid { lab } => {
                     if let Some(s) = r.table.as_mut().map(|t| &mut t.session).or(r.scene.as_mut().map(|s| &mut s.session)) {
                         s.turn_aid(lab);
@@ -2677,6 +2676,8 @@ fn draw_debug(r: &mut Running, view: &wgpu::TextureView) {
         r.debug.draw(&r.gpu, r.format, view, size, &t.session, under, looks, beside);
     } else if let Some(sc) = &r.scene {
         let times = if r.is_split() { 1.0 } else { upscale::factor(size.1).max(1.0) };
+        // (nor over how long the peace lasts)
+        let top = top.max(sc.ui.peace_reaches() * sc.enlarged * times);
         let beside = debug_view::Beside { top, left: ui::PANEL_WIDTH * sc.enlarged * times, right, names: &|word| sc.ui.called(word) };
         r.debug.draw(&r.gpu, r.format, view, size, &sc.session, debug_view::Under::of_scene(sc, r.cursor), looks, beside);
     }
@@ -3579,7 +3580,7 @@ fn without_window(args: Args) -> Result<()> {
             });
             let middle = (f64::from(w) / 2.0, f64::from(h) / 2.0);
             let looks = debug_view::Looks { may: scene.may_look(), at: scene.looks_at(), plays: true, speed: scene.speed_now(), aids: scene.session.aids() };
-            debug.draw(&gpu, format, view, (w, h), &scene.session, debug_view::Under::of_scene(&scene, middle), looks, debug_view::Beside { left: ui::PANEL_WIDTH * scene.enlarged, names: &|word| scene.ui.called(word), ..debug_view::Beside::NOTHING });
+            debug.draw(&gpu, format, view, (w, h), &scene.session, debug_view::Under::of_scene(&scene, middle), looks, debug_view::Beside { top: scene.ui.peace_reaches() * scene.enlarged, left: ui::PANEL_WIDTH * scene.enlarged, names: &|word| scene.ui.called(word), ..debug_view::Beside::NOTHING });
             if cursor::painted() {
                 let id = Some(cursor::choose(&scene, cursor::Input { scrolling: scene.scrolling, ..Default::default() }));
                 let mut pointer = cursor::Cursors::default();

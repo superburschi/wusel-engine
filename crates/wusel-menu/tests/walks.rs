@@ -3912,7 +3912,7 @@ fn the_menu_of_an_original_game() {
         _ => Vec::new(),
     };
     // as little as possible, and nothing is further away than two steps
-    let all = ["Tutorial", "Campaigns", "Single player", "Multiplayer", "Load game", "Profile: Anna", "Help", "Map editor", "Options", "Quit"];
+    let all = ["Tutorial", "Campaigns", "Single player", "Multiplayer", "Load game", "Profile: Anna", "Help", "AI test", "Map editor", "Options", "Quit"];
     assert_eq!(names(&d, "main"), all);
     // what friends see of whoever plays is chosen beside their number
     let aside = |d: &Desk| d.menu.shown().aside.iter().map(|i| i.name.to_string()).collect::<Vec<_>>();
