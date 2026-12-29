@@ -36,12 +36,17 @@ pub struct Shelf {
     visited: bool,
 }
 
+/// The library of this player.
+pub(super) fn start() -> Library {
+    let mut config = Config::new(&crate::platform::get().save_dir());
+    config.folders = gather::library_folders();
+    config.collections = collections::known();
+    Library::start(config)
+}
+
 impl Shelf {
     pub fn open() -> Self {
-        let mut config = Config::new(&crate::platform::get().save_dir());
-        config.folders = gather::library_folders();
-        config.collections = collections::known();
-        let library = Library::start(config);
+        let library = start();
         library.collect_for(collected());
         Self {
             library,

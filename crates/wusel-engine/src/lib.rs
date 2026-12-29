@@ -1040,6 +1040,8 @@ pub struct Running {
     pub(crate) over: Option<home::over::Over>,
     /// The small windows over it, which do not stop it.
     pub(crate) asides: home::aside::Asides,
+    /// Something for the match that is loaded while it goes on.
+    pub(crate) fetch: Option<home::into_3d::Fetch>,
     /// The match has ended for the people here.
     pub(crate) after: home::after::After,
     /// Whose event is being handled in a split screen: their part of the window.
@@ -1353,6 +1355,7 @@ impl App {
             home: None,
             over: None,
             asides: Default::default(),
+            fetch: None,
             after: Default::default(),
             part: home::over::WHOLE,
             view: 0,
@@ -2844,7 +2847,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
             return;
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
-        table::Out::SwitchLook => return r.fade.ask(fade::Asked::Table),
+        table::Out::SwitchLook => return home::into_3d::pressed(r),
         table::Out::RelationColours => match table::turn_colors() {
             Some(text) => Ok(text),
             None => return,

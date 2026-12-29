@@ -187,6 +187,8 @@ pub(crate) enum Then {
     /// It belongs to the client.
     Client,
     Nothing,
+    /// The land in 3D: the client has all it needs, or it is this source.
+    Solid(Option<String>),
     /// The last answer is "yes": do this.
     Do(Vec<Out>),
     /// Whether there shall be an icon on the desktop: "no" is an answer, too.

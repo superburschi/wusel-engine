@@ -4265,6 +4265,17 @@ fn experimental_things() {
     assert_eq!(rules(&d), [0, 0]);
     let all = tribes(&mut d);
     assert!(all.contains("Show experimental things") && !all.contains("Dark Tribe"), "{all}");
+    // what the player sees alone is there as soon as it is on, so that it can be switched off
+    let shows = |value: i32| {
+        let mut d = desk(sample::full());
+        let like = d.menu.world.options.iter().find(|o| o.key == "guests").cloned().unwrap();
+        d.menu.world.options.push(Opt { key: "experimental".into(), value: 0, ..like.clone() });
+        d.menu.world.options.push(Opt { key: "view_3d".into(), value, presets: None, ..like });
+        d.show("options");
+        d.say("search", What::Text("opt-view-3d".into()));
+        entries(&d).contains(&"opt:view_3d".into())
+    };
+    assert_eq!([shows(0), shows(1)], [false, true]);
     // the quiet line says what it means, and whoever wants it has it at once
     d.click("experiments");
     assert!(d.ui.is_open("message") && !d.ui.is_open(id("choose").at(0)));
@@ -7572,6 +7583,33 @@ fn cheats_are_asked_for_once() {
     d.wait(0.5);
     d.click("answer:1");
     assert_eq!(said(&d), [1, 1]);
+}
+
+/// The key for other pictures asks about the land in 3D: the match goes on with either answer. Where a game is
+/// missing for it, there are the pages that say where to get it, and they end like all others.
+#[test]
+fn the_land_in_3d_is_asked_for() {
+    let mut d = desk(sample::full());
+    let source = d.menu.world.sources.iter().find(|s| !s.built_in).map(|s| s.id.clone()).expect("a source");
+    d.menu.world.bare = true;
+    d.menu.refresh(&mut d.ui);
+    let said = |d: &Desk| [false, true].map(|yes| d.asked(|o| *o == Out::Solid(yes)));
+    d.menu.ask_solid(&mut d.ui, None, Some(35));
+    d.wait(0.5);
+    assert!(d.reads("The land in 3D?") && d.texts().join("|").contains("35 MB"), "{:?}", d.texts());
+    d.key(Key::Escape);
+    d.wait(0.5);
+    assert_eq!(said(&d), [1, 0]);
+    d.menu.ask_solid(&mut d.ui, None, None);
+    d.wait(0.5);
+    assert!(!d.texts().join("|").contains(" MB"), "{:?}", d.texts());
+    d.click("answer:1");
+    assert_eq!(said(&d), [1, 1]);
+    d.menu.ask_solid(&mut d.ui, Some(&source), None);
+    d.wait(0.5);
+    d.click("answer:1");
+    d.wait(0.5);
+    assert_eq!((said(&d), d.menu.page(), d.menu.world.bare), ([1, 1], "sources", false));
 }
 
 /// Wherever a match is listed, everybody reads that somebody cheated in it, or may.

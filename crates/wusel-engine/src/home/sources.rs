@@ -316,7 +316,8 @@ fn keep(folders: &mut BTreeMap<String, PathBuf>, folder: &Path) {
 /// Of II (ground) and III, as far as they are here and switched on.
 static PACKS: Mutex<[Option<PathBuf>; 2]> = Mutex::new([None, None]);
 
-fn know_packs(library: &Library) {
+/// From now on the graphics, music and models are used that are installed there.
+pub(super) fn know_packs(library: &Library) {
     let first = |g| library.graphics(g).into_iter().next();
     *PACKS.lock().unwrap_or_else(PoisonError::into_inner) = [first(Graphics::Ground), first(Graphics::S3)];
     records::use_own(library.music(GameId::S2));

@@ -5,7 +5,7 @@
 //! the word the original wants for it. What they do is the client's ([`Out::Trick`]).
 
 use crate::{
-    menu::{Menu, Over, Then},
+    menu::{Menu, Over, Question, Then},
     out::Out,
     words::plain,
     world::*,
@@ -135,5 +135,18 @@ impl Menu {
     pub fn ask_cheats(&mut self, ui: &mut Ui) {
         let q = self.question("ask-cheats", "ask-cheats-text", &["no", "ask-cheats-yes"]);
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Cheats));
+    }
+
+    /// Whether they want the land of their match in 3D. `source`: what has to come first, else `megabytes` to
+    /// load for it.
+    pub fn ask_solid(&mut self, ui: &mut Ui, source: Option<&str>, megabytes: Option<u32>) {
+        let (more, yes) = match (source, megabytes) {
+            (Some(_), _) => (Some(self.t("ask-3d-game")), "ask-3d-show"),
+            (None, Some(n)) => (Some(self.tw("ask-3d-load", &[("size", &n.to_string())])), "ask-3d-do"),
+            (None, None) => (None, "ask-3d-on"),
+        };
+        let text = [Some(self.t("ask-3d-text")), more].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+        let q = Question { text, ..self.question("ask-3d", "", &["no", yes]) };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Solid(source.map(str::to_string))));
     }
 }

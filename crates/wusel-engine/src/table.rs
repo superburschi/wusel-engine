@@ -476,6 +476,8 @@ pub struct Play {
     /// The tick when the computer players were asked what they think.
     listened: Option<u32>,
     banner: Option<String>,
+    /// How far something is that is being loaded for the match while it goes on.
+    pub(crate) loads: Option<String>,
     /// Name of the map, for the replay and savegames.
     pub(crate) title: String,
     /// What that says of itself, for the help and for savegames; nothing in campaigns.
@@ -588,7 +590,7 @@ impl Play {
             by_itself: Default::default(),
             listened: None,
             resyncs: session.resyncs(),
-            banner: None, title, words: String::new(), named: None, mission: None, replay, autosave,
+            banner: None, loads: None, title, words: String::new(), named: None, mission: None, replay, autosave,
             mode: None,
             options,
             playback: None,
@@ -1251,6 +1253,7 @@ impl Play {
         } else if let Some(m) = self.mode.filter(|m| m.speed != 1.0 && !m.watches && !self.table.tells_speed()) {
             signs.push(tr!("game-speed", speed = pace::said(m.speed, m.reached).as_str()));
         }
+        signs.extend(self.loads.clone());
         self.table.sign((!signs.is_empty()).then(|| (signs.join("   "), peace.is_some_and(|p| p.warns()))));
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let now = Some((now.as_secs() / 60, savegame::written()));
