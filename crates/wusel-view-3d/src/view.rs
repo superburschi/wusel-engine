@@ -307,6 +307,12 @@ impl<R: Realm> Played<R> {
         Sight::new(self, view, [size.0 as f32, size.1 as f32])
     }
 
+    /// What the camera looks at, and how far around it something can be seen: nobody has to tell more.
+    pub fn about(view: &View) -> ([f32; 2], f32) {
+        let ([x, _, z], far) = view.reach(wild::LIGHT.fades[1]);
+        ([x, z], far)
+    }
+
     /// Where a node of the scene is.
     pub fn place(&self, x: u16, y: u16) -> [f32; 2] {
         self.show.terrain.shape.place(self.realm.node(x, y))

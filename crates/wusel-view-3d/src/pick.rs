@@ -192,6 +192,14 @@ impl<'a, R: Realm> Sight<'a, R> {
         self.everywhere([from[0] + x / 2.0, (from[1] + to[1]) / 2.0, from[2] + z / 2.0])
     }
 
+    /// The same for any place, by the column and the row of the land, also between the nodes; `up`: so many pixels
+    /// of the old pictures above the ground.
+    pub fn over(&self, [column, row]: [f32; 2], up: f32) -> impl Iterator<Item = Spot> {
+        let realm = &self.played.realm;
+        let [x, z] = realm.shape().at(column, row);
+        self.everywhere([x, realm.level([x, z]) + up * realm.shape().field / self.played.pixels()[0], z])
+    }
+
     /// The part of the map where single nodes matter: what is seen of it, but no more than there is around the
     /// middle of the picture. Towards the horizon they are too small to tell apart.
     pub fn near(&self) -> Window {
