@@ -1057,7 +1057,7 @@ fn inhabitant_amount(g: &mut Game, _: &mut Lua, a: &A) -> Vec<Value> {
         };
         if g.is_military_type(e.tribe, bd.btype) {
             // everybody inside
-            let inside = g.mil.towers.get(&id).filter(|t| t.uid == e.uid).map(|_| g.tower_counts(id).0);
+            let inside = g.mil.towers.get(&id).filter(|t| t.uid == e.uid).map(|_| g.inside_tower(id));
             sum += inside.map_or(i32::from(g.building_inhabited(id)), |[swords, bows]| i32::from(swords) + i32::from(bows));
         } else if bd.worker == 0 {
             // As implemented in the original: counts buildings *without*

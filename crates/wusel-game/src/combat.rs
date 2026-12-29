@@ -329,7 +329,7 @@ impl Game {
             self.set_target(id, target, chasing, next_full);
         }
         // movement
-        let walker = self.entities.settler(id).unwrap().walker.clone();
+        let walker = self.entities.settler(id).unwrap().walker.outline();
         let stale = matches!(walker.state, State::Idle | State::Failed | State::Arrived);
         let goal = if let Some((to, flags)) = heading {
             if stale || pos.dist(to) <= 4 || walker.target.dist(to) > 2 {

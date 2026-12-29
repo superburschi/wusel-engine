@@ -678,6 +678,7 @@ impl Rules {
         }
         r.change(changes, &mut hash);
         r.changes = changes.clone();
+        r.animals = Default::default();
         if hash != original.hash {
             r.hash = hash;
             r.original = Some(Arc::new(original.clone()));

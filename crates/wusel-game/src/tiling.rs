@@ -53,8 +53,6 @@ pub struct Tiling {
     /// The square with the first tile of every sector and of every eco-sector, by their numbers
     /// (from 1 on).
     firsts: [Arc<Vec<usize>>; 2],
-    /// Somebody owns water: what is an eco-sector then depends on the order in which all are found.
-    owned_water: bool,
     /// How often all components were worked out.
     #[cfg(test)]
     all_anew: u32,
@@ -86,6 +84,17 @@ impl Bond {
     fn number(self, t: &Tile) -> u32 {
         if self == Bond::Sector { t.sector } else { t.eco }
     }
+
+    fn number_mut(self, t: &mut Tile) -> &mut u32 {
+        if self == Bond::Sector { &mut t.sector } else { &mut t.eco }
+    }
+
+    /// Whether `b` is water that somebody owns, beside their own land `a`. Such water is an eco-sector
+    /// for itself. Land beside it belongs to the first of them if that has a lower number than all of
+    /// the land.
+    fn shore(self, a: &Tile, b: &Tile) -> bool {
+        self == Bond::Eco && self.has(a) && b.ty & CLASS_WATER != 0 && a.owner() == b.owner()
+    }
 }
 
 /// How the land around some squares hangs together through them.
@@ -93,12 +102,15 @@ impl Bond {
 struct Seams {
     /// Tiles outside that do so, each with the lowest of those.
     outside: Vec<(u32, u32)>,
+    /// Owned water outside, each with the lowest tile of the land that it touches there.
+    shores: Vec<(u32, u32)>,
     /// The tiles inside, each with one outside that it belongs to.
     inside: Vec<(u32, u32)>,
 }
 
 impl Seams {
-    /// `None` if there are tiles inside that belong to nothing outside. `inside`: sorted.
+    /// `None` if there are tiles inside that belong to nothing outside, or water that somebody owns:
+    /// what happens there can change more than the squares themselves. `inside`: sorted.
     fn of(tiles: &Pieces<Tile, 64>, inside: &[u32], bond: Bond) -> Option<Seams> {
         fn root(up: &mut [usize], mut i: usize) -> usize {
             while up[i] != i {
@@ -107,11 +119,23 @@ impl Seams {
             }
             i
         }
+        let owned_water = |t: &Tile| t.owner() > 0 && t.ty & CLASS_WATER != 0;
+        if bond == Bond::Eco && inside.iter().any(|&id| owned_water(&tiles[id as usize])) {
+            return None;
+        }
         let mut all: Vec<u32> = inside.to_vec();
+        let mut shores = Vec::new();
         let mut up: Vec<usize> = (0..all.len()).collect();
         for i in 0..inside.len() {
             let t = &tiles[inside[i] as usize];
-            for &link in t.links.iter().filter(|l| bond.joins(t, &tiles[**l as usize])) {
+            for &link in &t.links {
+                let other = &tiles[link as usize];
+                if bond.shore(t, other) {
+                    shores.push((link, i));
+                }
+                if !bond.joins(t, other) {
+                    continue;
+                }
                 let known = inside.binary_search(&link).ok();
                 let j = known.or_else(|| (inside.len()..all.len()).find(|&j| all[j] == link)).unwrap_or(all.len());
                 if j == all.len() {
@@ -145,6 +169,9 @@ impl Seams {
             }
         }
         seams.outside.sort_unstable();
+        seams.shores.extend(shores.into_iter().map(|(water, i)| (water, lowest[root(&mut up, i)])));
+        seams.shores.sort_unstable();
+        seams.shores.dedup();
         Some(seams)
     }
 }
@@ -172,27 +199,6 @@ fn cell_type(w: &World, p: Pos) -> Option<u32> {
     Some(t)
 }
 
-fn flood(
-    tiles: &mut [Tile],
-    start: u32,
-    value: u32,
-    ok: impl Fn(&Tile) -> bool,
-    field: impl Fn(&mut Tile) -> &mut u32,
-) {
-    let mut q = VecDeque::from([start]);
-    *field(&mut tiles[start as usize]) = value;
-    while let Some(t) = q.pop_front() {
-        for k in 0..tiles[t as usize].links.len() {
-            let n = tiles[t as usize].links[k];
-            let nt = &mut tiles[n as usize];
-            if nt.alive && *field(nt) == 0 && ok(nt) {
-                *field(nt) = value;
-                q.push_back(n);
-            }
-        }
-    }
-}
-
 impl Tiling {
     pub fn new(w: &World) -> Self {
         let (across, down) = w.squares(SQUARE);
@@ -204,7 +210,6 @@ impl Tiling {
             free: Vec::new(),
             by_square: Pieces::of(Vec::new(), (across * down) as usize),
             firsts: Default::default(),
-            owned_water: false,
             #[cfg(test)]
             all_anew: 0,
         };
@@ -213,10 +218,8 @@ impl Tiling {
                 t.tile_square(w, sx, sy);
             }
         }
-        for id in FIRST_REAL..t.tiles.len() as u32 {
-            t.relink(w, id);
-        }
-        t.recompute_components();
+        (0..t.by_square.len()).for_each(|si| t.relink(w, si));
+        BONDS.into_iter().for_each(|bond| t.recompute_components(bond));
         t
     }
 
@@ -303,115 +306,123 @@ impl Tiling {
         self.by_square[si] = created;
     }
 
-    /// Recompute the links of tile `id` from its member cells.
-    fn relink(&mut self, w: &World, id: u32) {
-        let t = &self.tiles[id as usize];
-        if !t.alive {
-            return;
-        }
-        // members are within the tile's square: scan it
-        let (sx, sy) = (t.center.x / SQUARE, t.center.y / SQUARE);
-        let mut links = Vec::new();
-        for y in (sy * SQUARE - 1).max(0)..((sy + 1) * SQUARE + 1).min(w.h) {
-            for x in (sx * SQUARE - 1).max(0)..((sx + 1) * SQUARE + 1).min(w.w) {
+    /// Recompute the links of the tiles of a square from their cells.
+    fn relink(&mut self, w: &World, square: usize) {
+        let own = &self.by_square[square];
+        let Some(&first) = own.first() else { return };
+        // (they mostly follow each other)
+        let place = |id: u32| match own.get(id.wrapping_sub(first) as usize) {
+            Some(&there) if there == id => Some(id.wrapping_sub(first) as usize),
+            _ => own.iter().position(|&o| o == id),
+        };
+        let mut links = vec![Vec::new(); own.len()];
+        let (x0, y0) = (square as i32 % self.across * SQUARE, square as i32 / self.across * SQUARE);
+        for y in y0..(y0 + SQUARE).min(w.h) {
+            for x in x0..(x0 + SQUARE).min(w.w) {
                 let p = Pos::new(x, y);
-                if self.tile_of[w.idx(p)] != id {
+                let id = self.tile_of[w.idx(p)];
+                if id < FIRST_REAL {
                     continue;
                 }
+                let mut known = None;
                 for (dx, dy) in DIRS {
                     let n = p.offset(dx, dy);
                     if !w.inside(n) {
                         continue;
                     }
                     let o = self.tile_of[w.idx(n)];
-                    if o >= FIRST_REAL && o != id && !links.contains(&o) {
-                        links.push(o);
+                    if o < FIRST_REAL || o == id {
+                        continue;
+                    }
+                    if known.is_none() {
+                        known = place(id);
+                    }
+                    let Some(k) = known else { break };
+                    if !links[k].contains(&o) {
+                        links[k].push(o);
                     }
                 }
             }
         }
-        if self.tiles[id as usize].links != links {
-            self.tiles[id as usize].links = links;
+        for (k, links) in links.into_iter().enumerate() {
+            let id = self.by_square[square][k] as usize;
+            if self.tiles[id].links != links {
+                self.tiles[id].links = links;
+            }
         }
     }
 
-    /// Sectors (connectivity over shared class bits) and eco-sectors
+    /// Sectors (connectivity over shared class bits) or eco-sectors
     /// (connected tiles of the same owner > 0).
-    fn recompute_components(&mut self) {
-        let mut tiles = std::mem::take(&mut self.tiles).to_vec();
-        for t in tiles.iter_mut() {
-            t.sector = 0;
-            t.eco = 0;
-        }
-        let mut firsts = [Vec::new(), Vec::new()];
-        self.owned_water = false;
+    fn recompute_components(&mut self, bond: Bond) {
+        let tiles: Vec<&Tile> = self.tiles.iter().collect();
+        let mut numbers = vec![0u32; tiles.len()];
+        let mut firsts = Vec::new();
+        let mut open = Vec::new();
         for start in FIRST_REAL..tiles.len() as u32 {
-            let t = &tiles[start as usize];
-            if !t.alive {
+            let t = tiles[start as usize];
+            if !t.alive || numbers[start as usize] != 0 || bond == Bond::Eco && t.owner() == 0 {
                 continue;
             }
-            let (class, owner, sector, eco) = (t.ty & CLASSES, t.owner(), t.sector, t.eco);
-            let square = self.square_index(t.center.x / SQUARE, t.center.y / SQUARE);
-            self.owned_water |= owner > 0 && class & CLASS_WATER != 0;
-            if sector == 0 {
-                firsts[0].push(square);
-                flood(&mut tiles, start, firsts[0].len() as u32, |t| t.ty & class != 0, |t| &mut t.sector);
-            }
-            if owner > 0 && eco == 0 {
-                firsts[1].push(square);
-                let number = firsts[1].len() as u32;
-                flood(&mut tiles, start, number, |t| t.owner() == owner && t.ty & CLASS_LAND != 0, |t| &mut t.eco);
+            let (class, owner) = (t.ty & CLASSES, t.owner());
+            firsts.push(self.square_index(t.center.x / SQUARE, t.center.y / SQUARE));
+            let number = firsts.len() as u32;
+            numbers[start as usize] = number;
+            open.push(start);
+            while let Some(id) = open.pop() {
+                for &n in &tiles[id as usize].links {
+                    let (own, t) = (&mut numbers[n as usize], tiles[n as usize]);
+                    let joins = match bond {
+                        Bond::Sector => t.ty & class != 0,
+                        Bond::Eco => t.owner() == owner && t.ty & CLASS_LAND != 0,
+                    };
+                    if *own == 0 && t.alive && joins {
+                        *own = number;
+                        open.push(n);
+                    }
+                }
             }
         }
-        self.firsts = firsts.map(Arc::new);
-        self.tiles = tiles.into();
-        #[cfg(test)]
-        {
-            self.all_anew += 1;
+        for (i, number) in numbers.into_iter().enumerate() {
+            if bond.number(&self.tiles[i]) != number {
+                *bond.number_mut(&mut self.tiles[i]) = number;
+            }
         }
+        self.firsts[bond as usize] = Arc::new(firsts);
     }
 
-    /// The seams of the tiles in some squares, for sectors and eco-sectors. `None`: what happens there
-    /// can change more than the squares themselves.
-    fn seams(&self, squares: &[usize]) -> Option<[Seams; 2]> {
-        let mut inside: Vec<u32> = squares.iter().flat_map(|&s| self.by_square[s].iter().copied()).collect();
-        inside.sort_unstable();
-        let owned_water = |id: &u32| {
-            let t = &self.tiles[*id as usize];
-            t.owner() > 0 && t.ty & CLASS_WATER != 0
-        };
-        if self.owned_water || inside.iter().any(owned_water) {
+    /// The seams of the tiles in some squares, if none of these tiles belongs to a component that has
+    /// its first tile there or later: the numbers go by that.
+    fn seams(&self, squares: &[usize], bond: Bond) -> Option<Seams> {
+        if !self.begin_earlier(squares, bond) {
             return None;
         }
-        let [a, b] = BONDS.map(|bond| Seams::of(&self.tiles, &inside, bond));
-        a.zip(b).map(|(a, b)| [a, b])
+        let mut inside: Vec<u32> = squares.iter().flat_map(|&s| self.by_square[s].iter().copied()).collect();
+        inside.sort_unstable();
+        Seams::of(&self.tiles, &inside, bond)
     }
 
-    /// The numbers go by the first tile of each component: whether none of those in the squares
-    /// belongs to one that has its first tile there or later.
-    fn begin_earlier(&self, squares: &[usize]) -> bool {
-        let earlier = |bond: Bond, square: usize, t: &Tile| match bond.number(t) {
+    fn begin_earlier(&self, squares: &[usize], bond: Bond) -> bool {
+        let earlier = |square: usize, t: &Tile| match bond.number(t) {
             0 => true,
             n => self.firsts[bond as usize][n as usize - 1] < square,
         };
-        squares.iter().all(|&s| self.by_square[s].iter().all(|&id| BONDS.iter().all(|&b| earlier(b, s, &self.tiles[id as usize]))))
+        squares.iter().all(|&s| self.by_square[s].iter().all(|&id| earlier(s, &self.tiles[id as usize])))
     }
 
     /// After squares were cut anew: if the land around them hangs together through them as `before`,
     /// all components are what they were, and the new tiles get their numbers.
-    fn keep_components(&mut self, squares: &[usize], before: [Seams; 2]) -> bool {
-        let Some(now) = self.seams(squares) else { return false };
-        if now.iter().zip(&before).any(|(a, b)| a.outside != b.outside) {
+    fn keep_components(&mut self, squares: &[usize], bond: Bond, before: Seams) -> bool {
+        // (the new tiles have no numbers yet)
+        let Some(now) = self.seams(squares, bond) else { return false };
+        if now.outside != before.outside || now.shores != before.shores {
             return false;
         }
-        let [sectors, ecos] = now;
-        for (id, outside) in sectors.inside {
-            self.tiles[id as usize].sector = self.tiles[outside as usize].sector;
+        for (id, outside) in now.inside {
+            let number = bond.number(&self.tiles[outside as usize]);
+            *bond.number_mut(&mut self.tiles[id as usize]) = number;
         }
-        for (id, outside) in ecos.inside {
-            self.tiles[id as usize].eco = self.tiles[outside as usize].eco;
-        }
-        self.begin_earlier(squares)
+        self.begin_earlier(squares, bond)
     }
 
     /// Re-tile the squares containing `cells` after flags/owners changed.
@@ -421,8 +432,8 @@ impl Tiling {
         squares.sort();
         squares.dedup();
         let numbers: Vec<usize> = squares.iter().map(|&(sx, sy)| self.square_index(sx, sy)).collect();
-        let before = if self.begin_earlier(&numbers) { self.seams(&numbers) } else { None };
-        let mut touched: Vec<u32> = Vec::new();
+        let before = BONDS.map(|bond| self.seams(&numbers, bond));
+        let mut touched: Vec<usize> = Vec::new();
         // the tiles have the numbers that they would have in a new tiling
         let mut in_order = true;
         for (&(sx, sy), &si) in squares.iter().zip(&numbers) {
@@ -434,35 +445,29 @@ impl Tiling {
             }
             self.tile_square(w, sx, sy);
             in_order &= self.by_square[si] == old;
-            touched.extend(self.by_square[si].iter().copied());
             // neighbouring squares' tiles may link into this square
-            for (dx, dy) in [
-                (-1, -1),
-                (0, -1),
-                (1, -1),
-                (-1, 0),
-                (1, 0),
-                (-1, 1),
-                (0, 1),
-                (1, 1),
-            ] {
-                let (nx, ny) = (sx + dx, sy + dy);
+            for (nx, ny) in (sy - 1..=sy + 1).flat_map(|y| (sx - 1..=sx + 1).map(move |x| (x, y))) {
                 if nx >= 0 && ny >= 0 && nx < self.across && ny < self.down {
-                    touched.extend(self.by_square[self.square_index(nx, ny)].iter().copied());
+                    touched.push(self.square_index(nx, ny));
                 }
             }
         }
-        touched.sort();
+        touched.sort_unstable();
         touched.dedup();
-        for id in touched {
-            self.relink(w, id);
+        for square in touched {
+            self.relink(w, square);
         }
-        let kept = before.is_some_and(|before| self.keep_components(&numbers, before));
+        let mut before = before.into_iter();
+        let kept = BONDS.map(|bond| before.next().flatten().is_some_and(|before| self.keep_components(&numbers, bond, before)));
         if !in_order {
             self.canonicalize(w, &squares);
         }
-        if !kept {
-            self.recompute_components();
+        for (bond, _) in BONDS.into_iter().zip(kept).filter(|(_, kept)| !kept) {
+            self.recompute_components(bond);
+        }
+        #[cfg(test)]
+        {
+            self.all_anew += kept.contains(&false) as u32;
         }
     }
 
@@ -598,8 +603,8 @@ mod tests {
             assert_eq!(t.by_square, new.by_square, "round {round}");
             let told = |t: &Tiling| t.tiles.iter().map(|t| (t.ty, t.size, t.center, t.sector, t.eco, t.links.clone())).collect::<Vec<_>>();
             assert_eq!(told(&t), told(&new), "round {round}");
-            assert!(t.owned_water == new.owned_water && t.firsts == new.firsts, "round {round}");
+            assert!(t.firsts == new.firsts, "round {round}");
         }
-        t.all_anew - 1
+        t.all_anew
     }
 }

@@ -193,13 +193,15 @@ impl Game {
             (e.pos, s.is_carrier())
         };
         let kind = self.walker_kind(id);
-        let (walker, r) = {
+        // (he gets it back below)
+        let mut walker = std::mem::take(&mut self.entities.settler_mut(id).unwrap().walker);
+        let r = {
             let ents = &self.entities;
             let world = &self.world;
             // Whoever is after a machine walks straight up to it. For all others machines (the
             // marks around them, too) and building sites are in the way like busy settlers, or
             // they would wait there for ever.
-            let goal = ents.settler(id).unwrap().walker.target;
+            let goal = walker.target;
             let machine = |o: Id| (1..=6).contains(&o) || ents.vehicle(o).is_some();
             let occ = |p: Pos| -> Option<u8> {
                 let o = world.map_obj[world.idx(p)];
@@ -220,9 +222,7 @@ impl Game {
                 occ: &occ,
                 next_of: &next_of,
             };
-            let mut walker = ents.settler(id).unwrap().walker.clone();
-            let r = walker.walk(pos, &ctx);
-            (walker, r)
+            walker.walk(pos, &ctx)
         };
         self.entities.settler_mut(id).unwrap().walker = walker;
         match r {
@@ -355,22 +355,20 @@ impl Game {
                 room.iter_mut().filter(|r| **r == 1).for_each(|r| *r = 0);
             }
             // the ring behind the neighbours; 2d lies straight ahead
-            let ahead: Vec<u32> = crate::grid::hex_ring(2)
-                .into_iter()
-                .map(|(dx, dy)| {
-                    let c = pos.offset(dx, dy);
-                    match w.inside(c) && w.free(c) {
-                        false => 0,
-                        true if w.move_class(c) == cost::REPELLED => 1,
-                        true => 2,
-                    }
-                })
-                .collect();
+            let mut ahead = [0u32; 12];
+            for (n, (dx, dy)) in ahead.iter_mut().zip(crate::grid::hex_ring(2)) {
+                let c = pos.offset(dx, dy);
+                *n = match w.inside(c) && w.free(c) {
+                    false => 0,
+                    true if w.move_class(c) == cost::REPELLED => 1,
+                    true => 2,
+                };
+            }
             let weight = |d: usize| {
                 let sides = room[(d + 5) % 6] + room[(d + 1) % 6];
                 room[d] * (ahead[(2 * d + 11) % 12] + ahead[2 * d] + ahead[2 * d + 1] + sides + 2 * room[d])
             };
-            let weights: Vec<u32> = (0..6).map(weight).collect();
+            let weights: [u32; 6] = std::array::from_fn(weight);
             let mut r = self.rng.modulo(weights.iter().sum::<u32>().max(1));
             let pick = weights.iter().position(|&n| {
                 let here = r < n;
@@ -536,21 +534,45 @@ impl Game {
         }
     }
 
+    /// Where somebody stands who has nothing to do and whom nothing else looks after.
+    fn stands_about(&self, id: Id) -> Option<Pos> {
+        let e = self.entities.get(id)?;
+        let Kind::Settler(s) = &e.kind else { return None };
+        let stands = matches!(s.activity, Activity::Idle) && s.walker.state == crate::walk::State::Idle && s.visible && !s.wander && !s.strike;
+        let own_rules = crate::military::is_unit(s.stype) || crate::dark::autonomous(s.stype) || s.stype == crate::specialists::SABOTEUR;
+        (stands && !own_rules && !self.is_managed(id)).then_some(e.pos)
+    }
+
+    /// He is on a list of soldiers, specialists or workers of the Dark Tribe.
+    fn is_managed(&self, id: Id) -> bool {
+        self.mil.units.contains_key(&id) || self.specialists.units.contains_key(&id) || self.dark.workers.contains_key(&id)
+    }
+
+    /// Settlers without work step apart and off repelling cells; they look again every 1..4 ticks.
+    fn stand_about(&mut self, id: Id, pos: Pos) {
+        let on_his_way = self.step_left(id).is_some();
+        let d = match self.idle_walk(id, pos) {
+            Some(t) if on_his_way => t,
+            Some(t) => t.max(self.pause_after_idle_step(id)),
+            None => 1 + self.rng.modulo(4),
+        };
+        self.sched.register(id, d);
+    }
+
     pub fn update_settler(&mut self, id: Id) {
         // (most updates of soldiers end here)
         if self.stands_alone(id) {
             self.sched.register(id, 1);
             return;
         }
-        let Some(Entity {
-            kind: Kind::Settler(s),
-            pos,
-            ..
-        }) = self.entities.get(id).cloned()
-        else {
+        // (and most of the others only stand about)
+        if let Some(pos) = self.stands_about(id) {
+            self.stand_about(id, pos);
             return;
-        };
-        match s.activity.clone() {
+        }
+        let Some(Entity { kind: Kind::Settler(s), pos, .. }) = self.entities.get(id) else { return };
+        let (pos, s) = (*pos, s.outline());
+        match s.activity {
             Activity::Idle => {
                 // (priests of a temple in saves up to format 10)
                 if crate::military::is_unit(s.stype) && !self.mil.units.contains_key(&id) {
@@ -589,22 +611,11 @@ impl Game {
                         .walker
                         .go(to, wflag::CLOSE_ENOUGH | wflag::NEAREST);
                 }
-                let managed = self.specialists.units.contains_key(&id)
-                    || self.dark.workers.contains_key(&id)
-                    || self.mil.units.contains_key(&id);
-                if !managed && !s.wander && s.walker.state == crate::walk::State::Idle && s.visible {
+                if !s.wander && s.walker.state == crate::walk::State::Idle && s.visible && !self.is_managed(id) {
                     if s.strike {
                         self.strike_pose(id);
                     }
-                    // idle settlers step apart and off repelling cells;
-                    // re-checked every 1..4 ticks
-                    let on_his_way = self.step_left(id).is_some();
-                    let d = match self.idle_walk(id, pos) {
-                        Some(t) if on_his_way => t,
-                        Some(t) => t.max(self.pause_after_idle_step(id)),
-                        None => 1 + self.rng.modulo(4),
-                    };
-                    self.sched.register(id, d);
+                    self.stand_about(id, pos);
                     return;
                 }
                 if s.walker.state != crate::walk::State::Idle || s.wander {

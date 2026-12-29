@@ -208,11 +208,7 @@ impl Game {
             self.create_door(id, inv);
         }
         // an invulnerable door needs an enemy soldier on his way
-        let ordered = self.ordered_units(id);
-        if t.door_invulnerable
-            && !ordered
-                .iter()
-                .any(|&u| self.entities.get(u).is_some_and(|e| e.owner != owner))
+        if t.door_invulnerable && !self.ordered_units(id).iter().any(|&u| self.entities.get(u).is_some_and(|e| e.owner != owner))
         {
             self.mil.towers.get_mut(&id).unwrap().door_invulnerable = false;
         }
@@ -245,6 +241,17 @@ impl Game {
 
     /// (inside, ordered) per slot kind.
     pub fn tower_counts(&self, id: Id) -> ([u8; 2], [u8; 2]) {
+        let mut ordered = [0u8; 2];
+        for u in self.ordered_units(id) {
+            if let Some(k) = self.entities.settler(u).and_then(|s| slot_kind(s.stype)) {
+                ordered[k] += 1;
+            }
+        }
+        (self.inside_tower(id), ordered)
+    }
+
+    /// Who is in there, per slot kind.
+    pub fn inside_tower(&self, id: Id) -> [u8; 2] {
         let t = &self.mil.towers[&id];
         let mut inside = [0u8; 2];
         for &s in t.slots.iter().chain(std::iter::once(&t.guard)) {
@@ -252,13 +259,7 @@ impl Game {
                 inside[k] += 1;
             }
         }
-        let mut ordered = [0u8; 2];
-        for u in self.ordered_units(id) {
-            if let Some(k) = self.entities.settler(u).and_then(|s| slot_kind(s.stype)) {
-                ordered[k] += 1;
-            }
-        }
-        (inside, ordered)
+        inside
     }
 
     /// Calls soldiers to a tower that wants more of them.
@@ -384,7 +385,7 @@ impl Game {
         let Some((owner, at, _)) = self.tower_info(id) else {
             return;
         };
-        let (inside, _) = self.tower_counts(id);
+        let inside = self.inside_tower(id);
         let wish = self.mil.towers[&id].wish;
         if (inside[0] <= wish[0] && inside[1] <= wish[1])
             || self.enemy_fighter_within(at, owner, 10)

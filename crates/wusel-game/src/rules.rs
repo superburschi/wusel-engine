@@ -35,6 +35,8 @@ pub struct Rules {
     pub changes: wusel_stats::Changes,
     /// The rules without them, if they differ.
     pub(crate) original: Option<std::sync::Arc<Rules>>,
+    /// What `config` says about animals, once somebody has asked.
+    pub(crate) animals: std::sync::OnceLock<crate::animals::Known>,
 }
 
 pub(crate) fn fnv(h: &mut u64, bytes: &[u8]) {
@@ -214,6 +216,7 @@ impl Rules {
             numbers: Default::default(),
             changes: Default::default(),
             original: None,
+            animals: Default::default(),
         };
         // (the game reads these from its files, too, and takes what is written in its program)
         for b in rules.data.buildings.iter_mut().flat_map(|t| t.values_mut()) {

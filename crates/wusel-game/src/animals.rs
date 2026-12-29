@@ -100,6 +100,37 @@ pub struct Species {
     pub race: i32,
 }
 
+/// What every step of an animal asks for: by name it costs more than the step.
+#[derive(Debug, Clone)]
+pub(crate) struct Known {
+    species: [Species; 18],
+    /// How far it looks for somebody armed.
+    sight: usize,
+}
+
+impl Known {
+    fn of(c: &wusel_formats::cfg::Config) -> Known {
+        let species = std::array::from_fn(|s| {
+            let Some(name) = wusel_formats::defines::name(wusel_formats::defines::ANIMAL_TYPES, s as i32) else {
+                return Species::default();
+            };
+            Species {
+                land: c.int(name, "LAND_TYPE", 0),
+                huntable: c.int(name, "HUNTABLE", 0) == 1,
+                runaway: c.int(name, "RUNAWAY", 0) == 1,
+                race: c.int(name, "RACE", -1),
+            }
+        });
+        Known { species, sight: c.int("ANIMAL_DATA", "SEARCH_RAD", 10).clamp(1, 30) as usize }
+    }
+}
+
+impl crate::rules::Rules {
+    fn known_of_animals(&self) -> &Known {
+        self.animals.get_or_init(|| Known::of(&self.config))
+    }
+}
+
 /// What an animal is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AState {
@@ -217,18 +248,7 @@ impl Animals {
 impl Game {
     /// `Animals.cfg` data of a species.
     pub fn species(&self, s: u8) -> Species {
-        let Some(name) = wusel_formats::defines::name(wusel_formats::defines::ANIMAL_TYPES, s as i32)
-        else {
-            return Species::default();
-        };
-        let r = self.rules();
-        let c = &r.config;
-        Species {
-            land: c.int(name, "LAND_TYPE", 0),
-            huntable: c.int(name, "HUNTABLE", 0) == 1,
-            runaway: c.int(name, "RUNAWAY", 0) == 1,
-            race: c.int(name, "RACE", -1),
-        }
+        self.rules().known_of_animals().species.get(s as usize).copied().unwrap_or_default()
     }
 
     fn animal_data(&self, key: &str, default: i32) -> i32 {
@@ -560,7 +580,7 @@ impl Game {
         // Somebody armed is near (the original looks at every second update only).
         let fleeing = matches!(a.state, AState::Flee { .. });
         if sp.runaway && (fleeing || self.animals.rng.modulo(2) == 0) {
-            if let Some(threat) = self.armed_near(a.pos, self.animal_data("SEARCH_RAD", 10).clamp(1, 30) as usize) {
+            if let Some(threat) = self.armed_near(a.pos, self.rules().known_of_animals().sight) {
                 let (want, left) = match a.state {
                     AState::Flee { left } if left > 0 => (a.dir, left),
                     _ => (self.way_from(a.pos, threat), FLEE_STEPS),

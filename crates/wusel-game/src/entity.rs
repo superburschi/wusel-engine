@@ -99,6 +99,11 @@ impl Settler {
         }
     }
 
+    /// A copy for whoever decides what he does next: without his way, which is most of the work.
+    pub(crate) fn outline(&self) -> Settler {
+        Settler { walker: self.walker.outline(), activity: self.activity.clone(), ..*self }
+    }
+
     pub fn is_carrier(&self) -> bool {
         self.stype == crate::ids::settler::CARRIER || self.stype == crate::ids::settler::DONKEY
     }

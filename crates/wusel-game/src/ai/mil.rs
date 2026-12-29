@@ -2041,8 +2041,8 @@ fn weapons_for((swords, bows): (i64, i64), share: i64) -> (i64, i64) {
 
 /// Own finished towers (id, uid).
 fn own_towers(g: &Game, player: u8) -> Vec<(Id, u32)> {
-    let own = g.entities.of(player).filter(|e| e.alive);
-    own.filter(|e| g.mil.towers.get(&e.id).is_some_and(|t| t.uid == e.uid)).map(|e| (e.id, e.uid)).collect()
+    let own = g.mil.towers.iter().filter_map(|(id, t)| g.entities.get(*id).filter(|e| e.alive && e.owner == player && e.uid == t.uid));
+    own.map(|e| (e.id, e.uid)).collect()
 }
 
 fn nearest_own_tower(g: &Game, player: u8, p: Pos) -> Option<(Id, u32)> {

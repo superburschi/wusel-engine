@@ -757,30 +757,33 @@ impl Game {
         let w = &self.world;
         let mut s = SqStat::default();
         for y in sy * SQ..(sy * SQ + SQ).min(w.h) {
-            // (neighbours mostly have the same owner)
-            let mut run = (0, 0);
-            for x in sx * SQ..(sx * SQ + SQ).min(w.w) {
-                let i = (y * w.w + x) as usize;
-                let r = w.resource[i];
-                let k = (r >> 4) as usize;
-                if r & 15 != 0 && k < 8 {
-                    s.res[k] = s.res[k].saturating_add((r & 15) as u16);
+            let mut i = (y * w.w + sx * SQ) as usize;
+            let end = (y * w.w + (sx * SQ + SQ).min(w.w)) as usize;
+            while i < end {
+                let (resource, ground, owner) = (w.resource.rest(i), w.ground.rest(i), w.owner.rest(i));
+                let n = resource.len().min(end - i);
+                // (mostly there is nothing in a whole row, and it is all of one kind and owner)
+                if alike(&resource[..n], 0xFF) != Some(0) {
+                    for (i, &r) in (i..).zip(&resource[..n]) {
+                        let k = (r >> 4) as usize;
+                        if r & 15 != 0 && k < 8 {
+                            s.res[k] = s.res[k].saturating_add((r & 15) as u16);
+                        }
+                        // (what stands above ore)
+                        let above = if k < 6 { self.stands_at(i) } else { 0 };
+                        if above != 0 {
+                            let k = usize::from(above >> 4);
+                            s.res[k] = s.res[k].saturating_add(u16::from(above & 15));
+                        }
+                    }
                 }
-                // (what stands above ore)
-                let above = if k < 6 { self.stands_at(i) } else { 0 };
-                if above != 0 {
-                    let k = usize::from(above >> 4);
-                    s.res[k] = s.res[k].saturating_add(u16::from(above & 15));
+                match alike(&ground[..n], 0xF0) {
+                    Some(g) => s.ground[usize::from(g >> 4)] += n as u16,
+                    None => ground[..n].iter().for_each(|g| s.ground[usize::from(g >> 4)] += 1),
                 }
-                s.ground[(w.ground[i] >> 4) as usize] += 1;
-                let owner = w.owner[i];
-                if owner != run.0 {
-                    s.add_owned(run);
-                    run = (owner, 0);
-                }
-                run.1 += 1;
+                owner[..n].chunk_by(|a, b| a == b).for_each(|o| s.add_owned((o[0], o.len() as u16)));
+                i += n;
             }
-            s.add_owned(run);
         }
         s
     }
@@ -810,6 +813,13 @@ impl Game {
             self.ai.res.cursor = (c + 1) % total;
         }
     }
+}
+
+/// What all of these bytes are, as far as `mask` looks at them, if it is the same.
+#[inline]
+fn alike(row: &[u8], mask: u8) -> Option<u8> {
+    let first = *row.first()?;
+    (row.iter().fold(0, |d, b| d | (b ^ first)) & mask == 0).then_some(first & mask)
 }
 
 /// Building info by reference (`Game::building_info` clones).
