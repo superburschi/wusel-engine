@@ -12,7 +12,7 @@ use wusel_match::{GameId, Match, files};
 fn the_own_computer_player_tells_its_plans() {
     let Some(dir) = files::folder(GameId::S4) else { return };
     let rules = std::sync::Arc::new(Rules::load(&dir, false).unwrap());
-    let map = MapFile::open(&dir.join("Map/Multiplayer/Marathon.map")).unwrap();
+    let map = MapFile::open(&dir.join("Map/Multiplayer/SixPack.map")).unwrap();
     let mut m: Match = Game::from_map(&map, rules).unwrap().into();
     m.set_computer(1, Some(Computer::new(S4_OWN, 3)));
     let before = m.state_hash();

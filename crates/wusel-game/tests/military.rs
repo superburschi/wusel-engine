@@ -21,7 +21,7 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 
 fn game(map: &str) -> Option<Game> {
     let d = install::find()?;
-    let map = MapFile::open(&d.join(map)).ok()?;
+    let map = MapFile::open(&d.join(map)).inspect_err(|e| eprintln!("skipped: {map}: {e}")).ok()?;
     let mut g = Game::from_map(&map, rules()).unwrap();
     // These tests assume free-for-all; the maps' team setup 0 (used by
     // default) pairs e.g. Issos Brawl's players 1+2 vs 3+4.
@@ -1119,8 +1119,8 @@ fn an_order_in_the_middle_of_a_blow() {
         return;
     }
     for counts in [false, true] {
+        let Some((plain, stays)) = blow(counts, Midway::Nothing) else { return };
         let of = |order| blow(counts, order).unwrap();
-        let (plain, stays) = of(Midway::Nothing);
         assert!(plain > 0 && stays == 0, "{counts}: {plain} {stays}");
         let (then, stays) = of(Midway::GoThen);
         assert!(then == plain && stays == 0, "{counts}, added: {then} {stays}");

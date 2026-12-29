@@ -24,7 +24,7 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 
 fn game(map: &str) -> Option<Game> {
     let d = install::find()?;
-    let map = MapFile::open(&d.join(map)).ok()?;
+    let map = MapFile::open(&d.join(map)).inspect_err(|e| eprintln!("skipped: {map}: {e}")).ok()?;
     let mut g = Game::from_map(&map, rules()).unwrap();
     for (i, mp) in g.mil.players.iter_mut().enumerate() {
         mp.alliance = i as u8 + 1;
@@ -1367,6 +1367,7 @@ fn changed_ground_has_borders() {
 fn economy_mode_victory_after_one_hour() {
     let Some(d) = install::find() else { return };
     let Ok(map) = MapFile::open(&d.join(ISSOS)) else {
+        eprintln!("skipped: no {ISSOS}");
         return;
     };
     let mut setup = wusel_game::script::GameSetup::from_map(&map);

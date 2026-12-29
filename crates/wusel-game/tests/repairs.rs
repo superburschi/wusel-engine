@@ -21,7 +21,7 @@ fn rules() -> Arc<wusel_game::rules::Rules> {
 
 /// A match with the repairs or without them.
 fn game(map: &str, repairs: bool) -> Option<Game> {
-    let map = MapFile::open(&install::find()?.join(map)).ok()?;
+    let map = MapFile::open(&install::find()?.join(map)).inspect_err(|e| eprintln!("skipped: {map}: {e}")).ok()?;
     let mut g = Game::from_map(&map, rules()).unwrap();
     g.tweaks = Tweaks { small_repairs: repairs, sites_first: repairs, ..Tweaks::default() };
     Some(g)
