@@ -18,7 +18,7 @@ use wusel_view_3d::free::Files;
 use wusel_view_3d::pick::Under;
 use wusel_view_3d::second::{Choice, Second, folk, house, trade, ware};
 use wusel_view_3d::set::On;
-use wusel_view_3d::terms::{Doing, Folk, Puff, Who};
+use wusel_view_3d::terms::{Beast, Doing, Folk, Puff, Who};
 use wusel_view_3d::view::{Played, Sources};
 use wusel_view_s2::look::*;
 use wusel_view_s2::scene::{Fog, Land, Player, RoadKind, Scene, Thing, Way, What};
@@ -130,6 +130,27 @@ fn every_word_of_the_second_game_has_its_own_thing() {
         let body = played.stage.cast.body(Who::Person(Folk::Roman, trade(Job::Builder))).expect("a builder");
         assert!(played.stage.cast.act(body, Doing::Walk, Some(ware(good))).holds.is_some(), "{good:?} is carried");
     }
+}
+
+#[test]
+fn animals_the_tenth_lacks_are_ours() {
+    played!(played);
+    let own = [Beast::Rabbit, Beast::Deer, Beast::Fox, Beast::Sheep, Beast::Bear, Beast::Duck].map(Who::Beast);
+    let bodies: BTreeSet<usize> = own.iter().map(|who| played.stage.cast.body(*who).unwrap_or_else(|| panic!("no {who:?}"))).collect();
+    assert_eq!(bodies.len(), own.len(), "one stands in for another");
+    // A fox walks as fast as its feet go, and a dead one lies there
+    let fox = |pose| {
+        let animal = NatureInfo::Animal { species: Species::Fox, direction: Direction::East, pose, fading: None };
+        vec![thing(9, 9, What::Nature(animal, None))]
+    };
+    let body = played.stage.cast.body(Who::Beast(Beast::Fox)).unwrap();
+    assert!(played.stage.cast.act(body, Doing::Walk, None).motion.stride > 0.5);
+    played.tell(&at(1.0, fox(AnimalPose::Stand)));
+    let stands = played.stage.movers().to_vec();
+    played.tell(&at(2.0, fox(AnimalPose::Dead)));
+    let lies = played.stage.movers().to_vec();
+    assert!(!stands.is_empty() && stands.len() == lies.len() && stands[0].figure == lies[0].figure);
+    assert_ne!(stands[0].step, lies[0].step);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later OR CC-BY-SA-4.0
-"""Makes the free models, houses and grounds small enough to be downloaded: python3 -I pack.py FOLDER OUT
+"""Makes the free models, animals, houses and grounds small enough to be downloaded: python3 -I pack.py FOLDER OUT
 Pictures become WebP; places and normals of the models get as many bits as one can see. What comes out are glTF files as
 others write them, too (`KHR_mesh_quantization`, `EXT_texture_webp`), and beside the folder OUT the archive OUT.zip,
 which is the same file every time."""
@@ -124,10 +124,36 @@ def small(file):
     old["extensionsUsed"] = sorted({*old.get("extensionsUsed", []), *names})
     out.data += bytes(-len(out.data) % 4)
     old["bufferViews"], old["buffers"] = out.views, [{"byteLength": len(out.data)}]
-    text = json.dumps(old, separators=(",", ":")).encode()
+    return whole(old, out.data)
+
+
+def painted(file):
+    """The same with smaller pictures: what moves is small, and nothing may go wrong with its bones."""
+    length = struct.unpack("<I", file[12:16])[0]
+    all_, data = json.loads(file[20:20 + length]), file[28 + length:]
+    pictures = {image["bufferView"]: image for image in all_["images"]}
+    out = Out()
+    for number, view in enumerate(all_["bufferViews"]):
+        start = view.get("byteOffset", 0)
+        part = data[start:start + view["byteLength"]]
+        if number in pictures:
+            part = webp(Image.open(io.BytesIO(part)), QUALITY)
+            pictures[number]["mimeType"] = "image/webp"
+        out.view(part, view.get("byteStride"))
+    for texture in all_["textures"]:
+        texture["extensions"] = {"EXT_texture_webp": {"source": texture.pop("source")}}
+    all_["extensionsUsed"] = sorted({*all_.get("extensionsUsed", []), "EXT_texture_webp"})
+    all_["extensionsRequired"] = ["EXT_texture_webp"]
+    out.data += bytes(-len(out.data) % 4)
+    all_["bufferViews"], all_["buffers"] = out.views, [{"byteLength": len(out.data)}]
+    return whole(all_, out.data)
+
+
+def whole(all_, data):
+    text = json.dumps(all_, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
-    head = struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(out.data)) + struct.pack("<I4s", len(text), b"JSON")
-    return head + text + struct.pack("<I4s", len(out.data), b"BIN\0") + bytes(out.data)
+    head = struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(data)) + struct.pack("<I4s", len(text), b"JSON")
+    return head + text + struct.pack("<I4s", len(data), b"BIN\0") + bytes(data)
 
 
 def archive(folder, target):
@@ -142,10 +168,12 @@ def archive(folder, target):
 
 def main():
     source, target = map(Path, sys.argv[1:])
-    for folder in ("things", "houses", "ground"):
+    for folder in ("things", "beasts", "houses", "ground"):
         (target / folder).mkdir(parents=True, exist_ok=True)
     for path in sorted(p for p in (source / "things").glob("*.glb") if p.stem not in UNUSED):
         (target / "things" / path.name).write_bytes(small(path.read_bytes()))
+    for path in sorted((source / "beasts").glob("*.glb")):
+        (target / "beasts" / path.name).write_bytes(painted(path.read_bytes()))
     for path in sorted((source / "houses").glob("*.glb")):
         (target / "houses" / path.name).write_bytes(small(path.read_bytes()))
         told = json.loads(path.with_suffix(".json").read_text())

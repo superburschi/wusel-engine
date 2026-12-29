@@ -1,8 +1,8 @@
-# Trees, stones, ground and houses for Wusel Engine
+# Trees, stones, animals, ground and houses for Wusel Engine
 
 Made for the view in 3D of Wusel Engine, https://github.com/wusel-engine/wusel-engine. Nothing here comes from a game.
 
-## Trees, bushes, stones, plants: `things/`
+## Trees, bushes, stones, plants, animals: `things/`, `beasts/`
 
 (c) 2026 the Wusel Engine contributors. You may use them under the GNU General Public License, version 3 or any later
 version (the text is in `COPYING`), or under the Creative Commons licence CC-BY-SA-4.0

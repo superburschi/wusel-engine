@@ -65,7 +65,7 @@ fn the_trees_and_stones_for_the_view_in_3d() {
     let [e] = index.entries.iter().filter(of).collect::<Vec<_>>()[..] else { panic!("one entry") };
     assert_eq!((e.kind, e.unlocks[0].what.as_str(), known.games.contains(&e.game)), (Kind::Pictures, "nature", true));
     let get = e.get.as_ref().unwrap();
-    for part in ["things/", "ground/", "LICENCES.md", "COPYING"] {
+    for part in ["things/", "beasts/", "ground/", "LICENCES.md", "COPYING"] {
         assert!(get.keep.iter().any(|k| k.from == part && k.to == part), "{part}");
     }
     assert!(get.bytes < 40_000_000, "nobody waits for more");
