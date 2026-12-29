@@ -848,7 +848,10 @@ mod tests {
             all.extend(map_folders(game).iter().map(|f| (game, f.0.to_owned())));
             for c in campaigns::of(game, None, Language::English) {
                 for m in &c.missions {
-                    all.push((game, m.map.name.clone()));
+                    // (those of Settlers I are made from their number, not read)
+                    if game != GameId::S1 {
+                        all.push((game, m.map.name.clone()));
+                    }
                     for won in [false, true] {
                         if let Some(Place::Three(folder, name)) = place_of(&c.id, &m.id, won) {
                             all.extend((0..4).flat_map(|l| names_of_3(folder, &name, l)).map(|n| (game, n)));
@@ -858,8 +861,7 @@ mod tests {
             }
         }
         all.extend(wusel_sound::music::CARD.map(|n| (GameId::S2, n.to_owned())));
-        // (the maps of Settlers I have no file of their own)
-        let lost: Vec<_> = all.iter().filter(|(g, n)| *g != GameId::S1 || n.contains('.')).filter(|(g, n)| !is_needed(*g, n)).collect();
+        let lost: Vec<_> = all.iter().filter(|(g, n)| !is_needed(*g, n)).collect();
         assert!(all.len() > 200 && lost.is_empty(), "{lost:?}");
     }
 
