@@ -187,7 +187,7 @@ impl Game {
     pub fn told(self, shape: &Shape, (c, r): (i32, i32)) -> (i32, i32) {
         let r = if shape.round.is_some() { r.rem_euclid(shape.rows) } else { r };
         match self {
-            Game::Second => ((c - (r + 1) / 2).rem_euclid(shape.columns), r),
+            Game::First | Game::Second => ((c - (r + 1) / 2).rem_euclid(shape.columns), r),
             Game::Tenth => ((c - (r + 1) / 2).div_euclid(self.step()), (shape.rows - 1 - r) / self.step()),
             _ => (c, r),
         }
@@ -727,5 +727,15 @@ mod tests {
         // The neighbour in the south-east, where the flag is
         let (c, r) = Game::Tenth.node(&shape, (3, 4));
         assert_eq!(Game::Tenth.node(&shape, (3, 3)), (c + 4, r + 4));
+    }
+
+    #[test]
+    fn a_node_of_the_land_is_the_one_of_the_game_again() {
+        for game in [Game::First, Game::Second] {
+            let shape = game.shape(32, 24);
+            for at in (0..24).flat_map(|y| (0..32).map(move |x| (x, y))) {
+                assert_eq!(game.told(&shape, game.node(&shape, at)), at, "{game:?}");
+            }
+        }
     }
 }
