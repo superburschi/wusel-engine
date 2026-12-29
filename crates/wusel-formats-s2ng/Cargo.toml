@@ -1,0 +1,21 @@
+[package]
+name = "wusel-formats-s2ng"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Readers for the files of The Settlers II 10th Anniversary in the player's own installation"
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[dependencies]
+crc32fast = "1"
+roxmltree = "0.21.1"
+thiserror.workspace = true
+wusel-formats-hd = { path = "../wusel-formats-hd" }
+wusel-model = { path = "../wusel-model" }
+
+[dev-dependencies]
+sha2 = "0.10"

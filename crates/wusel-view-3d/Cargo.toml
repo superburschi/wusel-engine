@@ -1,0 +1,20 @@
+[package]
+name = "wusel-view-3d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shows the worlds of all games in 3D, on the painted ground of IV, with whatever models there are"
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+wgpu = "30.0.1"
+wusel-formats = { path = "../wusel-formats" }
+wusel-formats-s1 = { path = "../wusel-formats-s1" }
+wusel-formats-s2 = { path = "../wusel-formats-s2" }
+wusel-formats-s3 = { path = "../wusel-formats-s3", default-features = false }
+wusel-gpu = { path = "../wusel-gpu" }
+wusel-gpu3d = { path = "../wusel-gpu3d" }
+wusel-land = { path = "../wusel-land" }
+wusel-model = { path = "../wusel-model" }
+wusel-view-s2 = { path = "../wusel-view-s2" }

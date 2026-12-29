@@ -1,0 +1,544 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What there is in the worlds of all games, in words that belong to none of them. A game says what is
+//! to be seen in these words, and a set of models ([`crate::set::Set`]) says how it looks.
+//!
+//! Nobody has a model for everything. So each word may name another one that stands in for it, and each
+//! people some others that look most like it.
+
+macro_rules! terms {
+    ($(#[$about:meta])* $all:ident { $($(#[$one_about:meta])* $one:ident $name:literal $(=> $like:ident)?),* $(,)? }) => {
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum $all { $($(#[$one_about])* $one),* }
+
+        impl $all {
+            pub const ALL: &'static [$all] = &[$($all::$one),*];
+
+            /// Its name in lists of files and in settings.
+            pub fn name(self) -> &'static str {
+                match self { $($all::$one => $name),* }
+            }
+
+            pub fn named(name: &str) -> Option<$all> {
+                $all::ALL.iter().copied().find(|one| one.name().eq_ignore_ascii_case(name))
+            }
+
+            /// What stands in for it where there is no model of it.
+            pub fn like(self) -> Option<$all> {
+                match self {
+                    $($($all::$one => Some($all::$like),)?)*
+                    #[allow(unreachable_patterns)]
+                    _ => None,
+                }
+            }
+
+            /// It, what stands in for it, what stands in for that …
+            pub fn chain(self) -> impl Iterator<Item = $all> {
+                std::iter::successors(Some(self), |one| one.like())
+            }
+        }
+    };
+}
+
+terms! {
+    /// Somebody's people, by how they and their houses look.
+    Folk {
+        Roman "roman",
+        Viking "viking",
+        /// Nubians in II
+        African "african",
+        Japanese "japanese",
+        /// Asians in III
+        Chinese "chinese",
+        Egyptian "egyptian",
+        Amazon "amazon",
+        Mayan "mayan",
+        Trojan "trojan",
+        /// The Dark Tribe
+        Dark "dark",
+        Barbarian "barbarian",
+        Atlantean "atlantean",
+        Frisian "frisian",
+        Scot "scot",
+        Bavarian "bavarian",
+    }
+}
+
+terms! {
+    /// A house.
+    House {
+        Headquarters "headquarters",
+        // For soldiers, from small to large
+        Barracks "barracks",
+        Guardhouse "guardhouse",
+        Watchtower "watchtower",
+        Fortress "fortress",
+        /// Where soldiers are trained in III and IV
+        Training "training" => Fortress,
+        /// The largest one for soldiers in III and IV
+        Castle "castle" => Headquarters,
+        LookoutTower "lookout-tower",
+        Catapult "catapult",
+        GraniteMine "granite-mine",
+        CoalMine "coal-mine",
+        IronMine "iron-mine",
+        GoldMine "gold-mine",
+        SulfurMine "sulfur-mine" => CoalMine,
+        GemMine "gem-mine" => GoldMine,
+        Woodcutter "woodcutter",
+        Forester "forester",
+        Quarry "quarry",
+        Fishery "fishery",
+        Hunter "hunter",
+        Well "well",
+        Sawmill "sawmill",
+        Farm "farm",
+        Mill "mill",
+        Bakery "bakery",
+        Brewery "brewery",
+        PigFarm "pig-farm",
+        Slaughterhouse "slaughterhouse",
+        DonkeyBreeding "donkey-breeding",
+        IronSmelter "iron-smelter",
+        /// Coins in II, bars of gold in III and IV
+        Mint "mint",
+        Metalworks "metalworks",
+        Armory "armory",
+        Storehouse "storehouse",
+        Shipyard "shipyard",
+        Harbor "harbor",
+        // Only in some of the games
+        Charburner "charburner" => IronSmelter,
+        Vineyard "vineyard" => Farm,
+        Winery "winery" => Brewery,
+        Skinner "skinner" => Hunter,
+        Tannery "tannery" => Slaughterhouse,
+        LeatherWorks "leather-works" => Armory,
+        SmallTemple "small-temple" => Mint,
+        LargeTemple "large-temple" => Storehouse,
+        SmallResidence "small-residence" => Storehouse,
+        Residence "residence" => Storehouse,
+        LargeResidence "large-residence" => Storehouse,
+        Healer "healer" => Bakery,
+        AmmoMaker "ammo-maker" => IronSmelter,
+        VehicleHall "vehicle-hall" => Shipyard,
+        Market "market" => Storehouse,
+        Landing "landing" => Harbor,
+        Laboratory "laboratory" => Brewery,
+        Beekeeper "beekeeper" => Forester,
+        Meadery "meadery" => Brewery,
+        AgaveFarm "agave-farm" => Vineyard,
+        Distillery "distillery" => Brewery,
+        SunflowerFarm "sunflower-farm" => Vineyard,
+        OilPress "oil-press" => Mill,
+        MushroomFarm "mushroom-farm" => Forester,
+        DarkTemple "dark-temple" => LargeTemple,
+        ManakopterHall "manakopter-hall" => VehicleHall,
+    }
+}
+
+terms! {
+    /// What somebody does for a living, by the clothes.
+    Trade {
+        Carrier "carrier",
+        Helper "helper" => Carrier,
+        Builder "builder",
+        /// Makes the ground of a building site even
+        Digger "digger" => Builder,
+        Woodcutter "woodcutter",
+        Forester "forester",
+        Stonemason "stonemason",
+        Fisher "fisher",
+        Hunter "hunter",
+        Carpenter "carpenter",
+        Farmer "farmer",
+        Miller "miller",
+        Baker "baker",
+        Brewer "brewer",
+        Butcher "butcher",
+        PigBreeder "pig-breeder",
+        DonkeyBreeder "donkey-breeder",
+        Miner "miner",
+        IronFounder "iron-founder",
+        Minter "minter",
+        Metalworker "metalworker",
+        Armorer "armorer",
+        Shipwright "shipwright",
+        Geologist "geologist",
+        Scout "scout",
+        // Soldiers of II by rank; those with a sword of III and IV have the first ones
+        Private "private",
+        PrivateFirstClass "private-first-class" => Private,
+        Sergeant "sergeant" => PrivateFirstClass,
+        Officer "officer" => Sergeant,
+        General "general" => Officer,
+        // Only in some of the games
+        CharBurner "char-burner" => IronFounder,
+        Winegrower "winegrower" => Farmer,
+        Vintner "vintner" => Brewer,
+        TempleServant "temple-servant" => Helper,
+        Skinner "skinner" => Hunter,
+        Tanner "tanner" => Butcher,
+        LeatherWorker "leather-worker" => Armorer,
+        Healer "healer" => Baker,
+        AmmoMaker "ammo-maker" => IronFounder,
+        VehicleMaker "vehicle-maker" => Shipwright,
+        Beekeeper "beekeeper" => Farmer,
+        Gardener "gardener" => Forester,
+        Pioneer "pioneer" => Digger,
+        Thief "thief" => Scout,
+        Saboteur "saboteur" => Helper,
+        Priest "priest" => TempleServant,
+        Bowman "bowman" => Hunter,
+        /// With a lance, a sling, an axe, a blowpipe: whatever is special for a people
+        Warrior "warrior" => Private,
+        SquadLeader "squad-leader" => General,
+        Shaman "shaman" => Priest,
+        Slave "slave" => Carrier,
+        MushroomFarmer "mushroom-farmer" => Gardener,
+    }
+}
+
+terms! {
+    /// Something that is carried, be it a ware or a tool.
+    Ware {
+        Wood "wood",
+        Boards "boards",
+        Stones "stones",
+        Fish "fish",
+        Meat "meat",
+        Bread "bread",
+        Grain "grain",
+        Flour "flour",
+        Water "water",
+        EmptyBucket "empty-bucket" => Water,
+        Beer "beer",
+        Pig "pig",
+        /// A dead one from the woods
+        Game "game" => Meat,
+        Coal "coal",
+        IronOre "iron-ore",
+        Iron "iron",
+        Gold "gold",
+        /// Bars of it
+        GoldBar "gold-bar" => Gold,
+        Coins "coins",
+        Boat "boat",
+        Sword "sword",
+        Shield "shield",
+        Axe "axe",
+        Saw "saw",
+        PickAxe "pick-axe",
+        Hammer "hammer",
+        Shovel "shovel",
+        Crucible "crucible",
+        Tongs "tongs",
+        RodAndLine "rod-and-line",
+        Scythe "scythe",
+        Cleaver "cleaver",
+        RollingPin "rolling-pin",
+        Bow "bow",
+        // Only in some of the games
+        Sulfur "sulfur" => Coal,
+        Gems "gems" => Gold,
+        Grapes "grapes" => Grain,
+        Wine "wine" => Beer,
+        Skins "skins" => Flour,
+        Leather "leather" => Boards,
+        Armor "armor" => Shield,
+        Honey "honey" => Beer,
+        Mead "mead" => Beer,
+        Agave "agave" => Grain,
+        Tequila "tequila" => Beer,
+        Sunflowers "sunflowers" => Grain,
+        Oil "oil" => Beer,
+        Gunpowder "gunpowder" => Coal,
+        Ammo "ammo" => Stones,
+        Sheep "sheep" => Pig,
+        Goose "goose" => Meat,
+        Rice "rice" => Grain,
+        Lance "lance" => Bow,
+        Clay "clay" => Stones,
+        // On a ship
+        Cargo "cargo",
+        Expedition "expedition" => Cargo,
+    }
+}
+
+terms! {
+    /// Something in the air that belongs to nobody's movement.
+    Puff {
+        /// Dust where a house falls in
+        Collapse "collapse",
+        ShipWake "ship-wake",
+        BoatWake "boat-wake",
+        /// A stone of a catapult in the air, and where it hits
+        Shot "shot",
+        Hit "hit",
+        // What is wrong with a house, above its roof
+        Asleep "asleep",
+        Stopped "stopped",
+        NoSoldiers "no-soldiers",
+        NoCoins "no-coins",
+        NoSoldiersNoCoins "no-soldiers-no-coins",
+    }
+}
+
+terms! {
+    /// An animal that belongs to nobody.
+    Beast {
+        Rabbit "rabbit",
+        Fox "fox" => Rabbit,
+        Deer "deer",
+        Stag "stag" => Deer,
+        Elk "elk" => Stag,
+        Sheep "sheep" => Deer,
+        Bear "bear" => Elk,
+        Duck "duck",
+    }
+}
+
+impl House {
+    /// Who works there.
+    pub fn trade(self) -> Option<Trade> {
+        Some(match self {
+            House::Woodcutter => Trade::Woodcutter,
+            House::Quarry => Trade::Stonemason,
+            House::Forester => Trade::Forester,
+            House::Fishery => Trade::Fisher,
+            House::Hunter => Trade::Hunter,
+            House::Well | House::Catapult => Trade::Helper,
+            House::Sawmill => Trade::Carpenter,
+            House::Mill => Trade::Miller,
+            House::Bakery => Trade::Baker,
+            House::Brewery => Trade::Brewer,
+            House::Slaughterhouse => Trade::Butcher,
+            House::PigFarm => Trade::PigBreeder,
+            House::DonkeyBreeding => Trade::DonkeyBreeder,
+            House::Farm => Trade::Farmer,
+            House::IronSmelter => Trade::IronFounder,
+            House::Mint => Trade::Minter,
+            House::Metalworks => Trade::Metalworker,
+            House::Armory => Trade::Armorer,
+            House::Shipyard => Trade::Shipwright,
+            House::IronMine | House::GoldMine | House::CoalMine | House::GraniteMine | House::SulfurMine | House::GemMine => Trade::Miner,
+            House::LookoutTower => Trade::Scout,
+            House::Charburner => Trade::CharBurner,
+            House::Vineyard => Trade::Winegrower,
+            House::Winery => Trade::Vintner,
+            House::Skinner => Trade::Skinner,
+            House::Tannery => Trade::Tanner,
+            House::LeatherWorks => Trade::LeatherWorker,
+            _ => return None,
+        })
+    }
+}
+
+/// What somebody does. (Animals and ships only do some of it.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Doing {
+    Stand,
+    Walk,
+    /// Passes the time while waiting: some ways to do it, any number
+    Idle(u8),
+    Pickup,
+    PutDown,
+    // At work outside
+    Chop,
+    Quarry,
+    Plant,
+    Sow,
+    Harvest,
+    Fish,
+    Shoot,
+    /// Takes home what was shot
+    Gut,
+    /// A geologist with the hammer
+    Prospect,
+    /// And who has found something, or nothing
+    Cheer,
+    Shrug,
+    Level,
+    Build,
+    BuildShip,
+    /// At work at the own house: goes about there
+    Craft,
+    // On the water
+    Float,
+    Row,
+    // With arms
+    Attack,
+    Parry,
+    Struck,
+    Die,
+}
+
+impl Doing {
+    /// Is it done over and over? All else begins somewhere and ends elsewhere.
+    pub fn round(self) -> bool {
+        matches!(self, Doing::Stand | Doing::Walk | Doing::Float | Doing::Row)
+    }
+
+    /// What is done instead by those who have no movement for it.
+    pub fn like(self) -> Option<Doing> {
+        Some(match self {
+            Doing::Stand => return None,
+            Doing::Row => Doing::Walk,
+            Doing::Quarry | Doing::Prospect | Doing::Build => Doing::Chop,
+            Doing::BuildShip => Doing::Build,
+            Doing::Plant | Doing::Level => Doing::Prospect,
+            Doing::Sow => Doing::Plant,
+            Doing::Harvest => Doing::Sow,
+            Doing::Parry => Doing::Attack,
+            _ => Doing::Stand,
+        })
+    }
+
+    pub fn chain(self) -> impl Iterator<Item = Doing> {
+        std::iter::successors(Some(self), |one| one.like())
+    }
+}
+
+/// Somebody or something with bones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Who {
+    Person(Folk, Trade),
+    Beast(Beast),
+    /// Carries wares behind a carrier
+    Donkey,
+    /// What carriers on the water sit in
+    Boat,
+    Ship(Folk),
+}
+
+impl Who {
+    /// Everybody who may stand in for them, the best first.
+    pub fn chain(self) -> Vec<Who> {
+        match self {
+            // Who does what counts more than from where: that is what a player looks for
+            Who::Person(folk, trade) => trade.chain().flat_map(|t| folk.near().map(move |f| Who::Person(f, t))).collect(),
+            Who::Beast(beast) => beast.chain().map(Who::Beast).collect(),
+            Who::Ship(folk) => folk.near().map(Who::Ship).collect(),
+            Who::Donkey | Who::Boat => vec![self],
+        }
+    }
+}
+
+impl Folk {
+    /// It, and who looks most like it, the best first; all others come after those.
+    pub fn near(self) -> impl Iterator<Item = Folk> {
+        use Folk::*;
+        let near: &[Folk] = match self {
+            Roman => &[Trojan, Atlantean],
+            Viking => &[Frisian, Barbarian, Scot, Bavarian, Roman],
+            African => &[Egyptian, Mayan, Amazon],
+            Japanese => &[Chinese],
+            Chinese => &[Japanese],
+            Egyptian => &[African, Trojan],
+            Amazon => &[Mayan, African],
+            Mayan => &[Amazon, African, Egyptian],
+            Trojan => &[Atlantean, Roman, Chinese],
+            // Nobody else is like them: as sober as it gets until they have models of their own
+            Dark => &[Roman],
+            Barbarian => &[Viking, Scot, Bavarian, Frisian, Roman],
+            Atlantean => &[Trojan, Roman, Egyptian],
+            Frisian => &[Viking, Bavarian, Roman],
+            Scot => &[Barbarian, Viking, Roman],
+            Bavarian => &[Frisian, Viking, Roman],
+        };
+        let rest = Folk::ALL.iter().filter(move |f| **f != self && !near.contains(f));
+        [self].into_iter().chain(near.iter().copied()).chain(rest.copied())
+    }
+}
+
+/// Who shows each people of a match, given those that there are models of: `chosen` by the player, or
+/// whoever looks most like it. `apart`: two peoples only look alike if there are not enough.
+pub fn casting(match_has: &[Folk], there: &[Folk], chosen: &[(Folk, Folk)], apart: bool) -> Vec<(Folk, Folk)> {
+    let mut cast: Vec<(Folk, Folk)> = Vec::new();
+    let picked = |folk| chosen.iter().find(|(f, by)| *f == folk && there.contains(by)).map(|(_, by)| *by);
+    let mut rest: Vec<Folk> = Vec::new();
+    for folk in match_has {
+        if cast.iter().any(|(f, _)| f == folk) || rest.contains(folk) {
+            continue;
+        }
+        // Whom the player chose, and who is there as such, comes before all who need somebody
+        match picked(*folk).or(there.contains(folk).then_some(*folk)) {
+            Some(by) => cast.push((*folk, by)),
+            None => rest.push(*folk),
+        }
+    }
+    for folk in rest {
+        let able = || folk.near().filter(|by| there.contains(by));
+        let free = able().find(|by| !cast.iter().any(|(_, taken)| taken == by));
+        if let Some(by) = free.filter(|_| apart).or_else(|| able().next()) {
+            cast.push((folk, by));
+        }
+    }
+    cast
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TENTH: [Folk; 3] = [Folk::Roman, Folk::African, Folk::Chinese];
+
+    /// Who shows somebody, with the peoples of the 10th Anniversary.
+    fn by(folk: Folk) -> Folk {
+        casting(&[folk], &TENTH, &[], false)[0].1
+    }
+
+    #[test]
+    fn names_are_unique_and_every_chain_ends() {
+        macro_rules! check {
+            ($($all:ident)*) => {$({
+                for one in $all::ALL {
+                    assert_eq!($all::named(one.name()), Some(*one));
+                    assert!(one.chain().take(10).count() < 10, "{one:?}");
+                }
+            })*};
+        }
+        check!(Folk House Trade Ware Beast Puff);
+        for doing in [Doing::BuildShip, Doing::Harvest, Doing::Die, Doing::Idle(3), Doing::Row] {
+            assert_eq!(doing.chain().last(), Some(Doing::Stand));
+        }
+    }
+
+    #[test]
+    fn everybody_finds_all_others_once() {
+        for folk in Folk::ALL {
+            let mut near: Vec<Folk> = folk.near().collect();
+            assert_eq!(near[0], *folk);
+            near.sort();
+            assert_eq!(near, Folk::ALL, "{folk:?}");
+        }
+    }
+
+    #[test]
+    fn who_shows_whom_with_the_tenth() {
+        // II
+        assert_eq!([Folk::Roman, Folk::Viking, Folk::African, Folk::Japanese].map(by), [Folk::Roman, Folk::Roman, Folk::African, Folk::Chinese]);
+        // III
+        assert_eq!([Folk::Egyptian, Folk::Chinese, Folk::Amazon].map(by), [Folk::African, Folk::Chinese, Folk::African]);
+        // IV
+        assert_eq!([Folk::Mayan, Folk::Trojan, Folk::Dark].map(by), [Folk::African, Folk::Roman, Folk::Roman]);
+        // A set with Vikings changes only them
+        let more = [&TENTH[..], &[Folk::Viking]].concat();
+        assert_eq!(casting(&[Folk::Viking, Folk::Mayan], &more, &[], false), [(Folk::Viking, Folk::Viking), (Folk::Mayan, Folk::African)]);
+    }
+
+    #[test]
+    fn players_may_choose_and_peoples_may_be_kept_apart() {
+        let four = [Folk::Trojan, Folk::Roman, Folk::Viking, Folk::Roman];
+        let one = |apart, chosen: &[(Folk, Folk)], who| casting(&four, &TENTH, chosen, apart).iter().find(|c| c.0 == who).unwrap().1;
+        assert_eq!(casting(&four, &TENTH, &[], false).len(), 3);
+        assert_eq!(one(false, &[], Folk::Trojan), Folk::Roman);
+        // Romans are Romans, so Trojans take the next best, and what is left is for the Vikings
+        assert_eq!([Folk::Roman, Folk::Trojan, Folk::Viking].map(|w| one(true, &[], w)), [Folk::Roman, Folk::Chinese, Folk::African]);
+        assert_eq!(one(false, &[(Folk::Viking, Folk::Chinese)], Folk::Viking), Folk::Chinese);
+        // Nobody can choose who isn't there
+        assert_eq!(one(false, &[(Folk::Viking, Folk::Mayan)], Folk::Viking), Folk::Roman);
+        assert_eq!(casting(&four, &[], &[], true), []);
+    }
+}

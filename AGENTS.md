@@ -14,6 +14,7 @@ Every crate describes itself at the top of its `src/lib.rs`: read that before yo
 | **Files of the games** | |
 | `wusel-formats`, `-s1`, `-s2`, `-s3`, `-wl` | Readers for Settlers IV, I (with its generator of worlds), II, III and Widelands |
 | `wusel-formats-hd` | Reader for the HD graphics that some players have in their Settlers IV folder or hand over on the page "Games and add-ons". `hd-inspect` lists and checks them |
+| `wusel-formats-s2ng` | Reader for the 10th Anniversary of Settlers II: models, movements, pictures and lists, for the 3D view |
 | `wusel-lzhl` | The compression in maps and savegames of Settlers IV |
 | `wusel-catalog` | One list of the campaigns and maps of all installed games. Settlers I has no map files: names like `8667715887436237-3.s1world` (number and size) stand for its worlds |
 | `wusel-library` | What others have made: where people get it (`library/known-sources.toml`), what they hand over is recognised by its contents, unpacked safely and kept; what has a free licence can be loaded with one press, from a signed list |
@@ -45,6 +46,11 @@ Every crate describes itself at the top of its `src/lib.rs`: read that before yo
 | **Pictures and sound** | |
 | `wusel-gpu` | Drawing shared by all games |
 | `wusel-view-s2`, `-s3`, `-wl` | Draw a match of Settlers II (and I), III, Widelands |
+| `wusel-model` | A 3D model as the renderer takes it, wherever it comes from; reads `.glb` |
+| `wusel-land` | The ground of a map of any game as a surface in space: heights, kinds of ground, water, roads. Knows no game |
+| `wusel-gpu3d` | Draws such ground, models and people from any camera: sun, shadows, water, grass, smoke, fog. Knows no game either |
+| `wusel-models-s2ng` | The models and maps of the 10th Anniversary as a set for `wusel-view-3d`; the tests of a whole match in 3D |
+| `wusel-view-3d` | Shows a match in 3D: takes the same scene as the 2D view of its game, and the models from sets (`set.rs`), wherever those have them from. Knows no rules |
 | `wusel-ui-s2`, `wusel-ui-s3` | The original interfaces of Settlers II and III |
 | `wusel-play-s2`, `-s3`, `-wl` | Rules, view, interface and input of one game put together, for one to twelve people at one screen |
 | `wusel-looks` | The graphics of one game for the rules of another |
@@ -74,7 +80,8 @@ own pictures, with how to run them.
 
 `cargo build`, and `cargo test --workspace` before every pull request. Tests that need a game's
 files skip themselves without them. Where they are: `WUSEL_DATA` (Settlers IV), `WUSEL_DATA_S1`,
-`_S2`, `_S3` and `WUSEL_DATA_WL` (the folder `data` of Widelands).
+`_S2`, `_S3`, `WUSEL_DATA_S2NG` (the 10th Anniversary of Settlers II), `WUSEL_DATA_3D` (the free
+models of the 3D view) and `WUSEL_DATA_WL` (the folder `data` of Widelands).
 
 - **The client without a window**: `wusel-engine <map> --shot out.png --size 1280x720` renders a
   picture. `WUSEL_PAGES="open campaigns; shot a.png" wusel-engine` walks through the menu (steps:

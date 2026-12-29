@@ -9,6 +9,7 @@
 
 use crate::names;
 use crate::seat::{Around, Place};
+use crate::solid::Seen;
 use crate::words::Word;
 use std::sync::Arc;
 use wusel_formats_s2::Image;
@@ -28,10 +29,9 @@ use wusel_ui_s2::geom::{Rect, rect};
 use wusel_ui_s2::look::{Font, Pic};
 use wusel_ui_s2::paint::{Align, Draw, GREY, Painter, RED, WHITE, YELLOW, ink};
 use wusel_view_s2::scene::Fog;
-use wusel_view_s2::view::Window;
 
 /// Names and productivity of the player's buildings, below the windows.
-pub fn buildings(place: &Place, a: Around, window: &Window, p: &mut Painter) {
+pub fn buildings(place: &Place, a: Around, seen: &Seen, p: &mut Painter) {
     let Some(player) = place.seat.player.filter(|_| place.names || place.productivity) else { return };
     let (state, look) = (a.state, a.shared.look.clone());
     let language = a.shared.options.language;
@@ -42,59 +42,53 @@ pub fn buildings(place: &Place, a: Around, window: &Window, p: &mut Painter) {
     // The original tells of a site only that it is one.
     let vanilla = !place.ui.options.percentages;
     let scale = place.ui.scale() as f32;
-    let camera = place.camera();
-    let size = [place.area.w as f32, place.area.h as f32];
-    for y in window.y..window.y + window.rows as i32 {
-        for x in window.x..window.x + window.columns as i32 {
-            let (nx, ny) = land.wrap(x, y);
-            let object = state.object_at(Pt::new(nx, ny)).and_then(|id| Some((id, state.obj(id)?)));
-            let Some((id, object)) = object else { continue };
-            let (typ, line) = match &object.kind {
-                Kind::Site(s) if shown(s.node.player, nx, ny) && vanilla => {
-                    (s.typ, Some((Word::Site.get(language).to_string(), YELLOW)))
-                }
-                Kind::Site(s) if shown(s.node.player, nx, ny) => (s.typ, Some((site(state, s), GREY))),
-                Kind::Building(b) if shown(b.node.player, nx, ny) => {
-                    let line = match &b.what {
-                        What::Military(m) => {
-                            let n = m.troops.len();
-                            let word = if n == 1 { Word::Soldier } else { Word::Soldiers };
-                            let text = format!("({n} {})", word.get(language));
-                            Some((text, if n == 0 { RED } else { YELLOW }))
+    for here in seen.all() {
+        let (nx, ny) = here.node;
+        let object = state.object_at(Pt::new(nx, ny)).and_then(|id| Some((id, state.obj(id)?)));
+        let Some((id, object)) = object else { continue };
+        let (typ, line) = match &object.kind {
+            Kind::Site(s) if shown(s.node.player, nx, ny) && vanilla => {
+                (s.typ, Some((Word::Site.get(language).to_string(), YELLOW)))
+            }
+            Kind::Site(s) if shown(s.node.player, nx, ny) => (s.typ, Some((site(state, s), GREY))),
+            Kind::Building(b) if shown(b.node.player, nx, ny) => {
+                let line = match &b.what {
+                    What::Military(m) => {
+                        let n = m.troops.len();
+                        let word = if n == 1 { Word::Soldier } else { Word::Soldiers };
+                        let text = format!("({n} {})", word.get(language));
+                        Some((text, if n == 0 { RED } else { YELLOW }))
+                    }
+                    What::Usual(_) if matches!(b.typ, BuildingType::Catapult | BuildingType::LookoutTower) => None,
+                    What::Usual(_) if vanilla && b.typ == BuildingType::Forester => None,
+                    What::Usual(_) => state.building_look(id).map(|look| {
+                        let percent = look.productivity.unwrap_or(0);
+                        if !look.staffed {
+                            (Word::Empty.get(language).to_string(), GREY)
+                        } else if look.stopped {
+                            (Word::Stopped.get(language).to_string(), RED)
+                        } else {
+                            (format!("({percent}%)"), effort(percent))
                         }
-                        What::Usual(_) if matches!(b.typ, BuildingType::Catapult | BuildingType::LookoutTower) => None,
-                        What::Usual(_) if vanilla && b.typ == BuildingType::Forester => None,
-                        What::Usual(_) => state.building_look(id).map(|look| {
-                            let percent = look.productivity.unwrap_or(0);
-                            if !look.staffed {
-                                (Word::Empty.get(language).to_string(), GREY)
-                            } else if look.stopped {
-                                (Word::Stopped.get(language).to_string(), RED)
-                            } else {
-                                (format!("({percent}%)"), effort(percent))
-                            }
-                        }),
-                        What::Warehouse(_) => None,
-                    };
-                    (b.typ, line)
-                }
-                _ => continue,
-            };
-            let at = land.place(x, y);
-            let [x, y] = [0, 1].map(|i| {
-                let screen = (at[i] - camera.center[i]) * camera.zoom + size[i] / 2.0;
-                (screen / scale) as i32
-            });
+                    }),
+                    What::Warehouse(_) => None,
+                };
+                (b.typ, line)
+            }
+            _ => continue,
+        };
+        for (at, zoom) in seen.spots(here) {
+            let [x, y] = at.map(|v| (v / scale) as i32);
             // Above the house, as in the original.
-            let mut y = y - (24.0 * camera.zoom / scale) as i32;
+            let mut y = y - (24.0 * zoom / scale) as i32;
             if place.names {
                 let grey = matches!(object.kind, Kind::Site(_)) && !vanilla;
                 let color = if grey { GREY } else { YELLOW };
                 p.text(Font::Small, look.texts.building(names::building_shown(typ)), x, y, Align::Center, ink(color));
                 y += look.height(Font::Small) - 1;
             }
-            if let Some((text, color)) = line.filter(|_| place.productivity) {
-                p.text(Font::Small, &text, x, y, Align::Center, ink(color));
+            if let Some((text, color)) = line.as_ref().filter(|_| place.productivity) {
+                p.text(Font::Small, text, x, y, Align::Center, ink(*color));
             }
         }
     }
@@ -102,31 +96,33 @@ pub fn buildings(place: &Place, a: Around, window: &Window, p: &mut Painter) {
 
 /// Everybody's number above their military buildings, headquarters and harbours, as far as they
 /// can be seen: colours alone do not tell many players apart.
-pub fn numbers(place: &Place, a: Around, window: &Window, p: &mut Painter) {
-    if !a.shared.numbers() || place.eye.zoom < 0.4 {
+pub fn numbers(place: &Place, a: Around, seen: &Seen, p: &mut Painter) {
+    /// Smaller than that there would be too many of them.
+    const LEAST: f32 = 0.4;
+    if !a.shared.numbers() || place.eye.zoom < LEAST {
         return;
     }
     let (state, land) = (a.state, place.land(a.shared));
     let scale = place.ui.scale() as f32;
-    let camera = place.camera();
-    let size = [place.area.w as f32, place.area.h as f32];
     let high = p.look.height(Font::Small);
-    for y in window.y..window.y + window.rows as i32 {
-        for x in window.x..window.x + window.columns as i32 {
-            let (nx, ny) = land.wrap(x, y);
-            if land.fog[land.index(nx, ny)] != Fog::Visible {
+    for here in seen.all() {
+        let (nx, ny) = here.node;
+        if land.fog[land.index(nx, ny)] != Fog::Visible {
+            continue;
+        }
+        let object = state.object_at(Pt::new(nx, ny)).and_then(|id| state.obj(id));
+        let Some(Kind::Building(b)) = object.map(|o| &o.kind) else { continue };
+        if !matches!(b.what, What::Military(_)) && !matches!(b.typ, BuildingType::Headquarters | BuildingType::HarborBuilding) {
+            continue;
+        }
+        let Some(who) = a.shared.who.get(usize::from(b.node.player)) else { continue };
+        for (at, zoom) in seen.spots(here) {
+            if zoom < LEAST * place.near as f32 {
                 continue;
             }
-            let object = state.object_at(Pt::new(nx, ny)).and_then(|id| state.obj(id));
-            let Some(Kind::Building(b)) = object.map(|o| &o.kind) else { continue };
-            if !matches!(b.what, What::Military(_)) && !matches!(b.typ, BuildingType::Headquarters | BuildingType::HarborBuilding) {
-                continue;
-            }
-            let Some(who) = a.shared.who.get(usize::from(b.node.player)) else { continue };
-            let at = land.place(x, y);
-            let [x, y] = [0, 1].map(|i| (((at[i] - camera.center[i]) * camera.zoom + size[i] / 2.0) / scale) as i32);
+            let [x, y] = at.map(|v| (v / scale) as i32);
             // beside the door, below the names
-            let (text, y) = ((u32::from(b.node.player) + 1).to_string(), y + (6.0 * camera.zoom / scale) as i32);
+            let (text, y) = ((u32::from(b.node.player) + 1).to_string(), y + (6.0 * zoom / scale) as i32);
             let wide = p.look.width(Font::Small, &text) + 6;
             let ([r, g, b], ink_of) = (who.color, wusel_players::color::ink(who.color));
             p.fill(rect(x - wide / 2 - 1, y - 1, wide + 2, high + 2), [0, 0, 0, 200]);

@@ -1,0 +1,26 @@
+[package]
+name = "wusel-models-s2ng"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The models and maps of The Settlers II 10th Anniversary, for the 3D view of all games"
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+wusel-formats-s2ng = { path = "../wusel-formats-s2ng" }
+wusel-land = { path = "../wusel-land" }
+wusel-model = { path = "../wusel-model" }
+wusel-view-3d = { path = "../wusel-view-3d" }
+
+[dev-dependencies]
+wgpu = "30.0.1"
+wusel-formats-s2 = { path = "../wusel-formats-s2" }
+wusel-gpu = { path = "../wusel-gpu" }
+wusel-gpu3d = { path = "../wusel-gpu3d" }
+wusel-view-s2 = { path = "../wusel-view-s2" }

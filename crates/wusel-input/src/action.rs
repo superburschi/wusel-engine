@@ -127,6 +127,14 @@ pub enum Action {
     ZoomIn,
     ZoomOut,
     ZoomReset,
+    /// The view in 3D: held, the mouse turns and tilts it.
+    TurnMap,
+    TurnLeft,
+    TurnRight,
+    TiltUp,
+    TiltDown,
+    /// On one's own feet through the land in 3D, or back up.
+    Walk,
     /// Other graphics instead of the original ones, or back.
     SwitchLook,
     /// Everybody in their own colour, or in that of friends and enemies.
@@ -325,6 +333,16 @@ const VIEW: &[Row] = &[
     (Action::ZoomReset, "zoom_reset", "Normal zoom", Use::Press),
 ];
 
+/// Where the land can be seen in 3D.
+const SOLID: &[Row] = &[
+    (Action::TurnMap, "turn_map", "Turn and tilt the view", Use::Hold),
+    (Action::TurnLeft, "turn_left", "Turn the view left", Use::Amount),
+    (Action::TurnRight, "turn_right", "Turn the view right", Use::Amount),
+    (Action::TiltUp, "tilt_up", "Look further up", Use::Amount),
+    (Action::TiltDown, "tilt_down", "Look further down", Use::Amount),
+    (Action::Walk, "walk", "Walk through the land, and back up", Use::Press),
+];
+
 const ORDERS: &[Row] = &[
     (Action::Select, "select", "Select, draw a selection box", Use::Hold),
     (Action::SelectMore, "select_more", "Add to the selection", Use::Hold),
@@ -492,6 +510,7 @@ impl Actions {
         a.rows(Context::Text, "typing", TEXT);
         a.rows(Context::Match, "pointer", POINTER);
         a.rows(Context::Match, "view", VIEW);
+        a.rows(Context::Match, "view", SOLID);
         a.rows(Context::Match, "orders", ORDERS);
         for n in NUMBERS {
             a.push(Context::Match, "orders", Action::Group(n), &format!("group_{n}"), &format!("Select group {n}"), Use::Press);

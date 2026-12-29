@@ -59,6 +59,8 @@ pub struct Options {
     pub national_catapults: bool,
     /// Enlarged pictures without visible pixels.
     pub smooth: bool,
+    /// The land in 3D, seen from wherever one likes ([`crate::solid`]).
+    pub solid: bool,
     /// How much sharper the land is drawn, in percent.
     pub sharpen: i32,
     /// The land fades out where nobody has been, instead of ending there.
@@ -125,6 +127,7 @@ impl Options {
             first: None,
             national_catapults: false,
             smooth: false,
+            solid: false,
             sharpen: 0,
             soft_fog: false,
             zoom: (1.0, 2.0),

@@ -1,0 +1,16 @@
+[package]
+name = "wusel-gpu3d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Draws worlds of ground and models from any side, for the views of all games"
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
+wgpu = "30.0.1"
+wusel-gpu = { path = "../wusel-gpu" }
+wusel-land = { path = "../wusel-land" }
+wusel-model = { path = "../wusel-model" }
+
+[dev-dependencies]
+anyhow.workspace = true

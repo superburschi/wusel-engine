@@ -23,6 +23,7 @@ use wusel_looks::wardrobe::{Choice, Wardrobe};
 use wusel_s2::State;
 use wusel_s2::path::Finder;
 use wusel_ui_s2::game::Point;
+use wusel_view_3d::view::Played;
 use wusel_view_s2::look::*;
 use wusel_view_s2::scene::Player;
 use wusel_view_s2::view::View;
@@ -71,6 +72,8 @@ pub struct Viewer {
     pub eyes: Eyes,
     pub view: View,
     pub minis: Minis,
+    /// The same land in 3D, once somebody has wanted to see it.
+    pub(crate) solid: Option<Played>,
 }
 
 /// Whose question it is, and what part of the map is in view.
@@ -98,7 +101,7 @@ pub struct Shared {
     /// The colours that the game has shades of its own for.
     shades: Shades,
     terrain: Terrain,
-    format: wgpu::TextureFormat,
+    pub(crate) format: wgpu::TextureFormat,
     /// Finer pictures for the looks of all views.
     finer: Option<Maker>,
     pub finder: RefCell<Finder>,
@@ -192,8 +195,19 @@ impl Shared {
         if let Some(among) = &self.among {
             eyes.set_among(state, among.clone());
         }
-        self.viewers.push(Viewer { player, eyes, view, minis: Minis::default() });
+        self.viewers.push(Viewer { player, eyes, view, minis: Minis::default(), solid: None });
         Ok(self.viewers.len() - 1)
+    }
+
+    /// Should everybody see the land in 3D? With another game's land around it, and where there is only
+    /// land to be seen, it stays flat.
+    pub(crate) fn wants_solid(&self) -> bool {
+        self.options.solid && self.among.is_none() && !self.bare && !self.blind
+    }
+
+    /// The land in 3D, if that is what is shown through these eyes.
+    pub(crate) fn solid(&self, viewer: usize) -> Option<&Played> {
+        self.viewers[viewer].solid.as_ref().filter(|_| self.wants_solid())
     }
 
     /// See [`crate::Table::wear`].

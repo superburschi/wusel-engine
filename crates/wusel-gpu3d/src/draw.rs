@@ -1,0 +1,1018 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The renderer: draws what stands where, every frame.
+
+use std::ops::Range;
+
+use bytemuck::{Pod, Zeroable};
+use wusel_gpu::gpu::Gpu;
+use wusel_land::Shape;
+use wusel_model::{Alpha, Hold};
+
+use crate::clock::Clock;
+use crate::pace::Pace;
+use crate::land::{Terrain, Tiled};
+use crate::load::{Album, Corner, Material, Mesh, Plain, Sort};
+use crate::mist::Mist;
+use crate::moving::{CUT, Moving, Stand};
+use crate::pages::Kit;
+use crate::shade::{Sun, Suns};
+use crate::smoke::{self, Smoke};
+use crate::stamps::{Press, Stamps, Stood};
+use crate::{Matrix, Vec3, View, noise, shade};
+
+/// Roots of amounts of light: finer steps where it is dark and smooth edges, without more bits than
+/// the colours of the screen have, which are made from it once it is finished.
+const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgb10a2Unorm;
+pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// Samples of a pixel, for smooth edges.
+const SAMPLES: u32 = 4;
+
+/// A mesh with a material, in as many places as wanted.
+pub struct Thing<'a> {
+    pub mesh: &'a Mesh,
+    /// Which of the mesh's indices
+    pub part: Range<u32>,
+    pub material: &'a Material,
+    /// Which of the world's places
+    pub places: Range<u32>,
+    /// How coarse it may be lit: see [`crate::crowd::Level`]
+    pub away: u8,
+}
+
+/// Where something stands. (There are many: as short as possible.)
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+pub struct Place {
+    pub at: Vec3,
+    /// How much larger than its model it is
+    pub size: f32,
+    /// As in [`Matrix::place`]
+    pub turn: f32,
+    /// Times the material's colour: 128 leaves it as it is
+    pub(crate) tint: [u8; 4],
+}
+
+impl Place {
+    pub fn new(at: Vec3, turn: f32, size: f32) -> Place {
+        Place { at, size, turn, tint: [128; 4] }
+    }
+
+    /// Something at a place in this one's own directions, in the world.
+    pub fn on(&self, [x, y, z]: Vec3) -> Vec3 {
+        let (s, c) = self.turn.sin_cos();
+        let to = [x * c - z * s, y, x * s + z * c];
+        std::array::from_fn(|i| self.at[i] + to[i] * self.size)
+    }
+
+    /// The other way round: a place in the world as something here has it in its own directions.
+    pub fn under(&self, at: Vec3) -> Vec3 {
+        self.within(std::array::from_fn(|i| at[i] - self.at[i]))
+    }
+
+    /// The same for a way.
+    pub fn within(&self, [x, y, z]: Vec3) -> Vec3 {
+        let (s, c) = self.turn.sin_cos();
+        [x * c + z * s, y, z * c - x * s].map(|n| n / self.size)
+    }
+
+    /// In another colour; from 0 to less than 2.
+    pub fn tinted(self, tint: Vec3) -> Place {
+        let [r, g, b] = tint.map(|t| (t * 128.0).round() as u8);
+        Place { tint: [r, g, b, 128], ..self }
+    }
+}
+
+/// Amounts of light, not colours of a screen: twice as much is twice the number. A white
+/// surface that gets 1 is white on the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light {
+    /// Where the sun is
+    pub to: Vec3,
+    pub sun: Vec3,
+    /// The sky overhead, and what comes from there into the shade
+    pub sky: Vec3,
+    /// What comes back from the ground
+    pub ground: Vec3,
+    /// The sky at the horizon, and what everything fades to in the distance
+    pub haze: Vec3,
+    /// Where that begins and where nothing else is left. Only for an eye in the world
+    pub fades: [f32; 2],
+    /// How far from such an eye shadows are drawn
+    pub reach: f32,
+    /// From 0 to 1
+    pub clouds: f32,
+    /// 0: colours as in nature; 1: as on the pictures of the old games
+    pub vivid: f32,
+}
+
+/// What is there.
+#[derive(Clone, Copy)]
+pub struct World<'a> {
+    pub light: &'a Light,
+    /// Seconds that have passed, for wind and waves
+    pub time: f32,
+    pub land: Option<&'a Terrain>,
+    pub places: &'a [Place],
+    pub things: &'a [Thing<'a>],
+    /// What is so far away that a picture of it is enough: in this picture, then in each one of the sun
+    pub stamps: Option<(&'a Stamps, &'a [Vec<Stood>; 1 + shade::LAYERS])>,
+    pub suns: &'a Suns,
+    /// What throws shadows into the picture: for each one of the sun that is new
+    pub shading: [&'a [Thing<'a>]; shade::LAYERS],
+    /// People, animals, and whatever else moves
+    pub moving: Option<&'a Moving>,
+    /// Smoke, fire, dust
+    pub smoke: Option<&'a Smoke>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Frame {
+    matrix: Matrix,
+    shade: [Matrix; shade::LAYERS],
+    eye: [f32; 4],
+    to: [f32; 4],
+    sun: [f32; 4],
+    sky: [f32; 4],
+    ground: [f32; 4],
+    haze: [f32; 4],
+    rays: [[f32; 4]; 3],
+    mist: [f32; 4],
+}
+
+/// What the pictures of the sun are told.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Lit {
+    matrix: Matrix,
+    /// Where the sun is, and the seconds that have passed
+    to: [f32; 4],
+}
+
+/// How the finished picture is laid over the window.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Laid {
+    /// So many pixels are drawn on
+    part: [f32; 2],
+    /// How large the sheet is
+    sheet: [f32; 2],
+    vivid: f32,
+    /// 1 if the picture is smaller than the window
+    smaller: f32,
+    rest: [f32; 2],
+}
+
+/// What is drawn on, as large as the window: the picture may be smaller, then it is in the corner.
+struct Sheet {
+    size: (u32, u32),
+    colour: wgpu::TextureView,
+    depth: wgpu::TextureView,
+    done: wgpu::TextureView,
+    bind: wgpu::BindGroup,
+}
+
+pub struct Renderer {
+    /// Close by, and lit as a whole
+    solid: [wgpu::RenderPipeline; 2],
+    cut: [wgpu::RenderPipeline; 2],
+    /// What is partly in its owner's colour
+    owned: wgpu::RenderPipeline,
+    /// Leaves close by
+    leaf: wgpu::RenderPipeline,
+    /// And simple surfaces, without and with holes
+    simple_solid: wgpu::RenderPipeline,
+    simple_cut: wgpu::RenderPipeline,
+    blend: wgpu::RenderPipeline,
+    stamps: wgpu::RenderPipeline,
+    sky: wgpu::RenderPipeline,
+    shade_solid: wgpu::RenderPipeline,
+    shade_cut: wgpu::RenderPipeline,
+    shade_stamps: wgpu::RenderPipeline,
+    ground: wgpu::RenderPipeline,
+    shade_ground: wgpu::RenderPipeline,
+    water: wgpu::RenderPipeline,
+    sea: wgpu::RenderPipeline,
+    grass: wgpu::RenderPipeline,
+    paint: wgpu::RenderPipeline,
+    moved: MovedWays,
+    smoke: wgpu::RenderPipeline,
+    pub(crate) smoke_layout: wgpu::BindGroupLayout,
+    pub(crate) moving_layout: wgpu::BindGroupLayout,
+    pub(crate) material_layout: wgpu::BindGroupLayout,
+    pub(crate) land_layout: wgpu::BindGroupLayout,
+    pub(crate) pages: Kit,
+    pub(crate) press: Press,
+    paint_layout: wgpu::BindGroupLayout,
+    pub(crate) repeat: wgpu::Sampler,
+    /// The same, not as sharp at a flat angle
+    pub(crate) simple: wgpu::Sampler,
+    pub(crate) stay: wgpu::Sampler,
+    pub(crate) plain: Plain,
+    pub(crate) album: Album,
+    frame: wgpu::Buffer,
+    laid: wgpu::Buffer,
+    pub(crate) frame_bind: wgpu::BindGroup,
+    /// To make that anew
+    kept: Kept,
+    mist: Mist,
+    /// For each picture of the sun: the picture and its matrix
+    shades: [(wgpu::TextureView, wgpu::Buffer, wgpu::BindGroup); shade::LAYERS],
+    /// The coarse one as it was painted last
+    painted: Option<Sun>,
+    /// So many pictures ago, and whether it would look different by now
+    age: u32,
+    old: bool,
+    places: Option<wgpu::Buffer>,
+    sheet: Option<Sheet>,
+    /// How large the picture is
+    pub pace: Pace,
+    /// Is the picture laid into somebody else's pass? Then its time ends with it, and [`Renderer::last`] is not needed
+    pub guest: bool,
+    /// Tells how long everything takes, if there is one
+    pub clock: Option<Clock>,
+}
+
+/// What every pipeline that draws the world gets besides the [`Frame`].
+struct Kept {
+    layout: wgpu::BindGroupLayout,
+    shades: wgpu::TextureView,
+    compare: wgpu::Sampler,
+    noise: wgpu::TextureView,
+}
+
+impl Kept {
+    fn bind(&self, device: &wgpu::Device, frame: &wgpu::Buffer, repeat: &wgpu::Sampler, mist: &Mist) -> wgpu::BindGroup {
+        let known = mist.view();
+        let resources = vec![
+            frame.as_entire_binding(),
+            wgpu::BindingResource::TextureView(&self.shades),
+            wgpu::BindingResource::Sampler(&self.compare),
+            wgpu::BindingResource::TextureView(&self.noise),
+            wgpu::BindingResource::Sampler(repeat),
+            wgpu::BindingResource::TextureView(&known),
+        ];
+        bind(device, &self.layout, resources)
+    }
+}
+
+/// How what moves is drawn: close by, and lit as a whole.
+struct MovedWays {
+    dyed: [wgpu::RenderPipeline; 2],
+    owned: wgpu::RenderPipeline,
+    solid: [wgpu::RenderPipeline; 2],
+    cut: [wgpu::RenderPipeline; 2],
+    leaf: wgpu::RenderPipeline,
+    /// What is only partly there
+    grown: wgpu::RenderPipeline,
+    shade_solid: wgpu::RenderPipeline,
+    shade_cut: wgpu::RenderPipeline,
+    shade_grown: wgpu::RenderPipeline,
+}
+
+fn entry(binding: u32, ty: wgpu::BindingType) -> wgpu::BindGroupLayoutEntry {
+    let visibility = wgpu::ShaderStages::VERTEX_FRAGMENT;
+    wgpu::BindGroupLayoutEntry { binding, visibility, ty, count: None }
+}
+
+pub(crate) const PICTURE: wgpu::BindingType = wgpu::BindingType::Texture {
+    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+    view_dimension: wgpu::TextureViewDimension::D2,
+    multisampled: false,
+};
+pub(crate) const STACK: wgpu::BindingType = wgpu::BindingType::Texture {
+    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+    view_dimension: wgpu::TextureViewDimension::D2Array,
+    multisampled: false,
+};
+/// Numbers that can only be read one by one
+const LIST: wgpu::BindingType = wgpu::BindingType::Texture {
+    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+    view_dimension: wgpu::TextureViewDimension::D2,
+    multisampled: false,
+};
+const SHADES: wgpu::BindingType = wgpu::BindingType::Texture {
+    sample_type: wgpu::TextureSampleType::Depth,
+    view_dimension: wgpu::TextureViewDimension::D2Array,
+    multisampled: false,
+};
+pub(crate) const FILTER: wgpu::BindingType =
+    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
+const COMPARE: wgpu::BindingType =
+    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison);
+pub(crate) const UNIFORM: wgpu::BindingType = wgpu::BindingType::Buffer {
+    ty: wgpu::BufferBindingType::Uniform,
+    has_dynamic_offset: false,
+    min_binding_size: None,
+};
+
+/// Numbered from 0.
+pub(crate) fn layout(device: &wgpu::Device, kinds: &[wgpu::BindingType]) -> wgpu::BindGroupLayout {
+    let entries: Vec<_> = (0..).zip(kinds).map(|(i, kind)| entry(i, *kind)).collect();
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("3d"),
+        entries: &entries,
+    })
+}
+
+pub(crate) fn bind(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    resources: Vec<wgpu::BindingResource>,
+) -> wgpu::BindGroup {
+    let entries = (0..).zip(resources);
+    let entries = entries.map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource });
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("3d"),
+        layout,
+        entries: &entries.collect::<Vec<_>>(),
+    })
+}
+
+pub(crate) fn uniform(device: &wgpu::Device, size: usize) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("3d"),
+        size: size as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+/// What a pipeline gets for its vertices: buffers, with the size of one entry, whether that is
+/// for a whole copy, and its parts.
+pub(crate) type Given<'a> = [Buffer<'a>];
+type Buffer<'a> = (usize, bool, &'a [wgpu::VertexAttribute]);
+
+const SHAPE: Buffer = (size_of::<Corner>(), false, &wgpu::vertex_attr_array![0 => Uint32x4, 1 => Uint32x4]);
+const STANDS: Buffer = (size_of::<Place>(), true, &wgpu::vertex_attr_array![2 => Float32x4, 3 => Uint32x2]);
+const MODEL: &Given = &[SHAPE, STANDS];
+const MOVED: &Given = &[
+    SHAPE,
+    (size_of::<Stand>(), true, &wgpu::vertex_attr_array![2 => Float32x4, 3 => Uint32x4]),
+    (size_of::<Hold>(), false, &wgpu::vertex_attr_array![4 => Uint32x2]),
+];
+/// A model that stands nowhere, only to be looked at
+pub(crate) const ALONE: &Given = &[SHAPE];
+/// Pictures of things: only where they stand, which is in the second buffer
+const STAMPS: &Given = &[(0, false, &[]), STANDS];
+const TILES: &Given = &[(
+    size_of::<Tiled>(),
+    true,
+    &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4],
+)];
+const SEA: &Given = &[(16, false, &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32])];
+const GRASS: &Given = &[(
+    size_of::<wusel_land::Tuft>(),
+    true,
+    &wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm8x4],
+)];
+
+/// How a pipeline treats what it draws.
+struct Way<'a> {
+    given: &'a Given<'a>,
+    vertex: &'a str,
+    fragment: Option<&'a str>,
+    /// Is it drawn on the picture of the sun?
+    shade: bool,
+    /// Does it hide what comes later?
+    hides: bool,
+    blend: Option<wgpu::BlendState>,
+    /// Do holes make smooth edges?
+    smooth: bool,
+}
+
+/// Something that is seen and hides what is behind it.
+const SEEN: Way =
+    Way { given: MODEL, vertex: "vs", fragment: None, shade: false, hides: true, blend: None, smooth: false };
+
+pub(crate) fn buffers<'a>(given: &Given<'a>) -> Vec<Option<wgpu::VertexBufferLayout<'a>>> {
+    let buffer = |(size, copy, attributes): &Buffer<'a>| {
+        (!attributes.is_empty()).then_some(wgpu::VertexBufferLayout {
+            array_stride: *size as u64,
+            step_mode: if *copy { wgpu::VertexStepMode::Instance } else { wgpu::VertexStepMode::Vertex },
+            attributes,
+        })
+    };
+    given.iter().map(buffer).collect()
+}
+
+fn pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    layouts: &[&wgpu::BindGroupLayout],
+    way: Way,
+) -> wgpu::RenderPipeline {
+    let buffers = buffers(way.given);
+    let colour = [Some(wgpu::ColorTargetState {
+        format: COLOUR,
+        blend: way.blend,
+        write_mask: wgpu::ColorWrites::ALL,
+    })];
+    let layouts: Vec<_> = layouts.iter().copied().map(Some).collect();
+    let (constant, slope_scale) = match (way.shade, way.blend.is_some() && way.vertex == "vs") {
+        // A little further from the sun, or everything would throw shadows on itself
+        (true, _) => (2, 2.0),
+        // What lies on the ground is a little nearer than it
+        (_, true) => (8, 1.0),
+        _ => (0, 0.0),
+    };
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: way.fragment.or(Some(way.vertex)),
+        layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("3d"),
+            bind_group_layouts: &layouts,
+            immediate_size: 0,
+        })),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some(way.vertex),
+            compilation_options: Default::default(),
+            buffers: &buffers,
+        },
+        fragment: way.fragment.map(|name| wgpu::FragmentState {
+            module: shader,
+            entry_point: Some(name),
+            compilation_options: Default::default(),
+            targets: if way.shade { &[] } else { &colour },
+        }),
+        primitive: Default::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH,
+            depth_write_enabled: Some(way.hides),
+            depth_compare: Some(if way.shade {
+                wgpu::CompareFunction::LessEqual
+            } else {
+                wgpu::CompareFunction::GreaterEqual
+            }),
+            stencil: Default::default(),
+            bias: wgpu::DepthBiasState { constant, slope_scale, clamp: 0.0 },
+        }),
+        multisample: wgpu::MultisampleState {
+            count: if way.shade { 1 } else { SAMPLES },
+            alpha_to_coverage_enabled: way.smooth,
+            ..Default::default()
+        },
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// The pipeline that brings the finished picture to the caller.
+fn painter(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("3d paint"),
+        layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("3d paint"),
+            bind_group_layouts: &[Some(layout)],
+            immediate_size: 0,
+        })),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs_paint"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs_paint"),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("linear", f64::from(u8::from(format.is_srgb())))],
+                ..Default::default()
+            },
+            targets: &[Some(format.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+impl Renderer {
+    /// `format` of the pass that [`Renderer::paint`] gets.
+    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Renderer {
+        let device = &gpu.device;
+        let module = |label, text: &'static str| {
+            let source = wgpu::ShaderSource::Wgsl(text.into());
+            device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source })
+        };
+        let shader = module("3d", concat!(include_str!("common.wgsl"), include_str!("draw.wgsl"), include_str!("stamp.wgsl")));
+        let land = module("3d land", concat!(include_str!("common.wgsl"), include_str!("net.wgsl"), include_str!("land.wgsl")));
+        let page = module("3d pages", concat!(include_str!("common.wgsl"), include_str!("net.wgsl"), include_str!("page.wgsl")));
+        let puffs = module("3d smoke", concat!(include_str!("common.wgsl"), include_str!("smoke.wgsl")));
+        let painted = device.create_shader_module(wgpu::include_wgsl!("paint.wgsl"));
+        let frame_layout = layout(device, &[UNIFORM, SHADES, COMPARE, PICTURE, FILTER, PICTURE]);
+        let shade_layout = layout(device, &[UNIFORM]);
+        let material_layout = layout(
+            device,
+            &[UNIFORM, FILTER, PICTURE, PICTURE, PICTURE, PICTURE, PICTURE],
+        );
+        let paint_layout = layout(device, &[PICTURE, FILTER, UNIFORM]);
+        let land_layout = layout(device, &[UNIFORM, FILTER, STACK, STACK, STACK, PICTURE, LIST, PICTURE, STACK, PICTURE]);
+        let world = [&frame_layout, &material_layout];
+        let sun = [&shade_layout, &material_layout];
+        let make = |layouts: &[&wgpu::BindGroupLayout], way| pipeline(device, &shader, layouts, way);
+        let shaded = |fragment| {
+            make(&sun, Way { vertex: "vs_shade", fragment, shade: true, ..SEEN })
+        };
+        let moving_layout = layout(device, &[LIST, PICTURE]);
+        let smoke_layout = layout(device, &[UNIFORM, PICTURE, FILTER]);
+        let moved = |vertex, fragment, smooth| {
+            let way = Way { given: MOVED, vertex, fragment: Some(fragment), smooth, ..SEEN };
+            make(&[&frame_layout, &material_layout, &moving_layout], way)
+        };
+        let moved_shade = |vertex, fragment| {
+            let way = Way { given: MOVED, vertex, fragment, shade: true, ..SEEN };
+            make(&[&shade_layout, &material_layout, &moving_layout], way)
+        };
+        let moved = MovedWays {
+            dyed: [moved("vs_dyed", "fs_dyed", false), moved("vs_whole_dyed", "fs_whole_dyed", false)],
+            owned: moved("vs_owned_moved", "fs_owned", false),
+            solid: [moved("vs_plain_moved", "fs_plain", false), moved("vs_whole_moved", "fs_whole", false)],
+            cut: [moved("vs_plain_moved", "fs_plain_cut", true), moved("vs_whole_moved", "fs_whole_cut", true)],
+            leaf: moved("vs_leaf_moved", "fs_leaf", true),
+            grown: moved("vs_grown", "fs_grown", true),
+            shade_solid: moved_shade("vs_shade_moved", None),
+            shade_cut: moved_shade("vs_shade_moved", Some("fs_shade")),
+            shade_grown: moved_shade("vs_shade_grown", Some("fs_shade_grown")),
+        };
+        let pages = Kit::new(device, &frame_layout, &land_layout, &page);
+        let press = Press::new(device, &material_layout, &shader);
+        let on_land = [&frame_layout, &land_layout];
+        let ground = Way { given: TILES, vertex: "vs_land", fragment: Some("fs_land"), ..SEEN };
+        let shade_ground = Way { given: TILES, vertex: "vs_land_shade", shade: true, ..SEEN };
+        let water = |given, vertex, fragment| Way {
+            given,
+            vertex,
+            fragment: Some(fragment),
+            hides: false,
+            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            ..SEEN
+        };
+        let grass = Way { given: GRASS, vertex: "vs_grass", fragment: Some("fs_grass"), ..SEEN };
+        let sampler = |mode, compare, sharp| {
+            device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("3d"),
+                address_mode_u: mode,
+                address_mode_v: mode,
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: match compare {
+                    Some(_) => wgpu::MipmapFilterMode::Nearest,
+                    None => wgpu::MipmapFilterMode::Linear,
+                },
+                // Ground seen at a flat angle stays sharp
+                anisotropy_clamp: sharp,
+                compare,
+                ..Default::default()
+            })
+        };
+        let stay = wgpu::AddressMode::ClampToEdge;
+        let compare = sampler(stay, Some(wgpu::CompareFunction::LessEqual), 1);
+        let pictures = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("3d shade"),
+            size: wgpu::Extent3d {
+                width: shade::SIZE,
+                height: shade::SIZE,
+                depth_or_array_layers: shade::LAYERS as u32,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let layer = |i: usize| {
+            let picture = pictures.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_array_layer: i as u32,
+                array_layer_count: Some(1),
+                ..Default::default()
+            });
+            let matrix = uniform(device, size_of::<Lit>());
+            let bind = bind(device, &shade_layout, vec![matrix.as_entire_binding()]);
+            (picture, matrix, bind)
+        };
+        let all = pictures.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let repeat = sampler(wgpu::AddressMode::Repeat, None, 8);
+        let frame = uniform(device, size_of::<Frame>());
+        let kept = Kept { layout: frame_layout.clone(), shades: all, compare, noise: noise::picture(gpu) };
+        let mist = Mist::none(gpu);
+        let frame_bind = kept.bind(device, &frame, &repeat, &mist);
+        Renderer {
+            solid: [
+                make(&world, Way { fragment: Some("fs_solid"), ..SEEN }),
+                make(&world, Way { vertex: "vs_whole", fragment: Some("fs_whole"), ..SEEN }),
+            ],
+            cut: [
+                make(&world, Way { fragment: Some("fs_cut"), smooth: true, ..SEEN }),
+                make(&world, Way { vertex: "vs_whole", fragment: Some("fs_whole_cut"), smooth: true, ..SEEN }),
+            ],
+            simple_solid: make(&world, Way { vertex: "vs_plain", fragment: Some("fs_plain"), ..SEEN }),
+            simple_cut: make(&world, Way { vertex: "vs_plain", fragment: Some("fs_plain_cut"), smooth: true, ..SEEN }),
+            owned: make(&world, Way { vertex: "vs_owned", fragment: Some("fs_owned"), ..SEEN }),
+            leaf: make(&world, Way { vertex: "vs_leaf", fragment: Some("fs_leaf"), smooth: true, ..SEEN }),
+            blend: make(
+                &world,
+                Way {
+                    fragment: Some("fs_blend"),
+                    hides: false,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    ..SEEN
+                },
+            ),
+            stamps: make(
+                &[&frame_layout, &press.layout],
+                Way { given: STAMPS, vertex: "vs_stamp", fragment: Some("fs_stamp"), smooth: true, ..SEEN },
+            ),
+            sky: make(
+                &[&frame_layout],
+                Way { given: &[], vertex: "vs_sky", fragment: Some("fs_sky"), hides: false, ..SEEN },
+            ),
+            shade_solid: shaded(None),
+            shade_cut: shaded(Some("fs_shade")),
+            shade_stamps: make(
+                &[&shade_layout, &press.layout],
+                Way { given: STAMPS, vertex: "vs_stamp_shade", fragment: Some("fs_stamp_shade"), shade: true, ..SEEN },
+            ),
+            ground: pipeline(device, &land, &[&frame_layout, &land_layout, &pages.layout], ground),
+            shade_ground: pipeline(device, &land, &[&shade_layout, &land_layout], shade_ground),
+            water: pipeline(device, &land, &on_land, water(TILES, "vs_water", "fs_water")),
+            sea: pipeline(device, &land, &on_land, water(SEA, "vs_sea", "fs_sea")),
+            grass: pipeline(device, &land, &on_land, grass),
+            smoke: pipeline(device, &puffs, &[&frame_layout, &smoke_layout], water(smoke::GIVEN, "vs_puff", "fs_puff")),
+            smoke_layout,
+            paint: painter(device, &painted, &paint_layout, format),
+            moved,
+            moving_layout,
+            material_layout,
+            land_layout,
+            pages,
+            press,
+            paint_layout,
+            repeat,
+            stay: sampler(stay, None, 1),
+            simple: sampler(wgpu::AddressMode::Repeat, None, 2),
+            plain: Plain::new(gpu),
+            album: Album::default(),
+            frame,
+            laid: uniform(device, size_of::<Laid>()),
+            frame_bind,
+            kept,
+            mist,
+            shades: std::array::from_fn(layer),
+            painted: None,
+            age: 0,
+            old: false,
+            places: None,
+            sheet: None,
+            pace: Pace::fixed(1.0),
+            guest: false,
+            clock: None,
+        }
+    }
+
+    /// The pictures of the sun that this view needs.
+    pub fn suns(&self, view: &View, light: &Light) -> Suns {
+        /// While the world changes all the time, the coarse one is painted again after so many pictures.
+        const OFTEN: u32 = 24;
+        Suns::new(view, light.to, light.reach, self.painted.filter(|_| !self.old || self.age < OFTEN))
+    }
+
+    /// Something has changed in the world that throws shadows. Those of what is close are right in the
+    /// next picture, the others soon.
+    pub fn changed(&mut self) {
+        self.old = true;
+    }
+
+    /// What the player knows of the land, for each node of it: 0 is black, 255 as bright as day. What
+    /// changes does so little by little.
+    pub fn known(&mut self, gpu: &Gpu, shape: &Shape, known: &[u8]) {
+        if self.mist.fits(shape) {
+            self.mist.tell(known);
+            return;
+        }
+        self.mist = Mist::new(gpu, shape, known);
+        self.frame_bind = self.kept.bind(&gpu.device, &self.frame, &self.repeat, &self.mist);
+    }
+
+    /// A picture begins, when the last one is handed over: tells how large it will be for a window of
+    /// this size.
+    pub fn begin(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, window: (u32, u32)) -> (u32, u32) {
+        if let Some(clock) = &mut self.clock {
+            clock.begin(encoder);
+        }
+        self.pace.decide(gpu);
+        self.pace.part_of(window)
+    }
+
+    /// Draws the world for the next [`Renderer::paint`] into a window of this size.
+    pub fn prepare(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        size: (u32, u32),
+        view: &View,
+        world: World,
+    ) {
+        let World { light, time, land, places, things, stamps, suns, shading, moving, smoke } = world;
+        let four = |[x, y, z]: Vec3, w| [x, y, z, w];
+        let [fine, coarse] = suns.all;
+        let frame = Frame {
+            matrix: view.matrix,
+            shade: suns.all.map(|sun| sun.matrix),
+            eye: view.eye,
+            to: four(suns.to, light.fades[0]),
+            sun: four(light.sun, light.fades[1]),
+            sky: four(light.sky, fine.pixel),
+            ground: four(light.ground, coarse.pixel),
+            haze: four(light.haze, 1.0 / shade::SIZE as f32),
+            rays: {
+                let [a, b, c] = view.rays;
+                [four(a, time), four(b, light.clouds), four(c, view.clear)]
+            },
+            mist: self.mist.at(gpu, time),
+        };
+        gpu.queue.write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
+        let part = self.pace.part_of(size);
+        let laid = Laid {
+            part: [part.0 as f32, part.1 as f32],
+            sheet: [size.0 as f32, size.1 as f32],
+            vivid: light.vivid,
+            smaller: f32::from(u8::from(part != size)),
+            rest: [0.0; 2],
+        };
+        gpu.queue.write_buffer(&self.laid, 0, bytemuck::bytes_of(&laid));
+        for ((_, buffer, _), sun) in self.shades.iter().zip(&suns.all).filter(|(_, sun)| sun.new) {
+            let lit = Lit { matrix: sun.matrix, to: four(suns.to, time) };
+            gpu.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&lit));
+        }
+        self.age = self.age.saturating_add(1);
+        if coarse.new {
+            (self.painted, self.age, self.old) = (Some(coarse), 0, false);
+        }
+        self.write_places(gpu, places);
+        if self.sheet.as_ref().is_none_or(|s| s.size != size) {
+            self.sheet = Some(self.sheet(gpu, size));
+        }
+        let (Some(sheet), Some(places)) = (&self.sheet, &self.places) else { return };
+        self.pace.begin();
+        let mut first = self.pace.first();
+        let mut clock = self.clock.as_mut();
+        if let Some(clock) = &mut clock {
+            clock.between(encoder, "pages");
+        }
+        for (i, (picture, _, bind)) in self.shades.iter().enumerate().filter(|(i, _)| suns.all[*i].new) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("3d shade"),
+                depth_stencil_attachment: Some(depth(picture, 1.0, wgpu::StoreOp::Store)),
+                timestamp_writes: first.take(),
+                ..Default::default()
+            });
+            pass.set_bind_group(0, bind, &[]);
+            pass.set_vertex_buffer(1, places.slice(..));
+            draw(&mut pass, &self.shade_solid, shading[i], |m, _| m.alpha == Alpha::Solid);
+            draw(&mut pass, &self.shade_cut, shading[i], |m, _| m.cut());
+            if let Some(moving) = moving.filter(|_| i == 0)
+                && moving.begin(&mut pass, 1)
+            {
+                let things = moving.things(1);
+                draw(&mut pass, &self.moved.shade_solid, &things, |m, away| m.alpha == Alpha::Solid && away != CUT);
+                draw(&mut pass, &self.moved.shade_cut, &things, |m, away| m.cut() && away != CUT);
+                draw(&mut pass, &self.moved.shade_grown, &things, |m, away| m.alpha != Alpha::Blend && away == CUT);
+                pass.set_vertex_buffer(1, places.slice(..));
+            }
+            if let Some((stamps, stood)) = stamps {
+                pass.set_pipeline(&self.shade_stamps);
+                stamps.draw(&mut pass, &stood[1 + i]);
+            }
+            if let Some(land) = land {
+                pass.set_pipeline(&self.shade_ground);
+                land.draw_shade(&mut pass, i);
+            }
+            drop(pass);
+            if let Some(clock) = &mut clock {
+                clock.between(encoder, if i == 0 { "shade" } else { "far-shade" });
+            }
+        }
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("3d"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &sheet.colour,
+                depth_slice: None,
+                resolve_target: Some(&sheet.done),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Discard,
+                },
+            })],
+            depth_stencil_attachment: Some(depth(&sheet.depth, 0.0, wgpu::StoreOp::Discard)),
+            timestamp_writes: if self.guest { self.pace.both(first) } else { first },
+            ..Default::default()
+        });
+        pass.set_viewport(0.0, 0.0, part.0 as f32, part.1 as f32, 0.0, 1.0);
+        pass.set_scissor_rect(0, 0, part.0, part.1);
+        pass.set_bind_group(0, &self.frame_bind, &[]);
+        pass.set_vertex_buffer(1, places.slice(..));
+        let mut mark = |pass: &mut _, name| {
+            if let Some(clock) = &mut clock {
+                clock.mark(pass, name);
+            }
+        };
+        let [close, whole] = &self.solid;
+        draw(&mut pass, &self.simple_solid, things, |m, away| m.alpha == Alpha::Solid && m.sort == Sort::Simple && away < 2);
+        draw(&mut pass, close, things, |m, away| m.alpha == Alpha::Solid && !matches!(m.sort, Sort::Simple | Sort::Owned) && away < 2);
+        draw(&mut pass, whole, things, |m, away| m.alpha == Alpha::Solid && m.sort != Sort::Owned && away > 1);
+        draw(&mut pass, &self.owned, things, |m, _| m.sort == Sort::Owned);
+        mark(&mut pass, "solid");
+        let [close, whole] = &self.cut;
+        draw(&mut pass, &self.leaf, things, |m, away| m.cut() && m.sort == Sort::Leaves && away < 1);
+        draw(&mut pass, &self.simple_cut, things, |m, away| m.cut() && m.sort == Sort::Simple && away < 1);
+        draw(&mut pass, close, things, |m, away| m.cut() && m.sort == Sort::Full && away < 1);
+        draw(&mut pass, whole, things, |m, away| m.cut() && away > 0);
+        mark(&mut pass, "leaves");
+        if let Some(moving) = moving
+            && moving.begin(&mut pass, 0)
+        {
+            let things = moving.things(0);
+            let MovedWays { dyed, owned, solid, cut, leaf, grown, .. } = &self.moved;
+            draw(&mut pass, owned, &things, |m, away| m.sort == Sort::Owned && away != CUT);
+            draw(&mut pass, leaf, &things, |m, away| m.sort == Sort::Leaves && m.cut() && away == 0);
+            draw(&mut pass, grown, &things, |m, away| m.alpha != Alpha::Blend && away == CUT);
+            for (i, far) in [false, true].into_iter().enumerate() {
+                let near = |away: u8| away != CUT && (away > 1) == far;
+                draw(&mut pass, &dyed[i], &things, |m, away| m.sort == Sort::Dyed && near(away));
+                draw(&mut pass, &solid[i], &things, |m, away| m.alpha == Alpha::Solid && !matches!(m.sort, Sort::Dyed | Sort::Owned) && near(away));
+                draw(&mut pass, &cut[i], &things, |m, away| {
+                    m.cut() && m.sort != Sort::Dyed && !(m.sort == Sort::Leaves && away == 0) && near(away)
+                });
+            }
+            pass.set_vertex_buffer(1, places.slice(..));
+            mark(&mut pass, "moving");
+        }
+        if let Some((stamps, stood)) = stamps {
+            pass.set_pipeline(&self.stamps);
+            stamps.draw(&mut pass, &stood[0]);
+            mark(&mut pass, "stamps");
+        }
+        if let Some(land) = land {
+            pass.set_pipeline(&self.grass);
+            land.draw_grass(&mut pass);
+            mark(&mut pass, "grass");
+            pass.set_pipeline(&self.ground);
+            land.draw_ground(&mut pass);
+            mark(&mut pass, "ground");
+        }
+        pass.set_pipeline(&self.sky);
+        pass.draw(0..3, 0..1);
+        mark(&mut pass, "sky");
+        if let Some(land) = land {
+            pass.set_pipeline(&self.water);
+            land.draw_water(&mut pass);
+            pass.set_pipeline(&self.sea);
+            land.draw_sea(&mut pass);
+            mark(&mut pass, "water");
+        }
+        draw(&mut pass, &self.blend, things, |m, _| m.alpha == Alpha::Blend);
+        if let Some(smoke) = smoke {
+            pass.set_pipeline(&self.smoke);
+            smoke.draw(&mut pass);
+            mark(&mut pass, "smoke");
+        }
+        drop(pass);
+        if let Some(clock) = &mut clock {
+            clock.between(encoder, "end");
+            clock.end(encoder);
+        }
+        if self.guest {
+            self.pace.end(encoder);
+        }
+    }
+
+    /// For the pass that [`Renderer::paint`] is called in, so that its time counts for the size of the
+    /// next pictures; [`Renderer::done`] has to follow. Without both the size stays as it is, unless
+    /// [`Renderer::guest`] is set.
+    pub fn last(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        self.pace.last().filter(|_| !self.guest)
+    }
+
+    /// The pass with [`Renderer::last`] is over.
+    pub fn done(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        self.pace.end(encoder);
+    }
+
+    /// Lays the picture over the pass's viewport.
+    pub fn paint(&self, pass: &mut wgpu::RenderPass<'_>) {
+        if let Some(sheet) = &self.sheet {
+            pass.set_pipeline(&self.paint);
+            pass.set_bind_group(0, &sheet.bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
+
+    fn write_places(&mut self, gpu: &Gpu, places: &[Place]) {
+        let none = [Place::new([0.0; 3], 0.0, 0.0)];
+        write(gpu, &mut self.places, "3d places", bytemuck::cast_slice(if places.is_empty() { &none } else { places }));
+    }
+
+    fn sheet(&self, gpu: &Gpu, size: (u32, u32)) -> Sheet {
+        let texture = |format, sample_count, more| {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("3d sheet"),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | more,
+                view_formats: &[],
+            });
+            texture.create_view(&Default::default())
+        };
+        let done = texture(COLOUR, 1, wgpu::TextureUsages::TEXTURE_BINDING);
+        let resources = vec![
+            wgpu::BindingResource::TextureView(&done),
+            wgpu::BindingResource::Sampler(&self.stay),
+            self.laid.as_entire_binding(),
+        ];
+        Sheet {
+            size,
+            colour: texture(COLOUR, SAMPLES, wgpu::TextureUsages::empty()),
+            depth: texture(DEPTH, SAMPLES, wgpu::TextureUsages::empty()),
+            bind: bind(&gpu.device, &self.paint_layout, resources),
+            done,
+        }
+    }
+}
+
+/// Writes what stands where for a picture; the buffer becomes larger if it has to.
+pub(crate) fn write(gpu: &Gpu, buffer: &mut Option<wgpu::Buffer>, label: &str, bytes: &[u8]) {
+    if bytes.is_empty() {
+        return;
+    }
+    let size = bytes.len() as u64;
+    if buffer.as_ref().is_none_or(|b| b.size() < size) {
+        *buffer = Some(gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: size.next_power_of_two(),
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }));
+    }
+    if let Some(buffer) = buffer {
+        gpu.queue.write_buffer(buffer, 0, bytes);
+    }
+}
+
+/// Something to draw on that is covered completely.
+pub(crate) fn over(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment<'_> {
+    wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Default::default() }
+}
+
+pub(crate) fn depth(
+    view: &wgpu::TextureView,
+    empty: f32,
+    store: wgpu::StoreOp,
+) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    let load = wgpu::LoadOp::Clear(empty);
+    let depth_ops = Some(wgpu::Operations { load, store });
+    wgpu::RenderPassDepthStencilAttachment { view, depth_ops, stencil_ops: None }
+}
+
+/// All things of the `wanted` kind of material and coarseness.
+fn draw(
+    pass: &mut wgpu::RenderPass<'_>,
+    pipeline: &wgpu::RenderPipeline,
+    things: &[Thing],
+    wanted: impl Fn(&Material, u8) -> bool,
+) {
+    let mut last: Option<&Thing> = None;
+    for thing in things.iter().filter(|t| wanted(t.material, t.away)) {
+        if last.is_none() {
+            pass.set_pipeline(pipeline);
+        }
+        if last.is_none_or(|l| !std::ptr::eq(l.material, thing.material)) {
+            pass.set_bind_group(1, &thing.material.bind, &[]);
+        }
+        if last.is_none_or(|l| !std::ptr::eq(l.mesh, thing.mesh)) {
+            pass.set_vertex_buffer(0, thing.mesh.vertices.slice(..));
+            pass.set_index_buffer(thing.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
+            if let Some(holds) = &thing.mesh.holds {
+                pass.set_vertex_buffer(2, holds.slice(..));
+            }
+        }
+        pass.draw_indexed(thing.part.clone(), 0, thing.places.clone());
+        last = Some(thing);
+    }
+}

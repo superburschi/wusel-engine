@@ -47,7 +47,7 @@ pub struct Function {
     pads: [&'static str; 2],
     /// Besides, in the games that need it for nothing else.
     also: &'static str,
-    /// It has no key, but a game whose original has one keeps that.
+    /// It has no key, but a game that has one of its own for it keeps that, before anything else.
     kept: bool,
 }
 
@@ -114,6 +114,13 @@ pub const TABLE: &[Function] = &[
     f("match.zoom_in", "WheelUp, PageUp", "PadLeftTrigger+PadRightStickUp", "PadRightBumper").alone("PageUp"),
     f("match.zoom_out", "WheelDown, PageDown", "PadLeftTrigger+PadRightStickDown", "PadLeftBumper").alone("PageDown"),
     f("match.zoom_reset", "NumpadDivide", "PadRightStick", "PadRightStick"),
+    // (in 3D, and only there; a game that has it takes the middle button from the line above)
+    f("match.turn_map", "", "", "").kept(),
+    f("match.turn_left", "Ctrl+ArrowLeft", "PadRightTrigger+PadRightStickLeft", "PadNorth+PadRightStickLeft"),
+    f("match.turn_right", "Ctrl+ArrowRight", "PadRightTrigger+PadRightStickRight", "PadNorth+PadRightStickRight"),
+    f("match.tilt_up", "Ctrl+ArrowUp", "PadRightTrigger+PadRightStickUp", "PadNorth+PadRightStickUp"),
+    f("match.tilt_down", "Ctrl+ArrowDown", "PadRightTrigger+PadRightStickDown", "PadNorth+PadRightStickDown"),
+    f("match.walk", "'w'", "", "").alone("Ctrl+KeyW"),
     // (each game says itself whether it has a key for it)
     f("match.switch_look", "", "PadLeftTrigger+PadRight", "").kept(),
     f("match.relation_colours", "Shift+F2", "", ""),
@@ -315,6 +322,8 @@ fn same(b: &mut Bindings, original: &Bindings, actions: &Actions, off: &dyn Fn(&
     let here = || actions.list().iter().filter(|i| matches!(i.context, Context::Match | Context::Global));
     let keys_of = |i: (Context, Action)| original.chords(i.0, i.1).iter().copied().filter(is_key).collect::<Vec<_>>();
     let (mut set, mut kept) = (Vec::new(), Vec::new());
+    let own = |i: &&ActionInfo| of(&i.id).is_some_and(|f| f.kept) && !off(i);
+    let theirs: Vec<Chord> = here().filter(own).flat_map(|i| keys_of((i.context, i.action))).collect();
     for i in here() {
         let Some(f) = of(&i.id) else { continue };
         let place = (i.context, i.action);
@@ -326,6 +335,7 @@ fn same(b: &mut Bindings, original: &Bindings, actions: &Actions, off: &dyn Fn(&
         if !b.profile().extras && keys_of(place).is_empty() && i.action != Action::Report {
             chords.retain(|c| !is_key(c));
         }
+        chords.retain(|c| !theirs.contains(c));
         b.set(place.0, place.1, &chords);
         set.push(place);
     }

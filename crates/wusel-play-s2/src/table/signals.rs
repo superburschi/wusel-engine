@@ -5,12 +5,12 @@
 
 use super::Table;
 use crate::seat::Around;
+use crate::solid::Seen;
 use wusel_players::fingers::{Area, Button};
 use wusel_players::marks::Mark;
 use wusel_s2::State;
 use wusel_ui_s2::{fingers, geom::rect};
 use wusel_view_s2::scene::Edges;
-use wusel_view_s2::view;
 
 impl Table {
     /// On the small maps of a seat from the next picture on.
@@ -31,9 +31,16 @@ impl Table {
     }
 
     /// Where a node is for a seat, in pixels of the land: a map without edges shows it several
-    /// times, and the nearest one counts.
+    /// times, and the nearest one counts. In 3D it is where a flat picture has what is seen at the
+    /// same place; behind the camera there is none.
     pub fn spot(&self, seat: usize, (x, y): (u16, u16)) -> Option<[f32; 2]> {
         let place = self.places.get(seat)?;
+        if self.shared.solid(place.viewer).is_some() {
+            let at = Seen::new(place, &self.shared).spot((x, y))?;
+            let (camera, size) = (place.camera(), place.area.size());
+            let half = [size.0, size.1].map(|v| v as f32 / 2.0);
+            return Some([0, 1].map(|i| camera.center[i] + (at[i] - half[i]) / camera.zoom));
+        }
         let land = place.land(&self.shared);
         let (hx, hy) = land.home(x, y);
         let at = land.place(hx, hy);
@@ -50,13 +57,13 @@ impl Table {
     /// The node at a point of a seat's view (pixels of the window); none under a window.
     pub fn node_at(&self, state: &State, seat: usize, x: f32, y: f32) -> Option<(u16, u16)> {
         let p = self.places.get(seat).filter(|p| p.area.contains(x, y))?;
-        let camera = p.camera();
         let at = [x - p.area.x as f32, y - p.area.y as f32];
         if p.has_window_at(Around { shared: &self.shared, state, can_warp: false }, at) {
             return None;
         }
-        Some(view::pick_node(p.land(&self.shared), &camera, p.area.size(), at))
+        p.node_below(&self.shared, at)
     }
+
     /// Where somebody points, in pixels of the window.
     pub fn pointer(&self, seat: usize) -> Option<(f32, f32)> {
         self.places.get(seat).map(|p| p.pointer)

@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A settlement in 3D with the models of the 10th Anniversary (`WUSEL_DATA_S2NG`), the painted ground of
+//! The Settlers IV (`WUSEL_DATA`) and the free pictures and plants (`WUSEL_DATA_3D`).
+
+use crate::common::*;
+use crate::solid::{hold, options, points_right, solid_of, turn};
+use crate::table::settlement;
+use std::sync::Arc;
+use wusel_input::key::Key;
+use wusel_models_s2ng::Tenth;
+use wusel_play_s2::Solid;
+use wusel_view_3d::free::Files;
+use wusel_view_3d::view::Sources;
+
+fn sources() -> Option<Arc<Sources>> {
+    let [tenth, free] = ["WUSEL_DATA_S2NG", "WUSEL_DATA_3D"].map(std::env::var_os);
+    let tenth = Tenth::open(tenth?).expect("the game's files");
+    Some(Sources::new(vec![Box::new(tenth)], &folder4()?, Files::folder(free?)).into())
+}
+
+#[test]
+fn a_settlement_with_everything_on_it() {
+    let Some(sources) = sources() else { return };
+    let Some(mut desk) = solid_of(sources, settlement(9000), &[Some(0)], (1600, 1000)) else { return };
+    desk.wait(1.0);
+    desk.draw("tenth-first");
+    points_right(&mut desk, "from above");
+    // Building help, names and how far they are
+    desk.key(Key::Space);
+    desk.hold_key(Key::KeyC, true);
+    desk.hold_key(Key::KeyC, false);
+    desk.hold_key(Key::KeyS, true);
+    desk.hold_key(Key::KeyS, false);
+    desk.wait(0.5);
+    desk.draw("tenth-marks");
+    turn(&mut desk, (160.0, 60.0));
+    desk.wait(0.2);
+    desk.draw("tenth-turned");
+    points_right(&mut desk, "turned");
+    turn(&mut desk, (160.0, 160.0));
+    desk.wait(0.2);
+    desk.draw("tenth-steep");
+    turn(&mut desk, (-320.0, -460.0));
+    desk.wait(0.2);
+    desk.draw("tenth-low");
+
+    // On foot they stand before the headquarters, and do not get into it
+    let home = desk.table.place(0).eye.center;
+    desk.hold_key(Key::KeyW, true);
+    desk.hold_key(Key::KeyW, false);
+    desk.wait(1.5);
+    let far = |desk: &Desk, from: [f32; 2]| {
+        let at = desk.table.place(0).eye.center;
+        // (rows of the flat picture are half as high as columns are wide)
+        (at[0] - from[0]).hypot((at[1] - from[1]) * 2.0) / 56.0
+    };
+    let begins = far(&desk, home);
+    assert!((0.7..4.0).contains(&begins), "{begins} fields from it");
+    desk.draw("tenth-walks");
+    let from = desk.table.place(0).eye.center;
+    hold(&mut desk, Key::ArrowUp, 3.0);
+    let wall = desk.table.place(0).eye.center;
+    hold(&mut desk, Key::ArrowUp, 2.0);
+    assert_eq!(desk.table.place(0).eye.center, wall, "the wall lets one through");
+    assert!(from[1] > wall[1] && wall[1] > home[1], "from {from:?} to {wall:?}, the house is at {home:?}");
+    desk.draw("tenth-wall");
+    // To where there is room for houses
+    turn(&mut desk, (628.0, 40.0));
+    hold(&mut desk, Key::ArrowUp, 7.0);
+    desk.draw("tenth-meadow");
+    desk.table.set_options(&desk.gpu, options(false));
+    desk.wait(0.5);
+    assert_eq!(desk.table.solid(), Solid::Off);
+    desk.draw("tenth-flat");
+}

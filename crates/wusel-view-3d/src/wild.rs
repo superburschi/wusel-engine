@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The land of a map: the painted ground of The Settlers IV from the user's own copy, and close by
+//! free pictures ([`crate::free`]); and what grows and lies about there.
+
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use wusel_formats::landtex::{FIRST_SET, LandTextures};
+use wusel_gpu::gpu::Gpu;
+use wusel_gpu3d::land::{Look, PICTURES, Paint};
+use wusel_gpu3d::{Light, Place, Renderer, Terrain};
+use wusel_land::{Land, chance};
+use wusel_model::Picture;
+
+use crate::Ground;
+use crate::free::Files;
+use crate::maps::{Found, Game, Sort as Of, What};
+use crate::stock::{Put, Stock};
+
+/// The colours of the players of a map.
+const OWNERS: [[u8; 3]; 4] = [[36, 72, 200], [214, 40, 28], [236, 196, 40], [40, 140, 50]];
+
+pub const LIGHT: Light = Light {
+    to: [-0.62, 0.62, 0.48],
+    // On level ground both together are 1: a painted picture has the colours it was painted with
+    sun: [1.5, 1.44, 1.27],
+    sky: [0.25, 0.26, 0.28],
+    ground: [0.12, 0.13, 0.07],
+    haze: [0.42, 0.72, 0.92],
+    fades: [260.0, 1400.0],
+    reach: 170.0,
+    clouds: 0.12,
+    vivid: 1.0,
+};
+
+/// One kind of ground, in the order of [`wusel_land::LAYERS`], then below trees and high rock.
+struct Sort {
+    /// The free picture of it from close by, units across, depth of its bumps, how much it is seen
+    close: (&'static str, f32, f32, f32),
+    /// The same from all sides?
+    turns: bool,
+    /// The page of the fourth game that shows it, and how much larger than there it is drawn
+    page: (usize, f32),
+    tint: [f32; 3],
+}
+
+const fn kind(close: (&'static str, f32, f32, f32), turns: bool, page: (usize, f32), tint: f32) -> Sort {
+    Sort { close, turns, page, tint: [tint; 3] }
+}
+
+const KINDS: [Sort; PICTURES] = [
+    kind(("Grass004", 3.6, 0.55, 0.85), true, (0, 1.0), 1.0),
+    kind(("Ground037", 4.2, 0.6, 0.85), true, (2, 1.0), 1.05),
+    kind(("brown_mud_leaves_01", 4.0, 0.8, 0.8), true, (15, 1.0), 1.1),
+    kind(("coast_sand_01", 4.5, 0.25, 0.35), true, (7, 1.0), 1.0),
+    kind(("Ground080", 5.0, 0.7, 0.8), true, (10, 1.0), 1.0),
+    kind(("rock_face_03", 7.0, 1.1, 0.95), false, (8, 1.0), 1.0),
+    kind(("snow_02", 5.0, 0.7, 0.8), true, (17, 1.0), 1.0),
+    kind(("burned_ground_01", 5.5, 1.1, 0.8), true, (24, 1.0), 1.15),
+    kind(("brown_mud_leaves_01", 4.6, 0.8, 0.9), true, (13, 1.0), 1.1),
+    kind(("Ground080", 3.4, 0.45, 0.8), true, (20, 1.0), 1.06),
+    kind(("forest_leaves_02", 4.0, 0.8, 0.9), true, (1, 1.0), 1.0),
+    kind(("aerial_rocks_02", 22.0, 1.0, 0.8), false, (8, 2.1), 1.05),
+];
+
+/// Dry earth and roads of the Tenth are khaki, not ochre, and its sand is pale.
+const KHAKI: Sort = kind(("Ground080", 3.4, 0.4, 0.7), true, (42, 1.0), 1.55);
+const PALE: Sort = kind(("Ground080", 5.0, 0.5, 0.7), true, (29, 1.0), 1.35);
+const BEACH: usize = 3;
+const DESERT: usize = 4;
+const PATH: usize = 9;
+
+/// Pixels of a painted picture each way.
+const PAINTED: u32 = 1024;
+/// Units a page of the fourth game covers there: eight fields, eight rows.
+const PAGE: [f32; 2] = [12.0, 10.392];
+
+/// The painted ground of the fourth game from the user's own copy (`fourth` is its folder): the first set,
+/// which both the Gold and the History Edition have, and not in an archive.
+fn pages(fourth: &Path) -> Result<LandTextures> {
+    LandTextures::open(&fourth.join("Gfx"), FIRST_SET, true).with_context(|| format!("the ground of The Settlers IV in {}", fourth.display()))
+}
+
+fn painted(from: &LandTextures, page: usize, tint: [f32; 3]) -> Picture {
+    let small = Picture::new(from.size, from.size, from.pages[page].clone());
+    larger(&small, PAINTED / from.size, tint)
+}
+
+/// So many times as large each way, without the steps of its pixels. Its edges fit to each other.
+fn larger(small: &Picture, times: u32, tint: [f32; 3]) -> Picture {
+    let size = small.width as usize;
+    let times = times as usize;
+    // Weights of six pixels for each place between two (Lanczos): crisp, not blurred
+    let weights: Vec<[f32; 6]> = (0..times)
+        .map(|i| {
+            let part = (i as f32 + 0.5) / times as f32 - 0.5;
+            let w: [f32; 6] = std::array::from_fn(|k| {
+                let x = (k as f32 - 2.0 - part) * std::f32::consts::PI;
+                if x.abs() < 1e-4 { 1.0 } else { 3.0 * x.sin() * (x / 3.0).sin() / (x * x) }
+            });
+            let sum: f32 = w.iter().sum();
+            w.map(|w| w / sum)
+        })
+        .collect();
+    let at = |k: usize, from: usize| (from + size + k - 2) % size;
+    let mut wide = vec![[0.0f32; 3]; size * times * size];
+    for (y, row) in wide.chunks_exact_mut(size * times).enumerate() {
+        for (x, out) in row.iter_mut().enumerate() {
+            for (k, w) in weights[x % times].iter().enumerate() {
+                let p = (y * size + at(k, x / times)) * 4;
+                (0..3).for_each(|c| out[c] += w * f32::from(small.rgba[p + c]));
+            }
+        }
+    }
+    let large = size * times;
+    let mut rgba = Vec::with_capacity(large * large * 4);
+    for y in 0..large {
+        for x in 0..large {
+            let mut sum = [0.0f32; 3];
+            for (k, w) in weights[y % times].iter().enumerate() {
+                let p = wide[at(k, y / times) * large + x];
+                (0..3).for_each(|c| sum[c] += w * p[c]);
+            }
+            rgba.extend([0, 1, 2].map(|c| (sum[c] * tint[c]).clamp(0.0, 255.0) as u8));
+            rgba.push(255);
+        }
+    }
+    Picture::new(large as u32, large as u32, rgba)
+}
+
+/// `large`: how much larger than in the fourth game the painted ground is drawn. In other games
+/// one looks from farther away, compared with people.
+fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, game: Game) -> Result<Look> {
+    let pages = pages(fourth)?;
+    let tile = |kind: &Sort| -> Result<Paint> {
+        let (name, wide, depth, fine) = kind.close;
+        let of = |what: &str| files.picture(&format!("ground/{name}.{what}"));
+        let (colour, bumps) = (of("colour")?, of("bumps")?);
+        let (paint, across) = (painted(&pages, kind.page.0, kind.tint), PAGE.map(|p| p * kind.page.1 * large));
+        Ok(Paint { paint, across, colour, fine, bumps, wide, depth, turns: kind.turns })
+    };
+    let mut kinds: [&Sort; PICTURES] = KINDS.each_ref();
+    if game == Game::Tenth {
+        kinds[PATH] = &KHAKI;
+        kinds[DESERT] = &PALE;
+        kinds[BEACH] = &PALE;
+    }
+    // (reading the pictures takes most of the time to start)
+    let tiles: Vec<Result<Paint>> = std::thread::scope(|scope| {
+        let all: Vec<_> = kinds.iter().map(|k| scope.spawn(|| tile(k))).collect();
+        all.into_iter().map(|t| t.join().expect("a picture")).collect()
+    });
+    let tiles: Vec<Paint> = tiles.into_iter().collect::<Result<_>>()?;
+    let Ok(tiles) = tiles.try_into() else { anyhow::bail!("twelve pictures") };
+    Ok(Look {
+        kinds: tiles,
+        water: [0.012, 0.15, 0.42],
+        shallow: [0.04, 0.52, 0.62],
+        murky: 1.5,
+        grass,
+        tufts: 13.0,
+        reach: 85.0,
+        large,
+    })
+}
+
+/// The pictures for it are from the folder of the fourth game and from our own files.
+pub fn terrain(gpu: &Gpu, renderer: &Renderer, land: Land, (large, game): (f32, Game), from: (&Path, &Files)) -> Result<Terrain> {
+    // Grass hardly reaches to the knee of a person, who is as large in all games
+    let look = look(from, 0.34, large, game)?;
+    Ok(renderer.terrain(gpu, land, &look))
+}
+
+/// What stands on a node, which kind that is and where exactly.
+pub type Stands = ((i32, i32), usize, Place);
+
+/// The names of all that grows and lies about there.
+pub fn names(found: &Found) -> impl Iterator<Item = &'static str> {
+    found.things.iter().filter(|t| !matches!(t.what.sort, Of::Flag(_))).map(|t| t.what.file)
+}
+
+/// All that grows and lies about on a map, and its flags; then only the trees.
+pub fn grown(found: &Found, stock: &Stock) -> (Vec<Put>, Vec<Stands>) {
+    let (mut things, mut trees) = (Vec::new(), Vec::new());
+    for (i, thing) in found.things.iter().enumerate() {
+        let [x, z] = found.land.shape.place(thing.node);
+        let at = [x, Ground(&found.land).height(x, z), z];
+        if let Of::Flag(whose) = thing.what.sort {
+            things.extend(stock.flag(at, OWNERS[whose % OWNERS.len()]));
+        } else if let Some((kind, place)) = put(stock.nature(thing.what.file), &thing.what, i as u32, at) {
+            things.push((kind, place));
+            if thing.what.sort == Of::Tree {
+                trees.push((thing.node, kind, place));
+            }
+        }
+    }
+    (things, trees)
+}
+
+/// One of the `variants` of something that grows there. No two are quite alike: `which` it is of all makes the
+/// difference, so the same one always looks the same.
+pub fn put(variants: &[usize], what: &What, which: u32, at: [f32; 3]) -> Option<Put> {
+    let dice = |n: u32| chance(which.wrapping_mul(8).wrapping_add(n));
+    let scale = what.size * (0.88 + 0.24 * dice(0));
+    let much = if what.sort == Of::Rock { 0.12 } else { 0.24 };
+    let shade = 1.0 - much / 2.0 + much * dice(1);
+    let warm = 0.94 + 0.12 * dice(2);
+    let tint = [shade * warm, shade, shade * (2.0 - warm) * 0.96];
+    let place = Place::new(at, dice(3) * std::f32::consts::TAU, scale).tinted(tint);
+    let part = what.left.unwrap_or_else(|| dice(4));
+    let kind = variants.get(((part * variants.len() as f32) as usize).min(variants.len().max(1) - 1))?;
+    Some((*kind, place))
+}

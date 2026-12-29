@@ -85,6 +85,7 @@ pub struct Input {
 }
 
 const SCROLL: [Action; 4] = [Action::ScrollUp, Action::ScrollDown, Action::ScrollLeft, Action::ScrollRight];
+const TURN: [Action; 4] = [Action::TiltUp, Action::TiltDown, Action::TurnLeft, Action::TurnRight];
 
 impl Input {
     /// `touch`: a phone or tablet, where nobody expects button pictures.
@@ -207,6 +208,13 @@ impl Input {
     /// as `Phase::Step`.
     pub fn zoom(&self, seat: usize) -> f32 {
         self.amount(seat, Action::ZoomIn) - self.amount(seat, Action::ZoomOut)
+    }
+
+    /// Turning the view to the right (positive) or left and tilting it up (positive) or down by a
+    /// held key or stick, where the land is seen in 3D.
+    pub fn turn(&self, seat: usize) -> (f32, f32) {
+        let (right, down) = self.direction(seat, TURN);
+        (right, -down)
     }
 
     /// Where a round menu is pointed to by keys or sticks.
