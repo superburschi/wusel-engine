@@ -562,6 +562,14 @@ impl Menu {
         }
     }
 
+    pub(super) fn load_offer(&mut self, id: String) {
+        // the page shows it at once
+        if let Some(x) = self.world.library.iter_mut().find(|x| x.id == id) {
+            x.state = OfferState::Loading(0.0);
+        }
+        self.out(Out::Download(id));
+    }
+
     /// No name: back to all of them.
     pub(crate) fn open_group(&mut self, ui: &mut Ui, name: &str) {
         let first = self.library_groups().get(name).and_then(|maps| maps.first()).map(|i| format!("item:{}", i.id));
@@ -664,11 +672,7 @@ impl Menu {
                         self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::Remove(i.id)])));
                     }
                     ("" | "download", OfferState::Away | OfferState::Failed(_)) | ("download", OfferState::Here { .. }) => {
-                        // the page shows it at once
-                        if let Some(x) = self.world.library.iter_mut().find(|x| x.id == i.id) {
-                            x.state = OfferState::Loading(0.0);
-                        }
-                        self.out(Out::Download(i.id));
+                        self.load_offer(i.id);
                     }
                     ("cancel", OfferState::Loading(_)) => self.out(Out::StopDownload(i.id)),
                     ("" | "play", OfferState::Here { .. }) if matches!(i.kind, OfferKind::Data | OfferKind::Pictures) => {}

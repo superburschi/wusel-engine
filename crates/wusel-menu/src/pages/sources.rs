@@ -701,7 +701,22 @@ impl Menu {
                 self.at.library.filter = Default::default();
                 let list = &mut self.at.library.list;
                 (list.game, list.text) = (s.games.first().cloned().unwrap_or_default(), String::new());
+                // one thing alone is loaded at once: among hundreds of maps nobody would find it
+                let mut of = self.world.library.iter().filter(|i| i.press && i.from.as_ref() == Some(&s.id));
+                let only = of.next().filter(|_| name == "load" && of.next().is_none()).cloned();
+                if let Some(i) = &only {
+                    self.at.library.group.clone_from(&i.group);
+                    self.at.library.list.game.clone_from(&i.tag);
+                }
                 self.open(ui, "library");
+                if let Some(i) = only {
+                    self.at.library.list.chosen = format!("item:{}", i.id);
+                    self.at.library.list.seen.clear();
+                    if !matches!(i.state, OfferState::Loading(_) | OfferState::Here { newer: false, .. }) {
+                        self.load_offer(i.id);
+                    }
+                    self.refresh(ui);
+                }
             }
             "switch" => {
                 // the page shows it at once
