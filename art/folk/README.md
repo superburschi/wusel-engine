@@ -19,6 +19,7 @@ Licence: GPL-3.0-or-later or CC-BY-SA-4.0, as you like.
 | `roman.py`, `african.py`, `chinese.py` | The houses of each people, under the words of the view in 3D |
 | `roman_town.py`, `roman_country.py`, `roman_dark.py` | What the peoples of the fourth game need that are shown as Romans: where they live, are healed and trained, their temple and works; what they dig, grow, keep and trade; and the Dark Tribe's own |
 | `african_town.py`, `african_country.py` | The same for the Mayans, who are shown as Africans |
+| `chinese_town.py`, `chinese_country.py` | The same for the Asians of the third game, who are shown as Chinese |
 | `kit.py` | What houses are built of: walls, beams, doors, roofs, barrels, cloths, what moves, where it smokes |
 | `paint.py` | Pieces of the game's pictures: tiles, planks, plaster, straw … |
 | `build.py` | Makes the files, and works out how much of the sky each place sees |
