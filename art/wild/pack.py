@@ -19,6 +19,8 @@ RELIEF = 88     # of pictures that tell how rough and how high something is
 HOME = Path(__file__).resolve().parent
 WORDS = {"LICENCES.md": HOME / "LICENCES.md", "COPYING": HOME.parents[1] / "LICENSE"}
 FLOAT, BYTE, SHORT, WORD = 5126, 5120, 5123, 5125
+# What the programs call their lists of what they make, and where that lies
+PLACES = {"KINDS": "beasts", "MACHINES": "machines", "SIGHTS": "things", "WARES": "wares"}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
 
@@ -176,8 +178,8 @@ def missing(source):
                 name, keys = getattr(node.targets[0], "id", ""), [word(key) for key in node.value.keys if key]
                 if name == "HOUSES":
                     wanted |= {f"houses/{file.stem.split('_')[0]}-{key}.{end}" for key in keys for end in ("glb", "json")}
-                elif name == "KINDS" and file.stem == "beasts":
-                    wanted |= {f"beasts/{key}.glb" for key in keys}
+                elif name in PLACES:
+                    wanted |= {f"{PLACES[name]}/{key}.glb" for key in keys}
             made = node.args if isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("plant", "leafy") else \
                 node.value.elts if isinstance(node, ast.Yield) and isinstance(node.value, ast.Tuple) else []
             if made and word(made[0]):
@@ -191,12 +193,11 @@ def main():
     # (nothing of what we made may be left out)
     if lacks := missing(source):
         sys.exit("not made yet: " + ", ".join(lacks))
-    for folder in ("things", "beasts", "houses", "ground"):
+    for folder in ("things", "wares", "beasts", "machines", "houses", "ground"):
         (target / folder).mkdir(parents=True, exist_ok=True)
-    for path in sorted((source / "things").glob("*.glb")):
-        (target / "things" / path.name).write_bytes(small(path.read_bytes()))
-    for path in sorted((source / "beasts").glob("*.glb")):
-        (target / "beasts" / path.name).write_bytes(painted(path.read_bytes()))
+    for folder, less in (("things", small), ("wares", small), ("beasts", painted), ("machines", painted)):
+        for path in sorted((source / folder).glob("*.glb")):
+            (target / folder / path.name).write_bytes(less(path.read_bytes()))
     for path in sorted((source / "houses").glob("*.glb")):
         (target / "houses" / path.name).write_bytes(small(path.read_bytes()))
         told = json.loads(path.with_suffix(".json").read_text())

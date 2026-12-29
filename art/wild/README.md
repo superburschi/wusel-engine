@@ -15,16 +15,19 @@ Haven and ambientCG (CC0), which `fetch.py` gets; they are not in this repositor
 | `rocks.py` | Makes stones and boulders: blocks that lean on each other, with cracks and rubble; heaps of granite that get smaller; a cave |
 | `plants.py` | Makes grass, reeds, wheat, stubble, mushrooms, flowers, water lilies, fallen branches, vines |
 | `beasts.py` | Makes a fox, a sheep, a polar bear and a duck, with bones and what they do: stand, walk, die |
+| `beasts_fourth.py` | The animals of Settlers IV: a boar, a wolf, a jaguar, a bull, a chicken, a bug, a butterfly, a bird, a gull, fish, a dolphin, a shark, a sea monster |
+| `craft.py` | What the next one builds with: beams, wheels, blocks of stone, cloth; it paints their grain and counts how much light comes between them |
+| `machines.py` | Makes the war machines, carts and the flying machine of Settlers IV, with wheels that roll and arms that throw |
 | `pile.py` | Makes a charburner's pile, from the first logs to the ashes: its variants are stages |
 | `odds.py` | Makes what lies about on the campaign's maps: a snowman, the ribs of a large animal, a whale's skeleton, scrolls, a doll beside broken spears, a cross on a grave; and the board beside a door behind which no work is done |
-| `glb.py` | Reads pictures and writes glTF files for the six above |
+| `glb.py` | Reads pictures and writes glTF files for all of these |
 | `pack.py` | Makes all of it small and puts it into the archive that players load |
 | `LICENCES.md` | Goes into this archive: what is in it, whose it is and what may be done with it |
 
 Needs Blender 4.5, Python 3.11 with Pillow, and ImageMagick:
 
     python3 -I fetch.py FOLDER
-    for f in trees rocks plants beasts pile odds; do blender -b --factory-startup --python $f.py -- FOLDER; done
+    for f in trees rocks plants beasts beasts_fourth machines pile odds; do blender -b --factory-startup --python $f.py -- FOLDER; done
     (cd ../folk; blender -b --factory-startup --python build.py -- FOLDER)
     python3 -I pack.py FOLDER OUT
 
