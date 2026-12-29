@@ -143,6 +143,8 @@ pub struct Dwelling {
     /// What it was asked for as; the model may be another one that stands in for it
     pub folk: Folk,
     pub house: House,
+    /// What the model really is
+    pub shown: House,
     pub home: Home,
     pub loaded: Arc<Loaded>,
     /// In the crowd
@@ -227,17 +229,17 @@ impl Stock {
         };
         let houses: Vec<(Folk, House)> = wanted.houses.iter().copied().collect();
         let ready = many(&houses, |(folk, house)| -> Result<_> {
-            let Some((.., mut home)) = sets.house(*folk, *house)? else { return Ok(None) };
-            Ok(Some((Ready::house(gpu, renderer, &mut home, wanted.alive), home)))
+            let Some((_, shown, mut home)) = sets.house(*folk, *house)? else { return Ok(None) };
+            Ok(Some((Ready::house(gpu, renderer, &mut home, wanted.alive), shown, home)))
         })?;
         for ((folk, house), ready) in houses.into_iter().zip(ready) {
-            let Some((ready, home)) = ready else {
+            let Some((ready, shown, home)) = ready else {
                 log::warn!("nobody has a model of {}", house.name());
                 continue;
             };
             let kind = shelf.put(ready);
             stock.known.insert((folk, house), stock.homes.len());
-            stock.homes.push(Dwelling { folk, house, home, loaded: shelf.models[shelf.kinds[kind].model].clone(), kind });
+            stock.homes.push(Dwelling { folk, house, shown, home, loaded: shelf.models[shelf.kinds[kind].model].clone(), kind });
         }
         Ok(stock)
     }

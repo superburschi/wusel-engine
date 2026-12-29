@@ -16,7 +16,9 @@ use wusel_view_3d::view::Sources;
 fn sources() -> Option<Arc<Sources>> {
     let [tenth, free] = ["WUSEL_DATA_S2NG", "WUSEL_DATA_3D"].map(std::env::var_os);
     let tenth = Tenth::open(tenth?).expect("the game's files");
-    Some(Sources::new(vec![Box::new(tenth)], &folder4()?, Files::folder(free?)).into())
+    let files = Files::folder(free?);
+    let houses = tenth.painted(files.clone());
+    Some(Sources::new(vec![Box::new(tenth), Box::new(houses)], &folder4()?, files).into())
 }
 
 #[test]

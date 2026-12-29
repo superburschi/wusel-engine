@@ -13,6 +13,7 @@ path = "tests/all.rs"
 [dependencies]
 anyhow.workspace = true
 log.workspace = true
+serde_json = "1"
 wusel-formats-s2ng = { path = "../wusel-formats-s2ng" }
 wusel-land = { path = "../wusel-land" }
 wusel-model = { path = "../wusel-model" }

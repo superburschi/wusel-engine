@@ -57,7 +57,9 @@ pub fn sources() -> Result<Arc<Sources>> {
         return Ok(sources.clone());
     }
     let models = Tenth::open(&folders.models).with_context(|| folders.models.display().to_string())?;
-    let sources = Arc::new(Sources::new(vec![Box::new(models)], &folders.painted, Files::folder(&folders.free)));
+    let free = Files::folder(&folders.free);
+    let houses = models.painted(free.clone());
+    let sources = Arc::new(Sources::new(vec![Box::new(models), Box::new(houses)], &folders.painted, free));
     *known = Some((folders, sources.clone()));
     Ok(sources)
 }

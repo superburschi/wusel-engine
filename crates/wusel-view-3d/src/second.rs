@@ -24,7 +24,7 @@ use crate::maps::{self, FIRST, Game, SECOND, Scale, Sort, What};
 use crate::set::Found;
 use crate::sizes::kinds;
 use crate::stage::{Building as Seen, Stage, State, falls};
-use crate::stock::{Put, Stock};
+use crate::stock::{Dwelling, Put, Stock};
 use crate::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware, Who, casting};
 use crate::wild;
 
@@ -693,13 +693,18 @@ impl Second {
         }
     }
 
-    /// The model of a house, and how it stands there. One that the pictures of the old game don't show
-    /// is as large as whatever is like it.
+    /// The model of a house, and how it stands there. One that is not among the pictures of the old game is as
+    /// large as its models usually are there, and what stands in for one as large as whatever is like it.
     fn fit(&self, stock: &Stock, (folk, house): (Folk, House)) -> Option<(usize, Fit)> {
         let home = stock.home(folk, house)?;
-        let kind = house.chain().chain([House::Storehouse]).find_map(|h| kinds(self.game).iter().find(|k| k.house == h))?;
+        let Dwelling { home: model, shown, .. } = &stock.homes[home];
         let old = Old::new(self.pixels(), self.shape.field);
-        Some((home, Fit::new(self.game, &old, kind, &stock.homes[home].home)))
+        let kind = |house| kinds(self.game).iter().find(|k| k.house == house);
+        if *shown == house && kind(house).is_none() && self.game == Game::Second {
+            return Some((home, Fit::usual(&old, model)));
+        }
+        let kind = house.chain().chain([House::Storehouse]).find_map(kind)?;
+        Some((home, Fit::new(self.game, &old, kind, model)))
     }
 
     /// Where a house stands.

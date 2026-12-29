@@ -16,10 +16,13 @@ use wusel_formats_s2ng::stacks::Stacks;
 use wusel_formats_s2ng::{Data, effects, frames};
 use wusel_model::{Affine, Alpha, Bone, Clip, Effect, Model, Picture, Suit};
 
+use wusel_view_3d::free::Files;
 use wusel_view_3d::set::{Body, Burst, Found, Home, Move, On, Part, Pieces, Rig, Set, Thing, Yard};
 use wusel_view_3d::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware, Who};
 
-const FOLKS: [(Folk, Tribe); 3] = [(Folk::Roman, Tribe::Roman), (Folk::African, Tribe::African), (Folk::Chinese, Tribe::Chinese)];
+use crate::Painted;
+
+pub(crate) const FOLKS: [(Folk, Tribe); 3] = [(Folk::Roman, Tribe::Roman), (Folk::African, Tribe::African), (Folk::Chinese, Tribe::Chinese)];
 
 const TRADES: [(Trade, &str); 30] = [
     (Trade::Carrier, "Carrier"),
@@ -88,7 +91,7 @@ const WARES: [(Ware, &str); 31] = [
     (Ware::Bow, "Spear"),
 ];
 
-const HOUSES: [(House, &str); 32] = [
+pub(crate) const HOUSES: [(House, &str); 32] = [
     (House::Headquarters, "Castle"),
     (House::Barracks, "Barracks"),
     (House::Guardhouse, "GuardHouse"),
@@ -126,9 +129,11 @@ const HOUSES: [(House, &str); 32] = [
 const BEASTS: [(Beast, &str); 3] = [(Beast::Deer, "Deer"), (Beast::Rabbit, "Rabbit"), (Beast::Elk, "Elk")];
 
 /// Its houses look to the south-east when they stand like this.
-const TURNED: f32 = -std::f32::consts::FRAC_PI_6;
+pub(crate) const TURNED: f32 = -std::f32::consts::FRAC_PI_6;
 /// Poses for each second of the files: of people, and of what moves at houses, which is slower.
 const RATE: f32 = 20.0;
+/// Alpha of the game's pictures below which there is a hole.
+pub(crate) const HOLE: u8 = 128;
 const SLOW: f32 = 12.0;
 
 /// Half a turn: people and animals look to the north in the files, and what they have with them does, too.
@@ -143,7 +148,7 @@ const DONKEY: &str = "donkey";
 const BOAT: &str = "boat";
 const SHIP: &str = "ship ";
 
-fn find<T: Copy + PartialEq, U: Copy>(list: &[(T, U)], one: T) -> Option<U> {
+pub(crate) fn find<T: Copy + PartialEq, U: Copy>(list: &[(T, U)], one: T) -> Option<U> {
     list.iter().find(|(name, _)| *name == one).map(|(_, there)| *there)
 }
 
@@ -270,6 +275,11 @@ impl Tenth {
 
     pub fn data(&self) -> &Arc<Data> {
         &self.data
+    }
+
+    /// Our own houses for its peoples, from `files`. It is asked for them after this one.
+    pub fn painted(&self, files: Files) -> Painted {
+        Painted::new(self.data.clone(), files, self.houses.clone())
     }
 
     fn job(&self, folk: Folk, trade: Trade) -> Option<&Job> {

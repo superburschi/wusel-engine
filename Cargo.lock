@@ -5286,6 +5286,7 @@ version = "0.5.0"
 dependencies = [
  "anyhow",
  "log",
+ "serde_json",
  "wgpu",
  "wusel-formats-s2",
  "wusel-formats-s2ng",

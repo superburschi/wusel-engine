@@ -38,7 +38,9 @@ fn open() -> Option<(Gpu, Played)> {
     let (tenth, fourth) = (tenth?, fourth?);
     let gpu = Gpu::new(None, Gpu::instance(None)).ok()?;
     let files = Files::folder(free?);
-    let sources = Sources::new(vec![Box::new(Tenth::open(tenth).expect("the game's files"))], Path::new(&fourth), files);
+    let tenth = Tenth::open(tenth).expect("the game's files");
+    let ours = tenth.painted(files.clone());
+    let sources = Sources::new(vec![Box::new(tenth), Box::new(ours)], Path::new(&fourth), files);
     let renderer = Renderer::new(&gpu, FORMAT);
     let played = Played::new(&gpu, renderer, &sources, &meadow(), &Choice::default()).expect("a meadow");
     Some((gpu, played))
@@ -114,7 +116,8 @@ fn every_word_of_the_second_game_has_its_own_thing() {
     for nation in Nation::ALL {
         let by = cast.iter().find(|(f, _)| *f == folk(nation)).expect("somebody shows them").1;
         for building in Building::ALL {
-            assert!(played.stage.stock.home(by, house(building)).is_some(), "{by:?} {building:?}");
+            let home = played.stage.stock.home(by, house(building)).expect("a model");
+            assert_eq!(played.stage.stock.homes[home].shown, house(building), "for {by:?}");
         }
         for job in Job::ALL {
             assert!(played.stage.cast.body(Who::Person(by, trade(job))).is_some(), "{by:?} {job:?}");

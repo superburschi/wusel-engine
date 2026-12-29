@@ -164,6 +164,10 @@ impl Old {
     }
 }
 
+/// So large are the houses on the pictures of the second game against those of its 10th Anniversary, of all sizes
+/// the middle one.
+const USUAL: f32 = 0.8;
+
 /// How a model has to stand to be where the picture of the old game shows the house, and as large.
 #[derive(Clone, Copy, Debug)]
 pub struct Fit {
@@ -177,6 +181,12 @@ pub struct Fit {
 impl Fit {
     pub fn new(game: Game, old: &Old, kind: &Kind, home: &Home) -> Fit {
         fit(game, old, kind, old.seen(home))
+    }
+
+    /// For a house that the second game has no picture of: it stands on its node.
+    pub fn usual(old: &Old, home: &Home) -> Fit {
+        let [left, right, ..] = old.seen(home);
+        Fit { scale: USUAL, off: [0.0; 2], wide: USUAL * (right - left) }
     }
 }
 
