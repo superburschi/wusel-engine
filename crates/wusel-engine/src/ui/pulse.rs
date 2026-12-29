@@ -1,50 +1,62 @@
-//! The numbers in the upper right corner of a match (`crate::pulse`): one line on a dark plate, the speed in front.
+//! The numbers in the upper right corner of a match (`crate::pulse`): one line of large letters on the same dark
+//! ground as the sign of the peace, also in the look of the original. Each has a place of its own that is wide
+//! enough for whatever it may say, so that nothing moves when the numbers change.
 
 use super::Ui;
 use crate::objects::SpriteCache;
-use crate::pulse::Pulse;
 use crate::sprite::{Batch, SpriteRef};
-use crate::text::{AROUND, Align, ROW};
+use crate::text::{Align, ROW};
 
-/// The white letters with a shadow, a little larger than they are.
+/// The white letters with a shadow, larger than they are in a list.
 const LETTERS: u8 = ROW;
-/// Dark on all sides, too.
-const SIDES: [[f32; 2]; 8] = [[-1.0, -1.0], [0.0, -1.0], [1.0, -1.0], [-1.0, 0.0], [1.0, 0.0], [-1.0, 1.0], [0.0, 1.0], [1.0, 1.0]];
-const SIZE: f32 = 17.0 / 15.0;
-/// The plate, what is around it and what is between its frame and the numbers.
-const PLATE: f32 = 24.0;
-const AROUND_IT: f32 = 3.0;
-const WITHIN: f32 = 8.0;
-const HIGH: f32 = PLATE + 2.0 * AROUND_IT;
-const DARK: [u8; 4] = [14, 11, 6, 170];
-const FRAME: [u8; 4] = [206, 156, 58, 255];
+const PX: f32 = 15.0;
+/// How large they are here, and those of the peace.
+pub(super) const SIZE: f32 = 20.0;
+/// How high the ground is, and its colour.
+pub(super) const HIGH: f32 = 28.0;
+pub(super) const DARK: [u8; 4] = [0, 0, 0, 160];
 /// Between two numbers, and to the edge of the window.
-const GAP: f32 = 12.0;
-const SIDE: f32 = AROUND_IT + WITHIN;
+const GAP: f32 = 18.0;
+const SIDE: f32 = 12.0;
 
-/// Where each of them stands that is so wide: the first in the corner, the others beside it as far
+/// The same with the widest digits, and with three of them where there may be so many.
+pub(super) fn widest(text: &str) -> String {
+    text.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect()
+}
+
+fn place_of(text: &str) -> String {
+    match text.rsplit_once(' ') {
+        Some((_, unit @ ("FPS" | "ms"))) => {
+            let digits = text.chars().filter(char::is_ascii_digit).count().max(3);
+            format!("{} {unit}", "0".repeat(digits))
+        }
+        _ => widest(text),
+    }
+}
+
+/// Where each of them ends that is so wide: the first in the corner, the others beside it as far
 /// as there is room.
 fn places(wide: &[f32], left: f32, right: f32) -> Vec<f32> {
     let mut end = right - SIDE;
     let places = wide.iter().map(|w| {
-        let x = end - w.ceil();
-        end = x - GAP;
-        x
+        let here = end;
+        end -= w.ceil() + GAP;
+        (here, here - w.ceil())
     });
-    places.enumerate().take_while(|(n, x)| *n == 0 || *x >= left).map(|p| p.1).collect()
+    places.enumerate().take_while(|(n, (_, from))| *n == 0 || *from >= left).map(|p| p.1.0).collect()
 }
 
 impl Ui {
-    /// What stands there now.
+    /// What stands there now, from the corner on: what may come and go is the farthest from it.
     fn pulse_shown(&self) -> Vec<String> {
         if self.pulse_hidden {
             return Vec::new();
         }
         // (a bar in this corner may have the time with it, or the one in the middle)
         let twice = self.bar_tells_time || self.glance.has_clock() && !self.script.clock_off;
-        let time = self.pulse.time.clone().filter(|_| !twice);
-        let speed = self.pulse.speed.as_ref().map(|speed| tr!("game-speed", speed = speed.as_str()));
-        Pulse { time, speed, ..self.pulse.clone() }.lines()
+        let p = self.pulse.clone();
+        let speed = p.speed.map(|speed| tr!("game-speed", speed = speed.as_str()));
+        [p.rate, p.time.filter(|_| !twice), p.hour, p.delay, speed].into_iter().flatten().collect()
     }
 
     /// How much of the corner they take.
@@ -59,19 +71,17 @@ impl Ui {
 
     pub(super) fn draw_pulse(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef) {
         let shown = self.pulse_shown();
-        let wide: Vec<f32> = shown.iter().map(|s| self.text.line_width(s, LETTERS) * SIZE).collect();
+        let k = SIZE / PX;
+        let wide: Vec<f32> = shown.iter().map(|s| self.text.line_width(&place_of(s), LETTERS) * k).collect();
         let (right, y) = (self.corner_right(), self.glance.height());
         let left = super::edges::WIDTH.max(self.map_shape().w as f32);
-        let places = places(&wide, left, right);
-        let Some(first) = places.last() else { return };
-        let plate = [first - WITHIN, y + AROUND_IT, right - AROUND_IT - first + WITHIN, PLATE];
-        batch.push_rect(white, plate, DARK);
-        super::glance::outline(batch, white, plate, FRAME);
-        for ((text, x), w) in shown.iter().zip(places).zip(&wide) {
-            for ([dx, dy], template) in SIDES.map(|by| (by, AROUND)).into_iter().chain([([0.0, 0.0], LETTERS)]) {
-                let rect = [x + dx, y + AROUND_IT + 2.0 + dy, w.ceil(), PLATE];
-                self.text.draw_styled(device, queue, &mut cache.atlas, batch, text, template, rect, Align::Right, true, SIZE, false, false);
-            }
+        let ends = places(&wide, left, right);
+        let Some((end, w)) = ends.last().zip(wide.get(ends.len().saturating_sub(1))) else { return };
+        let from = end - w.ceil() - SIDE;
+        batch.push_rect(white, [from, y, right - from, HIGH], DARK);
+        for ((text, end), w) in shown.iter().zip(ends).zip(&wide) {
+            let rect = [end - w.ceil(), y, w.ceil(), HIGH];
+            self.text.draw_styled(device, queue, &mut cache.atlas, batch, text, LETTERS, rect, Align::Right, true, k, false, false);
         }
     }
 }
@@ -79,16 +89,20 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pulse::Pulse;
 
-    /// The time stands in the corner whatever comes and goes beside it, and nothing lies on the panel.
+    /// Whatever the numbers are and whatever comes beside them, nothing moves; and nothing lies on the panel.
     #[test]
-    fn the_time_stands_still() {
+    fn nothing_moves() {
+        for (few, many) in [("1 FPS", "144 FPS"), ("– FPS", "999 FPS"), ("4 ms", "250 ms"), ("0:00:01", "9:48:57"), ("7:05", "7:44")] {
+            assert_eq!(place_of(few), place_of(many));
+        }
+        assert_eq!(widest("Peace: 59:31"), "Peace: 00:00");
         let first = |wide: &[f32]| places(wide, 210.0, 800.0)[0];
-        assert_eq!(first(&[50.0]), 739.0);
-        assert_eq!(first(&[50.0]), first(&[50.0, 44.0, 30.0]));
-        assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 800.0), [739.0, 683.0, 641.0]);
+        assert_eq!(first(&[50.0]), 788.0);
+        assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 800.0), [788.0, 720.0, 658.0]);
         // (a phone held upright)
-        assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 360.0), [299.0, 243.0]);
+        assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 360.0), [348.0, 280.0]);
         assert_eq!(places(&[50.0], 210.0, 230.0).len(), 1);
     }
 
@@ -100,10 +114,10 @@ mod tests {
         let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
         let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
         let some = |s: &str| Some(s.to_owned());
-        ui.pulse = Pulse { time: some("0:00:23"), rate: some("60 FPS"), delay: some("40 ms"), speed: None };
-        assert_eq!(ui.pulse_shown(), ["0:00:23", "60 FPS", "40 ms"]);
+        ui.pulse = Pulse { time: some("0:00:23"), rate: some("60 FPS"), delay: some("40 ms"), hour: some("20:15"), speed: None };
+        assert_eq!(ui.pulse_shown(), ["60 FPS", "0:00:23", "20:15", "40 ms"]);
         ui.bar_tells_time = true;
-        assert_eq!(ui.pulse_shown(), ["60 FPS", "40 ms"]);
+        assert_eq!(ui.pulse_shown(), ["60 FPS", "20:15", "40 ms"]);
         assert!(ui.pulse_tells_time());
         ui.pulse = Pulse { time: some("0:00:23"), ..Default::default() };
         assert_eq!(ui.pulse_height(), 0.0);
