@@ -1136,5 +1136,6 @@
  "The Settlers IV: a click on a computer player's sign in the lobby goes on to the next strength, as in the original": "The Settlers IV: щелчок по значку компьютерного игрока в лобби переключает на следующую силу, как в оригинале",
  "Every game that a match takes something from has to be installed: rules, map, tribes and graphics. If one is missing, the game says which": "Каждая игра, из которой партия что-то берёт, должна быть установлена: правила, карта, народы и графика. Если какой-то не хватает, игра скажет, какой",
  "This version starts you off with fresh settings once. Your savegames, replays, maps, own presets and won campaigns stay, and the old settings can be brought back under \"Everything as on the first day\"": "Эта версия один раз начинает с новых настроек. Сохранения, повторы, карты, ваши профили и пройденные кампании остаются, а прежние настройки можно вернуть в разделе «Всё как в первый день»",
- "Windows: removing the program no longer leaves warpzone.dll behind": "Windows: после удаления программы больше не остаётся warpzone.dll"
+ "Windows: removing the program no longer leaves warpzone.dll behind": "Windows: после удаления программы больше не остаётся warpzone.dll",
+ "The Settlers IV: if your game files have been changed or are incomplete, you're told once which ones, with a tip for a fresh install. You can still play on": "The Settlers IV: если файлы игры изменены или их не хватает, игра один раз скажет, какие именно, и посоветует установить её заново. Играть дальше всё равно можно"
 }

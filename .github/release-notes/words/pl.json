@@ -409,5 +409,6 @@
  "The Settlers IV: a click on a computer player's sign in the lobby goes on to the next strength, as in the original": "Settlers IV: kliknięcie znaku gracza komputerowego w lobby przełącza na następny poziom, jak w oryginale",
  "Every game that a match takes something from has to be installed: rules, map, tribes and graphics. If one is missing, the game says which": "Każda gra, z której partia coś bierze, musi być zainstalowana: zasady, mapa, plemiona i grafika. Jeśli którejś brakuje, gra powie której",
  "This version starts you off with fresh settings once. Your savegames, replays, maps, own presets and won campaigns stay, and the old settings can be brought back under \"Everything as on the first day\"": "Ta wersja raz zaczyna od świeżych ustawień. Zapisane gry, powtórki, mapy, własne profile i wygrane kampanie zostają, a stare ustawienia można przywrócić w „Wszystko jak pierwszego dnia”",
- "Windows: removing the program no longer leaves warpzone.dll behind": "Windows: po usunięciu programu nie zostaje już plik warpzone.dll"
+ "Windows: removing the program no longer leaves warpzone.dll behind": "Windows: po usunięciu programu nie zostaje już plik warpzone.dll",
+ "The Settlers IV: if your game files have been changed or are incomplete, you're told once which ones, with a tip for a fresh install. You can still play on": "Settlers IV: jeśli pliki gry są zmienione lub niekompletne, raz dowiesz się, które to, wraz z radą, by zainstalować grę na nowo. Możesz mimo to grać dalej"
 }
