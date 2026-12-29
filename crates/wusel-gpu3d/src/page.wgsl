@@ -189,9 +189,10 @@ fn veins(p: vec2f, size: f32) -> f32 {
     return saturate(1.0 - crack / 0.08);
 }
 
-// The border between two kinds, where there is something of both
+// The border between two kinds, where there is something of both (a little is always left: where all kinds
+// were torn away the ground would be black)
 fn ragged(much: vec4f, rag: vec4f) -> vec4f {
-    let torn = max(much + 2.2 * much * (1.0 - much) * rag, vec4f(0.0));
+    let torn = max(much + 2.2 * much * (1.0 - much) * rag, 0.15 * much);
     return select(much, torn, (much > vec4f(0.01)) & (much < vec4f(0.99)));
 }
 
