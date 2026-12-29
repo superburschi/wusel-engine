@@ -95,6 +95,7 @@ fn step(s: Step, alone: bool, bytes: Option<u64>) -> String {
         Step::PageMap => tr!("step-page-map"),
         Step::GithubZip => tr!("step-github-zip"),
         Step::Installer => tr!("step-installer"),
+        Step::Game => tr!("step-game"),
         Step::Browser => tr!("step-browser"),
         Step::Unpack => tr!("step-unpack"),
         Step::HandOver if alone => tr!("step-by-itself"),

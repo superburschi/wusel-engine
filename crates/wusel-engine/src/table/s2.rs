@@ -70,6 +70,8 @@ pub struct Screen {
     solid: bool,
     /// The people here have read that this does not work.
     solid_failed: bool,
+    /// Seconds since then in which it was not there yet; whoever waits for longer than one is told.
+    solid_waits: f32,
 }
 
 /// Settlers I or II.
@@ -170,6 +172,7 @@ impl Screen {
             open: false,
             solid: false,
             solid_failed: false,
+            solid_waits: 0.0,
         };
         screen.list_saves();
         screen.tell_solid();
@@ -197,7 +200,7 @@ impl Screen {
     fn tell_solid(&mut self) {
         let solid = shows_solid();
         if std::mem::replace(&mut self.solid, solid) != solid {
-            self.solid_failed = false;
+            (self.solid_failed, self.solid_waits) = (false, 0.0);
             self.table.set_solid(solid.then(|| Arc::new(crate::solid::sources) as s2::Find));
         }
     }
@@ -490,6 +493,13 @@ impl Table for Screen {
         }
         if matches!(self.table.solid(), Solid::Failed(_)) && !std::mem::replace(&mut self.solid_failed, true) {
             self.table.message(&tr!("look-3d-failed"));
+        }
+        if self.table.solid() == Solid::Coming {
+            let before = self.solid_waits;
+            self.solid_waits += dt;
+            if before <= 1.0 && self.solid_waits > 1.0 {
+                self.table.message(&tr!("look-3d-coming"));
+            }
         }
         let wanted = self.table.frame(state, m.s2_news(self.seen), dt, part, size);
         self.seen = m.tick();

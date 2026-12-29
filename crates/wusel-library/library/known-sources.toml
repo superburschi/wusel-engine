@@ -38,6 +38,7 @@
 #              page-map    look for a map there and load it
 #              github-zip  the button "Code", then "Download ZIP"
 #              installer   put it into the game with its own installer
+#              game        it is a game of its own: install it, or get it there
 #              browser     press "Load it in the browser"
 #              unpack      unpack what is no .zip or .7z first
 #              hand-over   choose the file here, or drop it on the window
@@ -191,9 +192,10 @@ kind = "pictures"
 games = ["s2", "s1"]
 name = "The Settlers II: 10th Anniversary"
 page = "https://www.gog.com/en/game/the_settlers_2_10th_anniversary"
-licence = "not-stated"
+people = ["Blue Byte"]
+licence = "© Ubisoft"
 permission = "open"
-steps = ["page", "hand-over"]
+steps = ["game", "hand-over"]
 [source.about]
 en = "The people, animals, houses and wares for The Settlers I and II in 3D come from this game of 2006. You need your own copy. If it is installed, it is found by itself."
 de = "Aus diesem Spiel von 2006 kommen Leute, Tiere, Häuser und Waren für Die Siedler I und II in 3D. Du brauchst es selbst. Ist es installiert, wird es von allein gefunden."
