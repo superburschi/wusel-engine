@@ -561,8 +561,7 @@ impl Menu {
         })
     }
 
-    /// What is arranged there is not what the showcase is for any more: somebody plays without the better building order
-    /// that the usual computer player has for some tribes on hard.
+    /// What is arranged there is not what the showcase is for any more: somebody plays who is not better than they used to be.
     fn shows_others(&self, s: &Setup) -> bool {
         // (nor is there anything to say where nobody knows such an order)
         if ai::builder(&shown(), Tribe { game: GameId::S4, number: 0 }).is_none() {
@@ -572,12 +571,12 @@ impl Menu {
         s.players().into_iter().any(|n| {
             let Some(p) = s.place(n) else { return false };
             let c = if mine.contains(&n) { here.as_ref() } else { p.computer.as_ref() };
-            c.is_some_and(|c| super::computers::only_tribe(c).filter(|_| mine.contains(&n)).or(p.tribe).and_then(|t| s.builder(c, t)).is_none())
+            c.is_some_and(|c| super::computers::only_tribe(c).filter(|_| mine.contains(&n)).or(p.tribe).is_none_or(|t| !s.plays_improved(c, t)))
         })
     }
 
     /// Something about the showcase is not as it was arranged any more: whoever changes it first reads that, and once more
-    /// as soon as somebody plays without the better building order.
+    /// as soon as somebody plays who is not better than they used to be.
     pub(crate) fn tell_changed(&mut self, ui: &mut Ui) {
         if !self.at.free.showing || self.is_reading() || !["free", ALL_RULES].contains(&self.page()) {
             return;
