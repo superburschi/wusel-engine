@@ -42,6 +42,7 @@ pub mod signals;
 pub mod spot;
 pub mod starts;
 pub mod stats;
+pub mod touched;
 pub mod until;
 pub mod words;
 
@@ -303,6 +304,11 @@ impl Scenery {
 
     pub fn landscape(&self) -> Landscape {
         LANDSCAPES[usize::from(self.landscape) % LANDSCAPES.len()]
+    }
+
+    /// The match is on a map of Settlers II, whoever plays there.
+    pub fn is_there(&self) -> bool {
+        !self.triangles.is_empty()
     }
 
     /// For a map with this many nodes; `None` if there is nothing about it.
@@ -577,7 +583,7 @@ impl Match {
         &self.scenery
     }
 
-    /// The games that take part.
+    /// The games whose rules it has. [`Match::touched`] are all it takes anything from.
     pub fn games(&self) -> Vec<GameId> {
         match &self.part {
             Part::S4(_) => vec![GameId::S4],
@@ -623,8 +629,8 @@ impl Match {
         self.colors = colors;
     }
 
-    /// The tribe whose pictures a player has, if it is not their own. Whoever
-    /// lacks the files of its game shows the player's own tribe.
+    /// The tribe whose pictures a player has, if it is not their own. (Where its files cannot be
+    /// read after all, the player's own tribe is shown.)
     pub fn guise(&self, player: u8) -> Option<Tribe> {
         self.guises.get(usize::from(player).checked_sub(1)?).copied().flatten()
     }

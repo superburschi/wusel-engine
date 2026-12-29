@@ -337,10 +337,10 @@ impl Recording {
     }
 
     /// What a room for it begins with: the settlements of its match, nobody's yet, and the person
-    /// `host`. Also how long a tick is, and the games in the match.
+    /// `host`. Also how long a tick is, and the games the match touches: whoever watches needs them.
     pub(crate) fn set_up(&self, host: &str) -> Result<(Setup, u32, Vec<GameId>)> {
         let m = self.film.begin(&rulebook(&self.header)?).map_err(|e| anyhow::anyhow!("replay: {e}"))?;
-        Ok((room_for(&m, &self.header.map, host), m.tick_ms(), m.games()))
+        Ok((room_for(&m, &self.header.map, host), m.tick_ms(), m.touched()))
     }
 
     fn at_the_beginning(&self) -> Result<Screen> {

@@ -823,9 +823,11 @@ pub fn hand_on(to: &Path, before: &str, now: &str) {
     }
 }
 
-/// What stays when everybody begins with new settings: the language, where the games are, and what somebody has agreed to or
-/// refused.
-const KEPT: [&str; 6] = ["language", "auto_updates", "test_versions", "crash_reports", "offer_warpzone", "online_service"];
+/// What stays when everybody begins with new settings: the language, where the games are, what somebody has agreed to or
+/// refused, and the way to the graphics card that works here. (Another one may be a black window in which nobody can set it
+/// back.)
+const KEPT: [&str; 8] =
+    ["language", "auto_updates", "test_versions", "crash_reports", "offer_warpzone", "online_service", "graphics", "graphics_failed"];
 
 /// The lines of these settings that stay then, and the preset a new installation has: a file without one is taken for that of
 /// somebody who had played before there were any.

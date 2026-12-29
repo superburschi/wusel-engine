@@ -3,8 +3,7 @@
 //! Settlers IV (the *variant*: its drink, special fighters and spells) and whose guise is the
 //! Egyptians.
 //!
-//! No rule asks for a guise. Only machines that show it need the files of its game; whoever lacks
-//! them sees the variant's own pictures.
+//! No rule asks for a guise, but every machine needs the files of its game ([`crate::touched`]).
 
 use crate::GameId;
 use crate::setup::{Place, Setup, Tribe};
@@ -138,7 +137,7 @@ mod tests {
         let wish = |tribe, guise| Wish::Guise { local: 0, tribe, guise };
         assert!(s.apply(0, wish(Some(trojans), Some(egyptians))));
         assert_eq!(s.place(1).unwrap().looks_like(), Some(egyptians));
-        assert_eq!(s.games(), [GameId::S4], "nobody needs the files of the other game");
+        assert_eq!((s.games(), s.touched()), (vec![GameId::S4], vec![GameId::S3, GameId::S4]), "rules of one, files of both");
         // another variant keeps the pictures, a tribe chosen as itself does not
         assert!(s.apply(0, wish(Some(romans), Some(egyptians))));
         assert_eq!(s.variants(1, egyptians).len(), 4);

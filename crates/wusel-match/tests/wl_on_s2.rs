@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 use wusel_match::ai::{self, About, Ai, Brain, Computer, Seat};
-use wusel_match::setup::{Device, Map, MapData, Setup, Tribe, WlGame, Wish};
+use wusel_match::setup::{Device, Map, MapData, Problem, Setup, Tribe, WlGame, Wish};
 use wusel_match::starts::{Kind, Spots};
 use wusel_match::{GameId, Match, Order, Rulebook, files};
 
@@ -60,7 +60,7 @@ fn whose_tribes_play_is_one_choice() {
     assert!(!s.apply(0, Wish::Tribe { local: 0, tribe: Some(WL(0)) }), "nobody mixes the two");
 
     assert!(s.set_rules(GameId::Wl) && !s.set_rules(GameId::S4));
-    assert_eq!((s.rules(), s.map.game, s.games()), (GameId::Wl, GameId::S2, vec![GameId::Wl]));
+    assert_eq!((s.rules(), s.games(), s.touched()), (GameId::Wl, vec![GameId::Wl], vec![GameId::S2, GameId::Wl]));
     assert_eq!(s.wl, Some(WlGame::default()));
     // Vikings are Barbarians now, Romans the Empire; whoever left it to chance still does
     assert_eq!([1, 2, 3].map(|n| s.place(n).unwrap().tribe), [Some(WL(0)), Some(WL(1)), None]);
@@ -90,13 +90,14 @@ fn whose_tribes_play_is_one_choice() {
     assert_eq!(who(&s, 2), Some((ai::stand_in(S2(0)).unwrap().ai, 3)));
 }
 
-/// Maps of Return to the Roots are free, and so is Widelands.
+/// Widelands is free and reads the maps, but they are those of Settlers II.
 #[test]
-fn whoever_has_only_widelands_plays_with_it() {
-    assert_eq!(setup(GameId::S2, vec![GameId::Wl]).rules(), GameId::Wl);
-    assert_eq!(setup(GameId::S2, vec![GameId::S4, GameId::Wl]).rules(), GameId::Wl);
-    for have in [vec![], vec![GameId::S2], vec![GameId::S2, GameId::Wl], vec![GameId::S4]] {
-        assert_eq!(setup(GameId::S2, have).rules(), GameId::S2);
+fn a_map_of_settlers_ii_needs_settlers_ii() {
+    for (have, lacks) in [(vec![GameId::Wl], true), (vec![GameId::S4, GameId::Wl], true), (vec![GameId::S2, GameId::Wl], false)] {
+        let mut s = setup(GameId::S2, have);
+        assert_eq!(s.rules(), GameId::S2);
+        assert!(s.set_rules(GameId::Wl));
+        assert_eq!(s.problems().contains(&Problem::Files { machine: 0, game: GameId::S2 }), lacks);
     }
 }
 
@@ -188,7 +189,7 @@ fn places_to_begin() {
         assert!(land.wl().is_some_and(|g| land.scenery().triangles(g.ground.size.count()).is_some()));
         s.starts.kind = Kind::Free;
         let m = s.begin(&map, Some(&path), &book, 3).unwrap();
-        assert_eq!(m.games(), [GameId::Wl]);
+        assert_eq!((m.games(), m.touched()), (vec![GameId::Wl], vec![GameId::S2, GameId::Wl]));
         // and on the map twice side by side
         let mut s = begin(&path, &[]).1;
         assert!(s.set_repeat(2, 1, false));
