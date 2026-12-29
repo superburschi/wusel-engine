@@ -58,11 +58,8 @@ pub fn switch_lands(games: &[GameId]) -> Option<String> {
         return None;
     }
     let (game, most, needs) = borrower(games);
-    let mut there: Vec<i32> = (1..=most).filter(|v| files::folder(LENDERS[*v as usize - 1]).is_some()).collect();
-    if game == Game::Widelands {
-        // (Settlers II is most like it)
-        there.reverse();
-    }
+    // (Settlers II after its own pictures, then III, then IV)
+    let there: Vec<i32> = (1..=most).rev().filter(|v| files::folder(LENDERS[*v as usize - 1]).is_some()).collect();
     if there.is_empty() {
         return Some(tr!(needs));
     }
