@@ -279,7 +279,9 @@ fn soldiers_and_ships_have_pictures() {
 /// Swords mark what the rules allow, and a ring what a building reaches.
 #[test]
 fn marks_for_the_military() {
+    use wusel_formats_s2::terrain::Landscape;
     use wusel_play_s2::aid::{Targets, known, military_site, ring};
+    use wusel_play_s2::{eyes::Eyes, terrain::Terrain};
     let mut state = world(3, false);
     let mut dice = Rng::new(3);
     // (each seat has its own)
@@ -296,7 +298,8 @@ fn marks_for_the_military() {
                 if targets[player as usize].attackable(&state, &mut finder, player, p) {
                     goals += 1;
                     assert!(state.attackers_for(&mut finder, player, p) > 0, "nobody can go to {p:?}");
-                    assert!(known(&state, Some(player), p).is_some());
+                    let eyes = Eyes::new(&state, &Terrain::guess(&state, Landscape::Greenland), Vec::new(), Some(player));
+                    assert!(known(&state, &eyes, p).is_some());
                 }
             }
         }

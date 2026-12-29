@@ -30,7 +30,7 @@ use wusel_play_s2::table::Table as Table2;
 use wusel_play_s3::{Among as Among3, Stranger};
 use wusel_s2::State;
 use wusel_s2::geometry::{Pt, Size};
-use wusel_s2::settings::PlayerSetup;
+use wusel_s2::settings::{Exploration, PlayerSetup};
 use wusel_s2::visibility::Fog as Knows;
 use wusel_s3::fog::View as Sees;
 use wusel_sound::{self as sounds, speaker::{Settings as Levels, Speaker}};
@@ -94,17 +94,62 @@ pub fn lift(mixed: &Mixed) -> Vec<f32> {
 /// The land of Settlers IV for Settlers III. `fog`: that of who looks, if it is a player of
 /// Settlers IV.
 pub fn land_for_s3(mixed: &Mixed, fog: Option<&Fog>) -> Among3 {
+    Among3 {
+        heights: mixed.s4.world.height.to_vec(),
+        step: landscape::HEIGHT_PX / THIRD.pixel,
+        rows: Rows(landscape::TILE_H / THIRD.pixel),
+        seen: fog.map(seen_by_s3),
+    }
+}
+
+/// What can be seen of each point of Settlers III.
+pub fn seen_by_s3(fog: &Fog) -> Vec<u8> {
     let sees = |value: &u8| match value {
         0..=2 => VISIBLE,
         3..=6 => EXPLORED,
         _ => UNEXPLORED,
     };
-    Among3 {
-        heights: mixed.s4.world.height.to_vec(),
-        step: landscape::HEIGHT_PX / THIRD.pixel,
-        rows: Rows(landscape::TILE_H / THIRD.pixel),
-        seen: fog.map(|f| f.shown.iter().map(sees).collect()),
+    fog.shown.iter().map(sees).collect()
+}
+
+/// Which nodes of Settlers II can be seen.
+pub fn seen_by_s2(mixed: &Mixed, fog: &Fog) -> Vec<bool> {
+    let grid = mixed.grid();
+    grid.size().points().map(|p| fog.visible(grid.cell(p))).collect()
+}
+
+/// The fog of a player (counted from 1) whatever he plays: on this land everybody sees by the rules
+/// of Settlers IV. What he has explored before, his own game knows. `None`: he sees everything.
+pub fn fog_of(mixed: &Mixed, player: u8) -> Option<Fog> {
+    if sees_everything(mixed, player) {
+        return None;
     }
+    let mut fog = Fog::new(&mixed.s4, player);
+    let own = player - 1;
+    if let Some(state) = mixed.s3().filter(|_| mixed.plays_s3(player)) {
+        let reader = state.read()?;
+        let (w, h) = state.size();
+        let all = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)));
+        let known = all.filter(|&(x, y)| reader.view(own, wusel_s3::geo::Pos::new(x, y)) != Sees::Unknown);
+        fog.know(known.map(|(x, y)| Pos::new(x, y)));
+    } else if let Some(state) = mixed.s2().filter(|_| mixed.plays_s2(player)) {
+        let grid = mixed.grid();
+        let known = grid.size().points().filter(|&p| *state.fog_with_allies(p, own) != Knows::Unseen);
+        const AROUND: i32 = CELLS / 2;
+        fog.know(known.flat_map(|p| {
+            let middle = grid.cell(p);
+            (-AROUND..=AROUND).flat_map(move |dy| (-AROUND..=AROUND).map(move |dx| middle.offset(dx, dy)))
+        }));
+    }
+    Some(fog)
+}
+
+/// The match has no fog for this player (counted from 1), or no longer.
+fn sees_everything(mixed: &Mixed, player: u8) -> bool {
+    let own = player - 1;
+    let third = |s: &wusel_s3::state::State| !s.options.fog || s.players.get(usize::from(own)).is_some_and(|p| p.sees_all);
+    mixed.s3().filter(|_| mixed.plays_s3(player)).is_some_and(third)
+        || mixed.s2().filter(|_| mixed.plays_s2(player)).is_some_and(|s| s.settings.exploration == Exploration::Disabled)
 }
 
 /// Who there is of the other games on the small map of Settlers III. `viewer`: whose it is;
@@ -225,8 +270,7 @@ impl Guests {
         }
         if let (Some(table), Some(state)) = (&mut self.s2, mixed.s2()) {
             if is_new {
-                let sees = |fog: &Fog| state.world.size().points().map(|p| fog.visible(mixed.grid().cell(p))).collect();
-                table.set_among(state, Among2 { lift: lift(mixed), seen: fog.map(sees) });
+                table.set_among(state, Among2 { lift: lift(mixed), seen: fog.map(|f| seen_by_s2(mixed, f)) });
             }
             if jump {
                 table.reset(state);
@@ -324,17 +368,8 @@ pub struct Backdrop {
 struct View {
     scene: Scene,
     player: Option<u8>,
-    sight: Sight,
-}
-
-/// What a player of another game sees in a picture of Settlers IV.
-#[derive(Default)]
-pub struct Sight {
-    /// What the player knows of each node of Settlers II, by [`knowledge`], or of each point of
-    /// Settlers III, by [`knows`].
-    known: Vec<u8>,
-    /// The last change of a view of Settlers III.
-    seen: u64,
+    /// Which version of the fog the table knows (`Some(None)`: that there is none).
+    told: Option<Option<u64>>,
 }
 
 /// A match that takes the real one's place in a scene while that is not needed there.
@@ -385,7 +420,7 @@ impl Backdrop {
         let mut scene = Scene::of_parts(parts, real, None, 1.0);
         scene.watch_only();
         std::mem::swap(session, &mut scene.session);
-        Ok(View { scene, player, sight: Sight::default() })
+        Ok(View { scene, player, told: None })
     }
 
     /// After every tick of the match: shots, smoke and the like.
@@ -402,13 +437,23 @@ impl Backdrop {
         for view in &mut self.views {
             view.scene.mil.jump(game, view.scene.player);
             view.scene.forget();
-            view.sight = Sight::default();
+            view.told = None;
         }
     }
 
     /// The same for who steps the match without this.
     pub fn followers(&mut self) -> impl Iterator<Item = (u8, &mut MilView)> {
         self.views.iter_mut().map(|v| (v.scene.player, &mut v.scene.mil))
+    }
+
+    /// What players (counted from 0) see of the land, as far as that has changed since the last
+    /// question. `None`: everything.
+    pub fn sights(&mut self) -> impl Iterator<Item = (u8, Option<&Fog>)> {
+        self.views.iter_mut().filter_map(|v| {
+            let (player, fog) = (v.player?, v.scene.mil.fog.as_ref());
+            let now = Some(fog.map(|f| f.version));
+            (std::mem::replace(&mut v.told, now) != now).then_some((player, fog))
+        })
     }
 
     /// Pixels of the screen for one of Settlers IV, in the nearest of the views.
@@ -457,131 +502,22 @@ impl Backdrop {
 }
 
 impl View {
-    /// Brings the fog up to what the player knows by the rules of his game.
+    /// Whose fog is to be seen.
     fn look(&mut self, m: &Match, player: Option<u8>) {
         let Some(mixed) = m.mixed() else { return };
         let mil = &mut self.scene.mil;
         if player != self.player {
-            self.player = player;
+            (self.player, self.told) = (player, None);
             self.scene.player = player.map_or(1, |p| p + 1);
             mil.fog = None;
         }
         self.scene.outside = player.is_none();
-        let Some(player) = player else {
-            mil.fog = None;
-            return;
-        };
-        self.sight.look(&mut mil.fog, mixed, player);
-    }
-}
-
-impl Sight {
-    /// Brings the fog up to what the player (counted from 0) knows by the rules of his game.
-    pub fn look(&mut self, fog: &mut Option<Fog>, mixed: &Mixed, player: u8) {
-        if !fog.as_ref().is_some_and(Fog::is_given) {
-            self.known.clear();
-            *fog = Some(Fog::given(&mixed.s4, player + 1));
-        }
-        let Some(fog) = fog else { return };
-        match (mixed.s2(), mixed.s3()) {
-            (_, Some(state)) if mixed.plays_s3(player + 1) => self.seen = look_as_s3(fog, &mut self.known, self.seen, state, player),
-            (Some(state), _) if mixed.plays_s2(player + 1) => look_as_s2(fog, &mut self.known, mixed, state, player),
-            _ => {}
+        match player.map(|p| p + 1).filter(|&p| !sees_everything(mixed, p)) {
+            Some(player) if mil.fog.is_none() => mil.fog = fog_of(mixed, player),
+            Some(_) => {}
+            None => mil.fog = None,
         }
     }
-}
-
-fn look_as_s2(fog: &mut Fog, known: &mut Vec<u8>, mixed: &Mixed, state: &State, player: u8) {
-    let now = knowledge(state, player);
-    let grid = mixed.grid();
-    let first = known.len() != now.len();
-    let old = std::mem::replace(known, now);
-    for (i, p) in grid.size().points().enumerate() {
-        if first || old[i] != known[i] {
-            let middle = grid.cell(p);
-            for dy in -2..=2 {
-                for dx in -2..=2 {
-                    let c = middle.offset(dx, dy);
-                    fog.set(c, between(mixed, known, c));
-                }
-            }
-        }
-    }
-}
-
-/// The values of Settlers IV's fog for what a player of Settlers III sees.
-fn knows(sees: Sees) -> u8 {
-    match sees {
-        Sees::Visible => 0,
-        Sees::Explored => 4,
-        Sees::Unknown => 7,
-    }
-}
-
-/// Answers up to which change of the player's view the fog is right now.
-fn look_as_s3(fog: &mut Fog, known: &mut Vec<u8>, seen: u64, state: &wusel_s3::state::State, player: u8) -> u64 {
-    /// The edge of the fog is so wide.
-    const SOFT: i32 = 2;
-    let Some(reader) = state.read() else { return seen };
-    let (w, h) = state.size();
-    let changed = reader.view_changed(player);
-    let first = known.len() != (w * h) as usize;
-    // (another state counts from the beginning)
-    let rows: Vec<i32> = if first || changed.last() < seen {
-        known.resize((w * h) as usize, 7);
-        (0..h).collect()
-    } else {
-        changed.since(seen).map(|y| y as i32).collect()
-    };
-    let mut touched = vec![false; h as usize];
-    for &y in &rows {
-        let mut differs = first;
-        for x in 0..w {
-            let value = knows(reader.view(player, wusel_s3::geo::Pos::new(x, y)));
-            differs |= std::mem::replace(&mut known[(y * w + x) as usize], value) != value;
-        }
-        if differs {
-            touched[(y - SOFT).max(0) as usize..=(y + SOFT).min(h - 1) as usize].fill(true);
-        }
-    }
-    let at = |x: i32, y: i32| u32::from(known[(y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize]);
-    for y in (0..h).filter(|&y| touched[y as usize]) {
-        for x in 0..w {
-            let own = at(x, y);
-            let around: u32 = wusel_game::grid::DIRS.iter().map(|(dx, dy)| at(x + dx * SOFT, y + dy * SOFT)).sum();
-            let soft = (2 * own + around + 4) / 8;
-            // What can be seen stays visible, and nothing else becomes it.
-            fog.set(Pos::new(x, y), if own == 0 { soft.min(2) } else { soft.max(3) } as u8);
-        }
-    }
-    changed.last()
-}
-
-/// What a player of Settlers II knows of each node, in the values of Settlers IV's fog.
-fn knowledge(state: &State, player: u8) -> Vec<u8> {
-    let value = |p: Pt| match state.fog_with_allies(p, player) {
-        Knows::Visible => 0,
-        Knows::Remembered(_) => 3,
-        Knows::Unseen => 7,
-    };
-    state.world.size().points().map(value).collect()
-}
-
-/// The fog at a cell between the nodes.
-fn between(mixed: &Mixed, known: &[u8], c: Pos) -> u8 {
-    let grid = mixed.grid();
-    let (u, v) = (c.x - 1, c.y - 1);
-    let first = (u.div_euclid(CELLS), v.div_euclid(CELLS));
-    let (fu, fv) = (u.rem_euclid(CELLS), v.rem_euclid(CELLS));
-    let at = |du: i32, dv: i32| {
-        let c = Pos::new((first.0 + du) * CELLS + 1, (first.1 + dv) * CELLS + 1);
-        // (beyond the map: as at its end)
-        let c = if grid.on_map(c) { c } else { Pos::new(c.x.clamp(0, mixed.s4.world.w - 1), c.y.clamp(0, mixed.s4.world.h - 1)) };
-        i32::from(known[grid.size().index(grid.node(c))])
-    };
-    let row = |dv: i32| at(0, dv) * (CELLS - fu) + if fu > 0 { at(1, dv) * fu } else { 0 };
-    let sum = row(0) * (CELLS - fv) + if fv > 0 { row(1) * fv } else { 0 };
-    ((sum + CELLS * CELLS / 2) / (CELLS * CELLS)) as u8
 }
 
 #[cfg(test)]
@@ -622,5 +558,70 @@ mod tests {
         let point = Rows(landscape::TILE_H / THIRD.pixel).to_land(130.0, 77.0, 0.0);
         let there = THIRD.there(&cell).center;
         assert!((there[0] - point[0]).abs() < 1e-2 && (there[1] - point[1]).abs() < 1e-2, "{there:?} {point:?}");
+    }
+
+    /// Player 1 with a tribe of another game, player 2 with Mayans, on a map of Settlers IV.
+    fn guest_of(game: GameId) -> Option<Match> {
+        use wusel_match::setup::{Device, MapData, Setup, Tribe, Wish};
+        let games = vec![GameId::S4, game];
+        let Some(folder) = files::folder(GameId::S4).filter(|_| files::folder(game).is_some()) else {
+            eprintln!("skipped: no Settlers IV or no {}", game.title());
+            return None;
+        };
+        let path = folder.join("Map/Multiplayer/Rush Me.map");
+        let map = MapData::open(GameId::S4, &path).unwrap();
+        let rules = wusel_game::rules::Rules::load(&folder, true).unwrap();
+        let book = wusel_match::Rulebook { s4: Some(std::sync::Arc::new(rules)), wl: None };
+        let mut setup = Setup::for_map(&map, "Test", "Host", games).unwrap();
+        for (local, tribe) in [Tribe { game, number: 1 }, Tribe { game: GameId::S4, number: 2 }].into_iter().enumerate() {
+            let (n, local) = (local + 1, local as u8);
+            setup.apply(0, Wish::Join { local, name: format!("P{n}"), device: Device::Mouse });
+            setup.apply(0, Wish::Tribe { local, tribe: Some(tribe) });
+            setup.places[n - 1].team = n as u8;
+        }
+        let mut m = setup.begin(&map, Some(&path), &book, 3).unwrap();
+        (0..40).for_each(|_| drop(m.step(&[])));
+        Some(m)
+    }
+
+    /// Whatever tribe one plays, on a map of Settlers IV one sees by its rules, and what one has
+    /// explored before stays known.
+    #[test]
+    fn one_fog_for_everybody() {
+        for game in [GameId::S2, GameId::S3] {
+            let Some(m) = guest_of(game) else { continue };
+            let mixed = m.mixed().unwrap();
+            let (guest, pure) = (fog_of(mixed, 1).unwrap(), Fog::new(&mixed.s4, 1));
+            let homes = [0, 1].map(|n: usize| mixed.s4.players[n].start);
+            assert!(guest.visible(homes[0]) && !guest.visible(homes[1]), "{game:?}");
+            let of_iv = fog_of(mixed, 2).unwrap();
+            assert!(of_iv.visible(homes[1]) && !of_iv.visible(homes[0]), "{game:?}");
+            // Visible is what Settlers IV shows, no more and no less.
+            let is_seen = |v: &u8| *v < 3;
+            assert!(guest.shown.iter().map(is_seen).eq(pure.shown.iter().map(is_seen)), "{game:?}");
+            // The tables of the other games get the same.
+            let (third, second) = (seen_by_s3(&guest), seen_by_s2(mixed, &guest));
+            assert!(third.iter().zip(&guest.shown).all(|(s, v)| (*s == VISIBLE) == is_seen(v) && (*s == UNEXPLORED) == (*v > 6)));
+            let nodes: Vec<Pt> = mixed.grid().size().points().collect();
+            assert!(nodes.iter().zip(&second).all(|(p, s)| *s == guest.visible(mixed.grid().cell(*p))));
+            assert!(second.iter().filter(|s| **s).count() > 20);
+        }
+    }
+
+    /// What the guest's own game knows of the land is known, whoever sees it now.
+    #[test]
+    fn explored_land_stays_known() {
+        let Some(m) = guest_of(GameId::S2) else { return };
+        let mixed = m.mixed().unwrap();
+        let (state, fog) = (mixed.s2().unwrap(), fog_of(mixed, 1).unwrap());
+        let known = |p: &Pt| *state.fog_with_allies(*p, 0) != Knows::Unseen;
+        let nodes: Vec<Pt> = mixed.grid().size().points().filter(known).collect();
+        assert!(nodes.len() > 20 && nodes.iter().all(|&p| fog.value(mixed.grid().cell(p)) < 7));
+        // One who has explored everything before.
+        let mut fog = Fog::new(&mixed.s4, 1);
+        let (far, before) = (mixed.s4.players[1].start, fog.version);
+        assert_eq!(fog.value(far), 7);
+        fog.know([far, Pos::new(-1, 5)]);
+        assert_eq!((fog.value(far), fog.visible(far), fog.version > before), (3, false, true));
     }
 }
