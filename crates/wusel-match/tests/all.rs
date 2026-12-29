@@ -13,6 +13,7 @@ mod gifts;
 mod goals;
 mod handicap;
 mod houses;
+mod improved;
 mod maps;
 mod numbers;
 mod plans;

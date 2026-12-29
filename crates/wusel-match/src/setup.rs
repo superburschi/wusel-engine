@@ -1723,6 +1723,16 @@ impl Setup {
         ai::builder(computer, tribe).filter(|_| orders)
     }
 
+    /// The usual computer player of Settlers IV plays this tribe in this match better than it used to: by an order
+    /// ([`Setup::builder`]), or, of the Mayans and the Trojans, without what only an order can use.
+    pub fn plays_improved(&self, computer: &Computer, tribe: Tribe) -> bool {
+        // (`wusel_game::ai::PlayerAi::plain`; `tests/improved.rs` compares both)
+        const WITHOUT_ORDER: [u8; 2] = [2, 4];
+        let sturdy = !self.campaign && self.map.game == GameId::S4 && wusel_options::value_in(&self.options, "sturdy_computers") != 0;
+        let plain = sturdy && computer.ai == ai::S4_OWN && computer.level >= 2 && tribe.game == GameId::S4 && WITHOUT_ORDER.contains(&tribe.number);
+        plain || self.builder(computer, tribe).is_some()
+    }
+
     /// Does anybody play another game than this one?
     fn other_games(&self, than: GameId) -> bool {
         self.players().iter().filter_map(|&n| self.place(n)?.tribe).any(|t| t.game != than)
