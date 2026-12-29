@@ -548,9 +548,6 @@ impl Scene {
     /// The cell a lesson speaks of, as a point of the view.
     pub fn marked_place(&self, w: u32, h: u32) -> Option<[f32; 2]> {
         let p = self.ui.script.world_cursor?;
-        let wd = &self.game().world;
-        let at = landscape::point_pos(p.x as u32, p.y as u32, wd.height[wd.idx(p)]);
-        let cam = &self.camera;
-        Some([(at[0] - cam.center[0]) * cam.zoom + w as f32 / 2.0, (at[1] - cam.center[1]) * cam.zoom + h as f32 / 2.0])
+        self.on_picture(p, (w, h))
     }
 }

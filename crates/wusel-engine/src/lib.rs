@@ -3097,6 +3097,7 @@ fn run_all() -> Result<()> {
 /// and a window would have that below it as long as it is open.)
 #[inline(never)]
 fn without_window(args: Args) -> Result<()> {
+    solid::wait();
     if let Some(script) = std::env::var("WUSEL_PAGES").ok().filter(|s| !s.is_empty()) {
         return home::script::run(&script, args.size);
     }
@@ -4229,7 +4230,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 sc.find_settlers(t, m);
             }
         }
-        ui::UiEvent::SwitchLook => r.fade.ask(fade::Asked::Scene),
+        ui::UiEvent::SwitchLook => home::into_3d::pressed(r),
         ui::UiEvent::GiveUp => {
             let player = r.scene.as_ref().map_or(0, |sc| sc.player);
             home::over::ask_give_up(r, player);
@@ -4414,7 +4415,7 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
             scene.ui.refresh_saves();
         }
         Some(ui::UiEvent::SwitchLook) => {
-            if let Some(text) = pictures::switch_four() {
+            if let Some(text) = pictures::switch_four(!scene.is_mixed()) {
                 scene.ui.push_state(text);
             }
         }

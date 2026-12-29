@@ -52,16 +52,27 @@ impl Scene {
 
     /// The rings of the building whose working area is being chosen; with the option `work_area`
     /// of any that is chosen, or never. (Before it is placed: [`Scene::draw_work_areas`].)
-    pub(super) fn work_area_rings(&mut self, gpu: &Gpu, out: &mut Vec<Draw>) {
+    fn work_area_pearls(&self) -> Vec<(Pos, usize)> {
         let id = match crate::options::value("work_area") {
             1 => None,
             2 | PLACING => self.ui.work_area.or_else(|| self.own_house_shown()),
             _ => self.ui.work_area,
         };
-        let Some(id) = id else { return };
+        id.map(|id| pearls(self.session.game(), id)).unwrap_or_default()
+    }
+
+    /// All the pearls that lie on the land now, and their pictures (graphics set 7).
+    pub(super) fn pearls(&self) -> Vec<(Pos, usize)> {
+        let mut all = self.work_area_pearls();
+        all.extend(self.house_pearls());
+        all
+    }
+
+    pub(super) fn draw_pearls(&mut self, gpu: &Gpu, out: &mut Vec<Draw>) {
+        let pearls = self.pearls();
         let g = self.session.game();
-        let Some(gfx) = self.sets.get(7) else { return };
-        for (p, picture) in pearls(g, id) {
+        let Some(gfx) = self.sets.get(7).filter(|_| !pearls.is_empty()) else { return };
+        for (p, picture) in pearls {
             if let Some(sprite) = self.sprites.get(&gpu.device, &gpu.queue, gfx, picture, 0) {
                 let at = landscape::point_pos(p.x as u32, p.y as u32, g.world.height[g.world.idx(p)]);
                 out.push(Draw { sprite, at, order: PEARLS, fraction: 1.0, tint: [255; 4] });

@@ -10,10 +10,10 @@ use wusel_input::feel::Rect;
 use wusel_input::ring::{self, Going, Order, Ring, Route};
 
 use super::hand::Mods;
-use super::{Scene, to_screen};
+use super::Scene;
+use super::eye::Eye;
 use crate::gpu::Gpu;
 use crate::label;
-use crate::landscape;
 use crate::mil_view::{SelKind, sel_kind};
 use crate::options;
 use crate::text::{Align, TextRenderer};
@@ -185,12 +185,8 @@ impl Scene {
         let clock = f64::from(self.tick_f()) / f64::from(wusel_game::game::TICKS_PER_SECOND);
         let white = self.white(gpu);
         let world = &self.session.game().world;
-        let at = |(x, y): (i32, i32)| {
-            let p = Pos::new(x, y);
-            let height = if world.inside(p) { world.height[world.idx(p)] } else { 0 };
-            let [x, y] = to_screen(&self.camera, w, h, landscape::point_pos(x.max(0) as u32, y.max(0) as u32, height));
-            (x, y)
-        };
+        let eye = Eye::new(&self.solid, self.over_land(w, h), (w, h));
+        let at = |(x, y): (i32, i32)| eye.place(world, Pos::new(x, y), 0.0).map(<(f32, f32)>::from);
         let seen = |(x, y): (f32, f32)| (-8.0..w as f32 + 8.0).contains(&x) && (-8.0..h as f32 + 8.0).contains(&y);
         let k = (h as f32 / 720.0).max(1.0);
         let batch = &mut self.ui_batch;
@@ -203,11 +199,11 @@ impl Scene {
         for r in &routes {
             let color = r.going.color();
             for (from, to) in ring::lines(r) {
-                ring::dots(at(from), at(to), 14.0 * k, clock).filter(|d| seen(*d)).for_each(|d| square(d, (3.0 * k).round(), color));
+                let Some((from, to)) = at(from).zip(at(to)) else { continue };
+                ring::dots(from, to, 14.0 * k, clock).filter(|d| seen(*d)).for_each(|d| square(d, (3.0 * k).round(), color));
             }
             for (n, &to) in r.ways.iter().enumerate() {
-                let to = at(to);
-                if seen(to) {
+                if let Some(to) = at(to).filter(|to| seen(*to)) {
                     square(to, (7.0 * k).round(), color);
                     if r.ways.len() > 1 && r.going != Going::Patrol {
                         numbers.push((n + 1, to));

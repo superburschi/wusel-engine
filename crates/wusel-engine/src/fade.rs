@@ -133,7 +133,7 @@ pub(crate) fn switch(r: &mut Running) {
     let text = match who {
         Asked::Table => r.table.as_ref().and_then(|t| pictures::switch_lands(&t.session.running().games())),
         Asked::Beside => r.scene.as_ref().and_then(|s| pictures::switch_lands(&s.session.running().games())),
-        Asked::Scene => pictures::switch_four(),
+        Asked::Scene => pictures::switch_four(r.scene.as_ref().is_some_and(|s| !s.is_mixed())),
     };
     r.fade.step = if text.is_some() { Step::Changing(who) } else { Step::Nothing };
     let Some(text) = text else { return };

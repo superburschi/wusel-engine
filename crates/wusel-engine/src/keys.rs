@@ -345,7 +345,7 @@ impl Rules {
             strategy: options::on("pad_strategy"),
             speed,
             fullscreen: options::on("fullscreen_key"),
-            look: options::may_switch_pictures() && crate::pictures::four_has_others(),
+            look: options::wants_solid() || options::may_switch_pictures() && (crate::pictures::four_has_others() || crate::solid::offered()),
             chains: options::may_open_chains(),
             standing: options::may_compare(),
             settings: options::may_open_settings(),

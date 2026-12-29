@@ -661,7 +661,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                         text
                     }
                     On::Scene(s) => {
-                        let text = crate::pictures::switch_four().unwrap_or_default();
+                        let text = crate::pictures::switch_four(!s.scene.is_mixed()).unwrap_or_default();
                         s.scene.ui.push_state(text.clone());
                         s.frame(FRAME, size);
                         shot::render_to_png(&gpu, format, size, Path::new(rest), |view, w, x| s.render(&gpu, view, w, x))?;

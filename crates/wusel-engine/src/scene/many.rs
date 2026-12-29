@@ -16,7 +16,7 @@ use wusel_game::ids::building;
 
 use super::hand::Mods;
 use super::like::{Settings, can_stop};
-use super::{Draw, Gpu, PEARLS, Scene, landscape};
+use super::Scene;
 use crate::ui::UiEvent;
 
 /// The pearls round a chosen house (graphics set 7).
@@ -306,25 +306,21 @@ impl Scene {
     }
 
     /// A ring of pearls round every chosen house, if there are several.
-    pub(super) fn house_rings(&mut self, gpu: &Gpu, out: &mut Vec<Draw>) {
+    pub(super) fn house_pearls(&self) -> Vec<(Pos, usize)> {
         let more = self.others();
+        let mut all = Vec::new();
         if more.is_empty() {
-            return;
+            return all;
         }
         let g = self.session.game();
-        let Some(gfx) = self.sets.get(7) else { return };
         for id in std::iter::once(self.hand.many.first).chain(more) {
             let (Some(e), Some(b)) = (g.entities.get(id), g.entities.building(id)) else { continue };
             let Some(info) = g.building_info(e.tribe, b.btype) else { continue };
             let (middle, far) = ring(&info, e.pos);
             let round = Spiral::get().up_to(far as usize).iter().filter(|s| i32::from(s.ring) == far);
-            for p in round.map(|s| middle.offset(s.dx.into(), s.dy.into())).filter(|p| g.world.inside(*p)) {
-                if let Some(sprite) = self.sprites.get(&gpu.device, &gpu.queue, gfx, PEARL, 0) {
-                    let at = landscape::point_pos(p.x as u32, p.y as u32, g.world.height[g.world.idx(p)]);
-                    out.push(Draw { sprite, at, order: PEARLS, fraction: 1.0, tint: [255; 4] });
-                }
-            }
+            all.extend(round.map(|s| middle.offset(s.dx.into(), s.dy.into())).filter(|p| g.world.inside(*p)).map(|p| (p, PEARL)));
         }
+        all
     }
 }
 

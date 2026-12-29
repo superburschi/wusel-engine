@@ -96,6 +96,17 @@ pub fn lacks() -> Option<&'static str> {
     all.into_iter().find(|a| a.1).map(|a| a.0)
 }
 
+/// Pictures are taken one by one here: each waits until everything in 3D is ready.
+static WAITS: AtomicBool = AtomicBool::new(false);
+
+pub fn wait() {
+    WAITS.store(true, Ordering::Relaxed);
+}
+
+pub fn waits() -> bool {
+    WAITS.load(Ordering::Relaxed)
+}
+
 /// The land can be shown in 3D here.
 pub fn offered() -> bool {
     !UNABLE.load(Ordering::Relaxed) && folders().is_some()

@@ -10,9 +10,8 @@ use wusel_game::grid::Pos;
 use wusel_game::orders::mv;
 use wusel_input::action::Action;
 
-use super::{Scene, to_screen};
+use super::Scene;
 use crate::keys::{Keys, Own};
-use crate::landscape;
 use crate::mil_view::{DONKEYS, SelKind, Sort, sel_kind, selectable, sort_of};
 use crate::ui::UiEvent;
 use crate::ui::keys::Jump;
@@ -157,16 +156,16 @@ impl Scene {
 
     /// The player's own under a point of the picture.
     fn unit_at(&self, px: f32, py: f32, w: u32, h: u32) -> Option<(Id, Sort)> {
-        let zoom = self.camera.zoom.max(0.5);
+        let eye = self.eye(w, h);
         let hit = |(id, sort): (Id, Sort)| {
-            let sp = self.unit_screen(id, w, h)?;
+            let (sp, zoom) = self.unit_screen(&eye, id)?;
             let d = (sp[0] - px).powi(2) + (sp[1] - py).powi(2);
             let r = match sort {
                 Sort { class: 5, .. } => 45.0,
                 Sort { class: 4, trade: 0, .. } => 32.0,
                 _ => 20.0,
             };
-            (d < (r * zoom).powi(2)).then_some((d, id, sort))
+            (d < (r * zoom.max(0.5)).powi(2)).then_some((d, id, sort))
         };
         let g = self.session.game();
         let donkeys = g.entities.of(self.player).filter_map(|e| Some((e.id, sort_of(g, self.player, e.id).filter(|s| s.class == DONKEYS)?)));
@@ -226,16 +225,13 @@ impl Scene {
         let (y0, y1) = (r[1].min(r[3]), r[1].max(r[3]));
         let inside = |p: [f32; 2], dx: f32, dy: f32| p[0] >= x0 - dx && p[0] <= x1 + dx && p[1] >= y0 - dy && p[1] <= y1 + dy;
         let mut found = self.own_units();
-        found.retain(|&(id, _)| self.unit_screen(id, w, h).is_some_and(|p| inside(p, 6.0, 15.0)));
+        let eye = self.eye(w, h);
+        found.retain(|&(id, _)| self.unit_screen(&eye, id).is_some_and(|(p, _)| inside(p, 6.0, 15.0)));
         // row by row as they are drawn: it says who is in a group before its leader, and who is
         // left out if there are too many
         found.sort_by_key(|&(id, _)| self.session.game().entities.get(id).map(|e| (e.pos.y, e.pos.x)));
-        let foot = |sc: &Self, p: Pos| {
-            let g = sc.session.game();
-            let at = landscape::point_pos(p.x as u32, p.y as u32, g.world.height[g.world.idx(p)]);
-            to_screen(&sc.over_land(w, h), w, h, at)
-        };
-        if more && self.add_houses(|sc, p| inside(foot(sc, p), 0.0, 0.0)) {
+        let foot = |sc: &Self, p: Pos| sc.eye(w, h).place(&sc.session.game().world, p, 0.0).is_some_and(|at| inside(at, 0.0, 0.0));
+        if more && self.add_houses(foot) {
             return true;
         }
         let present = self.selected_sort().filter(|_| more);
@@ -254,7 +250,7 @@ impl Scene {
         let house = g
             .entities
             .iter()
-            .find(|e| e.alive && e.owner == self.player && matches!(e.kind, Kind::Building(_)) && inside(foot(&*self, e.pos), 0.0, 0.0))
+            .find(|e| e.alive && e.owner == self.player && matches!(e.kind, Kind::Building(_)) && foot(&*self, e.pos))
             .map(|e| e.id);
         if let Some(id) = house {
             self.select(id);
@@ -667,7 +663,7 @@ impl Scene {
                 }
             }
             Action::Halt => self.stop_vehicles(),
-            Action::SwitchLook if crate::options::may_switch_pictures() => return Pressed::Event(UiEvent::SwitchLook),
+            Action::SwitchLook if crate::options::may_switch_four() => return Pressed::Event(UiEvent::SwitchLook),
             Action::RelationColours => match crate::table::turn_colors() {
                 Some(text) => self.ui.push_state(text),
                 None => return Pressed::Nothing,

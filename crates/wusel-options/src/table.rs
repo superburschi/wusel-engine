@@ -350,7 +350,7 @@ pub const OPTIONS: &[Opt] = &[
     local("look_amazons", C::Display, &[Widelands], PEOPLE, [0, 0, 0]),
     local("look_tribes", C::Display, &[S4], Kind::Choice(&[ORIGINAL, ("s3", "opt-look-s3")]), [0, 0, 0]),
     local("look_switch", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 1, 1]),
-    personal("view_3d", C::Display, &[S1, S2], Kind::Switch, [0, 0, 0]),
+    personal("view_3d", C::Display, &[S1, S2, S4], Kind::Switch, [0, 0, 0]),
     local("national_catapults", C::Display, &[S2], Kind::Switch, [0, 0, 1]),
     local("smooth_pixels", C::Display, &[S1, S2, Widelands], Kind::Switch, [0, 0, 0]),
     local("soft_pictures", C::Display, &[S3, S4], Kind::Switch, [0, 0, 1]),
@@ -1214,7 +1214,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s4",
         &[
-            ("picture", &["ground_set", "hd_graphics", "hd_ground", "soft_pictures"]),
+            ("picture", &["ground_set", "hd_graphics", "hd_ground", "soft_pictures", "view_3d"]),
             ("handling", &["side_columns", "large_map", "house_signs", "work_area", "ask_crush"]),
             ("play", &["settler_limit", "transport_order"]),
         ],

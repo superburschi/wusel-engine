@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The key for other pictures while the land of Settlers I and II could be seen in 3D and nobody has switched
+//! The key for other pictures while the land of Settlers I, II and IV could be seen in 3D and nobody has switched
 //! that on: whoever presses it in a match is asked whether they want it. What it still needs is loaded while the
 //! match goes on, and then the land is in 3D by itself.
 
 use super::{library, over, sources};
-use crate::table::Play;
 use crate::{Running, fade, options, remembered, solid};
 use wusel_library::{Library, State};
 use wusel_match::GameId;
@@ -63,7 +62,8 @@ impl Needs {
 /// What to ask in a match with these games, if anything.
 fn question(games: &[GameId]) -> Option<Needs> {
     let may = options::may_switch_pictures() && !options::wants_solid() && crate::simple::instead("view_3d").is_none();
-    if !may || !games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) {
+    let able = games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) || games.iter().all(|g| *g == GameId::S4);
+    if !may || !able {
         return None;
     }
     let (needs, said) = (Needs::now(), remembered::get(ANSWER));
@@ -71,9 +71,15 @@ fn question(games: &[GameId]) -> Option<Needs> {
     needs.filter(|n| n.asks(said.as_str()))
 }
 
-/// Somebody has pressed the key in a match without Settlers IV.
+/// Whose graphics the key switches.
+fn whose(r: &Running) -> fade::Asked {
+    if r.table.is_some() { fade::Asked::Table } else { fade::Asked::Scene }
+}
+
+/// Somebody has pressed the key in a match.
 pub(crate) fn pressed(r: &mut Running) {
-    let games = r.table.as_ref().map(|t| t.session.running().games());
+    let table = r.table.as_ref().map(|t| t.session.running());
+    let games = table.or(r.scene.as_ref().map(|s| s.session.running())).map(|m| m.games());
     match games.filter(|_| r.fetch.is_none()).and_then(|g| question(&g)) {
         Some(needs) => {
             if matches!(needs, Needs::Game(_)) {
@@ -81,7 +87,7 @@ pub(crate) fn pressed(r: &mut Running) {
             }
             over::open(r, over::Goal::Solid(needs));
         }
-        None => r.fade.ask(fade::Asked::Table),
+        None => r.fade.ask(whose(r)),
     }
 }
 
@@ -93,18 +99,23 @@ pub(super) fn answered(r: &mut Running, yes: bool) {
             remembered::set(ANSWER, NO.into());
         }
         // (then the key does what it does without 3D)
-        return r.fade.ask(fade::Asked::Table);
+        return r.fade.ask(whose(r));
     }
     options::choose([("view_3d", 1)]);
     match needs {
         Some(Needs::Pack) => r.fetch = Some(Fetch { library: library::start(), asked: false }),
-        _ => r.table.iter_mut().for_each(shown),
+        _ => tell(r, None, Some(&tr!("look-now-3d"))),
     }
 }
 
-fn shown(t: &mut Play) {
-    t.loads = None;
-    t.message(&tr!("look-now-3d"));
+/// `loads`: how far it is, for as long as that takes.
+fn tell(r: &mut Running, loads: Option<String>, message: Option<&str>) {
+    if let Some(t) = &mut r.table {
+        t.loads = loads;
+        message.iter().for_each(|m| t.message(m));
+    } else if let (Some(s), Some(text)) = (&mut r.scene, loads.or(message.map(Into::into))) {
+        s.ui.push_state(text);
+    }
 }
 
 /// What is being loaded for it while the match goes on.
@@ -148,22 +159,21 @@ impl Fetch {
 
 /// Before each frame of a match.
 pub(super) fn look(r: &mut Running) {
-    let (Some(fetch), Some(t)) = (r.fetch.as_mut(), r.table.as_mut()) else {
+    let Some(fetch) = r.fetch.as_mut().filter(|_| r.table.is_some() || r.scene.is_some()) else {
         r.fetch = None; // (the match has ended: what is here of it stays)
         return;
     };
     match fetch.step() {
         None => return,
-        Some(Step::Loads(percent)) => return t.loads = Some(tr!("look-3d-loads", percent = percent)),
+        Some(Step::Loads(percent)) => return tell(r, Some(tr!("look-3d-loads", percent = percent)), None),
         Some(Step::Done) => {
             sources::know_packs(&fetch.library);
             // (it has changed what the match can show)
             options::choose([("view_3d", 1)]);
-            shown(t);
+            tell(r, None, Some(&tr!("look-now-3d")));
         }
         Some(Step::Failed(why)) => {
-            t.loads = None;
-            t.message(&tr!("look-3d-not-loaded", why = why.as_str()));
+            tell(r, None, Some(&tr!("look-3d-not-loaded", why = why.as_str())));
         }
     }
     r.fetch = None;
