@@ -50,7 +50,7 @@ pub(super) fn of_pages(changes: &Controls) -> Bindings {
 
 /// What this key does in a match of this game, as heavy as this chord or heavier.
 pub(super) fn is_for_match(game: GameId, inputs: &[Input], held: Mods, chord: Chord) -> bool {
-    let sets = Set::of_games(&read(), options::keys(), &[game]);
+    let sets = Set::of_games(&read(), options::keys(), &[game], options::wants_solid());
     sets.iter().any(|s| s.is_for_match(inputs, held, chord))
 }
 
@@ -85,8 +85,10 @@ impl Set {
         Self::new("all", "keys-pages", Actions::new(), of_pages(changes), |i| PAGES.contains(&i.context) || PAST.contains(&i.context))
     }
 
-    fn s2(changes: &Controls, layout: Layout) -> Self {
-        let keys = wusel_play_s2::keys::Keys::new(layout, changes.clone());
+    /// `solid`: with those for the land in 3D.
+    fn s2(changes: &Controls, layout: Layout, solid: bool) -> Self {
+        let mut keys = wusel_play_s2::keys::Keys::new(layout, changes.clone());
+        keys.solid = solid;
         let bindings = keys.bindings(pad_style(), options::on("quick_orders"), false);
         Self::new("s2", "keys-s2", keys.actions.clone(), bindings, |i| i.context == Context::Match && keys.has(i.action))
     }
@@ -111,9 +113,9 @@ impl Set {
     }
 
     /// Those of the matches of these games.
-    fn of_games(changes: &Controls, layout: Layout, games: &[GameId]) -> Vec<Self> {
+    fn of_games(changes: &Controls, layout: Layout, games: &[GameId], solid: bool) -> Vec<Self> {
         let set = |g: &GameId| match g {
-            GameId::S1 | GameId::S2 => Self::s2(changes, layout),
+            GameId::S1 | GameId::S2 => Self::s2(changes, layout, solid),
             GameId::S3 => Self::s3(changes, layout),
             GameId::S4 => Self::s4(changes, layout),
             GameId::Wl => Self::wl(changes, layout),
@@ -354,9 +356,10 @@ pub(crate) fn beside_held(keys: &crate::keys::Keys, mods: Mods, units: bool, hou
 
 /// Texts of options with the names of keys in them.
 pub(super) fn speaks_of_keys(key: &str) -> bool {
-    const OPTIONS: [&str; 9] = [
+    const OPTIONS: [&str; 10] = [
         "opt-fullscreen-key-",
         "opt-look-switch-",
+        "opt-view-3d-",
         "opt-chains-button-",
         "opt-match-statistics-",
         "opt-help-button-",
@@ -377,7 +380,8 @@ pub(super) fn labels() -> Vec<(&'static str, String)> {
         return all.clone();
     }
     let here = installed();
-    let all = labels_of(&Set::of_games(&read(), options::keys(), if here.is_empty() { &GAMES } else { &here }));
+    // (texts name them before somebody switches 3D on)
+    let all = labels_of(&Set::of_games(&read(), options::keys(), if here.is_empty() { &GAMES } else { &here }, true));
     *known = Some((now, all.clone()));
     all
 }
@@ -391,7 +395,7 @@ pub fn help_of_s2() -> Option<Arc<str>> {
     if let Some((_, text)) = known.as_ref().filter(|k| k.0 == now) {
         return text.clone();
     }
-    let text = Set::s2(&read(), options::keys()).in_words().map(Arc::from);
+    let text = Set::s2(&read(), options::keys(), options::wants_solid()).in_words().map(Arc::from);
     *known = Some((now, text.clone()));
     text
 }
@@ -407,6 +411,7 @@ fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
         ("places", "match.building_sites", "Space", ""),
         ("statistics", "match.statistics", "F8", "s3"),
         ("look", "match.switch_look", "F7", ""),
+        ("walk", "match.walk", "'w'", "s2"),
         ("undo", "match.s4_take_back", "Ctrl+'z'", "s4"),
         ("redo", "match.s4_give_again", "Ctrl+'y'", "s4"),
         ("rebuild", "match.s4_build_again", "Ctrl+Delete", "s4"),
@@ -468,7 +473,7 @@ impl Keys {
 
     fn gather(&mut self) {
         let layout = options::keys();
-        let mut games = Set::of_games(&self.changes, layout, &installed());
+        let mut games = Set::of_games(&self.changes, layout, &installed(), options::wants_solid());
         self.titles.get_or_insert_with(|| {
             let mut titles = files::folder(GameId::S4).map(|f| crate::ui::tables::titles(&f)).unwrap_or_default();
             titles.extend(files::folder(GameId::S3).map(|f| crate::table::s3::titles(&f)).unwrap_or_default());
@@ -631,7 +636,7 @@ mod tests {
 
     fn keys_with(changes: &str, layout: Layout) -> Keys {
         let changes = Controls::parse(changes);
-        let mut games = Set::of_games(&changes, layout, &GAMES);
+        let mut games = Set::of_games(&changes, layout, &GAMES, true);
         let one = Set::one(&changes, layout, &mut games);
         let sets = one.into_iter().chain([Set::pages(&changes)]).chain(games).collect();
         Keys { changes, sets, titles: None, waiting: None, old: false }
@@ -667,7 +672,7 @@ mod tests {
     /// Whatever names a key in its text is told which one it is.
     #[test]
     fn texts_get_their_keys() {
-        let known = labels_of(&Set::of_games(&Controls::default(), Layout::default(), &GAMES));
+        let known = labels_of(&Set::of_games(&Controls::default(), Layout::default(), &GAMES, true));
         let mut found = 0;
         for (language, text) in crate::tr::CATALOGS {
             for line in text.lines().filter(|l| l.starts_with("opt-")) {
@@ -999,9 +1004,9 @@ mod tests {
 
     #[test]
     fn texts_say_a_key_once() {
-        let of = |layout| labels_of(&Set::of_games(&Controls::default(), layout, &GAMES)).into_iter().map(|l| l.1).collect::<Vec<_>>();
+        let of = |layout| labels_of(&Set::of_games(&Controls::default(), layout, &GAMES, true)).into_iter().map(|l| l.1).collect::<Vec<_>>();
         assert_eq!(of(SAME), [
-            "F11", "Shift + F1", "End", "F1", "F2", "Space", "F8", "F7", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
+            "F11", "Shift + F1", "End", "F1", "F2", "Space", "F8", "F7", "W", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
         ]);
         // (that of Widelands has another key for it)
         assert!(of(Layout::default())[0].starts_with("F11 ("), "{:?}", of(Layout::default()));

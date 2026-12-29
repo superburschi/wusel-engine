@@ -78,6 +78,7 @@ mod fade;
 mod filming;
 mod interface;
 mod simple;
+pub mod solid;
 pub mod outside;
 mod records;
 pub mod remembered;

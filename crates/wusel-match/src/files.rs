@@ -3,6 +3,8 @@
 //! Ubisoft Connect and GOG install, on Windows or inside Wine and Proton.
 //! Of a game that is there several times (say, as History Edition and from
 //! GOG) the first copy is used, or the one that was [`choose`]n.
+//! The Settlers II 10th Anniversary is found the same way (`WUSEL_DATA_S2NG`), but nobody plays it here:
+//! only its models are used ([`tenth`]).
 
 use crate::GameId;
 use std::collections::BTreeMap;
@@ -37,16 +39,7 @@ impl GameId {
     /// Does `folder` hold this game? (Upper and lower case differ between
     /// the editions.)
     pub fn is_in(self, folder: &Path) -> bool {
-        let has = |path: &[&str]| {
-            let mut at = folder.to_path_buf();
-            path.iter().all(|name| match entry(&at, |n| n.eq_ignore_ascii_case(name)) {
-                Some(p) => {
-                    at = p;
-                    true
-                }
-                None => false,
-            })
-        };
+        let has = |path: &[&str]| has(folder, path);
         match self {
             GameId::S1 => ["SPAD.PA", "SPAE.PA", "SPAF.PA"].iter().any(|a| has(&["loca", a]) || has(&[a])),
             GameId::S2 => has(&["DATA", "MAP_0_Z.LST"]) && has(&["GFX", "PALETTE"]),
@@ -57,10 +50,32 @@ impl GameId {
                         .is_some()
             }
             GameId::Wl => ["tribes/initialization", "world", "scripting"].iter().all(|f| folder.join(f).is_dir()),
-            // on Windows, Settlers III's folders have the same names
-            GameId::S4 => folder.join("Gfx").is_dir() && folder.join("Map").is_dir() && !GameId::S3.is_in(folder),
+            // on Windows, Settlers III's folders have the same names, and some of the 10th Anniversary's
+            GameId::S4 => {
+                folder.join("Gfx").is_dir() && folder.join("Map").is_dir() && !GameId::S3.is_in(folder) && !has(&["settings", "buildings.xml"])
+            }
         }
     }
+}
+
+/// This lies in `folder`, whatever the case of the names.
+fn has(folder: &Path, path: &[&str]) -> bool {
+    let mut at = folder.to_path_buf();
+    path.iter().all(|name| match entry(&at, |n| n.eq_ignore_ascii_case(name)) {
+        Some(p) => {
+            at = p;
+            true
+        }
+        None => false,
+    })
+}
+
+/// Names a folder of The Settlers II 10th Anniversary.
+const TENTH: &str = "WUSEL_DATA_S2NG";
+
+/// Does `folder` hold The Settlers II 10th Anniversary?
+pub fn is_tenth(folder: &Path) -> bool {
+    [&["settings", "buildings.xml"][..], &["character"], &["buildings"]].iter().all(|path| has(folder, &[&["data"], *path].concat()))
 }
 
 /// First entry of a folder whose name `wanted` accepts.
@@ -84,7 +99,19 @@ struct Search {
     chosen: BTreeMap<GameId, PathBuf>,
 }
 
-type Found = BTreeMap<GameId, Vec<PathBuf>>;
+#[derive(Default)]
+struct Found {
+    games: BTreeMap<GameId, Vec<PathBuf>>,
+    /// Copies of The Settlers II 10th Anniversary.
+    tenth: Vec<PathBuf>,
+}
+
+impl Search {
+    /// Everything that is there. The first time this searches.
+    fn found(&mut self) -> &Found {
+        self.found.get_or_insert_with(|| search(&self.given))
+    }
+}
 
 static SEARCH: Mutex<Search> = Mutex::new(Search { given: Vec::new(), found: None, chosen: BTreeMap::new() });
 
@@ -108,16 +135,17 @@ pub fn folder(game: GameId) -> Option<PathBuf> {
 /// All copies of `game`, the one in use first.
 pub fn folders(game: GameId) -> Vec<PathBuf> {
     let mut s = SEARCH.lock().unwrap();
-    if s.found.is_none() {
-        let found = search(&s.given);
-        s.found = Some(found);
-    }
-    let mut list = s.found.as_ref().and_then(|f| f.get(&game).cloned()).unwrap_or_default();
+    let mut list = s.found().games.get(&game).cloned().unwrap_or_default();
     if let Some(p) = s.chosen.get(&game).filter(|p| list.contains(p) || game.is_in(p)) {
         list.retain(|q| q != p);
         list.insert(0, p.clone());
     }
     list
+}
+
+/// The folder of The Settlers II 10th Anniversary, if it is installed.
+pub fn tenth() -> Option<PathBuf> {
+    SEARCH.lock().unwrap().found().tenth.first().cloned()
 }
 
 /// Use this copy of `game` from now on, if the game is really in it.
@@ -173,7 +201,10 @@ pub fn forget() {
 }
 
 fn add(found: &mut Found, game: GameId, folder: PathBuf) {
-    let list = found.entry(game).or_default();
+    add_to(found.games.entry(game).or_default(), folder);
+}
+
+fn add_to(list: &mut Vec<PathBuf>, folder: PathBuf) {
     // (one folder can be found on two ways)
     let real = |f: &PathBuf| f.canonicalize().unwrap_or_else(|_| f.clone());
     if !list.contains(&folder) && !list.iter().any(|f| real(f) == real(&folder)) {
@@ -182,7 +213,10 @@ fn add(found: &mut Found, game: GameId, folder: PathBuf) {
 }
 
 fn search(given: &[PathBuf]) -> Found {
-    let mut found = Found::new();
+    let mut found = Found::default();
+    for p in std::env::var_os(TENTH).iter().flat_map(std::env::split_paths).filter(|p| is_tenth(p)) {
+        add_to(&mut found.tenth, p);
+    }
     for game in GameId::ALL {
         let Some(list) = std::env::var_os(game.variable()).filter(|v| !v.is_empty()) else { continue };
         for p in std::env::split_paths(&list) {
@@ -205,7 +239,7 @@ fn search(given: &[PathBuf]) -> Found {
         }
     }
     // Settlers IV has its own search, which also unpacks the Gold Edition
-    if !found.contains_key(&GameId::S4)
+    if !found.games.contains_key(&GameId::S4)
         && let Some(p) = install::find()
     {
         add(&mut found, GameId::S4, p);
@@ -214,7 +248,7 @@ fn search(given: &[PathBuf]) -> Found {
         add(&mut found, GameId::S4, p);
     }
     // the others often lie next to it
-    if let Some(next_to) = found.get(&GameId::S4).and_then(|l| l.first()?.parent()).map(Path::to_path_buf) {
+    if let Some(next_to) = found.games.get(&GameId::S4).and_then(|l| l.first()?.parent()).map(Path::to_path_buf) {
         look_in(&next_to, &mut found);
     }
     const PLACES: [&str; 5] = [
@@ -235,10 +269,13 @@ fn search(given: &[PathBuf]) -> Found {
             look_in(&home.join(place), &mut found);
         }
     }
-    for (game, list) in &found {
+    for (game, list) in &found.games {
         for p in list {
             log::info!("{}: {}", game.title(), p.display());
         }
+    }
+    for p in &found.tenth {
+        log::info!("The Settlers II 10th Anniversary: {}", p.display());
     }
     found
 }
@@ -254,6 +291,9 @@ fn look_in(folder: &Path, found: &mut Found) {
     for p in &folders {
         for game in GameId::ALL.into_iter().filter(|g| g.is_in(p) && (p == folder || !whole.contains(g))) {
             add(found, game, p.clone());
+        }
+        if is_tenth(p) {
+            add_to(&mut found.tenth, p.clone());
         }
     }
 }
@@ -344,15 +384,22 @@ mod tests {
     fn games_are_recognised() {
         let dir = std::env::temp_dir().join(format!("wusel-games-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for f in ["one/loca/SPAE.PA", "two/data/map_0_z.lst", "two/GFX/PALETTE/x", "three/Gfx/Siedler3_00.dat", "three/Map/x", "four/Gfx/2.gfx", "four/Map/x", "none/x", "second/DATA/MAP_0_Z.LST", "second/GFX/PALETTE/x"] {
+        // (Windows finds `Gfx` where there is `gfx`)
+        let tenth = ["settings/buildings.xml", "Character/x", "buildings/x", "Gfx/x", "Map/x"].map(|f| format!("tenth/data/{f}"));
+        let games = ["one/loca/SPAE.PA", "two/data/map_0_z.lst", "two/GFX/PALETTE/x", "three/Gfx/Siedler3_00.dat", "three/Map/x", "four/Gfx/2.gfx", "four/Map/x", "none/x", "second/DATA/MAP_0_Z.LST", "second/GFX/PALETTE/x"];
+        for f in games.into_iter().chain(tenth.iter().map(String::as_str)) {
             let p = dir.join(f);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, b"").unwrap();
         }
-        let mut found = Found::new();
+        let mut found = Found::default();
         look_in(&dir, &mut found);
         look_in(&dir, &mut found);
+        // (whoever hands over the folder itself)
+        look_in(&dir.join("tenth"), &mut found);
+        assert_eq!(found.tenth, [dir.join("tenth")]);
         let names: Vec<_> = found
+            .games
             .iter()
             .flat_map(|(g, l)| l.iter().map(|p| (*g, p.file_name().unwrap().to_str().unwrap())))
             .collect();

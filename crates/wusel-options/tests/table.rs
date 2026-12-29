@@ -238,6 +238,7 @@ fn shared_or_personal() {
         "look_amazons",
         "look_tribes",
         "look_switch",
+        "view_3d",
         "national_catapults",
         "smooth_pixels",
         "soft_pictures",

@@ -89,7 +89,7 @@ impl Menu {
 
     /// People to play that nobody is offered now.
     pub(crate) fn hides_tribes(&self, s: &Setup) -> bool {
-        let of = |o: &Opt| self.left_out(o) && self.fits_game(o, tag(s.rules()));
+        let of = |o: &Opt| o.rule && self.left_out(o) && self.fits_game(o, tag(s.rules()));
         self.world.host() && !s.campaign && self.world.options.iter().any(of)
     }
 
@@ -112,7 +112,7 @@ impl Menu {
             return;
         }
         let game = self.world.setup.as_ref().map_or("", |s| tag(s.rules()));
-        let keys: Vec<String> = self.world.options.iter().filter(|o| is_trial(o) && self.fits_game(o, game)).map(|o| o.key.clone()).collect();
+        let keys: Vec<String> = self.world.options.iter().filter(|o| o.rule && is_trial(o) && self.fits_game(o, game)).map(|o| o.key.clone()).collect();
         keys.iter().for_each(|k| self.option_of_match(k, &What::Switch(true)));
     }
 

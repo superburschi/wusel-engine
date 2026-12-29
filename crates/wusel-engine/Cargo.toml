@@ -43,6 +43,7 @@ wusel-ai-s3 = { path = "../wusel-ai-s3" }
 wusel-ai-wl = { path = "../wusel-ai-wl" }
 wusel-mind = { path = "../wusel-mind" }
 wusel-mind-ui = { path = "../wusel-mind-ui" }
+wusel-models-s2ng = { path = "../wusel-models-s2ng" }
 wusel-play-s2 = { path = "../wusel-play-s2" }
 wusel-play-s3 = { path = "../wusel-play-s3" }
 wusel-formats-wl = { path = "../wusel-formats-wl" }
@@ -62,6 +63,7 @@ wusel-sound = { path = "../wusel-sound" }
 wusel-threads = { path = "../wusel-threads" }
 wusel-drawings = { path = "../wusel-drawings" }
 wusel-looks = { path = "../wusel-looks" }
+wusel-view-3d = { path = "../wusel-view-3d" }
 wusel-view-s2 = { path = "../wusel-view-s2" }
 wusel-view-s3 = { path = "../wusel-view-s3" }
 wusel-view-wl = { path = "../wusel-view-wl" }
