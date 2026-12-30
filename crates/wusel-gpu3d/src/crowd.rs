@@ -11,7 +11,7 @@ use wusel_gpu::gpu::Gpu;
 
 use crate::draw::{Place, Renderer, Thing};
 use crate::load::Loaded;
-use crate::math::{dot, sub};
+use crate::math::{Matrix, dot, sub};
 use crate::shade::{LAYERS, Suns};
 use crate::span::Span;
 use crate::stamps::{Stamps, Stood};
@@ -98,6 +98,23 @@ impl Square {
 #[derive(Default)]
 struct Lists(Vec<Vec<Place>>);
 
+/// What the lists depend on, but for what stands there.
+struct Looked {
+    view: View,
+    far: f32,
+    high: f32,
+    /// For each picture of the sun: was it to be painted?
+    suns: [(bool, Matrix); LAYERS],
+}
+
+impl Looked {
+    /// Would they be the same now? (What throws shadows into a picture that isn't painted does no harm.)
+    fn holds(&self, view: &View, suns: &Suns, far: f32, high: f32) -> bool {
+        let lit = suns.all.iter().zip(&self.suns).all(|(sun, (new, matrix))| !sun.new || *new && sun.matrix == *matrix);
+        lit && self.view == *view && [self.far, self.high] == [far, high]
+    }
+}
+
 pub struct Crowd {
     models: Vec<Arc<Loaded>>,
     kinds: Vec<Kind>,
@@ -121,6 +138,8 @@ pub struct Crowd {
     flat: f32,
     /// Has anything come or gone since somebody asked?
     new: bool,
+    /// What the lists were made for; none if something is different there since
+    looked: Option<Looked>,
 }
 
 impl Crowd {
@@ -153,6 +172,7 @@ impl Crowd {
             kinds,
             flat: renderer.care.coarse / renderer.care.flat,
             new: true,
+            looked: None,
         };
         crowd.press_all(gpu, renderer);
         crowd
@@ -160,6 +180,7 @@ impl Crowd {
 
     /// From now on it is drawn by this one.
     pub(crate) fn follow(&mut self, renderer: &Renderer) {
+        self.looked = None;
         self.flat = renderer.care.coarse / renderer.care.flat;
     }
 
@@ -181,6 +202,9 @@ impl Crowd {
             (&*self.models[model], painted, self.models[model].ball(painted))
         };
         let of: Vec<_> = kinds.iter().map(finest).collect();
+        if !of.is_empty() {
+            self.looked = None;
+        }
         for (kind, number) in kinds.iter().zip(renderer.stamp(gpu, &mut self.stamps, &of)) {
             self.pressed[*kind] = number;
         }
@@ -191,13 +215,18 @@ impl Crowd {
         std::mem::take(&mut self.new)
     }
 
+    /// Something is different.
+    fn other(&mut self) {
+        (self.new, self.looked) = (true, None);
+    }
+
     /// One more is there.
     pub fn put(&mut self, kind: usize, place: Place) {
         let empty = || Square { things: Vec::new(), ball: ([0.0; 3], 0.0) };
         let square = self.squares.entry(on([place.at[0], place.at[2]])).or_insert_with(empty);
         square.things.push((kind as u32, place));
         square.changed(&self.kinds);
-        self.new = true;
+        self.other();
     }
 
     /// One of a kind isn't there any longer, which stood at `x` and `z`.
@@ -207,12 +236,12 @@ impl Crowd {
         // (on a heap the one that came last)
         let i = square.things.iter().rposition(|(k, p)| *k as usize == kind && [p.at[0], p.at[2]] == [x, z])?;
         let (_, place) = square.things.remove(i);
-        self.new = true;
         if square.things.is_empty() {
             self.squares.remove(&key);
         } else {
             square.changed(&self.kinds);
         }
+        self.other();
         Some(place)
     }
 
@@ -232,12 +261,12 @@ impl Crowd {
         let Some(square) = self.squares.get_mut(&key) else { return };
         let Some(i) = square.things.iter().position(|(k, p)| *k as usize == kind && p == place) else { return };
         square.things.remove(i);
-        self.new = true;
         if square.things.is_empty() {
             self.squares.remove(&key);
         } else {
             square.changed(&self.kinds);
         }
+        self.other();
     }
 
     /// Changes everything between two places: how high it is, how large, its tint. It stays where it is.
@@ -254,8 +283,8 @@ impl Crowd {
                 any = true;
             }
             if any {
-                self.new = true;
                 square.changed(&self.kinds);
+                self.other();
             }
         }
     }
@@ -263,6 +292,10 @@ impl Crowd {
     /// Finds out what of it this view shows, at most `far` away, in a picture that is `high` pixels
     /// high, and what throws shadows into it.
     pub fn look(&mut self, shape: &Shape, view: &View, suns: &Suns, far: f32, high: f32) {
+        if self.looked.as_ref().is_some_and(|l| l.holds(view, suns, far, high)) {
+            return;
+        }
+        self.looked = Some(Looked { view: *view, far, high, suns: suns.all.map(|sun| (sun.new, sun.matrix)) });
         self.lists.iter_mut().chain(&mut self.stamped).flat_map(|l| &mut l.0).for_each(Vec::clear);
         let edges = view.edges();
         let pixel = view.pixel(high);

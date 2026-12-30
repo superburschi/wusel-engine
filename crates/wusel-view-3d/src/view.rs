@@ -5,6 +5,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use wusel_gpu::Camera;
@@ -281,6 +282,10 @@ pub struct Played<R = Second> {
     pub show: Show,
     pub stage: Stage,
     pub realm: R,
+    /// From where what was told last was to be seen, and when that was
+    from: Option<(View, Instant)>,
+    /// The time of the next picture, if nothing was told for it
+    now: Option<f32>,
 }
 
 impl Played {
@@ -312,7 +317,7 @@ impl Played {
 impl<R: Realm> Played<R> {
     pub(crate) fn of(gpu: &Gpu, renderer: Renderer, Loaded { ground, stock, cast, air, crowd }: Loaded, realm: R, land: Land) -> Played<R> {
         let terrain = renderer.terrain(gpu, land, &ground);
-        Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, cast, air), realm }
+        Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, cast, air), realm, from: None, now: None }
     }
 
     /// Everything that would otherwise come little by little while somebody looks.
@@ -330,7 +335,7 @@ impl<R: Realm> Played<R> {
 
     pub fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), view: &View) {
         self.know(gpu);
-        let time = self.stage.time();
+        let time = self.now.take().unwrap_or(self.stage.time());
         self.show.draw(gpu, target, size, view, time, Some(&mut self.stage));
     }
 
@@ -338,7 +343,7 @@ impl<R: Realm> Played<R> {
     pub fn prepare(&mut self, gpu: &Gpu, size: (u32, u32), view: &View) {
         self.show.handed();
         self.know(gpu);
-        let time = self.stage.time();
+        let time = self.now.take().unwrap_or(self.stage.time());
         self.show.prepare(gpu, size, view, time, Some(&mut self.stage));
     }
 
@@ -361,8 +366,39 @@ impl<R: Realm> Played<R> {
         const MORE: f32 = 1.2;
         let least = LEAST * view.pixel(self.show.high) / MORE;
         self.stage.eye = Some((*view, least));
+        (self.from, self.now) = (Some((*view, Instant::now())), None);
         let largest = self.stage.cast.largest;
         [0, 1].map(|i| largest[i] * sizes[i] / least)
+    }
+
+    /// So many units around the picture people have to be told of for [`Played::holds`]: the camera may move that far
+    /// until they are told of again.
+    pub fn room(view: &View) -> f32 {
+        view.reach(wild::fades(view)[1]).1 * 0.03
+    }
+
+    /// Is what was told last just as good for a picture at this time and from there? Seen from far above nobody walks
+    /// a pixel between two pictures. Then nobody has to tell anything for this one. Whoever asks calls
+    /// [`Played::seen_from`] whenever they tell, and tells if they know of something else that is different.
+    pub fn holds(&mut self, view: &View, time: f32) -> bool {
+        /// Fields that somebody walks or drives in a second at most
+        const FAST: f32 = 2.0;
+        /// Units that somebody or a house is high, and the ground may have risen meanwhile
+        const TALL: f32 = 15.0;
+        /// What doesn't walk may be different as well
+        const LONGEST: Duration = Duration::from_millis(100);
+        let Some((from, at)) = &self.from else { return false };
+        let ([_, eye, _, one], care) = (view.eye, &self.show.renderer.care);
+        let closest = if one == 0.0 { 1.0 } else { (eye - self.realm.ends()[1] - TALL).max(0.0) };
+        let pixel = view.pixel(self.show.high * care.coarse) * closest;
+        // (an edge can be seen to move by less than a pixel only if that is painted with several samples)
+        let least = pixel * if care.samples > 1 { 0.25 } else { 0.5 };
+        let walked = (time - self.stage.time()) * FAST * self.realm.scale().field;
+        let holds = (0.0..least).contains(&walked)
+            && at.elapsed() < LONGEST
+            && view.beyond(from, wild::fades(view)[1]) < Self::room(view);
+        self.now = holds.then_some(time);
+        holds
     }
 
     /// Where a node of the scene is.

@@ -135,6 +135,8 @@ pub(super) struct Solid {
     land: Option<Land>,
     /// The state of the match and of the fog it was taken from, if it was.
     of: Option<(u64, Option<(u8, u64)>)>,
+    /// For whom the match was told last, if there was nothing else in the picture than what is in the match.
+    whom: Option<(u8, Option<u8>)>,
     /// So far [`Scene::measure`] knows all houses: the state of the match, and the one that is about to be placed.
     measured: Option<(u64, Option<u16>)>,
     /// Upper left corners and sizes of the pictures of houses, by tribe and type.
@@ -382,7 +384,9 @@ impl Scene {
         let Some(view) = self.advance_pose() else { return self.solid.on = false };
         self.solid.view = Some(view);
         let begun = Instant::now();
-        self.tell_solid(gpu, &view);
+        if !self.solid_holds(&view) {
+            self.tell_solid(gpu, &view);
+        }
         let told = begun.elapsed().as_secs_f32() * 1000.0;
         let part = self.solid.part;
         if let Some(played) = &mut self.solid.played {
@@ -401,6 +405,14 @@ impl Scene {
     /// the parts of `Show::spent`.
     pub(crate) fn solid_spent(&self) -> Option<[f32; 6]> {
         self.in_3d().then_some(self.solid.spent)
+    }
+
+    /// Does this picture need nothing that the last one didn't have? (Those that are taken one by one always tell all.)
+    fn solid_holds(&mut self, view: &View) -> bool {
+        let whom = self.planned().is_none().then(|| (self.player, self.viewer()));
+        let same = std::mem::replace(&mut self.solid.whom, whom) == whom && whom.is_some();
+        let time = self.tick_f() / TICKS_PER_SECOND as f32;
+        same && !crate::solid::waits() && self.solid.played.as_mut().is_some_and(|played| played.holds(view, time))
     }
 
     fn tell_solid(&mut self, gpu: &Gpu, view: &View) {
@@ -894,6 +906,8 @@ struct Around {
     view: View,
     /// How far from the eye people and animals are still large enough to be seen
     clear: [f32; 2],
+    /// Units around the picture that are told of as well: see [`Played::holds`]
+    room: f32,
     /// How far each repetition of the map is away that is close enough
     moved: Vec<[f32; 2]>,
     tick: f32,
@@ -902,13 +916,13 @@ struct Around {
 impl Around {
     fn new(world: &World, view: &View, clear: [f32; 2], tick: f32) -> Around {
         let field = wusel_view_3d::maps::FOURTH.field;
-        let (at, far) = Played::<Fourth>::about(view);
+        let ((at, far), room) = (Played::<Fourth>::about(view), Played::<Fourth>::room(view));
         let row = at[1] / (wusel_land::DEEP * field);
         let round = round(world);
         let shape = Shape { columns: world.w, rows: world.h, field, round: round.map(|r| r[2]) };
-        let moved = wusel_gpu3d::land::rounds(&shape, at, far).iter().map(|r| r.moved).collect();
+        let moved = wusel_gpu3d::land::rounds(&shape, at, far + room).iter().map(|r| r.moved).collect();
         // (a little more, for what is large)
-        Around { height: world.height.clone(), shape, round, middle: [at[0] / field + row / 2.0, row], far: far / field + 4.0, edges: view.edges(), view: *view, clear, moved, tick }
+        Around { height: world.height.clone(), shape, round, middle: [at[0] / field + row / 2.0, row], far: (far + room) / field + 4.0, edges: view.edges(), view: *view, clear, room, moved, tick }
     }
 
     /// Is it close enough to the camera? That is for what is large, and for what goes on while nobody looks: smoke
@@ -943,7 +957,7 @@ impl Around {
         let way = [0, 1, 2].map(|i| to[i] - from[i]);
         self.moved.iter().any(|[x, z]| {
             let there = [from[0] + x, from[1], from[2] + z];
-            self.view.distance(there, ROOM + way[0].hypot(way[2])) <= clear && self.edges.pass(there, ROOM, way)
+            self.view.distance(there, ROOM + way[0].hypot(way[2])) <= clear && self.edges.pass(there, ROOM + self.room, way)
         })
     }
 

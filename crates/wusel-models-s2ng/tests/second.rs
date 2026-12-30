@@ -12,7 +12,7 @@ use wusel_formats_s2::content::{Building, Good, Job, MapPicture, Nation};
 use wusel_formats_s2::terrain::Landscape;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::moving::Cut;
-use wusel_gpu3d::{Eye, Mover, Renderer, Slant, View};
+use wusel_gpu3d::{Eye, Mover, Place, Renderer, Slant, View};
 use wusel_models_s2ng::Tenth;
 use wusel_view_3d::free::Files;
 use wusel_view_3d::maps;
@@ -513,6 +513,59 @@ fn whoever_is_too_small_to_be_seen_is_not_there() {
     played.stage.eye = None;
     played.tell(&here(11.0));
     assert_eq!(played.stage.movers().len(), 1);
+}
+
+#[test]
+fn nobody_has_to_tell_anything_while_nobody_moves() {
+    let Some(mut there) = played() else { return };
+    let (gpu, played) = there.as_mut().expect("it is there");
+    let [x, z] = played.place(9, 9);
+    let eye = |x: f32, turn: f32, distance: f32| Eye::around([x, played.show.ground().height(x, z), z], distance, turn, -1.2, 0.8).view(1.5);
+    let [far, close, beside, away, turned] = [eye(x, 0.3, 700.0), eye(x, 0.3, 30.0), eye(x + 3.0, 0.3, 700.0), eye(x + 200.0, 0.3, 700.0), eye(x, 1.0, 700.0)];
+    let draw = |played: &mut Played, view: &View| {
+        wusel_gpu::shot::pixels(gpu, FORMAT, PICTURE, |target, w, h| played.draw(gpu, target, (w, h), view)).expect("a picture")
+    };
+    let tell = |played: &mut Played, view: &View, time: f32| {
+        draw(played, view);
+        played.seen_from(view, [1.0; 2]);
+        played.tell(&at(time, Vec::new()));
+    };
+    const NEXT: f32 = 1.0 / 60.0;
+    tell(played, &far, 5.0);
+    assert!(played.holds(&far, 5.0) && played.holds(&far, 5.0 + NEXT) && played.holds(&beside, 5.0 + NEXT));
+    // Time goes on or back, the camera goes elsewhere
+    assert!(!played.holds(&far, 6.0) && !played.holds(&far, 4.9));
+    assert!(!played.holds(&away, 5.0 + NEXT) && !played.holds(&turned, 5.0 + NEXT) && !played.holds(&close, 5.0 + NEXT));
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    assert!(!played.holds(&far, 5.0), "something else may have happened");
+    // From close by every step is seen
+    tell(played, &close, 5.0);
+    assert!(!played.holds(&close, 5.0 + NEXT));
+}
+
+#[test]
+fn what_stands_there_is_in_the_very_next_picture() {
+    let Some(mut there) = played() else { return };
+    let (gpu, played) = there.as_mut().expect("it is there");
+    played.tell(&at(1.0, Vec::new()));
+    let [x, z] = played.place(9, 9);
+    let high = played.show.ground().height(x, z);
+    let [here, there] = [[x, high, z], [x + 40.0, high, z]].map(|middle| Eye::around(middle, 60.0, 0.3, -1.2, 0.8).view(1.5));
+    let look = |played: &mut Played, view: &View| {
+        wusel_gpu::shot::pixels(gpu, FORMAT, PICTURE, |target, w, h| played.draw(gpu, target, (w, h), view)).expect("a picture");
+        let [many, _, stamps, _] = played.show.crowd.count();
+        many + stamps
+    };
+    // (the lists are only made again if something is different)
+    let before = [look(played, &here), look(played, &here), look(played, &there), look(played, &here)];
+    assert!(before[0] == before[1] && before[0] == before[3], "{before:?}");
+    let kind = played.stage.stock.border([0.0; 3], 1.0, false, COLOURS[0]).expect("a stone").0;
+    played.show.crowd.put(kind, Place::new([x, high, z], 0.0, 1.0));
+    assert_eq!([look(played, &here), look(played, &here)], [before[0] + 1; 2]);
+    played.show.crowd.each([x - 0.1, z - 0.1], [x + 0.1, z + 0.1], |k, place| if k == kind { place.at[1] -= 500.0 });
+    assert_eq!(look(played, &here), before[0]);
+    played.show.crowd.take(kind, [x, z]).expect("it was there");
+    assert_eq!(look(played, &here), before[0]);
 }
 
 #[test]
