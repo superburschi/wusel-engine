@@ -1592,13 +1592,15 @@ impl Ui {
     }
 
     /// Where the words of a page stand that are not on something of `others`, and what nothing should cover: its headings,
-    /// and the land of a map, which people look at while they choose what it is to be like.
+    /// and a map or another picture shown as a whole, which people look at while they choose what it is to be like.
     fn words(&self, l: usize, others: &[Rect]) -> Vec<(Rect, bool)> {
         let mut out = Vec::new();
         for (i, it) in self.layers[l].tree.items.iter().enumerate() {
             let open = match &it.node.kind {
                 Kind::Text(t) if !t.text.is_empty() => matches!(t.role, Role::Title | Role::Head),
                 Kind::Picture { fit: Fit::Land, .. } => true,
+                // (not the small ones beside a name)
+                Kind::Picture { fit: Fit::Whole, .. } if it.rect.w.min(it.rect.h) >= self.m.px(100.0) => true,
                 _ => continue,
             };
             if !it.gone {
