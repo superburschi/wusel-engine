@@ -24,6 +24,12 @@ pub struct After {
     asked: bool,
 }
 
+/// The match is over, or another one begins: how it ended and the choice over it go with it.
+pub(crate) fn forget(after: &mut After, choice: &mut crate::look_choice::Choice) {
+    *after = After::default();
+    choice.close();
+}
+
 /// Everything that follows from the end has been done: it was seen more than a picture ago.
 pub(crate) fn is_known(after: &After) -> bool {
     after.seen.is_some_and(|(_, since)| since.elapsed() > Duration::from_millis(200))

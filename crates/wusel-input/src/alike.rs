@@ -121,8 +121,9 @@ pub const TABLE: &[Function] = &[
     f("match.tilt_up", "Ctrl+ArrowUp", "PadRightTrigger+PadRightStickUp", "PadNorth+PadRightStickUp"),
     f("match.tilt_down", "Ctrl+ArrowDown", "PadRightTrigger+PadRightStickDown", "PadNorth+PadRightStickDown"),
     f("match.walk", "'w'", "", "").alone("Ctrl+KeyW"),
-    f("match.switch_look", "F9", "PadLeftTrigger+PadRight", ""),
-    f("match.next_look", "Shift+F9", "", ""),
+    // (the menu knows no controller, so that one goes straight to the next)
+    f("match.switch_look", "F9", "", ""),
+    f("match.next_look", "Shift+F9", "PadLeftTrigger+PadRight", ""),
     f("match.previous_look", "Ctrl+F9", "", ""),
     f("match.choose_size", "F10", "", ""),
     f("match.next_size", "Shift+F10", "", ""),
