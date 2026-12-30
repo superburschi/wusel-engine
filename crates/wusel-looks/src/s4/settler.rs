@@ -228,14 +228,9 @@ impl S4Look {
                 act(search, again(search, 0.0, 1.0), [0.0; 2])
             }
             Work::Build { side } => {
-                // In front of the wall, looking at it.
-                let (dir, at) = match side {
-                    ..0 => (5, [-24.0, 13.0]),
-                    0 => (4, [2.0, 19.0]),
-                    _ => (4, [24.0, 11.0]),
-                };
-                let hammer = anim("WORK", dir)?;
-                act(hammer, again(hammer, 0.0, 1.0), at)
+                // Looking at the wall. The view leads him from place to place.
+                let hammer = anim("WORK", if side < 0 { 5 } else { 4 })?;
+                act(hammer, again(hammer, 0.0, 1.0), [0.0; 2])
             }
         }
     }
