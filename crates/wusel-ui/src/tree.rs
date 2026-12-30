@@ -1176,8 +1176,9 @@ impl Lay<'_> {
         if n == 0 {
             return None;
         }
-        // (a button picture lies beside the name of the first and of the last)
-        if (widest - 2.0 * pad + 2.0 * hint_room(self.m)).max(widest) <= all / n as f32 {
+        // (a button picture lies beside the name of the first and of the last: only those need room for it)
+        let ends = ws[0].max(ws[n - 1]);
+        if (ends - 2.0 * pad + 2.0 * hint_room(self.m)).max(widest) <= all / n as f32 {
             self.t.items[i].edge = true;
             return Some((inner.x + strip, all / n as f32, n));
         }

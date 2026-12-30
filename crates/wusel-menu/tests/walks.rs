@@ -7666,17 +7666,42 @@ fn the_statistics_of_a_running_match_are_a_window() {
         assert!(["Statistics", "Player 4", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
         let (window, handle) = d.menu.statistics_window(&d.ui).expect("a window");
         assert!(window.x > 20.0 && window.y > 40.0 && window.contains(handle.x, handle.y), "{name}: {window:?} {handle:?}");
-        assert_eq!(d.at("window-back"), None, "nobody has moved it");
         d.menu.move_statistics(&mut d.ui, (-500.0, 5000.0));
         d.wait(0.3);
         let (moved, _) = d.menu.statistics_window(&d.ui).expect("a window");
         assert!(moved.x.abs() < 2.0 && (moved.bottom() - 1080.0).abs() < 2.0, "all of it stays to be seen: {moved:?}");
         assert_eq!(d.menu.world.window.spot, Some((0.0, 1.0)));
-        d.click("window-back");
-        assert_eq!(d.asked(|o| *o == Out::Window { spot: None }), 1);
         d.click("window-always");
         assert_eq!(d.asked(|o| *o == Out::WindowAlways(true)), 1);
-        d.click("close");
+        // the table tells of now, whatever somebody points at, until they press a moment
+        let point = |d: &mut Desk, x: f32, grip: Grip| {
+            d.say("moment", What::Point { at: (x, 0.5), grip });
+            d.wait(0.3);
+        };
+        assert!(d.reads("Now · 1:28:41"), "{name}: {:?}", d.texts());
+        point(&mut d, 0.37, Grip::Over);
+        assert!(d.reads("Now · 1:28:41") && d.reads("44:00"), "{name}: {:?}", d.texts());
+        point(&mut d, 0.37, Grip::Down);
+        point(&mut d, 0.37, Grip::Cancel);
+        assert!(d.reads("44:00") && !d.reads("Now · 1:28:41"), "{name}: {:?}", d.texts());
+        d.click("moment-now");
+        assert!(d.reads("Now · 1:28:41") && !d.reads("44:00"), "{name}: {:?}", d.texts());
+        // small it has the curves of one number, and a place of its own
+        d.click("window-size");
+        assert_eq!(d.asked(|o| *o == Out::WindowSmall(true)), 1);
+        d.menu.world.window.small = true;
+        d.menu.refresh(&mut d.ui);
+        d.wait(0.3);
+        let (small, _) = d.menu.statistics_window(&d.ui).expect("a window");
+        assert!(small.w < 0.5 * window.w && small.h < 0.5 * window.h && d.at("figure:land").is_none() && d.at("moment").is_some(), "{name}: {small:?}");
+        assert_eq!(d.ui.problems(), Vec::<String>::new(), "{name}");
+        d.menu.move_statistics(&mut d.ui, (-500.0, -500.0));
+        assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), Some((0.0, 0.0))));
+        d.click("window-size");
+        assert_eq!(d.asked(|o| *o == Out::WindowSmall(false)), 1);
+        // (one way to close it is enough)
+        assert_eq!(d.at("close"), None);
+        d.click("back");
         assert_eq!(d.menu.page(), "start", "{name}");
     }
 }
@@ -7699,13 +7724,13 @@ fn the_statistics_can_be_read_and_lead_into_the_replay() {
         d.say("moment", What::Point { at: (x, 0.5), grip });
         d.wait(0.3);
     };
-    // half of 5321 seconds: the numbers of the nearest minute
-    point(&mut d, 0.5, Grip::Over);
-    assert!(d.reads("44:00") && !d.reads("Replay from 44:00") && !d.reads("At the end"), "{:?}", d.texts());
-    point(&mut d, 0.5, Grip::Cancel);
+    // (the chart shows two hours for these 5321 seconds: the numbers of the nearest minute)
+    point(&mut d, 0.37, Grip::Over);
+    assert!(d.reads("44:00") && !d.reads("Replay from 44:00") && d.reads("At the end"), "{:?}", d.texts());
+    point(&mut d, 0.37, Grip::Cancel);
     assert!(d.reads("At the end") && !d.reads("44:00"), "{:?}", d.texts());
-    point(&mut d, 0.5, Grip::Down);
-    point(&mut d, 0.5, Grip::Up);
+    point(&mut d, 0.37, Grip::Down);
+    point(&mut d, 0.37, Grip::Up);
     assert!(d.reads("Replay from 44:00"));
     d.click("rewatch");
     assert_eq!(d.asked(|o| *o == Out::WatchFrom("replay-1".into(), 44 * 60)), 1);

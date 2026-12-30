@@ -1197,9 +1197,9 @@ impl Ui {
         let back = sizes.pic + sizes.gap;
         let room = Room { right: right as i32, top: 0, width: (right - left) as i32 - back, height: h };
         let mut bar = places::bar(room, sizes, &numbers, people, time);
-        // (below the sign of the peace, where the two would lie on each other)
-        if let Some((.., sign)) = self.peace_sign().filter(|(.., r)| r[0] + r[2] > (bar.area[0] - back) as f32) {
-            bar = places::bar(Room { top: sign[3] as i32, ..room }, sizes, &numbers, people, time);
+        // (below the signs at the top, where the two would lie on each other)
+        if let Some((.., sign)) = self.top_signs().into_iter().rfind(|(.., r)| r[0] + r[2] > (bar.area[0] - back) as f32) {
+            bar = places::bar(Room { top: (sign[1] + sign[3]) as i32, ..room }, sizes, &numbers, people, time);
         }
         let places::Bar { area: [x, y, wide, high], cells, time: at_time, sign } = bar;
         let (area, pic) = ([x - back, y, wide + back, high], sizes.pic);

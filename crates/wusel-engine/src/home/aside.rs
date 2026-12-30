@@ -323,9 +323,9 @@ impl Aside {
             let mut goes = false;
             for a in acts {
                 match a {
-                    Act::Window(spot) => {
-                        crate::settings::update(|s| s.statistics_spot = spot);
-                        home.menu.world.window.spot = spot;
+                    Act::WindowSmall(on) => {
+                        crate::settings::update(|s| s.statistics_small = on);
+                        home.menu.world.window.small = on;
                         home.menu.refresh(&mut home.ui);
                         self.stirred = true;
                     }
@@ -386,8 +386,8 @@ impl Aside {
                 true
             }
             Some(false) if self.moved.take().is_some() => {
-                let spot = home.menu.world.window.spot;
-                crate::settings::update(|s| s.statistics_spot = spot);
+                let w = home.menu.world.window;
+                crate::settings::update(|s| (s.statistics_spot, s.statistics_small_spot) = (w.spot, w.small_spot));
                 true
             }
             None if self.moved.is_some() => {
@@ -721,7 +721,7 @@ impl Asides {
 /// the modern interface does not open.
 fn window_now(game: Option<GameId>) -> Window {
     let s = crate::settings::get();
-    Window { spot: s.statistics_spot, always: (game == Some(GameId::S4) && crate::options::value("overview") == 0).then_some(s.statistics_large) }
+    Window { spot: s.statistics_spot, small: s.statistics_small, small_spot: s.statistics_small_spot, always: (game == Some(GameId::S4) && crate::options::value("overview") == 0).then_some(s.statistics_large) }
 }
 
 /// Somebody wants to see how the match stands; when it has ended for the people here, how it went.

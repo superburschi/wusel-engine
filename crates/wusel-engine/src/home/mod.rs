@@ -129,9 +129,8 @@ pub enum Act {
     GiveUp(u8),
     /// The match below has ended: away from it, or stay.
     Ended { leave: bool },
-    /// The window with the statistics goes there (`world::Window::spot`), or has to open at once from
-    /// now on.
-    Window(Option<(f32, f32)>),
+    /// The window with the statistics is small from now on (`world::Window::small`), or has to open at once.
+    WindowSmall(bool),
     WindowAlways(bool),
     /// Whether they want to cheat in the match below.
     Cheats(bool),

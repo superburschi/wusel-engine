@@ -57,8 +57,7 @@ replay-again = Jeszcze raz
 ## In game
 
 chat-say = Powiedz: { $line }
-cheats-on = Oszustwa włączone!
-cheats-off = Oszustwa wyłączone!
+cheats-on = Oszustwa włączone
 cheats-sign = Oszustwa
 cheats-win = Wygraj
 cheats-lose = Poddaj się

@@ -46,6 +46,19 @@ const LEFT: f32 = 0.34;
 /// not make a peak.
 const RATE: u32 = 180;
 
+/// How long a time the chart shows, in minutes: the next of these, so that the curves grow to the right and are not
+/// pushed together all the time.
+const SPANS: [u32; 8] = [15, 30, 60, 120, 240, 480, 960, 1440];
+
+/// The one for a match of so many seconds, in seconds.
+fn span(seconds: u64) -> u32 {
+    let minutes = seconds.div_ceil(60) as u32;
+    60 * SPANS.into_iter().find(|s| *s >= minutes).unwrap_or(minutes.next_multiple_of(SPANS[SPANS.len() - 1]))
+}
+
+/// Where the small window is as long as nobody has moved it.
+const BELOW: (f32, f32) = (0.99, 0.98);
+
 /// What somebody looks at.
 #[derive(Clone, Default)]
 pub struct Shown {
@@ -65,9 +78,9 @@ pub struct Shown {
     pub first: usize,
     /// The players whose curves are shown, if somebody chose them.
     pub curves: Option<Vec<u8>>,
-    /// The moment somebody points at, in seconds of the match …
+    /// The moment somebody points at, in seconds of the match: what everybody had then stands beside it …
     pub look: Option<u32>,
-    /// … and the one they have pressed: from there the replay goes.
+    /// … and the one they have pressed: that is what the table tells, and from there the replay goes. `None`: now.
     pub pinned: Option<u32>,
 }
 
@@ -165,6 +178,8 @@ struct Board {
     rates: Option<Pick>,
     title: Rc<str>,
     moment: Rc<str>,
+    /// Back from a moment somebody has pressed to how it is now.
+    now: Option<(Id, String)>,
     /// With the id of what is above their column, and whether their curve is shown.
     who: Vec<(Who, Id, bool)>,
     /// What stands above those of a team.
@@ -180,6 +195,8 @@ struct Board {
     chart: Option<(Id, Chart)>,
     /// What everybody whose curve is shown had then.
     says: Vec<(Who, Rc<str>)>,
+    /// The moment somebody points at, and the same for it.
+    looks: Option<(Rc<str>, Vec<(Who, Rc<str>)>)>,
     course: bool,
     help: Rc<str>,
 }
@@ -262,9 +279,52 @@ impl Board {
         column(vec![head, body.fill().least(0.0, 80.0)]).gap(12.0).fill()
     }
 
+    /// The moment of the table, and the way back to now.
+    fn when(&self) -> Node {
+        let mut line = vec![note(&self.moment).lines(1)];
+        line.extend(self.now.as_ref().map(|(id, name)| press(*id, note(name).lines(1)).plate(Plate::Button).pad(-12.0, -8.0)));
+        row(line).gap(12.0)
+    }
+
+    /// What stands beside the moment somebody points at, with names or, for want of room, without.
+    fn bubble(&self, names: bool) -> Option<Node> {
+        let (when, all) = self.looks.as_ref()?;
+        let one = |(w, v): &(Who, Rc<str>)| {
+            let name = names.then(|| note(&w.name).lines(1).width(Len::Units(130.0)));
+            row([disc(w.color, w.text.into())].into_iter().chain(name).chain([number(v).right()]).collect()).gap(10.0)
+        };
+        let kids = [note(when).lines(1).tone(Tone::Accent)].into_iter().chain(all.iter().map(one)).collect();
+        Some(column(kids).gap(2.0).pad(12.0, 8.0).plate(Plate::Bubble))
+    }
+
+    /// The curves, and what everybody had at the moment somebody points at.
+    fn curves(&self, id: Id, chart: Chart) -> Node {
+        let chart = node::chart(chart).id(id).fill().least(0.0, 60.0);
+        let all: Vec<Node> = [chart].into_iter().chain([true, false].into_iter().filter_map(|names| self.bubble(names))).collect();
+        node::stack(all).fill().least(0.0, 60.0)
+    }
+
+    /// Beside curves that stand alone: what everybody had, so wide.
+    fn told(&self, w: f32) -> Node {
+        let one = |(w, v): &(Who, Rc<str>)| row(vec![disc(w.color, w.text.into()), note(&w.name).lines(1).wide().brief(), number(v).right()]).gap(10.0);
+        node::scroll(self.lines, column(self.says.iter().map(one).collect()).gap(2.0)).width(Len::Units(w)).least(0.0, 60.0)
+    }
+
+    /// All there is in the small window: its line says which number and when.
+    fn small(&self) -> Node {
+        let Some((id, chart)) = &self.chart else { return space().fill() };
+        let mut chart = chart.clone();
+        chart.marks.clear();
+        let mut beside = Vec::new();
+        beside.extend(self.now.as_ref().map(|_| self.when()));
+        beside.push(self.told(230.0));
+        row(vec![self.curves(*id, chart), column(beside).gap(6.0).width(Len::Units(230.0)).tall()]).align(Align::Stretch, Align::Start).gap(20.0).fill()
+    }
+
     /// `alone`: the table is not beside it, so what everybody had then stands there.
     fn course(&self, id: Id, chart: &Chart, alone: bool, w: f32) -> Node {
-        let mut line = vec![label(&self.title).lines(1).width(Len::Fit), note(&self.moment).lines(1).wide()];
+        let when = if alone { self.when() } else { note(&self.moment).lines(1) };
+        let mut line = vec![label(&self.title).lines(1).width(Len::Fit), when.wide()];
         line.extend(self.rates.as_ref().map(tabs));
         // (as high with and without the tabs: nothing moves when another number is chosen)
         let line = row(line).gap(16.0).least(0.0, 62.0);
@@ -273,13 +333,9 @@ impl Board {
             // (the time alone says enough where it stands)
             chart.marks.iter_mut().for_each(|m| m.1 = m.1.rsplit(": ").next().unwrap_or_default().into());
         }
-        let chart = node::chart(chart).id(id).fill().least(0.0, 60.0);
+        let chart = self.curves(id, chart);
         let body = match alone && !self.says.is_empty() {
-            true => {
-                let one = |(w, v): &(Who, Rc<str>)| row(vec![disc(w.color, w.text.into()), note(&w.name).lines(1).wide(), number(v).right()]).gap(10.0);
-                let says = node::scroll(self.lines, column(self.says.iter().map(one).collect()).gap(2.0)).width(Len::Units(270.0)).least(0.0, 60.0);
-                row(vec![chart, says]).align(Align::Start, Align::Start).gap(20.0).fill()
-            }
+            true => row(vec![chart, self.told(270.0)]).align(Align::Start, Align::Start).gap(20.0).fill(),
             false => chart,
         };
         column(vec![line, body]).gap(4.0).fill()
@@ -333,7 +389,7 @@ impl Board {
 
     /// Where the names of the numbers are: the moment, and the way to more players.
     fn pager(&self, shown: Range<usize>, touch: bool) -> Node {
-        let moment = note(&self.moment).lines(1).wide();
+        let moment = self.when().wide();
         if shown.len() >= self.who.len() {
             return row(vec![moment]);
         }
@@ -382,15 +438,20 @@ impl Menu {
             let act = vec![self.main("start", "to-start", None)];
             return Page::new("result", "result", &self.t("result")).with("act", Body::Items(Items::new("result-act", act)));
         };
+        let small = self.is_small();
         let title = self.t(match r.won {
             Some(true) => "victory",
             Some(false) => "defeat",
             None if r.running => "statistics",
             None => "result",
         });
+        // (the small window tells of one number)
+        let title = self.figure(r).filter(|_| small).map_or(title, |f| f.1.name.clone());
         let mut p = Page::new("result", "result", &title);
         let time = self.played(r);
-        let told = [Some(r.title.clone()), Some(time.clone()), self.winners(r)].into_iter().flatten().filter(|t| !t.is_empty());
+        // (while the match goes on its time stands above the table, and that is all there is to say)
+        let goes_on = self.is_window() && r.running && self.world.ended.is_none();
+        let told = [Some(r.title.clone()), (!goes_on).then(|| time.clone()), self.winners(r)].into_iter().flatten().filter(|t| !t.is_empty());
         if self.is_window() || r.text.is_empty() && !r.players.is_empty() {
             // room for the numbers
             p = p.note(&told.collect::<Vec<_>>().join(" · "));
@@ -412,7 +473,7 @@ impl Menu {
                 // (the frames of some looks are broad)
                 false => Room { w: room.w - 60.0, ..*room },
             };
-            p = p.with("people", Body::Own(Rc::new(move |room| board.arrange(&within(room), told, !window))));
+            p = p.with("people", Body::Own(Rc::new(move |room| if small { board.small() } else { board.arrange(&within(room), told, !window) })));
         }
         let mut act = Vec::new();
         let mut add = |on: bool, name: &str, key: &str, sign: Option<Sign>| {
@@ -441,22 +502,24 @@ impl Menu {
             }
             act.push(self.main("stay", if r.won == Some(true) { "play-on" } else { "look-on" }, None));
         }
-        if self.world.ended.is_none() && r.running {
-            // (the way back is the first one, at the left)
+        if self.world.ended.is_none() && r.running && !self.is_window() {
+            // (the way back is the first one, at the left; a window has its cross)
             act.insert(0, self.small("close", "back", None));
         }
         if self.is_window() {
             let w = &self.world.window;
-            p.spot = w.spot;
-            if w.spot.is_some() {
-                p = p.with("move", Body::Items(Items::new("window-move", vec![self.small("window-back", "window-back", None)])));
+            p.spot = if small { w.small_spot.or(Some(BELOW)) } else { w.spot };
+            // (how a match has ended is told in full)
+            if goes_on {
+                let size = if small { ("window-larger", Sign::Larger) } else { ("window-smaller", Sign::Smaller) };
+                p = p.with("size", Body::Items(Items::new("window-sizes", vec![self.small("window-size", size.0, Some(size.1))])));
             }
-            if let Some(on) = w.always {
+            if let Some(on) = w.always.filter(|_| !small) {
                 let (id, name) = (self.id("window-always"), self.t("window-always"));
                 let one = move |_: &Room| press(id, row(vec![node::sign(if on { Sign::Check } else { Sign::Area }, 30.0), label(&name).lines(1)]).gap(10.0)).plate(Plate::Quiet).chosen(on);
                 p = p.with("always", Body::Own(Rc::new(one)));
             }
-            if r.secret {
+            if r.secret && !small {
                 p = p.with("secret", Body::Own({
                     let text = self.t("numbers-secret");
                     Rc::new(move |_: &Room| note(&text).lines(2).right().wide())
@@ -482,6 +545,11 @@ impl Menu {
         self.world.over.is_some() && (self.world.is_running() || self.world.ended.is_some())
     }
 
+    /// Only its small form is there now.
+    fn is_small(&self) -> bool {
+        self.world.window.small && self.is_window() && self.world.ended.is_none() && self.world.result.as_ref().is_some_and(|r| r.running && !r.players.is_empty() && !r.groups.is_empty())
+    }
+
     /// Where that window is, and the part of it by which it can be moved.
     pub fn statistics_window(&self, ui: &Ui) -> Option<(wusel_ui::geom::Rect, wusel_ui::geom::Rect)> {
         Some((ui.rect(node::id(crate::usual::WINDOW))?, ui.rect(node::id(crate::usual::HANDLE))?))
@@ -494,7 +562,9 @@ impl Menu {
         let (all, top) = (ui.measures().area, ui.measures().px(crate::usual::CLOCK));
         let part = |at: f32, from: f32, free: f32| if free > 1.0 { ((at - from) / free).clamp(0.0, 1.0) } else { 0.5 };
         let spot = (part(x, all.x, all.w - window.w), part(y, all.y + top, all.h - top - window.h));
-        self.world.window.spot = Some(spot);
+        let small = self.is_small();
+        let window = &mut self.world.window;
+        *(if small { &mut window.small_spot } else { &mut window.spot }) = Some(spot);
         self.refresh(ui);
     }
 
@@ -578,8 +648,9 @@ impl Menu {
         let chosen = self.figure(r);
         let group = chosen.map_or(0, |c| c.0);
         let shown = chosen.map_or_else(Vec::new, |(_, f)| self.curves_shown(r, f, &who));
-        let look = at.look.or(at.pinned).map(|s| s.min(end));
-        let second = look.unwrap_or(end);
+        // (the table tells of the moment they have pressed, else of now)
+        let [look, pinned] = [at.look, at.pinned].map(|s| s.map(|s| s.min(end)));
+        let second = pinned.unwrap_or(end);
         let written = |f: &Figure, v: Option<u32>| -> Rc<str> { v.map_or_else(|| "–".into(), |v| format!("{}{}", grouped(v), if f.percent { "%" } else { "" }).into()) };
         let entry = |f: &Figure| Entry {
             id: self.id(&format!("figure:{}", f.key)),
@@ -590,7 +661,7 @@ impl Menu {
         };
         let entries = r.groups.get(group).map_or_else(Vec::new, |g| g.all.iter().map(entry).collect());
         let rate = at.rate && chosen.is_some_and(|c| c.1.counts);
-        let says = chosen.map_or_else(Vec::new, |(_, f)| {
+        let says = |second: u32| chosen.map_or_else(Vec::new, |(_, f)| {
             let say = |w: &Who| match rate {
                 true => w.rate(f, second).map_or_else(|| "–".into(), |v| format!("{v:.1}").into()),
                 false => written(f, w.value(f, second)),
@@ -611,7 +682,7 @@ impl Menu {
                 teams.push((w.team, self.t("fate-won").into()));
             }
         }
-        let chart = chosen.map(|(_, f)| (self.id("moment"), self.chart(r, f, &who, &shown, rate, look)));
+        let chart = chosen.map(|(_, f)| (self.id("moment"), self.chart(r, f, &who, &shown, rate, look.or(pinned))));
         let id = |n: &str| self.id(n);
         Board {
             groups: self.pick("group", "", r.groups.iter().map(|g| g.name.clone()).collect(), group),
@@ -619,11 +690,14 @@ impl Menu {
             views: self.pick("view", "", vec![self.t("numbers-of-all"), self.t("course")], usize::from(at.course)),
             rates: chosen.filter(|c| c.1.counts).map(|_| self.pick("rate", "", vec![self.t("rate-all"), self.t("rate-minute")], usize::from(at.rate))),
             title: chosen.map_or_else(|| "".into(), |c| c.1.name.as_str().into()),
-            moment: match look {
+            moment: match pinned {
                 Some(s) => clock(s.into()).into(),
-                None if r.running => self.t("moment-now").into(),
+                None if r.running => format!("{} · {}", self.t("moment-now"), clock(r.seconds)).into(),
                 None => self.t("moment-end").into(),
             },
+            now: pinned.map(|_| (id("moment-now"), self.t(if r.running { "moment-now" } else { "moment-end" }))),
+            looks: look.map(|s| (clock(s.into()).into(), says(s))),
+            says: says(second),
             who: who.into_iter().map(|w| (self.id(&format!("score:{}", w.number)), shown.contains(&w.number), w)).map(|(id, on, w)| (w, id, on)).collect(),
             teams,
             first: at.first,
@@ -634,14 +708,13 @@ impl Menu {
             entries,
             lines: id("figures"),
             chart,
-            says,
             course: at.course,
             help: self.t("curves-help").into(),
         }
     }
 
     fn chart(&self, r: &Outcome, f: &Figure, who: &[Who], shown: &[u8], rate: bool, look: Option<u32>) -> Chart {
-        let end = (r.seconds as u32).max(60);
+        let end = span(r.seconds);
         let who: Vec<&Who> = who.iter().filter(|w| shown.contains(&w.number)).collect();
         // (by the minute, and how it is now)
         let minutes = || (0..=(r.seconds as u32) / 60).map(|m| m * 60).chain([r.seconds as u32]);
@@ -712,11 +785,12 @@ impl Menu {
             (What::Point { at, grip }, "moment") => {
                 let end = r.seconds as u32;
                 // (the nearest minute: more is not known)
-                let second = ((at.0.clamp(0.0, 1.0) * end.max(60) as f32 / 60.0).round() as u32 * 60).min(end);
+                let second = ((at.0.clamp(0.0, 1.0) * span(r.seconds) as f32 / 60.0).round() as u32 * 60).min(end);
                 let gone = matches!(grip, Grip::Cancel);
                 self.at.statistics.look = (!gone).then_some(second);
                 if matches!(grip, Grip::Down | Grip::Move | Grip::Up) {
-                    self.at.statistics.pinned = Some(second);
+                    // (at the right end it is now, and stays so while the match goes on)
+                    self.at.statistics.pinned = (second < end).then_some(second);
                 }
             }
             (What::Press, "players:back") => self.at.statistics.first = self.at.statistics.first.saturating_sub(self.at.statistics.columns.get().max(1)),
@@ -732,7 +806,8 @@ impl Menu {
                     _ => self.out(Out::Rewatch(from)),
                 }
             }
-            (What::Press, "window-back") => self.out(Out::Window { spot: None }),
+            (What::Press, "moment-now") => self.at.statistics.pinned = None,
+            (What::Press, "window-size") => self.out(Out::WindowSmall(!self.world.window.small)),
             (What::Press, "window-always") => self.out(Out::WindowAlways(self.world.window.always == Some(false))),
             (What::Press, "away") if self.world.ended.is_some() => self.out(Out::Ended { leave: true }),
             (What::Press, "to-replay") => self.out(Out::ToReplay),

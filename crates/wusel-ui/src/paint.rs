@@ -1247,6 +1247,8 @@ impl<'a> Painter<'a> {
             let at = place((x, if c.filled { (high + low(n)) / 2.0 } else { high }));
             ends.push((at.1, at, s));
         }
+        // (where the longest curve ends, also when there is time left at the right of it)
+        let right = ends.iter().map(|e| e.1.0).fold(area.x, f32::max);
         ends.sort_by(|a, b| a.0.total_cmp(&b.0));
         let apart = (f.step / f.columns as f32).min(area.h / ends.len().saturating_sub(1).max(1) as f32);
         let mut least = f32::NEG_INFINITY;
@@ -1258,7 +1260,7 @@ impl<'a> Painter<'a> {
         for (i, (y, end, c)) in ends.iter().enumerate().rev() {
             let y = y.min(most);
             most = y - apart;
-            let x = area.right() + d * parts::CHART_GAP + (i % f.columns) as f32 * f.step;
+            let x = right + d * parts::CHART_GAP + (i % f.columns) as f32 * f.step;
             if !free_of(&Rect::new(x, y - d / 2.0, d + f.names, d)) {
                 continue;
             }
