@@ -10,7 +10,7 @@ use anyhow::Result;
 use wusel_gpu::Camera;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
-use wusel_gpu3d::{Renderer, Terrain, View, World};
+use wusel_gpu3d::{Light, Renderer, Terrain, View, World};
 use wusel_view_s2::scene::Scene;
 
 use crate::air::Air;
@@ -102,7 +102,8 @@ impl Show {
         if self.crowd.renewed() | self.terrain.renewed() {
             self.renderer.changed();
         }
-        let (light, far, high) = (&wild::LIGHT, wild::LIGHT.fades[1], part.1 as f32 / self.renderer.care.coarse);
+        let light = &Light { fades: wild::fades(view), ..wild::LIGHT };
+        let (far, high) = (light.fades[1], part.1 as f32 / self.renderer.care.coarse);
         let suns = &self.renderer.suns(view, light);
         self.terrain.look(gpu, &self.renderer, &mut encoder, view, suns, (far, part));
         times.push(watch());

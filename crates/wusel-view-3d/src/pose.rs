@@ -419,6 +419,25 @@ mod tests {
         (0..2).all(|i| (a[i] - b[i]).abs() < by)
     }
 
+    /// From wherever somebody looks down: what they look at is never lost in haze, and there is some behind it.
+    #[test]
+    fn haze_begins_behind_the_place_in_the_middle() {
+        let land = land();
+        let fades = |zoom| {
+            let site = site(&land, [900.0, 900.0], zoom);
+            (site.far(), crate::wild::fades(&Pose::new(&site.flat).view(&site)))
+        };
+        let usual = crate::wild::LIGHT.fades;
+        assert_eq!(fades(1.0).1, usual);
+        let (far, [near, end]) = fades(0.05);
+        assert!(far > usual[1] && near >= far && end > near * 1.5 && end < far * 2.0, "{far} {near} {end}");
+        // (nobody on their feet sees further than usual)
+        let site = site(&land, [900.0, 900.0], 0.05);
+        let mut pose = Pose::new(&site.flat);
+        pose.walk = Some([TALL[0], 0.0]);
+        assert_eq!(crate::wild::fades(&pose.view(&site)), usual);
+    }
+
     #[test]
     fn a_place_is_found_where_the_flat_picture_shows_it() {
         let land = land();

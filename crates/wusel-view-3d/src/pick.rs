@@ -105,7 +105,7 @@ impl Again {
 /// Everywhere the map is seen, and the highest there is.
 fn around(second: &Second, view: &View) -> (Vec<Again>, f32) {
     let shape = &second.shape;
-    let ([x, _, z], far) = view.reach(wild::LIGHT.fades[1]);
+    let ([x, _, z], far) = view.reach(wild::fades(view)[1]);
     let [low, high] = second.ends();
     // (a hill is a little higher than its nodes, and a house stands beside its node)
     let top = high + shape.field / 2.0;
@@ -121,7 +121,7 @@ pub fn parts(second: &Second, view: &View) -> Vec<Window> {
     const OFF: f32 = 1.5;
     const REACH: f32 = 16.0;
     let (shape, [low, _], (rounds, top)) = (&second.shape, second.ends(), around(second, view));
-    let (edges, ([ex, _, ez], far)) = (view.edges(), view.reach(wild::LIGHT.fades[1]));
+    let (edges, ([ex, _, ez], far)) = (view.edges(), view.reach(wild::fades(view)[1]));
     let half = [SIDE as f32 / 2.0 * shape.field, (top - low) / 2.0, SIDE as f32 / 2.0 * shape.field * DEEP];
     let radius = half.iter().map(|h| h * h).sum::<f32>().sqrt() + OFF * shape.field + REACH;
     let seen = |x: i32, y: i32| {
@@ -173,7 +173,7 @@ impl<'a> Sight<'a> {
         let [from, way] = self.view.ray([x / self.size[0], y / self.size[1]]);
         let (second, stage) = (&self.played.second, &self.played.stage);
         // (without perspective the picture begins far away)
-        let far = if self.view.eye[3] == 0.0 { f32::MAX } else { wild::LIGHT.fades[1] };
+        let far = if self.view.eye[3] == 0.0 { f32::MAX } else { wild::fades(&self.view)[1] };
         let ground = Ground(self.played.show.terrain.land()).hit(from, way, self.top, far);
         let node = ground.map(|t| second.nearest([from[0] + way[0] * t, from[2] + way[2] * t]));
         let mut nearest = ground.unwrap_or(far);

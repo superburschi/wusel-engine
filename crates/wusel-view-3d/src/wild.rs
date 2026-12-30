@@ -10,7 +10,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use wusel_formats::landtex::{FIRST_SET, LandTextures};
 use wusel_gpu3d::land::{Look, PICTURES, Paint};
-use wusel_gpu3d::{Light, Place, Renderer};
+use wusel_gpu3d::{Light, Place, Renderer, View};
 use wusel_land::chance;
 use wusel_model::Picture;
 
@@ -35,6 +35,13 @@ pub const LIGHT: Light = Light {
     clouds: 0.12,
     vivid: 1.0,
 };
+
+/// Where haze begins for this camera, and where nothing else is left. Whoever looks down from far above is shown the
+/// place they look at without any.
+pub fn fades(view: &View) -> [f32; 2] {
+    let [near, far] = LIGHT.fades;
+    [near.max(view.focus), far.max(view.focus * 1.8)]
+}
 
 /// One kind of ground, in the order of [`wusel_land::LAYERS`], then below trees and high rock.
 #[derive(Clone, Copy)]
