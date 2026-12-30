@@ -251,12 +251,10 @@ pub fn card(folder: &Path) -> Option<Arc<Library>> {
 /// The music of a people in Settlers III; of the menu for `None`. JSettlers has no music
 /// for the menu; there we play the two tracks that belong to no people.
 pub fn s3(folder: &Path, people: Option<People>) -> Vec<Piece> {
-    let tracks = match people {
-        Some(p) => f3::contents::sounds::music(p).to_vec(),
-        None => vec![11, 12],
+    let here = |names: Vec<String>| -> Vec<Piece> {
+        names.iter().map(|n| f2::resolve(folder, n)).filter(|p| p.is_file()).map(Piece::File).collect()
     };
-    let paths = tracks.iter().map(|n| f2::resolve(folder, &format!("Theme/Track{n:02}.mp3")));
-    paths.filter(|p| p.is_file()).map(Piece::File).collect()
+    f3::contents::sounds::music_files(people).into_iter().map(here).find(|all| !all.is_empty()).unwrap_or_default()
 }
 
 /// The piece Settlers I plays all the time.
@@ -483,6 +481,23 @@ mod tests {
 
     fn nothing(name: &str) -> Piece {
         Piece::File(PathBuf::from(name))
+    }
+
+    /// Each edition of Settlers III has its music under names of its own.
+    #[test]
+    fn both_editions_of_s3() {
+        let folder = std::env::temp_dir().join(format!("wusel-music-{}", std::process::id()));
+        let names = |people| s3(&folder, people).iter().map(|p| p.path().file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        assert!(names(Some(People::Asian)).is_empty());
+        std::fs::create_dir_all(folder.join("music")).unwrap();
+        (2..15).for_each(|n| std::fs::write(folder.join(format!("music/Track{n:02}.ogg")), "").unwrap());
+        assert_eq!(names(Some(People::Asian)), ["Track04.ogg", "Track05.ogg", "Track13.ogg"]);
+        assert_eq!(names(None), ["Track11.ogg"]);
+        std::fs::create_dir_all(folder.join("Theme")).unwrap();
+        (2..16).for_each(|n| std::fs::write(folder.join(format!("Theme/Track{n:02}.mp3")), "").unwrap());
+        assert_eq!(names(Some(People::Asian)), ["Track08.mp3", "Track09.mp3", "Track10.mp3"]);
+        assert_eq!(names(None), ["Track11.mp3", "Track12.mp3"]);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     fn run(desk: &mut Desk, box_: &mut Jukebox, rng: &mut Rng, seconds: f32) {

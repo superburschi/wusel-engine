@@ -242,7 +242,7 @@ pub(crate) fn open(window: &Arc<Window>, el: &ActiveEventLoop) -> Result<(wgpu::
             set(&gpu);
             Ok((surface, gpu, begun))
         }
-        (None, e) => Err(e.unwrap_or_else(|| anyhow::anyhow!("no suitable GPU adapter"))),
+        (None, e) => Err(e.unwrap_or_else(|| anyhow::anyhow!("no suitable GPU adapter")).context(tr!("alert-graphics"))),
     }
 }
 

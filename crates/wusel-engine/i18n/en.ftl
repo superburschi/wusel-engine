@@ -169,6 +169,7 @@ sites-not-first = No more priority for { $count ->
    *[other] { $count } sites
     }: { $name }
 sites-none-first = No site has priority any more
+sites-none-first-before = No site has priority
 ui-request-ammo = Request ammunition
 ui-manakopter = Manakopter
 ui-kopter-flying = flying
@@ -2100,3 +2101,13 @@ lesson-fingers-06-012 = This is a good place for a colony. Unload the cart with 
 lesson-fingers-07-014 = Tap the symbol of the spell “Godly Gift”. Then hold a finger still for a moment on a place near your Priest and lift it: the spell is cast there.
 lesson-fingers-08-005 = You can also send single soldiers to a tower: select the soldier, then hold a finger still on the tower for a moment and lift it.
 lesson-fingers-11-004 = Select the Gardeners, hold a finger still on the Dark Land for a moment and lift it. Once there, the Gardeners make the land green again.
+
+# In a window of the system's own, when there is none of ours.
+alert-start =
+    Wusel Engine could not start:
+    { $error }
+alert-graphics = No driver of a graphics card with Vulkan, DirectX 12, Metal or OpenGL answers. A newer driver from the maker of the card usually helps.
+alert-fell = The first start of Wusel Engine ended by itself.
+alert-report = Send a short report, so that it can be repaired? It says what went wrong and where in the program, the version, the operating system and the graphics card, and nothing about you. It goes to a public page on the internet.
+alert-yes = Yes
+alert-no = No

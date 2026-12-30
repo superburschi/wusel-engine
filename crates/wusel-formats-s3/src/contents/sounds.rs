@@ -45,7 +45,7 @@ pub fn music(people: People) -> [u8; 3] {
     }
 }
 
-/// The same for the tracks of the Ultimate Collection (`TrackNN.ogg`).
+/// The same for the tracks of the Ultimate Collection, which GOG sells, too (`MUSIC/TrackNN.ogg`).
 pub fn music_ultimate(people: People) -> [u8; 3] {
     match people {
         People::Roman => [2, 3, 12],
@@ -53,4 +53,15 @@ pub fn music_ultimate(people: People) -> [u8; 3] {
         People::Asian => [4, 5, 13],
         People::Amazon => [8, 9, 10],
     }
+}
+
+/// The files with the music of a people, `None`: those that belong to none, as each edition has them.
+/// The first set of which anything is there counts.
+pub fn music_files(people: Option<People>) -> [Vec<String>; 2] {
+    let (history, ultimate) = match people {
+        Some(p) => (music(p).to_vec(), music_ultimate(p).to_vec()),
+        None => (vec![11, 12], vec![11]),
+    };
+    let names = |numbers: Vec<u8>, folder: &str, end: &str| numbers.iter().map(|n| format!("{folder}/Track{n:02}.{end}")).collect();
+    [names(history, "Theme", "mp3"), names(ultimate, "MUSIC", "ogg")]
 }

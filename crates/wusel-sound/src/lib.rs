@@ -61,8 +61,6 @@
 //! | Settlers III, music in the menu | none in JSettlers | tracks 11 and 12, which belong to no people (a guess) |
 //! | Settlers I, when a sound is played | not known | as in Settlers II |
 //! | AdLib card | 9 or 18 voices, mono or three positions | up to 64 voices, any position |
-//!
-//! Not supported: music in Ogg files (Ultimate Collection of Settlers III).
 
 pub mod bank;
 pub mod cd;

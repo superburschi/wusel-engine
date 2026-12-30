@@ -31,8 +31,9 @@ pub const MOST: u16 = 200;
 const AT_ONCE: u16 = wusel_game::sandbox::MOST;
 /// Nodes along a side of the field.
 const FIELD: u16 = 192;
-/// Between those in front, before both have made room for their size.
-const APART: i32 = 24;
+/// Between those in front, before both have made room for their size: farther than anybody sees. Whoever has
+/// an enemy in sight when an order comes walks past them, and the armies would be mixed before they fight.
+const APART: i32 = 44;
 /// The land of whoever is at home.
 const HOME: u16 = 40;
 /// Everybody gets new orders after so many times this long without a wound.
@@ -402,15 +403,19 @@ impl Field {
                 (0..).find(|r: &i32| 3 * r * (r + 1) + 1 >= count as i32).unwrap_or(0)
             };
             let front = deep(false);
+            // (as one army stands, so does the other, turned by half a circle, and anybody anywhere in it: nobody
+            // has more in front, and no kind comes to the better places)
+            let turn = side * if n == 0 { -1 } else { 1 };
+            let all = self.queue(n, rng);
             for (far, back) in [(false, front), (true, 2 * front + deep(true) + 1)] {
-                let x = middle + side * if n == 0 { -1 } else { 1 } * (APART / 2 + back);
-                for &(kind, count) in duel.armies[n].men.iter().filter(|(kind, _)| shoots(n, *kind) == far) {
-                    let mut left = count.min(MOST);
-                    while left > 0 {
-                        let now = left.min(AT_ONCE);
-                        m.change(player, [x.max(1) as u16, middle as u16], Change::People { kind, count: now });
-                        left -= now;
-                    }
+                let men: Vec<u16> = all.iter().copied().filter(|&kind| shoots(n, kind) == far).collect();
+                let centre = wusel_s3::geo::at((middle + turn * (APART / 2 + back)).max(1), middle);
+                let mut places: Vec<_> = wusel_s3::geo::rings(centre, 0, i32::from(FIELD)).take(men.len()).collect();
+                rng.shuffle(&mut places);
+                for (kind, p) in men.into_iter().zip(places) {
+                    let place = |centre: i16, p: i16| i32::from(centre) - turn * i32::from(p - centre);
+                    let at = [place(centre.x, p.x), place(centre.y, p.y)].map(|v| v.clamp(0, i32::from(FIELD) - 1) as u16);
+                    m.change(player, at, Change::People { kind, count: 1 });
                 }
             }
             all_men(m, player).iter().map(|n| n.man).filter(|man| !before.contains(man)).collect()

@@ -169,6 +169,7 @@ sites-not-first = Kein Vorrang mehr für { $count ->
    *[other] { $count } Baustellen
     }: { $name }
 sites-none-first = Keine Baustelle hat mehr Vorrang
+sites-none-first-before = Keine Baustelle hat Vorrang
 ui-request-ammo = Munition anfordern
 ui-manakopter = Manakopter
 ui-kopter-flying = fliegt
@@ -2100,3 +2101,13 @@ lesson-fingers-06-012 = Dies ist ein guter Platz für eine Kolonie. Entladen Sie
 lesson-fingers-07-014 = Tippen Sie auf das Symbol des Zaubers „Göttliche Gabe“. Halten Sie dann einen Finger einen Moment still auf einer Stelle nahe Ihrem Priester und heben Sie ihn wieder: Dort wirkt der Zauber.
 lesson-fingers-08-005 = Sie können auch einzelne Soldaten in einen Turm schicken: Wählen Sie den Soldaten aus, halten Sie dann einen Finger einen Moment still auf dem Turm und heben Sie ihn wieder.
 lesson-fingers-11-004 = Wählen Sie die Gärtner aus, halten Sie einen Finger einen Moment still auf dem Dunklen Land und heben Sie ihn wieder. Dort angekommen, machen die Gärtner das Land wieder grün.
+
+# In a window of the system's own, when there is none of ours.
+alert-start =
+    Wusel Engine konnte nicht starten:
+    { $error }
+alert-graphics = Kein Grafiktreiber mit Vulkan, DirectX 12, Metal oder OpenGL antwortet. Meist hilft ein neuerer Treiber vom Hersteller der Grafikkarte.
+alert-fell = Der erste Start der Wusel Engine ist abgestürzt.
+alert-report = Einen kurzen Bericht schicken, damit der Fehler behoben werden kann? Darin steht, was schiefging und wo im Programm, die Version, das Betriebssystem und die Grafikkarte, nichts über dich. Er geht an eine öffentliche Seite im Internet.
+alert-yes = Ja
+alert-no = Nein

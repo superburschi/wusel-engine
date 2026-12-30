@@ -60,6 +60,7 @@ mod wares;
 pub mod zoom;
 
 pub use dark::{titles as dark_titles, titles_of_numbers as dark_titles_of_numbers};
+pub(crate) use dark::smaller;
 pub use edges::WIDTH as PANEL_WIDTH;
 pub use own_names::own_titles;
 use crate::guise::SpellLook;

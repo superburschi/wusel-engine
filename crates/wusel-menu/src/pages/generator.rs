@@ -12,6 +12,7 @@ use crate::{
     world::*,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use wusel_input::action::Action;
 use wusel_match::GameId;
 use wusel_ui::{
     node::Sign,
@@ -27,7 +28,7 @@ pub struct Workshop {
     /// Settings that "surprise me" leaves alone although it usually does not,
     /// or the other way round.
     pub locks: BTreeSet<String>,
-    pub undo: Vec<Recipe>,
+    pub seen: super::seen::Seen<Recipe>,
     /// The sheet with the locks is asked for.
     pub locking: bool,
     /// Opened from the editor.
@@ -141,14 +142,18 @@ impl Menu {
         self.recipe(r);
     }
 
+    /// What shows another random map, and the one before it again.
+    pub(crate) fn other_maps(&self, before: bool) -> [Item; 2] {
+        let next = self.small("reseed", "reseed", Some(Sign::Dice));
+        let former = self.small_if(before, "undo", "map-before", Some(Sign::Left));
+        [Item { key: Some(Action::NextMap), ..next }, Item { key: Some(Action::PreviousMap), ..former }]
+    }
+
     /// Another recipe, chosen by the client. It is asked for a picture of it.
     pub fn recipe(&mut self, r: Recipe) {
         let g = &mut self.at.generator;
         if g.recipe != r {
-            g.undo.push(std::mem::replace(&mut g.recipe, r));
-            if g.undo.len() > 100 {
-                g.undo.remove(0);
-            }
+            g.seen.leave(std::mem::replace(&mut g.recipe, r));
             self.generate();
         }
     }
@@ -365,7 +370,8 @@ impl Menu {
         let pic = (w.picture > 0).then(|| self.pic(Picture::Generated(w.picture))).flatten();
         p = p.with("story", Body::Story { title: g.recipe.seed.as_str().into(), text: plain(&lines.join("\n")).into(), pic });
         let take = if g.for_editor { "generator-edit" } else { "generator-take" };
-        let mut act = vec![self.main("take", take, Some(Sign::Check)), self.small("reseed", "reseed", Some(Sign::Dice))];
+        let mut act = vec![self.main("take", take, Some(Sign::Check))];
+        act.extend(self.other_maps(!g.seen.is_first()));
         if !basic {
             act.insert(1, self.small("surprise", "surprise", Some(Sign::Dice)));
         }
@@ -387,9 +393,6 @@ impl Menu {
         } else {
             more.push(self.small("sketch", if g.recipe.sketch.is_some() { "sketch-more" } else { "sketch" }, Some(Sign::Brush)));
             more.push(self.small("locks", "locks", Some(Sign::Lock)));
-        }
-        if !g.undo.is_empty() {
-            more.push(self.small("undo", "undo", Some(Sign::Left)));
         }
         more.push(self.small("reset", "reset", None));
         p.with("more", self.small_items("generator-more", more)).with("help", Body::Explain(2)).first("take")
@@ -434,6 +437,12 @@ impl Menu {
                 self.out(Out::Surprise(self.at.generator.recipe.clone(), kept));
             }
             (What::Press, "reseed") => {
+                let now = self.at.generator.recipe.clone();
+                let such = |r: &Recipe| Recipe { seed: now.seed.clone(), version: now.version, ..r.clone() } == now;
+                if let Some(r) = self.at.generator.seen.on(&now, such) {
+                    self.at.generator.recipe = r;
+                    return self.generate();
+                }
                 let seed = self.new_seed();
                 self.change_recipe(|r| (r.seed, r.version) = (seed, 0));
             }
@@ -453,8 +462,9 @@ impl Menu {
             }
             (What::Press, "no-sketch") => self.change_recipe(|r| r.sketch = None),
             (What::Press, "undo") => {
-                if let Some(r) = self.at.generator.undo.pop() {
-                    self.at.generator.recipe = r;
+                let g = &mut self.at.generator;
+                if let Some(r) = g.seen.back(g.recipe.clone()) {
+                    g.recipe = r;
                     self.generate();
                 }
             }

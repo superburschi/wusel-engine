@@ -170,6 +170,21 @@ pub fn rings(center: Pos, min: i32, max: i32) -> impl Iterator<Item = Pos> {
     }))
 }
 
+/// The same places, those of a ring beginning straight `ahead` and going round on both sides at once. For
+/// what must not depend on the side of the map somebody stands on: a ring of [`rings`] always begins in the
+/// upper right.
+pub fn rings_ahead(center: Pos, min: i32, max: i32, ahead: Dir) -> impl Iterator<Item = Pos> {
+    let centre = (min <= 0 && max >= 0).then_some(center);
+    centre.into_iter().chain((min.max(1)..=max).flat_map(move |radius| {
+        (0..6 * radius).map(move |i| {
+            let steps = if i % 2 == 0 { -i / 2 } else { i / 2 + 1 };
+            let (side, along) = (steps.div_euclid(radius), steps.rem_euclid(radius));
+            let ((x, y), (dx, dy)) = (ahead.turned(side).delta(), ahead.turned(side + 2).delta());
+            center.plus((x * radius + dx * along, y * radius + dy * along))
+        })
+    }))
+}
+
 /// The places around `center` up to `max` steps away, the nearest first as the eye sees the ground: a row
 /// lies closer to the next than its places to each other. Equally near ones follow in groups of six, a sixth
 /// of a circle from one to the next: clockwise from the east, and the group that begins closest to it first.
@@ -321,6 +336,24 @@ impl Land {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// All places of a ring once, straight ahead first, and turned by half a circle for whoever looks the other way.
+    #[test]
+    fn rings_begin_ahead() {
+        let c = at(50, 40);
+        for d in Dir::ALL {
+            let places: Vec<Pos> = rings_ahead(c, 0, 5, d).collect();
+            assert_eq!(places[1], c.step(d));
+            assert!(places.windows(2).all(|p| c.distance(p[0]) <= c.distance(p[1])));
+            let sorted = |mut all: Vec<Pos>| {
+                all.sort();
+                all
+            };
+            assert_eq!(sorted(places.clone()), sorted(rings(c, 0, 5).collect()));
+            let turned = places.iter().map(|p| at(2 * 50 - i32::from(p.x), 2 * 40 - i32::from(p.y)));
+            assert!(turned.eq(rings_ahead(c, 0, 5, d.opposite())), "{d:?}");
+        }
+    }
 
     #[test]
     fn directions() {

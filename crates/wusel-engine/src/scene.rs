@@ -866,6 +866,9 @@ struct MarkerScan {
 
 /// So far around a house that has come or gone the places may be others than before.
 const PLACES_NEAR: usize = 20;
+/// So many of them are looked at in the picture in which they change. Where more go at once, as when land is lost, the
+/// search that goes over all the land does it, a little in each picture.
+const AT_ONCE: usize = 2;
 
 /// The player's houses and sites.
 fn houses_of(g: &wusel_game::game::Game, player: u8) -> Vec<(Pos, u16, bool)> {
@@ -2105,7 +2108,9 @@ impl Scene {
         let houses = houses_of(g, player);
         if self.marker_scan.btype == Some(btype) && self.marker_scan.houses != houses {
             let changed = changed_places(&self.marker_scan.houses, &houses);
-            look_near(g, player, btype, &changed, &mut self.markers);
+            if changed.len() <= AT_ONCE {
+                look_near(g, player, btype, &changed, &mut self.markers);
+            }
             self.marker_scan = MarkerScan { btype: Some(btype), epoch, seen, hurry: true, ..MarkerScan::default() };
         }
         self.marker_scan.houses = houses;

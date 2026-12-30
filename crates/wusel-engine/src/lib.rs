@@ -11,6 +11,7 @@ pub mod fresh;
 pub mod releases;
 pub mod replay;
 pub mod rewind;
+mod alert;
 mod among;
 mod cost;
 mod far;
@@ -3165,8 +3166,13 @@ fn run_all() -> Result<()> {
     updater::start();
     desktop::refresh();
     releases::collect();
-    let el = EventLoop::new()?;
-    run_window(el, args)?;
+    crash::ask_about_the_first_start();
+    // (a map or savegame that somebody has named themselves may be anything)
+    let ours = !args.explicit;
+    if let Err(e) = EventLoop::new().map_err(Into::into).and_then(|el| run_window(el, args)) {
+        crash::could_not_start(&e, ours);
+        return Err(e);
+    }
     // another release, if somebody has chosen a match or a replay that needs it
     releases::run_next();
     fresh::run_again();

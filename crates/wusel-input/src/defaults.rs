@@ -97,6 +97,8 @@ const KEYS: Table = &[
     // (F2 is for a report; not F4, which Alt+F4 would press as well)
     ("menu.extra", "F6"),
     ("menu.search", "Ctrl+'f', F3"),
+    ("menu.next_map", "'n'"),
+    ("menu.previous_map", "Shift+'n'"),
     ("menu.list_up", "WheelUp"),
     ("menu.list_down", "WheelDown"),
     ("menu.click", "MouseLeft"),

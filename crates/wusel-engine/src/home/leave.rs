@@ -178,7 +178,7 @@ pub(crate) fn begin(r: &mut Running, mut old: Old, result: Option<launch::GameRe
     r.after = Default::default();
     super::cheating::forget(&mut r.debug);
     let last = last_picture(r, &mut old).map(|p| (p, [0; 4]));
-    wait(r, old, None, To::Back(result, outcome), last);
+    wait(r, old, false, To::Back(result, outcome), last);
     let of = as_now(r);
     let ahead = r.ahead.take().filter(|a| a.of == of).map(|a| a.pages);
     // the host's shared options end with its game
@@ -213,14 +213,14 @@ pub(crate) fn expect(r: &mut Running) {
 /// The program begins: its name, until the menu is ready.
 pub(crate) fn start(r: &mut Running, intent: Option<LaunchIntent>) {
     let first = first_picture(r).map(|p| (p, AT_FIRST));
-    wait(r, Old::default(), Some("Wusel Engine".into()), To::Begin(intent), first);
+    wait(r, Old::default(), true, To::Begin(intent), first);
 }
 
-/// `behind`: what is seen behind the text, and what lies over that.
-fn wait(r: &mut Running, old: Old, text: Option<String>, to: To, behind: Option<(Upscale, [u8; 4])>) {
+/// `named`: with the name of the program. `behind`: what is seen behind it, and what lies over that.
+fn wait(r: &mut Running, old: Old, named: bool, to: To, behind: Option<(Upscale, [u8; 4])>) {
     // (what is drawn in the thread depends on it)
     window::measure(&r.window);
-    let notice = Notice::new(&r.gpu, r.format, text.into_iter().collect());
+    let notice = Notice::new(&r.gpu, r.format, Vec::new()).map(|n| if named { n.with_name() } else { n });
     let mut notice = notice.inspect_err(|e| log::warn!("no notice: {e:#}")).ok();
     if let Some(n) = &mut notice {
         n.ground = super::BEHIND;

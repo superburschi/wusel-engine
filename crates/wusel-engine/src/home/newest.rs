@@ -30,11 +30,13 @@ pub(super) struct Waiting {
     since: Instant,
     /// What the new version does first, as arguments: a match that needs it.
     next: Vec<String>,
+    /// It is over, and the page stays only until the menu behind it has its look.
+    over: bool,
 }
 
 impl Default for Waiting {
     fn default() -> Self {
-        Self { percent: None, since: Instant::now(), next: Vec::new() }
+        Self { percent: None, since: Instant::now(), next: Vec::new(), over: false }
     }
 }
 
@@ -42,6 +44,13 @@ impl Home {
     /// Every frame. True if the page has to be drawn again.
     pub(super) fn look_update(&mut self) -> bool {
         self.look_at_files();
+        if self.waits.over && self.menu.page() == "update" {
+            // (as it is: there is nothing to say about that version any more)
+            if self.changing.is_none() {
+                self.leave_update();
+            }
+            return false;
+        }
         updater::look_again(self.menu.page() == "news");
         let update = super::gather::update();
         let w = &mut self.menu.world;
@@ -115,11 +124,20 @@ impl Home {
     }
 
     /// From the page `update` to the one that would have been the first.
+    /// At the start that has another look than the menu, which is drawn beside it: on a slow device this takes a moment,
+    /// and until then the page stays and nothing stands still.
     pub(super) fn past_update(&mut self) {
-        if self.menu.page() == "update" {
-            self.waits = Waiting::default();
-            self.look_of_the_menu();
-            self.open_first();
+        if self.menu.page() != "update" || self.waits.over {
+            return;
         }
+        self.waits = Waiting { over: self.look_of_the_menu(), ..Waiting::default() };
+        if !self.waits.over {
+            self.leave_update();
+        }
+    }
+
+    fn leave_update(&mut self) {
+        self.waits = Waiting::default();
+        self.open_first();
     }
 }

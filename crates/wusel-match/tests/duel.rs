@@ -117,9 +117,11 @@ fn two_games() {
 fn the_four_ways_round() {
     let n: u64 = std::env::var("N").ok().and_then(|n| n.parse().ok()).unwrap_or(100);
     for game in [GameId::S3, GameId::S4] {
-        let Some(book) = book(game) else { continue };
+        let Some(book) = book(game).filter(|_| std::env::var("ONLY").map_or(true, |g| g == format!("{game:?}"))) else { continue };
         let all = soldiers(Tribe { game, number: 0 });
-        for (name, men) in [("one kind", vec![(all[0].kind, 20)]), ("mixed", all.iter().take(9).map(|s| (s.kind, 6)).collect())] {
+        let sizes = std::env::var("MEN").unwrap_or_else(|_| "20".into());
+        let sizes = sizes.split(' ').map(|n| (format!("{n} of one kind"), vec![(all[0].kind, n.parse().unwrap())]));
+        for (name, men) in sizes.chain([("mixed".into(), all.iter().take(9).map(|s| (s.kind, 6)).collect())]) {
             let armies = [army(game, 0, &men), army(game, 0, &men)];
             let field = Field::new(Duel { armies, place: Place::Between, options: Vec::new(), changes: Default::default() }, &book).unwrap();
             let wins: Vec<(u64, Option<usize>)> = std::thread::scope(|s| {
@@ -135,7 +137,8 @@ fn the_four_ways_round() {
                 first += usize::from(is_first);
                 left += usize::from(is_first == (way & 2 == 0));
             }
-            println!("{game:?} {name}: of {} fights the first player wins {first}, the left side {left}", wins.len());
+            let won = wins.iter().filter(|w| w.1.is_some()).count();
+            println!("{game:?} {name}: of {won} fights won the first player wins {first}, the left side {left}");
         }
     }
 }

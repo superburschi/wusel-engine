@@ -701,24 +701,27 @@ fn a_finger_sees_help_only_while_it_rests() {
     }
 }
 
-/// Help beside a map goes where it covers nothing of its land: people look at that while they change something.
+/// Help beside a map goes where it covers nothing of it: people look at that while they change something.
 #[test]
 fn help_leaves_the_map_open() {
+    use wusel_ui::node::Fit;
     let help = "Another map with the same settings, as often as you like, until there is one that you want to play on.";
-    let nodes = move || {
-        let die = press("die", row(vec![label("Die")]).width(Len::Units(60.0))).help(help);
-        let map = || wusel_ui::node::picture("map", 700.0, 420.0).fitted(wusel_ui::node::Fit::Land);
-        vec![column(vec![space().height(Len::Units(300.0)), row(vec![space().width(Len::Units(700.0)), die, map().id(id("land"))]).gap(8.0)])]
-    };
-    let mut d = Desk::new("night", "en", HD);
-    d.ui.long_help = true;
-    d.ui.open(Page::new("tips", "own", "").with("main", Body::Own(std::rc::Rc::new(move |_| column(nodes())))));
-    d.wait(1.0);
-    let (x, y) = d.at("die");
-    d.cursor(x, y);
-    d.wait(3.0);
-    let at = d.ui.floating().iter().find(|t| &*t.text == help).map(|t| t.at).expect("the help is shown");
-    assert_eq!(at.cut(&d.ui.rect(id("land")).unwrap()).area(), 0.0);
+    for fit in [Fit::Land, Fit::Whole] {
+        let nodes = move || {
+            let die = press("die", row(vec![label("Die")]).width(Len::Units(60.0))).help(help);
+            let map = wusel_ui::node::picture("map", 700.0, 420.0).fitted(fit).id(id("land"));
+            vec![column(vec![space().height(Len::Units(300.0)), row(vec![space().width(Len::Units(700.0)), die, map]).gap(8.0)])]
+        };
+        let mut d = Desk::new("night", "en", HD);
+        d.ui.long_help = true;
+        d.ui.open(Page::new("tips", "own", "").with("main", Body::Own(std::rc::Rc::new(move |_| column(nodes())))));
+        d.wait(1.0);
+        let (x, y) = d.at("die");
+        d.cursor(x, y);
+        d.wait(3.0);
+        let at = d.ui.floating().iter().find(|t| &*t.text == help).map(|t| t.at).expect("the help is shown");
+        assert_eq!(at.cut(&d.ui.rect(id("land")).unwrap()).area(), 0.0);
+    }
 }
 
 /// 3000 rows: letters, pages, the end, and the strip.

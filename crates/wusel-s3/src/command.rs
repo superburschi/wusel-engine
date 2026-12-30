@@ -11,7 +11,7 @@ use crate::arena::{BuildingId, MovableId};
 use crate::building::trade::Amount;
 use crate::building::{Building, Part, barrack, dock, dockyard, machine_hall, stock, tower, trade};
 use crate::economy::Partition;
-use crate::geo::Pos;
+use crate::geo::{Dir, Pos};
 use crate::kinds::{Arm, BuildingKind, Good, MovableKind, Priority};
 use crate::magic::Spell;
 use crate::movable::mage::send_to_cast;
@@ -435,11 +435,13 @@ impl World<'_> {
     }
 
     /// The same for units that are chosen already. Those who cannot get there
-    /// stay where they are.
+    /// stay where they are. The places are given out from the far side of the target on, as seen from
+    /// where they are now: an army stands the same way whichever side it comes from.
     pub(crate) fn send_units(&mut self, units: &[MovableId], to: Pos, send: impl Fn(&mut Self, MovableId, Pos)) {
         const FARTHEST: i32 = 100;
         let mut left = units.to_vec();
-        for p in crate::geo::rings(to, 0, FARTHEST).filter(|p| (p.x - to.x) % 2 == 0 && (p.y - to.y) % 2 == 0) {
+        let places = crate::geo::rings_ahead(to, 0, FARTHEST, self.way_of(units, to));
+        for p in places.filter(|p| (p.x - to.x) % 2 == 0 && (p.y - to.y) % 2 == 0) {
             let can_go = |&id: &MovableId| {
                 let Some(who) = self.s.movables.get(id).map(|m| m.walker()) else { return false };
                 !who.is_blocked(&*self.g, p) && self.g.connected(who.pos, p, who.ship) && !self.beyond_axis(who.player, p)
@@ -451,6 +453,14 @@ impl World<'_> {
                 break;
             }
         }
+    }
+
+    /// The direction in which a group goes to a place.
+    fn way_of(&self, units: &[MovableId], to: Pos) -> Dir {
+        let on_the_way = units.iter().filter_map(|&id| self.s.movables.get(id));
+        let way = |(x, y): (i32, i32), m: &crate::movable::Movable| (x + i32::from(to.x - m.pos.x), y + i32::from(to.y - m.pos.y));
+        let (x, y) = on_the_way.fold((0, 0), way);
+        Dir::of(x, y)
     }
 
     fn convert(

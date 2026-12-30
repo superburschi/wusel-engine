@@ -256,9 +256,13 @@ pub fn origin(copy: &Path) -> Option<Origin> {
 pub fn fill(copy: &Path, plan: &Plan, watch: &Watch) -> Result<()> {
     let before = origin(copy).ok_or(ErrorKind::NotFound)?;
     let brought = plan.bring(copy, false, watch);
-    let names: Vec<PathBuf> = std::fs::read_dir(copy)?.flatten().map(|e| e.file_name().into()).collect();
-    let now = Plan { from: before.from, ..Plan::default() };
-    let noted = crate::replace(&copy.join(NOTE), now.words(Plan::new(copy, &names).bytes()).as_bytes());
+    let note = || {
+        let names: Vec<PathBuf> = std::fs::read_dir(copy)?.flatten().map(|e| e.file_name().into()).collect();
+        let now = Plan { from: before.from, ..Plan::default() };
+        crate::replace(&copy.join(NOTE), now.words(Plan::new(copy, &names).bytes()).as_bytes())
+    };
+    let noted = note();
+    // (what went wrong first says why)
     brought.and(noted)
 }
 

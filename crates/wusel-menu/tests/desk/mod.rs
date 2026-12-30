@@ -245,6 +245,16 @@ impl Desk {
         self.frame();
     }
 
+    pub fn shifted(&mut self, key: Key) {
+        for down in [true, false] {
+            self.input.devices.window(KEYBOARD, EventKind::Key { key: Key::ShiftLeft, ch: None, down, repeat: false });
+            if down {
+                self.key(key);
+            }
+        }
+        self.frame();
+    }
+
     pub fn key(&mut self, key: Key) -> Vec<Event> {
         let mut out = Vec::new();
         for down in [true, false] {

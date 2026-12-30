@@ -163,6 +163,7 @@ sites-first = { $count } 个工地优先：{ $name }
 sites-first-some = { $all } 个工地中有 { $count } 个优先：{ $name }
 sites-not-first = { $count } 个工地不再优先：{ $name }
 sites-none-first = 已没有优先的工地
+sites-none-first-before = 没有优先的工地
 ui-request-ammo = 请求弹药
 ui-manakopter = 魔力飞行器
 ui-kopter-flying = 飞行中
@@ -2086,3 +2087,13 @@ lesson-fingers-06-012 = 这里很适合建立殖民地。用标出的按钮给�
 lesson-fingers-07-014 = 点一下“神之恩赐”法术的符号。然后在祭司附近按住手指片刻不动，再抬起：法术就在那里施放。
 lesson-fingers-08-005 = 也可以把单个士兵派进塔楼：选中士兵，在塔楼上按住手指片刻不动，再抬起。
 lesson-fingers-11-004 = 选中园丁，在黑暗之地按住手指片刻不动，再抬起。园丁到了那里，会让土地重新变绿。
+
+# In a window of the system's own, when there is none of ours.
+alert-start =
+    Wusel Engine 无法启动：
+    { $error }
+alert-graphics = 没有支持 Vulkan、DirectX 12、Metal 或 OpenGL 的显卡驱动作出响应。通常安装显卡厂商提供的新版驱动即可解决。
+alert-fell = Wusel Engine 首次启动时崩溃了。
+alert-report = 要发送一份简短报告以便修复错误吗？报告只包含出了什么问题、发生在程序的哪个位置、版本、操作系统和显卡，不含任何关于你的信息。报告会发送到互联网上的公开页面。
+alert-yes = 是
+alert-no = 否

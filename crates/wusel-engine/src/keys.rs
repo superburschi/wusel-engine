@@ -655,7 +655,9 @@ impl Keys {
             other => match self.own(other) {
                 Some(Own::Patrol | Own::Straight | Own::Wounded | Own::Healthy | Own::Only(_) | Own::CopyWay | Own::PasteWay) => units,
                 Some(Own::MakeGroupZero | Own::AddGroup(_)) => units,
-                Some(Own::Priority | Own::PriorityOfKind | Own::NoPriority | Own::FillTower | Own::EmptyTower) => house,
+                Some(Own::Priority | Own::PriorityOfKind | Own::FillTower | Own::EmptyTower) => house,
+                // (it needs no house, but whoever has chosen soldiers looks for what they can do)
+                Some(Own::NoPriority) => house || !units,
                 _ => true,
             },
         };
@@ -736,6 +738,8 @@ mod tests {
         assert!(has(CTRL.with(SHIFT), true, false, straight), "both together are Alt");
         assert!(has(CTRL.with(SHIFT), true, false, keys.action(Own::GiveAgain)));
         assert!(has(SHIFT, false, true, Action::StopWorkOfKind) && !has(SHIFT, false, false, Action::StopWorkOfKind));
+        let none = keys.action(Own::NoPriority);
+        assert!(has(CTRL, false, false, none) && has(CTRL, false, true, none) && !has(CTRL, true, false, none));
         assert_eq!(keys.while_held(CTRL, true, true)[0].0, Action::SelectMore, "the mouse comes first");
         assert!(keys.while_held(key::Mods::SUPER, true, true).is_empty());
     }

@@ -81,7 +81,7 @@ pub(super) fn makes(g: &Game, id: Id) -> bool {
 }
 
 /// A picture made smaller, every new pixel the mean of those it covers.
-fn smaller(rgba: &[u8], (w, h): (usize, usize), (nw, nh): (usize, usize)) -> Vec<u8> {
+pub(crate) fn smaller(rgba: &[u8], (w, h): (usize, usize), (nw, nh): (usize, usize)) -> Vec<u8> {
     let mut out = Vec::with_capacity(nw * nh * 4);
     let span = |i: usize, old: usize, new: usize| i * old / new..((i + 1) * old).div_ceil(new).min(old);
     for y in 0..nh {

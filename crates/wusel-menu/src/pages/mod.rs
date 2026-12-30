@@ -48,6 +48,7 @@ pub(crate) mod saving;
 mod setup;
 mod shipped;
 mod sheets;
+pub(crate) mod seen;
 pub(crate) mod shelf;
 mod sources;
 mod start;

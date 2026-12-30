@@ -25,6 +25,10 @@ pub struct Crash {
     /// The match of then: its recording, and the last savegame.
     pub replay: Option<PathBuf>,
     pub save: Option<PathBuf>,
+    /// Nobody had been told yet that a crash is reported: its signature, for when they agree.
+    pub untold: Option<String>,
+    /// The graphics card, as far as it was known.
+    pub graphics: String,
 }
 
 /// The files of the match that runs.
@@ -46,16 +50,18 @@ pub fn saved(path: PathBuf) {
     NOW.lock().unwrap_or_else(PoisonError::into_inner).1 = Some(path);
 }
 
-/// The program falls over: `what` is clean already.
-pub fn write(what: &str) {
+/// The program falls over: `what` is clean already. `untold`: see [`Crash`].
+pub fn write(what: &str, untold: Option<String>) {
     // (not a test or a tool, and only the first: what comes after it is its consequence)
     if !notes::begun() || file().exists() {
         return;
     }
     // (whoever holds it may be what is falling over)
     let (replay, save) = NOW.try_lock().map(|n| n.clone()).unwrap_or_default();
-    let c = Crash { version: env!("CARGO_PKG_VERSION").into(), at: replay::unix_now(), what: what.into(), notes: notes::tail(), replay, save };
+    let c = Crash { version: env!("CARGO_PKG_VERSION").into(), at: replay::unix_now(), what: what.into(), notes: notes::tail(), replay, save, untold, graphics: crate::crash::adapter() };
     if let Ok(text) = serde_json::to_vec(&c) {
+        // (at the first start of all there may be no folder yet)
+        _ = file().parent().map(std::fs::create_dir_all);
         _ = std::fs::write(file(), text);
     }
 }
@@ -65,6 +71,14 @@ pub fn all_well() {
     if notes::begun() {
         _ = std::fs::remove_file(file());
     }
+}
+
+/// A crash that is not reported yet, with its signature. Taken away: it is asked about once.
+pub fn untold() -> Option<(Crash, String)> {
+    let c = serde_json::from_slice::<Crash>(&std::fs::read(file()).ok()?).ok()?;
+    let signature = c.untold.clone().filter(|_| is_worth_asking(&c, replay::unix_now()))?;
+    _ = std::fs::remove_file(file());
+    Some((c, signature))
 }
 
 /// At the start: what the last one has left.
