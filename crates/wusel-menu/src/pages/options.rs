@@ -1031,7 +1031,7 @@ impl Menu {
             if names.len() > 1 {
                 p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("category", "options-category", names, at) })).opening("category");
             }
-            let mut more = vec![self.small("sources", "sources", None)];
+            let mut more: Vec<Item> = self.to_help().into_iter().chain([self.small("sources", "sources", None)]).collect();
             if !self.world.presets.is_empty() {
                 more.push(self.small("presets", "presets", None));
             }
@@ -1054,7 +1054,7 @@ impl Menu {
         if names.len() > 1 {
             p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("category", "options-category", names, at) })).opening("category");
         }
-        let mut more = vec![self.small("sources", "sources", None)];
+        let mut more: Vec<Item> = self.to_help().into_iter().chain([self.small("sources", "sources", None)]).collect();
         if !self.world.presets.is_empty() {
             more.push(self.small("presets", "presets", None));
         }

@@ -2290,6 +2290,13 @@ fn settlers_iv_has_two_menus() {
     let mut d = desk(world(true));
     d.show("start");
     assert!(d.at("continue").is_some() && d.at("showcase").is_some() && d.at("campaigns").is_none());
+    assert!(["support", "report", "intro"].iter().all(|n| d.at(*n).is_none()), "they are behind the options");
+    d.click("options");
+    d.click("extras");
+    assert_eq!(d.menu.page(), "extras");
+    assert!(["report", "intro", "controls", "manual"].iter().all(|n| d.at(*n).is_some()));
+    d.click("back");
+    assert_eq!(d.menu.page(), "options");
     for (behind, name, page) in [
         (false, "online", "online"),
         (false, "saves", "saves"),

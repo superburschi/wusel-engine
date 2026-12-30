@@ -14,7 +14,7 @@ use wusel_catalog::campaigns::Kind;
 use wusel_input::action::Action;
 use wusel_match::GameId;
 use wusel_ui::{
-    node::Sign,
+    node::{Id, Sign},
     page::*,
     ui::{Event, Ui, What},
 };
@@ -77,6 +77,16 @@ const TIDY: Entries = &[
     ("online", "original-multi"),
     ("continue", "continue"),
     ("saves", "load-short"),
+];
+
+/// The same in our menu for a game: each has its place, which stays empty in a game without it, so that nothing moves from one
+/// game to another. The last match stands beside them where there is room.
+const PLACES: Entries = &[
+    ("tutorial", "lessons"),
+    ("single", "original-alone"),
+    ("online", "original-multi"),
+    ("saves", "load-short"),
+    ("continue", "continue"),
 ];
 
 /// Their signs. (A house: one learns to build. The flag is that of the report below them.)
@@ -508,7 +518,16 @@ impl Menu {
     /// The same with few entries: what one plays, a row of small ones, and the way out.
     fn start_tidy(&self, g: GameId) -> Page {
         let (w, can) = (&self.world, &self.world.can);
-        let mut main: Vec<Item> = TIDY.iter().flat_map(|e| self.start_entry(g, *e)).collect();
+        let ours = self.is_drawn();
+        let mut main: Vec<Item> = if ours {
+            let of = |e: &(&str, &str)| match self.start_entry(g, *e) {
+                all if all.is_empty() && e.0 != "continue" => vec![Item::new(Id::NONE, "")],
+                all => all,
+            };
+            PLACES.iter().flat_map(of).collect()
+        } else {
+            TIDY.iter().flat_map(|e| self.start_entry(g, *e)).collect()
+        };
         for i in &mut main {
             i.sign = SIGNS.iter().find(|s| i.id == self.id(s.0)).map(|s| s.1);
         }
@@ -523,31 +542,39 @@ impl Menu {
             // (for looks with room for it)
             i.pic = self.last_picture();
         }
-        if let Some(i) = main.get_mut(last.unwrap_or(0)) {
+        let begins = last.or_else(|| main.iter().position(|i| !i.id.is_none()));
+        if let Some(i) = begins.and_then(|n| main.get_mut(n)) {
             i.first = true;
         }
         main.extend(self.test_match(Rank::Normal));
-        main.push(self.small("behind:support", "support", Some(Sign::Ask)));
-        main.push(self.small("options", "options", Some(Sign::Gear)));
-        if can.editor && g != GameId::S1 {
-            main.push(self.small("editor", "editor-short", Some(Sign::Brush)));
+        // (ours has little there: help is one step further, among the options)
+        let editor = (can.editor && g != GameId::S1).then(|| self.small("editor", "editor-short", Some(Sign::Brush)));
+        let options = self.small("options", "options", Some(Sign::Gear));
+        if ours {
+            let none = || Item { rank: Rank::Small, ..Item::new(Id::NONE, "") };
+            main.extend([editor.unwrap_or_else(none), options]);
+        } else {
+            main.extend([self.small("behind:support", "support", Some(Sign::Ask)), options].into_iter().chain(editor));
         }
         if g == GameId::S4 {
             // (for now: see `Menu::open_showcase`)
             main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
         }
         // (after a crash the news say so, larger)
-        if !w.report.crashed {
+        if !ours && !w.report.crashed {
             main.push(Item { help: self.t("report-help").into(), ..self.small("report", "report-bug", Some(Sign::Flag)) });
         }
-        if w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
+        if !ours && w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
             main.push(self.small("intro", "intro", Some(Sign::Film)));
         }
         if can.quit {
             main.push(Item { rank: Rank::Normal, ..self.small("quit", "quit", Some(Sign::Cross)) });
         }
         let mut p = Page::new("start", "start", &self.t(&format!("game-{}", tag(g)))).with("main", Body::Items(Items::new("start-main", main)));
-        p = p.with("switch", self.small_items("start-switch", vec![self.small("games", "switch-game", Some(Sign::Swap))]));
+        // (whoever has only this game finds the way to others among the options)
+        if !ours || w.have().iter().filter(|g| BESIDE.contains(g)).count() > 1 {
+            p = p.with("switch", self.small_items("start-switch", vec![self.small("games", "switch-game", Some(Sign::Swap))]));
+        }
         // alone nobody needs to see who is here
         if w.people.len() > 1 || w.together() {
             p = p.with("people", Body::Party(self.party()));
@@ -557,6 +584,9 @@ impl Menu {
         let news = self.start_news().map(|i| Item { rank: if !w.first && (w.is_new() || w.is_unread()) { Rank::Main } else { Rank::Small }, ..i });
         if let Some(n) = news.or_else(|| (!w.version.is_empty()).then(this)) {
             p = p.with("news", self.small_items("start-news", vec![n]));
+        }
+        if ours {
+            return p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"));
         }
         self.explained(p, self.start_entry(g, ("manual", "manual")))
     }
@@ -709,7 +739,7 @@ impl Menu {
             i.first = true;
         }
         if few {
-            let ways = [("people", alone, Sign::Person), ("honours", !w.honours.is_empty(), Sign::Star), ("minds", w.can.minds, Sign::Computer)];
+            let ways = [("people", alone, Sign::Person), ("honours", !w.honours.is_empty() && !self.is_page_of_four(), Sign::Star), ("minds", w.can.minds, Sign::Computer)];
             all.extend(ways.into_iter().filter(|x| x.1).map(|(name, _, sign)| self.small(name, if name == "people" && self.is_page_of_four() { "profile" } else { name }, Some(sign))));
         }
         all.push(Item { rank: Rank::Normal, ..self.small("back", "back", Some(Sign::Left)) });
@@ -720,6 +750,32 @@ impl Menu {
     /// With everything that explains the games behind one button: how to play, then what is new and
     /// whom to talk to. `last` and whose work it is stand small below.
     fn explained(&self, p: Page, last: Vec<Item>) -> Page {
+        let support = self.support(last);
+        p.with("support", self.small_items("start-support", support)).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// Our menu for a game has its help on a page behind the options ([`Menu::to_help`]).
+    pub(crate) fn has_help_page(&self) -> bool {
+        self.world.only.is_some() && self.world.over.is_none() && self.tidy() && self.is_drawn()
+    }
+
+    /// The way there, for the page of the options.
+    pub(crate) fn to_help(&self) -> Option<Item> {
+        self.has_help_page().then(|| self.small("extras", "support", Some(Sign::Ask)))
+    }
+
+    /// All that explains the game, whom to tell about mistakes, the film it begins with and whose work all of this is.
+    pub(crate) fn help_page(&self, g: GameId) -> Page {
+        let film = self.world.games.iter().any(|x| x.tag == tag(g) && x.intro).then(|| self.small("intro", "intro", Some(Sign::Film)));
+        let last = self.start_entry(g, ("manual", "manual")).into_iter().chain(film).collect();
+        let all = self.support(last).into_iter().map(|i| Item { rank: Rank::Normal, ..i }).collect();
+        Page::new("extras", "extras", &self.t("support"))
+            .with("main", Body::Items(Items::new("extras-main", all)))
+            .with("help", Body::Explain(2))
+            .hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    fn support(&self, last: Vec<Item>) -> Vec<Item> {
         let have = !self.world.have().is_empty();
         let ways = [
             ("book", "book", Sign::Ask, self.has_book()),
@@ -737,7 +793,7 @@ impl Menu {
         let mut support: Vec<Item> = ways.into_iter().filter(|w| w.3).map(way).collect();
         support.extend(last.into_iter().map(|i| Item { rank: Rank::Small, ..i }));
         support.push(self.small("credits", "credits", Some(Sign::Heart)));
-        p.with("support", self.small_items("start-support", support)).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+        support
     }
 
     /// An entry of the main menu, or several, or none.
