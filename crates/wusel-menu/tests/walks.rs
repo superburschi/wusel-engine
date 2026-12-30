@@ -7730,6 +7730,11 @@ fn the_statistics_of_a_running_match_are_a_window() {
         assert_eq!(d.ui.problems(), Vec::<String>::new(), "{name}");
         d.menu.move_statistics(&mut d.ui, (-500.0, -500.0));
         assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), Some((0.0, 0.0))));
+        // back to where it was, and the large one stays where somebody has put it
+        d.menu.put_statistics_back(&mut d.ui);
+        d.wait(0.3);
+        assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), None));
+        assert_eq!(d.menu.statistics_window(&d.ui).expect("a window").0, small, "{name}");
         d.click("window-size");
         assert_eq!(d.asked(|o| *o == Out::WindowSmall(false)), 1);
         // (one way to close it is enough)

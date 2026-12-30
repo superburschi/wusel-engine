@@ -568,6 +568,14 @@ impl Menu {
         self.refresh(ui);
     }
 
+    /// It goes back to where it is as long as nobody has moved it: the small one and the large one each to its own place.
+    pub fn put_statistics_back(&mut self, ui: &mut Ui) {
+        let small = self.is_small();
+        let window = &mut self.world.window;
+        *(if small { &mut window.small_spot } else { &mut window.spot }) = None;
+        self.refresh(ui);
+    }
+
     /// The number whose curves are shown, and the group that is open.
     fn figure<'a>(&self, r: &'a Outcome) -> Option<(usize, &'a Figure)> {
         let at = &self.at.statistics;
