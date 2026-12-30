@@ -11,7 +11,7 @@ use crate::{
     race::{Goal, MINUTES, Race},
     starts::{self, Starts},
 };
-use wusel_game::agreed::{Agreed, COMPUTERS_PLANT_PATHS, LEADER_AROUND, PATHS_PLANTED, TOWN_RESTS, TRADES_AT_ONCE};
+use wusel_game::agreed::{Agreed, COMPUTERS_PLANT_PATHS, GOODS_EARLY, LEADER_AROUND, PATHS_PLANTED, TOWN_RESTS, TRADES_AT_ONCE};
 use wusel_game::game::Tweaks;
 use wusel_options::{Game, find, value_in};
 use wusel_s2::settings::{
@@ -427,6 +427,7 @@ pub fn s4(values: &[(String, i32)]) -> Tweaks {
             given_up: v("giving_up") as u8
                 + if v("beaten_rest") != 0 { TOWN_RESTS } else { 0 }
                 + if v("trades_at_once") != 0 { TRADES_AT_ONCE } else { 0 }
+                + if v("goods_early") != 0 { GOODS_EARLY } else { 0 }
                 + if v("leader_for_all") == 2 { LEADER_AROUND } else { 0 }
                 + [0, COMPUTERS_PLANT_PATHS, PATHS_PLANTED][v("paths_planted").min(2) as usize],
         },
@@ -501,6 +502,7 @@ pub fn of_s4(t: &Tweaks) -> Values {
         ("giving_up", t.agreed.leaves().into()),
         ("beaten_rest", t.agreed.town_rests().into()),
         ("trades_at_once", t.agreed.trades_at_once().into()),
+        ("goods_early", t.agreed.goods_early().into()),
     ])
 }
 

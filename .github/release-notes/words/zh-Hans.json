@@ -1196,7 +1196,7 @@
  "The Settlers IV: the page of the random maps is tidier: back, on and the die stand beside the number of the map, the key is copied and pasted beside its field, and HGHG, HGMG and so on say what the settings are": "工人物语4：随机地图页面更整洁：后退、前进和骰子位于地图编号旁边，密钥可在其输入框旁复制和粘贴，HGHG、HGMG 等字样说明当前的设置",
  "The Settlers IV: random maps of our own generator fill their frame, look like those of the game, and there are few, usual and many minerals for them": "工人物语4：我们自己的生成器制作的随机地图会填满边框，外观与游戏自带的一致，矿产可选少、普通或多",
  "The Settlers IV: what lies at a building site or in a building you stop is carried away: others who need it get it, the rest goes to a storage. That way the food a spell brought to the mines gets out again, too.": "工人物语4：你暂停的工地或建筑里的物品会被搬走：需要的地方会得到它们，其余的送进仓库。这样，法术送到矿井里的食物也能再搬出来",
- "The Settlers IV: a finished building gets its goods at once, not only when somebody has moved in.": "工人物语4：建好的建筑会立刻得到所需物品，而不必等到有人入住",
+ "The Settlers IV: if you stop a finished building in which nobody works yet and let it go on, it gets its goods already. A new rule for experts, “Deliver goods before the worker”, off by default, brings them to every finished building at once.": "工人物语4：把建好但还没有人工作的建筑停工再开工，它就会提前得到所需物品。新增一条专家规则“工人到来前送货”（默认关闭），让每座建好的建筑立刻收到货物",
  "F9 opens a small menu with the graphics that work here, F10 one with the size of the interface; with Shift comes the next one, with Ctrl the one before.": "F9 打开一个小菜单，列出此处可用的画面，F10 打开界面大小菜单；按住 Shift 切换到下一个，按住 Ctrl 切换到上一个",
  "The F keys mean the same in all four games: F1 help, F5 quick save, F8 statistics, F9 graphics, F10 size, F11 full screen, F12 a minute ahead. What has no key any more can be given one under \"Controls\".": "F 键在四个游戏中含义相同：F1 帮助，F5 快速存档，F8 统计，F9 画面，F10 大小，F11 全屏，F12 快进一分钟。不再有按键的功能可以在“操作”中另行设置",
  "Escape opens the game menu in Settlers III, too.": "在工人物语3中，Esc 键也会打开游戏菜单",
@@ -1213,5 +1213,10 @@
  "Settlers IV: choose several buildings with Ctrl and a click and give them all one order, or copy the settings of one to others.": "工人物语4：按住 Ctrl 点击可选中多个建筑，统一下达一个命令，或把一个建筑的设置复制到其他建筑",
  "Settlers IV: small signs over your buildings show where nobody works or a tool or soldier is missing.": "工人物语4：建筑上方的小标志会显示哪里无人工作，或缺少工具或士兵",
  "Settlers IV: a box around soldiers leaves priests out (Ctrl takes them along), and a spell is chosen for one time only (Shift keeps it).": "工人物语4：框选士兵时不会选中祭司（按住 Ctrl 可一并选中），法术只选中一次（按住 Shift 可保持选中）",
- "Settlers IV: new keys to set yourself: the next building that lacks something, and only the wounded, one level or one weapon of those selected.": "工人物语4：新增可自行设置的按键：下一个有短缺的建筑，以及从已选中的单位中只保留受伤者、某一等级或某一兵种"
+ "Settlers IV: new keys to set yourself: the next building that lacks something, and only the wounded, one level or one weapon of those selected.": "工人物语4：新增可自行设置的按键：下一个有短缺的建筑，以及从已选中的单位中只保留受伤者、某一等级或某一兵种",
+ "All games: the bar in a replay jumps 1 and 10 minutes back and forth, and whoever plays alone with cheats has the same bar, with the cheats behind one button. It never covers the time of peace and goes away while another window is open": "所有游戏：录像的控制条可前后跳转 1 分钟和 10 分钟；独自使用作弊游玩时也有同样的控制条，作弊都在一个按钮后面。它不会遮住和平时间，打开其他窗口时会自动隐藏",
+ "All games: to play on from a replay you choose your settlement, the teams and who plays the others in one table.": "所有游戏：从录像中接着玩时，在一张表里选择你的定居点、队伍以及其他各方由谁来玩",
+ "All games: matches and replays have the same speeds, 0.1, 0.5, 1, 2, 3, 4, 5, 10, 30 and 60 times the usual one. Watching a replay together needs this version on every machine.": "所有游戏：对局和录像的速度档位相同，为平常速度的 0.1、0.5、1、2、3、4、5、10、30 和 60 倍。一起观看录像时，每台设备都需要此版本",
+ "All games: the debug view is gone from the options, it is there after a start with --debug.": "所有游戏：调试视图不再出现在选项中，用 --debug 启动后才有",
+ "The mouse pointer is Wusel's own everywhere with the preset \"Modern\": in all games and menus, also when the HD graphics of The Settlers IV are installed. Those pointers can still be chosen under \"Mouse pointers\".": "使用预设“现代”时，鼠标指针在所有游戏和菜单中都是 Wusel 自己的，即使安装了工人物语4的高清图像也一样。那些指针仍可在“鼠标指针样式”中选择"
 }

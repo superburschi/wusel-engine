@@ -264,7 +264,7 @@ pub struct Building {
     pub to_release: u16,
     /// Ranch herd, charcoal counter, the patient of a healer's hut etc.
     pub counter: u32,
-    /// Storage area: accepted goods, bit per good id.
+    /// Storage area: accepted goods, bit per good id. (Other houses: see `eco::STARTED`.)
     pub accept: u64,
     /// Smiths: product of the running job, and the last selected product.
     pub product: u8,

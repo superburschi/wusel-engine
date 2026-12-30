@@ -11,6 +11,9 @@ use std::collections::BTreeMap;
 
 /// Pile/role update interval.
 pub const PILE_TICKS: u32 = 31;
+/// In [`Building::accept`](crate::entity::Building::accept) of a finished house in which nobody works yet: its player has
+/// stopped it and let it go on, and so it gets its goods already. (No good has this number.)
+const STARTED: u64 = 1 << 63;
 /// The most carriers a player can keep back in the original.
 const MOST_KEPT: usize = 999;
 
@@ -121,12 +124,11 @@ impl Game {
             return;
         }
         if role == PileRole::Deliver && space && good != 0 {
-            // (whoever is to work there finds it ready; in the original he has to be there first)
-            let early = self.tweaks.small_repairs;
+            let early = self.tweaks.agreed.goods_early();
             let ok = self
                 .entities
                 .building(bld)
-                .is_some_and(|b| b.working && (b.worker_inside || early));
+                .is_some_and(|b| b.working && (b.worker_inside || early || b.accept & STARTED != 0));
             if ok {
                 self.requests[good as usize].push(bld);
             }
@@ -162,6 +164,14 @@ impl Game {
                     .is_some_and(|pl| pl.role == PileRole::Deliver && pl.good == good)
             })
             .or_else(|| self.trade_input_slot(b, good)) // market/port export slots (trade.rs)
+    }
+
+    /// A player (no computer) stops house `id` or lets it go on: if nobody works there yet it asks for its goods from then on.
+    pub(crate) fn started_by_hand(&mut self, id: Id, on: bool) {
+        let computer = self.entities.get(id).is_none_or(|e| self.ai_level(e.owner) > 0);
+        if let Some(b) = self.entities.building_mut(id).filter(|b| on && !computer && !b.working && !b.worker_inside && b.site.is_none()) {
+            b.accept |= STARTED;
+        }
     }
 
     /// What was brought to a house or a building site that stands still now is carried away, to whoever needs it or else
@@ -978,6 +988,7 @@ impl Game {
         let piles = if first { b.piles.clone() } else { Vec::new() };
         b.worker = s;
         b.worker_inside = true;
+        b.accept &= !STARTED;
         b.role = RoleState::Rest { counter: 0 };
         self.sched.register(building, 14);
         // from now on it asks for what it needs

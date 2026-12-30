@@ -319,6 +319,19 @@ fn newspaper(hs: &[f32], cols: usize, gap: f32) -> (Vec<usize>, f32) {
     fill(high + 0.01)
 }
 
+/// Where the columns of a table are, and which of them.
+struct TableWay {
+    at: Vec<(f32, f32)>,
+    shown: Vec<bool>,
+    /// The first column stands above the others, in so much room.
+    above: bool,
+    room: f32,
+    left: f32,
+    bar: f32,
+    row_gap: f32,
+    titled: bool,
+}
+
 pub struct Lay<'a> {
     pub t: &'a mut Tree,
     pub fonts: &'a mut Fonts,
@@ -848,6 +861,7 @@ impl Lay<'_> {
             Kind::Carousel { .. } => m.px(320.0),
             Kind::Places(_) => m.px(260.0),
             Kind::Scene(_) => m.area.h,
+            Kind::Table(_) if self.t.items[i].node.shows_all() => self.table_height(i, w),
             Kind::Table(_) => {
                 let rows = kids.len().saturating_sub(1).min(2) as f32;
                 (rows + 1.0) * m.target
@@ -1186,6 +1200,7 @@ impl Lay<'_> {
                 Len::Part(p) => (inner.h * p, inner.h * p, 0.0, most),
                 // a window is as high as what is in it, and lower where others need the room
                 Len::Fit if matches!(n.kind, Kind::Scroll { across: false }) => (h.min(2.0 * self.m.target), h, 0.0, most),
+                Len::Fit if n.shows_all() => (h.min(3.0 * self.m.target), h, 0.0, most),
                 _ => (h, h, 0.0, most),
             });
             ws.push(w);
@@ -1248,8 +1263,38 @@ impl Lay<'_> {
         out
     }
 
-    fn place_table(&mut self, i: usize, inner: Rect) {
-        let Kind::Table(cols) = &self.t.items[i].node.kind else { return };
+    /// With all of its rows.
+    fn table_height(&mut self, i: usize, w: f32) -> f32 {
+        let Some(way) = self.table_way(i, Rect::new(0.0, 0.0, w, 0.0)) else { return 0.0 };
+        let kids = self.kids(i);
+        let first = usize::from(!way.titled);
+        let hs: f32 = kids.iter().enumerate().skip(first).map(|(n, r)| self.table_row(&way, n, *r).0).sum();
+        hs + way.row_gap * kids.len().saturating_sub(first + 1) as f32
+    }
+
+    /// How high a row is, and how much of that has what stands on a line of its own (its title says nothing there).
+    fn table_row(&mut self, way: &TableWay, n: usize, r: usize) -> (f32, f32) {
+        let cells = self.kids(r);
+        let head = match cells.first() {
+            Some(k) if way.above && n > 0 => {
+                let least = if self.t.items[*k].can_focus() { self.m.target } else { 0.0 };
+                self.height(*k, way.room).max(least)
+            }
+            _ => 0.0,
+        };
+        let mut h = 0.0f32;
+        for (c, k) in cells.iter().enumerate().take(way.at.len()) {
+            if way.shown[c] {
+                h = h.max(self.height(*k, way.at[c].1));
+            }
+        }
+        h += self.t.items[r].pad.high();
+        let least = if n == 0 { 0.0 } else { self.m.px(self.t.items[r].node.least_h).max(self.m.target) };
+        (h.max(least) + head, head)
+    }
+
+    fn table_way(&mut self, i: usize, inner: Rect) -> Option<TableWay> {
+        let Kind::Table(cols) = &self.t.items[i].node.kind else { return None };
         let cols = cols.clone();
         let mut sizes = self.columns(i, true);
         let kids = self.kids(i);
@@ -1300,9 +1345,15 @@ impl Lay<'_> {
         }
         let row_gap = self.t.items[i].node.gap.map_or(self.m.px(6.0), |g| self.m.px(g));
         let titled = cols.iter().any(|c| !c.title.is_empty());
+        Some(TableWay { at, shown, above, room, left: row_pad.left, bar, row_gap, titled })
+    }
+
+    fn place_table(&mut self, i: usize, inner: Rect) {
+        let Some(way) = self.table_way(i, inner) else { return };
+        let kids = self.kids(i);
         let (mut y, mut view) = (inner.y, inner);
         for (n, r) in kids.iter().enumerate() {
-            if n == 0 && !titled {
+            if n == 0 && !way.titled {
                 for j in self.t.inside(*r) {
                     self.t.items[j].gone = true;
                 }
@@ -1310,32 +1361,17 @@ impl Lay<'_> {
             }
             let cells = self.kids(*r);
             let pad = self.t.items[*r].pad;
-            // what stands on a line of its own (its title says nothing there)
-            let head = match cells.first() {
-                Some(k) if above && n > 0 => {
-                    let least = if self.t.items[*k].can_focus() { self.m.target } else { 0.0 };
-                    self.height(*k, room).max(least)
-                }
-                _ => 0.0,
-            };
-            let mut h = 0.0f32;
-            for (c, k) in cells.iter().enumerate().take(cols.len()) {
-                if shown[c] {
-                    h = h.max(self.height(*k, at[c].1));
-                }
-            }
-            h += pad.high();
-            let least = if n == 0 { 0.0 } else { self.m.px(self.t.items[*r].node.least_h).max(self.m.target) };
-            h = h.max(least) + head;
-            self.t.items[*r].rect = Rect::new(inner.x, y, inner.w - bar, h);
+            let (h, head) = self.table_row(&way, n, *r);
+            let TableWay { at, shown, room, left, .. } = &way;
+            self.t.items[*r].rect = Rect::new(inner.x, y, inner.w - way.bar, h);
             for (c, k) in cells.iter().enumerate() {
                 let alone = c == 0 && head > 0.0;
-                let here = c < cols.len() && shown[c];
+                let here = c < at.len() && shown[c];
                 for j in self.t.inside(*k) {
                     self.t.items[j].gone = !here && !alone;
                 }
                 if alone {
-                    self.place(*k, Rect::new(inner.x + row_pad.left, y + pad.top, room, head));
+                    self.place(*k, Rect::new(inner.x + left, y + pad.top, *room, head));
                 } else if here {
                     let high = h - pad.high() - head;
                     let ch = self.height(*k, at[c].1).min(high);
@@ -1344,14 +1380,14 @@ impl Lay<'_> {
                     self.place(*k, Rect::new(at[c].0, cy, at[c].1, ch));
                 }
             }
-            y += h + row_gap;
+            y += h + way.row_gap;
             if n == 0 {
                 view = Rect::new(inner.x, y, inner.w, (inner.bottom() - y).max(0.0));
             }
         }
         let it = &mut self.t.items[i];
         it.view = view;
-        it.size = (view.w, y - row_gap - view.y);
+        it.size = (view.w, y - way.row_gap - view.y);
         // the titles stay where they are
         for j in self.t.inside(kids[0]) {
             self.t.items[j].window = self.t.items[i].window;

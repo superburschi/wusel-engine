@@ -529,8 +529,7 @@ pub struct Tweaks {
     /// above ore can be cut, and the ore stays; towers of computer players take no land from a
     /// person on their side; what is to leave a market place or port shares all its places, not
     /// three for each good, and goods that nobody fetches there are put beside it when others find
-    /// no place; what was brought to a stopped site or house is carried away, and a house gets its
-    /// goods before anybody works there.
+    /// no place; what was brought to a stopped site or house is carried away.
     pub small_repairs: bool,
     /// Building sites get their goods before finished buildings. (In the original they ask with
     /// a high number, too, but that of nearly every other building is higher by an overflow.)
@@ -1143,7 +1142,10 @@ impl Game {
                 self.found_settlement(owner, id)
             }
             Command::MorphFoundationCart { id } => self.morph_foundation_cart(id),
-            Command::SetWorking { id, on } => self.set_working(id, on),
+            Command::SetWorking { id, on } => {
+                self.started_by_hand(id, on);
+                self.set_working(id, on);
+            }
             Command::WantSpecialists {
                 player,
                 stype,

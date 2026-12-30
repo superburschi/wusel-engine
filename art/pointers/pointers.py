@@ -180,9 +180,12 @@ def head(p, points):
     p.paint(whole.grown(-max(1.75, 1.2 * WIDE / p.size + .9)), IVORY, 1.4, .5, line=0)
 
 
+ARROW = [(1, 1), (1, 14.6), (5.0, 11.0), (12.8, 10.6)]
+
+
 def tip(p):
     """The small arrow in the corner of those that show a thing; the thing is drawn larger."""
-    head(p, [(1, 1), (1, 14.6), (5.0, 11.0), (12.8, 10.6)])
+    head(p, ARROW)
     p.zoom(1.14, -2.1, -2.1)
 
 
@@ -203,8 +206,9 @@ def arrow_to(p, a, b, colors, r=1.5, wide=3.6, long=4.6):
 # --- the pointers: each returns the point that clicks ---
 
 def arrow(p):
-    p.zoom(1.12, -.12, -.12)
-    head(p, [(1, 1), (1, 23.4), (6.3, 18.6), (10.0, 27.0), (14.4, 25.0), (10.8, 17.0), (17.6, 16.6)])
+    """That of all the others, larger: alone it has to be found on a large screen."""
+    p.zoom(1.6, -.6, -.6)
+    head(p, ARROW)
     return 1, 1
 
 
