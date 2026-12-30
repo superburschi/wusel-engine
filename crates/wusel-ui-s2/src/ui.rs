@@ -24,6 +24,7 @@ use crate::{
     words::Word,
 };
 use std::{collections::HashMap, sync::Arc};
+use wusel_gpu::rests::Rests;
 use wusel_formats_s2::content::io::{self, ButtonColor};
 
 /// Views smaller than this get the layout for small views.
@@ -73,6 +74,9 @@ struct Open {
     adjust: bool,
 }
 
+/// In place of a window: a button of the bar.
+const ON_BAR: u32 = u32::MAX;
+
 /// What a pointer button is held on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Held {
@@ -113,6 +117,8 @@ pub struct Ui {
     /// Where windows of a kind were closed.
     places: HashMap<u8, (i32, i32)>,
     pointer: Option<(i32, i32)>,
+    /// The button that it rests on: its window, and where it is in that.
+    rests: Rests<(u32, Rect)>,
     held: Option<Held>,
     last_title: Option<(u32, u64)>,
     road: Option<Road>,
@@ -186,6 +192,7 @@ impl Ui {
             windows: Vec::new(),
             places: HashMap::new(),
             pointer: None,
+            rests: Rests::default(),
             held: None,
             last_title: None,
             road: None,
@@ -573,6 +580,9 @@ impl Ui {
     /// of what no longer exists.
     pub fn tick(&mut self, game: &dyn Game, now: u64) -> Vec<Action> {
         self.now = now;
+        let on = self.pointed(game).filter(|_| !self.keys && self.held.is_none());
+        let at = self.pointer.map_or((0.0, 0.0), |(x, y)| (x as f32, y as f32));
+        self.rests.look(on, at, now as f64 / 1000.0);
         let settings = game.settings();
         self.pending.retain(|(s, v, end)| *end > now && ctx_value(&settings, game, *s) != Some(*v));
         if self.pending_order.as_ref().is_some_and(|(o, end)| *end <= now || *o == settings.transport) {
@@ -639,6 +649,17 @@ impl Ui {
             let w = &self.windows[*i];
             self.area(w, self.place(game, w).size).inset(-1).contains(x, y)
         })
+    }
+
+    /// The item below the pointer, in a window or on the bar.
+    fn pointed(&self, game: &dyn Game) -> Option<(u32, Rect)> {
+        let Some(window) = self.over_window(game) else {
+            return self.over_bar(game).map(|i| (ON_BAR, self.bar_items(game)[i].at));
+        };
+        let w = self.windows.get(window).filter(|w| !w.folded)?;
+        let placed = self.place(game, w);
+        let item = Self::item_at(w, &placed, self.area(w, placed.size), self.pointer?)?;
+        Some((w.id, placed.items[item].at))
     }
 
     fn moved(&mut self, game: &dyn Game, x: f32, y: f32, out: &mut Vec<Action>) -> bool {
@@ -1875,7 +1896,8 @@ impl Ui {
                 let asked = match self.held {
                     Some(Held::Item { window, at }) => self.touch && window == w.id && at == item.at,
                     Some(_) => false,
-                    None => !self.touch || !item.is_live(),
+                    None if self.touch => !item.is_live(),
+                    None => !self.options.tips_rest || self.rests.shows(&(w.id, item.at)),
                 };
                 if beside && !text.is_empty() && asked {
                     hint = Some((text.to_string(), rect(x, y, 32, 24)));
@@ -1944,6 +1966,9 @@ impl Ui {
                 continue;
             }
             if let (Some((x, y)), None) = (over, self.held) {
+                if self.options.tips_rest && !self.touch && !self.rests.shows(&(ON_BAR, b.at)) {
+                    continue;
+                }
                 *hint = Some((b.tip.clone(), rect(x, y, 32, 24)));
             } else if chosen {
                 *hint = Some((b.tip.clone(), b.at));

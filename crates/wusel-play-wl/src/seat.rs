@@ -20,6 +20,7 @@ use std::collections::{HashMap, HashSet};
 use wusel_formats_wl::model::BuildingId;
 use wusel_formats_wl::po::Texts;
 use wusel_gpu::layout::Area;
+use wusel_gpu::rests::Rests;
 use wusel_drawings::pointers::Sign;
 use wusel_input::action::{Action as Do, Context};
 use wusel_input::entry::{Entry, Field};
@@ -195,6 +196,8 @@ pub struct Place {
     pub no_numbers: bool,
     pub worlds: HashMap<u32, World>,
     pub hints: Hints,
+    /// What the pointer rests on: the window, and where the thing is in it.
+    pub rests: Rests<(Option<u32>, Rect)>,
     pub touch: bool,
     /// Buttons for their fingers over the land, in pixels of the window.
     pub fingers: Vec<wusel_players::fingers::Button>,
@@ -285,6 +288,7 @@ impl Place {
             no_numbers: false,
             worlds: HashMap::new(),
             hints: Hints::None,
+            rests: Rests::default(),
             touch: false,
             fingers: Vec::new(),
             finger: 0.0,
@@ -882,6 +886,18 @@ impl Place {
     pub fn told(&self, p: [f32; 2]) -> Option<&Placed> {
         let (s, at) = self.hit(p)?;
         s.items.iter().rev().filter(|i| holds(i.rect, at) && holds(i.clip, at)).find(|i| i.tip.is_some())
+    }
+
+    /// The same, as what it can be known by in the next picture.
+    fn told_at(&self, p: [f32; 2]) -> Option<(Option<u32>, Rect)> {
+        let window = self.hit(p)?.0.id;
+        self.told(p).map(|i| (Some(window), i.rect))
+    }
+
+    /// Its name comes up: at once for whoever has a controller, where the pointer goes from button to
+    /// button, and else when the pointer rests.
+    pub fn names(&self, options: &Options) -> bool {
+        !options.tips_rest || matches!(self.hints, Hints::Pad(_)) || self.told_at(self.local()).is_some_and(|on| self.rests.shows(&on))
     }
 
     pub fn is_pressed(&self, window: Option<u32>, i: &Placed) -> bool {
@@ -1535,6 +1551,8 @@ impl Place {
             now.into_iter().for_each(|act| self.act(a, window, act));
         }
         self.lines.retain(|l| l.until > a.clock);
+        let on = self.told_at(self.local()).filter(|_| self.held.is_none());
+        self.rests.look(on, self.pointer, a.clock);
         self.follow(a);
     }
 

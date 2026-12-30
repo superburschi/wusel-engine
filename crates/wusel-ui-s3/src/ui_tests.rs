@@ -1307,3 +1307,24 @@ fn no_bar() {
     demo.counted = None;
     assert_eq!(counted(&demo, &ui), []);
 }
+
+/// The name of a button comes when the pointer rests on it, and for a finger and in the original at
+/// once.
+#[test]
+fn a_name_waits_for_a_pointer_that_rests() {
+    let look = Arc::new(Look::plain());
+    let scene = scenes().into_iter().find(|s| s.1 == Page::Shares).unwrap().0;
+    for (tips_rest, touch, later) in [(true, false, true), (false, false, false), (true, true, false)] {
+        let (mut demo, mut ui) = open(&look, People::Roman, scene, VIEWS[2], Options { tips_rest, ..Options::plus() });
+        (ui.touch, ui.show_pointer) = (touch, false);
+        let items = ui.shown(&demo).items;
+        let at = items.iter().find(|i| i.is_live() && !i.tip.is_empty()).unwrap().at;
+        let at = middle(&ui, at);
+        point(&mut demo, &mut ui, at);
+        let at_once = ui.paint(&demo).len();
+        let now = ui.now + 900;
+        ui.tick(&demo, now);
+        let then = ui.paint(&demo).len();
+        assert_eq!(then > at_once, later, "rests {tips_rest}, touch {touch}: {at_once}, {then}");
+    }
+}

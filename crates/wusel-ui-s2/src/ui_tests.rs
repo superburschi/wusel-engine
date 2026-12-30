@@ -1112,3 +1112,40 @@ fn another_size_of_the_interface() {
         assert_eq!(Ui::sized(usual, percent, view.0, view.1), is, "{percent} % of {usual} in {view:?}");
     }
 }
+
+/// The name of a button comes when the pointer rests on it, for a finger that taps on what is no button
+/// and in the original at once.
+#[test]
+fn a_name_waits_for_a_pointer_that_rests() {
+    let game = Demo::new();
+    for (tips_rest, touch, later) in [(true, false, true), (false, false, false), (true, true, false)] {
+        let mut ui = ui(Options { tips_rest, ..Options::plus() }, VIEWS[1]);
+        ui.open(&game, Window::MainMenu);
+        ui.touch = touch;
+        let s = ui.shown(&game).pop().unwrap();
+        let item = s.placed.items.iter().find(|i| i.is_live() != touch && !i.tip.is_empty());
+        // (nothing of that kind may be in this window)
+        let Some(item) = item else { continue };
+        let (x, y) = item.at.moved(s.at.x, s.at.y).center();
+        ui.tick(&game, 1000);
+        ui.event(&game, Event::Moved { x: x as f32, y: y as f32 });
+        ui.tick(&game, 1010);
+        ui.show_pointer = false;
+        let names = |ui: &Ui| ui.paint(&game).len();
+        let at_once = names(&ui);
+        ui.tick(&game, 1900);
+        let then = names(&ui);
+        assert_eq!(then > at_once, later, "rests {tips_rest}, touch {touch}: {at_once}, {then}");
+        if touch {
+            continue;
+        }
+        // the bar below the land
+        ui.close_all();
+        let (x, y) = ui.bar(&game)[0].at.center();
+        ui.event(&game, Event::Moved { x: x as f32, y: y as f32 });
+        ui.tick(&game, 5000);
+        let at_once = names(&ui);
+        ui.tick(&game, 5900);
+        assert_eq!(names(&ui) > at_once, later, "the bar, rests {tips_rest}");
+    }
+}
