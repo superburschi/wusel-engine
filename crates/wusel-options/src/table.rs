@@ -551,13 +551,14 @@ pub const OPTIONS: &[Opt] = &[
     local("attack_marks", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("signals", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("map_drawing", C::Interface, ALL, Kind::Switch, [0, 0, 1]),
-    // (without the HD graphics `best` is as `ours` and `hd` as `original`)
+    // (Modern: our own everywhere, the same in every game and in the menus, whether the HD graphics are there or not. Without
+    // those `best` is as `ours` and `hd` as `original`)
     local(
         "pointer",
         C::Interface,
         ALL,
         Kind::Choice(&[ORIGINAL, ("ours", "opt-pointer-ours"), ("best", "opt-pointer-best"), ("hd", "opt-pointer-hd")]),
-        [0, 3, 2],
+        [0, 3, 1],
     ),
     // (the matches of the other games always do it themselves)
     personal(
