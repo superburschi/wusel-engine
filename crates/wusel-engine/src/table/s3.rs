@@ -240,6 +240,7 @@ impl Screen {
             s3::Out::Covered { seat, done } => Out::Covered(seat, done),
             s3::Out::Help(asked) => Out::Help(asked),
             s3::Out::SwitchLook => Out::SwitchLook,
+            s3::Out::Display(action) => Out::Display(action),
             s3::Out::RelationColours => Out::RelationColours,
             s3::Out::Fullscreen => Out::Fullscreen,
             s3::Out::Screenshot => Out::Screenshot,
@@ -550,6 +551,10 @@ impl Table for Screen {
         self.table.is_loading()
     }
 
+    fn size_at(&self, percent: u32) -> u32 {
+        self.table.size_at(percent)
+    }
+
     fn looks(&self) -> (u32, bool) {
         (self.table.looks_put_on(), self.table.is_changing_looks())
     }
@@ -735,6 +740,7 @@ fn options(treaties: bool) -> s3::Options {
             report: may_report(),
             client_saves: crate::home::saving::has_page(),
             client_asks: crate::home::saving::asks(),
+            escape_opens_menu: crate::options::keys().same,
             reasons: on("workshop_reasons"),
             statistics: may_compare(),
             ranks: on("army_ranks"),

@@ -413,6 +413,11 @@ impl Table {
         self.coming.is_some() || self.rehearses.is_some()
     }
 
+    /// How large the interface of the first view would be with so many percent: another number wherever it looks different.
+    pub fn size_at(&self, percent: u32) -> u32 {
+        self.places.first().map_or(0, |p| p.ui.size_at(percent))
+    }
+
     /// Another number whenever other pictures were put on.
     pub fn looks_put_on(&self) -> u32 {
         self.dressed

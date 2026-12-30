@@ -717,6 +717,7 @@ impl Place {
                     self.out.push(Out::SwitchLook);
                 }
             }
+            action @ (Do::NextLook | Do::PreviousLook | Do::ChooseSize | Do::NextSize | Do::PreviousSize) if down => self.out.push(Out::Display(action)),
             Do::RelationColours if down => self.out.push(Out::RelationColours),
             Do::Faster | Do::Slower if down && !a.shared.mode.network => {
                 self.out.push(Out::Speed(speed(a.shared.mode.speed, input.action == Do::Faster)));
@@ -736,7 +737,7 @@ impl Place {
                 } else if let Some(key) = a.shared.keys.ui_key(action) {
                     let taken = self.feed(a, Event::Key(key));
                     // Escape with nothing to close.
-                    let keys = !matches!(self.hints, Hints::Pad(_)) && a.shared.options.quick_orders;
+                    let keys = !matches!(self.hints, Hints::Pad(_)) && (a.shared.options.quick_orders || a.shared.keys.layout.same);
                     if key == Key::Back && !taken && keys {
                         self.open(a, Window::GameMenu);
                     }

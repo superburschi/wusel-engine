@@ -109,6 +109,11 @@ const TABLE: &[Line] = {
         (A(ZoomReset), "", "NumpadDivide", None, "PadRightStick", "PadRightStick"),
         // (does nothing without its option)
         (A(SwitchLook), "F7", "", None, "PadLeftTrigger+PadRight", ""),
+        (A(NextLook), "", "", None, "", ""),
+        (A(PreviousLook), "", "", None, "", ""),
+        (A(ChooseSize), "", "", None, "", ""),
+        (A(NextSize), "", "", None, "", ""),
+        (A(PreviousSize), "", "", None, "", ""),
         (A(RelationColours), "", "Shift+F2", None, "", ""),
         (A(Chains), "Shift+F1", "", None, "", ""),
         (A(Standing), "Shift+F8", "", None, "PadRightTrigger+PadRightStick", ""),
@@ -378,7 +383,7 @@ mod tests {
         for keys in all() {
             for (pad, alone) in [(PadStyle::Strategy, false), (PadStyle::Strategy, true), (PadStyle::Mouse, false)] {
                 let (now, before) = (keys.bindings(pad, true, alone), Keys::default().bindings(pad, true, alone));
-                for i in keys.actions.list().iter().filter(|i| i.context == Context::Match) {
+                for i in keys.actions.list().iter().filter(|i| i.context == Context::Match && !(keys.layout.same && alike::WITHOUT.contains(&&*i.id))) {
                     for slot in [Slot::KeysAndMouse, Slot::Pad] {
                         // (whoever has only the keyboard does without the mouse)
                         let counts = |c: &Chord| Slot::of(c) == slot && !(alone && c.input.is_mouse());
@@ -391,12 +396,13 @@ mod tests {
     }
 
     #[test]
-    fn f9_and_f12_skip_a_minute() {
+    fn f12_skips_a_minute() {
         use wusel_input::{chord::Input, key::{Key, Mods}};
         for keys in all() {
-            for key in [Key::F9, Key::F12] {
+            let minute = keys.action(Own::SkipMinute);
+            for (key, action) in [(Key::F9, if keys.layout.same { Action::SwitchLook } else { minute }), (Key::F12, minute)] {
                 let does = keys.bindings(PadStyle::Strategy, true, false).find(Context::Match, &[Input::Key(key)], Mods::NONE, &[]);
-                assert_eq!(does.iter().map(|f| f.0).collect::<Vec<_>>(), [keys.action(Own::SkipMinute)], "{key:?} {:?}", keys.layout);
+                assert_eq!(does.iter().map(|f| f.0).collect::<Vec<_>>(), [action], "{key:?} {:?}", keys.layout);
             }
         }
     }
