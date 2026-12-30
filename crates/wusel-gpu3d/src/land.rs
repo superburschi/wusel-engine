@@ -558,7 +558,7 @@ impl Terrain {
     }
 
     /// Finds out what of it this view shows, paints ground that is new in it and lets grass grow
-    /// there. It is seen at most `far` away; `size` of the picture in pixels.
+    /// there. It is seen at most `far` away, in a picture that counts as `high` pixels high.
     pub fn look(
         &mut self,
         gpu: &Gpu,
@@ -566,13 +566,13 @@ impl Terrain {
         encoder: &mut wgpu::CommandEncoder,
         view: &View,
         suns: &Suns,
-        (far, size): (f32, (u32, u32)),
+        (far, high): (f32, f32),
     ) {
         let (at, far) = view.reach(far);
         let rounds = rounds(&self.shape, [at[0], at[2]], far);
         self.sort([at[0], at[2]], &rounds);
         self.renew(gpu, Some((&view.edges(), &rounds)), renderer.care.parts as usize);
-        let pixel = view.pixel(size.1 as f32);
+        let pixel = view.pixel(high);
         // (some room for larger ones behind them, and for those one has just turned away from)
         let most = self.pages.most() * 3 / 4;
         // What is near fills most of the picture: first what is far away gets less sharp, then all of it
@@ -583,20 +583,21 @@ impl Terrain {
             self.tiles.seen(view, &rounds, pixel, far, pages::DOTS, |away| sharp * (away / near).max(1.0).powf(far_less))
         };
         // (it is about as sharp as in the last picture)
-        let fit = |seen: &[Seen]| {
+        let fit = |seen: &[Seen], most: usize| {
             let pages = seen.iter().filter(|s| s.dry).map(|s| pages::painted(s.tile, self.tiles.whole()));
             pages.collect::<HashSet<_>>().len() <= most
         };
         let mut seen = look(self.sharp);
-        if !fit(&seen) {
-            while !fit(&seen) && self.sharp < 60 {
+        if !fit(&seen, most) {
+            while !fit(&seen, most) && self.sharp < 60 {
                 self.sharp += 1;
                 seen = look(self.sharp);
             }
         } else {
             while self.sharp > 0 {
                 let more = look(self.sharp - 1);
-                if !fit(&more) {
+                // (with some room left, or the next picture would have to go back)
+                if !fit(&more, most * 7 / 8) {
                     break;
                 }
                 self.sharp -= 1;
