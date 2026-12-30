@@ -1204,5 +1204,10 @@
  "Settlers IV: \"Modern interface\", first in the settings, decides about all boxes below the side panel: the modern ones, or those of the original.": "工人物语4：设置中的第一项“现代界面”决定侧边面板下方所有方框的样式：现代或原版",
  "Settlers IV: the stone below the side panel shows no pattern any more on high screens.": "工人物语4：在较高的屏幕上，侧边面板下方的石纹不再出现重复图案",
  "Settlers IV: all figures of the overview look alike, sunken into the ground with a deep shadow.": "工人物语4：概览中的所有人物图标风格一致，都嵌入底面并带有深色阴影",
- "While a newer version is loaded at the start, the button to play with the old one is offered only when it takes longer than ten seconds.": "启动时如正在下载新版本，只有超过十秒才会出现用旧版本继续游戏的按钮"
+ "While a newer version is loaded at the start, the button to play with the old one is offered only when it takes longer than ten seconds.": "启动时如正在下载新版本，只有超过十秒才会出现用旧版本继续游戏的按钮",
+ "Settlers IV: Ctrl+Z takes back your last order for buildings and goods, and a building torn down by mistake is built again.": "工人物语4：Ctrl+Z 可撤销你对建筑和货物的上一个命令，误拆的建筑会重新建造",
+ "Settlers IV: choose several buildings with Ctrl and a click and give them all one order, or copy the settings of one to others.": "工人物语4：按住 Ctrl 点击可选中多个建筑，统一下达一个命令，或把一个建筑的设置复制到其他建筑",
+ "Settlers IV: small signs over your buildings show where nobody works or a tool or soldier is missing.": "工人物语4：建筑上方的小标志会显示哪里无人工作，或缺少工具或士兵",
+ "Settlers IV: a box around soldiers leaves priests out (Ctrl takes them along), and a spell is chosen for one time only (Shift keeps it).": "工人物语4：框选士兵时不会选中祭司（按住 Ctrl 可一并选中），法术只选中一次（按住 Shift 可保持选中）",
+ "Settlers IV: new keys to set yourself: the next building that lacks something, and only the wounded, one level or one weapon of those selected.": "工人物语4：新增可自行设置的按键：下一个有短缺的建筑，以及从已选中的单位中只保留受伤者、某一等级或某一兵种"
 }
