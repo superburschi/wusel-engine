@@ -94,6 +94,10 @@ impl Search {
     }
 }
 
+/// A waterworks looks for water 8 fields far. Many that stand on a map were put there for the 20 of the games' files, up
+/// to 20 away from it: so far they take their area there themselves.
+const WATER_REACH: usize = 20;
+
 /// One look of a worker around the middle of his working area, whose `l` cells are counted from the inside out: 75
 /// cells from where he stopped (`seen.0`), then 50 further out (`seen.1`). Which cell he found, and whether he has
 /// been through all of them for nothing.
@@ -540,13 +544,28 @@ impl Game {
                 _ => {}
             }
         }
+        // (its people go there from their next look on)
+        let water = (empty && s == Search::Water).then(|| self.water_near(owner, b)).flatten();
         let bm = self.entities.building_mut(b)?;
         bm.warned = warned;
         bm.search[kind] = seen;
+        if let Some(p) = water {
+            bm.work_center = (p.x - at.x, p.y - at.y);
+        }
         if kind == 1 && result.is_some() {
             bm.search[0] = (0, 0);
         }
         result
+    }
+
+    /// The nearest water a waterworks `b` without any in its area can take it to, at most [`WATER_REACH`] from where
+    /// its area begins.
+    fn water_near(&self, owner: u8, b: Id) -> Option<Pos> {
+        let (at, btype) = (self.entities.get(b)?.pos, self.entities.building(b)?.btype);
+        let (x, y) = self.first_work_center(owner, btype)?;
+        let eco = self.entity_eco(b);
+        let around = Spiral::get().up_to(WATER_REACH).iter().map(|e| at.offset(x + i32::from(e.dx), y + i32::from(e.dy)));
+        around.into_iter().find(|&p| self.search_target_ok(Search::Water, p, eco))
     }
 
     /// Make the object at `p` an updating entity (if not already).

@@ -437,6 +437,28 @@ fn water_works_draw_from_river() {
     assert!((four / 4).abs_diff(told) * 100 <= told * 12);
 }
 
+/// Its area is 8 fields large. Maps have waterworks up to 20 away from the water: they take their area there themselves.
+#[test]
+fn water_works_go_to_the_river() {
+    let far = |g: &Game, p: Pos| {
+        let (x, y) = g.first_work_center(1, bt("WATERWORKHUT")).unwrap();
+        let river = |c: Pos| g.world.inside(c) && g.world.ground[g.world.idx(c)] >> 4 == 6;
+        Spiral::get().up_to(30).iter().map(|e| p.offset(x + i32::from(e.dx), y + i32::from(e.dy))).find(|&c| river(c)).map(|c| c.dist(p.offset(x, y)))
+    };
+    for (away, comes) in [(10..=17, true), (23..=30, false)] {
+        let Some(mut g) = game("Map/Campaign/roman01.map") else { return };
+        let Some(ww) = place_where(&mut g, 1, "WATERWORKHUT", 74, |g, p| far(g, p).is_some_and(|d| away.contains(&d))) else {
+            panic!("no place so far from the river: {away:?}");
+        };
+        let info = g.building_info(g.tribe_of(1), bt("WATERWORKHUT")).unwrap();
+        assert_eq!(info.working_area_radius, 8);
+        let first = g.first_work_center(1, bt("WATERWORKHUT")).unwrap();
+        let t = run_until(&mut g, 6000, |g| produced(g, 1, gd("WATER")) >= 1);
+        assert_eq!(t.is_some(), comes, "{away:?}: {}", describe(&g, ww));
+        assert_eq!(g.entities.building(ww).unwrap().work_center != first, comes);
+    }
+}
+
 /// A new working area lies around the flag, and water counts where the worker can get to it.
 #[test]
 fn working_area_at_the_flag() {

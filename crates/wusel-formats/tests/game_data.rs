@@ -139,7 +139,8 @@ fn both_editions_have_the_same_numbers() {
     let (alone, together) = (gd(false), gd(true));
     let n = &alone.names;
     for tribe in [0, 1, 2, 4] {
-        assert_eq!(alone.buildings[tribe][&n.g("BUILDING_FISHERHUT")].working_area_radius, 20, "tribe {tribe}");
+        let radius = |name: &str| alone.buildings[tribe][&n.g(name)].working_area_radius;
+        assert_eq!((radius("BUILDING_FISHERHUT"), radius("BUILDING_WATERWORKHUT")), (20, 8), "tribe {tribe}");
     }
     assert_eq!(alone.buildings[4][&n.g("BUILDING_HEALERHUT")].explorer_radius, 5);
     let bowmen = |gd: &GameData| [1, 2, 3].map(|l| &gd.settlers[4][&n.g(&format!("SETTLER_BOWMAN_0{l}"))]).map(|s| (s.health, s.damage));
