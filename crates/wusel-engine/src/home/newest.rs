@@ -44,7 +44,9 @@ impl Home {
     /// Every frame. True if the page has to be drawn again.
     pub(super) fn look_update(&mut self) -> bool {
         self.look_at_files();
-        if self.waits.over && self.menu.page() == "update" {
+        // (somebody may have left that page in another way: whoever comes back waits for the version again)
+        self.waits.over &= self.menu.page() == "update";
+        if self.waits.over {
             // (as it is: there is nothing to say about that version any more)
             if self.changing.is_none() {
                 self.leave_update();

@@ -1184,5 +1184,9 @@
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "Die Siedler III: Gleich starke Heere haben gleiche Chancen, egal von welcher Seite der Karte sie kommen",
  "The explanation of a button does not cover the preview of a new map any more": "Die Erklärung eines Knopfes verdeckt die Vorschau einer neuen Karte nicht mehr",
  "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Zufallskarten: N zeigt die nächste und Umschalt+N holt die vorige zurück, auch mit einem Knopf neben dem Würfel",
- "Android: the menu of The Settlers IV from GOG always lists its own matches and campaigns, and whoever has only one game is no longer asked which one": "Android: Das Menü von Die Siedler IV aus dem GOG-Shop zeigt immer die eigenen Partien und Kampagnen, und wer nur ein Spiel hat, wird nicht mehr gefragt, welches"
+ "Android: the menu of The Settlers IV from GOG always lists its own matches and campaigns, and whoever has only one game is no longer asked which one": "Android: Das Menü von Die Siedler IV aus dem GOG-Shop zeigt immer die eigenen Partien und Kampagnen, und wer nur ein Spiel hat, wird nicht mehr gefragt, welches",
+ "Settlers IV: the overview shows how much of your goods is free, or how much your building sites lack.": "Die Siedler IV: Die Übersicht zeigt, wie viel von deinen Waren frei ist oder wie viel deinen Baustellen fehlt",
+ "Settlers IV: the small second view has a fourth magnifier that shows twice as much land, and begins with it.": "Die Siedler IV: Das kleine Beobachterfenster hat eine vierte Lupe, die doppelt so viel Land zeigt, und beginnt mit ihr",
+ "Settlers IV: hints come up below the pointer when it rests.": "Die Siedler IV: Hinweise erscheinen unter dem Mauszeiger, sobald er still steht",
+ "Settlers I, II, III and Widelands: the name of a button comes up when the pointer rests on it, and not while it only passes.": "Die Siedler I, II, III und Widelands: Der Name eines Knopfs erscheint, sobald die Maus darauf still steht, und nicht schon im Vorbeifahren"
 }
