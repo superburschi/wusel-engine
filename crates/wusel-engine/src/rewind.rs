@@ -438,7 +438,7 @@ impl Timeline for Hand<'_> {
         let ways = (self.turn.past.lines().len() > 1).then_some(Ways);
         let back = self.turn.past.is_back().then_some(Present);
         // (the whole land is for the cheats: here are the others, and the own settlement again)
-        let m = self.live.game;
+        let m = &*self.live.game;
         let all: Vec<u8> = (1..=m.players()).filter(|p| m.plays(*p)).collect();
         let others = self.turn.cheated && self.turn.looks.is_some() && (2..=usize::from(most_faces())).contains(&all.len());
         let whose = all.into_iter().filter(|_| others).map(Look);

@@ -28,7 +28,7 @@ use wusel_input::key::{Key, Mods};
 use wusel_input::kind::PadKind;
 use wusel_input::mapper::{Act, Phase, key_inputs};
 use wusel_match::GameId;
-use wusel_match::setup::{Keeper, Tribe};
+use wusel_match::setup::Tribe;
 use wusel_portraits::Thing;
 use wusel_ui::draw::Pic;
 use wusel_ui::geom::Rect;
@@ -437,7 +437,6 @@ fn id_of(c: Control) -> Id {
         Control::Ways => id("ways"),
         Control::Way(n) => id("way").at(n),
         Control::Lab => id("lab"),
-        Control::Close => id("close"),
         Control::Film => id("film"),
     }
 }
