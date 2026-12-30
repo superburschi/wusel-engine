@@ -221,6 +221,7 @@ fn look((fourth, files): (&Path, &Files), most: u32, grass: f32, large: f32, cou
         tufts: 13.0,
         reach: 85.0,
         large,
+        bald: 1.0,
     })
 }
 

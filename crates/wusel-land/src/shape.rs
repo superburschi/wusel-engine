@@ -4,6 +4,8 @@
 //! further left than the one above, so node (c, r) stands at x = c - r/2 fields and has the
 //! neighbours (c±1, r), (c, r±1) and ±(1, 1).
 
+use std::collections::BTreeMap;
+
 /// Height of a triangle whose sides are 1.
 pub const DEEP: f32 = 0.866_025_4;
 
@@ -78,7 +80,25 @@ impl Area {
 
     /// Makes one of those that are close to each other.
     pub fn gather(areas: impl IntoIterator<Item = Area>) -> Vec<Area> {
+        /// More than so many are not compared one by one
+        const MANY: usize = 200;
+        /// Instead what begins in the same square of so many places each way becomes one
+        const SQUARE: i32 = 8;
         let much = |area: &Area| area.size().iter().map(|n| i64::from(*n)).product::<i64>();
+        let mut areas: Vec<Area> = areas.into_iter().collect();
+        if areas.len() > MANY {
+            let mut squares: BTreeMap<([i32; 2], bool), Area> = BTreeMap::new();
+            for area in &areas {
+                // (a large one would take in all that is around the small ones)
+                let large = area.size().iter().any(|n| *n > SQUARE);
+                let square = squares.entry((area.from.map(|n| n.div_euclid(SQUARE)), large)).or_insert(*area);
+                *square = square.with(*area);
+            }
+            areas = squares.into_values().collect();
+            if areas.len() > MANY {
+                return areas;
+            }
+        }
         let mut all: Vec<Area> = Vec::new();
         for mut area in areas {
             while let Some(i) = all.iter().position(|a| much(&a.with(area)) <= (much(a) + much(&area)) * 5 / 4) {
@@ -288,6 +308,12 @@ mod tests {
     fn close_areas_become_one() {
         let area = |c: i32, r: i32| Area { from: [c, r], to: [c + 4, r + 4] };
         assert_eq!(Area::gather([area(0, 0), area(50, 0), area(1, 1), area(51, 1), area(0, 1)]).len(), 2);
+        // Half a map at once: few are left, and no place is forgotten
+        let all: Vec<_> = (0..200).flat_map(|c| (0..100).map(move |r| area(c, r))).chain([Area { from: [-9, 50], to: [300, 52] }]).collect();
+        let few = Area::gather(all.iter().copied());
+        assert!(few.len() < 500, "{}", few.len());
+        assert!(few.iter().map(|a| a.size()[0] * a.size()[1]).sum::<i32>() < 3 * 200 * 100);
+        assert!(all.iter().all(|a| few.iter().any(|f| f.with(*a) == *f)));
     }
 
     #[test]

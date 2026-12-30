@@ -13,23 +13,18 @@ use crate::seat::Place;
 use crate::shared::Shared;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use wgpu::ErrorFilter;
 use wusel_gpu::{Camera, Gpu};
-use wusel_gpu3d::{Care, Pace, Renderer};
+use wusel_gpu3d::Renderer;
 use wusel_s2::State;
 use wusel_s2::geometry::Pt;
+use wusel_view_3d::detail::{self, Level, Refused, allowed};
+pub use wusel_view_3d::detail::Detail;
+pub(crate) use wusel_view_3d::detail::GOAL;
 use wusel_view_3d::pick::{Sight, Spot, Walls};
 use wusel_view_3d::view::{Played, Sources};
 use wusel_view_s2::look::MarkInfo;
 use wusel_view_s2::scene::{Land, Mark, neighbour};
 use wusel_view_s2::view::{self, Window};
-
-/// Milliseconds the card may take for a picture: the system needs the rest of a sixtieth of a second. If it cannot,
-/// the land is drawn smaller and stretched; the interface always stays sharp.
-pub(crate) const GOAL: f32 = 13.5;
-
-/// The part of the window's size with which a weak card begins, each way.
-const WEAK: f32 = 0.6;
 
 /// What there is of the picture in 3D.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,15 +42,6 @@ pub enum Solid {
 /// eyes: whoever has an answer may keep it.
 pub type Find = Arc<dyn Fn() -> anyhow::Result<Arc<Sources>> + Send + Sync>;
 
-/// How much there is to be seen, as one of [`Care::LEVELS`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Detail {
-    /// Somebody wants this one. Otherwise it is what the card has time for.
-    pub wanted: Option<usize>,
-    /// What that was the last time.
-    pub known: Option<usize>,
-}
-
 /// Gets the picture in 3D ready for those who look at the land.
 #[derive(Default)]
 pub(crate) struct Builder {
@@ -63,71 +49,25 @@ pub(crate) struct Builder {
     /// For which eyes, and from where it comes.
     coming: Option<(usize, Receiver<anyhow::Result<Played>>)>,
     failed: Option<String>,
-    detail: Detail,
-    /// One of [`Care::LEVELS`], once a card has been seen.
-    level: Option<usize>,
-    /// A finer one is being tried
-    tries: bool,
-    /// The finest one there is any use in trying: beyond it one has failed
-    best: usize,
+    level: Level,
 }
 
 impl Builder {
     pub fn set_find(&mut self, find: Option<Find>) {
         self.find = find;
         if self.failed.take().is_some() {
-            self.level = None;
+            self.level.forget();
         }
     }
 
     /// Before the next picture; what is shown stays until the other one is ready.
     pub fn set_detail(&mut self, detail: Detail) {
-        if self.detail.wanted != detail.wanted {
-            self.level = None;
-        }
-        self.detail = detail;
+        self.level.set(detail);
     }
 
     /// What the card has turned out to have time for, if it had to be found out.
     pub fn found(&self, shared: &Shared) -> Option<usize> {
-        let level = self.level.filter(|_| self.detail.wanted.is_none())?;
-        let is_there = |played: &Played| played.show.renderer.care == Care::LEVELS[level];
-        shared.viewers.iter().filter_map(|v| v.solid.as_ref()).any(is_there).then_some(level)
-    }
-
-    /// Which of [`Care::LEVELS`] it shall be now.
-    fn level(&mut self, gpu: &Gpu, shared: &Shared, used: &[usize]) -> usize {
-        let Detail { wanted, known } = self.detail;
-        let now = *self.level.get_or_insert_with(|| {
-            (self.tries, self.best) = (false, Care::level(gpu));
-            wanted.or(known).unwrap_or(self.best).min(LAST)
-        });
-        if wanted.is_some() || self.coming.is_some() || !shared.wants_solid() {
-            return now;
-        }
-        let all: Option<Vec<_>> = used.iter().map(|&i| shared.viewers[i].solid.as_ref().map(|s| &s.show.renderer)).collect();
-        let Some(all) = all.filter(|all| !all.is_empty() && all.iter().all(|r| r.care == Care::LEVELS[now])) else { return now };
-        let level = self.next(now, all.iter().any(|r| r.pace.is_short()), all.iter().all(|r| r.pace.is_idle()));
-        if level != now {
-            log::info!("the land in 3D: detail {now} does not suit this card, now {level}");
-            self.level = Some(level);
-        }
-        level
-    }
-
-    /// The card is too slow for this one, or has hardly anything to do with it.
-    fn next(&mut self, now: usize, short: bool, idle: bool) -> usize {
-        if short && now < LAST {
-            if std::mem::take(&mut self.tries) {
-                self.best = now + 1;
-            }
-            now + 1
-        } else if idle && !short && now > self.best {
-            self.tries = true;
-            now - 1
-        } else {
-            now
-        }
+        self.level.found(shared.viewers.iter().filter_map(|v| Some(&v.solid.as_ref()?.show.renderer)))
     }
 
     pub fn state(&self, shared: &Shared) -> Solid {
@@ -162,11 +102,8 @@ impl Builder {
                 Ok(played) => shared.viewers[viewer].solid = Some(played),
                 // (the one that was there takes room, too)
                 Err(error) if error.is::<Refused>() && shared.viewers[viewer].solid.take().is_some() => {}
-                Err(error) => match self.level.map(|level| level + 1).filter(|next| error.is::<Refused>() && *next <= LAST) {
-                    Some(next) => {
-                        log::warn!("the land in 3D, now with detail {next}: {error:#}");
-                        (self.level, self.best) = (Some(next), next);
-                    }
+                Err(error) => match error.is::<Refused>().then(|| self.level.refused()).flatten() {
+                    Some(next) => log::warn!("the land in 3D, now with detail {next}: {error:#}"),
                     None => {
                         log::warn!("no picture in 3D: {error:#}");
                         self.failed = Some(format!("{error:#}"));
@@ -179,15 +116,18 @@ impl Builder {
     fn begin(&mut self, gpu: &Gpu, shared: &mut Shared, state: &State, now: Now, used: &[usize], wait: bool) {
         let wanted = self.failed.is_none() && shared.wants_solid();
         let Some(find) = self.find.clone().filter(|_| wanted) else { return };
-        let care = Care::LEVELS[self.level(gpu, shared, used)];
+        // (as soon as everybody has theirs)
+        if used.iter().all(|&i| shared.viewers[i].solid.is_some()) {
+            self.level.look(gpu, used.iter().filter_map(|&i| Some(&shared.viewers[i].solid.as_ref()?.show.renderer)));
+        }
+        let care = self.level.care(gpu);
         let suits = |solid: &Option<Played>| solid.as_ref().is_some_and(|s| s.show.renderer.care == care);
         let Some(&viewer) = used.iter().find(|&&i| !suits(&shared.viewers[i].solid)) else { return };
         let eyes = &mut shared.viewers[viewer].eyes;
         eyes.show(state, now, &all(&eyes.scene.land));
         let (scene, gpu, format) = (eyes.scene.clone(), gpu.clone(), shared.format);
-        // (as large as what it follows; a weak card begins with a small one, and gets larger ones in a moment)
+        // (as large as what it follows)
         let before = shared.viewers[viewer].solid.as_ref().map(|s| s.show.renderer.pace.part());
-        let part = before.unwrap_or(if Care::level(&gpu) > 0 { WEAK } else { 1.0 });
         let (send, coming) = channel();
         // (nobody waits any more if the match is over)
         let make = move || {
@@ -195,7 +135,7 @@ impl Builder {
                 let mut renderer = Renderer::with(&gpu, format, care);
                 // (whoever waits takes single pictures: nobody hurries, and they shall always be the same)
                 if !wait {
-                    renderer.pace = Pace::new(&gpu, GOAL, &care).starting_at(part);
+                    renderer.pace = detail::pace(&gpu, &care, before);
                 }
                 Played::new(&gpu, renderer, &*find()?, &scene, &Default::default())
             };
@@ -206,30 +146,6 @@ impl Builder {
             Err(error) => self.failed = Some(error.to_string()),
         }
     }
-}
-
-const LAST: usize = Care::LEVELS.len() - 1;
-
-/// A card has no room for it, or cannot do it.
-#[derive(Debug)]
-struct Refused(wgpu::Error);
-
-impl std::fmt::Display for Refused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "the card refuses it: {}", self.0)
-    }
-}
-
-impl std::error::Error for Refused {}
-
-/// What a card refuses while something is made with it is an error of that; otherwise it would be the end of
-/// the program.
-fn allowed<T>(gpu: &Gpu, make: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
-    let scopes = [ErrorFilter::Internal, ErrorFilter::OutOfMemory, ErrorFilter::Validation].map(|f| gpu.device.push_error_scope(f));
-    let made = make();
-    // (the last one is the first to go)
-    let refused: Vec<_> = scopes.into_iter().rev().filter_map(|scope| pollster::block_on(scope.pop())).collect();
-    refused.into_iter().next().map_or(made, |error| Err(Refused(error).into()))
 }
 
 /// The whole map, each node once.
@@ -364,21 +280,5 @@ impl<'a> Seen<'a> {
             let away = (at[i] - self.camera.center[i] + whole[i] / 2.0).rem_euclid(whole[i]) - whole[i] / 2.0;
             away * self.camera.zoom + self.size[i] / 2.0
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_has_failed_is_not_tried_again() {
-        let mut builder = Builder::default();
-        // Something else kept the card busy for a while
-        assert_eq!([builder.next(0, true, false), builder.next(1, true, false), builder.next(2, false, false)], [1, 2, 2]);
-        // It goes back up, but the finest one is too much after all
-        assert_eq!([builder.next(2, false, true), builder.next(1, false, true), builder.next(0, true, false)], [1, 0, 1]);
-        assert_eq!([builder.next(1, false, true), builder.next(1, true, false), builder.next(2, false, true)], [1, 2, 1]);
-        assert_eq!([builder.next(1, true, false), builder.next(2, false, true), builder.next(LAST, true, false)], [2, 2, LAST]);
     }
 }

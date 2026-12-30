@@ -44,6 +44,8 @@
 //! | `after <file> <won or lost> [mission]` | the same with the question that comes when the match has ended |
 //! | `statistics <file>` | the same with how it stands, as while it goes on |
 //! | `hit <key> <x> <y>`, `tap <x> <y>`, `hold <x> <y>` | on what `play` has shown: a key (`Shift+KeyN`, `MouseLeft`) with the pointer at a point (parts of the window, of the first view in Settlers IV), a finger, one that stays; there `ControlLeft`, `ShiftLeft` and `AltLeft` are held until the next step |
+//! | `over <x> <y>`, `box <x> <y> <x2> <y2>`, `turn <right> <up> <times>`, `feet` | in what `play` has shown of Settlers IV: the pointer goes there; a box around units; in 3D the camera turns by so many radians and shows everything so many times as large; it stands up, or rises again |
+//! | `at <x> <y>` | what `play` has shown of Settlers IV: this node is in the middle |
 //! | `signal <player> <look, attack or help> <x> <y>` | somebody shows the allies a place, so many nodes from the middle of the first view |
 //! | `bar <id> [<n>]`, `bar go <seconds>` | when `play` has shown a replay: a button of its bar (the settlement `n`; it waits until there is one), or a jump |
 //! | `until plays`, `until watches` | the replay has become a match that goes on, or that a replay again |
@@ -280,6 +282,7 @@ impl Played {
         let sheet = shot::Sheet::new(&self.gpu, self.format, size);
         let (from, drawn) = (Instant::now(), self.asides.drawn);
         let (mut with, mut without, mut steps) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut processor, mut solid) = (Vec::new(), <[Vec<f32>; 6]>::default());
         while from.elapsed().as_secs_f32() < seconds {
             self.waited = 0.0;
             self.run(FRAME, size)?;
@@ -294,6 +297,12 @@ impl Played {
             if over {
                 self.asides.draw(&self.gpu, self.format, &view, size);
             }
+            processor.push(at.elapsed().as_secs_f32() * 1000.0);
+            if let On::Scene(s) = &self.on
+                && let Some(spent) = s.scene.solid_spent()
+            {
+                solid.iter_mut().zip(spent).for_each(|(all, ms)| all.push(ms));
+            }
             self.gpu.device.poll(wgpu::PollType::wait_indefinitely())?;
             let all = if over { &mut with } else { &mut without };
             all.push(at.elapsed().as_secs_f32() * 1000.0);
@@ -304,6 +313,11 @@ impl Played {
             all.get((all.len() * n / 100).min(all.len().saturating_sub(1))).copied().unwrap_or_default()
         };
         println!("{} frames, middle and 95 %: {:.2} and {:.2} ms with the small windows, {:.2} and {:.2} ms without", steps.len(), part(&mut with, 50), part(&mut with, 95), part(&mut without, 50), part(&mut without, 95));
+        println!("until the card has it: {:.2} and {:.2} ms", part(&mut processor, 50), part(&mut processor, 95));
+        if !solid[0].is_empty() {
+            let [told, all, land, stands, hands, gives] = solid.each_mut().map(|all| format!("{:.2}/{:.2}", part(all, 50), part(all, 95)));
+            println!("in 3D: looking at the match {told}, all else {all} (land {land}, what stands and moves {stands}, preparing {hands}, giving {gives})");
+        }
         println!("their own step takes {:.3} and {:.3} ms; they were drawn {} times", part(&mut steps, 50), part(&mut steps, 95), self.asides.drawn - drawn);
         Ok(())
     }
@@ -563,6 +577,14 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 }
                 p.go(0.1, size)?;
             }
+            "over" | "box" | "feet" | "turn" | "at" if matches!(played.as_ref().map(|p| &p.on), Some(On::Scene(_))) => {
+                let p = played.as_mut().context("no match was played")?;
+                let n = rest.split_whitespace().map(str::parse).collect::<Result<Vec<f32>, _>>()?;
+                if let On::Scene(s) = &mut p.on {
+                    hit::steer(&mut s.scene, what, &n, size)?;
+                }
+                p.go(0.1, size)?;
+            }
             "bar" => {
                 let p = played.as_mut().context("no match was played")?;
                 let end = Instant::now() + PATIENCE;
@@ -661,7 +683,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                         text
                     }
                     On::Scene(s) => {
-                        let text = crate::pictures::switch_four().unwrap_or_default();
+                        let text = crate::pictures::switch_four(!s.scene.is_mixed()).unwrap_or_default();
                         s.scene.ui.push_state(text.clone());
                         s.frame(FRAME, size);
                         shot::render_to_png(&gpu, format, size, Path::new(rest), |view, w, x| s.render(&gpu, view, w, x))?;
@@ -979,7 +1001,7 @@ fn frames(h: &mut Home, size: (u32, u32), begun: &mut Vec<Act>, done: impl Fn(&H
         ensure!(started.elapsed() < PATIENCE, "page {}: nothing comes of it", h.menu.page());
         for a in h.frame(FRAME, size) {
             match a {
-                Act::Begin(_) | Act::Load(_) => begun.push(a),
+                Act::Begin(_) | Act::Load(_) | Act::Watch(_) | Act::WatchFrom(..) => begun.push(a),
                 Act::Choose(what) => h.keep_question(what),
                 Act::Help => h.menu.open_help(&mut h.ui),
                 _ => {}

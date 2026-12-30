@@ -193,7 +193,9 @@ impl Critters {
     pub fn on_tick(&mut self, g: &Game, smoke: &mut Vec<Effect>, sounds: &mut Vec<(u16, Pos)>) {
         let (w, now) = (&g.world, g.tick);
         if self.land.cells != (w.w, w.h) {
-            self.clear();
+            if self.land.cells != (0, 0) {
+                self.clear();
+            }
             self.land = Land::of(g);
         }
         self.settle(w, now);

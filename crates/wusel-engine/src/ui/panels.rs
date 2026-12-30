@@ -2495,7 +2495,7 @@ impl Ui {
                     }
                     // (below the way to other pictures)
                     let mut top = y + 32.0;
-                    if crate::options::may_switch_pictures() {
+                    if crate::options::may_switch_four() {
                         self.extras.push(Extra { look: Look::Line, ..Extra::label([x, top + 32.0, WIDE, 4.0], "") });
                         top += 44.0;
                     }
@@ -2512,7 +2512,7 @@ impl Ui {
                 } else {
                     self.fill_original_graphics();
                 }
-                if crate::options::may_switch_pictures() {
+                if crate::options::may_switch_four() {
                     self.way_to_all(36, 32.0, tr!("ui-other-pictures"), Local::SwitchLook);
                 }
             }

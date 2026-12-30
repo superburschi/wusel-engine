@@ -11,7 +11,8 @@ use wusel_game::grid::Pos;
 use wusel_game::idle::Idle;
 use wusel_players::signs::{self, AT_ONCE, ROOM, Sign, Watch, Which};
 
-use super::{Gpu, Scene, landscape, to_screen};
+use super::eye::Eye;
+use super::{Gpu, Scene};
 use crate::sprite::SpriteRef;
 
 /// The middle of a sign is so far above a house's point, in land pixels.
@@ -67,19 +68,12 @@ impl Scene {
             return;
         };
         let g = self.session.game();
-        let camera = self.over_land(w, h);
-        let place = |p: Pos| {
-            let at = landscape::point_pos(p.x as u32, p.y as u32, g.world.height[g.world.idx(p)]);
-            to_screen(&camera, w, h, [at[0], at[1] - ABOVE])
-        };
-        let in_view = |p: Pos| {
-            let [x, y] = place(p);
-            (0.0..w as f32).contains(&x) && (0.0..h as f32).contains(&y)
-        };
-        let own = g.entities.iter().filter(|e| e.alive && e.owner == self.player && matches!(e.kind, Kind::Building(_)) && in_view(e.pos));
+        let eye = Eye::new(&self.solid, self.over_land(w, h), (w, h));
+        let place = |p: Pos| eye.inside(&g.world, p, ABOVE, 0.0);
+        let own = g.entities.iter().filter(|e| e.alive && e.owner == self.player && matches!(e.kind, Kind::Building(_)) && place(e.pos).is_some());
         let seen: Vec<Id> = own.map(|e| e.id).collect();
         self.house_signs.watch.look(&seen, AT_ONCE, |id| sign(g, id, which));
-        let all: Vec<([f32; 2], Sign)> = self.house_signs.watch.iter().filter_map(|(id, sign)| Some((place(g.entities.get(id)?.pos), sign))).collect();
+        let all: Vec<([f32; 2], Sign)> = self.house_signs.watch.iter().filter_map(|(id, sign)| Some((place(g.entities.get(id)?.pos)?, sign))).collect();
         // (made as large as they are seen)
         let wide = side as f32 / self.enlarged;
         for ([x, y], sign) in all {

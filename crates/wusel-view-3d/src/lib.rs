@@ -8,10 +8,12 @@
 
 pub mod air;
 pub mod cast;
+pub mod detail;
 pub mod free;
 pub mod gait;
 mod hand;
 pub mod houses;
+pub mod fourth;
 mod many;
 pub mod maps;
 pub mod pick;

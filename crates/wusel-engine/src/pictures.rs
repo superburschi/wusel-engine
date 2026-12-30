@@ -79,8 +79,13 @@ pub fn four_has_others() -> bool {
 }
 
 /// In Settlers IV: the HD graphics; whoever does not have them can have the tribes of
-/// Settlers III.
-pub fn switch_four() -> Option<String> {
+/// Settlers III. Whoever plays in 3D sees the match flat (`alone`: no other game is part of it).
+pub fn switch_four(alone: bool) -> Option<String> {
+    if options::wants_solid() && alone {
+        let stage = Stage { kind: Pictures::Solid, game: Game::S4, there: &[] };
+        let flat = options::switch_pictures(stage)? == Shown::Originals;
+        return Some(if flat { tr!("look-now-2d") } else { tr!("look-now-3d") });
+    }
     if !options::may_switch_pictures() {
         return None;
     }

@@ -21,7 +21,7 @@ use wusel_view_3d::free::Files;
 use wusel_view_3d::set::{Body, Burst, Found, Home, Move, On, Part, Pieces, Rig, Set, Thing, Yard};
 use wusel_view_3d::terms::{Beast, Doing, Folk, House, Puff, Trade, Ware, Who};
 
-use crate::Painted;
+use crate::{Painted, magic};
 
 pub(crate) const FOLKS: [(Folk, Tribe); 3] = [(Folk::Roman, Tribe::Roman), (Folk::African, Tribe::African), (Folk::Chinese, Tribe::Chinese)];
 
@@ -93,7 +93,7 @@ const WARES: [(Ware, &str); 31] = [
 ];
 
 /// What lies about on some maps, by the words of `wusel_view_3d::maps`.
-const LYING: [(&str, &str); 8] = [
+const LYING: [(&str, &str); 11] = [
     ("gate", "lo_gate01"),
     ("wreck", "lo_wreck02"),
     ("skeleton", "lo_bones_02"),
@@ -102,6 +102,9 @@ const LYING: [(&str, &str); 8] = [
     ("spire", "lo_lavarock00"),
     ("peak", "lo_lavarock01"),
     ("crag", "lo_lavarock02"),
+    ("agave", "lo_agave01"),
+    ("seaweed", "lo_waterplant01"),
+    ("shell", "lo_shell01"),
 ];
 
 pub(crate) const HOUSES: [(House, &str); 32] = [
@@ -377,6 +380,7 @@ impl Set for Tenth {
             }
             Who::Donkey => body(DONKEY.into(), DONKEY.into()),
             Who::Boat => body(BOAT.into(), BOAT.into()),
+            Who::Machine(_) => return None,
             Who::Ship(folk) => {
                 let name = format!("{SHIP}{}", self.ship(find(&FOLKS, folk)?.name())?.tribe.name());
                 body(name.clone(), name)
@@ -413,7 +417,7 @@ impl Set for Tenth {
                 }))
             }
             Who::Donkey => self.donkey.moves(act(doing)?.0, held).map(plain),
-            Who::Boat => None,
+            Who::Boat | Who::Machine(_) => None,
             Who::Ship(folk) => {
                 let ship = self.ship(find(&FOLKS, folk)?.name())?;
                 match doing {
@@ -639,6 +643,8 @@ impl Set for Tenth {
         }
         // Its houses never burn
         all.push(Effect::flames(FLAMES));
+        // ... and it knows no magic
+        all.extend(smoke.map(magic::effects).unwrap_or_default());
         Ok(Some((self.data.puffs(&all)?, all)))
     }
 
@@ -661,6 +667,7 @@ impl Set for Tenth {
             Puff::NoSoldiers => "sleep_nosoldier",
             Puff::NoCoins => "sleep_nocoin",
             Puff::NoSoldiersNoCoins => "sleep_nosoldierandcoin",
+            other => other.name(),
         })
     }
 }

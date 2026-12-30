@@ -10,7 +10,9 @@ use anyhow::Result;
 use wusel_gpu::Camera;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
-use wusel_gpu3d::{Light, Renderer, Terrain, View, World};
+use wusel_gpu3d::land::Look;
+use wusel_gpu3d::{Light, Place, Renderer, Terrain, View, World};
+use wusel_land::{Land, Shape};
 use wusel_view_s2::scene::Scene;
 
 use crate::air::Air;
@@ -18,11 +20,13 @@ use crate::cast::{Cast, everybody};
 use crate::free::{Files, Free};
 use crate::hand::{Hand, submit};
 use crate::pick::Sight;
+use crate::maps::{Country, Scale};
 use crate::pose::Site;
-use crate::second::{Choice, Second, homes, names};
+use crate::second::{BEASTS, Choice, Second, homes, names};
 use crate::set::{Set, Sets};
 use crate::stage::Stage;
 use crate::stock::{Shelf, Stock, Wanted};
+use crate::terms::Who;
 use crate::{Ground, wild};
 
 /// Where everything comes from.
@@ -173,59 +177,115 @@ impl Show {
     }
 }
 
-/// A match of the second game, or of the first one: it is told by the same scene as `wusel-view-s2` draws, but
-/// with the whole map in it.
-pub struct Played {
+/// What a game's world is to whoever looks at it, whatever the rules are that it follows: how its nodes lie
+/// in space, and what stands on them.
+pub trait Realm {
+    fn shape(&self) -> &Shape;
+
+    fn scale(&self) -> Scale;
+
+    /// Where a node of the game is here.
+    fn node(&self, x: u16, y: u16) -> (i32, i32);
+
+    /// And the game's node next to a place.
+    fn nearest(&self, at: [f32; 2]) -> (u16, u16);
+
+    /// How high one stands on each node.
+    fn levels(&self) -> &[f32];
+
+    /// The lowest and the highest of them.
+    fn ends(&self) -> [f32; 2];
+
+    /// How high it is somewhere, but for what is between the nodes.
+    fn level(&self, [x, z]: [f32; 2]) -> f32 {
+        let (shape, levels) = (self.shape(), self.levels());
+        let [column, row] = shape.grid(x, z);
+        let spot = shape.spot(column, row);
+        (0..3).map(|i| levels[shape.index(spot.corners[i])] * spot.near[i]).sum()
+    }
+
+    /// Does a flag stand there that one can press?
+    fn has_flag(&self, _: (u16, u16)) -> bool {
+        false
+    }
+
+    /// All houses that the player knows: their nodes as the game counts them, where they stand, and the lowest and
+    /// the highest corner of each in its own directions.
+    fn boxes<'a>(&'a self, stock: &'a Stock) -> Box<dyn Iterator<Item = ((u16, u16), Place, [[f32; 3]; 2])> + 'a>;
+
+    /// What the player knows of the land, if the renderer has not been told yet: see [`Renderer::known`].
+    fn known(&mut self) -> Option<Vec<u8>>;
+}
+
+/// All that has to be on the card before a match can be shown.
+pub(crate) struct Loaded {
+    pub ground: Look,
+    pub stock: Stock,
+    pub cast: Cast,
+    pub air: Option<Air>,
+    pub crowd: Crowd,
+}
+
+/// `names`: what may grow and lie about there; `large`: how large the ground is painted, and how it looks.
+pub(crate) fn load(
+    gpu: &Gpu,
+    renderer: &Renderer,
+    Sources { fourth, files, sets }: &Sources,
+    (wanted, names, large): (&Wanted, impl Iterator<Item = &'static str> + Send, (f32, Country)),
+    all: &[Who],
+) -> Result<Loaded> {
+    let began = std::time::Instant::now();
+    let after = |what: &str| log::info!("{what} after {:.1} s", began.elapsed().as_secs_f32());
+    let things = || -> Result<_> {
+        let mut shelf = Shelf::default();
+        let mut stock = Stock::new(gpu, renderer, sets, wanted, &mut shelf)?;
+        after("houses");
+        stock.sow(gpu, renderer, names, &mut shelf)?;
+        after("plants");
+        let air = Air::new(gpu, renderer, sets)?;
+        let cast = Cast::new(gpu, renderer, sets, all, (&stock, &shelf, air.as_ref()))?;
+        after("people");
+        Ok((stock, air, cast, Crowd::new(gpu, renderer, shelf.models, shelf.kinds, Vec::new())))
+    };
+    // The ground of the fourth game and the models of all others have nothing to do with each other
+    let (ground, things) = std::thread::scope(|scope| {
+        let ground = scope.spawn(|| {
+            let look = wild::ground(renderer, large, (fourth, files));
+            after("ground");
+            look
+        });
+        let things = things();
+        (ground.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), things)
+    });
+    let (ground, (stock, air, cast, crowd)) = (ground?, things?);
+    gpu.memory().inspect(|memory| log::info!("the card's memory: {memory}"));
+    sets.rest();
+    Ok(Loaded { ground, stock, cast, air, crowd })
+}
+
+/// A match on the stage. That of the second game, or of the first one, is told by the same scene as `wusel-view-s2`
+/// draws, but with the whole map in it. Any other game brings its own [`Realm`].
+pub struct Played<R = Second> {
     pub show: Show,
     pub stage: Stage,
-    pub second: Second,
+    pub realm: R,
 }
 
 impl Played {
-    pub fn new(gpu: &Gpu, renderer: Renderer, Sources { fourth, files, sets, .. }: &Sources, scene: &Scene, choice: &Choice) -> Result<Played> {
-        let cast = Second::cast(scene, &sets.folks().into_iter().collect::<Vec<_>>(), choice);
+    pub fn new(gpu: &Gpu, renderer: Renderer, sources: &Sources, scene: &Scene, choice: &Choice) -> Result<Played> {
+        let cast = Second::cast(scene, &sources.sets.folks().into_iter().collect::<Vec<_>>(), choice);
         let folks: std::collections::BTreeSet<_> = cast.iter().map(|(_, by)| *by).collect();
         let houses = homes(scene);
         let wanted = Wanted { houses: folks.iter().flat_map(|folk| houses.iter().map(|house| (*folk, *house))).collect(), folks, alive: true };
-        let began = std::time::Instant::now();
-        let after = |what: &str| log::info!("{what} after {:.1} s", began.elapsed().as_secs_f32());
-        let things = || -> Result<_> {
-            let mut shelf = Shelf::default();
-            let mut stock = Stock::new(gpu, &renderer, sets, &wanted, &mut shelf)?;
-            after("houses");
-            stock.sow(gpu, &renderer, names(&scene.land), &mut shelf)?;
-            after("plants");
-            let air = Air::new(gpu, &renderer, sets)?;
-            let company = Cast::new(gpu, &renderer, sets, &everybody(&wanted.folks), (&stock, &shelf, air.as_ref()))?;
-            after("people");
-            Ok((stock, air, company, Crowd::new(gpu, &renderer, shelf.models, shelf.kinds, Vec::new())))
-        };
-        // (one doesn't have to wait for the other)
-        let (ground, things) = std::thread::scope(|scope| {
-            let ground = scope.spawn(|| {
-                let look = wild::ground(&renderer, Second::large(&scene.land), (fourth, files));
-                after("ground");
-                look
-            });
-            let things = things();
-            (ground.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), things)
-        });
-        let (ground, (stock, air, company, crowd)) = (ground?, things?);
-        let (second, land) = Second::new(scene, &stock, cast, choice);
-        let terrain = renderer.terrain(gpu, land, &ground);
-        after("land");
-        gpu.memory().inspect(|memory| log::info!("the card's memory: {memory}"));
-        // (they are only read once, and are large)
-        sets.rest();
-        let mut played = Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, company, air), second };
+        let loaded = load(gpu, &renderer, sources, (&wanted, names(&scene.land), Second::large(&scene.land)), &everybody(&wanted.folks, &BEASTS))?;
+        let (realm, land) = Second::new(scene, &loaded.stock, cast, choice);
+        let mut played = Played::of(gpu, renderer, loaded, realm, land);
         played.tell(scene);
         // (paths and all that would otherwise come little by little while somebody looks)
         played.show.terrain.settle(gpu);
-        after("changes");
         Ok(played)
     }
 
-    /// What there is to be seen from now on.
     pub fn tell(&mut self, scene: &Scene) {
         self.tell_on(scene, 0..scene.land.height.into());
     }
@@ -234,11 +294,25 @@ impl Played {
     /// it stays as it was told the last time.
     pub fn tell_on(&mut self, scene: &Scene, rows: Range<usize>) {
         self.show.handed();
-        self.second.show(scene, rows, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
+        self.realm.show(scene, rows, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
+    }
+}
+
+impl<R: Realm> Played<R> {
+    pub(crate) fn of(gpu: &Gpu, renderer: Renderer, Loaded { ground, stock, cast, air, crowd }: Loaded, realm: R, land: Land) -> Played<R> {
+        let terrain = renderer.terrain(gpu, land, &ground);
+        Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, cast, air), realm }
+    }
+
+    /// Tells the renderer what the player knows of the land by now; before each picture.
+    fn know(&mut self, gpu: &Gpu) {
+        if let Some(known) = self.realm.known() {
+            self.show.renderer.known(gpu, self.realm.shape(), &known);
+        }
     }
 
     pub fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), view: &View) {
-        self.second.know(gpu, &mut self.show.renderer);
+        self.know(gpu);
         let time = self.stage.time();
         self.show.draw(gpu, target, size, view, time, Some(&mut self.stage));
     }
@@ -246,23 +320,29 @@ impl Played {
     /// See [`Show::prepare`]; [`Show::paint`] and [`Show::handed`] follow.
     pub fn prepare(&mut self, gpu: &Gpu, size: (u32, u32), view: &View) {
         self.show.handed();
-        self.second.know(gpu, &mut self.show.renderer);
+        self.know(gpu);
         let time = self.stage.time();
         self.show.prepare(gpu, size, view, time, Some(&mut self.stage));
     }
 
     /// What is where on the picture, for whoever has a mouse or wants to draw something on it.
-    pub fn sight(&self, view: &View, size: (u32, u32)) -> Sight<'_> {
+    pub fn sight(&self, view: &View, size: (u32, u32)) -> Sight<'_, R> {
         Sight::new(self, view, [size.0 as f32, size.1 as f32])
+    }
+
+    /// What the camera looks at, and how far around it something can be seen: nobody has to tell more.
+    pub fn about(view: &View) -> ([f32; 2], f32) {
+        let ([x, _, z], far) = view.reach(wild::fades(view)[1]);
+        ([x, z], far)
     }
 
     /// Where a node of the scene is.
     pub fn place(&self, x: u16, y: u16) -> [f32; 2] {
-        self.show.terrain.shape.place(self.second.node(x, y))
+        self.show.terrain.shape.place(self.realm.node(x, y))
     }
 
     pub fn pixels(&self) -> [f32; 2] {
-        self.second.pixels()
+        self.realm.scale().pixels
     }
 
     /// For a [`crate::pose::Pose`]: what a flat picture with this camera shows.
@@ -273,14 +353,14 @@ impl Played {
         keep: &'a dyn Fn([f32; 2]) -> [f32; 2],
         walls: &'a dyn Fn([f32; 3]) -> bool,
     ) -> Site<'a> {
-        Site { ground: self.show.ground(), flat: self.second.scale().flat(), camera, size, keep, walls }
+        Site { ground: self.show.ground(), flat: self.realm.scale().flat(), camera, size, keep, walls }
     }
 
     /// Is that in a house, or so close to its wall that one would see through it?
     pub fn walls(&self, [x, y, z]: [f32; 3]) -> bool {
         const CLOSE: f32 = 0.7;
-        let shape = &self.second.shape;
-        self.second.boxes(&self.stage.stock).any(|(_, place, [low, high])| {
+        let shape = self.realm.shape();
+        self.realm.boxes(&self.stage.stock).any(|(_, place, [low, high])| {
             let [dx, dz] = shape.way([place.at[0], place.at[2]], [x, z]);
             let at = place.within([dx, y - place.at[1], dz]);
             let close = CLOSE / place.size;

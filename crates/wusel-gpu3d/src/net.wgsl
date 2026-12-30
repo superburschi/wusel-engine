@@ -6,6 +6,7 @@
 const LAYERS: i32 = 12;
 const STEPPE: i32 = 1;
 const ROCK: i32 = 5;
+const SNOW: i32 = 6;
 const LAVA: i32 = 7;
 const PATH: i32 = 9;
 const WOOD: i32 = 10;

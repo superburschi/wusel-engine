@@ -207,7 +207,7 @@ impl Stage {
         let time = self.gaits.time;
         let act = self.cast.act(body, gait.doing, actor.holds);
         let [x, z] = gait.at;
-        let place = Place::new([x, ground.height(x, z), z], gait.turn, actor.size).owned(actor.owner);
+        let place = Place::new([x, ground.height(x, z) + actor.up, z], gait.turn, actor.size).owned(actor.owner);
         let somebody = self.cast.somebody(body);
         let mut mover = Mover::new(somebody.figure, place, gait.step);
         mover.before = gait.before(time);
@@ -254,9 +254,10 @@ impl Stage {
     }
 
     /// Something in the air whose source is still there: it has to be told every time, always with the same key.
+    /// Its age counts when it is told for the first time.
     pub fn blows(&mut self, key: u64, cloud: Cloud) {
         let (time, stamp) = (self.gaits.time, self.stamp);
-        let new = Lasting { stamp, born: time, ended: None, cloud };
+        let new = Lasting { stamp, born: time - cloud.age, ended: None, cloud };
         match self.lasting.get_mut(&key) {
             Some(old) if old.ended.is_none() => *old = Lasting { born: old.born, ..new },
             // What is left of the last one goes on by itself
@@ -415,6 +416,12 @@ impl Stage {
     /// and south.
     pub fn leans(&mut self, (kind, place): Put, lean: [f32; 2]) {
         self.movers.extend(self.cast.grown(kind).map(|figure| Mover { lean, ..Mover::new(figure, place, Step::default()) }));
+    }
+
+    /// The same for something that is not all there yet: only what is lower than `top` in the world.
+    pub fn rises(&mut self, (kind, place): Put, top: f32) {
+        let cut = Some(Cut::Above(top));
+        self.movers.extend(self.cast.grown(kind).map(|figure| Mover { cut, ..Mover::new(figure, place, Step::default()) }));
     }
 
     /// A ship that is being built, from 0 to 1.

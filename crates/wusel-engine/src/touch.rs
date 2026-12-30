@@ -9,7 +9,8 @@
 //!   in select mode (touch button) it draws a selection box right away
 //! - two fingers: pinch to zoom (mouse wheel) and pan at the same time
 //!   (middle-button drag at the midpoint; the game zooms around the cursor
-//!   while dragging, so both fingers stay on the same spots of the map)
+//!   while dragging, so both fingers stay on the same spots of the map); in 3D they turn the view when they
+//!   turn, and tilt it when both go up or down ([`TouchInput::turned`])
 
 use std::time::{Duration, Instant};
 use winit::dpi::PhysicalPosition;
@@ -85,6 +86,12 @@ pub struct TouchInput {
     pub select: bool,
     /// Where the finger came down a held one chooses an order from a ring.
     pub ring: bool,
+    /// The view can be turned and tilted: two fingers do that, too.
+    pub turns: bool,
+    /// So many steps to the right and further up they have done since somebody took them away.
+    pub turned: [f32; 2],
+    /// Finds out what two fingers mean, as in the other games.
+    pair: wusel_input::touch::Touch,
 }
 
 impl Default for TouchInput {
@@ -102,6 +109,9 @@ impl Default for TouchInput {
             line: None,
             select: false,
             ring: false,
+            turns: false,
+            turned: [0.0; 2],
+            pair: Default::default(),
         }
     }
 }
@@ -142,6 +152,7 @@ impl TouchInput {
     /// Scale the tap tolerance with the screen (about 1/45 of its height).
     pub fn set_screen(&mut self, height: u32) {
         self.slop = (height as f64 / 45.0).max(12.0);
+        self.pair.set_height(height as f32);
     }
 
     fn spread(&self) -> f64 {
@@ -191,6 +202,8 @@ impl TouchInput {
     pub fn let_go(&mut self) {
         self.fingers.clear();
         self.mode = Mode::Idle;
+        self.pair = Default::default();
+        self.pair.set_height(self.slop as f32 * 45.0);
     }
 
     /// Whether this finger, which is lifted now, has only tapped where a match says what it is waiting
@@ -217,6 +230,7 @@ impl TouchInput {
     pub fn handle(&mut self, t: Touch, menu: bool) -> Vec<WindowEvent> {
         let p = (t.location.x, t.location.y);
         let mut out = Vec::new();
+        let only_turns = self.turn(&t, menu);
         match t.phase {
             TouchPhase::Started => {
                 self.fingers.retain(|f| f.0 != t.id);
@@ -267,6 +281,7 @@ impl TouchInput {
                         }
                     }
                     Mode::Pan | Mode::Box | Mode::Ring => out.extend(self.drag(p, menu)),
+                    Mode::Pinch if only_turns => {}
                     Mode::Pinch => {
                         let s = self.spread();
                         if self.pinch > 1.0 && s > 1.0 {
@@ -342,6 +357,37 @@ impl TouchInput {
             }
         }
         out
+    }
+
+    /// Whether two fingers turn or tilt the view, or have not moved far enough to say what they do. Then they do
+    /// not move the map.
+    fn turn(&mut self, t: &Touch, menu: bool) -> bool {
+        use wusel_input::action::{Action, Context};
+        use wusel_input::touch::Gesture;
+        use wusel_input::device::TouchPhase as Phase;
+        self.pair.turns = self.turns;
+        let mut out = Vec::new();
+        self.pair.set_contexts(if menu { &[Context::Menu] } else { &[Context::Match] }, &mut out);
+        out.clear();
+        let phase = match t.phase {
+            TouchPhase::Started => Phase::Down,
+            TouchPhase::Moved => Phase::Move,
+            TouchPhase::Ended => Phase::Up,
+            TouchPhase::Cancelled => Phase::Cancel,
+        };
+        self.pair.event(t.id, phase, t.location.x as f32, t.location.y as f32, &mut out);
+        for g in &out {
+            let Gesture::Act(act) = g else { continue };
+            match act.action {
+                Action::TurnLeft => self.turned[0] -= act.amount,
+                Action::TurnRight => self.turned[0] += act.amount,
+                Action::TiltUp => self.turned[1] += act.amount,
+                Action::TiltDown => self.turned[1] -= act.amount,
+                _ => {}
+            }
+        }
+        // (where they move it, it says where they are)
+        self.turns && !menu && !out.iter().any(|g| matches!(g, Gesture::Point(..)))
     }
 
     fn drag(&mut self, p: (f64, f64), menu: bool) -> Vec<WindowEvent> {
@@ -469,6 +515,32 @@ mod tests {
             WindowEvent::CursorMoved { position, .. } => assert_eq!(position.x, 200.0),
             _ => unreachable!(),
         }
+    }
+
+    /// Two fingers that turn leave the map where it is, or take it along; both up only tilts.
+    #[test]
+    fn two_fingers_turn_and_tilt_in_3d() {
+        let run = |turns: bool, ways: [[f64; 2]; 2]| {
+            let mut t = TouchInput { turns, ..TouchInput::default() };
+            t.set_screen(900);
+            t.handle(touch(1, TouchPhase::Started, 300.0, 300.0), false);
+            t.handle(touch(2, TouchPhase::Started, 500.0, 300.0), false);
+            let mut wheel = false;
+            for i in 1..=20 {
+                for (n, x) in [(0, 300.0), (1, 500.0)] {
+                    let by = ways[n].map(|w| w * f64::from(i) / 20.0);
+                    let out = t.handle(touch(n as u64 + 1, TouchPhase::Moved, x + by[0], 300.0 + by[1]), false);
+                    wheel |= names(&out).contains(&"wheel".to_string());
+                }
+            }
+            (t.turned, wheel)
+        };
+        let (tilted, wheel) = run(true, [[0.0, -120.0], [0.0, -120.0]]);
+        assert!(tilted[1] > 1.0 && tilted[0] == 0.0 && !wheel, "{tilted:?}");
+        let (turned, _) = run(true, [[60.0, 150.0], [-60.0, -150.0]]);
+        assert!(turned[0].abs() > 1.0 && turned[1] == 0.0, "{turned:?}");
+        assert_eq!(run(false, [[0.0, -120.0], [0.0, -120.0]]).0, [0.0; 2], "the flat picture does not turn");
+        assert!(run(true, [[-100.0, 0.0], [100.0, 0.0]]).1, "and pinching goes on");
     }
 
     #[test]

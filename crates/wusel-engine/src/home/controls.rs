@@ -99,9 +99,10 @@ impl Set {
         Self::new("s3", "keys-s3", keys.actions.clone(), bindings, |i| i.context == Context::Match && keys.has(i.action))
     }
 
-    fn s4(changes: &Controls, layout: Layout) -> Self {
+    fn s4(changes: &Controls, layout: Layout, solid: bool) -> Self {
         let Layout { same, wasd } = layout;
-        let keys = crate::keys::Keys::new(crate::keys::Rules { same, wasd, ..crate::keys::Rules::now(options::on("game_speed") || options::on("host_speed")) }, changes);
+        let now = crate::keys::Rules::now(options::on("game_speed") || options::on("host_speed"));
+        let keys = crate::keys::Keys::new(crate::keys::Rules { same, wasd, solid, ..now }, changes);
         let has = |i: &ActionInfo| i.context == Context::Match && keys.has(i.action);
         Self::new("s4", "keys-s4", keys.actions.clone(), keys.bindings.clone(), has)
     }
@@ -117,7 +118,7 @@ impl Set {
         let set = |g: &GameId| match g {
             GameId::S1 | GameId::S2 => Self::s2(changes, layout, solid),
             GameId::S3 => Self::s3(changes, layout),
-            GameId::S4 => Self::s4(changes, layout),
+            GameId::S4 => Self::s4(changes, layout, solid),
             GameId::Wl => Self::wl(changes, layout),
         };
         games.iter().map(set).collect()
@@ -125,7 +126,7 @@ impl Set {
 
     /// What more than one of these games can do, once for all of them; the games then know
     /// which of their lines that are. Nothing if each has its own keys.
-    fn one(changes: &Controls, layout: Layout, games: &mut [Set]) -> Option<Self> {
+    fn one(changes: &Controls, layout: Layout, games: &mut [Set], solid: bool) -> Option<Self> {
         if !layout.same {
             return None;
         }
@@ -137,7 +138,7 @@ impl Set {
             s.lines.sort_by_key(|i| shared.iter().position(|f| f.is(&i.id)).map_or(0, |n| n + 1));
         }
         let profile = Profile { pad: pad_style(), ..Profile::new(Game::S4) };
-        let (actions, bindings) = alike::functions(profile, layout, changes);
+        let (actions, bindings) = alike::functions(profile, layout, solid, changes);
         let mut one = Self::new(ONE, "keys-one", actions, bindings, |_| false);
         // (in the order of the table)
         one.lines = shared.iter().filter_map(|f| one.actions.list().iter().find(|i| i.id == f.id).cloned()).collect();
@@ -411,7 +412,7 @@ fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
         ("places", "match.building_sites", "Space", ""),
         ("statistics", "match.statistics", "F8", "s3"),
         ("look", "match.switch_look", "F7", ""),
-        ("walk", "match.walk", "'w'", "s2"),
+        ("walk", "match.walk", "'w'", ""),
         ("undo", "match.s4_take_back", "Ctrl+'z'", "s4"),
         ("redo", "match.s4_give_again", "Ctrl+'y'", "s4"),
         ("rebuild", "match.s4_build_again", "Ctrl+Delete", "s4"),
@@ -479,7 +480,7 @@ impl Keys {
             titles.extend(files::folder(GameId::S3).map(|f| crate::table::s3::titles(&f)).unwrap_or_default());
             titles
         });
-        self.sets = Set::one(&self.changes, layout, &mut games).into_iter().chain([Set::pages(&self.changes)]).chain(games).collect();
+        self.sets = Set::one(&self.changes, layout, &mut games, options::wants_solid()).into_iter().chain([Set::pages(&self.changes)]).chain(games).collect();
     }
 
     fn find(&self, id: &str) -> Option<(usize, usize)> {
@@ -637,7 +638,7 @@ mod tests {
     fn keys_with(changes: &str, layout: Layout) -> Keys {
         let changes = Controls::parse(changes);
         let mut games = Set::of_games(&changes, layout, &GAMES, true);
-        let one = Set::one(&changes, layout, &mut games);
+        let one = Set::one(&changes, layout, &mut games, true);
         let sets = one.into_iter().chain([Set::pages(&changes)]).chain(games).collect();
         Keys { changes, sets, titles: None, waiting: None, old: false }
     }
@@ -954,7 +955,7 @@ mod tests {
             // (with the keys of every option)
             let rules = crate::keys::Rules {
                 more, same, wasd, strategy: true, speed: more, fullscreen: true, look: true, chains: true,
-                standing: true, settings: true, debug: true, houses: true, back: true,
+                standing: true, settings: true, debug: true, houses: true, back: true, solid: true,
             };
             let s4 = crate::keys::Keys::new(rules, &none());
             let sets = [
@@ -1006,13 +1007,13 @@ mod tests {
     fn texts_say_a_key_once() {
         let of = |layout| labels_of(&Set::of_games(&Controls::default(), layout, &GAMES, true)).into_iter().map(|l| l.1).collect::<Vec<_>>();
         assert_eq!(of(SAME), [
-            "F11", "Shift + F1", "End", "F1", "Ctrl + F1", "Space", "F8", "F7", "W", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
+            "F11", "Shift + F1", "End", "F1", "Ctrl + F1", "Space", "F8", "F7", "Ctrl + W", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
         ]);
         // (that of Widelands has another key for it)
         assert!(of(Layout::default())[0].starts_with("F11 ("), "{:?}", of(Layout::default()));
         // Where the letters move the map, walking has another key, and the texts say so
-        for same in [false, true] {
-            assert_eq!(of(Layout { same, wasd: true })[8], "Shift + W");
+        for (same, walk) in [(false, "Shift + W (IV: Ctrl + W)"), (true, "Ctrl + W")] {
+            assert_eq!(of(Layout { same, wasd: true })[8], walk);
         }
     }
 }

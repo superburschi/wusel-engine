@@ -70,7 +70,12 @@ pub struct View {
     pub zoom: f32,
     pub width: u32,
     pub height: u32,
+    /// In 3D the camera may have turned, clockwise from the north: what is left and right goes by it.
+    pub turned: f32,
 }
+
+/// So much longer on the land is a pixel down than one to the right.
+const DEEP: f32 = 1.732;
 
 impl View {
     pub fn new(cam: &crate::camera::Camera, width: u32, height: u32) -> Self {
@@ -79,14 +84,27 @@ impl View {
             zoom: cam.zoom,
             width,
             height,
+            turned: 0.0,
         }
+    }
+
+    /// So far from the middle one sees to the sides, and up and down, in world pixels.
+    fn reach(&self) -> [f32; 2] {
+        let [x, y] = [self.width, self.height].map(|n| n as f32 / 2.0 / self.zoom.max(0.01));
+        let (sin, cos) = self.turned.sin_cos();
+        [x * cos.abs() + y * DEEP * sin.abs(), x * sin.abs() / DEEP + y * cos.abs()]
     }
 
     /// Screen pixel of a world pixel position.
     fn screen(&self, w: [f32; 2]) -> (i32, i32) {
+        let [mut x, mut y] = [w[0] - self.center[0], w[1] - self.center[1]];
+        if self.turned != 0.0 {
+            let (sin, cos) = self.turned.sin_cos();
+            [x, y] = [x * cos + y * DEEP * sin, y * cos - x * sin / DEEP];
+        }
         (
-            ((w[0] - self.center[0]) * self.zoom + self.width as f32 / 2.0).floor() as i32,
-            ((w[1] - self.center[1]) * self.zoom + self.height as f32 / 2.0).floor() as i32,
+            (x * self.zoom + self.width as f32 / 2.0).floor() as i32,
+            (y * self.zoom + self.height as f32 / 2.0).floor() as i32,
         )
     }
 
@@ -1051,8 +1069,7 @@ fn music_gain(volume: u8) -> f32 {
 /// Rows and per-row column ranges of map cells that can be on screen.
 fn visible_cells(view: &View, world: &World) -> (i32, i32, impl Fn(i32) -> (i32, i32)) {
     let (w, h) = (world.w, world.h);
-    let half_w = view.width as f32 / 2.0 / view.zoom.max(0.01);
-    let half_h = view.height as f32 / 2.0 / view.zoom.max(0.01);
+    let [half_w, half_h] = view.reach();
     let (left, right) = (view.center[0] - half_w, view.center[0] + half_w);
     let y0 = (((view.center[1] - half_h) / TILE_H).floor() as i32 - 2).clamp(0, h);
     // heights lift cells up to ~300 px
@@ -1126,6 +1143,7 @@ pub fn self_test(root: &Path) -> anyhow::Result<()> {
         zoom: 1.0,
         width: 1000,
         height: 600,
+        turned: 0.0,
     };
     println!("playing GUI click, axe (left), hammer (right), tree fall (centre)");
     audio.gui_click();
@@ -1181,6 +1199,7 @@ mod tests {
             zoom: 1.0,
             width: 800,
             height: 600,
+            turned: 0.0,
         };
         // in the middle: as loud as in the original at its usual zoom, and neither left nor right
         assert_eq!(a.positional(&view, [0.0, 0.0]), (37, 63));
@@ -1189,6 +1208,11 @@ mod tests {
         assert!(v < 37 && v > 18 && pan > 90, "{v} {pan}");
         // off-screen to the left
         assert_eq!(a.positional(&view, [-500.0, 0.0]).0, 0);
+        // whoever looks east has the south on the right, and the west behind
+        let east = View { turned: std::f32::consts::FRAC_PI_2, ..view };
+        assert!(a.positional(&east, [0.0, 100.0]).1 > 85 && a.positional(&east, [0.0, -100.0]).1 < 40);
+        assert_eq!(a.positional(&east, [200.0, 0.0]).1, 63);
+        assert!(east.screen([200.0, 0.0]).1 < 300 && east.reach()[1] < view.reach()[1] && east.reach()[0] > view.reach()[0]);
         // from farthest away to nearest
         let at = |zoom: f32| a.positional(&View { zoom, ..view }, [0.0, 0.0]).0;
         assert_eq!([0.25, 0.584, 2.0, 3.0, 5.0].map(at), [20, 20, 78, 120, 120]);
@@ -1206,7 +1230,7 @@ mod tests {
     #[test]
     fn many_equal_sounds_of_work() {
         const { assert!(EQUAL == 3) };
-        let view = View { center: [0.0, 0.0], zoom: 1.0, width: 800, height: 600 };
+        let view = View { center: [0.0, 0.0], zoom: 1.0, width: 800, height: 600, turned: 0.0 };
         let (mut a, mut mixer) = heard_here(Path::new("/nonexistent"));
         let sample = Arc::new(Sample { rate: 1000, channels: 1, data: vec![0.01; 1000] });
         let theirs = Theirs::default();
@@ -1288,6 +1312,7 @@ mod tests {
             zoom: 1.0,
             width: 1600,
             height: 900,
+            turned: 0.0,
         };
         let mut sounds: HashMap<u16, usize> = HashMap::new();
         let mut moving = Moving::of(&game);

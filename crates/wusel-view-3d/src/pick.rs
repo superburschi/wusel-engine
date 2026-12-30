@@ -9,7 +9,7 @@ use wusel_land::{DEEP, Shape};
 use wusel_view_s2::view::Window;
 
 use crate::second::Second;
-use crate::view::Played;
+use crate::view::{Played, Realm};
 use crate::{Ground, wild};
 
 /// A node, as the scene counts them.
@@ -103,10 +103,10 @@ impl Again {
 }
 
 /// Everywhere the map is seen, and the highest there is.
-fn around(second: &Second, view: &View) -> (Vec<Again>, f32) {
-    let shape = &second.shape;
+fn around<R: Realm>(realm: &R, view: &View) -> (Vec<Again>, f32) {
+    let shape = realm.shape();
     let ([x, _, z], far) = view.reach(wild::fades(view)[1]);
-    let [low, high] = second.ends();
+    let [low, high] = realm.ends();
     // (a hill is a little higher than its nodes, and a house stands beside its node)
     let top = high + shape.field / 2.0;
     (Again::seen(view, shape, [low, top], rounds(shape, [x, z], far + 4.0 * shape.field)), top)
@@ -114,18 +114,18 @@ fn around(second: &Second, view: &View) -> (Vec<Again>, f32) {
 
 /// The parts of the map of which anything could be on the picture, or throw a shadow into it: whatever moves
 /// elsewhere needs not to be told. Each node is in one of them at most.
-pub fn parts(second: &Second, view: &View) -> Vec<Window> {
+pub fn parts<R: Realm>(realm: &R, view: &View) -> Vec<Window> {
     /// So many fields they are wide and high
     const SIDE: i32 = 8;
     /// How far somebody is from their node at most, in fields, and how far a ship and its shadow reach
     const OFF: f32 = 1.5;
     const REACH: f32 = 16.0;
-    let (shape, [low, _], (rounds, top)) = (&second.shape, second.ends(), around(second, view));
+    let (shape, [low, _], (rounds, top)) = (realm.shape(), realm.ends(), around(realm, view));
     let (edges, ([ex, _, ez], far)) = (view.edges(), view.reach(wild::fades(view)[1]));
     let half = [SIDE as f32 / 2.0 * shape.field, (top - low) / 2.0, SIDE as f32 / 2.0 * shape.field * DEEP];
     let radius = half.iter().map(|h| h * h).sum::<f32>().sqrt() + OFF * shape.field + REACH;
     let seen = |x: i32, y: i32| {
-        let node = second.node((x + SIDE / 2).min(shape.columns - 1) as u16, (y + SIDE / 2).min(shape.rows - 1) as u16);
+        let node = realm.node((x + SIDE / 2).min(shape.columns - 1) as u16, (y + SIDE / 2).min(shape.rows - 1) as u16);
         let [x, z] = shape.place(node);
         // (the map ends in the midst of some, and goes on on its other side)
         let torn = shape.again().filter(|_| node.0 < SIDE || node.0 >= shape.columns - SIDE).map(|[right, _]| right);
@@ -143,8 +143,8 @@ pub fn parts(second: &Second, view: &View) -> Vec<Window> {
 }
 
 /// A match as one sees it with a camera.
-pub struct Sight<'a> {
-    played: &'a Played,
+pub struct Sight<'a, R = Second> {
+    played: &'a Played<R>,
     view: View,
     size: [f32; 2],
     /// Everywhere the map is seen
@@ -155,30 +155,30 @@ pub struct Sight<'a> {
     zoom: f32,
 }
 
-impl<'a> Sight<'a> {
+impl<'a, R: Realm> Sight<'a, R> {
     /// `size` of the picture in pixels.
-    pub fn new(played: &'a Played, view: &View, size: [f32; 2]) -> Sight<'a> {
-        let shape = &played.second.shape;
-        let (rounds, top) = around(&played.second, view);
+    pub fn new(played: &'a Played<R>, view: &View, size: [f32; 2]) -> Sight<'a, R> {
+        let shape = played.realm.shape();
+        let (rounds, top) = around(&played.realm, view);
         Sight { played, view: *view, size, rounds, top, zoom: shape.field / played.pixels()[0] / view.pixel(size[1]) }
     }
 
     /// From node to node in the world.
     pub fn field(&self) -> f32 {
-        self.played.second.shape.field
+        self.played.realm.shape().field
     }
 
     /// What is under a place, in pixels from the upper left corner.
     pub fn under(&self, [x, y]: [f32; 2]) -> Under {
         let [from, way] = self.view.ray([x / self.size[0], y / self.size[1]]);
-        let (second, stage) = (&self.played.second, &self.played.stage);
+        let (realm, stage) = (&self.played.realm, &self.played.stage);
         // (without perspective the picture begins far away)
         let far = if self.view.eye[3] == 0.0 { f32::MAX } else { wild::fades(&self.view)[1] };
         let ground = Ground(self.played.show.terrain.land()).hit(from, way, self.top, far);
-        let node = ground.map(|t| second.nearest([from[0] + way[0] * t, from[2] + way[2] * t]));
+        let node = ground.map(|t| realm.nearest([from[0] + way[0] * t, from[2] + way[2] * t]));
         let mut nearest = ground.unwrap_or(far);
         let mut house = None;
-        for (node, place, ends) in second.boxes(&stage.stock) {
+        for (node, place, ends) in realm.boxes(&stage.stock) {
             for Again { round, .. } in &self.rounds {
                 let mut place = place;
                 (place.at[0], place.at[2]) = (place.at[0] + round.moved[0], place.at[2] + round.moved[1]);
@@ -194,7 +194,7 @@ impl<'a> Sight<'a> {
 
     /// Has a node a flag?
     pub fn has_flag(&self, node: Node) -> bool {
-        self.played.second.has_flag(node)
+        self.played.realm.has_flag(node)
     }
 
     /// Is a node on the picture, or was it if no hill were before it?
@@ -206,9 +206,9 @@ impl<'a> Sight<'a> {
     /// The houses that are not further away than that.
     pub fn walls(&self, far: f32) -> Walls {
         let [ex, ey, ez, _] = self.view.eye;
-        let second = &self.played.second;
-        let houses = second.boxes(&self.played.stage.stock).filter_map(|(node, mut place, ends)| {
-            let [x, z] = second.shape.way([ex, ez], [place.at[0], place.at[2]]);
+        let realm = &self.played.realm;
+        let houses = realm.boxes(&self.played.stage.stock).filter_map(|(node, mut place, ends)| {
+            let [x, z] = realm.shape().way([ex, ez], [place.at[0], place.at[2]]);
             (place.at[0], place.at[2]) = (ex + x, ez + z);
             (x.hypot(z) < far).then_some((node, place, ends))
         });
@@ -224,8 +224,16 @@ impl<'a> Sight<'a> {
     pub fn halfway(&self, from: Node, to: Node) -> impl Iterator<Item = Spot> {
         let (from, to) = (self.node(from), self.node(to));
         // (the neighbour may be on the other side of the map)
-        let [x, z] = self.played.second.shape.way([from[0], from[2]], [to[0], to[2]]);
+        let [x, z] = self.played.realm.shape().way([from[0], from[2]], [to[0], to[2]]);
         self.everywhere([from[0] + x / 2.0, (from[1] + to[1]) / 2.0, from[2] + z / 2.0])
+    }
+
+    /// The same for any place, by the column and the row of the land, also between the nodes; `up`: so many pixels
+    /// of the old pictures above the ground.
+    pub fn over(&self, [column, row]: [f32; 2], up: f32) -> impl Iterator<Item = Spot> {
+        let realm = &self.played.realm;
+        let [x, z] = realm.shape().at(column, row);
+        self.everywhere([x, realm.level([x, z]) + up * realm.shape().field / self.played.pixels()[0], z])
     }
 
     /// The part of the map where single nodes matter: what is seen of it, but no more than there is around the
@@ -235,8 +243,8 @@ impl<'a> Sight<'a> {
         const AROUND: f32 = 64.0;
         /// And beyond what is seen, for what stands there and reaches into the picture
         const MORE: f32 = 2.0;
-        let shape = &self.played.second.shape;
-        let [low, _] = self.played.second.ends();
+        let shape = self.played.realm.shape();
+        let [low, _] = self.played.realm.ends();
         let far = AROUND * shape.field;
         // Where a ray would come to that height, or as far as anybody looks
         let meets = |at: [f32; 2], high: f32| {
@@ -261,15 +269,15 @@ impl<'a> Sight<'a> {
 
     /// See [`parts`].
     pub fn parts(&self) -> Vec<Window> {
-        parts(&self.played.second, &self.view)
+        parts(&self.played.realm, &self.view)
     }
 
     /// Where a node is on the map itself.
     fn node(&self, (x, y): Node) -> [f32; 3] {
-        let second = &self.played.second;
-        let node = second.node(x, y);
-        let [x, z] = second.shape.place(node);
-        [x, second.levels()[second.shape.index(node)], z]
+        let realm = &self.played.realm;
+        let node = realm.node(x, y);
+        let [x, z] = realm.shape().place(node);
+        [x, realm.levels()[realm.shape().index(node)], z]
     }
 
     fn everywhere(&self, place: [f32; 3]) -> impl Iterator<Item = Spot> {
@@ -286,16 +294,16 @@ impl<'a> Sight<'a> {
     fn hidden(&self, [x, y, z]: [f32; 3]) -> bool {
         /// So many steps of half a field it is looked for
         const FAR: usize = 64;
-        let second = &self.played.second;
+        let realm = &self.played.realm;
         let [ex, ey, ez, one] = self.view.eye;
         // (to the eye, or towards it)
         let way = [ex - x * one, ey - y * one, ez - z * one];
         let aside = way[0].hypot(way[2]).max(1e-6);
-        let step = second.shape.field / 2.0 / aside;
+        let step = realm.shape().field / 2.0 / aside;
         let last = if one == 0.0 { f32::MAX } else { 1.0 };
         (1..FAR).map(|i| i as f32 * step).take_while(|t| *t < last && y + way[1] * t < self.top).any(|t| {
-            let ground = second.level([x + way[0] * t, z + way[2] * t]);
-            ground > y + way[1] * t + second.shape.field / 32.0
+            let ground = realm.level([x + way[0] * t, z + way[2] * t]);
+            ground > y + way[1] * t + realm.shape().field / 32.0
         })
     }
 }

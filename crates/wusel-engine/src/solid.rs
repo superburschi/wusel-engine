@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The land of Settlers I and II in 3D ([`wusel_view_3d`]): whether this computer can show it, and what it is
+//! The land of Settlers I, II and IV in 3D ([`wusel_view_3d`]): whether this computer can show it, and what it is
 //! made of. The people and houses are from The Settlers II 10th Anniversary, the ground is painted like that
 //! of Settlers IV, and trees, stones and fine ground come from a folder of free ones that the library loads.
 
@@ -124,6 +124,17 @@ pub fn lacks() -> Option<&'static str> {
     }
     let all = [(MODELS, models().is_none()), (GROUND, files::folder(GameId::S4).is_none()), (FREE, free().is_none())];
     all.into_iter().find(|a| a.1).map(|a| a.0)
+}
+
+/// Pictures are taken one by one here: each waits until everything in 3D is ready.
+static WAITS: AtomicBool = AtomicBool::new(false);
+
+pub fn wait() {
+    WAITS.store(true, Ordering::Relaxed);
+}
+
+pub fn waits() -> bool {
+    WAITS.load(Ordering::Relaxed)
 }
 
 /// The land can be shown in 3D here.

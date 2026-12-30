@@ -775,7 +775,9 @@ fn what_one_does_not_know_is_dark() {
             around.map(light).sum::<f32>() / 81.0
         })
     };
-    // (the first picture of a place is only roughly painted)
+    // (another test may have left hills that are still being taken away)
+    while { bright(played, &fog(1.0, Fog::Visible, Fog::Visible)); !played.show.settled() } {}
+    // (the first picture of a place is only roughly painted, and shadows far away are painted anew once in a while)
     for _ in 0..30 {
         bright(played, &fog(1.0, Fog::Visible, Fog::Visible));
     }
