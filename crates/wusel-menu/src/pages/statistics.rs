@@ -11,7 +11,7 @@ use crate::{
     words::plain,
     world::*,
 };
-use std::{ops::Range, rc::Rc};
+use std::{cell::Cell, ops::Range, rc::Rc};
 use wusel_input::action::Action;
 use wusel_ui::{
     draw::Color,
@@ -29,13 +29,15 @@ const BESIDE: (f32, f32) = (1080.0, 320.0);
 /// The names of the numbers, in units …
 const NAMES: f32 = 250.0;
 /// … and one player: at least, and at most.
-const PLAYER: (f32, f32) = (92.0, 150.0);
+const PLAYER: (f32, f32) = (112.0, 150.0);
 /// Curves narrower than this have no room for words at the moment when it was decided.
 const WORDS: f32 = 600.0;
+/// Behind the line of the number whose curves are shown, on light paper and on dark wood.
+const CHOSEN: Color = [160, 125, 45, 80];
 /// A line of the table.
 const LINE: f32 = 40.0;
 /// What stands above the curves needs so much.
-const TITLE: f32 = 600.0;
+const TITLE: f32 = 650.0;
 /// The part of the width that the curves keep.
 const LEFT: f32 = 0.34;
 /// Seconds of a point of a curve that tells how much came in a minute: so that a single good does
@@ -55,6 +57,8 @@ pub struct Shown {
     pub teams: bool,
     /// Without room for both: the curves.
     pub course: bool,
+    /// So many players had room when the table was arranged.
+    columns: Rc<Cell<usize>>,
     /// The first player of the table, if not all have room.
     pub first: usize,
     /// The players whose curves are shown, if somebody chose them.
@@ -164,6 +168,8 @@ struct Board {
     /// What stands above those of a team.
     teams: Vec<(u8, Rc<str>)>,
     first: usize,
+    /// See [`Shown::columns`].
+    columns: Rc<Cell<usize>>,
     back: Id,
     on: Id,
     pages: [String; 2],
@@ -189,25 +195,50 @@ fn cell(n: Node, w: f32) -> Node {
     n.width(Len::Units(w))
 }
 
-impl Board {
-    /// So many columns have room, each is so wide, and so wide are the names of the numbers.
-    fn columns(&self, w: f32, finger: f32) -> (usize, f32, f32) {
-        // (who is above a column can be pressed)
-        let one = PLAYER.0.max(finger);
-        let of = |names: f32| {
-            let free = w - names - 40.0;
-            let n = ((free / one) as usize).clamp(1, self.who.len().max(1));
-            (n, (free / n as f32).clamp(one.min(free), PLAYER.1.max(one)), names)
-        };
-        // (above them is the way to more players, for a finger too)
-        Some(of(NAMES)).filter(|c| c.0 >= self.who.len()).unwrap_or_else(|| of(NAMES.max(2.0 * finger + 140.0)))
+/// How a table is arranged.
+#[derive(Clone, Copy)]
+struct Way {
+    /// So many columns, each so wide.
+    columns: (usize, f32),
+    touch: bool,
+    /// There is so little room, or nobody knows how much, that who is above the numbers moves with them.
+    tiny: bool,
+    /// Without the boards that some looks have below everything that can be pressed: a line is too low for them.
+    flat: bool,
+}
+
+impl Way {
+    /// Something in a column of the table, or over so many of them.
+    fn cell(&self, n: Node, over: usize) -> Node {
+        // (with everything in one window all lines are equally wide: what there is is shared)
+        if self.tiny { n.width(Len::Fill(over as f32)) } else { cell(n, self.columns.1 * over as f32) }
     }
 
-    fn arrange(&self, room: &Room) -> Node {
+    fn lies(&self, n: Node, x: f32) -> Node {
+        if self.flat { n.pad(12.0 + x, 2.0) } else { n.plate(Plate::Quiet).pad(x, -4.0) }
+    }
+}
+
+impl Board {
+    /// So many columns have room, and each is so wide.
+    fn columns(&self, w: f32, finger: f32) -> (usize, f32) {
+        // (who is above a column can be pressed)
+        let one = PLAYER.0.max(finger);
+        let free = w - NAMES - 40.0;
+        let n = ((free / one) as usize).clamp(1, self.who.len().max(1));
+        (n, (free / n as f32).clamp(one.min(free), PLAYER.1.max(one)))
+    }
+
+    fn arrange(&self, room: &Room, told: bool, flat: bool) -> Node {
         let beside = room.w >= BESIDE.0 && room.h >= BESIDE.1;
         // (with little height, as on a phone, every line that is not one of the table counts)
-        let low = room.h < (6.0 * room.finger).max(440.0);
+        let low = room.h < (6.0 * room.finger).max(560.0);
         let pick = if low { arrows } else { tabs };
+        // (then who is above the numbers moves with them)
+        let tiny = told || room.h < 380.0;
+        // (the bar of a window needs some of it, too)
+        let bar = if flat { 18.0 } else { 0.0 };
+        let way = |columns| Way { columns, touch: room.finger > 0.0, tiny, flat };
         let mut head = vec![pick(&self.groups).wide()];
         head.extend(self.sides.as_ref().map(pick));
         if !beside && self.chart.is_some() {
@@ -217,14 +248,13 @@ impl Board {
         let body = match &self.chart {
             Some((id, chart)) if beside => {
                 let most = (room.w * (1.0 - LEFT)).min(room.w - TITLE) - 28.0;
-                let (n, w, names) = self.columns(most, room.finger);
-                let table = names + 40.0 + n as f32 * w;
-                row(vec![self.course(*id, chart, false, room.w - table - 28.0).fill(), self.table(n, w, names).width(Len::Units(table)).tall()]).align(Align::Stretch, Align::Start).gap(28.0)
+                let (n, w) = self.columns(most - bar, room.finger);
+                let table = NAMES + 40.0 + bar + n as f32 * w;
+                row(vec![self.course(*id, chart, false, room.w - table - 28.0).fill(), self.table(&way((n, w))).width(Len::Units(table)).tall()]).align(Align::Stretch, Align::Start).gap(28.0)
             }
             Some((id, chart)) if self.course => self.course(*id, chart, true, room.w - 290.0),
             _ => {
-                let (n, w, names) = self.columns(room.w, room.finger);
-                self.table(n, w, names)
+                self.table(&way(self.columns(room.w - bar, room.finger)))
             }
         };
         column(vec![head, body.fill().least(0.0, 80.0)]).gap(12.0).fill()
@@ -253,59 +283,67 @@ impl Board {
         column(vec![line, body]).gap(4.0).fill()
     }
 
-    fn table(&self, n: usize, w: f32, names: f32) -> Node {
+    fn table(&self, way: &Way) -> Node {
+        let n = way.columns.0;
+        self.columns.set(n);
         let first = self.first.min(self.who.len().saturating_sub(n));
         let shown: Range<usize> = first..(first + n).min(self.who.len());
         let who = &self.who[shown.clone()];
         let mut kids = Vec::new();
         if !self.teams.is_empty() {
-            let mut cells = vec![cell(space().height(Len::Fit), names)];
+            let mut cells = vec![cell(space().height(Len::Fit), NAMES)];
             for some in who.chunk_by(|a, b| a.0.team == b.0.team) {
                 let name = self.teams.iter().find(|t| t.0 == some[0].0.team).map_or("", |t| &*t.1);
-                cells.push(cell(note(name).centered().lines(1).brief().tone(Tone::Accent), w * some.len() as f32));
+                cells.push(way.cell(note(name).centered().lines(1).brief().tone(Tone::Accent), some.len()));
             }
-            kids.push(row(cells).gap(0.0).plate(Plate::Quiet).pad(0.0, -4.0));
+            kids.push(way.lies(row(cells).gap(0.0), 0.0));
         }
-        let mut head = vec![cell(self.pager(shown.clone(), names > NAMES), names)];
+        let mut head = vec![cell(self.pager(shown.clone(), way.touch), NAMES)];
         for (p, id, curve) in who {
             let one = if *curve { disc(p.color, p.text.into()) } else { hollow(p.text.into()) };
             // (a long one moves past for whoever is at it)
             let name = note(&p.name).centered().lines(1).wide().brief();
             let name = if p.here { name.tone(Tone::Accent) } else { name };
             let all = column(vec![one, name]).gap(0.0).align(Align::Center, Align::Start);
-            head.push(cell(press(*id, all).plate(Plate::Quiet).pad(-10.0, -4.0).help(&self.help), w));
+            head.push(way.cell(way.lies(press(*id, all), -10.0).help(&self.help), 1));
         }
-        kids.push(row(head).gap(0.0).plate(Plate::Quiet).pad(0.0, -4.0));
+        kids.push(way.lies(row(head).gap(0.0), 0.0));
         let line = |e: &Entry| {
             let name = if e.part { note(&e.name) } else { label(&e.name) };
             let name = row(vec![name.lines(1).wide()]).pad(if e.part { 11.0 } else { 0.0 }, 0.0);
-            let mut cells = vec![cell(name, names)];
+            let mut cells = vec![cell(name, NAMES)];
             for ((p, ..), v) in who.iter().zip(&e.values[shown.clone()]) {
                 let v = number(v).right();
                 let v = if p.out.is_some() { v.tone(Tone::Note) } else { v };
-                cells.push(cell(v, w));
+                cells.push(way.cell(v, 1));
             }
-            press(e.id, row(cells).gap(0.0)).plate(Plate::Quiet).pad(0.0, -4.0).least(0.0, LINE).chosen(e.chosen)
+            let line = way.lies(press(e.id, row(cells).gap(0.0)), 0.0).least(0.0, LINE).chosen(e.chosen);
+            if way.flat && e.chosen { line.paint(CHOSEN) } else { line }
         };
-        kids.push(node::scroll(self.lines, column(self.entries.iter().map(line).collect()).gap(0.0)).least(0.0, 110.0));
+        let lines = column(self.entries.iter().map(line).collect()).gap(0.0);
+        if way.tiny {
+            kids.push(lines);
+            return node::scroll(self.lines, column(kids).gap(2.0)).least(0.0, 60.0);
+        }
+        kids.push(node::scroll(self.lines, lines).least(0.0, 110.0));
         column(kids).gap(2.0).fill()
     }
 
     /// Where the names of the numbers are: the moment, and the way to more players.
-    fn pager(&self, shown: Range<usize>, wide: bool) -> Node {
+    fn pager(&self, shown: Range<usize>, touch: bool) -> Node {
         let moment = note(&self.moment).lines(1).wide();
         if shown.len() >= self.who.len() {
             return row(vec![moment]);
         }
         let way = |id: Id, s: Sign, help: &str, off: bool| icon_button(id, s, help).pad(-14.0, -4.0).least(40.0, 40.0).off(off);
-        let count = note(&format!("{}–{} / {}", shown.start + 1, shown.end, self.who.len())).lines(1).centered().wide();
+        let count = note(&format!("{}–{} / {}", shown.start + 1, shown.end, self.who.len())).lines(1).centered().spare();
         let ways = row(vec![
             way(self.back, Sign::Left, &self.pages[0], shown.start == 0),
-            count,
+            count.wide(),
             way(self.on, Sign::Right, &self.pages[1], shown.end >= self.who.len()),
         ]);
         // (for a finger they are so high that the moment has no room: it is beside the name of the curves, too)
-        if wide { ways.gap(4.0) } else { column(vec![moment, ways.gap(4.0)]).gap(0.0) }
+        if touch { ways.gap(4.0) } else { column(vec![moment, ways.gap(4.0)]).gap(0.0) }
     }
 }
 
@@ -359,13 +397,15 @@ impl Menu {
         }
         if !r.players.is_empty() && !r.groups.is_empty() {
             let board = Rc::new(self.board(r));
-            // (beside what a mission tells at its end there is about half of the page)
-            let told = p.part("story").is_some();
+            // (beside what a mission tells at its end there is about half of the page, in some looks less)
+            let (told, window) = (p.part("story").is_some(), self.is_window());
             let within = move |room: &Room| match told {
-                true => Room { w: room.w * 0.6, h: room.h - 2.0 * room.finger.max(60.0) - 130.0, ..*room },
-                false => *room,
+                true => Room { w: room.w * 0.45 - 40.0, h: room.h - 2.0 * room.finger.max(60.0) - 190.0, ..*room },
+                false if window => *room,
+                // (the frames of some looks are broad)
+                false => Room { w: room.w - 60.0, ..*room },
             };
-            p = p.with("people", Body::Own(Rc::new(move |room| board.arrange(&within(room)))));
+            p = p.with("people", Body::Own(Rc::new(move |room| board.arrange(&within(room), told, !window))));
         }
         let mut act = Vec::new();
         let mut add = |on: bool, name: &str, key: &str, sign: Option<Sign>| {
@@ -576,6 +616,7 @@ impl Menu {
             who: who.into_iter().map(|w| (self.id(&format!("score:{}", w.number)), shown.contains(&w.number), w)).map(|(id, on, w)| (w, id, on)).collect(),
             teams,
             first: at.first,
+            columns: at.columns.clone(),
             back: id("players:back"),
             on: id("players:on"),
             pages: [self.t("players-back"), self.t("players-on")],
@@ -668,10 +709,11 @@ impl Menu {
                     self.at.statistics.pinned = Some(second);
                 }
             }
-            (What::Press, "players:back") => self.at.statistics.first = self.at.statistics.first.saturating_sub(CURVES),
+            (What::Press, "players:back") => self.at.statistics.first = self.at.statistics.first.saturating_sub(self.at.statistics.columns.get().max(1)),
             (What::Press, "players:on") => {
-                let most = self.columns_of(r).len().saturating_sub(1);
-                self.at.statistics.first = (self.at.statistics.first + CURVES).min(most);
+                let n = self.at.statistics.columns.get().max(1);
+                let most = self.columns_of(r).len().saturating_sub(n);
+                self.at.statistics.first = (self.at.statistics.first + n).min(most);
             }
             (What::Press, "rewatch") => {
                 let from = self.moment(r);

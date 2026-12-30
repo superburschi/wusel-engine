@@ -2660,7 +2660,8 @@ fn watch_scene(r: &mut Running, dt: f32) {
     let (size, rects) = ((r.config.width, r.config.height), r.layout().views);
     let scale = if r.is_split() { 1.0 } else { upscale::factor(r.config.height).max(1.0) };
     let mut puts = Vec::new();
-    let (covered, seen) = (home::over::is_open(r), looks(r));
+    // (nor below what says how it has ended)
+    let (covered, seen) = (home::over::is_open(r) || r.asides.has_ended(), looks(r));
     let reach = r.scene.as_mut().and_then(|sc| {
         sc.session.keep_past();
         sc.session.tell_looks(seen.may, seen.at);
@@ -2872,7 +2873,7 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             let now = std::time::Instant::now();
             let interval = now - r.last_frame;
             r.last_frame = now;
-            let covered = home::over::is_open(r);
+            let covered = home::over::is_open(r) || r.asides.has_ended();
             let Some(t) = r.table.as_mut() else { return };
             t.covered = covered;
             let wishes = t.frame(interval.as_secs_f32(), size);

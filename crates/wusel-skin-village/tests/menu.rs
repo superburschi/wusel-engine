@@ -202,7 +202,7 @@ fn nothing_is_cut_with_a_hundred_players() {
 fn the_numbers_of_a_moment_are_whole() {
     let look = |d: &mut Desk| {
         d.show("result");
-        for (name, what) in [("table", What::Choose(1)), ("moment", What::Point { at: (0.1, 0.5), grip: Grip::Over })] {
+        for (name, what) in [("view", What::Choose(1)), ("moment", What::Point { at: (0.1, 0.5), grip: Grip::Over })] {
             let page = d.ui.page();
             d.menu.event(&mut d.ui, &Event { seat: 0, page, id: id(name), index: 0, what });
             d.wait(0.5);
@@ -211,7 +211,7 @@ fn the_numbers_of_a_moment_are_whole() {
         let Some(chart) = d.ui.rect(id("moment")) else { return vec!["no curves".into()] };
         let cut = d.ui.texts().iter().filter(|t| t.at.overlaps(&chart, 2.0) && !chart.holds(&t.at, 2.0));
         out.extend(cut.map(|t| format!("sticks out of the curves: {:?}", t.text)));
-        if !d.ui.texts().iter().any(|t| t.text.starts_with(|c: char| c.is_ascii_digit()) && t.text.contains(':') && t.at.overlaps(&chart, 2.0)) {
+        if !d.ui.texts().iter().any(|t| &*t.text == "9:00") {
             out.push("no time".into());
         }
         out

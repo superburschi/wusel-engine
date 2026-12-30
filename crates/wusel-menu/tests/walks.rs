@@ -7715,15 +7715,21 @@ fn the_curves_of_a_crowd() {
     d.click("score:1");
     assert!(shown(&d).len() == 7 && !shown(&d).contains(&1));
     assert_eq!(d.at("score:40"), None);
-    for _ in 0..13 {
+    // (nobody is left out on the way)
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..40 {
+        seen.extend((1..=100).filter(|n| d.at(id(&format!("score:{n}"))).is_some()));
+        if d.at("score:100").is_some() {
+            break;
+        }
         d.click("players:on");
+        d.wait(0.3);
     }
-    d.wait(0.3);
-    assert!(d.at("score:100").is_some() && d.at("score:1").is_none());
+    assert!(seen.len() == 100 && d.at("score:1").is_none(), "{seen:?}");
     // the teams have one column each
     d.say("sides", What::Choose(1));
     d.wait(0.3);
-    assert!(d.reads("Team 8") && d.at("score:2").is_none(), "{:?}", d.texts());
+    assert!(d.reads("Team 5") && d.at("score:2").is_none(), "{:?}", d.texts());
     assert_eq!(shown(&d).len(), 8);
 }
 
