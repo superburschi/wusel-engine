@@ -194,6 +194,8 @@ pub struct Stock {
     /// What is left of a small, a middle-sized and a large house
     ruins: Table<Folk, [Option<usize>; 3]>,
     nature: Table<&'static str, Vec<usize>>,
+    /// All names that somebody has asked for, also those that nobody has a model of
+    asked: BTreeSet<&'static str>,
     pub homes: Vec<Dwelling>,
     /// Their numbers
     known: Table<(Folk, House), usize>,
@@ -241,6 +243,7 @@ impl Stock {
             ruins: wanted.folks.iter().map(|folk| (*folk, [0, 1, 2].map(|size| one(Thing::Ruin(*folk, size))))).collect(),
             wares,
             nature: Table::default(),
+            asked: BTreeSet::new(),
             sets: sets.clone(),
             homes: Vec::new(),
             known: Table::default(),
@@ -266,6 +269,7 @@ impl Stock {
     pub fn sow(&mut self, gpu: &Gpu, renderer: &Renderer, names: impl IntoIterator<Item = &'static str>, shelf: &mut Shelf) -> Result<()> {
         let names: BTreeSet<_> = names.into_iter().filter(|name| !self.nature.contains_key(name)).collect();
         let names: Vec<_> = names.into_iter().collect();
+        self.asked.extend(&names);
         let ready = many(&names, |name| -> Result<_> {
             Ok(self.sets.thing(Thing::Named(name))?.map(|(_, model)| Ready::grown(gpu, renderer, model)))
         })?;
@@ -289,6 +293,11 @@ impl Stock {
     /// All that differ a little of something that grows or lies about.
     pub fn nature(&self, name: &str) -> &[usize] {
         self.nature.get(name).map_or(&[], |kinds| kinds)
+    }
+
+    /// Has nobody asked for this one while everything was loaded?
+    pub fn missing(&self, name: &str) -> bool {
+        !self.asked.contains(name)
     }
 
     pub(crate) fn all_nature(&self) -> impl Iterator<Item = usize> {

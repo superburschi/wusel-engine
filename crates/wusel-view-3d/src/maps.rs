@@ -687,8 +687,8 @@ fn second(path: &Path) -> Result<Known> {
 }
 
 /// The numbers the third and the fourth game share.
-pub(crate) fn ground(number: u8) -> Ground {
-    match number {
+pub fn numbered(number: u8) -> Option<Ground> {
+    Some(match number {
         0..=8 => Ground::Water,
         96..=99 => Ground::River,
         24..=27 => Ground::Steppe,
@@ -701,8 +701,12 @@ pub(crate) fn ground(number: u8) -> Ground {
         64 | 65 => Ground::Desert,
         80 | 81 => Ground::Swamp,
         128 | 129 => Ground::Snow,
-        _ => Ground::Meadow,
-    }
+        _ => return None,
+    })
+}
+
+pub(crate) fn ground(number: u8) -> Ground {
+    numbered(number).unwrap_or(Ground::Meadow)
 }
 
 fn third(map: &wusel_formats_s3::map::MapFile) -> Result<Known> {
