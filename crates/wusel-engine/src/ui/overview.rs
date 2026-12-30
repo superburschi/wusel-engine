@@ -626,10 +626,7 @@ impl Ui {
 
     /// The modern overview: the box, and all that is in it.
     pub(super) fn draw_overview(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, all: Rect) {
-        self.draw_box(gpu, cache, sets, batch, all);
-        if all[3] > 168.0 {
-            self.draw_even_ground(gpu, cache, sets, batch, [all[0] + 15.0, all[1] + 12.0, 174.0, all[3] - 26.0], 0);
-        }
+        self.draw_panel_box(gpu, cache, sets, batch, all);
         let Some((numbers, _)) = self.overview.shown.clone() else { return };
         let comma = wusel_menu::words::has_comma(crate::home::gather::language());
         for (piece, [x, y, w, h]) in pieces(&numbers, comma, all[3] as i32 == HIGHER) {
@@ -691,21 +688,32 @@ impl Ui {
 
     /// The box of the second view where it is not as high as in the original: some lines of its picture
     /// are left out, or there are more for its name, and its frame is whole.
-    pub(super) fn draw_lower_view(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: Rect) {
+    pub(super) fn draw_lower_view(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef, [x, y, w, h]: Rect) {
+        /// Above and beside the picture, and below it.
+        const DEEP: [u8; 4] = [0, 0, 0, 190];
+        const LIT: [u8; 4] = [150, 150, 125, 200];
+        // (with a line for its name it is a box like the others)
+        if self.view_has_head() {
+            self.draw_panel_box((device, queue), cache, sets, batch, [x, y, w, h]);
+            // (the picture lies a little deeper)
+            if let Some(picture) = self.window_rect() {
+                let [x, y, w, h] = picture.map(|v| v as f32);
+                for side in [[x - 2.0, y - 2.0, w + 4.0, 2.0], [x - 2.0, y, 2.0, h], [x + w, y, 2.0, h]] {
+                    batch.push_rect(white, side, DEEP);
+                }
+                batch.push_rect(white, [x - 2.0, y + h, w + 4.0, 2.0], LIT);
+            }
+            return;
+        }
         const FOOT: f32 = 24.0;
         let Some((background, high)) = self.container(tables::WINDOW).map(|c| (c.background, f32::from(c.height))) else { return };
         let Some(s) = sets.get(self.set).and_then(|gfx| cache.get(device, queue, gfx, background.into(), 0)) else { return };
         // (between its upper frame and its buttons nothing but ground)
         const GROUND: f32 = 13.0;
-        let head = if self.view_has_head() { super::army::HEAD as f32 } else { 0.0 };
-        batch.push_part(&s, [0.0, 0.0, w, GROUND + head], [x, y, w, GROUND + head], [255; 4]);
-        let rest = h - FOOT - GROUND - head;
-        batch.push_part(&s, [0.0, GROUND, w, rest], [x, y + GROUND + head, w, rest], [255; 4]);
+        batch.push_part(&s, [0.0, 0.0, w, GROUND], [x, y, w, GROUND], [255; 4]);
+        let rest = h - FOOT - GROUND;
+        batch.push_part(&s, [0.0, GROUND, w, rest], [x, y + GROUND, w, rest], [255; 4]);
         batch.push_part(&s, [0.0, high - FOOT, w, FOOT], [x, y + h - FOOT, w, FOOT], [255; 4]);
-        if head > 0.0 {
-            // (over the seam)
-            self.draw_even_ground((device, queue), cache, sets, batch, [x + 15.0, y + 11.0, 174.0, 34.0], 0);
-        }
     }
 }
 

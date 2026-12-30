@@ -3,7 +3,6 @@
 //! page, and, where a button is held or chosen, the dark field for a save's name. What is on or
 //! off has the box of the game's options, one of several the round mark, more and less its arrows.
 
-use super::army::STRIP;
 use super::glance::{CHOSEN, UNDER, outline};
 use super::sidebars::Member;
 use super::signs::{self, Sign};
@@ -168,12 +167,7 @@ impl Ui {
                 continue;
             }
             if e.look == Look::Box {
-                self.draw_box((device, queue), cache, sets, batch, e.rect);
-                if h > 168.0 {
-                    self.draw_even_ground((device, queue), cache, sets, batch, [x + 15.0, y + 12.0, 174.0, h - 26.0], 0);
-                } else if h == STRIP as f32 {
-                    self.draw_even_ground((device, queue), cache, sets, batch, [x + 13.0, y + 10.0, 178.0, 16.0], 1 + u32::from(e.on));
-                }
+                self.draw_panel_box((device, queue), cache, sets, batch, e.rect);
                 continue;
             }
             if let Look::Name { held } = e.look {

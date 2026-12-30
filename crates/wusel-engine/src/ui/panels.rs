@@ -2774,6 +2774,10 @@ impl Ui {
                 return Some(event);
             }
             if let Some(&tab) = tables::MAIN_TABS.iter().find(|t| t.0 == name) {
+                if tab.1 == tables::STATISTICS && self.has_only_large_statistics() {
+                    self.standing = true;
+                    return Some(UiEvent::Clicked);
+                }
                 self.hand_turns();
                 self.context = super::Context::None;
                 self.work_area = None;

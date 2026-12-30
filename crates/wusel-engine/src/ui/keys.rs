@@ -49,6 +49,10 @@ impl Ui {
         tabs.sort_by_key(|k| k.x);
         let tab = tabs.into_iter().nth(nth)?;
         match bar {
+            tables::STATISTICS if self.has_only_large_statistics() => {
+                self.standing = true;
+                return Some(UiEvent::Clicked);
+            }
             // (their buttons are for saving and for the menu)
             7 if super::match_page::on() => self.show_main_tab(tables::MAIN_TABS[main]),
             8 if super::match_page::on() => self.open_menu(),
