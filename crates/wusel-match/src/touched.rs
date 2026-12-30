@@ -57,13 +57,17 @@ impl Match {
             games.extend([Some(self.tribe(n)), self.guise(n)].into_iter().flatten().flat_map(Tribe::touches));
         }
         // Widelands on a map of Settlers II, and Settlers IV on one of Settlers III
-        if self.scenery().is_there() {
-            games.push(GameId::S2);
-        }
+        games.extend(self.map_of());
         if self.s4().is_some_and(|g| g.steeper() != 0) {
             games.push(GameId::S3);
         }
         in_order(&games)
+    }
+
+    /// Whose map it is on, if another game's rules are chosen for it: Settlers II with the economy of
+    /// Widelands. Such a match belongs to both.
+    pub fn map_of(&self) -> Option<GameId> {
+        (self.scenery().is_there() && !self.games().contains(&GameId::S2)).then_some(GameId::S2)
     }
 }
 

@@ -1161,5 +1161,18 @@
  "The Settlers IV: everybody in a match needs this version. It cannot be played together with an older one.": "工人物语4：同一局中的所有人都需要此版本，无法与旧版本一起游戏。",
  "Windows: installing and updating wait while a virus scanner is still reading the new program, instead of giving up": "Windows：杀毒软件仍在读取新程序时，安装和更新会等待，而不是直接放弃",
  "Phones and small screens: only the frames within a menu page scroll, no longer the whole page as well": "手机和小屏幕：菜单页面中只有各个框会滚动，整个页面不再跟着滚动",
- "The Settlers IV: matches start again when Settlers III lies in the same folder beside the program; its folder was taken for IV": "工人物语4：当《工人物语3》与它放在程序旁的同一文件夹中时，对局又能开始了；之前误把3代的文件夹当成了4代的"
+ "The Settlers IV: matches start again when Settlers III lies in the same folder beside the program; its folder was taken for IV": "工人物语4：当《工人物语3》与它放在程序旁的同一文件夹中时，对局又能开始了；之前误把3代的文件夹当成了4代的",
+ "The page about a new version has Wusel's own look at the start": "启动时的新版本页面采用 Wusel 自己的外观",
+ "Settlers IV: Alt+Q puts a building site first, Shift+Alt+Q all of its kind, and Ctrl+Q takes that back everywhere.": "工人物语4：Alt+Q 优先建造一处工地，Shift+Alt+Q 优先建造所有同类工地，Ctrl+Q 全部取消。",
+ "The Settlers IV: maps you have made or added are found at once and shown slanted like all others": "工人物语4：自制或添加的地图会立即被找到，并像其他地图一样倾斜显示",
+ "The Settlers IV: building several houses with Shift shows at once where the next one can stand": "工人物语4：按住 Shift 连续建造时，会立即显示下一座房屋可以建在哪里",
+ "The Settlers IV: Trojan bowmen are as strong after loading as before; in Modern and UBO their values are the same everywhere, in missions too": "工人物语4：特洛伊弓箭手在读档后与之前一样强；在“现代”和 UBO 中，他们的数值处处相同，任务中也是如此",
+ "The Settlers IV: a network match needs the same version on both sides, and older recordings no longer play": "工人物语4：联网对局需要双方使用相同版本，旧的录像无法再播放",
+ "The Settlers IV: pulling down a tower gives half of its material back, as with every other building": "工人物语4：拆除塔楼会返还一半材料，与其他建筑一样",
+ "The Settlers IV with UBO: \"Stone to iron\" turns exactly 32 stones, and the bars lie beside the storage area": "工人物语4（UBO）：“点石成铁”正好转化 32 块石头，铁锭放在仓库旁边",
+ "The Settlers IV: the Vikings' spell for more game works on maps full of animals, and very large maps have more of them": "工人物语4：维京人增加猎物的法术在动物很多的地图上也有效，超大地图上的动物也更多",
+ "Settlers IV: a modern overview at the lower left shows how your goods change, free beds, diggers and builders, and soldiers by level. A click on the small arrow brings the classic one back.": "工人物语4：左下角的现代概览显示货物的增减、空床位、平整工和建筑工，以及各等级的士兵。点击小箭头即可恢复经典概览。",
+ "Settlers IV: the numbers at the upper right no longer jump, and say what slows the match down.": "工人物语4：右上角的数字不再跳动，并会说明是什么拖慢了对局。",
+ "The Settlers III: the manual of the History Edition opens in your language": "工人物语3：历史版的说明书会以你的语言打开",
+ "The Settlers II: \"Economy: Complex (Widelands)\" stands among the rules of every match, and Widelands is no longer one of the games to choose from": "工人物语2：每场对局的规则中都有“经济：复杂（Widelands）”，而 Widelands 不再是可供选择的游戏之一"
 }

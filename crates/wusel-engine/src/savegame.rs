@@ -292,6 +292,9 @@ pub struct Head {
     pub seconds: u32,
     /// The other games on the same map, and the ground of Settlers IV if that is one of them.
     pub with: Vec<GameId>,
+    /// See [`Match::map_of`]; nothing in those of older versions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_of: Option<GameId>,
     pub texture_set: u32,
     /// The people who played at the screen, by player.
     pub people: Vec<(u8, String)>,
@@ -343,6 +346,11 @@ impl Head {
 
     pub fn has(&self, game: GameId) -> bool {
         self.game == Some(game) || self.with.contains(&game)
+    }
+
+    /// The same, and the game whose map it is: where somebody looks for it.
+    pub fn listed_under(&self) -> Vec<GameId> {
+        GameId::ALL.into_iter().filter(|g| self.has(*g) || self.map_of == Some(*g)).collect()
     }
 }
 
@@ -543,7 +551,7 @@ fn save_match(m: &Match, crew: &[u8], texture_set: u32, desk: &Desk) -> Result<V
     let (map, words, people) = (desk.map.clone(), desk.words.clone(), desk.people.clone());
     let (mission, cheated) = (desk.mission.clone(), m.cheats().used());
     let players = playing(m);
-    let head = Head { game: Some(games[0]), map, words, seconds, with, texture_set, people, mission, again: desk.again, cheated, players, rules: rules_of(m) };
+    let head = Head { game: Some(games[0]), map, words, seconds, with, map_of: m.map_of(), texture_set, people, mission, again: desk.again, cheated, players, rules: rules_of(m) };
     let head = serde_json::to_vec(&head)?;
     out.extend_from_slice(&(head.len() as u32).to_le_bytes());
     out.extend_from_slice(&head);

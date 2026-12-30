@@ -6,7 +6,7 @@
 use crate::desk;
 use desk::{Desk, LANGUAGES, SKINS, screens};
 use wusel_input::{device::PadButton as B, key::Key};
-use wusel_menu::{KINDS, sample, world::World};
+use wusel_menu::{KINDS, sample, world::{GameFiles, World}};
 use wusel_ui::{
     draw::Cmd,
     geom::Sides,
@@ -612,8 +612,15 @@ fn without_widelands(mut w: World) -> World {
     w
 }
 
+fn with_its_files(mut w: World) -> World {
+    w.games.retain(|g| g.tag != "wl");
+    w.games.push(GameFiles { tag: "wl".into(), folder: Some("/games/widelands".into()), ..GameFiles::default() });
+    w
+}
+
 /// Whoever has not switched Widelands on reads of it nowhere: on no page, neither in a text nor as the
-/// sign of a game, but in the option itself and in the thanks. What is on such a page is whole.
+/// sign of a game, but in the option itself, in the economy that a match of Settlers II can have, and in
+/// the thanks. What is on such a page is whole.
 #[test]
 fn widelands_is_an_add_on() {
     let desktop = || Screen::new(1920.0, 1080.0);
@@ -625,7 +632,11 @@ fn widelands_is_an_add_on() {
             d.wait(0.5);
             wrong.extend(d.ui.problems().into_iter().map(|p| format!("{kind} {world}: {p}")));
             let page = d.menu.shown();
-            let its_option = |text: &str| kind == "options" && ["Widelands", "The free game in the style"].iter().any(|t| text.starts_with(t));
+            let its_option = |text: &str| match kind {
+                "options" => ["Widelands", "The free game in the style"].iter().any(|t| text.starts_with(t)),
+                "match-rules" => ["Complex (Widelands)", "As in the original: tribes"].iter().any(|t| text.starts_with(t)),
+                _ => false,
+            };
             for part in &page.parts {
                 // (also what is further down in a list, and what is not unfolded)
                 let texts: Vec<String> = match &part.body {
@@ -646,7 +657,7 @@ fn widelands_is_an_add_on() {
 }
 
 /// The switch brings it and takes it away again, also for whoever is at home there, and what somebody
-/// has of it opens as before.
+/// has of it opens as before. Among the games that one chooses from it is never.
 #[test]
 fn widelands_comes_and_goes() {
     use wusel_match::GameId;
@@ -659,14 +670,15 @@ fn widelands_comes_and_goes() {
     assert_eq!(sample::first("free").only_one(), Some(GameId::Wl));
     // beside another one it is no question
     assert_eq!(without_widelands(sample::first("both")).only_one(), Some(GameId::S4));
-    // the page with the games: four, or five
+    assert_eq!(sample::first("both").only_one(), Some(GameId::S4));
+    // the page with the games: four, whether it is switched on or not
     let games = |d: &Desk| {
         let page = d.menu.shown();
         let main = page.parts.iter().find(|p| p.slot == "main").expect("the games");
         let Body::Items(l) = &main.body else { panic!("a list") };
         l.items.len()
     };
-    let full = || World { originals: GameId::ALL.to_vec(), ..sample::full() };
+    let full = || with_its_files(World { originals: GameId::ALL.to_vec(), ..sample::full() });
     let mut d = Desk::new("night", "en", screen, without_widelands(full()));
     d.show("games");
     assert_eq!(games(&d), 4);
@@ -675,7 +687,13 @@ fn widelands_comes_and_goes() {
     let on = Out::Set { key: "widelands".into(), value: 1 };
     assert_eq!(d.asked(|o| *o == on), 1, "whoever wants its files gets it");
     d.show("games");
-    assert_eq!(games(&d), 5);
+    assert_eq!(games(&d), 4);
+    // its own menu opens where its files are
+    d.menu.show_source(&mut d.ui, "wl");
+    d.wait(0.5);
+    d.say("own-menu", What::Press);
+    d.wait(0.5);
+    assert_eq!((d.menu.page(), d.menu.world.only), ("start", Some(GameId::Wl)));
     // over a match of it everything is there
     assert!(World { over: Some(GameId::Wl), ..without_widelands(full()) }.offers("wl"));
     // switched off in its own menu: another game is at home, and the way back leads there
@@ -690,4 +708,40 @@ fn widelands_comes_and_goes() {
     d.wait(0.5);
     assert_eq!(d.menu.page(), "start");
     assert!(!d.ui.texts().iter().any(|t| t.text.contains("Widelands")));
+}
+
+/// Every match on a map of Settlers II can have the economy of Widelands, whether that is switched on or
+/// not, and no other match.
+#[test]
+fn economy_of_a_match() {
+    use wusel_match::GameId;
+    let screen = || Screen::new(1920.0, 1080.0);
+    let choice = |d: &Desk| {
+        let page = d.menu.shown();
+        let main = page.parts.iter().find(|p| p.slot == "main").expect("the rules");
+        let Body::Options(l) = &main.body else { panic!("options") };
+        let e = l.iter().find(|e| &*d.menu.name_of(e.id) == "economy")?;
+        let Value::Choice { names, at } = &e.value else { panic!("a choice") };
+        Some((names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), *at, e.mark.is_some()))
+    };
+    for on in [false, true] {
+        for game in [GameId::S2, GameId::S3, GameId::S4] {
+            let mut w = with_its_files(sample::full());
+            let map = w.maps.iter().find(|m| m.game == game).expect("a map").clone();
+            w.setup = Some(sample::setup(&map));
+            let mut d = Desk::new("night", "en", screen(), if on { w } else { without_widelands(w) });
+            d.show("match-rules");
+            d.wait(0.5);
+            let Some((names, at, trial)) = choice(&d) else {
+                assert_ne!(game, GameId::S2, "no choice");
+                continue;
+            };
+            assert_eq!((game, at, trial), (GameId::S2, 0, true));
+            assert_eq!(names, ["As in the original", "Complex (Widelands)"]);
+            d.say("economy", What::Choose(1));
+            d.wait(0.5);
+            assert_eq!(d.menu.world.setup.as_ref().map(|s| s.rules()), Some(GameId::Wl));
+            assert!(d.ui.problems().is_empty());
+        }
+    }
 }

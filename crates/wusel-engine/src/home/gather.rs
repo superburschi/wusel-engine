@@ -527,7 +527,7 @@ fn saves_in(folder: &Path) -> Vec<Save> {
         id: path.to_string_lossy().into_owned(),
         auto: name.starts_with("autosave"),
         name,
-        games: head.games(),
+        games: head.listed_under(),
         map: head.map,
         when: date,
         seconds: head.seconds.into(),

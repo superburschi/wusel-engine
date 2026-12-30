@@ -189,7 +189,7 @@ fn places_to_begin() {
         assert!(land.wl().is_some_and(|g| land.scenery().triangles(g.ground.size.count()).is_some()));
         s.starts.kind = Kind::Free;
         let m = s.begin(&map, Some(&path), &book, 3).unwrap();
-        assert_eq!((m.games(), m.touched()), (vec![GameId::Wl], vec![GameId::S2, GameId::Wl]));
+        assert_eq!((m.games(), m.touched(), m.map_of()), (vec![GameId::Wl], vec![GameId::S2, GameId::Wl], Some(GameId::S2)));
         // and on the map twice side by side
         let mut s = begin(&path, &[]).1;
         assert!(s.set_repeat(2, 1, false));

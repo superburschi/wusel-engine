@@ -104,9 +104,9 @@ const FOUR_SIGNS: [(&str, Sign); 5] =
 /// Who made the finer pictures of Settlers IV, and where.
 pub(crate) const HD: (&str, &str) = ("HD-Patch by WizzardMaker", "https://settlers4-hd.com/");
 
-/// The games beside each other where one chooses: the two oldest and the free one that is like them,
-/// then the others.
-const BESIDE: [GameId; 5] = [GameId::S1, GameId::S2, GameId::Wl, GameId::S3, GameId::S4];
+/// The games beside each other where one chooses. (Widelands is none of them: a match of Settlers II can
+/// have its economy, and its own menu opens where its files are.)
+const BESIDE: [GameId; 4] = [GameId::S1, GameId::S2, GameId::S3, GameId::S4];
 
 /// What is behind "Single player".
 fn alone(g: GameId, tidy: bool) -> Entries {
@@ -134,7 +134,7 @@ impl Menu {
     /// The game to begin with: the one whose menu it is or was, or the first that is here.
     fn at_home(&self) -> Option<GameId> {
         let here = |g: &GameId| self.world.originals.contains(g) && self.world.installed(tag(*g)) && self.world.offers(tag(*g));
-        self.world.only.into_iter().chain(self.world.home).chain(BESIDE).find(here)
+        self.world.only.into_iter().chain(self.world.home).chain(BESIDE).chain([GameId::Wl]).find(here)
     }
 
     /// What the program may do by itself.
@@ -257,7 +257,7 @@ impl Menu {
                 false => Menu::lock(Item { note: self.t("games-get").into(), help: self.t("games-lacking").into(), ..item }),
             }
         };
-        let beside: Vec<GameId> = BESIDE.into_iter().filter(|g| self.world.originals.contains(g) && self.world.offers(tag(*g))).collect();
+        let beside: Vec<GameId> = BESIDE.into_iter().filter(|g| self.world.originals.contains(g)).collect();
         let items: Vec<Item> = beside.iter().map(make).collect();
         // (at the first start nothing is chosen yet)
         let chosen = self.world.only.filter(|_| !asks).and_then(|g| beside.iter().position(|x| *x == g));

@@ -1525,11 +1525,6 @@ impl Menu {
         all.map(one).collect()
     }
 
-    /// Whose tribes this map can have, of the games that are offered or have them now.
-    fn rules_offered(&self, s: &Setup) -> Vec<GameId> {
-        s.all_rules().iter().copied().filter(|g| *g == s.rules() || self.world.offers(tag(*g))).collect()
-    }
-
     /// How a match is won, and after which time if it is a matter of time.
     fn goal_lines(&self, s: &Setup) -> Vec<Entry> {
         let mut out = Vec::new();
@@ -1581,11 +1576,12 @@ impl Menu {
             of_match.push(Entry::new(k.id, &k.name, &k.help, Value::Choice { names: k.names, at: k.at }));
         }
         if !s.campaign {
-            // whose tribes: it decides about much that follows
-            if let all @ [_, _, ..] = &self.rules_offered(s)[..] {
-                let names = all.iter().map(|g| self.t(&format!("game-{}", tag(*g))).into()).collect();
+            // as simple as in Settlers II, or that of Widelands: it decides about much that follows
+            if let all @ [own, _, ..] = s.all_rules() {
+                let names = all.iter().map(|g| self.t(if g == own { "economy-own" } else { "economy-complex" }).into()).collect();
                 let at = all.iter().position(|g| *g == s.rules()).unwrap_or(0);
-                tribes.push(self.of_match("tribes-of", "tribes-of", Value::Choice { names, at }, at > 0));
+                let mark = Some((Sign::Trial, self.t("experimental").into()));
+                of_match.push(Entry { mark, ..self.of_match("economy", "economy", Value::Choice { names, at }, at > 0) });
             }
             // (no rule of the match: whether the tribes of other games are offered to whoever sits here)
             if let Some(o) = self.guests().filter(|_| host && self.world.only.is_none()) {
@@ -1967,7 +1963,7 @@ impl Menu {
             (What::Press, MORE_RULES) => self.open(ui, ALL_RULES),
             (What::Text(t), "find-rule") => self.at.free.find = t.clone(),
             (What::Press, "opt:goal" | "wl-goal") if host => self.over(ui, Some(seat), Place::At(e.id), Over::Choose(name.into(), seat)),
-            (What::Choose(n), "tribes-of") => self.play_with(ui, *n),
+            (What::Choose(n), "economy") => self.play_with(ui, *n),
             (What::Choose(n), "goods") => {
                 self.at.free.goods.chosen = true;
                 self.change(|s| s.goods = GOODS.get(*n).copied().unwrap_or(s.goods));
@@ -1986,7 +1982,7 @@ impl Menu {
 
     /// The tribes of another game on this map, with their own rules: all of them.
     fn play_with(&mut self, ui: &mut Ui, choice: usize) {
-        let Some(game) = self.world.setup.as_ref().and_then(|s| self.rules_offered(s).get(choice).copied()) else { return };
+        let Some(game) = self.world.setup.as_ref().and_then(|s| s.all_rules().get(choice).copied()) else { return };
         if !self.world.installed(tag(game)) {
             let name = self.t(&format!("game-{}", tag(game)));
             let text = format!("{}\n\n{}", self.tw("campaign-no-game", &[("game", &name)]), self.t("files-how"));
