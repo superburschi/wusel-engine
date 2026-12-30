@@ -1443,7 +1443,7 @@ impl Menu {
         Item {
             pic,
             badge: badge(tag(s.map.game)).into(),
-            note: Menu::line(&[&word, &self.room_line(s), &size, self.mode_of_match(s).unwrap_or_default()]).into(),
+            note: Menu::line(&[&word, &self.room_line(s), &size, &self.mode_of_match(s).unwrap_or_default()]).into(),
             sign: trial.then_some(Sign::Trial),
             ..super::named(item, &s.title())
         }

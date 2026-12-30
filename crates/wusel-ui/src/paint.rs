@@ -769,6 +769,26 @@ impl<'a> Painter<'a> {
             self.out.push(State { alpha: self.th.off, ..State::default() });
             self.seen *= self.th.off;
         }
+        let part = it.node.fades.map(|on| (it.node.id, f32::from(on)));
+        let part = part.map_or(1.0, |(id, to)| {
+            let pos = self.slides.entry(id).or_insert(to);
+            let way = to - *pos;
+            *pos = if self.calm || way.abs() < 0.02 { to } else { *pos + way * (1.0 - (-self.dt * 14.0).exp()) };
+            self.again |= *pos != to;
+            *pos
+        });
+        if part <= 0.0 {
+            // (nothing of it is to be seen)
+            if faint {
+                self.out.pop();
+                self.seen = seen;
+            }
+            return;
+        }
+        if part < 1.0 {
+            self.out.push(State { alpha: part, ..State::default() });
+            self.seen *= part;
+        }
         // up with the focus, down when pressed
         let depth = self.th.box_of(&it.node).map_or(0.0, |l| l.depth);
         if (mark != NONE || it.node.chosen) && !own {
@@ -813,6 +833,10 @@ impl<'a> Painter<'a> {
         }
         self.content(t, i, dx, dy, ink, focus);
         self.floats(t, i, dx, dy, ink, true);
+        if part < 1.0 {
+            self.out.pop();
+            self.seen = seen * if faint { self.th.off } else { 1.0 };
+        }
         if faint {
             self.out.pop();
             self.seen = seen;
@@ -1673,6 +1697,8 @@ impl<'a> Painter<'a> {
             self.sign(Sign::Search, Rect::new(at.x, at.y, d, at.h).anchor(d, d, 0.5, 0.5), l.note);
             at = at.inset(Sides { left: d + m.px(10.0), ..Sides::default() });
         }
+        // (in the middle it is written as the value of a choice)
+        let (mid, role) = if it.node.justify == Align::Center { (0.5, Role::Label) } else { (0.0, Role::Body) };
         let shown = |s: &str| if *secret { "•".repeat(s.chars().count()) } else { s.to_string() };
         if it.node.least_h >= crate::node::MANY_LINES && !*secret {
             at = at.inset(Sides::of(0.0, m.px(10.0)));
@@ -1696,15 +1722,15 @@ impl<'a> Painter<'a> {
         let Some(x) = typed else {
             let empty = text.is_empty();
             let (s, c): (Rc<str>, Color) = if empty { (hint.clone(), l.note) } else { (shown(text).into(), l.ink) };
-            let style = &m.styles[Role::Body as usize];
+            let style = &m.styles[role as usize];
             let laid = self.fonts.lay(&s, false, style, at.w, 1);
             if laid.fits || empty {
-                return self.show(&s, &laid, at, 0.0, c, Role::Body, None);
+                return self.show(&s, &laid, at, mid, c, role, None);
             }
             // people write what they like: its beginning, the rest is there while they type
             let s = self.beginning(&s, style, at.w);
             let laid = self.fonts.lay(&s, false, style, at.w, 1);
-            return self.show(&s, &laid, at, 0.0, c, Role::Body, None);
+            return self.show(&s, &laid, at, mid, c, role, None);
         };
         if !x.board {
             let r = parts::board(it, m).shift(inner.x - it.inner().x, inner.y - it.inner().y);
@@ -1712,7 +1738,12 @@ impl<'a> Painter<'a> {
             self.sign(Sign::Keyboard, r.anchor(d, d, 0.5, 0.5), l.note);
             at.w = (r.x - at.x).max(0.0);
         }
-        self.typing_in(&shown(&x.text), x.caret, at, l.ink);
+        let text = shown(&x.text);
+        if mid > 0.0 {
+            let free = (at.w - m.px(10.0) - self.fonts.width(&text, false, &m.styles[Role::Body as usize])).max(0.0);
+            at = at.inset(Sides { left: (free * mid).round(), ..Sides::default() });
+        }
+        self.typing_in(&text, x.caret, at, l.ink);
     }
 
     /// A number while somebody types it.
