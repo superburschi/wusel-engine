@@ -592,6 +592,7 @@ impl GameData {
             gd.load_vehicles(&dir.join("VehicleInfo.xml"))?;
         }
         gd.as_in_the_history_edition(multiplayer && !own_table);
+        gd.water_nearby();
         Ok(gd)
     }
 
@@ -616,6 +617,16 @@ impl GameData {
                 s.health = now;
                 s.damage += i32::from(name.ends_with('3') && s.damage == 7);
             }
+        }
+    }
+
+    /// A waterworks has an area of 8 fields instead of the 20 in the files of both editions: decided so for this engine, a
+    /// hut at the water needs no more. (One that stands farther away takes its area there itself, `Game::water_near`.)
+    /// Another number that somebody has put into their files stays.
+    fn water_nearby(&mut self) {
+        let waterworks = self.names.g("BUILDING_WATERWORKHUT");
+        for b in self.buildings.iter_mut().filter_map(|b| b.get_mut(&waterworks)).filter(|b| b.working_area_radius == 20) {
+            b.working_area_radius = 8;
         }
     }
 
