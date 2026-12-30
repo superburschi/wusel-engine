@@ -32,6 +32,8 @@ pub struct Turn {
     cheats: bool,
     /// Somebody has cheated in it: the bar is there without being asked for.
     cheated: bool,
+    /// It goes on from a savegame, and nobody has needed the bar since then.
+    waits: bool,
     /// Somebody wants to see how everybody does.
     compares: bool,
     /// Whom they look at, if they may look at others; and whom they want to see now.
@@ -68,7 +70,13 @@ impl Turn {
         past.is_watched = crate::session::is_watched();
         let (moments, lab) = (Moments::default(), Lab::default());
         let (looks, look) = (None, None);
-        Turn { past, open: false, ways: false, cheats: false, cheated: false, compares: false, looks, look, ahead: 0, moments, lab, stop: false, wanted: false, speed: None, strip: false }
+        Turn { past, open: false, ways: false, cheats: false, cheated: false, waits: false, compares: false, looks, look, ahead: 0, moments, lab, stop: false, wanted: false, speed: None, strip: false }
+    }
+
+    /// For a match that goes on from a savegame: if somebody has cheated in it before, the bar is there, but it waits
+    /// until it is needed.
+    pub fn waiting(game: &Live) -> Option<Box<Turn>> {
+        game.cheats().used().then(|| Box::new(Turn { open: true, cheated: true, waits: true, ..Turn::new(game) }))
     }
 
     /// After a tick that was played. True: somebody has waited for this, the match stands still now.
@@ -364,11 +372,15 @@ impl Timeline for Hand<'_> {
     }
 
     fn open(&mut self) {
-        self.turn.open = true;
+        (self.turn.open, self.turn.waits) = (true, false);
     }
 
     fn gone(&mut self) {
         self.leave();
+    }
+
+    fn waits(&self) -> bool {
+        self.turn.waits
     }
 
     fn has_strip(&self) -> bool {
@@ -382,7 +394,7 @@ impl Timeline for Hand<'_> {
 
     /// (Whoever looks back has to see that they do.)
     fn stays(&self) -> bool {
-        *self.paused || self.turn.past.is_back() || self.turn.lab.open || self.turn.looks.is_some_and(|l| l.is_some())
+        *self.paused && !self.turn.waits || self.turn.past.is_back() || self.turn.lab.open || self.turn.looks.is_some_and(|l| l.is_some())
     }
 
     fn stands(&self) -> bool {
@@ -525,6 +537,7 @@ impl Timeline for Hand<'_> {
     }
 
     fn press(&mut self, control: Control) {
+        self.turn.waits = false;
         match control {
             Control::Pause => {
                 *self.paused ^= true;
@@ -582,7 +595,7 @@ impl Timeline for Hand<'_> {
     }
 
     fn enter(&mut self) {
-        self.turn.open = true;
+        (self.turn.open, self.turn.waits) = (true, false);
     }
 
     /// (What somebody has in hand first, then the list, then the panel.)
@@ -608,6 +621,7 @@ impl Timeline for Hand<'_> {
     }
 
     fn tend(&mut self) {
+        self.turn.waits &= *self.paused;
         self.turn.past.tend();
         self.lab(|lab, about| lab.tend(about));
     }
@@ -643,6 +657,29 @@ mod tests {
         let map = maps.min_by_key(|p| (p.metadata().map_or(u64::MAX, |m| m.len()), p.clone()))?;
         let rules = Arc::new(wusel_game::rules::Rules::load(&data, false).ok()?);
         Some(Match::from(Game::from_map(&wusel_game::randmap::open_map(&map).ok()?, rules).ok()?))
+    }
+
+    /// The bar does not come by itself after somebody has loaded a match with cheats in it, not even while it is paused.
+    #[test]
+    fn a_loaded_match_begins_without_the_bar() {
+        let Some(mut game) = small() else {
+            eprintln!("no game data: skipped");
+            return;
+        };
+        game.play_alone(true);
+        let loaded = |game: Match| Session::loaded(crate::savegame::Loaded { game, crew: Default::default(), texture_set: 0, desk: Default::default() }, 1);
+        let mut paused = true;
+        assert!(loaded(game.clone()).timeline(&mut paused).is_none());
+        game.step(&[(1, Order::Cheat(Trick::Switch(true)))]);
+        let mut session = loaded(game);
+        session.keep_past();
+        let mut time = session.timeline(&mut paused).unwrap();
+        time.tend();
+        assert!(time.is_open() && time.waits() && !time.stays());
+        // somebody plays on and pauses it then: that is theirs
+        time.press(Control::Pause);
+        time.press(Control::Pause);
+        assert!(time.stands() && !time.waits() && time.stays());
     }
 
     /// Until the picture is where the bar says, as frames of a window do it.

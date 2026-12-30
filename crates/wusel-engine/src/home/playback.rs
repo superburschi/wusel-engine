@@ -55,6 +55,10 @@ pub trait Timeline {
     fn has_handle(&self) -> bool {
         false
     }
+    /// Nobody has needed it since the match was loaded: it does not come by itself.
+    fn waits(&self) -> bool {
+        false
+    }
     /// Something else on the screen opens it: closed there is nothing of it, not even for fingers.
     fn has_strip(&self) -> bool {
         false
@@ -775,6 +779,9 @@ impl Playback {
         }
         if screen(size) != self.ui.screen() {
             self.ui.set_screen(screen(size));
+        }
+        if v.waits() && !self.has_pointer() && self.fingers.is_empty() && !self.is_near() && self.focus.is_none() {
+            self.used = self.clock - 2.0 * LINGER;
         }
         v.tend();
         if self.covered {

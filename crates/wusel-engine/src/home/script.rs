@@ -163,7 +163,6 @@ impl Played {
         Ok(goal)
     }
 
-    /// As in a window, at its speed.
     /// Pages lie over it, as in a window, or not any more.
     fn cover(&mut self, on: bool, size: (u32, u32)) -> Result<()> {
         match &mut self.on {
@@ -173,6 +172,7 @@ impl Played {
         self.run(FRAME, size)
     }
 
+    /// As in a window, at its speed.
     fn go(&mut self, seconds: f32, size: (u32, u32)) -> Result<()> {
         let (from, mut played) = (Instant::now(), 0.0);
         while played < seconds {
@@ -1023,7 +1023,7 @@ fn frames(h: &mut Home, size: (u32, u32), begun: &mut Vec<Act>, done: impl Fn(&H
         ensure!(started.elapsed() < PATIENCE, "page {}: nothing comes of it", h.menu.page());
         for a in h.frame(FRAME, size) {
             match a {
-                Act::Begin(_) | Act::Load(_) => begun.push(a),
+                Act::Begin(_) | Act::Load(_) | Act::Watch(_) | Act::WatchFrom(..) => begun.push(a),
                 Act::Choose(what) => h.keep_question(what),
                 Act::Help => h.menu.open_help(&mut h.ui),
                 _ => {}
