@@ -71,7 +71,7 @@ fn music_in(game: GameId, copy: &Path) -> u8 {
     match game {
         GameId::S2 if ending(&[".ins", ".cue"]) && ending(&[".gog", ".bin", ".img"]) => 2,
         GameId::S2 => ["DATA/music", "DATA/SOUNDDAT/SNG"].iter().any(|p| at(copy, p).is_some()) as u8,
-        GameId::S3 => at(copy, "Theme/Track02.mp3").is_some() as u8,
+        GameId::S3 => ["Theme/Track02.mp3", "MUSIC/Track02.ogg"].iter().any(|p| at(copy, p).is_some()) as u8,
         _ => 0,
     }
 }
@@ -377,7 +377,7 @@ impl Files {
         let first = self.to.iter().next().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         match first.as_str() {
             "manual" | "manual_en" | "manual_fr" => Kind::Manuals,
-            "" | "snd" | "theme" | "drivers" => Kind::Sounds,
+            "" | "snd" | "theme" | "music" | "drivers" => Kind::Sounds,
             "gfx" => Kind::Pictures,
             "video" | "videoen" | "videode" | "videofr" => Kind::Films,
             "s3" | "s3qota" if self.to.iter().nth(1).is_some_and(|n| n.eq_ignore_ascii_case("ADD")) => Kind::Films,

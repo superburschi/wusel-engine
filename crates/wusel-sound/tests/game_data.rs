@@ -306,7 +306,8 @@ fn tracks(part: usize) {
     ];
     for folder in folders(Game::S3) {
         let all: Vec<Piece> = people.iter().flat_map(|&p| music::s3(&folder, p)).collect();
-        assert_eq!(all.len(), 14);
+        // (one less in the edition GOG has)
+        assert!(matches!(all.len(), 13 | 14));
         for piece in all.iter().skip(part).step_by(3) {
             let (m, _) = measure(piece, 44100);
             let bytes = std::fs::metadata(piece.path()).unwrap().len() as f64;
