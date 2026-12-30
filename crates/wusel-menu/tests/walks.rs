@@ -4568,6 +4568,79 @@ fn from_one_random_map_to_the_next() {
     }
 }
 
+/// On the page of Settlers IV the map after one that somebody went back from is that one, whatever was changed between
+/// them, and the button says whether it is or a new one. What can be pasted is offered only if it is another map, and what
+/// was done stands on its button for a moment.
+#[test]
+fn there_and_back_on_the_page_of_four() {
+    use wusel_ui::node::Sign;
+    for ours in [false, true] {
+        let mut d = desk(World { only: Some(GameId::S4), ..sample::maps_world() });
+        d.show("maps");
+        // (which of the tabs it is depends on what else there is)
+        let there = (0..6).any(|n| {
+            d.say("folders", What::Choose(n));
+            d.menu.shown().part("modes").is_some()
+        });
+        assert!(there, "no page of random maps");
+        if ours {
+            d.say("key-generator", What::Choose(1));
+        }
+        d.wait(0.3);
+        assert!(d.menu.wants_clipboard());
+        let shown = |d: &Desk| {
+            let of = |o: &Out| match o {
+                Out::Generate(r) => Some(format!("{r:?}")),
+                Out::MakeKey(k) => Some(k.to_string()),
+                _ => None,
+            };
+            d.client.done.iter().rev().find_map(of).expect("a map")
+        };
+        let sign = |d: &Desk, slot: &str, name: &str| match d.menu.shown().part(slot) {
+            Some(Body::Items(l)) => l.items.iter().find(|i| i.id == id(name)).and_then(|i| i.sign),
+            _ => None,
+        };
+        let first = shown(&d);
+        assert_eq!(sign(&d, "act", "reseed"), Some(Sign::Dice));
+        d.click("reseed");
+        let second = shown(&d);
+        d.say("key-players", What::Choose(2));
+        d.say("dial:players", What::Choose(2));
+        let third = shown(&d);
+        assert!(first != second && second != third, "{ours}");
+        d.click("undo");
+        d.click("undo");
+        assert_eq!((shown(&d), sign(&d, "act", "reseed")), (first, Some(Sign::Right)));
+        d.click("reseed");
+        assert_eq!((shown(&d), sign(&d, "act", "reseed")), (second, Some(Sign::Right)));
+        d.click("reseed");
+        assert_eq!((shown(&d), sign(&d, "act", "reseed")), (third.clone(), Some(Sign::Dice)), "that was the last one");
+        d.click("reseed");
+        assert_ne!(shown(&d), third);
+
+        // nothing of ours lies there, then a map, and it stays until it is the one that is shown
+        assert_eq!(sign(&d, "more", "paste"), None);
+        d.menu.clipboard(&mut d.ui, "a letter to somebody");
+        assert!(d.menu.at_clipboard().is_none() && sign(&d, "more", "paste").is_none());
+        let theirs = "Try this: RD_LSGN5SF0!";
+        d.client.clipboard = theirs.into();
+        d.menu.clipboard(&mut d.ui, theirs);
+        assert_eq!(sign(&d, "more", "paste"), Some(Sign::Paste));
+        d.click("paste");
+        assert_eq!((shown(&d).as_str(), sign(&d, "more", "paste")), ("LSGN5SF0", Some(Sign::Check)));
+        d.wait(2.0);
+        d.menu.done_long_enough(&mut d.ui);
+        assert_eq!(sign(&d, "more", "paste"), None);
+        d.click("copy");
+        assert_eq!((d.client.clipboard.as_str(), sign(&d, "more", "copy"), sign(&d, "more", "paste")), ("LSGN5SF0", Some(Sign::Check), None));
+        d.wait(2.0);
+        d.menu.done_long_enough(&mut d.ui);
+        assert_eq!(sign(&d, "more", "copy"), Some(Sign::Copy));
+        d.click("reseed");
+        assert_eq!(sign(&d, "more", "paste"), Some(Sign::Paste), "now it is another one");
+    }
+}
+
 /// The maps Settlers IV itself makes: everything is in the key.
 #[test]
 fn a_map_from_a_key() {

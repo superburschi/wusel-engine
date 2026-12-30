@@ -165,16 +165,36 @@ impl Menu {
             (take.locked, take.help) = (true, self.t("key-wrong").into());
         }
         let mut act = vec![take];
-        act.extend(self.other_maps(!k.seen.is_first()));
+        act.extend(self.maps_beside(&k.seen));
         let copied = if super::key::is_larger(&all) { "key-copy-help-larger" } else { "key-copy-help" };
         let copy = Item { help: self.t(copied).into(), ..self.small("copy", "key-copy", None) };
         p = p
             .with("main", Body::Options(entries.into()))
             .with("story", Body::Story { title: "".into(), text: plain(&lines.join("\n")).into(), pic })
             .with("act", Body::Items(Items::new("map-key-act", act)))
-            .with("more", self.small_items("map-key-more", vec![self.small("paste", "key-paste", None), copy]));
+            .with("more", self.taken_along("map-key-more", copy, Some(all)));
         p = self.with_played(p, &all.to_string());
         p.code(self.id("key-seed")).code(self.id("key-text")).first("take")
+    }
+
+    /// The map before this one, and the next: while there are any somebody went back from it is one of those, whatever its
+    /// settings are, and after the last of them a new one.
+    fn maps_beside<T: Clone>(&self, seen: &super::seen::Seen<T>) -> [Item; 2] {
+        let [next, former] = self.other_maps(!seen.is_first());
+        let on = Item { sign: Some(Sign::Right), help: "".into(), name: self.t("map-after").into(), ..next.clone() };
+        [if seen.goes_on() { on } else { next }, former]
+    }
+
+    /// What brings a map here, if there is one to bring, and what takes this one along. Whichever of them was pressed
+    /// says for a moment that it is done.
+    fn taken_along(&self, id: &str, copy: Item, now: Option<MapKey>) -> Body {
+        let done = self.at.keyed.done.map(|d| d.0);
+        let paste = (done == Some("paste") || self.may_paste(now)).then(|| self.small("paste", "key-paste", Some(Sign::Paste)));
+        let mut all: Vec<Item> = paste.into_iter().chain([Item { sign: Some(Sign::Copy), ..copy }]).collect();
+        for i in all.iter_mut().filter(|i| done.is_some_and(|d| i.id == self.id(d))) {
+            i.sign = Some(Sign::Check);
+        }
+        self.small_items(id, all)
     }
 
     fn with_played(&self, mut p: Page, now: &str) -> Page {
@@ -221,13 +241,14 @@ impl Menu {
         lines.extend(w.notes.iter().cloned());
         let pic = (w.picture > 0 && !k.wish.covered).then(|| self.pic(Picture::Generated(w.picture))).flatten();
         let mut act = vec![self.main("take", "generator-take", Some(Sign::Check))];
-        act.extend(self.other_maps(!g.seen.is_first()));
-        let copy = Item { help: self.t("copy-text-help").into(), ..self.small("copy", "key-copy", None) };
+        act.extend(self.maps_beside(&g.seen));
+        let name = self.tw("map-generated", &[("seed", &g.recipe.seed)]);
+        let copy = Item { help: self.t("copy-text-help").into(), note: name.into(), ..self.small("copy", "preset-share", None) };
         p = p
             .with("main", Body::Options(entries.into()))
             .with("story", Body::Story { title: "".into(), text: plain(&lines.join("\n")).into(), pic })
             .with("act", Body::Items(Items::new("generator-act", act)))
-            .with("more", self.small_items("generator-more", vec![self.small("paste", "key-paste", None), copy]));
+            .with("more", self.taken_along("generator-more", copy, None));
         self.with_played(p, "").first("take")
     }
 
@@ -289,6 +310,13 @@ impl Menu {
                 }
             }
             (What::Press, "paste") => self.out(Out::Paste),
+            (What::Press, "reseed") if self.at.generator.seen.goes_on() => {
+                let now = self.at.generator.recipe.clone();
+                if let Some(r) = self.at.generator.seen.on(&now, |_| true) {
+                    self.at.generator.recipe = r;
+                    self.generate();
+                }
+            }
             (What::Press, "take") => {
                 self.at.free.wished = Some((None, self.at.keyed.wish.clone()));
                 return false;
@@ -319,6 +347,11 @@ impl Menu {
             (What::Press, _) if name.starts_with("played:") => {
                 if let Ok(key) = name[7..].parse() {
                     self.take_key(key);
+                }
+            }
+            (What::Press, "reseed") if self.at.keyed.seen.goes_on() => {
+                if let Some(next) = self.at.keyed.seen.on(&key.into(), |_| true) {
+                    self.show_key(next);
                 }
             }
             (What::Press, "take") if self.at.keyed.wrong.is_none() => {

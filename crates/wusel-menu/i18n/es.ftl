@@ -1125,6 +1125,7 @@ page-generator-more = Más
 page-generator-changed = Cambiados en «Más»: { $n }
 page-map-before = Mapa anterior
 page-map-before-help = El mapa anterior a este, con sus ajustes.
+page-map-after = Mapa siguiente
 page-sketch = Boceto
 page-sketch-help = Dibuja a grandes rasgos tierra, agua y montañas; el mapa lo seguirá.
 page-sketch-more = Boceto

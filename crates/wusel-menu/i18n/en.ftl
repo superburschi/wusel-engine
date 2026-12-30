@@ -1124,6 +1124,7 @@ page-generator-more = More
 page-generator-changed = Changed under “More”: { $n }
 page-map-before = Previous map
 page-map-before-help = The map before this one, with its settings.
+page-map-after = Next map
 page-sketch = Draw a sketch
 page-sketch-help = Draw roughly where land, water and mountains are; the map follows it.
 page-sketch-more = Change sketch

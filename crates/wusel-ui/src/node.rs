@@ -180,6 +180,10 @@ pub enum Sign {
     /// Somebody is ready, or not yet: a green field with a tick, a red one with a cross.
     Ready,
     Unready,
+    /// Two sheets: this one once more.
+    Copy,
+    /// A clipboard with an arrow into it.
+    Paste,
 }
 
 impl Sign {
@@ -198,7 +202,7 @@ impl Sign {
 }
 
 /// With their names in a skin (`sign.check`).
-pub const SIGNS: [(Sign, &str); 65] = [
+pub const SIGNS: [(Sign, &str); 67] = [
     (Sign::Ready, "ready"),
     (Sign::Unready, "unready"),
     (Sign::Curves, "curves"),
@@ -264,6 +268,8 @@ pub const SIGNS: [(Sign, &str); 65] = [
     (Sign::Faster, "faster"),
     (Sign::After, "after"),
     (Sign::Eye, "eye"),
+    (Sign::Copy, "copy"),
+    (Sign::Paste, "paste"),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -722,6 +728,8 @@ pub struct Node {
     pub roomy: bool,
     /// Of a text with a number of lines: always as high as all of them.
     pub steady: bool,
+    /// Of something with an id: it is seen or it is not, and goes softly from one to the other.
+    pub fades: Option<bool>,
     /// The names over the columns of the list below: as far in as the rows of that list, beside whose bar
     /// (and first letters, if this is true) nothing stands.
     pub heads: Option<bool>,
@@ -848,6 +856,7 @@ impl Node {
             hint_over: false,
             roomy: false,
             steady: false,
+            fades: None,
             heads: None,
             part: None,
             stages: [Id::NONE; 3],
@@ -1136,6 +1145,13 @@ impl Node {
         self
     }
 
+    /// Seen or not, under an id of its own: whenever that changes it fades. Two of them on top of each other make one
+    /// thing out of another.
+    pub fn fades(mut self, id: impl Into<Id>, seen: bool) -> Node {
+        (self.id, self.fades) = (id.into(), Some(seen));
+        self
+    }
+
     pub fn steady(mut self) -> Node {
         self.steady = true;
         self
@@ -1195,8 +1211,11 @@ impl Node {
 
     #[inline]
     pub fn centered(mut self) -> Node {
-        if let Kind::Text(t) = &mut self.kind {
-            t.align = 0.5;
+        match &mut self.kind {
+            Kind::Text(t) => t.align = 0.5,
+            // (as a choice has its value)
+            Kind::Field { .. } => self.justify = Align::Center,
+            _ => {}
         }
         self
     }

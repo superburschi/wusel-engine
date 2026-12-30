@@ -1132,6 +1132,7 @@ page-generator-more = Ещё
 page-generator-changed = Изменено в «Ещё»: { $n }
 page-map-before = Предыдущая карта
 page-map-before-help = Карта перед этой, с её настройками.
+page-map-after = Следующая карта
 page-sketch = Набросок
 page-sketch-help = Набросай, где суша, вода и горы; карта последует за ним.
 page-sketch-more = Набросок

@@ -1113,6 +1113,7 @@ page-generator-more = 更多
 page-generator-changed = “更多”中已更改：{ $n }
 page-map-before = 上一张
 page-map-before-help = 这张之前的地图，连同它的设置。
+page-map-after = 下一张
 page-sketch = 画草图
 page-sketch-help = 大致画出陆地、水和山的位置，地图会照着生成。
 page-sketch-more = 修改草图

@@ -194,6 +194,15 @@ const FRAMED: f64 = 1.0 / 30.0;
 /// way to another page, and the pictures of the menu come first.
 const SETTLED: f64 = 1.5;
 
+/// What lies in the system's clipboard, for the page that offers it ([`Menu::wants_clipboard`]).
+#[derive(Default)]
+struct Clip {
+    /// It was read since that page is open and the window in front.
+    known: bool,
+    /// Another program may take its time to hand it over: nobody waits for that.
+    coming: Option<Receiver<String>>,
+}
+
 pub struct Home {
     pub menu: Menu,
     ui: Ui,
@@ -204,6 +213,7 @@ pub struct Home {
     /// Those of the grounds of Settlers IV, and what draws them.
     lands: lands::Lands,
     card: Gpu,
+    clip: Clip,
     /// Those of the look that the first page does not need.
     later: Option<Receiver<drawn::Ready>>,
     /// Another look that is being drawn, and for how many pixels per unit.
@@ -713,6 +723,7 @@ impl Home {
             pictures: Default::default(),
             lands: ready.lands,
             card: gpu.clone(),
+            clip: Clip::default(),
             later: pictures.later,
             changing: None,
             fresh: Default::default(),
@@ -1344,10 +1355,29 @@ impl Home {
         self.framed = Some(framed);
     }
 
+    fn look_clipboard(&mut self) {
+        self.menu.done_long_enough(&mut self.ui);
+        let wanted = self.menu.wants_clipboard();
+        if !wanted {
+            self.clip.known = false;
+        } else if !self.clip.known && self.clip.coming.is_none() {
+            let (send, coming) = std::sync::mpsc::channel();
+            let read = move || _ = send.send(crate::outside::paste());
+            self.clip = Clip { known: true, coming: std::thread::Builder::new().name("clipboard".into()).spawn(read).ok().map(|_| coming) };
+        }
+        match self.clip.coming.as_ref().map(|c| c.try_recv()) {
+            None | Some(Err(std::sync::mpsc::TryRecvError::Empty)) => return,
+            Some(Ok(text)) if wanted => self.menu.clipboard(&mut self.ui, &text),
+            Some(_) => {}
+        }
+        self.clip.coming = None;
+    }
+
     /// What has come from the threads and the network.
     fn look(&mut self) {
         let mut changed = false;
         self.look_lands();
+        self.look_clipboard();
         for (pic, i) in self.pictures.take() {
             if i.w == 0 {
                 self.menu.no_picture(&mut self.ui, pic);

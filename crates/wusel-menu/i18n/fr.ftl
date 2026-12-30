@@ -1125,6 +1125,7 @@ page-generator-more = Plus
 page-generator-changed = Modifiés sous « Plus » : { $n }
 page-map-before = Carte précédente
 page-map-before-help = La carte d’avant, avec ses réglages.
+page-map-after = Carte suivante
 page-sketch = Esquisse
 page-sketch-help = Dessine grossièrement terre, eau et montagnes ; la carte suivra.
 page-sketch-more = Esquisse
