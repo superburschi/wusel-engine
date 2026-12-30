@@ -16,7 +16,7 @@ use wusel_view_s2::scene::Scene;
 use crate::air::Air;
 use crate::cast::{Cast, everybody};
 use crate::free::{Files, Free};
-use crate::hand::Hand;
+use crate::hand::{Hand, submit};
 use crate::pick::Sight;
 use crate::pose::Site;
 use crate::second::{Choice, Second, homes, names};
@@ -145,9 +145,10 @@ impl Show {
         if target.is_none() {
             self.hand = self.hand.take().or_else(Hand::new);
         }
+        let ticket = self.renderer.pace.ticket();
         match &mut self.hand {
-            Some(hand) if target.is_none() => hand.give(&gpu.queue, encoder),
-            _ => _ = gpu.queue.submit([encoder.finish()]),
+            Some(hand) if target.is_none() => hand.give(&gpu.queue, encoder, ticket),
+            _ => submit((gpu.queue.clone(), encoder, ticket)),
         }
         times.push(watch());
         self.spent = std::array::from_fn(|i| (times[i + 1] - times[i]) as f32);
@@ -217,6 +218,9 @@ impl Played {
         sets.rest();
         let mut played = Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, company, air), second };
         played.tell(scene);
+        // (paths and all that would otherwise come little by little while somebody looks)
+        played.show.terrain.settle(gpu);
+        after("changes");
         Ok(played)
     }
 

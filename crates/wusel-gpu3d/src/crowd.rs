@@ -115,6 +115,8 @@ pub struct Crowd {
     /// For each kind where a picture of it stands; again in the picture and in each one of the sun
     stamped: [Lists; 1 + LAYERS],
     stood: [Vec<Stood>; 1 + LAYERS],
+    /// So many times larger than it is a thing counts as when it may become a picture of itself
+    flat: f32,
     /// Has anything come or gone since somebody asked?
     new: bool,
 }
@@ -159,6 +161,7 @@ impl Crowd {
             stamped: std::array::from_fn(|_| Lists(vec![Vec::new(); kinds.len()])),
             stood: Default::default(),
             kinds,
+            flat: renderer.care.coarse / renderer.care.flat,
             new: true,
         }
     }
@@ -292,7 +295,7 @@ impl Crowd {
                     let place = moved(place);
                     let pixels = size / (pixel * view.distance(place.at, 0.0));
                     if pixels >= of.least && (all || edges.see(place.at, size)) {
-                        put((pictured, stamped), (kind, place), [pixels; 2]);
+                        put((pictured, stamped), (kind, place), [pixels * self.flat, pixels]);
                     }
                 }
             }

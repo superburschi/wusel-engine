@@ -13,6 +13,8 @@ pub struct Care {
     pub shade: u32,
     /// Have shadows soft edges?
     pub soft: bool,
+    /// Are there two pictures of the sun, a fine one and a coarse one for what is far away? Otherwise shadows end there
+    pub wide: bool,
     /// Is the fine picture of the sun painted only for every second picture? Then the shadow of whoever walks is one behind
     pub turns: bool,
     /// Has water waves of many sizes, strokes of light and a sky in it? Otherwise only a few of all that
@@ -43,6 +45,9 @@ pub struct Care {
     pub nets: f32,
     /// Things are as coarse as if they were so many times smaller
     pub coarse: f32,
+    /// And they become small pictures of themselves as early as if they were so many times smaller (their shadows
+    /// as `coarse` says): such a picture shows no needles, so what is near should not be one
+    pub flat: f32,
     /// Puffs of smoke that hide less than this become fewer instead of fainter
     pub thin: f32,
     /// Does a picture smaller than the window get its colours before it is enlarged? That takes a card little time for
@@ -52,6 +57,9 @@ pub struct Care {
     pub sharp: u16,
     /// The smallest part of the window that is drawn, each way
     pub least: f32,
+    /// A card that needs less than this part of its time for a picture as large as the window has enough for the next
+    /// finer one of [`Care::LEVELS`]
+    pub spare: f32,
 }
 
 impl Care {
@@ -59,6 +67,7 @@ impl Care {
         samples: 4,
         shade: 2048,
         soft: true,
+        wide: true,
         turns: false,
         waves: true,
         clouds: true,
@@ -73,10 +82,29 @@ impl Care {
         dots: 1.0,
         nets: 1.0,
         coarse: 1.0,
+        flat: 1.0,
         thin: 0.05,
         finished: false,
         sharp: 16,
-        least: 0.4,
+        least: 0.75,
+        spare: 0.0,
+    };
+
+    /// What few people miss is gone.
+    pub const FAIR: Care = Care {
+        shade: 1024,
+        clouds: false,
+        grass: false,
+        parts: 2,
+        kept: 160,
+        paint: 1024,
+        nets: 1.3,
+        coarse: 1.3,
+        flat: 1.0,
+        sharp: 8,
+        least: 0.7,
+        spare: 0.65,
+        ..Care::FULL
     };
 
     /// For the card of a phone, which has a twentieth of the time.
@@ -84,6 +112,7 @@ impl Care {
         samples: 1,
         shade: 1024,
         soft: false,
+        wide: true,
         turns: true,
         waves: false,
         clouds: false,
@@ -98,17 +127,39 @@ impl Care {
         dots: 1.8,
         nets: 2.0,
         coarse: 2.3,
+        flat: 1.2,
         thin: 0.1,
         finished: true,
         sharp: 2,
         least: 0.4,
+        spare: 0.35,
     };
+
+    /// All that a slow card can do without.
+    pub const BARE: Care = Care {
+        shade: 768,
+        wide: false,
+        kept: 64,
+        thin: 0.2,
+        sharp: 1,
+        least: 0.3,
+        spare: 0.65,
+        ..Care::LEAN
+    };
+
+    /// From the finest to the fastest.
+    pub const LEVELS: [Care; 4] = [Care::FULL, Care::FAIR, Care::LEAN, Care::BARE];
+
+    /// The one of [`Care::LEVELS`] to begin with on a card that nobody has tried yet.
+    pub fn level(gpu: &Gpu) -> usize {
+        // (a processor that plays a card is no faster than a phone)
+        let slow = cfg!(target_os = "android") || gpu.adapter.get_info().device_type == wgpu::DeviceType::Cpu;
+        if slow { 2 } else { 0 }
+    }
 
     /// What this card has time for.
     pub fn of(gpu: &Gpu) -> Care {
-        // (a processor that plays a card is no faster than a phone)
-        let slow = cfg!(target_os = "android") || gpu.adapter.get_info().device_type == wgpu::DeviceType::Cpu;
-        if slow { Care::LEAN } else { Care::FULL }
+        Care::LEVELS[Care::level(gpu)]
     }
 
     /// A shader for it: its constants tell what there is.
@@ -125,8 +176,9 @@ impl Care {
         text
     }
 
-    fn told(&self) -> [(&'static str, String); 5] {
+    fn told(&self) -> [(&'static str, String); 6] {
         [
+            ("WIDE", self.wide.to_string()),
             ("SOFT", self.soft.to_string()),
             ("WAVES", self.waves.to_string()),
             ("CLOUDS", self.clouds.to_string()),
@@ -145,9 +197,9 @@ mod tests {
     fn shaders_know_all_of_it() {
         let all = concat!(include_str!("common.wgsl"), include_str!("smoke.wgsl"));
         assert_eq!(Care::FULL.shader(all), all);
-        let lean = Care::LEAN.shader(all);
-        for (name, is) in Care::LEAN.told() {
-            assert!(lean.contains(&format!("const {name} = {is};")), "{name}");
+        let bare = Care::BARE.shader(all);
+        for (name, is) in Care::BARE.told() {
+            assert!(bare.contains(&format!("const {name} = {is};")), "{name}");
             assert!(!all.contains(&format!("const {name} = {is};")), "{name}");
         }
     }

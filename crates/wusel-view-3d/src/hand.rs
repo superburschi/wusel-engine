@@ -5,7 +5,9 @@
 
 use std::sync::mpsc::{Receiver, SendError, Sender, channel};
 
-type Order = (wgpu::Queue, wgpu::CommandEncoder);
+use wusel_gpu3d::Ticket;
+
+type Order = (wgpu::Queue, wgpu::CommandEncoder, Option<Ticket>);
 
 pub(crate) struct Hand {
     orders: Sender<Order>,
@@ -33,9 +35,9 @@ impl Hand {
     }
 
     /// Nothing that the orders use may be written or handed over before [`Hand::wait`].
-    pub fn give(&mut self, queue: &wgpu::Queue, encoder: wgpu::CommandEncoder) {
+    pub fn give(&mut self, queue: &wgpu::Queue, encoder: wgpu::CommandEncoder, ticket: Option<Ticket>) {
         self.wait();
-        match self.orders.send((queue.clone(), encoder)) {
+        match self.orders.send((queue.clone(), encoder, ticket)) {
             Ok(()) => self.busy = true,
             Err(SendError(order)) => submit(order),
         }
@@ -49,6 +51,7 @@ impl Hand {
     }
 }
 
-fn submit((queue, encoder): Order) {
-    queue.submit([encoder.finish()]);
+pub(crate) fn submit((queue, encoder, ticket): Order) {
+    let picture = queue.submit([encoder.finish()]);
+    ticket.into_iter().for_each(|ticket| ticket.handed(picture.clone()));
 }

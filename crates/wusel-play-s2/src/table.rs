@@ -340,6 +340,16 @@ impl Table {
         self.solid.set_find(find);
     }
 
+    /// How much there is to be seen of it.
+    pub fn set_solid_detail(&mut self, detail: solid::Detail) {
+        self.solid.set_detail(detail);
+    }
+
+    /// What this card has time for, if that has been found out: something for [`solid::Detail::known`].
+    pub fn solid_level(&self) -> Option<usize> {
+        self.solid.found(&self.shared)
+    }
+
     /// Is the land shown in 3D?
     pub fn solid(&self) -> Solid {
         self.solid.state(&self.shared)
@@ -1579,6 +1589,7 @@ impl Table {
         let first = load;
         // (that is for enlarged pictures, and there are none in 3D)
         let flat = self.places.iter().all(|p| self.shared.solid(p.viewer).is_none());
+        let solids = self.places.iter().filter(|p| self.shared.solid(p.viewer).is_some()).count();
         let land = self.sharpen.land(gpu, target, if flat { self.shared.options.sharpen } else { 0 });
         loop {
             let mut busy = vec![false; self.shared.viewers.len()];
@@ -1590,6 +1601,8 @@ impl Table {
             for &i in &round {
                 if let Some(solid) = &mut self.shared.viewers[self.places[i].viewer].solid {
                     solid.show.whole = alone.is_some();
+                    // (they share the time)
+                    solid.show.renderer.pace.aim(solid::GOAL / solids.max(1) as f32);
                 }
                 self.world(gpu, state, now, i);
             }

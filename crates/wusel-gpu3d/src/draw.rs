@@ -737,7 +737,7 @@ impl Renderer {
         let fine = fine.filter(|sun| self.care.turns && sun.new);
         // (and that is when there is time for the coarse one)
         let coarse = coarse.filter(|_| !self.old || self.age < OFTEN || self.care.turns && fine.is_none());
-        Suns::new(view, light.to, (light.reach, self.care.shade), [fine, coarse])
+        Suns::new(view, light.to, (light.reach, self.care.shade), self.care.wide, [fine, coarse])
     }
 
     /// Something has changed in the world that throws shadows. Those of what is close are right in the

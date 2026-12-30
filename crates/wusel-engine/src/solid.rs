@@ -4,12 +4,14 @@
 //! made of. The people and houses are from The Settlers II 10th Anniversary, the ground is painted like that
 //! of Settlers IV, and trees, stones and fine ground come from a folder of free ones that the library loads.
 
+use crate::remembered;
 use anyhow::{Context as _, Result};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use wusel_gpu::Gpu;
 use wusel_match::{GameId, files};
+use wusel_play_s2::Detail;
 use wusel_models_s2ng::Tenth;
 use wusel_view_3d::free::Files;
 use wusel_view_3d::view::Sources;
@@ -24,6 +26,34 @@ pub fn card(gpu: &Gpu) {
     UNABLE.store(!able, Ordering::Relaxed);
     if !able {
         log::info!("the land in 3D cannot be drawn with {backend:?}: {can:?}");
+    }
+    let known = remembered::get(LEVELS)[&gpu.name].as_u64().and_then(|level| level.try_into().ok());
+    *card_known() = (gpu.name.clone(), known);
+}
+
+/// What each card has turned out to have time for, by its name.
+const LEVELS: &str = "view_3d_levels";
+
+/// The window's card, and what is known of it.
+static CARD: Mutex<(String, Option<usize>)> = Mutex::new((String::new(), None));
+
+fn card_known() -> MutexGuard<'static, (String, Option<usize>)> {
+    CARD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How much there is to be seen: what the player wants, or else what the card has time for.
+pub fn detail() -> Detail {
+    let wanted = crate::options::value("view_3d_detail") - 1;
+    Detail { wanted: wanted.try_into().ok(), known: card_known().1 }
+}
+
+/// That is what the card has time for: the next match begins with it.
+pub fn found(level: usize) {
+    let mut card = card_known();
+    if card.1.replace(level) != Some(level) {
+        let mut all = remembered::get(LEVELS).as_object().cloned().unwrap_or_default();
+        all.insert(card.0.clone(), level.into());
+        remembered::set(LEVELS, all.into());
     }
 }
 

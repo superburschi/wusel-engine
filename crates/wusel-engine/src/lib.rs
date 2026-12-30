@@ -64,6 +64,7 @@ pub mod input;
 mod fingers;
 mod hands;
 mod hold;
+mod hurry;
 mod secret;
 mod signals;
 mod pencil;
@@ -2799,6 +2800,14 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             show(r, frame);
             r.turn = ahead::Turn::of(began);
             r.fps.land = r.table.as_ref().and_then(|t| t.solid_size());
+            hurry::told(now.elapsed(), r.fps.land.is_some());
+            // A phone's processor and card are both busy for most of a picture's time, and not equally long for
+            // each: with one more picture waiting, a long one is not a late one.
+            let waiting = if cfg!(target_os = "android") && r.fps.land.is_some() { 3 } else { 2 };
+            if r.config.desired_maximum_frame_latency != waiting {
+                // (the window is set up again for the next picture)
+                (r.config.desired_maximum_frame_latency, r.unshown) = (waiting, true);
+            }
             r.fps.frame(interval, now.elapsed(), sim);
             r.debug.frame(interval, now.elapsed());
             r.window.request_redraw();

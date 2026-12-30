@@ -351,6 +351,20 @@ pub const OPTIONS: &[Opt] = &[
     local("look_tribes", C::Display, &[S4], Kind::Choice(&[ORIGINAL, ("s3", "opt-look-s3")]), [0, 0, 0]),
     local("look_switch", C::Display, &[S1, S2, S3, S4, Widelands], Kind::Switch, [0, 1, 1]),
     personal("view_3d", C::Display, &[S1, S2], Kind::Switch, [0, 0, 0]),
+    personal(
+        "view_3d_detail",
+        C::Display,
+        &[S1, S2],
+        // (behind the first: the levels of `wusel_gpu3d::Care`)
+        Kind::Choice(&[
+            ("auto", "opt-view-3d-detail-auto"),
+            ("full", "opt-view-3d-detail-full"),
+            ("high", "opt-view-3d-detail-high"),
+            ("low", "opt-view-3d-detail-low"),
+            ("lowest", "opt-view-3d-detail-lowest"),
+        ]),
+        [0, 0, 0],
+    ),
     local("national_catapults", C::Display, &[S2], Kind::Switch, [0, 0, 1]),
     local("smooth_pixels", C::Display, &[S1, S2, Widelands], Kind::Switch, [0, 0, 0]),
     local("soft_pictures", C::Display, &[S3, S4], Kind::Switch, [0, 0, 1]),
@@ -1189,7 +1203,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s1",
         &[
-            ("picture", &["look_s1", "view_3d"]),
+            ("picture", &["look_s1", "view_3d", "view_3d_detail"]),
             ("handling", &["building_places", "quick_orders", "road_preview", "window_comfort"]),
             ("play", &["first_pace", "first_fog", "settler_limit"]),
         ],
@@ -1197,7 +1211,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s2",
         &[
-            ("picture", &["look", "graphics_packs", "soft_fog", "view_3d"]),
+            ("picture", &["look", "graphics_packs", "soft_fog", "view_3d", "view_3d_detail"]),
             ("sound", &["cd_music"]),
             ("handling", &["building_places", "road_preview", "building_ranges", "soldier_health"]),
             ("play", &["pace", "tool_ordering", "build_order"]),
