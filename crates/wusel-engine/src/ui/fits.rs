@@ -684,7 +684,7 @@ fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
         Local::Standing => return None,
         Local::WorkArea(_) | Local::ToolSooner(_) => return None,
         Local::ShamanCast(_) | Local::TradePick(_) | Local::Target { .. } | Local::Targets | Local::Ware(_) | Local::Free | Local::Take(_) | Local::Find(_) | Local::Many { .. } | Local::Chains(_) => return None,
-        Local::Good(_) | Local::Page(_) | Local::Fold | Local::Below(_) | Local::Turn { .. } | Local::Corner { .. } => return None,
+        Local::Good(_) | Local::Page(_) | Local::Fold | Local::Below(_) | Local::Turn { .. } | Local::Corner { .. } | Local::Unfold(_) | Local::EditSlots | Local::Squad(_) => return None,
     };
     let inside = |c: &&Container| within(e.rect, [c.x, c.y, c.width, c.height].map(f32::from));
     let page = ui.open.iter().rev().filter_map(|d| ui.page(d.container)).find(inside);

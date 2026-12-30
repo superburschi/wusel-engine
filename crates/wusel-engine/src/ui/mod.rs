@@ -8,6 +8,7 @@
 
 mod ahead;
 mod another;
+pub(crate) mod army;
 mod asked;
 mod bars;
 mod below;
@@ -50,6 +51,7 @@ mod settings_pages;
 mod sidebars;
 mod signs;
 mod short;
+mod stone;
 mod sites;
 pub(crate) mod tables;
 mod targets;
@@ -139,6 +141,8 @@ pub(super) struct Extra {
     pub tip: Option<String>,
     /// More about it, below the name.
     pub about: Option<String>,
+    /// Who is in it: their pictures stand there, too.
+    pub members: Vec<(sidebars::Member, usize)>,
     /// The text ends at the right.
     pub right: bool,
     /// The original's health bar instead of a text, so many percent of it green.
@@ -190,6 +194,12 @@ pub(super) enum Local {
     Corner { open: bool },
     /// It is closed there.
     CloseView,
+    /// This box below the overview is folded, or opened again (`army.rs`).
+    Unfold(army::Which),
+    /// The list for the places in the overview is opened or closed.
+    EditSlots,
+    /// A line of the box with the soldiers: a group, or everybody ([`army::ALL`]).
+    Squad(u8),
     /// This option gets that value.
     Turn { key: &'static str, to: i32 },
     /// Of the chosen specialists only those of this line (`units.rs`).
@@ -240,6 +250,7 @@ impl Extra {
             look: Look::Plate,
             tip: None,
             about: None,
+            members: Vec::new(),
             right: false,
             bar: None,
         }
@@ -322,7 +333,7 @@ pub enum UiEvent {
     SaveAs(String),
     LoadSave(std::path::PathBuf),
     DeleteSave(std::path::PathBuf),
-    /// Select the units of control group 1..9.
+    /// Select the units of this control group, or everybody ([`army::ALL`]).
     SelectGroup(u8),
     /// Find-settler page: settler type (0 = none chosen) and mode 0 one
     /// unit, 1 visible on screen, 2 sector.
@@ -471,6 +482,13 @@ pub struct Ui {
     pages: HashMap<usize, usize>,
     /// The modern overview (option `overview`).
     overview: overview::Overview,
+    army: army::Army,
+    /// The stone below the panel, and of which set of pictures.
+    stone: Option<(u32, SpriteRef)>,
+    /// The ground of boxes higher than the original's, by the set of pictures, width and height.
+    grounds: HashMap<(u32, u32, u32, u32), SpriteRef>,
+    /// Who is in what the pointer is on, for its hint.
+    told_members: Vec<(sidebars::Member, usize)>,
     /// Fewer pages (option `modern_panel`).
     modern: modern::Modern,
     /// Whether to load a savegame, while that is asked.
@@ -772,6 +790,10 @@ impl Ui {
             bar: 3,
             pages: HashMap::new(),
             overview: Default::default(),
+            army: Default::default(),
+            stone: None,
+            grounds: HashMap::new(),
+            told_members: Vec::new(),
             modern: Default::default(),
             asked: None,
             bars: Default::default(),
@@ -1095,9 +1117,12 @@ impl Ui {
     /// Where the second view of the map is (x, y, width, height), if there is one.
     pub fn window_rect(&self) -> Option<[u32; 4]> {
         let k = self.page(tables::WINDOW).filter(|_| self.is_open(tables::WINDOW))?;
-        let [x, y, w, h] = tables::WINDOW_RECT;
+        let [x, mut y, w, h] = tables::WINDOW_RECT;
+        // (with a line for its name it is lower)
+        let head = if self.view_has_head() && self.is_laid(tables::WINDOW) { army::HEAD as u32 } else { 0 };
+        y += head;
         // (as large as its box is)
-        let laid = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1]].map(|v| v as u32);
+        let laid = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1] - head as f32].map(|v| v as u32);
         let [w, h] = if self.is_laid(tables::WINDOW) { laid } else { [w, h] };
         Some([k.x as u32 + x, k.y as u32 + y, w, h])
     }
@@ -1271,6 +1296,7 @@ impl Ui {
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.pointer = (x, y);
         self.label.rests = explain::at_pointer(self.touch);
+        self.told_members.clear();
         self.glance.pulled(x, y);
         self.pull_below((x, y));
         self.lesson_pulled(x, y);
@@ -1295,6 +1321,7 @@ impl Ui {
         }
         if let Some((n, e)) = self.extras.iter().enumerate().find(|(_, e)| e.tip.is_some() && e.contains(x, y)) {
             (self.hover, self.about, self.tip) = (None, e.about.clone(), Some((0xFFFF, 0xFFFF, e.tip.clone())));
+            self.told_members.clone_from(&e.members);
             return self.label.moved(Some(EXTRAS + n as u64), (x, y));
         }
         let hit = self.control_at(x, y);
@@ -1390,6 +1417,9 @@ impl Ui {
                 Some(Local::Below(part)) => self.hold_name(part),
                 Some(Local::Corner { open }) => self.keep_view(open),
                 Some(Local::CloseView) => self.keep_view(false),
+                Some(Local::Unfold(which)) => self.unfold(which),
+                Some(Local::EditSlots) => self.glance.edit_slots(),
+                Some(Local::Squad(n)) => return Some(UiEvent::SelectGroup(n)),
                 Some(Local::Customise) => self.customise(),
                 Some(Local::Turn { key: "stock_view", .. }) => self.turn_bar(),
                 Some(Local::Turn { key, to }) => crate::options::choose([(key, to)]),

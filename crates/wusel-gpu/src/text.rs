@@ -6,7 +6,7 @@ use crate::sprite::{Atlas, Batch, SpriteRef, linear};
 use std::collections::HashMap;
 
 /// (height px, bold, colour, shadow)
-const TEMPLATES: [(f32, bool, [u8; 3], bool); 30] = [
+const TEMPLATES: [(f32, bool, [u8; 3], bool); 31] = [
     (23.0, true, [117, 193, 219], true),
     (20.0, true, [254, 254, 254], true),
     (20.0, true, [254, 0, 0], true),
@@ -37,6 +37,7 @@ const TEMPLATES: [(f32, bool, [u8; 3], bool); 30] = [
     (12.0, true, [143, 227, 107], true),
     (12.0, true, [255, 138, 74], true),
     (12.0, true, [185, 179, 164], true),
+    (15.0, true, [255, 216, 107], true),
 ];
 
 /// The template of the rows of a list.
@@ -63,6 +64,8 @@ pub const NOTHING: u8 = 26;
 pub const MORE: u8 = 27;
 pub const LESS: u8 = 28;
 pub const LESS_NOTHING: u8 = 29;
+/// The name of a box there, in the gold of its frame.
+pub const TITLE: u8 = 30;
 
 /// The em size of a font of cell height `px`, as Windows picks it: whole
 /// pixels, by Arial's (and Liberation Sans') ascent + descent of 2288 units in

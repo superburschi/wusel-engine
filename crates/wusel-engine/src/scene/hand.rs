@@ -292,6 +292,13 @@ impl Scene {
     /// goes there. If the key is held that
     /// makes a group, or the button is there for the next new one, the selected become it.
     pub fn press_group(&mut self, n: u8, make: bool) {
+        if n == crate::ui::army::ALL {
+            let all = crate::ui::Ui::army_of(self.session.game(), self.player);
+            if !all.is_empty() {
+                self.set_selection(all);
+            }
+            return;
+        }
         let free = self.group(n).is_empty() && crate::options::value("side_columns") != 0;
         if !(make || free) {
             // (as its number does when it is pressed twice; here it may take longer)
