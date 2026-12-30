@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The land of Settlers I and II in 3D ([`wusel_view_3d`]): whether this computer can show it, and what it is
+//! The land of Settlers I, II and IV in 3D ([`wusel_view_3d`]): whether this computer can show it, and what it is
 //! made of. The people and houses are from The Settlers II 10th Anniversary, the ground is painted like that
 //! of Settlers IV, and trees, stones and fine ground come from a folder of free ones that the library loads.
 
