@@ -1195,5 +1195,6 @@
  "The Settlers IV: a finished building gets its goods at once, not only when somebody has moved in.": "The Settlers IV: un edificio terminado recibe sus mercancías enseguida, no solo cuando alguien se ha instalado",
  "F9 opens a small menu with the graphics that work here, F10 one with the size of the interface; with Shift comes the next one, with Ctrl the one before.": "F9 abre un pequeño menú con los gráficos que funcionan aquí y F10 otro con el tamaño de la interfaz; con Mayús se pasa al siguiente y con Ctrl al anterior",
  "The F keys mean the same in all four games: F1 help, F5 quick save, F8 statistics, F9 graphics, F10 size, F11 full screen, F12 a minute ahead. What has no key any more can be given one under \"Controls\".": "Las teclas F significan lo mismo en los cuatro juegos: F1 ayuda, F5 guardado rápido, F8 estadísticas, F9 gráficos, F10 tamaño, F11 pantalla completa, F12 un minuto adelante. A lo que ya no tiene tecla se le puede dar una en «Controles»",
- "Escape opens the game menu in Settlers III, too.": "Escape abre el menú del juego también en The Settlers III"
+ "Escape opens the game menu in Settlers III, too.": "Escape abre el menú del juego también en The Settlers III",
+ "The Settlers IV: the page of a building site names below the \"!\" only what is missing and nobody brings yet; what is on its way stands above.": "The Settlers IV: la página de una obra muestra bajo el «!» solo lo que falta y nadie trae todavía; lo que está en camino aparece arriba"
 }
