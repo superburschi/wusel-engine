@@ -214,7 +214,7 @@ mod tests {
                 }
                 let (x, y) = g.first_work_center(1, btype).unwrap();
                 let usual = at.offset(x, y);
-                let (cells, enough) = work(&g, btype, at, g.eco_of(usual)).unwrap();
+                let (cells, _) = work(&g, btype, at, g.eco_of(usual)).unwrap();
                 let has = |c: Pos| cells.iter().filter(|p| p.dist(c) <= radius).count();
                 match middle(&g, 1, btype, at, false) {
                     Some(c) => {
@@ -225,7 +225,10 @@ mod tests {
                         moved += 1;
                     }
                     None => {
-                        assert!(cells.is_empty() || has(usual) >= enough.min(cells.len()) || has(usual) > 0, "{btype} at {at:?}");
+                        // (or no land of its own is near enough to any of it: a river 68 fields away)
+                        let land = |c: Pos| g.eco_of(c) == g.eco_of(usual) && c.dist(at) < WORK_AREA_REACH && has(c) > 0;
+                        let place = || cells.iter().any(|p| Spiral::get().up_to(radius as usize).iter().any(|s| land(p.offset(s.dx.into(), s.dy.into()))));
+                        assert!(cells.is_empty() || has(usual) > 0 || !place(), "{btype} at {at:?}");
                         stayed += 1;
                     }
                 }
