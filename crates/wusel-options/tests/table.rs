@@ -263,6 +263,8 @@ fn shared_or_personal() {
         "clock",
         "counters",
         "stock_view",
+        // (every number of it is on one of the pages)
+        "overview",
         "to_the_edges",
         "message_list",
         "chat_see_through",

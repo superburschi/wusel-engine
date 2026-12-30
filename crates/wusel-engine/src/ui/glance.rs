@@ -64,8 +64,8 @@ const SUMS: [(&str, u16); 8] =
 const SOLDIERS: usize = 1;
 const TOOLS: usize = 6;
 /// The goods of those that are goods.
-const WEAPONS: &[u8] = &[good::SWORD, good::BOW, good::BATTLEAXE, good::BLOWGUN, good::BACKPACKCATAPULT];
-const FOOD: &[u8] = &[good::BREAD, good::MEAT, good::FISH];
+pub(super) const WEAPONS: &[u8] = &[good::SWORD, good::BOW, good::BATTLEAXE, good::BLOWGUN, good::BACKPACKCATAPULT];
+pub(super) const FOOD: &[u8] = &[good::BREAD, good::MEAT, good::FISH];
 const WORK: &[u8] = &[good::AXE, good::HAMMER, good::PICKAXE, good::ROD, good::SAW, good::SCYTHE, good::SHOVEL];
 
 /// The goods that a sum counts.
@@ -709,6 +709,9 @@ impl Ui {
 
     /// What a number or a picture of a page counts, to have it here too.
     pub(super) fn counted_at(&self, x: f32, y: f32) -> Option<What> {
+        if let Some(what) = self.overview_counts(x, y) {
+            return Some(what);
+        }
         let (c, k) = self.control_at(x, y)?;
         let bound = self.bindings.iter().find(|b| b.0 == c && b.1 == k.id).map(|b| match &b.2 {
             Bind::Good(good) => Some(What::Good(*good)),
@@ -755,6 +758,11 @@ impl Ui {
         [32, 31, 30].into_iter().find_map(of)
     }
 
+    /// The game's own picture of somebody: the one with orders, or that of a page.
+    pub(super) fn settler_image(&self, stype: u16) -> Option<u16> {
+        self.member_image(stype).or_else(|| self.figure_image(stype))
+    }
+
     fn glance_picture(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, what: What) -> Vec<(SpriteRef, [f32; 2])> {
         const SMITH: u16 = 15;
         let (shown, image) = match what {
@@ -797,7 +805,7 @@ impl Ui {
         }
         let sprite = match who {
             Member::Settler(stype) => {
-                let image = self.member_image(stype).or_else(|| self.figure_image(stype));
+                let image = self.settler_image(stype);
                 match image {
                     Some(i) => sets.get(self.set).and_then(|gfx| cache.get(device, queue, gfx, i as usize, 0)),
                     // (the interface has none of a donkey: as it stands on the map)

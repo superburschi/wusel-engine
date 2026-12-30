@@ -36,6 +36,7 @@ mod military;
 mod modern;
 pub mod news;
 pub(crate) mod orders;
+mod overview;
 mod own_names;
 mod panels;
 pub mod people;
@@ -135,6 +136,8 @@ pub(super) struct Extra {
     pub look: Look,
     /// Its name at the pointer.
     pub tip: Option<String>,
+    /// More about it, below the name.
+    pub about: Option<String>,
     /// The text ends at the right.
     pub right: bool,
     /// The original's health bar instead of a text, so many percent of it green.
@@ -237,6 +240,7 @@ impl Extra {
             wrap: false,
             look: Look::Plate,
             tip: None,
+            about: None,
             right: false,
             bar: None,
         }
@@ -464,6 +468,8 @@ pub struct Ui {
     /// Open tab bar (3..8) and the page shown per tab bar.
     bar: usize,
     pages: HashMap<usize, usize>,
+    /// The modern overview (option `overview`).
+    overview: overview::Overview,
     /// Fewer pages (option `modern_panel`).
     modern: modern::Modern,
     /// Whether to load a savegame, while that is asked.
@@ -764,6 +770,7 @@ impl Ui {
             good_tip,
             bar: 3,
             pages: HashMap::new(),
+            overview: Default::default(),
             modern: Default::default(),
             asked: None,
             bars: Default::default(),
@@ -1090,7 +1097,7 @@ impl Ui {
         let [x, y, w, h] = tables::WINDOW_RECT;
         // (as large as its box is)
         let laid = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1]].map(|v| v as u32);
-        let [w, h] = if self.has_boxes() { laid } else { [w, h] };
+        let [w, h] = if self.is_laid(tables::WINDOW) { laid } else { [w, h] };
         Some([k.x as u32 + x, k.y as u32 + y, w, h])
     }
 
@@ -1285,7 +1292,7 @@ impl Ui {
             return self.label.moved(on, (x, y));
         }
         if let Some((n, e)) = self.extras.iter().enumerate().find(|(_, e)| e.tip.is_some() && e.contains(x, y)) {
-            (self.hover, self.about, self.tip) = (None, None, Some((0xFFFF, 0xFFFF, e.tip.clone())));
+            (self.hover, self.about, self.tip) = (None, e.about.clone(), Some((0xFFFF, 0xFFFF, e.tip.clone())));
             return self.label.moved(Some(EXTRAS + n as u64), (x, y));
         }
         let hit = self.control_at(x, y);
@@ -1689,6 +1696,10 @@ impl Ui {
                 } else {
                     batch.push_rect(&white, area, [0, 0, 0, 128]);
                 }
+            } else if ci == tables::OVERVIEW && self.is_laid(ci) && c.controls.is_empty() {
+                self.draw_overview((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
+            } else if ci == tables::WINDOW && !self.has_boxes() && self.is_laid(ci) {
+                self.draw_lower_view((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
             } else if ci == tables::WINDOW && self.has_boxes() && self.container(ci).is_some_and(|own| [own.width, own.height] != [c.width, c.height]) {
                 self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
                 if let Some(picture) = self.window_rect() {

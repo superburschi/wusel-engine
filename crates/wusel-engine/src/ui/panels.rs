@@ -51,6 +51,11 @@ fn free_now(carriers: &HashMap<u32, [u32; 2]>, least: u16) -> u32 {
     carriers.iter().filter(|(sector, _)| **sector != 0).map(|(_, [n, idle])| n.saturating_sub(least.into()).min(*idle)).sum()
 }
 
+/// A strength in percent, to a decimal.
+fn percent(of_256: i32) -> String {
+    format!("{:.1}", f64::from(of_256) * 100.0 / 256.0)
+}
+
 /// Per-frame numbers about all players.
 #[derive(Default)]
 pub(super) struct Stats {
@@ -66,10 +71,22 @@ pub(super) struct Stats {
     strike: Vec<u32>,
     /// The local player's settlers without work, see [`super::glance::idle`].
     pub(super) waiting: [u32; 4],
+    /// Who will still come out of the local player's new houses.
+    pub(super) to_come: u32,
     /// Per player index: goods in piles by good id.
     pub(super) goods: Vec<Vec<u32>>,
     /// Per player index: building material in finished buildings and sites.
     pub(super) material: Vec<u32>,
+}
+
+impl Stats {
+    /// Of the local player's carriers those that may learn a trade, those of them that can do so at
+    /// once, and those that stay what they are.
+    pub(super) fn carriers(&self, least: u16) -> [u32; 3] {
+        let all: u32 = self.carriers_here.iter().filter(|(sector, _)| **sector != 0).map(|(_, [n, _])| n).sum();
+        let spare = spare(&self.carriers_here, least);
+        [spare, free_now(&self.carriers_here, least), all - spare]
+    }
 }
 
 /// What the open context panel is about (kept for the click handlers).
@@ -343,6 +360,14 @@ impl Ui {
                 continue;
             }
             let pi = e.owner as usize - 1;
+            if let Kind::Building(b) = &e.kind
+                && e.owner == self.player
+                && b.to_release > 0
+                && b.site.is_none()
+                && g.building_info(e.tribe, b.btype).is_some_and(|i| i.house_kind == house::RESIDENCE)
+            {
+                s.to_come += u32::from(b.to_release);
+            }
             match &e.kind {
                 Kind::Settler(st) => {
                     *s.settlers.entry((e.owner, st.stype)).or_default() += 1;
@@ -444,6 +469,7 @@ impl Ui {
                 self.open_bar(8, 77);
             }
         }
+        self.settle_overview(g, player);
         self.snap.overlay();
         self.record_history(g);
         // context panel
@@ -628,25 +654,8 @@ impl Ui {
             // (only now it is known that it has room: not a frame without its numbers)
             self.fill_overview(g, &stats, player);
         }
-        self.add_idle(&stats);
+        self.show_overview(g, &stats, player);
         self.add_fifty();
-    }
-
-    /// In the overview: what the number of the free settlers means, and how many people have no work.
-    fn add_idle(&mut self, s: &Stats) {
-        const FREE: [u16; 2] = [626, 631];
-        if !self.is_open(tables::OVERVIEW) {
-            return;
-        }
-        let [carriers, diggers, builders, workers] = s.waiting;
-        let all = s.waiting.iter().sum::<u32>();
-        let on = crate::options::on("fine_bars");
-        let about = on.then(|| tr!("ui-idle", all = all, carriers = carriers, diggers = diggers, builders = builders, workers = workers));
-        for id in FREE {
-            if let Some(k) = self.ctl(tables::OVERVIEW, id) {
-                k.about.clone_from(&about);
-            }
-        }
     }
 
     /// The ways to all settings and to the makers of the program, from `y` on.
@@ -694,8 +703,7 @@ impl Ui {
         }
     }
 
-    /// The way to the chains of goods, below it.
-    /// The overview below the side panel.
+    /// The original's overview below the side panel.
     fn fill_overview(&mut self, g: &Game, s: &Stats, player: u8) {
         use wusel_game::ids::good;
         let pi = usize::from(player).saturating_sub(1);
@@ -709,7 +717,7 @@ impl Ui {
             (625, goods(&[good::GOLDBAR]).to_string()),
             (624, goods(&[good::SWORD, good::BOW, good::BATTLEAXE, good::BLOWGUN, good::BACKPACKCATAPULT]).to_string()),
             (630, goods(&[good::BREAD, good::MEAT, good::FISH]).to_string()),
-            (631, if crate::options::on("fine_bars") { free_now } else { spare }(&s.carriers_here, ps.min_carriers).to_string()),
+            (631, spare(&s.carriers_here, ps.min_carriers).to_string()),
             (632, ps.beds.to_string()),
             (633, self.count(s, player, &soldiers).to_string()),
             (637, percent(g.offence(player))),
@@ -723,14 +731,10 @@ impl Ui {
         self.explain_strength(g, player, tables::OVERVIEW, &[635, 638], false);
     }
 
-    /// Show with these controls how strong the soldiers are (abroad or at home), to a decimal,
-    /// and what that comes from.
-    pub(super) fn explain_strength(&mut self, g: &Game, player: u8, c: usize, ids: &[u16], abroad: bool) {
-        let percent = |of_256: i32| format!("{:.1}", f64::from(of_256) * 100.0 / 256.0);
-        let words = g.strength_parts(player).filter(|_| crate::options::on("fine_bars")).map(|parts| {
-            if !abroad {
-                return (tr!("ui-strength-home", all = percent(g.defence(player)).as_str()), tr!("ui-strength-home-parts"));
-            }
+    /// What the strength of a player's soldiers comes from, abroad and at home (option `fine_bars`).
+    pub(super) fn strength_made_of(&self, g: &Game, player: u8) -> [Option<String>; 2] {
+        let parts = g.strength_parts(player).filter(|_| crate::options::on("fine_bars"));
+        let abroad = parts.map(|parts| {
             let [start, buildings, ornaments, sets] = parts.map(percent);
             let mut why = tr!(
                 "ui-strength-parts",
@@ -743,8 +747,20 @@ impl Ui {
             if all > 128 {
                 why += &tr!("ui-strength-less", less = percent((all - g.offence(player)).max(0)).as_str());
             }
-            (tr!("ui-strength-abroad", all = percent(g.offence(player)).as_str()), why)
+            why
         });
+        [abroad, parts.map(|_| tr!("ui-strength-home-parts"))]
+    }
+
+    /// Show with these controls how strong the soldiers are (abroad or at home), to a decimal,
+    /// and what that comes from.
+    pub(super) fn explain_strength(&mut self, g: &Game, player: u8, c: usize, ids: &[u16], abroad: bool) {
+        let [far, home] = self.strength_made_of(g, player);
+        let words = if abroad {
+            far.map(|why| (tr!("ui-strength-abroad", all = percent(g.offence(player)).as_str()), why))
+        } else {
+            home.map(|why| (tr!("ui-strength-home", all = percent(g.defence(player)).as_str()), why))
+        };
         let (tip, about) = words.unzip();
         for &id in ids {
             if let Some(k) = self.ctl(c, id) {

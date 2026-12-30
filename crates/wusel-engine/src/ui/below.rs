@@ -9,7 +9,7 @@
 use super::edges::WIDTH;
 use super::plate::{Look, SMALLEST};
 use super::signs::Sign;
-use super::{Extra, Local, Ui, tables};
+use super::{Extra, Local, Ui, overview, tables};
 use crate::glance;
 use wusel_formats::guidat::Container;
 
@@ -80,7 +80,7 @@ const FRAME: i32 = 10;
 /// The box with the names: with less room below the panel there is nothing to change.
 const NAMES: i32 = NAME + 2 * FRAME;
 /// The least the second view has.
-const VIEW_LEAST: i32 = 174;
+pub(super) const VIEW_LEAST: i32 = 174;
 /// The hook that ends the changing: where it begins and how wide it is.
 const DONE: [f32; 2] = [176.0, 20.0];
 
@@ -374,16 +374,20 @@ impl Ui {
     /// How high the groups that are wanted would be.
     fn wishes(&mut self, room: i32) -> Vec<Wish> {
         let mut wishes = Vec::new();
+        let mut left = room;
         for l in self.modern.below.lines.clone().into_iter().filter(|l| l.on && room >= NAMES) {
             let [all, least] = match l.part.container() {
+                // (the modern one where it has room, and else the original's)
+                Some(tables::OVERVIEW) => [self.overview_high(left); 2],
                 Some(c) => {
                     let all = self.container(c).map_or(0, |c| c.height.into());
-                    [all, if l.part == Part::View { VIEW_LEAST } else { all }]
+                    [all, VIEW_LEAST]
                 }
                 None if l.part == Part::Groups => self.groups_high(),
                 None => self.numbers_high(room),
             };
             if all > 0 {
+                left -= if least <= left { least } else { 0 };
                 wishes.push(Wish { part: l.part, all, least, any: !l.part.is_stocks() });
             }
         }
@@ -407,7 +411,10 @@ impl Ui {
         for part in [Part::Overview, Part::View] {
             let Some(c) = part.container() else { continue };
             if let (Some(p), Some(own)) = (self.below_at(part), self.container(c)) {
-                let page = Container { y: p.y as u16, height: p.high as u16, ..own.clone() };
+                let page = match part {
+                    Part::Overview => overview::page(own, p.y, p.high),
+                    _ => Container { y: p.y as u16, height: p.high as u16, ..own.clone() },
+                };
                 self.lay_as_it_is(c, page);
             }
         }
@@ -483,7 +490,7 @@ impl Ui {
     pub(super) fn open_below(&mut self) {
         for part in [Part::Overview, Part::View] {
             let Some(c) = part.container() else { continue };
-            let Some((slot, bottom)) = self.container(c).map(|k| (k.slot, i64::from(k.y) + i64::from(k.height))) else { continue };
+            let Some((slot, bottom)) = self.page(c).map(|k| (k.slot, i64::from(k.y) + i64::from(k.height))) else { continue };
             let there = if self.has_boxes() {
                 self.below_at(part).is_some() || part == Part::View && self.view_in_land().is_some()
             } else {
