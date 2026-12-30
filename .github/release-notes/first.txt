@@ -1,8 +1,12 @@
 # The most important lines of the next notes, one below the other (release-notes.sh --first looks at it)
 The Settlers IV: matches can be shown in 3D
+The statistics of a match are new
+When a match ends, its statistics open at once
+With the preset "Modern" the numbers of opponents
 Settlers IV: a modern overview at the lower left
 Settlers IV: Alt+Q puts a building site first
 The Settlers IV: a network match needs the same version
+The Settlers IV: the working area of a waterworks
 All games: the bar in a replay jumps 1 and 10 minutes
 All games: matches and replays have the same speeds
 The Settlers II: a click on a ship opens the ship register

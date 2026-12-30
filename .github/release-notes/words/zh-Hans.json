@@ -1218,5 +1218,11 @@
  "All games: to play on from a replay you choose your settlement, the teams and who plays the others in one table.": "所有游戏：从录像中接着玩时，在一张表里选择你的定居点、队伍以及其他各方由谁来玩",
  "All games: matches and replays have the same speeds, 0.1, 0.5, 1, 2, 3, 4, 5, 10, 30 and 60 times the usual one. Watching a replay together needs this version on every machine.": "所有游戏：对局和录像的速度档位相同，为平常速度的 0.1、0.5、1、2、3、4、5、10、30 和 60 倍。一起观看录像时，每台设备都需要此版本",
  "All games: the debug view is gone from the options, it is there after a start with --debug.": "所有游戏：调试视图不再出现在选项中，用 --debug 启动后才有",
- "The mouse pointer is Wusel's own everywhere with the preset \"Modern\": in all games and menus, also when the HD graphics of The Settlers IV are installed. Those pointers can still be chosen under \"Mouse pointers\".": "使用预设“现代”时，鼠标指针在所有游戏和菜单中都是 Wusel 自己的，即使安装了工人物语4的高清图像也一样。那些指针仍可在“鼠标指针样式”中选择"
+ "The mouse pointer is Wusel's own everywhere with the preset \"Modern\": in all games and menus, also when the HD graphics of The Settlers IV are installed. Those pointers can still be chosen under \"Mouse pointers\".": "使用预设“现代”时，鼠标指针在所有游戏和菜单中都是 Wusel 自己的，即使安装了工人物语4的高清图像也一样。那些指针仍可在“鼠标指针样式”中选择",
+ "The plain mouse pointer of Wusel has the same shape as the small arrow in all its other pointers.": "Wusel 的普通鼠标指针与其他所有指针中的小箭头形状一致",
+ "The statistics of a match are new: the curve at the left, all players side by side at the right, 122 numbers in eight groups, minute by minute. In Settlers IV they open over the running match, which goes on beside them; the window can be moved, and one can choose to open it always instead of the small one.": "全新的对局统计：左侧是曲线，右侧并列显示所有玩家，八组共 122 项数据，精确到每分钟。在《工人物语4》中，它显示在进行中的对局之上，对局在旁边继续；窗口可以移动，也可以设为始终代替小窗口打开",
+ "When a match ends, its statistics open at once and say who has won. No other window comes before them.": "对局结束时，统计会立即打开并显示谁获胜，之前不再出现其他窗口",
+ "With the preset \"Modern\" the numbers of opponents are secret in the network and on maps with a script until the match is decided or cheats were used. Yours and those of allies always show.": "使用“现代”预设时，在网络对局和带脚本的地图中，对手的数据会保密，直到对局分出胜负或使用了作弊。你自己和盟友的数据始终显示",
+ "The Settlers IV: scripts of maps for Settlers United can write the names of the trees as its manual does": "工人物语4：为 Settlers United 制作的地图脚本可以按其手册的写法书写树木名称",
+ "The Settlers IV: the working area of a waterworks is 8 fields instead of 20. If there is no water in it, the waterworks takes its area to the nearest water itself, up to 20 fields away.": "工人物语4：水厂的工作区域由 20 格改为 8 格。如果区域内没有水，水厂会自行把工作区域移到最近的水源处，最远 20 格"
 }
