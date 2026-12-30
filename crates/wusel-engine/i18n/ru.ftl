@@ -175,6 +175,7 @@ sites-not-first = Без приоритета: { $count ->
    *[other] { $count } стройки
     }: { $name }
 sites-none-first = Ни у одной стройки больше нет приоритета
+sites-none-first-before = Ни у одной стройки нет приоритета
 ui-request-ammo = Запросить боеприпасы
 ui-manakopter = Манакоптер
 ui-kopter-flying = летит

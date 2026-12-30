@@ -175,6 +175,7 @@ sites-not-first = Bez pierwszeństwa: { $count ->
    *[other] { $count } placu budowy
     }: { $name }
 sites-none-first = Żaden plac budowy nie ma już pierwszeństwa
+sites-none-first-before = Żaden plac budowy nie ma pierwszeństwa
 ui-request-ammo = Zamów amunicję
 ui-manakopter = Manakopter
 ui-kopter-flying = leci

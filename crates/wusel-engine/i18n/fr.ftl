@@ -170,6 +170,7 @@ sites-not-first = Plus de priorité pour { $count ->
    *[other] { $count } chantiers
     } : { $name }
 sites-none-first = Plus aucun chantier n’a la priorité
+sites-none-first-before = Aucun chantier n’a la priorité
 ui-request-ammo = Demander des munitions
 ui-manakopter = Manakopter
 ui-kopter-flying = en vol

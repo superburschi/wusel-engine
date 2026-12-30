@@ -170,6 +170,7 @@ sites-not-first = Ya sin prioridad: { $count ->
    *[other] { $count } obras
     }: { $name }
 sites-none-first = Ninguna obra tiene ya prioridad
+sites-none-first-before = Ninguna obra tiene prioridad
 ui-request-ammo = Pedir munición
 ui-manakopter = Manacóptero
 ui-kopter-flying = volando

@@ -169,6 +169,7 @@ sites-not-first = No more priority for { $count ->
    *[other] { $count } sites
     }: { $name }
 sites-none-first = No site has priority any more
+sites-none-first-before = No site has priority
 ui-request-ammo = Request ammunition
 ui-manakopter = Manakopter
 ui-kopter-flying = flying

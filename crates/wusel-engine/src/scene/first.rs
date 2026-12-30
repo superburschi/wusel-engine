@@ -85,10 +85,15 @@ fn sites(g: &Game, player: u8) -> Vec<Id> {
 }
 
 impl Scene {
+    /// Whoever watches a replay or looks at another player orders nothing, so nothing is told either.
+    fn orders_sites(&self) -> bool {
+        self.looked.is_none() && !self.session.is_replay()
+    }
+
     /// All building sites like the one whose page is open come first, or none of them any more. False:
     /// no such page is open.
     pub(super) fn first_of_kind(&mut self) -> bool {
-        let Some(id) = self.ui.building_shown().filter(|id| self.looked.is_none() && self.is_own_building(*id)) else { return false };
+        let Some(id) = self.ui.building_shown().filter(|id| self.orders_sites() && self.is_own_building(*id)) else { return false };
         let g = self.session.game();
         let Some(t) = self.hand.first.like(g, self.player, id) else { return false };
         let btype = g.entities.building(id).map_or(0, |b| b.btype);
@@ -107,15 +112,16 @@ impl Scene {
 
     /// No building site comes before the others any more.
     pub(super) fn none_first(&mut self) -> bool {
-        if self.looked.is_some() {
+        if !self.orders_sites() {
             return false;
         }
         let g = self.session.game();
         let all: Vec<Id> = sites(g, self.player).into_iter().filter(|s| self.hand.first.is_first(g, *s)).collect();
+        let told = if all.is_empty() { tr!("sites-none-first-before") } else { tr!("sites-none-first") };
         for id in all {
             self.player_command(Command::SitePriority { id });
         }
-        self.ui.push_state(tr!("sites-none-first"));
+        self.ui.push_state(told);
         true
     }
 }
