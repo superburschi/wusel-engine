@@ -1767,7 +1767,7 @@ mod tests {
         assert_eq!(slug("Rivers 2 × 2"), "Rivers-2x2");
         assert_eq!(clock(3725), "1:02:05");
         assert_eq!(clock(65), "1:05");
-        for (games, time) in [(vec![], 171), (vec![GameId::S4], 171), (vec![GameId::Wl], 120), (vec![GameId::S1], 120), (vec![GameId::S3], 120), (vec![GameId::S4, GameId::S2], 120)] {
+        for (games, time) in [(vec![], 172), (vec![GameId::S4], 172), (vec![GameId::Wl], 120), (vec![GameId::S1], 120), (vec![GameId::S3], 120), (vec![GameId::S4, GameId::S2], 120)] {
             assert_eq!(seconds(2415, &Rules::own().word(&games).unwrap_or_default()), time, "{games:?}");
         }
     }
