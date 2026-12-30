@@ -4,7 +4,7 @@
 
 use wgpu::ErrorFilter;
 use wusel_gpu::Gpu;
-use wusel_gpu3d::{Care, Pace, Renderer};
+use wusel_gpu3d::{Care, Next, Pace, Renderer};
 
 /// Milliseconds the card may take for a picture: the system needs the rest of a sixtieth of a second. If it cannot,
 /// the land is drawn smaller and stretched; the interface always stays sharp.
@@ -116,6 +116,14 @@ impl Level {
 pub fn pace(gpu: &Gpu, care: &Care, before: Option<f32>) -> Pace {
     let part = before.unwrap_or(if Care::level(gpu) > 0 { WEAK } else { 1.0 });
     Pace::new(gpu, GOAL, care).starting_at(part)
+}
+
+/// What a thread has got ready for a picture of which there is more or less to be seen.
+pub enum Made<T> {
+    /// Another one
+    New(T),
+    /// For the one that is there: see [`crate::view::Show::follow`]
+    Next(Box<Next>),
 }
 
 /// A card has no room for it, or cannot do it.

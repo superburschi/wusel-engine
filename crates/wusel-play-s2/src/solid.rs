@@ -14,10 +14,10 @@ use crate::shared::Shared;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use wusel_gpu::{Camera, Gpu};
-use wusel_gpu3d::Renderer;
+use wusel_gpu3d::{Next, Renderer};
 use wusel_s2::State;
 use wusel_s2::geometry::Pt;
-use wusel_view_3d::detail::{self, Level, Refused, allowed};
+use wusel_view_3d::detail::{self, Level, Made, Refused, allowed};
 pub use wusel_view_3d::detail::Detail;
 pub(crate) use wusel_view_3d::detail::GOAL;
 use wusel_view_3d::pick::{Sight, Spot, Walls};
@@ -47,7 +47,7 @@ pub type Find = Arc<dyn Fn() -> anyhow::Result<Arc<Sources>> + Send + Sync>;
 pub(crate) struct Builder {
     find: Option<Find>,
     /// For which eyes, and from where it comes.
-    coming: Option<(usize, Receiver<anyhow::Result<Played>>)>,
+    coming: Option<(usize, Receiver<anyhow::Result<Made<Played>>>)>,
     failed: Option<String>,
     level: Level,
 }
@@ -99,7 +99,12 @@ impl Builder {
             let viewer = *viewer;
             self.coming = None;
             match made.unwrap_or_else(|| Err(anyhow::anyhow!("the thread has stopped"))) {
-                Ok(played) => shared.viewers[viewer].solid = Some(played),
+                Ok(Made::New(played)) => shared.viewers[viewer].solid = Some(played),
+                Ok(Made::Next(next)) => {
+                    if let Some(played) = &mut shared.viewers[viewer].solid {
+                        played.show.follow(gpu, *next);
+                    }
+                }
                 // (the one that was there takes room, too)
                 Err(error) if error.is::<Refused>() && shared.viewers[viewer].solid.take().is_some() => {}
                 Err(error) => match error.is::<Refused>().then(|| self.level.refused()).flatten() {
@@ -123,21 +128,33 @@ impl Builder {
         let care = self.level.care(gpu);
         let suits = |solid: &Option<Played>| solid.as_ref().is_some_and(|s| s.show.renderer.care == care);
         let Some(&viewer) = used.iter().find(|&&i| !suits(&shared.viewers[i].solid)) else { return };
-        let eyes = &mut shared.viewers[viewer].eyes;
-        eyes.show(state, now, &all(&eyes.scene.land));
-        let (scene, gpu, format) = (eyes.scene.clone(), gpu.clone(), shared.format);
         // (as large as what it follows)
-        let before = shared.viewers[viewer].solid.as_ref().map(|s| s.show.renderer.pace.part());
+        let shown = shared.viewers[viewer].solid.as_ref().map(|s| &s.show.renderer);
+        let (before, stays) = (shown.map(|r| r.pace.part()), shown.is_some_and(|r| r.covers(&care)));
+        let eyes = &mut shared.viewers[viewer].eyes;
+        let scene = (!stays).then(|| {
+            eyes.show(state, now, &all(&eyes.scene.land));
+            eyes.scene.clone()
+        });
+        let (gpu, format) = (gpu.clone(), shared.format);
         let (send, coming) = channel();
         // (nobody waits any more if the match is over)
         let make = move || {
             let new = || {
-                let mut renderer = Renderer::with(&gpu, format, care);
                 // (whoever waits takes single pictures: nobody hurries, and they shall always be the same)
-                if !wait {
-                    renderer.pace = detail::pace(&gpu, &care, before);
-                }
-                Played::new(&gpu, renderer, &*find()?, &scene, &Default::default())
+                let pace = |renderer: &mut Renderer| {
+                    if !wait {
+                        renderer.pace = detail::pace(&gpu, &care, before);
+                    }
+                };
+                let Some(scene) = &scene else {
+                    let mut next = Next::new(&gpu, format, care);
+                    pace(&mut next.renderer);
+                    return Ok(Made::Next(Box::new(next)));
+                };
+                let mut renderer = Renderer::with(&gpu, format, care);
+                pace(&mut renderer);
+                Ok(Made::New(Played::new(&gpu, renderer, &*find()?, scene, &Default::default())?))
             };
             _ = send.send(allowed(&gpu, new));
         };

@@ -22,10 +22,10 @@ use wusel_game::vehicle::{TURN_SUB, vt};
 use wusel_game::world::{Edge, World, flag};
 use wusel_gpu::Camera;
 use wusel_gpu3d::camera::Edges;
-use wusel_gpu3d::{Care, Renderer, View};
+use wusel_gpu3d::{Care, Next, Renderer, View};
 use wusel_land::Shape;
 use wusel_threads::pieces::Pieces;
-use wusel_view_3d::detail::{self, Level, Refused, allowed};
+use wusel_view_3d::detail::{self, Level, Made, Refused, allowed};
 use wusel_view_3d::fourth::{Angel, Animal, Built, Changed, Craft, Critter, Effect, Fields, Fourth, House, Missile, Person, Pile, Shot, Told, Vehicle, words};
 use wusel_view_3d::pick::{Sight, Spot};
 use wusel_view_3d::pose::Pose;
@@ -120,12 +120,10 @@ impl Fields for Land {
     }
 }
 
-type Made = anyhow::Result<(Played<Fourth>, Land)>;
-
 /// The picture in 3D of one scene.
 #[derive(Default)]
 pub(super) struct Solid {
-    coming: Option<Receiver<Made>>,
+    coming: Option<Receiver<anyhow::Result<Made<(Played<Fourth>, Land)>>>>,
     /// It cannot be, and why.
     failed: Option<String>,
     /// How much there is to be seen.
@@ -262,7 +260,12 @@ impl Scene {
             if let Some(made) = made {
                 self.solid.coming = None;
                 match made {
-                    Ok((played, land)) => (self.solid.played, self.solid.land) = (Some(played), Some(land)),
+                    Ok(Made::New((played, land))) => (self.solid.played, self.solid.land) = (Some(played), Some(land)),
+                    Ok(Made::Next(next)) => {
+                        if let Some(played) = &mut self.solid.played {
+                            played.show.follow(gpu, *next);
+                        }
+                    }
                     // (the one that was there takes room, too)
                     Err(error) if error.is::<Refused>() && self.solid.played.take().is_some() => {}
                     Err(error) => match error.is::<Refused>().then(|| self.solid.level.refused()).flatten() {
@@ -289,14 +292,23 @@ impl Scene {
         let (gpu, wait, players) = (gpu.clone(), crate::solid::waits(), self.sides());
         // (as large as what it follows)
         let before = self.solid.played.as_ref().map(|p| p.show.renderer.pace.part());
+        let stays = self.solid.played.as_ref().is_some_and(|p| !p.lacks() && p.show.renderer.covers(&care));
         let (send, coming) = channel();
         let make = move || {
             let new = || {
-                let mut renderer = Renderer::with(&gpu, format, care);
                 // (whoever waits takes single pictures, and they shall always be the same)
-                if !wait {
-                    renderer.pace = detail::pace(&gpu, &care, before);
+                let pace = |renderer: &mut Renderer| {
+                    if !wait {
+                        renderer.pace = detail::pace(&gpu, &care, before);
+                    }
+                };
+                if stays {
+                    let mut next = Next::new(&gpu, format, care);
+                    pace(&mut next.renderer);
+                    return Ok(Made::Next(Box::new(next)));
                 }
+                let mut renderer = Renderer::with(&gpu, format, care);
+                pace(&mut renderer);
                 let told = Told {
                     time: 0.0,
                     size: land.size,
@@ -317,7 +329,7 @@ impl Scene {
                 };
                 let choice = wusel_view_3d::fourth::Choice { apart: true, ..Default::default() };
                 let played = Played::fourth(&gpu, renderer, &*crate::solid::sources()?, &told, &choice)?;
-                Ok((played, land.clone()))
+                Ok(Made::New((played, land.clone())))
             };
             _ = send.send(allowed(&gpu, new));
         };

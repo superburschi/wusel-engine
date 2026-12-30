@@ -162,6 +162,17 @@ impl Care {
         Care::LEVELS[Care::level(gpu)]
     }
 
+    /// Is everything that was loaded with this one good enough for the other?
+    pub fn covers(&self, other: &Care) -> bool {
+        let more = |own: bool, others: bool| own || !others;
+        more(self.bumps, other.bumps)
+            && more(self.grass, other.grass)
+            && self.ground >= other.ground
+            && self.paint >= other.paint
+            && self.stamps >= other.stamps
+            && self.dots <= other.dots
+    }
+
     /// A shader for it: its constants tell what there is.
     pub(crate) fn shader(&self, text: &str) -> String {
         let mut text = text.to_owned();
@@ -192,6 +203,16 @@ impl Care {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coarser_ones_need_nothing_new() {
+        for (i, fine) in Care::LEVELS.iter().enumerate() {
+            assert!(Care::LEVELS[i..].iter().all(|coarse| fine.covers(coarse)), "{i}");
+        }
+        assert!(!Care::FAIR.covers(&Care::FULL) && !Care::LEAN.covers(&Care::FAIR));
+        // (these differ only in what is not loaded)
+        assert!(Care::BARE.covers(&Care::LEAN));
+    }
 
     #[test]
     fn shaders_know_all_of_it() {

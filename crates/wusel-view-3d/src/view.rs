@@ -11,7 +11,7 @@ use wusel_gpu::Camera;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
 use wusel_gpu3d::land::Look;
-use wusel_gpu3d::{Light, Place, Renderer, Terrain, View, World};
+use wusel_gpu3d::{Light, Next, Place, Renderer, Terrain, View, World};
 use wusel_land::{Land, Shape};
 use wusel_view_s2::scene::Scene;
 
@@ -67,6 +67,12 @@ impl Show {
         Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4], hand: None }
     }
 
+    /// From now on `next` draws it, with everything that is there: see [`Renderer::covers`].
+    pub fn follow(&mut self, gpu: &Gpu, next: Next) {
+        self.handed();
+        next.replace(gpu, &mut self.renderer, &mut self.terrain, &mut self.crowd);
+    }
+
     /// What one walks on there.
     pub fn ground(&self) -> Ground<'_> {
         Ground(self.terrain.land())
@@ -97,6 +103,8 @@ impl Show {
 
     fn picture(&mut self, gpu: &Gpu, target: Option<&wgpu::TextureView>, size: (u32, u32), view: &View, time: f32, mut stage: Option<&mut Stage>) {
         self.handed();
+        // (one for each picture: nobody sees that something far away has a model for a moment)
+        self.crowd.press(gpu, &self.renderer, 1);
         let watch = self.watch.unwrap_or(|| 0.0);
         let mut times = vec![watch()];
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -281,8 +289,7 @@ impl Played {
         let (realm, land) = Second::new(scene, &loaded.stock, cast, choice);
         let mut played = Played::of(gpu, renderer, loaded, realm, land);
         played.tell(scene);
-        // (paths and all that would otherwise come little by little while somebody looks)
-        played.show.terrain.settle(gpu);
+        played.settle(gpu);
         Ok(played)
     }
 
@@ -302,6 +309,12 @@ impl<R: Realm> Played<R> {
     pub(crate) fn of(gpu: &Gpu, renderer: Renderer, Loaded { ground, stock, cast, air, crowd }: Loaded, realm: R, land: Land) -> Played<R> {
         let terrain = renderer.terrain(gpu, land, &ground);
         Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, cast, air), realm }
+    }
+
+    /// Everything that would otherwise come little by little while somebody looks.
+    pub(crate) fn settle(&mut self, gpu: &Gpu) {
+        self.show.terrain.settle(gpu);
+        self.show.crowd.press_all(gpu, &self.show.renderer);
     }
 
     /// Tells the renderer what the player knows of the land by now; before each picture.

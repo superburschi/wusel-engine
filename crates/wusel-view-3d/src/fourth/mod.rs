@@ -473,8 +473,7 @@ impl Played<Fourth> {
         let (realm, land) = Fourth::new(told, cast);
         let mut played = Played::of(gpu, renderer, loaded, realm, land);
         played.tell(told);
-        // (what would otherwise come little by little while somebody looks)
-        played.show.terrain.settle(gpu);
+        played.settle(gpu);
         Ok(played)
     }
 

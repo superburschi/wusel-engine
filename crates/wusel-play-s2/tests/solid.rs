@@ -72,8 +72,17 @@ pub fn solid_of(sources: Arc<Sources>, state: State, seats: &[Option<u8>], size:
     Some(desk)
 }
 
+/// The ground gets sharper from picture to picture: the last one of them.
+pub fn sharpest(desk: &mut Desk, name: &str) -> Vec<u8> {
+    let mut picture = desk.draw(name);
+    while desk.table.is_loading() {
+        picture = desk.draw(name);
+    }
+    picture
+}
+
 /// How many of the pixels are others.
-fn differs(a: &[u8], b: &[u8]) -> f32 {
+pub fn differs(a: &[u8], b: &[u8]) -> f32 {
     let others = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(a, b)| (0..3).any(|i| a[i].abs_diff(b[i]) > 24));
     others.count() as f32 / (a.len() / 4) as f32
 }
@@ -199,25 +208,18 @@ fn the_flat_picture_stays_until_it_is_there() {
 #[test]
 fn it_shows_more_or_less() {
     let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
-    // (the ground gets sharper from picture to picture)
-    let picture = |desk: &mut Desk, name: &str| {
-        let mut picture = desk.draw(name);
-        while desk.table.is_loading() {
-            picture = desk.draw(name);
-        }
-        picture
-    };
-    let whole = picture(&mut desk, "solid-whole");
+    let whole = sharpest(&mut desk, "solid-whole");
     let first = desk.table.solid_level().unwrap();
     for (wanted, known, found) in [(Some(3), None, None), (None, Some(1), Some(1)), (Some(0), None, None), (None, None, Some(first))] {
         desk.table.set_solid_detail(Detail { wanted, known });
         desk.frame();
         assert_eq!(desk.table.solid(), Solid::On, "{wanted:?} {known:?}");
         desk.table.finish_solid(&desk.gpu, &desk.state);
-        let other = differs(&whole, &picture(&mut desk, &format!("solid-{}", wanted.or(known).unwrap_or(9))));
+        let other = differs(&whole, &sharpest(&mut desk, &format!("solid-{}", wanted.or(known).unwrap_or(9))));
         assert_eq!((desk.table.solid(), desk.table.solid_level()), (Solid::On, found), "{wanted:?} {known:?}");
         // (bald places in the meadow are only there in the finer ones)
-        assert!(other < 0.5, "{wanted:?} {known:?}: {other} are others");
+        let most = if wanted.or(known) == Some(first) { 0.02 } else { 0.5 };
+        assert!(other < most, "{wanted:?} {known:?}: {other} are others");
     }
 }
 

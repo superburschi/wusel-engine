@@ -106,6 +106,7 @@ pub struct Terrain {
     roads: Roads,
     tiles: Tiles,
     pages: Pages,
+    made: Made,
     pub(crate) bind: wgpu::BindGroup,
     /// The nets for tiles, and where in them the one for each number of cells is, last its edge
     net: (wgpu::Buffer, [[Range<u32>; 2]; NETS]),
@@ -120,6 +121,20 @@ pub struct Terrain {
     water: Vec<Run>,
     /// What throws shadows into each picture of the sun
     shading: [Vec<Run>; shade::LAYERS],
+}
+
+/// What the shaders get: how the land is made, and all its pictures.
+struct Made {
+    told: wgpu::Buffer,
+    pictures: Vec<wgpu::TextureView>,
+}
+
+impl Made {
+    fn bind(&self, gpu: &Gpu, renderer: &Renderer) -> wgpu::BindGroup {
+        let first = [self.told.as_entire_binding(), wgpu::BindingResource::Sampler(&renderer.repeat)];
+        let resources = first.into_iter().chain(self.pictures.iter().map(wgpu::BindingResource::TextureView));
+        bind(&gpu.device, &renderer.land_layout, resources.collect())
+    }
 }
 
 /// Kinds of nets.
@@ -267,17 +282,8 @@ impl Renderer {
         let all = Area { from: [0; 2], to: [net.columns - 1, net.rows - 1] };
         of_land.write(gpu, all, &net, &tiles.heights(all));
         let view = |of: &wgpu::Texture| of.create_view(&Default::default());
-        let (roads_view, of_nets) = (roads.view(), [&of_land.heights, &of_land.faces, &of_land.mixes, &of_land.depths].map(view));
-        let resources = vec![
-            told.as_entire_binding(),
-            wgpu::BindingResource::Sampler(&self.repeat),
-            wgpu::BindingResource::TextureView(&colours),
-            wgpu::BindingResource::TextureView(&bumps),
-            wgpu::BindingResource::TextureView(&paints),
-            wgpu::BindingResource::TextureView(&roads_view),
-        ];
-        let resources = resources.into_iter().chain(of_nets.iter().map(wgpu::BindingResource::TextureView)).collect();
-        let bind = bind(&gpu.device, &self.land_layout, resources);
+        let of_nets = [&of_land.heights, &of_land.faces, &of_land.mixes, &of_land.depths].map(view);
+        let made = Made { told, pictures: [colours, bumps, paints, roads.view()].into_iter().chain(of_nets).collect() };
         let (corners, kinds) = nets();
         let sea = land.sea().map(|(corners, level)| {
             let vertices: Vec<[f32; 4]> = corners.iter().map(|[x, z]| [*x, level, *z, SEA]).collect();
@@ -290,7 +296,8 @@ impl Renderer {
         });
         let shape = land.shape;
         Terrain {
-            bind,
+            bind: made.bind(gpu, self),
+            made,
             shape,
             changed: Vec::new(),
             sorted: None,
@@ -371,6 +378,13 @@ fn runs(told: &mut Vec<Tiled>, tiles: impl Iterator<Item = (usize, Tiled)>) -> V
 }
 
 impl Terrain {
+    /// From now on it is drawn by this one, on new `pages`.
+    pub(crate) fn follow(&mut self, gpu: &Gpu, renderer: &Renderer, pages: Pages) {
+        (self.bind, self.pages, self.sharp) = (self.made.bind(gpu, renderer), pages, 0);
+        self.tiles.rough = renderer.care.nets;
+        self.grass.on = renderer.care.grass;
+    }
+
     /// The land as it is now.
     pub fn land(&self) -> &Land {
         &self.land

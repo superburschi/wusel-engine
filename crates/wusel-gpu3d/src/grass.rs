@@ -38,6 +38,8 @@ pub(crate) struct Grass {
     /// Height of high grass, and how far away the last tuft stands
     high: f32,
     reach: f32,
+    /// Is it to be seen?
+    pub on: bool,
     patches: Table<Patch, Grown>,
     grower: Grower,
     /// Those of a tuft, and where the ones for near, further and far tufts are
@@ -64,6 +66,7 @@ impl Grass {
         Grass {
             high,
             reach,
+            on: true,
             patches: Table::default(),
             grower: Grower::new(land.clone(), most),
             blades: (index_buffer(gpu, bytemuck::cast_slice(&blades)), kinds),
@@ -94,7 +97,7 @@ impl Grass {
         self.looks += 1;
         self.shown.clear();
         let [x, y, z, near] = view.eye;
-        if near <= 0.0 || self.high <= 0.0 {
+        if near <= 0.0 || self.high <= 0.0 || !self.on {
             return;
         }
         let reach = self.reach;

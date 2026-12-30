@@ -14,7 +14,7 @@ use crate::load::Loaded;
 use crate::math::{dot, sub};
 use crate::shade::{LAYERS, Suns};
 use crate::span::Span;
-use crate::stamps::{self, Stamps, Stood};
+use crate::stamps::{Stamps, Stood};
 use crate::{Vec3, View, land};
 use wusel_land::Shape;
 
@@ -51,7 +51,7 @@ pub struct Kind {
     /// With fewer pixels than this for its radius it is not drawn at all
     pub least: f32,
     /// While the radius of a ball around it has at most so many pixels, it is only a picture
-    /// instead; 0: never
+    /// instead; 0: never. A kind gets that picture when it is wanted for the first time ([`Crowd::press`])
     pub stamps: f32,
 }
 
@@ -111,7 +111,9 @@ pub struct Crowd {
     ranges: [Vec<(usize, Level, Range<u32>)>; 1 + LAYERS],
     stamps: Stamps,
     /// For each kind the number of its picture among those
-    pressed: Vec<u32>,
+    pressed: Vec<Option<u32>>,
+    /// And whether it has none yet, but would have been seen as one
+    wanted: Vec<bool>,
     /// For each kind where a picture of it stands; again in the picture and in each one of the sun
     stamped: [Lists; 1 + LAYERS],
     stood: [Vec<Stood>; 1 + LAYERS],
@@ -124,19 +126,6 @@ pub struct Crowd {
 impl Crowd {
     pub fn new(gpu: &Gpu, renderer: &Renderer, models: Vec<Arc<Loaded>>, mut kinds: Vec<Kind>, things: Vec<(usize, Place)>) -> Crowd {
         kinds.iter_mut().filter(|k| models[k.model].is_owned()).for_each(|k| k.stamps = 0.0);
-        // (many are never seen as a picture)
-        kinds.iter_mut().filter(|k| k.stamps > 0.0).skip(stamps::MOST).for_each(|k| k.stamps = 0.0);
-        let finest = |k: &Kind| {
-            let model = &*models[k.model];
-            (model, k.painted, model.ball(k.painted))
-        };
-        let stamps = renderer.stamps(gpu, &kinds.iter().filter(|k| k.stamps > 0.0).map(finest).collect::<Vec<_>>());
-        let mut count = 0;
-        let pressed = kinds.iter().map(|k| {
-            count += u32::from(k.stamps > 0.0);
-            count.saturating_sub(1)
-        });
-        let pressed = pressed.collect();
         // (from here on for the radius from its place, as everything else)
         kinds.iter_mut().for_each(|k| k.stamps *= k.radius / models[k.model].ball(k.painted).1);
         let mut squares: BTreeMap<_, Vec<_>> = BTreeMap::new();
@@ -149,20 +138,51 @@ impl Crowd {
             all - k.levels.len()
         });
         let first = first.collect();
-        Crowd {
+        let mut crowd = Crowd {
             lists: std::array::from_fn(|_| Lists(vec![Vec::new(); all])),
             first,
             squares: squares.into_iter().map(|(key, things)| (key, Square::new(things, &kinds))).collect(),
             models,
             places: Vec::new(),
             ranges: Default::default(),
-            stamps,
-            pressed,
+            stamps: Stamps::new(renderer),
+            pressed: vec![None; kinds.len()],
+            wanted: vec![false; kinds.len()],
             stamped: std::array::from_fn(|_| Lists(vec![Vec::new(); kinds.len()])),
             stood: Default::default(),
             kinds,
             flat: renderer.care.coarse / renderer.care.flat,
             new: true,
+        };
+        crowd.press_all(gpu, renderer);
+        crowd
+    }
+
+    /// From now on it is drawn by this one.
+    pub(crate) fn follow(&mut self, renderer: &Renderer) {
+        self.flat = renderer.care.coarse / renderer.care.flat;
+    }
+
+    /// Makes the pictures of everything that stands there, so that nobody has to wait for them later.
+    pub fn press_all(&mut self, gpu: &Gpu, renderer: &Renderer) {
+        for (kind, _) in self.squares.values().flat_map(|s| &s.things) {
+            let kind = *kind as usize;
+            self.wanted[kind] = self.kinds[kind].stamps > 0.0 && self.pressed[kind].is_none();
+        }
+        self.press(gpu, renderer, usize::MAX);
+    }
+
+    /// Makes the pictures of `most` of the kinds that would have been one in what was looked at last.
+    pub fn press(&mut self, gpu: &Gpu, renderer: &Renderer, most: usize) {
+        let kinds: Vec<_> = (0..).zip(&mut self.wanted).filter(|(_, wanted)| **wanted).take(most).collect();
+        let kinds: Vec<usize> = kinds.into_iter().map(|(kind, wanted)| (*wanted = false, kind).1).collect();
+        let finest = |kind: &usize| {
+            let Kind { model, painted, .. } = self.kinds[*kind];
+            (&*self.models[model], painted, self.models[model].ball(painted))
+        };
+        let of: Vec<_> = kinds.iter().map(finest).collect();
+        for (kind, number) in kinds.iter().zip(renderer.stamp(gpu, &mut self.stamps, &of)) {
+            self.pressed[*kind] = number;
         }
     }
 
@@ -266,13 +286,16 @@ impl Crowd {
         }
         // What is in front hides what is behind it: that comes later and is not painted at all
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let (kinds, first) = (&self.kinds, &self.first);
+        let (kinds, first, pressed, wanted) = (&self.kinds, &self.first, &self.pressed, &mut self.wanted);
         // As a picture if it is small enough in there, or in the look that its size needs
-        let put = |(list, stamped): (&mut Lists, &mut Lists), (kind, place): (usize, Place), [small, pixels]: [f32; 2]| {
+        let mut put = |(list, stamped): (&mut Lists, &mut Lists), (kind, place): (usize, Place), [small, pixels]: [f32; 2]| {
             let of = &kinds[kind];
-            if small <= of.stamps {
+            if small <= of.stamps && pressed[kind].is_some() {
                 stamped.0[kind].push(place);
-            } else if let Some(level) = of.levels.iter().rposition(|l| pixels <= l.most) {
+                return;
+            }
+            wanted[kind] |= small <= of.stamps;
+            if let Some(level) = of.levels.iter().rposition(|l| pixels <= l.most) {
                 list.0[first[kind] + level].push(place);
             }
         };
@@ -337,8 +360,10 @@ impl Crowd {
             for (number, list) in self.pressed.iter().zip(&stamped.0).filter(|(_, list)| !list.is_empty()) {
                 let from = self.places.len() as u32;
                 self.places.extend_from_slice(list);
-                stood.push((*number, from..self.places.len() as u32));
+                stood.extend(number.map(|number| (number, from..self.places.len() as u32)));
             }
+            // (those that share their textures one after the other)
+            stood.sort_by_key(|(number, _)| *number);
         }
     }
 
