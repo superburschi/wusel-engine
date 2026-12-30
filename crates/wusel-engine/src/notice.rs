@@ -8,6 +8,9 @@ use crate::sprite::{Atlas, Batch, SpritePipeline, SpriteRef};
 use crate::text::{Align, TextRenderer};
 use crate::upscale::Upscale;
 
+/// The name of the program, painted.
+const NAME: &[u8] = include_bytes!("../../../packaging/name.webp");
+
 /// The height of a line at the text's own size, and of an empty one.
 const LINE: f32 = 26.0;
 const GAP: f32 = 12.0;
@@ -70,6 +73,16 @@ pub struct Notice {
     /// What is seen behind the text instead of the ground, and what colour lies over that.
     pub behind: Option<(Upscale, [u8; 4])>,
     white: Option<SpriteRef>,
+    /// The name of the program in the middle, as large as it is painted: width, height, RGBA.
+    name: Option<(u32, u32, Vec<u8>)>,
+    /// The same as it stands in a window of this size.
+    named: Option<((u32, u32), SpriteRef)>,
+}
+
+/// How large the painted name of this size is in a window.
+fn stands((w, h): (u32, u32), window: (u32, u32)) -> (u32, u32) {
+    let k = (window.0 as f32 * 0.6 / w as f32).min(window.1 as f32 * 0.26 / h as f32);
+    (((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1))
 }
 
 impl Notice {
@@ -85,7 +98,16 @@ impl Notice {
             ground: [0.05, 0.04, 0.03, 1.0],
             behind: None,
             white: None,
+            name: None,
+            named: None,
         })
+    }
+
+    /// With the name of the program instead of a text.
+    pub fn with_name(mut self) -> Self {
+        let read = wusel_ui::files::decode(NAME).inspect_err(|e| log::warn!("the name of the program: {e}"));
+        self.name = read.ok();
+        self
     }
 
     pub fn render(&mut self, gpu: &Gpu, target: &wgpu::TextureView, w: u32, h: u32) {
@@ -100,6 +122,20 @@ impl Notice {
                 SpriteRef { uv: [u, v, u, v], ..s }
             });
             self.batch.push_rect(white, [0.0, 0.0, w as f32, h as f32], *over);
+        }
+        if let Some((nw, nh, rgba)) = &self.name {
+            let (tw, th) = stands((*nw, *nh), (w, h));
+            if self.named.is_none_or(|(of, _)| of != (w, h)) {
+                // (never larger than it is painted: the card does that)
+                let (sw, sh) = (tw.min(*nw), th.min(*nh));
+                let small = crate::ui::smaller(rgba, (*nw as usize, *nh as usize), (sw as usize, sh as usize));
+                self.named = Some(((w, h), self.atlas.add(dev, q, sw, sh, &small, [0.0, 0.0])));
+            }
+            if let Some((_, s)) = &self.named {
+                // (whole pixels: it stays sharp)
+                let at = [(w.saturating_sub(tw) / 2) as f32, (h.saturating_sub(th) / 2) as f32];
+                self.batch.push_rect(s, [at[0], at[1], tw as f32, th as f32], [255; 4]);
+            }
         }
         let (k, rows) = fit(&self.lines, w as f32, h as f32, |s, t| self.text.line_width(s, t));
         let mut y = ((h as f32 - height(&rows) * k) / 2.0).max(8.0);
@@ -159,6 +195,17 @@ mod tests {
             assert!(w.min(h) < 1000.0 || LINE * k >= w.min(h) / 17.0, "{w}x{h}: only {k}");
             let all: String = rows.iter().map(|(r, _)| r.replace(' ', "")).collect();
             assert_eq!(all, lines.concat().replace(' ', ""), "{w}x{h}: words are missing");
+        }
+    }
+
+    #[test]
+    fn the_name_fits_every_window() {
+        let (w, h, _) = wusel_ui::files::decode(NAME).unwrap();
+        for window in [(2400, 1080), (1080, 2400), (3840, 2160), (1024, 768), (640, 480), (1, 1)] {
+            let (tw, th) = stands((w, h), window);
+            assert!(tw <= window.0 && th <= window.1, "{window:?}: {tw}x{th}");
+            // (its shape stays)
+            assert!(window.0 < 640 || (tw * h).abs_diff(th * w) <= w.max(h), "{window:?}: {tw}x{th}");
         }
     }
 
