@@ -159,9 +159,10 @@ pub enum Out {
     Covered(usize, wusel_input::cover::Done),
     /// Everything one can look up.
     Help(Box<wusel_input::lookup::Asked>),
-    /// Other pictures instead of the original's, or those again
-    /// ([`crate::pictures`]).
+    /// The choice of graphics opens or closes ([`crate::look_choice`]).
     SwitchLook,
+    /// The next or the previous graphics at once, and all about the size of the interface.
+    Display(wusel_input::action::Action),
     /// Everybody in the colours of friends and enemies, or in their own.
     RelationColours,
     /// The player changed them in the game's own window.
@@ -242,6 +243,8 @@ pub trait Table {
     fn waits_for(&self) -> Option<String> {
         None
     }
+    /// How large the interface would be with so many percent: another number wherever it looks different.
+    fn size_at(&self, percent: u32) -> u32;
     /// How often its graphics have changed, and whether they are not yet those that the options say.
     fn looks(&self) -> (u32, bool);
     /// The views of the world in this picture, if another game's part of the match is to be
@@ -1668,6 +1671,11 @@ impl Play {
     /// HD graphics for the picture just drawn are still being loaded.
     pub fn is_loading(&self) -> bool {
         self.table.is_loading()
+    }
+
+    /// See [`crate::panel_size::Sizes`].
+    pub fn size_at(&self, percent: u32) -> u32 {
+        self.table.size_at(percent)
     }
 
     /// How often its graphics have changed, and whether they are not yet those that the options say: those are being read.

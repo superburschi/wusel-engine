@@ -1,25 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The key for other pictures while the land of Settlers I and II could be seen in 3D and nobody has switched
-//! that on: whoever presses it in a match is asked whether they want it. What it still needs is loaded while the
-//! match goes on, and then the land is in 3D by itself.
+//! Somebody has chosen 3D among the graphics for Settlers I and II ([`crate::look_choice`]), and it is not switched on
+//! yet: they are asked whether they want it. What it still needs is loaded while the match goes on, and then the land
+//! is in 3D by itself.
 
 use super::{library, over, sources};
 use crate::table::Play;
-use crate::{Running, fade, options, remembered, solid};
+use crate::{Running, options, solid};
 use wusel_library::{Library, State};
-use wusel_match::GameId;
 
 /// The free trees and stones in the library, and how much that is to load.
 const PACK: &str = "s2/own-models/wild";
 const MEGABYTES: u32 = 42;
-
-/// What somebody has said, in `remembered.json`: nobody is asked twice.
-const ANSWER: &str = "view_3d_answer";
-/// They do not want it.
-const NO: &str = "no";
-/// They know that a game is missing for it: with that game they can be asked again.
-const NO_GAME: &str = "no-game";
 
 /// What it takes to see the land in 3D.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,15 +33,6 @@ impl Needs {
         }
     }
 
-    /// Whether to ask somebody who has given this answer before.
-    fn asks(self, answer: Option<&str>) -> bool {
-        match answer {
-            None => true,
-            Some(NO_GAME) => !matches!(self, Needs::Game(_)),
-            Some(_) => false,
-        }
-    }
-
     /// The game that has to come first, and the megabytes to load.
     pub(super) fn told(self) -> (Option<&'static str>, Option<u32>) {
         match self {
@@ -60,41 +43,29 @@ impl Needs {
     }
 }
 
-/// What to ask in a match with these games, if anything.
-fn question(games: &[GameId]) -> Option<Needs> {
-    let may = options::may_switch_pictures() && !options::wants_solid() && crate::simple::instead("view_3d").is_none();
-    if !may || !games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) {
-        return None;
-    }
-    let (needs, said) = (Needs::now(), remembered::get(ANSWER));
-    log::info!("the land in 3D: {}, needs {needs:?}, said before: {said}", if needs.is_some() { "possible" } else { "not on this computer" });
-    needs.filter(|n| n.asks(said.as_str()))
+/// The land can be seen in 3D on this computer, or could be with what is missing.
+pub(crate) fn is_possible() -> bool {
+    crate::simple::instead("view_3d").is_none() && Needs::now().is_some()
 }
 
-/// Somebody has pressed the key in a match without Settlers IV.
-pub(crate) fn pressed(r: &mut Running) {
-    let games = r.table.as_ref().map(|t| t.session.running().games());
-    match games.filter(|_| r.fetch.is_none()).and_then(|g| question(&g)) {
-        Some(needs) => {
-            if matches!(needs, Needs::Game(_)) {
-                remembered::set(ANSWER, NO_GAME.into());
-            }
-            over::open(r, over::Goal::Solid(needs));
-        }
-        None => r.fade.ask(fade::Asked::Table),
+/// Somebody has chosen it, and something is missing for it, or it is switched off.
+pub(crate) fn ask(r: &mut Running) {
+    // (it is on its way already)
+    if r.fetch.is_some() {
+        return;
+    }
+    if let Some(needs) = Needs::now() {
+        log::info!("the land in 3D needs {needs:?}");
+        over::open(r, over::Goal::Solid(needs));
     }
 }
 
 /// The pages have closed over it.
 pub(super) fn answered(r: &mut Running, yes: bool) {
-    let needs = Needs::now();
     if !yes {
-        if !matches!(needs, Some(Needs::Game(_))) {
-            remembered::set(ANSWER, NO.into());
-        }
-        // (then the key does what it does without 3D)
-        return r.fade.ask(fade::Asked::Table);
+        return;
     }
+    let needs = Needs::now();
     options::choose([("view_3d", 1)]);
     match needs {
         Some(Needs::Pack) => r.fetch = Some(Fetch { library: library::start(), asked: false }),
@@ -173,15 +144,6 @@ pub(super) fn look(r: &mut Running) {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
-
-    #[test]
-    fn nobody_is_asked_twice() {
-        let all = [Needs::Nothing, Needs::Pack, Needs::Game(solid::MODELS)];
-        assert_eq!(all.map(|n| n.asks(None)), [true; 3]);
-        assert_eq!(all.map(|n| n.asks(Some(NO))), [false; 3]);
-        // the game has come since
-        assert_eq!(all.map(|n| n.asks(Some(NO_GAME))), [true, true, false]);
-    }
 
     /// The question says how much it is, and the library knows it by this name.
     #[test]

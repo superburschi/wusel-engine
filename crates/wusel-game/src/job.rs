@@ -841,6 +841,40 @@ impl Game {
         }
     }
 
+    /// Whoever carries something from these piles to a storage brings it back: the house needs it after all.
+    pub(crate) fn carriers_turn_back(&mut self, piles: &[Id]) {
+        let is_store = |p: Id| {
+            let of = self.entities.pile(p).and_then(|p| self.entities.building(p.building));
+            of.is_some_and(|b| b.btype == crate::ids::building::STORAGEAREA)
+        };
+        let there = |e: &Entity| match &e.kind {
+            Kind::Settler(s) => match &s.activity {
+                Activity::Job(run) if run.return_to.is_some() && s.carrying != 0 && piles.contains(&run.source) && is_store(run.dest) => {
+                    // (he puts it down there already)
+                    let task = self.rules().data.job(e.tribe as usize, run.list).and_then(|n| n.get(run.node)).map(|n| n.task);
+                    (task != Some(task::PUT_GOOD)).then(|| (e.id, run.clone()))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let limit = self.numbers().pile as u8;
+        let on_the_way: Vec<(Id, JobRun)> = self.entities.iter().filter(|e| e.alive).filter_map(there).collect();
+        for (carrier, mut run) in on_the_way {
+            let Some(p) = self.entities.pile_mut(run.source).filter(|p| p.has_space(limit)) else { continue };
+            p.coming += 1;
+            if let Some(p) = self.entities.pile_mut(run.dest) {
+                p.coming = p.coming.saturating_sub(1);
+            }
+            self.release_slot_if_empty(run.dest);
+            // (he turns round after the step he is making)
+            run.dest = run.source;
+            if let Some(s) = self.entities.settler_mut(carrier) {
+                s.activity = Activity::Job(run);
+            }
+        }
+    }
+
     pub(crate) fn leave_job(&mut self, id: Id, run: &JobRun) {
         if let (Some(t), true) = (run.target, run.reserved) {
             self.release_work_cell(t);

@@ -1190,5 +1190,7 @@
  "Settlers IV: hints come up below the pointer when it rests.": "工人物语4：指针停住时，提示会显示在其下方",
  "Settlers I, II, III and Widelands: the name of a button comes up when the pointer rests on it, and not while it only passes.": "工人物语1、2、3和 Widelands：指针停在按钮上时才显示其名称，只是经过时不显示",
  "The Settlers IV: the page of the random maps is tidier: back, on and the die stand beside the number of the map, the key is copied and pasted beside its field, and HGHG, HGMG and so on say what the settings are": "工人物语4：随机地图页面更整洁：后退、前进和骰子位于地图编号旁边，密钥可在其输入框旁复制和粘贴，HGHG、HGMG 等字样说明当前的设置",
- "The Settlers IV: random maps of our own generator fill their frame, look like those of the game, and there are few, usual and many minerals for them": "工人物语4：我们自己的生成器制作的随机地图会填满边框，外观与游戏自带的一致，矿产可选少、普通或多"
+ "The Settlers IV: random maps of our own generator fill their frame, look like those of the game, and there are few, usual and many minerals for them": "工人物语4：我们自己的生成器制作的随机地图会填满边框，外观与游戏自带的一致，矿产可选少、普通或多",
+ "The Settlers IV: what lies at a building site or in a building you stop is carried away: others who need it get it, the rest goes to a storage. That way the food a spell brought to the mines gets out again, too.": "工人物语4：你暂停的工地或建筑里的物品会被搬走：需要的地方会得到它们，其余的送进仓库。这样，法术送到矿井里的食物也能再搬出来",
+ "The Settlers IV: a finished building gets its goods at once, not only when somebody has moved in.": "工人物语4：建好的建筑会立刻得到所需物品，而不必等到有人入住"
 }

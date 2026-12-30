@@ -101,7 +101,7 @@ impl Set {
 
     fn s4(changes: &Controls, layout: Layout) -> Self {
         let Layout { same, wasd } = layout;
-        let keys = crate::keys::Keys::new(crate::keys::Rules { same, wasd, ..crate::keys::Rules::now(options::on("game_speed") || options::on("host_speed")) }, changes);
+        let keys = crate::keys::Keys::new(crate::keys::Rules { same, wasd, look: crate::keys::Rules::looks(same), ..crate::keys::Rules::now(options::on("game_speed") || options::on("host_speed")) }, changes);
         let has = |i: &ActionInfo| i.context == Context::Match && keys.has(i.action);
         Self::new("s4", "keys-s4", keys.actions.clone(), keys.bindings.clone(), has)
     }
@@ -410,7 +410,7 @@ fn labels_of(games: &[Set]) -> Vec<(&'static str, String)> {
         ("report", "global.report", "Ctrl+F1", ""),
         ("places", "match.building_sites", "Space", ""),
         ("statistics", "match.statistics", "F8", "s3"),
-        ("look", "match.switch_look", "F7", ""),
+        ("look", "match.switch_look", "F9", ""),
         ("walk", "match.walk", "'w'", "s2"),
         ("undo", "match.s4_take_back", "Ctrl+'z'", "s4"),
         ("redo", "match.s4_give_again", "Ctrl+'y'", "s4"),
@@ -804,10 +804,6 @@ mod tests {
             let first = |b: &Bindings, i: &ActionInfo, slot| b.chords(i.context, i.action).iter().find(|c| Slot::of(c) == slot).copied();
             for i in &k.sets[0].lines {
                 let f = alike::of(&i.id).unwrap();
-                // (some originals have a key for other pictures, ours has none for the others)
-                if i.id == "match.switch_look" {
-                    continue;
-                }
                 for s in &k.sets[2..] {
                     let Some(there) = s.line(f) else { continue };
                     for slot in [Slot::KeysAndMouse, Slot::Pad] {
@@ -890,7 +886,7 @@ mod tests {
         for tag in ["s2", "s3", "s4", "wl"] {
             let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
             let does = |input, mods| s.bindings.find(Context::Match, &[input], mods, &[]).into_iter().map(|f| f.0).collect::<Vec<_>>();
-            for key in [Key::F9, Key::F12, Key::NumpadAdd, Key::NumpadSubtract] {
+            for key in [Key::F12, Key::NumpadAdd, Key::NumpadSubtract] {
                 let input = Input::Key(key);
                 assert_eq!((does(input, Mods::NONE).len(), does(input, Mods::SHIFT)), (1, vec![]), "{tag} {key:?}");
             }
@@ -902,10 +898,46 @@ mod tests {
         assert_eq!(s3.bindings.find(Context::Match, &[Input::Key(Key::F12)], Mods::SHIFT, &[]).len(), 1);
     }
 
+    /// The F keys mean the same in every game, alone and with Shift or Ctrl, and what is not named here does nothing:
+    /// those keys are free. (F3 with Ctrl is the debug view's.)
+    #[test]
+    fn the_f_keys_are_the_same_in_every_game() {
+        use wusel_input::key::Key;
+        let named: [(Key, [&str; 3]); 12] = [
+            (Key::F1, ["help", "chains", "global.report"]),
+            (Key::F2, ["", "", ""]),
+            (Key::F3, ["", "", ""]),
+            (Key::F4, ["", "", ""]),
+            (Key::F5, ["quick_save", "", ""]),
+            (Key::F6, ["", "", ""]),
+            (Key::F7, ["", "", ""]),
+            (Key::F8, ["statistics", "standing", ""]),
+            (Key::F9, ["switch_look", "next_look", "previous_look"]),
+            (Key::F10, ["choose_size", "next_size", "previous_size"]),
+            (Key::F11, ["global.fullscreen", "", ""]),
+            (Key::F12, ["skip_minute", "", "global.screenshot"]),
+        ];
+        for wasd in [false, true] {
+            let k = keys_with("", Layout { same: true, wasd });
+            for s in &k.sets[2..] {
+                let exact = |key: Key, mods: Mods| -> Vec<String> {
+                    let has = |i: &&ActionInfo| matches!(i.context, Context::Match | Context::Global) && s.bindings.chords(i.context, i.action).iter().any(|c| c.input == Input::Key(key) && c.mods == mods);
+                    s.actions.list().iter().filter(has).map(|i| alike::of(&i.id).map_or(i.id.clone(), |f| f.id.replace("match.", ""))).collect()
+                };
+                for (key, names) in named {
+                    for (mods, name) in [Mods::NONE, Mods::SHIFT, Mods::CTRL].into_iter().zip(names) {
+                        let wanted: Vec<String> = if name.is_empty() { Vec::new() } else { vec![name.into()] };
+                        assert_eq!(exact(key, mods), wanted, "{} {key:?} {mods:?}", s.tag);
+                    }
+                }
+            }
+        }
+    }
+
     /// The player's own keys go before those that came later, without a clash.
     #[test]
     fn own_keys_stay_when_new_ones_come() {
-        for (changes, tag) in [("s3.keys.match.pause = F2", "s3"), ("s3.keys.match.pause = Shift+F6", "s3"), ("all.keys.match.pause = Shift+F5", "s3"), ("s4.keys.match.pause = F2", "s4"), ("all.keys.match.pause = F2", "s2")] {
+        for (changes, tag) in [("s3.keys.match.pause = F2", "s3"), ("s3.keys.match.pause = Shift+F10", "s3"), ("all.keys.match.pause = Ctrl+F9", "s3"), ("s4.keys.match.pause = F2", "s4"), ("all.keys.match.pause = F2", "s2")] {
             let k = keys_with(changes, SAME);
             let s = k.sets.iter().find(|s| s.tag == tag).unwrap();
             let own = Controls::parse(changes).text();
@@ -915,11 +947,14 @@ mod tests {
             stored.store(&s.bindings, &s.actions, Whose::Game);
             assert_eq!(stored.text(), own);
         }
-        // III's panels, without anybody's changes
-        let k = keys_with("", SAME);
-        let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
-        let panels = ["small", "medium", "large"].map(|n| s3.label(&format!("match.s3_panel_{n}")).unwrap());
-        assert_eq!(panels, ["Shift + F5", "Shift + F6", "Shift + F7"]);
+        // III's panels have the one key for the size, and those of the original only there
+        let of = |layout| {
+            let k = keys_with("", layout);
+            let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
+            ["small", "medium", "large"].map(|n| s3.label(&format!("match.s3_panel_{n}")))
+        };
+        assert_eq!(of(SAME), [None, None, None]);
+        assert_eq!(of(Layout::default()).map(|k| k.unwrap()), ["F1", "F2", "F3"]);
         // and somebody's own stays
         let k = keys_with("s3.keys.match.s3_panel_large = Ctrl+F3", SAME);
         let s3 = k.sets.iter().find(|s| s.tag == "s3").unwrap();
@@ -1006,7 +1041,7 @@ mod tests {
     fn texts_say_a_key_once() {
         let of = |layout| labels_of(&Set::of_games(&Controls::default(), layout, &GAMES, true)).into_iter().map(|l| l.1).collect::<Vec<_>>();
         assert_eq!(of(SAME), [
-            "F11", "Shift + F1", "End", "F1", "Ctrl + F1", "Space", "F8", "F7", "W", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
+            "F11", "Shift + F1", "End", "F1", "Ctrl + F1", "Space", "F8", "F9", "W", "Ctrl + Z", "Ctrl + Y", "Ctrl + Delete",
         ]);
         // (that of Widelands has another key for it)
         assert!(of(Layout::default())[0].starts_with("F11 ("), "{:?}", of(Layout::default()));
