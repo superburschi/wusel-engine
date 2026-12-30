@@ -17,7 +17,7 @@ use wusel_net::lobby::HostLobby;
 use wusel_net::lockstep::{GuestSession, Host};
 use wusel_net::msg::compress;
 use wusel_net::release::{Release, Why};
-use wusel_net::show::{Ask, Clock, Did, Eye, Film, Point, SPEEDS, Screen, Shelf, USUAL, Who};
+use wusel_net::show::{Ask, Clock, Did, Eye, Film, Point, ROW, Screen, Shelf, USUAL, Who, times};
 use wusel_net::transport::{Link, Transport};
 use wusel_net::transport::loopback::{Endpoint, Hub};
 use wusel_net::udp::{UdpGuest, UdpHost, UdpTransport};
