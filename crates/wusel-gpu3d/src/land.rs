@@ -13,6 +13,7 @@ use wusel_gpu::gpu::Gpu;
 use wusel_land::{Area, DEEP, Land, Net, SEA, Shape, Touched};
 use wusel_model::Picture;
 
+use crate::camera::Edges;
 use crate::draw::{Renderer, bind};
 use crate::grass::Grass;
 use crate::load::{self, Use};
@@ -100,6 +101,8 @@ pub struct Terrain {
     changed: Vec<Touched>,
     /// Those that are closest to this place come first
     sorted: Option<[f32; 2]>,
+    /// So many corners were worked out ahead of time where nobody looks
+    ahead: usize,
     /// Has the shape of the ground changed since somebody asked?
     new: bool,
     nets: Nets,
@@ -307,6 +310,7 @@ impl Renderer {
             shape,
             changed: Vec::new(),
             sorted: None,
+            ahead: 0,
             new: true,
             nets: of_land,
             roads,
@@ -369,6 +373,18 @@ pub fn rounds(shape: &Shape, [x, z]: [f32; 2], far: f32) -> Vec<Round> {
     all
 }
 
+/// Could these nodes be in the picture, or what they throw a shadow on?
+fn shown(shape: &Shape, tiles: &Tiles, area: Area, (edges, rounds): (&Edges, &[Round])) -> bool {
+    /// So much higher or lower than its middle an area may be, and so far falls its shadow
+    const ROOM: f32 = 12.0;
+    let [[a, b], [c, d]] = [area.from, area.to].map(|[column, row]| shape.place((column, row)));
+    // (it leans to the left: the way from its upper right to its lower left corner is the longer one)
+    let wide = (c - a + area.size()[1] as f32 * shape.field).hypot(d - b) / 2.0;
+    let [x, z] = [(a + c) / 2.0, (b + d) / 2.0];
+    let y = tiles.height([x, z]);
+    rounds.iter().any(|round| edges.see([x + round.moved[0], y, z + round.moved[1]], wide + ROOM))
+}
+
 /// Puts tiles with the same net next to each other; the order stays as it is otherwise. The numbers
 /// are where they lie in `told`.
 fn runs(told: &mut Vec<Tiled>, tiles: impl Iterator<Item = (usize, Tiled)>) -> Vec<Run> {
@@ -424,7 +440,7 @@ impl Terrain {
     /// Everything that was changed is told to the card now: for whoever has the time, before the first picture.
     pub fn settle(&mut self, gpu: &Gpu) {
         while !self.changed.is_empty() {
-            self.renew(gpu);
+            self.renew(gpu, None);
         }
     }
 
@@ -446,18 +462,29 @@ impl Terrain {
         });
     }
 
-    /// Works out how the land looks now where it has changed, not too much for one picture.
-    fn renew(&mut self, gpu: &Gpu) {
+    /// Works out how the land looks now where it has changed, not too much for one picture. Where it is not in
+    /// this view that has time, and what changes there again in the meantime is done only once.
+    fn renew(&mut self, gpu: &Gpu, view: Option<(&Edges, &[Round])>) {
         /// Corners of the net; two milliseconds or so
         const MOST: usize = 600;
+        /// Where nobody looks: so many together, and so many for each picture
+        const UNSEEN: [usize; 2] = [200, 50];
         /// Dots of roads that take as long as one corner
         const DOTS: usize = 48;
         /// Corners that only look different, for the same
         const LOOKS: usize = 8;
         let parts = self.nets.parts;
         let mut done = 0;
-        while done < MOST && !self.changed.is_empty() {
-            let touched = self.changed[0];
+        self.ahead = self.ahead.saturating_sub(UNSEEN[1]);
+        while !self.changed.is_empty() {
+            let seen = |area| view.is_none_or(|view| shown(&self.shape, &self.tiles, area, view));
+            let next = self.changed.iter().position(|touched| seen(touched.area()));
+            let most = if next.is_some() { MOST } else { UNSEEN[0] };
+            if done >= most || next.is_none() && self.ahead > 0 {
+                break;
+            }
+            let (at, before) = (next.unwrap_or(0), done);
+            let touched = self.changed[at];
             let area = touched.area();
             let [columns, rows] = area.size();
             let much = match touched {
@@ -465,12 +492,12 @@ impl Terrain {
                 Touched::Looks(_) => (columns * parts) as usize * (rows * parts) as usize / LOOKS,
                 Touched::Roads(_) => (columns * rows) as usize * self.roads.per as usize * self.roads.per as usize / DOTS,
             };
-            if done > 0 && done + much > MOST {
+            if done > 0 && done + much > most {
                 break;
             }
-            self.changed.remove(0);
-            if much > MOST {
-                self.changed.splice(0..0, area.halves().map(|half| touched.on(half)));
+            self.changed.remove(at);
+            if much > most {
+                self.changed.splice(at..at, area.halves().map(|half| touched.on(half)));
                 continue;
             }
             // Fields on which the ground looks different
@@ -513,6 +540,9 @@ impl Terrain {
             let [x, z] = [0, 1].map(|i| [end(i, f32::min), end(i, f32::max)]);
             let place = [(x[0] + x[1]) / 2.0, (z[0] + z[1]) / 2.0];
             self.grass.change(&self.shape, place, [(x[1] - x[0]) / 2.0, (z[1] - z[0]) / 2.0]);
+            if next.is_none() {
+                self.ahead += done - before;
+            }
         }
     }
 
@@ -530,7 +560,7 @@ impl Terrain {
         let (at, far) = view.reach(far);
         let rounds = rounds(&self.shape, [at[0], at[2]], far);
         self.sort([at[0], at[2]], &rounds);
-        self.renew(gpu);
+        self.renew(gpu, Some((&view.edges(), &rounds)));
         let pixel = view.pixel(size.1 as f32);
         // (some room for larger ones behind them, and for those one has just turned away from)
         let most = self.pages.most() * 3 / 4;

@@ -155,8 +155,13 @@ impl Pose {
 
     /// How high the middle of the picture is.
     fn level(&self, site: &Site) -> f32 {
+        self.level_at(site, || self.place(site))
+    }
+
+    /// The same for whoever knows already where that is.
+    fn level_at(&self, site: &Site, place: impl FnOnce() -> [f32; 2]) -> f32 {
         let known = self.level.filter(|_| self.seen == site.camera.center);
-        known.unwrap_or_else(|| site.mean(self.place(site)))
+        known.unwrap_or_else(|| site.mean(place()))
     }
 
     /// Goes there, and tells the middle of the flat picture.
@@ -181,7 +186,8 @@ impl Pose {
         match self.walk {
             Some([tall, head]) => Eye { place: [x, ground(x, z) + tall, z], turn: self.turn, tilt: head, angle: ANGLE },
             None => {
-                Eye::over([x, self.level(site), z], site.far(), self.turn, self.tilt, ANGLE, ground)
+                let level = self.level_at(site, || [x, z]);
+                Eye::over([x, level, z], site.far(), self.turn, self.tilt, ANGLE, ground)
             }
         }
     }
