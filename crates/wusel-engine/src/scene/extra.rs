@@ -76,7 +76,7 @@ impl Scene {
 
     /// The next one of these buildings after the one with this number, with its panel; its kind is
     /// `btype` from now on.
-    fn go_on_from(&mut self, uid: u32, btype: u16, all: Vec<(u32, Id, Pos)>, back: bool) -> bool {
+    pub(super) fn go_on_from(&mut self, uid: u32, btype: u16, all: Vec<(u32, Id, Pos)>, back: bool) -> bool {
         let next = if back {
             all.iter().rev().find(|e| e.0 < uid).or(all.last())
         } else {
@@ -149,8 +149,12 @@ impl Scene {
         let seen = |id: Id| {
             self.unit_screen(id, w, h).is_some_and(|p| p[0] >= 0.0 && p[1] >= 0.0 && p[0] < w as f32 && p[1] < h as f32)
         };
-        let mut ids: Vec<Id> = self.own_units().into_iter().filter(|x| x.1.class == SOLDIERS).map(|x| x.0).collect();
-        ids.retain(|&id| seen(id));
+        let mut all = self.own_units();
+        all.retain(|x| x.1.class == SOLDIERS && seen(x.0));
+        if crate::options::on("priests_apart") {
+            super::hand::without_priests(&mut all);
+        }
+        let mut ids: Vec<Id> = all.into_iter().map(|x| x.0).collect();
         ids.truncate(limit);
         if ids.is_empty() {
             return false;
