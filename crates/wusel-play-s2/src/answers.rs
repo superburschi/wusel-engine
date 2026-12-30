@@ -165,6 +165,8 @@ pub struct ClientInfo {
     pub always: Vec<String>,
     /// Small maps are always up to date.
     pub live_map: bool,
+    /// The numbers of all the others are no secret here, whatever was agreed.
+    pub compares: bool,
 }
 
 /// One seat's view of the running match.
@@ -583,7 +585,7 @@ impl Game for Answers<'_> {
     }
 
     fn shows_statistics(&self, player: usize) -> bool {
-        self.watches || self.state.shows_statistics(self.player, player as u8)
+        self.watches || self.client.compares || self.state.shows_statistics(self.player, player as u8)
     }
 
     fn thoughts(&self) -> Vec<ui::Thoughts> {

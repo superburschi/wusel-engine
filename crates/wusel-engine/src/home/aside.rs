@@ -8,9 +8,11 @@
 
 use super::chains::{Nameless, nameless};
 use super::over::{self, Goal};
+use super::playback::Playback;
 use super::{Act, Home, Prepared, after};
 use crate::gpu::Gpu;
 use crate::scene::Scene;
+use crate::session::Session;
 use crate::split::{Beside, Layout, View};
 use crate::table::Play;
 use crate::{Running, panel_size, split};
@@ -56,6 +58,14 @@ pub(crate) struct Place<'a> {
     pub beside: Option<&'a mut Beside>,
     /// Of the window.
     pub size: (u32, u32),
+    /// So far down a bar over the match reaches into the window with the statistics, see [`bar_of`].
+    pub bar: u32,
+}
+
+/// Over a replay, and for who has gone back in a match, the bar is needed beside the numbers. (The window leaves
+/// some room for the clock by itself.)
+pub(crate) fn bar_of(session: &Session, bar: Option<&Playback>) -> u32 {
+    bar.filter(|_| session.is_replay() || session.is_back()).map_or(0, |b| b.takes(36.0))
 }
 
 /// What somebody has before them.
@@ -83,6 +93,8 @@ impl Place<'_> {
     /// What is left of their part beside the panel of the game, which stays free.
     fn beside_panel(&self, who: Who, part: [u32; 4]) -> [u32; 4] {
         let [x, y, w, h] = part;
+        let below = self.bar.saturating_sub(y).min(h / 3);
+        let (y, h) = (y + below, h - below);
         let end = match who {
             Who::View(n) => {
                 let sc = if n == 0 { self.scene.as_deref() } else { self.views.get(n - 1).map(|v| &v.scene) };
@@ -94,7 +106,7 @@ impl Place<'_> {
         };
         let end = (end.ceil() as u32).min(w);
         // (a narrow view of a split screen has no room for both)
-        if w - end < LEAST { part } else { [x + end, y, w - end, h] }
+        if w - end < LEAST { [x, y, w, h] } else { [x + end, y, w - end, h] }
     }
 
     /// Nothing: nobody is there any more.
@@ -752,8 +764,10 @@ pub(crate) fn frame(r: &mut Running, dt: f32) {
         let now = after::now(r);
         r.asides.count(now);
     }
-    let Running { asides, gpu, format, table, scene, views, beside, config, .. } = r;
-    let mut on = Place { table: table.as_mut(), scene: scene.as_mut(), views, beside: beside.as_mut(), size: (config.width, config.height) };
+    let Running { asides, gpu, format, table, scene, views, beside, config, bar, .. } = r;
+    let over = table.as_mut().map(|t| t.bar()).map(|(s, b, _)| bar_of(s, b.as_deref()));
+    let bar = over.or(scene.as_ref().map(|s| bar_of(&s.session, bar.as_ref()))).unwrap_or(0);
+    let mut on = Place { table: table.as_mut(), scene: scene.as_mut(), views, beside: beside.as_mut(), size: (config.width, config.height), bar };
     for wish in asides.frame(gpu, *format, dt, &mut on) {
         match wish {
             Wish::Large(home, part) => over::take_up(r, home, part),

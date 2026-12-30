@@ -572,6 +572,11 @@ impl Playback {
         if now > 0.0 { now } else { self.low }
     }
 
+    /// What it takes of a window that leaves so many units free above itself, in pixels.
+    pub fn takes(&self, free: f32) -> u32 {
+        (self.lower() - free * self.ui.screen().unit()).max(0.0).ceil() as u32
+    }
+
     /// Where the panel at its side begins, if it is there.
     pub fn side(&self) -> Option<f32> {
         let middle = self.size.0 as f32 / 2.0;

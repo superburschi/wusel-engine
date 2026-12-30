@@ -1367,7 +1367,11 @@ fn standing(page: &Page, room: &Room) -> Node {
     let line = row(vec![row(line).gap(20.0).wide().height(Len::Fill(1.0)).id(HANDLE), close]).gap(12.0).least(0.0, 62.0).align(Align::Stretch, Align::Start);
     let inner = Room { w: w - 48.0, h: h - 2.0 * room.finger.max(62.0) - 46.0, ..*room };
     let mut kids = vec![line];
-    kids.extend(page.part("people").map(|b| skin::part(b, &inner).fill()));
+    let said = page.part("said").map(|b| skin::part(b, &inner));
+    // (the numbers have the rest)
+    let rest = Room { h: inner.h - said.as_ref().map_or(0.0, |n| n.most_h + 8.0), ..inner };
+    kids.extend(said);
+    kids.extend(page.part("people").map(|b| skin::part(b, &rest).fill()));
     // the way back is at the left, the way on at the right
     let act = items("act");
     let mut foot: Vec<Node> = act.iter().take(1).map(|i| button(i, true)).collect();

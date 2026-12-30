@@ -32,6 +32,8 @@ const NAMES: f32 = 250.0;
 const PLAYER: (f32, f32) = (112.0, 150.0);
 /// Curves narrower than this have no room for words at the moment when it was decided.
 const WORDS: f32 = 600.0;
+/// What a mission tells at its end is at most so high, where there is little room and else. The rest can be scrolled to.
+pub(crate) const SAID: (f32, f32) = (64.0, 128.0);
 /// Behind the line of the number whose curves are shown, on light paper and on dark wood.
 const CHOSEN: Color = [160, 125, 45, 80];
 /// A line of the table.
@@ -389,9 +391,14 @@ impl Menu {
         let mut p = Page::new("result", "result", &title);
         let time = self.played(r);
         let told = [Some(r.title.clone()), Some(time.clone()), self.winners(r)].into_iter().flatten().filter(|t| !t.is_empty());
-        if r.text.is_empty() && !r.players.is_empty() {
+        if self.is_window() || r.text.is_empty() && !r.players.is_empty() {
             // room for the numbers
             p = p.note(&told.collect::<Vec<_>>().join(" · "));
+            if !r.text.trim().is_empty() {
+                // (what a mission tells at its end is above the numbers)
+                let (id, text) = (self.id("said"), r.text.trim().to_string());
+                p = p.with("said", Body::Own(Rc::new(move |room: &Room| node::scroll(id, node::text(&text)).height(Len::Fit).most(0.0, if room.h < 560.0 { SAID.0 } else { SAID.1 }))));
+            }
         } else {
             p = p.with("story", Body::Story { title: r.title.as_str().into(), text: plain(format!("{time}\n\n{}", r.text).trim()).into(), pic: None });
         }
@@ -435,7 +442,8 @@ impl Menu {
             act.push(self.main("stay", if r.won == Some(true) { "play-on" } else { "look-on" }, None));
         }
         if self.world.ended.is_none() && r.running {
-            act.push(self.small("close", "back", None));
+            // (the way back is the first one, at the left)
+            act.insert(0, self.small("close", "back", None));
         }
         if self.is_window() {
             let w = &self.world.window;
@@ -496,7 +504,10 @@ impl Menu {
         let group = at.group.min(r.groups.len().checked_sub(1)?);
         // (it may be in the group before this one, too: the curves stay until another one is chosen)
         let all = || r.groups[group].all.iter().chain(r.groups.iter().flat_map(|g| &g.all));
-        Some((group, all().find(|f| f.key == at.figure).or(r.groups[group].all.first())?))
+        // (what older savegames did not know has hardly a course: another number is better to begin with)
+        let known = |f: &&Figure| f.lines.iter().any(|l| l.1.first().is_some_and(|p| u64::from(p.0) * 2 <= r.seconds));
+        let first = r.groups[group].all.iter().find(known).or(r.groups[group].all.first());
+        Some((group, all().find(|f| f.key == at.figure).or(first)?))
     }
 
     /// There are teams, and all of them may be seen.
@@ -689,9 +700,8 @@ impl Menu {
         let Some(r) = &self.world.result else { return false };
         match (&e.what, name) {
             (What::Choose(n), "group") => {
-                let first = r.groups.get(*n).and_then(|g| g.all.first()).map_or("", |f| f.key);
                 let at = &mut self.at.statistics;
-                (at.group, at.figure) = (*n, first.into());
+                (at.group, at.figure) = (*n, String::new());
             }
             (What::Choose(n), "sides") => {
                 let at = &mut self.at.statistics;

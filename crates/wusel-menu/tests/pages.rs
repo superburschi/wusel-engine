@@ -507,16 +507,17 @@ fn the_statistics_over_a_match_fit() {
     use wusel_menu::world::{Ended, Window};
     let mut wrong = Vec::new();
     for (size, screen) in sizes() {
-        for (language, ended, course) in [("en", false, false), ("de", true, false), ("ru", true, true), ("fr", false, true)] {
+        let said = "The land is ours. ".repeat(40);
+        for (language, ended, course, text) in [("en", false, false, ""), ("de", true, false, ""), ("ru", true, true, ""), ("fr", false, true, ""), ("de", true, false, "Our people have won."), ("ru", true, true, said.as_str())] {
             let mut world = sample::full();
             world.over = Some(wusel_match::GameId::S4);
             world.window = Window { spot: Some((1.0, 0.0)), always: Some(true) };
             if let Some(r) = &mut world.result {
                 (r.won, r.running, r.secret, r.rewatch) = (ended.then_some(false), !ended, !ended, ended);
-                r.text.clear();
+                r.text = text.into();
                 (0..4).for_each(|n| r.players[n].team = n as u8 / 2 + 1);
             }
-            world.ended = ended.then(|| Ended { mission: false, numbers: String::new() });
+            world.ended = ended.then(|| Ended { mission: false });
             let mut d = Desk::new(SKINS[0], language, screen, world);
             d.show("result");
             if course {
@@ -527,7 +528,11 @@ fn the_statistics_over_a_match_fit() {
             if d.at("back").is_none() || d.menu.statistics_window(&d.ui).is_none() {
                 out.push(format!("no window: {:?}", d.texts()));
             }
-            wrong.extend(out.into_iter().map(|p| format!("{size} {language} {ended} {course}: {p}")));
+            // (what the mission tells is there, and the numbers are, too)
+            if !text.is_empty() && !d.ui.texts().iter().any(|t| t.text.contains(&text[..12])) || d.at("figure:soldiers").is_none() && d.at("moment").is_none() {
+                out.push(format!("something is missing: {:?}", d.texts()));
+            }
+            wrong.extend(out.into_iter().map(|p| format!("{size} {language} {ended} {course} {}: {p}", text.len())));
         }
     }
     assert!(wrong.is_empty(), "{} mistakes:\n{}", wrong.len(), wrong.join("\n"));

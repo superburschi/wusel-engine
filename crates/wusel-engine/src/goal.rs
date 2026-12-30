@@ -68,13 +68,14 @@ pub fn name(m: &Match, names: &BTreeMap<u8, String>, player: u8) -> String {
 /// time that is left, the two best and the own team (without the others, if their
 /// statistics are hidden), and what will happen soon.
 /// Then what the scripts of the match show. Nothing for a match with the usual goal.
-pub fn lines(m: &Match, me: Option<u8>, names: &BTreeMap<u8, String>) -> Vec<String> {
-    let mut all = of_race(m, me, names);
+/// `alone`: nobody else plays along, see [`Match::may_compare`].
+pub fn lines(m: &Match, me: Option<u8>, names: &BTreeMap<u8, String>, alone: bool) -> Vec<String> {
+    let mut all = of_race(m, me, names, alone);
     all.extend(crate::told::lines(m, me, names));
     all
 }
 
-fn of_race(m: &Match, me: Option<u8>, names: &BTreeMap<u8, String>) -> Vec<String> {
+fn of_race(m: &Match, me: Option<u8>, names: &BTreeMap<u8, String>, alone: bool) -> Vec<String> {
     let Some(race) = m.race() else { return Vec::new() };
     let now = m.race_time();
     let of = |players: &[u8]| {
@@ -93,7 +94,7 @@ fn of_race(m: &Match, me: Option<u8>, names: &BTreeMap<u8, String>) -> Vec<Strin
     }
     let own = |t: &Team| me.is_some_and(|me| t.players.contains(&me));
     // (some matches keep the numbers of others secret until the end, and with them the places)
-    let is_open = |t: &Team| me.is_none_or(|me| t.players.iter().all(|p| m.shows_statistics(me, *p)));
+    let is_open = |t: &Team| me.is_none_or(|me| t.players.iter().all(|p| m.may_compare(me, *p, alone)));
     let all_open = race.teams.iter().all(is_open);
     for (n, t) in (1..).zip(&race.teams).filter(|(n, t)| if all_open { *n <= 2 || own(t) } else { is_open(t) }) {
         let place = if all_open { format!("{n}. ") } else { String::new() };

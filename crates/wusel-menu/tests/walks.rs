@@ -7598,7 +7598,7 @@ fn nobody_is_sent_away_after_a_match() {
     let after = |won: bool, mission: bool, to_replay: bool| {
         let mut d = desk(sample::full());
         d.menu.world.over = Some(GameId::S4);
-        d.menu.world.ended = Some(Ended { mission, numbers: String::new() });
+        d.menu.world.ended = Some(Ended { mission });
         d.menu.world.to_replay = to_replay;
         if let Some(r) = &mut d.menu.world.result {
             (r.won, r.text) = (Some(won), String::new());
@@ -7608,6 +7608,27 @@ fn nobody_is_sent_away_after_a_match() {
         d
     };
     let left = |d: &Desk| [false, true].map(|leave| d.asked(|o| *o == Out::Ended { leave }));
+
+    // an older savegame knows only the last minutes of some numbers: it begins with one that has a course
+    let mut d = after(true, false, false);
+    let name = |d: &Desk| d.menu.curves_now().0.to_string();
+    let first = name(&d);
+    if let Some(r) = &mut d.menu.world.result {
+        let late = r.seconds as u32 - 60;
+        r.groups[0].all[0].lines.iter_mut().for_each(|l| l.1 = vec![(late, 7)]);
+    }
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.3);
+    assert_ne!(name(&d), first);
+
+    // what a mission tells at its end stands there, and so does all that is always there
+    let mut d = after(true, true, false);
+    if let Some(r) = &mut d.menu.world.result {
+        r.text = "The well is found, and the land is green again.".into();
+    }
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.5);
+    assert!(["Victory", "The well is found", "The Dark Tribe: Winter", "1:28:41", "Victory for", "Soldiers"].iter().all(|t| d.reads(t)), "{:?}", d.texts());
 
     let mut d = after(false, false, false);
     assert!(["Defeat", "1:28:41", "Soldiers", "Look on", "To the menu"].iter().all(|t| d.reads(t)), "{:?}", d.texts());

@@ -324,7 +324,7 @@ fn count_s4(g: &Game) -> Vec<Counted> {
     all
 }
 
-/// As the players of Settlers United count: whoever has beaten many is far ahead.
+/// One number for everything somebody did; to beat others counts most.
 fn points(g: &Game, player: u8) -> u32 {
     let Some(p) = g.players.get(usize::from(player).wrapping_sub(1)) else { return 0 };
     let t = &p.tally;

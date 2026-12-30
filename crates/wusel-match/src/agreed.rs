@@ -53,9 +53,14 @@ impl Match {
         Peace::at(s.settings.options.peace, u64::from(s.now()) * u64::from(wusel_s2::data::FRAME_MS)).filter(|_| !s.decided)
     }
 
-    /// `viewer` may look at the numbers of `other` now (option `statistics_of_others`). Players
-    /// are counted from 1.
-    pub fn shows_statistics(&self, viewer: u8, other: u8) -> bool {
+    /// `viewer` may know the numbers of `other` now: the one question for every page, window and line that tells
+    /// something about others. Players are counted from 1. `alone`: see [`Self::tells_all_numbers`].
+    pub fn may_compare(&self, viewer: u8, other: u8, alone: bool) -> bool {
+        viewer == other || self.tells_all_numbers(alone) || self.shows_statistics(viewer, other)
+    }
+
+    /// As it was agreed (option `statistics_of_others`).
+    fn shows_statistics(&self, viewer: u8, other: u8) -> bool {
         if let Some(g) = self.s4() {
             return g.shows_statistics(viewer, other);
         }

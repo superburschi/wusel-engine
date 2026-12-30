@@ -128,7 +128,7 @@ fn goals(session: &Session, said: Vec<(String, String)>, player: Option<u8>, map
     };
     let (states, mut all): (Vec<_>, Vec<_>) = said.into_iter().partition(|g| g.0.is_empty());
     let states = match states.is_empty() {
-        true => goal::lines(m, player, &table::names(session, &table::people(session))),
+        true => goal::lines(m, player, &table::names(session, &table::people(session)), !session.is_multiplayer()),
         false => states.into_iter().map(|g| g.1).collect(),
     };
     all.insert(0, (goal::title(race.goal), format!("{}\n\n{}", goal::about(race), states.join("\n"))));

@@ -126,9 +126,8 @@ pub fn lines(m: &Match, me: Option<u8>, names: &BTreeMap<u8, String>) -> Vec<Str
         }
         for (_, points) in s.scores().filter(|(_, s)| !s.hidden) {
             out.push(read(&points.text));
-            // (some matches keep the numbers of others secret until the end)
-            let is_open = |t: &[u8]| me.is_none_or(|me| t.iter().all(|p| m.shows_statistics(me, *p)));
-            let mut all: Vec<(f64, &Vec<u8>)> = points.points.iter().zip(scripts.teams()).filter_map(|(p, t)| Some(((*p)?, t))).filter(|(_, t)| is_open(t)).collect();
+            // (what a map counts itself is what it is about: everybody sees the points of all)
+            let mut all: Vec<(f64, &Vec<u8>)> = points.points.iter().zip(scripts.teams()).filter_map(|(p, t)| Some(((*p)?, t))).collect();
             all.sort_by(|a, b| b.0.total_cmp(&a.0));
             for (n, (number, team)) in (1..).zip(all).filter(|(n, (_, t))| *n <= 3 || me.is_some_and(|me| t.contains(&me))) {
                 let who: Vec<String> = team.iter().map(|p| crate::goal::name(m, names, *p)).collect();

@@ -65,6 +65,8 @@ pub struct Screen {
     strangers_in: f32,
     /// Seconds until the lines about the goal of the match are written again.
     goal_in: f32,
+    /// Nobody else plays along ([`Mode::alone`]).
+    alone: bool,
     /// Seconds until whoever reads how the match stands gets newer numbers.
     standing_in: f32,
     paused: bool,
@@ -162,6 +164,7 @@ impl Screen {
             levels_in: 0.0,
             strangers_in: 0.0,
             goal_in: 0.0,
+            alone: false,
             standing_in: 0.0,
             paused: false,
             land: m.mixed().map(|mixed| mixed.s4.world.ground_version),
@@ -276,7 +279,7 @@ impl Screen {
         let own: Vec<u8> = self.people.iter().filter_map(|s| s.player).collect();
         let all = self.watches || self.open || own.is_empty();
         let names = (1..).zip(self.table.who().iter().map(|w| w.name.clone())).collect();
-        let known = |p: u8| all || own.iter().any(|o| *o == p || m.shows_statistics(*o, p));
+        let known = |p: u8| all || own.iter().any(|o| m.may_compare(*o, p, self.alone));
         let o = known_of(window::standing(m, &names, &own, true), known);
         let course = |c: &menu::Course| {
             let line = |l: &menu::Line| Line { color: color(m, l.who.0), name: l.who.1.clone(), points: l.points.clone() };
@@ -496,8 +499,9 @@ impl Table for Screen {
             let who = self.table.who().iter().map(|w| w.name.clone());
             let names = (1..).zip(who).collect();
             let all = std::iter::once(None).chain((1..=m.players()).map(Some));
+            let alone = self.alone;
             let client = self.table.client();
-            client.goal = all.clone().map(|p| crate::goal::lines(m, p, &names)).collect();
+            client.goal = all.clone().map(|p| crate::goal::lines(m, p, &names, alone)).collect();
             // (only who plays can answer, not who watches or looks at somebody else)
             client.asked = if self.watches { Vec::new() } else { all.map(|p| crate::told::asked(m, p, &names)).map(|a| a.map(question)).collect() };
         }
@@ -511,6 +515,7 @@ impl Table for Screen {
             let now = self.standing(m);
             self.table.client().standing = Some(now.into());
         }
+        self.table.client().compares = m.tells_all_numbers(self.alone);
         let wanted = self.table.frame(state, m.s3_news(self.seen), dt, part, size);
         self.seen = m.tick();
         let out = wanted.into_iter().filter_map(|o| self.translate(o)).collect();
@@ -587,10 +592,10 @@ impl Table for Screen {
         (client.always, client.numbers, client.live_map) = (pulse.stays(), pulse.lines(), on("live_map"));
     }
 
-    fn mode(&mut self, Mode { paused, speed, reached, ahead, network, chat, watches, tries }: Mode) {
+    fn mode(&mut self, Mode { paused, speed, reached, ahead, network, alone, chat, watches, tries }: Mode) {
         let told = (speed != 1.0 && ahead.is_none() && !watches).then_some((speed, reached));
         self.table.mode(s3::Mode { paused, speed, network, chat, told, tries });
-        (self.paused, self.watches) = (paused, watches);
+        (self.paused, self.watches, self.alone) = (paused, watches, alone);
         self.tell_world();
     }
 

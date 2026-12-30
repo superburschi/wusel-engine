@@ -112,6 +112,8 @@ pub struct Mode {
     pub ahead: Option<u32>,
     /// Others play along: no saving over it, no speed.
     pub network: bool,
+    /// Nobody else plays along, see [`Match::may_compare`].
+    pub alone: bool,
     /// Free text is allowed in this game, and somebody can read it.
     pub chat: bool,
     /// Nobody plays here: a replay, a match of others, or somebody looks at another player.
@@ -1744,6 +1746,7 @@ impl Play {
             reached: self.pace.short(),
             ahead: self.ahead.map(|a| a.left(self.session.running().tick(), self.session.running().beat()).0),
             network: self.session.is_shared(),
+            alone: !self.session.is_multiplayer(),
             chat: self.session.chat_allowed(),
             watches: self.session.is_replay() || self.looked.is_some(),
             tries: self.session.offers_things(),

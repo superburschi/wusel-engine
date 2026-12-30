@@ -192,6 +192,8 @@ pub struct ClientInfo {
     pub always: Vec<String>,
     /// It is always up to date.
     pub live_map: bool,
+    /// The numbers of all the others are no secret here, whatever was agreed.
+    pub compares: bool,
     /// Numbers that are ready to be taken for it.
     pub counter_sets: Vec<ui::CounterSet>,
     /// The words for "keep those of now", if the client can.
@@ -200,7 +202,7 @@ pub struct ClientInfo {
 
 impl Default for ClientInfo {
     fn default() -> Self {
-        Self { saves: Vec::new(), effects: 80, music: 60, can_save: true, left: None, goal: Vec::new(), standing: None, asked: Vec::new(), counters: None, counter_sets: Vec::new(), counter_keeper: None, numbers: Vec::new(), always: Vec::new(), live_map: false }
+        Self { saves: Vec::new(), effects: 80, music: 60, can_save: true, left: None, goal: Vec::new(), standing: None, asked: Vec::new(), counters: None, counter_sets: Vec::new(), counter_keeper: None, numbers: Vec::new(), always: Vec::new(), live_map: false, compares: false }
     }
 }
 
@@ -771,7 +773,7 @@ impl ui::Game for Answers<'_> {
         census.take(self.state, true);
         let rows = self.state.players.iter().enumerate().filter(|(_, p)| p.takes_part());
         // (as the players agreed: those who are still playing keep theirs to themselves)
-        let shows = |i: usize| self.reader().zip(self.player).is_none_or(|(r, me)| r.shows_statistics(me, i as u8));
+        let shows = |i: usize| self.client.compares || self.reader().zip(self.player).is_none_or(|(r, me)| r.shows_statistics(me, i as u8));
         let rows = rows.filter(|(i, _)| shows(*i)).filter_map(|(i, _)| {
             let who = self.who.get(i)?;
             let values = self.score(i as u8, census.of(i as u8)?);

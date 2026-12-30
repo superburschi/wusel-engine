@@ -286,8 +286,6 @@ pub struct Somebody {
 pub struct Ended {
     /// It was a mission: whoever leaves it can go on with the next one.
     pub mission: bool,
-    /// How they have done, in a line.
-    pub numbers: String,
 }
 
 /// The program puts itself on this computer.

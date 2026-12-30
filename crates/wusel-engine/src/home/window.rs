@@ -668,7 +668,7 @@ pub(super) fn outcome_for(r: &Running, seen: impl Fn(u8) -> bool) -> Option<Outc
 /// Whether somebody who leaves the match may know another player's numbers. The others of a network
 /// match may play on, and some matches keep the numbers secret until the end.
 fn may_know(m: &Match, network: bool, player: u8, other: u8) -> bool {
-    !network || m.shows_statistics(player, other)
+    !network || m.may_compare(player, other, false)
 }
 
 /// The same from Settlers IV.

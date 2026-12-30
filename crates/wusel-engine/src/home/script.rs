@@ -43,7 +43,7 @@
 //! | `looks <file>`, `sizes <file>` | the choice of graphics over it, or that of the size of the interface |
 //! | `settings <file>` | the settings over it: the steps for pages work on them, and another `settings` shows what came of that |
 //! | `report [file]` | the page `report` with a picture of what is there now, over the match of `play` or in the menu; its parts are there then. `settings <file>` shows what the steps for pages did to it |
-//! | `after <file> <won or lost> [mission]` | the window that comes when the match has ended; `hit`, `go` and `run` show both, like `beside` |
+//! | `after <file> <won or lost> [mission [text]]` | the window that comes when the match has ended, with what the mission says about that; `hit`, `go` and `run` show both, like `beside` |
 //! | `statistics <file>` | the same with how it stands, as while it goes on; once more: it goes |
 //! | `hover <x> <y> <file>` | the mouse is there over one of these windows, and nothing is pressed; `drag <x> <y> <x> <y> <file>`: from there to there |
 //! | `hit <key> <x> <y>`, `tap <x> <y>`, `hold <x> <y>` | on what `play` has shown: a key (`Shift+KeyN`, `MouseLeft`) with the pointer at a point (parts of the window, of the first view in Settlers IV), a finger, one that stays; there `ControlLeft`, `ShiftLeft` and `AltLeft` are held until the next step |
@@ -112,8 +112,15 @@ impl On {
 
     fn place(&mut self, size: (u32, u32)) -> aside::Place<'_> {
         match self {
-            On::Table(t) => aside::Place { table: Some(t), scene: None, views: &[], beside: None, size },
-            On::Scene(s) => aside::Place { table: None, scene: Some(&mut s.scene), views: &s.views, beside: s.beside.as_mut(), size },
+            On::Table(t) => {
+                let (session, bar, _) = t.bar();
+                let bar = aside::bar_of(session, bar.as_deref());
+                aside::Place { table: Some(t), scene: None, views: &[], beside: None, size, bar }
+            }
+            On::Scene(s) => {
+                let bar = aside::bar_of(&s.scene.session, s.bar.as_ref());
+                aside::Place { table: None, scene: Some(&mut s.scene), views: &s.views, beside: s.beside.as_mut(), size, bar }
+            }
         }
     }
 }
@@ -757,8 +764,13 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 let now = |here: &[u8], running| super::window::with_figures(m, super::window::standing(m, &names, here, running));
                 let stand = if what == "after" {
                     let known = decided_now(now(&[me], false), me, words.next() == Some("won"));
-                    let ended = Ended { mission: words.next().is_some(), numbers: String::new() };
-                    (Some(ended), Outcome { rewatch: true, ..known })
+                    let ended = Ended { mission: words.next().is_some() };
+                    let text = words.collect::<Vec<_>>().join(" ");
+                    let title = match &p.on {
+                        On::Table(t) => t.title().to_string(),
+                        On::Scene(s) => s.scene.flow.info.title.clone(),
+                    };
+                    (Some(ended), Outcome { rewatch: true, title, text, ..known })
                 } else {
                     (None, Outcome { rewatch: session.is_replay(), ..now(&here, true) })
                 };

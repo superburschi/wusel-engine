@@ -187,8 +187,6 @@ impl MapData {
     }
 }
 
-/// Does the map do something by itself? (An empty script, as the editors of
-/// Settlers IV write it, does nothing.)
 /// The script of a map of Settlers IV that is more than an empty frame.
 pub(crate) fn does_something(script: &[u8]) -> bool {
     let empty = |line: &str| {
@@ -198,6 +196,8 @@ pub(crate) fn does_something(script: &[u8]) -> bool {
     !String::from_utf8_lossy(script).lines().all(empty)
 }
 
+/// Does the map do something by itself? (An empty script, as the editors of
+/// Settlers IV write it, does nothing.)
 fn has_script(map: &MapData) -> bool {
     match map {
         MapData::S4(m) => {
