@@ -80,10 +80,15 @@ fn given() -> MutexGuard<'static, Given> {
     GIVEN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The first of the folders with the 10th Anniversary and of those with free trees and stones.
-/// `on`: that game may be used, also where it is found by itself.
+/// The first of the folders with the 10th Anniversary, and that one of those with free trees and stones that has the
+/// most. `on`: that game may be used, also where it is found by itself.
 pub fn use_folders(models: Vec<PathBuf>, on: bool, free: Vec<PathBuf>) {
-    *given() = Given { models: models.into_iter().next(), without: !on, free: free.into_iter().next() };
+    *given() = Given { models: models.into_iter().next(), without: !on, free: fullest(free) };
+}
+
+/// Not simply the one that came last: an older version of this program loads the pack of its own time once more.
+fn fullest(free: Vec<PathBuf>) -> Option<PathBuf> {
+    free.into_iter().min_by_key(|f| std::cmp::Reverse(has(f).len()))
 }
 
 /// The 10th Anniversary.
@@ -211,6 +216,10 @@ mod tests {
         assert!(!fits(&[GameId::S2, GameId::S4]));
         put(LAST[1].1);
         assert_eq!(each(), [true; 3]);
+        // the one with everything, wherever it stands in the row; of two alike the first
+        let (older, other) = (folder.join("older"), folder.join("other"));
+        assert_eq!(fullest(vec![older.clone(), folder.clone(), other.clone()]), Some(folder.clone()));
+        assert_eq!(fullest(vec![older.clone(), other]), Some(older));
         _ = std::fs::remove_dir_all(&folder);
         assert_ne!(newest(&[GameId::S2]), newest(&[GameId::S4]));
     }

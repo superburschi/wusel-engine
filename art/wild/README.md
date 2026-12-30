@@ -47,4 +47,5 @@ and `die`.
 
 The archive is `wusel-models-<version>.zip`, 61 MB, and no part of the program: it lies at a release of its own,
 `models-<version>`, and its entry `s2/own-models/wild` stands in `crates/wusel-library/library/entries.toml` with size and
-SHA-256. A changed archive gets a new version, a new release and a new entry under the same id.
+SHA-256. A changed archive gets a new version, a new release and a new entry under the same id. It keeps everything
+the versions before it had, under the same names: the program throws those away once the new one is there.
