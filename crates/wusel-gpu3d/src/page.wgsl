@@ -243,7 +243,7 @@ fn fs_page(in: Page) -> Baked {
         a.x -= other;
         c.z += other;
         let bare_spot = hills_of(q * vec2f(0.27, 0.42) + 71.0, size - 1.5).x * 0.75 + hills_of(q * 0.07 + 13.0, size - 3.8).x * 0.35 + 0.08 * rag.x;
-        let bald = a.x * smoothstep(0.915, 0.94, bare_spot);
+        let bald = a.x * smoothstep(0.915, 0.94, bare_spot) * look.more.y;
         a.x -= bald;
         c.y += bald;
     }

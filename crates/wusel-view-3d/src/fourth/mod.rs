@@ -463,7 +463,9 @@ impl Played<Fourth> {
         all.extend(machines.into_iter().map(Who::Machine));
         let nodes = usize::from(told.size.0) * usize::from(told.size.1);
         let names = names(told.players.iter().map(|p| p.1), (0..nodes).map(|i| told.fields.object(i).0));
-        let loaded = load(gpu, &renderer, sources, (&wanted, names, (1.0, Country::Green)), &all)?;
+        let mut loaded = load(gpu, &renderer, sources, (&wanted, names, (1.0, Country::Green)), &all)?;
+        // Here every spot of earth on a meadow is one of the map
+        loaded.ground.bald = 0.0;
         let (realm, land) = Fourth::new(told, cast);
         Ok(Played::of(gpu, renderer, loaded, realm, land))
     }
@@ -1295,7 +1297,7 @@ fn burns(stage: &mut Stage, file: &str, place: &Place, id: u32) {
 fn ground(fields: &dyn Fields, node: usize) -> Kind {
     match fields.ground(node) {
         (_, true) => Kind::Lava,
-        (kind, _) => maps::ground(kind),
+        (kind, _) => maps::fourth_ground(kind),
     }
 }
 

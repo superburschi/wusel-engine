@@ -60,6 +60,8 @@ pub struct Look {
     pub reach: f32,
     /// Patches, waves and ragged borders are so many times as large as they are for the fourth game
     pub large: f32,
+    /// Does a meadow have small spots of bare earth? 0 for none, 1 for all there may be
+    pub bald: f32,
 }
 
 #[repr(C)]
@@ -244,7 +246,7 @@ impl Renderer {
                 land.shape.round.unwrap_or(0) as f32,
                 roads.per as f32,
             ],
-            more: [look.lively, 0.0, 0.0, 0.0],
+            more: [look.lively, look.bald, 0.0, 0.0],
         };
         let told = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("3d land"),

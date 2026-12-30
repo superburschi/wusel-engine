@@ -433,14 +433,16 @@ pub fn sown(land: &Land, node: (i32, i32), country: Country) -> Option<What> {
             5 | 6 => small("branch", 0.5),
             _ => small("pebbles", 0.4),
         },
-        Ground::Meadow | Ground::Flowers => match (dice(1) * 10.0) as u32 {
+        Ground::Meadow | Ground::DarkMeadow | Ground::Flowers => match (dice(1) * 10.0) as u32 {
             0..=4 => small("grass", 0.4),
             5 | 6 => small("fern", 0.55),
             7 => small("whiteflowers", 0.45),
             8 => small("flowers", 0.4),
             _ => small("pebbles", 0.35),
         },
-        Ground::Steppe | Ground::Savannah | Ground::Straw | Ground::Earth | Ground::HighMeadow => [small("grass", 0.42), small("pebbles", 0.45)][usize::from(dice(1) > 0.7)],
+        Ground::Steppe | Ground::Savannah | Ground::Straw | Ground::Earth | Ground::SandyMeadow | Ground::DryMeadow | Ground::HighMeadow => {
+            [small("grass", 0.42), small("pebbles", 0.45)][usize::from(dice(1) > 0.7)]
+        }
         Ground::Thaw => [small("grass", 0.42), small("fern", 0.5)][usize::from(dice(1) > 0.7)],
         Ground::Rock | Ground::Scree | Ground::Desert | Ground::Tundra => small("pebbles", 0.6),
         _ => return None,
@@ -693,8 +695,10 @@ pub fn numbered(number: u8) -> Option<Ground> {
         96..=99 => Ground::River,
         24..=27 => Ground::Steppe,
         28 | 29 => Ground::Path,
-        23 | 144 | 145 => Ground::Mud,
-        17 | 20 | 21 => Ground::HighMeadow,
+        144 | 145 => Ground::Mud,
+        // Grass on the edge of rocks and of a desert (that of a swamp and of mud is like any other)
+        17 => Ground::HighMeadow,
+        20 => Ground::SandyMeadow,
         16..=25 => Ground::Meadow,
         32..=35 => Ground::Rock,
         48 => Ground::Beach,
@@ -705,8 +709,17 @@ pub fn numbered(number: u8) -> Option<Ground> {
     })
 }
 
-pub(crate) fn ground(number: u8) -> Ground {
+fn ground(number: u8) -> Ground {
     numbered(number).unwrap_or(Ground::Meadow)
+}
+
+/// And those that are something else in the fourth.
+pub(crate) fn fourth_ground(number: u8) -> Ground {
+    match number {
+        18 => Ground::DarkMeadow,
+        25 => Ground::DryMeadow,
+        _ => ground(number),
+    }
 }
 
 fn third(map: &wusel_formats_s3::map::MapFile) -> Result<Known> {
@@ -760,7 +773,7 @@ fn fourth(path: &Path) -> Result<Known> {
     });
     let things = things.collect();
     let heights = land.tiles.iter().map(|t| f32::from(t.height) * scale.rise()).collect();
-    let cover = Cover::Nodes(land.tiles.iter().map(|t| ground(t.terrain)).collect());
+    let cover = Cover::Nodes(land.tiles.iter().map(|t| fourth_ground(t.terrain)).collect());
     let start = map.players()?.first().map_or((shape.columns / 2, shape.rows / 2), |p| (p.start.0 as i32, p.start.1 as i32));
     Ok(Known { game: Game::Fourth, shape, heights, cover, things, start, scale, large: 1.0, country: Country::Green })
 }

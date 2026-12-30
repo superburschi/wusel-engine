@@ -27,6 +27,12 @@ pub enum Ground {
     /// Water that is nowhere deep
     River,
     Meadow,
+    /// High and dark, as below trees
+    DarkMeadow,
+    /// The last grass before a desert, with sand in it
+    SandyMeadow,
+    /// The last grass before a steppe
+    DryMeadow,
     Flowers,
     Steppe,
     /// Dry grass. (It has the picture of the desert, which is not in the same land: see [`Ground::mix`])
@@ -78,6 +84,9 @@ impl Ground {
         let mut mix = [0.0; 12];
         let parts: &[(usize, f32)] = match self {
             Ground::Meadow => &[(0, 1.0)],
+            Ground::DarkMeadow => &[(0, 1.0), (WOOD, 0.9)],
+            Ground::SandyMeadow => &[(0, 0.7), (4, 0.3)],
+            Ground::DryMeadow => &[(0, 0.7), (1, 0.3)],
             Ground::Flowers => &[(0, 1.0), (FLOWERS, 1.0)],
             Ground::Steppe => &[(0, 0.5), (1, 0.5)],
             // (there is no real desert in the lands with these two)
@@ -393,15 +402,18 @@ impl Land {
     /// right of it, for III and IV the first one on the node itself.
     pub fn turn(&mut self, node: (i32, i32), to: [Ground; 2]) {
         let i = self.shape.index(node);
+        // (what the trees around do to it stays)
+        let near: Vec<_> = self.close(node).map(|near| (near, self.dark(near))).collect();
         match &mut self.cover {
             Cover::Triangles(all) => all[i] = to,
             Cover::Nodes(all) => all[i] = to[0],
         }
-        for near in self.close(node) {
+        for (near, was) in near {
             let i = self.shape.index(near);
             let wood = self.mixes[i][WOOD];
             self.mixes[i] = node_mix(&self.shape, &self.cover, near);
-            self.mixes[i][WOOD] = wood;
+            let dark = self.mixes[i][WOOD];
+            self.mixes[i][WOOD] = if dark == was { wood } else { self.shadow(near, &self.shade()) };
         }
         self.touch(node, 1);
     }
@@ -437,14 +449,24 @@ impl Land {
         let shade = self.shade();
         let mut reach = 0;
         for here in shade.iter().map(|(step, _)| add(node, *step)).filter(|n| self.shape.on(*n)) {
-            let all = shade.iter().map(|((c, r), much)| ((here.0 - c, here.1 - r), much));
-            let all = all.filter(|(n, _)| self.shape.on(*n));
-            let wood = all.map(|(n, much)| f32::from(self.trees[self.shape.index(n)]) * much).sum::<f32>().min(1.0);
             let i = self.shape.index(here);
-            self.mixes[i][WOOD] = wood;
+            self.mixes[i][WOOD] = self.shadow(here, &shade);
             reach = reach.max((here.0 - node.0).abs());
         }
         self.touch(node, reach);
+    }
+
+    /// How much of the floor of a wood is at a node: what lies there is dark by itself, and trees stand around it.
+    fn shadow(&self, here: (i32, i32), shade: &[((i32, i32), f32)]) -> f32 {
+        let all = shade.iter().map(|((c, r), much)| ((here.0 - c, here.1 - r), much));
+        let all = all.filter(|(n, _)| self.shape.on(*n));
+        let trees: f32 = all.map(|(n, much)| f32::from(self.trees[self.shape.index(n)]) * much).sum();
+        (self.dark(here) + trees).min(1.0)
+    }
+
+    /// The same without the trees.
+    fn dark(&self, node: (i32, i32)) -> f32 {
+        node_mix(&self.shape, &self.cover, node)[WOOD]
     }
 
     fn touch(&mut self, (c, r): (i32, i32), around: i32) {
@@ -1024,5 +1046,20 @@ mod tests {
         let land = land(None, |_, _| Ground::Meadow);
         assert!(land.here(4.0, 4.0).mix[WOOD] > 0.7);
         assert!(land.here(8.0, 4.0).mix[WOOD] < 0.01);
+    }
+
+    #[test]
+    fn dark_grass_is_dark_without_trees() {
+        let mut land = land(None, |_, _| Ground::Meadow);
+        let wood = |land: &Land| land.mixes[land.shape.index((8, 4))][WOOD];
+        land.turn((8, 4), [Ground::DarkMeadow; 2]);
+        let dark = wood(&land);
+        assert!(dark > 0.2, "{dark}");
+        land.plant((8, 4));
+        assert!(wood(&land) > dark + 0.2);
+        land.fell((8, 4));
+        assert_eq!(wood(&land), dark);
+        land.turn((8, 4), [Ground::Meadow; 2]);
+        assert_eq!(wood(&land), 0.0);
     }
 }
