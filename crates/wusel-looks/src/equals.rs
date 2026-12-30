@@ -560,22 +560,22 @@ pub fn tree_s3(kind: u8, landscape: Landscape) -> (Equal<u8>, Dress) {
 pub fn decoration_s4(picture: MapPicture) -> Option<(&'static str, f32)> {
     use MapPicture::{Map, Mission};
     Some(match picture {
-        // Mushrooms, pebbles, small flowers.
+        // Mushrooms, pebbles, small stones.
         Map(500 | 550) => ("MUSHROOM2", 0.8),
         Map(501) => ("MUSHROOM1", 0.7),
-        Map(502 | 555) => ("STONEGREYISH9", 0.8),
-        Map(503) => ("FLOWER2", 0.8),
-        Map(504 | 551) => ("STONEGREYISH2", 0.7),
-        Map(552) => ("STONEGREYISH2", 1.0),
-        Map(553) => ("STONEGREYISH5", 1.0),
-        Map(554) => ("STONEGREYISH6", 0.8),
-        // A fallen trunk, dead trees, bones.
+        Map(502 | 503 | 551) => ("STONEGREYISH9", 0.7),
+        Map(554 | 555) => ("STONEGREYISH9", 1.0),
+        Map(504) => ("STONEGREYISH2", 0.7),
+        Map(552) => ("STONEGREYISH2", 0.9),
+        Map(553) => ("STONEGREYISH5", 0.9),
+        // A fallen trunk, dead trees, bones, ribs of a very large animal.
         Map(505) => ("BRANCH1", 1.2),
         Map(506) => ("DESERTBUSH2", 1.4),
         Mission { file: 1, index: 20 } => ("DESERTBUSH3", 1.4),
         Mission { file: 1, index: 22 } => ("DESERTBUSH2", 1.5),
         Map(507) => ("SKELETONDESERT1", 1.3),
         Map(508) => ("SKELETONDESERT1", 0.7),
+        Mission { file: 1, index: 30 } => ("SKELETONDESERT1", 1.9),
         Map(509) => ("FLOWER4", 0.9),
         Map(557) => ("FLOWER1", 0.9),
         // Bushes, reeds, grass, cacti.
@@ -586,13 +586,14 @@ pub fn decoration_s4(picture: MapPicture) -> Option<(&'static str, f32)> {
         Map(512) => ("CACTUS1", 1.0),
         Map(513) => ("CACTUS3", 1.2),
         Map(514) => ("REED3", 0.7),
-        Map(545) => ("GRASS7", 0.8),
-        Map(515 | 546) => ("GRASS3", 0.9),
+        Map(545) => ("REED2", 0.6),
+        Map(546) => ("REED1", 0.6),
+        Map(515) => ("GRASS3", 0.9),
         Map(558) => ("GRASS5", 0.9),
-        // Rocks that are in the way.
-        Map(511) => ("STONEGREYISH8", 1.5),
-        Mission { file: 1, index: 0 } => ("STONEGREYISH4", 1.0),
-        Mission { file: 1, index: 2 } => ("STONEGREYISH1", 1.2),
+        // A broad rock that is in the way, and spires of rock.
+        Map(511) => ("STONEGREYISH1", 1.7),
+        Mission { file: 1, index: 0 } => ("STONEGREYISH7", 0.6),
+        Mission { file: 1, index: 2 } => ("STONEGREYISH7", 0.8),
         Mission { file: 1, index: 4 | 6 } => ("STONEGREYISH7", 1.2),
         Mission { file: 1, index: 8 } => ("STONEGREYISH3", 1.5),
         Mission { file: 1, index: 10 } => ("STONEGREYISH7", 1.7),
@@ -603,8 +604,8 @@ pub fn decoration_s4(picture: MapPicture) -> Option<(&'static str, f32)> {
         Map(561) => ("GATE", 1.0),
         Mission { file: 0, index: 0 } => ("WRECK1", 1.6),
         // Things of the campaign: a ruined guardhouse, a dead soldier, whales.
-        // Tent, tower and castle in ruins, boats on land, scrolls and the cave
-        // have no counterpart.
+        // Tent, tower and castle in ruins, the boat on land, scrolls and the cave
+        // have no counterpart: those of Settlers II stay.
         Mission { file: 2, index: 2 } => ("RUIN1", 1.3),
         Mission { file: 2, index: 8 } => ("SKELETONDESERT2", 0.8),
         Mission { file: 5, index: 0 | 2 } => ("SKELETONDESERT1", 1.5),
@@ -616,17 +617,17 @@ pub fn decoration_s4(picture: MapPicture) -> Option<(&'static str, f32)> {
 pub fn decoration_s3(picture: MapPicture) -> Option<(u8, f32)> {
     use MapPicture::{Map, Mission};
     Some(match picture {
-        // Mushrooms, pebbles, small flowers.
+        // Mushrooms, pebbles, small stones.
         Map(500 | 550) => (40, 0.8),
         Map(501) => (38, 0.8),
         Map(502 | 555) => (22, 0.9),
-        Map(503) => (50, 1.0),
-        Map(504 | 551) => (5, 0.8),
+        Map(503 | 551) => (21, 0.8),
+        Map(504) => (5, 0.8),
         Map(552) => (7, 1.0),
-        Map(553) => (4, 1.0),
-        Map(554) => (6, 1.0),
+        Map(553) => (25, 1.1),
+        Map(554) => (24, 1.0),
         // A fallen trunk, a stump, dead trees, bones.
-        Map(505) => (42, 1.2),
+        Map(505) => (43, 0.6),
         Map(map::STUMP) => (41, 1.0),
         Map(506) => (44, 1.0),
         Mission { file: 1, index: 20 } => (43, 1.0),
@@ -643,22 +644,24 @@ pub fn decoration_s3(picture: MapPicture) -> Option<(u8, f32)> {
         Map(512) => (45, 1.0),
         Map(513) => (47, 1.0),
         Map(514) => (63, 0.9),
-        Map(545) => (37, 0.9),
-        Map(515 | 546) => (35, 1.0),
+        Map(545) => (66, 0.9),
+        Map(546) => (64, 0.9),
+        Map(515) => (35, 1.0),
         Map(558) => (53, 1.0),
-        // Rocks that are in the way.
-        Map(511) => (8, 1.2),
-        Mission { file: 1, index: 0 } => (1, 1.2),
-        Mission { file: 1, index: 2 } => (8, 1.2),
-        Mission { file: 1, index: 4 | 6 } => (113, 1.0),
-        Mission { file: 1, index: 8 } => (13, 1.0),
-        Mission { file: 1, index: 10 } => (112, 1.1),
-        Mission { file: 1, index: 12 } => (15, 1.0),
+        // A broad rock that is in the way, and spires of rock.
+        Map(511) => (8, 1.8),
+        Mission { file: 1, index: 0 } => (23, 1.4),
+        Mission { file: 1, index: 2 } => (1, 1.1),
+        Mission { file: 1, index: 4 } => (14, 0.9),
+        Mission { file: 1, index: 6 } => (19, 1.0),
+        Mission { file: 1, index: 8 } => (16, 1.0),
+        Mission { file: 1, index: 10 } => (111, 1.2),
+        Mission { file: 1, index: 12 } => (112, 1.2),
         Mission { file: 0, index: 0 } => (33, 1.4),
-        // Things of the campaign: a ruined guardhouse has no counterpart, a dead soldier, whales.
+        // Things of the campaign: a dead soldier.
         Mission { file: 2, index: 8 } => (49, 0.9),
-        Mission { file: 5, index: 0 | 2 } => (49, 1.5),
-        // Snowmen and gateways have none.
+        // Snowmen, gateways, whales and the other things of the campaign have no counterpart: those
+        // of Settlers II stay.
         _ => return None,
     })
 }
@@ -907,7 +910,7 @@ mod tests {
             }
         }
         let maps = (500..562).map(MapPicture::Map);
-        let mission = |file| (0..24).map(move |index| MapPicture::Mission { file, index });
+        let mission = |file| (0..=30).map(move |index| MapPicture::Mission { file, index });
         let files = (0..6).flat_map(mission);
         let found = maps.chain(files).filter_map(decoration_s4).inspect(|(name, size)| {
             let table = defines::MAP_OBJECT_ANIMATION_JOBS;
@@ -932,7 +935,7 @@ mod tests {
             assert!((0..9).all(|k| tree_s3(k, landscape).0.thing().is_some_and(|t| t < 14)));
         }
         let maps = (500..562).map(MapPicture::Map);
-        let mission = |file| (0..24).map(move |index| MapPicture::Mission { file, index });
+        let mission = |file| (0..=30).map(move |index| MapPicture::Mission { file, index });
         let known: Vec<_> = maps.chain((0..6).flat_map(mission)).filter_map(decoration_s3).collect();
         assert!(known.len() > 35, "{}", known.len());
         for (number, size) in known {
