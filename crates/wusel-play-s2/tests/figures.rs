@@ -18,7 +18,8 @@ use wusel_s2::State;
 use wusel_s2::arena::ObjId;
 use wusel_s2::commands::Command;
 use wusel_s2::data::{BuildingType, Job, Nation};
-use wusel_s2::geometry::Pt;
+use wusel_s2::geometry::{Pt, Size};
+use wusel_s2::ground::{Land, S2Ground, Surface};
 use wusel_s2::object::Kind;
 use wusel_s2::opening::build_near_headquarters;
 use wusel_s2::rng::Rng;
@@ -169,6 +170,33 @@ fn what_stands_still_is_told_in_turns() {
         parts.forget();
         let state = wild(4);
         assert_eq!(parts.show_on(&state, Now::new(&state, 0.0), &[all]), 0..high);
+    }
+}
+
+/// Seen from far above, so much of the land is in view that a change of it may take a few pictures more, but not as many
+/// as one that is out of sight.
+#[test]
+fn what_is_new_far_below_is_told_soon() {
+    let size = Size::new(256, 256);
+    let land = Land::S2(S2Ground::flat(size, Surface::MEADOW));
+    let mut state = State::new(land, &[PlayerSetup::human(Nation::Romans)], Settings::default()).unwrap();
+    let mut eyes = eyes(&state, None);
+    let all = Window { x: 0, y: 0, columns: 256, rows: 256 };
+    let mut kind = 0;
+    for (near, slowest) in [(all, 12), (Window { x: 90, y: 100, columns: 40, rows: 40 }, 3)] {
+        eyes.show_on(&state, Now::new(&state, 0.0), &[near]);
+        let planted: Vec<Pt> = (0..20).map(|i| Pt::new(100 + kind as u16, 101 + 2 * i)).collect();
+        planted.iter().for_each(|p| _ = state.plant_tree(*p, kind, 3));
+        kind += 1;
+        let mut told = HashSet::new();
+        let mut pictures = 0;
+        while !planted.iter().all(|p| told.contains(&(p.x, p.y))) {
+            pictures += 1;
+            assert!(pictures <= slowest, "only {} of {} are told", told.len(), planted.len());
+            eyes.show_on(&state, Now::new(&state, 0.0), &[near]);
+            told.extend(eyes.scene.things.iter().map(|thing| (thing.x, thing.y)));
+        }
+        assert!(pictures > 1, "all at once");
     }
 }
 

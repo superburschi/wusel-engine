@@ -65,8 +65,11 @@ const SLICES: usize = 20;
 const PICTURES: usize = 8;
 const NODES: usize = 2048;
 const SLOWEST: usize = 60;
-/// What is near is compared with the state in so many of them, every so many rows in each.
+/// What is near is compared with the state in so many of them, every so many rows in each. When that is most of the
+/// land (seen from far above) it takes more of them, for about so many nodes in each, but not too many.
 const NEAR: usize = 3;
+const NEAR_NODES: usize = 3000;
+const NEAR_SLOWEST: usize = 12;
 
 pub struct Eyes {
     /// Whose eyes; nobody's see everything.
@@ -86,7 +89,7 @@ pub struct Eyes {
     always: BTreeSet<u32>,
     /// The next rows for it; `None`: everything.
     rows: Option<usize>,
-    /// Which rows of what is near are next, of [`NEAR`]
+    /// Which rows of what is near are next, of [`NEAR`] or more
     near: usize,
     /// The nodes this player sees now, if the match goes by another game's fog; what he remembers
     /// is still that of the state.
@@ -277,7 +280,7 @@ impl Eyes {
     /// and flags, and in the windows `near` everything that moves; but of what stands still only that in some rows, in
     /// others for each picture. Which ones is the answer; after [`Eyes::forget`] it is all of them. No node may be in
     /// two windows, and none beyond the edge of the map. The land in the windows is compared with the state, too, and
-    /// whatever is new there is told, within [`NEAR`] pictures.
+    /// whatever is new there is told, within [`NEAR`] pictures (a few more if that is most of the land).
     pub fn show_on(&mut self, state: &State, now: Now, near: &[Window]) -> Range<usize> {
         let size = state.world.size();
         let (wide, high) = (usize::from(size.w), usize::from(size.h));
@@ -291,13 +294,15 @@ impl Eyes {
         for i in rows.start * wide..rows.end * wide {
             self.keep(state, now, i, true);
         }
-        let turn = self.near;
-        self.near = (turn + 1) % NEAR;
+        let nodes: usize = near.iter().map(|window| (window.columns * window.rows) as usize).sum();
+        let turns = (nodes / NEAR_NODES).clamp(NEAR, NEAR_SLOWEST);
+        let turn = self.near % turns;
+        self.near = turn + 1;
         for window in near {
             for y in window.y as usize..window.y as usize + window.rows as usize {
                 for i in (y * wide + window.x as usize..).take(window.columns as usize) {
                     let p = size.point(i);
-                    if y % NEAR == turn {
+                    if y % turns == turn {
                         let before = self.scene.land.fog[i];
                         self.compare(state, p);
                         if !rows.contains(&y) {
