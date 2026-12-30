@@ -606,10 +606,21 @@ fn goods_that_are_short_are_red() {
             land.entities.pile_mut(piles[2]).unwrap().amount = cost[2];
             land.entities.pile_mut(piles[1]).unwrap().coming = 1;
             let site = land.entities.building(id).unwrap().site.clone().unwrap();
-            assert_eq!(waits_for(&land, id, &site), [(cost[0].into(), false), (cost[1].into(), false), (0, false)], "tribe {tribe}");
+            // (where the number above it says that one is coming, it is not named here once more)
+            let left = cost[1] - on as u8;
+            assert_eq!(waits_for(&land, id, &site), [(cost[0].into(), false), (left.into(), false), (0, false)], "tribe {tribe}");
             ui.update(&land, 1, &sound);
-            assert_eq!(read(&ui, 14, row), [plain(cost[0]), plain(cost[1]), None], "tribe {tribe}, {on}");
+            assert_eq!(read(&ui, 14, row), [plain(cost[0]), plain(left), None], "tribe {tribe}, {on}");
             assert_eq!(read(&ui, 14, [425, 426, 427])[2], plain(cost[2]), "tribe {tribe}, {on}: what has come");
+            // all of it is on its way: with the numbers above there is nothing left to say, and the line goes, too
+            let line = ui.container(14).unwrap().controls.iter().find(|k| k.kind == 6 && k.width == 178 && k.height == 16 && k.y > 200).unwrap().id;
+            assert!(!ui.ctl_ref(14, line).unwrap().hidden);
+            for (pile, cost) in piles.into_iter().zip(cost).take(2) {
+                land.entities.pile_mut(pile).unwrap().coming = cost;
+            }
+            ui.update(&land, 1, &sound);
+            let all = if on == 1 { [None, None, None] } else { [plain(cost[0]), plain(cost[1]), None] };
+            assert_eq!((read(&ui, 14, row), ui.ctl_ref(14, line).unwrap().hidden), (all, on == 1), "tribe {tribe}, {on}: all of it comes");
 
             // the costs of the house below the pointer, on each page
             let mut land = g.clone();

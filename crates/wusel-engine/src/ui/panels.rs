@@ -1223,6 +1223,11 @@ impl Ui {
             }
             // the bottom row is in reading order right to left in the file
             outputs.sort_by_key(|k| k.x);
+            // (nothing is missing that nobody brings: the line with the "!" has nothing to say)
+            let line = cont.controls.iter().find(|k| sep == Some(k.y) && k.kind == 6 && k.width == 178);
+            if let Some(line) = line {
+                self.set_hidden(c, line.id, super::reasons::names_the_way() && outs.iter().all(|o| o.0 == 0));
+            }
         } else {
             // (the original also shows a smith's tools and weapons of which none is there)
             let made = b.piles.iter().filter(|&&p| g.entities.pile(p).is_some_and(|p| p.role == PileRole::Production));
