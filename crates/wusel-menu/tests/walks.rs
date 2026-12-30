@@ -6192,7 +6192,7 @@ fn a_mission_out_of_its_turn() {
 
     // whoever looks for mistakes has all of them, and nothing of that is kept
     let mut w = sample::full();
-    w.test_match = true;
+    w.can.test_match = true;
     let mut d = desk(w);
     d.menu.open_campaign(&mut d.ui, "s4:dark");
     d.wait(0.3);

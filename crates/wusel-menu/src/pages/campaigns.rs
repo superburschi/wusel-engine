@@ -379,7 +379,7 @@ impl Menu {
     /// need not win their way to it, and nothing of that is kept.
     fn open_missions(&self, c: &Campaign) -> Vec<bool> {
         let mut open = self.world.progress.open_missions(c);
-        if self.world.test_match {
+        if self.world.can.test_match {
             open.fill(true);
         }
         open
