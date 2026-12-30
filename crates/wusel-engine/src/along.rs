@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use wusel_gpu::Camera;
 use wusel_match::signals::Signal;
 use wusel_net::lobby::HOST;
-use wusel_net::show::{Did, Eye, Other, Point, SPEEDS, Who};
+use wusel_net::show::{Did, Eye, Other, Point, Who, times};
 
 /// Milliseconds a line about the others is to be read.
 const LINE_MS: f32 = 5000.0;
@@ -155,7 +155,7 @@ impl Viewer {
             Did::Pause => tr!("show-pause-by", name = name),
             Did::Take => tr!("again-by", name = name),
             Did::Speed => {
-                let speed = SPEEDS[usize::from(now.speed).min(SPEEDS.len() - 1)].to_string();
+                let speed = times(now.speed).to_string();
                 tr!("show-speed-by", name = name, speed = speed.as_str())
             }
             Did::Jump => {

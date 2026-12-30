@@ -393,11 +393,11 @@ fn a_slow_machine_holds_nobody_up() {
     slow.most = Duration::ZERO;
     play(&hub, &mut [&mut host, &mut a, &mut slow], 100);
     let begin = host.goal().unwrap();
-    host.ask(Ask::Speed(USUAL as u8 - 1));
+    host.ask(Ask::Speed(ROW[USUAL - 1]));
     play(&hub, &mut [&mut host, &mut a, &mut slow], 150);
     let (goal, late) = (host.goal().unwrap(), slow.tick().unwrap());
     let tick_ms = host.screen.as_ref().unwrap().game.beat().length();
-    let all = 150.0 * 20.0 * SPEEDS[USUAL - 1] / tick_ms;
+    let all = 150.0 * 20.0 * times(ROW[USUAL - 1]) / tick_ms;
     assert!((goal - begin) as f32 > all * 0.8, "{begin} to {goal} instead of {all}");
     assert!(late + 200 < goal && a.tick().unwrap() + 100 > goal, "{late}, {goal}");
     let seen = &a.session().show.as_ref().unwrap().others;
