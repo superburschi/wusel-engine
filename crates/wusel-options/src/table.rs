@@ -49,7 +49,7 @@ pub const EXPERIMENTAL: [&str; 3] = ["dark_tribe", "more_tribes", "view_3d"];
 /// works as in the original there until somebody asks for experimental things (option `experimental`), whatever their
 /// preset says. The other games have it as the preset says. Whatever is approved leaves this list, and nothing else has
 /// to be changed.
-pub const WAITING: [&str; 15] = [
+pub const WAITING: [&str; 12] = [
     // the "?" at the panel; the key for the help stays
     "help_button",
     "chains_button",
@@ -57,13 +57,10 @@ pub const WAITING: [&str; 15] = [
     // the page over the match, and the list in words: until then the savegames are where they were
     "save_page",
     "players_page",
-    "house_signs",
     "house_damage",
     "placement_preview",
     "destination_list",
     "ask_crush",
-    "many_houses",
-    "take_back",
     "strongest_in",
     "signals",
     "map_drawing",
@@ -73,7 +70,7 @@ pub const WAITING: [&str; 15] = [
 pub const OUR_MENU: i32 = 4;
 
 /// Settled for everybody. Presets, files and codes still carry a value, but nobody asks for it, and nobody is offered it.
-pub const SETTLED: [&str; 1] = ["river_mouths"];
+pub const SETTLED: [&str; 2] = ["river_mouths", "priests_apart"];
 
 /// Agreed for a match like its other rules, but chosen for each of them anew and seen on their own: a match
 /// with an hour of peace still has the rules of its preset.
@@ -489,9 +486,11 @@ pub const OPTIONS: &[Opt] = &[
         // (what the original shows is there in every preset)
         [0, 0, 0],
     ),
-    // the overview itself: a small handle on it changes this, too
-    local("overview", C::Interface, &[S4], Kind::Choice(&[("classic", "opt-overview-classic"), ("modern", "opt-overview-modern")]), [0, 1, 1]),
-    local("second_view", C::Interface, &[S4], Kind::Choice(&[ORIGINAL, ("off", "sp-off")]), [0, 0, 0]),
+    // all three boxes below the panel; the gem of the overview folds it
+    local("overview", C::Interface, &[S4], Kind::Choice(&[("classic", "opt-original"), ("modern", "opt-overview-modern"), ("folded", "opt-overview-folded")]), [0, 1, 1]),
+    local("second_view", C::Interface, &[S4], Kind::Choice(&[ORIGINAL, ("off", "sp-off"), ("folded", "opt-second-view-folded")]), [0, 0, 0]),
+    // everybody and the ten control groups, between the overview and the second view
+    local("soldiers_box", C::Interface, &[S4], Kind::Choice(&[("off", "sp-off"), ("open", "opt-soldiers-box-open"), ("folded", "opt-second-view-folded")]), [0, 0, 1]),
     // the original's three steps are 10, 24 and 48 pixels for a step of the map, and it begins with the second
     local("view_farther", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("to_the_edges", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
@@ -546,6 +545,8 @@ pub const OPTIONS: &[Opt] = &[
     local("take_back", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     // (ordinary orders, which anybody could give by hand)
     local("strongest_in", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
+    // (a box takes soldiers without their priests, and a spell is chosen for one time only)
+    local("priests_apart", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("goal_marks", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("attack_marks", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("signals", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
@@ -1231,6 +1232,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s4",
         &[
+            ("", &["overview"]),
             ("picture", &["ground_set", "hd_graphics", "hd_ground", "soft_pictures"]),
             ("handling", &["side_columns", "large_map", "house_signs", "work_area", "ask_crush"]),
             ("play", &["settler_limit", "transport_order"]),

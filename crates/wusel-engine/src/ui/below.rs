@@ -107,7 +107,9 @@ fn lines_of([stocks, view]: [i32; 2]) -> Vec<Line> {
 }
 
 fn options() -> [i32; 2] {
-    ["stock_view", "second_view"].map(crate::options::value)
+    let [stocks, view] = ["stock_view", "second_view"].map(crate::options::value);
+    // (one that is folded is wanted: `army.rs`)
+    [stocks, if view == 1 { 1 } else { 0 }]
 }
 
 /// What the option `stock_view` has to say for these boxes, and for the bar at the top right.
@@ -494,7 +496,7 @@ impl Ui {
             let there = if self.has_boxes() {
                 self.below_at(part).is_some() || part == Part::View && self.view_in_land().is_some()
             } else {
-                bottom <= i64::from(self.screen.1) && self.wants(part) && !(part == Part::View && self.glance.takes_window())
+                bottom <= i64::from(self.screen.1) && self.wants(part) && !(part == Part::View && (self.glance.takes_window() || self.view_is_folded()))
             };
             if there && !self.is_open(c) {
                 self.open_container(c);

@@ -2,14 +2,17 @@
 
 //! The overview below the side panel (option `overview`). As in the original it has eleven numbers;
 //! the modern one, higher by a third, also says what of the goods, beds, diggers and builders is free
-//! or missing, and how many soldiers of each level there are. A
-//! small handle on the frame changes between the two. Everything here is only shown.
+//! or missing, and how many soldiers of each level there are. It
+//! has places for ten numbers of the player's choice, too, once there are any. The option
+//! also decides about the boxes below it (`army.rs`). Everything here is only shown.
 
+use super::army::{HEAD, STRIP};
 use super::below::{Part, VIEW_LEAST};
-use super::glance::{FOOD, WEAPONS, What, outline};
+use super::glance::{FOOD, WEAPONS, What};
 use super::guise::SWORDSMAN;
 use super::panels::Stats;
 use super::plate::Look;
+use super::signs::Sign;
 use super::sidebars::Member;
 use super::{Extra, Local, Ui, tables};
 use crate::objects::{Sets, SpriteCache};
@@ -26,7 +29,12 @@ type Rect = [f32; 4];
 type Parts = Vec<(SpriteRef, [f32; 2])>;
 
 /// How high the modern overview is with the frame around it.
-const HIGH: i32 = 230;
+const HIGH: i32 = 230 + HEAD;
+/// The same with places for numbers of one's own: two rows of five below one more line.
+const HIGHER: i32 = 361 + HEAD;
+const SLOT_LINE: f32 = 217.0;
+const SLOT_ROWS: [f32; 2] = [224.0, 286.0];
+const SLOT: [f32; 2] = [35.0, 60.0];
 /// Where the middle of each column is, from the box's left end on: goods and people, and soldiers.
 const COLUMNS: [f32; 5] = [32.0, 68.0, 104.0, 140.0, 175.0];
 const SOLDIERS: [f32; 5] = [32.0, 67.0, 103.0, 138.0, 176.0];
@@ -49,9 +57,8 @@ const MINUTES: usize = 5;
 /// The goods of the first row: what each picture stands for.
 const GOODS: [&[u8]; 5] = [&[good::BOARD], &[good::STONE], &[good::GOLDBAR], WEAPONS, FOOD];
 
-/// The handle on the frame, and how large it is for a finger.
-const HANDLE: [f32; 2] = [34.0, 13.0];
-const FOR_FINGERS: [f32; 2] = [90.0, 40.0];
+/// The value of the option `overview` for a box of which only its name is left.
+const FOLDED: i32 = 2;
 
 /// What the goods are compared with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -222,13 +229,15 @@ pub(super) struct Overview {
     shown: Option<(Numbers, [f32; 2])>,
     /// What was left of the goods when that was counted last, and for whom: it takes some time.
     left: Option<(Instant, u8, [i64; 5])>,
+    /// The same of every good that the player has a place for.
+    left_of: std::collections::HashMap<u8, i64>,
     /// What [`filled`] says, by the set of pictures and the number in it.
     filled: std::collections::HashMap<(u32, u16), Option<Rect>>,
     /// It has to be the original's: of the Dark Tribe, and in a lesson, which speaks of it.
     plain: bool,
     /// The tests want it, while every other option is as in the original.
     #[cfg(test)]
-    tried: bool,
+    tried: i32,
 }
 
 /// The box as a page: the original's, or one without its controls, which has what is in here.
@@ -237,18 +246,23 @@ pub(super) fn page(own: &Container, y: i32, high: i32) -> Container {
     Container { y: y as u16, height: high as u16, controls: if modern { Vec::new() } else { own.controls.clone() }, ..own.clone() }
 }
 
+/// The letters of a number below another one: what is free, nothing, or missing.
+fn colour_below(n: i64) -> u8 {
+    match n {
+        0 => text::LESS_NOTHING,
+        1.. => text::MORE,
+        _ => text::LESS,
+    }
+}
+
 /// Everything that is in the box, from its corner on. (A picture is as large as it can be in its
 /// place, and stands on the lower end of it.)
-fn pieces(n: &Numbers, comma: bool) -> Vec<(Piece, Rect)> {
+fn pieces(n: &Numbers, comma: bool, places: bool) -> Vec<(Piece, Rect)> {
     let mut all = Vec::new();
     let place = |x: f32, y: f32, w: f32, h: f32| [x - w / 2.0, y, w, h];
     let number = |all: &mut Vec<_>, words: String, font: u8, x: f32, y: f32| all.push((Piece::Number(words, font, false), [x - 30.0, y, 60.0, 18.0]));
     let white = |n: u32| if n == 0 { text::NOTHING } else { text::COUNT };
-    let below = |n: i64| match n {
-        0 => text::LESS_NOTHING,
-        1.. => text::MORE,
-        _ => text::LESS,
-    };
+    let below = colour_below;
     for (i, x) in COLUMNS.into_iter().enumerate() {
         let (now, left) = (n.stock(i).0, n.left[i]);
         all.push((Piece::Control(OF_GOODS[i]), place(x, 12.0, 31.0, 27.0)));
@@ -280,7 +294,8 @@ fn pieces(n: &Numbers, comma: bool) -> Vec<(Piece, Rect)> {
         number(&mut all, short(count.into(), comma), white(count), x, 198.0);
     }
     let (_, x, rows) = ACROSS;
-    all.extend(rows.map(|y| (Piece::Across, [x, y, 176.0, 5.0])));
+    let line = places.then_some(SLOT_LINE);
+    all.extend(rows.into_iter().chain(line).map(|y| (Piece::Across, [x, y, 176.0, 5.0])));
     let (_, [x, y], long) = UPRIGHT;
     all.push((Piece::Upright, [x, y, 5.0, long]));
     all
@@ -316,27 +331,35 @@ fn stand(batch: &mut Batch, (parts, filled): &(Parts, Option<Rect>), r: Rect) {
 }
 
 impl Ui {
-    fn wants_modern(&self) -> bool {
+    /// The step the player wants: 0 is the original's.
+    fn wanted_step(&self) -> i32 {
         #[cfg(test)]
-        if self.overview.tried {
-            return !self.overview.plain;
+        if self.overview.tried > 0 && !self.overview.plain {
+            return self.overview.tried;
         }
-        !self.overview.plain && crate::options::value("overview") != 0
+        if self.overview.plain { 0 } else { crate::options::value("overview") }
     }
 
     /// The overview in so much room below the panel: the modern one if it is wanted and fits.
     pub(super) fn overview_high(&self, room: i32) -> i32 {
-        if self.wants_modern() && room >= HIGH { HIGH } else { self.container(tables::OVERVIEW).map_or(0, |c| c.height.into()) }
+        match self.wanted_step() {
+            FOLDED if room >= HIGH => STRIP,
+            1.. if room >= HIGHER && self.glance.needs_slots() => HIGHER,
+            1.. if room >= HIGH => HIGH,
+            _ => self.container(tables::OVERVIEW).map_or(0, |c| c.height.into()),
+        }
     }
 
     /// Once per frame, with the pages of the original: the box where it is there, only higher, and
     /// the second view has the rest if that is enough for it.
     pub(super) fn arrange_overview(&mut self) {
         let Some(own) = self.container(tables::OVERVIEW).cloned() else { return };
-        let (top, screen) = (i32::from(own.y), self.screen.1.min(u16::MAX.into()) as i32);
+        let (top, screen) = (i32::from(own.y), self.boxes_end());
         let high = self.overview_high(screen - top);
-        if self.wants(Part::Overview) && high != i32::from(own.height) {
+        let there = self.wants(Part::Overview) && screen - top >= high;
+        if there && high != i32::from(own.height) {
             self.lay_as_it_is(tables::OVERVIEW, page(&own, top, high));
+            // (as in the original, and only as high as there is room)
             if let Some(view) = self.container(tables::WINDOW).cloned() {
                 let left = (screen - top - high).min(view.height.into());
                 if left >= VIEW_LEAST {
@@ -344,6 +367,7 @@ impl Ui {
                 }
             }
         }
+        self.arrange_army(if there { top + high } else { top });
         self.open_below();
     }
 
@@ -352,13 +376,23 @@ impl Ui {
         self.overview.plain = self.script.tutorial_game || g.players.get(usize::from(player).saturating_sub(1)).is_none_or(|p| p.tribe == military::DARK_TRIBE);
     }
 
-    /// Once per frame, when it is known where it is: its numbers, what they mean, and the handle.
+    /// Once per frame, when it is known where it is: its name, its numbers and what they mean.
     pub(super) fn show_overview(&mut self, g: &Game, s: &Stats, player: u8) {
         self.overview.shown = None;
+        if !self.is_open(tables::OVERVIEW) {
+            self.glance.settle_slots(false);
+        }
         let Some(c) = self.page(tables::OVERVIEW).filter(|_| self.is_open(tables::OVERVIEW)) else { return };
-        let (at, high) = ([f32::from(c.x), f32::from(c.y)], i32::from(c.height));
-        let modern = high == HIGH;
-        if modern {
+        let (at, y, high) = ([f32::from(c.x), f32::from(c.y) + HEAD as f32], i32::from(c.y), i32::from(c.height));
+        // (below the line with its name everything has its place)
+        if high >= HIGH || high == STRIP {
+            self.name_overview(y, high);
+        }
+        if high == STRIP {
+            return self.glance.settle_slots(false);
+        }
+        self.glance.settle_slots(high == HIGHER);
+        if high >= HIGH {
             let pi = usize::from(player).saturating_sub(1);
             let left = self.left_of_goods(g, player);
             let (then, since) = then(|ago| self.history.goods(ago, pi), is_young(g.tick));
@@ -371,7 +405,12 @@ impl Ui {
             self.overview.shown = Some((numbers, at));
             self.follow_hint();
         }
-        self.add_handle(at, high, modern);
+        // (numbers of one's own have places there: a button beside the name opens the list)
+        if high >= HIGH && self.boxes_end() - y >= HIGHER && self.glance.may_have_slots() {
+            let rect = if self.touch { [118.0, y as f32 + 1.0, 40.0, 33.0] } else { [143.0, y as f32 + 7.0, 20.0, 18.0] };
+            let edit = Extra::local(rect, "", Local::EditSlots);
+            self.extras.push(Extra { look: Look::Sign(Sign::Edit), on: self.glance.is_open(), tip: Some(tr!("ui-overview-edit")), about: Some(tr!("ui-overview-edit-about")), ..edit });
+        }
     }
 
     /// What is left of the goods of each picture, counted twice a second.
@@ -385,6 +424,7 @@ impl Ui {
         }
         let left = GOODS.map(|kinds| kinds.iter().map(|&kind| super::short::left_of(g, player, kind)).sum());
         self.overview.left = Some((Instant::now(), player, left));
+        self.overview.left_of = self.glance.goods_in_slots().into_iter().map(|good| (good, super::short::left_of(g, player, good))).collect();
         left
     }
 
@@ -405,23 +445,44 @@ impl Ui {
         }
     }
 
-    /// The small arrow on the lower frame changes between the two, where both have room.
-    fn add_handle(&mut self, [x, y]: [f32; 2], high: i32, modern: bool) {
-        let screen = self.screen.1 as f32;
-        // (the groups below the panel could leave more: what is in its order there stays simple)
-        if self.overview.plain || !(cfg!(test) || crate::options::may_open_settings()) || !modern && (screen - y) < HIGH as f32 {
-            return;
+    /// Only its name is left of the overview, or it is as it was.
+    pub(super) fn unfold_overview(&mut self) {
+        let to = if self.wanted_step() != FOLDED { FOLDED } else { 1 };
+        crate::options::choose([("overview", to)]);
+    }
+
+    /// The gem of the game's menus, as large as it is.
+    pub(super) fn draw_gem(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: Rect, up: bool, lit: bool) {
+        /// The pictures of the menus, and in them the gem that points up and the one that points down.
+        const MENUS: u32 = 0;
+        const GEMS: [usize; 2] = [105, 99];
+        let n = GEMS[usize::from(!up)];
+        let Some(gfx) = sets.get(MENUS) else { return };
+        let gem = if lit { cache.get_shaded(gpu.0, gpu.1, gfx, n, true) } else { cache.get(gpu.0, gpu.1, gfx, n, 0) };
+        if let Some(s) = gem {
+            let at = [x + (w - s.size[0]) / 2.0 - s.offset[0], y + (h - s.size[1]) / 2.0 - s.offset[1]];
+            batch.push(&s, at.map(f32::round), [255; 4]);
         }
-        let middle = [x + 103.0, (y + high as f32 - 3.5).min(screen - HANDLE[1] / 2.0)];
-        let [w, h] = if self.touch { FOR_FINGERS } else { HANDLE };
-        // (a finger has more room above it: below are the buttons of the second view)
-        let top = if self.touch { middle[1] + HANDLE[1] / 2.0 + 4.0 - h } else { middle[1] - h / 2.0 };
-        let (tip, about) = match modern {
-            true => (tr!("ui-overview-to-classic"), tr!("ui-overview-to-classic-about")),
-            false => (tr!("ui-overview-to-modern"), tr!("ui-overview-to-modern-about")),
-        };
-        let turn = Local::Turn { key: "overview", to: i32::from(!modern) };
-        self.extras.push(Extra { look: Look::Handle { up: modern, at: middle }, tip: Some(tip), about: Some(about), ..Extra::local([middle[0] - w / 2.0, top, w, h], "", turn) });
+    }
+
+    /// Where numbers of the player's own choice are.
+    pub(super) fn slot_places(&self) -> Option<Vec<Rect>> {
+        let (_, [left, top]) = self.overview.shown.as_ref()?;
+        let [w, h] = SLOT;
+        Some(SLOT_ROWS.iter().flat_map(|y| COLUMNS.map(|x| [left + x - w / 2.0, top + y, w, h])).collect())
+    }
+
+    /// The number of such a place, and below it what of that good is left.
+    pub(super) fn write_slot(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch, [x, y, w, h]: Rect, n: u32, percent: bool, good: Option<u8>) {
+        let comma = wusel_menu::words::has_comma(crate::home::gather::language());
+        let words = if percent { format!("{n}%") } else { short(n.into(), comma) };
+        let middle = x + w / 2.0;
+        let mut draw = |words: &str, font: u8, y: f32| self.text.draw(gpu.0, gpu.1, &mut cache.atlas, batch, words, font, [middle - 30.0, y, 60.0, h], Align::Center, true, false);
+        draw(&words, if n == 0 { text::NOTHING } else { text::COUNT }, y);
+        let left = good.and_then(|good| self.overview.left_of.get(&good).copied());
+        if let Some(left) = left {
+            draw(&short(left, comma), colour_below(left), y + 11.0);
+        }
     }
 
     /// What each of [`places`] says: its name with every digit, and what is not seen.
@@ -542,12 +603,21 @@ impl Ui {
         self.own_picture(gpu, cache, sets, Some(k.image))
     }
 
+    /// Somebody as sunken into the ground as the other pictures of the overview, with a deep shadow. The
+    /// game has those of the trades and of the priest on the page with all of them, and those of the
+    /// soldiers on the page of the units that are chosen; what one can click casts a shadow instead.
+    pub(super) fn sunken_image(&self, who: u16) -> Option<u16> {
+        /// A picture that is no button.
+        const ONLY_SEEN: u8 = 6;
+        let soldier = who != settler::PRIEST && military::is_unit(who);
+        let page = if soldier { 45 } else { 31 };
+        let is = |k: &&wusel_formats::guidat::Control| k.kind == ONLY_SEEN && k.image > 0 && self.is_figure(page, k, who);
+        self.container(page)?.controls.iter().find(is).map(|k| k.image)
+    }
+
     /// Somebody of the player's own people, as on the pages of the settlers and the soldiers.
     fn overview_figure(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, who: u16) -> (Parts, Option<Rect>) {
-        // (the page with all trades has the carrier without his load)
-        let on_page = |c: usize| self.container(c)?.controls.iter().find(|k| k.image > 0 && self.is_figure(c, k, who)).map(|k| k.image);
-        let trade = if military::is_unit(who) { None } else { on_page(31) };
-        let image = trade.or_else(|| self.settler_image(who)).filter(|_| self.guise.is_none());
+        let image = self.sunken_image(who).or_else(|| self.settler_image(who)).filter(|_| self.guise.is_none());
         match image {
             Some(image) => self.own_picture(gpu, cache, sets, Some(image)),
             None => (self.member_picture(gpu, cache, sets, Member::Settler(who)), None),
@@ -557,10 +627,13 @@ impl Ui {
     /// The modern overview: the box, and all that is in it.
     pub(super) fn draw_overview(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, all: Rect) {
         self.draw_box(gpu, cache, sets, batch, all);
+        if all[3] > 168.0 {
+            self.draw_even_ground(gpu, cache, sets, batch, [all[0] + 15.0, all[1] + 12.0, 174.0, all[3] - 26.0], 0);
+        }
         let Some((numbers, _)) = self.overview.shown.clone() else { return };
         let comma = wusel_menu::words::has_comma(crate::home::gather::language());
-        for (piece, [x, y, w, h]) in pieces(&numbers, comma) {
-            let r = [all[0] + x, all[1] + y, w, h];
+        for (piece, [x, y, w, h]) in pieces(&numbers, comma, all[3] as i32 == HIGHER) {
+            let r = [all[0] + x, all[1] + HEAD as f32 + y, w, h];
             match piece {
                 Piece::Number(words, font, left) => {
                     let align = if left { Align::Left } else { Align::Center };
@@ -601,39 +674,37 @@ impl Ui {
         }
     }
 
-    /// The box of the second view where it is lower than the original's: some lines of its picture
-    /// are left out, its frame is whole.
-    pub(super) fn draw_lower_view(&self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: Rect) {
-        const FOOT: f32 = 24.0;
-        let Some(own) = self.container(tables::WINDOW) else { return };
-        let Some(s) = sets.get(self.set).and_then(|gfx| cache.get(device, queue, gfx, own.background.into(), 0)) else { return };
-        batch.push_part(&s, [0.0, 0.0, w, h - FOOT], [x, y, w, h - FOOT], [255; 4]);
-        batch.push_part(&s, [0.0, f32::from(own.height) - FOOT, w, FOOT], [x, y + h - FOOT, w, FOOT], [255; 4]);
+    /// A figure that stands before a number.
+    pub(super) fn draw_sunken(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, r: Rect, who: Option<Member>) {
+        let (member, many) = self.sunken(who);
+        let picture = match member {
+            Member::Settler(_) if many > 1 && self.tribe == 0 && self.guise.is_none() => self.overview_picture(gpu, cache, sets, OF_SOLDIERS),
+            Member::Settler(stype) => self.overview_figure(gpu, cache, sets, stype),
+            Member::Vehicle(_) => (self.member_picture(gpu, cache, sets, member), None),
+        };
+        let step = 4.0;
+        for i in 0..many {
+            let by = i as f32 - (many - 1) as f32 / 2.0;
+            stand(batch, &picture, [r[0] + by * step, r[1] + by, r[2], r[3] - (many - 1) as f32 / 2.0]);
+        }
     }
 
-    /// The handle with the game's own copper arrow, in the frame and on the ground of its panel.
-    pub(super) fn draw_handle(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef, middle: [f32; 2], up: bool, lit: bool) {
-        /// Those that make one more or less of the chosen trade.
-        const ARROWS: [u16; 2] = [1271, 1272];
-        /// As large as in the frame without hiding it.
-        const ARROW: [f32; 2] = [18.0, 9.0];
-        let [w, h] = HANDLE;
-        let r = [middle[0] - w / 2.0, (middle[1] - h / 2.0).round(), w, h];
-        batch.push_rect(white, [r[0] - 1.0, r[1] - 1.0, w + 2.0, h + 2.0], [0, 0, 0, 200]);
-        self.draw_golden(gpu, cache, sets, batch, r);
-        let id = ARROWS[usize::from(!up)];
-        let image = self.container(30).and_then(|c| c.controls.iter().find(|k| k.id == id)).map(|k| k.image);
-        let (parts, filled) = self.own_picture(gpu, cache, sets, image);
-        if let (Some((s, _)), Some([left, top, right, bottom])) = (parts.first(), filled) {
-            let [wide, high] = ARROW;
-            batch.push_part(s, [left, top, right - left, bottom - top], [middle[0] - wide / 2.0, r[1] + (h - high) / 2.0, wide, high], [255; 4]);
-        }
-        if lit {
-            batch.push_rect(white, r, [255, 230, 110, 18]);
-            // (the frame shines, two lines of it)
-            for by in [0.0, 1.0] {
-                outline(batch, white, [r[0] + by, r[1] + by, w - 2.0 * by, h - 2.0 * by], [255, 246, 120, 230]);
-            }
+    /// The box of the second view where it is not as high as in the original: some lines of its picture
+    /// are left out, or there are more for its name, and its frame is whole.
+    pub(super) fn draw_lower_view(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: Rect) {
+        const FOOT: f32 = 24.0;
+        let Some((background, high)) = self.container(tables::WINDOW).map(|c| (c.background, f32::from(c.height))) else { return };
+        let Some(s) = sets.get(self.set).and_then(|gfx| cache.get(device, queue, gfx, background.into(), 0)) else { return };
+        // (between its upper frame and its buttons nothing but ground)
+        const GROUND: f32 = 13.0;
+        let head = if self.view_has_head() { super::army::HEAD as f32 } else { 0.0 };
+        batch.push_part(&s, [0.0, 0.0, w, GROUND + head], [x, y, w, GROUND + head], [255; 4]);
+        let rest = h - FOOT - GROUND - head;
+        batch.push_part(&s, [0.0, GROUND, w, rest], [x, y + GROUND + head, w, rest], [255; 4]);
+        batch.push_part(&s, [0.0, high - FOOT, w, FOOT], [x, y + h - FOOT, w, FOOT], [255; 4]);
+        if head > 0.0 {
+            // (over the seam)
+            self.draw_even_ground((device, queue), cache, sets, batch, [x + 15.0, y + 11.0, 174.0, 34.0], 0);
         }
     }
 }
@@ -755,9 +826,10 @@ mod tests {
         const INNER: Rect = [11.0, 8.0, 186.0, 211.0];
         let mut letters = crate::text::TextRenderer::new().unwrap();
         for (i, n) in drafts().iter().enumerate() {
-            for comma in [true, false] {
+            for (comma, places) in [(true, false), (false, false), (true, true)] {
+                let inner = if places { [INNER[0], INNER[1], INNER[2], INNER[3] + (HIGHER - HIGH) as f32] } else { INNER };
                 let mut all: Vec<(String, Rect)> = Vec::new();
-                for (piece, [x, y, w, h]) in pieces(n, comma) {
+                for (piece, [x, y, w, h]) in pieces(n, comma, places) {
                     let r = match &piece {
                         Piece::Number(words, font, left) => {
                             let (wide, high) = (letters.line_width(words, *font), crate::text::TextRenderer::line_height(*font));
@@ -771,7 +843,7 @@ mod tests {
                     all.push((format!("{piece:?}"), r));
                 }
                 for (j, (name, a)) in all.iter().enumerate() {
-                    let inside = a[0] >= INNER[0] && a[1] >= INNER[1] && a[0] + a[2] <= INNER[0] + INNER[2] && a[1] + a[3] <= INNER[1] + INNER[3];
+                    let inside = a[0] >= inner[0] && a[1] >= inner[1] && a[0] + a[2] <= inner[0] + inner[2] && a[1] + a[3] <= inner[1] + inner[3];
                     assert!(inside, "match {i}: {name} {a:?} is on the frame");
                     for (other, b) in &all[j + 1..] {
                         let apart = a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1];
@@ -793,8 +865,21 @@ mod tests {
         }
     }
 
+    /// With the installed game: every people has all figures of the overview sunken into the ground.
+    #[test]
+    fn no_figure_is_a_button() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        for tribe in [0, 1, 2, 4] {
+            let ui = Ui::new(&dir, tribe, rules.names()).unwrap();
+            let who = [settler::CARRIER, settler::DIGGER, settler::BUILDER, settler::PRIEST, SWORDSMAN, SWORDSMAN + 1, SWORDSMAN + 2, CAPTAIN];
+            let all: Vec<u16> = who.iter().map(|w| ui.sunken_image(*w).unwrap_or_else(|| panic!("tribe {tribe}: nobody of type {w}"))).collect();
+            assert!(all.iter().enumerate().all(|(i, a)| !all[..i].contains(a)), "tribe {tribe}: {all:?}");
+        }
+    }
+
     /// With the installed game: the modern overview is there where it has room, nothing leaves the
-    /// window, and the handle changes between the two.
+    /// window, and the places for one's own numbers are there while somebody chooses some.
     #[test]
     fn as_high_as_there_is_room() {
         let Some(dir) = wusel_formats::install::find() else { return };
@@ -804,9 +889,9 @@ mod tests {
         let sound = crate::audio::Settings::default();
         for tribe in [0, 1, 2, 4] {
             for touch in [false, true] {
-                // which one, how high the second view is, and whether there is a handle
-                let screens = [((1280, 720), None, 0, false), ((1366, 768), Some(168), 0, false), ((1600, 829), Some(168), 0, false), ((1600, 830), Some(230), 0, true), ((1600, 900), Some(230), 0, true), ((1280, 1024), Some(230), 194, true), ((1920, 1080), Some(230), 250, true), ((3840, 2160), Some(230), 256, true)];
-                for (screen, box_high, view, handle) in screens {
+                // how high it is and the second view, and whether it is the modern one
+                let screens = [((1280, 720), None, 0, false), ((1366, 768), Some(168), 0, false), ((1600, 847), Some(168), 0, false), ((1600, 848), Some(248), 0, true), ((1600, 900), Some(248), 0, true), ((1280, 1024), Some(248), 176, true), ((1920, 1080), Some(248), 232, true), ((3840, 2160), Some(248), 256, true)];
+                for (screen, box_high, view, modern) in screens {
                     let about = format!("tribe {tribe}, touch {touch}, {screen:?}");
                     let mut ui = Ui::new(&dir, tribe, g.rules().names()).unwrap();
                     (ui.screen, ui.touch) = (screen, touch);
@@ -817,21 +902,22 @@ mod tests {
                         crate::options::EVERY.set(None);
                     };
                     let high = |ui: &Ui, c: usize| ui.page(c).filter(|_| ui.is_open(c)).map(|p| (i32::from(p.y), i32::from(p.height)));
-                    let turn = |ui: &Ui| ui.extras.iter().find_map(|e| if let Some(Local::Turn { key: "overview", to }) = e.local { Some((e.rect, to)) } else { None });
+                    let edits = |ui: &Ui| ui.extras.iter().any(|e| e.local == Some(Local::EditSlots));
                     // (every option at 0: the original's overview and its second view)
                     frame(&mut ui, 0);
                     let classic = high(&ui, tables::OVERVIEW);
                     assert_eq!(classic, box_high.map(|_| (600, 168)), "{about}");
-                    assert_eq!(turn(&ui).map(|t| t.1), handle.then_some(1), "{about}");
+                    assert!(!edits(&ui), "{about}: the original's has nothing to change");
                     assert!(ui.overview.shown.is_none());
-                    ui.overview.tried = true;
+                    ui.overview.tried = 1;
                     frame(&mut ui, 0);
                     assert_eq!(high(&ui, tables::OVERVIEW), box_high.map(|h| (600, h)), "{about}");
-                    assert_eq!(high(&ui, tables::WINDOW), (view > 0).then_some((830, view)), "{about}");
-                    assert_eq!(turn(&ui).map(|t| t.1), handle.then_some(0), "{about}");
-                    assert_eq!(ui.overview.shown.is_some(), box_high == Some(230), "{about}");
+                    assert_eq!(high(&ui, tables::WINDOW), (view > 0).then_some((848, view)), "{about}");
+                    let third = screen.1 as i32 - 600 >= HIGHER;
+                    assert_eq!(edits(&ui), modern && third, "{about}");
+                    assert_eq!(ui.overview.shown.is_some(), box_high == Some(248), "{about}");
                     if let Some([_, y, _, h]) = ui.window_rect() {
-                        assert!(y > 830 && y + h < screen.1, "{about}");
+                        assert!(y > 848 && y + h < screen.1, "{about}");
                     }
                     for e in ui.extras.iter().filter(|e| e.rect[1] >= 600.0) {
                         assert!(e.rect[1] + e.rect[3] <= screen.1 as f32 + 4.0, "{about}: {:?}", e.rect);
@@ -842,8 +928,25 @@ mod tests {
                         let x = f32::from(k.x + k.width / 2);
                         assert!(!ui.extras.iter().any(|e| e.clickable() && e.contains(x, y)), "{about}: button {}", k.id);
                     }
+                    // places for ten numbers of one's own, where there is room for them
+                    ui.glance.edit_slots();
+                    frame(&mut ui, 0);
+                    assert_eq!(high(&ui, tables::OVERVIEW), if third { Some((600, HIGHER)) } else { box_high.map(|h| (600, h)) }, "{about}");
+                    assert_eq!(edits(&ui), third, "{about}");
+                    if third {
+                        let places = ui.slot_places().unwrap();
+                        assert_eq!(places.len(), super::super::glance::MOST_SLOTS);
+                        for (i, a) in places.iter().enumerate() {
+                            assert!(a[0] >= 11.0 && a[0] + a[2] <= 197.0 && a[1] >= 600.0 + HEAD as f32 + SLOT_LINE + 5.0 && a[1] + a[3] <= 600.0 + (HIGHER - 11) as f32, "{about}: {a:?}");
+                            assert!(places[i + 1..].iter().all(|b| a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1]), "{about}: {places:?}");
+                        }
+                    }
+                    // (nothing was chosen: closing the list takes them away)
+                    ui.glance.edit_slots();
+                    frame(&mut ui, 0);
+                    assert_eq!(high(&ui, tables::OVERVIEW), box_high.map(|h| (600, h)), "{about}");
                     // back again
-                    ui.overview.tried = false;
+                    ui.overview.tried = 0;
                     frame(&mut ui, 0);
                     assert_eq!(high(&ui, tables::OVERVIEW), classic, "{about}");
                 }

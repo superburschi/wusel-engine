@@ -268,6 +268,8 @@ fn shared_or_personal() {
         "overview",
         // the main view shows as much
         "view_farther",
+        // (the groups are on the page of the soldiers)
+        "soldiers_box",
         "to_the_edges",
         "message_list",
         "chat_see_through",
@@ -284,6 +286,7 @@ fn shared_or_personal() {
         "take_back",
         // anybody could choose and send them by hand
         "strongest_in",
+        "priests_apart",
         "goal_marks",
         // the message about it leads there
         "attack_marks",
