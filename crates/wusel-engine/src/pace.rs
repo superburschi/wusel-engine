@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! How fast a match goes. All games have the same steps ([`wusel_input::speed`]); for whoever
-//! looks for a fault (option `debug_view`) there are more beyond the last of them, up to as fast as
+//! looks for a fault (a start with `--debug`) there are more beyond the last of them, up to as fast as
 //! the machine can.
 
 use wusel_input::speed::{RANGE, said as usual};
@@ -13,7 +13,7 @@ const BEYOND: [f32; 2] = [100.0, MOST];
 
 /// Whether there are more steps.
 pub fn beyond() -> bool {
-    crate::options::on("debug_view")
+    crate::options::started_with_debug()
 }
 
 /// The speed after `now`, if the game's own next step is `asked`: the same as now at its end.
@@ -65,7 +65,7 @@ mod tests {
             let end = way[way.len() - 1];
             assert_eq!(step(end, next(end, faster), true), end);
         }
-        assert_eq!(step(RANGE.1, next(RANGE.1, true), false), RANGE.1, "without the debug view it ends there");
+        assert_eq!(step(RANGE.1, next(RANGE.1, true), false), RANGE.1, "without --debug it ends there");
         assert_eq!(step(100.0, 1.0, true), 1.0, "the usual speed is one step from everywhere");
     }
 

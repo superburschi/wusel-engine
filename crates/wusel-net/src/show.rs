@@ -27,7 +27,7 @@ mod past;
 mod reel;
 mod screen;
 
-pub use clock::{Clock, SPEEDS, Step, USUAL, bound, follow};
+pub use clock::{Clock, ROW, SPEEDS, Step, USUAL, bound, follow, for_everybody, times};
 pub use film::{Film, Shelf};
 pub use guest::Guest;
 pub use host::{Host, To};
@@ -42,9 +42,8 @@ use wusel_match::signals::Signal;
 /// tick (the film itself has the first one).
 pub const FILM: u32 = 0;
 
-/// The oldest protocol that can be in such a room. (20 can watch, but a match that goes on from there
-/// would leave its people behind.)
-pub const PROTOCOL: u32 = 21;
+/// The oldest protocol that can be in such a room. (26 would take the newer speeds for "as fast as it goes".)
+pub const PROTOCOL: u32 = 27;
 
 /// What host and guests tell each other ([`crate::msg::Msg::Show`]). New kinds go to the end.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

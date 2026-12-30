@@ -165,6 +165,15 @@ impl Played {
         Ok(goal)
     }
 
+    /// Pages lie over it, as in a window, or not any more.
+    fn cover(&mut self, on: bool, size: (u32, u32)) -> Result<()> {
+        match &mut self.on {
+            On::Scene(s) => s.bar.iter_mut().for_each(|b| b.covered = on),
+            On::Table(t) => t.covered = on,
+        }
+        self.run(FRAME, size)
+    }
+
     /// As in a window, at its speed.
     fn go(&mut self, seconds: f32, size: (u32, u32)) -> Result<()> {
         let (from, mut played) = (Instant::now(), 0.0);
@@ -190,7 +199,14 @@ impl Played {
                 }
                 println!("the screen of {:?} for player {player}, new: {new}", self.on.game());
             }
-            for wish in self.on.frame(size) {
+            let wishes = self.on.frame(size);
+            if let Some(player) = self.on.session_mut().take_look() {
+                match &mut self.on {
+                    On::Scene(s) => s.scene.look_at(player),
+                    On::Table(t) => t.look_at(player),
+                }
+            }
+            for wish in wishes {
                 match wish {
                     table::Out::Chains { seat, player, house: Some(house), beside, .. } if beside[2] > 0.0 => self.asides.ask(aside::Who::Table(seat), player, house),
                     table::Out::Covered(seat, done) => self.asides.done(aside::Who::Table(seat), done),
@@ -782,6 +798,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 frames(&mut h, (part[2], part[3]), &mut begun, |_| true)?;
                 frames(&mut h, (part[2], part[3]), &mut begun, |h| !h.is_drawing())?;
                 h.take_fresh(&gpu, PATIENCE);
+                p.cover(true, size)?;
                 if let On::Table(t) = &mut p.on {
                     t.finish(&gpu);
                 }
@@ -792,6 +809,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     }
                     h.render_in(&gpu, view, part);
                 })?;
+                p.cover(false, size)?;
             }
             "saves" | "leave" => {
                 let p = played.as_mut().context("no match was played")?;

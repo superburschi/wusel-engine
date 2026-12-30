@@ -941,7 +941,7 @@ pub fn people_with(p: &People, first: &dyn Fn(&Person) -> Option<Node>) -> Node 
 }
 
 /// `lines`: so many a name that can be pressed may take where there is little room.
-fn cell(c: &Cell, lines: u16, under: Option<&Under>) -> Node {
+pub fn cell(c: &Cell, lines: u16, under: Option<&Under>) -> Node {
     match c {
         Cell::Empty => space().height(Len::Fit),
         Cell::Name(s) => with_under(label(s), under),

@@ -104,17 +104,17 @@ pub(super) fn look(r: &mut Running) {
     // (a match that has just begun may look like a lost one until everybody has a house)
     let open = since >= Duration::from_secs(1) && now.is_some_and(|won| may_open(r, won));
     open_land(r, open || sees_by_cheat(r));
-    // (whoever has the bar of the time open may want to go back from here)
+    // (whoever looks at what is over already sees another moment of it)
     // (the window of a lesson asks that itself)
     let told = r.scene.as_ref().is_some_and(|s| s.ui.lesson_tells_the_end());
-    if since >= MOMENT && !r.after.asked && is_wanted() && !is_turning(r) && !told {
+    if since >= MOMENT && !r.after.asked && is_wanted() && !is_back(r) && !told {
         ask(r);
     }
 }
 
-fn is_turning(r: &Running) -> bool {
+fn is_back(r: &Running) -> bool {
     let session = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session));
-    session.is_some_and(|s| s.is_turning())
+    session.is_some_and(|s| s.is_back())
 }
 
 fn may_open(r: &Running, won: bool) -> bool {

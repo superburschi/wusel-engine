@@ -350,7 +350,11 @@ impl Screen {
     pub fn frame(&mut self, dt: f32, size: (u32, u32)) -> Vec<Out> {
         let Layout { views, table: area } = layout(self.views.len() + 1, self.beside.as_ref(), size.0, size.1);
         self.scene.session.keep_past();
+        let may = self.scene.may_look() && self.views.is_empty();
+        self.scene.session.tell_looks(may, self.scene.looks_at());
+        let above = self.scene.ui.peace_reaches() * self.scene.enlarged;
         let reach = self.bar.as_mut().and_then(|bar| {
+            bar.above = above;
             let mut time = self.scene.session.timeline(&mut self.scene.net.local_paused)?;
             bar.frame(&mut *time, dt, size);
             drop(time);

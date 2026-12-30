@@ -3,6 +3,7 @@
 
 use wusel_game::game::Game;
 use crate::pulse::Net;
+use crate::rewind::Turn;
 use crate::savegame::{Desk, Loaded};
 use wusel_match::ai::Crew;
 use wusel_match::cheats::{Said, Trick};
@@ -109,7 +110,7 @@ pub enum Session {
         /// What they have written to themselves.
         chat: Vec<Line>,
         /// What was played of it, to go back in ([`crate::rewind`]).
-        past: Option<Box<crate::rewind::Turn>>,
+        past: Option<Box<Turn>>,
     },
     Host(Box<Host<DynLink>>),
     Guest(Box<GuestSession<DynLink>>),
@@ -160,14 +161,16 @@ impl Session {
     }
 
     fn alone(game: Match, crew: Crew, me: u8, desk: Desk) -> Session {
-        Session::Local { game: Box::new(alone(game, crew)), pending: Vec::new(), begun: None, me, desk, chat: Vec::new(), past: None }
+        let game = Box::new(alone(game, crew));
+        let past = Turn::waiting(&game);
+        Session::Local { game, pending: Vec::new(), begun: None, me, desk, chat: Vec::new(), past }
     }
 
     /// Another match in place of the running one. False in a network game.
     pub fn replace(&mut self, saved: Loaded) -> bool {
         let Session::Local { game, pending, begun, desk, past, .. } = self else { return false };
         **game = alone(saved.game, saved.crew);
-        (*desk, *past) = (saved.desk, None);
+        (*desk, *past) = (saved.desk, Turn::waiting(game));
         pending.clear();
         *begun = None;
         true
