@@ -687,10 +687,12 @@ impl Game {
         if on && self.priority_sites(owner, self.entity_eco(id)).len() >= self.widened(10) {
             return;
         }
-        let goes_on = on && self.tweaks.small_repairs;
+        let goes_on = on && self.tweaks.small_repairs && !b.working;
         if let Some(b) = self.entities.building_mut(id) {
             b.priority = on;
-            b.working |= goes_on;
+        }
+        if goes_on {
+            self.set_working(id, true);
         }
     }
 
@@ -1108,7 +1110,7 @@ impl Game {
     }
 
     /// A site that is stopped lets everybody go who works for it or brings it something;
-    /// what has been levelled, built and brought stays.
+    /// what has been levelled and built stays, and what was brought, too, or else ([`Game::is_cleared`]) others get it.
     /// Goods that are on their way are dropped there and then; not so for our own computer players
     /// ([`Game::brings_on`]).
     pub(crate) fn stop_site(&mut self, id: Id) {

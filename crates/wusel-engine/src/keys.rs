@@ -233,9 +233,15 @@ const TABLE: &[Line] = {
         (A(ZoomOut), "WheelDown, PageDown, NumpadAdd", "", "PadLeftBumper", ""),
         (A(ZoomReset), "", "NumpadDivide", "", "PadRightStick"),
         (A(SwitchLook), "", "", "", ""),
+        (A(NextLook), "", "", "", ""),
+        (A(PreviousLook), "", "", "", ""),
+        (A(ChooseSize), "", "", "", ""),
+        (A(NextSize), "", "", "", ""),
+        (A(PreviousSize), "", "", "", ""),
         (A(RelationColours), "", "Shift+F2", "", ""),
         (A(Chains), "", "", "", ""),
         (A(Standing), "", "", "", ""),
+        (A(Statistics), "", "", "", ""),
         (A(Select), "MouseLeft", "", "PadSouth, PadRightTrigger", ""),
         (A(SelectMore), "Ctrl+MouseLeft", "", "", ""),
         (O(Own::Alike), "Shift+MouseLeft", "", "", ""),
@@ -378,7 +384,7 @@ impl Rules {
             strategy: options::on("pad_strategy"),
             speed,
             fullscreen: options::on("fullscreen_key"),
-            look: options::may_switch_pictures() && crate::pictures::four_has_others(),
+            look: Self::looks(same),
             chains: options::may_open_chains(),
             standing: options::may_compare(),
             settings: options::may_open_settings(),
@@ -386,6 +392,12 @@ impl Rules {
             houses: options::on("many_houses"),
             back: options::on("take_back"),
         }
+    }
+
+    /// There are keys for the graphics. (Those of all games also say that there are no others; that of the original has
+    /// another use then.)
+    pub fn looks(same: bool) -> bool {
+        options::may_switch_pictures() && (same || crate::pictures::four_has_others())
     }
 
     /// Other keys than those of the table.
@@ -398,7 +410,7 @@ impl Rules {
             A(Faster | Slower) if !self.speed => "",
             A(Chains) if self.chains => "Shift+F1",
             A(Standing) if self.standing => "Shift+F8",
-            // (the same key in all games; the original shows its clock with it)
+            // (as in the History Editions of II and III; the original shows its clock with it)
             A(SwitchLook) if self.look => "F7",
             O(Own::Clock) if self.look => "Shift+F7",
             O(Own::DebugBuild) if self.debug => "KeyB",
@@ -412,7 +424,7 @@ impl Rules {
             "global.fullscreen" => !self.fullscreen,
             "global.screenshot" | "global.report" => !self.more,
             "match.faster" | "match.slower" | "match.normal_speed" => !self.speed,
-            "match.switch_look" => !self.look,
+            "match.switch_look" | "match.next_look" | "match.previous_look" => !self.look,
             "match.chains" => !self.chains,
             "match.standing" => !self.standing,
             "match.s4_settings" => !self.settings,
@@ -892,11 +904,15 @@ mod tests {
         let k = keys(rules);
         let o = |own| k.action(own);
         for (key, mods, action) in [
-            (Key::F7, NONE, A::SwitchLook),
-            (Key::F7, SHIFT, o(Own::Clock)),
+            (Key::F9, NONE, A::SwitchLook),
+            (Key::F9, SHIFT, A::NextLook),
+            (Key::F9, CTRL, A::PreviousLook),
+            (Key::F10, NONE, A::ChooseSize),
+            (Key::F10, SHIFT, A::NextSize),
+            (Key::F10, CTRL, A::PreviousSize),
+            (Key::F8, NONE, A::Statistics),
             (Key::F1, SHIFT, A::Chains),
             (Key::F8, SHIFT, A::Standing),
-            (Key::F10, NONE, A::GameMenu),
             (Key::Escape, NONE, A::Cancel),
             (Key::KeyP, NONE, A::Pause),
             (Key::Tab, NONE, A::NextOfKind),
@@ -908,14 +924,11 @@ mod tests {
             (Key::KeyI, NONE, o(Own::Page(2, 0))),
             (Key::KeyW, NONE, o(Own::Page(0, 1))),
             (Key::Enter, ALT, A::Fullscreen),
-            (Key::F9, NONE, o(Own::SkipMinute)),
             (Key::F12, NONE, o(Own::SkipMinute)),
-            (Key::F10, CTRL, A::Screenshot),
             (Key::F12, CTRL, A::Screenshot),
             (Key::End, NONE, A::Standing),
             (Key::KeyN, NONE, o(Own::NextPlace)),
-            (Key::F2, NONE, A::Report),
-            (Key::F11, CTRL, A::Report),
+            (Key::F1, CTRL, A::Report),
             (Key::PrintScreen, NONE, A::Screenshot),
         ] {
             let labels = Labels::default();
@@ -928,7 +941,7 @@ mod tests {
         let few = keys(Rules { more: false, ..rules });
         assert_eq!(few.pressed(&[Input::Key(Key::Tab)], NONE, false), []);
         assert_eq!(few.pressed(&[Input::Key(Key::Escape)], NONE, false), [A::GameMenu]);
-        assert_eq!(few.pressed(&[Input::Key(Key::F10)], NONE, false), [A::GameMenu]);
+        assert_eq!(few.pressed(&[Input::Key(Key::F10)], NONE, false), []);
     }
 
     /// Whatever the options say, nothing that has a key or a button loses all of them.
@@ -936,7 +949,7 @@ mod tests {
     fn everything_keeps_a_key() {
         for rules in all_rules().into_iter().filter(|r| r.same || r.wasd || r.strategy) {
             let (now, before) = (keys(rules), keys(Rules { same: false, wasd: false, ..rules }));
-            for i in now.actions.list().iter().filter(|i| i.context == Context::Match && now.has(i.action) && !rules.off(&i.id)) {
+            for i in now.actions.list().iter().filter(|i| i.context == Context::Match && now.has(i.action) && !rules.off(&i.id) && !(rules.same && alike::WITHOUT.contains(&&*i.id))) {
                 let a = i.action;
                 let n = |k: &Keys| k.bindings.chords(Context::Match, a).len();
                 assert!(n(&now) > 0 || n(&before) == 0, "{a:?} {rules:?}");

@@ -292,6 +292,7 @@ impl Screen {
             s2::Out::Covered { seat, done } => Out::Covered(seat, done),
             s2::Out::Help(asked) => Out::Help(asked),
             s2::Out::SwitchLook => Out::SwitchLook,
+            s2::Out::Display(action) => Out::Display(action),
             s2::Out::RelationColours => Out::RelationColours,
             s2::Out::Fullscreen => Out::Fullscreen,
             s2::Out::Screenshot => Out::Screenshot,
@@ -554,6 +555,10 @@ impl Table for Screen {
 
     fn waits_for(&self) -> Option<String> {
         (self.table.solid() == Solid::Coming && self.solid_waits > 1.0).then(|| tr!("look-3d-coming"))
+    }
+
+    fn size_at(&self, percent: u32) -> u32 {
+        self.table.size_at(percent)
     }
 
     fn looks(&self) -> (u32, bool) {

@@ -352,7 +352,7 @@ fn a_key_and_a_button() {
     let Some(mut desk) = desk_of(&[Some(0)], options()) else { return };
     let asked = |desk: &mut Desk| std::mem::take(&mut desk.outs).iter().filter(|o| matches!(o, Out::SwitchLook)).count();
     asked(&mut desk);
-    desk.key(Key::F7);
+    desk.key(Key::F9);
     assert_eq!(asked(&mut desk), 1);
     let state = desk.state.clone();
     desk.table.open(&state, 0, Window::MainMenu);
@@ -367,7 +367,7 @@ fn a_key_and_a_button() {
     desk.table.set_options(&desk.gpu, without);
     desk.wait(0.1);
     assert!(desk.find_control(0, button).is_none());
-    desk.key(Key::F7);
+    desk.key(Key::F9);
     assert_eq!(asked(&mut desk), 0);
 }
 
@@ -514,7 +514,7 @@ fn a_report() {
     let whole = [Out::Report { player: Some(0), area: [0, 0, 1600, 700] }];
     let button = |act: &Act| matches!(act, Act::All(all) if all.contains(&Act::Game(Action::Report)));
     asked(&mut desk);
-    desk.key_with(Key::ControlLeft, Key::F11);
+    desk.key_with(Key::ControlLeft, Key::F1);
     assert_eq!(asked(&mut desk), whole);
     let state = desk.state.clone();
     desk.table.open(&state, 0, Window::MainMenu);
@@ -539,7 +539,7 @@ fn a_minute_ahead() {
     for network in [true, false] {
         desk.table.mode(Mode { network, ..Mode::default() });
         desk.outs.clear();
-        desk.key(Key::F9);
+        desk.key(Key::F12);
         assert_eq!(desk.outs.contains(&Out::SkipMinute), !network, "{:?}", desk.outs);
     }
 }

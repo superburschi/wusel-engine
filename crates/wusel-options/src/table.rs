@@ -49,7 +49,7 @@ pub const EXPERIMENTAL: [&str; 3] = ["dark_tribe", "more_tribes", "view_3d"];
 /// works as in the original there until somebody asks for experimental things (option `experimental`), whatever their
 /// preset says. The other games have it as the preset says. Whatever is approved leaves this list, and nothing else has
 /// to be changed.
-pub const WAITING: [&str; 13] = [
+pub const WAITING: [&str; 12] = [
     // the "?" at the panel; the key for the help stays
     "help_button",
     "chains_button",
@@ -64,8 +64,6 @@ pub const WAITING: [&str; 13] = [
     "strongest_in",
     "signals",
     "map_drawing",
-    // a key and a button that show the pictures of another game
-    "look_switch",
 ];
 
 /// The look of our own menu for all games, for whoever wants that one: a value of the option `menu`.
