@@ -211,6 +211,11 @@ fn large(r: &Recipe) -> Option<String> {
     Some(format!("{}: {line}", tr!("gen-note")))
 }
 
+/// A recipe somebody shares, as the menu has it.
+pub(super) fn of_text(json: &serde_json::Value) -> Option<world::Recipe> {
+    Recipe::from_json(json).ok().map(|(r, _)| shown(&r))
+}
+
 /// The picture of a map of Settlers IV while it is made, as low as its land is seen: the rows stand closer together than
 /// the points of a row.
 fn low(p: wusel_mapgen::Preview) -> wusel_mapgen::Preview {
@@ -767,6 +772,13 @@ mod tests {
                 assert!(matches!((&d.kind, v), (DialKind::Switch, Setting::On(_)) | (DialKind::Choice(_), Setting::Name(_)) | (DialKind::Amount { .. }, Setting::Number(_))), "{}", d.id);
             }
         }
+    }
+
+    /// A map somebody copied is known again in the clipboard.
+    #[test]
+    fn a_shared_recipe_is_the_same_one() {
+        let one = shown(&Recipe::new(Game::S4, "one"));
+        assert_eq!(of_text(&recipe(&one).to_json()), Some(one));
     }
 
     /// Nobody has chosen a tribe on a new map: chance decides, or the option about tribes.
