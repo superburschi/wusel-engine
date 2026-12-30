@@ -110,10 +110,14 @@ fn open(what: &std::ffi::OsStr) -> bool {
 }
 
 /// The system's clipboard. It is kept: on some systems the text is gone with
-/// the program that put it there.
+/// the program that put it there. (A script that goes through the pages has one of its own: that of whoever
+/// works at this computer is none of its business.)
 #[cfg(not(target_os = "android"))]
 fn clipboard<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>) -> Option<T> {
     use std::sync::Mutex;
+    if std::env::var_os("WUSEL_PAGES").is_some_and(|s| !s.is_empty()) {
+        return None;
+    }
     static KEPT: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     if kept.is_none() {

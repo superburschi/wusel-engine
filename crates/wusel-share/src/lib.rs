@@ -87,7 +87,7 @@ impl Kind {
 const NAME: &str = "Wusel";
 const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /// Far more than anybody has settings.
-const MOST: usize = 4 << 20;
+pub const MOST: usize = 4 << 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shared {

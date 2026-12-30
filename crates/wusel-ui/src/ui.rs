@@ -1038,6 +1038,11 @@ impl Ui {
         }
     }
 
+    /// When the last picture was painted, in seconds.
+    pub fn now(&self) -> f64 {
+        self.now
+    }
+
     /// A message for some seconds. The same one again stays longer, and of many the oldest go.
     pub fn notify(&mut self, text: &str, seconds: f64) {
         let until = self.now + seconds;
