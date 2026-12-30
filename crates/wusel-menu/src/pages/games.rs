@@ -9,6 +9,7 @@ use super::{
     shelf::is_strict,
 };
 use crate::{menu::Menu, out::Out, words::plain, world::*};
+use std::rc::Rc;
 use wusel_catalog::campaigns::Kind;
 use wusel_input::action::Action;
 use wusel_match::GameId;
@@ -368,6 +369,11 @@ impl Menu {
         self.world.only == Some(GameId::S4) || self.switched("menus_tidy").unwrap_or(true)
     }
 
+    /// The menu of the game is ours for it, and not made of its own pictures (as long as nobody can say).
+    pub(crate) fn is_drawn(&self) -> bool {
+        self.switched("menus_drawn").unwrap_or(false)
+    }
+
     /// Whether a switch of the options is on; `None`: there is none.
     pub(crate) fn switched(&self, key: &str) -> Option<bool> {
         self.world.options.iter().find(|o| o.key == key).map(|o| o.value != 0)
@@ -416,14 +422,29 @@ impl Menu {
 
     /// The start page of the menu of one game.
     pub(crate) fn start_of(&self, g: GameId) -> Page {
+        // (the menu that Settlers IV had has no page behind its first one that looks like it)
+        let two = self.tidy() && (g != GameId::S4 || self.is_drawn());
+        self.like_the_other(two, |single| self.start_of_as(g, single))
+    }
+
+    /// The first page or the one behind "Single player" (`make(true)`), each with the other one beside it ([`Page::alike`])
+    /// if there are `two` of them.
+    fn like_the_other(&self, two: bool, make: impl Fn(bool) -> Page) -> Page {
+        let single = self.at.single;
+        let mut p = make(single);
+        p.alike = two.then(|| Alike { page: Rc::new(make(!single)), leads: single });
+        p
+    }
+
+    fn start_of_as(&self, g: GameId, single: bool) -> Page {
         let (w, can, tidy) = (&self.world, &self.world.can, self.tidy());
         let entry = |t: &str, word: &str| Item { rank: Rank::Normal, ..self.small(t, word, None) };
-        if self.at.single && !alone(g, tidy).is_empty() {
+        if single && !alone(g, tidy).is_empty() {
             let all = alone(g, tidy).iter().flat_map(|e| self.start_entry(g, *e)).collect();
             return self.single(all, tidy, w.people.len() < 2 && !w.together());
         }
         if tidy {
-            return if g == GameId::S4 { self.start_four() } else { self.start_tidy(g) };
+            return if g == GameId::S4 && !self.is_drawn() { self.start_four() } else { self.start_tidy(g) };
         }
         let entries = of_the_original(g);
         let mut main: Vec<Item> = entries.iter().flat_map(|e| self.start_entry(g, *e)).collect();
@@ -510,6 +531,10 @@ impl Menu {
         main.push(self.small("options", "options", Some(Sign::Gear)));
         if can.editor && g != GameId::S1 {
             main.push(self.small("editor", "editor-short", Some(Sign::Brush)));
+        }
+        if g == GameId::S4 {
+            // (for now: see `Menu::open_showcase`)
+            main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
         }
         // (after a crash the news say so, larger)
         if !w.report.crashed {
@@ -616,10 +641,14 @@ impl Menu {
     /// The same for all games together, in the look whose first page is a painted place: whoever wants
     /// it plain ([`Menu::wants_plain`]) has the entries of a game's menu there.
     pub(crate) fn start_plain(&self) -> Page {
+        self.like_the_other(true, |single| self.start_plain_as(single))
+    }
+
+    fn start_plain_as(&self, single: bool) -> Page {
         let (w, can) = (&self.world, &self.world.can);
         let of = |name: &str, word: &str| Item { rank: Rank::Normal, ..self.small(name, word, SIGNS.iter().find(|s| s.0 == name).map(|s| s.1)) };
         let alone = w.people.len() < 2 && !w.together() && !self.keeps_places();
-        if self.at.single {
+        if single {
             let here = |name: &str| name != "generator" || can.generator && !self.games_with_maps().is_empty();
             let ways = [("campaigns", "campaigns"), ("maps", "original-maps"), ("generator", "generator")];
             return self.single(ways.into_iter().filter(|x| here(x.0)).map(|x| of(x.0, x.1)).collect(), true, alone);
@@ -681,7 +710,7 @@ impl Menu {
         }
         if few {
             let ways = [("people", alone, Sign::Person), ("honours", !w.honours.is_empty(), Sign::Star), ("minds", w.can.minds, Sign::Computer)];
-            all.extend(ways.into_iter().filter(|x| x.1).map(|(name, _, sign)| self.small(name, name, Some(sign))));
+            all.extend(ways.into_iter().filter(|x| x.1).map(|(name, _, sign)| self.small(name, if name == "people" && self.is_page_of_four() { "profile" } else { name }, Some(sign))));
         }
         all.push(Item { rank: Rank::Normal, ..self.small("back", "back", Some(Sign::Left)) });
         let p = Page::new("start", "start", &self.t("original-alone")).with("main", Body::Items(Items::new("start-single", all)));

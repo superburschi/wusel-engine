@@ -391,7 +391,7 @@ fn figure(kind: &str) -> Option<(&'static str, f32, f32)> {
 fn start(page: &Page, room: &Room, theme: &Theme, named: bool) -> Node {
     let mut b = Ground::of((450.0, H as f32), room, (0.0, 0.0));
     let (z, w, h) = (b.z, b.w, b.h);
-    let s = Start::of(page);
+    let s = Start::both(page);
     // as high as the screen, and never wider than sky and ship
     let k = (h / H as f32).max(w / (W + SKY) as f32);
     let (sw, sh, more) = (W as f32 * k, H as f32 * k, SKY as f32 * k);
@@ -417,27 +417,36 @@ fn start(page: &Page, room: &Room, theme: &Theme, named: bool) -> Node {
     let edge = (18.0 * z).min(room.w * 0.05);
     let broad = s.broad((190.0 * z).clamp(300.0, 460.0), 1.4, theme);
     // (its letters are broad: a little more, and the small entries have their names)
-    let broad = if s.is_tidy() { broad.max(s.small_wide(theme).min(broad * 1.15)) } else { broad }.min(room.w - 2.0 * edge);
+    let broad = if s.is_tidy() { broad.max(s.small_wide_of_both(theme).min(broad * 1.15)) } else { broad }.min(room.w - 2.0 * edge);
     let bottom = room.h - if b.low { 8.0 } else { 14.0 * z };
     let dress = |_: &Item, n: Node| n.plate(Plate::Main);
     // below the name of the game, or beside it where that is too low for all
-    let under = (name.1 + ends + if named { s.switch.map_or(0.0, |_| board::SWITCH_BELOW + 6.0) } else { 0.0 }).max(8.0);
+    let under = (name.1 + ends + if named && s.below_the_name() > 0.0 { board::SWITCH_BELOW + 6.0 } else { 0.0 }).max(8.0);
     let beside = (if named { (name.0 + name.2).max(edge) } else { edge }, if b.low { 8.0 } else { 16.0 * z });
-    let ask = |at: (f32, f32), bottom: f32| s.entries(page.id.at(1), (broad, high), (gap, 9.0 * z), ((room.w - at.0 - edge).max(broad), bottom - at.1), theme, dress);
-    let mut at = (edge, under);
-    let mut all = ask(at, bottom);
-    if all.1 > broad * 1.5 && room.w - beside.0 - edge >= broad {
-        at = beside;
-        all = ask(at, bottom);
-    }
+    let ask = |s: &Start, at: (f32, f32), bottom: f32| s.entries(page.id.at(1), (broad, high), (gap, 9.0 * z), ((room.w - at.0 - edge).max(broad), bottom - at.1), theme, dress);
     // (the version stands in the lower right corner, and nothing lies over it)
-    let news = s.news.map(|i| (i, (board::wide(&i.name, Role::Label, theme) * 1.25 + 60.0).min(room.w * 0.55)));
+    let news_of = |s: &Start| s.news.map(|i| (board::wide(&i.name, Role::Label, theme) * 1.25 + 60.0).min(room.w * 0.55));
     let line = room.h - high - 6.0;
-    if news.is_some_and(|(_, w)| at.0 + all.1 > room.w - w - edge) && at.1 + all.2 > line {
-        all = ask(at, line - gap);
+    let place = |s: &Start| {
+        let mut at = (edge, under);
+        let mut all = ask(s, at, bottom);
+        if all.1 > broad * 1.5 && room.w - beside.0 - edge >= broad {
+            at = beside;
+            all = ask(s, at, bottom);
+        }
+        if news_of(s).is_some_and(|w| at.0 + all.1 > room.w - w - edge) && at.1 + all.2 > line {
+            all = ask(s, at, line - gap);
+        }
+        let at = (at.0, at.1 + (bottom - at.1 - all.2).max(0.0) * 0.3);
+        (all, at)
+    };
+    let news = s.news.zip(news_of(&s));
+    let ((mut list, mut wide, mut needed), mut at) = place(&s);
+    if let Some(first) = s.leader(page) {
+        at = place(first).1;
+        (list, wide, needed) = ask(&s, at, bottom);
     }
-    let (list, wide, needed) = all;
-    b.stage.put(list, at.0, at.1 + (bottom - at.1 - needed).max(0.0) * 0.3, wide, needed);
+    b.stage.put(list, at.0, at.1, wide, needed);
 
     if let Some((i, width)) = news {
         let n = board::acts(i, press(i.id, label(&i.name).lines(1)).look("version"));

@@ -95,9 +95,9 @@ pub fn offered(o: &Opt) -> bool {
         "graphics" => choices(o) > 1,
         "look_tribes" => wusel_match::files::folder(GameId::S3).is_some(),
         // what the own menu of a game is like
-        "menus_tidy" | "menus_drawn" => value("menu") == 0 && !crate::home::look::is_settled(),
+        "menus_drawn" => crate::home::look::form() == 0,
+        "menus_tidy" => value("menu") == 0 && !crate::home::look::is_settled(),
         "front_page" | "menu_hour" if crate::home::look::is_settled() => false,
-        "menu" => !crate::home::look::is_settled(),
         // the other looks have only one
         "front_page" => value("menu") == crate::home::look::VILLAGE,
         // these looks have no evening

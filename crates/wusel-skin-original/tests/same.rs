@@ -126,6 +126,37 @@ fn a_plain_first_page_stands_as_in_the_menu_of_iv() {
     assert!(wrong.is_empty(), "{} pages differ:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// "Single player" opens another list of entries in the place of the first one: as wide, and from the same edge on. Else another
+/// button is under the pointer than the one somebody meant to press.
+#[test]
+fn entries_stay_where_they_are() {
+    let worlds = [("full", sample::original as fn(GameId) -> World), ("new", |g| World { last: None, saves: Vec::new(), ..sample::original(g) })];
+    let wrong = every_size(|size, screen| {
+        let mut out = Vec::new();
+        for game in [GameId::S1, GameId::S2, GameId::S3, GameId::S4] {
+            let skin: Rc<dyn Skin> = Rc::new(Original::with(game, Path::new(""), "en", theme_of(game)).drawn());
+            for ((name, world), language) in worlds.iter().flat_map(|w| ["de", "en", "ru"].map(|l| (w, l))) {
+                let mut d = Desk::wearing(worn(skin.clone(), Vec::new()), language, screen, sample::drawn(world(game), true));
+                let mut at = |kind: &str, first: &[&str]| {
+                    d.show(kind);
+                    first.iter().find_map(|n| d.ui.rect(id(n))).map(|r| (r.x, r.y, r.w))
+                };
+                let one = at("start", &["tutorial", "single"]);
+                let other = at("single", &["campaigns"]);
+                let Some((one, other)) = one.zip(other) else {
+                    out.push(format!("{game:?} {name} {size} {language}: {one:?} {other:?}"));
+                    continue;
+                };
+                if [one.0 - other.0, one.1 - other.1, one.2 - other.2].iter().any(|d| d.abs() > 1.5) {
+                    out.push(format!("{game:?} {name} {size} {language}: {one:?} and {other:?}"));
+                }
+            }
+        }
+        out
+    });
+    assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.join("\n"));
+}
+
 #[test]
 fn every_page_stands_as_in_the_menu_of_iv() {
     let worlds: [(&str, fn() -> World); 3] = [("full", sample::full), ("empty", sample::empty), ("room", sample::room_world)];

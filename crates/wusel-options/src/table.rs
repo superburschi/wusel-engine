@@ -254,7 +254,7 @@ pub const OPTIONS: &[Opt] = &[
     // … and has few entries, all campaigns behind one button and all maps in one list, not everything
     // where that game had it
     personal("menus_tidy", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
-    // … and is drawn by us, alike for all games, not cut out of its files
+    // … and is drawn by us, alike for all games, not cut out of its files (also in Settlers IV)
     personal("menus_drawn", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     // (it was a switch: "on" is the first of them)
     personal(

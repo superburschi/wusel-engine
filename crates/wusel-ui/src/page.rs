@@ -64,6 +64,17 @@ pub struct Page {
     /// A page that is a window: how far to the right and down in what is free it stands, 0 to 1.
     /// `None`: in the middle.
     pub spot: Option<(f32, f32)>,
+    /// The page that takes the place of this one when somebody goes on or back: what both are about, their entries, has
+    /// the same place and the same width on them, or another button is under the pointer than one meant to press.
+    pub alike: Option<Alike>,
+}
+
+/// See [`Page::alike`].
+#[derive(Clone)]
+pub struct Alike {
+    pub page: Rc<Page>,
+    /// That one says where the entries stand, and this one follows.
+    pub leads: bool,
 }
 
 /// See [`Page::about`].

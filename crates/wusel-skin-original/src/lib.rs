@@ -243,7 +243,7 @@ impl Skin for Original {
 
     fn pictures(&self) -> Vec<(String, Image)> {
         if self.drawn {
-            return coat::pictures(self.game, &self.folder, &self.language);
+            return coat::pictures(self.game, &self.folder, &self.language, self.fine);
         }
         let german = self.language == "de";
         let made = match self.game {

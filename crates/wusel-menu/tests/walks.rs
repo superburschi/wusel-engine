@@ -2259,6 +2259,56 @@ fn a_choice_in_its_own_order() {
     }
 }
 
+/// Settlers IV has our menu for it or its own, whatever somebody has chosen for all games: both are named for everybody, and
+/// from the first page of ours one gets to everything the other has.
+#[test]
+fn settlers_iv_has_two_menus() {
+    let world = |ours: bool| {
+        let mut w = sample::drawn(sample::original(GameId::S4), ours);
+        let like = w.options.iter().find(|o| o.key == "updates").cloned().unwrap();
+        w.options.push(Opt { key: "menu".into(), kind: OptKind::Choice(["original", "living"].map(|l| Named::is(l, l)).to_vec()), value: 1, ..like });
+        w.groups[0].first[1].1.push("menu".into());
+        w
+    };
+    let line = |d: &Desk| {
+        let page = d.menu.shown();
+        let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
+        assert!(!all.iter().any(|e| [id("menu-look"), id("opt:menus_drawn")].contains(&e.id)), "one line says it");
+        let Some(Value::Choice { names, at }) = all.iter().find(|e| e.id == id("opt:menu")).map(|e| &e.value) else { panic!("no choice") };
+        (names.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(" "), *at)
+    };
+    for ours in [true, false] {
+        let mut d = desk(world(ours));
+        d.show("options");
+        d.say("search", What::Text("opt-menu".into()));
+        assert_eq!(line(&d), ("Modern Original".into(), usize::from(!ours)));
+        d.say("opt:menu", What::Choose(usize::from(ours)));
+        assert_eq!(line(&d).1, usize::from(ours));
+        let set = |key: &str| d.asked(|o| matches!(o, Out::Set { key: k, .. } if k == key));
+        assert_eq!((d.asked(|o| *o == Out::Set { key: "menus_drawn".into(), value: (!ours).into() }), set("menu")), (1, 0), "that of the other games stays");
+    }
+    let mut d = desk(world(true));
+    d.show("start");
+    assert!(d.at("continue").is_some() && d.at("showcase").is_some() && d.at("campaigns").is_none());
+    for (behind, name, page) in [
+        (false, "online", "online"),
+        (false, "saves", "saves"),
+        (false, "options", "options"),
+        (true, "campaigns", "campaigns"),
+        (true, "maps", "maps"),
+        (true, "people", "profile"),
+    ] {
+        d.menu.open(&mut d.ui, "start");
+        d.wait(0.5);
+        if behind {
+            d.click("single");
+            d.wait(0.3);
+        }
+        d.click(name);
+        assert_eq!(d.menu.page(), page);
+    }
+}
+
 /// Whose the main menu is: the settings call it as the first page does, in every language.
 #[test]
 fn the_main_menu_in_the_settings() {

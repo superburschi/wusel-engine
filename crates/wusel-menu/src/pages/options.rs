@@ -222,7 +222,8 @@ impl Menu {
             all.push(self.t("needs-restart"));
         }
         if self.is_menu(o) {
-            all.extend(self.menu_ways(o).iter().zip(MANNERS.iter().rev()).map(|(name, m)| format!("{name}: {}", self.t(&format!("{m}-note")))));
+            let notes: &[&str] = if self.is_page_of_four() { &["manner-pictures", "manner-game"] } else { &MANNERS };
+            all.extend(self.menu_ways(o).iter().zip(notes.iter().rev()).map(|(name, m)| format!("{name}: {}", self.t(&format!("{m}-note")))));
         }
         let game = self.game_for(o);
         all.extend(o.values(game).into_iter().filter_map(|v| Some(format!("{}: {}", self.value_name(o, v), self.value_help(o, v, true)?))));
@@ -620,13 +621,19 @@ impl Menu {
 
     /// Whose menu it is, in the same words and the same order as at the first start: ours for all
     /// games, the game's own drawn by us, or the old one. That is for whoever looks for it, as the
-    /// looks are.
+    /// looks are. Settlers IV has none for all games, and both of its own are there for everybody.
     fn menu_ways(&self, o: &Opt) -> Vec<String> {
+        if self.is_page_of_four() {
+            return vec![self.t("preset-recommended"), self.t("original")];
+        }
         let old = self.at.options.experts || !self.at.options.text.is_empty() || self.menu_way(o) == 2;
         MANNERS.iter().rev().filter(|m| old || **m != OLD_MENU).map(|m| self.t(&format!("{m}-short"))).collect()
     }
 
     fn menu_way(&self, o: &Opt) -> usize {
+        if self.is_page_of_four() {
+            return usize::from(!self.is_drawn());
+        }
         match (self.option_value(o), self.switched("menus_drawn")) {
             (0, Some(false)) => 2,
             (0, _) => 1,
@@ -646,7 +653,7 @@ impl Menu {
         let names = self.menu_ways(o).iter().map(|n| n.as_str().into()).collect();
         let whose = Entry { value: Value::Choice { names, at }, ..self.option_entry(o, value) };
         let looks: Vec<Rc<str>> = if let OptKind::Choice(all) = &o.kind { all.iter().skip(1).map(|c| self.text(&c.text).into()).collect() } else { Vec::new() };
-        let look = (value > 0 && looks.len() > 1 && self.shows_looks(value)).then(|| {
+        let look = (value > 0 && !self.is_page_of_four() && looks.len() > 1 && self.shows_looks(value)).then(|| {
             let what = Value::Choice { names: looks, at: value as usize - 1 };
             Entry { off: whose.off, ..Entry::new(self.id("menu-look"), &self.t("options-look"), &self.t("options-look-help"), what) }
         });
@@ -663,13 +670,18 @@ impl Menu {
         if o.off.is_some() || way == self.menu_way(o) {
             return;
         }
-        if way > 0 {
-            let value = i32::from(way == 1);
+        // (what somebody has chosen for the other games stays as it is)
+        let four = self.is_page_of_four();
+        if four || way > 0 {
+            let value = i32::from(way == usize::from(!four));
             // (it is not among the others while the menu is ours)
             match self.world.options.iter().any(|o| o.key == "menus_drawn") {
                 true => self.set_option(ui, "menus_drawn", value),
                 false => self.out(Out::Set { key: "menus_drawn".into(), value }),
             }
+        }
+        if four {
+            return;
         }
         self.set_option(ui, "menu", if way == 0 { wusel_options::OUR_MENU } else { 0 });
     }

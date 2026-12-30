@@ -350,6 +350,7 @@ page-manner-old-short = 和原版一样
 page-manner-old-note = 当年的菜单，鼠标和键盘，不加任何东西
 page-manner-game-short = 游戏自己的风格
 page-manner-game-note = 采用该游戏配色的菜单，只含它的内容
+page-manner-pictures-note = 由游戏自己的图片组成，就像你熟悉的那样
 page-manner-new-short = 统一界面
 page-manner-new-note = 更适合触摸、手柄和混合各代游戏
 

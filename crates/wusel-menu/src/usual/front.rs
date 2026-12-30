@@ -19,7 +19,23 @@ use wusel_ui::{
 /// `logo`: the picture of the name; without one it stands there in letters, or it is part of what is
 /// behind the page ([`Theme::painted_name`]).
 pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Node {
-    let mut s = Start::of(page);
+    let other = page.alike.as_ref();
+    let of = |page, other, block| arrange_at(page, other, block, room, theme, logo);
+    let block = other.filter(|o| o.leads).map(|o| of(&o.page, Some(page), None).1);
+    of(page, other.map(|o| &*o.page), block).0
+}
+
+/// Where the entries of a page stand: how wide each is and how high, and where the first begins.
+#[derive(Clone, Copy)]
+struct Block {
+    broad: f32,
+    high: f32,
+    y: f32,
+}
+
+/// `other`: [`Page::alike`]. `block`: where that one has its entries, if it leads.
+fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Room, theme: &Theme, logo: Option<Id>) -> (Node, Block) {
+    let mut s = Start::with(page, other);
     (s.signs, s.size, s.letters) = (true, (34.0, 34.0), Role::Head);
     // what is seldom needed, and the way out, stand quietly below the others
     let mut few = Vec::new();
@@ -35,7 +51,8 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     let gap = if low { 8.0 } else { 12.0 };
 
     let as_wide = |i: &Item| wide(&i.name, Role::Label, theme) + 30.0 + theme.gap + 34.0;
-    let widest = few.iter().map(|i| as_wide(i)).fold(30.0 + theme.gap + 34.0, f32::max);
+    let its_few = s.alike.iter().filter(|a| a.is_tidy()).flat_map(|a| a.small.iter().chain(&a.last));
+    let widest = few.iter().chain(its_few).map(|i| as_wide(i)).fold(30.0 + theme.gap + 34.0, f32::max);
     // (two of them side by side are as wide as one of the others; where there is room every page of
     // this kind has the same width, so that nothing moves from one to the next)
     let least_broad = if slim { 440.0f32 } else { 600.0 };
@@ -44,8 +61,8 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     let news = s.news.filter(|i| i.rank == Rank::Main);
     let top = edge * 0.6;
     // (a narrow page has what is new above the name)
-    let above = if slim && s.news.is_some() { 60.0 + gap } else { 0.0 };
-    let switch = if s.switch.is_some() { SWITCH_BELOW } else { 0.0 };
+    let above = if slim && (s.news.is_some() || s.alike.as_ref().is_some_and(|a| a.news.is_some())) { 60.0 + gap } else { 0.0 };
+    let switch = s.below_the_name();
     // (where the room is short the name makes some for the plate below it)
     let name = if !low { 150.0 } else if switch > 0.0 { 68.0 } else { 84.0 };
     let party_high = if s.party.is_some() { 176.0 } else { 0.0 };
@@ -84,7 +101,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     };
     // (who is here takes the room of the last match, if there is none)
     let party = flat && !slim && last.is_none() && s.party.is_some() && half >= s.broad(300.0, 1.0, theme);
-    let mut broad = if party { half } else { broad };
+    let mut broad = block.map_or(if party { half } else { broad }, |b| b.broad);
     let mut lines = (s.all.len() + s.last.len()) as f32;
     let full = room.w - 2.0 * edge;
     let in_line = few.iter().map(|i| as_wide(i) + 8.0).sum::<f32>() - 8.0;
@@ -107,7 +124,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
     };
     // (in two columns over all of the page if need be, the last match among them)
     let mut tight = false;
-    if named.is_some() && flat && !slim && !party && (last.is_none() || s.party.is_none()) && !fits(broad, lines, last.is_some(), false) {
+    if named.is_some() && block.is_none() && flat && !slim && !party && (last.is_none() || s.party.is_none()) && !fits(broad, lines, last.is_some(), false) {
         let half = ((full - gap) / 2.0).floor().min(660.0);
         if let Some((n, i)) = last {
             s.all.insert(n, i);
@@ -148,9 +165,11 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
         stage.switch(i, Some((x, top + above, broad, name)), room, theme);
     }
 
+    let mut high = 0.0;
     let dress = |i: &Item, n: Node| n.plate(if i.rank == Rank::Main && i.id == id("continue") { Plate::Main } else { Plate::Button });
-    let placed = |first: f32| {
-        let high = ((to - first - small - 24.0) / lines.max(1.0) - gap - 1.0).clamp(least, least.max(82.0));
+    let mut placed = |first: f32| {
+        high = ((to - first - small - 24.0) / lines.max(1.0) - gap - 1.0).clamp(least, least.max(82.0));
+        high = block.map_or(high, |b| high.min(b.high));
         let (list, wide, needed) = s.entries(page.id.at(1), (broad, high), (gap, 0.0), (most, to - first), theme, dress);
         (list, wide, needed, (from + ((to - from - needed) * 0.3).max(0.0)).max(first))
     };
@@ -159,6 +178,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
         (at, Some(n)) if at.3 < n => placed(n.max(from)),
         (at, _) => at,
     };
+    let y = block.map_or(y, |b| b.y.min(to - needed).max(from.min(y)));
     stage.put(list, x, y, wide, needed);
     if !few.is_empty() {
         let need = (widest + 8.0) * columns as f32 - 8.0;
@@ -212,7 +232,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, logo: Option<Id>) -> Nod
         let x = if slim { (room.w - w) / 2.0 } else { room.w - edge - w };
         stage.put(n, x, news_at, w, 58f32.max(room.finger));
     }
-    stage.done()
+    (stage.done(), Block { broad, high, y })
 }
 
 /// What an item is besides its looks.
@@ -279,6 +299,8 @@ pub struct Start<'a> {
     pub letters: Role,
     pub news: Option<&'a Item>,
     pub party: Option<&'a Party>,
+    /// What [`Page::alike`] has, to be as wide as that.
+    pub alike: Option<Box<Start<'a>>>,
 }
 
 impl<'a> Start<'a> {
@@ -296,6 +318,7 @@ impl<'a> Start<'a> {
             letters: Role::Label,
             news: None,
             party: None,
+            alike: None,
         };
         for p in &page.parts {
             match &p.body {
@@ -320,6 +343,27 @@ impl<'a> Start<'a> {
             s.all.append(&mut s.last);
         }
         s
+    }
+
+    /// The same beside the page that takes its place.
+    pub fn with(page: &'a Page, other: Option<&'a Page>) -> Start<'a> {
+        Start { alike: other.map(|o| Box::new(Start::of(o))), ..Start::of(page) }
+    }
+
+    /// The same for a page as it is, with [`Page::alike`].
+    pub fn both(page: &'a Page) -> Start<'a> {
+        Start::with(page, page.alike.as_ref().map(|a| &*a.page))
+    }
+
+    /// The page that says where the entries of this one stand, if it is not this one itself.
+    pub fn leader(&self, page: &Page) -> Option<&Start<'a>> {
+        self.alike.as_deref().filter(|_| page.alike.as_ref().is_some_and(|a| a.leads))
+    }
+
+    /// What the way to another game takes below the name of this one, here or on the page that takes the place of this.
+    pub fn below_the_name(&self) -> f32 {
+        let there = |s: &Start| s.switch.is_some();
+        if there(self) || self.alike.as_deref().is_some_and(there) { SWITCH_BELOW } else { 0.0 }
     }
 
     /// Few entries, and the seldom ones have signs: below them side by side, or among them.
@@ -373,7 +417,9 @@ impl<'a> Start<'a> {
         };
         // (alone in its row a word stays in the middle: there is as much air behind it as its sign takes)
         let alone = if self.signs { self.size.0 + theme.gap } else { 0.0 };
-        self.all.iter().chain(&self.last).map(|i| name(i) + alone).fold(least, f32::max)
+        // (what stands quietly below them is no button there)
+        let its = self.alike.iter().flat_map(|a| a.all.iter().chain(a.last.iter().filter(|_| !a.is_tidy() || !self.last.is_empty())));
+        self.all.iter().chain(&self.last).chain(its).map(|i| name(i) + alone).fold(least, f32::max)
     }
 
     /// How high the small entries are, if the others are so high.
@@ -391,6 +437,11 @@ impl<'a> Start<'a> {
     /// How wide the small entries are side by side, if each has its name.
     pub fn small_wide(&self, theme: &Theme) -> f32 {
         (self.small.len() + self.last.len()) as f32 * (self.word(theme) + BETWEEN) - BETWEEN + 1.0
+    }
+
+    /// The same, and as much as the page needs that takes the place of this one.
+    pub fn small_wide_of_both(&self, theme: &Theme) -> f32 {
+        self.alike.iter().map(|a| a.small_wide(theme)).fold(self.small_wide(theme), f32::max)
     }
 
     /// The small entries side by side, `wide` in all and so high. With signs each has its word below
@@ -500,7 +551,7 @@ impl<'a> Start<'a> {
         }
         let mut all = vec![list.height(Len::Units(h)), space().height(Len::Units(apart))];
         if alone {
-            let few = Start { last: Vec::new(), small: self.small.clone(), all: Vec::new(), ..*self };
+            let few = Start { last: Vec::new(), small: self.small.clone(), all: Vec::new(), alike: None, ..*self };
             all.push(few.below(w, small_high, theme));
             for i in &self.last {
                 all.extend([space().height(Len::Units(gap.0 + 1.0)), entry(i)]);

@@ -30,8 +30,8 @@ pub(super) enum Which {
     /// Of this game, with its name in one of its own languages. `true`: with finer pictures, if the
     /// player has them.
     Original(GameId, &'static str, bool),
-    /// Our own menu for this game, with its name in this language.
-    Drawn(GameId, &'static str),
+    /// Our own menu for this game, with its name in this language. `true`: that is a finer picture, if the player has one.
+    Drawn(GameId, &'static str, bool),
 }
 
 /// What the pages lie over.
@@ -74,24 +74,24 @@ fn played() -> String {
     settings::get().last_tribe.unwrap_or_default()
 }
 
-/// Our own menu for this game in place of the one it had. (Settlers IV has one menu, made of its own pictures.)
-fn drawn(g: GameId) -> bool {
-    g != GameId::S4 && options::on("menus_drawn")
+/// Our own menus for the games in place of those they had.
+fn drawn() -> bool {
+    options::on("menus_drawn")
 }
 
-/// The menu is that of Settlers IV: there is nothing to choose about what it is like.
+/// The menu is that of Settlers IV: ours for it or the one made of its pictures, and none for all games.
 pub fn is_settled() -> bool {
     original(None) == Some(GameId::S4)
 }
 
-/// Whose menu it is: the option `menu`, but Settlers IV has one menu, whatever somebody has chosen before there was that.
+/// Whose menu it is: the option `menu`, but Settlers IV has its own, whatever somebody has chosen before there was that.
 pub fn form() -> i32 {
     if is_settled() { 0 } else { options::value("menu") }
 }
 
 /// This game can lend its menu: ours for it needs nothing of its files, not even its name.
 fn lends(g: GameId) -> bool {
-    files::folder(g).is_some_and(|f| drawn(g) || Original::is_there(g, &f))
+    files::folder(g).is_some_and(|f| drawn() || Original::is_there(g, &f))
 }
 
 /// The original game whose menu it is: of the match it lies over, else the one chosen last, else
@@ -125,16 +125,16 @@ impl Asked {
             folk: if option == 6 { folk_of(&played()) } else { "" },
             guests: options::on("guests"),
             fine: fine(),
-            drawn: options::on("menus_drawn"),
+            drawn: drawn(),
             under,
         }
     }
 
     /// Looks at the disk.
     pub fn which(&self) -> Which {
-        let of = |g: GameId| match self.drawn && g != GameId::S4 {
-            true => Which::Drawn(g, self.language),
-            false => Which::Original(g, self.language, self.fine && g == GameId::S4 && crate::hd::folder().is_some()),
+        let of = |g: GameId| {
+            let fine = self.fine && g == GameId::S4 && crate::hd::folder().is_some();
+            if self.drawn { Which::Drawn(g, self.language, fine) } else { Which::Original(g, self.language, fine) }
         };
         let option = if !self.setup && is_settled() { 0 } else { self.option };
         if option != 0
@@ -161,7 +161,7 @@ impl Which {
         match self {
             // (the menu itself has another look)
             Which::Original(..) | Which::Drawn(..) if under.part && form() != 0 => None,
-            Which::Original(g, ..) | Which::Drawn(g, _) => Some(g),
+            Which::Original(g, ..) | Which::Drawn(g, ..) => Some(g),
             Which::Ours(0) => under.game,
             Which::Ours(_) | Which::Stone(_) => None,
         }
@@ -177,10 +177,10 @@ impl Which {
                 files::folder(g).hash(&mut h);
                 format!("{}{language}{}{:x}", tag(g), if fine { "-fine-" } else { "" }, h.finish() as u32)
             }
-            Which::Drawn(g, language) => {
+            Which::Drawn(g, language, fine) => {
                 let mut h = DefaultHasher::new();
                 files::folder(g).hash(&mut h);
-                format!("drawn-{}{language}{:x}", tag(g), h.finish() as u32)
+                format!("drawn-{}{language}{}{:x}", tag(g), if fine { "-fine-" } else { "" }, h.finish() as u32)
             }
         }
     }
@@ -206,8 +206,8 @@ impl Which {
                 }
             }
             // (it needs nothing of what an old menu was made of)
-            Which::Drawn(g, language) => match files::folder(g).map(|f| Original::with(g, &f, language, "")) {
-                Some(o) => Rc::new(o.drawn()),
+            Which::Drawn(g, language, fine) => match files::folder(g).map(|f| Original::with(g, &f, language, "")) {
+                Some(o) => Rc::new(o.fine(fine).drawn()),
                 None => Which::Ours(0).skin(unit),
             },
             Which::Ours(_) => {

@@ -35,7 +35,7 @@ fn world(name: &str, game: GameId) -> World {
         "untidy" => sample::untidy(game),
         _ => sample::original(game),
     };
-    World { only: Some(game), ..world }
+    sample::drawn(World { only: Some(game), ..world }, desk::drawn())
 }
 
 fn kinds(world: &str) -> Vec<&'static str> {

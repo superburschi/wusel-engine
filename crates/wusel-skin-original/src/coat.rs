@@ -22,6 +22,9 @@ use wusel_ui::{
 /// So large is the ground of a page before it begins again, in pixels.
 const PAGE: (u32, u32) = (1344, 832);
 
+/// How round the corners of buttons and pages are in the menus of all four games, in pixels of a plate.
+const ROUND: f32 = 16.0;
+
 /// Colours as they are written in a theme.
 struct Coat {
     /// What the pages stand on, and buttons are made of: from its dark to its light places.
@@ -58,7 +61,7 @@ fn coat(game: GameId) -> Coat {
             field: 0x3a_20_12,
             metal: [0xd9_a5_66, 0x8c_5a_2e, 0x2c_16_09],
             line: 0x75_48_24,
-            round: 6.0,
+            round: ROUND,
             nails: true,
             ink: 0xff_f1_d0,
             note: 0xe6_cd_a0,
@@ -71,7 +74,7 @@ fn coat(game: GameId) -> Coat {
             field: 0x12_28_20,
             metal: [0xe4_cc_8b, 0xa0_85_49, 0x2e_26_10],
             line: 0x4a_76_62,
-            round: 4.0,
+            round: ROUND,
             nails: true,
             ink: 0xf8_f4_dc,
             note: 0xc6_d6_bc,
@@ -84,7 +87,7 @@ fn coat(game: GameId) -> Coat {
             field: 0x0b_14_30,
             metal: [0xf1_d2_7a, 0xb9_8d_32, 0x3b_2a_0c],
             line: 0x3c_58_98,
-            round: 16.0,
+            round: ROUND,
             nails: false,
             ink: 0xff_ff_ff,
             note: 0xc4_d2_f2,
@@ -97,7 +100,7 @@ fn coat(game: GameId) -> Coat {
             field: 0x24_27_14,
             metal: [0xd8_cd_92, 0x8d_7f_45, 0x26_23_11],
             line: 0x70_73_44,
-            round: 5.0,
+            round: ROUND,
             nails: true,
             ink: 0xff_f8_dc,
             note: 0xdc_d8_b0,
@@ -189,8 +192,8 @@ fn seed(game: GameId) -> u32 {
     game as u32 * 100 + 7
 }
 
-/// `folder`: where the game is, for its name.
-pub fn pictures(game: GameId, folder: &Path, language: &str) -> Vec<(String, Image)> {
+/// `folder`: where the game is, for its name. `fine`: as [`crate::Original::fine`].
+pub fn pictures(game: GameId, folder: &Path, language: &str, fine: bool) -> Vec<(String, Image)> {
     let c = coat(game);
     let seed = seed(game);
     let of = |(kind, dark, light): &(Made, u32, u32), seed| Stuff::new(kind, hue(*dark), hue(*light), seed);
@@ -218,7 +221,7 @@ pub fn pictures(game: GameId, folder: &Path, language: &str) -> Vec<(String, Ima
     .map(|(name, of, rim, mood)| (format!("coat.{name}"), plate(of, &rim, mood)))
     .collect();
     all.push(("coat.page".into(), ground(game)));
-    all.extend(crate::logo(game, folder, language, false).map(|i| ("coat.logo".into(), i)));
+    all.extend(crate::logo(game, folder, language, fine).map(|i| ("coat.logo".into(), i)));
     all
 }
 
@@ -249,7 +252,7 @@ mod tests {
         };
         for game in GAMES {
             let c = coat(game);
-            let all = pictures(game, Path::new(""), "en");
+            let all = pictures(game, Path::new(""), "en", false);
             for (name, i) in &all {
                 if name.ends_with("-lit") && name.contains("button") {
                     continue;

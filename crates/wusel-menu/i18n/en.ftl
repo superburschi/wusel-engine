@@ -356,6 +356,7 @@ page-manner-old-short = As in the original
 page-manner-old-note = the old menu, mouse and keyboard, nothing added
 page-manner-game-short = In the style of the game
 page-manner-game-note = its own menu in its colours, with only what belongs to it
+page-manner-pictures-note = made of the pictures of the game, as one knows it
 page-manner-new-short = One interface for all games
 page-manner-new-note = better for touch, controllers and mixing games
 

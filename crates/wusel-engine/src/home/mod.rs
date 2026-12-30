@@ -1042,7 +1042,7 @@ impl Home {
     /// The game whose pointer the pages have.
     pub fn pointer(&self) -> Option<GameId> {
         match self.look.which {
-            Which::Original(g, ..) | Which::Drawn(g, _) => Some(g),
+            Which::Original(g, ..) | Which::Drawn(g, ..) => Some(g),
             Which::Ours(_) | Which::Stone(_) => None,
         }
     }
