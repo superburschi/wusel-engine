@@ -42,8 +42,9 @@ impl Label {
         match (&mut self.on, on) {
             // the label stays where it came up
             (Some((old, spot, since)), Some(new)) if *old == new => {
-                if !shown {
-                    if self.rests && !self.quiet && (at.0 - spot.0).hypot(at.1 - spot.1) > STILL {
+                // (from where it came to rest, not from the last message: a mouse sends many small steps)
+                if !shown && (!self.rests || (at.0 - spot.0).hypot(at.1 - spot.1) > STILL) {
+                    if self.rests {
                         *since = Instant::now();
                     }
                     *spot = at;
@@ -141,6 +142,11 @@ mod tests {
         l.moved(Some(1), (6.0, 6.0));
         assert_eq!(l.on.unwrap().2, begun);
         l.moved(Some(1), (16.0, 6.0));
+        assert!(l.on.unwrap().2 > begun);
+        // also where each step is a small one
+        let begun = l.on.unwrap().2;
+        std::thread::sleep(Duration::from_millis(5));
+        (1..=4).for_each(|n| l.moved(Some(1), (16.0 + n as f32, 6.0)));
         assert!(l.on.unwrap().2 > begun);
         // the next one while a label is there comes at once
         l.at_once();
