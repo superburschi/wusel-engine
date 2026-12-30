@@ -4,6 +4,7 @@
 
 use crate::maps::{Game, What, made, rock, small, tree};
 use crate::set::Found;
+use std::sync::LazyLock;
 use wusel_formats::defines::MAP_OBJECT_TYPES;
 
 /// How large our own models are that were made as large as they are beside people.
@@ -92,6 +93,15 @@ const AGAINST_THE_FLAT: &[(u16, f32)] = &[
 /// `stage`: how far it has grown. Trees: 0 to 2 while they grow, 3 grown, 4 falling, then lying, and from 10 on
 /// there is only the stump. Plants of fields: 3 is ripe, 4 cut, 5 rotten.
 pub fn object(number: u16, stage: u8) -> Shown {
+    // (a large map asks for hundreds of thousands)
+    static ALL: LazyLock<Vec<[Shown; STAGES]>> = LazyLock::new(|| (0..=290).map(|number| std::array::from_fn(|stage| find(number, stage as u8))).collect());
+    ALL.get(usize::from(number)).map_or(Shown::Unknown, |stages| stages[usize::from(stage).min(STAGES - 1)])
+}
+
+/// From the last of them on they look alike.
+const STAGES: usize = 11;
+
+fn find(number: u16, stage: u8) -> Shown {
     let Some(mut what) = looks(number, stage) else { return Shown::Unknown };
     if let Shown::Stands(what) = &mut what {
         what.size *= AGAINST_THE_FLAT.iter().find(|(n, _)| *n == number).map_or(1.0, |(_, times)| *times);
@@ -265,13 +275,19 @@ pub fn fires(file: &str) -> &'static [[f32; 3]] {
     }
 }
 
-/// The models of all of them.
-pub fn names() -> impl Iterator<Item = &'static str> {
-    let all = (1..=290).flat_map(|number| (0..=5).filter_map(move |stage| match object(number, stage) {
+/// The models of one of them, however far it has grown.
+pub fn files(number: u16) -> impl Iterator<Item = &'static str> {
+    let shown = (0..=5).filter_map(move |stage| match object(number, stage) {
         Shown::Stands(what) | Shown::Falls(what) | Shown::Lies(what) => Some(what.file),
         _ => None,
-    }));
-    all.chain(["stump"]).collect::<std::collections::BTreeSet<_>>().into_iter()
+    });
+    shown.chain(TREE.contains(&number).then_some("stump"))
+}
+
+/// Can it come to any map while a match runs, because somebody plants it or drives it into the ground?
+pub fn sown(number: u16) -> bool {
+    const SOWN: [&str; 9] = ["PEG", "WHEAT", "GRAPE", "AGAVE", "SUNFLOWER", "HIVE", "SHADOWHERB", "MUSHROOM_DARK", "FLOWER"];
+    (1..=22).contains(&number) || SOWN.iter().any(|with| name(number).starts_with(with))
 }
 
 #[cfg(test)]
@@ -284,6 +300,17 @@ mod tests {
         let known = MAP_OBJECT_TYPES.iter().filter(|(n, _)| *n > 0);
         let missing: Vec<_> = known.filter(|(n, _)| object(*n as u16, 3) == Shown::Unknown).collect();
         assert!(missing.is_empty(), "{missing:?}");
+    }
+
+    /// What is sown has to be there from the beginning: nobody waits for a model while the corn grows.
+    #[test]
+    fn what_is_planted_is_known() {
+        use wusel_formats::defines::MAP_OBJECT_TYPES;
+        for with in ["PEG01", "WHEAT1", "WHEAT2", "GRAPE", "AGAVE", "SUNFLOWER", "HIVE", "MUSHROOM_DARK1", "MUSHROOM_DARK3", "FLOWER1", "FLOWER5"] {
+            let number = MAP_OBJECT_TYPES.iter().find(|(_, name)| name.trim_start_matches("OBJECT_") == with).map(|(n, _)| *n as u16);
+            assert!(number.is_some_and(|n| sown(n) && files(n).next().is_some()), "{with}");
+        }
+        assert!(files(1).any(|file| file == "stump") && !sown(60));
     }
 
     #[test]

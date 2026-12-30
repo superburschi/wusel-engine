@@ -316,19 +316,16 @@ terms! {
         /// Something bursts in fire
         Burst "burst",
         Lightning "lightning",
-        /// Dark magic in the air, and what it does where it arrives
+        /// Dark magic in the air
         Bolt "bolt",
-        Curse "curse",
-        /// The same of slime
+        /// Slime in the air, and what it does where it arrives
         Slime "slime",
         Slimy "slimy",
         /// Of mushrooms, on their way
         Spores "spores",
-        // Good magic: something comes or is gone, somebody is stronger, something grows, somebody freezes
-        Sparkle "sparkle",
-        Blessing "blessing",
-        Growth "growth",
-        Frost "frost",
+        // Of any colour: sparks that rise and go out, and a cloud that comes once and is gone
+        Glitter "glitter",
+        Mist "mist",
     }
 }
 

@@ -20,7 +20,7 @@ fn everything_of_the_fourth_game_has_a_model() {
     let ours = tenth.painted(files.clone());
     let sets = Sources::new(vec![Box::new(tenth), Box::new(ours)], std::path::Path::new(&fourth), files).sets;
     let mut without = Vec::new();
-    for name in names(0..5) {
+    for name in names(0..5, 1..=290) {
         if sets.thing(Thing::Named(name)).unwrap().is_none() {
             without.push(name.to_string());
         }

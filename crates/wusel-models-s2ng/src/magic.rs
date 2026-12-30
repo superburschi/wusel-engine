@@ -77,7 +77,7 @@ pub fn effects(smoke: [f32; 4]) -> Vec<Effect> {
             gap: around(0.004, 0.002),
             denser: Curve::eased(1.0, 0.0),
             // from fire to smoke
-            brighter: Curve([2.4, -3.2, 0.95, 0.0]),
+            brighter: Curve([2.9, -3.3, 0.55, 0.0]),
             ..cloud("burst", [1.0, 0.42, 0.08, 1.0])
         },
         // A column of light from the sky
@@ -92,13 +92,18 @@ pub fn effects(smoke: [f32; 4]) -> Vec<Effect> {
             ..sparks("lightning", [0.85, 0.93, 1.0, 1.0])
         },
         trail(Effect { size: around(0.8, 0.2), ..cloud("bolt", [0.42, 0.12, 0.6, 0.85]) }),
-        cloud("curse", [0.36, 0.14, 0.5, 0.85]),
         trail(Effect { size: around(0.7, 0.2), ..cloud("slime", [0.45, 0.72, 0.12, 0.95]) }),
         Effect { speed: around([0.0, 0.5, 0.0], [1.3, 0.4, 1.3]), ..cloud("slimy", [0.45, 0.72, 0.12, 0.9]) },
         trail(Effect { size: around(0.6, 0.2), ..cloud("spores", [0.78, 0.6, 0.85, 0.6]) }),
-        sparks("sparkle", [0.35, 0.7, 1.0, 1.0]),
-        sparks("blessing", [1.0, 0.7, 0.2, 1.0]),
-        sparks("growth", [0.45, 1.0, 0.35, 1.0]),
-        sparks("frost", [0.5, 0.85, 1.0, 1.0]),
+        // White: whoever shows them gives them a colour
+        Effect {
+            many: 260,
+            size: around(0.42, 0.24),
+            gap: around(0.0035, 0.0025),
+            // (they flash, then have their colour)
+            brighter: Curve([2.6, -4.4, 3.2, 0.0]),
+            ..sparks("glitter", [0.95, 0.95, 0.95, 1.0])
+        },
+        cloud("mist", [0.94, 0.94, 0.94, 0.85]),
     ]
 }

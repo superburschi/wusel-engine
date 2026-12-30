@@ -335,36 +335,74 @@ pub fn swimmer(picture: u16) -> Option<Beast> {
 /// The effect that is an arrow over a place, for whoever learns the game.
 pub const POINTER: u16 = 57;
 
-/// What an effect of the files is in the air, and its size. What belongs to a house, flies or is an animal is told
-/// in another way.
-pub fn effect(number: u16) -> Option<(Puff, f32)> {
-    Some(match number {
-        2 => (Puff::Hit, 0.8),
-        3 | 85 => (Puff::Splash, 1.0),
-        4 | 62 | 63 => (Puff::Collapse, 0.6),
-        6 => (Puff::Slimy, 0.5),
-        20 | 21 => (Puff::Spores, 1.0),
-        // Fire from the sky, snow that melts in it, whatever flies and falls
-        22 | 30..=32 => (Puff::Burst, 0.8),
-        66 => (Puff::Burst, 1.3),
-        23 | 49 | 50 => (Puff::Lightning, 1.0),
-        // Gifts, other goods, and all that comes or is gone by magic; a shield, and courage
-        24..=29 | 33 | 34 | 38 | 39 | 51..=56 | POINTER => (Puff::Sparkle, 1.0),
-        // Land bears fruit, animals and fish come
-        36 | 37 | 42 | 43 | 48 => (Puff::Growth, 1.0),
-        35 | 41 => (Puff::Blessing, 1.0),
-        44 | 45 | 47 => (Puff::Frost, 1.0),
-        40 => (Puff::Curse, 1.0),
-        46 | 67..=69 => (Puff::Reek, 0.7),
-        58 | 60 | 61 | 77 => (Puff::Collapse, 1.0),
-        65 => (Puff::Slimy, 1.0),
-        59 | 64 | 70..=76 | 79..=83 => (Puff::Smoulder, 0.6),
-        78 => (Puff::Flames, 0.6),
-        107 | 112 | 113 => (Puff::Hit, 0.6),
-        114 => (Puff::Burst, 1.5),
-        100.. => (Puff::Sparkle, 1.0),
-        _ => return None,
-    })
+/// A cloud of an effect.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Part {
+    pub puff: Puff,
+    /// Beside the size of the picture, if it goes by that, else by itself
+    pub size: f32,
+    /// Seconds until it begins
+    pub late: f32,
+    pub look: Look,
+}
+
+/// Where the colour and the size of a cloud come from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Look {
+    /// It is as it is
+    Own,
+    /// Those of the effect's picture
+    Picture,
+    /// This colour, and the size of the picture
+    Of([f32; 3]),
+}
+
+const fn own(puff: Puff, size: f32) -> Part {
+    Part { puff, size, late: 0.0, look: Look::Own }
+}
+
+const fn seen(puff: Puff, size: f32) -> Part {
+    Part { puff, size, late: 0.0, look: Look::Picture }
+}
+
+/// A cloud of this colour, as large as the picture.
+const fn dust(colour: [f32; 3], size: f32, late: f32) -> Part {
+    Part { puff: Puff::Mist, size, late, look: Look::Of(colour) }
+}
+
+const SOOT: [f32; 3] = [0.42, 0.36, 0.33];
+const GREY: [f32; 3] = [0.66, 0.66, 0.68];
+const EARTH: [f32; 3] = [0.5, 0.36, 0.2];
+const FLASH: [f32; 3] = [1.0, 0.95, 0.62];
+
+/// What an effect of the files is in the air. What belongs to a house, flies or is an animal is told in another way.
+pub fn effect(number: u16) -> &'static [Part] {
+    match number {
+        2 => const { &[own(Puff::Hit, 1.2)] },
+        3 | 85 => const { &[own(Puff::Splash, 1.0)] },
+        4 | 62 | 63 => const { &[own(Puff::Collapse, 1.1), dust(EARTH, 0.35, 0.0)] },
+        6 => const { &[own(Puff::Slimy, 0.5)] },
+        20 | 21 => const { &[own(Puff::Spores, 1.0)] },
+        // Fire from the sky, snow that melts in it
+        22 | 30..=32 => const { &[own(Puff::Burst, 1.6), dust(SOOT, 0.4, 0.5)] },
+        // Whatever flies and falls: a flash of light. A manacopter burns longer, and black smoke is left of it
+        66 => const { &[dust(FLASH, 1.4, 0.0), own(Puff::Burst, 1.0), dust(GREY, 0.8, 0.3)] },
+        114 => const { &[dust(SOOT, 1.0, 0.0), own(Puff::Burst, 2.8), Part { late: 0.25, ..own(Puff::Burst, 2.2) }, dust(SOOT, 0.8, 0.7)] },
+        23 | 49 | 50 => const { &[own(Puff::Lightning, 1.0), Part { late: 0.1, ..own(Puff::Burst, 0.5) }] },
+        // Gifts, other goods, and all that comes or is gone by magic; a shield, courage; land bears fruit, animals
+        // and fish come; somebody freezes
+        24..=29 | 33..=39 | 41..=45 | 47 | 48 | 51..=56 => const { &[seen(Puff::Glitter, 1.0), seen(Puff::Mist, 0.6)] },
+        40 | 46 => const { &[seen(Puff::Mist, 1.0), Part { late: 0.2, ..seen(Puff::Glitter, 0.7) }] },
+        // (dark smoke has a light edge in the pictures)
+        67..=69 => const { &[own(Puff::Reek, 0.7)] },
+        58 | 60 | 61 | 77 => const { &[dust(GREY, 1.6, 0.0), own(Puff::Collapse, 0.7)] },
+        65 => const { &[own(Puff::Slimy, 1.0)] },
+        59 | 64 | 70..=76 | 79..=83 => const { &[own(Puff::Smoulder, 0.6)] },
+        78 => const { &[own(Puff::Flames, 0.9), own(Puff::Burst, 0.5)] },
+        107 | 112 | 113 => const { &[own(Puff::Hit, 0.6)] },
+        100.. => const { &[seen(Puff::Glitter, 1.0)] },
+        _ => &[],
+    }
 }
 
 /// An animal on land. (What swims is shown by its movement in the water alone.)
@@ -400,7 +438,7 @@ mod tests {
         assert!(people.is_empty(), "{people:?}");
         // (what flies, belongs to somebody or is an animal is no effect of its own)
         let others = [0, 1, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 84];
-        let effects: Vec<_> = wusel_formats::defines::EFFECTS.iter().filter(|(n, _)| !others.contains(n) && effect(*n as u16).is_none()).collect();
+        let effects: Vec<_> = wusel_formats::defines::EFFECTS.iter().filter(|(n, _)| !others.contains(n) && effect(*n as u16).is_empty() && *n != POINTER as i32).collect();
         assert!(effects.is_empty(), "{effects:?}");
         let swims = [10, 11, 12, 15];
         let animals: Vec<_> = ANIMAL_TYPES.iter().filter(|(n, _)| (1..=17).contains(n) && !swims.contains(n) && beast(*n as u16).is_none()).collect();

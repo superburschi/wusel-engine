@@ -415,7 +415,7 @@ fn debug_guises(scene: &mut Scene, list: &str) {
 /// being built, so far), `:h<percent>` (health). `c<cmd>` runs a
 /// command on the newest spawned entity: `cwork:<type>:<n>` workshop order,
 /// `ctrade:<GOOD>:<n>` export order, `ctarget` trade target = previous
-/// building, `chide[:<GOOD>]` a disguise, for a thief with his loot. Returns the first spawn position.
+/// building, `chide[:<GOOD>]` a disguise, for a thief with his loot, `cfill` calls soldiers into a tower. Returns the first spawn position.
 fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
     use wusel_game::grid::{Pos, Spiral};
     let local = scene.player;
@@ -595,6 +595,11 @@ fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
                         if let Some(s) = game.entities.settler_mut(last) {
                             s.carrying = good as u8;
                         }
+                        None
+                    }
+                    "fill" => {
+                        game.ensure_tower(last);
+                        game.tower_command(last, wusel_game::military::TowerOp::Fill);
                         None
                     }
                     "target" => Some(Command::SetTradeTarget {

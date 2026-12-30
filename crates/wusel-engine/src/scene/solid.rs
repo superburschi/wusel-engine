@@ -22,7 +22,9 @@ use wusel_game::military::missile;
 use wusel_game::vehicle::{TURN_SUB, vt};
 use wusel_game::world::{Edge, World, flag};
 use wusel_gpu::Camera;
+use wusel_gpu3d::camera::Edges;
 use wusel_gpu3d::{Pace, Renderer, View};
+use wusel_land::Shape;
 use wusel_threads::pieces::Pieces;
 use wusel_view_3d::fourth::{Angel, Animal, Built, Changed, Craft, Critter, Effect, Fields, Fourth, House, Missile, Person, Pile, Shot, Told, Vehicle, words};
 use wusel_view_3d::pick::{Sight, Spot};
@@ -119,7 +121,7 @@ impl Fields for Land {
     }
 }
 
-type Made = anyhow::Result<Played<Fourth>>;
+type Made = anyhow::Result<(Played<Fourth>, Land)>;
 
 /// The picture in 3D of one scene.
 #[derive(Default)]
@@ -134,11 +136,21 @@ pub(super) struct Solid {
     land: Option<Land>,
     /// Upper left corners and sizes of the pictures of houses, by tribe and type.
     pictures: HashMap<(u8, u16), ([i16; 2], [i16; 2])>,
+    /// Colours and sizes of effects, by their numbers.
+    flashes: HashMap<u16, ([f32; 3], f32)>,
     /// The next picture is in 3D.
     pub on: bool,
     /// Pixels of the target that it fills.
     pub part: (u32, u32),
     last: Option<Instant>,
+    /// See [`Scene::solid_spent`].
+    spent: [f32; 6],
+}
+
+/// For whoever measures ([`wusel_view_3d::view::Show::watch`]).
+fn milliseconds() -> f64 {
+    static FROM: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+    FROM.elapsed().as_secs_f64() * 1000.0
 }
 
 /// What a card refuses while something is made with it is an error of that; otherwise it would be the end of
@@ -205,7 +217,9 @@ impl Scene {
             self.solid.failed = None;
             return;
         }
-        if self.solid.played.is_none() && self.solid.failed.is_none() {
+        // (the script of a map may bring what was nowhere on it before)
+        let lacks = self.solid.played.as_ref().is_some_and(Played::lacks);
+        if (self.solid.played.is_none() || lacks) && self.solid.failed.is_none() {
             if self.solid.coming.is_none() {
                 self.begin_solid(gpu, format);
             }
@@ -218,7 +232,7 @@ impl Scene {
             if let Some(made) = made {
                 self.solid.coming = None;
                 match made {
-                    Ok(played) => self.solid.played = Some(played),
+                    Ok((played, land)) => (self.solid.played, self.solid.land) = (Some(played), Some(land)),
                     Err(error) => {
                         log::warn!("no picture in 3D: {error:#}");
                         self.solid.failed = Some(format!("{error:#}"));
@@ -237,7 +251,6 @@ impl Scene {
 
     fn begin_solid(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) {
         let land = Land::of(self.session.game(), self.mil.fog.as_ref());
-        self.solid.land = Some(land.clone());
         let (gpu, wait, players) = (gpu.clone(), crate::solid::waits(), self.sides());
         let (send, coming) = channel();
         let make = move || {
@@ -255,6 +268,7 @@ impl Scene {
                     players: &players,
                     houses: Vec::new(),
                     people: Vec::new(),
+                    guards: Vec::new(),
                     piles: Vec::new(),
                     vehicles: Vec::new(),
                     animals: Vec::new(),
@@ -265,7 +279,8 @@ impl Scene {
                     about: ([0.0; 2], 0.0),
                 };
                 let choice = wusel_view_3d::fourth::Choice { apart: true, ..Default::default() };
-                Played::fourth(&gpu, renderer, &*crate::solid::sources()?, &told, &choice)
+                let played = Played::fourth(&gpu, renderer, &*crate::solid::sources()?, &told, &choice)?;
+                Ok((played, land.clone()))
             };
             _ = send.send(allowed(&gpu, new));
         };
@@ -296,7 +311,8 @@ impl Scene {
     fn advance_pose(&mut self) -> Option<View> {
         let now = Instant::now();
         let last = self.solid.last.replace(now);
-        let dt = if crate::solid::waits() { 0.0 } else { last.map_or(0.0, |l| (now - l).as_secs_f32().min(0.1)) };
+        // (pictures taken one by one: the camera is where it wants to be)
+        let dt = if crate::solid::waits() { 60.0 } else { last.map_or(0.0, |l| (now - l).as_secs_f32().min(0.1)) };
         let (center, view) = self.with_pose(|pose, site| {
             pose.tick(dt);
             pose.settle(site, dt);
@@ -310,15 +326,27 @@ impl Scene {
     pub(super) fn prepare_solid(&mut self, gpu: &Gpu) {
         let Some(view) = self.advance_pose() else { return self.solid.on = false };
         self.solid.view = Some(view);
-        let about = Played::<Fourth>::about(&view);
-        self.tell_solid(gpu, about);
+        let begun = Instant::now();
+        self.tell_solid(gpu, &view);
+        let told = begun.elapsed().as_secs_f32() * 1000.0;
         let part = self.solid.part;
         if let Some(played) = &mut self.solid.played {
+            if crate::solid::waits() {
+                played.show.watch = Some(milliseconds);
+            }
             played.prepare(gpu, part, &view);
+            let [land, crowd, hand, card] = played.show.spent;
+            self.solid.spent = [told, begun.elapsed().as_secs_f32() * 1000.0 - told, land, crowd, hand, card];
         }
     }
 
-    fn tell_solid(&mut self, gpu: &Gpu, about: ([f32; 2], f32)) {
+    /// Milliseconds of the processor for the last picture in 3D: looking at the match, all the rest, and of that
+    /// the parts of `Show::spent`.
+    pub(crate) fn solid_spent(&self) -> Option<[f32; 6]> {
+        self.in_3d().then_some(self.solid.spent)
+    }
+
+    fn tell_solid(&mut self, gpu: &Gpu, view: &View) {
         let players = self.sides();
         let viewer = self.viewer();
         let tick_f = self.tick_f();
@@ -332,7 +360,8 @@ impl Scene {
         let caught: HashMap<_, _> = self.mil.nets.iter().filter(|n| throws[usize::from(n.owner)]).filter_map(|n| Some((n.over, n.since?))).collect();
         let new = Land::of(g, self.mil.fog.as_ref());
         let changed = self.solid.land.as_ref().map(|old| old.changed(&new)).unwrap_or_default();
-        let around = Around::new(&g.world, about, tick_f);
+        let about = Played::<Fourth>::about(view);
+        let around = Around::new(&g.world, view, tick_f);
         let mut told = Told {
             time: tick_f / TICKS_PER_SECOND as f32,
             size: new.size,
@@ -341,6 +370,7 @@ impl Scene {
             players: &players,
             houses: Vec::new(),
             people: Vec::new(),
+            guards: Vec::new(),
             piles: Vec::new(),
             vehicles: Vec::new(),
             animals: Vec::new(),
@@ -365,10 +395,13 @@ impl Scene {
                     let seen = fog < FOG;
                     let hurt = if seen { self.damage.level(g, e) as u8 } else { 0 };
                     told.houses.push(house(g, e, b, tick_f, (kind.tribe, kind.btype), picture, hurt, seen));
+                    if seen && around.sees(e.pos) {
+                        told.guards.extend(guards(g, e, b, &around));
+                    }
                 }
                 _ if fog >= FOG && !matches!(e.kind, Kind::Pile(_)) => {}
                 Kind::Pile(p) => {
-                    if p.amount == 0 || fog >= 6 || !around.has(e.pos) {
+                    if p.amount == 0 || fog >= 6 || !around.sees(e.pos) {
                         continue;
                     }
                     let at = |e: &Entity| (e.pos.x as u16, e.pos.y as u16);
@@ -400,7 +433,7 @@ impl Scene {
                     });
                 }
                 Kind::Settler(s) => {
-                    if !s.visible || !around.has(e.pos) {
+                    if !s.visible || !around.sees(e.pos) {
                         continue;
                     }
                     let role = disguise::role(g, e, s, viewer);
@@ -460,7 +493,7 @@ impl Scene {
             }
         }
         for (id, a) in g.animals.iter() {
-            if !g.world.inside(a.pos) || self.mil.fog_at(a.pos) >= FOG || !around.has(a.pos) {
+            if !g.world.inside(a.pos) || self.mil.fog_at(a.pos) >= FOG || !around.sees(a.pos) {
                 continue;
             }
             let age = tick_f - a.step_start as f32;
@@ -610,7 +643,8 @@ impl Scene {
             let Some(dir) = (0..16).find(|d| gfx.first_frame(job, *d).is_some()) else { continue };
             if age < gfx.frame_count(job, dir).max(1) as f32 {
                 let id = whence(ef.start, ef.at, Pos::new(ef.effect.into(), 0));
-                effects.push(Effect { id, kind: ef.effect, at: [ef.at.x as f32, ef.at.y as f32], since: around.since(ef.start) });
+                let (colour, size) = *self.solid.flashes.entry(ef.effect).or_insert_with(|| flash(gfx, job, dir));
+                effects.push(Effect { id, kind: ef.effect, at: [ef.at.x as f32, ef.at.y as f32], since: around.since(ef.start), colour, size });
             }
         }
     }
@@ -621,7 +655,7 @@ impl Scene {
         let seconds = |ticks: f32| ticks.max(0.0) / TICKS_PER_SECOND as f32;
         for f in &self.mil.critters.flyers {
             let Some(beast) = words::flier(f.job) else { continue };
-            if self.mil.fog_at(f.from) >= FOG || !around.has(f.from) && !around.has(f.to) {
+            if self.mil.fog_at(f.from) >= FOG || !around.passes(f.from, f.to) {
                 continue;
             }
             let age = (around.tick - f.start as f32).max(0.0);
@@ -632,7 +666,7 @@ impl Scene {
             let Some(beast) = words::swimmer(s.job) else { continue };
             let age = around.tick - s.start as f32;
             let long = self.sets.get(8).map_or(0, |gfx| gfx.frame_count(usize::from(s.job), s.dir));
-            if self.mil.fog_at(s.at) >= FOG || !around.has(s.at) || age >= long as f32 {
+            if self.mil.fog_at(s.at) >= FOG || !around.sees(s.at) || age >= long as f32 {
                 continue;
             }
             let to = s.at.step(s.dir as u8);
@@ -702,6 +736,36 @@ fn house(g: &Game, e: &Entity, b: &Building, tick_f: f32, (tribe, kind): (u8, u1
     }
 }
 
+/// The soldiers in a tower, those on its roof first. (Whoever guards the door is on the map.)
+fn guards(g: &Game, e: &Entity, b: &Building, around: &Around) -> Vec<Person> {
+    let Some((tower, info)) = g.mil.towers.get(&e.id).zip(g.building_info(e.tribe, b.btype)) else { return Vec::new() };
+    let mut there: Vec<_> = tower.slots.iter().zip(&info.soldiers).filter(|(id, _)| **id != 0 && **id != tower.guard).collect();
+    there.sort_by_key(|(_, spot)| !spot.top);
+    let person = |(id, spot): (&u32, &wusel_formats::gamedata::SoldierSpot)| {
+        let who = g.entities.get(*id)?;
+        let Kind::Settler(s) = &who.kind else { return None };
+        let shoots = s.anim > 0;
+        Some(Person {
+            id: number(who),
+            kind: wusel_game::folk::moves_like(s.stype),
+            tribe: wusel_game::folk::person(who.tribe, s.stype),
+            owner: e.owner,
+            at: [e.pos.x as f32, e.pos.y as f32],
+            aside: [0.0; 2],
+            dir: if shoots { s.dir % 6 } else { spot.direction.rem_euclid(6) as u8 },
+            movement: s.anim,
+            walks: false,
+            works: shoots,
+            since: around.since(s.anim_start),
+            good: 0,
+            home: Some(e.id as u32),
+            falls: false,
+            caught: None,
+        })
+    };
+    there.into_iter().filter_map(person).collect()
+}
+
 /// How a map goes around the world: columns, rows, and how far a row is shifted beyond the edge.
 type Round = Option<[i32; 3]>;
 
@@ -738,28 +802,57 @@ pub(super) fn wayside(round: Round, from: Pos, to: Pos, part: f32) -> [f32; 2] {
     [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part]
 }
 
-/// What is so close to the camera that it has to be told, and at what moment.
+/// What has to be told for this picture, and at what moment.
 struct Around {
-    wide: f32,
+    height: Pieces<u8>,
+    shape: Shape,
     round: Round,
     middle: [f32; 2],
     far: f32,
+    edges: Edges,
+    /// How far each repetition of the map is away that is close enough
+    moved: Vec<[f32; 2]>,
     tick: f32,
 }
 
 impl Around {
-    /// `about` is in units of the world.
-    fn new(w: &World, (at, far): ([f32; 2], f32), tick: f32) -> Around {
+    fn new(world: &World, view: &View, tick: f32) -> Around {
         let field = wusel_view_3d::maps::FOURTH.field;
+        let (at, far) = Played::<Fourth>::about(view);
         let row = at[1] / (wusel_land::DEEP * field);
+        let round = round(world);
+        let shape = Shape { columns: world.w, rows: world.h, field, round: round.map(|r| r[2]) };
+        let moved = wusel_gpu3d::land::rounds(&shape, at, far).iter().map(|r| r.moved).collect();
         // (a little more, for what is large)
-        Around { wide: wusel_land::DEEP, round: round(w), middle: [at[0] / field + row / 2.0, row], far: far / field + 4.0, tick }
+        Around { height: world.height.clone(), shape, round, middle: [at[0] / field + row / 2.0, row], far: far / field + 4.0, edges: view.edges(), moved, tick }
     }
 
+    /// Is it close enough to the camera? That is for what is large, and for what goes on while nobody looks: smoke
+    /// does not begin again because somebody looks there again.
     fn has(&self, p: Pos) -> bool {
         let [c, r] = self.closest([self.middle[0], self.middle[1]], [p.x as f32, p.y as f32]);
         let (dc, dr) = (c - self.middle[0], r - self.middle[1]);
-        (dc - dr / 2.0).hypot(dr * self.wide) < self.far
+        (dc - dr / 2.0).hypot(dr * wusel_land::DEEP) < self.far
+    }
+
+    /// Could somebody who is there or on the way there be in the picture, or their shadow?
+    fn sees(&self, p: Pos) -> bool {
+        self.passes(p, p)
+    }
+
+    /// The same for somebody between two places.
+    fn passes(&self, a: Pos, b: Pos) -> bool {
+        /// Units around a place: somebody, what they carry, how far they still have to go, and a long shadow
+        const ROOM: f32 = 9.0;
+        let place = |p: Pos| {
+            let Shape { columns, rows, .. } = self.shape;
+            let index = p.y.clamp(0, rows - 1) * columns + p.x.clamp(0, columns - 1);
+            let [x, z] = self.shape.at(p.x as f32, p.y as f32);
+            [x, f32::from(self.height[index as usize]) * wusel_view_3d::maps::FOURTH.rise(), z]
+        };
+        let (from, to) = (place(a), place(b));
+        let way = [0, 1, 2].map(|i| to[i] - from[i]);
+        self.moved.iter().any(|[x, z]| self.edges.pass([from[0] + x, from[1], from[2] + z], ROOM, way))
     }
 
     fn closest(&self, from: [f32; 2], to: [f32; 2]) -> [f32; 2] {
@@ -776,9 +869,28 @@ impl Around {
 }
 
 
+/// The colour of what an effect shows, as bright as can be, and how large it becomes, in units of the world.
+fn flash(gfx: &wusel_formats::gfx::GfxFile, job: usize, dir: usize) -> ([f32; 3], f32) {
+    let many = gfx.frame_count(job, dir);
+    let (mut sum, mut large) = ([0.0f32; 3], 0.0f32);
+    for part in 1..8 {
+        let Some(Ok(image)) = gfx.frame(job, dir, many * part / 8).map(|i| gfx.image(i)) else { continue };
+        let size = if image.half_scale() { 32.0 } else { 16.0 };
+        large = large.max(image.width.max(image.height) as f32 / size);
+        for dot in image.rgba.chunks_exact(4) {
+            let [r, g, b, a] = [dot[0], dot[1], dot[2], dot[3]].map(|v| f32::from(v) / 255.0);
+            // (dark edges and grey smoke say little about the colour)
+            let bright = r.max(g).max(b);
+            let weight = a * bright * (0.1 + bright - r.min(g).min(b));
+            sum = [sum[0] + r * weight, sum[1] + g * weight, sum[2] + b * weight];
+        }
+    }
+    let most = sum[0].max(sum[1]).max(sum[2]);
+    (if most > 0.0 { sum.map(|v| v / most) } else { [1.0; 3] }, large)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::objects::{OBJECTS_SET, Sets, object_look};
     use std::collections::HashMap;
     use wusel_view_3d::fourth::objects::{Shown, name, object, turned};
@@ -855,5 +967,52 @@ mod tests {
         }
         assert!(looked > 200, "only {looked} of them have a picture and a model");
         assert!(wrong.is_empty(), "should be so many times as large: {wrong:#?}");
+    }
+
+    /// All maps of all folders in `WUSEL_DATA` and `MORE_MAPS`.
+    fn maps() -> Vec<std::path::PathBuf> {
+        let mut folders: Vec<_> = ["WUSEL_DATA", "MORE_MAPS"].iter().filter_map(std::env::var_os).map(std::path::PathBuf::from).collect();
+        let mut found = Vec::new();
+        while let Some(folder) = folders.pop() {
+            for path in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()) {
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("map")) {
+                    found.push(path);
+                }
+            }
+        }
+        found
+    }
+
+    /// Whatever a map brings along can be seen in 3D. (That each of them has a model is tested with those.)
+    #[test]
+    fn everything_on_all_maps_is_known() {
+        use wusel_view_3d::{fourth::words, maps::numbered};
+        let mut without = std::collections::BTreeMap::<String, usize>::new();
+        for path in maps() {
+            let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let Ok(map) = wusel_formats::map::MapFile::open(&path) else { continue };
+            let Ok(world) = wusel_game::world::World::from_map(&map) else { continue };
+            let mut miss = |what: String| *without.entry(format!("{name}: {what}")).or_default() += 1;
+            let objects: std::collections::BTreeSet<u16> = world.deco.iter().copied().filter(|number| *number > 0).collect();
+            objects.into_iter().filter(|number| object(*number, 3) == Shown::Unknown).for_each(|number| miss(format!("object {number}")));
+            let grounds: std::collections::BTreeSet<u8> = world.ground.iter().copied().collect();
+            grounds.into_iter().filter(|number| numbered(*number).is_none()).for_each(|number| miss(format!("ground {number}")));
+            for house in map.buildings().unwrap_or_default() {
+                let kind = u16::from(house.kind);
+                if words::house(kind).is_none() && words::monument(0, kind).is_none() {
+                    miss(format!("house {kind}"));
+                }
+            }
+            for who in map.settlers().unwrap_or_default().iter().map(|who| u16::from(who.kind)).filter(|kind| *kind < 200) {
+                // (the donkey and the manakopter are no people)
+                if words::trade(who).is_none() && ![56, 60, 67, 68].contains(&who) {
+                    miss(format!("settler {who}"));
+                }
+            }
+            map.piles().unwrap_or_default().iter().filter(|pile| words::ware(pile.good).is_none()).for_each(|pile| miss(format!("goods {}", pile.good)));
+        }
+        assert!(without.is_empty(), "nobody has said what this looks like: {without:#?}");
     }
 }

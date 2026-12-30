@@ -6,6 +6,7 @@
 
 pub mod objects;
 mod piles;
+mod roofs;
 pub mod words;
 
 use std::collections::BTreeSet;
@@ -206,6 +207,9 @@ pub struct Effect {
     pub at: [f32; 2],
     /// Seconds since it began
     pub since: f32,
+    /// The colour of its pictures, as bright as can be, and how large they are, in units of the world
+    pub colour: [f32; 3],
+    pub size: f32,
 }
 
 /// A small animal that is only there to be seen: in the air, or once out of the water.
@@ -243,6 +247,8 @@ pub struct Told<'a> {
     /// All of them, however far they are
     pub houses: Vec<House>,
     pub people: Vec<Person>,
+    /// Soldiers in a house ([`Person::home`]): those on its roof first, each house's one after another
+    pub guards: Vec<Person>,
     pub piles: Vec<Pile>,
     pub vehicles: Vec<Vehicle>,
     pub animals: Vec<Animal>,
@@ -358,6 +364,10 @@ pub struct Fourth {
     felled: Table<u32, Felled>,
     /// On which nodes something burns all the time
     fires: Table<u32, &'static str>,
+    /// Where soldiers stand on the houses in stock
+    roofs: Table<usize, Vec<[f32; 3]>>,
+    /// See [`Played::lacks`]
+    lacks: bool,
 }
 
 /// Seconds between two changes of the land.
@@ -368,6 +378,8 @@ const SQUARE: i32 = 8;
 const RUINS: f32 = 9.0;
 /// How large people are against those of the second game, whose houses are the same.
 const LARGE: f32 = 1.3;
+/// More than any house has places for soldiers.
+const GUARDS: usize = 12;
 /// How large border stones are against those of the second game.
 const POST: f32 = 0.5;
 /// From this step of the fog on nothing is to be seen but the ground, and hardly that.
@@ -406,10 +418,12 @@ fn node_of(shape: &Shape, index: usize) -> Node {
     (index as i32 % shape.columns, index as i32 / shape.columns)
 }
 
-/// The names of all that may grow, lie or drive about there.
-pub fn names(tribes: impl Iterator<Item = u8>) -> impl Iterator<Item = &'static str> + Send {
+/// The names of all that may grow, lie or drive about in a match of these tribes. `on`: the objects of its map. Whatever else comes
+/// later is in [`Played::lacks`].
+pub fn names(tribes: impl Iterator<Item = u8>, on: impl Iterator<Item = u16>) -> impl Iterator<Item = &'static str> + Send {
     let own = ["stubble", "wheat", "vines", "granite", "heap", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch", "arrow", "net", "angel", "pointer"];
-    let all: BTreeSet<_> = objects::names().chain(own).chain(tribes.flat_map(words::monuments).copied()).collect();
+    let on: BTreeSet<u16> = on.chain((1..=290).filter(|number| objects::sown(*number))).collect();
+    let all: BTreeSet<_> = on.into_iter().flat_map(objects::files).chain(own).chain(tribes.flat_map(words::monuments).copied()).collect();
     all.into_iter()
 }
 
@@ -447,7 +461,9 @@ impl Played<Fourth> {
         let wanted = Wanted { houses, folks, alive: true };
         let mut all = everybody(&wanted.folks, &words::beasts());
         all.extend(machines.into_iter().map(Who::Machine));
-        let loaded = load(gpu, &renderer, sources, (&wanted, names(told.players.iter().map(|p| p.1)), (1.0, Country::Green)), &all)?;
+        let nodes = usize::from(told.size.0) * usize::from(told.size.1);
+        let names = names(told.players.iter().map(|p| p.1), (0..nodes).map(|i| told.fields.object(i).0));
+        let loaded = load(gpu, &renderer, sources, (&wanted, names, (1.0, Country::Green)), &all)?;
         let (realm, land) = Fourth::new(told, cast);
         Ok(Played::of(gpu, renderer, loaded, realm, land))
     }
@@ -455,6 +471,12 @@ impl Played<Fourth> {
     /// Has to be called for every picture.
     pub fn tell(&mut self, told: &Told) {
         self.realm.show(told, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
+    }
+
+    /// Something has come to the map that nothing on it looked like before (the script of a map can bring anything). Its model is there
+    /// if all of it is made again.
+    pub fn lacks(&self) -> bool {
+        self.realm.lacks
     }
 }
 
@@ -529,6 +551,8 @@ impl Fourth {
             near: Table::default(),
             felled: Table::default(),
             fires: Table::default(),
+            roofs: Table::default(),
+            lacks: false,
         };
         fourth.hidden = (0..nodes).map(|i| fourth.amid(i)).collect();
         let heights = (0..nodes).map(|i| fourth.rise(fields, i)).collect();
@@ -586,6 +610,7 @@ impl Fourth {
         for house in &told.houses {
             self.house(told, stage, house);
         }
+        self.guards(told, stage, ground);
         self.ruins(told, stage);
         for vehicle in &told.vehicles {
             self.vehicle(stage, ground, vehicle);
@@ -608,11 +633,22 @@ impl Fourth {
                 }
                 continue;
             }
-            let Some((puff, size)) = words::effect(effect.kind) else { continue };
             let [x, z] = self.shape.at(effect.at[0], effect.at[1]);
-            if let Some(puff) = stage.air.as_ref().and_then(|air| air.puff(puff)) {
-                let at = [x, ground.height(x, z), z];
-                stage.blows(digest((effect.id, 77)), Cloud { size, ..Cloud::new(puff, at, effect.since, effect.id as u32) });
+            let at = [x, ground.height(x, z), z];
+            for (i, part) in words::effect(effect.kind).iter().enumerate() {
+                let Some(puff) = stage.air.as_ref().and_then(|air| air.puff(part.puff)) else { continue };
+                if effect.since <= part.late {
+                    continue;
+                }
+                // (the clouds of magic are about four units wide)
+                let wide = (effect.size / 4.0).clamp(0.4, 2.0);
+                let (tint, times) = match part.look {
+                    words::Look::Own => ([1.0; 3], 1.0),
+                    words::Look::Picture => (effect.colour, wide),
+                    words::Look::Of(colour) => (colour, wide),
+                };
+                let cloud = Cloud::new(puff, at, effect.since - part.late, effect.id as u32 ^ i as u32);
+                stage.blows(digest((effect.id, 77, i)), Cloud { size: part.size * times, tint, ..cloud });
             }
         }
         for critter in &told.critters {
@@ -837,6 +873,12 @@ impl Fourth {
         if !matches!(shown, Shown::Falls(_) | Shown::Lies(_)) {
             self.felled.remove(&index);
         }
+        if let Shown::Stands(what) | Shown::Falls(what) | Shown::Lies(what) = shown {
+            if stock.missing(what.file) && !self.lacks {
+                self.lacks = true;
+                log::info!("{} has come to the map ({}), which was nowhere on it", what.file, objects::name(object.0));
+            }
+        }
         match shown {
             Shown::Stands(what) if what.file == maps::STUBBLE => {
                 // (flat as it is, it has to follow the ground)
@@ -943,6 +985,36 @@ impl Fourth {
         }
         stage.house(&seen);
         self.smokes(stage, house, stood, &place);
+    }
+
+    /// Whoever keeps watch on a tower. Where a model has room for fewer than there are, the others are inside.
+    fn guards(&mut self, told: &Told, stage: &mut Stage, ground: Ground) {
+        let mut before = (0, 0);
+        for guard in &told.guards {
+            let Some(id) = guard.home else { continue };
+            before = if before.0 == id { (id, before.1 + 1) } else { (id, 0) };
+            let Some(stood) = self.houses.get(&id).filter(|h| h.gone.is_none() && h.seen) else { continue };
+            let (Looks::Home(home), place) = (stood.looks, self.place(&stage.stock, stood)) else { continue };
+            if self.far(told, [place.at[0], place.at[2]]) > stood.fit.wide {
+                continue;
+            }
+            let size = LARGE * (1.0 + 0.04 * f32::from(words::rank(guard.kind).saturating_sub(1)));
+            let spots = self.roofs.entry(home).or_insert_with(|| {
+                let house = &stage.stock.homes[home].home;
+                let [x, _, z] = Place::new([0.0; 3], house.turn, 1.0).within([0.0, 0.0, 1.0]);
+                house.model.meshes.get(1).map_or(Vec::new(), |mesh| roofs::spots(mesh, house.ends, [x, z], LARGE / place.size, GUARDS))
+            });
+            let Some(spot) = spots.get(before.1) else { continue };
+            let [x, y, z] = place.on(*spot);
+            let Some(trade) = words::trade(guard.kind) else { continue };
+            let act = words::movement(guard.movement);
+            let doing = act.doing.filter(|_| guard.works).unwrap_or(Doing::Stand);
+            // (whoever has nothing to do looks away from the house)
+            let turn = if guard.works { way(&self.shape, guard.dir.into()) } else { towards([x - place.at[0], z - place.at[2]]) };
+            let actor = Actor::new(Who::Person(self.by(guard.tribe), trade), [x, z], turn, self.color(guard.owner));
+            let actor = actor.doing(doing, guard.since, None).holds(words::weapon(guard.kind).or(act.holds));
+            stage.person(&Actor { id: Some(guard.id), size, up: y - ground.height(x, z), ..actor }, ground);
+        }
     }
 
     /// Nobody lives in it and nothing moves there, but some have a fire.
