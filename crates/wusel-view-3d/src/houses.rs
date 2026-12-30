@@ -217,6 +217,9 @@ pub fn yard(game: Game, shape: &Shape, node: Node, fit: &Fit) -> Yard {
         // (to the flag, also from one end of the world to the other)
         let [dx, dz] = shape.place(steps(game, (1, 1)));
         [x + dx, z + dz]
+    } else if game == Game::Fourth {
+        // (the map says where its people have trodden the grass)
+        at
     } else {
         [at[0] + 0.2 * fit.wide, at[1] + 0.75 * fit.wide]
     };
