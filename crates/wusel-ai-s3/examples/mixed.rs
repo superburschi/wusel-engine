@@ -47,7 +47,7 @@ fn seat(text: &str) -> Result<(Tribe, Computer), String> {
 }
 
 fn show(m: &Match, players: &[u8], list: bool) {
-    let minute = m.tick() * m.tick_ms() / 60_000;
+    let minute = m.seconds() as u32 / 60;
     let Some(mixed) = m.mixed() else { return };
     for &n in players {
         let text = if let Some(g) = mixed.s2().filter(|_| mixed.plays_s2(n)) {
@@ -212,10 +212,10 @@ fn run() -> Result<(), String> {
     show(&m, &players, list);
     let mut crew = Crew::default();
     let (mut worst, mut sum) = (Duration::ZERO, Duration::ZERO);
-    let (mut faults, every) = (0, number("every", 5) * 60_000 / m.tick_ms());
+    let (mut faults, every) = (0, m.beat().minutes(number("every", 5)));
     let mut owners = BTreeMap::new();
     let mut ordered = BTreeMap::<String, u32>::new();
-    for tick in 0..number("minutes", 30) * 60_000 / m.tick_ms() {
+    for tick in 0..m.beat().minutes(number("minutes", 30)) {
         let orders = crew.think(&m);
         for (player, order) in orders.iter().filter(|(_, o)| matches!(o, Order::S3(_))) {
             *ordered.entry(format!("{player} {}", name(order))).or_default() += 1;

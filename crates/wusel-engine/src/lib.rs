@@ -3597,7 +3597,7 @@ fn without_window(args: Args) -> Result<()> {
                         scene.ui_frame();
                     }
                 }
-                scene.advance(every * wusel_game::game::MS_PER_TICK as f32);
+                scene.advance(every * wusel_game::game::BEAT.length());
             }
             return Ok(());
         }
@@ -3606,7 +3606,7 @@ fn without_window(args: Args) -> Result<()> {
             let players: Vec<u8> = list.split(',').filter_map(|p| p.trim().parse().ok()).collect();
             let mut views = split::make_views(&gpu, format, &scene, &players, args.zoom);
             for _ in 0..20 {
-                split::advance(&mut scene, &mut views, None, wusel_game::game::MS_PER_TICK as f32);
+                split::advance(&mut scene, &mut views, None, wusel_game::game::BEAT.length());
             }
             return shot::render_to_png(&gpu, format, args.size, path, |view, w, h| {
                 until_loaded(|| {

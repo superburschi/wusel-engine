@@ -233,7 +233,7 @@ fn play(job: &Job, rules: &Rules) -> Result<String, String> {
     let players: Vec<u8> = (1..=m.players()).filter(|&p| m.guest_computer(p).is_some()).collect();
     let [first, second] = players[..] else { return Err("not two players".into()) };
     let seats = [first, second];
-    let ticks_a_minute = 60_000 / m.tick_ms();
+    let ticks_a_minute = m.beat().minutes(1);
     let look = |m: &Match| seats.map(|p| Look::at(m.s3().expect("Settlers III"), p - 1));
     let mut crew = Crew::default();
     let mut orders = Vec::new();

@@ -211,7 +211,7 @@ impl Stage {
 impl Other {
     fn go_on(&mut self, dt: f32) {
         options::use_cores();
-        let tick = self.game.tick_ms() as f32;
+        let tick = self.game.beat().length();
         self.dt += dt;
         // after a pause of the machine it does not have to catch up
         self.acc = (self.acc + dt * 1000.0).min(4.0 * tick);
@@ -224,7 +224,7 @@ impl Other {
     }
 
     fn render(&mut self, gpu: &Gpu, target: &TextureView, view: View, center: [f32; 2]) {
-        let part = self.acc / self.game.tick_ms() as f32;
+        let part = self.acc / self.game.beat().length();
         let (size, zoom) = view.drawn(self.shown());
         self.land.look(&self.game, &[(center, zoom)], std::mem::take(&mut self.dt), part, size);
         self.land.render(gpu, target, size, &self.game);
@@ -854,7 +854,7 @@ fn begin(path: &Path, dice: &mut Dice, stop: &AtomicBool) -> Result<Option<(Matc
     }
     let Some(mut game) = arrange(&map, map.setup("")?, dice)? else { return Ok(None) };
     let mut crew = Crew::default();
-    for _ in 0..before(map.game()) * 60_000 / game.tick_ms().max(1) {
+    for _ in 0..game.beat().minutes(before(map.game())) {
         anyhow::ensure!(!stop.load(Ordering::Relaxed), "the pages are gone");
         let orders = crew.think(&game);
         game.step(&orders);

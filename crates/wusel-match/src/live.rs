@@ -129,7 +129,7 @@ impl Live {
     /// Ticks take so long that they should be begun early ([`Live::begin`]), and there is another
     /// core for it. If the copy is what makes the match fall behind, there is none for a while.
     pub fn is_slow(&self) -> bool {
-        let too_dear = self.copy > self.longest && self.copy + self.longest > Duration::from_millis(self.tick_ms().into());
+        let too_dear = self.copy > self.longest && self.copy + self.longest > Duration::from_secs(1) / self.beat().per_second();
         self.longest > LONG && pool::count() > 1 && !too_dear
     }
 

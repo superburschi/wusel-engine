@@ -103,7 +103,7 @@ impl Viewer {
     /// How somebody is doing, for the list.
     pub fn about(&self, who: Who) -> String {
         let behind = match self.other(who).map(|o| o.behind) {
-            Some(Some(ticks)) => u64::from(ticks) * u64::from(self.game().tick_ms()) / 1000,
+            Some(Some(ticks)) => self.game().beat().seconds(ticks),
             _ => return tr!("show-is-loading"),
         };
         let mut all = Vec::new();
@@ -160,7 +160,7 @@ impl Viewer {
             }
             Did::Jump => {
                 let begin = room.clock().map_or(0, |c| c.start());
-                let seconds = u64::from(now.tick.saturating_sub(begin)) * u64::from(self.game().tick_ms()) / 1000;
+                let seconds = self.game().beat().seconds(now.tick.saturating_sub(begin));
                 tr!("show-jump-by", name = name, time = clock(seconds).as_str())
             }
         };

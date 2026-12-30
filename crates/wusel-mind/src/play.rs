@@ -185,7 +185,7 @@ pub struct Player {
 
 /// Seconds of a match at normal speed.
 pub fn seconds(m: &Match) -> u32 {
-    (u64::from(m.tick()) * u64::from(m.tick_ms()) / 1000) as u32
+    m.seconds() as u32
 }
 
 impl Player {

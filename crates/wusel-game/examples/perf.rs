@@ -1,6 +1,6 @@
 //! Simulation speed of a map with a computer player on every seat:
 //! `perf <map> [ticks] [level]` prints ms/tick per 1000-tick window and the
-//! phase profile (`Game::prof`). Full speed (1x) leaves `MS_PER_TICK` (71 ms)
+//! phase profile (`Game::prof`). Full speed (1x) leaves the 14th part of a second
 //! per tick for simulation and rendering together.
 //!
 //! `perf <map> <ticks> 0 <settlers> [carriers|walk|war]`: no computer players, but that many

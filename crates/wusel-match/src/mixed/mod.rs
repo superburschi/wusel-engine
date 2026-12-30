@@ -34,7 +34,7 @@ use crate::save_layout;
 use people::EYES;
 use serde::{Deserialize, Serialize};
 use wusel_formats_s3::map::StartGoods;
-use wusel_game::game::{Command as S4Command, Game, MS_PER_TICK};
+use wusel_game::game::{Command as S4Command, Game, TICKS_PER_SECOND};
 use wusel_game::grid::Pos;
 use wusel_s2::State as S2;
 use wusel_s2::geometry::Pt;
@@ -60,7 +60,8 @@ pub(crate) struct Rest {
     pub grid: Grid,
     /// Empty without Settlers II.
     pub link: Link,
-    /// Milliseconds that Settlers IV is behind. Its ticks are longer.
+    /// How much Settlers IV is behind, whose ticks are longer: in parts of a millisecond, [`TICKS_PER_SECOND`] of them,
+    /// so that a tick has a whole number of them, a thousand.
     behind: u32,
     /// Orders for its next tick.
     orders: Vec<(u8, S4Command)>,
@@ -213,9 +214,9 @@ impl Mixed {
                 s3.step();
             }
         }
-        self.rest.behind += crate::S2_MS * (100 + self.rest.ahead) / 100;
-        while self.rest.behind >= MS_PER_TICK {
-            self.rest.behind -= MS_PER_TICK;
+        self.rest.behind += crate::S2_MS * TICKS_PER_SECOND * (100 + self.rest.ahead) / 100;
+        while self.rest.behind >= 1000 {
+            self.rest.behind -= 1000;
             let orders = std::mem::take(&mut self.rest.orders);
             self.s4.step(&orders);
         }
@@ -243,7 +244,7 @@ impl Mixed {
     /// Milliseconds since the last tick of Settlers IV, `passed` after the last one of the match,
     /// for smooth movements.
     pub fn since_s4(&self, passed: f32) -> f32 {
-        self.rest.behind as f32 + passed * (100 + self.rest.ahead) as f32 / 100.0
+        self.rest.behind as f32 / TICKS_PER_SECOND as f32 + passed * (100 + self.rest.ahead) as f32 / 100.0
     }
 
     /// Which node of Settlers II lies on which cells.

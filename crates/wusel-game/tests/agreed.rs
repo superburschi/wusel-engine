@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 use wusel_formats::{install, map::MapFile};
 use wusel_game::agreed::{Agreed, TOWN_RESTS};
 use wusel_game::entity::{Activity, Building, Id, Kind, PileRole, Settler};
-use wusel_game::game::{Command, Game, MS_PER_TICK};
+use wusel_game::game::{Command, Game, TICKS_PER_SECOND};
 use wusel_game::grid::{Pos, Spiral};
 use wusel_game::military::{MilEvent, SQUAD_LEADER, bt};
 use wusel_game::notices::Notice;
@@ -126,7 +126,7 @@ fn standoff(agreed: Agreed) -> Option<(Game, Vec<Id>)> {
 #[test]
 fn the_peace_ends_on_its_tick() {
     let Some((mut g, all)) = standoff(PEACE) else { return };
-    let end = 120_000u32.div_ceil(MS_PER_TICK);
+    let end = 120 * TICKS_PER_SECOND;
     assert_eq!(g.peace_ends(), end);
     let before = health(&g);
     let mut heard = Vec::new();

@@ -176,17 +176,17 @@ fn network(game: Game) {
     let Some(book) = book(game) else { return };
     let path = file(&made(game, "far friends", &[("players", "2")]), "network");
     let (m, _) = begin(&path, game, &book);
-    let tick_ms = m.tick_ms();
+    let tick_ms = m.beat().length();
     let hub = Hub::new(60);
     let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, m, 1, vec![2]);
     hub.borrow_mut().join(1, 2);
     let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", book);
-    let (mut acc, mut crew) = (0, Crew::default());
+    let (mut acc, mut crew) = (0.0, Crew::default());
     for ms in (0..40_000u32).step_by(10) {
         hub.borrow_mut().advance(10);
         host.poll();
         guest.poll();
-        acc += 10;
+        acc += 10.0;
         while acc >= tick_ms && host.can_tick() {
             acc -= tick_ms;
             host.tick();

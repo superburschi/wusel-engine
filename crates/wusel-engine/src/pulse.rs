@@ -169,7 +169,7 @@ mod tests {
                 let (now, stands) = (start + Duration::from_millis(u64::from(n) * 16), (from..from + long).contains(&(n * 16)));
                 left += if stands { 0 } else { 16 };
                 (tick, left) = (tick + left / 71, left % 71);
-                pace.look(now, tick, 71, 1.0);
+                pace.look(now, tick, 71.0, 1.0);
                 w.look(now, pace.behind(), Some(Net::Waits)).is_some()
             })
         };

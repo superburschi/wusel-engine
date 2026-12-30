@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::entity::{Id, Kind};
 use crate::folk::Effect;
-use crate::game::{Game, MS_PER_TICK};
+use crate::game::{BEAT, Game};
 use crate::grid::Pos;
 use crate::magic::spell;
 use crate::military::{DARK_TRIBE, bt};
@@ -94,13 +94,13 @@ impl Agreed {
 /// Computer players set out so long before the peace ends, to be there in time.
 pub(crate) const SET_OUT: u32 = 840;
 /// The last minute of the peace is announced.
-const LAST_MINUTE: u32 = 60_000 / MS_PER_TICK;
+const LAST_MINUTE: u32 = BEAT.minutes(1);
 
 impl Game {
     /// The first tick on which people can attack.
     pub fn peace_ends(&self) -> u32 {
-        let ms = u64::from(self.tweaks.agreed.peace) * 60_000 * u64::from(100 + self.ahead);
-        ms.div_ceil(u64::from(MS_PER_TICK) * 100) as u32
+        let ticks = u64::from(BEAT.minutes(self.tweaks.agreed.peace.into()));
+        (ticks * u64::from(100 + self.ahead)).div_ceil(100) as u32
     }
 
     /// How long the peace still lasts, in ticks.
