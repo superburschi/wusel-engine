@@ -755,6 +755,24 @@ impl Game for Answers<'_> {
         self.own().ships.iter().map(ship).collect()
     }
 
+    fn ship_at(&self, at: Point) -> Option<usize> {
+        let state = self.state;
+        let at = names::rules_point(at);
+        if !state.world.size().contains(at) {
+            return None;
+        }
+        // Sails stand in front of the two nodes above the ship.
+        let below = [Dir::SE, Dir::SW].map(|dir| state.world.next(at, dir));
+        let ships = &self.own().ships;
+        [at].into_iter().chain(below).find_map(|p| {
+            let there = |waits: bool| {
+                let is = |id: ObjId| state.pos(id) == p && (state.ship(id).state == ShipState::ExpeditionWaiting) == waits;
+                ships.iter().position(|&id| is(id))
+            };
+            there(true).or_else(|| there(false))
+        })
+    }
+
     fn outline(&self, layers: ui::Layers) -> ui::Outline {
         let land = &self.eyes.scene.land;
         ui::Outline {

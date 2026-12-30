@@ -1661,6 +1661,9 @@ impl Ui {
             return self.press_place(game, at);
         }
         if self.road.is_none() {
+            if self.press_ship(game, at) {
+                return out;
+            }
             let window = match () {
                 _ if game.house(at).is_some() => Window::House(at),
                 _ if game.trade(at).is_some() => Window::Trade(at),
@@ -1696,6 +1699,37 @@ impl Ui {
             self.open(game, Window::Road);
         }
         out
+    }
+
+    /// Shows a ship in the register, or closes it when it shows that one. Return to the Roots has a
+    /// window for a clicked ship, too.
+    fn press_ship(&mut self, game: &dyn Game, at: Point) -> bool {
+        if !self.options.find_ships || game.house(at).is_some() || game.trade(at).is_some() {
+            return false;
+        }
+        let Some(ship) = game.ship_at(at) else { return false };
+        let ships = game.ships();
+        let Some(there) = ships.get(ship) else { return false };
+        // One that waits for orders often lies in front of a harbour's road or its flag, and is meant all
+        // the same. Any other leaves the shore to whoever wants to build there; sails are only in front of it.
+        let node = game.node(at);
+        let hull = there.at == at;
+        let taken = node.flag.is_some() || node.road || node.attack.is_some() || node.site.is_some();
+        let free = match (there.expedition.is_some(), hull) {
+            (true, true) => true,
+            (true, false) => node.flag.is_none(),
+            (false, true) => !taken,
+            (false, false) => !taken && !node.free_for_flag,
+        };
+        if !free {
+            return false;
+        }
+        let shown = |w: &Open| matches!(w.window, Window::Ships(_)) && w.state.page == ship;
+        match self.windows.iter().position(shown) {
+            Some(i) => self.close(i),
+            None => self.open(game, Window::Ships(ship)),
+        }
+        true
     }
 
     /// In the first game a click puts the pointer on a place; the next one there, or already

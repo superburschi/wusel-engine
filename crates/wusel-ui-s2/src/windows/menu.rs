@@ -80,6 +80,8 @@ pub fn main(cx: &Ctx) -> Layout {
             (io::STOCK, cx.t(148), Window::Stock),
         ],
     );
+    let waits = || cx.game.ships().iter().position(|s| s.expedition.is_some());
+    let ship = if cx.opt.find_ships { waits().unwrap_or(0) } else { 0 };
     row_of(
         &mut l,
         118,
@@ -88,7 +90,7 @@ pub fn main(cx: &Ctx) -> Layout {
         &[
             (136, cx.t(147), Window::Productivity),
             (133, cx.t(140), Window::Military),
-            (175, cx.t(187), Window::Ships(0)),
+            (175, cx.t(187), Window::Ships(ship)),
         ],
     );
     for (i, buttons) in extra.chunks(3).enumerate() {

@@ -32,6 +32,9 @@ pub struct Options {
     pub statistics_from_lowest: bool,
     /// "2/5" in the ship register.
     pub ship_numbers: bool,
+    /// A click on a ship, the letter about an expedition, and the main selection lead to the page of
+    /// that ship. In the original one turns the pages of the register until it comes.
+    pub find_ships: bool,
     /// The outline map has the map's proportions and a frame around what is seen. In the
     /// original it is always square.
     pub true_map: bool,
@@ -100,6 +103,7 @@ impl Options {
             diplomacy: false,
             statistics_from_lowest: false,
             ship_numbers: false,
+            find_ships: false,
             true_map: false,
             grey_idle: false,
             largest_first: false,
@@ -137,6 +141,7 @@ impl Options {
             find_buildings: true,
             statistics_from_lowest: true,
             ship_numbers: true,
+            find_ships: true,
             true_map: true,
             grey_idle: true,
             largest_first: true,

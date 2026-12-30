@@ -85,6 +85,12 @@ pub trait Game {
     /// Oldest first.
     fn messages(&self) -> Vec<Message>;
     fn ships(&self) -> Vec<Ship>;
+    /// Which of [`Self::ships`] a click on a node means: one that waits for orders before others.
+    fn ship_at(&self, at: Point) -> Option<usize> {
+        let ships = self.ships();
+        let there = |waits: bool| ships.iter().position(|s| s.at == at && s.expedition.is_some() == waits);
+        there(true).or_else(|| there(false))
+    }
     /// The outline map with the wanted layers, and the size of the map in
     /// nodes.
     fn outline(&self, layers: Layers) -> Outline;

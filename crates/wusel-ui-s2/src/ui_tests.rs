@@ -289,6 +289,63 @@ fn clicks_and_keys_give_the_same_actions() {
     }
 }
 
+/// "Your expedition is ready": a click on the ship, the letter and the main selection lead to
+/// where it gets its orders. In the original only the register itself does.
+#[test]
+fn ways_to_a_waiting_ship() {
+    let mut game = Demo::new();
+    let sea = place::SEA;
+    game.ships.swap(0, 1);
+    game.ships[0].at = sea;
+    game.ships[1].at = sea;
+    let news = News::ExpeditionReady;
+    game.messages.push(Message { id: 99, kind: MessageKind::Economy, news, at: Some(sea), ..game.messages[0].clone() });
+    let register = |i: &Item| matches!(i.act, Act::Open(Window::Ships(_)));
+    for view in VIEWS {
+        let mut ui = ui(Options::plus(), view);
+        ui.press_point(&game, sea);
+        assert_eq!(ui.windows(), [Window::Ships(1)], "the one that waits");
+        let sent = click(&mut ui, &game, |i| is_action(&i.act, &|a| matches!(a, Action::ShipWay { .. })));
+        assert_eq!(sent, [Action::ShipWay { ship: 1, way: 0 }]);
+        // Another click closes it.
+        ui.press_point(&game, sea);
+        assert!(ui.windows().is_empty());
+        for window in [Window::MainMenu, Window::Post] {
+            ui.close_all();
+            ui.open(&game, window);
+            everything_fits("a waiting ship", ui.size(), &ui.shown(&game).pop().unwrap());
+            click(&mut ui, &game, register);
+            assert_eq!(ui.windows().last(), Some(&Window::Ships(1)), "{window:?}");
+        }
+        // At a harbour it lies in front of a road or a flag. A ship without orders to wait for leaves
+        // them, and building land, to the player.
+        for at in [place::ROAD, place::FLAG, place::CASTLE, place::FREE] {
+            let mut near = game.clone();
+            near.ships[1].at = at;
+            ui.close_all();
+            ui.press_point(&near, at);
+            assert_eq!(ui.windows(), [Window::Ships(1)]);
+            ui.close_all();
+            near.ships[1].expedition = None;
+            ui.press_point(&near, at);
+            let ship = at == place::FREE;
+            assert_eq!(ui.windows(), [if ship { Window::Ships(1) } else { Window::Node(at) }]);
+        }
+
+        let mut ui = self::ui(Options::vanilla(), view);
+        ui.press_point(&game, sea);
+        assert_eq!(ui.windows(), [Window::Node(sea)]);
+        ui.close_all();
+        ui.open(&game, Window::Post);
+        assert!(!ui.shown(&game).pop().unwrap().placed.items.iter().any(register));
+    }
+    // Once it is on its way the letter has nothing to lead to.
+    game.ships[1].expedition = None;
+    let mut ui = ui(Options::plus(), VIEWS[0]);
+    ui.open(&game, Window::Post);
+    assert!(!ui.shown(&game).pop().unwrap().placed.items.iter().any(register));
+}
+
 #[test]
 fn attack() {
     let game = Demo::new();

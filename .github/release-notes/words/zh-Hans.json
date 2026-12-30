@@ -1143,5 +1143,6 @@
  "Copies of the games now have the films, spoken briefings and manuals, too. Copies made earlier get them by themselves while the original is installed.": "游戏的副本现在也包含影片、任务语音简报和手册。只要原版游戏仍已安装，以前制作的副本会自动补全。",
  "The Settlers IV: everybody in a match needs this version. It cannot be played together with an older one.": "工人物语4：同一局中的所有人都需要此版本，无法与旧版本一起游戏。",
  "Windows: installing and updating wait while a virus scanner is still reading the new program, instead of giving up": "Windows：杀毒软件仍在读取新程序时，安装和更新会等待，而不是直接放弃",
- "The Settlers IV: matches start again when Settlers III lies in the same folder beside the program; its folder was taken for IV": "工人物语4：当《工人物语3》与它放在程序旁的同一文件夹中时，对局又能开始了；之前误把3代的文件夹当成了4代的"
+ "The Settlers IV: matches start again when Settlers III lies in the same folder beside the program; its folder was taken for IV": "工人物语4：当《工人物语3》与它放在程序旁的同一文件夹中时，对局又能开始了；之前误把3代的文件夹当成了4代的",
+ "The Settlers II: a click on a ship opens the ship register at it, and the letter about a waiting expedition has a button that leads there. That is where the ship gets its direction and founds the colony (option “Handier windows”)": "工人物语2：点击船只会打开船只登记簿并显示该船，关于等待中的远征的消息也有按钮通向那里。在那里给船指定方向并建立殖民地（选项“更方便的窗口”）"
 }
