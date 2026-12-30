@@ -466,14 +466,16 @@ fn a_crash_loses_a_minute_at_most() {
     p.key(Key::Digit2);
     p.press(MouseButton::Left, p.land(0.0, 0.0));
     let doc = p.desk.doc().clone();
-    let kept = || std::fs::read_dir(folder.join("autosave")).map(|d| d.flatten().map(|e| e.path()).collect::<Vec<_>>()).unwrap_or_default();
-    for _ in 0..60 {
-        assert!(p.now < 62.0, "no copy after a minute");
-        p.wait(1.0);
-        std::thread::sleep(std::time::Duration::from_millis(5));
+    // (while it is written it has another name for a moment)
+    let is_map = |p: &PathBuf| p.extension().is_some_and(|e| e == wusel_map::file::EXTENSION);
+    let kept = || std::fs::read_dir(folder.join("autosave")).map(|d| d.flatten().map(|e| e.path()).filter(is_map).collect::<Vec<_>>()).unwrap_or_default();
+    p.wait(60.0);
+    // the clock of the editor stands still now, the thread that writes may take its time
+    for _ in 0..6000 {
         if !kept().is_empty() {
             break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let all = kept();
     assert_eq!(all.len(), 1, "{all:?}");

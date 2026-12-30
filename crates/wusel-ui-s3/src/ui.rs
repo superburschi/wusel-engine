@@ -16,6 +16,7 @@ use crate::{
     paint::{Align, Draw, GOLD, Painter, WHITE},
 };
 use std::sync::Arc;
+use wusel_gpu::rests::Rests;
 use wusel_formats_s3::contents::{PictureRef, ui as pics};
 
 mod glance;
@@ -131,6 +132,8 @@ pub struct Ui {
 
     /// In pixels of the screen.
     pointer: Option<(i32, i32)>,
+    /// Where the button is that it rests on.
+    rests: Rests<Rect>,
     held: Option<Held>,
     mods: Mods,
     last_click: Option<((i32, i32), u64)>,
@@ -205,6 +208,7 @@ impl Ui {
             watching: false,
             counting: false,
             pointer: None,
+            rests: Rests::default(),
             held: None,
             mods: Mods::default(),
             last_click: None,
@@ -705,6 +709,7 @@ impl Ui {
     /// player selects.
     pub fn tick(&mut self, game: &dyn Game, now: u64) -> Vec<Action> {
         self.now = now;
+        self.rest(game);
         self.state.pending.retain(|p| p.until > now && value_of(game, p.setting) != Some(p.value));
         if self.state.order.as_ref().is_some_and(|(o, until)| *until <= now || *o == game.transport()) {
             self.state.order = None;
@@ -762,6 +767,14 @@ impl Ui {
         let came = is_new || newest > self.newest && self.newest.is_some();
         self.newest = newest.max(self.newest).or(Some(0));
         if came { vec![Action::Play(Click::Message)] } else { Vec::new() }
+    }
+
+    /// What the pointer is on, for the name that comes when it rests.
+    fn rest(&mut self, game: &dyn Game) {
+        let items = self.shown(game).items;
+        let on = if self.keys || self.held.is_some() { None } else { self.item_at(game, &items, self.pointer) };
+        let at = self.pointer.map_or((0.0, 0.0), |(x, y)| (x as f32, y as f32));
+        self.rests.look(on.map(|i| items[i].at), at, self.now as f64 / 1000.0);
     }
 
     fn selected(&mut self, selection: &Selection) {
@@ -1643,6 +1656,8 @@ impl Ui {
                 // chosen from.
                 (Some(i), _) if self.small => Some((i, (shown.items[i].at.x, self.size.1))),
                 (Some(i), _) => Some((i, (panel(self.panel).width + 12, shown.items[i].at.y.max(panel(self.panel).map_height)))),
+                // (a finger waits for nothing, and a curve is read while one goes along it)
+                (_, Some(i)) if self.waits_for_rest(&shown.items[i]) => None,
                 (_, Some(i)) => self.pointer.map(|p| self.own(p)).map(|(x, y)| (i, (x + 20, y + 4))),
                 _ => None,
             };
@@ -1659,6 +1674,10 @@ impl Ui {
             }
         }
         p.out
+    }
+
+    fn waits_for_rest(&self, item: &Item) -> bool {
+        self.options.tips_rest && !self.touch && !matches!(item.kind, Kind::Chart { .. }) && !self.rests.shows(&item.at)
     }
 
     fn paint_fingers(&self, p: &mut Painter) {

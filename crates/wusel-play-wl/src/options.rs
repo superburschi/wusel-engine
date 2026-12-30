@@ -101,6 +101,8 @@ pub struct Options {
     pub sharpen: i32,
     /// With the ground of another game the land fades out where nobody has been.
     pub soft_fog: bool,
+    /// The name of what is under the pointer comes when that rests. In the original it is there at once.
+    pub tips_rest: bool,
     /// How large the pointer is, times the original's. 0: somebody else paints it.
     pub pointer_size: f32,
 }
@@ -141,13 +143,14 @@ impl Options {
             smooth: false,
             sharpen: 0,
             soft_fog: true,
+            tips_rest: false,
             pointer_size: 1.0,
         }
     }
 
     /// The original with what is only easier to use.
     pub fn vanilla_plus() -> Self {
-        Self { zoom: (0.125, 4.0), free_zoom: true, places: Places::Touch, numbers: Numbers::Alike, quick_orders: true, button_hints: true, explain_refusals: true, rumble: true, pad: PadStyle::Strategy, keys: Layout { same: true, wasd: false }, ..Self::vanilla() }
+        Self { zoom: (0.125, 4.0), free_zoom: true, places: Places::Touch, numbers: Numbers::Alike, quick_orders: true, button_hints: true, tips_rest: true, explain_refusals: true, rumble: true, pad: PadStyle::Strategy, keys: Layout { same: true, wasd: false }, ..Self::vanilla() }
     }
 
     pub fn recommended() -> Self {

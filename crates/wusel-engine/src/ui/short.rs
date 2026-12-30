@@ -3,7 +3,8 @@
 //! option there is a mark beside the red number too, for whoever does not see its colour.
 
 use super::Ui;
-use wusel_game::entity::{Id, Site};
+use std::collections::BTreeMap;
+use wusel_game::entity::{Id, Kind, Site};
 use wusel_game::game::Game;
 use wusel_game::ids::good;
 
@@ -27,11 +28,43 @@ fn number(n: u32) -> String {
 pub(super) fn waits_for(g: &Game, id: Id, site: &Site) -> [(u32, bool); 3] {
     let (owner, eco) = (g.entities.get(id).map_or(0, |e| e.owner), g.entity_eco(id));
     std::array::from_fn(|m| {
-        let (here, coming) = g.entities.pile(site.piles[m]).map_or((0, 0), |p| (p.amount, p.coming));
-        let missing = u32::from(site.cost[m]).saturating_sub(u32::from(site.consumed[m]) + u32::from(here));
-        let to_find = missing.saturating_sub(coming.into());
+        let [missing, to_find] = lacks(g, site, m);
         (missing, to_find > 0 && g.free_stock(owner, eco, MATERIAL[m]) < to_find)
     })
+}
+
+/// What of its material `m` a site has not got, and what of that nobody is bringing yet.
+fn lacks(g: &Game, site: &Site, m: usize) -> [u32; 2] {
+    let (here, coming) = g.entities.pile(site.piles[m]).map_or((0, 0), |p| (p.amount, p.coming));
+    let missing = u32::from(site.cost[m]).saturating_sub(u32::from(site.consumed[m]) + u32::from(here));
+    [missing, missing.saturating_sub(coming.into())]
+}
+
+/// What `player` has left of a good, or how much of it is missing (less than nothing): what lies free,
+/// without what carriers are fetching, less what building sites still have to be brought. Each part
+/// of the land has to do with its own; if one of them lacks something, that is what counts. (A site
+/// that was stopped asks for nothing; whoever works up a good always asks for more of it, and that is
+/// no lack.)
+pub(super) fn left_of(g: &Game, player: u8, good: u8) -> i64 {
+    let free = g.free_goods(player, good);
+    let mut asked: BTreeMap<u32, u32> = BTreeMap::new();
+    if let Some(m) = MATERIAL.iter().position(|&x| x == good) {
+        for e in g.entities.of(player).filter(|e| e.alive && e.owner == player) {
+            let Kind::Building(b) = &e.kind else { continue };
+            if let Some(site) = b.site.as_ref().filter(|_| b.working) {
+                *asked.entry(g.entity_eco(e.id)).or_default() += lacks(g, site, m)[1];
+            }
+        }
+    }
+    let parts: Vec<[u32; 2]> = asked.into_iter().filter(|a| a.1 > 0).map(|(eco, asked)| [g.free_stock(player, eco, good), asked]).collect();
+    balance(free, &parts)
+}
+
+/// `free`: on all of the land. `parts`: what is free in a part of it, and what is asked for there.
+fn balance(free: u32, parts: &[[u32; 2]]) -> i64 {
+    let missing: u32 = parts.iter().map(|[free, asked]| asked.saturating_sub(*free)).sum();
+    let given: u32 = parts.iter().map(|[free, asked]| *asked.min(free)).sum();
+    if missing > 0 { -i64::from(missing) } else { i64::from(free.saturating_sub(given)) }
 }
 
 /// A number on a site's page, and its letters if they are not the usual ones.
@@ -51,5 +84,23 @@ impl Ui {
                 label.font = short.then_some(IN_COSTS);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_left_or_missing() {
+        assert_eq!(balance(4, &[]), 4);
+        assert_eq!(balance(12, &[[12, 8]]), 4);
+        assert_eq!(balance(8, &[[8, 8]]), 0);
+        assert_eq!(balance(4, &[[4, 8]]), -4);
+        assert_eq!(balance(0, &[]), 0);
+        // four lie on an island where nobody builds, and four are missing on the other one
+        assert_eq!(balance(4, &[[0, 4]]), -4);
+        assert_eq!(balance(10, &[[6, 2], [1, 3]]), -2);
+        assert_eq!(balance(10, &[[6, 2], [4, 3]]), 5);
     }
 }

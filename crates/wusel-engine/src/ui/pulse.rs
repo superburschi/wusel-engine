@@ -207,8 +207,12 @@ impl Ui {
         }
         let last = pace.brake.map(advice).map_or(Vec::new(), |t| crate::painter::wrap(&t, inner / LAST_K, |s| self.text.line_width(s, THIN)));
         let end = if last.is_empty() { 0.0 } else { 7.0 + LAST * last.len() as f32 };
-        let (x, y) = ((right - SIDE - w).round(), top + high + 8.0);
         let h = 18.0 + LINE * (1 + rows.len()) as f32 + end;
+        let spot = self.label.spot().filter(|_| super::explain::at_pointer(self.touch));
+        let (x, y) = match spot {
+            Some(spot) => super::explain::under(spot, [w, h], [right - SIDE, self.screen.1 as f32]).into(),
+            None => ((right - SIDE - w).round(), top + high + 8.0),
+        };
         batch.push_rect(white, [x, y, w, h], GROUND);
         for r in [[x, y, w, 1.0], [x, y + h - 1.0, w, 1.0], [x, y + 1.0, 1.0, h - 2.0], [x + w - 1.0, y + 1.0, 1.0, h - 2.0]] {
             batch.push_rect(white, r, EDGE);

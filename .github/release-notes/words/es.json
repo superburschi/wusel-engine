@@ -1184,5 +1184,9 @@
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "The Settlers III: los ejércitos iguales tienen las mismas posibilidades, vengan del lado del mapa que vengan",
  "The explanation of a button does not cover the preview of a new map any more": "La explicación de un botón ya no tapa la vista previa de un mapa nuevo",
  "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Mapas aleatorios: N muestra el siguiente y Mayús+N recupera el anterior, también con un botón junto al dado",
- "Android: the menu of The Settlers IV from GOG always lists its own matches and campaigns, and whoever has only one game is no longer asked which one": "Android: el menú de The Settlers IV de GOG muestra siempre sus propias partidas y campañas, y a quien solo tiene un juego ya no se le pregunta cuál"
+ "Android: the menu of The Settlers IV from GOG always lists its own matches and campaigns, and whoever has only one game is no longer asked which one": "Android: el menú de The Settlers IV de GOG muestra siempre sus propias partidas y campañas, y a quien solo tiene un juego ya no se le pregunta cuál",
+ "Settlers IV: the overview shows how much of your goods is free, or how much your building sites lack.": "The Settlers IV: el resumen muestra cuánto de tus mercancías está libre o cuánto les falta a tus obras",
+ "Settlers IV: the small second view has a fourth magnifier that shows twice as much land, and begins with it.": "The Settlers IV: la pequeña segunda vista tiene una cuarta lupa que muestra el doble de terreno, y empieza con ella",
+ "Settlers IV: hints come up below the pointer when it rests.": "The Settlers IV: las indicaciones aparecen bajo el puntero cuando se detiene",
+ "Settlers I, II, III and Widelands: the name of a button comes up when the pointer rests on it, and not while it only passes.": "The Settlers I, II, III y Widelands: el nombre de un botón aparece cuando el puntero se detiene sobre él, y no cuando solo pasa por encima"
 }

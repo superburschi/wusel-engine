@@ -724,6 +724,7 @@ fn options(treaties: bool) -> s3::Options {
     let ui = if on("window_comfort") { wusel_ui_s3::Options::plus() } else { wusel_ui_s3::Options::vanilla() };
     s3::Options {
         ui: wusel_ui_s3::Options {
+            tips_rest: on("tips_rest"),
             diplomacy: treaties,
             look_switch: may_switch_pictures(),
             all_settings: may_open_settings(),
