@@ -941,7 +941,7 @@ pub fn people_with(p: &People, first: &dyn Fn(&Person) -> Option<Node>) -> Node 
 }
 
 /// `lines`: so many a name that can be pressed may take where there is little room.
-fn cell(c: &Cell, lines: u16, under: Option<&Under>) -> Node {
+pub fn cell(c: &Cell, lines: u16, under: Option<&Under>) -> Node {
     match c {
         Cell::Empty => space().height(Len::Fit),
         Cell::Name(s) => with_under(label(s), under),
@@ -950,6 +950,7 @@ fn cell(c: &Cell, lines: u16, under: Option<&Under>) -> Node {
         Cell::Sign(s) => sign(*s, 34.0),
         Cell::Place { number, color } => disc(*color, *number),
         Cell::Press { id, name, help } => press(*id, row(vec![with_under(label(name).lines(lines).roomy(), under).wide()])).plate(Plate::Quiet).help(help),
+        Cell::Choice { id, names, at } => control(&Value::Choice { names: names.clone(), at: *at }).id(*id),
     }
 }
 

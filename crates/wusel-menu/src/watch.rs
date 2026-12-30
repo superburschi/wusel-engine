@@ -8,15 +8,16 @@
 //! colour, or a sign), `more` (apart from all of them), `time` (the line of time) and below it `state`
 //! (the time that has passed of how much, and what is going on), `seats` (a list to choose from) under
 //! the page's title, `news` (what others have just done). `menu`: a few things to do, on a plate of
-//! their own below the right end. `fold`: only a small handle that opens the rest. `above`: nothing to
-//! see; the `place` of its item says how high what stands above the bar is, in units.
+//! their own below the right end. `fold`: only a small handle that opens the rest. `resume`: who
+//! plays which settlement from here on, a table in a window of its own, with `foot` (the way back at the
+//! left, what goes on at the right) and nothing of the bar. `above`: nothing to see; the `place` of its item says how high what stands above the bar is, in units.
 
 use crate::land::{bar_plate, button_side, holds, line, named, sign_button, under_lines};
 use wusel_ui::{
     node::*,
     page::*,
     screen::Room,
-    theme::{Plate, Theme},
+    theme::{Plate, Role, Theme},
 };
 
 /// Between two buttons, and between two groups of them.
@@ -181,7 +182,42 @@ fn lowered(page: &Page, n: Node) -> Node {
     column(vec![free, n]).gap(0.0).align(Align::Center, Align::Start).anchor(0.5, 0.0)
 }
 
+/// Who plays what from here on. A press on a line takes that settlement.
+fn resume(p: &People, page: &Page, room: &Room, high: f32) -> Node {
+    let one = |r: &Person| {
+        let cells = r.cells.iter().zip(&p.columns).map(|(c, column)| {
+            let mut n = wusel_ui::skin::cell(c, 1, None);
+            if let Kind::Text(t) = &mut n.kind {
+                t.align = column.align;
+            }
+            n
+        });
+        press(r.id, row(cells.collect())).plate(Plate::Row).chosen(r.seat.is_some()).pad(0.0, -4.0)
+    };
+    let rows: Vec<Node> = p.rows.iter().map(one).collect();
+    let mut kids = vec![label(&page.title).role(Role::Head), note(&page.note).lines(2)];
+    // (the table moves, what is above and below it stays)
+    kids.push(scroll(page.id.at(4), table(p.id, p.columns.clone(), rows).height(Len::Fit)).height(Len::Fit));
+    if let Some(Body::Story { text, .. }) = page.part("news") {
+        kids.push(note(text).own(Align::Center));
+    }
+    let (w, h) = (button_side(room).0.max(200.0), button_side(room).1.max(58.0));
+    let mut foot: Vec<Node> = Vec::new();
+    for i in items(page, "foot") {
+        if !foot.is_empty() {
+            foot.push(space().wide());
+        }
+        foot.push(Node { off: i.locked, ..button(i.id, &i.name) }.least(w, h).help(&i.help));
+    }
+    kids.push(row(foot).align(Align::Center, Align::Start).wide());
+    let wide = (room.w - 40.0).min(1180.0);
+    column(kids).gap(10.0).plate(Plate::Sheet).width(Len::Units(wide)).most(wide, high).anchor(0.5, 0.45)
+}
+
 pub(crate) fn bar(page: &Page, room: &Room, theme: &Theme, high: f32) -> Option<Node> {
+    if let Some(Body::People(p)) = page.part("resume") {
+        return Some(resume(p, page, room, high));
+    }
     if let Some(Body::Items(l)) = page.part("fold") {
         let all = l.items.iter().map(|i| {
             let mut kids: Vec<Node> = i.sign.map(|s| sign(s, 26.0)).into_iter().collect();

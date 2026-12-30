@@ -32,7 +32,7 @@ use wusel_match::setup::{Keeper, Tribe};
 use wusel_portraits::Thing;
 use wusel_ui::draw::Pic;
 use wusel_ui::geom::Rect;
-use wusel_ui::node::{self, Align, Id, Len, Sign, id};
+use wusel_ui::node::{self, Align, Column, Id, Len, Sign, id};
 use wusel_ui::page::{Body, Cell, Entry, Item, Items, Page, Part, People, Person, Value};
 use wusel_ui::render::Renderer;
 use wusel_ui::screen::Room;
@@ -123,6 +123,12 @@ pub trait Timeline {
     fn asks(&self) -> bool {
         false
     }
+    /// Who plays which settlement from here on, while that is being chosen; and somebody has taken the
+    /// `n`th of a list there.
+    fn resume(&self) -> Option<Resume> {
+        None
+    }
+    fn choose(&mut self, _id: Id, _n: usize) {}
     /// A panel beside the bar ([`crate::lab`]), and what somebody does with it.
     fn sheet(&self) -> Option<Sheet> {
         None
@@ -136,6 +142,34 @@ pub trait Timeline {
     }
     fn put(&mut self, _at: [u16; 2]) {}
     fn put_away(&mut self) {}
+}
+
+/// Who plays on: the table.
+#[derive(Clone, PartialEq)]
+pub struct Resume {
+    pub title: String,
+    pub note: String,
+    pub places: Vec<Place>,
+    /// The way back, if they may; and what begins it. `false`: not yet.
+    pub back: Option<String>,
+    pub begin: (String, bool),
+}
+
+/// A settlement, and how it is doing.
+#[derive(Clone, PartialEq)]
+pub struct Place {
+    pub player: u8,
+    pub color: [u8; 4],
+    pub name: String,
+    pub tribe: String,
+    /// Settlers and soldiers.
+    pub numbers: Option<[u32; 2]>,
+    /// The names of the teams, and which one it is in.
+    pub team: Option<(Vec<String>, usize)>,
+    /// Who can play it, and who does.
+    pub who: (Vec<String>, usize),
+    /// Whoever chooses here plays it.
+    pub own: bool,
 }
 
 /// A replay, or a match that others play.
@@ -255,9 +289,25 @@ impl Timeline for Watched<'_> {
     fn asks(&self) -> bool {
         self.0.choice().is_some()
     }
+
+    fn resume(&self) -> Option<Resume> {
+        self.0.resume()
+    }
+
+    fn choose(&mut self, id: Id, n: usize) {
+        for p in 1..=self.0.players() {
+            if id == TEAM.at(p.into()) {
+                self.0.set_team(p, n);
+            } else if id == KEEPER.at(p.into()) {
+                self.0.set_keeper(p, n);
+            }
+        }
+    }
 }
 
 const PAGE: Id = id("playback");
+const TEAM: Id = id("team");
+const KEEPER: Id = id("keeper");
 const TIME: Id = id("time");
 /// What is left of it for fingers, or stands there before somebody opens it.
 const HANDLE: Id = id("bar");
@@ -334,6 +384,7 @@ struct Shown {
     /// What somebody else has just done.
     news: String,
     sheet: Option<Sheet>,
+    resume: Option<Resume>,
 }
 
 #[derive(PartialEq)]
@@ -358,12 +409,6 @@ fn id_of(c: Control) -> Id {
         Control::Look(p) => id("look").at(p.into()),
         Control::PlayOn => id("play-on"),
         Control::Seat(p) => id("seat").at(p.into()),
-        Control::Take(_) => id("take"),
-        Control::Keep(_, Keeper::Computer) => id("computer"),
-        Control::Keep(_, Keeper::Open) => id("open"),
-        Control::Keep(..) => id("nobody"),
-        Control::Team(_) => id("team"),
-        Control::Seats => id("all-seats"),
         Control::Start => id("start"),
         Control::Cancel => id("cancel"),
         Control::People => id("people"),
@@ -399,7 +444,7 @@ fn id_of(c: Control) -> Id {
 
 fn sign_of(c: Control, stands: bool) -> Option<Sign> {
     Some(match c {
-        Control::With(_) | Control::Take(_) | Control::People => Sign::Person,
+        Control::With(_) | Control::People => Sign::Person,
         Control::Steer => Sign::Lock,
         Control::Pause if stands => Sign::Play,
         Control::Pause => Sign::Pause,
@@ -753,6 +798,7 @@ impl Playback {
                 }
                 What::Slide(to) if e.id == TIME => self.goal = Some((to, self.clock)),
                 What::Back => self.close(v),
+                What::Choose(n) if v.asks() => v.choose(e.id, n),
                 what => match all_of(v).into_iter().find(|c| id_of(*c) == e.id) {
                     Some(c) if what == What::Press => v.press(c),
                     Some(_) => {}
@@ -828,6 +874,7 @@ impl Playback {
             list: list.into_iter().filter(|_| open).map(row).collect(),
             news,
             sheet: v.sheet().filter(|_| open),
+            resume: v.resume(),
         };
         if self.shown.as_ref() == Some(&now) {
             return;
@@ -895,7 +942,43 @@ fn person(r: &Row) -> Person {
     Person { id: id_of(r.control), seat: r.chosen.then_some(0), who: Default::default(), cells, under: None }
 }
 
+/// The table of who plays on, in a window of its own.
+fn page_of_resume(r: &Resume, news: &str) -> Page {
+    let column = |title: String, w: Len, least: f32, align: f32, drop: u8| Column { title: title.into(), w, least, align, drop, above: false };
+    let teams = r.places.iter().any(|p| p.team.is_some());
+    let mut columns = vec![
+        column(String::new(), Len::Units(56.0), 56.0, 0.0, 0),
+        column(tr!("again-settlement"), Len::Fill(1.0), 200.0, 0.0, 0),
+        column(tr!("again-tribe"), Len::Units(150.0), 130.0, 0.0, 3),
+        column(tr!("again-settlers"), Len::Units(110.0), 90.0, 1.0, 2),
+        column(tr!("again-soldiers"), Len::Units(110.0), 90.0, 1.0, 1),
+    ];
+    columns.extend(teams.then(|| column(tr!("again-team"), Len::Units(130.0), 110.0, 0.0, 0)));
+    columns.push(column(tr!("again-who"), Len::Units(330.0), 250.0, 0.0, 0));
+    let choice = |id: Id, (names, at): &(Vec<String>, usize)| match &names[..] {
+        [one] => Cell::Name(one.as_str().into()),
+        all => Cell::Choice { id, names: all.iter().map(|n| n.as_str().into()).collect(), at: *at },
+    };
+    let row = |p: &Place| {
+        let number = |n: usize| p.numbers.map_or(Cell::Empty, |all| Cell::Note(all[n].to_string().into()));
+        let at = usize::from(p.player);
+        let mut cells = vec![Cell::Place { number: at, color: p.color }, Cell::Name(p.name.as_str().into()), Cell::Note(p.tribe.as_str().into()), number(0), number(1)];
+        cells.extend(teams.then(|| p.team.as_ref().map_or(Cell::Empty, |t| choice(TEAM.at(at), t))));
+        cells.push(choice(KEEPER.at(at), &p.who));
+        Person { id: id_of(Control::Seat(p.player)), seat: p.own.then_some(0), who: Default::default(), cells, under: None }
+    };
+    let back = r.back.iter().map(|name| Item::new(id_of(Control::Cancel), name));
+    let begin = Item { locked: !r.begin.1, ..Item::new(id_of(Control::Start), &r.begin.0) };
+    let page = Page { note: r.note.as_str().into(), ..Page::new(PAGE, "land", &r.title) };
+    let page = page.with("resume", Body::People(People { id: id("resume"), columns, rows: r.places.iter().map(row).collect() }));
+    let page = page.with("foot", Body::Items(Items::new("foot", back.chain([begin]).collect())));
+    if news.is_empty() { page } else { page.with("news", Body::Story { title: "".into(), text: news.into(), pic: None }) }
+}
+
 fn page_of(now: &Shown) -> Page {
+    if let Some(r) = &now.resume {
+        return page_of_resume(r, &now.news);
+    }
     let mut page = Page::new(PAGE, "land", &now.title);
     if now.above > 0 {
         let above = Item { place: Some((0.0, now.above as f32)), ..Item::default() };

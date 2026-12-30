@@ -956,15 +956,8 @@ pub enum Control {
     Look(u8),
     /// Play on from here: everybody chooses a settlement ([`crate::again`]).
     PlayOn,
-    /// This one, or what there is to choose for it.
+    /// This one is for whoever has the choice in hand.
     Seat(u8),
-    /// The first person here plays it, or does not.
-    Take(u8),
-    Keep(u8, Keeper),
-    /// The next team.
-    Team(u8),
-    /// All settlements again.
-    Seats,
     /// Ready; whoever is alone begins.
     Start,
     /// Back to watching.
@@ -1599,7 +1592,7 @@ impl Viewer {
     pub fn list(&self) -> Vec<Control> {
         use Control::*;
         if self.choice().is_some() {
-            return self.choice_list();
+            return (1..=self.players()).filter(|p| self.game().plays(*p)).map(Seat).collect();
         }
         let Some(room) = self.room.as_ref().filter(|_| self.along.open) else { return Vec::new() };
         // (each of several people here has a view)
@@ -1613,7 +1606,6 @@ impl Viewer {
     /// What the list is for.
     pub fn title(&self) -> String {
         match () {
-            _ if self.choice().is_some() => self.choice_title(),
             _ if self.company().is_empty() => tr!("show-nobody"),
             _ => tr!("show-list"),
         }
@@ -1637,8 +1629,7 @@ impl Viewer {
             Control::Pause => self.set_paused(!self.paused()),
             Control::View(i) => self.next_view(i.into()),
             Control::Look(p) => self.choose_view(self.along.at, p),
-            Control::PlayOn | Control::Seat(_) | Control::Take(_) | Control::Keep(..) => self.press_choice(control),
-            Control::Team(_) | Control::Seats | Control::Start | Control::Cancel => self.press_choice(control),
+            Control::PlayOn | Control::Seat(_) | Control::Start | Control::Cancel => self.press_choice(control),
             Control::People => self.along.open ^= true,
             Control::With(who) => self.look_along(self.along.at, Some(who).filter(|w| self.with(self.along.at) != Some(*w))),
             Control::Own => self.look_along(self.along.at, None),
@@ -1691,8 +1682,7 @@ impl Viewer {
             Control::Look(0) => tr!("replay-whole-map"),
             Control::Look(p) => self.settler(p),
             Control::PlayOn => tr!("replay-play-on"),
-            Control::Seat(_) | Control::Take(_) | Control::Keep(..) => self.choice_label(control),
-            Control::Team(_) | Control::Seats | Control::Start | Control::Cancel => self.choice_label(control),
+            Control::Seat(_) | Control::Start | Control::Cancel => self.choice_label(control),
             Control::People if self.along.open => tr!("show-people-done"),
             Control::People => tr!("show-people", n = self.along.names().max(1) as u32),
             Control::With(who) => self.name_of(who).to_owned(),
@@ -1714,7 +1704,7 @@ impl Viewer {
             Control::With(who) => self.about(who),
             Control::Look(p @ 1..) => self.tribe_of(p),
             Control::People => self.along.names().max(1).to_string(),
-            control => self.choice_note(control),
+            _ => String::new(),
         }
     }
 

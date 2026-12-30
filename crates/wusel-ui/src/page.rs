@@ -313,6 +313,8 @@ pub enum Cell {
     Place { number: usize, color: crate::draw::Color },
     /// Opens a list or goes to the next: the application decides.
     Press { id: Id, name: Rc<str>, help: Rc<str> },
+    /// One of a few, from a list that opens there.
+    Choice { id: Id, names: Vec<Rc<str>>, at: usize },
 }
 
 impl Page {
