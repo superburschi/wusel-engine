@@ -831,8 +831,9 @@ fn a_house_takes_its_shadow_with_it() {
         played.tell(&at(1000.0, things.clone()));
         played.tell(&at(1.0, things));
         let own = |played: &mut Played| wusel_gpu::shot::pixels(gpu, FORMAT, PICTURE, |target, w, h| played.draw(gpu, target, (w, h), &view)).expect("a picture");
-        // (another test may have left hills that are still being taken away)
+        // (grass has to grow, and another test may have left hills that are still being taken away)
         while { own(played); !played.show.settled() } {}
+        // (shadows far away are painted anew once in a while)
         for _ in 0..30 {
             own(played);
         }

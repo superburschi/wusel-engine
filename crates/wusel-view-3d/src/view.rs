@@ -155,7 +155,7 @@ impl Show {
 
     /// Was everything there for the last picture, or will the next one from there be sharper?
     pub fn settled(&self) -> bool {
-        self.terrain.settled() && self.terrain.painted()[1] == 0
+        self.terrain.settled()
     }
 
     /// Triangles of the last picture, for people who want to know.

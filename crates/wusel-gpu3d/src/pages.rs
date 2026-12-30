@@ -220,6 +220,8 @@ pub(crate) struct Pages {
     pub new: usize,
     /// And how many tiles were shown with the page of a larger one, because their own isn't painted yet
     pub lacking: usize,
+    /// Will the next picture show other ones, or more of one that has just been painted?
+    pub coming: bool,
 }
 
 #[repr(C)]
@@ -340,6 +342,7 @@ impl Pages {
             begun: Vec::new(),
             new: 0,
             lacking: 0,
+            coming: false,
         }
     }
 
@@ -421,7 +424,9 @@ impl Pages {
             self.shelf.show(done.page, (!first).then_some(now));
         }
         self.lacking = tiles.iter().filter(|tile| !self.shelf.of.contains_key(&painted(**tile, whole))).count();
-        tiles.iter().map(|tile| self.shelf.shown(*tile, whole, now)).collect()
+        let shown: Vec<_> = tiles.iter().map(|tile| self.shelf.shown(*tile, whole, now)).collect();
+        self.coming = self.new > 0 || shown.iter().any(|tile| tile.share < 1.0);
+        shown
     }
 }
 
