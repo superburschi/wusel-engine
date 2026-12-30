@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Nobody is sent away from a match that has ended for the people at this screen. After a moment
-//! a small window over it asks what they want: stay, the statistics, or away. Whoever has won
+//! the window with the statistics ([`super::aside`]) tells how it went and what comes next: stay, or away. Whoever has won
 //! plays on. Whoever has lost looks on: the rules take no more orders from them, and they see the
 //! whole land if nobody can have a use for that who still plays with them.
 
-use super::over::{self, Goal};
-use super::window;
+use super::{aside, window};
 use crate::scene::Scene;
 use crate::{Running, options, session::Session, table};
 use std::time::{Duration, Instant};
 use wusel_match::Match;
-use wusel_match::chronicle::Number;
 use wusel_menu::world::{Ended, More, Outcome};
 
 /// So long the match goes on before the question: something burns, a sign says who has won.
@@ -169,31 +167,43 @@ pub(crate) fn ask(r: &mut Running) -> bool {
     if !is_wanted() || verdict_here(r).is_none() {
         return false;
     }
-    if over::ask(r, Goal::After) {
-        r.after.asked = true;
+    r.after.asked = true;
+    // (their own sign of it is no longer needed)
+    stay(r);
+    if !r.asides.has_ended() {
+        aside::stand(r, aside::first(r));
     }
     true
 }
 
-/// What the question and the statistics tell.
-pub(super) fn told(r: &Running) -> Option<(Ended, Outcome)> {
+/// How it stands, or how it went for the people here.
+pub(super) fn now(r: &Running) -> Option<aside::Stand> {
+    match told(r) {
+        Some((ended, outcome)) => Some((Some(ended), outcome)),
+        None => Some((None, standing(r)?)),
+    }
+}
+
+/// What the statistics tell in the end.
+fn told(r: &Running) -> Option<(Ended, Outcome)> {
     let won = verdict_here(r)?;
     let m = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session))?.running();
     let here = here(r);
-    let numbers = here.first().map_or_else(String::new, |p| numbers(m, *p));
     // (who sees the whole land may see how everybody does)
-    let open = may_open(r, won);
-    let known = |p: u8| open || here.iter().any(|own| *own == p || m.shows_statistics(*own, p));
+    // (alone there is nobody left who could be told)
+    let alone = !r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session))?.is_multiplayer();
+    let open = alone || may_open(r, won);
+    let known = |p: u8| open || here.iter().any(|own| m.may_compare(*own, p, alone));
     let outcome = match (&r.table, &r.scene) {
         (Some(_), _) => window::outcome_for(r, known)?,
         (None, Some(sc)) => window::outcome_s4_for(r, &sc.result(), known),
         _ => return None,
     };
-    Some((Ended { mission: is_mission(r), numbers }, Outcome { won: Some(won), rewatch: can_rewatch(r), ..outcome }))
+    Some((Ended { mission: is_mission(r) }, Outcome { won: Some(won), rewatch: can_rewatch(r), ..outcome }))
 }
 
 /// How it stands while the match goes on, or at this moment of a replay.
-pub(super) fn standing(r: &Running) -> Option<Outcome> {
+fn standing(r: &Running) -> Option<Outcome> {
     let session = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session))?;
     let (seats, title) = match (&r.table, &r.scene) {
         (Some(t), _) => (t.seats.clone(), t.title().to_string()),
@@ -204,15 +214,15 @@ pub(super) fn standing(r: &Running) -> Option<Outcome> {
     let names = table::names(session, &seats);
     if let Session::Replay(v) = session {
         // (whoever watches sees everything, and is nobody in it)
-        return Some(Outcome { title, rewatch: !v.is_live() && v.may_steer(), ..window::standing(m, &names, &[], true) });
+        return Some(Outcome { title, rewatch: !v.is_live() && v.may_steer(), ..window::with_figures(m, window::standing(m, &names, &[], true)) });
     }
     let here = here(r);
-    let all = Outcome { title, ..window::standing(m, &names, &here, true) };
-    // (alone there is nobody to keep a secret from, and where it has ended for all of a team it is none)
+    let all = Outcome { title, ..window::with_figures(m, window::standing(m, &names, &here, true)) };
+    // (where it has ended for all of a team it is no secret any more)
     let ours = |p: &u8| here.iter().any(|own| own == p || m.are_allies(*own, *p));
     let over = || (1..=m.players()).filter(|p| m.plays(*p) && ours(p)).all(|p| window::ended(m, p).is_some());
-    let all_of_them = !session.is_multiplayer() || over();
-    Some(known_of(all, |p| all_of_them || here.iter().any(|own| *own == p || m.shows_statistics(*own, p))))
+    let (over, alone) = (over(), !session.is_multiplayer());
+    Some(known_of(all, |p| over || here.iter().any(|own| m.may_compare(*own, p, alone))))
 }
 
 /// The match is recorded, and nobody who still plays in it could be told what the recording shows.
@@ -262,15 +272,13 @@ pub(crate) fn known_of(mut o: Outcome, known: impl Fn(u8) -> bool) -> Outcome {
         }
     }
     o.courses.retain(|c| !c.lines.is_empty());
+    for g in &mut o.groups {
+        g.all.iter_mut().for_each(|f| f.lines.retain(|l| known(l.0)));
+        g.all.retain(|f| !f.lines.is_empty());
+    }
+    o.groups.retain(|g| !g.all.is_empty());
+    o.secret = o.players.iter().any(|p| !known(p.number));
     o
-}
-
-pub(super) fn numbers(m: &Match, player: u8) -> String {
-    let samples = m.samples();
-    let Some(s) = samples.get(usize::from(player).wrapping_sub(1)) else { return String::new() };
-    let of = |n: Number| s[n as usize];
-    let all = [(Number::Land, tr!("flow-stat-land")), (Number::Buildings, tr!("flow-stat-buildings")), (Number::Beaten, tr!("flow-stat-beaten"))];
-    all.map(|(n, name)| format!("{name}: {}", of(n))).join(" · ")
 }
 
 /// They stay: the sign of Settlers IV is no longer needed.
@@ -365,6 +373,22 @@ mod tests {
         };
         assert_eq!(whose(&|p| p == 1), (BTreeSet::from([1]), false));
         assert_eq!(whose(&|_| true), (BTreeSet::from([1, 2, 3]), true));
+    }
+
+    /// Everywhere the same is asked: whoever plays alone may compare himself with everybody, whatever was agreed,
+    /// and in the network only those whom it was agreed for.
+    #[test]
+    fn alone_there_are_no_secrets() {
+        use wusel_s2::settings::Comparison;
+        let of = |statistics: Comparison| {
+            let mut state = match_of(true, &[]).s2().unwrap().clone();
+            state.settings.options.statistics = statistics;
+            let m = Match::from(state);
+            [1, 2, 3].map(|other| [m.may_compare(1, other, true), m.may_compare(1, other, false)])
+        };
+        assert_eq!(of(Comparison::Allies), [[true, true], [true, true], [true, false]]);
+        assert_eq!(of(Comparison::Nobody), [[true, true], [true, false], [true, false]]);
+        assert_eq!(of(Comparison::Everybody), [[true, true]; 3]);
     }
 
     /// The page after a match tells who played with whom and who lasted longest; the teams and their

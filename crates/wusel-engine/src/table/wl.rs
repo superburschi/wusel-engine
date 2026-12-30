@@ -41,6 +41,8 @@ pub struct Screen {
     levels_in: f32,
     /// The same for the lines about the goal and for questions.
     goal_in: f32,
+    /// Nobody else plays along ([`Mode::alone`]).
+    alone: bool,
     /// The script has asked to leave.
     left: bool,
 }
@@ -100,7 +102,7 @@ impl Screen {
         names: &BTreeMap<u8, String>,
     ) -> Result<Self> {
         let table = open(gpu, format, m, seats, names)?;
-        Ok(Self { table, people: seats.to_vec(), seen: m.tick(), told: Default::default(), open: false, speaker: None, levels_in: 0.0, goal_in: 0.0, left: false })
+        Ok(Self { table, people: seats.to_vec(), seen: m.tick(), told: Default::default(), open: false, speaker: None, levels_in: 0.0, goal_in: 0.0, alone: false, left: false })
     }
 
     /// The volumes of the settings, for the speaker.
@@ -335,8 +337,9 @@ impl Table for Screen {
             self.goal_in = 0.5;
             let names = (1..).zip(self.table.who().iter().map(|w| w.name.clone())).collect();
             let all = std::iter::once(None).chain((1..=m.players()).map(Some));
+            let alone = self.alone;
             let client = self.table.client();
-            client.goal = all.clone().map(|p| crate::goal::lines(m, p, &names)).collect();
+            client.goal = all.clone().map(|p| crate::goal::lines(m, p, &names, alone)).collect();
             // (only who plays can answer, not who looks at somebody else)
             client.asked = if self.open { Vec::new() } else { all.map(|p| crate::told::asked(m, p, &names)).map(|a| a.map(question)).collect() };
         }
@@ -406,7 +409,8 @@ impl Table for Screen {
         self.table.client().numbers = Pulse { time: None, speed: None, ..pulse }.lines();
     }
 
-    fn mode(&mut self, Mode { paused, speed, reached, ahead, network, chat, watches, tries }: Mode) {
+    fn mode(&mut self, Mode { paused, speed, reached, ahead, network, alone, chat, watches, tries }: Mode) {
+        self.alone = alone;
         self.table.mode(wl::Mode { paused, speed, reached, ahead, network, chat, watches, tries });
     }
 

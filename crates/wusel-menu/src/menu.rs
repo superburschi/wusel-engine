@@ -237,8 +237,6 @@ pub(crate) enum Then {
     ResetNumbers,
     /// What is typed is this of the balance somebody makes: its name, or a line about it.
     Balance(&'static str),
-    /// What the people do whose match has ended.
-    Ended,
     /// They were about to leave their match.
     Away,
     /// They have read what is new.
@@ -543,6 +541,8 @@ impl Menu {
             // these are left with their buttons, or by the client
             "loading" if self.world.loading.can_stop => return self.stop_loading(ui),
             "loading" | "welcome" => return,
+            // (whoever closes the window about a match that has ended stays there)
+            "result" if self.world.over.is_some() && self.world.ended.is_some() => return self.out(Out::Ended { leave: false }),
             "start" if self.at.single => return self.open_single(ui, 0, false),
             // (out of the savegames of one map to those of all)
             "saves" if self.leave_save_folder() => return self.refresh(ui),
@@ -586,7 +586,6 @@ impl Menu {
         self.returned();
         self.at.leaving = false;
         self.refresh(ui);
-        self.ask_after_match(ui);
     }
 
     /// `world` has changed: show it. Focus, scrolling and what is typed stay.
@@ -722,7 +721,7 @@ impl Menu {
             "my-starts" | ALL_RULES => "topic",
             // (over a match it is a window, and the match stays in sight around it)
             "help" if self.world.lookup.is_some() => crate::usual::HELPING,
-            "result" if self.world.is_running() => crate::usual::STANDING,
+            "result" if self.is_window() => crate::usual::STANDING,
             _ => kind,
         };
         let p = self.with_lists(p);

@@ -787,7 +787,7 @@ impl Lay<'_> {
         let turned = self.turned(i, w);
         let node = &self.t.items[i].node;
         // (somebody says how low it may get where others need the room)
-        if matches!(node.kind, Kind::Table(_) | Kind::Chart(_)) && matches!(node.h, Len::Fill(_)) && node.least_h > 0.0 {
+        if matches!(node.kind, Kind::Table(_) | Kind::Chart(_) | Kind::Scroll { across: false }) && matches!(node.h, Len::Fill(_)) && node.least_h > 0.0 {
             return m.px(node.least_h);
         }
         match &node.kind {

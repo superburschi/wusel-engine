@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! How everybody was doing in the course of a match: the same few numbers for
-//! the players of all games, once a minute, for the table and the curves at
-//! its end. They are saved with the match, but no rule asks for them and they
-//! are never part of a hash. With them: when somebody was out, or had won.
+//! How everybody was doing in the course of a match: every number of [`crate::figures`], once a minute, for
+//! the statistics. They are saved with the match, but no rule asks for them and they are never part
+//! of a hash. With them: when somebody was out, or had won.
 
+use crate::figures::{Figure, Now};
+use crate::track::Track;
 use crate::{Match, Part};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 use wusel_game::{
     entity::Kind,
     game::{Game, PlayerState},
@@ -117,9 +118,8 @@ pub type Sample = [u32; Number::ALL.len()];
 pub(crate) const COMPLETE: u32 = 10;
 /// … and how strong the soldiers are together since this one.
 pub(crate) const ARMY: u32 = 12;
-
-/// The most samples that are kept. When there are more, every other one goes.
-const MOST: usize = 240;
+/// … and every number of [`crate::figures`], each minute of the match, since this one.
+pub(crate) const FULL: u32 = 13;
 
 /// Somebody was out of the match, or had won it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,9 +132,10 @@ pub struct End {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Chronicle {
-    /// Minutes between two samples, less one.
+    /// Of a save before [`FULL`], until [`Chronicle::take_over`]: minutes between two samples, less
+    /// one …
     skipped: u32,
-    /// The minute, and everybody's numbers by player.
+    /// … and the minute, and everybody's numbers by player.
     samples: Vec<(u32, Vec<Sample>)>,
     /// As it happened, everybody once.
     ends: Vec<End>,
@@ -142,6 +143,29 @@ pub struct Chronicle {
     late: u32,
     /// The same of a save before [`ARMY`].
     later: u32,
+    /// The last minute that was written down.
+    until: Option<u32>,
+    /// By [`Figure::key`].
+    kept: BTreeMap<String, Kept>,
+}
+
+/// One number of everybody.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Kept {
+    /// Nobody knows it before this minute: the match is from an older version, or it goes on in a
+    /// newer one that knows more numbers.
+    since: u32,
+    /// By player.
+    players: Vec<Track>,
+}
+
+impl Kept {
+    fn add(&mut self, minute: u32, values: impl ExactSizeIterator<Item = u32>) {
+        if self.players.len() < values.len() {
+            self.players.resize_with(values.len(), Track::default);
+        }
+        self.players.iter_mut().zip(values).for_each(|(t, v)| t.add(minute, v));
+    }
 }
 
 impl Chronicle {
@@ -157,28 +181,66 @@ impl Chronicle {
     }
 
     pub(crate) fn wants(&self, minute: u32) -> bool {
-        minute.is_multiple_of(self.skipped + 1) && self.samples.last().is_none_or(|l| l.0 < minute)
+        self.until.is_none_or(|last| last < minute)
     }
 
-    pub(crate) fn add(&mut self, minute: u32, all: Vec<Sample>) {
-        self.samples.push((minute, all));
-        if self.samples.len() > MOST {
-            self.skipped = self.skipped * 2 + 1;
-            let step = self.skipped + 1;
-            self.samples.retain(|s| s.0.is_multiple_of(step));
+    pub(crate) fn add(&mut self, minute: u32, all: &[(&'static Figure, Now)]) {
+        self.until = Some(minute);
+        for (f, now) in all {
+            // (no name is made for what is there already: that is once a minute for a hundred of them)
+            if !self.kept.contains_key(f.key) {
+                self.kept.insert(f.key.to_owned(), Kept { since: minute, ..Kept::default() });
+            }
+            if let Some(k) = self.kept.get_mut(f.key) {
+                k.add(minute, now.iter().map(|v| v.unwrap_or(0)));
+            }
         }
     }
 
-    /// Minutes since the start and the number then, oldest first.
-    pub fn curve(&self, player: u8, number: Number) -> impl Iterator<Item = (u32, u32)> {
-        let at = usize::from(player).wrapping_sub(1);
-        let from = match number.since() {
-            0 => 0,
-            ARMY => self.later,
-            _ => self.late,
+    /// What a save before [`FULL`] had is kept like everything else from now on.
+    fn take_over(&mut self) {
+        let samples = std::mem::take(&mut self.samples);
+        self.until = samples.last().map(|s| s.0).max(self.until);
+        for n in Number::ALL {
+            let from = match n.since() {
+                0 => 0,
+                ARMY => self.later,
+                _ => self.late,
+            };
+            let mut known = samples.iter().filter(|s| s.0 >= from).peekable();
+            let Some(first) = known.peek() else { continue };
+            let mut kept = Kept { since: first.0, ..Kept::default() };
+            known.for_each(|(minute, all)| kept.add(*minute, all.iter().map(|s| s[n as usize])));
+            self.kept.insert(n.figure().key.to_owned(), kept);
+        }
+        self.skipped = 0;
+    }
+
+    /// The minute and the value of each change, oldest first; the first one is when it began to be
+    /// known. Empty: it never was.
+    pub fn changes(&self, player: u8, f: &Figure) -> Vec<(u32, u32)> {
+        let track = |k: &Kept| {
+            let changes = k.players.get(usize::from(player).checked_sub(1)?)?.changes();
+            let mut all: Vec<_> = changes.collect();
+            if all.first().is_none_or(|c| c.0 > k.since) {
+                all.insert(0, (k.since, 0));
+            }
+            Some(all)
         };
-        let known = self.samples.iter().filter(move |s| s.0 >= from);
-        known.filter_map(move |(minute, all)| Some((*minute, all.get(at)?[number as usize])))
+        self.kept.get(f.key).and_then(track).unwrap_or_default()
+    }
+
+    /// The last minute that was written down.
+    pub fn until(&self) -> Option<u32> {
+        self.until
+    }
+
+    /// Every minute since it is known, and the number then, oldest first.
+    pub fn curve(&self, player: u8, number: Number) -> impl Iterator<Item = (u32, u32)> {
+        let changes = self.changes(player, number.figure());
+        let end = self.until.map_or(0, |m| m + 1);
+        let next: Vec<u32> = changes.iter().skip(1).map(|c| c.0).chain([end]).collect();
+        changes.into_iter().zip(next).flat_map(|((from, value), to)| (from..to).map(move |m| (m, value)))
     }
 }
 
@@ -228,6 +290,9 @@ impl Match {
         if format < COMPLETE {
             Arc::make_mut(&mut self.chronicle).late = minute;
             self.write_ends(true);
+        }
+        if format < FULL {
+            Arc::make_mut(&mut self.chronicle).take_over();
         }
     }
 
@@ -503,33 +568,42 @@ fn of_wl(g: &Wl) -> Vec<Sample> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::figures::FIGURES;
 
+    /// However long it is, every minute is there and it takes little.
     #[test]
-    fn long_matches_keep_few_samples() {
-        let mut c = Chronicle::default();
+    fn a_long_match_is_known_to_the_minute() {
+        let (mut c, gold) = (Chronicle::default(), Number::Gold.figure());
         for minute in 0..2000 {
-            if c.wants(minute) {
-                c.add(minute, vec![[minute; Number::ALL.len()]; 2]);
-            }
+            assert!(c.wants(minute));
+            c.add(minute, &[(gold, vec![Some(minute / 3), None])]);
+            assert!(!c.wants(minute));
         }
-        let curve: Vec<_> = c.curve(2, Number::Gold).collect();
-        assert!(curve.len() > MOST / 2 && curve.len() <= MOST, "{}", curve.len());
-        assert_eq!(curve[0], (0, 0));
-        assert!(curve.iter().all(|(m, n)| m == n));
-        let steps: Vec<u32> = curve.windows(2).map(|w| w[1].0 - w[0].0).collect();
-        assert!(steps.iter().all(|s| *s == steps[0]) && 2000 - curve[curve.len() - 1].0 <= steps[0]);
-        assert_eq!(c.curve(3, Number::Gold).count() + c.curve(0, Number::Gold).count(), 0);
+        let curve: Vec<_> = c.curve(1, Number::Gold).collect();
+        assert_eq!(curve.len(), 2000);
+        assert!((0..2000).zip(&curve).all(|(m, c)| *c == (m, m / 3)));
+        assert_eq!(c.curve(2, Number::Gold).map(|p| p.1).max(), Some(0));
+        assert_eq!(c.changes(2, gold), [(0, 0)]);
+        assert_eq!(c.curve(3, Number::Gold).count() + c.curve(0, Number::Gold).count() + c.curve(1, Number::Land).count(), 0);
+        assert!(bincode::serialize(&c).unwrap().len() < 2000);
     }
 
-    /// Whoever loads an old save must not see a strength that jumps from nothing.
+    /// Whoever loads an old save must not see a strength that jumps from nothing, and a number that a
+    /// newer version counts begins when it does.
     #[test]
     fn what_an_old_save_did_not_know_begins_late() {
-        let mut c = Chronicle::default();
-        (0..20).for_each(|m| c.add(m, vec![[m; Number::ALL.len()]]));
-        (c.late, c.later) = (12, 14);
-        let first = |n: Number| c.curve(1, n).next();
-        assert_eq!((first(Number::Land), first(Number::Strength), first(Number::Lost)), (Some((0, 0)), Some((12, 12)), Some((12, 12))));
-        assert_eq!(first(Number::Army), Some((14, 14)));
+        let samples = (0..20).map(|m| (m, vec![[m; Number::ALL.len()]])).collect();
+        let mut c = Chronicle { late: 12, later: 14, samples, ..Chronicle::default() };
+        c.take_over();
+        let first = |c: &Chronicle, n: Number| c.curve(1, n).next();
+        assert_eq!((first(&c, Number::Land), first(&c, Number::Strength), first(&c, Number::Lost)), (Some((0, 0)), Some((12, 12)), Some((12, 12))));
+        assert_eq!(first(&c, Number::Army), Some((14, 14)));
+        assert!(c.samples.is_empty() && !c.wants(19) && c.wants(20));
+        let bread = FIGURES.iter().find(|f| f.key == "bread").unwrap();
+        c.add(20, &[(Number::Land.figure(), vec![Some(7)]), (bread, vec![Some(0)])]);
+        c.add(21, &[(Number::Land.figure(), vec![Some(7)]), (bread, vec![Some(3)])]);
+        assert_eq!(c.changes(1, bread), [(20, 0), (21, 3)]);
+        assert_eq!(c.curve(1, Number::Land).skip(18).collect::<Vec<_>>(), [(18, 18), (19, 19), (20, 7), (21, 7)]);
     }
 
     #[test]

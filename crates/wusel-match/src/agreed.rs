@@ -53,9 +53,14 @@ impl Match {
         Peace::at(s.settings.options.peace, u64::from(s.now()) * u64::from(wusel_s2::data::FRAME_MS)).filter(|_| !s.decided)
     }
 
-    /// `viewer` may look at the numbers of `other` now (option `statistics_of_others`). Players
-    /// are counted from 1.
-    pub fn shows_statistics(&self, viewer: u8, other: u8) -> bool {
+    /// `viewer` may know the numbers of `other` now: the one question for every page, window and line that tells
+    /// something about others. Players are counted from 1. `alone`: see [`Self::tells_all_numbers`].
+    pub fn may_compare(&self, viewer: u8, other: u8, alone: bool) -> bool {
+        viewer == other || self.tells_all_numbers(alone) || self.shows_statistics(viewer, other)
+    }
+
+    /// As it was agreed (option `statistics_of_others`).
+    fn shows_statistics(&self, viewer: u8, other: u8) -> bool {
         if let Some(g) = self.s4() {
             return g.shows_statistics(viewer, other);
         }
@@ -64,6 +69,21 @@ impl Match {
             return r.shows_statistics(viewer, other);
         }
         self.s2().is_none_or(|s| s.shows_statistics(viewer, other))
+    }
+
+    /// A script says what happens in it, as in every mission: what the others have may be a surprise.
+    pub fn is_scripted(&self) -> bool {
+        let of_s4 = |g: &wusel_game::game::Game| {
+            let s = &g.script.setup;
+            s.campaign || s.script.as_deref().is_some_and(crate::repeat::does_something)
+        };
+        self.scripts().is_some() || self.s4().is_some_and(of_s4)
+    }
+
+    /// Nobody is told anything by the numbers of the others that they should not know, whatever was
+    /// agreed: somebody plays `alone`, without a script, or with cheats.
+    pub fn tells_all_numbers(&self, alone: bool) -> bool {
+        self.cheats().used() || alone && !self.is_scripted()
     }
 
     /// Whoever has lost only looks on. The rules of the other games say so themselves; in Widelands

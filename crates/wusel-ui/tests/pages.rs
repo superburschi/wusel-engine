@@ -1114,6 +1114,9 @@ fn a_mouse_reads_a_chart() {
         let last = places.iter().filter(|p| p.0 == 100).count();
         assert!((2..20).contains(&first) && (2..35).contains(&last), "{names}: {first} {last}");
         assert!(places.windows(2).all(|w| w[0].0 <= w[1].0) && places.iter().all(|p| p.2 == Grip::Over), "{places:?}");
+        // (and when it goes elsewhere, that is said once)
+        let gone = pointed(&d.cursor(1.0, 1.0));
+        assert!(gone.len() == 1 && gone[0].2 == Grip::Cancel && pointed(&d.cursor(2.0, 2.0)).is_empty(), "{gone:?}");
     }
 }
 

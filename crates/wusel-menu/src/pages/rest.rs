@@ -273,25 +273,6 @@ impl Menu {
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::StopLoading])));
     }
 
-    /// Over a match that has ended for the people here: nobody is sent away from it.
-    pub fn ask_after_match(&mut self, ui: &mut Ui) {
-        let (Some(e), Some(r), "start") = (&self.world.ended, &self.world.result, self.page()) else { return };
-        let (title, text, stay) = match r.won {
-            Some(true) => ("victory", "won-text", "play-on"),
-            _ => ("defeat", "lost-text", "look-on"),
-        };
-        let away = if e.mission { "to-campaign" } else { "to-start" };
-        let mut ways = vec![stay, "statistics", away];
-        if self.world.to_replay {
-            ways.insert(2, "to-replay");
-        }
-        let mut q = self.question(title, text, &ways);
-        let time = self.played(r);
-        let lines = [r.text.as_str(), &time, &e.numbers, &q.text];
-        q.text = lines.into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
-        self.over(ui, None, Place::Center, Over::Ask(q, Then::Ended));
-    }
-
     /// Over a match that somebody is about to leave. `note`: since when nothing of it is kept.
     /// `save`: it can still be saved; else they only say whether they mean it.
     pub fn ask_leaving(&mut self, ui: &mut Ui, note: &str, save: bool) {
@@ -304,6 +285,9 @@ impl Menu {
         let kind = self.page();
         if let Some(key) = name.strip_prefix("opt:") {
             return self.turn_option(ui, key, &e.what);
+        }
+        if kind == "result" && e.what == What::Press && name == "close" {
+            return self.back(ui);
         }
         if kind == "result" && self.on_statistics(e, name) {
             return;
@@ -346,7 +330,6 @@ impl Menu {
                 }
             }
             ("result", "start") => self.open(ui, "start"),
-            ("result", "away") => self.out(Out::Ended { leave: true }),
             _ => {}
         }
     }

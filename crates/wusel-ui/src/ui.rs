@@ -2472,6 +2472,13 @@ impl Ui {
         let hit = self.hit(l, seat, x, y);
         let shown = hit.is_some() && !self.seats[seat].touches;
         let over = hit.map(|h| h.1);
+        // (the numbers of a chart are said only while somebody points at it)
+        if self.seats[seat].over == Some(Part::Plot)
+            && let Some(s) = self.layers[l].memory.here[seat].filter(|s| hit.map(|h| h.0) != Some(*s))
+            && self.layers[l].tree.find(s.id).is_some_and(|i| self.chart(l, i).is_some())
+        {
+            self.point(l, seat, s, Grip::Cancel);
+        }
         if std::mem::replace(&mut self.seats[seat].over, over) != over {
             self.stir();
         }

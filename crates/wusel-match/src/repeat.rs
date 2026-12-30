@@ -187,17 +187,22 @@ impl MapData {
     }
 }
 
-/// Does the map do something by itself? (An empty script, as the editors of
-/// Settlers IV write it, does nothing.)
-fn has_script(map: &MapData) -> bool {
+/// The script of a map of Settlers IV that is more than an empty frame.
+pub(crate) fn does_something(script: &[u8]) -> bool {
     let empty = |line: &str| {
         let line = line.split("--").next().unwrap_or("").trim();
         line.is_empty() || line == "end" || line.starts_with("function ") && line.ends_with(')')
     };
+    !String::from_utf8_lossy(script).lines().all(empty)
+}
+
+/// Does the map do something by itself? (An empty script, as the editors of
+/// Settlers IV write it, does nothing.)
+fn has_script(map: &MapData) -> bool {
     match map {
         MapData::S4(m) => {
             let script = wusel_game::script::GameSetup::from_map(m).script.unwrap_or_default();
-            !String::from_utf8_lossy(&script).lines().all(empty)
+            does_something(&script)
         }
         MapData::Wl(m) => !m.scripts.is_empty(),
         _ => false,

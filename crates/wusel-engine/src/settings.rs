@@ -107,6 +107,10 @@ pub struct Settings {
     pub last_map: Option<PathBuf>,
     /// The tribe played last (`s4-1`), for looks of the menu that show it.
     pub last_tribe: Option<String>,
+    /// Where the window with the statistics stands over a match (`wusel_menu::world::Window`), and
+    /// that Settlers IV opens it at once in place of its small one.
+    pub statistics_spot: Option<(f32, f32)>,
+    pub statistics_large: bool,
     /// What the small map of Settlers IV shows, as the player left it (the bits of its buttons).
     pub map_marks: Option<u8>,
     /// How much is to be seen of the bar with messages and chat of Settlers IV, as the player left
@@ -185,6 +189,8 @@ impl Default for Settings {
             campaign_preset: crate::options::RECOMMENDED as u8,
             last_map: None,
             last_tribe: None,
+            statistics_spot: None,
+            statistics_large: false,
             map_marks: None,
             message_bar: 0,
             panel_below: String::new(),
@@ -395,6 +401,11 @@ impl Settings {
                 "keep_pointer" => s.keep_pointer = flag.unwrap_or(s.keep_pointer),
                 "colour_filter" => s.colour_filter = FILTERS.iter().position(|w| *w == v).unwrap_or(0) as u8,
                 "last_tribe" => s.last_tribe = (!v.is_empty()).then(|| v.into()),
+                "statistics_spot" => {
+                    let part = |t: &str| t.trim().parse::<f32>().ok().filter(|p| (0.0..=1.0).contains(p));
+                    s.statistics_spot = v.split_once(' ').and_then(|(x, y)| part(x).zip(part(y)));
+                }
+                "statistics_large" => s.statistics_large = v == "1",
                 "map_marks" => s.map_marks = v.parse().ok().filter(|m| *m < 16),
                 "message_bar" => s.message_bar = BAR.iter().position(|w| *w == v).unwrap_or(0) as u8,
                 "panel_below" => s.panel_below = v.into(),
@@ -513,6 +524,12 @@ impl Settings {
         }
         if let Some(v) = &self.last_tribe {
             kv("last_tribe", v.clone());
+        }
+        if let Some((x, y)) = self.statistics_spot {
+            kv("statistics_spot", format!("{x:.4} {y:.4}"));
+        }
+        if self.statistics_large {
+            kv("statistics_large", "1".into());
         }
         if let Some(v) = self.map_marks {
             kv("map_marks", v.to_string());
@@ -966,6 +983,8 @@ crash_reports = 0
             campaign_preset: 0,
             last_map: Some(PathBuf::from(format!("{DISK}/maps/two words = one.swd"))),
             last_tribe: Some("s4-1".into()),
+            statistics_spot: Some((0.25, 1.0)),
+            statistics_large: true,
             map_marks: Some(2),
             message_bar: 2,
             panel_below: "21,view,-numbers".into(),

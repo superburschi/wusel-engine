@@ -464,7 +464,8 @@ fn a_finger_can_press_everything() {
 #[test]
 fn curves() {
     on_pages(&["full"], &SKINS, &|k, _| k == "result", |d, _| {
-        d.say("table", What::Choose(3));
+        // (where there is no room for them beside the numbers)
+        d.say("view", What::Choose(1));
         d.wait(0.5);
         let (mut out, mut lines) = (d.ui.problems(), 0);
         let screen = d.ui.screen();
@@ -490,36 +491,48 @@ fn curves() {
 fn second_views_of_the_numbers() {
     for more in 0..4 {
         on_pages(&["full", "crowd"], &["paper"], &|k, _| k == "result", |d, _| {
-            let all = d.menu.world.result.as_ref().unwrap().courses.len();
-            d.say("table", What::Choose(all + 1 + more));
+            // (another group, the teams, and the curves where they have no room beside the numbers)
+            d.say("group", What::Choose(more));
+            d.say("sides", What::Choose(more % 2));
+            d.say("view", What::Choose(more / 2));
             d.wait(0.5);
             d.ui.problems()
         });
     }
 }
 
-/// The question after a match can be read on every screen, in every look.
+/// The window with the statistics over a match, while it goes on and after it, fits on every screen.
 #[test]
-fn the_question_after_a_match_fits() {
-    use wusel_menu::world::Ended;
-    let words = [("en", "Look on"), ("de", "Zuschauen"), ("fr", "Regarder"), ("es", "Mirar")];
+fn the_statistics_over_a_match_fit() {
+    use wusel_menu::world::{Ended, Window};
     let mut wrong = Vec::new();
-    for ((size, screen), (language, word)) in sizes().into_iter().flat_map(|s| words.map(|w| (s, w))) {
-        for skin in SKINS.iter() {
+    for (size, screen) in sizes() {
+        let said = "The land is ours. ".repeat(40);
+        for (language, ended, course, text) in [("en", false, false, ""), ("de", true, false, ""), ("ru", true, true, ""), ("fr", false, true, ""), ("de", true, false, "Our people have won."), ("ru", true, true, said.as_str())] {
             let mut world = sample::full();
+            world.over = Some(wusel_match::GameId::S4);
+            world.window = Window { spot: Some((1.0, 0.0)), always: Some(true) };
             if let Some(r) = &mut world.result {
-                r.won = Some(false);
+                (r.won, r.running, r.secret, r.rewatch) = (ended.then_some(false), !ended, !ended, ended);
+                r.text = text.into();
+                (0..4).for_each(|n| r.players[n].team = n as u8 / 2 + 1);
             }
-            let numbers = "Land: 12345 · Buildings: 678 · Beaten soldiers: 901".into();
-            world.ended = Some(Ended { mission: true, numbers });
-            let mut d = Desk::new(skin, language, screen, world);
-            d.menu.ask_after_match(&mut d.ui);
+            world.ended = ended.then(|| Ended { mission: false });
+            let mut d = Desk::new(SKINS[0], language, screen, world);
+            d.show("result");
+            if course {
+                d.say("view", What::Choose(1));
+            }
             d.wait(0.7);
             let mut out = d.ui.problems();
-            if !d.reads(word) || d.at("answer:2").is_none() {
-                out.push(format!("no question: {:?}", d.texts()));
+            if d.at("back").is_none() || d.menu.statistics_window(&d.ui).is_none() {
+                out.push(format!("no window: {:?}", d.texts()));
             }
-            wrong.extend(out.into_iter().map(|p| format!("{skin} {size} {language}: {p}")));
+            // (what the mission tells is there, and the numbers are, too)
+            if !text.is_empty() && !d.ui.texts().iter().any(|t| t.text.contains(&text[..12])) || d.at("figure:soldiers").is_none() && d.at("moment").is_none() {
+                out.push(format!("something is missing: {:?}", d.texts()));
+            }
+            wrong.extend(out.into_iter().map(|p| format!("{size} {language} {ended} {course} {}: {p}", text.len())));
         }
     }
     assert!(wrong.is_empty(), "{} mistakes:\n{}", wrong.len(), wrong.join("\n"));
@@ -583,7 +596,7 @@ fn nothing_moves_for_who_reads_a_curve() {
             r.text.clear();
         }
         d.menu.refresh(&mut d.ui);
-        d.say("table", What::Choose(1));
+        d.say("view", What::Choose(1));
         d.wait(1.0);
         let before = d.ui.rect(id("moment"));
         d.say("moment", What::Point { at: (0.5, 0.5), grip: Grip::Over });

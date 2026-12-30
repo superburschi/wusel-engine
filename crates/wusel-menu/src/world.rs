@@ -112,6 +112,8 @@ pub struct World {
     /// The settings are open over a match that goes on from a replay, and the people here may go back
     /// to that.
     pub to_replay: bool,
+    /// The statistics over a match: where they are, and what else can be said about that.
+    pub window: Window,
     pub numbers: Vec<Numbers>,
     pub chains: Chains,
     /// For the page `duel`; `None`: these armies have not met yet.
@@ -284,8 +286,6 @@ pub struct Somebody {
 pub struct Ended {
     /// It was a mission: whoever leaves it can go on with the next one.
     pub mission: bool,
-    /// How they have done, in a line.
-    pub numbers: String,
 }
 
 /// The program puts itself on this computer.
@@ -1723,6 +1723,10 @@ pub struct Outcome {
     pub goal: Option<(String, Vec<(u8, String)>)>,
     /// Their numbers now, and in the course of the match. Who has none there keeps them secret.
     pub courses: Vec<Course>,
+    /// The same for the page `result`, which tells much more: all that is counted, in groups.
+    pub groups: Vec<Figures>,
+    /// The numbers of some are kept from those here until the match ends.
+    pub secret: bool,
     /// The people here can go to any moment of it.
     pub rewatch: bool,
     /// The campaign goes on.
@@ -1749,6 +1753,39 @@ pub struct Contender {
     pub out: Option<u32>,
     /// One of the people at this screen.
     pub here: bool,
+}
+
+/// The window with the statistics over a match.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Window {
+    /// How far to the right and down in what is free, 0 to 1. `None`: in the middle, nobody has moved it.
+    pub spot: Option<(f32, f32)>,
+    /// It opens at once in place of the small one of the game. `None`: there is no small one.
+    pub always: Option<bool>,
+}
+
+/// Numbers that belong together, below each other.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Figures {
+    pub name: String,
+    pub all: Vec<Figure>,
+}
+
+/// A number that a match counts for everybody.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Figure {
+    /// The same in every match and language.
+    pub key: &'static str,
+    pub name: String,
+    /// It is a part of the last one before it that is none.
+    pub part: bool,
+    /// It only grows, so that it can be told how much came in a minute.
+    pub counts: bool,
+    /// In percent: a team has the average.
+    pub percent: bool,
+    /// By player number: seconds since the start and the number then, whenever it changed, and how it
+    /// is now. Whoever is missing keeps it secret, or their game does not count it.
+    pub lines: Vec<(u8, Vec<(u32, u32)>)>,
 }
 
 /// A number of everybody in the course of the match.

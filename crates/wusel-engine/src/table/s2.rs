@@ -60,6 +60,8 @@ pub struct Screen {
     levels_in: f32,
     /// The same for the lines about the goal and for questions.
     goal_in: f32,
+    /// Nobody else plays along ([`Mode::alone`]).
+    alone: bool,
     /// In a match with Settlers IV: the version of its land.
     land: Option<u64>,
     /// Nobody plays here.
@@ -167,6 +169,7 @@ impl Screen {
             told: Default::default(),
             levels_in: 0.0,
             goal_in: 0.0,
+            alone: false,
             land: m.mixed().map(|mixed| mixed.s4.world.ground_version),
             watched: false,
             open: false,
@@ -491,8 +494,9 @@ impl Table for Screen {
             self.goal_in = 0.5;
             let names = (1..).zip(self.table.shared().who.iter().map(|w| w.name.clone())).collect();
             let all = std::iter::once(None).chain((1..=m.players()).map(Some));
+            let alone = self.alone;
             let client = self.table.client();
-            client.goal = all.clone().map(|p| crate::goal::lines(m, p, &names)).collect();
+            client.goal = all.clone().map(|p| crate::goal::lines(m, p, &names, alone)).collect();
             // (only who plays can answer, not who watches or looks at somebody else)
             client.asked = if self.watched { Vec::new() } else { all.map(|p| crate::told::asked(m, p, &names)).map(|a| a.map(question)).collect() };
         }
@@ -502,6 +506,7 @@ impl Table for Screen {
         if self.table.solid() == Solid::Coming {
             self.solid_waits += dt;
         }
+        self.table.client().compares = m.tells_all_numbers(self.alone);
         let wanted = self.table.frame(state, m.s2_news(self.seen), dt, part, size);
         self.seen = m.tick();
         let out = wanted.into_iter().filter_map(|o| self.translate(o)).collect();
@@ -598,8 +603,8 @@ impl Table for Screen {
         (client.always, client.numbers, client.live_map) = (pulse.stays(), pulse.lines(), on("live_map"));
     }
 
-    fn mode(&mut self, Mode { paused, speed, network, chat, watches, tries, .. }: Mode) {
-        self.watched = watches;
+    fn mode(&mut self, Mode { paused, speed, network, alone, chat, watches, tries, .. }: Mode) {
+        (self.watched, self.alone) = (watches, alone);
         self.table.mode(s2::Mode { paused, speed, network, chat, tries });
     }
 

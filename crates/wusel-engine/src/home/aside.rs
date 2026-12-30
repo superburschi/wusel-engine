@@ -1,30 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The small window beside a building's panel that tells what is needed and made there. The match
-//! goes on below it: only what somebody does on the window is for it, everything else is for the
-//! match, and it tells of whatever building they choose next. In a split screen each person has
-//! their own. (The large pages over a match, which have all events, are those of [`super::over`].)
+//! Windows over a match that goes on below them: only what somebody does on the window is for it,
+//! everything else is for the match. One stands beside a building's panel and tells what is needed and
+//! made there, of whatever building they choose next. The other one is larger and tells how everybody
+//! does, or how the match has ended; it can be moved. In a split screen each person has their own, one
+//! at a time. (The pages over a match that have all events are those of [`super::over`].)
 
 use super::chains::{Nameless, nameless};
 use super::over::{self, Goal};
-use super::{Home, Prepared};
+use super::playback::Playback;
+use super::{Act, Home, Prepared, after};
 use crate::gpu::Gpu;
 use crate::scene::Scene;
+use crate::session::Session;
 use crate::split::{Beside, Layout, View};
 use crate::table::Play;
 use crate::{Running, panel_size, split};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::{Duration, Instant};
 use winit::dpi::PhysicalPosition;
 use winit::event::{DeviceId, ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use wusel_gpu::kept::Kept;
 use wusel_input::cover::{Done, What};
 use wusel_match::{GameId, Match};
 use wusel_menu::BESIDE;
-use wusel_menu::world::Chains;
+use wusel_menu::world::{Chains, Ended, Outcome, Window};
 use wusel_ui::geom::Rect;
+
+/// The least width that is left beside a panel, in pixels.
+const LEAST: u32 = 560;
 
 /// Seconds between two looks at what somebody has open now, and at what has come from elsewhere.
 const LOOK: f32 = 1.0 / 15.0;
+
+/// So long the numbers of a match that goes on stay as they are.
+const COUNTED: Duration = Duration::from_secs(2);
+
+/// How the match stands, or has ended.
+pub(crate) type Stand = (Option<Ended>, Outcome);
 
 /// Whose it is: a person at this screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +58,14 @@ pub(crate) struct Place<'a> {
     pub beside: Option<&'a mut Beside>,
     /// Of the window.
     pub size: (u32, u32),
+    /// So far down a bar over the match reaches into the window with the statistics, see [`bar_of`].
+    pub bar: u32,
+}
+
+/// Over a replay, and for who has gone back in a match, the bar is needed beside the numbers. (The window leaves
+/// some room for the clock by itself.)
+pub(crate) fn bar_of(session: &Session, bar: Option<&Playback>) -> u32 {
+    bar.filter(|_| session.is_replay() || session.is_back()).map_or(0, |b| b.takes(36.0))
 }
 
 /// What somebody has before them.
@@ -67,6 +88,25 @@ impl Place<'_> {
     /// The building whose panel somebody has open.
     pub fn house(&mut self, who: Who) -> Option<String> {
         self.theirs(who)?.house.map(|h| h.0)
+    }
+
+    /// What is left of their part beside the panel of the game, which stays free.
+    fn beside_panel(&self, who: Who, part: [u32; 4]) -> [u32; 4] {
+        let [x, y, w, h] = part;
+        let below = self.bar.saturating_sub(y).min(h / 3);
+        let (y, h) = (y + below, h - below);
+        let end = match who {
+            Who::View(n) => {
+                let sc = if n == 0 { self.scene.as_deref() } else { self.views.get(n - 1).map(|v| &v.scene) };
+                let taken = |sc: &Scene| if sc.ui.touch || crate::touch::is_phone() { 0.0 } else { sc.ui.panel_end() * panel_size::scale_of((w, h)) };
+                sc.map_or(0.0, taken)
+            }
+            Who::Table(seat) => self.table.as_ref().map_or(0.0, |t| t.panel_end(seat) as f32),
+            Who::Beside(seat) => self.beside.as_ref().map_or(0.0, |b| b.play.panel_end(seat) as f32),
+        };
+        let end = (end.ceil() as u32).min(w);
+        // (a narrow view of a split screen has no room for both)
+        if w - end < LEAST { [x, y, w, h] } else { [x + end, y, w - end, h] }
     }
 
     /// Nothing: nobody is there any more.
@@ -94,18 +134,24 @@ impl Place<'_> {
     }
 }
 
-/// Somebody asks about the building that is open before them.
+/// Somebody wants a window.
 struct Wanted {
     who: Who,
-    /// Their player, counted from 1.
-    player: u8,
-    house: String,
+    about: About,
+}
+
+enum About {
+    /// The building that is open before them; their player, counted from 1.
+    House { player: u8, house: String },
+    /// `None`: it is not known yet, or no more.
+    Standing(Option<Box<Stand>>),
 }
 
 /// What takes too long for a frame of the match, made in a thread.
 struct Ready {
     pages: Prepared,
-    all: Box<Chains>,
+    /// Only for a building.
+    all: Option<Box<Chains>>,
     /// For [`Asides::picture`], if that is not there yet.
     kept: Option<Kept>,
 }
@@ -113,6 +159,10 @@ struct Ready {
 struct Aside {
     who: Who,
     part: [u32; 4],
+    /// It tells how the match stands: until that is there for the first time, and when it was counted.
+    standing: Option<(Option<Box<Stand>>, Instant)>,
+    /// They move it: where in the window it was taken.
+    moved: Option<(f32, f32)>,
     /// What it tells of, and the panel it stands beside, in pixels of their part.
     house: String,
     panel: Rect,
@@ -127,6 +177,8 @@ struct Aside {
     /// Went down on it.
     held: Vec<MouseButton>,
     fingers: Vec<u64>,
+    /// Where the mouse was last, in pixels of their part.
+    pointer: (f32, f32),
     /// Somebody has done something with it since its last step.
     stirred: bool,
     /// Seconds since that step.
@@ -143,6 +195,13 @@ enum Next {
     Grows,
 }
 
+/// What a window leaves to the client.
+pub(crate) enum Wish {
+    /// These pages need all the room of their person from now on, which is this part of the window.
+    Large(Box<Home>, [u32; 4]),
+    Act(Act),
+}
+
 fn within(part: [u32; 4], [x, y, w, h]: [f32; 4]) -> Rect {
     Rect::new(x - part[0] as f32, y - part[1] as f32, w, h)
 }
@@ -150,20 +209,27 @@ fn within(part: [u32; 4], [x, y, w, h]: [f32; 4]) -> Rect {
 impl Aside {
     /// `all`: the chains of goods of their match, their own first. `first`: nothing is there yet that
     /// lays all of them over it.
-    fn new(w: Wanted, now: Theirs, all: Nameless, game: Option<GameId>, first: bool, gpu: Gpu, format: wgpu::TextureFormat) -> Self {
+    fn new(w: Wanted, now: Theirs, all: Option<Nameless>, game: Option<GameId>, first: bool, gpu: Gpu, format: wgpu::TextureFormat) -> Self {
         let part = now.part;
+        let (house, standing) = match w.about {
+            About::House { house, .. } => (house, None),
+            About::Standing(now) => (String::new(), Some((now, Instant::now()))),
+        };
         // (as if they asked at the left edge, should the panel have closed meanwhile)
         let panel = now.house.as_ref().map_or(Rect::new(0.0, part[3] as f32 * 0.25, 0.0, 0.0), |h| within(part, h.1));
         let (to, from) = channel();
         std::thread::spawn(move || {
-            let all = Box::new(all.named());
-            let pages = Home::prepare_settings((part[2], part[3]), over::under(&all, game)).with_paint(&gpu, format).small();
+            let all = all.map(|a| Box::new(a.named()));
+            let under = all.as_ref().map_or_else(|| Goal::Statistics.under(game), |all| over::under(all, game));
+            let pages = Home::prepare_settings((part[2], part[3]), under).with_paint(&gpu, format).small();
             to.send(Ready { pages, all, kept: first.then(|| Kept::new(&gpu, format)) })
         });
         Self {
             who: w.who,
             part,
-            house: w.house,
+            standing,
+            moved: None,
+            house,
             panel,
             seen: now.house,
             coming: Some((from, game)),
@@ -172,6 +238,7 @@ impl Aside {
             at: None,
             held: Vec::new(),
             fingers: Vec::new(),
+            pointer: (0.0, 0.0),
             stirred: false,
             since: 0.0,
             stale: true,
@@ -195,6 +262,9 @@ impl Aside {
             self.part = now.part;
             (self.stirred, self.stale) = (true, true);
         }
+        if self.standing.is_some() {
+            return;
+        }
         let before = std::mem::replace(&mut self.seen, now.house);
         // (it stays when they close the panel)
         let Some((house, at)) = self.seen.clone().filter(|h| before.as_ref() != Some(h)) else { return };
@@ -215,10 +285,17 @@ impl Aside {
         self.kept = kept;
         match Home::with(gpu, format, (self.part[2], self.part[3]), false, pages) {
             Ok(mut home) => {
-                let Rect { x, y, w, h } = self.panel;
-                // (without a panel all chains would come)
-                let beside = [x, y, w.max(1.0), h];
-                home.over_match(Goal::Chains { all, house: Some(self.house.clone()), part: over::WHOLE, beside }, game);
+                if let Some(all) = all {
+                    let Rect { x, y, w, h } = self.panel;
+                    // (without a panel all chains would come)
+                    let beside = [x, y, w.max(1.0), h];
+                    home.over_match(Goal::Chains { all, house: Some(self.house.clone()), part: over::WHOLE, beside }, game);
+                } else if let Some((stand, _)) = &mut self.standing {
+                    let Some(stand) = stand.take() else { return false };
+                    (home.menu.world.ended, home.menu.world.result) = (stand.0, Some(stand.1));
+                    home.menu.world.window = window_now(game);
+                    home.over_match(Goal::Statistics, game);
+                }
                 // (they are the match's as long as it goes on)
                 home.input.devices.set_pads(false);
                 (self.home, self.stirred, self.stale) = (Some(Box::new(home)), true, true);
@@ -231,29 +308,122 @@ impl Aside {
         }
     }
 
-    fn step(&mut self, dt: f32) -> Next {
+    /// `out`: what has to be done in the match.
+    fn step(&mut self, dt: f32, out: &mut Vec<Wish>) -> Next {
         self.since += dt;
         let Some(home) = &mut self.home else { return Next::Stays };
         // (what comes from elsewhere can wait a moment)
         if !self.stirred && f64::from(self.since) < home.due().min(LOOK.into()) {
             return Next::Stays;
         }
-        // (what its pages ask the client for is nothing that can be done here)
-        home.frame(self.since.min(1.0), (self.part[2], self.part[3]));
+        let acts = home.frame(self.since.min(1.0), (self.part[2], self.part[3]));
         (self.since, self.stirred) = (0.0, false);
-        if home.is_done() {
-            return Next::Goes;
-        }
-        if home.menu.page() != BESIDE {
-            return Next::Grows;
-        }
-        let at = home.menu.house_window(&home.ui).map(|r| r.shift(self.part[0] as f32, self.part[1] as f32));
+        let shift = |r: Rect| r.shift(self.part[0] as f32, self.part[1] as f32);
+        let at = if self.standing.is_some() {
+            let mut goes = false;
+            for a in acts {
+                match a {
+                    Act::Window(spot) => {
+                        crate::settings::update(|s| s.statistics_spot = spot);
+                        home.menu.world.window.spot = spot;
+                        home.menu.refresh(&mut home.ui);
+                        self.stirred = true;
+                    }
+                    Act::WindowAlways(on) => {
+                        crate::settings::update(|s| s.statistics_large = on);
+                        home.menu.world.window.always = Some(on);
+                        home.menu.refresh(&mut home.ui);
+                        self.stirred = true;
+                    }
+                    Act::Ended { .. } | Act::Rewatch(_) | Act::ToReplay => {
+                        goes = true;
+                        out.push(Wish::Act(a));
+                    }
+                    // (what else pages ask the client for is nothing that can be done here)
+                    _ => {}
+                }
+            }
+            if goes || home.is_done() {
+                return Next::Goes;
+            }
+            home.menu.statistics_window(&home.ui).map(|r| shift(r.0))
+        } else {
+            if home.is_done() {
+                return Next::Goes;
+            }
+            if home.menu.page() != BESIDE {
+                return Next::Grows;
+            }
+            home.menu.house_window(&home.ui).map(shift)
+        };
         self.stale |= at != self.at || home.due() <= 0.0;
         self.at = at;
         Next::Stays
     }
 
+    /// The statistics are moved by the line with their name. True: that is what the event did.
+    fn moves(&mut self, event: &WindowEvent) -> bool {
+        let Some(home) = self.home.as_mut().filter(|_| self.standing.is_some()) else { return false };
+        let (left, top) = (self.part[0] as f32, self.part[1] as f32);
+        let within = |p: PhysicalPosition<f64>| (p.x as f32 - left, p.y as f32 - top);
+        let (at, down) = match event {
+            WindowEvent::CursorMoved { position, .. } => {
+                self.pointer = within(*position);
+                (self.pointer, None)
+            }
+            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => (self.pointer, Some(*state == ElementState::Pressed)),
+            WindowEvent::Touch(t) => match t.phase {
+                TouchPhase::Started => (within(t.location), Some(true)),
+                TouchPhase::Moved => (within(t.location), None),
+                TouchPhase::Ended | TouchPhase::Cancelled => (within(t.location), Some(false)),
+            },
+            _ => return false,
+        };
+        let Some((window, handle)) = home.menu.statistics_window(&home.ui) else { return false };
+        match down {
+            Some(true) if handle.contains(at.0, at.1) && !home.ui.places().iter().any(|p| p.1.contains(at.0, at.1)) => {
+                self.moved = Some((at.0 - window.x, at.1 - window.y));
+                true
+            }
+            Some(false) if self.moved.take().is_some() => {
+                let spot = home.menu.world.window.spot;
+                crate::settings::update(|s| s.statistics_spot = spot);
+                true
+            }
+            None if self.moved.is_some() => {
+                let by = self.moved.unwrap_or_default();
+                home.menu.move_statistics(&mut home.ui, (at.0 - by.0, at.1 - by.1));
+                (self.stirred, self.stale) = (true, true);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tells_the_end(&self) -> bool {
+        let comes = self.standing.as_ref().and_then(|s| s.0.as_ref()).is_some_and(|s| s.0.is_some());
+        comes || self.standing.is_some() && self.home.as_ref().is_some_and(|h| h.menu.world.ended.is_some())
+    }
+
+    /// How the match stands now.
+    fn count(&mut self, now: Option<Stand>) {
+        let Some((stand, when)) = &mut self.standing else { return };
+        *when = Instant::now();
+        match (&mut self.home, now) {
+            (Some(home), Some(now)) => {
+                (home.menu.world.ended, home.menu.world.result) = (now.0, Some(now.1));
+                home.menu.refresh(&mut home.ui);
+                self.stirred = true;
+            }
+            (None, Some(now)) => *stand = Some(now.into()),
+            _ => {}
+        }
+    }
+
     fn tell(&mut self, event: &WindowEvent) {
+        if self.moves(event) {
+            return;
+        }
         if let Some(home) = &mut self.home {
             home.window_event(&over::moved(event, self.part));
             self.stirred = true;
@@ -317,37 +487,80 @@ impl Asides {
     /// Somebody (for `player`, counted from 1) asks about the building whose panel they have open. If
     /// they do it again, the window goes.
     pub fn ask(&mut self, who: Who, player: u8, house: String) {
-        self.wanted.push(Wanted { who, player, house });
+        self.wanted.push(Wanted { who, about: About::House { player, house } });
+    }
+
+    /// The same for how the match stands: if it is open already, it goes.
+    pub fn ask_standing(&mut self, who: Who, now: Stand) {
+        self.wanted.push(Wanted { who, about: About::Standing(Some(now.into())) });
+    }
+
+    /// Whether one says how the match has ended, or will in a moment.
+    pub fn has_ended(&self) -> bool {
+        self.all.iter().any(Aside::tells_the_end)
+    }
+
+    /// Whether one that tells how the match stands is there, or comes.
+    pub fn has_standing(&self) -> bool {
+        self.all.iter().any(|a| a.standing.is_some())
+    }
+
+    /// It is time to count again for one.
+    pub fn wants_count(&self) -> bool {
+        self.all.iter().any(|a| a.home.is_some() && a.moved.is_none() && a.standing.as_ref().is_some_and(|s| s.1.elapsed() > COUNTED))
+    }
+
+    pub fn count(&mut self, now: Option<Stand>) {
+        self.all.iter_mut().for_each(|a| a.count(now.clone()));
     }
 
     fn open(&mut self, w: Wanted, gpu: &Gpu, format: wgpu::TextureFormat, on: &mut Place) {
-        let Some(now) = on.theirs(w.who) else { return };
+        let Some(mut now) = on.theirs(w.who) else { return };
+        if matches!(w.about, About::Standing(_)) {
+            now.part = on.beside_panel(w.who, now.part);
+        }
         if let Some(n) = self.all.iter().position(|a| a.who == w.who) {
-            self.all[n].follow(now);
-            match self.all[n].house == w.house {
-                true => drop(self.all.remove(n)),
-                false => self.all[n].show(Some(w.house)),
+            match &w.about {
+                About::House { house, .. } if self.all[n].standing.is_none() => {
+                    self.all[n].follow(now);
+                    match self.all[n].house == *house {
+                        true => drop(self.all.remove(n)),
+                        false => self.all[n].show(Some(house.clone())),
+                    }
+                    return;
+                }
+                // (how it has ended takes the place of how it stood)
+                About::Standing(s) if self.all[n].standing.is_some() => {
+                    let ended = s.as_ref().is_some_and(|s| s.0.is_some());
+                    if !ended || self.all.remove(n).tells_the_end() {
+                        self.all.retain(|a| a.who != w.who);
+                        return;
+                    }
+                }
+                _ => drop(self.all.remove(n)),
             }
-            return;
         }
         let Some(m) = on.running() else { return };
-        let (all, game) = (nameless(m, w.player), m.games().first().copied());
+        let all = if let About::House { player, .. } = w.about { Some(nameless(m, player)) } else { None };
+        let game = m.games().first().copied();
         self.all.push(Aside::new(w, now, all, game, self.picture.is_none(), gpu.clone(), format));
     }
 
-    /// Before a picture of the match, `dt` seconds after the last one. What comes back needs all the
-    /// room of its person from now on, which is this part of the window.
-    pub fn frame(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, dt: f32, on: &mut Place) -> Option<(Box<Home>, [u32; 4])> {
+    /// Before a picture of the match, `dt` seconds after the last one.
+    pub fn frame(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, dt: f32, on: &mut Place) -> Vec<Wish> {
         if self.is_idle() {
-            return None;
+            return Vec::new();
         }
         self.wait -= dt;
         let looks = self.wait <= 0.0 || self.size != on.size;
         (self.wait, self.size) = (if looks { LOOK } else { self.wait }, on.size);
-        let mut large = None;
+        let mut wishes = Vec::new();
         self.all.retain_mut(|a| {
             if looks {
-                let Some(now) = on.theirs(a.who) else { return false };
+                let Some(mut now) = on.theirs(a.who) else { return false };
+                if a.standing.is_some() {
+                    now.part = on.beside_panel(a.who, now.part);
+                }
                 a.follow(now);
             }
             let there = a.home.is_some();
@@ -358,11 +571,11 @@ impl Asides {
                 // (its first step is for the next frame: this one has waited enough)
                 return true;
             }
-            match a.step(dt) {
+            match a.step(dt, &mut wishes) {
                 Next::Stays => true,
                 Next::Goes => false,
                 Next::Grows => {
-                    large = a.home.take().map(|h| (h, a.part));
+                    wishes.extend(a.home.take().map(|h| Wish::Large(h, a.part)));
                     false
                 }
             }
@@ -379,7 +592,7 @@ impl Asides {
             (0..b.play.seats.len()).for_each(|seat| b.play.lay_over(seat, place(Who::Beside(seat))));
         }
         self.laid = !self.all.is_empty();
-        large
+        wishes
     }
 
     /// Over the picture of the match.
@@ -504,12 +717,62 @@ impl Asides {
     }
 }
 
+/// Where the player has left the window with the statistics. Only Settlers IV has a small one of its own.
+fn window_now(game: Option<GameId>) -> Window {
+    let s = crate::settings::get();
+    Window { spot: s.statistics_spot, always: (game == Some(GameId::S4)).then_some(s.statistics_large) }
+}
+
+/// Somebody wants to see how the match stands; when it has ended for the people here, how it went.
+pub(crate) fn stand(r: &mut Running, who: Who) {
+    if let Some(now) = after::now(r) {
+        r.asides.ask_standing(who, now);
+        r.window.request_redraw();
+    }
+}
+
+/// What somebody has chosen in one of them, for the match below it. False: the match is gone.
+pub(crate) fn serve(r: &mut Running, args: &crate::Args, el: &winit::event_loop::ActiveEventLoop) -> bool {
+    for a in std::mem::take(&mut r.of_asides) {
+        match a {
+            Act::Ended { leave: true } => after::leave(r),
+            Act::Ended { leave: false } => after::stay(r),
+            Act::ToReplay => crate::again::back(r, el),
+            Act::Rewatch(second) => {
+                if let Err(e) = super::window::rewatch(r, args, second) {
+                    log::warn!("{e:#}");
+                }
+            }
+            _ => continue,
+        }
+        r.window.request_redraw();
+        return r.table.is_some() || r.scene.is_some();
+    }
+    true
+}
+
+/// The first person at this screen.
+pub(crate) fn first(r: &Running) -> Who {
+    if r.scene.is_some() { Who::View(0) } else { Who::Table(0) }
+}
+
 /// Before each picture of the match, `dt` seconds after the last one.
 pub(crate) fn frame(r: &mut Running, dt: f32) {
-    let Running { asides, gpu, format, table, scene, views, beside, config, .. } = r;
-    let mut on = Place { table: table.as_mut(), scene: scene.as_mut(), views, beside: beside.as_mut(), size: (config.width, config.height) };
-    if let Some((home, part)) = asides.frame(gpu, *format, dt, &mut on) {
-        over::take_up(r, home, part);
+    let asks: Vec<usize> = r.scene.iter_mut().chain(r.views.iter_mut().map(|v| &mut v.scene)).enumerate().filter_map(|(n, s)| s.ui.take_standing().then_some(n)).collect();
+    asks.into_iter().for_each(|n| stand(r, Who::View(n)));
+    if r.asides.wants_count() {
+        let now = after::now(r);
+        r.asides.count(now);
+    }
+    let Running { asides, gpu, format, table, scene, views, beside, config, bar, .. } = r;
+    let over = table.as_mut().map(|t| t.bar()).map(|(s, b, _)| bar_of(s, b.as_deref()));
+    let bar = over.or(scene.as_ref().map(|s| bar_of(&s.session, bar.as_ref()))).unwrap_or(0);
+    let mut on = Place { table: table.as_mut(), scene: scene.as_mut(), views, beside: beside.as_mut(), size: (config.width, config.height), bar };
+    for wish in asides.frame(gpu, *format, dt, &mut on) {
+        match wish {
+            Wish::Large(home, part) => over::take_up(r, home, part),
+            Wish::Act(a) => r.of_asides.push(a),
+        }
     }
 }
 

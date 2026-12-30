@@ -129,6 +129,10 @@ pub enum Act {
     GiveUp(u8),
     /// The match below has ended: away from it, or stay.
     Ended { leave: bool },
+    /// The window with the statistics goes there (`world::Window::spot`), or has to open at once from
+    /// now on.
+    Window(Option<(f32, f32)>),
+    WindowAlways(bool),
     /// Whether they want to cheat in the match below.
     Cheats(bool),
     /// And whether they want its land in 3D.
@@ -911,11 +915,6 @@ impl Home {
                     self.fresh.push_back((pic, i));
                 }
                 self.menu.open_help(&mut self.ui);
-            }
-            over::Goal::After => {
-                // (there is nothing on the first page then)
-                self.menu.refresh(&mut self.ui);
-                self.menu.ask_after_match(&mut self.ui);
             }
             over::Goal::Statistics => {
                 self.menu.refresh(&mut self.ui);
@@ -1819,6 +1818,7 @@ impl Home {
                 // (a window beside the panel, with the match around it)
                 "saving" | "help" if self.under.part => 0,
                 // (but a question about a match that has ended lets it be seen)
+                "result" if self.under.part => 0,
                 page if self.under.part && page != "start" => 255,
                 _ => 120,
             };

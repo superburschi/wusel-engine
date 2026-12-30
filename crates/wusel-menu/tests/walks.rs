@@ -7590,86 +7590,100 @@ fn going_back_to_the_replay_asks_first() {
     assert_eq!(went(&d), 1);
 }
 
-/// Nobody is sent away from a match that has ended: they are asked, look at the numbers and are
-/// asked again, and only their answer ends it.
+/// Nobody is sent away from a match that has ended: the window with the statistics says how it went, and
+/// only their answer ends it. To close it is to stay.
 #[test]
 fn nobody_is_sent_away_after_a_match() {
     use wusel_menu::world::Ended;
-    let after = |won: bool, mission: bool| {
+    let after = |won: bool, mission: bool, to_replay: bool| {
         let mut d = desk(sample::full());
-        d.menu.world.ended = Some(Ended { mission, numbers: "Land: 88".into() });
+        d.menu.world.over = Some(GameId::S4);
+        d.menu.world.ended = Some(Ended { mission });
+        d.menu.world.to_replay = to_replay;
         if let Some(r) = &mut d.menu.world.result {
             (r.won, r.text) = (Some(won), String::new());
         }
-        d.menu.refresh(&mut d.ui);
-        d.menu.ask_after_match(&mut d.ui);
+        d.show("result");
         d.wait(0.5);
         d
     };
     let left = |d: &Desk| [false, true].map(|leave| d.asked(|o| *o == Out::Ended { leave }));
 
-    let mut d = after(false, false);
-    assert!(["Defeat", "1:28:41", "Land: 88", "no more orders"].iter().all(|t| d.reads(t)), "{:?}", d.texts());
-    assert!(!d.reads("Campaigns"), "the match is to be seen behind it: {:?}", d.texts());
-    d.click("answer:1");
-    d.wait(0.5);
-    assert_eq!((d.menu.page(), left(&d)), ("result", [0, 0]));
-    assert!(d.reads("Houses"));
-    assert!([d.at("next"), d.at("again"), d.at("watch"), d.at("start")].iter().all(Option::is_none));
-    // back is the question again, and back from there is to stay
-    d.key(Key::Escape);
-    d.wait(0.5);
-    assert!(d.menu.page() == "start" && d.reads("Defeat"));
-    assert_eq!(left(&d), [0, 0]);
-    d.key(Key::Escape);
-    d.wait(0.5);
-    assert_eq!(left(&d), [1, 0]);
-
-    let mut d = after(true, false);
-    assert!(d.reads("Victory") && d.reads("Play on") && d.reads("as long as you like"), "{:?}", d.texts());
-    d.click("answer:0");
-    assert_eq!(left(&d), [1, 0]);
-    let mut d = after(true, false);
-    d.click("answer:2");
-    assert_eq!(left(&d), [0, 1]);
-    // a match that goes on from a replay: that is one more way
-    for (answer, expected) in [("answer:2", (1, [0, 0])), ("answer:3", (0, [0, 1]))] {
-        let mut d = after(true, false);
-        d.menu.world.to_replay = true;
-        d.menu.ask_after_match(&mut d.ui);
-        d.wait(0.5);
-        d.click(answer);
-        assert_eq!((d.asked(|o| *o == Out::ToReplay), left(&d)), expected);
+    // an older savegame knows only the last minutes of some numbers: it begins with one that has a course
+    let mut d = after(true, false, false);
+    let name = |d: &Desk| d.menu.curves_now().0.to_string();
+    let first = name(&d);
+    if let Some(r) = &mut d.menu.world.result {
+        let late = r.seconds as u32 - 60;
+        r.groups[0].all[0].lines.iter_mut().for_each(|l| l.1 = vec![(late, 7)]);
     }
-    let mut d = after(true, true);
-    d.click("answer:1");
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.3);
+    assert_ne!(name(&d), first);
+
+    // what a mission tells at its end stands there, and so does all that is always there
+    let mut d = after(true, true, false);
+    if let Some(r) = &mut d.menu.world.result {
+        r.text = "The well is found, and the land is green again.".into();
+    }
+    d.menu.refresh(&mut d.ui);
     d.wait(0.5);
-    assert!(d.reads("To the campaign"));
+    assert!(["Victory", "The well is found", "The Dark Tribe: Winter", "1:28:41", "Victory for", "Soldiers"].iter().all(|t| d.reads(t)), "{:?}", d.texts());
+
+    let mut d = after(false, false, false);
+    assert!(["Defeat", "1:28:41", "Soldiers", "Look on", "To the menu"].iter().all(|t| d.reads(t)), "{:?}", d.texts());
+    assert!([d.at("next"), d.at("again"), d.at("watch"), d.at("start"), d.at("to-replay")].iter().all(Option::is_none));
+    d.click("back");
+    assert_eq!((d.menu.page(), left(&d)), ("result", [1, 0]));
+    d.click("stay");
+    assert_eq!(left(&d), [2, 0]);
     d.click("away");
-    assert_eq!(left(&d), [0, 1]);
+    assert_eq!(left(&d), [2, 1]);
+    let d = after(true, false, false);
+    assert!(d.reads("Victory") && d.reads("Play on"), "{:?}", d.texts());
+    // a match that goes on from a replay: that is one more way
+    let mut d = after(true, true, true);
+    assert!(d.reads("To the campaign"));
+    d.click("to-replay");
+    assert_eq!((d.asked(|o| *o == Out::ToReplay), left(&d)), (1, [0, 0]));
 }
 
-/// Over a match that goes on they are a window like that of the help, in every look; its cross closes it.
+/// Over a match that goes on they are a window that looks the same in every look; it can be moved, and
+/// put back into the middle.
 #[test]
 fn the_statistics_of_a_running_match_are_a_window() {
     for name in desk::SKINS {
-        let mut d = Desk::new(name, "en", HD, sample::full());
-        d.menu.world.over = Some(GameId::S4);
-        if let Some(r) = &mut d.menu.world.result {
+        let mut world = sample::full();
+        world.over = Some(GameId::S4);
+        world.window.always = Some(false);
+        if let Some(r) = &mut world.result {
             (r.won, r.running, r.text) = (None, true, String::new());
         }
+        let mut d = Desk::new(name, "en", HD, world);
         d.show("result");
         d.wait(0.4);
         assert_eq!(&*d.menu.shown().kind, "standing", "{name}");
         assert!(["Statistics", "Player 4", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
-        d.say("subject", What::Choose(2));
-        assert_eq!(d.menu.curves_now().0, "Land", "{name}");
-        assert!(d.at("back").is_some(), "{name}");
+        let (window, handle) = d.menu.statistics_window(&d.ui).expect("a window");
+        assert!(window.x > 20.0 && window.y > 40.0 && window.contains(handle.x, handle.y), "{name}: {window:?} {handle:?}");
+        assert_eq!(d.at("window-back"), None, "nobody has moved it");
+        d.menu.move_statistics(&mut d.ui, (-500.0, 5000.0));
+        d.wait(0.3);
+        let (moved, _) = d.menu.statistics_window(&d.ui).expect("a window");
+        assert!(moved.x.abs() < 2.0 && (moved.bottom() - 1080.0).abs() < 2.0, "all of it stays to be seen: {moved:?}");
+        assert_eq!(d.menu.world.window.spot, Some((0.0, 1.0)));
+        d.click("window-back");
+        assert_eq!(d.asked(|o| *o == Out::Window { spot: None }), 1);
+        d.click("window-always");
+        assert_eq!(d.asked(|o| *o == Out::WindowAlways(true)), 1);
+        d.click("close");
+        assert_eq!(d.menu.page(), "start", "{name}");
     }
 }
 
-/// After a match one page tells it all: who won, everybody's numbers, one of them in the course of
-/// the match, and what everybody had at the moment somebody points at. The replay goes from there.
+/// After a match one page tells it all: who won, everybody's numbers in groups, one of them in the
+/// course of the match, and what everybody had at the moment somebody points at. The replay goes from
+/// there.
 #[test]
 fn the_statistics_can_be_read_and_lead_into_the_replay() {
     let mut world = sample::full();
@@ -7678,7 +7692,7 @@ fn the_statistics_can_be_read_and_lead_into_the_replay() {
     }
     let mut d = desk(world);
     d.show("result");
-    assert!(["Victory for Player 1", "Vikings", "Out at 1:28:10", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{:?}", d.texts());
+    assert!(["Victory for Player 1", "Settlers", "Strength", "At the end", "Food"].iter().all(|t| d.reads(t)), "{:?}", d.texts());
     // (from a minute before it was decided, if nobody chose a moment)
     assert!(d.reads("Replay from 1:27:10"));
     let point = |d: &mut Desk, x: f32, grip: Grip| {
@@ -7687,45 +7701,31 @@ fn the_statistics_can_be_read_and_lead_into_the_replay() {
     };
     // half of 5321 seconds: the numbers of the nearest minute
     point(&mut d, 0.5, Grip::Over);
-    assert!(d.reads("44:00") && !d.reads("Replay from 44:00"), "{:?}", d.texts());
+    assert!(d.reads("44:00") && !d.reads("Replay from 44:00") && !d.reads("At the end"), "{:?}", d.texts());
+    point(&mut d, 0.5, Grip::Cancel);
+    assert!(d.reads("At the end") && !d.reads("44:00"), "{:?}", d.texts());
     point(&mut d, 0.5, Grip::Down);
     point(&mut d, 0.5, Grip::Up);
     assert!(d.reads("Replay from 44:00"));
     d.click("rewatch");
     assert_eq!(d.asked(|o| *o == Out::WatchFrom("replay-1".into(), 44 * 60)), 1);
     // another number, and without one of them
-    assert_eq!(d.menu.curves_now(), ("Settlers", vec![1, 2, 3, 4]));
-    d.say("subject", What::Choose(2));
-    assert_eq!(d.menu.curves_now(), ("Land", vec![1, 2, 3, 4]));
+    assert_eq!(d.menu.curves_now(), ("Soldiers", vec![1, 3, 2, 4]));
+    d.click("figure:land");
+    assert_eq!(d.menu.curves_now(), ("Land", vec![1, 3, 2, 4]));
     d.click("score:2");
     assert_eq!(d.menu.curves_now(), ("Land", vec![1, 3, 4]));
     d.click("score:2");
     assert_eq!(d.menu.curves_now().1.len(), 4);
-    // the same moment as shares of the whole, one press away and back
-    let percents = |d: &Desk| d.ui.texts().iter().filter(|t| t.text.ends_with('%')).count();
-    let before = percents(&d);
-    d.click("more");
+    // how much came in a minute is only told of what is counted
+    assert_eq!(d.at("rate"), None);
+    d.say("group", What::Choose(1));
     d.wait(0.3);
-    assert_eq!(d.menu.curves_now().0, "Share of land");
-    assert!(d.reads("44:00") && percents(&d) >= before + 4, "{:?}", d.texts());
-    d.click("more");
-    assert_eq!(d.menu.curves_now().0, "Land");
-    // what people do; another number begins with its curves
-    d.say("subject", What::Choose(0));
-    d.click("more");
-    d.wait(0.3);
-    assert!(d.menu.curves_now().0 == "Occupations" && d.reads("Priests"), "{:?}", d.texts());
-    d.say("subject", What::Choose(1));
-    assert_eq!(d.menu.curves_now().0, "Soldiers");
-    // (where only one thing has room they follow the numbers)
-    let all = d.menu.world.result.as_ref().unwrap().courses.len();
-    d.say("table", What::Choose(all + 1));
-    assert_eq!(d.menu.curves_now().0, "Occupations");
-    d.say("table", What::Choose(0));
-    assert_eq!(d.menu.curves_now().0, "Settlers");
+    assert_eq!(d.menu.curves_now().0, "Food");
+    assert!(d.reads("Bread") && d.at("rate").is_some() && !d.reads("Settlers"), "{:?}", d.texts());
 }
 
-/// Of a hundred the leading ones are shown and whoever sits here, all of them on request.
+/// Of a hundred the leading ones are shown and whoever sits here, and the table leads on to the others.
 #[test]
 fn the_curves_of_a_crowd() {
     let mut d = desk(sample::crowd_world());
@@ -7735,21 +7735,23 @@ fn the_curves_of_a_crowd() {
     assert!(first.len() == 8 && first.contains(&1), "{first:?}");
     d.click("score:1");
     assert!(shown(&d).len() == 7 && !shown(&d).contains(&1));
-    d.click("curves:all");
-    assert_eq!(shown(&d).len(), 100);
-    d.click("curves:best");
-    assert_eq!(shown(&d), first);
-    // there is room for one button: the second views are among the numbers
-    assert_eq!(d.at("more"), None);
-    let all = d.menu.world.result.as_ref().unwrap().courses.len();
-    d.say("subject", What::Choose(all + 2));
-    assert_eq!(d.menu.curves_now().0, "Share of land");
-    d.say("subject", What::Choose(all));
+    assert_eq!(d.at("score:40"), None);
+    // (nobody is left out on the way)
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..40 {
+        seen.extend((1..=100).filter(|n| d.at(id(&format!("score:{n}"))).is_some()));
+        if d.at("score:100").is_some() {
+            break;
+        }
+        d.click("players:on");
+        d.wait(0.3);
+    }
+    assert!(seen.len() == 100 && d.at("score:1").is_none(), "{seen:?}");
+    // the teams have one column each
+    d.say("sides", What::Choose(1));
     d.wait(0.3);
-    assert_eq!(d.at("curves:all"), None);
-    assert_eq!(d.menu.curves_now().0, "Occupations");
-    d.say("subject", What::Choose(0));
-    assert_eq!(d.menu.curves_now().0, "Settlers");
+    assert!(d.reads("Team 5") && d.at("score:2").is_none(), "{:?}", d.texts());
+    assert_eq!(shown(&d).len(), 8);
 }
 
 /// Whoever may cheat gets to everybody in the match, and from there to all that can be done for

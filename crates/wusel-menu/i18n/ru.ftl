@@ -1949,12 +1949,19 @@ page-to-start = В меню
 page-statistics = Статистика
 page-winners = Победа: { $names }
 page-fate-won = Победа
-page-fate-out = Вне игры
-page-fate-out-at = Вне игры: { $time }
-page-col-end = Итог
-page-numbers-of-all = Таблица
-page-curves-all = Все игроки
-page-curves-best = Лидеры
+page-numbers-of-all = Числа
+page-side-players = Игроки
+page-side-teams = Команды
+page-course = График
+page-rate-all = Всего
+page-rate-minute = В минуту
+page-moment-now = Сейчас
+page-moment-end = В конце
+page-numbers-secret = Числа противников будут видны в конце.
+page-window-back = Вернуть на место
+page-window-always = Всегда открывать это окно
+page-players-back = Предыдущие игроки
+page-players-on = Другие игроки
 page-decided = Исход решён: { $time }
 page-replay-from = Повтор с { $time }
 page-look-on = Наблюдать
@@ -1973,8 +1980,6 @@ page-leave-match = Выйти
 page-save-and-leave = Сохранить и выйти
 page-play-on = Играть дальше
 page-to-campaign = К кампании
-page-lost-text = Можно остаться и наблюдать, но приказов больше отдавать нельзя.
-page-won-text = Можно играть дальше сколько угодно.
 
 # Thanks
 

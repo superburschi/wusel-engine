@@ -1544,6 +1544,7 @@ impl Scene {
         self.ui.tries = self.session.offers_things();
         self.lay_fingers();
         self.ui.watches = self.session.is_replay();
+        self.ui.numbers_open = self.session.running().tells_all_numbers(!self.session.is_multiplayer());
         if self.ui.lists_people() {
             self.ui.seats = crate::ui::people::seats(&self.session, player, &self.net.to);
         }
@@ -1557,7 +1558,7 @@ impl Scene {
         if m.race().is_some() || m.scripts().is_some() {
             let names = crate::table::names(&self.session, &crate::table::people(&self.session));
             let me = (player > 0).then_some(player);
-            self.ui.script.goal = crate::goal::lines(m, me, &names);
+            self.ui.script.goal = crate::goal::lines(m, me, &names, !self.session.is_multiplayer());
             self.ui.ask(crate::told::asked(m, me.filter(|_| self.looked.is_none() && !self.session.is_replay()), &names));
         }
         self.ui.moment = Some(self.session.moment());

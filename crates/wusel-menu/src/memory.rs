@@ -38,7 +38,7 @@ pub struct Memory {
     pub lists: BTreeMap<String, Left>,
     /// The computer player for all places.
     pub computer: Option<Computer>,
-    /// Table of the statistics after a match.
+    /// Group of the statistics of a match.
     pub table: usize,
     /// Briefings are not read aloud by themselves.
     pub quiet: bool,
@@ -321,7 +321,7 @@ impl Menu {
             m.new_map = Some(self.new_map_now());
         }
         m.computer.clone_from(at.free.all_before.as_ref().unwrap_or(&at.free.all));
-        (m.table, m.quiet) = (at.statistics.subject, at.quiet);
+        (m.table, m.quiet) = (at.statistics.group, at.quiet);
         m.report.clone_from(&at.report.along);
         for kind in LISTS {
             self.keep_list(&mut m, kind, self.list_left(kind));
@@ -408,7 +408,7 @@ impl Menu {
     /// Before anybody has touched anything.
     pub(crate) fn recall_pages(&mut self) {
         let m = self.world.memory.clone();
-        (self.at.free.all, self.at.statistics.subject, self.at.quiet) = (m.computer, m.table, m.quiet);
+        (self.at.free.all, self.at.statistics.group, self.at.quiet) = (m.computer, m.table, m.quiet);
         self.at.report.along = m.report;
         self.at.keyed.wish = Wish { goods: 3, ..m.random.wish };
         self.at.generator.group = m.random.group;
