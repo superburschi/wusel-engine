@@ -382,7 +382,8 @@ mod tests {
                 (C::Match, A::Order),
                 (C::Match, A::ScrollUp),
                 (C::Match, A::ZoomIn),
-                (C::Match, A::GameMenu),
+                // (which opens the game menu as well when there is nothing to cancel)
+                (C::Match, A::Cancel),
                 (C::Editor, A::Paint),
                 (C::Editor, A::Erase),
                 (C::Editor, A::GameMenu),

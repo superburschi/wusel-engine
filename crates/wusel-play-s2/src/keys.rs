@@ -87,6 +87,11 @@ const TABLE: &[Line] = {
         (A(Walk), "'w'", "", Some("Ctrl+KeyW"), "", ""),
         // (does nothing without its option)
         (A(SwitchLook), "F7", "", None, "PadLeftTrigger+PadRight", ""),
+        (A(NextLook), "", "", None, "", ""),
+        (A(PreviousLook), "", "", None, "", ""),
+        (A(ChooseSize), "", "", None, "", ""),
+        (A(NextSize), "", "", None, "", ""),
+        (A(PreviousSize), "", "", None, "", ""),
         (A(RelationColours), "", "Shift+F2", None, "", ""),
         (A(Chains), "Shift+F1", "", None, "", ""),
         (A(Standing), "Shift+F8", "", None, "PadLeftTrigger+PadLeftBumper", ""),
@@ -335,7 +340,7 @@ mod tests {
             for (pad, alone) in [(PadStyle::Strategy, false), (PadStyle::Strategy, true), (PadStyle::Mouse, false)] {
                 let original = Keys { solid: keys.solid, ..Keys::default() };
                 let (now, before) = (keys.bindings(pad, true, alone), original.bindings(pad, true, alone));
-                for i in keys.actions.list().iter().filter(|i| i.context == Context::Match) {
+                for i in keys.actions.list().iter().filter(|i| i.context == Context::Match && !(keys.layout.same && alike::WITHOUT.contains(&&*i.id))) {
                     for slot in [Slot::KeysAndMouse, Slot::Pad] {
                         // (whoever has only the keyboard does without the mouse)
                         let counts = |c: &Chord| Slot::of(c) == slot && !(alone && c.input.is_mouse());
@@ -347,10 +352,10 @@ mod tests {
         }
     }
 
-    /// With the keys that every game has F9 and F12 are a minute ahead, or nothing; never the file
-    /// or the menu. With those of the original they are what they were.
+    /// With the keys that every game has F12 is a minute ahead and F9 the choice of graphics, or nothing; never the menu
+    /// or the file. With those of the original they are what they were.
     #[test]
-    fn f9_and_f12_skip_a_minute() {
+    fn f12_skips_a_minute() {
         use wusel_input::chord::Input;
         for keys in all() {
             let does = |extras: bool, key: key::Key, mods: key::Mods| {
@@ -358,12 +363,13 @@ mod tests {
                 found.iter().map(|f| f.0).collect::<Vec<_>>()
             };
             let minute = keys.action(Own::SkipMinute);
-            for (key, original) in [(key::Key::F9, keys.action(Own::ReadMe)), (key::Key::F12, Action::GameMenu)] {
+            for (key, original, ours) in [(key::Key::F9, keys.action(Own::ReadMe), Action::SwitchLook), (key::Key::F12, Action::GameMenu, minute)] {
                 for extras in [true, false] {
                     let wanted = match (keys.layout.same, extras) {
                         (false, _) => vec![original],
-                        (true, true) => vec![minute],
-                        (true, false) => vec![],
+                        (true, true) => vec![ours],
+                        // (the original has a key for other graphics, but none for a minute)
+                        (true, false) => if ours == minute { vec![] } else { vec![ours] },
                     };
                     assert_eq!(does(extras, key, key::Mods::NONE), wanted, "{key:?} {:?} {extras}", keys.layout);
                 }

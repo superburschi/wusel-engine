@@ -39,7 +39,8 @@
 //! | `save <name>` | what `play` has shown |
 //! | `saves <file> [load] [<n>]` | the savegames over it, for whoever wants to load one, and as if it had last been saved `n` minutes ago; like `settings` |
 //! | `leave <file> [<n>]` | the question for whoever leaves it |
-//! | `switch <file>` | the key for other pictures in what `play` has shown, and how long that takes |
+//! | `switch <file>` | the key for the next graphics in what `play` has shown, and how long that takes |
+//! | `looks <file>`, `sizes <file>` | the choice of graphics over it, or that of the size of the interface |
 //! | `settings <file>` | the settings over it: the steps for pages work on them, and another `settings` shows what came of that |
 //! | `report [file]` | the page `report` with a picture of what is there now, over the match of `play` or in the menu; its parts are there then. `settings <file>` shows what the steps for pages did to it |
 //! | `after <file> <won or lost> [mission]` | the same with the question that comes when the match has ended |
@@ -669,24 +670,47 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
             }
             "switch" => {
                 let started = Instant::now();
-                let text = match &mut played.as_mut().context("no match was played")?.on {
+                let p = played.as_mut().context("no match was played")?;
+                let all = match &p.on {
+                    On::Table(t) => crate::pictures::of_match(&t.session.running().games()),
+                    On::Scene(_) => crate::pictures::of_four(),
+                };
+                let all = all.context("the key for it is off")?;
+                let look = all.beside(false).with_context(|| all.alone.clone().unwrap_or_default())?;
+                crate::pictures::show(look);
+                let text = tr!("look-now-other", game = all.name(look));
+                match &mut p.on {
                     On::Table(t) => {
-                        let text = crate::pictures::switch_lands(&t.session.running().games()).unwrap_or_default();
                         t.finish(&gpu);
                         t.message(&text);
                         t.frame(FRAME, size);
-                        shot::render_to_png(&gpu, format, size, Path::new(rest), |view, w, x| t.render(&gpu, view, (w, x)))?;
-                        text
                     }
                     On::Scene(s) => {
-                        let text = crate::pictures::switch_four().unwrap_or_default();
                         s.scene.ui.push_state(text.clone());
                         s.frame(FRAME, size);
-                        shot::render_to_png(&gpu, format, size, Path::new(rest), |view, w, x| s.render(&gpu, view, w, x))?;
-                        text
                     }
-                };
+                }
+                p.shot(size, rest)?;
                 println!("{text:?} after {:.0?}", started.elapsed());
+            }
+            "looks" | "sizes" => {
+                use crate::look_choice::{self, List};
+                let p = played.as_mut().context("no match was played")?;
+                let list = match (&p.on, what) {
+                    (On::Table(t), "looks") => crate::pictures::of_match(&t.session.running().games()).map(List::of_looks),
+                    (On::Scene(_), "looks") => crate::pictures::of_four().map(List::of_looks),
+                    (On::Table(t), _) => Some(List::of_sizes(|x| t.size_at(x))),
+                    (On::Scene(_), _) => Some(List::of_sizes(|x| crate::panel_size::of_four(size, x))),
+                };
+                let list = list.context("the key for it is off")?;
+                println!("{list:?}");
+                shot::render_to_png(&gpu, format, size, Path::new(rest), |view, w, x| {
+                    match &mut p.on {
+                        On::Table(t) => t.render(&gpu, view, (w, x)),
+                        On::Scene(s) => s.render(&gpu, view, w, x),
+                    }
+                    look_choice::picture(&gpu, format, view, (w, x), list.clone());
+                })?;
             }
             "settings" | "chains" | "help" | "after" | "statistics" => {
                 let p = played.as_mut().context("no match was played")?;

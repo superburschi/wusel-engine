@@ -138,8 +138,14 @@ pub enum Action {
     TiltDown,
     /// On one's own feet through the land in 3D, or back up.
     Walk,
-    /// Other graphics instead of the original ones, or back.
+    /// The choice of graphics opens or closes; or the next ones at once, or those before.
     SwitchLook,
+    NextLook,
+    PreviousLook,
+    /// The same for how large everything is that lies upon the land.
+    ChooseSize,
+    NextSize,
+    PreviousSize,
     /// Everybody in their own colour, or in that of friends and enemies.
     RelationColours,
     /// The page that shows what is made of what.
@@ -371,7 +377,12 @@ const PANELS: &[Row] = &[
     (Action::PreviousTab, "previous_tab", "Previous page of the panel", Use::Press),
     (Action::NextTab, "next_tab", "Next page of the panel", Use::Press),
     (Action::Details, "details", "Details", Use::Press),
-    (Action::SwitchLook, "switch_look", "Other graphics, and back", Use::Press),
+    (Action::SwitchLook, "switch_look", "Choose the graphics", Use::Press),
+    (Action::NextLook, "next_look", "Next graphics", Use::Press),
+    (Action::PreviousLook, "previous_look", "Previous graphics", Use::Press),
+    (Action::ChooseSize, "choose_size", "Size of the interface", Use::Press),
+    (Action::NextSize, "next_size", "Next size", Use::Press),
+    (Action::PreviousSize, "previous_size", "Previous size", Use::Press),
     (Action::RelationColours, "relation_colours", "Friend and enemy colours", Use::Press),
     (Action::Chains, "chains", "Production chains", Use::Press),
     (Action::Standing, "standing", "Statistics of the match", Use::Press),
