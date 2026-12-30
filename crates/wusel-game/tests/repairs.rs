@@ -276,6 +276,8 @@ fn carriers_turn_round_when_a_house_goes_on() {
         without(&mut g, gd("SAW"));
         let mill = finished(&mut g, "SAWMILL");
         give(&mut g, gd("LOG"), 8);
+        // (nobody works there, so it has to be started by hand to get any)
+        [false, true].iter().for_each(|&on| g.step(&[(1, Command::SetWorking { id: mill, on })]));
         run_until(&mut g, 6000, |g| lies(g, mill)[0] > 5).expect("logs");
         takes(&mut g, store, "LOG");
         let logs = g.entities.building(mill).unwrap().piles.clone();
@@ -295,28 +297,66 @@ fn carriers_turn_round_when_a_house_goes_on() {
     }
 }
 
-/// A finished house gets its goods before anybody works there: at once, and also after it was stopped for a moment.
+/// A finished house gets its goods when somebody works there, or when its player has stopped it and let it go on: never by
+/// itself, with the repairs or without them, but for the rule `goods_early`. A computer player's waits for its worker,
+/// whatever it does.
 #[test]
-fn a_house_gets_its_goods_before_its_worker_comes() {
-    for balanced in [false, true] {
-        let gets = |repairs, detour: bool| {
+fn an_empty_house_gets_its_goods_when_it_is_started_by_hand() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Case {
+        Left,
+        Started,
+        StartedAndLoaded,
+        StoppedAgain,
+        Computer,
+        Occupied,
+        /// With the rule that they come at once.
+        Early,
+    }
+    use Case::*;
+    for (repairs, balanced) in [(false, false), (true, false), (true, true)] {
+        let logs = |case: Case| {
             let mut g = game(ARENA, repairs)?;
             g.tweaks.transport_order = balanced.into();
-            // (nobody can become a sawyer)
-            without(&mut g, gd("SAW"));
+            g.tweaks.agreed.given_up = if case == Early { wusel_game::agreed::GOODS_EARLY } else { 0 };
             give(&mut g, gd("LOG"), 8);
-            let mill = finished(&mut g, "SAWMILL");
-            if detour {
-                g.step(&[(1, Command::SetWorking { id: mill, on: false })]);
-                g.step(&[(1, Command::SetWorking { id: mill, on: true })]);
+            if case == Occupied {
+                give(&mut g, gd("SAW"), 1);
+            } else {
+                // (nobody can become a sawyer)
+                without(&mut g, gd("SAW"));
             }
-            run_until(&mut g, 3000, |g| lies(g, mill)[0] > 2);
-            let b = g.entities.building(mill).unwrap();
-            assert!(!b.worker_inside && b.worker == 0);
-            Some(lies(&g, mill)[0] > 2)
+            let mill = finished(&mut g, "SAWMILL");
+            if case == Computer {
+                g.set_ai(1, 1);
+            }
+            let set = |g: &mut Game, on| g.step(&[(1, Command::SetWorking { id: mill, on })]);
+            if !matches!(case, Left | Occupied | Early) {
+                set(&mut g, false);
+                set(&mut g, true);
+            }
+            if case == StartedAndLoaded {
+                g = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+                g.rebuild_derived(rules());
+            }
+            if case == StoppedAgain {
+                run_until(&mut g, 3000, |g| lies(g, mill)[0] > 0).expect("a log");
+                set(&mut g, false);
+                let before = lies(&g, mill)[0];
+                (0..1500).for_each(|_| g.step(&[]));
+                agrees(&g, mill);
+                assert!(lies(&g, mill)[0] <= before && lies(&g, mill)[1] == 0, "nobody brings any more");
+                return Some(false);
+            }
+            let came = run_until(&mut g, 3000, |g| lies(g, mill)[0] > 2 || g.entities.building(mill).unwrap().worker_inside && lies(g, mill)[1] > 0);
+            assert_eq!(g.entities.building(mill).unwrap().worker_inside, case == Occupied, "{case:?}");
+            Some(came.is_some())
         };
-        let Some(original) = gets(false, false) else { return };
-        assert_eq!((original, gets(true, false), gets(true, true)), (false, Some(true), Some(true)), "balanced: {balanced}");
+        if logs(Left).is_none() {
+            return;
+        }
+        let all = [Left, Started, StartedAndLoaded, StoppedAgain, Computer, Occupied, Early];
+        assert_eq!(all.map(|c| logs(c).unwrap()), [false, true, true, false, false, true, true], "repairs: {repairs}, balanced: {balanced}");
     }
 }
 

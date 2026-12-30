@@ -104,6 +104,7 @@ fn shared_or_personal() {
         "site_settings",
         "tool_line",
         "trades_at_once",
+        "goods_early",
         "pioneer_ways",
         "pioneers_allies",
         "tools_left",

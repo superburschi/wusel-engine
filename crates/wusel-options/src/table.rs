@@ -722,6 +722,8 @@ pub const OPTIONS: &[Opt] = &[
     rule("site_settings", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("tool_line", C::Gameplay, &[S4], Kind::Switch, [0, 0, 0]),
     rule("trades_at_once", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
+    // (off everywhere: as in the original somebody has to work there, or its player starts it by hand)
+    rule("goods_early", C::Gameplay, &[S4], Kind::Switch, [0, 0, 0]),
     rule("pioneer_ways", C::Gameplay, &[S4], Kind::Switch, [0, 0, 1]),
     rule("pioneers_allies", C::Gameplay, &[S4], Kind::Switch, [0, 0, 0]),
     rule(
