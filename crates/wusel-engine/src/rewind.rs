@@ -4,6 +4,7 @@
 //! it ([`wusel_net::show::Past`]). Here is what the bar at the upper edge
 //! ([`crate::home::playback`]) says about it and does with it, in all games.
 
+use wusel_game::beat::Beat;
 use crate::home::playback::Timeline;
 use crate::lab::{About, Lab, Sheet, Wish};
 use crate::moments::Moments;
@@ -82,13 +83,12 @@ impl Hand<'_> {
         (&mut self.turn.past, Present { game: self.live.game, pending: self.live.pending, begun: self.live.begun })
     }
 
-    /// Milliseconds of a tick.
-    fn tick_ms(&self) -> u32 {
-        self.live.game.tick_ms().max(1)
+    fn beat(&self) -> Beat {
+        self.live.game.beat()
     }
 
     fn seconds(&self, ticks: u32) -> u64 {
-        u64::from(ticks) * u64::from(self.tick_ms()) / 1000
+        self.beat().seconds(ticks)
     }
 
     /// The tick somebody looks at, or that is played.
@@ -97,7 +97,7 @@ impl Hand<'_> {
     }
 
     fn by(&mut self, step: Step, forth: bool) {
-        let ticks = i64::from(step.ticks(self.tick_ms()));
+        let ticks = i64::from(step.ticks(self.beat()));
         self.turn.open = true;
         // (a single one would not be seen in a match that goes on)
         *self.paused |= step == Step::Tick;
@@ -302,7 +302,7 @@ impl Session {
     pub fn take_turned(&mut self, saved: &mut u64) -> Option<(u32, std::sync::Arc<wusel_net::show::Film>)> {
         let Session::Local { game, past: Some(turn), .. } = self else { return None };
         let tick = turn.past.take_turned()?;
-        *saved = (*saved).min(u64::from(tick) * u64::from(game.tick_ms()) / 1000);
+        *saved = (*saved).min(game.beat().seconds(tick));
         turn.moments = Moments::default();
         Some((tick, turn.past.film().clone()))
     }
@@ -355,7 +355,7 @@ impl Timeline for Hand<'_> {
             return clock(self.seconds(start) + at);
         }
         let whole = clock(self.seconds(tick));
-        if *self.paused { format!("{whole}.{}", u64::from(tick) * u64::from(self.tick_ms()) / 100 % 10) } else { whole }
+        if *self.paused { format!("{whole}.{}", self.beat().ms(tick) / 100 % 10) } else { whole }
     }
 
     fn rest(&self) -> String {
@@ -478,7 +478,7 @@ impl Timeline for Hand<'_> {
 
     fn go_to(&mut self, second: u64) {
         let (start, _) = self.turn.past.span();
-        let ticks = (second * 1000).div_ceil(self.tick_ms().into());
+        let ticks = second.saturating_mul(self.beat().per_second().into());
         self.turn.ahead = 0;
         let (past, live) = self.both();
         past.go(live, start.saturating_add(u32::try_from(ticks).unwrap_or(u32::MAX)));
@@ -605,12 +605,12 @@ mod tests {
         // (as a session does it, and the recording of a match that is played alone begins after that)
         game.play_alone(true);
         let mut rec = Recorder::start_with(&store, &game, false, 2, "back", &[(1, Some("Tester".into()), false)], false).unwrap();
-        let (tick_ms, mut acc, mut paused) = (game.tick_ms() as f32, 0.0, false);
+        let (tick_ms, mut acc, mut paused) = (game.beat().length(), 0.0, false);
         let mut session = Session::local(game, 1);
         let Session::Local { game, past, .. } = &mut session else { unreachable!() };
         *past = Some(Box::new(Turn::new(game)));
         // (only of the ticks that somebody comes back to: a hash takes longer than a tick)
-        let there = 600 - Step::Ten.ticks(game.tick_ms()) + 1;
+        let there = 600 - Step::Ten.ticks(game.beat()) + 1;
         let mut hashes = std::collections::BTreeMap::new();
         let mut played = 0;
         let wander = |on| Order::from(Command::Wander { player: 1, on });
@@ -686,7 +686,7 @@ mod tests {
         while session.is_on_its_way() && begun.elapsed() < Duration::from_secs(60) {
             session.advance(0.0, &mut acc);
         }
-        assert_eq!(session.running().tick(), 600 + Step::Second.ticks(session.running().tick_ms()));
+        assert_eq!(session.running().tick(), 600 + Step::Second.ticks(session.running().beat()));
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

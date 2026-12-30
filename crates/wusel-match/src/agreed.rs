@@ -4,7 +4,7 @@
 //! lasts, for the clock on the screen, and giving up. The rules are in the games' own crates.
 
 use crate::{GameId, Match, Order, S2Command, S3Command, S4Command, WlOrder};
-use wusel_game::game::{Game, MS_PER_TICK};
+use wusel_game::game::{BEAT, Game};
 
 /// "It is over" is worth a sign for so many milliseconds.
 const OVER: u64 = 20_000;
@@ -30,7 +30,7 @@ impl Peace {
     }
 
     pub fn of_s4(g: &Game) -> Option<Peace> {
-        let now = u64::from(g.clock()) * u64::from(MS_PER_TICK);
+        let now = BEAT.ms(g.clock());
         Peace::at(g.tweaks.agreed.peace, now).filter(|_| g.mil.winner.is_none())
     }
 

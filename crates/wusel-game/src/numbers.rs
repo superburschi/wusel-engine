@@ -7,6 +7,7 @@
 //! game's files and are changed in the copy a match plays with; what the files
 //! do not have is in [`Numbers`].
 
+use crate::game::BEAT;
 use crate::ids::{building, house};
 use crate::military::bt;
 use crate::rules::Rules;
@@ -555,8 +556,6 @@ fn civil() -> impl Iterator<Item = u8> {
     [0, 1, 2, 4].into_iter().chain(crate::folk::all().iter().map(|f| f.tribe))
 }
 
-/// Milliseconds of a tick.
-const TICK: i32 = crate::game::MS_PER_TICK as i32;
 /// Ticks between two looks at a resting building, an update of a plant.
 const REST: i32 = 14;
 const GROWTH: i32 = 31;
@@ -606,17 +605,17 @@ impl Walk<'_> {
         }
     }
 
-    /// A number kept in steps of `scale` milliseconds, the first `add` of them
+    /// A number kept in steps of `scale` ticks, the first `add` of them
     /// hidden. The limits are steps.
     fn time(&mut self, w: Whose, field: &str, value: &mut i32, (scale, add): (i32, i32), (min, max): (i32, i32)) {
-        let ms = |steps: i32| (steps + add) * scale;
+        let ms = |steps: i32| BEAT.ms(((steps + add) * scale).max(0) as u32) as i32;
         if let Some(v) = self.ask(w, field, Unit::Milliseconds, ms(*value), (ms(min), ms(max))) {
-            *value = ((v + scale / 2) / scale - add).max(min.min(*value));
+            *value = ((BEAT.nearest(v.max(0) as u32) as i32 + scale / 2) / scale - add).max(min.min(*value));
         }
     }
 
     fn ticks(&mut self, w: Whose, field: &str, value: &mut i32, limits: (i32, i32)) {
-        self.time(w, field, value, (TICK, 0), limits);
+        self.time(w, field, value, (1, 0), limits);
     }
 
     /// A number of a configuration file. `default` is what the rules take if
@@ -771,7 +770,7 @@ fn buildings(w: &mut Walk, r: &mut Rules, id: u16, word: &str) {
             let least = if info.house_kind == house::MINE { 4 } else { 0 };
             let mut rounds = info.production_delay.max(least);
             let before = rounds;
-            w.time(whose, "pause", &mut rounds, (REST * TICK, 2), (least, 500));
+            w.time(whose, "pause", &mut rounds, (REST, 2), (least, 500));
             if rounds != before {
                 edits.push((|b, v| b.production_delay = v, rounds));
             }
@@ -1200,7 +1199,7 @@ fn spell(w: &mut Walk, r: &mut Rules, tribe: usize, k: usize) {
         // seconds of 14 ticks
         let mut seconds = magic(c, "SpellDurations", tribe, k, 20).clamp(1, 600);
         let before = seconds;
-        w.time(whose, "duration", &mut seconds, (REST * TICK, 0), (1, 600));
+        w.time(whose, "duration", &mut seconds, (REST, 0), (1, 600));
         if seconds != before {
             set_magic(c, "SpellDurations", tribe, k, 20, seconds);
         }
@@ -1264,7 +1263,7 @@ fn general(w: &mut Walk, r: &mut Rules) {
     w.ticks(g, "construction.time", &mut n.work_per_unit, (10, 2000));
     w.int(g, "construction.sites", Pieces, &mut n.levelling_sites, (1, 200));
     // three stages from the seed to the grown plant
-    let stages = (3 * GROWTH * TICK, 0);
+    let stages = (3 * GROWTH, 0);
     w.time(g, "growth.trees", &mut n.tree_stage, stages, (1, 400));
     w.time(g, "growth.crops", &mut n.crop_stage, stages, (1, 400));
     // (as long as nobody says something else)

@@ -89,7 +89,7 @@ fn start(scripts: Vec<Source>) -> Start {
 }
 
 fn run(m: &mut Match, seconds: u32) {
-    for _ in 0..(seconds * 1000).div_ceil(m.tick_ms()) {
+    for _ in 0..seconds * m.beat().per_second() {
         m.step(&[]);
     }
 }
@@ -101,7 +101,7 @@ fn log(m: &Match) -> Vec<String> {
 
 /// Runs until the script says how it ended, or for so many seconds.
 fn until(m: &mut Match, seconds: u32, mut done: impl FnMut(&Match) -> bool) -> bool {
-    for _ in 0..(seconds * 1000).div_ceil(m.tick_ms()) {
+    for _ in 0..seconds * m.beat().per_second() {
         m.step(&[]);
         if done(m) {
             return true;

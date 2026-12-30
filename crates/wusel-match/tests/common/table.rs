@@ -97,7 +97,7 @@ pub fn line(game: GameId, m: &mut Match, crew: &mut Crew, ticks: u32) -> String 
         ms(think, ticks),
         ms(worst, 1),
         ms(worst_thought, 1),
-        m.tick_ms(),
+        m.beat().length(),
     )
 }
 

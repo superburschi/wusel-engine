@@ -5,7 +5,7 @@
 //! ways as when it happens in one, so land, statistics and computer players notice it.
 
 use crate::entity::{Activity, Id, Kind, PileRole};
-use crate::game::{Command, Game, MS_PER_TICK};
+use crate::game::{BEAT, Command, Game};
 use crate::grid::{Pos, Spiral};
 use crate::happened::Happened;
 use crate::military::{DARK_TRIBE, bt, warrior_type, wt};
@@ -294,7 +294,7 @@ impl Game {
     /// The player sees a circle for so many milliseconds, or for ever.
     pub fn script_reveal(&mut self, player: u8, at: Pos, radius: i32, time: Option<u32>) {
         let tick = self.tick;
-        let until = time.map_or(u32::MAX, |t| tick.saturating_add(t.div_ceil(MS_PER_TICK)));
+        let until = time.map_or(u32::MAX, |t| tick.saturating_add(BEAT.ticks_up(t)));
         self.revealed.retain(|r| r.until > tick && (r.player, r.at, r.radius) != (player, at, radius));
         self.revealed.push(Revealed { player, at, radius, until });
     }

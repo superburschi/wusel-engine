@@ -7,7 +7,6 @@ use crate::scene::Scene;
 use crate::scene::hand::Mods;
 use crate::session::Session;
 use winit::keyboard::KeyCode;
-use wusel_game::game::MS_PER_TICK;
 use wusel_match::cheats::Trick;
 use wusel_match::{GameId, Order};
 
@@ -37,7 +36,7 @@ const NUMBERS: [KeyCode; 10] = [
 
 /// So many milliseconds a tick lasts at the speeds 1 to 9 of the original. (They are no whole
 /// multiples of the usual speed: 2 is 1.5 times as fast, 9 more than 23 times.)
-const TICKS: [u32; 9] = [MS_PER_TICK, 47, 35, 23, 17, 14, 11, 10, 3];
+const TICKS: [u32; 9] = [71, 47, 35, 23, 17, 14, 11, 10, 3];
 
 /// What a key does while the cheats are on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,7 +52,7 @@ enum Does {
 
 /// How many times as fast as usual that is.
 fn times(speed: u8) -> f32 {
-    MS_PER_TICK as f32 / TICKS[usize::from(speed.clamp(1, 9)) - 1] as f32
+    TICKS[0] as f32 / TICKS[usize::from(speed.clamp(1, 9)) - 1] as f32
 }
 
 /// `alone`: nobody else plays along at another machine.
@@ -113,9 +112,9 @@ impl Scene {
             Some(Does::Stand) => self.stand_still(),
             Some(Does::Tick) => {
                 self.stand_still();
-                let (tick, stands) = (self.session.running().tick_ms(), self.flow.cheats.stands);
+                let (tick, stands) = (self.session.running().beat().length(), self.flow.cheats.stands);
                 (self.net.local_paused, self.speed) = (false, 1.0);
-                self.advance(tick as f32);
+                self.advance(tick);
                 (self.net.local_paused, self.flow.cheats.stands) = (true, stands);
             }
             None => return false,

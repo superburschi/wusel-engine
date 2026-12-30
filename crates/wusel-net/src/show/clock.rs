@@ -3,6 +3,7 @@
 //! Where a replay is, and how a machine keeps up with it. Nothing here asks what time it is, so
 //! that it can be tried without waiting.
 
+use wusel_game::beat::Beat;
 use super::Now;
 
 /// The speeds there are to choose from. The last one is as fast as the machine can.
@@ -25,9 +26,9 @@ pub struct Clock {
 }
 
 impl Clock {
-    /// From the beginning at normal speed. A tick takes `tick_ms`.
-    pub fn new(start: u32, end: u32, tick_ms: u32) -> Clock {
-        Clock { at: f64::from(start), start, end: end.max(start), tick_ms: tick_ms.max(1) as f32, speed: 1, paused: false, waits: false, jumps: 0 }
+    /// From the beginning at normal speed. `beat`: how long its ticks are.
+    pub fn new(start: u32, end: u32, beat: Beat) -> Clock {
+        Clock { at: f64::from(start), start, end: end.max(start), tick_ms: beat.length(), speed: 1, paused: false, waits: false, jumps: 0 }
     }
 
     pub fn tick(&self) -> u32 {
@@ -149,24 +150,24 @@ mod tests {
 
     #[test]
     fn a_clock_runs_waits_and_ends() {
-        let mut c = Clock::new(100, 1000, 70);
-        c.run(700.0, 5000);
+        let mut c = Clock::new(100, 1000, Beat::new(20));
+        c.run(500.0, 5000);
         assert_eq!(c.tick(), 110);
         c.set_speed(3);
-        c.run(700.0, 5000);
+        c.run(500.0, 5000);
         assert_eq!(c.tick(), 150);
-        c.run(700.0, 160);
+        c.run(500.0, 160);
         assert_eq!(c.tick(), 160, "not beyond the bound");
-        c.run(700.0, 90);
+        c.run(500.0, 90);
         assert_eq!(c.tick(), 160, "and never back");
         c.paused = true;
-        c.run(7000.0, 5000);
+        c.run(5000.0, 5000);
         assert_eq!(c.tick(), 160);
         c.paused = false;
         c.go(5);
         assert_eq!(c.tick(), 100);
         c.go(990);
-        c.run(7000.0, 5000);
+        c.run(5000.0, 5000);
         assert!(c.is_over() && c.tick() == 1000 && !c.runs());
         c.set_speed(200);
         assert_eq!(usize::from(c.speed), SPEEDS.len() - 1);
@@ -174,7 +175,7 @@ mod tests {
 
     #[test]
     fn what_the_host_says_counts_but_does_not_jolt() {
-        let mut c = Clock::new(0, 10_000, 70);
+        let mut c = Clock::new(0, 10_000, Beat::new(20));
         c.go(500);
         let now = |tick, paused| Now { tick, speed: 1, paused, ..Now::default() };
         c.set(&now(503, false));

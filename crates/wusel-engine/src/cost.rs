@@ -41,7 +41,7 @@ pub fn tell(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32), scene: &mu
             // (after ten seconds the count would begin anew)
             while took.is_empty() || took.len() < many as usize && first.elapsed().as_secs() < 8 {
                 let begun = Instant::now();
-                scene.advance(wusel_game::game::MS_PER_TICK as f32 / 2.0);
+                scene.advance(wusel_game::game::BEAT.length() / 2.0);
                 let ticked = begun.elapsed();
                 scene.render(gpu, &view, size.0, size.1);
                 let worked = begun.elapsed();

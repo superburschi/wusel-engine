@@ -11,7 +11,7 @@
 use std::time::{Duration, Instant};
 use wusel_formats::map::MapFile;
 use wusel_game::entity::{Entity, Kind};
-use wusel_game::game::{Command, Game, MS_PER_TICK};
+use wusel_game::game::{Command, Game, BEAT};
 use wusel_game::military::warrior_type;
 use wusel_match::signals::Signal;
 use wusel_match::{Match, Order};
@@ -79,7 +79,7 @@ fn main() -> anyhow::Result<()> {
                 println!("{:?}", game.tweaks.agreed);
             }
             let mut host = Host::new(t, game, 1, vec![2, 3, 4]);
-            let mut acc = 0u32;
+            let mut acc = 0.0f32;
             let mut last = Instant::now();
             let mut started = false;
             loop {
@@ -96,10 +96,10 @@ fn main() -> anyhow::Result<()> {
                     });
                     started = true;
                 }
-                acc += last.elapsed().as_millis() as u32;
+                acc += last.elapsed().as_secs_f32() * 1000.0;
                 last = Instant::now();
-                while acc >= MS_PER_TICK && host.can_tick() && host.game.tick() < ticks {
-                    acc -= MS_PER_TICK;
+                while acc >= BEAT.length() && host.can_tick() && host.game.tick() < ticks {
+                    acc -= BEAT.length();
                     if war && host.game.tick() % 420 == 100 {
                         let order = to_war(host.game.s4().expect("this game"), 1);
                         host.command(order);
@@ -148,7 +148,7 @@ fn main() -> anyhow::Result<()> {
             let mut g = GuestSession::new(t, host_peer, "udp_duel", rules()?);
             let (mut asked, mut gave_up) = (false, false);
             let war = args.get(4).is_some_and(|a| a == "war");
-            let deadline = Instant::now() + Duration::from_secs(ticks as u64 * MS_PER_TICK as u64 / 1000 + 60);
+            let deadline = Instant::now() + Duration::from_secs(BEAT.seconds(ticks) + 60);
             while g.game.as_ref().is_none_or(|gm| gm.tick() < ticks) && Instant::now() < deadline {
                 g.poll();
                 if let Some(r) = &g.kicked {

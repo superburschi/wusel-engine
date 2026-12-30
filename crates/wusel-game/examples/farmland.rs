@@ -76,7 +76,7 @@ fn measure(rules: Arc<Rules>, tribe: u8, btype: u16, minutes: u32, reach: u32, s
                 g.apply(1, &Command::SetWorkArea { id, at: at.offset(x, y) });
                 Some(id)
             }).collect();
-            for t in 0..minutes * 60_000 / 71 {
+            for t in 0..minutes * 840 {
                 g.step(&[]);
                 // (somebody fetches it before the place in front of the house is full)
                 if t % 100 == 0 {

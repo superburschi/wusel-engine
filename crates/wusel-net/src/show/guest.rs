@@ -2,6 +2,7 @@
 
 //! The side that gets the replay from the host and goes along.
 
+use wusel_game::beat::Beat;
 use super::film::unseal;
 use super::{Ask, Clock, Eye, FILM, Film, LOOK_MS, Now, Other, Point, Shelf, Word, checksum};
 use std::collections::BTreeMap;
@@ -40,7 +41,7 @@ pub struct Guest {
     pub broken: bool,
     tries: u8,
     pub shelf: Shelf,
-    /// Runs as soon as somebody knows the length of a tick ([`Guest::set_tick_ms`]).
+    /// Runs as soon as somebody knows the length of a tick ([`Guest::set_beat`]).
     pub clock: Option<Clock>,
     pub now: Now,
     /// Everybody in the room, this machine included.
@@ -134,9 +135,9 @@ impl Guest {
         }
     }
 
-    pub fn set_tick_ms(&mut self, tick_ms: u32) {
+    pub fn set_beat(&mut self, beat: Beat) {
         if let (None, Some(film)) = (&self.clock, &self.film) {
-            let mut clock = Clock::new(film.start, film.end, tick_ms);
+            let mut clock = Clock::new(film.start, film.end, beat);
             clock.set(&self.now);
             clock.go(self.now.tick);
             self.clock = Some(clock);
@@ -257,7 +258,7 @@ mod tests {
         let film = Film { end: 9000, first: vec![1], states: vec![2000, 4000, 6000, 8000], ..Film::default() }.pack();
         let mut g = Guest::new(&Show { size: film.len() as u32, checksum: checksum(&film), ..Show::default() });
         g.hear(Word::Part { file: FILM, parts: 1, index: 0, data: film });
-        g.set_tick_ms(50);
+        g.set_beat(Beat::new(20));
         let state = seal(&[7; 9]);
         let part = |file, index: u32| Word::Part { file, parts: 2, index, data: state.chunks(9).nth(index as usize).unwrap().to_vec() };
         let asks = |g: &mut Guest| g.take().iter().filter_map(|w| if let Word::Need { file, .. } = w { Some(*file) } else { None }).collect::<Vec<_>>();

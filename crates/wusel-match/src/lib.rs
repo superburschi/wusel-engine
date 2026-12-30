@@ -46,6 +46,7 @@ pub mod touched;
 pub mod until;
 pub mod words;
 
+use wusel_game::beat::Beat;
 use ai::{Cheat, Computer, Temper};
 use chronicle::Chronicle;
 use cheats::{Cheats, Trick};
@@ -58,7 +59,7 @@ use signals::{Drawn, Shown, Signal};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use wusel_game::ai::steer::dial;
-use wusel_game::game::{Command as S4Command, Game, MS_PER_TICK};
+use wusel_game::game::{Command as S4Command, Game, BEAT};
 use wusel_formats_s2::terrain::Landscape;
 use wusel_game::rules::Rules;
 pub use wusel_players::Handicap;
@@ -712,13 +713,13 @@ impl Match {
         }
     }
 
-    /// Length of a tick in milliseconds at normal speed.
-    pub fn tick_ms(&self) -> u32 {
+    /// How long its ticks are at normal speed.
+    pub fn beat(&self) -> Beat {
         match &self.part {
-            Part::S4(_) => MS_PER_TICK,
-            Part::S2(_) | Part::Mixed(_) => S2_MS,
-            Part::S3(_) => S3_MS,
-            Part::Wl(_) => wusel_wl::STEP_MS,
+            Part::S4(_) => BEAT,
+            Part::S2(_) | Part::Mixed(_) => Beat::new(1000 / S2_MS),
+            Part::S3(_) => Beat::new(1000 / S3_MS),
+            Part::Wl(_) => Beat::new(1000 / wusel_wl::STEP_MS),
         }
     }
 
@@ -788,8 +789,7 @@ impl Match {
             let all = self.samples();
             Arc::make_mut(&mut self.chronicle).add(minute, all);
         }
-        let ms = u64::from(self.tick_ms());
-        if (u64::from(tick) * ms) % 1000 < ms {
+        if tick % self.beat().per_second() == 0 {
             self.write_ends(false);
         }
         if let Part::Wl(g) = &self.part
@@ -802,9 +802,9 @@ impl Match {
     /// What computer players get for nothing. It depends on nothing but the state of the match,
     /// so it goes on when the host changes.
     fn give_gifts(&mut self, tick: u32) {
-        let ms = self.tick_ms();
+        let beat = self.beat();
         let seats = (0u8..).zip(&self.computers);
-        let due: Vec<(u8, ai::Gift)> = seats.flat_map(|(i, c)| c.iter().flat_map(move |c| c.gifts_at(tick, ms).map(move |g| (i, g)))).collect();
+        let due: Vec<(u8, ai::Gift)> = seats.flat_map(|(i, c)| c.iter().flat_map(move |c| c.gifts_at(tick, beat).map(move |g| (i, g)))).collect();
         for (i, gift) in due {
             self.give(i, gift.cheat, gift.amount);
         }
@@ -1367,7 +1367,7 @@ mod tests {
     fn the_chronicle_changes_nothing() {
         let Some((mut a, book)) = small_match() else { return };
         let mut b = Match::from_bytes(&a.to_bytes(), &book).unwrap();
-        let minutes = 3 * 60_000 / a.tick_ms();
+        let minutes = a.beat().minutes(3);
         for _ in 0..=minutes {
             a.step(&[]);
             b.step(&[]);

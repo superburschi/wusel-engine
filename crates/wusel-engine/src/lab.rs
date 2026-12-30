@@ -8,6 +8,7 @@
 //! Everything done here is an order of the match, so going back, replays and savegames know it;
 //! a match in which something was changed counts for nothing outside itself.
 
+use wusel_game::beat::Beat;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -205,7 +206,7 @@ impl Mights {
         }
         // (the one that is played can be asked itself)
         let (now, tick) = (about.past.lines().into_iter().find(|w| w.now), about.game.tick());
-        let ten = 10_000 / about.game.tick_ms().max(1);
+        let ten = about.game.beat().ticks(10_000u32);
         if let Some(known) = now.map(|w| self.known.entry(w.number).or_default())
             && known.range(tick.saturating_sub(ten)..).next().is_none()
         {
@@ -240,9 +241,9 @@ impl Mights {
     }
 
     /// After so many seconds.
-    fn curve(&self, number: usize, player: u8, tick_ms: u32) -> Vec<(u32, u32)> {
+    fn curve(&self, number: usize, player: u8, beat: Beat) -> Vec<(u32, u32)> {
         let known = self.known.get(&number).into_iter().flatten();
-        let at = |tick: u32| (u64::from(tick) * u64::from(tick_ms) / 1000) as u32;
+        let at = |tick: u32| beat.seconds(tick) as u32;
         known.filter_map(|(tick, all)| Some((at(*tick), *all.get(usize::from(player) - 1)?))).collect()
     }
 }
@@ -542,7 +543,7 @@ impl Lab {
             return wish;
         }
         self.news.clear();
-        let ticks = |minutes: u32| (u64::from(minutes) * 60_000 / u64::from(about.game.tick_ms().max(1))) as u32;
+        let ticks = |minutes: u32| about.game.beat().minutes(minutes);
         match (press, did) {
             (Press::Part(p), Did::Press) => (self.part, self.armed) = (p, false),
             (Press::Pace, Did::Choose(n)) => wish.speed = SPEEDS.get(*n).copied(),
@@ -731,7 +732,7 @@ impl Lab {
         let own = course(about.game, false);
         let curve = |number: usize, now: bool| {
             if self.number == STRENGTH {
-                return self.mights.curve(number, self.player, about.game.tick_ms());
+                return self.mights.curve(number, self.player, about.game.beat());
             }
             let of = if now { Some(&own) } else { self.courses.known.get(&number).map(|k| &*k.1) };
             of.and_then(|c| c.get(at)).map(|c| c[self.number].clone()).unwrap_or_default()
@@ -740,8 +741,8 @@ impl Lab {
         let mut shown: Vec<_> = lines.iter().map(|w| (w.number, w.now, curve(w.number, w.now))).collect();
         shown.sort_by_key(|s| s.1);
         let named = |w: &wusel_net::show::Way| {
-            let ms = u64::from(about.game.tick_ms());
-            let [from, end] = [w.parted, w.end].map(|t| crate::replay::clock(u64::from(t) * ms / 1000));
+            let beat = about.game.beat();
+            let [from, end] = [w.parted, w.end].map(|t| crate::replay::clock(beat.seconds(t)));
             match w.number {
                 0 => tr!("past-way-first", end = end.as_str()),
                 _ => tr!("past-way", from = from.as_str(), end = end.as_str()),
@@ -868,8 +869,8 @@ mod tests {
         let more = worth(&longer, &known);
         assert!((5..=8).contains(&more.len()) && more[0] > 2310, "{more:?}");
         let m = Mights { known: [(3, known)].into(), coming: None };
-        assert_eq!(m.curve(3, 1, 100)[1], (11, 100));
-        assert!(m.curve(3, 2, 100).is_empty() && m.curve(1, 1, 100).is_empty());
+        assert_eq!(m.curve(3, 1, Beat::new(10))[1], (11, 100));
+        assert!(m.curve(3, 2, Beat::new(10)).is_empty() && m.curve(1, 1, Beat::new(10)).is_empty());
     }
 
     #[test]

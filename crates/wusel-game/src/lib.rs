@@ -6,6 +6,7 @@ pub mod ai;
 pub mod animals;
 pub mod axe;
 pub mod barracks;
+pub mod beat;
 pub mod build;
 pub mod combat;
 pub mod crops;

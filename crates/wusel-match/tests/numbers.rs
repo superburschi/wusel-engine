@@ -22,7 +22,7 @@ fn book() -> Option<Rulebook> {
 }
 
 fn changes() -> Changes {
-    let list = [("woodcutter.cost.boards", 7), ("0/woodcutter.cost.boards", 1), ("carrier.step.path", 9 * 71), ("a.number.of.tomorrow", 5)];
+    let list = [("woodcutter.cost.boards", 7), ("0/woodcutter.cost.boards", 1), ("carrier.step.path", 9 * 1000 / 14), ("a.number.of.tomorrow", 5)];
     Changes(list.into_iter().map(|(n, v)| (n.to_owned(), v)).collect())
 }
 

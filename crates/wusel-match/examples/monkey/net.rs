@@ -136,7 +136,7 @@ pub fn play(rng: &mut Rng, m: Match, book: &Rulebook, people: Vec<u8>, monkeys: 
         wires.borrow_mut().names.insert(next_peer, name.to_owned());
         End { id: next_peer, wires: wires.clone() }
     };
-    let ms = u64::from(m.tick_ms());
+    let ms = 1000 / u64::from(m.beat().per_second());
     let end = peer("host");
     let mut host_id = end.id;
     let mut host = Host::new(end, m, people[0], Vec::new());

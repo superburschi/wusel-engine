@@ -50,7 +50,7 @@ impl Expected {
 
     /// Pieces in ten minutes: with one more digit than those of one.
     pub fn in_ten_minutes(&self) -> u32 {
-        let ten = 600_000 / crate::game::MS_PER_TICK as u32;
+        let ten = crate::game::BEAT.minutes(10);
         if self.ticks == 0 { 0 } else { (ten + self.ticks / 2) / self.ticks }
     }
 }

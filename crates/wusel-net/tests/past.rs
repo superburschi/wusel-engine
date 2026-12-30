@@ -162,9 +162,9 @@ fn back_and_forth() {
     }
     // it goes on from there by itself, and nothing is done to the match that is played
     let mut seen = Vec::new();
-    let part = t.advance(105.0 * t.game.tick_ms() as f32 / 10.0, |m| seen.push((m.tick(), hash(m))));
+    let part = t.advance(105.0 * t.game.beat().length() / 10.0, |m| seen.push((m.tick(), hash(m))));
     assert_eq!(seen, (301..=310).map(|n| (n, hashes[n as usize])).collect::<Vec<_>>());
-    assert!((part - 0.5 * t.game.tick_ms() as f32).abs() < 0.1, "{part}");
+    assert!((part - 0.5 * t.game.beat().length()).abs() < 0.1, "{part}");
     assert_eq!((t.game.tick(), hash(&t.game)), (2500, hashes[2500]));
     // to the end: the match itself is there again, and goes on as if nothing had been
     t.look(2500);
@@ -178,7 +178,7 @@ fn back_and_forth() {
 #[test]
 fn another_way() {
     // (once in the middle between two states, once at one of them, once right after it)
-    let stride = 10_000 / Table::new().game.tick_ms();
+    let stride = Table::new().game.beat().ticks(10_000u32);
     for turn in [1500, 8 * stride, 8 * stride + 1] {
         let (then, after) = (turn + 1000, turn + 600);
         let first = played(then + 50, mine);

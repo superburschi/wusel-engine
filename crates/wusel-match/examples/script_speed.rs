@@ -120,7 +120,7 @@ fn main() {
         crowd.setup.add_mode(found.mode.expect("one of ours"));
         let (mut m, mut crew) = (crowd.begin(1), Crew::default());
         let (mut all, mut most) = (0, 0);
-        let count = 300_000 / m.tick_ms();
+        let count = m.beat().minutes(5);
         for _ in 0..count {
             let orders = crew.think(&m);
             m.step(&orders);

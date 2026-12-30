@@ -9,7 +9,7 @@ use crate::session::Session;
 use crate::{goal, options, outside, table, ui};
 use std::collections::HashMap;
 use wusel_formats::{defines, own};
-use wusel_game::{game::Game, game::MS_PER_TICK, military, specialists};
+use wusel_game::{game::Game, game::BEAT, military, specialists};
 use wusel_input::draw::Image;
 use wusel_input::lookup::Asked;
 use wusel_match::{Changes, GameId, Rulebook, files, stats};
@@ -172,7 +172,7 @@ impl Soldiers {
                 let v = g.settler_values(tribe, kind).filter(|v| v.health > 0 && v.damage > 0)?;
                 let hit = |strength: i32| ((strength * v.damage + 127) >> 8).max(1);
                 let frames = g.part_frames(tribe, military::fight_part(kind, false), 0).1;
-                Some(Soldier { kind, health: v.health, away: hit(away), home: hit(home), pace: g.numbers().attack_ticks(kind, frames) * MS_PER_TICK })
+                Some(Soldier { kind, health: v.health, away: hit(away), home: hit(home), pace: BEAT.ms(g.numbers().attack_ticks(kind, frames)) as u32 })
             };
             kinds.filter_map(one).collect::<Vec<_>>()
         };

@@ -79,7 +79,7 @@ impl Two {
         self.proxy.pump();
         if awake != Awake::Guest {
             self.host.poll();
-            let tick = Duration::from_millis(self.host.game.tick_ms().into());
+            let tick = Duration::from_secs(1) / self.host.game.beat().per_second();
             if self.last.elapsed() >= tick {
                 self.last = Instant::now();
                 if self.host.can_tick() {
