@@ -17,6 +17,34 @@ pub fn times(view: (u32, u32)) -> f32 {
     fitting(percent(), view)
 }
 
+/// All that can be chosen among: what the option knows.
+const ALL: [u32; 6] = [75, 100, 125, 150, 175, 200];
+
+/// The sizes that differ here, and which of them it is now. `at`: how large everything would be with so many percent;
+/// where two are the same the usual one stands for both, or the smaller one.
+pub fn sizes(at: impl Fn(u32) -> u32) -> (Vec<u32>, usize) {
+    let mut all: Vec<u32> = Vec::new();
+    for p in [100].into_iter().chain(ALL.into_iter().filter(|p| *p != 100)) {
+        if !all.iter().any(|x| at(*x) == at(p)) {
+            all.push(p);
+        }
+    }
+    all.sort_by_key(|p| (at(*p), *p));
+    let now = at(percent());
+    let n = all.iter().position(|p| at(*p) == now).unwrap_or(0);
+    (all, n)
+}
+
+/// In Settlers IV, in a view of this size on the screen: see [`sizes`].
+pub fn of_four((w, h): (u32, u32), percent: u32) -> u32 {
+    (fitting(percent, game_size((w, h), factor(h))) * 100.0).round() as u32
+}
+
+/// The player wants this from now on.
+pub fn choose(percent: u32) {
+    crate::options::choose([("panel_size", percent as i32)]);
+}
+
 /// What the player wants.
 pub fn percent() -> u32 {
     match crate::options::value("panel_size") {
@@ -56,5 +84,17 @@ mod tests {
         ] {
             assert_eq!(fitting(wanted, view), is, "{wanted} % in {view:?}");
         }
+    }
+    #[test]
+    fn only_sizes_that_differ() {
+        // (nobody has chosen another one here)
+        let four = |view: (u32, u32)| sizes(|p| of_four(view, p));
+        assert_eq!(four((1920, 1080)), (vec![75, 100, 125, 150, 175, 200], 1));
+        assert_eq!(four((800, 600)).0, [75, 100]);
+        // whole steps, as in Settlers II
+        assert_eq!(sizes(|p| (2 * p + 50) / 100), (vec![100, 125, 175], 0));
+        // the panel of Settlers III fills the height: it only gets smaller
+        assert_eq!(sizes(|p| 960 * p.min(100) / 100), (vec![75, 100], 1));
+        assert_eq!(sizes(|_| 1), (vec![100], 0));
     }
 }

@@ -1223,6 +1223,11 @@ impl Ui {
             }
             // the bottom row is in reading order right to left in the file
             outputs.sort_by_key(|k| k.x);
+            // (nothing is missing that nobody brings: the line with the "!" has nothing to say)
+            let line = cont.controls.iter().find(|k| sep == Some(k.y) && k.kind == 6 && k.width == 178);
+            if let Some(line) = line {
+                self.set_hidden(c, line.id, super::reasons::names_the_way() && outs.iter().all(|o| o.0 == 0));
+            }
         } else {
             // (the original also shows a smith's tools and weapons of which none is there)
             let made = b.piles.iter().filter(|&&p| g.entities.pile(p).is_some_and(|p| p.role == PileRole::Production));
@@ -2510,12 +2515,7 @@ impl Ui {
                     for k in &cont.controls {
                         self.set_hidden(36, k.id, true);
                     }
-                    // (below the way to other pictures)
                     let mut top = y + 32.0;
-                    if crate::options::may_switch_pictures() {
-                        self.extras.push(Extra { look: Look::Line, ..Extra::label([x, top + 32.0, WIDE, 4.0], "") });
-                        top += 44.0;
-                    }
                     for (key, act) in [("hd_graphics", Local::Fine), ("sharpen", Local::Sharper)] {
                         let Some(o) = crate::options::find(key).filter(|o| crate::options::offered(o)) else { continue };
                         let (v, name) = (crate::options::value(key), tr!(&o.name_key()));
@@ -2528,9 +2528,6 @@ impl Ui {
                     }
                 } else {
                     self.fill_original_graphics();
-                }
-                if crate::options::may_switch_pictures() {
-                    self.way_to_all(36, 32.0, tr!("ui-other-pictures"), Local::SwitchLook);
                 }
             }
             37 => {

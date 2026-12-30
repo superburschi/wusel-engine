@@ -4618,13 +4618,27 @@ fn there_and_back_on_the_page_of_four() {
         d.click("reseed");
         assert_ne!(shown(&d), third);
 
+        // the map that was copied can be pasted as soon as it is not the one that is shown, also after somebody was elsewhere
+        d.click("copy");
+        d.wait(2.0);
+        d.menu.done_long_enough(&mut d.ui);
+        assert_eq!(sign(&d, "more", "paste"), None, "it is that very map");
+        let (code, copied) = (d.client.clipboard.clone(), d.client.shared.clone());
+        d.menu.clipboard(&mut d.ui, &code, |_| copied.clone());
+        assert_eq!(sign(&d, "more", "paste"), None, "still that map, read from the clipboard");
+        d.click("reseed");
+        assert_eq!(sign(&d, "more", "paste"), Some(Sign::Paste), "now it is another one");
+        d.click("undo");
+        assert_eq!(sign(&d, "more", "paste"), None);
+        d.menu.clipboard(&mut d.ui, "", |_| None);
+
         // nothing of ours lies there, then a map, and it stays until it is the one that is shown
         assert_eq!(sign(&d, "more", "paste"), None);
-        d.menu.clipboard(&mut d.ui, "a letter to somebody");
+        d.menu.clipboard(&mut d.ui, "a letter to somebody", |_| None);
         assert!(d.menu.at_clipboard().is_none() && sign(&d, "more", "paste").is_none());
         let theirs = "Try this: RD_LSGN5SF0!";
         d.client.clipboard = theirs.into();
-        d.menu.clipboard(&mut d.ui, theirs);
+        d.menu.clipboard(&mut d.ui, theirs, |_| None);
         assert_eq!(sign(&d, "more", "paste"), Some(Sign::Paste));
         d.click("paste");
         assert_eq!((shown(&d).as_str(), sign(&d, "more", "paste")), ("LSGN5SF0", Some(Sign::Check)));
