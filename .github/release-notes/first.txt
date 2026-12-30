@@ -1,4 +1,5 @@
 # The most important lines of the next notes, one below the other (release-notes.sh --first looks at it)
+The Settlers IV: matches can be shown in 3D
 Settlers IV: a modern overview at the lower left
 Settlers IV: Alt+Q puts a building site first
 The Settlers IV: a network match needs the same version
