@@ -1192,5 +1192,8 @@
  "The Settlers IV: the page of the random maps is tidier: back, on and the die stand beside the number of the map, the key is copied and pasted beside its field, and HGHG, HGMG and so on say what the settings are": "工人物语4：随机地图页面更整洁：后退、前进和骰子位于地图编号旁边，密钥可在其输入框旁复制和粘贴，HGHG、HGMG 等字样说明当前的设置",
  "The Settlers IV: random maps of our own generator fill their frame, look like those of the game, and there are few, usual and many minerals for them": "工人物语4：我们自己的生成器制作的随机地图会填满边框，外观与游戏自带的一致，矿产可选少、普通或多",
  "The Settlers IV: what lies at a building site or in a building you stop is carried away: others who need it get it, the rest goes to a storage. That way the food a spell brought to the mines gets out again, too.": "工人物语4：你暂停的工地或建筑里的物品会被搬走：需要的地方会得到它们，其余的送进仓库。这样，法术送到矿井里的食物也能再搬出来",
- "The Settlers IV: a finished building gets its goods at once, not only when somebody has moved in.": "工人物语4：建好的建筑会立刻得到所需物品，而不必等到有人入住"
+ "The Settlers IV: a finished building gets its goods at once, not only when somebody has moved in.": "工人物语4：建好的建筑会立刻得到所需物品，而不必等到有人入住",
+ "F9 opens a small menu with the graphics that work here, F10 one with the size of the interface; with Shift comes the next one, with Ctrl the one before.": "F9 打开一个小菜单，列出此处可用的画面，F10 打开界面大小菜单；按住 Shift 切换到下一个，按住 Ctrl 切换到上一个",
+ "The F keys mean the same in all four games: F1 help, F5 quick save, F8 statistics, F9 graphics, F10 size, F11 full screen, F12 a minute ahead. What has no key any more can be given one under \"Controls\".": "F 键在四个游戏中含义相同：F1 帮助，F5 快速存档，F8 统计，F9 画面，F10 大小，F11 全屏，F12 快进一分钟。不再有按键的功能可以在“操作”中另行设置",
+ "Escape opens the game menu in Settlers III, too.": "在工人物语3中，Esc 键也会打开游戏菜单"
 }

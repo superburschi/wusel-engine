@@ -661,7 +661,6 @@ fn goods_that_are_short_are_red() {
 /// what the page shows, a good, a unit, a spell.)
 fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
     let what = match e.local? {
-        Local::SwitchLook => "other pictures",
         Local::Settings => "all settings",
         Local::Report => "report",
         Local::GiveUp => "give up",
@@ -741,7 +740,7 @@ fn one_place(modern: bool) {
         // where they are looked for: leaving, the game, its pictures
         let on = |what: &str| places.get(what).map(|p| p[0]);
         let (settings, saving) = if modern { (36, super::settings_pages::OWN) } else { (38, 38) };
-        for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("ask to leave", 91), ("savegames", 91), ("all settings", settings), ("report", settings), ("autosave", saving), ("HD", 36), ("sharpness", 36), ("other pictures", 36)] {
+        for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("ask to leave", 91), ("savegames", 91), ("all settings", settings), ("report", settings), ("autosave", saving), ("HD", 36), ("sharpness", 36)] {
             assert_eq!(on(what), Some(page), "{what}");
         }
     }
