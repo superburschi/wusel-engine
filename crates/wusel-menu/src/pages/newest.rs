@@ -114,10 +114,11 @@ impl Menu {
             _ => (0.0, "update-loading"),
         };
         let bar = Item { progress: Some(part), note: format!("{:.0} %", part * 100.0).into(), ..Item::new(self.id("update-bar"), &self.t(now)) };
-        let play = Item { name: self.tw("update-play", &[("old", &w.version)]).into(), ..self.small("play", "update", Some(Sign::Play)) };
+        // (most have it in a few seconds: what they would miss is offered only when it takes longer; "back" goes past it at once)
+        let play = w.update_waits.then(|| Item { name: self.tw("update-play", &[("old", &w.version)]).into(), ..self.small("play", "update", Some(Sign::Play)) });
         Page::new("update", "update", &self.t("update"))
             .with("story", Body::Story { title: self.tw(title_of(version), &[("version", version)]).into(), text: self.all_coming().into(), pic: None })
-            .with("act", Body::Items(Items::new("update-act", vec![bar, play])))
+            .with("act", Body::Items(Items::new("update-act", std::iter::once(bar).chain(play).collect())))
             .first("play")
     }
 

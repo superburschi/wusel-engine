@@ -154,6 +154,8 @@ pub struct World {
     pub update: Update,
     /// It came while the program was running, not when it was started.
     pub update_came: bool,
+    /// Whoever waits for it on the page `update` has waited for a while, and may go on without it.
+    pub update_waits: bool,
     /// What every version brought, newest first.
     pub news: Vec<News>,
     /// What is new since the last time has not opened by itself yet, and may.
