@@ -388,6 +388,7 @@ impl Table {
     /// those for the next picture are ready (or [`Self::finish_looks`]).
     pub fn set_options(&mut self, gpu: &Gpu, options: Options) {
         let options = Options { language: self.shared.options.language, ..options };
+        let solid = self.solid() == Solid::On;
         let old = std::mem::replace(&mut self.shared.options, options);
         let new = &self.shared.options;
         if old == *new {
@@ -411,6 +412,8 @@ impl Table {
             look.national_catapults(new.national_catapults);
         }
         self.shared.viewers.iter_mut().for_each(|v| v.view.soft_fog = new.soft_fog);
+        // (or the flat pictures from before would be seen until the others are there)
+        self.shared.solid_stays = solid && !new.solid;
         self.fetch_looks();
         self.rehearse(gpu);
     }
@@ -419,6 +422,7 @@ impl Table {
     fn rehearse(&mut self, gpu: &Gpu) {
         // (until their files are there everything stays as it is)
         self.rehearses = self.coming.is_none() && self.shared.rehearse(gpu);
+        self.shared.solid_stays &= self.is_changing_looks();
     }
 
     /// After every picture, until they can be shown.
@@ -440,6 +444,7 @@ impl Table {
 
     fn dress(&mut self, gpu: &Gpu) {
         self.rehearses = false;
+        self.shared.solid_stays = false;
         self.dressed += 1;
         if let Err(error) = self.shared.dress(gpu) {
             log::warn!("other pictures: {error:#}");

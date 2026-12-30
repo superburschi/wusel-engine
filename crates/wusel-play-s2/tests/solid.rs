@@ -6,11 +6,11 @@
 use crate::common;
 use crate::table::cut;
 use common::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use wusel_input::device::{EventKind, KEYBOARD, MouseButton, TouchPhase};
 use wusel_input::key::Key;
-use wusel_play_s2::{Detail, Find, Options, Seat, Solid};
+use wusel_play_s2::{Detail, Find, Options, Seat, Solid, Style};
 use wusel_s2::State;
 use wusel_s2::commands::Command;
 use wusel_s2::geometry::Pt;
@@ -202,6 +202,43 @@ fn the_flat_picture_stays_until_it_is_there() {
     desk.table.set_options(&desk.gpu, options(true));
     assert_eq!(desk.table.solid(), Solid::On);
     assert!(differs(&desk.draw("solid-again"), &there) < 0.05);
+}
+
+/// From 3D to the pictures of another game: nobody sees the game's own in between.
+#[test]
+fn it_stays_until_the_other_pictures_are_there() {
+    let (Some(fourth), Some(second)) = (folder4(), folders().into_iter().next()) else { return };
+    let mut matches = vec![(wusel_play_s2::Files { s2: second, s3: None, s4: Some(fourth.clone()), s1: None }, wild(3))];
+    let one = new_land().map(|(folder, state)| (wusel_play_s2::Files { s2: PathBuf::new(), s3: None, s4: Some(fourth.clone()), s1: Some(folder) }, state));
+    matches.extend(one);
+    for (files, state) in matches {
+        let Some(gpu) = gpu() else { return };
+        let mut desk = Desk::of_files(gpu, files, state, &[Some(0)], options(true), WINDOW);
+        desk.table.set_solid(found(bare(&fourth)));
+        desk.table.finish_solid(&desk.gpu, &desk.state);
+        assert_eq!(desk.table.solid(), Solid::On);
+        desk.frame();
+        let mut other = options(false);
+        other.styles = [Style::SettlersFour, Style::SettlersFour, Style::SettlersFour, Style::SettlersFour, Style::SettlersFour, Style::Original];
+        let there = desk.draw("solid-leaves");
+        desk.table.set_options(&desk.gpu, other.clone());
+        assert!(desk.table.is_changing_looks());
+        let begun = std::time::Instant::now();
+        while desk.table.is_changing_looks() {
+            assert_eq!(desk.table.solid(), Solid::On);
+            assert!(begun.elapsed().as_secs() < 30, "the others never come");
+            desk.milliseconds();
+            desk.frame();
+        }
+        assert_eq!(desk.table.solid(), Solid::Off);
+        let flat = desk.draw("solid-left");
+        assert!(differs(&there, &flat) > 0.5, "{}", differs(&there, &flat));
+        // What was there before needs no time
+        desk.table.set_options(&desk.gpu, Options { solid: true, ..other.clone() });
+        assert_eq!(desk.table.solid(), Solid::On);
+        desk.table.set_options(&desk.gpu, other);
+        assert_eq!(desk.table.solid(), Solid::Off);
+    }
 }
 
 /// How much there is to be seen changes in the middle of a match, and there is a picture all the time.
