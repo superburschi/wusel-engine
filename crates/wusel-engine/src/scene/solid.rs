@@ -67,7 +67,8 @@ impl Land {
             flags: w.flags.clone(),
             deco: w.deco.clone(),
             stage: w.deco_stage.clone(),
-            border: g.mil.border.clone(),
+            // (a match that was just loaded finds them in its first tick)
+            border: if g.mil.border.is_empty() { Pieces::of(false, w.cells()) } else { g.mil.border.clone() },
             owner: w.owner.clone(),
             fog: fog.map(|f| f.shown.clone()).unwrap_or_default(),
         }

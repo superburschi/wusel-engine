@@ -3359,7 +3359,8 @@ impl Scene {
         self.update_trade_route();
         let tick_f = self.tick_f();
         let (camera, screen) = self.on_screen(w, h);
-        let audio_view = crate::audio::View::new(&camera, screen.0, screen.1);
+        let turned = self.with_pose(|pose, _| pose.turned()).unwrap_or(0.0);
+        let audio_view = crate::audio::View { turned, ..crate::audio::View::new(&camera, screen.0, screen.1) };
         let whose = Whose::of(self.session.running(), &mut self.sprites);
         self.audio.set_guises(whose.all());
         self.audio.few_equal = crate::options::on("few_equal_sounds");
