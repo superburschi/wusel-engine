@@ -529,7 +529,8 @@ pub struct Tweaks {
     /// above ore can be cut, and the ore stays; towers of computer players take no land from a
     /// person on their side; what is to leave a market place or port shares all its places, not
     /// three for each good, and goods that nobody fetches there are put beside it when others find
-    /// no place.
+    /// no place; what was brought to a stopped site or house is carried away, and a house gets its
+    /// goods before anybody works there.
     pub small_repairs: bool,
     /// Building sites get their goods before finished buildings. (In the original they ask with
     /// a high number, too, but that of nearly every other building is higher by an overflow.)

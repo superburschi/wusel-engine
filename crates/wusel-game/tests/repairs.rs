@@ -143,6 +143,183 @@ fn what_is_on_its_way_to_a_stopped_site_of_a_computer_player_gets_there() {
     assert!(there < expected, "{there} of {expected}");
 }
 
+/// A match with an empty storage of player 1 ([`takes`]); both orders of the transports.
+fn with_a_store(repairs: bool, balanced: bool) -> Option<(Game, Id)> {
+    let mut g = game(ARENA, repairs)?;
+    g.tweaks.transport_order = balanced.into();
+    let store = finished(&mut g, "STORAGEAREA");
+    Some((g, store))
+}
+
+/// From now on the storage takes this good, and nothing of it lies about.
+fn takes(g: &mut Game, store: Id, name: &str) {
+    no_loose(g, gd(name));
+    g.step(&[(1, Command::SetStorageAccept { id: store, good: gd(name), on: true })]);
+}
+
+/// A finished house of player 1.
+fn finished(g: &mut Game, name: &str) -> Id {
+    let (t, start) = (bt(name), g.players[0].start);
+    let at = around(start, 40).find(|&p| g.check_build(1, t, p).is_some()).unwrap_or_else(|| panic!("no place for {name}"));
+    g.place_finished_building(1, t, at).unwrap()
+}
+
+/// Every pile of `good` that belongs to no house is gone.
+fn no_loose(g: &mut Game, good: u8) {
+    for id in g.entities.ids() {
+        if g.entities.pile(id).is_some_and(|p| p.good == good && p.building == 0) {
+            g.remove_pile(id);
+        }
+    }
+}
+
+/// What lies at a house or a site and was brought there, and how much is on its way there and from there.
+fn lies(g: &Game, id: Id) -> [u32; 3] {
+    let b = g.entities.building(id).unwrap();
+    let piles = b.site.iter().flat_map(|s| s.piles).chain(b.piles.iter().copied()).filter_map(|p| g.entities.pile(p));
+    let brought = piles.filter(|p| matches!(p.role, PileRole::Deliver | PileRole::Site));
+    brought.fold([0; 3], |n, p| [n[0] + u32::from(p.amount), n[1] + u32::from(p.coming), n[2] + u32::from(p.leaving)])
+}
+
+/// So many carriers are on their way for exactly what the piles of a house wait for.
+fn agrees(g: &Game, id: Id) {
+    let b = g.entities.building(id).unwrap();
+    let own: Vec<Id> = b.site.iter().flat_map(|s| s.piles).chain(b.piles.iter().copied()).filter(|&p| p != 0).collect();
+    let (mut coming, mut leaving) = (0, 0);
+    for e in g.entities.iter().filter(|e| e.alive) {
+        if let Kind::Settler(s) = &e.kind
+            && let Activity::Job(run) = &s.activity
+            && run.return_to.is_some()
+        {
+            coming += u32::from(run.dest != 0 && own.contains(&run.dest));
+            leaving += u32::from(s.carrying == 0 && run.source != 0 && own.contains(&run.source));
+        }
+    }
+    let [_, c, l] = lies(g, id);
+    assert_eq!((c, l), (coming, leaving));
+}
+
+/// What was brought to a site that is stopped is carried away: to another one that needs it, and what nobody needs to a
+/// storage. The one of a computer player keeps it.
+#[test]
+fn what_lies_at_a_stopped_site_is_carried_away() {
+    for balanced in [false, true] {
+        let left = |repairs, computer: bool| {
+            let (mut g, store) = with_a_store(repairs, balanced)?;
+            let (id, _) = site_where(&mut g, "SAWMILL", |_, _, _| true);
+            run_until(&mut g, 9000, |g| lies(g, id)[0] > 3).expect("material");
+            if computer {
+                g.set_ai(1, 1);
+            }
+            g.step(&[(1, Command::SetWorking { id, on: false })]);
+            let before = lies(&g, id)[0];
+            assert!(before > 0);
+            ["BOARD", "STONE"].iter().for_each(|n| takes(&mut g, store, n));
+            run_until(&mut g, 4000, |g| lies(g, id)[0] == 0);
+            agrees(&g, id);
+            Some((before, lies(&g, id)[0]))
+        };
+        let Some((before, after)) = left(false, false) else { return };
+        assert_eq!(before, after, "it stays in the original, balanced: {balanced}");
+        assert_eq!(left(true, false).unwrap().1, 0, "balanced: {balanced}");
+        let (before, after) = left(true, true).unwrap();
+        assert_eq!(before, after, "a computer player, balanced: {balanced}");
+    }
+}
+
+/// Without a storage somebody else who builds gets it, and afterwards the site is finished all the same.
+#[test]
+fn another_site_gets_the_material_of_a_stopped_one() {
+    let Some(mut g) = game(ARENA, true) else { return };
+    let (first, _) = site_where(&mut g, "SAWMILL", |_, _, _| true);
+    run_until(&mut g, 9000, |g| lies(g, first)[0] > 3).expect("material");
+    g.step(&[(1, Command::SetWorking { id: first, on: false })]);
+    ["BOARD", "STONE"].iter().for_each(|n| without(&mut g, gd(n)));
+    let before = lies(&g, first)[0];
+    let (second, _) = site_where(&mut g, "WOODCUTTERHUT", |_, _, _| true);
+    run_until(&mut g, 9000, |g| lies(g, first)[0] < before && site(g, second).is_none_or(|s| units(s)[0] > 0)).expect("the other one gets some");
+    give(&mut g, gd("BOARD"), 8);
+    give(&mut g, gd("STONE"), 8);
+    give(&mut g, gd("BOARD"), 8);
+    give(&mut g, gd("STONE"), 8);
+    g.step(&[(1, Command::SetWorking { id: first, on: true })]);
+    run_until(&mut g, 30_000, |g| site(g, first).is_none()).expect("it is finished after all");
+}
+
+/// The same for a finished house, such as a mine that a spell has filled with food.
+#[test]
+fn what_lies_in_a_stopped_house_is_carried_away() {
+    for balanced in [false, true] {
+        let left = |repairs| {
+            let (mut g, store) = with_a_store(repairs, balanced)?;
+            let mill = finished(&mut g, "SAWMILL");
+            let logs = g.entities.building(mill).unwrap().piles.iter().copied().find(|&p| g.entities.pile(p).unwrap().good == gd("LOG")).unwrap();
+            takes(&mut g, store, "LOG");
+            g.step(&[(1, Command::SetWorking { id: mill, on: false })]);
+            g.entities.pile_mut(logs).unwrap().amount = 8;
+            let stored = |g: &Game| g.storage_contents(store).iter().filter(|s| s.0 == gd("LOG")).map(|s| s.1).sum::<u8>();
+            run_until(&mut g, 6000, |g| stored(g) == 8);
+            agrees(&g, mill);
+            Some((lies(&g, mill)[0], stored(&g)))
+        };
+        let Some(original) = left(false) else { return };
+        assert_eq!((original, left(true).unwrap()), ((8, 0), (0, 8)), "balanced: {balanced}");
+    }
+}
+
+/// Whoever stops a house for a moment loses nothing: who was to fetch something is free, and who carries something off
+/// already brings it back.
+#[test]
+fn carriers_turn_round_when_a_house_goes_on() {
+    for balanced in [false, true] {
+        let Some((mut g, store)) = with_a_store(true, balanced) else { return };
+        without(&mut g, gd("SAW"));
+        let mill = finished(&mut g, "SAWMILL");
+        give(&mut g, gd("LOG"), 8);
+        run_until(&mut g, 6000, |g| lies(g, mill)[0] > 5).expect("logs");
+        takes(&mut g, store, "LOG");
+        let logs = g.entities.building(mill).unwrap().piles.clone();
+        let carries = |g: &Game| {
+            let off = |a: &Activity| matches!(a, Activity::Job(run) if logs.contains(&run.source));
+            g.entities.iter().filter(|e| e.alive && matches!(&e.kind, Kind::Settler(s) if s.carrying == gd("LOG") && off(&s.activity))).count() as u32
+        };
+        g.step(&[(1, Command::SetWorking { id: mill, on: false })]);
+        run_until(&mut g, 2000, |g| carries(g) > 0).expect("somebody carries logs off");
+        let (inside, off) = (lies(&g, mill)[0], carries(&g));
+        g.step(&[(1, Command::SetWorking { id: mill, on: true })]);
+        agrees(&g, mill);
+        assert_eq!((lies(&g, mill)[2], lies(&g, mill)[1] >= off), (0, true), "balanced: {balanced}");
+        no_loose(&mut g, gd("LOG"));
+        run_until(&mut g, 2000, |g| lies(g, mill)[1] == 0).expect("they are back");
+        assert!(lies(&g, mill)[0] >= inside + off, "balanced: {balanced}");
+    }
+}
+
+/// A finished house gets its goods before anybody works there: at once, and also after it was stopped for a moment.
+#[test]
+fn a_house_gets_its_goods_before_its_worker_comes() {
+    for balanced in [false, true] {
+        let gets = |repairs, detour: bool| {
+            let mut g = game(ARENA, repairs)?;
+            g.tweaks.transport_order = balanced.into();
+            // (nobody can become a sawyer)
+            without(&mut g, gd("SAW"));
+            give(&mut g, gd("LOG"), 8);
+            let mill = finished(&mut g, "SAWMILL");
+            if detour {
+                g.step(&[(1, Command::SetWorking { id: mill, on: false })]);
+                g.step(&[(1, Command::SetWorking { id: mill, on: true })]);
+            }
+            run_until(&mut g, 3000, |g| lies(g, mill)[0] > 2);
+            let b = g.entities.building(mill).unwrap();
+            assert!(!b.worker_inside && b.worker == 0);
+            Some(lies(&g, mill)[0] > 2)
+        };
+        let Some(original) = gets(false, false) else { return };
+        assert_eq!((original, gets(true, false), gets(true, true)), (false, Some(true), Some(true)), "balanced: {balanced}");
+    }
+}
+
 /// The material a builder was called for is gone before he is there.
 #[test]
 fn builders_turn_back_when_nothing_is_left_to_do() {
