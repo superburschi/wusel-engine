@@ -41,11 +41,16 @@ impl OnTheWay {
     }
 }
 
+/// Whether the numbers of goods say how many more are on their way.
+pub(super) fn names_the_way() -> bool {
+    crate::options::on("workshop_reasons")
+}
+
 impl Ui {
     /// Beside the number `shown` of a pile on the page: how many more are coming, and how many are being fetched.
     /// Both at once (in a storage) stand on both sides of it.
     pub(super) fn show_on_the_way(&mut self, page: &Container, label: &Control, shown: &str, way: OnTheWay) {
-        if way.comes == 0 && way.goes == 0 || !crate::options::on("workshop_reasons") {
+        if way.comes == 0 && way.goes == 0 || !names_the_way() {
             return;
         }
         let half = self.text.line_width(shown, label.font) / 2.0;
