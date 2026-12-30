@@ -12,7 +12,7 @@ use wusel_input::action::Action;
 
 use super::Scene;
 use crate::keys::{Keys, Own};
-use crate::mil_view::{DONKEYS, SelKind, Sort, sel_kind, selectable, sort_of};
+use crate::mil_view::{DONKEYS, SOLDIERS, SelKind, Sort, sel_kind, selectable, sort_of};
 use crate::ui::UiEvent;
 use crate::ui::keys::Jump;
 use crate::ui::zoom::Reach;
@@ -53,6 +53,14 @@ fn add_to(ids: &mut Vec<Id>, more: impl Iterator<Item = Id>, limit: usize) {
         if ids.len() < limit && there.insert(id) {
             ids.push(id);
         }
+    }
+}
+
+/// Priests stay behind if there are soldiers among these, unless there is nobody else (option
+/// `priests_apart`; whoever wants them too takes them with Ctrl).
+pub(super) fn without_priests(all: &mut Vec<(Id, Sort)>) {
+    if all.iter().any(|x| x.1.class == SOLDIERS && !x.1.is_priest()) {
+        all.retain(|x| !x.1.is_priest());
     }
 }
 
@@ -229,6 +237,9 @@ impl Scene {
         let mut found = self.own_units();
         let eye = self.eye(w, h);
         found.retain(|&(id, _)| self.unit_screen(&eye, id).is_some_and(|(p, _)| inside(p, 6.0, 15.0)));
+        if !more && crate::options::on("priests_apart") {
+            without_priests(&mut found);
+        }
         // row by row as they are drawn: it says who is in a group before its leader, and who is
         // left out if there are too many
         found.sort_by_key(|&(id, _)| self.session.game().entities.get(id).map(|e| (e.pos.y, e.pos.x)));
@@ -504,6 +515,10 @@ impl Scene {
         let casting = self.ui.casting();
         if casting && !held.alt {
             self.cast(at);
+            // (one more click would cast it once more; with Shift that is what somebody wants)
+            if !held.shift && crate::options::on("priests_apart") {
+                self.leave_modes();
+            }
             return true;
         }
         (!casting && self.leave_modes()) || self.order_units(at, held)
@@ -725,6 +740,7 @@ impl Scene {
                 Some(Own::AllSites) => return done(self.choose_sites()),
                 Some(Own::OnlyLand) => self.only_land = !self.only_land,
                 Some(Own::Same { back }) => return done(self.next_same(back)),
+                Some(Own::Needy) => return done(self.next_needy()),
                 Some(Own::Priority) => return event(self.ui.press_on_panel(&["GUI_CT_HIGHPRIORITY_TT"])),
                 Some(Own::PriorityOfKind) => return done(self.first_of_kind()),
                 Some(Own::NoPriority) => return done(self.none_first()),
@@ -803,6 +819,21 @@ mod tests {
         assert!(same_members(&[3, 1, 2], &[1, 2, 3]));
         assert!(!same_members(&[1, 2], &[1, 2, 3]) && !same_members(&[1, 2, 3], &[1, 2]));
         assert!(!same_members(&[1, 2, 4], &[1, 2, 3]) && !same_members(&[], &[]));
+    }
+
+    #[test]
+    fn priests_do_not_go_with_soldiers() {
+        let sort = |class, trade, arm| Sort { class, trade, arm };
+        let (sword, bow, priest, digger) = (sort(SOLDIERS, 0, 2), sort(SOLDIERS, 0, 3), sort(SOLDIERS, 0, 0), sort(2, 5, 0));
+        let left = |all: &[Sort]| {
+            let mut all: Vec<(Id, Sort)> = (1..).zip(all.iter().copied()).collect();
+            without_priests(&mut all);
+            all.into_iter().map(|x| x.0).collect::<Vec<Id>>()
+        };
+        assert_eq!(left(&[priest, sword, digger, priest, bow]), [2, 3, 5]);
+        assert_eq!(left(&[priest, priest]), [1, 2], "nobody else is there");
+        assert_eq!(left(&[digger, priest]), [1, 2]);
+        assert_eq!(left(&[]), [0; 0]);
     }
 
     #[test]

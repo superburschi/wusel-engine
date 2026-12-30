@@ -191,7 +191,7 @@ impl Ui {
 
     /// Of the selected units only these stay selected. False if that is none of them, or all.
     pub fn keep_only(&mut self, g: &Game, which: Which) -> bool {
-        use wusel_game::military::{is_unit, level};
+        use wusel_game::military::{is_unit, level, warrior_type};
         // (whoever has no level is none of these soldiers: leaders, priests, specialists)
         let level = |id: Id| {
             let s = g.entities.settler(id).filter(|s| is_unit(s.stype) && !matches!(s.stype, 44 | 45))?;
@@ -201,6 +201,9 @@ impl Ui {
         let wanted = if which == Which::Best { there.max() } else { there.min() };
         let stays = |id: &Id| match which {
             Which::Best | Which::Lowest => level(*id).is_some_and(|l| Some(l) == wanted),
+            Which::Level(n) => level(*id) == Some(n),
+            Which::Arm(arm) => g.entities.settler(*id).is_some_and(|s| warrior_type(s.stype) == arm),
+            Which::Hurt => g.settler_hp(*id).is_some_and(|(hp, max)| hp < max),
             Which::Patrolling => g.unit(*id).is_some_and(|u| u.patrol.is_some()),
             Which::Idle => match g.entities.get(*id).map(|e| &e.kind) {
                 Some(Kind::Settler(s)) => match g.unit(*id) {
