@@ -464,7 +464,8 @@ fn a_finger_can_press_everything() {
 #[test]
 fn curves() {
     on_pages(&["full"], &SKINS, &|k, _| k == "result", |d, _| {
-        d.say("table", What::Choose(3));
+        // (where there is no room for them beside the numbers)
+        d.say("view", What::Choose(1));
         d.wait(0.5);
         let (mut out, mut lines) = (d.ui.problems(), 0);
         let screen = d.ui.screen();
@@ -490,8 +491,10 @@ fn curves() {
 fn second_views_of_the_numbers() {
     for more in 0..4 {
         on_pages(&["full", "crowd"], &["paper"], &|k, _| k == "result", |d, _| {
-            let all = d.menu.world.result.as_ref().unwrap().courses.len();
-            d.say("table", What::Choose(all + 1 + more));
+            // (another group, the teams, and the curves where they have no room beside the numbers)
+            d.say("group", What::Choose(more));
+            d.say("sides", What::Choose(more % 2));
+            d.say("view", What::Choose(more / 2));
             d.wait(0.5);
             d.ui.problems()
         });
@@ -588,7 +591,7 @@ fn nothing_moves_for_who_reads_a_curve() {
             r.text.clear();
         }
         d.menu.refresh(&mut d.ui);
-        d.say("table", What::Choose(1));
+        d.say("view", What::Choose(1));
         d.wait(1.0);
         let before = d.ui.rect(id("moment"));
         d.say("moment", What::Point { at: (0.5, 0.5), grip: Grip::Over });
