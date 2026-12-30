@@ -292,6 +292,9 @@ pub struct Head {
     pub seconds: u32,
     /// The other games on the same map, and the ground of Settlers IV if that is one of them.
     pub with: Vec<GameId>,
+    /// See [`Match::map_of`]; nothing in those of older versions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_of: Option<GameId>,
     pub texture_set: u32,
     /// The people who played at the screen, by player.
     pub people: Vec<(u8, String)>,
@@ -305,6 +308,19 @@ pub struct Head {
     pub players: u8,
     /// What the rules of the match are called; nothing in those of older versions.
     pub rules: Option<RulesName>,
+}
+
+/// The match goes on by the table of soldiers that belongs to it (`wusel_match::options::values_alone`), whichever the
+/// rules it was read with have. (What is saved says all that is needed for it, also in those of older versions.)
+fn right_table(m: &mut Match, mission: bool) -> Result<()> {
+    let values = wusel_match::options::of(m);
+    let Some(g) = m.s4_mut() else { return Ok(()) };
+    let network = !wusel_match::options::values_alone(&values, mission || g.script.setup.campaign || g.script.setup.tutorial);
+    let now = g.rules();
+    if now.multiplayer != network {
+        g.rebuild_derived(wusel_match::changed_rules(&Arc::new(Rules::load(&now.game_dir, network)?), &now.changes));
+    }
+    Ok(())
 }
 
 /// The built-in preset whose rules a match has, or is most like. The savegame itself has the rules.
@@ -330,6 +346,11 @@ impl Head {
 
     pub fn has(&self, game: GameId) -> bool {
         self.game == Some(game) || self.with.contains(&game)
+    }
+
+    /// The same, and the game whose map it is: where somebody looks for it.
+    pub fn listed_under(&self) -> Vec<GameId> {
+        GameId::ALL.into_iter().filter(|g| self.has(*g) || self.map_of == Some(*g)).collect()
     }
 }
 
@@ -530,7 +551,7 @@ fn save_match(m: &Match, crew: &[u8], texture_set: u32, desk: &Desk) -> Result<V
     let (map, words, people) = (desk.map.clone(), desk.words.clone(), desk.people.clone());
     let (mission, cheated) = (desk.mission.clone(), m.cheats().used());
     let players = playing(m);
-    let head = Head { game: Some(games[0]), map, words, seconds, with, texture_set, people, mission, again: desk.again, cheated, players, rules: rules_of(m) };
+    let head = Head { game: Some(games[0]), map, words, seconds, with, map_of: m.map_of(), texture_set, people, mission, again: desk.again, cheated, players, rules: rules_of(m) };
     let head = serde_json::to_vec(&head)?;
     out.extend_from_slice(&(head.len() as u32).to_le_bytes());
     out.extend_from_slice(&head);
@@ -632,8 +653,9 @@ fn load_match(d: &[u8], book: &Rulebook) -> Result<Loaded> {
         bincode::deserialize_from(&mut state).context("savegame is damaged")?;
     // (up to 0.5.2534 it ended here)
     let curves = bincode::deserialize_from(&mut state).unwrap_or_default();
-    let game = Match::from_bytes(&body, book)
+    let mut game = Match::from_bytes(&body, book)
         .map_err(|e| anyhow::anyhow!("{e} (written by version {version})"))?;
+    right_table(&mut game, head.mission.is_some())?;
     let desk = Desk { map: head.map, words: head.words, people: head.people, memory, mission: head.mission, again: head.again, curves };
     Ok(Loaded { game, crew: Crew::from_bytes(&crew), texture_set: head.texture_set, desk })
 }
@@ -816,6 +838,7 @@ fn load_s4(d: &[u8], path: &Path, rules: Arc<Rules>) -> Result<Loaded> {
         (desk.map, desk.words, desk.mission, desk.again, desk.curves) = (head.map, head.words, head.mission, head.again, curves);
     }
     // (only now it has the numbers that were changed for this match)
+    right_table(&mut game, desk.mission.is_some())?;
     if game.s4().is_some_and(|g| g.rules().hash != hash) {
         log::warn!("savegame was made with different game data (rules hash differs)");
     }
@@ -973,6 +996,47 @@ mod tests {
                 h.step(&[]);
             }
         }
+    }
+
+    /// One table of soldiers for all matches, also after they were loaded, whatever the rules they are read with; only the
+    /// missions that are played like Classic have their own. What earlier versions have saved with the other table loads,
+    /// has the right one from then on, and goes on: missions in Modern, and free matches that were loaded once before.
+    #[test]
+    fn one_table_of_soldiers() {
+        let Some(d) = wusel_formats::install::find() else {
+            return;
+        };
+        let tables = [false, true].map(|network| Arc::new(Rules::load(&d, network).unwrap()));
+        let map = wusel_formats::map::MapFile::open(&d.join("Map/Campaign/roman01.map")).unwrap();
+        let of = |m: &Match| {
+            let r = m.s4().unwrap().rules();
+            (r.multiplayer, r.hash, r.data.settlers[4][&32].health)
+        };
+        let path = std::env::temp_dir().join(format!("wusel-{}-table.wuselsave", std::process::id()));
+        let ubo = wusel_match::Changes([("balance".to_owned(), 124)].into());
+        let some = wusel_match::Changes([("woodcutter.cost.boards".to_owned(), 9)].into());
+        for changes in [Default::default(), some, ubo] {
+            for (base, mission) in [(0, false), (1, false), (2, false), (0, true), (1, true), (2, true)] {
+                let right = usize::from(!mission || base == 2);
+                let begun = |table: usize| {
+                    let mut g = Game::from_map(&map, wusel_match::changed_rules(&tables[table], &changes)).unwrap();
+                    g.script.setup.campaign = mission;
+                    g.tweaks = wusel_match::options::s4(&wusel_options::Preset::builtin(base).rules(&[wusel_options::Game::S4]));
+                    g.tweaks.agreed = Default::default();
+                    (0..20).for_each(|_| g.step(&[]));
+                    Match::from(g)
+                };
+                let wanted = of(&begun(right));
+                for (table, with) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                    save(&path, &begun(table), &[], 2).unwrap();
+                    let mut m = load(&path, tables[with].clone()).unwrap().game;
+                    assert_eq!(of(&m), wanted, "preset {base}, mission {mission}, saved with table {table}, read with {with}");
+                    (0..20).for_each(|_| m.step(&[]));
+                    assert_eq!(m.tick(), 40);
+                }
+            }
+        }
+        _ = std::fs::remove_file(&path);
     }
 
     /// States written by older releases (`<version>[-f<format>]-<map>.bin` in

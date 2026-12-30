@@ -965,8 +965,7 @@ pub fn launch_game(
     l: &launch::Launch,
     rules: Arc<wusel_game::rules::Rules>,
 ) -> Result<(session::Session, u32)> {
-    let map = wusel_match::setup::random::settlers_iv(&l.map)
-        .with_context(|| format!("loading {}", l.map.display()))?;
+    let map = launch::open_map(&l.map).with_context(|| format!("loading {}", l.map.display()))?;
     let texture_set = if map.general()?.mcd2_textures() {
         41
     } else {
@@ -999,6 +998,8 @@ pub fn launch_game(
     }
     // a campaign mission is played with the original numbers
     let is_mission = wusel_match::setup::is_campaign_map(&l.map);
+    let network = !wusel_match::options::values_alone(&options::rules(&[wusel_match::GameId::S4]), is_mission || setup.tutorial);
+    let rules = if rules.multiplayer == network { rules } else { Arc::new(wusel_game::rules::Rules::load(&rules.game_dir, network)?) };
     let rules = if is_mission { rules } else { wusel_match::changed_rules(&rules, &l.changes) };
     // (the menu of Settlers IV has modes of its own, only the usual one leaves the goal open)
     let is_free = !is_mission && !setup.tutorial && matches!(l.mode, None | Some(1));

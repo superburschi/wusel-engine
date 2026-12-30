@@ -477,6 +477,8 @@ pub struct Ui {
     pub done_word: String,
 }
 
+/// The window that everything of a page is in, if its parts need more room than there is.
+const WHOLE: &str = "all of it";
 const BOARD: Id = id("keyboard");
 /// Seconds until help appears next to what somebody is at.
 const HELP: f64 = 0.7;
@@ -1424,7 +1426,7 @@ impl Ui {
             // it likes)
             let mut node = self.arrange_page(l, if place.is_none() { self.m.bar + self.m.px(8.0) + 1.0 } else { 0.0 });
             let plate = node.plate.take();
-            let mut all = column(vec![scroll("all of it", node).height(Len::Fill(1.0))]).fill();
+            let mut all = column(vec![scroll(WHOLE, node).height(Len::Fill(1.0))]).fill();
             if place.is_some() {
                 (all.plate, all.w, all.h) = (plate, Len::Fit, Len::Units(area.h / self.m.k));
             }
@@ -1589,18 +1591,21 @@ impl Ui {
         r
     }
 
-    /// Where the words of a page stand that are not on something of `others`.
+    /// Where the words of a page stand that are not on something of `others`, and what nothing should cover: its headings,
+    /// and the land of a map, which people look at while they choose what it is to be like.
     fn words(&self, l: usize, others: &[Rect]) -> Vec<(Rect, bool)> {
         let mut out = Vec::new();
         for (i, it) in self.layers[l].tree.items.iter().enumerate() {
-            if let Kind::Text(t) = &it.node.kind
-                && !it.gone
-                && !t.text.is_empty()
-            {
+            let open = match &it.node.kind {
+                Kind::Text(t) if !t.text.is_empty() => matches!(t.role, Role::Title | Role::Head),
+                Kind::Picture { fit: Fit::Land, .. } => true,
+                _ => continue,
+            };
+            if !it.gone {
                 let (dx, dy) = self.shift(l, i);
                 let r = it.rect.shift(dx, dy).cut(&self.seen_in(l, i));
                 if r.w > 0.0 && r.h > 0.0 && !others.iter().any(|o| o.cut(&r) == r) {
-                    out.push((r, matches!(t.role, Role::Title | Role::Head)));
+                    out.push((r, open));
                 }
             }
         }
@@ -4277,6 +4282,12 @@ impl Ui {
     /// This text can be read somewhere, for tests.
     pub fn explained(&self, text: &str) -> bool {
         text.is_empty() || self.texts().iter().chain(&self.floating).any(|t| &*t.text == text)
+    }
+
+    /// Everything of the page together is one window, because its parts need more room than there is.
+    /// For tests.
+    pub fn moves_as_a_whole(&self) -> bool {
+        self.layers.last().is_some_and(|l| l.sheet.is_none() && l.tree.find(WHOLE.into()).is_some())
     }
 
     /// Mistakes of the arrangement: cut or tiny text, things on top of each

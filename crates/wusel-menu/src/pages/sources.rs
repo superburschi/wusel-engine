@@ -13,6 +13,7 @@ use crate::{
 };
 use wusel_catalog::Campaign;
 use wusel_input::action::Action;
+use wusel_match::GameId;
 use wusel_ui::{
     node::Sign,
     page::*,
@@ -309,7 +310,13 @@ impl Menu {
     fn source_acts(&self, row: &Row) -> Vec<Item> {
         let mut act = Vec::new();
         match row {
-            Row::Game(g) => act = self.file_acts(Some(g), false, true),
+            Row::Game(g) => {
+                act = self.file_acts(Some(g), false, true);
+                // (among the games to choose from there are only the Settlers)
+                if g.tag == tag(GameId::Wl) && self.world.installed(&g.tag) && self.world.over.is_none() {
+                    act.insert(0, self.main("own-menu", "source-menu", Some(Sign::House)));
+                }
+            }
             Row::Copy(c) => {
                 if !c.used && c.lacks.is_none() {
                     act.push(self.main("use-copy", "copy-use", Some(Sign::Check)));
@@ -638,6 +645,7 @@ impl Menu {
                 return self.open_options_of(ui, &game.unwrap_or_default());
             }
             "library" | "own-copies" | "places" => return self.open(ui, &name),
+            "own-menu" => return self.choose_game(ui, GameId::Wl),
             _ => {}
         }
         let items = self.source_items();

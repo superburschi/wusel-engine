@@ -153,6 +153,9 @@ pub struct Header {
     /// say it.
     #[serde(default)]
     pub games: Vec<GameId>,
+    /// See [`Match::map_of`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_of: Option<GameId>,
     /// The rules it was played by (`wusel_net::release::Rules::word`); as `games`.
     #[serde(default)]
     pub rules: String,
@@ -189,6 +192,7 @@ impl Header {
                 .collect(),
             parent: None,
             games: game.games(),
+            map_of: game.map_of(),
             rules: Rules::own().word_for(game).unwrap_or_default(),
             network_values: game.s4().map(|g| g.rules().multiplayer),
         }
@@ -646,7 +650,8 @@ impl Store for FileStore {
                     (began, seconds(p.tick))
                 });
                 let seconds = seconds(u64::from(r.end.saturating_sub(r.start)));
-                (seconds > 0).then_some(Entry { path, map, multiplayer, started, players, seconds, games: r.header.games, needs, parent, cheated: r.cheated })
+                let games = r.header.map_of.into_iter().chain(r.header.games).collect();
+                (seconds > 0).then_some(Entry { path, map, multiplayer, started, players, seconds, games, needs, parent, cheated: r.cheated })
             })
             .collect()
     }

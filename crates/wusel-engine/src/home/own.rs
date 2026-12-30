@@ -119,8 +119,7 @@ fn complete(ours: &[(GameId, PathBuf)], at: &AtomicUsize, watch: &Watch, tell: &
     for (n, (_, copy, plan)) in plans.iter().enumerate() {
         at.store(n, Ordering::Relaxed);
         log::info!("{} files, {} bytes, that were left out of {}", plan.files().count(), plan.bytes(), copy.display());
-        plan.bring(copy, false, watch)?;
-        carry::grown(copy, plan.bytes())?;
+        carry::fill(copy, plan, watch)?;
     }
     files::forget();
     _ = tell.send(News::Rows(rows()));
@@ -136,7 +135,7 @@ fn lacks(game: GameId) -> Option<Lacks> {
     let of = |kind| all.iter().filter(|f| f.kind() == kind).map(|f| f.names.len()).sum::<usize>();
     // (one of the files with texts is the program that knows their names)
     let texts = all.iter().filter(|f| f.kind() == Kind::Texts && f.to.ends_with("Txt")).map(|f| f.names.len()).sum();
-    Some(Lacks { maps: of(Kind::Maps), films: of(Kind::Films), sounds: of(Kind::Sounds), pictures: of(Kind::Pictures), texts, manuals: of(Kind::Manuals), bytes: missing_plan(&all).bytes() })
+    Some(Lacks { maps: of(Kind::Maps), films: of(Kind::Films), sounds: of(Kind::Sounds), pictures: of(Kind::Pictures), texts, manuals: lends::count_manuals(&all), bytes: missing_plan(&all).bytes() })
 }
 
 /// Our copies get what they lack.
@@ -146,8 +145,7 @@ fn fill(tags: &[String], at: &AtomicUsize, watch: &Watch) -> Result<()> {
         let Some((copy, all)) = gather::game_of(tag).and_then(missing) else { continue };
         let plan = missing_plan(&all);
         log::info!("{} files, {} bytes, for {}", plan.files().count(), plan.bytes(), copy.display());
-        plan.bring(&copy, false, watch)?;
-        carry::grown(&copy, plan.bytes())?;
+        carry::fill(&copy, &plan, watch)?;
     }
     files::forget();
     Ok(())

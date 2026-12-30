@@ -998,7 +998,10 @@ impl Place {
             self.focus = false;
             return;
         }
-        self.press_point(a, at);
+        // (not a click there: a ship may lie in front of the flag)
+        self.chosen = Some(at);
+        self.open(a, Window::Node(at));
+        self.jump(a);
         if !self.press_act(a, |act| matches!(act, Act::StartRoad { water: false, .. })) {
             self.ui.close_all();
         }

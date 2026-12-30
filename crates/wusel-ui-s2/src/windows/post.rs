@@ -7,7 +7,7 @@
 //! Post office and ship register: both show one thing at a time on a scroll.
 
 use crate::{
-    game::{Action, Building, Kept, Message, MessageKind, News},
+    game::{Action, Building, Kept, Message, MessageKind, News, Ship},
     geom::{Rect, rect},
     item::{Act, Item, Kind, State, icon, pic, text},
     layout::{Layout, WINDOW},
@@ -187,6 +187,13 @@ fn letter(g: &mut crate::layout::Group, cx: &Ctx, on: Rect, m: Option<&Message>,
             let answer = game(Action::Treaty { player: from, alliance, accept });
             let act = Act::All(vec![answer, game(Action::DeleteMessage(m.id))]);
             g.add(icon(rect(w / 2 + x, h - 66, 30, 26), color, pic, cx.own(word), act));
+        }
+    }
+    if cx.opt.find_ships && matches!(m.news, News::ExpeditionReady | News::ExpeditionLanded) {
+        let there = |s: &Ship| s.expedition.is_some() && Some(s.at) == m.at;
+        if let Some(ship) = cx.game.ships().iter().position(there) {
+            let act = Act::Open(Window::Ships(ship));
+            g.add(icon(rect(w - 64, h - 58, 40, 32), Grey, 175, cx.t(187), act));
         }
     }
     let line = cx.t(476);

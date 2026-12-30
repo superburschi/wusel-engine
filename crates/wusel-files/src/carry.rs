@@ -251,11 +251,15 @@ pub fn origin(copy: &Path) -> Option<Origin> {
     Some(Origin { from: value("from")?.into(), bytes: value("bytes").and_then(|b| b.parse().ok()).unwrap_or(0) })
 }
 
-/// It has more now: so many bytes.
-pub fn grown(copy: &Path, bytes: u64) -> Result<()> {
+/// Brings what a copy of ours lacks ([`Plan::bring`]). Its note says how large it is afterwards: also when somebody
+/// has stopped that in the middle, for what came until then is not counted another time.
+pub fn fill(copy: &Path, plan: &Plan, watch: &Watch) -> Result<()> {
     let before = origin(copy).ok_or(ErrorKind::NotFound)?;
-    let plan = Plan { from: before.from, ..Plan::default() };
-    crate::replace(&copy.join(NOTE), plan.words(before.bytes + bytes).as_bytes())
+    let brought = plan.bring(copy, false, watch);
+    let names: Vec<PathBuf> = std::fs::read_dir(copy)?.flatten().map(|e| e.file_name().into()).collect();
+    let now = Plan { from: before.from, ..Plan::default() };
+    let noted = crate::replace(&copy.join(NOTE), now.words(Plan::new(copy, &names).bytes()).as_bytes());
+    brought.and(noted)
 }
 
 /// All copies in this folder.
@@ -332,6 +336,28 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, vec![7; *bytes]).unwrap();
         }
+    }
+
+    /// The note says how large a copy is, also when what it lacked came in two parts because somebody stopped it.
+    #[test]
+    fn a_copy_that_was_filled_in_two_parts() {
+        let dir = std::env::temp_dir().join(format!("wusel-fill-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&dir);
+        let (game, copies) = (dir.join("game"), dir.join("copies"));
+        write(&game, &[("a", 10), ("films/b", 200), ("films/c", 3000)]);
+        let place = copies.join("Game");
+        Plan::new(&game, &["a".into()]).carry(&copies, "Game", &place, &Watch::default()).unwrap();
+        assert_eq!(origin(&place).unwrap().bytes, 10);
+        // (the first file comes, then somebody stops it)
+        let first = Plan::new(&game, &[PathBuf::from("films/b")]);
+        fill(&place, &first, &Watch::default()).unwrap();
+        let (stopped, all) = (Watch::default(), Plan::new(&game, &["films".into()]));
+        stopped.stop.store(true, Ordering::Relaxed);
+        assert_eq!(fill(&place, &all, &stopped).unwrap_err().kind(), ErrorKind::Interrupted);
+        assert_eq!(origin(&place).unwrap().bytes, 210);
+        fill(&place, &all, &Watch::default()).unwrap();
+        assert_eq!(origin(&place).unwrap(), Origin { from: game, bytes: 3210 });
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

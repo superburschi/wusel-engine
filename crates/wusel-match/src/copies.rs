@@ -40,6 +40,16 @@ pub fn look(game: GameId, folder: PathBuf) -> Copy {
     Copy { edition: edition(&folder), languages: languages(game, &folder), lacks: lacks(game, &folder), folder }
 }
 
+/// This place in a copy as it is written there, as far as it is there: `s3/` beside `S3/` would be two folders where
+/// that makes a difference.
+pub(crate) fn as_written(copy: &Path, place: &Path) -> PathBuf {
+    let mut full = copy.to_path_buf();
+    for part in place {
+        full = part.to_str().and_then(|p| entry(&full, |n| n.eq_ignore_ascii_case(p))).unwrap_or_else(|| full.join(part));
+    }
+    full.strip_prefix(copy).map_or_else(|_| place.into(), Path::to_path_buf)
+}
+
 /// The path with the names as they are written there.
 pub(crate) fn at(folder: &Path, path: &str) -> Option<PathBuf> {
     path.split('/').try_fold(folder.to_path_buf(), |at, name| entry(&at, |n| n.eq_ignore_ascii_case(name)))
@@ -128,6 +138,53 @@ fn read_of(game: GameId) -> &'static [&'static str] {
 /// Where the manuals lie, in whichever game and edition.
 const MANUALS: [&str; 6] = ["*.pdf", "Manual/*.pdf", "Handbook/english/*.pdf", "Handbook/french/*.pdf", "Handbook/french/Manual/*.pdf", "Handbuch/*.pdf"];
 
+/// The manual of III as pages for a browser, a folder for each language: the History Edition has it like that. In GOG's
+/// folder `MANUAL` the pages are in English, and nobody needs them beside its PDF: the names in it tell.
+const PAGES: [(&str, &str, &str); 3] = [("de", "MANUAL", "E_ALLG"), ("en", "MANUAL_EN", "EC_BASIC"), ("fr", "MANUAL_FR", "EC_BASIC")];
+/// What begins the pages, with the contents beside them.
+const FIRST_PAGE: &str = "FR_START.HTM";
+
+/// The folder with these pages.
+fn pages_in(game: GameId, folder: &Path, (_, place, known): (&str, &str, &str)) -> Option<PathBuf> {
+    at(folder, place).filter(|p| game == GameId::S3 && at(p, known).is_some())
+}
+
+/// The first page of the manual in this language (`de`, `en`, `fr`), if this copy has it as pages.
+pub fn manual_pages(game: GameId, folder: &Path, language: &str) -> Option<PathBuf> {
+    let pages = PAGES.into_iter().find(|p| p.0 == language)?;
+    at(&pages_in(game, folder, pages)?, FIRST_PAGE)
+}
+
+/// Its folder has pages in another language than ours of this name: they are never mixed.
+pub(crate) fn other_pages(folder: &Path, place: &str) -> bool {
+    let known = PAGES.iter().find(|p| p.1.eq_ignore_ascii_case(place));
+    known.is_some_and(|p| at(folder, p.1).is_some_and(|f| at(&f, FIRST_PAGE).is_some() && at(&f, p.2).is_none()))
+}
+
+/// A page or one of its pictures, and no program that lies beside them.
+fn is_page(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name == "readme.txt" || [".htm", ".html", ".gif", ".jpg", ".jpeg"].iter().any(|e| name.ends_with(e))
+}
+
+/// All files of these pages, as they are written there.
+fn page_files(game: GameId, folder: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut open: Vec<PathBuf> = PAGES.into_iter().filter_map(|p| pages_in(game, folder, p)).collect();
+    while let Some(at) = open.pop() {
+        for e in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                open.push(path);
+            } else if e.file_name().to_str().is_some_and(is_page) {
+                out.extend(path.strip_prefix(folder).map(Path::to_path_buf));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// Films, spoken briefings, recorded music and manuals: read as well, but nothing that the rules go by, so a copy
 /// can get them later ([`crate::lends::left_out`]).
 fn beside_of(game: GameId) -> &'static [&'static str] {
@@ -145,12 +202,23 @@ const MARKS: [&str; 4] = ["goggame-*.ico", "goggame-*.info", "uplay_install.mani
 
 /// The files and folders in this copy of a game that we read, as they are written there.
 pub fn needed(game: GameId, folder: &Path) -> Vec<PathBuf> {
-    found(folder, read_of(game).iter().chain(&MARKS).chain(beside_of(game)).chain(&MANUALS))
+    let mut all = found(folder, read_of(game).iter().chain(&MARKS).chain(beside_of(game)).chain(&MANUALS));
+    all.extend(page_files(game, folder));
+    all
 }
 
 /// Of them, films, spoken briefings, recorded music and manuals.
 pub(crate) fn beside(game: GameId, folder: &Path) -> Vec<PathBuf> {
-    found(folder, beside_of(game).iter().chain(&MANUALS))
+    let mut all = found(folder, beside_of(game).iter().chain(&MANUALS));
+    all.extend(page_files(game, folder));
+    all
+}
+
+/// Of them, the manuals.
+pub(crate) fn manuals(game: GameId, folder: &Path) -> Vec<PathBuf> {
+    let mut all = found(folder, MANUALS.iter());
+    all.extend(page_files(game, folder));
+    all
 }
 
 fn found<'a>(folder: &Path, wanted: impl Iterator<Item = &'a &'a str>) -> Vec<PathBuf> {
@@ -178,7 +246,9 @@ fn found<'a>(folder: &Path, wanted: impl Iterator<Item = &'a &'a str>) -> Vec<Pa
 pub fn is_needed(game: GameId, path: &str) -> bool {
     // (a folder with all that is in it, or this file)
     let is_in = |wanted: &&str| path.split('/').count() >= wanted.split('/').count() && wanted.split('/').zip(path.split('/')).all(|(w, p)| fits(p, w));
-    read_of(game).iter().chain(&MARKS).chain(beside_of(game)).chain(&MANUALS).any(is_in)
+    let of_pages = |(place, rest): (&str, &str)| PAGES.iter().any(|p| p.1.eq_ignore_ascii_case(place)) && rest.rsplit('/').next().is_some_and(is_page);
+    let is_page = game == GameId::S3 && path.split_once('/').is_some_and(of_pages);
+    is_page || read_of(game).iter().chain(&MARKS).chain(beside_of(game)).chain(&MANUALS).any(is_in)
 }
 
 fn fits(name: &str, wanted: &str) -> bool {

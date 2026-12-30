@@ -104,6 +104,12 @@ impl History {
         (fits && all.rings.iter().all(whole)).then_some(all)
     }
 
+    /// What a player (from 0) had of every good so many full minutes ago, if that is known.
+    pub(super) fn goods(&self, ago: usize, player: usize) -> Option<&[u32]> {
+        let then = self.rings[0].at((SLOTS - 1).checked_sub(ago)?)?;
+        then.get(player).map(|p| &p.goods[..])
+    }
+
     /// A minute is over.
     fn push(&mut self, now: &[PlayerSample]) {
         for r in &mut self.rings {
@@ -359,6 +365,10 @@ mod tests {
         all.last_tick = Some(100 * MINUTE + 7);
         let kept = all.to_bytes();
         assert_eq!(History::from_bytes(&kept, 100 * MINUTE + 7).as_ref(), Some(&all));
+        // what there was of every good five minutes ago is still known, but nothing of others or longer ago
+        let again = History::from_bytes(&kept, 100 * MINUTE + 7).unwrap();
+        assert_eq!([0, 5, 15].map(|ago| again.goods(ago, 0)), [Some(&[100, 200][..]), Some(&[95, 190][..]), Some(&[85, 170][..])]);
+        assert_eq!([again.goods(5, 1), again.goods(16, 0), History::default().goods(0, 0)], [None; 3]);
         // of another moment, damaged, or none
         assert_eq!(History::from_bytes(&kept, 99 * MINUTE), None);
         assert_eq!(History::from_bytes(&kept, 300 * MINUTE), None);

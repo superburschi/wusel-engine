@@ -35,6 +35,13 @@ impl From<GameId> for Game {
     }
 }
 
+/// Settlers IV has two tables of soldiers: one for matches with others, by which every free match goes, alone or not, and
+/// an older one for its missions. Whether a match with these options goes by the older one: only missions do, and only
+/// those that are played like Classic or as the original. With Modern (and UBO, which is Modern) there is one table for all.
+pub fn values_alone(values: &[(String, i32)], mission: bool) -> bool {
+    mission && wusel_options::most_like(values, Game::S4).0 != wusel_options::RECOMMENDED
+}
+
 const START_KINDS: [starts::Kind; 3] = [starts::Kind::Map, starts::Kind::Free, starts::Kind::Areas];
 const START_TIMES: [u16; 7] = [0, 30, 60, 90, 120, 180, 300];
 

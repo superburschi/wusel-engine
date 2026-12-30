@@ -118,6 +118,7 @@ impl Home {
     pub(super) fn past_update(&mut self) {
         if self.menu.page() == "update" {
             self.waits = Waiting::default();
+            self.look_of_the_menu();
             self.open_first();
         }
     }

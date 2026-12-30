@@ -385,6 +385,8 @@ impl Ui {
         }
         if self.modern.boxes {
             self.arrange_below();
+        } else {
+            self.arrange_overview();
         }
     }
 

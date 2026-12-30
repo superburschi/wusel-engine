@@ -36,6 +36,7 @@ mod military;
 mod modern;
 pub mod news;
 pub(crate) mod orders;
+mod overview;
 mod own_names;
 mod panels;
 pub mod people;
@@ -135,6 +136,8 @@ pub(super) struct Extra {
     pub look: Look,
     /// Its name at the pointer.
     pub tip: Option<String>,
+    /// More about it, below the name.
+    pub about: Option<String>,
     /// The text ends at the right.
     pub right: bool,
     /// The original's health bar instead of a text, so many percent of it green.
@@ -237,6 +240,7 @@ impl Extra {
             wrap: false,
             look: Look::Plate,
             tip: None,
+            about: None,
             right: false,
             bar: None,
         }
@@ -464,6 +468,8 @@ pub struct Ui {
     /// Open tab bar (3..8) and the page shown per tab bar.
     bar: usize,
     pages: HashMap<usize, usize>,
+    /// The modern overview (option `overview`).
+    overview: overview::Overview,
     /// Fewer pages (option `modern_panel`).
     modern: modern::Modern,
     /// Whether to load a savegame, while that is asked.
@@ -479,6 +485,9 @@ pub struct Ui {
     /// The numbers in the upper right corner (`crate::pulse`), and whether the player hides them.
     pub pulse: crate::pulse::Pulse,
     pub pulse_hidden: bool,
+    /// Where they are, and whether somebody has tapped on them.
+    pulse_at: Option<[f32; 4]>,
+    pulse_open: bool,
     /// The bar at the upper edge has the time on it (`crate::home::playback`).
     pub bar_tells_time: bool,
     /// So far down it reaches in the middle.
@@ -740,6 +749,8 @@ impl Ui {
             question: None,
             pulse: Default::default(),
             pulse_hidden: false,
+            pulse_at: None,
+            pulse_open: false,
             bar_tells_time: false,
             bar_below: 0.0,
             map_size: Default::default(),
@@ -759,6 +770,7 @@ impl Ui {
             good_tip,
             bar: 3,
             pages: HashMap::new(),
+            overview: Default::default(),
             modern: Default::default(),
             asked: None,
             bars: Default::default(),
@@ -1085,7 +1097,7 @@ impl Ui {
         let [x, y, w, h] = tables::WINDOW_RECT;
         // (as large as its box is)
         let laid = [f32::from(k.width) - in_land::AROUND[0], f32::from(k.height) - in_land::AROUND[1]].map(|v| v as u32);
-        let [w, h] = if self.has_boxes() { laid } else { [w, h] };
+        let [w, h] = if self.is_laid(tables::WINDOW) { laid } else { [w, h] };
         Some([k.x as u32 + x, k.y as u32 + y, w, h])
     }
 
@@ -1240,7 +1252,7 @@ impl Ui {
     pub fn covers(&self, x: f32, y: f32) -> bool {
         let extra = || self.extras.iter().any(|e| (e.clickable() || e.look == plate::Look::Box) && e.contains(x, y));
         let rest = || self.ground().is_some_and(|[l, t, w, h]| x >= l && y >= t && x < l + w && y < t + h);
-        self.overlay_hit(x, y) || self.glance.covers(x, y) || self.news.covers(x, y) || self.hit(x, y).is_some() || extra() || rest() || self.on_ware(x, y)
+        self.overlay_hit(x, y) || self.touch && self.on_pulse(x, y) || self.glance.covers(x, y) || self.news.covers(x, y) || self.hit(x, y).is_some() || extra() || rest() || self.on_ware(x, y)
     }
 
     fn control_at(&self, x: f32, y: f32) -> Option<(usize, Control)> {
@@ -1266,6 +1278,10 @@ impl Ui {
                 k.value = Some(v);
             }
         }
+        if self.on_pulse(x, y) && !self.touch {
+            (self.hover, self.about, self.tip) = (None, None, None);
+            return self.label.moved(Some(pulse::LABEL), (x, y));
+        }
         if let Some((n, name)) = self.glance_tip(x, y) {
             (self.hover, self.about, self.tip) = (None, None, Some((0xFFFF, 0xFFFF, Some(name))));
             return self.label.moved(Some(n), (x, y));
@@ -1276,7 +1292,7 @@ impl Ui {
             return self.label.moved(on, (x, y));
         }
         if let Some((n, e)) = self.extras.iter().enumerate().find(|(_, e)| e.tip.is_some() && e.contains(x, y)) {
-            (self.hover, self.about, self.tip) = (None, None, Some((0xFFFF, 0xFFFF, e.tip.clone())));
+            (self.hover, self.about, self.tip) = (None, e.about.clone(), Some((0xFFFF, 0xFFFF, e.tip.clone())));
             return self.label.moved(Some(EXTRAS + n as u64), (x, y));
         }
         let hit = self.control_at(x, y);
@@ -1321,6 +1337,11 @@ impl Ui {
         self.label.clicked();
         if let Some(ev) = self.overlay_click(x, y) {
             return Some(ev);
+        }
+        // (a mouse only has to be there, and what it clicks on is the land)
+        self.pulse_open = self.touch && self.on_pulse(x, y) && !self.pulse_open;
+        if self.touch && self.on_pulse(x, y) {
+            return Some(UiEvent::Clicked);
         }
         if let Some(group) = self.glance.group_at(x, y) {
             return Some(UiEvent::SelectGroup(group));
@@ -1675,6 +1696,10 @@ impl Ui {
                 } else {
                     batch.push_rect(&white, area, [0, 0, 0, 128]);
                 }
+            } else if ci == tables::OVERVIEW && self.is_laid(ci) && c.controls.is_empty() {
+                self.draw_overview((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
+            } else if ci == tables::WINDOW && !self.has_boxes() && self.is_laid(ci) {
+                self.draw_lower_view((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
             } else if ci == tables::WINDOW && self.has_boxes() && self.container(ci).is_some_and(|own| [own.width, own.height] != [c.width, c.height]) {
                 self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
                 if let Some(picture) = self.window_rect() {
@@ -1928,6 +1953,7 @@ impl Ui {
         self.draw_glance(device, queue, cache, sets, batch, &white);
         self.draw_script(device, queue, cache, sets, batch, &white);
         self.draw_tooltip(device, queue, cache, sets, batch, &white);
+        self.draw_pulse_told(device, queue, cache, batch, &white);
         self.draw_beside_held((device, queue), cache, sets, batch, &white);
     }
 

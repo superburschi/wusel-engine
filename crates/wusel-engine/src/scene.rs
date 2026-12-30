@@ -29,6 +29,7 @@ mod back;
 mod castle;
 mod extra;
 mod eye;
+mod first;
 pub mod hand;
 mod damage;
 mod house_signs;
@@ -859,6 +860,30 @@ struct MarkerScan {
     done: bool,
     /// Something in the picture has not been looked at yet.
     hurry: bool,
+    /// The player's houses and sites when it was last looked: whether they are built, and where.
+    houses: Vec<(Pos, u16, bool)>,
+}
+
+/// So far around a house that has come or gone the places may be others than before.
+const PLACES_NEAR: usize = 20;
+
+/// The player's houses and sites.
+fn houses_of(g: &wusel_game::game::Game, player: u8) -> Vec<(Pos, u16, bool)> {
+    let one = |e: &wusel_game::entity::Entity| if let Kind::Building(b) = &e.kind { Some((e.pos, b.btype, b.site.is_some())) } else { None };
+    let mut all: Vec<_> = g.entities.of(player).filter(|e| e.alive).filter_map(one).collect();
+    all.sort_by_key(|h| (h.0.y, h.0.x, h.1, h.2));
+    all
+}
+
+/// Where a house has come or gone between the two (of a site that is ready nothing more is to be seen).
+fn changed_places(before: &[(Pos, u16, bool)], now: &[(Pos, u16, bool)]) -> Vec<Pos> {
+    let only = |a: &[(Pos, u16, bool)], b: &[(Pos, u16, bool)]| -> Vec<Pos> {
+        let there: std::collections::HashSet<(Pos, u16)> = b.iter().map(|h| (h.0, h.1)).collect();
+        a.iter().filter(|h| !there.contains(&(h.0, h.1))).map(|h| h.0).collect()
+    };
+    let mut all = only(before, now);
+    all.extend(only(now, before));
+    all
 }
 
 pub struct Scene {
@@ -966,6 +991,8 @@ pub struct Scene {
     /// Single player: times the normal speed (the `game_speed` option).
     pub speed: f32,
     pub pace: Pace,
+    /// What slows it down.
+    pub(crate) brake: crate::pulse::Watch,
     /// When the match was last saved or loaded, in its own seconds.
     pub saved_at: u64,
     pub by_itself: crate::savegame::ByItself,
@@ -1298,6 +1325,7 @@ impl Scene {
             frozen: false,
             speed: 1.0,
             pace: Pace::default(),
+            brake: Default::default(),
             saved_at,
             by_itself: Default::default(),
             ahead: None,
@@ -1498,6 +1526,7 @@ impl Scene {
         self.count_houses();
         let seconds = crate::ui::script::game_seconds(self.session.game().clock());
         self.ui.pulse = crate::pulse::Pulse::now(seconds, self.session.delay(), (self.game_speed(), self.pace.short()));
+        self.ui.pulse.pace = self.paced();
         self.one_of_both();
         // the interface may narrow the selection (select wounded); the
         // scene drops dead units
@@ -1636,6 +1665,9 @@ impl Scene {
         // (whoever looks at another player plays for nobody)
         if self.looked.is_none() {
             self.end_filling(&c);
+            if let Command::SitePriority { id } = c {
+                self.hand.first.note(self.session.game(), id);
+            }
             self.session.command(self.player, c);
         }
     }
@@ -1673,8 +1705,7 @@ impl Scene {
         if paused && !self.session.is_on_its_way() {
             return;
         }
-        // a single-player game stands still under the platform's menu
-        if self.overlay.as_ref().is_some_and(|o| o.pauses()) && self.session.roster().is_none() {
+        if self.stands_below() {
             return;
         }
         if self.frozen {
@@ -1782,6 +1813,11 @@ impl Scene {
         self.session.take_script_output();
     }
 
+    /// A single-player game stands still under the platform's menu.
+    fn stands_below(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|o| o.pauses()) && self.session.roster().is_none()
+    }
+
     /// The time of a frame of the window: what a fast match cannot do in time is left out.
     pub(crate) fn advance_frame(&mut self, ms: f32, views: &mut [(u8, &mut crate::mil_view::MilView)]) {
         self.session.share_speed(&mut self.speed);
@@ -1795,6 +1831,8 @@ impl Scene {
                 break;
             }
         }
+        // (what it waited for people who were loading it, or stood under a menu, is no slowness: it is measured anew after that)
+        let stands = stands || self.stands_below() || self.session.stands();
         let m = self.session.running();
         self.pace.look(std::time::Instant::now(), m.tick(), m.tick_ms(), if stands { 0.0 } else { speed });
     }
@@ -1808,6 +1846,19 @@ impl Scene {
             Session::Host(_) | Session::Guest(_) => crate::options::match_speed(),
             _ => 1.0,
         }
+    }
+
+    /// How fast it should be, and what slows it down. Whoever watches a replay or looks back decides
+    /// that alone, and what is still being loaded has a message of its own.
+    fn paced(&mut self) -> Option<crate::pulse::Paced> {
+        if crate::options::value("clock") == 0 || self.session.is_replay() || self.session.is_back() {
+            self.brake = Default::default();
+            return None;
+        }
+        let net = self.session.standing();
+        let reached = self.pace.behind();
+        let brake = self.brake.look(std::time::Instant::now(), reached, net);
+        Some(crate::pulse::Paced { wanted: self.game_speed(), brake, net: net.map(|_| self.session.delay()) })
     }
 
     /// + / −: faster or slower (single player with the option `game_speed`; the host of a match with
@@ -2048,20 +2099,29 @@ impl Scene {
             }
         };
         let seen = [y0, rows, left.floor() as i32, cols];
+        // whoever builds several houses sees at once where the next one can stand, also while the match pauses: first
+        // around what has come or gone, then everywhere
+        let player = self.player;
+        let houses = houses_of(g, player);
+        if self.marker_scan.btype == Some(btype) && self.marker_scan.houses != houses {
+            let changed = changed_places(&self.marker_scan.houses, &houses);
+            look_near(g, player, btype, &changed, &mut self.markers);
+            self.marker_scan = MarkerScan { btype: Some(btype), epoch, seen, hurry: true, ..MarkerScan::default() };
+        }
+        self.marker_scan.houses = houses;
         let scan = &mut self.marker_scan;
         // (a view that moves on and on is looked at to its end, then once more where it is by then)
         if scan.btype != Some(btype) {
             self.markers.clear();
-            *scan = MarkerScan { btype: Some(btype), epoch, seen, hurry: true, ..MarkerScan::default() };
+            *scan = MarkerScan { btype: Some(btype), epoch, seen, hurry: true, houses: std::mem::take(&mut scan.houses), ..MarkerScan::default() };
         } else if scan.done && (scan.seen != seen || scan.epoch != epoch) {
-            *scan = MarkerScan { btype: Some(btype), epoch, seen, hurry: scan.seen != seen, ..MarkerScan::default() };
+            *scan = MarkerScan { btype: Some(btype), epoch, seen, hurry: scan.seen != seen, houses: std::mem::take(&mut scan.houses), ..MarkerScan::default() };
         }
         if scan.done {
             return;
         }
         let (rows, cols) = (rows as usize, cols as usize);
         let total = rows * cols;
-        let player = self.player;
         let end = (scan.next + budget).min(total);
         for k in scan.next..end {
             let (r, c) = (k / cols, k % cols);
@@ -3821,6 +3881,62 @@ mod site_tests {
         assert_eq!(super::site_parts(&site(25), true), [Scaffold(0.5), Frame]);
         assert_eq!(super::site_parts(&site(75), true), [Scaffold(1.0), House(0.5), Frame]);
         assert_eq!(super::site_parts(&site(75), false), [Scaffold(1.0), House(0.5)]);
+    }
+}
+
+/// The places for a building around these, as they are now.
+fn look_near(g: &wusel_game::game::Game, player: u8, btype: u16, changed: &[Pos], places: &mut std::collections::HashMap<Pos, u8>) {
+    let near = wusel_game::grid::Spiral::get().up_to(PLACES_NEAR);
+    for p in changed.iter().flat_map(|at| near.iter().map(|s| at.offset(s.dx.into(), s.dy.into()))).filter(|p| g.world.inside(*p)) {
+        match g.check_build(player, btype, p) {
+            Some(chk) => _ = places.insert(p, chk.level),
+            None => _ = places.remove(&p),
+        }
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+
+    /// Everything a house changes for the next one is within what is looked at again at once: large houses, too.
+    #[test]
+    fn nothing_farther_away_changes() {
+        use wusel_game::{game::Command, ids::building, military::bt};
+        let Some((g, _)) = many::tests::with(&[]) else { return };
+        let start = g.players[0].start;
+        let all = |g: &wusel_game::game::Game, btype: u16| -> std::collections::HashMap<Pos, u8> {
+            let cells = wusel_game::grid::Spiral::get().up_to(60).iter().map(|s| start.offset(s.dx.into(), s.dy.into()));
+            cells.filter(|p| g.world.inside(*p)).filter_map(|p| Some((p, g.check_build(1, btype, p)?.level))).collect()
+        };
+        for (first, next) in [(bt::CASTLE, bt::CASTLE), (bt::CASTLE, building::WOODCUTTERHUT), (building::WOODCUTTERHUT, bt::CASTLE), (building::STORAGEAREA, building::STORAGEAREA)] {
+            let mut g = g.clone();
+            let mut places = all(&g, next);
+            let before = houses_of(&g, 1);
+            let at = *all(&g, first).keys().min_by_key(|p| (p.dist(start), p.x, p.y)).unwrap();
+            g.step(&[(1, Command::Build { player: 1, btype: first, at })]);
+            let changed = changed_places(&before, &houses_of(&g, 1));
+            assert_eq!(changed, [at]);
+            assert_ne!(places, all(&g, next), "{first} {next}");
+            look_near(&g, 1, next, &changed, &mut places);
+            assert_eq!(places, all(&g, next), "{first} {next}");
+            // and when it is pulled down again
+            let before = houses_of(&g, 1);
+            let id = g.world.map_obj[g.world.idx(at)];
+            g.step(&[(1, Command::Demolish { id })]);
+            look_near(&g, 1, next, &changed_places(&before, &houses_of(&g, 1)), &mut places);
+            assert_eq!(places, all(&g, next), "{first} {next}, pulled down");
+        }
+    }
+
+    #[test]
+    fn a_house_that_comes_or_goes_changes_the_places_around_it() {
+        let at = |x| Pos::new(x, 5);
+        let before = [(at(1), 7, false), (at(2), 7, true)];
+        assert!(changed_places(&before, &before).is_empty());
+        assert!(changed_places(&before, &[(at(1), 7, false), (at(2), 7, false)]).is_empty(), "a site is ready");
+        assert_eq!(changed_places(&before, &[(at(1), 7, false), (at(2), 7, true), (at(9), 3, true)]), [at(9)]);
+        assert_eq!(changed_places(&before, &[(at(2), 7, true)]), [at(1)]);
     }
 }
 

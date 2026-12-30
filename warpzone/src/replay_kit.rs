@@ -328,6 +328,7 @@ impl Store for KitStore {
             seats: h.seats.iter().filter(|s| s.seat > 0).map(|s| (s.seat as u8, names.get(&s.seat).cloned(), s.bot)).collect(),
             parent: h.parent.as_ref().map(|p| Parent { id: p.replay.clone(), tick: p.tick }),
             games: Vec::new(),
+            map_of: None,
             rules: crate::release::rules_of(&h.game_version, &h.build),
             network_values: Some(network_values),
         };
@@ -598,6 +599,7 @@ pub fn live_viewer(transport: crate::wz::WzTransport, map: String, timeout: Dura
         seats: Vec::new(),
         parent: None,
         games: Vec::new(),
+        map_of: None,
         rules: String::new(),
         network_values: Some(seed & OWN_VALUES == 0),
     };

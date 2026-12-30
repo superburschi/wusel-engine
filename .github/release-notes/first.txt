@@ -1,9 +1,18 @@
 # The most important lines of the next notes, one below the other (release-notes.sh --first looks at it)
-The Settlers IV: hold Ctrl, Shift or Alt for a moment
-The Settlers IV: market places and ports fill up places they have begun
-The Settlers IV: two buttons in the window of a market place or port
-Settlers IV: woodcutters, stonecutters, foresters, farmers and fishers find what lies further away
-The last five automatic savegames stay in the list
-The Settlers IV: a message tells you when a hunter finds no animals
-The Settlers IV: towers of allied computer players take no land from you any more
-The Settlers IV: buttons that can do nothing now are grey
+Settlers IV: a modern overview at the lower left
+Settlers IV: Alt+Q puts a building site first
+The Settlers IV: a network match needs the same version
+The Settlers II: a click on a ship opens the ship register
+The Settlers II: "Economy: Complex (Widelands)"
+Settlers I and II in 3D: the knights' castle
+Android: Settlers I and II can be shown in 3D there, too
+Phones and small screens: only the frames within a menu page scroll
+The Settlers IV: pulling down a tower gives half of its material back
+The Settlers IV: the Vikings' spell for more game
+The Settlers IV with UBO: "Stone to iron"
+The Settlers IV: Trojan bowmen are as strong after loading
+The Settlers IV: building several houses with Shift
+The Settlers IV: maps you have made or added are found at once
+Settlers IV: the numbers at the upper right no longer jump
+The Settlers III: the manual of the History Edition
+Settlers I and II in 3D: smooth on slower graphics cards, too

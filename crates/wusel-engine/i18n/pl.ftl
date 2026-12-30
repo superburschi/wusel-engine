@@ -161,6 +161,20 @@ ui-ammo = Amunicja: { $count ->
     [many] { $count } strzałów
    *[other] { $count } strzału
 }
+sites-first = Pierwszeństwo: { $count ->
+    [one] { $count } plac budowy
+    [few] { $count } place budowy
+    [many] { $count } placów budowy
+   *[other] { $count } placu budowy
+    }: { $name }
+sites-first-some = Pierwszeństwo dla { $count } z { $all } placów budowy: { $name }
+sites-not-first = Bez pierwszeństwa: { $count ->
+    [one] { $count } plac budowy
+    [few] { $count } place budowy
+    [many] { $count } placów budowy
+   *[other] { $count } placu budowy
+    }: { $name }
+sites-none-first = Żaden plac budowy nie ma już pierwszeństwa
 ui-request-ammo = Zamów amunicję
 ui-manakopter = Manakopter
 ui-kopter-flying = leci
@@ -465,7 +479,8 @@ opt-experimental = Pokazuj rzeczy eksperymentalne
 opt-experimental-desc = Oferuje też to, co działa, ale jest jeszcze sprawdzane: Mroczne Plemię jako plemię dla gracza, plemiona z The Settlers II na mapach z III i IV oraz plemiona innej gry według zasad mapy.
 opt-experimental-more = Takie rzeczy mają przy nazwie kolbę, mogą się zmieniać z każdą nową wersją i mieć błędy. Rozgrywki i zapisy, które już je mają, działają dalej niezależnie od tego ustawienia. W rozgrywkach The Settlers IV należy do tego także to, co ten program dodaje do interfejsu, na przykład „?” przy panelu i łańcuchy towarów. Należy do nich także kraina z The Settlers I i II w 3D.
 opt-widelands = Widelands
-opt-widelands-desc = Wolna gra w stylu The Settlers II jako dodatek: po włączeniu jest wszędzie obok pozostałych gier. Jej pliki są za darmo w „Gry i dodatki”.
+opt-widelands-desc = Wolna gra w stylu The Settlers II jako dodatek: po włączeniu są tu też jej kampanie, mapy i zapisy.
+opt-widelands-more = Jej pliki i własne menu są w „Gry i dodatki”. Rozgrywka The Settlers II może mieć jej gospodarkę także bez tego przełącznika.
 opt-menu-match = Kraina za menu
 opt-menu-match-desc = Za menu budują gracze komputerowi, na jednej z twoich map. „Wył.” pokazuje obraz i oszczędza prąd oraz do 400 MB pamięci.
 opt-menu-match-more = „Jedna scena” stoi w miejscu i zmienia się dopiero po kwadransie albo gdy nie ma tam już nic do oglądania. W wyglądzie „Wusel” są na obrazie strony startowej, póki nie ma czego kontynuować. Urządzenia z mniej niż 5 GB pamięci nigdy ich nie pokazują.
@@ -629,7 +644,7 @@ opt-river-mouths = Rzeki uchodzą do morza
 opt-river-mouths-desc = Na nowych mapach losowych Settlers IV rzeki wpadają do morza. W oryginale kończą się dwa lub trzy punkty przed nim. Reszta mapy pozostaje bez zmian.
 opt-small-repairs = Naprawione drobne błędy
 opt-small-repairs-desc = Place budowy zatrzymane na samym końcu są kończone, budowniczowie zawracają, gdy nie ma już nic do zrobienia, a miejsce po rozebranym budynku jest płaskie i wolne.
-opt-small-repairs-more = Koszary biorą tragarza najbliższego drzwi. Machiny wojenne nie marnują strzałów na to, czego już nie ma, trafiają budynek, gdziekolwiek go klikniesz, a wieże obserwacyjne je zgłaszają. Drzewo, które ktoś ścinał, gdy rozebrano jego chatę, znów stoi. Drzewa i kamienie nad rudą można ciąć, a ruda zostaje. Kapłani wychodzą obok drzwi świątyni, jeśli ktoś w nich stoi. Wieże sprzymierzonych graczy komputerowych nie zabierają ci ziemi. Towary do wysłania dzielą się wszystkimi miejscami targowiska lub portu (w oryginale jeden towar dostaje najwyżej trzy), a te, po które nikt nie przychodzi, odkłada się obok, gdy dla innych brakuje miejsca, do trzech stosów każdego towaru. W niektórych misjach nikt już nie ląduje dla pokonanego przeciwnika, żołnierze nie zapychają wybrzeża, decydujące miejsca są oznaczone, a zwycięstwo odnosi się tak, jak mówi opis.
+opt-small-repairs-more = Koszary biorą tragarza najbliższego drzwi. Machiny wojenne nie marnują strzałów na to, czego już nie ma, trafiają budynek, gdziekolwiek go klikniesz, a wieże obserwacyjne je zgłaszają. Drzewo, które ktoś ścinał, gdy rozebrano jego chatę, znów stoi. Drzewa i kamienie nad rudą można ciąć, a ruda zostaje. Kapłani wychodzą obok drzwi świątyni, jeśli ktoś w nich stoi. Wieże sprzymierzonych graczy komputerowych nie zabierają ci ziemi. Towary do wysłania dzielą się wszystkimi miejscami targowiska lub portu (w oryginale jeden towar dostaje najwyżej trzy), a te, po które nikt nie przychodzi, odkłada się obok, gdy dla innych brakuje miejsca, do trzech stosów każdego towaru. W niektórych misjach nikt już nie ląduje dla pokonanego przeciwnika, żołnierze nie zapychają wybrzeża, decydujące miejsca są oznaczone, a zwycięstwo odnosi się tak, jak mówi opis. Na mapach większych niż w oryginale żyje odpowiednio więcej zwierząt, a zaklęcie na więcej zwierzyny działa także tam, gdzie jest jej już dużo.
 opt-sites-first = Place budowy mają pierwszeństwo
 opt-sites-first-desc = Place budowy dostają deski, kamienie i złoto przed gotowymi budynkami.
 opt-sites-first-more = W oryginale koszary zabierają złoto, którego świątynia potrzebuje jeszcze do budowy.
@@ -678,6 +693,19 @@ opt-cheats-ask-more = Potem w tej rozgrywce, jej zapisach i powtórkach już nie
 opt-cheats-ask-words = oszustwo cheat
 game-speed = Prędkość { $speed }
 game-speed-most = Tak szybko, jak się da
+pulse-speed = Prędkość
+pulse-now = Teraz
+pulse-for-all = Dla wszystkich
+pulse-by-machine = spowalnia komputer
+pulse-by-device = spowalnia urządzenie
+pulse-by-us = spowalniasz ty
+pulse-by-others = spowalnia gracz
+pulse-title = Prędkość rozgrywki
+pulse-set = Ustawiona
+pulse-machine-does = Twój komputer osiąga około { $speed }.
+pulse-device-does = Twoje urządzenie osiąga około { $speed }.
+pulse-us-help = Inni czekają na ciebie. Zamknij inne programy albo obniż ustawienia grafiki.
+pulse-others-help = Rozgrywka czeka na innego gracza.
 touch-minute = O minutę do przodu
 touch-zoom = Kraina w naturalnej wielkości
 touch-scroll = Jeden palec przesuwa krainę
@@ -1470,7 +1498,7 @@ opt-zoom-to-pointer = Powiększanie do wskaźnika
 opt-zoom-to-pointer-desc = Kółko myszy przybliża to, co jest pod wskaźnikiem, i oddala od tego. Bez tego środek ekranu zostaje na miejscu, jak w oryginale.
 opt-window-comfort = Wygodniejsze okna
 opt-window-comfort-desc = Okna można przypinać i łączyć krawędziami, a suwaki pokazują swoją wartość. Przyciski i listy prowadzą od jednego budynku do następnego.
-opt-window-comfort-more = Okna można przypinać i łączyć krawędziami, suwaki idą za wskaźnikiem i pokazują swoją wartość, budynki pokazują, ile czego mają, przycisk prowadzi do następnego budynku tego samego rodzaju, a kliknięcie na liście budynków pokazuje budynek na mapie. W The Settlers III: nazwy towarów, zegar, starsze wiadomości, zapis i wczytywanie w trakcie rozgrywki oraz stawianie budynków jeden po drugim.
+opt-window-comfort-more = Okna można przypinać i łączyć krawędziami, suwaki idą za wskaźnikiem i pokazują swoją wartość, budynki pokazują, ile czego mają, przycisk prowadzi do następnego budynku tego samego rodzaju, a kliknięcie na liście budynków pokazuje budynek na mapie. W The Settlers II kliknięcie statku i wiadomość o wyprawie prowadzą do rejestru statków, gdzie statek dostaje rozkazy. W The Settlers III: nazwy towarów, zegar, starsze wiadomości, zapis i wczytywanie w trakcie rozgrywki oraz stawianie budynków jeden po drugim.
 opt-quick-orders = Szybkie drogi i flagi
 opt-quick-orders-desc = Prawy przycisk myszy, drugi przycisk kontrolera lub przytrzymany palec zaczyna drogę przy twojej fladze, a gdzie indziej stawia flagę, bez okna.
 opt-road-preview = Podgląd drogi
@@ -1524,6 +1552,11 @@ opt-stock-view-corner = W prawym górnym rogu
 opt-stock-view-both = Tu i tu
 opt-stock-view-nothing = Wcale
 opt-stock-view-numbers = Własne liczby w panelu
+opt-overview = Przegląd
+opt-overview-desc = Pole z zapasami, osadnikami i żołnierzami w panelu bocznym. Nowoczesny pokazuje też zmiany zapasów, wolne łóżka, kopaczy i budowniczych oraz żołnierzy według poziomu.
+opt-overview-more = Mała strzałka na ramce pola przełącza je w trakcie partii. Nowoczesny przegląd jest o jedną trzecią wyższy: gdy w oknie nie ma na to miejsca, zostaje klasyczny.
+opt-overview-classic = Klasyczny
+opt-overview-modern = Nowoczesny
 opt-second-view = Drugi widok mapy
 opt-second-view-desc = Na samym dole panelu bocznego małe okno z trzema lupami i celownikiem pokazuje inną część mapy albo za kimś podąża.
 opt-second-view-more = Oryginał pokazuje je, gdy tylko ekran jest dość wysoki. Rysowanie trwa dłużej, bo kraina jest dla niego rysowana drugi raz. Przy „Liczbach i grupach” pod panelem bocznym nie ma na nie miejsca. Wciąż sprawdzamy, co jeszcze mogłoby tam stać.
@@ -1615,7 +1648,7 @@ signal-help = { $who }: Pomóż mi tutaj!
 signals-of = Sygnały i linie: { $who }
 signals-of-desc = Wył.: nie widzisz już ani nie słyszysz tego, co pokazuje ci { $who }, dopóki tego nie włączysz lub nie wyjdziesz z gry.
 opt-clock = Czas i liczba klatek
-opt-clock-desc = Pokazuje czas i tempo rozgrywki, a także liczbę klatek na sekundę i w sieci opóźnienie. W The Settlers IV są u góry po prawej, razem z godziną, w innych grach przy małej mapie.
+opt-clock-desc = Pokazuje czas i tempo rozgrywki, a także liczbę klatek na sekundę i w sieci opóźnienie. W The Settlers IV są u góry po prawej, w innych grach przy małej mapie.
 opt-clock-time = Czas
 opt-clock-all = Czas, liczba klatek i opóźnienie
 opt-signs-stay = Znaki geologów zostają
@@ -1723,8 +1756,40 @@ opt-players-page = Poziomy graczy komputerowych na stronie graczy
 opt-players-page-desc = Od jednej do trzech kresek na stronie z graczami pokazuje, jak silny jest gracz komputerowy: żółty łatwy, pomarańczowy normalny, czerwony trudny. Przyciski do pisania są tam tylko wtedy, gdy ktoś może to przeczytać.
 opt-players-page-more = Wskaż kreski, by przeczytać nazwę i poziom słowami. Kolor imienia gracza nadal mówi, czy to przyjaciel, czy wróg. W rozgrywce z innymi ludźmi pola wyboru i trzy przyciski nad nimi decydują, kto przeczyta twoje następne wiersze.
 opt-fine-bars = Płynne paski
-opt-fine-bars-desc = Paski życia, pracy i budowy płynnie przechodzą do nowej wartości. Podpowiedź o sile bojowej mówi, z czego się składa. „Wolni osadnicy” to wszędzie ta sama liczba: kto może od razu nauczyć się zawodu.
-ui-idle = Tragarze, którzy mogą od razu nauczyć się zawodu, bez rezerwy. Bez pracy: { $all }, w tym tragarze: { $carriers }, kopacze: { $diggers }, budowniczowie: { $builders }, inni: { $workers }.
+opt-fine-bars-desc = Paski życia, pracy i budowy płynnie przechodzą do nowej wartości. Podpowiedź o sile bojowej mówi, z czego się składa. „Wolni osadnicy” to na wszystkich stronach ta sama liczba: kto może od razu nauczyć się zawodu.
+ui-overview-more = { $name }: { $all }, o { $n } więcej niż 5 minut temu
+ui-overview-less = { $name }: { $all }, o { $n } mniej niż 5 minut temu
+ui-overview-same = { $name }: { $all }, tyle co 5 minut temu
+ui-overview-more-start = { $name }: { $all }, o { $n } więcej niż na początku
+ui-overview-less-start = { $name }: { $all }, o { $n } mniej niż na początku
+ui-overview-same-start = { $name }: { $all }, tyle co na początku
+ui-overview-plain = { $name }: { $all }
+ui-overview-settlers = Osadnicy: { $all }, w tym bez pracy: { $free }
+ui-overview-settlers-about = Białe: wszyscy, którzy mogą nauczyć się zawodu. Zielone: ci z nich, którzy nie mają teraz nic do roboty. Zawsze tragarzami pozostaje jeszcze: { $kept }.
+ui-overview-beds = Łóżka: { $all }, w tym wolne: { $free }
+ui-overview-beds-about = Zielone: tyle możesz zburzyć, zanim tragarze zaczną strajkować.
+ui-overview-beds-to-come = Jeszcze się wprowadzają i są już odliczeni: { $count }.
+ui-overview-beds-full = Łóżka: { $all }, wszystkie zajęte
+ui-overview-beds-full-about = Jeśli teraz zburzysz dom mieszkalny, tragarze zaczną strajkować.
+ui-overview-beds-missing = Łóżka: { $all }, brakuje: { $n }
+ui-overview-beds-missing-about = Pomarańczowe: tragarze bez łóżka strajkują. Zbuduj dom mieszkalny.
+ui-overview-diggers = Kopacze: { $all }, w tym bez pracy: { $free }
+ui-overview-builders = Budowniczowie: { $all }, w tym bez pracy: { $free }
+ui-overview-priests = Kapłani: { $all }
+ui-overview-abroad = Siła bojowa w ataku: { $all }%
+ui-overview-most = Najwyżej 150%, na własnej ziemi najwyżej 125%.
+ui-overview-home = Siła bojowa u siebie: { $all }%
+ui-overview-home-most = Najwyżej 125%.
+ui-overview-mana = Mana: { $all }
+ui-overview-mana-about = Kapłani używają jej do czarów.
+ui-overview-level = Żołnierze poziomu { $level }: { $all }
+ui-overview-captains = Dowódcy oddziałów: { $all }
+ui-overview-soldiers = Wszyscy żołnierze: { $all }
+ui-overview-soldiers-about = Wszystkie poziomy i dowódcy oddziałów, bez kapłanów.
+ui-overview-to-modern = Nowoczesny przegląd
+ui-overview-to-modern-about = Z wolnymi łóżkami, budowniczymi i żołnierzami według poziomu.
+ui-overview-to-classic = Klasyczny przegląd
+ui-overview-to-classic-about = Jak w oryginale.
 ui-free-carriers = Tragarze: { $all }, w tym wolni: { $free }. Mogą nauczyć się zawodu albo zostać żołnierzami. Pozostali pracują albo są rezerwą: { $rest }.
 opt-pad-strategy = Kontroler do gier strategicznych
 opt-pad-strategy-desc = Kontrolery dostają przyciski do rozkazów, budynków, okien i prędkości. Bez tego kontroler to po prostu mysz.

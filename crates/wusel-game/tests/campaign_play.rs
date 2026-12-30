@@ -15,7 +15,9 @@ use std::sync::{Arc, Mutex};
 #[ignore]
 fn campaigns_play_through() {
     let Some(d) = install::find() else { return };
-    let rules = Arc::new(wusel_game::rules::Rules::load(&d, false).unwrap());
+    // WUSEL_PLAY_MODERN=1: with the soldiers that missions have in Modern
+    let modern = std::env::var_os("WUSEL_PLAY_MODERN").is_some();
+    let rules = Arc::new(wusel_game::rules::Rules::load(&d, modern).unwrap());
     let ticks: u32 = std::env::var("WUSEL_PLAY_TICKS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -34,7 +36,9 @@ fn campaigns_play_through() {
     maps.reverse();
     let queue = Mutex::new(maps);
     let lines = Mutex::new(Vec::new());
-    let n = std::thread::available_parallelism().map_or(4, |n| n.get());
+    // WUSEL_PLAY_THREADS: so many maps at once, for whoever needs the machine for something else, too
+    let asked = std::env::var("WUSEL_PLAY_THREADS").ok().and_then(|v| v.parse().ok());
+    let n = asked.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()));
     std::panic::set_hook(Box::new(|i| {
         eprintln!("panic: {i}");
     }));

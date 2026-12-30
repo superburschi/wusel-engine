@@ -58,7 +58,7 @@
 //! | General statistics (M) | changed: axis at the left, lowest value new | axis at the right; [`Options::statistics_from_lowest`] |
 //! | Merchandise statistics | original | original, axis as above |
 //! | Post office (M) | changed: treaties answered in it | original places; treaties only if the game sends such letters |
-//! | Ship register (M) | changed: no button to the harbour of destination, "2/5" new | with that button; numbers with [`Options::ship_numbers`] |
+//! | Ship register (M) | changed: no button to the harbour of destination, "2/5" new | with that button; numbers with [`Options::ship_numbers`], ways to it with [`Options::find_ships`] |
 //! | Map (M) | original | original |
 //! | Observation window | original | original |
 //! | Activity window with flags, roads, buildings, attack (M) | original; improving roads, telling allies new | original; donkey roads with [`Rules::donkey_roads`](game::Rules); telling allies left out |

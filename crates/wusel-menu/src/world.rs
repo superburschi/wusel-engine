@@ -1960,10 +1960,15 @@ impl World {
         if self.at_hand().next().is_some() { "games" } else { "welcome" }
     }
 
-    /// The only game here with a menu of its own: nobody is asked which one they want.
+    /// The only game here with a menu of its own: nobody is asked which one they want. (Widelands is no
+    /// choice beside another one.)
     pub fn only_one(&self) -> Option<GameId> {
-        let mut here = self.at_hand();
-        here.next().filter(|_| here.next().is_none())
+        let (free, here): (Vec<_>, Vec<_>) = self.at_hand().partition(|g| *g == GameId::Wl);
+        match &here[..] {
+            [] => free.first().copied(),
+            [one] => Some(*one),
+            _ => None,
+        }
     }
 
     /// Somebody can have a new version now that was not there when they came.
@@ -1982,7 +1987,8 @@ impl World {
 
     /// Whether the menu speaks of this game at all. Widelands is an add-on: only whoever has switched it
     /// on (the option `widelands`) sees it, or whoever is in a match of it. Every list of games asks here;
-    /// what somebody opens (a savegame, a room, a shared match) does not.
+    /// what somebody opens (a savegame, a room, a shared match) does not, and neither does a match of
+    /// Settlers II, which can always have its economy.
     pub fn offers(&self, tag: &str) -> bool {
         let on = || self.options.iter().all(|o| o.key != WIDELANDS || o.value != 0);
         tag != self::tag(GameId::Wl) || self.over == Some(GameId::Wl) || on()
