@@ -81,7 +81,7 @@ fn s4() -> Option<(Match, Rulebook)> {
 }
 
 /// Goods, soldiers and settlers of player 2.
-fn wealth(m: &Match) -> [u32; 3] {
+pub(crate) fn wealth(m: &Match) -> [u32; 3] {
     if let Some(g) = m.s2() {
         use wusel_s2::data::{Good, Job};
         let home = g.warehouse(g.players[1].warehouses[0]);

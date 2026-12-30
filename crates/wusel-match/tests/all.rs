@@ -21,6 +21,7 @@ mod random;
 mod repeat;
 mod sandbox;
 mod scripts;
+mod start_goods;
 mod starts;
 mod threads;
 mod written;

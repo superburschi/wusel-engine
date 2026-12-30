@@ -178,6 +178,9 @@ pub struct Place {
     /// As the host wants it; what counts is [`Setup::handicap`].
     #[serde(default)]
     pub handicap: Handicap,
+    /// The computer player here begins with what a person begins with ([`Setup::has_start_goods`]).
+    #[serde(default)]
+    pub plain_start: bool,
 }
 
 /// A machine that takes part. The host is number 0.
@@ -849,6 +852,7 @@ impl Setup {
                 temper: Temper::Usual,
                 given: false,
                 handicap: Handicap::NONE,
+                plain_start: false,
             });
             // (whoever was adopted elsewhere is at home here)
             let moves = |t: Tribe| !self.playable().contains(&t.game) || t.is_adopted() && t.home().game == self.rules();
@@ -945,7 +949,7 @@ impl Setup {
         self.places.truncate(count);
         while self.places.len() < count {
             let color = self.free_color(self.places.len());
-            self.places.push(Place { tribe: None, fixed: false, team: 0, color, computer: None, closed: false, at: None, guise: None, temper: Temper::Usual, given: false, handicap: Handicap::NONE });
+            self.places.push(Place { tribe: None, fixed: false, team: 0, color, computer: None, closed: false, at: None, guise: None, temper: Temper::Usual, given: false, handicap: Handicap::NONE, plain_start: false });
         }
         for p in self.people.iter_mut().filter(|p| p.place.is_some_and(|at| usize::from(at) > count)) {
             (p.place, p.ready) = (None, false);
@@ -1254,6 +1258,10 @@ impl Setup {
                 // (for whoever was here, not for whoever comes)
                 p.handicap = Handicap::NONE;
             }
+            // (another one begins as it wants to, the same one at another level as the host has chosen)
+            if let Some(ai) = computer.as_ref().filter(|c| p.computer.as_ref().is_none_or(|old| old.ai != c.ai)).and_then(ai::find) {
+                p.plain_start = !ai.wants_start_goods();
+            }
             (p.computer, p.tribe, p.closed) = (computer, tribe, false);
         }
         self.keep_seats();
@@ -1274,6 +1282,26 @@ impl Setup {
             p.temper = temper;
         }
         self.temper(player) == temper
+    }
+
+    /// Whether the computer player of this place begins with more boards, stones, people and soldiers than
+    /// a person, as the script for the start of Settlers IV and [`Computer::own_head`] say. `None`: there is
+    /// none, or nothing here gives it more (another game, a mission).
+    pub fn has_start_goods(&self, player: u8) -> Option<bool> {
+        let place = self.place(player).filter(|p| p.computer.is_some() && !self.campaign)?;
+        let game = place.tribe.map_or(self.map.game, |t| t.game);
+        (game == GameId::S4).then_some(!place.plain_start)
+    }
+
+    /// Host: with them, or like a person. False if it makes no difference there.
+    pub fn set_start_goods(&mut self, player: u8, on: bool) -> bool {
+        if self.has_start_goods(player).is_none() {
+            return false;
+        }
+        if let Some(p) = self.place_mut(player) {
+            p.plain_start = !on;
+        }
+        true
     }
 
     /// The temper of all computer players here, `None` if they differ. Without any: of all places.
@@ -2062,6 +2090,7 @@ impl Setup {
             (false, _) => Slot { team: 0, kind: 0 },
             _ if self.places[n as usize - 1].tribe.is_some_and(|t| t.game != GameId::S4) => Slot { team, kind: Slot::GUEST },
             (true, None) => Slot { team, kind: 1 },
+            (true, Some(_)) if self.has_start_goods(n) == Some(false) => Slot { team, kind: Slot::PLAIN },
             // (the goods at the start know two kinds of computer players: easy ones get some more
             // than people, all others twice that and a few soldiers)
             (true, Some(c)) => Slot { team, kind: if of_three(c) == 0 { 2 } else { 3 } },
