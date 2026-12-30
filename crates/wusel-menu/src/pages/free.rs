@@ -540,9 +540,12 @@ impl Menu {
         let Some(mut s) = self.arranged() else { return };
         // (whoever sits here has a computer player like the others, with the same goods at the start)
         let Some(here) = self.plays_here(&s) else { return self.out(Out::TestMatch(s)) };
+        let alike = s.places.iter().find(|p| p.computer.as_ref().is_some_and(|c| c.ai == here.ai)).map(|p| p.plain_start);
+        let plain = alike.unwrap_or_else(|| wusel_match::ai::find(&here).is_some_and(|a| !a.wants_start_goods()));
         for n in s.players_of(self.world.machine) {
             if let Some(p) = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n)) {
                 p.computer = Some(here.clone());
+                p.plain_start = plain;
                 // (a plan is for its tribe)
                 if self.at.free.showing {
                     p.tribe = super::computers::only_tribe(&here).or(p.tribe);
@@ -586,7 +589,7 @@ impl Menu {
             self.at.free.shown_first = Some(Box::new(s.clone()));
             return;
         };
-        let of = |s: &Setup| -> Vec<_> { s.places.iter().map(|p| (p.computer.clone(), p.closed, p.tribe, p.team, p.temper)).collect() };
+        let of = |s: &Setup| -> Vec<_> { s.places.iter().map(|p| (p.computer.clone(), p.closed, p.tribe, p.team, p.temper, p.plain_start)).collect() };
         let here = self.plays_here(s).is_none_or(|c| c == shown());
         let same = here && s.map == first.map && s.goods == first.goods && s.options == first.options && s.changes == first.changes && of(s) == of(first);
         let now = if self.shows_others(s) { 2 } else { u8::from(!same) };

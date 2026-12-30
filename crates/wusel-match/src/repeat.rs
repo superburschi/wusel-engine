@@ -515,6 +515,7 @@ impl Setup {
             handicap: Default::default(),
             temper: self.temper_of_all().unwrap_or_default(),
             given: false,
+            plain_start: false,
         }
     }
 
