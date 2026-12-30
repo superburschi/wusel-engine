@@ -61,6 +61,9 @@ pub struct Page {
     /// A sheet that only its own buttons and the way back close: a press beside it does nothing. No skin
     /// has to care.
     pub stays: bool,
+    /// A page that is a window: how far to the right and down in what is free it stands, 0 to 1.
+    /// `None`: in the middle.
+    pub spot: Option<(f32, f32)>,
 }
 
 /// See [`Page::about`].
