@@ -395,7 +395,8 @@ impl Pages {
             for size in 0..sizes {
                 let at = (begun.page * kit.sizes + size) as usize;
                 let mut faces = self.faces[at].each_ref().map(|view| Some(draw::over(view)));
-                if size == 0 && begun.done > 0 {
+                // (one that is painted again is seen meanwhile)
+                if size == 0 && (begun.done > 0 || !begun.new && parts > 1) {
                     faces.iter_mut().flatten().for_each(|face| face.ops.load = wgpu::LoadOp::Load);
                 }
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
