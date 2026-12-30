@@ -32,6 +32,11 @@ impl<T: Clone> Seen<T> {
         self.before.is_empty()
     }
 
+    /// Somebody has gone back, and may go on again.
+    pub fn goes_on(&self) -> bool {
+        !self.after.is_empty()
+    }
+
     pub fn back(&mut self, now: T) -> Option<T> {
         let old = self.before.pop()?;
         self.after.push(now);
