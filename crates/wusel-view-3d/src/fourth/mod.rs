@@ -15,7 +15,7 @@ use anyhow::Result;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
 use wusel_gpu3d::{Cloud, Place, Renderer, Terrain};
-use wusel_land::{Cover, Ground as Kind, Land, Shape, Yard};
+use wusel_land::{Cover, Land, Shape, Yard};
 
 use crate::Ground;
 use crate::cast::everybody;
@@ -558,10 +558,15 @@ impl Fourth {
         };
         fourth.hidden = (0..nodes).map(|i| fourth.amid(i)).collect();
         let heights = (0..nodes).map(|i| fourth.rise(fields, i)).collect();
-        let cover = Cover::Nodes((0..nodes).map(|i| ground(fields, i)).collect());
+        let cover = Cover::Nodes((0..nodes).map(|i| maps::fourth_ground(fields.ground(i).0)).collect());
         let tree = |i: &usize| matches!(objects::object(fields.object(*i).0, fields.object(*i).1), Shown::Stands(what) if what.sort == Sort::Tree);
         let woods: Vec<Node> = (0..nodes).filter(tree).map(|i| node_of(&shape, i)).collect();
-        (fourth, Land::new(shape, heights, cover, &woods))
+        let mut land = Land::new(shape, heights, cover, &woods);
+        for i in (0..nodes).filter(|i| fields.ground(*i).1) {
+            land.wither(node_of(&shape, i), true);
+        }
+        land.touched();
+        (fourth, land)
     }
 
     /// Whether a node lies amid what nobody has seen.
@@ -796,7 +801,7 @@ impl Fourth {
             node
         };
         let raised: Vec<(Node, f32)> = std::mem::take(&mut self.waiting).into_iter().map(|i| (near(i, 2), self.rise(told.fields, i as usize))).collect();
-        let turned: Vec<(Node, Kind)> = std::mem::take(&mut self.turning).into_iter().map(|i| (near(i, 1), ground(told.fields, i as usize))).collect();
+        let turned: Vec<(Node, (u8, bool))> = std::mem::take(&mut self.turning).into_iter().map(|i| (near(i, 1), told.fields.ground(i as usize))).collect();
         let [old, new] = std::mem::take(&mut self.yards);
         for yard in old.iter().chain(&new) {
             let [c, r] = shape.grid(yard.at[0], yard.at[1]);
@@ -806,8 +811,9 @@ impl Fourth {
             terrain.change(move |land: &mut Land| {
                 land.raze(&old);
                 land.raise(&raised);
-                for (node, to) in &turned {
-                    land.turn(*node, [*to; 2]);
+                for (node, (to, dark)) in &turned {
+                    land.turn(*node, [maps::fourth_ground(*to); 2]);
+                    land.wither(*node, *dark);
                 }
                 land.build(&new);
             });
@@ -1004,7 +1010,8 @@ impl Fourth {
             let spots = self.roofs.entry(home).or_insert_with(|| {
                 let house = &stage.stock.homes[home].home;
                 let [x, _, z] = Place::new([0.0; 3], house.turn, 1.0).within([0.0, 0.0, 1.0]);
-                house.model.meshes.get(1).map_or(Vec::new(), |mesh| roofs::spots(mesh, house.ends, [x, z], LARGE / place.size, GUARDS))
+                let fires: Vec<_> = house.bursts.iter().map(|b| b.from).collect();
+                house.model.meshes.get(1).map_or(Vec::new(), |mesh| roofs::spots((mesh, &fires), house.ends, [x, z], LARGE / place.size, GUARDS))
             });
             let Some(spot) = spots.get(before.1) else { continue };
             let [x, y, z] = place.on(*spot);
@@ -1291,13 +1298,6 @@ fn burns(stage: &mut Stage, file: &str, place: &Place, id: u32) {
     let Some(effect) = stage.air.as_ref().and_then(|air| air.puff(Puff::Flames)) else { return };
     for (i, at) in (0..).zip(objects::fires(file)) {
         stage.blows(digest((spot(id.into(), At::Fire), "own", i)), Cloud { size: 0.8, ..Cloud::new(effect, place.on(*at), 3.0, id ^ i) });
-    }
-}
-
-fn ground(fields: &dyn Fields, node: usize) -> Kind {
-    match fields.ground(node) {
-        (_, true) => Kind::Lava,
-        (kind, _) => maps::fourth_ground(kind),
     }
 }
 

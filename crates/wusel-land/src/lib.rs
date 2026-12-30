@@ -68,6 +68,8 @@ pub const LAYERS: [&str; 10] =
     ["meadow", "steppe", "swamp", "beach", "desert", "rock", "snow", "lava", "mud", "path"];
 const ROCK: usize = 5;
 const PATH: usize = 9;
+/// See [`Land::wither`].
+const WITHERED: u8 = 0x80;
 /// How deep the sea is far from any shore.
 pub const SEA: f32 = 4.5;
 const FLOWERS: usize = 10;
@@ -297,6 +299,9 @@ pub struct Land {
     depths: Vec<f32>,
     /// Trees at each node
     trees: Vec<u8>,
+    /// Where whatever is on the ground has withered ([`WITHERED`]), and how many triangles around a node that
+    /// makes grey: all that have such a corner
+    withered: Vec<u8>,
     /// How much it rises to the east and to the south
     slopes: Vec<[f32; 2]>,
     mixes: Vec<Mix>,
@@ -321,6 +326,8 @@ struct Here {
     /// Of a river, from 0 to 1
     river: f32,
     open: f32,
+    /// How withered, from 0 to 1
+    withered: f32,
 }
 
 impl Land {
@@ -338,6 +345,7 @@ impl Land {
             slopes: vec![[0.0; 2]; heights.len()],
             depths: vec![0.0; heights.len()],
             trees: vec![0; heights.len()],
+            withered: vec![0; heights.len()],
             touched: Vec::new(),
             heights,
         };
@@ -416,6 +424,25 @@ impl Land {
             self.mixes[i][WOOD] = if dark == was { wood } else { self.shadow(near, &self.shade()) };
         }
         self.touch(node, 1);
+    }
+
+    /// What is on the ground there withers, whatever it is, or is fresh again.
+    pub fn wither(&mut self, node: (i32, i32), withered: bool) {
+        let i = self.shape.index(node);
+        if (self.withered[i] & WITHERED != 0) == withered {
+            return;
+        }
+        self.withered[i] ^= WITHERED;
+        for near in self.close(node) {
+            let has = |step| {
+                let there = add(near, step);
+                self.shape.on(there) && self.withered[self.shape.index(there)] & WITHERED != 0
+            };
+            let grey = (0..6).filter(|k| has((0, 0)) || has(AROUND[*k]) || has(AROUND[(k + 1) % 6])).count() as u8;
+            let i = self.shape.index(near);
+            self.withered[i] = self.withered[i] & WITHERED | grey;
+        }
+        self.touch(node, 2);
     }
 
     /// A tree has come to stand on a node.
@@ -793,7 +820,8 @@ impl Land {
         });
         let open = (0..3).map(|i| self.open[nodes[i]] * spot.near[i]).sum();
         let river = (0..3).filter(|i| self.rivers[nodes[*i]]).map(|i| spot.near[i]).sum();
-        Here { height, mix, worn, level, river, open }
+        let withered = (0..3).map(|i| f32::from(self.withered[nodes[i]] & !WITHERED) / 6.0 * spot.near[i]).sum();
+        Here { height, mix, worn, level, river, open, withered }
     }
 
     /// Height of the ground, under water of its bed.

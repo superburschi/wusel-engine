@@ -312,7 +312,15 @@ def evilmushroom(low, high, spots):
             out = w.dice.uniform(1.45, 1.85)
             top = V([out * math.cos(a), 2.85, out * math.sin(a)])
             w.rod(top, top - UP * (long + 0.25), 0.075, low * 0.8, STONE, 5, 0.15)
-        for i in range(few(w, 24, 8)):
+        # Scales all over it, none in the colour of the next one
+        for i in range(few(w, 190, 60)):
+            up = 1.0 - (i + 0.5) / few(w, 190, 60) * 1.25
+            out = math.sqrt(1 - up * up)
+            way = V([math.cos(i * 2.4) * out, up, math.sin(i * 2.4) * out])
+            tint = mix(low, high, (i * 0.7549 + w.dice.uniform(0, 0.3)) % 1) * w.dice.uniform(0.6, 1.3)
+            lean = way * 0.9 + V([w.dice.uniform(-0.35, 0.35), 0.35, w.dice.uniform(-0.35, 0.35)])
+            w.ball(V([0, 3.0, 0]) + way * V([1.93, 2.46, 1.93]), (w.dice.uniform(0.3, 0.42), 0.16), tint, STONE, 6, lean, True)
+        for i in range(few(w, 12, 5)):
             a, up = i * 2.4, 0.15 + 0.8 * ((i * 0.7549) % 1)
             way = V([math.cos(a) * math.sqrt(1 - up * up), up, math.sin(a) * math.sqrt(1 - up * up)])
             size = w.dice.uniform(0.17, 0.34)

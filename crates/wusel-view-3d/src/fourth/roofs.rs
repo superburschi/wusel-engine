@@ -13,6 +13,8 @@ const STEP: f32 = 0.2;
 const ROOMS: [[f32; 2]; 3] = [[0.35, 2.0], [0.2, 1.6], [0.0, 1.2]];
 /// How far it is to the next one, against the same
 const APART: f32 = 1.1;
+/// So far everybody keeps from a fire, against the same.
+const HOT: f32 = 1.6;
 /// What is lower than this part of the house is no roof.
 const LOW: f32 = 0.45;
 /// From here one looks at them: so far aside from the front, and always from as high up as the flat picture.
@@ -22,8 +24,8 @@ const DOWN: f32 = 0.75;
 const FACE: f32 = 1.35;
 
 /// Up to so many places, the best ones first. `size`: how large somebody is, in the units of the house.
-/// `front`: the direction from which most look at it.
-pub fn spots(mesh: &Mesh, [low, high]: [[f32; 3]; 2], front: [f32; 2], size: f32, most: usize) -> Vec<[f32; 3]> {
+/// `front`: the direction from which most look at it. `fires`: where it burns or smokes.
+pub fn spots((mesh, fires): (&Mesh, &[[f32; 3]]), [low, high]: [[f32; 3]; 2], front: [f32; 2], size: f32, most: usize) -> Vec<[f32; 3]> {
     let wide = [0, 2].map(|i| (((high[i] - low[i]) / STEP).ceil() as usize).clamp(1, 400));
     // All that is above each place, and whether it is level
     let mut triangles: Vec<[[f32; 3]; 3]> = Vec::with_capacity(mesh.indices.len() / 3);
@@ -60,6 +62,8 @@ pub fn spots(mesh: &Mesh, [low, high]: [[f32; 3]; 2], front: [f32; 2], size: f32
     });
     // From how many sides one sees who stands there
     let sees = |[x, y, z]: [f32; 3]| ways.iter().filter(|way| !triangles.iter().any(|t| hits(t, [x, y + FACE * size, z], **way))).count();
+    let burns = |[x, y, z]: [f32; 3]| fires.iter().any(|f| (f[0] - x).hypot(f[2] - z) < HOT * size && (f[1] - y).abs() < 2.0 * HOT * size);
+    let sees = |at| if burns(at) { 0 } else { sees(at) };
     let within = |room| best(&above, wide, (&middle, &sees), room, ([low, high], front, size, most));
     ROOMS.into_iter().map(within).find(|spots| !spots.is_empty()).unwrap_or_default()
 }
@@ -147,7 +151,7 @@ mod tests {
     #[test]
     fn there_is_room_for_everybody() {
         let tower = house(&[([-4.0, -4.0], [4.0, 4.0], 0.0), ([-2.0, -2.0], [2.0, 2.0], 8.0)]);
-        let spots = spots(&tower, ENDS, [0.0, 1.0], 1.0, 3);
+        let spots = spots((&tower, &[]), ENDS, [0.0, 1.0], 1.0, 3);
         assert_eq!(spots.len(), 3);
         for (i, a) in spots.iter().enumerate() {
             assert!((a[1] - 8.0).abs() < 0.01 && a[0].abs() < 1.8 && a[2].abs() < 1.8, "{a:?}");
@@ -161,18 +165,26 @@ mod tests {
     #[test]
     fn a_gallery_has_to_do() {
         let gallery = house(&[([-2.0, 1.4], [2.0, 2.0], 7.0), ([-3.0, -3.0], [3.0, 3.0], 8.7)]);
-        let roofless = spots(&gallery, [[-4.0, 0.0, -4.0], [4.0, 8.0, 4.0]], [0.0, 1.0], 1.0, 9);
+        let roofless = spots((&gallery, &[]), [[-4.0, 0.0, -4.0], [4.0, 8.0, 4.0]], [0.0, 1.0], 1.0, 9);
         assert!(roofless.iter().all(|s| s[1] > 8.6), "the roof is better: {roofless:?}");
         // (nobody stands on its railing)
         let bare = house(&[([-2.0, 1.4], [2.0, 2.0], 7.0), ([-2.0, 2.0], [2.0, 2.3], 7.6)]);
-        let there = spots(&bare, ENDS, [0.0, 1.0], 1.0, 9);
+        let there = spots((&bare, &[]), ENDS, [0.0, 1.0], 1.0, 9);
         assert!(!there.is_empty() && there.iter().all(|s| s[1] < 7.1), "{there:?}");
     }
 
     #[test]
     fn nobody_stands_where_the_roof_is_too_low() {
         let low = house(&[([-2.0, -2.0], [2.0, 2.0], 8.0), ([-3.0, -3.0], [3.0, 3.0], 9.0)]);
-        assert!(spots(&low, ENDS, [0.0, 1.0], 1.0, 9).iter().all(|s| s[1] > 8.9));
-        assert!(spots(&house(&[([-0.05, -4.0], [0.05, 4.0], 8.0)]), ENDS, [0.0, 1.0], 1.0, 9).is_empty());
+        assert!(spots((&low, &[]), ENDS, [0.0, 1.0], 1.0, 9).iter().all(|s| s[1] > 8.9));
+        assert!(spots((&house(&[([-0.05, -4.0], [0.05, 4.0], 8.0)]), &[]), ENDS, [0.0, 1.0], 1.0, 9).is_empty());
+    }
+
+    /// Otherwise soldiers would stand in the bowl of fire on a temple.
+    #[test]
+    fn nobody_stands_in_a_fire() {
+        let roof = house(&[([-3.0, -3.0], [3.0, 3.0], 8.0)]);
+        let there = spots((&roof, &[[0.0, 8.5, 0.0]]), ENDS, [0.0, 1.0], 1.0, 9);
+        assert!(!there.is_empty() && there.iter().all(|s| s[0].hypot(s[2]) >= HOT), "{there:?}");
     }
 }

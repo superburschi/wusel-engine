@@ -808,7 +808,7 @@ def haunted(r):
                 continue
             tip = points[-1] + (points[-1] - points[0]) * 0.35
             points, radii = curve(points[0], points[2], tip, 4), np.linspace(0.13, 0.03, 5)
-            for q in (0.35, 0.7, 1.0):
+            for q in (0.55, 1.0):
                 a = r.uniform(0, 6.3)
                 at = points[0] + (tip - points[0]) * q
                 p.cards.append((at, -UP + r.normal(0, 0.05, 3), np.array([np.cos(a), 0, np.sin(a)]), r.uniform(1.8, 3.4)))
@@ -826,7 +826,7 @@ def straps(r, colours):
         for k in range(steps):
             at = np.array([x + 9 * np.sin(k * 0.21 + i), n - k * 10 - 4])
             light = r.uniform(0.75, 1.1) * mix(0.8, 1.1, k / steps)
-            paper.line(at, at + [r.normal(0, 3), -14], mix(34, 18, k / steps), np.array(colours[i % len(colours)]) / 255 * light)
+            paper.line(at, at + [r.normal(0, 3), -14], mix(20, 11, k / steps), np.array(colours[i % len(colours)]) / 255 * light)
     return paper.done()
 
 
@@ -1201,7 +1201,7 @@ def species():
     yield leafy("drybush", 25, lambda r, i: twig(r, of("dry"), 150, 4, 2, full=0.6), dry, "bark_brown_02", DARK)
     yield leafy("darktree", 26, lambda r, i: straps(r, [(150, 160, 62), (120, 134, 52), (176, 178, 84)]), haunted, "bark_brown_02", RUST, dark=0.75)
     yield leafy("violettree", 27, lambda r, i: straps(r, [(176, 186, 40), (140, 156, 36), (202, 206, 70)]), haunted, "bark_brown_02", PLUM, dark=0.75)
-    yield "darkfir", lambda: fir(28, BLACK, dark=(0.03, 0.1, 0.11), light_=(0.1, 0.24, 0.22), extra=fruits(5, 30, (240, 116, 62)))
+    yield "darkfir", lambda: fir(28, BLACK, dark=(0.03, 0.1, 0.11), light_=(0.1, 0.24, 0.22), extra=fruits(4, 44, (244, 120, 66)))
     yield "darkpalm", palm(29, (3.6, 4.1), 9, 1.7, 0.4, lambda r, i: broad(r, OLIVE), 0.2, 0.7)
     yield "fir", fir
     yield "palm", palm(15, (5.0, 6.4), 17, 4.3, 0.44, lambda r, i: frond(r, GREEN, i == 3))

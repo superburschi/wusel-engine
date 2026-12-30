@@ -20,7 +20,7 @@ pub struct Net {
     /// Where the ground looks, to the east and to the south; 1 in the middle of a river, 0 in lakes
     /// and the sea; how open to the sky it is
     pub faces: Vec<[f32; 4]>,
-    /// How much of each of [`LAYERS`], and last how much it is below trees
+    /// How much of each of [`LAYERS`], then how much it is below trees and how withered
     pub mixes: Vec<[u8; 12]>,
 }
 
@@ -94,7 +94,13 @@ impl Land {
             let [x, _, z] = self.normal([u, v], fine);
             net.heights.push([here.height, level]);
             net.faces.push([x, z, here.river, here.open]);
-            net.mixes.push(std::array::from_fn(|i| if i == 11 { 0 } else { byte(here.mix[if i == 10 { WOOD } else { i }]) }));
+            net.mixes.push(std::array::from_fn(|i| {
+                byte(match i {
+                    10 => here.mix[WOOD],
+                    11 => here.withered,
+                    _ => here.mix[i],
+                })
+            }));
         }
         net
     }
@@ -171,17 +177,18 @@ impl Land {
             let here = self.here(u, v);
             let [meadow, steppe, swamp, ..] = here.mix;
             let much = (meadow - 0.25) * 1.33 + 0.4 * steppe + 0.25 * swamp - 0.55 * here.mix[WOOD];
+            let much = much * (1.0 - 0.5 * here.withered);
             let much = much * (1.0 - here.worn) - 0.25 * here.worn;
             let dry = here.level.is_none_or(|level| here.height > level + 0.03 * self.shape.field);
             if dice(2) > much || !dry {
                 continue;
             }
             let normal = self.normal([u, v], 0.25).map(|n| (n * 127.0) as i8);
-            let flower = dice(3) < 0.012 + 0.06 * here.mix[LAYERS.len()];
+            let flower = here.withered < 0.5 && dice(3) < 0.012 + 0.06 * here.mix[LAYERS.len()];
             tufts.push(Tuft {
                 place: [at[0], here.height, at[1]],
                 normal: [normal[0], normal[1], normal[2], i8::from(flower) * 127],
-                look: [byte(dice(4)), byte(0.35 + 0.65 * much * (0.6 + 0.4 * dice(5))), byte(steppe), 0],
+                look: [byte(dice(4)), byte(0.35 + 0.65 * much * (0.6 + 0.4 * dice(5))), byte(steppe.max(here.withered)), 0],
             });
         }
         Tuft::count(&mut tufts);
@@ -226,6 +233,23 @@ mod tests {
         assert_eq!(corners[2], land.shape.at(11.0, 9.0));
         assert!(level < 1.0);
         assert!(half_water(Some(0)).sea().is_none());
+    }
+
+    /// Otherwise the land around the Dark Tribe would be as green as before, or stay grey for ever.
+    #[test]
+    fn what_has_withered_is_told() {
+        let mut land = half_water(Some(0));
+        let told = |land: &Land| land.net(1).mixes[3 * 12 + 2];
+        assert_eq!(told(&land)[11], 0);
+        land.wither((2, 3), true);
+        assert_eq!((told(&land)[11], told(&land)[0]), (255, 255));
+        // Two of the six triangles beside it
+        assert_eq!(land.net(1).mixes[3 * 12 + 3][11], 85);
+        assert!(!land.touched().is_empty());
+        land.wither((2, 3), true);
+        assert!(land.touched().is_empty(), "nothing is new");
+        land.wither((2, 3), false);
+        assert_eq!(told(&land)[11], 0);
     }
 
     #[test]
