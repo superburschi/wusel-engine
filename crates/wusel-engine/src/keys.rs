@@ -5,6 +5,7 @@
 
 use crate::options;
 use crate::scene::hand::Mods;
+use wusel_game::military::wt;
 use wusel_input::action::{Action, Actions, Context, Use};
 use wusel_input::alike::{self, Layout, REPORT};
 use wusel_input::bindings::{Bindings, Slot};
@@ -23,6 +24,12 @@ pub enum Which {
     Patrolling,
     /// Without any order.
     Idle,
+    /// Whoever has lost any health at all.
+    Hurt,
+    /// Soldiers of this level,
+    Level(u8),
+    /// and those with this weapon (`wusel_game::military::wt`).
+    Arm(u8),
 }
 
 /// Actions only this game has.
@@ -75,6 +82,8 @@ pub enum Own {
     /// The next building of the kind that does as this one does: is built, works or stands still,
     /// has priority or not.
     Same { back: bool },
+    /// The next building that lacks something: somebody who works there, a tool, a soldier, a good.
+    Needy,
     /// All building sites like the chosen one come first, or none of them any more;
     PriorityOfKind,
     /// no site at all does.
@@ -103,7 +112,7 @@ pub enum Own {
     Page(u8, u8),
 }
 
-const OWN: [(Own, &str, &str, Use); 65] = [
+const OWN: [(Own, &str, &str, Use); 73] = [
     (Own::Alike, "s4_alike", "Select all like this nearby", Use::Hold),
     (Own::AllAlike, "s4_all_alike", "The same, further away", Use::Hold),
     (Own::Straight, "s4_straight", "Go there without fighting", Use::Press),
@@ -114,6 +123,13 @@ const OWN: [(Own, &str, &str, Use); 65] = [
     (Own::Only(Which::Lowest), "s4_lowest", "Only the lowest level", Use::Press),
     (Own::Only(Which::Patrolling), "s4_patrolling", "Only those on patrol", Use::Press),
     (Own::Only(Which::Idle), "s4_idle", "Only those without orders", Use::Press),
+    (Own::Only(Which::Hurt), "s4_hurt", "Only those with any wound", Use::Press),
+    (Own::Only(Which::Level(1)), "s4_level_1", "Only level 1", Use::Press),
+    (Own::Only(Which::Level(2)), "s4_level_2", "Only level 2", Use::Press),
+    (Own::Only(Which::Level(3)), "s4_level_3", "Only level 3", Use::Press),
+    (Own::Only(Which::Arm(wt::SWORD)), "s4_swords", "Only swordsmen", Use::Press),
+    (Own::Only(Which::Arm(wt::BOW)), "s4_bows", "Only bowmen", Use::Press),
+    (Own::Only(Which::Arm(wt::SPECIAL)), "s4_specials", "Only special soldiers", Use::Press),
     (Own::CopyWay, "s4_copy_way", "Copy soldiers' orders", Use::Press),
     (Own::PasteWay, "s4_paste_way", "Paste soldiers' orders", Use::Press),
     (Own::GroupZero, "s4_group_0", "Select group 0", Use::Press),
@@ -142,6 +158,7 @@ const OWN: [(Own, &str, &str, Use); 65] = [
     (Own::OnlyLand, "s4_only_land", "Hide the interface", Use::Press),
     (Own::Same { back: false }, "s4_next_same", "Next one in the same state", Use::Press),
     (Own::Same { back: true }, "s4_previous_same", "Previous in the same state", Use::Press),
+    (Own::Needy, "s4_next_needy", "Next one lacking something", Use::Press),
     (Own::Priority, "s4_priority", "Priority for a site", Use::Press),
     (Own::PriorityOfKind, "s4_priority_kind", "Priority for all of its kind", Use::Press),
     (Own::NoPriority, "s4_no_priority", "No priority for any site", Use::Press),
@@ -240,6 +257,13 @@ const TABLE: &[Line] = {
         (O(Own::Only(Which::Lowest)), "", "", "", ""),
         (O(Own::Only(Which::Patrolling)), "", "", "", ""),
         (O(Own::Only(Which::Idle)), "", "", "", ""),
+        (O(Own::Only(Which::Hurt)), "", "", "", ""),
+        (O(Own::Only(Which::Level(1))), "", "", "", ""),
+        (O(Own::Only(Which::Level(2))), "", "", "", ""),
+        (O(Own::Only(Which::Level(3))), "", "", "", ""),
+        (O(Own::Only(Which::Arm(wt::SWORD))), "", "", "", ""),
+        (O(Own::Only(Which::Arm(wt::BOW))), "", "", "", ""),
+        (O(Own::Only(Which::Arm(wt::SPECIAL))), "", "", "", ""),
         (O(Own::CopyWay), "", "", "", ""),
         (O(Own::PasteWay), "", "", "", ""),
         (A(SelectSoldiers), "", "Ctrl+KeyA", "", "PadLeftStick"),
@@ -272,6 +296,7 @@ const TABLE: &[Line] = {
         (O(Own::OnlyLand), "", "", "", ""),
         (O(Own::Same { back: false }), "", "", "", ""),
         (O(Own::Same { back: true }), "", "", "", ""),
+        (O(Own::Needy), "", "", "", ""),
         (O(Own::Priority), "", "Alt+KeyQ", "", ""),
         (O(Own::PriorityOfKind), "", "Shift+Alt+KeyQ", "", ""),
         (O(Own::NoPriority), "", "Ctrl+KeyQ", "", ""),

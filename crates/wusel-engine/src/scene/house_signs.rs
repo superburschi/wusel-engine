@@ -59,7 +59,39 @@ fn sign(g: &Game, id: Id, which: Which) -> Option<Sign> {
     which.of(reason, b.priority && b.site.is_some())
 }
 
+/// The buildings of a player that lack something, the oldest first: those where nothing changes by
+/// itself (nobody to work there, no tool, no soldier), and only if there are none of them those that
+/// wait for a good or for more soldiers, as many do for a moment.
+fn needy(g: &Game, player: u8) -> Vec<(u32, Id, Pos)> {
+    let own = g.entities.iter().filter(|e| e.alive && e.owner == player && matches!(e.kind, Kind::Building(_)));
+    let (mut badly, mut waiting) = (Vec::new(), Vec::new());
+    for e in own {
+        match sign(g, e.id, Which::All) {
+            Some(Sign::NoWorker | Sign::NoTool(_) | Sign::NoSoldier) => badly.push((e.uid, e.id, e.pos)),
+            Some(Sign::Missing(_) | Sign::MoreSoldiers) => waiting.push((e.uid, e.id, e.pos)),
+            _ => {}
+        }
+    }
+    let mut all = if badly.is_empty() { waiting } else { badly };
+    all.sort_unstable();
+    all
+}
+
 impl Scene {
+    /// The next building that lacks something, with its page, which says what.
+    pub(super) fn next_needy(&mut self) -> bool {
+        let g = self.session.game();
+        let all = needy(g, self.player);
+        let open = self.ui.building_shown().and_then(|id| g.entities.get(id)).map(|e| e.uid);
+        let from = open.or(self.hand.house.map(|h| h.0)).unwrap_or(0);
+        let Some(next) = all.iter().find(|e| e.0 > from).or(all.first()) else {
+            self.ui.push_state(tr!("ui-nothing-lacks"));
+            return true;
+        };
+        let btype = g.entities.building(next.1).map_or(0, |b| b.btype);
+        self.go_on_from(from, btype, all, false)
+    }
+
     pub(super) fn draw_house_signs(&mut self, gpu: &Gpu, (w, h): (u32, u32)) {
         let which = crate::table::house_signs().or_all(self.hand.signs);
         let Some(side) = signs::side(self.zoom(), self.enlarged).filter(|_| which != Which::None && self.viewer() == Some(self.player)) else {
@@ -120,5 +152,31 @@ mod tests {
         g.entities.building_mut(ids[0]).unwrap().site = None;
         assert!(g.entities.building(ids[0]).unwrap().priority);
         assert_ne!(sign(&g, ids[0], Which::All), Some(Sign::First));
+    }
+
+    /// Whoever lacks a worker comes before all who only wait for goods; what the player has stopped
+    /// lacks nothing, and neither does a building site.
+    #[test]
+    fn the_buildings_that_lack_something() {
+        let houses = [(building::SAWMILL, true), (building::SAWMILL, true), (building::STORAGEAREA, false)];
+        let Some((mut g, ids)) = with(&houses) else { return };
+        let found = |g: &Game| needy(g, 1).into_iter().map(|e| e.1).collect::<Vec<Id>>();
+        let of = |g: &Game, s: fn(Sign) -> bool| {
+            ids.iter().copied().filter(|id| sign(g, *id, Which::All).is_some_and(s)).collect::<Vec<Id>>()
+        };
+        for _ in 0..40 {
+            for _ in 0..50 {
+                g.step(&[]);
+            }
+            let badly = of(&g, |s| matches!(s, Sign::NoWorker | Sign::NoTool(_) | Sign::NoSoldier));
+            let waiting = of(&g, |s| matches!(s, Sign::Missing(_) | Sign::MoreSoldiers));
+            let mut there = found(&g);
+            there.retain(|id| ids.contains(id));
+            assert!(there == badly || (badly.is_empty() && (there == waiting || there.is_empty())), "{there:?}: {badly:?}, {waiting:?}");
+            assert!(!there.contains(&ids[2]), "a site");
+        }
+        g.step(&ids[..2].iter().map(|&id| (1, Command::SetWorking { id, on: false })).collect::<Vec<_>>());
+        assert!(found(&g).iter().all(|id| !ids.contains(id)), "stopped");
+        assert!(needy(&g, 2).iter().all(|e| !ids.contains(&e.1)), "of somebody else");
     }
 }
