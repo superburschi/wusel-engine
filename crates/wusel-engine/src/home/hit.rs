@@ -95,6 +95,26 @@ pub fn at_scene(sc: &mut Scene, name: &str, at: (f32, f32), size: (u32, u32)) ->
     Ok(())
 }
 
+/// The pointer, a box around units and the camera, by the steps with these names.
+pub fn steer(sc: &mut Scene, what: &str, n: &[f32], size: (u32, u32)) -> Result<()> {
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    match (what, n) {
+        ("over", &[x, y]) => {
+            sc.cursor = (x * w, y * h);
+            sc.ui.mouse_move(x * w, y * h);
+        }
+        ("box", &[x, y, x2, y2]) => drop(sc.select_units_in([x * w, y * h, x2 * w, y2 * h], size, false)),
+        ("feet", []) => sc.stand(),
+        ("at", &[x, y]) => sc.center_on(wusel_game::grid::Pos { x: x as i32, y: y as i32 }),
+        ("turn", &[right, up, times]) => {
+            sc.with_pose(|pose, _| pose.look(right, up));
+            sc.zoom_at(sc.zoom() * times, times, None);
+        }
+        _ => anyhow::bail!("where to?"),
+    }
+    Ok(())
+}
+
 fn click(sc: &mut Scene, at: (f32, f32), size: (u32, u32), held: scene::hand::Mods) {
     if sc.signal_chosen(at.0, at.1) || sc.minimap_click(at.0, at.1) {
     } else if sc.ui.covers(at.0, at.1) {
