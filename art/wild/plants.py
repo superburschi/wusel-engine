@@ -421,13 +421,14 @@ def coral(t, r, part, v):
 
 
 def foliage(t, r, part, v):
-    """Dry leaves on the ground, below trees. A small patch: many of them follow the land."""
+    """Dry leaves on the ground, below trees. A small patch: many of them follow the land. The first one is grey and fine."""
     wide = deep = 1.9
     for i in range(int(46 * part)):
         a, far = r.uniform(0, 6.3), np.sqrt(r.random()) * (1 + 0.12 * np.sin(5 * i))
-        colour = [rgb(150, 98, 30), rgb(190, 136, 50), rgb(104, 66, 24), rgb(128, 96, 40)][r.integers(4)] * r.uniform(0.8, 1.15)
+        grey, brown = [(112, 98, 76), (84, 72, 56), (58, 50, 44), (132, 116, 90)], [(124, 100, 42), (92, 72, 28), (66, 52, 26), (146, 122, 58)]
+        colour = rgb(*(brown if v else grey)[r.integers(4)]) * r.uniform(0.8, 1.15)
         start = np.array([np.cos(a) * far * wide, r.uniform(0.02, 0.12), np.sin(a) * far * deep])
-        t.blade(start, turned(r.uniform(0, 6.3), r.uniform(-0.05, 0.7)), r.uniform(0.45, 0.75), 0.27 / part ** 0.5, 0.9, colour * 0.7, np.clip(colour, 0, 1), 3 if part > 0.6 else 2)
+        t.blade(start, turned(r.uniform(0, 6.3), r.uniform(-0.05, 0.7)), (r.uniform(0.5, 0.85) if v else r.uniform(0.35, 0.6)), (0.26 if v else 0.19) / part ** 0.5, 0.9, colour * 0.6, np.clip(colour, 0, 1), 3 if part > 0.6 else 2)
 
 
 def flag(t, r, part, v):

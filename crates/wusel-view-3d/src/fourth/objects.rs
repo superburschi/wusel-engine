@@ -161,7 +161,8 @@ fn looks(number: u16, stage: u8) -> Option<Shown> {
         _ if begins("MUSSEL") => rock("shells", 1.0),
         _ if begins("WATERLILY") => small("lily", 1.0),
         _ if begins("BRANCH") => small("branch", 1.0),
-        _ if begins("FOLIAGE") => small(FOLIAGE, 1.0),
+        // (the largest one is brown, the others are grey)
+        _ if begins("FOLIAGE") => What { left: Some(if which == 3 { 0.6 } else { 0.0 }), ..small(FOLIAGE, 1.0) },
         _ if begins("MUSHROOMCYCLE") => small("mushroomring", 1.0),
         _ if begins("EVILMUSHROOM") => made(["evilmushroom-red", "evilmushroom-green", "evilmushroom-grey"][(which - 1) % 3], OWN),
         _ if begins("MUSHROOM_DARK") => small("darkmushroom", 0.9),

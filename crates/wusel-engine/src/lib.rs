@@ -411,7 +411,7 @@ fn debug_guises(scene: &mut Scene, list: &str) {
 /// `v<type>` vehicle, `b<NAME>` finished building (`BUILDING_` omitted),
 /// `s<type>` settler (soldiers become units), `k` manakopter, `a<species>`
 /// animal, `o<object>/<stage>` what grows or stands on a map, `g<NAME>:<n>` goods, `m<n>` mana, `l<player>` in one team with them; each optionally `@x,y` (else near the
-/// player's start), `f<effect>` an effect of the files, `:p<player>`, `:a<ammo>` (vehicles), `:u<percent>` (a house still
+/// player's start), `f<effect>` an effect of the files, `:p<player>`, `:a<ammo>` (vehicles), `:u<percent>` (a house or ship still
 /// being built, so far), `:h<percent>` (health). `c<cmd>` runs a
 /// command on the newest spawned entity: `cwork:<type>:<n>` workshop order,
 /// `ctrade:<GOOD>:<n>` export order, `ctarget` trade target = previous
@@ -485,8 +485,12 @@ fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
                     }
                 })?;
                 let id = game.add_vehicle(player, t, p, -1)?;
+                let parts = game.vehicle_info(game.tribe_of(player), t).map_or(2, |i| i.boards + i.iron);
                 if let Some(v) = game.entities.vehicle_mut(id) {
                     v.ammo = ammo;
+                    if let Some(so_far) = built {
+                        v.need = [(parts as u32 * (100 - so_far.min(99)) / 100).max(1) as _, 0];
+                    }
                 }
                 Some((id, p))
             }
