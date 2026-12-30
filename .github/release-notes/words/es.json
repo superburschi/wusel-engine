@@ -1183,5 +1183,6 @@
  "At the start the name of the program stands there in its golden letters, no longer in plain blue": "Al iniciar, el nombre del programa aparece con sus letras doradas, ya no en un azul sencillo",
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "The Settlers III: los ejércitos iguales tienen las mismas posibilidades, vengan del lado del mapa que vengan",
  "The explanation of a button does not cover the preview of a new map any more": "La explicación de un botón ya no tapa la vista previa de un mapa nuevo",
- "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Mapas aleatorios: N muestra el siguiente y Mayús+N recupera el anterior, también con un botón junto al dado"
+ "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Mapas aleatorios: N muestra el siguiente y Mayús+N recupera el anterior, también con un botón junto al dado",
+ "Android: the menu of The Settlers IV from GOG always lists its own matches and campaigns, and whoever has only one game is no longer asked which one": "Android: el menú de The Settlers IV de GOG muestra siempre sus propias partidas y campañas, y a quien solo tiene un juego ya no se le pregunta cuál"
 }

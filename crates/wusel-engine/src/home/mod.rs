@@ -491,6 +491,9 @@ impl Home {
     /// For the start of the program: with one game its own menu is the first that is seen, and with it
     /// come the pictures of its first question.
     fn prepare_first(gpu: &Gpu, size: (u32, u32)) -> Prepared {
+        // (which game it is follows from the folders)
+        #[cfg(target_os = "android")]
+        crate::android::read_later();
         gather::settle_widelands();
         let one = Self::settle_the_only_game();
         let kept = settings::get();
