@@ -2101,3 +2101,13 @@ lesson-fingers-06-012 = Este es un buen lugar para una colonia. Descarga el carr
 lesson-fingers-07-014 = Toca el símbolo del hechizo «Don divino». Luego mantén un dedo quieto un momento cerca de tu sacerdote y levántalo: allí actúa el hechizo.
 lesson-fingers-08-005 = También puedes enviar soldados de uno en uno a una torre: selecciona al soldado, mantén un dedo quieto un momento sobre la torre y levántalo.
 lesson-fingers-11-004 = Selecciona a los jardineros, mantén un dedo quieto un momento sobre la Tierra Oscura y levántalo. Una vez allí, harán que la tierra vuelva a ser verde.
+
+# In a window of the system's own, when there is none of ours.
+alert-start =
+    Wusel Engine no se pudo iniciar:
+    { $error }
+alert-graphics = No responde ningún controlador gráfico con Vulkan, DirectX 12, Metal u OpenGL. Suele ayudar un controlador más reciente del fabricante de la tarjeta gráfica.
+alert-fell = El primer inicio de Wusel Engine se cerró por un fallo.
+alert-report = ¿Enviar un breve informe para poder corregir el error? Dice qué falló y en qué parte del programa, la versión, el sistema operativo y la tarjeta gráfica, y nada sobre ti. Va a una página pública de internet.
+alert-yes = Sí
+alert-no = No

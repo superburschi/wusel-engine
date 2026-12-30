@@ -2101,3 +2101,13 @@ lesson-fingers-06-012 = Voici un bon endroit pour une colonie. Déchargez le cha
 lesson-fingers-07-014 = Touchez le symbole du sort « Don divin ». Gardez ensuite un doigt immobile un instant près de votre prêtre, puis levez-le : le sort y est lancé.
 lesson-fingers-08-005 = Vous pouvez aussi envoyer des soldats un par un dans une tour : sélectionnez le soldat, gardez un doigt immobile un instant sur la tour, puis levez-le.
 lesson-fingers-11-004 = Sélectionnez les jardiniers, gardez un doigt immobile un instant sur la Terre sombre, puis levez-le. Arrivés sur place, ils rendront le terrain à nouveau vert.
+
+# In a window of the system's own, when there is none of ours.
+alert-start =
+    Wusel Engine n'a pas pu démarrer :
+    { $error }
+alert-graphics = Aucun pilote graphique avec Vulkan, DirectX 12, Metal ou OpenGL ne répond. Un pilote plus récent du fabricant de la carte graphique aide en général.
+alert-fell = Le premier démarrage de Wusel Engine a planté.
+alert-report = Envoyer un court rapport pour que l'erreur puisse être corrigée ? Il indique ce qui a échoué et à quel endroit du programme, la version, le système d'exploitation et la carte graphique, et rien sur vous. Il va sur une page publique d'Internet.
+alert-yes = Oui
+alert-no = Non

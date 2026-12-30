@@ -57,8 +57,11 @@ pub fn install() {
         let thread = std::thread::current().name().unwrap_or("?").to_string();
         let bt = std::backtrace::Backtrace::force_capture().to_string();
         let frames = frames(&bt);
-        crate::report::crashed::write(&clean(&format!("panic in thread '{thread}' at {at}: {msg}\n{}", frames.join("\n"))));
         let signature = format!("{at} {}", frames.iter().take(3).cloned().collect::<Vec<_>>().join(" < "));
+        crate::report::crashed::write(
+            &clean(&format!("panic in thread '{thread}' at {at}: {msg}\n{}", frames.join("\n"))),
+            waits(&signature),
+        );
         send(
             &format!("crashed: {}", msg.lines().next().unwrap_or("")),
             &format!("panic in thread '{thread}' at {at}:\n{msg}\n\nbacktrace:\n{}", frames.join("\n")),
@@ -70,7 +73,7 @@ pub fn install() {
         if PANICKED.load(Relaxed) && what.starts_with("abort") {
             return;
         }
-        crate::report::crashed::write(what);
+        crate::report::crashed::write(what, waits(what));
         send(&format!("crashed: {what}"), what, what);
     });
 }
@@ -83,6 +86,40 @@ pub fn report(what: &str, detail: &str) {
     send(what, detail, what);
 }
 
+/// The signature of a crash that must wait until somebody has said yes.
+fn waits(signature: &str) -> Option<String> {
+    (RELEASED && !may_leave()).then(|| clean(signature))
+}
+
+/// Before the window opens: the first start of all has ended by itself, before anybody could read
+/// that this is told. The pages may never come, so the system's own window asks.
+pub(crate) fn ask_about_the_first_start() {
+    let Some((crash, signature)) = crate::report::crashed::untold() else { return };
+    if crate::alert::ask(&format!("{}\n\n{}", tr!("alert-fell"), tr!("alert-report"))) {
+        told();
+        set_adapter(&crash.graphics);
+        send(&format!("crashed: {}", crash.what.lines().next().unwrap_or("")), &crash.what, &signature);
+    }
+}
+
+/// There is no window, and there will be none: nobody would know why. `ours`: it is worth a report.
+pub(crate) fn could_not_start(error: &anyhow::Error, ours: bool) {
+    let why = error.chain().map(|e| e.to_string()).collect::<Vec<_>>().join("\n");
+    let words = tr!("alert-start", error = why.as_str());
+    // (what is around the cause may be in the player's language)
+    let cause = error.root_cause().to_string();
+    let tell = || report(&format!("could not start: {}", cause.lines().next().unwrap_or("")), &format!("{error:?}"));
+    if !ours || !RELEASED || may_leave() {
+        if ours {
+            tell();
+        }
+        crate::alert::say(&words);
+    } else if crate::alert::ask(&format!("{words}\n\n{}", tr!("alert-report"))) {
+        told();
+        tell();
+    }
+}
+
 /// The release job counts the commits into the last number.
 const RELEASED: bool = !matches!(env!("CARGO_PKG_VERSION_PATCH").as_bytes(), b"0");
 
@@ -93,8 +130,12 @@ pub(crate) fn told() {
     TOLD.store(true, Relaxed);
 }
 
+fn may_leave() -> bool {
+    TOLD.load(Relaxed) || crate::settings::has_begun()
+}
+
 fn send(what: &str, detail: &str, signature: &str) {
-    if !RELEASED || !(TOLD.load(Relaxed) || crate::settings::has_begun()) {
+    if !RELEASED || !may_leave() {
         return;
     }
     let version = env!("CARGO_PKG_VERSION");

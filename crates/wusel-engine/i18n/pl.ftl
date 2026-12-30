@@ -2109,3 +2109,13 @@ lesson-fingers-06-012 = To dobre miejsce na kolonię. Rozładuj wóz zaznaczonym
 lesson-fingers-07-014 = Dotknij symbolu zaklęcia „Dar od boga”. Potem przytrzymaj chwilę palec w miejscu blisko swojego Kapłana i podnieś go: tam zadziała zaklęcie.
 lesson-fingers-08-005 = Możesz też posłać do wieży pojedynczych żołnierzy: zaznacz żołnierza, przytrzymaj chwilę palec na wieży i podnieś go.
 lesson-fingers-11-004 = Zaznacz Ogrodników, przytrzymaj chwilę palec na Mrocznych Ziemiach i podnieś go. Gdy Ogrodnicy tam dojdą, znów je zazielenią.
+
+# In a window of the system's own, when there is none of ours.
+alert-start =
+    Nie udało się uruchomić Wusel Engine:
+    { $error }
+alert-graphics = Nie odpowiada żaden sterownik karty graficznej z Vulkan, DirectX 12, Metal ani OpenGL. Zwykle pomaga nowszy sterownik od producenta karty.
+alert-fell = Pierwsze uruchomienie Wusel Engine zakończyło się awarią.
+alert-report = Wysłać krótki raport, by dało się naprawić błąd? Zawiera informację, co i w którym miejscu programu zawiodło, wersję, system operacyjny i kartę graficzną, a nic o tobie. Trafi na publiczną stronę w internecie.
+alert-yes = Tak
+alert-no = Nie
