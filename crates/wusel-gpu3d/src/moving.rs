@@ -13,7 +13,7 @@ use wusel_model::{Affine, Alpha, Bone, Clip, Model, Picture, Suit, coarser};
 
 use crate::crowd::Level;
 use crate::draw::{self, Place, Renderer, Thing};
-use crate::load::{Loaded, Texture, Use};
+use crate::load::{Loaded, Texture, Use, half_float};
 use crate::math::{Vec3, add, dot, sub, times};
 use crate::{Suns, View, land};
 
@@ -21,8 +21,10 @@ use crate::{Suns, View, land};
 const WIDE: usize = 512;
 /// Pixels for each: the rows of its matrix.
 const ROWS: usize = 3;
-/// So many rows of bones are free for poses that are made for one picture.
+/// So many rows of bones are there for poses that are made for one picture.
 const OWN: usize = 96;
+/// Marks the numbers of those bones.
+const IS_OWN: usize = 1 << 31;
 /// Suits beside each other.
 const SUITS: usize = 16;
 
@@ -32,14 +34,14 @@ const SMOOTH: f32 = 18.0;
 const FAR: f32 = 12.0;
 /// And what is smaller than this is not to be seen.
 const LEAST: f32 = 0.6;
-/// A triangle covers at most so many pixels, or a finer level is taken.
-const LARGEST: f32 = 12.0;
+/// A triangle covers at most so many pixels, or a finer level is taken: people have small eyes.
+const LARGEST: f32 = 1.0;
 /// How something may be drawn at each level: close by, far away, cut.
 const WAYS: usize = 3;
 /// How [`Thing::away`] says the last one.
 pub(crate) const CUT: u8 = 3;
 /// No level has less triangles than this.
-const FEWEST: usize = 32;
+const FEWEST: usize = 100;
 
 /// So many bones there must be for everything in it to hang on one.
 fn needed(mesh: &wusel_model::Mesh) -> usize {
@@ -158,10 +160,10 @@ pub struct Moving {
     first: Vec<usize>,
     clips: Vec<Baked>,
     poses: Vec<Affine>,
-    table: wgpu::Texture,
     bind: wgpu::BindGroup,
-    /// Poses for this picture alone
+    /// Poses for this picture alone, and where the card has them
     own: Vec<Affine>,
+    table: wgpu::Texture,
     /// How many of them
     made: usize,
     /// For the picture and the fine one of the sun: a list for each level of each figure close by, far
@@ -271,26 +273,17 @@ impl Moving {
                 ball: ball(clip.poses.iter().map(|at| at.point([0.0; 3]))),
             });
         }
-        // (whole rows, so the free ones after them begin with a new one)
         poses.resize(poses.len().next_multiple_of(WIDE), Affine::ONE);
-        let table = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("3d poses"),
-            size: wgpu::Extent3d {
-                width: (WIDE * ROWS) as u32,
-                height: (poses.len() / WIDE + OWN) as u32,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba32Float,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        write(gpu, &table, 0, &poses);
-        let view = table.create_view(&Default::default());
+        // Half as exact, which is enough for everybody who is not close: there are many
+        let baked_table = table(gpu, poses.len() / WIDE, wgpu::TextureFormat::Rgba16Float);
+        for (rows, row) in poses.chunks(WIDE * 64).zip((0..).step_by(64)) {
+            let halves: Vec<u16> = rows.iter().flat_map(|at| bytemuck::cast::<_, [f32; 12]>(*at)).map(half_float).collect();
+            write(gpu, &baked_table, row, bytemuck::cast_slice(&halves));
+        }
+        let table = table(gpu, OWN, wgpu::TextureFormat::Rgba32Float);
+        let (view, own) = (baked_table.create_view(&Default::default()), table.create_view(&Default::default()));
         let dyes = dyes(gpu, suits);
-        let resources = vec![wgpu::BindingResource::TextureView(&view), wgpu::BindingResource::TextureView(&dyes.0)];
+        let resources = [&view, &dyes.0, &own].map(wgpu::BindingResource::TextureView).to_vec();
         let bind = draw::bind(&gpu.device, &renderer.moving_layout, resources);
         let mut all = 0;
         let first = figures.iter().map(|f| {
@@ -303,9 +296,9 @@ impl Moving {
             figures,
             clips: baked,
             poses,
-            table,
             bind,
             own: Vec::new(),
+            table,
             made: 0,
             stands: Vec::new(),
             ranges: Default::default(),
@@ -402,7 +395,7 @@ impl Moving {
     fn write(&mut self, gpu: &Gpu) {
         if !self.own.is_empty() {
             self.own.resize(self.own.len().next_multiple_of(WIDE), Affine::ONE);
-            write(gpu, &self.table, self.poses.len() / WIDE, &self.own);
+            write(gpu, &self.table, 0, bytemuck::cast_slice(&self.own));
         }
         draw::write(gpu, &mut self.buffer, "3d moving", bytemuck::cast_slice(&self.stands));
     }
@@ -450,13 +443,13 @@ fn leaning([east, south]: [f32; 2]) -> Affine {
 }
 
 /// A pose between two, and between what somebody did before and does now, and leaning over; so many
-/// `bones` of it. None if it is the nearest pose anyway, or if there is no room left.
+/// `bones` of it. None if there is nothing between, or if there is no room left.
 fn mixed(clips: &[Baked], poses: &[Affine], own: &mut Vec<Affine>, mover: &Mover, bones: usize) -> Option<usize> {
     let clip = &clips[mover.step.clip];
     let (bones, leans) = (bones.min(clip.stride), mover.lean != [0.0; 2]);
     let before = mover.before.filter(|(step, left)| *left > 0.0 && clips[step.clip].stride == clip.stride);
     let (from, to, part) = clip.at(mover.step.time);
-    if before.is_none() && !leans && (part < 0.02 || part > 0.98) {
+    if before.is_none() && !leans && clip.steps == 0 {
         return None;
     }
     let first = own.len();
@@ -474,18 +467,33 @@ fn mixed(clips: &[Baked], poses: &[Affine], own: &mut Vec<Affine>, mover: &Mover
         let lean = leaning(mover.lean);
         own[first..].iter_mut().for_each(|at| *at = lean.of(at));
     }
-    Some(poses.len() + first)
+    Some(IS_OWN + first)
+}
+
+/// A table for so many rows of bones.
+fn table(gpu: &Gpu, rows: usize, format: wgpu::TextureFormat) -> wgpu::Texture {
+    gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("3d poses"),
+        size: wgpu::Extent3d { width: (WIDE * ROWS) as u32, height: rows as u32, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
 }
 
 /// Whole rows of bones, from a row on.
-fn write(gpu: &Gpu, table: &wgpu::Texture, row: usize, poses: &[Affine]) {
-    let origin = wgpu::Origin3d { x: 0, y: row as u32, z: 0 };
+fn write(gpu: &Gpu, table: &wgpu::Texture, row: u32, poses: &[u8]) {
+    let origin = wgpu::Origin3d { x: 0, y: row, z: 0 };
     let width = (WIDE * ROWS) as u32;
+    let wide = width * table.format().block_copy_size(None).unwrap_or(16);
     gpu.queue.write_texture(
         wgpu::TexelCopyTextureInfo { origin, ..table.as_image_copy() },
-        bytemuck::cast_slice(poses),
-        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 16), rows_per_image: None },
-        wgpu::Extent3d { width, height: (poses.len() / WIDE) as u32, depth_or_array_layers: 1 },
+        poses,
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(wide), rows_per_image: None },
+        wgpu::Extent3d { width, height: poses.len() as u32 / wide, depth_or_array_layers: 1 },
     );
 }
 
@@ -550,16 +558,16 @@ mod tests {
         let place = Place::new([0.0; 3], 0.0, 1.0);
         let mut mover = Mover::new(0, place, Step { clip: 0, time: 1.5 });
         let mut own = Vec::new();
-        assert_eq!(mixed(&clips, &poses, &mut own, &mover, 9), Some(4));
+        assert_eq!(mixed(&clips, &poses, &mut own, &mover, 9), Some(IS_OWN));
         mover.before = Some((Step { clip: 1, time: 0.0 }, 0.5));
-        assert_eq!(mixed(&clips, &poses, &mut own, &mover, 9), Some(5));
+        assert_eq!(mixed(&clips, &poses, &mut own, &mover, 9), Some(IS_OWN + 1));
         assert_eq!(own.iter().map(|a| a.point([0.0; 3])[0]).collect::<Vec<_>>(), [1.5, 5.75]);
-        // What is a pose already needs no other
-        mover = Mover::new(0, place, Step { clip: 0, time: 1.0 });
+        // What stands still needs no other
+        mover = Mover::new(0, place, Step { clip: 1, time: 1.0 });
         assert_eq!(mixed(&clips, &poses, &mut own, &mover, 9), None);
         // Unless it leans over
         mover.lean = [0.0, 0.1];
-        assert_eq!(mixed(&clips, &poses, &mut own, &mover, 9), Some(6));
+        assert_eq!(mixed(&clips, &poses, &mut own, &mover, 9), Some(IS_OWN + 2));
     }
 
     #[test]

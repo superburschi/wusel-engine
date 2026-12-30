@@ -155,7 +155,7 @@ fn waves(at: vec2f, size: f32, seconds: f32) -> vec3f {
     for (var i = 0; i < 6; i++) {
         let part = 0.13 / (1.0 + 0.3 * f32(i));
         // Those smaller than a pixel only make it rough
-        let seen = saturate(-0.6 - 1.2 * own);
+        let seen = select(saturate(-0.6 - 1.2 * own), 0.0, !WAVES && i > 1);
         if seen > 0.0 {
             let one = hills_of(r + way * seconds * (0.22 + 0.09 * f32(i)), own).yz;
             // (back into the directions of the world)
@@ -212,7 +212,7 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
     let sharp = mix(500.0, 40.0, saturate(lost * 4.0));
     let glitter = pow(max(dot(mirrored, frame.to.xyz), 0.0), sharp) * sharp * 0.012;
     var above = mix(frame.haze.rgb, frame.sky.rgb, sqrt(saturate(mirrored.y)));
-    if back > 0.03 {
+    if WAVES && back > 0.03 {
         above = heaven(mirrored, 3);
     }
     let image = above + sunny * frame.sun.rgb * glitter / max(back, 0.02) * 0.06;
@@ -231,10 +231,11 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
     let swarm = hills_of(q * vec2f(0.1, 0.17) + 0.03 * seconds + 7.0, own - 2.9).x * 0.55
         + hills_of(q * vec2f(0.34, 0.6) - 0.07 * seconds, own - 1.1).x * 0.45;
     // (from far away they are only a lighter blue)
-    let far_off = smoothstep(0.12, 0.42, pixel / look.shallow.w);
+    let away = pixel / look.shallow.w;
+    let far_off = select(1.0, smoothstep(0.09, 0.3, away), WAVES);
     var stroke = 0.0;
     let swarming = smoothstep(0.34, 0.66, swarm);
-    if far_off < 1.0 && swarming > 0.0 {
+    if WAVES && far_off < 1.0 && swarming > 0.0 {
         let bend = (hills_of(q * 0.31 + 0.05 * seconds, own - 1.7).yz) * 0.55;
         let small = hills_of(q * 1.3 - 0.06 * seconds + 23.0, own + 0.4).yz * 0.3;
         let stretch = q * vec2f(1.7, 2.9) + bend * 1.4 + rise * 0.9 + small;
@@ -248,7 +249,7 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
             smoothstep(0.035 + soft, 0.035, abs(three - 0.52)) * smoothstep(0.54, 0.44, two));
         stroke = 0.85 * lines * swarming;
     }
-    let sparkle = mix(stroke, 0.3 * smoothstep(0.45, 0.8, swarm), far_off) * (0.25 + 0.75 * sunny);
+    let sparkle = mix(stroke, mix(0.24, 0.08, smoothstep(0.25, 0.9, away)) * smoothstep(0.4, 0.85, swarm), far_off) * (0.25 + 0.75 * sunny);
 
     // Foam at the shore: a line that comes and goes, and what the last wave left
     var foam = 0.0;

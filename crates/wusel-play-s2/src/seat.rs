@@ -16,6 +16,7 @@ use wusel_input::action::{Action as Do, Context};
 use wusel_input::entry::{self, Entry, Field};
 use wusel_input::hints::Hints;
 use wusel_input::mapper::{Act as Input, Phase};
+use wusel_input::touch;
 use wusel_s2::State;
 use wusel_s2::arena::ObjId;
 use wusel_ui_s2::game::{Action, Game, Inside, Point, Road};
@@ -126,6 +127,8 @@ pub struct Place {
     sized: Option<(Area, Screen, u32)>,
     /// Pixels of the screen for one of the land at its usual size.
     pub near: u32,
+    /// Nodes with marks in 3D on which one clicks, even where a house is in front of them.
+    pub(crate) marked: Vec<(u16, u16)>,
     held: Option<Held>,
     /// The point whose window was open last, for new observation windows.
     chosen: Option<Point>,
@@ -200,6 +203,7 @@ impl Place {
             number: index,
             sized: None,
             near: 1,
+            marked: Vec::new(),
             held: None,
             chosen: None,
             todo: Vec::new(),
@@ -285,12 +289,14 @@ impl Place {
     }
 
     /// The node at a point of the view: none in the sky. In 3D that of a house if one points at its roof,
-    /// but not for a road, which wants the ground.
+    /// but not for a road, which wants the ground, nor if there is a flag or a mark behind it: as in the flat
+    /// picture one gets at them through the house.
     pub(crate) fn node_below(&self, shared: &Shared, at: [f32; 2]) -> Option<(u16, u16)> {
         match self.sight(shared) {
             Some(sight) => {
                 let under = sight.under(at);
-                under.house.filter(|_| self.ui.road().is_none()).or(under.node)
+                let wanted = |node: &(u16, u16)| self.ui.road().is_some() || sight.has_flag(*node) || self.marked.contains(node);
+                under.node.filter(|node| under.close && wanted(node)).or(under.house).or(under.node)
             }
             None => Some(view::pick_node(self.land(shared), &self.camera(), self.area.size(), at)),
         }
@@ -646,6 +652,18 @@ impl Place {
                 _ => {}
             },
             Do::Walk if down => self.stand(a.shared),
+            // (by two fingers or a wheel; keys and sticks do it in `glide`)
+            Do::TurnLeft | Do::TurnRight if input.phase == Phase::Step => {
+                let right = if input.action == Do::TurnRight { touch::TURN } else { -touch::TURN } * input.amount.abs();
+                let there = self.local();
+                if let Some(center) = self.posed(a.shared, |pose, site| pose.turn_at(site, right, there)) {
+                    self.eye.center = center;
+                }
+            }
+            Do::TiltUp | Do::TiltDown if input.phase == Phase::Step => {
+                let up = if input.action == Do::TiltUp { touch::TILT } else { -touch::TILT } * input.amount.abs();
+                self.posed(a.shared, |pose, _| pose.look(0.0, up));
+            }
             Do::ZoomIn | Do::ZoomOut | Do::ListUp | Do::ListDown => {
                 let more = matches!(input.action, Do::ZoomIn | Do::ListUp);
                 let list = matches!(input.action, Do::ListUp | Do::ListDown);
@@ -824,6 +842,7 @@ impl Place {
         let (mut x, mut y) = scroll;
         let center = self.posed(a.shared, |pose, site| {
             pose.tick(dt);
+            pose.settle(site, dt);
             if turn != (0.0, 0.0) {
                 pose.look(turn.0 * TURNS[0] * dt, turn.1 * TURNS[1] * dt);
             }

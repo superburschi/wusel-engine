@@ -3,7 +3,7 @@
 //! Everybody and everything that moves, on the card: who looks how, and which movement it is when somebody
 //! does something.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use anyhow::{Context, Result};
@@ -17,7 +17,8 @@ use wusel_model::{Bone, Clip, Model, Suit};
 use crate::air::Air;
 use crate::many::many;
 use crate::set::{Body, On, Part, Pieces, Sets};
-use crate::stock::{Dwelling, STAMPS, Shelf, Stock, radius};
+use wusel_gpu3d::quick::Table;
+use crate::stock::{Dwelling, HOUSES, Shelf, Stock, radius};
 use crate::terms::{Beast, Doing, Folk, Trade, Ware, Who};
 
 /// Different clothes for each kind of them.
@@ -103,16 +104,16 @@ pub struct Cast {
     pub moving: Moving,
     bodies: Vec<Somebody>,
     /// Which body everybody has
-    known: HashMap<Who, usize>,
+    known: Table<Who, usize>,
     /// What bodies do, with what: `None` for what they have anyway
-    acts: HashMap<(usize, Doing, Option<Ware>), Act>,
+    acts: Table<(usize, Doing, Option<Ware>), Act>,
     /// Wares in a boat or on a ship, from its place
-    loads: HashMap<(On, Ware), usize>,
+    loads: Table<(On, Ware), usize>,
     /// For each of [`Stock::homes`]
     pub rooms: Vec<Room>,
-    ships: HashMap<Folk, Site>,
+    ships: Table<Folk, Site>,
     /// What grows, for when it moves: figures of the kinds in stock
-    grown: HashMap<usize, usize>,
+    grown: Table<usize, usize>,
     nobody: Act,
 }
 
@@ -179,11 +180,11 @@ impl Cast {
     /// models are on the `shelf`.
     pub fn new(gpu: &Gpu, renderer: &Renderer, sets: &Sets, all: &[Who], (stock, shelf, air): (&Stock, &Shelf, Option<&Air>)) -> Result<Cast> {
         let mut making = Making::default();
-        let (mut suits, mut dyed): (Vec<Suit>, HashMap<(usize, String), Range<usize>>) = Default::default();
-        let (mut bodies, mut known) = (Vec::new(), HashMap::new());
+        let (mut suits, mut dyed): (Vec<Suit>, Table<(usize, String), Range<usize>>) = Default::default();
+        let (mut bodies, mut known) = (Vec::new(), Table::default());
         // Those that differ: who that is, which set, and the numbers of the rig's bones and whether it has a grip
-        let mut there: HashMap<(usize, Body), usize> = HashMap::new();
-        let mut rigs: HashMap<(usize, String), (usize, bool)> = HashMap::new();
+        let mut there: Table<(usize, Body), usize> = Table::default();
+        let mut rigs: Table<(usize, String), (usize, bool)> = Table::default();
         let mut like: Vec<(Who, usize, (usize, bool), Body)> = Vec::new();
         for who in all {
             let Some((set, shown, body)) = sets.body(*who) else {
@@ -240,7 +241,7 @@ impl Cast {
         }
 
         // What is carried: in a hand, on a back. It has the number after all bones, whichever rig that is
-        let mut held: HashMap<(usize, Ware), usize> = HashMap::new();
+        let mut held: Table<(usize, Ware), usize> = Table::default();
         let hands = like.iter().filter(|l| l.2.1).map(|(who, _, rig, _)| (rig.0, *who == Who::Donkey)).collect::<BTreeSet<_>>();
         for (on, wanted) in [(On::Hand, false), (On::Back, true)] {
             let hands: Vec<usize> = hands.iter().filter(|h| h.1 == wanted).map(|h| h.0).collect();
@@ -253,7 +254,7 @@ impl Cast {
                 held.extend(numbers.map(|(ware, figure)| ((hand, ware), figure)));
             }
         }
-        let mut loads = HashMap::new();
+        let mut loads = Table::default();
         for on in [On::Boat, On::Deck] {
             let wares: Vec<_> = sets.wares(on)?.into_iter().collect();
             loads.extend(making.wares(gpu, renderer, &wares, 0)?.map(|(ware, figure)| ((on, ware), figure)));
@@ -283,9 +284,9 @@ impl Cast {
         clips.sort_unstable();
         clips.dedup_by_key(|clip| (clip.0, clip.1, clip.2));
         let read = many(&clips, |(_, clip, round, set, name)| sets.get(*set).clip(name, clip, *round).with_context(|| clip.to_string()))?;
-        let motions: HashMap<(usize, &str, bool), Motion> =
+        let motions: Table<(usize, &str, bool), Motion> =
             clips.iter().zip(read).map(|((rig, name, round, ..), clip)| ((*rig, *name, *round), making.motion(clip, *rig, *round))).collect();
-        let acts: HashMap<_, _> = ways.iter().map(|(what, (rig, ..), way, holds)| {
+        let acts: Table<_, _> = ways.iter().map(|(what, (rig, ..), way, holds)| {
             let puffs = way.puffs.iter().filter_map(|(at, name)| Some((*at, air?.number(name)?))).collect();
             (*what, Act { motion: motions[&(*rig, &way.clip[..], way.round)], holds: *holds, puffs })
         }).collect();
@@ -298,7 +299,7 @@ impl Cast {
             let of = &shelf.kinds[kind];
             (kind, making.figure(Figure::of(&shelf.models[of.model], of.levels.clone(), of.radius)))
         }).collect();
-        let mut ships = HashMap::new();
+        let mut ships = Table::default();
         for who in all {
             if let Who::Ship(folk) = who
                 && let Some(site) = sets.ship_site(*folk)?
@@ -379,7 +380,7 @@ impl Making {
     /// A part of a house.
     fn part(&mut self, Dwelling { home, loaded, .. }: &Dwelling, part: &Part) -> Works {
         let of = self.bare(&part.bones);
-        let figure = self.figure(Figure::part(&home.model, loaded, part.mesh, &part.bones, (1, STAMPS)));
+        let figure = self.figure(Figure::part(&home.model, loaded, part.mesh, &part.bones, (1, HOUSES)));
         let mut motions: Vec<Motion> = part.clips.iter().map(|clip| self.motion(clip.clone(), of, false)).collect();
         let still = motions.remove(0).clip;
         Works { figure, still, motions }

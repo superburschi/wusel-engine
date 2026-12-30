@@ -2799,6 +2799,7 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             draw_debug(r, &view);
             show(r, frame);
             r.turn = ahead::Turn::of(began);
+            r.fps.land = r.table.as_ref().and_then(|t| t.solid_size());
             r.fps.frame(interval, now.elapsed(), sim);
             r.debug.frame(interval, now.elapsed());
             r.window.request_redraw();

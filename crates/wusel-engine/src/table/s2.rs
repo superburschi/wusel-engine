@@ -544,6 +544,10 @@ impl Table for Screen {
         self.table.is_loading()
     }
 
+    fn solid_size(&self) -> Option<(f32, f32)> {
+        self.table.solid_size()
+    }
+
     fn waits_for(&self) -> Option<String> {
         (self.table.solid() == Solid::Coming && self.solid_waits > 1.0).then(|| tr!("look-3d-coming"))
     }

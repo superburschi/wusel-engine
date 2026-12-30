@@ -33,6 +33,8 @@ pub enum Sort {
     Rock,
     /// Whatever isn't in the way
     Small,
+    /// Somebody made it, so there is only one like it, as large as it is and always with its front to +z
+    Made,
     /// And whose it is
     Flag(usize),
 }
@@ -47,6 +49,10 @@ pub const fn rock(file: &'static str, size: f32) -> What {
 
 pub const fn small(file: &'static str, size: f32) -> What {
     What { file, size, left: None, sort: Sort::Small }
+}
+
+pub const fn made(file: &'static str, size: f32) -> What {
+    What { file, size, left: None, sort: Sort::Made }
 }
 
 pub struct Thing {
@@ -72,6 +78,8 @@ pub enum Game {
 pub enum Country {
     #[default]
     Green,
+    /// That of the second game: green, with a savannah where others have a desert
+    Plains,
     /// That of the Tenth: green, but its earth is khaki
     Khaki,
     /// Burned by volcanoes: olive and brown, with bare trees and moors
@@ -92,7 +100,7 @@ pub(crate) enum Coat {
 impl From<Landscape> for Country {
     fn from(landscape: Landscape) -> Country {
         match landscape {
-            Landscape::Greenland => Country::Green,
+            Landscape::Greenland => Country::Plains,
             Landscape::Wasteland => Country::Waste,
             Landscape::Winterworld => Country::Winter,
         }
@@ -104,7 +112,7 @@ impl Country {
     fn tree(self, kind: u8) -> What {
         let kind = usize::from(kind % 9);
         match self {
-            Country::Green | Country::Khaki => [
+            Country::Green | Country::Plains | Country::Khaki => [
                 tree("cypress", 0.95),
                 tree("birch", 0.95),
                 tree("round", 0.85),
@@ -150,6 +158,8 @@ impl Country {
             // (that is how its pictures have them: fields and palms stay as they are)
             (Country::Winter, "palm" | "lowpalm" | "wheat" | "vines" | "pile") => ([1.0; 3], Coat::None),
             (Country::Winter, _) => ([1.0; 3], Coat::Snow),
+            // The 10th's are of black lava, those of the second game of pale stone
+            (_, "spire" | "peak" | "crag") => ([1.9, 1.75, 1.6], Coat::None),
             _ => ([1.0; 3], Coat::None),
         }
     }
@@ -235,9 +245,13 @@ impl Game {
     /// What lies about, by the picture the game has for it.
     pub fn lying(self, picture: MapPicture) -> Option<What> {
         match picture {
-            MapPicture::Map(number) => decoration(number),
+            // (there straw on bare earth, here weeds in the green)
+            MapPicture::Map(number) => decoration(number).map(|what| match what.file {
+                STUBBLE if self == Game::First => What { size: 0.75, left: Some(0.9), ..what },
+                _ => what,
+            }),
+            MapPicture::Mission { file, index } => found_there(file, index),
             MapPicture::First(number) => first_object(number.try_into().ok()?),
-            _ => None,
         }
     }
 
@@ -248,14 +262,20 @@ impl Game {
 
     /// Granite to be cut, of which so much is left.
     pub fn granite(self, left: f32) -> What {
-        let size = match self {
-            Game::First => 0.72,
-            Game::Second => 1.15,
-            Game::Tenth => 0.9,
-            Game::Third => 0.66,
-            Game::Fourth => 1.0,
+        let (file, size, left) = match self {
+            // (without the spire that only whole heaps of the second game have)
+            Game::First => ("heap", 0.55, left * 0.8),
+            Game::Second => ("heap", 1.0, left),
+            Game::Tenth => ("granite", 0.9, left),
+            Game::Third => ("granite", 0.66, left),
+            Game::Fourth => ("granite", 1.0, left),
         };
-        What { file: "granite", size, left: Some(left), sort: Sort::Rock }
+        What { file, size, left: Some(left), sort: Sort::Rock }
+    }
+
+    /// How far the edge of such a heap is from its middle, to the side.
+    pub fn edge(self, left: f32) -> f32 {
+        self.granite(left).size * (0.75 + 2.45 * left)
     }
 
     /// Of these fields.
@@ -418,7 +438,7 @@ pub fn sown(land: &Land, node: (i32, i32), country: Country) -> Option<What> {
             8 => small("flowers", 0.4),
             _ => small("pebbles", 0.35),
         },
-        Ground::Steppe | Ground::Earth | Ground::HighMeadow => [small("grass", 0.42), small("pebbles", 0.45)][usize::from(dice(1) > 0.7)],
+        Ground::Steppe | Ground::Savannah | Ground::Straw | Ground::Earth | Ground::HighMeadow => [small("grass", 0.42), small("pebbles", 0.45)][usize::from(dice(1) > 0.7)],
         Ground::Thaw => [small("grass", 0.42), small("fern", 0.5)][usize::from(dice(1) > 0.7)],
         Ground::Rock | Ground::Scree | Ground::Desert | Ground::Tundra => small("pebbles", 0.6),
         _ => return None,
@@ -494,15 +514,18 @@ pub fn first_object(object: u8) -> Option<What> {
         o::PINE..o::PALM => tree("fir", 0.55),
         o::PALM..o::WATER_TREE => tree("palm", 0.62),
         28..=31 => tree("willow", 0.3),
-        o::STONE..o::SANDSTONE => Game::First.granite(f32::from(80 - object) / 8.0),
-        o::SANDSTONE => rock("sandstone", 1.3),
-        81 => rock("sandstone", 0.75),
-        o::CROSS | o::SMALL_STONE => small("pebbles", 0.6),
-        85 => rock("sandstone", 0.45),
+        o::STONE..o::SANDSTONE => Game::First.granite((f32::from(80 - object) - 0.5) / 8.0),
+        o::SANDSTONE => What { left: Some(1.0), ..rock("brownheap", 1.0) },
+        81 => What { left: Some(0.5), ..rock("brownheap", 1.0) },
+        o::CROSS => made("cross", 0.9),
+        o::SMALL_STONE => What { left: Some(0.0), ..rock("heap", 0.45) },
+        85 => What { left: Some(0.0), ..rock("brownheap", 0.65) },
+        o::SKELETON => small("bones", 0.55),
+        87 => small("skull", 0.5),
         o::STUMP => small("stump", 0.8),
         o::WATER_STONE | 89 => rock("pebbles", 1.4),
-        o::CACTUS | 91 => rock("cactus", 0.9),
-        o::DEAD_TREE => tree("dead", 0.45),
+        o::CACTUS | 91 => rock("cactus", 0.42),
+        o::DEAD_TREE => tree("bare", 0.3),
         _ => return None,
     })
 }
@@ -527,8 +550,11 @@ pub fn terrain(landscape: Landscape, id: u8) -> Ground {
             // (in the green country that is the coast's pale sand)
             "desert" if landscape == Landscape::Greenland => Ground::Beach,
             "desert" | "wasteland" => Ground::Desert,
-            "savannah" | "steppe" | "d steppe" => Ground::Steppe,
+            // (both feed less than a meadow does, the steppe the least: one has to see it)
+            "savannah" => Ground::Savannah,
+            "steppe" => Ground::Straw,
             "l steppe" => Ground::Earth,
+            "d steppe" => Ground::Steppe,
             "meadow flowers" | "flower pasture" => Ground::Flowers,
             "taiga" | "tundra" | "tundra flower" => Ground::Tundra,
             "ice" => Ground::Ice,
@@ -537,23 +563,93 @@ pub fn terrain(landscape: Landscape, id: u8) -> Ground {
     }
 }
 
-/// What lies about on maps of the second game, by the number of its picture.
+/// Tufts of what is left of a field; there are several on each, see [`tufts`].
+pub const STUBBLE: &str = "stubble";
+
+/// Where the tufts of a cut field are, from its middle, if they are as large as in the second game.
+pub fn tufts() -> impl Iterator<Item = [f32; 2]> {
+    let row = |z: i32, many: i32| (0..many).map(move |i| [(i as f32 - (many - 1) as f32 / 2.0) * 1.45, z as f32 * 1.15]);
+    row(-1, 3).chain(row(0, 4)).chain(row(1, 3))
+}
+
+/// What lies about on maps of the second game, by the number of its picture. As large as there, where a field is 56
+/// pixels wide and six units here.
 pub fn decoration(picture: usize) -> Option<What> {
     Some(match picture {
-        500 | 552 => small("mushroom", 1.0),
-        501 => small("toadstool", 0.8),
-        502..=504 | 553..=557 => small("pebbles", 0.9),
+        500 | 550 => small("mushroom", 0.9),
+        501 => small("toadstool", 0.6),
+        502 => small("pebbles", 0.5),
+        503 | 551 => small("pebbles", 0.75),
+        504 | 552 => rock("palestone", 0.4),
         505 => small("branch", 1.6),
-        506 => tree("dead", 0.62),
-        510 => small("redflowers", 0.9),
-        511 | 542..=544 => rock("bush", 0.9),
-        512 => rock("granite", 0.9),
-        513 | 514 => rock("cactus", 1.0),
-        515 | 545..=547 => small("reed", 0.8),
-        558 => small("fern", 1.0),
-        559 => small("whiteflowers", 0.8),
+        506 => tree("bare", 0.5),
+        507 => small("skeleton", 1.5),
+        508 => small("bones", 1.0),
+        509 => small("redflowers", 0.65),
+        510 | 542 => rock("bush", 0.75),
+        // (the only one of these that is in the way)
+        511 => rock("palestone", 1.3),
+        512 => rock("cactus", 0.9),
+        513 => rock("cactus", 0.7),
+        514 => small("reed", 0.75),
+        515 => small("grass", 0.9),
+        531 => small("stump", 0.55),
+        // What is left of a field, with either kind of grain
+        536 | 541 => What { left: Some(0.1), ..small(STUBBLE, 1.0) },
+        543 => rock("bush", 0.55),
+        544 => small("bush", 0.35),
+        545 => small("reed", 0.6),
+        546 => small("reed", 0.45),
+        553 => small("pebbles", 1.4),
+        554 => small("pebbles", 1.1),
+        555 => small("pebbles", 0.9),
+        556 => small("fern", 1.0),
+        557 => small("blueflowers", 0.7),
+        558 => small("grass", 0.55),
+        559 => made("snowman", 1.0),
+        560 => made("gate", 1.0),
+        561 => made("opengate", 1.0),
         _ => return None,
     })
+}
+
+/// The files with pictures for the missions of the second game, and how many numbers each has. (Every second one is a
+/// shadow)
+const MISSIONS: [usize; 6] = [2, 32, 10, 2, 2, 6];
+
+/// What lies about on maps of the second game and has its picture in one of the files for its missions.
+pub fn found_there(file: usize, index: usize) -> Option<What> {
+    Some(match (file, index) {
+        (0, 0) => made("wreck", 1.0),
+        // Seven groups of spires of rock, from small ones to large ones
+        (1, 0) => rock("crag", 0.3),
+        (1, 2) => rock("peak", 0.28),
+        (1, 4) => rock("spire", 0.3),
+        (1, 6) => rock("spire", 0.33),
+        (1, 8) => rock("peak", 0.45),
+        (1, 10) => rock("spire", 0.42),
+        (1, 12) => rock("peak", 0.5),
+        (1, 20) => tree("dead", 0.75),
+        (1, 22) => tree("dead", 0.82),
+        (1, 30) => rock("ribs", 1.0),
+        (2, 0) => made("camp", 1.0),
+        (2, 2) => made("hutruin", 1.0),
+        (2, 4) => made("towerruin", 1.0),
+        (2, 6) => made("castleruin", 1.0),
+        (2, 8) => made("doll", 1.0),
+        (3, 0) => made("boat", 1.0),
+        (4, 0) => made("scrolls", 1.0),
+        (5, 0) => made("whale", 1.0),
+        (5, 2) => made("whaleleft", 1.0),
+        (5, 4) => made("cave", 1.0),
+        _ => return None,
+    })
+}
+
+/// All that [`decoration`] and [`found_there`] have a model for.
+pub fn all_lying() -> impl Iterator<Item = What> {
+    let missions = MISSIONS.into_iter().enumerate().flat_map(|(file, many)| (0..many).filter_map(move |index| found_there(file, index)));
+    (500..=561).filter_map(decoration).chain(missions)
 }
 
 fn second(path: &Path) -> Result<Known> {
@@ -574,8 +670,8 @@ fn second(path: &Path) -> Result<Known> {
         cover[i] = [below, right].map(|id| terrain(landscape, id));
         let what = match map.object(x, y) {
             Some(Object::Tree { kind, .. }) => Game::Second.tree(kind, landscape.into()),
-            Some(Object::Granite { size, .. }) => Game::Second.granite((f32::from(size) + 1.0) / 6.0),
-            Some(Object::Decoration { picture: MapPicture::Map(number), .. }) => match decoration(number) {
+            Some(Object::Granite { size, .. }) => Game::Second.granite((f32::from(size) + 0.5) / 6.0),
+            Some(Object::Decoration { picture, .. }) => match Game::Second.lying(picture) {
                 Some(what) => what,
                 None => continue,
             },
@@ -727,6 +823,26 @@ mod tests {
         // The neighbour in the south-east, where the flag is
         let (c, r) = Game::Tenth.node(&shape, (3, 4));
         assert_eq!(Game::Tenth.node(&shape, (3, 3)), (c + 4, r + 4));
+    }
+
+    /// Whatever may lie on a map of the first or the second game has a model.
+    #[test]
+    fn all_objects_of_maps_have_models() {
+        use wusel_formats_s2::map::Object;
+        let mut without = Vec::new();
+        let mut pictures = 0;
+        for (kind, index) in (0..=255).flat_map(|kind| (0..=255).map(move |index| (kind, index))) {
+            if let Some(Object::Decoration { picture, .. }) = Object::read(kind, index) {
+                pictures += 1;
+                if Game::Second.lying(picture).is_none() {
+                    without.push(format!("II: {kind:#x} {index:#x} {picture:?}"));
+                }
+            }
+        }
+        assert!(pictures >= 0x36, "{pictures}");
+        // (what is less than 72 are trees and signs, and beyond 92 fields and what is felled)
+        without.extend((72..=92).filter(|o| first_object(*o).is_none()).map(|o| format!("I: {o}")));
+        assert!(without.is_empty(), "{without:#?}");
     }
 
     #[test]

@@ -283,22 +283,39 @@ impl Picture {
             true => (0, size[i] as i64 - 1),
             false => (ends[i].0.floor() as i64, ends[i].1.ceil() as i64),
         });
+        let turned = if (b[0] - a[0]) * (c[1] - a[1]) > (b[1] - a[1]) * (c[0] - a[0]) { 1.0 } else { -1.0 };
         let sides = [(a, b), (b, c), (c, a)].map(|(from, to)| {
             let across = [to[1] - from[1], from[0] - to[0]];
             let long = across[0].hypot(across[1]).max(1e-6);
-            (from, across.map(|x| x / long))
+            (from, across.map(|x| x / long * turned))
         });
-        let turned = if (b[0] - a[0]) * (c[1] - a[1]) > (b[1] - a[1]) * (c[0] - a[0]) { 1.0 } else { -1.0 };
         let least = (least * 255.0).ceil() as u8;
+        let (wide, high) = (i64::from(self.width), i64::from(self.height));
         (ends[1].0..=ends[1].1).all(|y| {
-            (ends[0].0..=ends[0].1).all(|x| {
-                // More than a pixel and its neighbour outside of one side?
-                let out = |(from, across): &([f32; 2], [f32; 2])| {
-                    ((x as f32 - from[0]) * across[0] + (y as f32 - from[1]) * across[1]) * turned > 1.5
-                };
-                let at = y.rem_euclid(i64::from(self.height)) * i64::from(self.width) + x.rem_euclid(i64::from(self.width));
-                self.rgba[at as usize * 4 + 3] >= least || (!all && sides.iter().any(out))
-            })
+            // Those of this row that are not more than a pixel and its neighbour outside of a side
+            let (mut from, mut to) = (ends[0].0 as f32, ends[0].1 as f32);
+            for (corner, across) in sides.iter().filter(|_| !all) {
+                let rest = 1.5 - (y as f32 - corner[1]) * across[1];
+                if across[0].abs() > 1e-6 {
+                    let end = corner[0] + rest / across[0];
+                    if across[0] > 0.0 { to = to.min(end) } else { from = from.max(end) }
+                } else if rest < 0.0 {
+                    return true;
+                }
+            }
+            let (mut from, to) = (from.ceil() as i64, to.floor() as i64 + 1);
+            let row = &self.rgba[(y.rem_euclid(high) * wide) as usize * 4..][..wide as usize * 4];
+            while from < to {
+                let x = from.rem_euclid(wide);
+                let many = (to - from).min(wide - x);
+                let pixels = &row[x as usize * 4..(x + many) as usize * 4];
+                // (many at once: that is what processors are fast at)
+                if pixels.chunks(256).any(|some| some.chunks_exact(4).fold(false, |hole, p| hole | (p[3] < least))) {
+                    return false;
+                }
+                from += many;
+            }
+            true
         })
     }
 }
@@ -342,6 +359,21 @@ impl Mesh {
 }
 
 impl Model {
+    /// Puts another one beside it, which hangs on the same bones if on any.
+    pub fn with(&mut self, other: Model) {
+        let (pictures, materials) = (self.pictures.len(), self.materials.len());
+        self.pictures.extend(other.pictures);
+        self.materials.extend(other.materials.into_iter().map(|mut material| {
+            let maps = [&mut material.colour_map, &mut material.normal_map, &mut material.surface_map, &mut material.shade_map, &mut material.glow_map];
+            maps.into_iter().flatten().for_each(|map| map.picture += pictures);
+            material
+        }));
+        self.meshes.extend(other.meshes.into_iter().map(|mut mesh| {
+            mesh.parts.iter_mut().for_each(|part| part.material += materials);
+            mesh
+        }));
+    }
+
     /// Makes one mesh of all, with one part for each material.
     pub fn join(&mut self) {
         let mut all = Mesh::default();
@@ -439,6 +471,19 @@ mod tests {
             pictures: vec![Picture::new(32, 16, rgba).into()],
             bones: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_model_beside_another_one_keeps_its_own_pictures() {
+        let mut both = squares();
+        let mut other = squares();
+        other.materials[0].alpha = Alpha::Blend;
+        both.with(other);
+        both.join();
+        assert_eq!((both.meshes.len(), both.pictures.len()), (1, 2));
+        let shown = both.meshes[0].parts.iter().map(|p| (p.indices.clone(), &both.materials[p.material]));
+        let shown = shown.map(|(indices, m)| (indices, m.alpha, m.colour_map.as_ref().map(|map| map.picture))).collect::<Vec<_>>();
+        assert_eq!(shown, [(0..12, Alpha::Cut(0.5), Some(0)), (12..24, Alpha::Blend, Some(1))]);
     }
 
     /// A few bytes that say they are a picture of 1.6 billion pixels: refused before there is room for it.

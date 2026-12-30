@@ -69,6 +69,10 @@ terms! {
     /// A house.
     House {
         Headquarters "headquarters",
+        /// The seat of each player in I
+        KnightsCastle "knights-castle" => Castle,
+        /// What Romans sleep in who have just been washed ashore in II
+        Tent "tent" => Headquarters,
         // For soldiers, from small to large
         Barracks "barracks",
         Guardhouse "guardhouse",
@@ -271,6 +275,9 @@ terms! {
     Puff {
         /// Dust where a house falls in
         Collapse "collapse",
+        /// Of a house that burns: its flames, and what rises from them
+        Flames "flames",
+        Reek "reek",
         ShipWake "ship-wake",
         BoatWake "boat-wake",
         /// Out of the charburner's pile

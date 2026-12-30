@@ -345,6 +345,19 @@ impl Table {
         self.solid.state(&self.shared)
     }
 
+    /// The part of the window's size the land in 3D is drawn in, each way, and the milliseconds the card took
+    /// for the last picture it has told of.
+    pub fn solid_size(&self) -> Option<(f32, f32)> {
+        let shown = self.places.iter().find_map(|p| self.shared.solid(p.viewer))?;
+        let pace = &shown.show.renderer.pace;
+        Some((pace.part(), pace.last))
+    }
+
+    /// Where something grows or lies that is missing in 3D because nobody has a model of it.
+    pub fn solid_gaps(&self) -> Vec<(u16, u16)> {
+        self.places.iter().filter_map(|p| self.shared.solid(p.viewer)).flat_map(|played| played.second.gaps()).collect()
+    }
+
     /// Waits until it can be shown in 3D, if it shall be: for pictures and tests.
     pub fn finish_solid(&mut self, gpu: &Gpu, state: &State) {
         self.solid_goes_on(gpu, state, true);
@@ -937,6 +950,9 @@ impl Table {
             wusel_input::action::Action::Order | wusel_input::action::Action::RightClick => Some(false),
             _ => None,
         };
+        for (i, place) in self.places.iter().enumerate() {
+            self.input.player_mut(i).touch.turns = self.shared.solid(place.viewer).is_some();
+        }
         let clock = self.shared.clock;
         for (i, out) in self.input.update(clock, &views) {
             if i >= self.places.len() {
@@ -1564,16 +1580,22 @@ impl Table {
             let mut busy = vec![false; self.shared.viewers.len()];
             let (round, later): (Vec<_>, Vec<_>) =
                 waiting.into_iter().partition(|&i| !std::mem::replace(&mut busy[self.places[i].viewer], true));
+            let goes_on = later.is_empty() && !self.shared.bare && !self.sharpen.is_on();
+            // (then the size of the land in 3D goes by all that is drawn, the interface as well)
+            let alone = round.first().filter(|_| goes_on && round.len() == 1).map(|&i| self.places[i].viewer);
             for &i in &round {
+                if let Some(solid) = &mut self.shared.viewers[self.places[i].viewer].solid {
+                    solid.show.whole = alone.is_some();
+                }
                 self.world(gpu, state, now, i);
             }
-            let goes_on = later.is_empty() && !self.shared.bare && !self.sharpen.is_on();
             if goes_on {
                 self.interfaces(gpu, state);
             }
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             {
-                let mut pass = pass(&mut encoder, &land, load);
+                let watch = alone.and_then(|v| self.shared.solid(v)?.show.renderer.last());
+                let mut pass = watched(&mut encoder, &land, load, watch);
                 for &i in round.iter().filter(|_| !self.shared.blind) {
                     let place = &self.places[i];
                     let crate::layout::Area { x, y, w, h } = place.area;
@@ -1586,6 +1608,9 @@ impl Table {
                     whole(&mut pass, &land);
                     self.renderer.draw(&mut pass, 0);
                 }
+            }
+            if let Some(solid) = alone.and_then(|v| self.shared.viewers[v].solid.as_mut()) {
+                solid.show.renderer.done(&mut encoder);
             }
             gpu.queue.submit([encoder.finish()]);
             if goes_on {
@@ -1617,26 +1642,33 @@ impl Table {
         let place = &self.places[i];
         let (camera, size, view) = (place.camera(), place.area.size(), place.view(&self.shared));
         let seen = Seen::new(place, &self.shared);
-        let mut window = seen.window;
+        let window = seen.window;
         let mut marks = self.marks(state, i, &seen);
         let mut placed = Vec::new();
         if view.is_some() {
-            // (one sees to the horizon)
-            window = solid::all(place.land(&self.shared));
             placed = seen.marks(std::mem::take(&mut marks));
         }
+        let clicks = |mark: &Mark| matches!(mark.what, MarkInfo::Site(_) | MarkInfo::Military | MarkInfo::Target);
+        let marked = placed.iter().filter(|(mark, ..)| clicks(mark)).map(|(mark, ..)| (mark.x, mark.y)).collect();
         let mut roads: Vec<&Road> = place.sent.iter().map(|s| &s.0).collect();
         roads.extend(place.ui.road());
         let preview = self.preview(state, i);
         roads.extend(&preview);
         let smooth = self.shared.options.smooth;
         let viewer = &mut self.shared.viewers[place.viewer];
-        viewer.eyes.show(state, now, &window);
+        let mut rows = 0..0;
+        if view.is_some() {
+            // (one sees to the horizon)
+            rows = viewer.eyes.show_on(state, now);
+        } else {
+            viewer.eyes.forget();
+            viewer.eyes.show(state, now, &window);
+        }
         viewer.eyes.scene.marks = marks;
         let hidden: Vec<_> = roads.iter().flat_map(|r| lay(&mut viewer.eyes.scene.land, r)).collect();
         viewer.view.smooth = smooth;
         if let (Some(view), Some(solid)) = (&view, &mut viewer.solid) {
-            solid.tell(&viewer.eyes.scene);
+            solid.tell_on(&viewer.eyes.scene, rows);
             solid.prepare(gpu, size, view);
             let marks = placed.iter().map(|(mark, at, zoom)| (mark, *at, *zoom));
             viewer.view.prepare_marks(gpu, size, &viewer.eyes.scene, &camera, marks);
@@ -1647,6 +1679,7 @@ impl Table {
             viewer.eyes.scene.land.roads[node] = old;
         }
         viewer.eyes.scene.marks.clear();
+        self.places[i].marked = marked;
     }
 
     /// An observation window's part of the world.
@@ -1921,6 +1954,16 @@ fn pass<'a>(
     target: &wgpu::TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPass<'a> {
+    watched(encoder, target, load, None)
+}
+
+/// One that tells when it is over.
+fn watched<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+    load: wgpu::LoadOp<wgpu::Color>,
+    timestamp_writes: Option<wgpu::RenderPassTimestampWrites>,
+) -> wgpu::RenderPass<'a> {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("table"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1929,6 +1972,7 @@ fn pass<'a>(
             resolve_target: None,
             ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
         })],
+        timestamp_writes,
         ..Default::default()
     })
 }

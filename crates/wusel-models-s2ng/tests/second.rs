@@ -17,9 +17,9 @@ use wusel_models_s2ng::Tenth;
 use wusel_view_3d::free::Files;
 use wusel_view_3d::maps;
 use wusel_view_3d::pick::Under;
-use wusel_view_3d::second::{Choice, Second, folk, house, names, trade, ware};
+use wusel_view_3d::second::{Choice, Second, folk, homes, house, names, trade, ware};
 use wusel_view_3d::set::On;
-use wusel_view_3d::terms::{Beast, Doing, Folk, Puff, Who};
+use wusel_view_3d::terms::{Beast, Doing, Folk, House, Puff, Who};
 use wusel_view_3d::view::{Played, Sources};
 use wusel_view_s2::look::*;
 use wusel_view_s2::scene::{Fog, Grid, Land, Player, RoadKind, Scene, Thing, Way, What};
@@ -126,7 +126,7 @@ fn every_word_of_the_second_game_has_its_own_thing() {
         assert!(played.stage.cast.body(Who::Ship(by)).is_some() && played.stage.cast.ship_site(by).is_some());
     }
     for good in Good::ALL {
-        assert!(played.stage.stock.ware(ware(good), (0, 0), [0.0; 3]).is_some(), "{good:?} lies there");
+        assert!(played.stage.stock.ware(ware(good), (0, 0), [0.0; 2], |_, _| 0.0).is_some(), "{good:?} lies there");
         assert!(played.stage.cast.load(On::Boat, ware(good)).is_some(), "{good:?} in a boat");
         let body = played.stage.cast.body(Who::Person(Folk::Roman, trade(Job::Builder))).expect("a builder");
         assert!(played.stage.cast.act(body, Doing::Walk, Some(ware(good))).holds.is_some(), "{good:?} is carried");
@@ -250,6 +250,38 @@ fn a_house_grows_and_falls() {
     assert_eq!(places(played), empty);
 }
 
+#[test]
+fn the_first_night_is_spent_in_a_tent() {
+    played!(played);
+    let empty = standing(played);
+    let kinds = |played: &Played, house| {
+        let home = &played.stage.stock.homes[played.stage.stock.home(Folk::Roman, house).expect("a model")];
+        (home.kind, home.shown, home.home.flags.len())
+    };
+    let (castle, _, none) = kinds(played, House::Headquarters);
+    let (tent, shown, flags) = kinds(played, House::Tent);
+    assert_eq!((shown, none, flags), (House::Tent, 0, 1));
+    let tell = |played: &mut Played, stage| {
+        let info = BuildingInfo { stage, ..BuildingInfo::new(Building::Headquarters, Nation::Romans) };
+        played.tell(&at(1.0, vec![thing(10, 10, What::Building(info))]));
+        standing(played)
+    };
+    let there = tell(played, Stage::Tent);
+    assert_eq!((there.get(&tent), there.get(&castle)), (Some(&1), None));
+    assert_eq!(there.values().sum::<usize>(), empty.values().sum::<usize>() + 2, "the tent and its flag");
+    // The next mission begins in the same place
+    let there = tell(played, Stage::Finished);
+    assert_eq!((there.get(&tent), there.get(&castle)), (None, Some(&1)));
+}
+
+#[test]
+fn knights_live_in_a_castle_of_their_own() {
+    let first = Scene::new(Land { grid: Grid::FIRST, ..Land::new(Landscape::Greenland, SIZE.0, SIZE.1, 8) }, vec![]);
+    let (first, second) = (homes(&first), homes(&meadow()));
+    assert!(first.contains(&House::KnightsCastle) && !first.contains(&House::Headquarters) && !first.contains(&House::Tent));
+    assert!(second.contains(&House::Headquarters) && second.contains(&House::Tent) && !second.contains(&House::KnightsCastle));
+}
+
 /// The first game counts its ground and what lies about by numbers of its own.
 #[test]
 fn the_land_of_the_first_game_is_its_own() {
@@ -270,6 +302,38 @@ fn the_land_of_the_first_game_is_its_own() {
         }
     }
     assert!(lie > 100, "{lie} things");
+}
+
+#[test]
+fn whatever_lies_about_in_the_second_game_is_there() {
+    use wusel_formats_s2::map::{Map, Object};
+    played!(played);
+    for what in maps::all_lying() {
+        assert!(!played.stage.stock.nature(what.file).is_empty(), "{}", what.file);
+    }
+    // And its maps have nothing else (`WUSEL_DATA_S2`)
+    let Some(second) = std::env::var_os("WUSEL_DATA_S2") else { return };
+    let mut folders = std::env::split_paths(&second).collect::<Vec<_>>();
+    let mut seen = BTreeSet::new();
+    while let Some(folder) = folders.pop() {
+        for path in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let map = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("swd") || e.eq_ignore_ascii_case("wld"));
+            let Some(map) = map.then(|| Map::open(&path).ok()).flatten() else { continue };
+            let (width, height) = (map.header.width, map.header.height);
+            for (x, y) in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {
+                if let Some(Object::Decoration { picture, .. }) = map.object(x, y)
+                    && seen.insert(format!("{picture:?}"))
+                {
+                    assert!(maps::Game::Second.lying(picture).is_some(), "{picture:?} at {x}, {y} of {}", path.display());
+                }
+            }
+        }
+    }
+    assert!(seen.len() > 40, "{} pictures", seen.len());
 }
 
 #[test]
@@ -325,6 +389,41 @@ fn whatever_is_no_longer_told_is_gone() {
 }
 
 #[test]
+fn what_stands_in_rows_that_are_not_told_stays() {
+    played!(played);
+    let empty = places(played);
+    let tree = |x, y| thing(x, y, What::Nature(NatureInfo::Tree { kind: 0, phase: TreePhase::Grown }, None));
+    let pile = thing(20, 20, What::Nature(NatureInfo::Pile(PileInfo::Cover(100)), None));
+    let house = thing(6, 24, What::Building(BuildingInfo::new(Building::Well, Nation::Romans)));
+    played.tell(&at(1.0, vec![tree(4, 4), tree(12, 12), pile, house]));
+    let all = places(played);
+    let far = |all: &BTreeSet<(usize, [i32; 3])>| all.iter().filter(|t| !empty.contains(*t)).count();
+
+    // Trees and piles may be left out in other rows, houses may not
+    played.tell_on(&at(1.1, vec![tree(4, 4), house]), 0..8);
+    assert_eq!(places(played), all);
+    played.tell_on(&at(1.2, vec![house]), 0..8);
+    let fewer = places(played);
+    assert!(fewer.is_subset(&all) && far(&fewer) < far(&all), "the tree in one of the rows is gone");
+    played.tell_on(&at(1.3, vec![house]), 8..16);
+    let fewest = places(played);
+    assert!(fewest.is_subset(&fewer) && far(&fewest) < far(&fewer), "and now the other one");
+    played.tell_on(&at(1.4, Vec::new()), 0..8);
+    let pile_only = places(played);
+    played.tell_on(&at(1.5, Vec::new()), 16..32);
+    assert!(pile_only.len() >= places(played).len());
+    assert_eq!(places(played), empty);
+
+    // One that begins to fall makes room at once
+    played.tell(&at(2.0, vec![tree(4, 4), tree(12, 12)]));
+    let there = standing(played).values().sum::<usize>();
+    let falls = thing(12, 12, What::Nature(NatureInfo::Tree { kind: 0, phase: TreePhase::Falling(progress(0.1, 2.4)) }, None));
+    played.tell_on(&at(2.1, vec![falls]), 24..32);
+    assert_eq!(standing(played).values().sum::<usize>(), there - 1);
+    assert_eq!(played.stage.movers().len(), 1);
+}
+
+#[test]
 fn nobody_sees_through_the_fog() {
     played!(played);
     let empty = places(played);
@@ -375,7 +474,7 @@ fn a_stone_of_the_border_makes_room() {
         let index = scene.land.index(x, y);
         scene.land.stones[index][0] = 1;
         played.tell(&scene);
-        let kind = played.stage.stock.border([0.0; 3], false, COLOURS[0]).expect("a stone").0;
+        let kind = played.stage.stock.border([0.0; 3], 1.0, false, COLOURS[0]).expect("a stone").0;
         let mut found = Vec::new();
         played.show.crowd.each([-1e3; 2], [1e3; 2], |k, place| found.extend((k == kind).then_some([place.at[0], place.at[2]])));
         assert_eq!(found.len(), 1);
@@ -389,6 +488,40 @@ fn a_stone_of_the_border_makes_room() {
     // (a mushroom is no tree)
     assert!(far(stone(played, 9, 9, Some(NatureInfo::Decoration(MapPicture::Map(0))))) < 0.01);
     assert!(far(stone(played, 9, 9, None)) < 0.01);
+}
+
+#[test]
+fn stones_stand_halfway_and_beside_roads() {
+    played!(played);
+    let stones = |played: &mut Played, scene: &Scene| {
+        played.tell(scene);
+        let kind = played.stage.stock.border([0.0; 3], 1.0, false, COLOURS[0]).expect("a stone").0;
+        let mut found = Vec::new();
+        played.show.crowd.each([-1e3; 2], [1e3; 2], |k, place| found.extend((k == kind).then_some([place.at[0], place.at[2]])));
+        found
+    };
+    let mut scene = at(1.0, Vec::new());
+    let index = scene.land.index(9, 9);
+    scene.land.stones[index] = [1, 1, 0, 1];
+    let (node, east) = (played.place(9, 9), played.place(10, 9));
+    let half = [(node[0] + east[0]) / 2.0, node[1]];
+    let far = |from: [f32; 2], all: &[[f32; 2]]| all.iter().map(|at| (at[0] - from[0]).hypot(at[1] - from[1])).fold(f32::MAX, f32::min);
+    let all = stones(played, &scene);
+    assert_eq!(all.len(), 3);
+    assert!(far(node, &all) < 0.01 && far(half, &all) < 0.01, "{all:?}");
+
+    // Nobody walks through them
+    scene.land.set_road(9, 9, Direction::East, Some(RoadKind::Normal));
+    let all = stones(played, &scene);
+    assert_eq!(all.len(), 3);
+    let beside = |at: &[f32; 2]| (at[0] - at[0].clamp(node[0], east[0])).hypot(at[1] - node[1]);
+    assert!(all.iter().all(|at| beside(at) > 0.9), "{all:?}");
+    assert!(far(node, &all) < 1.3 && far(half, &all) < 1.3, "{all:?}");
+
+    // What nobody has seen does not show itself by them
+    let to = scene.land.index(10, 9);
+    scene.land.fog[to] = Fog::Unseen;
+    assert_eq!(stones(played, &scene).len(), 2);
 }
 
 #[test]
@@ -540,7 +673,7 @@ fn the_mouse_finds_what_is_drawn_there() {
         for (i, view) in views(played, x, y).iter().enumerate() {
             let sight = played.sight(view, PICTURE);
             let middle = sight.under([size[0] / 2.0, size[1] / 2.0]);
-            assert_eq!(middle, Under { node: Some((x, y)), house: None }, "camera {i}");
+            assert_eq!((middle.node, middle.house), (Some((x, y)), None), "camera {i}");
             let (mut seen, mut hidden, mut others) = (0, 0, 0);
             for (x, y) in (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))) {
                 for spot in sight.spots((x, y)) {
@@ -674,8 +807,9 @@ fn a_house_takes_its_shadow_with_it() {
         played.tell(&at(1000.0, things.clone()));
         played.tell(&at(1.0, things));
         let own = |played: &mut Played| wusel_gpu::shot::pixels(gpu, FORMAT, PICTURE, |target, w, h| played.draw(gpu, target, (w, h), &view)).expect("a picture");
-        // (another test may have left hills that are still being taken away)
+        // (grass has to grow, and another test may have left hills that are still being taken away)
         while { own(played); !played.show.settled() } {}
+        // (shadows far away are painted anew once in a while)
         for _ in 0..30 {
             own(played);
         }

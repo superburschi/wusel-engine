@@ -3,18 +3,20 @@
 //! The land of a map: the painted ground of The Settlers IV from the user's own copy, and close by
 //! free pictures ([`crate::free`]); and what grows and lies about there. What country it is decides on both.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use wusel_formats::landtex::{FIRST_SET, LandTextures};
-use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::land::{Look, PICTURES, Paint};
-use wusel_gpu3d::{Light, Place, Renderer, Terrain};
-use wusel_land::{Land, chance};
+use wusel_gpu3d::{Light, Place, Renderer};
+use wusel_land::chance;
 use wusel_model::Picture;
 
 use crate::Ground;
 use crate::free::Files;
+use crate::many::many;
 use crate::maps::{Coat, Country, Found, Sort as Of, What};
 use crate::stock::{Put, Stock};
 
@@ -89,6 +91,8 @@ const BARE: Sort = kind(("Ground080", 3.4, 0.4, 0.7), true, (42, 1.0), 1.55);
 fn paints(country: Country) -> Vec<(usize, Sort)> {
     match country {
         Country::Green => Vec::new(),
+        // (see `Ground::Savannah`)
+        Country::Plains => vec![(DESERT, KINDS[STEPPE].of(42, [1.3, 1.48, 0.82]))],
         // Dry earth and roads are khaki, not ochre, and sand is pale
         Country::Khaki => {
             let pale = kind(("Ground080", 5.0, 0.5, 0.7), true, (29, 1.0), 1.35);
@@ -129,9 +133,9 @@ fn pages(fourth: &Path) -> Result<LandTextures> {
     LandTextures::open(&fourth.join("Gfx"), FIRST_SET, true).with_context(|| format!("the ground of The Settlers IV in {}", fourth.display()))
 }
 
-fn painted(from: &LandTextures, page: usize, tint: [f32; 3]) -> Picture {
+fn painted(from: &LandTextures, page: usize, tint: [f32; 3], most: u32) -> Picture {
     let small = Picture::new(from.size, from.size, from.pages[page].clone());
-    larger(&small, PAINTED / from.size, tint)
+    larger(&small, (PAINTED.min(most) / from.size).max(1), tint)
 }
 
 /// So many times as large each way, without the steps of its pixels. Its edges fit to each other.
@@ -176,28 +180,26 @@ fn larger(small: &Picture, times: u32, tint: [f32; 3]) -> Picture {
     Picture::new(large as u32, large as u32, rgba)
 }
 
-/// `large`: how much larger than in the fourth game the painted ground is drawn. In other games
-/// one looks from farther away, compared with people.
-fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, country: Country) -> Result<Look> {
+/// `most`: side of the largest pictures. `large`: how much larger than in the fourth game the painted ground is
+/// drawn. In other games one looks from farther away, compared with people.
+fn look((fourth, files): (&Path, &Files), most: u32, grass: f32, large: f32, country: Country) -> Result<Look> {
     let pages = pages(fourth)?;
-    let tile = |kind: &Sort| -> Result<Paint> {
-        let (name, wide, depth, fine) = kind.close;
-        let of = |what: &str| files.picture(&format!("ground/{name}.{what}"));
-        let (colour, bumps) = (of("colour")?, of("bumps")?);
-        let (paint, across) = (painted(&pages, kind.page.0, kind.tint), PAGE.map(|p| p * kind.page.1 * large));
-        Ok(Paint { paint, across, colour, fine, bumps, wide, depth, turns: kind.turns })
-    };
     let mut kinds = KINDS;
     paints(country).into_iter().for_each(|(which, sort)| kinds[which] = sort);
-    // (reading the pictures takes most of the time to start)
-    let tiles: Vec<Result<Paint>> = std::thread::scope(|scope| {
-        let all: Vec<_> = kinds.iter().map(|k| scope.spawn(|| tile(k))).collect();
-        all.into_iter().map(|t| t.join().expect("a picture")).collect()
-    });
-    let tiles: Vec<Paint> = tiles.into_iter().collect::<Result<_>>()?;
+    // (several look alike from close by)
+    let close: BTreeSet<&str> = kinds.iter().map(|kind| kind.close.0).collect();
+    let close: Vec<_> = close.into_iter().flat_map(|name| [(name, "colour"), (name, "bumps")]).collect();
+    let pictures = many(&close, |(name, what)| files.picture(&format!("ground/{name}.{what}")).map(Arc::new))?;
+    let close: HashMap<_, _> = close.into_iter().zip(pictures).collect();
+    let tiles = many(&kinds, |kind| -> Result<Paint> {
+        let (name, wide, depth, fine) = kind.close;
+        let [colour, bumps] = ["colour", "bumps"].map(|what| close[&(name, what)].clone());
+        let (paint, across) = (painted(&pages, kind.page.0, kind.tint, most), PAGE.map(|p| p * kind.page.1 * large));
+        Ok(Paint { paint, across, colour, fine, bumps, wide, depth, turns: kind.turns })
+    })?;
     let Ok(tiles) = tiles.try_into() else { anyhow::bail!("twelve pictures") };
     let (water, shallow, murky, lively) = match country {
-        Country::Green | Country::Khaki => ([0.012, 0.15, 0.42], [0.04, 0.52, 0.62], 1.5, 1.0),
+        Country::Green | Country::Plains | Country::Khaki => ([0.012, 0.15, 0.42], [0.04, 0.52, 0.62], 1.5, 1.0),
         // (a moor)
         Country::Waste => ([0.03, 0.036, 0.012], [0.11, 0.12, 0.045], 4.0, 0.12),
         Country::Winter => ([0.006, 0.06, 0.22], [0.02, 0.2, 0.4], 1.7, 0.35),
@@ -215,11 +217,11 @@ fn look((fourth, files): (&Path, &Files), grass: f32, large: f32, country: Count
     })
 }
 
-/// The pictures for it are from the folder of the fourth game and from our own files.
-pub fn terrain(gpu: &Gpu, renderer: &Renderer, land: Land, (large, country): (f32, Country), from: (&Path, &Files)) -> Result<Terrain> {
+/// How the ground of a country is painted. The pictures are from the folder of the fourth game and from our own
+/// files; reading them takes a while.
+pub fn ground(renderer: &Renderer, (large, country): (f32, Country), from: (&Path, &Files)) -> Result<Look> {
     // Grass hardly reaches to the knee of a person, who is as large in all games
-    let look = look(from, 0.34, large, country)?;
-    Ok(renderer.terrain(gpu, land, &look))
+    look(from, renderer.care.ground, 0.34, large, country)
 }
 
 /// What stands on a node, which kind that is and where exactly.
@@ -251,14 +253,16 @@ pub fn grown(found: &Found, stock: &Stock) -> (Vec<Put>, Vec<Stands>) {
 /// One of the `variants` of something that grows there. No two are quite alike: `which` it is of all makes the
 /// difference, so the same one always looks the same.
 pub fn put(variants: &[usize], what: &What, which: u32, at: [f32; 3], country: Country) -> Option<Put> {
-    let dice = |n: u32| chance(which.wrapping_mul(8).wrapping_add(n));
+    // (what somebody made is as it is)
+    let dice = |n: u32| if what.sort == Of::Made { 0.5 } else { chance(which.wrapping_mul(8).wrapping_add(n)) };
     let scale = what.size * (0.88 + 0.24 * dice(0));
     let much = if what.sort == Of::Rock { 0.12 } else { 0.24 };
     let shade = 1.0 - much / 2.0 + much * dice(1);
     let warm = 0.94 + 0.12 * dice(2);
     let (own, coat) = country.coat(what.file);
     let tint = [shade * warm * own[0], shade * own[1], shade * (2.0 - warm) * 0.96 * own[2]];
-    let place = Place::new(at, dice(3) * std::f32::consts::TAU, scale).tinted(tint);
+    let turn = if what.sort == Of::Made { 0.0 } else { dice(3) * std::f32::consts::TAU };
+    let place = Place::new(at, turn, scale).tinted(tint);
     let place = match coat {
         Coat::None => place,
         Coat::Snow => place.snowy(),

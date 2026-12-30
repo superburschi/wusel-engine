@@ -93,10 +93,10 @@ game = "s2"
 kind = "pictures"
 source = "own-models"
 title = { und = "Wusel Engine: trees and stones", en = "Trees and stones in 3D", de = "Bäume und Steine in 3D", fr = "Arbres et rochers en 3D", es = "Árboles y piedras en 3D", ru = "Деревья и камни в 3D", "zh-Hans" = "3D 树木与石头", pl = "Drzewa i kamienie w 3D" }
-about = { en = "Trees, stones, plants, animals, ground and a few houses for The Settlers I and II in 3D. They are free for everybody.", de = "Bäume, Steine, Pflanzen, Tiere, Boden und ein paar Häuser für Die Siedler I und II in 3D. Sie sind frei für alle.", fr = "Arbres, rochers, plantes, animaux, sols et quelques maisons pour The Settlers I et II en 3D. Ils sont libres pour tous.", es = "Árboles, piedras, plantas, animales, suelo y algunas casas para The Settlers I y II en 3D. Son libres para todos.", ru = "Деревья, камни, растения, животные, земля и несколько домов для The Settlers I и II в 3D. Они свободны для всех.", "zh-Hans" = "《工人物语》1 和 2 的 3D 画面所用的树木、石头、植物、动物、地面和几座房屋。任何人都可自由使用。", pl = "Drzewa, kamienie, rośliny, zwierzęta, podłoże i kilka domów do The Settlers I i II w 3D. Są wolne dla wszystkich." }
+about = { en = "Trees, stones, plants, animals, ground and many houses for the view in 3D, among them the castle of The Settlers I and the tent of The Settlers II. They are free for everybody.", de = "Bäume, Steine, Pflanzen, Tiere, Boden und viele Häuser für die 3D-Ansicht, darunter das Schloss aus Die Siedler I und das Zelt aus Die Siedler II. Sie sind frei für alle.", fr = "Arbres, rochers, plantes, animaux, sols et de nombreuses maisons pour la vue en 3D, dont le château de The Settlers I et la tente de The Settlers II. Ils sont libres pour tous.", es = "Árboles, piedras, plantas, animales, suelo y muchas casas para la vista en 3D, entre ellas el castillo de The Settlers I y la tienda de The Settlers II. Son libres para todos.", ru = "Деревья, камни, растения, животные, земля и много домов для вида в 3D, среди них замок из The Settlers I и палатка из The Settlers II. Они свободны для всех.", "zh-Hans" = "3D 画面所用的树木、石头、植物、动物、地面和许多房屋，其中有《工人物语》1 的城堡和《工人物语》2 的帐篷。任何人都可自由使用。", pl = "Drzewa, kamienie, rośliny, zwierzęta, podłoże i wiele domów do widoku w 3D, wśród nich zamek z The Settlers I i namiot z The Settlers II. Są wolne dla wszystkich." }
 authors = ["Wusel Engine", "Rob Tuytel", "Dario Barresi", "Rico Cilliers", "Dimitrios Savva", "ambientCG"]
 authors_from = "hand"
-version = "1"
+version = "2"
 date = "2026-12-29"
 page = "https://github.com/wusel-engine/wusel-engine/tree/main/art/wild"
 source_code = "https://github.com/wusel-engine/wusel-engine/tree/main/art/wild"
@@ -104,10 +104,10 @@ unlocks = [{ what = "nature" }]
 documents = ["LICENCES.md", "COPYING"]
 
 [entry.get]
-url = "https://github.com/wusel-engine/wusel-engine/releases/download/models-1/wusel-models-1.zip"
+url = "https://github.com/wusel-engine/wusel-engine/releases/download/models-2/wusel-models-2.zip"
 pack = "zip"
-bytes = 36435101
-sha256 = "0e6ba7aec697f0b4aa110c7d30078162d8298eb7e81e9cde0a9969f2d642be30"
+bytes = 44080594
+sha256 = "39ec4f6695a7119fea70e85a4f6d1cd1d2c483ac97bb8957b950c49b4f7617e8"
 keep = [
   { from = "things/", to = "things/" },
   { from = "beasts/", to = "beasts/" },

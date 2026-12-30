@@ -157,7 +157,7 @@ fn vs_stamp(in: Stood, @builtin(vertex_index) i: u32) -> Print {
 fn fs_stamp(in: Print) -> @location(0) vec4f {
     let c = textureSampleBias(stamp_colour, stamp_sampler, in.uv, in.number, -0.5);
     let map = textureSample(stamp_normal, stamp_sampler, in.uv, in.number);
-    if c.a < 0.1 {
+    if c.a < max(EDGE, 0.1) {
         discard;
     }
     let normal = normalize(map.xyz * 2.0 - 1.0 + vec3f(0.0, 0.001, 0.0));

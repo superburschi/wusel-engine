@@ -23,12 +23,20 @@ pub struct View {
     pub ground: Option<(Vec3, f32)>,
     /// Nearer than this leaves begin to vanish, so that a crown is not in the way of a camera that is in it.
     pub clear: f32,
+    /// How far away the ground is that somebody over the land looks at: there shadows are finest. 0 if they are
+    /// in the middle of it.
+    pub focus: f32,
 }
 
 impl View {
     /// The same with another [`View::clear`].
     pub fn clearing(self, clear: f32) -> View {
         View { clear, ..self }
+    }
+
+    /// The same with another [`View::focus`].
+    pub fn focusing(self, focus: f32) -> View {
+        View { focus, ..self }
     }
 
     /// Could any of a ball be in the picture? (Sometimes yes for one just outside.)
@@ -91,7 +99,11 @@ impl View {
     /// Where a place is on the picture, as in [`View::ray`], and how far ahead: a pixel there is so many
     /// times as large as [`View::pixel`]. None if it is behind the eye.
     pub fn on(&self, place: Vec3) -> Option<([f32; 2], f32)> {
-        let [x, y, _, w] = self.matrix.point(place);
+        View::divided(self.matrix.point(place))
+    }
+
+    /// The same for what [`View::matrix`] makes of a place.
+    pub fn divided([x, y, _, w]: [f32; 4]) -> Option<([f32; 2], f32)> {
         (w >= NEAR).then(|| ([0.5 + 0.5 * x / w, 0.5 - 0.5 * y / w], w))
     }
 
@@ -174,13 +186,18 @@ impl Eye {
     pub fn over(middle: Vec3, distance: f32, turn: f32, tilt: f32, angle: f32, ground: impl Fn(f32, f32) -> f32) -> Eye {
         /// So far above the ground the eye is at least, and the way to it in proportion
         const LEAST: f32 = 1.5;
+        /// So much of the distance the ground close to the middle may be higher than that: it hides little
+        const BUMPS: f32 = 0.12;
         const PARTS: usize = 24;
         let [_, _, [x, _, z]] = directions(turn, 0.0);
         let along = distance * tilt.cos();
+        // (the middle may be below a hill there)
+        let above = (ground(middle[0], middle[2]) - middle[1]).max(0.0);
         let steep = (1..=PARTS).map(|i| {
             let part = i as f32 / PARTS as f32;
             let far = along * part;
-            ((ground(middle[0] - x * far, middle[2] - z * far) + LEAST * part - middle[1]) / far.max(0.01)).atan()
+            let high = ground(middle[0] - x * far, middle[2] - z * far) + LEAST * part - middle[1];
+            ((high - (above + distance * BUMPS) * (1.0 - part)) / far.max(0.01)).atan()
         });
         Eye::around(middle, distance, turn, steep.map(|s| -s).fold(tilt, f32::min), angle)
     }
@@ -204,6 +221,7 @@ impl Eye {
             rays: [ahead, times(right, aspect / scale), times(up, 1.0 / scale)],
             ground: None,
             clear: 0.0,
+            focus: 0.0,
         }
     }
 
@@ -266,6 +284,7 @@ impl Slant {
             rays: [directions[2], [0.0; 3], [0.0; 3]],
             ground: Some((self.middle, wide.hypot(high) / 2.0)),
             clear: 0.0,
+            focus: 0.0,
         }
     }
 }
@@ -286,6 +305,16 @@ mod tests {
         assert!((dot(over.place, over.place).sqrt() - 20.0).abs() < 1e-3);
         let [_, y, z] = over.place;
         assert!(y / z > 8.0 / 10.0);
+    }
+
+    #[test]
+    fn a_bump_beside_the_middle_does_not_tip_the_camera() {
+        let bump = |x: f32, z: f32| 1.5 * (1.0 - x.hypot(z - 1.5) / 1.5).max(0.0);
+        assert_eq!(Eye::over([0.0; 3], 20.0, 0.0, -0.4, 1.0, bump).tilt, -0.4);
+        // From within a hill it is still above the ground
+        let hill = |x: f32, z: f32| 9.0 - 0.1 * x.hypot(z);
+        let eye = Eye::over([0.0; 3], 20.0, 0.0, -0.2, 1.0, hill);
+        assert!(eye.place[1] > hill(eye.place[0], eye.place[2]) + 0.5, "{eye:?}");
     }
 
     fn seen(view: &View, p: Vec3) -> [f32; 3] {

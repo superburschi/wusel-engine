@@ -2,23 +2,23 @@
 
 //! All of it together: where everything comes from, a picture of a world, and a match of the second game.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
-use wusel_formats_s2::content::Building;
 use wusel_gpu::Camera;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
 use wusel_gpu3d::{Renderer, Terrain, View, World};
-use wusel_view_s2::scene::{Scene, What};
+use wusel_view_s2::scene::Scene;
 
 use crate::air::Air;
 use crate::cast::{Cast, everybody};
 use crate::free::{Files, Free};
 use crate::pick::Sight;
 use crate::pose::Site;
-use crate::second::{Choice, Second, house, names};
+use crate::second::{Choice, Second, homes, names};
 use crate::set::{Set, Sets};
 use crate::stage::Stage;
 use crate::stock::{Shelf, Stock, Wanted};
@@ -47,6 +47,9 @@ pub struct Show {
     pub renderer: Renderer,
     pub terrain: Terrain,
     pub crowd: Crowd,
+    /// Does the pass it is painted in count for the size of the next pictures? Then that one gets
+    /// [`Renderer::last`], and [`Renderer::done`] has to follow.
+    pub whole: bool,
     /// Tells how many milliseconds the processor has worked, for whoever wants to know
     pub watch: Option<fn() -> f64>,
     /// How many of them the last picture took: the land, what stands there and moves, handing it over, and until the card has it
@@ -55,7 +58,7 @@ pub struct Show {
 
 impl Show {
     pub fn new(renderer: Renderer, terrain: Terrain, crowd: Crowd) -> Show {
-        Show { renderer, terrain, crowd, watch: None, spent: [0.0; 4] }
+        Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4] }
     }
 
     /// What one walks on there.
@@ -82,13 +85,13 @@ impl Show {
         let watch = self.watch.unwrap_or(|| 0.0);
         let mut times = vec![watch()];
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        self.renderer.guest = target.is_none();
+        self.renderer.guest = target.is_none() && !self.whole;
         let part = self.renderer.begin(gpu, &mut encoder, size);
         // (both are asked)
         if self.crowd.renewed() | self.terrain.renewed() {
             self.renderer.changed();
         }
-        let (light, far, high) = (&wild::LIGHT, wild::LIGHT.fades[1], part.1 as f32);
+        let (light, far, high) = (&wild::LIGHT, wild::LIGHT.fades[1], part.1 as f32 / self.renderer.care.coarse);
         let suns = &self.renderer.suns(view, light);
         self.terrain.look(gpu, &self.renderer, &mut encoder, view, suns, (far, part));
         times.push(watch());
@@ -135,7 +138,7 @@ impl Show {
 
     /// Was everything there for the last picture, or will the next one from there be sharper?
     pub fn settled(&self) -> bool {
-        self.terrain.settled() && self.terrain.painted()[1] == 0
+        self.terrain.settled()
     }
 
     /// Triangles of the last picture, for people who want to know.
@@ -163,27 +166,36 @@ impl Played {
     pub fn new(gpu: &Gpu, renderer: Renderer, Sources { fourth, files, sets, .. }: &Sources, scene: &Scene, choice: &Choice) -> Result<Played> {
         let cast = Second::cast(scene, &sets.folks().into_iter().collect::<Vec<_>>(), choice);
         let folks: std::collections::BTreeSet<_> = cast.iter().map(|(_, by)| *by).collect();
-        // Whatever may be built, and what already is there of the addons
-        let there = scene.things.iter().filter_map(|t| match t.what {
-            What::Building(info) => Some(info.kind),
-            _ => None,
-        });
-        let houses: std::collections::BTreeSet<_> = Building::ALL.into_iter().chain(there).map(house).collect();
+        let houses = homes(scene);
         let wanted = Wanted { houses: folks.iter().flat_map(|folk| houses.iter().map(|house| (*folk, *house))).collect(), folks, alive: true };
         let began = std::time::Instant::now();
         let after = |what: &str| log::info!("{what} after {:.1} s", began.elapsed().as_secs_f32());
-        let mut shelf = Shelf::default();
-        let mut stock = Stock::new(gpu, &renderer, sets, &wanted, &mut shelf)?;
-        after("houses");
-        stock.sow(gpu, &renderer, names(&scene.land), &mut shelf)?;
-        after("plants");
-        let air = Air::new(gpu, &renderer, sets)?;
-        let company = Cast::new(gpu, &renderer, sets, &everybody(&wanted.folks), (&stock, &shelf, air.as_ref()))?;
-        after("people");
-        let crowd = Crowd::new(gpu, &renderer, shelf.models, shelf.kinds, Vec::new());
+        let things = || -> Result<_> {
+            let mut shelf = Shelf::default();
+            let mut stock = Stock::new(gpu, &renderer, sets, &wanted, &mut shelf)?;
+            after("houses");
+            stock.sow(gpu, &renderer, names(&scene.land), &mut shelf)?;
+            after("plants");
+            let air = Air::new(gpu, &renderer, sets)?;
+            let company = Cast::new(gpu, &renderer, sets, &everybody(&wanted.folks), (&stock, &shelf, air.as_ref()))?;
+            after("people");
+            Ok((stock, air, company, Crowd::new(gpu, &renderer, shelf.models, shelf.kinds, Vec::new())))
+        };
+        // (one doesn't have to wait for the other)
+        let (ground, things) = std::thread::scope(|scope| {
+            let ground = scope.spawn(|| {
+                let look = wild::ground(&renderer, Second::large(&scene.land), (fourth, files));
+                after("ground");
+                look
+            });
+            let things = things();
+            (ground.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), things)
+        });
+        let (ground, (stock, air, company, crowd)) = (ground?, things?);
         let (second, land) = Second::new(scene, &stock, cast, choice);
-        let terrain = wild::terrain(gpu, &renderer, land, second.large(), (fourth, files))?;
+        let terrain = renderer.terrain(gpu, land, &ground);
         after("land");
+        gpu.memory().inspect(|memory| log::info!("the card's memory: {memory}"));
         // (they are only read once, and are large)
         sets.rest();
         let mut played = Played { show: Show::new(renderer, terrain, crowd), stage: Stage::new(stock, company, air), second };
@@ -193,7 +205,13 @@ impl Played {
 
     /// What there is to be seen from now on.
     pub fn tell(&mut self, scene: &Scene) {
-        self.second.show(scene, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
+        self.tell_on(scene, 0..scene.land.height.into());
+    }
+
+    /// The same, but trees, stones and whatever else stands still may be missing in the scene outside of these rows:
+    /// it stays as it was told the last time.
+    pub fn tell_on(&mut self, scene: &Scene, rows: Range<usize>) {
+        self.second.show(scene, rows, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
     }
 
     pub fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: (u32, u32), view: &View) {

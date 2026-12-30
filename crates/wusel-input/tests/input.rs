@@ -800,6 +800,69 @@ fn touch_plays_and_paints() {
     }
 }
 
+/// Where the view can be turned, two fingers do it, and still zoom and move the map.
+#[test]
+fn two_fingers_turn_and_tilt() {
+    use TouchPhase::*;
+    /// Both go in ten steps from where they are to where they should be.
+    fn go(d: &mut Desk, from: [(f32, f32); 2], to: [(f32, f32); 2]) -> Vec<(A, Phase, f32)> {
+        for f in 0..2 {
+            d.finger(f as u64, Down, from[f].0, from[f].1);
+        }
+        let mut all = d.frame();
+        for step in 1..=10 {
+            for f in 0..2 {
+                let at = |a: f32, b: f32| a + (b - a) * step as f32 / 10.0;
+                d.finger(f as u64, Move, at(from[f].0, to[f].0), at(from[f].1, to[f].1));
+            }
+            all.extend(d.frame());
+        }
+        for f in 0..2 {
+            d.finger(f as u64, Up, 0.0, 0.0);
+        }
+        all.extend(d.frame());
+        assert!(d.input.player(0).touch.idle());
+        all.iter().filter_map(|(_, o)| if let Out::Act(a) = o { Some((a.action, a.phase, a.amount)) } else { None }).collect()
+    }
+    let steps = |all: &[(A, Phase, f32)], which: A| all.iter().filter(|a| a.0 == which && a.1 == Phase::Step).map(|a| a.2).sum::<f32>();
+    let drags = |all: &[(A, Phase, f32)]| all.iter().filter(|a| a.0 == A::DragMap).count();
+    let side = [(400.0, 500.0), (700.0, 500.0)];
+    let up = [(405.0, 100.0), (700.0, 90.0)];
+    // a quarter to the right around the middle between them
+    let quarter = [(550.0, 350.0), (550.0, 650.0)];
+    let apart = [(300.0, 520.0), (810.0, 490.0)];
+    for turns in [false, true] {
+        let mut d = Desk::new(s4());
+        d.input.player_mut(0).touch.set_height(1080.0);
+        d.input.player_mut(0).touch.turns = turns;
+        let tilted = go(&mut d, side, up);
+        let back = go(&mut d, up, side);
+        let turned = go(&mut d, side, quarter);
+        let zoomed = go(&mut d, side, apart);
+        assert!(steps(&zoomed, A::ZoomIn) > 3.0 && drags(&zoomed) > 0, "{zoomed:?}");
+        for none in [A::TurnLeft, A::TurnRight, A::TiltUp, A::TiltDown] {
+            assert_eq!(steps(&zoomed, none), 0.0, "{none:?}");
+        }
+        if !turns {
+            assert!([&tilted, &back, &turned].iter().all(|all| drags(all) > 0 && steps(all, A::TurnLeft) + steps(all, A::TiltUp) == 0.0));
+            continue;
+        }
+        assert!(drags(&tilted) == 0 && steps(&tilted, A::TiltUp) > 3.0 && steps(&tilted, A::TiltDown) == 0.0, "{tilted:?}");
+        assert!(drags(&back) == 0 && steps(&back, A::TiltDown) > 3.0 && steps(&back, A::TiltUp) == 0.0, "{back:?}");
+        // six steps are a quarter; the first of it only shows that they turn. (The fingers cut the corner)
+        assert!((4.0..6.0).contains(&steps(&turned, A::TurnLeft)) && steps(&turned, A::TurnRight) == 0.0, "{turned:?}");
+        // a tap still is one
+        for f in 0..2 {
+            d.finger(f, Down, 100.0 + 90.0 * f as f32, 100.0);
+        }
+        d.frame();
+        for f in 0..2 {
+            d.finger(f, Up, 0.0, 0.0);
+        }
+        assert_eq!(begun(&d.frame()), [A::Cancel]);
+    }
+}
+
 /// With somebody selected a held finger that moves is not a box, but an order when it lifts.
 #[test]
 fn a_held_finger_turns_the_ring() {

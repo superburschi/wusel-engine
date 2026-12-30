@@ -53,14 +53,15 @@ struct Page {
 }
 
 impl Album {
-    fn texture(&self, gpu: &Gpu, picture: &Arc<Picture>, usage: Use) -> Texture {
+    /// Without its sizes that are larger than `most`.
+    fn texture(&self, gpu: &Gpu, picture: &Arc<Picture>, usage: Use, most: u32) -> Texture {
         let page = {
             let mut all = self.0.lock().unwrap();
             all.retain(|_, page| page.picture.strong_count() > 0);
             let new = || Page { picture: Arc::downgrade(picture), texture: Default::default() };
             all.entry((Arc::as_ptr(picture) as usize, usage)).or_insert_with(new).texture.clone()
         };
-        page.get_or_init(|| Texture::new(gpu, picture, usage)).clone()
+        page.get_or_init(|| Texture(upload(gpu, &[picture], usage, most).create_view(&Default::default()))).clone()
     }
 }
 
@@ -157,7 +158,7 @@ impl Corner {
 }
 
 /// The nearest number with 16 bits (none is as small or as large that it would need more care).
-fn half_float(x: f32) -> u16 {
+pub(crate) fn half_float(x: f32) -> u16 {
     let bits = (x.clamp(-65504.0, 65504.0).abs() * 2.0f32.powi(-112)).to_bits();
     let sign = if x < 0.0 { 0x8000 } else { 0 };
     sign | ((bits + 0x1000) >> 13).min(0x7bff) as u16
@@ -190,13 +191,13 @@ impl Mesh {
 
 impl Texture {
     pub fn new(gpu: &Gpu, picture: &Picture, usage: Use) -> Texture {
-        Texture(upload(gpu, &[picture], usage).create_view(&Default::default()))
+        Texture(upload(gpu, &[picture], usage, u32::MAX).create_view(&Default::default()))
     }
 }
 
-/// Pictures of one size as the layers of one texture.
-pub(crate) fn stack(gpu: &Gpu, pictures: &[&Picture], usage: Use) -> wgpu::TextureView {
-    upload(gpu, pictures, usage).create_view(&wgpu::TextureViewDescriptor {
+/// Pictures of one size as the layers of one texture, without their sizes that are larger than `most`.
+pub(crate) fn stack(gpu: &Gpu, pictures: &[&Picture], usage: Use, most: u32) -> wgpu::TextureView {
+    upload(gpu, pictures, usage, most).create_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::D2Array),
         ..Default::default()
     })
@@ -255,29 +256,35 @@ fn packed(gpu: &Gpu, picture: &Picture, usage: Use) -> Option<wgpu::Texture> {
     Some(texture)
 }
 
-fn upload(gpu: &Gpu, pictures: &[&Picture], usage: Use) -> wgpu::Texture {
+fn upload(gpu: &Gpu, pictures: &[&Picture], usage: Use, most: u32) -> wgpu::Texture {
     if let [picture] = pictures
         && let Some(texture) = packed(gpu, picture, usage)
     {
         return texture;
     }
-    let (width, height) = pictures.first().map_or((1, 1), |p| (p.width, p.height));
-    let texture = empty(gpu, (width, height, pictures.len() as u32), match usage {
+    let smaller = |(width, height): (u32, u32)| ((width / 2).max(1), (height / 2).max(1));
+    let whole = pictures.first().map_or((1, 1), |p| (p.width, p.height));
+    let (mut size, mut less) = (whole, 0);
+    while size.0.max(size.1) > most.max(1) {
+        (size, less) = (smaller(size), less + 1);
+    }
+    let texture = empty(gpu, (size.0, size.1, pictures.len() as u32), match usage {
         Use::Colour | Use::Surface => wgpu::TextureFormat::Rgba8UnormSrgb,
         Use::Numbers | Use::Stuffs => wgpu::TextureFormat::Rgba8Unorm,
     });
-    for (z, picture) in (0..).zip(pictures) {
-        assert_eq!((picture.width, picture.height), (width, height), "pictures of different sizes");
-        let mut size = (width, height);
+    let one = |z: u32, picture: &Picture| {
+        assert_eq!((picture.width, picture.height), whole, "pictures of different sizes");
+        let mut size = whole;
         let mut pixels = Cow::Borrowed(&picture.rgba[..]);
-        for level in 0..texture.mip_level_count() {
+        for level in 0..texture.mip_level_count() + less {
             if level > 0 {
                 pixels = half(size, &pixels, usage).into();
-                size = ((size.0 / 2).max(1), (size.1 / 2).max(1));
+                size = smaller(size);
             }
+            let Some(mip_level) = level.checked_sub(less) else { continue };
             gpu.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
-                    mip_level: level,
+                    mip_level,
                     origin: wgpu::Origin3d { x: 0, y: 0, z },
                     ..texture.as_image_copy()
                 },
@@ -290,7 +297,17 @@ fn upload(gpu: &Gpu, pictures: &[&Picture], usage: Use) -> wgpu::Texture {
                 wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
             );
         }
-    }
+    };
+    // (the smaller sizes of many large ones take a while)
+    let numbered: Vec<(u32, &Picture)> = (0..).zip(pictures.iter().copied()).collect();
+    std::thread::scope(|scope| {
+        let mut parts = numbered.chunks(numbered.len().div_ceil(4).max(1));
+        let first = parts.next();
+        for part in parts {
+            scope.spawn(|| part.iter().for_each(|(z, picture)| one(*z, picture)));
+        }
+        first.into_iter().flatten().for_each(|(z, picture)| one(*z, picture));
+    });
     texture
 }
 
@@ -354,7 +371,7 @@ impl Renderer {
             entries: &entries,
         });
         let has_more = [of.normal_map, of.surface_map, of.glow_map].iter().any(Option::is_some) || of.glow != [0.0; 3];
-        let sort = match (of.through > 0.0, has_more || of.metal > 0.0) {
+        let sort = match (of.through > 0.0, self.care.bumps && (has_more || of.metal > 0.0)) {
             _ if of.dyed => Sort::Dyed,
             _ if of.owned => Sort::Owned,
             (true, _) => Sort::Leaves,
@@ -367,13 +384,14 @@ impl Renderer {
     pub fn load(&self, gpu: &Gpu, model: &Model) -> Loaded {
         let mut textures = HashMap::new();
         for m in &model.materials {
-            let colours = [(m.colour_map, colours_of(m)), (m.glow_map, Use::Colour)];
-            let numbers = [m.normal_map, m.surface_map, m.shade_map].map(|map| (map, Use::Numbers));
-            for (map, usage) in colours.into_iter().chain(numbers) {
+            let more = [(m.glow_map, Use::Colour), (m.normal_map, Use::Numbers), (m.surface_map, Use::Numbers)];
+            // (nobody looks at them otherwise)
+            let more = more.into_iter().filter(|_| self.care.bumps);
+            for (map, usage) in [(m.colour_map, colours_of(m)), (m.shade_map, Use::Numbers)].into_iter().chain(more) {
                 let Some(map) = map else { continue };
                 if let Some(picture) = model.pictures.get(map.picture) {
                     let texture = textures.entry((map.picture, usage));
-                    texture.or_insert_with(|| self.album.texture(gpu, picture, usage));
+                    texture.or_insert_with(|| self.album.texture(gpu, picture, usage, self.care.paint));
                 }
             }
         }
@@ -465,54 +483,60 @@ pub(crate) fn light(colour: f32) -> f32 {
     if colour <= 0.04045 { colour / 12.92 } else { ((colour + 0.055) / 1.055).powf(2.4) }
 }
 
-/// The other way round, as a byte, for light from 0 to 1.
-fn screen(light: f32) -> u8 {
-    const STEPS: usize = 1 << 14;
+/// Steps between dark and bright for which it is known what a screen makes of them.
+const STEPS: usize = 1 << 14;
+/// Parts of such a step that light is counted in.
+const PARTS: u32 = 1 << 10;
+
+/// The other way round, as a byte, for light in [`PARTS`] of [`STEPS`].
+fn screen(light: u32) -> u8 {
     static TABLE: LazyLock<Vec<u8>> = LazyLock::new(|| {
         let of = |light: f32| if light <= 0.003_130_8 { light * 12.92 } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 };
         (0..=STEPS).map(|i| (of(i as f32 / STEPS as f32) * 255.0).round() as u8).collect()
     });
-    TABLE[(light * STEPS as f32 + 0.5) as usize]
+    TABLE[((light + PARTS / 2) / PARTS) as usize]
 }
 
 /// The picture at half the size: the middle of the light, not of the numbers. Clear pixels give
 /// no colour to their neighbours.
 fn half((width, height): (u32, u32), rgba: &[u8], usage: Use) -> Vec<u8> {
-    let (w, h) = (width as usize, height as usize);
-    let table: [f32; 256] = std::array::from_fn(|i| match usage {
-        Use::Colour | Use::Surface => light(i as f32 / 255.0),
-        Use::Numbers | Use::Stuffs => i as f32 / 255.0,
+    static LIGHT: LazyLock<[u32; 256]> = LazyLock::new(|| {
+        std::array::from_fn(|i| (light(i as f32 / 255.0) * STEPS as f32 * PARTS as f32).round() as u32)
     });
-    let byte = |value: f32| {
-        if matches!(usage, Use::Numbers | Use::Stuffs) { (value * 255.0).round() as u8 } else { screen(value) }
-    };
-    let pixel = |x: usize, y: usize| {
-        let at = (y.min(h - 1) * w + x.min(w - 1)) * 4;
-        let [r, g, b, a] = [0, 1, 2, 3].map(|i| rgba[at + i]);
-        ([r, g, b].map(|c| table[usize::from(c)]), f32::from(a))
-    };
+    let (w, h) = (width as usize, height as usize);
+    let table = &*LIGHT;
     let mut out = Vec::with_capacity(rgba.len() / 4 + 4);
     for y in 0..(h / 2).max(1) {
+        let rows = [2 * y, 2 * y + 1].map(|y| &rgba[y.min(h - 1) * w * 4..][..w * 4]);
         for x in 0..(w / 2).max(1) {
-            let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, k)| pixel(2 * x + i, 2 * y + k));
+            let [left, right] = [2 * x, 2 * x + 1].map(|x| x.min(w - 1) * 4);
+            let pixel = |row: &[u8], at: usize| [row[at], row[at + 1], row[at + 2], row[at + 3]];
+            let four = [pixel(rows[0], left), pixel(rows[0], right), pixel(rows[1], left), pixel(rows[1], right)];
+            let mean = |i: usize| ((four.iter().map(|p| u32::from(p[i])).sum::<u32>() + 2) / 4) as u8;
             if usage == Use::Stuffs {
                 // Which most of them have, and how that is there
-                let many = |stuff: f32| four.iter().filter(|p| p.0[0] == stuff).count();
-                let most = four.iter().map(|p| p.0[0]).max_by_key(|&s| (s > 0.0, many(s))).unwrap_or(0.0);
-                let same = || four.iter().filter(|p| p.0[0] == most);
-                let middle = |of: fn(&([f32; 3], f32)) -> f32| same().map(of).sum::<f32>() / same().count() as f32;
-                out.extend([byte(most), byte(middle(|p| p.0[1])), byte(middle(|p| p.0[2])), middle(|p| p.1).round() as u8]);
+                let many = |stuff: u8| four.iter().filter(|p| p[0] == stuff).count();
+                let most = four.iter().map(|p| p[0]).max_by_key(|&s| (s > 0, many(s))).unwrap_or(0);
+                let mean = |i: usize| {
+                    let sum: u32 = four.iter().filter(|p| p[0] == most).map(|p| u32::from(p[i])).sum();
+                    ((sum + many(most) as u32 / 2) / many(most) as u32) as u8
+                };
+                out.extend([most, mean(1), mean(2), mean(3)]);
                 continue;
             }
-            let alpha: f32 = four.iter().map(|p| p.1).sum();
-            for i in 0..3 {
-                out.push(byte(if alpha > 0.0 && usage != Use::Surface {
-                    four.iter().map(|p| p.0[i] * p.1).sum::<f32>() / alpha
-                } else {
-                    four.iter().map(|p| p.0[i]).sum::<f32>() / 4.0
-                }));
-            }
-            out.push((alpha / 4.0).round() as u8);
+            // (where all have as much of it, which is so nearly everywhere, that makes no difference)
+            let alike = usage == Use::Surface || four.iter().all(|p| p[3] == four[0][3]);
+            let clear: u32 = four.iter().map(|p| u32::from(p[3])).sum();
+            let of = |i: usize| match usage {
+                Use::Numbers if alike => mean(i),
+                Use::Numbers => ((four.iter().map(|p| u32::from(p[i]) * u32::from(p[3])).sum::<u32>() + clear / 2) / clear) as u8,
+                _ if alike => screen(four.iter().map(|p| table[usize::from(p[i])]).sum::<u32>() / 4),
+                _ => {
+                    let sum: u64 = four.iter().map(|p| u64::from(table[usize::from(p[i])]) * u64::from(p[3])).sum();
+                    screen((sum / u64::from(clear)) as u32)
+                }
+            };
+            out.extend([of(0), of(1), of(2), mean(3)]);
         }
     }
     out

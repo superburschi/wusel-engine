@@ -4,12 +4,13 @@
 //! colours and one of its bumps. What a view needs and is not there yet is painted little by
 //! little; until then a page of a larger tile is seen, which is only less sharp.
 
-use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use wusel_gpu::gpu::Gpu;
 
+use crate::care::Care;
 use crate::draw::{self, FILTER, PICTURE, STACK, bind, layout};
+use crate::quick::{Known, Table};
 use crate::tiles::Tile;
 
 /// Dots of a page each way; as many of them at each edge belong to its neighbours.
@@ -17,10 +18,8 @@ const SIDE: u32 = 256;
 const EDGE: u32 = 8;
 /// Dots of the tile itself.
 pub const DOTS: f32 = (SIDE - 2 * EDGE) as f32;
-/// Sizes of a page: whole, half, a quarter.
-const SIZES: u32 = 3;
-/// How many there are.
-pub const MOST: u32 = 256;
+/// Sizes of a page: whole, half, a quarter; with less care only the first two.
+const SIZES: [u32; 2] = [2, 3];
 /// New ones for a picture, so that none takes long: on a card that cannot draw it as large as the window,
 /// and otherwise. With the second number they are there in time on a fast flight, too. One of them is for
 /// a page where the land has changed, if there is such a one.
@@ -40,6 +39,11 @@ pub(crate) struct Kit {
     pub layout: wgpu::BindGroupLayout,
     seen: wgpu::Sampler,
     soft: wgpu::Sampler,
+    /// How many there are, and their sizes
+    most: u32,
+    sizes: u32,
+    /// Parts of one that are painted with one picture each; 1: several whole ones with each
+    parts: u32,
 }
 
 /// Where a tile begins on a page, how far the next field is there, and which page.
@@ -74,9 +78,21 @@ pub fn painted(tile: Tile, whole: i8) -> Tile {
 /// Which pages there are; knows nothing of the card.
 struct Shelf {
     pages: Vec<Page>,
-    of: HashMap<Tile, u32>,
+    of: Table<Tile, u32>,
     most: u32,
     looks: u32,
+    /// Is it the turn of a page where the land has changed, if there is only time for one?
+    turn: bool,
+}
+
+/// A page that is being painted.
+struct Begun {
+    page: u32,
+    /// Is it for a tile that has none yet?
+    new: bool,
+    told: Told,
+    /// So many parts of it are done
+    done: u32,
 }
 
 impl Shelf {
@@ -107,7 +123,7 @@ impl Shelf {
             }
         }
         wanted.sort_by_key(|(gap, i, _)| (*gap, *i));
-        let mut known = HashSet::new();
+        let mut known = Known::default();
         let new = wanted.iter().map(|(.., tile)| painted(*tile, whole)).filter(|tile| known.insert(*tile));
         // (without a page for the whole map a part of it would be nothing)
         let whole = |tile: &Tile| tile.size == whole;
@@ -138,21 +154,36 @@ impl Shelf {
         again.collect()
     }
 
-    /// Takes the place of what was not needed for the longest time.
-    fn add(&mut self, tile: Tile, since: Option<Instant>) -> Option<u32> {
-        let page = Page { tile, seen: self.looks, since, old: None };
-        let number = if (self.pages.len() as u32) < self.most {
+    /// A page for this tile, which is not seen before [`Shelf::show`]: that of what was not needed for the longest time.
+    fn room(&mut self, tile: Tile) -> Option<u32> {
+        let page = Page { tile, seen: self.looks, since: None, old: None };
+        if (self.pages.len() as u32) < self.most {
             self.pages.push(page);
-            self.pages.len() as u32 - 1
-        } else {
-            let old = (0..).zip(&self.pages).min_by_key(|(_, p)| p.seen).filter(|(_, p)| p.seen < self.looks);
-            let (number, old) = old.map(|(i, p)| (i, p.tile))?;
-            self.of.remove(&old);
-            self.pages[number as usize] = page;
-            number
-        };
-        self.of.insert(tile, number);
+            return Some(self.pages.len() as u32 - 1);
+        }
+        let old = (0..).zip(&self.pages).min_by_key(|(_, p)| p.seen).filter(|(_, p)| p.seen < self.looks);
+        let (number, old) = old.map(|(i, p)| (i, p.tile))?;
+        self.of.remove(&old);
+        self.pages[number as usize] = page;
         Some(number)
+    }
+
+    /// It is painted.
+    fn show(&mut self, page: u32, since: Option<Instant>) {
+        self.pages[page as usize].since = since;
+        self.of.insert(self.pages[page as usize].tile, page);
+    }
+
+    /// If there is only time for one: in turns one of the `wanted` and one where the land has changed; whether it is new.
+    fn next(&mut self, wanted: &[Tile]) -> Option<(Tile, u32, bool)> {
+        self.turn = !self.turn;
+        if (self.turn || wanted.is_empty())
+            && let Some((tile, page)) = self.again(1).pop()
+        {
+            return Some((tile, page, false));
+        }
+        let tile = *wanted.first()?;
+        Some((tile, self.room(tile)?, true))
     }
 
     fn shown(&mut self, tile: Tile, whole: i8, now: Instant) -> Shown {
@@ -184,10 +215,13 @@ pub(crate) struct Pages {
     halves: Vec<wgpu::BindGroup>,
     /// What is told of new ones
     told: wgpu::Buffer,
+    begun: Vec<Begun>,
     /// Painted for the last picture, those that were there before, too
     pub new: usize,
     /// And how many tiles were shown with the page of a larger one, because their own isn't painted yet
     pub lacking: usize,
+    /// Will the next picture show other ones, or more of one that has just been painted?
+    pub coming: bool,
 }
 
 #[repr(C)]
@@ -198,7 +232,7 @@ struct Told {
 }
 
 impl Kit {
-    pub fn new(device: &wgpu::Device, frame: &wgpu::BindGroupLayout, land: &wgpu::BindGroupLayout, shader: &wgpu::ShaderModule) -> Kit {
+    pub fn new(device: &wgpu::Device, frame: &wgpu::BindGroupLayout, land: &wgpu::BindGroupLayout, shader: &wgpu::ShaderModule, care: &Care) -> Kit {
         let half_layout = layout(device, &[PICTURE, PICTURE, FILTER]);
         let make = |vertex, fragment, layouts: &[Option<&wgpu::BindGroupLayout>], given: &[Option<wgpu::VertexBufferLayout>]| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -243,12 +277,15 @@ impl Kit {
             })
         };
         Kit {
-            page: make("vs_page", "fs_page", &[Some(frame), Some(land)], &[Some(told)]),
+            page: make("vs_page", if care.pages { "fs_page" } else { "fs_page_once" }, &[Some(frame), Some(land)], &[Some(told)]),
             half: make("vs_half", "fs_half", &[Some(&half_layout)], &[]),
             half_layout,
             layout: layout(device, &[STACK, STACK, FILTER]),
-            seen: sampler(8, wgpu::MipmapFilterMode::Linear),
+            seen: sampler(care.sharp.min(8), wgpu::MipmapFilterMode::Linear),
             soft: sampler(1, wgpu::MipmapFilterMode::Nearest),
+            most: care.kept.clamp(1, device.limits().max_texture_array_layers),
+            sizes: SIZES[usize::from(care.pages)],
+            parts: care.parts.clamp(1, SIDE),
         }
     }
 }
@@ -256,12 +293,12 @@ impl Kit {
 impl Pages {
     pub fn new(gpu: &Gpu, kit: &Kit) -> Pages {
         let device = &gpu.device;
-        let most = MOST.min(device.limits().max_texture_array_layers);
+        let most = kit.most;
         let pictures = FORMATS.map(|format| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("3d pages"),
                 size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: most },
-                mip_level_count: SIZES,
+                mip_level_count: kit.sizes,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
@@ -270,7 +307,7 @@ impl Pages {
             })
         });
         let faces: Vec<[wgpu::TextureView; 2]> = (0..most)
-            .flat_map(|page| (0..SIZES).map(move |size| (page, size)))
+            .flat_map(|page| (0..kit.sizes).map(move |size| (page, size)))
             .map(|(page, size)| {
                 pictures.each_ref().map(|p| {
                     p.create_view(&wgpu::TextureViewDescriptor {
@@ -292,7 +329,7 @@ impl Pages {
         };
         let all = pictures.each_ref().map(|p| p.create_view(&Default::default()));
         Pages {
-            shelf: Shelf { pages: Vec::new(), of: HashMap::new(), most, looks: 0 },
+            shelf: Shelf { pages: Vec::new(), of: Table::default(), most, looks: 0, turn: false },
             bind: bind(device, &kit.layout, vec![view(&all[0]), view(&all[1]), wgpu::BindingResource::Sampler(&kit.seen)]),
             halves: faces.iter().map(half).collect(),
             faces,
@@ -302,8 +339,10 @@ impl Pages {
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
+            begun: Vec::new(),
             new: 0,
             lacking: 0,
+            coming: false,
         }
     }
 
@@ -329,27 +368,44 @@ impl Pages {
         place: impl Fn(&Tile) -> ([f32; 2], f32),
     ) -> Vec<Shown> {
         let now = Instant::now();
-        let since = (!self.shelf.of.is_empty()).then_some(now);
-        let most = NEW[usize::from(part >= SLOW)];
-        let wanted = self.shelf.wanted(tiles, whole, most);
-        let mut new: Vec<(Tile, u32)> = wanted.into_iter().map_while(|t| Some((t, self.shelf.add(t, since)?))).collect();
-        new.extend(self.shelf.again(most.saturating_sub(new.len())));
-        let told = new.iter().map(|(tile, _)| {
-            let ([x, z], dot) = place(tile);
+        let first = self.shelf.of.is_empty();
+        // (the first picture has to have all of them)
+        let parts = if first { 1 } else { kit.parts };
+        let next: Vec<(Tile, u32, bool)> = if parts == 1 {
+            let most = NEW[usize::from(part >= SLOW)];
+            let wanted = self.shelf.wanted(tiles, whole, most);
+            let mut next: Vec<_> = wanted.into_iter().map_while(|t| Some((t, self.shelf.room(t)?, true))).collect();
+            let again = self.shelf.again(most.saturating_sub(next.len()));
+            next.extend(again.into_iter().map(|(tile, page)| (tile, page, false)));
+            next
+        } else {
+            let wanted = self.shelf.wanted(tiles, whole, 2);
+            self.begun.is_empty().then(|| self.shelf.next(&wanted)).flatten().into_iter().collect()
+        };
+        self.begun.extend(next.into_iter().map(|(tile, page, new)| {
+            let ([x, z], dot) = place(&tile);
             let [column, row] = tile.from();
-            Told { from: [column, row, tile.wide(), dot], more: [x, z, EDGE as f32, DOTS] }
-        });
-        let told: Vec<Told> = told.collect();
+            let told = Told { from: [column, row, tile.wide(), dot], more: [x, z, EDGE as f32, DOTS] };
+            Begun { page, new, told, done: 0 }
+        }));
+        let told: Vec<Told> = self.begun.iter().map(|b| b.told).collect();
         gpu.queue.write_buffer(&self.told, 0, bytemuck::cast_slice(&told));
-        for ((_, page), i) in new.iter().zip(0..) {
-            for size in 0..SIZES {
-                let at = (page * SIZES + size) as usize;
+        for (begun, i) in self.begun.iter_mut().zip(0..) {
+            let sizes = if begun.done + 1 == parts { kit.sizes } else { 1 };
+            for size in 0..sizes {
+                let at = (begun.page * kit.sizes + size) as usize;
+                let mut faces = self.faces[at].each_ref().map(|view| Some(draw::over(view)));
+                if size == 0 && begun.done > 0 {
+                    faces.iter_mut().flatten().for_each(|face| face.ops.load = wgpu::LoadOp::Load);
+                }
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("3d pages"),
-                    color_attachments: &self.faces[at].each_ref().map(|view| Some(draw::over(view))),
+                    color_attachments: &faces,
                     ..Default::default()
                 });
                 if size == 0 {
+                    let [from, to] = [begun.done, begun.done + 1].map(|part| SIDE * part / parts);
+                    pass.set_scissor_rect(0, from, SIDE, to - from);
                     pass.set_pipeline(&kit.page);
                     pass.set_bind_group(0, land[0], &[]);
                     pass.set_bind_group(1, land[1], &[]);
@@ -361,10 +417,16 @@ impl Pages {
                     pass.draw(0..3, 0..1);
                 }
             }
+            begun.done += 1;
         }
-        self.new = new.len();
+        self.new = self.begun.len();
+        for done in self.begun.extract_if(.., |b| b.done == parts).filter(|b| b.new) {
+            self.shelf.show(done.page, (!first).then_some(now));
+        }
         self.lacking = tiles.iter().filter(|tile| !self.shelf.of.contains_key(&painted(**tile, whole))).count();
-        tiles.iter().map(|tile| self.shelf.shown(*tile, whole, now)).collect()
+        let shown: Vec<_> = tiles.iter().map(|tile| self.shelf.shown(*tile, whole, now)).collect();
+        self.coming = self.new > 0 || shown.iter().any(|tile| tile.share < 1.0);
+        shown
     }
 }
 
@@ -376,20 +438,26 @@ mod tests {
         Tile { size, at: [x, y], copy: [0; 2] }
     }
 
+    fn add(shelf: &mut Shelf, tile: Tile, since: Option<Instant>) {
+        let page = shelf.room(tile).unwrap();
+        assert!(!shelf.of.contains_key(&tile));
+        shelf.show(page, since);
+    }
+
     #[test]
     fn pages_come_and_go() {
-        let mut shelf = Shelf { pages: Vec::new(), of: HashMap::new(), most: 12, looks: 0 };
+        let mut shelf = Shelf { pages: Vec::new(), of: Table::default(), most: 12, looks: 0, turn: false };
         // The first picture gets everything at once
         let near: Vec<Tile> = (0..6).map(|i| tile(0, i, 3)).collect();
         assert_eq!(shelf.wanted(&near, 5, 4), near);
-        near.iter().for_each(|t| assert!(shelf.add(*t, None).is_some()));
+        near.iter().for_each(|t| add(&mut shelf, *t, None));
         assert!(shelf.wanted(&near, 5, 4).is_empty());
         // Elsewhere there is nothing: first the whole map, then the tiles
         let far: Vec<Tile> = (0..6).map(|i| tile(0, 20 + i, 30)).collect();
         let now = Instant::now();
         let wanted = shelf.wanted(&far, 5, 4);
         assert_eq!((wanted[0], wanted.len()), (tile(5, 0, 0), 4));
-        wanted.iter().for_each(|t| assert!(shelf.add(*t, Some(now)).is_some()));
+        wanted.iter().for_each(|t| add(&mut shelf, *t, Some(now)));
         let shown = shelf.shown(far[5], 5, now);
         assert_eq!((shown.own[3], shown.share), (6.0, 1.0));
         assert!((shown.own[0] - (25.0 / 32.0 * 240.0 + 8.0) / 256.0).abs() < 1e-6);
@@ -401,7 +469,7 @@ mod tests {
         assert_eq!((shown.own[3], shown.other[3], shown.share), (7.0, 6.0, 0.0));
         // And takes the place of what nobody saw
         for t in wanted.into_iter().chain([tile(1, 0, 0), tile(1, 1, 0), tile(1, 2, 0)]).take(4) {
-            assert!(shelf.add(t, Some(now)).is_some());
+            add(&mut shelf, t, Some(now));
         }
         assert!(near.iter().any(|t| !shelf.of.contains_key(t)));
         // What is far away looks the same on every repetition of the map
@@ -414,5 +482,9 @@ mod tests {
         assert_eq!(shelf.again(3), [(far[0], page)]);
         assert!(shelf.again(3).is_empty());
         assert!(shelf.of.contains_key(&far[0]) && shelf.of.len() == 12);
+        // With time for one only, what is new and what has changed take turns
+        shelf.change(|t| *t == far[0]);
+        let wanted = shelf.wanted(&[far[0], tile(0, 9, 9)], 5, 2);
+        assert_eq!([0; 3].map(|_| shelf.next(&wanted).unwrap().2), [false, true, true]);
     }
 }

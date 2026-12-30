@@ -4,11 +4,11 @@
 //! what is done there. They don't turn around slowly, walk the last step to a tree, or bring one movement
 //! into the next; and many don't tell who of all these carriers is the same as before.
 
-use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
-use std::hash::{BuildHasherDefault, Hash, Hasher};
+use std::hash::{Hash, Hasher};
 
 use wusel_gpu3d::Step;
+pub use wusel_gpu3d::quick::{Quick, Table};
 use wusel_land::chance;
 
 use crate::cast::Motion;
@@ -32,38 +32,6 @@ const PACE: [f32; 2] = [0.6, 1.6];
 const GAP: f32 = 1.0;
 /// Squares of the world in which somebody is looked for.
 const CELL: f32 = 4.0;
-
-/// For numbers of which there are thousands in every picture.
-#[derive(Default)]
-pub struct Quick(u64);
-
-impl Hasher for Quick {
-    fn finish(&self) -> u64 {
-        self.0.rotate_left(26)
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        bytes.iter().for_each(|b| self.write_u64((*b).into()));
-    }
-
-    fn write_u32(&mut self, number: u32) {
-        self.write_u64(number.into());
-    }
-
-    fn write_i32(&mut self, number: i32) {
-        self.write_u64(number as u64);
-    }
-
-    fn write_usize(&mut self, number: usize) {
-        self.write_u64(number as u64);
-    }
-
-    fn write_u64(&mut self, number: u64) {
-        self.0 = (self.0.rotate_left(5) ^ number).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-}
-
-pub type Table<K, V> = HashMap<K, V, BuildHasherDefault<Quick>>;
 
 /// One number for whatever makes a difference.
 pub fn digest(of: impl Hash) -> u64 {
@@ -296,6 +264,16 @@ impl Gaits {
                 gait.pace = 1.0;
                 gait.walked * does.seconds
             }
+            // The game only says that it is dead: it falls if somebody saw it alive just now, or else lies there
+            Doing::Die if actor.long.is_none() => {
+                let now = match was {
+                    Some(was) if was.doing == Doing::Die => was.step.time + passed,
+                    Some(_) => 0.0,
+                    None => does.seconds,
+                };
+                gait.pace = if now < does.seconds { 1.0 } else { 0.0 };
+                now.min(does.seconds)
+            }
             _ => {
                 let round = doing.round();
                 let (mut now, pace, times) = moment(does, doing, actor.since, actor.long.filter(|_| !round));
@@ -344,6 +322,22 @@ mod tests {
 
     fn carrier(at: [f32; 2]) -> Actor {
         Actor::new(Who::Person(Folk::Roman, Trade::Carrier), at, 0.0, RED)
+    }
+
+    #[test]
+    fn what_is_shot_falls_and_stays_there() {
+        let mut gaits = Gaits::default();
+        let mut picture = |time: f32, doing| {
+            gaits.begin(time);
+            gaits.step(0, &carrier([3.0, 3.0]).doing(doing, 0.0, None), motion).step.time
+        };
+        picture(1.0, Doing::Stand);
+        let times: Vec<f32> = (1..=30).map(|i| picture(1.0 + i as f32 * 0.1, Doing::Die)).collect();
+        assert!(times[0] < 0.11 && times[..14].is_sorted_by(|a, b| a < b), "{times:?}");
+        assert!(times[17..].iter().all(|t| *t == 1.5), "{times:?}");
+        // Nobody saw this one fall
+        gaits.begin(100.0);
+        assert_eq!(gaits.step(0, &carrier([3.0, 3.0]).doing(Doing::Die, 0.0, None), motion).step.time, 1.5);
     }
 
     #[test]

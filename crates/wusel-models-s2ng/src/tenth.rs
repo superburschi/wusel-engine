@@ -15,6 +15,7 @@ use wusel_formats_s2ng::ships::{Ship, Ships};
 use wusel_formats_s2ng::stacks::Stacks;
 use wusel_formats_s2ng::{Data, effects, frames};
 use wusel_model::{Affine, Alpha, Bone, Clip, Effect, Model, Picture, Suit};
+use wusel_model::effect::Spread;
 
 use wusel_view_3d::free::Files;
 use wusel_view_3d::set::{Body, Burst, Found, Home, Move, On, Part, Pieces, Rig, Set, Thing, Yard};
@@ -91,6 +92,18 @@ const WARES: [(Ware, &str); 31] = [
     (Ware::Bow, "Spear"),
 ];
 
+/// What lies about on some maps, by the words of `wusel_view_3d::maps`.
+const LYING: [(&str, &str); 8] = [
+    ("gate", "lo_gate01"),
+    ("wreck", "lo_wreck02"),
+    ("skeleton", "lo_bones_02"),
+    ("bones", "lo_bones_03"),
+    ("skull", "lo_skull01"),
+    ("spire", "lo_lavarock00"),
+    ("peak", "lo_lavarock01"),
+    ("crag", "lo_lavarock02"),
+];
+
 pub(crate) const HOUSES: [(House, &str); 32] = [
     (House::Headquarters, "Castle"),
     (House::Barracks, "Barracks"),
@@ -142,6 +155,9 @@ const ABOUT: Affine = Affine([[-1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0,
 const LEFT: Affine = Affine([[0.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [-1.0, 0.0, 0.0, 0.0]]);
 /// From the north, where the cloth of a flag goes in the files, to the east: there is one wind.
 const RIGHT: Affine = Affine([[0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]]);
+
+/// An effect it doesn't have
+const FLAMES: &str = "flames";
 
 const PEOPLE: &str = "people";
 const DONKEY: &str = "donkey";
@@ -493,6 +509,7 @@ impl Set for Tenth {
             yard: known.yard.as_ref().map(yard).transpose()?,
             frame: known.frame.as_ref().map(frame).transpose()?,
             ends: look.ends,
+            flags: Vec::new(),
             turn: TURNED,
             model: look.model,
             door: look.door.map(part),
@@ -560,19 +577,43 @@ impl Set for Tenth {
             }
             Thing::Sign(found, much) => {
                 let name = match found {
-                    Found::Nothing => return there("map/objects/rs_rsign01.gr2"),
-                    Found::Water => return there("map/objects/rs_rsignwater01.gr2"),
+                    Found::Nothing => "",
+                    Found::Water => "water",
                     Found::Stones => "stone",
                     Found::Coal => "coal",
                     Found::Iron => "iron",
                     Found::Gold => "gold",
                     Found::Sulfur => return Ok(None),
                 };
-                there(&format!("map/objects/rs_rsign{name}0{}.gr2", much.min(2) + 1))?
+                let much = if matches!(found, Found::Nothing | Found::Water) { 0 } else { much.min(2) };
+                let mut sign = there(&format!("map/objects/rs_rsign{name}0{}.gr2", much + 1))?;
+                // (there they look to the east; so one can read them as in the old games)
+                let (s, c) = 50f32.to_radians().sin_cos();
+                sign.iter_mut().for_each(|sign| sign.moved(&Affine([[c, 0.0, -s, 0.0], [0.0, 1.0, 0.0, 0.0], [s, 0.0, c, 0.0]])));
+                sign
             }
             Thing::Bones(4..) => there("map/objects/lo_skull01.gr2")?,
             Thing::Bones(which) => there(&format!("map/objects/lo_bones_0{which}.gr2"))?,
-            Thing::Named(_) => None,
+            // (a gate through which one can go is full of light)
+            Thing::Named("opengate") => {
+                let (Some(mut gate), Some(mut light)) = (there("map/objects/lo_gate01.gr2")?, there("map/objects/lo_gate_water.gr2")?) else { return Ok(None) };
+                for material in &mut light.materials {
+                    (material.colour, material.glow, material.alpha) = ([0.35, 0.7, 1.0, 0.75], [0.12, 0.38, 0.62], Alpha::Blend);
+                }
+                gate.with(light);
+                gate.join();
+                Some(gate)
+            }
+            Thing::Named("boat") => {
+                let Some(name) = self.people.item("Boat") else { return Ok(None) };
+                let mut boat = self.object(name)?;
+                boat.moved(&ABOUT);
+                Some(boat)
+            }
+            Thing::Named(name) => match find(&LYING, name) {
+                Some(file) => there(&format!("map/objects/{file}.gr2"))?,
+                None => None,
+            },
         })
     }
 
@@ -587,6 +628,17 @@ impl Set for Tenth {
         // Its own water is calmer and darker: on ours one wouldn't see them
         let wakes = [Puff::ShipWake, Puff::BoatWake].map(|w| self.puff(w));
         all.iter_mut().filter(|e| wakes.contains(&Some(&e.name))).for_each(|e| e.colour.middle[3] *= 2.5);
+        // Its dust of a spade is fifty grey stones, some as large as two men, and hides who digs. Ours is a little
+        // of its smoke that has the colour of earth
+        let smoke = all.iter().find(|e| e.name == "smoke").map(|e| e.picture);
+        if let (Some(dust), Some(smoke)) = (all.iter_mut().find(|e| e.name == "stonedust"), smoke) {
+            (dust.picture, dust.many) = (smoke, 16);
+            (dust.size, dust.life) = (Spread { middle: 1.3, off: 0.5 }, Spread { middle: 1.4, off: 0.5 });
+            dust.speed = Spread { middle: [0.0, 0.5, 0.0], off: [0.9, 0.3, 0.9] };
+            dust.colour = Spread { middle: [0.86, 0.7, 0.5, 0.4], off: [0.06, 0.05, 0.04, 0.1] };
+        }
+        // Its houses never burn
+        all.push(Effect::flames(FLAMES));
         Ok(Some((self.data.picture(effects::PICTURE)?, all)))
     }
 
@@ -597,6 +649,8 @@ impl Set for Tenth {
     fn puff(&self, puff: Puff) -> Option<&str> {
         Some(match puff {
             Puff::Collapse => "demolitiondust",
+            Puff::Flames => FLAMES,
+            Puff::Reek => "blacksmoke",
             Puff::ShipWake => "shipfx",
             Puff::BoatWake => "boatfx",
             Puff::Smoulder => "whitesmoke",

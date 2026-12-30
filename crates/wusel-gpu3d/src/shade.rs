@@ -6,13 +6,14 @@ use crate::View;
 use crate::camera::Edges;
 use crate::math::{Matrix, Vec3, add, cross, dot, sub, times, unit};
 
-/// Pixels of one picture, each way.
-pub const SIZE: u32 = 2048;
 /// A fine one for what is close, a coarse one for the rest.
 pub const LAYERS: usize = 2;
 
 /// Radii between the middle and the highest thing that still throws a shadow in.
 const HIGH: f32 = 8.0;
+
+/// Radii from the middle of a thing to where its shadow ends, on ground that falls away behind it.
+const LONG: f32 = 5.0;
 
 /// One picture of the sun.
 #[derive(Clone, Copy, Debug)]
@@ -33,11 +34,12 @@ pub struct Sun {
 }
 
 impl Sun {
-    fn new((middle, radius): (Vec3, f32), to: Vec3) -> Sun {
+    /// `side`: pixels of the picture, each way.
+    fn new((middle, radius): (Vec3, f32), to: Vec3, side: u32) -> Sun {
         let right = unit(cross(if to[1].abs() < 0.99 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] }, to));
         let up = cross(to, right);
         // Whole pixels only, or edges would crawl while the camera moves
-        let pixel = 2.0 * radius / SIZE as f32;
+        let pixel = 2.0 * radius / side as f32;
         let whole = |along: Vec3| (dot(middle, along) / pixel).round() * pixel;
         let column = |i: usize| {
             [right[i] / radius, up[i] / radius, -to[i] / (2.0 * HIGH * radius), 0.0]
@@ -53,15 +55,11 @@ impl Sun {
         let way = sub(middle, self.middle);
         let [x, y, high] = self.ways.map(|w| dot(way, w));
         let room = self.radius + radius;
-        // (ground at a slant is a little lower than the ball)
+        // (what is below the ball is as well in the shade of what is above it)
         x.abs() < room
             && y.abs() < room
-            && high > -room - self.radius
-            && self.edges.is_none_or(|edges| {
-                // Its shadow falls so far at most
-                let long = (high + room + self.radius).max(0.0);
-                edges.pass(middle, radius, times(self.ways[2], -long))
-            })
+            && high > -HIGH * self.radius - radius
+            && self.edges.is_none_or(|edges| edges.pass(middle, radius, times(self.ways[2], -LONG * radius)))
     }
 }
 
@@ -76,13 +74,13 @@ pub struct Suns {
 const MORE: f32 = 0.15;
 
 impl Suns {
-    /// `reach`: how far from an eye in the world shadows are drawn. `last`: the coarse picture as it was
+    /// `reach`: how far from an eye in the world shadows are drawn; `side`: pixels of a picture. `last`: the coarse picture as it was
     /// painted last, if what it shows is still the same.
-    pub(crate) fn new(view: &View, to: Vec3, reach: f32, last: Option<Sun>) -> Suns {
+    pub(crate) fn new(view: &View, to: Vec3, (reach, side): (f32, u32), last: Option<Sun>) -> Suns {
         let to = unit(to);
         if let Some(ball) = view.ground {
             // A view from far above needs only one
-            let one = Sun { edges: Some(view.edges()), ..Sun::new(ball, to) };
+            let one = Sun { edges: Some(view.edges()), ..Sun::new(ball, to, side) };
             return Suns { all: [one, Sun { new: false, ..one }], to };
         }
         let middle = |radius: f32| {
@@ -93,7 +91,16 @@ impl Suns {
             let way = add(times(level, 1.0 - ahead[1].abs()), [0.0, ahead[1].min(0.0), 0.0]);
             add([x, y, z], times(way, radius * 0.8))
         };
-        let near = reach / 6.0;
+        let near = if view.focus > 0.0 {
+            // Around what one looks at, and rather behind it: there is more to be seen
+            let radius = (view.focus * 0.75).clamp(reach / 6.0, reach);
+            let [ahead, ..] = view.rays;
+            let level = unit([ahead[0], 0.0, ahead[2]]);
+            let there = add([view.eye[0], view.eye[1], view.eye[2]], times(ahead, view.focus));
+            (add(there, times(level, 0.6 * view.focus * (1.0 - ahead[1].abs()))), radius)
+        } else {
+            (middle(reach / 6.0), reach / 6.0)
+        };
         let wanted = middle(reach);
         let good = last.filter(|sun| {
             let off = sub(sun.middle, wanted);
@@ -101,9 +108,9 @@ impl Suns {
         });
         let far = match good {
             Some(sun) => Sun { new: false, ..sun },
-            None => Sun::new((wanted, reach * (1.0 + MORE)), to),
+            None => Sun::new((wanted, reach * (1.0 + MORE)), to, side),
         };
-        let near = Sun { edges: Some(view.edges()), ..Sun::new((middle(near), near), to) };
+        let near = Sun { edges: Some(view.edges()), ..Sun::new(near, to, side) };
         Suns { all: [near, far], to }
     }
 }
@@ -117,7 +124,7 @@ mod tests {
     fn the_sun_sees_the_upper_thing_first() {
         let to = unit([0.3, 0.8, 0.5]);
         for at in [[0.0; 3], [40.0, 3.0, -900.0]] {
-            let matrix = Sun::new((at, 10.0), to).matrix;
+            let matrix = Sun::new((at, 10.0), to, 2048).matrix;
             let (low, high) = (matrix.point(at), matrix.point(add(at, times(to, 30.0))));
             assert!(high[2] < low[2] && high[2] > 0.0 && low[2] < 1.0);
             assert!(low[..2].iter().zip(&high[..2]).all(|(a, b)| (a - b).abs() < 1e-3));
@@ -128,7 +135,7 @@ mod tests {
     #[test]
     fn close_things_are_in_the_fine_picture() {
         let eye = Eye { place: [5.0, 2.0, 5.0], turn: 2.0, tilt: -0.1, angle: 1.0 };
-        let [fine, coarse] = Suns::new(&eye.view(1.5), [1.0, 1.0, 0.0], 120.0, None).all;
+        let [fine, coarse] = Suns::new(&eye.view(1.5), [1.0, 1.0, 0.0], (120.0, 2048), None).all;
         assert!(fine.pixel < coarse.pixel && coarse.new);
         let mut there = eye;
         there.fly(10.0, 0.0, 0.0);
@@ -140,7 +147,7 @@ mod tests {
     #[test]
     fn the_coarse_picture_stays_for_a_while() {
         let mut eye = Eye { place: [5.0, 2.0, 5.0], turn: 2.0, tilt: -0.1, angle: 1.0 };
-        let suns = |eye: Eye, last| Suns::new(&eye.view(1.5), [1.0, 1.0, 0.0], 120.0, last).all[1];
+        let suns = |eye: Eye, last| Suns::new(&eye.view(1.5), [1.0, 1.0, 0.0], (120.0, 2048), last).all[1];
         let first = suns(eye, None);
         eye.fly(10.0, 0.0, 0.0);
         let same = suns(eye, Some(first));
@@ -151,8 +158,48 @@ mod tests {
 
     #[test]
     fn what_throws_shadows_in() {
-        let sun = Sun::new(([0.0; 3], 10.0), unit([1.0, 1.0, 0.0]));
+        let sun = Sun::new(([0.0; 3], 10.0), unit([1.0, 1.0, 0.0]), 2048);
         assert!(sun.hits([0.0; 3], 1.0) && sun.hits([50.0, 50.0, 0.0], 1.0));
-        assert!(!sun.hits([-50.0, -50.0, 0.0], 1.0) && !sun.hits([50.0, 0.0, 0.0], 1.0) && !sun.hits([0.0, 0.0, 12.0], 1.0));
+        assert!(sun.hits([-50.0, -50.0, 0.0], 1.0) && !sun.hits([-60.0, -60.0, 0.0], 1.0));
+        assert!(!sun.hits([50.0, 0.0, 0.0], 1.0) && !sun.hits([0.0, 0.0, 12.0], 1.0));
+    }
+
+    /// The picture of the sun that is asked about a place, as `unshaded_at` in `common.wgsl` does it.
+    fn asked(suns: &Suns, at: Vec3) -> Option<&Sun> {
+        suns.all.iter().find(|sun| sun.matrix.point(at)[..2].iter().all(|a| a.abs() < 0.98))
+    }
+
+    #[test]
+    fn what_stands_on_seen_ground_throws_a_shadow() {
+        let to = unit([-0.55, 0.72, 0.42]);
+        for (far, tilt) in [(12.0, -0.6), (30.0, -0.3), (73.0, -0.616), (73.0, -1.5), (150.0, -0.616), (250.0, -1.0)] {
+            // A hill and a valley, too
+            for high in [-0.15 * far, 0.0, 0.15 * far] {
+                let view = Eye::around([0.0; 3], far, 0.4, tilt, 0.75).view(1.6).focusing(far);
+                let suns = Suns::new(&view, to, (170.0, 2048), None);
+                let mut seen = 0;
+                for (x, z) in (-30..=30).flat_map(|x| (-30..=30).map(move |z| (x as f32 * far / 20.0, z as f32 * far / 20.0))) {
+                    let house = [x, high + 2.0, z];
+                    if !view.sees(house, 0.0) || house[1] > view.eye[1] {
+                        continue;
+                    }
+                    seen += 1;
+                    let Some(sun) = asked(&suns, [x, high, z]) else { continue };
+                    assert!(sun.hits(house, 5.0), "{house:?} from {far} away, {tilt}: {sun:?}");
+                }
+                assert!(seen > 50, "{seen} from {far}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_one_looks_at_has_the_finest_shadows() {
+        // As far away as in usual play
+        let view = Eye::around([0.0; 3], 73.0, 0.4, -0.616, 0.75).view(1.6).focusing(73.0);
+        let suns = Suns::new(&view, [-0.55, 0.72, 0.42], (170.0, 2048), None);
+        for at in [[0.0; 3], [20.0, 0.0, 10.0], [-20.0, 3.0, -30.0]] {
+            assert!(asked(&suns, at).is_some_and(|sun| sun.pixel == suns.all[0].pixel), "{at:?}");
+        }
+        assert!(suns.all[0].pixel < 0.06);
     }
 }

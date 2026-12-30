@@ -12,6 +12,7 @@
 //! has one; [`Renderer::paint`] lays that into the pass of the caller.
 
 pub mod camera;
+mod care;
 pub mod clock;
 pub mod crowd;
 pub mod draw;
@@ -24,6 +25,7 @@ pub mod moving;
 mod noise;
 pub mod pace;
 mod pages;
+pub mod quick;
 mod roads;
 mod shade;
 mod smoke;
@@ -31,6 +33,7 @@ mod stamps;
 mod tiles;
 
 pub use camera::{Eye, Slant, View};
+pub use care::Care;
 pub use draw::{Light, Place, Renderer, Thing, World};
 pub use land::Terrain;
 pub use load::{Loaded, Maps, Material, Mesh, Texture, Use};

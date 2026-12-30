@@ -89,11 +89,34 @@ class Block:
         return np.max([p @ n - d for n, d in self.planes], 0)
 
 
+class Hole:
+    """What is cut out of the blocks: a vault that goes into them from its door, `wide` and `high` and `deep`."""
+
+    def __init__(self, at, way, wide, high, deep):
+        self.at, self.way = np.array([at[0], 0.0, at[1]]), unit(np.array([way[0], 0.0, way[1]]))
+        self.wide, self.high, self.deep = wide, high, deep
+
+    def far(self, p):
+        q = p - self.at
+        inwards = q @ self.way
+        # (it gets lower and narrower)
+        less = np.clip(1 - 0.3 * inwards / self.deep, 0.5, 1.1)
+        aside = np.abs(q @ np.cross(self.way, [0.0, 1.0, 0.0])) / (0.5 * self.wide * less)
+        up = np.maximum(q[..., 1], 0) / (self.high * less)
+        return np.maximum((np.power(aside ** 2.6 + up ** 2.6, 1 / 2.6) - 1) * 0.5 * self.wide, inwards - self.deep)
+
+    def light(self, p):
+        """1 outside, and black in its depth."""
+        inwards = (p - self.at) @ self.way
+        return np.where(self.far(p) < 0.25, 1 - 0.97 * np.clip(inwards / (0.45 * self.deep) + 0.1, 0, 1), 1.0)
+
+
 STEP = 0.075
 
 
-def mesh(blocks, r, rough=0.07, cracks=0.05):
+def mesh(parts, r, rough=0.07, cracks=0.05):
     """Quads around the blocks: places, normals and light, as a Blender object and a function for its corners."""
+    blocks, holes = [b for b in parts if isinstance(b, Block)], [b for b in parts if isinstance(b, Hole)]
     low = np.min([b.low for b in blocks], 0) - 0.2
     high = np.max([b.high for b in blocks], 0) + 0.2
     size = np.ceil((high - low) / STEP).astype(int) + 1
@@ -111,6 +134,8 @@ def mesh(blocks, r, rough=0.07, cracks=0.05):
     field = field + cracks * np.clip(1 - split / 0.1, 0, 1)
     # Edges that broke off in flat pieces
     field = field + 0.05 * np.abs(noise(r, p, 0.8))
+    for hole in holes:
+        field = np.maximum(field, -hole.far(p) - 0.5 * rough * noise(r, p, 0.4))
 
     # How much stone or ground is around a place, for the light
     full = np.clip(0.5 - field / STEP, 0, 1)
@@ -142,7 +167,10 @@ def mesh(blocks, r, rough=0.07, cracks=0.05):
         out = 1.0
         for volume, wide, much in ((around[0], 0.16, 1.0), (around[1], 0.45, 1.1)):
             out = out * np.clip(1.25 - much * np.clip(at(volume, places + normals * wide) - 0.12, 0, 1) * 2.1, 0.08, 1)
-        return np.clip(out, 0.06, 1) * mix(0.72, 1.12, np.clip(places[:, 1] / 3, 0, 1))
+        out = np.clip(out, 0.06, 1) * mix(0.72, 1.12, np.clip(places[:, 1] / 3, 0, 1))
+        for hole in holes:
+            out = out * hole.light(places)
+        return out
 
     def normal(places):
         return unit(np.stack([at(s, places) for s in slope], -1))
@@ -234,9 +262,44 @@ def lumps(r):
     return out
 
 
+# So wide and so high are the heaps of the second game, from the last block to a whole one
+HEAPS = [(1.9, 1.25), (3.4, 1.5), (4.2, 1.7), (5.4, 1.9), (6.3, 2.4), (6.0, 2.3)]
+
+
+def heap(r, wide, high, spire=0.0):
+    """Broad blocks with a blunt point beside and behind each other, more wide than deep; from the last of them a spire may rise."""
+    count = max(1, round((wide / 1.75) ** 1.55))
+    out, angle = [], r.uniform(-0.3, 0.3)
+    for i in range(count):
+        far = 0.0 if count == 1 else np.sqrt((i + 0.35) / count)
+        angle += 2.399
+        size = r.uniform(1.65, 2.1) * (1 if count > 1 else 1.05)
+        reach = max(wide - size * 0.95, 0) / 2
+        at = [np.cos(angle) * far * reach, np.sin(angle) * far * reach * 0.62]
+        tall = high * mix(1.0, 0.55, far ** 1.5) * r.uniform(0.85, 1.05)
+        out.append(Block(r, at, size, tall, 0.3, 6, 0.42))
+    for i in range(3 if spire else 0):
+        a = 0.8 + i * 2.2
+        out.append(Block(r, [np.cos(a) * 0.5 * i / 2, -0.25 + np.sin(a) * 0.42 * i / 2], [1.35, 1.05, 0.95][i], spire * [1.0, 0.72, 0.6][i], 0.07, 5, 0.12))
+    return out
+
+
+def cave(r):
+    """A hill of rock that goes down to the left, with a way into it on its right that looks to +z, as houses do."""
+    out = []
+    for x, z, wide, high in ((-2.35, 0.1, 1.5, 1.5), (-1.35, -0.45, 1.9, 2.3), (-1.2, 0.75, 1.6, 1.5), (0.0, -0.7, 2.1, 2.9), (-0.05, 0.6, 1.5, 2.2),
+                             (1.15, -0.55, 2.2, 3.1), (1.3, 0.35, 2.1, 2.5), (2.35, -0.2, 1.8, 1.9), (2.6, 0.6, 1.2, 0.9)):
+        out.append(Block(r, [x, z], wide * r.uniform(0.98, 1.1), high * r.uniform(0.95, 1.05), 0.22, 6, 0.3))
+    for x, z, size in ((-3.4, 0.9, 0.6), (-2.7, 1.35, 0.45), (-0.9, 1.75, 0.4), (2.95, 1.35, 0.4)):
+        out.append(Block(r, [x, z], size, size * 0.8, 0.3, 6, 0.15))
+    return out + [Hole([1.2, 1.7], [0.0, -1.0], 1.35, 1.6, 2.2)]
+
+
 GREY = ((8, 11, 8), (132, 138, 128), (252, 254, 246))
 SAND = ((46, 18, 4), (200, 124, 48), (255, 220, 144))
 PALE = ((30, 28, 16), (170, 162, 118), (252, 248, 216))
+WARM = ((22, 18, 18), (124, 114, 108), (236, 226, 216))
+BROWN = ((38, 20, 12), (156, 112, 86), (240, 210, 184))
 DARK = ((16, 12, 12), (74, 46, 40), (160, 104, 84))
 
 
@@ -246,6 +309,9 @@ def files():
     yield "palestone", PALE, [lambda r: lumps(r) + rubble(r, 4, 1.7)] * 4
     yield "darkstone", DARK, [lambda r: spikes(r) + rubble(r, 5, 1.4)] * 2 + [lambda r: lumps(r) + rubble(r, 3, 1.6)]
     yield "pebbles", GREY, [lambda r: rubble(r, 5, 0.55)] * 4
+    yield "heap", WARM, [lambda r, w=w, h=h, i=i: heap(r, w, h, 4.7 if i == 5 else 0) + rubble(r, 5 + i, 0.52 * w) for i, (w, h) in enumerate(HEAPS)]
+    yield "brownheap", BROWN, [lambda r, w=w, h=h, s=s: heap(r, w, h, s) + rubble(r, 2, 0.5 * w) for w, h, s in ((1.8, 1.2, 0), (3.2, 1.7, 0), (3.6, 2.6, 5.4))]
+    yield "cave", WARM, [cave]
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)

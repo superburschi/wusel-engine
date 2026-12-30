@@ -17,6 +17,8 @@ Licence: GPL-3.0-or-later or CC-BY-SA-4.0, as you like.
 | File | What |
 |---|---|
 | `roman.py`, `african.py`, `chinese.py` | The houses of each people, under the words of the view in 3D |
+| `roman_first.py` | The castle of the first game's knights and the tent of the second game's first mission |
+| `roman_ruins.py` | What is left of a guardhouse, a tower and a castle: they stand on the second game's campaign maps |
 | `roman_town.py`, `roman_country.py`, `roman_dark.py` | What the peoples of the fourth game need that are shown as Romans: where they live, are healed and trained, their temple and works; what they dig, grow, keep and trade; and the Dark Tribe's own |
 | `african_town.py`, `african_country.py` | The same for the Mayans, who are shown as Africans |
 | `african_crafts.py` | What the Egyptians and Amazons of the third game need besides: gems, honey, mead, a laboratory |

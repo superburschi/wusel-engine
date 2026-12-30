@@ -178,7 +178,7 @@ fn houses_of(folk: Folk) {
     let effects = effects(tenth);
     let (mut doors, mut works, mut frames) = (0, 0, 0);
     for house in House::ALL.iter().copied().take_while(|h| *h != House::Charburner) {
-        if matches!(house, House::Training | House::Castle | House::SulfurMine | House::GemMine) {
+        if matches!(house, House::KnightsCastle | House::Tent | House::Training | House::Castle | House::SulfurMine | House::GemMine) {
             assert!(tenth.house(folk, house).unwrap().is_none());
             continue;
         }
@@ -232,6 +232,13 @@ fn our_own_houses_fit_the_peoples() {
         // What it hangs on, its scaffold, is as large as it is
         let ([low, high], [from, to]) = (home.ends, home.frame.unwrap().model.bounds().unwrap());
         assert!([0, 2].iter().all(|i| (low[*i] + high[*i] - from[*i] - to[*i]).abs() < 0.1) && to[1] > high[1] * 0.3, "{from:?} {to:?}");
+    }
+    // Castle and tent are there for the Romans only, who play the first game and the first mission
+    for (house, flags) in [(House::KnightsCastle, 3), (House::Tent, 1)] {
+        let home = own.house(Folk::Roman, house).unwrap().unwrap_or_else(|| panic!("{house:?}"));
+        sound(&home, &effects);
+        let high = home.ends[1][1];
+        assert!(home.flags.len() >= flags && home.flags.iter().all(|(at, size)| at[1] > -0.1 && at[1] < high + 1.0 && (0.3..1.5).contains(size)), "{:?}", home.flags);
     }
     assert!(own.house(Folk::Viking, House::Winery).unwrap().is_none() && own.house(Folk::Roman, House::Mill).unwrap().is_none());
     for broken in [None, Some(b"{}".to_vec())] {

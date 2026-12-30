@@ -9,6 +9,7 @@ use wusel_gpu::gpu::Gpu;
 use wusel_land::Shape;
 use wusel_model::{Alpha, Hold};
 
+use crate::care::Care;
 use crate::clock::Clock;
 use crate::pace::Pace;
 use crate::land::{Terrain, Tiled};
@@ -25,8 +26,6 @@ use crate::{Matrix, Vec3, View, noise, shade};
 /// the colours of the screen have, which are made from it once it is finished.
 const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgb10a2Unorm;
 pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-/// Samples of a pixel, for smooth edges.
-const SAMPLES: u32 = 4;
 
 /// A mesh with a material, in as many places as wanted.
 pub struct Thing<'a> {
@@ -180,7 +179,8 @@ struct Laid {
 /// What is drawn on, as large as the window: the picture may be smaller, then it is in the corner.
 struct Sheet {
     size: (u32, u32),
-    colour: wgpu::TextureView,
+    /// With all samples of a pixel, if there is more than one
+    colour: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
     done: wgpu::TextureView,
     bind: wgpu::BindGroup,
@@ -241,6 +241,8 @@ pub struct Renderer {
     sheet: Option<Sheet>,
     /// How large the picture is
     pub pace: Pace,
+    /// As it was made
+    pub care: Care,
     /// Is the picture laid into somebody else's pass? Then its time ends with it, and [`Renderer::last`] is not needed
     pub guest: bool,
     /// Tells how long everything takes, if there is one
@@ -415,6 +417,7 @@ fn pipeline(
     shader: &wgpu::ShaderModule,
     layouts: &[&wgpu::BindGroupLayout],
     way: Way,
+    samples: u32,
 ) -> wgpu::RenderPipeline {
     let buffers = buffers(way.given);
     let colour = [Some(wgpu::ColorTargetState {
@@ -462,8 +465,8 @@ fn pipeline(
             bias: wgpu::DepthBiasState { constant, slope_scale, clamp: 0.0 },
         }),
         multisample: wgpu::MultisampleState {
-            count: if way.shade { 1 } else { SAMPLES },
-            alpha_to_coverage_enabled: way.smooth,
+            count: if way.shade { 1 } else { samples },
+            alpha_to_coverage_enabled: way.smooth && samples > 1,
             ..Default::default()
         },
         multiview_mask: None,
@@ -509,11 +512,15 @@ fn painter(
 }
 
 impl Renderer {
-    /// `format` of the pass that [`Renderer::paint`] gets.
+    /// `format` of the pass that [`Renderer::paint`] gets. Takes as much care as the card has time for.
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Renderer {
+        Renderer::with(gpu, format, Care::of(gpu))
+    }
+
+    pub fn with(gpu: &Gpu, format: wgpu::TextureFormat, care: Care) -> Renderer {
         let device = &gpu.device;
-        let module = |label, text: &'static str| {
-            let source = wgpu::ShaderSource::Wgsl(text.into());
+        let module = |label, text: &str| {
+            let source = wgpu::ShaderSource::Wgsl(care.shader(text).into());
             device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source })
         };
         let shader = module("3d", concat!(include_str!("common.wgsl"), include_str!("draw.wgsl"), include_str!("stamp.wgsl")));
@@ -531,11 +538,11 @@ impl Renderer {
         let land_layout = layout(device, &[UNIFORM, FILTER, STACK, STACK, STACK, PICTURE, LIST, PICTURE, STACK, PICTURE]);
         let world = [&frame_layout, &material_layout];
         let sun = [&shade_layout, &material_layout];
-        let make = |layouts: &[&wgpu::BindGroupLayout], way| pipeline(device, &shader, layouts, way);
+        let make = |layouts: &[&wgpu::BindGroupLayout], way| pipeline(device, &shader, layouts, way, care.samples);
         let shaded = |fragment| {
             make(&sun, Way { vertex: "vs_shade", fragment, shade: true, ..SEEN })
         };
-        let moving_layout = layout(device, &[LIST, PICTURE]);
+        let moving_layout = layout(device, &[LIST, PICTURE, LIST]);
         let smoke_layout = layout(device, &[UNIFORM, PICTURE, FILTER]);
         let moved = |vertex, fragment, smooth| {
             let way = Way { given: MOVED, vertex, fragment: Some(fragment), smooth, ..SEEN };
@@ -556,7 +563,7 @@ impl Renderer {
             shade_cut: moved_shade("vs_shade_moved", Some("fs_shade")),
             shade_grown: moved_shade("vs_shade_grown", Some("fs_shade_grown")),
         };
-        let pages = Kit::new(device, &frame_layout, &land_layout, &page);
+        let pages = Kit::new(device, &frame_layout, &land_layout, &page, &care);
         let press = Press::new(device, &material_layout, &shader);
         let on_land = [&frame_layout, &land_layout];
         let ground = Way { given: TILES, vertex: "vs_land", fragment: Some("fs_land"), ..SEEN };
@@ -570,7 +577,7 @@ impl Renderer {
             ..SEEN
         };
         let grass = Way { given: GRASS, vertex: "vs_grass", fragment: Some("fs_grass"), ..SEEN };
-        let sampler = |mode, compare, sharp| {
+        let sampler = |mode, compare, sharp: u16| {
             device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("3d"),
                 address_mode_u: mode,
@@ -582,7 +589,7 @@ impl Renderer {
                     None => wgpu::MipmapFilterMode::Linear,
                 },
                 // Ground seen at a flat angle stays sharp
-                anisotropy_clamp: sharp,
+                anisotropy_clamp: sharp.min(care.sharp),
                 compare,
                 ..Default::default()
             })
@@ -592,8 +599,8 @@ impl Renderer {
         let pictures = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("3d shade"),
             size: wgpu::Extent3d {
-                width: shade::SIZE,
-                height: shade::SIZE,
+                width: care.shade,
+                height: care.shade,
                 depth_or_array_layers: shade::LAYERS as u32,
             },
             mip_level_count: 1,
@@ -659,12 +666,12 @@ impl Renderer {
                 &[&shade_layout, &press.layout],
                 Way { given: STAMPS, vertex: "vs_stamp_shade", fragment: Some("fs_stamp_shade"), shade: true, ..SEEN },
             ),
-            ground: pipeline(device, &land, &[&frame_layout, &land_layout, &pages.layout], ground),
-            shade_ground: pipeline(device, &land, &[&shade_layout, &land_layout], shade_ground),
-            water: pipeline(device, &land, &on_land, water(TILES, "vs_water", "fs_water")),
-            sea: pipeline(device, &land, &on_land, water(SEA, "vs_sea", "fs_sea")),
-            grass: pipeline(device, &land, &on_land, grass),
-            smoke: pipeline(device, &puffs, &[&frame_layout, &smoke_layout], water(smoke::GIVEN, "vs_puff", "fs_puff")),
+            ground: pipeline(device, &land, &[&frame_layout, &land_layout, &pages.layout], ground, care.samples),
+            shade_ground: pipeline(device, &land, &[&shade_layout, &land_layout], shade_ground, care.samples),
+            water: pipeline(device, &land, &on_land, water(TILES, "vs_water", "fs_water"), care.samples),
+            sea: pipeline(device, &land, &on_land, water(SEA, "vs_sea", "fs_sea"), care.samples),
+            grass: pipeline(device, &land, &on_land, grass, care.samples),
+            smoke: pipeline(device, &puffs, &[&frame_layout, &smoke_layout], water(smoke::GIVEN, "vs_puff", "fs_puff"), care.samples),
             smoke_layout,
             paint: painter(device, &painted, &paint_layout, format),
             moved,
@@ -691,6 +698,7 @@ impl Renderer {
             places: None,
             sheet: None,
             pace: Pace::fixed(1.0),
+            care,
             guest: false,
             clock: None,
         }
@@ -700,7 +708,7 @@ impl Renderer {
     pub fn suns(&self, view: &View, light: &Light) -> Suns {
         /// While the world changes all the time, the coarse one is painted again after so many pictures.
         const OFTEN: u32 = 24;
-        Suns::new(view, light.to, light.reach, self.painted.filter(|_| !self.old || self.age < OFTEN))
+        Suns::new(view, light.to, (light.reach, self.care.shade), self.painted.filter(|_| !self.old || self.age < OFTEN))
     }
 
     /// Something has changed in the world that throws shadows. Those of what is close are right in the
@@ -750,7 +758,7 @@ impl Renderer {
             sun: four(light.sun, light.fades[1]),
             sky: four(light.sky, fine.pixel),
             ground: four(light.ground, coarse.pixel),
-            haze: four(light.haze, 1.0 / shade::SIZE as f32),
+            haze: four(light.haze, 1.0 / self.care.shade as f32),
             rays: {
                 let [a, b, c] = view.rays;
                 [four(a, time), four(b, light.clouds), four(c, view.clear)]
@@ -822,12 +830,12 @@ impl Renderer {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("3d"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &sheet.colour,
+                view: sheet.colour.as_ref().unwrap_or(&sheet.done),
                 depth_slice: None,
-                resolve_target: Some(&sheet.done),
+                resolve_target: sheet.colour.as_ref().map(|_| &sheet.done),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Discard,
+                    store: if sheet.colour.is_some() { wgpu::StoreOp::Discard } else { wgpu::StoreOp::Store },
                 },
             })],
             depth_stencil_attachment: Some(depth(&sheet.depth, 0.0, wgpu::StoreOp::Discard)),
@@ -953,6 +961,7 @@ impl Renderer {
             });
             texture.create_view(&Default::default())
         };
+        let samples = self.care.samples;
         let done = texture(COLOUR, 1, wgpu::TextureUsages::TEXTURE_BINDING);
         let resources = vec![
             wgpu::BindingResource::TextureView(&done),
@@ -961,8 +970,9 @@ impl Renderer {
         ];
         Sheet {
             size,
-            colour: texture(COLOUR, SAMPLES, wgpu::TextureUsages::empty()),
-            depth: texture(DEPTH, SAMPLES, wgpu::TextureUsages::empty()),
+            // (nobody needs them once the picture is there: a card that draws in tiles has no memory for them)
+            colour: (samples > 1).then(|| texture(COLOUR, samples, wgpu::TextureUsages::TRANSIENT_ATTACHMENT)),
+            depth: texture(DEPTH, samples, wgpu::TextureUsages::TRANSIENT_ATTACHMENT),
             bind: bind(&gpu.device, &self.paint_layout, resources),
             done,
         }

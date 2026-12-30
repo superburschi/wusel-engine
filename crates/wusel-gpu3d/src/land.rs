@@ -6,6 +6,7 @@
 
 use std::collections::HashSet;
 use std::ops::Range;
+use std::sync::Arc;
 
 use wgpu::util::DeviceExt;
 use wusel_gpu::gpu::Gpu;
@@ -32,11 +33,11 @@ pub struct Paint {
     /// Units from one edge of that to the other, to the east and to the south
     pub across: [f32; 2],
     /// How it looks when one stands on it: only light and dark of it are used. Alpha: how high it is there
-    pub colour: Picture,
+    pub colour: Arc<Picture>,
     /// How much that changes, from 0 to 1
     pub fine: f32,
     /// Red and green the slope to the right and up, blue how rough, alpha how open to the sky
-    pub bumps: Picture,
+    pub bumps: Arc<Picture>,
     /// Units from one edge of the picture to the other
     pub wide: f32,
     pub depth: f32,
@@ -229,7 +230,7 @@ impl Renderer {
             let [r, g, b] = load::middle(&kind.colour);
             (0.3 * r + 0.6 * g + 0.1 * b).max(0.001)
         };
-        let roads = Roads::new(gpu, &land);
+        let roads = Roads::new(gpu, &land, self.care.dots);
         let told = Told {
             layers: look.kinds.each_ref().map(|t| [1.0 / t.wide, t.depth, bright(t), f32::from(u8::from(t.turns))]),
             paint: look.kinds.each_ref().map(|t| [1.0 / t.across[0], 1.0 / t.across[1], t.fine, 0.0]),
@@ -250,12 +251,14 @@ impl Renderer {
             contents: bytemuck::bytes_of(&told),
             usage: wgpu::BufferUsages::UNIFORM,
         });
-        let colours: Vec<_> = look.kinds.iter().map(|t| &t.colour).collect();
-        let bumps: Vec<_> = look.kinds.iter().map(|t| &t.bumps).collect();
+        let colours: Vec<_> = look.kinds.iter().map(|t| &*t.colour).collect();
+        let bumps: Vec<_> = look.kinds.iter().map(|t| &*t.bumps).collect();
         let paints: Vec<_> = look.kinds.iter().map(|t| &t.paint).collect();
-        let paints = load::stack(gpu, &paints, Use::Surface);
-        let (colours, bumps) = (load::stack(gpu, &colours, Use::Surface), load::stack(gpu, &bumps, Use::Numbers));
-        let tiles = Tiles::new(land.shape, (columns, rows), &net, 0.8);
+        let stack = |pictures: &[&Picture], usage| load::stack(gpu, pictures, usage, self.care.ground);
+        let paints = stack(&paints, Use::Surface);
+        let (colours, bumps) = (stack(&colours, Use::Surface), stack(&bumps, Use::Numbers));
+        let mut tiles = Tiles::new(land.shape, (columns, rows), &net, 0.8);
+        tiles.rough = self.care.nets;
         let of_land = Nets::new(gpu, &net);
         let all = Area { from: [0; 2], to: [net.columns - 1, net.rows - 1] };
         of_land.write(gpu, all, &net, &tiles.heights(all));
@@ -293,7 +296,7 @@ impl Renderer {
             pages: Pages::new(gpu, &self.pages),
             net: (index_buffer(gpu, bytemuck::cast_slice(&corners)), kinds),
             sea,
-            grass: Grass::new(gpu, &land, look.grass, look.reach, look.tufts),
+            grass: Grass::new(gpu, &land, if self.care.grass { look.grass } else { 0.0 }, look.reach, look.tufts),
             sharp: 0,
             told: gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("3d land"),
@@ -383,9 +386,9 @@ impl Terrain {
         told
     }
 
-    /// Has all that was changed been told to the card?
+    /// Has all that was changed been told to the card, and is it to be seen as it stays?
     pub fn settled(&self) -> bool {
-        self.changed.is_empty() && self.pages.new == 0
+        self.changed.is_empty() && !self.pages.coming && self.grass.settled()
     }
 
     /// Has the ground another shape than when this was asked last? Then it throws other shadows:
@@ -473,7 +476,7 @@ impl Terrain {
         let near = 4.0 * (at[1] - self.tiles.height([at[0], at[2]])).max(2.0);
         let look = |step: i32| {
             let far_less = 0.1 * step.min(FAR_LESS) as f32;
-            let sharp = SHARP * 1.15f32.powi((step - FAR_LESS).max(0));
+            let sharp = renderer.care.dots * SHARP * 1.15f32.powi((step - FAR_LESS).max(0));
             self.tiles.seen(view, &rounds, pixel, far, pages::DOTS, |away| sharp * (away / near).max(1.0).powf(far_less))
         };
         // (it is about as sharp as in the last picture)

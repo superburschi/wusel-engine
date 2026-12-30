@@ -46,6 +46,8 @@ use wusel_view_s2::look::*;
 use wusel_view_s2::scene::{Edges, Fog, Grid, Land, Player, RoadKind, Scene, Thing, Way, What};
 use wusel_view_s2::view::Window;
 
+use std::ops::Range;
+
 /// In a match with another game, on its land.
 #[derive(Clone, Debug, Default)]
 pub struct Among {
@@ -57,6 +59,8 @@ pub struct Among {
 
 /// The whole land is compared with the state in so many game frames.
 const SLICES: usize = 20;
+/// Whoever keeps in mind what stands still is told all of it in so many pictures: see [`Eyes::show_on`].
+const PICTURES: usize = 8;
 
 pub struct Eyes {
     /// Whose eyes; nobody's see everything.
@@ -70,6 +74,10 @@ pub struct Eyes {
     pub changes: u32,
     /// Then trees, stones and what guests own are left out: the other game draws them.
     among: Option<Among>,
+    /// What stood on each node when it was looked at for [`Eyes::show_on`], and whether each picture has to be told of it.
+    stood: Vec<(Option<ObjId>, bool)>,
+    /// The next rows for it; `None`: everything.
+    rows: Option<usize>,
     /// The nodes this player sees now, if the match goes by another game's fog; what he remembers
     /// is still that of the state.
     sight: Option<Vec<bool>>,
@@ -86,7 +94,17 @@ impl Eyes {
             *to = *from;
         }
         let scene = Scene::new(land, players);
-        let mut eyes = Self { player, scene, slice: 0, stones: Vec::new(), changes: 0, among: None, sight: None };
+        let mut eyes = Self {
+            player,
+            scene,
+            slice: 0,
+            stones: Vec::new(),
+            changes: 0,
+            among: None,
+            stood: Vec::new(),
+            rows: None,
+            sight: None,
+        };
         eyes.look_everywhere(state);
         eyes
     }
@@ -142,6 +160,7 @@ impl Eyes {
         self.scene.land.shade_all();
         self.stones(state);
         self.changes = self.changes.wrapping_add(1);
+        self.rows = None;
     }
 
     /// Once per game frame: the next slice of the land and everything in the
@@ -236,8 +255,57 @@ impl Eyes {
         self.scene.time = now.ms();
         self.scene.things.clear();
         for p in nodes(&self.scene.land, window) {
-            self.things_at(state, now, p);
+            self.stands_at(state, now, p);
+            self.moves_at(state, now, p);
         }
+        self.shots(now);
+    }
+
+    /// The same for the whole map and for somebody who keeps in mind what stands there, like the picture in 3D:
+    /// everything that moves, but of what stands still only that in some rows, in others for each picture. Which ones
+    /// is the answer; after [`Eyes::forget`] it is all of them.
+    pub fn show_on(&mut self, state: &State, now: Now) -> Range<usize> {
+        let size = state.world.size();
+        let (wide, high) = (usize::from(size.w), usize::from(size.h));
+        self.stood.resize(size.count(), (None, false));
+        let part = high.div_ceil(PICTURES).max(1);
+        let rows = self.rows.filter(|from| *from < high).map_or(0..high, |from| from..(from + part).min(high));
+        self.rows = Some(if rows.end < high { rows.end } else { 0 });
+
+        self.scene.time = now.ms();
+        self.scene.things.clear();
+        for i in 0..size.count() {
+            let p = size.point(i);
+            let object = state.object_at(p);
+            let (before, always) = self.stood[i];
+            // (something new is seen at once, and what begins to fall or to burn a moment later)
+            let new = object != before || rows.contains(&(i / wide));
+            if new {
+                let kind = object.and_then(|id| state.obj(id)).map(|o| &o.kind);
+                let always = match self.knows(state, p) {
+                    Knows::Unseen => false,
+                    Knows::Remembered(memory) => !matches!(memory.object, None | Some(Seen::Tree { .. } | Seen::Granite { .. })),
+                    Knows::Visible => kind.is_some_and(|kind| !is_still(kind)),
+                };
+                self.stood[i] = (object, always);
+            }
+            if new || always {
+                self.stands_at(state, now, p);
+            }
+            if !state.world.figures(p).is_empty() {
+                self.moves_at(state, now, p);
+            }
+        }
+        self.shots(now);
+        rows
+    }
+
+    /// Whoever kept in mind what stands there has not looked for a while: the next [`Eyes::show_on`] tells everything.
+    pub fn forget(&mut self) {
+        self.rows = None;
+    }
+
+    fn shots(&mut self, now: Now) {
         self.scene.shots.clear();
         for (from, stone) in &self.stones {
             let at = |p: Pt| (p.x, p.y);
@@ -282,7 +350,7 @@ impl Eyes {
         Scene { things, ..Scene::new(land, players) }
     }
 
-    fn things_at(&mut self, state: &State, now: Now, p: Pt) {
+    fn stands_at(&mut self, state: &State, now: Now, p: Pt) {
         match self.knows(state, p) {
             Knows::Unseen => {}
             Knows::Remembered(memory) => {
@@ -302,19 +370,25 @@ impl Eyes {
                 {
                     self.object(state, now, p, id, &object.kind);
                 }
-                for &id in state.world.figures(p) {
-                    let Some(object) = state.obj(id) else { continue };
-                    if let Some(look) = state.fight_look(id) {
-                        let two = coming::fight(
-                            look.fighters.map(|f| f.map(|f| fighter(state, f))),
-                            now.progress(look.since, look.length),
-                        );
-                        self.scene.things.extend(two.map(|(player, what)| Thing { x: p.x, y: p.y, player, what }));
-                    }
-                    if let Some((player, what)) = moving(state, now, id, &object.kind) {
-                        self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
-                    }
-                }
+            }
+        }
+    }
+
+    fn moves_at(&mut self, state: &State, now: Now, p: Pt) {
+        if *self.knows(state, p) != Knows::Visible {
+            return;
+        }
+        for &id in state.world.figures(p) {
+            let Some(object) = state.obj(id) else { continue };
+            if let Some(look) = state.fight_look(id) {
+                let two = coming::fight(
+                    look.fighters.map(|f| f.map(|f| fighter(state, f))),
+                    now.progress(look.since, look.length),
+                );
+                self.scene.things.extend(two.map(|(player, what)| Thing { x: p.x, y: p.y, player, what }));
+            }
+            if let Some((player, what)) = moving(state, now, id, &object.kind) {
+                self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
             }
         }
     }
@@ -324,7 +398,7 @@ impl Eyes {
     }
 
     fn object(&mut self, state: &State, now: Now, p: Pt, id: ObjId, kind: &Kind) {
-        let flag = self.way_to_flag(p);
+        let flag = if matches!(kind, Kind::Building(_) | Kind::Site(_)) { self.way_to_flag(p) } else { [0.0; 2] };
         if let Some((player, what)) = standing(state, now, id, kind, flag) {
             self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
         }
@@ -509,6 +583,15 @@ fn flag(state: &State, flag: &Flag) -> What {
         }
     }
     What::Flag { kind: flag_kind(flag.look), goods }
+}
+
+/// Does it stand or lie there like that for seconds, or grow so slowly that nobody sees it?
+fn is_still(kind: &Kind) -> bool {
+    match kind {
+        Kind::Tree(tree) => !matches!(tree.state, TreeState::Falling | TreeState::Fallen),
+        Kind::Granite(_) | Kind::Field(_) | Kind::Decoration(_) | Kind::Fading(_) | Kind::Sign(..) | Kind::Skeleton(_) | Kind::Extension(_) => true,
+        _ => false,
+    }
 }
 
 /// What stands on a node, and whose it is. Nothing for what is not to be seen:

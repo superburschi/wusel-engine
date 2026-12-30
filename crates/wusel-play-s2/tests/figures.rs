@@ -93,6 +93,49 @@ fn eyes(state: &State, player: Option<u8>) -> Eyes {
     Eyes::new(state, &Terrain::guess(state, Landscape::Greenland), colors, player)
 }
 
+/// The picture in 3D keeps in mind what stands still, and is told of it a few rows at a time.
+#[test]
+fn what_stands_still_is_told_in_turns() {
+    for player in [None, Some(0)] {
+        let state = wild(4);
+        let (mut whole, mut parts) = (eyes(&state, player), eyes(&state, player));
+        let size = state.world.size();
+        let all = Window { x: 0, y: 0, columns: size.w as u32, rows: size.h as u32 };
+        let high = usize::from(size.h);
+        let (mut told, mut left_out) = (HashSet::new(), 0);
+        let mut next = 0;
+        play(state, 4, 2500, |state| {
+            let now = Now::new(state, 0.5);
+            for eyes in [&mut whole, &mut parts] {
+                eyes.look(state, &[all]);
+            }
+            whole.show(state, now, &all);
+            let rows = parts.show_on(state, now);
+            // Everything the first time, and then one part after the other
+            assert!(rows == (0..high) || rows.start == next, "{rows:?} after {next}");
+            next = rows.end % high;
+            let is_there: HashSet<String> = whole.scene.things.iter().map(|t| format!("{t:?}")).collect();
+            let mut seen = HashSet::new();
+            for thing in &parts.scene.things {
+                assert!(is_there.contains(&format!("{thing:?}")), "{thing:?} is not there");
+                seen.insert(format!("{thing:?}"));
+                told.insert((thing.x, thing.y));
+            }
+            for thing in whole.scene.things.iter().filter(|t| !seen.contains(&format!("{t:?}"))) {
+                assert!(matches!(thing.what, What::Nature(_, None)), "{thing:?} moves, but is not told");
+                assert!(!rows.contains(&thing.y.into()), "{thing:?} is in {rows:?}, but is not told");
+                assert!(told.contains(&(thing.x, thing.y)), "{thing:?} is new, but is not told");
+                left_out += 1;
+            }
+        });
+        assert!(left_out > 30_000, "only {left_out} are left out");
+
+        parts.forget();
+        let state = wild(4);
+        assert_eq!(parts.show_on(&state, Now::new(&state, 0.0)), 0..high);
+    }
+}
+
 /// Everybody who is not at home is drawn, and moves without jumps.
 #[test]
 fn nobody_is_forgotten() {

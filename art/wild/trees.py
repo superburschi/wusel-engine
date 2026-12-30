@@ -1009,6 +1009,61 @@ def dead():
     return file
 
 
+SPINE, BLOOM = np.array([0.72, 0.76, 0.42, 1.0]), np.array([0.8, 0.02, 0.03, 1.0])
+
+
+def spines(shape, r, points, _, size, many, near):
+    """Small pale ones that stand off to all sides."""
+    long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))])
+    for at in np.arange(0.35, long[-1], 0.27 if near else 0.5):
+        middle = np.array([np.interp(at, long, points[:, k]) for k in range(3)])
+        radius = np.interp(at, long, size)
+        ahead = unit(np.array([np.interp(at + 0.1, long, points[:, k]) for k in range(3)]) - middle + 1e-9)
+        a = unit(np.cross(ahead, [0.31, 0.2, 0.93]))
+        b = np.cross(ahead, a)
+        for k in range(many):
+            w = (k + r.random()) / many * 2 * np.pi
+            out = unit(np.cos(w) * a + np.sin(w) * b + ahead * 0.25)
+            foot, side = middle + out * radius * 0.86, np.cross(out, ahead)
+            wide = 0.03 if near else 0.05
+            places = np.array([foot + side * wide, foot - side * wide * 0.6 + ahead * wide, foot - side * wide * 0.6 - ahead * wide, foot + out * (0.2 + radius * 0.14)])
+            shape.add(places, np.repeat([out], 4, 0), np.zeros((4, 2)), np.zeros((4, 2)), np.repeat([SPINE], 4, 0), [[0, 1, 3], [1, 2, 3], [2, 0, 3]])
+
+
+def bloom(shape, top, sides):
+    turn = np.arange(sides + 1) / sides * 2 * np.pi
+    rows = [(-0.06, 0.1, 0.5), (0.1, 0.2, 0.8), (0.27, 0.25, 1.0), (0.2, 0.05, 1.1)]
+    places = np.concatenate([np.stack([np.cos(turn) * w * (1 + 0.16 * (np.arange(sides + 1) % 2)), np.full(sides + 1, y), np.sin(turn) * w], 1) + top for y, w, _ in rows])
+    normals = np.concatenate([unit(np.stack([np.cos(turn), np.full(sides + 1, 0.4), np.sin(turn)], 1))] * 4)
+    colour = np.concatenate([np.repeat([np.clip(BLOOM * [k, k, k, 1], 0, 1)], sides + 1, 0) for _, _, k in rows])
+    n = sides + 1
+    i = (np.arange(3)[:, None] * n + np.arange(sides)).reshape(-1)
+    shape.add(places, normals, np.zeros((len(places), 2)), np.zeros((len(places), 2)), colour,
+              np.concatenate([np.stack([i, i + n, i + 1], 1), np.stack([i + 1, i + n, i + n + 1], 1)]))
+
+
+def bare():
+    """One that forks low and has lost its leaves long ago: broad and crooked."""
+    file = File()
+    look = materials(file, "bark_brown_02", GREY)
+    dark = np.array([0.62, 0.4, 0.33, 1.0])
+    for v in range(3):
+        p = gnarled(np.random.default_rng(930 + v))
+        p.cards = []
+        for level, sides in (("near", (8, 6, 4)), ("mid", (6, 4, 3)), ("far", (4, 3, 0))):
+            bark = Shape()
+            twigs = 0
+            for points, radii, rank in p.sticks:
+                twigs += rank == 2
+                if rank == 0 and level != "far":
+                    p.stem(bark, points, radii * 0.85, 28 if level == "near" else 14, dark, p.roots)
+                elif sides[rank] and (rank < 2 or level == "near" or twigs % 2):
+                    p.tube(bark, points, radii * [0.85, 1.0, 1.7][rank], sides[rank], dark)
+            file.mesh(f"{v}.{level}", [(look[0], bark.done())])
+            print(f"  {v}.{level}: {len(bark.triangles)} triangles")
+    return file
+
+
 def cactus():
     file = File()
     green = file.add("materials", {"name": "cactus", "pbrMetallicRoughness": {"roughnessFactor": 0.8, "metallicFactor": 0}})
@@ -1016,11 +1071,12 @@ def cactus():
         r = np.random.default_rng(950 + v)
         high = r.uniform(3.6, 5.0)
         lines = [([(0, -0.5, 0), (0, high * 0.5, 0), (0, high, 0)], 0.42)]
-        for i in range(1 + v):
-            a = r.uniform(0, 6.3) + i * 3.0
-            y, out, up = high * r.uniform(0.3, 0.5), r.uniform(0.9, 1.2), high * r.uniform(0.25, 0.4)
+        first = r.uniform(0, 6.3)
+        for i in range(2 + v % 2):
+            a = first + i * 2.6 + r.normal(0, 0.2)
+            y, out, up = high * [0.3, 0.52, 0.4][i] * r.uniform(0.9, 1.1), r.uniform(1.0, 1.35), high * [0.42, 0.34, 0.2][i]
             c, s = np.cos(a), np.sin(a)
-            lines.append(([(0, y, 0), (c * out, y - 0.1, s * out), (c * out, y + up, s * out)], 0.27))
+            lines.append(([(0, y, 0), (c * out, y - 0.1, s * out), (c * out, y + up, s * out)], 0.3))
         for level, sides, steps in (("near", 24, 12), ("mid", 12, 7), ("far", 6, 4)):
             shape = Shape()
             for (a, b, c), radius in lines:
@@ -1042,6 +1098,10 @@ def cactus():
                 green_, light = np.array([0.03, 0.2, 0.05, 1]), np.array([0.16, 0.5, 0.1, 1])
                 shape.lists[4][-1] = mix(light, green_, rib) if sides > 6 else np.tile(mix(light, green_, 0.5), (n, 1))
                 assert shape.count == before + n
+                if level != "far":
+                    spines(shape, np.random.default_rng(970 + v), points, None, size, 7 if level == "near" else 3, level == "near")
+                if radius > 0.4 or v % 2:
+                    bloom(shape, points[-1], 6 if level != "near" else 9)
             file.mesh(f"{v}.{level}", [(green, shape.done())])
             print(f"  {v}.{level}: {len(shape.triangles)} triangles")
     return file
@@ -1082,6 +1142,7 @@ def species():
     yield "banana", palm(17, (6.0, 7.2), 13, 3.3, 0.3, lambda r, i: broad(r, GREEN if i % 2 else BLUE), 0.2, 1.25)
     yield "lowpalm", palm(10, (0.9, 1.5), 15, 2.9, 0.4, lambda r, i: frond(r, BLUE, i == 3))
     yield "dead", dead
+    yield "bare", bare
     yield "cactus", cactus
 
 

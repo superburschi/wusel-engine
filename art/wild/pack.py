@@ -4,6 +4,7 @@
 Pictures become WebP; places and normals of the models get as many bits as one can see. What comes out are glTF files as
 others write them, too (`KHR_mesh_quantization`, `EXT_texture_webp`), and beside the folder OUT the archive OUT.zip,
 which is the same file every time."""
+import ast
 import io
 import json
 import struct
@@ -19,7 +20,6 @@ HOME = Path(__file__).resolve().parent
 WORDS = {"LICENCES.md": HOME / "LICENCES.md", "COPYING": HOME.parents[1] / "LICENSE"}
 FLOAT, BYTE, SHORT, WORD = 5126, 5120, 5123, 5125
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
-UNUSED = {"cherry", "flag"}   # by any view; the houses' flags come with them
 
 
 def webp(picture, quality):
@@ -166,11 +166,34 @@ def archive(folder, target):
             out.writestr(entry, files[name].read_bytes(), compresslevel=9)
 
 
+def missing(source):
+    """What the programs here and in `art/folk` make and `source` has not got: nothing of ours is left out."""
+    word = lambda node: node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+    wanted = set()
+    for file in [*HOME.glob("*.py"), *(HOME.parent / "folk").glob("*.py")]:
+        for node in ast.walk(ast.parse(file.read_text())):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
+                name, keys = getattr(node.targets[0], "id", ""), [word(key) for key in node.value.keys if key]
+                if name == "HOUSES":
+                    wanted |= {f"houses/{file.stem.split('_')[0]}-{key}.{end}" for key in keys for end in ("glb", "json")}
+                elif name == "KINDS" and file.stem == "beasts":
+                    wanted |= {f"beasts/{key}.glb" for key in keys}
+            made = node.args if isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("plant", "leafy") else \
+                node.value.elts if isinstance(node, ast.Yield) and isinstance(node.value, ast.Tuple) else []
+            if made and word(made[0]):
+                wanted.add(f"things/{word(made[0])}.glb")
+    assert len(wanted) > 150, "the programs are written differently now"
+    return sorted(name for name in wanted if not (source / name).is_file())
+
+
 def main():
     source, target = map(Path, sys.argv[1:])
+    # (nothing of what we made may be left out)
+    if lacks := missing(source):
+        sys.exit("not made yet: " + ", ".join(lacks))
     for folder in ("things", "beasts", "houses", "ground"):
         (target / folder).mkdir(parents=True, exist_ok=True)
-    for path in sorted(p for p in (source / "things").glob("*.glb") if p.stem not in UNUSED):
+    for path in sorted((source / "things").glob("*.glb")):
         (target / "things" / path.name).write_bytes(small(path.read_bytes()))
     for path in sorted((source / "beasts").glob("*.glb")):
         (target / "beasts" / path.name).write_bytes(painted(path.read_bytes()))

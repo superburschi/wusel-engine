@@ -8,6 +8,7 @@ mod common;
 mod figures;
 mod input;
 mod looks;
+mod maps;
 mod mission;
 mod solid;
 mod table;

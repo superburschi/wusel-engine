@@ -2,6 +2,16 @@
 
 // What everything that is drawn shares: the frame, noise, clouds, light and shadow.
 
+// How much care is taken with it all; `care.rs` writes here what is so on a slow card.
+// Have shadows soft edges?
+const SOFT = true;
+// Has water all of its waves, strokes of light and the sky in it?
+const WAVES = true;
+// Are there clouds with small tatters, whose shadows go over the land?
+const CLOUDS = true;
+// What is less solid than this is not there
+const EDGE = 0.0;
+
 struct Frame {
     matrix: mat4x4f,
     // From the world to the pictures of the sun, the fine one first
@@ -95,6 +105,9 @@ fn heaven(way: vec3f, sizes: i32) -> vec3f {
 
 // How much of the sun the clouds let through to a place on the ground
 fn between_clouds(world: vec3f) -> f32 {
+    if !CLOUDS {
+        return 1.0;
+    }
     let p = world.xz * 0.011 + frame.rays[0].w * vec2f(0.02, 0.007);
     let cover = hills(p).x * 0.65 + hills(p * 2.3 + 9.0).x * 0.35;
     return 1.0 - 0.5 * smoothstep(0.58, 0.8, cover + 0.2 * frame.rays[1].w) * step(0.001, frame.rays[1].w);
@@ -134,13 +147,17 @@ fn unshaded_at(fine: vec3f, coarse: vec3f) -> f32 {
     }
     let uv = vec2f(at.x, -at.y) * 0.5 + 0.5;
     let layer = select(1, 0, is_fine);
+    // The coarse picture ends somewhere: not with an edge
+    let ends = select(smoothstep(0.85, 0.98, out), 0.0, is_fine);
+    if !SOFT {
+        return mix(textureSampleCompareLevel(shades, shade_sampler, uv, layer, at.z), 1.0, ends);
+    }
     let a = frame.haze.w * 0.75;
     let sum = textureSampleCompareLevel(shades, shade_sampler, uv + vec2f(-a, -a), layer, at.z)
         + textureSampleCompareLevel(shades, shade_sampler, uv + vec2f(a, -a), layer, at.z)
         + textureSampleCompareLevel(shades, shade_sampler, uv + vec2f(-a, a), layer, at.z)
         + textureSampleCompareLevel(shades, shade_sampler, uv + vec2f(a, a), layer, at.z);
-    // The coarse picture ends somewhere: not with an edge
-    return mix(sum / 4.0, 1.0, select(smoothstep(0.85, 0.98, out), 0.0, is_fine));
+    return mix(sum / 4.0, 1.0, ends);
 }
 
 // What comes from there: the haze at the horizon, the sky above it, the ground below

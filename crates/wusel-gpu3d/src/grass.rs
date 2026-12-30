@@ -3,7 +3,6 @@
 //! High grass around the eye, patch by patch: it grows beside the pictures, and again where the land
 //! has changed.
 
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::mpsc;
 
@@ -12,6 +11,7 @@ use wusel_land::{Land, Shape, Tuft};
 
 use crate::View;
 use crate::land::{index_buffer, vertex_buffer};
+use crate::quick::Table;
 
 /// Further away than these parts of where the last tuft stands a tuft has fewer blades (as in `land.wgsl`).
 const FEWER: [f32; 2] = [0.22, 0.45];
@@ -38,7 +38,7 @@ pub(crate) struct Grass {
     /// Height of high grass, and how far away the last tuft stands
     high: f32,
     reach: f32,
-    patches: HashMap<Patch, Grown>,
+    patches: Table<Patch, Grown>,
     grower: Grower,
     /// Those of a tuft, and where the ones for near, further and far tufts are
     blades: (wgpu::Buffer, [Range<u32>; 3]),
@@ -64,7 +64,7 @@ impl Grass {
         Grass {
             high,
             reach,
-            patches: HashMap::new(),
+            patches: Table::default(),
             grower: Grower::new(land.clone(), most),
             blades: (index_buffer(gpu, bytemuck::cast_slice(&blades)), kinds),
             looks: 0,
@@ -141,6 +141,11 @@ impl Grass {
         }
     }
 
+    /// Has all of it grown that the last picture could show?
+    pub fn settled(&self) -> bool {
+        self.grower.asked.is_empty() && !self.shown.iter().any(|(patch, ..)| self.patches[patch].old)
+    }
+
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
         pass.set_index_buffer(self.blades.0.slice(..), wgpu::IndexFormat::Uint32);
         for (key, shown, fewer) in &self.shown {
@@ -166,7 +171,7 @@ struct Grower {
     ask: mpsc::Sender<Job>,
     told: mpsc::Receiver<(Patch, Vec<Tuft>)>,
     /// What is still to come, and whether the land has changed there since it was asked for
-    asked: HashMap<Patch, bool>,
+    asked: Table<Patch, bool>,
 }
 
 impl Grower {
@@ -190,7 +195,7 @@ impl Grower {
                 }
             }
         });
-        Grower { ask, told, asked: HashMap::new() }
+        Grower { ask, told, asked: Table::default() }
     }
 
     /// Those that are done, and whether they are old already. The next ones are to be these, the most

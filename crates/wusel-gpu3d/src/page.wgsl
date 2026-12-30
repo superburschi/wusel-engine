@@ -142,22 +142,35 @@ struct Taken {
     much: f32,
 }
 
-// Takes away the kind there is most of
-fn take(left: ptr<function, Kinds>, here: Where) -> Taken {
-    const NUMBERS = vec4f(0.0, 1.0, 2.0, 3.0);
+const NUMBERS = vec4f(0.0, 1.0, 2.0, 3.0);
+
+// The number of the kind there is most of, and how much; there is nothing if that is 0
+fn first_of(k: Kinds) -> vec2f {
     const NONE = vec4f(99.0);
-    let k = *left;
     let most = max(most_of(k.a), max(most_of(k.b), most_of(k.c)));
     if most <= 0.03 {
-        return Taken(0, 1.0, 0.0);
+        return vec2f(0.0);
     }
     let number = min(least_of(select(NONE, NUMBERS, k.a == vec4f(most))),
         min(least_of(select(NONE, NUMBERS + 4.0, k.b == vec4f(most))), least_of(select(NONE, NUMBERS + 8.0, k.c == vec4f(most)))));
-    *left = Kinds(select(k.a, vec4f(0.0), NUMBERS == vec4f(number)), select(k.b, vec4f(0.0), NUMBERS + 4.0 == vec4f(number)),
+    return vec2f(number, most);
+}
+
+fn without(k: Kinds, number: f32) -> Kinds {
+    return Kinds(select(k.a, vec4f(0.0), NUMBERS == vec4f(number)), select(k.b, vec4f(0.0), NUMBERS + 4.0 == vec4f(number)),
         select(k.c, vec4f(0.0), NUMBERS + 8.0 == vec4f(number)));
-    let layer = i32(number);
+}
+
+// Takes away the kind there is most of
+fn take(left: ptr<function, Kinds>, here: Where) -> Taken {
+    let first = first_of(*left);
+    if first.y == 0.0 {
+        return Taken(0, 1.0, 0.0);
+    }
+    *left = without(*left, first.x);
+    let layer = i32(first.x);
     let height = height_of(here, layer);
-    return Taken(layer, height, most * (0.35 + height));
+    return Taken(layer, height, first.y * (0.35 + height));
 }
 
 // How trodden the ground is there; `dot`: size of a dot in fields
@@ -176,9 +189,10 @@ fn veins(p: vec2f, size: f32) -> f32 {
     return saturate(1.0 - crack / 0.08);
 }
 
-// The border between two kinds, where there is something of both
+// The border between two kinds, where there is something of both (a little is always left: where all kinds
+// were torn away the ground would be black)
 fn ragged(much: vec4f, rag: vec4f) -> vec4f {
-    let torn = max(much + 2.2 * much * (1.0 - much) * rag, vec4f(0.0));
+    let torn = max(much + 2.2 * much * (1.0 - much) * rag, 0.15 * much);
     return select(much, torn, (much > vec4f(0.01)) & (much < vec4f(0.99)));
 }
 
@@ -306,6 +320,120 @@ fn fs_page(in: Page) -> Baked {
 
     open = (0.45 + 0.55 * open) * face.w * (1.0 - 0.2 * smoothstep(0.2, 0.9, below_trees));
     return Baked(vec4f(colour / 1.6, glow * part), vec4f(bent.xz * 0.5 + 0.5, rough, open));
+}
+
+// The same for a card with little time: only the two kinds there are most of, each seen from one side, and no
+// bumps. How large a dot is on a picture is the same all over a page; phones are much faster when they are told
+// that than when they are told how far its neighbours are away.
+
+// The painted picture, mostly only one piece of it
+fn paint_once(uv: vec2f, layer: i32, level: f32) -> vec3f {
+    let skewed = mat2x2f(1.0, 0.0, -0.57735027, 1.15470054) * (uv * 1.6);
+    let base = vec2i(floor(skewed));
+    let part = fract(skewed);
+    let last = 1.0 - part.x - part.y;
+    let s = step(0.0, -last);
+    let k = 2.0 * s - 1.0;
+    let near = max(vec3f(-last * k, s - part.y * k, s - part.x * k), vec3f(0.0));
+    let most = max(near.x, max(near.y, near.z));
+    let much = max(near - 0.8 * most, vec3f(0.0));
+    let si = i32(s);
+    var colour = vec3f(0.0);
+    if much.x > 0.0 {
+        colour += much.x * textureSampleLevel(painted, pictures, uv + piece(base + si), layer, level).rgb;
+    }
+    if much.y > 0.0 {
+        colour += much.y * textureSampleLevel(painted, pictures, uv + piece(base + vec2i(si, 1 - si)), layer, level).rgb;
+    }
+    if much.z > 0.0 {
+        colour += much.z * textureSampleLevel(painted, pictures, uv + piece(base + vec2i(1 - si, si)), layer, level).rgb;
+    }
+    return colour / (much.x + much.y + much.z);
+}
+
+fn piece(corner: vec2i) -> vec2f {
+    let n = dice(corner);
+    return vec2f(f32(n >> 8u & 0xfffu), f32(n >> 20u)) / 4095.0;
+}
+
+// Colour and height of a kind of ground, from above or from a side; `level`: how large a dot is there (its logarithm)
+fn ground_once(above: vec2f, side: vec2f, layer: i32, level: f32, fine: f32) -> vec4f {
+    let stuff = look.layers[layer];
+    let often = look.paint[layer];
+    let uv = select(side, above, stuff.w > 0.5);
+    let c = textureSampleLevel(colours, pictures, uv * stuff.x, layer, level + log2(stuff.x * f32(textureDimensions(colours).x)));
+    let grain = clamp(dot(c.rgb, vec3f(0.3, 0.6, 0.1)) / stuff.z, 0.25, 2.2);
+    let large = level + 0.5 * log2(often.x * often.y) + log2(f32(textureDimensions(painted).x));
+    return vec4f(paint_once(uv * often.xy, layer, large) * mix(1.0, grain, fine * often.z), c.a);
+}
+
+@fragment
+fn fs_page_once(in: Page) -> Baked {
+    let spot = in.start.xy + (in.at.xy - in.more.z) / in.more.w * in.start.z;
+    let ground = stands(spot);
+    let place = place_of(spot) + in.more.xy;
+    let on_it = on_net(spot);
+    let face = textureSampleLevel(faces, pictures, on_it, 0.0);
+    let flat = vec3f(face.x, sqrt(max(1.0 - dot(face.xy, face.xy), 0.01)), face.y);
+    let mix_c = textureSampleLevel(mixes, pictures, on_it, 2, 0.0);
+    let pixel = in.start.w;
+    let fine = 1.0 - 0.75 * smoothstep(0.008, 0.06, pixel);
+    let world_size = log2(pixel);
+    let size = world_size - log2(look.shallow.w);
+
+    let on = worn(spot, pixel / look.grid.x);
+    let track = on * smoothstep(0.2, 0.6, mix_c.y);
+    let q = place / look.shallow.w;
+    let rag = vec2f(hills_of(q * 2.3, size + 1.2).x, hills_of(q.yx * 0.7 + 31.0, size - 0.5).x) * 2.0 - 1.0;
+    let mix_a = textureSampleLevel(mixes, pictures, on_it, 0, 0.0);
+    var a = ragged(mix_a * (1.0 - on), rag.xyxy);
+    var b = ragged(textureSampleLevel(mixes, pictures, on_it, 1, 0.0) * (1.0 - on), rag.xyxy);
+    var c = ragged(vec4f(mix_c.xy * (1.0 - on) + vec2f(0.0, on), 0.0, 0.0), rag.xyxy);
+    c.z = a.x * smoothstep(0.25, 0.8, mix_c.z + 0.25 * rag.x) * 0.8;
+    a.x -= c.z;
+    if b.y > 0.0 {
+        c.w = b.y * smoothstep(0.35, 0.65, hills_of(place * 0.13 + ground.x * 0.09, world_size - 2.9).x + 0.15 * rag.y);
+        b.y -= c.w;
+    }
+    let bare = a.x * smoothstep(0.72, 0.55, flat.y + 0.08 * rag.x) * 0.8;
+    a.x -= bare;
+    b.y += bare;
+
+    let n = abs(flat);
+    let side = select(vec2f(select(place.x, place.y, n.x > n.z), -ground.x), place, n.y > 0.8 * max(n.x, n.z));
+    let kinds = Kinds(a, b, c);
+    let first = first_of(kinds);
+    let second = first_of(without(kinds, first.x));
+    let layers = vec2i(vec2f(first.x, second.x));
+    let one = ground_once(place, side, layers.x, world_size, fine);
+    var two = vec4f(0.0, 0.0, 0.0, 1.0);
+    if second.y > 0.0 {
+        two = ground_once(place, side, layers.y, world_size, fine);
+    }
+    let taken = vec2f(first.y, second.y) * (0.35 + vec2f(one.a, two.a));
+    var much = max(taken - 0.7 * max(taken.x, taken.y), vec2f(0.0));
+    much /= max(much.x + much.y, 1e-4);
+    let grassy = select(vec2f(0.0), vec2f(1.0), (layers < vec2i(2)) | (layers == vec2i(WOOD)));
+    let green = tone(place, size);
+    let grey = 0.9 + 0.2 * hills_of(place / 11.0 + ground.x * 0.05, world_size - 3.5).x;
+    var colour = much.x * one.rgb * mix(vec3f(grey), green, grassy.x) + much.y * two.rgb * mix(vec3f(grey), green, grassy.y);
+    let turf = dot(much, grassy);
+    colour *= (1.0 - 0.5 * smoothstep(0.0, 0.25, turf) * smoothstep(0.85, 0.3, turf)) * (1.0 - 0.5 * track);
+    var glow = 0.0;
+    let lava = dot(much, select(vec2f(0.0), vec2f(1.0), layers == vec2i(LAVA)));
+    if lava > 0.0 {
+        glow = lava * veins(place, size);
+    }
+
+    let moist = saturate(1.0 - (ground.x - ground.y) / max(0.12 * look.grid.x, 0.25));
+    let wet = moist * moist;
+    let height = select(1.0, select(two.a, one.a, layers.x == 2), layers.x == 2 || (layers.y == 2 && second.y > 0.0));
+    let puddle = smoothstep(0.42, 0.3, height) * mix_a.z;
+    colour *= mix(1.0, 0.62, max(wet, puddle));
+    let more = mix(0.9, 1.5, smoothstep(0.01, 0.055, pixel));
+    let steep = normalize(flat * vec3f(more, 1.0, more));
+    let open = 0.945 * face.w * (1.0 - 0.2 * smoothstep(0.2, 0.9, mix_c.z));
+    return Baked(vec4f(colour / 1.6, glow), vec4f(steep.xz * 0.5 + 0.5, mix(mix(0.8, 1.0, turf), 0.15, max(wet * 0.5, puddle)), open));
 }
 
 // A page at half its size
