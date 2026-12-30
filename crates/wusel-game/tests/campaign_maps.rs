@@ -1,10 +1,21 @@
 //! Campaign maps whose scripts need real game queries.
 use wusel_formats::{install, map::MapFile};
 use std::sync::Arc;
+use wusel_game::rules::Rules;
+
+/// With either table of soldiers: missions have their own in Classic, and that of all other matches in Modern.
+fn both_tables() -> Option<[Arc<Rules>; 2]> {
+    let d = install::find()?;
+    Some([false, true].map(|network| Arc::new(Rules::load(&d, network).unwrap())))
+}
+
 #[test]
 fn dark07_nobody_loses_at_start() {
-    let Some(d) = install::find() else { return };
-    let rules = Arc::new(wusel_game::rules::Rules::load(&d, false).unwrap());
+    both_tables().into_iter().flatten().for_each(dark07_nobody_loses_at_start_with);
+}
+
+fn dark07_nobody_loses_at_start_with(rules: Arc<Rules>) {
+    let d = rules.game_dir.clone();
     let path = d.join("Map/Campaign/dark07.map");
     let Ok(map) = MapFile::open(&path) else {
         return;
@@ -24,8 +35,11 @@ fn dark07_nobody_loses_at_start() {
 /// start, but once player 1's fog shows the whole map as explored.
 #[test]
 fn dark10_won_by_exploring() {
-    let Some(d) = install::find() else { return };
-    let rules = Arc::new(wusel_game::rules::Rules::load(&d, false).unwrap());
+    both_tables().into_iter().flatten().for_each(dark10_won_by_exploring_with);
+}
+
+fn dark10_won_by_exploring_with(rules: Arc<Rules>) {
+    let d = rules.game_dir.clone();
     let path = d.join("Map/Campaign/dark10.map");
     let Ok(map) = MapFile::open(&path) else {
         return;
@@ -53,8 +67,11 @@ fn dark10_won_by_exploring() {
 /// (AI.NewSquad CMD_SUICIDE_MISSION): they must head for player 1's towers.
 #[test]
 fn maya02_raiders_attack() {
-    let Some(d) = install::find() else { return };
-    let rules = Arc::new(wusel_game::rules::Rules::load(&d, false).unwrap());
+    both_tables().into_iter().flatten().for_each(maya02_raiders_attack_with);
+}
+
+fn maya02_raiders_attack_with(rules: Arc<Rules>) {
+    let d = rules.game_dir.clone();
     let path = d.join("Map/Campaign/maya02.map");
     let Ok(map) = MapFile::open(&path) else {
         return;
@@ -157,8 +174,11 @@ fn md_settle1_foundation_cart() {
 /// a minute after the start: every fourth of them, with `WUSEL_DEEP=1` all.
 #[test]
 fn no_map_ends_at_once() {
-    let Some(d) = install::find() else { return };
-    let rules = Arc::new(wusel_game::rules::Rules::load(&d, false).unwrap());
+    both_tables().into_iter().flatten().for_each(no_map_ends_at_once_with);
+}
+
+fn no_map_ends_at_once_with(rules: Arc<Rules>) {
+    let d = rules.game_dir.clone();
     let mut maps = Vec::new();
     for folder in ["Campaign", "Singleplayer", "Multiplayer", "Tutorial"] {
         let Some(at) = wusel_formats::text::find_ci(&d.join("Map"), folder) else { continue };

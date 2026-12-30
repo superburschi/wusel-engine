@@ -59,6 +59,11 @@ pub mod land {
 /// Frames of the idle animation per species: so long they graze.
 const IDLE_TICKS: [u32; 18] = [1, 14, 9, 9, 14, 14, 12, 8, 14, 12, 1, 1, 1, 14, 14, 1, 12, 14];
 
+/// The points of the largest maps of the original.
+const LARGEST: usize = 1024 * 1024;
+/// More of them have no number.
+const MOST: usize = 65000;
+
 /// What a square of the map offers animals.
 struct Square {
     dark: i32,
@@ -312,11 +317,24 @@ impl Game {
         }
     }
 
+    /// So many animals live on this map at the most. The original has one number for all, which its largest maps
+    /// just about reach; larger ones would be the emptier for it, so with [`Tweaks::small_repairs`](crate::game::Tweaks)
+    /// it grows with the land.
+    fn most_animals(&self) -> usize {
+        let max = self.animal_data("MAX_ANIMALS", 1000).max(0) as usize;
+        let larger = if self.tweaks.small_repairs { self.world.cells().max(LARGEST) } else { LARGEST };
+        (max * larger / LARGEST).min(MOST)
+    }
+
     /// Put a new animal on the map.
     pub fn add_animal(&mut self, species: u8, pos: Pos) -> Option<usize> {
+        if self.animals.count() >= self.most_animals() { None } else { self.put_animal(species, pos) }
+    }
+
+    /// The same however many there are.
+    fn put_animal(&mut self, species: u8, pos: Pos) -> Option<usize> {
         self.ensure_animal_index();
-        let max = self.animal_data("MAX_ANIMALS", 1000).clamp(0, 65000) as usize;
-        if self.animals.count() >= max {
+        if self.animals.list.len() >= MOST && self.animals.list.iter().all(Option::is_some) {
             return None;
         }
         if !self.animal_cell_free(pos) || !self.animal_ground(pos, self.species(species).land) {
@@ -447,7 +465,7 @@ impl Game {
         if kind == RABBIT && self.animals.rng.modulo(10) < 5 {
             kind = RABBIT_2;
         }
-        let max = self.animal_data("MAX_ANIMALS", 1000).max(0) as usize;
+        let max = self.most_animals();
         let there = self.animals.iter().count();
         // (the land is only counted if it matters)
         if there >= max {
@@ -971,7 +989,9 @@ impl Game {
                 let q = c.offset(e.dx as i32, e.dy as i32);
                 !w.inside(q) || (w.map_obj[w.idx(q)] == 0 && self.animals.at[w.idx(q)] == 0)
             });
-            if alone && self.add_animal(DEER, c).is_some() {
+            // (whoever has paid for them gets them, also where the land is full)
+            let came = alone && if self.tweaks.small_repairs { self.put_animal(DEER, c) } else { self.add_animal(DEER, c) }.is_some();
+            if came {
                 made += 1;
             }
         }

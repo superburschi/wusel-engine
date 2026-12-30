@@ -44,13 +44,16 @@ pub(super) struct Under {
     pub part: bool,
     /// They wear what the panels of its game are made of ([`matching`]), if its files are here.
     pub dressed: bool,
+    /// The program has just begun, and a newer version of it comes before everything else: nobody is in the menu of a
+    /// game yet, so that page has our own look, as those have that ask for the game.
+    pub before: bool,
 }
 
 /// What the player has asked for; the look follows from it and the games that are here.
 #[derive(Clone, PartialEq)]
 pub(super) struct Asked {
     option: i32,
-    /// The program is only being installed: that has a look of its own.
+    /// The program is only being installed, or a newer version of it is coming: that has a look of its own.
     setup: bool,
     game: Option<String>,
     language: &'static str,
@@ -111,7 +114,7 @@ impl Asked {
     /// Cheap enough for every picture.
     pub fn now(under: Under) -> Asked {
         // (the setup is made for this one, whatever the program looks like later)
-        let setup = crate::setup::wanted();
+        let setup = crate::setup::wanted() || under.before;
         let option = if setup { VILLAGE } else { options::value("menu") };
         Asked {
             option,

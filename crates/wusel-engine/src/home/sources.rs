@@ -555,7 +555,7 @@ impl Home {
             return;
         }
         let (mut good, mut bad) = (Vec::new(), Vec::new());
-        let mut source = None;
+        let (mut source, mut map) = (None, None);
         for a in all {
             // (a phone gives us a copy, which the library has copied once more)
             if a.path.starts_with(paths::handed_dir()) {
@@ -576,12 +576,17 @@ impl Home {
                     if let (What::Game(g), Some(folder)) = (got.what, &got.folder) && got.ids.is_empty() {
                         keep_folder(folder);
                         files::add_folders([folder.clone()]);
+                        // (a match of Settlers IV hears of the first copy, too)
+                        super::window::use_folders();
                         if files::folder(g).is_none() {
                             files::choose(g, folder.clone());
                         }
                         self.games_changed();
                     }
                     source = source.or(place_of(&got));
+                    if got.maps > 0 {
+                        map = map.or_else(|| got.ids.iter().find_map(|id| self.shelf.map(id)));
+                    }
                     good.push(told(&name, &got));
                 }
                 Err(Error::Stopped) => {}
@@ -601,6 +606,9 @@ impl Home {
         let text = [short(good), short(bad)].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
         if !text.is_empty() {
             self.shelf_changed();
+            if let Some(map) = map {
+                self.menu.map_added(map);
+            }
             self.menu.handed(&mut self.ui, &title, &text, source.as_deref());
         }
     }
@@ -632,7 +640,10 @@ impl Home {
 
     pub(super) fn forget_copy(&mut self, folder: &Path) {
         settings::update(|s| s.folders.retain(|_, f| f != folder));
+        // (the one in use is chosen, and would be found again)
+        GameId::ALL.into_iter().filter(|g| files::folder(*g).is_some_and(|f| f == folder)).for_each(files::unchoose);
         files::drop_folders(&[folder.into()]);
+        super::window::use_folders();
         self.games_changed();
     }
 }

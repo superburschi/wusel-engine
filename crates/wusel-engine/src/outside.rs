@@ -4,6 +4,7 @@
 //! clipboard.
 
 use std::path::{Path, PathBuf};
+use wusel_match::{GameId, copies, lends};
 
 /// Open a page in the browser. Many of the links come from lists other people
 /// make: nothing but pages of the web.
@@ -25,13 +26,31 @@ pub fn folder(path: &Path) -> bool {
 }
 
 /// Open the manual that came with the game.
-pub fn manual(game: &Path) -> bool {
-    !cfg!(target_os = "android") && find_manual(game, &crate::tr::language()).is_some_and(|p| open(p.as_ref()))
+pub fn manual(game: GameId) -> bool {
+    the_manual(game).is_some_and(|p| open(p.as_ref()))
 }
 
 /// Whether there is one that can be opened here.
-pub fn has_manual(game: &Path) -> bool {
-    !cfg!(target_os = "android") && find_manual(game, &crate::tr::language()).is_some()
+pub fn has_manual(game: GameId) -> bool {
+    the_manual(game).is_some()
+}
+
+fn the_manual(game: GameId) -> Option<PathBuf> {
+    if cfg!(target_os = "android") { None } else { manual_among(game, lends::with_manuals(game), &crate::tr::language()) }
+}
+
+/// The one of the first copy that has it in the player's language, else the first of all. The pages of III are in one
+/// language each, its PDF is in English; the other games have theirs in all of them.
+fn manual_among(game: GameId, copies: Vec<PathBuf>, language: &str) -> Option<PathBuf> {
+    let known = ["de", "fr"].into_iter().find(|l| *l == language).unwrap_or("en");
+    let foreign = game == GameId::S3 && known != "en";
+    let of = |folder: PathBuf| -> Vec<(u8, PathBuf)> {
+        let pages = |l: &str| copies::manual_pages(game, &folder, l);
+        let pdf = find_manual(&folder, language).map(|p| (u8::from(foreign), p));
+        let any = ["en", "de", "fr"].into_iter().find_map(pages).map(|p| (2, p));
+        pages(known).map(|p| (0, p)).into_iter().chain(pdf).chain(any).collect()
+    };
+    copies.into_iter().flat_map(of).min_by_key(|m| m.0).map(|m| m.1)
 }
 
 fn find_manual(game: &Path, language: &str) -> Option<PathBuf> {
@@ -130,7 +149,7 @@ pub fn paste() -> String {
 
 #[cfg(test)]
 mod tests {
-    use wusel_match::GameId;
+    use super::*;
 
     #[test]
     fn manual_of_the_whole_game() {
@@ -167,6 +186,36 @@ mod tests {
             assert_eq!(super::find_manual(folder, language), Some(folder.join(wanted)), "{wanted}");
             assert!(wusel_match::copies::is_needed(game, wanted), "{wanted}");
         }
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    /// III: the pages of the History Edition in the player's language, GOG's PDF for everybody else, and one of
+    /// them for whoever has only the other edition.
+    #[test]
+    fn manual_of_settlers_3() {
+        let top = std::env::temp_dir().join(format!("wusel-manual-3-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&top);
+        let pages = [("MANUAL", "E_ALLG"), ("MANUAL_EN", "EC_BASIC"), ("MANUAL_FR", "EC_BASIC")];
+        let of = |edition: &str, name: &str| top.join(edition).join(name);
+        for (place, known) in pages {
+            std::fs::create_dir_all(of("he", place).join(known)).unwrap();
+            std::fs::write(of("he", place).join("FR_START.HTM"), "x").unwrap();
+        }
+        std::fs::create_dir_all(of("gog", "MANUAL/ec_basic")).unwrap();
+        std::fs::write(of("gog", "MANUAL/fr_start.htm"), "x").unwrap();
+        std::fs::write(of("gog", "The Settlers III - Manual.pdf"), "x").unwrap();
+        std::fs::create_dir_all(of("none", "GFX")).unwrap();
+        let first = |place: &str| of("he", place).join("FR_START.HTM");
+        let pdf = of("gog", "The Settlers III - Manual.pdf");
+        let found = |copies: &[&str], language: &str| manual_among(GameId::S3, copies.iter().map(|c| top.join(c)).collect(), language);
+        for (language, place) in [("de", "MANUAL"), ("en", "MANUAL_EN"), ("fr", "MANUAL_FR"), ("pl", "MANUAL_EN")] {
+            for copies in [&["he"][..], &["he", "gog"], &["none", "he"]] {
+                assert_eq!(found(copies, language), Some(first(place)), "{language} {copies:?}");
+            }
+            assert_eq!(found(&["gog"], language), Some(pdf.clone()), "{language}");
+        }
+        assert_eq!((found(&["gog", "he"], "de"), found(&["gog", "he"], "en")), (Some(first("MANUAL")), Some(pdf)));
+        assert_eq!(found(&["none"], "de"), None);
         std::fs::remove_dir_all(&top).unwrap();
     }
 

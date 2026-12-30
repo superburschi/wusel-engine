@@ -376,6 +376,7 @@ impl Files {
         }
         let first = self.to.iter().next().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         match first.as_str() {
+            "manual" | "manual_en" | "manual_fr" => Kind::Manuals,
             "" | "snd" | "theme" | "drivers" => Kind::Sounds,
             "gfx" => Kind::Pictures,
             "video" | "videoen" | "videode" | "videofr" => Kind::Films,
@@ -383,6 +384,40 @@ impl Files {
             "s3" | "s3qota" if self.to.iter().nth(1).is_some_and(|n| n.eq_ignore_ascii_case("MIS_V")) => Kind::Sounds,
             _ if self.to.starts_with(MORE) => Kind::Texts,
             _ => Kind::Maps,
+        }
+    }
+}
+
+/// How many manuals these are: one of pages has hundreds of files.
+pub fn count_manuals(all: &[Files]) -> usize {
+    let is_pdf = |n: &&PathBuf| n.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    let manuals = || all.iter().filter(|f| f.kind() == Kind::Manuals);
+    let pages: HashSet<_> = manuals().filter(|f| !f.names.iter().any(|n| is_pdf(&n))).filter_map(|f| f.to.iter().next()).collect();
+    manuals().flat_map(|f| &f.names).filter(is_pdf).count() + pages.len()
+}
+
+/// The copies in which a manual is looked for, the one in use first.
+pub fn with_manuals(game: GameId) -> Vec<PathBuf> {
+    folder(game).into_iter().chain(others(game)).collect()
+}
+
+/// The manual of III is a PDF at GOG and pages in three languages in the History Edition: each has what the other lacks.
+fn manuals_of_3(used: &Path, other: &Path, out: &mut Vec<Files>) {
+    let is_pdf = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    let has_pdf = crate::copies::manuals(GameId::S3, used).iter().any(|p| is_pdf(p));
+    for place in crate::copies::manuals(GameId::S3, other) {
+        let (Some(within), Some(name), Some(path)) = (place.parent(), place.file_name(), place.to_str()) else { continue };
+        let first = place.iter().next().and_then(|n| n.to_str()).unwrap_or_default();
+        let to = crate::copies::as_written(used, within);
+        let not_wanted = if is_pdf(&place) { has_pdf } else { crate::copies::other_pages(used, first) };
+        let comes = |f: &Files| f.to == to && f.names.iter().any(|n| n.as_os_str().eq_ignore_ascii_case(name));
+        if not_wanted || out.iter().any(comes) || at(used, &path.replace('\\', "/")).is_some() {
+            continue;
+        }
+        let from = other.join(within);
+        match out.iter_mut().find(|f| f.from == from && f.to == to && f.kind() == Kind::Manuals) {
+            Some(f) => f.names.push(name.into()),
+            None => out.push(Files { from, names: vec![name.into()], to }),
         }
     }
 }
@@ -403,8 +438,8 @@ pub fn left_out(game: GameId, copy: &Path, from: &Path) -> Vec<Files> {
         if there || !full.is_file() {
             continue;
         }
-        let one = Files { from: from.join(to), names: vec![name.into()], to: to.into() };
-        match out.iter_mut().find(|f| f.to == one.to && f.kind() == one.kind()) {
+        let one = Files { from: from.join(to), names: vec![name.into()], to: crate::copies::as_written(copy, to) };
+        match out.iter_mut().find(|f| f.from == one.from && f.to == one.to && f.kind() == one.kind()) {
             Some(f) => f.names.extend(one.names),
             None => out.push(one),
         }
@@ -420,6 +455,9 @@ pub(crate) fn files_of(game: GameId, used: &Path, others: &[PathBuf]) -> Vec<Fil
     films_of(game, used, others, &mut out);
     if game == GameId::S4 {
         others.iter().for_each(|o| parts_of_4(used, o, &mut out));
+    }
+    if game == GameId::S3 {
+        others.iter().for_each(|o| manuals_of_3(used, o, &mut out));
     }
     tongues::complete(game, used, others, &mut out);
     for m in maps_of(game, used, others) {
@@ -538,6 +576,7 @@ mod tests {
             ("he/GFX/new.dat", b"changed since"),
             ("he/Manual.pdf", b"x"),
             ("copy/s3/MIS_M/R/R1.MAP", b"x"),
+            ("small/s3/MIS_M/R/R1.MAP", b"x"),
             ("copy/S3/ADD/001/01_00_00.dat", b"x"),
             ("one/intro.wmv", b"x"),
             ("one/Manual-EN.pdf", b"x"),
@@ -550,13 +589,48 @@ mod tests {
             all
         };
         let some = |all: &[(Kind, &str)]| all.iter().map(|(k, n)| (*k, n.to_string())).collect::<Vec<_>>();
+        // (as it is written in the copy: where `s3` and `S3` are two folders it would get another one)
         if !cfg!(target_os = "linux") {
-            // (there `s3` and `S3` are two folders)
-            assert_eq!(of(GameId::S3, "copy", "he"), some(&[(Kind::Films, "S3/ADD/001/EN/01_00_00.DAT"), (Kind::Sounds, "S3/MIS_V/R/SRGS01.WAV"), (Kind::Manuals, "Manual.pdf")]));
+            assert_eq!(of(GameId::S3, "copy", "he"), some(&[(Kind::Films, "s3/ADD/001/EN/01_00_00.DAT"), (Kind::Sounds, "s3/MIS_V/R/SRGS01.WAV"), (Kind::Manuals, "Manual.pdf")]));
         }
+        assert!(of(GameId::S3, "small", "he").iter().filter(|f| f.0 != Kind::Manuals).all(|f| f.1.starts_with("s3/")));
         assert_eq!(of(GameId::S1, "nothing", "one"), some(&[(Kind::Films, "intro.wmv"), (Kind::Manuals, "Manual-EN.pdf")]));
         assert!(of(GameId::S3, "he", "he").is_empty() && of(GameId::S3, "copy", "gone").is_empty());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Whole folders of pages, each in its own language: `MANUAL` is English at GOG and German in the History Edition.
+    #[test]
+    fn the_manual_of_settlers_3() {
+        let dir = made("manual", &[
+            ("he/MANUAL/FR_START.HTM", b"x"), ("he/MANUAL/E_ALLG/a.htm", b"x"), ("he/MANUAL/IMAGES/b.GIF", b"x"), ("he/MANUAL/README.TXT", b"x"),
+            ("he/MANUAL/IVIEWP32.EXE", b"x"), ("he/MANUAL/TC_GIF32.DLL", b"x"),
+            ("he/MANUAL_EN/FR_START.HTM", b"x"), ("he/MANUAL_EN/EC_BASIC/a.htm", b"x"),
+            ("gog/The Settlers III - Manual.pdf", b"x"), ("gog/MANUAL/fr_start.htm", b"x"), ("gog/MANUAL/ec_basic/a.htm", b"x"),
+            ("copy/GFX/x", b"x"),
+        ]);
+        let of = |f: &str| dir.join(f);
+        let needed = |f: &str| crate::copies::needed(GameId::S3, &of(f)).iter().map(|p| p.display().to_string().replace('\\', "/")).collect::<Vec<_>>();
+        let pages = ["MANUAL/E_ALLG/a.htm", "MANUAL/FR_START.HTM", "MANUAL/IMAGES/b.GIF", "MANUAL/README.TXT", "MANUAL_EN/EC_BASIC/a.htm", "MANUAL_EN/FR_START.HTM"];
+        assert_eq!((needed("he"), needed("gog")), (pages.map(String::from).to_vec(), vec!["The Settlers III - Manual.pdf".to_owned()]));
+        assert!(pages.iter().all(|p| crate::copies::is_needed(GameId::S3, p)) && !crate::copies::is_needed(GameId::S3, "MANUAL/IVIEWP32.EXE"));
+        let first = |f: &str, language: &str| crate::copies::manual_pages(GameId::S3, &of(f), language);
+        assert_eq!(first("he", "de"), Some(of("he").join("MANUAL").join("FR_START.HTM")));
+        assert_eq!((first("he", "fr"), first("gog", "de"), first("gog", "en")), (None, None, None));
+        let all = |used: &str, others: &[&str]| files_of(GameId::S3, &of(used), &others.iter().map(|o| of(o)).collect::<Vec<_>>());
+        // the PDF for whoever has none, and never German pages among English ones
+        let lent = all("he", &["gog"]);
+        assert_eq!((shown(&of("gog"), &lent), count_manuals(&lent)), (vec!["The Settlers III - Manual.pdf > The Settlers III - Manual.pdf".to_owned()], 1));
+        let lent = all("gog", &["he"]);
+        assert!(count_manuals(&lent) == 1 && lent.iter().all(|f| f.to.starts_with("MANUAL_EN")), "{lent:?}");
+        assert_eq!(count_manuals(&all("copy", &["he", "gog"])), 3);
+        // what our copy of the time before lacks, also after somebody has stopped it in the middle
+        assert_eq!(count_manuals(&left_out(GameId::S3, &of("copy"), &of("he"))), 2);
+        std::fs::create_dir_all(of("copy/MANUAL")).unwrap();
+        std::fs::write(of("copy/MANUAL/FR_START.HTM"), "x").unwrap();
+        assert_eq!(left_out(GameId::S3, &of("copy"), &of("he")).iter().map(|f| f.names.len()).sum::<usize>(), 5);
+        assert!(files_of(GameId::S3, &of("copy"), &[of("he")]).iter().any(|f| f.to.starts_with("MANUAL_EN")));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

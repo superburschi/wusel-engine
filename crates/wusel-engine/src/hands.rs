@@ -6,7 +6,7 @@ use crate::scene::Scene;
 use crate::scene::hand::{Mods, Pressed};
 use crate::ui::zoom::Reach;
 use wusel_game::screen::News;
-use crate::{DEBUG_BUILDINGS, Running, debug_building, game_escape, home, install, options, outside, quick_load, quick_save, savegame, screenshot, session, toggle_fullscreen, ui_event};
+use crate::{DEBUG_BUILDINGS, Running, debug_building, game_escape, home, options, outside, quick_load, quick_save, savegame, screenshot, session, toggle_fullscreen, ui_event};
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
@@ -540,7 +540,7 @@ pub(crate) fn act(r: &mut Running, el: &ActiveEventLoop, action: Action) {
             ui_event(r, Some(crate::ui::UiEvent::Help));
         }
         _ if known.own(action) == Some(crate::keys::Own::Manual) => {
-            _ = install::find().is_some_and(|dir| outside::manual(&dir));
+            _ = outside::manual(wusel_match::GameId::S4);
         }
         _ if known.own(action) == Some(crate::keys::Own::DebugBuild) => {
             let next = r.building.map_or(0, |i| (i + 1) % DEBUG_BUILDINGS.len());

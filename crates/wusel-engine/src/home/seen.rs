@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use wusel_input::draw::Image;
 
 /// Another number when maps are drawn in another way.
-const FORM: u32 = 1;
+const FORM: u32 = 2;
 /// So many are kept, some 100 KB each.
 const KEPT: usize = 300;
 /// What is drawn faster is not kept.

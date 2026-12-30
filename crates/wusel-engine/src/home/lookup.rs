@@ -97,7 +97,7 @@ impl Question {
             rules: self.rules,
             numbers,
             tables,
-            manual: files::folder(self.game).is_some_and(|f| outside::has_manual(&f)),
+            manual: outside::has_manual(self.game),
         }
     }
 }

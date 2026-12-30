@@ -624,7 +624,8 @@ impl HostMap {
             setup.options = crate::options::rules(&[setup.rules()]);
         }
         let land = self.land(&setup.repeat)?;
-        let begun = setup.begin(&*land, Some(&self.path), &rulebook(!setup.campaign)?, seed);
+        let network = !wusel_match::options::values_alone(&setup.options, setup.campaign);
+        let begun = setup.begin(&*land, Some(&self.path), &rulebook(network)?, seed);
         // (a large one is not kept beside the match, which has it, too)
         self.large.lock().unwrap_or_else(|e| e.into_inner()).take();
         begun.map_err(anyhow::Error::msg)
@@ -677,8 +678,8 @@ pub fn played_on(map: GameId) -> Vec<GameId> {
     all
 }
 
-/// What the rules need from the installed games. `multiplayer`: a co-op campaign
-/// mission of Settlers IV plays with the single-player values.
+/// What the rules need from the installed games. `multiplayer`: which table of soldiers
+/// Settlers IV has (`wusel_match::options::values_alone`).
 pub fn rulebook(multiplayer: bool) -> Result<Rulebook> {
     match wusel_formats::install::find() {
         Some(data) => Ok(Arc::new(Rules::load(&data, multiplayer)?).into()),

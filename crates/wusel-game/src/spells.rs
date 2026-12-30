@@ -20,6 +20,9 @@ const PRESENT_CHANCES: [i32; 8] = [125, 250, 375, 500, 625, 750, 875, 1000];
 const PRESENT_AMOUNTS: [i32; 8] = [8, 8, 6, 6, 4, 4, 4, 4];
 /// `ConvertGood<T>Src/Dst` defaults per tribe (good ids).
 const CONVERT: [(i32, i32); 5] = [(11, 32), (32, 20), (7, 14), (7, 14), (33, 20)];
+/// The files of the game have 4 to 6 units, which turn 8 to 10: from so many on a number is one that a
+/// balance has set, and it is kept to the unit.
+const CONVERT_ALL: usize = 11;
 /// `Terrain<T>Src/Dst` defaults per tribe (ground types).
 const TERRAIN: [(i32, i32); 5] = [(80, 16), (64, 16), (16, 64), (16, 64), (16, 144)];
 /// The terrain spell melts snow (first number to the second), and on dark land it reaches so far.
@@ -162,11 +165,15 @@ impl Game {
     }
 
     /// Convert goods: whole piles of the source good in the radius, lying about or in stock,
-    /// become the destination good; about `limit` units, whoever owns them.
+    /// become the destination good; about `limit` units, whoever owns them. A balance that wants more
+    /// than the original ever did means it to the unit ([`Game::spell_convert_all`]).
     fn spell_convert(&mut self, owner: u8, tribe: u8, at: Pos, r: i32, limit: usize) -> usize {
         let (src, dst) = self.converted_goods(tribe);
         if src == 0 || dst == 0 || dst as usize >= good::COUNT || src == dst {
             return 0;
+        }
+        if limit >= CONVERT_ALL {
+            return self.spell_convert_all(owner, (src, dst), at, r, limit);
         }
         let (enough, most) = (limit.max(10) - 2, limit.max(8) + 2);
         let mut done = 0;
@@ -188,6 +195,36 @@ impl Game {
             }
             done += n;
             if done >= enough {
+                break;
+            }
+        }
+        done
+    }
+
+    /// The same for exactly `limit` units, or all there are: also a part of a pile. What was in stock
+    /// lies beside the storage area afterwards, for the slots in there keep their good.
+    fn spell_convert_all(&mut self, owner: u8, (src, dst): (u8, u8), at: Pos, r: i32, limit: usize) -> usize {
+        let mut done = 0;
+        for c in self.spell_cells(owner, at, r) {
+            let pid = self.world.pile[self.world.idx(c)];
+            let Some(p) = self.entities.pile(pid).filter(|p| p.good == src) else { continue };
+            let (lies, stock) = (p.role == PileRole::Anywhere, matches!(p.role, PileRole::Storage | PileRole::Trade));
+            let whole = p.leaving == 0 && p.coming == 0;
+            // (what carriers have been promised stays what it is)
+            let n = usize::from(p.available()).min(limit - done);
+            if n == 0 || !lies && !stock {
+                continue;
+            }
+            let pile = self.entities.pile_mut(pid).unwrap();
+            if lies && whole && n == usize::from(pile.amount) {
+                pile.good = dst;
+            } else {
+                pile.amount -= n as u8;
+                self.release_slot_if_empty(pid);
+                self.drop_goods(c, dst, n as u8);
+            }
+            done += n;
+            if done >= limit {
                 break;
             }
         }

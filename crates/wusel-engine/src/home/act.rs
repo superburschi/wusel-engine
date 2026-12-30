@@ -293,7 +293,7 @@ impl Home {
             Out::Original(g) => settings::update(|s| s.original = Some(wusel_menu::world::tag(g).into())),
             Out::Intro(g) => self.acts.push(Act::Intro(g)),
             Out::Film { campaign, mission, won } => self.film = video::of(&campaign, &mission, won),
-            Out::Manual(g) => _ = files::folder(g).is_some_and(|f| outside::manual(&f)),
+            Out::Manual(g) => _ = outside::manual(g),
             Out::AskAccess => super::folders::ask_access(),
             Out::Rescan => {
                 super::folders::look_again();

@@ -100,8 +100,11 @@ fn set_status(s: Status) {
 
 /// For pictures of the pages about it: a version of which so many percent are here.
 pub(crate) fn pretend(version: &str, percent: u8) {
+    PRETENDED.store(true, Ordering::Relaxed);
     set_status(if percent < 100 { Status::Loading(version.into(), percent) } else { Status::Ready(version.into()) });
 }
+
+static PRETENDED: AtomicBool = AtomicBool::new(false);
 
 /// How long until a release is asked again for its package for this system.
 const AGAIN: Duration = Duration::from_secs(30 * 60);
@@ -165,6 +168,9 @@ const NO_ROOM: &str = "no_room_for";
 pub fn comes_first() -> bool {
     let status = status();
     let (Some(version), Status::Loading(..) | Status::Ready(_)) = (status.version(), &status) else { return false };
+    if PRETENDED.load(Ordering::Relaxed) {
+        return true;
+    }
     // (on a phone the system asks, and that once for each version)
     let refused = cfg!(target_os = "android") && std::fs::read_to_string(dir().join("asked")).is_ok_and(|v| v == version);
     enabled() && !refused && crate::settings::updates() == Updates::Before

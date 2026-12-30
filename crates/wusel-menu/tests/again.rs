@@ -1034,3 +1034,39 @@ fn whose_maps_there_are_comes_back() {
     // (by what they are sorted is the same question everywhere)
     assert!(filters.iter().all(|e| !e.changed || e.id == wusel_ui::node::id("filter:sort")), "nothing is hidden there");
 }
+
+/// Whoever adds a map in the menu of Settlers IV finds it chosen: one for several people is behind another tab than the
+/// maps for one, and the list may show only other people's.
+#[test]
+fn a_map_that_was_added_is_shown() {
+    let mut d = desk(World { plans: Vec::new(), ..sample::original(GameId::S4) });
+    d.show("maps");
+    let of = |d: &Desk, single: bool| d.menu.world.maps.iter().find(|m| m.game == GameId::S4 && m.path().is_some() && m.single_player == single && m.needs.is_none()).cloned();
+    let tab = |d: &Desk| match d.menu.shown().part("tabs") {
+        Some(Body::Pick(tabs)) => tabs.at,
+        _ => panic!("no tabs"),
+    };
+    for (single, from) in [(false, 0), (false, 2), (true, 1)] {
+        // (they look at the maps of the other kind)
+        d.say("tabs", What::Choose(usize::from(single)));
+        d.say("map-from", What::Choose(from));
+        d.wait(0.2);
+        let mut new = of(&d, single).expect("a map of this kind");
+        let path = std::path::PathBuf::from(format!("/home/anna/maps/new-{single}-{from}.wuselmap"));
+        (new.what, new.own, new.name) = (wusel_catalog::What::File(path.clone()), true, wusel_catalog::Text::Game(format!("New {single} {from}")));
+        // it is told before the list has it, and nothing happens until then
+        let before = tab(&d);
+        d.menu.map_added(path);
+        d.menu.refresh(&mut d.ui);
+        assert_eq!(tab(&d), before);
+        let name = new.name.clone();
+        d.menu.world.maps.push(new);
+        d.menu.refresh(&mut d.ui);
+        d.wait(0.2);
+        assert_eq!(tab(&d), usize::from(!single));
+        let page = d.menu.shown();
+        let Some(Body::Items(list)) = page.part("list") else { panic!("no list") };
+        let chosen = list.chosen.map(|n| list.items[n].name.to_string()).unwrap_or_default();
+        assert_eq!(wusel_catalog::Text::Game(chosen), name);
+    }
+}

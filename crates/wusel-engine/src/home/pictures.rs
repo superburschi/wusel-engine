@@ -217,14 +217,13 @@ fn framed(p: &Portrait, large: bool) -> Image {
 }
 
 fn preview(path: &Path, (w, h): (u32, u32)) -> Option<Image> {
-    if path.extension().is_some_and(|e| e == wusel_map::file::EXTENSION) {
-        return super::bench::picture(path);
-    }
+    // (one of our own files has a small picture in it, but that is a square, whatever the land is like: they are
+    // drawn like all others)
     match wusel_catalog::preview(path, w, h) {
         Ok(p) => Some(Image { w: p.width, h: p.height, rgba: p.rgba }),
         Err(e) => {
             log::info!("no picture of {}: {e}", path.display());
-            None
+            super::bench::picture(path).filter(|_| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(wusel_map::file::EXTENSION)))
         }
     }
 }
@@ -330,6 +329,31 @@ mod tests {
 
     fn names(seen: &[(Pic, Image)]) -> Vec<Pic> {
         seen.iter().map(|(p, _)| *p).collect()
+    }
+
+    /// A map of our editor is seen like those of its game, also a wide or a high one: slanted, all of it, and nothing
+    /// around it.
+    #[test]
+    fn our_own_maps_are_slanted_too() {
+        use wusel_map::doc::{Document, Game};
+        let folder = std::env::temp_dir().join(format!("wusel-pictures-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for (w, h) in [(256, 256), (320, 192), (192, 320)] {
+            let path = folder.join(format!("{w}x{h}.wuselmap"));
+            wusel_map::file::save(&Document::new(Game::S4, 16, w, h).unwrap(), &path).unwrap();
+            let i = preview(&path, MAP).unwrap();
+            assert_eq!((i.w, i.h), MAP);
+            let clear = |x: u32, y: u32| i.rgba[((y * i.w + x) * 4 + 3) as usize] == 0;
+            let row = |y: u32| (0..i.w).filter(|x| !clear(*x, y)).collect::<Vec<_>>();
+            let rows: Vec<u32> = (0..i.h).filter(|y| !row(*y).is_empty()).collect();
+            let (top, bottom) = (row(rows[1]), row(rows[rows.len() - 2]));
+            // it leans to the right, and is as wide above as below
+            assert!(top[0] > bottom[0] + 60, "{w}x{h}: {} {}", top[0], bottom[0]);
+            assert!(top.len().abs_diff(bottom.len()) <= 4, "{w}x{h}: {} {}", top.len(), bottom.len());
+            // it fills the picture in one direction
+            assert!(rows.len() as u32 >= i.h - 2 || top[top.len() - 1] + 4 >= i.w, "{w}x{h}");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
