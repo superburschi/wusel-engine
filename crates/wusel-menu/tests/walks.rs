@@ -4580,7 +4580,7 @@ fn there_and_back_on_the_page_of_four() {
         // (which of the tabs it is depends on what else there is)
         let there = (0..6).any(|n| {
             d.say("folders", What::Choose(n));
-            d.menu.shown().part("modes").is_some()
+            ["map-key", "generator"].contains(&d.menu.page())
         });
         assert!(there, "no page of random maps");
         if ours {
@@ -4753,21 +4753,34 @@ fn a_random_map_with_what_its_match_needs() {
     d.show("maps");
     d.say("folders", What::Choose(2));
     assert_eq!(d.menu.page(), "map-key");
-    let mode = |d: &Desk| match d.menu.shown().part("modes") {
-        Some(Body::Pick(p)) => p.names[p.at].to_string(),
-        _ => panic!("no modes"),
+    let mode = |d: &Desk| match d.menu.shown().part("story") {
+        Some(Body::Story { title, .. }) => title.to_string(),
+        _ => panic!("no story"),
     };
     assert_eq!(mode(&d), "HGHG");
-    d.say("key-mode", What::Choose(1));
-    assert_eq!(mode(&d), "HGLG");
     d.say("key-goods", What::Choose(1));
-    assert_eq!(mode(&d), "Custom", "none of the two any more");
-    d.say("key-mode", What::Choose(1));
+    assert_eq!(mode(&d), "HGMG");
+    d.say("key-minerals", What::Choose(0));
+    assert_eq!(mode(&d), "LGMG");
+    d.say("key-minerals", What::Choose(2));
+    d.say("key-goods", What::Choose(0));
+    assert_eq!(mode(&d), "HGLG", "many ores, few goods to begin with");
+    // the land is seen, but for whoever does not want that
+    let seen = |d: &Desk| matches!(d.menu.shown().part("story"), Some(Body::Story { pic: Some(_), .. }));
+    d.wait(0.3);
+    assert!(seen(&d));
+    d.say("key-preview", What::Switch(false));
+    assert!(!seen(&d));
+    d.show("start");
+    d.show("maps");
+    d.say("folders", What::Choose(2));
+    assert!(seen(&d), "it is there again the next time");
+    d.say("key-goods", What::Choose(0));
     d.click("take");
     assert_eq!(d.menu.page(), "free");
     let setup = d.menu.world.setup.clone().expect("its map is there");
     let peace = setup.options.iter().find(|o| o.0 == "peace_time").map(|o| o.1);
-    assert_eq!((setup.goods, peace), (1, Some(wusel_match::options::peace_time(90))));
+    assert_eq!((setup.goods, peace), (1, Some(wusel_match::options::peace_time(60))));
     // nobody has played on it yet, and as soon as somebody has it is there the next time, with much of everything again
     let recent = |d: &Desk| d.menu.world.memory.random.played.len();
     assert_eq!(recent(&d), 0);
@@ -4784,9 +4797,15 @@ fn a_random_map_with_what_its_match_needs() {
     assert_eq!(goods.as_deref(), Some("Many"));
     // our own generator has the same settings at the same places
     d.say("key-generator", What::Choose(1));
-    assert_eq!((d.menu.page(), mode(&d)), ("generator", "Custom".to_string()));
-    d.say("key-mode", What::Choose(0));
-    assert_eq!(mode(&d), "HGHG");
+    assert_eq!((d.menu.page(), mode(&d)), ("generator", "HGHG".to_string()));
+    let ores = |d: &Desk| match d.menu.shown().part("main") {
+        Some(Body::Options(all)) => all.iter().find(|e| *d.menu.name_of(e.id) == *"dial:richness").and_then(|e| e.value.chosen()).map(|c| c.trim_end().to_string()),
+        _ => None,
+    };
+    assert_eq!(ores(&d).as_deref(), Some("Large"));
+    d.say("dial:richness", What::Choose(0));
+    d.say("key-goods", What::Choose(1));
+    assert_eq!((ores(&d).as_deref(), mode(&d)), (Some("Small"), "LGMG".to_string()));
 }
 
 /// In the menu of Settlers IV friends are no tab beside the matches: they narrow the list down.

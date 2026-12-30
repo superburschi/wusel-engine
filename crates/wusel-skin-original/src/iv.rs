@@ -389,6 +389,8 @@ fn web(globe: &Image, random: &Image, land: &Image, k: u32) -> Image {
 /// The colours of an edge that is cut into the board: in the shade at the left and above, in the light on the other sides.
 const SHADE: [u8; 4] = [18, 23, 10, 255];
 const LIGHT: [u8; 4] = [196, 194, 132, 190];
+/// What a match on a random map is called.
+const GOLD: [u8; 4] = [255, 225, 74, 255];
 /// So much further from a well than its stones stand the things that are wider than these.
 const AWAY: f32 = 3.5;
 /// What stands beside the key of a map.
@@ -1248,7 +1250,8 @@ fn between(b: &mut Ground, x: f32, y: f32, w: f32) {
 
 /// The page of the random maps: on the left everything there is to set, on the right those that were played last, and the land.
 fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
-    let (Some(Body::Options(all)), Some(Body::Pick(modes))) = (page.part("main"), page.part("modes")) else { return false };
+    // (our own generator has a page like the others, too)
+    let Some(Body::Options(all)) = page.part("main").filter(|b| matches!(b, Body::Options(l) if l.iter().any(|e| e.id == id("key-preview")))) else { return false };
     let fields: Vec<&Entry> = all.iter().filter(|e| matches!(e.value, Value::Choice { .. })).collect();
     let [generator, size, mirror, land, ores, goods, goal, players, peace] = fields[..] else { return false };
     if !Places::fits(b, room, 24.0) {
@@ -1258,20 +1261,17 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     let (x, l) = (p.x, p.left);
     b.ornament(space().look("sunk"), x, FROM, l, HIGH);
 
-    // the ways most people play, and last that it is none of them
-    let wide = l - 24.0;
-    modes_row(b, modes, x + 16.0, 123.0, wide, theme);
-    between(b, x + 12.0, 157.0, wide);
-
+    // (the rows and what is typed below them share the height)
+    let line = |n: usize| 132.0 + 54.0 * n as f32;
     let a = (l - 28.0) / 2.0;
     let (f, at) = (a - 8.0, |n: usize| x + 14.0 + n as f32 * a);
     for (n, e) in [generator, size, mirror, land, ores, goods, goal].into_iter().enumerate() {
-        field_of(b, e, at(n % 2), 164.0 + 45.0 * (n / 2) as f32, f, theme);
+        field_of(b, e, at(n % 2), line(n / 2), f, theme);
     }
     let half = f / 2.0 - 3.0;
-    field_of(b, players, at(1), 299.0, half - 11.0, theme);
-    field_of(b, peace, at(1) + half - 5.0, 299.0, half + 11.0, theme);
-    between(b, x + 12.0, 349.0, wide);
+    field_of(b, players, at(1), line(3), half - 11.0, theme);
+    field_of(b, peace, at(1) + half - 5.0, line(3), half + 11.0, theme);
+    between(b, x + 12.0, 351.0, l - 24.0);
 
     // what is typed, in the wells of the page: before the number the map before, behind it the next or the die; before the
     // key what brings one here, if there is one, and behind it what takes it along
@@ -1282,7 +1282,7 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     let mut typed = all.iter().filter(|e| matches!(e.value, Value::Text { .. }));
     let (from, w) = (x + 14.0, 2.0 * a - 8.0);
     let (before, behind) = (from + 6.0, from + w - 6.0);
-    let (y, low) = (357.0, 402.0);
+    let (y, low) = (365.0, 419.0);
     if let Some(e) = typed.next() {
         written(b, e, from, y, w, theme);
         for (name, at) in [("undo", before), ("reseed", behind)] {
@@ -1359,8 +1359,10 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
         b.put(lines, p.at + 7.0, FROM + 26.0, p.info - 10.0, many * 26.0);
     }
 
-    let Some(Body::Story { text, pic, .. }) = page.part("story") else { return true };
+    let Some(Body::Story { title, text, pic }) = page.part("story") else { return true };
     let (left, top) = p.land(b, *pic);
+    // (what people call a match like that stands in the corner that the slanted land leaves free)
+    b.put(fitting(title, p.land.0 * 0.29, z * 1.45, theme).tone(Tone::Is(GOLD)), left + 2.0, top + 2.0, p.land.0 * 0.29, 24.0);
     if let Some((e, on)) = all.iter().find_map(|e| if let Value::Switch(on) = e.value { Some((e, on)) } else { None }) {
         let w = p.land.0;
         b.put(row(vec![switch(on).id(e.id).help(&e.help), fitting(&e.name, w - 44.0, z, theme).wide()]).gap(6.0 * z), left + 2.0, top + p.land.1 + 4.0, w, 28.0);
@@ -1379,25 +1381,6 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
 fn corners(b: &mut Ground, x: f32, y: f32, w: f32, h: f32) {
     // (over the button, not below it as an ornament would be)
     b.put(space().look("corners"), x - 4.0, y - 4.0, w + 8.0, h + 8.0);
-}
-
-/// The ways most people play, side by side, and last that it is none of them. The answer: where they end.
-fn modes_row(b: &mut Ground, modes: &Pick, x: f32, y: f32, wide: f32, theme: &Theme) {
-    let z = b.z;
-    let word = (board::wide(&modes.name, Role::Label, theme) * SMALL / z + 14.0).min(wide * 0.26);
-    b.put(fitting(&modes.name, word, z, theme).tone(Tone::Note), x, y, word, 28.0);
-    let (mut from, last) = (x + 2.0 + word, modes.names.len() - 1);
-    let own = (wide - word - 12.0 - 2.0 * 68.0).min(112.0);
-    for (n, name) in modes.names.iter().enumerate() {
-        let (w, on) = (if n == last { own } else { 60.0 }, n == modes.at);
-        let what = press(modes.id.at(n), row(vec![fitting(name, w - 16.0, z, theme).centered().wide()])).look("act");
-        let help = modes.notes.get(n).map_or("", |h| &**h);
-        b.put(what.picks(modes.id, n, true).off(n == last && !on).help(help), from, y + 1.0, w, 26.0);
-        if on {
-            corners(b, from, y + 1.0, w, 26.0);
-        }
-        from += w + 8.0;
-    }
 }
 
 /// A choice that opens a list below it: its name, and the value in a well. A list of rules, or a pick.
