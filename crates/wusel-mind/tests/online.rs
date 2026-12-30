@@ -45,8 +45,8 @@ impl Net {
             guests.iter_mut().for_each(|g| g.poll());
             // four times as fast as people play
             self.acc += 40;
-            while self.acc >= 71 && host.can_tick() {
-                self.acc -= 71;
+            while self.acc >= 1000 / 14 && host.can_tick() {
+                self.acc -= 1000 / 14;
                 host.tick();
             }
             for g in guests.iter_mut() {

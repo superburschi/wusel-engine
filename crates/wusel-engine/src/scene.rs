@@ -16,7 +16,7 @@ use wusel_formats::install;
 use wusel_formats::map::{Landscape, Tile};
 use wusel_game::dark::set::look;
 use wusel_game::entity::{Id, Kind};
-use wusel_game::game::{Command, Game, MS_PER_TICK};
+use wusel_game::game::{Command, Game, BEAT};
 use wusel_game::grid::Pos;
 use wusel_game::world::World;
 use wusel_input::speed::{self, Pace, RANGE};
@@ -1634,7 +1634,7 @@ impl Scene {
     /// The game's time in ticks, with what has passed since the last one.
     fn tick_f(&self) -> f32 {
         let since = self.session.running().mixed().map_or(self.acc_ms, |m| m.since_s4(self.acc_ms));
-        self.game().tick as f32 + since / MS_PER_TICK as f32
+        self.game().tick as f32 + since / BEAT.length()
     }
 
     /// A system/debug command (local games only).
@@ -1819,7 +1819,7 @@ impl Scene {
         let (until, speed) = (std::time::Instant::now() + crate::ahead::slice(ms), self.game_speed());
         let (mut left, stands) = (ms, self.paused() || self.frozen || self.hold);
         loop {
-            let part = if speed > 1.0 && !stands { left.min(self.session.running().tick_ms() as f32 / speed) } else { left };
+            let part = if speed > 1.0 && !stands { left.min(self.session.running().beat().length() / speed) } else { left };
             self.advance_views(part, views);
             left -= part;
             if left <= 0.0 || std::time::Instant::now() >= until {
@@ -1829,7 +1829,7 @@ impl Scene {
         // (what it waited for people who were loading it, or stood under a menu, is no slowness: it is measured anew after that)
         let stands = stands || self.stands_below() || self.session.stands();
         let m = self.session.running();
-        self.pace.look(std::time::Instant::now(), m.tick(), m.tick_ms(), if stands { 0.0 } else { speed });
+        self.pace.look(std::time::Instant::now(), m.tick(), m.beat().length(), if stands { 0.0 } else { speed });
     }
 
     /// How many times as fast as normal the game runs: what whoever plays alone has chosen (the
@@ -1888,15 +1888,14 @@ impl Scene {
         }
     }
 
-    /// One minute of the match passes as fast as it can, or until somebody pauses it. (In a
-    /// recording a real one: its bar counts seconds.)
+    /// One minute of the match passes as fast as it can, or until somebody pauses it.
     pub fn skip_minute(&mut self) -> bool {
         if !self.may_skip() {
             return false;
         }
         match &mut self.session {
             Session::Replay(v) => v.jump(60),
-            _ => self.skip_ahead(crate::ahead::MINUTE_S4),
+            _ => self.skip_ahead(crate::ahead::MINUTE),
         }
         true
     }
@@ -1907,19 +1906,19 @@ impl Scene {
         self.net.local_paused = false;
         let m = self.session.running();
         let ahead = Ahead::more(self.ahead, m.tick(), ms);
-        log::info!("ahead from tick {} to {}", m.tick(), ahead.to(m.tick_ms()));
+        log::info!("ahead from tick {} to {}", m.tick(), ahead.to(m.beat()));
         self.ahead = Some(ahead);
     }
 
     /// How many minutes it still has to go ahead, and how much of the first of them is over.
     pub fn minutes_left(&self) -> Option<(u32, f32)> {
         let m = self.session.running();
-        self.ahead.map(|a| a.left(m.tick(), m.tick_ms()))
+        self.ahead.map(|a| a.left(m.tick(), m.beat()))
     }
 
     /// One tick of that. False: it is there, or something else is more important now.
     pub(crate) fn step_ahead(&mut self, views: &mut [(u8, &mut crate::mil_view::MilView)]) -> bool {
-        let of = |s: &Session| (s.running().tick(), s.running().tick_ms());
+        let of = |s: &Session| (s.running().tick(), s.running().beat());
         let (now, tick) = of(&self.session);
         let stands = self.paused() || self.frozen || self.hold || self.flow.ended.is_some();
         if stands || self.ahead.is_none_or(|a| now >= a.to(tick)) {
@@ -1927,7 +1926,7 @@ impl Scene {
             self.ahead = None;
             return false;
         }
-        self.advance_views(tick as f32, views);
+        self.advance_views(tick.length(), views);
         // (it cannot go on, for a reason that is known elsewhere)
         if of(&self.session).0 == now {
             self.ahead = None;
@@ -1980,7 +1979,7 @@ impl Scene {
     /// Run `n` ticks at once (offscreen tests).
     pub fn run_ticks(&mut self, n: u32) {
         for _ in 0..n {
-            self.advance(MS_PER_TICK as f32);
+            self.advance(BEAT.length());
         }
     }
 

@@ -47,7 +47,7 @@ fn begin(game: GameId, other: GameId, book: &Rulebook, goal: Goal, minutes: u16)
 const PAIRS: [(GameId, GameId); 3] = [(GameId::S3, GameId::S3), (GameId::S4, GameId::S4), (GameId::S4, GameId::S3)];
 
 fn run(m: &mut Match, seconds: u32) {
-    for _ in 0..seconds * 1000 / m.tick_ms() + 2 {
+    for _ in 0..seconds * m.beat().per_second() + 2 {
         m.step(&[]);
     }
 }

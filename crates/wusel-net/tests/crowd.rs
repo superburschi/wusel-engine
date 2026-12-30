@@ -107,7 +107,7 @@ fn a_hundred_machines_stay_equal() {
     let m: Match = state.into();
     let hub = Hub::new(30);
     let sent = Rc::new(RefCell::new((0, 0)));
-    let tick_ms = m.tick_ms();
+    let tick_ms = m.beat().length();
     let mut host = Host::with_players(Counted { end: Endpoint { id: 1, hub: hub.clone() }, sent: sent.clone() }, m, vec![1], vec![2, 3, 4]);
     host.archon = true;
     let mut guests = Vec::new();
@@ -115,11 +115,11 @@ fn a_hundred_machines_stay_equal() {
         hub.borrow_mut().join_as(1, 2 + n, &identity(n));
         guests.push(GuestSession::new(Endpoint { id: 2 + n, hub: hub.clone() }, 1, "test", Rulebook::default()));
     }
-    let (mut acc, mut begun) = (0, (0, 0));
+    let (mut acc, mut begun) = (0.0, (0, 0));
     for ms in (0..30_000u32).step_by(10) {
         hub.borrow_mut().advance(10);
         host.poll();
-        acc += 10;
+        acc += 10.0;
         while acc >= tick_ms && host.can_tick() {
             acc -= tick_ms;
             host.tick();

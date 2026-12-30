@@ -3,6 +3,7 @@
 //! Calculates a replay in the background: jumps, so that the window goes on meanwhile, and what
 //! people will probably want to see next, so that the next jump is short.
 
+use wusel_game::beat::Beat;
 use super::film::{nearest, write};
 use super::{Film, Shelf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -54,20 +55,20 @@ pub struct Reel {
     shared: Arc<Shared>,
     thread: Option<std::thread::JoinHandle<()>>,
     going: Option<u32>,
-    tick_ms: u32,
+    beat: Beat,
 }
 
 impl Reel {
     /// `ahead`: also calculate what comes next (a second processor core has to be free for it).
-    pub fn new(film: Arc<Film>, shelf: Shelf, book: Rulebook, tick_ms: u32, ahead: bool) -> Reel {
+    pub fn new(film: Arc<Film>, shelf: Shelf, book: Rulebook, beat: Beat, ahead: bool) -> Reel {
         let shared = Arc::new(Shared { film, shelf, book, desk: Mutex::default(), bell: Condvar::new() });
         let own = shared.clone();
-        let work = move || work(&own, tick_ms.max(1), ahead);
+        let work = move || work(&own, beat, ahead);
         let thread = std::thread::Builder::new().name("replay".into()).spawn(work);
         if let Err(e) = &thread {
             log::warn!("no thread for the replay: {e}");
         }
-        Reel { shared, thread: thread.ok(), going: None, tick_ms: tick_ms.max(1) }
+        Reel { shared, thread: thread.ok(), going: None, beat }
     }
 
     /// The match at `tick`, calculated here and now.
@@ -138,7 +139,7 @@ impl Reel {
         let s = &self.shared;
         let there = s.film.state_before(tick).filter(|t| !s.shelf.has(*t))?;
         let here = s.shelf.tick_before(tick).unwrap_or(s.film.start);
-        (there >= here + WORTH * 1000 / self.tick_ms).then_some(there)
+        (there >= here + WORTH * self.beat.per_second()).then_some(there)
     }
 }
 
@@ -151,8 +152,8 @@ impl Drop for Reel {
 }
 
 /// The tick of the next state that is missing around `near`, the most useful first.
-fn next_missing(shared: &Shared, near: u32, tick_ms: u32) -> Option<u32> {
-    let seconds = |s: u32| s * 1000 / tick_ms;
+fn next_missing(shared: &Shared, near: u32, beat: Beat) -> Option<u32> {
+    let seconds = |s: u32| s * beat.per_second();
     let stride = seconds(STRIDE).max(1);
     let (start, end) = (shared.film.start, shared.film.end);
     let marks = |from: u32, to: u32| (from.max(start).div_ceil(stride)..=to.min(end) / stride).map(move |n| n * stride);
@@ -162,8 +163,8 @@ fn next_missing(shared: &Shared, near: u32, tick_ms: u32) -> Option<u32> {
     soon.chain(before).chain(later).find(|t| *t > start && !shared.shelf.has(*t))
 }
 
-fn work(shared: &Shared, tick_ms: u32, ahead: bool) {
-    let stride = (STRIDE * 1000 / tick_ms).max(1);
+fn work(shared: &Shared, beat: Beat, ahead: bool) {
+    let stride = STRIDE * beat.per_second();
     let mut own: Option<Match> = None;
     loop {
         // what is there to do?
@@ -178,7 +179,7 @@ fn work(shared: &Shared, tick_ms: u32, ahead: bool) {
                 }
                 let near = desk.near.filter(|_| ahead);
                 drop(desk);
-                if let Some(tick) = near.and_then(|n| next_missing(shared, n, tick_ms)) {
+                if let Some(tick) = near.and_then(|n| next_missing(shared, n, beat)) {
                     break (tick, false);
                 }
                 desk = shared.desk();
@@ -254,7 +255,7 @@ mod tests {
         let state = write(&game);
         for _ in 0..50 {
             let shelf = Shelf::new(8 << 20);
-            let mut reel = Reel::new(film.clone(), shelf.clone(), Rulebook::default(), game.tick_ms(), false);
+            let mut reel = Reel::new(film.clone(), shelf.clone(), Rulebook::default(), game.beat(), false);
             reel.go(8500);
             // (as long as the desk is taken it gets no farther than to its next glance)
             let at = loop {

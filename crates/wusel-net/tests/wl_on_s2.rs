@@ -35,17 +35,17 @@ fn widelands_on_a_map_of_settlers_2_over_the_network() {
     let m = setup.begin(&map, Some(&path), &Rulebook::default(), 5).unwrap();
     let orders = [hut(&m, 1, "barbarians_lumberjacks_hut"), hut(&m, 2, "amazons_woodcutters_hut")];
 
-    let tick_ms = m.tick_ms();
+    let tick_ms = m.beat().length();
     let hub = Hub::new(60);
     let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, m, 1, vec![2]);
     hub.borrow_mut().join(1, 2);
     let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", Rulebook::default());
-    let mut acc = 0;
+    let mut acc = 0.0;
     for ms in (0..60_000).step_by(10) {
         hub.borrow_mut().advance(10);
         host.poll();
         guest.poll();
-        acc += 10;
+        acc += 10.0;
         while acc >= tick_ms && host.can_tick() {
             acc -= tick_ms;
             host.tick();
@@ -62,7 +62,7 @@ fn widelands_on_a_map_of_settlers_2_over_the_network() {
         host.tick();
     }
     let theirs = guest.game.as_ref().unwrap();
-    assert!(u64::from(to) * u64::from(tick_ms) > 50_000, "stuck at {to}");
+    assert!(to as f32 * tick_ms > 50_000.0, "stuck at {to}");
     assert_eq!((theirs.tick(), theirs.state_hash()), (host.game.tick(), host.game.state_hash()));
     assert_eq!((host.desyncs, guest.resyncs), (0, 1), "one snapshot to join");
     let state = theirs.wl().unwrap();

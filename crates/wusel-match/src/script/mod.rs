@@ -196,7 +196,7 @@ impl Match {
 
     /// Milliseconds of the match, as its scripts count them.
     pub fn script_time(&self) -> u64 {
-        u64::from(self.tick()) * u64::from(self.tick_ms())
+        self.beat().ms(self.tick())
     }
 
     /// What people have answered.

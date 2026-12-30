@@ -528,8 +528,7 @@ impl Scene {
             self.flow.next_autosave = None;
             return false;
         }
-        // ticks per game minute: 60 s / 0.071 s
-        let period = (m as f32 * 60.0 / 0.071) as u32;
+        let period = wusel_game::game::BEAT.minutes(m);
         let tick = self.game().tick;
         let next = (*self.flow.next_autosave.get_or_insert(tick + period)).min(tick + period);
         if tick >= next {

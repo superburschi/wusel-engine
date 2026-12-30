@@ -113,8 +113,39 @@ impl IntoWealth for u32 {
 }
 
 fn run(m: &mut Match, seconds: u32) {
-    for _ in 0..seconds * 1000 / m.tick_ms() + 2 {
+    for _ in 0..seconds * m.beat().per_second() + 2 {
         m.step(&[]);
+    }
+}
+
+/// An hour of ticks is an hour of the match, and what is written down once a minute has sixty of them.
+#[test]
+fn an_hour_is_an_hour_in_every_game() {
+    use std::path::Path;
+    use wusel_match::{chronicle::Number, setup::{MapData, Setup}};
+    // (Settlers I makes its land without any files)
+    let land = MapData::open(GameId::S1, Path::new("8667715887436237-4.s1world")).unwrap();
+    let s1 = Setup::for_map(&land, "Small", "Host", files::installed()).unwrap().begin(&land, None, &Rulebook::default(), 1).unwrap();
+    let mut matches = vec![s1, s2(), s3()];
+    matches.extend(s4().map(|(m, _)| m));
+    matches.extend(crate::common::crowd(GameId::Wl, 2, 128).map(|c| c.begin(1)));
+    for mut m in matches {
+        let (game, beat) = (m.games()[0], m.beat());
+        assert_eq!(beat.per_second(), if game == GameId::S4 { 14 } else { 20 }, "{game:?}");
+        // (three minutes are played, the rest is counted)
+        for minute in 1..=3u32 {
+            while m.tick() < beat.minutes(minute) {
+                assert!(m.seconds() < u64::from(minute) * 60, "{game:?} at {}", m.tick());
+                m.step(&[]);
+            }
+            assert_eq!((m.seconds(), m.script_time()), (u64::from(minute) * 60, u64::from(minute) * 60_000), "{game:?}");
+        }
+        let minutes: Vec<u32> = m.chronicle().curve(1, Number::Land).map(|c| c.0).collect();
+        assert!([1, 2, 3].iter().all(|n| minutes.contains(n)), "{game:?}: {minutes:?}");
+        assert_eq!(beat.seconds(beat.minutes(60)), 3600);
+        if let Some(g) = m.s4() {
+            assert_eq!((g.game_seconds(), g.tick), (180, 3 * 840));
+        }
     }
 }
 

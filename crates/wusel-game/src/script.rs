@@ -679,9 +679,9 @@ impl Game {
         }
     }
 
-    /// Game time in whole seconds: `trunc(float32(t) × 0.071f)`.
+    /// Game time in whole seconds.
     pub fn game_seconds(&self) -> i64 {
-        (self.tick as f32 * 0.071f32).trunc() as i64
+        crate::game::BEAT.seconds(self.tick) as i64
     }
 
     // ---- victory and defeat ----

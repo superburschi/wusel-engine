@@ -432,13 +432,13 @@ fn units() {
     let r = changed(&rules, &[
         ("0/swordsman1.health", 444),
         ("swordsman1.damage", 33),
-        ("digger.step", 5 * 71),
+        ("digger.step", 5 * 1000 / 14),
         ("bowman2.range.max", 6),
         ("bowman2.range.min", 7),
         ("swordsman3.cost.gold", 1),
         ("squadleader.cost.armor", 2),
         ("1/warmachine.health", 50),
-        ("cart.step", 20 * 71),
+        ("cart.step", 20 * 1000 / 14),
     ]);
     let g = island(r.clone(), &[0, 1], 7);
     assert_eq!((g.max_hp(0, 29), g.max_hp(1, 29), g.base_damage(0, 29), g.base_damage(1, 29)), (444, rules.data.settlers[1][&29].health, 33, 33));
@@ -461,7 +461,7 @@ fn units() {
         g.step(&[(1, Command::Move { id, to })]);
         walk(&mut g, id, to)
     };
-    let (slow, fast) = (time(rules.clone()), time(changed(&rules, &[("digger.step", 3 * 71)])));
+    let (slow, fast) = (time(rules.clone()), time(changed(&rules, &[("digger.step", 3 * 1000 / 14)])));
     assert!(fast * 2 < slow, "{fast} {slow}");
 }
 

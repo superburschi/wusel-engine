@@ -640,7 +640,7 @@ fn it_builds_only_what_the_plan_says() {
     let wants: Vec<(u16, u16)> = vec![(1, 4), (2, 2), (3, 2), (4, 2), (11, 1)];
     let told = |plan: i32| Command::SteerAi { player: 1, level: 3, steer: Steer { vars: vec![(0, 0)], dials: vec![(dial::PLAN, plan)], wants: wants.clone() } };
     g.step(&[(0, told(dial::ONLY_WANTS))]);
-    (0..25 * 60_000 / 71).for_each(|_| g.step(&[]));
+    (0..25 * 840).for_each(|_| g.step(&[]));
     let more: Vec<u16> = kinds(&g).into_iter().filter(|t| !before.contains(t) && wants.iter().all(|w| w.0 != *t)).collect();
     assert!(more.is_empty(), "nobody asked for {more:?}");
     // (a stonecutter whose rocks are used up goes, the next one may still be a building site, or a mine for stones
@@ -649,7 +649,7 @@ fn it_builds_only_what_the_plan_says() {
     let there = |g: &Game, t: u16| g.entities.iter().filter(|e| e.alive && e.owner == 1 && g.entities.building(e.id).is_some_and(|b| is(b.btype, t))).count();
     assert!(wants.iter().all(|w| there(&g, w.0) >= usize::from(w.1)), "{}", summary(&g, 1));
     g.step(&[(0, told(dial::AS_USUAL))]);
-    (0..15 * 60_000 / 71).for_each(|_| g.step(&[]));
+    (0..15 * 840).for_each(|_| g.step(&[]));
     let more = kinds(&g).into_iter().filter(|t| !before.contains(t) && wants.iter().all(|w| w.0 != *t)).count();
     assert!(more > 2, "it goes on by itself: {}", summary(&g, 1));
 }
@@ -669,7 +669,7 @@ fn sturdy_computers_go_on() {
         }
         let mut g = Game::from_map_with(&map, rules(), setup).unwrap();
         (g.tweaks.make_way, g.tweaks.sturdy_computers) = (sturdy, sturdy);
-        (0..40 * 60_000 / 71).for_each(|_| g.step(&[]));
+        (0..40 * 840).for_each(|_| g.step(&[]));
         [1, 2].map(|p| (land(&g, p) / 9, finished(&g, p)))
     };
     let maps: &[&str] = if std::env::var_os("WUSEL_DEEP").is_some() { &["Orbit", "Eris", "Arena", "Dollar"] } else { &["Orbit", "Eris"] };
@@ -696,7 +696,7 @@ fn growing_takes_nothing_from_a_town() {
         let mut g = g.clone();
         // (nobody else plays, and it is not to look for somebody to fight)
         g.step(&[(0, Command::SteerAi { player: 1, level: 3, steer: Steer { vars: vec![(0, 0)], dials: vec![(dial::GROWTH, growth)], wants: Vec::new() } })]);
-        (0..90 * 60_000 / 71).for_each(|_| g.step(&[]));
+        (0..90 * 840).for_each(|_| g.step(&[]));
         eprintln!("growth {growth}: {}", summary(&g, 1));
         let houses = g.entities.iter().filter(|e| e.alive && e.owner == 1);
         houses.filter(|e| matches!(&e.kind, Kind::Building(b) if b.site.is_none() && !matches!(b.btype, 46 | 47))).count()
@@ -1156,7 +1156,7 @@ fn pioneers_go_out_in_groups() {
     g.step(&[(0, Command::SetAi { player: 1, level: 3 })]);
     let (mut together, mut after) = (0, 0);
     for _ in 0..50 * 6 {
-        (0..10_000 / 71).for_each(|_| g.step(&[]));
+        (0..10 * 14).for_each(|_| g.step(&[]));
         let at: Vec<Pos> = g.entities.iter().filter(|e| e.alive && e.owner == 1 && matches!(&e.kind, Kind::Settler(s) if s.stype == PIONEER)).map(|e| e.pos).collect();
         assert!(at.len() <= 21, "{} pioneers", at.len());
         together = together.max(at.iter().map(|a| at.iter().filter(|b| a.dist(**b) < 24).count()).max().unwrap_or(0));
@@ -1214,7 +1214,7 @@ fn empty_houses_are_renewed() {
             let house = |e: &&wusel_game::entity::Entity| e.alive && e.owner == 1 && matches!(&e.kind, Kind::Building(b) if matches!(b.btype, 40..=42)) && !old.iter().any(|o| o.0 == e.id);
             g.entities.iter().filter(house).any(|e| old.iter().any(|o| o.1 == e.pos))
         };
-        Some((0..20 * 60_000 / 71).any(|_| {
+        Some((0..20 * 840).any(|_| {
             g.step(&[]);
             is_new(&g)
         }))
@@ -1238,7 +1238,7 @@ fn towers_nobody_needs_are_torn_down() {
     };
     let (mut before, mut had, mut gone) = (towers(&g), land(&g, 1), 0);
     for minute in 0..60 {
-        (0..60_000 / 71).for_each(|_| g.step(&[]));
+        (0..840).for_each(|_| g.step(&[]));
         let (now, has) = (towers(&g), land(&g, 1));
         let lost: Vec<Pos> = before.iter().filter(|t| !now.contains(t)).map(|t| t.1).collect();
         assert!(lost.is_empty() || has >= had, "minute {minute}: {had} fields before, {has} without the towers at {lost:?}");
