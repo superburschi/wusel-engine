@@ -18,7 +18,10 @@ impl Hasher for Quick {
     fn write(&mut self, bytes: &[u8]) {
         let (whole, rest) = bytes.as_chunks::<8>();
         whole.iter().for_each(|b| self.write_u64(u64::from_le_bytes(*b)));
-        rest.iter().for_each(|b| self.write_u64((*b).into()));
+        if !rest.is_empty() {
+            let last = rest.iter().fold(rest.len() as u64, |last, b| last << 8 | u64::from(*b));
+            self.write_u64(last);
+        }
     }
 
     fn write_u8(&mut self, number: u8) {

@@ -32,6 +32,10 @@ const CLOUD = 2.0;
 const GLOW = 3.0;
 const FLAME = 4.0;
 
+// The largest puffs are the faintest. Below this density there are fewer of them, but none is fainter: that looks the
+// same, and a card has far less to paint. (`Care` tells)
+const THIN = 0.05;
+
 @group(1) @binding(0) var<uniform> effects: array<Effect, EFFECTS>;
 @group(1) @binding(1) var puffs: texture_2d<f32>;
 @group(1) @binding(2) var puffs_sampler: sampler;
@@ -49,20 +53,18 @@ struct Cloud {
 
 struct Puff {
     @builtin(position) at: vec4f,
-    // On this picture, and how far the next one is. Of a flame: how much of its life is over, and its dice
-    @location(0) uv: vec2f,
-    // From -1 to 1
-    @location(1) corner: vec2f,
-    @location(2) @interpolate(flat) colour: vec4f,
-    // Light from the sun and how it grows to the right, up and towards the eye; in rgb of each the
-    // light, in w a part of the direction
-    @location(3) @interpolate(flat) sun: vec4f,
-    @location(4) @interpolate(flat) around: vec4f,
-    // Width of a picture if there is another after this; how much of that; which size of the picture;
-    // how much denser it is because others are left out
-    @location(5) @interpolate(flat) how: vec4f,
-    // Haze over it; is it light itself (2: a flame)?
-    @location(6) @interpolate(flat) far: vec3f,
+    // On this picture; of a flame: how much of its life is over, and its dice. From -1 to 1
+    @location(0) uv_corner: vec4f,
+    // How much of the sun comes there, as it is round
+    @location(1) height: f32,
+    // Light of the sun; how dense it is
+    @location(2) @interpolate(flat) sun: vec4f,
+    // Light from everywhere; does it hide what is behind it?
+    @location(3) @interpolate(flat) around: vec4f,
+    // Light of the haze before it; is it a flame?
+    @location(4) @interpolate(flat) haze: vec4f,
+    // Width of a picture if there is another after this; how much of that; which size of the picture
+    @location(5) @interpolate(flat) how: vec3f,
 }
 
 var<private> dice_state: u32;
@@ -134,7 +136,12 @@ fn vs_puff(@builtin(vertex_index) index: u32, cloud: Cloud) -> Puff {
     let to_eye = frame.eye.xyz - world * frame.eye.w;
     let away = max(length(to_eye), 0.001);
     let near = select(1.0, smoothstep(0.4, 1.4, away / max(size, 0.001)), frame.eye.w > 0.0);
-    if size <= 0.0 || dense * near * shown < 0.004 {
+    // Those that are left are denser when others are left out
+    var seen = 1.0 - pow(1.0 - dense * near * shown, 1.0 / max(cloud.how.w, 0.05));
+    if seen < THIN {
+        seen = THIN * saturate(seen / THIN * 4.0 - f32(dice_state >> 16u) / 65536.0 * 3.0);
+    }
+    if size <= 0.0 || seen < 0.004 {
         return out;
     }
 
@@ -159,26 +166,25 @@ fn vs_puff(@builtin(vertex_index) index: u32, cloud: Cloud) -> Puff {
     let corner = corners[index % 6u];
     let place = world + (right * corner.x + up * corner.y) * size * 0.5;
     out.at = frame.matrix * vec4f(place, 1.0);
-    out.corner = corner;
 
     let wide = effect.picture.zw - effect.picture.xy;
     let picture = t * effect.size.z;
     let part = min(floor(picture), effect.size.z - 1.0);
     // (half a pixel less, or its neighbours would be seen)
-    out.uv = effect.picture.xy + vec2f(part * wide.x, 0.0) + wide * (0.5 + vec2f(corner.x, -corner.y) * 0.49);
+    out.uv_corner = vec4f(effect.picture.xy + vec2f(part * wide.x, 0.0) + wide * (0.5 + vec2f(corner.x, -corner.y) * 0.49), corner);
     let pixel = cloud.way.w * select(1.0, away, frame.eye.w > 0.0);
     let level = clamp(log2(wide.y * effect.many.w * pixel / size), 0.0, 3.0);
     let next = select(0.0, wide.x, part + 1.0 < effect.size.z);
-    out.how = vec4f(next, picture - part, level, 1.0 / max(cloud.how.w, 0.05));
+    out.how = vec3f(next, picture - part, level);
 
-    out.colour = vec4f(bright, dense * near * shown);
-    out.far = vec3f(air(world), select(0.0, 1.0, lit == GLOW));
-    if lit == GLOW {
-        return out;
-    }
-    if lit == FLAME {
-        out.uv = vec2f(t, roll() * 6.2832);
-        out.far.z = 2.0;
+    let clear = air(world);
+    if lit == GLOW || lit == FLAME {
+        out.sun.w = seen * clear.x;
+        out.around = vec4f(bright, 0.0);
+        if lit == FLAME {
+            out.uv_corner = vec4f(t, roll() * 6.2832, corner);
+            out.haze.w = 1.0;
+        }
         return out;
     }
     // As a ball each, or as a part of the whole cloud; softly, light goes through
@@ -187,8 +193,11 @@ fn vs_puff(@builtin(vertex_index) index: u32, cloud: Cloud) -> Puff {
     let base = select(select(0.55, 0.0, lit == BALL), dot(bulge, frame.to.xyz) * 0.7, lit == CLOUD);
     let to_sun = vec3f(dot(right, frame.to.xyz), dot(up, frame.to.xyz), dot(towards, frame.to.xyz));
     let reaches = between_clouds(world) * unshaded(world, vec3f(0.0, 1.0, 0.0));
-    out.sun = vec4f(to_sun * round_by, base);
-    out.around = vec4f(mix(frame.ground.rgb, frame.sky.rgb, 0.7), reaches);
+    // (it comes towards the eye most where it is seen best)
+    out.height = (dot(vec3f(corner, 0.9), to_sun) * round_by + base + 0.5) / 1.5;
+    out.sun = vec4f(bright * frame.sun.rgb * reaches * clear.x, seen);
+    out.around = vec4f(bright * mix(frame.ground.rgb, frame.sky.rgb, 0.7) * clear.x, 1.0);
+    out.haze = vec4f(frame.haze.rgb * clear.y, 0.0);
     return out;
 }
 
@@ -206,26 +215,17 @@ fn flame(corner: vec2f, t: f32, turn: f32) -> vec4f {
 
 @fragment
 fn fs_puff(in: Puff) -> @location(0) vec4f {
-    if in.far.z > 1.5 {
-        let fire = flame(in.corner, in.uv.x, in.uv.y);
-        let dense = fire.a * min(in.colour.a * in.how.w, 1.0);
-        return vec4f(kept_light(fire.rgb * in.colour.rgb) * dense * in.far.x, dense * 0.8);
+    if in.haze.w > 0.0 {
+        let fire = flame(in.uv_corner.zw, in.uv_corner.x, in.uv_corner.y);
+        let dense = fire.a * in.sun.w;
+        return vec4f(kept_light(fire.rgb * in.around.rgb) * dense, dense * 0.8);
     }
-    var texel = textureSampleLevel(puffs, puffs_sampler, in.uv, in.how.z);
+    var texel = textureSampleLevel(puffs, puffs_sampler, in.uv_corner.xy, in.how.z);
     if in.how.x > 0.0 {
-        let next = textureSampleLevel(puffs, puffs_sampler, in.uv + vec2f(in.how.x, 0.0), in.how.z);
+        let next = textureSampleLevel(puffs, puffs_sampler, in.uv_corner.xy + vec2f(in.how.x, 0.0), in.how.z);
         texel = mix(texel, next, in.how.y);
     }
-    var dense = texel.a * in.colour.a;
-    if in.how.w > 1.0 {
-        dense = 1.0 - pow(1.0 - dense, in.how.w);
-    }
-    let colour = texel.rgb * in.colour.rgb;
-    if in.far.z > 0.0 {
-        return vec4f(kept_light(colour) * dense * in.far.x, 0.0);
-    }
-    let ball = vec3f(in.corner, sqrt(max(1.0 - dot(in.corner, in.corner), 0.0)));
-    let height = saturate((dot(ball, in.sun.xyz) + in.sun.w + 0.5) / 1.5);
-    let light = colour * (frame.sun.rgb * height * in.around.w + in.around.rgb);
-    return vec4f(kept_light(hazy(light, in.far.xy)) * dense, dense);
+    let dense = texel.a * in.sun.w;
+    let light = texel.rgb * (in.sun.rgb * saturate(in.height) + in.around.rgb) + in.haze.rgb;
+    return vec4f(kept_light(light) * dense, dense * in.around.w);
 }

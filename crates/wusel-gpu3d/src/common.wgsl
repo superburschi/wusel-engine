@@ -5,6 +5,8 @@
 // How much care is taken with it all; `care.rs` writes here what is so on a slow card.
 // Have shadows soft edges?
 const SOFT = true;
+// Is there a second picture of the sun, for what is far away?
+const WIDE = true;
 // Has water all of its waves, strokes of light and the sky in it?
 const WAVES = true;
 // Are there clouds with small tatters, whose shadows go over the land?
@@ -139,7 +141,7 @@ fn suns_see(world: vec3f, normal: vec3f) -> Suns {
 }
 
 fn unshaded_at(fine: vec3f, coarse: vec3f) -> f32 {
-    let is_fine = max(abs(fine.x), abs(fine.y)) < 0.98;
+    let is_fine = !WIDE || max(abs(fine.x), abs(fine.y)) < 0.98;
     let at = select(coarse, fine, is_fine);
     let out = max(abs(at.x), abs(at.y));
     if out >= 0.98 || at.z >= 1.0 {
@@ -147,8 +149,8 @@ fn unshaded_at(fine: vec3f, coarse: vec3f) -> f32 {
     }
     let uv = vec2f(at.x, -at.y) * 0.5 + 0.5;
     let layer = select(1, 0, is_fine);
-    // The coarse picture ends somewhere: not with an edge
-    let ends = select(smoothstep(0.85, 0.98, out), 0.0, is_fine);
+    // The last picture ends somewhere: not with an edge
+    let ends = select(smoothstep(0.85, 0.98, out), 0.0, is_fine && WIDE);
     if !SOFT {
         return mix(textureSampleCompareLevel(shades, shade_sampler, uv, layer, at.z), 1.0, ends);
     }

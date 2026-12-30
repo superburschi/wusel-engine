@@ -92,7 +92,7 @@ impl S2 {
                 if object != 0
                     && let Some(Some(info)) = self.nature.get(object)
                 {
-                    things.push(Thing { x, y, player: 0, what: What::Nature(*info, None) });
+                    things.push(Thing { x, y, player: 0, number: 0, what: What::Nature(*info, None) });
                 }
                 if let Some(s) = animals.get(i).and_then(|a| species(*a)) {
                     things.push(standing(x, y, s));
@@ -103,7 +103,7 @@ impl S2 {
         for (n, p) in doc.info().players.iter().enumerate() {
             if let Some((x, y)) = p.start.map(|(x, y)| node(self.game, land.width, x, y)) {
                 let house = BuildingInfo::new(Building::Headquarters, Nation::Romans);
-                things.push(Thing { x, y, player: n as u8, what: What::Building(house) });
+                things.push(Thing { x, y, player: n as u8, number: 0, what: What::Building(house) });
             }
         }
     }
@@ -141,7 +141,7 @@ fn animal(species: Species, direction: Direction) -> NatureInfo {
 
 fn standing(x: u16, y: u16, species: Species) -> Thing {
     let direction = Direction::ALL[(x as usize + y as usize * 3) % 6];
-    Thing { x, y, player: 0, what: What::Nature(animal(species, direction), None::<Way>) }
+    Thing { x, y, player: 0, number: 0, what: What::Nature(animal(species, direction), None::<Way>) }
 }
 
 /// The same kinds a match has for the things of Settlers I.

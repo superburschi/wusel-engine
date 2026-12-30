@@ -29,7 +29,7 @@
 //! land.heights[hill] = 14;
 //! land.shade_around(10, 11);
 //! let house = BuildingInfo::new(wusel_formats_s2::content::Building::Farm, Nation::Romans);
-//! let things = vec![Thing { x: 10, y: 10, player: 0, what: What::Building(house) }];
+//! let things = vec![Thing { x: 10, y: 10, player: 0, number: 0, what: What::Building(house) }];
 //! let scene = Scene { things, ..Scene::new(land, players) };
 //!
 //! let camera = Camera { center: scene.land.place(10, 10), zoom: 1.0 };

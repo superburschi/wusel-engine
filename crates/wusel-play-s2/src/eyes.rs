@@ -46,6 +46,7 @@ use wusel_view_s2::look::*;
 use wusel_view_s2::scene::{Edges, Fog, Grid, Land, Player, RoadKind, Scene, Thing, Way, What};
 use wusel_view_s2::view::Window;
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 /// In a match with another game, on its land.
@@ -59,8 +60,16 @@ pub struct Among {
 
 /// The whole land is compared with the state in so many game frames.
 const SLICES: usize = 20;
-/// Whoever keeps in mind what stands still is told all of it in so many pictures: see [`Eyes::show_on`].
+/// Whoever keeps in mind what stands still is told all of it in so many pictures ([`Eyes::show_on`]), but in one
+/// of no more than so many nodes, unless that would take too many of them.
 const PICTURES: usize = 8;
+const NODES: usize = 2048;
+const SLOWEST: usize = 60;
+/// What is near is compared with the state in so many of them, every so many rows in each. When that is most of the
+/// land (seen from far above) it takes more of them, for about so many nodes in each, but not too many.
+const NEAR: usize = 3;
+const NEAR_NODES: usize = 3000;
+const NEAR_SLOWEST: usize = 12;
 
 pub struct Eyes {
     /// Whose eyes; nobody's see everything.
@@ -76,8 +85,12 @@ pub struct Eyes {
     among: Option<Among>,
     /// What stood on each node when it was looked at for [`Eyes::show_on`], and whether each picture has to be told of it.
     stood: Vec<(Option<ObjId>, bool)>,
+    /// The nodes of which it has to
+    always: BTreeSet<u32>,
     /// The next rows for it; `None`: everything.
     rows: Option<usize>,
+    /// Which rows of what is near are next, of [`NEAR`] or more
+    near: usize,
     /// The nodes this player sees now, if the match goes by another game's fog; what he remembers
     /// is still that of the state.
     sight: Option<Vec<bool>>,
@@ -102,7 +115,9 @@ impl Eyes {
             changes: 0,
             among: None,
             stood: Vec::new(),
+            always: BTreeSet::new(),
             rows: None,
+            near: 0,
             sight: None,
         };
         eyes.look_everywhere(state);
@@ -164,7 +179,7 @@ impl Eyes {
     }
 
     /// Once per game frame: the next slice of the land and everything in the
-    /// windows.
+    /// windows. ([`Eyes::show_on`] looks at what is near by itself.)
     pub fn look(&mut self, state: &State, windows: &[Window]) {
         let size = state.world.size();
         let count = size.count();
@@ -261,43 +276,75 @@ impl Eyes {
         self.shots(now);
     }
 
-    /// The same for the whole map and for somebody who keeps in mind what stands there, like the picture in 3D:
-    /// everything that moves, but of what stands still only that in some rows, in others for each picture. Which ones
-    /// is the answer; after [`Eyes::forget`] it is all of them.
-    pub fn show_on(&mut self, state: &State, now: Now) -> Range<usize> {
+    /// The same for the whole map and for somebody who keeps in mind what stands there, like the picture in 3D: houses
+    /// and flags, and in the windows `near` everything that moves; but of what stands still only that in some rows, in
+    /// others for each picture. Which ones is the answer; after [`Eyes::forget`] it is all of them. No node may be in
+    /// two windows, and none beyond the edge of the map. The land in the windows is compared with the state, too, and
+    /// whatever is new there is told, within [`NEAR`] pictures (a few more if that is most of the land).
+    pub fn show_on(&mut self, state: &State, now: Now, near: &[Window]) -> Range<usize> {
         let size = state.world.size();
         let (wide, high) = (usize::from(size.w), usize::from(size.h));
         self.stood.resize(size.count(), (None, false));
-        let part = high.div_ceil(PICTURES).max(1);
+        let part = high.div_ceil((size.count() / NODES).clamp(PICTURES, SLOWEST)).max(1);
         let rows = self.rows.filter(|from| *from < high).map_or(0..high, |from| from..(from + part).min(high));
         self.rows = Some(if rows.end < high { rows.end } else { 0 });
 
         self.scene.time = now.ms();
         self.scene.things.clear();
-        for i in 0..size.count() {
-            let p = size.point(i);
-            let object = state.object_at(p);
-            let (before, always) = self.stood[i];
-            // (something new is seen at once, and what begins to fall or to burn a moment later)
-            let new = object != before || rows.contains(&(i / wide));
-            if new {
-                let kind = object.and_then(|id| state.obj(id)).map(|o| &o.kind);
-                let always = match self.knows(state, p) {
-                    Knows::Unseen => false,
-                    Knows::Remembered(memory) => !matches!(memory.object, None | Some(Seen::Tree { .. } | Seen::Granite { .. })),
-                    Knows::Visible => kind.is_some_and(|kind| !is_still(kind)),
-                };
-                self.stood[i] = (object, always);
-            }
-            if new || always {
-                self.stands_at(state, now, p);
-            }
-            if !state.world.figures(p).is_empty() {
-                self.moves_at(state, now, p);
+        for i in rows.start * wide..rows.end * wide {
+            self.keep(state, now, i, true);
+        }
+        let nodes: usize = near.iter().map(|window| (window.columns * window.rows) as usize).sum();
+        let turns = (nodes / NEAR_NODES).clamp(NEAR, NEAR_SLOWEST);
+        let turn = self.near % turns;
+        self.near = turn + 1;
+        for window in near {
+            for y in window.y as usize..window.y as usize + window.rows as usize {
+                for i in (y * wide + window.x as usize..).take(window.columns as usize) {
+                    let p = size.point(i);
+                    if y % turns == turn {
+                        let before = self.scene.land.fog[i];
+                        self.compare(state, p);
+                        if !rows.contains(&y) {
+                            // (what comes out of the fog is as new as what has just been built)
+                            self.keep(state, now, i, before != self.scene.land.fog[i]);
+                        }
+                    }
+                    if !state.world.figures(p).is_empty() {
+                        self.moves_at(state, now, p);
+                    }
+                }
             }
         }
+        let always = std::mem::take(&mut self.always);
+        always.iter().for_each(|i| self.stands_at(state, now, size.point(*i as usize)));
+        self.always = always;
         self.shots(now);
         rows
+    }
+
+    /// Looks what stands on a node, for [`Eyes::show_on`]: that is told if it is something else than before, or if it
+    /// is its `turn`. What does not stand still any more, or never does, is told for every picture from then on.
+    fn keep(&mut self, state: &State, now: Now, i: usize, turn: bool) {
+        let p = state.world.size().point(i);
+        let object = state.object_at(p);
+        let (before, was) = self.stood[i];
+        if !turn && object == before && (was || object.is_none()) {
+            return;
+        }
+        let kind = object.and_then(|id| state.obj(id)).map(|o| &o.kind);
+        let always = match self.knows(state, p) {
+            Knows::Unseen => false,
+            Knows::Remembered(memory) => !matches!(memory.object, None | Some(Seen::Tree { .. } | Seen::Granite { .. })),
+            Knows::Visible => kind.is_some_and(|kind| !is_still(kind)),
+        };
+        self.stood[i] = (object, always);
+        if always != was {
+            _ = if always { self.always.insert(i as u32) } else { self.always.remove(&(i as u32)) };
+        }
+        if !always && (turn || object != before) {
+            self.stands_at(state, now, p);
+        }
     }
 
     /// Whoever kept in mind what stands there has not looked for a while: the next [`Eyes::show_on`] tells everything.
@@ -317,7 +364,7 @@ impl Eyes {
     /// The whole map with its trees, stones and houses, for the small map.
     pub fn whole_map(&self, state: &State) -> Scene {
         let mut things = Vec::new();
-        let mut add = |p: Pt, what| things.push(Thing { x: p.x, y: p.y, player: 0, what });
+        let mut add = |p: Pt, what| things.push(Thing { x: p.x, y: p.y, player: 0, number: 0, what });
         for p in state.world.size().points() {
             let seen = match self.knows(state, p) {
                 Knows::Unseen => None,
@@ -380,15 +427,13 @@ impl Eyes {
         }
         for &id in state.world.figures(p) {
             let Some(object) = state.obj(id) else { continue };
-            if let Some(look) = state.fight_look(id) {
-                let two = coming::fight(
-                    look.fighters.map(|f| f.map(|f| fighter(state, f))),
-                    now.progress(look.since, look.length),
-                );
-                self.scene.things.extend(two.map(|(player, what)| Thing { x: p.x, y: p.y, player, what }));
+            if let (Kind::Fight(fight), Some(look)) = (&object.kind, state.fight_look(id)) {
+                let one = |i: usize| look.fighters[i].map(|f| fighter(state, fight.fighters[i].map_or(0, number), f));
+                let two = coming::fight([one(0), one(1)], now.progress(look.since, look.length));
+                self.scene.things.extend(two.map(|(player, number, what)| Thing { x: p.x, y: p.y, player, number, what }));
             }
             if let Some((player, what)) = moving(state, now, id, &object.kind) {
-                self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
+                self.scene.things.push(Thing { x: p.x, y: p.y, player, number: number(id), what });
             }
         }
     }
@@ -400,7 +445,7 @@ impl Eyes {
     fn object(&mut self, state: &State, now: Now, p: Pt, id: ObjId, kind: &Kind) {
         let flag = if matches!(kind, Kind::Building(_) | Kind::Site(_)) { self.way_to_flag(p) } else { [0.0; 2] };
         if let Some((player, what)) = standing(state, now, id, kind, flag) {
-            self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
+            self.scene.things.push(Thing { x: p.x, y: p.y, player, number: 0, what });
         }
     }
 
@@ -422,14 +467,14 @@ impl Eyes {
             }
             Seen::Flag { player, look, .. } => {
                 let what = What::Flag { kind: flag_kind(look), goods: [None; 8] };
-                self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
+                self.scene.things.push(Thing { x: p.x, y: p.y, player, number: 0, what });
                 return;
             }
             Seen::Tree { kind, size } => What::Nature(tree(kind, size), None),
             Seen::Granite { kind, size } => What::Nature(NatureInfo::Granite { kind, size }, None),
         };
         let player = owner.saturating_sub(1);
-        self.scene.things.push(Thing { x: p.x, y: p.y, player, what });
+        self.scene.things.push(Thing { x: p.x, y: p.y, player, number: 0, what });
     }
 }
 
@@ -450,10 +495,11 @@ pub fn nodes(land: &Land, window: &Window) -> impl Iterator<Item = Pt> + use<> {
     let (columns, rows) = (window.columns.min(land.width as u32), window.rows.min(land.height as u32));
     let mut map = Land::new(land.landscape, 0, 0, 0);
     (map.width, map.height, map.shift) = (land.width, land.height, land.shift);
-    let (x0, y0) = (window.x, window.y);
-    (0..rows * columns).map(move |i| {
-        let (x, y) = map.wrap(x0 + (i % columns) as i32, y0 + (i / columns) as i32);
-        Pt { x, y }
+    let (x0, y0, width) = (window.x, window.y, u32::from(land.width));
+    (0..rows).flat_map(move |row| {
+        let (x, y) = map.wrap(x0, y0 + row as i32);
+        let first = u32::from(x);
+        (first..first + columns).map(move |x| Pt { x: if x < width { x } else { x - width } as u16, y })
     })
 }
 
@@ -559,9 +605,15 @@ fn building(state: &State, now: Now, id: ObjId, b: &Building, flag: [f32; 2]) ->
     info
 }
 
-fn fighter(state: &State, f: wusel_s2::appearance::Fighter) -> Fighter {
+/// For [`Thing::number`].
+fn number(id: ObjId) -> u32 {
+    id.number.wrapping_add(1)
+}
+
+fn fighter(state: &State, number: u32, f: wusel_s2::appearance::Fighter) -> Fighter {
     Fighter {
         player: f.player,
+        number,
         nation: names::nation(state.players[f.player as usize].nation),
         job: names::job_shown(f.job),
         act: match f.act {

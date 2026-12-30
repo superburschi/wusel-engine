@@ -122,7 +122,7 @@ impl View {
 
 /// The planes that limit a picture.
 #[derive(Clone, Copy, Debug)]
-pub struct Edges([[f32; 4]; 5]);
+pub struct Edges(pub(crate) [[f32; 4]; 5]);
 
 impl Edges {
     /// How far a place is inside, from the edge it is closest to.

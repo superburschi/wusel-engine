@@ -79,6 +79,8 @@ pub struct Material {
     pub(crate) bind: wgpu::BindGroup,
     pub(crate) alpha: Alpha,
     pub(crate) sort: Sort,
+    /// How far the wind moves it
+    pub(crate) sway: f32,
 }
 
 /// How much its light needs.
@@ -378,7 +380,7 @@ impl Renderer {
             (_, true) => Sort::Full,
             _ => Sort::Simple,
         };
-        Material { bind, alpha: of.alpha, sort }
+        Material { bind, alpha: of.alpha, sort, sway: of.sway }
     }
 
     pub fn load(&self, gpu: &Gpu, model: &Model) -> Loaded {

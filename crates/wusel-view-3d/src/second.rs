@@ -343,6 +343,8 @@ pub struct Second {
     lying: Table<u32, (u32, f32)>,
     /// The border stones of each row
     posts: Vec<Vec<Post>>,
+    /// A number for each row that is another one if they are others
+    sums: Vec<u64>,
     /// On which nodes one stands
     marked: Vec<bool>,
     /// Whether something else is known now than when they were put there
@@ -374,6 +376,16 @@ enum At {
 fn middle(mut all: Vec<f32>) -> f32 {
     let half = all.len() / 2;
     if all.is_empty() { 0.0 } else { *all.select_nth_unstable_by(half, f32::total_cmp).1 }
+}
+
+/// Are two long lists the same, as they are for most pictures? `code` says what of each is compared, many at once.
+fn same<T, const N: usize>(a: &[T], b: &[T], code: impl Fn(&T) -> [u8; N]) -> bool {
+    const MANY: usize = 64;
+    let differ = |(a, b): (&[T], &[T])| {
+        let each = a.iter().zip(b).map(|(a, b)| (code(a), code(b)));
+        each.fold(0, |all, (a, b)| (0..N).fold(all, |all, i| all | (a[i] ^ b[i]))) != 0
+    };
+    a.len() == b.len() && !a.chunks(MANY).zip(b.chunks(MANY)).any(differ)
 }
 
 fn spot(node: usize, at: At) -> u64 {
@@ -449,6 +461,7 @@ impl Second {
             flags: vec![0; nodes],
             lying: Table::default(),
             posts: vec![Vec::new(); shape.rows as usize],
+            sums: vec![0; shape.rows as usize],
             marked: vec![false; nodes],
             learnt: true,
             fog: Vec::new(),
@@ -600,7 +613,7 @@ impl Second {
     /// `rows` of the scene than these, trees, stones and whatever else stands still may be left out: it stays as it was.
     pub fn show(&mut self, scene: &Scene, rows: Range<usize>, terrain: &mut Terrain, crowd: &mut Crowd, stage: &mut Stage) {
         self.stamp = self.stamp.wrapping_add(1);
-        if self.fog != scene.land.fog {
+        if !same(&self.fog, &scene.land.fog, |fog| [*fog as u8]) {
             self.see(&scene.land);
         }
         self.follow(scene, rows.clone(), terrain, &stage.stock);
@@ -614,7 +627,8 @@ impl Second {
                 continue;
             }
             let owner = scene.players.get(usize::from(thing.player)).map_or(PLAYER, |p| p.color);
-            let at = Here { node, index, at: self.shape.place(node), owner, seen: fog == Fog::Visible };
+            let who = (thing.number > 0).then(|| thing.number.into());
+            let at = Here { node, index, at: self.shape.place(node), owner, who, seen: fog == Fog::Visible };
             match thing.what {
                 Told::Building(info) => self.building(stage, ground, &at, &info),
                 Told::Fire(info) => {
@@ -640,9 +654,7 @@ impl Second {
         let size = if self.game == Game::First { 0.68 } else { 1.0 };
         for (row, posts) in self.posts.iter().enumerate() {
             let aside = |post: &Post| self.aside(post.node).filter(|_| post.there);
-            let key = posts.iter().fold(posts.len() as u64, |key, p| {
-                digest((key, p.owner, p.at.map(f32::to_bits), aside(p).map(|by| by.map(f32::to_bits))))
-            });
+            let key = posts.iter().fold(self.sums[row], |key, post| digest((key, aside(post).map(|by| by.map(f32::to_bits)))));
             stage.stand(spot(row, At::Border), key, |stock, puts| {
                 for post in posts {
                     let Some(player) = scene.players.get(usize::from(post.owner).wrapping_sub(1)) else { continue };
@@ -699,8 +711,8 @@ impl Second {
         let mut moved: Vec<(Node, i32)> = Vec::new();
         let higher = |i: usize| self.lift(told, i) != self.lifts[i];
         // (each picture asks, so what is quickly compared comes first)
-        let same = self.terrains == told.terrains && self.heights == told.heights && told.lift.is_empty() && !self.learnt;
-        if !same && (self.terrains != told.terrains || (0..self.lifts.len()).any(higher)) {
+        let as_before = same(&self.terrains, &told.terrains, |two| *two) && self.heights == told.heights && told.lift.is_empty() && !self.learnt;
+        if !as_before && (self.terrains != told.terrains || (0..self.lifts.len()).any(higher)) {
             for (from, node) in self.nodes(told) {
                 if higher(from) {
                     raised.push((node, self.rise(told, from)));
@@ -716,7 +728,7 @@ impl Second {
 
         // Roads, and the yards of houses
         let mut ways = [Vec::new(), Vec::new()];
-        if self.roads != told.roads {
+        if !same(&self.roads, &told.roads, |roads| roads.map(|kind| kind.map_or(0, |kind| kind as u8))) {
             let wide = across(self.game);
             for (from, node) in self.nodes(told) {
                 for (i, to) in [(1, 0), (1, 1), (0, 1)].into_iter().enumerate() {
@@ -867,7 +879,7 @@ impl Second {
         if self.new || !moved.is_empty() {
             self.ends = self.levels.iter().fold([f32::MAX, f32::MIN], |[low, high], l| [low.min(*l), high.max(*l)]);
         }
-        if self.new || self.learnt || self.stones != told.stones || !moved.is_empty() {
+        if self.new || self.learnt || !same(&self.stones, &told.stones, |stones| *stones) || !moved.is_empty() {
             self.stones.clone_from(&told.stones);
             self.learnt = false;
             self.mark(told, ground);
@@ -914,6 +926,9 @@ impl Second {
                 let at = [x, ground.height(x, z), z];
                 self.posts[r as usize].push(Post { node: index, there: which == 0, at, owner });
             }
+        }
+        for (sum, posts) in self.sums.iter_mut().zip(&self.posts) {
+            *sum = posts.iter().fold(posts.len() as u64, |sum, post| digest((sum, post.owner, post.at.map(f32::to_bits))));
         }
     }
 
@@ -1073,7 +1088,7 @@ impl Second {
             if here.seen {
                 let who = Who::Beast(beast(species));
                 let (at, turn) = self.on_way(stage, here, direction, way);
-                let actor = Actor::new(who, at, turn, here.owner);
+                let actor = Actor { id: here.who, ..Actor::new(who, at, turn, here.owner) };
                 let actor = match pose {
                     AnimalPose::Stand => actor,
                     AnimalPose::Walk { .. } => actor.doing(Doing::Walk, 0.0, None),
@@ -1345,7 +1360,7 @@ impl Second {
             }
         };
         let actor = Actor::new(who, at, looks.rem_euclid(2.0 * PI), here.owner).doing(doing, since, long).holds(info.carrying.map(ware));
-        stage.person(&actor, ground);
+        stage.person(&Actor { id: here.who, ..actor }, ground);
     }
 
     fn ship(&self, stage: &mut Stage, ground: Ground, here: &Here, info: ShipInfo, way: Option<Way>) {
@@ -1356,7 +1371,8 @@ impl Second {
             _ => None,
         };
         let doing = if info.sailing { Doing::Walk } else { Doing::Stand };
-        stage.person(&Actor::new(Who::Ship(self.by(info.nation)), at, turn, here.owner).doing(doing, 0.0, None).holds(holds), ground);
+        let ship = Actor::new(Who::Ship(self.by(info.nation)), at, turn, here.owner).doing(doing, 0.0, None).holds(holds);
+        stage.person(&Actor { id: here.who, ..ship }, ground);
     }
 
     /// The stones of catapults.
@@ -1388,6 +1404,8 @@ struct Here {
     index: usize,
     at: [f32; 2],
     owner: [u8; 3],
+    /// See [`Actor::id`]
+    who: Option<u64>,
     /// Does somebody of the player see it now?
     seen: bool,
 }

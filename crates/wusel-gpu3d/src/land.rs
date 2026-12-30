@@ -397,6 +397,13 @@ impl Terrain {
         std::mem::take(&mut self.new)
     }
 
+    /// Everything that was changed is told to the card now: for whoever has the time, before the first picture.
+    pub fn settle(&mut self, gpu: &Gpu) {
+        while !self.changed.is_empty() {
+            self.renew(gpu);
+        }
+    }
+
     /// Works out how the land looks now where it has changed, not too much for one picture.
     fn renew(&mut self, gpu: &Gpu) {
         /// Corners of the net; two milliseconds or so

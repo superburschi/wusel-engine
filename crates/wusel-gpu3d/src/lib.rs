@@ -29,8 +29,11 @@ pub mod quick;
 mod roads;
 mod shade;
 mod smoke;
+mod span;
 mod stamps;
 mod tiles;
+mod tone;
+mod wait;
 
 pub use camera::{Eye, Slant, View};
 pub use care::Care;
@@ -43,3 +46,4 @@ pub use pace::Pace;
 pub use shade::Suns;
 pub use smoke::{Cloud, Smoke};
 pub use stamps::{Stamps, Stood};
+pub use wait::Ticket;
