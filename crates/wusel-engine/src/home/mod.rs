@@ -1367,7 +1367,7 @@ impl Home {
         }
         match self.clip.coming.as_ref().map(|c| c.try_recv()) {
             None | Some(Err(std::sync::mpsc::TryRecvError::Empty)) => return,
-            Some(Ok(text)) if wanted => self.menu.clipboard(&mut self.ui, &text),
+            Some(Ok(text)) if wanted => self.menu.clipboard(&mut self.ui, &text, generator::of_text),
             Some(_) => {}
         }
         self.clip.coming = None;
