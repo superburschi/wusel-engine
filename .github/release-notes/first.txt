@@ -3,6 +3,8 @@ The Settlers IV: matches can be shown in 3D
 Settlers IV: a modern overview at the lower left
 Settlers IV: Alt+Q puts a building site first
 The Settlers IV: a network match needs the same version
+All games: the bar in a replay jumps 1 and 10 minutes
+All games: matches and replays have the same speeds
 The Settlers II: a click on a ship opens the ship register
 The Settlers II: "Economy: Complex (Widelands)"
 Settlers I and II in 3D: the knights' castle
