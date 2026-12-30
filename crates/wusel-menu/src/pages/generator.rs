@@ -474,8 +474,8 @@ impl Menu {
             }
             (What::Press, "copy") => {
                 let r = self.at.generator.recipe.clone();
-                self.out(Out::CopyRecipe(r));
-                self.is_copied(ui, None);
+                self.out(Out::CopyRecipe(r.clone()));
+                self.is_copied(ui, super::key::Clip::Recipe(Some(Box::new(r))));
             }
             (What::Switch(on), _) if name.starts_with("lock:") => self.keep_dial(&name[5..], *on),
             // "details" on a setting: keep it
