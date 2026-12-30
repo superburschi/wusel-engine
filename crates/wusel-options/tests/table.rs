@@ -209,7 +209,6 @@ fn shared_or_personal() {
         "frame_log",
         // how a machine computes the match, never what comes out
         "threads",
-        "debug_view",
         "no_world",
         "look_buildings",
         "look_settlers",
@@ -476,9 +475,9 @@ fn search_and_filter() {
     // also by a word that stands in no name: what people call it, in every language
     for lang in LANGUAGES {
         let texts = catalog(lang);
-        assert!(keys(search("debug", &[], |k| text(&texts, k))).contains(&"debug_view"), "{lang}");
+        let word = texts["opt-cheats-words"].split_whitespace().next().unwrap().to_owned();
+        assert!(keys(search(&word, &[], |k| text(&texts, k))).contains(&"cheats"), "{lang}");
     }
-    assert!(keys(search("diagnose", &[], |k| text(&de, k))).contains(&"debug_view"));
     assert!(keys(search("mogeln", &[], |k| text(&de, k))).contains(&"cheats"));
     // by game
     assert!(keys(search("woodcutter", &[Game::S2], |k| text(&en, k))).contains(&"woodcutter_range"));

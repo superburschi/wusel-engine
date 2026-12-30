@@ -44,7 +44,7 @@ fn people(slot: &'static str, count: u8) -> Body {
 fn state(page: Page, off: bool) -> Page {
     let slider = Value::Slider { v: 4000.0, from: 0.0, to: 9000.0, step: 1.0, unit: "".into() };
     let time = Entry { off, ..Entry::new(TIME, "A map with quite a long name", "Only Someone with a long name may do this", slider) };
-    let mut page = page.with("state", Body::Story { title: "1:06:40".into(), text: "2:30:00 · paused".into(), pic: None }).with("time", Body::Options([time].into()));
+    let mut page = page.with("state", Body::Story { title: "1:06:40 / 2:30:00".into(), text: "paused".into(), pic: None }).with("time", Body::Options([time].into()));
     page.marks.push((TIME, (0..40).map(|n| (n as f32 * 230.0, [220, 40, 40, 255])).collect()));
     page
 }
@@ -54,26 +54,18 @@ fn page(title: &str) -> Page {
 }
 
 const PLAY: [(&str, Option<Sign>, &str); 6] = [
-    ("", Some(Sign::Before), ""),
-    ("", Some(Sign::Slower), ""),
+    ("−10 min", None, ""),
+    ("−1 min", None, ""),
     ("", Some(Sign::Pause), ""),
-    ("", Some(Sign::Faster), ""),
-    ("", Some(Sign::After), ""),
+    ("+1 min", None, ""),
+    ("+10 min", None, ""),
     ("", Some(Sign::Eye), ""),
 ];
 
-/// In a match of one's own: most of the buttons are words.
-const STEPS: [(&str, Option<Sign>, &str); 9] = [
-    ("−1 min", None, ""),
-    ("−10 s", None, ""),
-    ("−1 s", None, ""),
-    ("", Some(Sign::Left), ""),
-    ("", Some(Sign::Play), ""),
-    ("", Some(Sign::Right), ""),
-    ("+1 s", None, ""),
-    ("+10 s", None, ""),
-    ("+1 min", None, ""),
-];
+const PACE: [(&str, Option<Sign>, &str); 3] = [("−", None, ""), ("0.5×", None, ""), ("+", None, "")];
+
+/// What whoever cheats can do in a match of their own.
+const CHEATS: [(&str, Option<Sign>, &str); 4] = [("Win", None, ""), ("Give up", None, ""), ("Voir toute la carte", Some(Sign::Eye), ""), ("Marchandises, colons, bâtiments …", None, "")];
 
 /// The most people who have a button each: those for fingers are large, and phones small.
 fn many(screen: &Screen) -> u8 {
@@ -83,20 +75,21 @@ fn many(screen: &Screen) -> u8 {
 /// What it can look like, and whether the land is what people look at then.
 fn all(screen: &Screen) -> Vec<(&'static str, bool, Page)> {
     let news = || Body::Story { title: "".into(), text: "Someone with a long name has gone to 1:06:40".into(), pic: None };
-    let watch = |count| state(page("").with("play", buttons("play", &PLAY)).with("whose", people("whose", count)), false);
-    let more = buttons("more", &[("Play on", Some(Sign::Pad), ""), ("People", Some(Sign::Person), "12")]);
+    let watch = |count| state(page("").with("play", buttons("play", &PLAY)).with("pace", buttons("pace", &PACE)).with("whose", people("whose", count)), false);
+    let more = buttons("more", &[("Statistics", None, ""), ("Von hier weiterspielen", None, ""), ("People", Some(Sign::Person), "12")]);
     let list = buttons("seats", &[("Someone with a long name", Some(Sign::Person), ""), ("Everybody may pause and jump", Some(Sign::Lock), ""), ("Code 192.168.178.135:47625", None, "")]);
-    let back = |title| state(page(title).with("play", buttons("play", &STEPS)).with("news", news()), false);
+    let back = |title| state(page(title).with("play", buttons("play", &PLAY)).with("pace", buttons("pace", &PACE)).with("news", news()), false);
     let ways = buttons("seats", &[("As it went at first, up to 1:13:20", None, ""), ("Another way from 1:03:12, up to 1:27:45", None, "this one is played")]);
     let choose = page("Play on from here: who plays which settlement?").with("play", buttons("play", &[("Ready", None, ""), ("Back", None, "")]));
     vec![
-        ("alone", true, watch(4).with("more", buttons("more", &[("Play on", Some(Sign::Pad), "")]))),
+        ("alone", true, watch(4).with("more", buttons("more", &[("Statistics", None, ""), ("Von hier weiterspielen", None, "")]))),
         ("many players", true, watch(many(screen)).with("more", more.clone()).with("news", news())),
         ("a running match", true, page("").with("whose", people("whose", 8)).with("state", Body::Story { title: "0:12".into(), text: "1×".into(), pic: None })),
         ("who is there", false, Page { title: "Choose somebody to see what they see".into(), ..watch(4) }.with("more", more).with("seats", list).with("news", news())),
         ("back in a match", true, back("").with("more", buttons("more", &[("", Some(Sign::Layers), "12"), ("Volver al presente", None, "")]))),
         ("the ways of a match", false, back("The ways this match has gone. Which one goes on?").with("more", buttons("more", &[("", Some(Sign::Layers), "12"), ("", Some(Sign::Up), "")])).with("seats", ways)),
         ("playing on", false, state(choose.with("seats", people("seats", 8)), true).with("news", news())),
+        ("cheats", false, watch(8).with("more", buttons("more", &[("Statistics", None, ""), ("Cheats", None, "")])).with("menu", buttons("menu", &CHEATS))),
         ("folded", true, page("").with("fold", buttons("fold", &[("1:06:40", Some(Sign::Down), "")]))),
     ]
 }
@@ -114,7 +107,7 @@ fn trying() -> Page {
     let until = [("Until a house is finished", None, ""), ("Jusqu’à ce qu’une ressource manque", None, "")];
     let acts = [("Go on until 1:06:40", Some(Sign::Faster), "")].into_iter().chain(until).collect::<Vec<_>>();
     let words = Body::Story { title: "Simulation".into(), text: "Now click on the map: large residence".into(), pic: None };
-    let page = state(page("").with("play", buttons("play", &STEPS)), false).with("drawer", signs("part", 1));
+    let page = state(page("").with("play", buttons("play", &PLAY)).with("pace", buttons("pace", &PACE)), false).with("drawer", signs("part", 1));
     page.with("owner", people("owner", 8)).with("drawer", signs("what", 0)).with("set", Body::Options([set].into())).with("act", buttons("act", &acts)).with("beside", words)
 }
 

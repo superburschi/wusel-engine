@@ -50,6 +50,8 @@ pub trait Timeline {
         true
     }
     fn open(&mut self) {}
+    /// Nobody has needed it for a while, and it has gone away.
+    fn gone(&mut self) {}
     fn has_handle(&self) -> bool {
         false
     }
@@ -67,7 +69,11 @@ pub trait Timeline {
     fn passed(&self, at: u64) -> String {
         clock(at)
     }
-    fn rest(&self) -> String;
+    /// How long it is, in words; and what is going on now.
+    fn length(&self) -> String {
+        clock(self.time().1)
+    }
+    fn state(&self) -> String;
     /// Others play it right now: nobody can go anywhere.
     fn is_live(&self) -> bool {
         false
@@ -84,6 +90,10 @@ pub trait Timeline {
     }
     /// What can be pressed, side by side.
     fn buttons(&self) -> Vec<Control>;
+    /// A few things to do, below the end of the bar, while somebody has opened that.
+    fn menu(&self) -> Vec<Control> {
+        Vec::new()
+    }
     /// And below each other, while a list is open; what it is for, and which of it counts now.
     fn list(&self) -> Vec<Control>;
     fn title(&self) -> String;
@@ -154,9 +164,8 @@ impl Timeline for Watched<'_> {
         self.0.time()
     }
 
-    fn rest(&self) -> String {
-        let pace = self.0.pace();
-        if self.0.is_live() { pace } else { format!("{} · {pace}", clock(self.0.time().1)) }
+    fn state(&self) -> String {
+        self.0.state()
     }
 
     fn is_live(&self) -> bool {
@@ -276,6 +285,10 @@ pub struct Playback {
     pointer: (f32, f32),
     /// The mouse button went down there; it goes up there, too.
     pressed: bool,
+    /// So much of the upper edge has something else, in pixels: how long the peace lasts.
+    pub above: f32,
+    /// Another window lies over the match: the bar is not there then.
+    pub covered: bool,
     /// Fingers that began there.
     fingers: Vec<u64>,
     /// One of the people here steers it with keys or a controller.
@@ -305,14 +318,17 @@ struct Shown {
     /// Everybody chooses.
     asks: bool,
     passed: String,
-    rest: String,
+    whole: String,
+    state: String,
     about: String,
+    above: u32,
     at: u64,
     length: u64,
     /// The time can be changed; if not: why.
     steers: Result<(), String>,
     buttons: Vec<Row>,
     marks: Vec<(f32, [u8; 4])>,
+    menu: Vec<Row>,
     title: String,
     list: Vec<Row>,
     /// What somebody else has just done.
@@ -334,11 +350,10 @@ struct Row {
 
 fn id_of(c: Control) -> Id {
     match c {
-        Control::Back => id("back-30"),
         Control::Slower => id("slower"),
         Control::Pause => id("pause"),
         Control::Faster => id("faster"),
-        Control::Forward => id("forward-30"),
+        Control::Pace => id("pace"),
         Control::View(i) => id("view").at(i.into()),
         Control::Look(p) => id("look").at(p.into()),
         Control::PlayOn => id("play-on"),
@@ -366,7 +381,13 @@ fn id_of(c: Control) -> Id {
             (Step::Ten, true) => "ten-forward",
             (Step::Minute, false) => "minute-back",
             (Step::Minute, true) => "minute-forward",
+            (Step::Minutes, false) => "minutes-back",
+            (Step::Minutes, true) => "minutes-forward",
         }),
+        Control::Cheats => id("cheats"),
+        Control::Win => id("win"),
+        Control::Lose => id("lose"),
+        Control::Sight => id("sight"),
         Control::Present => id("present"),
         Control::Ways => id("ways"),
         Control::Way(n) => id("way").at(n),
@@ -380,22 +401,23 @@ fn sign_of(c: Control, stands: bool) -> Option<Sign> {
     Some(match c {
         Control::With(_) | Control::Take(_) | Control::People => Sign::Person,
         Control::Steer => Sign::Lock,
-        Control::Back => Sign::Before,
-        Control::Slower => Sign::Slower,
         Control::Pause if stands => Sign::Play,
         Control::Pause => Sign::Pause,
-        Control::Faster => Sign::Faster,
-        Control::Forward => Sign::After,
         Control::View(_) => Sign::Eye,
         Control::Look(0) => Sign::Globe,
-        Control::PlayOn => Sign::Flag,
-        Control::Statistics => Sign::Curves,
         Control::By(Step::Tick, false) => Sign::Left,
         Control::By(Step::Tick, true) => Sign::Right,
         Control::Ways => Sign::Layers,
-        Control::Lab => Sign::Gear,
-        Control::Close => Sign::Up,
         Control::Film => Sign::Frame,
+        _ => return None,
+    })
+}
+
+/// What stands on it, if that is shorter than what it is called.
+fn face_of(c: Control) -> Option<&'static str> {
+    Some(match c {
+        Control::Slower => "−",
+        Control::Faster => "+",
         _ => return None,
     })
 }
@@ -403,11 +425,9 @@ fn sign_of(c: Control, stands: bool) -> Option<Sign> {
 /// The key somebody can press instead.
 fn action_of(c: Control) -> Option<Action> {
     Some(match c {
-        Control::Back => Action::JumpBack,
         Control::Slower => Action::Slower,
         Control::Pause => Action::Pause,
         Control::Faster => Action::Faster,
-        Control::Forward => Action::JumpForward,
         Control::View(_) => Action::OtherView,
         Control::People => Action::ReplayBar,
         Control::Film => Action::Film,
@@ -420,6 +440,8 @@ fn action_of(c: Control) -> Option<Action> {
             (Step::Ten, true) => Action::TenForward,
             (Step::Minute, false) => Action::MinuteBack,
             (Step::Minute, true) => Action::MinuteForward,
+            (Step::Minutes, false) => Action::JumpBack,
+            (Step::Minutes, true) => Action::JumpForward,
         },
         Control::Present => Action::Present,
         Control::Lab => Action::TryThings,
@@ -435,7 +457,7 @@ fn meant(bindings: &Bindings, c: Context, key: Key, ch: Option<char>, mods: Mods
 
 /// All there is to press.
 fn all_of(v: &dyn Timeline) -> Vec<Control> {
-    v.list().into_iter().chain(v.buttons()).collect()
+    v.list().into_iter().chain(v.menu()).chain(v.buttons()).collect()
 }
 
 impl Playback {
@@ -457,6 +479,8 @@ impl Playback {
             low: 0.0,
             pointer: (-1.0, -1.0),
             pressed: false,
+            above: 0.0,
+            covered: false,
             fingers: Vec::new(),
             focus: None,
             used: 0.0,
@@ -483,7 +507,7 @@ impl Playback {
         let (x, y) = self.pointer;
         let (wide, unit) = (self.size.0 as f32, self.ui.screen().unit());
         // (the corners have buttons of the games, and their small maps)
-        (0.0..EDGE * unit).contains(&y) && (x - wide / 2.0).abs() < (wide * 0.3).min(620.0 * unit)
+        (0.0..self.above + EDGE * unit).contains(&y) && (x - wide / 2.0).abs() < (wide * 0.3).min(620.0 * unit)
     }
 
     /// So far to the right and down it reaches, in pixels of the window.
@@ -697,7 +721,7 @@ impl Playback {
         }
     }
 
-    /// Before the frame of the match.
+    /// Before the frame of the match. (Whatever lies over the match has the place alone.)
     pub fn frame(&mut self, v: &mut dyn Timeline, dt: f32, size: (u32, u32)) {
         self.clock += f64::from(dt);
         self.size = size;
@@ -709,6 +733,12 @@ impl Playback {
             self.ui.set_screen(screen(size));
         }
         v.tend();
+        if self.covered {
+            let low = self.low;
+            self.hide();
+            self.low = low;
+            return;
+        }
         let game = v.game(self.game);
         let unit = self.ui.screen().unit();
         if self.game != Some(game) || self.look.next(unit, Under::default()).is_some() {
@@ -736,6 +766,9 @@ impl Playback {
             v.go_to(to as u64);
         }
         self.show(v);
+        if v.is_open() && self.shown.as_ref().is_some_and(|s| !s.open) {
+            v.gone();
+        }
         self.ui.take_sounds();
         for pic in self.ui.take_wanted() {
             if let Some((tribe, thing)) = self.things.get(&pic) {
@@ -761,7 +794,8 @@ impl Playback {
         let at = self.goal.map_or(at, |(to, _)| to as u64);
         let (list, news) = (v.list(), v.news());
         let touch = self.ui.screen().touch;
-        let stays = v.stays() || !list.is_empty() || !news.is_empty() || self.focus.is_some() || self.goal.is_some();
+        let menu = v.menu();
+        let stays = v.stays() || !list.is_empty() || !menu.is_empty() || !news.is_empty() || self.focus.is_some() || self.goal.is_some();
         if self.has_pointer() || !self.fingers.is_empty() || self.is_near() || stays {
             self.used = self.clock;
         }
@@ -769,7 +803,8 @@ impl Playback {
         let handle = touch || v.has_handle();
         let row = |c: Control| {
             let name = v.label(c);
-            Row { control: c, help: self.help(v, c, &name), name, note: v.note(c), chosen: v.is_chosen(c), plate: v.plate(c) }
+            let help = if c == Control::Pace { tr!("replay-usual-speed") } else { self.help(v, c, &name) };
+            Row { control: c, help, name: face_of(c).map_or(name, str::to_owned), note: v.note(c), chosen: v.is_chosen(c), plate: v.plate(c) }
         };
         let now = Shown {
             open,
@@ -779,13 +814,16 @@ impl Playback {
             asks: v.asks(),
             // (the numbers do not change where nobody sees them)
             passed: if open || handle { v.passed(at) } else { String::new() },
-            rest: if open { v.rest() } else { String::new() },
+            whole: if open && !v.is_live() { v.length() } else { String::new() },
+            state: if open { v.state() } else { String::new() },
             about: v.about(),
+            above: (self.above / self.ui.screen().unit()).ceil() as u32,
             at: if open { at } else { 0 },
             length: if open { length } else { 0 },
             steers: v.bound().map_or(Ok(()), Err),
             buttons: v.buttons().into_iter().filter(|_| open).map(row).collect(),
             marks: if open { v.marks() } else { Vec::new() },
+            menu: menu.into_iter().filter(|_| open).map(row).collect(),
             title: if list.is_empty() || !open { String::new() } else { v.title() },
             list: list.into_iter().filter(|_| open).map(row).collect(),
             news,
@@ -841,7 +879,9 @@ fn item(r: &Row, stands: bool) -> Item {
     let badge = if let Control::People | Control::Ways = r.control { r.note.as_str() } else { "" };
     let note = if badge.is_empty() { r.note.as_str() } else { "" };
     let (sign, help) = (sign_of(r.control, stands), r.help.as_str().into());
-    Item { sign, help, note: note.into(), badge: badge.into(), ..Item::new(id_of(r.control), &r.name) }
+    // (the number changes, and nothing beside it moves)
+    let place = (r.control == Control::Pace).then_some((92.0, 0.0));
+    Item { sign, help, place, note: note.into(), badge: badge.into(), ..Item::new(id_of(r.control), &r.name) }
 }
 
 /// A settlement: its number and colour, whose it is, and what else there is to say.
@@ -857,6 +897,10 @@ fn person(r: &Row) -> Person {
 
 fn page_of(now: &Shown) -> Page {
     let mut page = Page::new(PAGE, "land", &now.title);
+    if now.above > 0 {
+        let above = Item { place: Some((0.0, now.above as f32)), ..Item::default() };
+        page = page.with("above", Body::Items(Items::new("above", vec![above])));
+    }
     if !now.open {
         if now.handle {
             let handle = Item { sign: Some(Sign::Down), help: tr!("replay-bar").as_str().into(), ..Item::new(HANDLE, &now.passed) };
@@ -865,19 +909,23 @@ fn page_of(now: &Shown) -> Page {
         return page;
     }
     let people = |id_: &str, rows: Vec<Person>| Body::People(People { id: id(id_), columns: Vec::new(), rows });
-    let items = |name: &str, all: Vec<&Row>| Body::Items(Items::new(name, all.into_iter().map(|r| item(r, now.stands)).collect()));
-    let is_apart = |c: Control| matches!(c, Control::PlayOn | Control::People | Control::Ways | Control::Lab | Control::Present | Control::Close);
+    let is_apart = |c: Control| matches!(c, Control::PlayOn | Control::People | Control::Ways | Control::Cheats | Control::Present | Control::Statistics | Control::Film);
+    let is_pace = |c: Control| matches!(c, Control::Slower | Control::Pace | Control::Faster);
     let (whose, buttons): (Vec<&Row>, Vec<&Row>) = now.buttons.iter().partition(|r| matches!(r.control, Control::Look(_)));
     let (more, play): (Vec<&Row>, Vec<&Row>) = buttons.into_iter().partition(|r| is_apart(r.control));
-    for (slot, all) in [("play", play), ("more", more)] {
+    let (pace, play): (Vec<&Row>, Vec<&Row>) = play.into_iter().partition(|r| is_pace(r.control));
+    for (slot, all) in [("play", play), ("pace", pace), ("more", more), ("menu", now.menu.iter().collect())] {
         if !all.is_empty() {
-            page = page.with(slot, items(slot, all));
+            let chosen = if slot == "menu" { all.iter().position(|r| r.chosen) } else { None };
+            let all = all.into_iter().map(|r| item(r, now.stands)).collect();
+            page = page.with(slot, Body::Items(Items { chosen, ..Items::new(slot, all) }));
         }
     }
     if !whose.is_empty() {
         page = page.with("whose", people("whose", whose.into_iter().map(person).collect()));
     }
-    page = page.with("state", Body::Story { title: now.passed.as_str().into(), text: now.rest.as_str().into(), pic: None });
+    let passed = if now.whole.is_empty() { now.passed.clone() } else { format!("{} / {}", now.passed, now.whole) };
+    page = page.with("state", Body::Story { title: passed.into(), text: now.state.as_str().into(), pic: None });
     if !now.live {
         let slider = Value::Slider { v: now.at as f32, from: 0.0, to: now.length.max(1) as f32, step: 1.0, unit: "".into() };
         let help = now.steers.as_ref().err().unwrap_or(&now.about);

@@ -206,7 +206,7 @@ fn tricks(m: &Match, player: u8, mine: bool, plays: bool, alone: bool, looks: bo
 
 /// The orders behind a button of the page. For whoever has not switched the cheats on yet, that
 /// comes with it.
-fn orders(m: &Match, player: u8, trick: &str) -> Vec<Order> {
+pub(crate) fn orders(m: &Match, player: u8, trick: &str) -> Vec<Order> {
     let c = m.cheats();
     let trick = match trick {
         "switch" => return vec![Order::Cheat(Trick::Switch(!c.on(player)))],
@@ -233,7 +233,6 @@ pub(super) fn act(r: &mut Running, player: u8, trick: &str) {
             return r.debug.show(on);
         }
         "look" => {
-            r.debug.show(true);
             return crate::look_at(r, Some(player));
         }
         "play" => return play_as(r, player),

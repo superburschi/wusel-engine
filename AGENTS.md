@@ -88,7 +88,7 @@ models of the 3D view) and `WUSEL_DATA_WL` (the folder `data` of Widelands).
   `wusel-engine/src/home/script.rs`). `WUSEL_HOME=<folder>` keeps your own settings out of it.
 - **For testing**: `--clean` starts as on the very first day, with an empty folder instead of yours,
   which it leaves alone (Android: `adb shell setprop debug.wusel.clean 1`). `--no-world` leaves out
-  the land and everybody on it. The option `debug_view` shows times, memory and checksums. Alone, or where the rules allow cheats, it also shows what is
+  the land and everybody on it. `--debug` shows times, memory and checksums over a match. Alone, or where the rules allow cheats, it also shows what is
   under the pointer, the other players without fog and what a computer player plans.
   `--repeat 2x3` plays the map that often side by side (`2x3m`: mirrored), `WUSEL_MEMORY=<MB>`
   tries it with less memory.

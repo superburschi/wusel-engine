@@ -6192,13 +6192,7 @@ fn a_mission_out_of_its_turn() {
 
     // whoever looks for mistakes has all of them, and nothing of that is kept
     let mut w = sample::full();
-    match w.options.iter_mut().find(|o| o.key == "debug_view") {
-        Some(o) => o.value = 1,
-        None => {
-            let switch = w.options.iter().find(|o| o.kind == OptKind::Switch).expect("a switch").clone();
-            w.options.push(Opt { key: "debug_view".into(), value: 1, ..switch });
-        }
-    }
+    w.test_match = true;
     let mut d = desk(w);
     d.menu.open_campaign(&mut d.ui, "s4:dark");
     d.wait(0.3);

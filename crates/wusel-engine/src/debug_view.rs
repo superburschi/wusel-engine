@@ -3,9 +3,8 @@
 //! A page over a match of any game for whoever looks for a fault: how long ticks and pictures
 //! take, how much memory the program has, where the random numbers are and whether two machines
 //! still have the same state, and all the rules know about the place under the pointer. It is
-//! there while the option `debug_view` is on, after a start with `--debug`, and for whoever plays
-//! alone, there without a key as soon as they have switched the cheats on: [`KEY`] with Ctrl shows
-//! and hides it. In a match with others the option alone shows nothing but how the match runs. Its strip in the middle of the upper edge, and
+//! there after a start with `--debug` alone: [`KEY`] with Ctrl shows and hides it. (Whoever cheats has
+//! the bar of the time, [`crate::rewind`].) Its strip in the middle of the upper edge, and
 //! [`KEY`] with Shift, lead to the other players ([`crate::look`]) and back again. Escape is the match's.
 //! All the numbers are below the strip, folded away until somebody wants them. Only its buttons take
 //! a click: everywhere else the match has it, also between the lines.
@@ -149,8 +148,6 @@ pub struct DebugView {
     /// The match lets them have it, and without a key it is there.
     may: bool,
     usual: bool,
-    /// Somebody here has switched the cheats on.
-    switched: bool,
     /// The tick when the match was told of it last.
     told: Option<u32>,
     held: ModifiersState,
@@ -179,7 +176,6 @@ impl Default for DebugView {
             wish: None,
             may: false,
             usual: false,
-            switched: false,
             told: None,
             held: ModifiersState::empty(),
             strip: Strip::default(),
@@ -220,12 +216,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().rev().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
-/// Whether it is there without a key. `wants`: they have started with `--debug`, or play alone and have
-/// switched the cheats on, which counts only where the match lets them look at others.
-fn is_usual(option: bool, looks: bool, wants: bool) -> bool {
-    option || looks && wants
-}
-
 /// Others play along, at their own machines.
 fn is_shared(session: &Session) -> bool {
     session.is_multiplayer() && !session.is_replay()
@@ -246,7 +236,7 @@ fn about(m: &Match, under: &Under) -> Option<[Vec<String>; 2]> {
 impl DebugView {
     /// For a picture without a window: the ticks count from now on.
     pub fn for_picture() -> Self {
-        let on = options::on("debug_view") || options::started_with_debug();
+        let on = options::started_with_debug();
         TICKS.with_borrow_mut(|t| t.on = on);
         let said = std::env::var("WUSEL_DEBUG_VIEW").unwrap_or_default();
         DebugView { may: on, usual: on, open: said == "open" || said == "raw", raw: said == "raw", ..Self::default() }
@@ -273,27 +263,20 @@ impl DebugView {
 
     /// Another match, without the keys pressed in this one.
     pub fn forget(&mut self) {
-        (self.wish, self.told, self.switched) = (None, None, false);
+        (self.wish, self.told) = (None, None);
     }
 
     /// What this match lets them have.
-    fn follow(&mut self, session: &Session) {
-        let (option, cheats) = (options::on("debug_view"), look::may(session));
-        self.may = option || cheats;
-        // (they were asked before. With others at their own machines cheating does nothing for it)
-        let m = session.running();
-        let switched = cheats && !session.is_replay() && !is_shared(session) && session.local_players().into_iter().any(|p| m.cheats().on(p));
-        if switched && !std::mem::replace(&mut self.switched, switched) && !option {
-            (self.open, self.raw) = (false, false);
-        }
-        self.switched = switched;
-        self.usual = is_usual(option, cheats, options::started_with_debug() || switched);
+    fn follow(&mut self) {
+        // (with others that do not allow cheats it shows nothing but how the match runs)
+        self.may = options::started_with_debug();
+        self.usual = self.may;
     }
 
     /// Before every frame: these players at this screen have the view, and the match does not know
     /// it yet.
     pub fn mark(&mut self, session: &Session) -> Vec<u8> {
-        self.follow(session);
+        self.follow();
         let m = session.running();
         let others = is_shared(session) || options::started_with_debug() && !session.is_replay();
         if !self.is_on() || !others || !look::may(session) || !m.cheats().allowed() {
@@ -396,7 +379,7 @@ impl DebugView {
     /// Draws the page over the picture of the match.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, target: &wgpu::TextureView, size: (u32, u32), session: &Session, under: Option<Under>, looks: Looks, beside: Beside) {
-        self.follow(session);
+        self.follow();
         // a small sign that the match counts for nothing
         match session.running().cheats().used() {
             true => self.paint(gpu, format, target, size, &[tr!("cheats-sign")]),
@@ -582,14 +565,6 @@ mod tests {
         assert_eq!(clock(36_061), "10:01:01");
         assert_eq!(ms(Duration::from_micros(3_260)), "3.3");
         assert_eq!(hex(&[1, 2, 0xff]), "ff0201");
-    }
-
-    #[test]
-    fn who_cheats_has_the_strip() {
-        assert!(is_usual(false, true, true), "they may look, and cheats are on");
-        assert!(!is_usual(false, true, false), "allowed, but nobody has switched them on");
-        assert!(!is_usual(false, false, true), "with others that is not enough");
-        assert!(is_usual(true, false, false), "the option is on");
     }
 
     /// Everything there is on small lands that need no files.

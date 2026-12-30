@@ -507,6 +507,8 @@ pub struct Play {
     /// The bar of somebody who watches a replay or somebody else's match, or who goes back in
     /// their own.
     pub(crate) playback: Option<Playback>,
+    /// Pages lie over the match.
+    pub(crate) covered: bool,
     /// What the table shows: a player instead of the own ones, or those that the people here follow
     /// in a replay, and whether without fog ([`crate::look`]).
     view: (Vec<u8>, bool),
@@ -605,6 +607,7 @@ impl Play {
             mode: None,
             options,
             playback: None,
+            covered: false,
             view: (vec![0], false),
             looked: None,
             panels: 0,
@@ -1022,7 +1025,10 @@ impl Play {
     /// The bar of who watches, or goes back in time: before the frame.
     fn watch(&mut self, dt: f32, size: (u32, u32)) {
         self.session.keep_past();
+        let may = self.may_look();
+        self.session.tell_looks(may, self.looked);
         let Some(p) = &mut self.playback else { return };
+        p.covered = self.covered;
         let Some(mut time) = self.session.timeline(&mut self.paused) else {
             // (the option is off again)
             self.playback = None;
@@ -1194,9 +1200,7 @@ impl Play {
             self.table.message(&text);
         }
         let (mut left, mut more) = (Vec::new(), false);
-        if let Session::Replay(v) = &mut self.session
-            && std::mem::take(&mut v.compares)
-        {
+        if self.session.take_compares() {
             left.push(Out::Standing);
         }
         for out in self.show(dt, size) {
