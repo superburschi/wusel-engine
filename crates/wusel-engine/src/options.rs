@@ -711,6 +711,19 @@ pub enum Shown {
     Game(i32),
 }
 
+impl Active {
+    /// The player has chosen a value for `key` in the settings, and wants to see it (as in [`set_active`]): also if
+    /// it was theirs already, and the key for the pictures has shown others until now.
+    fn take_look(&mut self, look: Preset, key: &str) {
+        for kind in PICTURES {
+            if kind.keys().any(|k| k == key) || !kind.values(&self.look).eq(kind.values(&look)) {
+                self.shown[kind as usize] = None;
+            }
+        }
+        self.look = look;
+    }
+}
+
 /// The value the key for the pictures gives this option for now.
 fn switched(a: &Active, o: &Opt) -> Option<i32> {
     if a.shown.iter().all(Option::is_none) {
@@ -948,11 +961,7 @@ pub fn set(key: &str, v: i32) -> std::io::Result<()> {
         crate::settings::update(|s| _ = s.own.insert(place(o, p.base), written(o, v)));
         let look = with_own(&p);
         if let Some(a) = ACTIVE.write().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            // (as in `set_active`)
-            for kind in PICTURES.into_iter().filter(|kind| !kind.values(&a.look).eq(kind.values(&look))) {
-                a.shown[kind as usize] = None;
-            }
-            a.look = look;
+            a.take_look(look, key);
         }
         changed();
         return Ok(());
@@ -1426,6 +1435,13 @@ mod tests {
             press(&mut a, Pictures::Solid);
             assert_eq!([ask(&a, "view_3d"), ask(&a, "hd_graphics")], [expected, 1]);
         }
+        // the settings show that it is flat now: whoever switches it on there has it, although it was theirs all along
+        a.shown[Pictures::Solid as usize] = Some(Shown::Originals);
+        a.shown[Pictures::Fine as usize] = Some(Shown::Originals);
+        assert_eq!([ask(&a, "view_3d"), ask(&a, "hd_graphics")], [0, 0]);
+        a.take_look(a.look.clone(), "view_3d");
+        assert_eq!([ask(&a, "view_3d"), ask(&a, "hd_graphics")], [1, 0], "only what was asked for");
+        a.shown = Default::default();
         // campaigns have the rules of another preset, but this is no rule
         a.campaign = Some(VANILLA);
         assert_eq!(ask(&a, "hd_graphics"), 1);
