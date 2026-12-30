@@ -22,8 +22,9 @@ use wusel_ui::{
 /// So large is the ground of a page before it begins again, in pixels.
 const PAGE: (u32, u32) = (1344, 832);
 
-/// How round the corners of buttons and pages are in the menus of all four games, in pixels of a plate.
-const ROUND: f32 = 16.0;
+/// How round the corners of buttons and pages are in the menus of all four games, in pixels of a plate: hardly at
+/// all, as in Settlers IV. All of them have its nails, too; colours and what they are made of are their own.
+const ROUND: f32 = 5.0;
 
 /// Colours as they are written in a theme.
 struct Coat {
@@ -88,7 +89,7 @@ fn coat(game: GameId) -> Coat {
             metal: [0xf1_d2_7a, 0xb9_8d_32, 0x3b_2a_0c],
             line: 0x3c_58_98,
             round: ROUND,
-            nails: false,
+            nails: true,
             ink: 0xff_ff_ff,
             note: 0xc4_d2_f2,
             title: 0xff_d9_64,

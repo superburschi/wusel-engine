@@ -765,7 +765,7 @@ impl Menu {
     }
 
     /// All that explains the game, whom to tell about mistakes, the film it begins with and whose work all of this is.
-    pub(crate) fn help_page(&self, g: GameId) -> Page {
+    pub(crate) fn support_page(&self, g: GameId) -> Page {
         let film = self.world.games.iter().any(|x| x.tag == tag(g) && x.intro).then(|| self.small("intro", "intro", Some(Sign::Film)));
         let last = self.start_entry(g, ("manual", "manual")).into_iter().chain(film).collect();
         let all = self.support(last).into_iter().map(|i| Item { rank: Rank::Normal, ..i }).collect();

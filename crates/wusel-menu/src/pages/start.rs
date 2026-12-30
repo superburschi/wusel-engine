@@ -179,7 +179,7 @@ impl Menu {
     /// Everything the start page leads to and has no room for.
     pub(crate) fn extras(&self) -> Page {
         if let Some(g) = self.world.only.filter(|_| self.has_help_page()) {
-            return self.help_page(g);
+            return self.support_page(g);
         }
         if self.is_page_of_four() {
             return self.support_of_four();

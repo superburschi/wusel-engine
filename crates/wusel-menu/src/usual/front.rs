@@ -59,7 +59,6 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
         s.last.clear();
     }
     let its_foot = s.alike.as_ref().filter(|a| a.is_tidy()).map_or([None, None], |a| a.foot());
-    let foot_ids: Vec<Id> = foot.iter().flatten().map(|i| i.id).collect();
     if flat {
         // (there all of them are one line)
         few.retain(|i| !i.id.is_none());
@@ -81,8 +80,8 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
     let x = if slim { (room.w - broad) / 2.0 } else { edge };
     let news = s.news.filter(|i| i.rank == Rank::Main);
     let top = edge * 0.6;
-    // (a narrow page has what is new above the name)
-    let above = if slim && (s.news.is_some() || s.alike.as_ref().is_some_and(|a| a.news.is_some())) { 60.0 + gap } else { 0.0 };
+    // (a small screen has what is new above the name)
+    let above = if slim && flat && (s.news.is_some() || s.alike.as_ref().is_some_and(|a| a.news.is_some())) { 60.0 + gap } else { 0.0 };
     // (below it there is some air where the plate for another game was)
     let switch = if low { 0.0 } else { s.below_the_name() };
     // (where the room is short the name makes some for the plate below it)
@@ -93,7 +92,7 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
 
     let least = 58f32.max(room.finger);
     let small = if s.small.is_empty() { 0.0 } else { s.small_high(least, theme) + 2.0 * gap };
-    let few_high = 50f32.max(room.finger);
+    let few_high = if flat { 50f32 } else { 58.0 }.max(room.finger);
     let side = 500f32.min(room.w - 2.0 * edge);
     let right = room.w - edge - side;
     // (all of them in one line where the page is low, below everything else if need be: the others
@@ -106,7 +105,11 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
         (columns, if few.is_empty() { 0.0 } else { lines * (few_high + 8.0) + 2.0 * gap })
     };
     let foot_high = 58f32.max(room.finger);
-    let foot_room = if !has_foot { 0.0 } else if few.is_empty() { foot_high + 2.0 * gap } else { foot_high + 4.0 };
+    // (which version this is, or what is new, stands below the way out)
+    let news_high = 40f32.max(room.finger);
+    let has_news = !flat && (s.news.is_some() || s.alike.as_ref().is_some_and(|a| a.news.is_some()));
+    let news_room = if has_news { news_high + 6.0 } else { 0.0 };
+    let foot_room = news_room + if !has_foot { 0.0 } else if few.is_empty() { foot_high + 2.0 * gap } else { foot_high };
     // the last match, with its picture where there is room for that: beside the others, which are
     // narrower then if they need two columns, and never over them
     let last = s.all.iter().position(|i| i.id == id("continue") && i.pic.is_some());
@@ -220,10 +223,10 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
     let its_lines = its_few.len().div_ceil(columns.clamp(1, 2)) as f32;
     let its = its_rows as f32 * step - gap + if its_few.is_empty() { 0.0 } else { its_lines * (few_high + 8.0) + 2.0 * gap };
     let few_at = y + needed + 2.0 * gap;
-    let foot_at = if flat { few_at } else { y + (needed + few_room.max(if few.is_empty() { 2.0 * gap } else { 0.0 })).max(its) + 4.0 };
-    let foot_at = block.map_or(foot_at, |b| b.foot).min(room.h - edge * 0.6 - if flat { few_room - 2.0 * gap } else { foot_high });
-    let half = (wide.min(broad) - gap) / 2.0;
-    for (i, at) in foot.iter().zip([x, x + half + gap]) {
+    let foot_at = if flat { few_at } else { y + (needed + few_room.max(if few.is_empty() { 2.0 * gap } else { 0.0 })).max(its) };
+    let foot_at = block.map_or(foot_at, |b| b.foot).min(room.h - edge * 0.6 - if flat { few_room - 2.0 * gap } else { foot_high + news_room });
+    let half = (wide.min(broad) - 8.0) / 2.0;
+    for (i, at) in foot.iter().zip([x, x + half + 8.0]) {
         if let Some(i) = i {
             stage.put(s.button(i), at, foot_at, half, foot_high);
         }
@@ -234,9 +237,7 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
             if i.id.is_none() {
                 return space().wide().height(Len::Units(few_high));
             }
-            let word = label(&i.name).lines(1).wide();
-            let n = press(i.id, row(vec![sign(i.sign.unwrap_or(Sign::Right), 30.0), word]));
-            let n = acts(i, if foot_ids.contains(&i.id) { n.plate(Plate::Button) } else { n.look("small") }).height(Len::Units(few_high));
+            let n = s.button(i).height(Len::Units(few_high));
             // (as wide as each other, if that has room)
             if tight && need > full { n.width(Len::Fill(as_wide(i))) } else { n.wide() }
         };
@@ -250,6 +251,7 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
     let free = !slim && right >= x + wide + 24.0;
     // (who is here stands above such a line)
     let above = if flat && !slim && last.is_none() { below } else { 0.0 };
+    let news_loud = if flat { 58f32.max(room.finger) } else { news_high };
     if let Some((_, i)) = last {
         let look = theme.look(Plate::Panel);
         let inner = side - 2.0 * look.pad_x;
@@ -262,7 +264,8 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
         let on = row(vec![sign(i.sign.unwrap_or(Sign::Right), 34.0), label(&i.name).role(Role::Head).lines(1).centered().wide()]);
         kids.push(acts(i, press(i.id, on).plate(Plate::Main)).least(0.0, 76.0).wide());
         let h = picture_high + 76.0 + 2.0 * line(Role::Note) + 2.0 * look.pad_y + 34.0;
-        let y = ((room.h - h) * 0.45).min(room.h - h - party_high - edge).max(90.0);
+        // (as high as the name of the game)
+        let y = top + if flat && s.news.is_some() { news_loud + gap } else { 0.0 };
         stage.put(column(kids).gap(12.0).plate(Plate::Panel), right, y, side, h);
     }
     if let Some(p) = s.party {
@@ -277,13 +280,21 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, room: &Ro
     }
     // what is new, and which version this is
     if let Some(i) = s.news {
-        let w = (self::wide(&i.name, Role::Label, theme) * 1.1 + 110.0).min(room.w - 2.0 * edge);
+        let loud = news.is_some();
+        // (small words where nobody has to read them)
+        let role = if loud { Role::Label } else { Role::Note };
+        let w = (self::wide(&i.name, role, theme) * 1.1 + if loud { 110.0 } else { 44.0 }).min(if flat { room.w - 2.0 * edge } else { wide });
         // (a star only where there is something to read)
-        let star = i.sign.map(|s| sign(s, 28.0));
-        let n = row(star.into_iter().chain([label(&i.name).lines(1).centered().wide()]).collect());
-        let n = acts(i, press(i.id, n).plate(if news.is_some() { Plate::Main } else { Plate::Button }));
-        let x = if slim { (room.w - w) / 2.0 } else { room.w - edge - w };
-        stage.put(n, x, news_at, w, 58f32.max(room.finger));
+        let star = i.sign.map(|s| sign(s, if loud { 28.0 } else { 22.0 }));
+        let word = if loud { label(&i.name) } else { note(&i.name).tone(Tone::Ink) };
+        let n = press(i.id, row(star.into_iter().chain([word.lines(1).centered().wide()]).collect()));
+        let n = acts(i, if loud { n.plate(Plate::Main) } else { n.look("small") });
+        let (at, y) = match flat {
+            true if slim => ((room.w - w) / 2.0, news_at),
+            true => (room.w - edge - w, news_at),
+            false => (x + wide.min(broad) - w, foot_at + if has_foot { foot_high } else { 0.0 } + 6.0),
+        };
+        stage.put(n, at, y, w, news_loud);
     }
     (stage.done(), Block { broad, high, y, foot: foot_at })
 }
@@ -605,7 +616,7 @@ impl<'a> Start<'a> {
                 if n > 0 && group > 0.0 && self.starts_a_group(i) {
                     kids.push(space().height(Len::Units(group - gap.0)));
                 }
-                match self.beside.get().filter(|_| i.id == id(TRIED)) {
+                match self.beside.get().filter(|_| i.id == wusel_ui::node::id(TRIED)) {
                     Some(b) => kids.push(row(vec![entry(i).width(Len::Fill(1.5)), self.button(b).width(Len::Fill(1.0)).height(Len::Units(high))]).gap(8.0)),
                     None => kids.push(entry(i)),
                 }
