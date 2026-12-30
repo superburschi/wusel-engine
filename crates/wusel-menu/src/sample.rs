@@ -521,7 +521,7 @@ fn dials() -> Vec<Dial> {
         dial("shape", "gen-land", "Shape", "What the land looks like from above.", choice(&["Mainland", "Islands", "Ring", "River", "By chance"]), name("mainland")),
         dial("mountains", "gen-land", "Mountains", "How much of the land is mountain.", amount(0, 60, 5, " %"), Setting::Number(20)),
         dial("trees", "gen-goods", "Trees", "How much forest there is.", amount(0, 100, 5, " %"), Setting::Number(40)),
-        dial("richness", "gen-goods", "Ore", "How long the mines last.", amount(25, 400, 25, " %"), Setting::Number(100)),
+        dial("richness", "gen-goods", "Ore", "How long the mines last.", amount(0, 100, 1, " "), Setting::Number(50)),
         dial("fish", "gen-goods", "Fish", "Whether there is fish in the water.", DialKind::Switch, Setting::On(true)),
         dial("players", "gen-players", "Players", "How many can play on it.", amount(1, 8, 1, " "), Setting::Number(4)),
         dial("teams", "gen-players", "Teams", "How many teams there are.", amount(0, 8, 1, " "), Setting::Number(0)),

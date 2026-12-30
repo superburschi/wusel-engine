@@ -130,7 +130,7 @@ impl Menu {
         d.kept != self.at.generator.locks.contains(&d.id)
     }
 
-    fn generate(&mut self) {
+    pub(crate) fn generate(&mut self) {
         let r = self.at.generator.recipe.clone();
         self.at.keyed.shown = false;
         self.out(Out::Generate(r));
@@ -475,7 +475,7 @@ impl Menu {
             (What::Press, "copy") => {
                 let r = self.at.generator.recipe.clone();
                 self.out(Out::CopyRecipe(r));
-                ui.notify(&self.t("copied"), 2.5);
+                self.is_copied(ui, None);
             }
             (What::Switch(on), _) if name.starts_with("lock:") => self.keep_dial(&name[5..], *on),
             // "details" on a setting: keep it

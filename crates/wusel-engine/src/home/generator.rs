@@ -124,8 +124,10 @@ fn work(asked: &Receiver<(u64, Wish)>, send: &Sender<(u64, Made)>) {
             }
         };
         let slanted = recipe.game().is_slanted();
+        let of_four = recipe.game() == Game::S4;
         let picture = |g: &Generator| {
-            answer(Made::Drawn(numbered(g.preview(SIDE, slanted, false))));
+            let p = g.preview(SIDE, slanted, false);
+            answer(Made::Drawn(numbered(if of_four { low(p) } else { p })));
         };
         let newer = || asked.try_iter().last();
         if recipe.is_world() {
@@ -168,7 +170,9 @@ fn work(asked: &Receiver<(u64, Wish)>, send: &Sender<(u64, Made)>) {
                         // (whoever plays or works on it needs them, and that takes a moment)
                         _ = files::widelands();
                     }
-                    if recipe.repeat().copies() > 1 {
+                    if of_four && let Some(p) = as_the_others(&m) {
+                        answer(Made::Drawn(p));
+                    } else if recipe.repeat().copies() > 1 {
                         // now also with the ways between the copies
                         answer(Made::Drawn(whole(&m, slanted)));
                     }
@@ -205,6 +209,28 @@ fn large(r: &Recipe) -> Option<String> {
         None => return None,
     };
     Some(format!("{}: {line}", tr!("gen-note")))
+}
+
+/// The picture of a map of Settlers IV while it is made, as low as its land is seen: the rows stand closer together than
+/// the points of a row.
+fn low(p: wusel_mapgen::Preview) -> wusel_mapgen::Preview {
+    let (w, h) = (p.picture.width, p.picture.height);
+    let to = (h * 1500 / 1732).max(1);
+    let mut rgb = Vec::with_capacity(w * to * 3);
+    for y in 0..to {
+        rgb.extend_from_slice(&p.picture.rgb[y * h / to * w * 3..][..w * 3]);
+    }
+    let starts = p.starts.iter().map(|s| (s.0, s.1 * to / h, s.2)).collect();
+    wusel_mapgen::Preview { picture: wusel_map::picture::Picture { width: w, height: to, rgb }, starts }
+}
+
+/// A finished map of Settlers IV, drawn as those that game makes itself, so that both look the same on its page.
+fn as_the_others(m: &Map) -> Option<Image> {
+    let data = wusel_map::formats::for_playing(&m.doc).map_err(|e| e.to_string());
+    let file = data.and_then(|d| wusel_formats::map::MapFile::parse(d).map_err(|e| e.to_string()));
+    let ground = file.and_then(|f| wusel_catalog::Ground::of(&wusel_match::setup::MapData::S4(Box::new(f))));
+    let ground = ground.inspect_err(|e| log::warn!("no better picture of the random map: {e}")).ok()?;
+    Some(spotted(ground.whole(SIDE as u32)))
 }
 
 /// The finished map as it is, with a spot for every player.

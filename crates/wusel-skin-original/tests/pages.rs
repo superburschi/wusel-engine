@@ -331,7 +331,7 @@ fn the_dice_is_whole() {
             // (which of the tabs it is depends on what else there is)
             let there = (0..6).any(|n| {
                 d.say("folders", What::Choose(n));
-                d.menu.shown().part("modes").is_some()
+                ["map-key", "generator"].contains(&d.menu.page())
             });
             assert!(there, "no page of random maps");
             d.wait(1.0);
