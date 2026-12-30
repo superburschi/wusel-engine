@@ -1189,6 +1189,8 @@ pub struct GuestSession<T: Transport> {
     rules: Rulebook,
     pub host: PeerId,
     pub game: Option<Live>,
+    /// When this machine was last so far behind that the host may have had to wait for it.
+    pub lagged: Option<Instant>,
     /// The hashes of this tick, in the making; the host has to get them.
     hashing: Option<(u32, Later<Hashes>)>,
     /// The first player at this machine.
@@ -1282,6 +1284,7 @@ impl<T: Transport> GuestSession<T> {
             rules: rules.into(),
             host,
             game: None,
+            lagged: None,
             hashing: None,
             player: 0,
             players: Vec::new(),

@@ -479,6 +479,9 @@ pub struct Ui {
     /// The numbers in the upper right corner (`crate::pulse`), and whether the player hides them.
     pub pulse: crate::pulse::Pulse,
     pub pulse_hidden: bool,
+    /// Where they are, and whether somebody has tapped on them.
+    pulse_at: Option<[f32; 4]>,
+    pulse_open: bool,
     /// The bar at the upper edge has the time on it (`crate::home::playback`).
     pub bar_tells_time: bool,
     /// So far down it reaches in the middle.
@@ -740,6 +743,8 @@ impl Ui {
             question: None,
             pulse: Default::default(),
             pulse_hidden: false,
+            pulse_at: None,
+            pulse_open: false,
             bar_tells_time: false,
             bar_below: 0.0,
             map_size: Default::default(),
@@ -1240,7 +1245,7 @@ impl Ui {
     pub fn covers(&self, x: f32, y: f32) -> bool {
         let extra = || self.extras.iter().any(|e| (e.clickable() || e.look == plate::Look::Box) && e.contains(x, y));
         let rest = || self.ground().is_some_and(|[l, t, w, h]| x >= l && y >= t && x < l + w && y < t + h);
-        self.overlay_hit(x, y) || self.glance.covers(x, y) || self.news.covers(x, y) || self.hit(x, y).is_some() || extra() || rest() || self.on_ware(x, y)
+        self.overlay_hit(x, y) || self.touch && self.on_pulse(x, y) || self.glance.covers(x, y) || self.news.covers(x, y) || self.hit(x, y).is_some() || extra() || rest() || self.on_ware(x, y)
     }
 
     fn control_at(&self, x: f32, y: f32) -> Option<(usize, Control)> {
@@ -1265,6 +1270,10 @@ impl Ui {
             if let Some(k) = self.ctl(c, id) {
                 k.value = Some(v);
             }
+        }
+        if self.on_pulse(x, y) && !self.touch {
+            (self.hover, self.about, self.tip) = (None, None, None);
+            return self.label.moved(Some(pulse::LABEL), (x, y));
         }
         if let Some((n, name)) = self.glance_tip(x, y) {
             (self.hover, self.about, self.tip) = (None, None, Some((0xFFFF, 0xFFFF, Some(name))));
@@ -1321,6 +1330,11 @@ impl Ui {
         self.label.clicked();
         if let Some(ev) = self.overlay_click(x, y) {
             return Some(ev);
+        }
+        // (a mouse only has to be there, and what it clicks on is the land)
+        self.pulse_open = self.touch && self.on_pulse(x, y) && !self.pulse_open;
+        if self.touch && self.on_pulse(x, y) {
+            return Some(UiEvent::Clicked);
         }
         if let Some(group) = self.glance.group_at(x, y) {
             return Some(UiEvent::SelectGroup(group));
@@ -1928,6 +1942,7 @@ impl Ui {
         self.draw_glance(device, queue, cache, sets, batch, &white);
         self.draw_script(device, queue, cache, sets, batch, &white);
         self.draw_tooltip(device, queue, cache, sets, batch, &white);
+        self.draw_pulse_told(device, queue, cache, batch, &white);
         self.draw_beside_held((device, queue), cache, sets, batch, &white);
     }
 

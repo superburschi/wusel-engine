@@ -961,6 +961,8 @@ pub struct Scene {
     /// Single player: times the normal speed (the `game_speed` option).
     pub speed: f32,
     pub pace: Pace,
+    /// What slows it down.
+    pub(crate) brake: crate::pulse::Watch,
     /// When the match was last saved or loaded, in its own seconds.
     pub saved_at: u64,
     pub by_itself: crate::savegame::ByItself,
@@ -1291,6 +1293,7 @@ impl Scene {
             frozen: false,
             speed: 1.0,
             pace: Pace::default(),
+            brake: Default::default(),
             saved_at,
             by_itself: Default::default(),
             ahead: None,
@@ -1490,6 +1493,7 @@ impl Scene {
         self.count_houses();
         let seconds = crate::ui::script::game_seconds(self.session.game().clock());
         self.ui.pulse = crate::pulse::Pulse::now(seconds, self.session.delay(), (self.game_speed(), self.pace.short()));
+        self.ui.pulse.pace = self.paced();
         self.one_of_both();
         // the interface may narrow the selection (select wounded); the
         // scene drops dead units
@@ -1665,8 +1669,7 @@ impl Scene {
         if paused && !self.session.is_on_its_way() {
             return;
         }
-        // a single-player game stands still under the platform's menu
-        if self.overlay.as_ref().is_some_and(|o| o.pauses()) && self.session.roster().is_none() {
+        if self.stands_below() {
             return;
         }
         if self.frozen {
@@ -1774,6 +1777,11 @@ impl Scene {
         self.session.take_script_output();
     }
 
+    /// A single-player game stands still under the platform's menu.
+    fn stands_below(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|o| o.pauses()) && self.session.roster().is_none()
+    }
+
     /// The time of a frame of the window: what a fast match cannot do in time is left out.
     pub(crate) fn advance_frame(&mut self, ms: f32, views: &mut [(u8, &mut crate::mil_view::MilView)]) {
         self.session.share_speed(&mut self.speed);
@@ -1787,6 +1795,8 @@ impl Scene {
                 break;
             }
         }
+        // (what it waited for people who were loading it, or stood under a menu, is no slowness: it is measured anew after that)
+        let stands = stands || self.stands_below() || self.session.stands();
         let m = self.session.running();
         self.pace.look(std::time::Instant::now(), m.tick(), m.tick_ms(), if stands { 0.0 } else { speed });
     }
@@ -1800,6 +1810,19 @@ impl Scene {
             Session::Host(_) | Session::Guest(_) => crate::options::match_speed(),
             _ => 1.0,
         }
+    }
+
+    /// How fast it should be, and what slows it down. Whoever watches a replay or looks back decides
+    /// that alone, and what is still being loaded has a message of its own.
+    fn paced(&mut self) -> Option<crate::pulse::Paced> {
+        if crate::options::value("clock") == 0 || self.session.is_replay() || self.session.is_back() {
+            self.brake = Default::default();
+            return None;
+        }
+        let net = self.session.standing();
+        let reached = self.pace.behind();
+        let brake = self.brake.look(std::time::Instant::now(), reached, net);
+        Some(crate::pulse::Paced { wanted: self.game_speed(), brake, net: net.map(|_| self.session.delay()) })
     }
 
     /// + / −: faster or slower (single player with the option `game_speed`; the host of a match with
