@@ -245,28 +245,6 @@ fn a_house_leaves_no_hole_in_the_land() {
     }
 }
 
-/// Where the land changes it is painted again little by little: nowhere is there nothing in the meantime.
-#[test]
-fn a_house_leaves_no_hole_in_the_land() {
-    let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
-    let black = |picture: &[u8]| picture.chunks_exact(4).filter(|p| p[..3].iter().all(|v| *v < 8)).count();
-    for wanted in 0..4 {
-        desk.table.set_solid_detail(Detail { wanted: Some(wanted), known: None });
-        desk.frame();
-        desk.table.finish_solid(&desk.gpu, &desk.state);
-        let before = black(&sharpest(&mut desk, "solid-before"));
-        let building = wusel_s2::data::BuildingType::Woodcutter;
-        let at = free_place(&desk.state, 0, building, 2);
-        desk.state.command(0, &Command::Build { building, at }).unwrap();
-        let mut worst = 0;
-        for i in 0..12 {
-            desk.frame();
-            worst = worst.max(black(&desk.draw(&format!("solid-built-{wanted}-{i}"))));
-        }
-        assert!(worst < before + 500, "level {wanted}: {before} black pixels, and then {worst}");
-    }
-}
-
 #[test]
 fn one_points_at_what_one_sees() {
     let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
