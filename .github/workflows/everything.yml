@@ -42,8 +42,9 @@ jobs:
         run: |
           cargo build -p wusel-engine -p wusel-tool -p wusel-warpzone --config 'profile.dev.package."*".opt-level=0'
           python .github/scripts/stack.py target/debug/{wusel-engine,wusel-tool,wusel-engine-wz}.exe
-      # (files that somebody else has open are a matter of this system alone)
-      - run: cargo test -p wusel-files
+      # (files that somebody else has open are a matter of this system alone, and so is drawing with DirectX: it can
+      # do that without a card)
+      - run: cargo test -p wusel-files -p wusel-gpu3d
 
   macos:
     if: inputs.packages
