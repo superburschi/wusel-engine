@@ -165,6 +165,7 @@ fn function(name: &str) -> Vec<String> {
         | "onSelectNextEntityIfBuildingWithSameBuildingStateAndPriorityStateKey" => "s4_next_same",
         "onSelectPreviousEntityIfBuildingWithSameBuildingStateKey" => "s4_previous_same",
         "onBuildingPriorityToggleKey" => "s4_priority",
+        "onBuildingSetPriorityOFFForAllBuildingsKey" => "s4_no_priority",
         "onGarrisonBuildingKey" => "s4_fill_tower",
         "onUngarrisonBuildingKey" => "s4_empty_tower",
         "onShipUnloadKey" => "s4_unload",

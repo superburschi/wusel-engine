@@ -159,6 +159,16 @@ ui-ammo = Munition: { $count ->
     [one] 1 Schuss
    *[other] { $count } Schüsse
 }
+sites-first = Vorrang für { $count ->
+    [one] 1 Baustelle
+   *[other] { $count } Baustellen
+    }: { $name }
+sites-first-some = Vorrang für { $count } von { $all } Baustellen: { $name }
+sites-not-first = Kein Vorrang mehr für { $count ->
+    [one] 1 Baustelle
+   *[other] { $count } Baustellen
+    }: { $name }
+sites-none-first = Keine Baustelle hat mehr Vorrang
 ui-request-ammo = Munition anfordern
 ui-manakopter = Manakopter
 ui-kopter-flying = fliegt

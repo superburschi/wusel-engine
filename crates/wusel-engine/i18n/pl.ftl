@@ -161,6 +161,20 @@ ui-ammo = Amunicja: { $count ->
     [many] { $count } strzałów
    *[other] { $count } strzału
 }
+sites-first = Pierwszeństwo: { $count ->
+    [one] { $count } plac budowy
+    [few] { $count } place budowy
+    [many] { $count } placów budowy
+   *[other] { $count } placu budowy
+    }: { $name }
+sites-first-some = Pierwszeństwo dla { $count } z { $all } placów budowy: { $name }
+sites-not-first = Bez pierwszeństwa: { $count ->
+    [one] { $count } plac budowy
+    [few] { $count } place budowy
+    [many] { $count } placów budowy
+   *[other] { $count } placu budowy
+    }: { $name }
+sites-none-first = Żaden plac budowy nie ma już pierwszeństwa
 ui-request-ammo = Zamów amunicję
 ui-manakopter = Manakopter
 ui-kopter-flying = leci

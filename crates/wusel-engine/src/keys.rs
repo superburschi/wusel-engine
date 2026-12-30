@@ -75,6 +75,10 @@ pub enum Own {
     /// The next building of the kind that does as this one does: is built, works or stands still,
     /// has priority or not.
     Same { back: bool },
+    /// All building sites like the chosen one come first, or none of them any more;
+    PriorityOfKind,
+    /// no site at all does.
+    NoPriority,
     /// Buttons of a page: priority of a site, soldiers into a tower and out of it, passengers and
     /// goods off a ship.
     Priority,
@@ -99,7 +103,7 @@ pub enum Own {
     Page(u8, u8),
 }
 
-const OWN: [(Own, &str, &str, Use); 63] = [
+const OWN: [(Own, &str, &str, Use); 65] = [
     (Own::Alike, "s4_alike", "Select all like this nearby", Use::Hold),
     (Own::AllAlike, "s4_all_alike", "The same, further away", Use::Hold),
     (Own::Straight, "s4_straight", "Go there without fighting", Use::Press),
@@ -139,6 +143,8 @@ const OWN: [(Own, &str, &str, Use); 63] = [
     (Own::Same { back: false }, "s4_next_same", "Next one in the same state", Use::Press),
     (Own::Same { back: true }, "s4_previous_same", "Previous in the same state", Use::Press),
     (Own::Priority, "s4_priority", "Priority for a site", Use::Press),
+    (Own::PriorityOfKind, "s4_priority_kind", "Priority for all of its kind", Use::Press),
+    (Own::NoPriority, "s4_no_priority", "No priority for any site", Use::Press),
     (Own::FillTower, "s4_fill_tower", "Fill the tower", Use::Press),
     (Own::EmptyTower, "s4_empty_tower", "Empty the tower", Use::Press),
     (Own::Unload, "s4_unload", "Unload the ship", Use::Press),
@@ -260,7 +266,9 @@ const TABLE: &[Line] = {
         (O(Own::OnlyLand), "", "", "", ""),
         (O(Own::Same { back: false }), "", "", "", ""),
         (O(Own::Same { back: true }), "", "", "", ""),
-        (O(Own::Priority), "", "", "", ""),
+        (O(Own::Priority), "", "Alt+KeyQ", "", ""),
+        (O(Own::PriorityOfKind), "", "Shift+Alt+KeyQ", "", ""),
+        (O(Own::NoPriority), "", "Ctrl+KeyQ", "", ""),
         (O(Own::FillTower), "", "", "", ""),
         (O(Own::EmptyTower), "", "", "", ""),
         (O(Own::Unload), "", "", "", ""),
@@ -625,7 +633,7 @@ impl Keys {
             other => match self.own(other) {
                 Some(Own::Patrol | Own::Straight | Own::Wounded | Own::Healthy | Own::Only(_) | Own::CopyWay | Own::PasteWay) => units,
                 Some(Own::MakeGroupZero | Own::AddGroup(_)) => units,
-                Some(Own::Priority | Own::FillTower | Own::EmptyTower) => house,
+                Some(Own::Priority | Own::PriorityOfKind | Own::NoPriority | Own::FillTower | Own::EmptyTower) => house,
                 _ => true,
             },
         };
@@ -713,6 +721,21 @@ mod tests {
     fn no_key_does_two_things() {
         for rules in all_rules() {
             assert_eq!(keys(rules).bindings.conflicts(&Labels::default()), [], "{rules:?}");
+        }
+    }
+
+    /// Whichever keys a player has besides; without the keys that the original does not have they only open its page.
+    #[test]
+    fn keys_for_what_comes_first() {
+        for rules in all_rules() {
+            let k = keys(rules);
+            let pressed = |mods| k.pressed(&[Input::Key(Key::KeyQ), Input::Char('q')], mods, false);
+            let all = [(ALT, Own::Priority), (SHIFT.with(ALT), Own::PriorityOfKind), (CTRL, Own::NoPriority)];
+            for (mods, own) in all {
+                let what = if rules.more { vec![k.action(own)] } else { vec![] };
+                assert_eq!(pressed(mods), what, "{mods:?} {rules:?}");
+            }
+            assert_eq!(pressed(NONE), [k.action(Own::Page(0, 0))], "{rules:?}");
         }
     }
 

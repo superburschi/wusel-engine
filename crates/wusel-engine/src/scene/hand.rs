@@ -84,6 +84,8 @@ pub struct Hand {
     pub(super) led: std::collections::HashMap<u32, Pos>,
     /// Houses that are chosen together.
     pub(super) many: super::many::Many,
+    /// Orders for sites that come first, which may not have arrived yet.
+    pub(super) first: super::first::Sent,
     /// What a soldier had to do, for others.
     pub(super) way: Option<super::ways::Way>,
     /// How to take back what was ordered.
@@ -719,6 +721,8 @@ impl Scene {
                 Some(Own::OnlyLand) => self.only_land = !self.only_land,
                 Some(Own::Same { back }) => return done(self.next_same(back)),
                 Some(Own::Priority) => return event(self.ui.press_on_panel(&["GUI_CT_HIGHPRIORITY_TT"])),
+                Some(Own::PriorityOfKind) => return done(self.first_of_kind()),
+                Some(Own::NoPriority) => return done(self.none_first()),
                 Some(Own::FillTower) => return event(self.ui.press_on_panel(&["GUI_CT_FULL_TT"])),
                 Some(Own::EmptyTower) => return event(self.ui.press_on_panel(&["GUI_CT_EMPTY_TT"])),
                 Some(Own::Unload) => return event(self.ui.press_on_vehicles("GUI_CT_UNLOAD_TT")),

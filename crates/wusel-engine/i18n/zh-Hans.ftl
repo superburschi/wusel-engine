@@ -159,6 +159,10 @@ ui-ammo = 弹药：{ $count ->
     [one] 1 发
    *[other] { $count } 发
 }
+sites-first = { $count } 个工地优先：{ $name }
+sites-first-some = { $all } 个工地中有 { $count } 个优先：{ $name }
+sites-not-first = { $count } 个工地不再优先：{ $name }
+sites-none-first = 已没有优先的工地
 ui-request-ammo = 请求弹药
 ui-manakopter = 魔力飞行器
 ui-kopter-flying = 飞行中
