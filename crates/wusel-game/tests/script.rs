@@ -67,9 +67,11 @@ fn calls(script: &[u8]) -> std::collections::BTreeSet<String> {
     let mut found = std::collections::BTreeSet::new();
     for (at, _) in text.match_indices('.') {
         let table = text[..at].rsplit(|c| !word(c)).next().unwrap_or("");
+        // (`SU.Game.…` is another table than `Game.…`)
+        let within = if text[..at - table.len()].ends_with("SU.") { "SU." } else { "" };
         let name = text[at + 1..].split(|c| !word(c)).next().unwrap_or("");
         let called = text[at + 1 + name.len()..].trim_start().starts_with('(');
-        let f = format!("{table}.{name}");
+        let f = format!("{within}{table}.{name}");
         if called && !name.is_empty() && table.starts_with(|c: char| c.is_ascii_uppercase()) && !text.contains(&format!("function {f}")) {
             found.insert(f);
         }
@@ -97,10 +99,17 @@ fn all_map_scripts_run_without_errors() {
         })
         .map(|script| calls(&script.unwrap_or_default()))
         .collect();
-    let lua = ScriptState::new(GameSetup::default()).lua.unwrap();
+    // (with the words of the Settlers United plugin, which a script gets that speaks of them)
+    let lua = list.iter().find_map(|p| {
+        let map = MapFile::open(p).ok()?;
+        let mut setup = GameSetup::for_map_path(&map, p, &rules.game_dir);
+        (setup.script, setup.united) = (Some(b"-- SU".to_vec()), true);
+        Game::from_map_with(&map, rules.clone(), setup).ok()?.script.lua.take()
+    });
+    let lua = lua.expect("a map that can be opened");
     let missing = |f: &str| {
-        let (table, name) = f.split_once('.').unwrap();
-        !matches!(lua.get_field(&lua.get_global(table), name), Value::Host(_))
+        let found = f.split('.').fold(lua.globals(), |table, name| lua.get_field(&table, name));
+        !matches!(found, Value::Host(_))
     };
     for (p, called) in list.iter().zip(&called) {
         let missing: Vec<_> = called.iter().filter(|f| missing(f)).collect();
@@ -137,10 +146,11 @@ fn all_map_scripts_run_without_errors() {
                         break;
                     };
                     let Ok(m) = MapFile::open(&p) else { continue };
-                    let setup = GameSetup::for_map_path(&m, &p, &rules.game_dir);
+                    let mut setup = GameSetup::for_map_path(&m, &p, &rules.game_dir);
                     if setup.script.is_none() {
                         continue;
                     }
+                    setup.united = true;
                     let name = setup.script_name.clone();
                     let mut g = match Game::from_map_with(&m, rules.clone(), setup) {
                         Ok(g) => g,
