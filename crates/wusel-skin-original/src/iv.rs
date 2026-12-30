@@ -389,6 +389,8 @@ fn web(globe: &Image, random: &Image, land: &Image, k: u32) -> Image {
 /// The colours of an edge that is cut into the board: in the shade at the left and above, in the light on the other sides.
 const SHADE: [u8; 4] = [18, 23, 10, 255];
 const LIGHT: [u8; 4] = [196, 194, 132, 190];
+/// So much further from a well than its stones stand the things that are wider than these.
+const AWAY: f32 = 3.5;
 /// What stands beside the key of a map.
 const KEY_SIGNS: [(&str, Sign); 3] = [("iv.copy", Sign::Copy), ("iv.paste", Sign::Paste), ("iv.done", Sign::Check)];
 
@@ -1285,12 +1287,11 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
         written(b, e, from, y, w, theme);
         for (name, at) in [("undo", before), ("reseed", behind)] {
             let Some(i) = button("act", name) else { continue };
-            let what = match i.sign {
-                Some(Sign::Dice) => picture(id("iv.dice"), 24.0 * z, 24.0 * z).stages("iv.dice-lit", "", ""),
-                // (as large as the stones of a choice are)
-                s => sign(s.unwrap_or(Sign::Left), 30.0),
-            };
-            beside(b, i, what, at, y);
+            match i.sign {
+                Some(Sign::Dice) => beside(b, i, picture(id("iv.dice"), 24.0 * z, 24.0 * z).stages("iv.dice-lit", "", ""), at + AWAY, y),
+                // (as large as the stones of a choice are, and where they are)
+                s => beside(b, i, sign(s.unwrap_or(Sign::Left), 30.0), at, y),
+            }
         }
     }
     match (typed.next(), button("more", "copy")) {
@@ -1303,7 +1304,7 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
         }
         _ => {}
     }
-    for (name, usual, at) in [("paste", Sign::Paste, before), ("copy", Sign::Copy, behind)] {
+    for (name, usual, at) in [("paste", Sign::Paste, before), ("copy", Sign::Copy, behind + AWAY)] {
         let i = button("more", name);
         let done = i.is_some_and(|i| i.sign == Some(Sign::Check));
         let one = |s: Sign, seen: bool| {
