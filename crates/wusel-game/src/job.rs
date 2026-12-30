@@ -607,6 +607,9 @@ impl Game {
                         self.rng.modulo(2 * r + 1) as i32 - r as i32,
                         self.rng.modulo(2 * r + 1) as i32 - r as i32,
                     );
+                    // (at the end of the map no farther than that)
+                    let last = Pos::new(self.world.w - 1, self.world.h - 1);
+                    let to = if self.world.inside(to) { to } else { Pos::new(to.x.clamp(0, last.x), to.y.clamp(0, last.y)) };
                     self.entities
                         .settler_mut(id)
                         .unwrap()
@@ -749,7 +752,7 @@ impl Game {
         self.lays_tool_down(id);
         if then == 0 {
             if let Some(w) = self.want_mut(owner, profession) {
-                *w += 1;
+                *w = w.saturating_add(1);
             }
         } else if let Some(b) = self.entities.building_mut(then) {
             if b.worker == id {

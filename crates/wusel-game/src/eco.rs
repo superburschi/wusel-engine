@@ -517,7 +517,8 @@ impl Game {
             return;
         }
         // (first what is wanted anywhere, if this is the opposite)
-        let same = if all.signum() == -delta.signum() { delta.signum() * delta.abs().min(all.abs()) } else { 0 };
+        // (the numbers come from other machines and may be any: the least one has no opposite)
+        let same = if all.signum() == -delta.signum() { delta.signum() * delta.saturating_abs().min(all.saturating_abs()) } else { 0 };
         *all += same;
         let left = delta - same;
         let Some(pi) = usize::from(player).checked_sub(1) else { return };
@@ -539,7 +540,7 @@ impl Game {
             _ => usize::from(stype).checked_sub(46).and_then(|k| p.want_special.get(k)).copied().unwrap_or(0),
         };
         let here = p.wanted.iter().filter(|w| w.stype == stype && eco != 0 && self.eco_of(w.at) == eco).map(|w| w.n);
-        all.saturating_add(here.sum())
+        here.fold(all, i16::saturating_add)
     }
 
     /// Digger/builder/specialist conversions from the wanted deltas.

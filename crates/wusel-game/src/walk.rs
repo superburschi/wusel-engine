@@ -142,6 +142,11 @@ impl Walker {
                         self.state = State::Failed;
                         continue;
                     }
+                    // (no place at all: nobody gets there)
+                    if !w.inside(self.target) {
+                        self.state = State::Failed;
+                        continue;
+                    }
                     self.aim = self.target;
                     if ctx.tiling.sector(w, self.target) != my_sector {
                         if self.flags & wflag::TARGET_OBJECT != 0 {

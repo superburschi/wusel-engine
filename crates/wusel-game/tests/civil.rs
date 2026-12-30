@@ -679,6 +679,60 @@ fn pioneers_among_rocks_leave_no_stones() {
     assert!(cells_near(at, 4).all(|c| g.world.owner_at(c) == 1));
 }
 
+/// People who wander about at the end of the map stay on it, and whoever is sent beyond it does not go.
+#[test]
+fn nobody_leaves_the_map() {
+    let Some(mut g) = game(ROMAN) else { return };
+    let (w, h) = (g.world.w, g.world.h);
+    // (as near to each corner as somebody can stand)
+    let corners = [Pos::new(0, 0), Pos::new(w - 1, 0), Pos::new(0, h - 1), Pos::new(w - 1, h - 1)];
+    let mut there = Vec::new();
+    for corner in corners {
+        for i in 0..g.world.cells() {
+            if g.world.pos(i).dist(corner) <= 12 {
+                g.world.ground[i] = 16;
+                g.world.flags[i] = 0;
+            }
+        }
+        g.rebuild_tiling();
+        there.push(spawn(&mut g, 1, 1, corner));
+    }
+    g.apply(1, &Command::Wander { player: 1, on: true });
+    for _ in 0..3000 {
+        g.step(&[]);
+        let out = there.iter().filter_map(|id| g.entities.settler(*id)).find(|s| !g.world.inside(s.walker.target));
+        assert!(out.is_none(), "{:?}", out.map(|s| s.walker.target));
+    }
+    g.apply(1, &Command::Wander { player: 1, on: false });
+    let one = spawn(&mut g, 1, 1, corners[3]);
+    let at = g.entities.get(one).unwrap().pos;
+    g.entities.settler_mut(one).unwrap().walker.go(Pos::new(w - 1, h + 1), 0);
+    run(&mut g, 5);
+    assert!(g.entities.get(one).unwrap().pos.dist(at) <= 2);
+}
+
+/// Any number of specialists may be asked for, by a machine that means no good as well: also the least there is, which
+/// has no opposite.
+#[test]
+fn any_number_of_specialists_can_be_wanted() {
+    use wusel_game::specialists::GEOLOGIST;
+    let Some(mut g) = game(ROMAN) else { return };
+    run(&mut g, 1);
+    let (player, at) = (1, g.players[0].start);
+    let at = g.ground_meant(player, at);
+    assert_ne!(g.eco_of(at), 0);
+    for first in [i16::MAX, 1, 0, -1, i16::MIN] {
+        for delta in [i16::MIN, -5, 5, i16::MAX] {
+            let mut g = g.clone();
+            g.apply(1, &Command::WantSpecialists { player, stype: GEOLOGIST, delta: first });
+            g.apply(1, &Command::WantHere { player, stype: GEOLOGIST, delta, at });
+            let sum = (i32::from(first) + i32::from(delta)).clamp(i16::MIN.into(), i16::MAX.into());
+            assert_eq!(i32::from(g.wanted(player, GEOLOGIST, g.eco_of(at))), sum, "{first} and {delta}");
+            run(&mut g, 60);
+        }
+    }
+}
+
 #[test]
 fn dismissed_specialist_becomes_a_carrier() {
     let Some(mut g) = game(ROMAN) else { return };
