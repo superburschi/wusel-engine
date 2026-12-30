@@ -908,6 +908,12 @@ impl Node {
         self
     }
 
+    /// A table of which somebody says how high it may get: it is as high as all of its rows, and where that is too much
+    /// they move.
+    pub(crate) fn shows_all(&self) -> bool {
+        matches!(self.kind, Kind::Table(_)) && matches!(self.h, Len::Fit) && self.most_h > 0.0
+    }
+
     /// Largest size in units, 0: any.
     #[inline]
     pub fn most(mut self, w: f32, h: f32) -> Node {

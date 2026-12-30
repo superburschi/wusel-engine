@@ -244,8 +244,13 @@ fn resume(p: &People, page: &Page, room: &Room, high: f32) -> Node {
     };
     let rows: Vec<Node> = p.rows.iter().map(one).collect();
     let mut kids = vec![label(&page.title).role(Role::Head), note(&page.note).lines(2)];
-    // (the table moves, what is above and below it stays)
-    kids.push(scroll(page.id.at(4), table(p.id, p.columns.clone(), rows).height(Len::Fit)).height(Len::Fit));
+    let wide = (room.w - 40.0).min(1180.0);
+    let mut columns = p.columns.clone();
+    if wide < 1000.0 {
+        columns.iter_mut().filter(|c| matches!(c.w, Len::Units(_))).for_each(|c| c.w = Len::Units(c.least));
+    }
+    // (the rows move where there is no room for all, what is above and below them stays)
+    kids.push(table(p.id, columns, rows).height(Len::Fit).most(0.0, high));
     if let Some(Body::Story { text, .. }) = page.part("news") {
         kids.push(note(text).own(Align::Center));
     }
@@ -258,7 +263,6 @@ fn resume(p: &People, page: &Page, room: &Room, high: f32) -> Node {
         foot.push(Node { off: i.locked, ..button(i.id, &i.name) }.least(w, h).help(&i.help));
     }
     kids.push(row(foot).align(Align::Center, Align::Start).wide());
-    let wide = (room.w - 40.0).min(1180.0);
     column(kids).gap(10.0).plate(Plate::Sheet).width(Len::Units(wide)).most(wide, high).anchor(0.5, 0.45)
 }
 
