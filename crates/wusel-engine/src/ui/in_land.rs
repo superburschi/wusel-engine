@@ -68,7 +68,7 @@ impl Ui {
     /// Once per frame: how many magnifiers the second view has, and which step a match begins with
     /// (option `view_farther`). A lesson speaks of the original's.
     pub(super) fn settle_view(&mut self) {
-        let on = crate::options::on("view_farther") && !self.script.tutorial_game;
+        let on = crate::options::on("view_farther") && !self.script.tutorial_game && (self.has_boxes() || super::army::is_modern());
         if !self.window.begun {
             self.window.begun = true;
             if on {

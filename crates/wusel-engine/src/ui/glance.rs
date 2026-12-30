@@ -684,6 +684,24 @@ impl Ui {
         goods.into_iter().map(|g| g.1).collect()
     }
 
+    /// The trades of the page with all settlers, as they stand there. (Who has no work is counted by itself.)
+    fn listed_trades(&self) -> Vec<u16> {
+        const SETTLERS: usize = 31;
+        let Some(page) = self.container(SETTLERS) else { return Vec::new() };
+        let mut all: Vec<(u16, u16, u16)> = Vec::new();
+        for k in page.controls.iter().filter(|k| k.kind == 6 && k.height > k.width) {
+            if let Some([t]) = self.tip_jobs.get(&k.tooltip).map(Vec::as_slice)
+                && ![settler::CARRIER, settler::DIGGER, settler::BUILDER].contains(t)
+                && !is_soldier(*t)
+                && !all.iter().any(|a| a.2 == *t)
+            {
+                all.push((k.y, k.x, *t));
+            }
+        }
+        all.sort_unstable();
+        all.into_iter().map(|a| a.2).collect()
+    }
+
     /// Once per frame, before it is drawn.
     pub(super) fn fill_glance(&mut self, g: &Game, stats: &Stats) {
         if !self.glance.counts() && !self.glance.with_groups {
@@ -714,7 +732,11 @@ impl Ui {
         let one = |what: What, n: u32| Count { what, n, free: None };
         let idle = stats.waiting.iter().enumerate().map(|(i, &n)| one(What::Idle(i), n));
         let sums = (0..SUMS.len()).map(|i| one(What::Sum(i), sum(i)));
-        let trades = self.glance.chosen.iter().flatten().filter_map(|c| if let What::Trade(t) = c { Some(one(*c, of(*t))) } else { None });
+        // (in the places of the overview there is room for any trade; else those that somebody has added)
+        let mut wanted: Vec<u16> = if self.glance.in_slots() { self.listed_trades() } else { Vec::new() };
+        let added = self.glance.chosen.iter().flatten().filter_map(|c| if let What::Trade(t) = c { Some(*t) } else { None });
+        added.for_each(|t| if !wanted.contains(&t) { wanted.push(t) });
+        let trades = wanted.into_iter().map(|t| one(What::Trade(t), of(t)));
         let goods = self.counted_goods().into_iter().map(|good| Count { free: self.wares.free(good), ..one(What::Good(good), there(&good)) });
         self.glance.all = idle.chain(sums).chain(trades).chain(goods).collect();
     }
@@ -839,7 +861,7 @@ impl Ui {
             }
             What::Idle(_) | What::Trade(_) => {
                 let stype = if let What::Idle(n) = what { [settler::CARRIER, settler::DIGGER, settler::BUILDER, SMITH][n.min(3)] } else if let What::Trade(t) = what { t } else { 0 };
-                (Some(Shown::Settler(stype)), self.figure_image(stype))
+                (Some(Shown::Settler(stype)), self.sunken_image(stype).or_else(|| self.figure_image(stype)))
             }
         };
         if let (Some(people), Some(shown)) = (self.guise, shown) {
@@ -1245,8 +1267,8 @@ impl Ui {
         let people = all.iter().filter(|c| !c.what.is_good()).count();
         let cell = (pic + 14, pic + 8 + TextRenderer::line_height(SMALL) as i32);
         let line = TextRenderer::line_height(HEAD) as i32;
-        // (there the numbers have their places: it is not asked where they stand)
-        let presses: Vec<_> = self.glance.presses.iter().filter(|row| !self.glance.in_slots() || !row.iter().any(|p| matches!(p, Press::Stand(_)))).cloned().collect();
+        // (the places of the overview are few: no ready sets, and it is not asked where the numbers stand)
+        let presses = if self.glance.in_slots() { Vec::new() } else { self.glance.presses.clone() };
         // (with a row for each kind of button, and more if there are many)
         let foot = |width: i32, ui: &mut Self| {
             let mut y = 0;

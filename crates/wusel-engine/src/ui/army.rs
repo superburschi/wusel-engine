@@ -32,11 +32,11 @@ const VIEW_LEAST: i32 = 140 + HEAD;
 const CHROME: i32 = 38;
 const ROW: i32 = 27;
 const ROW_ALL: i32 = 18;
+/// The same beside the second view.
+const ROW_BOTH: i32 = 20;
 const ROW_LEAST: i32 = 14;
 /// Everybody, and ten groups.
 const ROWS: i32 = 11;
-/// The switch at the lower end of the panel, between the original's interface and the modern one.
-const SWITCH: i32 = 26;
 /// Values of the options `soldiers_box` and `second_view`.
 const OPEN: i32 = 1;
 const FOLDED: i32 = 2;
@@ -65,7 +65,7 @@ fn shares(room: i32, army: Option<bool>, view: Option<bool>, groups: i32) -> [Op
     let view = view.filter(|_| room >= VIEW_LEAST);
     if army == Some(true) {
         if view == Some(true) && both_fit(room) {
-            let army = CHROME + ROW * ROWS;
+            let army = CHROME + ((room - VIEW_LEAST - CHROME) / ROWS).min(ROW) * ROWS;
             return [Some((army, true)), Some(((room - army).min(VIEW), true))];
         }
         if view != Some(true) {
@@ -83,7 +83,7 @@ fn shares(room: i32, army: Option<bool>, view: Option<bool>, groups: i32) -> [Op
 
 /// Both can be open at once.
 fn both_fit(room: i32) -> bool {
-    room >= CHROME + ROW * ROWS + VIEW_LEAST
+    room >= CHROME + ROW_BOTH * ROWS + VIEW_LEAST
 }
 
 /// A line of the box: everybody ([`ALL`]) or a group, and what is in it, the most frequent first.
@@ -113,9 +113,15 @@ impl Army {
     }
 }
 
+/// The boxes are the modern ones, and not those of the original (option `overview`, for all three).
+pub(super) fn is_modern() -> bool {
+    crate::options::value("overview") != 0
+}
+
 /// What the player wants of the box with the soldiers.
 fn wanted() -> Option<bool> {
     match crate::options::value("soldiers_box") {
+        _ if !is_modern() => None,
         OPEN => Some(true),
         FOLDED => Some(false),
         _ => None,
@@ -131,7 +137,7 @@ fn with_head(own: &Container, y: i32, high: i32) -> Container {
 impl Ui {
     /// The second view has a line with its name, and can be folded.
     pub(super) fn view_has_head(&self) -> bool {
-        !self.has_boxes() && !self.script.tutorial_game && crate::options::on("view_farther")
+        !self.has_boxes() && !self.script.tutorial_game && is_modern() && crate::options::on("view_farther")
     }
 
     /// Only the line with its name is left of the second view.
@@ -139,44 +145,9 @@ impl Ui {
         self.view_has_head() && self.army.view.is_none_or(|p| !p.open)
     }
 
-    /// The boxes below the panel are the modern ones: that is what the switch at its lower end says.
-    fn is_modern_below(&self) -> bool {
-        crate::options::value("overview") != 0 || wanted().is_some()
-    }
-
-    /// Down to here there is room for the boxes: the switch is below them. (In the original's interface
-    /// it is there if that leaves it a place.)
+    /// Down to here there is room for the boxes.
     pub(super) fn boxes_end(&self) -> i32 {
-        let screen = self.screen.1.min(u16::MAX.into()) as i32;
-        if self.has_switch() && self.is_modern_below() { screen - SWITCH } else { screen }
-    }
-
-    fn has_switch(&self) -> bool {
-        !cfg!(test) && !self.has_boxes() && !self.script.tutorial_game && crate::options::may_open_settings()
-    }
-
-    /// The switch, on the stone below the last box.
-    pub(super) fn show_switch(&mut self) {
-        let pages = self.open.iter().filter_map(|d| self.page(d.container)).filter(|c| matches!(c.slot, 0 | 2 | 4 | 5 | 6));
-        let end = pages.map(|c| i32::from(c.y) + i32::from(c.height)).max().unwrap_or(0).max(self.army.end());
-        let top = self.screen.1 as i32 - SWITCH;
-        if !self.has_switch() || end > top {
-            return;
-        }
-        let line = Extra::local([12.0, top as f32 + 3.0, 180.0, 20.0], tr!("ui-modern-switch"), Local::ModernBelow);
-        self.extras.push(Extra { look: Look::Switch, font: 7, on: self.is_modern_below(), tip: Some(tr!("ui-modern-switch")), about: Some(tr!("ui-modern-switch-about")), ..line });
-    }
-
-    /// The other interface: all of it at once. The time of the match is there in both.
-    pub(super) fn turn_modern_below(&mut self) {
-        let to = i32::from(!self.is_modern_below());
-        crate::options::choose([("overview", to), ("soldiers_box", to), ("view_farther", to), ("second_view", 0), ("to_the_edges", 1)]);
-        if crate::options::value("clock") == 0 {
-            crate::options::choose([("clock", 1)]);
-        }
-        // (its first step is that of the interface it belongs to)
-        self.window.begun = false;
-        self.window.zoom = 1.0;
+        self.screen.1.min(u16::MAX.into()) as i32
     }
 
     /// Once per frame, below what the overview takes: where the two boxes are.
@@ -252,9 +223,10 @@ impl Ui {
     fn box_with_name(&mut self, p: Place, name: String, which: Which) {
         let y = p.y as f32;
         if which == Which::Army || which == Which::View && !p.open {
-            self.extras.push(Extra { look: Look::Box, ..Extra::label([0.0, y, WIDTH, p.high as f32], "") });
+            // (two of which only the line is left have not the same ground)
+            self.extras.push(Extra { look: Look::Box, on: which == Which::View, ..Extra::label([0.0, y, WIDTH, p.high as f32], "") });
         }
-        self.extras.push(Extra { font: crate::text::TITLE, ..Extra::label([15.0, y + 8.0, 120.0, 18.0], name) });
+        self.extras.push(Extra { font: crate::text::TITLE, ..Extra::label([15.0, y + 7.0, 120.0, 18.0], name) });
         if !(cfg!(test) || crate::options::may_open_settings()) {
             return;
         }
@@ -335,6 +307,8 @@ mod tests {
         // 1440 pixels: everything is open, and as high as it can be with the overview folded
         assert_eq!(shares(592, yes, yes, 0), [Some((335, true)), Some((257, true))]);
         assert_eq!(shares(806, yes, yes, 0), [Some((335, true)), Some((VIEW, true))]);
+        // … with places for one's own numbers in the overview, too
+        assert_eq!(shares(435, yes, yes, 0), [Some((CHROME + 21 * 11, true)), Some((166, true))]);
         // 1080: the second view stays, and only the name of the soldiers is there …
         assert_eq!(shares(232, yes, yes, 2), [Some((STRIP, false)), Some((198, true))]);
         // … until one of them is folded: all that have somebody in them have room, also all ten

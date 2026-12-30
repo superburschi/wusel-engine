@@ -56,14 +56,14 @@ fn way(long: usize, cost: impl Fn(usize, usize) -> u32) -> Vec<usize> {
     out
 }
 
-/// So much stone from these pieces, always the same.
-pub(super) fn quilt(from: &[Stone], wide: usize, high: usize) -> Stone {
+/// So much stone from these pieces, always the same for the same `other`.
+pub(super) fn quilt(from: &[Stone], wide: usize, high: usize, other: u32) -> Stone {
     let from: Vec<&Stone> = from.iter().filter(|s| s.wide >= PIECE && s.high() >= PIECE).collect();
     let mut out = Stone { wide, rows: vec![[0; 3]; wide * high] };
     if from.is_empty() {
         return out;
     }
-    let mut dice: u32 = 0x2F6E_2B1;
+    let mut dice: u32 = 0x2F6E_2B1 ^ (other << 16);
     let mut throw = |sides: usize| {
         dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (dice >> 12) as usize % sides.max(1)
@@ -127,18 +127,18 @@ mod tests {
     fn a_large_piece_from_small_ones() {
         let from = [some(200, 38, 1), some(200, 30, 2)];
         for (wide, high) in [(203, 700), (PIECE, PIECE), (31, 33), (5, 3)] {
-            let all = quilt(&from, wide, high);
+            let all = quilt(&from, wide, high, 0);
             assert_eq!(all.rows.len(), wide * high);
             // every colour is one of theirs, and none is left out
             assert!(all.rows.iter().all(|c| from.iter().any(|f| f.rows.contains(c))), "{wide} x {high}");
         }
         // always the same
-        assert!(quilt(&from, 120, 90).rows == quilt(&from, 120, 90).rows);
+        assert!(quilt(&from, 120, 90, 0).rows == quilt(&from, 120, 90, 0).rows);
         // no row comes again where it would be seen: a strip of 28 did, again and again
-        let all = quilt(&from, 203, 700);
+        let all = quilt(&from, 203, 700, 0);
         let row = |y: usize| &all.rows[y * 203..(y + 1) * 203];
         assert!((1..300).all(|by| (0..400).filter(|y| row(*y) == row(y + by)).count() == 0));
         // too little to begin with
-        assert!(quilt(&[some(10, 10, 3)], 20, 20).rows.iter().all(|c| *c == [0; 3]));
+        assert!(quilt(&[some(10, 10, 3)], 20, 20, 0).rows.iter().all(|c| *c == [0; 3]));
     }
 }

@@ -491,8 +491,8 @@ pub const OPTIONS: &[Opt] = &[
         // (what the original shows is there in every preset)
         [0, 0, 0],
     ),
-    // the overview itself: a small handle on it changes this, too
-    local("overview", C::Interface, &[S4], Kind::Choice(&[("classic", "opt-overview-classic"), ("modern", "opt-overview-modern"), ("folded", "opt-second-view-folded")]), [0, 1, 1]),
+    // all three boxes below the panel; the gem of the overview folds it
+    local("overview", C::Interface, &[S4], Kind::Choice(&[("classic", "opt-original"), ("modern", "opt-overview-modern"), ("folded", "opt-overview-folded")]), [0, 1, 1]),
     local("second_view", C::Interface, &[S4], Kind::Choice(&[ORIGINAL, ("off", "sp-off"), ("folded", "opt-second-view-folded")]), [0, 0, 0]),
     // everybody and the ten control groups, between the overview and the second view
     local("soldiers_box", C::Interface, &[S4], Kind::Choice(&[("off", "sp-off"), ("open", "opt-soldiers-box-open"), ("folded", "opt-second-view-folded")]), [0, 0, 1]),

@@ -2,8 +2,9 @@
 
 //! The overview below the side panel (option `overview`). As in the original it has eleven numbers;
 //! the modern one, higher by a third, also says what of the goods, beds, diggers and builders is free
-//! or missing, and how many soldiers of each level there are. A
-//! small handle on the frame changes between the two. Everything here is only shown.
+//! or missing, and how many soldiers of each level there are. It
+//! has places for ten numbers of the player's choice, too, once there are any. The option
+//! also decides about the boxes below it (`army.rs`). Everything here is only shown.
 
 use super::army::{HEAD, STRIP};
 use super::below::{Part, VIEW_LEAST};
@@ -375,7 +376,7 @@ impl Ui {
         self.overview.plain = self.script.tutorial_game || g.players.get(usize::from(player).saturating_sub(1)).is_none_or(|p| p.tribe == military::DARK_TRIBE);
     }
 
-    /// Once per frame, when it is known where it is: its numbers, what they mean, and the handle.
+    /// Once per frame, when it is known where it is: its name, its numbers and what they mean.
     pub(super) fn show_overview(&mut self, g: &Game, s: &Stats, player: u8) {
         self.overview.shown = None;
         if !self.is_open(tables::OVERVIEW) {
@@ -405,8 +406,8 @@ impl Ui {
             self.follow_hint();
         }
         // (numbers of one's own have places there: a button beside the name opens the list)
-        if self.boxes_end() - y >= HIGHER && self.glance.may_have_slots() {
-            let rect = if self.touch { [118.0, y as f32 + 1.0, 40.0, 33.0] } else { [143.0, y as f32 + 8.0, 20.0, 18.0] };
+        if high >= HIGH && self.boxes_end() - y >= HIGHER && self.glance.may_have_slots() {
+            let rect = if self.touch { [118.0, y as f32 + 1.0, 40.0, 33.0] } else { [143.0, y as f32 + 7.0, 20.0, 18.0] };
             let edit = Extra::local(rect, "", Local::EditSlots);
             self.extras.push(Extra { look: Look::Sign(Sign::Edit), on: self.glance.is_open(), tip: Some(tr!("ui-overview-edit")), about: Some(tr!("ui-overview-edit-about")), ..edit });
         }
@@ -605,7 +606,7 @@ impl Ui {
     /// Somebody as sunken into the ground as the other pictures of the overview, with a deep shadow. The
     /// game has those of the trades and of the priest on the page with all of them, and those of the
     /// soldiers on the page of the units that are chosen; what one can click casts a shadow instead.
-    fn sunken_image(&self, who: u16) -> Option<u16> {
+    pub(super) fn sunken_image(&self, who: u16) -> Option<u16> {
         /// A picture that is no button.
         const ONLY_SEEN: u8 = 6;
         let soldier = who != settler::PRIEST && military::is_unit(who);
@@ -627,7 +628,7 @@ impl Ui {
     pub(super) fn draw_overview(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, all: Rect) {
         self.draw_box(gpu, cache, sets, batch, all);
         if all[3] > 168.0 {
-            self.draw_even_ground(gpu, cache, sets, batch, [all[0] + 15.0, all[1] + 12.0, 174.0, all[3] - 26.0]);
+            self.draw_even_ground(gpu, cache, sets, batch, [all[0] + 15.0, all[1] + 12.0, 174.0, all[3] - 26.0], 0);
         }
         let Some((numbers, _)) = self.overview.shown.clone() else { return };
         let comma = wusel_menu::words::has_comma(crate::home::gather::language());
@@ -703,7 +704,7 @@ impl Ui {
         batch.push_part(&s, [0.0, high - FOOT, w, FOOT], [x, y + h - FOOT, w, FOOT], [255; 4]);
         if head > 0.0 {
             // (over the seam)
-            self.draw_even_ground((device, queue), cache, sets, batch, [x + 15.0, y + 11.0, 174.0, 34.0]);
+            self.draw_even_ground((device, queue), cache, sets, batch, [x + 15.0, y + 11.0, 174.0, 34.0], 0);
         }
     }
 }
@@ -878,7 +879,7 @@ mod tests {
     }
 
     /// With the installed game: the modern overview is there where it has room, nothing leaves the
-    /// window, and the handle changes between the two.
+    /// window, and the places for one's own numbers are there while somebody chooses some.
     #[test]
     fn as_high_as_there_is_room() {
         let Some(dir) = wusel_formats::install::find() else { return };

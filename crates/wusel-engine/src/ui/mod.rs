@@ -200,8 +200,6 @@ pub(super) enum Local {
     Unfold(army::Which),
     /// The list for the places in the overview is opened or closed.
     EditSlots,
-    /// The original's boxes below the panel, or the modern ones (`army.rs`).
-    ModernBelow,
     /// A line of the box with the soldiers: a group, or everybody ([`army::ALL`]).
     Squad(u8),
     /// This option gets that value.
@@ -488,7 +486,7 @@ pub struct Ui {
     /// The stone below the panel, and of which set of pictures.
     stone: Option<(u32, SpriteRef)>,
     /// The ground of boxes higher than the original's, by the set of pictures, width and height.
-    grounds: HashMap<(u32, u32, u32), SpriteRef>,
+    grounds: HashMap<(u32, u32, u32, u32), SpriteRef>,
     /// Who is in what the pointer is on, for its hint.
     told_members: Vec<(sidebars::Member, usize)>,
     /// Fewer pages (option `modern_panel`).
@@ -1421,7 +1419,6 @@ impl Ui {
                 Some(Local::CloseView) => self.keep_view(false),
                 Some(Local::Unfold(which)) => self.unfold(which),
                 Some(Local::EditSlots) => self.glance.edit_slots(),
-                Some(Local::ModernBelow) => self.turn_modern_below(),
                 Some(Local::Squad(n)) => return Some(UiEvent::SelectGroup(n)),
                 Some(Local::Customise) => self.customise(),
                 Some(Local::Turn { key: "stock_view", .. }) => self.turn_bar(),

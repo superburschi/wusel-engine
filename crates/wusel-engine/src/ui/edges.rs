@@ -161,10 +161,11 @@ impl Ui {
 
     /// Other ground within a box: one higher than the original's has the same again, mirrored, and there is
     /// a line between the two. This one is pieced together like the stone, and has soft edges.
-    pub(super) fn draw_even_ground(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: [f32; 4]) {
-        let key = (self.set, w as u32, h as u32);
+    /// `other`: it differs from those with another number.
+    pub(super) fn draw_even_ground(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: [f32; 4], other: u32) {
+        let key = (self.set, w as u32, h as u32, other);
         if !self.grounds.contains_key(&key) {
-            let made = sets.get(self.set).and_then(|gfx| self.even_ground(gfx, w as usize, h as usize));
+            let made = sets.get(self.set).and_then(|gfx| self.even_ground(gfx, w as usize, h as usize, other));
             let Some(rgba) = made else { return };
             self.grounds.insert(key, cache.atlas.add(device, queue, key.1, key.2, &rgba, [0.0; 2]));
         }
@@ -173,7 +174,7 @@ impl Ui {
         }
     }
 
-    fn even_ground(&self, gfx: &wusel_formats::gfx::GfxFile, w: usize, h: usize) -> Option<Vec<u8>> {
+    fn even_ground(&self, gfx: &wusel_formats::gfx::GfxFile, w: usize, h: usize, other: u32) -> Option<Vec<u8>> {
         let image = gfx.image(self.container(tables::OVERVIEW)?.background.into()).ok()?;
         let ([left, top, wide, high], across) = (GREEN, image.width as usize);
         if across < left + wide || (image.height as usize) < top + high {
@@ -181,7 +182,7 @@ impl Ui {
         }
         let at = |x: usize, y: usize| ((top + y) * across + left + x) * 4;
         let rows = (0..high).flat_map(|y| (0..wide).map(move |x| (x, y))).map(|(x, y)| at(x, y)).map(|i| [image.rgba[i], image.rgba[i + 1], image.rgba[i + 2]]).collect();
-        let ground = quilt(&[Stone { wide, rows }], w, h);
+        let ground = quilt(&[Stone { wide, rows }], w, h, other);
         let soft = |at: usize, of: usize| ((at.min(of - 1 - at) + 1) * 255 / SOFT).min(255);
         Some(ground.rows.iter().enumerate().flat_map(|(i, c)| [c[0], c[1], c[2], (soft(i % w, w) * soft(i / w, h) / 255) as u8]).collect())
     }
@@ -199,7 +200,7 @@ impl Ui {
         };
         let plain: Vec<Stone> = pictures.iter().filter_map(of).collect();
         let page = pictures[0].0.as_ref().filter(|p| !plain.is_empty() && p.height as f32 >= STONE.1)?;
-        let stone = quilt(&plain, AT_BAR, PIECED);
+        let stone = quilt(&plain, AT_BAR, PIECED, 0);
         let (first, last) = (STONE.0 as usize, STONE.1 as usize);
         let mut rgba = Vec::with_capacity(WIDTH as usize * PIECED * 4);
         for y in 0..PIECED {
