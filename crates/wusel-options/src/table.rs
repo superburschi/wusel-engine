@@ -75,7 +75,7 @@ pub const WAITING: [&str; 16] = [
 pub const OUR_MENU: i32 = 4;
 
 /// Settled for everybody. Presets, files and codes still carry a value, but nobody asks for it, and nobody is offered it.
-pub const SETTLED: [&str; 1] = ["river_mouths"];
+pub const SETTLED: [&str; 2] = ["river_mouths", "priests_apart"];
 
 /// Agreed for a match like its other rules, but chosen for each of them anew and seen on their own: a match
 /// with an hour of peace still has the rules of its preset.
@@ -548,6 +548,8 @@ pub const OPTIONS: &[Opt] = &[
     local("take_back", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     // (ordinary orders, which anybody could give by hand)
     local("strongest_in", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
+    // (a box takes soldiers without their priests, and a spell is chosen for one time only)
+    local("priests_apart", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("goal_marks", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("attack_marks", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("signals", C::Interface, ALL, Kind::Switch, [0, 1, 1]),

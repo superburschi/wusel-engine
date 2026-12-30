@@ -743,6 +743,11 @@ impl Sort {
     pub fn in_box_with(self, other: Self) -> bool {
         (self.class, self.trade) == (other.class, other.trade)
     }
+
+    /// A priest: he goes with soldiers, but does not fight.
+    pub fn is_priest(self) -> bool {
+        self.class == SOLDIERS && self.arm == 0
+    }
 }
 
 pub fn sort_of(g: &Game, player: u8, id: Id) -> Option<Sort> {
@@ -754,6 +759,7 @@ pub fn sort_of(g: &Game, player: u8, id: Id) -> Option<Sort> {
         (_, SelKind::Kopter) => sort(4, 1, 0),
         (_, SelKind::Donkey) => sort(DONKEYS, 0, 0),
         (Kind::Settler(s), SelKind::Units) => match warrior_type(s.stype) {
+            // (no soldier has 0, see `Sort::is_priest`)
             wt::PRIEST => sort(SOLDIERS, 0, 0),
             arm => sort(SOLDIERS, 0, arm),
         },
