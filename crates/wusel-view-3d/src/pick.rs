@@ -102,6 +102,46 @@ impl Again {
     }
 }
 
+/// Everywhere the map is seen, and the highest there is.
+fn around<R: Realm>(realm: &R, view: &View) -> (Vec<Again>, f32) {
+    let shape = realm.shape();
+    let ([x, _, z], far) = view.reach(wild::LIGHT.fades[1]);
+    let [low, high] = realm.ends();
+    // (a hill is a little higher than its nodes, and a house stands beside its node)
+    let top = high + shape.field / 2.0;
+    (Again::seen(view, shape, [low, top], rounds(shape, [x, z], far + 4.0 * shape.field)), top)
+}
+
+/// The parts of the map of which anything could be on the picture, or throw a shadow into it: whatever moves
+/// elsewhere needs not to be told. Each node is in one of them at most.
+pub fn parts<R: Realm>(realm: &R, view: &View) -> Vec<Window> {
+    /// So many fields they are wide and high
+    const SIDE: i32 = 8;
+    /// How far somebody is from their node at most, in fields, and how far a ship and its shadow reach
+    const OFF: f32 = 1.5;
+    const REACH: f32 = 16.0;
+    let (shape, [low, _], (rounds, top)) = (realm.shape(), realm.ends(), around(realm, view));
+    let (edges, ([ex, _, ez], far)) = (view.edges(), view.reach(wild::LIGHT.fades[1]));
+    let half = [SIDE as f32 / 2.0 * shape.field, (top - low) / 2.0, SIDE as f32 / 2.0 * shape.field * DEEP];
+    let radius = half.iter().map(|h| h * h).sum::<f32>().sqrt() + OFF * shape.field + REACH;
+    let seen = |x: i32, y: i32| {
+        let node = realm.node((x + SIDE / 2).min(shape.columns - 1) as u16, (y + SIDE / 2).min(shape.rows - 1) as u16);
+        let [x, z] = shape.place(node);
+        // (the map ends in the midst of some, and goes on on its other side)
+        let torn = shape.again().filter(|_| node.0 < SIDE || node.0 >= shape.columns - SIDE).map(|[right, _]| right);
+        let sides = [Some([0.0; 2]), torn, torn.map(|[x, z]| [-x, -z])];
+        rounds.iter().any(|again| {
+            sides.iter().flatten().any(|side| {
+                let ball = [x + again.round.moved[0] + side[0], low + half[1], z + again.round.moved[1] + side[1]];
+                (ball[0] - ex).hypot(ball[2] - ez) - radius < far && edges.see(ball, radius)
+            })
+        })
+    };
+    let blocks = (0..shape.rows).step_by(SIDE as usize).flat_map(|y| (0..shape.columns).step_by(SIDE as usize).map(move |x| (x, y)));
+    let window = |(x, y): (i32, i32)| Window { x, y, columns: SIDE.min(shape.columns - x) as u32, rows: SIDE.min(shape.rows - y) as u32 };
+    blocks.filter(|(x, y)| seen(*x, *y)).map(window).collect()
+}
+
 /// A match as one sees it with a camera.
 pub struct Sight<'a, R = Second> {
     played: &'a Played<R>,
@@ -119,11 +159,7 @@ impl<'a, R: Realm> Sight<'a, R> {
     /// `size` of the picture in pixels.
     pub fn new(played: &'a Played<R>, view: &View, size: [f32; 2]) -> Sight<'a, R> {
         let shape = played.realm.shape();
-        let ([x, _, z], far) = view.reach(wild::LIGHT.fades[1]);
-        // (a hill is a little higher than its nodes, and a house stands beside its node)
-        let top = played.realm.ends()[1] + shape.field / 2.0;
-        let rounds = rounds(shape, [x, z], far + 4.0 * shape.field);
-        let rounds = Again::seen(view, shape, [played.realm.ends()[0], top], rounds);
+        let (rounds, top) = around(&played.realm, view);
         Sight { played, view: *view, size, rounds, top, zoom: shape.field / played.pixels()[0] / view.pixel(size[1]) }
     }
 
@@ -229,6 +265,11 @@ impl<'a, R: Realm> Sight<'a, R> {
         let ((left, right), (up, down)) = (ends(0, shape.field), ends(1, shape.field * DEEP));
         let count = |from: i32, to: i32| (to - from).max(0) as u32 + 1;
         Window { x: left, y: up, columns: count(left, right), rows: count(up, down) }
+    }
+
+    /// See [`parts`].
+    pub fn parts(&self) -> Vec<Window> {
+        parts(&self.played.realm, &self.view)
     }
 
     /// Where a node is on the map itself.

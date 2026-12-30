@@ -18,7 +18,8 @@ use wusel_s2::State;
 use wusel_s2::arena::ObjId;
 use wusel_s2::commands::Command;
 use wusel_s2::data::{BuildingType, Job, Nation};
-use wusel_s2::geometry::Pt;
+use wusel_s2::geometry::{Pt, Size};
+use wusel_s2::ground::{Land, S2Ground, Surface};
 use wusel_s2::object::Kind;
 use wusel_s2::opening::build_near_headquarters;
 use wusel_s2::rng::Rng;
@@ -93,24 +94,33 @@ fn eyes(state: &State, player: Option<u8>) -> Eyes {
     Eyes::new(state, &Terrain::guess(state, Landscape::Greenland), colors, player)
 }
 
-/// The picture in 3D keeps in mind what stands still, and is told of it a few rows at a time.
+/// The picture in 3D keeps in mind what stands still, and is told of it a few rows at a time. What is new close by
+/// comes within three pictures.
 #[test]
 fn what_stands_still_is_told_in_turns() {
     for player in [None, Some(0)] {
         let state = wild(4);
-        let (mut whole, mut parts) = (eyes(&state, player), eyes(&state, player));
+        let (mut whole, mut parts, mut near) = (eyes(&state, player), eyes(&state, player), eyes(&state, player));
         let size = state.world.size();
         let all = Window { x: 0, y: 0, columns: size.w as u32, rows: size.h as u32 };
         let high = usize::from(size.h);
-        let (mut told, mut left_out) = (HashSet::new(), 0);
+        // (two parts of the land are in view, and what moves elsewhere needs not to be told)
+        let (wide, half) = (u32::from(size.w), u32::from(size.h) / 2);
+        let views = [Window { columns: wide / 3, rows: half, ..all }, Window { x: wide as i32 / 2, y: half as i32, columns: wide / 4, rows: half / 2 }];
+        let viewed = |thing: &Thing| {
+            let there = |from: i32, count: u32, at: u16| (from..from + count as i32).contains(&at.into());
+            views.iter().any(|v| there(v.x, v.columns, thing.x) && there(v.y, v.rows, thing.y))
+        };
+        let (mut told, mut left_out, mut elsewhere) = (HashSet::new(), 0, 0);
+        let mut waits: [HashMap<(u16, u16), u32>; 2] = Default::default();
         let mut next = 0;
         play(state, 4, 2500, |state| {
             let now = Now::new(state, 0.5);
-            for eyes in [&mut whole, &mut parts] {
-                eyes.look(state, &[all]);
-            }
+            whole.look(state, &[all]);
+            parts.look(state, &[]);
+            near.look(state, &[]);
             whole.show(state, now, &all);
-            let rows = parts.show_on(state, now);
+            let rows = parts.show_on(state, now, &[all]);
             // Everything the first time, and then one part after the other
             assert!(rows == (0..high) || rows.start == next, "{rows:?} after {next}");
             next = rows.end % high;
@@ -121,18 +131,72 @@ fn what_stands_still_is_told_in_turns() {
                 seen.insert(format!("{thing:?}"));
                 told.insert((thing.x, thing.y));
             }
+            let mut waiting = HashMap::new();
             for thing in whole.scene.things.iter().filter(|t| !seen.contains(&format!("{t:?}"))) {
-                assert!(matches!(thing.what, What::Nature(_, None)), "{thing:?} moves, but is not told");
                 assert!(!rows.contains(&thing.y.into()), "{thing:?} is in {rows:?}, but is not told");
-                assert!(told.contains(&(thing.x, thing.y)), "{thing:?} is new, but is not told");
+                let at = (thing.x, thing.y);
+                if !matches!(thing.what, What::Nature(_, None)) || !told.contains(&at) {
+                    let stands = matches!(thing.what, What::Nature(..) | What::Building(_) | What::Flag { .. });
+                    assert!(stands, "{thing:?} moves, but is not told");
+                    waiting.insert(at, waits[0].get(&at).map_or(1, |n| n + 1));
+                    assert!(waiting[&at] <= 2, "{thing:?} is new, but is not told");
+                }
                 left_out += 1;
             }
+            waits[0] = waiting;
+
+            assert_eq!(near.show_on(state, now, &views), rows);
+            let there: HashSet<String> = near.scene.things.iter().map(|t| format!("{t:?}")).collect();
+            assert!(there.is_subset(&is_there));
+            let mut waiting = HashMap::new();
+            for thing in parts.scene.things.iter().filter(|t| !there.contains(&format!("{t:?}"))) {
+                let stands = matches!(thing.what, What::Nature(..) | What::Building(_) | What::Flag { .. });
+                assert!(!viewed(thing) || stands, "{thing:?} is near, but is not told");
+                if matches!(thing.what, What::Building(_) | What::Flag { .. }) {
+                    // (a new one, until it is the turn of its row)
+                    let at = (thing.x, thing.y);
+                    waiting.insert(at, waits[1].get(&at).map_or(1, |n| n + 1));
+                    assert!(waiting[&at] <= if viewed(thing) { 2 } else { 8 }, "{thing:?} is left out");
+                }
+                elsewhere += 1;
+            }
+            waits[1] = waiting;
         });
         assert!(left_out > 30_000, "only {left_out} are left out");
+        // (a player hardly sees anything beyond the first part, which is their own land)
+        let least = if player.is_none() { 3_000 } else { 30 };
+        assert!(elsewhere > least, "only {elsewhere} elsewhere for {player:?}");
 
         parts.forget();
         let state = wild(4);
-        assert_eq!(parts.show_on(&state, Now::new(&state, 0.0)), 0..high);
+        assert_eq!(parts.show_on(&state, Now::new(&state, 0.0), &[all]), 0..high);
+    }
+}
+
+/// Seen from far above, so much of the land is in view that a change of it may take a few pictures more, but not as many
+/// as one that is out of sight.
+#[test]
+fn what_is_new_far_below_is_told_soon() {
+    let size = Size::new(256, 256);
+    let land = Land::S2(S2Ground::flat(size, Surface::MEADOW));
+    let mut state = State::new(land, &[PlayerSetup::human(Nation::Romans)], Settings::default()).unwrap();
+    let mut eyes = eyes(&state, None);
+    let all = Window { x: 0, y: 0, columns: 256, rows: 256 };
+    let mut kind = 0;
+    for (near, slowest) in [(all, 12), (Window { x: 90, y: 100, columns: 40, rows: 40 }, 3)] {
+        eyes.show_on(&state, Now::new(&state, 0.0), &[near]);
+        let planted: Vec<Pt> = (0..20).map(|i| Pt::new(100 + kind as u16, 101 + 2 * i)).collect();
+        planted.iter().for_each(|p| _ = state.plant_tree(*p, kind, 3));
+        kind += 1;
+        let mut told = HashSet::new();
+        let mut pictures = 0;
+        while !planted.iter().all(|p| told.contains(&(p.x, p.y))) {
+            pictures += 1;
+            assert!(pictures <= slowest, "only {} of {} are told", told.len(), planted.len());
+            eyes.show_on(&state, Now::new(&state, 0.0), &[near]);
+            told.extend(eyes.scene.things.iter().map(|thing| (thing.x, thing.y)));
+        }
+        assert!(pictures > 1, "all at once");
     }
 }
 

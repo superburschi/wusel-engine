@@ -64,6 +64,7 @@ pub mod input;
 mod fingers;
 mod hands;
 mod hold;
+mod hurry;
 mod secret;
 mod signals;
 mod pencil;
@@ -2551,6 +2552,8 @@ impl ApplicationHandler for App {
                 draw_match(r, &view);
                 draw_debug(r, &view);
                 show(r, frame);
+                let land = r.scene.as_ref().and_then(Scene::solid_size);
+                tell_solid(r, now.elapsed(), land);
                 r.fps.frame(interval, now.elapsed(), sim);
                 r.debug.frame(interval, now.elapsed());
                 r.window.request_redraw();
@@ -2860,12 +2863,26 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             draw_debug(r, &view);
             show(r, frame);
             r.turn = ahead::Turn::of(began);
-            r.fps.land = r.table.as_ref().and_then(|t| t.solid_size());
+            let land = r.table.as_ref().and_then(|t| t.solid_size());
+            tell_solid(r, now.elapsed(), land);
             r.fps.frame(interval, now.elapsed(), sim);
             r.debug.frame(interval, now.elapsed());
             r.window.request_redraw();
         }
         _ => r.window.request_redraw(),
+    }
+}
+
+/// After a picture that has taken the processor so long: how the land in 3D was drawn, if it was.
+fn tell_solid(r: &mut Running, work: std::time::Duration, land: Option<(f32, f32)>) {
+    r.fps.land = land;
+    hurry::told(work, land.is_some());
+    // A phone's processor and card are both busy for most of a picture's time, and not equally long for
+    // each: with one more picture waiting, a long one is not a late one.
+    let waiting = if cfg!(target_os = "android") && land.is_some() { 3 } else { 2 };
+    if r.config.desired_maximum_frame_latency != waiting {
+        // (the window is set up again for the next picture)
+        (r.config.desired_maximum_frame_latency, r.unshown) = (waiting, true);
     }
 }
 

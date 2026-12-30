@@ -222,8 +222,8 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
         + hills_of(q * vec2f(0.26, 0.4) - 0.02 * seconds, own - 1.6).x * 0.4;
     let deep = smoothstep(0.6, 5.6, depth + 5.0 * (cloud - 0.5)) * (1.0 - 0.75 * river);
     let light = 0.35 + 0.65 * sunny;
-    let wave = clamp(1.0 + 0.7 * rise.x + 0.5 * rise.y, 0.72, 1.3)
-        * (0.86 + 0.28 * hills_of(q * vec2f(0.6, 1.0) + 40.0, own - 0.4).x);
+    let ripple = hills_of(q * vec2f(0.6, 1.0) + 40.0, own - 0.4).x;
+    let wave = clamp(1.0 + 0.7 * rise.x + 0.5 * rise.y, 0.72, 1.3) * (0.86 + 0.28 * ripple);
     var colour = mix(look.shallow.rgb, look.water.rgb, deep) * wave * light;
     // (brooks are never deep, and one has to see them from far away)
     var hides = 1.0 - exp(-max(depth, 0.0) * look.water.w * (1.0 + 3.0 * river));
@@ -233,9 +233,16 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
         + hills_of(q * vec2f(0.34, 0.6) - 0.07 * seconds, own - 1.1).x * 0.45;
     // (from far away they are only a lighter blue)
     let away = pixel / look.shallow.w;
-    let far_off = select(1.0, smoothstep(0.09, 0.3, away), WAVES);
+    let far_off = smoothstep(0.09, 0.3, away);
     var stroke = 0.0;
     let swarming = smoothstep(0.34, 0.66, swarm);
+    // (a stroke is where a wave is just so high, but never all of the line around it)
+    let soft = clamp(1.1 * pixel, 0.03, 0.16);
+    if !WAVES && far_off < 1.0 && swarming > 0.0 {
+        let stretch = q * vec2f(1.7, 2.9) + rise * 2.5;
+        let one = hills_of(mat2x2f(0.819, 0.574, -0.574, 0.819) * stretch + vec2f(0.4, 0.25) * seconds, own + 0.7).x;
+        stroke = 0.85 * smoothstep(0.05 + soft, 0.05, abs(one - 0.5)) * smoothstep(0.42, 0.58, ripple) * swarming;
+    }
     if WAVES && far_off < 1.0 && swarming > 0.0 {
         let bend = (hills_of(q * 0.31 + 0.05 * seconds, own - 1.7).yz) * 0.55;
         let small = hills_of(q * 1.3 - 0.06 * seconds + 23.0, own + 0.4).yz * 0.3;
@@ -244,8 +251,6 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
         let one = hills_of(mat2x2f(0.819, 0.574, -0.574, 0.819) * stretch + vec2f(0.4, 0.25) * seconds, own + 0.7).x;
         let two = hills_of(mat2x2f(0.94, -0.342, 0.342, 0.94) * stretch * 1.45 - vec2f(0.4, 0.2) * seconds + 3.0, own + 1.2).x;
         let three = hills_of(mat2x2f(0.707, -0.707, 0.707, 0.707) * stretch * 1.1 + vec2f(-0.3, 0.3) * seconds + 11.0, own + 0.8).x;
-        // (a stroke is where a wave is just so high, but never all of the line around it)
-        let soft = clamp(1.1 * pixel, 0.03, 0.16);
         let lines = max(smoothstep(0.045 + soft, 0.045, abs(one - 0.5)) * smoothstep(0.5, 0.62, two),
             smoothstep(0.035 + soft, 0.035, abs(three - 0.52)) * smoothstep(0.54, 0.44, two));
         stroke = 0.85 * lines * swarming;

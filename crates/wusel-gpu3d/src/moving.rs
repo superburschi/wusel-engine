@@ -15,6 +15,7 @@ use crate::crowd::Level;
 use crate::draw::{self, Place, Renderer, Thing};
 use crate::load::{Loaded, Texture, Use, half_float};
 use crate::math::{Vec3, add, dot, sub, times};
+use crate::span::Span;
 use crate::{Suns, View, land};
 
 /// Bones beside each other on the card, as `draw.wgsl` has it.
@@ -159,6 +160,8 @@ pub struct Moving {
     /// For each figure the number of its first list
     first: Vec<usize>,
     clips: Vec<Baked>,
+    /// How far anything of anybody is from their place at most, if they are of their usual size
+    most: f32,
     poses: Vec<Affine>,
     bind: wgpu::BindGroup,
     /// Poses for this picture alone, and where the card has them
@@ -290,8 +293,12 @@ impl Moving {
             all += WAYS * f.levels.len();
             all - WAYS * f.levels.len()
         });
+        let first = first.collect();
+        let most = |all: &mut dyn Iterator<Item = f32>| all.fold(0.0, f32::max);
+        let far = most(&mut baked.iter().map(|b| dot(b.ball.0, b.ball.0).sqrt() + b.ball.1));
         Moving {
-            first: first.collect(),
+            first,
+            most: far + most(&mut figures.iter().map(|f| f.reach)),
             lists: std::array::from_fn(|_| vec![Vec::new(); all]),
             figures,
             clips: baked,
@@ -318,8 +325,9 @@ impl Moving {
         self.own.clear();
         self.made = 0;
         let (edges, pixel, sun) = (view.edges(), view.pixel(high), &suns.all[0]);
+        let balls = all.iter().map(|m| (m.place.at, self.most * m.place.size));
+        let rounds = Span::new(balls).rounds(shape, view, &suns.all[..1], far);
         let (at, far) = view.reach(far);
-        let rounds = land::rounds(shape, [at[0], at[2]], far);
         for mover in all {
             let Place { at: stands, size, turn, .. } = mover.place;
             let (figure, clip) = (&self.figures[mover.figure], &self.clips[mover.step.clip]);
@@ -331,7 +339,8 @@ impl Moving {
             for land::Round { moved: [x, z], .. } in &rounds {
                 let to = |[a, y, b]: Vec3| [a + x, y, b + z];
                 let ball = to(middle);
-                if (ball[0] - at[0]).hypot(ball[2] - at[2]) - radius > far {
+                let (east, south, room) = (ball[0] - at[0], ball[2] - at[2], far + radius);
+                if east * east + south * south > room * room {
                     continue;
                 }
                 let dot = pixel * view.distance(ball, 0.0);

@@ -35,7 +35,7 @@ pub fn from_map(map: &Map, time: u32) -> wusel_formats_s2::Result<Scene> {
                 Some(Object::Decoration { picture, .. }) => Some(NatureInfo::Decoration(picture)),
                 _ => None,
             };
-            let place = |what| Thing { x, y, player: 0, what };
+            let place = |what| Thing { x, y, player: 0, number: 0, what };
             things.extend(info.map(|i| place(What::Nature(i, None))));
             let species = match map.animal(x, y) {
                 Some(map::Animal::Rabbit) => Species::GreyRabbit,
@@ -74,7 +74,7 @@ impl Builder<'_> {
 
     fn put(&mut self, x: i32, y: i32, player: u8, what: What) {
         let (x, y) = self.node(x, y);
-        self.scene.things.push(Thing { x, y, player, what });
+        self.scene.things.push(Thing { x, y, player, number: 0, what });
     }
 
     fn road(&mut self, x: i32, y: i32, to: Direction, kind: RoadKind) {

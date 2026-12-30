@@ -129,6 +129,8 @@ pub struct Place {
     pub near: u32,
     /// Nodes with marks in 3D on which one clicks, even where a house is in front of them.
     pub(crate) marked: Vec<(u16, u16)>,
+    /// What parts of the map the last picture in 3D showed.
+    pub(crate) parts: Vec<view::Window>,
     held: Option<Held>,
     /// The point whose window was open last, for new observation windows.
     chosen: Option<Point>,
@@ -204,6 +206,7 @@ impl Place {
             sized: None,
             near: 1,
             marked: Vec::new(),
+            parts: Vec::new(),
             held: None,
             chosen: None,
             todo: Vec::new(),

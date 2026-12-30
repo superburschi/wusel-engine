@@ -13,6 +13,7 @@ use crate::draw::{Place, Renderer, Thing};
 use crate::load::Loaded;
 use crate::math::{dot, sub};
 use crate::shade::{LAYERS, Suns};
+use crate::span::Span;
 use crate::stamps::{self, Stamps, Stood};
 use crate::{Vec3, View, land};
 use wusel_land::Shape;
@@ -114,6 +115,8 @@ pub struct Crowd {
     /// For each kind where a picture of it stands; again in the picture and in each one of the sun
     stamped: [Lists; 1 + LAYERS],
     stood: [Vec<Stood>; 1 + LAYERS],
+    /// So many times larger than it is a thing counts as when it may become a picture of itself
+    flat: f32,
     /// Has anything come or gone since somebody asked?
     new: bool,
 }
@@ -158,6 +161,7 @@ impl Crowd {
             stamped: std::array::from_fn(|_| Lists(vec![Vec::new(); kinds.len()])),
             stood: Default::default(),
             kinds,
+            flat: renderer.care.coarse / renderer.care.flat,
             new: true,
         }
     }
@@ -242,14 +246,15 @@ impl Crowd {
         self.lists.iter_mut().chain(&mut self.stamped).flat_map(|l| &mut l.0).for_each(Vec::clear);
         let edges = view.edges();
         let pixel = view.pixel(high);
+        let rounds = Span::new(self.squares.values().map(|s| s.ball)).rounds(shape, view, &suns.all, far);
         let (at, far) = view.reach(far);
         let mut near = Vec::new();
-        for land::Round { moved: [x, z], .. } in land::rounds(shape, [at[0], at[2]], far) {
+        for land::Round { moved: [x, z], .. } in rounds {
             for square in self.squares.values() {
                 let (middle, radius) = square.ball;
                 let middle = [middle[0] + x, middle[1], middle[2] + z];
-                let away = (middle[0] - at[0]).hypot(middle[2] - at[2]) - radius;
-                if away > far {
+                let (east, south, room) = (middle[0] - at[0], middle[2] - at[2], far + radius);
+                if east * east + south * south > room * room {
                     continue;
                 }
                 let shades = suns.all.map(|sun| sun.new && sun.hits(middle, radius));
@@ -290,7 +295,7 @@ impl Crowd {
                     let place = moved(place);
                     let pixels = size / (pixel * view.distance(place.at, 0.0));
                     if pixels >= of.least && (all || edges.see(place.at, size)) {
-                        put((pictured, stamped), (kind, place), [pixels; 2]);
+                        put((pictured, stamped), (kind, place), [pixels * self.flat, pixels]);
                     }
                 }
             }

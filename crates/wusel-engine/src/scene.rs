@@ -830,7 +830,7 @@ pub(crate) fn snap_to_pixels(cam: &Camera, at: [f32; 2], offset: [f32; 2]) -> [f
 }
 
 /// A pass that draws into the whole of `target`.
-fn pass<'a>(enc: &'a mut wgpu::CommandEncoder, target: &'a wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>) -> wgpu::RenderPass<'a> {
+fn pass<'a>(enc: &'a mut wgpu::CommandEncoder, target: &'a wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>, timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'a>>) -> wgpu::RenderPass<'a> {
     enc.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("main"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -839,6 +839,7 @@ fn pass<'a>(enc: &'a mut wgpu::CommandEncoder, target: &'a wgpu::TextureView, lo
             resolve_target: None,
             ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
         })],
+        timestamp_writes,
         ..Default::default()
     })
 }
@@ -3258,7 +3259,7 @@ impl Scene {
             self.ui_pipe.draw_some(pass, &self.sprites.atlas, &self.ui_batch, 0..under);
         };
         {
-            let mut pass = pass(&mut enc, &land, load);
+            let mut pass = pass(&mut enc, &land, load, self.solid.watch());
             into_part(&mut pass);
             self.paint_world(gpu, &mut pass);
             if !self.sharpen.is_on() {
@@ -3271,11 +3272,15 @@ impl Scene {
             let dot = self.zoom() * part.0 as f32 / self.screen.0 as f32 / if crate::hd::on() { 2.0 } else { 1.0 };
             self.sharpen.put(gpu, target, load, [rect], dot);
             enc = gpu.device.create_command_encoder(&Default::default());
-            let mut pass = pass(&mut enc, target, wgpu::LoadOp::Load);
+            let mut pass = pass(&mut enc, target, wgpu::LoadOp::Load, None);
             into_part(&mut pass);
             interface(&mut pass);
+        } else {
+            self.solid.done(&mut enc);
         }
-        gpu.queue.submit([enc.finish()]);
+        let orders = enc.finish();
+        self.solid.handed();
+        gpu.queue.submit([orders]);
         if windowed {
             self.paint_window(gpu, target, [rect[0], rect[1], part.0, part.1]);
         }

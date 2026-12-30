@@ -471,11 +471,16 @@ impl Played<Fourth> {
         // Here every spot of earth on a meadow is one of the map
         loaded.ground.bald = 0.0;
         let (realm, land) = Fourth::new(told, cast);
-        Ok(Played::of(gpu, renderer, loaded, realm, land))
+        let mut played = Played::of(gpu, renderer, loaded, realm, land);
+        played.tell(told);
+        // (what would otherwise come little by little while somebody looks)
+        played.show.terrain.settle(gpu);
+        Ok(played)
     }
 
     /// Has to be called for every picture.
     pub fn tell(&mut self, told: &Told) {
+        self.show.handed();
         self.realm.show(told, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
     }
 

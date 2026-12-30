@@ -18,6 +18,7 @@ use wusel_view_s2::scene::Scene;
 use crate::air::Air;
 use crate::cast::{Cast, everybody};
 use crate::free::{Files, Free};
+use crate::hand::{Hand, submit};
 use crate::pick::Sight;
 use crate::maps::{Country, Scale};
 use crate::pose::Site;
@@ -58,11 +59,12 @@ pub struct Show {
     pub watch: Option<fn() -> f64>,
     /// How many of them the last picture took: the land, what stands there and moves, handing it over, and until the card has it
     pub spent: [f32; 4],
+    hand: Option<Hand>,
 }
 
 impl Show {
     pub fn new(renderer: Renderer, terrain: Terrain, crowd: Crowd) -> Show {
-        Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4] }
+        Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4], hand: None }
     }
 
     /// What one walks on there.
@@ -75,9 +77,17 @@ impl Show {
         self.picture(gpu, Some(target), size, view, time, stage);
     }
 
-    /// The same for whoever has a pass of their own, in which [`Show::paint`] follows.
+    /// The same for whoever has a pass of their own, in which [`Show::paint`] follows. [`Show::handed`] before that
+    /// goes to the card.
     pub fn prepare(&mut self, gpu: &Gpu, size: (u32, u32), view: &View, time: f32, stage: Option<&mut Stage>) {
         self.picture(gpu, None, size, view, time, stage);
+    }
+
+    /// Waits until the card has what was prepared: a thread hands it over meanwhile.
+    pub fn handed(&mut self) {
+        if let Some(hand) = &mut self.hand {
+            hand.wait();
+        }
     }
 
     /// Lays the picture over the pass's viewport.
@@ -86,6 +96,7 @@ impl Show {
     }
 
     fn picture(&mut self, gpu: &Gpu, target: Option<&wgpu::TextureView>, size: (u32, u32), view: &View, time: f32, mut stage: Option<&mut Stage>) {
+        self.handed();
         let watch = self.watch.unwrap_or(|| 0.0);
         let mut times = vec![watch()];
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -135,7 +146,14 @@ impl Show {
             self.renderer.done(&mut encoder);
         }
         times.push(watch());
-        gpu.queue.submit([encoder.finish()]);
+        if target.is_none() {
+            self.hand = self.hand.take().or_else(Hand::new);
+        }
+        let ticket = self.renderer.pace.ticket();
+        match &mut self.hand {
+            Some(hand) if target.is_none() => hand.give(&gpu.queue, encoder, ticket),
+            _ => submit((gpu.queue.clone(), encoder, ticket)),
+        }
         times.push(watch());
         self.spent = std::array::from_fn(|i| (times[i + 1] - times[i]) as f32);
     }
@@ -262,6 +280,8 @@ impl Played {
         let (realm, land) = Second::new(scene, &loaded.stock, cast, choice);
         let mut played = Played::of(gpu, renderer, loaded, realm, land);
         played.tell(scene);
+        // (paths and all that would otherwise come little by little while somebody looks)
+        played.show.terrain.settle(gpu);
         Ok(played)
     }
 
@@ -272,6 +292,7 @@ impl Played {
     /// The same, but trees, stones and whatever else stands still may be missing in the scene outside of these rows:
     /// it stays as it was told the last time.
     pub fn tell_on(&mut self, scene: &Scene, rows: Range<usize>) {
+        self.show.handed();
         self.realm.show(scene, rows, &mut self.show.terrain, &mut self.show.crowd, &mut self.stage);
     }
 }
@@ -295,8 +316,9 @@ impl<R: Realm> Played<R> {
         self.show.draw(gpu, target, size, view, time, Some(&mut self.stage));
     }
 
-    /// See [`Show::prepare`]; [`Show::paint`] follows.
+    /// See [`Show::prepare`]; [`Show::paint`] and [`Show::handed`] follow.
     pub fn prepare(&mut self, gpu: &Gpu, size: (u32, u32), view: &View) {
+        self.show.handed();
         self.know(gpu);
         let time = self.stage.time();
         self.show.prepare(gpu, size, view, time, Some(&mut self.stage));

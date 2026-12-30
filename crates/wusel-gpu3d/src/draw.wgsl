@@ -348,7 +348,7 @@ fn fs_leaf(in: Leaf) -> @location(0) vec4f {
     if alpha <= EDGE {
         discard;
     }
-    let is_fine = max(abs(in.fine.x), abs(in.fine.y)) < 0.98;
+    let is_fine = !WIDE || max(abs(in.fine.x), abs(in.fine.y)) < 0.98;
     let at = select(in.coarse, in.fine, is_fine);
     var sunny = 1.0;
     if at.z < 1.0 && max(abs(at.x), abs(at.y)) < 0.98 {

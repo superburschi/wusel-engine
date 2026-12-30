@@ -8,6 +8,7 @@ description = "Shows the worlds of all games in 3D, on the painted ground of IV,
 [dependencies]
 anyhow.workspace = true
 log.workspace = true
+pollster = "1.0.1"
 wgpu = "30.0.1"
 wusel-formats = { path = "../wusel-formats" }
 wusel-formats-s1 = { path = "../wusel-formats-s1" }

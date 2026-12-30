@@ -1159,7 +1159,7 @@ mod tests {
     #[test]
     fn things_by_node() {
         let land = Land::new(Landscape::Greenland, 4, 4, 8);
-        let thing = |x, y, n| Thing { x, y, player: 0, what: What::ShipSite(n) };
+        let thing = |x, y, n| Thing { x, y, player: 0, number: 0, what: What::ShipSite(n) };
         let things = vec![thing(3, 3, 0), thing(1, 0, 1), thing(9, 0, 2), thing(3, 3, 3)];
         let scene = Scene { things, ..Scene::new(land, Vec::new()) };
         let mut by_node = ByNode::default();

@@ -330,7 +330,7 @@ impl Stage {
 
     fn push(&mut self, p: Pt, player: u8, what: What, other: Foreign) {
         // (whoever belongs to nobody has no place in the list of players)
-        self.scene.things.push(Thing { x: p.x, y: p.y, player: player.wrapping_sub(1), what });
+        self.scene.things.push(Thing { x: p.x, y: p.y, player: player.wrapping_sub(1), number: 0, what });
         self.scene.others.push(other);
     }
 

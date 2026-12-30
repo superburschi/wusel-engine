@@ -2,13 +2,15 @@
 
 //! Smoke, fire and dust (`.pfx`).
 
-use wusel_model::Effect;
+use std::sync::Arc;
+
 use wusel_model::effect::{Curve, Lit, Spread};
+use wusel_model::{Effect, Picture};
 
 use crate::{Data, Error, Result, u32_at};
 
 /// All effects are cut out of this picture.
-pub const PICTURE: &str = "gfx/particles_texture.tga";
+const PICTURE: &str = "gfx/particles_texture.tga";
 
 struct Words<'a> {
     file: &'a [u8],
@@ -104,6 +106,25 @@ impl Data {
         let mut names: Vec<String> = self.names().into_iter().filter_map(name).collect();
         names.sort();
         names
+    }
+
+    /// The picture all of them are cut out of. Sparkles are only colour in there: clear everywhere, as light is just
+    /// added. They get the whole of it, or nobody would see them.
+    pub fn puffs(&self, all: &[Effect]) -> Result<Arc<Picture>> {
+        self.painted(PICTURE, " lights", |picture| {
+            let (wide, high) = (picture.width as usize, picture.height as usize);
+            for effect in all.iter().filter(|e| e.lit == Lit::Glow) {
+                let [left, upper, right, lower] = effect.picture;
+                let spot = |at: f32, side: usize| ((at * side as f32) as usize).min(side);
+                let rows = spot(upper, high)..spot(lower, high);
+                let columns = spot(left, wide)..spot(left + (right - left) * effect.frames as f32, wide);
+                let pixels = || rows.clone().flat_map(|y| columns.clone().map(move |x| (y * wide + x) * 4 + 3));
+                if pixels().all(|i| picture.rgba[i] == 0) {
+                    pixels().for_each(|i| picture.rgba[i] = 255);
+                    picture.packed = None;
+                }
+            }
+        })
     }
 
     /// `WhiteSmoke`, `Fire` …

@@ -5694,6 +5694,7 @@ version = "0.5.0"
 dependencies = [
  "anyhow",
  "log",
+ "pollster",
  "wgpu",
  "wusel-formats",
  "wusel-formats-s1",

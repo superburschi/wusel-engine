@@ -13,7 +13,6 @@ use crate::mil_view;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
-use wgpu::ErrorFilter;
 use wusel_game::dark::{FarmPhase, MANAKOPTER, SPHERE, set::look};
 use wusel_game::entity::{Activity, Building, Entity, Kind, RoleState};
 use wusel_game::game::{Game, TICKS_PER_SECOND};
@@ -23,16 +22,15 @@ use wusel_game::vehicle::{TURN_SUB, vt};
 use wusel_game::world::{Edge, World, flag};
 use wusel_gpu::Camera;
 use wusel_gpu3d::camera::Edges;
-use wusel_gpu3d::{Pace, Renderer, View};
+use wusel_gpu3d::{Care, Renderer, View};
 use wusel_land::Shape;
 use wusel_threads::pieces::Pieces;
+use wusel_view_3d::detail::{self, Level, Refused, allowed};
 use wusel_view_3d::fourth::{Angel, Animal, Built, Changed, Craft, Critter, Effect, Fields, Fourth, House, Missile, Person, Pile, Shot, Told, Vehicle, words};
 use wusel_view_3d::pick::{Sight, Spot};
 use wusel_view_3d::pose::Pose;
 use wusel_view_3d::view::Played;
 
-/// Milliseconds the card may take for a picture, as in the other games.
-const GOAL: f32 = 13.5;
 /// The picture of a house that has none: its upper left corner and its size.
 const HOUSE: ([i16; 2], [i16; 2]) = ([-60, -100], [120, 130]);
 /// From this step of the fog on nobody and nothing that moves is to be seen.
@@ -130,6 +128,8 @@ pub(super) struct Solid {
     coming: Option<Receiver<Made>>,
     /// It cannot be, and why.
     failed: Option<String>,
+    /// How much there is to be seen.
+    level: Level,
     played: Option<Played<Fourth>>,
     pose: Option<Pose>,
     view: Option<View>,
@@ -152,16 +152,6 @@ pub(super) struct Solid {
 fn milliseconds() -> f64 {
     static FROM: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
     FROM.elapsed().as_secs_f64() * 1000.0
-}
-
-/// What a card refuses while something is made with it is an error of that; otherwise it would be the end of
-/// the program.
-fn allowed<T>(gpu: &Gpu, make: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
-    let scopes = [ErrorFilter::Internal, ErrorFilter::OutOfMemory, ErrorFilter::Validation].map(|f| gpu.device.push_error_scope(f));
-    let made = make();
-    // (the last one is the first to go)
-    let refused: Vec<_> = scopes.into_iter().rev().filter_map(|scope| pollster::block_on(scope.pop())).collect();
-    refused.into_iter().next().map_or(made, |error| Err(anyhow::anyhow!("the card refuses it: {error}")))
 }
 
 impl Solid {
@@ -187,6 +177,25 @@ impl Solid {
         }
     }
 
+    fn shown(&self) -> Option<&Renderer> {
+        self.played.as_ref().filter(|_| self.on).map(|p| &p.show.renderer)
+    }
+
+    /// For the pass that paints it and all the interface: the time of both counts.
+    pub fn watch(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        self.shown()?.last()
+    }
+
+    /// After that pass.
+    pub fn done(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        self.played.iter_mut().filter(|_| self.on).for_each(|p| p.show.renderer.done(encoder));
+    }
+
+    /// Before that goes to the card.
+    pub fn handed(&mut self) {
+        self.played.iter_mut().for_each(|p| p.show.handed());
+    }
+
     /// Does something with the camera, which may move what it looks at. `to` gets where the flat one looks now.
     fn pose<T>(&mut self, camera: Camera, size: (u32, u32), keep: &dyn Fn([f32; 2]) -> [f32; 2], act: impl FnOnce(&mut Pose, &wusel_view_3d::pose::Site) -> T) -> Option<T> {
         let played = self.played.as_ref()?;
@@ -209,20 +218,40 @@ impl Scene {
         self.solid.on
     }
 
+    /// The part of the window's size in which it is drawn, each way, and milliseconds of the card for that.
+    pub fn solid_size(&self) -> Option<(f32, f32)> {
+        self.solid.shown().map(|renderer| (renderer.pace.part(), renderer.pace.last))
+    }
+
+    /// So many views of one window share the time of a picture.
+    pub fn shares(&mut self, views: usize) {
+        if let Some(played) = &mut self.solid.played {
+            played.show.renderer.pace.aim(detail::GOAL / views.max(1) as f32);
+        }
+    }
+
     /// Before every picture: gets it ready if the player wants it. `wait` until everything is there.
     pub(super) fn go_solid(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) {
         let may = self.guests.is_none() && !self.bare && !self.blind;
         self.solid.on = false;
         if !may || !crate::options::wants_solid() || !crate::options::on("view_3d") {
             // (switched on again, it is tried again)
-            self.solid.failed = None;
+            if self.solid.failed.take().is_some() {
+                self.solid.level.forget();
+            }
             return;
         }
+        self.solid.level.set(crate::solid::detail());
+        if self.solid.coming.is_none() {
+            self.solid.level.look(gpu, self.solid.played.iter().map(|p| &p.show.renderer));
+            self.solid.level.found(self.solid.played.iter().map(|p| &p.show.renderer)).into_iter().for_each(crate::solid::found);
+        }
+        let care = self.solid.level.care(gpu);
         // (the script of a map may bring what was nowhere on it before)
-        let lacks = self.solid.played.as_ref().is_some_and(Played::lacks);
-        if (self.solid.played.is_none() || lacks) && self.solid.failed.is_none() {
+        let suits = |played: &Played<Fourth>| !played.lacks() && played.show.renderer.care == care;
+        if !self.solid.played.as_ref().is_some_and(suits) && self.solid.failed.is_none() {
             if self.solid.coming.is_none() {
-                self.begin_solid(gpu, format);
+                self.begin_solid(gpu, format, care);
             }
             let made = self.solid.coming.as_ref().and_then(|coming| match coming.try_recv() {
                 Err(TryRecvError::Empty) if crate::solid::waits() => coming.recv().ok(),
@@ -234,10 +263,15 @@ impl Scene {
                 self.solid.coming = None;
                 match made {
                     Ok((played, land)) => (self.solid.played, self.solid.land) = (Some(played), Some(land)),
-                    Err(error) => {
-                        log::warn!("no picture in 3D: {error:#}");
-                        self.solid.failed = Some(format!("{error:#}"));
-                    }
+                    // (the one that was there takes room, too)
+                    Err(error) if error.is::<Refused>() && self.solid.played.take().is_some() => {}
+                    Err(error) => match error.is::<Refused>().then(|| self.solid.level.refused()).flatten() {
+                        Some(next) => log::warn!("the land in 3D, now with detail {next}: {error:#}"),
+                        None => {
+                            log::warn!("no picture in 3D: {error:#}");
+                            self.solid.failed = Some(format!("{error:#}"));
+                        }
+                    },
                 }
             }
         }
@@ -250,16 +284,18 @@ impl Scene {
         (1..=g.players.len()).map(|p| (self.sprites.worn.rgb(p as u8 - 1), g.tribe_of(p as u8))).collect()
     }
 
-    fn begin_solid(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) {
+    fn begin_solid(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, care: Care) {
         let land = Land::of(self.session.game(), self.mil.fog.as_ref());
         let (gpu, wait, players) = (gpu.clone(), crate::solid::waits(), self.sides());
+        // (as large as what it follows)
+        let before = self.solid.played.as_ref().map(|p| p.show.renderer.pace.part());
         let (send, coming) = channel();
         let make = move || {
             let new = || {
-                let mut renderer = Renderer::new(&gpu, format);
+                let mut renderer = Renderer::with(&gpu, format, care);
                 // (whoever waits takes single pictures, and they shall always be the same)
                 if !wait {
-                    renderer.pace = Pace::new(&gpu, GOAL);
+                    renderer.pace = detail::pace(&gpu, &care, before);
                 }
                 let told = Told {
                     time: 0.0,
@@ -335,6 +371,8 @@ impl Scene {
             if crate::solid::waits() {
                 played.show.watch = Some(milliseconds);
             }
+            // (then the size of the land goes by all that is drawn, the interface as well)
+            played.show.whole = true;
             played.prepare(gpu, part, &view);
             let [land, crowd, hand, card] = played.show.spent;
             self.solid.spent = [told, begun.elapsed().as_secs_f32() * 1000.0 - told, land, crowd, hand, card];

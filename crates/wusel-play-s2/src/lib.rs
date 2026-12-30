@@ -144,6 +144,6 @@ pub use options::{Options, Style};
 pub use out::{Heard, Out};
 pub use seat::Seat;
 pub use shared::{Mode, Who};
-pub use solid::{Find, Solid};
+pub use solid::{Detail, Find, Solid};
 pub use table::{Beside, Files, Table};
 pub use terrain::Terrain;

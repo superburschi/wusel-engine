@@ -66,7 +66,7 @@ macro_rules! played {
 }
 
 fn thing(x: u16, y: u16, what: What) -> Thing {
-    Thing { x, y, player: 0, what }
+    Thing { x, y, player: 0, number: 0, what }
 }
 
 fn at(time: f32, things: Vec<Thing>) -> Scene {
@@ -660,6 +660,30 @@ fn hills(time: f32) -> Scene {
         }
     }
     scene
+}
+
+/// Whatever moves is told in these parts of the map alone: nothing that is seen may be anywhere else.
+#[test]
+fn the_parts_in_view_hold_all_that_is_seen() {
+    played!(played);
+    played.tell(&hills(1.0));
+    let all: Vec<_> = (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))).collect();
+    let (mut told, mut asked) = (0, 0);
+    // (some of them look over the edge of the map)
+    for (x, y) in [(10, 10), (0, 0), (31, 16), (15, 31)] {
+        for (i, view) in views(played, x, y).iter().enumerate() {
+            let sight = played.sight(view, (1500, 1000));
+            let parts = sight.parts();
+            for &(x, y) in &all {
+                let within = |from: i32, count: u32, at: u16| (from..from + count as i32).contains(&at.into());
+                let times = parts.iter().filter(|p| within(p.x, p.columns, x) && within(p.y, p.rows, y)).count();
+                assert!(times == 1 || times == 0 && !sight.shows((x, y)), "camera {i}: {x},{y} is in {times} parts");
+                (told, asked) = (told + times, asked + 1);
+            }
+        }
+    }
+    // (the map is hardly larger than what one sees of it)
+    assert!(told < asked, "all of the {asked} nodes are told");
 }
 
 #[test]

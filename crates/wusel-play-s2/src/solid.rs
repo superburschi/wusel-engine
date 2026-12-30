@@ -13,20 +13,18 @@ use crate::seat::Place;
 use crate::shared::Shared;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use wgpu::ErrorFilter;
 use wusel_gpu::{Camera, Gpu};
-use wusel_gpu3d::{Pace, Renderer};
+use wusel_gpu3d::Renderer;
 use wusel_s2::State;
 use wusel_s2::geometry::Pt;
+use wusel_view_3d::detail::{self, Level, Refused, allowed};
+pub use wusel_view_3d::detail::Detail;
+pub(crate) use wusel_view_3d::detail::GOAL;
 use wusel_view_3d::pick::{Sight, Spot, Walls};
 use wusel_view_3d::view::{Played, Sources};
 use wusel_view_s2::look::MarkInfo;
 use wusel_view_s2::scene::{Land, Mark, neighbour};
 use wusel_view_s2::view::{self, Window};
-
-/// Milliseconds the card may take for a picture: the system needs the rest of a sixtieth of a second. If it cannot,
-/// the land is drawn smaller and stretched; the interface always stays sharp.
-const GOAL: f32 = 13.5;
 
 /// What there is of the picture in 3D.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,20 +49,39 @@ pub(crate) struct Builder {
     /// For which eyes, and from where it comes.
     coming: Option<(usize, Receiver<anyhow::Result<Played>>)>,
     failed: Option<String>,
+    level: Level,
 }
 
 impl Builder {
     pub fn set_find(&mut self, find: Option<Find>) {
-        (self.find, self.failed) = (find, None);
+        self.find = find;
+        if self.failed.take().is_some() {
+            self.level.forget();
+        }
+    }
+
+    /// Before the next picture; what is shown stays until the other one is ready.
+    pub fn set_detail(&mut self, detail: Detail) {
+        self.level.set(detail);
+    }
+
+    /// What the card has turned out to have time for, if it had to be found out.
+    pub fn found(&self, shared: &Shared) -> Option<usize> {
+        self.level.found(shared.viewers.iter().filter_map(|v| Some(&v.solid.as_ref()?.show.renderer)))
     }
 
     pub fn state(&self, shared: &Shared) -> Solid {
         match &self.failed {
             _ if !shared.wants_solid() || self.find.is_none() => Solid::Off,
             Some(why) => Solid::Failed(why.clone()),
-            None if self.coming.is_some() || shared.viewers.iter().all(|v| v.solid.is_none()) => Solid::Coming,
+            None if self.is_missing(shared) || shared.viewers.iter().all(|v| v.solid.is_none()) => Solid::Coming,
             None => Solid::On,
         }
+    }
+
+    /// Something is being made for eyes that see nothing yet: finer or coarser ones come unnoticed.
+    fn is_missing(&self, shared: &Shared) -> bool {
+        self.coming.as_ref().is_some_and(|(viewer, _)| shared.viewers[*viewer].solid.is_none())
     }
 
     /// Before every picture. `used`: whose eyes somebody looks through; `wait` until everything is there.
@@ -83,10 +100,15 @@ impl Builder {
             self.coming = None;
             match made.unwrap_or_else(|| Err(anyhow::anyhow!("the thread has stopped"))) {
                 Ok(played) => shared.viewers[viewer].solid = Some(played),
-                Err(error) => {
-                    log::warn!("no picture in 3D: {error:#}");
-                    self.failed = Some(format!("{error:#}"));
-                }
+                // (the one that was there takes room, too)
+                Err(error) if error.is::<Refused>() && shared.viewers[viewer].solid.take().is_some() => {}
+                Err(error) => match error.is::<Refused>().then(|| self.level.refused()).flatten() {
+                    Some(next) => log::warn!("the land in 3D, now with detail {next}: {error:#}"),
+                    None => {
+                        log::warn!("no picture in 3D: {error:#}");
+                        self.failed = Some(format!("{error:#}"));
+                    }
+                },
             }
         }
     }
@@ -94,18 +116,26 @@ impl Builder {
     fn begin(&mut self, gpu: &Gpu, shared: &mut Shared, state: &State, now: Now, used: &[usize], wait: bool) {
         let wanted = self.failed.is_none() && shared.wants_solid();
         let Some(find) = self.find.clone().filter(|_| wanted) else { return };
-        let Some(&viewer) = used.iter().find(|&&i| shared.viewers[i].solid.is_none()) else { return };
+        // (as soon as everybody has theirs)
+        if used.iter().all(|&i| shared.viewers[i].solid.is_some()) {
+            self.level.look(gpu, used.iter().filter_map(|&i| Some(&shared.viewers[i].solid.as_ref()?.show.renderer)));
+        }
+        let care = self.level.care(gpu);
+        let suits = |solid: &Option<Played>| solid.as_ref().is_some_and(|s| s.show.renderer.care == care);
+        let Some(&viewer) = used.iter().find(|&&i| !suits(&shared.viewers[i].solid)) else { return };
         let eyes = &mut shared.viewers[viewer].eyes;
         eyes.show(state, now, &all(&eyes.scene.land));
         let (scene, gpu, format) = (eyes.scene.clone(), gpu.clone(), shared.format);
+        // (as large as what it follows)
+        let before = shared.viewers[viewer].solid.as_ref().map(|s| s.show.renderer.pace.part());
         let (send, coming) = channel();
         // (nobody waits any more if the match is over)
         let make = move || {
             let new = || {
-                let mut renderer = Renderer::new(&gpu, format);
+                let mut renderer = Renderer::with(&gpu, format, care);
                 // (whoever waits takes single pictures: nobody hurries, and they shall always be the same)
                 if !wait {
-                    renderer.pace = Pace::new(&gpu, GOAL);
+                    renderer.pace = detail::pace(&gpu, &care, before);
                 }
                 Played::new(&gpu, renderer, &*find()?, &scene, &Default::default())
             };
@@ -116,16 +146,6 @@ impl Builder {
             Err(error) => self.failed = Some(error.to_string()),
         }
     }
-}
-
-/// What a card refuses while something is made with it is an error of that; otherwise it would be the end of
-/// the program.
-fn allowed<T>(gpu: &Gpu, make: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
-    let scopes = [ErrorFilter::Internal, ErrorFilter::OutOfMemory, ErrorFilter::Validation].map(|f| gpu.device.push_error_scope(f));
-    let made = make();
-    // (the last one is the first to go)
-    let refused: Vec<_> = scopes.into_iter().rev().filter_map(|scope| pollster::block_on(scope.pop())).collect();
-    refused.into_iter().next().map_or(made, |error| Err(anyhow::anyhow!("the card refuses it: {error}")))
 }
 
 /// The whole map, each node once.
@@ -179,6 +199,11 @@ impl<'a> Seen<'a> {
     /// The nodes that are in the view, and in a flat picture some around it.
     pub fn nodes(&self) -> impl Iterator<Item = Pt> {
         eyes::nodes(self.land, &self.window).filter(|p| self.sight.as_ref().is_none_or(|sight| sight.shows((p.x, p.y))))
+    }
+
+    /// In 3D the parts of the map where anything that moves could be seen.
+    pub fn parts(&self) -> Vec<Window> {
+        self.sight.as_ref().map_or(Vec::new(), Sight::parts)
     }
 
     /// Is there a house in front of it for whoever walks, or is it so many fields away from them?

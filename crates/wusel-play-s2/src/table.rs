@@ -340,6 +340,16 @@ impl Table {
         self.solid.set_find(find);
     }
 
+    /// How much there is to be seen of it.
+    pub fn set_solid_detail(&mut self, detail: solid::Detail) {
+        self.solid.set_detail(detail);
+    }
+
+    /// What this card has time for, if that has been found out: something for [`solid::Detail::known`].
+    pub fn solid_level(&self) -> Option<usize> {
+        self.solid.found(&self.shared)
+    }
+
     /// Is the land shown in 3D?
     pub fn solid(&self) -> Solid {
         self.solid.state(&self.shared)
@@ -1283,12 +1293,16 @@ impl Table {
             let mut windows = Vec::new();
             for place in self.places.iter().filter(|p| p.viewer == n) {
                 let scale = place.ui.scale();
-                windows.push(Seen::new(place, &self.shared).window);
+                // (the picture in 3D looks for itself, but takes some to see everything: a new road would be
+                // gone for a moment)
+                if place.parts.is_empty() || place.sent.is_some() {
+                    windows.push(Seen::new(place, &self.shared).window);
+                }
                 // At most a quarter of the view.
                 let size = (place.area.w / 2, place.area.h / 2);
                 windows.extend(place.worlds.values().map(|w| view::window(land, &w.eye.camera(scale), size)));
             }
-            if !windows.is_empty() {
+            if self.places.iter().any(|p| p.viewer == n) {
                 self.shared.viewers[n].eyes.look(state, &windows);
             }
         }
@@ -1575,6 +1589,7 @@ impl Table {
         let first = load;
         // (that is for enlarged pictures, and there are none in 3D)
         let flat = self.places.iter().all(|p| self.shared.solid(p.viewer).is_none());
+        let solids = self.places.iter().filter(|p| self.shared.solid(p.viewer).is_some()).count();
         let land = self.sharpen.land(gpu, target, if flat { self.shared.options.sharpen } else { 0 });
         loop {
             let mut busy = vec![false; self.shared.viewers.len()];
@@ -1586,6 +1601,8 @@ impl Table {
             for &i in &round {
                 if let Some(solid) = &mut self.shared.viewers[self.places[i].viewer].solid {
                     solid.show.whole = alone.is_some();
+                    // (they share the time)
+                    solid.show.renderer.pace.aim(solid::GOAL / solids.max(1) as f32);
                 }
                 self.world(gpu, state, now, i);
             }
@@ -1612,7 +1629,13 @@ impl Table {
             if let Some(solid) = alone.and_then(|v| self.shared.viewers[v].solid.as_mut()) {
                 solid.show.renderer.done(&mut encoder);
             }
-            gpu.queue.submit([encoder.finish()]);
+            let orders = encoder.finish();
+            for &i in &round {
+                if let Some(solid) = &mut self.shared.viewers[self.places[i].viewer].solid {
+                    solid.show.handed();
+                }
+            }
+            gpu.queue.submit([orders]);
             if goes_on {
                 return true;
             }
@@ -1655,11 +1678,12 @@ impl Table {
         let preview = self.preview(state, i);
         roads.extend(&preview);
         let smooth = self.shared.options.smooth;
+        let parts = seen.parts();
         let viewer = &mut self.shared.viewers[place.viewer];
         let mut rows = 0..0;
         if view.is_some() {
             // (one sees to the horizon)
-            rows = viewer.eyes.show_on(state, now);
+            rows = viewer.eyes.show_on(state, now, &parts);
         } else {
             viewer.eyes.forget();
             viewer.eyes.show(state, now, &window);
@@ -1679,7 +1703,7 @@ impl Table {
             viewer.eyes.scene.land.roads[node] = old;
         }
         viewer.eyes.scene.marks.clear();
-        self.places[i].marked = marked;
+        (self.places[i].marked, self.places[i].parts) = (marked, parts);
     }
 
     /// An observation window's part of the world.

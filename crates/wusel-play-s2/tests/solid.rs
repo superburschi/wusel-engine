@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 use wusel_input::device::{EventKind, KEYBOARD, MouseButton, TouchPhase};
 use wusel_input::key::Key;
-use wusel_play_s2::{Find, Options, Seat, Solid};
+use wusel_play_s2::{Detail, Find, Options, Seat, Solid};
 use wusel_s2::State;
 use wusel_s2::commands::Command;
 use wusel_s2::geometry::Pt;
@@ -193,6 +193,32 @@ fn the_flat_picture_stays_until_it_is_there() {
     desk.table.set_options(&desk.gpu, options(true));
     assert_eq!(desk.table.solid(), Solid::On);
     assert!(differs(&desk.draw("solid-again"), &there) < 0.05);
+}
+
+/// How much there is to be seen changes in the middle of a match, and there is a picture all the time.
+#[test]
+fn it_shows_more_or_less() {
+    let Some(mut desk) = solid(wild(3), &[Some(0)], WINDOW) else { return };
+    // (the ground gets sharper from picture to picture)
+    let picture = |desk: &mut Desk, name: &str| {
+        let mut picture = desk.draw(name);
+        while desk.table.is_loading() {
+            picture = desk.draw(name);
+        }
+        picture
+    };
+    let whole = picture(&mut desk, "solid-whole");
+    let first = desk.table.solid_level().unwrap();
+    for (wanted, known, found) in [(Some(3), None, None), (None, Some(1), Some(1)), (Some(0), None, None), (None, None, Some(first))] {
+        desk.table.set_solid_detail(Detail { wanted, known });
+        desk.frame();
+        assert_eq!(desk.table.solid(), Solid::On, "{wanted:?} {known:?}");
+        desk.table.finish_solid(&desk.gpu, &desk.state);
+        let other = differs(&whole, &picture(&mut desk, &format!("solid-{}", wanted.or(known).unwrap_or(9))));
+        assert_eq!((desk.table.solid(), desk.table.solid_level()), (Solid::On, found), "{wanted:?} {known:?}");
+        // (bald places in the meadow are only there in the finer ones)
+        assert!(other < 0.5, "{wanted:?} {known:?}: {other} are others");
+    }
 }
 
 #[test]

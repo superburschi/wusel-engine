@@ -12,16 +12,18 @@ use wusel_view_s2::scene::{Shot, Way, What};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fighter {
     pub player: u8,
+    /// See [`Thing::number`](wusel_view_s2::scene::Thing::number)
+    pub number: u32,
     pub nation: Nation,
     pub job: Job,
     pub act: Fight,
     pub armored: bool,
 }
 
-/// Those who are still there, with their players. The first stands on the left.
-pub fn fight(fighters: [Option<Fighter>; 2], progress: Progress) -> impl Iterator<Item = (u8, What)> {
+/// Those who are still there, with their players and numbers. The first stands on the left.
+pub fn fight(fighters: [Option<Fighter>; 2], progress: Progress) -> impl Iterator<Item = (u8, u32, What)> {
     fighters.into_iter().zip([true, false]).filter_map(move |(fighter, left)| {
-        let Fighter { player, nation, job, act, armored } = fighter?;
+        let Fighter { player, number, nation, job, act, armored } = fighter?;
         let info = SettlerInfo {
             person: Person::Worker(job),
             nation,
@@ -32,7 +34,7 @@ pub fn fight(fighters: [Option<Fighter>; 2], progress: Progress) -> impl Iterato
             clothes: None,
             load: None,
         };
-        Some((player, What::Settler(info, None)))
+        Some((player, number, What::Settler(info, None)))
     })
 }
 
@@ -68,16 +70,16 @@ mod tests {
 
     #[test]
     fn two_in_a_fight() {
-        let private = Fighter { player: 0, nation: Nation::Romans, job: Job::Private, act: Fight::Hit { by: 4 }, armored: false };
-        let general = Fighter { player: 1, nation: Nation::Vikings, job: Job::General, act: Fight::Attack, armored: true };
+        let private = Fighter { player: 0, number: 7, nation: Nation::Romans, job: Job::Private, act: Fight::Hit { by: 4 }, armored: false };
+        let general = Fighter { player: 1, number: 9, nation: Nation::Vikings, job: Job::General, act: Fight::Attack, armored: true };
         let acts = |fighters| {
-            let act = |(player, what)| match what {
-                What::Settler(SettlerInfo { pose: Pose::Fight { act, left, .. }, .. }, None) => (player, left, act),
+            let act = |(player, number, what)| match what {
+                What::Settler(SettlerInfo { pose: Pose::Fight { act, left, .. }, .. }, None) => (player, number, left, act),
                 _ => panic!("not a fighter"),
             };
             fight(fighters, Progress::new(1, 15)).map(act).collect::<Vec<_>>()
         };
-        let both = [(0, true, Fight::Hit { by: 4 }), (1, false, Fight::Attack)];
+        let both = [(0, 7, true, Fight::Hit { by: 4 }), (1, 9, false, Fight::Attack)];
         assert_eq!(acts([Some(private), Some(general)]), both);
         // The winner has gone; the other one stays on his side.
         assert_eq!(acts([None, Some(general)]), both[1..]);

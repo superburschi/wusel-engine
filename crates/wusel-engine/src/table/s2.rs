@@ -203,6 +203,10 @@ impl Screen {
             (self.solid_failed, self.solid_waits) = (false, 0.0);
             self.table.set_solid(solid.then(|| Arc::new(crate::solid::sources) as s2::Find));
         }
+        if solid {
+            self.table.set_solid_detail(crate::solid::detail());
+            self.table.solid_level().into_iter().for_each(crate::solid::found);
+        }
     }
 
     /// The volumes of the settings, for the speaker and the game's own window.

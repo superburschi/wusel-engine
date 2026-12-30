@@ -13,7 +13,7 @@ use wusel_formats_s2ng::houses::{House as Known, Look, Moves};
 use wusel_formats_s2ng::people::{self, FASTER, HAND, Job, People, Skeleton, Tribe};
 use wusel_formats_s2ng::ships::{Ship, Ships};
 use wusel_formats_s2ng::stacks::Stacks;
-use wusel_formats_s2ng::{Data, effects, frames};
+use wusel_formats_s2ng::{Data, frames};
 use wusel_model::{Affine, Alpha, Bone, Clip, Effect, Model, Picture, Suit};
 use wusel_model::effect::Spread;
 
@@ -645,7 +645,7 @@ impl Set for Tenth {
         all.push(Effect::flames(FLAMES));
         // ... and it knows no magic
         all.extend(smoke.map(magic::effects).unwrap_or_default());
-        Ok(Some((self.data.picture(effects::PICTURE)?, all)))
+        Ok(Some((self.data.puffs(&all)?, all)))
     }
 
     fn rest(&self) {
