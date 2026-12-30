@@ -486,7 +486,8 @@ impl Build<'_> {
         let few = pic.is_some() && words < 2.0 * self.finger.max(64.0);
         let left = if few { left.max(high - 48.0 * self.lines_of(title, 41.0, w).min(2) as f32 - words - 62.0) } else { left };
         let roomy = left > if pic.is_some() { 150.0 } else { 0.0 };
-        let h = if roomy { (self.h * 0.26).min(280.0).min(left) } else { (high * 0.4).max(90.0) };
+        // (half of a low card: the words are read on, a picture is looked at)
+        let h = if roomy { (self.h * 0.26).min(280.0).min(left) } else { (high * 0.5).max(90.0) };
         let word = title.split([' ', '\u{ad}']).map(|t| self.skin.wide(t)).fold(0.0, f32::max) * 43.0;
         // the name in one line over both, and a picture as large as that leaves
         let below = high - 48.0 - 60.0;
