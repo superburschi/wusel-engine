@@ -15,4 +15,4 @@ The Settlers IV: building several houses with Shift
 The Settlers IV: maps you have made or added are found at once
 Settlers IV: the numbers at the upper right no longer jump
 The Settlers III: the manual of the History Edition
-Settlers I and II in 3D: smoother in large settlements
+Settlers I and II in 3D: smooth on slower graphics cards, too
