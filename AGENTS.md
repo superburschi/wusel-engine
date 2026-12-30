@@ -159,6 +159,9 @@ new mode) must be:
 
    When in doubt, `rule`.
 
+What the History Edition of Settlers IV repaired or changed, and what we do about it, stands in
+`docs/settlers4-history-edition.md`: mistakes repaired there are not built again, not even for "Original".
+
 ### Adding an option
 
 1. A line in `crates/wusel-options/src/table.rs`: key, category, kind, the
