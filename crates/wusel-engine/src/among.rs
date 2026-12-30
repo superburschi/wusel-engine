@@ -580,7 +580,9 @@ mod tests {
             setup.places[n - 1].team = n as u8;
         }
         let mut m = setup.begin(&map, Some(&path), &book, 3).unwrap();
-        (0..40).for_each(|_| drop(m.step(&[])));
+        for _ in 0..40 {
+            m.step(&[]);
+        }
         Some(m)
     }
 
