@@ -197,6 +197,8 @@ fn view(a: &Args, look: &Arc<wusel_ui_s3::look::Look>, name: &str, size: (u32, u
             demo.apply(&action);
         }
     }
+    // (the pointer rests)
+    [1, 1000].map(|now| ui.tick(&demo, now));
     ui.tick(&demo, 2);
     Ok((demo, ui))
 }

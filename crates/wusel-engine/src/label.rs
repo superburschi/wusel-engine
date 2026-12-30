@@ -10,6 +10,10 @@ use std::time::{Duration, Instant};
 const FIRST: Duration = Duration::from_millis(700);
 /// … and on the next one while a label is there.
 const NEXT: Duration = Duration::from_millis(300);
+/// The same where the pointer has to rest: the next one comes sooner.
+const SOON: Duration = Duration::from_millis(100);
+/// So far a hand moves it that holds it still.
+const STILL: f32 = 3.0;
 /// How long the long explanation stays after the pointer has left.
 pub const STAYS: Duration = Duration::from_millis(1000);
 
@@ -27,6 +31,8 @@ pub struct Label {
     /// Clicked: no label until the pointer is on another button.
     quiet: bool,
     drawn: bool,
+    /// Only a pointer that rests brings one up: whoever moves on over a button waits for nothing.
+    pub rests: bool,
 }
 
 impl Label {
@@ -35,13 +41,18 @@ impl Label {
         let shown = self.spot().is_some();
         match (&mut self.on, on) {
             // the label stays where it came up
-            (Some((old, spot, _)), Some(new)) if *old == new => {
-                if !shown {
+            (Some((old, spot, since)), Some(new)) if *old == new => {
+                // (from where it came to rest, not from the last message: a mouse sends many small steps)
+                if !shown && (!self.rests || (at.0 - spot.0).hypot(at.1 - spot.1) > STILL) {
+                    if self.rests {
+                        *since = Instant::now();
+                    }
                     *spot = at;
                 }
             }
             _ => {
-                self.wait = if shown { NEXT } else { FIRST };
+                let [first, next] = if self.rests { [FIRST, SOON] } else { [FIRST, NEXT] };
+                self.wait = if shown { next } else { first };
                 self.on = on.map(|n| (n, at, Instant::now()));
                 (self.quiet, self.drawn) = (false, false);
             }
@@ -117,5 +128,30 @@ mod tests {
         l.moved(None, (0.0, 0.0));
         l.at_once();
         assert_eq!(l.spot(), None);
+    }
+
+    /// With a pointer that has to rest the time begins again with every step, and not with the
+    /// trembling of a hand.
+    #[test]
+    fn a_pointer_that_moves_on_waits_again() {
+        let mut l = Label { rests: true, ..Label::default() };
+        l.moved(Some(1), (5.0, 5.0));
+        assert_eq!(l.wait, FIRST);
+        let begun = l.on.unwrap().2;
+        std::thread::sleep(Duration::from_millis(5));
+        l.moved(Some(1), (6.0, 6.0));
+        assert_eq!(l.on.unwrap().2, begun);
+        l.moved(Some(1), (16.0, 6.0));
+        assert!(l.on.unwrap().2 > begun);
+        // also where each step is a small one
+        let begun = l.on.unwrap().2;
+        std::thread::sleep(Duration::from_millis(5));
+        (1..=4).for_each(|n| l.moved(Some(1), (16.0 + n as f32, 6.0)));
+        assert!(l.on.unwrap().2 > begun);
+        // the next one while a label is there comes at once
+        l.at_once();
+        assert!(l.spot().is_some());
+        l.moved(Some(2), (30.0, 6.0));
+        assert_eq!(l.wait, SOON);
     }
 }

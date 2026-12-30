@@ -17,6 +17,8 @@ pub struct Window {
     /// The point it shows (world pixels).
     pub at: [f32; 2],
     pub zoom: f32,
+    /// The player has a say in that from now on: a match begins with one of the steps.
+    pub begun: bool,
     /// Who it stays with: id and unique number.
     pub follows: Option<(Id, u32)>,
     /// The next click on the map chooses what it shows.
@@ -28,7 +30,7 @@ pub struct Window {
 
 impl Default for Window {
     fn default() -> Self {
-        Self { at: [0.0; 2], zoom: 1.0, follows: None, choosing: false, wish: None, jump: false }
+        Self { at: [0.0; 2], zoom: 1.0, begun: false, follows: None, choosing: false, wish: None, jump: false }
     }
 }
 

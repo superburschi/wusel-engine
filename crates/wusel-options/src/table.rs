@@ -120,7 +120,7 @@ const USUAL_GOODS: Kind = Kind::Choice(&[
 ]);
 
 /// Name and explanation of a button in one box. The first: as the original shows them.
-const EXPLAIN: Kind = Kind::Choice(&[ORIGINAL, ("frame", "opt-explain-beside-frame"), ("line", "opt-explain-beside-line")]);
+const EXPLAIN: Kind = Kind::Choice(&[ORIGINAL, ("frame", "opt-explain-beside-frame"), ("line", "opt-explain-beside-line"), ("pointer", "opt-explain-beside-pointer")]);
 
 /// The mouse pointer while the map is dragged. The first: what that original shows, which is a sign
 /// of its own in some.
@@ -396,7 +396,9 @@ pub const OPTIONS: &[Opt] = &[
     local("help_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     local("map_words", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     // (before there was a third way, 0 and 1 were off and on)
-    local("explain_beside", C::Interface, &[S4], EXPLAIN, [0, 2, 2]),
+    local("explain_beside", C::Interface, &[S4], EXPLAIN, [0, 3, 3]),
+    // Settlers IV has it in `explain_beside`; the original of the others shows the name at once
+    local("tips_rest", C::Interface, &[S1, S2, S3, Widelands], Kind::Switch, [0, 1, 1]),
     local("report_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     personal("touch_buttons", C::Interface, &[S1, S2, S4, Widelands], Kind::Switch, [0, 1, 1]),
     local("replays", C::Interface, ALL, Kind::Switch, [0, 0, 1]),
@@ -492,6 +494,8 @@ pub const OPTIONS: &[Opt] = &[
     // the overview itself: a small handle on it changes this, too
     local("overview", C::Interface, &[S4], Kind::Choice(&[("classic", "opt-overview-classic"), ("modern", "opt-overview-modern")]), [0, 1, 1]),
     local("second_view", C::Interface, &[S4], Kind::Choice(&[ORIGINAL, ("off", "sp-off")]), [0, 0, 0]),
+    // the original's three steps are 10, 24 and 48 pixels for a step of the map, and it begins with the second
+    local("view_farther", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("to_the_edges", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local(
         "message_list",

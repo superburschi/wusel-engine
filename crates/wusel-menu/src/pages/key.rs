@@ -29,7 +29,14 @@ pub struct Keyed {
     pub teams: [u8; 2],
     /// What the match on it begins with (Settlers IV).
     pub wish: super::chance::Wish,
+    /// What lies in the system's clipboard, if it is a map of ours (see [`Menu::clipboard`]).
+    pub clip: Option<String>,
+    /// Somebody has just copied or pasted one: which of the buttons says so, and until when.
+    pub done: Option<(&'static str, f64)>,
 }
+
+/// So long a button says that it is done, in seconds.
+const DONE: f64 = 1.2;
 
 /// Letters of a typed key, and of what may stand around it.
 pub(crate) const TYPED: usize = 24;
@@ -248,7 +255,7 @@ impl Menu {
         self.show_key(key);
     }
 
-    fn show_key(&mut self, key: MapKey) {
+    pub(crate) fn show_key(&mut self, key: MapKey) {
         let k = &mut self.at.keyed;
         (k.key, k.wrong, k.shown) = (Some(key), None, true);
         self.out(Out::MakeKey(key));
@@ -423,8 +430,9 @@ impl Menu {
             }
             (What::Press, "copy") => {
                 // (the page of the original takes nothing but the key)
-                self.out(Out::Copy(if game_of(&key) == GameId::S4 { key.to_string() } else { key.title() }));
-                ui.notify(&self.t("copied"), 2.5);
+                let text = if game_of(&key) == GameId::S4 { key.to_string() } else { key.title() };
+                self.out(Out::Copy(text.clone()));
+                self.is_copied(ui, Some(text));
             }
             (What::Press, "paste") => self.out(Out::Paste),
             (What::Press, "take") if self.at.keyed.wrong.is_none() => {
@@ -442,8 +450,56 @@ impl Menu {
     pub(crate) fn pasted_key(&mut self, ui: &mut Ui, text: &str) -> bool {
         let Some(key) = key_in(text).filter(|k| self.key_games().contains(&game_of(k))) else { return false };
         self.take_key(key);
+        if self.is_page_of_four() {
+            self.at.keyed.done = Some(("paste", ui.now() + DONE));
+        }
         self.open(ui, "map-key");
         true
+    }
+
+    /// The page that shows what can be pasted: it wants to know what lies in the clipboard whenever it opens or
+    /// somebody comes back to the window. Where the system tells people each time that somebody has read it, nobody
+    /// does before they ask for it.
+    pub fn wants_clipboard(&self) -> bool {
+        self.is_page_of_four() && !self.world.can.phone && ["map-key", "generator"].contains(&self.page())
+    }
+
+    /// That is what lies there now. Only a map of ours is kept, of any other text nothing.
+    pub fn clipboard(&mut self, ui: &mut Ui, text: &str) {
+        // (somebody may have copied a whole book: nobody waits until that is read)
+        let is_ours = text.len() <= wusel_share::MOST
+            && (key_in(text).is_some_and(|k| game_of(&k) == GameId::S4) || wusel_share::find(text).is_ok_and(|s| s.kind == wusel_share::Kind::Map));
+        let clip = is_ours.then(|| text.to_owned());
+        if self.at.keyed.clip != clip {
+            self.at.keyed.clip = clip;
+            self.refresh(ui);
+        }
+    }
+
+    /// What is kept of it.
+    pub fn at_clipboard(&self) -> Option<&str> {
+        self.at.keyed.clip.as_deref()
+    }
+
+    /// There is something to paste: another map than the one that is shown.
+    pub(crate) fn may_paste(&self, now: Option<MapKey>) -> bool {
+        self.world.can.phone || self.at.keyed.clip.as_deref().is_some_and(|c| key_in(c).is_none_or(|k| Some(k) != now))
+    }
+
+    /// It is said on the button itself on the page of Settlers IV, else in a few words.
+    pub(crate) fn is_copied(&mut self, ui: &mut Ui, text: Option<String>) {
+        if self.is_page_of_four() {
+            (self.at.keyed.clip, self.at.keyed.done) = (text, Some(("copy", ui.now() + DONE)));
+        } else {
+            ui.notify(&self.t("copied"), 2.5);
+        }
+    }
+
+    /// Every frame: a button has said for long enough that it is done.
+    pub fn done_long_enough(&mut self, ui: &mut Ui) {
+        if self.at.keyed.done.take_if(|(_, until)| *until <= ui.now()).is_some() {
+            self.refresh(ui);
+        }
     }
 }
 

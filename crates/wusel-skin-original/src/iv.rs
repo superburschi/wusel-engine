@@ -282,6 +282,11 @@ pub fn pictures(folder: &Path, german: bool, fine: bool) -> Result<Vec<(String, 
     let dice = Image { w, h, rgba };
     p.add_large("iv.dice-lit", art::lit(&dice, 1.25));
     p.add_large("iv.dice", dice);
+    for (name, s) in KEY_SIGNS {
+        let i = key_sign(s);
+        p.add_large(&format!("{name}-lit"), art::lit(&i, 1.2));
+        p.add_large(name, i);
+    }
     p.add_large("iv.dot", dot(false));
     p.add_large("iv.dot-on", dot(true));
     p.add_large("iv.folder", folder_sign());
@@ -298,12 +303,6 @@ pub fn pictures(folder: &Path, german: bool, fine: bool) -> Result<Vec<(String, 
     }
     for (name, n) in [("easy", 210), ("normal", 212)] {
         p.add(&format!("iv.level.{name}"), get(n)?);
-    }
-    // a key of a map taken along (two scrolls), and brought here (one into a chest)
-    for (name, n) in [("iv.copy", 15), ("iv.paste", 23)] {
-        let i = Source::of(folder, 18, fine).and_then(|s| s.get(n)).or_else(|_| get(15))?;
-        p.add(&format!("{name}-lit"), art::lit(&i, 1.3));
-        p.add(name, i);
     }
 
     // each button: as it is, under the pointer, pressed. The game has them in one size, so low that
@@ -390,6 +389,12 @@ fn web(globe: &Image, random: &Image, land: &Image, k: u32) -> Image {
 /// The colours of an edge that is cut into the board: in the shade at the left and above, in the light on the other sides.
 const SHADE: [u8; 4] = [18, 23, 10, 255];
 const LIGHT: [u8; 4] = [196, 194, 132, 190];
+/// What a match on a random map is called.
+const GOLD: [u8; 4] = [255, 225, 74, 255];
+/// So much further from a well than its stones stand the things that are wider than these.
+const AWAY: f32 = 3.5;
+/// What stands beside the key of a map.
+const KEY_SIGNS: [(&str, Sign); 3] = [("iv.copy", Sign::Copy), ("iv.paste", Sign::Paste), ("iv.done", Sign::Check)];
 
 /// A field that lies a little deeper than the board, 8 pixels of edge.
 fn sunk() -> Image {
@@ -534,6 +539,82 @@ fn dot(on: bool) -> Image {
             _ => [34.0 + 34.0 * (y / mid + 1.0) / 2.0, 20.0 + 22.0 * (y / mid + 1.0) / 2.0, 11.0 + 12.0 * (y / mid + 1.0) / 2.0],
         };
         p.copy_from_slice(&[c[0].min(255.0) as u8, c[1].min(255.0) as u8, c[2].min(255.0) as u8, (255.0 * seen) as u8]);
+    }
+    i
+}
+
+/// What takes the key of a map along (two sheets), what brings one here (a sheet on a board, with a red arrow into it), and
+/// that it is done: painted like the things of the game, with light from the upper left.
+fn key_sign(of: Sign) -> Image {
+    const SIDE: u32 = 120;
+    type Point = (f32, f32);
+    // how far inside of a box around `at` with round corners, which leans a little
+    fn sheet((x, y): Point, at: Point, half: Point, lean: f32, c: f32) -> f32 {
+        let ((sin, cos), (x, y)) = (lean.sin_cos(), (x - at.0, y - at.1));
+        let (dx, dy) = ((x * cos + y * sin).abs() - half.0 + c, (y * cos - x * sin).abs() - half.1 + c);
+        c - dx.max(0.0).hypot(dy.max(0.0)) - dx.max(dy).min(0.0)
+    }
+    // how far inside of a line from `a` to `b`
+    fn stroke((x, y): Point, a: Point, b: Point, half: f32) -> f32 {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let t = (((x - a.0) * dx + (y - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+        half - (x - a.0 - t * dx).hypot(y - a.1 - t * dy)
+    }
+    const PAPER: [f32; 3] = [246.0, 222.0, 164.0];
+    const INK: [f32; 3] = [140.0, 92.0, 46.0];
+    const WOOD: [f32; 3] = [150.0, 88.0, 40.0];
+    const GOLD: [f32; 3] = [236.0, 186.0, 78.0];
+    const RUBY: [f32; 3] = [214.0, 34.0, 92.0];
+    // one thing over the others: a dark line around it, a light edge above and a dark one below
+    let mut i = art::empty(SIDE, SIDE);
+    let mut lay = |c: [f32; 3], rim: f32, inside: &dyn Fn(Point) -> f32| {
+        for (n, p) in i.rgba.chunks_exact_mut(4).enumerate() {
+            let at = ((n as u32 % SIDE) as f32 + 0.5, (n as u32 / SIDE) as f32 + 0.5);
+            let d = inside(at);
+            if d <= -1.0 - rim {
+                continue;
+            }
+            // (which way the edge looks: to the light, or away from it)
+            let faces = inside((at.0 + 1.5, at.1 + 1.5)) - inside((at.0 - 1.5, at.1 - 1.5));
+            let edge = (1.0 - (d - 1.0) / 7.0).clamp(0.0, 1.0) * (faces / 4.0).clamp(-1.0, 1.0);
+            let shade = 1.1 - 0.32 * (at.0 + at.1) / (2.0 * SIDE as f32) + if edge > 0.0 { 0.34 * edge } else { 0.5 * edge };
+            let own = d.clamp(0.0, 1.0);
+            let color = c.map(|c| (c * if rim > 0.0 { shade } else { 1.0 }).min(255.0) * own);
+            let over = (d + rim).clamp(0.0, 1.0);
+            let was = f32::from(p[3]) / 255.0;
+            let all = over + was * (1.0 - over);
+            if all <= 0.0 {
+                continue;
+            }
+            let dark = [34.0, 18.0, 6.0].map(|c: f32| c * (1.0 - own));
+            for k in 0..3 {
+                p[k] = (((color[k] + dark[k]) * over + f32::from(p[k]) * was * (1.0 - over)) / all) as u8;
+            }
+            p[3] = (all * 255.0) as u8;
+        }
+    };
+    match of {
+        Sign::Copy => {
+            for (at, lean) in [((46.0, 48.0), -0.14), ((72.0, 68.0), 0.07)] {
+                lay(PAPER, 5.0, &|p| sheet(p, at, (31.0, 39.0), lean, 5.0));
+                for (n, long) in [17.0, 19.0, 11.0].into_iter().enumerate() {
+                    let y = at.1 - 17.0 + 16.0 * n as f32;
+                    lay(INK, 0.0, &|p| stroke(p, (at.0 - 18.0, y - 18.0 * lean), (at.0 - 18.0 + 2.0 * long, y + (2.0 * long - 18.0) * lean), 3.2));
+                }
+            }
+        }
+        Sign::Paste => {
+            lay(WOOD, 5.0, &|p| sheet(p, (60.0, 63.0), (42.0, 48.0), 0.0, 9.0));
+            lay(PAPER, 2.0, &|p| sheet(p, (60.0, 67.0), (32.0, 38.0), 0.0, 3.0));
+            lay(GOLD, 4.0, &|p| sheet(p, (60.0, 18.0), (21.0, 10.0), 0.0, 6.0));
+            let head = |p: Point| {
+                // (a triangle that points down)
+                let (x, y) = ((p.0 - 60.0).abs(), p.1);
+                (y - 64.0).min((94.0 - y - x * 1.2) / 1.56)
+            };
+            lay(RUBY, 4.0, &|p| head(p).max(sheet(p, (60.0, 54.0), (9.0, 16.0), 0.0, 2.0)));
+        }
+        _ => lay(GOLD, 5.0, &|p| stroke(p, (24.0, 62.0), (48.0, 88.0), 10.0).max(stroke(p, (48.0, 88.0), (96.0, 30.0), 10.0))),
     }
     i
 }
@@ -1134,12 +1215,6 @@ impl Places {
     }
 }
 
-/// A picture of the game that can be pressed.
-fn pressed(i: &Item, name: &str, (w, h): (f32, f32), z: f32) -> Node {
-    let pic = picture(id(name), w * z, h * z).stages(&format!("{name}-lit"), "", "");
-    board::acts(i, press(i.id, stack(vec![pic.anchor(0.5, 0.5)]).fill()).look("stone")).help(if i.help.is_empty() { &i.name } else { &i.help })
-}
-
 /// One of several, as the game has it: a small word, below it the value in a well, and a stone at each side.
 fn field_of(b: &mut Ground, e: &Entry, x: f32, y: f32, w: f32, theme: &Theme) {
     let z = b.z;
@@ -1151,6 +1226,21 @@ fn field_of(b: &mut Ground, e: &Entry, x: f32, y: f32, w: f32, theme: &Theme) {
     }
 }
 
+/// What somebody types, as [`field_of`] has what they choose.
+fn written(b: &mut Ground, e: &Entry, x: f32, y: f32, w: f32, theme: &Theme) {
+    let Value::Text { text, hint, most } = &e.value else { return };
+    b.put(fitting(&e.name, w - 4.0, b.z * 1.08, theme).tone(Tone::Note).centered().wide(), x, y, w, 15.0);
+    b.put(field(text, hint, *most).id(e.id).off(e.off).centered().wide(), x + 16.0, y + 16.0, w - 32.0, 24.0);
+}
+
+/// A sign to press at the end of such a well, where a choice has its stones. (What it does is seen at once, so nothing is said
+/// about it, and the sign of its key takes no room from it.)
+fn beside(b: &mut Ground, i: &Item, what: Node, at: f32, y: f32) {
+    let quiet = Item { help: "".into(), note: "".into(), ..i.clone() };
+    let n = press(i.id, stack(vec![what.anchor(0.5, 0.5)]).fill()).look("stone").hint_over();
+    b.put(board::acts(&quiet, n), at - 13.0, y + 13.0, 26.0, 30.0);
+}
+
 /// A line that is cut in, between two groups.
 fn between(b: &mut Ground, x: f32, y: f32, w: f32) {
     let one = 1.0 / b.z.min(1.0);
@@ -1160,7 +1250,8 @@ fn between(b: &mut Ground, x: f32, y: f32, w: f32) {
 
 /// The page of the random maps: on the left everything there is to set, on the right those that were played last, and the land.
 fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
-    let (Some(Body::Options(all)), Some(Body::Pick(modes))) = (page.part("main"), page.part("modes")) else { return false };
+    // (our own generator has a page like the others, too)
+    let Some(Body::Options(all)) = page.part("main").filter(|b| matches!(b, Body::Options(l) if l.iter().any(|e| e.id == id("key-preview")))) else { return false };
     let fields: Vec<&Entry> = all.iter().filter(|e| matches!(e.value, Value::Choice { .. })).collect();
     let [generator, size, mirror, land, ores, goods, goal, players, peace] = fields[..] else { return false };
     if !Places::fits(b, room, 24.0) {
@@ -1170,43 +1261,61 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     let (x, l) = (p.x, p.left);
     b.ornament(space().look("sunk"), x, FROM, l, HIGH);
 
-    // the ways most people play, and last that it is none of them
-    let wide = l - 24.0;
-    modes_row(b, modes, x + 16.0, 123.0, wide, theme);
-    between(b, x + 12.0, 157.0, wide);
-
+    // (the rows and what is typed below them share the height)
+    let line = |n: usize| 132.0 + 54.0 * n as f32;
     let a = (l - 28.0) / 2.0;
     let (f, at) = (a - 8.0, |n: usize| x + 14.0 + n as f32 * a);
     for (n, e) in [generator, size, mirror, land, ores, goods, goal].into_iter().enumerate() {
-        field_of(b, e, at(n % 2), 164.0 + 45.0 * (n / 2) as f32, f, theme);
+        field_of(b, e, at(n % 2), line(n / 2), f, theme);
     }
     let half = f / 2.0 - 3.0;
-    field_of(b, players, at(1), 299.0, half - 14.0, theme);
-    field_of(b, peace, at(1) + half - 8.0, 299.0, half + 14.0, theme);
-    between(b, x + 12.0, 349.0, wide);
+    field_of(b, players, at(1), line(3), half - 11.0, theme);
+    field_of(b, peace, at(1) + half - 5.0, line(3), half + 11.0, theme);
+    between(b, x + 12.0, 351.0, l - 24.0);
 
-    // what is typed, and beside it the die, and what takes a key along and brings one
+    // what is typed, in the wells of the page: before the number the map before, behind it the next or the die; before the
+    // key what brings one here, if there is one, and behind it what takes it along
     let button = |slot: &str, name: &str| match page.part(slot) {
         Some(Body::Items(l)) => l.items.iter().find(|i| i.id == id(name)),
         _ => None,
     };
-    let texts = all.iter().filter_map(|e| if let Value::Text { text, hint, most } = &e.value { Some((e, text, hint, *most)) } else { None });
-    for (n, (e, text, hint, most)) in texts.take(2).enumerate() {
-        let y = 355.0 + 52.0 * n as f32;
-        let w = if n == 0 { l - 122.0 } else { l - 210.0 };
-        b.put(fitting(&e.name, w, z * 1.08, theme).tone(Tone::Note), x + 18.0, y, w, 15.0);
-        b.put(field(text, hint, most).id(e.id).help(&e.help).wide(), x + 14.0, y + 16.0, w, 28.0);
+    let mut typed = all.iter().filter(|e| matches!(e.value, Value::Text { .. }));
+    let (from, w) = (x + 14.0, 2.0 * a - 8.0);
+    let (before, behind) = (from + 6.0, from + w - 6.0);
+    let (y, low) = (365.0, 419.0);
+    if let Some(e) = typed.next() {
+        written(b, e, from, y, w, theme);
+        for (name, at) in [("undo", before), ("reseed", behind)] {
+            let Some(i) = button("act", name) else { continue };
+            match i.sign {
+                Some(Sign::Dice) => beside(b, i, picture(id("iv.dice"), 24.0 * z, 24.0 * z).stages("iv.dice-lit", "", ""), at + AWAY, y),
+                // (as large as the stones of a choice are, and where they are)
+                s => beside(b, i, sign(s.unwrap_or(Sign::Left), 30.0), at, y),
+            }
+        }
     }
-    if let Some(i) = button("act", "reseed") {
-        b.put(pressed(i, "iv.dice", (34.0, 34.0), z), x + l - 56.0, 367.0, 38.0, 38.0);
+    match (typed.next(), button("more", "copy")) {
+        (Some(e), _) => written(b, e, from, low, w, theme),
+        // (our own maps have no key, but a text with all of it)
+        (_, Some(i)) => {
+            b.put(fitting(&i.name, w - 4.0, z * 1.08, theme).tone(Tone::Note).centered().wide(), from, low, w, 15.0);
+            b.ornament(space().plate(Plate::Field), from + 16.0, low + 16.0, w - 32.0, 24.0);
+            b.put(fitting(&i.note, w - 60.0, z, theme).centered().wide(), from + 30.0, low + 16.0, w - 60.0, 24.0);
+        }
+        _ => {}
     }
-    if let Some(i) = button("act", "undo") {
-        let arrow = stack(vec![sign(Sign::Left, 22.0 * z).anchor(0.5, 0.5)]).fill();
-        b.put(board::acts(i, press(i.id, arrow).look("stone")).help(if i.help.is_empty() { &i.name } else { &i.help }), x + l - 98.0, 367.0, 38.0, 38.0);
-    }
-    for (name, of, from) in [("paste", "iv.paste", 186.0), ("copy", "iv.copy", 98.0)] {
-        if let Some(i) = button("more", name) {
-            b.put(pressed(i, of, (88.0, 41.0), z), x + l - from, 415.0, 88.0, 41.0);
+    for (name, usual, at) in [("paste", Sign::Paste, before), ("copy", Sign::Copy, behind + AWAY)] {
+        let i = button("more", name);
+        let done = i.is_some_and(|i| i.sign == Some(Sign::Check));
+        let one = |s: Sign, seen: bool| {
+            let of = KEY_SIGNS.iter().find(|k| k.1 == s).map_or("", |k| k.0);
+            picture(id(of), 22.0 * z, 22.0 * z).stages(&format!("{of}-lit"), "", "").fades(id(name).at(s as usize), seen).anchor(0.5, 0.5)
+        };
+        let what = stack(vec![one(usual, i.is_some() && !done), one(Sign::Check, done)]);
+        match i {
+            Some(i) => beside(b, i, what, at, low),
+            // (it fades where it was)
+            None => b.ornament(what, at - 13.0, low + 13.0, 26.0, 30.0),
         }
     }
 
@@ -1250,8 +1359,10 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
         b.put(lines, p.at + 7.0, FROM + 26.0, p.info - 10.0, many * 26.0);
     }
 
-    let Some(Body::Story { text, pic, .. }) = page.part("story") else { return true };
+    let Some(Body::Story { title, text, pic }) = page.part("story") else { return true };
     let (left, top) = p.land(b, *pic);
+    // (what people call a match like that stands in the corner that the slanted land leaves free)
+    b.put(fitting(title, p.land.0 * 0.29, z * 1.45, theme).tone(Tone::Is(GOLD)), left + 2.0, top + 2.0, p.land.0 * 0.29, 24.0);
     if let Some((e, on)) = all.iter().find_map(|e| if let Value::Switch(on) = e.value { Some((e, on)) } else { None }) {
         let w = p.land.0;
         b.put(row(vec![switch(on).id(e.id).help(&e.help), fitting(&e.name, w - 44.0, z, theme).wide()]).gap(6.0 * z), left + 2.0, top + p.land.1 + 4.0, w, 28.0);
@@ -1270,25 +1381,6 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
 fn corners(b: &mut Ground, x: f32, y: f32, w: f32, h: f32) {
     // (over the button, not below it as an ornament would be)
     b.put(space().look("corners"), x - 4.0, y - 4.0, w + 8.0, h + 8.0);
-}
-
-/// The ways most people play, side by side, and last that it is none of them. The answer: where they end.
-fn modes_row(b: &mut Ground, modes: &Pick, x: f32, y: f32, wide: f32, theme: &Theme) {
-    let z = b.z;
-    let word = (board::wide(&modes.name, Role::Label, theme) * SMALL / z + 14.0).min(wide * 0.26);
-    b.put(fitting(&modes.name, word, z, theme).tone(Tone::Note), x, y, word, 28.0);
-    let (mut from, last) = (x + 2.0 + word, modes.names.len() - 1);
-    let own = (wide - word - 12.0 - 2.0 * 68.0).min(112.0);
-    for (n, name) in modes.names.iter().enumerate() {
-        let (w, on) = (if n == last { own } else { 60.0 }, n == modes.at);
-        let what = press(modes.id.at(n), row(vec![fitting(name, w - 16.0, z, theme).centered().wide()])).look("act");
-        let help = modes.notes.get(n).map_or("", |h| &**h);
-        b.put(what.picks(modes.id, n, true).off(n == last && !on).help(help), from, y + 1.0, w, 26.0);
-        if on {
-            corners(b, from, y + 1.0, w, 26.0);
-        }
-        from += w + 8.0;
-    }
 }
 
 /// A choice that opens a list below it: its name, and the value in a well. A list of rules, or a pick.

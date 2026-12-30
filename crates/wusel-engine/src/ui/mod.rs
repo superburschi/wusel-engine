@@ -1276,6 +1276,7 @@ impl Ui {
 
     pub fn mouse_move(&mut self, x: f32, y: f32) {
         self.pointer = (x, y);
+        self.label.rests = explain::at_pointer(self.touch);
         self.glance.pulled(x, y);
         self.pull_below((x, y));
         self.lesson_pulled(x, y);
@@ -1858,6 +1859,11 @@ impl Ui {
                     };
                     if img > 0 || (zero_ok && st.pressed) {
                         let gfx = sets.get(set).unwrap();
+                        // (our own magnifier is that of the original, smaller than its smallest)
+                        let (at, times) = match k.id == tables::WINDOW_FARTHER.0 && ci == tables::WINDOW {
+                            true => ([at[0] + 15.0 * (1.0 - in_land::SMALLER), at[1] + 15.0 * (1.0 - in_land::SMALLER)], in_land::SMALLER),
+                            false => (at, times),
+                        };
                         if let Some(s) = self.image(device, queue, cache, gfx, img, variant) {
                             batch.push_scaled(&s, at, times, [255; 4]);
                         }

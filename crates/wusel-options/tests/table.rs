@@ -184,6 +184,7 @@ fn shared_or_personal() {
         "help_button",
         "map_words",
         "explain_beside",
+        "tips_rest",
         "report_button",
         "touch_buttons",
         "replays",
@@ -266,6 +267,8 @@ fn shared_or_personal() {
         "stock_view",
         // (every number of it is on one of the pages)
         "overview",
+        // the main view shows as much
+        "view_farther",
         "to_the_edges",
         "message_list",
         "chat_see_through",

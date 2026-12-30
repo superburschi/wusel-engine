@@ -44,7 +44,45 @@ fn place([wide, high]: [f32; 2], left: f32, taken: &[Rect]) -> Option<Rect> {
     })
 }
 
+/// Where the four magnifiers are, the one that shows most first.
+const FOUR: [u16; 4] = [14, 48, 82, 116];
+/// How large ours is drawn beside the smallest of the original's.
+pub(super) const SMALLER: f32 = 0.72;
+
+/// The page with the second view has a fourth magnifier, or has it no more.
+fn with_farther(page: &mut Container, original: &Container, on: bool) {
+    let (id, _) = tables::WINDOW_FARTHER;
+    let there = page.controls.iter().any(|k| k.id == id);
+    if there == on {
+        return;
+    }
+    page.controls.clone_from(&original.controls);
+    let Some(small) = original.controls.iter().find(|k| k.id == tables::WINDOW_ZOOMS[0].0).filter(|_| on) else { return };
+    page.controls.push(Control { id, ..small.clone() });
+    for (id, x) in [id].into_iter().chain(tables::WINDOW_ZOOMS.map(|z| z.0)).zip(FOUR) {
+        page.controls.iter_mut().filter(|k| k.id == id).for_each(|k| k.x = x);
+    }
+}
+
 impl Ui {
+    /// Once per frame: how many magnifiers the second view has, and which step a match begins with
+    /// (option `view_farther`). A lesson speaks of the original's.
+    pub(super) fn settle_view(&mut self) {
+        let on = crate::options::on("view_farther") && !self.script.tutorial_game;
+        if !self.window.begun {
+            self.window.begun = true;
+            if on {
+                self.window.zoom = tables::WINDOW_FARTHER.1;
+            }
+        }
+        let Some(now) = self.dat.containers[tables::WINDOW].as_mut() else { return };
+        let original = self.script.windows.entry(tables::WINDOW).or_insert_with(|| now.clone());
+        with_farther(now, original, on);
+        if let Some(k) = self.ctl(tables::WINDOW, tables::WINDOW_FARTHER.0) {
+            k.tip = Some(tr!("ui-view-farther"));
+        }
+    }
+
     /// Where the window over the land is, if it is open.
     pub(super) fn view_in_land(&self) -> Option<Rect> {
         self.modern.below.in_land

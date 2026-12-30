@@ -806,6 +806,7 @@ fn options(state: &wusel_s2::State, game: GameId) -> s2::Options {
     s2::Options {
         // what the rules allow has its buttons
         ui: wusel_ui_s2::Options {
+            tips_rest: on("tips_rest"),
             order_tools: rules.tool_ordering,
             harbor_soldiers: rules.sea_attack != wusel_s2::settings::SeaAttack::Off,
             diplomacy: !state.settings.locked_teams,

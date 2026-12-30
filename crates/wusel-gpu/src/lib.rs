@@ -16,6 +16,7 @@ pub mod stays;
 pub mod parts;
 pub mod pointer;
 mod quick;
+pub mod rests;
 pub mod rows;
 pub mod shot;
 pub mod sprite;

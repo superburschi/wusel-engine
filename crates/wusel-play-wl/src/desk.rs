@@ -193,7 +193,7 @@ pub fn paint(place: &Place, a: Around, pen: &mut Pen, banner: Option<&str>, belo
     crate::overlay::texts(place, a, banner, below, pen);
     let hidden = a.options.hide_dragging && place.drags_map().is_some();
     if !place.touch && !place.waiting && !hidden {
-        if !place.is_dragging() {
+        if !place.is_dragging() && place.names(a.options) {
             tip(place, pen);
         }
         if a.options.pointer_size <= 0.0 {
