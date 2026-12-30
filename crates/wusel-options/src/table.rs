@@ -49,7 +49,7 @@ pub const EXPERIMENTAL: [&str; 3] = ["dark_tribe", "more_tribes", "view_3d"];
 /// works as in the original there until somebody asks for experimental things (option `experimental`), whatever their
 /// preset says. The other games have it as the preset says. Whatever is approved leaves this list, and nothing else has
 /// to be changed.
-pub const WAITING: [&str; 16] = [
+pub const WAITING: [&str; 13] = [
     // the "?" at the panel; the key for the help stays
     "help_button",
     "chains_button",
@@ -57,13 +57,10 @@ pub const WAITING: [&str; 16] = [
     // the page over the match, and the list in words: until then the savegames are where they were
     "save_page",
     "players_page",
-    "house_signs",
     "house_damage",
     "placement_preview",
     "destination_list",
     "ask_crush",
-    "many_houses",
-    "take_back",
     "strongest_in",
     "signals",
     "map_drawing",
