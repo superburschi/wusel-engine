@@ -283,7 +283,7 @@ impl Game {
                     let source = Source { good: p.good, at: (e.pos.x, e.pos.y), left, fresh, stored: false };
                     // (each pile every other time)
                     let turn = (self.tick / 16 + e.id as u32) % 2 == 0;
-                    if turn && (fresh && left >= 2 || p.role == PileRole::Anywhere) {
+                    if turn && (fresh && left >= 2 || p.role == PileRole::Anywhere || self.is_cleared(e.id)) {
                         r.full.push(r.piles.len());
                     }
                     r.piles.push((source, e.id));

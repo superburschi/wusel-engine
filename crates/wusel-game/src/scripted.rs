@@ -195,8 +195,19 @@ impl Game {
             // others until it goes on
             let input = |p: &Id| self.entities.pile(*p).is_some_and(|p| matches!(p.role, PileRole::Deliver | PileRole::Trade));
             let own = self.entities.building(id).map_or(&[][..], |b| &b.piles[..]);
-            let own: Vec<Id> = own.iter().copied().filter(input).collect();
+            let mut own: Vec<Id> = own.iter().copied().filter(input).collect();
+            let material = self.entities.building(id).and_then(|b| b.site.as_ref()).map_or([0; 3], |s| s.piles);
+            if on {
+                own.extend(material.iter().filter(|&&p| p != 0));
+            }
             self.carriers_let_go(&own, false);
+            if on {
+                self.carriers_turn_back(&own);
+            }
+            // (from now on somebody may have to carry it away)
+            for p in material.into_iter().filter(|&p| p != 0 && !on) {
+                self.sched.register(p, crate::eco::PILE_TICKS);
+            }
         }
         if !on {
             // a stopped building's requests are removed

@@ -121,19 +121,22 @@ impl Game {
             return;
         }
         if role == PileRole::Deliver && space && good != 0 {
+            // (whoever is to work there finds it ready; in the original he has to be there first)
+            let early = self.tweaks.small_repairs;
             let ok = self
                 .entities
                 .building(bld)
-                .is_some_and(|b| b.working && b.worker_inside);
+                .is_some_and(|b| b.working && (b.worker_inside || early));
             if ok {
                 self.requests[good as usize].push(bld);
             }
         }
+        let cleared = self.is_cleared(id);
         // hauling to storage (in the balanced order it waits with all others, `haul.rs`)
-        if self.tweaks.transport_order == 0 && ((role == PileRole::Production && avail >= 2) || (role == PileRole::Anywhere && avail >= 1)) {
+        if self.tweaks.transport_order == 0 && ((role == PileRole::Production && avail >= 2) || ((role == PileRole::Anywhere || cleared) && avail >= 1)) {
             self.request_space(id);
         }
-        if matches!(
+        if cleared || matches!(
             role,
             PileRole::Production | PileRole::Deliver | PileRole::Anywhere
         ) {
@@ -161,6 +164,15 @@ impl Game {
             .or_else(|| self.trade_input_slot(b, good)) // market/port export slots (trade.rs)
     }
 
+    /// What was brought to a house or a building site that stands still now is carried away, to whoever needs it or else
+    /// to a storage (`Tweaks::small_repairs`). Computer players stop theirs for a moment again and again, and keep it.
+    pub(crate) fn is_cleared(&self, id: Id) -> bool {
+        let Some(p) = self.entities.pile(id).filter(|p| self.tweaks.small_repairs && matches!(p.role, PileRole::Deliver | PileRole::Site)) else {
+            return false;
+        };
+        self.entities.building(p.building).is_some_and(|b| !b.working) && self.entities.get(p.building).is_some_and(|e| self.ai_level(e.owner) == 0)
+    }
+
     pub(crate) fn pile_offered(&self, id: Id) -> bool {
         let Some(p) = self.entities.pile(id) else {
             return false;
@@ -176,7 +188,7 @@ impl Game {
                 .entities
                 .building(p.building)
                 .is_some_and(|b| !b.working),
-            PileRole::Site => false,
+            PileRole::Site => self.is_cleared(id),
         }
     }
 
