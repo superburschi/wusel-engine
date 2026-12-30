@@ -86,6 +86,10 @@ mod session {
                     let session = unsafe { (self.calls.create)(self.calls.manager, threads.as_ptr(), threads.len(), GOAL.as_nanos() as i64) };
                     log::info!("the system {} how fast the processor has to be for {} threads", if session.is_some() { "is told" } else { "does not want to know" }, threads.len());
                     self.open = session.map(|session| (session, threads));
+                    // (whoever does not want to know is not asked again and again)
+                    if self.open.is_none() {
+                        self.left = u32::MAX;
+                    }
                 }
             }
             self.left -= 1;
