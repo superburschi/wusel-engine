@@ -1183,5 +1183,6 @@
  "At the start the name of the program stands there in its golden letters, no longer in plain blue": "启动时程序名称以金色字样显示，不再是朴素的蓝字",
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "工人物语3：实力相同的军队无论从地图哪一侧进攻，胜算都相同",
  "The explanation of a button does not cover the preview of a new map any more": "按钮说明不再遮挡新地图的预览",
- "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "随机地图：按 N 显示下一张，按 Shift+N 找回上一张，骰子旁边也有按钮"
+ "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "随机地图：按 N 显示下一张，按 Shift+N 找回上一张，骰子旁边也有按钮",
+ "Android: the menu of The Settlers IV from GOG always lists its own matches and campaigns, and whoever has only one game is no longer asked which one": "Android：GOG 版《工人物语4》的菜单始终只列出它自己的对局和战役；只有一款游戏的玩家也不再被询问要选哪一款"
 }

@@ -491,6 +491,9 @@ impl Home {
     /// For the start of the program: with one game its own menu is the first that is seen, and with it
     /// come the pictures of its first question.
     fn prepare_first(gpu: &Gpu, size: (u32, u32)) -> Prepared {
+        // (which game it is follows from the folders)
+        #[cfg(target_os = "android")]
+        crate::android::read_later();
         gather::settle_widelands();
         let one = Self::settle_the_only_game();
         let kept = settings::get();
@@ -677,8 +680,13 @@ impl Home {
         let newest = ready.newest && crate::updater::comes_first() && world.installing.is_none();
         let under = Under { before: newest, ..ready.under };
         let look = Look::new(screen(size).unit(), under);
-        if newest {
-            world.only = look.which.only(under);
+        // (they belong together: a menu that looks like one game and lists the matches of another helps nobody)
+        if !look.is_fixed() {
+            let only = look.which.only(under);
+            if world.only != only && !newest {
+                log::warn!("the menu was prepared for {:?} and is {:?} now", ready.look.0, look.which);
+            }
+            world.only = only;
         }
         let mut fonts = fonts();
         let pictures = match ready.look == (look.which, look.unit) && !ready.under.dressed {
