@@ -93,8 +93,8 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Talk => plate(at, [0.0, -0.2], [0.86, 0.58], 0.34).min(stroke(at, [-0.28, 0.25], [-0.52, 0.8], [0.2, 0.03])),
         Sign::Note => stroke(at, [0.0, -0.72], [0.0, 0.2], [0.27, 0.13]).min(x.hypot(y - 0.68) - 0.22),
         Sign::More => plate(at, [0.0, 0.0], [0.8, 0.22], 0.08).min(plate(at, [0.0, 0.0], [0.22, 0.8], 0.08)),
-        // (its point, a little apart from the wood)
-        Sign::Edit => stroke(at, [0.6, -0.6], [0.44, -0.44], [0.3, 0.3]).min(stroke(at, [0.12, -0.12], [-0.34, 0.34], [0.3, 0.3])).min(stroke(at, [-0.62, 0.62], [-0.86, 0.86], [0.2, 0.02])),
+        // (a pencil, and the line it writes)
+        Sign::Edit => stroke(at, [0.62, -0.66], [-0.3, 0.26], [0.25, 0.25]).min(stroke(at, [-0.3, 0.26], [-0.66, 0.62], [0.25, 0.02])).min(plate(at, [0.12, 0.84], [0.8, 0.12], 0.05)),
         Sign::Done => stroke(at, [-0.72, 0.12], [-0.22, 0.62], [0.15, 0.2]).min(stroke(at, [-0.22, 0.62], [0.74, -0.62], [0.2, 0.15])),
         Sign::Up => arrow(at, -0.34),
         Sign::Down => arrow([x, -y], -0.34),

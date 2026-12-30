@@ -1236,6 +1236,7 @@ pub const GROUPS: &[Group] = &[
     of(
         "s4",
         &[
+            ("", &["overview"]),
             ("picture", &["ground_set", "hd_graphics", "hd_ground", "soft_pictures"]),
             ("handling", &["side_columns", "large_map", "house_signs", "work_area", "ask_crush"]),
             ("play", &["settler_limit", "transport_order"]),

@@ -1288,8 +1288,10 @@ impl Ui {
         let (rows, high) = foot(list.area[2] - 2 * GAP, self);
         let end = list.area[1] + list.area[3];
         list.area[3] += high;
-        // beside the panel, its lower end at the lower edge
-        let (dx, dy) = if drawn.below { (corner.0 - list.area[0], (h - 4 - list.area[1] - list.area[3]).max(0)) } else { (0, 0) };
+        // beside the panel, its lower end at the lower edge; that of the overview begins where its box does
+        let lowest = h - 4 - list.area[1] - list.area[3];
+        let beside = self.page(tables::OVERVIEW).filter(|_| self.glance.in_slots()).map_or(lowest, |c| i32::from(c.y) - list.area[1]);
+        let (dx, dy) = if drawn.below { (corner.0 - list.area[0], beside.min(lowest).max(0)) } else { (0, 0) };
         let moved = |[x, y, w, h]: Area| [x + dx, y + dy, w, h];
         (list.area, list.head) = (moved(list.area), moved(list.head));
         for c in &mut list.cells {
@@ -1298,8 +1300,14 @@ impl Ui {
         let left = list.area[0] + GAP;
         drawn.buttons = rows.into_iter().map(|([x, y, w, h], p)| (moved([left - dx + x, end + y, w, h]), p)).collect();
         self.draw_box(gpu, cache, sets, batch, rect(list.area));
-        let head = self.shortened(&tr!("counters-choose"), HEAD, list.head[2] as f32);
-        self.text.draw(device, queue, &mut cache.atlas, batch, &head, HEAD, rect(list.head), Align::Center, true, false);
+        // (the one of the overview looks like the boxes it belongs to)
+        let font = if self.glance.in_slots() { crate::text::TITLE } else { HEAD };
+        if self.glance.in_slots() {
+            let [x, y, w, h] = rect(list.area);
+            self.draw_even_ground(gpu, cache, sets, batch, [x + 15.0, y + 12.0, w - 32.0, h - 26.0], 0);
+        }
+        let head = self.shortened(&tr!("counters-choose"), font, list.head[2] as f32);
+        self.text.draw(device, queue, &mut cache.atlas, batch, &head, font, rect(list.head), Align::Center, true, false);
         for (&cell, count) in list.cells.iter().zip(&all) {
             let [x, y, w, h] = rect(cell);
             let frame = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
