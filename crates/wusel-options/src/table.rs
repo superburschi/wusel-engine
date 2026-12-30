@@ -839,7 +839,7 @@ pub const OPTIONS: &[Opt] = &[
             ("allies", "opt-statistics-of-others-allies"),
             ("nobody", "opt-statistics-of-others-nobody"),
         ]),
-        [0, 0, 0],
+        [0, 0, 1],
     ),
     rule("fire_duration", C::Gameplay, &[S1, S2], amount(Unit::Percent, 100, (5, 400), 25), [0, 0, 0]),
     // goods and raw materials

@@ -66,6 +66,21 @@ impl Match {
         self.s2().is_none_or(|s| s.shows_statistics(viewer, other))
     }
 
+    /// A script says what happens in it, as in every mission: what the others have may be a surprise.
+    pub fn is_scripted(&self) -> bool {
+        let of_s4 = |g: &wusel_game::game::Game| {
+            let s = &g.script.setup;
+            s.campaign || s.script.as_deref().is_some_and(crate::repeat::does_something)
+        };
+        self.scripts().is_some() || self.s4().is_some_and(of_s4)
+    }
+
+    /// Nobody is told anything by the numbers of the others that they should not know, whatever was
+    /// agreed: somebody plays `alone`, without a script, or with cheats.
+    pub fn tells_all_numbers(&self, alone: bool) -> bool {
+        self.cheats().used() || alone && !self.is_scripted()
+    }
+
     /// Whoever has lost only looks on. The rules of the other games say so themselves; in Widelands
     /// a script may end the match for somebody who still has houses. (Its story goes on.)
     pub fn is_too_late(&self, player: u8, order: &Order) -> bool {

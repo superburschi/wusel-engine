@@ -19,6 +19,7 @@ pub mod chronicle;
 pub mod copies;
 pub mod crew;
 pub mod duel;
+pub mod figures;
 pub mod files;
 pub mod folders;
 pub mod guise;
@@ -43,6 +44,7 @@ pub mod spot;
 pub mod starts;
 pub mod stats;
 pub mod touched;
+mod track;
 pub mod until;
 pub mod words;
 
@@ -786,8 +788,8 @@ impl Match {
         self.run_race();
         let minute = (self.seconds() / 60) as u32;
         if self.chronicle.wants(minute) {
-            let all = self.samples();
-            Arc::make_mut(&mut self.chronicle).add(minute, all);
+            let all = self.figures();
+            Arc::make_mut(&mut self.chronicle).add(minute, &all);
         }
         if tick % self.beat().per_second() == 0 {
             self.write_ends(false);
