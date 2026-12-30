@@ -132,7 +132,8 @@ fn the_land_is_free() {
         for (what, looks, page) in all(&screen) {
             let ui = alone("night", "en", screen, page);
             let all = ui.panels();
-            assert_eq!(all.len(), 1, "{what}, {name}");
+            // (what whoever cheats can do has a plate of its own)
+            assert_eq!(all.len(), if what == "cheats" { 2 } else { 1 }, "{what}, {name}");
             let (p, s) = (all[0], ui.screen());
             assert!(p.y < 0.1 * s.h && p.bottom() <= s.h, "{what}, {name}: {p:?}");
             assert!(((p.x + p.w / 2.0) - s.w / 2.0).abs() < 0.06 * s.w, "{what}, {name}: {p:?}");
