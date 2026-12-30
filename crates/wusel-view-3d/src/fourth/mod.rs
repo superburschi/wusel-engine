@@ -382,6 +382,8 @@ const SQUARE: i32 = 8;
 const RUINS: f32 = 9.0;
 /// How large people are against those of the second game, whose houses are the same.
 const LARGE: f32 = 1.3;
+/// The best soldiers and the largest animals: see [`crate::view::Played::clear`].
+pub const LARGEST: [f32; 2] = [LARGE * 1.08, 2.0];
 /// More than any house has places for soldiers.
 const GUARDS: usize = 12;
 /// How large border stones are against those of the second game.

@@ -805,11 +805,25 @@ impl Land {
         0.15 * self.shape.field * much
     }
 
+    /// How high water stands between these nodes, wherever the ground is.
+    fn watered(&self, nodes: [usize; 3], near: [f32; 3]) -> Option<f32> {
+        let levels = nodes.map(|n| self.levels[n]);
+        levels.iter().any(Option::is_some).then(|| {
+            // (where only some corners know, the others take what those say)
+            let known: f32 = (0..3).filter(|i| levels[*i].is_some()).map(|i| near[i]).sum();
+            let sum: f32 = (0..3).filter_map(|i| Some(levels[i]? * near[i])).sum();
+            if known > 0.0 { sum / known } else { f32::MIN }
+        })
+    }
+
     /// The height alone, as [`Land::here`] tells it: that is much less work.
     fn high(&self, column: f32, row: f32) -> f32 {
         let spot = self.shape.spot(column, row);
-        let nodes = spot.corners.map(|c| self.shape.index(c));
-        let height = self.bare(&spot, nodes, [column, row], self.mixed(&spot, nodes, |mix| ROUGH.map(|i| mix[i])));
+        self.high_on(&spot, spot.corners.map(|c| self.shape.index(c)), [column, row])
+    }
+
+    fn high_on(&self, spot: &Spot, nodes: [usize; 3], [column, row]: [f32; 2]) -> f32 {
+        let height = self.bare(spot, nodes, [column, row], self.mixed(spot, nodes, |mix| ROUGH.map(|i| mix[i])));
         let [level, much] = self.levelled(self.shape.at(column, row)).unwrap_or_default();
         height + (level - height) * much
     }
@@ -833,13 +847,7 @@ impl Land {
             height += (level - height) * much;
             worn = on;
         }
-        let levels = nodes.map(|n| self.levels[n]);
-        let level = levels.iter().any(Option::is_some).then(|| {
-            // (where only some corners know, the others take what those say)
-            let known: f32 = (0..3).filter(|i| levels[*i].is_some()).map(|i| spot.near[i]).sum();
-            let sum: f32 = (0..3).filter_map(|i| Some(levels[i]? * spot.near[i])).sum();
-            if known > 0.0 { sum / known } else { f32::MIN }
-        });
+        let level = self.watered(nodes, spot.near);
         let open = (0..3).map(|i| self.open[nodes[i]] * spot.near[i]).sum();
         let river = (0..3).filter(|i| self.rivers[nodes[*i]]).map(|i| spot.near[i]).sum();
         Here { height, mix, worn, level, river, open, withered }
@@ -853,9 +861,22 @@ impl Land {
 
     /// Surface of the water there, if there is any.
     pub fn water(&self, x: f32, z: f32) -> Option<f32> {
+        let (height, level) = self.both(x, z);
+        level.filter(|level| *level > height)
+    }
+
+    /// Whatever is on top there, ground or water.
+    pub fn surface(&self, x: f32, z: f32) -> f32 {
+        let (height, level) = self.both(x, z);
+        level.map_or(height, |level| level.max(height))
+    }
+
+    /// Height of the ground, and how high water stands there if any is near.
+    fn both(&self, x: f32, z: f32) -> (f32, Option<f32>) {
         let [column, row] = self.shape.grid(x, z);
-        let here = self.here(column, row);
-        here.level.filter(|level| *level > here.height)
+        let spot = self.shape.spot(column, row);
+        let nodes = spot.corners.map(|c| self.shape.index(c));
+        (self.high_on(&spot, nodes, [column, row]), self.watered(nodes, spot.near))
     }
 }
 
@@ -955,6 +976,30 @@ mod tests {
         let ((near, level), (far, _)) = (at(5), at(9));
         assert!(near < 2.5 && far < near);
         assert!((level.unwrap() - 2.79).abs() < 1e-4);
+    }
+
+    #[test]
+    fn what_is_on_top_is_the_same_whoever_asks() {
+        // (with a yard, a shore and hills)
+        let shape = shape(Some(0));
+        let grounds = (0..80).map(|i| if i % 10 < 6 { Ground::Meadow } else { Ground::Water }).collect();
+        let heights = (0..80).map(|i| (i * 37 % 11) as f32 * 0.2).collect();
+        let mut land = Land::new(shape, heights, Cover::Nodes(grounds), &[(4, 4)]);
+        land.build(&[Yard { at: [12.0, 24.0], wide: 5.0, way: [12.0, 33.0], across: 0.8 }]);
+        let mut wet = 0;
+        for i in 0..900 {
+            let [column, row] = [(i % 30) as f32 * 0.33, (i / 30) as f32 * 0.26];
+            let ([x, z], here) = (shape.at(column, row), land.here(column, row));
+            let level = here.level.filter(|level| *level > here.height + 1e-3);
+            let close = |a: f32, b: f32| (a - b).abs() < 2e-3;
+            assert!(close(land.height(x, z), here.height), "{i}");
+            assert!(close(land.surface(x, z), level.unwrap_or(here.height)), "{i}");
+            if let Some(level) = level {
+                assert!(close(land.water(x, z).expect("it is wet there"), level), "{i}");
+                wet += 1;
+            }
+        }
+        assert!((100..800).contains(&wet), "{wet}");
     }
 
     #[test]

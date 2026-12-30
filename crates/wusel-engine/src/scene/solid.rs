@@ -26,7 +26,7 @@ use wusel_gpu3d::{Care, Next, Renderer, View};
 use wusel_land::Shape;
 use wusel_threads::pieces::Pieces;
 use wusel_view_3d::detail::{self, Level, Made, Refused, allowed};
-use wusel_view_3d::fourth::{Angel, Animal, Built, Changed, Craft, Critter, Effect, Fields, Fourth, House, Missile, Person, Pile, Shot, Told, Vehicle, words};
+use wusel_view_3d::fourth::{Angel, Animal, Built, Changed, Craft, Critter, Effect, Fields, Fourth, House, LARGEST, Missile, Person, Pile, Shot, Told, Vehicle, words};
 use wusel_view_3d::pick::{Sight, Spot};
 use wusel_view_3d::pose::Pose;
 use wusel_view_3d::view::Played;
@@ -426,7 +426,8 @@ impl Scene {
             }
         };
         let about = Played::<Fourth>::about(view);
-        let around = Around::new(&g.world, view, tick_f);
+        let clear = self.solid.played.as_mut().map_or([f32::INFINITY; 2], |played| played.seen_from(view, LARGEST));
+        let around = Around::new(&g.world, view, clear, tick_f);
         let mut told = Told {
             time: tick_f / TICKS_PER_SECOND as f32,
             size: land.size,
@@ -460,7 +461,7 @@ impl Scene {
                     let seen = fog < FOG;
                     let hurt = if seen { self.damage.level(g, e) as u8 } else { 0 };
                     told.houses.push(house(g, e, b, tick_f, (kind.tribe, kind.btype), picture, hurt, seen));
-                    if seen && around.sees(e.pos) {
+                    if seen && around.makes_out(e.pos, 0) {
                         told.guards.extend(guards(g, e, b, &around));
                     }
                 }
@@ -501,6 +502,11 @@ impl Scene {
                     if !s.visible || !around.sees(e.pos) {
                         continue;
                     }
+                    // (whoever works in their house is told in any case: that says that smoke comes from it)
+                    let home = worker_patch(g, e.id, s).map(|id| id as u32);
+                    if home.is_none() && !around.makes_out(e.pos, usize::from(words::trade(wusel_game::folk::moves_like(s.stype)).is_none())) {
+                        continue;
+                    }
                     let role = disguise::role(g, e, s, viewer);
                     let (owner, tribe, kind, good) = role.map_or((e.owner, e.tribe, s.stype, s.carrying), |r| (r.owner, r.tribe, r.stype, r.carrying));
                     let pastime = pastime(g, e, s, tick_f as u32);
@@ -523,7 +529,7 @@ impl Scene {
                         works: !walks && (does || role.is_some_and(|r| r.busy)),
                         since: around.since(since),
                         good: if good == 0 { 0 } else { wusel_game::folk::good_like(good) },
-                        home: worker_patch(g, e.id, s).map(|id| id as u32),
+                        home,
                         falls: false,
                         caught: caught.get(&e.id).map(|since| around.since(*since)),
                     });
@@ -558,7 +564,7 @@ impl Scene {
             }
         }
         for (id, a) in g.animals.iter() {
-            if !g.world.inside(a.pos) || self.mil.fog_at(a.pos) >= FOG || !around.sees(a.pos) {
+            if !g.world.inside(a.pos) || self.mil.fog_at(a.pos) >= FOG || !around.makes_out(a.pos, 1) {
                 continue;
             }
             let age = tick_f - a.step_start as f32;
@@ -725,7 +731,7 @@ impl Scene {
         let seconds = |ticks: f32| ticks.max(0.0) / TICKS_PER_SECOND as f32;
         for f in &self.mil.critters.flyers {
             let Some(beast) = words::flier(f.job) else { continue };
-            if self.mil.fog_at(f.from) >= FOG || !around.passes(f.from, f.to) {
+            if self.mil.fog_at(f.from) >= FOG || !around.passes(f.from, f.to, around.clear[1]) {
                 continue;
             }
             let age = (around.tick - f.start as f32).max(0.0);
@@ -736,7 +742,7 @@ impl Scene {
             let Some(beast) = words::swimmer(s.job) else { continue };
             let age = around.tick - s.start as f32;
             let long = self.sets.get(8).map_or(0, |gfx| gfx.frame_count(usize::from(s.job), s.dir));
-            if self.mil.fog_at(s.at) >= FOG || !around.sees(s.at) || age >= long as f32 {
+            if self.mil.fog_at(s.at) >= FOG || !around.makes_out(s.at, 1) || age >= long as f32 {
                 continue;
             }
             let to = s.at.step(s.dir as u8);
@@ -885,13 +891,16 @@ struct Around {
     middle: [f32; 2],
     far: f32,
     edges: Edges,
+    view: View,
+    /// How far from the eye people and animals are still large enough to be seen
+    clear: [f32; 2],
     /// How far each repetition of the map is away that is close enough
     moved: Vec<[f32; 2]>,
     tick: f32,
 }
 
 impl Around {
-    fn new(world: &World, view: &View, tick: f32) -> Around {
+    fn new(world: &World, view: &View, clear: [f32; 2], tick: f32) -> Around {
         let field = wusel_view_3d::maps::FOURTH.field;
         let (at, far) = Played::<Fourth>::about(view);
         let row = at[1] / (wusel_land::DEEP * field);
@@ -899,7 +908,7 @@ impl Around {
         let shape = Shape { columns: world.w, rows: world.h, field, round: round.map(|r| r[2]) };
         let moved = wusel_gpu3d::land::rounds(&shape, at, far).iter().map(|r| r.moved).collect();
         // (a little more, for what is large)
-        Around { height: world.height.clone(), shape, round, middle: [at[0] / field + row / 2.0, row], far: far / field + 4.0, edges: view.edges(), moved, tick }
+        Around { height: world.height.clone(), shape, round, middle: [at[0] / field + row / 2.0, row], far: far / field + 4.0, edges: view.edges(), view: *view, clear, moved, tick }
     }
 
     /// Is it close enough to the camera? That is for what is large, and for what goes on while nobody looks: smoke
@@ -912,11 +921,16 @@ impl Around {
 
     /// Could somebody who is there or on the way there be in the picture, or their shadow?
     fn sees(&self, p: Pos) -> bool {
-        self.passes(p, p)
+        self.passes(p, p, f32::INFINITY)
     }
 
-    /// The same for somebody between two places.
-    fn passes(&self, a: Pos, b: Pos) -> bool {
+    /// And are they large enough there? 0: people, 1: animals.
+    fn makes_out(&self, p: Pos, who: usize) -> bool {
+        self.passes(p, p, self.clear[who])
+    }
+
+    /// The same for somebody between two places who can be made out so far from the eye.
+    fn passes(&self, a: Pos, b: Pos, clear: f32) -> bool {
         /// Units around a place: somebody, what they carry, how far they still have to go, and a long shadow
         const ROOM: f32 = 9.0;
         let place = |p: Pos| {
@@ -927,7 +941,10 @@ impl Around {
         };
         let (from, to) = (place(a), place(b));
         let way = [0, 1, 2].map(|i| to[i] - from[i]);
-        self.moved.iter().any(|[x, z]| self.edges.pass([from[0] + x, from[1], from[2] + z], ROOM, way))
+        self.moved.iter().any(|[x, z]| {
+            let there = [from[0] + x, from[1], from[2] + z];
+            self.view.distance(there, ROOM + way[0].hypot(way[2])) <= clear && self.edges.pass(there, ROOM, way)
+        })
     }
 
     fn closest(&self, from: [f32; 2], to: [f32; 2]) -> [f32; 2] {

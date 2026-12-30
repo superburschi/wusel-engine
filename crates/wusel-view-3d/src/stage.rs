@@ -117,6 +117,8 @@ pub struct Stage {
     pub stock: Stock,
     pub cast: Cast,
     pub air: Option<Air>,
+    /// For whom it is told, if that is known, and how large somebody has to be to be seen, for each unit they are away
+    pub eye: Option<(View, f32)>,
     gaits: Gaits,
     /// Counts the pictures
     stamp: u32,
@@ -176,7 +178,7 @@ fn bursts(clouds: &mut Vec<Cloud>, room: &Room, house: (u64, &Place), seconds: f
 impl Stage {
     pub fn new(stock: Stock, cast: Cast, air: Option<Air>) -> Stage {
         Stage {
-            stock, cast, air, gaits: Gaits::default(), stamp: 0, movers: Vec::new(), clouds: Vec::new(), adrift: Vec::new(), lasting: Table::default(),
+            stock, cast, air, eye: None, gaits: Gaits::default(), stamp: 0, movers: Vec::new(), clouds: Vec::new(), adrift: Vec::new(), lasting: Table::default(),
             houses: Table::default(), spots: Table::default(), changes: Vec::new(),
         }
     }
@@ -203,6 +205,9 @@ impl Stage {
     /// Somebody, an animal, a ship: whoever isn't told of any more is gone.
     pub fn person(&mut self, actor: &Actor, ground: Ground) {
         let Some(body) = self.cast.body(actor.who) else { return };
+        if self.too_small(self.cast.somebody(body).figure, actor, ground) {
+            return;
+        }
         let gait = self.gaits.step(body, actor, |doing| self.cast.act(body, doing, actor.holds).motion);
         let time = self.gaits.time;
         let act = self.cast.act(body, gait.doing, actor.holds);
@@ -247,6 +252,17 @@ impl Stage {
             }
         }
         self.movers.push(mover);
+    }
+
+    /// Would nobody see them in this picture? In a large settlement that is most of those who are there, seen from
+    /// far away.
+    fn too_small(&self, figure: usize, actor: &Actor, ground: Ground) -> bool {
+        let Some((view, least)) = &self.eye else { return false };
+        let ([x, _, z, _], [px, pz]) = (view.eye, actor.at);
+        // (where the map goes round, the closest of all the places they are at)
+        let [dx, dz] = ground.0.shape.way([x, z], [px, pz]);
+        let there = [x + dx, ground.about(px, pz) + actor.up, z + dz];
+        self.cast.moving.radius(figure) * actor.size < least * view.distance(there, 0.0)
     }
 
     fn puff(&self, puff: Puff) -> Option<usize> {

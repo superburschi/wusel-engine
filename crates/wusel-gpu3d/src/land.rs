@@ -103,6 +103,8 @@ pub struct Terrain {
     sorted: Option<[f32; 2]>,
     /// So many corners were worked out ahead of time where nobody looks
     ahead: usize,
+    /// For so many pictures nobody has to look again whether any of it is in view: there was none
+    rests: u8,
     /// Has the shape of the ground changed since somebody asked?
     new: bool,
     nets: Nets,
@@ -311,6 +313,7 @@ impl Renderer {
             changed: Vec::new(),
             sorted: None,
             ahead: 0,
+            rests: 0,
             new: true,
             nets: of_land,
             roads,
@@ -423,6 +426,7 @@ impl Terrain {
         // (what is close to each other is done together)
         self.changed = Touched::gather(&self.changed);
         self.sorted = None;
+        self.rests = 0;
         told
     }
 
@@ -440,7 +444,7 @@ impl Terrain {
     /// Everything that was changed is told to the card now: for whoever has the time, before the first picture.
     pub fn settle(&mut self, gpu: &Gpu) {
         while !self.changed.is_empty() {
-            self.renew(gpu, None);
+            self.renew(gpu, None, 1);
         }
     }
 
@@ -463,23 +467,30 @@ impl Terrain {
     }
 
     /// Works out how the land looks now where it has changed, not too much for one picture. Where it is not in
-    /// this view that has time, and what changes there again in the meantime is done only once.
-    fn renew(&mut self, gpu: &Gpu, view: Option<(&Edges, &[Round])>) {
+    /// this view that has time, and what changes there again in the meantime is done only once. `spread`: over how
+    /// many times as many pictures.
+    fn renew(&mut self, gpu: &Gpu, view: Option<(&Edges, &[Round])>, spread: usize) {
         /// Corners of the net; two milliseconds or so
         const MOST: usize = 600;
         /// Where nobody looks: so many together, and so many for each picture
         const UNSEEN: [usize; 2] = [200, 50];
+        /// So many pictures later one looks again whether some of what waits has come into view: much may wait
+        const RESTS: u8 = 6;
         /// Dots of roads that take as long as one corner
         const DOTS: usize = 48;
         /// Corners that only look different, for the same
         const LOOKS: usize = 8;
         let parts = self.nets.parts;
         let mut done = 0;
-        self.ahead = self.ahead.saturating_sub(UNSEEN[1]);
+        self.ahead = self.ahead.saturating_sub(UNSEEN[1] / spread.min(2));
+        self.rests = self.rests.saturating_sub(1);
         while !self.changed.is_empty() {
             let seen = |area| view.is_none_or(|view| shown(&self.shape, &self.tiles, area, view));
-            let next = self.changed.iter().position(|touched| seen(touched.area()));
-            let most = if next.is_some() { MOST } else { UNSEEN[0] };
+            let next = if self.rests > 0 && view.is_some() { None } else { self.changed.iter().position(|touched| seen(touched.area())) };
+            if next.is_none() && self.rests == 0 {
+                self.rests = RESTS;
+            }
+            let most = if next.is_some() { MOST / spread } else { UNSEEN[0] };
             if done >= most || next.is_none() && self.ahead > 0 {
                 break;
             }
@@ -560,7 +571,7 @@ impl Terrain {
         let (at, far) = view.reach(far);
         let rounds = rounds(&self.shape, [at[0], at[2]], far);
         self.sort([at[0], at[2]], &rounds);
-        self.renew(gpu, Some((&view.edges(), &rounds)));
+        self.renew(gpu, Some((&view.edges(), &rounds)), renderer.care.parts as usize);
         let pixel = view.pixel(size.1 as f32);
         // (some room for larger ones behind them, and for those one has just turned away from)
         let most = self.pages.most() * 3 / 4;

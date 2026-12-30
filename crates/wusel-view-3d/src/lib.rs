@@ -36,7 +36,13 @@ pub struct Ground<'a>(pub &'a Land);
 impl Ground<'_> {
     /// Height for somebody who stands there or floats.
     pub fn height(&self, x: f32, z: f32) -> f32 {
-        self.0.height(x, z).max(self.0.water(x, z).unwrap_or(f32::MIN))
+        self.0.surface(x, z)
+    }
+
+    /// About the same, for much less work: how high the node next to it is.
+    pub fn about(&self, x: f32, z: f32) -> f32 {
+        let [column, row] = self.0.shape.grid(x, z);
+        self.0.raised((column.round() as i32, row.round() as i32))
     }
 
     /// How far along a ray one comes to the ground or to water, unless that is further than `far`. `way`

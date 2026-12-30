@@ -1692,6 +1692,7 @@ impl Table {
         let hidden: Vec<_> = roads.iter().flat_map(|r| lay(&mut viewer.eyes.scene.land, r)).collect();
         viewer.view.smooth = smooth;
         if let (Some(view), Some(solid)) = (&view, &mut viewer.solid) {
+            solid.seen_from(view, [1.0; 2]);
             solid.tell_on(&viewer.eyes.scene, rows);
             solid.prepare(gpu, size, view);
             let marks = placed.iter().map(|(mark, at, zoom)| (mark, *at, *zoom));

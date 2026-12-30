@@ -11,6 +11,7 @@ use wusel_gpu::Camera;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::crowd::Crowd;
 use wusel_gpu3d::land::Look;
+use wusel_gpu3d::moving::LEAST;
 use wusel_gpu3d::{Light, Next, Place, Renderer, Terrain, View, World};
 use wusel_land::{Land, Shape};
 use wusel_view_s2::scene::Scene;
@@ -59,12 +60,14 @@ pub struct Show {
     pub watch: Option<fn() -> f64>,
     /// How many of them the last picture took: the land, what stands there and moves, handing it over, and until the card has it
     pub spent: [f32; 4],
+    /// How many pixels high the last picture was, for whether something is large enough to be seen
+    high: f32,
     hand: Option<Hand>,
 }
 
 impl Show {
     pub fn new(renderer: Renderer, terrain: Terrain, crowd: Crowd) -> Show {
-        Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4], hand: None }
+        Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4], high: f32::MAX, hand: None }
     }
 
     /// From now on `next` draws it, with everything that is there: see [`Renderer::covers`].
@@ -116,6 +119,7 @@ impl Show {
         }
         let light = &Light { fades: wild::fades(view), ..wild::LIGHT };
         let (far, high) = (light.fades[1], part.1 as f32 / self.renderer.care.coarse);
+        self.high = high;
         let suns = &self.renderer.suns(view, light);
         self.terrain.look(gpu, &self.renderer, &mut encoder, view, suns, (far, part));
         times.push(watch());
@@ -347,6 +351,18 @@ impl<R: Realm> Played<R> {
     pub fn about(view: &View) -> ([f32; 2], f32) {
         let ([x, _, z], far) = view.reach(wild::fades(view)[1]);
         ([x, z], far)
+    }
+
+    /// From where the next picture will be seen. Nobody who is too small there takes any work, and nobody has to tell
+    /// of people and animals further away from the eye ([`View::distance`]) than this says. `sizes`: how many times as
+    /// large as their models they are at most.
+    pub fn seen_from(&mut self, view: &View, sizes: [f32; 2]) -> [f32; 2] {
+        // (a little further than drawn: that picture can be a little finer than the last one)
+        const MORE: f32 = 1.2;
+        let least = LEAST * view.pixel(self.show.high) / MORE;
+        self.stage.eye = Some((*view, least));
+        let largest = self.stage.cast.largest;
+        [0, 1].map(|i| largest[i] * sizes[i] / least)
     }
 
     /// Where a node of the scene is.

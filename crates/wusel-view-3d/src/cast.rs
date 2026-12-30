@@ -115,6 +115,8 @@ pub struct Cast {
     /// What grows, for when it moves: figures of the kinds in stock
     grown: Table<usize, usize>,
     nobody: Act,
+    /// The radius of the largest person and of the largest animal
+    pub largest: [f32; 2],
 }
 
 /// Bones that clips are for, and the grips on them.
@@ -326,7 +328,16 @@ impl Cast {
             bodies.len(), making.figures.len(), moves.len(), moves.iter().map(|m| m.clip.seconds).sum::<f32>(), suits.len(), acts.len()
         );
         let moving = Moving::new(gpu, renderer, making.figures, &moves, &suits);
-        Ok(Cast { moving, bodies, known, acts, loads, rooms, ships, grown, nobody: Act::default() })
+        let mut largest = [0.0f32; 2];
+        for (who, body) in &known {
+            let kind = match who {
+                Who::Person(..) => 0,
+                Who::Donkey | Who::Beast(_) => 1,
+                _ => continue,
+            };
+            largest[kind] = largest[kind].max(moving.radius(bodies[*body].figure));
+        }
+        Ok(Cast { moving, bodies, known, acts, loads, rooms, ships, grown, nobody: Act::default(), largest })
     }
 
     /// The number of somebody's body, if any set has something for them.

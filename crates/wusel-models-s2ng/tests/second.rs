@@ -467,6 +467,55 @@ fn nobody_sees_through_the_fog() {
 }
 
 #[test]
+fn whoever_is_too_small_to_be_seen_is_not_there() {
+    let Some(mut there) = played() else { return };
+    let (gpu, played) = there.as_mut().expect("it is there");
+    let builder = SettlerInfo {
+        person: Person::Worker(Job::Builder),
+        nation: Nation::Romans,
+        carrying: None,
+        direction: Direction::East,
+        pose: Pose::Stand,
+        armored: false,
+        clothes: None,
+        load: None,
+    };
+    let here = |time| at(time, vec![thing(9, 9, What::Settler(builder, None))]);
+    let [x, z] = played.place(9, 9);
+    let middle = [x, played.show.ground().height(x, z), z];
+    // (straight down: this map goes round, and from the side another of its places would be closer)
+    let eye = |distance| Eye::around(middle, distance, 0.3, -1.57, 0.8).view(1.5);
+    let cast = &played.stage.cast;
+    let body = cast.body(Who::Person(Folk::Roman, trade(Job::Builder))).expect("a builder");
+    let part = cast.moving.radius(cast.somebody(body).figure) / cast.largest[0];
+    assert!(part > 0.2 && part <= 1.0, "{part}");
+    // (only a picture says how fine they are)
+    wusel_gpu::shot::pixels(gpu, FORMAT, PICTURE, |target, w, h| played.draw(gpu, target, (w, h), &eye(40.0))).expect("a picture");
+
+    let mut last = f32::MAX;
+    let mut all = Vec::new();
+    for (i, distance) in [20.0, 60.0, 200.0, 600.0, 2000.0, 6000.0].into_iter().enumerate() {
+        let far = played.seen_from(&eye(distance), [1.0; 2])[0];
+        assert!(far == last || last == f32::MAX, "it is the same wherever one looks from");
+        last = far;
+        played.tell(&here(1.0 + i as f32));
+        // (nobody is seen from as far away as the largest of all)
+        let seen = !played.stage.movers().is_empty();
+        assert_eq!(seen, distance < far * part, "{distance} of {far}");
+        all.push(seen);
+    }
+    assert!(all[0] && all[2] && !all[5], "{all:?}");
+
+    // From straight above without any distance, and for whoever says nothing about the view
+    played.seen_from(&Slant { middle, turn: 0.0, tilt: Slant::tilt_of(56.0, 28.0), zoom: 20.0 }.view([1500.0, 1000.0]), [1.0; 2]);
+    played.tell(&here(10.0));
+    assert_eq!(played.stage.movers().len(), 1);
+    played.stage.eye = None;
+    played.tell(&here(11.0));
+    assert_eq!(played.stage.movers().len(), 1);
+}
+
+#[test]
 fn a_stone_of_the_border_makes_room() {
     played!(played);
     let stone = |played: &mut Played, x: u16, y: u16, what: Option<NatureInfo>| {
