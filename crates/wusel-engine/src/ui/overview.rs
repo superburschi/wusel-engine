@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The overview below the side panel (option `overview`). As in the original it has eleven numbers;
-//! the modern one, higher by a third, also says what became of the goods in the last five minutes,
-//! how many beds, diggers and builders are free, and how many soldiers of each level there are. A
+//! the modern one, higher by a third, also says what of the goods, beds, diggers and builders is free
+//! or missing, and how many soldiers of each level there are. A
 //! small handle on the frame changes between the two. Everything here is only shown.
 
 use super::below::{Part, VIEW_LEAST};
@@ -15,6 +15,7 @@ use super::{Extra, Local, Ui, tables};
 use crate::objects::{Sets, SpriteCache};
 use crate::sprite::{Batch, SpriteRef};
 use crate::text::{self, Align};
+use std::time::{Duration, Instant};
 use wusel_formats::guidat::Container;
 use wusel_game::game::Game;
 use wusel_game::ids::{good, settler};
@@ -69,6 +70,8 @@ pub(super) struct Numbers {
     /// How many there are of [`GOODS`], each kind by itself, and how many more than then.
     pub goods: [Vec<(u32, i64)>; 5],
     pub since: Since,
+    /// What of each picture's goods is left, or how much is missing (less than nothing).
+    pub left: [i64; 5],
     /// Who can learn a trade, and who of them has nothing to do.
     pub settlers: [u32; 2],
     /// Those that stay carriers in any case.
@@ -91,7 +94,7 @@ pub(super) struct Numbers {
 
 impl Numbers {
     /// `then`: the goods of a while ago.
-    pub fn of(g: &Game, s: &Stats, player: u8, then: Option<&[u32]>, since: Since) -> Self {
+    pub fn of(g: &Game, s: &Stats, player: u8, left: [i64; 5], then: Option<&[u32]>, since: Since) -> Self {
         let pi = usize::from(player).saturating_sub(1);
         let Some(ps) = g.players.get(pi) else { return Self::default() };
         let of = |stype: u16| s.settlers.get(&(player, stype)).copied().unwrap_or(0);
@@ -104,6 +107,7 @@ impl Numbers {
         Self {
             goods: GOODS.map(|kinds| kinds.iter().map(|&kind| change(now, then, kind)).collect()),
             since,
+            left,
             settlers: [spare, free],
             kept,
             beds: ps.beds,
@@ -178,15 +182,6 @@ pub(super) fn short(n: i64, comma: bool) -> String {
     format!("{minus}{whole}{}{tenth}{sign}", if comma { ',' } else { '.' })
 }
 
-/// The same with its sign, also that of nothing.
-pub(super) fn signed(n: i64, comma: bool) -> String {
-    match n {
-        0 => "±0".into(),
-        1.. => format!("+{}", short(n, comma)),
-        _ => short(n, comma),
-    }
-}
-
 /// Every digit, in groups of three as this language writes them.
 pub(super) fn exact(n: i64, language: &str) -> String {
     let between = match language {
@@ -225,6 +220,8 @@ enum Piece {
 pub(super) struct Overview {
     /// The numbers, and where the box is. `None`: it is the original's.
     shown: Option<(Numbers, [f32; 2])>,
+    /// What was left of the goods when that was counted last, and for whom: it takes some time.
+    left: Option<(Instant, u8, [i64; 5])>,
     /// What [`filled`] says, by the set of pictures and the number in it.
     filled: std::collections::HashMap<(u32, u16), Option<Rect>>,
     /// It has to be the original's: of the Dark Tribe, and in a lesson, which speaks of it.
@@ -253,10 +250,10 @@ fn pieces(n: &Numbers, comma: bool) -> Vec<(Piece, Rect)> {
         _ => text::LESS,
     };
     for (i, x) in COLUMNS.into_iter().enumerate() {
-        let (now, more) = n.stock(i);
+        let (now, left) = (n.stock(i).0, n.left[i]);
         all.push((Piece::Control(OF_GOODS[i]), place(x, 12.0, 31.0, 27.0)));
         number(&mut all, short(now.into(), comma), text::COUNT, x, 39.0);
-        number(&mut all, signed(more, comma), below(more), x, 50.0);
+        number(&mut all, short(left, comma), below(left), x, 50.0);
     }
     let people = [(settler::CARRIER, n.settlers[0], n.settlers[1].into()), (0, n.beds, n.free_beds), (settler::DIGGER, n.diggers[0], n.diggers[1].into()), (settler::BUILDER, n.builders[0], n.builders[1].into())];
     for (x, (who, count, free)) in COLUMNS.into_iter().zip(people) {
@@ -363,8 +360,9 @@ impl Ui {
         let modern = high == HIGH;
         if modern {
             let pi = usize::from(player).saturating_sub(1);
+            let left = self.left_of_goods(g, player);
             let (then, since) = then(|ago| self.history.goods(ago, pi), is_young(g.tick));
-            let numbers = Numbers::of(g, s, player, then, since);
+            let numbers = Numbers::of(g, s, player, left, then, since);
             let hints = self.overview_hints(&numbers, g, player);
             for ([x, y, w, h], (tip, about)) in places().into_iter().zip(hints) {
                 let rect = [at[0] + x, at[1] + y, w, h];
@@ -374,6 +372,20 @@ impl Ui {
             self.follow_hint();
         }
         self.add_handle(at, high, modern);
+    }
+
+    /// What is left of the goods of each picture, counted twice a second.
+    fn left_of_goods(&mut self, g: &Game, player: u8) -> [i64; 5] {
+        const AGAIN: Duration = Duration::from_millis(500);
+        if let Some((at, of, left)) = self.overview.left
+            && of == player
+            && at.elapsed() < AGAIN
+        {
+            return left;
+        }
+        let left = GOODS.map(|kinds| kinds.iter().map(|&kind| super::short::left_of(g, player, kind)).sum());
+        self.overview.left = Some((Instant::now(), player, left));
+        left
     }
 
     /// The hint that is there says the same as the number, also when that changes below a pointer
@@ -422,16 +434,15 @@ impl Ui {
         for (i, kinds) in GOODS.into_iter().enumerate() {
             let (now, more) = n.stock(i);
             let name = self.control_name(OF_GOODS[i]);
-            let key = match (n.since, more) {
-                (Since::Unknown, _) => "ui-overview-plain",
-                (Since::Minutes, 1..) => "ui-overview-more",
-                (Since::Minutes, 0) => "ui-overview-same",
-                (Since::Minutes, _) => "ui-overview-less",
-                (Since::Start, 1..) => "ui-overview-more-start",
-                (Since::Start, 0) => "ui-overview-same-start",
-                (Since::Start, _) => "ui-overview-less-start",
+            let args = |n: i64| [("name", name.clone()), ("all", many(now)), ("n", all(n.abs()))];
+            let say = |key: &str, args: &[(&str, String)]| crate::tr::format(key, &args.iter().map(|(k, v)| (*k, v.into())).collect::<Vec<_>>());
+            let left = n.left[i];
+            let (tip, meaning) = match left {
+                1.. => ("ui-overview-left", Some("ui-overview-left-about")),
+                0 if now == 0 => ("ui-overview-plain", None),
+                0 => ("ui-overview-planned", None),
+                _ => ("ui-overview-lacking", Some("ui-overview-lacking-about")),
             };
-            let tip = crate::tr::format(key, &[("name", (&name).into()), ("all", (&many(now)).into()), ("n", (&all(more.abs())).into())]);
             // (each kind by itself, those that nobody has or had are left out)
             let one = |(kind, (now, more)): (&u8, &(u32, i64))| match n.since {
                 _ if *now == 0 && *more == 0 => None,
@@ -439,7 +450,21 @@ impl Ui {
                 _ => Some(format!("{} {} ({})", self.good_name(*kind), many(*now), signs(*more))),
             };
             let each: Vec<String> = kinds.iter().zip(&n.goods[i]).filter_map(one).collect();
-            out.push((tip, (kinds.len() > 1 && !each.is_empty()).then(|| each.join(", "))));
+            let since = match (n.since, more) {
+                (Since::Unknown, _) => None,
+                (Since::Minutes, 1..) => Some("ui-overview-more"),
+                (Since::Minutes, 0) => Some("ui-overview-same"),
+                (Since::Minutes, _) => Some("ui-overview-less"),
+                (Since::Start, 1..) => Some("ui-overview-more-start"),
+                (Since::Start, 0) => Some("ui-overview-same-start"),
+                (Since::Start, _) => Some("ui-overview-less-start"),
+            };
+            let mut about: Vec<String> = meaning.map(|key| say(key, &args(left))).into_iter().collect();
+            if kinds.len() > 1 && !each.is_empty() {
+                about.push(format!("{}.", each.join(", ")));
+            }
+            about.extend(since.map(|key| say(key, &args(more))));
+            out.push((say(tip, &args(left)), (!about.is_empty()).then(|| about.join(" "))));
         }
         let kept = many(n.kept);
         out.push((tr!("ui-overview-settlers", all = &many(n.settlers[0]), free = &many(n.settlers[1])), Some(tr!("ui-overview-settlers-about", kept = &kept))));
@@ -643,10 +668,9 @@ mod tests {
             assert_eq!(short(n, true), words, "{n}");
             assert_eq!(short(n, false), words.replace(',', "."), "{n}");
         }
-        assert_eq!([0, 12, -8, 12_450].map(|n| signed(n, true)), ["±0", "+12", "−8", "+12,4k"]);
         // whatever there is, it takes no more room than the longest of the draft
         for n in (0..31).map(|n| 1_i64 << n).flat_map(|n| [n - 1, n, -n]) {
-            assert!(signed(n, true).chars().count() <= 6, "{n}");
+            assert!(short(n, true).chars().count() <= 6, "{n}");
         }
     }
 
@@ -697,7 +721,8 @@ mod tests {
     /// The numbers of the draft, from a small match to more than there will ever be.
     fn drafts() -> Vec<Numbers> {
         let of = |goods: [(u32, i64); 5], [settlers, beds, diggers, builders]: [(u32, i64); 4], priests, strength, mana, levels, captains| Numbers {
-            goods: goods.map(|g| vec![g]),
+            goods: goods.map(|(now, _)| vec![(now, 0)]),
+            left: goods.map(|g| g.1),
             since: Since::Minutes,
             settlers: [settlers.0, settlers.1 as u32],
             beds: beds.0,

@@ -1,7 +1,7 @@
 //! What a button is called and what The Settlers IV says about it, in one box of the interface
-//! (the option `explain_beside`): close to the button, always at the same place for the same one,
-//! and never over it. It has the frame of the panel or only a thin line around it. Without the
-//! option it is as in the original: a yellow label at the pointer, and letters over the land in the
+//! (the option `explain_beside`): below the pointer as soon as that rests; or close to the button,
+//! always at the same place for the same one, and never over it. It has the frame of the panel or
+//! only a thin line around it. Without the option it is as in the original: a yellow label at the pointer, and letters over the land in the
 //! lower right corner.
 
 use super::edges::WIDTH;
@@ -23,6 +23,11 @@ const FRAMED: [f32; 3] = [14.0, 10.0, 21.0];
 const LINED: [f32; 3] = [7.0, 5.0, 7.0];
 /// The value of the option for the panel's frame.
 const FRAME: i32 = 1;
+/// The one for a box at the pointer.
+const POINTER: i32 = 3;
+/// How far below the pointer it is, so that the arrow does not hide it, and above.
+const BELOW: f32 = 22.0;
+const ABOVE: f32 = 6.0;
 /// Between the box and what it is about.
 const GAP: f32 = 6.0;
 /// Surfaces of the panel and the columns beside it.
@@ -34,6 +39,18 @@ const SHOULDER: f32 = 134.0;
 /// What is left free in a box, as the player wants it.
 pub(super) fn note_edge() -> [f32; 3] {
     if crate::options::value("explain_beside") == FRAME { FRAMED } else { LINED }
+}
+
+/// The box is at the pointer. (A finger would lie on it.)
+pub(super) fn at_pointer(touch: bool) -> bool {
+    !touch && crate::options::value("explain_beside") == POINTER
+}
+
+/// Where a box of this size is there: below the pointer, or above it where the view ends.
+pub(super) fn under((px, py): (f32, f32), [w, h]: [f32; 2], [right, bottom]: [f32; 2]) -> [f32; 2] {
+    let below = py + BELOW;
+    let y = if below + h <= bottom { below } else { py - ABOVE - h };
+    [px.min(right - w).max(0.0).round(), y.max(0.0).round()]
 }
 
 fn inside([x, y, w, h]: Rect, (px, py): (f32, f32)) -> bool {
@@ -158,6 +175,7 @@ impl Ui {
         let high: f32 = lines.iter().map(|l| TextRenderer::line_height(l.1)).sum::<f32>() + between;
         let size = [wide + pad[0] + pad[2], high + 2.0 * pad[1]];
         let screen = [self.screen.0 as f32, self.screen.1 as f32];
+        let spot = self.label.spot().filter(|_| at_pointer(self.touch));
         let (y, area, bottom) = match area {
             Some(area) => (level(thing, size[1]), area, screen[1]),
             None => {
@@ -168,7 +186,10 @@ impl Ui {
                 (y, [0.0, 0.0, end, screen[1]], self.messages_top_at(end + GAP).unwrap_or(screen[1]))
             }
         };
-        let [x, y] = place(thing, y, area, size, [screen[0], bottom]);
+        let [x, y] = match spot {
+            Some(spot) => under(spot, size, screen),
+            None => place(thing, y, area, size, [screen[0], bottom]),
+        };
         let all = [x, y, size[0], size[1]];
         self.draw_note((device, queue), cache, sets, batch, white, all);
         let mut at = y + pad[1];
@@ -235,6 +256,22 @@ mod tests {
         assert_eq!(place([1240.0, 4.0, 30.0, 22.0], bar, [200.0, 60.0], VIEW), [1080.0, 36.0]);
         let messages = [206.0, 620.0, 700.0, 100.0];
         assert_eq!(place([230.0, 640.0, 20.0, 20.0], messages, [100.0, 40.0], VIEW), [190.0, 574.0]);
+    }
+
+    /// At the pointer it is always whole, and never below the pointer itself.
+    #[test]
+    fn under_the_pointer() {
+        assert_eq!(under((100.0, 200.0), [200.0, 60.0], VIEW), [100.0, 222.0]);
+        // at the right and the lower edge
+        assert_eq!(under((1270.0, 200.0), [200.0, 60.0], VIEW), [1080.0, 222.0]);
+        assert_eq!(under((100.0, 700.0), [200.0, 60.0], VIEW), [100.0, 634.0]);
+        for (px, py) in (0..=64).flat_map(|x| (0..=36).map(move |y| (x as f32 * 20.0, y as f32 * 20.0))) {
+            for [w, h] in [[80.0, 25.0], [264.0, 120.0], [264.0, 300.0]] {
+                let [x, y] = under((px, py), [w, h], VIEW);
+                assert!(x >= 0.0 && x + w <= VIEW[0] && y >= 0.0 && y + h <= VIEW[1], "{w}x{h} at {px}, {py}");
+                assert!(py < y || py >= y + h, "{w}x{h} lies on {px}, {py}");
+            }
+        }
     }
 
     #[test]

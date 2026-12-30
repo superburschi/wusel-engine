@@ -266,6 +266,8 @@ fn shared_or_personal() {
         "stock_view",
         // (every number of it is on one of the pages)
         "overview",
+        // the main view shows as much
+        "view_farther",
         "to_the_edges",
         "message_list",
         "chat_see_through",
