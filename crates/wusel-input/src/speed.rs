@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 /// Times the normal speed.
-pub const SPEEDS: [f32; 14] = [0.1, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 30.0, 60.0];
+pub const SPEEDS: [f32; 10] = [0.1, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 10.0, 30.0, 60.0];
 /// The slowest and the fastest.
 pub const RANGE: (f32, f32) = (SPEEDS[0], SPEEDS[SPEEDS.len() - 1]);
 

@@ -1159,7 +1159,6 @@ pub const OPTIONS: &[Opt] = &[
         ]),
         [0, 0, 0],
     ),
-    local("debug_view", C::Advanced, ALL, Kind::Switch, [0, 0, 0]),
     local("no_world", C::Advanced, ALL, Kind::Switch, [0, 0, 0]),
     rule("debug_build_key", C::Advanced, &[S4], Kind::Switch, [0, 0, 0]),
 ];
@@ -1203,7 +1202,7 @@ pub const GROUPS: &[Group] = &[
             ("picture", &["fullscreen", "menu_size", "panel_size", "menu", "front_page"]),
             ("sound", &["music_volume", "fx_volume"]),
             ("controls", &["keys", "pointer_size", "wasd_scroll"]),
-            ("program", &["widelands", "debug_view"]),
+            ("program", &["widelands"]),
         ],
     ),
     of(

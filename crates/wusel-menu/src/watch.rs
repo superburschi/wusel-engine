@@ -3,18 +3,22 @@
 //! The bar of whoever watches a replay or a running match: at the upper edge of the page over the
 //! land ([`crate::land`]), as small as it can be.
 //!
-//! Slots: `play` (buttons with signs, or with words while people choose), `whose` (people to look
-//! at: each a number in their colour, or a sign), `more` (signs apart from those), `state` (the time
-//! that has passed, and how long all of it is and how fast it goes) around `time` (the line of time),
-//! `seats` (a list to choose from) under the page's title, `news` (what others have just done).
-//! `fold`: only a small handle that opens the rest.
+//! Slots: `play` (buttons with signs or words; the `place` of one says how wide it is at least),
+//! `pace` (how fast it goes, apart from those), `whose` (people to look at: each a number in their
+//! colour, or a sign), `more` (apart from all of them), `time` (the line of time) and below it `state`
+//! (the time that has passed of how much, and what is going on), `seats` (a list to choose from) under
+//! the page's title, `news` (what others have just done). `menu`: a few things to do, on a plate of
+//! their own below the right end. `fold`: only a small handle that opens the rest. `resume`: who
+//! plays which settlement from here on, a table in a window of its own, with `choices` (Options: the lists that
+//! open in it, each in place of the cell that has its id) and `foot` (the way back at the
+//! left, what goes on at the right) and nothing of the bar. `above`: nothing to see; the `place` of its item says how high what stands above the bar is, in units.
 
 use crate::land::{bar_plate, button_side, holds, line, named, sign_button, under_lines};
 use wusel_ui::{
     node::*,
     page::*,
     screen::Room,
-    theme::{Plate, Theme},
+    theme::{Plate, Role, Theme},
 };
 
 /// Between two buttons, and between two groups of them.
@@ -87,9 +91,21 @@ fn shown<'a>(people: &'a People, room: &Room, per_line: usize) -> Vec<&'a Person
 
 /// The buttons: in one line, or the people to look at in lines of their own.
 fn buttons(page: &Page, room: &Room, most: f32) -> Vec<Node> {
-    let nodes = |slot: &str| items(page, slot).iter().map(|i| sign_button(i, false, room)).collect::<Vec<_>>();
-    let (mut play, more) = (nodes("play"), nodes("more"));
-    let (play_wide, more_wide) = (width(items(page, "play"), room), width(items(page, "more"), room));
+    let one = |i: &Item| {
+        let n = sign_button(i, false, room);
+        if let Some((w, _)) = i.place { n.least(w.max(button_side(room).0), button_side(room).1) } else { n }
+    };
+    let nodes = |slot: &str| items(page, slot).iter().map(one).collect::<Vec<_>>();
+    let (mut play, pace, mut more) = (nodes("play"), nodes("pace"), nodes("more"));
+    let (play_wide, pace_wide) = (width(items(page, "play"), room), width(items(page, "pace"), room));
+    let mut more_wide = width(items(page, "more"), room);
+    if !pace.is_empty() {
+        // (how fast it goes stands with the rest where there is a second line)
+        more_wide += pace_wide + APART;
+        let rest = (!more.is_empty()).then(|| row(more).gap(NEAR));
+        more = std::iter::once(row(pace).gap(NEAR)).chain(rest).collect();
+    }
+    let near = if pace_wide > 0.0 { APART } else { NEAR };
     // (a number in its colour, and the plate around it)
     let one = button_side(room).0.max(80.0) + NEAR;
     // (where somebody touches it, a line has as many as fit)
@@ -120,7 +136,7 @@ fn buttons(page: &Page, room: &Room, most: f32) -> Vec<Node> {
         if fits { first.push(group(whose)) } else { below = whose }
     }
     if !more.is_empty() {
-        first.push(group(more));
+        first.push(row(more).gap(near).align(Align::Center, Align::Center));
     }
     if !first.is_empty() {
         lines.push(row(first).gap(APART).align(Align::Center, Align::Center));
@@ -132,8 +148,9 @@ fn buttons(page: &Page, room: &Room, most: f32) -> Vec<Node> {
     lines
 }
 
-/// The line of time between the time that has passed and what else there is to say.
-fn time(page: &Page) -> Option<Node> {
+/// The line of time, and below it the time that has passed and what is going on; all of it in one line
+/// where the screen is low.
+fn time(page: &Page, room: &Room) -> Option<Node> {
     let (passed, rest) = match page.part("state") {
         Some(Body::Story { title, text, .. }) => (label(title), note(text)),
         _ => return None,
@@ -149,17 +166,68 @@ fn time(page: &Page) -> Option<Node> {
     if let Some((_, marks)) = page.marks.iter().find(|(id, _)| *id == e.id) {
         control.marks = marks.clone();
     }
-    Some(holds(row(vec![passed, control, rest]).gap(14.0).align(Align::Center, Align::Start), e))
+    if room.h < 700.0 || room.touch {
+        return Some(holds(row(vec![passed, control, rest]).gap(14.0).align(Align::Center, Align::Start), e));
+    }
+    let state = row(vec![passed, space().wide(), rest]).gap(14.0).align(Align::Center, Align::Start);
+    Some(column(vec![holds(control, e), state]).gap(0.0).wide())
+}
+
+/// Below what stands at the upper edge already.
+fn lowered(page: &Page, n: Node) -> Node {
+    let above = items(page, "above").first().and_then(|i| i.place).map_or(0.0, |p| p.1);
+    if above <= 0.0 {
+        return n.anchor(0.5, 0.0);
+    }
+    let free = space().width(Len::Units(1.0)).height(Len::Units(above));
+    column(vec![free, n]).gap(0.0).align(Align::Center, Align::Start).anchor(0.5, 0.0)
+}
+
+/// Who plays what from here on. A press on a line takes that settlement.
+fn resume(p: &People, page: &Page, room: &Room, high: f32) -> Node {
+    let choices: &[Entry] = if let Some(Body::Options(o)) = page.part("choices") { o } else { &[] };
+    let one = |r: &Person| {
+        let cells = r.cells.iter().zip(&p.columns).map(|(c, column)| {
+            let choice = if let Cell::Press { id, .. } = c { choices.iter().find(|e| e.id == *id) } else { None };
+            let mut n = choice.map_or_else(|| wusel_ui::skin::cell(c, 1, None), wusel_ui::skin::control_of);
+            if let Kind::Text(t) = &mut n.kind {
+                t.align = column.align;
+            }
+            n
+        });
+        press(r.id, row(cells.collect())).plate(Plate::Row).chosen(r.seat.is_some()).pad(0.0, -4.0)
+    };
+    let rows: Vec<Node> = p.rows.iter().map(one).collect();
+    let mut kids = vec![label(&page.title).role(Role::Head), note(&page.note).lines(2)];
+    // (the table moves, what is above and below it stays)
+    kids.push(scroll(page.id.at(4), table(p.id, p.columns.clone(), rows).height(Len::Fit)).height(Len::Fit));
+    if let Some(Body::Story { text, .. }) = page.part("news") {
+        kids.push(note(text).own(Align::Center));
+    }
+    let (w, h) = (button_side(room).0.max(200.0), button_side(room).1.max(58.0));
+    let mut foot: Vec<Node> = Vec::new();
+    for i in items(page, "foot") {
+        if !foot.is_empty() {
+            foot.push(space().wide());
+        }
+        foot.push(Node { off: i.locked, ..button(i.id, &i.name) }.least(w, h).help(&i.help));
+    }
+    kids.push(row(foot).align(Align::Center, Align::Start).wide());
+    let wide = (room.w - 40.0).min(1180.0);
+    column(kids).gap(10.0).plate(Plate::Sheet).width(Len::Units(wide)).most(wide, high).anchor(0.5, 0.45)
 }
 
 pub(crate) fn bar(page: &Page, room: &Room, theme: &Theme, high: f32) -> Option<Node> {
+    if let Some(Body::People(p)) = page.part("resume") {
+        return Some(resume(p, page, room, high));
+    }
     if let Some(Body::Items(l)) = page.part("fold") {
         let all = l.items.iter().map(|i| {
             let mut kids: Vec<Node> = i.sign.map(|s| sign(s, 26.0)).into_iter().collect();
             kids.push(label(&i.name));
             press(i.id, row(kids).gap(8.0).align(Align::Center, Align::Center)).plate(Plate::Tab).help(&i.help)
         });
-        return Some(Node { id: l.id, ..row(all.collect()) }.plate(bar_plate(theme)).anchor(0.5, 0.0));
+        return Some(lowered(page, Node { id: l.id, ..row(all.collect()) }.plate(bar_plate(theme))));
     }
     let far = room.w - 40.0;
     let usual: f32 = match page.part("seats") {
@@ -169,7 +237,7 @@ pub(crate) fn bar(page: &Page, room: &Room, theme: &Theme, high: f32) -> Option<
         None => 1240.0,
     };
     // (one line of buttons is worth a wider bar)
-    let line = width(items(page, "play"), room) + APART + width(items(page, "more"), room) + 40.0;
+    let line = ["play", "pace", "more"].map(|s| width(items(page, s), room)).iter().sum::<f32>() + 2.0 * APART + 40.0;
     let most = if line <= far { usual.max(line) } else { usual }.min(far);
     let mut kids = Vec::new();
     let list = match page.part("seats") {
@@ -183,7 +251,7 @@ pub(crate) fn bar(page: &Page, room: &Room, theme: &Theme, high: f32) -> Option<
     // (while people choose, what they are done with stands below the list)
     let (above, below) = if chooses { (Vec::new(), lines) } else { (lines, Vec::new()) };
     kids.extend(above);
-    kids.extend(time(page));
+    kids.extend(time(page, room));
     if let Some((id, all)) = list {
         kids.push(label(&page.title).own(Align::Center));
         let all = Node { id, ..column(all) }.gap(4.0);
@@ -198,5 +266,9 @@ pub(crate) fn bar(page: &Page, room: &Room, theme: &Theme, high: f32) -> Option<
         return None;
     }
     let least = if few { 0.0 } else { most.min(640.0) };
-    Some(column(kids).gap(4.0).align(Align::Stretch, Align::Start).plate(under_lines(theme)).least(least, 0.0).most(most, high).anchor(0.5, 0.0))
+    let bar = column(kids).gap(4.0).align(Align::Stretch, Align::Start).plate(under_lines(theme)).least(least, 0.0).most(most, high);
+    let Some(Body::Items(l)) = page.part("menu") else { return Some(lowered(page, bar)) };
+    let all = l.items.iter().enumerate().map(|(n, i)| named(i, l.chosen == Some(n))).collect();
+    let menu = Node { id: l.id, ..column(all) }.gap(4.0).plate(under_lines(theme)).width(Len::Units(420.0)).own(Align::End);
+    Some(lowered(page, column(vec![bar, menu]).gap(4.0)))
 }

@@ -4,6 +4,7 @@
 //! together (`wusel_net::again`): the settlements to choose from, and what takes over the screen.
 
 use crate::Running;
+use crate::home::playback::{Place, Resume};
 use crate::online;
 use crate::replay::{self, Control, Parent, Viewer, Way};
 use crate::rooms::{Room, begin};
@@ -32,8 +33,6 @@ pub struct Choice {
     last: Option<Box<Setup>>,
     /// Somebody wants to; it begins as soon as the picture is where the clock is.
     wanted: bool,
-    /// The settlement whose possibilities are shown.
-    open: Option<u8>,
     /// Those who watch alone want to begin; a host does without those who are not ready.
     begins: bool,
     /// Others are to come, and they need a door.
@@ -42,6 +41,17 @@ pub struct Choice {
     numbers: Option<(u32, Vec<Sample>)>,
     /// The match went on from here.
     from: u32,
+}
+
+/// Who has a settlement that nobody plays who chooses.
+enum Keeps {
+    Computer(Computer),
+    Open,
+    Nobody,
+}
+
+fn is_same(a: &Computer, b: &Computer) -> bool {
+    (&a.ai, a.level) == (&b.ai, b.level)
 }
 
 /// What comes after a session that is over.
@@ -153,7 +163,7 @@ impl Viewer {
         }
         self.tend_door();
         let Some(from) = self.choice().and_then(|s| s.show.as_ref()).and_then(|s| s.from) else {
-            (self.choice.open, self.choice.begins) = (None, false);
+            self.choice.begins = false;
             return;
         };
         if self.tick() == from && self.choice.numbers.as_ref().is_none_or(|n| n.0 != from) {
@@ -264,31 +274,85 @@ impl Viewer {
         [seated.then_some(Control::Start), self.may_steer().then_some(Control::Cancel)].into_iter().flatten().collect()
     }
 
-    /// And below each other.
-    pub(crate) fn choice_list(&self) -> Vec<Control> {
-        use Control::*;
-        let Some(open) = self.choice.open else { return (1..=self.players()).filter(|p| self.game().plays(*p)).map(Seat).collect() };
-        let team = self.game().has_free_sides().then_some(Team(open));
-        [Take(open), Keep(open, Keeper::Computer), Keep(open, Keeper::Open), Keep(open, Keeper::Nobody)].into_iter().chain(team).chain([Seats]).collect()
+    /// Who can play this settlement from here on, besides the people who choose here: with their names,
+    /// and which of them does. Whoever arranges it chooses from them.
+    fn keepers(&self, p: u8) -> (Vec<(String, Keeps)>, usize) {
+        let Some(setup) = self.choice() else { return (Vec::new(), 0) };
+        let now = setup.place(p).and_then(|p| p.computer.as_ref());
+        let mut all = setup.computers(p);
+        if let Some(c) = now.filter(|c| !all.iter().any(|a| is_same(a, c))) {
+            all.insert(0, c.clone());
+        }
+        let at = match setup.keeper(p) {
+            Keeper::Computer => now.and_then(|c| all.iter().position(|a| is_same(a, c))).unwrap_or(0),
+            Keeper::Open => all.len(),
+            _ => all.len() + 1,
+        };
+        let computers = all.into_iter().map(|c| (name_of(&c), Keeps::Computer(c)));
+        let rest = [(tr!("resume-open"), Keeps::Open), (tr!("resume-idle"), Keeps::Nobody)];
+        (computers.chain(rest).collect(), at)
     }
 
-    pub(crate) fn choice_title(&self) -> String {
-        let title = match self.choice.open {
-            Some(p) => format!("{} · {}", self.settler(p), self.tribe_of(p)),
-            None => tr!("resume-title"),
+    /// The table of all settlements.
+    pub(crate) fn resume(&self) -> Option<Resume> {
+        let setup = self.choice()?;
+        let own = self.place(self.along.at);
+        let most = setup.places.len() as u8;
+        let of = |p: u8| {
+            let people = matches!(setup.keeper(p), Keeper::People | Keeper::Lost);
+            let who = if people || !self.arranges() {
+                (vec![self.keeper(p)], 0)
+            } else {
+                let (all, at) = self.keepers(p);
+                (all.into_iter().map(|k| k.0).collect(), at)
+            };
+            let team = setup.place(p).map(|p| p.team).filter(|_| self.game().has_free_sides());
+            let team = team.map(|t| if self.arranges() { ((1..=most).map(|n| n.to_string()).collect(), usize::from(t.saturating_sub(1))) } else { (vec![t.to_string()], 0) });
+            let numbers = self.choice.numbers.as_ref().and_then(|n| n.1.get(usize::from(p) - 1));
+            let numbers = numbers.map(|s| [Number::Settlers, Number::Soldiers].map(|n| s[n as usize]));
+            Place { player: p, color: self.color(p), name: self.settler(p), tribe: self.tribe_of(p), numbers, team, who, own: own == Some(p) }
+        };
+        let note = match own {
+            Some(p) => tr!("again-yours", name = self.settler(p).as_str()),
+            None => tr!("again-choose"),
         };
         // (several people here choose one after the other)
-        match self.names.get(self.along.at).filter(|_| self.views.len() > 1) {
-            Some(name) => format!("{name}: {title}"),
-            None => title,
-        }
+        let note = match self.names.get(self.along.at).filter(|_| self.views.len() > 1) {
+            Some(name) => format!("{name}: {note}"),
+            None => note,
+        };
+        let seated = self.choice_buttons().contains(&Control::Start);
+        Some(Resume {
+            title: tr!("again-title", time = replay::clock(self.time().0).as_str()),
+            note,
+            places: (1..=self.players()).filter(|p| self.game().plays(*p)).map(of).collect(),
+            back: self.may_steer().then(|| self.choice_label(Control::Cancel)),
+            begin: (self.choice_label(Control::Start), seated),
+        })
+    }
+
+    pub(crate) fn set_team(&mut self, p: u8, n: usize) {
+        self.arrange(|s| {
+            let most = s.places.len();
+            if let Some(place) = s.place_mut(p).filter(|_| n < most) {
+                place.team = n as u8 + 1;
+            }
+        });
+    }
+
+    pub(crate) fn set_keeper(&mut self, p: u8, n: usize) {
+        let Some((_, keeps)) = self.keepers(p).0.into_iter().nth(n) else { return };
+        self.arrange(|s| match keeps {
+            Keeps::Computer(c) => _ = s.set_computer(p, Some(c)),
+            Keeps::Open => _ = s.set_keeper(p, Keeper::Open),
+            Keeps::Nobody => _ = s.set_keeper(p, Keeper::Nobody),
+        });
     }
 
     pub(crate) fn is_taken(&self, control: Control) -> bool {
         let Some(setup) = self.choice() else { return false };
         match control {
-            Control::Seat(p) | Control::Take(p) => self.place(self.along.at) == Some(p),
-            Control::Keep(p, keeper) => setup.keeper(p) == keeper,
+            Control::Seat(p) => setup.keeper(p) != Keeper::Lost && self.place(self.along.at) == Some(p),
             _ => false,
         }
     }
@@ -298,31 +362,13 @@ impl Viewer {
         match control {
             Control::PlayOn => self.choose(true),
             Control::Cancel => self.choose(false),
-            Control::Seats => self.choice.open = None,
             Control::Seat(p) if self.choice().is_none_or(|s| s.keeper(p) == Keeper::Lost) => {}
-            Control::Seat(p) if self.arranges() => self.choice.open = Some(p),
-            Control::Seat(p) | Control::Take(p) => {
+            // (whoever is alone always plays one of them)
+            Control::Seat(p) if self.place(at) == Some(p) && self.room.is_none() && self.views.len() < 2 => {}
+            Control::Seat(p) => {
                 let place = Some(p).filter(|p| self.place(at) != Some(*p));
                 self.wish(Wish::Sit { local: at as u8, place });
-                self.choice.open = None;
             }
-            Control::Keep(p, keeper) => self.arrange(|s| {
-                // (once more: the next computer player)
-                if keeper == Keeper::Computer && s.keeper(p) == keeper {
-                    let all = s.computers(p);
-                    let now = s.place(p).and_then(|p| p.computer.as_ref()).and_then(|c| all.iter().position(|a| (&a.ai, a.level) == (&c.ai, c.level)));
-                    let next = now.map_or(0, |n| (n + 1) % all.len().max(1));
-                    s.set_computer(p, all.get(next).cloned());
-                } else {
-                    s.set_keeper(p, keeper);
-                }
-            }),
-            Control::Team(p) => self.arrange(|s| {
-                let most = s.places.len() as u8;
-                if let Some(place) = s.place_mut(p) {
-                    place.team = place.team % most.max(1) + 1;
-                }
-            }),
             Control::Start => self.ready(),
             _ => {}
         }
@@ -378,18 +424,7 @@ impl Viewer {
 
     pub(crate) fn choice_label(&self, control: Control) -> String {
         match control {
-            Control::Seat(p) => match (self.settler(p), self.keeper(p)) {
-                (then, now) if then == now => now,
-                (then, now) => format!("{then}: {now}"),
-            },
-            Control::Take(p) if self.place(self.along.at) == Some(p) => tr!("again-leave"),
-            Control::Take(_) => tr!("again-take"),
-            Control::Keep(p, Keeper::Computer) if self.is_taken(control) => format!("{}: {}", tr!("resume-ai"), self.keeper(p)),
-            Control::Keep(_, Keeper::Computer) => tr!("resume-ai"),
-            Control::Keep(_, Keeper::Open) => tr!("resume-open"),
-            Control::Keep(..) => tr!("resume-idle"),
-            Control::Team(p) => tr!("page-team", n = self.choice().and_then(|s| s.place(p)).map_or(0, |p| u32::from(p.team))),
-            Control::Seats => tr!("again-all"),
+            Control::Seat(p) => self.settler(p),
             Control::Start if self.room.is_none() => {
                 if self.choice().is_some_and(has_open) { tr!("resume-host") } else { tr!("resume-start") }
             }
@@ -407,18 +442,6 @@ impl Viewer {
         }
     }
 
-    pub(crate) fn choice_note(&self, control: Control) -> String {
-        let Control::Seat(p) = control else { return String::new() };
-        let mut all = vec![self.tribe_of(p)];
-        if let Some(s) = self.choice.numbers.as_ref().and_then(|n| n.1.get(usize::from(p) - 1)) {
-            all.push(tr!("again-numbers", settlers = s[Number::Settlers as usize], soldiers = s[Number::Soldiers as usize]));
-        }
-        // (a team of one is none)
-        let team = |s: &Setup| s.place(p).map(|p| p.team).filter(|t| s.places.iter().filter(|p| p.team == *t).count() > 1);
-        all.extend(self.choice().and_then(team).map(|t| tr!("page-team", n = u32::from(t))));
-        all.join(" · ")
-    }
-
     /// For the banner: for whom everybody waits.
     pub(crate) fn choice_banner(&self) -> Option<String> {
         self.choice()?;
@@ -430,9 +453,13 @@ impl Viewer {
         self.trouble().or_else(|| waits.then(|| tr!("again-waits", names = others.join(", ").as_str())))
     }
 
-    /// Everybody who arranges it closes one page after the other. False: there is none.
+    /// Whoever watches alone goes back to that. False: there is nothing to close.
     pub(crate) fn step_back(&mut self) -> bool {
-        self.choice().is_some() && (self.choice.open.take().is_some() || self.room.is_none() && { self.choose(false); true })
+        let alone = self.choice().is_some() && self.room.is_none();
+        if alone {
+            self.choose(false);
+        }
+        alone
     }
 
     // ---- into the match ----
@@ -459,7 +486,7 @@ impl Viewer {
     fn come_back(&mut self, room: Option<Room>) {
         self.along.open = room.as_ref().is_some_and(Room::is_host);
         self.room = room;
-        (self.choice.alone, self.choice.begins, self.choice.open) = (None, false, None);
+        (self.choice.alone, self.choice.begins) = (None, false);
         if let Way::Film { clock, .. } = &mut self.way {
             clock.go(self.choice.from);
             clock.paused = true;

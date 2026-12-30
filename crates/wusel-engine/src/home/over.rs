@@ -192,7 +192,7 @@ pub(crate) fn ask_give_up(r: &mut Running, player: u8) {
     }
 }
 
-pub(super) fn session(r: &mut Running) -> Option<&mut Session> {
+pub(crate) fn session(r: &mut Running) -> Option<&mut Session> {
     // (beside a scene the table has none of its own)
     match r.table.as_mut() {
         Some(t) => Some(&mut t.session),

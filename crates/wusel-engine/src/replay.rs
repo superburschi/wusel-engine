@@ -36,14 +36,14 @@ use wusel_net::release::Rules;
 use crate::again::Choice;
 use crate::along::Along;
 use crate::moments::Moments;
-use wusel_net::show::{Ask, Clock, Film, SPEEDS, Screen, Shelf, USUAL, Who};
+use wusel_net::show::{Ask, Clock, Film, ROW, Screen, Shelf, USUAL, Who, times};
 
 pub mod behind;
 
 use behind::{Behind, Pack, Tick};
 
 /// So many players have a button each in the bar. (Those for fingers are large.)
-fn most_faces() -> u8 {
+pub(crate) fn most_faces() -> u8 {
     if crate::touch::is_phone() { 10 } else { 20 }
 }
 
@@ -937,35 +937,27 @@ fn part_of(path: &Path, (from, bytes): (u64, usize)) -> Result<Vec<u8>> {
 
 // --------------------------------------------------------------- viewer
 
-/// The speeds one can choose from: the last ones only alone and with the debug view.
-fn speeds(alone: bool) -> &'static [f32] {
-    let all: &'static [f32] = &SPEEDS;
-    if alone && crate::pace::beyond() { all } else { &all[..USUAL] }
+/// The numbers of the speeds one can choose from: the last ones only alone and with the debug view.
+fn speeds(alone: bool) -> &'static [u8] {
+    if alone && crate::pace::beyond() { &ROW } else { &ROW[..USUAL] }
 }
 
 /// What somebody who watches can press.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Control {
-    Back,
-    Slower,
     Pause,
+    Slower,
+    /// How fast it goes; pressed: as fast as usual.
+    Pace,
     Faster,
-    Forward,
     /// Whose view one of the people here has: the whole map or a player's.
     View(u8),
     /// This one: the whole map (0) or a player's.
     Look(u8),
     /// Play on from here: everybody chooses a settlement ([`crate::again`]).
     PlayOn,
-    /// This one, or what there is to choose for it.
+    /// This one is for whoever has the choice in hand.
     Seat(u8),
-    /// The first person here plays it, or does not.
-    Take(u8),
-    Keep(u8, Keeper),
-    /// The next team.
-    Team(u8),
-    /// All settlements again.
-    Seats,
     /// Ready; whoever is alone begins.
     Start,
     /// Back to watching.
@@ -993,10 +985,14 @@ pub enum Control {
     Ways,
     /// This one of them.
     Way(usize),
-    /// The panel for whoever tries things in a match of their own ([`crate::lab`]).
+    /// What whoever cheats in a match of their own can do: opens the list, and closes it.
+    Cheats,
+    Win,
+    Lose,
+    /// The whole map, or again only what is known.
+    Sight,
+    /// The panel for whoever tries things in such a match ([`crate::lab`]).
     Lab,
-    /// Away with the bar of a match that is played.
-    Close,
 }
 
 /// A step in time.
@@ -1006,6 +1002,8 @@ pub enum Step {
     Second,
     Ten,
     Minute,
+    /// Ten of them.
+    Minutes,
 }
 
 impl Step {
@@ -1016,6 +1014,7 @@ impl Step {
             Step::Second => 1000u32,
             Step::Ten => 10_000,
             Step::Minute => 60_000,
+            Step::Minutes => 600_000,
         };
         beat.nearest(ms)
     }
@@ -1034,6 +1033,8 @@ impl Control {
             Action::TenForward => Control::By(Step::Ten, true),
             Action::MinuteBack => Control::By(Step::Minute, false),
             Action::MinuteForward => Control::By(Step::Minute, true),
+            Action::JumpBack => Control::By(Step::Minutes, false),
+            Action::JumpForward => Control::By(Step::Minutes, true),
             Action::Present => Control::Present,
             _ => return None,
         })
@@ -1050,11 +1051,28 @@ impl Control {
             Control::By(Step::Ten, true) => tr!("past-ten-forth"),
             Control::By(Step::Minute, false) => tr!("past-minute-back"),
             Control::By(Step::Minute, true) => tr!("past-minute-forth"),
+            Control::By(Step::Minutes, false) => tr!("past-minutes-back"),
+            Control::By(Step::Minutes, true) => tr!("past-minutes-forth"),
+            Control::Slower => tr!("replay-slower"),
+            Control::Faster => tr!("replay-faster"),
+            Control::Statistics => tr!("ui-standing"),
             Control::Present => tr!("past-present"),
             _ => String::new(),
         }
     }
 }
+
+/// The buttons for the time, in a replay as in a match that is played.
+pub(crate) const STEERING: [Control; 8] = [
+    Control::By(Step::Minutes, false),
+    Control::By(Step::Minute, false),
+    Control::Pause,
+    Control::By(Step::Minute, true),
+    Control::By(Step::Minutes, true),
+    Control::Slower,
+    Control::Pace,
+    Control::Faster,
+];
 
 /// Where the match on the screen comes from.
 pub(crate) enum Way {
@@ -1246,7 +1264,7 @@ impl Viewer {
 
     /// Times normal.
     pub fn speed(&self) -> f32 {
-        if let Way::Film { clock, .. } = &self.way { SPEEDS[usize::from(clock.speed)] } else { 1.0 }
+        if let Way::Film { clock, .. } = &self.way { times(clock.speed) } else { 1.0 }
     }
 
     /// The match was at another time before: what follows it tick by tick begins anew. Once.
@@ -1317,7 +1335,7 @@ impl Viewer {
                     // (as fast as this machine can)
                     clock.waits = mine.is_none();
                     let mut lead = clock.close();
-                    if usize::from(clock.speed) >= USUAL {
+                    if times(clock.speed) > 32.0 {
                         // (no further ahead than it can calculate: every tick is to be played, not
                         // jumped over)
                         lead = lead.min(screen.half_a_second() + 4);
@@ -1473,8 +1491,11 @@ impl Viewer {
 
     fn speed_by(&mut self, steps: i8) {
         let Way::Film { clock, .. } = &self.way else { return };
-        let to = (clock.speed as i8 + steps).clamp(0, speeds(self.room.is_none()).len() as i8 - 1);
-        self.ask(Ask::Speed(to as u8));
+        let (now, row) = (times(clock.speed), speeds(self.room.is_none()));
+        let next = if steps > 0 { row.iter().find(|n| times(**n) > now) } else { row.iter().rev().find(|n| times(**n) < now) };
+        if let Some(to) = next {
+            self.ask(Ask::Speed(*to));
+        }
     }
 
     pub fn faster(&mut self) {
@@ -1489,8 +1510,8 @@ impl Viewer {
     pub fn set_speed(&mut self, speed: f32) {
         let far = |s: f32| (s.log2() - speed.max(0.01).log2()).abs();
         let speeds = speeds(self.room.is_none());
-        let nearest = (0..speeds.len()).min_by(|a, b| far(speeds[*a]).total_cmp(&far(speeds[*b])));
-        self.ask(Ask::Speed(nearest.unwrap_or(1) as u8));
+        let nearest = speeds.iter().min_by(|a, b| far(times(**a)).total_cmp(&far(times(**b))));
+        self.ask(Ask::Speed(nearest.copied().unwrap_or(1)));
     }
 
     pub fn set_paused(&mut self, on: bool) {
@@ -1550,7 +1571,7 @@ impl Viewer {
             return self.choice_buttons();
         }
         let may = !self.is_live() && self.may_steer();
-        let steer = if may { &[Back, Slower, Pause, Faster, Forward][..] } else { &[] };
+        let steer = if may { &STEERING[..] } else { &[] };
         let view = (self.views.len() == 1).then_some(View(0));
         // (nobody finds one of a hundred this way: then there is the button for the next view)
         let few = self.players() <= most_faces();
@@ -1571,7 +1592,7 @@ impl Viewer {
     pub fn list(&self) -> Vec<Control> {
         use Control::*;
         if self.choice().is_some() {
-            return self.choice_list();
+            return (1..=self.players()).filter(|p| self.game().plays(*p)).map(Seat).collect();
         }
         let Some(room) = self.room.as_ref().filter(|_| self.along.open) else { return Vec::new() };
         // (each of several people here has a view)
@@ -1585,7 +1606,6 @@ impl Viewer {
     /// What the list is for.
     pub fn title(&self) -> String {
         match () {
-            _ if self.choice().is_some() => self.choice_title(),
             _ if self.company().is_empty() => tr!("show-nobody"),
             _ => tr!("show-list"),
         }
@@ -1602,16 +1622,14 @@ impl Viewer {
 
     pub fn press(&mut self, control: Control) {
         match control {
-            Control::Back => self.jump(-30),
-            Control::Forward => self.jump(30),
             Control::Slower => self.slower(),
             Control::Faster => self.faster(),
+            Control::Pace => self.set_speed(1.0),
             Control::Pause if self.ended() => self.restart(),
             Control::Pause => self.set_paused(!self.paused()),
             Control::View(i) => self.next_view(i.into()),
             Control::Look(p) => self.choose_view(self.along.at, p),
-            Control::PlayOn | Control::Seat(_) | Control::Take(_) | Control::Keep(..) => self.press_choice(control),
-            Control::Team(_) | Control::Seats | Control::Start | Control::Cancel => self.press_choice(control),
+            Control::PlayOn | Control::Seat(_) | Control::Start | Control::Cancel => self.press_choice(control),
             Control::People => self.along.open ^= true,
             Control::With(who) => self.look_along(self.along.at, Some(who).filter(|w| self.with(self.along.at) != Some(*w))),
             Control::Own => self.look_along(self.along.at, None),
@@ -1634,7 +1652,7 @@ impl Viewer {
                     self.ask(Ask::Go(end));
                 }
             }
-            Control::Ways | Control::Way(_) | Control::Close | Control::Lab => {}
+            Control::Ways | Control::Way(_) | Control::Cheats | Control::Win | Control::Lose | Control::Sight | Control::Lab => {}
         }
     }
 
@@ -1645,8 +1663,6 @@ impl Viewer {
             Action::Pause => Control::Pause,
             Action::Faster => Control::Faster,
             Action::Slower => Control::Slower,
-            Action::JumpBack => Control::Back,
-            Action::JumpForward => Control::Forward,
             Action::OtherView => Control::View(i as u8),
             Action::Film if crate::filming::offered() || crate::filming::is_on() => Control::Film,
             other => return Control::of_step(other),
@@ -1656,10 +1672,7 @@ impl Viewer {
     /// What is written on it.
     pub fn label(&self, control: Control) -> String {
         match control {
-            Control::Back => tr!("replay-back"),
-            Control::Forward => tr!("replay-forward"),
-            Control::Slower => tr!("replay-slower"),
-            Control::Faster => tr!("replay-faster"),
+            Control::Pace => crate::pace::said(self.speed(), None),
             Control::Pause if self.ended() => tr!("replay-again"),
             Control::Pause if self.paused() => tr!("replay-play"),
             Control::Pause => tr!("replay-pause"),
@@ -1669,13 +1682,11 @@ impl Viewer {
             Control::Look(0) => tr!("replay-whole-map"),
             Control::Look(p) => self.settler(p),
             Control::PlayOn => tr!("replay-play-on"),
-            Control::Seat(_) | Control::Take(_) | Control::Keep(..) => self.choice_label(control),
-            Control::Team(_) | Control::Seats | Control::Start | Control::Cancel => self.choice_label(control),
+            Control::Seat(_) | Control::Start | Control::Cancel => self.choice_label(control),
             Control::People if self.along.open => tr!("show-people-done"),
             Control::People => tr!("show-people", n = self.along.names().max(1) as u32),
             Control::With(who) => self.name_of(who).to_owned(),
             Control::Own => tr!("show-look-own"),
-            Control::Statistics => tr!("ui-standing"),
             Control::Steer if self.host_steers() => tr!("show-host-steers"),
             Control::Steer => tr!("show-all-steer"),
             Control::Film => match crate::filming::runs() {
@@ -1693,7 +1704,7 @@ impl Viewer {
             Control::With(who) => self.about(who),
             Control::Look(p @ 1..) => self.tribe_of(p),
             Control::People => self.along.names().max(1).to_string(),
-            control => self.choice_note(control),
+            _ => String::new(),
         }
     }
 
@@ -1710,6 +1721,16 @@ impl Viewer {
         }
     }
 
+    /// What is going on, for the bar: how fast it goes stands on a button there.
+    pub fn state(&self) -> String {
+        match () {
+            _ if self.ended() || self.paused() || self.is_live() => self.pace(),
+            _ if self.may_steer() => tr!("replay-shown"),
+            // (whoever cannot change it has no such button)
+            _ => format!("{} · {}", tr!("replay-shown"), self.pace()),
+        }
+    }
+
     /// How fast it goes, or why it stands.
     pub fn pace(&self) -> String {
         let speed = self.speed();
@@ -1717,9 +1738,8 @@ impl Viewer {
             _ if self.ended() && self.is_live() => tr!("watch-ended"),
             _ if self.ended() => tr!("replay-ended"),
             _ if self.paused() => tr!("replay-paused"),
-            _ if speed < 1.0 => "½×".to_string(),
             _ if speed >= crate::pace::MOST => crate::pace::label(speed),
-            _ => format!("{speed}×"),
+            _ => crate::pace::said(speed, None),
         }
     }
 

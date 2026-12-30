@@ -6,10 +6,24 @@
 use wusel_game::beat::Beat;
 use super::Now;
 
-/// The speeds there are to choose from. The last one is as fast as the machine can.
-pub const SPEEDS: [f32; 10] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 50.0, 100.0, 1000.0];
-/// So many of them are for everybody; the others for somebody who watches alone and looks for a fault.
-pub const USUAL: usize = 7;
+/// Number = speed. These numbers are sent and mean the same for ever: new ones are appended.
+pub const SPEEDS: [f32; 16] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 50.0, 100.0, 1000.0, 0.1, 3.0, 5.0, 10.0, 30.0, 60.0];
+/// The row to choose from, in numbers of [`SPEEDS`], the same steps as in a match. The last one is as
+/// fast as the machine can.
+pub const ROW: [u8; 12] = [10, 0, 1, 2, 11, 3, 12, 13, 14, 15, 8, 9];
+/// So many of the row are for everybody; the others for somebody who watches alone and looks for a fault.
+pub const USUAL: usize = 10;
+
+/// The speed of this number; of one that nobody knows the usual one.
+pub fn times(number: u8) -> f32 {
+    SPEEDS.get(usize::from(number)).copied().unwrap_or(1.0)
+}
+
+/// What everybody may choose, if somebody asks for this number.
+pub fn for_everybody(number: u8) -> u8 {
+    let last = ROW[USUAL - 1];
+    if SPEEDS.get(usize::from(number)).is_some_and(|s| *s <= times(last)) { number } else { last }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clock {
@@ -74,7 +88,7 @@ impl Clock {
 
     /// Ticks in so many milliseconds of the people who watch.
     pub fn ticks_in(&self, ms: f32) -> f32 {
-        ms / self.tick_ms * SPEEDS[usize::from(self.speed).min(SPEEDS.len() - 1)]
+        ms / self.tick_ms * times(self.speed)
     }
 
     /// So many ticks behind it a picture may be that still goes on tick by tick.
@@ -171,6 +185,17 @@ mod tests {
         assert!(c.is_over() && c.tick() == 1000 && !c.runs());
         c.set_speed(200);
         assert_eq!(usize::from(c.speed), SPEEDS.len() - 1);
+    }
+
+    /// What older versions send and keep means the same.
+    #[test]
+    fn numbers_keep_their_speed() {
+        assert_eq!(SPEEDS[..10], [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 50.0, 100.0, 1000.0]);
+        let row = ROW.map(times);
+        assert!(row.is_sorted());
+        assert_eq!(row[..USUAL], [0.1, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 10.0, 30.0, 60.0]);
+        assert_eq!([0, 6, 10, 15].map(for_everybody), [0, 6, 10, 15]);
+        assert_eq!([7, 8, 9, 16, 255].map(|n| times(for_everybody(n))), [50.0, 60.0, 60.0, 60.0, 60.0]);
     }
 
     #[test]

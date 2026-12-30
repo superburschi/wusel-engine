@@ -375,11 +375,11 @@ impl Menu {
         self.open(ui, "campaign");
     }
 
-    /// Which missions can be played. With the debug view all of them: whoever looks for a mistake
+    /// Which missions can be played. Started with `--debug` all of them: whoever looks for a mistake
     /// need not win their way to it, and nothing of that is kept.
     fn open_missions(&self, c: &Campaign) -> Vec<bool> {
         let mut open = self.world.progress.open_missions(c);
-        if self.switched("debug_view") == Some(true) {
+        if self.world.can.test_match {
             open.fill(true);
         }
         open

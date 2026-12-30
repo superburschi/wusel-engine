@@ -2589,11 +2589,14 @@ fn watch_scene(r: &mut Running, dt: f32) {
     let (size, rects) = ((r.config.width, r.config.height), r.layout().views);
     let scale = if r.is_split() { 1.0 } else { upscale::factor(r.config.height).max(1.0) };
     let mut puts = Vec::new();
+    let (covered, seen) = (home::over::is_open(r), looks(r));
     let reach = r.scene.as_mut().and_then(|sc| {
         sc.session.keep_past();
+        sc.session.tell_looks(seen.may, seen.at);
         sc.ui.bar_tells_time = false;
         let mut time = sc.session.timeline(&mut sc.net.local_paused)?;
         let bar = r.bar.get_or_insert_with(|| home::playback::Playback::new(&r.gpu, r.format));
+        (bar.covered, bar.above) = (covered, sc.ui.peace_reaches() * sc.enlarged * scale);
         bar.frame(&mut *time, dt, size);
         puts = bar.take_puts();
         #[cfg(not(target_os = "android"))]
@@ -2613,10 +2616,7 @@ fn watch_scene(r: &mut Running, dt: f32) {
         r.pad.before.clear();
         return;
     };
-    let compares = match r.scene.as_mut().map(|sc| &mut sc.session) {
-        Some(session::Session::Replay(v)) => std::mem::take(&mut v.compares),
-        _ => false,
-    };
+    let compares = r.scene.as_mut().is_some_and(|sc| sc.session.take_compares());
     if let Some(sc) = r.scene.as_mut() {
         // (over a panel: whoever has something in hand cannot do anything there)
         if !puts.is_empty() && !sc.put_here(r.cursor.0 as f32, r.cursor.1 as f32) {
@@ -2626,6 +2626,15 @@ fn watch_scene(r: &mut Running, dt: f32) {
     }
     if compares {
         home::over::open(r, home::over::Goal::Statistics);
+    }
+    look_by_bar(r);
+}
+
+/// Somebody has pressed a player in the bar of their own match.
+fn look_by_bar(r: &mut Running) {
+    let wish = home::over::session(r).and_then(|s| s.take_look());
+    if let Some(player) = wish {
+        look_at(r, player);
     }
 }
 
@@ -2678,7 +2687,7 @@ fn left_of(session: &session::Session, (_, h): (u32, u32)) -> f32 {
 /// The page for whoever looks for a fault, over the match.
 fn draw_debug(r: &mut Running, view: &wgpu::TextureView) {
     let (size, looks) = ((r.config.width, r.config.height), looks(r));
-    if looks.plays && looks.at.is_some() && !r.debug.is_there() {
+    if looks.plays && looks.at.is_some() && !looks.may {
         look_at(r, None);
     }
     let shown = r.debug.is_shown();
@@ -2792,12 +2801,15 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             let now = std::time::Instant::now();
             let interval = now - r.last_frame;
             r.last_frame = now;
+            let covered = home::over::is_open(r);
             let Some(t) = r.table.as_mut() else { return };
+            t.covered = covered;
             let wishes = t.frame(interval.as_secs_f32(), size);
             let sim = now.elapsed();
             for w in wishes {
                 table_wish(r, w);
             }
+            look_by_bar(r);
             if again::follow(r, el) {
                 return;
             }
