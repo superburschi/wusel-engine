@@ -1187,5 +1187,6 @@
  "At the start the name of the program stands there in its golden letters, no longer in plain blue": "При запуске название программы написано золотыми буквами, а не простым синим шрифтом",
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "The Settlers III: у равных армий равные шансы, с какой бы стороны карты они ни пришли",
  "The explanation of a button does not cover the preview of a new map any more": "Пояснение к кнопке больше не закрывает предпросмотр новой карты",
- "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Случайные карты: N показывает следующую, а Shift+N возвращает предыдущую, также кнопкой рядом с кубиком"
+ "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Случайные карты: N показывает следующую, а Shift+N возвращает предыдущую, также кнопкой рядом с кубиком",
+ "Android: the menu of The Settlers IV from GOG always lists its own matches and campaigns, and whoever has only one game is no longer asked which one": "Android: меню The Settlers IV из GOG всегда показывает свои партии и кампании, а у кого есть только одна игра, того больше не спрашивают, какую выбрать"
 }

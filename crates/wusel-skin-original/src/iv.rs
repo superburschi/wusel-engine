@@ -98,8 +98,10 @@ const MARKS: [(&str, &str); 9] = {
     all
 };
 
-/// The files of the start pages are there.
+/// The files of the start pages are there. (In the Gold Edition they lie in an archive, and nobody may have looked into that yet:
+/// it would seem as if this game had no menu, and that of another one would be made.)
 pub fn is_there(folder: &Path) -> bool {
+    wusel_formats::install::prepare_archives(folder);
     GfxFile::open(&folder.join("Gfx"), 0).is_ok_and(|g| g.len() >= 320)
 }
 
