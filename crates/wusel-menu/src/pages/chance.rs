@@ -3,7 +3,7 @@
 //! The random maps in the menu of Settlers IV: everything a match on one needs is on this page, with the maps
 //! that were played last. It begins with what people play with others: many ores, many goods, an hour of peace.
 
-use super::key::game_of;
+use super::key::{Clip, game_of};
 use crate::{menu::Menu, out::Out, words::plain, world::*};
 use serde::{Deserialize, Serialize};
 use wusel_mapkeys::{Key, MapKey, Mirror};
@@ -169,7 +169,7 @@ impl Menu {
             .with("main", Body::Options(entries.into()))
             .with("story", Body::Story { title: mode.unwrap_or_default().into(), text: plain(&lines.join("\n")).into(), pic })
             .with("act", Body::Items(Items::new("map-key-act", act)))
-            .with("more", self.taken_along("map-key-more", copy, Some(all)));
+            .with("more", self.taken_along("map-key-more", copy, &Clip::Key(all)));
         p = self.with_played(p, &all.to_string());
         p.code(self.id("key-seed")).code(self.id("key-text")).first("take")
     }
@@ -184,7 +184,7 @@ impl Menu {
 
     /// What brings a map here, if there is one to bring, and what takes this one along. Whichever of them was pressed
     /// says for a moment that it is done.
-    fn taken_along(&self, id: &str, copy: Item, now: Option<MapKey>) -> Body {
+    fn taken_along(&self, id: &str, copy: Item, now: &Clip) -> Body {
         let done = self.at.keyed.done.map(|d| d.0);
         let paste = (done == Some("paste") || self.may_paste(now)).then(|| self.small("paste", "key-paste", Some(Sign::Paste)));
         let mut all: Vec<Item> = paste.into_iter().chain([Item { sign: Some(Sign::Copy), ..copy }]).collect();
@@ -244,7 +244,7 @@ impl Menu {
             .with("main", Body::Options(entries.into()))
             .with("story", Body::Story { title: self.our_mode().unwrap_or_default().into(), text: plain(&lines.join("\n")).into(), pic })
             .with("act", Body::Items(Items::new("generator-act", act)))
-            .with("more", self.taken_along("generator-more", copy, None));
+            .with("more", self.taken_along("generator-more", copy, &Clip::Recipe(Some(Box::new(g.recipe.clone())))));
         self.with_played(p, "").first("take")
     }
 

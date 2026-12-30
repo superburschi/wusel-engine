@@ -30,9 +30,17 @@ pub struct Keyed {
     /// What the match on it begins with (Settlers IV).
     pub wish: super::chance::Wish,
     /// What lies in the system's clipboard, if it is a map of ours (see [`Menu::clipboard`]).
-    pub clip: Option<String>,
+    pub clip: Option<Clip>,
     /// Somebody has just copied or pasted one: which of the buttons says so, and until when.
     pub done: Option<(&'static str, f64)>,
+}
+
+/// A map in the clipboard.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Clip {
+    Key(MapKey),
+    /// One of our own generator. (`None`: the client could not read it, but may say why if somebody pastes it.)
+    Recipe(Option<Box<Recipe>>),
 }
 
 /// So long a button says that it is done, in seconds.
@@ -431,8 +439,8 @@ impl Menu {
             (What::Press, "copy") => {
                 // (the page of the original takes nothing but the key)
                 let text = if game_of(&key) == GameId::S4 { key.to_string() } else { key.title() };
-                self.out(Out::Copy(text.clone()));
-                self.is_copied(ui, Some(text));
+                self.out(Out::Copy(text));
+                self.is_copied(ui, Clip::Key(key));
             }
             (What::Press, "paste") => self.out(Out::Paste),
             (What::Press, "take") if self.at.keyed.wrong.is_none() => {
@@ -464,12 +472,16 @@ impl Menu {
         self.is_page_of_four() && !self.world.can.phone && ["map-key", "generator"].contains(&self.page())
     }
 
-    /// That is what lies there now. Only a map of ours is kept, of any other text nothing.
-    pub fn clipboard(&mut self, ui: &mut Ui, text: &str) {
+    /// That is what lies there now. Only a map of ours is kept, of any other text nothing. `read`: how the client reads one of
+    /// our own generator.
+    pub fn clipboard(&mut self, ui: &mut Ui, text: &str, read: impl Fn(&serde_json::Value) -> Option<Recipe>) {
         // (somebody may have copied a whole book: nobody waits until that is read)
-        let is_ours = text.len() <= wusel_share::MOST
-            && (key_in(text).is_some_and(|k| game_of(&k) == GameId::S4) || wusel_share::find(text).is_ok_and(|s| s.kind == wusel_share::Kind::Map));
-        let clip = is_ours.then(|| text.to_owned());
+        let text = if text.len() <= wusel_share::MOST { text } else { "" };
+        let shared = || wusel_share::find(text).ok().filter(|s| s.kind == wusel_share::Kind::Map);
+        let clip = match shared() {
+            Some(s) => Some(Clip::Recipe(read(&s.data).map(Box::new))),
+            None => key_in(text).filter(|k| game_of(k) == GameId::S4).map(Clip::Key),
+        };
         if self.at.keyed.clip != clip {
             self.at.keyed.clip = clip;
             self.refresh(ui);
@@ -477,19 +489,19 @@ impl Menu {
     }
 
     /// What is kept of it.
-    pub fn at_clipboard(&self) -> Option<&str> {
-        self.at.keyed.clip.as_deref()
+    pub fn at_clipboard(&self) -> Option<&Clip> {
+        self.at.keyed.clip.as_ref()
     }
 
     /// There is something to paste: another map than the one that is shown.
-    pub(crate) fn may_paste(&self, now: Option<MapKey>) -> bool {
-        self.world.can.phone || self.at.keyed.clip.as_deref().is_some_and(|c| key_in(c).is_none_or(|k| Some(k) != now))
+    pub(crate) fn may_paste(&self, now: &Clip) -> bool {
+        self.world.can.phone || self.at.keyed.clip.as_ref().is_some_and(|c| c != now)
     }
 
     /// It is said on the button itself on the page of Settlers IV, else in a few words.
-    pub(crate) fn is_copied(&mut self, ui: &mut Ui, text: Option<String>) {
+    pub(crate) fn is_copied(&mut self, ui: &mut Ui, what: Clip) {
         if self.is_page_of_four() {
-            (self.at.keyed.clip, self.at.keyed.done) = (text, Some(("copy", ui.now() + DONE)));
+            (self.at.keyed.clip, self.at.keyed.done) = (Some(what), Some(("copy", ui.now() + DONE)));
         } else {
             ui.notify(&self.t("copied"), 2.5);
         }

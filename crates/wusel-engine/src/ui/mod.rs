@@ -152,8 +152,6 @@ pub(super) enum Local {
     ShamanCast(u8),
     /// Pick the trade destination of this building on the map.
     TradePick(Id),
-    /// Other pictures, or the original's again.
-    SwitchLook,
     /// All settings, over the match.
     Settings,
     /// Write to the makers of the program.
@@ -329,8 +327,10 @@ pub enum UiEvent {
     /// Find-settler page: settler type (0 = none chosen) and mode 0 one
     /// unit, 1 visible on screen, 2 sector.
     FindSettler(u16, u8),
-    /// Other pictures, or the original's again ([`crate::pictures`]).
+    /// The choice of graphics opens or closes ([`crate::look_choice`]).
     SwitchLook,
+    /// The next or the previous graphics at once, and all about the size of the interface.
+    Display(wusel_input::action::Action),
     /// All settings, over the match.
     Settings,
     /// Write to the makers of the program, over the match.
@@ -1395,7 +1395,6 @@ impl Ui {
                 Some(Local::Turn { key, to }) => crate::options::choose([(key, to)]),
                 Some(Local::Take(line)) => self.take_line(line),
                 Some(Local::Find(what)) => self.look_for(what),
-                Some(Local::SwitchLook) => return Some(UiEvent::SwitchLook),
                 Some(Local::Settings) => return Some(UiEvent::Settings),
                 Some(Local::Report) => return Some(UiEvent::Report),
                 Some(Local::Leave | Local::SaveAndLeave | Local::GiveUp) if self.just_asked() => {}

@@ -388,6 +388,11 @@ impl Table {
         self.closet.change(gpu, state, &self.options, &mut all);
     }
 
+    /// How large the interface of the first view would be with so many percent: another number wherever it looks different.
+    pub fn size_at(&self, percent: u32) -> u32 {
+        self.places.first().map_or(0, |p| (p.size_at(percent as f32 / 100.0) * 100.0) as u32)
+    }
+
     /// The pictures of [`Self::set_options`] are not to be seen yet.
     pub fn is_changing_looks(&self) -> bool {
         self.closet.is_changing()
