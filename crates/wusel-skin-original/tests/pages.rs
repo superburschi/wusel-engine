@@ -12,14 +12,18 @@ use desk::{Desk, LANGUAGES, every_size};
 use std::collections::{HashMap, HashSet};
 use wusel_input::device::PadButton as B;
 use wusel_match::GameId;
-use wusel_menu::{KINDS, sample, usual, world::World};
+use wusel_menu::{
+    KINDS, sample, usual,
+    world::{Named, Opt, OptKind, World},
+};
 use wusel_skin_original::GAMES;
 use wusel_ui::{
     draw::Pic,
     geom::Rect,
-    node::id,
+    node::{Id, Node, id},
     page::{Body, Item, Rank},
     screen::Screen,
+    ui::What,
 };
 
 fn world(name: &str, game: GameId) -> World {
@@ -294,6 +298,56 @@ fn a_new_map_stays_in_sight() {
                     if !seen.is_some_and(|(part, at)| part > 0.98 && at.h > h * 0.14) {
                         wrong.push(format!("{game:?} {page:?} {w} × {h} {language}: {seen:?}"));
                     }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn found(n: &Node, of: Id) -> Option<&Node> {
+    if n.id == of { Some(n) } else { n.kids.iter().find_map(|k| found(k, of)) }
+}
+
+/// The page of the random maps as Settlers IV has it, with all that is chosen there: nothing is cut in any language, and
+/// the dice, a button that is only a picture, is as wide as it is high. (It has a key, whose sign takes no room from it.)
+#[test]
+fn the_dice_is_whole() {
+    // (our own look for that game arranges the page as all the others)
+    let Some(folder) = desk::folder(GameId::S4).filter(|_| !desk::drawn()) else { return };
+    let of = |key: &str, any: &Opt| {
+        let kind = OptKind::Choice(["original", "one"].map(|w| Named::key(w, w)).into());
+        Opt { key: key.into(), kind, value: 0, rule: true, off: None, ..any.clone() }
+    };
+    let mut wrong = Vec::new();
+    for (w, h) in [(1920.0, 1080.0), (1440.0, 1080.0), (2560.0, 1080.0)] {
+        for language in LANGUAGES {
+            let mut world = World { only: Some(GameId::S4), ..sample::maps_world() };
+            let any = world.options[0].clone();
+            world.options.retain(|o| !["goal", "peace_time"].contains(&&*o.key));
+            world.options.extend(["goal", "peace_time"].map(|key| of(key, &any)));
+            let mut d = Desk::new(GameId::S4, &folder, language, Screen::new(w, h), world);
+            d.show("maps");
+            // (which of the tabs it is depends on what else there is)
+            let there = (0..6).any(|n| {
+                d.say("folders", What::Choose(n));
+                d.menu.shown().part("modes").is_some()
+            });
+            assert!(there, "no page of random maps");
+            d.wait(1.0);
+            let button = d.ui.rect(id("reseed")).expect("the dice");
+            let on = |r: &Rect| button.contains(r.center().0, r.center().1);
+            let pictures: Vec<Rect> = d.ui.boxes().into_iter().filter(|(what, r)| what == "Picture" && on(r)).map(|b| b.1).collect();
+            if !matches!(pictures[..], [p] if (p.w - p.h).abs() <= 1.0 && p.w > button.w * 0.8) {
+                wrong.push(format!("{w} × {h} {language}: {pictures:?} on {button:?}"));
+            }
+            wrong.extend(stands(&d).into_iter().map(|p| format!("{w} × {h} {language}: {p}")));
+            // (a sign is no picture, so the arrow beside it is asked how it is made)
+            let all = d.skin.arrange(&d.menu.shown(), &d.ui.room()).expect("a page of its own");
+            for name in ["reseed", "undo"] {
+                let n = found(&all, id(name)).unwrap_or_else(|| panic!("no {name}"));
+                if n.key.is_some() && !n.hint_over {
+                    wrong.push(format!("{w} × {h} {language}: the sign of its key takes room from {name}"));
                 }
             }
         }

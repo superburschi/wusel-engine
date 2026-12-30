@@ -1132,10 +1132,11 @@ impl Places {
     }
 }
 
-/// A picture of the game that can be pressed.
+/// A picture of the game that can be pressed. (The sign of its key stands at the corner: beside it the picture would
+/// lose that room.)
 fn pressed(i: &Item, name: &str, (w, h): (f32, f32), z: f32) -> Node {
     let pic = picture(id(name), w * z, h * z).stages(&format!("{name}-lit"), "", "");
-    board::acts(i, press(i.id, stack(vec![pic.anchor(0.5, 0.5)]).fill()).look("stone")).help(if i.help.is_empty() { &i.name } else { &i.help })
+    board::acts(i, press(i.id, stack(vec![pic.anchor(0.5, 0.5)]).fill()).look("stone").hint_over()).help(if i.help.is_empty() { &i.name } else { &i.help })
 }
 
 /// One of several, as the game has it: a small word, below it the value in a well, and a stone at each side.
@@ -1179,8 +1180,8 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
         field_of(b, e, at(n % 2), 164.0 + 45.0 * (n / 2) as f32, f, theme);
     }
     let half = f / 2.0 - 3.0;
-    field_of(b, players, at(1), 299.0, half - 14.0, theme);
-    field_of(b, peace, at(1) + half - 8.0, 299.0, half + 14.0, theme);
+    field_of(b, players, at(1), 299.0, half - 11.0, theme);
+    field_of(b, peace, at(1) + half - 5.0, 299.0, half + 11.0, theme);
     between(b, x + 12.0, 349.0, wide);
 
     // what is typed, and beside it the die, and what takes a key along and brings one
@@ -1200,7 +1201,7 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     }
     if let Some(i) = button("act", "undo") {
         let arrow = stack(vec![sign(Sign::Left, 22.0 * z).anchor(0.5, 0.5)]).fill();
-        b.put(board::acts(i, press(i.id, arrow).look("stone")).help(if i.help.is_empty() { &i.name } else { &i.help }), x + l - 98.0, 367.0, 38.0, 38.0);
+        b.put(board::acts(i, press(i.id, arrow).look("stone").hint_over()).help(if i.help.is_empty() { &i.name } else { &i.help }), x + l - 98.0, 367.0, 38.0, 38.0);
     }
     for (name, of, from) in [("paste", "iv.paste", 186.0), ("copy", "iv.copy", 98.0)] {
         if let Some(i) = button("more", name) {
