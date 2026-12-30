@@ -955,11 +955,16 @@ fn page_of_resume(r: &Resume, news: &str) -> Page {
     ];
     columns.extend(teams.then(|| column(tr!("again-team"), Len::Units(130.0), 110.0, 0.0, 0)));
     columns.push(column(tr!("again-who"), Len::Units(330.0), 250.0, 0.0, 0));
-    let choice = |id: Id, (names, at): &(Vec<String>, usize)| match &names[..] {
-        [one] => Cell::Name(one.as_str().into()),
-        all => Cell::Choice { id, names: all.iter().map(|n| n.as_str().into()).collect(), at: *at },
+    let mut choices = Vec::new();
+    let mut choice = |id: Id, (names, at): &(Vec<String>, usize)| {
+        let name: Rc<str> = names.get(*at).map_or("", String::as_str).into();
+        if names.len() < 2 {
+            return Cell::Name(name);
+        }
+        choices.push(Entry::new(id, "", "", Value::Choice { names: names.iter().map(|n| n.as_str().into()).collect(), at: *at }));
+        Cell::Press { id, name, help: "".into() }
     };
-    let row = |p: &Place| {
+    let mut row = |p: &Place| {
         let number = |n: usize| p.numbers.map_or(Cell::Empty, |all| Cell::Note(all[n].to_string().into()));
         let at = usize::from(p.player);
         let mut cells = vec![Cell::Place { number: at, color: p.color }, Cell::Name(p.name.as_str().into()), Cell::Note(p.tribe.as_str().into()), number(0), number(1)];
@@ -970,7 +975,8 @@ fn page_of_resume(r: &Resume, news: &str) -> Page {
     let back = r.back.iter().map(|name| Item::new(id_of(Control::Cancel), name));
     let begin = Item { locked: !r.begin.1, ..Item::new(id_of(Control::Start), &r.begin.0) };
     let page = Page { note: r.note.as_str().into(), ..Page::new(PAGE, "land", &r.title) };
-    let page = page.with("resume", Body::People(People { id: id("resume"), columns, rows: r.places.iter().map(row).collect() }));
+    let rows = r.places.iter().map(&mut row).collect();
+    let page = page.with("resume", Body::People(People { id: id("resume"), columns, rows })).with("choices", Body::Options(choices.into()));
     let page = page.with("foot", Body::Items(Items::new("foot", back.chain([begin]).collect())));
     if news.is_empty() { page } else { page.with("news", Body::Story { title: "".into(), text: news.into(), pic: None }) }
 }

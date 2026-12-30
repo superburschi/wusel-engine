@@ -9,7 +9,8 @@
 //! (the time that has passed of how much, and what is going on), `seats` (a list to choose from) under
 //! the page's title, `news` (what others have just done). `menu`: a few things to do, on a plate of
 //! their own below the right end. `fold`: only a small handle that opens the rest. `resume`: who
-//! plays which settlement from here on, a table in a window of its own, with `foot` (the way back at the
+//! plays which settlement from here on, a table in a window of its own, with `choices` (Options: the lists that
+//! open in it, each in place of the cell that has its id) and `foot` (the way back at the
 //! left, what goes on at the right) and nothing of the bar. `above`: nothing to see; the `place` of its item says how high what stands above the bar is, in units.
 
 use crate::land::{bar_plate, button_side, holds, line, named, sign_button, under_lines};
@@ -184,9 +185,11 @@ fn lowered(page: &Page, n: Node) -> Node {
 
 /// Who plays what from here on. A press on a line takes that settlement.
 fn resume(p: &People, page: &Page, room: &Room, high: f32) -> Node {
+    let choices: &[Entry] = if let Some(Body::Options(o)) = page.part("choices") { o } else { &[] };
     let one = |r: &Person| {
         let cells = r.cells.iter().zip(&p.columns).map(|(c, column)| {
-            let mut n = wusel_ui::skin::cell(c, 1, None);
+            let choice = if let Cell::Press { id, .. } = c { choices.iter().find(|e| e.id == *id) } else { None };
+            let mut n = choice.map_or_else(|| wusel_ui::skin::cell(c, 1, None), wusel_ui::skin::control_of);
             if let Kind::Text(t) = &mut n.kind {
                 t.align = column.align;
             }
