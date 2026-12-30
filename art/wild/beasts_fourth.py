@@ -625,7 +625,7 @@ class Shark(Swimmer):
 class Monster(Swimmer):
     """A long neck comes out of the lake, looks about and goes down again; behind it two humps."""
     high, thick, deep = 1.4, 0.4, 2.9
-    fine, triangles, smooth = 0.040, 2200, 6
+    fine, triangles, smooth = 0.036, 3000, 6
     seconds = {"walk": 5.0, "stand": 5.0, "die": 1.2}
 
     def build(self):
@@ -640,10 +640,19 @@ class Monster(Swimmer):
         lump("neck", (0, 0.20, 0.25), 0.380, (0, 0.90, 0.62), 0.260)
         lump("neck", (0, 0.90, 0.62), 0.260, (0, 1.50, 0.72), 0.205)
         lump("neck.end", (0, 1.50, 0.72), 0.205, (0, 2.45, 0.70), 0.165)
-        lump("head", (0, 2.50, 0.74), 0.220, (0, 2.46, 0.94), 0.190, 1.0)
-        lump("head", (0, 2.40, 1.05), 0.150, (0, 2.32, 1.34), 0.115, 1.15)
+        lump("head", (0, 2.66, 0.66), 0.360, (0, 2.60, 0.98), 0.300, 1.08)
+        lump("head", (0, 2.54, 1.20), 0.215, (0, 2.48, 1.62), 0.190, 1.25)
+        lump("head", (0, 2.22, 0.98), 0.130, (0, 2.14, 1.50), 0.120, 1.35)
         for side in (1, -1):
-            lump("head", (side * 0.10, 2.68, 0.72), 0.045, (side * 0.16, 2.90, 0.66), 0.040)
+            lump("head", (side * 0.17, 2.90, 0.98), 0.130)
+            lump("head", (side * 0.10, 2.64, 1.70), 0.055)
+            # ears like fans, each with four rays
+            tips = [(side * 0.62, 3.62, 0.42), (side * 1.06, 3.20, 0.30), (side * 1.10, 2.68, 0.28), (side * 0.80, 2.30, 0.36)]
+            root = [(side * 0.28, 2.90, 0.62), (side * 0.32, 2.76, 0.60), (side * 0.32, 2.62, 0.60), (side * 0.28, 2.48, 0.62)]
+            for a in range(3):
+                self.web("head", (root[a], root[a + 1]), (tips[a], tips[a + 1]), 0.036, 8)
+            for r, t in zip(root, tips):
+                lump("head", r, 0.055, t, 0.030)
         for i in range(6):
             y = 0.75 + 0.30 * i
             z = float(np.interp(y, [0.2, 0.9, 1.5, 2.45], [-0.10, 0.36, 0.52, 0.55]))
@@ -667,9 +676,14 @@ class Monster(Swimmer):
         c = mix(c, [0.10, 0.28, 0.22], bumps(p, 5.0, 3) * 0.8)
         front = step(0.45, 0.8, n[:, 2]) * (on != "body")
         c = mix(c, [0.78, 0.78, 0.48], front * (0.75 + 0.25 * np.sign(np.sin(y * 42))))
-        return mix(c, [0.62, 0.40, 0.18], (on == "head") * step(2.80, 2.86, y))
+        x, z = np.abs(p[:, 0]), p[:, 2]
+        head = on == "head"
+        c = mix(c, [0.10, 0.42, 0.20], head * 0.7)
+        c = mix(c, [0.04, 0.22, 0.10], head * step(0.42, 0.60, x) * (0.5 + 0.5 * np.sin(np.arctan2(y - 2.7, x - 0.25) * 16)))
+        # the mouth is red inside: the top of the lower jaw and what is above it
+        return mix(c, [0.80, 0.08, 0.07], head * step(1.02, 1.10, z) * step(2.19, 2.23, y) * step(2.44, 2.38, y))
 
-    eyes = ((0.165, 2.585, 0.965), 0.045, (0.95, 0.80, 0.15))
+    eyes = ((0.185, 2.935, 1.055), 0.095, (0.96, 0.96, 0.92))
     nose = None
     fur = (9, 9, 9, 0.14)
 

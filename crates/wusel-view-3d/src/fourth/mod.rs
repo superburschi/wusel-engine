@@ -223,6 +223,8 @@ pub struct Critter {
     pub part: f32,
     /// Seconds since it came
     pub since: f32,
+    /// And after how many it is gone again, if it comes out of the water only once
+    pub once: Option<f32>,
 }
 
 /// Who fell goes up to heaven.
@@ -1171,7 +1173,9 @@ impl Fourth {
             Beast::Bird | Beast::Gull => (4.0 + (dice % 8) as f32 * 0.3, 2.0),
             _ => (0.0, LARGE),
         };
-        let actor = Actor::new(Who::Beast(critter.beast), at, towards([dx, dz]), [255; 3]).doing(Doing::Stand, critter.since, None);
+        // (what is done once begins where it begins; who only stands about does it by any clock)
+        let doing = if critter.once.is_some() { Doing::Cheer } else { Doing::Stand };
+        let actor = Actor::new(Who::Beast(critter.beast), at, towards([dx, dz]), [255; 3]).doing(doing, critter.since, critter.once);
         stage.person(&Actor { id: Some(1 << 43 | critter.id), size, up, ..actor }, ground);
     }
 

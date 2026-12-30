@@ -661,7 +661,7 @@ impl Scene {
             }
             let age = (around.tick - f.start as f32).max(0.0);
             let id = whence(f.start, f.from, f.to) & 0xff_ffff_ffff;
-            told.critters.push(Critter { id, beast, way: [place(f.from), place(f.to)], part: (age / f.ticks.max(1) as f32).min(1.0), since: seconds(age) });
+            told.critters.push(Critter { id, beast, way: [place(f.from), place(f.to)], part: (age / f.ticks.max(1) as f32).min(1.0), since: seconds(age), once: None });
         }
         for s in &self.mil.critters.swimmers {
             let Some(beast) = words::swimmer(s.job) else { continue };
@@ -672,7 +672,7 @@ impl Scene {
             }
             let to = s.at.step(s.dir as u8);
             let id = whence(s.start, s.at, to) & 0xff_ffff_ffff;
-            told.critters.push(Critter { id, beast, way: [place(s.at), place(to)], part: 0.0, since: seconds(age) });
+            told.critters.push(Critter { id, beast, way: [place(s.at), place(to)], part: 0.0, since: seconds(age), once: Some(seconds(long as f32)) });
         }
         // An angel has twelve pictures
         let long = (12 * mil_view::ANGEL_FRAME_TICKS) as f32;

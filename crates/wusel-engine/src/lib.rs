@@ -411,7 +411,8 @@ fn debug_guises(scene: &mut Scene, list: &str) {
 /// `v<type>` vehicle, `b<NAME>` finished building (`BUILDING_` omitted),
 /// `s<type>` settler (soldiers become units), `k` manakopter, `a<species>`
 /// animal, `o<object>/<stage>` what grows or stands on a map, `g<NAME>:<n>` goods, `m<n>` mana, `l<player>` in one team with them; each optionally `@x,y` (else near the
-/// player's start), `f<effect>` an effect of the files, `:p<player>`, `:a<ammo>` (vehicles), `:u<percent>` (a house or ship still
+/// player's start), `f<effect>` an effect of the files, `w<job>` an animal that comes up in
+/// the water, `:p<player>`, `:a<ammo>` (vehicles), `:u<percent>` (a house or ship still
 /// being built, so far), `:h<percent>` (health). `c<cmd>` runs a
 /// command on the newest spawned entity: `cwork:<type>:<n>` workshop order,
 /// `ctrade:<GOOD>:<n>` export order, `ctarget` trade target = previous
@@ -533,6 +534,12 @@ fn debug_spawn(scene: &mut Scene, list: &str) -> Option<wusel_game::grid::Pos> {
             "f" => {
                 let p = near(game, &|c| game.world.free(c))?;
                 scene.mil.show_effect(game.tick, 0, p, arg.parse().ok()?, None);
+                None
+            }
+            "w" => {
+                let p = near(game, &|c| game.ship_nav(c) > 0)?;
+                let start = game.tick;
+                scene.mil.critters.swimmers.push(critters::Swimmer { job: arg.parse().ok()?, at: p, dir: 2, start });
                 None
             }
             "l" => {
