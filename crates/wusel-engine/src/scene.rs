@@ -1544,6 +1544,7 @@ impl Scene {
         self.ui.tries = self.session.offers_things();
         self.lay_fingers();
         self.ui.watches = self.session.is_replay();
+        self.ui.numbers_open = self.session.running().tells_all_numbers(!self.session.is_multiplayer());
         if self.ui.lists_people() {
             self.ui.seats = crate::ui::people::seats(&self.session, player, &self.net.to);
         }

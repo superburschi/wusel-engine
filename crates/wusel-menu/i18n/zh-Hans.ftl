@@ -1921,12 +1921,19 @@ page-to-start = 回到菜单
 page-statistics = 统计
 page-winners = { $names } 获胜
 page-fate-won = 获胜
-page-fate-out = 出局
-page-fate-out-at = { $time } 出局
-page-col-end = 结局
-page-numbers-of-all = 表格
-page-curves-all = 所有玩家
-page-curves-best = 领先者
+page-numbers-of-all = 数值
+page-side-players = 玩家
+page-side-teams = 队伍
+page-course = 曲线
+page-rate-all = 总计
+page-rate-minute = 每分钟
+page-moment-now = 现在
+page-moment-end = 结束时
+page-numbers-secret = 对手的数据在结束时可见。
+page-window-back = 复位
+page-window-always = 始终打开此窗口
+page-players-back = 前面的玩家
+page-players-on = 更多玩家
 page-decided = 胜负已分：{ $time }
 page-replay-from = 从 { $time } 开始观看录像
 page-look-on = 留下观看
@@ -1945,8 +1952,6 @@ page-leave-match = 离开
 page-save-and-leave = 保存并离开
 page-play-on = 继续玩
 page-to-campaign = 回到战役
-page-lost-text = 你可以留下来观看，但不能再下达命令。
-page-won-text = 你想玩多久都可以。
 
 # Thanks
 

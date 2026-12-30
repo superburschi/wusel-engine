@@ -43,8 +43,9 @@
 //! | `looks <file>`, `sizes <file>` | the choice of graphics over it, or that of the size of the interface |
 //! | `settings <file>` | the settings over it: the steps for pages work on them, and another `settings` shows what came of that |
 //! | `report [file]` | the page `report` with a picture of what is there now, over the match of `play` or in the menu; its parts are there then. `settings <file>` shows what the steps for pages did to it |
-//! | `after <file> <won or lost> [mission]` | the same with the question that comes when the match has ended |
-//! | `statistics <file>` | the same with how it stands, as while it goes on |
+//! | `after <file> <won or lost> [mission]` | the window that comes when the match has ended; `hit`, `go` and `run` show both, like `beside` |
+//! | `statistics <file>` | the same with how it stands, as while it goes on; once more: it goes |
+//! | `hover <x> <y> <file>` | the mouse is there over one of these windows, and nothing is pressed; `drag <x> <y> <x> <y> <file>`: from there to there |
 //! | `hit <key> <x> <y>`, `tap <x> <y>`, `hold <x> <y>` | on what `play` has shown: a key (`Shift+KeyN`, `MouseLeft`) with the pointer at a point (parts of the window, of the first view in Settlers IV), a finger, one that stays; there `ControlLeft`, `ShiftLeft` and `AltLeft` are held until the next step |
 //! | `over <x> <y>`, `box <x> <y> <x2> <y2>`, `turn <right> <up> <times>`, `feet` | in what `play` has shown of Settlers IV: the pointer goes there; a box around units; in 3D the camera turns by so many radians and shows everything so many times as large; it stands up, or rises again |
 //! | `at <x> <y>` | what `play` has shown of Settlers IV: this node is in the middle |
@@ -276,6 +277,28 @@ impl Played {
         let said = |all: &[(f32, f32)]| all.iter().map(|(all, work)| format!("{all:.0} ({work:.0})")).collect::<Vec<_>>().join(", ");
         println!("it is there after {:.1?}; frames of the match waited so many ms for it (at work): {}; and for its picture: {}", begin.elapsed(), said(&self.waits), said(&drawing));
         Ok(())
+    }
+
+    /// The windows over it are there, and nothing on them moves.
+    fn settle(&mut self, size: (u32, u32)) -> Result<()> {
+        let (begin, sheet) = (Instant::now(), shot::Sheet::new(&self.gpu, self.format, size));
+        while self.asides.has_standing() && !self.asides.is_still() {
+            ensure!(begin.elapsed() < PATIENCE, "no window comes");
+            self.go(FRAME, size)?;
+            self.asides.draw(&self.gpu, self.format, &sheet.view(), size);
+        }
+        Ok(())
+    }
+
+    fn point(&mut self, (x, y): (f64, f64)) {
+        use winit::event::{DeviceId, WindowEvent};
+        self.asides.event(&WindowEvent::CursorMoved { device_id: DeviceId::dummy(), position: winit::dpi::PhysicalPosition::new(x, y) }, None);
+    }
+
+    fn press(&mut self, down: bool) {
+        use winit::event::{DeviceId, ElementState, MouseButton, WindowEvent};
+        let state = if down { ElementState::Pressed } else { ElementState::Released };
+        self.asides.event(&WindowEvent::MouseInput { device_id: DeviceId::dummy(), state, button: MouseButton::Left }, None);
     }
 
     /// A click, or a finger, if it is for one of the small windows. (A table says itself what is.)
@@ -715,6 +738,56 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 p.shot(size, rest)?;
                 println!("{text:?} after {:.0?}", started.elapsed());
             }
+            "after" | "statistics" => {
+                let p = played.as_mut().context("no match was played")?;
+                let mut words = rest.split(' ');
+                let file = words.next().unwrap_or_default();
+                if what == "after" {
+                    match &mut p.on {
+                        On::Table(t) => t.show_all(&gpu, None, true),
+                        On::Scene(s) => super::after::reveal(&mut s.scene),
+                    }
+                    // (Settlers IV lifts the fog slowly)
+                    p.run(3.5, size)?;
+                }
+                let session = p.on.session();
+                let (m, seats, me) = (session.running(), table::people(session), session.player());
+                let here: Vec<u8> = seats.iter().filter_map(|s| s.player).filter(|_| !session.is_replay()).collect();
+                let names = table::names(session, &seats);
+                let now = |here: &[u8], running| super::window::with_figures(m, super::window::standing(m, &names, here, running));
+                let stand = if what == "after" {
+                    let known = decided_now(now(&[me], false), me, words.next() == Some("won"));
+                    let ended = Ended { mission: words.next().is_some(), numbers: String::new() };
+                    (Some(ended), Outcome { rewatch: true, ..known })
+                } else {
+                    (None, Outcome { rewatch: session.is_replay(), ..now(&here, true) })
+                };
+                let who = if let On::Table(_) = p.on { aside::Who::Table(0) } else { aside::Who::View(0) };
+                p.asides.ask_standing(who, stand);
+                p.go(FRAME, size)?;
+                p.settle(size)?;
+                p.shot(size, file)?;
+            }
+            "hover" | "drag" => {
+                let p = played.as_mut().context("no match was played")?;
+                let words: Vec<&str> = rest.split(' ').collect();
+                let at = |n: usize| anyhow::Ok((words[n].parse::<f64>()? * f64::from(size.0), words[n + 1].parse::<f64>()? * f64::from(size.1)));
+                ensure!(words.len() == if what == "drag" { 5 } else { 3 }, "where, and which file?");
+                p.point(at(0)?);
+                if what == "drag" {
+                    p.press(true);
+                    let (from, to) = (at(0)?, at(2)?);
+                    for n in 1..=4 {
+                        let part = f64::from(n) / 4.0;
+                        p.point((from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part));
+                        p.go(FRAME, size)?;
+                    }
+                    p.press(false);
+                }
+                p.go(0.2, size)?;
+                p.settle(size)?;
+                p.shot(size, words[words.len() - 1])?;
+            }
             "looks" | "sizes" => {
                 use crate::look_choice::{self, List};
                 let p = played.as_mut().context("no match was played")?;
@@ -734,7 +807,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     look_choice::picture(&gpu, format, view, (w, x), list.clone());
                 })?;
             }
-            "settings" | "chains" | "help" | "after" | "statistics" => {
+            "settings" | "chains" | "help" => {
                 let p = played.as_mut().context("no match was played")?;
                 let mut words = rest.split(' ');
                 let file = words.next().unwrap_or_default();
@@ -762,27 +835,6 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     let Goal::Help(mut help) = help else { bail!("no help") };
                     h.menu.world.lookup = help.question.take().map(|q| Box::new(q.read()));
                     h.over_match(Goal::Help(help), super::over::first_game(p.on.session()));
-                } else if what == "after" && asked {
-                    match &mut p.on {
-                        On::Table(t) => t.show_all(&gpu, None, true),
-                        On::Scene(s) => super::after::reveal(&mut s.scene),
-                    }
-                    // (Settlers IV lifts the fog slowly)
-                    p.run(3.5, size)?;
-                    h.open("start");
-                    let (m, me) = (p.on.session().running(), p.on.session().player());
-                    let names = table::names(p.on.session(), &table::people(p.on.session()));
-                    let now = decided_now(super::window::standing(m, &names, &[me], false), me, house.first() == Some(&"won"));
-                    h.menu.world.result = Some(Outcome { rewatch: true, ..now });
-                    h.menu.world.ended = Some(Ended { mission: house.len() > 1, numbers: super::after::numbers(m, me) });
-                    h.menu.world.to_replay = again::can_go_back(p.on.session(), p.behind.as_deref());
-                    h.over_match(Goal::After, super::over::first_game(p.on.session()));
-                } else if what == "statistics" && asked {
-                    let (session, seats) = (p.on.session(), table::people(p.on.session()));
-                    let here: Vec<u8> = seats.iter().filter_map(|s| s.player).filter(|_| !session.is_replay()).collect();
-                    let now = super::window::standing(session.running(), &table::names(session, &seats), &here, true);
-                    h.menu.world.result = Some(Outcome { rewatch: session.is_replay(), ..now });
-                    h.over_match(Goal::Statistics, super::over::first_game(session));
                 } else if asked {
                     h.menu.world.may_give_up = super::over::givers(p.on.session(), &[]);
                     h.menu.world.players = super::cheating::players(p.on.session(), &table::people(p.on.session()), true);
@@ -906,7 +958,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 let saved = savegame::load(kept.as_deref().filter(|_| rest == "saved").unwrap_or(Path::new(rest)), online::rulebook(false)?)?;
                 let names = saved.people().into_iter().collect();
                 let here: Vec<u8> = saved.people().into_iter().map(|p| p.0).collect();
-                let known = super::window::standing(&saved.game, &names, &here, false);
+                let known = super::window::with_figures(&saved.game, super::window::standing(&saved.game, &names, &here, false));
                 let known = decided_now(known, here.first().copied().unwrap_or(1), true);
                 h.result(Outcome { title: saved.desk.map.clone(), ..known }, None);
             }

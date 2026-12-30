@@ -1027,6 +1027,11 @@ impl Table {
         Some((house.kind.name().to_owned(), place.page_of_house()))
     }
 
+    /// So many pixels at the left of a seat's view belong to its panel.
+    pub fn panel_end(&self, seat: usize) -> u32 {
+        self.places.get(seat).map_or(0, |p| p.ui.panel_width())
+    }
+
     /// What the screen of a seat shows, in words.
     fn asked(&self, state: &State, i: usize) -> Asked {
         let place = &self.places[i];

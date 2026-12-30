@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Nobody is sent away from a match that has ended for the people at this screen. After a moment
-//! a small window over it asks what they want: stay, the statistics, or away. Whoever has won
+//! the window with the statistics ([`super::aside`]) tells how it went and what comes next: stay, or away. Whoever has won
 //! plays on. Whoever has lost looks on: the rules take no more orders from them, and they see the
 //! whole land if nobody can have a use for that who still plays with them.
 
-use super::over::{self, Goal};
-use super::window;
+use super::{aside, window};
 use crate::scene::Scene;
 use crate::{Running, options, session::Session, table};
 use std::time::{Duration, Instant};
@@ -169,20 +168,33 @@ pub(crate) fn ask(r: &mut Running) -> bool {
     if !is_wanted() || verdict_here(r).is_none() {
         return false;
     }
-    if over::ask(r, Goal::After) {
-        r.after.asked = true;
+    r.after.asked = true;
+    // (their own sign of it is no longer needed)
+    stay(r);
+    if !r.asides.has_ended() {
+        aside::stand(r, aside::first(r));
     }
     true
 }
 
-/// What the question and the statistics tell.
-pub(super) fn told(r: &Running) -> Option<(Ended, Outcome)> {
+/// How it stands, or how it went for the people here.
+pub(super) fn now(r: &Running) -> Option<aside::Stand> {
+    match told(r) {
+        Some((ended, outcome)) => Some((Some(ended), outcome)),
+        None => Some((None, standing(r)?)),
+    }
+}
+
+/// What the statistics tell in the end.
+fn told(r: &Running) -> Option<(Ended, Outcome)> {
     let won = verdict_here(r)?;
     let m = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session))?.running();
     let here = here(r);
     let numbers = here.first().map_or_else(String::new, |p| numbers(m, *p));
     // (who sees the whole land may see how everybody does)
-    let open = may_open(r, won);
+    // (alone there is nobody left who could be told)
+    let alone = !r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session))?.is_multiplayer();
+    let open = alone || may_open(r, won) || m.cheats().used();
     let known = |p: u8| open || here.iter().any(|own| *own == p || m.shows_statistics(*own, p));
     let outcome = match (&r.table, &r.scene) {
         (Some(_), _) => window::outcome_for(r, known)?,
@@ -193,7 +205,7 @@ pub(super) fn told(r: &Running) -> Option<(Ended, Outcome)> {
 }
 
 /// How it stands while the match goes on, or at this moment of a replay.
-pub(super) fn standing(r: &Running) -> Option<Outcome> {
+fn standing(r: &Running) -> Option<Outcome> {
     let session = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session))?;
     let (seats, title) = match (&r.table, &r.scene) {
         (Some(t), _) => (t.seats.clone(), t.title().to_string()),
@@ -204,14 +216,14 @@ pub(super) fn standing(r: &Running) -> Option<Outcome> {
     let names = table::names(session, &seats);
     if let Session::Replay(v) = session {
         // (whoever watches sees everything, and is nobody in it)
-        return Some(Outcome { title, rewatch: !v.is_live() && v.may_steer(), ..window::standing(m, &names, &[], true) });
+        return Some(Outcome { title, rewatch: !v.is_live() && v.may_steer(), ..window::with_figures(m, window::standing(m, &names, &[], true)) });
     }
     let here = here(r);
-    let all = Outcome { title, ..window::standing(m, &names, &here, true) };
-    // (alone there is nobody to keep a secret from, and where it has ended for all of a team it is none)
+    let all = Outcome { title, ..window::with_figures(m, window::standing(m, &names, &here, true)) };
+    // (where it has ended for all of a team it is no secret any more)
     let ours = |p: &u8| here.iter().any(|own| own == p || m.are_allies(*own, *p));
     let over = || (1..=m.players()).filter(|p| m.plays(*p) && ours(p)).all(|p| window::ended(m, p).is_some());
-    let all_of_them = !session.is_multiplayer() || over();
+    let all_of_them = m.tells_all_numbers(!session.is_multiplayer()) || over();
     Some(known_of(all, |p| all_of_them || here.iter().any(|own| *own == p || m.shows_statistics(*own, p))))
 }
 
@@ -262,6 +274,12 @@ pub(crate) fn known_of(mut o: Outcome, known: impl Fn(u8) -> bool) -> Outcome {
         }
     }
     o.courses.retain(|c| !c.lines.is_empty());
+    for g in &mut o.groups {
+        g.all.iter_mut().for_each(|f| f.lines.retain(|l| known(l.0)));
+        g.all.retain(|f| !f.lines.is_empty());
+    }
+    o.groups.retain(|g| !g.all.is_empty());
+    o.secret = o.players.iter().any(|p| !known(p.number));
     o
 }
 

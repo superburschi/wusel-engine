@@ -2305,7 +2305,7 @@ impl Ui {
     /// Whether the statistics tell him about player `at` (from 0): people may have agreed that
     /// those of others stay hidden until the end.
     fn may_see(&self, g: &Game, at: usize) -> bool {
-        self.watches || g.shows_statistics(self.player, at as u8 + 1)
+        self.watches || self.numbers_open || g.shows_statistics(self.player, at as u8 + 1)
     }
 
     /// Statistics pages 28/75/76: the history chart.

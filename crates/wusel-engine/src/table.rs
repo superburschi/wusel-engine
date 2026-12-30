@@ -324,6 +324,10 @@ pub trait Table {
     /// Something of the client lies there over the view of a seat, while the match goes on: what
     /// they do on it is [`Out::Covered`]. (Fingers go by it: the client asks the window itself.)
     fn lay_over(&mut self, seat: usize, at: Option<[f32; 4]>);
+    /// So many pixels at the left of a seat's view belong to a panel that is always there.
+    fn panel_end(&self, _seat: usize) -> u32 {
+        0
+    }
     /// Somebody plays there with their fingers.
     fn touched(&self, _seat: usize) -> bool {
         false
@@ -1018,6 +1022,11 @@ impl Play {
     pub fn open_house(&self, seat: usize) -> Option<([u32; 4], Option<(String, [f32; 4])>)> {
         let view = self.table.views().into_iter().take(self.seats.len()).nth(seat)?;
         Some((view.area, self.table.house(self.session.running(), seat)))
+    }
+
+    /// See [`Table::panel_end`].
+    pub fn panel_end(&self, seat: usize) -> u32 {
+        self.table.panel_end(seat)
     }
 
     /// See [`Table::lay_over`].

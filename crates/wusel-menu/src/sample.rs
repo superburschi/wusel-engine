@@ -858,6 +858,27 @@ pub fn full() -> World {
     let courses = [("Settlers", 3, 1), ("Soldiers", 1, 2), ("Land", 40, 3), ("Houses", 1, 6), ("Goods", 17, 4), ("Gold", 1, 7), ("Beaten", 1, 5)];
     let courses = courses.into_iter().map(|(name, much, spare)| Course { spare, more: more(name), ..course(name, much) });
     let strength = Course { unit: "%", sums: false, spare: 8, ..course("Strength", 1) };
+    let figure = |key: &'static str, name: &str, much: u32, end: u32| {
+        let lines = course(name, much).lines.into_iter().map(|l| (l.who.0, l.points.into_iter().filter(|p| p.0 < 5321).chain([(5321, end * (5 - u32::from(l.who.0)))]).collect()));
+        Figure { key, name: name.into(), lines: lines.collect(), ..Figure::default() }
+    };
+    let counted = vec![
+        Figures {
+            name: "Overview".into(),
+            all: vec![
+                figure("soldiers", "Soldiers", 1, 90),
+                Figure { part: true, counts: true, ..figure("trained", "Trained", 2, 190) },
+                Figure { counts: true, ..figure("beaten", "Beaten", 1, 80) },
+                Figure { percent: true, ..figure("strength", "Strength", 1, 30) },
+                figure("settlers", "Settlers", 3, 240),
+                figure("land", "Land", 40, 6200),
+            ],
+        },
+        Figures {
+            name: "Food".into(),
+            all: vec![Figure { counts: true, ..figure("food", "Food", 7, 410) }, Figure { part: true, counts: true, ..figure("bread", "Bread", 4, 250) }, figure("mills", "Mills", 1, 1)],
+        },
+    ];
     let contender = |p: u8| Contender {
         number: p,
         name: format!("Player {p}"),
@@ -993,6 +1014,7 @@ pub fn full() -> World {
             players: [1, 3, 2, 4].map(contender).into(),
             decided: Some(5290),
             courses: courses.chain([strength]).collect(),
+            groups: counted,
             next: true,
             again: true,
             replay: Some("replay-1".into()),
@@ -1421,6 +1443,11 @@ pub fn crowd_world() -> World {
         r.players = (1..=100)
             .map(|n| Contender { number: n, name: name(n), color: n - 1, team: (n - 1) / 13 + 1, won: n <= 13, out: (n > 40).then_some(6000 - u32::from(n)), here: n == 1, ..Contender::default() })
             .collect();
+        for f in r.groups.iter_mut().flat_map(|g| &mut g.all) {
+            let old = std::mem::take(&mut f.lines);
+            let line = |n: u8| (n, old[usize::from(n) % old.len()].1.iter().map(|p| (p.0, p.1 * u32::from(n % 13 + 3) / 9)).collect());
+            f.lines = (1..=100).map(line).collect();
+        }
         for c in &mut r.courses {
             let old = std::mem::take(&mut c.lines);
             let line = |n: u8| {

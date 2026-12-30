@@ -1107,6 +1107,8 @@ pub struct Running {
     pub(crate) over: Option<home::over::Over>,
     /// The small windows over it, which do not stop it.
     pub(crate) asides: home::aside::Asides,
+    /// What somebody has chosen in one of them, until the match does it.
+    pub(crate) of_asides: Vec<home::Act>,
     /// Something for the match that is loaded while it goes on.
     pub(crate) fetch: Option<home::into_3d::Fetch>,
     /// The choice of graphics over it.
@@ -1427,6 +1429,7 @@ impl App {
             home: None,
             over: None,
             asides: Default::default(),
+            of_asides: Vec::new(),
             fetch: None,
             choice: Default::default(),
             after: Default::default(),
@@ -2208,6 +2211,9 @@ impl ApplicationHandler for App {
             },
             false => event,
         };
+        if !r.of_asides.is_empty() && !self.in_view && !self.of_finger && !home::aside::serve(r, &self.args, el) {
+            return;
+        }
         let event = match event {
             WindowEvent::CursorMoved { device_id, position } if !self.from_pad && !self.of_finger && !self.in_view => {
                 let (x, y) = r.hold.moved(&*r.window, (position.x, position.y));
@@ -2690,7 +2696,7 @@ fn watch_scene(r: &mut Running, dt: f32) {
         split::look_along(sc, &mut r.views, &rects, reach, low, dt);
     }
     if compares {
-        home::over::open(r, home::over::Goal::Statistics);
+        home::aside::stand(r, home::aside::Who::View(0));
     }
     look_by_bar(r);
 }
@@ -2976,7 +2982,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
             None => return,
         },
         table::Out::Settings => return home::over::open(r, home::over::Goal::Settings),
-        table::Out::Standing => return home::over::open(r, home::over::Goal::Statistics),
+        table::Out::Standing => return home::aside::stand(r, home::aside::Who::Table(0)),
         table::Out::TryThings => return t.session.try_things(false),
         table::Out::Report { player, area } => {
             let part = home::over::share(area, (r.config.width, r.config.height));
@@ -3081,10 +3087,7 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
             tr!("settings-coming")
         }
         table::Out::Standing => {
-            if !home::over::ask(r, home::over::Goal::Statistics) {
-                return;
-            }
-            tr!("settings-coming")
+            return home::aside::stand(r, home::aside::Who::Beside(0));
         }
         table::Out::Chains { seat, player, house: Some(house), beside, .. } if beside[2] > 0.0 => {
             return r.asides.ask(home::aside::Who::Beside(seat), player, house);
@@ -4356,7 +4359,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
             home::over::ask_give_up(r, player);
         }
         ui::UiEvent::Settings => home::over::open(r, home::over::Goal::Settings),
-        ui::UiEvent::Standing => home::over::open(r, home::over::Goal::Statistics),
+        ui::UiEvent::Standing => home::aside::stand(r, home::aside::Who::View(r.view)),
         ui::UiEvent::TryThings => {
             if let Some(sc) = r.scene.as_mut() {
                 sc.session.try_things(false);

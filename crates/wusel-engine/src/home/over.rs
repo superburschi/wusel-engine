@@ -2,8 +2,8 @@
 
 //! Pages over a match that runs, the settings, the chains of goods or all help: whoever changes a
 //! setting sees it at once behind them, and on closing them is back where they were. A match alone waits
-//! meanwhile, but for how it stands: that is only looked at. One with others in the network goes on. One that has ended asks here what comes
-//! next ([`after`]). (The small window beside a building's panel is no such page: [`super::aside`].)
+//! meanwhile; one with others in the network goes on. (The windows below which every match goes on are no
+//! such pages: [`super::aside`].)
 
 use super::look::Under;
 use super::lookup::{self, Question};
@@ -13,7 +13,7 @@ use crate::table::Seat;
 use crate::{Args, Running, options, session::Session, shot, signals};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use winit::event::{ElementState, Touch, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
@@ -30,9 +30,7 @@ pub enum Goal {
     /// tells of this house; then only a small window beside it does.
     Chains { all: Box<Chains>, house: Option<String>, part: Share, beside: [f32; 4] },
     Help(Box<Help>),
-    /// It has ended for the people here: what now?
-    After,
-    /// How everybody does.
+    /// How everybody does, or how it has ended for the people here ([`super::aside`]).
     Statistics,
     /// Do they really want to cheat in it?
     Cheats,
@@ -53,7 +51,7 @@ impl Goal {
         match self {
             Goal::Settings | Goal::Cheats | Goal::Solid(_) | Goal::Report { .. } => Under { game, ..Under::default() },
             // (how it went belongs to the match, not to the menu)
-            Goal::After | Goal::Statistics => Under { game, part: true, ..Under::default() },
+            Goal::Statistics => Under { game, part: true, ..Under::default() },
             // (IV has them like its statistics, beside its panel)
             Goal::Saves { .. } if game == Some(GameId::S4) => Under { game, part: true, ..Under::default() },
             Goal::Saves { .. } | Goal::Leave { .. } => Under { game, dressed: true, ..Under::default() },
@@ -115,16 +113,7 @@ pub(super) fn window_of(r: &Running) -> Share {
     }
 }
 
-/// What is only looked at leaves land around it, unless it needs all of the window.
-fn in_the_middle([x, y, w, h]: Share) -> Share {
-    const PART: [f32; 2] = [0.84, 0.86];
-    match [x, y, w, h] == WHOLE {
-        true => WHOLE,
-        false => [x + w * (1.0 - PART[0]) / 2.0, y + h * (1.0 - PART[1]) / 2.0, w * PART[0], h * PART[1]],
-    }
-}
-
-/// The same in pixels. Where a page would not fit, it takes the whole window.
+/// A part of the window in pixels. Where a page would not fit, it takes the whole window.
 pub(super) fn area([x, y, w, h]: Share, size: (u32, u32)) -> [u32; 4] {
     let of = |share: f32, all: u32| (share * all as f32).round() as u32;
     let (left, top) = (of(x, size.0), of(y, size.1));
@@ -155,14 +144,9 @@ pub struct Over {
     closing: bool,
     /// They ask whether to leave the match.
     leaves: bool,
-    /// They show how everybody does: when that was counted.
-    counted: Option<Instant>,
     /// Somebody wants to report something as soon as they are there.
     reports: bool,
 }
-
-/// So long the numbers of a match that goes on behind them stay as they are.
-const COUNTED: Duration = Duration::from_secs(5);
 
 impl Over {
     pub(super) fn is_closing(&self) -> bool {
@@ -300,9 +284,8 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     signals::set_people(r.table.as_ref().map(|t| t.mates()).or(r.scene.as_ref().map(|s| s.mates())).unwrap_or_default());
     let (to, from) = channel();
     let part = match &goal {
-        Goal::Settings | Goal::After | Goal::Cheats | Goal::Solid(_) | Goal::Leave { .. } => WHOLE,
+        Goal::Settings | Goal::Statistics | Goal::Cheats | Goal::Solid(_) | Goal::Leave { .. } => WHOLE,
         Goal::Saves { .. } => window_of(r),
-        Goal::Statistics => in_the_middle(window_of(r)),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
         // (whoever has the whole window sees the panel beside it)
         Goal::Help(h) if h.part == WHOLE => window_of(r),
@@ -314,7 +297,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     let under = goal.under(game_of(r));
     let (gpu, format) = (r.gpu.clone(), r.format);
     let closing = matches!(goal, Goal::Leave { closing: true, .. });
-    let leaves = !closing && matches!(goal, Goal::Leave { .. } | Goal::After);
+    let leaves = !closing && matches!(goal, Goal::Leave { .. });
     let with_saves = matches!(goal, Goal::Saves { .. });
     std::thread::spawn(move || {
         let ready = std::thread::scope(|s| {
@@ -326,7 +309,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
         });
         to.send(ready)
     });
-    r.over = Some(Over { goal: Some(goal), drawn: false, coming: Some(from), home: None, part, mouse: None, held: None, asks: None, closing, leaves, reports: false, counted: None });
+    r.over = Some(Over { goal: Some(goal), drawn: false, coming: Some(from), home: None, part, mouse: None, held: None, asks: None, closing, leaves, reports: false });
     true
 }
 
@@ -338,7 +321,7 @@ pub(super) fn take_up(r: &mut Running, mut home: Box<Home>, part: [u32; 4]) {
     }
     home.input.devices.set_pads(crate::settings::get().controller);
     let part = share(part, (r.config.width, r.config.height));
-    r.over = Some(Over { goal: None, drawn: true, coming: None, home: Some(home), part, mouse: None, held: None, asks: None, closing: false, leaves: false, reports: false, counted: None });
+    r.over = Some(Over { goal: None, drawn: true, coming: None, home: Some(home), part, mouse: None, held: None, asks: None, closing: false, leaves: false, reports: false });
     let_go(r);
 }
 
@@ -413,14 +396,7 @@ pub(crate) fn look(r: &mut Running) {
     let givers = may_give_up(r);
     let players = players(r);
     let no_debug = !r.debug.is_there();
-    let told = matches!(goal, Goal::After).then(|| after::told(r));
-    let stands = matches!(goal, Goal::Statistics).then(|| after::standing(r)).flatten();
-    let counted = stands.is_some().then(Instant::now);
     let saving = if matches!(goal, Goal::Saves { .. }) { saving::of_match(r) } else { None };
-    if let Some(None) = told {
-        r.over = None; // (somebody has loaded another match meanwhile)
-        return;
-    }
     match Home::with(&r.gpu, r.format, size, false, ready) {
         Ok(mut home) => {
             (home.menu.world.may_give_up, home.menu.world.players, home.menu.world.saving) = (givers, players, saving);
@@ -428,15 +404,8 @@ pub(crate) fn look(r: &mut Running) {
             let session = r.table.as_ref().map(|t| &t.session).or(r.scene.as_ref().map(|s| &s.session));
             home.menu.world.start_now = session.and_then(crate::my_start::of_match);
             home.menu.world.to_replay = session.is_some_and(|s| crate::again::can_go_back(s, r.behind.as_deref()));
-            if let Some((ended, outcome)) = told.flatten() {
-                (home.menu.world.ended, home.menu.world.result) = (Some(ended), Some(outcome));
-            }
-            if stands.is_some() {
-                home.menu.world.result = stands;
-            }
             home.over_match(goal, game_of(r));
             if let Some(o) = r.over.as_mut() {
-                o.counted = counted;
                 if let Some(player) = o.asks {
                     home.ask_give_up(player);
                 }
@@ -620,14 +589,13 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
     let dt = (now - r.last_frame).as_secs_f32();
     r.last_frame = now;
     let [.., w, h] = theirs(r);
-    let looks = r.over.as_ref().is_some_and(|o| o.counted.is_some());
-    if let Some(t) = r.table.as_mut().filter(|t| looks || t.session.is_shared()) {
+    if let Some(t) = r.table.as_mut().filter(|t| t.session.is_shared()) {
         t.advance(dt * 1000.0);
     }
     if r.table.is_some() && crate::again::follow(r, el) {
         return Vec::new();
     }
-    if r.scene.as_ref().is_some_and(|sc| looks || sc.session.is_shared()) {
+    if r.scene.as_ref().is_some_and(|sc| sc.session.is_shared()) {
         crate::advance_scene(r, dt * 1000.0);
         if crate::game_housekeeping(r, el) {
             r.over = None;
@@ -636,17 +604,10 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
     }
     drop_input(r);
     window::follow(r);
-    let stands = if r.over.as_ref().is_some_and(|o| o.counted.is_some_and(|c| c.elapsed() > COUNTED)) { after::standing(r) } else { None };
     let Some(mut home) = r.over.as_mut().and_then(|o| o.home.take()) else { return Vec::new() };
-    if let Some(now) = stands {
-        home.menu.world.result = Some(now);
-        home.menu.refresh(&mut home.ui);
-        r.over.iter_mut().for_each(|o| o.counted = Some(Instant::now()));
-    }
     let acts = home.frame(dt.min(1.0), (w, h));
     // whoever came for the question has his answer
     let answered = r.over.as_ref().is_some_and(|o| o.asks.is_some()) && home.menu.asking().is_none();
-    let after = acts.iter().find_map(|a| if let Act::Ended { leave } = a { Some(*leave) } else { None });
     let cheats = acts.iter().find_map(|a| match a {
         Act::Cheats(yes) => Some(Cheat::Asked(*yes)),
         Act::Trick { player, trick } => Some(Cheat::Trick(*player, trick.clone())),
@@ -659,7 +620,7 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
         _ => None,
     });
     let solid = acts.iter().find_map(|a| if let Act::Solid(yes) = a { Some(*yes) } else { None });
-    let done = home.is_done() || answered || after.is_some() || cheats.is_some() || solid.is_some() || kept.is_some() || acts.iter().any(|a| matches!(a, Act::GiveUp(_)));
+    let done = home.is_done() || answered || cheats.is_some() || solid.is_some() || kept.is_some() || acts.iter().any(|a| matches!(a, Act::GiveUp(_)));
     // the client does what they ask for in the place where it knows them
     let menu = r.home.replace(*home);
     for a in acts {
@@ -668,13 +629,6 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
                 r.home = menu;
                 crate::again::back(r, el);
                 return Vec::new();
-            }
-            Act::Rewatch(second) => {
-                r.home = menu;
-                if let Err(e) = window::rewatch(r, args, second) {
-                    log::warn!("{e:#}");
-                }
-                return close(r);
             }
             Act::Display | Act::Fullscreen | Act::Choose(_) | Act::Screenshot | Act::Pointer(..) | Act::Quit => window::act(r, args, el, a),
             Act::GiveUp(player) => give_up(r, player),
@@ -688,14 +642,6 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
     // (whoever closes the window from here is asked in new ones)
     if r.over.as_ref().is_some_and(|o| o.coming.is_some()) {
         return Vec::new();
-    }
-    if let Some(leave) = after {
-        let missed = close(r);
-        match leave {
-            true => after::leave(r),
-            false => after::stay(r),
-        }
-        return missed;
     }
     if let Some(cheat) = cheats {
         let missed = close(r);

@@ -644,6 +644,10 @@ impl Table for Screen {
         self.table.house(m.s3()?, seat)
     }
 
+    fn panel_end(&self, seat: usize) -> u32 {
+        self.table.panel_end(seat)
+    }
+
     fn lay_over(&mut self, seat: usize, at: Option<[f32; 4]>) {
         self.table.lay_over(seat, at);
     }

@@ -547,6 +547,10 @@ pub struct Ui {
     pub tries: bool,
     /// Nobody plays here: a replay, or a match of others.
     pub watches: bool,
+    /// The numbers of the others are no secret for him ([`wusel_match::Match::tells_all_numbers`]).
+    pub numbers_open: bool,
+    /// Somebody wants the large window with the statistics, see [`Self::take_standing`].
+    standing: bool,
     /// What whoever leaves now has not saved.
     pub(crate) leaving: crate::home::saving::Question,
     /// What can be done with this match.
@@ -806,6 +810,8 @@ impl Ui {
             sel: Sel::default(),
             economy: false,
             watches: false,
+            numbers_open: false,
+            standing: false,
             leaving: Default::default(),
             ways: Default::default(),
             help_key: None,
@@ -1067,12 +1073,22 @@ impl Ui {
 
     // ---- dialogs ----
 
+    /// Somebody has asked for the large window with the statistics since the last time.
+    pub(crate) fn take_standing(&mut self) -> bool {
+        std::mem::take(&mut self.standing)
+    }
+
     /// Open a container, replacing whatever uses its surface slot.
     pub fn open_container(&mut self, i: usize) {
         let Some(slot) = self.container(i).map(|c| c.slot) else {
             return;
         };
         if self.is_open(i) {
+            return;
+        }
+        // (whoever wants it so has only the large one, which does not need this place)
+        if self.parts(i).iter().any(|p| matches!(p, 28 | 75 | 76)) && crate::options::may_compare() && crate::settings::get().statistics_large {
+            self.standing = true;
             return;
         }
         self.close_slot(slot);
@@ -1467,7 +1483,13 @@ impl Ui {
                 }
                 Some(Local::ToolSooner(sooner)) => self.move_tool(sooner),
                 Some(Local::TryThings) => return Some(UiEvent::TryThings),
-                Some(Local::Standing) => return Some(UiEvent::Standing),
+                Some(Local::Standing) => {
+                    // (one of them is enough)
+                    if let Some(slot) = self.container(28).map(|c| c.slot) {
+                        self.close_slot(slot);
+                    }
+                    return Some(UiEvent::Standing);
+                }
                 Some(Local::Help | Local::HelpLine) => return Some(UiEvent::Help),
                 None => {}
             }

@@ -45,7 +45,11 @@ impl Skin for Usual {
     }
 
     fn theme_of(&self, kind: &str) -> Option<&Theme> {
-        if kind == choice::KIND { Some(choice::theme()) } else { self.0.theme_of(kind) }
+        match kind {
+            choice::KIND => Some(choice::theme()),
+            STANDING => Some(standing_theme()),
+            _ => self.0.theme_of(kind),
+        }
     }
 
     fn arrange(&self, page: &Page, room: &Room) -> Option<Node> {
@@ -1323,30 +1327,54 @@ pub(crate) fn window(room: &Room, list: bool, inside: impl FnOnce(&Room, bool) -
     column(vec![window]).align(Align::Center, Align::Center).fill()
 }
 
-/// The kind of the statistics over a running match; after it they are "result".
+/// The kind of the statistics over a match; in the menu they are "result".
 pub(crate) const STANDING: &str = "standing";
+/// The window itself …
+pub(crate) const WINDOW: &str = "window";
+/// … and the line with its name, by which it is moved.
+pub(crate) const HANDLE: &str = "window-handle";
+/// So much stays free above it, in units: there the time and the peace of the match are.
+pub(crate) const CLOCK: f32 = 46.0;
 
-/// How a running match stands, over it: a window like that of the help.
-fn standing(page: &Page, room: &Room) -> Node {
-    window(room, false, |room, low| {
-        let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
-        let told = (!page.note.is_empty()).then(|| note(&page.note).lines(1));
-        let line = match room.w >= 900.0 {
-            true => vec![head(&page.title).width(Len::Fit)].into_iter().chain(told).chain([space().wide()]).collect(),
-            false => vec![column([head(&page.title)].into_iter().chain(told).collect()).gap(0.0).wide()],
-        };
-        let inner = Room { w: room.w - 60.0, h: room.h - if low { 100.0 } else { 150.0 }, ..*room };
-        let mut kids = vec![row(line.into_iter().chain([close]).collect()).gap(20.0)];
-        let mut foot = Vec::new();
-        for p in &page.parts {
-            match (&p.body, p.slot) {
-                (Body::Items(l), "act") => foot.extend(l.items.iter().map(|i| button(i, true))),
-                (body, _) => kids.push(skin::part(body, &inner).fill()),
-            }
+/// How it looks: the same over every game, dark and thin enough to see the match through it.
+fn standing_theme() -> &'static Theme {
+    static THEME: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
+        let mut t = Theme::default();
+        // our own file belongs to the program: a mistake shows in the tests
+        if let Err(e) = t.read(include_str!("statistics.theme")) {
+            log::error!("the theme of the statistics, {e}");
         }
-        kids.extend((!foot.is_empty()).then(|| turning(foot).gap(12.0)));
-        kids
-    })
+        t
+    });
+    &THEME
+}
+
+/// How a match stands or has ended, over it: a window that leaves the match around it free.
+fn standing(page: &Page, room: &Room) -> Node {
+    // (what a finger can press is so high that there would be hardly any line of the table)
+    let low = room.h < 700.0;
+    let high = room.h - CLOCK;
+    let w = if room.w < 1300.0 { room.w - 16.0 } else { (room.w * 0.92).min(1760.0) };
+    let h = if low { high - 10.0 } else { (high * 0.86).min(1150.0) };
+    let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { &l.items[..] } else { &[] };
+    let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
+    let told = note(&page.note).lines(1).wide();
+    let mut line = vec![head(&page.title).lines(1).width(Len::Fit), told];
+    line.extend(items("move").iter().map(|i| button(i, true)));
+    let line = row(vec![row(line).gap(20.0).wide().height(Len::Fill(1.0)).id(HANDLE), close]).gap(12.0).least(0.0, 62.0).align(Align::Stretch, Align::Start);
+    let inner = Room { w: w - 48.0, h: h - if low { 150.0 } else { 170.0 }, ..*room };
+    let mut kids = vec![line];
+    kids.extend(page.part("people").map(|b| skin::part(b, &inner).fill()));
+    // the way back is at the left, the way on at the right
+    let act = items("act");
+    let mut foot: Vec<Node> = act.iter().take(1).map(|i| button(i, true)).collect();
+    foot.extend(page.part("always").map(|b| skin::part(b, &inner)));
+    foot.push(page.part("secret").map_or_else(|| space().height(Len::Fit), |b| skin::part(b, &inner)).wide());
+    foot.extend(act.iter().skip(1).map(|i| button(i, true)));
+    kids.push(turning(foot).gap(12.0));
+    let (x, y) = page.spot.unwrap_or((0.5, 0.5));
+    let window = column(kids).gap(8.0).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h)).id(WINDOW).anchor(x, y);
+    column(vec![space().height(Len::Units(CLOCK)), stack(vec![window]).fill()]).gap(0.0).fill()
 }
 
 /// The savegames of a match, over it.

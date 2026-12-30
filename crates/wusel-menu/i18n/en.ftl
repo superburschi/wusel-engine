@@ -1937,12 +1937,19 @@ page-to-start = To the menu
 page-statistics = Statistics
 page-winners = Victory for { $names }
 page-fate-won = Won
-page-fate-out = Out
-page-fate-out-at = Out at { $time }
-page-col-end = Outcome
-page-numbers-of-all = Table
-page-curves-all = All players
-page-curves-best = The leading ones
+page-numbers-of-all = Numbers
+page-side-players = Players
+page-side-teams = Teams
+page-course = Curve
+page-rate-all = Total
+page-rate-minute = Per minute
+page-moment-now = Now
+page-moment-end = At the end
+page-numbers-secret = You see the numbers of the others at the end.
+page-window-back = Reset
+page-window-always = Always open this one
+page-players-back = Players before these
+page-players-on = More players
 page-decided = Decided: { $time }
 page-replay-from = Replay from { $time }
 page-look-on = Look on
@@ -1961,8 +1968,6 @@ page-leave-match = Leave
 page-save-and-leave = Save and leave
 page-play-on = Play on
 page-to-campaign = To the campaign
-page-lost-text = You can stay and look on, but you give no more orders.
-page-won-text = You can go on playing for as long as you like.
 
 # Thanks
 

@@ -1936,12 +1936,19 @@ page-to-start = Zum Menü
 page-statistics = Statistik
 page-winners = Sieg für { $names }
 page-fate-won = Gewonnen
-page-fate-out = Ausgeschieden
-page-fate-out-at = Raus nach { $time }
-page-col-end = Ausgang
-page-numbers-of-all = Tabelle
-page-curves-all = Alle Spieler
-page-curves-best = Die Führenden
+page-numbers-of-all = Werte
+page-side-players = Spieler
+page-side-teams = Teams
+page-course = Kurve
+page-rate-all = Gesamt
+page-rate-minute = Pro Minute
+page-moment-now = Jetzt
+page-moment-end = Am Ende
+page-numbers-secret = Die Zahlen der Gegner siehst du am Ende.
+page-window-back = Zurücksetzen
+page-window-always = Immer diese öffnen
+page-players-back = Vorige Spieler
+page-players-on = Weitere Spieler
 page-decided = Entschieden: { $time }
 page-replay-from = Wiederholung ab { $time }
 page-look-on = Zuschauen
@@ -1960,8 +1967,6 @@ page-leave-match = Verlassen
 page-save-and-leave = Speichern und verlassen
 page-play-on = Weiterspielen
 page-to-campaign = Zur Kampagne
-page-lost-text = Du kannst bleiben und zuschauen, gibst aber keine Befehle mehr.
-page-won-text = Du kannst weiterspielen, so lange du willst.
 
 # Thanks
 

@@ -16,7 +16,7 @@ use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use wusel_match::{GameId, Match, chronicle::{Number, Work}, files, race::Team};
-use wusel_menu::world::{Contender, Course, Line, More, Outcome, Score};
+use wusel_menu::world::{Contender, Course, Figure, Figures, Line, More, Outcome, Score};
 
 /// The folders of the games as the player has chosen them, or as they are found. At start, and
 /// after each new search.
@@ -207,7 +207,7 @@ pub(crate) fn act(r: &mut Running, args: &Args, el: &ActiveEventLoop, a: Act) {
             Ok(())
         }
         // (asked only on the pages over a running match, which see to it: `over`)
-        Act::GiveUp(_) | Act::ToReplay | Act::Rewatch(_) | Act::Ended { .. } | Act::Cheats(_) | Act::Solid(_) | Act::Trick { .. } | Act::SaveMatch(_) | Act::Away(_) => Ok(()),
+        Act::GiveUp(_) | Act::ToReplay | Act::Rewatch(_) | Act::Ended { .. } | Act::Cheats(_) | Act::Solid(_) | Act::Window(_) | Act::WindowAlways(_) | Act::Trick { .. } | Act::SaveMatch(_) | Act::Away(_) => Ok(()),
     };
     if opens {
         log::info!("the match is open after {:?}", since.elapsed());
@@ -590,6 +590,27 @@ pub(crate) fn standing(m: &Match, names: &BTreeMap<u8, String>, here: &[u8], run
     Outcome { running, players, decided, goal: of_goal(m), courses, seconds: m.seconds(), cheated: m.cheats().used(), ..Outcome::default() }
 }
 
+/// With everything that the match counts ([`wusel_match::figures`]), in groups.
+pub(crate) fn with_figures(m: &Match, o: Outcome) -> Outcome {
+    let (now, end) = (m.figures(), m.seconds() as u32);
+    let one = |f: &'static wusel_match::figures::Figure, now: &[Option<u32>]| {
+        let line = |c: &Contender| {
+            let last = now.get(usize::from(c.number).checked_sub(1)?).copied()??;
+            // (a number stays until the minute in which it is another one: from there the curve goes there)
+            let known = m.chronicle().changes(c.number, f).into_iter().map(|(minute, v)| (minute * 60, v)).filter(|p| p.0 < end);
+            Some((c.number, known.chain([(end, last)]).collect()))
+        };
+        let lines: Vec<_> = o.players.iter().filter_map(line).collect();
+        (!lines.is_empty()).then(|| Figure { key: f.key, name: crate::tr::text(&format!("figure-{}", f.key)), part: f.part, counts: f.counts, percent: f.percent, lines })
+    };
+    let group = |g: wusel_match::figures::Group| {
+        let all: Vec<Figure> = now.iter().filter(|(f, _)| f.group == Some(g)).filter_map(|(f, now)| one(f, now)).collect();
+        (!all.is_empty()).then(|| Figures { name: crate::tr::text(&format!("figures-{}", g.key())), all })
+    };
+    let groups = wusel_match::figures::Group::ALL.into_iter().filter_map(group).collect();
+    Outcome { groups, ..o }
+}
+
 /// How far everybody was with the goal of the match, if it had one of its own.
 fn of_goal(m: &Match) -> Option<(String, Vec<(u8, String)>)> {
     let race = m.race().filter(|r| !r.teams.is_empty())?;
@@ -636,7 +657,7 @@ pub(super) fn outcome_for(r: &Running, seen: impl Fn(u8) -> bool) -> Option<Outc
     let player = t.seats.first().and_then(|s| s.player)?;
     let won = ended(m, player).filter(|_| !t.session.is_replay())?;
     let here: Vec<u8> = t.seats.iter().filter_map(|s| s.player).collect();
-    let known = after::known_of(standing(m, &table::names(&t.session, &t.seats), &here, false), seen);
+    let known = after::known_of(with_figures(m, standing(m, &table::names(&t.session, &t.seats), &here, false)), seen);
     let replay = after::recording(r);
     // (whoever has lost need not wait for the others)
     let own = m.chronicle().ends().iter().filter(|e| e.second > 0 && here.contains(&e.player)).map(|e| e.second).max();
@@ -662,7 +683,10 @@ pub(super) fn outcome_s4_for(r: &Running, res: &launch::GameResult, seen: impl F
     let mut known = r.scene.as_ref().map_or_else(Default::default, |s| {
         let people = table::people(&s.session);
         let here: Vec<u8> = people.iter().filter_map(|p| p.player).collect();
-        after::known_of(standing(s.session.running(), &table::names(&s.session, &people), &here, false), seen)
+        {
+            let m = s.session.running();
+            after::known_of(with_figures(m, standing(m, &table::names(&s.session, &people), &here, false)), seen)
+        }
     });
     // (a map's own script decides without anybody being out)
     for c in known.players.iter_mut().filter(|c| c.here) {
