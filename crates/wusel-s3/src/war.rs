@@ -16,7 +16,7 @@
 use crate::arena::{BuildingId, Key, MovableId, Slots};
 use crate::building::tower;
 use crate::crowd::Near;
-use crate::geo::{Dir, Pos, rings};
+use crate::geo::{Dir, Pos, rings, rings_ahead};
 use crate::kinds::{Good, HEALTH_UNIT, MovableKind, People};
 use crate::magic::{Influence, Spell};
 use crate::movable::route::Route;
@@ -95,6 +95,8 @@ pub struct War {
 pub(crate) struct Look {
     pub player: u8,
     pub from: Pos,
+    /// Where somebody looks: of enemies equally near the one straight ahead comes first.
+    pub ahead: Dir,
     pub min: i32,
     pub max: i32,
     /// Bowmen do not attack towers and do not see thieves.
@@ -256,7 +258,7 @@ impl World<'_> {
 
     /// The nearest one to attack.
     pub(crate) fn nearest_enemy(&self, look: Look) -> Option<Target> {
-        let Look { player, from, min, max, bowman, towers, guests } = look;
+        let Look { player, from, ahead, min, max, bowman, towers, guests } = look;
         let door = |&(door, id): &(Pos, BuildingId)| {
             let distance = door.distance(from);
             if distance <= 0 || !(min..=max).contains(&distance) {
@@ -272,7 +274,7 @@ impl World<'_> {
             bowman && m.kind == MovableKind::Thief && !units::is_uncovered(m, team) || !guests && self.s.is_guest(m.player)
         };
         let person = self.enemies_around(from, max, player).and_then(|near| {
-            let mut places = rings(from, min.max(near.from).max(1), max).filter(|p| near.may_be_at(*p));
+            let mut places = rings_ahead(from, min.max(near.from).max(1), max, ahead).filter(|p| near.may_be_at(*p));
             places.find_map(|p| self.enemy_at(p, player).filter(|m| !hidden(m)))
         });
         person.map(|m| Target::Movable(m.id)).or(tower.map(|t| Target::Tower(t.1)))
