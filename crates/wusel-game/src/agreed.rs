@@ -47,7 +47,7 @@ pub struct Agreed {
     pub statistics: u8,
     /// What somebody who gives up leaves behind: 0 all of it, 1 ruins and free land, 2 his
     /// soldiers, towers and land to an ally. Besides [`TOWN_RESTS`], [`TRADES_AT_ONCE`],
-    /// [`LEADER_AROUND`], [`PATHS_PLANTED`] and [`COMPUTERS_PLANT_PATHS`].
+    /// [`LEADER_AROUND`], [`PATHS_PLANTED`], [`COMPUTERS_PLANT_PATHS`] and [`GOODS_EARLY`]. (That was the last bit.)
     pub given_up: u8,
 }
 
@@ -63,6 +63,8 @@ pub const LEADER_AROUND: u8 = 16;
 pub const PATHS_PLANTED: u8 = 32;
 /// The same, but only those of computer players who keep going.
 pub const COMPUTERS_PLANT_PATHS: u8 = 64;
+/// Added to it as well: a finished house gets its goods at once, whether anybody works there or not.
+pub const GOODS_EARLY: u8 = 128;
 
 impl Agreed {
     /// What somebody who gives up leaves behind, without what is added to it.
@@ -78,6 +80,11 @@ impl Agreed {
     /// Diggers and builders are chosen all at once (but not those of computer players).
     pub fn trades_at_once(&self) -> bool {
         self.given_up & TRADES_AT_ONCE != 0
+    }
+
+    /// Finished houses get their goods before anybody works there.
+    pub fn goods_early(&self) -> bool {
+        self.given_up & GOODS_EARLY != 0
     }
 
     /// Squad leaders help everybody around them.
