@@ -194,8 +194,9 @@ pub fn texts(place: &Place, a: Around, banner: Option<&str>, sign: Option<&(Stri
         // the exclamation mark of the original
         p.pic(Pic::io(75), right - 56, 32);
     }
-    if !place.no_numbers && !a.shared.client.numbers.is_empty() {
-        p.text(Font::Small, &a.shared.client.numbers.join("  "), right - 6, 4, Align::Right, ink(WHITE));
+    let numbers = if place.no_numbers { &a.shared.client.always } else { &a.shared.client.numbers };
+    if !numbers.is_empty() {
+        p.text(Font::Small, &numbers.join("  "), right - 6, 4, Align::Right, ink(WHITE));
     }
     let high = p.look.height(Font::Medium) + 3;
     for line in &place.lines {

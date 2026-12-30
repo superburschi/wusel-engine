@@ -3899,7 +3899,7 @@ pub fn drop_to_menu(r: &mut Running) -> Result<()> {
     (r.scene, r.table, r.beside, r.mission) = (None, None, None, None);
     r.over = None;
     r.asides.clear();
-    r.after = Default::default();
+    home::after::forget(&mut r.after, &mut r.choice);
     home::cheating::forget(&mut r.debug);
     home::window::open(r)
 }

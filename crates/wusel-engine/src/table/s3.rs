@@ -584,7 +584,7 @@ impl Table for Screen {
 
     fn pulse(&mut self, pulse: Pulse) {
         let client = self.table.client();
-        (client.numbers, client.live_map) = (pulse.lines(), on("live_map"));
+        (client.always, client.numbers, client.live_map) = (pulse.stays(), pulse.lines(), on("live_map"));
     }
 
     fn mode(&mut self, Mode { paused, speed, reached, ahead, network, chat, watches, tries }: Mode) {

@@ -730,6 +730,8 @@ impl Scene {
                 Some(Own::Unload) => return event(self.ui.press_on_vehicles("GUI_CT_UNLOAD_TT")),
                 Some(Own::ClearChat) => return done(self.ui.clear_chat()),
                 Some(Own::NextPlace) => return done(self.last_place(false)),
+                // (it is there, and stays: what a script counts down is no matter of this key)
+                Some(Own::Clock) if !crate::options::clock_may_go() => return Pressed::Nothing,
                 Some(Own::Clock) => {
                     // (a countdown stays)
                     let block = self.ui.has_number_block();

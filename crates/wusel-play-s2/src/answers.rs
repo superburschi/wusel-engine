@@ -161,6 +161,8 @@ pub struct ClientInfo {
     pub thoughts: Vec<ui::Thoughts>,
     /// The time, the pictures a second and so on, in the corner.
     pub numbers: Vec<String>,
+    /// Those of them that are there also when the player hides them.
+    pub always: Vec<String>,
     /// Small maps are always up to date.
     pub live_map: bool,
 }
