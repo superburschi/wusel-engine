@@ -66,6 +66,7 @@ mod fingers;
 mod hands;
 mod hold;
 mod hurry;
+mod kept;
 mod secret;
 mod signals;
 mod pencil;
@@ -839,7 +840,7 @@ fn open_session(args: &Args) -> Result<(session::Session, u32)> {
     }
     let mut l = launch::Launch {
         map: args.map.clone(),
-        difficulty: settings::get().difficulty,
+        difficulty: settings::now().difficulty,
         slots: None,
         tribes: Vec::new(),
         start_resources: None,
@@ -959,7 +960,7 @@ fn border_scroll(r: &mut Running, dt: f32) {
 
 /// 300..1500 pixels of the screen per second, like holding an arrow key
 pub(crate) fn border_speed() -> f32 {
-    300.0 + settings::get().scroll_speed as f32 * 12.0
+    300.0 + settings::now().scroll_speed as f32 * 12.0
 }
 
 pub fn launch_game(
@@ -1644,7 +1645,7 @@ impl App {
         let actions = r.pad.poll((r.config.width, r.config.height), known.keys().filter(|_| r.scene.is_some()));
         r.known = known;
         // controllers switched off: their input is read and dropped
-        if actions.is_empty() || !settings::get().controller {
+        if actions.is_empty() || !settings::now().controller {
             return;
         }
         let id = r.window.id();
@@ -1740,7 +1741,7 @@ impl App {
                 b.play.hand_out(seat, &device);
             }
         }
-        if actions.is_empty() || !settings::get().controller {
+        if actions.is_empty() || !settings::now().controller {
             return;
         }
         r.mode.pad_input(r.pad.family());
@@ -2748,13 +2749,13 @@ fn draw_debug(r: &mut Running, view: &wgpu::TextureView) {
         let at = t.node_at(0, r.mouse.0 as f32, r.mouse.1 as f32);
         let under = games.first().zip(at).map(|(&game, at)| debug_view::Under { game, at });
         let beside = debug_view::Beside { top, left: left_of(&t.session, size), right, ..debug_view::Beside::NOTHING };
-        r.debug.draw(&r.gpu, r.format, view, size, &t.session, under, looks, beside);
+        r.debug.draw(&r.gpu, r.format, view, size, &t.session, || under, looks, beside);
     } else if let Some(sc) = &r.scene {
         let times = if r.is_split() { 1.0 } else { upscale::factor(size.1).max(1.0) };
         // (nor over how long the peace lasts)
         let top = top.max(sc.ui.peace_reaches() * sc.enlarged * times);
         let beside = debug_view::Beside { top, left: ui::PANEL_WIDTH * sc.enlarged * times, right, names: &|word| sc.ui.called(word) };
-        r.debug.draw(&r.gpu, r.format, view, size, &sc.session, debug_view::Under::of_scene(sc, r.cursor), looks, beside);
+        r.debug.draw(&r.gpu, r.format, view, size, &sc.session, || debug_view::Under::of_scene(sc, r.cursor), looks, beside);
     }
 }
 
@@ -3248,7 +3249,7 @@ fn without_window(args: Args) -> Result<()> {
                 let games = t.session.running().games();
                 let at = t.node_at(0, w as f32 / 2.0, h as f32 / 2.0);
                 let under = games.first().zip(at).map(|(&game, at)| debug_view::Under { game, at });
-                debug.draw(&gpu, format, view, (w, h), &t.session, under, debug_view::Looks { may: t.may_look(), at: t.looks_at(), plays: true, speed: t.speed_now(), aids: t.session.aids() }, debug_view::Beside { left: left_of(&t.session, (w, h)), ..debug_view::Beside::NOTHING });
+                debug.draw(&gpu, format, view, (w, h), &t.session, || under, debug_view::Looks { may: t.may_look(), at: t.looks_at(), plays: true, speed: t.speed_now(), aids: t.session.aids() }, debug_view::Beside { left: left_of(&t.session, (w, h)), ..debug_view::Beside::NOTHING });
             });
         }
         let mut debug = debug_view::DebugView::for_picture();
@@ -3689,7 +3690,7 @@ fn without_window(args: Args) -> Result<()> {
             });
             let middle = (f64::from(w) / 2.0, f64::from(h) / 2.0);
             let looks = debug_view::Looks { may: scene.may_look(), at: scene.looks_at(), plays: true, speed: scene.speed_now(), aids: scene.session.aids() };
-            debug.draw(&gpu, format, view, (w, h), &scene.session, debug_view::Under::of_scene(&scene, middle), looks, debug_view::Beside { top: scene.ui.peace_reaches() * scene.enlarged, left: ui::PANEL_WIDTH * scene.enlarged, names: &|word| scene.ui.called(word), ..debug_view::Beside::NOTHING });
+            debug.draw(&gpu, format, view, (w, h), &scene.session, || debug_view::Under::of_scene(&scene, middle), looks, debug_view::Beside { top: scene.ui.peace_reaches() * scene.enlarged, left: ui::PANEL_WIDTH * scene.enlarged, names: &|word| scene.ui.called(word), ..debug_view::Beside::NOTHING });
             if cursor::painted() {
                 let id = Some(cursor::choose(&scene, cursor::Input { scrolling: scene.scrolling, ..Default::default() }));
                 let mut pointer = cursor::Cursors::default();

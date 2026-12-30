@@ -3,7 +3,7 @@
 //! The land as a net that a card makes triangles of, and where its grass grows.
 
 
-use crate::{Area, LAYERS, Land, Shape, WOOD, chance};
+use crate::{Area, LAYERS, Land, Mix, Shape, WOOD, chance};
 
 /// The land at every corner of a net over the fields, row by row: so a card can make triangles of
 /// any size of it. A map that goes round has its first row once more after the last one, moved as
@@ -42,6 +42,17 @@ impl Tuft {
         let count = tufts.len().max(1) as f32;
         (0..).zip(tufts).for_each(|(i, t): (u32, _)| t.look[3] = byte(i as f32 / count));
     }
+}
+
+/// As [`Net::mixes`] has it.
+fn told(mix: &Mix, withered: f32) -> [u8; 12] {
+    std::array::from_fn(|i| {
+        byte(match i {
+            10 => mix[WOOD],
+            11 => withered,
+            _ => mix[i],
+        })
+    })
 }
 
 fn byte(part: f32) -> u8 {
@@ -94,15 +105,20 @@ impl Land {
             let [x, _, z] = self.normal([u, v], fine);
             net.heights.push([here.height, level]);
             net.faces.push([x, z, here.river, here.open]);
-            net.mixes.push(std::array::from_fn(|i| {
-                byte(match i {
-                    10 => here.mix[WOOD],
-                    11 => here.withered,
-                    _ => here.mix[i],
-                })
-            }));
+            net.mixes.push(told(&here.mix, here.withered));
         }
         net
+    }
+
+    /// Of the same corners only [`Net::mixes`]: that is much less work.
+    pub fn looks(&self, parts: i32, area: Area) -> Vec<[u8; 12]> {
+        let fine = 1.0 / parts as f32;
+        let at = |(c, r): (i32, i32)| {
+            let spot = self.shape.spot(c as f32 * fine, r as f32 * fine);
+            let (mix, withered) = self.look(&spot, spot.corners.map(|c| self.shape.index(c)));
+            told(&mix, withered)
+        };
+        area.all().map(at).collect()
     }
 
     /// Which corners of the net are others when these nodes are.

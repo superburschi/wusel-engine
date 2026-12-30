@@ -112,6 +112,8 @@ pub(super) struct Snap {
     /// Carriers on their way to become one (fetching the tool), per type:
     /// shown with the wanted ones as "+n" until they are done.
     pub converting: HashMap<u16, i16>,
+    /// The state of the match in which these were counted, and for whom.
+    of: Option<(u64, u8)>,
     pub min_carriers: u16,
     pub most_carriers: u16,
     pub tool_orders: Vec<u8>,
@@ -339,14 +341,23 @@ impl Ui {
         out
     }
 
-    pub(super) fn stats(&self, g: &Game, full: bool) -> Stats {
+    /// Everything that is counted, only once for every state of the match.
+    fn counted(&mut self, g: &Game, full: bool) -> std::sync::Arc<Stats> {
+        let sector = match self.view_center.zip(g.tiling.as_ref()).filter(|_| self.sel.local) {
+            Some((at, tiling)) => tiling.eco(&g.world, at),
+            None => 0,
+        };
+        let mut counted = std::mem::take(&mut self.counted);
+        let key = self.moment.map(|moment| (moment, self.player, sector, full));
+        let stats = counted.get(key, || std::sync::Arc::new(self.stats(g, sector, full))).clone();
+        self.counted = counted;
+        stats
+    }
+
+    /// `sector`: the part of the land that is also counted alone, 0 for none. `full`: the material in houses, too.
+    pub(super) fn stats(&self, g: &Game, sector: u32, full: bool) -> Stats {
         let tiling = g.tiling.as_ref();
         let eco_at = |p| tiling.map_or(0, |t| t.eco(&g.world, p));
-        let sector = if self.sel.local {
-            self.view_center.map_or(0, eco_at)
-        } else {
-            0
-        };
         let n = g.players.len();
         let mut s = Stats {
             idle: vec![0; n],
@@ -442,15 +453,19 @@ impl Ui {
         for t in [settler::DIGGER, settler::BUILDER, 46, 47, 48, 49, 50] {
             self.snap.want.insert(t, g.wanted(player, t, here));
         }
-        self.snap.converting.clear();
-        for e in g.entities.iter() {
-            if e.owner != player || !e.alive {
-                continue;
-            }
-            if let wusel_game::entity::Kind::Settler(st) = &e.kind
-                && let wusel_game::entity::Activity::Convert { profession, .. } = st.activity
-            {
-                *self.snap.converting.entry(profession).or_insert(0) += 1;
+        let now = self.moment.map(|moment| (moment, player));
+        if now.is_none() || self.snap.of != now {
+            self.snap.of = now;
+            self.snap.converting.clear();
+            for e in g.entities.iter() {
+                if e.owner != player || !e.alive {
+                    continue;
+                }
+                if let Kind::Settler(st) = &e.kind
+                    && let Activity::Convert { profession, .. } = st.activity
+                {
+                    *self.snap.converting.entry(profession).or_insert(0) += 1;
+                }
             }
         }
         self.snap.min_carriers = ps.min_carriers;
@@ -477,7 +492,7 @@ impl Ui {
         self.fill_find(g);
         let open: Vec<usize> = self.open.iter().map(|d| d.container).collect();
         let full = open.iter().any(|c| matches!(c, 28 | 75 | 76));
-        let stats = self.stats(g, full);
+        let stats = self.counted(g, full);
         self.count_free(g);
         self.fill_glance(g, &stats);
         // count labels
@@ -2574,12 +2589,12 @@ impl Ui {
                     self.set_pressed(38, k.id, super::has_long_help());
                 }
                 if let Some(k) = self.by_tip(38, "GUI_SHOWMESSAGES_TT") {
-                    self.set_pressed(38, k.id, crate::settings::get().show_messages);
+                    self.set_pressed(38, k.id, crate::settings::now().show_messages);
                 }
                 // as the original's game settings page: difficulty title and
                 // level, captions; the scroll-speed slider is usable only
                 // with border scrolling on (a mission has the level it was begun with)
-                let level = self.mission_level.unwrap_or_else(|| crate::settings::get().difficulty);
+                let level = self.mission_level.unwrap_or_else(|| crate::settings::now().difficulty);
                 let level = if level != 0 { 891 } else { 889 };
                 for (id, text) in [(1141, 888), (1142, level), (1140, 890), (1147, 894), (1151, 895)] {
                     let t = self.text_id(text);
@@ -2918,7 +2933,7 @@ mod tests {
 /// original, or what the player had last, at first the soldiers.
 pub(super) fn first_marks() -> u8 {
     match crate::options::on("map_marks") {
-        true => crate::settings::get().map_marks.unwrap_or(2),
+        true => crate::settings::now().map_marks.unwrap_or(2),
         false => 7,
     }
 }

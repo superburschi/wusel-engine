@@ -222,19 +222,25 @@ impl Nets {
         }
     }
 
+    /// Tells the card only what grows and lies at these corners, as [`Net::mixes`] has it.
+    fn paint(&self, gpu: &Gpu, area: Area, mixes: &[[u8; 12]]) {
+        let [wide, high] = area.size();
+        for layer in 0..3 {
+            let mixes: Vec<[u8; 4]> = mixes.iter().map(|m| std::array::from_fn(|i| m[layer * 4 + i])).collect();
+            write(gpu, (&self.mixes, 0, layer as u32), area.from, (wide, high), 4, bytemuck::cast_slice(&mixes));
+        }
+    }
+
     /// Tells the card about these corners; `heights` as [`Tiles::heights`] has them.
     fn write(&self, gpu: &Gpu, area: Area, net: &Net, heights: &[[f32; 2]]) {
         let [wide, high] = area.size();
-        let put = |to, layer, each, bytes: &[u8]| write(gpu, (to, 0, layer), area.from, (wide, high), each, bytes);
-        put(&self.heights, 0, 8, bytemuck::cast_slice(heights));
+        let put = |to, each, bytes: &[u8]| write(gpu, (to, 0, 0), area.from, (wide, high), each, bytes);
+        put(&self.heights, 8, bytemuck::cast_slice(heights));
         let faces: Vec<[u16; 4]> = net.faces.iter().map(|f| f.map(short)).collect();
-        put(&self.faces, 0, 8, bytemuck::cast_slice(&faces));
+        put(&self.faces, 8, bytemuck::cast_slice(&faces));
         let depths: Vec<[u16; 2]> = net.heights.iter().zip(&net.faces).map(|([g, w], f)| [w - g, f[2]].map(short)).collect();
-        put(&self.depths, 0, 4, bytemuck::cast_slice(&depths));
-        for layer in 0..3 {
-            let mixes: Vec<[u8; 4]> = net.mixes.iter().map(|m| std::array::from_fn(|i| m[layer * 4 + i])).collect();
-            put(&self.mixes, layer as u32, 4, bytemuck::cast_slice(&mixes));
-        }
+        put(&self.depths, 4, bytemuck::cast_slice(&depths));
+        self.paint(gpu, area, &net.mixes);
     }
 }
 
@@ -433,7 +439,7 @@ impl Terrain {
         }
         self.sorted = Some(at);
         self.changed.sort_by_cached_key(|touched| {
-            let (Touched::Nodes(area) | Touched::Roads(area)) = touched;
+            let area = touched.area();
             let [x, z] = self.shape.place(((area.from[0] + area.to[0]) / 2, (area.from[1] + area.to[1]) / 2));
             let near = rounds.iter().map(|r| far([x + r.moved[0], z + r.moved[1]])).reduce(f32::min);
             (near.unwrap_or(0.0) * 16.0) as u32
@@ -446,14 +452,17 @@ impl Terrain {
         const MOST: usize = 600;
         /// Dots of roads that take as long as one corner
         const DOTS: usize = 48;
+        /// Corners that only look different, for the same
+        const LOOKS: usize = 8;
         let parts = self.nets.parts;
         let mut done = 0;
         while done < MOST && !self.changed.is_empty() {
             let touched = self.changed[0];
-            let (Touched::Nodes(area) | Touched::Roads(area)) = touched;
+            let area = touched.area();
             let [columns, rows] = area.size();
             let much = match touched {
                 Touched::Nodes(_) => (columns * parts) as usize * (rows * parts) as usize,
+                Touched::Looks(_) => (columns * parts) as usize * (rows * parts) as usize / LOOKS,
                 Touched::Roads(_) => (columns * rows) as usize * self.roads.per as usize * self.roads.per as usize / DOTS,
             };
             if done > 0 && done + much > MOST {
@@ -475,6 +484,15 @@ impl Terrain {
                         self.tiles.renew(piece, &net);
                         self.nets.write(gpu, piece, &net, &self.tiles.heights(piece));
                         done += net.heights.len();
+                    }
+                    fields.from = fields.from.map(|n| n - 1);
+                }
+                Touched::Looks(_) => {
+                    for piece in self.land.stirred(parts, area) {
+                        let looks = self.land.looks(parts, piece);
+                        self.nets.paint(gpu, piece, &looks);
+                        // (and what it takes to begin with one)
+                        done += 6 + looks.len() / LOOKS;
                     }
                     fields.from = fields.from.map(|n| n - 1);
                 }

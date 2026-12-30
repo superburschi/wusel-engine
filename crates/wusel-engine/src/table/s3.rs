@@ -183,7 +183,7 @@ impl Screen {
     /// The volumes of the settings, for the speaker and the game's own window.
     fn levels(&mut self) {
         self.levels_in = 1.0;
-        let now = crate::settings::get().audio(Default::default());
+        let now = crate::settings::now().audio(Default::default());
         let client = self.table.client();
         (client.effects, client.music) = (now.fx, now.music);
         let Some(speaker) = &mut self.speaker else { return };
@@ -424,7 +424,7 @@ impl Table for Screen {
             speaker.music(Game::S3, self.music);
         }
         self.table.set_controls(crate::home::controls::read());
-        let pads = crate::settings::get().controller;
+        let pads = crate::settings::now().controller;
         self.table.set_devices(wusel_input::devices::Devices::open(wusel_input::devices::Options {
             pads,
             // a pointer for everybody who has a mouse (Settlers IV cannot)
@@ -761,7 +761,7 @@ fn options(treaties: bool) -> s3::Options {
         hide_dragging: crate::options::dragging() == crate::options::Dragging::Hidden,
         // (the original does, too, and has a switch for it in its own window)
         edge_scroll: true,
-        scroll_speed: crate::settings::get().scroll_speed.clamp(0, 100) as u8,
+        scroll_speed: crate::settings::now().scroll_speed.clamp(0, 100) as u8,
         more_keys: on("more_keys"),
         order_ring: on("order_ring"),
         order_routes: on("order_routes"),

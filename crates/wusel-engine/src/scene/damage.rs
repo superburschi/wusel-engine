@@ -30,6 +30,8 @@ pub struct Damage {
     towers: Option<Box<TowerSmoke>>,
     /// How many smokes are over which house.
     smokes: HashMap<Id, usize>,
+    /// Not only over towers and castles.
+    all: bool,
 }
 
 /// How many smokes there are, when there were `n` of them.
@@ -50,18 +52,19 @@ impl Damage {
     pub fn load(data: &Path) -> Self {
         let exe = wusel_formats::install::exe_path(data).and_then(|p| std::fs::read(p).ok());
         let towers = exe.and_then(|exe| Pe::parse(&exe).ok()?.tower_smoke()).map(Box::new);
-        Self { towers, smokes: HashMap::new() }
+        Self { towers, ..Self::default() }
     }
 
-    /// Forgets the houses that are gone.
+    /// Before every picture. Forgets the houses that are gone.
     pub fn tidy(&mut self, g: &Game) {
+        self.all = crate::table::house_damage();
         self.smokes.retain(|&id, _| g.entities.get(id).is_some_and(|e| e.alive));
     }
 
     /// How many smokes are over a house now.
     pub fn level(&mut self, g: &Game, e: &Entity) -> usize {
         let Kind::Building(b) = &e.kind else { return 0 };
-        if !bt::is_tower(b.btype) && !crate::table::house_damage() {
+        if !bt::is_tower(b.btype) && !self.all {
             return 0;
         }
         let Some(health) = g.house_health(e.id) else { return 0 };

@@ -265,8 +265,10 @@ fn put<T>(all: &mut Vec<T>, number: u32, new: T) {
 /// Where the land is another one than before.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Touched {
-    /// Around these nodes it has another height or look
+    /// Around these nodes it has another height, and maybe another look
     Nodes(Area),
+    /// Only something else grows or lies there
+    Looks(Area),
     /// Only roads lie elsewhere there
     Roads(Area),
 }
@@ -276,15 +278,23 @@ impl Touched {
     pub fn on(self, area: Area) -> Touched {
         match self {
             Touched::Nodes(_) => Touched::Nodes(area),
+            Touched::Looks(_) => Touched::Looks(area),
             Touched::Roads(_) => Touched::Roads(area),
         }
     }
 
     /// Makes one of those that are close to each other.
     pub fn gather(all: &[Touched]) -> Vec<Touched> {
-        let nodes = Area::gather(all.iter().filter_map(|t| if let Touched::Nodes(a) = t { Some(*a) } else { None }));
-        let roads = Area::gather(all.iter().filter_map(|t| if let Touched::Roads(a) = t { Some(*a) } else { None }));
-        nodes.into_iter().map(Touched::Nodes).chain(roads.into_iter().map(Touched::Roads)).collect()
+        let of = |kind: fn(Area) -> Touched| {
+            let same = all.iter().filter(move |t| kind(t.area()) == **t).map(Touched::area);
+            Area::gather(same).into_iter().map(kind)
+        };
+        of(Touched::Nodes).chain(of(Touched::Looks)).chain(of(Touched::Roads)).collect()
+    }
+
+    pub fn area(&self) -> Area {
+        let (Touched::Nodes(area) | Touched::Looks(area) | Touched::Roads(area)) = self;
+        *area
     }
 }
 
@@ -402,7 +412,7 @@ impl Land {
                     self.levels[i] = self.level(near, &|node| self.grounds(node).iter().any(|g| g.wet()));
                 }
             }
-            self.touch(*node, 1);
+            self.touch(Touched::Nodes, *node, 1);
         }
     }
 
@@ -412,10 +422,16 @@ impl Land {
         let i = self.shape.index(node);
         // (what the trees around do to it stays)
         let near: Vec<_> = self.close(node).map(|near| (near, self.dark(near))).collect();
-        match &mut self.cover {
-            Cover::Triangles(all) => all[i] = to,
-            Cover::Nodes(all) => all[i] = to[0],
+        let was = match &mut self.cover {
+            Cover::Triangles(all) => std::mem::replace(&mut all[i], to),
+            Cover::Nodes(all) => [std::mem::replace(&mut all[i], to[0]), to[1]],
+        };
+        if was == to {
+            return;
         }
+        // (rocks aren't smooth, and water has a bed)
+        let shape = |ground: Ground| (ground.wet(), ROUGH.map(|kind| ground.mix()[kind]));
+        let as_high = was.map(shape) == to.map(shape);
         for (near, was) in near {
             let i = self.shape.index(near);
             let wood = self.mixes[i][WOOD];
@@ -423,7 +439,7 @@ impl Land {
             let dark = self.mixes[i][WOOD];
             self.mixes[i][WOOD] = if dark == was { wood } else { self.shadow(near, &self.shade()) };
         }
-        self.touch(node, 1);
+        self.touch(if as_high { Touched::Looks } else { Touched::Nodes }, node, 1);
     }
 
     /// What is on the ground there withers, whatever it is, or is fresh again.
@@ -442,7 +458,7 @@ impl Land {
             let i = self.shape.index(near);
             self.withered[i] = self.withered[i] & WITHERED | grey;
         }
-        self.touch(node, 2);
+        self.touch(Touched::Looks, node, 2);
     }
 
     /// A tree has come to stand on a node.
@@ -480,7 +496,7 @@ impl Land {
             self.mixes[i][WOOD] = self.shadow(here, &shade);
             reach = reach.max((here.0 - node.0).abs());
         }
-        self.touch(node, reach);
+        self.touch(Touched::Looks, node, reach);
     }
 
     /// How much of the floor of a wood is at a node: what lies there is dark by itself, and trees stand around it.
@@ -496,8 +512,8 @@ impl Land {
         node_mix(&self.shape, &self.cover, node)[WOOD]
     }
 
-    fn touch(&mut self, (c, r): (i32, i32), around: i32) {
-        self.touched.push(Touched::Nodes(Area { from: [c, r], to: [c, r] }.further(around)));
+    fn touch(&mut self, how: fn(Area) -> Touched, (c, r): (i32, i32), around: i32) {
+        self.touched.push(how(Area { from: [c, r], to: [c, r] }.further(around)));
     }
 
     /// All nodes between which something is that reaches so far around these places.
@@ -798,13 +814,19 @@ impl Land {
         height + (level - height) * much
     }
 
-    fn here(&self, column: f32, row: f32) -> Here {
-        let spot = self.shape.spot(column, row);
-        let nodes = spot.corners.map(|c| self.shape.index(c));
-        let mut mix = self.mixed(&spot, nodes, |mix| *mix);
+    /// What is on the ground there, and how withered that is, from 0 to 1.
+    fn look(&self, spot: &Spot, nodes: [usize; 3]) -> (Mix, f32) {
+        let mut mix = self.mixed(spot, nodes, |mix| *mix);
         if let Cover::Triangles(_) = &self.cover {
             mix[WOOD] = (0..3).map(|i| self.mixes[nodes[i]][WOOD] * spot.near[i]).sum();
         }
+        (mix, (0..3).map(|i| f32::from(self.withered[nodes[i]] & !WITHERED) / 6.0 * spot.near[i]).sum())
+    }
+
+    fn here(&self, column: f32, row: f32) -> Here {
+        let spot = self.shape.spot(column, row);
+        let nodes = spot.corners.map(|c| self.shape.index(c));
+        let (mix, withered) = self.look(&spot, nodes);
         let mut height = self.bare(&spot, nodes, [column, row], ROUGH.map(|i| mix[i]));
         let mut worn = 0.0;
         if let Some(([level, much], on)) = self.trodden(self.shape.at(column, row)) {
@@ -820,7 +842,6 @@ impl Land {
         });
         let open = (0..3).map(|i| self.open[nodes[i]] * spot.near[i]).sum();
         let river = (0..3).filter(|i| self.rivers[nodes[*i]]).map(|i| spot.near[i]).sum();
-        let withered = (0..3).map(|i| f32::from(self.withered[nodes[i]] & !WITHERED) / 6.0 * spot.near[i]).sum();
         Here { height, mix, worn, level, river, open, withered }
     }
 
@@ -989,8 +1010,13 @@ mod tests {
             let shape = shape(round);
             let high = |i: i32| (i * 37 % 11) as f32;
             let wet = |i: i32| i % 10 > 6;
-            let cover = |stone: bool| {
-                let ground = |i| if wet(i) { Ground::Water } else if stone && i == 42 { Ground::Rock } else { Ground::Meadow };
+            let cover = |new: bool| {
+                let ground = |i| match i {
+                    42 if new => Ground::Rock,
+                    55 if new => Ground::Path,
+                    _ if wet(i) => Ground::Water,
+                    _ => Ground::Meadow,
+                };
                 Cover::Triangles((0..80).map(|i| [ground(i); 2]).collect())
             };
             let mut heights: Vec<f32> = (0..80).map(high).collect();
@@ -1008,6 +1034,12 @@ mod tests {
             land.plant((9, 7));
             land.fell((4, 4));
             land.turn((2, 4), [Ground::Rock; 2]);
+            land.turn((5, 5), [Ground::Path; 2]);
+            assert!(matches!(land.touched.last(), Some(Touched::Looks(_))));
+            // (it is that already)
+            let count = land.touched.len();
+            land.turn((5, 5), [Ground::Path; 2]);
+            assert_eq!(land.touched.len(), count);
             // The same at once
             heights[56] = 20.0;
             heights[3] = 8.0;
@@ -1026,6 +1058,13 @@ mod tests {
                             for (i, (c, r)) in piece.all().enumerate() {
                                 let at = (r * net.columns + c) as usize;
                                 (net.heights[at], net.faces[at], net.mixes[at]) = (part.heights[i], part.faces[i], part.mixes[i]);
+                            }
+                        }
+                    }
+                    Touched::Looks(area) => {
+                        for piece in land.stirred(parts, area) {
+                            for ((c, r), looks) in piece.all().zip(land.looks(parts, piece)) {
+                                net.mixes[(r * net.columns + c) as usize] = looks;
                             }
                         }
                     }

@@ -1560,6 +1560,7 @@ impl Scene {
             self.ui.script.goal = crate::goal::lines(m, me, &names);
             self.ui.ask(crate::told::asked(m, me.filter(|_| self.looked.is_none() && !self.session.is_replay()), &names));
         }
+        self.ui.moment = Some(self.session.moment());
         self.ui
             .update(self.session.game(), player, &self.audio.settings);
         self.turn_window();
@@ -3714,8 +3715,8 @@ impl Scene {
         if self.minimap.shape != map {
             self.minimap = crate::minimap::Minimap::new(map);
         }
+        let people = self.minimap.people(self.session.moment(), &shown, others);
         let img = self.minimap.update(&shown, begun, others);
-        let people = if shown.live { crate::minimap::people(map, &shown, &others()) } else { Vec::new() };
         log::trace!("the small map took {:?}", begun.elapsed());
         if let Some(img) = img {
             match self.minimap_sprites.get(&(map.w, map.h)) {
@@ -3739,7 +3740,7 @@ impl Scene {
         }
         let white = self.white(gpu);
         let dot = map.side() as f32 / crate::minimap::SMALL.side() as f32;
-        for ([x, y], [r, g, b]) in people {
+        for &([x, y], [r, g, b]) in people.iter() {
             self.ui_batch.push_rect(&white, [x, y, dot, dot], crate::sprite::linear([r, g, b, 255]));
         }
         let size = (self.session.game().world.w, self.session.game().world.h);

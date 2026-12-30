@@ -757,9 +757,10 @@ impl Audio {
         if !self.sink.active() {
             return;
         }
-        self.entities(game, view, tick_f, new_ticks, fog, moving);
         self.tree_falls(game, view, fog);
         if new_ticks > 0 {
+            // (nobody does anything between two ticks)
+            self.entities(game, view, tick_f, new_ticks, fog, moving);
             self.ambient(game, view);
             for _ in 0..new_ticks {
                 self.music_style(game, view);
@@ -838,7 +839,7 @@ impl Audio {
                         due.push(Due { noise: Noise::Ours(js.sound as u16), at, work: !fights });
                     }
                 }
-                Kind::Building(b) if b.site.is_none() && new_ticks > 0 => {
+                Kind::Building(b) if b.site.is_none() => {
                     let Some(info) = rules
                         .data
                         .buildings
@@ -869,7 +870,7 @@ impl Audio {
                 _ => {}
             }
         }
-        if fighting && new_ticks > 0 {
+        if fighting {
             self.war = 1;
         }
         self.tracks.retain(|_, t| t.seen == frame_gen);

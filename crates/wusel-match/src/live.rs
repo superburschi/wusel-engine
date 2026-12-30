@@ -16,6 +16,7 @@
 use crate::ai::{Crew, Thought};
 use crate::{Match, Order};
 use std::ops::Deref;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -27,6 +28,8 @@ const LONG: Duration = Duration::from_millis(4);
 
 pub struct Live {
     shown: Arc<Match>,
+    /// See [`Live::moment`].
+    moment: u64,
     /// The tick after it, in the making.
     next: Option<Next>,
     /// The computer players that this machine runs. (Whoever wants to read their thoughts may have
@@ -40,6 +43,12 @@ pub struct Live {
     worked: Duration,
     /// What the map's script has said and nobody has asked for yet.
     script_output: Vec<ScriptOutput>,
+}
+
+/// Another number for every state that is shown, whatever match it is of. Never 0.
+fn moment() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
 }
 
 struct Next {
@@ -92,7 +101,7 @@ impl Deref for Live {
 impl Live {
     pub fn new(m: Match, crew: Crew) -> Live {
         let crew = Mutex::new(Thinkers { here: crew, ..Thinkers::default() });
-        Live { shown: Arc::new(m), next: None, crew, longest: Duration::ZERO, copy: Duration::ZERO, worked: Duration::ZERO, script_output: Vec::new() }
+        Live { shown: Arc::new(m), moment: moment(), next: None, crew, longest: Duration::ZERO, copy: Duration::ZERO, worked: Duration::ZERO, script_output: Vec::new() }
     }
 
     /// The state that is shown, for somebody who wants to keep it while the match goes on.
@@ -100,10 +109,17 @@ impl Live {
         self.shown.clone()
     }
 
+    /// The number of the state that is shown. While it stays, what somebody has worked out from the state still holds:
+    /// there are several pictures for every tick.
+    pub fn moment(&self) -> u64 {
+        self.moment
+    }
+
     /// To change the match from outside of its rules (tests, things that this machine alone
     /// knows). What was begun of the next tick is thrown away.
     pub fn get_mut(&mut self) -> &mut Match {
         self.next = None;
+        self.moment = moment();
         Arc::make_mut(&mut self.shown)
     }
 
@@ -200,6 +216,7 @@ impl Live {
                 (Duration::ZERO, begun.elapsed())
             }
         };
+        self.moment = moment();
         // Taken out at once: a copy would say it all again.
         if let Some(g) = Arc::get_mut(&mut self.shown).and_then(Match::s4_mut) {
             self.script_output.append(&mut g.script.outbox);

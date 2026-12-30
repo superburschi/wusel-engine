@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use wusel_formats::home;
 
 /// When a newer version takes the place of this one. The numbers are those in the file, where older
@@ -315,7 +315,7 @@ fn is_account_key(k: &str) -> bool {
     ACCOUNT_KEYS.contains(&k)
 }
 
-static CURRENT: Mutex<Option<Settings>> = Mutex::new(None);
+static CURRENT: Mutex<Option<Arc<Settings>>> = Mutex::new(None);
 
 impl Settings {
     #[cfg(test)]
@@ -711,7 +711,7 @@ fn clean_version(v: &str) -> Option<String> {
 
 /// The settings if they are loaded and free (crash handler: never waits).
 pub fn try_get() -> Option<Settings> {
-    CURRENT.try_lock().ok().and_then(|c| c.clone())
+    CURRENT.try_lock().ok().and_then(|c| c.as_deref().cloned())
 }
 
 /// The name of whoever has none.
@@ -737,6 +737,11 @@ fn first_preset(known: bool) -> &'static str {
 /// The current settings (loaded on first use): the machine's, then the
 /// current account's options over them.
 pub fn get() -> Settings {
+    Settings::clone(&now())
+}
+
+/// The same to look at only, without a copy of all of it: for what is asked many times for every picture.
+pub fn now() -> Arc<Settings> {
     let mut cur = CURRENT.lock().unwrap();
     cur.get_or_insert_with(|| {
         let mut s = Settings { preset: first_preset(path().exists()).into(), ..Settings::default() };
@@ -744,7 +749,7 @@ pub fn get() -> Settings {
         s.read(&crate::paths::text_of(&account_path()), is_account_key);
         wusel_match::lends::join(s.join_copies);
         wusel_sound::device::choose(s.sound_output.as_ref().map(|o| o.id.clone()));
-        s
+        Arc::new(s)
     })
     .clone()
 }
@@ -757,7 +762,7 @@ pub fn reload() {
         let mut s = Settings::default();
         s.read(&m.text("", |k| !is_account_key(k)), |_| true);
         s.read(&crate::paths::text_of(&account_path()), is_account_key);
-        *CURRENT.lock().unwrap() = Some(s);
+        *CURRENT.lock().unwrap() = Some(Arc::new(s));
     }
 }
 
@@ -796,7 +801,7 @@ pub fn update(f: impl FnOnce(&mut Settings)) {
     if s == old {
         return;
     }
-    *CURRENT.lock().unwrap() = Some(s.clone());
+    *CURRENT.lock().unwrap() = Some(Arc::new(s.clone()));
     crate::options::changed();
     let files = [
         (path(), "# Wusel Engine settings of this machine\n", false),

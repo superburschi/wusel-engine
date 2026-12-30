@@ -523,7 +523,7 @@ impl Scene {
         if self.session.is_multiplayer() || lost || self.session.is_back() {
             return false;
         }
-        let m = crate::settings::get().autosave_minutes;
+        let m = crate::settings::now().autosave_minutes;
         if m == 0 || crate::replay::is_trial() {
             self.flow.next_autosave = None;
             return false;

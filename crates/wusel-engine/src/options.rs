@@ -417,7 +417,7 @@ pub fn set_to(key: &str) -> i32 {
         return o.clean(v);
     }
     if o.scope == Scope::Global {
-        return global_value(o, &crate::settings::get());
+        return global_value(o, &crate::settings::now());
     }
     if forced_vanilla() {
         return o.presets[VANILLA];
@@ -452,7 +452,7 @@ pub fn plays_four(it_is: bool) {
 /// A match of Settlers IV runs, and nobody has asked for what is still being tried out: its panel has the
 /// pages of the original and no others.
 pub fn is_plain() -> bool {
-    is_of_four() && !crate::settings::get().experimental
+    is_of_four() && !crate::settings::now().experimental
 }
 
 #[cfg(not(test))]

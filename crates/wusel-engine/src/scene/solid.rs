@@ -133,6 +133,10 @@ pub(super) struct Solid {
     view: Option<View>,
     /// The land as the picture has it by now.
     land: Option<Land>,
+    /// The state of the match and of the fog it was taken from, if it was.
+    of: Option<(u64, Option<(u8, u64)>)>,
+    /// So far [`Scene::measure`] knows all houses: the state of the match, and the one that is about to be placed.
+    measured: Option<(u64, Option<u16>)>,
     /// Upper left corners and sizes of the pictures of houses, by tribe and type.
     pictures: HashMap<(u8, u16), ([i16; 2], [i16; 2])>,
     /// Colours and sizes of effects, by their numbers.
@@ -260,7 +264,9 @@ impl Scene {
             if let Some(made) = made {
                 self.solid.coming = None;
                 match made {
-                    Ok(Made::New((played, land))) => (self.solid.played, self.solid.land) = (Some(played), Some(land)),
+                    Ok(Made::New((played, land))) => {
+                        (self.solid.played, self.solid.land, self.solid.of) = (Some(played), Some(land), None);
+                    }
                     Ok(Made::Next(next)) => {
                         if let Some(played) = &mut self.solid.played {
                             played.show.follow(gpu, *next);
@@ -409,14 +415,22 @@ impl Scene {
         let g = self.session.game();
         self.damage.tidy(g);
         let caught: HashMap<_, _> = self.mil.nets.iter().filter(|n| throws[usize::from(n.owner)]).filter_map(|n| Some((n.over, n.since?))).collect();
-        let new = Land::of(g, self.mil.fog.as_ref());
-        let changed = self.solid.land.as_ref().map(|old| old.changed(&new)).unwrap_or_default();
+        // (there are many pictures between two steps of the match)
+        let of = Some((self.session.moment(), self.mil.fog.as_ref().map(|f| (f.player, f.version))));
+        let (land, changed) = match self.solid.land.take() {
+            Some(land) if self.solid.of == of => (land, Changed::default()),
+            old => {
+                let new = Land::of(g, self.mil.fog.as_ref());
+                let changed = old.map(|old| old.changed(&new)).unwrap_or_default();
+                (new, changed)
+            }
+        };
         let about = Played::<Fourth>::about(view);
         let around = Around::new(&g.world, view, tick_f);
         let mut told = Told {
             time: tick_f / TICKS_PER_SECOND as f32,
-            size: new.size,
-            fields: &new,
+            size: land.size,
+            fields: &land,
             changed,
             players: &players,
             houses: Vec::new(),
@@ -586,7 +600,7 @@ impl Scene {
         if let Some(played) = &mut self.solid.played {
             played.tell(&told);
         }
-        self.solid.land = Some(new);
+        (self.solid.land, self.solid.of) = (Some(land), of);
     }
 
     /// The house that is about to be placed, where it can stand.
@@ -617,6 +631,10 @@ impl Scene {
 
     /// The pictures of all houses there are say how large they have to be.
     fn measure(&mut self, gpu: &Gpu, planned: Option<u16>) {
+        let now = Some((self.session.moment(), planned));
+        if std::mem::replace(&mut self.solid.measured, now) == now {
+            return;
+        }
         let g = self.session.game();
         let tribe = g.tribe_of(self.player);
         let standing = g.entities.iter().filter(|e| e.alive).filter_map(|e| match &e.kind {
