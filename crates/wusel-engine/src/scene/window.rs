@@ -133,7 +133,7 @@ impl Scene {
         self.prepare_world(gpu, w, h);
         let mut enc = gpu.device.create_command_encoder(&Default::default());
         {
-            let mut pass = super::pass(&mut enc, target, wgpu::LoadOp::Load);
+            let mut pass = super::pass(&mut enc, target, wgpu::LoadOp::Load, None);
             if x1 > x0 && y1 > y0 {
                 let (l, t) = (part[0] + x0, part[1] + y0);
                 pass.set_viewport(l as f32, t as f32, (x1 - x0) as f32, (y1 - y0) as f32, 0.0, 1.0);

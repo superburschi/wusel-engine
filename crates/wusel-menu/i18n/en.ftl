@@ -2134,6 +2134,7 @@ page-ask-cheats-yes = Cheat
 page-ask-3d = The land in 3D?
 page-ask-3d-text = You can look at the land, its houses and its people from every side: hold the middle mouse button and move the mouse. This is still being tried out. The same choice takes you back to 2D at any time.
 page-ask-3d-load = Trees, stones and the ground for it are loaded once ({ $size } MB). The match goes on meanwhile.
+page-ask-3d-renew = The models for 3D that are here belong to an older version: much of this land would be missing. The new ones are loaded once ({ $size } MB). The match goes on in 2D meanwhile.
 page-ask-3d-on = Switch on
 page-ask-3d-do = Load and switch on
 page-need-3d = 3D needs another game

@@ -82,7 +82,7 @@ pub fn sharpest(desk: &mut Desk, name: &str) -> Vec<u8> {
 }
 
 /// How many of the pixels are others.
-fn differs(a: &[u8], b: &[u8]) -> f32 {
+pub fn differs(a: &[u8], b: &[u8]) -> f32 {
     let others = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(a, b)| (0..3).any(|i| a[i].abs_diff(b[i]) > 24));
     others.count() as f32 / (a.len() / 4) as f32
 }
@@ -218,7 +218,8 @@ fn it_shows_more_or_less() {
         let other = differs(&whole, &sharpest(&mut desk, &format!("solid-{}", wanted.or(known).unwrap_or(9))));
         assert_eq!((desk.table.solid(), desk.table.solid_level()), (Solid::On, found), "{wanted:?} {known:?}");
         // (bald places in the meadow are only there in the finer ones)
-        assert!(other < 0.5, "{wanted:?} {known:?}: {other} are others");
+        let most = if wanted.or(known) == Some(first) { 0.02 } else { 0.5 };
+        assert!(other < most, "{wanted:?} {known:?}: {other} are others");
     }
 }
 

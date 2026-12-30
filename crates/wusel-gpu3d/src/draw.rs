@@ -16,7 +16,8 @@ use crate::land::{Terrain, Tiled};
 use crate::load::{Album, Corner, Material, Mesh, Plain, Sort};
 use crate::mist::Mist;
 use crate::moving::{CUT, Moving, Stand};
-use crate::pages::Kit;
+use crate::crowd::Crowd;
+use crate::pages::{Kit, Pages};
 use crate::shade::{Sun, Suns};
 use crate::smoke::{self, Smoke};
 use crate::stamps::{Press, Stamps, Stood};
@@ -257,10 +258,34 @@ pub struct Renderer {
     pub pace: Pace,
     /// As it was made
     pub care: Care,
+    /// And with which care everything was loaded that it draws
+    loaded: Care,
     /// Is the picture laid into somebody else's pass? Then its time ends with it, and [`Renderer::last`] is not needed
     pub guest: bool,
     /// Tells how long everything takes, if there is one
     pub clock: Option<Clock>,
+}
+
+/// A renderer that takes more or less care, for the same world: all that takes a while to make is there, so that a
+/// thread may get it ready while pictures are drawn with the old one.
+pub struct Next {
+    pub renderer: Renderer,
+    pages: Pages,
+}
+
+impl Next {
+    /// See [`Renderer::with`].
+    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, care: Care) -> Next {
+        let renderer = Renderer::with(gpu, format, care);
+        Next { pages: Pages::new(gpu, &renderer.pages), renderer }
+    }
+
+    /// From now on this one draws everything that was made for `renderer`, if that [covers](Renderer::covers) its care.
+    pub fn replace(self, gpu: &Gpu, renderer: &mut Renderer, terrain: &mut Terrain, crowd: &mut Crowd) {
+        renderer.instead(gpu, self.renderer);
+        terrain.follow(gpu, renderer, self.pages);
+        crowd.follow(renderer);
+    }
 }
 
 /// What every pipeline that draws the world gets besides the [`Frame`].
@@ -723,9 +748,24 @@ impl Renderer {
             tones: None,
             pace: Pace::fixed(1.0),
             care,
+            loaded: care,
             guest: false,
             clock: None,
         }
+    }
+
+    /// Is what was loaded with this one, or with the one it came instead of, good enough for so much care? Then a new
+    /// one can come instead of it, and nothing has to be loaded again: [`Next`].
+    pub fn covers(&self, care: &Care) -> bool {
+        self.loaded.covers(care)
+    }
+
+    /// `next` comes instead of this one.
+    fn instead(&mut self, gpu: &Gpu, next: Renderer) {
+        let old = std::mem::replace(self, next);
+        (self.mist, self.album, self.loaded) = (old.mist, old.album, old.loaded);
+        (self.tones, self.clock, self.guest) = (old.tones, old.clock, old.guest);
+        self.frame_bind = self.kept.bind(&gpu.device, &self.frame, &self.repeat, &self.mist);
     }
 
     /// The pictures of the sun that this view needs.
@@ -823,6 +863,7 @@ impl Renderer {
             self.sheet = Some(self.sheet(gpu, part, tones, small));
         }
         let (Some(sheet), Some(places)) = (&self.sheet, &self.places) else { return };
+        let bumps = self.care.bumps;
         self.pace.begin();
         let mut first = self.pace.first();
         let mut clock = self.clock.as_mut();
@@ -838,15 +879,15 @@ impl Renderer {
             });
             pass.set_bind_group(0, bind, &[]);
             pass.set_vertex_buffer(1, places.slice(..));
-            draw_dark(&mut pass, &self.shade_solid, shading[i], |_| true);
-            draw(&mut pass, &self.shade_cut, shading[i], |m, _| m.cut());
+            draw_dark(&mut pass, &self.shade_solid, (shading[i], bumps), |_| true);
+            draw(&mut pass, &self.shade_cut, (shading[i], bumps), |m, _| m.cut());
             if let Some(moving) = moving.filter(|_| i == 0)
                 && moving.begin(&mut pass, 1)
             {
                 let things = moving.things(1);
-                draw_dark(&mut pass, &self.moved.shade_solid, &things, |away| away != CUT);
-                draw(&mut pass, &self.moved.shade_cut, &things, |m, away| m.cut() && away != CUT);
-                draw(&mut pass, &self.moved.shade_grown, &things, |m, away| m.alpha != Alpha::Blend && away == CUT);
+                draw_dark(&mut pass, &self.moved.shade_solid, (&things, bumps), |away| away != CUT);
+                draw(&mut pass, &self.moved.shade_cut, (&things, bumps), |m, away| m.cut() && away != CUT);
+                draw(&mut pass, &self.moved.shade_grown, (&things, bumps), |m, away| m.alpha != Alpha::Blend && away == CUT);
                 pass.set_vertex_buffer(1, places.slice(..));
             }
             if let Some((stamps, stood)) = stamps {
@@ -885,31 +926,31 @@ impl Renderer {
             }
         };
         let [close, whole] = &self.solid;
-        draw(&mut pass, &self.simple_solid, things, |m, away| m.alpha == Alpha::Solid && m.sort == Sort::Simple && away < 2);
-        draw(&mut pass, close, things, |m, away| m.alpha == Alpha::Solid && !matches!(m.sort, Sort::Simple | Sort::Owned) && away < 2);
-        draw(&mut pass, whole, things, |m, away| m.alpha == Alpha::Solid && m.sort != Sort::Owned && away > 1);
-        draw(&mut pass, &self.owned, things, |m, _| m.sort == Sort::Owned);
+        draw(&mut pass, &self.simple_solid, (things, bumps), |m, away| m.alpha == Alpha::Solid && m.sort(bumps) == Sort::Simple && away < 2);
+        draw(&mut pass, close, (things, bumps), |m, away| m.alpha == Alpha::Solid && !matches!(m.sort(bumps), Sort::Simple | Sort::Owned) && away < 2);
+        draw(&mut pass, whole, (things, bumps), |m, away| m.alpha == Alpha::Solid && m.sort(bumps) != Sort::Owned && away > 1);
+        draw(&mut pass, &self.owned, (things, bumps), |m, _| m.sort(bumps) == Sort::Owned);
         mark(&mut pass, "solid");
         let [close, whole] = &self.cut;
-        draw(&mut pass, &self.leaf, things, |m, away| m.cut() && m.sort == Sort::Leaves && away < 1);
-        draw(&mut pass, &self.simple_cut, things, |m, away| m.cut() && m.sort == Sort::Simple && away < 1);
-        draw(&mut pass, close, things, |m, away| m.cut() && m.sort == Sort::Full && away < 1);
-        draw(&mut pass, whole, things, |m, away| m.cut() && away > 0);
+        draw(&mut pass, &self.leaf, (things, bumps), |m, away| m.cut() && m.sort(bumps) == Sort::Leaves && away < 1);
+        draw(&mut pass, &self.simple_cut, (things, bumps), |m, away| m.cut() && m.sort(bumps) == Sort::Simple && away < 1);
+        draw(&mut pass, close, (things, bumps), |m, away| m.cut() && m.sort(bumps) == Sort::Full && away < 1);
+        draw(&mut pass, whole, (things, bumps), |m, away| m.cut() && away > 0);
         mark(&mut pass, "leaves");
         if let Some(moving) = moving
             && moving.begin(&mut pass, 0)
         {
             let things = moving.things(0);
             let MovedWays { dyed, owned, solid, cut, leaf, grown, .. } = &self.moved;
-            draw(&mut pass, owned, &things, |m, away| m.sort == Sort::Owned && away != CUT);
-            draw(&mut pass, leaf, &things, |m, away| m.sort == Sort::Leaves && m.cut() && away == 0);
-            draw(&mut pass, grown, &things, |m, away| m.alpha != Alpha::Blend && away == CUT);
+            draw(&mut pass, owned, (&things, bumps), |m, away| m.sort(bumps) == Sort::Owned && away != CUT);
+            draw(&mut pass, leaf, (&things, bumps), |m, away| m.sort(bumps) == Sort::Leaves && m.cut() && away == 0);
+            draw(&mut pass, grown, (&things, bumps), |m, away| m.alpha != Alpha::Blend && away == CUT);
             for (i, far) in [false, true].into_iter().enumerate() {
                 let near = |away: u8| away != CUT && (away > 1) == far;
-                draw(&mut pass, &dyed[i], &things, |m, away| m.sort == Sort::Dyed && near(away));
-                draw(&mut pass, &solid[i], &things, |m, away| m.alpha == Alpha::Solid && !matches!(m.sort, Sort::Dyed | Sort::Owned) && near(away));
-                draw(&mut pass, &cut[i], &things, |m, away| {
-                    m.cut() && m.sort != Sort::Dyed && !(m.sort == Sort::Leaves && away == 0) && near(away)
+                draw(&mut pass, &dyed[i], (&things, bumps), |m, away| m.sort(bumps) == Sort::Dyed && near(away));
+                draw(&mut pass, &solid[i], (&things, bumps), |m, away| m.alpha == Alpha::Solid && !matches!(m.sort(bumps), Sort::Dyed | Sort::Owned) && near(away));
+                draw(&mut pass, &cut[i], (&things, bumps), |m, away| {
+                    m.cut() && m.sort(bumps) != Sort::Dyed && !(m.sort(bumps) == Sort::Leaves && away == 0) && near(away)
                 });
             }
             pass.set_vertex_buffer(1, places.slice(..));
@@ -938,7 +979,7 @@ impl Renderer {
             land.draw_sea(&mut pass);
             mark(&mut pass, "water");
         }
-        draw(&mut pass, &self.blend, things, |m, _| m.alpha == Alpha::Blend);
+        draw(&mut pass, &self.blend, (things, bumps), |m, _| m.alpha == Alpha::Blend);
         if let Some(smoke) = smoke {
             pass.set_pipeline(&self.smoke);
             smoke.draw(&mut pass);
@@ -1076,15 +1117,20 @@ pub(crate) fn depth(
 fn draw(
     pass: &mut wgpu::RenderPass<'_>,
     pipeline: &wgpu::RenderPipeline,
-    things: &[Thing],
+    (things, bumps): (&[Thing], bool),
     wanted: impl Fn(&Material, u8) -> bool,
 ) {
-    draw_each(pass, pipeline, things.iter().filter(|t| wanted(t.material, t.away)).cloned());
+    draw_each(pass, pipeline, bumps, things.iter().filter(|t| wanted(t.material, t.away)).cloned());
 }
 
 /// The shadows of all that is solid. They don't look like anything, so that parts of a mesh are drawn as one that
 /// follow each other, whatever they are made of; only the wind has to move them the same way.
-fn draw_dark(pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, things: &[Thing], wanted: impl Fn(u8) -> bool) {
+fn draw_dark(
+    pass: &mut wgpu::RenderPass<'_>,
+    pipeline: &wgpu::RenderPipeline,
+    (things, bumps): (&[Thing], bool),
+    wanted: impl Fn(u8) -> bool,
+) {
     let mut things = things.iter().filter(|t| t.material.alpha == Alpha::Solid && wanted(t.away)).cloned().peekable();
     let whole = std::iter::from_fn(|| {
         let mut thing = things.next()?;
@@ -1093,17 +1139,23 @@ fn draw_dark(pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, t
         }
         Some(thing)
     });
-    draw_each(pass, pipeline, whole);
+    draw_each(pass, pipeline, bumps, whole);
 }
 
-fn draw_each<'a>(pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, things: impl Iterator<Item = Thing<'a>>) {
+/// With their `bumps` and all that, or without.
+fn draw_each<'a>(
+    pass: &mut wgpu::RenderPass<'_>,
+    pipeline: &wgpu::RenderPipeline,
+    bumps: bool,
+    things: impl Iterator<Item = Thing<'a>>,
+) {
     let mut last: Option<Thing> = None;
     for thing in things {
         if last.is_none() {
             pass.set_pipeline(pipeline);
         }
         if last.as_ref().is_none_or(|l| !std::ptr::eq(l.material, thing.material)) {
-            pass.set_bind_group(1, &thing.material.bind, &[]);
+            pass.set_bind_group(1, thing.material.bind(bumps), &[]);
         }
         if last.as_ref().is_none_or(|l| !std::ptr::eq(l.mesh, thing.mesh)) {
             pass.set_vertex_buffer(0, thing.mesh.vertices.slice(..));

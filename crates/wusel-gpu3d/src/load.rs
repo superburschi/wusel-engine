@@ -76,9 +76,10 @@ pub struct Maps<'a> {
 }
 
 pub struct Material {
-    pub(crate) bind: wgpu::BindGroup,
+    /// Without its bumps, its gloss and the light of its own, and with them: see [`crate::Care::bumps`]
+    binds: [wgpu::BindGroup; 2],
     pub(crate) alpha: Alpha,
-    pub(crate) sort: Sort,
+    sort: Sort,
     /// How far the wind moves it
     pub(crate) sway: f32,
 }
@@ -101,6 +102,18 @@ pub(crate) enum Sort {
 impl Material {
     pub(crate) fn cut(&self) -> bool {
         matches!(self.alpha, Alpha::Cut(_))
+    }
+
+    /// With its `bumps` and all that, or without.
+    pub(crate) fn bind(&self, bumps: bool) -> &wgpu::BindGroup {
+        &self.binds[usize::from(bumps)]
+    }
+
+    pub(crate) fn sort(&self, bumps: bool) -> Sort {
+        match self.sort {
+            Sort::Full if !bumps => Sort::Simple,
+            sort => sort,
+        }
     }
 }
 
@@ -326,6 +339,23 @@ impl Plain {
 impl Renderer {
     /// `grows`: is it part of something with leaves, which makes room for a viewer in the middle of it?
     pub fn material(&self, gpu: &Gpu, of: &wusel_model::Material, maps: Maps, grows: bool) -> Material {
+        let less = self.looks(gpu, of, Maps { normal: None, surface: None, glow: None, ..maps }, grows, &self.simple);
+        // (leaves have no flat angle one would look at them)
+        let sharp = if matches!(of.alpha, Alpha::Cut(_)) { &self.simple } else { &self.repeat };
+        let all = if self.care.bumps { self.looks(gpu, of, maps, grows, sharp) } else { less.clone() };
+        let has_more = [of.normal_map, of.surface_map, of.glow_map].iter().any(Option::is_some) || of.glow != [0.0; 3];
+        let sort = match (of.through > 0.0, has_more || of.metal > 0.0) {
+            _ if of.dyed => Sort::Dyed,
+            _ if of.owned => Sort::Owned,
+            (true, _) => Sort::Leaves,
+            (_, true) => Sort::Full,
+            _ => Sort::Simple,
+        };
+        Material { binds: [less, all], alpha: of.alpha, sort, sway: of.sway }
+    }
+
+    /// What the shader gets for it.
+    fn looks(&self, gpu: &Gpu, of: &wusel_model::Material, maps: Maps, grows: bool, sharp: &wgpu::Sampler) -> wgpu::BindGroup {
         let all = [
             (of.colour_map, maps.colour, &self.plain.white),
             (of.normal_map, maps.normal, &self.plain.level),
@@ -353,34 +383,18 @@ impl Renderer {
         });
         let mut entries = vec![
             wgpu::BindGroupEntry { binding: 0, resource: look.as_entire_binding() },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                // (leaves have no flat angle one would look at them)
-                resource: wgpu::BindingResource::Sampler(match of.alpha {
-                    Alpha::Cut(_) => &self.simple,
-                    _ => &self.repeat,
-                }),
-            },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sharp) },
         ];
         for (binding, (map, texture, plain)) in (2..).zip(all) {
             let texture = texture.filter(|_| map.is_some()).unwrap_or(plain);
             let resource = wgpu::BindingResource::TextureView(&texture.0);
             entries.push(wgpu::BindGroupEntry { binding, resource });
         }
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("3d material"),
             layout: &self.material_layout,
             entries: &entries,
-        });
-        let has_more = [of.normal_map, of.surface_map, of.glow_map].iter().any(Option::is_some) || of.glow != [0.0; 3];
-        let sort = match (of.through > 0.0, self.care.bumps && (has_more || of.metal > 0.0)) {
-            _ if of.dyed => Sort::Dyed,
-            _ if of.owned => Sort::Owned,
-            (true, _) => Sort::Leaves,
-            (_, true) => Sort::Full,
-            _ => Sort::Simple,
-        };
-        Material { bind, alpha: of.alpha, sort, sway: of.sway }
+        })
     }
 
     pub fn load(&self, gpu: &Gpu, model: &Model) -> Loaded {

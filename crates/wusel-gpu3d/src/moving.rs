@@ -34,7 +34,7 @@ const SMOOTH: f32 = 18.0;
 /// Who is smaller than this is lit at the corners only.
 const FAR: f32 = 12.0;
 /// And what is smaller than this is not to be seen.
-const LEAST: f32 = 0.6;
+pub const LEAST: f32 = 0.6;
 /// A triangle covers at most so many pixels, or a finer level is taken: people have small eyes.
 const LARGEST: f32 = 1.0;
 /// How something may be drawn at each level: close by, far away, cut.
@@ -311,6 +311,11 @@ impl Moving {
             ranges: Default::default(),
             buffer: None,
         }
+    }
+
+    /// How large a figure is: the radius of a ball around it.
+    pub fn radius(&self, figure: usize) -> f32 {
+        self.figures[figure].radius
     }
 
     /// How long a clip takes, by its number here.

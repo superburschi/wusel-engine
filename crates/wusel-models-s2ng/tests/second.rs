@@ -12,7 +12,7 @@ use wusel_formats_s2::content::{Building, Good, Job, MapPicture, Nation};
 use wusel_formats_s2::terrain::Landscape;
 use wusel_gpu::gpu::Gpu;
 use wusel_gpu3d::moving::Cut;
-use wusel_gpu3d::{Eye, Mover, Renderer, Slant, View};
+use wusel_gpu3d::{Eye, Mover, Place, Renderer, Slant, View};
 use wusel_models_s2ng::Tenth;
 use wusel_view_3d::free::Files;
 use wusel_view_3d::maps;
@@ -467,6 +467,108 @@ fn nobody_sees_through_the_fog() {
 }
 
 #[test]
+fn whoever_is_too_small_to_be_seen_is_not_there() {
+    let Some(mut there) = played() else { return };
+    let (gpu, played) = there.as_mut().expect("it is there");
+    let builder = SettlerInfo {
+        person: Person::Worker(Job::Builder),
+        nation: Nation::Romans,
+        carrying: None,
+        direction: Direction::East,
+        pose: Pose::Stand,
+        armored: false,
+        clothes: None,
+        load: None,
+    };
+    let here = |time| at(time, vec![thing(9, 9, What::Settler(builder, None))]);
+    let [x, z] = played.place(9, 9);
+    let middle = [x, played.show.ground().height(x, z), z];
+    // (straight down: this map goes round, and from the side another of its places would be closer)
+    let eye = |distance| Eye::around(middle, distance, 0.3, -1.57, 0.8).view(1.5);
+    let cast = &played.stage.cast;
+    let body = cast.body(Who::Person(Folk::Roman, trade(Job::Builder))).expect("a builder");
+    let part = cast.moving.radius(cast.somebody(body).figure) / cast.largest[0];
+    assert!(part > 0.2 && part <= 1.0, "{part}");
+    // (only a picture says how fine they are)
+    wusel_gpu::shot::pixels(gpu, FORMAT, PICTURE, |target, w, h| played.draw(gpu, target, (w, h), &eye(40.0))).expect("a picture");
+
+    let mut last = f32::MAX;
+    let mut all = Vec::new();
+    for (i, distance) in [20.0, 60.0, 200.0, 600.0, 2000.0, 6000.0].into_iter().enumerate() {
+        let far = played.seen_from(&eye(distance), [1.0; 2])[0];
+        assert!(far == last || last == f32::MAX, "it is the same wherever one looks from");
+        last = far;
+        played.tell(&here(1.0 + i as f32));
+        // (nobody is seen from as far away as the largest of all)
+        let seen = !played.stage.movers().is_empty();
+        assert_eq!(seen, distance < far * part, "{distance} of {far}");
+        all.push(seen);
+    }
+    assert!(all[0] && all[2] && !all[5], "{all:?}");
+
+    // From straight above without any distance, and for whoever says nothing about the view
+    played.seen_from(&Slant { middle, turn: 0.0, tilt: Slant::tilt_of(56.0, 28.0), zoom: 20.0 }.view([1500.0, 1000.0]), [1.0; 2]);
+    played.tell(&here(10.0));
+    assert_eq!(played.stage.movers().len(), 1);
+    played.stage.eye = None;
+    played.tell(&here(11.0));
+    assert_eq!(played.stage.movers().len(), 1);
+}
+
+#[test]
+fn nobody_has_to_tell_anything_while_nobody_moves() {
+    let Some(mut there) = played() else { return };
+    let (gpu, played) = there.as_mut().expect("it is there");
+    let [x, z] = played.place(9, 9);
+    let eye = |x: f32, turn: f32, distance: f32| Eye::around([x, played.show.ground().height(x, z), z], distance, turn, -1.2, 0.8).view(1.5);
+    let [far, close, beside, away, turned] = [eye(x, 0.3, 700.0), eye(x, 0.3, 30.0), eye(x + 3.0, 0.3, 700.0), eye(x + 200.0, 0.3, 700.0), eye(x, 1.0, 700.0)];
+    let draw = |played: &mut Played, view: &View| {
+        wusel_gpu::shot::pixels(gpu, FORMAT, PICTURE, |target, w, h| played.draw(gpu, target, (w, h), view)).expect("a picture")
+    };
+    let tell = |played: &mut Played, view: &View, time: f32| {
+        draw(played, view);
+        played.seen_from(view, [1.0; 2]);
+        played.tell(&at(time, Vec::new()));
+    };
+    const NEXT: f32 = 1.0 / 60.0;
+    tell(played, &far, 5.0);
+    assert!(played.holds(&far, 5.0) && played.holds(&far, 5.0 + NEXT) && played.holds(&beside, 5.0 + NEXT));
+    // Time goes on or back, the camera goes elsewhere
+    assert!(!played.holds(&far, 6.0) && !played.holds(&far, 4.9));
+    assert!(!played.holds(&away, 5.0 + NEXT) && !played.holds(&turned, 5.0 + NEXT) && !played.holds(&close, 5.0 + NEXT));
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    assert!(!played.holds(&far, 5.0), "something else may have happened");
+    // From close by every step is seen
+    tell(played, &close, 5.0);
+    assert!(!played.holds(&close, 5.0 + NEXT));
+}
+
+#[test]
+fn what_stands_there_is_in_the_very_next_picture() {
+    let Some(mut there) = played() else { return };
+    let (gpu, played) = there.as_mut().expect("it is there");
+    played.tell(&at(1.0, Vec::new()));
+    let [x, z] = played.place(9, 9);
+    let high = played.show.ground().height(x, z);
+    let [here, there] = [[x, high, z], [x + 40.0, high, z]].map(|middle| Eye::around(middle, 60.0, 0.3, -1.2, 0.8).view(1.5));
+    let look = |played: &mut Played, view: &View| {
+        wusel_gpu::shot::pixels(gpu, FORMAT, PICTURE, |target, w, h| played.draw(gpu, target, (w, h), view)).expect("a picture");
+        let [many, _, stamps, _] = played.show.crowd.count();
+        many + stamps
+    };
+    // (the lists are only made again if something is different)
+    let before = [look(played, &here), look(played, &here), look(played, &there), look(played, &here)];
+    assert!(before[0] == before[1] && before[0] == before[3], "{before:?}");
+    let kind = played.stage.stock.border([0.0; 3], 1.0, false, COLOURS[0]).expect("a stone").0;
+    played.show.crowd.put(kind, Place::new([x, high, z], 0.0, 1.0));
+    assert_eq!([look(played, &here), look(played, &here)], [before[0] + 1; 2]);
+    played.show.crowd.each([x - 0.1, z - 0.1], [x + 0.1, z + 0.1], |k, place| if k == kind { place.at[1] -= 500.0 });
+    assert_eq!(look(played, &here), before[0]);
+    played.show.crowd.take(kind, [x, z]).expect("it was there");
+    assert_eq!(look(played, &here), before[0]);
+}
+
+#[test]
 fn a_stone_of_the_border_makes_room() {
     played!(played);
     let stone = |played: &mut Played, x: u16, y: u16, what: Option<NatureInfo>| {
@@ -775,7 +877,9 @@ fn what_one_does_not_know_is_dark() {
             around.map(light).sum::<f32>() / 81.0
         })
     };
-    // (the first picture of a place is only roughly painted)
+    // (another test may have left hills that are still being taken away)
+    while { bright(played, &fog(1.0, Fog::Visible, Fog::Visible)); !played.show.settled() } {}
+    // (the first picture of a place is only roughly painted, and shadows far away are painted anew once in a while)
     for _ in 0..30 {
         bright(played, &fog(1.0, Fog::Visible, Fog::Visible));
     }

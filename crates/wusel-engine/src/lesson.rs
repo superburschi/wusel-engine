@@ -197,16 +197,9 @@ impl Scene {
 
     /// Is this place in the view, beside the panel?
     fn sees(&self, p: Pos) -> bool {
-        let w = &self.game().world;
-        if !w.inside(p) {
-            return false;
-        }
-        let at = crate::landscape::point_pos(p.x as u32, p.y as u32, w.height[w.idx(p)]);
         let (width, height) = self.view_size();
-        let cam = &self.camera;
-        let x = (at[0] - cam.center[0]) * cam.zoom + width as f32 / 2.0;
-        let y = (at[1] - cam.center[1]) * cam.zoom + height as f32 / 2.0;
-        (PANEL..width as f32).contains(&x) && (0.0..height as f32).contains(&y)
+        let at = self.on_picture(p, (width, height));
+        at.is_some_and(|[x, y]| (PANEL..width as f32).contains(&x) && (0.0..height as f32).contains(&y))
     }
 }
 

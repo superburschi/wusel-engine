@@ -676,6 +676,7 @@ fn own_place(ui: &Ui, e: &Extra) -> Option<(&'static str, usize)> {
         Local::HelpLine => "help in words",
         Local::AskToLeave => "ask to leave",
         Local::Autosave => "autosave",
+        Local::SwitchLook => "other graphics",
         Local::Fine => "HD",
         Local::Sharper => "sharpness",
         Local::Help => "help",

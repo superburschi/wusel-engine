@@ -149,8 +149,7 @@ impl Watch {
                 *slot = Slot::Asked(*steps, there);
             }
         }
-        // (does not wait)
-        let _ = gpu.device.poll(wgpu::PollType::Poll);
+        // (what has come in since is told whenever something is handed over: nobody has to ask for it)
         let one = gpu.queue.get_timestamp_period() / 1e6;
         let mut times = Vec::new();
         for (buffer, slot) in &mut self.slots {

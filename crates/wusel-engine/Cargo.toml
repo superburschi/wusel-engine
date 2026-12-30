@@ -27,6 +27,7 @@ wusel-formats-s2 = { path = "../wusel-formats-s2" }
 wusel-formats-s3 = { path = "../wusel-formats-s3" }
 wusel-game = { path = "../wusel-game" }
 wusel-gpu = { path = "../wusel-gpu" }
+wusel-gpu3d = { path = "../wusel-gpu3d" }
 wusel-players = { path = "../wusel-players" }
 wusel-match = { path = "../wusel-match" }
 wusel-rules = { path = "../wusel-rules" }
@@ -63,6 +64,7 @@ wusel-sound = { path = "../wusel-sound" }
 wusel-threads = { path = "../wusel-threads" }
 wusel-drawings = { path = "../wusel-drawings" }
 wusel-looks = { path = "../wusel-looks" }
+wusel-land = { path = "../wusel-land" }
 wusel-view-3d = { path = "../wusel-view-3d" }
 wusel-view-s2 = { path = "../wusel-view-s2" }
 wusel-view-s3 = { path = "../wusel-view-s3" }

@@ -365,7 +365,7 @@ impl Table {
 
     /// Where something grows or lies that is missing in 3D because nobody has a model of it.
     pub fn solid_gaps(&self) -> Vec<(u16, u16)> {
-        self.places.iter().filter_map(|p| self.shared.solid(p.viewer)).flat_map(|played| played.second.gaps()).collect()
+        self.places.iter().filter_map(|p| self.shared.solid(p.viewer)).flat_map(|played| played.realm.gaps()).collect()
     }
 
     /// Waits until it can be shown in 3D, if it shall be: for pictures and tests.
@@ -1697,6 +1697,7 @@ impl Table {
         let hidden: Vec<_> = roads.iter().flat_map(|r| lay(&mut viewer.eyes.scene.land, r)).collect();
         viewer.view.smooth = smooth;
         if let (Some(view), Some(solid)) = (&view, &mut viewer.solid) {
+            solid.seen_from(view, [1.0; 2]);
             solid.tell_on(&viewer.eyes.scene, rows);
             solid.prepare(gpu, size, view);
             let marks = placed.iter().map(|(mark, at, zoom)| (mark, *at, *zoom));

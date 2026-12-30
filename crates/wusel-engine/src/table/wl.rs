@@ -107,7 +107,7 @@ impl Screen {
     fn levels(&mut self) {
         self.levels_in = 1.0;
         let Some(speaker) = &mut self.speaker else { return };
-        let now = crate::settings::get().audio(Default::default());
+        let now = crate::settings::now().audio(Default::default());
         let levels = Levels { master: now.master, effects: now.fx, music: now.music, work: now.work, ..Default::default() };
         if speaker.settings() != levels {
             speaker.set_settings(levels);
@@ -286,7 +286,7 @@ impl Table for Screen {
             self.levels();
         }
         self.table.set_controls(crate::home::controls::read());
-        let pads = crate::settings::get().controller;
+        let pads = crate::settings::now().controller;
         self.table.set_devices(wusel_input::devices::Devices::open(wusel_input::devices::Options {
             pads,
             // a pointer for everybody who has a mouse (Settlers IV cannot)
@@ -537,7 +537,7 @@ fn options() -> wl::Options {
         drag: if on("drag_land") { Drag::Land } else { Drag::View },
         hide_dragging: crate::options::dragging() == crate::options::Dragging::Hidden,
         edge_scroll: on("edge_scroll"),
-        scroll_speed: 300.0 + crate::settings::get().scroll_speed as f32 * 12.0,
+        scroll_speed: 300.0 + crate::settings::now().scroll_speed as f32 * 12.0,
         quick_orders: on("quick_orders"),
         places: match value("building_places") {
             0 => Places::Off,

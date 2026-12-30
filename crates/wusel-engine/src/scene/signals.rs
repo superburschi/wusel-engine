@@ -10,7 +10,8 @@ use wusel_match::signals::Signal;
 use winit::event::{Touch, TouchPhase};
 use wusel_players::marks::ATTACK;
 
-use super::{Gpu, Scene, landscape, to_screen};
+use super::eye::Eye;
+use super::{Gpu, Scene};
 use crate::fingers::{Key, Stroke, There};
 use crate::pencil::Lines;
 use crate::session::Session;
@@ -312,14 +313,12 @@ impl Scene {
         let mut open = land;
         // (the arrows at the edge stay above the messages)
         open[3] = self.ui.messages_top().map_or(open[3], |y| y.clamp(open[3] / 2.0, open[3]));
-        let camera = self.over_land(w, h);
+        let eye = Eye::new(&self.solid, self.over_land(w, h), (w, h));
         let pictures = self.signs.pictures.get_or_insert_with(|| Pictures::new(gpu, &mut self.sprites.atlas));
         let m = self.session.running();
         let world = &self.session.game().world;
         let spot = |at: [u16; 2]| {
-            let p = Pos::new(at[0].into(), at[1].into());
-            let at = landscape::point_pos(p.x as u32, p.y as u32, *world.height.get(world.idx(p))?);
-            Some(to_screen(&camera, w, h, at))
+            eye.place(world, Some(Pos::new(at[0].into(), at[1].into())).filter(|p| world.inside(*p))?, 0.0)
         };
         let zoom = self.camera.zoom;
         let lines: Vec<_> = self.signs.lines.of(m, viewer).flat_map(|l| l.ink(zoom, spot)).collect();

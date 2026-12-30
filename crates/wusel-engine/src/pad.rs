@@ -34,8 +34,11 @@ pub enum Action {
     Do(action::Action),
     /// In one of the contexts of [`Pad::before`].
     Before(Act),
-    /// Scroll the view by screen pixels.
-    Pan(f32, f32),
+    /// The view is pushed to the right and down (-1 to 1): that would be so many pixels of the screen, in so many
+    /// seconds.
+    Pan([f32; 2], f32, f32),
+    /// In 3D it is turned to the right and further up for so many seconds.
+    Turn([f32; 2], f32),
     /// Where the left stick points while it chooses from the ring of orders ([`Pad::ringing`]).
     Stick(f32, f32),
     Escape,
@@ -178,6 +181,7 @@ impl Player {
                 }
                 _ if !down => {}
                 A::ScrollUp | A::ScrollDown | A::ScrollLeft | A::ScrollRight => {}
+                A::TurnLeft | A::TurnRight | A::TiltUp | A::TiltDown => {}
                 A::PointerUp | A::PointerDown | A::PointerLeft | A::PointerRight => {}
                 A::ZoomIn | A::ZoomOut if of_stick() => {}
                 A::ZoomIn => out.push(wheel(1.0)),
@@ -189,8 +193,11 @@ impl Player {
         }
         let (x, y) = self.direction([A::ScrollUp, A::ScrollDown, A::ScrollLeft, A::ScrollRight]);
         if x != 0.0 || y != 0.0 {
-            let speed = 1.2 * h * dt;
-            out.push(Action::Pan(x * speed, y * speed));
+            out.push(Action::Pan([x, y], 1.2 * h * dt, dt));
+        }
+        let (right, down) = self.direction([A::TiltUp, A::TiltDown, A::TurnLeft, A::TurnRight]);
+        if right != 0.0 || down != 0.0 {
+            out.push(Action::Turn([right, -down], dt));
         }
         let of_sticks = |a| {
             let stick = |s: &(Input, f32)| matches!(s.0, Input::Stick(..));
@@ -570,8 +577,7 @@ impl Pad {
             // right stick and d-pad: scroll
             let (rx, ry) = (curve(raw[2]) + f32::from(self.dpad.0) * DPAD, -curve(raw[3]) + f32::from(self.dpad.1) * DPAD);
             if rx != 0.0 || ry != 0.0 {
-                let speed = 1.2 * h * dt;
-                out.push(Action::Pan(rx * speed, ry * speed));
+                out.push(Action::Pan([rx, ry], 1.2 * h * dt, dt));
             }
             return out;
         };

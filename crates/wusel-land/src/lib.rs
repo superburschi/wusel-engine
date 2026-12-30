@@ -27,6 +27,12 @@ pub enum Ground {
     /// Water that is nowhere deep
     River,
     Meadow,
+    /// High and dark, as below trees
+    DarkMeadow,
+    /// The last grass before a desert, with sand in it
+    SandyMeadow,
+    /// The last grass before a steppe
+    DryMeadow,
     Flowers,
     Steppe,
     /// Dry grass. (It has the picture of the desert, which is not in the same land: see [`Ground::mix`])
@@ -62,6 +68,8 @@ pub const LAYERS: [&str; 10] =
     ["meadow", "steppe", "swamp", "beach", "desert", "rock", "snow", "lava", "mud", "path"];
 const ROCK: usize = 5;
 const PATH: usize = 9;
+/// See [`Land::wither`].
+const WITHERED: u8 = 0x80;
 /// How deep the sea is far from any shore.
 pub const SEA: f32 = 4.5;
 const FLOWERS: usize = 10;
@@ -78,6 +86,9 @@ impl Ground {
         let mut mix = [0.0; 12];
         let parts: &[(usize, f32)] = match self {
             Ground::Meadow => &[(0, 1.0)],
+            Ground::DarkMeadow => &[(0, 1.0), (WOOD, 0.9)],
+            Ground::SandyMeadow => &[(0, 0.7), (4, 0.3)],
+            Ground::DryMeadow => &[(0, 0.7), (1, 0.3)],
             Ground::Flowers => &[(0, 1.0), (FLOWERS, 1.0)],
             Ground::Steppe => &[(0, 0.5), (1, 0.5)],
             // (there is no real desert in the lands with these two)
@@ -254,8 +265,10 @@ fn put<T>(all: &mut Vec<T>, number: u32, new: T) {
 /// Where the land is another one than before.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Touched {
-    /// Around these nodes it has another height or look
+    /// Around these nodes it has another height, and maybe another look
     Nodes(Area),
+    /// Only something else grows or lies there
+    Looks(Area),
     /// Only roads lie elsewhere there
     Roads(Area),
 }
@@ -265,15 +278,23 @@ impl Touched {
     pub fn on(self, area: Area) -> Touched {
         match self {
             Touched::Nodes(_) => Touched::Nodes(area),
+            Touched::Looks(_) => Touched::Looks(area),
             Touched::Roads(_) => Touched::Roads(area),
         }
     }
 
     /// Makes one of those that are close to each other.
     pub fn gather(all: &[Touched]) -> Vec<Touched> {
-        let nodes = Area::gather(all.iter().filter_map(|t| if let Touched::Nodes(a) = t { Some(*a) } else { None }));
-        let roads = Area::gather(all.iter().filter_map(|t| if let Touched::Roads(a) = t { Some(*a) } else { None }));
-        nodes.into_iter().map(Touched::Nodes).chain(roads.into_iter().map(Touched::Roads)).collect()
+        let of = |kind: fn(Area) -> Touched| {
+            let same = all.iter().filter(move |t| kind(t.area()) == **t).map(Touched::area);
+            Area::gather(same).into_iter().map(kind)
+        };
+        of(Touched::Nodes).chain(of(Touched::Looks)).chain(of(Touched::Roads)).collect()
+    }
+
+    pub fn area(&self) -> Area {
+        let (Touched::Nodes(area) | Touched::Looks(area) | Touched::Roads(area)) = self;
+        *area
     }
 }
 
@@ -288,6 +309,9 @@ pub struct Land {
     depths: Vec<f32>,
     /// Trees at each node
     trees: Vec<u8>,
+    /// Where whatever is on the ground has withered ([`WITHERED`]), and how many triangles around a node that
+    /// makes grey: all that have such a corner
+    withered: Vec<u8>,
     /// How much it rises to the east and to the south
     slopes: Vec<[f32; 2]>,
     mixes: Vec<Mix>,
@@ -312,6 +336,8 @@ struct Here {
     /// Of a river, from 0 to 1
     river: f32,
     open: f32,
+    /// How withered, from 0 to 1
+    withered: f32,
 }
 
 impl Land {
@@ -329,6 +355,7 @@ impl Land {
             slopes: vec![[0.0; 2]; heights.len()],
             depths: vec![0.0; heights.len()],
             trees: vec![0; heights.len()],
+            withered: vec![0; heights.len()],
             touched: Vec::new(),
             heights,
         };
@@ -385,7 +412,7 @@ impl Land {
                     self.levels[i] = self.level(near, &|node| self.grounds(node).iter().any(|g| g.wet()));
                 }
             }
-            self.touch(*node, 1);
+            self.touch(Touched::Nodes, *node, 1);
         }
     }
 
@@ -393,17 +420,45 @@ impl Land {
     /// right of it, for III and IV the first one on the node itself.
     pub fn turn(&mut self, node: (i32, i32), to: [Ground; 2]) {
         let i = self.shape.index(node);
-        match &mut self.cover {
-            Cover::Triangles(all) => all[i] = to,
-            Cover::Nodes(all) => all[i] = to[0],
+        // (what the trees around do to it stays)
+        let near: Vec<_> = self.close(node).map(|near| (near, self.dark(near))).collect();
+        let was = match &mut self.cover {
+            Cover::Triangles(all) => std::mem::replace(&mut all[i], to),
+            Cover::Nodes(all) => [std::mem::replace(&mut all[i], to[0]), to[1]],
+        };
+        if was == to {
+            return;
         }
-        for near in self.close(node) {
+        // (rocks aren't smooth, and water has a bed)
+        let shape = |ground: Ground| (ground.wet(), ROUGH.map(|kind| ground.mix()[kind]));
+        let as_high = was.map(shape) == to.map(shape);
+        for (near, was) in near {
             let i = self.shape.index(near);
             let wood = self.mixes[i][WOOD];
             self.mixes[i] = node_mix(&self.shape, &self.cover, near);
-            self.mixes[i][WOOD] = wood;
+            let dark = self.mixes[i][WOOD];
+            self.mixes[i][WOOD] = if dark == was { wood } else { self.shadow(near, &self.shade()) };
         }
-        self.touch(node, 1);
+        self.touch(if as_high { Touched::Looks } else { Touched::Nodes }, node, 1);
+    }
+
+    /// What is on the ground there withers, whatever it is, or is fresh again.
+    pub fn wither(&mut self, node: (i32, i32), withered: bool) {
+        let i = self.shape.index(node);
+        if (self.withered[i] & WITHERED != 0) == withered {
+            return;
+        }
+        self.withered[i] ^= WITHERED;
+        for near in self.close(node) {
+            let has = |step| {
+                let there = add(near, step);
+                self.shape.on(there) && self.withered[self.shape.index(there)] & WITHERED != 0
+            };
+            let grey = (0..6).filter(|k| has((0, 0)) || has(AROUND[*k]) || has(AROUND[(k + 1) % 6])).count() as u8;
+            let i = self.shape.index(near);
+            self.withered[i] = self.withered[i] & WITHERED | grey;
+        }
+        self.touch(Touched::Looks, node, 2);
     }
 
     /// A tree has come to stand on a node.
@@ -437,18 +492,28 @@ impl Land {
         let shade = self.shade();
         let mut reach = 0;
         for here in shade.iter().map(|(step, _)| add(node, *step)).filter(|n| self.shape.on(*n)) {
-            let all = shade.iter().map(|((c, r), much)| ((here.0 - c, here.1 - r), much));
-            let all = all.filter(|(n, _)| self.shape.on(*n));
-            let wood = all.map(|(n, much)| f32::from(self.trees[self.shape.index(n)]) * much).sum::<f32>().min(1.0);
             let i = self.shape.index(here);
-            self.mixes[i][WOOD] = wood;
+            self.mixes[i][WOOD] = self.shadow(here, &shade);
             reach = reach.max((here.0 - node.0).abs());
         }
-        self.touch(node, reach);
+        self.touch(Touched::Looks, node, reach);
     }
 
-    fn touch(&mut self, (c, r): (i32, i32), around: i32) {
-        self.touched.push(Touched::Nodes(Area { from: [c, r], to: [c, r] }.further(around)));
+    /// How much of the floor of a wood is at a node: what lies there is dark by itself, and trees stand around it.
+    fn shadow(&self, here: (i32, i32), shade: &[((i32, i32), f32)]) -> f32 {
+        let all = shade.iter().map(|((c, r), much)| ((here.0 - c, here.1 - r), much));
+        let all = all.filter(|(n, _)| self.shape.on(*n));
+        let trees: f32 = all.map(|(n, much)| f32::from(self.trees[self.shape.index(n)]) * much).sum();
+        (self.dark(here) + trees).min(1.0)
+    }
+
+    /// The same without the trees.
+    fn dark(&self, node: (i32, i32)) -> f32 {
+        node_mix(&self.shape, &self.cover, node)[WOOD]
+    }
+
+    fn touch(&mut self, how: fn(Area) -> Touched, (c, r): (i32, i32), around: i32) {
+        self.touched.push(how(Area { from: [c, r], to: [c, r] }.further(around)));
     }
 
     /// All nodes between which something is that reaches so far around these places.
@@ -740,38 +805,52 @@ impl Land {
         0.15 * self.shape.field * much
     }
 
+    /// How high water stands between these nodes, wherever the ground is.
+    fn watered(&self, nodes: [usize; 3], near: [f32; 3]) -> Option<f32> {
+        let levels = nodes.map(|n| self.levels[n]);
+        levels.iter().any(Option::is_some).then(|| {
+            // (where only some corners know, the others take what those say)
+            let known: f32 = (0..3).filter(|i| levels[*i].is_some()).map(|i| near[i]).sum();
+            let sum: f32 = (0..3).filter_map(|i| Some(levels[i]? * near[i])).sum();
+            if known > 0.0 { sum / known } else { f32::MIN }
+        })
+    }
+
     /// The height alone, as [`Land::here`] tells it: that is much less work.
     fn high(&self, column: f32, row: f32) -> f32 {
         let spot = self.shape.spot(column, row);
-        let nodes = spot.corners.map(|c| self.shape.index(c));
-        let height = self.bare(&spot, nodes, [column, row], self.mixed(&spot, nodes, |mix| ROUGH.map(|i| mix[i])));
+        self.high_on(&spot, spot.corners.map(|c| self.shape.index(c)), [column, row])
+    }
+
+    fn high_on(&self, spot: &Spot, nodes: [usize; 3], [column, row]: [f32; 2]) -> f32 {
+        let height = self.bare(spot, nodes, [column, row], self.mixed(spot, nodes, |mix| ROUGH.map(|i| mix[i])));
         let [level, much] = self.levelled(self.shape.at(column, row)).unwrap_or_default();
         height + (level - height) * much
+    }
+
+    /// What is on the ground there, and how withered that is, from 0 to 1.
+    fn look(&self, spot: &Spot, nodes: [usize; 3]) -> (Mix, f32) {
+        let mut mix = self.mixed(spot, nodes, |mix| *mix);
+        if let Cover::Triangles(_) = &self.cover {
+            mix[WOOD] = (0..3).map(|i| self.mixes[nodes[i]][WOOD] * spot.near[i]).sum();
+        }
+        (mix, (0..3).map(|i| f32::from(self.withered[nodes[i]] & !WITHERED) / 6.0 * spot.near[i]).sum())
     }
 
     fn here(&self, column: f32, row: f32) -> Here {
         let spot = self.shape.spot(column, row);
         let nodes = spot.corners.map(|c| self.shape.index(c));
-        let mut mix = self.mixed(&spot, nodes, |mix| *mix);
-        if let Cover::Triangles(_) = &self.cover {
-            mix[WOOD] = (0..3).map(|i| self.mixes[nodes[i]][WOOD] * spot.near[i]).sum();
-        }
+        let (mix, withered) = self.look(&spot, nodes);
         let mut height = self.bare(&spot, nodes, [column, row], ROUGH.map(|i| mix[i]));
         let mut worn = 0.0;
         if let Some(([level, much], on)) = self.trodden(self.shape.at(column, row)) {
             height += (level - height) * much;
             worn = on;
         }
-        let levels = nodes.map(|n| self.levels[n]);
-        let level = levels.iter().any(Option::is_some).then(|| {
-            // (where only some corners know, the others take what those say)
-            let known: f32 = (0..3).filter(|i| levels[*i].is_some()).map(|i| spot.near[i]).sum();
-            let sum: f32 = (0..3).filter_map(|i| Some(levels[i]? * spot.near[i])).sum();
-            if known > 0.0 { sum / known } else { f32::MIN }
-        });
+        let level = self.watered(nodes, spot.near);
         let open = (0..3).map(|i| self.open[nodes[i]] * spot.near[i]).sum();
         let river = (0..3).filter(|i| self.rivers[nodes[*i]]).map(|i| spot.near[i]).sum();
-        Here { height, mix, worn, level, river, open }
+        Here { height, mix, worn, level, river, open, withered }
     }
 
     /// Height of the ground, under water of its bed.
@@ -782,9 +861,22 @@ impl Land {
 
     /// Surface of the water there, if there is any.
     pub fn water(&self, x: f32, z: f32) -> Option<f32> {
+        let (height, level) = self.both(x, z);
+        level.filter(|level| *level > height)
+    }
+
+    /// Whatever is on top there, ground or water.
+    pub fn surface(&self, x: f32, z: f32) -> f32 {
+        let (height, level) = self.both(x, z);
+        level.map_or(height, |level| level.max(height))
+    }
+
+    /// Height of the ground, and how high water stands there if any is near.
+    fn both(&self, x: f32, z: f32) -> (f32, Option<f32>) {
         let [column, row] = self.shape.grid(x, z);
-        let here = self.here(column, row);
-        here.level.filter(|level| *level > here.height)
+        let spot = self.shape.spot(column, row);
+        let nodes = spot.corners.map(|c| self.shape.index(c));
+        (self.high_on(&spot, nodes, [column, row]), self.watered(nodes, spot.near))
     }
 }
 
@@ -887,6 +979,30 @@ mod tests {
     }
 
     #[test]
+    fn what_is_on_top_is_the_same_whoever_asks() {
+        // (with a yard, a shore and hills)
+        let shape = shape(Some(0));
+        let grounds = (0..80).map(|i| if i % 10 < 6 { Ground::Meadow } else { Ground::Water }).collect();
+        let heights = (0..80).map(|i| (i * 37 % 11) as f32 * 0.2).collect();
+        let mut land = Land::new(shape, heights, Cover::Nodes(grounds), &[(4, 4)]);
+        land.build(&[Yard { at: [12.0, 24.0], wide: 5.0, way: [12.0, 33.0], across: 0.8 }]);
+        let mut wet = 0;
+        for i in 0..900 {
+            let [column, row] = [(i % 30) as f32 * 0.33, (i / 30) as f32 * 0.26];
+            let ([x, z], here) = (shape.at(column, row), land.here(column, row));
+            let level = here.level.filter(|level| *level > here.height + 1e-3);
+            let close = |a: f32, b: f32| (a - b).abs() < 2e-3;
+            assert!(close(land.height(x, z), here.height), "{i}");
+            assert!(close(land.surface(x, z), level.unwrap_or(here.height)), "{i}");
+            if let Some(level) = level {
+                assert!(close(land.water(x, z).expect("it is wet there"), level), "{i}");
+                wet += 1;
+            }
+        }
+        assert!((100..800).contains(&wet), "{wet}");
+    }
+
+    #[test]
     fn a_brook_goes_on() {
         // One row of triangles, up and down the hills
         let mut grounds = vec![[Ground::Meadow; 2]; 80];
@@ -939,8 +1055,13 @@ mod tests {
             let shape = shape(round);
             let high = |i: i32| (i * 37 % 11) as f32;
             let wet = |i: i32| i % 10 > 6;
-            let cover = |stone: bool| {
-                let ground = |i| if wet(i) { Ground::Water } else if stone && i == 42 { Ground::Rock } else { Ground::Meadow };
+            let cover = |new: bool| {
+                let ground = |i| match i {
+                    42 if new => Ground::Rock,
+                    55 if new => Ground::Path,
+                    _ if wet(i) => Ground::Water,
+                    _ => Ground::Meadow,
+                };
                 Cover::Triangles((0..80).map(|i| [ground(i); 2]).collect())
             };
             let mut heights: Vec<f32> = (0..80).map(high).collect();
@@ -958,6 +1079,12 @@ mod tests {
             land.plant((9, 7));
             land.fell((4, 4));
             land.turn((2, 4), [Ground::Rock; 2]);
+            land.turn((5, 5), [Ground::Path; 2]);
+            assert!(matches!(land.touched.last(), Some(Touched::Looks(_))));
+            // (it is that already)
+            let count = land.touched.len();
+            land.turn((5, 5), [Ground::Path; 2]);
+            assert_eq!(land.touched.len(), count);
             // The same at once
             heights[56] = 20.0;
             heights[3] = 8.0;
@@ -976,6 +1103,13 @@ mod tests {
                             for (i, (c, r)) in piece.all().enumerate() {
                                 let at = (r * net.columns + c) as usize;
                                 (net.heights[at], net.faces[at], net.mixes[at]) = (part.heights[i], part.faces[i], part.mixes[i]);
+                            }
+                        }
+                    }
+                    Touched::Looks(area) => {
+                        for piece in land.stirred(parts, area) {
+                            for ((c, r), looks) in piece.all().zip(land.looks(parts, piece)) {
+                                net.mixes[(r * net.columns + c) as usize] = looks;
                             }
                         }
                     }
@@ -1024,5 +1158,20 @@ mod tests {
         let land = land(None, |_, _| Ground::Meadow);
         assert!(land.here(4.0, 4.0).mix[WOOD] > 0.7);
         assert!(land.here(8.0, 4.0).mix[WOOD] < 0.01);
+    }
+
+    #[test]
+    fn dark_grass_is_dark_without_trees() {
+        let mut land = land(None, |_, _| Ground::Meadow);
+        let wood = |land: &Land| land.mixes[land.shape.index((8, 4))][WOOD];
+        land.turn((8, 4), [Ground::DarkMeadow; 2]);
+        let dark = wood(&land);
+        assert!(dark > 0.2, "{dark}");
+        land.plant((8, 4));
+        assert!(wood(&land) > dark + 0.2);
+        land.fell((8, 4));
+        assert_eq!(wood(&land), dark);
+        land.turn((8, 4), [Ground::Meadow; 2]);
+        assert_eq!(wood(&land), 0.0);
     }
 }

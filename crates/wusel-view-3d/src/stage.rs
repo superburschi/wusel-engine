@@ -117,6 +117,8 @@ pub struct Stage {
     pub stock: Stock,
     pub cast: Cast,
     pub air: Option<Air>,
+    /// For whom it is told, if that is known, and how large somebody has to be to be seen, for each unit they are away
+    pub eye: Option<(View, f32)>,
     gaits: Gaits,
     /// Counts the pictures
     stamp: u32,
@@ -176,7 +178,7 @@ fn bursts(clouds: &mut Vec<Cloud>, room: &Room, house: (u64, &Place), seconds: f
 impl Stage {
     pub fn new(stock: Stock, cast: Cast, air: Option<Air>) -> Stage {
         Stage {
-            stock, cast, air, gaits: Gaits::default(), stamp: 0, movers: Vec::new(), clouds: Vec::new(), adrift: Vec::new(), lasting: Table::default(),
+            stock, cast, air, eye: None, gaits: Gaits::default(), stamp: 0, movers: Vec::new(), clouds: Vec::new(), adrift: Vec::new(), lasting: Table::default(),
             houses: Table::default(), spots: Table::default(), changes: Vec::new(),
         }
     }
@@ -203,11 +205,14 @@ impl Stage {
     /// Somebody, an animal, a ship: whoever isn't told of any more is gone.
     pub fn person(&mut self, actor: &Actor, ground: Ground) {
         let Some(body) = self.cast.body(actor.who) else { return };
+        if self.too_small(self.cast.somebody(body).figure, actor, ground) {
+            return;
+        }
         let gait = self.gaits.step(body, actor, |doing| self.cast.act(body, doing, actor.holds).motion);
         let time = self.gaits.time;
         let act = self.cast.act(body, gait.doing, actor.holds);
         let [x, z] = gait.at;
-        let place = Place::new([x, ground.height(x, z), z], gait.turn, actor.size).owned(actor.owner);
+        let place = Place::new([x, ground.height(x, z) + actor.up, z], gait.turn, actor.size).owned(actor.owner);
         let somebody = self.cast.somebody(body);
         let mut mover = Mover::new(somebody.figure, place, gait.step);
         mover.before = gait.before(time);
@@ -249,14 +254,26 @@ impl Stage {
         self.movers.push(mover);
     }
 
+    /// Would nobody see them in this picture? In a large settlement that is most of those who are there, seen from
+    /// far away.
+    fn too_small(&self, figure: usize, actor: &Actor, ground: Ground) -> bool {
+        let Some((view, least)) = &self.eye else { return false };
+        let ([x, _, z, _], [px, pz]) = (view.eye, actor.at);
+        // (where the map goes round, the closest of all the places they are at)
+        let [dx, dz] = ground.0.shape.way([x, z], [px, pz]);
+        let there = [x + dx, ground.about(px, pz) + actor.up, z + dz];
+        self.cast.moving.radius(figure) * actor.size < least * view.distance(there, 0.0)
+    }
+
     fn puff(&self, puff: Puff) -> Option<usize> {
         self.air.as_ref()?.puff(puff)
     }
 
     /// Something in the air whose source is still there: it has to be told every time, always with the same key.
+    /// Its age counts when it is told for the first time.
     pub fn blows(&mut self, key: u64, cloud: Cloud) {
         let (time, stamp) = (self.gaits.time, self.stamp);
-        let new = Lasting { stamp, born: time, ended: None, cloud };
+        let new = Lasting { stamp, born: time - cloud.age, ended: None, cloud };
         match self.lasting.get_mut(&key) {
             Some(old) if old.ended.is_none() => *old = Lasting { born: old.born, ..new },
             // What is left of the last one goes on by itself
@@ -415,6 +432,12 @@ impl Stage {
     /// and south.
     pub fn leans(&mut self, (kind, place): Put, lean: [f32; 2]) {
         self.movers.extend(self.cast.grown(kind).map(|figure| Mover { lean, ..Mover::new(figure, place, Step::default()) }));
+    }
+
+    /// The same for something that is not all there yet: only what is lower than `top` in the world.
+    pub fn rises(&mut self, (kind, place): Put, top: f32) {
+        let cut = Some(Cut::Above(top));
+        self.movers.extend(self.cast.grown(kind).map(|figure| Mover { cut, ..Mover::new(figure, place, Step::default()) }));
     }
 
     /// A ship that is being built, from 0 to 1.

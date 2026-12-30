@@ -315,6 +315,15 @@ impl Session {
 
     /// The match being played or watched, as it is on the screen.
     pub fn running(&self) -> &Match {
+        self.seen()
+    }
+
+    /// See [`Live::moment`].
+    pub fn moment(&self) -> u64 {
+        self.seen().moment()
+    }
+
+    fn seen(&self) -> &Live {
         match self {
             Session::Local { game, past, .. } => past.as_ref().and_then(|t| t.past.shown()).unwrap_or(game),
             Session::Replay(v) => v.game(),

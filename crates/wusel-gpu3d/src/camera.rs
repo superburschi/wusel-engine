@@ -10,7 +10,7 @@ use crate::math::{Matrix, Vec3, add, cross, dot, sub, times, unit};
 const NEAR: f32 = 0.1;
 
 /// Everything the renderer has to know about a camera.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     /// From the world to the picture. Depth is 1 close to the viewer and falls to 0: so the
     /// precision is where it is needed.
@@ -117,6 +117,20 @@ impl View {
     pub fn reach(&self, far: f32) -> (Vec3, f32) {
         let [x, y, z, _] = self.eye;
         self.ground.unwrap_or(([x, y, z], far))
+    }
+
+    /// How far outside of the picture `from` anything can be that is in this one, if nothing is seen further away
+    /// than `far`.
+    pub fn beyond(&self, from: &View, far: f32) -> f32 {
+        let (middle, radius) = self.reach(far);
+        let long = |[x, y, z]: Vec3| x.hypot(y).hypot(z);
+        let corners = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]].map(|at| {
+            let ([eye, way], [eye_then, way_then]) = (self.ray(at), from.ray(at));
+            // (whatever is in the picture lies between these four, and so far away at most)
+            let far = long(sub(middle, eye)) + radius;
+            long(sub(eye, eye_then)) + far * long(sub(way, way_then))
+        });
+        corners.into_iter().fold(0.0, f32::max)
     }
 }
 
@@ -315,6 +329,30 @@ mod tests {
         let hill = |x: f32, z: f32| 9.0 - 0.1 * x.hypot(z);
         let eye = Eye::over([0.0; 3], 20.0, 0.0, -0.2, 1.0, hill);
         assert!(eye.place[1] > hill(eye.place[0], eye.place[2]) + 0.5, "{eye:?}");
+    }
+
+    #[test]
+    fn nothing_is_further_outside_than_told() {
+        let eye = |x: f32, turn: f32, tilt: f32, high: f32| Eye { place: [x, high, 7.0], turn, tilt, angle: 0.8 }.view(1.6);
+        let from = eye(0.0, 0.2, -1.1, 200.0);
+        let edges = from.edges();
+        let views = [eye(0.0, 0.2, -1.1, 200.0), eye(9.0, 0.2, -1.1, 200.0), eye(0.0, 0.3, -1.1, 200.0), eye(-3.0, 0.15, -1.0, 210.0), eye(0.0, 0.2, -1.1, 260.0)];
+        let mut last = 0.0;
+        for (i, view) in views.iter().enumerate() {
+            let beyond = view.beyond(&from, 500.0);
+            assert_eq!(beyond == 0.0, i == 0);
+            let mut most = 0.0_f32;
+            for [x, y] in (0..=8).flat_map(|x| (0..=8).map(move |y| [x as f32 / 8.0, y as f32 / 8.0])) {
+                let (place, way) = (view.eye, view.ray([x, y])[1]);
+                let there = [0, 1, 2].map(|k| place[k] - way[k] * place[1] / way[1]);
+                assert!(edges.see(there, beyond + 0.01), "{i}: {there:?}, {beyond}");
+                most = most.max((0..).map(|r| r as f32).find(|r| edges.see(there, *r + 0.01)).unwrap_or(0.0));
+            }
+            // (and it doesn't say far more than that either)
+            assert!(beyond <= 4.0 * most + 1.0, "{i}: {beyond}, {most}");
+            last = beyond;
+        }
+        assert!(last > 10.0);
     }
 
     fn seen(view: &View, p: Vec3) -> [f32; 3] {

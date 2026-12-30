@@ -242,7 +242,7 @@ pub(crate) fn event(r: &mut Running, event: &WindowEvent) -> bool {
 fn take(r: &mut Running, who: Who, pick: Pick) {
     match pick {
         Pick::Size(percent) => panel_size::choose(percent),
-        Pick::Look(Look::Solid) if !options::wants_solid() => home::into_3d::ask(r),
+        Pick::Look(Look::Solid) if !home::into_3d::is_ready(&home::into_3d::games(r)) => home::into_3d::ask(r),
         Pick::Look(look) => r.fade.ask(Asked { who, what: What::This(look) }),
     }
 }

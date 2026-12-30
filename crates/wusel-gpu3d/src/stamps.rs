@@ -19,8 +19,11 @@ const SIDES: u32 = 8;
 const LARGER: u32 = 2;
 /// Sizes that are kept; the directions have one less and are half as large.
 const SIZES: u32 = 5;
+/// So many things share their textures, as in `stamp.wgsl`. They are made when there is something for them: a map has
+/// few of all the things that there are.
+const SHARED: usize = 16;
 /// More things than this have no pictures.
-pub(crate) const MOST: usize = 256;
+const MOST: usize = 256;
 
 const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -43,8 +46,24 @@ pub(crate) struct Press {
 
 /// The pictures of many things.
 pub struct Stamps {
+    /// How large they are, each way
+    dots: u32,
+    /// Of so many things
+    count: usize,
+    shared: Vec<Shared>,
+}
+
+/// Those of [`SHARED`] of them.
+struct Shared {
+    /// Colours and directions, a layer for each thing
+    kept: [wgpu::Texture; 2],
+    /// Their balls
+    stamps: wgpu::Buffer,
     bind: wgpu::BindGroup,
 }
+
+/// A mesh of a model, with the middle and the radius of a ball around it.
+pub type Pressed<'a> = (&'a Loaded, usize, (Vec3, f32));
 
 /// Where such pictures stand: number of the thing, and which of the world's places.
 pub type Stood = (u32, Range<u32>);
@@ -97,29 +116,35 @@ impl Press {
     }
 }
 
+/// `usage` besides being looked at.
+fn texture(device: &wgpu::Device, (size, sizes, layers): (u32, u32, u32), format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("3d stamps"),
+        size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: layers },
+        mip_level_count: sizes,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | usage,
+        view_formats: &[],
+    })
+}
+
 impl Renderer {
-    /// Makes the pictures of these: a mesh of a model, with the middle and the radius of a ball around it.
-    pub fn stamps(&self, gpu: &Gpu, of: &[(&Loaded, usize, (Vec3, f32))]) -> Stamps {
+    /// Makes pictures of these, too, and tells the number of each one, as long as there is room for more.
+    pub fn stamp(&self, gpu: &Gpu, stamps: &mut Stamps, of: &[Pressed]) -> Vec<Option<u32>> {
+        let numbers = (0..of.len()).map(|i| Some(stamps.count + i).filter(|n| *n < MOST).map(|n| n as u32)).collect();
+        let of = &of[..of.len().min(MOST - stamps.count)];
+        if of.is_empty() {
+            return numbers;
+        }
         let (device, press) = (&gpu.device, &self.press);
-        let of = &of[..of.len().min(MOST)];
-        let texture = |size, sizes, layers, format, more| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("3d stamps"),
-                size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: layers },
-                mip_level_count: sizes,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | more,
-                view_formats: &[],
-            })
-        };
         // A sheet for one thing after the other, with all its smaller sizes
-        let side = SIDES * self.care.stamps;
+        let side = SIDES * stamps.dots;
         let large = side << LARGER;
         let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
-        let sheets = [COLOUR, NORMAL].map(|f| texture(large, LARGER + SIZES, 1, f, drawn | wgpu::TextureUsages::COPY_SRC));
-        let hidden = texture(large, 1, 1, DEPTH, drawn).create_view(&Default::default());
+        let sheets = [COLOUR, NORMAL].map(|f| texture(device, (large, LARGER + SIZES, 1), f, drawn | wgpu::TextureUsages::COPY_SRC));
+        let hidden = texture(device, (large, 1, 1), DEPTH, drawn).create_view(&Default::default());
         let sizes: Vec<[wgpu::TextureView; 2]> = (0..LARGER + SIZES)
             .map(|level| {
                 sheets.each_ref().map(|sheet| {
@@ -138,17 +163,17 @@ impl Renderer {
                 bind(device, &press.halve_layout, vec![view(colour), view(normal), wgpu::BindingResource::Sampler(&self.stay)])
             })
             .collect();
-        // All together
-        let layers = of.len().max(2) as u32;
-        let kept = [(COLOUR, 0), (NORMAL, 1)]
-            .map(|(f, less)| texture(side >> less, SIZES - less, layers, f, wgpu::TextureUsages::COPY_DST));
-
-        let mut stamps = [Stamp { middle: [0.0; 3], radius: 1.0 }; MOST];
-        for ((z, (model, mesh, (middle, radius))), stamp) in (0..).zip(of).zip(&mut stamps) {
+        for (model, mesh, (middle, radius)) in of {
+            let (number, layer) = (stamps.count / SHARED, stamps.count % SHARED);
+            if number == stamps.shared.len() {
+                stamps.shared.push(self.shared(gpu, side));
+            }
+            let Shared { kept, stamps: all, .. } = &stamps.shared[number];
             // (a little space around it, for the smaller sizes)
-            *stamp = Stamp { middle: *middle, radius: radius * 1.05 };
+            let stamp = Stamp { middle: *middle, radius: radius * 1.05 };
+            gpu.queue.write_buffer(all, (layer * size_of::<Stamp>()) as u64, bytemuck::bytes_of(&stamp));
             let buffer = uniform(device, size_of::<Stamp>());
-            gpu.queue.write_buffer(&buffer, 0, bytemuck::bytes_of(stamp));
+            gpu.queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&stamp));
             let ball = bind(device, &press.model_layout, vec![buffer.as_entire_binding()]);
             let mut encoder = device.create_command_encoder(&Default::default());
             for (level, views) in sizes.iter().enumerate() {
@@ -177,20 +202,20 @@ impl Renderer {
                 pass.set_pipeline(&press.stamp);
                 pass.set_bind_group(0, &ball, &[]);
                 for thing in model.mesh(*mesh, 0..SIDES * SIDES, 0).filter(|t| t.material.alpha != Alpha::Blend) {
-                    pass.set_bind_group(1, &thing.material.bind, &[]);
+                    pass.set_bind_group(1, thing.material.bind(self.care.bumps), &[]);
                     pass.set_vertex_buffer(0, thing.mesh.vertices.slice(..));
                     pass.set_index_buffer(thing.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(thing.part, 0, thing.places);
                 }
             }
-            for ((sheet, kept), less) in sheets.iter().zip(&kept).zip(0..) {
+            for ((sheet, kept), less) in sheets.iter().zip(kept).zip(0..) {
                 for level in 0..SIZES - less {
                     let size = side >> (less + level);
                     encoder.copy_texture_to_texture(
                         wgpu::TexelCopyTextureInfo { mip_level: LARGER + less + level, ..sheet.as_image_copy() },
                         wgpu::TexelCopyTextureInfo {
                             mip_level: level,
-                            origin: wgpu::Origin3d { x: 0, y: 0, z },
+                            origin: wgpu::Origin3d { x: 0, y: 0, z: layer as u32 },
                             ..kept.as_image_copy()
                         },
                         wgpu::Extent3d { width: size, height: size, depth_or_array_layers: 1 },
@@ -198,31 +223,49 @@ impl Renderer {
                 }
             }
             gpu.queue.submit([encoder.finish()]);
+            stamps.count += 1;
         }
-        let all = uniform(device, size_of_val(&stamps));
-        gpu.queue.write_buffer(&all, 0, bytemuck::cast_slice(&stamps));
-        let [colours, normals] = kept.map(|t| {
+        numbers
+    }
+
+    /// Room for the next ones, `side` pixels each way.
+    fn shared(&self, gpu: &Gpu, side: u32) -> Shared {
+        let device = &gpu.device;
+        let kept = [(COLOUR, 0), (NORMAL, 1)]
+            .map(|(f, less)| texture(device, (side >> less, SIZES - less, SHARED as u32), f, wgpu::TextureUsages::COPY_DST));
+        let stamps = uniform(device, SHARED * size_of::<Stamp>());
+        let [colours, normals] = kept.each_ref().map(|t| {
             t.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             })
         });
         let resources = vec![
-            all.as_entire_binding(),
+            stamps.as_entire_binding(),
             wgpu::BindingResource::Sampler(&self.stay),
             wgpu::BindingResource::TextureView(&colours),
             wgpu::BindingResource::TextureView(&normals),
         ];
-        Stamps { bind: bind(device, &press.layout, resources) }
+        Shared { bind: bind(device, &self.press.layout, resources), kept, stamps }
     }
 }
 
 impl Stamps {
+    /// None yet; all will be so large as `renderer` cares for.
+    pub fn new(renderer: &Renderer) -> Stamps {
+        Stamps { dots: renderer.care.stamps, count: 0, shared: Vec::new() }
+    }
+
     /// (the places are bound already, as for everything that stands somewhere)
     pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, stood: &[Stood]) {
-        pass.set_bind_group(1, &self.bind, &[]);
+        let mut bound = None;
         for (number, places) in stood {
-            pass.draw(number * 6..number * 6 + 6, places.clone());
+            let (shared, layer) = (*number as usize / SHARED, *number % SHARED as u32);
+            if bound != Some(shared) {
+                pass.set_bind_group(1, &self.shared[shared].bind, &[]);
+                bound = Some(shared);
+            }
+            pass.draw(layer * 6..layer * 6 + 6, places.clone());
         }
     }
 }

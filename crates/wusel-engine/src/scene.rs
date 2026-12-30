@@ -28,6 +28,7 @@ mod area;
 mod back;
 mod castle;
 mod extra;
+mod eye;
 mod first;
 pub mod hand;
 mod damage;
@@ -40,6 +41,9 @@ mod near_work;
 mod preview;
 pub mod ring;
 mod signals;
+mod solid;
+mod solid_marks;
+mod steer;
 mod stops;
 mod strongest;
 mod ways;
@@ -827,7 +831,7 @@ pub(crate) fn snap_to_pixels(cam: &Camera, at: [f32; 2], offset: [f32; 2]) -> [f
 }
 
 /// A pass that draws into the whole of `target`.
-fn pass<'a>(enc: &'a mut wgpu::CommandEncoder, target: &'a wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>) -> wgpu::RenderPass<'a> {
+fn pass<'a>(enc: &'a mut wgpu::CommandEncoder, target: &'a wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>, timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'a>>) -> wgpu::RenderPass<'a> {
     enc.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("main"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -836,6 +840,7 @@ fn pass<'a>(enc: &'a mut wgpu::CommandEncoder, target: &'a wgpu::TextureView, lo
             resolve_target: None,
             ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
         })],
+        timestamp_writes,
         ..Default::default()
     })
 }
@@ -1035,6 +1040,8 @@ pub struct Scene {
     pub(crate) jumped: bool,
     /// Tells scenes apart (split screen: the views follow one game).
     pub uid: u64,
+    /// The land in 3D.
+    solid: solid::Solid,
 }
 
 /// The world of a scene, to be drawn in one pass with things of another game.
@@ -1344,6 +1351,7 @@ impl Scene {
             place: 0,
             reach: [0.0; 2],
             jumped: false,
+            solid: Default::default(),
             uid: NEXT_SCENE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         };
         if s.session.is_replay() {
@@ -1552,6 +1560,7 @@ impl Scene {
             self.ui.script.goal = crate::goal::lines(m, me, &names);
             self.ui.ask(crate::told::asked(m, me.filter(|_| self.looked.is_none() && !self.session.is_replay()), &names));
         }
+        self.ui.moment = Some(self.session.moment());
         self.ui
             .update(self.session.game(), player, &self.audio.settings);
         self.turn_window();
@@ -1985,6 +1994,12 @@ impl Scene {
 
     /// Map cell under a window pixel.
     pub fn pick(&self, px: f32, py: f32, w: u32, h: u32) -> Option<Pos> {
+        if let Some(sight) = self.solid.sight((w, h)) {
+            let under = sight.under([px, py]);
+            // (whoever builds means the ground, also right behind a house)
+            let ground = under.node.filter(|_| under.close && self.ui.selected_building.is_some());
+            return ground.or(under.house).or(under.node).map(|(x, y)| Pos::new(x.into(), y.into()));
+        }
         let cam = &self.camera;
         let wx = cam.center[0] + (px - w as f32 / 2.0) / cam.zoom;
         let wy = cam.center[1] + (py - h as f32 / 2.0) / cam.zoom;
@@ -2073,15 +2088,19 @@ impl Scene {
         let g = self.session.game();
         let epoch = g.tick / 16;
         // visible cell range
-        let (w, h) = self.view;
-        let cam = &self.camera;
-        let half_w = w as f32 / 2.0 / cam.zoom;
-        let half_h = h as f32 / 2.0 / cam.zoom;
-        let y0 = ((cam.center[1] - half_h) / landscape::TILE_H).floor() as i32 - 2;
-        let y1 = ((cam.center[1] + half_h) / landscape::TILE_H).ceil() as i32 + 12;
-        let left = (cam.center[0] - half_w) / landscape::TILE_W;
-        let rows = (y1 - y0).max(1);
-        let cols = ((2.0 * half_w) / landscape::TILE_W).ceil() as i32 + 4;
+        let (y0, rows, left, cols) = match self.solid.sight(self.view).map(|sight| sight.near()) {
+            Some(near) => (near.y, near.rows as i32, near.x as f32, near.columns as i32),
+            None => {
+                let (w, h) = self.view;
+                let cam = &self.camera;
+                let half_w = w as f32 / 2.0 / cam.zoom;
+                let half_h = h as f32 / 2.0 / cam.zoom;
+                let y0 = ((cam.center[1] - half_h) / landscape::TILE_H).floor() as i32 - 2;
+                let y1 = ((cam.center[1] + half_h) / landscape::TILE_H).ceil() as i32 + 12;
+                let cols = ((2.0 * half_w) / landscape::TILE_W).ceil() as i32 + 4;
+                (y0, (y1 - y0).max(1), (cam.center[0] - half_w) / landscape::TILE_W, cols)
+            }
+        };
         let seen = [y0, rows, left.floor() as i32, cols];
         // whoever builds several houses sees at once where the next one can stand, also while the match pauses: first
         // around what has come or gone, then everywhere
@@ -2182,6 +2201,9 @@ impl Scene {
         if let Some(p) = planned {
             self.draw_preview(gpu, &whose, p, &mut planned_house);
         }
+        let mut places = Vec::new();
+        self.place_marks(gpu, planned.map(|p| p.at), |p, sprite| places.push((p, sprite)));
+        let ball = self.trade_balls(gpu);
         let g = self.session.game();
         let tick_f = self.tick_f();
         let w = &g.world;
@@ -2575,60 +2597,11 @@ impl Scene {
             }
         }
         // building placement markers
-        let palette = crate::table::site_colors().filter(|_| !self.markers.is_empty());
-        if let Some(palette) = palette.filter(|p| self.site_dots.is_none_or(|d| d.0 != *p)) {
-            let atlas = &mut self.sprites.atlas;
-            let dots = std::array::from_fn(|step| {
-                // (twice as large as on the land, for those who look closely)
-                let side = 2 * sites::SIDE as u32;
-                let dot = atlas.add(&gpu.device, &gpu.queue, side, side, &palette.picture(step, side), [0.0; 2]);
-                SpriteRef { size: [sites::SIDE; 2], offset: [-sites::SIDE / 2.0; 2], ..dot }
-            });
-            self.site_dots = Some((palette, dots));
-        }
-        let dots = self.site_dots.filter(|_| palette.is_some()).map(|d| d.1);
-        if let Some(gfx) = self.sets.get(7) {
-            let mine = self
-                .ui
-                .selected_building
-                .is_some_and(|b| (14..=18).contains(&b));
-            for (&p, &level) in &self.markers {
-                // (the one below the pointer is another one)
-                let pointed = planned.is_some_and(|b| b.at == p);
-                let img = match (mine, pointed) {
-                    (true, true) => 75,
-                    (true, false) => 74 + level as usize - 1,
-                    (false, true) => 18 + level as usize - 1,
-                    (false, false) => 10 + level as usize - 1,
-                };
-                let own = dots.map(|d| d[sites::step(f32::from(level.saturating_sub(1)) / 7.0)]);
-                if let Some(sprite) = own.or_else(|| self.sprites.get(&gpu.device, &gpu.queue, gfx, img, 0)) {
-                    let at = hpos(p);
-                    out.push(Draw {
-                        sprite,
-                        at,
-                        order: PEARLS,
-                        fraction: 1.0,
-                        tint: [255; 4],
-                    });
-                }
-            }
-            // red balls: the way from the market place or port in the panel to
-            // its destination
-            let ball = match self.trade_route.1.is_empty() {
-                true => None,
-                false => self.sprites.get(&gpu.device, &gpu.queue, gfx, 17, 0),
-            };
-            if let Some(sprite) = ball {
-                for &p in self.trade_route.1.iter().filter(|&&p| g.world.inside(p)) {
-                    out.push(Draw {
-                        sprite,
-                        at: hpos(p),
-                        order: (p.y as u32 * 4 + 3, p.x as u32),
-                        fraction: 1.0,
-                        tint: [255; 4],
-                    });
-                }
+        out.extend(places.into_iter().map(|(p, sprite)| Draw { sprite, at: hpos(p), order: PEARLS, fraction: 1.0, tint: [255; 4] }));
+        if let Some(sprite) = ball {
+            for &p in self.trade_route.1.iter().filter(|&&p| g.world.inside(p)) {
+                let order = (p.y as u32 * 4 + 3, p.x as u32);
+                out.push(Draw { sprite, at: hpos(p), order, fraction: 1.0, tint: [255; 4] });
             }
         }
         out.extend(planned_house);
@@ -2963,16 +2936,17 @@ impl Scene {
         }
     }
 
-    /// The way of the selected units and flags at their goals, see `stops`.
-    fn goal_marks(&mut self, gpu: &Gpu) {
+    /// Where the selected units go, see `stops`: their ways, the pictures of a flag, its cloth, the rim of a dot and
+    /// the dot, and the colour.
+    fn goals(&mut self, gpu: &Gpu) -> Option<(Vec<stops::Way>, [SpriteRef; 4], [u8; 4])> {
         if !crate::options::on("goal_marks") {
-            return;
+            return None;
         }
         let g = self.session.game();
         let ways = self.stops.ways(g, &self.mil.selected);
-        let Some(first) = self.mil.selected.first().filter(|_| !ways.is_empty()) else { return };
+        let first = self.mil.selected.first().filter(|_| !ways.is_empty())?;
         let owner = g.entities.get(*first).map_or(self.player, |e| e.owner);
-        let [flag, cloth, rim, dot] = *self.stop_pictures.get_or_insert_with(|| {
+        let pictures = *self.stop_pictures.get_or_insert_with(|| {
             use stops::drawn::{self, DOT, FINE, FLAG, FOOT};
             let fine = 1.0 / FINE as f32;
             let mut add = |(w, h): (u32, u32), picture: Vec<u8>, [x, y]: [f32; 2]| {
@@ -2986,10 +2960,15 @@ impl Scene {
         // (in full colour: a dark one would not be seen on the land)
         let most = u32::from(r.max(green).max(b).max(1));
         let [r, green, b] = [r, green, b].map(|v| (u32::from(v) * 255 / most) as u8);
-        let full = [r, green, b, 255];
+        Some((ways, pictures, [r, green, b, 255]))
+    }
+
+    /// The way of the selected units and flags at their goals.
+    fn goal_marks(&mut self, gpu: &Gpu) {
+        let Some((ways, [flag, cloth, rim, dot], full)) = self.goals(gpu) else { return };
         // (from far away it is no smaller)
         let k = (1.0 / self.camera.zoom).max(1.0);
-        let w = &g.world;
+        let w = &self.session.game().world;
         let height = |x: i32, y: i32| {
             let p = Pos::new(x, y);
             if w.inside(p) { f32::from(w.height[w.idx(p)]) } else { 0.0 }
@@ -3015,12 +2994,10 @@ impl Scene {
         }
     }
 
-    /// The signs above the selected units.
-    fn selection_marks(&mut self, gpu: &Gpu) {
+    /// The signs above units: selection frame, spell icon, health icon.
+    fn unit_signs(&self) -> Vec<(Id, [Option<usize>; 3])> {
         let g = self.session.game();
-        let tick_f = self.tick_f();
-        // (anchor, selection frame, spell icon, health icon)
-        let mut marks: Vec<([f32; 2], Option<usize>, Option<usize>, Option<usize>)> = Vec::new();
+        let mut marks = Vec::new();
         // spell icons on every visible unit, any owner, selected or not
         let tick = g.tick;
         for (&id, u) in &g.mil.units {
@@ -3041,7 +3018,7 @@ impl Scene {
                 continue;
             };
             if !self.mil.selected.contains(&id) {
-                marks.push((work::place(g, e, s, tick_f), None, Some(icon), None));
+                marks.push((id, [None, Some(icon), None]));
             }
         }
         for &id in &self.mil.selected {
@@ -3049,7 +3026,6 @@ impl Scene {
                 continue;
             };
             if let Kind::Vehicle(v) = &e.kind {
-                let (at, _) = vehicle_at(g, e.pos, v, tick_f);
                 let hp = (e.health, g.vehicle_max_hp(e.tribe, v.vtype));
                 let ammo = wusel_game::vehicle::is_armed(v.vtype).then(|| {
                     let full = match wusel_game::vehicle::shoots_with_mana(e.tribe) {
@@ -3059,11 +3035,10 @@ impl Scene {
                     (g.shots_left(id) as i32, full)
                 });
                 let (frame, ammo, health) = marks::vehicle(v.vtype, hp, ammo);
-                marks.push((at, Some(frame), ammo, health));
+                marks.push((id, [Some(frame), ammo, health]));
                 continue;
             }
             let Kind::Settler(s) = &e.kind else { continue };
-            let at = work::place(g, e, s, tick_f);
             // accessory icons at the settler's sprite anchor: the
             // selection frame by rank, then the health bar
             let frame = marks::settler(s.stype);
@@ -3075,15 +3050,31 @@ impl Scene {
                     .find(|(until, _)| *until > t)
                     .map(|x| x.1)
             });
-            marks.push((at, Some(frame), spell, health));
+            marks.push((id, [Some(frame), spell, health]));
         }
+        marks
+    }
+
+    /// The signs above the selected units.
+    fn selection_marks(&mut self, gpu: &Gpu) {
+        let signs = self.unit_signs();
+        let g = self.session.game();
+        let tick_f = self.tick_f();
+        let anchor = |id: Id| {
+            let e = g.entities.get(id)?;
+            match &e.kind {
+                Kind::Vehicle(v) => Some(vehicle_at(g, e.pos, v, tick_f).0),
+                Kind::Settler(s) => Some(work::place(g, e, s, tick_f)),
+                _ => None,
+            }
+        };
+        let marks: Vec<([f32; 2], [Option<usize>; 3])> = signs.into_iter().filter_map(|(id, signs)| Some((anchor(id)?, signs))).collect();
         // all frames, then all spell icons, then all health icons (drawn
         // after the object layer)
         if let Some(gfx) = self.sets.get(7) {
             for pass in 0..3 {
-                for (at, frame, spell, health) in &marks {
-                    let img = [*frame, *spell, *health][pass];
-                    let Some(img) = img else { continue };
+                for (at, signs) in &marks {
+                    let Some(img) = signs[pass] else { continue };
                     if let Some(sp) = self.sprites.get(&gpu.device, &gpu.queue, gfx, img, 0) {
                         self.batch.push(&sp, *at, [255; 4]);
                     }
@@ -3092,27 +3083,13 @@ impl Scene {
         }
     }
 
-    /// Screen position of an entity's body (window pixels).
-    fn unit_screen(&self, id: Id, w: u32, h: u32) -> Option<[f32; 2]> {
+    /// Screen position of an entity's body (window pixels), and how many of them a pixel of the pictures has there.
+    fn unit_screen(&self, eye: &eye::Eye, id: Id) -> Option<([f32; 2], f32)> {
         let g = self.session.game();
         let e = g.entities.get(id)?;
-        let world = &g.world;
-        let tick_f = self.tick_f();
-        if let Kind::Vehicle(v) = &e.kind {
-            let (p, _) = vehicle_at(g, e.pos, v, tick_f);
-            let lift = if wusel_game::vehicle::is_ship(v.vtype) {
-                25.0
-            } else {
-                15.0
-            };
-            return Some(to_screen(&self.over_land(w, h), w, h, [p[0], p[1] - lift]));
-        }
-        let p = landscape::point_pos(
-            e.pos.x as u32,
-            e.pos.y as u32,
-            world.height[world.idx(e.pos)],
-        );
-        Some(to_screen(&self.over_land(w, h), w, h, [p[0], p[1] - 15.0]))
+        let Kind::Vehicle(v) = &e.kind else { return eye.spot(&g.world, e.pos, 15.0) };
+        let up = if wusel_game::vehicle::is_ship(v.vtype) { 25.0 } else { 15.0 };
+        eye.between(&g.world, (v.from, e.pos), solid::part(self.tick_f(), v.step_start, v.step_ticks.into()), up)
     }
 
     /// Find-settler page search: type `t` (0 = none chosen), mode 0 next
@@ -3172,6 +3149,7 @@ impl Scene {
                 found.extend(pick);
             }
             (_, 1) => {
+                let eye = self.eye(w, h);
                 let class = warrior_type(t);
                 let matches_class = |s: u16| {
                     if matches!(class, wt::SWORD | wt::BOW | wt::SPECIAL | wt::LEADER | wt::PRIEST) {
@@ -3188,7 +3166,7 @@ impl Scene {
                     if !e.alive || e.owner != player || !meant {
                         continue;
                     }
-                    if let Some(sp) = self.unit_screen(e.id, w, h) {
+                    if let Some((sp, _)) = self.unit_screen(&eye, e.id) {
                         if sp[0] >= 1.0 && sp[1] >= 1.0 && sp[0] <= w as f32 && sp[1] <= h as f32 {
                             found.push(e.id);
                         }
@@ -3289,9 +3267,14 @@ impl Scene {
         std::mem::swap(&mut self.sprites, &mut to.sprites);
     }
 
-    /// HD graphics for the view just drawn are still being loaded.
+    /// Other games have a part in this match.
+    pub fn is_mixed(&self) -> bool {
+        self.guests.is_some()
+    }
+
+    /// Graphics for the view just drawn are still being loaded.
     pub fn loading(&self) -> bool {
-        self.sprites.loading() || self.land_pipe.loading() || self.guests.as_ref().is_some_and(|g| g.is_loading())
+        self.solid.comes() || self.sprites.loading() || self.land_pipe.loading() || self.guests.as_ref().is_some_and(|g| g.is_loading())
     }
 
     /// Draw into `rect` (x, y, w, h) of the target: one view of a split
@@ -3314,7 +3297,9 @@ impl Scene {
         }
         self.sprite_pipe.seen_at(self.zoom() * part.0 as f32 / self.screen.0 as f32);
         // (simple: whole pixels, and a ground that stays)
-        let stays = simple && self.screen == part && !self.blind;
+        self.solid.part = part;
+        self.go_solid(gpu, target.texture().format());
+        let stays = simple && self.screen == part && !self.blind && !self.solid.on;
         let (exact, whole) = (self.camera, wusel_gpu::stays::whole(self.camera, self.zoom()));
         if stays {
             self.camera = whole;
@@ -3328,7 +3313,7 @@ impl Scene {
             false => self.stays = None,
         }
         let load = if clear { wgpu::LoadOp::Clear(wgpu::Color::BLACK) } else { wgpu::LoadOp::Load };
-        let land = self.sharpen.land(gpu, target, crate::options::sharpen(crate::hd::on()));
+        let land = self.sharpen.land(gpu, target, if self.solid.on { 0 } else { crate::options::sharpen(crate::hd::on()) });
         let into_part = |pass: &mut wgpu::RenderPass| {
             let (w, h) = part;
             pass.set_viewport(rect[0] as f32, rect[1] as f32, w as f32, h as f32, 0.0, 1.0);
@@ -3339,7 +3324,7 @@ impl Scene {
             self.ui_pipe.draw_some(pass, &self.sprites.atlas, &self.ui_batch, 0..under);
         };
         {
-            let mut pass = pass(&mut enc, &land, load);
+            let mut pass = pass(&mut enc, &land, load, self.solid.watch());
             into_part(&mut pass);
             self.paint_world(gpu, &mut pass);
             if !self.sharpen.is_on() {
@@ -3352,11 +3337,15 @@ impl Scene {
             let dot = self.zoom() * part.0 as f32 / self.screen.0 as f32 / if crate::hd::on() { 2.0 } else { 1.0 };
             self.sharpen.put(gpu, target, load, [rect], dot);
             enc = gpu.device.create_command_encoder(&Default::default());
-            let mut pass = pass(&mut enc, target, wgpu::LoadOp::Load);
+            let mut pass = pass(&mut enc, target, wgpu::LoadOp::Load, None);
             into_part(&mut pass);
             interface(&mut pass);
+        } else {
+            self.solid.done(&mut enc);
         }
-        gpu.queue.submit([enc.finish()]);
+        let orders = enc.finish();
+        self.solid.handed();
+        gpu.queue.submit([orders]);
         if windowed {
             self.paint_window(gpu, target, [rect[0], rect[1], part.0, part.1]);
         }
@@ -3382,6 +3371,10 @@ impl Scene {
     fn paint_world(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass) {
         if self.blind {
             return;
+        }
+        if self.solid.on && !self.in_window {
+            self.solid.paint(pass);
+            return self.sprite_pipe.draw(pass, &self.sprites.atlas, &self.batch);
         }
         let world = self.world(gpu, &self.sprites.atlas, GameId::S4);
         match &self.stays {
@@ -3425,14 +3418,19 @@ impl Scene {
             parts.extend(self.window_land());
         }
         self.blind = !self.bare && crate::options::hides_world();
-        if !self.blind {
+        if self.solid.on {
+            // (what is left of the flat land is that in the window)
+            parts.remove(0);
+        }
+        if !self.blind && !parts.is_empty() {
             self.refresh_world(gpu, &parts);
         }
         self.scan_markers();
         self.update_trade_route();
         let tick_f = self.tick_f();
         let (camera, screen) = self.on_screen(w, h);
-        let audio_view = crate::audio::View::new(&camera, screen.0, screen.1);
+        let turned = self.with_pose(|pose, _| pose.turned()).unwrap_or(0.0);
+        let audio_view = crate::audio::View { turned, ..crate::audio::View::new(&camera, screen.0, screen.1) };
         let whose = Whose::of(self.session.running(), &mut self.sprites);
         self.audio.set_guises(whose.all());
         self.audio.few_equal = crate::options::on("few_equal_sounds");
@@ -3590,6 +3588,9 @@ impl Scene {
             }
             return;
         }
+        if self.solid.on && !self.in_window {
+            return self.solid_world(gpu, w, h);
+        }
         let (camera, screen) = self.on_screen(w, h);
         let view = camera.matrix(screen.0, screen.1);
         self.sprites.finer = true;
@@ -3604,8 +3605,7 @@ impl Scene {
             self.border_stones(gpu, rows, &xmin, cols, &mut draws);
         }
         self.effects(gpu, &mut draws);
-        self.work_area_rings(gpu, &mut draws);
-        self.house_rings(gpu, &mut draws);
+        self.draw_pearls(gpu, &mut draws);
         crate::fps::lap(2);
         // one sweep over the cells: rows top to bottom, cells left to
         // right, per cell deco/pile/border stone under the entity;
@@ -3668,13 +3668,9 @@ impl Scene {
         let own = g.mil.towers.keys().filter_map(|id| g.entities.get(*id)).filter(|e| e.alive).map(|e| (e.pos, e.owner));
         let guests = self.session.running().mixed().map(|m| m.towers()).unwrap_or_default();
         let seen = |p: Pos| g.world.inside(p) && self.mil.fog.as_ref().map_or(0, |f| f.value(p)) < 3;
-        let camera = self.over_land(w, h);
-        let place = |(p, owner): (Pos, u8)| {
-            let at = landscape::point_pos(p.x as u32, p.y as u32, g.world.height[g.world.idx(p)]);
-            (to_screen(&camera, w, h, [at[0], at[1] + 12.0]), owner)
-        };
-        let inside = |([x, y], _): &([f32; 2], u8)| (0.0..w as f32).contains(x) && (0.0..h as f32).contains(y);
-        let all: Vec<_> = own.chain(guests).filter(|t| t.1 > 0 && seen(t.0)).map(place).filter(inside).collect();
+        let eye = self.eye(w, h);
+        let place = |(p, owner): (Pos, u8)| Some((eye.inside(&g.world, p, -12.0, 0.0)?, owner));
+        let all: Vec<_> = own.chain(guests).filter(|t| t.1 > 0 && seen(t.0)).filter_map(place).collect();
         let white = self.white(gpu);
         for ([x, y], owner) in all {
             // (black and white)
@@ -3718,8 +3714,8 @@ impl Scene {
         if self.minimap.shape != map {
             self.minimap = crate::minimap::Minimap::new(map);
         }
+        let people = self.minimap.people(self.session.moment(), &shown, others);
         let img = self.minimap.update(&shown, begun, others);
-        let people = if shown.live { crate::minimap::people(map, &shown, &others()) } else { Vec::new() };
         log::trace!("the small map took {:?}", begun.elapsed());
         if let Some(img) = img {
             match self.minimap_sprites.get(&(map.w, map.h)) {
@@ -3743,7 +3739,7 @@ impl Scene {
         }
         let white = self.white(gpu);
         let dot = map.side() as f32 / crate::minimap::SMALL.side() as f32;
-        for ([x, y], [r, g, b]) in people {
+        for &([x, y], [r, g, b]) in people.iter() {
             self.ui_batch.push_rect(&white, [x, y, dot, dot], crate::sprite::linear([r, g, b, 255]));
         }
         let size = (self.session.game().world.w, self.session.game().world.h);

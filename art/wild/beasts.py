@@ -110,6 +110,9 @@ class Beast:
         parts = np.take_along_axis(parts, order, 1)
         parts = np.round(parts / parts.sum(1, keepdims=True) * 255).astype(int)
         parts[:, 0] += 255 - parts.sum(1)
+        # (what has fewer bones than four: the first one again, with nothing on it)
+        more = [(0, 0), (0, 4 - order.shape[1])]
+        order, parts = np.pad(order, more), np.pad(parts, more)
         return order.astype(np.uint8), parts.astype(np.uint8)
 
     def shape(self):

@@ -179,8 +179,8 @@ impl Past {
     }
 
     /// The match as it was then; `None`: nobody looks back.
-    pub fn shown(&self) -> Option<&Match> {
-        self.back.as_ref().map(|b| &*b.screen.game)
+    pub fn shown(&self) -> Option<&Live> {
+        self.back.as_ref().map(|b| &b.screen.game)
     }
 
     pub fn shown_mut(&mut self) -> Option<&mut Live> {

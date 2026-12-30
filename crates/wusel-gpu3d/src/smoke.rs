@@ -17,7 +17,7 @@ use crate::span::Span;
 use crate::{View, land};
 
 /// So many effects there may be, as `smoke.wgsl` has it.
-const EFFECTS: usize = 40;
+const EFFECTS: usize = 64;
 /// A cloud whose puffs are this large in the picture, in pixels, shows all of them; the smaller the
 /// fewer, down to a part of them.
 const ALL: f32 = 90.0;
@@ -42,11 +42,13 @@ pub struct Cloud {
     pub way: Vec3,
     /// Another one for each, so not all are the same
     pub dice: u32,
+    /// By how much its colours are multiplied, as they are on a screen
+    pub tint: [f32; 3],
 }
 
 impl Cloud {
     pub fn new(effect: usize, at: Vec3, age: f32, dice: u32) -> Cloud {
-        Cloud { effect, at, turn: 0.0, size: 1.0, age, ended: None, way: [0.0; 3], dice }
+        Cloud { effect, at, turn: 0.0, size: 1.0, age, ended: None, way: [0.0; 3], dice, tint: [1.0; 3] }
     }
 }
 
@@ -62,12 +64,13 @@ struct Drawn {
     how: [f32; 4],
     way: [f32; 4],
     effect: [u32; 2],
+    tint: [f32; 3],
 }
 
 pub(crate) const GIVEN: &draw::Given = &[(
     size_of::<Drawn>(),
     true,
-    &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Uint32x2],
+    &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Uint32x2, 4 => Float32x3],
 )];
 
 /// What has to be known about an effect to find out whether it is seen.
@@ -217,6 +220,7 @@ impl Smoke {
                     how: [cloud.turn, cloud.age, cloud.ended.unwrap_or(f32::MAX), part],
                     way: [i, j, k, pixel],
                     effect: [cloud.effect as u32, cloud.dice],
+                    tint: cloud.tint,
                 }));
             }
         }

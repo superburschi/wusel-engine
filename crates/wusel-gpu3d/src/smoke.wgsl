@@ -26,7 +26,7 @@ struct Effect {
 }
 
 // As in `smoke.rs`
-const EFFECTS = 40;
+const EFFECTS = 64;
 const BALL = 1.0;
 const CLOUD = 2.0;
 const GLOW = 3.0;
@@ -49,6 +49,7 @@ struct Cloud {
     @location(2) way: vec4f,
     // Which effect, and by what its dice begin
     @location(3) effect: vec2u,
+    @location(4) tint: vec3f,
 }
 
 struct Puff {
@@ -128,7 +129,7 @@ fn vs_puff(@builtin(vertex_index) index: u32, cloud: Cloud) -> Puff {
     let from_source = turned(begin + speed * curve(effect.faster, t) * old, cloud.how.x) * cloud.at.w;
     let world = cloud.at.xyz + from_source - cloud.way.xyz * old;
     let size = max(effect.size.x + off(effect.size.y), 0.0) * curve(effect.larger, t) * cloud.at.w;
-    let tone = clamp(effect.colour.rgb + off3(effect.colour_off.rgb), vec3f(0.0), vec3f(1.0));
+    let tone = clamp(effect.colour.rgb + off3(effect.colour_off.rgb), vec3f(0.0), vec3f(1.0)) * cloud.tint;
     let dense = clamp((effect.colour.a + off(effect.colour_off.a)) * curve(effect.denser, t), 0.0, 1.0);
     // Colours of a screen in the file
     let bright = pow(clamp(tone * curve(effect.brighter, t), vec3f(0.0), vec3f(1.0)), vec3f(2.2));

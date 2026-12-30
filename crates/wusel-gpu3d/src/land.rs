@@ -13,6 +13,7 @@ use wusel_gpu::gpu::Gpu;
 use wusel_land::{Area, DEEP, Land, Net, SEA, Shape, Touched};
 use wusel_model::Picture;
 
+use crate::camera::Edges;
 use crate::draw::{Renderer, bind};
 use crate::grass::Grass;
 use crate::load::{self, Use};
@@ -60,6 +61,8 @@ pub struct Look {
     pub reach: f32,
     /// Patches, waves and ragged borders are so many times as large as they are for the fourth game
     pub large: f32,
+    /// Does a meadow have small spots of bare earth? 0 for none, 1 for all there may be
+    pub bald: f32,
 }
 
 #[repr(C)]
@@ -96,12 +99,19 @@ pub struct Terrain {
     pub shape: Shape,
     /// Where it has changed and that is not seen yet
     changed: Vec<Touched>,
+    /// Those that are closest to this place come first
+    sorted: Option<[f32; 2]>,
+    /// So many corners were worked out ahead of time where nobody looks
+    ahead: usize,
+    /// For so many pictures nobody has to look again whether any of it is in view: there was none
+    rests: u8,
     /// Has the shape of the ground changed since somebody asked?
     new: bool,
     nets: Nets,
     roads: Roads,
     tiles: Tiles,
     pages: Pages,
+    made: Made,
     pub(crate) bind: wgpu::BindGroup,
     /// The nets for tiles, and where in them the one for each number of cells is, last its edge
     net: (wgpu::Buffer, [[Range<u32>; 2]; NETS]),
@@ -116,6 +126,20 @@ pub struct Terrain {
     water: Vec<Run>,
     /// What throws shadows into each picture of the sun
     shading: [Vec<Run>; shade::LAYERS],
+}
+
+/// What the shaders get: how the land is made, and all its pictures.
+struct Made {
+    told: wgpu::Buffer,
+    pictures: Vec<wgpu::TextureView>,
+}
+
+impl Made {
+    fn bind(&self, gpu: &Gpu, renderer: &Renderer) -> wgpu::BindGroup {
+        let first = [self.told.as_entire_binding(), wgpu::BindingResource::Sampler(&renderer.repeat)];
+        let resources = first.into_iter().chain(self.pictures.iter().map(wgpu::BindingResource::TextureView));
+        bind(&gpu.device, &renderer.land_layout, resources.collect())
+    }
 }
 
 /// Kinds of nets.
@@ -203,19 +227,25 @@ impl Nets {
         }
     }
 
+    /// Tells the card only what grows and lies at these corners, as [`Net::mixes`] has it.
+    fn paint(&self, gpu: &Gpu, area: Area, mixes: &[[u8; 12]]) {
+        let [wide, high] = area.size();
+        for layer in 0..3 {
+            let mixes: Vec<[u8; 4]> = mixes.iter().map(|m| std::array::from_fn(|i| m[layer * 4 + i])).collect();
+            write(gpu, (&self.mixes, 0, layer as u32), area.from, (wide, high), 4, bytemuck::cast_slice(&mixes));
+        }
+    }
+
     /// Tells the card about these corners; `heights` as [`Tiles::heights`] has them.
     fn write(&self, gpu: &Gpu, area: Area, net: &Net, heights: &[[f32; 2]]) {
         let [wide, high] = area.size();
-        let put = |to, layer, each, bytes: &[u8]| write(gpu, (to, 0, layer), area.from, (wide, high), each, bytes);
-        put(&self.heights, 0, 8, bytemuck::cast_slice(heights));
+        let put = |to, each, bytes: &[u8]| write(gpu, (to, 0, 0), area.from, (wide, high), each, bytes);
+        put(&self.heights, 8, bytemuck::cast_slice(heights));
         let faces: Vec<[u16; 4]> = net.faces.iter().map(|f| f.map(short)).collect();
-        put(&self.faces, 0, 8, bytemuck::cast_slice(&faces));
+        put(&self.faces, 8, bytemuck::cast_slice(&faces));
         let depths: Vec<[u16; 2]> = net.heights.iter().zip(&net.faces).map(|([g, w], f)| [w - g, f[2]].map(short)).collect();
-        put(&self.depths, 0, 4, bytemuck::cast_slice(&depths));
-        for layer in 0..3 {
-            let mixes: Vec<[u8; 4]> = net.mixes.iter().map(|m| std::array::from_fn(|i| m[layer * 4 + i])).collect();
-            put(&self.mixes, layer as u32, 4, bytemuck::cast_slice(&mixes));
-        }
+        put(&self.depths, 4, bytemuck::cast_slice(&depths));
+        self.paint(gpu, area, &net.mixes);
     }
 }
 
@@ -244,7 +274,7 @@ impl Renderer {
                 land.shape.round.unwrap_or(0) as f32,
                 roads.per as f32,
             ],
-            more: [look.lively, 0.0, 0.0, 0.0],
+            more: [look.lively, look.bald, 0.0, 0.0],
         };
         let told = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("3d land"),
@@ -263,17 +293,8 @@ impl Renderer {
         let all = Area { from: [0; 2], to: [net.columns - 1, net.rows - 1] };
         of_land.write(gpu, all, &net, &tiles.heights(all));
         let view = |of: &wgpu::Texture| of.create_view(&Default::default());
-        let (roads_view, of_nets) = (roads.view(), [&of_land.heights, &of_land.faces, &of_land.mixes, &of_land.depths].map(view));
-        let resources = vec![
-            told.as_entire_binding(),
-            wgpu::BindingResource::Sampler(&self.repeat),
-            wgpu::BindingResource::TextureView(&colours),
-            wgpu::BindingResource::TextureView(&bumps),
-            wgpu::BindingResource::TextureView(&paints),
-            wgpu::BindingResource::TextureView(&roads_view),
-        ];
-        let resources = resources.into_iter().chain(of_nets.iter().map(wgpu::BindingResource::TextureView)).collect();
-        let bind = bind(&gpu.device, &self.land_layout, resources);
+        let of_nets = [&of_land.heights, &of_land.faces, &of_land.mixes, &of_land.depths].map(view);
+        let made = Made { told, pictures: [colours, bumps, paints, roads.view()].into_iter().chain(of_nets).collect() };
         let (corners, kinds) = nets();
         let sea = land.sea().map(|(corners, level)| {
             let vertices: Vec<[f32; 4]> = corners.iter().map(|[x, z]| [*x, level, *z, SEA]).collect();
@@ -286,9 +307,13 @@ impl Renderer {
         });
         let shape = land.shape;
         Terrain {
-            bind,
+            bind: made.bind(gpu, self),
+            made,
             shape,
             changed: Vec::new(),
+            sorted: None,
+            ahead: 0,
+            rests: 0,
             new: true,
             nets: of_land,
             roads,
@@ -351,6 +376,18 @@ pub fn rounds(shape: &Shape, [x, z]: [f32; 2], far: f32) -> Vec<Round> {
     all
 }
 
+/// Could these nodes be in the picture, or what they throw a shadow on?
+fn shown(shape: &Shape, tiles: &Tiles, area: Area, (edges, rounds): (&Edges, &[Round])) -> bool {
+    /// So much higher or lower than its middle an area may be, and so far falls its shadow
+    const ROOM: f32 = 12.0;
+    let [[a, b], [c, d]] = [area.from, area.to].map(|[column, row]| shape.place((column, row)));
+    // (it leans to the left: the way from its upper right to its lower left corner is the longer one)
+    let wide = (c - a + area.size()[1] as f32 * shape.field).hypot(d - b) / 2.0;
+    let [x, z] = [(a + c) / 2.0, (b + d) / 2.0];
+    let y = tiles.height([x, z]);
+    rounds.iter().any(|round| edges.see([x + round.moved[0], y, z + round.moved[1]], wide + ROOM))
+}
+
 /// Puts tiles with the same net next to each other; the order stays as it is otherwise. The numbers
 /// are where they lie in `told`.
 fn runs(told: &mut Vec<Tiled>, tiles: impl Iterator<Item = (usize, Tiled)>) -> Vec<Run> {
@@ -366,6 +403,13 @@ fn runs(told: &mut Vec<Tiled>, tiles: impl Iterator<Item = (usize, Tiled)>) -> V
 }
 
 impl Terrain {
+    /// From now on it is drawn by this one, on new `pages`.
+    pub(crate) fn follow(&mut self, gpu: &Gpu, renderer: &Renderer, pages: Pages) {
+        (self.bind, self.pages, self.sharp) = (self.made.bind(gpu, renderer), pages, 0);
+        self.tiles.rough = renderer.care.nets;
+        self.grass.on = renderer.care.grass;
+    }
+
     /// The land as it is now.
     pub fn land(&self) -> &Land {
         &self.land
@@ -379,10 +423,10 @@ impl Terrain {
         self.grass.follow(move |land| {
             change(land);
         });
-        // (what is close to each other is done together, if finding that out does not take longer)
-        if self.changed.len() < 100 {
-            self.changed = Touched::gather(&self.changed);
-        }
+        // (what is close to each other is done together)
+        self.changed = Touched::gather(&self.changed);
+        self.sorted = None;
+        self.rests = 0;
         told
     }
 
@@ -400,32 +444,71 @@ impl Terrain {
     /// Everything that was changed is told to the card now: for whoever has the time, before the first picture.
     pub fn settle(&mut self, gpu: &Gpu) {
         while !self.changed.is_empty() {
-            self.renew(gpu);
+            self.renew(gpu, None, 1);
         }
     }
 
-    /// Works out how the land looks now where it has changed, not too much for one picture.
-    fn renew(&mut self, gpu: &Gpu) {
+    /// After a jump to another time the whole map may be new. Whoever looks shall not have to wait for what is
+    /// behind them: what is close to this place comes first.
+    fn sort(&mut self, at: [f32; 2], rounds: &[Round]) {
+        /// It is close enough to what it has been sorted for
+        const NEAR: f32 = 10.0;
+        let far = |[x, z]: [f32; 2]| (x - at[0]).hypot(z - at[1]);
+        if self.changed.len() < 2 || self.sorted.is_some_and(|s| far(s) < NEAR) {
+            return;
+        }
+        self.sorted = Some(at);
+        self.changed.sort_by_cached_key(|touched| {
+            let area = touched.area();
+            let [x, z] = self.shape.place(((area.from[0] + area.to[0]) / 2, (area.from[1] + area.to[1]) / 2));
+            let near = rounds.iter().map(|r| far([x + r.moved[0], z + r.moved[1]])).reduce(f32::min);
+            (near.unwrap_or(0.0) * 16.0) as u32
+        });
+    }
+
+    /// Works out how the land looks now where it has changed, not too much for one picture. Where it is not in
+    /// this view that has time, and what changes there again in the meantime is done only once. `spread`: over how
+    /// many times as many pictures.
+    fn renew(&mut self, gpu: &Gpu, view: Option<(&Edges, &[Round])>, spread: usize) {
         /// Corners of the net; two milliseconds or so
         const MOST: usize = 600;
+        /// Where nobody looks: so many together, and so many for each picture
+        const UNSEEN: [usize; 2] = [200, 50];
+        /// So many pictures later one looks again whether some of what waits has come into view: much may wait
+        const RESTS: u8 = 6;
         /// Dots of roads that take as long as one corner
         const DOTS: usize = 48;
+        /// Corners that only look different, for the same
+        const LOOKS: usize = 8;
         let parts = self.nets.parts;
         let mut done = 0;
-        while done < MOST && !self.changed.is_empty() {
-            let touched = self.changed[0];
-            let (Touched::Nodes(area) | Touched::Roads(area)) = touched;
+        self.ahead = self.ahead.saturating_sub(UNSEEN[1] / spread.min(2));
+        self.rests = self.rests.saturating_sub(1);
+        while !self.changed.is_empty() {
+            let seen = |area| view.is_none_or(|view| shown(&self.shape, &self.tiles, area, view));
+            let next = if self.rests > 0 && view.is_some() { None } else { self.changed.iter().position(|touched| seen(touched.area())) };
+            if next.is_none() && self.rests == 0 {
+                self.rests = RESTS;
+            }
+            let most = if next.is_some() { MOST / spread } else { UNSEEN[0] };
+            if done >= most || next.is_none() && self.ahead > 0 {
+                break;
+            }
+            let (at, before) = (next.unwrap_or(0), done);
+            let touched = self.changed[at];
+            let area = touched.area();
             let [columns, rows] = area.size();
             let much = match touched {
                 Touched::Nodes(_) => (columns * parts) as usize * (rows * parts) as usize,
+                Touched::Looks(_) => (columns * parts) as usize * (rows * parts) as usize / LOOKS,
                 Touched::Roads(_) => (columns * rows) as usize * self.roads.per as usize * self.roads.per as usize / DOTS,
             };
-            if done > 0 && done + much > MOST {
+            if done > 0 && done + much > most {
                 break;
             }
-            self.changed.remove(0);
-            if much > MOST {
-                self.changed.splice(0..0, area.halves().map(|half| touched.on(half)));
+            self.changed.remove(at);
+            if much > most {
+                self.changed.splice(at..at, area.halves().map(|half| touched.on(half)));
                 continue;
             }
             // Fields on which the ground looks different
@@ -439,6 +522,15 @@ impl Terrain {
                         self.tiles.renew(piece, &net);
                         self.nets.write(gpu, piece, &net, &self.tiles.heights(piece));
                         done += net.heights.len();
+                    }
+                    fields.from = fields.from.map(|n| n - 1);
+                }
+                Touched::Looks(_) => {
+                    for piece in self.land.stirred(parts, area) {
+                        let looks = self.land.looks(parts, piece);
+                        self.nets.paint(gpu, piece, &looks);
+                        // (and what it takes to begin with one)
+                        done += 6 + looks.len() / LOOKS;
                     }
                     fields.from = fields.from.map(|n| n - 1);
                 }
@@ -459,6 +551,9 @@ impl Terrain {
             let [x, z] = [0, 1].map(|i| [end(i, f32::min), end(i, f32::max)]);
             let place = [(x[0] + x[1]) / 2.0, (z[0] + z[1]) / 2.0];
             self.grass.change(&self.shape, place, [(x[1] - x[0]) / 2.0, (z[1] - z[0]) / 2.0]);
+            if next.is_none() {
+                self.ahead += done - before;
+            }
         }
     }
 
@@ -473,9 +568,10 @@ impl Terrain {
         suns: &Suns,
         (far, size): (f32, (u32, u32)),
     ) {
-        self.renew(gpu);
         let (at, far) = view.reach(far);
         let rounds = rounds(&self.shape, [at[0], at[2]], far);
+        self.sort([at[0], at[2]], &rounds);
+        self.renew(gpu, Some((&view.edges(), &rounds)), renderer.care.parts as usize);
         let pixel = view.pixel(size.1 as f32);
         // (some room for larger ones behind them, and for those one has just turned away from)
         let most = self.pages.most() * 3 / 4;

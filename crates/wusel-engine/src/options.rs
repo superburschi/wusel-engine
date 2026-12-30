@@ -422,7 +422,7 @@ pub fn set_to(key: &str) -> i32 {
         return o.clean(v);
     }
     if o.scope == Scope::Global {
-        return global_value(o, &crate::settings::get());
+        return global_value(o, &crate::settings::now());
     }
     if forced_vanilla() {
         return o.presets[VANILLA];
@@ -475,7 +475,7 @@ pub fn plays_four(it_is: bool) {
 /// A match of Settlers IV runs, and nobody has asked for what is still being tried out: its panel has the
 /// pages of the original and no others.
 pub fn is_plain() -> bool {
-    is_of_four() && !crate::settings::get().experimental
+    is_of_four() && !crate::settings::now().experimental
 }
 
 #[cfg(not(test))]
@@ -804,7 +804,12 @@ pub fn may_switch_pictures() -> bool {
     players_own("look_switch")
 }
 
-/// The land of Settlers I and II is seen in 3D, or flat for a while with the key for other pictures: the
+/// The same in a match of Settlers IV.
+pub fn may_switch_four() -> bool {
+    may_switch_pictures() || wants_solid()
+}
+
+/// The land of Settlers I, II and IV is seen in 3D, or flat for a while with the key for other pictures: the
 /// player wants that, and there is everything for it here.
 pub fn wants_solid() -> bool {
     players_own("view_3d") && crate::simple::instead("view_3d").is_none() && crate::solid::offered()

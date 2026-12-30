@@ -43,8 +43,11 @@ impl Scene {
         (self.place, self.reach) = (place, reach.map(|v| v / self.enlarged));
         self.ui.bar_below = low / self.enlarged;
         let Session::Replay(v) = &mut self.session else { return };
-        let goal = v.goal(place);
+        let (goal, shared) = (v.goal(place), v.is_shared());
         self.follow_view();
+        if !shared {
+            return;
+        }
         let screen = self.ui.screen;
         let left = self.open_land(screen)[0];
         let (w, h) = (screen.0 as f32, screen.1 as f32);
@@ -54,9 +57,6 @@ impl Scene {
         let at = at.and_then(|p| Some([u16::try_from(p.x).ok()?, u16::try_from(p.y).ok()?]));
         let zoom = self.camera.zoom;
         let Session::Replay(v) = &mut self.session else { return };
-        if !v.is_shared() {
-            return;
-        }
         let Some(eye) = goal else { return v.show_eye(place, at, area, zoom) };
         let Some(world) = v.game().s4().map(|g| &g.world) else { return };
         let to = wusel_game::grid::Pos::new(eye.at[0].into(), eye.at[1].into());

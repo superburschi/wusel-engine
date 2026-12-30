@@ -68,7 +68,7 @@ fn the_trees_and_stones_for_the_view_in_3d() {
     for part in ["things/", "beasts/", "ground/", "LICENCES.md", "COPYING"] {
         assert!(get.keep.iter().any(|k| k.from == part && k.to == part), "{part}");
     }
-    assert!(get.bytes < 50_000_000, "nobody waits for more");
+    assert!(get.bytes < 70_000_000, "nobody waits for more");
     // a program that does not know the kind goes without it, and not without the list
     let mut text = String::new();
     std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&std::fs::read(path).unwrap()[..]), &mut text).unwrap();

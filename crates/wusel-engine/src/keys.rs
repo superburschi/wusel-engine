@@ -232,6 +232,13 @@ const TABLE: &[Line] = {
         (A(ZoomIn), "WheelUp, PageUp, NumpadSubtract", "", "PadRightBumper", ""),
         (A(ZoomOut), "WheelDown, PageDown, NumpadAdd", "", "PadLeftBumper", ""),
         (A(ZoomReset), "", "NumpadDivide", "", "PadRightStick"),
+        // (in 3D, see `SOLID`)
+        (A(TurnMap), "DragMiddle", "", "", ""),
+        (A(TurnLeft), "Ctrl+ArrowLeft", "", "", "PadNorth+PadRightStickLeft"),
+        (A(TurnRight), "Ctrl+ArrowRight", "", "", "PadNorth+PadRightStickRight"),
+        (A(TiltUp), "Ctrl+ArrowUp", "", "", "PadNorth+PadRightStickUp"),
+        (A(TiltDown), "Ctrl+ArrowDown", "", "", "PadNorth+PadRightStickDown"),
+        (A(Walk), "Ctrl+KeyW", "", "", ""),
         (A(SwitchLook), "", "", "", ""),
         (A(NextLook), "", "", "", ""),
         (A(PreviousLook), "", "", "", ""),
@@ -350,6 +357,10 @@ const TABLE: &[Line] = {
     ]
 };
 
+/// Only where the land is seen in 3D ([`Rules::solid`]).
+const SOLID: [Action; 6] =
+    [Action::TurnMap, Action::TurnLeft, Action::TurnRight, Action::TiltUp, Action::TiltDown, Action::Walk];
+
 /// What the keys depend on besides the player's changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rules {
@@ -371,6 +382,9 @@ pub struct Rules {
     pub debug: bool,
     pub houses: bool,
     pub back: bool,
+    /// The land is seen in 3D, so the view can be turned: with the middle button, which else drags the map as the
+    /// right one does.
+    pub solid: bool,
 }
 
 impl Rules {
@@ -391,13 +405,14 @@ impl Rules {
             debug: options::on("debug_build_key"),
             houses: options::on("many_houses"),
             back: options::on("take_back"),
+            solid: options::wants_solid(),
         }
     }
 
     /// There are keys for the graphics. (Those of all games also say that there are no others; that of the original has
     /// another use then.)
     pub fn looks(same: bool) -> bool {
-        options::may_switch_pictures() && (same || crate::pictures::four_has_others())
+        options::wants_solid() || options::may_switch_pictures() && (same || crate::pictures::four_has_others())
     }
 
     /// Other keys than those of the table.
@@ -408,6 +423,8 @@ impl Rules {
             A(ZoomIn) if self.speed => "WheelUp, PageUp",
             A(ZoomOut) if self.speed => "WheelDown, PageDown",
             A(Faster | Slower) if !self.speed => "",
+            A(DragMap) if self.solid => "DragRight",
+            A(a) if !self.solid && SOLID.contains(&a) => "",
             A(Chains) if self.chains => "Shift+F1",
             A(Standing) if self.standing => "Shift+F8",
             // (as in the History Editions of II and III; the original shows its clock with it)
@@ -424,6 +441,7 @@ impl Rules {
             "global.fullscreen" => !self.fullscreen,
             "global.screenshot" | "global.report" => !self.more,
             "match.faster" | "match.slower" | "match.normal_speed" => !self.speed,
+            "match.turn_map" | "match.turn_left" | "match.turn_right" | "match.tilt_up" | "match.tilt_down" | "match.walk" => !self.solid,
             "match.switch_look" | "match.next_look" | "match.previous_look" => !self.look,
             "match.chains" => !self.chains,
             "match.standing" => !self.standing,
@@ -459,6 +477,8 @@ pub struct Start {
     pub select: bool,
     pub order: bool,
     pub drag: bool,
+    /// The hand turns the view in 3D instead; `drag` is true, too.
+    pub turn: bool,
     /// On the map, for allies.
     pub draw: bool,
     /// Everything else, once: at once, or when it did not drag.
@@ -474,7 +494,7 @@ pub fn only_pad(action: Action) -> bool {
 /// Those that go on while a key is held: the system repeats it.
 pub fn repeats(action: Action) -> bool {
     use Action::*;
-    matches!(action, ScrollUp | ScrollDown | ScrollLeft | ScrollRight | ZoomIn | ZoomOut | Faster | Slower)
+    matches!(action, ScrollUp | ScrollDown | ScrollLeft | ScrollRight | ZoomIn | ZoomOut | Faster | Slower | TurnLeft | TurnRight | TiltUp | TiltDown)
 }
 
 /// `wusel-input`'s name for what is held.
@@ -564,7 +584,7 @@ impl Keys {
         matches!(action, Action::Group(1..=9) | Action::MakeGroup(1..=9))
             || self.houses.contains(&action)
             || TABLE.iter().any(|line| match line.0 {
-                Row::A(a) => a == action,
+                Row::A(a) => a == action && (self.rules.solid || !SOLID.contains(&a)),
                 Row::O(Own::DebugBuild) => self.rules.debug && self.action(Own::DebugBuild) == action,
                 Row::O(own) => self.action(own) == action,
             })
@@ -632,7 +652,9 @@ impl Keys {
     pub fn start(&self, input: Input, mods: key::Mods) -> Start {
         let mut start = Start::default();
         if let Input::Mouse(b) = input {
-            start.drag = self.find(Context::Match, &[Input::Drag(b)], mods).iter().any(|h| h.0 == Action::DragMap);
+            let does = self.find(Context::Match, &[Input::Drag(b)], mods);
+            start.turn = does.iter().any(|h| h.0 == Action::TurnMap);
+            start.drag = start.turn || does.iter().any(|h| h.0 == Action::DragMap);
         }
         for (action, _) in self.find(Context::Match, &[input], mods) {
             match self.hand(action) {
@@ -733,8 +755,9 @@ mod tests {
             standing: on(n, 9),
             houses: on(n, 10),
             back: on(n, 10),
+            solid: on(n, 11),
         };
-        (0..2048).map(rules).collect()
+        (0..4096).map(rules).collect()
     }
 
     fn keys(rules: Rules) -> Keys {
@@ -762,6 +785,19 @@ mod tests {
     fn no_key_does_two_things() {
         for rules in all_rules() {
             assert_eq!(keys(rules).bindings.conflicts(&Labels::default()), [], "{rules:?}");
+        }
+    }
+
+    /// In 3D the middle button turns the view; the flat map goes on being dragged with it.
+    #[test]
+    fn the_middle_button_turns_only_in_3d() {
+        use wusel_input::device::MouseButton as Button;
+        for rules in all_rules() {
+            let keys = keys(rules);
+            let start = |button| keys.start(Input::Mouse(button), NONE);
+            assert_eq!(start(Button::Middle).turn, rules.solid, "{rules:?}");
+            assert!(!start(Button::Right).turn && start(Button::Right).drag, "{rules:?}");
+            assert!(SOLID.iter().all(|a| keys.has(*a) == rules.solid), "{rules:?}");
         }
     }
 

@@ -21,6 +21,8 @@ const SLOP: f64 = 6.0;
 const STILL: f64 = 4.0;
 /// The map moves so far with each press of a key (screen pixels).
 const STEP: f32 = 200.0;
+/// Whoever walks through the land in 3D comes down or rises so much with each step of the wheel.
+const NEARER: f32 = 1.15;
 /// Whoever holds a key that shows something so long wants to see it only while they hold it.
 const LOOK: std::time::Duration = std::time::Duration::from_millis(400);
 
@@ -39,6 +41,8 @@ pub struct Begun {
     moved: bool,
     /// What a key shows since then.
     shows: Option<(Action, std::time::Instant)>,
+    /// How a key moves the camera in 3D as long as it is held.
+    glides: Option<Action>,
 }
 
 impl Begun {
@@ -62,23 +66,49 @@ pub(crate) fn has_moved(begun: &[Begun]) -> bool {
 pub(crate) fn drag(r: &mut Running, to: (f64, f64)) -> bool {
     let (Some(last), Some(sc)) = (r.drag, r.scene.as_mut()) else { return false };
     let by = (to.0 - last.0, to.1 - last.1);
-    let mut mouse = false;
+    let (mut mouse, mut turns) = (false, false);
     if let Some(b) = r.begun.iter_mut().find(|b| b.start.drag) {
         if !b.moved && !b.fixed && by.0.abs().max(by.1.abs()) <= STILL {
             return false;
         }
-        (b.moved, mouse) = (true, !b.fixed);
+        (b.moved, mouse, turns) = (true, !b.fixed, b.start.turn);
         if mouse {
             (r.cursor, sc.cursor) = (b.from, (b.from.0 as f32, b.from.1 as f32));
         }
     }
-    // the view goes the way of the mouse, or the land does
-    let way = if mouse && !options::on("drag_land") { 1.0 } else { -1.0 };
-    sc.camera.center[0] += way * by.0 as f32 / sc.camera.zoom;
-    sc.camera.center[1] += way * by.1 as f32 / sc.camera.zoom;
+    let place = |p: (f64, f64)| [p.0 as f32, p.1 as f32];
+    if turns && sc.in_3d() {
+        sc.turn([by.0 as f32, -by.1 as f32]);
+    } else {
+        // the view goes the way of the mouse, or the land does
+        sc.pull(place(last), place(to), !mouse || options::on("drag_land"));
+    }
     r.drag = Some(to);
     r.window.request_redraw();
     mouse
+}
+
+/// What a held key does to the camera in 3D: right, down, to the right, further up.
+const GLIDES: [Action; 8] = [
+    Action::ScrollRight, Action::ScrollLeft, Action::ScrollDown, Action::ScrollUp,
+    Action::TurnRight, Action::TurnLeft, Action::TiltUp, Action::TiltDown,
+];
+
+/// The keys that are held move the camera in 3D for so many seconds.
+pub(crate) fn glide(r: &mut Running, seconds: f32) {
+    let held = |a: Action| r.begun.iter().any(|b| b.glides == Some(a)) as i32 as f32;
+    let [right, down, turn, up] = [0, 2, 4, 6].map(|i| held(GLIDES[i]) - held(GLIDES[i + 1]));
+    let speed = crate::border_speed();
+    let Some(sc) = r.scene.as_mut().filter(|_| [right, down, turn, up] != [0.0; 4]) else { return };
+    let seconds = seconds.min(0.1);
+    if (right, down) != (0.0, 0.0) {
+        let pixels = speed * seconds * sc.camera.zoom / sc.zoom();
+        sc.steer([right, down], pixels, seconds);
+    }
+    if (turn, up) != (0.0, 0.0) {
+        sc.turn_on([turn, up], seconds);
+    }
+    r.window.request_redraw();
 }
 
 /// The player's keys, made again when options or keys changed.
@@ -204,7 +234,7 @@ pub(crate) fn key_down(r: &mut Running, el: &ActiveEventLoop, e: &KeyEvent) {
         return;
     }
     let actions = keys(r).pressed(&inputs, held, e.repeat);
-    let hand = |r: &mut Running, a: Action| keys(r).hand(a).is_some() || matches!(a, Action::DragMap | Action::Draw);
+    let hand = |r: &mut Running, a: Action| keys(r).hand(a).is_some() || matches!(a, Action::DragMap | Action::TurnMap | Action::Draw);
     let (hands, once): (Vec<Action>, Vec<Action>) = actions.into_iter().partition(|a| hand(r, *a));
     if !hands.is_empty() && let Some(input) = inputs.first() {
         let mut start = Start::default();
@@ -213,7 +243,7 @@ pub(crate) fn key_down(r: &mut Running, el: &ActiveEventLoop, e: &KeyEvent) {
                 Some((Hand::Select, _)) => start.select = true,
                 Some((Hand::Order, _)) => start.order = true,
                 None if a == Action::Draw => start.draw = true,
-                None => start.drag = true,
+                None => (start.drag, start.turn) = (true, a == Action::TurnMap),
             }
         }
         begin(r, el, *input, start, false);
@@ -224,7 +254,12 @@ pub(crate) fn key_down(r: &mut Running, el: &ActiveEventLoop, e: &KeyEvent) {
         }
         if matches!(a, Action::AllWorkAreas | Action::AllSigns) && let Some(&input) = inputs.first() {
             let shows = Some((a, std::time::Instant::now()));
-            r.begun.push(Begun { input, start: Start::default(), from: r.cursor, fixed: false, moved: false, shows });
+            r.begun.push(Begun { input, start: Start::default(), from: r.cursor, fixed: false, moved: false, shows, glides: None });
+        }
+        if GLIDES.contains(&a) && r.scene.as_ref().is_some_and(Scene::in_3d) && let Some(&input) = inputs.first() {
+            r.begun.retain(|b| b.input != input);
+            r.begun.push(Begun { input, start: Start::default(), from: r.cursor, fixed: false, moved: false, shows: None, glides: Some(a) });
+            continue;
         }
         // (the key goes on to the menu when there is nothing to step back from)
         act(r, el, if a == Action::Cancel { Action::GameMenu } else { a });
@@ -327,7 +362,7 @@ fn begin(r: &mut Running, el: &ActiveEventLoop, input: Input, start: Start, fixe
     }
     let select = start.select;
     r.begun.retain(|b| b.input != input);
-    r.begun.push(Begun { input, start, from, fixed, moved: false, shows: None });
+    r.begun.push(Begun { input, start, from, fixed, moved: false, shows: None, glides: None });
     if select && press(r) {
         return;
     }
@@ -397,6 +432,10 @@ fn end(r: &mut Running, el: &ActiveEventLoop, b: Begun, fixed: Option<Mods>) {
         r.window.request_redraw();
     }
     if b.start.drag && near {
+        // (only pressed: back to how the flat picture shows it)
+        if b.start.turn && let Some(sc) = r.scene.as_mut() {
+            sc.straight();
+        }
         for a in b.start.other {
             act(r, el, a);
         }
@@ -471,28 +510,17 @@ fn turned(r: &Running, d: f32) -> f32 {
 pub(crate) fn zoom(r: &mut Running, steps: f32, mouse: bool) {
     // zooming while dragging the map (a two-finger pinch on a touch screen): the point
     // under the cursor stays put, so the fingers keep holding the same spots of the map
-    let (w, h) = r.view_size();
-    let off = (r.cursor.0 as f32 - w as f32 / 2.0, r.cursor.1 as f32 - h as f32 / 2.0);
+    let there = [r.cursor.0 as f32, r.cursor.1 as f32];
     let fingers = r.drag.is_some();
     let Some(sc) = r.scene.as_mut() else { return };
     if fingers && sc.pinch_map((r.cursor.0 as f32, r.cursor.1 as f32), steps) {
         return;
     }
     let pointed = mouse && options::on("zoom_to_pointer") && !sc.ui.covers(r.cursor.0 as f32, r.cursor.1 as f32);
-    let z0 = sc.camera.zoom;
-    sc.look_from(Reach::now().stepped(sc.zoom(), steps, fingers));
-    let cam = &mut sc.camera;
-    if fingers || pointed {
-        let by = kept(off, z0, cam.zoom);
-        cam.center = [cam.center[0] + by.0, cam.center[1] + by.1];
-    }
+    // (whoever walks needs no other land than that around them)
+    let zoom = Reach::now().stepped(sc.zoom(), steps, fingers);
+    sc.zoom_at(zoom, NEARER.powf(steps), (fingers || pointed).then_some(there));
     r.window.request_redraw();
-}
-
-/// How far the middle of the view goes over the map if a point so far from it stays where it is.
-fn kept(off: (f32, f32), before: f32, now: f32) -> (f32, f32) {
-    let by = 1.0 / before - 1.0 / now;
-    (off.0 * by, off.1 * by)
 }
 
 /// Do something that is done once.
@@ -507,7 +535,9 @@ pub(crate) fn act(r: &mut Running, el: &ActiveEventLoop, action: Action) {
         sc.ahead = None;
         return;
     }
-    let step = STEP / sc.zoom();
+    // (pixels of the screen)
+    let step = STEP / (sc.zoom() / sc.camera.zoom);
+    let there = [r.cursor.0 as f32, r.cursor.1 as f32];
     match action {
         Action::Fullscreen => toggle_fullscreen(r),
         Action::Screenshot => {
@@ -532,10 +562,16 @@ pub(crate) fn act(r: &mut Running, el: &ActiveEventLoop, action: Action) {
         Action::Pause => sc.net.toggle_pause(&mut sc.session),
         Action::QuickSave => quick_save(r),
         Action::QuickLoad => quick_load(r, &savegame::latest(&savegame::slot("quicksave"))),
-        Action::ScrollLeft => sc.camera.center[0] -= step,
-        Action::ScrollRight => sc.camera.center[0] += step,
-        Action::ScrollUp => sc.camera.center[1] -= step,
-        Action::ScrollDown => sc.camera.center[1] += step,
+        // (in 3D held keys do these in `glide`)
+        Action::ScrollLeft => sc.scroll([-step, 0.0]),
+        Action::ScrollRight => sc.scroll([step, 0.0]),
+        Action::ScrollUp => sc.scroll([0.0, -step]),
+        Action::ScrollDown => sc.scroll([0.0, step]),
+        Action::TurnLeft => sc.turn_steps([-1.0, 0.0], there),
+        Action::TurnRight => sc.turn_steps([1.0, 0.0], there),
+        Action::TiltUp => sc.turn_steps([0.0, 1.0], there),
+        Action::TiltDown => sc.turn_steps([0.0, -1.0], there),
+        Action::Walk => sc.stand(),
         _ if known.own(action) == Some(crate::keys::Own::Manual) && options::may_open_help() => {
             ui_event(r, Some(crate::ui::UiEvent::Help));
         }
@@ -554,19 +590,4 @@ pub(crate) fn act(r: &mut Running, el: &ActiveEventLoop, action: Action) {
         }
     }
     r.window.request_redraw();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_is_below_the_pointer_stays_there() {
-        // on the screen a place of the map is (place - middle) * zoom from the middle
-        let (middle, off, place) = ((500.0, 300.0), (200.0f32, -80.0f32), (600.0, 260.0));
-        let by = kept(off, 2.0, 4.0);
-        let seen = ((place.0 - middle.0 - by.0) * 4.0, (place.1 - middle.1 - by.1) * 4.0);
-        assert_eq!(seen, off);
-        assert_eq!(kept(off, 3.0, 3.0), (0.0, 0.0), "at the end of the zoom nothing moves");
-    }
 }
