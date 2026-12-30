@@ -187,6 +187,8 @@ fn main() -> Result<()> {
             }
             if let Some((x, y)) = a.pointer {
                 ui.event(&demo, Event::Moved { x, y });
+                // (it rests there)
+                [1, 1000].map(|now| ui.tick(&demo, now));
             }
             for _ in 0..a.page {
                 ui.event(&demo, Event::Key(Key::Next));

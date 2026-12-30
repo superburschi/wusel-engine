@@ -59,6 +59,8 @@ pub struct Options {
     pub client_saves: bool,
     /// It asks whoever wants to leave ([`Action::AskToLeave`]).
     pub client_asks: bool,
+    /// The name of what is under the pointer comes when that rests. In the original it is there at once.
+    pub tips_rest: bool,
     /// How large the pointer is, in percent of its own size, whatever the interface's is. 0: somebody else paints it.
     pub pointer_size: i32,
 }
@@ -91,6 +93,7 @@ impl Options {
             report: false,
             client_saves: false,
             client_asks: false,
+            tips_rest: false,
             pointer_size: 100,
         }
     }
@@ -111,6 +114,7 @@ impl Options {
             keep_placing: true,
             old_messages: true,
             double_click: true,
+            tips_rest: true,
             ..Self::vanilla()
         }
     }

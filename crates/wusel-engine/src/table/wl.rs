@@ -541,6 +541,7 @@ fn options() -> wl::Options {
         },
         numbers: super::numbers(),
         button_hints: on("button_hints"),
+        tips_rest: on("tips_rest"),
         explain_refusals: on("explain_refusals"),
         rumble: on("rumble"),
         pad: if on("pad_strategy") { PadStyle::Strategy } else { PadStyle::Mouse },

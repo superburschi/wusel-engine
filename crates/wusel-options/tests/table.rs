@@ -184,6 +184,7 @@ fn shared_or_personal() {
         "help_button",
         "map_words",
         "explain_beside",
+        "tips_rest",
         "report_button",
         "touch_buttons",
         "replays",
