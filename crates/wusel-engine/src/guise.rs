@@ -27,7 +27,7 @@ use wusel_formats::gamedata::BuildingInfo as Plan;
 use wusel_formats::gfx::{GfxFile, player_color};
 use wusel_formats_s3::contents::{Action, Building, Direction, Good, People, Settler};
 use wusel_game::entity::{Activity, Building as House, Entity, Kind, RoleState};
-use wusel_game::game::{Game, MS_PER_TICK};
+use wusel_game::game::{BEAT, Game};
 use wusel_game::grid::Pos;
 use wusel_game::vehicle::{Vehicle, vt};
 use wusel_looks::s3_for_s4::{self as same, figures::{self, Shot}, fit::{self, Fit}};
@@ -860,7 +860,7 @@ pub fn building(
 
 /// This point of the map at this tick.
 pub fn there(p: Pos, tick: f32) -> Moment {
-    Moment { time: (tick.max(0.0) * MS_PER_TICK as f32) as u64, x: p.x as u16, y: p.y as u16 }
+    Moment { time: (tick.max(0.0) * BEAT.length()) as u64, x: p.x as u16, y: p.y as u16 }
 }
 
 /// The garrison at the places of the picture: bowmen on the roof, the others behind the windows.

@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 
 /// Without another percent for so long, the menu opens; it goes on loading.
 const STUCK: Duration = Duration::from_secs(12);
+/// Whoever has waited for so long is offered to go on without it.
+const LONG: Duration = Duration::from_secs(10);
 /// So long the full bar is seen, and that it starts now.
 const DONE: Duration = Duration::from_millis(1200);
 
@@ -32,11 +34,13 @@ pub(super) struct Waiting {
     next: Vec<String>,
     /// It is over, and the page stays only until the menu behind it has its look.
     over: bool,
+    /// The page is open since then.
+    opened: Option<Instant>,
 }
 
 impl Default for Waiting {
     fn default() -> Self {
-        Self { percent: None, since: Instant::now(), next: Vec::new(), over: false }
+        Self { percent: None, since: Instant::now(), next: Vec::new(), over: false, opened: None }
     }
 }
 
@@ -55,9 +59,14 @@ impl Home {
         }
         updater::look_again(self.menu.page() == "news");
         let update = super::gather::update();
+        let mut changed = update != self.menu.world.update;
+        let waits = self.menu.page() == "update" && self.waits.opened.get_or_insert_with(Instant::now).elapsed() >= LONG;
+        if self.menu.page() != "update" {
+            self.waits.opened = None;
+        }
         let w = &mut self.menu.world;
-        let changed = update != w.update;
-        if changed {
+        changed |= std::mem::replace(&mut w.update_waits, waits) != waits;
+        if update != w.update {
             if update.version() != w.update.version() {
                 w.news = super::gather::news(&update);
             }

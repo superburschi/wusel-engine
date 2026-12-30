@@ -16,6 +16,7 @@
 //! A [`Recording`] is what a store gives to the [`Viewer`]. How it is played, alone or by several
 //! people in a room, is in `wusel_net::show`.
 
+use wusel_game::beat::Beat;
 use crate::rooms::Room;
 use crate::secret::{self, Still};
 use anyhow::{Context, Result};
@@ -24,7 +25,7 @@ use std::collections::BTreeMap;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use wusel_game::game::MS_PER_TICK;
+use wusel_game::game::BEAT;
 use wusel_game::rules::Rules as Rules4;
 use std::time::Duration;
 use wusel_input::action::Action;
@@ -48,8 +49,8 @@ fn most_faces() -> u8 {
 
 /// Replays kept on this machine; older ones are deleted when a game starts.
 pub const KEEP: usize = 40;
-/// Ticks per second, rounded.
-pub const TICK_RATE: u32 = 1000 / MS_PER_TICK;
+/// Ticks per second of Settlers IV.
+pub const TICK_RATE: u32 = BEAT.per_second();
 /// Keyframes every two minutes of game time (whole game states: megabytes
 /// on large maps, seconds to pack with very many players, see [`behind`]).
 pub const KEYFRAME_TICKS: u64 = TICK_RATE as u64 * 120;
@@ -219,7 +220,7 @@ impl Header {
 /// speed. Only Settlers IV alone has its own tick; an older release does not say what it played.
 pub fn seconds(ticks: u64, rules: &str) -> u64 {
     let of_s4 = rules.rsplit_once('-').is_none_or(|(games, _)| games == "s4");
-    ticks * if of_s4 { u64::from(MS_PER_TICK) } else { 50 } / 1000
+    if of_s4 { BEAT } else { Beat::new(20) }.seconds(ticks)
 }
 
 /// A file next to a replay says that it is never deleted to make room.
@@ -342,9 +343,9 @@ impl Recording {
 
     /// What a room for it begins with: the settlements of its match, nobody's yet, and the person
     /// `host`. Also how long a tick is, and the games the match touches: whoever watches needs them.
-    pub(crate) fn set_up(&self, host: &str) -> Result<(Setup, u32, Vec<GameId>)> {
+    pub(crate) fn set_up(&self, host: &str) -> Result<(Setup, Beat, Vec<GameId>)> {
         let m = self.film.begin(&rulebook(&self.header)?).map_err(|e| anyhow::anyhow!("replay: {e}"))?;
-        Ok((room_for(&m, &self.header.map, host), m.tick_ms(), m.touched()))
+        Ok((room_for(&m, &self.header.map, host), m.beat(), m.touched()))
     }
 
     fn at_the_beginning(&self) -> Result<Screen> {
@@ -1009,14 +1010,14 @@ pub enum Step {
 
 impl Step {
     /// In ticks of so many milliseconds.
-    pub fn ticks(self, tick_ms: u32) -> u32 {
+    pub fn ticks(self, beat: Beat) -> u32 {
         let ms = match self {
             Step::Tick => return 1,
-            Step::Second => 1000,
+            Step::Second => 1000u32,
             Step::Ten => 10_000,
             Step::Minute => 60_000,
         };
-        (ms + tick_ms / 2) / tick_ms.max(1)
+        beat.nearest(ms)
     }
 }
 
@@ -1108,7 +1109,7 @@ impl Viewer {
     pub fn of(recording: Recording) -> Result<Viewer> {
         let screen = recording.at_the_beginning()?;
         let film = screen.film();
-        let clock = Clock::new(film.start, film.end, screen.game.tick_ms());
+        let clock = Clock::new(film.start, film.end, screen.game.beat());
         let moments = Moments::of(film, screen.shelf(), rulebook(&recording.header)?);
         Ok(Viewer { moments, ..Self::make(Way::Film { screen, clock }, &recording.header, recording.id) })
     }
@@ -1125,7 +1126,7 @@ impl Viewer {
         if let Room::Guest(g) = &mut room {
             g.set_rules(rulebook(&v.header)?);
         }
-        room.set_tick_ms(v.game().tick_ms());
+        room.set_beat(v.game().beat());
         let own = room.machine();
         let here = room.setup().map_or(1, |s| s.people.iter().filter(|p| p.machine == own).count());
         v.views = vec![0; here.max(1)];
@@ -1272,7 +1273,7 @@ impl Viewer {
         }
         match &mut self.way {
             Way::Live { src, sim, ended } => {
-                let tick_ms = sim.game.tick_ms() as f32;
+                let tick_ms = sim.game.beat().length();
                 if src.pump().is_some() {
                     *ended = true;
                 }
@@ -1328,7 +1329,7 @@ impl Viewer {
                 self.jumped |= screen.keep_up(clock, FRAME, |m| on_tick(m, &[])).jumped;
                 self.waited = if screen.at().is_none() || clock.waits && self.room.is_some() { self.waited + ms } else { 0.0 };
                 let there = screen.at() == Some(clock.tick()) && !clock.is_over();
-                *acc = if there { clock.part() * screen.game.tick_ms() as f32 } else { 0.0 };
+                *acc = if there { clock.part() * screen.game.beat().length() } else { 0.0 };
             }
         }
     }
@@ -1366,7 +1367,7 @@ impl Viewer {
             return Some(waits);
         }
         let behind = clock.tick().saturating_sub(screen.game.tick());
-        let seconds = u64::from(behind) * u64::from(screen.game.tick_ms()) / 1000;
+        let seconds = screen.game.beat().seconds(behind);
         if self.room.is_some() && seconds >= 20 {
             return Some(tr!("show-behind", time = self::clock(seconds).as_str()));
         }
@@ -1398,7 +1399,7 @@ impl Viewer {
     /// Jump by `seconds` of game time (backwards too).
     pub fn jump(&mut self, seconds: i64) {
         let Way::Film { clock, .. } = &self.way else { return };
-        let ticks = seconds * 1000 / i64::from(self.game().tick_ms());
+        let ticks = seconds * i64::from(self.game().beat().per_second());
         let to = (i64::from(clock.tick()) + ticks).clamp(clock.start().into(), clock.end().into());
         self.ask(Ask::Go(to as u32));
     }
@@ -1406,7 +1407,7 @@ impl Viewer {
     /// A step back or forth; for a single tick the match has to stand still.
     fn step(&mut self, step: Step, forth: bool) {
         let Way::Film { clock, .. } = &self.way else { return };
-        let ticks = step.ticks(self.game().tick_ms());
+        let ticks = step.ticks(self.game().beat());
         let to = if forth { clock.tick().saturating_add(ticks) } else { clock.tick().saturating_sub(ticks) };
         let to = to.clamp(clock.start(), clock.end());
         if step == Step::Tick && !self.paused() {
@@ -1418,7 +1419,7 @@ impl Viewer {
     /// To so many seconds after its beginning.
     pub fn go_to(&mut self, second: u64) {
         let Way::Film { clock, .. } = &self.way else { return };
-        let ticks = (second * 1000).div_ceil(self.game().tick_ms().into());
+        let ticks = second.saturating_mul(self.game().beat().per_second().into());
         let to = u64::from(clock.start()).saturating_add(ticks).min(clock.end().into());
         self.ask(Ask::Go(to as u32));
     }
@@ -1449,7 +1450,7 @@ impl Viewer {
 
     /// (position, length) in seconds of game time.
     pub fn time(&self) -> (u64, u64) {
-        let s = |t: u32| u64::from(t) * u64::from(self.game().tick_ms()) / 1000;
+        let s = |t: u32| self.game().beat().seconds(t);
         match &self.way {
             Way::Film { clock, .. } => (s(clock.tick() - clock.start()), s(clock.end() - clock.start())),
             Way::Live { .. } => (s(self.tick()), s(self.tick())),
@@ -1459,7 +1460,7 @@ impl Viewer {
     /// The second of the match its beginning is at.
     pub fn begins_at(&self) -> u64 {
         match &self.way {
-            Way::Film { clock, .. } => u64::from(clock.start()) * u64::from(self.game().tick_ms()) / 1000,
+            Way::Film { clock, .. } => self.game().beat().seconds(clock.start()),
             Way::Live { .. } => 0,
         }
     }
@@ -1766,7 +1767,7 @@ mod tests {
         assert_eq!(slug("Rivers 2 × 2"), "Rivers-2x2");
         assert_eq!(clock(3725), "1:02:05");
         assert_eq!(clock(65), "1:05");
-        for (games, time) in [(vec![], 171), (vec![GameId::S4], 171), (vec![GameId::Wl], 120), (vec![GameId::S1], 120), (vec![GameId::S3], 120), (vec![GameId::S4, GameId::S2], 120)] {
+        for (games, time) in [(vec![], 172), (vec![GameId::S4], 172), (vec![GameId::Wl], 120), (vec![GameId::S1], 120), (vec![GameId::S3], 120), (vec![GameId::S4, GameId::S2], 120)] {
             assert_eq!(seconds(2415, &Rules::own().word(&games).unwrap_or_default()), time, "{games:?}");
         }
     }
@@ -1914,9 +1915,9 @@ mod tests {
         let n = KEYFRAME_TICKS as u32 + 300;
         // to these ticks, and from the last one on by so many seconds
         let (ticks, jumps) = ([n - 150, 20, 700], [-10, -45, 100, -1000, 95]);
-        let (mut at, second) = (i64::from(ticks[2]), i64::from(game.tick_ms()));
+        let (mut at, second) = (i64::from(ticks[2]), i64::from(game.beat().per_second()));
         let goals = jumps.map(|by| {
-            at = (at + by * 1000 / second).clamp(0, n.into());
+            at = (at + by * second).clamp(0, n.into());
             at as u32
         });
         // (a difference stays, and to calculate a hash takes longer than the tick itself: only of
@@ -1956,7 +1957,7 @@ mod tests {
         for _ in 0..60 {
             session.advance_with(1000.0 / 60.0, &mut part, |_, _| ran += 1);
         }
-        assert!(ran.abs_diff(1000 / session.running().tick_ms()) <= 1, "{ran} ticks in a second");
+        assert!(ran.abs_diff(session.running().beat().per_second()) <= 1, "{ran} ticks in a second");
         // jumps land on the same states as the first run, at once or in the background
         for back in ticks {
             v.seek(back);

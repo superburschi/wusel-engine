@@ -175,7 +175,7 @@ pub(crate) fn begin(r: &mut Running, mut old: Old, result: Option<launch::GameRe
     r.over = None;
     r.asides.clear();
     old.waiting = std::mem::take(&mut r.waiting);
-    r.after = Default::default();
+    super::after::forget(&mut r.after, &mut r.choice);
     super::cheating::forget(&mut r.debug);
     let last = last_picture(r, &mut old).map(|p| (p, [0; 4]));
     wait(r, old, false, To::Back(result, outcome), last);

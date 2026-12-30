@@ -122,7 +122,7 @@ pub fn play(map: &Path, wanted: &Wanted) -> Result<()> {
     crate::owned::check(&m)?;
     let recording = wanted.record.as_deref().map(|to| Recording::begin(&m, &map, to)).transpose()?;
     let (mut recording, mut crew, mut orders) = (recording, Crew::default(), Vec::new());
-    let ticks = wanted.minutes * 60 * 1000 / m.tick_ms();
+    let ticks = m.beat().minutes(wanted.minutes);
     let (begun, against) = (Instant::now(), is_open(&m, &left(&m)));
     let mut said = begun;
     while m.tick() < ticks {

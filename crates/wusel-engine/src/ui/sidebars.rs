@@ -10,7 +10,7 @@ use crate::mil_view::{SelKind, sel_kind};
 use std::collections::{BTreeMap, HashMap};
 use wusel_drawings::small::Spell as Drawn;
 use wusel_formats::guidat::{Control, GuiDat};
-use wusel_game::entity::Kind;
+use wusel_game::entity::{Id, Kind};
 use wusel_game::folk::{self, Effect, Folk};
 use wusel_game::game::Game;
 use wusel_game::ids::good;
@@ -268,6 +268,12 @@ impl Ui {
     /// how many, and their health in percent.
     pub(super) fn banded(&self, g: &Game) -> Vec<Band> {
         let mine = g.mil.players.get(usize::from(self.player.saturating_sub(1)));
+        let band = |n: u8| self.band(g, n, mine?.groups.get(usize::from(n))?).0;
+        NUMBERS.filter_map(band).collect()
+    }
+
+    /// The same of these units, as the group `n`; and who they are, the most first.
+    pub(super) fn band(&self, g: &Game, n: u8, ids: &[Id]) -> (Option<Band>, Vec<(Member, usize)>) {
         let health = |id| match (g.entities.get(id), g.entities.vehicle(id)) {
             (Some(e), Some(v)) => {
                 let full = g.vehicle_max_hp(e.tribe, v.vtype).max(1);
@@ -275,14 +281,20 @@ impl Ui {
             }
             _ => g.settler_hp(id).unwrap_or((0, 0)),
         };
-        let band = |n: u8| {
-            let ids = mine?.groups.get(usize::from(n))?.iter().copied();
-            let all: Vec<_> = ids.filter(|&id| sel_kind(g, self.player, id).is_some()).map(health).collect();
-            let sum = |of: fn(&(i32, i32)) -> i32| all.iter().map(|h| i64::from(of(h))).sum::<i64>();
-            let percent = (sum(|h| h.0) * 100 / sum(|h| h.1).max(1)) as u32;
-            (!all.is_empty()).then(|| Band { n, who: self.most_of(g, n.into()), count: all.len(), percent })
+        let member = |id| match &g.entities.get(id)?.kind {
+            Kind::Settler(s) => Some(Member::Settler(s.stype)),
+            Kind::Vehicle(v) => Some(Member::Vehicle(v.vtype)),
+            _ => None,
         };
-        NUMBERS.filter_map(band).collect()
+        let there: Vec<Id> = ids.iter().copied().filter(|&id| sel_kind(g, self.player, id).is_some()).collect();
+        let all: Vec<Member> = there.iter().filter_map(|&id| member(id)).collect();
+        let sum = |of: fn((i32, i32)) -> i32| there.iter().map(|&id| i64::from(of(health(id)))).sum::<i64>();
+        let percent = (sum(|h| h.0) * 100 / sum(|h| h.1).max(1)) as u32;
+        let mut kinds: BTreeMap<Member, usize> = BTreeMap::new();
+        all.iter().for_each(|m| *kinds.entry(*m).or_default() += 1);
+        let mut kinds: Vec<_> = kinds.into_iter().collect();
+        kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
+        ((!there.is_empty()).then(|| Band { n, who: most(&all), count: there.len(), percent }), kinds)
     }
 
     /// The game's picture of a settler one can give orders to.

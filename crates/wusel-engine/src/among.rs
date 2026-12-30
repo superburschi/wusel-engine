@@ -250,12 +250,12 @@ impl Guests {
         let Some(mixed) = m.mixed() else { return };
         let known = (mixed.s4.world.ground_version, fog.map_or(0, |f| f.version + 1));
         let is_new = self.known.replace(known) != Some(known);
-        let clock = f64::from(m.tick()) * f64::from(m.tick_ms()) + f64::from(acc_ms);
+        let clock = f64::from(m.tick()) * 1000.0 / f64::from(m.beat().per_second()) + f64::from(acc_ms);
         let dt = (clock - self.clock) / 1000.0;
         self.clock = clock;
         // Another moment: a savegame, a jump in a replay.
         let jump = !(0.0..5.0).contains(&dt);
-        let (dt, part) = (dt.clamp(0.0, 0.1) as f32, acc_ms / m.tick_ms() as f32);
+        let (dt, part) = (dt.clamp(0.0, 0.1) as f32, acc_ms / m.beat().length());
         self.rows.clear();
         let options = crate::options::version();
         if std::mem::replace(&mut self.options, options) != options {

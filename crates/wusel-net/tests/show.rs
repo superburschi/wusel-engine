@@ -86,8 +86,8 @@ fn room<T: Transport>(link: T, film: &Arc<Film>, shelf: &Shelf) -> HostLobby<T> 
     let map = Map { game: GameId::S2, name: "green".into(), checksum: 0 };
     let tribes = (0..4).map(|number| Some(Tribe { game: GameId::S2, number })).collect();
     let mut lobby = HostLobby::new(link, Setup::new(map, tribes, "Host", GameId::ALL.to_vec()));
-    let tick_ms = film.begin(&Rulebook::default()).unwrap().tick_ms();
-    lobby.show(film.clone(), shelf.clone(), tick_ms, vec![GameId::S2]);
+    let beat = film.begin(&Rulebook::default()).unwrap().beat();
+    lobby.show(film.clone(), shelf.clone(), beat, vec![GameId::S2]);
     lobby
 }
 
@@ -148,7 +148,7 @@ impl<T: Transport> Machine<T> {
             Side::Match(h) => {
                 h.poll();
                 self.acc += ms;
-                let tick_ms = h.game.tick_ms() as f32;
+                let tick_ms = h.game.beat().length();
                 while self.acc >= tick_ms && h.can_tick() {
                     self.acc -= tick_ms;
                     h.tick();
@@ -172,7 +172,7 @@ impl<T: Transport> Machine<T> {
                 let Some(show) = &mut g.show else { return };
                 let Some(film) = show.film.clone() else { return };
                 let screen = self.screen.get_or_insert_with(|| Screen::new(film, show.shelf.clone(), Rulebook::default(), self.ahead).unwrap());
-                show.set_tick_ms(screen.game.tick_ms());
+                show.set_beat(screen.game.beat());
                 let clock = show.clock.clone().unwrap();
                 self.played += screen.keep_up(&clock, self.most, |_| {}).ticks;
                 if let Some(t) = screen.lacks(&clock) {
@@ -396,7 +396,7 @@ fn a_slow_machine_holds_nobody_up() {
     host.ask(Ask::Speed(USUAL as u8 - 1));
     play(&hub, &mut [&mut host, &mut a, &mut slow], 150);
     let (goal, late) = (host.goal().unwrap(), slow.tick().unwrap());
-    let tick_ms = host.screen.as_ref().unwrap().game.tick_ms() as f32;
+    let tick_ms = host.screen.as_ref().unwrap().game.beat().length();
     let all = 150.0 * 20.0 * SPEEDS[USUAL - 1] / tick_ms;
     assert!((goal - begin) as f32 > all * 0.8, "{begin} to {goal} instead of {all}");
     assert!(late + 200 < goal && a.tick().unwrap() + 100 > goal, "{late}, {goal}");
@@ -685,7 +685,7 @@ fn they_play_on_and_go_back() {
         play(&hub, &mut [&mut host, &mut a, &mut c], five_minutes / 10);
     }
     let ticks = host.game().unwrap().tick() - from;
-    assert!(ticks * host.game().unwrap().tick_ms() > 290_000, "{ticks} ticks");
+    assert!(host.game().unwrap().beat().ms(ticks) > 290_000, "{ticks} ticks");
     assert!(agree(&[&mut host, &mut a, &mut c]) > ticks as usize / 10 - 10);
     assert_eq!((host.playing().desyncs, a.session().begins_in()), (0, None));
     // back, with the one who came later
@@ -822,7 +822,7 @@ fn watch_long_ticks() {
     let (film, shelf, hashes) = film(1200);
     let mut screen = Screen::new(film.clone(), shelf, Rulebook::default(), true).unwrap();
     screen.is_watched = true;
-    let mut clock = Clock::new(film.start, film.end, screen.game.tick_ms());
+    let mut clock = Clock::new(film.start, film.end, screen.game.beat());
     let (begin, mut jumps, mut in_a_row) = (Instant::now(), 0, 0);
     while !clock.is_over() || screen.at() != Some(film.end) {
         assert!(begin.elapsed().as_secs() < 60, "at {:?}, the clock at {}", screen.at(), clock.tick());

@@ -43,10 +43,10 @@ const MOST: [(u16, usize); 12] = [
     (b::BARRACKS, 4),
 ];
 /// Ornaments come so late, only of gold no soldier waits for, and one after the other. (Ticks; gold bars.)
-const ORNAMENTS_FROM: u32 = 70 * 60_000 / 71;
+const ORNAMENTS_FROM: u32 = 70 * 840;
 const SPARE_GOLD: u32 = 10;
 /// The same when there is no more gold to be had.
-const LAST_GOLD_FROM: u32 = 45 * 60_000 / 71;
+const LAST_GOLD_FROM: u32 = 45 * 840;
 const LITTLE_GOLD: u32 = 4;
 /// With less in the ground for each of its gold mines it is nearly used up.
 const FOR_A_MINE: u32 = 40;

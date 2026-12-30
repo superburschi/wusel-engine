@@ -4,6 +4,7 @@
 //! one, watch, look for a ranked match, host a savegame or the last match
 //! again. The menus show what is here and say what people want.
 
+use wusel_game::beat::Beat;
 use crate::online::{self, HostMap, HostVis, RankedStatus, Target};
 use crate::replay::{self, Viewer};
 use crate::secret;
@@ -254,11 +255,11 @@ impl Room {
     }
 
     /// The length of a tick is known now, and the clock can run.
-    pub fn set_tick_ms(&mut self, ms: u32) {
+    pub fn set_beat(&mut self, beat: Beat) {
         if let Room::Guest(g) = self
             && let Some(show) = &mut g.show
         {
-            show.set_tick_ms(ms);
+            show.set_beat(beat);
         }
     }
 
@@ -378,9 +379,9 @@ pub(crate) fn begin(lobby: HostLobby<DynLink>, code: Option<String>, game: Match
 /// Open a room for a replay.
 fn show_room(path: &Path, vis: HostVis, people: Vec<Wish>) -> Result<Room> {
     let (recording, of) = replay::read(path)?;
-    let (setup, tick_ms, games) = recording.set_up(&crate::platform::own_name())?;
+    let (setup, beat, games) = recording.set_up(&crate::platform::own_name())?;
     let mut lobby = online::provider().host_show(setup, vis)?;
-    lobby.show(recording.film, recording.shelf, tick_ms, games);
+    lobby.show(recording.film, recording.shelf, beat, games);
     lobby.change(|s| s.show.iter_mut().for_each(|s| s.of = of.unwrap_or(0)));
     people.into_iter().for_each(|p| lobby.wish(p));
     Ok(Room::Host { lobby: Box::new(lobby), map: None, code: None })

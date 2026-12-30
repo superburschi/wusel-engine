@@ -28,17 +28,17 @@ fn begin(game: GameId, path: &Path, book: &Rulebook) -> Match {
 
 /// So many seconds of a match of two machines.
 fn play(m: Match, book: &Rulebook, seconds: u32) {
-    let tick_ms = m.tick_ms();
+    let tick_ms = m.beat().length();
     let hub = Hub::new(60);
     let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, m, 1, vec![2]);
     hub.borrow_mut().join(1, 2);
     let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", book.clone());
-    let mut acc = 0;
+    let mut acc = 0.0;
     for _ in 0..seconds * 100 {
         hub.borrow_mut().advance(10);
         host.poll();
         guest.poll();
-        acc += 10;
+        acc += 10.0;
         while acc >= tick_ms && host.can_tick() {
             acc -= tick_ms;
             host.tick();

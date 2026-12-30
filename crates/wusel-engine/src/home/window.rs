@@ -242,7 +242,7 @@ pub(crate) fn begin(r: &mut Running, zoom: f32, b: Begin) -> Result<()> {
     crate::pictures::begin(super::look::host(), &session.running().games());
     (r.bar, r.behind, r.people) = (None, None, seats.clone());
     r.waiting.clear();
-    r.after = Default::default();
+    super::after::forget(&mut r.after, &mut r.choice);
     super::cheating::forget(&mut r.debug);
     r.asides.clear();
     if table::wanted(&session, &seats) {

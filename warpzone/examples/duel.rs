@@ -4,7 +4,7 @@
 //! Both sides print the state hash every 32 ticks; they must match.
 
 use wusel_formats::map::MapFile;
-use wusel_game::game::{Command, Game, MS_PER_TICK};
+use wusel_game::game::{Command, Game, BEAT};
 use wusel_net::lockstep::{GuestSession, HASH_INTERVAL, Host};
 use wusel_net::transport::{NetEvent, Transport};
 use wusel_warpzone::wz::WzTransport;
@@ -68,7 +68,7 @@ fn main() -> anyhow::Result<()> {
                 )?),
             )?;
             let mut host = Host::new(t, game, 1, vec![2, 3, 4]);
-            let mut acc = 0u32;
+            let mut acc = 0.0f32;
             let mut last = Instant::now();
             let mut started = false;
             while Instant::now() < deadline {
@@ -90,10 +90,10 @@ fn main() -> anyhow::Result<()> {
                     });
                     started = true;
                 }
-                acc += last.elapsed().as_millis() as u32;
+                acc += last.elapsed().as_secs_f32() * 1000.0;
                 last = Instant::now();
-                while acc >= MS_PER_TICK && host.can_tick() {
-                    acc -= MS_PER_TICK;
+                while acc >= BEAT.length() && host.can_tick() {
+                    acc -= BEAT.length();
                     host.tick();
                     if host.game.tick() % HASH_INTERVAL == 0 {
                         println!(

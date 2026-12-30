@@ -50,7 +50,7 @@ fn main() -> anyhow::Result<()> {
                 show(&g, player, minute);
             }
         }
-        (0..if minute < minutes { 60_000 / 71 } else { 0 }).for_each(|_| g.step(&[]));
+        (0..if minute < minutes { 840 } else { 0 }).for_each(|_| g.step(&[]));
     }
     Ok(())
 }

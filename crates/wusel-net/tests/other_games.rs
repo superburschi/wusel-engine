@@ -71,17 +71,17 @@ fn over_the_network() {
         [(GameId::S2, s2(), s2_orders(), s3_orders()), (GameId::S3, s3(), s3_orders(), s2_orders())]
     {
         let mut quiet = m.clone();
-        let tick_ms = m.tick_ms();
+        let tick_ms = m.beat().length();
         let hub = Hub::new(60);
         let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, m, 1, vec![2]);
         hub.borrow_mut().join(1, 2);
         let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", Rulebook::default());
-        let mut acc = 0;
+        let mut acc = 0.0;
         for ms in (0..20_000).step_by(10) {
             hub.borrow_mut().advance(10);
             host.poll();
             guest.poll();
-            acc += 10;
+            acc += 10.0;
             while acc >= tick_ms && host.can_tick() {
                 acc -= tick_ms;
                 host.tick();
@@ -127,18 +127,18 @@ fn cheats_need_a_rule() {
         m.step(&[(1, Order::Cheat(Trick::Switch(true)))]);
         m.step(&[(1, Order::Cheat(Trick::Sight(true)))]);
         m.agree_on_cheats(rule);
-        let tick_ms = m.tick_ms();
+        let tick_ms = m.beat().length();
         let hub = Hub::new(60);
         let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, m, 1, vec![2]);
         assert!(!host.game.cheats().on(1) && !host.game.cheats().sees_all(1));
         hub.borrow_mut().join(1, 2);
         let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", Rulebook::default());
-        let mut acc = 0;
+        let mut acc = 0.0;
         for ms in (0..10_000).step_by(10) {
             hub.borrow_mut().advance(10);
             host.poll();
             guest.poll();
-            acc += 10;
+            acc += 10.0;
             while acc >= tick_ms && host.can_tick() {
                 acc -= tick_ms;
                 host.tick();

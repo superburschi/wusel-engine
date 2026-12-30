@@ -30,7 +30,7 @@ impl Pace {
 
     /// The match is at `tick`, each of them being so many milliseconds long. `wanted`: how fast
     /// it should be; 0 while it stands.
-    pub fn look(&mut self, now: Instant, tick: u32, tick_ms: u32, wanted: f32) {
+    pub fn look(&mut self, now: Instant, tick: u32, tick_ms: f32, wanted: f32) {
         let begun = self.since.filter(|&(_, from)| self.wanted == wanted && tick >= from);
         let Some((since, from)) = begun else {
             *self = Self { wanted, since: Some((now, tick)), reached: None };
@@ -93,13 +93,13 @@ mod tests {
         let at = |ms: u64| start + Duration::from_millis(ms);
         // 71 ms a tick: 18 times the normal speed are 253.5 ticks a second
         for n in 0..=20 {
-            pace.look(at(n * 100), 1000 + (n as f32 * 25.35) as u32, 71, 30.0);
+            pace.look(at(n * 100), 1000 + (n as f32 * 25.35) as u32, 71.0, 30.0);
         }
         assert_eq!(said(30.0, pace.short()), "30× (18)");
         // another speed is measured anew, and one that is reached says nothing more
-        pace.look(at(2100), 2000, 71, 4.0);
+        pace.look(at(2100), 2000, 71.0, 4.0);
         assert_eq!(said(4.0, pace.short()), "4×");
-        pace.look(at(4100), 2000 + 8000 / 71, 71, 4.0);
+        pace.look(at(4100), 2000 + 8000 / 71, 71.0, 4.0);
         assert_eq!(said(4.0, pace.short()), "4×");
         assert_eq!(said(0.1, None), "0.1×");
     }

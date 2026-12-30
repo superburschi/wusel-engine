@@ -229,7 +229,7 @@ impl Viewer {
     fn enter(&mut self, mut lobby: HostLobby<DynLink>) {
         let (Way::Film { screen, clock }, Some(setup)) = (&self.way, self.choice.alone.take()) else { return };
         let m = &screen.game;
-        lobby.show(screen.film().clone(), screen.shelf().clone(), m.tick_ms(), m.touched());
+        lobby.show(screen.film().clone(), screen.shelf().clone(), m.beat(), m.touched());
         if let Some(show) = &mut lobby.show {
             show.ask(Who { machine: HOST, local: 0 }, Ask::Go(clock.tick()));
         }
