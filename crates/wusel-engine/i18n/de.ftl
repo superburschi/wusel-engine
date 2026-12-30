@@ -169,6 +169,7 @@ sites-not-first = Kein Vorrang mehr für { $count ->
    *[other] { $count } Baustellen
     }: { $name }
 sites-none-first = Keine Baustelle hat mehr Vorrang
+sites-none-first-before = Keine Baustelle hat Vorrang
 ui-request-ammo = Munition anfordern
 ui-manakopter = Manakopter
 ui-kopter-flying = fliegt
