@@ -61,14 +61,26 @@ pub struct Show {
     pub watch: Option<fn() -> f64>,
     /// How many of them the last picture took: the land, what stands there and moves, handing it over, and until the card has it
     pub spent: [f32; 4],
-    /// How many pixels high the last picture was, for whether something is large enough to be seen
+    /// How many pixels high the last picture counted as, for whether something is large enough to be seen
     high: f32,
+    /// And that before the care for this card made it less: see [`kept`]
+    tall: f32,
     hand: Option<Hand>,
+}
+
+/// How many pixels high a picture counts as for what is drawn finer the more pixels it has, if the last one counted as
+/// `last`. Pictures get a little larger and smaller all the time, just as the card has time. Trees,
+/// people and the ground would change with every step, and back with the next one: so they stay as they are until it
+/// makes a real difference, or the picture is as large as the window (`whole`).
+fn kept(last: f32, now: f32, whole: f32) -> f32 {
+    /// (less than what the next `Care` makes of it)
+    const GAP: f32 = 1.25;
+    if now < whole && (last / GAP..last * GAP).contains(&now) { last } else { now }
 }
 
 impl Show {
     pub fn new(renderer: Renderer, terrain: Terrain, crowd: Crowd) -> Show {
-        Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4], high: f32::MAX, hand: None }
+        Show { renderer, terrain, crowd, whole: false, watch: None, spent: [0.0; 4], high: f32::MAX, tall: f32::MAX, hand: None }
     }
 
     /// From now on `next` draws it, with everything that is there: see [`Renderer::covers`].
@@ -119,10 +131,11 @@ impl Show {
             self.renderer.changed();
         }
         let light = &Light { fades: wild::fades(view), ..wild::LIGHT };
-        let (far, high) = (light.fades[1], part.1 as f32 / self.renderer.care.coarse);
+        self.tall = kept(self.tall, part.1 as f32, size.1 as f32);
+        let (far, high) = (light.fades[1], self.tall / self.renderer.care.coarse);
         self.high = high;
         let suns = &self.renderer.suns(view, light);
-        self.terrain.look(gpu, &self.renderer, &mut encoder, view, suns, (far, part));
+        self.terrain.look(gpu, &self.renderer, &mut encoder, view, suns, (far, self.tall));
         times.push(watch());
         self.crowd.look(&self.terrain.shape, view, suns, far, high);
         if let Some(stage) = &mut stage {
@@ -431,5 +444,25 @@ impl<R: Realm> Played<R> {
             let close = CLOSE / place.size;
             (0..3).all(|i| at[i] > low[i] - close && at[i] < high[i] + close)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_that_gets_a_little_larger_and_smaller_changes_nothing() {
+        const WHOLE: f32 = 1080.0;
+        let go = |last: f32, sizes: &[f32]| sizes.iter().fold(last, |last, now| kept(last, *now, WHOLE));
+        // The first one counts as what it is, and so does one as large as the window
+        assert_eq!(go(f32::MAX, &[600.0]), 600.0);
+        assert_eq!(go(f32::MAX, &[900.0, WHOLE]), WHOLE);
+        // From then on a step to and fro is none
+        assert_eq!(go(f32::MAX, &[600.0, 654.0, 600.0, 545.0, 709.0]), 600.0);
+        assert_eq!(go(f32::MAX, &[WHOLE, 1026.0, WHOLE, 972.0]), WHOLE);
+        // But a card that is much slower gets less to do, and more when it is as fast again
+        assert_eq!(go(f32::MAX, &[WHOLE, 700.0]), 700.0);
+        assert_eq!(go(f32::MAX, &[WHOLE, 700.0, 880.0, 830.0]), 880.0);
     }
 }

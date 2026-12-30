@@ -459,6 +459,39 @@ fn water_works_go_to_the_river() {
     }
 }
 
+/// Rocks and trees are there for others again when the hut of whoever was on his way to them is torn down or burns.
+/// (The makers of the History Edition repaired rocks nobody could use any more in July 2019: docs/settlers4-history-edition.md.)
+#[test]
+fn what_nobody_comes_for_is_free_again() {
+    let ends: [(&str, fn(&mut Game, Id)); 2] = [
+        ("torn down", |g, hut| g.demolish(hut, true)),
+        ("burnt", |g, hut| g.kill_entity(hut, 2)),
+    ];
+    for name in ["STONECUTTERHUT", "WOODCUTTERHUT"] {
+        for (how, end) in ends {
+            let Some(mut g) = game("Map/Campaign/roman01.map") else { return };
+            let what = if name == "STONECUTTERHUT" { Search::Stone } else { Search::Tree };
+            let hut = place_where(&mut g, 1, name, 60, |g, p| {
+                let cells = Spiral::get().up_to(10).iter().map(|e| p.offset(e.dx.into(), e.dy.into()));
+                cells.filter(|&c| g.world.inside(c) && g.search_target_ok(what, c, g.eco_of(p))).count() >= 3
+            });
+            let hut = hut.unwrap_or_else(|| panic!("no place for {name}"));
+            let goes_for = |g: &Game| {
+                match &g.entities.settler(g.entities.building(hut)?.worker)?.activity {
+                    Activity::Job(run) if run.reserved => run.target,
+                    _ => None,
+                }
+            };
+            assert!(run_until(&mut g, 6000, |g| goes_for(g).is_some()).is_some(), "{name}: {}", describe(&g, hut));
+            let at = goes_for(&g).unwrap();
+            let taken = |g: &Game| g.world.flags[g.world.idx(at)] & wusel_game::world::flag::WORK != 0;
+            assert!(taken(&g), "{name}: he has it for himself");
+            end(&mut g, hut);
+            assert!(!taken(&g), "{name}, {how}: nobody can use what is at {at:?} any more");
+        }
+    }
+}
+
 /// A new working area lies around the flag, and water counts where the worker can get to it.
 #[test]
 fn working_area_at_the_flag() {

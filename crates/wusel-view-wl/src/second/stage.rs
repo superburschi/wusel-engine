@@ -160,6 +160,14 @@ fn fixed(id: Id) -> u32 {
     id.number.wrapping_mul(0x9e37_79b1).rotate_left(9)
 }
 
+/// Where a builder hammers in this turn, from the door: he goes along the wall and back, no
+/// further at a time than he gets at a walk.
+fn beside_the_wall(who: u32, turn: u32) -> [f32; 2] {
+    let along = 4 - (4 - (turn.wrapping_add(who) % 8) as i32).abs();
+    let away = (turn ^ who).wrapping_mul(0x9e37_79b1) >> 16;
+    [along as f32 * 14.0 - 28.0, (away % 3) as f32 * 8.0]
+}
+
 /// What a player of Widelands sees, as Settlers II would call it.
 pub struct Stage {
     own: Arc<OwnLook>,
@@ -533,10 +541,7 @@ impl Stage {
         let Some(nation) = state.players.get(usize::from(owner)).map(|p| self.tables.nations[usize::from(p.tribe)]) else { return };
         let (turn, walks) = BUILDER;
         let time = now.wrapping_add(fixed(id) % turn);
-        let place = |turn: u32| {
-            let n = (turn ^ fixed(id)).wrapping_mul(0x9e37_79b1) >> 16;
-            [(n % 5) as f32 * 14.0 - 28.0, (n / 5 % 3) as f32 * 8.0]
-        };
+        let place = |turn: u32| beside_the_wall(fixed(id), turn);
         let (from, to, since) = (place(time / turn), place(time / turn + 1), time % turn);
         let side = if from[0] < -5.0 { -1 } else { i8::from(from[0] > 5.0) };
         let steps = turn - walks;
@@ -875,6 +880,20 @@ fn still(animation: u32, player: u8, node: Pt) -> Sprite {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_builder_goes_from_place_to_place_at_a_walk() {
+        for who in [0, 3, 77_777, u32::MAX] {
+            let places: Vec<_> = (0..200).map(|turn| beside_the_wall(who, turn)).collect();
+            for w in places.windows(2) {
+                let far = [0, 1].map(|i| (w[1][i] - w[0][i]).abs());
+                assert!(far[0] == 14.0 && far[1] <= 16.0, "{who}: {w:?}");
+            }
+            // He gets everywhere where the builders of Settlers II are
+            assert!([-28.0, 28.0].iter().all(|x| places.iter().any(|p| p[0] == *x)));
+            assert!([0.0, 16.0].iter().all(|y| places.iter().any(|p| p[1] == *y)));
+        }
+    }
 
     #[test]
     fn work_has_its_own_pace() {

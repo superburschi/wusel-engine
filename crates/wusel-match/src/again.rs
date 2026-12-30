@@ -80,6 +80,7 @@ impl Setup {
             p.at = was.at.filter(|_| same_starts && !self.starts.choose);
             p.closed = if same { was.closed } else { was.closed || p.closed };
             p.computer = was.computer.as_ref().filter(|_| !p.closed).map(as_it_is_now);
+            p.plain_start = was.plain_start && p.computer.is_some();
             self.check_computer(p);
         }
         self.places = places;

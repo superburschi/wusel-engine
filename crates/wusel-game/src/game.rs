@@ -804,10 +804,10 @@ impl Game {
 
     fn start_dark_players(&mut self) {
         for i in 0..self.players.len() {
-            let kind = self.script.setup.slots.get(i).map_or(1, |s| s.kind);
+            let slot = self.script.setup.slots.get(i).copied().unwrap_or(crate::script::Slot { team: 0, kind: 1 });
             let player = i as u8 + 1;
-            if self.dark_playable(player) && kind != 0 && !self.is_guest(player) {
-                self.dark_start(player, if kind >= 2 { kind - 1 } else { 0 });
+            if self.dark_playable(player) && slot.kind != 0 && !self.is_guest(player) {
+                self.dark_start(player, slot.more_at_start());
             }
         }
     }

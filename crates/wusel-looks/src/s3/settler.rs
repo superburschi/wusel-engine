@@ -205,13 +205,8 @@ impl S3Look {
             Work::Level => task(Action::Action1, 1200, to, here),
             Work::BuildShip => task(Action::Action1, 1000, To::NorthEast, here),
             Work::Build { side } => {
-                // In front of the wall, looking at it.
-                let (to, at) = match side {
-                    ..0 => (To::NorthEast, [-24.0, 13.0]),
-                    0 => (To::NorthWest, [2.0, 19.0]),
-                    _ => (To::NorthWest, [24.0, 11.0]),
-                };
-                task(Action::Action1, 1000, to, at)
+                // Looking at the wall. The view leads him from place to place.
+                task(Action::Action1, 1000, if side < 0 { To::NorthEast } else { To::NorthWest }, here)
             }
             // Only hunters do this.
             Work::Shoot | Work::Gut => return None,

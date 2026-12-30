@@ -446,6 +446,39 @@ fn guests_see_the_handicap() {
     assert!(!d.menu.world.setup.as_ref().unwrap().handicap(4).is_none());
 }
 
+/// A computer player of Settlers IV begins with more than a person, as in the original, unless the host turns
+/// that off for its place. The other games have no such switch.
+#[test]
+fn goods_at_the_start_can_be_turned_off() {
+    for game in [wusel_match::GameId::S4, wusel_match::GameId::S2] {
+        let mut d = desk(sample::full());
+        d.show("maps");
+        let m = d.menu.world.maps.iter().find(|m| m.players >= 2 && m.game == game && !m.single_player && m.needs.is_none()).cloned().unwrap();
+        let path = m.path().unwrap().display().to_string();
+        d.say(&format!("map:{path}"), What::Press);
+        d.say(&format!("map:{path}"), What::Press);
+        d.wait(0.5);
+        d.click("who:2");
+        let usual = d.menu.world.setup.as_ref().unwrap().usual_computer(2).unwrap();
+        d.click(&format!("ai:{}@2", usual.ai));
+        let extra = |d: &Desk| d.menu.world.setup.as_ref().unwrap().has_start_goods(2);
+        if game != wusel_match::GameId::S4 {
+            assert_eq!(extra(&d), None);
+            continue;
+        }
+        assert_eq!(extra(&d), Some(true));
+        d.click("start-goods");
+        assert!(d.reads("extra goods at the start"), "{:?}", d.texts());
+        assert_eq!(extra(&d), Some(false));
+        assert!(d.reads("Here it begins just like a person"), "{:?}", d.texts());
+        // it stays at another level
+        d.click(&format!("ai:{}@3", usual.ai));
+        assert_eq!(extra(&d), Some(false));
+        d.click("start-goods");
+        assert_eq!(extra(&d), Some(true));
+    }
+}
+
 #[test]
 fn another_computer_player_and_its_tribes() {
     let mut d = desk(sample::full());

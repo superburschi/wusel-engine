@@ -470,6 +470,12 @@ pub trait Ai: Send + Sync {
         false
     }
 
+    /// Whether it begins with more than a person where the game gives its computer players more: the start of
+    /// Settlers IV. The host can choose otherwise ([`crate::setup::Setup::set_start_goods`]).
+    fn wants_start_goods(&self) -> bool {
+        true
+    }
+
     /// It is the usual computer player of Settlers IV in everything but what it builds, and begins with
     /// as much as that one: [`Computer::own_head`]. (Only for those that are part of the program.)
     fn is_like_the_usual(&self) -> bool {

@@ -921,6 +921,30 @@ fn the_healer_cures_wounded_soldiers() {
     assert!(seen, "the healer worked");
 }
 
+/// Every people's healer cures who was called to him. (In the first months of the History Edition some wounded were not
+/// healed, and the Trojans' healer got another place for them: docs/settlers4-history-edition.md.)
+#[test]
+fn healers_of_all_peoples_cure() {
+    let peoples = [(0, "roman01"), (1, "viking01"), (2, "maya01"), (4, "AO_trojan01")];
+    for ((tribe, map), leave) in peoples.into_iter().flat_map(|p| [(p, false), (p, true)]) {
+        let Some(mut g) = game(&format!("Map/Campaign/{map}.map")) else { return };
+        assert_eq!(g.players[0].tribe, tribe);
+        g.tweaks.healed_leave = leave;
+        let hut = place(&mut g, 1, "HEALERHUT");
+        run_until(&mut g, 3000, |g| g.entities.building(hut).unwrap().worker_inside).unwrap_or_else(|| panic!("{map}: a healer"));
+        let at = g.entities.get(hut).unwrap().pos;
+        g.entities.building_mut(hut).unwrap().work_center = (6, 6);
+        // (two of them: the second one finds the place free again)
+        let wounded = [6, 8].map(|n| unit(&mut g, 1, 29, at.offset(n, 6)));
+        let hp = wounded.map(|w| g.entities.get(w).unwrap().health);
+        for w in wounded {
+            g.entities.get_mut(w).unwrap().health = 5;
+        }
+        let well = |g: &Game| wounded.iter().zip(hp).all(|(&w, hp)| g.entities.get(w).unwrap().health == hp);
+        assert!(run_until(&mut g, 6000, well).is_some(), "{map}: both are well again");
+    }
+}
+
 /// Tools that lie about.
 fn lying_about(g: &Game, good: u8) -> u32 {
     let piles = g.entities.iter().filter(|e| e.alive).filter_map(|e| g.entities.pile(e.id));

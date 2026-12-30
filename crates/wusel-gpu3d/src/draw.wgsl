@@ -296,7 +296,9 @@ fn fs_cut(in: Point, @builtin(front_facing) front: bool) -> @location(0) vec4f {
 
 struct Leaf {
     @builtin(position) at: vec4f,
-    @location(0) uv: vec2f,
+    // z: how far away it is. (`at.w` doesn't tell: that is one by the distance with Vulkan, Metal and OpenGL, but
+    // the distance itself with DirectX, and nobody makes them the same)
+    @location(0) uv: vec3f,
     // What the sun brings; w: of its own colour, as from a mirror
     @location(1) sun: vec4f,
     // And the sky; w: how solid it is
@@ -328,7 +330,7 @@ fn leaf_of(in: In) -> Leaf {
     let bright = shine(world, Stuff(normal, vec3f(1.0), look.rough, 0.0, 1.0, look.through, between_clouds(in.at.xyz)));
     var out: Leaf;
     out.at = frame.matrix * vec4f(world, 1.0);
-    out.uv = select(in.uv, in.uv2, (look.second & 1u) == 1u);
+    out.uv = vec3f(select(in.uv, in.uv2, (look.second & 1u) == 1u), out.at.w);
     out.sun = vec4f((bright.matt - dark.matt) * colour.rgb, (bright.mirror.g - dark.mirror.g) / frame.sun.g) * there.x;
     out.sky = vec4f(dark.matt * colour.rgb * there.x, colour.a);
     out.haze = vec4f(hazy(dark.mirror, there), snowy(in.tint, normal.y));
@@ -340,10 +342,10 @@ fn leaf_of(in: In) -> Leaf {
 
 @fragment
 fn fs_leaf(in: Leaf) -> @location(0) vec4f {
-    let c = textureSampleBias(colour_map, pictures, in.uv, -0.75);
-    let a = c.a * in.sky.a * kept(in.uv);
-    // (`w` is one by the distance here: they are gone at half of where they begin to vanish)
-    let clear = saturate(2.0 - frame.rays[2].w * in.at.w);
+    let c = textureSampleBias(colour_map, pictures, in.uv.xy, -0.75);
+    let a = c.a * in.sky.a * kept(in.uv.xy);
+    // (they are gone at half of where they begin to vanish)
+    let clear = saturate(2.0 - frame.rays[2].w / in.uv.z);
     let alpha = saturate((a - look.cut) / max(fwidth(a), 0.001) + 0.5) * clear;
     if alpha <= EDGE {
         discard;

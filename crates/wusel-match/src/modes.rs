@@ -268,6 +268,7 @@ impl Setup {
         std::mem::swap(&mut here.computer, &mut there.computer);
         std::mem::swap(&mut here.handicap, &mut there.handicap);
         std::mem::swap(&mut here.temper, &mut there.temper);
+        std::mem::swap(&mut here.plain_start, &mut there.plain_start);
         if !here.fixed && !there.fixed {
             std::mem::swap(&mut here.tribe, &mut there.tribe);
             std::mem::swap(&mut here.guise, &mut there.guise);

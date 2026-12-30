@@ -64,13 +64,24 @@ pub struct Slot {
     /// Alliance id; 0 = the slot does not take part ("not used").
     pub team: u8,
     /// Player type: 0 closed, 1 human, 2 computer (easy), 3 computer (hard),
-    /// [`Slot::GUEST`].
+    /// [`Slot::GUEST`], [`Slot::PLAIN`].
     pub kind: u8,
 }
 
 impl Slot {
     /// Plays another game on the same map ([`guests`](crate::guests)).
     pub const GUEST: u8 = 4;
+    /// A computer player that begins with what a person begins with.
+    pub const PLAIN: u8 = 5;
+
+    /// What the scripts for the start give it: 0 like a person, 1 like an easy computer player, 2 like a hard one.
+    pub fn more_at_start(self) -> u8 {
+        if matches!(self.kind, 2 | 3) { self.kind - 1 } else { 0 }
+    }
+
+    pub fn is_computer(self) -> bool {
+        matches!(self.kind, 2 | 3 | Slot::PLAIN)
+    }
 }
 
 /// Game set-up the scripts see (mode, difficulty, slots, script text).
@@ -415,7 +426,7 @@ impl ScriptState {
                 .setup
                 .slots
                 .get(p as usize - 1)
-                .is_some_and(|s| (2..Slot::GUEST).contains(&s.kind))
+                .is_some_and(|s| s.is_computer())
     }
 
     fn report(&mut self, e: &LuaError) {
@@ -523,7 +534,7 @@ impl Game {
             for i in (0..self.script.setup.slots.len()).filter(|&i| who(i)) {
                 let kind = self.script.setup.slots[i].kind;
                 let p = i as u8 + 1;
-                if kind == 1 && !self.dark_playable(p) {
+                if matches!(kind, 1 | Slot::PLAIN) && !self.dark_playable(p) {
                     self.least_start(p, least);
                 }
             }
@@ -547,12 +558,12 @@ impl Game {
         for i in 0..self.script.setup.slots.len() {
             let slot = self.script.setup.slots[i];
             // (whoever plays the Dark Tribe gets other things: `start_dark_players`)
-            if slot.kind == 0 || slot.kind == Slot::GUEST || !who(i) || self.dark_playable(i as u8 + 1) || (least && slot.kind == 1) {
+            if slot.kind == 0 || slot.kind == Slot::GUEST || !who(i) || self.dark_playable(i as u8 + 1) || (least && matches!(slot.kind, 1 | Slot::PLAIN)) {
                 continue;
             }
             let p = i as u8 + 1;
             let start = self.players[i].start;
-            let ai = if slot.kind >= 2 { slot.kind - 1 } else { 0 };
+            let ai = slot.more_at_start();
             let r = self.with_lua(|l, h| {
                 l.exec(h, "Script/Internal/StartResources.txt", &src)?;
                 l.call_global(

@@ -117,6 +117,8 @@ pub struct Shared {
     pub bare: bool,
     /// Only the interface is drawn, for weak machines.
     pub blind: bool,
+    /// It is still seen in 3D, although the options say no more: the pictures that they want instead are not there yet.
+    pub solid_stays: bool,
     /// In a match with another game.
     pub among: Option<Among>,
     /// Seconds since the table was made.
@@ -168,6 +170,7 @@ impl Shared {
             mode: Mode::default(),
             cheats: Vec::new(),
             bare: false,
+            solid_stays: false,
             blind: false,
             among,
             clock: 0.0,
@@ -202,7 +205,7 @@ impl Shared {
     /// Should everybody see the land in 3D? With another game's land around it, and where there is only
     /// land to be seen, it stays flat.
     pub(crate) fn wants_solid(&self) -> bool {
-        self.options.solid && self.among.is_none() && !self.bare && !self.blind
+        (self.options.solid || self.solid_stays) && self.among.is_none() && !self.bare && !self.blind
     }
 
     /// The land in 3D, if that is what is shown through these eyes.

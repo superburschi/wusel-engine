@@ -520,7 +520,7 @@ impl Menu {
                 let at = Temper::ALL.iter().position(|t| *t == p.temper).unwrap_or_default();
                 page = page.with("temper", Body::Pick(self.pick("temper", "temper", self.temper_names(), at)));
             }
-            page = page.with("story", self.computer_story(c, s.handicap(n)));
+            page = page.with("story", self.computer_story(c, s.handicap(n), s.has_start_goods(n) == Some(false)));
         } else if !s.handicap(n).is_none() {
             let names: Vec<&str> = s.at(n).map(|p| p.name.as_str()).collect();
             page = page.with("story", Body::Story { title: names.join(" + ").into(), text: self.handicap_text(s.handicap(n)).into(), pic: None });
@@ -538,7 +538,8 @@ impl Menu {
                 let (name, help) = self.cheat_switch(*x);
                 Entry::new(self.id(&format!("cheat:{}", x.name())), &name, &help, Value::Switch(c.cheats.contains(x)))
             };
-            let entries: Vec<Entry> = about.choices.iter().filter(choice).map(switch).collect();
+            let goods = s.has_start_goods(n).map(|on| Entry::new(self.id("start-goods"), &self.t("start-goods"), &self.t("start-goods-help"), Value::Switch(on)));
+            let entries: Vec<Entry> = goods.into_iter().chain(about.choices.iter().filter(choice).map(switch)).collect();
             if !entries.is_empty() {
                 page = page.with("cheats", Body::Options(entries.into()));
             }
@@ -582,7 +583,7 @@ impl Menu {
 
     /// Who the computer player of a place is and how it cheats: from the place
     /// itself, guests may not have that one.
-    fn computer_story(&self, c: &Computer, handicap: Handicap) -> Body {
+    fn computer_story(&self, c: &Computer, handicap: Handicap, plain_start: bool) -> Body {
         let known = ai::find(c);
         let about = known.as_ref().map(|a| a.about());
         let mut text = Vec::new();
@@ -594,6 +595,9 @@ impl Menu {
         }
         if known.as_ref().is_some_and(|a| !a.has_tempers()) {
             text.push(self.t("temper-own"));
+        }
+        if plain_start {
+            text.push(self.t("start-goods-off"));
         }
         text.push(self.cheat_text(&c.cheats, c.head()));
         text.push(self.handicap_text(handicap));
@@ -648,6 +652,12 @@ impl Menu {
             }
             (What::Choose(t), "its-team") => {
                 self.set_team(n, *t as u8);
+                return false;
+            }
+            (What::Switch(on), "start-goods") => {
+                let on = *on;
+                self.at.free.by_hand.insert(n);
+                self.change(|s| _ = s.set_start_goods(n, on));
                 return false;
             }
             (What::Switch(on), _) => {

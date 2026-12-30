@@ -206,6 +206,39 @@ fn people(tribe: Tribe) {
     c.ask("ship site", |l, o| l.ship_site(50, o));
 }
 
+/// Whoever builds stays where he is when he begins to hammer: the view says where that is.
+#[test]
+fn a_builder_does_not_jump() {
+    for tribe in [Tribe::Roman, Tribe::Viking, Tribe::Mayan, Tribe::Trojan] {
+        let Some(look) = open(Landscape::Greenland, tribe) else { return };
+        let mut c = Check::new(look);
+        let mut feet = |direction, pose| {
+            let info = SettlerInfo {
+                person: Person::Worker(Job::Builder),
+                nation: Nation::Romans,
+                carrying: None,
+                direction,
+                pose,
+                armored: false,
+                clothes: None,
+                load: None,
+            };
+            let parts = c.ask(&format!("{info:?}"), |l, o| l.settler(&info, Moment::default(), o));
+            let part = parts.list.iter().find(|p| !p.shadow).unwrap();
+            let [left, _, right, below] = picture::body(&c.look.image(part.picture).unwrap()).unwrap().map(|v| v as f32 * part.scale);
+            [part.at[0] + (left + right) / 2.0, part.at[1] + below]
+        };
+        let stands = feet(Direction::East, Pose::Stand);
+        for side in [-1, 0, 1] {
+            for done in (0..1400).step_by(100) {
+                let there = feet(Direction::East, Pose::Work(Work::Build { side }, Progress::new(done, 1400)));
+                let far = [0, 1].map(|i| (there[i] - stands[i]).abs());
+                assert!(far[0] < 10.0 && far[1] < 6.0, "{side} {done}: {stands:?} {there:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn romans_and_vikings() {
     people(Tribe::Roman);
