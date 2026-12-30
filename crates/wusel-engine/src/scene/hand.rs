@@ -666,6 +666,7 @@ impl Scene {
             }
             Action::Halt => self.stop_vehicles(),
             Action::SwitchLook if crate::options::may_switch_four() => return Pressed::Event(UiEvent::SwitchLook),
+            Action::NextLook | Action::PreviousLook | Action::ChooseSize | Action::NextSize | Action::PreviousSize => return Pressed::Event(UiEvent::Display(action)),
             Action::RelationColours => match crate::table::turn_colors() {
                 Some(text) => self.ui.push_state(text),
                 None => return Pressed::Nothing,
@@ -696,6 +697,7 @@ impl Scene {
             Action::NextGroup => return done(self.next_group(false)),
             Action::PreviousGroup => return done(self.next_group(true)),
             Action::BuildMenu if !self.ui.script.tutorial_game => return event(self.ui.open_tab(0, 0)),
+            Action::Statistics if !self.ui.script.tutorial_game => return event(self.ui.open_tab(3, 0)),
             other => match keys.own(other) {
                 Some(Own::Wounded) => self.ui.keep_wounded(true),
                 Some(Own::Healthy) => self.ui.keep_wounded(false),

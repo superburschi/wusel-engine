@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The key for other pictures while the land of Settlers I, II and IV could be seen in 3D and nobody has switched
-//! that on: whoever presses it in a match is asked whether they want it. What it still needs is loaded while the
-//! match goes on, and then the land is in 3D by itself. Whoever plays in 3D and has trees and stones from an older
-//! version, which lack what this match needs, is asked the same as soon as it begins.
+//! Somebody has chosen 3D among the graphics for Settlers I, II and IV ([`crate::look_choice`]), and it is not switched
+//! on yet: they are asked whether they want it. What it still needs is loaded while the match goes on, and then the
+//! land is in 3D by itself. Whoever plays in 3D and has trees and stones from an older version, which lack what this
+//! match needs, is asked the same as soon as it begins.
 
 use super::{library, over, sources};
-use crate::{Running, fade, options, remembered, solid};
-use wusel_library::{Library, State};
+use crate::{Running, options, remembered, solid};
+use wusel_library::{Library, State, Versions};
 use wusel_match::GameId;
 use wusel_menu::Solid;
 
@@ -15,14 +15,8 @@ use wusel_menu::Solid;
 const PACK: &str = "s2/own-models/wild";
 const MEGABYTES: u32 = 61;
 
-/// What somebody has said, in `remembered.json`: nobody is asked twice.
-const ANSWER: &str = "view_3d_answer";
-/// They do not want it.
-const NO: &str = "no";
-/// They know that a game is missing for it: with that game they can be asked again.
-const NO_GAME: &str = "no-game";
-
-/// The newest pack that somebody with an older one has been asked about by itself, in the same file.
+/// The newest pack that somebody with an older one has been asked about by itself, in `remembered.json`: nobody is
+/// asked twice.
 const RENEW: &str = "view_3d_renew";
 
 /// What it takes to see the land in 3D.
@@ -48,15 +42,6 @@ impl Needs {
         }
     }
 
-    /// Whether to ask somebody who has given this answer before.
-    fn asks(self, answer: Option<&str>) -> bool {
-        match answer {
-            None => true,
-            Some(NO_GAME) => !matches!(self, Needs::Game(_)),
-            Some(_) => false,
-        }
-    }
-
     /// For the page that asks.
     pub(super) fn told(self) -> Solid<'static> {
         match self {
@@ -72,62 +57,44 @@ impl Needs {
 
 /// Matches with these games can be seen in 3D.
 fn is_able(games: &[GameId]) -> bool {
-    games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) || games.iter().all(|g| *g == GameId::S4)
+    let all = |of: &[GameId]| !games.is_empty() && games.iter().all(|g| of.contains(g));
+    all(&[GameId::S1, GameId::S2]) || all(&[GameId::S4])
 }
 
-/// What to ask in a match with these games, if anything.
-fn question(games: &[GameId]) -> Option<Needs> {
-    if options::wants_solid() {
-        // (it is in 3D already, or could be if the pack were newer: there is no other way to load that here)
-        return Needs::now(games).filter(|n| *n == Needs::NewPack && is_able(games));
-    }
-    let may = options::may_switch_pictures() && crate::simple::instead("view_3d").is_none();
-    if !may || !is_able(games) {
-        return None;
-    }
-    let (needs, said) = (Needs::now(games), remembered::get(ANSWER));
-    log::info!("the land in 3D: {}, needs {needs:?}, said before: {said}", if needs.is_some() { "possible" } else { "not on this computer" });
-    needs.filter(|n| n.asks(said.as_str()))
+/// The land of a match with these games can be seen in 3D on this computer, or could be with what is missing.
+pub(crate) fn is_possible(games: &[GameId]) -> bool {
+    is_able(games) && crate::simple::instead("view_3d").is_none() && Needs::now(games).is_some()
 }
 
-/// Whose graphics the key switches.
-fn whose(r: &Running) -> fade::Asked {
-    if r.table.is_some() { fade::Asked::Table } else { fade::Asked::Scene }
+/// It is switched on, and nothing is missing for it.
+pub(crate) fn is_ready(games: &[GameId]) -> bool {
+    is_able(games) && options::wants_solid() && solid::suits(games)
 }
 
 /// The games of the match.
-fn games(r: &Running) -> Vec<GameId> {
+pub(crate) fn games(r: &Running) -> Vec<GameId> {
     let table = r.table.as_ref().map(|t| t.session.running());
     table.or(r.scene.as_ref().map(|s| s.session.running())).map(|m| m.games()).unwrap_or_default()
 }
 
-/// Somebody has pressed the key in a match.
-pub(crate) fn pressed(r: &mut Running) {
-    match Some(games(r)).filter(|_| r.fetch.is_none()).and_then(|g| question(&g)) {
-        Some(needs) => {
-            if matches!(needs, Needs::Game(_)) {
-                remembered::set(ANSWER, NO_GAME.into());
-            }
-            over::open(r, over::Goal::Solid(needs));
-        }
-        None => r.fade.ask(whose(r)),
+/// Somebody has chosen it, and something is missing for it, or it is switched off.
+pub(crate) fn ask(r: &mut Running) {
+    // (it is on its way already)
+    if r.fetch.is_some() {
+        return;
+    }
+    if let Some(needs) = Needs::now(&games(r)) {
+        log::info!("the land in 3D needs {needs:?}");
+        over::open(r, over::Goal::Solid(needs));
     }
 }
 
 /// The pages have closed over it.
 pub(super) fn answered(r: &mut Running, yes: bool) {
-    let needs = Needs::now(&games(r));
     if !yes {
-        // (they like 3D, only not now; nobody may have pressed a key)
-        if needs == Some(Needs::NewPack) && options::wants_solid() {
-            return;
-        }
-        if !matches!(needs, Some(Needs::Game(_))) {
-            remembered::set(ANSWER, NO.into());
-        }
-        // (then the key does what it does without 3D)
-        return r.fade.ask(whose(r));
+        return;
     }
+    let needs = Needs::now(&games(r));
     options::choose([("view_3d", 1)]);
     match needs {
         Some(Needs::Pack | Needs::NewPack) => r.fetch = Some(Fetch { library: library::start(), asked: false }),
@@ -191,7 +158,7 @@ fn offer_new(r: &mut Running) {
         return;
     }
     let games = games(r);
-    if games.is_empty() || question(&games) != Some(Needs::NewPack) {
+    if !is_able(&games) || Needs::now(&games) != Some(Needs::NewPack) {
         return;
     }
     let newest = solid::newest(&games);
@@ -200,6 +167,12 @@ fn offer_new(r: &mut Running) {
         remembered::set(RENEW, newest.into());
         over::open(r, over::Goal::Solid(Needs::NewPack));
     }
+}
+
+/// An older version of the pack is of no use once the next one is here, which has all that is in it. Only while
+/// nothing is shown out of it.
+pub(super) fn tidy(library: &Library) {
+    library.remove(PACK, Versions::Old);
 }
 
 /// Before each frame of a match.
@@ -214,6 +187,8 @@ pub(super) fn look(r: &mut Running) {
         Some(Step::Loads(percent)) => return tell(r, Some(tr!("look-3d-loads", percent = percent)), None),
         Some(Step::Done) => {
             sources::know_packs(&fetch.library);
+            // (the match was flat until now)
+            tidy(&fetch.library);
             // (it has changed what the match can show)
             options::choose([("view_3d", 1)]);
             tell(r, None, Some(&tr!("look-now-3d")));
@@ -229,15 +204,6 @@ pub(super) fn look(r: &mut Running) {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
-
-    #[test]
-    fn nobody_is_asked_twice() {
-        let all = [Needs::Nothing, Needs::Pack, Needs::NewPack, Needs::Game(solid::MODELS)];
-        assert_eq!(all.map(|n| n.asks(None)), [true; 4]);
-        assert_eq!(all.map(|n| n.asks(Some(NO))), [false; 4]);
-        // the game has come since
-        assert_eq!(all.map(|n| n.asks(Some(NO_GAME))), [true, true, true, false]);
-    }
 
     /// The question says how much it is, and the library knows it by this name.
     #[test]

@@ -80,6 +80,7 @@ mod outputs;
 pub mod owned;
 mod eyes;
 mod fade;
+pub(crate) mod look_choice;
 mod filming;
 mod interface;
 mod simple;
@@ -1108,6 +1109,8 @@ pub struct Running {
     pub(crate) asides: home::aside::Asides,
     /// Something for the match that is loaded while it goes on.
     pub(crate) fetch: Option<home::into_3d::Fetch>,
+    /// The choice of graphics over it.
+    pub(crate) choice: look_choice::Choice,
     /// The match has ended for the people here.
     pub(crate) after: home::after::After,
     /// Whose event is being handled in a split screen: their part of the window.
@@ -1425,6 +1428,7 @@ impl App {
             over: None,
             asides: Default::default(),
             fetch: None,
+            choice: Default::default(),
             after: Default::default(),
             part: home::over::WHOLE,
             view: 0,
@@ -2242,6 +2246,10 @@ impl ApplicationHandler for App {
             return;
         }
         let event = if self.from_pad || self.of_finger || self.in_view { event } else { entering::on_match(r, event) };
+        if (r.table.is_some() || r.scene.is_some()) && !home::over::is_open(r) && !self.of_finger && look_choice::event(r, &event) {
+            r.window.request_redraw();
+            return;
+        }
         if (r.table.is_some() || r.scene.is_some()) && !home::over::is_open(r)
             && let Some(press) = r.debug.event(&event)
         {
@@ -2750,12 +2758,14 @@ fn draw_debug(r: &mut Running, view: &wgpu::TextureView) {
         let under = games.first().zip(at).map(|(&game, at)| debug_view::Under { game, at });
         let beside = debug_view::Beside { top, left: left_of(&t.session, size), right, ..debug_view::Beside::NOTHING };
         r.debug.draw(&r.gpu, r.format, view, size, &t.session, || under, looks, beside);
+        look_choice::draw(r, view, top);
     } else if let Some(sc) = &r.scene {
         let times = if r.is_split() { 1.0 } else { upscale::factor(size.1).max(1.0) };
         // (nor over how long the peace lasts)
         let top = top.max(sc.ui.peace_reaches() * sc.enlarged * times);
         let beside = debug_view::Beside { top, left: ui::PANEL_WIDTH * sc.enlarged * times, right, names: &|word| sc.ui.called(word) };
         r.debug.draw(&r.gpu, r.format, view, size, &sc.session, || debug_view::Under::of_scene(sc, r.cursor), looks, beside);
+        look_choice::draw(r, view, top);
     }
 }
 
@@ -2947,7 +2957,8 @@ fn table_wish(r: &mut Running, wish: table::Out) {
             return;
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
-        table::Out::SwitchLook => return home::into_3d::pressed(r),
+        table::Out::SwitchLook => return look_choice::turn(r, fade::Who::Table, look_choice::Kind::Looks),
+        table::Out::Display(action) => return look_choice::act(r, fade::Who::Table, action),
         table::Out::RelationColours => match table::turn_colors() {
             Some(text) => Ok(text),
             None => return,
@@ -3040,7 +3051,8 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
             return;
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
-        table::Out::SwitchLook => return r.fade.ask(fade::Asked::Beside),
+        table::Out::SwitchLook => return look_choice::turn(r, fade::Who::Beside, look_choice::Kind::Looks),
+        table::Out::Display(action) => return look_choice::act(r, fade::Who::Beside, action),
         table::Out::RelationColours => match table::turn_colors() {
             Some(text) => text,
             None => return,
@@ -4325,7 +4337,8 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 sc.find_settlers(t, m);
             }
         }
-        ui::UiEvent::SwitchLook => home::into_3d::pressed(r),
+        ui::UiEvent::SwitchLook => look_choice::turn(r, fade::Who::Scene, look_choice::Kind::Looks),
+        ui::UiEvent::Display(action) => look_choice::act(r, fade::Who::Scene, action),
         ui::UiEvent::GiveUp => {
             let player = r.scene.as_ref().map_or(0, |sc| sc.player);
             home::over::ask_give_up(r, player);
@@ -4510,8 +4523,12 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
             scene.ui.refresh_saves();
         }
         Some(ui::UiEvent::SwitchLook) => {
-            if let Some(text) = pictures::switch_four(!scene.is_mixed()) {
-                scene.ui.push_state(text);
+            // (no window: nobody could choose)
+            if let Some(all) = pictures::of_four(&scene.session.running().games())
+                && let Some(look) = all.beside(false)
+            {
+                pictures::show(look);
+                scene.ui.push_state(tr!("look-now-other", game = all.name(look)));
             }
         }
         Some(ui::UiEvent::DeleteSave(p)) => {

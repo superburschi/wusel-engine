@@ -168,6 +168,8 @@ pub struct Place {
     pub area: Area,
     /// Pixels of the screen for one of the interface.
     pub k: f32,
+    /// The same if the player wants nothing else.
+    usual: f32,
     /// Pixels of the screen for one of the land at its usual size.
     pub near: f32,
     /// Pixels of the window.
@@ -260,6 +262,11 @@ fn sized(usual: f32, times: f32, (w, h): (u32, u32)) -> f32 {
 }
 
 impl Place {
+    /// How large the interface would be with this in place of what the player wants.
+    pub fn size_at(&self, times: f32) -> f32 {
+        sized(self.usual, times, self.area.size())
+    }
+
     pub fn new(a: Around, seat: Seat, viewer: usize, number: usize) -> Self {
         let state = a.state;
         let start = home(state, seat.player).unwrap_or(Pt::new(state.ground.size.w / 2, state.ground.size.h / 2));
@@ -269,6 +276,7 @@ impl Place {
             eye: Eye::new(a.land, start),
             area: Area { x: 0, y: 0, w: 640, h: 480 },
             k: 1.0,
+            usual: 1.0,
             near: 1.0,
             pointer: (-1.0, -1.0),
             outside: false,
@@ -323,6 +331,7 @@ impl Place {
         self.near = fitting(if views > 1 { FAR } else { 900.0 });
         // fingers need more room than a pointer; the land stays as large as it is
         let usual = if self.touch { fitting(FAR) } else { self.near };
+        self.usual = usual;
         self.k = sized(usual, options.panel_size, area.size());
         if !area.contains(self.pointer.0, self.pointer.1) {
             self.pointer = (area.x as f32 + area.w as f32 / 2.0, area.y as f32 + area.h as f32 / 2.0);
@@ -1447,6 +1456,7 @@ impl Place {
             Do::Statistics => Topic::Statistics,
             Do::QuickSave => return self.out.push(Out::Save),
             Do::SwitchLook if !a.options.look_switch.is_empty() => return self.out.push(Out::SwitchLook),
+            Do::NextLook | Do::PreviousLook | Do::ChooseSize | Do::NextSize | Do::PreviousSize => return self.out.push(Out::Display(action)),
             Do::RelationColours => return self.out.push(Out::RelationColours),
             Do::Chains if a.options.chains.is_some() => {
                 let open = self.alike(a.state).and_then(|(id, _)| a.state.as_building(id));

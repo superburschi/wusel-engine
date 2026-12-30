@@ -24,12 +24,15 @@ fn number(n: u32) -> String {
 }
 
 /// What site `id` still waits for of each material; and whether its own part of the land has less
-/// than that. (What is on its way to the site is not lying there, but it is not short.)
+/// than that. (What is on its way to the site is not lying there, but it is not short.) Where the number of those
+/// that lie there says how many are coming ([`Ui::show_on_the_way`]) these are not named a second time: it is what
+/// nobody is bringing yet.
 pub(super) fn waits_for(g: &Game, id: Id, site: &Site) -> [(u32, bool); 3] {
     let (owner, eco) = (g.entities.get(id).map_or(0, |e| e.owner), g.entity_eco(id));
     std::array::from_fn(|m| {
         let [missing, to_find] = lacks(g, site, m);
-        (missing, to_find > 0 && g.free_stock(owner, eco, MATERIAL[m]) < to_find)
+        let named = if super::reasons::names_the_way() { to_find } else { missing };
+        (named, to_find > 0 && g.free_stock(owner, eco, MATERIAL[m]) < to_find)
     })
 }
 

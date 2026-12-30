@@ -156,7 +156,7 @@ fn a_key_and_a_button() {
     let Some(mut desk) = desk_of(&[Some(0)], &OWN, options(), &[]) else { return };
     let asked = |desk: &mut Desk| std::mem::take(&mut desk.outs).iter().filter(|o| matches!(o, Out::SwitchLook)).count();
     asked(&mut desk);
-    desk.key(Key::F7);
+    desk.key(Key::F9);
     assert_eq!(asked(&mut desk), 1);
     desk.table.place_mut(0).show(Page::System);
     desk.wait(0.5);
@@ -172,7 +172,7 @@ fn a_key_and_a_button() {
     desk.table.set_options(&state, without);
     desk.wait(0.1);
     assert!(!desk.has_control(0, button));
-    desk.key(Key::F7);
+    desk.key(Key::F9);
     assert_eq!(asked(&mut desk), 0);
 }
 
@@ -428,7 +428,7 @@ fn a_report() {
     let asked = |desk: &mut Desk| std::mem::take(&mut desk.outs).iter().filter(|o| matches!(o, Out::Report { player: Some(0), .. })).count();
     let button = |act: &Act| matches!(act, Act::All(all) if all.contains(&Act::Game(Action::Report)));
     asked(&mut desk);
-    desk.key_with(Key::ControlLeft, Key::F11);
+    desk.key_with(Key::ControlLeft, Key::F1);
     assert_eq!(asked(&mut desk), 1);
     desk.table.place_mut(0).show(Page::System);
     desk.wait(0.5);

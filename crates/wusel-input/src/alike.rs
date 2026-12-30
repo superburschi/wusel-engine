@@ -17,8 +17,8 @@ use crate::{
     kind::PadKind,
 };
 
-/// The key to report a mistake or an idea with: that is no order in a match but for whoever makes
-/// the program, so the games have it whichever keys they have besides.
+/// The key to report a mistake or an idea with, beside the own keys of a game: that is no order in a match but for
+/// whoever makes the program, so the games have it whichever keys they have besides.
 pub const REPORT: &str = "Ctrl+F1, F2, Ctrl+F11";
 
 /// The same beside the own keys of a game that needs F2 for something else.
@@ -122,9 +122,13 @@ pub const TABLE: &[Function] = &[
     f("match.tilt_down", "Ctrl+ArrowDown", "PadRightTrigger+PadRightStickDown", "PadNorth+PadRightStickDown"),
     // (W alone is a page in III and IV; whoever has nothing else on it walks with that, too)
     f("match.walk", "Ctrl+KeyW", "", ""),
-    // (each game says itself whether it has a key for it)
-    f("match.switch_look", "", "PadLeftTrigger+PadRight", "").kept(),
-    f("match.relation_colours", "Shift+F2", "", ""),
+    f("match.switch_look", "F9", "PadLeftTrigger+PadRight", ""),
+    f("match.next_look", "Shift+F9", "", ""),
+    f("match.previous_look", "Ctrl+F9", "", ""),
+    f("match.choose_size", "F10", "", ""),
+    f("match.next_size", "Shift+F10", "", ""),
+    f("match.previous_size", "Ctrl+F10", "", ""),
+    f("match.relation_colours", "", "", ""),
     f("match.minimap_view", "'m'", "PadView", "PadNorth+PadView"),
     f("match.go_home", "Home, 'h'", "PadDown", ""),
     f("match.last_place", "'b'", "PadRightTrigger+PadLeft", "PadNorth+PadLeft")
@@ -132,7 +136,7 @@ pub const TABLE: &[Function] = &[
     f("match.next_place", "'n', Shift+'b'", "PadRightTrigger+PadRight", "PadNorth+PadRight")
         .named(&["match.s3_next_place", "match.s4_next_place"]),
     // the game
-    f("match.game_menu", "F10", "PadMenu", "PadMenu"),
+    f("match.game_menu", "", "PadMenu", "PadMenu"),
     // (they stand in the game menu, and whoever wants a key for them gives it one)
     f("match.settings", "", "", "").named(&["match.s2_settings", "match.s3_settings", "match.s4_settings"]),
     f("match.help", "F1", "PadRightTrigger+PadLeftStick", "PadNorth+PadLeftTrigger")
@@ -145,11 +149,11 @@ pub const TABLE: &[Function] = &[
     f("match.faster", "NumpadAdd, '+'", "PadLeftTrigger+PadUp", "PadNorth+PadRightBumper"),
     f("match.slower", "NumpadSubtract, '-'", "PadLeftTrigger+PadDown", "PadNorth+PadLeftBumper"),
     f("match.normal_speed", "NumpadMultiply", "", ""),
-    f("match.skip_minute", "F9, F12", "PadRightTrigger+PadMenu", "PadNorth+PadRightTrigger")
+    f("match.skip_minute", "F12", "PadRightTrigger+PadMenu", "PadNorth+PadRightTrigger")
         .named(&["match.s2_skip_minute", "match.s3_skip_minute", "match.s4_skip_minute", "match.wl_skip_minute"]),
     f("global.fullscreen", "F11, Alt+Enter", "", "PadView"),
-    f("global.screenshot", "PrintScreen, Ctrl+F10, Ctrl+F12", "", ""),
-    f("global.report", REPORT, "", ""),
+    f("global.screenshot", "PrintScreen, Ctrl+F12", "", ""),
+    f("global.report", "Ctrl+F1", "", ""),
     // together
     f("match.chat", "Enter, NumpadEnter", "", ""),
     f("match.team_chat", "Shift+Enter", "", ""),
@@ -159,7 +163,7 @@ pub const TABLE: &[Function] = &[
     f("match.last_message", "'l'", "PadUp", "PadNorth+PadDown").named(&["match.last_message", "match.wl_news_place"])
         .also("Space"),
     f("match.messages", "'n'", "PadLeft", ""),
-    f("match.players", "F6", "", "").named(&["match.s4_players", "match.wl_players"]),
+    f("match.players", "", "", "").named(&["match.s4_players", "match.wl_players"]),
     f("match.statistics", "F8", "PadLeftTrigger+PadView", ""),
     f("match.standing", "End, Shift+F8", "PadRightTrigger+PadRightStick", ""),
     // buildings
@@ -179,7 +183,7 @@ pub const TABLE: &[Function] = &[
         .named(&["match.s2_productivity", "match.wl_status"]),
     // pages and windows
     f("match.main_menu", "Shift+'m'", "PadNorth", "").named(&["match.s2_main_menu", "match.wl_main_menu"]),
-    f("match.bar", "F4", "PadLeftTrigger+PadNorth", "PadNorth+PadWest").named(&["match.s2_bar", "match.s3_bar"]),
+    f("match.bar", "", "PadLeftTrigger+PadNorth", "PadNorth+PadWest").alone("F4").named(&["match.s2_bar", "match.s3_bar"]),
     f("match.stock", "'i'", "PadRightTrigger+PadView", "")
         .named(&["match.goods_menu", "match.s3_stock", "match.s4_stock"]),
     f("match.build_basic", "KeyQ", "", "").alone("").named(&["match.s3_build_resources", "match.s4_build_basic"]),
@@ -238,10 +242,6 @@ pub const TABLE: &[Function] = &[
     f("match.s3_keep_group", "Ctrl+'g'", "PadRightTrigger+PadDown", ""),
     f("match.s3_louder", "Ctrl+NumpadAdd, Ctrl+'+'", "", ""),
     f("match.s3_quieter", "Ctrl+NumpadSubtract, Ctrl+'-'", "", ""),
-    // (not with Ctrl: F3 is the debug view's then, which has it before any match)
-    f("match.s3_panel_small", "Shift+F5", "", ""),
-    f("match.s3_panel_medium", "Shift+F6", "", ""),
-    f("match.s3_panel_large", "Shift+F7", "", ""),
     f("match.s3_soldiers", "KeyD", "", "").alone("KeyC"),
     f("match.s3_tools", "KeyF", "", ""),
     f("match.s4_all_alike", "Alt+MouseLeft", "PadRightTrigger+PadNorth", ""),
@@ -348,7 +348,7 @@ fn same(b: &mut Bindings, original: &Bindings, actions: &Actions, off: &dyn Fn(&
     for i in here().filter(|i| !set.contains(&(i.context, i.action))) {
         let mut chords = b.chords(i.context, i.action).to_vec();
         let taken = |c: &Chord| b.clashes(i.context, i.action, *c, &labels).iter().any(|x| x.clash == Clash::Same && set.contains(&x.other));
-        chords.retain(|c| !taken(c));
+        chords.retain(|c| !taken(c) && !is_function(c.input));
         b.set(i.context, i.action, &chords);
     }
     // the original's keys, where they are free (a minute cannot be taken back: the key for it
@@ -356,9 +356,11 @@ fn same(b: &mut Bindings, original: &Bindings, actions: &Actions, off: &dyn Fn(&
     let minute = of("match.skip_minute").map_or_else(Vec::new, |f| read(f.keys));
     for &(context, action) in &set {
         let mut chords = b.chords(context, action).to_vec();
-        if chords.iter().any(is_key) || kept.contains(&(context, action)) {
+        // (the way to the game menu is Escape also where nothing else has it)
+        if chords.iter().any(is_key) || kept.contains(&(context, action)) || action == Action::GameMenu {
             let written = |c: &Chord| c.label(&labels, PadKind::default());
-            for c in keys_of((context, action)) {
+            // (the F keys mean the same in every game, or nothing)
+            for c in keys_of((context, action)).into_iter().filter(|c| !is_function(c.input)) {
                 if b.clashes(context, action, c, &labels).is_empty() && !minute.contains(&c) && !chords.iter().any(|x| written(x) == written(&c)) {
                     chords.push(c);
                 }
@@ -375,6 +377,18 @@ fn same(b: &mut Bindings, original: &Bindings, actions: &Actions, off: &dyn Fn(&
         }
     }
 }
+
+/// One of the keys F1 to F12.
+fn is_function(input: Input) -> bool {
+    use Key::*;
+    matches!(input, Input::Key(F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12))
+}
+
+/// What has only an F key in some original, and none in the layout of all games: whoever wants one gives it one.
+pub const WITHOUT: [&str; 12] = [
+    "match.game_menu", "match.relation_colours", "match.team_chat", "match.s2_bar", "match.s3_bar", "match.s4_players", "match.wl_players", "match.s4_clock",
+    "match.s3_panel_small", "match.s3_panel_medium", "match.s3_panel_large", "match.s2_keyboard",
+];
 
 /// The key of a letter that moves the map, by its place or by what is written on it.
 fn moves(input: Input) -> Option<Action> {

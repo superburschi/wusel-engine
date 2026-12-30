@@ -154,6 +154,7 @@ impl Screen {
             wl::Out::Covered { seat, done } => Out::Covered(seat, done),
             wl::Out::Help(asked) => Out::Help(asked),
             wl::Out::SwitchLook => Out::SwitchLook,
+            wl::Out::Display(action) => Out::Display(action),
             wl::Out::RelationColours => Out::RelationColours,
             wl::Out::Fullscreen => Out::Fullscreen,
             wl::Out::Screenshot => Out::Screenshot,
@@ -383,6 +384,10 @@ impl Table for Screen {
 
     fn is_loading(&self) -> bool {
         self.table.is_loading()
+    }
+
+    fn size_at(&self, percent: u32) -> u32 {
+        self.table.size_at(percent)
     }
 
     fn looks(&self) -> (u32, bool) {

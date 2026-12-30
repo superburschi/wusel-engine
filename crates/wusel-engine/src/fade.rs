@@ -4,6 +4,7 @@
 //! the first ones with the new ones, less and less of it.
 
 use crate::upscale::Upscale;
+use crate::pictures::Look;
 use crate::{Running, eyes, pictures};
 
 /// How long it takes, in seconds.
@@ -15,12 +16,26 @@ const WAIT: f32 = 0.4;
 
 /// Whose graphics somebody wants to switch.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Asked {
+pub(crate) enum Who {
     /// The match of another game.
     Table,
     /// The part of another game in a match of Settlers IV.
     Beside,
     Scene,
+}
+
+/// Which ones they want.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum What {
+    /// The next ones, or those before.
+    Step { back: bool },
+    This(Look),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Asked {
+    pub who: Who,
+    pub what: What,
 }
 
 #[derive(Default)]
@@ -54,7 +69,7 @@ impl Step {
             Step::Asked(who) => (None, true, Step::Kept(who)),
             Step::Changing(_) if changing => (None, true, self),
             Step::Nothing | Step::Kept(_) => (None, false, self),
-            Step::Changing(who) => (Some(1.0), false, Step::Over { left: TIME, wait: if who == Asked::Scene { WAIT } else { 0.0 } }),
+            Step::Changing(who) => (Some(1.0), false, Step::Over { left: TIME, wait: if who.who == Who::Scene { WAIT } else { 0.0 } }),
             Step::Over { left, wait } if changing && wait > 0.0 => (Some(share(left)), false, Step::Over { left, wait: wait - seconds }),
             Step::Over { left, .. } => {
                 let left = left - seconds.min(MOST);
@@ -72,8 +87,8 @@ fn share(left: f32) -> f32 {
 }
 
 impl Fade {
-    pub fn ask(&mut self, who: Asked) {
-        self.step = Step::Asked(who);
+    pub fn ask(&mut self, asked: Asked) {
+        self.step = Step::Asked(asked);
     }
 
     /// The picture has to be one that can be kept.
@@ -83,11 +98,11 @@ impl Fade {
 }
 
 /// How often the match has changed its graphics, and whether it is about to.
-fn looks(r: &Running, who: Asked) -> (u32, bool) {
+fn looks(r: &Running, who: Who) -> (u32, bool) {
     match who {
-        Asked::Table => r.table.as_ref().map(|t| t.looks()),
-        Asked::Beside => r.beside.as_ref().map(|b| b.play.looks()),
-        Asked::Scene => None,
+        Who::Table => r.table.as_ref().map(|t| t.looks()),
+        Who::Beside => r.beside.as_ref().map(|b| b.play.looks()),
+        Who::Scene => None,
     }
     .unwrap_or_default()
 }
@@ -96,7 +111,7 @@ fn looks(r: &Running, who: Asked) -> (u32, bool) {
 fn is_changing(r: &Running) -> bool {
     match r.fade.step {
         // (whoever is quick has asked for the next ones when those before come)
-        Step::Changing(who) => looks(r, who) == (r.fade.seen, true),
+        Step::Changing(asked) => looks(r, asked.who) == (r.fade.seen, true),
         Step::Over { .. } => r.scene.as_ref().is_some_and(|s| s.loading()),
         _ => false,
     }
@@ -128,19 +143,35 @@ pub(crate) fn over(r: &mut Running, frame: &eyes::Frame) {
 
 /// The picture is at the screen: now is the time to switch.
 pub(crate) fn switch(r: &mut Running) {
-    let Step::Kept(who) = r.fade.step else { return };
+    let Step::Kept(asked @ Asked { who, what }) = r.fade.step else { return };
     r.fade.seen = looks(r, who).0;
-    let text = match who {
-        Asked::Table => r.table.as_ref().and_then(|t| pictures::switch_lands(&t.session.running().games())),
-        Asked::Beside => r.scene.as_ref().and_then(|s| pictures::switch_lands(&s.session.running().games())),
-        Asked::Scene => pictures::switch_four(r.scene.as_ref().is_some_and(|s| !s.is_mixed())),
+    r.fade.step = Step::Nothing;
+    let Some(all) = pictures::of(r, who) else { return };
+    let look = match what {
+        What::This(look) => Some(look),
+        What::Step { back } => all.beside(back),
     };
-    r.fade.step = if text.is_some() { Step::Changing(who) } else { Step::Nothing };
-    let Some(text) = text else { return };
+    let Some(look) = look else {
+        // (there is nothing else)
+        return all.alone.iter().for_each(|why| say(r, who, why));
+    };
+    if all.all.get(all.now).is_some_and(|l| l.0 == look) {
+        return;
+    }
+    pictures::show(look);
+    r.fade.step = Step::Changing(asked);
+    // (the choice says itself what is taken)
+    if !r.choice.is_open() {
+        say(r, who, &tr!("look-now-other", game = all.name(look)));
+    }
+}
+
+/// A line for the people there.
+pub(crate) fn say(r: &mut Running, who: Who, text: &str) {
     match who {
-        Asked::Table => r.table.iter_mut().for_each(|t| t.message(&text)),
-        Asked::Beside => r.beside.iter_mut().for_each(|b| b.play.message(&text)),
-        Asked::Scene => r.scene.iter_mut().for_each(|s| s.ui.push_state(text.clone())),
+        Who::Table => r.table.iter_mut().for_each(|t| t.message(text)),
+        Who::Beside => r.beside.iter_mut().for_each(|b| b.play.message(text)),
+        Who::Scene => r.scene.iter_mut().for_each(|s| s.ui.push_state(text.into())),
     }
 }
 
@@ -151,7 +182,7 @@ mod tests {
     #[test]
     fn the_old_picture_goes_away() {
         let frame = 1.0 / 60.0;
-        let mut step = Step::Asked(Asked::Table);
+        let mut step = Step::Asked(Asked { who: Who::Table, what: What::Step { back: false } });
         let mut next = |changing| {
             let (share, keeps, then) = step.after(frame, changing);
             step = if let Step::Kept(who) = then { Step::Changing(who) } else { then };

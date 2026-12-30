@@ -16,7 +16,7 @@
 //!   every machine until it ends ([`set_session_rules`]); the settings screen
 //!   marks them and does not change them meanwhile;
 //! - which options this machine can offer, and how their values are shown;
-//! - the key that shows other pictures for now ([`switch_pictures`]).
+//! - the key that shows other pictures for now ([`show_pictures`]).
 
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -736,25 +736,42 @@ impl Stage<'_> {
         [Shown::Originals].into_iter().chain(whole.map(|game| Shown::Game(*game))).chain(own).collect()
     }
 
-    /// What comes after that which is shown now.
-    fn next(self, a: &Active) -> Shown {
-        let round = self.round(&a.look);
+    /// What is shown now.
+    fn now(self, a: &Active) -> Shown {
         let value = |o| switched(a, o).unwrap_or_else(|| chosen(a, o));
-        let now = match a.shown[self.kind as usize] {
+        match a.shown[self.kind as usize] {
             _ if !self.options().any(|o| self.is_other(o, value(o))) => Shown::Originals,
             Some(shown @ Shown::Game(_)) => shown,
             _ => Shown::Others,
-        };
-        let at = round.iter().position(|s| *s == now).map_or(0, |at| at + 1);
-        round[at % round.len()]
+        }
     }
 
-    /// The one other game from which everything is that is shown now, by its value.
-    pub fn whole_game(self) -> Option<i32> {
-        let one = value(lands(self.game)[0]);
-        let all = self.options().filter(|o| o.games.contains(&self.game));
-        let whole = |o: &Opt| value(o.key) == if is_land(o.key) { one } else { 0 };
-        (self.there.contains(&one) && all.into_iter().all(whole)).then_some(one)
+    /// The one other game from which the player has chosen everything ([`Shown::Others`]), by its value.
+    pub fn chosen_game(self) -> Option<i32> {
+        with_active(|a| {
+            let one = a.look.value(find(lands(self.game)[0])?);
+            let all = self.options().filter(|o| o.games.contains(&self.game));
+            let whole = |o: &Opt| a.look.value(o) == if is_land(o.key) { one } else { 0 };
+            (self.there.contains(&one) && all.into_iter().all(whole)).then_some(one)
+        })
+    }
+
+    /// Everything there is to show, and what of it is shown now.
+    pub fn all(self) -> (Vec<Shown>, usize) {
+        with_active(|a| {
+            let (round, now) = (self.round(&a.look), self.now(a));
+            let at = round.iter().position(|s| *s == now).unwrap_or(0);
+            (round, at)
+        })
+    }
+}
+
+#[cfg(test)]
+impl Stage<'_> {
+    /// What comes after that which is shown now.
+    fn next(self, a: &Active) -> Shown {
+        let (round, now) = (self.round(&a.look), self.now(a));
+        round[round.iter().position(|s| *s == now).map_or(0, |at| at + 1) % round.len()]
     }
 }
 
@@ -773,6 +790,11 @@ pub fn may_switch_four() -> bool {
 /// player wants that, and there is everything for it here.
 pub fn wants_solid() -> bool {
     players_own("view_3d") && crate::simple::instead("view_3d").is_none() && crate::solid::offered()
+}
+
+/// It is seen in 3D right now.
+pub fn shows_solid() -> bool {
+    wants_solid() && on("view_3d")
 }
 
 /// The settings can be opened during a match, with a key and a button.
@@ -856,20 +878,15 @@ fn players_own(key: &str) -> bool {
     !forced_vanilla() && !waits(key) && find(key).is_some_and(|o| with_active(|a| a.look.value(o) != 0))
 }
 
-/// From the originals to other pictures, to the next ones and back, until the player does it
-/// again or chooses pictures in the settings; no preset is changed. What is
-/// shown now; `None`: the option for it is off, `look_switch` or that of 3D.
-pub fn switch_pictures(stage: Stage) -> Option<Shown> {
-    let may = if stage.kind == Pictures::Solid { wants_solid() } else { may_switch_pictures() };
-    if !may {
-        return None;
-    }
-    let now = with_active(|a| stage.next(a));
+/// The match is shown with these pictures, until the player takes others or chooses some in the settings; no preset is
+/// changed.
+pub fn show_pictures<const N: usize>(all: [(Pictures, Shown); N]) {
     if let Some(a) = ACTIVE.write().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        a.shown[stage.kind as usize] = Some(now);
+        for (kind, shown) in all {
+            a.shown[kind as usize] = Some(shown);
+        }
     }
     changed();
-    Some(now)
 }
 
 /// A key goes on to the next choice of this option, and from the last one to the first: its value now.
