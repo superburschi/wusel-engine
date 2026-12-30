@@ -545,7 +545,7 @@ fn save_match(m: &Match, crew: &[u8], texture_set: u32, desk: &Desk) -> Result<V
     let version = env!("CARGO_PKG_VERSION").as_bytes();
     out.push(version.len() as u8);
     out.extend_from_slice(version);
-    let seconds = (m.tick() as u64 * m.tick_ms() as u64 / 1000) as u32;
+    let seconds = m.seconds() as u32;
     let games = m.games();
     let with = games[1..].to_vec();
     let (map, words, people) = (desk.map.clone(), desk.words.clone(), desk.people.clone());
@@ -733,7 +733,7 @@ fn save_s4(m: &Match, crew: &[u8], texture_set: u32, desk: &Desk) -> Result<Vec<
     out.extend_from_slice(version);
     // since format 5: colours, computer players and changed numbers; since 0.5 also what lists
     // show, at the end, where earlier versions do not look
-    let seconds = (m.tick() as u64 * m.tick_ms() as u64 / 1000) as u32;
+    let seconds = m.seconds() as u32;
     let (map, words, mission) = (desk.map.clone(), desk.words.clone(), desk.mission.clone());
     let (cheated, players) = (m.cheats().used(), playing(m));
     let head = Head { game: Some(GameId::S4), map, words, seconds, texture_set, mission, again: desk.again, cheated, players, rules: rules_of(m), ..Head::default() };

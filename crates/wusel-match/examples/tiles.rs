@@ -70,7 +70,7 @@ fn main() -> Result<(), String> {
     );
     drop(large);
     let mut crew = Crew::default();
-    let each = 1000 * 60 / m.tick_ms().max(1);
+    let each = m.beat().minutes(1);
     let clock = Instant::now();
     for minute in 1..=minutes {
         let (begun, mut thinking, mut slowest) = (worked(clock), 0.0, 0.0f64);

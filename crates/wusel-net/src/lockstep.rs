@@ -1115,7 +1115,7 @@ impl<T: Transport> Host<T> {
     /// Adapt the scheduling delay to the slowest connection.
     fn update_delay(&mut self) {
         let worst = self.round_trip().unwrap_or(0);
-        let ms = (self.game.tick_ms() * 100 / self.percent.max(1)).max(1);
+        let ms = (100_000 / (self.game.beat().per_second() * self.percent.max(1))).max(1);
         let need = delay_for(worst, self.least_delay, ms);
         // up at once (or guests stall); down one tick every 2 s, so jitter
         // does not make it swing
@@ -1134,7 +1134,7 @@ impl<T: Transport> Host<T> {
         self.paused == 0 && !self.guests.values().any(holds)
     }
 
-    /// Run one tick (call every 71 ms when `can_tick`).
+    /// Run one tick (call as often as [`Match::beat`] says when `can_tick`).
     pub fn tick(&mut self) {
         // what the computer players have thought of since the last tick; it goes to everybody
         let thought = self.game.orders();

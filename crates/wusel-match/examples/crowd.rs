@@ -125,7 +125,7 @@ fn main() {
             }
             let all = worked() - begun;
             let per_second = f64::from(ticks / parts) / all.as_secs_f64();
-            let needed = 1000.0 / f64::from(m.tick_ms());
+            let needed = f64::from(m.beat().per_second());
             println!(
                 "  tick {:>6}: {per_second:>7.0} ticks/s ({:>5.1} times the usual speed), computer players {:>2.0} %, slowest tick {:>4} ms, {orders} orders, {} have lost",
                 ticks / parts * part,

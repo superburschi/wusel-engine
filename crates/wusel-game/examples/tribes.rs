@@ -37,7 +37,7 @@ fn main() -> anyhow::Result<()> {
             println!("won by {:?} after {minute} min", alive.first().map(|&p| g.tribe_of(p)));
             return Ok(());
         }
-        (0..if minute < minutes { 60_000 / 71 } else { 0 }).for_each(|_| g.step(&[]));
+        (0..if minute < minutes { 840 } else { 0 }).for_each(|_| g.step(&[]));
     }
     let land = |p: u8| g.world.owner.iter().filter(|&&o| o == p).count();
     let best = (1..=players).max_by_key(|&p| land(p)).unwrap_or(1);

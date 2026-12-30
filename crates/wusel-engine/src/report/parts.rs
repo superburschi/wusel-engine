@@ -178,7 +178,7 @@ pub(super) fn facts(h: &Header, m: &Match, player: Option<u8>) -> String {
         private::clean(&h.map),
         games.join(" "),
         m.tick(),
-        1000 / m.tick_ms().max(1),
+        m.beat().per_second(),
         m.players(),
         if h.multiplayer { "yes" } else { "no" },
         h.rules,

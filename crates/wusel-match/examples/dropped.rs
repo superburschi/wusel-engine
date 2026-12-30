@@ -322,7 +322,7 @@ fn main() {
     let mut m = setup.begin(&map, None, &book, 1).unwrap();
     let mut crew = Crew::default();
 
-    let ticks = minutes * 60_000 / m.tick_ms();
+    let ticks = m.beat().minutes(minutes);
     let part = (ticks / 12).max(1);
     let mut reasons: BTreeMap<&str, u32> = BTreeMap::new();
     let mut places: BTreeMap<(i32, i32), (u32, BTreeMap<&str, u32>, Pos, Pos)> = BTreeMap::new();

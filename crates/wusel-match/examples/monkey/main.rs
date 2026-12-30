@@ -524,7 +524,7 @@ fn game(seed: u64, a: &Args, folder: &std::path::Path) -> Result<String, String>
     let quarter = spent.len() / 4;
     let (first, last) = (mean(&spent[..quarter]), mean(&spent[spent.len() - quarter..]));
     let short: String = text.chars().take(90).collect();
-    let limit = Duration::from_millis(m.tick_ms().into());
+    let limit = Duration::from_secs(1) / m.beat().per_second();
     let think = thinking.2 / n.max(1);
     if last + think > limit / 2 || slowest.0 > Duration::from_millis(400) || thinking.0 > Duration::from_millis(400) {
         return Err(format!(

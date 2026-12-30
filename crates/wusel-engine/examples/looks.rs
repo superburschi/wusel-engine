@@ -50,7 +50,7 @@ fn make(map: &str, minutes: u32, to: &Path, peoples: &[u8]) -> Result<()> {
     }
     let mut m = setup.begin(&data, Some(path), &Rulebook::default(), 1).map_err(anyhow::Error::msg)?;
     let (mut crew, mut orders) = (Crew::default(), Vec::new());
-    while m.tick() < minutes * 60_000 / m.tick_ms() {
+    while m.tick() < m.beat().minutes(minutes) {
         m.step(&orders);
         orders = crew.think(&m);
     }

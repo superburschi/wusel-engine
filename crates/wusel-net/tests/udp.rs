@@ -4,7 +4,7 @@ use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use wusel_formats::{install, map::MapFile};
-use wusel_game::game::{Command, Game, MS_PER_TICK};
+use wusel_game::game::{Command, Game, BEAT};
 use wusel_net::lockstep::{GuestSession, Host};
 use wusel_net::release::{Release, Why};
 use wusel_net::transport::{Link, NetEvent, Transport};
@@ -217,14 +217,14 @@ fn handshake_data_and_discovery() {
     assert_eq!(host.peer_count(), 0);
 }
 
-fn tick_host(host: &mut Host<UdpTransport>, last: &mut Instant, acc: &mut u32) {
-    *acc += last.elapsed().as_millis() as u32;
+fn tick_host(host: &mut Host<UdpTransport>, last: &mut Instant, acc: &mut f32) {
+    *acc += last.elapsed().as_secs_f32() * 1000.0;
     *last = Instant::now();
-    while *acc >= MS_PER_TICK && host.can_tick() {
-        *acc -= MS_PER_TICK;
+    while *acc >= BEAT.length() && host.can_tick() {
+        *acc -= BEAT.length();
         host.tick();
     }
-    *acc = (*acc).min(10 * MS_PER_TICK);
+    *acc = (*acc).min(10.0 * BEAT.length());
 }
 
 /// Bring everybody to the same tick and compare the states.
@@ -302,7 +302,7 @@ fn lockstep_game_with_loss_and_reconnect() {
         let hp = t.host_peer().unwrap();
         guests.push(GuestSession::new(t, hp, "test", rules()));
     }
-    let (mut last, mut acc) = (Instant::now(), 0);
+    let (mut last, mut acc) = (Instant::now(), 0.0);
     // run for `ms`, or until `done` (then at most `ms`): slow machines get time
     type Done<'a> = &'a dyn Fn(&Host<UdpTransport>, &[GuestSession<UdpTransport>]) -> bool;
     let mut run = |host: &mut Host<UdpTransport>,
@@ -390,7 +390,7 @@ fn host_migration() {
             GuestSession::new(t, hp, "test", rules())
         })
         .collect();
-    let (mut last, mut acc) = (Instant::now(), 0);
+    let (mut last, mut acc) = (Instant::now(), 0.0);
     // until both are in the game and know the line, and a little longer: slow
     // machines get time
     let end = Instant::now() + Duration::from_secs(60);
@@ -422,7 +422,7 @@ fn host_migration() {
     let a = guests.pop().unwrap();
     let mut new_host: Option<Host<UdpTransport>> = None;
     let mut a = Some(a);
-    let (mut last, mut acc) = (Instant::now(), 0);
+    let (mut last, mut acc) = (Instant::now(), 0.0);
     let end = Instant::now() + Duration::from_secs(60);
     let mut wander_off = None;
     while Instant::now() < end && !wander_off.is_some_and(|t: Instant| t.elapsed() > Duration::from_secs(2)) {

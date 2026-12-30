@@ -555,8 +555,9 @@ fn civil() -> impl Iterator<Item = u8> {
     [0, 1, 2, 4].into_iter().chain(crate::folk::all().iter().map(|f| f.tribe))
 }
 
-/// Milliseconds of a tick.
-const TICK: i32 = crate::game::MS_PER_TICK as i32;
+/// A tick in the numbers that are changed and kept. It says 71 milliseconds, though a tick is a little longer: balances
+/// that are out, savegames, replays and presets have whole numbers of these, and must go on to mean the same ticks.
+const TICK: i32 = 71;
 /// Ticks between two looks at a resting building, an update of a plant.
 const REST: i32 = 14;
 const GROWTH: i32 = 31;

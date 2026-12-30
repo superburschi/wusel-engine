@@ -8,6 +8,7 @@ use super::news::{self, Spot};
 use super::{Ui, UiEvent};
 use crate::objects::{Sets, SpriteCache};
 use crate::sprite::{Batch, SpriteRef};
+use wusel_game::game::BEAT;
 use wusel_game::grid::Pos;
 use wusel_game::screen::News;
 use std::time::Instant;
@@ -139,7 +140,7 @@ fn original_messages() -> bool {
 
 /// Seconds of game time at tick `t` (`Game.Time`).
 pub fn game_seconds(t: u32) -> i64 {
-    (t as f32 * 0.071f32).trunc() as i64
+    BEAT.seconds(t) as i64
 }
 
 pub fn hms(s: i64) -> String {
@@ -150,8 +151,8 @@ pub fn hms(s: i64) -> String {
 /// for the hours, or the time left until game second `target`, whose last minute is large. (What is left is cut to
 /// whole seconds only at the end: with 589.5 s to go it says 589.)
 fn clock_text(target: i32, t: u32) -> (String, u8) {
-    let played = t as f32 * 0.071f32;
-    let s = if target == 0 { played } else { (target as f32 - played).max(0.0) }.trunc() as i64;
+    let ticks = if target == 0 { t } else { BEAT.ticks(target.max(0) as u64 * 1000).saturating_sub(t) };
+    let s = game_seconds(ticks);
     if target != 0 && s < 60 {
         return (s.to_string(), 13);
     }
@@ -1058,16 +1059,16 @@ mod tests {
     fn the_clock_of_the_original() {
         let at = |target: i32, t: u32| clock_text(target, t);
         assert_eq!(at(0, 0), ("00:00:00".into(), 6));
-        assert_eq!(at(0, 1760), ("00:02:04".into(), 6));
-        assert_eq!(at(0, 10 * 60 * 1000 / 71), ("00:09:59".into(), 6));
-        assert_eq!(at(0, 10 * 60 * 1000 / 71 + 1), ("00:10:00".into(), 6));
-        assert_eq!(at(0, 600_000), ("11:50:00".into(), 6));
+        assert_eq!(at(0, 1760), ("00:02:05".into(), 6));
+        assert_eq!(at(0, 10 * 840 - 1), ("00:09:59".into(), 6));
+        assert_eq!(at(0, 10 * 840), ("00:10:00".into(), 6));
+        assert_eq!(at(0, 600_000), ("11:54:17".into(), 6));
         // ten minutes to go: the first tick already takes the first second
         assert_eq!(at(600, 1), ("00:09:59".into(), 6));
         assert_eq!(at(600, 148), ("00:09:49".into(), 6));
         // the last minute, and what comes after it
-        assert_eq!(at(600, 7606), ("59".into(), 13));
-        assert_eq!(at(600, 8451), ("0".into(), 13));
+        assert_eq!(at(600, 7561), ("59".into(), 13));
+        assert_eq!(at(600, 8400), ("0".into(), 13));
         assert_eq!(at(600, 9000), ("0".into(), 13));
     }
 

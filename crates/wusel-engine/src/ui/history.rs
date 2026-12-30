@@ -1,5 +1,5 @@
 //! Statistics history and chart: three rings of 16 samples (15 minutes,
-//! one hour, four hours), sampled at tick 1 and every 840 ticks; the
+//! one hour, four hours), sampled at tick 1 and every minute; the
 //! statistics pages (containers 28, 75, 76) draw them into a 300×180
 //! owner-drawn control. The history belongs to the screen, no rule asks for it; a savegame
 //! has it beside the match ([`crate::savegame::Desk::curves`]). Where it is missing (an old
@@ -10,11 +10,11 @@ use super::panels::Stats;
 use crate::sprite::{Batch, SpriteRef};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use wusel_game::game::Game;
+use wusel_game::game::{BEAT, Game};
 use wusel_match::{Match, chronicle::Number};
 
 /// Ticks per game minute.
-pub const MINUTE: u32 = 840;
+pub const MINUTE: u32 = BEAT.minutes(1);
 /// Samples per ring.
 pub const SLOTS: usize = 16;
 
@@ -146,11 +146,9 @@ impl History {
         let known: Vec<_> = (1..=g.players.len() as u8)
             .map(|p| [Number::Land, Number::Settlers, Number::Soldiers, Number::Beaten].map(|n| m.chronicle().curve(p, n).collect::<Vec<_>>()))
             .collect();
-        let minutes = |minute: u32| (u64::from(minute * MINUTE) * u64::from(m.tick_ms()) / 60_000) as u32;
         // (no ring goes back farther than its sixteen steps)
         for minute in last.saturating_sub(SLOTS as u32 * 15)..=last {
-            let then = minutes(minute);
-            let at = |curve: &[(u32, u32)]| curve.iter().rev().find(|c| c.0 <= then).map_or(0, |c| c.1);
+            let at = |curve: &[(u32, u32)]| curve.iter().rev().find(|c| c.0 <= minute).map_or(0, |c| c.1);
             let of = |(p, [land, civilians, soldiers, kills]): (usize, &[Vec<(u32, u32)>; 4])| PlayerSample {
                 land: (u64::from(at(land)) * u64::from(shares.get(p).copied().unwrap_or(0)) / u64::from(points.get(p).copied().unwrap_or(0).max(1))) as u32,
                 civilians: at(civilians),
@@ -245,7 +243,7 @@ impl Ui {
         self.history.to_bytes()
     }
 
-    /// Sample at game tick 1 and every multiple of 840 ticks.
+    /// Sample at game tick 1 and every full minute.
     pub fn record_history(&mut self, g: &Game) {
         let last = match self.history.last_tick {
             Some(t) if t <= g.tick => t,

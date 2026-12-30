@@ -9,7 +9,7 @@ use crate::topics;
 use wusel_formats::gamedata::{BuildingInfo, JobNode};
 use wusel_formats::{defines, own};
 use wusel_game::dark::{self, play, set};
-use wusel_game::game::MS_PER_TICK;
+use wusel_game::game::BEAT;
 use wusel_game::ids::{building, good, house, plant, settler, task};
 use wusel_game::military::{DARK_TRIBE, PRIEST, bt};
 use wusel_game::nature::Search;
@@ -118,7 +118,7 @@ impl Reader<'_> {
     fn work(&self, list: Option<&i32>) -> u32 {
         let jobs = self.rules.data.jobs.get(usize::from(self.tribe));
         let nodes = list.and_then(|l| jobs?.get(l)).map_or(&[][..], |l| &l[..]);
-        nodes.iter().map(|n| self.ticks(n)).sum::<u32>() * MS_PER_TICK
+        BEAT.ms(nodes.iter().map(|n| self.ticks(n)).sum::<u32>()) as u32
     }
 
     fn ticks(&self, node: &JobNode) -> u32 {
@@ -142,13 +142,13 @@ impl Reader<'_> {
     /// Milliseconds from one piece of work to the next where nobody leaves the house, as a match takes
     /// them.
     fn round(&self) -> u32 {
-        production::round_ticks(self.rules, self.tribe, self.btype).unwrap_or(0) * MS_PER_TICK
+        BEAT.ms(production::round_ticks(self.rules, self.tribe, self.btype).unwrap_or(0)) as u32
     }
 
     /// The rest between two pieces of work, in milliseconds.
     fn pause(&self) -> u32 {
         // see `wusel_game::numbers`: two rounds more than the file says
-        (self.info.production_delay.max(0) as u32 + 2) * REST * MS_PER_TICK
+        BEAT.ms((self.info.production_delay.max(0) as u32 + 2) * REST) as u32
     }
 
     fn recipes(&self) -> Vec<Recipe> {
@@ -373,7 +373,7 @@ fn dark_house(h: &set::House) -> House {
             recipes.push(Recipe {
                 needs: vec![mana(price)],
                 makes: vec![made(unit)],
-                time: ticks * MS_PER_TICK,
+                time: BEAT.ms(ticks) as u32,
                 ..Recipe::default()
             });
         }

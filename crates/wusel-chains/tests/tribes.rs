@@ -121,7 +121,7 @@ fn wood_and_bread_go_the_way_everybody_knows() {
 }
 
 /// Settlers IV: a round as it was measured in the original (187 ticks for a Roman miller, 283 for a
-/// smelter of iron, 71 ms each), and the logs a Viking burns for one coal.
+/// smelter of iron, 14 a second), and the logs a Viking burns for one coal.
 #[test]
 fn some_facts_of_settlers_iv() {
     let of = |number: u8, house: &str| {
@@ -129,8 +129,8 @@ fn some_facts_of_settlers_iv() {
         Some(e.house(house).unwrap_or_else(|| panic!("no {house}")).recipes[0].clone())
     };
     let Some(mill) = of(0, "BUILDING_MILL") else { return };
-    assert_eq!(mill.time, 187 * 71);
-    assert_eq!(of(0, "BUILDING_SMELTIRON").unwrap().time, 283 * 71);
+    assert_eq!(mill.time, 187 * 1000 / 14);
+    assert_eq!(of(0, "BUILDING_SMELTIRON").unwrap().time, 283 * 1000 / 14);
     let coal = of(1, "BUILDING_CHARCOALMAKER").unwrap();
     assert_eq!((coal.needs[0].items().next().cloned(), coal.needs[0].count), (Some(good("GOOD_LOG")), 6));
     assert_eq!((coal.makes[0].item.clone(), coal.makes[0].count), (good("GOOD_COAL"), 1));
