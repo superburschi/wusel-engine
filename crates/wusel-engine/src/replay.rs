@@ -30,7 +30,7 @@ use wusel_game::rules::Rules as Rules4;
 use std::time::Duration;
 use wusel_input::action::Action;
 use wusel_match::live::Live;
-use wusel_match::setup::{Keeper, Map, Setup};
+use wusel_match::setup::{Map, Setup};
 use wusel_match::{GameId, Match, Order, Rulebook};
 use wusel_net::release::Rules;
 use crate::again::Choice;
@@ -2003,7 +2003,7 @@ mod tests {
         let at = v.tick();
         v.press(Control::PlayOn);
         v.advance(1.0, &mut acc, |_, _| {});
-        assert_eq!(v.choice().map(|s| s.keeper(1)), Some(Keeper::People));
+        assert_eq!(v.choice().map(|s| s.keeper(1)), Some(wusel_match::setup::Keeper::People));
         let (mut behind, begins) = (None, |v: Viewer| {
             let session = crate::session::Session::Replay(Box::new(v));
             assert!(crate::again::is_due(&session));
