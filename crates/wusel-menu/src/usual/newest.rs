@@ -85,7 +85,9 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Node {
     kids.push(column(vec![board(&told, &Letters::new(theme), (w, h - above - below - gap), room.touch)]).align(Align::Center, Align::Center).fill());
     for p in &parts {
         if let Body::Items(l) = &p.body {
-            kids.push(turning(l.items.iter().map(|i| for_a_hand(super::button(i, true), room.touch).least(280.0, 0.0)).collect()).align(Align::Center, Align::Center));
+            // (its place is kept while there is no button yet: nothing jumps when it comes)
+            let buttons = l.items.iter().map(|i| for_a_hand(super::button(i, true), room.touch).least(280.0, 0.0)).collect();
+            kids.push(turning(buttons).align(Align::Center, Align::Center).least(0.0, below - 6.0));
         }
     }
     let mut all = column(kids).gap(gap).fill();

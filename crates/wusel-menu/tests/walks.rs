@@ -5369,8 +5369,17 @@ fn the_newest_comes_first() {
     d.menu.world.news.retain(|n| n.version != "0.3.1");
     d.menu.world.news.insert(0, News { version: "99.0".into(), lines: ["• One: boats", "• Two: rafts", "• Three", "• Four"].map(String::from).into(), ..News::default() });
     d.menu.world.update = Update::Loading("99.0".into(), 0.42);
+    // the way past it is offered to whoever has waited for a while
+    d.menu.world.update_waits = false;
     d.menu.open(&mut d.ui, "update");
     d.wait(0.3);
+    assert!(d.at("play").is_none() && d.reads("42 %"));
+    let bar = d.ui.rect(id("update-bar"));
+    d.menu.world.update_waits = true;
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.3);
+    assert!(d.at("play").is_some());
+    assert_eq!(d.ui.rect(id("update-bar")), bar, "nothing jumps");
     // all of it, for there is room
     assert!(d.reads("Version 99.0 is here") && ["One: boats", "Two: rafts", "Three", "Four"].iter().all(|t| d.reads(t)) && !d.reads(" more") && d.reads("42 %"));
     d.menu.world.update = Update::Ready("99.0".into());
