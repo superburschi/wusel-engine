@@ -40,6 +40,8 @@ pub mod place {
     pub const FREE: Point = at(70, 70);
     pub const ENEMY: Point = at(30, 80);
     pub const STRONG_ENEMY: Point = at(40, 80);
+    /// Open water.
+    pub const SEA: Point = at(72, 90);
     /// Only with addons.
     pub const TEMPLE: Point = at(50, 80);
     pub const VINEYARD: Point = at(60, 80);
@@ -213,6 +215,8 @@ impl Demo {
             fixed_defenders: false,
             troops: Troops::Ranks,
         };
+        // The ship at the harbour is ready for its expedition.
+        demo.messages[4].news = News::ExpeditionReady;
         let order: Vec<Building> = Building::every().filter(|b| *b != Building::Headquarters).collect();
         demo.build_order = BuildOrder { custom: true, usual: order.clone(), order };
         let more = [
@@ -430,6 +434,7 @@ impl Game for Demo {
             place::HOME_FLAG => n.flag = Some(Flag { headquarters: true, ..Flag::default() }),
             place::ROAD => (n.road, n.donkeys) = (true, self.rules.donkey_roads),
             place::FREE => {}
+            place::SEA => n.free_for_flag = false,
             place::BAKERY => (n.free_for_flag, n.instead) = (false, Some(Size::House)),
             place::ENEMY | place::STRONG_ENEMY => {
                 let strong = at == place::STRONG_ENEMY;

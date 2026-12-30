@@ -10,12 +10,15 @@ use wusel_formats_s2::{Map, resolve};
 use wusel_s2::State;
 use wusel_s2::animals::Species;
 use wusel_s2::campaign::{self, Campaign, Character, Mission, Outcome, PageKind, Preset, TextFile, Trigger};
+use wusel_s2::commands::{Command, ShipOrder};
 use wusel_s2::data::{BuildingType as B, Good as G, Job as J, Quality};
 use wusel_s2::geometry::{Dir, Pt};
 use wusel_s2::ground::ResourceKind;
 use wusel_s2::notes::{Message, Note};
-use wusel_s2::opening::{Economy, Invasion};
+use wusel_s2::opening::{Economy, Invasion, connect};
+use wusel_s2::seas::ShipDir;
 use wusel_s2::settings::Control;
+use wusel_s2::ships::ShipState;
 use wusel_s2::statistics::Stat;
 
 fn roots() -> Vec<PathBuf> {
@@ -601,6 +604,98 @@ fn houses_of_the_start_stand_on_good_ground() {
                 assert_ne!(state.world.owner(flag), 0);
                 assert!(typ.info().needs != Quality::Mine);
             }
+        }
+    }
+}
+
+/// An own building of this kind at the best place that can be reached, the first in `places`.
+fn build_at(state: &mut State, typ: B, places: Vec<Pt>) -> Option<Pt> {
+    for at in places {
+        if state.command(0, &Command::Build { building: typ, at }).is_err() {
+            continue;
+        }
+        let flag = state.world.next(at, Dir::SE);
+        if connect(state, 0, flag) {
+            return Some(at);
+        }
+        let _ = state.command(0, &Command::DestroyFlag { at: flag });
+    }
+    None
+}
+
+/// The fourth chapter up to the first colony, as its hints tell it: the coast, a harbour, a
+/// shipyard, a ship, and an expedition that founds a harbour somewhere else.
+#[test]
+fn the_fourth_chapter_goes_to_sea() {
+    const END: u32 = 250_000;
+    const COAST: Pt = Pt { x: 10, y: 37 };
+    let mission = campaign::find("s2:roman", "4").unwrap();
+    for preset in [Preset::Vanilla, Preset::Recommended] {
+        for (root, map) in maps(mission) {
+            let mut state = campaign::start(&map, mission, preset, 3).unwrap();
+            let mut economy = Economy::new(0);
+            let (mut harbor, mut shipyard, mut ordered, mut sailed) = (None, None, None, None);
+            let mut founded = None;
+            let mut story = Vec::new();
+            while state.now() < END && founded.is_none() {
+                state.step();
+                for note in state.take_notes() {
+                    match note {
+                        Note::ShipBuilt { .. } => story.push((state.now(), "a ship")),
+                        Note::ExpeditionWaits { .. } => story.push((state.now(), "the expedition waits")),
+                        Note::ColonyFounded { .. } => founded = Some(state.now()),
+                        _ => {}
+                    }
+                }
+                if !state.now().is_multiple_of(200) {
+                    continue;
+                }
+                economy.go_on(&mut state);
+                let size = state.world.size();
+                if !state.mission.as_ref().unwrap().has_happened(1) {
+                    let waits = state.players[0].sites.iter().any(|&s| state.site(s).typ.is_military());
+                    if !waits {
+                        let mut places = state.places_for(0, B::Guardhouse, COAST, 20);
+                        places.sort_by_key(|&p| (size.distance(p, COAST), p.y, p.x));
+                        build_at(&mut state, B::Guardhouse, places);
+                    }
+                    continue;
+                }
+                if harbor.is_none() {
+                    let places = state.world.seas.harbors.iter().map(|h| h.pos).collect();
+                    harbor = build_at(&mut state, B::HarborBuilding, places);
+                    story.extend(harbor.map(|_| (state.now(), "a site for the harbour")));
+                }
+                let Some(harbor) = harbor else { continue };
+                if shipyard.is_none() {
+                    let places = state.places_for(0, B::Shipyard, harbor, 9);
+                    shipyard = build_at(&mut state, B::Shipyard, places);
+                }
+                if let Some(at) = shipyard {
+                    let _ = state.command(0, &Command::ShipyardMode { at, ships: true });
+                }
+                let stands = state.building_at(harbor).is_some_and(|id| state.is_harbor(id));
+                if ordered.is_none() && stands {
+                    state.command(0, &Command::Expedition { harbor, start: true }).unwrap();
+                    ordered = Some(state.now());
+                    story.push((state.now(), "the harbour stands, an expedition is ordered"));
+                }
+                let Some(&ship) = state.players[0].ships.first() else { continue };
+                if state.ship(ship).state != ShipState::ExpeditionWaiting {
+                    continue;
+                }
+                let order = if sailed.is_some() && state.can_settle(ship) {
+                    ShipOrder::Settle
+                } else {
+                    let way = ShipDir::ALL.into_iter().find(|&dir| state.next_harbor_place(ship, dir).is_some());
+                    sailed = Some(state.now());
+                    ShipOrder::Sail(way.unwrap_or_else(|| panic!("{root:?}, {preset:?}: no way to go, {story:?}")))
+                };
+                state.command(0, &Command::Ship { ship: 0, order }).unwrap();
+            }
+            println!("{root:?}, {preset:?}: {story:?}, founded {founded:?}");
+            assert!(founded.is_some(), "{root:?}, {preset:?}: no colony, {story:?}, shipyard {shipyard:?}");
+            sound(&state, "the fourth chapter");
         }
     }
 }
