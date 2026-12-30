@@ -677,8 +677,13 @@ impl Home {
         let newest = ready.newest && crate::updater::comes_first() && world.installing.is_none();
         let under = Under { before: newest, ..ready.under };
         let look = Look::new(screen(size).unit(), under);
-        if newest {
-            world.only = look.which.only(under);
+        // (they belong together: a menu that looks like one game and lists the matches of another helps nobody)
+        if !look.is_fixed() {
+            let only = look.which.only(under);
+            if world.only != only && !newest {
+                log::warn!("the menu was prepared for {:?} and is {:?} now", ready.look.0, look.which);
+            }
+            world.only = only;
         }
         let mut fonts = fonts();
         let pictures = match ready.look == (look.which, look.unit) && !ready.under.dressed {
