@@ -4,7 +4,7 @@
 
 use crate::desk::{SKINS, alone, screens};
 use wusel_ui::{
-    node::{Id, Sign, id},
+    node::{Column, Id, Len, Sign, id},
     page::{Body, Cell, Entry, Item, Items, Page, People, Person, Value},
     screen::Screen,
     ui::Ui,
@@ -123,6 +123,56 @@ fn nothing_is_cut_or_covered() {
         }
     }
     assert!(wrong.is_empty(), "{} mistakes:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// Who plays which settlement from here on.
+fn resume(count: u8) -> Page {
+    let column = |title: &str, w: Len, least: f32, align: f32, drop: u8| Column { title: title.into(), w, least, align, drop, above: false };
+    let columns = vec![
+        column("", Len::Units(56.0), 56.0, 0.0, 0),
+        column("Settlement", Len::Fill(1.0), 200.0, 0.0, 0),
+        column("People", Len::Units(150.0), 130.0, 0.0, 3),
+        column("Settlers", Len::Units(110.0), 90.0, 1.0, 2),
+        column("Soldiers", Len::Units(110.0), 90.0, 1.0, 1),
+        column("Team", Len::Units(130.0), 110.0, 0.0, 0),
+        column("Who plays", Len::Units(330.0), 250.0, 0.0, 0),
+    ];
+    let names = |all: &[&str]| all.iter().map(|n| (*n).into()).collect();
+    let mut choices = Vec::new();
+    let mut choice = |slot: &str, n: u8, all: &[&str]| {
+        let id = id(slot).at(n.into());
+        choices.push(Entry::new(id, "", "", Value::Choice { names: names(all), at: 0 }));
+        Cell::Press { id, name: all[0].into(), help: "".into() }
+    };
+    let rows = (1..=count).map(|n| {
+        let mut cells = vec![Cell::Place { number: n.into(), color: [200, 20 * (n % 12), 60, 255] }, Cell::Name("Someone with a long name".into()), Cell::Note("Africans".into())];
+        cells.extend([Cell::Note("1234".into()), Cell::Note("567".into()), choice("team", n, &["1", "2"])]);
+        cells.push(if n == 2 { Cell::Name("Anna".into()) } else { choice("keeper", n, &["Computer (normal)", "Nobody"]) });
+        Person { id: id("seat").at(n.into()), seat: (n == 2).then_some(0), who: Default::default(), cells, under: None }
+    });
+    let people = Body::People(People { id: id("resume"), columns, rows: rows.collect() });
+    let page = Page { note: "You play Someone with a long name. The replay stays as it is.".into(), ..page("Play on from 1:06:40") };
+    page.with("resume", people).with("choices", Body::Options(choices.into())).with("foot", buttons("foot", &[("Back", None, ""), ("Play", None, "")]))
+}
+
+/// Who plays on is a table with everybody in it, as far as the screen has room for them.
+#[test]
+fn all_settlements_can_be_chosen() {
+    for (name, screen) in views() {
+        for skin in SKINS {
+            for count in [2, 8, 20] {
+                let ui = alone(skin, "en", screen, resume(count));
+                assert_eq!(ui.problems(), Vec::<String>::new(), "{count}, {name}, {skin}");
+                let (p, s) = (ui.panels()[0], ui.screen());
+                let foot = ui.rect(id("foot").at(0)).unwrap();
+                assert!(foot.bottom() <= p.bottom() && p.bottom() <= s.h, "{count}, {name}, {skin}: {foot:?} {p:?}");
+                let last = ui.rect(id("seat").at(count.into())).unwrap();
+                let all = last.bottom() <= foot.y;
+                assert!(all || p.h > 0.8 * s.area().h, "{count}, {name}, {skin}: {last:?} {foot:?} {p:?}");
+                assert!(all || count > 2 && !(count == 8 && ["desktop", "tv", "uhd"].contains(&name)), "{count}, {name}, {skin}: {last:?} {foot:?}");
+            }
+        }
+    }
 }
 
 /// At the upper edge, in the middle, and small.
