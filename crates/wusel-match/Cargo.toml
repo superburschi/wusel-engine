@@ -19,6 +19,11 @@ path = "tests/ai.rs"
 name = "wl_on_s2"
 path = "tests/wl_on_s2.rs"
 
+# (alone: it chooses the folder of Settlers IV, and other tests would read there)
+[[test]]
+name = "folders"
+path = "tests/folders.rs"
+
 [dependencies]
 bincode = "1"
 serde = { version = "1", features = ["derive"] }
