@@ -397,6 +397,8 @@ pub const OPTIONS: &[Opt] = &[
     local("map_words", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     // (before there was a third way, 0 and 1 were off and on)
     local("explain_beside", C::Interface, &[S4], EXPLAIN, [0, 3, 3]),
+    // Settlers IV has it in `explain_beside`; the original of the others shows the name at once
+    local("tips_rest", C::Interface, &[S1, S2, S3, Widelands], Kind::Switch, [0, 1, 1]),
     local("report_button", C::Interface, ALL, Kind::Switch, [0, 1, 1]),
     personal("touch_buttons", C::Interface, &[S1, S2, S4, Widelands], Kind::Switch, [0, 1, 1]),
     local("replays", C::Interface, ALL, Kind::Switch, [0, 0, 1]),
