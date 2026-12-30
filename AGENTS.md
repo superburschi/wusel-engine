@@ -284,6 +284,11 @@ compares whole matches of all games. Everything random in such a part needs a ge
 its own that follows from the state of the match (`crates/wusel-game/src/ai/desk.rs`: how the
 computer players of Settlers IV think at the same time).
 
+How long a tick is says `wusel_game::beat::Beat`, as how many make a second: 14 in Settlers IV, 20 in the others, and at
+normal speed a second of a match is a real one. Ask `Match::beat()` (or `game::BEAT` in the rules of Settlers IV) to turn
+ticks into time or time into ticks, always from the number of ticks, never by adding up rounded milliseconds. `Beat::length`
+is a decimal number for pictures and the pace of the window, never for rules.
+
 The picture does not wait for the match: where ticks take long, `wusel_match::live::Live` computes
 the next one from a copy of the match on another thread, while this one is still drawn. Replays
 and autosaves are packed from such copies, too. A copy costs next to nothing as long as the long
