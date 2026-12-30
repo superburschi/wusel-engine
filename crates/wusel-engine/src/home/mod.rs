@@ -1228,18 +1228,14 @@ impl Home {
         if self.input.devices.pads().next().is_some() { 1.0 / 60.0 } else { 0.05 }
     }
 
-    /// The menu begins: with the look it has, not with that of the page before it ([`Under::before`]). Nobody waits longer
-    /// for it than a moment.
-    pub(super) fn look_of_the_menu(&mut self) {
+    /// The menu begins: with the look it has, not with that of the page before it ([`Under::before`]). True: that is still
+    /// being drawn.
+    pub(super) fn look_of_the_menu(&mut self) -> bool {
         if !std::mem::take(&mut self.under.before) {
-            return;
+            return false;
         }
-        let since = std::time::Instant::now();
         self.change_look(self.ui.screen());
-        while self.changing.is_some() && since.elapsed().as_secs() < 3 {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            self.change_look(self.ui.screen());
-        }
+        self.changing.is_some()
     }
 
     /// Another look, or this one for another size of the screen. It is drawn beside the pages,
