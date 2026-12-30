@@ -3600,10 +3600,10 @@ fn the_first_choice_leads_into_the_menu_of_the_game() {
     };
     let page = started().menu.shown().clone();
     let Some(Body::Items(games)) = page.part("main") else { panic!("no games") };
-    assert_eq!(games.items.iter().map(|i| &*i.badge).collect::<Vec<_>>(), ["I", "II", "W", "III", "IV"]);
+    assert_eq!(games.items.iter().map(|i| &*i.badge).collect::<Vec<_>>(), ["I", "II", "III", "IV"]);
     assert!(page.part("act").is_none() && !games.items.iter().any(|i| i.id == id("quit")), "a tap on a game goes on");
     // (with a controller one press is enough: the first that is here)
-    assert!(games.items[3].first && games.chosen.is_none());
+    assert!(games.items[2].first && games.chosen.is_none());
     let mut d = started();
     d.click("look:s3");
     assert_eq!((d.menu.page(), d.menu.world.only), ("start", Some(GameId::S3)));
@@ -3837,8 +3837,8 @@ fn one_game_has_its_own_menu_at_once() {
     assert_eq!(welcomed(&d), 0);
 }
 
-/// Widelands alone is one game, too; with two somebody has to choose, and one that lacks something is
-/// told before the other one begins.
+/// Widelands alone is one game, too, and beside another one it is no choice; with two somebody has to
+/// choose, and one that lacks something is told before the other one begins.
 #[test]
 fn which_games_are_one() {
     // (the client has not settled it here)
@@ -3847,14 +3847,14 @@ fn which_games_are_one() {
     assert_eq!(d.asked(|o| *o == Out::Original(GameId::Wl)), 1);
     assert_eq!(d.asked(|o| *o == Out::Set { key: "menu".into(), value: 0 }), 1);
     assert!(d.reads("What the program does by itself"));
-    for two in ["both", "found"] {
-        d = begun(one_game(two, 1));
-        assert_eq!((d.menu.page(), d.menu.world.first), ("games", true), "{two}");
-        assert_eq!(d.asked(|o| matches!(o, Out::Original(_) | Out::Set { .. })), 0);
-        d.click("look:s4");
-        d.wait(0.5);
-        assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Welcomed)), ("landscape", 1));
-    }
+    d = begun(one_game("both", 1));
+    assert_eq!((d.menu.page(), d.menu.world.only), ("landscape", Some(GameId::S4)));
+    d = begun(one_game("found", 1));
+    assert_eq!((d.menu.page(), d.menu.world.first), ("games", true));
+    assert_eq!(d.asked(|o| matches!(o, Out::Original(_) | Out::Set { .. })), 0);
+    d.click("look:s4");
+    d.wait(0.5);
+    assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Welcomed)), ("landscape", 1));
     // (`Home` begins with the files then)
     let mut d = from_the_files(one_game("half", 1));
     d.click("go-on");
@@ -3989,7 +3989,7 @@ fn the_menu_of_an_original_game() {
     d.wait(0.3);
     d.click("games");
     assert_eq!(d.menu.page(), "games");
-    assert_eq!(names(&d, "main").len(), 5);
+    assert_eq!(names(&d, "main").len(), 4);
     d.click("sources");
     assert_eq!(d.menu.page(), "sources");
 
