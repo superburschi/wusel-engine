@@ -226,7 +226,7 @@ impl Ui {
 
     /// How often the match is saved by itself.
     pub(super) fn autosave_text(&self) -> String {
-        match crate::settings::get().autosave_minutes {
+        match crate::settings::now().autosave_minutes {
             0 => tr!("ui-autosave-off"),
             m => tr!("ui-autosave-every", count = m),
         }

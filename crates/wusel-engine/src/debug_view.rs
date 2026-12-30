@@ -395,7 +395,7 @@ impl DebugView {
 
     /// Draws the page over the picture of the match.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, target: &wgpu::TextureView, size: (u32, u32), session: &Session, under: Option<Under>, looks: Looks, beside: Beside) {
+    pub fn draw(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, target: &wgpu::TextureView, size: (u32, u32), session: &Session, under: impl FnOnce() -> Option<Under>, looks: Looks, beside: Beside) {
         self.follow(session);
         // a small sign that the match counts for nothing
         match session.running().cheats().used() {
@@ -406,8 +406,8 @@ impl DebugView {
         self.strip.render(gpu, format, target, size);
     }
 
-    /// Everything about the strip but its picture.
-    fn show_strip(&mut self, size: (u32, u32), session: &Session, under: Option<Under>, looks: Looks, beside: Beside) {
+    /// Everything about the strip but its picture. `under` is only asked where it is told.
+    fn show_strip(&mut self, size: (u32, u32), session: &Session, under: impl FnOnce() -> Option<Under>, looks: Looks, beside: Beside) {
         let m = session.running();
         // (first everybody knows it)
         let known = |p: &u8| *p == 0 || !m.plays(*p) || m.cheats().has_debug_view(*p);
@@ -436,7 +436,7 @@ impl DebugView {
         let mut groups = Vec::new();
         if self.open {
             // (in a match against others that would tell what the fog and disguises hide)
-            let [place, things] = under.filter(|_| look::may(session)).and_then(|u| about(m, &u)).unwrap_or_default();
+            let [place, things] = look::may(session).then(under).flatten().and_then(|u| about(m, &u)).unwrap_or_default();
             let raw = if self.raw { self.lines.raw.iter().cloned().chain(things).collect() } else { Vec::new() };
             let all = [
                 ("debug-group-match", self.lines.game.clone()),

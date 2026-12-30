@@ -179,6 +179,12 @@ fn worn(spot: vec2f, dot: f32) -> f32 {
     return textureSampleLevel(roads, pictures, at, log2(max(dot * look.net.w, 1.0))).r;
 }
 
+// What is withered has the same shapes in other colours: grass the darkest, snow as before
+fn withered(colour: vec3f, dead: f32, turf: f32, snow: f32) -> vec3f {
+    let grey = mix(vec3f(dot(colour, vec3f(0.3, 0.55, 0.15))), colour, 0.38);
+    return mix(colour, grey * mix(vec3f(0.58, 0.59, 0.42), vec3f(0.24, 0.215, 0.22), turf), dead * (1.0 - snow));
+}
+
 // Cracks through which lava glows: how close their middle is
 fn veins(p: vec2f, size: f32) -> f32 {
     let q = p / look.shallow.w;
@@ -243,7 +249,7 @@ fn fs_page(in: Page) -> Baked {
         a.x -= other;
         c.z += other;
         let bare_spot = hills_of(q * vec2f(0.27, 0.42) + 71.0, size - 1.5).x * 0.75 + hills_of(q * 0.07 + 13.0, size - 3.8).x * 0.35 + 0.08 * rag.x;
-        let bald = a.x * smoothstep(0.915, 0.94, bare_spot);
+        let bald = a.x * smoothstep(0.915, 0.94, bare_spot) * look.more.y;
         a.x -= bald;
         c.y += bald;
     }
@@ -303,6 +309,8 @@ fn fs_page(in: Page) -> Baked {
     colour *= 1.0 - 0.5 * smoothstep(0.0, 0.25, turf) * smoothstep(0.85, 0.3, turf);
 
     colour *= 1.0 - 0.5 * track;
+    let snow = dot(much * part, select(vec4f(0.0), vec4f(1.0), layers == vec4i(SNOW)));
+    colour = withered(colour, smoothstep(0.2, 0.8, mix_c.w + 0.25 * rag.x), turf, snow);
 
     // Wet ground, as high as a wave comes, is darker and shines; so does what stands in the hollows
     // of a swamp
@@ -419,6 +427,8 @@ fn fs_page_once(in: Page) -> Baked {
     var colour = much.x * one.rgb * mix(vec3f(grey), green, grassy.x) + much.y * two.rgb * mix(vec3f(grey), green, grassy.y);
     let turf = dot(much, grassy);
     colour *= (1.0 - 0.5 * smoothstep(0.0, 0.25, turf) * smoothstep(0.85, 0.3, turf)) * (1.0 - 0.5 * track);
+    let snow = dot(much, select(vec2f(0.0), vec2f(1.0), layers == vec2i(SNOW)));
+    colour = withered(colour, smoothstep(0.2, 0.8, mix_c.w + 0.25 * rag.x), turf, snow);
     var glow = 0.0;
     let lava = dot(much, select(vec2f(0.0), vec2f(1.0), layers == vec2i(LAVA)));
     if lava > 0.0 {

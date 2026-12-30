@@ -8,7 +8,8 @@ use wusel_game::grid::{Pos, Spiral, hex_dist};
 use wusel_game::ids::building;
 use wusel_players::ranges;
 
-use super::{Batch, Gpu, Scene, landscape, to_screen};
+use super::eye::Eye;
+use super::{Batch, Gpu, Scene};
 use crate::mil_view::SOLDIERS;
 use crate::ui::UiEvent;
 
@@ -146,8 +147,9 @@ impl Scene {
     pub(super) fn select_soldiers(&mut self) -> bool {
         let (w, h) = self.view;
         let limit = self.session.game().max_group();
+        let eye = self.eye(w, h);
         let seen = |id: Id| {
-            self.unit_screen(id, w, h).is_some_and(|p| p[0] >= 0.0 && p[1] >= 0.0 && p[0] < w as f32 && p[1] < h as f32)
+            self.unit_screen(&eye, id).is_some_and(|(p, _)| p[0] >= 0.0 && p[1] >= 0.0 && p[0] < w as f32 && p[1] < h as f32)
         };
         let mut all = self.own_units();
         all.retain(|x| x.1.class == SOLDIERS && seen(x.0));
@@ -281,10 +283,8 @@ impl Scene {
         let range = g.numbers().tower_range;
         // (a field is less than 32 pixels wide)
         let edge = 32.0 * range as f32 * self.camera.zoom;
-        let in_view = |p: Pos| {
-            let [x, y] = to_screen(&self.camera, w, h, landscape::point_pos(p.x as u32, p.y as u32, g.world.height[g.world.idx(p)]));
-            x > -edge && y > -edge && x < w as f32 + edge && y < h as f32 + edge
-        };
+        let eye = self.eye(w, h);
+        let in_view = |p: Pos| eye.inside(&g.world, p, 0.0, edge).is_some();
         let of = |own: bool| {
             let owned = |owner: u8| if own { owner == self.player } else { owner != 0 && g.alliance(owner) != g.alliance(self.player) };
             let seen = |p: Pos| own || self.mil.fog.as_ref().is_none_or(|f| f.visible(p));
@@ -298,13 +298,12 @@ impl Scene {
 
     fn draw_rings(&mut self, gpu: &Gpu, (w, h): (u32, u32), rings: &[Ring], size: f32) {
         let white = self.white(gpu);
-        let camera = self.over_land(w, h);
+        let eye = Eye::new(&self.solid, self.over_land(w, h), (w, h));
         let world = &self.session.game().world;
         let batch: &mut Batch = &mut self.ui_batch;
         for (centre, places, [r, g, b]) in rings {
             let on_screen = |dx: i32, dy: i32| {
-                let at = Some(centre.offset(dx, dy)).filter(|p| world.inside(*p))?;
-                Some(to_screen(&camera, w, h, landscape::point_pos(at.x as u32, at.y as u32, world.height[world.idx(at)])))
+                eye.place(world, Some(centre.offset(dx, dy)).filter(|p| world.inside(*p))?, 0.0)
             };
             for [x, y] in ranges::dots(places, on_screen, ranges::gap(size)) {
                 if x > -size && y > -size && x < w as f32 && y < h as f32 {

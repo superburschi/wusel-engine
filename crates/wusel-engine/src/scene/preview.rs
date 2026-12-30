@@ -26,6 +26,13 @@ pub(super) struct Preview {
     tint: [u8; 4],
 }
 
+impl Preview {
+    /// Can it stand there?
+    pub fn fits(&self) -> bool {
+        self.tint != WRONG
+    }
+}
+
 /// How it is painted where it fits and where it does not; `more`: with the option.
 fn tint(fits: bool, more: bool) -> Option<[u8; 4]> {
     match (fits, more) {

@@ -1,4 +1,5 @@
 {
+ "The Settlers IV: matches can be shown in 3D, too, from every side and even on foot, with all peoples, ships, war machines and magic (experimental). This needs The Settlers II: 10th Anniversary as well. 3D stands among the graphics: in the small menu (F9), or under “Other graphics” on the page with the game's graphics settings": "工人物语4：对局也可以用 3D 显示，可从任何角度观看，甚至可以步行游览，所有民族、船只、战争器械和魔法都有（实验性）。还需要《工人物语2：十周年纪念版》。3D 就在画面选项中：小菜单（F9）里，或游戏画面设置页的“切换画面”下",
  "The Settlers IV: two balances of Settlers United are presets now, UBO and UBO Preview, and all older versions are there as well. A match, a save and a replay keep the version they began with.": "工人物语4：Settlers United 的两种平衡现在是预设：UBO 和 UBO Preview，所有旧版本也都在。对局、存档和回放会保持开始时的版本。",
  "The Settlers IV: many more numbers can be changed, for example armour, sight, the price of each spell and what a match begins with; and rules such as spells that help allies.": "工人物语4：可以更改的数值多了很多，例如护甲、视野、每个法术的价格和开局物资；还有对盟友生效的法术等规则。",
  "The Settlers IV: the Trojans' strong gates only protect the caster's own towers, and invisibility is not wasted on people who are invisible already, as in the original.": "工人物语4：特洛伊人的坚固大门只保护自己的塔楼，隐身也不再浪费在已经隐身的人身上，与原版一致。",
@@ -1164,6 +1165,9 @@
  "Windows: installing and updating wait while a virus scanner is still reading the new program, instead of giving up": "Windows：杀毒软件仍在读取新程序时，安装和更新会等待，而不是直接放弃",
  "Phones and small screens: only the frames within a menu page scroll, no longer the whole page as well": "手机和小屏幕：菜单页面中只有各个框会滚动，整个页面不再跟着滚动",
  "The Settlers IV: matches start again when Settlers III lies in the same folder beside the program; its folder was taken for IV": "工人物语4：当《工人物语3》与它放在程序旁的同一文件夹中时，对局又能开始了；之前误把3代的文件夹当成了4代的",
+ "Settlers I and II in 3D: seen from far above, the land is clear and no longer lost in haze": "工人物语 I 和 II 的 3D 模式：从高空俯瞰时地形清晰可见，不再淹没在雾气中",
+ "The Settlers IV in 3D needs newer models than Settlers I and II: the game asks before it loads them once (61 MB)": "工人物语4 的 3D 模式需要比工人物语 I 和 II 更新的模型：游戏会先询问，然后一次性下载（61 MB）",
+ "3D: another level of detail is there at once, without loading the land again, and less graphics memory is needed": "3D：切换细节级别立即生效，无需重新加载地形，并且占用的显存更少",
  "The page about a new version has Wusel's own look at the start": "启动时的新版本页面采用 Wusel 自己的外观",
  "Settlers IV: Alt+Q puts a building site first, Shift+Alt+Q all of its kind, and Ctrl+Q takes that back everywhere.": "工人物语4：Alt+Q 优先建造一处工地，Shift+Alt+Q 优先建造所有同类工地，Ctrl+Q 全部取消。",
  "The Settlers IV: maps you have made or added are found at once and shown slanted like all others": "工人物语4：自制或添加的地图会立即被找到，并像其他地图一样倾斜显示",

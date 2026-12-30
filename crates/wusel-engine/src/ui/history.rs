@@ -262,7 +262,7 @@ impl Ui {
         if !due {
             return;
         }
-        let s = self.stats(g, true);
+        let s = self.stats(g, 0, true);
         let smp = self.sample(g, &s);
         self.history.push(&smp);
         self.history.all.insert(g.tick, smp);

@@ -2118,6 +2118,7 @@ page-ask-cheats-yes = 作弊
 page-ask-3d = 用 3D 显示地图？
 page-ask-3d-text = 你可以从各个方向观看土地、房屋和居民：按住鼠标中键并移动鼠标。此功能仍在试用中。随时可在同一选择中回到 2D。
 page-ask-3d-load = 所需的树木、石头和地面只需下载一次（{ $size } MB），期间游戏继续进行。
+page-ask-3d-renew = 现有的 3D 模型属于旧版本：这片土地上会缺少很多东西。新模型只需下载一次（{ $size } MB），期间游戏以 2D 继续进行。
 page-ask-3d-on = 开启
 page-ask-3d-do = 下载并开启
 page-need-3d = 3D 还需要另一款游戏

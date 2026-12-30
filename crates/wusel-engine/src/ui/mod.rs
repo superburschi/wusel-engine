@@ -156,6 +156,8 @@ pub(super) enum Local {
     ShamanCast(u8),
     /// Pick the trade destination of this building on the map.
     TradePick(Id),
+    /// The choice of graphics opens or closes.
+    SwitchLook,
     /// All settings, over the match.
     Settings,
     /// Write to the makers of the program.
@@ -460,6 +462,10 @@ pub struct Ui {
     zoom_wish: Option<i32>,
     /// Map cell at the screen centre (set by the scene every frame).
     pub view_center: Option<wusel_game::grid::Pos>,
+    /// The state of the match that comes next ([`crate::session::Session::moment`]). `None`: nobody says.
+    pub moment: Option<u64>,
+    /// What was counted in it: for whom, in which part of the land, everything.
+    counted: crate::kept::Kept<(u64, u8, u32, bool), std::sync::Arc<panels::Stats>>,
     /// The next click on the map sets a patrol point.
     patrol: bool,
     /// Building type → display name (from the build buttons' tooltips).
@@ -807,6 +813,8 @@ impl Ui {
             apart: Vec::new(),
             asked_since: None,
             view_center: None,
+            moment: None,
+            counted: Default::default(),
             minimap_mask: panels::first_marks(),
             zoom_wish: None,
             snap: panels::Snap::default(),
@@ -1425,6 +1433,7 @@ impl Ui {
                 Some(Local::Turn { key, to }) => crate::options::choose([(key, to)]),
                 Some(Local::Take(line)) => self.take_line(line),
                 Some(Local::Find(what)) => self.look_for(what),
+                Some(Local::SwitchLook) => return Some(UiEvent::SwitchLook),
                 Some(Local::Settings) => return Some(UiEvent::Settings),
                 Some(Local::Report) => return Some(UiEvent::Report),
                 Some(Local::Leave | Local::SaveAndLeave | Local::GiveUp) if self.just_asked() => {}

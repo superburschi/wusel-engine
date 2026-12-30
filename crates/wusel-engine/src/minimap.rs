@@ -11,6 +11,7 @@
 //! The option `large_map` shows the same over the match, some times as large ([`Shape::large`]).
 
 use std::borrow::Cow;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use wusel_game::entity::{Entity, Kind};
@@ -21,6 +22,7 @@ use wusel_match::mixed::{Somebody, What};
 use wusel_players::Numbers;
 
 use crate::disguise;
+use crate::kept::Kept;
 use crate::worn::Worn;
 
 /// Where the parallelogram lies in its picture: pixel (0, 0) of the map at (x, y), `n` pixels a
@@ -362,6 +364,8 @@ pub struct Minimap {
     /// What the whole of it was drawn for: another player, filter or map begins anew.
     drawn: Option<(u8, Option<u8>, u8, bool, bool, (i32, i32))>,
     numbers: Option<Numbers>,
+    /// For the state of the match, and whoever looks at it how.
+    people: Kept<(u64, u8, Option<u8>, u8, bool, Option<(u8, u64)>), Arc<Vec<([f32; 2], [u8; 3])>>>,
 }
 
 impl Default for Minimap {
@@ -380,7 +384,18 @@ impl Minimap {
             due: Instant::now(),
             drawn: None,
             numbers: None,
+            people: Kept::default(),
         }
+    }
+
+    /// [`people`] of the match in the state `moment`, if they are drawn anew in every picture.
+    pub fn people(&mut self, moment: u64, shown: &Shown, others: impl FnOnce() -> Vec<Somebody>) -> Arc<Vec<([f32; 2], [u8; 3])>> {
+        if !shown.live {
+            return Arc::default();
+        }
+        let fog = shown.fog.map(|f| (f.player, f.version));
+        let key = (moment, shown.me, shown.viewer, shown.mask, shown.marks, fog);
+        self.people.get(Some(key), || Arc::new(people(self.shape, shown, &others()))).clone()
     }
 
     /// Renews what is due. `others`: who there is of the other games in the match. The new

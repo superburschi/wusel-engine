@@ -368,7 +368,7 @@ impl Ui {
         let open = if bar { !self.news.is_folded() } else { self.message_window().is_some() };
         // "Show messages" (PopupAllMsgs): every update pops the window open (the folded bar has a
         // line for it: `news`)
-        let urgent = urgent || (new && crate::settings::get().show_messages && !bar);
+        let urgent = urgent || (new && crate::settings::now().show_messages && !bar);
         if urgent && !open {
             if bar {
                 self.script.blink = true;

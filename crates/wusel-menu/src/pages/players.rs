@@ -21,6 +21,19 @@ use wusel_ui::{
 /// The two that have a button of their own beside the list.
 const FIRST: [&str; 2] = ["play", "look"];
 
+/// What it takes to see the land of a match in 3D.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Solid<'a> {
+    /// Everything is here.
+    Ready,
+    /// So many megabytes have to be loaded.
+    Load(u32),
+    /// The same for somebody who has what an older version of the program needed.
+    Renew(u32),
+    /// This game has to come first.
+    Buy(&'a str),
+}
+
 impl Menu {
     fn player_items(&self) -> Items {
         self.kept("player-list", &self.at.players, || {
@@ -138,18 +151,16 @@ impl Menu {
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Cheats));
     }
 
-    /// Whether they want the land of their match in 3D. `lacks`: the game that has to come first, else
-    /// `megabytes` to load for it.
-    pub fn ask_solid(&mut self, ui: &mut Ui, lacks: Option<&str>, megabytes: Option<u32>) {
-        if let Some(source) = lacks {
-            return self.sell_solid(ui, source);
-        }
-        let (more, yes) = match megabytes {
-            Some(n) => (Some(self.tw("ask-3d-load", &[("size", &n.to_string())])), "ask-3d-do"),
-            None => (None, "ask-3d-on"),
+    /// Whether they want the land of their match in 3D.
+    pub fn ask_solid(&mut self, ui: &mut Ui, needs: Solid) {
+        let with_size = |key: &str, n: u32| self.tw(key, &[("size", &n.to_string())]);
+        let (text, answers) = match needs {
+            Solid::Buy(source) => return self.sell_solid(ui, source),
+            Solid::Ready => (self.t("ask-3d-text"), ["no", "ask-3d-on"]),
+            Solid::Load(n) => ([self.t("ask-3d-text"), with_size("ask-3d-load", n)].join("\n\n"), ["no", "ask-3d-do"]),
+            Solid::Renew(n) => (with_size("ask-3d-renew", n), ["later", "download"]),
         };
-        let text = [Some(self.t("ask-3d-text")), more].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
-        let q = Question { text, ..self.question("ask-3d", "", &["no", yes]) };
+        let q = Question { text, ..self.question("ask-3d", "", &answers) };
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Solid));
     }
 

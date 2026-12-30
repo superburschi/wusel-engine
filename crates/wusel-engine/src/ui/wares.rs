@@ -107,7 +107,7 @@ impl Ui {
             self.wares = Wares { target: self.wares.target, ..Wares::default() };
             return;
         }
-        self.wares.shown.get_or_insert_with(|| crate::settings::get().show_free);
+        self.wares.shown.get_or_insert_with(|| crate::settings::now().show_free);
         let goods = self.counted_goods();
         let all = goods.iter().map(|g| usize::from(*g) + 1).max().unwrap_or(0);
         self.wares.free.resize(all, None);

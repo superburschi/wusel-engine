@@ -158,7 +158,7 @@ enum Size {
 impl Size {
     /// As the player left it.
     fn kept() -> Size {
-        match crate::settings::get().message_bar {
+        match crate::settings::now().message_bar {
             1 => Size::Open,
             2 => Size::Large,
             // (the one window is there until somebody closes it)
@@ -596,7 +596,7 @@ impl Ui {
     fn headline(&self, both: bool) -> Vec<Entry> {
         let notes = || self.script.messages.iter().enumerate().filter(|(_, m)| !m.hidden && !m.done);
         // (who does not want them shown at once has the number beside the sign)
-        let shows = crate::settings::get().show_messages;
+        let shows = crate::settings::now().show_messages;
         let first = notes().rfind(|(_, m)| m.forced || shows && sort_of(m.kind) == FIGHT);
         let note = first.or_else(|| notes().next_back().filter(|_| shows)).map(|(n, m)| (Entry::Note(n), m.tick));
         let talk = self.news.chat.len().checked_sub(1).filter(|n| *n >= self.news.cleared && self.news.talks()).map(|n| (Entry::Talk(n), self.news.chat[n].tick));
@@ -820,7 +820,7 @@ impl Ui {
         let (folded, touch, pointer) = (size == Size::Folded, self.touch, self.pointer);
         let over = |at: [f32; 4]| !touch && inside(at, pointer);
         // (who does not want messages shown at once is called by the sign)
-        let calls = folded && self.script.blink && !crate::settings::get().show_messages;
+        let calls = folded && self.script.blink && !crate::settings::now().show_messages;
         let lists = [(Tab::All, Sign::All, tr!("messages-all")), (Tab::Chat, Sign::Talk, tr!("messages-chat")), (Tab::Notes, Sign::Note, tr!("messages-notes"))];
         for (((tab, sign, name), at), count) in lists.into_iter().zip(head.tabs).zip(numbers) {
             let open = !folded && tab == now;

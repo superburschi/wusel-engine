@@ -4,12 +4,13 @@
 //! The Settlers IV (`WUSEL_DATA`) and the free pictures and plants (`WUSEL_DATA_3D`).
 
 use crate::common::*;
-use crate::solid::{hold, options, points_right, solid_of, turn};
+use crate::solid::{differs, hold, options, points_right, sharpest, solid_of, turn};
 use crate::table::settlement;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use wusel_input::key::Key;
 use wusel_models_s2ng::Tenth;
-use wusel_play_s2::Solid;
+use wusel_play_s2::{Detail, Solid};
 use wusel_view_3d::free::Files;
 use wusel_view_3d::view::Sources;
 
@@ -108,4 +109,34 @@ fn flags_behind_houses_are_pointed_at() {
     }
     let all = roofs.len();
     assert!(all > 3 && many * 2 > all, "{many} of {all} roofs");
+}
+
+/// There can be more or less to be seen without all of it being loaded again, if what is there is fine enough. Then it
+/// looks as if it had been loaded like that.
+#[test]
+fn coarser_ones_need_not_be_loaded_again() {
+    let (Some(sources), Some(gpu), Some(folder)) = (sources(), gpu(), folders().into_iter().next()) else { return };
+    let look = |levels: [usize; 3]| {
+        let mut desk = Desk::new(gpu.clone(), folder.clone(), settlement(9000), &[Some(0)], options(true), (1200, 800));
+        let (asked, sources) = (Arc::new(AtomicUsize::new(0)), sources.clone());
+        let count = asked.clone();
+        desk.table.set_solid(Some(Arc::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            Ok(sources.clone())
+        })));
+        levels.map(|level| {
+            desk.table.set_solid_detail(Detail { wanted: Some(level), known: None });
+            desk.table.finish_solid(&desk.gpu, &desk.state);
+            assert_eq!(desk.table.solid(), Solid::On);
+            (sharpest(&mut desk, &format!("tenth-{}-{level}", levels[0])), asked.load(Ordering::Relaxed))
+        })
+    };
+    let [fine, less, again] = look([0, 2, 0]);
+    let [coarse, least, back] = look([2, 3, 2]);
+    assert_eq!([&fine, &less, &again, &coarse, &least, &back].map(|p| p.1), [1; 6], "it was loaded again");
+    for (what, a, b) in [("as it was", &fine, &again), ("coarser", &less, &coarse), ("coarser and back", &back, &coarse)] {
+        let other = differs(&a.0, &b.0);
+        assert!(other < 0.03, "{what}: {other} are others");
+    }
+    assert_eq!(look([1, 0, 1]).map(|p| p.1), [1, 2, 2], "finer ones are");
 }

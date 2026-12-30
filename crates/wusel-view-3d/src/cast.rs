@@ -115,6 +115,8 @@ pub struct Cast {
     /// What grows, for when it moves: figures of the kinds in stock
     grown: Table<usize, usize>,
     nobody: Act,
+    /// The radius of the largest person and of the largest animal
+    pub largest: [f32; 2],
 }
 
 /// Bones that clips are for, and the grips on them.
@@ -166,11 +168,18 @@ fn carries(doing: Doing) -> bool {
     matches!(doing, Doing::Stand | Doing::Walk | Doing::Pickup | Doing::PutDown)
 }
 
-/// Everybody there may be in a match of these peoples.
-pub fn everybody(folks: &BTreeSet<Folk>) -> Vec<Who> {
+/// Soldiers with a weapon in the hand walk and fight as they do without: it is no load for them.
+fn armed(who: Who, ware: Ware) -> bool {
+    use Trade::*;
+    matches!(who, Who::Person(_, Private | Sergeant | Officer | SquadLeader | Bowman | Warrior | Blowgunner | Catapultist))
+        && matches!(ware, Ware::Sword | Ware::Longbow | Ware::BattleAxe | Ware::Blowgun | Ware::BackpackCatapult)
+}
+
+/// Everybody there may be in a match of these peoples, with these animals.
+pub fn everybody(folks: &BTreeSet<Folk>, beasts: &[Beast]) -> Vec<Who> {
     let mut all: Vec<Who> = folks.iter().flat_map(|f| Trade::ALL.iter().map(|t| Who::Person(*f, *t))).collect();
     all.extend(folks.iter().map(|f| Who::Ship(*f)));
-    all.extend(Beast::ALL.iter().map(|b| Who::Beast(*b)));
+    all.extend(beasts.iter().map(|b| Who::Beast(*b)));
     all.extend([Who::Donkey, Who::Boat]);
     all
 }
@@ -270,10 +279,12 @@ impl Cast {
         for (body, (who, set, (rig, _), Body { rig: name, .. })) in like.iter().enumerate() {
             let of = sets.get(*set);
             for doing in doings() {
-                let wares = Ware::ALL.iter().map(|w| Some(*w)).filter(|_| carries(doing) && !matches!(who, Who::Beast(_) | Who::Ship(_)));
+                let loaded = carries(doing) && !matches!(who, Who::Beast(_) | Who::Ship(_) | Who::Machine(_));
+                let wares = Ware::ALL.iter().filter(|ware| loaded || armed(*who, **ware)).map(|w| Some(*w));
                 for ware in wares.chain([None]) {
                     let holds = ware.or_else(|| of.tool(*who, doing));
-                    let Some(way) = doing.chain().find_map(|doing| of.moves(*who, doing, holds)) else { continue };
+                    let load = holds.filter(|ware| !armed(*who, *ware));
+                    let Some(way) = doing.chain().find_map(|doing| of.moves(*who, doing, load)) else { continue };
                     let holds = holds.and_then(|h| h.chain().find_map(|w| held.get(&(*rig, w))).copied());
                     ways.push(((body, doing, ware), (*rig, *set, name), way, holds));
                 }
@@ -317,7 +328,16 @@ impl Cast {
             bodies.len(), making.figures.len(), moves.len(), moves.iter().map(|m| m.clip.seconds).sum::<f32>(), suits.len(), acts.len()
         );
         let moving = Moving::new(gpu, renderer, making.figures, &moves, &suits);
-        Ok(Cast { moving, bodies, known, acts, loads, rooms, ships, grown, nobody: Act::default() })
+        let mut largest = [0.0f32; 2];
+        for (who, body) in &known {
+            let kind = match who {
+                Who::Person(..) => 0,
+                Who::Donkey | Who::Beast(_) => 1,
+                _ => continue,
+            };
+            largest[kind] = largest[kind].max(moving.radius(bodies[*body].figure));
+        }
+        Ok(Cast { moving, bodies, known, acts, loads, rooms, ships, grown, nobody: Act::default(), largest })
     }
 
     /// The number of somebody's body, if any set has something for them.
@@ -333,13 +353,14 @@ impl Cast {
         self.bodies.len()
     }
 
-    /// How that body does something. What it holds only matters where it is carried.
+    /// How that body does something. What it holds only matters where it is carried, or if it is a weapon.
     pub fn act(&self, body: usize, doing: Doing, holds: Option<Ware>) -> &Act {
         let doing = match doing {
             Doing::Idle(which) => Doing::Idle(which - which % (255 / IDLES + 1)),
             _ => doing,
         };
-        self.acts.get(&(body, doing, holds.filter(|_| carries(doing)))).unwrap_or(&self.nobody)
+        let act = |holds| self.acts.get(&(body, doing, holds));
+        holds.and_then(|ware| act(Some(ware))).or_else(|| act(None)).unwrap_or(&self.nobody)
     }
 
     /// A ware in a boat or on a ship.

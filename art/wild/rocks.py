@@ -262,6 +262,35 @@ def lumps(r):
     return out
 
 
+def pillar(r, high, wide, foot):
+    """One tall block with a few that lean on it."""
+    out, angle = [Block(r, [0, 0], wide, high, 0.06, 7, 0.06)], r.uniform(0, 6.3)
+    for i in range(3):
+        angle += 2.1 + r.normal(0, 0.3)
+        far = wide * r.uniform(0.35, 0.55)
+        out.append(Block(r, [np.cos(angle) * far, np.sin(angle) * far * 0.8], foot * r.uniform(0.8, 1.1), high * [0.62, 0.4, 0.26][i], 0.12, 6, 0.1))
+    return out
+
+
+def standing():
+    """The four shapes of the fourth game's lone stones: low, as high as wide, tall, and a spire."""
+    return [lambda r: [Block(r, [-0.5, 0], 1.7, 1.15, 0.3, 8, 0.3), Block(r, [0.75, 0.25], 1.2, 0.8, 0.3, 7, 0.2)] + rubble(r, 5, 1.3),
+            lambda r: [Block(r, [0, 0], 2.1, 2.3, 0.2, 9, 0.18), Block(r, [0.9, 0.45], 1.1, 1.2, 0.2, 7, 0.1)] + rubble(r, 3, 1.4),
+            lambda r: pillar(r, 4.7, 2.0, 1.5) + rubble(r, 3, 1.4),
+            lambda r: pillar(r, 6.2, 1.55, 1.5) + rubble(r, 4, 1.3)]
+
+
+def reef(r):
+    """Crags with sharp points, which stand in water."""
+    out, angle = [], r.uniform(0, 6.3)
+    for i in range(6):
+        far = 1.15 * np.sqrt(i / 5)
+        angle += 2.399
+        high = r.uniform(2.9, 3.7) * mix(1, 0.32, far / 1.2)
+        out.append(Block(r, [np.cos(angle) * far, np.sin(angle) * far * 0.8], r.uniform(0.95, 1.25), high, 0.16, 8, 0.02))
+    return out
+
+
 # So wide and so high are the heaps of the second game, from the last block to a whole one
 HEAPS = [(1.9, 1.25), (3.4, 1.5), (4.2, 1.7), (5.4, 1.9), (6.3, 2.4), (6.0, 2.3)]
 
@@ -301,6 +330,9 @@ PALE = ((30, 28, 16), (170, 162, 118), (252, 248, 216))
 WARM = ((22, 18, 18), (124, 114, 108), (236, 226, 216))
 BROWN = ((38, 20, 12), (156, 112, 86), (240, 210, 184))
 DARK = ((16, 12, 12), (74, 46, 40), (160, 104, 84))
+BLACK = ((8, 7, 9), (46, 40, 42), (128, 112, 108))
+RED = ((20, 6, 6), (92, 30, 22), (170, 82, 56))
+CRAG = ((36, 32, 28), (150, 138, 124), (246, 238, 224))
 
 
 def files():
@@ -312,6 +344,12 @@ def files():
     yield "heap", WARM, [lambda r, w=w, h=h, i=i: heap(r, w, h, 4.7 if i == 5 else 0) + rubble(r, 5 + i, 0.52 * w) for i, (w, h) in enumerate(HEAPS)]
     yield "brownheap", BROWN, [lambda r, w=w, h=h, s=s: heap(r, w, h, s) + rubble(r, 2, 0.5 * w) for w, h, s in ((1.8, 1.2, 0), (3.2, 1.7, 0), (3.6, 2.6, 5.4))]
     yield "cave", WARM, [cave]
+    yield "brownstones", SAND, standing()
+    yield "greystones", PALE, standing()
+    yield "blackstones", BLACK, standing()
+    yield "redstones", RED, standing()
+    yield "darkgranite", BLACK, [lambda r, g=(i + 0.5) / 6: tower(r, g) + rubble(r, 4 + int(5 * g), 0.9 + 1.5 * g) for i in range(6)]
+    yield "reef", CRAG, [lambda r: reef(r) + rubble(r, 4, 1.3)] * 4
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)

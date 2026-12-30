@@ -155,8 +155,13 @@ impl Pose {
 
     /// How high the middle of the picture is.
     fn level(&self, site: &Site) -> f32 {
+        self.level_at(site, || self.place(site))
+    }
+
+    /// The same for whoever knows already where that is.
+    fn level_at(&self, site: &Site, place: impl FnOnce() -> [f32; 2]) -> f32 {
         let known = self.level.filter(|_| self.seen == site.camera.center);
-        known.unwrap_or_else(|| site.mean(self.place(site)))
+        known.unwrap_or_else(|| site.mean(place()))
     }
 
     /// Goes there, and tells the middle of the flat picture.
@@ -181,7 +186,8 @@ impl Pose {
         match self.walk {
             Some([tall, head]) => Eye { place: [x, ground(x, z) + tall, z], turn: self.turn, tilt: head, angle: ANGLE },
             None => {
-                Eye::over([x, self.level(site), z], site.far(), self.turn, self.tilt, ANGLE, ground)
+                let level = self.level_at(site, || [x, z]);
+                Eye::over([x, level, z], site.far(), self.turn, self.tilt, ANGLE, ground)
             }
         }
     }
@@ -417,6 +423,25 @@ mod tests {
 
     fn close(a: [f32; 2], b: [f32; 2], by: f32) -> bool {
         (0..2).all(|i| (a[i] - b[i]).abs() < by)
+    }
+
+    /// From wherever somebody looks down: what they look at is never lost in haze, and there is some behind it.
+    #[test]
+    fn haze_begins_behind_the_place_in_the_middle() {
+        let land = land();
+        let fades = |zoom| {
+            let site = site(&land, [900.0, 900.0], zoom);
+            (site.far(), crate::wild::fades(&Pose::new(&site.flat).view(&site)))
+        };
+        let usual = crate::wild::LIGHT.fades;
+        assert_eq!(fades(1.0).1, usual);
+        let (far, [near, end]) = fades(0.05);
+        assert!(far > usual[1] && near >= far && end > near * 1.5 && end < far * 2.0, "{far} {near} {end}");
+        // (nobody on their feet sees further than usual)
+        let site = site(&land, [900.0, 900.0], 0.05);
+        let mut pose = Pose::new(&site.flat);
+        pose.walk = Some([TALL[0], 0.0]);
+        assert_eq!(crate::wild::fades(&pose.view(&site)), usual);
     }
 
     #[test]

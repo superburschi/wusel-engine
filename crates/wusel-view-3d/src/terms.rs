@@ -139,6 +139,13 @@ terms! {
         MushroomFarm "mushroom-farm" => Forester,
         DarkTemple "dark-temple" => LargeTemple,
         ManakopterHall "manakopter-hall" => VehicleHall,
+        /// Piles of goods under the sky
+        Stockyard "stockyard" => Storehouse,
+        // Monuments, which are only there to be looked at
+        Statue "statue",
+        Obelisk "obelisk" => Statue,
+        Fountain "fountain" => Statue,
+        Shrine "shrine" => Statue,
     }
 }
 
@@ -201,6 +208,11 @@ terms! {
         Shaman "shaman" => Priest,
         Slave "slave" => Carrier,
         MushroomFarmer "mushroom-farmer" => Gardener,
+        Medic "medic" => Healer,
+        Blowgunner "blowgunner" => Bowman,
+        Catapultist "catapultist" => Bowman,
+        Landscaper "landscaper" => Gardener,
+        Angel "angel" => TempleServant,
     }
 }
 
@@ -264,6 +276,13 @@ terms! {
         Rice "rice" => Grain,
         Lance "lance" => Bow,
         Clay "clay" => Stones,
+        Goat "goat" => Sheep,
+        Blowgun "blowgun" => Lance,
+        /// For soldiers, where [`Ware::Bow`] is what hunters have
+        Longbow "longbow" => Bow,
+        BattleAxe "battle-axe" => Axe,
+        BackpackCatapult "backpack-catapult" => Ammo,
+        ExplosiveArrow "explosive-arrow" => Ammo,
         // On a ship
         Cargo "cargo",
         Expedition "expedition" => Cargo,
@@ -291,6 +310,22 @@ terms! {
         NoSoldiers "no-soldiers",
         NoCoins "no-coins",
         NoSoldiersNoCoins "no-soldiers-no-coins",
+        // Only in some of the games
+        /// Something falls into the water
+        Splash "splash",
+        /// Something bursts in fire
+        Burst "burst",
+        Lightning "lightning",
+        /// Dark magic in the air
+        Bolt "bolt",
+        /// Slime in the air, and what it does where it arrives
+        Slime "slime",
+        Slimy "slimy",
+        /// Of mushrooms, on their way
+        Spores "spores",
+        // Of any colour: sparks that rise and go out, and a cloud that comes once and is gone
+        Glitter "glitter",
+        Mist "mist",
     }
 }
 
@@ -305,6 +340,21 @@ terms! {
         Sheep "sheep" => Deer,
         Bear "bear" => Elk,
         Duck "duck",
+        Boar "boar" => Bear,
+        Wolf "wolf" => Fox,
+        Jaguar "jaguar" => Fox,
+        Bull "bull" => Elk,
+        Chicken "chicken" => Duck,
+        Bug "bug" => Rabbit,
+        // In the air
+        Butterfly "butterfly",
+        Bird "bird",
+        Gull "gull" => Bird,
+        // In the water
+        Fish "fish",
+        Dolphin "dolphin" => Fish,
+        Shark "shark" => Dolphin,
+        Monster "monster" => Dolphin,
     }
 }
 
@@ -409,6 +459,25 @@ impl Doing {
     }
 }
 
+terms! {
+    /// What people build to drive, to shoot and to fly with, each in one people's own way.
+    Machine {
+        Catapult "catapult",
+        /// Throws hammers
+        HammerMachine "hammer-machine",
+        /// Its arm swings a stone on a rope
+        StoneMachine "stone-machine",
+        Ballista "ballista",
+        /// Carts are pulled by a donkey of their own, which isn't part of them
+        RomanCart "roman-cart",
+        VikingCart "viking-cart",
+        MayanCart "mayan-cart",
+        TrojanCart "trojan-cart",
+        /// Somebody in the air below a screw
+        Manakopter "manakopter",
+    }
+}
+
 /// Somebody or something with bones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Who {
@@ -419,6 +488,7 @@ pub enum Who {
     /// What carriers on the water sit in
     Boat,
     Ship(Folk),
+    Machine(Machine),
 }
 
 impl Who {
@@ -429,7 +499,7 @@ impl Who {
             Who::Person(folk, trade) => trade.chain().flat_map(|t| folk.near().map(move |f| Who::Person(f, t))).collect(),
             Who::Beast(beast) => beast.chain().map(Who::Beast).collect(),
             Who::Ship(folk) => folk.near().map(Who::Ship).collect(),
-            Who::Donkey | Who::Boat => vec![self],
+            Who::Donkey | Who::Boat | Who::Machine(_) => vec![self],
         }
     }
 }
@@ -440,7 +510,7 @@ impl Folk {
         use Folk::*;
         let near: &[Folk] = match self {
             Roman => &[Trojan, Atlantean],
-            Viking => &[Frisian, Barbarian, Scot, Bavarian, Roman],
+            Viking => &[Frisian, Barbarian, Scot, Bavarian, Roman, Chinese],
             African => &[Egyptian, Mayan, Amazon],
             Japanese => &[Chinese],
             Chinese => &[Japanese],
@@ -477,6 +547,9 @@ pub fn casting(match_has: &[Folk], there: &[Folk], chosen: &[(Folk, Folk)], apar
             None => rest.push(*folk),
         }
     }
+    // Whose best likeness nobody has comes first: Mayans are the Africans, also beside Vikings who need somebody
+    let best = |folk: &Folk| folk.near().find(|by| there.contains(by));
+    rest.sort_by_key(|folk| cast.iter().any(|(_, taken)| Some(*taken) == best(folk)));
     for folk in rest {
         let able = || folk.near().filter(|by| there.contains(by));
         let free = able().find(|by| !cast.iter().any(|(_, taken)| taken == by));
@@ -508,7 +581,7 @@ mod tests {
                 }
             })*};
         }
-        check!(Folk House Trade Ware Beast Puff);
+        check!(Folk House Trade Ware Beast Machine Puff);
         for doing in [Doing::BuildShip, Doing::Harvest, Doing::Die, Doing::Idle(3), Doing::Row] {
             assert_eq!(doing.chain().last(), Some(Doing::Stand));
         }
@@ -546,6 +619,8 @@ mod tests {
         // Romans are Romans, so Trojans take the next best, and what is left is for the Vikings
         assert_eq!([Folk::Roman, Folk::Trojan, Folk::Viking].map(|w| one(true, &[], w)), [Folk::Roman, Folk::Chinese, Folk::African]);
         assert_eq!(one(false, &[(Folk::Viking, Folk::Chinese)], Folk::Viking), Folk::Chinese);
+        let fourth = casting(&[Folk::Roman, Folk::Viking, Folk::Mayan], &TENTH, &[], true);
+        assert_eq!(fourth, [(Folk::Roman, Folk::Roman), (Folk::Mayan, Folk::African), (Folk::Viking, Folk::Chinese)]);
         // Nobody can choose who isn't there
         assert_eq!(one(false, &[(Folk::Viking, Folk::Mayan)], Folk::Viking), Folk::Roman);
         assert_eq!(casting(&four, &[], &[], true), []);

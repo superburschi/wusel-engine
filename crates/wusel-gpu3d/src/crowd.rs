@@ -11,10 +11,10 @@ use wusel_gpu::gpu::Gpu;
 
 use crate::draw::{Place, Renderer, Thing};
 use crate::load::Loaded;
-use crate::math::{dot, sub};
+use crate::math::{Matrix, dot, sub};
 use crate::shade::{LAYERS, Suns};
 use crate::span::Span;
-use crate::stamps::{self, Stamps, Stood};
+use crate::stamps::{Stamps, Stood};
 use crate::{Vec3, View, land};
 use wusel_land::Shape;
 
@@ -51,7 +51,7 @@ pub struct Kind {
     /// With fewer pixels than this for its radius it is not drawn at all
     pub least: f32,
     /// While the radius of a ball around it has at most so many pixels, it is only a picture
-    /// instead; 0: never
+    /// instead; 0: never. A kind gets that picture when it is wanted for the first time ([`Crowd::press`])
     pub stamps: f32,
 }
 
@@ -98,6 +98,23 @@ impl Square {
 #[derive(Default)]
 struct Lists(Vec<Vec<Place>>);
 
+/// What the lists depend on, but for what stands there.
+struct Looked {
+    view: View,
+    far: f32,
+    high: f32,
+    /// For each picture of the sun: was it to be painted?
+    suns: [(bool, Matrix); LAYERS],
+}
+
+impl Looked {
+    /// Would they be the same now? (What throws shadows into a picture that isn't painted does no harm.)
+    fn holds(&self, view: &View, suns: &Suns, far: f32, high: f32) -> bool {
+        let lit = suns.all.iter().zip(&self.suns).all(|(sun, (new, matrix))| !sun.new || *new && sun.matrix == *matrix);
+        lit && self.view == *view && [self.far, self.high] == [far, high]
+    }
+}
+
 pub struct Crowd {
     models: Vec<Arc<Loaded>>,
     kinds: Vec<Kind>,
@@ -111,7 +128,9 @@ pub struct Crowd {
     ranges: [Vec<(usize, Level, Range<u32>)>; 1 + LAYERS],
     stamps: Stamps,
     /// For each kind the number of its picture among those
-    pressed: Vec<u32>,
+    pressed: Vec<Option<u32>>,
+    /// And whether it has none yet, but would have been seen as one
+    wanted: Vec<bool>,
     /// For each kind where a picture of it stands; again in the picture and in each one of the sun
     stamped: [Lists; 1 + LAYERS],
     stood: [Vec<Stood>; 1 + LAYERS],
@@ -119,24 +138,13 @@ pub struct Crowd {
     flat: f32,
     /// Has anything come or gone since somebody asked?
     new: bool,
+    /// What the lists were made for; none if something is different there since
+    looked: Option<Looked>,
 }
 
 impl Crowd {
     pub fn new(gpu: &Gpu, renderer: &Renderer, models: Vec<Arc<Loaded>>, mut kinds: Vec<Kind>, things: Vec<(usize, Place)>) -> Crowd {
         kinds.iter_mut().filter(|k| models[k.model].is_owned()).for_each(|k| k.stamps = 0.0);
-        // (many are never seen as a picture)
-        kinds.iter_mut().filter(|k| k.stamps > 0.0).skip(stamps::MOST).for_each(|k| k.stamps = 0.0);
-        let finest = |k: &Kind| {
-            let model = &*models[k.model];
-            (model, k.painted, model.ball(k.painted))
-        };
-        let stamps = renderer.stamps(gpu, &kinds.iter().filter(|k| k.stamps > 0.0).map(finest).collect::<Vec<_>>());
-        let mut count = 0;
-        let pressed = kinds.iter().map(|k| {
-            count += u32::from(k.stamps > 0.0);
-            count.saturating_sub(1)
-        });
-        let pressed = pressed.collect();
         // (from here on for the radius from its place, as everything else)
         kinds.iter_mut().for_each(|k| k.stamps *= k.radius / models[k.model].ball(k.painted).1);
         let mut squares: BTreeMap<_, Vec<_>> = BTreeMap::new();
@@ -149,20 +157,56 @@ impl Crowd {
             all - k.levels.len()
         });
         let first = first.collect();
-        Crowd {
+        let mut crowd = Crowd {
             lists: std::array::from_fn(|_| Lists(vec![Vec::new(); all])),
             first,
             squares: squares.into_iter().map(|(key, things)| (key, Square::new(things, &kinds))).collect(),
             models,
             places: Vec::new(),
             ranges: Default::default(),
-            stamps,
-            pressed,
+            stamps: Stamps::new(renderer),
+            pressed: vec![None; kinds.len()],
+            wanted: vec![false; kinds.len()],
             stamped: std::array::from_fn(|_| Lists(vec![Vec::new(); kinds.len()])),
             stood: Default::default(),
             kinds,
             flat: renderer.care.coarse / renderer.care.flat,
             new: true,
+            looked: None,
+        };
+        crowd.press_all(gpu, renderer);
+        crowd
+    }
+
+    /// From now on it is drawn by this one.
+    pub(crate) fn follow(&mut self, renderer: &Renderer) {
+        self.looked = None;
+        self.flat = renderer.care.coarse / renderer.care.flat;
+    }
+
+    /// Makes the pictures of everything that stands there, so that nobody has to wait for them later.
+    pub fn press_all(&mut self, gpu: &Gpu, renderer: &Renderer) {
+        for (kind, _) in self.squares.values().flat_map(|s| &s.things) {
+            let kind = *kind as usize;
+            self.wanted[kind] = self.kinds[kind].stamps > 0.0 && self.pressed[kind].is_none();
+        }
+        self.press(gpu, renderer, usize::MAX);
+    }
+
+    /// Makes the pictures of `most` of the kinds that would have been one in what was looked at last.
+    pub fn press(&mut self, gpu: &Gpu, renderer: &Renderer, most: usize) {
+        let kinds: Vec<_> = (0..).zip(&mut self.wanted).filter(|(_, wanted)| **wanted).take(most).collect();
+        let kinds: Vec<usize> = kinds.into_iter().map(|(kind, wanted)| (*wanted = false, kind).1).collect();
+        let finest = |kind: &usize| {
+            let Kind { model, painted, .. } = self.kinds[*kind];
+            (&*self.models[model], painted, self.models[model].ball(painted))
+        };
+        let of: Vec<_> = kinds.iter().map(finest).collect();
+        if !of.is_empty() {
+            self.looked = None;
+        }
+        for (kind, number) in kinds.iter().zip(renderer.stamp(gpu, &mut self.stamps, &of)) {
+            self.pressed[*kind] = number;
         }
     }
 
@@ -171,13 +215,18 @@ impl Crowd {
         std::mem::take(&mut self.new)
     }
 
+    /// Something is different.
+    fn other(&mut self) {
+        (self.new, self.looked) = (true, None);
+    }
+
     /// One more is there.
     pub fn put(&mut self, kind: usize, place: Place) {
         let empty = || Square { things: Vec::new(), ball: ([0.0; 3], 0.0) };
         let square = self.squares.entry(on([place.at[0], place.at[2]])).or_insert_with(empty);
         square.things.push((kind as u32, place));
         square.changed(&self.kinds);
-        self.new = true;
+        self.other();
     }
 
     /// One of a kind isn't there any longer, which stood at `x` and `z`.
@@ -187,12 +236,12 @@ impl Crowd {
         // (on a heap the one that came last)
         let i = square.things.iter().rposition(|(k, p)| *k as usize == kind && [p.at[0], p.at[2]] == [x, z])?;
         let (_, place) = square.things.remove(i);
-        self.new = true;
         if square.things.is_empty() {
             self.squares.remove(&key);
         } else {
             square.changed(&self.kinds);
         }
+        self.other();
         Some(place)
     }
 
@@ -212,12 +261,12 @@ impl Crowd {
         let Some(square) = self.squares.get_mut(&key) else { return };
         let Some(i) = square.things.iter().position(|(k, p)| *k as usize == kind && p == place) else { return };
         square.things.remove(i);
-        self.new = true;
         if square.things.is_empty() {
             self.squares.remove(&key);
         } else {
             square.changed(&self.kinds);
         }
+        self.other();
     }
 
     /// Changes everything between two places: how high it is, how large, its tint. It stays where it is.
@@ -234,8 +283,8 @@ impl Crowd {
                 any = true;
             }
             if any {
-                self.new = true;
                 square.changed(&self.kinds);
+                self.other();
             }
         }
     }
@@ -243,6 +292,10 @@ impl Crowd {
     /// Finds out what of it this view shows, at most `far` away, in a picture that is `high` pixels
     /// high, and what throws shadows into it.
     pub fn look(&mut self, shape: &Shape, view: &View, suns: &Suns, far: f32, high: f32) {
+        if self.looked.as_ref().is_some_and(|l| l.holds(view, suns, far, high)) {
+            return;
+        }
+        self.looked = Some(Looked { view: *view, far, high, suns: suns.all.map(|sun| (sun.new, sun.matrix)) });
         self.lists.iter_mut().chain(&mut self.stamped).flat_map(|l| &mut l.0).for_each(Vec::clear);
         let edges = view.edges();
         let pixel = view.pixel(high);
@@ -266,13 +319,16 @@ impl Crowd {
         }
         // What is in front hides what is behind it: that comes later and is not painted at all
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let (kinds, first) = (&self.kinds, &self.first);
+        let (kinds, first, pressed, wanted) = (&self.kinds, &self.first, &self.pressed, &mut self.wanted);
         // As a picture if it is small enough in there, or in the look that its size needs
-        let put = |(list, stamped): (&mut Lists, &mut Lists), (kind, place): (usize, Place), [small, pixels]: [f32; 2]| {
+        let mut put = |(list, stamped): (&mut Lists, &mut Lists), (kind, place): (usize, Place), [small, pixels]: [f32; 2]| {
             let of = &kinds[kind];
-            if small <= of.stamps {
+            if small <= of.stamps && pressed[kind].is_some() {
                 stamped.0[kind].push(place);
-            } else if let Some(level) = of.levels.iter().rposition(|l| pixels <= l.most) {
+                return;
+            }
+            wanted[kind] |= small <= of.stamps;
+            if let Some(level) = of.levels.iter().rposition(|l| pixels <= l.most) {
                 list.0[first[kind] + level].push(place);
             }
         };
@@ -337,8 +393,10 @@ impl Crowd {
             for (number, list) in self.pressed.iter().zip(&stamped.0).filter(|(_, list)| !list.is_empty()) {
                 let from = self.places.len() as u32;
                 self.places.extend_from_slice(list);
-                stood.push((*number, from..self.places.len() as u32));
+                stood.extend(number.map(|number| (number, from..self.places.len() as u32)));
             }
+            // (those that share their textures one after the other)
+            stood.sort_by_key(|(number, _)| *number);
         }
     }
 

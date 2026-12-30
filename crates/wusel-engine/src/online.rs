@@ -239,7 +239,7 @@ pub fn provider() -> Arc<dyn Online> {
 
 /// The platform's service, unless the player has switched it off. It may not be opened yet.
 pub fn service() -> Option<Arc<dyn Online>> {
-    crate::platform::get().online().filter(|_| crate::settings::get().online_service)
+    crate::platform::get().online().filter(|_| crate::settings::now().online_service)
 }
 
 /// Who may come to a match that needs a door for those still to come: with a code, or, where the

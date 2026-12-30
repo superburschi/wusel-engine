@@ -225,7 +225,8 @@ fn water(p: vec3f, depth: f32, river: f32, across: vec2f, sunny: f32, haze: f32)
     let ripple = hills_of(q * vec2f(0.6, 1.0) + 40.0, own - 0.4).x;
     let wave = clamp(1.0 + 0.7 * rise.x + 0.5 * rise.y, 0.72, 1.3) * (0.86 + 0.28 * ripple);
     var colour = mix(look.shallow.rgb, look.water.rgb, deep) * wave * light;
-    var hides = 1.0 - exp(-max(depth, 0.0) * look.water.w);
+    // (brooks are never deep, and one has to see them from far away)
+    var hides = 1.0 - exp(-max(depth, 0.0) * look.water.w * (1.0 + 3.0 * river));
 
     // The sun on the ripples: thin white strokes that come and go, in swarms with calm water between
     let swarm = hills_of(q * vec2f(0.1, 0.17) + 0.03 * seconds + 7.0, own - 2.9).x * 0.55

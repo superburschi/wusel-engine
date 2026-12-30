@@ -486,6 +486,7 @@ pub fn render(
     let Layout { views: rects, table } = layout(views.len() + 1, beside.as_deref(), w, h);
     let zoom = views.iter().fold(primary.zoom(), |z, v| z.max(v.scene.zoom()));
     primary.begin_frame(gpu, beside.as_ref().map_or(zoom, |b| zoom.max(b.play.nearest())));
+    primary.shares(rects.len());
     primary.render_in(gpu, target, rects[0], true);
     for (v, r) in views.iter_mut().zip(&rects[1..]) {
         let hints = primary.hints;
@@ -493,6 +494,7 @@ pub fn render(
         primary.lend_sprites(&mut v.scene);
         with_session(primary, &mut v.scene, |s| {
             s.hints = hints;
+            s.shares(rects.len());
             s.render_in(gpu, target, *r, false)
         });
         primary.lend_sprites(&mut v.scene);

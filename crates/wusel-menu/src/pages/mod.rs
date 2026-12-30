@@ -38,6 +38,7 @@ mod options;
 mod people;
 mod plans;
 mod players;
+pub use players::Solid;
 mod presets;
 mod profile;
 mod release;

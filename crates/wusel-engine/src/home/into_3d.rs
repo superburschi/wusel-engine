@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Somebody has chosen 3D among the graphics for Settlers I and II ([`crate::look_choice`]), and it is not switched on
-//! yet: they are asked whether they want it. What it still needs is loaded while the match goes on, and then the land
-//! is in 3D by itself.
+//! Somebody has chosen 3D among the graphics for Settlers I, II and IV ([`crate::look_choice`]), and it is not switched
+//! on yet: they are asked whether they want it. What it still needs is loaded while the match goes on, and then the
+//! land is in 3D by itself. Whoever plays in 3D and has trees and stones from an older version, which lack what this
+//! match needs, is asked the same as soon as it begins.
 
 use super::{library, over, sources};
-use crate::table::Play;
-use crate::{Running, options, solid};
-use wusel_library::{Library, State};
+use crate::{Running, options, remembered, solid};
+use wusel_library::{Library, State, Versions};
+use wusel_match::GameId;
+use wusel_menu::Solid;
 
 /// The free trees and stones in the library, and how much that is to load.
 const PACK: &str = "s2/own-models/wild";
-const MEGABYTES: u32 = 42;
+const MEGABYTES: u32 = 61;
+
+/// The newest pack that somebody with an older one has been asked about by itself, in `remembered.json`: nobody is
+/// asked twice.
+const RENEW: &str = "view_3d_renew";
 
 /// What it takes to see the land in 3D.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,33 +25,56 @@ pub enum Needs {
     /// Everything is here.
     Nothing,
     Pack,
+    /// The pack that is here is too old for this match.
+    NewPack,
     /// A game it is made of: its people and houses, or its ground.
     Game(&'static str),
 }
 
 impl Needs {
-    /// `None`: it cannot be shown on this computer.
-    fn now() -> Option<Needs> {
+    /// In a match with these games. `None`: it cannot be shown on this computer.
+    fn now(games: &[GameId]) -> Option<Needs> {
         match solid::lacks() {
-            None => solid::offered().then_some(Needs::Nothing),
+            None if !solid::offered() => None,
+            None => Some(if solid::suits(games) { Needs::Nothing } else { Needs::NewPack }),
             Some(solid::FREE) => Some(Needs::Pack),
             Some(game) => Some(Needs::Game(game)),
         }
     }
 
-    /// The game that has to come first, and the megabytes to load.
-    pub(super) fn told(self) -> (Option<&'static str>, Option<u32>) {
+    /// For the page that asks.
+    pub(super) fn told(self) -> Solid<'static> {
         match self {
-            Needs::Nothing => (None, None),
-            Needs::Pack => (None, Some(MEGABYTES)),
-            Needs::Game(game) => (Some(game), None),
+            Needs::Nothing => Solid::Ready,
+            Needs::Pack => Solid::Load(MEGABYTES),
+            // (to whoever has never played in 3D that is as good as nothing)
+            Needs::NewPack if !options::wants_solid() => Solid::Load(MEGABYTES),
+            Needs::NewPack => Solid::Renew(MEGABYTES),
+            Needs::Game(game) => Solid::Buy(game),
         }
     }
 }
 
-/// The land can be seen in 3D on this computer, or could be with what is missing.
-pub(crate) fn is_possible() -> bool {
-    crate::simple::instead("view_3d").is_none() && Needs::now().is_some()
+/// Matches with these games can be seen in 3D.
+fn is_able(games: &[GameId]) -> bool {
+    let all = |of: &[GameId]| !games.is_empty() && games.iter().all(|g| of.contains(g));
+    all(&[GameId::S1, GameId::S2]) || all(&[GameId::S4])
+}
+
+/// The land of a match with these games can be seen in 3D on this computer, or could be with what is missing.
+pub(crate) fn is_possible(games: &[GameId]) -> bool {
+    is_able(games) && crate::simple::instead("view_3d").is_none() && Needs::now(games).is_some()
+}
+
+/// It is switched on, and nothing is missing for it.
+pub(crate) fn is_ready(games: &[GameId]) -> bool {
+    is_able(games) && options::wants_solid() && solid::suits(games)
+}
+
+/// The games of the match.
+pub(crate) fn games(r: &Running) -> Vec<GameId> {
+    let table = r.table.as_ref().map(|t| t.session.running());
+    table.or(r.scene.as_ref().map(|s| s.session.running())).map(|m| m.games()).unwrap_or_default()
 }
 
 /// Somebody has chosen it, and something is missing for it, or it is switched off.
@@ -54,7 +83,7 @@ pub(crate) fn ask(r: &mut Running) {
     if r.fetch.is_some() {
         return;
     }
-    if let Some(needs) = Needs::now() {
+    if let Some(needs) = Needs::now(&games(r)) {
         log::info!("the land in 3D needs {needs:?}");
         over::open(r, over::Goal::Solid(needs));
     }
@@ -65,17 +94,22 @@ pub(super) fn answered(r: &mut Running, yes: bool) {
     if !yes {
         return;
     }
-    let needs = Needs::now();
+    let needs = Needs::now(&games(r));
     options::choose([("view_3d", 1)]);
     match needs {
-        Some(Needs::Pack) => r.fetch = Some(Fetch { library: library::start(), asked: false }),
-        _ => r.table.iter_mut().for_each(shown),
+        Some(Needs::Pack | Needs::NewPack) => r.fetch = Some(Fetch { library: library::start(), asked: false }),
+        _ => tell(r, None, Some(&tr!("look-now-3d"))),
     }
 }
 
-fn shown(t: &mut Play) {
-    t.loads = None;
-    t.message(&tr!("look-now-3d"));
+/// `loads`: how far it is, for as long as that takes.
+fn tell(r: &mut Running, loads: Option<String>, message: Option<&str>) {
+    if let Some(t) = &mut r.table {
+        t.loads = loads;
+        message.iter().for_each(|m| t.message(m));
+    } else if let (Some(s), Some(text)) = (&mut r.scene, loads.or(message.map(Into::into))) {
+        s.ui.push_state(text);
+    }
 }
 
 /// What is being loaded for it while the match goes on.
@@ -107,34 +141,60 @@ impl Fetch {
             return None;
         }
         Some(match self.library.state(PACK) {
-            State::Installed | State::Update | State::AlreadyThere(_) => Step::Done,
+            State::Installed | State::AlreadyThere(_) => Step::Done,
             State::Failed(e) => Step::Failed(library::why(&e)),
             State::Unknown | State::OnlyOnPage | State::Offline => Step::Failed(tr!("lib-gone")),
-            State::Available | State::Waiting => Step::Loads(0),
+            State::Available | State::Update | State::Waiting => Step::Loads(0),
             State::Loading { done, total } | State::Paused { done, total } => Step::Loads((done * 100 / total.max(1)) as u32),
             State::Unpacking { .. } | State::Checking => Step::Loads(100),
         })
     }
 }
 
+/// Somebody who plays in 3D has a pack that is too old for this match: they are asked once whether to load the new
+/// one. Else they would wonder why it is flat.
+fn offer_new(r: &mut Running) {
+    if r.over.is_some() || r.fetch.is_some() || !options::wants_solid() || !options::on("view_3d") {
+        return;
+    }
+    let games = games(r);
+    if !is_able(&games) || Needs::now(&games) != Some(Needs::NewPack) {
+        return;
+    }
+    let newest = solid::newest(&games);
+    if remembered::get(RENEW).as_str() != Some(&newest) {
+        log::info!("the pack for 3D is too old for a match with {games:?}");
+        remembered::set(RENEW, newest.into());
+        over::open(r, over::Goal::Solid(Needs::NewPack));
+    }
+}
+
+/// An older version of the pack is of no use once the next one is here, which has all that is in it. Only while
+/// nothing is shown out of it.
+pub(super) fn tidy(library: &Library) {
+    library.remove(PACK, Versions::Old);
+}
+
 /// Before each frame of a match.
 pub(super) fn look(r: &mut Running) {
-    let (Some(fetch), Some(t)) = (r.fetch.as_mut(), r.table.as_mut()) else {
+    offer_new(r);
+    let Some(fetch) = r.fetch.as_mut().filter(|_| r.table.is_some() || r.scene.is_some()) else {
         r.fetch = None; // (the match has ended: what is here of it stays)
         return;
     };
     match fetch.step() {
         None => return,
-        Some(Step::Loads(percent)) => return t.loads = Some(tr!("look-3d-loads", percent = percent)),
+        Some(Step::Loads(percent)) => return tell(r, Some(tr!("look-3d-loads", percent = percent)), None),
         Some(Step::Done) => {
             sources::know_packs(&fetch.library);
+            // (the match was flat until now)
+            tidy(&fetch.library);
             // (it has changed what the match can show)
             options::choose([("view_3d", 1)]);
-            shown(t);
+            tell(r, None, Some(&tr!("look-now-3d")));
         }
         Some(Step::Failed(why)) => {
-            t.loads = None;
-            t.message(&tr!("look-3d-not-loaded", why = why.as_str()));
+            tell(r, None, Some(&tr!("look-3d-not-loaded", why = why.as_str())));
         }
     }
     r.fetch = None;

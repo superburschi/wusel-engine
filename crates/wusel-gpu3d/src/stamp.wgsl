@@ -92,7 +92,7 @@ fn fs_halved(in: Halved) -> Stamping {
 
 // How they are seen
 
-@group(1) @binding(0) var<uniform> stamps: array<Stamp, 256>;
+@group(1) @binding(0) var<uniform> stamps: array<Stamp, 16>;
 @group(1) @binding(1) var stamp_sampler: sampler;
 @group(1) @binding(2) var stamp_colour: texture_2d_array<f32>;
 @group(1) @binding(3) var stamp_normal: texture_2d_array<f32>;

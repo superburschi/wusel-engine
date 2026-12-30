@@ -8,7 +8,7 @@ use wusel_match::GameId;
 
 use super::Scene;
 use crate::gpu::Gpu;
-use crate::minimap::{self, Minimap, Shape, Shown};
+use crate::minimap::{Minimap, Shape, Shown};
 use crate::sprite::{SpriteRef, linear};
 
 /// Times as large as the small map: how many pixels of its own the picture has for each of the
@@ -144,7 +144,7 @@ impl Scene {
         let others = || self.session.running().mixed().map(|m| m.people(GameId::S4)).unwrap_or_default();
         let shape = large.map.shape;
         let new = large.map.update(&shown, std::time::Instant::now(), others).map(|picture| picture.into_owned());
-        let people = if shown.live { minimap::people(shape, &shown, &others()) } else { Vec::new() };
+        let people = large.map.people(self.session.moment(), &shown, others);
         let size = (g.world.w, g.world.h);
         if let Some(picture) = new {
             let atlas = &mut self.sprites.atlas;
@@ -164,7 +164,7 @@ impl Scene {
         let white = self.white(gpu);
         // (somebody is as large as his cell, but never too small to be seen)
         let side = (shape.side() as f32 / size.0.max(1) as f32).max(1.5);
-        for ([x, y], [r, g, b]) in people {
+        for &([x, y], [r, g, b]) in people.iter() {
             self.ui_batch.push_rect(&white, at([x, y, side, side]), linear([r, g, b, 255]));
         }
         for line in shape.frame(size, self.minimap_view(w, h)) {

@@ -175,3 +175,4 @@ pub mod world;
 
 pub use menu::{BESIDE, Insert, KINDS, Menu, Question, behind};
 pub use out::{EditionStep, Errand, Out, OwnStep, PlacesStep, SetupStep, Written};
+pub use pages::Solid;

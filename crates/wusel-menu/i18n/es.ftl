@@ -2135,6 +2135,7 @@ page-ask-cheats-yes = Hacer trampas
 page-ask-3d = ¿El terreno en 3D?
 page-ask-3d-text = Puedes mirar el terreno, sus casas y su gente desde todos los lados: mantén pulsado el botón central del ratón y mueve el ratón. Todavía está en pruebas. En la misma selección vuelves al 2D cuando quieras.
 page-ask-3d-load = Los árboles, las piedras y el suelo que hacen falta se descargan una sola vez ({ $size } MB). La partida sigue mientras tanto.
+page-ask-3d-renew = Los modelos para el 3D que hay aquí son de una versión anterior: faltaría gran parte de este terreno. Los nuevos se descargan una sola vez ({ $size } MB). Mientras tanto, la partida sigue en 2D.
 page-ask-3d-on = Activar
 page-ask-3d-do = Descargar y activar
 page-need-3d = Falta un juego para el 3D

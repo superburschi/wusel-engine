@@ -4,10 +4,11 @@
 //! taking in what the player hands over. What something is, `wusel-library`
 //! finds out; here are the words for it.
 
-use super::{Home, gather, library::why, waiting};
+use super::{Home, gather, into_3d, library::why, waiting};
 use crate::{hd, options, outside, paths, records, settings, solid};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -324,6 +325,11 @@ pub(super) fn know_packs(library: &Library) {
     records::use_instruments(library.instruments());
     hd::use_folders(library.graphics(Graphics::Hd), library.is_on(HD));
     solid::use_folders(library.graphics(Graphics::Tenth), library.is_on(solid::MODELS), library.graphics(Graphics::Nature));
+    // (when the program starts nothing is shown yet; what is loaded later stays beside the old one until then)
+    static FIRST: AtomicBool = AtomicBool::new(true);
+    if library.status().ready && FIRST.swap(false, Ordering::Relaxed) {
+        into_3d::tidy(library);
+    }
 }
 
 /// The same for a match that begins without the menu, which would have done it: a launcher goes on with a
