@@ -98,6 +98,8 @@ pub struct Terrain {
     pub shape: Shape,
     /// Where it has changed and that is not seen yet
     changed: Vec<Touched>,
+    /// Those that are closest to this place come first
+    sorted: Option<[f32; 2]>,
     /// Has the shape of the ground changed since somebody asked?
     new: bool,
     nets: Nets,
@@ -291,6 +293,7 @@ impl Renderer {
             bind,
             shape,
             changed: Vec::new(),
+            sorted: None,
             new: true,
             nets: of_land,
             roads,
@@ -381,10 +384,9 @@ impl Terrain {
         self.grass.follow(move |land| {
             change(land);
         });
-        // (what is close to each other is done together, if finding that out does not take longer)
-        if self.changed.len() < 100 {
-            self.changed = Touched::gather(&self.changed);
-        }
+        // (what is close to each other is done together)
+        self.changed = Touched::gather(&self.changed);
+        self.sorted = None;
         told
     }
 
@@ -404,6 +406,24 @@ impl Terrain {
         while !self.changed.is_empty() {
             self.renew(gpu);
         }
+    }
+
+    /// After a jump to another time the whole map may be new. Whoever looks shall not have to wait for what is
+    /// behind them: what is close to this place comes first.
+    fn sort(&mut self, at: [f32; 2], rounds: &[Round]) {
+        /// It is close enough to what it has been sorted for
+        const NEAR: f32 = 10.0;
+        let far = |[x, z]: [f32; 2]| (x - at[0]).hypot(z - at[1]);
+        if self.changed.len() < 2 || self.sorted.is_some_and(|s| far(s) < NEAR) {
+            return;
+        }
+        self.sorted = Some(at);
+        self.changed.sort_by_cached_key(|touched| {
+            let (Touched::Nodes(area) | Touched::Roads(area)) = touched;
+            let [x, z] = self.shape.place(((area.from[0] + area.to[0]) / 2, (area.from[1] + area.to[1]) / 2));
+            let near = rounds.iter().map(|r| far([x + r.moved[0], z + r.moved[1]])).reduce(f32::min);
+            (near.unwrap_or(0.0) * 16.0) as u32
+        });
     }
 
     /// Works out how the land looks now where it has changed, not too much for one picture.
@@ -475,9 +495,10 @@ impl Terrain {
         suns: &Suns,
         (far, size): (f32, (u32, u32)),
     ) {
-        self.renew(gpu);
         let (at, far) = view.reach(far);
         let rounds = rounds(&self.shape, [at[0], at[2]], far);
+        self.sort([at[0], at[2]], &rounds);
+        self.renew(gpu);
         let pixel = view.pixel(size.1 as f32);
         // (some room for larger ones behind them, and for those one has just turned away from)
         let most = self.pages.most() * 3 / 4;
