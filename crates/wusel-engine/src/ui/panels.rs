@@ -486,6 +486,7 @@ impl Ui {
         }
         self.settle_overview(g, player);
         self.settle_view();
+        self.count_army(g, player);
         self.snap.overlay();
         self.record_history(g);
         // context panel
@@ -670,6 +671,8 @@ impl Ui {
             // (only now it is known that it has room: not a frame without its numbers)
             self.fill_overview(g, &stats, player);
         }
+        // (the arrow of the overview lies on the frame of the next box)
+        self.show_army();
         self.show_overview(g, &stats, player);
         self.add_fifty();
     }

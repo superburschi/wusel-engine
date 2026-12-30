@@ -488,7 +488,7 @@ impl DebugView {
         }
         if let Some(speed) = self.looks.speed {
             // (what the machine has done of it since the page last changed)
-            let real = f64::from(count) / passed * f64::from(m.tick_ms()) / 1000.0;
+            let real = f64::from(count) / passed / f64::from(m.beat().per_second());
             let speed = crate::pace::label(speed);
             lines.insert(1, tr!("debug-speed", speed = speed.as_str(), real = format!("{real:.1}").as_str()));
         }

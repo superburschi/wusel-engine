@@ -10,6 +10,7 @@
 //! 3. When [`HostLobby::chosen`] says so, the host calls [`HostLobby::settle`], makes the match
 //!    with `Setup::begin` and starts it as usual.
 
+use wusel_game::beat::Beat;
 use crate::lockstep::{GuestSession, Host, Line};
 use crate::msg::{Joiner, Msg, Stand, compress, decompress, frames, pack};
 use crate::release::{Other, Release, Why};
@@ -195,10 +196,10 @@ impl<T: Transport> HostLobby<T> {
 
     /// From now on the people here watch this replay together. The set-up is that of its match,
     /// as it is known; nobody has a place in it until they play on.
-    pub fn show(&mut self, film: Arc<Film>, shelf: Shelf, tick_ms: u32, games: Vec<GameId>) {
-        let host = show::Host::new(film, shelf, tick_ms);
+    pub fn show(&mut self, film: Arc<Film>, shelf: Shelf, beat: Beat, games: Vec<GameId>) {
+        let host = show::Host::new(film, shelf, beat);
         let (size, checksum) = host.file();
-        let length = ((host.clock.end() - host.clock.start()) as u64 * u64::from(tick_ms) / 1000) as u32;
+        let length = beat.seconds(host.clock.end() - host.clock.start()) as u32;
         let token = crate::lockstep::new_token();
         self.setup.show = Some(Show { games, length, size, checksum, token, ..Show::default() });
         self.show = Some(Box::new(host));

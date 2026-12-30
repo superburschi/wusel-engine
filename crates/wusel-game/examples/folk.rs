@@ -36,7 +36,7 @@ fn main() -> anyhow::Result<()> {
             (1..=players).for_each(|p| g.set_ai(p, level));
             let mut end = None;
             for minute in 0..minutes {
-                (0..60_000 / 71).for_each(|_| g.step(&[]));
+                (0..840).for_each(|_| g.step(&[]));
                 if (minute + 1) % 15 == 0 {
                     println!("  {:3} min", minute + 1);
                     (1..=players).for_each(|p| println!("{}", state(&g, p)));

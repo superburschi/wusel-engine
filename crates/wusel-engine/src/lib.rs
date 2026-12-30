@@ -3677,7 +3677,7 @@ fn without_window(args: Args) -> Result<()> {
                         ids.into_iter().for_each(|id| game.apply(player, &wusel_game::game::Command::Demolish { id }));
                     }
                 }
-                scene.advance(every * wusel_game::game::MS_PER_TICK as f32);
+                scene.advance(every * wusel_game::game::BEAT.length());
             }
             return Ok(());
         }
@@ -3686,7 +3686,7 @@ fn without_window(args: Args) -> Result<()> {
             let players: Vec<u8> = list.split(',').filter_map(|p| p.trim().parse().ok()).collect();
             let mut views = split::make_views(&gpu, format, &scene, &players, args.zoom);
             for _ in 0..20 {
-                split::advance(&mut scene, &mut views, None, wusel_game::game::MS_PER_TICK as f32);
+                split::advance(&mut scene, &mut views, None, wusel_game::game::BEAT.length());
             }
             return shot::render_to_png(&gpu, format, args.size, path, |view, w, h| {
                 until_loaded(|| {
@@ -3979,7 +3979,7 @@ pub fn drop_to_menu(r: &mut Running) -> Result<()> {
     (r.scene, r.table, r.beside, r.mission) = (None, None, None, None);
     r.over = None;
     r.asides.clear();
-    r.after = Default::default();
+    home::after::forget(&mut r.after, &mut r.choice);
     home::cheating::forget(&mut r.debug);
     home::window::open(r)
 }

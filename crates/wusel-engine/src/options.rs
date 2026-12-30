@@ -162,6 +162,11 @@ fn language(v: i32) -> (u32, &'static str) {
 
 /// The value after `v` (`dir` 1) or before it (−1), round and round.
 pub fn step(o: &Opt, v: i32, dir: i32) -> i32 {
+    let next = step_to(o, v, dir);
+    if may_be(o.key, next) { next } else { step_to(o, next, dir) }
+}
+
+fn step_to(o: &Opt, v: i32, dir: i32) -> i32 {
     match o.kind {
         Kind::Listed if o.key == "sound_output" => (v + dir).rem_euclid(crate::outputs::names().len() as i32),
         Kind::Listed => (v + dir).rem_euclid(crate::settings::LANGUAGES.len() as i32),
@@ -428,9 +433,27 @@ pub fn set_to(key: &str) -> i32 {
     with_active(|a| switched(a, o).unwrap_or_else(|| chosen(a, o)))
 }
 
+/// The time of a match is always there, in every game, and no key hides it: only whoever plays as in the
+/// original may do without it.
+pub fn clock_may_go() -> bool {
+    forced_vanilla() || with_active(without_clock)
+}
+
+/// The one place that says who that is.
+fn without_clock(a: &Active) -> bool {
+    a.preset.base != RECOMMENDED
+}
+
+/// The option can have this value now, and the pages offer it.
+pub fn may_be(key: &str, v: i32) -> bool {
+    key != "clock" || v != 0 || clock_may_go()
+}
+
 /// Without the key for the pictures.
 fn chosen(a: &Active, o: &Opt) -> i32 {
     match a.campaign {
+        // (an older file may say otherwise: that is no mistake, and nobody is asked about it)
+        _ if o.key == "clock" && a.preset.value(o) == 0 && !without_clock(a) => 1,
         _ if o.personal => a.look.value(o),
         // (asked many times per frame: no preset is made for it)
         Some(n) if o.scope == Scope::Rule && a.session.is_none() => o.presets[n.min(2)],
@@ -1174,6 +1197,25 @@ fn summary_of(p: &Preset) -> String {
 mod tests {
     use super::*;
 
+    /// The time of a match can be hidden only with what is as in the original, whatever an older file says.
+    #[test]
+    fn the_time_stays() {
+        let clock = find("clock").unwrap();
+        let with = |base: usize, v: i32| {
+            let mut p = Preset::own("Mine", base);
+            p.set(clock, v);
+            chosen(&Active::new(p), clock)
+        };
+        assert_eq!([0, 1, 2].map(|v| with(RECOMMENDED, v)), [1, 1, 2]);
+        for base in 0..RECOMMENDED {
+            assert_eq!([0, 1, 2].map(|v| with(base, v)), [0, 1, 2]);
+        }
+        // the pages do not offer it either
+        assert!(!clock_may_go());
+        assert_eq!([1, 2].map(|v| step(clock, v, 1)), [2, 1]);
+        assert_eq!([1, 2].map(|v| step(clock, v, -1)), [2, 1]);
+    }
+
     /// The match behind the menu of one game is drawn like that.
     #[test]
     fn as_it_comes_a_game_has_its_own_pictures_whatever_is_chosen() {
@@ -1487,6 +1529,8 @@ mod tests {
                     a.campaign = Some(campaigns);
                     for o in OPTIONS.iter().filter(|o| o.in_presets()) {
                         let expected = if o.scope == Scope::Rule { o.presets[campaigns] } else { mine.value(o) };
+                        // (its time is always there, see `the_time_stays`)
+                        let expected = if o.key == "clock" && base == RECOMMENDED { expected.max(1) } else { expected };
                         assert_eq!(chosen(&a, o), expected, "{} of preset {base}, campaigns {campaigns}", o.key);
                     }
                 }

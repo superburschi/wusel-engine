@@ -12,7 +12,7 @@ use super::place::cell;
 use wusel_formats::gamedata::JobNode;
 
 /// Milliseconds per tick.
-pub const TICK: f32 = 71.0;
+pub const TICK: f32 = 1000.0 / 14.0;
 /// Ticks in which a settler walks from one cell to the next.
 const CELL_TICKS: u32 = 9;
 

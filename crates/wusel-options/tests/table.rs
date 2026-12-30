@@ -269,6 +269,8 @@ fn shared_or_personal() {
         "overview",
         // the main view shows as much
         "view_farther",
+        // (the groups are on the page of the soldiers)
+        "soldiers_box",
         "to_the_edges",
         "message_list",
         "chat_see_through",

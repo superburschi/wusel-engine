@@ -776,7 +776,7 @@ impl Play {
             return;
         }
         let m = self.session.running();
-        let period = minutes * 60_000 / m.tick_ms();
+        let period = m.beat().minutes(minutes);
         let due = (*self.autosave.get_or_insert(m.tick() + period)).min(m.tick() + period);
         if m.tick() < due {
             return;
@@ -1087,7 +1087,7 @@ impl Play {
         if self.ahead.is_some() {
             while self.step_ahead() && Instant::now() < until {}
         } else {
-            let tick = self.session.running().tick_ms() as f32;
+            let tick = self.session.running().beat().length();
             let speed = self.speed();
             let mut left = if self.paused { 0.0 } else { ms * speed };
             loop {
@@ -1102,7 +1102,7 @@ impl Play {
         }
         let m = self.session.running();
         let speed = if self.paused || self.ahead.is_some() { 0.0 } else { self.speed() };
-        self.pace.look(Instant::now(), m.tick(), m.tick_ms(), speed);
+        self.pace.look(Instant::now(), m.tick(), m.beat().length(), speed);
         self.tell_mode();
         self.autosave();
         self.look_up();
@@ -1116,12 +1116,12 @@ impl Play {
     /// One tick on the way to the moment it was sent to.
     fn step_ahead(&mut self) -> bool {
         let m = self.session.running();
-        let (now, tick) = (m.tick(), m.tick_ms());
-        if self.paused || self.ahead.is_none_or(|a| now >= a.to(tick)) {
+        let (now, beat) = (m.tick(), m.beat());
+        if self.paused || self.ahead.is_none_or(|a| now >= a.to(beat)) {
             self.ahead = None;
             return false;
         }
-        self.pass(tick as f32);
+        self.pass(beat.length());
         if self.session.running().tick() == now {
             self.ahead = None;
         }
@@ -1176,7 +1176,7 @@ impl Play {
 
     /// Without drawing, for tests.
     pub fn run_ticks(&mut self, ticks: u32) {
-        let ms = self.session.running().tick_ms() as f32;
+        let ms = self.session.running().beat().length();
         for _ in 0..ticks {
             self.session.advance(ms, &mut self.acc);
         }
@@ -1288,7 +1288,7 @@ impl Play {
         }
         self.lay_fingers();
         let m = self.session.running();
-        let part = (self.acc / m.tick_ms() as f32).clamp(0.0, 1.0);
+        let part = (self.acc / m.beat().length()).clamp(0.0, 1.0);
         let mut left = Vec::new();
         let speed = self.mode.map_or((1.0, None), |m| (m.speed, m.reached));
         let mut pulse = Pulse::now(i64::try_from(m.seconds()).unwrap_or(i64::MAX), self.session.delay(), speed);
@@ -1729,7 +1729,7 @@ impl Play {
                 _ => self.speed(),
             },
             reached: self.pace.short(),
-            ahead: self.ahead.map(|a| a.left(self.session.running().tick(), self.session.running().tick_ms()).0),
+            ahead: self.ahead.map(|a| a.left(self.session.running().tick(), self.session.running().beat()).0),
             network: self.session.is_shared(),
             chat: self.session.chat_allowed(),
             watches: self.session.is_replay() || self.looked.is_some(),

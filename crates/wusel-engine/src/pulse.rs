@@ -127,6 +127,11 @@ impl Pulse {
         }
     }
 
+    /// What no key hides ([`crate::options::clock_may_go`]), as [`lines`](Self::lines) has it.
+    pub fn stays(&self) -> Vec<String> {
+        self.time.iter().filter(|_| !crate::options::clock_may_go()).cloned().collect()
+    }
+
     /// One number in each line, the widest first.
     pub fn lines(self) -> Vec<String> {
         [self.time, self.rate, self.delay, self.speed].into_iter().flatten().collect()
@@ -169,7 +174,7 @@ mod tests {
                 let (now, stands) = (start + Duration::from_millis(u64::from(n) * 16), (from..from + long).contains(&(n * 16)));
                 left += if stands { 0 } else { 16 };
                 (tick, left) = (tick + left / 71, left % 71);
-                pace.look(now, tick, 71, 1.0);
+                pace.look(now, tick, 71.0, 1.0);
                 w.look(now, pace.behind(), Some(Net::Waits)).is_some()
             })
         };

@@ -460,7 +460,7 @@ impl Session {
         let me = self.player_of_s4();
         let Some(running) = self.live_mut() else { return };
         running.set_local_player(me);
-        let tick_ms = running.tick_ms() as f32;
+        let tick_ms = running.beat().length();
         let (pace, mut ran) = (Pace::new(ms, tick_ms), 0);
         // (whoever watches has a speed of their own, and so has what was)
         if !matches!(self, Session::Replay(_)) && !self.is_back() {

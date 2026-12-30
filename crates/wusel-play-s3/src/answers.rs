@@ -188,6 +188,8 @@ pub struct ClientInfo {
     pub counters: Option<Vec<ui::Counted>>,
     /// Numbers at the small map.
     pub numbers: Vec<String>,
+    /// Those of them that are there also when the player hides them.
+    pub always: Vec<String>,
     /// It is always up to date.
     pub live_map: bool,
     /// Numbers that are ready to be taken for it.
@@ -198,7 +200,7 @@ pub struct ClientInfo {
 
 impl Default for ClientInfo {
     fn default() -> Self {
-        Self { saves: Vec::new(), effects: 80, music: 60, can_save: true, left: None, goal: Vec::new(), standing: None, asked: Vec::new(), counters: None, counter_sets: Vec::new(), counter_keeper: None, numbers: Vec::new(), live_map: false }
+        Self { saves: Vec::new(), effects: 80, music: 60, can_save: true, left: None, goal: Vec::new(), standing: None, asked: Vec::new(), counters: None, counter_sets: Vec::new(), counter_keeper: None, numbers: Vec::new(), always: Vec::new(), live_map: false }
     }
 }
 
@@ -548,7 +550,7 @@ impl ui::Game for Answers<'_> {
     }
 
     fn numbers(&self) -> Vec<String> {
-        if self.own.no_numbers { Vec::new() } else { self.client.numbers.clone() }
+        if self.own.no_numbers { self.client.always.clone() } else { self.client.numbers.clone() }
     }
 
     fn goal(&self) -> Vec<String> {

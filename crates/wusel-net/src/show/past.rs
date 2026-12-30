@@ -126,7 +126,7 @@ impl Past {
         let film = Film { start: at, end: at, first: write(game), ..Film::default() };
         let minds = BTreeMap::from([(at, Arc::new(game.crew_memory()))]);
         let line = Line { number: 0, film: Arc::new(film), shelf: Shelf::sparse(room), minds, parted: at };
-        let stride = (STRIDE * 1000 / game.tick_ms().max(1)).max(1);
+        let stride = STRIDE * game.beat().per_second();
         let (book, lines) = (game.book(), vec![line]);
         Past { book, room, lines, now: 0, back: None, turned: None, jumped: false, packer: None, stride, coming: None, growing: None, is_watched: false }
     }
@@ -221,7 +221,7 @@ impl Past {
             let shown = Match::clone(live.game).into();
             let mut screen = Screen::at_match(shown, line.film.clone(), line.shelf.clone(), self.book.clone(), ahead);
             screen.is_watched = self.is_watched;
-            let clock = Clock::new(start, end, live.game.tick_ms());
+            let clock = Clock::new(start, end, live.game.beat());
             self.back = Some(Back { screen, clock, held: std::mem::take(live.pending) });
         }
         if let Some(back) = &mut self.back {
@@ -282,7 +282,7 @@ impl Past {
         }
         self.jumped |= screen.keep_up(clock, most, on_tick).jumped;
         let there = screen.at() == Some(clock.tick());
-        let part = if there { clock.part() * screen.game.tick_ms() as f32 } else { 0.0 };
+        let part = if there { clock.part() * screen.game.beat().length() } else { 0.0 };
         match there {
             // (somebody who does something at the very end does it in the match itself)
             true if clock.is_over() => {

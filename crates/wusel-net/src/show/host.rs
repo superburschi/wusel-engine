@@ -2,6 +2,7 @@
 
 //! The side that gives everybody the replay and says where it is.
 
+use wusel_game::beat::Beat;
 use super::film::seal;
 use super::{Ask, BEAT_MS, Clock, Did, Eye, FILM, Film, LOOK_MS, Now, Other, Point, REST_MS, Shelf, WAIT_MS, Who, Word, bound, checksum};
 use crate::msg::PART;
@@ -54,10 +55,10 @@ pub struct Host {
 }
 
 impl Host {
-    /// `tick_ms`: the length of a tick of the match.
-    pub fn new(film: Arc<Film>, shelf: Shelf, tick_ms: u32) -> Host {
+    /// `beat`: how long the ticks of the match are.
+    pub fn new(film: Arc<Film>, shelf: Shelf, beat: Beat) -> Host {
         let packed = Arc::new(film.pack());
-        let clock = Clock::new(film.start, film.end, tick_ms);
+        let clock = Clock::new(film.start, film.end, beat);
         Host::with(film, packed, shelf, clock)
     }
 

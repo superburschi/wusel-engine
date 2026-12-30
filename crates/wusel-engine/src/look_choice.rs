@@ -36,6 +36,8 @@ const LINE: f32 = 18.0;
 const TITLE: f32 = 25.0;
 /// So far from the upper edge it begins at least: the peace and up to two lines for the people there stand above it.
 const TOP: f32 = 66.0;
+/// In Widelands there is nothing above, and its messages begin a little below.
+const TOP_OF_WL: f32 = 4.0;
 
 /// What is chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,7 +149,7 @@ impl Choice {
         self.open.is_some()
     }
 
-    fn close(&mut self) {
+    pub fn close(&mut self) {
         (self.open, self.pressed, self.finger, self.laid) = (None, false, None, Laid::default());
     }
 
@@ -255,16 +257,17 @@ pub(crate) fn draw(r: &mut Running, view: &wgpu::TextureView, top: f32) {
             None => return r.choice.close(),
         }
     }
-    paint(&mut r.choice, &r.gpu, r.format, view, size, top);
+    let wl = r.table.as_ref().is_some_and(|t| t.session.running().games().first() == Some(&wusel_match::GameId::Wl));
+    paint(&mut r.choice, &r.gpu, r.format, view, size, (top, if wl { TOP_OF_WL } else { TOP }));
 }
 
 /// For a picture without a window.
 pub(crate) fn picture(gpu: &Gpu, format: wgpu::TextureFormat, view: &wgpu::TextureView, size: (u32, u32), list: List) {
     let mut c = Choice { open: Some((Who::Scene, Kind::Looks)), list, ..Choice::default() };
-    paint(&mut c, gpu, format, view, size, 0.0);
+    paint(&mut c, gpu, format, view, size, (0.0, TOP));
 }
 
-fn paint(c: &mut Choice, gpu: &Gpu, format: wgpu::TextureFormat, view: &wgpu::TextureView, size: (u32, u32), top: f32) {
+fn paint(c: &mut Choice, gpu: &Gpu, format: wgpu::TextureFormat, view: &wgpu::TextureView, size: (u32, u32), (top, least): (f32, f32)) {
     if c.pane.is_none() {
         match Pane::new(gpu, format) {
             Ok(pane) => c.pane = Some(pane),
@@ -278,7 +281,7 @@ fn paint(c: &mut Choice, gpu: &Gpu, format: wgpu::TextureFormat, view: &wgpu::Te
     let k = signals::scale(size.1 as f32).max(1.0);
     let title = pane.text.line_width(&c.list.title, ROW);
     let wide: Vec<f32> = c.list.all.iter().map(|l| pane.text.line_width(&l.1, ROW)).collect();
-    c.laid = laid(&wide, title, size.0 as f32, top.max(TOP * k), k);
+    c.laid = laid(&wide, title, size.0 as f32, top.max(least * k), k);
     pane.draw(gpu, view, size, k, &c.laid, &c.list, c.pointer);
 }
 
@@ -370,6 +373,14 @@ mod tests {
         // in one row where there is room, and in several on a phone held upright
         let rows = |window: f32| laid(&[70.0, 20.0, 74.0, 76.0], 60.0, window, 40.0, 1.0).names.iter().map(|r| r[1] as i32).collect::<std::collections::BTreeSet<_>>().len();
         assert_eq!((rows(1280.0), rows(300.0)), (1, 2));
+    }
+
+    /// Whoever leaves a match with it open does not find it in the next one.
+    #[test]
+    fn it_ends_with_the_match() {
+        let mut c = Choice { open: Some((Who::Table, Kind::Looks)), pressed: true, ..Choice::default() };
+        crate::home::after::forget(&mut Default::default(), &mut c);
+        assert!(!c.is_open() && !c.pressed);
     }
 
     #[test]

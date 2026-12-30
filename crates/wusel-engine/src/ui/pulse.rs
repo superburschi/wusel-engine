@@ -70,6 +70,11 @@ fn places(wide: &[f32], left: f32, right: f32) -> Vec<f32> {
     places.enumerate().take_while(|(n, (_, from))| *n == 0 || *from >= left).map(|p| p.1.0).collect()
 }
 
+/// There is room for only one of several.
+fn first_goes(wide: &[f32], left: f32, right: f32) -> bool {
+    wide.len() > 1 && places(wide, left, right).len() < 2
+}
+
 /// The line below: what it is about, how fast, and why.
 fn below(b: Brake) -> (u8, String, String, String) {
     let (font, whose) = if b.by == By::Machine { (CALM, tr!("pulse-now")) } else { (SLOWS, tr!("pulse-for-all")) };
@@ -96,17 +101,23 @@ impl Ui {
     /// What stands there now, from the corner on: what may come and go is the farthest from it. What belongs
     /// together is one of them.
     fn pulse_shown(&self) -> Vec<Vec<String>> {
-        if self.pulse_hidden {
-            return Vec::new();
-        }
         // (a bar in this corner may have the time with it, or the one in the middle)
-        let twice = self.bar_tells_time || self.glance.has_clock() && !self.script.clock_off;
+        let twice = self.bar_tells_time || self.glance.has_clock() && self.bar_has_time();
+        if self.pulse_hidden {
+            let time = self.pulse.stays().into_iter().filter(|_| !twice);
+            return time.map(|t| vec![t]).collect();
+        }
         let p = self.pulse.clone();
         // (its place is there also while it is not known, and is not wider than for three digits)
         let way = p.pace.as_ref().and_then(|p| p.net).map(|ms| ms.map_or("(– ms)".into(), |ms| format!("({} ms)", ms.min(999))));
         let speed = p.pace.map(|p| p.wanted).filter(|s| (s - 1.0).abs() > 0.01).map(|s| vec![tr!("pulse-speed"), times(s)]);
         let rate = p.rate.map(|rate| std::iter::once(rate).chain(way).collect());
         [rate, p.time.filter(|_| !twice).map(|t| vec![t]), speed].into_iter().flatten().collect()
+    }
+
+    /// The bar over the land shows the time: nobody has hidden it, or nobody can.
+    pub(super) fn bar_has_time(&self) -> bool {
+        !self.script.clock_off || !crate::options::clock_may_go()
     }
 
     /// What slows the match down, where that is told.
@@ -125,7 +136,7 @@ impl Ui {
 
     /// They tell the time, so that no other clock has to.
     pub(super) fn pulse_tells_time(&self) -> bool {
-        !self.pulse_hidden && self.pulse.time.is_some()
+        self.pulse.time.is_some() && (!self.pulse_hidden || !crate::options::clock_may_go())
     }
 
     /// They are at this place.
@@ -152,9 +163,15 @@ impl Ui {
             };
             parts.push(all.into_iter().enumerate().map(&mut wide).collect());
         }
-        let wide: Vec<f32> = parts.iter().map(|p| p.iter().map(|p| p.1).sum::<f32>() + NEAR * (p.len() - 1) as f32).collect();
+        let mut wide: Vec<f32> = parts.iter().map(|p| p.iter().map(|p| p.1).sum::<f32>() + NEAR * (p.len() - 1) as f32).collect();
         let (right, y) = (self.corner_right(), self.glance.height());
         let left = super::edges::WIDTH.max(self.map_shape().w as f32);
+        // (on a narrow phone the time goes before the pictures a second)
+        let time_next = parts.get(1).zip(self.pulse.time.as_ref()).is_some_and(|(next, time)| next[0].0 == *time);
+        if time_next && first_goes(&wide, left, right) {
+            parts.remove(0);
+            wide.remove(0);
+        }
         let ends = places(&wide, left, right);
         let Some((end, w)) = ends.last().zip(wide.get(ends.len().saturating_sub(1))) else { return };
         let mut from = end - w - SIDE;
@@ -253,6 +270,8 @@ mod tests {
         // (a phone held upright)
         assert_eq!(places(&[50.0, 44.0, 30.0], 210.0, 360.0), [348.0, 280.0]);
         assert_eq!(places(&[50.0], 210.0, 230.0).len(), 1);
+        assert_eq!([360.0, 300.0].map(|right| first_goes(&[50.0, 44.0, 30.0], 210.0, right)), [false, true]);
+        assert!(!first_goes(&[50.0], 210.0, 230.0));
     }
 
     /// Once is enough: where the bar at the upper edge has the time, the other numbers stay, and no
@@ -265,6 +284,13 @@ mod tests {
         let some = |s: &str| Some(s.to_owned());
         ui.pulse = Pulse { time: some("0:00:23"), rate: some("60 FPS"), delay: some("40 ms"), speed: None, pace: Some(Paced { wanted: 1.0, brake: None, net: Some(Some(40)) }) };
         assert_eq!(ui.pulse_shown(), [vec!["60 FPS", "(40 ms)"], vec!["0:00:23"]]);
+        // no key hides it, only what is beside it
+        ui.pulse_hidden = true;
+        assert_eq!(ui.pulse_shown(), [["0:00:23"]]);
+        assert!(ui.pulse_tells_time());
+        ui.script.clock_off = true;
+        assert!(ui.bar_has_time());
+        (ui.pulse_hidden, ui.script.clock_off) = (false, false);
         ui.bar_tells_time = true;
         assert_eq!(ui.pulse_shown(), [["60 FPS", "(40 ms)"]]);
         assert!(ui.pulse_tells_time());

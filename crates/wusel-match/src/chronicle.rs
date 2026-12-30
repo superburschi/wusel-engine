@@ -189,7 +189,7 @@ impl Match {
 
     /// How long it has been played, in its own time.
     pub fn seconds(&self) -> u64 {
-        u64::from(self.tick()) * u64::from(self.tick_ms()) / 1000
+        self.beat().seconds(self.tick())
     }
 
     /// Who is out or has won since the last time. `first`: it was so in an old save already,

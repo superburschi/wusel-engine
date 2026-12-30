@@ -1447,8 +1447,8 @@ fn economy_mode_victory_after_one_hour() {
     }
     run(&mut g, 400);
     assert_eq!(g.winner(), None, "no winner before one hour");
-    // one hour of game time: trunc(t · 0.071) ≥ 3600
-    g.tick = 50_690;
+    // one hour of game time: 3600 seconds of 14 ticks
+    g.tick = 50_380;
     let t = run_until(&mut g, 40, |g| g.winner().is_some());
     eprintln!("economy winner {:?} at tick {}", g.winner(), g.tick);
     assert!(t.is_some());

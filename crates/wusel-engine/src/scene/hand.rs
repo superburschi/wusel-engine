@@ -288,6 +288,13 @@ impl Scene {
     /// goes there. If the key is held that
     /// makes a group, or the button is there for the next new one, the selected become it.
     pub fn press_group(&mut self, n: u8, make: bool) {
+        if n == crate::ui::army::ALL {
+            let all = crate::ui::Ui::army_of(self.session.game(), self.player);
+            if !all.is_empty() {
+                self.set_selection(all);
+            }
+            return;
+        }
         let free = self.group(n).is_empty() && crate::options::value("side_columns") != 0;
         if !(make || free) {
             // (as its number does when it is pressed twice; here it may take longer)
@@ -726,6 +733,8 @@ impl Scene {
                 Some(Own::Unload) => return event(self.ui.press_on_vehicles("GUI_CT_UNLOAD_TT")),
                 Some(Own::ClearChat) => return done(self.ui.clear_chat()),
                 Some(Own::NextPlace) => return done(self.last_place(false)),
+                // (it is there, and stays: what a script counts down is no matter of this key)
+                Some(Own::Clock) if !crate::options::clock_may_go() => return Pressed::Nothing,
                 Some(Own::Clock) => {
                     // (a countdown stays)
                     let block = self.ui.has_number_block();

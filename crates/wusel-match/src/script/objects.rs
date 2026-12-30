@@ -1028,7 +1028,7 @@ impl Match {
     pub(super) fn reveal(&mut self, player: u8, area: Area, time: Option<u32>) {
         self.s4_mut().into_iter().for_each(|g| g.script_reveal(player, pos4(area.at), area.radius.into(), time));
         self.s3_mut().into_iter().for_each(|g| g.script_reveal(player - 1, pos3(area.at), area.radius.into(), time));
-        let frames = time.map(|t| t.div_ceil(self.tick_ms()));
+        let frames = time.map(|t| self.beat().ticks_up(t));
         self.s2_mut().into_iter().for_each(|g| g.script_reveal(player - 1, in_s2::pos2(area.at), area.radius, frames));
         self.wl_mut().into_iter().for_each(|g| g.script_reveal(player, in_wl::pos_wl(area.at), area.radius.into(), time));
     }

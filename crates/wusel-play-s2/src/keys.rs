@@ -86,8 +86,8 @@ const TABLE: &[Line] = {
         (A(TiltDown), "Ctrl+ArrowDown", "", None, "", ""),
         (A(Walk), "'w'", "", Some("Ctrl+KeyW"), "", ""),
         // (does nothing without its option)
-        (A(SwitchLook), "F7", "", None, "PadLeftTrigger+PadRight", ""),
-        (A(NextLook), "", "", None, "", ""),
+        (A(SwitchLook), "F7", "", None, "", ""),
+        (A(NextLook), "", "", None, "PadLeftTrigger+PadRight", ""),
         (A(PreviousLook), "", "", None, "", ""),
         (A(ChooseSize), "", "", None, "", ""),
         (A(NextSize), "", "", None, "", ""),

@@ -33,17 +33,17 @@ fn settlers_3_and_4_over_the_network() {
     assert_eq!((m.game_of(1), m.game_of(2)), (GameId::S3, GameId::S4));
     let at = wusel_s3::opening::best_site(m.s3().unwrap().read().unwrap(), 0, BuildingKind::Lumberjack).unwrap();
 
-    let tick_ms = m.tick_ms();
+    let tick_ms = m.beat().length();
     let hub = Hub::new(60);
     let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, m, 1, vec![2]);
     hub.borrow_mut().join(1, 2);
     let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", book());
-    let mut acc = 0;
+    let mut acc = 0.0;
     for ms in (0..30_000).step_by(10) {
         hub.borrow_mut().advance(10);
         host.poll();
         guest.poll();
-        acc += 10;
+        acc += 10.0;
         while acc >= tick_ms && host.can_tick() {
             acc -= tick_ms;
             host.tick();

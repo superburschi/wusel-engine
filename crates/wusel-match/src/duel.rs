@@ -449,10 +449,10 @@ impl Field {
         }
         self.arm(&mut m);
         let armies = self.line_up(&mut m, &mut rng, left);
-        let tick = m.tick_ms().max(1);
-        let look = (LOOK / tick).max(1);
+        let beat = m.beat();
+        let look = beat.ticks(LOOK).max(1);
         let (mut before, mut quiet) = (0, 0);
-        for t in 0..LONG / tick {
+        for t in 0..beat.ticks(LONG) {
             let mut orders = Vec::new();
             if t % look == 0 {
                 let there = [0, 1].map(|n: usize| {

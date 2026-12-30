@@ -215,7 +215,7 @@ fn everything_stands(game: Game, tribe: &str) {
     let mut m = b.begin(e.doc(), &tribe.replace(':', "-"));
     let wanted = b.wanted(e.doc());
     assert_eq!(b.standing(&m), wanted, "{tribe}: at the beginning");
-    let ticks = 5 * 60 * 1000 / m.tick_ms();
+    let ticks = m.beat().minutes(5);
     let mut loaded = None;
     for tick in 0..ticks {
         if tick == ticks / 2 {

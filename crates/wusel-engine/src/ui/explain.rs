@@ -30,6 +30,9 @@ const BELOW: f32 = 22.0;
 const ABOVE: f32 = 6.0;
 /// Between the box and what it is about.
 const GAP: f32 = 6.0;
+/// Of who is in a group: the figure with its number below it, and so many beside each other.
+const FIGURE: [f32; 2] = [32.0, 54.0];
+const IN_ROW: usize = 8;
 /// Surfaces of the panel and the columns beside it.
 const PANEL: [u16; 7] = [0, 2, 3, 4, 5, 6, 8];
 /// How far down the page with the small map is as wide as its buttons; below it is as wide as the
@@ -148,6 +151,14 @@ impl Ui {
         }
     }
 
+    fn draw_members(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y]: [f32; 2], all: &[(super::sidebars::Member, usize)]) {
+        for (i, (who, count)) in all.iter().enumerate() {
+            let at = [x + FIGURE[0] * (i % IN_ROW) as f32, y + FIGURE[1] * (i / IN_ROW) as f32];
+            self.draw_sunken(gpu, cache, sets, batch, [at[0] + 2.0, at[1], FIGURE[0] - 4.0, 36.0], Some(*who));
+            self.text.draw(gpu.0, gpu.1, &mut cache.atlas, batch, &count.to_string(), crate::text::COUNT, [at[0], at[1] + 37.0, FIGURE[0], 14.0], Align::Center, true, false);
+        }
+    }
+
     /// The box about what the pointer is on.
     pub(super) fn draw_explanation(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
         let pad = note_edge();
@@ -170,9 +181,12 @@ impl Ui {
         if lines.is_empty() {
             return;
         }
-        let wide = lines.iter().map(|(l, font)| self.text.line_width(l, *font)).fold(0.0, f32::max).ceil();
+        // (who is in a group, so many beside each other, between its name and the text)
+        let members = self.told_members.clone();
+        let rows = members.len().div_ceil(IN_ROW) as f32;
+        let wide = lines.iter().map(|(l, font)| self.text.line_width(l, *font)).fold(FIGURE[0] * members.len().min(IN_ROW) as f32, f32::max).ceil();
         let between = if name.is_empty() || text.is_empty() { 0.0 } else { 4.0 };
-        let high: f32 = lines.iter().map(|l| TextRenderer::line_height(l.1)).sum::<f32>() + between;
+        let high: f32 = lines.iter().map(|l| TextRenderer::line_height(l.1)).sum::<f32>() + between + rows * FIGURE[1];
         let size = [wide + pad[0] + pad[2], high + 2.0 * pad[1]];
         let screen = [self.screen.0 as f32, self.screen.1 as f32];
         let spot = self.label.spot().filter(|_| at_pointer(self.touch));
@@ -196,6 +210,8 @@ impl Ui {
         for (i, (line, font)) in lines.iter().enumerate() {
             if i > 0 && lines[i - 1].1 != *font {
                 at += between;
+                self.draw_members((device, queue), cache, sets, batch, [x + pad[0], at], &members);
+                at += rows * FIGURE[1];
             }
             let h = TextRenderer::line_height(*font);
             self.text.draw(device, queue, &mut cache.atlas, batch, line, *font, [x + pad[0], at, wide, h], Align::Left, false, false);

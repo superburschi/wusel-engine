@@ -48,7 +48,7 @@ fn seat(text: &str) -> Result<(Tribe, Computer), String> {
 }
 
 fn show(m: &Match, setup: &Setup) {
-    let minute = m.tick() * m.tick_ms() / 60_000;
+    let minute = m.seconds() as u32 / 60;
     for n in setup.players() {
         let of_s2_player = m.mixed().map_or(m.s4().is_none(), |mixed| mixed.plays_s2(n));
         let text = match (m.s2(), m.s4()) {
@@ -153,8 +153,8 @@ fn run() -> Result<(), String> {
     println!("begun after {:?}", begun.elapsed());
     let mut crew = Crew::default();
     let (mut worst, mut sum) = (Duration::ZERO, Duration::ZERO);
-    let (mut faults, every) = (0, number("every", 5) * 60_000 / m.tick_ms());
-    for tick in 0..number("minutes", 30) * 60_000 / m.tick_ms() {
+    let (mut faults, every) = (0, m.beat().minutes(number("every", 5)));
+    for tick in 0..m.beat().minutes(number("minutes", 30)) {
         let orders = crew.think(&m);
         let begun = Instant::now();
         m.step(&orders);

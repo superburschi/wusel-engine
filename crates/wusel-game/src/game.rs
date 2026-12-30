@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 /// Ticks per game second.
 pub const TICKS_PER_SECOND: u32 = 14;
-/// Wall-clock milliseconds per tick at normal speed.
-pub const MS_PER_TICK: u32 = 71;
+/// The same for whatever turns ticks into time.
+pub const BEAT: crate::beat::Beat = crate::beat::Beat::new(TICKS_PER_SECOND);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Command {

@@ -62,6 +62,7 @@
 //! travels with the seat, so that the next host can go on with it, and is only data: whatever
 //! reads it has to expect anything.
 
+use wusel_game::beat::Beat;
 use crate::setup::Tribe;
 use crate::{GameId, Match, Order};
 use serde::{Deserialize, Serialize};
@@ -390,8 +391,8 @@ impl Computer {
 
     /// The gifts of this tick. What `cheats` does not name is never given, and never more than
     /// allowed: the seat may come from another machine.
-    pub(crate) fn gifts_at(&self, tick: u32, tick_ms: u32) -> impl Iterator<Item = Gift> {
-        let due = move |g: &Gift| tick > 0 && tick % (u32::from(g.seconds) * 1000 / tick_ms.max(1)).max(1) == 0;
+    pub(crate) fn gifts_at(&self, tick: u32, beat: Beat) -> impl Iterator<Item = Gift> {
+        let due = move |g: &Gift| tick > 0 && tick % (u32::from(g.seconds) * beat.per_second()).max(1) == 0;
         self.gifts.iter().filter(|g| self.cheats.contains(&g.cheat)).map(|g| g.limited()).filter(due)
     }
 }
