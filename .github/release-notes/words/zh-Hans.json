@@ -1224,5 +1224,10 @@
  "When a match ends, its statistics open at once and say who has won. No other window comes before them.": "对局结束时，统计会立即打开并显示谁获胜，之前不再出现其他窗口",
  "With the preset \"Modern\" the numbers of opponents are secret in the network and on maps with a script until the match is decided or cheats were used. Yours and those of allies always show.": "使用“现代”预设时，在网络对局和带脚本的地图中，对手的数据会保密，直到对局分出胜负或使用了作弊。你自己和盟友的数据始终显示",
  "The Settlers IV: scripts of maps for Settlers United can write the names of the trees as its manual does": "工人物语4：为 Settlers United 制作的地图脚本可以按其手册的写法书写树木名称",
- "The Settlers IV: the working area of a waterworks is 8 fields instead of 20. If there is no water in it, the waterworks takes its area to the nearest water itself, up to 20 fields away.": "工人物语4：水厂的工作区域由 20 格改为 8 格。如果区域内没有水，水厂会自行把工作区域移到最近的水源处，最远 20 格"
+ "The Settlers IV: the working area of a waterworks is 8 fields instead of 20. If there is no water in it, the waterworks takes its area to the nearest water itself, up to 20 fields away.": "工人物语4：水厂的工作区域由 20 格改为 8 格。如果区域内没有水，水厂会自行把工作区域移到最近的水源处，最远 20 格",
+ "The land in 3D can be switched on again in the settings after another look was picked with the key for the graphics": "用按键切换到其他画面后，可以在设置中重新开启 3D 地形",
+ "3D on Windows: trees close to the camera have their leaves": "Windows 上的 3D：靠近镜头的树木有树叶了",
+ "3D: trees, people and the ground no longer change to and fro between coarse and fine": "3D：树木、人物和地面不再在粗糙与精细之间来回切换",
+ "From 3D to the graphics of another game: the game's own no longer show for a moment in between": "从 3D 切换到另一款游戏的画面时，中间不再短暂出现本游戏自己的画面",
+ "II and Widelands with the graphics of III or IV: builders no longer jump about on their site": "II 和 Widelands 使用 III 或 IV 的画面时：建筑工人不再在工地上跳来跳去"
 }
