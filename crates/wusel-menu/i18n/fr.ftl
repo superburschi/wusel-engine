@@ -2135,6 +2135,7 @@ page-ask-cheats-yes = Tricher
 page-ask-3d = Le pays en 3D ?
 page-ask-3d-text = Tu peux regarder le pays, ses maisons et ses habitants de tous les côtés : garde le bouton central de la souris enfoncé et déplace la souris. C’est encore à l’essai. La même touche te ramène à la 2D à tout moment.
 page-ask-3d-load = Les arbres, les pierres et le sol nécessaires sont téléchargés une seule fois ({ $size } Mo). La partie continue pendant ce temps.
+page-ask-3d-renew = Les modèles pour la 3D présents ici datent d’une version précédente : une grande partie de ce pays manquerait. Les nouveaux sont téléchargés une seule fois ({ $size } Mo). La partie continue en 2D pendant ce temps.
 page-ask-3d-on = Activer
 page-ask-3d-do = Télécharger et activer
 page-need-3d = Il manque un jeu pour la 3D

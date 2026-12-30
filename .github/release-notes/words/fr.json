@@ -1163,5 +1163,7 @@
  "The Settlers IV: matches start again when Settlers III lies in the same folder beside the program; its folder was taken for IV": "The Settlers IV : les parties démarrent à nouveau quand Settlers III se trouve dans le même dossier à côté du programme ; son dossier était pris pour celui de IV",
  "Settlers I and II in 3D: smooth on slower graphics cards, too. The detail adjusts by itself, or you choose it with \"Detail in 3D\" in the settings": "Settlers I et II en 3D : fluide aussi sur les cartes graphiques plus lentes. Le niveau de détail s'adapte tout seul, ou vous le choisissez dans les options avec « Détails en 3D »",
  "Settlers I and II in 3D: mines and what geologists find sparkle, and settlers keep their hair colour": "Settlers I et II en 3D : les mines et les trouvailles des géologues scintillent, et les colons gardent leur couleur de cheveux",
- "Settlers I and II in 3D: seen from far above, the land is clear and no longer lost in haze": "Settlers I et II en 3D : vu de très haut, le terrain est net et ne se perd plus dans la brume"
+ "Settlers I and II in 3D: seen from far above, the land is clear and no longer lost in haze": "Settlers I et II en 3D : vu de très haut, le terrain est net et ne se perd plus dans la brume",
+ "The Settlers IV in 3D needs newer models than Settlers I and II: the game asks before it loads them once (61 MB)": "The Settlers IV en 3D a besoin de modèles plus récents que Settlers I et II : le jeu demande avant de les charger une seule fois (61 Mo)",
+ "3D: another level of detail is there at once, without loading the land again, and less graphics memory is needed": "3D : un autre niveau de détail s'affiche aussitôt, sans recharger le terrain, et il faut moins de mémoire graphique"
 }

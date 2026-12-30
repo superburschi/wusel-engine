@@ -6,7 +6,7 @@
 use crate::desk;
 use desk::{Desk, LANGUAGES, SKINS, screens};
 use wusel_input::{device::PadButton as B, key::Key};
-use wusel_menu::{KINDS, sample, world::World};
+use wusel_menu::{KINDS, Solid, sample, world::World};
 use wusel_ui::{
     draw::Cmd,
     node::{Id, id},
@@ -512,15 +512,15 @@ fn the_page_of_players_fits() {
             if d.at("answer:1").is_none() {
                 out.push("no question".into());
             }
-            for (source, megabytes) in [(Some("s2-10th"), None), (Some("s4"), None), (None, Some(35)), (None, None)] {
+            for needs in [Solid::Buy("s2-10th"), Solid::Buy("s4"), Solid::Load(35), Solid::Renew(35), Solid::Ready] {
                 d.key(Key::Escape);
                 // (the longest: both games are missing)
-                d.menu.world.games.iter_mut().filter(|g| g.tag == "s4").for_each(|g| g.folder = g.folder.take().filter(|_| source.is_none()));
-                d.menu.ask_solid(&mut d.ui, source, megabytes);
+                d.menu.world.games.iter_mut().filter(|g| g.tag == "s4").for_each(|g| g.folder = g.folder.take().filter(|_| !matches!(needs, Solid::Buy(_))));
+                d.menu.ask_solid(&mut d.ui, needs);
                 d.wait(0.7);
                 out.extend(d.ui.problems());
                 if d.at("answer:1").is_none() {
-                    out.push(format!("no question about 3D: {source:?} {megabytes:?}"));
+                    out.push(format!("no question about 3D: {needs:?}"));
                 }
             }
             wrong.extend(out.into_iter().map(|p| format!("{skin} {size} {language}: {p}")));

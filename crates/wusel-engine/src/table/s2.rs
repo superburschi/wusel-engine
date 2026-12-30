@@ -198,7 +198,7 @@ impl Screen {
     /// Tells the table who finds the models for 3D, each time somebody switches it on: so what did not work is
     /// tried again.
     fn tell_solid(&mut self) {
-        let solid = shows_solid();
+        let solid = shows_solid(&[self.game]);
         if std::mem::replace(&mut self.solid, solid) != solid {
             (self.solid_failed, self.solid_waits) = (false, 0.0);
             self.table.set_solid(solid.then(|| Arc::new(crate::solid::sources) as s2::Find));
@@ -793,9 +793,9 @@ pub(crate) fn styles(game: GameId) -> [Style; 6] {
     ]
 }
 
-/// The land is seen in 3D, not only now and then.
-fn shows_solid() -> bool {
-    wants_solid() && on("view_3d")
+/// The land is seen in 3D in a match with these games, not only now and then.
+fn shows_solid(games: &[GameId]) -> bool {
+    wants_solid() && on("view_3d") && crate::solid::suits(games)
 }
 
 /// What the active preset says about the picture and the interface.
@@ -831,7 +831,7 @@ fn options(state: &wusel_s2::State, game: GameId) -> s2::Options {
         first: guise("look_first"),
         national_catapults: on("national_catapults"),
         smooth: on("smooth_pixels"),
-        solid: shows_solid(),
+        solid: shows_solid(&[game]),
         sharpen: crate::options::sharpen(false),
         soft_fog: on("soft_fog"),
         panel_size: crate::panel_size::percent(),

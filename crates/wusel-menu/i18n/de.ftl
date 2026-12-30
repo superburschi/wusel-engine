@@ -2133,6 +2133,7 @@ page-ask-cheats-yes = Cheaten
 page-ask-3d = Das Land in 3D?
 page-ask-3d-text = Du kannst das Land mit seinen Häusern und Leuten von allen Seiten ansehen: Halte die mittlere Maustaste und bewege die Maus. Das wird noch ausprobiert. Mit derselben Taste bist du jederzeit wieder in 2D.
 page-ask-3d-load = Bäume, Steine und Boden dafür werden einmal geladen ({ $size } MB). Das Spiel läuft dabei weiter.
+page-ask-3d-renew = Die Modelle für 3D, die hier sind, gehören zu einer älteren Version: Von diesem Land würde vieles fehlen. Die neuen werden einmal geladen ({ $size } MB). Das Spiel läuft dabei in 2D weiter.
 page-ask-3d-on = Einschalten
 page-ask-3d-do = Laden und einschalten
 page-need-3d = Für 3D fehlt noch ein Spiel

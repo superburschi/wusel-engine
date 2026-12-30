@@ -1163,5 +1163,7 @@
  "The Settlers IV: matches start again when Settlers III lies in the same folder beside the program; its folder was taken for IV": "工人物语4：当《工人物语3》与它放在程序旁的同一文件夹中时，对局又能开始了；之前误把3代的文件夹当成了4代的",
  "Settlers I and II in 3D: smooth on slower graphics cards, too. The detail adjusts by itself, or you choose it with \"Detail in 3D\" in the settings": "工人物语 I 和 II 的 3D 模式：在较慢的显卡上也能流畅运行。细节会自动调整，也可以在设置的“3D 细节”中自行选择",
  "Settlers I and II in 3D: mines and what geologists find sparkle, and settlers keep their hair colour": "工人物语 I 和 II 的 3D 模式：矿井和地质学家的发现会闪光，居民的发色也不再改变",
- "Settlers I and II in 3D: seen from far above, the land is clear and no longer lost in haze": "工人物语 I 和 II 的 3D 模式：从高空俯瞰时地形清晰可见，不再淹没在雾气中"
+ "Settlers I and II in 3D: seen from far above, the land is clear and no longer lost in haze": "工人物语 I 和 II 的 3D 模式：从高空俯瞰时地形清晰可见，不再淹没在雾气中",
+ "The Settlers IV in 3D needs newer models than Settlers I and II: the game asks before it loads them once (61 MB)": "工人物语4 的 3D 模式需要比工人物语 I 和 II 更新的模型：游戏会先询问，然后一次性下载（61 MB）",
+ "3D: another level of detail is there at once, without loading the land again, and less graphics memory is needed": "3D：切换细节级别立即生效，无需重新加载地形，并且占用的显存更少"
 }

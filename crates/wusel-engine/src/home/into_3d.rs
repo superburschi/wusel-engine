@@ -2,16 +2,18 @@
 
 //! The key for other pictures while the land of Settlers I, II and IV could be seen in 3D and nobody has switched
 //! that on: whoever presses it in a match is asked whether they want it. What it still needs is loaded while the
-//! match goes on, and then the land is in 3D by itself.
+//! match goes on, and then the land is in 3D by itself. Whoever plays in 3D and has trees and stones from an older
+//! version, which lack what this match needs, is asked the same as soon as it begins.
 
 use super::{library, over, sources};
 use crate::{Running, fade, options, remembered, solid};
 use wusel_library::{Library, State};
 use wusel_match::GameId;
+use wusel_menu::Solid;
 
 /// The free trees and stones in the library, and how much that is to load.
 const PACK: &str = "s2/own-models/wild";
-const MEGABYTES: u32 = 42;
+const MEGABYTES: u32 = 61;
 
 /// What somebody has said, in `remembered.json`: nobody is asked twice.
 const ANSWER: &str = "view_3d_answer";
@@ -20,21 +22,27 @@ const NO: &str = "no";
 /// They know that a game is missing for it: with that game they can be asked again.
 const NO_GAME: &str = "no-game";
 
+/// The newest pack that somebody with an older one has been asked about by itself, in the same file.
+const RENEW: &str = "view_3d_renew";
+
 /// What it takes to see the land in 3D.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Needs {
     /// Everything is here.
     Nothing,
     Pack,
+    /// The pack that is here is too old for this match.
+    NewPack,
     /// A game it is made of: its people and houses, or its ground.
     Game(&'static str),
 }
 
 impl Needs {
-    /// `None`: it cannot be shown on this computer.
-    fn now() -> Option<Needs> {
+    /// In a match with these games. `None`: it cannot be shown on this computer.
+    fn now(games: &[GameId]) -> Option<Needs> {
         match solid::lacks() {
-            None => solid::offered().then_some(Needs::Nothing),
+            None if !solid::offered() => None,
+            None => Some(if solid::suits(games) { Needs::Nothing } else { Needs::NewPack }),
             Some(solid::FREE) => Some(Needs::Pack),
             Some(game) => Some(Needs::Game(game)),
         }
@@ -49,24 +57,35 @@ impl Needs {
         }
     }
 
-    /// The game that has to come first, and the megabytes to load.
-    pub(super) fn told(self) -> (Option<&'static str>, Option<u32>) {
+    /// For the page that asks.
+    pub(super) fn told(self) -> Solid<'static> {
         match self {
-            Needs::Nothing => (None, None),
-            Needs::Pack => (None, Some(MEGABYTES)),
-            Needs::Game(game) => (Some(game), None),
+            Needs::Nothing => Solid::Ready,
+            Needs::Pack => Solid::Load(MEGABYTES),
+            // (to whoever has never played in 3D that is as good as nothing)
+            Needs::NewPack if !options::wants_solid() => Solid::Load(MEGABYTES),
+            Needs::NewPack => Solid::Renew(MEGABYTES),
+            Needs::Game(game) => Solid::Buy(game),
         }
     }
 }
 
+/// Matches with these games can be seen in 3D.
+fn is_able(games: &[GameId]) -> bool {
+    games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) || games.iter().all(|g| *g == GameId::S4)
+}
+
 /// What to ask in a match with these games, if anything.
 fn question(games: &[GameId]) -> Option<Needs> {
-    let may = options::may_switch_pictures() && !options::wants_solid() && crate::simple::instead("view_3d").is_none();
-    let able = games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) || games.iter().all(|g| *g == GameId::S4);
-    if !may || !able {
+    if options::wants_solid() {
+        // (it is in 3D already, or could be if the pack were newer: there is no other way to load that here)
+        return Needs::now(games).filter(|n| *n == Needs::NewPack && is_able(games));
+    }
+    let may = options::may_switch_pictures() && crate::simple::instead("view_3d").is_none();
+    if !may || !is_able(games) {
         return None;
     }
-    let (needs, said) = (Needs::now(), remembered::get(ANSWER));
+    let (needs, said) = (Needs::now(games), remembered::get(ANSWER));
     log::info!("the land in 3D: {}, needs {needs:?}, said before: {said}", if needs.is_some() { "possible" } else { "not on this computer" });
     needs.filter(|n| n.asks(said.as_str()))
 }
@@ -76,11 +95,15 @@ fn whose(r: &Running) -> fade::Asked {
     if r.table.is_some() { fade::Asked::Table } else { fade::Asked::Scene }
 }
 
+/// The games of the match.
+fn games(r: &Running) -> Vec<GameId> {
+    let table = r.table.as_ref().map(|t| t.session.running());
+    table.or(r.scene.as_ref().map(|s| s.session.running())).map(|m| m.games()).unwrap_or_default()
+}
+
 /// Somebody has pressed the key in a match.
 pub(crate) fn pressed(r: &mut Running) {
-    let table = r.table.as_ref().map(|t| t.session.running());
-    let games = table.or(r.scene.as_ref().map(|s| s.session.running())).map(|m| m.games());
-    match games.filter(|_| r.fetch.is_none()).and_then(|g| question(&g)) {
+    match Some(games(r)).filter(|_| r.fetch.is_none()).and_then(|g| question(&g)) {
         Some(needs) => {
             if matches!(needs, Needs::Game(_)) {
                 remembered::set(ANSWER, NO_GAME.into());
@@ -93,8 +116,12 @@ pub(crate) fn pressed(r: &mut Running) {
 
 /// The pages have closed over it.
 pub(super) fn answered(r: &mut Running, yes: bool) {
-    let needs = Needs::now();
+    let needs = Needs::now(&games(r));
     if !yes {
+        // (they like 3D, only not now; nobody may have pressed a key)
+        if needs == Some(Needs::NewPack) && options::wants_solid() {
+            return;
+        }
         if !matches!(needs, Some(Needs::Game(_))) {
             remembered::set(ANSWER, NO.into());
         }
@@ -103,7 +130,7 @@ pub(super) fn answered(r: &mut Running, yes: bool) {
     }
     options::choose([("view_3d", 1)]);
     match needs {
-        Some(Needs::Pack) => r.fetch = Some(Fetch { library: library::start(), asked: false }),
+        Some(Needs::Pack | Needs::NewPack) => r.fetch = Some(Fetch { library: library::start(), asked: false }),
         _ => tell(r, None, Some(&tr!("look-now-3d"))),
     }
 }
@@ -147,18 +174,37 @@ impl Fetch {
             return None;
         }
         Some(match self.library.state(PACK) {
-            State::Installed | State::Update | State::AlreadyThere(_) => Step::Done,
+            State::Installed | State::AlreadyThere(_) => Step::Done,
             State::Failed(e) => Step::Failed(library::why(&e)),
             State::Unknown | State::OnlyOnPage | State::Offline => Step::Failed(tr!("lib-gone")),
-            State::Available | State::Waiting => Step::Loads(0),
+            State::Available | State::Update | State::Waiting => Step::Loads(0),
             State::Loading { done, total } | State::Paused { done, total } => Step::Loads((done * 100 / total.max(1)) as u32),
             State::Unpacking { .. } | State::Checking => Step::Loads(100),
         })
     }
 }
 
+/// Somebody who plays in 3D has a pack that is too old for this match: they are asked once whether to load the new
+/// one. Else they would wonder why it is flat.
+fn offer_new(r: &mut Running) {
+    if r.over.is_some() || r.fetch.is_some() || !options::wants_solid() || !options::on("view_3d") {
+        return;
+    }
+    let games = games(r);
+    if games.is_empty() || question(&games) != Some(Needs::NewPack) {
+        return;
+    }
+    let newest = solid::newest(&games);
+    if remembered::get(RENEW).as_str() != Some(&newest) {
+        log::info!("the pack for 3D is too old for a match with {games:?}");
+        remembered::set(RENEW, newest.into());
+        over::open(r, over::Goal::Solid(Needs::NewPack));
+    }
+}
+
 /// Before each frame of a match.
 pub(super) fn look(r: &mut Running) {
+    offer_new(r);
     let Some(fetch) = r.fetch.as_mut().filter(|_| r.table.is_some() || r.scene.is_some()) else {
         r.fetch = None; // (the match has ended: what is here of it stays)
         return;
@@ -186,11 +232,11 @@ mod tests {
 
     #[test]
     fn nobody_is_asked_twice() {
-        let all = [Needs::Nothing, Needs::Pack, Needs::Game(solid::MODELS)];
-        assert_eq!(all.map(|n| n.asks(None)), [true; 3]);
-        assert_eq!(all.map(|n| n.asks(Some(NO))), [false; 3]);
+        let all = [Needs::Nothing, Needs::Pack, Needs::NewPack, Needs::Game(solid::MODELS)];
+        assert_eq!(all.map(|n| n.asks(None)), [true; 4]);
+        assert_eq!(all.map(|n| n.asks(Some(NO))), [false; 4]);
         // the game has come since
-        assert_eq!(all.map(|n| n.asks(Some(NO_GAME))), [true, true, false]);
+        assert_eq!(all.map(|n| n.asks(Some(NO_GAME))), [true, true, true, false]);
     }
 
     /// The question says how much it is, and the library knows it by this name.

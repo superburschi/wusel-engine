@@ -232,9 +232,9 @@ impl Scene {
 
     /// Before every picture: gets it ready if the player wants it. `wait` until everything is there.
     pub(super) fn go_solid(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) {
-        let may = self.guests.is_none() && !self.bare && !self.blind;
+        let may = self.guests.is_none() && !self.bare && !self.blind && crate::options::on("view_3d");
         self.solid.on = false;
-        if !may || !crate::options::wants_solid() || !crate::options::on("view_3d") {
+        if !may || !crate::options::wants_solid() || !crate::solid::suits(&[wusel_match::GameId::S4]) {
             // (switched on again, it is tried again)
             if self.solid.failed.take().is_some() {
                 self.solid.level.forget();

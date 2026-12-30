@@ -6,7 +6,7 @@
 
 use crate::remembered;
 use anyhow::{Context as _, Result};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use wusel_gpu::Gpu;
@@ -126,6 +126,38 @@ pub fn lacks() -> Option<&'static str> {
     all.into_iter().find(|a| a.1).map(|a| a.0)
 }
 
+/// What has come last into the free pack for the land of these games. A folder without it was loaded for an older
+/// version of this program: much of that land would be missing. (Whatever comes later into the pack for a game
+/// takes the place of its line here.)
+const LAST: [(&[GameId], &str); 2] =
+    [(&[GameId::S1, GameId::S2], "houses/roman-tent.glb"), (&[GameId::S4], "machines/viking-cart.glb")];
+
+fn last(games: &[GameId]) -> impl Iterator<Item = &'static str> + '_ {
+    LAST.iter().filter(|l| l.0.iter().any(|g| games.contains(g))).map(|l| l.1)
+}
+
+/// The free pack that is here is new enough for a match with these games. (Asked before every picture: the
+/// folder is looked into once.)
+pub fn suits(games: &[GameId]) -> bool {
+    static KNOWN: Mutex<(PathBuf, Vec<&str>)> = Mutex::new((PathBuf::new(), Vec::new()));
+    let Some(folder) = free() else { return false };
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if known.0 != folder {
+        *known = (folder.clone(), has(&folder));
+    }
+    last(games).all(|file| known.1.contains(&file))
+}
+
+/// Those of [`LAST`] that are there.
+fn has(folder: &Path) -> Vec<&'static str> {
+    LAST.iter().map(|l| l.1).filter(|file| folder.join(file).is_file()).collect()
+}
+
+/// Which pack such a match needs, by what has come last into it.
+pub fn newest(games: &[GameId]) -> String {
+    last(games).collect::<Vec<_>>().join(" ")
+}
+
 /// Pictures are taken one by one here: each waits until everything in 3D is ready.
 static WAITS: AtomicBool = AtomicBool::new(false);
 
@@ -162,6 +194,26 @@ pub fn sources() -> Result<Arc<Sources>> {
 mod tests {
     use super::*;
     use wgpu::Backend;
+
+    /// A pack from before Settlers IV goes on for the others.
+    #[test]
+    fn a_pack_of_an_older_version() {
+        let folder = std::env::temp_dir().join(format!("wusel-older-pack-{}", std::process::id()));
+        let put = |file: &str| {
+            std::fs::create_dir_all(folder.join(file).parent().unwrap()).unwrap();
+            std::fs::write(folder.join(file), []).unwrap();
+        };
+        let fits = |games: &[GameId]| last(games).all(|file| has(&folder).contains(&file));
+        let each = || [GameId::S1, GameId::S2, GameId::S4].map(|g| fits(&[g]));
+        assert_eq!(each(), [false; 3]);
+        put(LAST[0].1);
+        assert_eq!(each(), [true, true, false]);
+        assert!(!fits(&[GameId::S2, GameId::S4]));
+        put(LAST[1].1);
+        assert_eq!(each(), [true; 3]);
+        _ = std::fs::remove_dir_all(&folder);
+        assert_ne!(newest(&[GameId::S2]), newest(&[GameId::S4]));
+    }
 
     /// Old cards and OpenGL lack what it draws with: nobody is offered it there.
     #[test]

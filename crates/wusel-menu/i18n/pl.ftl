@@ -2147,6 +2147,7 @@ page-ask-cheats-yes = Oszukuj
 page-ask-3d = Kraina w 3D?
 page-ask-3d-text = Możesz oglądać krainę, jej domy i ludzi z każdej strony: przytrzymaj środkowy przycisk myszy i porusz myszą. To jest jeszcze wypróbowywane. Ten sam klawisz w każdej chwili przywraca 2D.
 page-ask-3d-load = Potrzebne drzewa, kamienie i podłoże pobiera się raz ({ $size } MB). Rozgrywka toczy się w tym czasie dalej.
+page-ask-3d-renew = Modele do 3D, które tu są, pochodzą ze starszej wersji: brakowałoby dużej części tej krainy. Nowe pobiera się raz ({ $size } MB). Rozgrywka toczy się w tym czasie dalej w 2D.
 page-ask-3d-on = Włącz
 page-ask-3d-do = Pobierz i włącz
 page-need-3d = Do 3D brakuje jeszcze gry

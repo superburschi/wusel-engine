@@ -5,6 +5,7 @@
 //! [`crate::options`].)
 
 use crate::options::{self, Game, Pictures, Shown, Stage};
+use crate::solid;
 use wusel_match::{GameId, files};
 
 /// The name of a game among the values of the options for pictures.
@@ -49,7 +50,7 @@ pub fn begin(own: Option<GameId>, games: &[GameId]) {
 /// others, and whoever plays Settlers I or II in 3D sees them flat. A line for the people here; `None`:
 /// the option is off.
 pub fn switch_lands(games: &[GameId]) -> Option<String> {
-    if options::wants_solid() && games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) {
+    if options::wants_solid() && games.iter().all(|g| matches!(g, GameId::S1 | GameId::S2)) && solid::suits(games) {
         let stage = Stage { kind: Pictures::Solid, game: borrower(games).0, there: &[] };
         let flat = options::switch_pictures(stage)? == Shown::Originals;
         return Some(if flat { tr!("look-now-2d") } else { tr!("look-now-3d") });
@@ -81,7 +82,7 @@ pub fn four_has_others() -> bool {
 /// In Settlers IV: the HD graphics; whoever does not have them can have the tribes of
 /// Settlers III. Whoever plays in 3D sees the match flat (`alone`: no other game is part of it).
 pub fn switch_four(alone: bool) -> Option<String> {
-    if options::wants_solid() && alone {
+    if options::wants_solid() && alone && solid::suits(&[GameId::S4]) {
         let stage = Stage { kind: Pictures::Solid, game: Game::S4, there: &[] };
         let flat = options::switch_pictures(stage)? == Shown::Originals;
         return Some(if flat { tr!("look-now-2d") } else { tr!("look-now-3d") });

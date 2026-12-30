@@ -902,10 +902,9 @@ impl Home {
                 self.menu.ask_cheats(&mut self.ui);
             }
             over::Goal::Solid(needs) => {
-                let (source, megabytes) = needs.told();
                 self.menu.world.bare = true;
                 self.menu.refresh(&mut self.ui);
-                self.menu.ask_solid(&mut self.ui, source, megabytes);
+                self.menu.ask_solid(&mut self.ui, needs.told());
             }
             over::Goal::Saves { load } => self.menu.open_saving(&mut self.ui, load),
             over::Goal::Leave { note, save, .. } => {

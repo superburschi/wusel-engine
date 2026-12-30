@@ -13,7 +13,7 @@ use wusel_match::{
     script::state::Setting as OfMode,
     setup::{GOODS, Tribe, Wish},
 };
-use wusel_menu::{Errand, KINDS, Menu, Out, Question, sample, words, world::*};
+use wusel_menu::{Errand, KINDS, Menu, Out, Question, Solid, sample, words, world::*};
 use wusel_ui::{
     node::{Sign, id},
     page::{Body, Cell, Rank, Value},
@@ -7671,19 +7671,25 @@ fn the_land_in_3d_is_asked_for() {
     d.menu.world.bare = true;
     d.menu.refresh(&mut d.ui);
     let said = |d: &Desk| [false, true].map(|yes| d.asked(|o| *o == Out::Solid(yes)));
-    d.menu.ask_solid(&mut d.ui, None, Some(35));
+    d.menu.ask_solid(&mut d.ui, Solid::Load(35));
     d.wait(0.5);
     assert!(d.reads("The land in 3D?") && d.texts().join("|").contains("35 MB"), "{:?}", d.texts());
     d.key(Key::Escape);
     d.wait(0.5);
     assert_eq!(said(&d), [1, 0]);
-    d.menu.ask_solid(&mut d.ui, None, None);
+    d.menu.ask_solid(&mut d.ui, Solid::Ready);
     d.wait(0.5);
     assert!(!d.texts().join("|").contains(" MB"), "{:?}", d.texts());
     d.click("answer:1");
     assert_eq!(said(&d), [1, 1]);
+    // what is here is from an older version
+    d.menu.ask_solid(&mut d.ui, Solid::Renew(61));
+    d.wait(0.5);
+    assert!(d.texts().join("|").contains("61 MB") && d.reads("Later"), "{:?}", d.texts());
+    d.click("answer:0");
+    assert_eq!(said(&d), [2, 1]);
     // one is missing: there is one shop, and the question stays there
-    d.menu.ask_solid(&mut d.ui, Some(&source), None);
+    d.menu.ask_solid(&mut d.ui, Solid::Buy(&source));
     d.wait(0.5);
     let shops = |d: &mut Desk| (2..9).filter(|n| d.at(&*format!("answer:{n}")).is_some()).count();
     assert_eq!((d.reads("3D needs another game"), shops(&mut d)), (true, 1), "{:?}", d.texts());
@@ -7692,16 +7698,16 @@ fn the_land_in_3d_is_asked_for() {
     assert!(d.asked(|o| matches!(o, Out::Web(page) if page.contains("10th"))) == 1 && d.reads("3D needs another game"));
     d.click("answer:0");
     d.wait(0.5);
-    assert_eq!((said(&d), d.menu.world.bare), ([2, 1], false));
+    assert_eq!((said(&d), d.menu.world.bare), ([3, 1], false));
     // both are: whoever has one of them shows its folder
     d.menu.world.games.iter_mut().filter(|g| g.tag == "s4").for_each(|g| g.folder = None);
     d.menu.world.bare = true;
-    d.menu.ask_solid(&mut d.ui, Some(&source), None);
+    d.menu.ask_solid(&mut d.ui, Solid::Buy(&source));
     d.wait(0.5);
     assert_eq!(shops(&mut d), 3, "{:?}", d.texts());
     d.click("answer:1");
     d.wait(0.5);
-    assert_eq!((said(&d), d.menu.page(), d.menu.world.bare), ([2, 1], "sources", false));
+    assert_eq!((said(&d), d.menu.page(), d.menu.world.bare), ([3, 1], "sources", false));
 }
 
 /// Wherever a match is listed, everybody reads that somebody cheated in it, or may.
