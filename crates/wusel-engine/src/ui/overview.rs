@@ -542,12 +542,21 @@ impl Ui {
         self.own_picture(gpu, cache, sets, Some(k.image))
     }
 
+    /// Somebody as sunken into the ground as the other pictures of the overview, with a deep shadow. The
+    /// game has those of the trades and of the priest on the page with all of them, and those of the
+    /// soldiers on the page of the units that are chosen; what one can click casts a shadow instead.
+    fn sunken_image(&self, who: u16) -> Option<u16> {
+        /// A picture that is no button.
+        const ONLY_SEEN: u8 = 6;
+        let soldier = who != settler::PRIEST && military::is_unit(who);
+        let page = if soldier { 45 } else { 31 };
+        let is = |k: &&wusel_formats::guidat::Control| k.kind == ONLY_SEEN && k.image > 0 && self.is_figure(page, k, who);
+        self.container(page)?.controls.iter().find(is).map(|k| k.image)
+    }
+
     /// Somebody of the player's own people, as on the pages of the settlers and the soldiers.
     fn overview_figure(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, who: u16) -> (Parts, Option<Rect>) {
-        // (the page with all trades has the carrier without his load)
-        let on_page = |c: usize| self.container(c)?.controls.iter().find(|k| k.image > 0 && self.is_figure(c, k, who)).map(|k| k.image);
-        let trade = if military::is_unit(who) { None } else { on_page(31) };
-        let image = trade.or_else(|| self.settler_image(who)).filter(|_| self.guise.is_none());
+        let image = self.sunken_image(who).or_else(|| self.settler_image(who)).filter(|_| self.guise.is_none());
         match image {
             Some(image) => self.own_picture(gpu, cache, sets, Some(image)),
             None => (self.member_picture(gpu, cache, sets, Member::Settler(who)), None),
@@ -790,6 +799,19 @@ mod tests {
         for (i, a) in all.iter().enumerate() {
             assert!(a[0] >= 0.0 && a[0] + a[2] <= WIDTH && a[1] + a[3] <= HIGH as f32);
             assert!(all[i + 1..].iter().all(|b| a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]), "{i}: {a:?}");
+        }
+    }
+
+    /// With the installed game: every people has all figures of the overview sunken into the ground.
+    #[test]
+    fn no_figure_is_a_button() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        for tribe in [0, 1, 2, 4] {
+            let ui = Ui::new(&dir, tribe, rules.names()).unwrap();
+            let who = [settler::CARRIER, settler::DIGGER, settler::BUILDER, settler::PRIEST, SWORDSMAN, SWORDSMAN + 1, SWORDSMAN + 2, CAPTAIN];
+            let all: Vec<u16> = who.iter().map(|w| ui.sunken_image(*w).unwrap_or_else(|| panic!("tribe {tribe}: nobody of type {w}"))).collect();
+            assert!(all.iter().enumerate().all(|(i, a)| !all[..i].contains(a)), "tribe {tribe}: {all:?}");
         }
     }
 
