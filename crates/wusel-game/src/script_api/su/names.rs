@@ -257,6 +257,10 @@ pub(super) const VEHICLE_FIELDS: &[&str] =
 /// What lies in the ground: sixteen steps each, one kind behind the other (`FISH_0` … `STONEMINE_15`).
 pub(super) const ORES: &[&str] = &["FISH", "COAL", "IRON", "GOLD", "SULPHUR", "STONEMINE"];
 
+/// Warriors of the dark tribe, beside the game's own names in `Settlers`: the plugin's manual has
+/// them, the full list of the game's names in it does not.
+pub(super) const DARK_SETTLERS: &[(&str, i32)] = &[("DARK_WARRIOR", 29), ("DARK_THROWER", 32)];
+
 /// Single names: (table, names with their numbers).
 pub(super) const NUMBERS: &[(&str, &[(&str, i32)])] = &[
     (

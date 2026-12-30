@@ -167,6 +167,35 @@ fn scripts_have_the_words_of_the_plugin() {
     assert!(g.defeated(2) && !g.defeated(1));
 }
 
+/// Trees have their names with `TREE_` and without it, as the plugin's manual writes them.
+#[test]
+fn names_of_the_manual_are_known() {
+    let script = r#"
+function is(what, a, b)
+  if a ~= b then dbg.stm(what .. ": " .. tostring(a) .. " instead of " .. tostring(b)) end
+end
+function register_functions() end
+function new_game()
+  count = 0
+  foreach(SU.Trees, function(name, number)
+    if strfind(name, "^TREE_") then
+      count = count + 1
+      is(name, SU.Trees[strsub(name, 6)], number)
+    end
+  end)
+  is("names", count, 29)
+  is("none", SU.Trees.NONE, 0)
+  is("oak", SU.Trees.OAK, 1)
+  is("small olive", SU.Trees.OLIVE_SMALL, SU.Trees.MAX_TREE_TYPE)
+  is("tree of the Romans", SU.Trees.ROMAN_1, SU.Trees.FIR)
+  is("dark warrior", Settlers.DARK_WARRIOR, Settlers.SWORDSMAN_01)
+  is("dark thrower", Settlers.DARK_THROWER, Settlers.BOWMAN_01)
+end
+"#;
+    let Some(g) = begin(script, true) else { return };
+    assert_eq!((lines(&g), &g.script.errors), (vec![], &vec![]));
+}
+
 /// A script that speaks of the second library only.
 const WARRIORS: &str = r#"
 function is(what, a, b)

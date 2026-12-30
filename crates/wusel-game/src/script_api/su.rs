@@ -330,7 +330,15 @@ pub(crate) fn install(l: &mut Lua, began: &Began) {
         let t = part(l, table);
         for &(name, v) in all {
             number(l, &t, name, v);
+            // (the plugin's manual writes the trees without it: `SU.Trees.OAK`)
+            if let Some(short) = name.strip_prefix("TREE_") {
+                number(l, &t, short, v);
+            }
         }
+    }
+    let t = global_table(l, "Settlers");
+    for &(name, v) in names::DARK_SETTLERS {
+        number(l, &t, name, v);
     }
     let lists =
         [("Classes", names::CLASSES), ("RoleClasses", names::ROLES), ("GUIElements", names::SCREENS), ("Languages", names::LANGUAGES)];
