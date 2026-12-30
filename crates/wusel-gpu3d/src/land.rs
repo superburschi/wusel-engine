@@ -386,9 +386,9 @@ impl Terrain {
         told
     }
 
-    /// Has all that was changed been told to the card?
+    /// Has all that was changed been told to the card, and is it to be seen as it stays?
     pub fn settled(&self) -> bool {
-        self.changed.is_empty() && self.pages.new == 0
+        self.changed.is_empty() && !self.pages.coming && self.grass.settled()
     }
 
     /// Has the ground another shape than when this was asked last? Then it throws other shadows:

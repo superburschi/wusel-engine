@@ -141,6 +141,11 @@ impl Grass {
         }
     }
 
+    /// Has all of it grown that the last picture could show?
+    pub fn settled(&self) -> bool {
+        self.grower.asked.is_empty() && !self.shown.iter().any(|(patch, ..)| self.patches[patch].old)
+    }
+
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
         pass.set_index_buffer(self.blades.0.slice(..), wgpu::IndexFormat::Uint32);
         for (key, shown, fewer) in &self.shown {
