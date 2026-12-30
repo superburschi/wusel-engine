@@ -119,6 +119,21 @@ mod tests {
         }
     }
 
+    /// What is in a file that others replace all the time: Windows refuses to open it for a moment, too, while one takes the
+    /// place of the other.
+    fn read_now(file: &Path) -> String {
+        let (start, mut wait) = (Instant::now(), Duration::from_millis(1));
+        loop {
+            match std::fs::read_to_string(file) {
+                Err(e) if held(&e) && start.elapsed() < Duration::from_secs(5) => {
+                    std::thread::sleep(wait);
+                    wait = (wait * 2).min(Duration::from_millis(50));
+                }
+                done => return done.unwrap(),
+            }
+        }
+    }
+
     #[test]
     fn many_write_the_same_file() {
         let folder = Folder::new("many");
@@ -131,7 +146,7 @@ mod tests {
                 s.spawn(|| {
                     for _ in 0..20 {
                         replace(&file, mine.as_bytes()).unwrap();
-                        let read = std::fs::read_to_string(&file).unwrap();
+                        let read = read_now(&file);
                         assert!(all.contains(&read), "{} letters", read.len());
                     }
                 });
