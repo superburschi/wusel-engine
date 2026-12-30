@@ -1183,7 +1183,7 @@ impl Ui {
         }
         let shown = self.glance.shown();
         let sizes = Sizes { pic: if self.touch { 28 } else { 22 }, gap: if self.touch { 6 } else { 3 } };
-        let clock = (!self.script.clock_off).then(|| super::script::hms(super::script::game_seconds(self.script.tick)));
+        let clock = self.bar_has_time().then(|| super::script::hms(super::script::game_seconds(self.script.tick)));
         let numbers: Vec<i32> = shown.iter().map(|c| self.number_width(c)).collect();
         let mut wide = |text: &str| self.text.line_width(text, NUMBER).ceil() as i32;
         let widest = numbers.iter().copied().max().unwrap_or(0).max(wide("000"));

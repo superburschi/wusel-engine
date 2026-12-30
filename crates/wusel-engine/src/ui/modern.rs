@@ -708,12 +708,15 @@ impl Ui {
         self.extras.push(Extra { look: Look::Switch, on: there, tip: Some(tr!("ui-view-tip")), ..corner });
         if crate::options::may_open_settings() {
             let (clock, names, bar) = (crate::options::value("clock"), crate::options::on("menu_names"), crate::glance::bar());
-            for (top, on, words, key, to) in [
-                (68.0, bar, tr!("ui-surface-bar"), "stock_view", 0),
-                (88.0, clock > 0, tr!("ui-surface-time"), "clock", i32::from(clock == 0)),
-                (108.0, clock > 1, tr!("ui-surface-rate"), "clock", if clock > 1 { 1 } else { 2 }),
+            // (where the time is always there, the others have its room)
+            let without = crate::options::may_be("clock", 0);
+            let [first, last] = if without { [68.0, 108.0] } else { [74.0, 100.0] };
+            let time = without.then(|| (88.0, clock > 0, tr!("ui-surface-time"), "clock", i32::from(clock == 0)));
+            for (top, on, words, key, to) in time.into_iter().chain([
+                (first, bar, tr!("ui-surface-bar"), "stock_view", 0),
+                (last, clock > 1, tr!("ui-surface-rate"), "clock", if clock > 1 { 1 } else { 2 }),
                 (164.0, names, tr!("opt-menu-names"), "menu_names", i32::from(!names)),
-            ] {
+            ]) {
                 self.extras.push(Extra { look: Look::Switch, on, ..Extra::local(line(top, 20.0), words, Local::Turn { key, to }) });
             }
         }

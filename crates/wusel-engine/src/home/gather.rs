@@ -202,7 +202,8 @@ fn peoples(o: &options::Opt) -> Vec<Option<Tribe>> {
 
 /// The values as people see them, if that is not simply one after the other.
 fn row(o: &options::Opt) -> Vec<(i32, Vec<GameId>)> {
-    let all = o.row(&[]);
+    let mut all = o.row(&[]);
+    all.retain(|v| options::may_be(o.key, *v));
     let games = |v: i32| o.only(v).iter().filter_map(|g| game_of(tag_of(*g))).collect::<Vec<_>>();
     let usual = all.iter().enumerate().all(|(n, v)| n as i32 == *v && games(*v).is_empty());
     if usual { Vec::new() } else { all.into_iter().map(|v| (v, games(v))).collect() }
