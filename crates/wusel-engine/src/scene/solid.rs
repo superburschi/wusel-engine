@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 use wgpu::ErrorFilter;
-use wusel_game::dark::{MANAKOPTER, set::look};
+use wusel_game::dark::{FarmPhase, MANAKOPTER, SPHERE, set::look};
 use wusel_game::entity::{Activity, Building, Entity, Kind, RoleState};
 use wusel_game::game::{Game, TICKS_PER_SECOND};
 use wusel_game::grid::Pos;
@@ -559,6 +559,7 @@ impl Scene {
             stopped: false,
             soldiers: None,
             hurt: 0,
+            sphere: None,
             seen: true,
         };
         Some(house)
@@ -733,6 +734,11 @@ fn house(g: &Game, e: &Entity, b: &Building, tick_f: f32, (tribe, kind): (u8, u1
         stopped: b.site.is_none() && !b.working,
         soldiers,
         hurt,
+        sphere: g.dark.farms.get(&e.id).filter(|f| f.uid == e.uid && b.site.is_none()).map(|f| {
+            let flows = f.phase == FarmPhase::Flow;
+            let new = if flows { ((tick_f - f.since as f32) / f.until.saturating_sub(f.since).max(1) as f32).clamp(0.0, 1.0) } else { 0.0 };
+            (((f32::from(f.sphere) + new) / f32::from(SPHERE)).min(1.0), flows)
+        }),
         seen,
     }
 }

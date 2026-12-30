@@ -93,6 +93,8 @@ pub struct House {
     pub soldiers: Option<u8>,
     /// How many smokes rise from it because of its damage
     pub hurt: u8,
+    /// How much of its sphere of mana is there, from 0 to 1 (mushroom farms), and whether spores flow into it now
+    pub sphere: Option<(f32, bool)>,
     /// Somebody of the player sees it now
     pub seen: bool,
 }
@@ -423,7 +425,7 @@ fn node_of(shape: &Shape, index: usize) -> Node {
 /// The names of all that may grow, lie or drive about in a match of these tribes. `on`: the objects of its map. Whatever else comes
 /// later is in [`Played::lacks`].
 pub fn names(tribes: impl Iterator<Item = u8>, on: impl Iterator<Item = u16>) -> impl Iterator<Item = &'static str> + Send {
-    let own = ["stubble", "wheat", "vines", "granite", "heap", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch", "arrow", "net", "angel", "pointer"];
+    let own = ["stubble", "wheat", "vines", "granite", "heap", "grass", "fern", "whiteflowers", "flowers", "pebbles", "branch", "arrow", "net", "angel", "pointer", "manasphere"];
     let on: BTreeSet<u16> = on.chain((1..=290).filter(|number| objects::sown(*number))).collect();
     let all: BTreeSet<_> = on.into_iter().flat_map(objects::files).chain(own).chain(tribes.flat_map(words::monuments).copied()).collect();
     all.into_iter()
@@ -995,6 +997,23 @@ impl Fourth {
         }
         stage.house(&seen);
         self.smokes(stage, house, stood, &place);
+        if let Some(sphere) = house.sphere {
+            self.sphere(told, stage, house.id, stood, &place, sphere);
+        }
+    }
+
+    /// The sphere of mana above a mushroom farm, as large as what has flown into it.
+    fn sphere(&self, told: &Told, stage: &mut Stage, id: u32, stood: &Stood, place: &Place, (much, flows): (f32, bool)) {
+        let top = stood.ends(&stage.stock)[1][1] * stood.fit.scale;
+        // (twice as much is not twice as wide)
+        let wide = SPHERE * much.cbrt();
+        let at = [place.at[0], place.at[1] + top + SPHERE + 0.1 * (told.time * 1.3).sin(), place.at[2]];
+        if much > 0.0 && let Some(put) = wild::put(stage.stock.nature("manasphere"), &maps::made("manasphere", wide), 0, at, Country::Green) {
+            stage.leans(put, [0.0; 2]);
+        }
+        if flows && let Some(effect) = stage.air.as_ref().and_then(|air| air.puff(Puff::Spores)) {
+            stage.blows(digest((id, 79)), Cloud { size: 0.8, ..Cloud::new(effect, at, told.time, id) });
+        }
     }
 
     /// Whoever keeps watch on a tower. Where a model has room for fewer than there are, the others are inside.
@@ -1307,6 +1326,8 @@ fn burns(stage: &mut Stage, file: &str, place: &Place, id: u32) {
 
 /// Seconds in which a house does its work once, as long as somebody is at it.
 const WORKS: f32 = 8.0;
+/// Half the width of a mushroom farm's sphere of mana when it is full.
+const SPHERE: f32 = 0.9;
 /// Seconds in which somebody falls.
 const FALLS: f32 = 0.9;
 /// How high a manakopter flies.

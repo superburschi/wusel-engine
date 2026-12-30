@@ -764,13 +764,14 @@ def alchemist(w):
 
 
 def arrow(w):
-    w.rod((0, 0, -0.55), (0, 0, 0.5), 0.028, PINE, WOOD, 6)
-    w.turned((0, 0, 0.48), (0, 0, 1), [(0, 0.075), (0.2, 0.0)], STEEL, METAL, 6)
+    # (thicker than a real one: else nobody sees it from above)
+    w.rod((0, 0, -0.8), (0, 0, 0.7), 0.04, PINE, WOOD, 6)
+    w.turned((0, 0, 0.68), (0, 0, 1), [(0, 0.11), (0.3, 0.0)], STEEL, METAL, 6)
     for i in range(3):
         a = i * 2 * PI / 3
-        out = V([math.sin(a), math.cos(a), 0]) * 0.11
-        at = V([0, 0, -0.52])
-        w.sheet([[at, at + out], [at + V([0, 0, 0.26]), at + out * 0.5 + V([0, 0, 0.24])]], WHITE, CLOTH, 0.01)
+        out = V([math.sin(a), math.cos(a), 0]) * 0.17
+        at = V([0, 0, -0.77])
+        w.sheet([[at, at + out], [at + V([0, 0, 0.36]), at + out * 0.5 + V([0, 0, 0.34])]], rgb(206, 40, 26), CLOTH, 0.014)
 
 
 def net(w):
@@ -783,6 +784,15 @@ def net(w):
         w.ball(at(i, rings), 0.09, IRON, METAL, 6)
     for k in range(1, rings + 1):
         w.tube([at(i, k) for i in range(n)], 0.028, rope, CLOTH, 4, True)
+
+
+def manasphere(w):
+    """Mana that has come together above a mushroom farm: light inside, darker veins around it."""
+    w.ball((0, 0, 0), 0.94, rgb(236, 176, 255), METAL, 24)
+    for i in range(5):
+        a = i * 2 * PI / 5
+        ring = [round_(a + 0.5 * math.sin(3 * t), (0, 0, 0), 0.97 * math.sin(t), 0.97 * math.cos(t)) for t in (PI * (0.04 + 0.92 * k / 14) for k in range(15))]
+        w.tube(ring, 0.045, VIOLET, METAL, 5)
 
 
 def pointer(w):
@@ -927,7 +937,7 @@ def shells(w):
 
 
 SIGHTS = {
-    "evilmushroom-red": evilmushroom(rgb(70, 26, 110), rgb(186, 26, 62), rgb(196, 90, 110)),
+    "evilmushroom-red": evilmushroom(rgb(56, 20, 84), rgb(146, 20, 48), rgb(176, 80, 100)),
     "evilmushroom-green": evilmushroom(rgb(62, 104, 40), rgb(128, 58, 44), rgb(150, 110, 84)),
     "evilmushroom-grey": evilmushroom(rgb(110, 100, 140), rgb(190, 184, 200), rgb(196, 164, 128)),
     "carcass": carcass,
@@ -940,7 +950,7 @@ SIGHTS = {
     "column": column, "broken-column": brokencolumn, "fallen-column": fallencolumn, "column-rubble": columnrubble,
     "two-columns": columns(False, (-1.2, 0), (1.2, 0)), "two-columns-ivy": columns(True, (-1.2, 0), (1.2, 0)),
     "three-columns": columns(False, (-1.2, 1.2), (-1.2, -1.2), (1.2, -1.2)), "three-columns-ivy": columns(True, (-1.2, 1.2), (-1.2, -1.2), (1.2, -1.2)),
-    "castle": castle, "pharos": pharos, "colossus": colossus, "alchemist": alchemist, "arrow": arrow, "net": net, "angel": angel, "pointer": pointer,
+    "castle": castle, "pharos": pharos, "colossus": colossus, "alchemist": alchemist, "arrow": arrow, "net": net, "angel": angel, "pointer": pointer, "manasphere": manasphere,
 }
 # Large ones stand with an edge to whoever looks from the south, as houses do
 TURNED = {"horse": -0.6, "horse-wreck": -0.6, "horse-frame": -0.6}

@@ -94,7 +94,7 @@ pub fn effects(smoke: [f32; 4]) -> Vec<Effect> {
         trail(Effect { size: around(0.8, 0.2), ..cloud("bolt", [0.42, 0.12, 0.6, 0.85]) }),
         trail(Effect { size: around(0.7, 0.2), ..cloud("slime", [0.45, 0.72, 0.12, 0.95]) }),
         Effect { speed: around([0.0, 0.5, 0.0], [1.3, 0.4, 1.3]), ..cloud("slimy", [0.45, 0.72, 0.12, 0.9]) },
-        trail(Effect { size: around(0.6, 0.2), ..cloud("spores", [0.78, 0.6, 0.85, 0.6]) }),
+        trail(Effect { size: around(0.6, 0.2), ..cloud("spores", [0.36, 0.85, 0.25, 0.7]) }),
         // White: whoever shows them gives them a colour
         Effect {
             many: 260,

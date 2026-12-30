@@ -461,7 +461,7 @@ def all():
     white = rgb(255, 250, 238)
     yield plant("toadstool", 4, 3, mushrooms([(1.05, 0.62, 0.45), (0.85, 0.75), (0.95, 0.5, 0.4, 0.3)], red, white))
     yield plant("mushroom", 5, 3, mushrooms([(0.42, 0.34, 0.28), (0.36, 0.3), (0.45, 0.25, 0.3, 0.24)], [rgb(176, 104, 46), rgb(150, 82, 36)], None, 0.42))
-    yield plant("darkmushroom", 6, 2, mushrooms([(1.1, 0.7, 0.5), (0.9, 0.6)], [rgb(104, 30, 128)], rgb(200, 220, 90), 0.8, 0.85))
+    yield plant("darkmushroom", 6, 2, mushrooms([(0.8, 0.55, 0.42), (0.7, 0.5)], [rgb(78, 104, 26), rgb(104, 92, 24)], rgb(206, 74, 34), 0.7, 0.85))
     yield plant("mushroomring", 7, 1, ring)
     yield plant("flowers", 8, 3, flowers([rgb(190, 60, 226), rgb(160, 40, 200), rgb(222, 110, 240)]))
     yield plant("whiteflowers", 9, 2, flowers([rgb(250, 250, 255), rgb(236, 226, 255)]))
