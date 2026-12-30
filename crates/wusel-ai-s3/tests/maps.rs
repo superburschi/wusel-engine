@@ -177,19 +177,37 @@ fn mono_goes_on_when_the_first_stones_are_gone() {
 }
 
 /// Each of the peoples of Settlers IV builds up and wins against a weaker player who does not see
-/// the whole map. (The second place is the better one here.)
+/// the whole map. (The second place is the better one here.) About one match in ten is lost all the same
+/// (72 of the Trojans were played), so in the long run of the tests it takes two of three.
 fn wins(people: u8) {
+    let needed = if deep() { 2 } else { 1 };
+    let (mut won, mut lost) = (0, 0);
+    for seed in 1.. {
+        match wins_one(people, seed) {
+            None => return,
+            Some(true) => won += 1,
+            Some(false) => lost += 1,
+        }
+        if won == needed || lost == needed {
+            break;
+        }
+    }
+    assert_eq!(won, needed, "{} lost {lost} matches and won {won}", PEOPLES[people as usize]);
+}
+
+fn wins_one(people: u8, seed: u64) -> Option<bool> {
     let seats = [(computer("jsettlers", 1, false), 0), (computer("jsettlers", 4, true), people)];
-    let Some(mut t) = on_map("eYe-448-2-bigrock.map", &seats, 1) else { return };
+    let mut t = on_map("eYe-448-2-bigrock.map", &seats, seed)?;
     let mut minutes = 0;
     while minutes < 180 && !(1..=2).any(|player| t.m.defeated(player)) {
         t.play(5 * MINUTE);
         minutes += 5;
     }
     let of = |player| (t.player(player).statistics.soldiers, t.player(player).statistics.kills);
-    let who = PEOPLES[people as usize];
-    eprintln!("{who}: after {minutes} minutes: {:?} against {:?} (soldiers, kills)", of(2), of(1));
-    assert!(t.m.defeated(1) && !t.m.defeated(2), "{who} did not win in {minutes} minutes");
+    let won = t.m.defeated(1) && !t.m.defeated(2);
+    let (who, how) = (PEOPLES[people as usize], if won { "won" } else { "did not win" });
+    eprintln!("{who}, seed {seed}: {how} after {minutes} minutes: {:?} against {:?} (soldiers, kills)", of(2), of(1));
+    Some(won)
 }
 
 #[test]
