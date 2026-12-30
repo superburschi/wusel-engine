@@ -721,7 +721,7 @@ impl Game {
                 self.release_slot_if_empty(*tool_pile);
                 if *then == 0 {
                     if let Some(w) = self.want_mut(owner, *profession) {
-                        *w += 1;
+                        *w = w.saturating_add(1);
                     }
                 } else if let Some(b) = self.entities.building_mut(*then) {
                     if b.worker == id {
