@@ -1002,7 +1002,10 @@ impl Game {
                 })
         };
         let leave = self.tweaks.healed_leave;
-        let beside = crate::grid::DIRS.into_iter().filter(|_| leave).map(|(dx, dy)| flag.offset(dx, dy));
+        // (nobody stays on the Trojans' own place, it is so near to the house that it is kept free: whoever is called
+        // ends up beside it)
+        let kept_free = self.world.flag(flag, crate::world::flag::REPELLING);
+        let beside = crate::grid::DIRS.into_iter().filter(|_| leave || kept_free).map(|(dx, dy)| flag.offset(dx, dy));
         let patient = std::iter::once(flag).chain(beside).map(|c| (c, self.occupant(c))).find(|&(c, o)| {
             // (beside the flag: only whoever has nothing else to do)
             o >= 7 && wounded(self, o) && (c == flag || self.unit_pushable(o))
