@@ -1182,5 +1182,6 @@
  "A start that fails says why in a window of its own, for example when no graphics driver answers; if the very first start crashes, the next one asks whether a report may be sent": "Un démarrage qui échoue en donne la raison dans sa propre fenêtre, par exemple quand aucun pilote graphique ne répond ; si le tout premier démarrage plante, le suivant demande si un rapport peut être envoyé",
  "At the start the name of the program stands there in its golden letters, no longer in plain blue": "Au démarrage, le nom du programme s’affiche en lettres dorées, et non plus en simple bleu",
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "The Settlers III : des armées égales ont les mêmes chances, de quelque côté de la carte qu'elles viennent",
- "The explanation of a button does not cover the preview of a new map any more": "L'explication d'un bouton ne cache plus l'aperçu d'une nouvelle carte"
+ "The explanation of a button does not cover the preview of a new map any more": "L'explication d'un bouton ne cache plus l'aperçu d'une nouvelle carte",
+ "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Cartes aléatoires : N montre la suivante et Maj+N ramène la précédente, aussi avec un bouton à côté du dé"
 }

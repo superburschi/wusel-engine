@@ -1182,5 +1182,6 @@
  "A start that fails says why in a window of its own, for example when no graphics driver answers; if the very first start crashes, the next one asks whether a report may be sent": "启动失败时会在单独的窗口中说明原因，例如没有显卡驱动响应；如果首次启动崩溃，下次启动会询问是否可以发送报告",
  "At the start the name of the program stands there in its golden letters, no longer in plain blue": "启动时程序名称以金色字样显示，不再是朴素的蓝字",
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "工人物语3：实力相同的军队无论从地图哪一侧进攻，胜算都相同",
- "The explanation of a button does not cover the preview of a new map any more": "按钮说明不再遮挡新地图的预览"
+ "The explanation of a button does not cover the preview of a new map any more": "按钮说明不再遮挡新地图的预览",
+ "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "随机地图：按 N 显示下一张，按 Shift+N 找回上一张，骰子旁边也有按钮"
 }

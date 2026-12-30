@@ -1182,5 +1182,6 @@
  "A start that fails says why in a window of its own, for example when no graphics driver answers; if the very first start crashes, the next one asks whether a report may be sent": "Неудачный запуск сообщает причину в отдельном окне, например когда не отвечает драйвер видеокарты; если аварийно завершился самый первый запуск, следующий спросит, можно ли отправить отчёт",
  "At the start the name of the program stands there in its golden letters, no longer in plain blue": "При запуске название программы написано золотыми буквами, а не простым синим шрифтом",
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "The Settlers III: у равных армий равные шансы, с какой бы стороны карты они ни пришли",
- "The explanation of a button does not cover the preview of a new map any more": "Пояснение к кнопке больше не закрывает предпросмотр новой карты"
+ "The explanation of a button does not cover the preview of a new map any more": "Пояснение к кнопке больше не закрывает предпросмотр новой карты",
+ "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Случайные карты: N показывает следующую, а Shift+N возвращает предыдущую, также кнопкой рядом с кубиком"
 }

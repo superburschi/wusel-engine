@@ -1182,5 +1182,6 @@
  "A start that fails says why in a window of its own, for example when no graphics driver answers; if the very first start crashes, the next one asks whether a report may be sent": "Un inicio fallido dice el motivo en una ventana propia, por ejemplo cuando no responde ningún controlador gráfico; si falla el primer inicio de todos, el siguiente pregunta si puede enviarse un informe",
  "At the start the name of the program stands there in its golden letters, no longer in plain blue": "Al iniciar, el nombre del programa aparece con sus letras doradas, ya no en un azul sencillo",
  "The Settlers III: equal armies have equal chances, whichever side of the map they come from": "The Settlers III: los ejércitos iguales tienen las mismas posibilidades, vengan del lado del mapa que vengan",
- "The explanation of a button does not cover the preview of a new map any more": "La explicación de un botón ya no tapa la vista previa de un mapa nuevo"
+ "The explanation of a button does not cover the preview of a new map any more": "La explicación de un botón ya no tapa la vista previa de un mapa nuevo",
+ "Random maps: N shows the next one and Shift+N brings the one before back, also with a button beside the dice": "Mapas aleatorios: N muestra el siguiente y Mayús+N recupera el anterior, también con un botón junto al dado"
 }

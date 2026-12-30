@@ -4525,6 +4525,49 @@ fn a_random_map() {
     assert_eq!(d.asked(|o| *o == Out::OpenGenerated(drawn.clone())), 1);
 }
 
+/// "n" shows another random map, and with shift the one before it comes back.
+#[test]
+fn from_one_random_map_to_the_next() {
+    let shown = |d: &Desk| {
+        let of = |o: &Out| match o {
+            Out::Generate(r) => Some(format!("{r:?}")),
+            Out::MakeKey(k) => Some(k.to_string()),
+            _ => None,
+        };
+        d.client.done.iter().rev().find_map(of).expect("a map")
+    };
+    for (page, setting, to) in [("generator", "dial:water", What::Slide(30.0)), ("map-key", "key-size", What::Choose(3))] {
+        let mut d = desk(sample::full());
+        d.show("generator");
+        if page == "map-key" {
+            d.click("map-key");
+        }
+        assert_eq!(d.menu.page(), page);
+        let first = shown(&d);
+        d.shifted(Key::KeyN);
+        assert_eq!(shown(&d), first, "there is none before it");
+        d.key(Key::KeyN);
+        let second = shown(&d);
+        d.key(Key::KeyN);
+        let third = shown(&d);
+        assert!(first != second && second != third);
+        d.shifted(Key::KeyN);
+        assert_eq!(shown(&d), second);
+        d.click("undo");
+        assert_eq!(shown(&d), first);
+        d.click("reseed");
+        assert_eq!(shown(&d), second, "the ones somebody went back from come first");
+        // other settings are kept for the next map, and go with the one before
+        d.say(setting, to);
+        let other = shown(&d);
+        d.shifted(Key::KeyN);
+        assert_eq!(shown(&d), second);
+        d.key(Key::KeyN);
+        assert!(![first, second, third, other].contains(&shown(&d)), "a new one with these settings");
+        assert_eq!(d.menu.page(), page);
+    }
+}
+
 /// The maps Settlers IV itself makes: everything is in the key.
 #[test]
 fn a_map_from_a_key() {

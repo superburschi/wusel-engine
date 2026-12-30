@@ -223,6 +223,9 @@ impl Keys {
         set(Context::Global, Action::Fullscreen, if pad == PadStyle::Mouse { "F11, PadView" } else { "F11" });
         set(Context::Menu, Action::Details, "PadNorth");
         set(Context::Menu, Action::Extra, "PadWest");
+        // (no page of a match shows random maps, and these keys do something else there)
+        set(Context::Menu, Action::NextMap, "");
+        set(Context::Menu, Action::PreviousMap, "");
         bindings
     }
 

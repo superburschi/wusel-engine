@@ -164,12 +164,14 @@ impl Menu {
         if k.wrong.is_some() {
             (take.locked, take.help) = (true, self.t("key-wrong").into());
         }
+        let mut act = vec![take];
+        act.extend(self.other_maps(!k.seen.is_first()));
         let copied = if super::key::is_larger(&all) { "key-copy-help-larger" } else { "key-copy-help" };
         let copy = Item { help: self.t(copied).into(), ..self.small("copy", "key-copy", None) };
         p = p
             .with("main", Body::Options(entries.into()))
             .with("story", Body::Story { title: "".into(), text: plain(&lines.join("\n")).into(), pic })
-            .with("act", Body::Items(Items::new("map-key-act", vec![take, self.small("reseed", "reseed", Some(Sign::Dice))])))
+            .with("act", Body::Items(Items::new("map-key-act", act)))
             .with("more", self.small_items("map-key-more", vec![self.small("paste", "key-paste", None), copy]));
         p = self.with_played(p, &all.to_string());
         p.code(self.id("key-seed")).code(self.id("key-text")).first("take")
@@ -218,7 +220,8 @@ impl Menu {
         let mut lines: Vec<String> = self.state(&w.state, "generating").into_iter().collect();
         lines.extend(w.notes.iter().cloned());
         let pic = (w.picture > 0 && !k.wish.covered).then(|| self.pic(Picture::Generated(w.picture))).flatten();
-        let act = vec![self.main("take", "generator-take", Some(Sign::Check)), self.small("reseed", "reseed", Some(Sign::Dice))];
+        let mut act = vec![self.main("take", "generator-take", Some(Sign::Check))];
+        act.extend(self.other_maps(!g.seen.is_first()));
         let copy = Item { help: self.t("copy-text-help").into(), ..self.small("copy", "key-copy", None) };
         p = p
             .with("main", Body::Options(entries.into()))

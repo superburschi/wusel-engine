@@ -1191,12 +1191,16 @@ fn chance(page: &Page, room: &Room, b: &mut Ground, theme: &Theme) -> bool {
     let texts = all.iter().filter_map(|e| if let Value::Text { text, hint, most } = &e.value { Some((e, text, hint, *most)) } else { None });
     for (n, (e, text, hint, most)) in texts.take(2).enumerate() {
         let y = 355.0 + 52.0 * n as f32;
-        let w = if n == 0 { l - 80.0 } else { l - 210.0 };
+        let w = if n == 0 { l - 122.0 } else { l - 210.0 };
         b.put(fitting(&e.name, w, z * 1.08, theme).tone(Tone::Note), x + 18.0, y, w, 15.0);
         b.put(field(text, hint, most).id(e.id).help(&e.help).wide(), x + 14.0, y + 16.0, w, 28.0);
     }
     if let Some(i) = button("act", "reseed") {
         b.put(pressed(i, "iv.dice", (34.0, 34.0), z), x + l - 56.0, 367.0, 38.0, 38.0);
+    }
+    if let Some(i) = button("act", "undo") {
+        let arrow = stack(vec![sign(Sign::Left, 22.0 * z).anchor(0.5, 0.5)]).fill();
+        b.put(board::acts(i, press(i.id, arrow).look("stone")).help(if i.help.is_empty() { &i.name } else { &i.help }), x + l - 98.0, 367.0, 38.0, 38.0);
     }
     for (name, of, from) in [("paste", "iv.paste", 186.0), ("copy", "iv.copy", 98.0)] {
         if let Some(i) = button("more", name) {

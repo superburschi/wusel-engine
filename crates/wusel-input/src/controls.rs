@@ -51,6 +51,8 @@ const LATE: &[(&str, &str)] = &[
     ("global.screenshot", "Ctrl+F10"),
     ("match.next_place", "'n'"),
     ("match.standing", "End"),
+    ("menu.next_map", "'n'"),
+    ("menu.previous_map", "Shift+'n'"),
 ];
 
 /// An action with the keys that the player has given it.

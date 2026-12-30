@@ -21,6 +21,7 @@ pub struct Keyed {
     pub other: Option<MapKey>,
     /// What somebody typed instead of a key.
     pub wrong: Option<String>,
+    pub seen: super::seen::Seen<MapKey>,
     /// The picture is one of a key, not one of our generator's: both have the same place.
     pub shown: bool,
     /// So many teams in III and in IV, 0: everybody alone. As in the original the key says nothing of
@@ -239,8 +240,17 @@ impl Menu {
 
     pub(crate) fn take_key(&mut self, key: MapKey) {
         let k = &mut self.at.keyed;
-        let other = k.key.filter(|old| game_of(old) != game_of(&key)).or(k.other);
-        *k = Keyed { key: Some(key), other, wrong: None, shown: true, teams: k.teams, wish: std::mem::take(&mut k.wish) };
+        match k.key {
+            Some(old) if game_of(&old) != game_of(&key) => (k.other, k.seen) = (Some(old), Default::default()),
+            Some(old) if old != key => k.seen.leave(old),
+            _ => {}
+        }
+        self.show_key(key);
+    }
+
+    fn show_key(&mut self, key: MapKey) {
+        let k = &mut self.at.keyed;
+        (k.key, k.wrong, k.shown) = (Some(key), None, true);
         self.out(Out::MakeKey(key));
     }
 
@@ -342,7 +352,8 @@ impl Menu {
         if k.wrong.is_some() {
             (take.locked, take.help) = (true, self.t("key-wrong").into());
         }
-        let act = vec![take, self.small("reseed", "reseed", Some(Sign::Dice))];
+        let mut act = vec![take];
+        act.extend(self.other_maps(!k.seen.is_first()));
         let copied = if is_larger(&key) { self.t("key-copy-help-larger") } else { self.key_text(game, "key-copy-help") };
         let copy = Item { help: copied.into(), ..self.small("copy", "key-copy", None) };
         let mut more = vec![copy, self.small("paste", "key-paste", None)];
@@ -389,8 +400,16 @@ impl Menu {
             (What::Choose(n), _) if name.strip_prefix("key-").is_some_and(|l| lists(&key).contains(&l)) => self.take_key(choose(&key, &name[4..], *n)),
             (What::Choose(n), "key-teams") => self.at.keyed.teams[of(&key)] = teams(&key).get(*n).copied().unwrap_or(0),
             (What::Press, "reseed") => {
+                if let Some(next) = self.at.keyed.seen.on(&key, |k| with_seed(k, key.seed()) == key) {
+                    return self.show_key(next);
+                }
                 let seed = self.a_seed();
                 self.take_key(with_seed(&key, seed));
+            }
+            (What::Press, "undo") => {
+                if let Some(old) = self.at.keyed.seen.back(key) {
+                    self.show_key(old);
+                }
             }
             (What::Press, "reset") => {
                 self.at.keyed.teams[of(&key)] = 0;

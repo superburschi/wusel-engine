@@ -108,6 +108,9 @@ pub enum Action {
     Search,
     /// All that explains something, on one page.
     Help,
+    /// Where random maps are shown.
+    NextMap,
+    PreviousMap,
     ListUp,
     ListDown,
     /// Where the pointer is; `Hold`, for sliders and dragging.
@@ -295,6 +298,8 @@ const MENU: &[Row] = &[
     (Action::Extra, "extra", "Further options", Use::Press),
     (Action::Search, "search", "Search", Use::Press),
     (Action::Help, "help", "Help", Use::Press),
+    (Action::NextMap, "next_map", "Next random map", Use::Press),
+    (Action::PreviousMap, "previous_map", "Previous random map", Use::Press),
     (Action::ListUp, "list_up", "Scroll list up", Use::Amount),
     (Action::ListDown, "list_down", "Scroll list down", Use::Amount),
     (Action::Click, "click", "Click", Use::Hold),
