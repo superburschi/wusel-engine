@@ -466,7 +466,9 @@ impl Menu {
 
     /// That is what lies there now. Only a map of ours is kept, of any other text nothing.
     pub fn clipboard(&mut self, ui: &mut Ui, text: &str) {
-        let is_ours = key_in(text).is_some_and(|k| game_of(&k) == GameId::S4) || wusel_share::find(text).is_ok_and(|s| s.kind == wusel_share::Kind::Map);
+        // (somebody may have copied a whole book: nobody waits until that is read)
+        let is_ours = text.len() <= wusel_share::MOST
+            && (key_in(text).is_some_and(|k| game_of(&k) == GameId::S4) || wusel_share::find(text).is_ok_and(|s| s.kind == wusel_share::Kind::Map));
         let clip = is_ours.then(|| text.to_owned());
         if self.at.keyed.clip != clip {
             self.at.keyed.clip = clip;

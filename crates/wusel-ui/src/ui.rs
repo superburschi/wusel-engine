@@ -1038,12 +1038,12 @@ impl Ui {
         }
     }
 
-    /// A message for some seconds. The same one again stays longer, and of many the oldest go.
     /// When the last picture was painted, in seconds.
     pub fn now(&self) -> f64 {
         self.now
     }
 
+    /// A message for some seconds. The same one again stays longer, and of many the oldest go.
     pub fn notify(&mut self, text: &str, seconds: f64) {
         let until = self.now + seconds;
         match self.notes.iter_mut().find(|n| &*n.text == text) {
