@@ -31,6 +31,8 @@ pub(crate) enum Sign {
     Cross,
     /// To look at a place without going there.
     Eye,
+    /// To change what is there: a pencil.
+    Edit,
     /// It is done: a tick.
     Done,
     /// How strong a computer player is: so many of three steps, as in the menus.
@@ -91,6 +93,8 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Talk => plate(at, [0.0, -0.2], [0.86, 0.58], 0.34).min(stroke(at, [-0.28, 0.25], [-0.52, 0.8], [0.2, 0.03])),
         Sign::Note => stroke(at, [0.0, -0.72], [0.0, 0.2], [0.27, 0.13]).min(x.hypot(y - 0.68) - 0.22),
         Sign::More => plate(at, [0.0, 0.0], [0.8, 0.22], 0.08).min(plate(at, [0.0, 0.0], [0.22, 0.8], 0.08)),
+        // (its point, a little apart from the wood)
+        Sign::Edit => stroke(at, [0.56, -0.56], [-0.24, 0.24], [0.27, 0.27]).min(stroke(at, [-0.52, 0.52], [-0.8, 0.8], [0.17, 0.03])),
         Sign::Done => stroke(at, [-0.72, 0.12], [-0.22, 0.62], [0.15, 0.2]).min(stroke(at, [-0.22, 0.62], [0.74, -0.62], [0.2, 0.15])),
         Sign::Up => arrow(at, -0.34),
         Sign::Down => arrow([x, -y], -0.34),
@@ -168,8 +172,8 @@ mod tests {
     /// Nothing is cut off at the edge, and at 16 pixels no two look alike.
     #[test]
     fn small_and_still_different() {
-        const ALL: [Sign; 12] = [
-            Sign::All, Sign::Talk, Sign::Note, Sign::More, Sign::Up, Sign::Down, Sign::Larger, Sign::Smaller, Sign::Level(1), Sign::Level(2), Sign::Level(3), Sign::Done,
+        const ALL: [Sign; 13] = [
+            Sign::All, Sign::Talk, Sign::Note, Sign::More, Sign::Up, Sign::Down, Sign::Larger, Sign::Smaller, Sign::Level(1), Sign::Level(2), Sign::Level(3), Sign::Done, Sign::Edit,
         ];
         for side in [16_u32, 18, 24, 40] {
             let seen = |sign: Sign| picture(sign, side, GOLD).chunks(4).map(|p| p[3] > 127).collect::<Vec<_>>();
@@ -180,7 +184,7 @@ mod tests {
                 assert!(corner.iter().all(|&n| !all[n as usize]), "{sign:?} {side}");
                 assert!(all.iter().filter(|s| **s).count() > (side * side / 8) as usize, "{sign:?} {side}");
             }
-            for (a, b) in [(0, 1), (1, 2), (0, 2), (2, 3), (4, 5), (4, 6), (5, 7), (6, 7)] {
+            for (a, b) in [(3, 12), (0, 1), (1, 2), (0, 2), (2, 3), (4, 5), (4, 6), (5, 7), (6, 7)] {
                 let (a, b) = (seen(ALL[a]), seen(ALL[b]));
                 let other = a.iter().zip(&b).filter(|(a, b)| a != b).count();
                 assert!(other > (side * side / 6) as usize, "{side}: {other}");

@@ -4,6 +4,7 @@
 //! edge, and with the option `to_the_edges` the messages take all of that edge beside it.
 
 use super::glance::{CHOSEN, UNDER, outline};
+use super::stone::{Stone, quilt};
 use super::{Ui, tables};
 use crate::objects::{Sets, SpriteCache};
 use crate::sprite::{Batch, SpriteRef};
@@ -26,6 +27,16 @@ const BAR: [f32; 4] = [40.0, 168.0, 120.0, 4.0];
 /// The brown stone below the small map in the picture of that page, as wide as the panel, with the bar at its side:
 /// from which line to which.
 const STONE: (f32, f32) = (180.0, 208.0);
+/// Where in that page and in that of the tabs there is nothing but stone, down to the lower edge, and
+/// where the bar at its side begins.
+const PLAIN: [(usize, usize); 2] = [(0, 173), (3, 1)];
+const AT_BAR: usize = 204;
+/// In the picture of a box, its ground without the shadow of the frame: left, above, and how wide and high.
+const GREEN: [usize; 4] = [16, 14, 172, 138];
+/// Over so many pixels a new piece of it goes over into what is there.
+const SOFT: usize = 9;
+/// So high a piece is put together of it ([`super::stone`]).
+const PIECED: usize = 720;
 /// The window with the messages: its rows of text and the line for typing.
 const ROWS: std::ops::RangeInclusive<u16> = 958..=961;
 const TYPED: u16 = 969;
@@ -66,13 +77,13 @@ fn middle(of: f32, long: f32) -> Vec<(f32, f32, f32)> {
     all.into_iter().skip(1).map(|(from, to, at)| (from, to, at - EDGE)).collect()
 }
 
-/// So much of [`STONE`], every other time mirrored, so that no seam shows.
-fn stones(high: f32) -> Vec<(f32, f32, f32)> {
-    let (first, last) = STONE;
+/// So much of a piece `of` pixels high, from `first` on, every other time mirrored, so that no seam shows.
+fn stones(first: f32, of: f32, high: f32) -> Vec<(f32, f32, f32)> {
+    let last = first + of;
     let mut all = Vec::new();
     let (mut at, mut mirrored) = (0.0, false);
     while at < high {
-        let part = (high - at).min(last - first);
+        let part = (high - at).min(of);
         all.push(if mirrored { (last, last - part, at) } else { (first, first + part, at) });
         (at, mirrored) = (at + part, !mirrored);
     }
@@ -113,7 +124,7 @@ impl Ui {
 
     fn left_below(&self) -> Option<[f32; 4]> {
         let panel = self.open.iter().filter_map(|d| self.page(d.container)).filter(|c| PANEL.contains(&c.slot));
-        let end = if self.has_boxes() { self.below_end() as f32 } else { f32::from(panel.map(|c| c.y + c.height).max()?) };
+        let end = if self.has_boxes() { self.below_end() as f32 } else { f32::from(panel.map(|c| c.y + c.height).max()?).max(self.army.end() as f32) };
         let left = self.screen.1 as f32 - end;
         (left > 0.0).then_some([0.0, end, WIDTH, left])
     }
@@ -125,7 +136,7 @@ impl Ui {
     }
 
     /// The panel goes on there: nothing but its brown stone, or a box for the numbers that stand in it.
-    pub(super) fn draw_rest(&self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch) {
+    pub(super) fn draw_rest(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch) {
         match self.ground() {
             Some(rest) if self.glance.in_block() && !self.has_boxes() => self.draw_box(gpu, cache, sets, batch, rest),
             Some(rest) => self.draw_stone(gpu, cache, sets, batch, rest),
@@ -133,12 +144,73 @@ impl Ui {
         }
     }
 
-    fn draw_stone(&self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: [f32; 4]) {
+    fn draw_stone(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: [f32; 4]) {
+        if self.stone.is_none_or(|s| s.0 != self.set) {
+            let pieced = sets.get(self.set).and_then(|gfx| self.pieced(gfx));
+            self.stone = pieced.map(|rgba| (self.set, cache.atlas.add(device, queue, WIDTH as u32, PIECED as u32, &rgba, [0.0; 2])));
+        }
+        if let Some((_, stone)) = &self.stone {
+            return lay(batch, stone, [x, y], &[(0.0, w, 0.0)], &stones(0.0, PIECED as f32, h));
+        }
         let Some(page) = self.container(0) else { return };
         let page = sets.get(self.set).and_then(|gfx| cache.get(device, queue, gfx, page.background.into(), 0));
         if let Some(page) = page {
-            lay(batch, &page, [x, y], &[(0.0, w, 0.0)], &stones(h));
+            lay(batch, &page, [x, y], &[(0.0, w, 0.0)], &stones(STONE.0, STONE.1 - STONE.0, h));
         }
+    }
+
+    /// Other ground within a box: one higher than the original's has the same again, mirrored, and there is
+    /// a line between the two. This one is pieced together like the stone, and has soft edges.
+    pub(super) fn draw_even_ground(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: [f32; 4]) {
+        let key = (self.set, w as u32, h as u32);
+        if !self.grounds.contains_key(&key) {
+            let made = sets.get(self.set).and_then(|gfx| self.even_ground(gfx, w as usize, h as usize));
+            let Some(rgba) = made else { return };
+            self.grounds.insert(key, cache.atlas.add(device, queue, key.1, key.2, &rgba, [0.0; 2]));
+        }
+        if let Some(s) = self.grounds.get(&key) {
+            batch.push(s, [x, y], [255; 4]);
+        }
+    }
+
+    fn even_ground(&self, gfx: &wusel_formats::gfx::GfxFile, w: usize, h: usize) -> Option<Vec<u8>> {
+        let image = gfx.image(self.container(tables::OVERVIEW)?.background.into()).ok()?;
+        let ([left, top, wide, high], across) = (GREEN, image.width as usize);
+        if across < left + wide || (image.height as usize) < top + high {
+            return None;
+        }
+        let at = |x: usize, y: usize| ((top + y) * across + left + x) * 4;
+        let rows = (0..high).flat_map(|y| (0..wide).map(move |x| (x, y))).map(|(x, y)| at(x, y)).map(|i| [image.rgba[i], image.rgba[i + 1], image.rgba[i + 2]]).collect();
+        let ground = quilt(&[Stone { wide, rows }], w, h);
+        let soft = |at: usize, of: usize| ((at.min(of - 1 - at) + 1) * 255 / SOFT).min(255);
+        Some(ground.rows.iter().enumerate().flat_map(|(i, c)| [c[0], c[1], c[2], (soft(i % w, w) * soft(i / w, h) / 255) as u8]).collect())
+    }
+
+    /// A high piece of the panel's stone, as wide as it, with the bar at its side.
+    fn pieced(&self, gfx: &wusel_formats::gfx::GfxFile) -> Option<Vec<u8>> {
+        let picture = |c: usize| gfx.image(self.container(c)?.background.into()).ok();
+        let pictures = PLAIN.map(|(c, from)| (picture(c), from));
+        let of = |(image, from): &(Option<wusel_formats::gfx::Image>, usize)| {
+            let image = image.as_ref()?;
+            let (wide, high) = (image.width as usize, image.height as usize);
+            // (its last rows are the shadow of what is below)
+            let rows = (*from..high.checked_sub(2)?).flat_map(|y| (0..AT_BAR).map(move |x| (y * wide + x) * 4));
+            (wide >= WIDTH as usize).then(|| Stone { wide: AT_BAR, rows: rows.map(|i| [image.rgba[i], image.rgba[i + 1], image.rgba[i + 2]]).collect() })
+        };
+        let plain: Vec<Stone> = pictures.iter().filter_map(of).collect();
+        let page = pictures[0].0.as_ref().filter(|p| !plain.is_empty() && p.height as f32 >= STONE.1)?;
+        let stone = quilt(&plain, AT_BAR, PIECED);
+        let (first, last) = (STONE.0 as usize, STONE.1 as usize);
+        let mut rgba = Vec::with_capacity(WIDTH as usize * PIECED * 4);
+        for y in 0..PIECED {
+            stone.rows[y * AT_BAR..(y + 1) * AT_BAR].iter().for_each(|c| rgba.extend([c[0], c[1], c[2], 255]));
+            // (the bar is the same all the way, but for its grain)
+            let round = y % (2 * (last - first));
+            let row = if round < last - first { first + round } else { last - 1 - (round - (last - first)) };
+            let from = (row * page.width as usize + AT_BAR) * 4;
+            rgba.extend_from_slice(&page.rgba[from..from + (WIDTH as usize - AT_BAR) * 4]);
+        }
+        Some(rgba)
     }
 
     /// A box with the frame and the ground of those in the side panel, of any size.
@@ -226,7 +298,7 @@ mod tests {
     #[test]
     fn stone_of_any_height() {
         for high in [1.0, 28.0, 57.0, 400.0] {
-            let all = stones(high);
+            let all = stones(STONE.0, STONE.1 - STONE.0, high);
             let mut at = 0.0;
             for (from, to, place) in &all {
                 assert_eq!(*place, at);

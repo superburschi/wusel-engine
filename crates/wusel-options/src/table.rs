@@ -492,8 +492,10 @@ pub const OPTIONS: &[Opt] = &[
         [0, 0, 0],
     ),
     // the overview itself: a small handle on it changes this, too
-    local("overview", C::Interface, &[S4], Kind::Choice(&[("classic", "opt-overview-classic"), ("modern", "opt-overview-modern")]), [0, 1, 1]),
-    local("second_view", C::Interface, &[S4], Kind::Choice(&[ORIGINAL, ("off", "sp-off")]), [0, 0, 0]),
+    local("overview", C::Interface, &[S4], Kind::Choice(&[("classic", "opt-overview-classic"), ("modern", "opt-overview-modern"), ("folded", "opt-second-view-folded")]), [0, 1, 1]),
+    local("second_view", C::Interface, &[S4], Kind::Choice(&[ORIGINAL, ("off", "sp-off"), ("folded", "opt-second-view-folded")]), [0, 0, 0]),
+    // everybody and the ten control groups, between the overview and the second view
+    local("soldiers_box", C::Interface, &[S4], Kind::Choice(&[("off", "sp-off"), ("open", "opt-soldiers-box-open"), ("folded", "opt-second-view-folded")]), [0, 0, 1]),
     // the original's three steps are 10, 24 and 48 pixels for a step of the map, and it begins with the second
     local("view_farther", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("to_the_edges", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),

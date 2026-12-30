@@ -75,6 +75,10 @@ impl Ui {
                 self.window.zoom = tables::WINDOW_FARTHER.1;
             }
         }
+        if !on && self.window.zoom == tables::WINDOW_FARTHER.1 {
+            // (nobody can stay at a step whose button is gone)
+            self.window.zoom = tables::WINDOW_ZOOMS[0].1;
+        }
         let Some(now) = self.dat.containers[tables::WINDOW].as_mut() else { return };
         let original = self.script.windows.entry(tables::WINDOW).or_insert_with(|| now.clone());
         with_farther(now, original, on);

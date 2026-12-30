@@ -30,11 +30,10 @@ const GOODS: usize = 27;
 /// In the settings.
 const GAME: &str = "s4";
 
-/// Under which name the numbers are kept: the block has its own, and begins with those that belong
-/// there whatever somebody had in the corner before.
-fn kept(block: bool) -> &'static str {
-    if block { glance::BLOCK } else { GAME }
-}
+/// Under which name the numbers are kept that stand in the overview of Settlers IV (its third step), and
+/// how many have room there.
+pub(super) const SLOTS: &str = "s4_overview";
+pub(super) const MOST_SLOTS: usize = 10;
 
 /// Font templates: numbers, those in the list and what is free.
 const NUMBER: u8 = 11;
@@ -355,6 +354,12 @@ pub struct Glance {
     with_groups: bool,
     /// With fewer pages both have a box, or only one of them.
     boxes: bool,
+    /// They have places in the overview.
+    slots: bool,
+    /// The list for them is asked for: the places are there, also if none has a number.
+    editing: bool,
+    /// It was open when the button went down.
+    was_open: bool,
 }
 
 /// So many groups may stand beside each other in their box.
@@ -473,6 +478,61 @@ impl Glance {
         (self.block, self.with_groups, self.boxes) = (block, with_groups, boxes);
     }
 
+    /// The overview has places for them, or has not any more.
+    pub(super) fn settle_slots(&mut self, slots: bool) {
+        if slots != self.slots && !self.block {
+            (self.chosen, self.open) = (None, slots && self.editing);
+            self.presses = if self.open { presses() } else { Vec::new() };
+        } else if slots {
+            self.editing = self.open;
+        }
+        self.slots = slots;
+    }
+
+    /// The overview may have places for them. (The bar at the top right has the player's numbers else.)
+    pub(super) fn may_have_slots(&self) -> bool {
+        !self.block && !glance::bar()
+    }
+
+    /// There are numbers for them, or somebody is about to choose some.
+    pub(super) fn needs_slots(&self) -> bool {
+        self.may_have_slots() && (self.editing || cfg!(not(test)) && crate::settings::get().counters.get(SLOTS).is_some_and(|all| !all.is_empty()))
+    }
+
+    pub(super) fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// The button beside the overview's name: the list is opened or closed.
+    pub(super) fn edit_slots(&mut self) {
+        self.editing = !std::mem::take(&mut self.was_open) && !self.open;
+        self.open = self.editing;
+        self.presses = if self.open { presses() } else { Vec::new() };
+    }
+
+    /// The goods among them, for what is left of each.
+    pub(super) fn goods_in_slots(&self) -> Vec<u8> {
+        let chosen = self.chosen.iter().flatten().take(if self.in_slots() { MOST_SLOTS } else { 0 });
+        chosen.filter_map(|what| if let What::Good(good) = what { Some(*good) } else { None }).collect()
+    }
+
+    /// They are nowhere but in the overview. (With the bar at the top right both have the same ones.)
+    fn in_slots(&self) -> bool {
+        self.slots && !self.block && !glance::bar()
+    }
+
+    /// Under which name the numbers are kept: the block has its own, and begins with those that belong
+    /// there whatever somebody had in the corner before.
+    fn kept(&self) -> &'static str {
+        if self.block {
+            glance::BLOCK
+        } else if self.in_slots() {
+            SLOTS
+        } else {
+            GAME
+        }
+    }
+
     /// The numbers are a block of the panel.
     pub(super) fn in_block(&self) -> bool {
         self.block
@@ -480,7 +540,7 @@ impl Glance {
 
     /// There are any numbers of one's choice.
     pub(super) fn counts(&self) -> bool {
-        glance::bar() || self.block
+        glance::bar() || self.block || self.slots
     }
 
     pub(super) fn has_no_groups(&self) -> bool {
@@ -508,6 +568,9 @@ impl Glance {
     /// Takes something in, or out again.
     pub(super) fn toggle(&mut self, what: What) {
         let was = self.is_chosen(what);
+        if !was && self.in_slots() && self.chosen.as_ref().is_some_and(|c| c.len() >= MOST_SLOTS) {
+            return;
+        }
         let chosen = self.chosen.get_or_insert_default();
         chosen.retain(|c| *c != what);
         chosen.extend((!was).then_some(what));
@@ -519,11 +582,12 @@ impl Glance {
     }
 
     fn keep(&self) {
-        glance::choose(kept(self.block), &self.ids());
+        glance::choose(self.kept(), &self.ids());
     }
 
     /// Something goes down on the numbers or the list; false: it is not for them.
     pub fn click(&mut self, x: f32, y: f32) -> bool {
+        self.was_open = self.open;
         if !self.covers(x, y) {
             // (elsewhere in the interface the click counts for what is there)
             self.open = false;
@@ -560,6 +624,8 @@ impl Glance {
             }
             // (in the block there is a button for it, and much room beside)
             (None, None) if self.drawn.as_ref().and_then(|d| d.more).is_some_and(|m| !on(&m, (x, y))) => self.open = false,
+            // (a place without a number)
+            (None, None) if self.in_slots() => {}
             (None, None) => self.turn_list(),
         }
         true
@@ -621,15 +687,14 @@ impl Ui {
     /// Once per frame, before it is drawn.
     pub(super) fn fill_glance(&mut self, g: &Game, stats: &Stats) {
         if !self.glance.counts() && !self.glance.with_groups {
-            self.glance = Glance { boxes: self.glance.boxes, ..Glance::default() };
+            self.glance = Glance { boxes: self.glance.boxes, slots: self.glance.slots, editing: self.glance.editing, open: self.glance.open, was_open: self.glance.was_open, ..Glance::default() };
             return;
         }
-        let block = self.glance.block;
         // (a preset brings its own)
         let version = crate::options::version();
         if self.glance.chosen.is_none() || self.glance.version != version {
             self.glance.version = version;
-            self.glance.chosen = Some(glance::chosen_or(kept(block), glance::set(GAME, glance::OVERVIEW)).iter().filter_map(|id| What::from_id(id)).collect());
+            self.glance.chosen = Some(glance::chosen_or(self.glance.kept(), if self.glance.in_slots() { Vec::new() } else { glance::set(GAME, glance::OVERVIEW) }).iter().filter_map(|id| What::from_id(id)).collect());
         }
         self.glance.groups = if self.glance.with_groups { self.banded(g) } else { Vec::new() };
         let player = self.player;
@@ -898,6 +963,63 @@ impl Ui {
         }
     }
 
+    /// The places in the overview, one after the other, and a sign on the next free one.
+    fn draw_slots(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
+        let Some(places) = self.slot_places() else {
+            self.glance.drawn = None;
+            return;
+        };
+        let area = |r: [f32; 4]| r.map(|v| v.round() as i32);
+        let shown: Vec<Count> = self.glance.shown().into_iter().take(MOST_SLOTS).collect();
+        let cells: Vec<Area> = places.iter().take(shown.len()).map(|p| area(*p)).collect();
+        let (hover, pull) = (self.pointer, self.glance.pull.filter(|p| p.pulled));
+        for (i, (&cell, count)) in cells.iter().zip(&shown).enumerate() {
+            if on(&cell, hover) {
+                outline(batch, white, rect(cell), if pull.is_some() { CHOSEN } else { UNDER });
+            }
+            if pull.is_none_or(|p| p.from != i) {
+                self.draw_slot(gpu, cache, sets, batch, rect(cell), count);
+            }
+        }
+        // (only while there is a list to choose from)
+        let more = places.get(shown.len()).filter(|_| self.glance.open).map(|p| area(*p));
+        if let Some(at) = more {
+            let [x, y, w, _] = rect(at);
+            let plate = [x + ((w - 24.0) / 2.0).round(), y + 6.0, 24.0, 24.0];
+            self.draw_button(gpu, cache, sets, batch, white, plate, self.glance.open, on(&at, hover));
+            self.glance.signs.draw(gpu, cache, batch, Sign::More, signs::GOLD, [plate[0] + 4.0, plate[1] + 4.0, 16.0, 16.0]);
+        }
+        let (first, last) = (area(places[0]), area(places[places.len() - 1]));
+        let mut drawn = Drawn { area: [first[0], first[1], last[0] + last[2] - first[0], last[1] + last[3] - first[1]], cells, below: true, more, ..Drawn::default() };
+        if self.glance.open {
+            let pic = if self.touch { 28 } else { 24 };
+            self.draw_list(gpu, cache, sets, batch, white, (super::edges::WIDTH as i32 + 4, 4), &mut drawn, pic);
+        }
+        if let Some(count) = pull.and_then(|p| shown.get(p.from)) {
+            self.draw_slot(gpu, cache, sets, batch, [hover.0 - 17.0, hover.1 - 16.0, 35.0, 58.0], count);
+        }
+        self.glance.drawn = Some(drawn);
+    }
+
+    /// A picture as the others of the overview, how many there are, and below it what of a good is left.
+    fn draw_slot(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, _]: [f32; 4], count: &Count) {
+        const SMITH: u16 = 15;
+        let at = [x + (w - 32.0) / 2.0, y + 1.0, 32.0, 33.0];
+        let who = match count.what {
+            What::Idle(n) => Some([settler::CARRIER, settler::DIGGER, settler::BUILDER, SMITH][n.min(3)]),
+            What::Trade(t) => Some(t),
+            _ => None,
+        };
+        match who {
+            Some(stype) => self.draw_sunken(gpu, cache, sets, batch, at, Some(Member::Settler(stype))),
+            None => {
+                let picture = self.glance_picture(gpu, cache, sets, count.what);
+                crate::guise::into_frame(batch, &picture, at);
+            }
+        }
+        self.write_slot(gpu, cache, batch, [x, y + 33.0, w, 18.0], count.n, matches!(count.what, What::Sum(n) if matches!(SUMS[n].0, "offence" | "defence")), if let What::Good(good) = count.what { Some(good) } else { None });
+    }
+
     /// The lower part of the panel: the numbers, and below them the groups there are. False: there is
     /// no room for it.
     fn draw_block(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) -> bool {
@@ -1030,6 +1152,9 @@ impl Ui {
         if self.glance.block && self.draw_block(gpu, cache, sets, batch, white) {
             return;
         }
+        if self.glance.in_slots() {
+            return self.draw_slots(gpu, cache, sets, batch, white);
+        }
         if !glance::bar() {
             self.glance.drawn = None;
             return;
@@ -1120,7 +1245,8 @@ impl Ui {
         let people = all.iter().filter(|c| !c.what.is_good()).count();
         let cell = (pic + 14, pic + 8 + TextRenderer::line_height(SMALL) as i32);
         let line = TextRenderer::line_height(HEAD) as i32;
-        let presses = self.glance.presses.clone();
+        // (there the numbers have their places: it is not asked where they stand)
+        let presses: Vec<_> = self.glance.presses.iter().filter(|row| !self.glance.in_slots() || !row.iter().any(|p| matches!(p, Press::Stand(_)))).cloned().collect();
         // (with a row for each kind of button, and more if there are many)
         let foot = |width: i32, ui: &mut Self| {
             let mut y = 0;

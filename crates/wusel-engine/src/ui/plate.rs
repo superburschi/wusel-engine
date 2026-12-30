@@ -39,8 +39,10 @@ pub(crate) enum Look {
     Good(u8),
     /// Words that are struck through unless it is on. `held`: somebody pulls them.
     Name { held: bool },
-    /// The small arrow on the frame of the overview, its middle here ([`super::overview`]).
-    Handle { up: bool, at: [f32; 2] },
+    /// Somebody as the pictures of the overview are drawn; `None`: three soldiers, who stand for all.
+    Sunken(Option<Member>),
+    /// The small gem of the game's menus that points up or down, in the middle of its place.
+    Gem { up: bool },
 }
 
 /// The page in whose ground it lies, and where (x, y, width, height).
@@ -156,12 +158,19 @@ impl Ui {
                     continue;
                 }
             }
-            if let Look::Handle { up, at } = e.look {
-                self.draw_handle((device, queue), cache, sets, batch, white, at, up, over);
+            if let Look::Sunken(who) = e.look {
+                self.draw_sunken((device, queue), cache, sets, batch, e.rect, who);
+                continue;
+            }
+            if let Look::Gem { up } = e.look {
+                self.draw_gem((device, queue), cache, sets, batch, e.rect, up, over);
                 continue;
             }
             if e.look == Look::Box {
                 self.draw_box((device, queue), cache, sets, batch, e.rect);
+                if h > 168.0 {
+                    self.draw_even_ground((device, queue), cache, sets, batch, [x + 15.0, y + 12.0, 174.0, h - 26.0]);
+                }
                 continue;
             }
             if let Look::Name { held } = e.look {
@@ -189,7 +198,7 @@ impl Ui {
             }
             // (its own picture and where it stands)
             let mark = match e.look {
-                Look::Plate | Look::Level(_) | Look::Line | Look::Who(_) | Look::Sign(_) | Look::Box | Look::Good(_) | Look::Name { .. } | Look::Handle { .. } => None,
+                Look::Plate | Look::Level(_) | Look::Line | Look::Who(_) | Look::Sign(_) | Look::Box | Look::Good(_) | Look::Name { .. } | Look::Sunken(_) | Look::Gem { .. } => None,
                 Look::Switch | Look::Choice => {
                     let (off, on, wide) = if e.look == Look::Switch { SWITCH } else { CHOICE };
                     Some((if e.on { on } else { off }, [x, y + ((h - wide) / 2.0).round()]))
