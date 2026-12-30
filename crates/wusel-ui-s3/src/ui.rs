@@ -253,6 +253,17 @@ impl Ui {
         all.filter(|p| high(*p) <= high(best)).min_by_key(|p| (high(*p).abs_diff(wanted), p.1)).unwrap_or(best)
     }
 
+    /// How large it would be here with so many percent ([`Self::percent`]): lines of the screen for the whole panel.
+    pub fn size_at(&self, percent: u32) -> u32 {
+        let (w, h, _, scale) = self.view;
+        if self.small {
+            return scale.unwrap_or((self.usual * percent.min(100) + 49) / 100).max(1);
+        }
+        let best = Self::best_panel(w, h, scale, self.preferred);
+        let (size, k) = if percent < 100 && scale.is_none() { Self::smaller_panel(best, percent, self.preferred) } else { best };
+        size.screen() as u32 * k
+    }
+
     /// Enlargement for a small view.
     pub fn best_scale(width: u32, height: u32) -> u32 {
         (width / SMALLEST.0).min(height / SMALLEST.1).max(1)
@@ -1411,6 +1422,7 @@ impl Ui {
             }
             _ if self.page.is_some() && (self.small || !menu) => self.close(),
             _ if self.in_panel => self.in_panel = false,
+            _ if self.options.escape_opens_menu => self.show(Page::System),
             _ if self.options.client_asks => out.push(Action::AskToLeave),
             _ => self.show(Page::Quit),
         }
