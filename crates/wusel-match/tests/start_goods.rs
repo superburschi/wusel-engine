@@ -133,3 +133,22 @@ fn an_older_setup_has_them() {
     let hash = |s: &Setup| s.begin(&map, None, &book, 5).unwrap().state_hash();
     assert_eq!(hash(&old), hash(&s));
 }
+
+/// The player of a script has nothing to do with what the host chose for a computer player there before.
+#[test]
+fn the_player_of_a_script_begins_as_usual() {
+    use wusel_match::modes::Mode;
+    use wusel_match::script::state::Kind;
+    let Some((_, s, _)) = begun() else { return };
+    // it takes the last computer player's place, or one that is free again
+    for leaves in [false, true] {
+        let mut s = s.clone();
+        assert!(s.set_computer(2, Some(Computer::new(ai::S4_OWN, 3))) && s.set_start_goods(2, false));
+        if leaves {
+            s.set_computer(2, None);
+        }
+        assert!(s.add_mode(Mode::read(Kind::Mode, "m", "mode{ name = \"M\", seat = \"bandits\" }").unwrap()));
+        assert_eq!(s.seat_of(2), Some("bandits"), "{leaves}");
+        assert_eq!(s.has_start_goods(2), Some(true), "{leaves}");
+    }
+}
