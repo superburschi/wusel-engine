@@ -283,6 +283,8 @@ impl MilAi {
             ag::DEF_EVAL => self.defence_eval(g, player, pa),
             ag::OFF_EVAL => self.offence_eval(g, player, pa),
             ag::MOVING_HOME => self.moving_home(g, player, pa),
+            // (weapons and training belong to the town)
+            ag::RECRUIT if pa.only_fights() => (0, 0),
             ag::RECRUIT => self.recruit_agent(g, player, pa),
             ag::SQUADS => self.squad_agent(g, player, pa),
             ag::OCCUPATION => {
@@ -562,8 +564,10 @@ impl MilAi {
     /// Somebody is there already when a tower is finished: until then its land is nobody's.
     fn wait_at_sites(&mut self, g: &mut Desk, player: u8, pa: &PlayerAi) {
         const SOON: u8 = 50;
+        // (whoever sees to the town wants the land at once: he sets out as soon as the tower is placed)
+        let soon = if pa.only_fights() { 0 } else { SOON };
         let next = pa.census.buildings.iter().find(|x| {
-            !x.built && x.progress >= SOON && bt::is_tower(x.btype) && Self::is_site(g, player, x.id) && self.occupation.iter().all(|o| o.0 != x.id)
+            !x.built && x.progress >= soon && bt::is_tower(x.btype) && Self::is_site(g, player, x.id) && self.occupation.iter().all(|o| o.0 != x.id)
         });
         let Some((tower, btype, at)) = next.map(|x| (x.id, x.btype, x.pos)) else { return };
         let Some(info) = super::info(g, g.tribe_of(player), btype) else { return };
@@ -832,7 +836,9 @@ impl MilAi {
         let ev = g.ai.eval.get(player as usize - 1).cloned().unwrap_or_default();
         self.fighters = (ev.swordsmen + ev.bowmen + ev.specialists + ev.leaders) as i32;
         self.value = ev.fighters;
-        self.weapon_orders(g, player, pa);
+        if !pa.only_fights() {
+            self.weapon_orders(g, player, pa);
+        }
         (if fighters(&pool) > 10 { 10 } else { 0 }, 0)
     }
 
