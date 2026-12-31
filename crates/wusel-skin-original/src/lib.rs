@@ -51,7 +51,7 @@ use wusel_ui::{
     node::{Node, space},
     page::Page,
     screen::Room,
-    skin::Skin,
+    skin::{Backdrop, Skin},
     theme::Theme,
 };
 
@@ -206,6 +206,20 @@ impl Skin for Original {
         }
     }
 
+    /// In our own menus the match behind the pages is seen at the right.
+    fn backdrop(&self, _page: &Page) -> Backdrop {
+        let b = &self.theme.backdrop;
+        match () {
+            _ if self.drawn => Backdrop::Over("coat.shade".into()),
+            _ if b.is_empty() => Backdrop::Live,
+            _ => Backdrop::Picture(b.clone()),
+        }
+    }
+
+    fn dark(&self) -> [u8; 3] {
+        if self.drawn { coat::dark(self.game) } else { [25, 38, 48] }
+    }
+
     /// In Settlers IV the help stands on the board like every other page.
     fn builds(&self, page: &Page) -> bool {
         self.game == GameId::S4 && !self.drawn && &*page.kind == "help"
@@ -243,7 +257,7 @@ impl Skin for Original {
 
     fn pictures(&self) -> Vec<(String, Image)> {
         if self.drawn {
-            return coat::pictures(self.game, &self.folder, &self.language);
+            return coat::pictures(self.game, &self.folder, &self.language, self.fine);
         }
         let german = self.language == "de";
         let made = match self.game {
@@ -276,7 +290,8 @@ mod tests {
             assert!(look.picture.is_empty() && look.fill[3] >= 0xf0, "{game:?}");
             assert!(contrast(look.fill, look.ink) >= 10.0, "{game:?}: {}", contrast(look.fill, look.ink));
             // the version, read or not, lies on the picture of the start page
-            for (name, look) in theme.named.iter().filter(|l| ["version", "plaque"].contains(&&*l.0)) {
+            // (in ours it lies on the shade below the entries, see `coat`)
+            for (name, look) in theme.named.iter().filter(|l| ["version", "plaque"].contains(&&*l.0) && l.1.fill[3] > 0) {
                 assert!(look.fill[3] >= 0xe0 && contrast(look.fill, look.ink) >= 7.0, "{game:?}, {name}: {:?} on {:?}", look.ink, look.fill);
             }
         }

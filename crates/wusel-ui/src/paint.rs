@@ -1661,7 +1661,8 @@ impl<'a> Painter<'a> {
                 }
                 let pad = m.px(8.0);
                 self.made = self.made_of(Role::Label, self.th.letters_named(&l.letters));
-                self.words(name, Role::Label, r.inset(Sides::of(pad, 0.0)), 0.5, l.ink, 1);
+                let ink = if n != *at && n < 16 && it.node.shut & 1 << n != 0 { faded(l.ink, 0.45) } else { l.ink };
+                self.words(name, Role::Label, r.inset(Sides::of(pad, 0.0)), 0.5, ink, 1);
                 self.made = None;
             }
             for (pic, x, w, h) in over {
