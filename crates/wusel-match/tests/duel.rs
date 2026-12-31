@@ -111,7 +111,7 @@ fn two_games() {
 }
 
 /// How much it matters who has the first turn and who stands on the left, for equal armies:
-/// `cargo test … the_four_ways_round -- --ignored --nocapture` (`N`: fights of each way).
+/// `cargo test … the_four_ways_round -- --ignored --nocapture` (`N`: fights of each way; `RULES="small_repairs=1"`: by these rules).
 #[test]
 #[ignore = "for measuring"]
 fn the_four_ways_round() {
@@ -123,7 +123,9 @@ fn the_four_ways_round() {
         let sizes = sizes.split(' ').map(|n| (format!("{n} of one kind"), vec![(all[0].kind, n.parse().unwrap())]));
         for (name, men) in sizes.chain([("mixed".into(), all.iter().take(9).map(|s| (s.kind, 6)).collect())]) {
             let armies = [army(game, 0, &men), army(game, 0, &men)];
-            let field = Field::new(Duel { armies, place: Place::Between, options: Vec::new(), changes: Default::default() }, &book).unwrap();
+            let rules = std::env::var("RULES").unwrap_or_default();
+            let options = rules.split(' ').filter_map(|r| r.split_once('=')).map(|(k, v)| (k.to_owned(), v.parse().unwrap())).collect();
+            let field = Field::new(Duel { armies, place: Place::Between, options, changes: Default::default() }, &book).unwrap();
             let wins: Vec<(u64, Option<usize>)> = std::thread::scope(|s| {
                 let hands: Vec<_> = (0..8).map(|h| { let field = &field; s.spawn(move || (0..4 * n).filter(|i| i % 8 == h).map(|i| (i % 4, field.fight(i).unwrap().winner)).collect::<Vec<_>>()) }).collect();
                 hands.into_iter().flat_map(|h| h.join().unwrap()).collect()
