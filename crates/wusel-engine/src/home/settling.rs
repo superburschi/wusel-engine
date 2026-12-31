@@ -146,7 +146,7 @@ impl Home {
     }
 
     fn fetch_copy(&mut self, game: GameId, on: bool) {
-        want(COPIES, tag(game), on && self.menu.world.own_copies.is_some() && own::is_confirmed(game) && !own::has_copy(game) && !own::stands_alone(game));
+        want(COPIES, tag(game), on && self.menu.world.own_copies.is_some() && own::is_confirmed(game) && own::awaits_copy(game));
         if on { self.go_on_copying() } else { self.own_step(wusel_menu::OwnStep::Stop) }
     }
 
