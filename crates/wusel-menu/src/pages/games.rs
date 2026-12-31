@@ -558,7 +558,7 @@ impl Menu {
         if g == GameId::S4 {
             // (for now: see `Menu::open_showcase`)
             let quiet = |i: Item| match ours {
-                true => Item { sign: Some(Sign::Trial), note: self.t("experimental").into(), ..i },
+                true => Item { sign: Some(Sign::Trial), note: self.t("alpha").into(), ..i },
                 false => Item { sign: Some(Sign::Eye), ..i },
             };
             main.extend(self.showcase(Rank::Small).map(quiet));

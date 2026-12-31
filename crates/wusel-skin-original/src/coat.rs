@@ -72,7 +72,6 @@ pub fn theme(game: GameId) -> String {
         ("row", ["field", "field-lit", "button", "field"]),
         ("field", ["field", "field-lit", "field-lit", "field"]),
         ("look.dark", ["dark", "dark-lit", "button", "button-down"]),
-        ("look.block", ["block", "", "", ""]),
     ] {
         for (state, picture) in ["", "_focus", "_chosen", "_down"].iter().zip(of).filter(|p| !p.1.is_empty()) {
             _ = writeln!(t, "{name}.picture{state} = coat.{picture}");
@@ -83,7 +82,6 @@ pub fn theme(game: GameId) -> String {
             _ = writeln!(t, "{name}.repeat = both");
         }
     }
-    _ = writeln!(t, "look.line.picture_focus = coat.line\nlook.line.picture_down = coat.line\nlook.line.edge = 8\nlook.line.edge_scale = 1");
     for name in ["panel", "sheet"] {
         _ = writeln!(t, "{name}.wide = coat.page\n{name}.wide_dusk = {DUSK}");
     }
@@ -95,7 +93,7 @@ pub fn theme(game: GameId) -> String {
     _ = writeln!(t, "bubble.fill = {:06x}f4\nbubble.line_color = {:06x}\nlook.switch.line_color = {1:06x}\nlook.switch.ink = {:06x}", c.board.1, c.metal[1], c.ink);
     let line = mix(hue(c.board.1), hue(c.metal[0]), 0.35).map(|v| v as u32);
     _ = writeln!(t, "look.rule.fill = {0:02x}{1:02x}{2:02x}\nlook.rule.fill2 = {0:02x}{1:02x}{2:02x}", line[0], line[1], line[2]);
-    for name in ["small", "version", "name", "line", "dark"] {
+    for name in ["small", "version", "name", "dark"] {
         _ = writeln!(t, "look.{name}.ink = {:06x}\nlook.{name}.note = {0:06x}", c.ink);
     }
     _ = writeln!(t, "groove.fill = {:06x}\nlevel.fill = {:06x}\nknob.fill = {:06x}\nknob.line_color = {:06x}", c.metal[2], c.button.0, c.metal[0], c.metal[2]);
@@ -157,12 +155,9 @@ pub fn pictures(game: GameId, folder: &Path, language: &str, fine: bool) -> Vec<
         ("main-down", solid((MAIN.1, MAIN.0), 0.85), (light, 1.0), true),
         ("dark", glass(14.0, 0.6), quiet, false),
         ("dark-lit", glass(60.0, 0.8), (light, 1.0), false),
-        ("block", glass(10.0, 0.5), quiet, false),
     ] {
         all.push((format!("coat.{name}"), stuff::button(of, line, nails)));
     }
-    let lit = hue(c.button.0);
-    all.push(("coat.line".into(), Image { w: 24, h: 24, rgba: [lit[0] as u8, lit[1] as u8, lit[2] as u8, 255].repeat(24 * 24) }));
     all.push(("coat.shade".into(), stuff::shade()));
     let (w, h, rgba) = wusel_ui::files::decode(include_bytes!("../../wusel-menu/signs/wusel.webp")).unwrap_or_default();
     all.push(("coat.sign".into(), Image { w, h, rgba }));
