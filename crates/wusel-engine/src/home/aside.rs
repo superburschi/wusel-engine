@@ -105,7 +105,7 @@ impl Place<'_> {
         let end = match who {
             Who::View(n) => {
                 let sc = if n == 0 { self.scene.as_deref() } else { self.views.get(n - 1).map(|v| &v.scene) };
-                let taken = |sc: &Scene| if sc.ui.touch || crate::touch::is_phone() { 0.0 } else { sc.ui.panel_end() * panel_size::scale_of((w, h)) };
+                let taken = |sc: &Scene| if sc.ui.touch { 0.0 } else { sc.ui.panel_end() * panel_size::scale_of((w, h)) };
                 sc.map_or(0.0, taken)
             }
             Who::Table(seat) => self.table.as_ref().map_or(0.0, |t| t.panel_end(seat) as f32),
@@ -823,7 +823,7 @@ impl Asides {
 /// the modern interface does not open.
 fn window_now(game: Option<GameId>) -> Window {
     let s = crate::settings::get();
-    Window { spot: s.statistics_spot, small: s.statistics_small, small_spot: s.statistics_small_spot, always: (game == Some(GameId::S4) && crate::options::value("overview") == 0).then_some(s.statistics_large) }
+    Window { spot: s.statistics_spot, small: s.statistics_small, small_spot: s.statistics_small_spot, clear: 0.0, always: (game == Some(GameId::S4) && crate::options::value("overview") == 0).then_some(s.statistics_large) }
 }
 
 /// Somebody wants to see how the match stands; when it has ended for the people here, how it went.
