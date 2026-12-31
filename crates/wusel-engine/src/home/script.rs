@@ -34,6 +34,7 @@
 //! | `times <seconds>` | draw as in a window, and print how long the frames take |
 //! | `play <seconds> <file>` | wait for the match (a new one or a savegame), let it run, take a picture; with `WUSEL_HASH_EVERY=<ticks>` its state is printed |
 //! | `chains <file> [house] [beside] [n/of]` | the same with the chains of goods, at this house (or only this house in the small window beside a panel); in the nth part of a split screen for so many |
+//! | `commands <file>`, `vote <file>` | what can be typed into the chat of the match, and the question whether everybody wants cheats; the first person asks it if nobody has |
 //! | `beside <file>` | the small window about the building whose panel the first person has open; the match goes on below it, so that `hit`, `tap`, `go` and `run` show both. `beside closed`: it goes |
 //! | `speed <seconds>` | how long the frames of `play` take, with what lies over it and without |
 //! | `help <file> [n/of]` | the same with the page of all help, about what is on the screen now |
@@ -849,7 +850,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     look_choice::picture(&gpu, format, view, (w, x), list.clone());
                 })?;
             }
-            "settings" | "chains" | "help" => {
+            "settings" | "chains" | "help" | "commands" | "vote" => {
                 let p = played.as_mut().context("no match was played")?;
                 let mut words = rest.split(' ');
                 let file = words.next().unwrap_or_default();
@@ -871,6 +872,16 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 if what == "chains" && asked {
                     let all = super::chains::of_match(p.on.session().running(), 1);
                     h.over_match(Goal::Chains { all: all.into(), house: house.first().map(|&h| h.into()), part: super::over::WHOLE, beside }, super::over::first_game(p.on.session()));
+                } else if what == "commands" && asked {
+                    h.over_match(Goal::Commands(crate::typing::all(p.on.session())), super::over::first_game(p.on.session()));
+                } else if what == "vote" && asked {
+                    let me = p.on.session().player();
+                    if p.on.session().running().may_ask_for_cheats(me) {
+                        p.on.session_mut().command(me, wusel_match::Order::Cheat(wusel_match::cheats::Trick::Ask));
+                        p.go(1.0, size)?;
+                    }
+                    let vote = crate::voting::now(p.on.session()).context("nobody has to be asked")?;
+                    h.over_match(Goal::Vote(vote), super::over::first_game(p.on.session()));
                 } else if what == "help" && asked {
                     let help = p.help(&gpu, format, size)?;
                     h.menu.world.options = super::gather::options();

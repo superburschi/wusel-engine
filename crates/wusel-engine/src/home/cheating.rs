@@ -62,12 +62,15 @@ pub(crate) fn pretend(window: bool) -> usize {
 pub(crate) fn forget(debug: &mut DebugView) {
     GATE.with_borrow_mut(|g| *g = Gate { window: g.window, ..Gate::default() });
     debug.forget();
+    crate::typing::forget();
+    crate::voting::forget();
 }
 
 /// Nobody has cheated in this match, and here they are asked before.
-fn asks(m: &Match) -> bool {
+pub(crate) fn asks(m: &Match) -> bool {
     let c = m.cheats();
-    c.allowed() && !c.used() && !options::started_with_debug() && GATE.with_borrow(|g| g.window && !g.agreed) && options::on("cheats_ask")
+    // (in a match with others they have said yes to it already)
+    c.allowed() && !m.cheats_by_accord() && !c.used() && !options::started_with_debug() && GATE.with_borrow(|g| g.window && !g.agreed) && options::on("cheats_ask")
 }
 
 /// Whether this order has to wait until somebody has answered ([`Session::command`]).
@@ -135,8 +138,16 @@ pub(super) fn look(r: &mut Running) {
     }
 }
 
+/// They want to cheat in this match, or not.
+pub(crate) fn set_agreed(yes: bool) {
+    GATE.with_borrow_mut(|g| g.agreed = yes);
+}
+
 /// They have been asked.
 pub(super) fn answered(r: &mut Running, yes: bool) {
+    if crate::typing::answered(r, yes) {
+        return;
+    }
     let about_past = GATE.with_borrow_mut(|g| std::mem::take(&mut g.about_past).then(|| std::mem::take(&mut g.past)));
     if let Some(orders) = about_past {
         if let Some(session) = over::session(r).filter(|_| yes) {

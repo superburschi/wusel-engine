@@ -198,13 +198,39 @@ impl Game {
         p.gave_up = true;
         self.mark_player_lost(player.into());
         match self.tweaks.agreed.leaves() {
-            1 => self.leave_ruins(player, 0),
+            1 => self.leave_ruins(player, 0, true),
             2 => {
                 let heir = self.heir(player);
-                self.leave_ruins(player, heir);
+                self.leave_ruins(player, heir, true);
             }
             _ => {}
         }
+    }
+
+    /// `player` gives up for good: his houses fall and his land is free, whatever was agreed. Those who
+    /// lived for him stay where they are and do nothing more ([`Game::stands`]).
+    pub(crate) fn fall(&mut self, player: u8) {
+        if !self.script.used(player.into()) || self.has_lost(player.into()) || self.mil.winner.is_some() {
+            return;
+        }
+        let Some(p) = self.mil_player(player) else { return };
+        (p.gave_up, p.stands) = (true, true);
+        self.mark_player_lost(player.into());
+        self.leave_ruins(player, 0, false);
+        self.halt(player);
+    }
+
+    /// Nothing of `player` is left. If he still plays, he has given up by that.
+    pub fn vanish(&mut self, player: u8) {
+        if !self.script.used(player.into()) {
+            return;
+        }
+        if !self.has_lost(player.into()) && self.mil.winner.is_none() {
+            let Some(p) = self.mil_player(player) else { return };
+            p.gave_up = true;
+            self.mark_player_lost(player.into());
+        }
+        self.leave_ruins(player, 0, true);
     }
 
     /// The ally who is nearest to `player` and still plays (0: nobody).
@@ -220,8 +246,9 @@ impl Game {
         friends.min_by_key(|&p| (self.players[usize::from(p) - 1].start.dist(home), p)).unwrap_or(0)
     }
 
-    /// Everything of `player` is gone; what fights and the land go to `heir`, if there is one.
-    fn leave_ruins(&mut self, player: u8, heir: u8) {
+    /// Every house of `player` is gone, and `people`, too; what fights and the land go to `heir`, if
+    /// there is one.
+    fn leave_ruins(&mut self, player: u8, heir: u8, people: bool) {
         let all = |g: &Game| -> Vec<Id> { g.entities.of(player).filter(|e| e.alive && e.owner == player).map(|e| e.id).collect() };
         if heir != 0 {
             self.hand_over(heir, &all(self));
@@ -232,7 +259,7 @@ impl Game {
                 let Some(e) = self.entities.get(id).filter(|e| e.alive && e.owner == player) else { continue };
                 match &e.kind {
                     Kind::Building(_) if house => self.burn_building(id),
-                    Kind::Settler(_) | Kind::Vehicle(_) if !house => self.kill_entity(id, 0),
+                    Kind::Settler(_) | Kind::Vehicle(_) if !house && people => self.kill_entity(id, 0),
                     _ => {}
                 }
             }

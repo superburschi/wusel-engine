@@ -52,7 +52,7 @@ impl Scene {
 
     /// Shows the allies a point of the view. False if there is nothing to show, or it would be
     /// too much.
-    pub(super) fn give_signal(&mut self, signal: Signal, (x, y): (f32, f32)) -> bool {
+    pub(crate) fn give_signal(&mut self, signal: Signal, (x, y): (f32, f32)) -> bool {
         if self.looked.is_some() {
             return false;
         }

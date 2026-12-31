@@ -211,6 +211,10 @@ fn back(d: &mut Desk, kind: &str) -> Option<String> {
     if kind == "update" && d.asked(|o| *o == wusel_menu::Out::PlayOld) > 0 {
         return None;
     }
+    // (no is an answer, and the match closes it then)
+    if kind == "vote" && d.asked(|o| *o == wusel_menu::Out::Vote(false)) > 0 {
+        return None;
+    }
     Some(format!("back ends at {}", d.menu.page()))
 }
 

@@ -498,6 +498,7 @@ fn id_of(c: Control) -> Id {
         Control::Win => id("win"),
         Control::Lose => id("lose"),
         Control::Sight => id("sight"),
+        Control::Seconds(_) | Control::ToSecond(_) => id("typed"),
         Control::Present => id("present"),
         Control::Ways => id("ways"),
         Control::Way(n) => id("way").at(n),

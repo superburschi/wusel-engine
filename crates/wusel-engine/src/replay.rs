@@ -973,6 +973,9 @@ pub enum Control {
     Statistics,
     /// So much further, or back.
     By(Step, bool),
+    /// So many seconds, or to this one of the match: somebody has typed it.
+    Seconds(i32),
+    ToSecond(u32),
     /// To the end of what was played.
     Present,
     /// The ways a match has gone that was turned back ([`crate::rewind`]): opens the list, and
@@ -1652,7 +1655,7 @@ impl Viewer {
                     self.ask(Ask::Go(end));
                 }
             }
-            Control::Ways | Control::Way(_) | Control::Cheats | Control::Win | Control::Lose | Control::Lab => {}
+            Control::Seconds(_) | Control::ToSecond(_) | Control::Ways | Control::Way(_) | Control::Cheats | Control::Win | Control::Lose | Control::Lab => {}
         }
     }
 

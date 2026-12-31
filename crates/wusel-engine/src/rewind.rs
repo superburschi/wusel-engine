@@ -122,14 +122,18 @@ impl Hand<'_> {
 
     fn by(&mut self, step: Step, forth: bool) {
         let ticks = i64::from(step.ticks(self.beat()));
-        self.turn.open = true;
         // (a single one would not be seen in a match that goes on)
         *self.paused |= step == Step::Tick;
-        if !forth {
+        self.by_ticks(if forth { ticks } else { -ticks });
+    }
+
+    fn by_ticks(&mut self, ticks: i64) {
+        self.turn.open = true;
+        if ticks < 0 {
             self.turn.ahead = 0;
         }
         let (past, live) = self.both();
-        let beyond = past.go_by(live, if forth { ticks } else { -ticks });
+        let beyond = past.go_by(live, ticks);
         self.turn.ahead += beyond;
     }
 
@@ -256,6 +260,21 @@ impl Session {
         turn.ways = false;
         turn.lab.open = on && lab;
         turn.open = on || turn.past.is_back();
+    }
+
+    /// What is played is kept from now on, whatever the options say.
+    pub fn have_past(&mut self) {
+        if let Session::Local { game, past, .. } = self {
+            past.get_or_insert_with(|| Box::new(Turn::new(game))).wanted = true;
+        }
+    }
+
+    /// So fast somebody who plays alone wants it to go.
+    pub fn want_speed(&mut self, speed: f32) {
+        self.have_past();
+        if let Session::Local { past: Some(turn), .. } = self {
+            turn.speed = Some(speed.clamp(wusel_input::speed::RANGE.0, crate::pace::most()));
+        }
     }
 
     /// Whom the people at this screen look at, if they may look at others; before every frame.
@@ -628,7 +647,8 @@ impl Timeline for Hand<'_> {
             Control::Ways => self.turn.past.lines().len().to_string(),
             Control::Look(p) if p != self.me => self.live.game.computer(p).map_or_else(String::new, |c| crate::computers::name(&c)),
             Control::Way(_) if self.is_chosen(control) => tr!("past-way-now"),
-            Control::Win if self.live.game.game_of(self.me) == GameId::S4 => "!win".into(),
+            Control::Win if self.live.game.game_of(self.me) == GameId::S4 => "/win".into(),
+            Control::Lose if self.live.game.game_of(self.me) == GameId::S4 => "/lose".into(),
             _ => String::new(),
         }
     }
@@ -649,6 +669,11 @@ impl Timeline for Hand<'_> {
                 self.turn.lab.rest();
             }
             Control::By(step, forth) => self.by(step, forth),
+            Control::Seconds(s) => self.by_ticks(i64::from(s) * i64::from(self.beat().per_second())),
+            Control::ToSecond(s) => {
+                let to = i64::from(s) * i64::from(self.beat().per_second());
+                self.by_ticks(to - i64::from(self.at()));
+            }
             Control::Slower | Control::Faster => {
                 let now = self.turn.speed.unwrap_or(self.turn.lab.speed);
                 let next = wusel_input::speed::next(now, control == Control::Faster);

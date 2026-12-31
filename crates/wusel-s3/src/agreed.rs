@@ -147,17 +147,34 @@ impl World<'_> {
         self.s.players[usize::from(player)].lost = true;
         self.notify(Notice::GaveUp { player });
         match self.s.options.agreed.given_up {
-            1 => self.leave_ruins(player, None),
+            1 => self.leave_ruins(player, None, true),
             2 => {
                 let heir = self.read().heir(player);
-                self.leave_ruins(player, heir);
+                self.leave_ruins(player, heir, true);
             }
             _ => {}
         }
     }
 
-    /// Everything of `player` is gone; soldiers, towers and the land go to `heir`, if there is one.
-    fn leave_ruins(&mut self, player: u8, heir: Option<u8>) {
+    /// The player gives up for good: houses and land are gone, and the people stay.
+    pub(crate) fn fall(&mut self, player: u8) {
+        self.s.players[usize::from(player)].lost = true;
+        self.notify(Notice::GaveUp { player });
+        self.leave_ruins(player, None, false);
+    }
+
+    /// Nothing of the player is left. Who still plays has given up by that.
+    pub(crate) fn leaves_nothing(&mut self, player: u8) {
+        let over = self.s.players.iter().any(|p| p.won);
+        if !over && !std::mem::replace(&mut self.s.players[usize::from(player)].lost, true) {
+            self.notify(Notice::GaveUp { player });
+        }
+        self.leave_ruins(player, None, true);
+    }
+
+    /// Every house of `player` is gone, and the `people`, too; soldiers, towers and the land go to
+    /// `heir`, if there is one.
+    fn leave_ruins(&mut self, player: u8, heir: Option<u8>, people: bool) {
         if let Some(heir) = heir {
             self.hand_over(player, heir);
         }
@@ -167,7 +184,7 @@ impl World<'_> {
             }
         }
         for id in self.s.movables.ids::<MovableId>() {
-            if self.s.movables.get(id).is_some_and(|m| m.player == player) {
+            if self.s.movables.get(id).is_some_and(|m| people && m.player == player) {
                 self.kill(id);
             }
         }

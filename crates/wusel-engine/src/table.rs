@@ -664,6 +664,15 @@ impl Play {
         (&mut self.session, self.playback.as_mut(), &mut self.paused)
     }
 
+    /// Shows the allies what is below the pointer of this player.
+    pub fn ping(&mut self, player: u8) {
+        let Some(seat) = self.seats.iter().position(|s| s.player == Some(player)) else { return };
+        let at = self.table.pointer(seat).and_then(|(x, y)| self.node_at(seat, x, y));
+        if let Some((x, y)) = at {
+            self.point(seat, Signal::Look, [x, y]);
+        }
+    }
+
     pub fn devices(&mut self) -> Option<&mut wusel_input::devices::Devices> {
         self.table.devices()
     }
@@ -1761,7 +1770,7 @@ impl Play {
             ahead: self.ahead.map(|a| a.left(self.session.running().tick(), self.session.running().beat()).0),
             network: self.session.is_shared(),
             alone: !self.session.is_multiplayer(),
-            chat: self.session.chat_allowed(),
+            chat: self.session.may_type(),
             watches: self.session.is_replay() || self.looked.is_some(),
             tries: self.session.offers_things(),
         };

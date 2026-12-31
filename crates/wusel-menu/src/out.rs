@@ -328,6 +328,10 @@ pub enum Out {
     Trick { player: u8, trick: String },
     /// Whether the first cheat of the match is to be done.
     Cheats(bool),
+    /// What they say to cheats in a match with others.
+    Vote(bool),
+    /// This word is to stand in the line of the chat, for them to send.
+    Type(String),
     /// Whether the land of the match is to be seen in 3D.
     Solid(bool),
     Quit,

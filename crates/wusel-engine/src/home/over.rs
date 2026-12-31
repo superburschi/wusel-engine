@@ -34,6 +34,12 @@ pub enum Goal {
     Statistics,
     /// Do they really want to cheat in it?
     Cheats,
+    /// What can be typed into the chat.
+    Commands(Vec<wusel_menu::world::Command>),
+    /// Somebody else wants cheats: do they, too?
+    Vote(wusel_menu::world::Vote),
+    /// Do they really want to give up for good, or (`all`) have nothing left?
+    Falls { all: bool },
     /// They look at a moment that is over and have given an order: does the match go on from there?
     PlayOn,
     /// Do they want its land in 3D?
@@ -51,9 +57,9 @@ impl Goal {
     /// `game`: that of the match.
     pub(super) fn under(&self, game: Option<GameId>) -> Under {
         match self {
-            Goal::Settings | Goal::Cheats | Goal::PlayOn | Goal::Solid(_) | Goal::Report { .. } => Under { game, ..Under::default() },
+            Goal::Settings | Goal::Cheats | Goal::PlayOn | Goal::Falls { .. } | Goal::Solid(_) | Goal::Report { .. } => Under { game, ..Under::default() },
             // (how it went belongs to the match, not to the menu)
-            Goal::Statistics => Under { game, part: true, ..Under::default() },
+            Goal::Statistics | Goal::Commands(_) | Goal::Vote(_) => Under { game, part: true, ..Under::default() },
             // (IV has them like its statistics, beside its panel)
             Goal::Saves { .. } if game == Some(GameId::S4) => Under { game, part: true, ..Under::default() },
             Goal::Saves { .. } | Goal::Leave { .. } => Under { game, dressed: true, ..Under::default() },
@@ -286,7 +292,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     signals::set_people(r.table.as_ref().map(|t| t.mates()).or(r.scene.as_ref().map(|s| s.mates())).unwrap_or_default());
     let (to, from) = channel();
     let part = match &goal {
-        Goal::Settings | Goal::Statistics | Goal::Cheats | Goal::PlayOn | Goal::Solid(_) | Goal::Leave { .. } => WHOLE,
+        Goal::Settings | Goal::Statistics | Goal::Cheats | Goal::Commands(_) | Goal::Vote(_) | Goal::PlayOn | Goal::Falls { .. } | Goal::Solid(_) | Goal::Leave { .. } => WHOLE,
         Goal::Saves { .. } => window_of(r),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
         // (whoever has the whole window sees the panel beside it)
@@ -369,6 +375,8 @@ pub(crate) fn look(r: &mut Running) {
     if r.table.is_some() || r.scene.is_some() {
         after::look(r);
         cheating::look(r);
+        crate::voting::look(r);
+        crate::typing::look(r);
         reporting::tell_match(r);
     }
     into_3d::look(r);
@@ -606,7 +614,17 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
     }
     drop_input(r);
     window::follow(r);
+    let page = r.over.as_ref().and_then(|o| o.home.as_deref()).map_or("", |h| h.menu.page());
+    let vote = if page == "vote" { session(r).map(|s| crate::voting::now(s)) } else { None };
+    if let Some(None) = vote {
+        // (it is decided)
+        return close(r);
+    }
     let Some(mut home) = r.over.as_mut().and_then(|o| o.home.take()) else { return Vec::new() };
+    if let Some(vote) = vote.filter(|v| *v != home.menu.world.vote) {
+        home.menu.world.vote = vote;
+        home.menu.refresh(&mut home.ui);
+    }
     let acts = home.frame(dt.min(1.0), (w, h));
     // whoever came for the question has his answer
     let answered = r.over.as_ref().is_some_and(|o| o.asks.is_some()) && home.menu.asking().is_none();
@@ -621,8 +639,10 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
         Act::Away(away) => Some(Kept::Away(*away)),
         _ => None,
     });
+    let voted = acts.iter().find_map(|a| if let Act::Vote(yes) = a { Some(*yes) } else { None });
+    let typed = acts.iter().find_map(|a| if let Act::Type(line) = a { Some(line.clone()) } else { None });
     let solid = acts.iter().find_map(|a| if let Act::Solid(yes) = a { Some(*yes) } else { None });
-    let done = home.is_done() || answered || cheats.is_some() || solid.is_some() || kept.is_some() || acts.iter().any(|a| matches!(a, Act::GiveUp(_)));
+    let done = home.is_done() || answered || cheats.is_some() || solid.is_some() || typed.is_some() || voted.is_some() || kept.is_some() || acts.iter().any(|a| matches!(a, Act::GiveUp(_)));
     // the client does what they ask for in the place where it knows them
     let menu = r.home.replace(*home);
     for a in acts {
@@ -651,6 +671,16 @@ pub(crate) fn step(r: &mut Running, args: &Args, el: &ActiveEventLoop) -> Vec<Wi
             Cheat::Asked(yes) => cheating::answered(r, yes),
             Cheat::Trick(player, trick) => cheating::act(r, player, &trick),
         }
+        return missed;
+    }
+    if let Some(yes) = voted {
+        let missed = close(r);
+        crate::voting::answered(r, yes);
+        return missed;
+    }
+    if let Some(line) = typed {
+        let missed = close(r);
+        crate::typing::write(r, &line);
         return missed;
     }
     if let Some(yes) = solid {

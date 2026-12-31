@@ -790,6 +790,12 @@ impl Session {
         if let Session::Replay(v) = self {
             return v.room.iter_mut().for_each(|r| r.say(text));
         }
+        match crate::typing::take(self, self.player(), text) {
+            Some(Ok(())) => return,
+            Some(Err(why)) => return crate::typing::say(why),
+            None if self.is_multiplayer() && !self.chat_allowed() => return crate::typing::say(tr!("typed-no-chat")),
+            None => {}
+        }
         let (me, m) = (self.player(), self.running());
         match m.cheats().read(m.game_of(me), me, text) {
             Said::Cheat(trick) => return self.command(me, Order::Cheat(trick)),
@@ -808,6 +814,13 @@ impl Session {
 
     /// A chat line of player `me` at this machine for some only. `Err`: nothing was sent, and why.
     pub fn say_to(&mut self, me: u8, to: Hearers, text: &str) -> Result<(), String> {
+        // (whomever the lines are for, none of these is one)
+        if let Some(taken) = crate::typing::take(self, me, text) {
+            return taken;
+        }
+        if self.is_multiplayer() && !self.chat_allowed() {
+            return Err(tr!("typed-no-chat"));
+        }
         let allies = |s: &Session| -> Vec<u8> {
             let m = s.running();
             (1..=m.players()).filter(|&p| p != me && m.are_allies(me, p)).collect()
@@ -922,6 +935,11 @@ impl Session {
             _ => tr!("chat-some", n = line.to.len()),
         };
         tr!("chat-from-to", from = line.from.as_str(), to = to.as_str())
+    }
+
+    /// Somebody can write here: to the others, or at least what is only for the program ([`crate::typing`]).
+    pub fn may_type(&self) -> bool {
+        self.chat_allowed() || self.is_multiplayer() && !self.is_replay()
     }
 
     /// Free-text chat runs only in private rooms. Settlers IV has the line for whoever plays
