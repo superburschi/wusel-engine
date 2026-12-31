@@ -36,8 +36,8 @@ const FIRST: u16 = 60_061;
 
 /// The options on it, by their keys, the most important first. (Those that are not there yet, or not
 /// on this machine, are left out, and so are the last ones if the words of a language are too long.)
-const WHILE_PLAYING: [&str; 8] =
-    ["clock", "menu_names", BELOW, "house_signs", "ranges", "attack_marks", "placement_preview", "side_columns"];
+const WHILE_PLAYING: [&str; 7] =
+    ["clock", "menu_names", BELOW, "house_signs", "ranges", "attack_marks", "side_columns"];
 /// The one that needs a high window.
 const BELOW: &str = "stock_view";
 /// Where the page has room for them, and how far they stand apart at most and at least.

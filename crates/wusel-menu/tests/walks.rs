@@ -1983,7 +1983,7 @@ fn with_the_table() -> World {
 }
 
 /// Nothing is gone because it does not stand on the first page: every option of the program is in one
-/// of the tabs, and the search finds it by its name.
+/// of the tabs, unless nobody is asked for it (`QUIET`), and the search finds each by its name.
 #[test]
 fn every_option_can_be_reached() {
     use wusel_options::{GROUPS, OPTIONS};
@@ -2007,7 +2007,10 @@ fn every_option_can_be_reached() {
     }
     // (that one is a button of the page)
     assert!(d.at("tries").is_some());
-    let lost: Vec<&str> = OPTIONS.iter().map(|o| o.key).filter(|k| *k != "experimental" && !there.iter().any(|t| t == k)).collect();
+    // (nor is anybody asked for what simply belongs to a match: only the search below finds it)
+    let quiet = |k: &str| wusel_options::QUIET.contains(&k);
+    assert!(!there.iter().any(|t| quiet(t)), "{there:?}");
+    let lost: Vec<&str> = OPTIONS.iter().map(|o| o.key).filter(|k| *k != "experimental" && !quiet(k) && !there.iter().any(|t| t == k)).collect();
     assert!(lost.is_empty(), "in no tab: {lost:?}");
     for language in ["en", "de"] {
         let path = format!("{}/../wusel-engine/i18n/{language}.ftl", env!("CARGO_MANIFEST_DIR"));
