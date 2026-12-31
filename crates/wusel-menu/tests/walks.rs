@@ -5766,7 +5766,8 @@ fn odd_files_are_told() {
         d
     };
     let mut d = told(&odd);
-    assert!(d.reads("The Settlers III has been changed") && d.reads(r"In C:\games\III files") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
+    // (a story has each `\` twice, and shows it once)
+    assert!(d.reads("The Settlers III has been changed") && d.reads(r"In C:\\games\\III files") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
     d.click("answer:1");
     assert_eq!((d.asked(|o| *o == Out::OddTold(true)), d.asked(|o| *o == Out::AskReport)), (1, 0));
     d.menu.tell_odd(&mut d.ui);
