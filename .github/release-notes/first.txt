@@ -1,25 +1,26 @@
 # The most important lines of the next notes, one below the other (release-notes.sh --first looks at it)
-The Settlers IV: matches can be shown in 3D
-The statistics of a match are new
-When a match ends, its statistics open at once
-With the preset "Modern" the numbers of opponents
-Settlers IV: a modern overview at the lower left
-Settlers IV: Alt+Q puts a building site first
-The Settlers IV: a network match needs the same version
-The Settlers IV: the working area of a waterworks
-All games: the bar in a replay jumps 1 and 10 minutes
-All games: matches and replays have the same speeds
-The Settlers II: a click on a ship opens the ship register
-The Settlers II: "Economy: Complex (Widelands)"
-Settlers I and II in 3D: the knights' castle
-Android: Settlers I and II can be shown in 3D there, too
-Phones and small screens: only the frames within a menu page scroll
-The Settlers IV: pulling down a tower gives half of its material back
-The Settlers IV: the Vikings' spell for more game
-The Settlers IV with UBO: "Stone to iron"
-The Settlers IV: Trojan bowmen are as strong after loading
-The Settlers IV: building several houses with Shift
-The Settlers IV: maps you have made or added are found at once
-Settlers IV: the numbers at the upper right no longer jump
-The Settlers III: the manual of the History Edition
-Settlers I and II in 3D: smooth on slower graphics cards, too
+With this version everybody begins with new settings once
+Crash reports and online play through Warpzone are on again
+Main menu: the same few entries for all four games
+The page where you choose the game looks like our website
+The first time you open a game, one page sets it up
+Settlers IV: the HD graphics of its community load by themselves
+Wusel makes a copy of each game for itself
+The settings are clearer
+The search in the settings finds everything
+The Settlers IV: everybody in a match needs this version
+Settlers IV: there are three computer players now
+Settlers IV: the easy and the normal computer player play and begin
+Settlers IV: everything over a match has one look now
+Settlers IV: every workshop shows its productivity
+Settlers IV: the window with the statistics shows each of your goods
+Settlers IV: signals for allies in every match
+Settlers IV: on maps with the Dark Tribe the match no longer stands still
+Commands in the chat
+Cheats in matches with others
+F9 goes round and round through the graphics
+A new bar for the time in replays and matches
+3D: the light is softer
+3D, The Settlers IV: the ground is that of the flat picture
+3D on Windows: trees close to the camera
+The setup only installs
