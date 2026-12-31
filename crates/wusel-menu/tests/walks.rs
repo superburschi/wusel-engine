@@ -7711,14 +7711,15 @@ fn the_statistics_of_a_running_match_are_a_window() {
             d.say("moment", What::Point { at: (x, 0.5), grip });
             d.wait(0.3);
         };
-        assert!(d.reads("Now · 1:28:41"), "{name}: {:?}", d.texts());
+        let chosen = |d: &mut Desk| d.at("moment-now").is_some();
+        assert!(d.reads("Now") && !d.reads("44:00") && !d.reads("1:28:41"), "{name}: {:?}", d.texts());
         point(&mut d, 0.37, Grip::Over);
-        assert!(d.reads("Now · 1:28:41") && d.reads("44:00"), "{name}: {:?}", d.texts());
+        assert!(d.reads("Now") && d.reads("44:00") && !chosen(&mut d), "{name}: {:?}", d.texts());
         point(&mut d, 0.37, Grip::Down);
         point(&mut d, 0.37, Grip::Cancel);
-        assert!(d.reads("44:00") && !d.reads("Now · 1:28:41"), "{name}: {:?}", d.texts());
+        assert!(d.reads("44:00") && chosen(&mut d), "{name}: {:?}", d.texts());
         d.click("moment-now");
-        assert!(d.reads("Now · 1:28:41") && !d.reads("44:00"), "{name}: {:?}", d.texts());
+        assert!(d.reads("Now") && !d.reads("44:00") && !chosen(&mut d), "{name}: {:?}", d.texts());
         // small it has the curves of one number, and a place of its own
         d.click("window-size");
         assert_eq!(d.asked(|o| *o == Out::WindowSmall(true)), 1);

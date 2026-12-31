@@ -281,26 +281,35 @@ impl Board {
 
     /// The moment of the table, and the way back to now.
     fn when(&self) -> Node {
-        let mut line = vec![note(&self.moment).lines(1)];
-        line.extend(self.now.as_ref().map(|(id, name)| press(*id, note(name).lines(1)).plate(Plate::Button).pad(-12.0, -8.0)));
-        row(line).gap(12.0)
+        let moment = note(&self.moment).lines(1);
+        // (alone it gets smaller where a language has long words for it)
+        let Some((id, name)) = &self.now else { return moment };
+        row(vec![moment, press(*id, note(name).lines(1)).plate(Plate::Button).pad(-12.0, -8.0)]).gap(12.0)
     }
 
-    /// What stands beside the moment somebody points at, with names or, for want of room, without.
-    fn bubble(&self, names: bool) -> Option<Node> {
+    /// What stands beside the moment somebody points at: with names, or for want of room without them and so many
+    /// beside each other (0: nothing but when it was).
+    fn bubble(&self, names: bool, across: usize) -> Option<Node> {
         let (when, all) = self.looks.as_ref()?;
         let one = |(w, v): &(Who, Rc<str>)| {
             let name = names.then(|| note(&w.name).lines(1).width(Len::Units(130.0)));
-            row([disc(w.color, w.text.into())].into_iter().chain(name).chain([number(v).right()]).collect()).gap(10.0)
+            let value = if across > 1 { number(v).right().width(Len::Units(92.0)) } else { number(v).right() };
+            row([disc(w.color, w.text.into())].into_iter().chain(name).chain([value]).collect()).gap(10.0)
         };
-        let kids = [note(when).lines(1).tone(Tone::Accent)].into_iter().chain(all.iter().map(one)).collect();
+        let lines = all.chunks(across.max(1)).filter(|_| across > 0).map(|some| match some {
+            [w] => one(w),
+            _ => row(some.iter().map(one).collect()).gap(18.0),
+        });
+        let kids = [note(when).lines(1).tone(Tone::Accent)].into_iter().chain(lines).collect();
         Some(column(kids).gap(2.0).pad(12.0, 8.0).plate(Plate::Bubble))
     }
 
     /// The curves, and what everybody had at the moment somebody points at.
     fn curves(&self, id: Id, chart: Chart) -> Node {
         let chart = node::chart(chart).id(id).fill().least(0.0, 60.0);
-        let all: Vec<Node> = [chart].into_iter().chain([true, false].into_iter().filter_map(|names| self.bubble(names))).collect();
+        // (the first that has room is there)
+        let bubbles = [(true, 1), (false, 1), (false, 2), (false, 3), (false, 4), (false, 0)];
+        let all: Vec<Node> = [chart].into_iter().chain(bubbles.into_iter().filter_map(|(names, across)| self.bubble(names, across))).collect();
         node::stack(all).fill().least(0.0, 60.0)
     }
 
@@ -323,8 +332,9 @@ impl Board {
 
     /// `alone`: the table is not beside it, so what everybody had then stands there.
     fn course(&self, id: Id, chart: &Chart, alone: bool, w: f32) -> Node {
-        let when = if alone { self.when() } else { note(&self.moment).lines(1) };
-        let mut line = vec![label(&self.title).lines(1).width(Len::Fit), when.wide()];
+        // (the table beside it says when)
+        let when = if alone { self.when().wide() } else { space().wide() };
+        let mut line = vec![label(&self.title).lines(1).width(Len::Fit), when];
         line.extend(self.rates.as_ref().map(tabs));
         // (as high with and without the tabs: nothing moves when another number is chosen)
         let line = row(line).gap(16.0).least(0.0, 62.0);
@@ -700,7 +710,7 @@ impl Menu {
             title: chosen.map_or_else(|| "".into(), |c| c.1.name.as_str().into()),
             moment: match pinned {
                 Some(s) => clock(s.into()).into(),
-                None if r.running => format!("{} · {}", self.t("moment-now"), clock(r.seconds)).into(),
+                None if r.running => self.t("moment-now").into(),
                 None => self.t("moment-end").into(),
             },
             now: pinned.map(|_| (id("moment-now"), self.t(if r.running { "moment-now" } else { "moment-end" }))),

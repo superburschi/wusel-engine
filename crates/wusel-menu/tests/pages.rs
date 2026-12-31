@@ -599,7 +599,7 @@ fn nothing_moves_for_who_reads_a_curve() {
         d.say("view", What::Choose(1));
         d.wait(1.0);
         let before = d.ui.rect(id("moment"));
-        d.say("moment", What::Point { at: (0.5, 0.5), grip: Grip::Over });
+        d.say("moment", What::Point { at: (0.37, 0.5), grip: Grip::Over });
         d.wait(0.5);
         let (mut out, after) = (d.ui.problems(), d.ui.rect(id("moment")));
         if before.is_none() || before != after {
