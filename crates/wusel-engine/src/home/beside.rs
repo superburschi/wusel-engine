@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
+use wusel_files::carry;
 use wusel_formats::home;
 use wusel_menu::world::Keeping;
 
@@ -212,6 +213,7 @@ pub(super) fn copy_all(from: &Path, program: &Path, done: &(AtomicU64, AtomicU64
         // (one that could not be used, or somebody has just made it)
         return Err(std::io::ErrorKind::AlreadyExists.into());
     }
+    carry::unlock_all(&new);
     _ = std::fs::remove_dir_all(&new);
     std::fs::create_dir_all(&new)?;
     std::fs::write(new.join(MOVED), from.display().to_string())?;
@@ -229,6 +231,7 @@ pub(super) fn copy_all(from: &Path, program: &Path, done: &(AtomicU64, AtomicU64
             std::fs::copy(f, &target)?;
             if !same(f, &target)? {
                 // (written to by another program meanwhile, or the disk is broken)
+                carry::unlock(&target);
                 std::fs::copy(f, &target)?;
                 if !same(f, &target)? {
                     return Err(std::io::Error::other(format!("{} is not the same afterwards", target.display())));
@@ -236,14 +239,22 @@ pub(super) fn copy_all(from: &Path, program: &Path, done: &(AtomicU64, AtomicU64
             }
             // (lists are sorted by date)
             if let Ok(when) = std::fs::metadata(f).and_then(|m| m.modified()) {
+                // (our copies of the games are locked)
+                carry::unlock(&target);
                 _ = std::fs::File::options().write(true).open(&target).and_then(|t| t.set_modified(when));
+                if carry::is_locked(f) {
+                    carry::lock(&target);
+                }
             }
             done.0.fetch_add(size(f), Ordering::Relaxed);
         }
         platform::get().copy_along(&new)?;
         std::fs::rename(&new, &to)
     };
-    work().inspect_err(|_| _ = std::fs::remove_dir_all(&new))
+    work().inspect_err(|_| {
+        carry::unlock_all(&new);
+        _ = std::fs::remove_dir_all(&new);
+    })
 }
 
 #[cfg(test)]

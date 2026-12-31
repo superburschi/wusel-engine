@@ -637,7 +637,10 @@ impl Home {
     pub(super) fn use_copy(&mut self, tag: &str, folder: &Path) {
         let Some(game) = gather::game_of(tag) else { return };
         // the one from before stays in the list
-        files::folder(game).iter().for_each(|f| keep_folder(f));
+        if let Some(before) = files::folder(game) {
+            keep_folder(&before);
+            self.maps_move(&before, folder);
+        }
         settings::update(|s| _ = s.folders.insert(tag.into(), folder.into()));
         files::choose(game, folder.into());
         crate::hd::look_again();
