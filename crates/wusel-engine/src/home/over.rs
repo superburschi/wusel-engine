@@ -34,6 +34,8 @@ pub enum Goal {
     Statistics,
     /// Do they really want to cheat in it?
     Cheats,
+    /// They look at a moment that is over and have given an order: does the match go on from there?
+    PlayOn,
     /// Do they want its land in 3D?
     Solid(into_3d::Needs),
     /// Its savegames. `load`: whoever asked wants another match.
@@ -49,7 +51,7 @@ impl Goal {
     /// `game`: that of the match.
     pub(super) fn under(&self, game: Option<GameId>) -> Under {
         match self {
-            Goal::Settings | Goal::Cheats | Goal::Solid(_) | Goal::Report { .. } => Under { game, ..Under::default() },
+            Goal::Settings | Goal::Cheats | Goal::PlayOn | Goal::Solid(_) | Goal::Report { .. } => Under { game, ..Under::default() },
             // (how it went belongs to the match, not to the menu)
             Goal::Statistics => Under { game, part: true, ..Under::default() },
             // (IV has them like its statistics, beside its panel)
@@ -284,7 +286,7 @@ pub(crate) fn ask(r: &mut Running, mut goal: Goal) -> bool {
     signals::set_people(r.table.as_ref().map(|t| t.mates()).or(r.scene.as_ref().map(|s| s.mates())).unwrap_or_default());
     let (to, from) = channel();
     let part = match &goal {
-        Goal::Settings | Goal::Statistics | Goal::Cheats | Goal::Solid(_) | Goal::Leave { .. } => WHOLE,
+        Goal::Settings | Goal::Statistics | Goal::Cheats | Goal::PlayOn | Goal::Solid(_) | Goal::Leave { .. } => WHOLE,
         Goal::Saves { .. } => window_of(r),
         Goal::Chains { part, .. } | Goal::Report { part, .. } => *part,
         // (whoever has the whole window sees the panel beside it)

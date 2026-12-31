@@ -317,6 +317,8 @@ pub enum Out {
     Ended { leave: bool },
     /// The window with the statistics is small from now on, or large (`world::Window::small`).
     WindowSmall(bool),
+    /// It goes back to its usual place: the small one and the large one each to its own.
+    WindowBack,
     /// It opens at once from now on, or the small one of the game does.
     WindowAlways(bool),
     /// Somebody was about to leave the match under the pages.

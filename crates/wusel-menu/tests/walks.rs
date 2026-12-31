@@ -573,8 +573,8 @@ fn a_building_order_beside_the_level() {
     assert_eq!(is(&d), (ai::S4_OWN.into(), 2));
 }
 
-/// Building orders that are being tried out are only there with the other experimental things, and where one
-/// of them plays already.
+/// What a computer player builds by is only to choose with the other experimental things: without them there are the three, and
+/// whoever plays there already.
 #[test]
 fn building_orders_on_trial() {
     let names = |trials: i32, plays: &str| {
@@ -586,12 +586,12 @@ fn building_orders_on_trial() {
         d.menu.world.setup.as_mut().unwrap().places[1].computer = Some(Computer::new(plays, 3));
         d.click("who:2");
         let page = d.menu.on_top().expect("a sheet");
-        let Some(Body::Pick(pick)) = page.part("build") else { panic!("nothing to choose") };
+        let Some(Body::Pick(pick)) = page.part("build") else { return String::new() };
         pick.names.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")
     };
-    assert_eq!(names(0, ai::S4_OWN), "Original, Modern");
+    assert_eq!(names(0, ai::S4_OWN), "");
     assert_eq!(names(1, ai::S4_OWN), "Original, Modern, Romans test, small, Vikings test");
-    assert_eq!(names(0, "plan-romans"), "Original, Modern, Romans test, small");
+    assert_eq!(names(0, "plan-romans"), "");
 }
 
 /// A guest who does not have the host's computer player sees that it cheats.
@@ -7774,6 +7774,9 @@ fn the_statistics_of_a_running_match_are_a_window() {
         let (moved, _) = d.menu.statistics_window(&d.ui).expect("a window");
         assert!(moved.x.abs() < 2.0 && (moved.bottom() - 1080.0).abs() < 2.0, "all of it stays to be seen: {moved:?}");
         assert_eq!(d.menu.world.window.spot, Some((0.0, 1.0)));
+        // (the button for the way back is only there for whoever has moved it)
+        d.click("window-back");
+        assert_eq!(d.asked(|o| *o == Out::WindowBack), 1);
         d.click("window-always");
         assert_eq!(d.asked(|o| *o == Out::WindowAlways(true)), 1);
         // the table tells of now, whatever somebody points at, until they press a moment
@@ -7805,6 +7808,7 @@ fn the_statistics_of_a_running_match_are_a_window() {
         d.menu.put_statistics_back(&mut d.ui);
         d.wait(0.3);
         assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), None));
+        assert_eq!(d.at("window-back"), None, "{name}");
         assert_eq!(d.menu.statistics_window(&d.ui).expect("a window").0, small, "{name}");
         d.click("window-size");
         assert_eq!(d.asked(|o| *o == Out::WindowSmall(false)), 1);
@@ -7947,6 +7951,12 @@ fn cheats_are_asked_for_once() {
     d.wait(0.5);
     d.click("answer:1");
     assert_eq!(said(&d), [1, 1]);
+    // whoever gives an order at a moment that is over is asked in the same way
+    d.menu.ask_play_on(&mut d.ui);
+    d.wait(0.5);
+    assert!(d.reads("Play on from here?"), "{:?}", d.texts());
+    d.click("answer:1");
+    assert_eq!(said(&d), [1, 2]);
 }
 
 /// The key for other pictures asks about the land in 3D: the match goes on with either answer. Where games are

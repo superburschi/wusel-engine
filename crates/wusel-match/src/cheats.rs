@@ -137,6 +137,12 @@ impl Match {
     }
 
     /// After the tick that the orders were given for.
+    /// Somebody knows more of it than they could without cheating: from now on it counts for nothing. (An order says
+    /// the same to whoever records or watches it.)
+    pub fn mark_cheated(&mut self) {
+        self.cheats.used = true;
+    }
+
     pub(crate) fn take_cheats(&mut self, orders: &[(u8, Order)]) {
         self.cheats.used |= orders.iter().any(|(player, order)| *player == 0 && matches!(order, Order::Cheat(Trick::Turned)));
         if !self.cheats.allowed() {

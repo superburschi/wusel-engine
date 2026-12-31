@@ -133,6 +133,8 @@ pub enum Act {
     Ended { leave: bool },
     /// The window with the statistics is small from now on (`world::Window::small`), or has to open at once.
     WindowSmall(bool),
+    /// It goes back to its usual place.
+    WindowBack,
     WindowAlways(bool),
     /// Whether they want to cheat in the match below.
     Cheats(bool),
@@ -967,6 +969,11 @@ impl Home {
                 self.menu.world.bare = true;
                 self.menu.refresh(&mut self.ui);
                 self.menu.ask_cheats(&mut self.ui);
+            }
+            over::Goal::PlayOn => {
+                self.menu.world.bare = true;
+                self.menu.refresh(&mut self.ui);
+                self.menu.ask_play_on(&mut self.ui);
             }
             over::Goal::Solid(needs) => {
                 self.menu.world.bare = true;

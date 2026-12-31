@@ -262,7 +262,6 @@ impl Ui {
         let hints = [
             ("GUI_ETT_TT", tr!("ui-switch-explain")),
             ("GUI_SCROLLING_TT", tr!("ui-switch-edge")),
-            ("GUI_SHOWMESSAGES_TT", tr!("ui-switch-messages")),
         ];
         for (name, hint) in hints {
             let Some(k) = self.by_tip(GAME, name).filter(|k| matches!(k.kind, 1 | 3)) else { continue };

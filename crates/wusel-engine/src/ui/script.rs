@@ -4,7 +4,7 @@
 //! briefing page (container 35). The scene feeds `ScriptOutput`s in;
 //! positions in the window follow the original's.
 
-use super::news::{self, Spot};
+use super::news::Spot;
 use super::{Ui, UiEvent};
 use crate::objects::{Sets, SpriteCache};
 use crate::sprite::{Batch, SpriteRef};
@@ -17,16 +17,10 @@ use std::time::Instant;
 const STEPS: f64 = 30.0;
 /// Time-out of a normal message in decrements (one every 20 steps, `DefaultMessageTimeOut / 2`).
 const MSG_TTL: i32 = 60;
-/// The letter beside the panel, and its images when it is lit (free and pressed).
-pub(super) const LETTER: (usize, u16) = (59, 891);
-pub(super) const LIT: [u16; 2] = [330, 331];
 /// The arrow of the lessons, and how often a second it moves.
 const ARROW: usize = 57;
 const KNOCKS: f64 = 4.0;
-/// How long it takes to light up or to go dark once, in seconds.
-const SWELL: f64 = 0.7;
-/// History limit (`MsgHistory` default), and with an archive (`news.rs`).
-const MSG_HISTORY: usize = 100;
+/// So many messages are kept: there is an archive (`news.rs`).
 const ARCHIVE: usize = 2000;
 
 pub struct Msg {
@@ -98,16 +92,8 @@ pub struct ScriptUi {
     pub tutorial_game: bool,
     /// Game tick (for the clock).
     pub tick: u32,
-    /// Message window: index (into the visible messages) of the bottom
-    /// row's message, and per row the visible message index shown there.
-    pub bottom: usize,
-    rows: [Option<usize>; 4],
     /// The windows as they are in the files, as those on the screen are made wider.
     pub(super) windows: std::collections::HashMap<usize, wusel_formats::guidat::Container>,
-    /// The icon blinks (new messages).
-    pub blink: bool,
-    /// Since when it is lit, in seconds of the log.
-    lit: f64,
     /// How old the log is, in seconds, and when that was counted.
     age: f64,
     counted: Option<Instant>,
@@ -135,11 +121,6 @@ fn letters_for(finger: f32, screen: u32) -> f32 {
     (0.28 * finger / line).min(1.6).min(room).max(1.0)
 }
 
-/// The messages are the original's in everything.
-fn original_messages() -> bool {
-    crate::options::value("message_list") == 0
-}
-
 /// Seconds of game time at tick `t` (`Game.Time`).
 pub fn game_seconds(t: u32) -> i64 {
     BEAT.seconds(t) as i64
@@ -161,13 +142,6 @@ fn clock_text(target: i32, t: u32) -> (String, u8) {
     (format!("{:02}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60), 6)
 }
 
-/// How bright the letter is so long after a message came, if it does not blink as in the original: it
-/// lights up softly, goes dark once, lights up again and stays so. From 0 to 1.
-fn glow(since: f64) -> f64 {
-    let swells = (since / SWELL).clamp(0.0, 3.0);
-    (1.0 - (swells * std::f64::consts::PI).cos()) / 2.0
-}
-
 impl ScriptUi {
     /// So much time is over. How many decrements of the time-outs that makes.
     fn goes_on(&mut self, seconds: f64) -> i32 {
@@ -178,11 +152,6 @@ impl ScriptUi {
         decrements(self.age) - before
     }
 
-    /// Something new for the letter. One that is lit goes dark and lights up again.
-    fn light(&mut self) {
-        self.lit = if self.blink { self.age - SWELL } else { self.age };
-        self.blink = true;
-    }
 }
 
 impl Ui {
@@ -221,18 +190,14 @@ impl Ui {
         }
     }
 
-    /// It is no longer so. The window that opened for it alone closes.
+    /// It is no longer so.
     pub fn take_state(&mut self, text: &str) {
         let before = self.script.messages.len();
         self.script.messages.retain(|m| m.text != text);
         if self.script.messages.len() == before {
             return;
         }
-        self.messages_changed(false, false);
-        // (the bar is as large as the player has made it)
-        if !self.has_chat() && self.script.messages.iter().all(|m| m.hidden || m.done) {
-            self.close_messages();
-        }
+        self.messages_changed(false);
     }
 
     /// A message of the game by the name of its text, unless the settings keep this kind away or
@@ -257,9 +222,7 @@ impl Ui {
         let at = spot.at;
         // (from several places: one line)
         let same = |m: &Msg| !m.done && !m.hidden && !m.spots.is_empty() && m.text == text;
-        if self.has_chat()
-            && let Some(n) = self.script.messages.iter().position(same)
-        {
+        if let Some(n) = self.script.messages.iter().position(same) {
             let mut m = self.script.messages.remove(n);
             let known = m.spots.iter().any(|s| s.at == at);
             m.spots.retain(|s| s.at != at);
@@ -267,15 +230,11 @@ impl Ui {
             (m.tick, m.pos) = (spot.tick, Some(at));
             self.script.messages.push(m);
             self.script.unread = Some(at);
-            return self.messages_changed(!known, false);
+            return self.messages_changed(!known);
         }
         self.push_msg(text, Some(at), crate::warnings::icon(kind), false, false);
-        let apart = self.has_chat();
         if let Some(m) = self.script.messages.last_mut().filter(|m| m.pos == Some(at)) {
-            m.kind = kind;
-            if apart {
-                (m.spots, m.ttl) = (vec![spot], -1);
-            }
+            (m.kind, m.spots, m.ttl) = (kind, vec![spot], -1);
         }
     }
 
@@ -285,7 +244,7 @@ impl Ui {
         let before = self.script.messages.len();
         self.script.messages.retain(|m| wishes.lets(m.kind));
         if self.script.messages.len() != before {
-            self.messages_changed(false, false);
+            self.messages_changed(false);
         }
     }
 
@@ -310,8 +269,7 @@ impl Ui {
         self.push_msg(text, None, icon, true, false);
     }
 
-    /// A forced message (save, win/lose): not dropped as a duplicate and
-    /// pops the message window open (the folded bar has a line for it).
+    /// A forced message (save, win/lose): not dropped as a duplicate.
     pub fn push_forced(&mut self, text: String) {
         self.push_msg(text, None, 165, false, true);
     }
@@ -333,8 +291,7 @@ impl Ui {
         if pos.is_some() {
             self.script.unread = pos;
         }
-        let most = if self.has_chat() { ARCHIVE } else { MSG_HISTORY };
-        if self.script.messages.len() >= most {
+        if self.script.messages.len() >= ARCHIVE {
             let done = self.script.messages.iter().position(|m| m.done);
             self.script.messages.remove(done.unwrap_or(0));
         }
@@ -354,193 +311,47 @@ impl Ui {
             spots: Vec::new(),
             visits: 0,
         });
-        self.messages_changed(true, forced);
+        self.messages_changed(true);
     }
 
-    /// The store changed: refill the window (scrolled to the newest), blink
-    /// the icon, ring the bell for new messages, pop the window for urgent
-    /// ones.
-    fn messages_changed(&mut self, new: bool, urgent: bool) {
-        let n = self.script.messages.iter().filter(|m| !m.hidden && !m.done).count();
-        self.script.bottom = n.saturating_sub(1);
-        if self.script.tutorial_game {
-            return;
-        }
-        let bar = self.has_chat();
-        let open = if bar { !self.news.is_folded() } else { self.message_window().is_some() };
-        // "Show messages" (PopupAllMsgs): every update pops the window open (the folded bar has a
-        // line for it: `news`)
-        let urgent = urgent || (new && crate::settings::now().show_messages && !bar);
-        if urgent && !open {
-            if bar {
-                self.script.blink = true;
-            } else {
-                self.open_messages();
-            }
-            return;
-        }
-        if original_messages() {
-            self.script.blink |= n > 0 && !open;
-        } else if new && n > 0 && !open {
-            self.script.light();
-        } else if n == 0 {
-            // (nothing is left to read)
-            self.script.blink = false;
-        }
-        if new {
+    /// The store changed: the bell rings for what is new.
+    fn messages_changed(&mut self, new: bool) {
+        if new && !self.script.tutorial_game {
             self.script.sounds.push(4);
         }
     }
 
-    /// The open message window container, if any.
-    pub(super) fn message_window(&self) -> Option<usize> {
-        self.open.iter().map(|d| d.container).find(|c| (60..=71).contains(c))
-    }
-
     /// Where the open message window begins.
     pub fn messages_top(&self) -> Option<f32> {
-        self.news.top().or_else(|| self.container(self.message_window()?).map(|c| f32::from(c.y)))
+        self.news.top()
     }
 
     /// The same if it reaches as far to the right as this.
     pub(super) fn messages_top_at(&self, x: f32) -> Option<f32> {
-        let window = self.message_window().and_then(|c| self.container(c)).map(|c| f32::from(c.x) + f32::from(c.width));
-        window.or(self.news.end()).filter(|end| *end > x).and_then(|_| self.messages_top())
+        self.news.end().filter(|end| *end > x).and_then(|_| self.messages_top())
     }
 
-    /// Message window container for the screen width and the extended
-    /// tooltip option.
-    fn message_container(&self) -> usize {
-        let w = self.screen.0;
-        let base = if w < 1024 {
-            60
-        } else if w < 1280 {
-            62
-        } else {
-            64
-        };
-        base + usize::from(!super::has_long_help())
-    }
-
-    /// Put a bottom-anchored container (icon, window) at the screen bottom.
-    fn place_bottom(&mut self, c: usize, x: i32) {
-        let h = self.screen.1 as i32;
-        if let Some(Some(cont)) = self.dat.containers.get_mut(c) {
-            cont.x = x as _;
-            cont.y = (h - cont.height as i32).max(0) as _;
-        }
-    }
-
-    /// Show the message window (replaces the icon).
-    pub(super) fn open_messages(&mut self) {
-        let c = self.message_container();
-        let x = self.container(c).map_or(206, |k| k.x as i32);
-        self.place_bottom(c, x);
-        self.open_container(c);
-        self.script.blink = false;
-        let n = self.script.messages.iter().filter(|m| !m.hidden).count();
-        self.script.bottom = n.saturating_sub(1);
-    }
-
-    /// Close the message window and show the (steady) icon again.
-    pub(super) fn close_messages(&mut self) {
-        if let Some(c) = self.message_window() {
-            self.open.retain(|d| d.container != c);
-        }
-        self.script.blink = false;
-        self.show_message_icon();
-    }
-
-    fn show_message_icon(&mut self) {
-        if self.script.tutorial_game || self.message_window().is_some() || self.has_chat() {
-            return;
-        }
-        self.place_bottom(59, 209);
-        self.open_container(59);
-    }
-
-    /// Per frame: time-outs (one decrement every 20 steps), the icon and
-    /// its blinking (images 328/329 ↔ 330/331 every 5 steps).
+    /// Per frame: time-outs (one decrement every 20 steps).
     pub(super) fn messages_frame(&mut self) {
         let last = self.script.counted.replace(Instant::now());
         let gone = self.script.goes_on(last.map_or(0.0, |t| t.elapsed().as_secs_f64()));
-        if gone > 0 {
-            let (before, apart) = (self.script.messages.len(), self.has_chat());
-            for m in self.script.messages.iter_mut() {
-                if m.ttl > 0 {
-                    m.ttl = (m.ttl - gone).max(0);
-                }
-                if apart && m.ttl == 0 {
-                    (m.ttl, m.done) = (-1, true);
-                }
+        for m in self.script.messages.iter_mut().filter(|m| gone > 0 && m.ttl > 0) {
+            m.ttl = (m.ttl - gone).max(0);
+            if m.ttl == 0 {
+                (m.ttl, m.done) = (-1, true);
             }
-            self.script.messages.retain(|m| m.ttl != 0);
-            if self.script.messages.len() != before {
-                self.messages_changed(false, false);
-            }
-        }
-        self.show_message_icon();
-        self.fit_messages();
-        let on = self.script.blink && original_messages() && (self.script.age * STEPS / 5.0) as u32 % 2 == 1;
-        if let Some(k) = self.ctl(59, 891) {
-            k.image = on.then_some((LIT[0], LIT[1]));
         }
     }
 
-    /// How much of the lit letter lies over the dark one (0 to 255).
-    pub(super) fn letter_glow(&self) -> u8 {
-        if self.script.blink && !original_messages() { (glow(self.script.age - self.script.lit) * 255.0) as u8 } else { 0 }
-    }
-
-    /// Clicks in the icon and the message window.
-    pub(super) fn messages_action(&mut self, c: usize, k: &super::Control) -> Option<UiEvent> {
-        let visible = self.script.messages.iter().filter(|m| !m.hidden).count();
-        match (c, k.id) {
-            (59, 891) => {
-                // (what explains it goes with it)
-                (self.hover, self.tip, self.explained) = (None, None, None);
-                self.open_messages();
-            }
-            (_, 968) => self.close_messages(),
-            (_, 966) => self.script.bottom = self.script.bottom.saturating_sub(1),
-            (_, 967) => {
-                self.script.bottom = (self.script.bottom + 1).min(visible.saturating_sub(1))
-            }
-            (_, 958..=961) => {
-                let row = (k.id - 958) as usize;
-                let vi = self.script.rows.get(row).copied().flatten()?;
-                let mut shown = (0..self.script.messages.len()).filter(|&i| !self.script.messages[i].hidden);
-                let idx = shown.nth(vi)?;
-                return Some(self.follow_message(idx));
-            }
-            _ => {}
-        }
-        Some(UiEvent::Clicked)
-    }
-
-    /// A click on a message: it goes, and the view goes where it tells of.
+    /// A click on a message: the view goes where it tells of, one place after the other.
     pub(super) fn follow_message(&mut self, idx: usize) -> UiEvent {
-        let apart = self.has_chat();
         let m = &mut self.script.messages[idx];
-        if apart {
-            // (one place after the other)
-            let spot = m.spots.get(m.visits % m.spots.len().max(1)).copied();
-            m.visits += 1;
-            m.done |= m.spots.is_empty() && m.pos.is_none();
-            let pos = spot.map(|s| s.at).or(m.pos);
-            self.script.unread = None;
-            return pos.map_or(UiEvent::Clicked, |at| UiEvent::Visit(at, spot.and_then(|s| s.house).map(|h| h.0)));
-        }
-        let pos = m.pos;
-        if m.ttl >= 0 {
-            m.hidden = true;
-        }
-        if pos == self.script.unread {
-            self.script.unread = None;
-        }
-        let n = self.script.messages.iter().filter(|m| !m.hidden).count();
-        self.script.bottom = self.script.bottom.min(n.saturating_sub(1));
-        pos.map_or(UiEvent::Clicked, UiEvent::GoTo)
+        let spot = m.spots.get(m.visits % m.spots.len().max(1)).copied();
+        m.visits += 1;
+        m.done |= m.spots.is_empty() && m.pos.is_none();
+        let pos = spot.map(|s| s.at).or(m.pos);
+        self.script.unread = None;
+        pos.map_or(UiEvent::Clicked, |at| UiEvent::Visit(at, spot.and_then(|s| s.house).map(|h| h.0)))
     }
 
     /// The eye at a message: the second view shows where a click on it would go, and the main one
@@ -712,88 +523,6 @@ impl Ui {
             return Some(UiEvent::Clicked);
         }
         self.question_click(x, y)
-    }
-
-    /// Message window rows 958–961 (bottom row = newest shown): each
-    /// message word-wrapped at the row width over consecutive rows, its
-    /// icon on its first row; font 9, 10 while the mouse is over it.
-    pub(super) fn fill_message_rows(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        cache: &mut SpriteCache,
-    ) {
-        let Some(c) = self.message_window() else {
-            return;
-        };
-        let Some(cont) = self.container(c).cloned() else {
-            return;
-        };
-        let width = cont
-            .controls
-            .iter()
-            .find(|k| k.id == 958)
-            .map_or(240.0, |k| k.width as f32 - 4.0);
-        let with_time = news::with_time();
-        let visible: Vec<(String, u16)> = self
-            .script
-            .messages
-            .iter()
-            .filter(|m| !m.hidden)
-            .map(|m| {
-                let time = if with_time { format!("{}  ", hms(game_seconds(m.tick))) } else { String::new() };
-                (time + &m.text, m.icon)
-            })
-            .collect();
-        let hovered = match self.hover {
-            Some((hc, id)) if hc == c && (958..=961).contains(&id) => {
-                self.script.rows[(id - 958) as usize]
-            }
-            _ => None,
-        };
-        let mut rows: [Option<(usize, String, Option<u16>)>; 4] = Default::default();
-        let mut r = 4usize;
-        let mut vi = self.script.bottom.min(visible.len().saturating_sub(1));
-        while r > 0 && vi < visible.len() {
-            let (text, icon) = &visible[vi];
-            let lines = self.wrap_lines(device, queue, cache, text, 9, width);
-            let n = lines.len().clamp(1, 4);
-            let first = r as i32 - n as i32;
-            for (li, line) in lines.iter().take(n).enumerate() {
-                let row = first + li as i32;
-                if row >= 0 {
-                    rows[row as usize] = Some((vi, line.clone(), (li == 0).then_some(*icon)));
-                }
-            }
-            if first <= 0 || vi == 0 {
-                break;
-            }
-            r = first as usize;
-            vi -= 1;
-        }
-        for (i, row) in rows.iter().enumerate() {
-            let id = 958 + i as u16;
-            let icon_id = 962 + i as u16;
-            self.script.rows[i] = row.as_ref().map(|r| r.0);
-            match row {
-                Some((vi, text, icon)) => {
-                    self.set_text(c, id, text.clone());
-                    if let Some(k) = self.ctl(c, id) {
-                        k.font = (hovered == Some(*vi)).then_some(10);
-                    }
-                    self.set_hidden(c, icon_id, icon.is_none());
-                    if let (Some(img), Some(k)) = (icon, self.ctl(c, icon_id)) {
-                        k.image = Some((*img, 0));
-                    }
-                }
-                None => {
-                    self.set_text(c, id, String::new());
-                    self.set_hidden(c, icon_id, true);
-                }
-            }
-        }
-        // the chat entry is not used here
-        self.set_hidden(c, 969, true);
     }
 
     // ---- briefing page ----
@@ -1041,19 +770,6 @@ mod tests {
             log.goes_on(3600.0);
             assert!(log.age < 41.0);
         }
-        // dark, lit, dark, lit for good, and never at once
-        let at = |swells: f64| (glow(swells * SWELL) * 100.0).round();
-        assert_eq!([0.0, 1.0, 2.0, 3.0, 4.0, 900.0].map(at), [0.0, 100.0, 0.0, 100.0, 100.0, 100.0]);
-        assert!((0..100).all(|n| (glow(f64::from(n) / 30.0) - glow(f64::from(n + 1) / 30.0)).abs() < 0.1));
-        // one that is lit does not jump
-        let mut log = ScriptUi::default();
-        log.light();
-        assert!(log.blink && glow(log.age - log.lit) < 0.01);
-        for _ in 0..20 {
-            log.goes_on(0.25);
-        }
-        log.light();
-        assert!(glow(log.age - log.lit) > 0.99);
     }
 
     /// The clock shows what the original's shows: seen there beside the ticks of the match.
@@ -1074,24 +790,12 @@ mod tests {
         assert_eq!(at(600, 9000), ("0".into(), 13));
     }
 
-    /// The hint of the letter breaks where the original's does, and goes with the letter at the click
-    /// (with the installed game only).
+    /// A long hint breaks where the original's does.
     #[test]
     fn the_hint_of_the_letter() {
         let mut letters = crate::text::TextRenderer::new().unwrap();
         let text = "Click here to open/close the messages window";
         assert_eq!(super::super::hint(&mut letters, text, 296.0), ["Click here to open/close the messages", "window"]);
-        let Some(dir) = wusel_formats::install::find() else { return };
-        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
-        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
-        ui.screen = (1280, 1024);
-        ui.show_message_icon();
-        let letter = ui.container(LETTER.0).unwrap().controls[0].clone();
-        ui.tip = Some((letter.tooltip, letter.tooltip_extra, None));
-        ui.explained = Some((text.into(), Instant::now()));
-        ui.messages_action(LETTER.0, &letter);
-        assert!(ui.message_window().is_some());
-        assert!(ui.tip.is_none() && ui.explained.is_none());
     }
 
     /// The letters of a lesson are larger on a phone, not on a tablet, and they always have the room.

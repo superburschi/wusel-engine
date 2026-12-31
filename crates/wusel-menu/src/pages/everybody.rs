@@ -56,16 +56,18 @@ impl Menu {
         let c = self.computer_of_all(s)?;
         let ai = ai::find(&c)?;
         let levels = &ai.about().levels;
-        let cheats = |level: u8| ai.about().cheats_at(level).iter().any(|x| x.is_cheating());
-        let name = |(n, l): (u8, &String)| format!("{}{}", self.level_name(l), if cheats(n) { super::free::CHEATS } else { "" });
-        let names = (1..).zip(levels).map(name).collect();
-        let mut pick = self.pick("computers", "computers", names, usize::from(c.level).saturating_sub(1));
-        if (1..).zip(levels).any(|(n, _)| cheats(n)) {
+        let all = self.strengths(s, &c);
+        let cheats = |c: &Computer| c.cheats.iter().any(|x| x.is_cheating());
+        let called = |c: &Computer| self.own_name_of(c).unwrap_or_else(|| levels.get(usize::from(c.level).saturating_sub(1)).map(|l| self.level_name(l)).unwrap_or_default());
+        let names = all.iter().map(|c| format!("{}{}", called(c), if cheats(c) { super::free::CHEATS } else { "" })).collect();
+        let at = all.iter().position(|o| (&o.ai, o.level) == (&c.ai, c.level)).unwrap_or_default();
+        let mut pick = self.pick("computers", "computers", names, at);
+        if all.iter().any(cheats) {
             pick.help = format!("{} ({})", pick.help, self.star_means()).into();
             // (in words where a skin has room: not all of them show the note of the page on a phone)
-            pick.notes = (1..).zip(levels).map(|(n, _)| if cheats(n) { self.t("cheats").into() } else { "".into() }).collect();
+            pick.notes = all.iter().map(|c| if cheats(c) { self.t("cheats").into() } else { "".into() }).collect();
         }
-        (levels.len() > 1).then_some(pick)
+        (all.len() > 1).then_some(pick)
     }
 
     /// A match that is arranged once more has computer players already: the choice for all is what they are.
@@ -80,7 +82,7 @@ impl Menu {
 
     pub(crate) fn choose_strength(&mut self, level: usize) {
         let Some(s) = self.world.setup.as_ref().filter(|_| self.all_open()) else { return };
-        let Some(new) = self.computer_of_all(s).map(|c| Computer::new(&c.ai, level as u8 + 1)) else { return };
+        let Some(new) = self.computer_of_all(s).and_then(|c| self.strengths(s, &c).get(level).cloned()) else { return };
         let there = s.computer_places();
         // (with nobody else left it is about them)
         if there.iter().all(|n| self.at.free.by_hand.contains(n)) {
@@ -204,6 +206,7 @@ impl Menu {
         if let Some(c) = &now
             && let Some(ai) = ai::find(c)
             && ai.about().levels.len() > 1
+            && !self.only_usual(s)
         {
             let names = ai.about().levels.iter().map(|l| self.level_name(l)).collect();
             page = page.with("level", Body::Pick(self.pick("all-level", "all-level", names, usize::from(c.level).saturating_sub(1))));

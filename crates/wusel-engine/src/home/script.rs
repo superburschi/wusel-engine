@@ -48,13 +48,14 @@
 //! | `statistics <file>` | the same with how it stands, as while it goes on; once more: it goes |
 //! | `hover <x> <y> <file>` | the mouse is there over one of these windows, and nothing is pressed; `drag <x> <y> <x> <y> <file>`: from there to there |
 //! | `hit <key> <x> <y>`, `tap <x> <y>`, `hold <x> <y>` | on what `play` has shown: a key (`Shift+KeyN`, `MouseLeft`) with the pointer at a point (parts of the window, of the first view in Settlers IV), a finger, one that stays; there `ControlLeft`, `ShiftLeft` and `AltLeft` are held until the next step |
-//! | `over <x> <y>`, `box <x> <y> <x2> <y2>`, `turn <right> <up> <times>`, `feet` | in what `play` has shown of Settlers IV: the pointer goes there; a box around units; in 3D the camera turns by so many radians and shows everything so many times as large; it stands up, or rises again |
+//! | `over <x> <y>`, `box <x> <y> <x2> <y2>`, `turn <right> <up> <times>`, `feet` | in what `play` has shown of Settlers IV: the pointer goes there; a box around units (`pull`: it takes what is there of the interface along); in 3D the camera turns by so many radians and shows everything so many times as large; it stands up, or rises again |
 //! | `at <x> <y>` | what `play` has shown of Settlers IV: this node is in the middle |
 //! | `signal <player> <look, attack or help> <x> <y>` | somebody shows the allies a place, so many nodes from the middle of the first view |
-//! | `bar <id> [<n>]`, `bar go <seconds>` | when `play` has shown a replay: a button of its bar (the settlement `n`; it waits until there is one), or a jump |
+//! | `bar <id> [<n>]`, `bar go <seconds>` | when `play` has shown a replay: a button of its bar (the settlement `n`; it waits until there is one; `whom`: the list of all of them, `bar-close`: it goes), or a jump; `bar over <id> [<part>]`: the mouse is there, from 0 at its left end to 1 |
 //! | `until plays`, `until watches` | the replay has become a match that goes on, or that a replay again |
 //! | `back` | a match that goes on from a replay: back to that |
 //! | `with <n>` | on a replay: wait until so many others watch, too |
+//! | `stage <messages>` | in what `play` has shown, separated by `|`: `2>Bert>words` says player 2 (`2a` to the allies, `2o` only to you), `!words` is an attack, all else a message |
 //! | `write <text>`, `say <text>` | the first person types a line in what `play` has shown: it is still open, or sent to whom the lines are for |
 //! | `go <seconds> <file>`, `run <seconds> <file>` | `play` goes on, with another picture; as fast as it can |
 //! | `monkey <seed> <steps> <file>` | somebody clicks and types without any sense in what `play` has shown (before that: on the pages or in the map editor), with four pictures |
@@ -207,6 +208,13 @@ impl Played {
                     t.read_keys();
                 }
                 println!("the screen of {:?} for player {player}, new: {new}", self.on.game());
+            }
+            if self.asides.has_standing() {
+                let fills = self.asides.fills(self.on.session());
+                match &mut self.on {
+                    On::Scene(s) => s.bar.iter_mut().for_each(|b| b.covered = fills),
+                    On::Table(t) => t.covered = fills,
+                }
             }
             let wishes = self.on.frame(size);
             if let Some(player) = self.on.session_mut().take_look() {
@@ -636,7 +644,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                 }
                 p.go(0.1, size)?;
             }
-            "over" | "box" | "feet" | "turn" | "at" if matches!(played.as_ref().map(|p| &p.on), Some(On::Scene(_))) => {
+            "over" | "box" | "pull" | "feet" | "turn" | "at" if matches!(played.as_ref().map(|p| &p.on), Some(On::Scene(_))) => {
                 let p = played.as_mut().context("no match was played")?;
                 let n = rest.split_whitespace().map(str::parse).collect::<Result<Vec<f32>, _>>()?;
                 if let On::Scene(s) = &mut p.on {
@@ -655,6 +663,11 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     let (Some(mut time), Some(bar)) = (session.timeline(paused), bar) else { bail!("this match has no bar") };
                     if first == "go" {
                         time.go_to(second.parse()?);
+                        break;
+                    }
+                    if first == "over" {
+                        let (name, part) = second.split_once(' ').unwrap_or((second, "0.5"));
+                        ensure!(bar.point_at(name, part.parse()?), "{name} is not on the bar");
                         break;
                     }
                     if bar.press(&mut *time, first, second.parse().ok()) {
@@ -685,6 +698,12 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     ensure!(Instant::now() < end, "nobody else came");
                     p.go(0.2, size)?;
                 }
+            }
+            "stage" => {
+                let p = played.as_mut().context("no match was played")?;
+                let On::Scene(s) = &mut p.on else { bail!("only in Settlers IV") };
+                crate::stage(&mut s.scene, rest);
+                p.go(0.1, size)?;
             }
             "write" | "say" => {
                 let p = played.as_mut().context("no match was played")?;

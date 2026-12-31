@@ -368,6 +368,7 @@ impl Home {
             Out::Again => self.again(),
             Out::GiveUp(player) => self.acts.push(Act::GiveUp(player)),
             Out::Ended { leave } => self.acts.push(Act::Ended { leave }),
+            Out::WindowBack => self.acts.push(Act::WindowBack),
             Out::WindowSmall(on) => self.acts.push(Act::WindowSmall(on)),
             Out::WindowAlways(on) => self.acts.push(Act::WindowAlways(on)),
             Out::Cheats(yes) => self.acts.push(Act::Cheats(yes)),
