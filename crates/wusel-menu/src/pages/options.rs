@@ -44,7 +44,7 @@ const MATCH: &str = "match";
 /// Over a running match: what can be done with it.
 const NOW: &str = "now";
 /// What the rules of a match say in other words: chosen there, too.
-const AGREED: [&str; 3] = ["usual_goods", "random_peace", "guests"];
+const AGREED: [&str; 2] = ["usual_goods", "random_peace"];
 /// What the list says if a search finds nothing, and what the strip at the lower edge does.
 const NO_HITS: (&str, &str) = ("no-hits", "options-no-hits-text");
 

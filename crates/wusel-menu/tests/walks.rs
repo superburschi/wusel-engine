@@ -4344,15 +4344,11 @@ fn guests_from_the_other_games() {
     assert!(own.len() == 2 && !tabs, "{own:?}");
     assert_eq!(more_tribes(&mut d), Some(0));
 
-    // (the switch stands among the options)
+    // (the search in the settings finds the switch, and one sets it there)
     let switch = |d: &mut Desk, on: bool| {
         d.show("options");
-        let there = |d: &Desk| d.menu.shown().parts.iter().any(|p| matches!(&p.body, Body::Options(o) if o.iter().any(|e| e.id == id("opt:guests"))));
-        let part = (0..12).find(|n| {
-            d.say("category", What::Choose(*n));
-            there(d)
-        });
-        assert!(part.is_some(), "it is nowhere");
+        d.say("search", What::Text("other games".into()));
+        assert!(entries(d).contains(&"opt:guests".to_string()), "{:?}", entries(d));
         d.say("opt:guests", What::Switch(on));
     };
     switch(&mut d, true);
