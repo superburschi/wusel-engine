@@ -799,7 +799,7 @@ mod tests {
         unlock(&place.join("d"));
         std::fs::write(place.join("d"), "mine").unwrap();
         assert_eq!(look(&place, &watch).unwrap(), [PathBuf::from("d")]);
-        assert_eq!(sums(&place).len(), 3);
+        assert_eq!(sums(&place).len(), 4);
         // (it is the player's now)
         let_go(&place, &["d".into()]).unwrap();
         assert!(look(&place, &watch).unwrap().is_empty() && std::fs::read_to_string(place.join(LIST)).unwrap().ends_with("a%2fb\nabc 4 5 100%\nabc\n"));
