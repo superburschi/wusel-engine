@@ -41,7 +41,9 @@ pub(crate) fn take(session: &Session, me: u8, line: &str) -> Option<Result<(), S
         return None;
     }
     let typed = Typed::read(line)?;
-    Some(match why_not(session, me, &typed) {
+    let why_not = why_not(session, me, &typed);
+    log::info!("typed: {typed:?}{}", if why_not.is_some() { ", not possible now" } else { "" });
+    Some(match why_not {
         Some(why) => Err(why),
         None => {
             DESK.with_borrow_mut(|d| d.waits.push((me, typed)));
