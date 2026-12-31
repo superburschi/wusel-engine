@@ -375,7 +375,7 @@ impl Screen {
     pub fn save(&mut self, path: &std::path::Path) -> Result<()> {
         let desk = desk(&self.scene, &self.views, self.beside.as_mut());
         let session = &self.scene.session;
-        crate::savegame::save_with(path, session.running(), &session.crew_memory(), self.scene.texture_set, &desk)
+        crate::savegame::save_with(path, &session.to_save(), &session.crew_memory(), self.scene.texture_set, &desk)
     }
 
     pub fn render(&mut self, gpu: &crate::gpu::Gpu, target: &wgpu::TextureView, w: u32, h: u32) {

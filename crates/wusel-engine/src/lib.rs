@@ -4171,7 +4171,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
             let p = savegame::network_path_of(name, sc.session.running());
             savegame::save_network_with(&p, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk, &roster)
         }
-        None => savegame::save_with(&path, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk),
+        None => savegame::save_with(&path, &sc.session.to_save(), &sc.session.crew_memory(), sc.texture_set, &desk),
     };
     let well = result.is_ok();
     let msg = match result {
