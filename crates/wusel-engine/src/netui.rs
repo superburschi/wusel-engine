@@ -120,9 +120,9 @@ impl NetUi {
         self.to = all[at % all.len()].clone();
     }
 
-    /// Whom the lines are for, in words, if there is a choice.
-    pub fn hearers(&self, session: &Session) -> Option<String> {
-        (self.to != Hearers::All || session.hearers(session.player()).len() > 1).then(|| session.hearers_name(&self.to))
+    /// There is a choice whom the lines are for.
+    pub fn hearers(&self, session: &Session) -> bool {
+        self.to != Hearers::All || session.hearers(session.player()).len() > 1
     }
 
     /// (The viewer of a replay has keys of its own.)
