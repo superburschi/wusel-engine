@@ -331,6 +331,10 @@ pub enum Cell {
     Press { id: Id, name: Rc<str>, help: Rc<str> },
 }
 
+/// The slot of the button that shows what is experimental, or hides it: [`Items`] with nothing but that one, chosen
+/// while it is shown.
+pub const TRIES: &str = "tries";
+
 impl Page {
     pub fn new(id: impl Into<Id>, kind: &str, title: &str) -> Page {
         Page { id: id.into(), kind: kind.into(), title: title.into(), ..Page::default() }

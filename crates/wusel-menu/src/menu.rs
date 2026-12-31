@@ -1097,6 +1097,11 @@ impl Menu {
         if &*name == EXPERIMENTS && e.what == What::Press {
             return self.ask_experiments(ui, e.page);
         }
+        if &*name == TRIES && e.what == What::Press {
+            let on = self.experiments();
+            self.set_option(ui, "experimental", (!on).into());
+            return self.refresh(ui);
+        }
         if &*name == FOREIGN && e.what == What::Press {
             // (the list stays open, and is longer or shorter now)
             let on = self.switched("guests") == Some(true);

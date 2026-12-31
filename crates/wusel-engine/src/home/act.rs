@@ -789,7 +789,7 @@ impl Home {
             "language" => self.speak(),
             "online_service" => self.service_changed(),
             "join_copies" => self.games_changed(),
-            "test_versions" => crate::updater::look_anew(),
+            "test_versions" | "experimental" => crate::updater::look_anew(),
             "fullscreen" | "screen" => self.acts.push(Act::Display),
             "fx_volume" | "music_volume" | "work_volume" | "own_music" => {
                 if let Some(n) = &mut self.noise {

@@ -43,7 +43,7 @@ const fn amount(unit: Unit, original: i32, (min, max): (i32, i32), step: i32) ->
 
 /// The options that work, but are still being tried out. Without the option `experimental` nobody is
 /// offered them, and a new match does not have them. (Not all of them are rules.)
-pub const EXPERIMENTAL: [&str; 3] = ["dark_tribe", "more_tribes", "view_3d"];
+pub const EXPERIMENTAL: [&str; 4] = ["dark_tribe", "more_tribes", "view_3d", "test_versions"];
 
 /// What this program adds to the interface of Settlers IV and nobody has approved yet: a match of that game looks and
 /// works as in the original there until somebody asks for experimental things (option `experimental`), whatever their
@@ -467,7 +467,7 @@ pub const OPTIONS: &[Opt] = &[
         C::Interface,
         ALL,
         Kind::Choice(&[("off", "sp-off"), ("time", "opt-clock-time"), ("all", "opt-clock-all")]),
-        // (also beside the look of the original: the founder's word)
+        // (also beside the look of the original)
         [2, 2, 2],
     ),
     local("counters", C::Interface, &[S3], Kind::Switch, [0, 0, 0]),
@@ -1204,7 +1204,7 @@ pub const GROUPS: &[Group] = &[
             ("picture", &["fullscreen", "menu_size", "panel_size", "menu", "front_page"]),
             ("sound", &["music_volume", "fx_volume"]),
             ("controls", &["keys", "pointer_size", "wasd_scroll"]),
-            ("program", &["widelands"]),
+            ("program", &["widelands", "test_versions"]),
         ],
     ),
     of(
@@ -1248,7 +1248,7 @@ pub const GROUPS: &[Group] = &[
             ("start", &["start_kind", "start_choose", "usual_goods"]),
             ("goal", &["goal", "goal_time"]),
             ("peace", &["peace_time", "match_speed"]),
-            ("players", &["guests", "experimental", "dark_tribe", "more_tribes", "same_tribes", "cheats"]),
+            ("players", &["guests", "dark_tribe", "more_tribes", "same_tribes", "cheats"]),
             ("computers", &["computer_towers", "computer_pioneers"]),
         ],
         more: &[
