@@ -31,6 +31,7 @@ struct Block {
     broad: f32,
     high: f32,
     y: f32,
+    small_name: bool,
 }
 
 /// `other`: [`Page::alike`]. `block`: where that one has its entries, if it leads.
@@ -64,7 +65,7 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
     // (two of them side by side are as wide as one of the others; where there is room every page of
     // this kind has the same width, so that nothing moves from one to the next)
     let least_broad = if slim { 440.0f32 } else { 600.0 };
-    let broad = s.broad(least_broad.max(2.0 * widest + 8.0), 1.0, theme).min(room.w - 2.0 * edge).min(660.0);
+    let broad = s.broad(least_broad.max(2.0 * widest + 8.0), 1.0, theme).min(room.w - 2.0 * edge).min(760.0);
     let x = if slim { (room.w - broad) / 2.0 } else { edge };
     let (version, news) = s.told();
     let top = edge * 0.6;
@@ -161,7 +162,8 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
     // (a phone whose entries need one more line than there is: the name makes room for it, and stays
     // large everywhere else)
     let smaller = 84.0;
-    let (name, from) = if flat && !low && to - from < tall { (smaller, from - (name - smaller)) } else { (name, from) };
+    let small_name = block.map_or(flat && !low && to - from < tall, |b| b.small_name);
+    let (name, from) = if small_name { (smaller, from - (name - smaller)) } else { (name, from) };
 
     let title = if let Some(logo) = logo {
         let mut n = picture(logo, broad, name);
@@ -195,9 +197,13 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
     let few_room = below - foot_room;
     if !few.is_empty() {
         // (the way back is none of them, and they may stand in columns, too)
-        let beside = ((most + gap) / (broad + gap) + 0.01).floor().max(1.0);
-        let its = s.alike.as_ref().map_or(0.0, |a| (a.all.iter().filter(|i| i.id != BACK).count() as f32 / beside).ceil() * step - gap);
-        let few_at = y + if flat { needed } else { needed.max(its) } + 2.0 * gap;
+        let across = ((most + gap) / (broad + gap) + 0.01).floor().max(1.0);
+        let its = s.alike.as_ref().map_or(0.0, |a| {
+            let n = a.all.iter().filter(|i| i.id != BACK).count() as f32;
+            let one = n * step - gap;
+            if y + one <= to { one } else { (n / across).ceil() * step - gap }
+        });
+        let few_at = y + needed.max(its) + 2.0 * gap;
         let need = (widest + 8.0) * columns as f32 - 8.0;
         let of = |i: &&Item| {
             let n = s.button(i).look("dark").height(Len::Units(few_high));
@@ -295,7 +301,7 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
         let line = row(kids).gap(14.0).align(if slim { Align::Center } else { Align::End }, Align::Center);
         stage.put(line, if slim { (room.w - w) / 2.0 } else { room.w - edge - w }, news_at, w, news_loud);
     }
-    (stage.done(), Block { broad, high, y })
+    (stage.done(), Block { broad, high, y, small_name })
 }
 
 /// What an item is besides its looks.

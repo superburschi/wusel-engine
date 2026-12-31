@@ -2312,7 +2312,7 @@ fn settlers_iv_has_two_menus() {
         (false, "options", "options"),
         (true, "campaigns", "campaigns"),
         (true, "maps", "maps"),
-        (true, "people", "profile"),
+        (false, "people", "profile"),
     ] {
         d.menu.open(&mut d.ui, "start");
         d.wait(0.5);
