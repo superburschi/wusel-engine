@@ -20,6 +20,8 @@ use wusel_menu::world::Somebody;
 pub(crate) enum Later {
     Look(u8),
     Play(u8),
+    /// All of the land at a moment that is over.
+    SeeAll,
 }
 
 /// Between a cheat and the match.
@@ -39,6 +41,15 @@ struct Gate {
 
 thread_local! {
     static GATE: RefCell<Gate> = RefCell::default();
+}
+
+/// For tests: what waits until they have answered; and they have, with yes.
+#[cfg(test)]
+pub(crate) fn agree() -> Option<Later> {
+    GATE.with_borrow_mut(|g| {
+        g.agreed = true;
+        g.later.take()
+    })
 }
 
 /// For tests: as if there were a window in which somebody can answer. How many orders at a moment that is over wait for that.
@@ -95,6 +106,15 @@ pub(crate) fn waits(session: &Session, what: Later) -> bool {
     waits
 }
 
+/// The same for the fog at a moment that is over. `m`: the match as it is played.
+pub(crate) fn waits_to_see(m: &Match) -> bool {
+    let waits = asks(m);
+    if waits {
+        GATE.with_borrow_mut(|g| g.later = Some(Later::SeeAll));
+    }
+    waits
+}
+
 /// Before each frame of a match.
 pub(super) fn look(r: &mut Running) {
     let session = r.table.as_mut().map(|t| &mut t.session).or(r.scene.as_mut().map(|s| &mut s.session));
@@ -139,6 +159,7 @@ pub(super) fn answered(r: &mut Running, yes: bool) {
     match later {
         Some(Later::Look(player)) => crate::look_at(r, Some(player)),
         Some(Later::Play(player)) => play_as(r, player),
+        Some(Later::SeeAll) => _ = over::session(r).map(Session::see_past),
         None => {}
     }
 }

@@ -1693,8 +1693,8 @@ impl Scene {
 
     /// Write a savegame of a match that is played alone.
     pub fn save(&self, path: &std::path::Path) -> Result<()> {
-        let (m, crew) = (self.session.running(), self.session.crew_memory());
-        crate::savegame::save_with(path, m, &crew, self.texture_set, &self.desk())
+        let (m, crew) = (self.session.to_save(), self.session.crew_memory());
+        crate::savegame::save_with(path, &m, &crew, self.texture_set, &self.desk())
     }
 
     /// Advance the simulation by `ms` of wall-clock time.

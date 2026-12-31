@@ -236,7 +236,13 @@ impl Session {
     /// another thread writes.
     pub fn kept(&self) -> Kept {
         let (game, crew) = match self {
-            Session::Local { game, .. } => (game.shared(), Some(game.crew_memory_later())),
+            Session::Local { game, .. } => {
+                let mut shared = game.shared();
+                if self.is_marked() && !shared.cheats().used() {
+                    std::sync::Arc::make_mut(&mut shared).mark_cheated();
+                }
+                (shared, Some(game.crew_memory_later()))
+            }
             Session::Host(h) => (h.game.shared(), Some(h.game.crew_memory_later())),
             Session::Guest(g) => (g.game.as_ref().expect("guest has a game").shared(), None),
             Session::Replay(v) => (v.game().shared(), None),

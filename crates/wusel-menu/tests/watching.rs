@@ -71,7 +71,7 @@ fn placed(p: Page, screen: &Screen, panel: bool) -> Page {
 fn bar(left: [&str; 2], state: &str, end: &str, now: bool) -> Page {
     let play = [("10", "min", Sign::Slower), ("1", "min", Sign::Earlier), ("", "", Sign::Pause), ("1", "min", Sign::Play), ("10", "min", Sign::Faster)];
     let slider = Value::Slider { v: 4000.0, from: 0.0, to: 9000.0, step: 1.0, unit: "".into() };
-    let state = Item { note: "Partie en cours".into(), help: if now { "" } else { "What is given now goes on from here" }.into(), ..Item::new(Id::NONE, state) };
+    let state = Item { note: "Spojrzenie wstecz".into(), help: if now { "" } else { "What is given now goes on from here" }.into(), ..Item::new(Id::NONE, state) };
     let mut page = page("")
         .with("left", items("left", named(&left)))
         .with("seen", people("seen", 1))
@@ -104,6 +104,9 @@ fn all() -> Vec<(&'static str, bool, Page)> {
         ("replay", true, replay()),
         ("in Spanish", true, bar(["Jugar aquí", "Estadísticas"], "En curso", "Ahora", true)),
         ("in French", true, bar(["Jouer d’ici", "Statistiques"], "Partie en cours", "Présent", true)),
+        ("in English", true, bar(["Play on", "Statistics"], "Match is running", "Now", true)),
+        ("in Polish", true, bar(["Oszustwa", "Statystyki"], "Spojrzenie wstecz", "Teraz", false)),
+        ("in Chinese", true, bar(["作弊", "统计"], "对局进行中", "现在", true)),
         ("in Russian", true, bar(["Играть", "Статистика"], "Партия идёт", "Сейчас", true)),
         ("with signs", true, replay().with("more", signs())),
         ("the pointer at the beginning", true, running().with("hover", hover(0.0))),

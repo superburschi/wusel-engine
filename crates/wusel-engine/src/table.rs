@@ -722,7 +722,7 @@ impl Play {
         let name = if name.is_empty() { savegame::suggest(&self.title) } else { name.into() };
         let Some(roster) = self.session.roster() else {
             let path = savegame::path_of(&name, m);
-            savegame::save_with(&path, m, &crew, self.texture_set, &desk)?;
+            savegame::save_with(&path, &self.session.to_save(), &crew, self.texture_set, &desk)?;
             self.saved_at = m.seconds();
             crate::platform::get().saved(&path);
             return Ok(path);

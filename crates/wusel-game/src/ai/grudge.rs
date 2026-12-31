@@ -73,7 +73,7 @@ impl PlayerAi {
         let level = usize::from(self.level.clamp(1, 3)) - 1;
         let (usual, ours) = (VARS[var::ATTACK_DELAY].3[level], WAITS[level]);
         let minutes = match said {
-            _ if !self.sturdy(g) || self.is_led() || g.script.setup.campaign => said,
+            _ if !self.sturdy(g) || self.is_led() || g.script.setup.campaign || self.is_original() => said,
             _ if said == usual => ours,
             _ if said == usual * EAGER / 100 => ours * EAGER / 100,
             _ => said,

@@ -46,8 +46,8 @@ struct Sizes {
     apart: f32,
 }
 
-const LARGE: Sizes = Sizes { side: 208.0, whom: 280.0, step: 139.0, small: 67.0, pace: 104.0, end: 168.0, state: 208.0, near: 11.0, last: 32.0, apart: 48.0 };
-const LEAST: Sizes = Sizes { side: 204.0, whom: 176.0, step: 134.0, small: 56.0, pace: 102.0, end: 152.0, state: 208.0, near: 7.0, last: 10.0, apart: 12.0 };
+const LARGE: Sizes = Sizes { side: 208.0, whom: 280.0, step: 139.0, small: 67.0, pace: 104.0, end: 168.0, state: 304.0, near: 11.0, last: 32.0, apart: 48.0 };
+const LEAST: Sizes = Sizes { side: 204.0, whom: 176.0, step: 134.0, small: 56.0, pace: 102.0, end: 152.0, state: 304.0, near: 7.0, last: 10.0, apart: 12.0 };
 /// How high a button is: room for two lines of small letters.
 const HIGH: f32 = 66.0;
 /// A step in time without its unit.
@@ -202,15 +202,27 @@ fn room_for(words: &str, room: &Room) -> f32 {
     words.chars().map(|c| if c >= '\u{2e80}' { 2.0 * one } else { one }).sum()
 }
 
+/// Signs with a number are so much wider.
+fn badges(page: &Page) -> f32 {
+    items(page, "more").iter().filter(|i| !i.badge.is_empty()).count() as f32 * 40.0
+}
+
 /// The second line, `wide`: what is going on, and when.
 fn time(page: &Page, room: &Room, s: &Sizes, wide: f32, high: f32) -> Option<Node> {
     let state = items(page, "state").first()?;
     let tone = if matches!(page.part("state"), Some(Body::Items(l)) if l.chosen.is_some()) { Tone::Accent } else { Tone::Note };
-    let words = label(&state.name).tone(tone).lines(1).wide().brief();
     let slider = if let Some(Body::Options(all)) = page.part("time") { all.first() } else { None };
-    let words = if state.help.is_empty() { row(vec![words]) } else { press(state.id, row(vec![words])).plate(Plate::Quiet).pad(-4.0, 0.0).help(&state.help) };
     // (its note: the longest it can be here. The line of time does not move when it changes)
-    let state_wide = room_for(&state.name, room).max(room_for(&state.note, room)).min(s.state);
+    let wanted = room_for(&state.name, room).max(room_for(&state.note, room)).min(s.state);
+    // (what stands beside the line of time, which needs some room itself)
+    let more = items(page, "more").len() as f32;
+    let ends = items(page, "end").len().saturating_sub(1) as f32 * (s.side + 12.0);
+    let beside = s.end + ends + 24.0 + more * (s.small + 20.0) + more.min(1.0) * 24.0 + badges(page);
+    let state_wide = wanted.min((wide - beside - 200.0).max(150.0));
+    let words = label(&state.name).tone(tone).lines(1).wide();
+    // (in a match that others play there is more to say than there may be room for, and so it is beside large buttons)
+    let words = if slider.is_some() && state_wide >= wanted { words } else { words.brief() };
+    let words = if state.help.is_empty() { row(vec![words]) } else { press(state.id, row(vec![words])).plate(Plate::Quiet).pad(-4.0, 0.0).help(&state.help) };
     let first = if slider.is_some() { Len::Units(state_wide) } else { Len::Fill(1.0) };
     let mut kids = vec![words.align(Align::Center, Align::Start).width(first).height(Len::Units(high))];
     if let Some(e) = slider {
@@ -222,9 +234,7 @@ fn time(page: &Page, room: &Room, s: &Sizes, wide: f32, high: f32) -> Option<Nod
         let at = part(&e.value);
         let hover = items(page, "hover").first().map(|i| (i, i.place.map_or(0.0, |p| p.0)));
         // (the words over the place of the pointer go before those at the handle, where there is no room for both)
-        let more = items(page, "more").len() as f32;
-        let ends = items(page, "end").len().saturating_sub(1) as f32 * (s.side + 12.0);
-        let line_wide = wide - state_wide - s.end - ends - 2.0 * HANDLE - 24.0 - more * (s.small + 20.0) - more.min(1.0) * 24.0;
+        let line_wide = wide - state_wide - beside - 2.0 * HANDLE;
         let near = hover.is_some_and(|(i, x)| {
             let words = 60.0 + 15.0 * (i.name.chars().count() + i.note.chars().count()) as f32;
             let (from, handle) = (x * (line_wide - words), at * line_wide);
