@@ -4412,7 +4412,7 @@ fn experimental_things() {
     assert_eq!(rules(&d), [0, 0]);
     let all = tribes(&mut d);
     assert!(all.contains("Show experimental things") && !all.contains("Dark Tribe"), "{all}");
-    // what the player sees alone is there as soon as it is on, so that it can be switched off
+    // whoever looks for it by its name finds it, on or off, with the sign that says what it is
     let shows = |value: i32| {
         let mut d = desk(sample::full());
         let like = d.menu.world.options.iter().find(|o| o.key == "guests").cloned().unwrap();
@@ -4420,9 +4420,10 @@ fn experimental_things() {
         d.menu.world.options.push(Opt { key: "view_3d".into(), value, presets: None, ..like });
         d.show("options");
         d.say("search", What::Text("opt-view-3d".into()));
-        entries(&d).contains(&"opt:view_3d".into())
+        let marked = d.menu.shown().parts.iter().any(|p| matches!(&p.body, Body::Options(all) if all.iter().any(|e| e.id == id("opt:view_3d") && matches!(e.mark, Some((Sign::Trial, _))))));
+        entries(&d).contains(&"opt:view_3d".into()) && marked
     };
-    assert_eq!([shows(0), shows(1)], [false, true]);
+    assert_eq!([shows(0), shows(1)], [true, true]);
     // the quiet line says what it means, and whoever wants it has it at once
     d.click("experiments");
     assert!(d.ui.is_open("message") && !d.ui.is_open(id("choose").at(0)));

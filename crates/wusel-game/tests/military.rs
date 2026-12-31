@@ -786,8 +786,13 @@ fn roman_priest_casts_lightning() {
     for &u in weak.iter().chain([&strong]) {
         g.mil.units.get_mut(&u).unwrap().frozen_until = 10_000;
     }
-    g.players[0].mana = 100;
     let cost = g.spell_cost(1, 5);
+    // (whoever asks before the order hears whether it would go)
+    for (mana, goes) in [(0, false), (cost as u32 - 1, false), (cost as u32, true), (100, true)] {
+        g.players[0].mana = mana;
+        assert_eq!(g.can_cast(priest, 5, target), goes, "{mana} of {cost}");
+    }
+    assert!(!g.can_cast(priest, 5, Pos::new(-1, 0)) && !g.can_cast(priest, 9, target));
     g.step(&[(
         1,
         Command::CastSpell {

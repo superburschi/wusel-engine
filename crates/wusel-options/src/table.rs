@@ -49,7 +49,7 @@ pub const EXPERIMENTAL: [&str; 4] = ["dark_tribe", "more_tribes", "view_3d", "te
 /// works as in the original there until somebody asks for experimental things (option `experimental`), whatever their
 /// preset says. The other games have it as the preset says. Whatever is approved leaves this list, and nothing else has
 /// to be changed.
-pub const WAITING: [&str; 12] = [
+pub const WAITING: [&str; 11] = [
     // the "?" at the panel; the key for the help stays
     "help_button",
     "chains_button",
@@ -60,7 +60,6 @@ pub const WAITING: [&str; 12] = [
     "house_damage",
     "placement_preview",
     "destination_list",
-    "ask_crush",
     "strongest_in",
     "signals",
     "map_drawing",
@@ -602,7 +601,8 @@ pub const OPTIONS: &[Opt] = &[
     local("live_map", C::Interface, &[S2, S3, S4], Kind::Switch, [0, 1, 1]),
     local("menu_names", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("fifty_at_once", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
-    local("ask_crush", C::Interface, &[S4], ASK_CRUSH, [0, 0, 1]),
+    // the original asks about every building, Modern only about the last tower
+    local("ask_crush", C::Interface, &[S4], ASK_CRUSH, [0, 0, 2]),
     local("more_keys", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("held_help", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("order_ring", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
