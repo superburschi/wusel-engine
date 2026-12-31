@@ -1537,7 +1537,8 @@ pub(crate) const TYPING: &str = "typing";
 /// Two columns in a window over the match, as high as they need; the way back stands at the lower left.
 fn typing(page: &Page, room: &Room) -> Node {
     let line = |i: &Item| {
-        let mut words = vec![note(&i.note).lines(2).roomy()];
+        // (three lines: the wide letters of II, and Polish, need them)
+        let mut words = vec![note(&i.note).lines(3).roomy()];
         if !i.badge.is_empty() {
             words.push(note(&i.badge));
         }
@@ -1556,7 +1557,7 @@ fn typing(page: &Page, room: &Room) -> Node {
     let back = button(&Item::new(BACK, page.back.as_deref().unwrap_or_default()), true).key(Action::Back).least(200.0, 0.0);
     let kids = vec![
         label(&page.title).role(Role::Head),
-        note(&page.note).lines(2),
+        note(&page.note).lines(4),
         scroll(page.id.at(1), columns).height(Len::Fit),
         row(vec![back, space().wide()]).wide(),
     ];
@@ -1581,7 +1582,7 @@ fn voting(page: &Page, room: &Room) -> Node {
         kids.push(scroll(page.id.at(1), column(p.rows.iter().map(one).collect()).gap(4.0)).height(Len::Fit));
     }
     let items = if let Some(Body::Items(l)) = page.part("foot") { &l.items[..] } else { &[] };
-    let left = if let Some(Body::Story { text, .. }) = page.part("news") { note(text) } else { space() };
+    let left = if let Some(Body::Story { text, .. }) = page.part("news") { note(text).lines(2) } else { space() };
     if let [no, yes] = items {
         kids.push(row(vec![button(no, true).key(Action::Back).least(170.0, 0.0), left.centered().wide(), button(yes, true).least(170.0, 0.0)]).gap(12.0).align(Align::Center, Align::Start).wide());
     }
