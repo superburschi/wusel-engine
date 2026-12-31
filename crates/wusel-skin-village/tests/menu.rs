@@ -424,20 +424,3 @@ fn a_new_map_stays_in_sight() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
-
-// TMP-DEBUG
-#[test]
-fn zz_show() {
-    for (size, screen) in screens().into_iter().chain([("turned", Screen::new(1080.0, 2160.0).touched(16.54))]).filter(|s| ["largest-text", "turned"].contains(&s.0)) {
-        for make in [sample::plain as fn() -> World, sample::plain_new] {
-            let mut d = Desk::new(false, "de", screen, make());
-            d.show("start");
-            d.wait(1.0);
-            let r = d.ui.room();
-            println!("ZZ {size} room {} {} finger {} named {:?} behind {:?}", r.w, r.h, r.finger, r.named, d.ui.name_behind());
-            for p in d.ui.places() {
-                println!("ZZ   {} {:?}", d.menu.name_of(p.0), p.1);
-            }
-        }
-    }
-}

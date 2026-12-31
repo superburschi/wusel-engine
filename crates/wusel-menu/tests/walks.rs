@@ -2268,7 +2268,7 @@ fn settlers_iv_has_two_menus() {
         let like = w.options.iter().find(|o| o.key == "updates").cloned().unwrap();
         w.options.push(Opt { key: "menu".into(), kind: OptKind::Choice(["original", "living"].map(|l| Named::is(l, l)).to_vec()), value: 1, ..like });
         w.groups[0].first[1].1.push("menu".into());
-        w.options.iter_mut().filter(|o| o.key == "experimental").for_each(|o| o.value = 1);
+        w.options.push(Opt { key: "experimental".into(), kind: OptKind::Switch, value: 1, ..w.options[w.options.len() - 1].clone() });
         w
     };
     let line = |d: &Desk| {
