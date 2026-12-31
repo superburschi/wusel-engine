@@ -4,10 +4,11 @@
 //! for a copy of ours that is damaged and cannot be put right (`own.rs`).
 
 use super::Home;
+use crate::edition::HD_PLACE;
 use crate::{genuine, remembered, report, updater};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
-use wusel_match::GameId;
+use wusel_match::{GameId, copies};
 use wusel_menu::world::{OddFiles, tag};
 
 /// Whoever wants to may play with changed files as long as this is tried out: in the versions 0.5.
@@ -28,9 +29,14 @@ pub(super) struct Looking {
     broken: Vec<(GameId, PathBuf)>,
 }
 
-fn told(game: GameId, copy: bool) -> String {
+fn told(game: GameId, files: &OddFiles) -> String {
     let game = if game == GameId::S4 { String::new() } else { format!("_{}", tag(game)) };
-    format!("{TOLD}{game}{}", if copy { "_copy" } else { "" })
+    let what = match () {
+        _ if files.hd => "_hd",
+        _ if files.copy => "_copy",
+        _ => "",
+    };
+    format!("{TOLD}{game}{what}")
 }
 
 impl Home {
@@ -75,25 +81,27 @@ impl Home {
     }
 
     /// These copies of ours are damaged, and no game is here to put them right.
-    pub(super) fn copies_broken(&mut self, all: Vec<(GameId, PathBuf, Vec<String>)>) {
+    pub(super) fn copies_broken(&mut self, all: Vec<(GameId, PathBuf, Vec<PathBuf>)>) {
         self.genuine.to_tell.retain(|t| !t.1.copy);
         self.genuine.telling = false;
         self.genuine.broken = all.iter().map(|b| (b.0, b.1.clone())).collect();
         self.menu.world.odd = None;
         for (game, folder, files) in all {
             let (there, missing): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| folder.join(f).is_file());
-            let changed = there.into_iter().map(|f| (f, String::new())).collect();
+            let changed = there.iter().map(|f| (wusel_files::carry::slashes(f), String::new())).collect();
+            let missing = missing.iter().map(|f| wusel_files::carry::slashes(f)).collect();
             self.tell_of(game, folder, genuine::Odd { changed, missing, ..genuine::Odd::default() }, true);
         }
     }
 
     fn tell_of(&mut self, game: GameId, folder: PathBuf, odd: genuine::Odd, copy: bool) {
-        if remembered::get(&told(game, copy)) == odd.sum().as_str() {
-            return;
-        }
         let changed = odd.changed.iter().map(|c| c.0.clone()).collect();
         let may_go_on = updater::VERSION.starts_with(GO_ON);
-        let files = OddFiles { tag: tag(game).into(), folder: folder.display().to_string(), changed, missing: odd.missing.clone(), lacks: odd.lacks(game), maps: odd.maps.clone(), may_go_on, copy };
+        let edition = super::sources::edition(copies::look(game, folder.clone()).edition);
+        let files = OddFiles { tag: tag(game).into(), folder: folder.display().to_string(), changed, missing: odd.missing.clone(), lacks: odd.lacks(game), maps: odd.maps.clone(), may_go_on, copy, hd: copy && folder.ends_with(HD_PLACE.iter().collect::<PathBuf>()), edition };
+        if remembered::get(&told(game, &files)) == odd.sum().as_str() {
+            return;
+        }
         self.genuine.to_tell.push((game, files, odd));
     }
 
@@ -105,7 +113,7 @@ impl Home {
         }
         let (game, files, odd) = self.genuine.to_tell.remove(0);
         self.genuine.telling = false;
-        remembered::set(&told(game, files.copy), odd.sum().into());
+        remembered::set(&told(game, &files), odd.sum().into());
         if goes_on && !files.copy && report::can_send() {
             let title = game.title().trim_start_matches("The ");
             let words = report::Words { text: format!("Plays {title} with other files\n{}", odd.words()), ..report::Words::default() };

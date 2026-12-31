@@ -429,7 +429,22 @@ impl<'a> Painter<'a> {
         }
         let line = if l.line > 0.0 { (l.line * m.k).round().max(1.0) } else { 0.0 };
         self.out.shape(Shape { at: body, fill: l.fill, fill2: l.fill2, radius, line, line_color: l.line_color, ..Shape::default() });
+        if l.stripe[3] > 0 {
+            self.stripes(body.grow(-line), l.stripe);
+        }
         l
+    }
+
+    /// Slanting stripes, as wide as what is between them.
+    fn stripes(&mut self, at: Rect, color: Color) {
+        let wide = self.m.px(18.0).max(4.0);
+        self.out.clip(at);
+        let mut x = at.x - at.h;
+        while x < at.right() {
+            self.out.line((x - wide, at.bottom() + wide), (x + at.h + wide, at.y - wide), wide / std::f32::consts::SQRT_2, color);
+            x += wide * 2.0;
+        }
+        self.out.pop();
     }
 
     /// The marks of everybody who is at the same thing.

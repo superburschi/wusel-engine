@@ -105,6 +105,15 @@ pub fn there() -> Option<&'static HdFolder> {
     place().there(installs)
 }
 
+/// All places where they are, those that are switched off, too.
+pub fn all() -> Vec<PathBuf> {
+    let handed = place().handed.clone();
+    let mut all: Vec<PathBuf> = handed.iter().filter_map(|f| HdFolder::at(f)).chain(installs().iter().filter_map(|f| HdFolder::find(f))).map(|h| h.root).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// One of their pointers for the mouse. For a while copies of the pack were made without them:
 /// then those of where it is from, or of any other one that is here.
 pub fn pointer(name: &str) -> Option<wusel_formats::exe::Cursor> {

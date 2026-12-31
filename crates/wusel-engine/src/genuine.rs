@@ -11,7 +11,7 @@
 
 //!
 //! `genuine-1-3.txt` has the same of the other three, from their History Editions and Settlers III of GOG: what the missions
-//! are read from, with sums, and the names of the other maps. Of I and II nobody has given us the sums of another edition, so
+//! are read from, with sums, and the names of the other maps. Not `DATA.DAT` of III: it is in the language of the shop. Of I and II nobody has given us the sums of another edition, so
 //! nothing is said about one.
 //!
 //! Our own copies of the games go by both lists, too: a file that somebody had changed before it was copied is exchanged as
@@ -74,7 +74,7 @@ impl Odd {
 /// What does not work without this file of the rules, or the program. `None`: there is nothing to say about it.
 fn lack(game: GameId, file: &str) -> Option<&'static str> {
     let name = file.rsplit('/').next().unwrap_or(file);
-    let knows = sums(game, file).is_some();
+    let knows = sums_of(game, file).is_some();
     Some(match name {
         _ if matches!(game, GameId::S2 | GameId::S3) => return (knows && file.contains('/')).then_some("missions"),
         "buildingInfo.xml" | "jobInfo.xml" | "objectInfo.xml" | "SettlerValues.xml" if game == GameId::S4 => "match",
@@ -100,8 +100,16 @@ fn known(game: GameId) -> impl Iterator<Item = (&'static str, &'static str, &'st
     })
 }
 
-/// The sums that this file has in the editions we know; `None`: nothing is known of it. `path`: in the folder of the game.
-pub fn sums(game: GameId, path: &str) -> Option<Vec<&'static str>> {
+/// The sums that this file has in the editions we know; `None`: nothing is known of it, or of this edition. `path`: in the
+/// folder of the game.
+pub fn sums(game: GameId, edition: Edition, path: &str) -> Option<Vec<&'static str>> {
+    if !knows(game, edition) {
+        return None;
+    }
+    sums_of(game, path)
+}
+
+fn sums_of(game: GameId, path: &str) -> Option<Vec<&'static str>> {
     let all: Vec<_> = known(game).filter(|k| k.0.starts_with("rule") && k.2.eq_ignore_ascii_case(path)).map(|k| k.1).collect();
     (!all.is_empty()).then_some(all)
 }
@@ -136,7 +144,7 @@ fn look(game: GameId, root: &Path, history: bool) -> Odd {
         match place(game, root, file).map(std::fs::read) {
             Some(Ok(data)) => {
                 let sum = hex::encode(Sha256::digest(&data));
-                if !sums(game, file).is_some_and(|all| all.contains(&&*sum)) {
+                if !sums_of(game, file).is_some_and(|all| all.contains(&&*sum)) {
                     odd.changed.push((file.into(), sum));
                 }
             }
@@ -220,16 +228,17 @@ mod tests {
         let kinds = |game, all: [&str; 4]| all.map(|kind| known(game).filter(|k| k.0 == kind).count());
         let all = ["rule", "rule-he", "map", "map-he"];
         assert_eq!(kinds(GameId::S4, all), [27, 0, 170, 42]);
-        assert_eq!([GameId::S1, GameId::S2, GameId::S3].map(|g| kinds(g, all)), [[9, 0, 0, 0], [49, 0, 30, 0], [74, 2, 89, 0]]);
+        assert_eq!([GameId::S1, GameId::S2, GameId::S3].map(|g| kinds(g, all)), [[9, 0, 0, 0], [49, 0, 30, 0], [72, 0, 89, 0]]);
         assert_eq!(known(GameId::S4).count(), KNOWN.lines().count());
         for game in [GameId::S1, GameId::S2, GameId::S3, GameId::S4] {
             assert!(known(game).filter(|k| !k.0.starts_with("map")).all(|k| k.1.len() == 64 && k.1.bytes().all(|b| b.is_ascii_hexdigit())));
             // (what is not copied could not be looked at in a copy)
             assert!(known(game).all(|k| copies::is_needed(game, k.2)));
         }
-        assert_eq!(sums(GameId::S3, "data.dat").unwrap().len(), 2, "that of the shop: German or English");
-        assert!(sums(GameId::S4, "Gfx/2.gfx").is_none() && files(GameId::S2, Edition::Gog).is_empty());
-        assert_eq!(files(GameId::S3, Edition::History).len(), files(GameId::S3, Edition::Gog).len() + 2);
+        assert!(sums(GameId::S3, Edition::Gog, "DATA.DAT").is_none(), "in the language of the shop");
+        assert!(sums(GameId::S2, Edition::History, "data/maps/MISS203.WLD").is_some() && sums(GameId::S2, Edition::Gog, "DATA/MAPS/MISS203.WLD").is_none());
+        assert!(sums(GameId::S4, Edition::Gold, "Gfx/2.gfx").is_none() && files(GameId::S2, Edition::Gog).is_empty());
+        assert_eq!(files(GameId::S3, Edition::History).len(), files(GameId::S3, Edition::Gog).len());
     }
 
     /// The other games as they are here, whichever edition.
@@ -250,7 +259,7 @@ mod tests {
         assert_eq!(of(GameId::S4, &["GameData/BuildingTrigger.xml"]), ["smoke"]);
         assert_eq!(of(GameId::S4, &["Gfx/20.jil", "Gfx/21.gil", "S4_Main.exe", "Config/Magic.cfg"]), ["numbers", "settlers", "words"]);
         assert_eq!(of(GameId::S4, &["GameData/BuildingTrigger.xml", "GameData/objectInfo.xml"]), ["match"]);
-        assert_eq!(of(GameId::S3, &["S3/MIS_M/R/R1.MAP", "DATA.DAT"]), ["missions"]);
+        assert_eq!(of(GameId::S3, &["S3/MIS_M/R/R1.MAP", "SND/x"]), ["missions"]);
         assert!(of(GameId::S4, &["Snd/3.snd"]).is_empty() && of(GameId::S4, &[]).is_empty());
     }
 
