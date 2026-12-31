@@ -58,8 +58,6 @@ fn page(title: &str) -> Page {
 
 /// Of a game with a panel at the left edge, or without one.
 fn placed(p: Page, screen: &Screen, panel: bool) -> Page {
-    // (with fingers the bar begins at the edge of the screen: `beside_map`)
-    let panel = panel && !screen.touch;
     let room = screen.w / screen.unit();
     let (land, from) = if panel { (room * 0.109, room * 0.145) } else { (0.0, 0.0) };
     let middle = (land + room) / 2.0;
