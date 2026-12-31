@@ -242,6 +242,8 @@ impl Menu {
             };
         }
         let (ways, at) = self.setup_ways(&s);
+        // (where there is only one way there is nothing to choose: its large card is the button)
+        let name = if ways == [name] { "setup-ok" } else { name };
         if let (true, Some(way)) = (press, ways.iter().find(|w| **w == name)) {
             self.at.setup.way = Some(way);
             return;

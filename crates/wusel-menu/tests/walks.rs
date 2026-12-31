@@ -5500,6 +5500,12 @@ fn the_program_sets_itself_up() {
     assert_eq!(d.menu.world.installing.as_ref().and_then(|s| s.on_desktop), Some(true));
     d.say("setup-ok", What::Press);
     assert_eq!(last(&mut d), Some(Install));
+    // (so its large card does the same)
+    d.say("setup-more", What::Press);
+    d.wait(0.3);
+    d.click("setup-install");
+    assert_eq!(last(&mut d), Some(Install));
+    d.say("setup-more", What::Press);
     assert!(d.menu.shown().item("setup-start".into()).is_none() && d.menu.shown().item("setup-portable".into()).is_none(), "there is one way");
     d.say("setup-more", What::Press);
     // a newer version than the one in this file is offered instead of it, and nobody has to take it
