@@ -36,6 +36,11 @@ pub fn rings() -> &'static Rings {
     })
 }
 
+/// The same place as seen by somebody who begins to look on the other side ([`Game::looks_round`]).
+fn seen(round: bool, (dx, dy): (i32, i32)) -> (i32, i32) {
+    if round { (-dx, -dy) } else { (dx, dy) }
+}
+
 impl Rings {
     /// Cells of rings `a..=b`.
     pub fn range(&self, a: i32, b: i32) -> &[(i32, i32)] {
@@ -558,6 +563,14 @@ impl Game {
             .find(|&o| o >= 7 && self.is_patient(id, o))
     }
 
+    /// Everybody looks for enemies in the same order of directions, and so one of two equal armies chooses its targets better
+    /// than the other: the one on the right wins three of four fights, in the original as well. With this every second look
+    /// begins on the opposite side, whoever it is. (Not by chance: the same on every machine.)
+    fn looks_round(&self, id: Id) -> bool {
+        let uid = self.entities.get(id).map_or(0, |e| e.uid);
+        self.tweaks.small_repairs && (uid.wrapping_mul(0x9e37_79b9) ^ (self.tick / 8).wrapping_mul(0x85eb_ca6b)).count_ones() % 2 == 1
+    }
+
     fn occupant(&self, c: Pos) -> Id {
         if self.world.inside(c) {
             self.world.map_obj[self.world.idx(c)]
@@ -571,20 +584,20 @@ impl Game {
         let e = self.entities.get(id)?;
         let (pos, owner) = (e.pos, e.owner);
         match c {
-            Class::Sw | Class::SL => self.adjacent_check(pos, owner, c),
+            Class::Sw | Class::SL => self.adjacent_check(id, pos, owner, c),
             Class::M => {
                 if self.heal_charges(id) > 0 {
                     if let Some(p) = self.find_patient(id, 2) {
                         return Some(p);
                     }
                 }
-                self.adjacent_check(pos, owner, c)
+                self.adjacent_check(id, pos, owner, c)
             }
             // (somebody has destroyed his arrows)
             Class::Bo if self.unit(id).is_some_and(|u| u.no_arrows_until > self.tick) => None,
             Class::Bo | Class::B | Class::C | Class::A => {
                 let p = self.reach(id);
-                let t = self.ranged_check(pos, owner, c, p.first, p.last);
+                let t = self.ranged_check(id, pos, owner, c, (p.first, p.last));
                 if c == Class::Bo {
                     // the nearest enemy manakopter closer than ring `last`
                     // replaces a ground target of priority ≤ 3
@@ -601,10 +614,11 @@ impl Game {
         }
     }
 
-    fn adjacent_check(&self, pos: Pos, owner: u8, c: Class) -> Option<Id> {
+    fn adjacent_check(&self, id: Id, pos: Pos, owner: u8, c: Class) -> Option<Id> {
         let mut best: Option<(u8, Id)> = None;
+        let first = if self.looks_round(id) { 3 } else { 0 };
         for d in 0..6u8 {
-            let o = self.occupant(pos.step(d));
+            let o = self.occupant(pos.step((d + first) % 6));
             if o < 7 {
                 continue;
             }
@@ -632,10 +646,12 @@ impl Game {
         best.map(|b| b.1)
     }
 
-    fn ranged_check(&self, pos: Pos, owner: u8, c: Class, first: i32, last: i32) -> Option<Id> {
+    fn ranged_check(&self, id: Id, pos: Pos, owner: u8, c: Class, (first, last): (i32, i32)) -> Option<Id> {
         let mut best: Option<(u8, Id)> = None;
         let mut budget: Option<u32> = None;
-        for &(dx, dy) in rings().range(first, last) {
+        let round = self.looks_round(id);
+        for &at in rings().range(first, last) {
+            let (dx, dy) = seen(round, at);
             if let Some(b) = budget.as_mut() {
                 if *b == 0 {
                     break;
@@ -674,7 +690,9 @@ impl Game {
             }
         }
         let medic = c == Class::M && self.heal_charges(id) > 0;
-        for &(dx, dy) in rings().range(p.first + 1, p.sight) {
+        let round = self.looks_round(id);
+        for &at in rings().range(p.first + 1, p.sight) {
+            let (dx, dy) = seen(round, at);
             let o = self.occupant(pos.offset(dx, dy));
             if o < 7 {
                 continue;
@@ -693,7 +711,9 @@ impl Game {
         let (pos, owner) = (e.pos, e.owner);
         let p = self.reach(id);
         let mut found = None;
-        for &(dx, dy) in rings().range(1, p.first - 1) {
+        let round = self.looks_round(id);
+        for &at in rings().range(1, p.first - 1) {
+            let (dx, dy) = seen(round, at);
             let o = self.occupant(pos.offset(dx, dy));
             if o >= 7 && self.valid_target(owner, c, o).is_some() {
                 found = Some((o, direction_of(dx, dy)));
