@@ -457,6 +457,7 @@ page-preset-vanilla-short = Wie das Original
 page-preset-vanilla-plus-short = Das Original mit Erleichterungen
 page-preset-recommended-short = Mehr Komfort, dasselbe Spiel
 page-experimental = experimentell
+page-alpha = Alpha
 page-experimental-hidden = Mehr mit „Experimentelles zeigen“
 page-experimental-on = Zeigen
 page-preset-ubo-desc = Die Siedler IV mit den Werten und Regeln der Ultimate Balance Option (UBO) von Settlers United. Alles andere wie in „Modern“.

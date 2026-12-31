@@ -624,10 +624,19 @@ impl Menu {
     /// looks are. Settlers IV has none for all games, and both of its own are there for everybody.
     fn menu_ways(&self, o: &Opt) -> Vec<String> {
         if self.is_page_of_four() {
-            return vec![self.t("preset-recommended"), self.t("original")];
+            return vec![self.t("preset-recommended"), self.on_trial(&self.t("original"))];
         }
         let old = self.at.options.experts || !self.at.options.text.is_empty() || self.menu_way(o) == 2;
-        MANNERS.iter().rev().filter(|m| old || **m != OLD_MENU).map(|m| self.t(&format!("{m}-short"))).collect()
+        let named = |m: &&str| {
+            let name = self.t(&format!("{m}-short"));
+            if *m == OLD_MENU { self.on_trial(&name) } else { name }
+        };
+        MANNERS.iter().rev().filter(|m| old || **m != OLD_MENU).map(named).collect()
+    }
+
+    /// The menus the games had are experimental in Wusel, and say so.
+    fn on_trial(&self, name: &str) -> String {
+        format!("{name} ({})", self.t("experimental"))
     }
 
     fn menu_way(&self, o: &Opt) -> usize {

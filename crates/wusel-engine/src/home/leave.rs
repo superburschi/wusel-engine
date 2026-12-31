@@ -156,7 +156,8 @@ pub(crate) fn read_ahead() {
 
 /// What is behind the pages until there is a match: land that we have drawn. `None`: nobody wants one there.
 pub(super) fn still_picture(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Option<Upscale> {
-    if !options::on("menu_match") {
+    // (our menus for the games have a dark ground there, in their own colour)
+    if !options::on("menu_match") || super::look::form() == 0 && super::look::drawn() {
         return None;
     }
     let read = LAND.lock().unwrap_or_else(PoisonError::into_inner).take();

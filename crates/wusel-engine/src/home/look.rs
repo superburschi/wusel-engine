@@ -75,7 +75,7 @@ fn played() -> String {
 }
 
 /// Our own menus for the games in place of those they had.
-fn drawn() -> bool {
+pub(super) fn drawn() -> bool {
     options::on("menus_drawn")
 }
 

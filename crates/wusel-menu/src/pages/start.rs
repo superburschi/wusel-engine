@@ -206,6 +206,7 @@ impl Menu {
             "continue" => self.out_alone(ui, Out::Continue),
             "extra" => self.out(Out::Extra),
             "report" => self.out(Out::AskReport),
+            "which-version" => self.open(ui, "news"),
             "install-it" => self.out(Out::Install),
             "intro" => {
                 if let Some(g) = self.world.only {

@@ -219,6 +219,115 @@ pub fn page(of: &Stuff, rim: &Rim, mood: Mood, dusk: f32) -> Image {
     Image { w: w as u32, h: h as u32, rgba }
 }
 
+/// A colour and how much of what lies below it is covered, 0 to 1.
+pub type Glass = (Hue, f32);
+
+/// A button that is easy to read: from one colour at its top to another at its bottom, a thin line of metal around it and
+/// a nail in every corner (`nails`). It has the size of a small plate, and what is between its edges may be stretched.
+pub fn button((top, bottom): (Glass, Glass), line: Glass, nails: bool) -> Image {
+    const SIZE: usize = 96;
+    /// The dark around it, and the metal.
+    const DARK: f32 = 1.5;
+    const METAL: f32 = DARK + 2.7;
+    const ROUND: f32 = 6.0;
+    let all = SIZE as f32;
+    let mut rgba = Vec::with_capacity(SIZE * SIZE * 4);
+    for i in 0..SIZE * SIZE {
+        let (x, y) = ((i % SIZE) as f32 + 0.5, (i / SIZE) as f32 + 0.5);
+        let (h, v) = (x.min(all - x), y.min(all - y));
+        let inside = if h < ROUND && v < ROUND { ROUND - (ROUND - h).hypot(ROUND - v) } else { h.min(v) };
+        let part = y / all;
+        let ground = (mix(top.0, bottom.0, part), top.1 + (bottom.1 - top.1) * part);
+        // (the light comes from above)
+        let ground = if y > METAL && y < METAL + 1.6 && nails { (mix(ground.0, [255.0; 3], 0.22), ground.1) } else { ground };
+        let over = |(a, af): Glass, (b, bf): Glass, t: f32| (mix(a, b, t), af + (bf - af) * t.clamp(0.0, 1.0));
+        let mut c = over(([12.0, 7.0, 4.0], line.1), line, inside - DARK + 0.5);
+        c = over(c, ground, inside - METAL + 0.5);
+        if nails {
+            let far = (h - 12.5).hypot(v - 12.5);
+            let nail = (mix(line.0, [255.0; 3], if y < all / 2.0 && v < 12.0 || y > all / 2.0 && v > 13.0 { 0.25 } else { 0.0 }), 1.0);
+            c = over(c, ([12.0, 7.0, 4.0], 1.0), (4.6 - far) * 0.6);
+            c = over(c, nail, 3.8 - far);
+        }
+        rgba.extend(c.0.map(|v| v.clamp(0.0, 255.0) as u8));
+        rgba.push((c.1 * inside.clamp(0.0, 1.0) * 255.0) as u8);
+    }
+    Image { w: SIZE as u32, h: SIZE as u32, rgba }
+}
+
+/// A page in a frame of dark wood with steel at its corners. What it stands on goes on in itself; between the frame and the
+/// inside it is darker by `dusk` (0 to 1).
+pub fn framed(of: &Stuff, dusk: f32) -> Image {
+    /// How wide the wood is, and how far the steel goes along it.
+    const WOOD: f32 = 11.0;
+    const STEEL: f32 = 24.0;
+    let side = EDGE as usize;
+    let (w, h) = (of.w + 2 * side, of.h + 2 * side);
+    let (all_w, all_h) = (w as f32, h as f32);
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let (h_in, v_in) = (px.min(all_w - px), py.min(all_h - py));
+            let inside = h_in.min(v_in);
+            let upper = if v_in <= h_in { py < all_h / 2.0 } else { px < all_w / 2.0 };
+            // (the outer edge of the upper boards is in the light, and the inner one of the lower ones)
+            let light = |at: f32, wide: f32| {
+                let t = if upper { at / wide } else { 1.0 - at / wide };
+                1.32 - 0.62 * t
+            };
+            let steel = h_in < STEEL && v_in < STEEL && inside < WOOD + 2.0;
+            let c = match () {
+                _ if inside < 1.2 => [10.0, 6.0, 4.0],
+                _ if steel => {
+                    let end = STEEL - h_in.max(v_in);
+                    let c = times([116.0, 128.0, 140.0], light(inside, WOOD + 2.0) * (0.92 + 0.16 * dice(x, y, 5)));
+                    let nail = (h_in - 6.8).hypot(v_in - 6.8);
+                    match () {
+                        _ if end < 1.4 || inside > WOOD + 0.8 => [22.0, 24.0, 28.0],
+                        _ if nail < 2.6 => [186.0, 196.0, 204.0],
+                        _ if nail < 3.8 => [40.0, 44.0, 50.0],
+                        _ => c,
+                    }
+                }
+                _ if inside < WOOD => {
+                    // the grain goes along the board
+                    let (along, across) = if v_in <= h_in { (x, y) } else { (y, x) };
+                    let grain = 0.6 * dice(along / 23, across, 11) + 0.4 * dice(along / 7, across, 12);
+                    times(mix([62.0, 36.0, 20.0], [112.0, 70.0, 40.0], grain), light(inside, WOOD))
+                }
+                _ if inside < WOOD + 1.6 => [10.0, 6.0, 4.0],
+                _ => {
+                    let c = of.all[(y + of.h - side % of.h) % of.h * of.w + (x + of.w - side % of.w) % of.w];
+                    let between = x < side || y < side || x >= w - side || y >= h - side;
+                    let near = ((inside - WOOD - 1.6) / 9.0).clamp(0.0, 1.0);
+                    times(c, (if between { 1.0 - dusk } else { 1.0 }) * (0.62 + 0.38 * near))
+                }
+            };
+            rgba.extend(c.map(|v| v.clamp(0.0, 255.0) as u8));
+            rgba.push(255);
+        }
+    }
+    Image { w: w as u32, h: h as u32, rgba }
+}
+
+/// The ground at the left of a first page: it goes over into what runs at the right. As wide as 16:9.
+pub fn shade(of: &Stuff) -> Image {
+    const W: usize = 960;
+    const H: usize = 540;
+    let mut rgba = Vec::with_capacity(W * H * 4);
+    for y in 0..H {
+        for x in 0..W {
+            let c = of.all[(y % of.h) * of.w + x % of.w];
+            // (all of it below the entries, then slowly less)
+            let t = ((x as f32 / W as f32 - 0.45) / 0.17).clamp(0.0, 1.0);
+            rgba.extend(c.map(|v| v.clamp(0.0, 255.0) as u8));
+            rgba.push(((1.0 - t * t * (3.0 - 2.0 * t)) * 255.0) as u8);
+        }
+    }
+    Image { w: W as u32, h: H as u32, rgba }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

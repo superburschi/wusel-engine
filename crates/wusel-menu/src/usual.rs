@@ -108,6 +108,10 @@ impl Skin for Usual {
         self.0.ground(room, high)
     }
 
+    fn dark(&self) -> [u8; 3] {
+        self.0.dark()
+    }
+
     fn builds(&self, page: &Page) -> bool {
         self.0.builds(page)
     }
@@ -572,7 +576,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
     let page = one.as_ref().unwrap_or(page);
     match &*page.kind {
         "choose" | "seat" | "message" | "behind" => return sheet(page, room),
-        "start" if page.is_plain() => return front::arrange(page, room, theme, None),
+        "start" if page.is_plain() => return front::arrange(page, room, theme, None, None),
         "start" => return start(page, room, theme),
         "land" | "choosing" => return crate::land::arrange(page, room, theme),
         _ => {}

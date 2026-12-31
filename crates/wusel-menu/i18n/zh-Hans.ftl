@@ -451,6 +451,7 @@ page-preset-vanilla-short = 和原版一样
 page-preset-vanilla-plus-short = 原版加上便利功能
 page-preset-recommended-short = 更方便，玩法不变
 page-experimental = 实验性
+page-alpha = Alpha
 page-experimental-hidden = 开启“显示实验性内容”可看到更多
 page-experimental-on = 显示
 page-preset-ubo-desc = 使用 Settlers United 的 Ultimate Balance Option（UBO）数值和规则的工人物语4。其余与“现代”相同。

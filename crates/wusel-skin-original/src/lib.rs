@@ -51,7 +51,7 @@ use wusel_ui::{
     node::{Node, space},
     page::Page,
     screen::Room,
-    skin::Skin,
+    skin::{Backdrop, Skin},
     theme::Theme,
 };
 
@@ -204,6 +204,20 @@ impl Skin for Original {
             GameId::S1 => i::arrange(page, room, &self.theme),
             GameId::Wl => wl::arrange(page, room, &self.theme),
         }
+    }
+
+    /// In our own menus the match behind the pages is seen at the right.
+    fn backdrop(&self, _page: &Page) -> Backdrop {
+        let b = &self.theme.backdrop;
+        match () {
+            _ if self.drawn => Backdrop::Over("coat.shade".into()),
+            _ if b.is_empty() => Backdrop::Live,
+            _ => Backdrop::Picture(b.clone()),
+        }
+    }
+
+    fn dark(&self) -> [u8; 3] {
+        if self.drawn { coat::dark(self.game) } else { [25, 38, 48] }
     }
 
     /// In Settlers IV the help stands on the board like every other page.

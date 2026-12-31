@@ -70,6 +70,9 @@ pub enum Backdrop {
     Live,
     /// The same, but it is what the page is about: neither veil nor ground of the skin over it.
     Clear,
+    /// What the application draws there, and over it a picture of the skin that leaves a part of it free. It begins at the
+    /// left edge, is as high as the screen and 16:9; what is right of it is free, too.
+    Over(String),
     /// A picture of the skin, or of the application.
     Picture(String),
     /// A picture with places on it. Pages in the same one keep it.
@@ -99,6 +102,11 @@ pub trait Skin {
     fn backdrop(&self, _page: &Page) -> Backdrop {
         let b = &self.theme().backdrop;
         if b.is_empty() { Backdrop::Live } else { Backdrop::Picture(b.clone()) }
+    }
+
+    /// What is seen where nothing is drawn, such as a match that is not there yet.
+    fn dark(&self) -> [u8; 3] {
+        [25, 38, 48]
     }
 
     /// What lies behind the help at the lower edge (see [`Page::told`]), `high` units high, for looks
@@ -870,7 +878,7 @@ pub fn entries_in(all: &[Entry], room: &Room, w: f32, dress: impl Fn(Node) -> No
             let does = note(&e.help).lines(4).begun().wide().least(least, 0.0).spare();
             n.kids.splice(0..0, [name, does]);
         } else {
-            n = together(n);
+            n = together(if w >= COLUMNS { in_columns(n, e) } else { n });
         }
         noted(dress(n), e)
     };
@@ -892,6 +900,33 @@ pub fn entries_in(all: &[Entry], room: &Room, w: f32, dress: impl Fn(Node) -> No
         }
     }
     out
+}
+
+/// From this width on a list of options has two clear columns: the names, and what is set.
+const COLUMNS: f32 = 900.0;
+/// How wide the second is at least. (A long name that is chosen gets what it needs.)
+const SET: f32 = 460.0;
+
+/// Whatever there is to set in a line begins at the same place as in those above and below it.
+fn in_columns(mut n: Node, e: &Entry) -> Node {
+    if let Value::Head = e.value {
+        return n;
+    }
+    // (a line that is pressed may end with the sign that it opens)
+    let opens = e.folds.is_some() && matches!(e.value, Value::Press(_));
+    let mut set = n.kids.split_off(n.kids.len() - 1 - usize::from(opens));
+    match &e.value {
+        Value::Press(name) => set[0] = label(name).lines(1).wide(),
+        // (the button that takes the change back stays at the end)
+        Value::Switch(_) => match &mut set[..] {
+            [both] if matches!(both.kind, Kind::Row { .. }) => both.kids.insert(1, space().wide()),
+            _ => set.push(space().wide()),
+        },
+        _ => {}
+    }
+    set.iter_mut().filter(|s| matches!(s.kind, Kind::Row { .. } | Kind::Choice { .. } | Kind::Slider { .. })).for_each(|s| s.w = Len::Fill(1.0));
+    n.kids.push(row(set).gap(20.0).least(SET, 0.0));
+    n
 }
 
 /// From so many lines on they stand in two columns.

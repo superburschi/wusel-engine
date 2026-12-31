@@ -458,6 +458,7 @@ page-preset-vanilla-short = Comme l’original
 page-preset-vanilla-plus-short = L’original avec des améliorations
 page-preset-recommended-short = Plus de confort, le même jeu
 page-experimental = expérimental
+page-alpha = alpha
 page-experimental-hidden = Plus avec « Montrer l’expérimental »
 page-experimental-on = Montrer
 page-preset-ubo-desc = The Settlers IV avec les valeurs et les règles de l’Ultimate Balance Option (UBO) de Settlers United. Tout le reste comme dans Moderne.

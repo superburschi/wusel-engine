@@ -548,11 +548,10 @@ impl Menu {
         }
         main.extend(self.test_match(Rank::Normal));
         // (ours has little there: help is one step further, among the options)
-        let editor = (can.editor && g != GameId::S1).then(|| self.small("editor", "editor-short", Some(Sign::Brush)));
+        let editor = (can.editor && (ours || g != GameId::S1)).then(|| self.small("editor", "editor-short", Some(Sign::Brush)));
         let options = self.small("options", "options", Some(Sign::Gear));
         if ours {
-            let none = || Item { rank: Rank::Small, ..Item::new(Id::NONE, "") };
-            main.extend([editor.unwrap_or_else(none), options]);
+            main.extend(editor.into_iter().chain([options]));
         } else {
             main.extend([self.small("behind:support", "support", Some(Sign::Ask)), options].into_iter().chain(editor));
         }
@@ -571,10 +570,7 @@ impl Menu {
             main.push(Item { rank: Rank::Normal, ..self.small("quit", "quit", Some(Sign::Cross)) });
         }
         let mut p = Page::new("start", "start", &self.t(&format!("game-{}", tag(g)))).with("main", Body::Items(Items::new("start-main", main)));
-        // (whoever has only this game finds the way to others among the options)
-        if !ours || w.have().iter().filter(|g| BESIDE.contains(g)).count() > 1 {
-            p = p.with("switch", self.small_items("start-switch", vec![self.small("games", "switch-game", Some(Sign::Swap))]));
-        }
+        p = p.with("switch", self.small_items("start-switch", vec![self.small("games", "switch-game", Some(Sign::Swap))]));
         // alone nobody needs to see who is here
         if w.people.len() > 1 || w.together() {
             p = p.with("people", Body::Party(self.party()));
@@ -582,7 +578,14 @@ impl Menu {
         // a version that came while somebody played is said aloud, and what nobody has read; which one this is stands apart
         let this = || named(self.small("news", "news", None), &format!("{} {}", self.t("name"), w.version));
         let news = self.start_news().map(|i| Item { rank: if !w.first && (w.is_new() || w.is_unread()) { Rank::Main } else { Rank::Small }, ..i });
-        if let Some(n) = news.or_else(|| (!w.version.is_empty()).then(this)) {
+        if ours {
+            // (the version is always there, and at the end of its line what somebody has to read)
+            let of = || Item { id: self.id("which-version"), ..named(this(), &format!("{} {} {}", self.t("name"), w.version, self.t("alpha"))) };
+            let all: Vec<Item> = (!w.version.is_empty()).then(of).into_iter().chain(news.filter(|n| n.rank == Rank::Main)).collect();
+            if !all.is_empty() {
+                p = p.with("news", self.small_items("start-news", all));
+            }
+        } else if let Some(n) = news.or_else(|| (!w.version.is_empty()).then(this)) {
             p = p.with("news", self.small_items("start-news", vec![n]));
         }
         if ours {
