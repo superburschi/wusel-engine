@@ -852,6 +852,7 @@ impl Home {
             home.wake();
             home.complete_copies();
             home.resume_settling();
+            seen::names_ahead();
         }
         Ok(home)
     }

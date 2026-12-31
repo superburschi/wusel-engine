@@ -37,6 +37,7 @@ pub mod iv;
 pub mod letters;
 pub mod moss;
 mod names;
+pub use names::Keep;
 pub mod stuff;
 pub mod wl;
 
@@ -79,6 +80,8 @@ pub struct Original {
     fine: bool,
     /// See [`Original::drawn`].
     drawn: bool,
+    /// See [`Original::keeping`].
+    keep: Keep,
 }
 
 impl Original {
@@ -109,13 +112,18 @@ impl Original {
             }
         }
         let named = game == GameId::S2 && ii::has_name(folder, language);
-        Original { game, folder: folder.into(), language: language.into(), theme, named, fine: false, drawn: false }
+        Original { game, folder: folder.into(), language: language.into(), theme, named, fine: false, drawn: false, keep: |_, make| make() }
     }
 
     /// Finer pictures, if the player has put some into the folder of the game: those of the HD patch
     /// for Settlers IV.
     pub fn fine(self, fine: bool) -> Original {
         Original { fine, ..self }
+    }
+
+    /// Where the large name of the game above our own menu is kept.
+    pub fn keeping(self, keep: Keep) -> Original {
+        Original { keep, ..self }
     }
 
     /// Our own menu for this game in place of the one it had: see [`coat`].
@@ -154,6 +162,11 @@ pub fn logo(game: GameId, folder: &Path, language: &str, fine: bool) -> Option<I
         GameId::Wl => wl::logo(folder),
     };
     made.inspect_err(|e| log::info!("no name of {game:?}: {e}")).ok()
+}
+
+/// Its name as our own menu for it shows it: free of what lies around it, and large. False if it has none.
+pub fn make_name(game: GameId, folder: &Path, language: &str, keep: Keep) -> bool {
+    names::of(game, folder, language, keep).inspect_err(|e| log::info!("no name of {game:?}: {e}")).is_ok()
 }
 
 /// The pointer of a game, and the point of it that points.
@@ -258,7 +271,7 @@ impl Skin for Original {
 
     fn pictures(&self) -> Vec<(String, Image)> {
         if self.drawn {
-            return coat::pictures(self.game, &self.folder, &self.language, self.fine);
+            return coat::pictures(self.game, &self.folder, &self.language, self.keep);
         }
         let german = self.language == "de";
         let made = match self.game {

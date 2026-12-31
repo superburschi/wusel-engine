@@ -12,18 +12,42 @@ use wusel_match::GameId;
 /// Of each pixel red, green, blue and how much of it is seen, the colours multiplied with that.
 type Planes = [Vec<f32>; 4];
 
+/// Another number when they are made in another way.
+const FORM: u32 = 1;
+
+/// Making one takes a second or more. Whoever can keep it gets a word for it, which is another one for every name in the files
+/// and every way to make it, and gives back what was kept, or makes it.
+pub type Keep = fn(&str, &dyn Fn() -> Image) -> Image;
+
 /// The name of this game in our menu. German has its own, all others the English one.
-pub fn of(game: GameId, folder: &Path, language: &str) -> Result<Image, String> {
+pub fn of(game: GameId, folder: &Path, language: &str, keep: Keep) -> Result<Image, String> {
     let german = language == "de";
     let own = if german { "de" } else { "en" };
-    let done = match game {
-        GameId::S1 => larger(&closer(&first(&i::raw_name(folder, own)?), 6), 5, 0.36, 9),
-        GameId::S2 => ii::logo(folder, own).map(|n| if german { n } else { orange(n) })?,
-        GameId::S3 => larger(&third(&iii::raw_name(folder, german)?), 3, 0.34, 5),
-        GameId::S4 => larger(&fourth(iv::raw_name(folder, german)?), 6, 0.34, 8),
+    let raw = match game {
+        GameId::S1 => i::raw_name(folder, own)?,
+        GameId::S2 => ii::logo(folder, own)?,
+        GameId::S3 => iii::raw_name(folder, german)?,
+        GameId::S4 => iv::raw_name(folder, german)?,
         GameId::Wl => return Err("it has none of these".into()),
     };
-    Ok(shadowed(&art::trimmed(&done), if game == GameId::S2 { 5.0 } else { 6.0 }))
+    let sum = raw.rgba.iter().fold(0xcbf2_9ce4_8422_2325_u64, |s, b| (s ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3));
+    let make = || {
+        let done = match game {
+            GameId::S1 => larger(&closer(&first(&raw), 6), 5, 0.36, 5),
+            GameId::S2 if german => raw.clone(),
+            GameId::S2 => orange(&raw),
+            GameId::S3 => larger(&third(&raw), 3, 0.36, 3),
+            _ => larger(&fourth(raw.clone()), 6, 0.36, 5),
+        };
+        shadowed(&art::trimmed(&done), if game == GameId::S2 { 5.0 } else { 6.0 })
+    };
+    Ok(keep(&format!("{}-{own}-{sum:016x}-{FORM}", wusel_menu::world::tag(game)), &make))
+}
+
+/// The same for each of these, on a processor of its own.
+fn each_one<const N: usize>(all: [Vec<f32>; N], of: impl Fn(Vec<f32>) -> Vec<f32> + Sync) -> [Vec<f32>; N] {
+    let of = &of;
+    std::thread::scope(|s| all.map(|f| s.spawn(move || of(f))).map(|t| t.join().expect("a plane of a name")))
 }
 
 fn each(i: &Image, of: impl Fn([f32; 3], usize, usize) -> [f32; 4]) -> Image {
@@ -80,10 +104,16 @@ fn third(i: &Image) -> Image {
             false => [r, g.min(r * 0.55), b.min(r * 0.5), red * 255.0],
         }
     });
-    without_small(name, 90)
+    // (a letter of the small word over it is hardly larger than a spot that the leaves leave behind, but it is red)
+    let only_red = name.rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2], if p[0] > p[2] { p[3] } else { 0 }]).collect();
+    let letters = Image { w: name.w, h: name.h, rgba: only_red };
+    let (all, letters) = (without_small(name, 90), without_small(letters, 7));
+    let one = |(a, l): (&[u8], &[u8])| if a[3] >= l[3] { [a[0], a[1], a[2], a[3]] } else { [l[0], l[1], l[2], l[3]] };
+    Image { w: all.w, h: all.h, rgba: all.rgba.chunks_exact(4).zip(letters.rgba.chunks_exact(4)).flat_map(one).collect() }
 }
 
-/// Without the sign beside it that says whose mark it is.
+/// Without the sign beside it that says whose mark it is, and without the light seam that lies around it in the files, as if it
+/// were pressed into the board of the menu.
 fn fourth(mut i: Image) -> Image {
     let w = i.w as usize;
     for (n, p) in i.rgba.chunks_exact_mut(4).enumerate() {
@@ -91,12 +121,32 @@ fn fourth(mut i: Image) -> Image {
             p[3] = 0;
         }
     }
-    i
+    let h = i.h as usize;
+    let of = |i: &Image, n: usize| [0, 1, 2].map(|c| f32::from(i.rgba[n * 4 + c]));
+    let light = |[r, g, b]: [f32; 3]| 0.3 * r + 0.59 * g + 0.11 * b;
+    // (cream, while the contours of the letters are golden)
+    let seam = |c: [f32; 3], least: f32| light(c) > least && c[0] > c[2] + 16.0 && (c[0] - c[1]).abs() < 24.0;
+    for n in 0..w * h {
+        if seam(of(&i, n), 150.0) {
+            i.rgba[n * 4 + 3] = 0;
+        }
+    }
+    // what it passes over into, and its shadow, from outside
+    for _ in 0..2 {
+        let free = |x: usize, y: usize| x >= w || y >= h || i.rgba[(y * w + x) * 4 + 3] < 30;
+        let edge = |n: usize| {
+            let (x, y) = (n % w, n / w);
+            free(x.wrapping_sub(1), y) || free(x + 1, y) || free(x, y.wrapping_sub(1)) || free(x, y + 1)
+        };
+        let goes: Vec<usize> = (0..w * h).filter(|n| i.rgba[n * 4 + 3] >= 30 && edge(*n) && (seam(of(&i, *n), 105.0) || light(of(&i, *n)) < 26.0)).collect();
+        goes.into_iter().for_each(|n| i.rgba[n * 4 + 3] = 0);
+    }
+    without_small(i, 14)
 }
 
 /// The numeral of the English name is pink, that of the German one orange as both are remembered.
-fn orange(i: Image) -> Image {
-    each_seen(&i, |[r, g, b]| if r > 110.0 && b > g + 12.0 { [r, r * 0.42 + g * 0.1, b * 0.08] } else { [r, g, b] })
+fn orange(i: &Image) -> Image {
+    each_seen(i, |[r, g, b]| if r > 110.0 && (b > g + 12.0 || r > 200.0 && g < r * 0.5 && b > r * 0.18) { [r, r * 0.4, r * 0.04] } else { [r, g, b] })
 }
 
 fn each_seen(i: &Image, of: impl Fn([f32; 3]) -> [f32; 3]) -> Image {
@@ -155,16 +205,19 @@ fn larger(i: &Image, k: usize, soft: f32, times: usize) -> Image {
         small[3][to] = f32::from(p[3]);
     }
     let (w, h) = (sw * k, sh * k);
-    let large = small.map(|f| blurred(&stretched(&f, (sw, sh), k), (w, h), k as f32 * soft));
+    let large = each_one(small, |f| blurred(&stretched(&f, (sw, sh), k), (w, h), k as f32 * soft));
     // (some of the colours that the blurring took comes back)
-    let wide: Vec<Vec<f32>> = large.iter().map(|f| blurred(f, (w, h), k as f32 * 0.8)).collect();
-    let mut all: Planes = std::array::from_fn(|c| match c {
-        3 => large[3].clone(),
-        _ => large[c].iter().zip(&wide[c]).map(|(v, w)| (v + (v - w) * 0.45).clamp(0.0, 255.0)).collect(),
+    let [r, g, b, seen] = large;
+    let [r, g, b] = each_one([r, g, b], |f| {
+        let wide = blurred(&f, (w, h), k as f32 * 0.8);
+        f.iter().zip(&wide).map(|(v, w)| (v + (v - w) * 0.45).clamp(0.0, 255.0)).collect()
     });
+    let mut all: Planes = [r, g, b, seen];
     for _ in 0..times {
         all = steeper(all, (w, h), k as f32);
     }
+    // (a little softer than it could be: what is too sharp looks as if it had been made larger)
+    let all = each_one(all, |f| blurred(&f, (w, h), k as f32 * 0.17));
     let mut rgba = Vec::with_capacity(w * h * 4);
     for n in 0..w * h {
         let seen = all[3][n].max(1.0);
@@ -229,7 +282,7 @@ fn steeper(all: Planes, (w, h): (usize, usize), k: f32) -> Planes {
             (ways[0][n], ways[1][n], ways[2][n]) = (gx * gx, gx * gy, gy * gy);
         }
     }
-    let [a, b, c] = ways.map(|f| blurred(&f, (w, h), k * 0.55));
+    let [a, b, c] = each_one(ways, |f| blurred(&f, (w, h), k * 0.55));
     let mut side = vec![0.0f32; w * h];
     for y in 1..h - 1 {
         for x in 1..w - 1 {
@@ -241,7 +294,7 @@ fn steeper(all: Planes, (w, h): (usize, usize), k: f32) -> Planes {
             side[n] = (-1.2 * (cos * cos * xx + 2.0 * cos * sin * xy + sin * sin * yy)).clamp(-1.0, 1.0);
         }
     }
-    all.map(|f| {
+    each_one(all, |f| {
         let mut out = f.clone();
         for y in 1..h - 1 {
             for x in 1..w - 1 {
@@ -322,7 +375,7 @@ mod tests {
             let Some(folder) = wusel_match::files::folder(game) else { continue };
             for language in ["de", "en"] {
                 let begun = std::time::Instant::now();
-                let name = match of(game, &folder, language) {
+                let name = match of(game, &folder, language, |_, make| make()) {
                     Ok(name) => name,
                     // (not every edition has every language)
                     Err(e) => {
