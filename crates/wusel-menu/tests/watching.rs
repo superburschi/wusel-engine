@@ -232,9 +232,9 @@ fn resume(count: u8) -> Page {
     let columns = vec![
         column("", Len::Units(56.0), 56.0, 0.0, 0),
         column("Settlement", Len::Fill(1.0), 200.0, 0.0, 0),
-        column("People", Len::Units(150.0), 130.0, 0.0, 3),
-        column("Settlers", Len::Units(110.0), 90.0, 1.0, 2),
-        column("Soldiers", Len::Units(110.0), 90.0, 1.0, 1),
+        column("People", Len::Units(150.0), 130.0, 0.0, 1),
+        column("Settlers", Len::Units(110.0), 90.0, 1.0, 3),
+        column("Soldiers", Len::Units(110.0), 90.0, 1.0, 2),
         column("Team", Len::Units(130.0), 110.0, 0.0, 0),
         column("Who plays", Len::Units(370.0), 270.0, 0.0, 0),
     ];
@@ -264,6 +264,9 @@ fn all_settlements_can_be_chosen() {
             for count in [2, 8, 20] {
                 let ui = alone(skin, "en", screen, resume(count));
                 assert_eq!(ui.problems(), Vec::<String>::new(), "{count}, {name}, {skin}");
+                if ["desktop", "tv", "uhd"].contains(&name) {
+                    assert!(ui.texts().iter().any(|t| &*t.text == "Africans"), "{count}, {name}, {skin}: which tribe it is");
+                }
                 let (p, s) = (ui.panels()[0], ui.screen());
                 let foot = ui.rect(id("foot").at(0)).unwrap();
                 assert!(foot.bottom() <= p.bottom() && p.bottom() <= s.h, "{count}, {name}, {skin}: {foot:?} {p:?}");

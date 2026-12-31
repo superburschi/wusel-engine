@@ -318,11 +318,18 @@ fn resume(p: &People, page: &Page, room: &Room, high: f32) -> Node {
     };
     let rows: Vec<Node> = p.rows.iter().map(one).collect();
     let mut kids = vec![label(&page.title).role(Role::Head), note(&page.note).lines(2)];
-    let wide = (room.w - 40.0).min(1180.0);
     let mut columns = p.columns.clone();
-    if wide < 1000.0 {
-        columns.iter_mut().filter(|c| matches!(c.w, Len::Units(_))).for_each(|c| c.w = Len::Units(c.least));
-    }
+    // (with teams there are more of them, and the tribe would be the first to go: the page is wider then, and where there is no room for
+    // that each has a little less; under fingers who plays there keeps its own, for that is a choice with a long name between two large
+    // arrows)
+    let needs: f32 = columns.iter().map(|c| if let Len::Units(w) = c.w { w } else { c.least } + 24.0).sum::<f32>() + 80.0;
+    let wide = (room.w - 40.0).min(needs.max(1180.0));
+    let narrow = match columns.len() {
+        _ if wide >= needs.max(1000.0) => 0,
+        n if wide >= 1000.0 && room.touch => n - 1,
+        n => n,
+    };
+    columns[..narrow].iter_mut().filter(|c| matches!(c.w, Len::Units(_))).for_each(|c| c.w = Len::Units(c.least));
     // (the rows move where there is no room for all, what is above and below them stays)
     kids.push(table(p.id, columns, rows).height(Len::Fit).most(0.0, high));
     if let Some(Body::Story { text, .. }) = page.part("news") {

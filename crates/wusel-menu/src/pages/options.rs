@@ -101,6 +101,12 @@ impl Menu {
         (is_trial(o) && !chosen || waits) && !self.experiments()
     }
 
+    /// Whoever looks for something by its name finds it also while it is only being tried out, with the sign for that, and can
+    /// turn it on. (What waits for Settlers IV does nothing there as long as nobody has asked for such things.)
+    fn can_be_tried(&self, o: &Opt) -> bool {
+        is_trial(o) && !wusel_options::WAITING.contains(&&*o.key)
+    }
+
     /// People to play that nobody is offered now.
     pub(crate) fn hides_tribes(&self, s: &Setup) -> bool {
         let of = |o: &Opt| o.rule && is_trial(o) && self.left_out(o) && self.fits_game(o, tag(s.rules()));
@@ -837,7 +843,7 @@ impl Menu {
         };
         // (over a match also those of other games: their heading says so)
         let only = self.world.alone().map_or("", tag);
-        let mut hits: Vec<&Opt> = self.world.options.iter().filter(|x| self.fits_game(x, only) && !self.left_out(x)).filter(hit).collect();
+        let mut hits: Vec<&Opt> = self.world.options.iter().filter(|x| self.fits_game(x, only) && (!self.left_out(x) || self.can_be_tried(x))).filter(hit).collect();
         if let Some(n) = hits.iter().position(|o| self.is_elsewhere(o)) {
             hits.remove(n);
             if !hits.iter().any(|o| self.is_menu(o)) {

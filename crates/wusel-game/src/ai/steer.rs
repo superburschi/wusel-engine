@@ -212,9 +212,10 @@ pub fn can_want(btype: u16) -> bool {
 impl PlayerAi {
     /// It does something about it when it is stuck: brings what it has begun to an end, gives
     /// up a building for the goods in it, looks for land all around. The original's computer
-    /// players then stand still for the rest of the match.
+    /// players then stand still for the rest of the match. (The hard one of a free match is ours, whatever the rules say of the
+    /// others: `Tweaks::sturdy_computers`.)
     pub(super) fn sturdy(&self, g: &Game) -> bool {
-        self.steer.is_some() || g.tweaks.sturdy_computers && !self.classic
+        self.steer.is_some() || !self.classic && (g.tweaks.sturdy_computers || self.level > 2 && !g.script.setup.campaign)
     }
 
     /// A lever's value, `None` without steering.

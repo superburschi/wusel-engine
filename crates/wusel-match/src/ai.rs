@@ -73,7 +73,7 @@ use wusel_s2::data::BuildingType as S2Building;
 use wusel_s2::geometry::Pt as S2Place;
 
 /// The computer player of Settlers IV. It is part of that game's rules: every
-/// machine runs it, and old savegames contain it. (With `Tweaks::sturdy_computers` off it plays as
+/// machine runs it, and old savegames contain it. (With `Tweaks::sturdy_computers` off its easy and normal levels play as
 /// the original's.)
 pub const S4_OWN: &str = "s4";
 
@@ -274,6 +274,12 @@ pub struct Computer {
 pub const MOST_RECIPE: usize = 16 << 10;
 
 impl Computer {
+    /// The hard one of Settlers IV: it is ours in every match, whatever the rules say of the easy and the normal one
+    /// (`sturdy_computers`).
+    pub(crate) fn is_ours(&self) -> bool {
+        self.ai == S4_OWN && self.level > 2
+    }
+
     /// Without more cheats than it always has.
     pub fn new(ai: &str, level: u8) -> Computer {
         let known = get(ai);
@@ -477,9 +483,8 @@ pub trait Ai: Send + Sync {
     }
 
     /// Whether it begins with more than a person where the game gives its computer players more: the start of
-    /// Settlers IV. Only those that play as in the original do; `improved`: the usual one plays better than that in this
-    /// match. The host can choose otherwise ([`crate::setup::Setup::set_start_goods`]).
-    fn wants_start_goods(&self, _level: u8, _improved: bool) -> bool {
+    /// Settlers IV. Only those that play as in the original do. The host can choose otherwise ([`crate::setup::Setup::set_start_goods`]).
+    fn wants_start_goods(&self, _level: u8) -> bool {
         false
     }
 
@@ -775,8 +780,8 @@ impl Ai for S4Own {
         true
     }
 
-    fn wants_start_goods(&self, level: u8, improved: bool) -> bool {
-        self.0.id == S4_CLASSIC || level < 3 || !improved
+    fn wants_start_goods(&self, level: u8) -> bool {
+        self.0.id == S4_CLASSIC || level < 3
     }
 
     /// Never called: the rules run it.

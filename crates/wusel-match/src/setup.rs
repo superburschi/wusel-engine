@@ -1299,8 +1299,7 @@ impl Setup {
     /// Whether this computer player begins like a person here as long as the host says nothing: all of Settlers IV do
     /// but those that play as in the original.
     pub fn begins_plain(&self, computer: &Computer) -> bool {
-        let improved = wusel_options::value_in(&self.options, "sturdy_computers") != 0;
-        self.map.game == GameId::S4 && !self.campaign && ai::find(computer).is_some_and(|a| !a.wants_start_goods(computer.level, improved))
+        self.map.game == GameId::S4 && !self.campaign && ai::find(computer).is_some_and(|a| !a.wants_start_goods(computer.level))
     }
 
     /// Whether the computer player of this place begins as it does while the host says nothing ([`Setup::begins_plain`]).
@@ -1761,7 +1760,7 @@ impl Setup {
     pub fn builder(&self, computer: &Computer, tribe: Tribe) -> Option<Computer> {
         // (building orders are made for a war with goods to begin with, and the original's computer players have none)
         let value = |key| wusel_options::value_in(&self.options, key);
-        let orders = !self.campaign && self.map.game == GameId::S4 && matches!(self.goods, 2 | 3) && value("sturdy_computers") != 0 && value("goal") == 0;
+        let orders = !self.campaign && self.map.game == GameId::S4 && matches!(self.goods, 2 | 3) && (value("sturdy_computers") != 0 || computer.is_ours()) && value("goal") == 0;
         ai::builder(computer, tribe).filter(|_| orders)
     }
 
@@ -1770,8 +1769,7 @@ impl Setup {
     pub fn plays_improved(&self, computer: &Computer, tribe: Tribe) -> bool {
         // (`wusel_game::ai::PlayerAi::plain`; `tests/improved.rs` compares both)
         const WITHOUT_ORDER: [u8; 2] = [2, 4];
-        let sturdy = !self.campaign && self.map.game == GameId::S4 && wusel_options::value_in(&self.options, "sturdy_computers") != 0;
-        let plain = sturdy && computer.ai == ai::S4_OWN && computer.level > 2 && tribe.game == GameId::S4 && WITHOUT_ORDER.contains(&tribe.number);
+        let plain = !self.campaign && self.map.game == GameId::S4 && computer.is_ours() && tribe.game == GameId::S4 && WITHOUT_ORDER.contains(&tribe.number);
         plain || self.builder(computer, tribe).is_some()
     }
 
