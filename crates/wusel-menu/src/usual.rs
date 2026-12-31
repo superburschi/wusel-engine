@@ -1554,8 +1554,9 @@ fn typing(page: &Page, room: &Room) -> Node {
     let groups: Vec<Node> = [("main", "always"), ("cheats", "with-cheats")].into_iter().filter_map(|(s, o)| group(s, o)).collect();
     let wide = (room.w - 40.0).min(if groups.len() > 1 { 1400.0 } else { 760.0 });
     let columns = match <[Node; 2]>::try_from(groups) {
-        // (both the same, whatever stands in them: long words of one would push the other out)
-        Ok([main, cheats]) if wide >= 1000.0 => {
+        // (both the same, whatever stands in them: long words of one would push the other out; with the
+        // largest letters such a word needs more than half)
+        Ok([main, cheats]) if room.w >= 1500.0 => {
             let half = Len::Part(0.485);
             row(vec![main.width(half), space().wide(), cheats.width(half)]).align(Align::Start, Align::Start)
         }
