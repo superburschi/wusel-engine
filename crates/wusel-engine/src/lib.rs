@@ -63,6 +63,7 @@ pub mod online;
 pub mod platform;
 pub mod input;
 mod fingers;
+mod flat;
 mod hands;
 mod hold;
 mod hurry;

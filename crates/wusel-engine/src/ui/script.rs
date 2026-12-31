@@ -1074,13 +1074,10 @@ mod tests {
         assert_eq!(at(600, 9000), ("0".into(), 13));
     }
 
-    /// The hint of the letter breaks where the original's does, and goes with the letter at the click
-    /// (with the installed game only).
+    /// The hint of the letter goes with the letter at the click (with the installed game only).
     #[test]
     fn the_hint_of_the_letter() {
-        let mut letters = crate::text::TextRenderer::new().unwrap();
         let text = "Click here to open/close the messages window";
-        assert_eq!(super::super::hint(&mut letters, text, 296.0), ["Click here to open/close the messages", "window"]);
         let Some(dir) = wusel_formats::install::find() else { return };
         let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
         let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();

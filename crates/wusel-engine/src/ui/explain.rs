@@ -1,30 +1,20 @@
 //! What a button is called and what The Settlers IV says about it, in one box of the interface
 //! (the option `explain_beside`): below the pointer as soon as that rests; or close to the button,
-//! always at the same place for the same one, and never over it. It has the frame of the panel or
-//! only a thin line around it. Without the option it is as in the original: a yellow label at the pointer, and letters over the land in the
-//! lower right corner.
+//! always at the same place for the same one, and never over it, for a finger. It looks like all else over
+//! the land ([`super::flat`]). Without the option the name is at the pointer and the rest in the
+//! lower right corner, as in the original.
 
 use super::edges::WIDTH;
-use super::glance::{UNDER, outline};
+use super::flat::{self, Letters};
 use super::{Ui, tables};
 use crate::objects::{Sets, SpriteCache};
-use crate::sprite::{Batch, SpriteRef};
-use crate::text::{Align, TextRenderer};
+use crate::sprite::Batch;
+use crate::text::Align;
 
 type Rect = [f32; 4];
 
-/// The letters of a name, which are bold above a text, and of that text.
-const NAME: u8 = 9;
-const HEADING: u8 = 7;
-/// The longest line, and what is left free: left, above and below, right. With the panel's frame,
-/// which is wider at the right, and with a line.
-const WIDEST: f32 = 250.0;
-const FRAMED: [f32; 3] = [14.0, 10.0, 21.0];
-const LINED: [f32; 3] = [7.0, 5.0, 7.0];
-/// The value of the option for the panel's frame.
-const FRAME: i32 = 1;
-/// The one for a box at the pointer.
-const POINTER: i32 = 3;
+/// The longest line.
+const WIDEST: f32 = 306.0;
 /// How far below the pointer it is, so that the arrow does not hide it, and above.
 const BELOW: f32 = 22.0;
 const ABOVE: f32 = 6.0;
@@ -39,14 +29,9 @@ const PANEL: [u16; 7] = [0, 2, 3, 4, 5, 6, 8];
 /// panel.
 const SHOULDER: f32 = 134.0;
 
-/// What is left free in a box, as the player wants it.
-pub(super) fn note_edge() -> [f32; 3] {
-    if crate::options::value("explain_beside") == FRAME { FRAMED } else { LINED }
-}
-
 /// The box is at the pointer. (A finger would lie on it.)
 pub(super) fn at_pointer(touch: bool) -> bool {
-    !touch && crate::options::value("explain_beside") == POINTER
+    !touch && crate::options::on("explain_beside")
 }
 
 /// Where a box of this size is there: below the pointer, or above it where the view ends.
@@ -141,16 +126,6 @@ impl Ui {
         self.panel_parts().any(|part| inside(part, (x, y)))
     }
 
-    /// The ground of such a box.
-    pub(super) fn draw_note(&self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef, all: Rect) {
-        if note_edge() == FRAMED {
-            self.draw_box(gpu, cache, sets, batch, all);
-        } else {
-            self.draw_ground(gpu, cache, sets, batch, all);
-            outline(batch, white, all, UNDER);
-        }
-    }
-
     fn draw_members(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y]: [f32; 2], all: &[(super::sidebars::Member, usize)]) {
         for (i, (who, count)) in all.iter().enumerate() {
             let at = [x + FIGURE[0] * (i % IN_ROW) as f32, y + FIGURE[1] * (i / IN_ROW) as f32];
@@ -160,8 +135,8 @@ impl Ui {
     }
 
     /// The box about what the pointer is on.
-    pub(super) fn draw_explanation(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
-        let pad = note_edge();
+    pub(super) fn draw_explanation(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch) {
+        let pad = flat::PAD;
         let Some((n, more, custom)) = self.tip.clone().filter(|_| self.label.spot().is_some()) else { return };
         let Some((thing, area)) = self.pointed() else { return };
         let name = custom.unwrap_or_else(|| self.text_id(n));
@@ -170,11 +145,10 @@ impl Ui {
         if !super::has_long_help() || text == name {
             text = "";
         }
-        let mut lines: Vec<(String, u8)> = Vec::new();
-        let above = if text.is_empty() { NAME } else { HEADING };
-        for (words, font) in [(name, above), (text, NAME)] {
+        let mut lines: Vec<(String, Letters)> = Vec::new();
+        for (words, font) in [(name, flat::TITLE), (text, flat::TEXT)] {
             if !words.is_empty() {
-                let all = crate::painter::wrap(words, WIDEST, |s| self.text.line_width(s, font));
+                let all = flat::lines(&mut self.text, words, WIDEST, font);
                 lines.extend(all.into_iter().map(|l| (l, font)));
             }
         }
@@ -184,10 +158,10 @@ impl Ui {
         // (who is in a group, so many beside each other, between its name and the text)
         let members = self.told_members.clone();
         let rows = members.len().div_ceil(IN_ROW) as f32;
-        let wide = lines.iter().map(|(l, font)| self.text.line_width(l, *font)).fold(FIGURE[0] * members.len().min(IN_ROW) as f32, f32::max).ceil();
+        let wide = lines.iter().map(|(l, font)| self.text.wide(l, font.0, font.1)).fold(FIGURE[0] * members.len().min(IN_ROW) as f32, f32::max).ceil();
         let between = if name.is_empty() || text.is_empty() { 0.0 } else { 4.0 };
-        let high: f32 = lines.iter().map(|l| TextRenderer::line_height(l.1)).sum::<f32>() + between + rows * FIGURE[1];
-        let size = [wide + pad[0] + pad[2], high + 2.0 * pad[1]];
+        let high: f32 = lines.len() as f32 * flat::LINE + between + rows * FIGURE[1];
+        let size = [wide + 2.0 * pad[0], high + 2.0 * pad[1]];
         let screen = [self.screen.0 as f32, self.screen.1 as f32];
         let spot = self.label.spot().filter(|_| at_pointer(self.touch));
         let (y, area, bottom) = match area {
@@ -205,7 +179,7 @@ impl Ui {
             None => place(thing, y, area, size, [screen[0], bottom]),
         };
         let all = [x, y, size[0], size[1]];
-        self.draw_note((device, queue), cache, sets, batch, white, all);
+        self.draw_label((device, queue), cache, batch, all);
         let mut at = y + pad[1];
         for (i, (line, font)) in lines.iter().enumerate() {
             if i > 0 && lines[i - 1].1 != *font {
@@ -213,9 +187,9 @@ impl Ui {
                 self.draw_members((device, queue), cache, sets, batch, [x + pad[0], at], &members);
                 at += rows * FIGURE[1];
             }
-            let h = TextRenderer::line_height(*font);
-            self.text.draw(device, queue, &mut cache.atlas, batch, line, *font, [x + pad[0], at, wide, h], Align::Left, false, false);
-            at += h;
+            let colour = if *font == flat::TITLE { flat::NAME } else { flat::INK };
+            self.say((device, queue), cache, batch, line, *font, colour, [x + pad[0], at, flat::LINE]);
+            at += flat::LINE;
         }
     }
 }

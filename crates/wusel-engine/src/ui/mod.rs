@@ -21,6 +21,7 @@ mod fifty;
 pub(crate) mod finder;
 #[cfg(test)]
 mod fits;
+mod flat;
 pub mod glance;
 pub mod guise;
 pub mod held;
@@ -579,6 +580,7 @@ pub struct Ui {
     /// The Dark Tribe's houses on its build page: set, image, grey, size.
     small_pics: HashMap<(u32, usize, bool, u32, u32), SpriteRef>,
     white: Option<SpriteRef>,
+    boxes: crate::flat::Boxes,
     /// Pointer position (for slider drags).
     pointer: (f32, f32),
     /// Script messages, tutorial window, clock, banner, briefing.
@@ -851,6 +853,7 @@ impl Ui {
             grey_pics: HashMap::new(),
             small_pics: HashMap::new(),
             white: None,
+            boxes: Default::default(),
             pointer: (0.0, 0.0),
             script: Default::default(),
             glance: Default::default(),
@@ -2013,13 +2016,13 @@ impl Ui {
         }
         self.draw_extras(device, queue, cache, sets, batch, &white);
         self.above_window = batch.len();
-        self.draw_pulse(device, queue, cache, batch, &white);
+        self.draw_pulse(device, queue, cache, batch);
         self.draw_news((device, queue), cache, sets, batch, &white);
         self.draw_glance(device, queue, cache, sets, batch, &white);
         self.draw_script(device, queue, cache, sets, batch, &white);
-        self.draw_tooltip(device, queue, cache, sets, batch, &white);
-        self.draw_pulse_told(device, queue, cache, batch, &white);
-        self.draw_beside_held((device, queue), cache, sets, batch, &white);
+        self.draw_tooltip(device, queue, cache, sets, batch);
+        self.draw_pulse_told(device, queue, cache, batch);
+        self.draw_beside_held((device, queue), cache, batch);
     }
 
     /// Horizontal bars in an owner-drawn area (statistics).
@@ -2066,12 +2069,11 @@ impl Ui {
     /// The explanation of what is under the pointer in the bottom-right
     /// corner (the size of container 73, taller for long translations), above
     /// the messages if they reach that far, and the label with its name at the
-    /// pointer; or both in one box.
-    fn draw_tooltip(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
-        const FONT: u8 = HINT;
+    /// pointer; or both in one box. Where they are is as in the original, not how they look ([`flat`]).
+    fn draw_tooltip(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch) {
         if crate::options::on("explain_beside") {
             self.explained = None;
-            return self.draw_explanation((device, queue), cache, sets, batch, white);
+            return self.draw_explanation((device, queue), cache, sets, batch);
         }
         if let Some((_, ext, _)) = self.tip {
             let text = self.about.clone().unwrap_or_else(|| self.text_id(ext));
@@ -2083,20 +2085,17 @@ impl Ui {
             && since.elapsed() < crate::label::STAYS
         {
             if !text.trim().is_empty() {
-                let (w, h) = self.container(73).map_or((296.0, 98.0), |c| (f32::from(c.width), f32::from(c.height)));
-                let line = TextRenderer::line_height(FONT);
-                let lines = hint(&mut self.text, &text, w);
-                let h = h.max(lines.len() as f32 * line + 8.0);
+                let w = HINT.min(screen.0 as f32);
+                let lines = flat::lines(&mut self.text, text.trim(), w - 2.0 * flat::PAD[0], flat::TEXT);
+                let h = lines.len() as f32 * flat::LINE + 2.0 * flat::PAD[1];
                 // (above the messages, where they take the whole edge)
-                let x = screen.0 as f32 - w;
+                let x = (screen.0 as f32 - w - EDGE).max(0.0);
                 let below = self.messages_top_at(x + 1.0).unwrap_or(screen.1 as f32);
                 // (nor on the second view)
-                let y = self.view_in_land().map_or(below, |view| below.min(view[1])) - h;
-                // the original's dither over the view
-                batch.push_rect(white, [x, y, w, h], [0, 0, 0, 128]);
+                let y = self.view_in_land().map_or(below, |view| below.min(view[1])) - h - EDGE;
+                self.draw_label((device, queue), cache, batch, [x, y, w, h]);
                 for (i, l) in lines.iter().enumerate() {
-                    let r = [x + 4.0, y + 2.0 + i as f32 * line, w, line];
-                    self.text.draw(device, queue, &mut cache.atlas, batch, l, FONT, r, Align::Left, false, false);
+                    self.say((device, queue), cache, batch, l, flat::TEXT, flat::INK, [x + flat::PAD[0], y + flat::PAD[1] + i as f32 * flat::LINE, flat::LINE]);
                 }
             }
         }
@@ -2105,19 +2104,16 @@ impl Ui {
         if let Some(at) = self.label.spot()
             && !name.is_empty()
         {
-            crate::label::draw(device, queue, &mut cache.atlas, &mut self.text, batch, white, &name, at, screen.0 as f32, 1.0);
+            let size = self.name_size(&name);
+            let at = explain::under(at, size, [screen.0 as f32, screen.1 as f32]);
+            self.draw_name((device, queue), cache, batch, &name, at);
         }
     }
 }
 
-/// The letters of the long explanations.
-const HINT: u8 = 6;
-
-/// The lines of a long explanation in a box as wide as this: they end as far from its edge as they
-/// begin, and so where the original's do.
-fn hint(letters: &mut TextRenderer, text: &str, wide: f32) -> Vec<String> {
-    crate::painter::wrap(text, wide - 8.0, |s| letters.line_width(s, HINT))
-}
+/// How wide the box with a long explanation is, and how far from the edges of the screen.
+const HINT: f32 = 330.0;
+const EDGE: f32 = 10.0;
 
 /// Things are explained, not only named ("extended tooltips"; the menus go by it as well).
 fn has_long_help() -> bool {

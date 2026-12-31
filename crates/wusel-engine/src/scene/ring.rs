@@ -13,7 +13,6 @@ use super::hand::Mods;
 use super::Scene;
 use super::eye::Eye;
 use crate::gpu::Gpu;
-use crate::label;
 use crate::mil_view::{SelKind, sel_kind};
 use crate::options;
 use crate::text::{Align, TextRenderer};
@@ -250,13 +249,11 @@ impl Scene {
         for (order, place, chosen) in buttons {
             self.ui.draw_order(on, &mut self.sprites, &mut self.sets, &mut self.ui_batch, &white, order, place, chosen);
         }
-        let (atlas, batch) = (&mut self.sprites.atlas, &mut self.ui_batch);
-        let wide = self.ui.text.width(on.0, on.1, atlas, &name, label::FONT) + 4.0;
+        let [wide, high] = self.ui.name_size(&name);
         let ((x, y), far) = named;
         // (below it where the view ends)
-        let top = if y - far - label::HIGH >= 0.0 { y - far - label::HIGH } else { y + far };
-        // (the label hangs so far below the pointer)
-        let hangs = (x - wide / 2.0, top - 18.0);
-        label::draw(on.0, on.1, atlas, &mut self.ui.text, batch, &white, &name, hangs, w as f32, 1.0);
+        let top = if y - far - high >= 0.0 { y - far - high } else { y + far };
+        let left = (x - wide / 2.0).min(w as f32 - wide).max(0.0);
+        self.ui.draw_name(on, &mut self.sprites, &mut self.ui_batch, &name, [left.round(), top.round()]);
     }
 }
