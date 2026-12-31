@@ -995,7 +995,7 @@ pub fn settings(all: &[Entry], w: f32, room: &Room) -> Node {
 const PLACE: f32 = 220.0;
 
 /// What is set takes no more than this where there is something beside it.
-const SET_AT_MOST: f32 = 460.0;
+const SET_AT_MOST: f32 = 520.0;
 
 fn setting(e: &Entry, w: f32, (found, tells): (bool, bool), is_tried: bool) -> Node {
     let first = w * if tells { 0.3 } else if found { 0.36 } else { 0.42 };
@@ -1036,7 +1036,7 @@ fn set(e: &Entry, w: f32) -> Node {
             let few = Node::new(Kind::Choice { names: names.clone(), at: *at, open: true, tabs: false });
             Node { fine: e.fine, shut: e.shut, ..few }.id(e.id)
         }
-        Value::Choice { .. } | Value::Few { .. } => control_of(e).width(Len::Units(w.min(560.0))),
+        Value::Choice { .. } | Value::Few { .. } => control_of(e).width(Len::Units(w.min(640.0))),
         Value::Slider { .. } | Value::Text { .. } | Value::Keys { .. } => control_of(e).width(Len::Units(w.min(480.0))),
         _ => control_of(e),
     }

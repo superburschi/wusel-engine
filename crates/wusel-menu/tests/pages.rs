@@ -382,6 +382,8 @@ fn the_table_says_all_slots_and_ids() {
         ("balance", "filter"),
         // (with a second person)
         ("start", "people"),
+        // (only if there is something experimental)
+        ("options", "tries"),
         // (only if there are many)
         ("match-rules", "search"),
         // (only in the menu of Settlers IV)
