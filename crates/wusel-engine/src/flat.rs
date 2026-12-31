@@ -36,6 +36,17 @@ pub(crate) type Look = (u32, u32, [u8; 4], [u8; 4]);
 pub(crate) const SIGN: Look = (12, 2, GROUND, AROUND);
 pub(crate) const TIP: Look = (8, 1, [LABEL[0], LABEL[1], LABEL[2], DARK], AROUND);
 
+/// A button, that under the pointer, and the chosen one; and the letters on that.
+pub(crate) const BUTTON: Look = (8, 1, [0x3d, 0x45, 0x29, 0xe8], [0x5d, 0x67, 0x40, 0xff]);
+pub(crate) const OVER: Look = (8, 1, [0x55, 0x60, 0x3a, 0xff], [0xff, 0xd7, 0x6a, 0xff]);
+pub(crate) const CHOSEN: Look = (8, 1, [0x5a, 0x54, 0x23, 0xf0], [0xc9, 0x8f, 0x2e, 0xff]);
+
+/// The same where everything is so many times as large.
+pub(crate) fn larger((round, thick, ground, around): Look, k: f32) -> Look {
+    let times = |v: u32| (v as f32 * k).round().max(1.0) as u32;
+    (times(round), times(thick), ground, around)
+}
+
 /// The pictures of boxes that have been drawn.
 #[derive(Default)]
 pub(crate) struct Boxes(HashMap<Look, SpriteRef>);
@@ -103,6 +114,11 @@ mod tests {
         has("panel.ink", &INK);
         has("panel.note", &QUIET);
         has("chosen.ink", &NAME);
+        has("button.fill ", &BUTTON.2);
+        has("button.line_color", &BUTTON.3[..3]);
+        has("focus.fill", &OVER.2[..3]);
+        has("focus.line_color", &OVER.3[..3]);
+        has("chosen.line_color", &CHOSEN.3[..3]);
         has("accent", &NOTICE);
         assert!(theme.lines().any(|l| l.starts_with("bubble.fill ") && l.contains(&LABEL.map(|v| format!("{v:02x}")).concat())));
     }

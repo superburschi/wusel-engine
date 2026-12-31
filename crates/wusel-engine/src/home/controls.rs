@@ -913,7 +913,7 @@ mod tests {
             (Key::F6, ["", "", ""]),
             (Key::F7, ["", "", ""]),
             (Key::F8, ["statistics", "standing", ""]),
-            (Key::F9, ["switch_look", "next_look", "previous_look"]),
+            (Key::F9, ["switch_look", "", ""]),
             (Key::F10, ["choose_size", "next_size", "previous_size"]),
             (Key::F11, ["global.fullscreen", "", ""]),
             (Key::F12, ["skip_minute", "", "global.screenshot"]),

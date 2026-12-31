@@ -108,9 +108,7 @@ const TABLE: &[Line] = {
         (A(ZoomOut), "WheelDown", "", Some("PageDown"), "PadLeftTrigger+PadRightStickDown", "PadLeftBumper"),
         (A(ZoomReset), "", "NumpadDivide", None, "PadRightStick", "PadRightStick"),
         // (does nothing without its option)
-        (A(SwitchLook), "F7", "", None, "", ""),
-        (A(NextLook), "", "", None, "PadLeftTrigger+PadRight", ""),
-        (A(PreviousLook), "", "", None, "", ""),
+        (A(SwitchLook), "F7", "", None, "PadLeftTrigger+PadRight", ""),
         (A(ChooseSize), "", "", None, "", ""),
         (A(NextSize), "", "", None, "", ""),
         (A(PreviousSize), "", "", None, "", ""),

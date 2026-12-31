@@ -138,11 +138,10 @@ pub enum Action {
     TiltDown,
     /// On one's own feet through the land in 3D, or back up.
     Walk,
-    /// The choice of graphics opens or closes; or the next ones at once, or those before.
+    /// The next graphics, one after the other.
     SwitchLook,
-    NextLook,
-    PreviousLook,
-    /// The same for how large everything is that lies upon the land.
+    /// The choice of how large everything is that lies upon the land opens or closes; or the next size at once, or the
+    /// one before.
     ChooseSize,
     NextSize,
     PreviousSize,
@@ -377,9 +376,7 @@ const PANELS: &[Row] = &[
     (Action::PreviousTab, "previous_tab", "Previous page of the panel", Use::Press),
     (Action::NextTab, "next_tab", "Next page of the panel", Use::Press),
     (Action::Details, "details", "Details", Use::Press),
-    (Action::SwitchLook, "switch_look", "Choose the graphics", Use::Press),
-    (Action::NextLook, "next_look", "Next graphics", Use::Press),
-    (Action::PreviousLook, "previous_look", "Previous graphics", Use::Press),
+    (Action::SwitchLook, "switch_look", "Next graphics", Use::Press),
     (Action::ChooseSize, "choose_size", "Size of the interface", Use::Press),
     (Action::NextSize, "next_size", "Next size", Use::Press),
     (Action::PreviousSize, "previous_size", "Previous size", Use::Press),

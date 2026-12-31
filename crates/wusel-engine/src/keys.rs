@@ -240,8 +240,6 @@ const TABLE: &[Line] = {
         (A(TiltDown), "Ctrl+ArrowDown", "", "", "PadNorth+PadRightStickDown"),
         (A(Walk), "Ctrl+KeyW", "", "", ""),
         (A(SwitchLook), "", "", "", ""),
-        (A(NextLook), "", "", "", ""),
-        (A(PreviousLook), "", "", "", ""),
         (A(ChooseSize), "", "", "", ""),
         (A(NextSize), "", "", "", ""),
         (A(PreviousSize), "", "", "", ""),
@@ -442,7 +440,7 @@ impl Rules {
             "global.screenshot" | "global.report" => !self.more,
             "match.faster" | "match.slower" | "match.normal_speed" => !self.speed,
             "match.turn_map" | "match.turn_left" | "match.turn_right" | "match.tilt_up" | "match.tilt_down" | "match.walk" => !self.solid,
-            "match.switch_look" | "match.next_look" | "match.previous_look" => !self.look,
+            "match.switch_look" => !self.look,
             "match.chains" => !self.chains,
             "match.standing" => !self.standing,
             "match.s4_settings" => !self.settings,
@@ -941,8 +939,6 @@ mod tests {
         let o = |own| k.action(own);
         for (key, mods, action) in [
             (Key::F9, NONE, A::SwitchLook),
-            (Key::F9, SHIFT, A::NextLook),
-            (Key::F9, CTRL, A::PreviousLook),
             (Key::F10, NONE, A::ChooseSize),
             (Key::F10, SHIFT, A::NextSize),
             (Key::F10, CTRL, A::PreviousSize),

@@ -2977,7 +2977,7 @@ fn table_wish(r: &mut Running, wish: table::Out) {
             return;
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
-        table::Out::SwitchLook => return look_choice::turn(r, fade::Who::Table, look_choice::Kind::Looks),
+        table::Out::SwitchLook => return look_choice::next(r, fade::Who::Table),
         table::Out::Display(action) => return look_choice::act(r, fade::Who::Table, action),
         table::Out::RelationColours => match table::turn_colors() {
             Some(text) => Ok(text),
@@ -3071,7 +3071,7 @@ fn beside_wish(r: &mut Running, wish: table::Out) {
             return;
         }
         table::Out::Saves { load } => return home::saving::open(r, load),
-        table::Out::SwitchLook => return look_choice::turn(r, fade::Who::Beside, look_choice::Kind::Looks),
+        table::Out::SwitchLook => return look_choice::next(r, fade::Who::Beside),
         table::Out::Display(action) => return look_choice::act(r, fade::Who::Beside, action),
         table::Out::RelationColours => match table::turn_colors() {
             Some(text) => text,
@@ -4354,7 +4354,7 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
                 sc.find_settlers(t, m);
             }
         }
-        ui::UiEvent::SwitchLook => look_choice::turn(r, fade::Who::Scene, look_choice::Kind::Looks),
+        ui::UiEvent::SwitchLook => look_choice::next(r, fade::Who::Scene),
         ui::UiEvent::Display(action) => look_choice::act(r, fade::Who::Scene, action),
         ui::UiEvent::GiveUp => {
             let player = r.scene.as_ref().map_or(0, |sc| sc.player);
@@ -4542,7 +4542,7 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
         Some(ui::UiEvent::SwitchLook) => {
             // (no window: nobody could choose)
             if let Some(all) = pictures::of_four(&scene.session.running().games())
-                && let Some(look) = all.beside(false)
+                && let Some(look) = all.next()
             {
                 pictures::show(look);
                 scene.ui.push_state(tr!("look-now-other", game = all.name(look)));

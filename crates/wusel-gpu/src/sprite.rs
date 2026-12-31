@@ -414,6 +414,13 @@ impl Batch {
         self.items.is_empty()
     }
 
+    /// All of it is seen only this much, from 0 to 1.
+    pub fn fade(&mut self, share: f32) {
+        for (_, i) in &mut self.items {
+            i.tint[3] = (f32::from(i.tint[3]) * share.clamp(0.0, 1.0)).round() as u8;
+        }
+    }
+
     /// Queue `s` with its anchor at world position `at`.
     pub fn push(&mut self, s: &SpriteRef, at: [f32; 2], tint: [u8; 4]) {
         self.push_scaled(s, at, 1.0, tint);

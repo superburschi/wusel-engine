@@ -45,8 +45,6 @@ const LATE: &[(&str, &str)] = &[
     ("global.report", "F2"),
     ("menu.extra", "F6"),
     ("match.switch_look", "F9"),
-    ("match.next_look", "Shift+F9"),
-    ("match.previous_look", "Ctrl+F9"),
     ("match.choose_size", "F10"),
     ("match.next_size", "Shift+F10"),
     ("match.previous_size", "Ctrl+F10"),
