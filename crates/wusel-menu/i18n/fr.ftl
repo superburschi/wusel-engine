@@ -422,6 +422,7 @@ page-support-news = Ce qui a changé récemment
 page-support-discord = Parler aux joueurs et aux développeurs
 page-switch-game = Changer de jeu
 page-profile = Profil
+page-profile-friends = Profil et amis
 page-profile-help = Qui joue ici, amis et succès.
 page-profile-of = Profil : { $name }
 page-changelog = Version { $version }

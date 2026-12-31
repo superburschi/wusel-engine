@@ -551,13 +551,15 @@ impl Menu {
         let editor = (can.editor && (ours || g != GameId::S1)).then(|| self.small("editor", "editor-short", Some(Sign::Brush)));
         let options = self.small("options", "options", Some(Sign::Gear));
         if ours {
-            main.extend(editor.into_iter().chain([options]));
+            let me = (w.people.len() < 2 && !w.together()).then(|| self.small("people", "profile-friends", Some(Sign::Person)));
+            let minds = w.can.minds.then(|| self.small("minds", "minds", Some(Sign::Computer)));
+            main.extend(me.into_iter().chain(minds).chain(editor).chain([options]));
         } else {
             main.extend([self.small("behind:support", "support", Some(Sign::Ask)), options].into_iter().chain(editor));
         }
-        // (for now: see `Menu::open_showcase`; ours has it behind "Single player")
-        if g == GameId::S4 && !ours {
-            main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
+        if g == GameId::S4 {
+            // (for now: see `Menu::open_showcase`)
+            main.extend(if ours { self.tried_out() } else { self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }) });
         }
         // (after a crash the news say so, larger)
         if !ours && !w.report.crashed {
@@ -741,16 +743,26 @@ impl Menu {
         if let Some(i) = all.first_mut() {
             i.first = true;
         }
-        if few {
+        if few && self.has_help_page() {
+            // (everything else stands on the first page, and nothing moves: what is at its lower edge is here, too)
+            all.extend(self.tried_out().filter(|_| self.is_page_of_four()));
+        } else if few {
             let ways = [("people", alone, Sign::Person), ("honours", !w.honours.is_empty() && !self.is_page_of_four(), Sign::Star), ("minds", w.can.minds, Sign::Computer)];
             all.extend(ways.into_iter().filter(|x| x.1).map(|(name, _, sign)| self.small(name, if name == "people" && self.is_page_of_four() { "profile" } else { name }, Some(sign))));
-            if self.is_page_of_four() && self.is_drawn() {
-                all.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Trial), note: self.t("alpha").into(), ..i }));
-            }
         }
         all.push(Item { rank: Rank::Normal, ..self.small("back", "back", Some(Sign::Left)) });
         let p = Page::new("start", "start", &self.t("original-alone")).with("main", Body::Items(Items::new("start-single", all)));
         p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// What can be tried out in Settlers IV for now, small and with a word about that.
+    fn tried_out(&self) -> Option<Item> {
+        self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Trial), note: self.t("alpha").into(), ..i })
+    }
+
+    /// Whoever plays and their friends have one page.
+    pub(crate) fn has_profile(&self) -> bool {
+        self.is_page_of_four() || self.has_help_page()
     }
 
     /// With everything that explains the games behind one button: how to play, then what is new and

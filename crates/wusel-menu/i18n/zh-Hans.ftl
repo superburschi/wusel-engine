@@ -416,6 +416,7 @@ page-support-news = 最近有哪些变化
 page-support-discord = 和玩家、开发者聊天
 page-switch-game = 换个游戏
 page-profile = 个人资料
+page-profile-friends = 资料与好友
 page-profile-help = 谁在这里玩、好友和成就。
 page-profile-of = 个人资料：{ $name }
 page-changelog = 版本 { $version }

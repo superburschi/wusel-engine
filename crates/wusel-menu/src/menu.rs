@@ -1237,7 +1237,7 @@ impl Menu {
             return true;
         }
         // (one page for whoever plays and their friends)
-        let name = if name == "people" && self.page() == "start" && self.is_page_of_four() { "profile" } else { name };
+        let name = if name == "people" && self.page() == "start" && self.has_profile() { "profile" } else { name };
         let there = e.what == What::Press && KINDS.contains(&name);
         if there && !(name == "news" && self.tell_news(ui)) {
             self.open(ui, name);

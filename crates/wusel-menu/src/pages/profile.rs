@@ -46,13 +46,13 @@ impl Menu {
         }
         let one = |h: &Honour| Item { note: h.text.as_str().into(), pic: self.pic(Picture::Honour(h.id.clone())), ..Item::new(self.id(&format!("shown:{}", h.id)), &h.name) };
         let newest: Vec<Item> = w.honours.iter().filter(|h| h.done).take(NEWEST).map(one).collect();
-        if self.is_page_of_four() && !newest.is_empty() {
+        if self.has_profile() && !newest.is_empty() {
             p = p.with("honours", Body::Items(Items::new("profile-honours", newest)));
         }
 
         // the friends, those who are there first
         let service = w.can.friends && !matches!(net.service, Service::New { .. });
-        let beside = self.is_page_of_four();
+        let beside = self.has_profile();
         if service && beside {
             let there = |i: &Item| i.sign.is_none();
             let mut all: Vec<Item> = self.friend_items().items.iter().map(|i| Item { note: i.note.clone(), ..i.clone() }).collect();
