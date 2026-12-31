@@ -1121,6 +1121,9 @@ impl EcoAi {
             if !g.tweaks.keeps_towers && skill.tears_down > 0 {
                 self.tear_down(g, player, pa);
             }
+            if pa.is_original() {
+                self.pioneers_in_need(g, player, pa);
+            }
             if skill.pioneers > 0 {
                 // (the first shovels are the diggers')
                 let digs = pa.census.settlers(crate::ids::settler::DIGGER) as i32 >= 2 * super::hands::FEW_HANDS.min(skill.diggers) - 2;
