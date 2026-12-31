@@ -96,7 +96,7 @@ impl Menu {
     fn may_settle(&self, g: GameId) -> bool {
         let w = &self.world;
         let strict = w.presets.get(w.preset).is_some_and(is_strict);
-        w.over.is_none() && w.unsettled.iter().any(|t| t == tag(g)) && w.installed(tag(g)) && !strict
+        w.over.is_none() && !w.starts_over && w.unsettled.iter().any(|t| t == tag(g)) && w.installed(tag(g)) && !strict
     }
 
     /// Nobody has said yet which ground they want to see, and this is Settlers IV.

@@ -2349,6 +2349,9 @@ fn which_games_somebody_has_bought() {
     d.say("bought-ok", What::Press);
     assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Confirmed(vec![GameId::S4]))), ("start", 1));
     assert_eq!((d.menu.opening(), &d.menu.world.to_confirm[..]), ("start", &[GameId::S1][..]));
+    // (all of it would be forgotten a moment later)
+    let d = desk(World { starts_over: true, unsettled: vec!["s4".into()], ..world() });
+    assert_eq!(d.menu.opening(), "start");
     let mut d = desk(world());
     d.menu.open(&mut d.ui, "bought");
     d.say("bought-later", What::Press);

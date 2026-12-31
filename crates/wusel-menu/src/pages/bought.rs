@@ -26,10 +26,11 @@ pub struct Bought {
 
 impl Menu {
     pub(crate) fn asks_bought(&self) -> bool {
-        // (in the menu of a game that somebody has said it of nobody is asked about the others)
+        // (in the menu of a game that somebody has said it of nobody is asked about the others; and nobody is asked before all
+        // that was said is forgotten)
         let w = &self.world;
         let about = w.only.or(w.home).map_or(!w.to_confirm.is_empty(), |g| w.to_confirm.contains(&g));
-        about && !self.at.bought.later && w.over.is_none()
+        about && !self.at.bought.later && w.over.is_none() && !w.starts_over
     }
 
     pub(crate) fn bought(&self) -> Page {

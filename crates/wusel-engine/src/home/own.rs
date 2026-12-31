@@ -425,6 +425,11 @@ pub(super) fn lacks_rest(game: GameId) -> bool {
     game == GameId::S4 && our_copy(game).is_some_and(|c| !hd_of(&c).exists()) && begun()
 }
 
+/// There is something to copy yet: the game, or what [`lacks_rest`] says.
+pub(super) fn awaits_copy(game: GameId) -> bool {
+    !stands_alone(game) && (!has_copy(game) || lacks_rest(game))
+}
+
 /// What copying a game takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Need {
@@ -584,7 +589,7 @@ impl Home {
     /// Makes our copy of this game in the background, or goes on with one that was begun. False if there is nothing to copy, or
     /// nobody has said that they have bought it ([`confirm`]).
     pub(super) fn copy_one(&mut self, game: GameId) -> bool {
-        let wanted = is_confirmed(game) && !stands_alone(game) && (lacks_rest(game) || !has_copy(game) && !originals(game).is_empty());
+        let wanted = is_confirmed(game) && awaits_copy(game) && (has_copy(game) || !originals(game).is_empty());
         let Some(c) = self.menu.world.own_copies.as_mut().filter(|_| wanted) else { return false };
         // (one after the other)
         if self.owning.is_some() || COPYING.swap(true, Ordering::Relaxed) {
