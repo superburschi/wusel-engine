@@ -643,7 +643,9 @@ distribution:
   (`home/own.rs`, `confirm`); nobody looks for it afterwards. A copy is
   read-only, and a list in it has the sum of every file: whatever writes into
   one goes through `carry::fill` or `carry::mend`, and what copies its files
-  elsewhere has to unlock them there. Only what we read of a game is copied:
+  elsewhere has to unlock them there. What is not in the list is the
+  player's: nothing of ours replaces or deletes it. Files of two editions are
+  never mixed to repair a copy. Only what we read of a game is copied:
   whoever makes the engine read another file or folder of a game adds it to
   `read_of` in `wusel_match::copies`, or players with a copy do not have it;
 - the program is its own setup (`setup.rs`, crate `wusel-setup`, the page

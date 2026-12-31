@@ -435,6 +435,15 @@ pub fn own_maps(game: GameId, copy: &Path, from: &Path) -> Vec<Files> {
     absent(copy, from, places.collect())
 }
 
+/// Whether this file of a game or a copy is one of the maps that players make.
+pub fn is_own_map(game: GameId, path: &Path) -> bool {
+    let is_in = |place: &str| {
+        let mut names = path.iter();
+        place.split('/').all(|p| names.next().is_some_and(|n| n.eq_ignore_ascii_case(p))) && names.next().is_some()
+    };
+    map_folders(game).iter().any(|f| f.1 && is_in(f.0))
+}
+
 /// Of these files and folders in `from`, what this copy lacks.
 pub fn absent(copy: &Path, from: &Path, mut places: Vec<PathBuf>) -> Vec<Files> {
     let mut out: Vec<Files> = Vec::new();
@@ -444,7 +453,8 @@ pub fn absent(copy: &Path, from: &Path, mut places: Vec<PathBuf>) -> Vec<Files> 
             places.extend(names_in(&full).into_iter().map(|n| place.join(n)));
             continue;
         }
-        let there = place.to_str().is_some_and(|p| at(copy, &p.replace('\\', "/")).is_some());
+        // (a name may be no text, or have a `\` in it, where the system allows that)
+        let there = copy.join(crate::copies::as_written(copy, &place)).exists();
         let (Some(to), Some(name)) = (place.parent(), place.file_name()) else { continue };
         if there || !full.is_file() {
             continue;

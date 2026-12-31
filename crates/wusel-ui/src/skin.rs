@@ -31,7 +31,7 @@ use crate::{
     page::*,
     scene::Scene,
     screen::Room,
-    theme::{Plate, Role, Theme},
+    theme::{Plate, Role, TRIED, TRIED_BAND, Theme},
 };
 use std::{borrow::Cow, rc::Rc};
 use wusel_input::{action::Action, draw::Image};
@@ -368,6 +368,7 @@ const BESIDE: usize = 60;
 /// Title, note and the way back on the left, and what is set for the whole
 /// page on the right.
 pub fn heading(page: &Page, right: Vec<Node>) -> Node {
+    let right: Vec<Node> = tried_of(page).into_iter().chain(right).collect();
     let mut kids = Vec::new();
     if let Some(word) = &page.back {
         kids.push(icon_button(BACK, Sign::Left, word).key(Action::Back));
@@ -386,6 +387,11 @@ pub fn heading(page: &Page, right: Vec<Node>) -> Node {
         Some(n) => column(vec![line, n]).gap(SENTENCE).wide(),
         None => line,
     }
+}
+
+/// The button of the page for what is experimental, if it has one ([`TRIES`]): always beside its name.
+pub fn tried_of(page: &Page) -> Option<Node> {
+    if let Some(Body::Items(l)) = page.part(TRIES) { tried(l) } else { None }
 }
 
 /// So far below the name of a page stands a sentence about it.
@@ -691,6 +697,20 @@ pub fn mark(s: Sign, word: &str) -> Node {
     if word.is_empty() { sign } else { row(vec![sign, note(word).lines(1)]).gap(6.0) }
 }
 
+/// The button for what is still being tried out: the same in every look, and yellow while that is shown.
+pub fn tried(l: &Items) -> Option<Node> {
+    let i = l.items.first()?;
+    let on = l.chosen == Some(0);
+    let what = row(vec![sign(Sign::Trial, 24.0), rich(&format!("*{}*", i.name)).lines(1)]).gap(8.0);
+    let n = press(i.id, what).plate(Plate::Tab).help(&i.help);
+    Some(if on { n.look(TRIED) } else { n })
+}
+
+/// The band over the lines about that.
+fn tried_band(e: &Entry, s: Sign) -> Node {
+    row(vec![sign(s, 22.0), rich(&format!("*{}*", e.name)).lines(1).wide()]).gap(8.0).look(TRIED_BAND).wide()
+}
+
 /// A line of the options, with what stands below it. Under each other they all end at the same edge.
 pub fn entry(e: &Entry) -> Node {
     noted(together(entry_alone(e)), e)
@@ -764,7 +784,7 @@ pub fn with_choices(mut n: Node, least: f32, most: f32) -> Node {
 /// A line without that, for looks that add something to it.
 pub fn entry_alone(e: &Entry) -> Node {
     if let Value::Head = e.value {
-        return head(&e.name);
+        return e.mark.as_ref().map_or_else(|| head(&e.name), |m| tried_band(e, m.0));
     }
     let mut kids = vec![label(&e.name).lines(2).wide()];
     if let Some((s, word)) = &e.mark {

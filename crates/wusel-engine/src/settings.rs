@@ -689,9 +689,10 @@ pub fn updates() -> Updates {
     if crate::platform::get().manages_updates() || crate::updater::is_left_out() { Updates::Off } else { get().auto_updates }
 }
 
-/// Whether test versions are wanted, too.
+/// Whether test versions are wanted, too. They are for whoever asks for experimental things, and for nobody else.
 pub fn test_versions() -> bool {
-    get().test_versions && !crate::platform::get().manages_updates()
+    let s = get();
+    s.test_versions && s.experimental && !crate::platform::get().manages_updates()
 }
 
 /// Show what changed after an update.

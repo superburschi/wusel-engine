@@ -213,6 +213,8 @@ pub struct Look {
     pub note: Color,
     pub line: f32,
     pub line_color: Color,
+    /// Slanting stripes of this colour over the first one; clear: none.
+    pub stripe: Color,
     pub radius: f32,
     /// A thick lower edge.
     pub depth: f32,
@@ -502,6 +504,7 @@ impl Default for Look {
             note: [0x5c, 0x4a, 0x38, 255],
             line: 0.0,
             line_color: CLEAR,
+            stripe: CLEAR,
             radius: 8.0,
             depth: 0.0,
             depth_color: CLEAR,
@@ -597,6 +600,22 @@ impl Default for Theme {
         ] {
             looks[plate as usize] = l;
         }
+        // (what is still being tried out looks the same everywhere: nobody shall take it for the rest)
+        let yellow = [0xf6, 0xc2, 0x3e, 255];
+        let tried = Look {
+            fill: yellow,
+            fill2: yellow,
+            stripe: [0xe6, 0xa6, 0x1c, 255],
+            ink: [0x26, 0x1a, 0x04, 255],
+            note: [0x26, 0x1a, 0x04, 255],
+            line: 2.0,
+            line_color: [0xff, 0xe0, 0x8a, 255],
+            radius: 4.0,
+            pad_x: 16.0,
+            pad_y: 5.0,
+            ..look
+        };
+        let tried = [(TRIED, tried.clone()), (TRIED_BAND, Look { line: 0.0, radius: 2.0, pad_y: 1.0, ..tried })];
         Theme {
             name: "plain".into(),
             texts: [
@@ -608,7 +627,7 @@ impl Default for Theme {
                 TextLook { even_digits: true, ..TextLook::default() },
             ],
             looks,
-            named: Vec::new(),
+            named: tried.map(|(name, l)| (name.into(), l)).to_vec(),
             letters: Vec::new(),
             focus: Tint { fill: Some([0xf8, 0xb9, 0x2c, 255]), ink: Some(INK), note: Some(INK), line_color: None },
             chosen: Tint { fill: Some(INK), ink: Some(PAPER), note: Some(PAPER), line_color: None },
@@ -662,6 +681,10 @@ impl Default for Theme {
         }
     }
 }
+
+/// The looks of the button for what is experimental while that is shown, and of the band over it.
+pub const TRIED: &str = "tried";
+pub const TRIED_BAND: &str = "tried-band";
 
 /// Twelve colours that can be told apart.
 pub const SEATS: [Color; 12] = [
@@ -723,6 +746,7 @@ impl Look {
         g("note", F::Color(&mut self.note));
         g("line", F::Num(&mut self.line));
         g("line_color", F::Color(&mut self.line_color));
+        g("stripe", F::Color(&mut self.stripe));
         g("radius", F::Num(&mut self.radius));
         g("depth", F::Num(&mut self.depth));
         g("depth_color", F::Color(&mut self.depth_color));
@@ -1062,8 +1086,9 @@ mod tests {
         t.dim = [1, 2, 3, 4];
         t.read("look.sign.board = button\nlook.sign.board.picture = plank # of oak\nlook.sign.board.edges = 40 12 41 60\nletters.cut.bevel = 2").unwrap();
         t.read("look.chain.repeat = y\ntext.title.letters = cut\nbutton.over2_paint = true").unwrap();
-        assert_eq!((t.named[0].1.fill, t.named[1].1.fill), (t.look(Plate::Button).fill, CLEAR));
-        assert_eq!(t.named[0].1.edges, Some(Sides { left: 40.0, top: 12.0, right: 41.0, bottom: 60.0 }));
+        let named = |name: &str| t.named.iter().find(|l| l.0 == name).unwrap().1.clone();
+        assert_eq!((named("sign.board").fill, named("chain").fill), (t.look(Plate::Button).fill, CLEAR));
+        assert_eq!(named("sign.board").edges, Some(Sides { left: 40.0, top: 12.0, right: 41.0, bottom: 60.0 }));
         assert_eq!(t.letters_named(&t.texts[0].letters), Some(0));
         let mut back = Theme::default();
         back.read(&t.write()).unwrap();

@@ -502,6 +502,10 @@ pub struct OddFiles {
     pub may_go_on: bool,
     /// It is our own copy, which is damaged, and the game that it could be put right from is not here.
     pub copy: bool,
+    /// Of our copy, the graphics that the community has made.
+    pub hd: bool,
+    /// `History Edition`; empty: nobody knows.
+    pub edition: String,
 }
 
 /// Where the files of a game are.

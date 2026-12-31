@@ -2005,7 +2005,9 @@ fn every_option_can_be_reached() {
         assert!(here.iter().enumerate().all(|(n, k)| !here[..n].contains(k)), "{}: something stands there twice: {here:?}", g.name);
         there.extend(here);
     }
-    let lost: Vec<&str> = OPTIONS.iter().map(|o| o.key).filter(|k| !there.iter().any(|t| t == k)).collect();
+    // (that one is a button of the page)
+    assert!(d.at("tries").is_some());
+    let lost: Vec<&str> = OPTIONS.iter().map(|o| o.key).filter(|k| *k != "experimental" && !there.iter().any(|t| t == k)).collect();
     assert!(lost.is_empty(), "in no tab: {lost:?}");
     for language in ["en", "de"] {
         let path = format!("{}/../wusel-engine/i18n/{language}.ftl", env!("CARGO_MANIFEST_DIR"));
@@ -2296,6 +2298,10 @@ fn settlers_iv_has_two_menus() {
     d.say("search", What::Text("opt-menu".into()));
     d.say("opt:menu", What::Choose(1));
     assert_eq!((d.asked(|o| matches!(o, Out::Set { .. })), line(&d).1), (0, 0));
+    // (the question is about the menu, and a yes chooses it)
+    assert!(d.reads("The original's menu"));
+    d.click("answer:1");
+    assert_eq!((d.asked(|o| *o == Out::Set { key: "experimental".into(), value: 1 }), line(&d).1), (1, 1));
     let mut d = desk(world(true));
     d.show("start");
     assert!(d.at("continue").is_some() && d.at("showcase").is_some() && d.at("campaigns").is_none());
@@ -4461,6 +4467,44 @@ fn experimental_things() {
     assert!(all.contains("Dark Tribe") && all.contains("Experimental") && !all.contains("Show experimental things"), "{all}");
 }
 
+/// One button shows all that is still being tried out, at the same place in the settings and beside a match, and there it
+/// stands below everything else, under a band. Another press, and it is gone.
+#[test]
+fn one_button_for_what_is_experimental() {
+    let world = |on: i32| {
+        let mut w = sample::full();
+        let like = w.options.iter().find(|o| o.key == "guests").cloned().unwrap();
+        let rule = w.options.iter().find(|o| o.rule).cloned().unwrap();
+        w.options.push(Opt { key: "experimental".into(), value: on, ..like.clone() });
+        w.options.push(Opt { key: "test_versions".into(), value: 1, ..like });
+        w.options.push(Opt { key: "dark_tribe".into(), kind: OptKind::Switch, games: vec![GameId::S4], presets: Some([0, 0, 1]), value: 0, off: None, lacks: None, rule: true, lobby: true, ..rule });
+        w.groups[0].first[0].1.insert(0, "test_versions".into());
+        w
+    };
+    let lines = |d: &Desk, slot: &str| {
+        let page = d.menu.shown();
+        let Some(Body::Options(all)) = page.part(slot) else { panic!("no lines") };
+        all.iter().map(|e| d.menu.name_of(e.id).to_string()).collect::<Vec<_>>()
+    };
+    for (kind, slot, one) in [("options", "main", "opt:test_versions"), ("free", "rules", "opt:dark_tribe")] {
+        let mut d = desk(world(0));
+        d.show(kind);
+        let place = d.at("tries").unwrap_or_else(|| panic!("{kind}: no button"));
+        // (also what is on: nobody gets a test version who has not asked for what is experimental)
+        let before = lines(&d, slot);
+        assert!(before.iter().all(|l| l != one && l != "head:tries"), "{kind}: {before:?}");
+        d.click("tries");
+        assert_eq!(d.asked(|o| *o == Out::Set { key: "experimental".into(), value: 1 }), 1);
+        let after = lines(&d, slot);
+        assert_eq!(after[after.len() - 2..], ["head:tries", one], "{kind}");
+        assert_eq!(after[..after.len() - 2], before, "{kind}: all others stay where they are");
+        let now = d.at("tries").unwrap();
+        assert!((now.1 - place.1).abs() < 1.0, "{kind}: from {place:?} to {now:?}");
+        d.click("tries");
+        assert_eq!(lines(&d, slot), before, "{kind}");
+    }
+}
+
 /// The list of tribes says by whose rules each one plays: in parts with headings, where nothing stops.
 #[test]
 fn tribes_by_their_rules() {
@@ -4596,7 +4640,8 @@ fn whole_games_on_trial() {
         let s = d.menu.world.setup.as_ref().unwrap();
         let first = s.all_tribes(1)[0];
         assert_eq!(first.game, game);
-        assert_eq!(d.texts().iter().any(|t| t.contains("Experimental")), game == GameId::S2, "{game:?}: the map");
+        // (beside the button for what is experimental)
+        assert_eq!(d.texts().iter().any(|t| t.contains("Experimental") && !t.contains("Experimental:")), game == GameId::S2, "{game:?}: the map");
         assert!(d.menu.world.setup.as_mut().unwrap().apply(0, Wish::Tribe { local: 0, tribe: Some(first) }));
         d.menu.refresh(&mut d.ui);
         d.wait(0.3);
@@ -5855,10 +5900,14 @@ fn odd_files_are_told() {
     let d = told(&OddFiles { changed: files(1), ..less });
     assert!(d.reads("has been changed") && d.reads("GameData/file0.xml") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts"));
     // a copy of ours that is damaged: the way out is to install the game once more
-    let mut d = told(&OddFiles { copy: true, missing: vec!["GameData/less.xml".into()], maps: Vec::new(), ..odd.clone() });
+    let mut d = told(&OddFiles { copy: true, edition: "GOG".into(), missing: vec!["GameData/less.xml".into()], maps: Vec::new(), ..odd.clone() });
     assert!(d.reads("copy of The Settlers III") && d.reads("GameData/file5.xml and 2 more") && d.reads("GameData/less.xml") && d.reads("GOG") && !d.reads("every edition we know"));
     d.click("answer:1");
     assert_eq!(d.asked(|o| matches!(o, Out::OddTold(_))), 1);
+    let d = told(&OddFiles { copy: true, ..odd.clone() });
+    assert!(d.reads("the same edition") && !d.reads("GOG"));
+    let d = told(&OddFiles { copy: true, hd: true, ..odd.clone() });
+    assert!(d.reads("HD patch") && !d.reads("same edition"));
     // only maps: nothing is wrong with the game
     let mut d = told(&OddFiles { changed: Vec::new(), ..odd });
     assert!(d.reads("Everything else works") && !d.reads("afresh once"));

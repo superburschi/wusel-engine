@@ -583,7 +583,8 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         "land" | "choosing" => return crate::land::arrange(page, room, theme),
         _ => {}
     }
-    let mut parts = Parts(page.parts.iter().collect());
+    // (that one stands beside the name, see `heading`)
+    let mut parts = Parts(page.parts.iter().filter(|p| p.slot != TRIES).collect());
     let wide = room.w >= 1250.0 && room.h >= 640.0;
     let quiet = !page.parts.iter().any(|p| ["list", "main", "people"].contains(&p.slot));
     // (these reckon with every unit: what the frame around a page takes is not theirs)
@@ -787,10 +788,11 @@ fn card_button(i: &Item) -> Node {
 }
 
 /// Nothing if the skin shows the title itself and there is nothing beside it.
-fn heading(page: &Page, right: Vec<Node>) -> Option<Node> {
+fn heading(page: &Page, mut right: Vec<Node>) -> Option<Node> {
     if !is_inside(page) {
         return Some(skin::heading(page, right));
     }
+    right.splice(0..0, skin::tried_of(page));
     let mut kids: Vec<Node> = (!page.note.is_empty()).then(|| note(&page.note).lines(2).wide()).into_iter().collect();
     if !right.is_empty() {
         kids.push(turning(right).gap(20.0).align(Align::End, Align::Center));
@@ -1302,6 +1304,7 @@ fn narrow(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option
     if named {
         kids.push(column(names).gap(0.0).wide());
     }
+    kids.extend(skin::tried_of(page));
     let mut out = Vec::new();
     // next to the button if there is one, else in the corner
     if first.is_empty() && taken.is_none() && !rest.is_empty() {

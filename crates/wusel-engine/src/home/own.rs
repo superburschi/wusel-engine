@@ -13,6 +13,7 @@ use super::{Home, folders, gather};
 use crate::edition::{self, HD, HD_PLACE};
 use crate::{genuine, hd, paths, remembered, settings};
 use serde_json::json;
+use std::collections::BTreeMap;
 use std::io::{ErrorKind, Result};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,7 +35,7 @@ enum News {
     /// This one is complete.
     Copied(String, PathBuf),
     /// All our copies were looked at. These are damaged, with the files that nothing here can put right.
-    Looked(Vec<(GameId, PathBuf, Vec<String>)>),
+    Looked(Vec<(GameId, PathBuf, Vec<PathBuf>)>),
     End(Result<()>),
 }
 
@@ -194,98 +195,99 @@ fn hd_of(copy: &Path) -> PathBuf {
     HD_PLACE.iter().fold(copy.into(), |p, n| p.join(n))
 }
 
-/// Whether a file is as it should be: as in an edition that we know, or, where nobody knows that, as it was when it was copied.
-fn is_right(game: GameId, path: &str, sum: &str, copied: Option<&String>) -> bool {
-    match genuine::sums(game, path) {
-        Some(known) => known.contains(&sum),
-        None => copied.is_some_and(|c| c == sum),
+/// Which file is the right one in a copy: the one that was copied, whoever has it. Another one only if it is from the same
+/// edition: of two editions nobody makes one.
+struct Right<'a> {
+    game: GameId,
+    edition: copies::Edition,
+    /// The files of the copy as they came, with their sums.
+    sums: &'a BTreeMap<PathBuf, String>,
+    /// Installations of the same edition, and whether nobody has changed them, as far as we know.
+    same: Vec<(PathBuf, bool)>,
+}
+
+impl Right<'_> {
+    fn known(&self, path: &Path) -> Option<Vec<&'static str>> {
+        genuine::sums(self.game, self.edition, &carry::slashes(path))
+    }
+
+    /// The game had been changed before this was copied.
+    fn is_odd(&self, path: &Path) -> bool {
+        self.known(path).is_some_and(|all| !self.sums.get(path).is_some_and(|s| all.contains(&s.as_str())))
+    }
+
+    /// Whether `from`, a file with this sum, belongs into the copy at `path`. `wrong`: what is there now is not what came.
+    fn is(&self, path: &Path, from: &Path, sum: &str, wrong: bool) -> bool {
+        if wrong && self.sums.get(path).is_some_and(|s| s == sum) {
+            return true;
+        }
+        // (the shop has brought another version of the game since, or somebody has repaired it)
+        let Some((_, whole)) = self.same.iter().find(|s| from.starts_with(&s.0)) else { return false };
+        self.known(path).map_or(wrong && *whole, |all| all.contains(&sum))
     }
 }
 
 /// Puts a copy right, from the game. The answer: files that are changed or gone, and for which there is no other one here; and
 /// how many came back.
-fn put_right(game: GameId, copy: &Path, from: &[PathBuf], watch: &Watch) -> Result<(Vec<String>, usize)> {
+fn put_right(game: GameId, copy: &Path, from: &[PathBuf], watch: &Watch) -> Result<(Vec<PathBuf>, usize)> {
     if !carry::is_sealed(copy) {
         // (made by an earlier version)
-        log::info!("{} is locked now", copy.display());
         carry::seal(copy, &copies::needed(game, copy), watch)?;
+        log::info!("{} is locked now", copy.display());
     }
     let mut wrong = carry::look(copy, watch)?;
+    // (a map of the player's own that they have worked on, or do not want any more)
+    let own: Vec<PathBuf> = wrong.iter().filter(|w| lends::is_own_map(game, w)).cloned().collect();
+    if !own.is_empty() {
+        carry::let_go(copy, &own)?;
+        wrong.retain(|w| !own.contains(w));
+    }
     let sums = carry::sums(copy);
-    // (the game had been changed before it was copied)
-    let odd: Vec<&String> = sums.iter().filter(|(p, s)| !wrong.contains(p) && !is_right(game, p, s, Some(s))).map(|s| s.0).collect();
+    let look = |f: &Path| copies::look(game, f.into());
+    let (origin, this) = (carry::origin(copy).map(|o| o.from), look(copy));
+    let mut right = Right { game, edition: this.edition, sums: &sums, same: Vec::new() };
+    let odd: Vec<&PathBuf> = sums.keys().filter(|p| !wrong.contains(p) && right.is_odd(p)).collect();
     if wrong.is_empty() && odd.is_empty() {
         return Ok((wrong, 0));
     }
-    log::warn!("{}: {} files changed or gone, {} not as in any edition", copy.display(), wrong.len(), odd.len());
+    log::warn!("{}: {} files changed or gone, {} not as in its edition", copy.display(), wrong.len(), odd.len());
+    for f in from {
+        let that = look(f);
+        let twin = this.edition != copies::Edition::Other && that.languages == this.languages;
+        if that.edition == this.edition && (origin.as_ref() == Some(f) || twin) {
+            let whole = genuine::look_at(game, f).is_none_or(|o| o.changed.is_empty() && o.missing.is_empty());
+            right.same.push((f.clone(), whole));
+        }
+    }
     // (texts of another edition have a folder of their own in the copy)
-    let place = |f: &Path, p: &str| copies::at(f, p).or_else(|| copies::at(f, p.strip_prefix(lends::MORE)?.trim_start_matches('/')));
-    let other = |p: &String| from.iter().filter_map(|f| Some((p.clone(), place(f, p)?))).collect::<Vec<_>>();
+    let place = |f: &Path, p: &Path| {
+        let at = |p: &Path| Some(f.join(copies::as_written(f, p))).filter(|p| p.is_file());
+        at(p).or_else(|| at(p.strip_prefix(lends::MORE).ok()?))
+    };
+    let other = |p: &PathBuf| from.iter().filter_map(|f| Some((p.clone(), place(f, p)?))).collect::<Vec<_>>();
     let all: Vec<_> = wrong.iter().chain(odd).flat_map(other).collect();
-    let good = |p: &str, s: &str| is_right(game, p, s, sums.get(p)) || sums.get(p).is_some_and(|c| c == s) && wrong.iter().any(|w| w == p);
-    let came = carry::mend(copy, &all, good, watch)?;
+    let came = carry::mend(copy, &all, |p, f, s| right.is(p, f, s, wrong.iter().any(|w| w == p)), watch)?;
     log::info!("{} files came back from the game", came.len());
     wrong.retain(|w| !came.contains(w));
     Ok((wrong, came.len()))
 }
 
-/// What this copy has of a file that is not right in it is lent to nobody.
-fn without_wrong(lent: &mut [lends::Files], copy: &Path, wrong: &[String]) {
-    for l in lent {
-        let from = l.from.clone();
-        let bad = |n: &PathBuf| from.join(n).strip_prefix(copy).is_ok_and(|p| wrong.iter().any(|w| Path::new(w) == p));
-        l.names.retain(|n| !bad(n));
+/// The same for the graphics in our copy of Settlers IV. `from`: other places where they are.
+fn put_hd_right(hd: &Path, from: &[PathBuf], watch: &Watch) -> Result<(Vec<PathBuf>, usize)> {
+    if !carry::is_sealed(hd) {
+        let names: Vec<PathBuf> = edition::hd_plan(hd).files().map(|f| f.1.into()).collect();
+        carry::seal(hd, &names, watch)?;
     }
-}
-
-/// A new copy in place of one that is damaged, if a game is here that nobody has changed. False if there is none.
-fn make_anew(game: GameId, copy: &Path, wrong: &[String], watch: &Watch) -> Result<bool> {
-    let whole = |f: &PathBuf| genuine::look_at(game, f).is_none_or(|o| o.changed.is_empty() && o.missing.is_empty());
-    let Some(from) = originals(game).into_iter().find(whole) else { return Ok(false) };
-    let Some(place) = copy.parent() else { return Ok(false) };
-    // (whatever else the damaged one has stays: languages of another edition, films, maps)
-    let mut lent = lends::files_for(game, &from);
-    without_wrong(&mut lent, copy, wrong);
-    let plan = edition::game_plan(game, &from, &lent);
-    if carry::room(copy).is_some_and(|room| room < plan.bytes() + SPARE) {
-        log::warn!("no room for another copy of {}", from.display());
-        return Ok(false);
+    let mut wrong = carry::look(hd, watch)?;
+    if wrong.is_empty() {
+        return Ok((wrong, 0));
     }
-    log::info!("a new copy of {} in place of the damaged one", from.display());
-    let (name, new) = (format!("{} anew", game.title()), place.join(format!("{} anew", game.title())));
-    if new.exists() {
-        carry::remove(place, &new)?;
-    }
-    plan.carry(place, &name, &new, watch)?;
-    // (the graphics are the same, whichever edition it is)
-    let hd = hd_of(copy);
-    if is_ours(&hd) && !hd_of(&new).exists() {
-        std::fs::create_dir_all(hd_of(&new).parent().unwrap_or(&new))?;
-        wusel_files::rename(&hd, &hd_of(&new))?;
-    }
-    carry::remove(place, copy)?;
-    wusel_files::rename(&new, copy)?;
-    Ok(true)
-}
-
-/// The graphics in our copy of Settlers IV: if they are damaged and those they are from are gone, they go, too, and can be
-/// loaded again.
-fn put_hd_right(copy: &Path, watch: &Watch) -> Result<()> {
-    let hd = hd_of(copy);
-    let Some(from) = carry::origin(&hd).map(|o| o.from) else { return Ok(()) };
-    if !carry::is_sealed(&hd) {
-        let names: Vec<PathBuf> = edition::hd_plan(&hd).files().map(|f| f.1.into()).collect();
-        carry::seal(&hd, &names, watch)?;
-    }
-    let wrong = carry::look(&hd, watch)?;
-    let sums = carry::sums(&hd);
-    let all: Vec<_> = wrong.iter().map(|w| (w.clone(), from.join(w))).collect();
-    let came = if wrong.is_empty() { 0 } else { carry::mend(&hd, &all, |p, s| sums.get(p).is_some_and(|c| c == s), watch)?.len() };
-    if came < wrong.len() {
-        log::warn!("the HD graphics in {} are damaged: they go", hd.display());
-        carry::remove(copy, &hd)?;
-    }
-    Ok(())
+    let sums = carry::sums(hd);
+    let all: Vec<_> = wrong.iter().flat_map(|w| from.iter().filter(|f| *f != hd).map(|f| (w.clone(), f.join(copies::as_written(f, w))))).collect();
+    let came = carry::mend(hd, &all, |p, _, s| sums.get(p).is_some_and(|c| c == s), watch)?;
+    log::warn!("{}: {} files changed or gone, {} came back", hd.display(), wrong.len(), came.len());
+    wrong.retain(|w| !came.contains(w));
+    Ok((wrong, came.len()))
 }
 
 /// What the game has and a copy of it lacks: what was left out once, maps that the player has made since, and files that
@@ -295,7 +297,7 @@ fn to_come(game: GameId, copy: &Path) -> Vec<lends::Files> {
     let mut all = lends::left_out(game, copy, &from);
     all.extend(lends::own_maps(game, copy, &from));
     let known = genuine::files(game, copies::look(game, from.clone()).edition).into_iter();
-    let written = known.filter_map(|f| copies::at(&from, &f.to_string_lossy())?.strip_prefix(&from).ok().map(Path::to_path_buf));
+    let written = known.map(|f| copies::as_written(&from, &f)).filter(|f| from.join(f).is_file());
     all.extend(lends::absent(copy, &from, written.collect()));
     all
 }
@@ -308,8 +310,14 @@ fn tend(at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
     let mut other = false;
     for (game, copy) in &ours {
         let mut one = || -> Result<()> {
-            if *game == GameId::S4 {
-                put_hd_right(copy, watch)?;
+            let hd = hd_of(copy);
+            if let Some(o) = carry::origin(&hd).filter(|_| *game == GameId::S4) {
+                let from: Vec<PathBuf> = [o.from].into_iter().chain(hd::all()).collect();
+                let (wrong, came) = put_hd_right(&hd, &from, watch)?;
+                other |= came > 0;
+                if !wrong.is_empty() {
+                    broken.push((*game, hd, wrong));
+                }
             }
             let from = carry::origin(copy).map(|o| o.from).filter(|f| game.is_in(f) && !is_ours(f));
             let mut from: Vec<PathBuf> = from.into_iter().chain(originals(*game)).collect();
@@ -317,7 +325,7 @@ fn tend(at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
             let (wrong, came) = put_right(*game, copy, &from, watch)?;
             other |= came > 0;
             if !wrong.is_empty() {
-                if make_anew(*game, copy, &wrong, watch)? { other = true } else { broken.push((*game, copy.clone(), wrong)) }
+                broken.push((*game, copy.clone(), wrong));
             }
             Ok(())
         };
@@ -827,6 +835,10 @@ mod tests {
         write(at, &["loca/SPAE.PA", "BLOCK1.PA", "snd/01.SND", "intro.wmv", "goggame-1.info"]);
     }
 
+    fn paths(all: &[&str]) -> Vec<PathBuf> {
+        all.iter().map(PathBuf::from).collect()
+    }
+
     /// Whatever somebody does to a copy: it comes back from the game while that is here. Without it the copy is played as long
     /// as it is whole, and nobody asks for the game.
     #[test]
@@ -840,23 +852,38 @@ mod tests {
         assert_eq!(game_in(&copy), Some(GameId::S1));
         let here = [from.clone()];
         let right = |from: &[PathBuf]| put_right(GameId::S1, &copy, from, &watch).unwrap();
+        let sound = || std::fs::read_to_string(copy.join("snd/01.SND")).unwrap();
         let harm = || {
             ["loca/SPAE.PA", "snd/01.SND"].iter().for_each(|f| carry::unlock(&copy.join(f)));
             std::fs::remove_file(copy.join("loca/SPAE.PA")).unwrap();
             std::fs::write(copy.join("snd/01.SND"), "louder").unwrap();
         };
         assert_eq!(right(&[]), (vec![], 0), "the game is not here, and nobody minds");
+        write(&copy, &["mine.txt", "loca/mine.txt"]);
         harm();
-        assert_eq!(right(&[]).0, ["loca/SPAE.PA", "snd/01.SND"]);
+        assert_eq!(right(&[]).0, paths(&["loca/SPAE.PA", "snd/01.SND"]));
         assert_eq!(game_in(&copy), Some(GameId::S1), "by the name of its folder");
-        // (what a game that nobody knows has now is only taken if it is as it was)
-        std::fs::write(from.join("snd/01.SND"), "other").unwrap();
-        // the sums of SPAE.PA are known, and this is none of them
-        assert_eq!(right(&here), (vec!["snd/01.SND".to_owned()], 1));
-        write(&from, &["snd/01.SND"]);
-        assert_eq!(right(&here), (vec![], 1));
-        assert_eq!(std::fs::read_to_string(copy.join("snd/01.SND")).unwrap(), "snd/01.SND");
+
+        // another edition: what is the same in both comes from it, and nothing else; whatever is there stays
+        let he = top.join("he");
+        small_game(&he);
+        std::fs::remove_file(he.join("goggame-1.info")).unwrap();
+        write(&he, &["uplay_install.state"]);
+        std::fs::write(he.join("snd/01.SND"), "other").unwrap();
+        let before = carry::sums(&copy).len();
+        assert_eq!(right(std::slice::from_ref(&he)), (paths(&["snd/01.SND"]), 1));
+        assert_eq!((sound(), carry::sums(&copy).len()), ("louder".to_owned(), before));
+
+        // the same edition as it was
+        assert_eq!(right(&[he, from.clone()]), (vec![], 1));
+        assert_eq!(sound(), "snd/01.SND");
         assert!(carry::is_locked(&copy.join("snd/01.SND")) && !carry::is_locked(&from.join("snd/01.SND")));
+        // and as the shop has it by now
+        harm();
+        std::fs::write(from.join("snd/01.SND"), "newer").unwrap();
+        assert_eq!(right(&here), (vec![], 2));
+        assert_eq!((sound(), right(&[])), ("newer".to_owned(), (vec![], 0)));
+        assert!(copy.join("mine.txt").is_file() && copy.join("loca/mine.txt").is_file());
 
         // one of an earlier version: nothing was locked, and there was no list
         std::fs::remove_file(copy.join("wusel-copy.list")).unwrap();
@@ -867,24 +894,63 @@ mod tests {
         std::fs::remove_dir_all(&top).unwrap();
     }
 
-    /// Of files that every edition has alike, the right one is taken as soon as it is there, even if the copy was made from a
-    /// game that had been changed.
+    /// A map that the player has changed in the copy, or thrown away, is theirs.
     #[test]
-    fn a_changed_game_that_was_copied() {
-        let known = genuine::sums(GameId::S1, "loca/SPAE.PA").unwrap()[0].to_owned();
-        let copied = "00".to_owned();
-        assert!(is_right(GameId::S1, "LOCA/spae.pa", &known, Some(&copied)));
-        assert!(!is_right(GameId::S1, "loca/SPAE.PA", &copied, Some(&copied)));
-        assert!(is_right(GameId::S1, "snd/01.SND", &copied, Some(&copied)) && !is_right(GameId::S1, "snd/01.SND", &known, Some(&copied)));
+    fn maps_of_the_player_in_a_copy() {
+        let top = std::env::temp_dir().join(format!("wusel-own-maps-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&top);
+        let (from, copies, watch) = (top.join("game"), top.join("games"), Watch::default());
+        write(&from, &["DATA/MAP_0_Z.LST", "GFX/PALETTE/x", "Worlds/a.swd", "Worlds/b.swd", "goggame-1.info"]);
+        let copy = copies.join(GameId::S2.title());
+        edition::game_plan(GameId::S2, &from, &[]).carry(&copies, "II", &copy, &watch).unwrap();
+        ["Worlds/a.swd", "Worlds/b.swd"].iter().for_each(|f| carry::unlock(&copy.join(f)));
+        std::fs::write(copy.join("Worlds/a.swd"), "better").unwrap();
+        std::fs::remove_file(copy.join("Worlds/b.swd")).unwrap();
+        assert_eq!(put_right(GameId::S2, &copy, std::slice::from_ref(&from), &watch).unwrap(), (vec![], 0));
+        assert_eq!(std::fs::read_to_string(copy.join("Worlds/a.swd")).unwrap(), "better");
+        assert_eq!(carry::sums(&copy).len(), 3);
+        assert!(lends::is_own_map(GameId::S4, Path::new("Map/user/x.map")) && !lends::is_own_map(GameId::S4, Path::new("Map/Multiplayer/x.map")) && !lends::is_own_map(GameId::S2, Path::new("WORLDS")));
+        carry::unlock_all(&top);
+        std::fs::remove_dir_all(&top).unwrap();
     }
 
+    /// The right file of an edition whose sums are known, and of one that nobody knows them of.
     #[test]
-    fn nothing_damaged_is_lent() {
-        let copy = Path::new("/copies/IV");
-        let files = |from: &str, names: &[&str]| lends::Files { from: from.into(), names: names.iter().map(PathBuf::from).collect(), to: "Snd".into() };
-        let mut all = [files("/copies/IV/Snd", &["1.snd", "2.snd"]), files("/games/IV/Snd", &["1.snd"])];
-        without_wrong(&mut all, copy, &["Snd/1.snd".into()]);
-        assert_eq!(all, [files("/copies/IV/Snd", &["2.snd"]), files("/games/IV/Snd", &["1.snd"])]);
+    fn editions_are_not_mixed() {
+        let map = Path::new("DATA/MAPS/MISS203.WLD");
+        let known = genuine::sums(GameId::S2, copies::Edition::History, "DATA/MAPS/MISS203.WLD").unwrap()[0].to_owned();
+        let (he, gog) = (Path::new("/he/DATA/MAPS/MISS203.WLD"), Path::new("/gog/DATA/MAPS/MISS203.WLD"));
+        let sums = BTreeMap::from([(map.to_path_buf(), "00".to_owned())]);
+        // from GOG: its own list counts, whatever the History Edition has
+        let of_gog = Right { game: GameId::S2, edition: copies::Edition::Gog, sums: &sums, same: vec![("/gog".into(), true)] };
+        assert!(!of_gog.is_odd(map));
+        assert!(!of_gog.is(map, he, &known, true) && !of_gog.is(map, he, &known, false));
+        assert!(of_gog.is(map, he, "00", true), "the very same file, from wherever");
+        assert!(of_gog.is(map, gog, "11", true) && !of_gog.is(map, gog, "11", false));
+        let changed = Right { same: vec![("/gog".into(), false)], ..of_gog };
+        assert!(!changed.is(map, gog, "11", true), "somebody has changed that game");
+        // the History Edition, changed before it was copied
+        let of_he = Right { game: GameId::S2, edition: copies::Edition::History, sums: &sums, same: vec![("/he".into(), false)] };
+        assert!(of_he.is_odd(map) && of_he.is(map, he, &known, false) && !of_he.is(map, he, "11", false) && !of_he.is(map, gog, &known, false));
+    }
+
+    /// One damaged picture of the HD graphics costs nobody the others.
+    #[test]
+    fn hd_graphics_stay() {
+        let top = std::env::temp_dir().join(format!("wusel-hd-right-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&top);
+        let (from, copy, watch) = (top.join("patch"), top.join("IV"), Watch::default());
+        write(&from, &["paks/a.pak", "paks/b.pak", "cursor/c.cur"]);
+        let hd = hd_of(&copy);
+        edition::hd_plan(&from).carry(&copy, HD, &hd, &watch).unwrap();
+        carry::unlock(&hd.join("paks/b.pak"));
+        std::fs::write(hd.join("paks/b.pak"), "broken").unwrap();
+        assert_eq!(put_hd_right(&hd, &[top.join("not here"), hd.clone()], &watch).unwrap(), (paths(&["paks/b.pak"]), 0));
+        assert!(hd.join("paks/a.pak").is_file() && hd.join("cursor/c.cur").is_file());
+        assert_eq!(put_hd_right(&hd, &[from], &watch).unwrap(), (vec![], 1));
+        assert_eq!(std::fs::read_to_string(hd.join("paks/b.pak")).unwrap(), "paks/b.pak");
+        carry::unlock_all(&top);
+        std::fs::remove_dir_all(&top).unwrap();
     }
 
     #[test]
