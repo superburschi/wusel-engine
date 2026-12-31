@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use wusel_input::device::PadButton as B;
 use wusel_match::GameId;
 use wusel_menu::{
-    KINDS, sample, usual,
+    KINDS, choice, sample, usual,
     world::{Named, Opt, OptKind, World},
 };
 use wusel_skin_original::GAMES;
@@ -220,6 +220,8 @@ fn a_phone_shows_every_way_into_a_match() {
 fn strange(d: &mut Desk, known: &mut Known) -> Vec<String> {
     let Some(made) = known.made else { return Vec::new() };
     let shown: Vec<Pic> = d.ui.paint(d.now).list.pictures().collect();
+    // (the page where one chooses a game has boards of ours in every look)
+    known.drawn.extend(choice::boards().into_iter().map(|b| b.0).chain(choice::files().into_iter().map(|f| id(&f.0))));
     // (signs and the like are drawn by the interface itself)
     known.drawn.extend(d.ui.take_pictures().into_iter().map(|(p, _)| p));
     let strange = shown.into_iter().filter(|p| !made.contains(p) && !known.drawn.contains(p) && d.menu.picture(*p).is_none());
