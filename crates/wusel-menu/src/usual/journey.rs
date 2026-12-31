@@ -101,6 +101,11 @@ pub(super) fn campaigns(page: &Page, parts: &mut Parts, room: &Room, theme: &The
         match &p.body {
             Body::Items(l) => under.extend(small(l)),
             // (the words of the buttons beside it need some room, too)
+            // (one of two is a button for each, as in the menu Settlers IV had)
+            Body::Pick(k) if k.names.len() == 2 && !k.name.is_empty() => {
+                let few = Value::Few { names: k.names.clone(), at: k.at };
+                under.push(skin::entry(&Entry::new(k.id, &k.name, "", few)).width(Len::Units((460.0 + 2.0 * room.finger).min(foot_w(act, room) * 0.45))));
+            }
             Body::Pick(k) => under.push(pick(k).width(Len::Units((460.0 + 2.0 * room.finger).min(foot_w(act, room) * 0.45))).own(Align::End)),
             _ => under.push(aside(p, room, true)),
         }

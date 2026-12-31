@@ -561,14 +561,9 @@ fn places() -> Places {
     }
 }
 
-/// The setup on a computer with games, and with settings from before.
+/// The setup on a computer with settings from before.
 pub fn comes_along(s: &mut Installing) {
-    let old = |folder: &str, elsewhere| Some(Older { folder: folder.into(), bytes: 35 << 20, elsewhere });
-    let usual = r"C:\Users\Anna\AppData\Roaming\wusel-engine";
-    s.before = [old(usual, false), old(usual, true)];
-    s.room = [Some(48 << 30), Some(48 << 30)];
-    let game = |(tag, bytes): (&str, u64)| OwnCopy { tag: tag.into(), bytes, used: tag == "s1", ..OwnCopy::default() };
-    s.games.rows = [("s1", 21 << 20), ("s2", 60 << 20), ("s3", 790 << 20), ("s4", 1200 << 20), ("hd", 4700 << 20)].map(game).into();
+    s.before = Some(Older { folder: r"C:\Users\Anna\AppData\Roaming\wusel-engine".into(), bytes: 35 << 20 });
 }
 
 fn own_copy(tag: &str, bytes: u64, begun: u64, done: bool) -> OwnCopy {
@@ -955,7 +950,6 @@ pub fn full() -> World {
         copies: copies(),
         installing: Some(Installing {
             folder: r"C:\Users\Anna\AppData\Local\Programs\Wusel Engine".into(),
-            portable: r"C:\Users\Anna\Wusel Engine".into(),
             in_menu: Some(true),
             on_desktop: Some(false),
             ..Installing::default()

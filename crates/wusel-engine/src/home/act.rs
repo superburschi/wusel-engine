@@ -339,6 +339,10 @@ impl Home {
                 settings::set_last_seen_version(online::VERSION);
                 self.menu.world.news.iter_mut().for_each(|n| n.new = false);
             }
+            Out::Settling(game) => self.settle(game),
+            Out::Settled(game) => self.settled(game),
+            Out::Confirmed(games) => self.confirmed(&games),
+            Out::Fetch { finer, on } => self.fetch(finer, on),
             Out::Welcomed => {
                 crate::desktop::settle();
                 settings::set_first_launch_done();
@@ -755,7 +759,7 @@ impl Home {
         let language = gather::language();
         let w = &mut self.menu.world;
         (w.language, w.games, w.campaigns, w.numbers) = (language, gather::games(), gather::campaigns(language), gather::numbers(language));
-        (w.can, w.no_access) = (gather::can(), super::folders::no_access());
+        (w.can, w.no_access, w.to_confirm) = (gather::can(), super::folders::no_access(), super::own::to_confirm());
         (w.maps, w.maps_done, w.maps_listed) = (Vec::new(), false, false);
         self.look.ask_again();
         if self.awake {

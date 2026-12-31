@@ -102,11 +102,6 @@ fn passes(folder: &Path, temporary: &Path) -> bool {
     folder.starts_with(temporary) || folder.components().any(downloads) || crate::home::sources::downloads().is_some_and(|d| folder.starts_with(d))
 }
 
-/// Whether somebody only has a look, without the program being installed.
-pub fn is_trying() -> bool {
-    is_done() && crate::platform::get().can_keep_beside() && (is_setup_file() || home::program_folder().is_some_and(|p| p.starts_with(std::env::temp_dir())))
-}
-
 /// What is known about the newest release.
 #[derive(Clone)]
 enum Newest {
@@ -264,7 +259,6 @@ pub fn state() -> Installing {
     let (in_menu, on_desktop) = entries(there.as_ref());
     Installing {
         folder: shown(&folder),
-        portable: shown(&portable_folder()),
         in_menu: Some(in_menu),
         // (where a desktop shows icons at all, it wants to be asked about each)
         on_desktop: cfg!(windows).then_some(on_desktop),
@@ -370,12 +364,6 @@ fn let_it_install(newer: &Newer, wish: &Wish, tell: &dyn Fn(f32)) -> Result<Path
     anyhow::ensure!(end.success() && program.is_file(), "it ended with {end}");
     tell(1.0);
     Ok(program)
-}
-
-/// Loads a newer version for whoever only wants to try it. It lies among the temporary files.
-pub fn load_to_try(newer: &Newer, tell: &dyn Fn(f32)) -> Result<PathBuf> {
-    let to = std::env::temp_dir().join(format!("{TRIED}{}", newer.version));
-    unpacked(newer, &to, tell).inspect_err(|_| _ = std::fs::remove_dir_all(&to))
 }
 
 /// Where the program that is installed like this keeps its things.

@@ -495,6 +495,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
             }
             "complete" => {
                 h.complete_copies();
+                h.resume_settling();
                 frames(&mut h, size, &mut begun, |h| h.owning.is_none())?;
             }
             // (the lists of files are read beside the menu)

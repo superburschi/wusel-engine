@@ -129,9 +129,6 @@ impl Menu {
         if w.report.crashed {
             return Some(Item { help: self.t("report-crashed-help").into(), ..named(self.small("report", "report", Some(Sign::Flag)), &self.t("report-crashed")) });
         }
-        if w.trying && !w.is_new() {
-            return Some(Item { help: self.t("trying-help").into(), ..self.small("install-it", "trying", Some(Sign::House)) });
-        }
         let text = match &w.update {
             Update::Ready(v) if w.is_new() => self.tw("news-update", &[("version", v)]),
             Update::There(v) if w.is_new() => self.tw("news-there", &[("version", v)]),
@@ -207,7 +204,6 @@ impl Menu {
             "extra" => self.out(Out::Extra),
             "report" => self.out(Out::AskReport),
             "which-version" => self.open(ui, "news"),
-            "install-it" => self.out(Out::Install),
             "intro" => {
                 if let Some(g) = self.world.only {
                     self.out(Out::Intro(g));

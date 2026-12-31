@@ -151,8 +151,6 @@ pub struct World {
     pub recent: Vec<Recent>,
     pub honours: Vec<Honour>,
     pub credits: Vec<Credit>,
-    /// The program runs without being installed, for a try.
-    pub trying: bool,
     pub update: Update,
     /// It came while the program was running, not when it was started.
     pub update_came: bool,
@@ -169,6 +167,12 @@ pub struct World {
     pub first: bool,
     /// Nobody has said yet which ground of Settlers IV they want to see: its menu asks once.
     pub ground_is_open: bool,
+    /// Games (`s4`) whose menu nobody has opened yet: they are set up first.
+    pub unsettled: Vec<String>,
+    /// Games that are here and that nobody has said they have bought: a copy of them is made only after that.
+    pub to_confirm: Vec<GameId>,
+    /// What goes on by itself while a game is set up.
+    pub settling: Option<Settles>,
     pub grounds: Grounds,
     /// The look of a game is drawn while the pages are seen, and the client says when it is there
     /// ([`Menu::look_comes`](crate::menu::Menu::look_comes)): the first menu opens in its own.
@@ -293,9 +297,8 @@ pub struct Ended {
 pub struct Installing {
     /// The version that is there already.
     pub installed: Option<String>,
-    /// Where it goes, and where if everything is to stay in one folder.
+    /// Where it goes.
     pub folder: String,
-    pub portable: String,
     /// Entries in the system's menu and on the desktop, where the system has such.
     pub in_menu: Option<bool>,
     pub on_desktop: Option<bool>,
@@ -307,14 +310,9 @@ pub struct Installing {
     pub newest: Option<(String, u64)>,
     /// Somebody wants the one in this file all the same.
     pub keeps_own: bool,
-    /// Settings and savegames from before that this way would go on with ([`Installing::older`]),
-    /// and whether they are put aside instead.
-    pub before: [Option<Older>; 2],
+    /// Settings and savegames from before that it would go on with, and whether they are put aside instead.
+    pub before: Option<Older>,
     pub afresh: bool,
-    /// The games that were found, to come along as copies; `used`: it is one already.
-    pub games: OwnCopies,
-    /// How much fits where the program goes, for both ways.
-    pub room: [Option<u64>; 2],
     /// Where the older ones are now.
     pub aside: Option<PathBuf>,
     /// The version that is there now, if it could not be the newest.
@@ -332,21 +330,9 @@ pub struct Installing {
 pub struct Older {
     pub folder: String,
     pub bytes: u64,
-    /// They are in the usual place, and the program is to have them in its own folder.
-    pub elsewhere: bool,
 }
 
 impl Installing {
-    /// What was there before, for the way with everything in one folder or the other one.
-    pub fn older(&self, portable: bool) -> Option<&Older> {
-        self.before[usize::from(portable)].as_ref()
-    }
-
-    /// Which games could come along. (A copy that the program would find anyway need not.)
-    pub fn offers(&self, portable: bool) -> bool {
-        self.games.rows.iter().any(|r| portable || !r.used)
-    }
-
     /// The newer version that goes there instead of the one in this file.
     pub fn takes(&self) -> Option<&str> {
         self.newest.as_ref().filter(|_| !self.keeps_own).map(|n| &*n.0)
@@ -536,6 +522,27 @@ pub struct GameFiles {
     pub intro: bool,
     /// So is its manual.
     pub manual: bool,
+}
+
+/// What the program does by itself for a game that is set up. `None`: there is nothing to do.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settles {
+    /// The finer pictures of Settlers IV, and how many bytes they are.
+    pub finer: Option<Fetch>,
+    pub finer_bytes: u64,
+    /// A copy of the game in our own folder.
+    pub copy: Option<Fetch>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fetch {
+    /// Not begun, or stopped.
+    Away,
+    /// So much is there, 0 to 1.
+    Coming(f32),
+    Here,
+    /// Why, ready to read.
+    Failed(String),
 }
 
 /// Copies of the games that we make in a folder of ours if somebody wants them.
@@ -1925,6 +1932,10 @@ pub enum Picture {
     Report,
     /// The same piece of land on each ground of Settlers IV, by the values of the option `ground_set`.
     Ground(u8),
+    /// The menu of a game (`s2`), ours for it or the one it had.
+    Menu(String, bool),
+    /// What the map does while the mouse pulls it: it goes with the mouse, or against it.
+    Drag(bool),
 }
 
 impl Picture {
@@ -1938,7 +1949,7 @@ impl Picture {
         use Picture::*;
         match self {
             Campaign(..) | Emblem(_) | Painting(..) | Mission(..) | Briefing(..) | Map(_) | MapLarge(_) | Repeated { .. } | Land(_) | Offer(_) | Generated(_) | Symmetry(..) => true,
-            Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Sign(..) | Picture::Report | Ground(_) => true,
+            Save(_) | Replay(_) | Tribe(_) | Seen(_) | Game(_) | Sign(..) | Picture::Report | Ground(_) | Picture::Menu(..) | Drag(_) => true,
             Subject(_, _, kind, _) | Dressed(_, _, kind, ..) => matches!(kind, self::Subject::Building | self::Subject::Unit | self::Subject::Good),
             Honour(_) => false,
         }
@@ -1948,7 +1959,7 @@ impl Picture {
     pub fn game(&self) -> Option<&str> {
         match self {
             Picture::Tribe(t) => Some(tag(t.home().game)),
-            Picture::Subject(game, ..) | Picture::Dressed(game, ..) | Picture::Game(game) => Some(game),
+            Picture::Subject(game, ..) | Picture::Dressed(game, ..) | Picture::Game(game) | Picture::Menu(game, _) => Some(game),
             Picture::Ground(_) => Some("s4"),
             _ => None,
         }
