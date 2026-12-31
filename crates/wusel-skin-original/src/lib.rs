@@ -164,9 +164,9 @@ pub fn logo(game: GameId, folder: &Path, language: &str, fine: bool) -> Option<I
     made.inspect_err(|e| log::info!("no name of {game:?}: {e}")).ok()
 }
 
-/// Its name as our own menu for it shows it: free of what lies around it, and large. False if it has none.
-pub fn make_name(game: GameId, folder: &Path, language: &str, keep: Keep) -> bool {
-    names::of(game, folder, language, keep).inspect_err(|e| log::info!("no name of {game:?}: {e}")).is_ok()
+/// Its name as our own menu for it shows it: free of what lies around it, and large. `keep`: see [`Keep`].
+pub fn name(game: GameId, folder: &Path, language: &str, keep: Keep) -> Option<Image> {
+    names::of(game, folder, language, keep).inspect_err(|e| log::info!("no name of {game:?} for our menu: {e}")).ok()
 }
 
 /// The pointer of a game, and the point of it that points.

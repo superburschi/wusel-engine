@@ -167,7 +167,7 @@ pub fn pictures(game: GameId, folder: &Path, language: &str, keep: Keep) -> Vec<
     all.push(("coat.sign".into(), Image { w, h, rgba }));
     all.push(("coat.page".into(), ground(game)));
     // (Widelands has a large one)
-    let name = crate::names::of(game, folder, language, keep).inspect_err(|e| log::info!("no name of {game:?} for our menu: {e}")).ok();
+    let name = crate::name(game, folder, language, keep);
     all.extend(name.or_else(|| crate::logo(game, folder, language, false)).map(|i| ("coat.logo".into(), i)));
     all
 }

@@ -56,7 +56,7 @@ pub fn name_or_make(word: &str, make: &dyn Fn() -> Image) -> Image {
 /// It is made ahead, so that nobody waits for it when the menu of the game opens. Not on the thread that draws.
 pub fn name_ahead(game: GameId, folder: &Path) {
     let language = wusel_skin_original::language_of(&crate::tr::language());
-    wusel_skin_original::make_name(game, folder, language, name_or_make);
+    _ = wusel_skin_original::name(game, folder, language, name_or_make);
 }
 
 /// Those of all games that are here, once, in the background.
