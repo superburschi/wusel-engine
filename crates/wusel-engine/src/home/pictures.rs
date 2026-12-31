@@ -3,6 +3,7 @@
 //! The pictures the pages ask for, made on a thread of their own: people
 //! scroll through hundreds of maps.
 
+use crate::gpu::Gpu;
 use crate::online::HostMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -13,7 +14,7 @@ use wusel_match::GameId;
 use wusel_match::repeat::Repeat;
 use wusel_match::setup::Tribe;
 use wusel_match::stats::Subject;
-use wusel_menu::world::{Picture, tag};
+use wusel_menu::world::{Picture, is_on_trial, tag};
 use wusel_portraits::{Portrait, Portraits, Thing, Worn};
 use wusel_skin_original::Paintings;
 use wusel_ui::draw::Pic;
@@ -60,8 +61,8 @@ enum What {
     Tribe(Tribe),
     /// Something of a game: of the tribe with this number, or of whoever has it.
     Thing(GameId, Option<u8>, Thing),
-    /// The icon of the player's edition of it, or its name as it writes it itself, in this language.
-    Game(GameId, &'static str, bool),
+    /// Its name as it writes it itself, in this language; with this, and with a ribbon that says it is experimental.
+    Game(GameId, &'static str, Option<Gpu>),
     /// What the map does while the mouse pulls it.
     Drag(bool),
     /// Our own sign for it, and whether it is installed.
@@ -195,11 +196,16 @@ fn make(asked: &Receiver<(Pic, What)>, send: &Sender<(Pic, Image)>) {
             // (one without a size says that there is none)
             What::Sign(game, here) => Some(wusel_menu::choice::drawn_sign(&game, here).map_or(NONE, |(w, h, rgba)| Image { w, h, rgba })),
             What::Drag(with) => Some(wusel_menu::choice::drag(with).map_or(NONE, |(w, h, rgba)| Image { w, h, rgba })),
-            What::Game(game, language, fine) => {
+            What::Game(game, language, trial) => {
                 // (all of them are to be seen at once: see `Together`)
                 let send = send.clone();
                 std::thread::spawn(move || {
-                    let made = wusel_skin_original::emblem(game, &wusel_match::files::folders(game), language, fine);
+                    let folder = wusel_match::files::folders(game).into_iter().next();
+                    let made = folder.and_then(|f| wusel_skin_original::logo(game, &f, language, false));
+                    let made = made.map(|i| match trial {
+                        Some(gpu) => super::previews::on_trial(&gpu, &i),
+                        None => i,
+                    });
                     send.send((pic, made.unwrap_or(NONE)))
                 });
                 None
@@ -254,7 +260,7 @@ fn land(map: &HostMap, repeat: &Repeat) -> Option<Image> {
 impl Pictures {
     /// Ask for a picture. What cannot be drawn stays the skin's empty frame; that a game has
     /// neither an icon nor a name is said with a picture without a size.
-    pub fn want(&mut self, pic: Pic, what: &Picture, campaigns: &[Campaign]) {
+    pub fn want(&mut self, gpu: &Gpu, pic: Pic, what: &Picture, campaigns: &[Campaign]) {
         let mission = |campaign: &str, mission: Option<&str>| {
             let c = campaigns.iter().find(|c| c.id == campaign)?;
             match mission {
@@ -291,7 +297,7 @@ impl Pictures {
             }
             Picture::Drag(with) => Some(What::Drag(*with)),
             Picture::Sign(game, here) => Some(What::Sign(game.clone(), *here)),
-            Picture::Game(game) => GameId::ALL.into_iter().find(|g| tag(*g) == game).map(|g| What::Game(g, wusel_skin_original::language_of(&crate::tr::language()), super::look::fine())),
+            Picture::Game(game) => GameId::ALL.into_iter().find(|g| tag(*g) == game).map(|g| What::Game(g, wusel_skin_original::language_of(&crate::tr::language()), is_on_trial(g).then(|| gpu.clone()))),
             _ => None,
         };
         if let Some(what) = what {

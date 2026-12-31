@@ -53,7 +53,7 @@ pub fn begin(which: Which, screen: Screen) -> Drawn {
 
 /// What is behind the first page, or behind the one that asks which game it shall be.
 fn behind_first(which: Which, screen: &Screen, asks: bool) -> Vec<(String, Large)> {
-    let page = if asks { choice::on_land(Page::new("games", choice::KIND, "")) } else { Page::new("start", "start", "") };
+    let page = if asks { choice::with_town(Page::new("games", choice::KIND, "")) } else { Page::new("start", "start", "") };
     files::behind(&Usual(which.skin(screen.unit()), None), &page, screen, hour())
 }
 
@@ -71,6 +71,7 @@ pub fn over_match(which: Which, screen: Screen) -> Drawn {
             new.push((n, some));
         }
     }
+    now.extend(choice::boards());
     let (to, later) = channel();
     std::thread::spawn(move || {
         for (n, some) in new {
@@ -272,7 +273,7 @@ mod tests {
     fn what_is_behind_the_first_pages_is_read_ahead() {
         for number in 0..=5 {
             let behind = |asks| behind_first(Which::Ours(number), &Screen::new(1280.0, 720.0), asks).into_iter().map(|p| p.0).collect::<Vec<_>>();
-            assert!(behind(true).contains(&"choice.land".to_string()), "look {number}");
+            assert!(behind(true).contains(&"choice.town".to_string()), "look {number}");
         }
         assert!(!behind_first(Which::Ours(super::super::look::VILLAGE), &Screen::new(1280.0, 720.0), false).is_empty());
     }

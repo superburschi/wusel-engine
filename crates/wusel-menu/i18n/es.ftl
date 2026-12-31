@@ -360,10 +360,12 @@ page-manner-new-note = mejor para táctil, mando y mezclar juegos
 
 page-games = ¿Qué juego?
 page-games-help = Otro de los juegos originales, con su propio menú.
-page-games-text = El menú, las campañas, los mapas y los pueblos serán los de ese juego.
 page-games-lacking = Faltan sus archivos. Elígelo para indicar dónde están.
-page-games-first = Elige un juego. Todo se puede cambiar más tarde en las opciones.
-page-games-get = no encontrado · dónde conseguirlo
+page-games-buy = Comprar ahora
+page-games-buy-at = en { $shop }
+page-games-buy-or = en { $shop } o { $other }
+page-games-buy-where = ¿Dónde quieres comprarlo? Es solo un enlace, nadie nos paga por él.
+page-games-bought = ¿Ya lo tienes? Elige la carpeta
 page-bought = Tus juegos
 page-bought-text = Wusel crea su propia copia protegida de cada juego y juega desde ella. Las carpetas de tus juegos quedan como están.
 page-bought-game = { $game }: comprado legalmente

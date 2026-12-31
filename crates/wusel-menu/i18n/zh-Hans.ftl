@@ -354,10 +354,12 @@ page-manner-new-note = 更适合触摸、手柄和混合各代游戏
 
 page-games = 选择哪个游戏？
 page-games-help = 换成另一个原版游戏和它自己的菜单。
-page-games-text = 之后的菜单、战役、地图和部族都来自这个游戏。
 page-games-lacking = 缺少它的文件。选择它来指定文件的位置。
-page-games-first = 选择一款游戏。以后都可以在选项中更改。
-page-games-get = 未找到 · 从哪里获得
+page-games-buy = 立即购买
+page-games-buy-at = { $shop }
+page-games-buy-or = { $shop } 或 { $other }
+page-games-buy-where = 想在哪里购买？只是普通链接，没有人为此付钱给我们。
+page-games-bought = 已经购买？选择文件夹
 page-bought = 你的游戏
 page-bought-text = Wusel 会为每个游戏创建自己的写保护副本，并从副本运行。你的游戏文件夹保持不变。
 page-bought-game = { $game }：合法购买
