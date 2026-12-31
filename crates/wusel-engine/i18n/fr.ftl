@@ -284,8 +284,6 @@ figure-ornaments = Ornements
 
 ## In-game panels (ui/)
 
-ui-autosave-off = Sauvegarde auto : non
-ui-autosave-every = Sauvegarde auto : { $count } min
 ui-health = Santé : { $percent } %
 ui-tool-sooner = Plus tôt
 ui-tool-later = Plus tard
@@ -523,9 +521,6 @@ opt-fullscreen = Plein écran
 opt-fullscreen-desc = Jouer en plein écran ou dans une fenêtre.
 opt-menu-size = Taille des menus
 opt-menu-size-desc = La taille des lettres et des boutons sur les pages. Plus ils sont petits, plus on en voit d’un coup.
-opt-long-help = Aide détaillée
-opt-long-help-desc = Dans les menus et les parties de The Settlers IV, ce que montre le pointeur est expliqué après un instant. Non : seul le nom est affiché. Un doigt qui reste posé affiche quand même l’explication.
-opt-long-help-more = Dans les leçons de The Settlers IV, une flèche au bord de l’image montre aussi le chemin vers l’endroit dont il est question, s’il n’est pas visible.
 opt-size-small = Petite
 opt-size-normal = Normale
 opt-size-large = Grande
@@ -1495,6 +1490,8 @@ ui-all-settings = Tous les réglages
 ui-picture-and-sound = Image et son
 ui-match-task = Voir la mission
 ui-match-players = Voir les joueurs
+ui-match = Partie
+ui-match-about = Qui joue, dans quel camp, et la difficulté
 ui-surface = Interface
 ui-surface-land = Sur le terrain
 ui-surface-time = Durée de la partie
@@ -1570,7 +1567,6 @@ ui-nobody-wounded = Aucun d'eux n'est gravement blessé.
 ui-nothing-lacks = Il ne manque rien à vos bâtiments.
 ui-spell-no-mana = mana manquant : { $missing }
 ui-settings-playing = Pendant la partie
-ui-switch-explain = Explique dans un cadre ce qui se trouve sous le pointeur
 ui-switch-edge = La vue se déplace quand le pointeur touche le bord de l'image
 ui-side-block-no-room = La fenêtre est trop basse. Une interface plus petite aide.
 ui-messages-sites = Chantier à l'arrêt

@@ -283,8 +283,6 @@ figure-ornaments = 装饰物
 
 ## 游戏内面板（ui/）
 
-ui-autosave-off = 自动保存：关
-ui-autosave-every = 自动保存：每 { $count } 分钟
 ui-health = 生命：{ $percent } %
 ui-tool-sooner = 提前
 ui-tool-later = 推后
@@ -516,9 +514,6 @@ opt-fullscreen = 全屏
 opt-fullscreen-desc = 以全屏或窗口方式游戏。
 opt-menu-size = 菜单大小
 opt-menu-size-desc = 页面上文字和按钮的大小。越小，一次能看到的内容就越多。
-opt-long-help = 详细说明
-opt-long-help-desc = 在菜单和《工人物语 IV》的对局中，指针停在某处片刻后会显示说明。关：只显示名称。手指长按时仍会显示说明。
-opt-long-help-more = 在《工人物语 IV》的教程中，如果所讲的地点不在画面内，画面边缘还会有箭头指示方向。
 opt-size-small = 小
 opt-size-normal = 正常
 opt-size-large = 大
@@ -1486,6 +1481,8 @@ ui-all-settings = 全部设置
 ui-picture-and-sound = 画面与声音
 ui-match-task = 显示任务
 ui-match-players = 显示玩家
+ui-match = 对局
+ui-match-about = 谁在参加、属于哪一方，以及难度
 ui-surface = 界面
 ui-surface-land = 地图上
 ui-surface-time = 对局时间
@@ -1561,7 +1558,6 @@ ui-nobody-wounded = 他们当中没有人受重伤。
 ui-nothing-lacks = 你的建筑什么都不缺。
 ui-spell-no-mana = 还差 { $missing } 点法力
 ui-settings-playing = 对局中
-ui-switch-explain = 在单独的框里说明指针所指的东西
 ui-switch-edge = 指针碰到画面边缘时视野随之移动
 ui-side-block-no-room = 窗口太矮。缩小界面即可显示。
 ui-messages-sites = 工地停工

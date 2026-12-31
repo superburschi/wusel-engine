@@ -283,8 +283,6 @@ figure-ornaments = Украшения
 
 ## In-game panels (ui/)
 
-ui-autosave-off = Автосохранение: выкл
-ui-autosave-every = Автосохранение: { $count } мин
 ui-health = Здоровье: { $percent } %
 ui-tool-sooner = Раньше
 ui-tool-later = Позже
@@ -528,9 +526,6 @@ opt-fullscreen = Полный экран
 opt-fullscreen-desc = Играть в полноэкранном режиме или в окне.
 opt-menu-size = Размер меню
 opt-menu-size-desc = Насколько крупны буквы и кнопки на страницах. Чем они мельче, тем больше видно сразу.
-opt-long-help = Подробная справка
-opt-long-help-desc = В меню и в партиях The Settlers IV то, на что наведён указатель, через мгновение объясняется. Выкл: видно только название. Если задержать палец, объяснение всё равно появится.
-opt-long-help-more = В уроках The Settlers IV стрелка у края экрана также показывает путь к месту, о котором идёт речь, если его не видно.
 opt-size-small = Мелкий
 opt-size-normal = Обычный
 opt-size-large = Крупный
@@ -1504,6 +1499,8 @@ ui-all-settings = Все настройки
 ui-picture-and-sound = Экран и звук
 ui-match-task = Показать задание
 ui-match-players = Показать игроков
+ui-match = Партия
+ui-match-about = Кто играет, на чьей стороне и насколько это сложно
 ui-surface = Интерфейс
 ui-surface-land = На местности
 ui-surface-time = Время партии
@@ -1579,7 +1576,6 @@ ui-nobody-wounded = Среди них нет тяжелораненых.
 ui-nothing-lacks = Всем вашим зданиям всего хватает.
 ui-spell-no-mana = не хватает маны: { $missing }
 ui-settings-playing = Во время игры
-ui-switch-explain = Объясняет в отдельной рамке, что находится под указателем
 ui-switch-edge = Обзор движется, когда указатель касается края изображения
 ui-side-block-no-room = Окно слишком низкое. Поможет интерфейс поменьше.
 ui-messages-sites = Стройка стоит

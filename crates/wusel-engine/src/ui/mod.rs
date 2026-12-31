@@ -225,8 +225,6 @@ pub(super) enum Local {
     Options,
     HelpLine,
     AskToLeave,
-    /// How often the match is saved by itself: the next of the choices.
-    Autosave,
     /// So many people more or fewer (`fifty.rs`).
     Many { page: usize, by: i32 },
 }
@@ -558,8 +556,8 @@ pub struct Ui {
     /// The key for the help, and at which state of the options that was looked up.
     help_key: Option<(u32, Option<String>)>,
     /// The tabs of the match stand in the middle of their row.
-    centred: bool,
-    /// Where the tabs of that row stand in the game's files, from left to right.
+    centred: Option<(bool, bool)>,
+    /// Where the tabs of that row stand in the game's files, in their order there.
     apart: Vec<u16>,
     /// Since when the page asks whether to leave.
     asked_since: Option<Instant>,
@@ -816,7 +814,7 @@ impl Ui {
             leaving: Default::default(),
             ways: Default::default(),
             help_key: None,
-            centred: false,
+            centred: None,
             apart: Vec::new(),
             asked_since: None,
             view_center: None,
@@ -1468,7 +1466,6 @@ impl Ui {
                 Some(Local::Saves { load }) => return Some(UiEvent::Saves { load }),
                 Some(Local::Options) => self.show_main_tab(tables::MAIN_TABS[4]),
                 Some(Local::AskToLeave) => self.ask_to_leave(),
-                Some(Local::Autosave) => self.autosave_click(),
                 Some(Local::Many { page, by }) => {
                     self.hold(Some((page, by)));
                     self.many(page, by);
@@ -2070,7 +2067,6 @@ impl Ui {
         }
         let (tip, screen) = (self.tip.clone(), self.screen);
         if let Some((text, since)) = self.explained.clone()
-            && has_long_help()
             && since.elapsed() < crate::label::STAYS
         {
             if !text.trim().is_empty() {
@@ -2108,11 +2104,6 @@ const HINT: u8 = 6;
 /// begin, and so where the original's do.
 fn hint(letters: &mut TextRenderer, text: &str, wide: f32) -> Vec<String> {
     crate::painter::wrap(text, wide - 8.0, |s| letters.line_width(s, HINT))
-}
-
-/// Things are explained, not only named ("extended tooltips"; the menus go by it as well).
-fn has_long_help() -> bool {
-    crate::options::on("long_help")
 }
 
 /// Kinds of controls that say what they are when the pointer is over them.

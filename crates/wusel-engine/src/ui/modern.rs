@@ -676,23 +676,22 @@ impl Ui {
         self.ways(PICTURE, 266.0);
     }
 
-    /// What the land shows, how it is moved, and what is saved by itself.
+    /// What the land shows, and how it is moved.
     fn lay_surface(&mut self) {
         self.lay(OWN, false, &[]);
         let game = [
-            at(1139, [LEFT, 142, 20, 20]),
-            at(1140, [35, 142, 160, 20]),
-            at(1146, [LEFT, 196, 20, 20]),
-            at(1147, [35, 196, 160, 20]),
-            at(1148, [21, 219, 170, 29]),
-            at(1149, [21, 219, 15, 26]),
+            at(1146, [LEFT, 174, 20, 20]),
+            at(1147, [35, 174, 160, 20]),
+            at(1148, [21, 197, 170, 29]),
+            at(1149, [21, 197, 15, 26]),
         ];
         self.lay(GAME, false, &game);
         let Some((x, y)) = self.container(SPECIALISTS).map(|c| (f32::from(c.x + LEFT), f32::from(c.y))) else { return };
         let line = |top: f32, high: f32| [x, y + top, WIDE.into(), high];
         self.extras.push(Extra { center: true, font: 1, ..Extra::label(line(6.0, 20.0), tr!("ui-surface")) });
         self.extras.push(Extra::label(line(30.0, 15.0), tr!("ui-surface-land")));
-        for top in [132.0, 188.0, 252.0] {
+        let edits = self.modern.below.changes && !self.modern.below.editing;
+        for top in [132.0, 166.0].into_iter().chain(edits.then_some(230.0)) {
             self.extras.push(Extra { look: Look::Line, ..Extra::label(line(top, 4.0), "") });
         }
         let there = self.modern.below.corner || self.modern.below.looks;
@@ -707,14 +706,13 @@ impl Ui {
             for (top, on, words, key, to) in time.into_iter().chain([
                 (first, bar, tr!("ui-surface-bar"), "stock_view", 0),
                 (last, clock > 1, tr!("ui-surface-rate"), "clock", if clock > 1 { 1 } else { 2 }),
-                (164.0, names, tr!("opt-menu-names"), "menu_names", i32::from(!names)),
+                (142.0, names, tr!("opt-menu-names"), "menu_names", i32::from(!names)),
             ]) {
                 self.extras.push(Extra { look: Look::Switch, on, ..Extra::local(line(top, 20.0), words, Local::Turn { key, to }) });
             }
         }
-        self.extras.push(Extra::local(line(264.0, 26.0), self.autosave_text(), Local::Autosave));
-        if self.modern.below.changes && !self.modern.below.editing {
-            self.extras.push(Extra { tip: Some(tr!("ui-below-edit-tip")), ..Extra::local(line(296.0, 26.0), tr!("ui-below-edit"), Local::Customise) });
+        if edits {
+            self.extras.push(Extra { tip: Some(tr!("ui-below-edit-tip")), ..Extra::local(line(242.0, 26.0), tr!("ui-below-edit"), Local::Customise) });
         }
     }
 
@@ -733,7 +731,7 @@ impl Ui {
             let lines = crate::painter::wrap(&t, 176.0, |s| self.text.line_width(s, font)).len();
             (lines as f32 * TextRenderer::line_height(font)).ceil() as u16
         });
-        let what = Shown { text, level: self.level_is_known(), rows: rows as u16, leaves: self.many_players() };
+        let what = Shown { text, level: self.level_words().is_some(), rows: rows as u16, leaves: self.many_players() };
         self.modern.plan = Plan::new(what, !self.modern.folded);
     }
 

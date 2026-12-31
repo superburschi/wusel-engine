@@ -2603,38 +2603,17 @@ impl Ui {
                 self.tidy_sound_page();
             }
             38 => {
-                self.explain_game_page();
                 // (with fewer pages these are elsewhere: `modern.rs`)
                 if !self.is_modern() {
-                    self.way_to_all(38, 250.0, self.autosave_text(), Local::Autosave);
-                    self.ways(38, 280.0);
+                    self.tidy_game_page();
+                    self.ways(38, 92.0);
                 }
-                if let Some(k) = self.by_tip(38, "GUI_ETT_TT") {
-                    self.set_pressed(38, k.id, super::has_long_help());
+                let level = self.level_words();
+                for (id, text) in [(1141, self.text_id(888)), (1142, level.clone().unwrap_or_default()), (1147, self.text_id(894))] {
+                    self.set_text(38, id, text);
                 }
-                // (messages are always shown: there is nothing to choose)
-                if let Some(k) = self.by_tip(38, "GUI_SHOWMESSAGES_TT") {
-                    self.set_hidden(38, k.id, true);
-                    self.set_hidden(38, k.id + 1, true);
-                }
-                // as the original's game settings page: difficulty title and
-                // level, captions; the scroll-speed slider is usable only
-                // with border scrolling on (a mission has the level it was begun with)
-                let level = self.mission_level.unwrap_or_else(|| crate::settings::now().difficulty);
-                let level = if level != 0 { 891 } else { 889 };
-                for (id, text) in [(1141, 888), (1142, level), (1140, 890), (1147, 894), (1151, 895)] {
-                    let t = self.text_id(text);
-                    self.set_text(38, id, t);
-                }
-                // (that setting is about missions: elsewhere it is the level of the computer players)
-                let of_computers = self.mission_level.is_none() && crate::options::on("players_page");
-                let common = self.common_level().filter(|_| of_computers);
-                let known = self.level_is_known();
                 for id in [1141, 1142] {
-                    self.set_hidden(38, id, !known);
-                }
-                if let Some(level) = common {
-                    self.set_text(38, 1142, level);
+                    self.set_hidden(38, id, level.is_none() || !self.is_modern());
                 }
                 // border scrolling: checkbox + speed slider (track, knob)
                 let st = crate::settings::get();
@@ -2676,10 +2655,6 @@ impl Ui {
                 } else {
                     a.music = self.audio_saved.1.max(10);
                 }
-            }
-            "GUI_ETT_TT" => {
-                crate::settings::update(|s| s.ext_tips = !s.ext_tips);
-                return Some(UiEvent::Clicked);
             }
             _ if c == 39 => return self.message_page_action(k.id),
             "GUI_SCROLLING_TT" if k.kind == 1 => {

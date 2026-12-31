@@ -25,9 +25,9 @@ const COLUMNS: [(u16, [u16; 4]); 4] =
     [(NAMES, [74, 0, 120, 20]), (TICKS, [12, 1, 20, 20]), (COLOURS, [33, 0, 20, 20]), (KINDS, [53, 0, 20, 20])];
 /// What the original has there for whom one writes to: everybody, the allies, the enemies, and a line below them.
 pub(super) const WRITES: [u16; 4] = [587, 588, 589, 578];
-/// From one row to the next, and the first one.
+/// From one row to the next, and the first one: below how hard it is, or without that.
 const STEP: u16 = 30;
-const FIRST: u16 = 16;
+const FIRST: [u16; 2] = [46, 16];
 
 /// The signs of a computer and of a person, whose line is good.
 const COMPUTER: u16 = 321;
@@ -77,9 +77,15 @@ impl Ui {
         all.all(|l| l == Some(first)).then(|| begin.to_uppercase().chain(letters).collect())
     }
 
-    /// Whether there is one level to name: that of the mission, or of all computer players.
-    pub(super) fn level_is_known(&self) -> bool {
-        self.mission_level.is_some() || !crate::options::on("players_page") || self.common_level().is_some()
+    /// How hard it is, in words: the level of the mission, or that of all computer players; `None`: they are not
+    /// alike, or there are none.
+    pub(super) fn level_words(&self) -> Option<String> {
+        let of_game = |level: u8| self.text_id(if level != 0 { 891 } else { 889 });
+        match self.mission_level {
+            Some(level) => Some(of_game(level)),
+            None if crate::options::on("players_page") => self.common_level(),
+            None => Some(of_game(crate::settings::now().difficulty)),
+        }
     }
 
     /// The places (from 0) where somebody plays.
@@ -108,7 +114,13 @@ impl Ui {
             self.plan_match(rows.len());
             (self.modern.plan.players, super::modern::STEP)
         } else {
-            (Some(FIRST), STEP)
+            let level = self.level_words();
+            if let Some(level) = &level {
+                let words = format!("{}: {level}", self.text_id(888));
+                self.extras.push(Extra { center: true, font: 11, ..Extra::label([page.0 + 11.0, page.1 + 10.0, 184.0, 20.0], words) });
+                self.extras.push(Extra { look: Look::Line, ..Extra::label([page.0 + 11.0, page.1 + 34.0, 184.0, 4.0], "") });
+            }
+            (Some(FIRST[usize::from(level.is_none())]), STEP)
         };
         let Some(first) = first else { return };
         for i in 0..ROWS {
@@ -203,8 +215,18 @@ mod tests {
         assert_eq!(level(&mut ui, vec![me.clone()]), None);
         // as the original has it
         crate::options::EVERY.set(Some(0));
-        assert!(level(&mut ui, vec![me.clone(), rival(1), rival(2)]).is_some());
+        assert_eq!(level(&mut ui, vec![me.clone(), rival(1), rival(2)]), None, "how hard it is stands beside the players");
         assert_eq!(look(&mut ui, alone), (4, 0, vec![], false));
+        let level = ui.level_words().unwrap();
+        assert!(ui.extras.iter().any(|e| e.text.ends_with(&level)));
+        // there is no task: no tab for it, and its key shows who plays; a task has one
+        assert!(!ui.has_task_tab());
+        ui.open_tab(4, 0);
+        assert!(ui.open_tab(5, 1).is_some() && ui.is_open(PAGE));
+        ui.script.briefing = Some((String::new(), "Hold the pass.".into()));
+        ui.name_match_buttons();
+        assert!(ui.has_task_tab() && ui.open_tab(5, 1).is_some() && ui.is_open(35));
+        assert!(ui.open_tab(5, 2).is_some() && ui.is_open(PAGE));
         crate::options::EVERY.set(None);
     }
 
