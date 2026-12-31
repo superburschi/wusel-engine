@@ -54,7 +54,6 @@ The [latest release](https://github.com/wusel-engine/wusel-engine/releases/lates
 |---|---|
 | **Windows** (64-bit) | `wusel-engine-…-setup.exe`: start it, press *Install* |
 | Windows, a small file | [`Wusel-Engine-Online-Setup.exe`](https://github.com/wusel-engine/setup/releases/latest/download/Wusel-Engine-Online-Setup.exe): loads the newest setup, checks it and starts it. Its address never changes, and it has [a repository of its own](https://github.com/wusel-engine/setup) |
-| Windows, without installing | `wusel-engine-…-windows-x86_64.zip`: unpack, start `wusel-engine.exe` |
 | Linux, Steam Deck | `wusel-engine-…-linux-x86_64.tar.gz`: unpack, start `wusel-engine`, or `wusel-engine-setup` for an entry in the menu |
 | Linux and macOS, in one line | `curl -fsSL https://github.com/wusel-engine/setup/releases/latest/download/Wusel-Engine-Online-Setup.sh \| sh`: loads the newest version, checks it and puts it into your menu or your Applications |
 | Linux, as one file | `wusel-engine-…-x86_64.AppImage`: put it where you like, allow it to be started, start it. It asks about the start menu and keeps itself up to date |
@@ -72,22 +71,6 @@ for at the moment; your other games are found by the engine itself.
 People who make maps find a small program for a terminal beside them,
 `wusel-tool-…-windows.zip` and `wusel-tool-…-linux.tar.gz`: it looks into maps and savegames and
 takes pictures and sounds out of your copy of the game. Nobody needs it to play.
-
-</details>
-
-<details>
-<summary><b>Everything in one folder, for a stick</b></summary>
-<br>
-
-Settings, savegames and downloads are kept in the usual place of your system. To have them beside
-the program instead, choose it in the setup, make a folder named `portable` there (macOS: beside
-the app), or let the options do it: *General*, *Expert options*, *Keep everything beside the program*.
-Games in a folder `games` beside the program are found by themselves. `--home <folder>` names
-another place for one start.
-
-*My own edition*, in the same place, puts the program, your games, maps, settings and savegames
-together in one folder or ZIP file: for a stick, for another computer or to keep. It is for you
-alone, as the games in it belong to their makers.
 
 </details>
 

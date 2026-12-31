@@ -62,6 +62,8 @@ enum What {
     Thing(GameId, Option<u8>, Thing),
     /// The icon of the player's edition of it, or its name as it writes it itself, in this language.
     Game(GameId, &'static str, bool),
+    /// What the map does while the mouse pulls it.
+    Drag(bool),
     /// Our own sign for it, and whether it is installed.
     Sign(String, bool),
     /// In the pictures of others, if they have some for it.
@@ -192,6 +194,7 @@ fn make(asked: &Receiver<(Pic, What)>, send: &Sender<(Pic, Image)>) {
             }
             // (one without a size says that there is none)
             What::Sign(game, here) => Some(wusel_menu::choice::drawn_sign(&game, here).map_or(NONE, |(w, h, rgba)| Image { w, h, rgba })),
+            What::Drag(with) => Some(wusel_menu::choice::drag(with).map_or(NONE, |(w, h, rgba)| Image { w, h, rgba })),
             What::Game(game, language, fine) => {
                 // (all of them are to be seen at once: see `Together`)
                 let send = send.clone();
@@ -216,7 +219,7 @@ fn framed(p: &Portrait, large: bool) -> Image {
     Image { w: p.width, h: p.height, rgba: p.rgba }
 }
 
-fn preview(path: &Path, (w, h): (u32, u32)) -> Option<Image> {
+pub(super) fn preview(path: &Path, (w, h): (u32, u32)) -> Option<Image> {
     // (one of our own files has a small picture in it, but that is a square, whatever the land is like: they are
     // drawn like all others)
     match wusel_catalog::preview(path, w, h) {
@@ -286,6 +289,7 @@ impl Pictures {
             Picture::Dressed(game, number, kind, name, _) => {
                 of(game, kind, name).map(|(game, thing)| What::Dressed(Tribe { game, number: *number }, thing, super::chains::worn(game)))
             }
+            Picture::Drag(with) => Some(What::Drag(*with)),
             Picture::Sign(game, here) => Some(What::Sign(game.clone(), *here)),
             Picture::Game(game) => GameId::ALL.into_iter().find(|g| tag(*g) == game).map(|g| What::Game(g, wusel_skin_original::language_of(&crate::tr::language()), super::look::fine())),
             _ => None,
