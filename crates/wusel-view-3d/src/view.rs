@@ -22,14 +22,15 @@ use crate::cast::{Cast, everybody};
 use crate::free::{Files, Free};
 use crate::hand::{Hand, submit};
 use crate::pick::Sight;
-use crate::maps::{Country, Scale};
+use crate::maps::Scale;
 use crate::pose::Site;
 use crate::second::{BEASTS, Choice, Second, homes, names};
 use crate::set::{Set, Sets};
 use crate::stage::Stage;
 use crate::stock::{Shelf, Stock, Wanted};
 use crate::terms::Who;
-use crate::{Ground, wild};
+use crate::wild::{self, Painted, Soil};
+use crate::Ground;
 
 /// Where everything comes from.
 pub struct Sources {
@@ -252,12 +253,12 @@ pub(crate) struct Loaded {
     pub crowd: Crowd,
 }
 
-/// `names`: what may grow and lie about there; `large`: how large the ground is painted, and how it looks.
+/// `names`: what may grow and lie about there; `painted`: how the ground is.
 pub(crate) fn load(
     gpu: &Gpu,
     renderer: &Renderer,
     Sources { fourth, files, sets }: &Sources,
-    (wanted, names, large): (&Wanted, impl Iterator<Item = &'static str> + Send, (f32, Country)),
+    (wanted, names, painted): (&Wanted, impl Iterator<Item = &'static str> + Send, Painted),
     all: &[Who],
 ) -> Result<Loaded> {
     let began = std::time::Instant::now();
@@ -276,7 +277,7 @@ pub(crate) fn load(
     // The ground of the fourth game and the models of all others have nothing to do with each other
     let (ground, things) = std::thread::scope(|scope| {
         let ground = scope.spawn(|| {
-            let look = wild::ground(renderer, large, (fourth, files));
+            let look = wild::ground(renderer, painted, (fourth, files));
             after("ground");
             look
         });
@@ -307,7 +308,9 @@ impl Played {
         let folks: std::collections::BTreeSet<_> = cast.iter().map(|(_, by)| *by).collect();
         let houses = homes(scene);
         let wanted = Wanted { houses: folks.iter().flat_map(|folk| houses.iter().map(|house| (*folk, *house))).collect(), folks, alive: true };
-        let loaded = load(gpu, &renderer, sources, (&wanted, names(&scene.land), Second::large(&scene.land)), &everybody(&wanted.folks, &BEASTS))?;
+        let (large, country) = Second::large(&scene.land);
+        let painted = Painted { large, country, soil: Soil::First };
+        let loaded = load(gpu, &renderer, sources, (&wanted, names(&scene.land), painted), &everybody(&wanted.folks, &BEASTS))?;
         let (realm, land) = Second::new(scene, &loaded.stock, cast, choice);
         let mut played = Played::of(gpu, renderer, loaded, realm, land);
         played.tell(scene);

@@ -146,17 +146,24 @@ impl Menu {
             if more > 0 { format!("{names} {}", self.tw("odd-more", &[("count", &more.to_string())])) } else { names }
         };
         let maps = (!odd.maps.is_empty()).then(|| self.tw("odd-maps-text", &[("names", &some(&odd.maps))]));
-        if odd.changed.is_empty() {
+        if odd.changed.is_empty() && odd.missing.is_empty() {
             // (nothing is wrong with the game itself)
             let q = Question { text: maps.unwrap_or_default(), ..self.question("odd-maps", "", &["ok", "odd-report"]) };
             self.world.odd = None;
             self.out(Out::OddTold(false));
             return self.over(ui, None, Place::Center, Over::Ask(q, Then::OddMaps));
         }
-        let mut lines = vec![self.tw("odd-text", &[("folder", &plain(&odd.folder))]), some(&odd.changed), self.tw("odd-ask", &[("page", &self.t("own-copies"))])];
+        let folder = plain(&odd.folder);
+        let of = |word: &str, files: &[String]| (!files.is_empty()).then(|| format!("{}\n{}", self.tw(word, &[("folder", &folder)]), some(files)));
+        let mut lines: Vec<String> = of("odd-text", &odd.changed).into_iter().chain(of("odd-missing", &odd.missing)).collect();
+        if !odd.lacks.is_empty() {
+            lines.push(odd.lacks.iter().map(|l| self.t(&format!("odd-no-{l}"))).collect::<Vec<_>>().join("\n"));
+        }
+        // (only whoever has changed something wants to change it again)
+        lines.push(if odd.changed.is_empty() { self.t("odd-again") } else { self.tw("odd-ask", &[("page", &self.t("own-copies"))]) });
         lines.extend(maps);
         let answers: &[&str] = if odd.may_go_on { &["files-other", "odd-go-on"] } else { &["files-other"] };
-        let q = Question { text: lines.join("\n\n"), ..self.question("odd", "", answers) };
+        let q = Question { text: lines.join("\n\n"), ..self.question(if odd.changed.is_empty() { "odd-less" } else { "odd" }, "", answers) };
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Odd));
     }
 

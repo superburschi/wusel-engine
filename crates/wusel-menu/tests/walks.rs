@@ -5752,7 +5752,7 @@ fn there_is_only_one_now() {
 fn odd_files_are_told() {
     use wusel_menu::world::OddFiles;
     let files = |n: usize| (0..n).map(|n| format!("GameData/file{n}.xml")).collect::<Vec<_>>();
-    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true };
+    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true, ..OddFiles::default() };
     let told = |odd: &OddFiles| {
         let mut d = desk(World { odd: Some(odd.clone()), ..sample::full() });
         d.show("options");
@@ -5782,6 +5782,13 @@ fn odd_files_are_told() {
     // from 0.6 on there is no way round
     let mut d = told(&OddFiles { may_go_on: false, ..odd.clone() });
     assert_eq!(d.at("answer:1"), None);
+    // one that is only missing: nobody has changed anything, and they read what does not work without it
+    let less = OddFiles { changed: Vec::new(), missing: vec!["GameData/less.xml".into()], lacks: vec!["smoke"], ..odd.clone() };
+    let d = told(&less);
+    assert!(d.reads("is incomplete") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts") && d.reads("install the game again"));
+    assert!(!d.reads("has been changed") && !d.reads("afresh once") && !d.reads("different from every edition"));
+    let d = told(&OddFiles { changed: files(1), ..less });
+    assert!(d.reads("has been changed") && d.reads("GameData/file0.xml") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts"));
     // only maps: nothing is wrong with the game
     let mut d = told(&OddFiles { changed: Vec::new(), ..odd });
     assert!(d.reads("Everything else works") && !d.reads("afresh once"));
@@ -7704,6 +7711,9 @@ fn the_statistics_of_a_running_match_are_a_window() {
         let (moved, _) = d.menu.statistics_window(&d.ui).expect("a window");
         assert!(moved.x.abs() < 2.0 && (moved.bottom() - 1080.0).abs() < 2.0, "all of it stays to be seen: {moved:?}");
         assert_eq!(d.menu.world.window.spot, Some((0.0, 1.0)));
+        // (the button for the way back is only there for whoever has moved it)
+        d.click("window-back");
+        assert_eq!(d.asked(|o| *o == Out::WindowBack), 1);
         d.click("window-always");
         assert_eq!(d.asked(|o| *o == Out::WindowAlways(true)), 1);
         // the table tells of now, whatever somebody points at, until they press a moment
@@ -7735,6 +7745,7 @@ fn the_statistics_of_a_running_match_are_a_window() {
         d.menu.put_statistics_back(&mut d.ui);
         d.wait(0.3);
         assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), None));
+        assert_eq!(d.at("window-back"), None, "{name}");
         assert_eq!(d.menu.statistics_window(&d.ui).expect("a window").0, small, "{name}");
         d.click("window-size");
         assert_eq!(d.asked(|o| *o == Out::WindowSmall(false)), 1);
@@ -7877,6 +7888,12 @@ fn cheats_are_asked_for_once() {
     d.wait(0.5);
     d.click("answer:1");
     assert_eq!(said(&d), [1, 1]);
+    // whoever gives an order at a moment that is over is asked in the same way
+    d.menu.ask_play_on(&mut d.ui);
+    d.wait(0.5);
+    assert!(d.reads("Play on from here?"), "{:?}", d.texts());
+    d.click("answer:1");
+    assert_eq!(said(&d), [1, 2]);
 }
 
 /// The key for other pictures asks about the land in 3D: the match goes on with either answer. Where games are

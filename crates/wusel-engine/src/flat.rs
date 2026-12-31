@@ -10,7 +10,7 @@ use std::collections::HashMap;
 /// As in `statistics.theme` of `wusel-menu` (a test compares them).
 pub(crate) const GROUND: [u8; 4] = [0x16, 0x1b, 0x13, 0xf6];
 const LABEL: [u8; 3] = [0x10, 0x13, 0x0d];
-const AROUND: [u8; 4] = [0x8d, 0x73, 0x37, 0xd0];
+pub(crate) const AROUND: [u8; 4] = [0x8d, 0x73, 0x37, 0xd0];
 pub(crate) const INK: [u8; 3] = [0xf4, 0xee, 0xd9];
 pub(crate) const QUIET: [u8; 3] = [0xc9, 0xc3, 0xa9];
 /// The name of a thing, and what one should notice.
@@ -62,7 +62,7 @@ fn picture((round, thick, ground, around): Look) -> (u32, Vec<u8>) {
         let [x, y] = [n % side, n / side].map(|v| (v as f32 + 0.5 - half).abs() - half + round as f32);
         let d = x.max(0.0).hypot(y.max(0.0)) + x.max(y).min(0.0) - round as f32;
         let within = (0.5 - d).clamp(0.0, 1.0);
-        let line = (d + thick as f32 + 0.5).clamp(0.0, 1.0);
+        let line = if thick == 0 { 0.0 } else { (d + thick as f32 + 0.5).clamp(0.0, 1.0) };
         let c: [f32; 4] = std::array::from_fn(|i| f32::from(ground[i]) * (1.0 - line) + f32::from(around[i]) * line);
         out.extend([c[0], c[1], c[2], c[3] * within].map(|v| v.round() as u8));
     }

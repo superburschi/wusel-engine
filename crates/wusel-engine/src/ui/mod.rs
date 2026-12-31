@@ -324,8 +324,6 @@ pub enum UiEvent {
     Write,
     /// Whom it is for: the next ones.
     Hearers,
-    /// They are for these from now on.
-    WriteTo(crate::session::Hearers),
     /// Tutorial window: "next" (script event COMMAND 1712).
     TutorialNext,
     /// Tutorial window's main text: "reset" (script event COMMAND 1711).
@@ -1329,6 +1327,10 @@ impl Ui {
         self.glance.pulled(x, y);
         self.pull_below((x, y));
         self.lesson_pulled(x, y);
+        if self.news_pulled(x, y) {
+            (self.hover, self.about, self.tip) = (None, None, None);
+            return self.label.moved(None, (x, y));
+        }
         if let Some(Held::Slider(c, id)) = self.held {
             let v = self.slider_pos(c, id, x);
             if let Some(k) = self.ctl(c, id) {
@@ -1551,6 +1553,7 @@ impl Ui {
     /// Mouse button released.
     pub fn mouse_up(&mut self, x: f32, y: f32) -> Option<UiEvent> {
         self.lesson_let_go();
+        self.news_dropped();
         let went = self.let_go();
         self.drop_below();
         match self.glance.let_go(x, y) {
@@ -1736,7 +1739,6 @@ impl Ui {
             return;
         }
         let white = self.white(device, queue, cache);
-        self.fill_message_rows(device, queue, cache);
         // building pictures need the tribe's building set
         let mut pics: Vec<(u16, [f32; 4], bool)> = Vec::new();
         let mut names: Vec<(String, [f32; 4], bool)> = Vec::new();
@@ -1751,16 +1753,7 @@ impl Ui {
                 self.dialog(ci).map(|d| d.ctl.clone()).unwrap_or_default();
             let (cx, cy) = (c.x as f32, c.y as f32);
             let times = if ci == 0 { self.map_times() } else { 1.0 };
-            if (60..=71).contains(&ci) {
-                // the message window's background is all shadow pixels: the
-                // original darkens the view behind it by a 50% dither
-                let area = [cx, cy, c.width as f32, c.height as f32];
-                if news::with_time() && !news::see_through() {
-                    self.draw_ground((device, queue), cache, sets, batch, area);
-                } else {
-                    batch.push_rect(&white, area, [0, 0, 0, 128]);
-                }
-            } else if ci == tables::OVERVIEW && self.is_laid(ci) && c.controls.is_empty() {
+            if ci == tables::OVERVIEW && self.is_laid(ci) && c.controls.is_empty() {
                 self.draw_overview((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
             } else if ci == tables::WINDOW && !self.has_boxes() && self.is_laid(ci) {
                 self.draw_lower_view((device, queue), cache, sets, batch, &white, [cx, cy, c.width.into(), c.height.into()]);
@@ -1923,11 +1916,6 @@ impl Ui {
                         if let Some(s) = self.image(device, queue, cache, gfx, img, variant) {
                             batch.push_scaled(&s, at, times, [255; 4]);
                         }
-                        let glow = if (ci, k.id) == script::LETTER { self.letter_glow() } else { 0 };
-                        let lit = script::LIT[usize::from(st.pressed)];
-                        if let Some(s) = (glow > 0).then(|| self.image(device, queue, cache, gfx, lit, variant)).flatten() {
-                            batch.push_scaled(&s, at, times, [255, 255, 255, glow]);
-                        }
                     }
                 }
                 if let Some(t) = st.text.as_ref().filter(|t| !t.is_empty()) {
@@ -2018,7 +2006,7 @@ impl Ui {
         self.draw_extras(device, queue, cache, sets, batch, &white);
         self.above_window = batch.len();
         self.draw_pulse(device, queue, cache, batch);
-        self.draw_news((device, queue), cache, sets, batch, &white);
+        self.draw_news((device, queue), cache, batch);
         self.draw_glance(device, queue, cache, sets, batch, &white);
         self.draw_script(device, queue, cache, sets, batch, &white);
         self.draw_tooltip(device, queue, cache, sets, batch);

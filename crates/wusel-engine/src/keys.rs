@@ -501,6 +501,13 @@ pub fn held(shift: bool, ctrl: bool, alt: bool) -> key::Mods {
     all.into_iter().filter(|m| m.0).fold(key::Mods::NONE, |all, m| all.with(m.1))
 }
 
+/// The key that begins a line for the others, as people call it.
+pub fn to_write() -> Option<String> {
+    let keys = Keys::new(Rules::now(false), &crate::home::controls::read());
+    let mut chords = keys.bindings.chords(Context::Match, Action::Chat).iter();
+    chords.find(|c| Slot::of(c) == Slot::KeysAndMouse).map(|c| c.label(&key::Labels::default(), Default::default()))
+}
+
 impl Keys {
     pub fn new(rules: Rules, changes: &Controls) -> Self {
         let mut actions = Actions::new();

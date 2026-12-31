@@ -76,7 +76,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Node {
     }
     if let Some(Body::Story { title, text, .. }) = page.part("beside") {
         // (the games have their own panels at the left, and the bar needs the upper edge)
-        let bar = if room.finger > 90.0 { 290.0 } else { 190.0 };
+        let bar = if room.finger > 90.0 { 300.0 } else { 270.0 };
         layers.extend(panel(page, (title, text), room, (high - bar).max(high * 0.45)).map(|n| n.anchor(1.0, 1.0)));
         taken.1 = panel_width(room) + 20.0;
     } else if let Some(n) = panel(page, (&page.title, &page.note), room, high) {
@@ -121,7 +121,7 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Node {
         let n = if small { row(kids).gap(14.0) } else { column(kids).gap(0.0) };
         layers.push(words(n.align(Align::Center, Align::Center), theme).anchor(0.5, 0.0));
     }
-    layers.extend(crate::watch::bar(page, room, theme, high));
+    layers.extend(crate::watch::bar(page, room, rim, high));
     layers.extend(crate::strip::strip(page, room, theme, high));
     let free = room.w - 2.0 * rim - taken.0 - taken.1;
     let mut low = Vec::new();

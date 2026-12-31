@@ -1,0 +1,848 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The window with messages and chat: it looks like the window with the statistics, stands at the lower edge
+//! beside the side panel, and always has room for the line somebody writes, so that nothing jumps when they
+//! begin. It is taken by its first line and put somewhere else; then there is a button that puts it back, and
+//! two presses on that line do the same. Whoever has written sees the answer: it stays until its cross is pressed.
+
+use super::*;
+use crate::flat::{self, AROUND, BUTTON, CHOSEN, GROUND, INK, Look, NAME, OVER, QUIET};
+
+/// What one writes in, and the rail (as in `statistics.theme` of `wusel-menu`; a test compares them).
+const DEEP: [u8; 4] = [0x0b, 0x0e, 0x09, 0xb0];
+/// What somebody says, and what the game tells: something is missing, and all else. An attack has a ground of its own.
+const SAID: [u8; 3] = [0xe6, 0xe2, 0xd4];
+const TOLD: [u8; 3] = [0xd8, 0xd1, 0xb4];
+const PLAIN: [u8; 3] = [0xb9, 0xbd, 0xb8];
+const FIGHTS: [u8; 4] = [0x5a, 0x1c, 0x1c, 0x99];
+/// The time.
+const WHEN: [u8; 3] = [0xa5, 0xa0, 0x8b];
+/// Behind how much is new in a list, and if an attack is among it.
+const NEW: [u8; 4] = [0x2d, 0x4a, 0x34, 0xff];
+const ALARM: [u8; 4] = [0x8f, 0x24, 0x24, 0xff];
+/// The open list, and the rail.
+const OPEN: [u8; 4] = [0x3a, 0x38, 0x20, 0xff];
+const GRIP: [u8; 4] = [0x5f, 0x56, 0x36, 0xff];
+/// The sign and the word of each sort of message ([`sort_of`]).
+const SORTS: [[u8; 3]; KINDS] = [[0xe9, 0xa7, 0x9c], [0xbf, 0xa4, 0x7a], [0x98, 0xa6, 0xad]];
+/// Whom a line was for: everybody, the allies, only some.
+const TO_ALL: [u8; 3] = [0xa9, 0xa2, 0x84];
+const TO_ALLIES: [u8; 3] = [0x7f, 0x9c, 0x86];
+const TO_SOME: [u8; 3] = [0x97, 0x8d, 0xb3];
+const WHITE: [u8; 3] = [255; 3];
+
+/// On a screen of this height all is as large as it says here.
+const USUAL: f32 = 1080.0;
+const LETTERS: f32 = 21.0;
+const SMALLER: f32 = 18.0;
+const LINE_HIGH: f32 = 30.0;
+/// So many lines there are, on a large screen more; and so much of its height the window may take, and as the
+/// archive; and so much of the width beside the panel.
+const LINES: usize = 4;
+const MORE_LINES: usize = 8;
+const FEWEST: usize = 3;
+/// A screen of so many pixels in height is a large one.
+const TALL: f32 = 1300.0;
+/// The land is seen between it and the edges.
+const FREE: f32 = 10.0;
+const PART: f32 = 0.42;
+const PART_LARGE: f32 = 0.8;
+const WIDE: f32 = 0.725;
+const NARROW: f32 = 620.0;
+/// The column with the names: at least so wide, and at most.
+const NAMES: [f32; 2] = [104.0, 200.0];
+/// What a finger needs.
+const FINGER: f32 = 44.0;
+/// Twice in this time and this close to each other: that was meant.
+const TWICE: Duration = Duration::from_millis(450);
+const NEAR: f32 = 12.0;
+
+/// Where everything is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Laid {
+    k: f32,
+    pub all: [f32; 4],
+    /// The first line; the buttons are in it, from the right: the cross, the size, and the way back.
+    pub head: [f32; 4],
+    pub buttons: [[f32; 4]; 3],
+    pub rows: [f32; 4],
+    pub lines: usize,
+    line: f32,
+    pub rail: [f32; 4],
+    pub write: Option<[f32; 4]>,
+}
+
+/// `left`: where the panel ends. `usual`: so many lines it has if it is not the archive. `spot`: where somebody has put it, as a part of the way it can go.
+pub(super) fn lay([w, h]: [f32; 2], left: f32, touch: bool, large: bool, usual: usize, writes: bool, spot: Option<(f32, f32)>) -> Laid {
+    let k = (h / USUAL).clamp(if touch { 0.85 } else { 0.7 }, 1.4);
+    let px = |v: f32| (v * k).round();
+    let least = |v: f32| if touch { px(v).max(FINGER) } else { px(v) };
+    let (pad, line) = (px(14.0), if touch { px(LINE_HIGH).max(ROW_TOUCH) } else { px(LINE_HIGH) });
+    let head = px(8.0) + least(36.0);
+    let field = if writes { px(10.0) + least(38.0) } else { 0.0 };
+    let rest = head + px(6.0) + field + px(12.0);
+    let most = h * if large { PART_LARGE } else { PART };
+    let fits = ((most - rest) / line).max(0.0) as usize;
+    let lines = if large { fits.max(FEWEST) } else { fits.clamp(FEWEST, usual) };
+    let apart = px(FREE);
+    let free = (w - left - 2.0 * apart).max(1.0);
+    let wide = (free * WIDE).max(px(NARROW)).min(free).round();
+    let high = rest + lines as f32 * line;
+    let (x, y) = match spot {
+        Some((x, y)) => (left + (x * (w - left - wide)).round(), (y * (h - high).max(0.0)).round()),
+        None => (left + apart, h - high - apart),
+    };
+    let side = [least(40.0), least(32.0)];
+    let button = |n: f32| [x + wide - pad - (n + 1.0) * side[0] - n * px(8.0), y + px(8.0) + ((head - px(8.0) - side[1]) / 2.0).round(), side[0], side[1]];
+    let top = y + head + px(6.0);
+    let rail = [x + wide - pad - px(8.0), top, px(8.0), lines as f32 * line];
+    let below = top + lines as f32 * line + px(10.0);
+    Laid {
+        k,
+        all: [x, y, wide, high],
+        head: [x, y, wide, head],
+        buttons: [button(0.0), button(1.0), button(2.0)],
+        rows: [x + pad, top, wide - 2.0 * pad - px(22.0), lines as f32 * line],
+        lines,
+        line,
+        rail,
+        write: writes.then(|| [x + pad, below, wide - 2.0 * pad, least(38.0)]),
+    }
+}
+
+/// The part of its way at which a window stands with its corner here.
+fn part_of([w, h]: [f32; 2], left: f32, [_, _, wide, high]: [f32; 4], (x, y): (f32, f32)) -> (f32, f32) {
+    let part = |at: f32, way: f32| if way > 0.0 { (at / way).clamp(0.0, 1.0) } else { 0.0 };
+    (part(x - left, w - left - wide), part(y, h - high))
+}
+
+/// Flat signs on 16 by 16, as in the menus: on the buttons, for whom a line was for, and for the sorts of messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Flat {
+    Cross,
+    Larger,
+    Smaller,
+    Back,
+    Everybody,
+    Allies,
+    Single,
+    Swords,
+    Hammer,
+    Told,
+}
+
+type Stroke = (&'static [(f32, f32)], f32);
+
+fn strokes(sign: Flat) -> &'static [Stroke] {
+    match sign {
+        Flat::Cross => &[(&[(4.0, 4.0), (12.0, 12.0)], 1.0), (&[(12.0, 4.0), (4.0, 12.0)], 1.0)],
+        Flat::Larger => &[(&[(3.0, 13.0), (13.0, 3.0)], 0.9), (&[(8.6, 2.8), (13.2, 2.8), (13.2, 7.4)], 0.9), (&[(7.4, 13.2), (2.8, 13.2), (2.8, 8.6)], 0.9)],
+        Flat::Smaller => {
+            &[(&[(9.4, 6.6), (13.8, 2.2)], 0.9), (&[(9.2, 2.6), (9.2, 6.8), (13.4, 6.8)], 0.9), (&[(6.6, 9.4), (2.2, 13.8)], 0.9), (&[(6.8, 13.4), (6.8, 9.2), (2.6, 9.2)], 0.9)]
+        }
+        Flat::Back => &[(&[(3.0, 6.2), (9.6, 6.2), (12.6, 7.4), (13.6, 9.8), (12.6, 12.2), (9.6, 13.2), (5.4, 13.2)], 0.95), (&[(6.2, 2.6), (2.6, 6.2), (6.2, 9.8)], 0.95)],
+        Flat::Swords => &[(&[(2.6, 2.6), (13.2, 13.2)], 0.9), (&[(13.4, 2.6), (2.8, 13.2)], 0.9), (&[(2.4, 8.4), (7.6, 13.6)], 1.1), (&[(13.6, 8.4), (8.4, 13.6)], 1.1)],
+        Flat::Hammer => &[(&[(4.4, 13.0), (9.6, 6.6)], 1.15), (&[(6.8, 3.4), (12.6, 8.2)], 1.9)],
+        Flat::Told => &[(&[(8.0, 7.6), (8.0, 12.6)], 1.5), (&[(8.0, 3.6), (8.0, 3.7)], 1.7)],
+        Flat::Everybody | Flat::Allies | Flat::Single => &[],
+    }
+}
+
+/// How far a point is from somebody's head and shoulders, negative within: where they stand, and how large.
+fn somebody([x, y]: [f32; 2], at: f32, k: f32) -> f32 {
+    const FLOOR: f32 = 14.0;
+    let head = (x - at).hypot(y - (FLOOR - 9.4 * k)) - 2.7 * k;
+    let body = ((x - at).hypot(y - FLOOR) - 5.0 * k).max(y - FLOOR);
+    head.min(body)
+}
+
+/// How far a point is from the sign, negative within.
+fn away_from(sign: Flat, at: [f32; 2]) -> f32 {
+    // (who stands behind is not drawn where the one in front is, with a little room around)
+    let behind = |x: f32, front: f32| somebody(at, x, 0.7).max(0.9 - front);
+    match sign {
+        Flat::Single => somebody(at, 8.0, 1.0),
+        Flat::Allies => {
+            let front = somebody(at, 6.2, 1.0);
+            front.min(behind(11.4, front))
+        }
+        Flat::Everybody => {
+            let front = somebody(at, 8.0, 0.85);
+            front.min(behind(4.3, front)).min(behind(11.7, front))
+        }
+        _ => {
+            let far = |a: (f32, f32), b: (f32, f32)| {
+                let (ux, uy) = (b.0 - a.0, b.1 - a.1);
+                let t = (((at[0] - a.0) * ux + (at[1] - a.1) * uy) / (ux * ux + uy * uy)).clamp(0.0, 1.0);
+                (at[0] - a.0 - t * ux).hypot(at[1] - a.1 - t * uy)
+            };
+            strokes(sign).iter().flat_map(|(l, wide)| l.windows(2).map(move |l| (l[0], l[1], *wide))).map(|(a, b, wide)| far(a, b) - wide).fold(f32::MAX, f32::min)
+        }
+    }
+}
+
+fn sign_picture(sign: Flat, side: u32) -> Vec<u8> {
+    let one = 16.0 / side as f32;
+    let mut out = Vec::with_capacity((side * side * 4) as usize);
+    for n in 0..side * side {
+        let at = [n % side, n / side].map(|v| (v as f32 + 0.5) * one);
+        out.extend([255, 255, 255, ((0.5 - away_from(sign, at) / one).clamp(0.0, 1.0) * 255.0) as u8]);
+    }
+    out
+}
+
+fn sign_of(to: Audience) -> (Flat, [u8; 3]) {
+    match to {
+        Audience::All => (Flat::Everybody, TO_ALL),
+        Audience::Allies => (Flat::Allies, TO_ALLIES),
+        Audience::One => (Flat::Single, TO_SOME),
+        Audience::Some => (Flat::Allies, TO_SOME),
+    }
+}
+
+/// The pictures that have been drawn.
+#[derive(Default)]
+pub(super) struct Pictures {
+    boxes: flat::Boxes,
+    signs: std::collections::HashMap<(Flat, u32), SpriteRef>,
+}
+
+/// A player's colour without its glare.
+fn calm(c: [u8; 3]) -> [u8; 3] {
+    let grey = light(c);
+    c.map(|v| ((f32::from(v) * 0.6 + grey * 0.4) * 0.85).round() as u8)
+}
+
+/// A colour that can be read on the dark ground.
+fn readable(c: [u8; 3]) -> [u8; 3] {
+    let need = ((150.0 - light(c)) / (255.0 - light(c)).max(1.0)).clamp(0.0, 1.0);
+    c.map(|v| (f32::from(v) + (255.0 - f32::from(v)) * need).round() as u8)
+}
+
+fn light([r, g, b]: [u8; 3]) -> f32 {
+    0.3 * f32::from(r) + 0.59 * f32::from(g) + 0.11 * f32::from(b)
+}
+
+/// Everything one needs to draw.
+struct Pen<'a> {
+    gpu: (&'a wgpu::Device, &'a wgpu::Queue),
+    cache: &'a mut SpriteCache,
+    batch: &'a mut Batch,
+}
+
+impl Pen<'_> {
+    fn boxed(&mut self, kept: &mut Pictures, look: Look, at: [f32; 4]) {
+        kept.boxes.draw(self.gpu, &mut self.cache.atlas, self.batch, look, at, flat::ALL);
+    }
+
+    fn sign(&mut self, kept: &mut Pictures, sign: Flat, colour: [u8; 3], [x, y, w, h]: [f32; 4], side: f32) {
+        let n = side.round().max(8.0) as u32;
+        let s = *kept.signs.entry((sign, n)).or_insert_with(|| self.cache.atlas.add(self.gpu.0, self.gpu.1, n, n, &sign_picture(sign, n), [0.0; 2]));
+        let side = n as f32;
+        self.batch.push_rect(&s, [(x + (w - side) / 2.0).round(), (y + (h - side) / 2.0).round(), side, side], [colour[0], colour[1], colour[2], 255]);
+    }
+
+    /// Words in the middle of the height of a place; where they end.
+    fn say(&mut self, text: &mut TextRenderer, words: &str, (px, bold): (f32, bool), colour: [u8; 3], [x, y, h]: [f32; 3]) -> f32 {
+        text.write(self.gpu.0, self.gpu.1, &mut self.cache.atlas, self.batch, words, px, bold, colour, [x, y + ((h - px) / 2.0).round()]);
+        x + text.wide(words, px, bold)
+    }
+}
+
+impl News {
+    /// It opens for whoever begins to write, and stays.
+    pub(super) fn opens_to_write(&mut self) -> bool {
+        let opens = self.is_folded();
+        if opens {
+            self.size = Size::Open;
+        }
+        opens
+    }
+
+    fn put_back(&mut self) {
+        (self.spot, self.held) = (None, None);
+        crate::settings::update(|s| s.chat_spot = None);
+    }
+}
+
+/// Where the columns of a line are: whom it was for, the time, who it is or what sort of message, the name and the
+/// words.
+#[derive(Clone, Copy)]
+struct Columns {
+    time: f32,
+    names: f32,
+    k: f32,
+}
+
+impl Columns {
+    fn name(self) -> f32 {
+        self.badge() + (34.0 * self.k).round()
+    }
+
+    fn when(self) -> f32 {
+        (36.0 * self.k).round()
+    }
+
+    fn badge(self) -> f32 {
+        self.when() + self.time
+    }
+
+    fn words(self) -> f32 {
+        self.name() + self.names + (14.0 * self.k).round()
+    }
+}
+
+/// What the pointer holds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Holds {
+    /// The window, this far from its corner.
+    Window(f32, f32),
+    Rail,
+}
+
+impl Ui {
+    fn lay_window(&self) -> Laid {
+        let screen = [self.screen.0 as f32, self.screen.1 as f32];
+        let tall = !self.touch && screen[1] * self.text.dense >= TALL;
+        let lines = if tall { MORE_LINES } else { LINES };
+        let lay = |left| lay(screen, left, self.touch, self.news.size == Size::Large, lines, self.news.may_write, self.news.spot);
+        // (beside a wide page of the panel that reaches down so far)
+        let usual = lay(super::super::edges::WIDTH);
+        lay(self.beside_pages(usual.all[3]))
+    }
+
+    /// A press on what only this window has: its first line takes it along.
+    pub(super) fn window_press(&mut self, x: f32, y: f32) -> bool {
+        let Some(laid) = self.news.laid else { return false };
+        let on = |p: Press| self.news.drawn.iter().any(|d| d.1 == p && inside(d.0, (x, y)));
+        if on(Press::PutBack) {
+            self.news.put_back();
+        } else if on(Press::Rail) {
+            self.news.held = Some(Holds::Rail);
+            self.news_pulled(x, y);
+        } else if inside(laid.head, (x, y)) && !self.news.drawn.iter().any(|d| inside(d.0, (x, y))) {
+            let twice = self.news.pressed.take().is_some_and(|(when, p)| when.elapsed() < TWICE && (x - p.0).hypot(y - p.1) < NEAR);
+            if twice {
+                self.news.put_back();
+            } else {
+                self.news.pressed = Some((Instant::now(), (x, y)));
+                self.news.held = Some(Holds::Window(x - laid.all[0], y - laid.all[1]));
+            }
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// The pointer goes on with what it holds. True: it does hold something.
+    pub(in crate::ui) fn news_pulled(&mut self, x: f32, y: f32) -> bool {
+        let (Some(holds), Some(laid)) = (self.news.held, self.news.laid) else { return false };
+        match holds {
+            Holds::Window(dx, dy) => {
+                // (whoever only presses moves nothing)
+                let begun = self.news.pressed.is_some_and(|(_, p)| (x - p.0).hypot(y - p.1) < 4.0);
+                if !begun {
+                    self.news.pressed = None;
+                    let screen = [self.screen.0 as f32, self.screen.1 as f32];
+                    self.news.spot = Some(part_of(screen, self.beside_pages(laid.all[3]), laid.all, (x - dx, y - dy)));
+                }
+            }
+            Holds::Rail => {
+                let part = ((y - laid.rail[1]) / laid.rail[3].max(1.0)).clamp(0.0, 1.0);
+                let most = self.news.rows.saturating_sub(laid.lines);
+                self.news.back = ((1.0 - part) * most as f32).round() as usize;
+            }
+        }
+        true
+    }
+
+    pub(in crate::ui) fn news_dropped(&mut self) {
+        if let Some(Holds::Window(..)) = self.news.held.take() {
+            let spot = self.news.spot;
+            crate::settings::update(|s| s.chat_spot = spot);
+        }
+    }
+
+    /// The words of an entry in lines: all of them begin at the same place, whoever has said it.
+    fn window_rows(&mut self, entry: Entry, room: f32, px: f32) -> Vec<Row> {
+        let words = match entry {
+            Entry::Note(n) => {
+                let Msg { text, spots, .. } = &self.script.messages[n];
+                if spots.len() > 1 { format!("{text} (×{})", spots.len()) } else { text.clone() }
+            }
+            Entry::Talk(n) => self.news.chat[n].text.clone(),
+        };
+        let letters = &mut self.text;
+        let lines = crate::painter::wrap(&words, room, |s| letters.wide(s, px, false));
+        lines.into_iter().enumerate().map(|(i, text)| Row { entry, first: i == 0, text }).collect()
+    }
+
+    /// What stands before the words: who has said it, or what sort of message it is.
+    fn heading(&self, entry: Entry) -> String {
+        match entry {
+            Entry::Talk(n) => {
+                let Said { who, named, .. } = &self.news.chat[n];
+                who[..*named].to_string()
+            }
+            Entry::Note(n) => match sort_of(self.script.messages[n].kind) {
+                FIGHT => tr!("note-attack"),
+                1 => tr!("note-lack"),
+                _ => tr!("note-told"),
+            },
+        }
+    }
+
+    /// The column with these names: it never gets narrower, so that nothing jumps.
+    fn names_wide(&mut self, all: &[Entry], k: f32) -> f32 {
+        let px = (LETTERS * k).round();
+        let (least, most) = ((NAMES[0] * k).round(), (NAMES[1] * k).round());
+        let known = self.news.names.filter(|n| n.0 == k).map_or(least, |n| n.1);
+        let names: Vec<String> = all.iter().rev().take(200).map(|e| self.heading(*e)).collect();
+        let wide = names.iter().map(|name| self.text.wide(name, px, false)).fold(known, f32::max).min(most);
+        self.news.names = Some((k, wide));
+        wide
+    }
+
+    /// Messages nobody has seen yet, and whether one of them is an attack.
+    pub(super) fn unseen(&self) -> (usize, bool) {
+        let new = || self.script.messages.iter().filter(|m| !m.hidden && !m.done && !m.passing && m.tick > self.news.noted);
+        (new().count(), new().any(|m| sort_of(m.kind) == FIGHT))
+    }
+
+    /// The window, or as long as it is closed or has nothing to say the sign that opens it.
+    pub(super) fn draw_window(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch) {
+        let past = self.news.size == Size::Large;
+        let tab = self.news.tab;
+        let all = self.listed(tab, past);
+        self.news.stands |= self.news.typing.is_some() || !all.is_empty();
+        self.news.laid = None;
+        if self.news.is_folded() || !self.news.stands {
+            return self.draw_opener(gpu, cache, batch);
+        }
+        if tab != Tab::Notes {
+            self.news.read = self.news.chat.len();
+        }
+        if tab != Tab::Chat {
+            self.news.noted = self.script.messages.iter().map(|m| m.tick).max().unwrap_or(0).max(self.news.noted);
+        }
+        let laid = self.lay_window();
+        self.news.laid = Some(laid);
+        let k = laid.k;
+        let px = |v: f32| (v * k).round();
+        let mut kept = std::mem::take(&mut self.news.pictures);
+        let mut pen = Pen { gpu, cache, batch };
+        let (pointer, touch) = (self.pointer, self.touch);
+        let over = |at: [f32; 4]| !touch && inside(at, pointer);
+        let docked = self.news.spot.is_none();
+        pen.boxed(&mut kept, (px(12.0) as u32, px(2.0).max(1.0) as u32, GROUND, AROUND), laid.all);
+        self.news.area = Some(laid.all);
+
+        // the lists, how much is new in those that are not open, and the buttons
+        let (notes, fight) = self.unseen();
+        let lists = [
+            (Tab::All, tr!("messages-all"), 0, false),
+            (Tab::Chat, tr!("messages-chat"), self.news.chat.len().saturating_sub(self.news.read), false),
+            (Tab::Notes, tr!("messages-notes"), notes, fight),
+        ];
+        let high = laid.buttons[0][3];
+        let mut from = laid.head[0] + px(14.0);
+        for (list, name, new, red) in lists {
+            let letters = (px(19.0), true);
+            // (the room for the number is always there)
+            let words = self.text.wide(&name, letters.0, true);
+            let badge = if list == Tab::All { 0.0 } else { px(30.0) };
+            let at = [from, laid.buttons[0][1], words + px(36.0) + badge, high];
+            if at[0] + at[2] > laid.buttons[2][0] {
+                break;
+            }
+            let open = list == tab;
+            if open || over(at) {
+                pen.boxed(&mut kept, (px(6.0) as u32, 0, if open { OPEN } else { BUTTON.2 }, [0; 4]), at);
+            }
+            let end = pen.say(&mut self.text, &name, letters, if open { NAME } else { INK }, [at[0] + px(18.0), at[1], high]);
+            if new > 0 {
+                let number = if new > 99 { "99".to_string() } else { new.to_string() };
+                let side = px(23.0);
+                let round = [end + px(8.0), (at[1] + (high - side) / 2.0).round(), side, side];
+                let ground = if red { ALARM } else { NEW };
+                pen.boxed(&mut kept, ((side / 2.0) as u32, 0, ground, ground), round);
+                let wide = self.text.wide(&number, px(15.0), true);
+                pen.say(&mut self.text, &number, (px(15.0), true), WHITE, [(round[0] + (side - wide) / 2.0).round(), round[1], side]);
+            }
+            self.news.drawn.push((at, Press::Tab(list), None));
+            from += at[2] + px(4.0);
+        }
+        let size = if past { (Flat::Smaller, Size::Open, tr!("messages-smaller")) } else { (Flat::Larger, Size::Large, tr!("messages-larger")) };
+        let buttons = [(Flat::Cross, Press::Size(Size::Folded), None), (size.0, Press::Size(size.1), Some(size.2)), (Flat::Back, Press::PutBack, Some(tr!("window-put-back")))];
+        for (at, (sign, press, name)) in laid.buttons.into_iter().zip(buttons) {
+            if press == Press::PutBack && docked {
+                continue;
+            }
+            let look = match over(at) {
+                true => (OVER.2, BUTTON.3, WHITE),
+                false if press == Press::PutBack => (CHOSEN.2, AROUND, NAME),
+                false => (BUTTON.2, BUTTON.3, INK),
+            };
+            pen.boxed(&mut kept, (px(6.0) as u32, 1, look.0, look.1), at);
+            pen.sign(&mut kept, sign, look.2, at, px(20.0));
+            self.news.drawn.push((at, press, name));
+        }
+
+        // the lines, from the last one up, until there are enough
+        let [left, top, wide, _] = laid.rows;
+        let time = self.text.wide("0:00:00", px(SMALLER), false) + px(12.0);
+        let names = self.names_wide(&all, k);
+        let columns = Columns { time, names, k };
+        let begins = left + columns.words();
+        let room = left + wide - begins - px(6.0);
+        let wanted = laid.lines + self.news.back + 1;
+        let (mut rows, mut entries) = (Vec::new(), 0);
+        for &entry in all.iter().rev() {
+            let buttons = laid.line * if matches!(entry, Entry::Note(_)) { 1.0 } else { 0.0 } + self.eye_of(entry, laid.line);
+            rows.extend(self.window_rows(entry, room - buttons, px(LETTERS)).into_iter().rev());
+            entries += 1;
+            if rows.len() >= wanted {
+                break;
+            }
+        }
+        rows.reverse();
+        // (of those further up one line each is near enough for the rail)
+        self.news.rows = rows.len() + all.len() - entries;
+        self.news.back = self.news.back.min(rows.len().saturating_sub(laid.lines));
+        if rows.is_empty() {
+            pen.say(&mut self.text, &match tab {
+                Tab::Chat => tr!("messages-none-said"),
+                _ => tr!("messages-none"),
+            }, (px(LETTERS), false), QUIET, [left + px(6.0), top, laid.line]);
+        }
+        let seen = window(rows.len(), self.news.back, laid.lines);
+        // (the newest stands at the bottom, close to the line for writing)
+        let empty = laid.lines - seen.len();
+        for (n, row) in rows[seen].iter().enumerate() {
+            let at = [left, top + (empty + n) as f32 * laid.line, wide, laid.line];
+            self.draw_window_row(&mut pen, &mut kept, row, at, columns);
+        }
+        self.draw_rail(&mut pen, &mut kept, &laid);
+        if let Some(at) = laid.write {
+            self.draw_field(&mut pen, &mut kept, at, columns);
+        }
+        self.news.pictures = kept;
+    }
+
+    fn draw_rail(&mut self, pen: &mut Pen, kept: &mut Pictures, laid: &Laid) {
+        let [x, y, w, h] = laid.rail;
+        let round = (w / 2.0) as u32;
+        pen.boxed(kept, (round, 0, DEEP, DEEP), laid.rail);
+        let all = self.news.rows.max(laid.lines) as f32;
+        let long = (h * laid.lines as f32 / all).max(w * 3.0).min(h);
+        let most = self.news.rows.saturating_sub(laid.lines);
+        if most > 0 {
+            let down = 1.0 - self.news.back as f32 / most as f32;
+            pen.boxed(kept, (round, 0, GRIP, GRIP), [x, (y + (h - long) * down).round(), w, long.round()]);
+            // (nobody hits so thin a line)
+            self.news.drawn.push(([x - w, y, 3.0 * w, h], Press::Rail, None));
+        }
+    }
+
+    fn draw_window_row(&mut self, pen: &mut Pen, kept: &mut Pictures, row: &Row, at: [f32; 4], columns: Columns) {
+        let k = columns.k;
+        let px = |v: f32| (v * k).round();
+        let [x, y, w, line] = at;
+        let letters = px(LETTERS);
+        let badge = [x + columns.badge(), y + ((line - px(22.0)) / 2.0).round(), px(22.0), px(22.0)];
+        let named = x + columns.name();
+        let from = x + columns.words();
+        let tick = match row.entry {
+            Entry::Note(n) => self.script.messages[n].tick,
+            Entry::Talk(n) => self.news.chat[n].tick,
+        };
+        let when = |pen: &mut Pen, text: &mut TextRenderer| pen.say(text, &hms(game_seconds(tick)), (px(SMALLER), false), WHEN, [x + columns.when(), y, line]);
+        let name = self.heading(row.entry);
+        let name = self.short_of(&name, (letters, false), columns.names);
+        let Entry::Note(n) = row.entry else {
+            let Entry::Talk(n) = row.entry else { return };
+            let Said { by, to, .. } = self.news.chat[n];
+            if row.first {
+                when(pen, &mut self.text);
+                let own = calm(by.map_or(signs::PALE, |by| self.worn.rgb(by.saturating_sub(1))));
+                pen.boxed(kept, ((badge[2] / 2.0) as u32, 1, [own[0], own[1], own[2], 255], [255, 255, 255, 80]), badge);
+                if let Some(by) = by {
+                    let number = by.to_string();
+                    let size = (px(if by > 9 { 13.0 } else { 16.0 }), true);
+                    let wide = self.text.wide(&number, size.0, true);
+                    let dark = light(own) > 160.0;
+                    pen.say(&mut self.text, &number, size, if dark { [20, 18, 10] } else { WHITE }, [(badge[0] + (badge[2] - wide) / 2.0).round(), badge[1], badge[3]]);
+                }
+                pen.say(&mut self.text, &name, (letters, false), readable(own), [named, y, line]);
+                if to != Audience::All {
+                    let (sign, colour) = sign_of(to);
+                    pen.sign(kept, sign, colour, [x + px(5.0), y, px(24.0), line], px(20.0));
+                }
+            }
+            pen.say(&mut self.text, &row.text, (letters, false), SAID, [from, y, line]);
+            const SHOWN: Duration = Duration::from_secs(3);
+            let copied = self.news.copied.is_some_and(|(c, when)| c == n && when.elapsed() < SHOWN);
+            let told = match to {
+                _ if copied => tr!("messages-copied"),
+                Audience::All => tr!("messages-copy"),
+                // (the sign in words)
+                _ => format!("{} · {}", self.news.chat[n].who, tr!("messages-copy")),
+            };
+            return self.news.drawn.push((at, Press::Said(n), Some(told)));
+        };
+        let m = &self.script.messages[n];
+        let (done, place, sort) = (m.done, m.pos.is_some() || !m.spots.is_empty(), sort_of(m.kind));
+        let fights = sort == FIGHT;
+        if fights && !done {
+            pen.boxed(kept, (px(4.0) as u32, 0, FIGHTS, FIGHTS), at);
+        }
+        let (away, eye) = ([x + w - line, y, line, line], self.eye_of(row.entry, line));
+        let look = [x + w - 2.0 * line, y, line, line];
+        let (on, on_away, on_eye) = (inside(at, self.pointer), inside(away, self.pointer), eye > 0.0 && inside(look, self.pointer));
+        let colour = match () {
+            () if place && on && !on_away && !on_eye => signs::BRIGHT,
+            () if done => QUIET,
+            () if fights => SAID,
+            () if sort == 1 => TOLD,
+            () => PLAIN,
+        };
+        if row.first {
+            when(pen, &mut self.text);
+            let own = if done { QUIET } else { SORTS[sort] };
+            pen.sign(kept, [Flat::Swords, Flat::Hammer, Flat::Told][sort], own, badge, px(20.0));
+            pen.say(&mut self.text, &name, (letters, false), own, [named, y, line]);
+        }
+        pen.say(&mut self.text, &row.text, (letters, false), colour, [from, y, line]);
+        self.news.drawn.push((at, Press::Go(n), None));
+        if !row.first {
+            return;
+        }
+        if eye > 0.0 {
+            let side = (line - 4.0).min(px(24.0));
+            let place = [look[0] + ((line - side) / 2.0).floor(), y + ((line - side) / 2.0).floor(), side, side];
+            self.news.signs.draw(pen.gpu, pen.cache, pen.batch, Sign::Eye, if on_eye { signs::BRIGHT } else { signs::GOLD }, place);
+            self.news.drawn.push((look, Press::Look(n), Some(tr!("ui-view-look"))));
+        }
+        if self.touch || on {
+            pen.sign(kept, Flat::Cross, if on_away { signs::BRIGHT } else { QUIET }, away, px(16.0));
+            self.news.drawn.push((away, Press::Away(n), Some(if done { tr!("messages-drop") } else { tr!("messages-away") })));
+        }
+    }
+
+    /// The line somebody writes; its place is always there.
+    fn draw_field(&mut self, pen: &mut Pen, kept: &mut Pictures, at: [f32; 4], columns: Columns) {
+        let k = columns.k;
+        let px = |v: f32| (v * k).round();
+        let writes = self.news.typing.is_some();
+        let [x, y, w, h] = at;
+        let quiet = [AROUND[0], AROUND[1], AROUND[2], 110];
+        pen.boxed(kept, (px(6.0) as u32, 1, DEEP, if writes { AROUND } else { quiet }), at);
+        // (the words begin where those of all the lines above do)
+        let begins = x + columns.words();
+        let from = begins - px(12.0);
+        let size = (px(18.0), false);
+        let first = x + columns.when();
+        pen.boxed(kept, (0, 0, quiet, quiet), [from, y + px(4.0), 1.0, h - 2.0 * px(4.0)]);
+        let key = self.news.key.clone().filter(|_| !self.touch);
+        if let Some((name, to)) = self.news.to.clone() {
+            let place = [x, y, from - x, h];
+            let name = self.short_of(&name, size, from - first - px(6.0));
+            let (sign, own) = sign_of(to);
+            let colour = if !self.touch && inside(place, self.pointer) { NAME } else { own };
+            pen.sign(kept, sign, colour, [x + px(5.0), y, px(24.0), h], px(20.0));
+            pen.say(&mut self.text, &name, size, colour, [first, y, h]);
+            self.news.drawn.push((place, Press::Hearers, Some(tr!("chat-to-hint"))));
+        } else if let Some(key) = &key {
+            // (there is nobody to choose: the key that begins a line)
+            pen.say(&mut self.text, key, size, QUIET, [first, y, h]);
+        }
+        let letters = px(LETTERS);
+        match self.news.typing.clone() {
+            Some(typed) => {
+                let room = x + w - begins - px(14.0);
+                let mut cut = 0;
+                while self.text.wide(&typed[cut..], letters, false) > room {
+                    let Some(c) = typed[cut..].chars().next() else { break };
+                    cut += c.len_utf8();
+                }
+                let end = pen.say(&mut self.text, &typed[cut..], (letters, false), WHITE, [begins, y, h]);
+                pen.boxed(kept, (1, 0, [TOLD[0], TOLD[1], TOLD[2], 255], [0; 4]), [end + 2.0, y + ((h - px(22.0)) / 2.0).round(), 2.0, px(22.0)]);
+            }
+            None => {
+                let words = match key {
+                    Some(key) if self.news.to.is_some() => tr!("messages-key", key = key.as_str()),
+                    Some(_) => tr!("messages-begin"),
+                    None => tr!("messages-write"),
+                };
+                pen.say(&mut self.text, &words, (letters, false), QUIET, [begins, y, h]);
+            }
+        }
+        self.news.drawn.push(([from, y, x + w - from, h], Press::Write, None));
+    }
+
+    /// As much of a name as there is room for.
+    fn short_of(&mut self, name: &str, (px, bold): (f32, bool), room: f32) -> String {
+        if self.text.wide(name, px, bold) <= room {
+            return name.to_string();
+        }
+        let mut short = name.to_string();
+        while short.pop().is_some() && self.text.wide(&format!("{short}…"), px, bold) > room {}
+        format!("{}…", short.trim_end())
+    }
+
+    /// The sign that opens the window, with how much is new.
+    fn draw_opener(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch) {
+        let (notes, fight) = self.unseen();
+        let new = self.news.chat.len().saturating_sub(self.news.read) + notes;
+        if new == 0 && self.news.chat.is_empty() && self.script.messages.is_empty() {
+            return;
+        }
+        let height = self.screen.1 as f32;
+        let k = (height / USUAL).clamp(0.7, 1.4);
+        let px = |v: f32| (v * k).round();
+        let side = if self.touch { px(40.0).max(FINGER) } else { px(38.0) };
+        let count = if new > 0 { new.to_string() } else { String::new() };
+        let beside = if new > 0 { self.text.wide(&count, px(19.0), true) + px(12.0) } else { 0.0 };
+        let at = [self.beside_pages(side) + px(FREE), height - side - px(FREE), side + beside, side];
+        let lit = !self.touch && inside(at, self.pointer);
+        let mut kept = std::mem::take(&mut self.news.pictures);
+        let mut pen = Pen { gpu, cache, batch };
+        // (nobody misses an attack because the window is closed)
+        pen.boxed(&mut kept, (px(8.0) as u32, 1, if fight { ALARM } else { GROUND }, AROUND), at);
+        let sign = px(26.0);
+        let place = [at[0] + ((side - sign) / 2.0).round(), at[1] + ((side - sign) / 2.0).round(), sign, sign];
+        self.news.signs.draw(pen.gpu, pen.cache, pen.batch, Sign::Talk, if lit { signs::BRIGHT } else { signs::GOLD }, place);
+        pen.say(&mut self.text, &count, (px(19.0), true), INK, [at[0] + side, at[1], side]);
+        self.news.pictures = kept;
+        self.news.area = Some(at);
+        self.news.drawn.push((at, Press::Size(Size::Open), Some(tr!("messages-unfold"))));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREENS: [([f32; 2], bool); 9] = [
+        ([800.0, 600.0], false), ([1024.0, 768.0], false), ([1280.0, 720.0], false), ([1920.0, 1080.0], false), ([2560.0, 1080.0], false),
+        ([3840.0, 2160.0], false), ([1200.0, 540.0], true), ([1024.0, 460.0], true), ([1920.0, 1080.0], true),
+    ];
+    const LEFT: f32 = 206.0;
+
+    fn holds(a: [f32; 4], b: [f32; 4]) -> bool {
+        b[0] >= a[0] && b[1] >= a[1] && b[0] + b[2] <= a[0] + a[2] && b[1] + b[3] <= a[1] + a[3]
+    }
+
+    fn meet(a: [f32; 4], b: [f32; 4]) -> bool {
+        a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+    }
+
+    /// Everything is within the window, nothing covers anything else, and it leaves the land its room.
+    #[test]
+    fn everything_has_its_place() {
+        for (screen, touch) in SCREENS {
+            for spot in [None, Some((0.0, 0.0)), Some((0.5, 0.3)), Some((1.0, 1.0))] {
+                for (large, usual, writes) in [(false, LINES, true), (false, MORE_LINES, true), (true, LINES, true), (false, LINES, false)] {
+                    let l = lay(screen, LEFT, touch, large, usual, writes, spot);
+                    let told = format!("{screen:?} {touch} {large} {writes} {spot:?}: {l:?}");
+                    assert!(holds([LEFT, 0.0, screen[0] - LEFT, screen[1]], l.all), "{told}");
+                    let parts: Vec<[f32; 4]> = l.buttons.into_iter().chain([l.rows, l.rail]).chain(l.write).collect();
+                    for (n, a) in parts.iter().enumerate() {
+                        assert!(holds(l.all, *a), "{told}");
+                        assert!(parts[..n].iter().all(|b| !meet(*a, *b)), "{told}");
+                    }
+                    assert!(l.lines >= FEWEST && (large || l.lines <= usual), "{told}");
+                    assert!(l.all[3] <= screen[1] * if large { PART_LARGE } else { 0.5 }, "{told}");
+                    if touch {
+                        assert!(l.buttons.iter().chain(&l.write).all(|b| b[3] >= FINGER), "{told}");
+                    }
+                }
+            }
+        }
+        // with a little land around it, and not over much of it
+        let l = lay([1920.0, 1080.0], LEFT, false, false, LINES, true, None);
+        assert_eq!((l.lines, l.all[1] + l.all[3], l.all[0]), (4, 1080.0 - FREE, LEFT + FREE));
+        assert!((1200.0..1250.0).contains(&l.all[2]) && l.all[3] < 1080.0 / 4.0, "{l:?}");
+        assert_eq!(lay([1920.0, 1080.0], LEFT, false, false, MORE_LINES, true, None).lines, 8);
+    }
+
+    /// It stands where somebody has put it, in a window of another size, too.
+    #[test]
+    fn it_is_put_somewhere_and_back() {
+        for (screen, touch) in SCREENS {
+            let docked = lay(screen, LEFT, touch, false, LINES, true, None);
+            let at = (LEFT + 40.0, 30.0);
+            let moved = lay(screen, LEFT, touch, false, LINES, true, Some(part_of(screen, LEFT, docked.all, at)));
+            assert!((moved.all[0] - at.0).abs() <= 1.0 && (moved.all[1] - at.1).abs() <= 1.0, "{moved:?}");
+            assert_eq!(moved.all[2..], docked.all[2..]);
+            for far in [(-500.0, -500.0), (9000.0, 9000.0)] {
+                let l = lay(screen, LEFT, touch, false, LINES, true, Some(part_of(screen, LEFT, docked.all, far)));
+                assert!(holds([LEFT, 0.0, screen[0] - LEFT, screen[1]], l.all), "{l:?}");
+            }
+        }
+    }
+
+    /// Its first line takes it along, two presses bring it back, and the lists in that line can still be chosen.
+    #[test]
+    fn taken_by_its_first_line() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
+        ui.screen = (1920, 1080);
+        ui.news.spot = None;
+        let laid = ui.lay_window();
+        let list = [laid.all[0] + 10.0, laid.head[1] + 5.0, 80.0, 30.0];
+        ui.news.laid = Some(laid);
+        ui.news.drawn = vec![(list, Press::Tab(Tab::Chat), None), (laid.rail, Press::Rail, None)];
+        assert!(!ui.window_press(list[0] + 5.0, list[1] + 5.0), "a list is chosen, not the window taken");
+        let (x, y) = (laid.head[0] + 400.0, laid.head[1] + 10.0);
+        assert!(ui.window_press(x, y) && ui.news_pulled(x + 2.0, y));
+        assert_eq!(ui.news.spot, None, "a press moves nothing");
+        assert!(ui.news_pulled(x + 100.0, y - 300.0));
+        let moved = ui.lay_window().all;
+        assert!((moved[0] - laid.all[0] - 100.0).abs() <= 1.0 && (moved[1] - laid.all[1] + 300.0).abs() <= 1.0, "{moved:?}");
+        ui.news.held = None;
+        for _ in 0..2 {
+            assert!(ui.news.spot.is_some() && ui.window_press(x, y));
+        }
+        assert_eq!((ui.news.spot, ui.news.held), (None, None));
+        // the rail: at its upper end is what was first
+        ui.news.rows = 50;
+        assert!(ui.window_press(laid.rail[0] + 1.0, laid.rail[1] + 1.0));
+        assert!(ui.news.back >= 49 - laid.lines && ui.news_pulled(0.0, 1080.0));
+        assert_eq!(ui.news.back, 0);
+    }
+
+    #[test]
+    fn it_looks_like_the_statistics() {
+        let theme = include_str!("../../../../wusel-menu/src/statistics.theme");
+        let deep = DEEP.map(|v| format!("{v:02x}")).concat();
+        assert!(theme.lines().any(|l| l.starts_with("strip.fill ") && l.ends_with(&deep)));
+    }
+
+    /// No sign is cut off, and at the size they are shown no two look alike.
+    #[test]
+    fn signs_are_different() {
+        const ALL: [Flat; 10] = [Flat::Cross, Flat::Larger, Flat::Smaller, Flat::Back, Flat::Everybody, Flat::Allies, Flat::Single, Flat::Swords, Flat::Hammer, Flat::Told];
+        for side in [14, 16, 20, 28] {
+            let seen = |s: Flat| sign_picture(s, side).chunks(4).map(|p| p[3] > 127).collect::<Vec<_>>();
+            for (n, sign) in ALL.into_iter().enumerate() {
+                let one = seen(sign);
+                assert!((0..side).all(|i| !one[(i * side) as usize] && !one[(i * side + side - 1) as usize]), "{sign:?} {side}");
+                assert!(one.iter().filter(|s| **s).count() > (side * side / 12) as usize, "{sign:?} {side}");
+                for other in &ALL[..n] {
+                    let differ = one.iter().zip(seen(*other)).filter(|(a, b)| **a != *b).count();
+                    assert!(differ > (side * side / 12) as usize, "{sign:?} {other:?} {side}: {differ}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn names_can_be_read() {
+        for c in [[0, 0, 0], [40, 40, 200], [226, 30, 30], [255, 255, 255], [250, 220, 40]].into_iter().flat_map(|c| [c, calm(c)]) {
+            assert!(light(readable(c)) >= 148.0, "{c:?}");
+        }
+        assert_eq!(readable([255, 210, 60]), [255, 210, 60]);
+    }
+}

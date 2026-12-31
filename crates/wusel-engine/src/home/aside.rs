@@ -202,6 +202,13 @@ enum Next {
     Grows,
 }
 
+/// The window with the statistics goes back to its usual place, now and in the next match.
+fn put_back(home: &mut Home) {
+    home.menu.put_statistics_back(&mut home.ui);
+    let w = home.menu.world.window;
+    crate::settings::update(|s| (s.statistics_spot, s.statistics_small_spot) = (w.spot, w.small_spot));
+}
+
 /// What a window leaves to the client.
 pub(crate) enum Wish {
     /// These pages need all the room of their person from now on, which is this part of the window.
@@ -341,6 +348,10 @@ impl Aside {
                         home.menu.refresh(&mut home.ui);
                         self.stirred = true;
                     }
+                    Act::WindowBack => {
+                        put_back(home);
+                        self.stirred = true;
+                    }
                     Act::WindowAlways(on) => {
                         crate::settings::update(|s| s.statistics_large = on);
                         home.menu.world.window.always = Some(on);
@@ -396,9 +407,7 @@ impl Aside {
             Some(true) if handle.contains(at.0, at.1) && !home.ui.places().iter().any(|p| p.1.contains(at.0, at.1)) => {
                 let twice = self.pressed.take().is_some_and(|(when, p)| when.elapsed() < TWICE && (at.0 - p.0).hypot(at.1 - p.1) < NEAR);
                 if twice {
-                    home.menu.put_statistics_back(&mut home.ui);
-                    let w = home.menu.world.window;
-                    crate::settings::update(|s| (s.statistics_spot, s.statistics_small_spot) = (w.spot, w.small_spot));
+                    put_back(home);
                     (self.stirred, self.stale) = (true, true);
                 } else {
                     self.pressed = Some((Instant::now(), at));
@@ -525,6 +534,13 @@ impl Asides {
     /// Whether one that tells how the match stands is there, or comes.
     pub fn has_standing(&self) -> bool {
         self.all.iter().any(|a| a.standing.is_some())
+    }
+
+    /// The large one with the statistics takes the place of the bar over a match that goes on. (Whoever looks at
+    /// what was needs both: there it stands below the bar, see [`bar_of`].)
+    pub fn fills(&self, session: &Session) -> bool {
+        let large = |a: &Aside| a.standing.is_some() && a.home.as_ref().is_some_and(|h| !h.menu.world.window.small);
+        !session.is_replay() && !session.is_back() && self.all.iter().any(large)
     }
 
     /// It is time to count again for one.

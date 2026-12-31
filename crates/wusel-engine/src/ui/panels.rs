@@ -2595,8 +2595,10 @@ impl Ui {
                 if let Some(k) = self.by_tip(38, "GUI_ETT_TT") {
                     self.set_pressed(38, k.id, super::has_long_help());
                 }
+                // (messages are always shown: there is nothing to choose)
                 if let Some(k) = self.by_tip(38, "GUI_SHOWMESSAGES_TT") {
-                    self.set_pressed(38, k.id, crate::settings::now().show_messages);
+                    self.set_hidden(38, k.id, true);
+                    self.set_hidden(38, k.id + 1, true);
                 }
                 // as the original's game settings page: difficulty title and
                 // level, captions; the scroll-speed slider is usable only
@@ -2665,10 +2667,6 @@ impl Ui {
             _ if c == 39 => return self.message_page_action(k.id),
             "GUI_SCROLLING_TT" if k.kind == 1 => {
                 crate::settings::update(|s| s.border_scroll = !s.border_scroll);
-                return Some(UiEvent::Clicked);
-            }
-            "GUI_SHOWMESSAGES_TT" => {
-                crate::settings::update(|s| s.show_messages = !s.show_messages);
                 return Some(UiEvent::Clicked);
             }
             _ => {
@@ -2856,7 +2854,6 @@ impl Ui {
             56 => self.magic_action(k),
             48 => self.recruit_action(k),
             29 | 30 | 32 => self.settlers_action(c, k),
-            59..=71 => self.messages_action(c, k),
             46 | 47 => self.bar_action(c, k),
             50 => {
                 let g = *self.button_good.get(&k.image)?;
@@ -2879,7 +2876,6 @@ impl Ui {
             28 | 75 | 76 => self.statistics_action(c, k),
             36..=39 => self.options_action(c, k),
             super::settings_pages::OWN => self.own_page_action(k.id),
-            people::PAGE => self.people_action(k.id),
             34 if self.asked.is_some() => self.answer(name == "GUI_Q_YES_TT"),
             34 => match name.as_str() {
                 "GUI_Q_YES_TT" => Some(UiEvent::QuitToMenu),

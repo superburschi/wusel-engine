@@ -38,9 +38,9 @@ impl Home {
         if odd.is_none() || remembered::get(TOLD) == odd.sum().as_str() {
             return;
         }
-        let changed = odd.changed.iter().map(|c| &c.0).chain(&odd.missing).cloned().collect();
+        let changed = odd.changed.iter().map(|c| c.0.clone()).collect();
         let may_go_on = updater::VERSION.starts_with(GO_ON);
-        self.menu.world.odd = Some(OddFiles { folder: folder.display().to_string(), changed, maps: odd.maps.clone(), may_go_on });
+        self.menu.world.odd = Some(OddFiles { folder: folder.display().to_string(), changed, missing: odd.missing.clone(), lacks: odd.lacks(), maps: odd.maps.clone(), may_go_on });
         self.genuine.iter_mut().for_each(|l| l.odd = Some(odd.clone()));
     }
 
