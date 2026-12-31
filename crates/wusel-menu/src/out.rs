@@ -354,6 +354,8 @@ pub enum Out {
     Settling(GameId),
     /// And has gone on from there: nobody is asked about it again.
     Settled(GameId),
+    /// Whoever plays has bought these games: our copies of them may be made.
+    Confirmed(Vec<GameId>),
     /// Load the finer pictures of Settlers IV (`finer`) or make our copy of the game, or not (`World::settling`).
     Fetch { finer: bool, on: bool },
     /// The answer to whether there shall be an icon on the desktop (`Keeping::asks_desktop`).

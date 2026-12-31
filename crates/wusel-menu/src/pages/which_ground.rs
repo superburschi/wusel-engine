@@ -78,7 +78,11 @@ struct View {
 impl Menu {
     /// The page that somebody without another aim begins with: the start page, or before it this one.
     pub fn opening(&self) -> &'static str {
-        if self.settles().is_some() { KIND } else { "start" }
+        match () {
+            _ if self.asks_bought() => "bought",
+            _ if self.settles().is_some() => KIND,
+            _ => "start",
+        }
     }
 
     /// The game that is to be set up now.

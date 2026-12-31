@@ -11,6 +11,7 @@ mod compare;
 mod computers;
 mod copies;
 mod duel;
+mod bought;
 mod edition;
 mod editor;
 mod everybody;
@@ -86,6 +87,8 @@ pub struct Pages {
     pub awaits: Option<GameId>,
     /// What was chosen while a game is set up.
     pub settling: which_ground::Settling,
+    /// What somebody has said they have bought, and not sent yet.
+    pub bought: bought::Bought,
     /// The first menu opens as soon as its look is there.
     pub dressing: Option<games::Dressing>,
     /// The start page of an original game shows what one can play alone.

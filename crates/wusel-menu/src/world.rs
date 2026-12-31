@@ -171,6 +171,8 @@ pub struct World {
     pub ground_is_open: bool,
     /// Games (`s4`) whose menu nobody has opened yet: they are set up first.
     pub unsettled: Vec<String>,
+    /// Games that are here and that nobody has said they have bought: a copy of them is made only after that.
+    pub to_confirm: Vec<GameId>,
     /// What goes on by itself while a game is set up.
     pub settling: Option<Settles>,
     pub grounds: Grounds,

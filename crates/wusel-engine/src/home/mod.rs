@@ -655,6 +655,7 @@ impl Home {
                 starts_over: crate::fresh::is_due(),
                 ground_is_open: options::ground_is_open(),
                 unsettled: settling::unsettled(),
+                to_confirm: own::to_confirm(),
                 first_day: first_day::offered(),
                 campaigns: gather::campaigns(language),
                 progress: progress(),

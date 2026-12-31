@@ -2325,6 +2325,30 @@ fn settlers_iv_has_two_menus() {
     }
 }
 
+/// Before our copies are made somebody says which games they have bought; whoever puts that off is not asked twice.
+#[test]
+fn which_games_somebody_has_bought() {
+    let world = || World { to_confirm: vec![GameId::S1, GameId::S4], ..sample::original(GameId::S4) };
+    let mut d = desk(world());
+    let opening = d.menu.opening();
+    assert_eq!(opening, "bought");
+    d.menu.open(&mut d.ui, opening);
+    d.wait(0.3);
+    // (nothing is ticked, so nothing can be confirmed)
+    d.say("bought-ok", What::Press);
+    assert_eq!(d.menu.page(), "bought");
+    d.say("bought:s4", What::Switch(true));
+    d.say("bought:s1", What::Switch(true));
+    d.say("bought:s1", What::Switch(false));
+    d.say("bought-ok", What::Press);
+    assert_eq!((d.menu.page(), d.asked(|o| *o == Out::Confirmed(vec![GameId::S4]))), ("start", 1));
+    assert_eq!((d.menu.opening(), &d.menu.world.to_confirm[..]), ("start", &[GameId::S1][..]));
+    let mut d = desk(world());
+    d.menu.open(&mut d.ui, "bought");
+    d.say("bought-later", What::Press);
+    assert_eq!((d.menu.page(), d.asked(|o| matches!(o, Out::Confirmed(_)))), ("start", 0));
+}
+
 /// Nothing is only in one of the two menus of Settlers IV, for somebody alone and where several play. Where one of them has it
 /// in another place that is said here.
 #[test]

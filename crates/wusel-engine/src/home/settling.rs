@@ -109,6 +109,15 @@ impl Home {
         self.fetch_copy(game, true);
     }
 
+    /// The player has bought these: our copies of them are made, one after the other.
+    pub(super) fn confirmed(&mut self, games: &[GameId]) {
+        own::confirm(games);
+        self.menu.world.to_confirm = own::to_confirm();
+        for g in games {
+            self.fetch_copy(*g, true);
+        }
+    }
+
     pub(super) fn settled(&mut self, game: GameId) {
         want(SETTLED, tag(game), true);
         self.settling = None;

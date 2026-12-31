@@ -77,15 +77,15 @@ pub struct Menu {
 }
 
 /// All kinds of pages.
-pub const KINDS: [&str; 60] = [
+pub const KINDS: [&str; 61] = [
     "start", "extras", "games", "campaigns", "campaign", "briefing", "free", "match-rules", "starts", "repeat", "modes", "maps", "library", "generator", "map-key", "symmetry", "online", "ranked", "saves", "saving", "replays",
     "options", "topic", "first-day", "places", "cleanup", "preset", "presets", "numbers", "compare", "balance", "chains", "controls", "files", "people", "editor", "new-map", "honours", "credits",
     "news", "welcome", "loading", "result", "minds", "mind", "duel", "help", "plans", "my-starts", "sources", "own-copies", "edition", "setup", "players", "report", "book", "update",
-    "landscape", "account", "profile",
+    "landscape", "account", "profile", "bought",
 ];
 
 /// Nobody comes back to these.
-const PASSING: [&str; 5] = ["loading", "welcome", "setup", "update", "landscape"];
+const PASSING: [&str; 6] = ["loading", "welcome", "setup", "update", "bought", "landscape"];
 
 /// The page below what stands beside a window of a match ([`Menu::open_house`]): nothing is on it.
 pub const BESIDE: &str = "beside";
@@ -563,6 +563,7 @@ impl Menu {
             "update" => return self.play_old(),
             // (everything has a good answer already)
             "landscape" => return self.settled(ui),
+            "bought" => return self.put_off(ui),
             _ => {}
         }
         if self.page() == "free" && !self.at.leaving && self.world.together() && self.others() {
@@ -643,6 +644,7 @@ impl Menu {
             "extras" => self.extras(),
             "games" => self.games_page(),
             "landscape" => self.landscape(),
+            "bought" => self.bought(),
             "campaigns" => self.campaigns(),
             "campaign" => self.campaign(),
             "briefing" => self.briefing(),
@@ -717,7 +719,7 @@ impl Menu {
         // (what has the same parts as the page of the first start looks like it, in every skin)
         let looks = match kind {
             "setup" | "own-copies" | "edition" | "update" => "welcome",
-            "places" | "cleanup" | "account" => "first-day",
+            "places" | "cleanup" | "account" | "bought" => "first-day",
             // (a few lines to turn on and off)
             "my-starts" | ALL_RULES => "topic",
             // (over a match it is a window, and the match stays in sight around it)
@@ -1176,6 +1178,7 @@ impl Menu {
             "start" | "extras" => self.on_start(ui, e, name),
             "games" => self.on_games(ui, e, name),
             "landscape" => self.on_landscape(ui, e, name),
+            "bought" => self.on_bought(ui, e, name),
             "campaigns" | "campaign" => self.on_campaigns(ui, e, name),
             "briefing" => self.on_briefing(ui, e, name),
             "free" | ALL_RULES => self.on_free(ui, e, name, seat),
