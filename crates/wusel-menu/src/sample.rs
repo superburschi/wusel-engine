@@ -865,6 +865,7 @@ pub fn full() -> World {
     let counted = vec![
         Figures {
             name: "Overview".into(),
+            folded: false,
             all: vec![
                 figure("soldiers", "Soldiers", 1, 90),
                 Figure { part: true, counts: true, ..figure("trained", "Trained", 2, 190) },
@@ -876,6 +877,7 @@ pub fn full() -> World {
         },
         Figures {
             name: "Food".into(),
+            folded: false,
             all: vec![Figure { counts: true, ..figure("food", "Food", 7, 410) }, Figure { part: true, counts: true, ..figure("bread", "Bread", 4, 250) }, figure("mills", "Mills", 1, 1)],
         },
     ];

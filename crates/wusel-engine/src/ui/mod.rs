@@ -23,6 +23,7 @@ pub(crate) mod finder;
 mod fits;
 mod flat;
 pub mod glance;
+pub(crate) mod goods;
 pub mod guise;
 pub mod held;
 mod history;

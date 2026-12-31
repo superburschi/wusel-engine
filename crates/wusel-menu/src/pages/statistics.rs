@@ -117,6 +117,13 @@ fn value_at(points: &[(u32, u32)], second: u32) -> Option<u32> {
     Some(points[n.checked_sub(1)?].1)
 }
 
+/// The numbers of a group that stand in the table while this one is shown.
+fn in_table<'a>(g: &'a Figures, chosen: &str) -> impl Iterator<Item = &'a Figure> {
+    let whole = |n: usize| g.all[..=n].iter().rposition(|f| !f.part);
+    let open = g.all.iter().position(|f| f.key == chosen).and_then(whole);
+    g.all.iter().enumerate().filter(move |(n, f)| !g.folded || !f.part || whole(*n) == open).map(|x| x.1)
+}
+
 /// Somebody with a column of their own: a player, or a team.
 #[derive(Clone)]
 struct Who {
@@ -443,6 +450,18 @@ impl Menu {
         self.open(ui, "result");
     }
 
+    /// Somebody asks for the course of this number: it is shown, and stands in the table before them.
+    pub fn show_figure(&mut self, ui: &mut Ui, key: &str) {
+        let of = |r: &Outcome| r.groups.iter().position(|g| g.all.iter().any(|f| f.key == key));
+        let Some(group) = self.world.result.as_ref().and_then(of) else { return };
+        let at = &mut self.at.statistics;
+        (at.group, at.figure, at.rate, at.course, at.pinned) = (group, key.into(), false, true, None);
+        if self.page() == "result" {
+            self.refresh(ui);
+            ui.focus(0, self.id(&format!("figure:{key}")), 0);
+        }
+    }
+
     pub(crate) fn result(&self) -> Page {
         let Some(r) = &self.world.result else {
             let act = vec![self.main("start", "to-start", None)];
@@ -643,7 +662,8 @@ impl Menu {
             return chosen.clone();
         }
         let end = r.seconds as u32;
-        let mut all: Vec<(bool, u32, u8)> = who.iter().map(|w| (w.here, w.value(f, end).unwrap_or(0), w.number)).collect();
+        // (whose number is a secret has no curve)
+        let mut all: Vec<(bool, u32, u8)> = who.iter().filter_map(|w| Some((w.here, w.value(f, end)?, w.number))).collect();
         if all.len() > CURVES {
             all.sort_by_key(|(own, high, n)| (!own, std::cmp::Reverse(*high), *n));
             all.truncate(CURVES);
@@ -677,7 +697,7 @@ impl Menu {
             chosen: chosen.is_some_and(|c| c.1.key == f.key),
             values: who.iter().map(|w| written(f, w.value(f, second))).collect(),
         };
-        let entries = r.groups.get(group).map_or_else(Vec::new, |g| g.all.iter().map(entry).collect());
+        let entries = r.groups.get(group).map_or_else(Vec::new, |g| in_table(g, chosen.map_or("", |c| c.1.key)).map(entry).collect());
         let rate = at.rate && chosen.is_some_and(|c| c.1.counts);
         let says = |second: u32| chosen.map_or_else(Vec::new, |(_, f)| {
             let say = |w: &Who| match rate {
@@ -869,6 +889,19 @@ mod tests {
     fn short_names_are_brief() {
         let all = ["Anna", "Computer (medium, cheats) 4", "Computer (easy)", "电脑（中等）3", "(Anna)", "Anna (", ""];
         assert_eq!(all.map(|n| brief(n).to_string()), ["Anna", "Computer 4", "Computer", "电脑3", "(Anna)", "Anna (", ""]);
+    }
+
+    /// Of many goods only the one that is shown has its parts below it, also while one of these is shown.
+    #[test]
+    fn the_parts_of_one_good() {
+        let f = |key, part| Figure { key, part, ..Figure::default() };
+        let mut g = Figures { all: vec![f("a", false), f("a1", true), f("b", false), f("b1", true), f("b2", true)], folded: true, ..Figures::default() };
+        let shown = |g: &Figures, key: &str| in_table(g, key).map(|f| f.key).collect::<Vec<_>>();
+        assert_eq!(shown(&g, "a"), ["a", "a1", "b"]);
+        assert_eq!([shown(&g, "b"), shown(&g, "b2")], [["a", "b", "b1", "b2"], ["a", "b", "b1", "b2"]]);
+        assert_eq!(shown(&g, "x"), ["a", "b"]);
+        g.folded = false;
+        assert_eq!(shown(&g, "a").len(), 5);
     }
 
     /// A team has what its players have together, in percent the average, and nobody has a number

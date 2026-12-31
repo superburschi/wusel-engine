@@ -29,8 +29,9 @@ pub struct PlayerSample {
     pub losses: u32,
     pub buildings_lost: u32,
     pub goods: Vec<u32>,
-    /// Of the local player: what was planned for nothing, and all that was ever made.
+    /// What was planned for nothing: of the local player, if they want to know.
     pub free: Vec<u32>,
+    /// All that was ever made.
     pub made: Vec<u32>,
 }
 
@@ -54,6 +55,14 @@ impl Ring {
         }
     }
 
+    /// So many minutes before the last one the sample at chart position k was written down last.
+    pub(super) fn minutes_ago(&self, k: usize) -> u32 {
+        match (SLOTS - 1).saturating_sub(k) as u32 {
+            0 => 0,
+            n => self.sub + 1 + (n - 1) * self.div.max(1),
+        }
+    }
+
     /// Sample at chart position k (15 = newest … 0 = oldest).
     pub fn at(&self, k: usize) -> Option<&Vec<PlayerSample>> {
         if self.head < 0 {
@@ -67,13 +76,13 @@ impl Ring {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct History {
     pub rings: [Ring; 3],
-    last_tick: Option<u32>,
+    pub(super) last_tick: Option<u32>,
     /// All samples by their tick, for whoever goes back in the match.
     #[serde(skip)]
-    all: BTreeMap<u32, Vec<PlayerSample>>,
+    pub(super) all: BTreeMap<u32, Vec<PlayerSample>>,
     /// The tick of the savegame the match goes on from, and what was known then.
     #[serde(skip)]
-    start: Option<(u32, [Ring; 3])>,
+    pub(super) start: Option<(u32, [Ring; 3])>,
 }
 
 impl Default for History {
@@ -199,7 +208,7 @@ impl Ui {
                     buildings_lost: mp.map_or(0, |m| m.towers_lost),
                     goods: s.goods.get(p).cloned().unwrap_or_default(),
                     free: if own(pl) { (0..wusel_game::ids::good::COUNT as u8).map(|good| g.free_goods(pl, good)).collect() } else { Vec::new() },
-                    made: if own(pl) { g.players[p].produced.clone() } else { Vec::new() },
+                    made: g.players[p].produced.clone(),
                 }
             })
             .collect()

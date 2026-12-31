@@ -34,6 +34,8 @@ pub struct Wares {
     pub(super) shown: Option<bool>,
     /// The minute before.
     before: Vec<u32>,
+    /// The good somebody wants to see in the large window with the statistics.
+    asked: Option<u8>,
     /// The line about how much shall lie in stock is open.
     pub(super) target: bool,
     /// The box beside the page with the statistics, and the houses in it.
@@ -48,7 +50,7 @@ impl Wares {
         Some((free, self.before.get(usize::from(good)).is_some_and(|&b| free < b)))
     }
 
-    fn known(&self, good: u8) -> Option<u32> {
+    pub(super) fn known(&self, good: u8) -> Option<u32> {
         *self.free.get(usize::from(good))?
     }
 }
@@ -103,7 +105,7 @@ impl Ui {
     pub(super) fn count_free(&mut self, g: &Game) {
         (self.wares.beside, self.wares.houses) = (None, Vec::new());
         if !crate::options::on("ware_pages") {
-            self.wares = Wares { target: self.wares.target, ..Wares::default() };
+            self.wares = Wares { target: self.wares.target, asked: self.wares.asked, ..Wares::default() };
             return;
         }
         self.wares.shown.get_or_insert_with(|| crate::settings::now().show_free);
@@ -128,13 +130,27 @@ impl Ui {
         crate::settings::update(|s| s.show_free = on);
     }
 
-    /// The page about a good.
+    /// More about a good: in the large window with the statistics, or on the original's page.
     pub(super) fn open_ware(&mut self, good: u8) {
+        if self.has_only_large_statistics() {
+            (self.standing, self.wares.asked) = (true, Some(good));
+        } else {
+            self.open_ware_page(good);
+        }
+    }
+
+    /// The original's page about a good.
+    pub(super) fn open_ware_page(&mut self, good: u8) {
         self.close_context();
         self.press_tooltip(0, "GUI_MAIN_STAT_TT");
         self.open_bar(super::tables::STATISTICS, HISTORY);
         self.open_page(HISTORY);
         (self.sel.stat_good, self.sel.stat_rescale) = (good, true);
+    }
+
+    /// The good for which the large window was asked for.
+    pub(crate) fn take_asked_good(&mut self) -> Option<u8> {
+        self.wares.asked.take()
     }
 
     /// The page with all goods: a click on one leads to its page, and what is free stands below
@@ -178,8 +194,17 @@ impl Ui {
             self.ware_curves(good, [of(goods), self.wares.known(good).unwrap_or(0), made]);
         }
         let Some(page) = self.container(HISTORY) else { return true };
-        let (x, y) = (f32::from(page.x), f32::from(page.y));
-        let area = [x + BESIDE.0, y, BESIDE.1, HIGH];
+        self.fill_beside(g, good, [f32::from(page.x) + BESIDE.0, f32::from(page.y)]);
+        known
+    }
+
+    /// The box beside a page: who takes this good, and how much of it shall lie in stock.
+    pub(super) fn fill_beside(&mut self, g: &Game, good: u8, [x, y]: [f32; 2]) {
+        let known = crate::options::on("ware_pages");
+        if !Self::ware_pages(g) {
+            return;
+        }
+        let area = [x, y, BESIDE.1, HIGH];
         self.wares.beside = Some(area);
         let (left, wide) = (area[0] + EDGE, BESIDE.1 - 2.0 * EDGE);
         let mut top = y + EDGE;
@@ -212,7 +237,6 @@ impl Ui {
         if g.tweaks.stock_targets {
             self.target_line(g, [left, end, wide], good);
         }
-        known
     }
 
     /// Four curves over each other, and beside their names the numbers at the cursor. They end with

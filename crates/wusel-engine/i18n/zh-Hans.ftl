@@ -153,6 +153,7 @@ flow-stat-other-soldiers = 其他士兵
 ## Statistics of a match (home/window.rs; the keys are those of wusel-match/src/figures.rs)
 
 figures-overview = 总览
+figures-goods = 货物
 figures-army = 军事
 figures-building = 建设
 figures-food = 食物
@@ -172,6 +173,9 @@ figure-buildings = 建筑
 figure-built = 已建成
 figure-land = 领地
 figure-goods = 货物
+figure-good-free = { $good }：空闲
+figure-good-made = { $good }：已生产
+figure-good-used = { $good }：已消耗
 figure-gold = 黄金
 figure-level-1 = 1 级
 figure-swordsmen-1 = 剑士

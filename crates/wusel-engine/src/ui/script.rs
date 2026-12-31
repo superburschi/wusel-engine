@@ -904,7 +904,7 @@ impl Ui {
         let tutorial = if self.lines_shown() { self.tutorial_rect()[1] } else { f32::INFINITY };
         let bottom = tutorial.min(messages).min(self.screen.1 as f32);
         self.draw_asked(device, queue, cache, batch, bottom);
-        self.draw_lesson((device, queue), cache, sets, batch, white);
+        self.draw_lesson((device, queue), cache, batch, white);
         // tutorial window: a dither over the view, the main text (font 11)
         // in the top 68 px, the second line (font 14, light blue) below; red
         // (13) under the mouse; wrapped, cut at the bottom

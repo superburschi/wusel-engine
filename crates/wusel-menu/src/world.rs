@@ -1773,6 +1773,8 @@ pub struct Window {
 pub struct Figures {
     pub name: String,
     pub all: Vec<Figure>,
+    /// There are so many that only the one that is shown has its parts below it.
+    pub folded: bool,
 }
 
 /// A number that a match counts for everybody.

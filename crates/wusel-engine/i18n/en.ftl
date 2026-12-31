@@ -153,6 +153,7 @@ flow-stat-other-soldiers = Other soldiers
 ## Statistics of a match (home/window.rs; the keys are those of wusel-match/src/figures.rs)
 
 figures-overview = Overview
+figures-goods = Goods
 figures-army = Military
 figures-building = Building
 figures-food = Food
@@ -172,6 +173,9 @@ figure-buildings = Buildings
 figure-built = Built
 figure-land = Land
 figure-goods = Goods
+figure-good-free = { $good }: free
+figure-good-made = { $good }: made
+figure-good-used = { $good }: used
 figure-gold = Gold
 figure-level-1 = Level 1
 figure-swordsmen-1 = Swordsmen

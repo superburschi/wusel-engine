@@ -240,7 +240,7 @@ fn walk(ui: &mut Ui, g: &Game, houses: &[u32], groups: &[Vec<u32>], mut look: im
         }
     }
     for (good, open) in [(wusel_game::ids::good::BOARD, false), (wusel_game::ids::good::BOARD, true), (wusel_game::ids::good::WATER, true)] {
-        ui.open_ware(good);
+        ui.open_ware_page(good);
         ui.wares.target = open;
         look(ui, format!("good {good}, {open}"));
     }
@@ -842,6 +842,11 @@ fn the_tab_with_the_statistics() {
         assert_eq!(ui.take_standing(), every == 1);
         assert_eq!(before == now, every == 1, "{before:?}, {now:?}");
         assert_eq!(ui.is_open(28), every == 0);
+        // (the same for more about a good, and the window knows which one)
+        ui.open_ware(wusel_game::ids::good::BOARD);
+        assert_eq!(ui.take_standing(), every == 1);
+        assert_eq!(ui.take_asked_good(), (every == 1).then_some(wusel_game::ids::good::BOARD));
+        assert_eq!(ui.take_asked_good(), None);
     }
     crate::options::EVERY.set(None);
 }

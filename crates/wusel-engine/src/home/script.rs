@@ -775,7 +775,15 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     (None, Outcome { rewatch: session.is_replay(), ..now(&here, true) })
                 };
                 let who = if let On::Table(_) = p.on { aside::Who::Table(0) } else { aside::Who::View(0) };
-                p.asides.ask_standing(who, stand);
+                let (stand, figure) = match &mut p.on {
+                    On::Table(_) => (stand, None),
+                    // (whoever has asked for a good sees that)
+                    On::Scene(s) => {
+                        let figure = s.scene.ui.take_standing().then(|| s.scene.ui.take_asked_good()).flatten().map(crate::ui::goods::key);
+                        ((stand.0, super::after::with_goods(stand.1, std::iter::once(&s.scene))), figure)
+                    }
+                };
+                p.asides.ask_standing(who, stand, figure);
                 p.go(FRAME, size)?;
                 p.settle(size)?;
                 p.shot(size, file)?;

@@ -154,6 +154,7 @@ flow-stat-other-soldiers = Otros soldados
 ## Statistics of a match (home/window.rs; the keys are those of wusel-match/src/figures.rs)
 
 figures-overview = Resumen
+figures-goods = Mercancías
 figures-army = Ejército
 figures-building = Construcción
 figures-food = Alimentos
@@ -173,6 +174,9 @@ figure-buildings = Edificios
 figure-built = Construidos
 figure-land = Tierra
 figure-goods = Mercancías
+figure-good-free = { $good }: libre
+figure-good-made = { $good }: producido
+figure-good-used = { $good }: consumido
 figure-gold = Oro
 figure-level-1 = Nivel 1
 figure-swordsmen-1 = Espadachines

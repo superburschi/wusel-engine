@@ -7,9 +7,10 @@
 
 use super::{aside, window};
 use crate::scene::Scene;
+use crate::ui::goods;
 use crate::{Running, options, session::Session, table};
 use std::time::{Duration, Instant};
-use wusel_match::Match;
+use wusel_match::{GameId, Match};
 use wusel_menu::world::{Ended, More, Outcome};
 
 /// So long the match goes on before the question: something burns, a sign says who has won.
@@ -178,10 +179,34 @@ pub(crate) fn ask(r: &mut Running) -> bool {
 
 /// How it stands, or how it went for the people here.
 pub(super) fn now(r: &Running) -> Option<aside::Stand> {
-    match told(r) {
-        Some((ended, outcome)) => Some((Some(ended), outcome)),
-        None => Some((None, standing(r)?)),
+    let (ended, outcome) = match told(r) {
+        Some((ended, outcome)) => (Some(ended), outcome),
+        None => (None, standing(r)?),
+    };
+    let views = r.scene.iter().chain(r.views.iter().map(|v| &v.scene));
+    Some((ended, with_goods(outcome, views)))
+}
+
+/// With the goods of Settlers IV: each view has counted its own. Those of others are nobody's business, but a replay
+/// tells of everybody.
+pub(super) fn with_goods<'a>(mut o: Outcome, views: impl Iterator<Item = &'a Scene>) -> Outcome {
+    let of = |sc: &'a Scene| {
+        let m = sc.session.running();
+        let known: Vec<u8> = match sc.session.is_replay() {
+            true => o.players.iter().map(|p| p.number).collect(),
+            false => vec![sc.own_player()],
+        };
+        let ours = |p: &u8| m.plays(*p) && m.game_of(*p) == GameId::S4;
+        m.s4().map(|g| sc.ui.goods_told(g, &known.into_iter().filter(ours).collect::<Vec<_>>()))
+    };
+    // (of a replay one view is enough)
+    let one = |n: usize, sc: &Scene| n == 0 || !sc.session.is_replay();
+    if let Some(goods) = goods::together(views.enumerate().filter(|(n, sc)| one(*n, sc)).filter_map(|(_, sc)| of(sc)))
+        && !o.groups.is_empty()
+    {
+        o.groups.insert(1, goods);
     }
+    o
 }
 
 /// What the statistics tell in the end.
