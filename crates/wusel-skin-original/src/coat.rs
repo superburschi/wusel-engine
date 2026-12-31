@@ -165,7 +165,9 @@ pub fn pictures(game: GameId, folder: &Path, language: &str, fine: bool) -> Vec<
     let (w, h, rgba) = wusel_ui::files::decode(include_bytes!("../../wusel-menu/signs/wusel.webp")).unwrap_or_default();
     all.push(("coat.sign".into(), Image { w, h, rgba }));
     all.push(("coat.page".into(), ground(game)));
-    all.extend(crate::logo(game, folder, language, fine).map(|i| ("coat.logo".into(), i)));
+    // (Widelands has a large one)
+    let name = crate::names::of(game, folder, language).inspect_err(|e| log::info!("no name of {game:?} for our menu: {e}")).ok();
+    all.extend(name.or_else(|| crate::logo(game, folder, language, false)).map(|i| ("coat.logo".into(), i)));
     all
 }
 

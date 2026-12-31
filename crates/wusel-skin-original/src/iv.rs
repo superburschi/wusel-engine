@@ -697,6 +697,11 @@ pub fn logo(folder: &Path, german: bool, fine: bool) -> Result<Image, String> {
     Ok(if from.k() > 1 { name } else { art::soft(&art::twice(&art::twice(&name)), 2.2, 1.1, 2.4) })
 }
 
+/// The same as it is in the files of the game, never that of the HD patch, for [`crate::names`].
+pub fn raw_name(folder: &Path, german: bool) -> Result<Image, String> {
+    Source::open(folder, false)?.name(german)
+}
+
 /// Where the game has painted what its campaigns are about: the campaign, the set, the page in it
 /// and the part of that page.
 const PAINTED: [(&str, u32, usize, Cut); 24] = [
