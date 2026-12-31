@@ -561,11 +561,11 @@ impl Menu {
             // (for now: see `Menu::open_showcase`)
             main.extend(if ours { self.tried_out() } else { self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }) });
         }
-        // (after a crash the news say so, larger)
-        if !w.report.crashed {
+        // (after a crash the news say so, larger; in our menu both are among the help)
+        if !ours && !w.report.crashed {
             main.push(Item { help: self.t("report-help").into(), ..self.small("report", "report-bug", Some(Sign::Flag)) });
         }
-        if w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
+        if !ours && w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
             main.push(self.small("intro", "intro", Some(Sign::Film)));
         }
         if can.quit {
@@ -671,8 +671,6 @@ impl Menu {
         all.extend(more("report", "report-bug", true));
         all.extend(more("credits", "credits", true));
         all.extend(more("discord", "discord", true));
-        all.extend(more("book", "book", self.has_book()));
-        all.extend(more("chains", "chains", !w.have().is_empty()));
         all.extend(more("intro", "intro", w.games.iter().any(|x| x.tag == tag(g) && x.intro)));
         // (whoever looks for mistakes: only while the option for that is on)
         all.extend(self.test_match(Rank::Small));
@@ -805,7 +803,11 @@ impl Menu {
         let more = |i: Item, key: &str| Item { note: self.t(key).into(), ..i };
         let film = self.world.games.iter().any(|x| x.tag == tag(g) && x.intro).then(|| more(self.small("intro", "intro", Some(Sign::Film)), "support-intro"));
         let manual = self.start_entry(g, ("manual", "manual")).into_iter().map(|i| Item { sign: Some(Sign::Layers), ..more(i, "support-manual") });
+        // (as few as in the menu Settlers IV had: how a match works is explained in the match, and the line with the version
+        // leads to what is new)
+        let elsewhere = ["book", "chains", "news"].map(|n| self.id(n));
         let mut all = self.support(manual.chain(film).collect());
+        all.retain(|i| !elsewhere.contains(&i.id));
         if let Some(i) = all.last_mut() {
             i.note = self.t("support-credits").into();
         }

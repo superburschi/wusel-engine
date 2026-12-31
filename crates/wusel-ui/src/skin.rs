@@ -903,7 +903,7 @@ pub fn entries_in(all: &[Entry], room: &Room, w: f32, dress: impl Fn(Node) -> No
 }
 
 /// From this width on a list of options has two clear columns: the names, and what is set.
-const COLUMNS: f32 = 1400.0;
+const COLUMNS: f32 = 1600.0;
 /// How wide the second is at least. (A long name that is chosen gets what it needs.)
 const SET: f32 = 460.0;
 

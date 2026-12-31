@@ -92,8 +92,10 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
     // (the lower edge: the ways away)
     let foot_high = 44f32.max(room.finger);
     let has_foot = !flat && s.is_tidy();
-    // (a line above that edge has what is tried out and what is new; its room is always there, so that nothing moves)
-    let foot_room = if has_foot { 2.0 * foot_high + 10.0 + CORNER } else { 0.0 };
+    // (a line above that edge has what is tried out and what is new; its room is always there, so that nothing moves, but where
+    // a painted name takes much of the page only if there is something in it)
+    let line_above = trial.is_some() || version.and(news).is_some() || room.named.is_none();
+    let foot_room = if has_foot { if line_above { 2.0 } else { 1.0 } * foot_high + 10.0 + CORNER } else { 0.0 };
     // the last match, with its picture where there is room for that: beside the others, which are
     // narrower then if they need two columns, and never over them
     let last = s.all.iter().position(|i| i.id == id("continue") && i.pic.is_some());
@@ -215,8 +217,9 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
     let high_told = if has_foot { foot_high } else { news_loud };
     let told = || {
         let on = |i: &Item, what: Vec<Node>| acts(i, press(i.id, row(what).gap(8.0)).look(if has_foot { "version" } else { "dark" })).height(Len::Units(high_told));
+        let on = |i: &Item, what: Vec<Node>| if has_foot { on(i, what).pad(2.0, 0.0) } else { on(i, what) };
         let this = version.map(|i| {
-            let mut what: Vec<Node> = own.into_iter().map(|p| picture(p, 24.0, 24.0)).collect();
+            let mut what: Vec<Node> = own.filter(|_| s.version.is_some()).into_iter().map(|p| picture(p, 24.0, 24.0)).collect();
             what.push(note(&i.name).times(0.9).lines(1));
             (on(i, what), self::wide(&i.name, Role::Note, theme) * 0.9 + 60.0)
         });
@@ -236,7 +239,7 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
         let way = |i: Option<&Item>, at: f32| match i {
             Some(i) => {
                 let what = vec![sign(s.sign_of(i), 22.0), label(&i.name).role(s.letters).times(0.72).lines(1)];
-                acts(i, press(i.id, row(what).gap(8.0)).look("version")).height(Len::Units(foot_high)).anchor(at, 0.5)
+                acts(i, press(i.id, row(what).gap(8.0)).look("version")).pad(2.0, 0.0).height(Len::Units(foot_high)).anchor(at, 0.5)
             }
             None => space().anchor(at, 0.5),
         };

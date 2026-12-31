@@ -2268,6 +2268,7 @@ fn settlers_iv_has_two_menus() {
         let like = w.options.iter().find(|o| o.key == "updates").cloned().unwrap();
         w.options.push(Opt { key: "menu".into(), kind: OptKind::Choice(["original", "living"].map(|l| Named::is(l, l)).to_vec()), value: 1, ..like });
         w.groups[0].first[1].1.push("menu".into());
+        w.options.iter_mut().filter(|o| o.key == "experimental").for_each(|o| o.value = 1);
         w
     };
     let line = |d: &Desk| {
@@ -2287,6 +2288,14 @@ fn settlers_iv_has_two_menus() {
         let set = |key: &str| d.asked(|o| matches!(o, Out::Set { key: k, .. } if k == key));
         assert_eq!((d.asked(|o| *o == Out::Set { key: "menus_drawn".into(), value: (!ours).into() }), set("menu")), (1, 0), "that of the other games stays");
     }
+    // while nobody has asked for what is experimental its own one is only named: a press asks about that first
+    let mut w = world(true);
+    w.options.iter_mut().filter(|o| o.key == "experimental").for_each(|o| o.value = 0);
+    let mut d = desk(w);
+    d.show("options");
+    d.say("search", What::Text("opt-menu".into()));
+    d.say("opt:menu", What::Choose(1));
+    assert_eq!((d.asked(|o| matches!(o, Out::Set { .. })), line(&d).1), (0, 0));
     let mut d = desk(world(true));
     d.show("start");
     assert!(d.at("continue").is_some() && d.at("showcase").is_some() && d.at("campaigns").is_none());
@@ -2348,8 +2357,8 @@ fn both_menus_of_settlers_iv_have_everything() {
     };
     for alone in [true, false] {
         let (new, old) = (ways(true, alone), ways(false, alone));
-        // (whose finer pictures and whose program these are stands among the credits)
-        let gone: Vec<&String> = old.difference(&new).filter(|n| !["hd-patch", "engine"].contains(&n.as_str())).collect();
+        // (whose finer pictures and whose program these are stands among the credits, and "news" is the line with the version)
+        let gone: Vec<&String> = old.difference(&new).filter(|n| !["hd-patch", "engine", "news"].contains(&n.as_str())).collect();
         // ("Single player" is a page only in ours, whose line with the version leads to what is new; the last match is the first
         // line behind "Load game" in the other one, and random maps are a tab of its maps)
         let more: Vec<&String> = new.difference(&old).filter(|n| !["single", "which-version", "continue", "generator", "back"].contains(&n.as_str())).collect();
@@ -4107,7 +4116,7 @@ fn the_menu_of_an_original_game() {
     // the help is a page of its own, with nothing but what somebody looks for there
     d.click("extras");
     d.wait(0.3);
-    assert_eq!(names(&d, "main")[..5], ["Manual", "Controls", "Report a bug", "Thanks", "Discord"]);
+    assert_eq!(names(&d, "main")[..5], ["Manual", "Controls", "Report a bug", "Credits & Thanks", "Discord"]);
     // (a look without a place for the film has it there, too)
     d.click("intro");
     assert_eq!(d.asked(|o| *o == Out::Intro(GameId::S4)), 1);

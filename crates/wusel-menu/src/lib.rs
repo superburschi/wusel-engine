@@ -112,7 +112,7 @@
 //! | `new-map` | `main` (Options), `act`, `help`; `story` if there is no game to make a map for | `main`: `new-game`, `new-width`, `new-height`, `new-players`, `new-ground`. `act`: `create`, `sketch` |
 //! | `land` | `tools`, `drawer`, `kind`, `set`, `act`, `quick`, `mini`, `size`, `say`, `wheel` | comes from outside: bars over the land of the map editor, see [`land`]. A skin that has none of its own answers `None` |
 //! | `honours` | `list`, `story` | `list`: `honour:<id>`, `progress`, `sign: Check` |
-//! | `credits` | `list`, `story`, `act` | `list`: `credit:<n>`. `act`: `page` (its page in the browser) |
+//! | `credits` | `list`, `story`, `act` | `list`: `credit:<n>`. `act`: `page` (its page in the browser), for this program itself also `discord` and `news` |
 //! | `news` | `list`, `story`, `act` | what every version brought. `list` (if there is more than one): `news:<version>`, its name says too whether it is new or the one that runs, `note` the day; `news:new`, all of these. `act`: `restart`, `later`, or `ok` and `discord` |
 //! | `own-copies` | `main` (Items, one of them chosen), `rules` (Options), `story`, `act`, `help` | the page looks like the one of the first start. The games in a copy of our own ([`world::OwnCopies`]), only if somebody wants one. `main`: `own-leave`, `own-make`, `own-drop`, `own-all`. `rules`: `own:<game>`, `own:hd` for the graphics of the community. `act`: `own-ok` |
 //! | `places` | `main` (Options) | looks like `first-day`. Where everything of ours lies ([`world::Places`]): `place:<what>` (press: open the folder), then `own-copies` (opens that page), `install`, `keep-beside` and `edition` as among the options, and `cleanup` (opens that page), all under `head:<n>` |
