@@ -291,6 +291,9 @@ pub const SUB_TABS: &[(&str, usize)] = &[
     ("GUI_SUB_CHAT_TT", 58),
 ];
 
+/// The bar with the tabs of the statistics.
+pub const STATISTICS: usize = 6;
+
 /// Main tabs (container 0): tooltip name → (tab bar container, default page).
 pub const MAIN_TABS: &[(&str, usize, usize)] = &[
     ("GUI_MAIN_BUILD_TT", 3, 9),

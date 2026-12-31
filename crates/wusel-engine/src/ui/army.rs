@@ -223,8 +223,7 @@ impl Ui {
     fn box_with_name(&mut self, p: Place, name: String, which: Which) {
         let y = p.y as f32;
         if which == Which::Army || which == Which::View && !p.open {
-            // (two of which only the line is left have not the same ground)
-            self.extras.push(Extra { look: Look::Box, on: which == Which::View, ..Extra::label([0.0, y, WIDTH, p.high as f32], "") });
+            self.extras.push(Extra { look: Look::Box, ..Extra::label([0.0, y, WIDTH, p.high as f32], "") });
         }
         self.extras.push(Extra { font: crate::text::TITLE, ..Extra::label([15.0, y + 7.0, 120.0, 18.0], name) });
         if !(cfg!(test) || crate::options::may_open_settings()) {

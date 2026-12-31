@@ -228,7 +228,13 @@ fn walk(ui: &mut Ui, g: &Game, houses: &[u32], groups: &[Vec<u32>], mut look: im
     };
     for tab in 0..tables::MAIN_TABS.len() {
         for page in 0..5 {
-            if ui.open_tab(tab, page).is_some() {
+            // (that tab may lead to the large window alone, but the pages are there)
+            let of_statistics = [28, 75, 76].get(page).filter(|_| tables::MAIN_TABS[tab].1 == tables::STATISTICS);
+            if let Some(&c) = of_statistics {
+                ui.show_main_tab(tables::MAIN_TABS[tab]);
+                ui.open_page(c);
+            }
+            if of_statistics.is_some() || tables::MAIN_TABS[tab].1 != tables::STATISTICS && ui.open_tab(tab, page).is_some() {
                 look(ui, format!("tab {tab}, page {page}"));
             }
         }
@@ -814,6 +820,29 @@ fn fewer_pages_have_all_buttons() {
         assert!(pages[1] + 7 <= pages[0], "tribe {tribe}: {pages:?} pages");
     }
     TRIED.set(false);
+    crate::options::EVERY.set(None);
+}
+
+/// In the modern interface the tab with the statistics asks for the large window and leaves the panel alone; in the
+/// original's it opens the page, which stays when the large window is asked for.
+#[test]
+fn the_tab_with_the_statistics() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let g = Game::from_map(&map, rules).unwrap();
+    for every in [1, 0] {
+        crate::options::EVERY.set(Some(every));
+        let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
+        ui.update(&g, 1, &crate::audio::Settings::default());
+        let before: Vec<usize> = ui.open.iter().map(|d| d.container).collect();
+        let tab = ui.by_tip(0, "GUI_MAIN_STAT_TT").unwrap();
+        ui.action(0, &tab);
+        let now: Vec<usize> = ui.open.iter().map(|d| d.container).collect();
+        assert_eq!(ui.take_standing(), every == 1);
+        assert_eq!(before == now, every == 1, "{before:?}, {now:?}");
+        assert_eq!(ui.is_open(28), every == 0);
+    }
     crate::options::EVERY.set(None);
 }
 

@@ -57,8 +57,7 @@ replay-again = Заново
 ## In game
 
 chat-say = Сказать: { $line }
-cheats-on = Чит-коды включены!
-cheats-off = Чит-коды выключены!
+cheats-on = Чит-коды включены
 cheats-sign = Читы
 cheats-win = Победить
 cheats-lose = Сдаться

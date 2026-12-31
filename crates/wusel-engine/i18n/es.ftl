@@ -58,8 +58,7 @@ replay-again = Otra vez
 ## En la partida
 
 chat-say = Decir: { $line }
-cheats-on = ¡Trucos activados!
-cheats-off = ¡Trucos desactivados!
+cheats-on = Trucos activados
 cheats-sign = Trucos
 cheats-win = Ganar
 cheats-lose = Rendirse

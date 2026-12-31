@@ -13,7 +13,6 @@ use wusel_match::{GameId, Order};
 /// What the screen knows of them.
 #[derive(Default)]
 pub struct Seen {
-    pub on: bool,
     pub sight: bool,
     /// They go on as this player as soon as they can cheat there, too.
     next: Option<u8>,
@@ -152,9 +151,8 @@ impl Scene {
         let cheats = self.session.running().cheats();
         let own = self.own_player();
         let (on, sight) = (cheats.on(own), cheats.sees_all(own));
-        if on != std::mem::replace(&mut self.flow.cheats.on, on) {
-            self.ui.push_state(if on { tr!("cheats-on") } else { tr!("cheats-off") });
-        }
+        // (a sign at the top says so as long as it lasts)
+        self.ui.script.cheats = on;
         if sight != self.flow.cheats.sight
             && let Some(fog) = &mut self.mil.fog
         {
