@@ -140,6 +140,10 @@ pub enum Act {
     Cheats(bool),
     /// And whether they want its land in 3D.
     Solid(bool),
+    /// What they say to cheats in the match below.
+    Vote(bool),
+    /// This stands in the line of its chat then.
+    Type(String),
     /// Save the match below under this name.
     SaveMatch(String),
     /// What somebody says who was about to leave it.
@@ -852,6 +856,7 @@ impl Home {
             home.wake();
             home.complete_copies();
             home.resume_settling();
+            seen::names_ahead();
         }
         Ok(home)
     }
@@ -969,6 +974,21 @@ impl Home {
                 self.menu.world.bare = true;
                 self.menu.refresh(&mut self.ui);
                 self.menu.ask_cheats(&mut self.ui);
+            }
+            over::Goal::Commands(all) => {
+                self.menu.world.commands = all;
+                self.menu.refresh(&mut self.ui);
+                self.open("commands");
+            }
+            over::Goal::Vote(vote) => {
+                self.menu.world.vote = Some(vote);
+                self.menu.refresh(&mut self.ui);
+                self.open("vote");
+            }
+            over::Goal::Falls { all } => {
+                self.menu.world.bare = true;
+                self.menu.refresh(&mut self.ui);
+                self.menu.ask_fall(&mut self.ui, all);
             }
             over::Goal::PlayOn => {
                 self.menu.world.bare = true;
@@ -1170,7 +1190,6 @@ impl Home {
         }
         self.hear_reader();
         self.ui.hour = hour();
-        self.ui.long_help = options::on("long_help");
         self.fit();
         let changed = self.changing.is_some();
         self.change_look(screen(size));

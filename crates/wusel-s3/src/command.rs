@@ -105,6 +105,11 @@ pub enum Command {
     SetTarget { at: Pos, good: Good, amount: u8 },
     /// The player gives up and has lost.
     GiveUp,
+    /// The same for good, whatever was agreed: their houses fall, their land is free, and their people
+    /// stand still where they are.
+    Fall,
+    /// Everything they have is gone, their people, too; also after they have lost.
+    Vanish,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -151,6 +156,10 @@ impl<'a> Reader<'a> {
 impl World<'_> {
     /// Carries out a command, or changes nothing and says why.
     pub fn apply(&mut self, player: u8, command: &Command) -> Result<(), CommandError> {
+        if matches!(command, Command::Vanish) && self.s.players.get(player as usize).is_some_and(|p| p.playing) {
+            self.leaves_nothing(player);
+            return Ok(());
+        }
         if !self.s.players.get(player as usize).is_some_and(|p| p.playing && !p.lost) {
             return Err(E::NoPlayer);
         }
@@ -360,6 +369,18 @@ impl World<'_> {
             &Command::SetTarget { at, good, amount } => self.set_target(player, at, good, amount),
             Command::GiveUp => {
                 self.give_up(player);
+                Ok(())
+            }
+            Command::Fall => {
+                // (while they still give orders)
+                let is_own = |id: &MovableId| self.s.movables.get(*id).is_some_and(|m| m.player == player && m.kind.is_controllable());
+                let movables: Vec<MovableId> = self.s.movables.ids().into_iter().filter(is_own).collect();
+                let _ = self.apply(player, &Command::Halt { movables });
+                self.fall(player);
+                Ok(())
+            }
+            Command::Vanish => {
+                self.leaves_nothing(player);
                 Ok(())
             }
         }

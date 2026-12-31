@@ -23,10 +23,13 @@ const TITLE: u16 = 60_070;
 pub(super) const MENU: &str = "GUI_MAIN_LOSA_TT";
 /// The game's tab for savegames: the list has them.
 const SAVES_TAB: &str = "GUI_SUB_SAVE_TT";
+/// That for the task: only where there is one. And the one beside it: who plays.
+const TASK_TAB: &str = "GUI_SUB_BRIEF_TT";
+const PLAYERS_TAB: &str = "GUI_SUB_CHAT_TT";
 /// That for leaving is the one of the list.
 pub(super) const TAB: &str = "GUI_SUB_QUIT_TT";
 
-/// The three that are left stand at the beginning, in the middle and at the end of the row, as wide as the
+/// Those that are left stand at the beginning, in the middle and at the end of the row, as wide as the
 /// page below it.
 const ENDS: (u16, u16) = (13, 197);
 
@@ -122,7 +125,16 @@ impl Ui {
         if let Some(k) = self.by_tip(BAR, SAVES_TAB) {
             self.set_hidden(BAR, k.id, ours);
         }
-        self.centre_tabs(ours);
+        let task = self.has_task_tab();
+        let both = self.is_modern() && !self.economy;
+        for (tab, named) in [(TASK_TAB, both), (PLAYERS_TAB, true)] {
+            let Some(k) = self.by_tip(BAR, tab) else { continue };
+            self.set_hidden(BAR, k.id, tab == TASK_TAB && !task);
+            if let Some(s) = self.ctl(BAR, k.id) {
+                (s.tip, s.about) = (named.then(|| tr!("ui-match")), named.then(|| tr!("ui-match-about")));
+            }
+        }
+        self.centre_tabs(ours, task);
         // (whoever has just turned the option off)
         if !ours && self.is_open(PAGE) {
             self.show_main_tab(tables::MAIN_TABS[0]);
@@ -131,22 +143,36 @@ impl Ui {
 
     /// Where they are pressed and what the keys and a controller go by move with them: all of that asks
     /// for the place of the control.
-    fn centre_tabs(&mut self, ours: bool) {
-        if self.centred == ours {
+    fn centre_tabs(&mut self, ours: bool, task: bool) {
+        if self.centred == Some((ours, task)) {
             return;
         }
-        let saves = self.by_tip(BAR, SAVES_TAB).map(|k| k.id);
-        if let Some(bar) = self.dat.containers.get_mut(BAR).and_then(Option::as_mut) {
-            let mut left: Vec<_> = bar.controls.iter_mut().filter(|k| Some(k.id) != saves).collect();
+        let gone: Vec<u16> = [(SAVES_TAB, ours), (TASK_TAB, !task)].into_iter().filter(|t| t.1).filter_map(|t| self.by_tip(BAR, t.0)).map(|k| k.id).collect();
+        let Some(bar) = self.dat.containers.get_mut(BAR).and_then(Option::as_mut) else { return };
+        // (as they are in the game's files)
+        if self.apart.is_empty() {
+            self.apart = bar.controls.iter().map(|k| k.x).collect();
+        }
+        bar.controls.iter_mut().zip(&self.apart).for_each(|(k, x)| k.x = *x);
+        if !gone.is_empty() {
+            let mut left: Vec<_> = bar.controls.iter_mut().filter(|k| !gone.contains(&k.id)).collect();
             left.sort_by_key(|k| k.x);
             let at = spread(&left.iter().map(|k| k.width).collect::<Vec<_>>());
-            if ours {
-                self.apart = left.iter().map(|k| k.x).collect();
-            }
-            let to = if ours { at } else { std::mem::take(&mut self.apart) };
-            left.iter_mut().zip(to).for_each(|(k, x)| k.x = x);
+            left.iter_mut().zip(at).for_each(|(k, x)| k.x = x);
         }
-        self.centred = ours;
+        self.centred = Some((ours, task));
+    }
+
+    /// The tabs of a row as the game's files have them, from left to right, wherever they stand now.
+    pub(super) fn in_order(&self, bar: usize, tabs: &mut [super::Control]) {
+        let first = self.container(bar).filter(|_| bar == BAR).map_or(&[][..], |c| &c.controls);
+        tabs.sort_by_key(|k| first.iter().zip(&self.apart).find(|(own, _)| own.id == k.id).map_or(k.x, |(_, x)| *x));
+    }
+
+    /// Whether there is a tab for the task, also while another row of tabs is open: an economic contest has its
+    /// goods there, and with fewer pages the task and the players have one tab.
+    pub(super) fn has_task_tab(&self) -> bool {
+        self.is_modern() || self.economy || self.script.briefing.as_ref().is_some_and(|b| !b.1.trim().is_empty())
     }
 
     /// The letters of all these buttons: larger ones for fingers.
@@ -260,6 +286,7 @@ mod tests {
         for tribe in [0, 1, 2, 4] {
             let mut ui = Ui::new(&dir, tribe, rules.names()).unwrap();
             ui.ways = crate::home::saving::Ways { save: true, load: true, shared: false };
+            ui.script.briefing = Some((String::new(), "Hold the pass.".into()));
             let press = |ui: &mut Ui, name: &str| {
                 let k = ui.by_tip(0, name).unwrap();
                 ui.action(0, &k)

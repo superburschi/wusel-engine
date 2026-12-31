@@ -11,6 +11,7 @@
 //! Adding a computer player: see [`ai`].
 
 pub mod agreed;
+pub mod accord;
 pub mod adopted;
 pub mod again;
 pub mod ai;
@@ -45,6 +46,7 @@ pub mod starts;
 pub mod stats;
 pub mod touched;
 mod track;
+pub mod typed;
 pub mod until;
 pub mod words;
 
@@ -229,6 +231,8 @@ pub struct Match {
     /// Another goal than the usual one, and how far everybody is ([`race`]).
     race: Option<Race>,
     cheats: Cheats,
+    /// Whether the people have agreed on them while they played.
+    accord: accord::Accord,
     /// Shared, too.
     scripts: Option<Arc<Scripts>>,
     s2_news: News<S2Note>,
@@ -376,6 +380,8 @@ struct Extras {
     scripts: script::Saved,
     /// Since format 8 ([`Game::set_steeper`]). Matches from before go on as they have begun.
     steeper: u32,
+    /// Since format 14.
+    accord: accord::Accord,
 }
 
 /// What [`Match::extras`] writes.
@@ -420,6 +426,7 @@ impl From<Part> for Match {
             diary: Arc::default(),
             race: None,
             cheats: Cheats::default(),
+            accord: accord::Accord::default(),
             scripts: None,
             s2_news: News::new(),
             s3_news: News::new(),
@@ -782,6 +789,7 @@ impl Match {
         add_news(&mut self.refused, tick, refused);
         self.take_signals(orders);
         self.take_lines(orders);
+        self.take_votes(orders);
         self.take_cheats(orders);
         self.give_gifts(tick);
         self.take_answers(orders);
@@ -1062,6 +1070,10 @@ impl Match {
             true => fnv(hash, &bincode::serialize(&self.cheats).unwrap_or_default()),
             false => hash,
         };
+        let hash = match self.accord.is_empty() {
+            true => hash,
+            false => fnv(hash, &bincode::serialize(&self.accord).unwrap_or_default()),
+        };
         match &self.scripts {
             Some(scripts) => fnv(hash, &bincode::serialize(&**scripts).unwrap_or_default()),
             None => hash,
@@ -1180,6 +1192,7 @@ impl Match {
             tempers: self.tempers.clone(),
             scripts: script::Saved(self.scripts.clone()),
             steeper: self.s4().map_or(0, Game::steeper),
+            accord: self.accord.clone(),
         };
         let mut out = save_layout::SAVE_FORMAT.to_le_bytes().to_vec();
         bincode::serialize_into(&mut out, &(extras, &*self.chronicle, &*self.diary)).expect("serialize extras");
@@ -1201,6 +1214,7 @@ impl Match {
     fn add(&mut self, extras: Extras) {
         (self.colors, self.computers) = (extras.colors, extras.computers);
         (self.scenery, self.scenario, self.guises) = (extras.scenery, extras.scenario, extras.guises);
+        self.accord = extras.accord;
         (self.race, self.cheats, self.tempers, self.scripts) = (extras.race, extras.cheats, extras.tempers, extras.scripts.0);
         self.tell_cheats();
         // (nobody relies on the length)

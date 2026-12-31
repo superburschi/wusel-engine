@@ -209,6 +209,10 @@ pub struct World {
     pub saving: Option<Saving>,
     /// Everybody in the match below, where people may cheat; empty: they may not.
     pub players: Vec<Somebody>,
+    /// Somebody in it wants cheats, and everybody is asked.
+    pub vote: Option<Vote>,
+    /// What can be typed into the chat there, only what goes now.
+    pub commands: Vec<Command>,
     /// They cannot have the debug view in that match.
     pub no_debug: bool,
     /// What goes with a report to the makers of the program ([`Out::AskReport`](crate::Out::AskReport)).
@@ -265,6 +269,35 @@ pub struct WaitingReport {
     pub id: String,
     pub title: String,
     pub bytes: u64,
+}
+
+/// See [`World::vote`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Vote {
+    /// Who has asked, by name.
+    pub by: String,
+    pub seconds: u32,
+    pub people: Vec<Voter>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Voter {
+    pub player: u8,
+    pub color: [u8; 4],
+    pub name: String,
+    pub yes: bool,
+}
+
+/// See [`World::commands`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Command {
+    /// Its text is `typed-<key>`.
+    pub key: &'static str,
+    /// What is typed, without the sign before it, and other words for the same.
+    pub word: &'static str,
+    pub also: &'static str,
+    /// Only for whoever may cheat.
+    pub cheat: bool,
 }
 
 /// See [`World::players`].

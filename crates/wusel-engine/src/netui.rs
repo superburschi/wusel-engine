@@ -94,7 +94,7 @@ impl NetUi {
 
     /// The next keys are a line for the others, if one may talk here.
     pub fn open_chat(&mut self, session: &Session) {
-        if session.chat_allowed() {
+        if session.may_type() {
             self.input = Some(std::mem::take(&mut self.draft));
         }
     }

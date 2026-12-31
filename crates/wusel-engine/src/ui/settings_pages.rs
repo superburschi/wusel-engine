@@ -257,17 +257,21 @@ impl Ui {
         }
     }
 
-    /// The switches say what they do.
-    pub(super) fn explain_game_page(&mut self) {
-        let hints = [
-            ("GUI_ETT_TT", tr!("ui-switch-explain")),
-            ("GUI_SCROLLING_TT", tr!("ui-switch-edge")),
-        ];
-        for (name, hint) in hints {
-            let Some(k) = self.by_tip(GAME, name).filter(|k| matches!(k.kind, 1 | 3)) else { continue };
-            if let Some(s) = self.ctl(GAME, k.id) {
-                s.tip = Some(hint);
-            }
+    /// Of the game's page only what there is to choose: whether the view moves at the edge, and how fast. (Things are
+    /// always explained, messages always come, and how hard it is stands beside the players.)
+    pub(super) fn tidy_game_page(&mut self) {
+        let edge = [(1146, [11, 14, 20, 20]), (1147, [35, 14, 160, 20]), (1148, [21, 38, 170, 29]), (1149, [21, 38, 15, 26])];
+        let all: Vec<u16> = self.container(GAME).into_iter().flat_map(|c| &c.controls).map(|k| k.id).collect();
+        for id in all.into_iter().filter(|id| edge.iter().all(|e| e.0 != *id)) {
+            self.set_hidden(GAME, id, true);
+        }
+        for (id, at) in edge {
+            self.place(GAME, id, at);
+        }
+        if let Some(k) = self.by_tip(GAME, "GUI_SCROLLING_TT").filter(|k| matches!(k.kind, 1 | 3))
+            && let Some(s) = self.ctl(GAME, k.id)
+        {
+            s.tip = Some(tr!("ui-switch-edge"));
         }
     }
 

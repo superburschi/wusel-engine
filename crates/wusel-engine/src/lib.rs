@@ -111,6 +111,8 @@ pub mod setup;
 pub mod table;
 pub mod told;
 pub mod touch;
+pub(crate) mod typing;
+pub(crate) mod voting;
 pub mod ui;
 mod entering;
 mod fallen;

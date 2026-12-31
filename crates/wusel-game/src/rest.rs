@@ -7,18 +7,46 @@
 //! Workers finish the round they are on and stay in their house. Soldiers and vehicles go where
 //! they were sent and stay there.
 //!
+//! The same goes for whoever has given up for good ([`Game::fall`]), whatever was agreed; there nobody
+//! fights any more either, and all stand where they are.
+//!
 //! It is looked at with every economy pass, not in the middle of somebody's update (a script can
 //! declare a player beaten at any time).
 
 use crate::entity::{Activity, Id, Kind};
-use crate::game::Game;
+use crate::game::{Command, Game};
 use crate::military::bt;
 use crate::trade::Courier;
 
 impl Game {
     /// Nobody of `player` works any more.
     pub fn town_rests(&self, player: u8) -> bool {
-        self.tweaks.agreed.town_rests() && self.defeated(player)
+        self.tweaks.agreed.town_rests() && self.defeated(player) || self.stands(player)
+    }
+
+    /// The people of `player` do nothing more at all.
+    pub fn stands(&self, player: u8) -> bool {
+        self.mil.players.get(usize::from(player).wrapping_sub(1)).is_some_and(|p| p.stands)
+    }
+
+    /// The computer player of the rules does nothing, or goes on.
+    pub fn rest_computer(&mut self, player: u8, on: bool) {
+        if let Some(off) = self.script.ai_off.get_mut(usize::from(player)).filter(|_| player > 0) {
+            *off = on;
+        }
+    }
+
+    /// Soldiers and vehicles stop where they are.
+    pub(crate) fn halt(&mut self, player: u8) {
+        let own: Vec<(Id, bool)> = self.entities.of(player).filter(|e| e.alive && e.owner == player).map(|e| (e.id, matches!(e.kind, Kind::Vehicle(_)))).collect();
+        let vehicles = own.iter().filter(|(_, v)| *v).map(|(id, _)| *id).collect();
+        self.apply(0, &Command::StopVehicles { player, ids: vehicles });
+        let units: Vec<Id> = own.into_iter().filter(|(id, v)| !v && self.unit(*id).is_some()).map(|(id, _)| id).collect();
+        for id in units {
+            // (forced: he does not look for somebody to fight on the way)
+            let to = self.entity_pos(id);
+            self.apply(0, &Command::MoveUnits { player, ids: vec![id], to, flags: 4 });
+        }
     }
 
     /// This one belongs to such a player.
@@ -28,11 +56,8 @@ impl Game {
 
     /// Whoever still works for a beaten player lays it down.
     pub(crate) fn rest_beaten(&mut self) {
-        if !self.tweaks.agreed.town_rests() {
-            return;
-        }
         for player in 1..=self.players.len() as u8 {
-            if self.defeated(player) {
+            if self.town_rests(player) {
                 self.rest(player);
             }
         }

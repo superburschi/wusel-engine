@@ -372,6 +372,8 @@ impl Home {
             Out::WindowSmall(on) => self.acts.push(Act::WindowSmall(on)),
             Out::WindowAlways(on) => self.acts.push(Act::WindowAlways(on)),
             Out::Cheats(yes) => self.acts.push(Act::Cheats(yes)),
+            Out::Vote(yes) => self.acts.push(Act::Vote(yes)),
+            Out::Type(line) => self.acts.push(Act::Type(line)),
             Out::Solid(yes) => self.acts.push(Act::Solid(yes)),
             Out::SaveMatch(name) => self.acts.push(Act::SaveMatch(name)),
             Out::Away(away) => self.acts.push(Act::Away(away)),

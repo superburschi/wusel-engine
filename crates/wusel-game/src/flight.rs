@@ -29,6 +29,8 @@ impl Game {
         let e = self.entities.get(id).filter(|e| e.alive && e.owner != 0)?;
         let Kind::Settler(s) = &e.kind else { return None };
         let own = warrior_type(s.stype) == 0 && !crate::dark::walks_freely(s.stype);
+        // (whoever has given up for good has no land, and his people stand still)
+        let own = own && !self.stands(e.owner);
         (own && s.home == 0 && s.visible && matches!(s.activity, Activity::Idle)).then_some((e.uid, e.pos, e.owner))
     }
 

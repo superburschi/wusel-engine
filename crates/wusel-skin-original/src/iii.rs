@@ -144,11 +144,16 @@ pub fn pictures(folder: &Path, german: bool) -> Result<Vec<(String, Image)>, Str
 
 /// Its name in the wreath, as on the first page, on no ground.
 pub fn logo(folder: &Path, german: bool) -> Result<Image, String> {
+    let name = freed(&raw_name(folder, german)?);
+    Ok(art::soft(&art::twice(&art::trimmed(&name)), 0.8, 0.8, 1.0))
+}
+
+/// The same as it is on its page, for [`crate::names`].
+pub fn raw_name(folder: &Path, german: bool) -> Result<Image, String> {
     let g = Graphics::open(&gfx(folder)).map_err(|e| e.to_string())?;
     let first = first_page(&g, german)?.0;
     // (the tip of a helmet begins below it)
-    let name = freed(&art::crop(&first, Cut(NAME.0, NAME.1, NAME.2, 280)));
-    Ok(art::soft(&art::twice(&art::trimmed(&name)), 0.8, 0.8, 1.0))
+    Ok(art::crop(&first, Cut(NAME.0, NAME.1, NAME.2, 280)))
 }
 
 /// The name and its wreath without the ground they are painted on: that has the same colour from top

@@ -906,6 +906,8 @@ pub fn full() -> World {
             files("s4", "History Edition", "/games/settlers4"),
         ],
         originals: GameId::ALL.to_vec(),
+        commands: commands(),
+        vote: Some(vote()),
         campaigns,
         progress,
         campaign_preset: 2,
@@ -1634,6 +1636,33 @@ pub fn choosing() -> crate::choosing::Choosing {
         host: false,
         pad: false,
     }
+}
+
+/// Somebody wants cheats in a match with others.
+pub fn vote() -> Vote {
+    let of = |player: u8, name: &str, color, yes| Voter { player, color, name: name.into(), yes };
+    let people = vec![of(1, "Ben", [47, 158, 91, 255], true), of(2, "Anna", [229, 72, 77, 255], false), of(4, "Somebody with a long name", [79, 143, 247, 255], true)];
+    Vote { by: "Ben".into(), seconds: 27, people }
+}
+
+/// What can be typed into the chat of a match that somebody plays alone.
+pub fn commands() -> Vec<Command> {
+    let of = |key, word, also, cheat| Command { key, word, also, cheat };
+    vec![
+        of("help", "help", "", false),
+        of("ff", "ff", "/lose  /surrender", false),
+        of("delete", "delete", "", false),
+        of("cheats", "cheats", "", false),
+        of("win", "win", "", true),
+        of("skip", "skip 5m", "", true),
+        of("skipto", "skipto 45m", "", true),
+        of("gs", "gs 2", "", true),
+        of("sm", "sm 1", "", true),
+        of("kill", "kill 3", "", true),
+        of("aioff", "aioff 3", "", true),
+        of("aion", "aion 3", "", true),
+        of("attack", "attack me", "", true),
+    ]
 }
 
 /// Everybody in a match, as over one that somebody plays alone.

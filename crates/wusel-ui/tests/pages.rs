@@ -97,23 +97,20 @@ fn messages_do_not_pile_up() {
     assert_eq!(shown(&d), 4);
 }
 
-/// What a page has no line for is told beside it after a while, if whoever plays wants that.
+/// What a page has no line for is told beside it after a while.
 #[test]
-fn long_help_can_be_switched_off() {
-    for on in [true, false] {
-        let mut d = Desk::new(SKINS[0], "en", HD);
-        d.plug_pad(1, 0x045e, 0x0b13);
-        d.show(KINDS[0]);
-        d.ui.long_help = on;
-        d.ui.open_sheet("asked", column(vec![press(id("thing"), label("Thing")).help("Told at length")]), None, Place::Center);
-        d.wait(0.5);
-        d.push(1, B::Down);
-        d.ui.focus(0, id("thing"), 0);
-        d.wait(0.2);
-        d.now += 1.0;
-        d.wait(0.05);
-        assert_eq!(d.ui.explained("Told at length"), on);
-    }
+fn help_comes_by_itself() {
+    let mut d = Desk::new(SKINS[0], "en", HD);
+    d.plug_pad(1, 0x045e, 0x0b13);
+    d.show(KINDS[0]);
+    d.ui.open_sheet("asked", column(vec![press(id("thing"), label("Thing")).help("Told at length")]), None, Place::Center);
+    d.wait(0.5);
+    d.push(1, B::Down);
+    d.ui.focus(0, id("thing"), 0);
+    d.wait(0.2);
+    d.now += 1.0;
+    d.wait(0.05);
+    assert!(d.ui.explained("Told at length"));
 }
 
 /// A page begins at something, but with the mouse only what the pointer is at is explained.
@@ -713,7 +710,6 @@ fn help_leaves_the_map_open() {
             vec![column(vec![space().height(Len::Units(300.0)), row(vec![space().width(Len::Units(700.0)), die, map]).gap(8.0)])]
         };
         let mut d = Desk::new("night", "en", HD);
-        d.ui.long_help = true;
         d.ui.open(Page::new("tips", "own", "").with("main", Body::Own(std::rc::Rc::new(move |_| column(nodes())))));
         d.wait(1.0);
         let (x, y) = d.at("die");

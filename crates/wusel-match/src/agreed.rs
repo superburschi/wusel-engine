@@ -115,6 +115,35 @@ impl Match {
     }
 }
 
+impl Match {
+    /// With these orders `player` gives up for good, whatever was agreed: everything that holds land
+    /// falls, and whoever is left stands still. Nobody can do that for somebody else: whose it is
+    /// says the issuer. None: they cannot, or no longer.
+    pub fn falling(&self, player: u8) -> Vec<Order> {
+        let Some(usual) = self.giving_up(player) else { return Vec::new() };
+        match self.game_of(player) {
+            GameId::S4 => vec![Order::S4(S4Command::Fall { player })],
+            // (nobody there is without a house)
+            GameId::S1 | GameId::S2 => vec![Order::S2(S2Command::DestroyAll), usual],
+            GameId::S3 => vec![Order::S3(S3Command::Fall)],
+            GameId::Wl => vec![usual],
+        }
+    }
+
+    /// With these nothing of `player` is left. That goes also after they have lost, where something can
+    /// still stand.
+    pub fn vanishing(&self, player: u8) -> Vec<Order> {
+        if !self.plays(player) || self.computer(player).is_some() {
+            return Vec::new();
+        }
+        match self.game_of(player) {
+            GameId::S4 => vec![Order::S4(S4Command::Vanish { player })],
+            GameId::S3 => vec![Order::S3(S3Command::Vanish)],
+            GameId::S1 | GameId::S2 | GameId::Wl => self.falling(player),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

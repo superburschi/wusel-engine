@@ -54,7 +54,6 @@ pub struct Settings {
     pub drawing: u8,
     /// Those with which a start got nowhere, see `interface`.
     pub graphics_failed: Vec<String>,
-    pub ext_tips: bool,
     /// Scroll the map when the pointer touches the window edge
     /// (`BorderScroll`), and how fast (0..100, the options slider).
     pub border_scroll: bool,
@@ -63,8 +62,6 @@ pub struct Settings {
     pub msg_mask: u32,
     /// Which finds of geologists are worth a message (`warnings::Wishes`).
     pub message_finds: u16,
-    /// Autosave every N minutes of game time (0 = off).
-    pub autosave_minutes: u32,
     /// Campaign difficulty chosen in the menus: 0 easy, 1 normal/hard.
     pub difficulty: u8,
     /// Play the cut-scenes.
@@ -166,12 +163,10 @@ impl Default for Settings {
             graphics: String::new(),
             drawing: 0,
             graphics_failed: Vec::new(),
-            ext_tips: true,
             border_scroll: false,
             scroll_speed: 50,
             msg_mask: u32::MAX,
             message_finds: crate::warnings::MINES,
-            autosave_minutes: 10,
             difficulty: 0,
             show_videos: true,
             intro_seen: false,
@@ -309,14 +304,15 @@ fn account_path() -> PathBuf {
     crate::platform::get().save_dir().join("options.cfg")
 }
 
+/// After so many minutes of a match it is saved by itself, in every game.
+pub const AUTOSAVE_MINUTES: u32 = 10;
+
 /// The keys kept per player (the rest are the machine's).
 const ACCOUNT_KEYS: &[&str] = &[
-    "extended_tooltips",
     "border_scroll",
     "scroll_speed",
     "message_filter",
     "message_finds",
-    "autosave_minutes",
     "difficulty",
     "show_videos",
 ];
@@ -367,15 +363,11 @@ impl Settings {
                         o.name = v.into();
                     }
                 }
-                "extended_tooltips" => s.ext_tips = flag.unwrap_or(s.ext_tips),
                 "show_free" => s.show_free = flag.unwrap_or(s.show_free),
                 "border_scroll" => s.border_scroll = flag.unwrap_or(s.border_scroll),
                 "scroll_speed" => s.scroll_speed = num.map_or(s.scroll_speed, |n| n.clamp(0, 100) as u8),
                 "message_filter" => s.msg_mask = num.map_or(s.msg_mask, |n| n as u32),
                 "message_finds" => s.message_finds = num.map_or(s.message_finds, |n| n as u16),
-                "autosave_minutes" => {
-                    s.autosave_minutes = num.map_or(s.autosave_minutes, |n| n.clamp(0, 600) as u32)
-                }
                 "difficulty" => s.difficulty = num.map_or(s.difficulty, |n| n.clamp(0, 1) as u8),
                 "show_videos" => s.show_videos = flag.unwrap_or(s.show_videos),
                 "intro_seen" => s.intro_seen = flag.unwrap_or(s.intro_seen),
@@ -489,13 +481,11 @@ impl Settings {
             kv("sound_output", o.id.clone());
             kv("sound_output_name", o.name.clone());
         }
-        kv("extended_tooltips", (self.ext_tips as u8).to_string());
         kv("show_free", (self.show_free as u8).to_string());
         kv("border_scroll", (self.border_scroll as u8).to_string());
         kv("scroll_speed", self.scroll_speed.to_string());
         kv("message_filter", self.msg_mask.to_string());
         kv("message_finds", self.message_finds.to_string());
-        kv("autosave_minutes", self.autosave_minutes.to_string());
         kv("difficulty", self.difficulty.to_string());
         kv("show_videos", (self.show_videos as u8).to_string());
         kv("intro_seen", (self.intro_seen as u8).to_string());
@@ -579,12 +569,10 @@ impl Settings {
     pub fn portable(&self) -> serde_json::Value {
         serde_json::json!({
             "language": self.language,
-            "extended_tooltips": self.ext_tips,
             "border_scroll": self.border_scroll,
             "scroll_speed": self.scroll_speed,
             "message_filter": self.msg_mask,
             "message_finds": self.message_finds,
-            "autosave_minutes": self.autosave_minutes,
             "difficulty": self.difficulty,
             "show_videos": self.show_videos,
         })
@@ -595,9 +583,6 @@ impl Settings {
         let b = |k: &str| v.get(k).and_then(|x| x.as_bool());
         if let Some(x) = n("language") {
             self.language = x.min(18) as u32;
-        }
-        if let Some(x) = b("extended_tooltips") {
-            self.ext_tips = x;
         }
         if let Some(x) = b("border_scroll") {
             self.border_scroll = x;
@@ -610,9 +595,6 @@ impl Settings {
         }
         if let Some(x) = n("message_finds") {
             self.message_finds = x as u16;
-        }
-        if let Some(x) = n("autosave_minutes") {
-            self.autosave_minutes = x.min(600) as u32;
         }
         if let Some(x) = n("difficulty") {
             self.difficulty = x.min(1) as u8;
@@ -855,16 +837,23 @@ pub fn hand_on(to: &Path, before: &str, now: &str) {
     }
 }
 
-/// What stays when everybody begins with new settings: the language, where the games are, what somebody has agreed to or
-/// refused, and the way to the graphics card that works here. (Another one may be a black window in which nobody can set it
-/// back.)
-const KEPT: [&str; 8] =
-    ["language", "auto_updates", "test_versions", "crash_reports", "offer_warpzone", "online_service", "graphics", "graphics_failed"];
+/// Whether a line of the settings stays when everybody begins with new ones: only the language, and the folders in which there
+/// is a game. Everything else goes, whatever comes later, too: nobody has to think of a new setting here.
+fn stays_for_all(key: &str, value: &str) -> bool {
+    use wusel_match::{GameId, files};
+    let Some(tag) = key.strip_prefix("folder_") else { return key == "language" };
+    let folder = home::read(Path::new(value));
+    match crate::home::gather::game_of(tag) {
+        Some(game) => game.is_in(&folder),
+        // (another copy of any of them, which nobody uses now)
+        None => GameId::ALL.into_iter().any(|g| g.is_in(&folder)) || files::is_tenth(&folder),
+    }
+}
 
 /// The lines of these settings that stay then, and the preset a new installation has: a file without one is taken for that of
-/// somebody who had played before there were any.
+/// somebody who had played before there were any. (Which graphics work here the start finds out by itself, see `interface.rs`.)
 pub fn kept_for_all(text: &str) -> String {
-    let stays = |l: &&str| l.split_once('=').is_some_and(|(k, _)| KEPT.contains(&k.trim()) || k.trim().starts_with("folder_"));
+    let stays = |l: &&str| l.split_once('=').is_some_and(|(k, v)| stays_for_all(k.trim(), v.trim()));
     text.lines().filter(stays).map(|l| format!("{l}\n")).chain([format!("preset = {}\n", first_preset(false))]).collect()
 }
 
@@ -967,12 +956,10 @@ crash_reports = 0
             graphics: "gl".into(),
             drawing: 2,
             graphics_failed: vec!["first".into(), "vulkan".into()],
-            ext_tips: false,
             border_scroll: true,
             scroll_speed: 70,
             msg_mask: 0x300_0003,
             message_finds: 0x25,
-            autosave_minutes: 5,
             difficulty: 1,
             show_videos: false,
             intro_seen: true,
@@ -1025,9 +1012,7 @@ crash_reports = 0
         // (what "on" and "off" were in older versions stays that)
         let updates = |v: &str| Settings::parse(&format!("auto_updates = {v}\n")).auto_updates;
         assert_eq!(["0", "1", "2", "3", "7", "x"].map(updates), [Updates::Off, Updates::Before, Updates::Beside, Updates::Ask, Updates::Before, Updates::Before]);
-        let d = Settings::parse("garbage\nlanguage = 99\nautosave_minutes=x\n");
-        assert_eq!(d.language, 18);
-        assert_eq!(d.autosave_minutes, 10);
+        assert_eq!(Settings::parse("garbage\nlanguage = 99\nscroll_speed=x\n").language, 18);
         // (the ground of Settlers IV was chosen in two places)
         let ground = |text: &str| ["hd_ground", "ground_set", "vanilla_ground_set"].map(|key| Settings::parse(text).own.get(key).cloned().unwrap_or_default());
         assert_eq!(ground("own_hd_ground = snow\n"), ["1", "snow", "snow"]);

@@ -11,10 +11,8 @@ use crate::session::Session;
 use wusel_game::game::Game;
 
 pub(super) const PAGE: usize = 58;
-/// The page of the game among the settings, and its line for the level.
+/// The page of the game among the settings.
 const GAME: usize = 38;
-#[cfg(test)]
-const LEVEL: u16 = 1142;
 const ROWS: u16 = super::leaves::ROWS as u16;
 /// The first controls of the columns, and where they stand (x, y in the row, width, height).
 const NAMES: u16 = 570;
@@ -25,9 +23,9 @@ const COLUMNS: [(u16, [u16; 4]); 4] =
     [(NAMES, [74, 0, 120, 20]), (TICKS, [12, 1, 20, 20]), (COLOURS, [33, 0, 20, 20]), (KINDS, [53, 0, 20, 20])];
 /// What the original has there for whom one writes to: everybody, the allies, the enemies, and a line below them.
 pub(super) const WRITES: [u16; 4] = [587, 588, 589, 578];
-/// From one row to the next, and the first one.
+/// From one row to the next, and the first one: below how hard it is, or without that.
 const STEP: u16 = 30;
-const FIRST: u16 = 16;
+const FIRST: [u16; 2] = [46, 16];
 
 /// The signs of a computer and of a person, whose line is good.
 const COMPUTER: u16 = 321;
@@ -77,9 +75,15 @@ impl Ui {
         all.all(|l| l == Some(first)).then(|| begin.to_uppercase().chain(letters).collect())
     }
 
-    /// Whether there is one level to name: that of the mission, or of all computer players.
-    pub(super) fn level_is_known(&self) -> bool {
-        self.mission_level.is_some() || !crate::options::on("players_page") || self.common_level().is_some()
+    /// How hard it is, in words: the level of the mission, or that of all computer players; `None`: they are not
+    /// alike, or there are none.
+    pub(super) fn level_words(&self) -> Option<String> {
+        let of_game = |level: u8| self.text_id(if level != 0 { 891 } else { 889 });
+        match self.mission_level {
+            Some(level) => Some(of_game(level)),
+            None if crate::options::on("players_page") => self.common_level(),
+            None => Some(of_game(crate::settings::now().difficulty)),
+        }
     }
 
     /// The places (from 0) where somebody plays.
@@ -108,7 +112,13 @@ impl Ui {
             self.plan_match(rows.len());
             (self.modern.plan.players, super::modern::STEP)
         } else {
-            (Some(FIRST), STEP)
+            let level = self.level_words();
+            if let Some(level) = &level {
+                let words = format!("{}: {level}", self.text_id(888));
+                self.extras.push(Extra { center: true, font: 11, ..Extra::label([page.0 + 11.0, page.1 + 10.0, 184.0, 20.0], words) });
+                self.extras.push(Extra { look: Look::Line, ..Extra::label([page.0 + 11.0, page.1 + 34.0, 184.0, 4.0], "") });
+            }
+            (Some(FIRST[usize::from(level.is_none())]), STEP)
         };
         let Some(first) = first else { return };
         for i in 0..ROWS {
@@ -191,12 +201,10 @@ mod tests {
         // an empty place in the middle leaves no gap
         let with = vec![me.clone(), empty.clone(), me.clone(), empty.clone(), rival(2), me.clone(), empty.clone(), empty.clone()];
         assert_eq!(look(&mut ui, with), (4, 0, vec![2], false));
-        // the page of the game names the level only if all have the same
+        // the level has a name only if all have the same
         let level = |ui: &mut Ui, seats: Vec<Seat>| {
             ui.seats = seats;
-            ui.open_tab(4, 2);
-            ui.update(&g, 1, &crate::audio::Settings::default());
-            ui.ctl_ref(GAME, LEVEL).filter(|k| !k.hidden).and_then(|k| k.text.clone())
+            ui.level_words()
         };
         assert_eq!(level(&mut ui, vec![me.clone(), rival(2), rival(2)]).as_deref(), Some("Level 2"));
         assert_eq!(level(&mut ui, vec![me.clone(), rival(1), rival(2)]), None);
@@ -205,6 +213,20 @@ mod tests {
         crate::options::EVERY.set(Some(0));
         assert!(level(&mut ui, vec![me.clone(), rival(1), rival(2)]).is_some());
         assert_eq!(look(&mut ui, alone), (4, 0, vec![], false));
+        let words = ui.level_words().unwrap();
+        assert!(ui.extras.iter().any(|e| e.text.ends_with(&words)), "it stands above the players");
+        // there is no task: no tab for it, and its key shows who plays, also from another row; a task has one
+        let tab = |ui: &mut Ui| {
+            ui.name_match_buttons();
+            let k = ui.by_tip(8, "GUI_SUB_BRIEF_TT").unwrap();
+            !ui.ctl_ref(8, k.id).unwrap().hidden
+        };
+        assert!(!tab(&mut ui));
+        ui.open_tab(4, 0);
+        assert!(ui.open_tab(5, 1).is_some() && ui.is_open(PAGE));
+        ui.script.briefing = Some((String::new(), "Hold the pass.".into()));
+        assert!(tab(&mut ui) && ui.open_tab(5, 1).is_some() && ui.is_open(35));
+        assert!(ui.open_tab(5, 2).is_some() && ui.is_open(PAGE));
         crate::options::EVERY.set(None);
     }
 

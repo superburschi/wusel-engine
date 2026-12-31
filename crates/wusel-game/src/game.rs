@@ -168,6 +168,11 @@ pub enum Command {
     Probe { player: u8, ids: Vec<Id>, to: Pos, room: u8 },
     /// Whoever is loaded at a trade building sets out with what he has (`Tweaks::trade_both_ways`).
     SendOff { id: Id },
+    /// A player gives up for good, whatever was agreed ([`Agreed::given_up`](crate::agreed::Agreed)):
+    /// his towers and houses fall, his land is free, and his people stand still where they are.
+    Fall { player: u8 },
+    /// Everything he has is gone, his people, too; also after he has lost.
+    Vanish { player: u8 },
 }
 
 /// What a player wants of the free people in one part of their land ([`Command::WantHere`]).
@@ -259,7 +264,9 @@ impl Command {
             | Command::DarkBoard { player, .. }
             | Command::Screen { player, .. }
             | Command::WantHere { player, .. }
-            | Command::GiveUp { player } => Some(player),
+            | Command::GiveUp { player }
+            | Command::Fall { player }
+            | Command::Vanish { player } => Some(player),
             Command::WorkshopOrder { id, .. }
             | Command::SetVehicleAutoAmmo { id, .. }
             | Command::RequestAmmo { id }
@@ -1073,6 +1080,10 @@ impl Game {
         if issuer != 0 && cmd.player(self) != Some(issuer) {
             return;
         }
+        // (this goes also after the end)
+        if let Command::Vanish { player } = *cmd {
+            return self.vanish(player);
+        }
         // whoever has lost gives no more orders
         if issuer != 0 && self.defeated(issuer) && !self.tweaks.beaten_command {
             return;
@@ -1087,6 +1098,8 @@ impl Game {
         }
         match *cmd {
             Command::GiveUp { player } => self.give_up(player),
+            Command::Fall { player } => self.fall(player),
+            Command::Vanish { player } => self.vanish(player),
             Command::Wander { player, on } => {
                 for id in self.entities.ids() {
                     let Some(e) = self.entities.get_mut(id) else {

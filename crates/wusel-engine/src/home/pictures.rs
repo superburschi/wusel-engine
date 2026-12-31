@@ -201,7 +201,11 @@ fn make(asked: &Receiver<(Pic, What)>, send: &Sender<(Pic, Image)>) {
                 let send = send.clone();
                 std::thread::spawn(move || {
                     let folder = wusel_match::files::folders(game).into_iter().next();
-                    let made = folder.and_then(|f| wusel_skin_original::logo(game, &f, language, false));
+                    // (Widelands has only the one)
+                    let made = folder.and_then(|f| {
+                        let name = wusel_skin_original::name(game, &f, language, super::seen::name_or_make);
+                        name.or_else(|| wusel_skin_original::logo(game, &f, language, false))
+                    });
                     let made = made.map(|i| match trial {
                         Some(gpu) => super::previews::on_trial(&gpu, &i),
                         None => i,
