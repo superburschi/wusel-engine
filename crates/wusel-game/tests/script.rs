@@ -220,7 +220,6 @@ fn all_map_scripts_run_without_errors() {
         .filter(|n| !names.contains(n))
         .collect();
     eprintln!("script files without a map: {unused:?}");
-    assert!(count > if std::env::var_os("WUSEL_DEEP").is_some() { 200 } else { 40 }, "only {count} scripts ran");
     let f = failures.into_inner().unwrap();
     assert!(
         f.is_empty(),
@@ -228,6 +227,9 @@ fn all_map_scripts_run_without_errors() {
         f.len(),
         f.join("\n")
     );
+    // (the History Edition has more maps than the Gold Edition)
+    let all = if d.join("uplay_install.manifest").is_file() { 200 } else { 150 };
+    assert!(count > if std::env::var_os("WUSEL_DEEP").is_some() { all } else { 40 }, "only {count} scripts ran");
 }
 
 #[test]

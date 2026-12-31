@@ -540,7 +540,7 @@ impl Menu {
         let Some(mut s) = self.arranged() else { return };
         // (whoever sits here has a computer player like the others, with the same goods at the start)
         let Some(here) = self.plays_here(&s) else { return self.out(Out::TestMatch(s)) };
-        let alike = s.places.iter().find(|p| p.computer.as_ref().is_some_and(|c| c.ai == here.ai)).map(|p| p.plain_start);
+        let alike = s.places.iter().find(|p| p.computer.as_ref().is_some_and(|c| (&c.ai, c.level) == (&here.ai, here.level))).map(|p| p.plain_start);
         let plain = alike.unwrap_or_else(|| s.begins_plain(&here));
         for n in s.players_of(self.world.machine) {
             if let Some(p) = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n)) {

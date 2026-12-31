@@ -468,6 +468,7 @@ impl Ui {
                 }
             }
         }
+        self.worked.look(g, player);
         self.snap.min_carriers = ps.min_carriers;
         self.snap.most_carriers = g.most_kept_carriers();
         self.snap.tool_orders = ps.tool_orders.clone();
@@ -1957,6 +1958,8 @@ impl Ui {
         let knobs = by_y(8, 0);
         self.snap.dist_rows.clear();
         let dragging = matches!(self.held, Some(super::Held::Slider(26, _)));
+        let rows: Vec<(u16, u8)> = tracks.iter().zip(&consumers).map(|(t, c)| (t.id, c.1)).collect();
+        let coming = self.while_dragged(26, &rows);
         for i in 0..tracks.len().max(pics.len()) {
             let row = consumers.get(i).copied();
             let ids: Vec<u16> = [pics.get(i), tracks.get(i), labels.get(i), knobs.get(i)]
@@ -1985,7 +1988,7 @@ impl Ui {
             }
             let name = self.building_name(b);
             if let Some(t) = tracks.get(i) {
-                self.set_value(26, t.id, w as i32);
+                self.set_value(26, t.id, coming.as_ref().map_or(w, |new| new[i]).into());
                 let shown = self.value(26, t.id);
                 // the building's name; while a slider of the page is being
                 // dragged every row shows its percentage instead (the
@@ -1997,6 +2000,15 @@ impl Ui {
                 self.snap.dist_rows.push((t.id, b, w));
             }
         }
+    }
+
+    /// While one of these sliders (its id and what counts now) is dragged: what all of them will be when it is let go. The orders
+    /// go out only then.
+    fn while_dragged(&self, c: usize, rows: &[(u16, u8)]) -> Option<Vec<u8>> {
+        let Some(super::Held::Slider(of, id)) = self.held else { return None };
+        let i = rows.iter().position(|r| of == c && r.0 == id)?;
+        let now: Vec<u8> = rows.iter().map(|r| r.1).collect();
+        Some(spread(&now, i, self.value(c, id).clamp(0, 100) as u8))
     }
 
     // ---- production: tool bar (47) and weapon bar (46) ----
@@ -2105,6 +2117,7 @@ impl Ui {
             .cloned()
             .collect();
         self.snap.weapon_rows.clear();
+        let mut percents = Vec::new();
         for t in &tracks {
             // the weapon whose icon row contains the track
             let w = weapons
@@ -2127,12 +2140,16 @@ impl Ui {
             }
             let Some(g) = w else { continue };
             let p = pct.get(g as usize).copied().unwrap_or(0);
-            self.set_value(46, t.id, p as i32);
-            let shown = self.value(46, t.id);
-            if let Some(l) = label {
-                self.set_text(46, l, format!("{shown}%"));
-            }
+            percents.push(label);
             self.snap.weapon_rows.push((t.id, g, p));
+        }
+        let rows: Vec<(u16, u8)> = self.snap.weapon_rows.iter().map(|r| (r.0, r.2)).collect();
+        let now = self.while_dragged(46, &rows).unwrap_or_else(|| rows.iter().map(|r| r.1).collect());
+        for (((id, _), percent), label) in rows.into_iter().zip(now).zip(percents) {
+            self.set_value(46, id, percent.into());
+            if let Some(l) = label {
+                self.set_text(46, l, format!("{}%", self.value(46, id)));
+            }
         }
     }
 
