@@ -120,7 +120,7 @@ pub fn wrap(s: &str, w: f32, mut width: impl FnMut(&str) -> f32) -> Vec<String> 
 
 /// Where a line may end inside a word. (Not before a closing mark, nor after an
 /// opening one.)
-fn pieces(word: &str) -> Vec<&str> {
+pub(crate) fn pieces(word: &str) -> Vec<&str> {
     let wide = |c: char| matches!(c, '\u{2e80}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ffef}');
     let mut cuts = vec![0];
     let mut before = None;

@@ -910,8 +910,9 @@ impl Session {
         use crate::ui::news::Audience;
         let to = match (self.audience(line), &line.to[..]) {
             (Audience::All, _) => return None,
-            (_, [one]) if self.players_here().contains(one) => return Some(tr!("chat-for-you")),
+            // (also where there is a single one: both sides read the same)
             (Audience::Allies, _) => Hearers::Allies,
+            (_, [one]) if self.players_here().contains(one) => return Some(tr!("chat-for-you")),
             (_, [one]) => Hearers::One(*one),
             (_, some) => Hearers::These(some.to_vec()),
         };

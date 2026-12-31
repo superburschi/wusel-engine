@@ -409,12 +409,18 @@ impl Ui {
         let (mut lead, wide) = self.lead_of(entry, room, px);
         // (whom it was for takes some of the first line)
         const LEAD: char = '\u{1}';
-        let words = if lead.is_empty() { words } else { format!("{LEAD}{words}") };
         let letters = &mut self.text;
-        let lines = crate::painter::wrap(&words, room, |s| match s.strip_prefix(LEAD) {
+        // (a long first word gets the next line for itself)
+        let first = crate::painter::pieces(words.split(['\n', ' ']).next().unwrap_or_default()).into_iter().next().unwrap_or_default();
+        let below = !lead.is_empty() && wide + letters.wide(first, px, false) > room;
+        let words = if lead.is_empty() || below { words } else { format!("{LEAD}{words}") };
+        let mut lines = crate::painter::wrap(&words, room, |s| match s.strip_prefix(LEAD) {
             Some(s) => wide + letters.wide(s, px, false),
             None => letters.wide(s, px, false),
         });
+        if below {
+            lines.insert(0, String::new());
+        }
         let row = |(i, text): (usize, String)| Row { entry, first: i == 0, lead: std::mem::take(&mut lead), begins: if i == 0 { wide } else { 0.0 }, text: text.trim_start_matches(LEAD).into() };
         lines.into_iter().enumerate().map(row).collect()
     }
@@ -864,6 +870,12 @@ mod tests {
             assert_eq!((rows[0].lead.is_empty(), rows[0].begins == 0.0), (n == 0, n == 0));
             assert!(rows[1..].iter().all(|r| r.lead.is_empty() && r.begins == 0.0));
         }
+        // a first word that has no room beside it stands below
+        let (room, px, link) = (300.0, 21.0, "example.org/ironandcoal");
+        ui.stage("Bernd (to somebody with a long name)", 2, Audience::One, &format!("{link} there"));
+        let rows = ui.window_rows(Entry::Talk(3), room, px);
+        assert!(rows[0].begins + ui.text.wide(link, px, false) > room && ui.text.wide(link, px, false) <= room);
+        assert!(!rows[0].lead.is_empty() && rows[0].text.is_empty() && rows[1].text.starts_with(link) && rows[1].begins == 0.0);
     }
 
     /// It stands where somebody has put it, in a window of another size, too.
