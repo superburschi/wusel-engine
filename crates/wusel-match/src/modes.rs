@@ -233,7 +233,8 @@ impl Setup {
             let has_computer = |n: &u8| self.place(*n).is_some_and(|p| !p.closed && p.computer.is_some() && !is_seat(p));
             let Some(at) = (1..=n).rev().find(is_free).or_else(|| (1..=n).rev().find(has_computer)) else { continue };
             if let Some(p) = self.place_mut(at) {
-                p.computer = Some(seat);
+                // (it begins as usual, whatever was chosen for a computer player that was here)
+                (p.computer, p.plain_start) = (Some(seat), false);
             }
         }
     }
