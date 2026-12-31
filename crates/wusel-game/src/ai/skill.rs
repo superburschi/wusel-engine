@@ -204,6 +204,7 @@ const OURS: Skill = Skill {
     ..USUAL
 };
 
+/// The easy and the middle one only for those that build by a plan: without one they play as the original's ([`PlayerAi::is_original`]).
 /// (Measured over all tribes on six maps, 80 minutes: the hard one is ahead of the middle one in more
 /// than four matches of five, the middle one of the easy one in nearly all. For the hard one gold
 /// early on, houses, carriers to spare and towers torn down did most, and later one forester for two
@@ -292,6 +293,7 @@ impl PlayerAi {
         let planned = |own: Skill| Skill { diggers: own.diggers.min(diggers), builders: own.builders.min(builders), homes: own.homes.max(HOMES_WITH_A_PLAN), ..own };
         self.trial.unwrap_or_else(|| match self.level {
             _ if self.follows_a_plan() => planned(own),
+            _ if self.is_original() => USUAL,
             2.. if self.plain => without_a_plan(own),
             _ => own,
         })
@@ -342,8 +344,9 @@ mod tests {
     #[test]
     fn mayans_and_trojans_do_without_what_only_a_plan_can_use() {
         let of = |plain, level| format!("{:?}", PlayerAi { level, plain, ..PlayerAi::default() }.skill());
-        assert_eq!(of(true, 1), of(false, 1), "easy stays easy");
-        assert_ne!(of(true, 2), of(false, 2));
+        for (plain, level) in [(true, 1), (false, 1), (true, 2), (false, 2)] {
+            assert_eq!(of(plain, level), format!("{USUAL:?}"), "easy and normal are as in the original");
+        }
         assert_ne!(of(true, 3), of(false, 3));
         let mut pa = PlayerAi { level: 3, plain: true, ..PlayerAi::default() };
         assert_eq!((pa.skill().open_woods, pa.skill().begins_large, pa.skill().economy), (0, 0, USUAL.economy));

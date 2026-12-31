@@ -240,7 +240,13 @@ impl PlayerAi {
     /// It is one of the three levels of a free match, not steered by somebody but for what it builds, and
     /// not in a mission, which is made for the original's.
     pub(super) fn has_ways_of_its_own(&self, g: &Game) -> bool {
-        !self.is_led() && self.sturdy(g) && !g.script.setup.campaign
+        !self.is_led() && self.sturdy(g) && !g.script.setup.campaign && !self.is_original()
+    }
+
+    /// The easy and the middle one of the three levels: they play as the original's easy and normal one do, but they do not get
+    /// stuck. (One that builds by a plan is as good at its level as it can be with it.)
+    pub(super) fn is_original(&self) -> bool {
+        self.level < 3 && self.steer.is_none()
     }
 
     /// Somebody else says how it plays, not only what it builds.
