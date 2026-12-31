@@ -5752,7 +5752,7 @@ fn there_is_only_one_now() {
 fn odd_files_are_told() {
     use wusel_menu::world::OddFiles;
     let files = |n: usize| (0..n).map(|n| format!("GameData/file{n}.xml")).collect::<Vec<_>>();
-    let odd = OddFiles { tag: "s3".into(), folder: "/games/III".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true, copy: false };
+    let odd = OddFiles { tag: "s3".into(), folder: r"C:\games\III".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true, ..OddFiles::default() };
     let told = |odd: &OddFiles| {
         let mut d = desk(World { odd: Some(odd.clone()), ..sample::full() });
         d.show("options");
@@ -5766,7 +5766,7 @@ fn odd_files_are_told() {
         d
     };
     let mut d = told(&odd);
-    assert!(d.reads("The Settlers III has been changed") && d.reads("/games/III") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
+    assert!(d.reads("The Settlers III has been changed") && d.reads(r"In C:\games\III files") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
     d.click("answer:1");
     assert_eq!((d.asked(|o| *o == Out::OddTold(true)), d.asked(|o| *o == Out::AskReport)), (1, 0));
     d.menu.tell_odd(&mut d.ui);
@@ -5782,9 +5782,16 @@ fn odd_files_are_told() {
     // from 0.6 on there is no way round
     let mut d = told(&OddFiles { may_go_on: false, ..odd.clone() });
     assert_eq!(d.at("answer:1"), None);
+    // one that is only missing: nobody has changed anything, and they read what does not work without it
+    let less = OddFiles { changed: Vec::new(), missing: vec!["GameData/less.xml".into()], lacks: vec!["smoke"], ..odd.clone() };
+    let d = told(&less);
+    assert!(d.reads("is incomplete") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts") && d.reads("install the game again"));
+    assert!(!d.reads("has been changed") && !d.reads("afresh once") && !d.reads("different from every edition"));
+    let d = told(&OddFiles { changed: files(1), ..less });
+    assert!(d.reads("has been changed") && d.reads("GameData/file0.xml") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts"));
     // a copy of ours that is damaged: the way out is to install the game once more
-    let mut d = told(&OddFiles { copy: true, maps: Vec::new(), ..odd.clone() });
-    assert!(d.reads("copy of The Settlers III") && d.reads("GameData/file5.xml and 2 more") && d.reads("GOG") && !d.reads("every edition we know"));
+    let mut d = told(&OddFiles { copy: true, missing: vec!["GameData/less.xml".into()], maps: Vec::new(), ..odd.clone() });
+    assert!(d.reads("copy of The Settlers III") && d.reads("GameData/file5.xml and 2 more") && d.reads("GameData/less.xml") && d.reads("GOG") && !d.reads("every edition we know"));
     d.click("answer:1");
     assert_eq!(d.asked(|o| matches!(o, Out::OddTold(_))), 1);
     // only maps: nothing is wrong with the game

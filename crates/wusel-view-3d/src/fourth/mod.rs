@@ -28,7 +28,7 @@ use crate::stage::{Building, SINKS, Stage, State, falls};
 use crate::stock::{Put, Stock, Wanted};
 use crate::terms::{Beast, Doing, Folk, Machine, Puff, Ware, Who, casting};
 use crate::view::{Played, Realm, Sources, load};
-use crate::wild;
+use crate::wild::{self, Painted, Soil};
 use objects::{OWN, Shown};
 
 type Node = (i32, i32);
@@ -271,6 +271,8 @@ pub struct Choice {
     pub folks: Vec<(Folk, Folk)>,
     /// Two peoples of a match don't look alike, if there are enough
     pub apart: bool,
+    /// The ground the land is painted with
+    pub soil: Soil,
 }
 
 /// The model of a house.
@@ -369,9 +371,10 @@ pub struct Fourth {
     /// On which nodes something burns all the time
     fires: Table<u32, &'static str>,
     /// Where soldiers stand on the houses in stock
-    roofs: Table<usize, Vec<[f32; 3]>>,
+    roofs: Table<usize, (Vec<[f32; 3]>, f32)>,
     /// See [`Played::lacks`]
     lacks: bool,
+    soil: Soil,
 }
 
 /// Seconds between two changes of the land.
@@ -469,10 +472,11 @@ impl Played<Fourth> {
         all.extend(machines.into_iter().map(Who::Machine));
         let nodes = usize::from(told.size.0) * usize::from(told.size.1);
         let names = names(told.players.iter().map(|p| p.1), (0..nodes).map(|i| told.fields.object(i).0));
-        let mut loaded = load(gpu, &renderer, sources, (&wanted, names, (1.0, Country::Green)), &all)?;
+        let painted = Painted { large: 1.0, country: Country::Green, soil: choice.soil };
+        let mut loaded = load(gpu, &renderer, sources, (&wanted, names, painted), &all)?;
         // Here every spot of earth on a meadow is one of the map
         loaded.ground.bald = 0.0;
-        let (realm, land) = Fourth::new(told, cast);
+        let (realm, land) = Fourth::new(told, cast, choice.soil);
         let mut played = Played::of(gpu, renderer, loaded, realm, land);
         played.tell(told);
         played.settle(gpu);
@@ -489,6 +493,11 @@ impl Played<Fourth> {
     /// if all of it is made again.
     pub fn lacks(&self) -> bool {
         self.realm.lacks
+    }
+
+    /// The ground it is painted with.
+    pub fn soil(&self) -> Soil {
+        self.realm.soil
     }
 }
 
@@ -532,7 +541,7 @@ impl Realm for Fourth {
 }
 
 impl Fourth {
-    fn new(told: &Told, cast: Vec<(Folk, Folk)>) -> (Fourth, Land) {
+    fn new(told: &Told, cast: Vec<(Folk, Folk)>, soil: Soil) -> (Fourth, Land) {
         let (columns, rows, round) = told.size;
         let shape = Shape { columns: columns.into(), rows: rows.into(), field: SCALE.field, round };
         let nodes = shape.nodes();
@@ -565,6 +574,7 @@ impl Fourth {
             fires: Table::default(),
             roofs: Table::default(),
             lacks: false,
+            soil,
         };
         fourth.hidden = (0..nodes).map(|i| fourth.amid(i)).collect();
         let heights = (0..nodes).map(|i| fourth.rise(fields, i)).collect();
@@ -1034,13 +1044,13 @@ impl Fourth {
                 continue;
             }
             let size = LARGE * (1.0 + 0.04 * f32::from(words::rank(guard.kind).saturating_sub(1)));
-            let spots = self.roofs.entry(home).or_insert_with(|| {
+            let (spots, below) = self.roofs.entry(home).or_insert_with(|| {
                 let house = &stage.stock.homes[home].home;
                 let [x, _, z] = Place::new([0.0; 3], house.turn, 1.0).within([0.0, 0.0, 1.0]);
                 let fires: Vec<_> = house.bursts.iter().map(|b| b.from).collect();
-                house.model.meshes.get(1).map_or(Vec::new(), |mesh| roofs::spots((mesh, &fires), house.ends, [x, z], LARGE / place.size, GUARDS))
+                house.model.meshes.get(1).map_or((Vec::new(), 1.0), |mesh| roofs::spots((mesh, &fires), house.ends, [x, z], LARGE / place.size, GUARDS))
             });
-            let Some(spot) = spots.get(before.1) else { continue };
+            let (Some(spot), size) = (spots.get(before.1), size * *below) else { continue };
             let [x, y, z] = place.on(*spot);
             let Some(trade) = words::trade(guard.kind) else { continue };
             let act = words::movement(guard.movement);

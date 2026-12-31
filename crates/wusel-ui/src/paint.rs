@@ -49,6 +49,28 @@ pub struct Typed {
     pub board: bool,
     /// The next letter takes the place of all.
     pub marked: bool,
+    /// From this letter to the caret, or from there to this one, the text is marked.
+    pub from: usize,
+    /// Somebody has a controller: the field has a sign for the keyboard on the screen.
+    pub sign: bool,
+}
+
+/// A line of a field somebody types in: where each of its letters begins, and where the last one ends.
+#[derive(Clone, Debug)]
+pub struct Written {
+    pub id: Id,
+    /// The number of its first letter in the text.
+    pub first: usize,
+    pub at: Rect,
+    pub begins: Vec<f32>,
+}
+
+impl Written {
+    /// The letter somebody points at: before it, or behind it if they are closer to its end.
+    pub fn letter(&self, x: f32) -> usize {
+        let near = |a: &f32, b: &f32| (a - x).abs().total_cmp(&(b - x).abs());
+        self.first + self.begins.iter().enumerate().min_by(|a, b| near(a.1, b.1)).map_or(0, |b| b.0)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -131,6 +153,8 @@ pub struct Painter<'a> {
     pub texts: Vec<Painted>,
     /// What has a ring around it, for tests.
     pub ringed: Vec<Rect>,
+    /// Where the letters of fields are that somebody types in, to point at them.
+    pub written: Vec<Written>,
 }
 
 /// How somebody hears more than the help says (`Page::told`).
@@ -188,6 +212,7 @@ impl<'a> Painter<'a> {
             dt: 0.0,
             calm: true,
             again: false,
+            written: Vec::new(),
             typing: false,
             help: "".into(),
             asks: Asks::Nothing,
@@ -1725,14 +1750,14 @@ impl<'a> Painter<'a> {
                 at.h = laid.h.min(at.h);
                 return self.show(hint, &laid, at, 0.0, l.note, Role::Body, None);
             }
-            if typed.as_ref().is_some_and(|x| !x.board) {
+            if typed.as_ref().is_some_and(|x| x.sign) {
                 let r = parts::board(it, m).shift(inner.x - it.inner().x, inner.y - it.inner().y);
                 let d = m.px(36.0);
                 self.sign(Sign::Keyboard, r.anchor(d, d, 0.5, 0.5), l.note);
                 at.w = (r.x - at.x).max(0.0);
             }
-            let (text, caret) = typed.map_or((text.clone(), None), |x| (Rc::from(&*x.text), Some(x.caret)));
-            return self.many_lines(&text, caret, at, most, l.ink);
+            let (text, caret) = typed.map_or((text.clone(), None), |x| (Rc::from(&*x.text), Some((x.from, x.caret))));
+            return self.many_lines(&text, (it.node.id, caret), at, most, l.ink);
         }
         let Some(x) = typed else {
             let empty = text.is_empty();
@@ -1747,7 +1772,7 @@ impl<'a> Painter<'a> {
             let laid = self.fonts.lay(&s, false, style, at.w, 1);
             return self.show(&s, &laid, at, mid, c, role, None);
         };
-        if !x.board {
+        if x.sign {
             let r = parts::board(it, m).shift(inner.x - it.inner().x, inner.y - it.inner().y);
             let d = m.px(36.0);
             self.sign(Sign::Keyboard, r.anchor(d, d, 0.5, 0.5), l.note);
@@ -1758,7 +1783,7 @@ impl<'a> Painter<'a> {
             let free = (at.w - m.px(10.0) - self.fonts.width(&text, false, &m.styles[Role::Body as usize])).max(0.0);
             at = at.inset(Sides { left: (free * mid).round(), ..Sides::default() });
         }
-        self.typing_in(&text, x.caret, at, l.ink);
+        self.typing_in(&text, (x.from, x.caret), at, l.ink, it.node.id);
     }
 
     /// A number while somebody types it.
@@ -1771,7 +1796,7 @@ impl<'a> Painter<'a> {
             let mark = Rect { w: (w + m.px(4.0)).min(at.w), ..at.anchor(at.w, m.px(36.0), 0.0, 0.5) };
             self.out.fill(mark, m.px(4.0), faded(self.th.accent, 0.5));
         }
-        self.typing_in(&x.text, x.caret, at, l.ink);
+        self.typing_in(&x.text, (x.caret, x.caret), at, l.ink, Id::NONE);
     }
 
     /// As much of a text as there is room for, and "…".
@@ -1792,7 +1817,9 @@ impl<'a> Painter<'a> {
 
     /// Text in as many lines as it needs, of which `most` are seen: with a caret those around it,
     /// else the first ones.
-    fn many_lines(&mut self, text: &str, caret: Option<usize>, at: Rect, most: usize, ink: Color) {
+    /// and what is marked from there to the other number.
+    fn many_lines(&mut self, text: &str, (id, typed): (Id, Option<(usize, usize)>), at: Rect, most: usize, ink: Color) {
+        let caret = typed.map(|t| t.1);
         let m = self.m;
         let s = m.styles[Role::Body as usize];
         let s = crate::text::Style { min: s.size, ..s };
@@ -1806,6 +1833,9 @@ impl<'a> Painter<'a> {
             // (the rest is there as soon as somebody writes on)
             let cut = caret.is_none() && n + 1 == from + most && lines.len() > n + 1;
             let line: Rc<str> = if cut { format!("{}…", line.trim_end()).into() } else { line.as_str().into() };
+            if let Some(marked) = typed {
+                self.write(id, (*first, &line), marked, row, &s);
+            }
             let laid = self.fonts.lay(&line, false, &s, f32::INFINITY, 1);
             self.lay_down(&laid, Rect { w: laid.w, ..row }, 0.0, 0.5, ink, Role::Body);
             if let Some(c) = caret.filter(|_| here == Some(n) && (self.calm || self.now.rem_euclid(1.0) < 0.6)) {
@@ -1819,8 +1849,21 @@ impl<'a> Painter<'a> {
         self.again |= caret.is_some() && !self.calm;
     }
 
-    /// Text with a caret, moved so that the caret is seen.
-    pub fn typing_in(&mut self, text: &str, caret: usize, at: Rect, ink: Color) {
+    /// Notes where the letters of a line are, and puts a mark under those between both numbers. `at`: from where its text begins.
+    fn write(&mut self, id: Id, (first, line): (usize, &str), (a, b): (usize, usize), at: Rect, s: &crate::text::Style) {
+        let ends: Vec<usize> = line.char_indices().map(|c| c.0).chain([line.len()]).collect();
+        let begins: Vec<f32> = ends.iter().map(|n| at.x + self.fonts.width(&line[..*n], false, s)).collect();
+        let place = |n: usize| begins[n.clamp(first, first + begins.len() - 1) - first];
+        let (from, to) = (place(a.min(b)), place(a.max(b)));
+        if to > from {
+            let h = (s.size * 1.3).round();
+            self.out.fill(Rect::new(from, at.y + (at.h - h) / 2.0, to - from, h).snapped(), self.m.px(3.0), faded(self.th.accent, 0.5));
+        }
+        self.written.push(Written { id, first, at, begins });
+    }
+
+    /// Text with a caret, moved so that the caret is seen, and what is marked from there to the other number.
+    pub fn typing_in(&mut self, text: &str, (from, caret): (usize, usize), at: Rect, ink: Color, id: Id) {
         let m = self.m;
         let s = m.styles[Role::Body as usize];
         let s = crate::text::Style { min: s.size, ..s };
@@ -1831,6 +1874,7 @@ impl<'a> Painter<'a> {
         let thick = m.px(3.0).max(2.0);
         let dx = (x + thick + m.px(6.0) - at.w).max(0.0);
         self.out.clip(at);
+        self.write(id, (0, text), (from, caret), Rect { x: at.x - dx, ..at }, &s);
         self.lay_down(&laid, Rect { x: at.x - dx, w: laid.w, ..at }, 0.0, 0.5, ink, Role::Body);
         if self.calm || self.now.rem_euclid(1.0) < 0.6 {
             let h = (s.size * 1.15).round();
