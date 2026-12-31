@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The usual hard computer player of Settlers IV builds by a plan where there is one for its tribe, without
+//! The usual hard computer player of Settlers IV leaves its town to another one where there is one for its tribe, without
 //! anybody choosing that. Needs the files of Settlers IV.
 
-use wusel_match::ai::{Computer, S4_OWN};
+use wusel_match::ai::{Computer, Crew, S4_OWN};
 use wusel_match::setup::{MapData, Setup, Tribe};
 use wusel_match::{GameId, Match, Rulebook, files};
+
+const MINUTE: u32 = 60 * 14;
 
 const ROMANS: u8 = 0;
 const VIKINGS: u8 = 1;
@@ -30,10 +32,10 @@ fn begin(goods: u8, options: &[(&str, i32)]) -> Option<Match> {
 }
 
 #[test]
-fn a_hard_roman_builds_by_the_plan() {
+fn a_hard_roman_leaves_its_town_to_layers() {
     let Some(mut m) = begin(2, &[("sturdy_computers", 1)]) else { return };
     let ids = |m: &Match| (1..=4).map(|n| m.computer(n).map(|c| c.ai).unwrap_or_default()).collect::<Vec<_>>();
-    assert_eq!(ids(&m), ["plan-romans", S4_OWN, S4_OWN, "plan-romans-full"]);
+    assert_eq!(ids(&m), ["layers", S4_OWN, S4_OWN, "plan-romans-full"]);
     // it is called what somebody chose, and has the same start and the same cheats
     let (usual, builds) = (Computer::new(S4_OWN, 3), m.computer(1).unwrap());
     assert_eq!(builds.as_chosen(), usual);
@@ -49,6 +51,38 @@ fn a_hard_roman_builds_by_the_plan() {
     assert!(crew.plans(1, &m).is_some_and(|p| !p.is_empty()) && crew.plans(2, &m).is_none());
 }
 
+fn play(m: &mut Match, crew: &mut Crew, ticks: u32) {
+    for _ in 0..ticks {
+        let orders = crew.think(m);
+        m.step(&orders);
+    }
+}
+
+/// It builds a town, and a saved match goes on as if nobody had saved it.
+#[test]
+fn layers_plays_on_after_loading() {
+    let Some(mut m) = begin(2, &[]) else { return };
+    let mut crew = Crew::default();
+    // (not a round number: somebody is in the middle of something)
+    play(&mut m, &mut crew, 12 * MINUTE + 7);
+    let g = m.s4().unwrap();
+    assert!(g.ai.players[0].only_fights() && !g.ai.players[1].only_fights());
+    let houses = |m: &Match| m.s4().unwrap().entities.of(1).filter(|e| e.alive && matches!(e.kind, wusel_game::entity::Kind::Building(_))).count();
+    let before = houses(&m);
+    assert!(before > 12, "{before} houses after twelve minutes");
+    let (state, memory) = (m.to_bytes(), crew.to_bytes());
+    play(&mut m, &mut crew, 5 * MINUTE);
+    let load = |memory: &[u8]| {
+        let mut again = Match::from_bytes(&state, &m.book()).unwrap();
+        play(&mut again, &mut Crew::from_bytes(memory), 5 * MINUTE);
+        again
+    };
+    assert_eq!(load(&memory).state_hash(), m.state_hash());
+    // without its memory it looks around and builds on
+    let after = houses(&load(&[]));
+    assert!(after > before, "{before} houses before, {after} after");
+}
+
 #[test]
 fn and_not_where_the_plan_is_not_made_for() {
     let sturdy = ("sturdy_computers", 1);
@@ -57,5 +91,5 @@ fn and_not_where_the_plan_is_not_made_for() {
         assert_eq!(m.computer(1).unwrap().ai, S4_OWN, "goods {goods}, {options:?}");
     }
     // (the hard one is ours, whatever the rules say of the others)
-    assert_eq!(begin(2, &[]).unwrap().computer(1).unwrap().ai, "plan-romans");
+    assert_eq!(begin(2, &[]).unwrap().computer(1).unwrap().ai, "layers");
 }

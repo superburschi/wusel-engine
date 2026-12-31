@@ -93,7 +93,7 @@ impl PlayerAi {
             self.mil = Some(m);
         }
         if let Some(mut e) = self.eco.take() {
-            if self.flags & 1 == 0 {
+            if self.flags & 1 == 0 && !self.only_fights() {
                 e.execute(g, player, self);
             }
             self.eco = Some(e);
