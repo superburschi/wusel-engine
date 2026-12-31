@@ -208,7 +208,7 @@ impl Goods {
                 // (without the game nobody needs them; and what somebody has put there is theirs)
                 _ if p.of == Of::Hd && carry::origin(&s4).is_none() => Ok(_ = watch.done.fetch_add(p.plan.bytes(), Ordering::Relaxed)),
                 _ if !place.exists() => p.plan.carry(games, name, &place, watch),
-                Some(_) => p.plan.bring(&place, false, watch),
+                Some(_) => carry::fill(&place, &p.plan, watch),
                 None => Ok(_ = watch.done.fetch_add(p.plan.bytes(), Ordering::Relaxed)),
             };
             done.map_err(closed)?;

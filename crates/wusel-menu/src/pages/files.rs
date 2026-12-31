@@ -134,7 +134,7 @@ impl Menu {
         (self.t(&format!("game-{}", g.tag)), lines.join("\n"))
     }
 
-    /// Files of Settlers IV are not as in any edition we know: whoever goes on with them is asked no more, until they change again.
+    /// Files of a game are not as in any edition we know: whoever goes on with them is asked no more, until they change again.
     pub fn tell_odd(&mut self, ui: &mut Ui) {
         if self.page() != "start" || !self.sheets.is_empty() || self.world.first {
             return;
@@ -145,18 +145,26 @@ impl Menu {
             let names = all.iter().take(ODD).map(|f| plain(f)).collect::<Vec<_>>().join(", ");
             if more > 0 { format!("{names} {}", self.tw("odd-more", &[("count", &more.to_string())])) } else { names }
         };
+        let game = self.t(&format!("game-{}", odd.tag));
+        let titled = |q: Question, key: &str| Question { title: self.tw(key, &[("game", &game)]), ..q };
         let maps = (!odd.maps.is_empty()).then(|| self.tw("odd-maps-text", &[("names", &some(&odd.maps))]));
         if odd.changed.is_empty() {
             // (nothing is wrong with the game itself)
-            let q = Question { text: maps.unwrap_or_default(), ..self.question("odd-maps", "", &["ok", "odd-report"]) };
+            let q = Question { text: maps.unwrap_or_default(), ..titled(self.question("", "", &["ok", "odd-report"]), "odd-maps") };
             self.world.odd = None;
             self.out(Out::OddTold(false));
             return self.over(ui, None, Place::Center, Over::Ask(q, Then::OddMaps));
         }
+        if odd.copy {
+            let lines = [self.tw("broken-text", &[("folder", &plain(&odd.folder))]), some(&odd.changed), self.tw("broken-ask", &[("game", &game)])];
+            let answers: &[&str] = if odd.may_go_on { &["files-other", "broken-go-on"] } else { &["files-other"] };
+            let q = Question { text: lines.join("\n\n"), ..titled(self.question("", "", answers), "broken") };
+            return self.over(ui, None, Place::Center, Over::Ask(q, Then::Odd));
+        }
         let mut lines = vec![self.tw("odd-text", &[("folder", &plain(&odd.folder))]), some(&odd.changed), self.tw("odd-ask", &[("page", &self.t("own-copies"))])];
         lines.extend(maps);
         let answers: &[&str] = if odd.may_go_on { &["files-other", "odd-go-on"] } else { &["files-other"] };
-        let q = Question { text: lines.join("\n\n"), ..self.question("odd", "", answers) };
+        let q = Question { text: lines.join("\n\n"), ..titled(self.question("", "", answers), "odd") };
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Odd));
     }
 

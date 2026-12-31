@@ -4,14 +4,19 @@
 //! `own-copies`. Only what we read of a game is copied (`wusel_match::copies::needed`), with what
 //! only another copy of it has (`lends`); the player's own folders are only read. The copying is
 //! `wusel_files::carry`.
+//!
+//! Whoever sets a game up gets such a copy by itself ([`Home::copy_one`]), after they have said that they have bought the game
+//! ([`confirm`]). The game has to be here for that once; afterwards nobody looks for it any more. The copy is locked, and
+//! looked at each time the pages open ([`tend`]): what somebody has changed in it comes back from the game, if that is here.
 
 use super::{Home, folders, gather};
 use crate::edition::{self, HD, HD_PLACE};
-use crate::{hd, paths, settings};
+use crate::{genuine, hd, paths, remembered, settings};
+use serde_json::json;
 use std::io::{ErrorKind, Result};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use wusel_files::carry::{self, Plan, Watch};
 use wusel_formats::home;
@@ -28,6 +33,8 @@ enum News {
     Begun(Vec<String>, u64),
     /// This one is complete.
     Copied(String, PathBuf),
+    /// All our copies were looked at. These are damaged, with the files that nothing here can put right.
+    Looked(Vec<(GameId, PathBuf, Vec<String>)>),
     End(Result<()>),
 }
 
@@ -41,6 +48,43 @@ pub(super) struct Work {
     bytes: u64,
     /// Nobody has asked for it: what goes wrong stands in the log only.
     unasked: bool,
+}
+
+/// In what is remembered: the games that somebody has said they have bought.
+const CONFIRMED: &str = "confirmed";
+/// The games that are copied by themselves.
+const COPIED: [GameId; 4] = [GameId::S1, GameId::S2, GameId::S3, GameId::S4];
+
+fn confirmed() -> Vec<String> {
+    remembered::get(CONFIRMED).as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect()
+}
+
+pub(super) fn is_confirmed(game: GameId) -> bool {
+    confirmed().iter().any(|t| t == tag(game))
+}
+
+/// The player has bought these.
+pub(super) fn confirm(games: &[GameId]) {
+    let mut all = confirmed();
+    all.extend(games.iter().map(|g| tag(*g).to_owned()));
+    all.sort();
+    all.dedup();
+    remembered::set(CONFIRMED, json!(all));
+}
+
+/// Games that are here, installed or as a copy of ours from an earlier version, and that nobody has said they have bought.
+pub(super) fn to_confirm() -> Vec<GameId> {
+    if offered().is_none() {
+        return Vec::new();
+    }
+    COPIED.into_iter().filter(|g| files::folder(*g).is_some() && !stands_alone(*g) && !is_confirmed(*g)).collect()
+}
+
+/// It is read from where nobody else changes it already: from a folder beside the program that is no copy of ours, or from one
+/// that whoever starts the program has named. A copy of that would only take room.
+pub(super) fn stands_alone(game: GameId) -> bool {
+    let beside = |f: PathBuf| !is_ours(&f) && home::program_folder().is_some_and(|p| f.starts_with(p));
+    std::env::var_os(game.variable()).is_some_and(|v| !v.is_empty()) || files::folder(game).is_some_and(beside)
 }
 
 /// What the page begins with. Not on a phone, whose apps have one place for everything, nor while
@@ -66,8 +110,13 @@ pub(super) fn is_kept(folder: &Path) -> bool {
     is_ours(folder) || folder.starts_with(paths::user_dir()) || places().iter().any(|p| folder.starts_with(p))
 }
 
+/// The installations of a game that are here.
+fn originals(game: GameId) -> Vec<PathBuf> {
+    files::folders(game).into_iter().filter(|f| !is_kept(f)).collect()
+}
+
 fn game_plan(game: GameId) -> Option<Plan> {
-    let from = files::folders(game).into_iter().find(|f| !is_kept(f))?;
+    let from = originals(game).into_iter().next()?;
     // (whoever deletes the installations afterwards still has what only the other one had)
     Some(edition::game_plan(game, &from, &lends::files_for(game, &from)))
 }
@@ -101,24 +150,199 @@ fn giver(game: GameId, copy: &Path, here: Vec<PathBuf>) -> Option<PathBuf> {
 /// So much stays free where the copies are, when nobody has asked for more.
 const SPARE: u64 = 1 << 30;
 
-/// Our copies that lack something of what was left out once get it.
+/// Two programs may run at once: only one of them works on the copies. `None`: that is another one.
+fn only_one() -> Option<home::Lock> {
+    let lock = home::lock(&paths::user_dir().join("running").join("copies"));
+    (!matches!(lock, home::Lock::Taken)).then_some(lock)
+}
+
+/// The same for what somebody waits for: it may be only a look at the copies, which is soon done.
+fn our_turn(watch: &Watch) -> Result<home::Lock> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        match only_one() {
+            Some(lock) => return Ok(lock),
+            None if watch.stop.load(Ordering::Relaxed) => return Err(ErrorKind::Interrupted.into()),
+            None if std::time::Instant::now() > until => return Err(ErrorKind::ResourceBusy.into()),
+            None => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    }
+}
+
+/// The game in a copy of ours, also if so much of it is gone that nobody would know it: its folder has the name.
+fn game_in(copy: &Path) -> Option<GameId> {
+    let name = copy.file_name()?.to_string_lossy().into_owned();
+    // (the second one of it is called `The Settlers IV 2`)
+    let name = name.rsplit_once(' ').filter(|n| n.1.parse::<u8>().is_ok()).map_or(name.as_str(), |n| n.0);
+    GameId::ALL.into_iter().find(|g| g.is_in(copy)).or_else(|| GameId::ALL.into_iter().find(|g| g.title() == name))
+}
+
+/// All our copies, wherever they are.
+fn all_ours() -> Vec<(GameId, PathBuf)> {
+    let known = GameId::ALL.into_iter().flat_map(|g| files::folders(g).into_iter().filter(|f| is_ours(f)).map(move |f| (g, f)));
+    let mut all: Vec<_> = known.collect();
+    for (copy, _) in places().iter().flat_map(|p| carry::all(p)) {
+        if let Some(game) = game_in(&copy).filter(|_| !all.iter().any(|a| a.1 == copy)) {
+            all.push((game, copy));
+        }
+    }
+    all
+}
+
+/// The graphics in a copy of Settlers IV.
+fn hd_of(copy: &Path) -> PathBuf {
+    HD_PLACE.iter().fold(copy.into(), |p, n| p.join(n))
+}
+
+/// Whether a file is as it should be: as in an edition that we know, or, where nobody knows that, as it was when it was copied.
+fn is_right(game: GameId, path: &str, sum: &str, copied: Option<&String>) -> bool {
+    match genuine::sums(game, path) {
+        Some(known) => known.contains(&sum),
+        None => copied.is_some_and(|c| c == sum),
+    }
+}
+
+/// Puts a copy right, from the game. The answer: files that are changed or gone, and for which there is no other one here; and
+/// how many came back.
+fn put_right(game: GameId, copy: &Path, from: &[PathBuf], watch: &Watch) -> Result<(Vec<String>, usize)> {
+    if !carry::is_sealed(copy) {
+        // (made by an earlier version)
+        log::info!("{} is locked now", copy.display());
+        carry::seal(copy, &copies::needed(game, copy), watch)?;
+    }
+    let mut wrong = carry::look(copy, watch)?;
+    let sums = carry::sums(copy);
+    // (the game had been changed before it was copied)
+    let odd: Vec<&String> = sums.iter().filter(|(p, s)| !wrong.contains(p) && !is_right(game, p, s, Some(s))).map(|s| s.0).collect();
+    if wrong.is_empty() && odd.is_empty() {
+        return Ok((wrong, 0));
+    }
+    log::warn!("{}: {} files changed or gone, {} not as in any edition", copy.display(), wrong.len(), odd.len());
+    // (texts of another edition have a folder of their own in the copy)
+    let place = |f: &Path, p: &str| copies::at(f, p).or_else(|| copies::at(f, p.strip_prefix(lends::MORE)?.trim_start_matches('/')));
+    let other = |p: &String| from.iter().filter_map(|f| Some((p.clone(), place(f, p)?))).collect::<Vec<_>>();
+    let all: Vec<_> = wrong.iter().chain(odd).flat_map(other).collect();
+    let good = |p: &str, s: &str| is_right(game, p, s, sums.get(p)) || sums.get(p).is_some_and(|c| c == s) && wrong.iter().any(|w| w == p);
+    let came = carry::mend(copy, &all, good, watch)?;
+    log::info!("{} files came back from the game", came.len());
+    wrong.retain(|w| !came.contains(w));
+    Ok((wrong, came.len()))
+}
+
+/// A new copy in place of one that is damaged, if a game is here that nobody has changed. False if there is none.
+fn make_anew(game: GameId, copy: &Path, watch: &Watch) -> Result<bool> {
+    let whole = |f: &PathBuf| genuine::look_at(game, f).is_none_or(|o| o.changed.is_empty() && o.missing.is_empty());
+    let Some(from) = originals(game).into_iter().find(whole) else { return Ok(false) };
+    let Some(place) = copy.parent() else { return Ok(false) };
+    let plan = edition::game_plan(game, &from, &lends::files_for(game, &from));
+    if carry::room(copy).is_some_and(|room| room < plan.bytes() + SPARE) {
+        log::warn!("no room for another copy of {}", from.display());
+        return Ok(false);
+    }
+    log::info!("a new copy of {} in place of the damaged one", from.display());
+    let (name, new) = (format!("{} anew", game.title()), place.join(format!("{} anew", game.title())));
+    if new.exists() {
+        carry::remove(place, &new)?;
+    }
+    plan.carry(place, &name, &new, watch)?;
+    // (the graphics are the same, whichever edition it is)
+    let hd = hd_of(copy);
+    if is_ours(&hd) && !hd_of(&new).exists() {
+        std::fs::create_dir_all(hd_of(&new).parent().unwrap_or(&new))?;
+        wusel_files::rename(&hd, &hd_of(&new))?;
+    }
+    carry::remove(place, copy)?;
+    wusel_files::rename(&new, copy)?;
+    Ok(true)
+}
+
+/// The graphics in our copy of Settlers IV: if they are damaged and those they are from are gone, they go, too, and can be
+/// loaded again.
+fn put_hd_right(copy: &Path, watch: &Watch) -> Result<()> {
+    let hd = hd_of(copy);
+    let Some(from) = carry::origin(&hd).map(|o| o.from) else { return Ok(()) };
+    if !carry::is_sealed(&hd) {
+        let names: Vec<PathBuf> = edition::hd_plan(&hd).files().map(|f| f.1.into()).collect();
+        carry::seal(&hd, &names, watch)?;
+    }
+    let wrong = carry::look(&hd, watch)?;
+    let sums = carry::sums(&hd);
+    let all: Vec<_> = wrong.iter().map(|w| (w.clone(), from.join(w))).collect();
+    let came = if wrong.is_empty() { 0 } else { carry::mend(&hd, &all, |p, s| sums.get(p).is_some_and(|c| c == s), watch)?.len() };
+    if came < wrong.len() {
+        log::warn!("the HD graphics in {} are damaged: they go", hd.display());
+        carry::remove(copy, &hd)?;
+    }
+    Ok(())
+}
+
+/// What the game has and a copy of it lacks: what was left out once, maps that the player has made since, and files that
+/// somebody had taken away before it was copied.
+fn to_come(game: GameId, copy: &Path) -> Vec<lends::Files> {
+    let Some(from) = giver(game, copy, files::folders(game)) else { return Vec::new() };
+    let mut all = lends::left_out(game, copy, &from);
+    all.extend(lends::own_maps(game, copy, &from));
+    let known = genuine::files(game, copies::look(game, from.clone()).edition).into_iter();
+    let written = known.filter_map(|f| copies::at(&from, &f.to_string_lossy())?.strip_prefix(&from).ok().map(Path::to_path_buf));
+    all.extend(lends::absent(copy, &from, written.collect()));
+    all
+}
+
+/// Our copies are looked at and put right, and get what they lack.
+fn tend(at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
+    let Some(_only) = only_one() else { return Ok(()) };
+    let ours = all_ours();
+    let mut broken = Vec::new();
+    let mut other = false;
+    for (game, copy) in &ours {
+        let mut one = || -> Result<()> {
+            if *game == GameId::S4 {
+                put_hd_right(copy, watch)?;
+            }
+            let from = carry::origin(copy).map(|o| o.from).filter(|f| game.is_in(f) && !is_ours(f));
+            let mut from: Vec<PathBuf> = from.into_iter().chain(originals(*game)).collect();
+            from.dedup();
+            let (wrong, came) = put_right(*game, copy, &from, watch)?;
+            other |= came > 0;
+            if !wrong.is_empty() {
+                if make_anew(*game, copy, watch)? { other = true } else { broken.push((*game, copy.clone(), wrong)) }
+            }
+            Ok(())
+        };
+        match one() {
+            // (somebody has it open, or the disk is locked: the others may be right all the same)
+            Err(e) if e.kind() != ErrorKind::Interrupted => log::warn!("{}: {e}", copy.display()),
+            done => done?,
+        }
+    }
+    files::forget();
+    _ = tell.send(News::Looked(broken));
+    let done = complete(&ours, at, watch, tell);
+    if other {
+        // (the pages ask again what there is)
+        _ = tell.send(News::Begun(ours.iter().map(|o| tag(o.0).into()).collect(), 1));
+    }
+    done
+}
+
+/// Our copies that lack something get it.
 fn complete(ours: &[(GameId, PathBuf)], at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
-    // (two programs may run at once)
-    let home::Lock::Ours(_only) = home::lock(&paths::user_dir().join("running").join("copies")) else { return Ok(()) };
-    let plans: Vec<_> = ours.iter().map(|(g, copy)| (g, copy, missing_plan(&left_out(*g, copy)))).filter(|p| !p.2.is_empty()).collect();
+    let plans: Vec<_> = ours.iter().map(|(g, copy)| (g, copy, missing_plan(&to_come(*g, copy)))).filter(|p| !p.2.is_empty()).collect();
     if plans.is_empty() {
         return Ok(());
     }
     let bytes = plans.iter().map(|p| p.2.bytes()).sum::<u64>();
     if plans.iter().any(|p| carry::room(p.1).is_some_and(|room| room < bytes + SPARE)) {
-        log::warn!("our copies lack films, voices or manuals, but there is no room for {bytes} bytes");
+        log::warn!("our copies lack something, but there is no room for {bytes} bytes");
         return Ok(());
     }
     _ = tell.send(News::Begun(plans.iter().map(|p| tag(*p.0).into()).collect(), bytes));
     _ = tell.send(News::Rows(rows()));
+    // (what was read until now does not count for the bar)
+    watch.done.store(0, Ordering::Relaxed);
     for (n, (_, copy, plan)) in plans.iter().enumerate() {
         at.store(n, Ordering::Relaxed);
-        log::info!("{} files, {} bytes, that were left out of {}", plan.files().count(), plan.bytes(), copy.display());
+        log::info!("{} files, {} bytes, that {} lacks", plan.files().count(), plan.bytes(), copy.display());
         carry::fill(copy, plan, watch)?;
     }
     files::forget();
@@ -140,6 +364,7 @@ fn lacks(game: GameId) -> Option<Lacks> {
 
 /// Our copies get what they lack.
 fn fill(tags: &[String], at: &AtomicUsize, watch: &Watch) -> Result<()> {
+    let _only = our_turn(watch)?;
     for (n, tag) in tags.iter().enumerate() {
         at.store(n, Ordering::Relaxed);
         let Some((copy, all)) = gather::game_of(tag).and_then(missing) else { continue };
@@ -169,6 +394,60 @@ fn our_copy(game: GameId) -> Option<PathBuf> {
     files::folders(game).into_iter().find(|f| is_ours(f))
 }
 
+/// There is a whole one.
+pub(super) fn has_copy(game: GameId) -> bool {
+    our_copy(game).is_some()
+}
+
+/// What copying a game takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Need {
+    /// Without what is there from an earlier time.
+    pub(super) bytes: u64,
+    /// `None`: the system does not tell.
+    pub(super) free: Option<u64>,
+    pub(super) fits: bool,
+}
+
+/// `None`: there is nothing to copy. Takes a moment on a slow disk.
+pub(super) fn need(game: GameId) -> Option<Need> {
+    if has_copy(game) {
+        return None;
+    }
+    let left = |tag: &str| plan(tag).map(|p| p.bytes().saturating_sub(p.begun(&home::copies(), title(tag))));
+    let bytes = left(tag(game))? + if game == GameId::S4 { left(HD).unwrap_or(0) } else { 0 };
+    let free = carry::room(&home::copies());
+    Some(Need { bytes, free, fits: free.is_none_or(|f| f >= bytes + SPARE) })
+}
+
+/// The files of this game are there, right and locked: what else is made of them once. Not on the thread that draws. (Nothing
+/// is written into the copy.)
+fn after_copy(game: GameId, copy: &Path, _watch: &Watch) {
+    log::info!("our copy of {} is complete: {}", game.title(), copy.display());
+}
+
+/// A copy is made although no page is there: the next pages do not begin with it a second time.
+static COPYING: AtomicBool = AtomicBool::new(false);
+
+/// This game, and its graphics if they are in its folder and there is room for both.
+fn copy_game(game: GameId, at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
+    let tag = tag(game).to_owned();
+    let hd = plan(HD).filter(|_| game == GameId::S4).map_or(0, |p| p.bytes());
+    let need = need(game).ok_or(ErrorKind::NotFound)?;
+    let free = need.free.unwrap_or(u64::MAX);
+    if free < need.bytes.saturating_sub(hd) + SPARE {
+        return Err(ErrorKind::StorageFull.into());
+    }
+    let with_hd = hd > 0 && need.fits;
+    if hd > 0 && !with_hd {
+        log::warn!("no room for the HD graphics beside the game");
+    }
+    let bytes = plan(&tag).map_or(0, |p| p.bytes()) + if with_hd { hd } else { 0 };
+    let tags: Vec<String> = [tag].into_iter().chain(with_hd.then(|| HD.to_owned())).collect();
+    _ = tell.send(News::Begun(tags.clone(), bytes));
+    copy_all(&tags, at, watch, tell)
+}
+
 /// Which games there are and how large they are. Takes a moment on a slow disk.
 fn rows() -> Vec<OwnCopy> {
     let of = |tag: &str, copy: Option<PathBuf>| {
@@ -182,7 +461,7 @@ fn rows() -> Vec<OwnCopy> {
     };
     let mut all: Vec<OwnCopy> = GameId::ALL.into_iter().filter_map(|g| of(tag(g), our_copy(g))).collect();
     if let Some(at) = all.iter().position(|r| r.tag == tag(GameId::S4)) {
-        let copy = our_copy(GameId::S4).map(|c| HD_PLACE.iter().fold(c, |p, n| p.join(n)));
+        let copy = our_copy(GameId::S4).map(|c| hd_of(&c));
         let hd = of(HD, copy);
         hd.into_iter().for_each(|r| all.insert(at + 1, r));
     }
@@ -199,13 +478,14 @@ fn is_used(tag: &str) -> bool {
 fn new_place(tag: &str) -> Result<PathBuf> {
     if tag == HD {
         let game = our_copy(GameId::S4).ok_or(ErrorKind::NotFound)?;
-        return Ok(HD_PLACE.iter().fold(game, |p, n| p.join(n)));
+        return Ok(hd_of(&game));
     }
     let names = (1..100).map(|n| if n == 1 { title(tag).to_owned() } else { format!("{} {n}", title(tag)) });
     names.map(|n| home::copies().join(n)).find(|p| !p.exists()).ok_or_else(|| ErrorKind::AlreadyExists.into())
 }
 
 fn copy_all(tags: &[String], at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
+    let _only = our_turn(watch)?;
     for (n, tag) in tags.iter().enumerate() {
         at.store(n, Ordering::Relaxed);
         // (gone meanwhile: there is nothing to copy)
@@ -214,6 +494,9 @@ fn copy_all(tags: &[String], at: &AtomicUsize, watch: &Watch, tell: &Sender<News
         log::info!("copying {} files, {} bytes, to {}", title(tag), plan.bytes(), place.display());
         plan.carry(&home::copies(), title(tag), &place, watch)?;
         files::add_folders([place.clone()]);
+        if let Some(game) = gather::game_of(tag) {
+            after_copy(game, &place, watch);
+        }
         _ = tell.send(News::Copied(tag.clone(), place));
     }
     Ok(())
@@ -222,7 +505,7 @@ fn copy_all(tags: &[String], at: &AtomicUsize, watch: &Watch, tell: &Sender<News
 pub(super) fn why(e: &std::io::Error) -> String {
     match e.kind() {
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded => tr!("setup-full"),
-        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => tr!("own-closed", folder = home::copies().display().to_string().as_str()),
+        ErrorKind::PermissionDenied | ErrorKind::ResourceBusy | ErrorKind::ReadOnlyFilesystem => tr!("own-closed", folder = home::copies().display().to_string().as_str()),
         _ => e.to_string(),
     }
 }
@@ -242,34 +525,81 @@ impl Home {
         }
     }
 
-    fn copy_with(&mut self, tags: Vec<String>, bytes: u64, job: impl FnOnce(&Sender<News>, &AtomicUsize, &Watch) -> Result<()> + Send + 'static) {
-        self.begin_work(tags, bytes, false, move |tell, at, watch| {
-            let done = job(tell, at, watch);
+    /// Our copies are being looked at and put right.
+    pub(super) fn tends_copies(&self) -> bool {
+        self.owning.as_ref().is_some_and(|w| w.unasked)
+    }
+
+    /// Our copy of this game is used from now on, if there is one. True if nothing has to be done for it any more.
+    pub(super) fn takes_copy(&mut self, game: GameId) -> bool {
+        let Some(copy) = our_copy(game) else { return false };
+        if !is_used(tag(game)) {
+            self.use_copy(tag(game), &copy);
+        }
+        true
+    }
+
+    /// Makes our copy of this game in the background, or goes on with one that was begun. False if there is nothing to copy, or
+    /// nobody has said that they have bought it ([`confirm`]).
+    pub(super) fn copy_one(&mut self, game: GameId) -> bool {
+        let wanted = is_confirmed(game) && !stands_alone(game) && !has_copy(game) && !originals(game).is_empty();
+        let Some(c) = self.menu.world.own_copies.as_mut().filter(|_| wanted) else { return false };
+        // (one after the other)
+        if self.owning.is_some() || COPYING.swap(true, Ordering::Relaxed) {
+            return true;
+        }
+        let tag = tag(game).to_owned();
+        (c.failed, c.now) = (None, Some((tag.clone(), 0.0)));
+        self.begin_work(vec![tag], 1, false, move |at, watch, tell| {
+            let done = copy_game(game, at, watch, tell);
+            COPYING.store(false, Ordering::Relaxed);
+            done
+        });
+        true
+    }
+
+    /// Maps that were chosen in one folder of a game are taken from the other one from now on, where they are there, too.
+    pub(super) fn maps_move(&mut self, from: &Path, to: &Path) {
+        let moved = |p: &Path| Some(to.join(p.strip_prefix(from).ok()?)).filter(|n| from != to && n.is_file());
+        if let Some(map) = settings::get().last_map.as_deref().and_then(moved) {
+            settings::update(|s| s.last_map = Some(map.clone()));
+            self.menu.world.last_map = Some(map);
+        }
+        for plan in &mut self.menu.world.plans {
+            let Some(map) = plan.path.as_deref().and_then(moved) else { continue };
+            plan.path = Some(map);
+            if let Err(e) = remembered::save_plan(plan) {
+                log::warn!("the match {}: {e}", plan.name);
+            }
+        }
+    }
+
+    fn copy_with(&mut self, tags: Vec<String>, bytes: u64, job: impl FnOnce(&AtomicUsize, &Watch, &Sender<News>) -> Result<()> + Send + 'static) {
+        self.begin_work(tags, bytes, false, move |at, watch, tell| {
+            let done = job(at, watch, tell);
             _ = tell.send(News::Rows(rows()));
             done
         });
     }
 
-    fn begin_work(&mut self, tags: Vec<String>, bytes: u64, unasked: bool, job: impl FnOnce(&Sender<News>, &AtomicUsize, &Watch) -> Result<()> + Send + 'static) {
+    fn begin_work(&mut self, tags: Vec<String>, bytes: u64, unasked: bool, job: impl FnOnce(&AtomicUsize, &Watch, &Sender<News>) -> Result<()> + Send + 'static) {
         let (tell, news) = channel();
         let (at, watch) = (Arc::new(AtomicUsize::new(0)), Arc::new(Watch::default()));
         self.owning = Some(Work { news, watch: watch.clone(), tags, at: at.clone(), bytes: bytes.max(1), unasked });
         std::thread::spawn(move || {
-            let done = job(&tell, &at, &watch);
+            let done = job(&at, &watch, &tell);
             _ = tell.send(News::End(done));
         });
     }
 
-    /// Up to 0.5.5022 our copies were made without films, spoken briefings and manuals. They come by themselves, from the
-    /// game that a copy was made from; if that is not there now, another time.
+    /// Our copies are looked at each time the pages open: what somebody has changed or taken away comes back from the game that
+    /// they were made from, and what they lack comes, too (up to 0.5.5022 films, spoken briefings and manuals were left out).
+    /// If the game is not there now, another time. Nobody asks for that.
     pub(super) fn complete_copies(&mut self) {
-        if self.menu.world.own_copies.is_none() || self.owning.is_some() {
+        if self.menu.world.own_copies.is_none() || self.owning.is_some() || COPYING.load(Ordering::Relaxed) || all_ours().is_empty() {
             return;
         }
-        let ours: Vec<(GameId, PathBuf)> = GameId::ALL.into_iter().flat_map(|g| files::folders(g).into_iter().filter(|f| is_ours(f)).map(move |f| (g, f))).collect();
-        if !ours.is_empty() {
-            self.begin_work(Vec::new(), 0, true, move |tell, at, watch| complete(&ours, at, watch, tell));
-        }
+        self.begin_work(Vec::new(), 0, true, tend);
     }
 
     fn look_at_games(&mut self) {
@@ -285,7 +615,7 @@ impl Home {
         let bytes = c.wanted().map(|r| r.bytes).sum();
         let Some(first) = tags.first().cloned() else { return };
         (c.failed, c.now) = (None, Some((first, 0.0)));
-        self.copy_with(tags.clone(), bytes, move |tell, at, watch| copy_all(&tags, at, watch, tell));
+        self.copy_with(tags.clone(), bytes, move |at, watch, tell| copy_all(&tags, at, watch, tell));
         self.menu.refresh(&mut self.ui);
     }
 
@@ -294,7 +624,7 @@ impl Home {
         let (tags, bytes): (Vec<String>, Vec<u64>) = c.poorer().map(|(r, l)| (r.tag.clone(), l.bytes)).unzip();
         let Some(first) = tags.first().cloned() else { return };
         (c.failed, c.now) = (None, Some((first, 0.0)));
-        self.copy_with(tags.clone(), bytes.iter().sum(), move |_, at, watch| fill(&tags, at, watch));
+        self.copy_with(tags.clone(), bytes.iter().sum(), move |at, watch, _| fill(&tags, at, watch));
         self.menu.refresh(&mut self.ui);
     }
 
@@ -308,6 +638,7 @@ impl Home {
             let Some(copy) = all.iter().find(|c| game.is_in(c)) else { continue };
             let before = carry::origin(copy).map(|o| o.from).filter(|f| game.is_in(f));
             let other = before.or_else(|| files::folders(game).into_iter().find(|f| !all.contains(f)));
+            other.iter().for_each(|f| self.maps_move(copy, f));
             settings::update(|s| {
                 s.folders.retain(|_, f| f != copy);
                 s.folders.extend(other.iter().map(|f| (tag(game).to_owned(), f.clone())));
@@ -348,6 +679,7 @@ impl Home {
                     hd::look_again();
                 }
                 News::Copied(tag, place) => self.use_copy(&tag, &place),
+                News::Looked(broken) => self.copies_broken(broken),
                 News::Rows(rows) => {
                     let Some(c) = &mut self.menu.world.own_copies else { continue };
                     let before = std::mem::replace(&mut c.rows, rows);
@@ -373,7 +705,8 @@ impl Home {
                         continue;
                     };
                     if !w.tags.is_empty() {
-                        // (there are films and voices now)
+                        // (there are films and voices now, or a game that nobody knew any more without its files)
+                        super::window::use_folders();
                         let language = gather::language();
                         (self.menu.world.games, self.menu.world.campaigns) = (gather::games(), gather::campaigns(language));
                         self.library_campaigns();
@@ -450,5 +783,68 @@ mod tests {
         plan.bring(&stick, false, &Watch::default()).unwrap();
         assert!(stick.join("intro.wmv").is_file() && lends::left_out(GameId::S1, &stick, &he).is_empty());
         std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    /// Settlers I as the History Edition, made of a few letters.
+    fn small_game(at: &Path) {
+        write(at, &["loca/SPAE.PA", "BLOCK1.PA", "snd/01.SND", "intro.wmv", "goggame-1.info"]);
+    }
+
+    /// Whatever somebody does to a copy: it comes back from the game while that is here. Without it the copy is played as long
+    /// as it is whole, and nobody asks for the game.
+    #[test]
+    fn a_copy_is_put_right() {
+        let top = std::env::temp_dir().join(format!("wusel-right-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&top);
+        let (from, copies, watch) = (top.join("game"), top.join("games"), Watch::default());
+        small_game(&from);
+        let copy = copies.join(GameId::S1.title());
+        edition::game_plan(GameId::S1, &from, &[]).carry(&copies, "I", &copy, &watch).unwrap();
+        assert_eq!(game_in(&copy), Some(GameId::S1));
+        let here = [from.clone()];
+        let right = |from: &[PathBuf]| put_right(GameId::S1, &copy, from, &watch).unwrap();
+        let harm = || {
+            ["loca/SPAE.PA", "snd/01.SND"].iter().for_each(|f| carry::unlock(&copy.join(f)));
+            std::fs::remove_file(copy.join("loca/SPAE.PA")).unwrap();
+            std::fs::write(copy.join("snd/01.SND"), "louder").unwrap();
+        };
+        assert_eq!(right(&[]), (vec![], 0), "the game is not here, and nobody minds");
+        harm();
+        assert_eq!(right(&[]).0, ["loca/SPAE.PA", "snd/01.SND"]);
+        assert_eq!(game_in(&copy), Some(GameId::S1), "by the name of its folder");
+        // (what a game that nobody knows has now is only taken if it is as it was)
+        std::fs::write(from.join("snd/01.SND"), "other").unwrap();
+        // the sums of SPAE.PA are known, and this is none of them
+        assert_eq!(right(&here), (vec!["snd/01.SND".to_owned()], 1));
+        write(&from, &["snd/01.SND"]);
+        assert_eq!(right(&here), (vec![], 1));
+        assert_eq!(std::fs::read_to_string(copy.join("snd/01.SND")).unwrap(), "snd/01.SND");
+        assert!(carry::is_locked(&copy.join("snd/01.SND")) && !carry::is_locked(&from.join("snd/01.SND")));
+
+        // one of an earlier version: nothing was locked, and there was no list
+        std::fs::remove_file(copy.join("wusel-copy.list")).unwrap();
+        carry::unlock_all(&copy);
+        assert_eq!(right(&[]), (vec![], 0));
+        assert!(carry::is_sealed(&copy) && carry::is_locked(&copy.join("loca/SPAE.PA")));
+        carry::remove(&copies, &copy).unwrap();
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    /// Of files that every edition has alike, the right one is taken as soon as it is there, even if the copy was made from a
+    /// game that had been changed.
+    #[test]
+    fn a_changed_game_that_was_copied() {
+        let known = genuine::sums(GameId::S1, "loca/SPAE.PA").unwrap()[0].to_owned();
+        let copied = "00".to_owned();
+        assert!(is_right(GameId::S1, "LOCA/spae.pa", &known, Some(&copied)));
+        assert!(!is_right(GameId::S1, "loca/SPAE.PA", &copied, Some(&copied)));
+        assert!(is_right(GameId::S1, "snd/01.SND", &copied, Some(&copied)) && !is_right(GameId::S1, "snd/01.SND", &known, Some(&copied)));
+    }
+
+    #[test]
+    fn which_game_a_folder_is_named_after() {
+        let of = |name: &str| game_in(&Path::new("/not/here").join(name));
+        assert_eq!([GameId::S1, GameId::S2, GameId::S3, GameId::S4].map(|g| of(g.title())), [GameId::S1, GameId::S2, GameId::S3, GameId::S4].map(Some));
+        assert_eq!((of("The Settlers IV 2"), of("The Settlers 12"), of("Something else")), (Some(GameId::S4), Some(GameId::S1), None));
     }
 }

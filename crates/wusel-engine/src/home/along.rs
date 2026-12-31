@@ -192,7 +192,7 @@ fn copy_games(folder: &Path, carried: &Carried, hands: &Hands) -> Result<()> {
         match carry::origin(&place) {
             _ if !place.exists() => plan.carry(&games, title, &place, &carried.watch)?,
             // (a copy of ours from another time)
-            Some(_) => plan.bring(&place, false, &carried.watch)?,
+            Some(_) => carry::fill(&place, &plan, &carried.watch)?,
             None => return Err(ErrorKind::AlreadyExists.into()),
         }
         hands.placed.lock().unwrap().insert(tag.clone(), (place, from));

@@ -5746,13 +5746,13 @@ fn there_is_only_one_now() {
     assert!(!d.ui.is_open("message"));
 }
 
-/// Files of Settlers IV that are not as in any edition we know: whoever goes on with them says so, and the makers of the
+/// Files of a game that are not as in any edition we know: whoever goes on with them says so, and the makers of the
 /// program hear of it; maps that are missing are only mentioned.
 #[test]
 fn odd_files_are_told() {
     use wusel_menu::world::OddFiles;
     let files = |n: usize| (0..n).map(|n| format!("GameData/file{n}.xml")).collect::<Vec<_>>();
-    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true };
+    let odd = OddFiles { tag: "s3".into(), folder: "/games/III".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true, copy: false };
     let told = |odd: &OddFiles| {
         let mut d = desk(World { odd: Some(odd.clone()), ..sample::full() });
         d.show("options");
@@ -5766,7 +5766,7 @@ fn odd_files_are_told() {
         d
     };
     let mut d = told(&odd);
-    assert!(d.reads("/games/IV") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
+    assert!(d.reads("The Settlers III has been changed") && d.reads("/games/III") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
     d.click("answer:1");
     assert_eq!((d.asked(|o| *o == Out::OddTold(true)), d.asked(|o| *o == Out::AskReport)), (1, 0));
     d.menu.tell_odd(&mut d.ui);
@@ -5782,6 +5782,11 @@ fn odd_files_are_told() {
     // from 0.6 on there is no way round
     let mut d = told(&OddFiles { may_go_on: false, ..odd.clone() });
     assert_eq!(d.at("answer:1"), None);
+    // a copy of ours that is damaged: the way out is to install the game once more
+    let mut d = told(&OddFiles { copy: true, maps: Vec::new(), ..odd.clone() });
+    assert!(d.reads("copy of The Settlers III") && d.reads("GameData/file5.xml and 2 more") && d.reads("GOG") && !d.reads("every edition we know"));
+    d.click("answer:1");
+    assert_eq!(d.asked(|o| matches!(o, Out::OddTold(_))), 1);
     // only maps: nothing is wrong with the game
     let mut d = told(&OddFiles { changed: Vec::new(), ..odd });
     assert!(d.reads("Everything else works") && !d.reads("afresh once"));

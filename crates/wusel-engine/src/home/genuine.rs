@@ -1,56 +1,106 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The files of Settlers IV are looked at beside the menu (`genuine.rs`), and whoever has changed them hears it once.
+//! The files of the games are looked at beside the menu (`genuine.rs`), and whoever has changed them hears it once. The same
+//! for a copy of ours that is damaged and cannot be put right (`own.rs`).
 
 use super::Home;
 use crate::{genuine, remembered, report, updater};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use wusel_match::GameId;
-use wusel_menu::world::OddFiles;
+use wusel_menu::world::{OddFiles, tag};
 
 /// Whoever wants to may play with changed files as long as this is tried out: in the versions 0.5.
 const GO_ON: &str = "0.5.";
 
-/// What [`remembered`] calls the state of the files that somebody has heard of.
+/// What [`remembered`] calls the state of the files that somebody has heard of; for Settlers IV just this.
 const TOLD: &str = "odd_files_told";
 
-/// The work beside the menu, and the folder it is about.
+/// The work beside the menu, and the folders it is about.
+#[derive(Default)]
 pub(super) struct Looking {
-    folder: PathBuf,
-    news: Receiver<Option<genuine::Odd>>,
-    odd: Option<genuine::Odd>,
+    folders: Vec<(GameId, PathBuf)>,
+    news: Option<Receiver<(GameId, PathBuf, genuine::Odd)>>,
+    /// One after the other.
+    to_tell: Vec<(GameId, OddFiles, genuine::Odd)>,
+    /// Copies of ours that were not whole the last time.
+    broken: Vec<(GameId, PathBuf)>,
+}
+
+fn told(game: GameId, copy: bool) -> String {
+    let game = if game == GameId::S4 { String::new() } else { format!("_{}", tag(game)) };
+    format!("{TOLD}{game}{}", if copy { "_copy" } else { "" })
 }
 
 impl Home {
-    /// Every frame. Begins when the copy that is read is another one.
+    /// Every frame. Begins when a game is read from another folder.
     pub(super) fn look_at_files(&mut self) {
-        let Some(folder) = self.menu.world.games.iter().find(|g| g.tag == wusel_menu::world::tag(GameId::S4)).and_then(|g| g.folder.clone()) else { return };
-        if self.genuine.as_ref().is_none_or(|l| l.folder != folder) {
-            self.menu.world.odd = None;
-            let (tell, news) = channel();
-            let root = folder.clone();
-            _ = std::thread::Builder::new().name("genuine".into()).spawn(move || tell.send(genuine::look_at(&root)));
-            self.genuine = Some(Looking { folder, news, odd: None });
+        // (our copies are being put right: what is wrong with them now may not be in a moment)
+        if self.tends_copies() {
             return;
         }
-        let Some(Some(odd)) = self.genuine.as_ref().and_then(|l| l.news.try_recv().ok()) else { return };
-        if odd.is_none() || remembered::get(TOLD) == odd.sum().as_str() {
+        let folders: Vec<(GameId, PathBuf)> = [GameId::S4, GameId::S3, GameId::S2, GameId::S1]
+            .into_iter()
+            .filter_map(|game| Some((game, self.menu.world.games.iter().find(|g| g.tag == tag(game))?.folder.clone()?)))
+            .collect();
+        let l = &mut self.genuine;
+        if l.folders != folders {
+            l.to_tell.retain(|t| t.1.copy);
+            self.menu.world.odd = None;
+            let (tell, news) = channel();
+            (l.folders, l.news) = (folders.clone(), Some(news));
+            let work = move || {
+                for (game, folder) in folders {
+                    if let Some(odd) = genuine::look_at(game, &folder) {
+                        _ = tell.send((game, folder, odd));
+                    }
+                }
+            };
+            _ = std::thread::Builder::new().name("genuine".into()).spawn(work);
+        }
+        let news: Vec<_> = l.news.iter().flat_map(|n| n.try_iter()).collect();
+        for (game, folder, odd) in news {
+            // (what is wrong with a damaged copy is told already)
+            if !odd.is_none() && !l.broken.contains(&(game, folder.clone())) {
+                self.tell_of(game, folder, odd, false);
+            }
+        }
+        if self.menu.world.odd.is_none() {
+            self.menu.world.odd = self.genuine.to_tell.first().map(|t| t.1.clone());
+        }
+    }
+
+    /// These copies of ours are damaged, and no game is here to put them right.
+    pub(super) fn copies_broken(&mut self, all: Vec<(GameId, PathBuf, Vec<String>)>) {
+        self.genuine.to_tell.retain(|t| !t.1.copy);
+        self.genuine.broken = all.iter().map(|b| (b.0, b.1.clone())).collect();
+        self.menu.world.odd = None;
+        for (game, folder, missing) in all {
+            self.tell_of(game, folder, genuine::Odd { missing, ..genuine::Odd::default() }, true);
+        }
+    }
+
+    fn tell_of(&mut self, game: GameId, folder: PathBuf, odd: genuine::Odd, copy: bool) {
+        if remembered::get(&told(game, copy)) == odd.sum().as_str() {
             return;
         }
         let changed = odd.changed.iter().map(|c| &c.0).chain(&odd.missing).cloned().collect();
         let may_go_on = updater::VERSION.starts_with(GO_ON);
-        self.menu.world.odd = Some(OddFiles { folder: folder.display().to_string(), changed, maps: odd.maps.clone(), may_go_on });
-        self.genuine.iter_mut().for_each(|l| l.odd = Some(odd.clone()));
+        let files = OddFiles { tag: tag(game).into(), folder: folder.display().to_string(), changed, maps: odd.maps.clone(), may_go_on, copy };
+        self.genuine.to_tell.push((game, files, odd));
     }
 
     /// They have heard it, and hear it again when the files change. `goes_on`: they play with changed files, and the makers of
     /// the program are told which these are, as the button says.
     pub(super) fn odd_told(&mut self, goes_on: bool) {
-        let Some(odd) = self.genuine.as_ref().and_then(|l| l.odd.as_ref()) else { return };
-        remembered::set(TOLD, odd.sum().into());
-        if goes_on && report::can_send() {
-            let words = report::Words { text: format!("Plays Settlers IV with other files\n{}", odd.words()), ..report::Words::default() };
+        if self.genuine.to_tell.is_empty() {
+            return;
+        }
+        let (game, files, odd) = self.genuine.to_tell.remove(0);
+        remembered::set(&told(game, files.copy), odd.sum().into());
+        if goes_on && !files.copy && report::can_send() {
+            let title = game.title().trim_start_matches("The ");
+            let words = report::Words { text: format!("Plays {title} with other files\n{}", odd.words()), ..report::Words::default() };
             if let Err(e) = report::queue::hand_in(&report::letter(&words, &[])) {
                 log::warn!("the report about the files is not written: {e:#}");
             }
