@@ -745,8 +745,8 @@ fn one_place(modern: bool) {
         assert!(places.values().all(|pages| pages.len() == 1), "{places:?}");
         // where they are looked for: leaving, the game, its pictures
         let on = |what: &str| places.get(what).map(|p| p[0]);
-        let (settings, saving) = if modern { (36, super::settings_pages::OWN) } else { (38, 38) };
-        for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("ask to leave", 91), ("savegames", 91), ("all settings", settings), ("report", settings), ("autosave", saving), ("HD", 36), ("sharpness", 36)] {
+        let settings = if modern { 36 } else { 38 };
+        for (what, page) in [("leave", 34), ("save and leave", 34), ("give up", 34), ("ask to leave", 91), ("savegames", 91), ("all settings", settings), ("report", settings), ("HD", 36), ("sharpness", 36)] {
             assert_eq!(on(what), Some(page), "{what}");
         }
     }

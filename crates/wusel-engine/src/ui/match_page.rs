@@ -125,8 +125,7 @@ impl Ui {
         if let Some(k) = self.by_tip(BAR, SAVES_TAB) {
             self.set_hidden(BAR, k.id, ours);
         }
-        // (an economic contest has its goods there, and with fewer pages the task and the players have one tab)
-        let task = self.is_modern() || self.economy || self.script.briefing.as_ref().is_some_and(|b| !b.1.trim().is_empty());
+        let task = self.has_task_tab();
         let both = self.is_modern() && !self.economy;
         for (tab, named) in [(TASK_TAB, both), (PLAYERS_TAB, true)] {
             let Some(k) = self.by_tip(BAR, tab) else { continue };
@@ -170,9 +169,10 @@ impl Ui {
         tabs.sort_by_key(|k| first.iter().zip(&self.apart).find(|(own, _)| own.id == k.id).map_or(k.x, |(_, x)| *x));
     }
 
-    /// Whether there is a tab for the task.
+    /// Whether there is a tab for the task, also while another row of tabs is open: an economic contest has its
+    /// goods there, and with fewer pages the task and the players have one tab.
     pub(super) fn has_task_tab(&self) -> bool {
-        self.by_tip(BAR, TASK_TAB).is_some_and(|k| !self.ctl_ref(BAR, k.id).is_some_and(|s| s.hidden))
+        self.is_modern() || self.economy || self.script.briefing.as_ref().is_some_and(|b| !b.1.trim().is_empty())
     }
 
     /// The letters of all these buttons: larger ones for fingers.
@@ -286,6 +286,7 @@ mod tests {
         for tribe in [0, 1, 2, 4] {
             let mut ui = Ui::new(&dir, tribe, rules.names()).unwrap();
             ui.ways = crate::home::saving::Ways { save: true, load: true, shared: false };
+            ui.script.briefing = Some((String::new(), "Hold the pass.".into()));
             let press = |ui: &mut Ui, name: &str| {
                 let k = ui.by_tip(0, name).unwrap();
                 ui.action(0, &k)

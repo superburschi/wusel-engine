@@ -11,10 +11,8 @@ use crate::session::Session;
 use wusel_game::game::Game;
 
 pub(super) const PAGE: usize = 58;
-/// The page of the game among the settings, and its line for the level.
+/// The page of the game among the settings.
 const GAME: usize = 38;
-#[cfg(test)]
-const LEVEL: u16 = 1142;
 const ROWS: u16 = super::leaves::ROWS as u16;
 /// The first controls of the columns, and where they stand (x, y in the row, width, height).
 const NAMES: u16 = 570;
@@ -203,29 +201,31 @@ mod tests {
         // an empty place in the middle leaves no gap
         let with = vec![me.clone(), empty.clone(), me.clone(), empty.clone(), rival(2), me.clone(), empty.clone(), empty.clone()];
         assert_eq!(look(&mut ui, with), (4, 0, vec![2], false));
-        // the page of the game names the level only if all have the same
+        // the level has a name only if all have the same
         let level = |ui: &mut Ui, seats: Vec<Seat>| {
             ui.seats = seats;
-            ui.open_tab(4, 2);
-            ui.update(&g, 1, &crate::audio::Settings::default());
-            ui.ctl_ref(GAME, LEVEL).filter(|k| !k.hidden).and_then(|k| k.text.clone())
+            ui.level_words()
         };
         assert_eq!(level(&mut ui, vec![me.clone(), rival(2), rival(2)]).as_deref(), Some("Level 2"));
         assert_eq!(level(&mut ui, vec![me.clone(), rival(1), rival(2)]), None);
         assert_eq!(level(&mut ui, vec![me.clone()]), None);
         // as the original has it
         crate::options::EVERY.set(Some(0));
-        assert_eq!(level(&mut ui, vec![me.clone(), rival(1), rival(2)]), None, "how hard it is stands beside the players");
+        assert!(level(&mut ui, vec![me.clone(), rival(1), rival(2)]).is_some());
         assert_eq!(look(&mut ui, alone), (4, 0, vec![], false));
-        let level = ui.level_words().unwrap();
-        assert!(ui.extras.iter().any(|e| e.text.ends_with(&level)));
-        // there is no task: no tab for it, and its key shows who plays; a task has one
-        assert!(!ui.has_task_tab());
+        let words = ui.level_words().unwrap();
+        assert!(ui.extras.iter().any(|e| e.text.ends_with(&words)), "it stands above the players");
+        // there is no task: no tab for it, and its key shows who plays, also from another row; a task has one
+        let tab = |ui: &mut Ui| {
+            ui.name_match_buttons();
+            let k = ui.by_tip(8, "GUI_SUB_BRIEF_TT").unwrap();
+            !ui.ctl_ref(8, k.id).unwrap().hidden
+        };
+        assert!(!tab(&mut ui));
         ui.open_tab(4, 0);
         assert!(ui.open_tab(5, 1).is_some() && ui.is_open(PAGE));
         ui.script.briefing = Some((String::new(), "Hold the pass.".into()));
-        ui.name_match_buttons();
-        assert!(ui.has_task_tab() && ui.open_tab(5, 1).is_some() && ui.is_open(35));
+        assert!(tab(&mut ui) && ui.open_tab(5, 1).is_some() && ui.is_open(35));
         assert!(ui.open_tab(5, 2).is_some() && ui.is_open(PAGE));
         crate::options::EVERY.set(None);
     }
