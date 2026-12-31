@@ -272,8 +272,6 @@ fn shared_or_personal() {
         // (the groups are on the page of the soldiers)
         "soldiers_box",
         "to_the_edges",
-        "message_list",
-        "chat_see_through",
         "ware_pages",
         // one could look into every house
         "house_signs",

@@ -83,6 +83,10 @@ pub const S4_CLASSIC: &str = "s4-classic";
 /// The better of the two levels that game gave its computer players.
 const CLASSIC_LEVEL: u8 = 2;
 
+/// Whom somebody chooses from for Settlers IV who has not asked for more: the original's easy and normal one, which do not get
+/// stuck, and the hard one that plays better.
+pub const S4_USUAL: [(&str, u8); 3] = [(S4_OWN, 1), (S4_OWN, 2), (S4_OWN, 3)];
+
 /// Nobody plays there but a script: a mode has a player of its own ([`crate::modes`]). It is not in
 /// the lists. The recipe is the name of the seat.
 pub const SCRIPT: &str = "script";
@@ -384,6 +388,8 @@ impl Computer {
         match self.level {
             _ if !is_usual() => None,
             0 | 1 => None,
+            // (it plays as the original's, which has the goods of its script and no tower)
+            2 if self.ai == S4_OWN => None,
             2 => Some(Head::MIDDLE),
             _ => Some(Head::HARD),
         }
@@ -471,9 +477,10 @@ pub trait Ai: Send + Sync {
     }
 
     /// Whether it begins with more than a person where the game gives its computer players more: the start of
-    /// Settlers IV. The host can choose otherwise ([`crate::setup::Setup::set_start_goods`]).
-    fn wants_start_goods(&self) -> bool {
-        true
+    /// Settlers IV. Only those that play as in the original do; `improved`: the usual one plays better than that in this
+    /// match. The host can choose otherwise ([`crate::setup::Setup::set_start_goods`]).
+    fn wants_start_goods(&self, _level: u8, _improved: bool) -> bool {
+        false
     }
 
     /// It is the usual computer player of Settlers IV in everything but what it builds, and begins with
@@ -766,6 +773,10 @@ impl Ai for S4Own {
     /// (the rules know it: [`Match::set_tempers`])
     fn has_tempers(&self) -> bool {
         true
+    }
+
+    fn wants_start_goods(&self, level: u8, improved: bool) -> bool {
+        self.0.id == S4_CLASSIC || level < 3 || !improved
     }
 
     /// Never called: the rules run it.

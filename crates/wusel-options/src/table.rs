@@ -494,14 +494,6 @@ pub const OPTIONS: &[Opt] = &[
     // the original's three steps are 10, 24 and 48 pixels for a step of the map, and it begins with the second
     local("view_farther", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("to_the_edges", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
-    local(
-        "message_list",
-        C::Interface,
-        &[S4],
-        Kind::Choice(&[ORIGINAL, ("time", "opt-message-list-time"), ("apart", "opt-message-list-apart"), ("one", "opt-message-list-one")]),
-        [0, 1, 3],
-    ),
-    local("chat_see_through", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local("ware_pages", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local(
         "house_signs",

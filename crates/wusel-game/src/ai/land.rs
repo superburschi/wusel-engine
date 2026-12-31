@@ -38,6 +38,9 @@ const SPARE_IRON: u32 = 8;
 const CALLED: u32 = 2;
 /// Geologists are out for a while and at home three times as long.
 const OUT: u32 = 3 * 840;
+/// Pioneers of one that is stuck and else has none, and how long it is given at the beginning.
+const IN_NEED: u32 = 5;
+const NOT_YET: u32 = 5 * 840;
 
 /// So large may a gap be that a clever computer player's pioneers close by the way.
 const GAP: usize = 12;
@@ -242,6 +245,18 @@ impl EcoAi {
             Self::call(g, player, pa, PIONEER, good::SHOVEL, 1, &mut orders);
         }
         orders.into_iter().for_each(|o| g.ai_cmd(player, o));
+    }
+
+    /// Whoever plays as the original's has pioneers only when it is stuck: nothing is being built, because no tower finds a place on
+    /// its land any more. As soon as something is built again they carry goods like before.
+    pub(super) fn pioneers_in_need(&self, g: &mut Desk, player: u8, pa: &PlayerAi) {
+        if g.tick > NOT_YET && pa.census.buildings.iter().all(|b| b.built) {
+            return self.pioneers(g, player, pa, IN_NEED);
+        }
+        let ids = Self::idle_specialists(g, player, PIONEER).into_iter().map(|x| x.0).collect::<Vec<_>>();
+        if !ids.is_empty() {
+            g.ai_cmd(player, Command::DismissSpecialists { player, ids });
+        }
     }
 
     /// One more specialist, if more than `keeps` of his tools are there; else one of them is made.

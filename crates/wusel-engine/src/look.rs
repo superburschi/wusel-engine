@@ -226,7 +226,7 @@ impl Scene {
     /// The player somebody looks at now.
     pub fn looks_at(&self) -> Option<u8> {
         match &self.session {
-            Session::Replay(v) => v.open.then_some(v.view()),
+            Session::Replay(v) => Some(v.view()).filter(|p| v.open && *p > 0),
             _ => self.looked.is_some().then_some(self.player),
         }
     }
