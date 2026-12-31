@@ -472,6 +472,8 @@ pub struct Ui {
     good_icon: HashMap<u8, u16>,
     /// What the chosen house brings where it is (`reasons.rs`).
     expected: Option<reasons::Known>,
+    /// How much was worked in the player's houses lately (`reasons.rs`).
+    worked: reasons::Worked,
     good_button: HashMap<u8, (u16, u16)>,
     button_good: HashMap<u16, u8>,
     static_good: HashMap<u16, u8>,
@@ -791,6 +793,7 @@ impl Ui {
             tip_spec,
             good_icon,
             expected: None,
+            worked: Default::default(),
             good_button,
             button_good,
             static_good,

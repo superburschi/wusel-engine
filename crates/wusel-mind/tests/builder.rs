@@ -52,8 +52,10 @@ fn a_hard_roman_builds_by_the_plan() {
 #[test]
 fn and_not_where_the_plan_is_not_made_for() {
     let sturdy = ("sturdy_computers", 1);
-    for (goods, options) in [(1, &[sturdy][..]), (2, &[]), (3, &[sturdy, ("goal", 3)])] {
+    for (goods, options) in [(1, &[sturdy][..]), (3, &[sturdy, ("goal", 3)])] {
         let Some(m) = begin(goods, options) else { return };
         assert_eq!(m.computer(1).unwrap().ai, S4_OWN, "goods {goods}, {options:?}");
     }
+    // (the hard one is ours, whatever the rules say of the others)
+    assert_eq!(begin(2, &[]).unwrap().computer(1).unwrap().ai, "plan-romans");
 }

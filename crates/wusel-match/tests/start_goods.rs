@@ -123,27 +123,24 @@ fn it_belongs_to_the_match() {
     assert_eq!(s.has_start_goods(2), Some(true), "another one begins as usual");
 }
 
-/// Only those that play as in the original begin with more: easy, normal and the classic one, and all of them where the improved
-/// ones are turned off. It does not matter in which order the host arranges that, and what they have chosen stays.
+/// Only those that play as in the original begin with more: easy, normal and the classic one, whatever the rules say of the
+/// improved ones. What the host has chosen stays.
 #[test]
 fn only_the_original_ones_have_them() {
     let Some((map, mut s, _)) = begun() else { return };
     let improved = |on: i32| vec![("sturdy_computers".to_string(), on)];
-    let own = |level| Some(Computer::new(ai::S4_OWN, level));
     for level in 1..=3 {
-        s.set_computer(2, None);
-        s.set_options(improved(1));
-        s.set_computer(2, own(level));
-        assert_eq!(s.has_start_goods(2), Some(level < 3), "{level}");
-        s.set_options(improved(0));
-        assert_eq!(s.has_start_goods(2), Some(true), "{level}: as in the original");
-        s.set_options(improved(1));
-        assert_eq!(s.has_start_goods(2), Some(level < 3), "{level}: and back");
+        for on in [1, 0] {
+            s.set_computer(2, None);
+            s.set_options(improved(on));
+            s.set_computer(2, Some(Computer::new(ai::S4_OWN, level)));
+            assert_eq!(s.has_start_goods(2), Some(level < 3), "{level}, improved {on}");
+        }
     }
     // the next match with other rules
     let mut next = Setup::for_map(&map, "Test", "Host", files::installed()).unwrap();
-    next.arrange_like(&s, improved(0));
-    assert_eq!(next.has_start_goods(2), Some(true));
+    next.arrange_like(&s, improved(1));
+    assert_eq!(next.has_start_goods(2), Some(false));
     // all at once
     s.set_computer(2, None);
     s.fill(&Computer::new(ai::S4_OWN, 3));

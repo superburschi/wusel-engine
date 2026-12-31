@@ -90,13 +90,8 @@ impl Setup {
     /// Host: the options of the match. Whoever has a tribe that they do not offer any more gets
     /// another one ([`Setup::check_tribes`]).
     pub fn set_options(&mut self, options: Vec<(String, i32)>) {
-        let usual: Vec<bool> = self.places.iter().map(|p| self.begins_as_usual(p)).collect();
         self.options = options;
         self.fix_options();
-        // (what nobody has chosen is as these say: `Setup::begins_plain`)
-        for n in (0..self.places.len()).filter(|n| usual[*n]) {
-            self.places[n].plain_start = self.places[n].computer.as_ref().is_some_and(|c| self.begins_plain(c));
-        }
         self.check_tribes();
         self.share_tribes(None);
     }

@@ -813,9 +813,10 @@ impl Match {
         }
         if tick == 1 {
             let heads: Vec<(u8, ai::Head)> = (0u8..).zip(&self.computers).filter_map(|(i, c)| Some((i, c.as_ref()?.head()?))).collect();
-            let better = self.s4().is_some_and(|g| g.tweaks.sturdy_computers && !g.script.setup.campaign);
+            let free = self.s4().is_some_and(|g| !g.script.setup.campaign);
+            let better = |c: &Computer| self.s4().is_some_and(|g| g.tweaks.sturdy_computers) || c.is_ours();
             let plain = |i: &u8| self.s4().and_then(|g| g.script.setup.slots.get(usize::from(*i))).is_some_and(|s| s.kind == Slot::PLAIN);
-            let own: Vec<(u8, ai::Head)> = (0..self.players()).filter(|i| better && !plain(i)).filter_map(|i| Some((i, self.computer(i + 1)?.own_head()?))).collect();
+            let own: Vec<(u8, ai::Head)> = (0..self.players()).filter(|i| free && !plain(i)).filter_map(|i| Some((i, self.computer(i + 1).filter(better)?.own_head()?))).collect();
             heads.into_iter().chain(own).for_each(|(i, head)| self.give_head(i, head));
         }
     }
