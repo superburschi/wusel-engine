@@ -529,6 +529,8 @@ pub struct Play {
     kept: Option<Kept>,
     /// The match has ended for the people here, and they see the whole land.
     all: bool,
+    /// ... by a cheat.
+    cheats: bool,
     format: wgpu::TextureFormat,
     signals: Signals,
     lines: Lines,
@@ -622,6 +624,7 @@ impl Play {
             panels: 0,
             kept: None,
             all: false,
+            cheats: false,
             format,
             signals: Signals::default(),
             lines: Default::default(),
@@ -1043,6 +1046,9 @@ impl Play {
         self.session.tell_looks(may, self.looked);
         let Some(p) = &mut self.playback else { return };
         p.covered = self.covered;
+        let panel = self.table.panel_end(0).max(self.table.covered(0)) as f32;
+        // (the small map of Settlers III reaches so much further than the panel below it)
+        p.land = [panel, if self.game == GameId::S3 { panel * 1.54 } else { panel }];
         let Some(mut time) = self.session.timeline(&mut self.paused) else {
             // (the option is off again)
             self.playback = None;
@@ -1355,6 +1361,10 @@ impl Play {
             self.table.refresh(gpu, self.session.running());
         }
         self.follow_view(gpu);
+        let cheats = self.sees_by_cheat();
+        if std::mem::replace(&mut self.cheats, cheats) != cheats {
+            self.show_all(gpu, None, cheats);
+        }
         let alone = owner.is_none();
         self.render_table(gpu, target, size, owner);
         self.draw_signals(gpu, target, size);
@@ -1436,6 +1446,11 @@ impl Play {
         self.jumped();
     }
 
+    /// Somebody here has the cheat that shows the whole map. (The scene of Settlers IV follows it itself.)
+    pub fn sees_by_cheat(&self) -> bool {
+        self.seats.iter().filter_map(|s| s.player).any(|p| self.session.sees_all(p))
+    }
+
     /// The people here see the whole land, or not any more. `m`: the match, if somebody else runs it.
     pub fn show_all(&mut self, gpu: &Gpu, m: Option<&Match>, on: bool) {
         if on == self.all || self.looked.is_some() || self.kept.is_some() || self.session.is_replay() {
@@ -1483,7 +1498,7 @@ impl Play {
     /// The player somebody looks at now.
     pub fn looks_at(&self) -> Option<u8> {
         match &self.session {
-            Session::Replay(v) => v.open.then_some(v.view()),
+            Session::Replay(v) => Some(v.view()).filter(|p| v.open && *p > 0),
             _ => self.looked,
         }
     }

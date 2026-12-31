@@ -2686,9 +2686,11 @@ fn watch_scene(r: &mut Running, dt: f32) {
         sc.session.keep_past();
         sc.session.tell_looks(seen.may, seen.at);
         sc.ui.bar_tells_time = false;
+        let filled = r.asides.fills(&sc.session);
         let mut time = sc.session.timeline(&mut sc.net.local_paused)?;
         let bar = r.bar.get_or_insert_with(|| home::playback::Playback::new(&r.gpu, r.format));
-        (bar.covered, bar.above) = (covered, sc.ui.peace_reaches() * sc.enlarged * scale);
+        (bar.covered, bar.above) = (covered || filled, sc.ui.peace_reaches() * sc.enlarged * scale);
+        bar.land = sc.ui.beside_map().map(|v| v * sc.enlarged * scale);
         bar.frame(&mut *time, dt, size);
         puts = bar.take_puts();
         #[cfg(not(target_os = "android"))]
@@ -2895,7 +2897,7 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             r.last_frame = now;
             let covered = home::over::is_open(r) || r.asides.has_ended();
             let Some(t) = r.table.as_mut() else { return };
-            t.covered = covered;
+            t.covered = covered || r.asides.fills(&t.session);
             let wishes = t.frame(interval.as_secs_f32(), size);
             let sim = now.elapsed();
             for w in wishes {

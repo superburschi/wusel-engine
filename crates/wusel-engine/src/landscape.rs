@@ -1005,6 +1005,11 @@ impl LandscapePipeline {
         }
     }
 
+    /// The ground of the originals that is shown.
+    pub fn shown(&self) -> ground::Look {
+        self.shown
+    }
+
     /// Another number whenever the ground has other pictures.
     pub fn version(&self) -> u64 {
         self.version as u64

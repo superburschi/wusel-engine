@@ -407,6 +407,7 @@ impl Session {
                 // (nothing happens in the match by these)
                 (Order::Signal { .. }, Some(_)) => {}
                 (look @ Order::Cheat(Trick::Look | Trick::DebugView), Some(turn)) => _ = turn.past.hold(issuer, look),
+                (order, Some(_)) if crate::home::cheating::asks_to_play_on(issuer, &order) => {}
                 (order, _) => pending.push((issuer, order)),
             },
             Session::Replay(_) => {}

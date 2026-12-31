@@ -926,6 +926,11 @@ impl Home {
                 self.menu.refresh(&mut self.ui);
                 self.menu.ask_cheats(&mut self.ui);
             }
+            over::Goal::PlayOn => {
+                self.menu.world.bare = true;
+                self.menu.refresh(&mut self.ui);
+                self.menu.ask_play_on(&mut self.ui);
+            }
             over::Goal::Solid(needs) => {
                 self.menu.world.bare = true;
                 self.menu.refresh(&mut self.ui);

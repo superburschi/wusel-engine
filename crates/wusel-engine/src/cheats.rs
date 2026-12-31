@@ -150,13 +150,15 @@ impl Scene {
         self.flow.cheats.stands &= self.net.local_paused;
         let cheats = self.session.running().cheats();
         let own = self.own_player();
-        let (on, sight) = (cheats.on(own), cheats.sees_all(own));
+        let (on, sight) = (cheats.on(own), self.session.sees_all(own));
         // (a sign at the top says so as long as it lasts)
         self.ui.script.cheats = on;
         if sight != self.flow.cheats.sight
             && let Some(fog) = &mut self.mil.fog
         {
             fog.set_reveal(sight);
+            // (at once, also while the match stands still: one round until it begins, and two more)
+            (0..3 * 40).for_each(|_| fog.update(self.session.game()));
             self.flow.cheats.sight = sight;
         }
     }

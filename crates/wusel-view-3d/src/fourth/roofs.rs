@@ -11,6 +11,17 @@ const STEP: f32 = 0.2;
 /// The room one needs, against somebody's size: to all sides and over the head. If a house has no such place, less
 /// has to do: a gallery below a roof is narrow.
 const ROOMS: [[f32; 2]; 3] = [[0.35, 2.0], [0.2, 1.6], [0.0, 1.2]];
+/// So close somebody comes to a wall or a railing, and to so many of the [`ROUND`] sides they may fall down,
+/// for each of these. Otherwise they stand on a ledge outside, on a post or on the tip of a roof.
+const CLOSE: [f32; 3] = [0.3, 0.22, 0.14];
+const FALLS: [usize; 3] = [1, 2, 3];
+/// To so many sides one looks for a railing
+const ROUND: usize = 12;
+/// as far as this, at these heights, against somebody's size.
+const NEAR: f32 = 0.8;
+const RAILS: [f32; 6] = [0.2, 0.32, 0.44, 0.56, 0.7, 0.85];
+/// Neither may a leaning wall or a roof touch them further up.
+const TOPS: [f32; 2] = [1.1, 1.35];
 /// How far it is to the next one, against the same
 const APART: f32 = 1.1;
 /// So far everybody keeps from a fire, against the same.
@@ -23,9 +34,12 @@ const DOWN: f32 = 0.75;
 /// What one has to see of somebody, against their size
 const FACE: f32 = 1.35;
 
-/// Up to so many places, the best ones first. `size`: how large somebody is, in the units of the house.
+/// Below a roof people are so much smaller, if nobody can stand anywhere else: the galleries are low.
+const BELOW: f32 = 0.75;
+
+/// Up to so many places, the best ones first, and how large people are there. `size`: how large somebody is, in the units of the house.
 /// `front`: the direction from which most look at it. `fires`: where it burns or smokes.
-pub fn spots((mesh, fires): (&Mesh, &[[f32; 3]]), [low, high]: [[f32; 3]; 2], front: [f32; 2], size: f32, most: usize) -> Vec<[f32; 3]> {
+pub fn spots((mesh, fires): (&Mesh, &[[f32; 3]]), [low, high]: [[f32; 3]; 2], front: [f32; 2], size: f32, most: usize) -> (Vec<[f32; 3]>, f32) {
     let wide = [0, 2].map(|i| (((high[i] - low[i]) / STEP).ceil() as usize).clamp(1, 400));
     // All that is above each place, and whether it is level
     let mut triangles: Vec<[[f32; 3]; 3]> = Vec::with_capacity(mesh.indices.len() / 3);
@@ -40,7 +54,7 @@ pub fn spots((mesh, fires): (&Mesh, &[[f32; 3]]), [low, high]: [[f32; 3]; 2], fr
         if normal[1].abs() < 1e-6 {
             continue;
         }
-        let level = normal[1] > 0.95 * long;
+        let level = normal[1] > 0.985 * long;
         let [xs, zs] = [0, 2].map(|i| {
             let (from, to) = (a[i].min(b[i]).min(c[i]), a[i].max(b[i]).max(c[i]));
             let cell = |at: f32| ((at - low[i]) / STEP).max(0.0) as usize;
@@ -61,32 +75,77 @@ pub fn spots((mesh, fires): (&Mesh, &[[f32; 3]]), [low, high]: [[f32; 3]; 2], fr
         [(front[0] * cos - front[1] * sin) * DOWN.cos(), DOWN.sin(), (front[0] * sin + front[1] * cos) * DOWN.cos()]
     });
     // From how many sides one sees who stands there
-    let sees = |[x, y, z]: [f32; 3]| ways.iter().filter(|way| !triangles.iter().any(|t| hits(t, [x, y + FACE * size, z], **way))).count();
+    let sees = |[x, y, z]: [f32; 3], size: f32| ways.iter().filter(|way| !triangles.iter().any(|t| hits(t, [x, y + FACE * size, z], **way))).count();
     let burns = |[x, y, z]: [f32; 3]| fires.iter().any(|f| (f[0] - x).hypot(f[2] - z) < HOT * size && (f[1] - y).abs() < 2.0 * HOT * size);
-    let sees = |at| if burns(at) { 0 } else { sees(at) };
-    let within = |room| best(&above, wide, (&middle, &sees), room, ([low, high], front, size, most));
-    ROOMS.into_iter().map(within).find(|spots| !spots.is_empty()).unwrap_or_default()
+    // How far it is to what is beside somebody, and to how many sides they would fall down
+    let beside = |[x, y, z]: [f32; 3], size: f32| {
+        let far = NEAR * size;
+        let near: Vec<_> = triangles.iter().filter(|t| {
+            let ends = |i: usize| t.iter().fold((f32::MAX, f32::MIN), |(least, most), c| (least.min(c[i]), most.max(c[i])));
+            let within = |i: usize, from: f32, to: f32| ends(i).0 <= to && ends(i).1 >= from;
+            within(0, x - far, x + far) && within(1, y, y + 1.7 * size) && within(2, z - far, z + far)
+        }).collect();
+        let (mut close, mut falls) = (far, 0);
+        for i in 0..ROUND {
+            let (sin, cos) = (i as f32 * std::f32::consts::TAU / ROUND as f32).sin_cos();
+            let free = |parts: &[f32]| {
+                let to = |part: &f32| near.iter().filter_map(|t| reach(t, [x, y + part * size, z], [cos, 0.0, sin])).fold(far, f32::min);
+                parts.iter().map(to).fold(far, f32::min)
+            };
+            let rail = free(&RAILS);
+            close = close.min(rail).min(free(&TOPS));
+            // Is there no floor any more somewhere before that?
+            let deep = |part: f32| {
+                let at = [(x + cos * part * size - low[0]) / STEP, (z + sin * part * size - low[2]) / STEP];
+                let on = |i: usize| at[i] >= 0.0 && (at[i] as usize) < wide[i];
+                let floor = |(h, level): &(f32, bool)| *level && (y - 0.35 * size..y + 0.35 * size).contains(h);
+                !(on(0) && on(1)) || !above[at[0] as usize * wide[1] + at[1] as usize].iter().any(floor)
+            };
+            falls += usize::from([0.35, 0.5, 0.65].into_iter().any(|part| part * size < rail && deep(part)));
+        }
+        (close / size, falls)
+    };
+    let roofed = |[x, y, z]: [f32; 3]| above[((x - low[0]) / STEP) as usize * wide[1] + ((z - low[2]) / STEP) as usize].iter().any(|(h, _)| *h > y + size);
+    let within = |(i, below): (usize, bool)| {
+        let size = if below { BELOW * size } else { size };
+        // (below a roof one sees them only from the side: rather near the railing than in the middle of the room)
+        let seen = |at: [f32; 3]| match below {
+            _ if burns(at) => None,
+            true => Some(at[0].hypot(at[2]) / size).filter(|_| roofed(at)),
+            false => Some(sees(at, size)).filter(|n| *n > 0).map(|n| 0.2 * n as f32),
+        };
+        let stands = |at| Some(beside(at, size)).is_some_and(|(close, falls)| close >= CLOSE[i] && falls <= if below { 0 } else { FALLS[i] });
+        (best(&above, wide, (&middle, &seen, &stands), ROOMS[i], ([low, high], front, size, most)), if below { BELOW } else { 1.0 })
+    };
+    let ways = [(0, false), (1, false), (2, false), (2, true)].into_iter();
+    ways.map(within).find(|(spots, _)| !spots.is_empty()).unwrap_or((Vec::new(), 1.0))
 }
 
 /// Does somebody who looks that way from there look at the triangle?
-fn hits([a, b, c]: &[[f32; 3]; 3], from: [f32; 3], way: [f32; 3]) -> bool {
+fn hits(triangle: &[[f32; 3]; 3], from: [f32; 3], way: [f32; 3]) -> bool {
+    reach(triangle, from, way).is_some()
+}
+
+/// How far away is it?
+fn reach([a, b, c]: &[[f32; 3]; 3], from: [f32; 3], way: [f32; 3]) -> Option<f32> {
     let (u, v) = (sub(*b, *a), sub(*c, *a));
     let p = cross(way, v);
     let turned = dot(u, p);
     if turned.abs() < 1e-9 {
-        return false;
+        return None;
     }
     let t = sub(from, *a);
     let s = dot(t, p) / turned;
     let q = cross(t, u);
     let r = dot(way, q) / turned;
-    s >= 0.0 && r >= 0.0 && s + r <= 1.0 && dot(v, q) / turned > 0.0
+    let far = dot(v, q) / turned;
+    (s >= 0.0 && r >= 0.0 && s + r <= 1.0 && far > 0.0).then_some(far)
 }
 
 type Asked = ([[f32; 3]; 2], [f32; 2], f32, usize);
 
 /// The same for people who need so much room.
-fn best(above: &[Vec<(f32, bool)>], wide: [usize; 2], (middle, sees): (impl Fn(usize, usize) -> f32, impl Fn([f32; 3]) -> usize), [elbow, head]: [f32; 2], ([low, high], front, size, most): Asked) -> Vec<[f32; 3]> {
+fn best(above: &[Vec<(f32, bool)>], wide: [usize; 2], (middle, sees, stands): (impl Fn(usize, usize) -> f32, impl Fn([f32; 3]) -> Option<f32>, impl Fn([f32; 3]) -> bool), [elbow, head]: [f32; 2], ([low, high], front, size, most): Asked) -> Vec<[f32; 3]> {
     // Is that a floor, with nothing over it?
     let free = |x: usize, z: usize, y: f32| {
         let here = &above[x * wide[1] + z];
@@ -110,11 +169,8 @@ fn best(above: &[Vec<(f32, bool)>], wide: [usize; 2], (middle, sees): (impl Fn(u
                     // Under the open sky everybody sees them, in front as well
                     let open = !above[x * wide[1] + z].iter().any(|(h, _)| *h > y + head * size);
                     let ahead = (at[0] * front[0] + at[2] * front[1]) / (high[0] - low[0]).max(high[2] - low[2]);
-                    let seen = sees(at);
-                    if seen == 0 {
-                        continue;
-                    }
-                    found.push((at, f32::from(u8::from(open)) + 0.2 * seen as f32 + (y - low[1]) / (high[1] - low[1]) + 0.5 * ahead));
+                    let Some(seen) = sees(at) else { continue };
+                    found.push((at, f32::from(u8::from(open)) + seen + (y - low[1]) / (high[1] - low[1]) + 0.5 * ahead));
                 }
             }
         }
@@ -123,6 +179,10 @@ fn best(above: &[Vec<(f32, bool)>], wide: [usize; 2], (middle, sees): (impl Fn(u
     while spots.len() < most
         && let Some((at, _)) = found.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1))
     {
+        if !stands(at) {
+            found.retain(|(other, _)| *other != at);
+            continue;
+        }
         spots.push(at);
         found.retain(|(other, _)| (other[0] - at[0]).hypot(other[2] - at[2]).max((other[1] - at[1]).abs() / 2.0) > APART * size);
     }
@@ -145,13 +205,29 @@ mod tests {
         mesh
     }
 
+    /// Walls between two corners each, from a height to a height.
+    fn walls(mut mesh: Mesh, walls: &[([f32; 2], [f32; 2], [f32; 2])]) -> Mesh {
+        for ([x0, z0], [x1, z1], [y0, y1]) in walls {
+            let first = mesh.vertices.len() as u32;
+            mesh.vertices.extend([[*x0, *y0, *z0], [*x0, *y1, *z0], [*x1, *y1, *z1], [*x1, *y0, *z1]].map(|place| Vertex { place, ..Vertex::default() }));
+            mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+        }
+        mesh
+    }
+
+    /// The four sides of a square around the middle, so far from it.
+    fn round(far: f32, heights: [f32; 2]) -> [([f32; 2], [f32; 2], [f32; 2]); 4] {
+        let corners = [[-far, -far], [far, -far], [far, far], [-far, far]];
+        [0, 1, 2, 3].map(|i| (corners[i], corners[(i + 1) % 4], heights))
+    }
+
     const ENDS: [[f32; 3]; 2] = [[-4.0, 0.0, -4.0], [4.0, 10.0, 4.0]];
 
     /// Otherwise soldiers would stand inside each other, in the air or with their heads in the roof.
     #[test]
     fn there_is_room_for_everybody() {
         let tower = house(&[([-4.0, -4.0], [4.0, 4.0], 0.0), ([-2.0, -2.0], [2.0, 2.0], 8.0)]);
-        let spots = spots((&tower, &[]), ENDS, [0.0, 1.0], 1.0, 3);
+        let (spots, _) = spots((&tower, &[]), ENDS, [0.0, 1.0], 1.0, 3);
         assert_eq!(spots.len(), 3);
         for (i, a) in spots.iter().enumerate() {
             assert!((a[1] - 8.0).abs() < 0.01 && a[0].abs() < 1.8 && a[2].abs() < 1.8, "{a:?}");
@@ -161,30 +237,49 @@ mod tests {
         assert!(spots[0][2] > 1.0);
     }
 
-    /// Otherwise nobody would keep watch on the towers of the Romans, whose galleries are narrow.
+    /// Otherwise nobody would keep watch on the towers of the Romans, whose galleries are narrow, or they would
+    /// stand in front of the railing.
     #[test]
     fn a_gallery_has_to_do() {
-        let gallery = house(&[([-2.0, 1.4], [2.0, 2.0], 7.0), ([-3.0, -3.0], [3.0, 3.0], 8.7)]);
-        let roofless = spots((&gallery, &[]), [[-4.0, 0.0, -4.0], [4.0, 8.0, 4.0]], [0.0, 1.0], 1.0, 9);
-        assert!(roofless.iter().all(|s| s[1] > 8.6), "the roof is better: {roofless:?}");
-        // (nobody stands on its railing)
-        let bare = house(&[([-2.0, 1.4], [2.0, 2.0], 7.0), ([-2.0, 2.0], [2.0, 2.3], 7.6)]);
-        let there = spots((&bare, &[]), ENDS, [0.0, 1.0], 1.0, 9);
-        assert!(!there.is_empty() && there.iter().all(|s| s[1] < 7.1), "{there:?}");
+        // A room with a gallery round it, its railing, a ledge outside of that and a roof over everything
+        let floors = house(&[([-2.8, -2.8], [2.8, 2.8], 7.0)]);
+        let tower = walls(floors, &[round(1.7, [7.0, 10.0]), round(2.42, [7.0, 7.7])].concat());
+        let (open, large) = spots((&tower, &[]), ENDS, [0.0, 1.0], 1.0, 9);
+        assert!(!open.is_empty() && large == 1.0);
+        let inside = |s: &[f32; 3]| s[0].abs().max(s[2].abs()) < 2.42;
+        assert!(open.iter().all(inside), "in front of the railing: {open:?}");
+        // Below a roof that nobody can stand on they are smaller, and near the railing
+        let first = tower.vertices.len() as u32;
+        let tip = [[-3.5, 8.8, -3.5], [-3.5, 8.8, 3.5], [3.5, 8.8, 3.5], [3.5, 8.8, -3.5], [0.0, 12.0, 0.0]];
+        let mut roofed = tower;
+        roofed.vertices.extend(tip.map(|place| Vertex { place, ..Vertex::default() }));
+        roofed.indices.extend([0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4].map(|i| first + i));
+        let (below, small) = spots((&roofed, &[]), [ENDS[0], [4.0, 12.0, 4.0]], [0.0, 1.0], 1.0, 9);
+        assert!(!below.is_empty() && small == BELOW, "{below:?}");
+        assert!(below.iter().all(|s| inside(s) && s[0].abs().max(s[2].abs()) > 1.7), "{below:?}");
+    }
+
+    /// Otherwise they stand on the corner posts of the Romans' barracks and on the tips of the Mayas' roofs.
+    #[test]
+    fn nobody_stands_on_a_post() {
+        let post = house(&[([-0.5, -0.5], [0.5, 0.5], 8.0)]);
+        assert!(spots((&post, &[]), ENDS, [0.0, 1.0], 1.0, 9).0.is_empty());
+        let ledge = house(&[([-3.0, 2.0], [3.0, 2.5], 8.0)]);
+        assert!(spots((&walls(ledge, &[([-3.0, 2.0], [3.0, 2.0], [8.0, 10.0])]), &[]), ENDS, [0.0, 1.0], 1.0, 9).0.is_empty());
     }
 
     #[test]
     fn nobody_stands_where_the_roof_is_too_low() {
         let low = house(&[([-2.0, -2.0], [2.0, 2.0], 8.0), ([-3.0, -3.0], [3.0, 3.0], 9.0)]);
-        assert!(spots((&low, &[]), ENDS, [0.0, 1.0], 1.0, 9).iter().all(|s| s[1] > 8.9));
-        assert!(spots((&house(&[([-0.05, -4.0], [0.05, 4.0], 8.0)]), &[]), ENDS, [0.0, 1.0], 1.0, 9).is_empty());
+        assert!(spots((&low, &[]), ENDS, [0.0, 1.0], 1.0, 9).0.iter().all(|s| s[1] > 8.9));
+        assert!(spots((&house(&[([-0.05, -4.0], [0.05, 4.0], 8.0)]), &[]), ENDS, [0.0, 1.0], 1.0, 9).0.is_empty());
     }
 
     /// Otherwise soldiers would stand in the bowl of fire on a temple.
     #[test]
     fn nobody_stands_in_a_fire() {
         let roof = house(&[([-3.0, -3.0], [3.0, 3.0], 8.0)]);
-        let there = spots((&roof, &[[0.0, 8.5, 0.0]]), ENDS, [0.0, 1.0], 1.0, 9);
+        let (there, _) = spots((&roof, &[[0.0, 8.5, 0.0]]), ENDS, [0.0, 1.0], 1.0, 9);
         assert!(!there.is_empty() && there.iter().all(|s| s[0].hypot(s[2]) >= HOT), "{there:?}");
     }
 }
