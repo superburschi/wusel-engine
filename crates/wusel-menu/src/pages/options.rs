@@ -79,6 +79,11 @@ fn is_waiting(o: &Opt) -> bool {
     o.games == [GameId::S4] && wusel_options::WAITING.contains(&&*o.key)
 }
 
+/// It belongs to a match and has no line among the settings: whoever wants it otherwise finds it by its name.
+fn is_quiet(o: &Opt) -> bool {
+    wusel_options::QUIET.contains(&&*o.key)
+}
+
 /// What the match in Settlers IV looks like: as in the original, or ours.
 const LOOKS: &str = "overview";
 /// Whose the main menu is.
@@ -916,7 +921,7 @@ impl Menu {
     fn topic_options(&self, name: &str) -> Vec<&Opt> {
         let Some((_, keys)) = self.world.topics.iter().find(|t| t.0 == name) else { return Vec::new() };
         let of = keys.iter().filter_map(|k| self.world.options.iter().find(|o| o.key == *k));
-        of.filter(|o| self.is_of_use(o) && !self.left_out(o)).collect()
+        of.filter(|o| self.is_of_use(o) && !self.left_out(o) && !is_quiet(o)).collect()
     }
 
     fn keys_entry(&self) -> Entry {
@@ -930,7 +935,7 @@ impl Menu {
         }
         let Some(g) = self.world.groups.iter().find(|g| g.name == name) else { return Vec::new() };
         let mut all = Vec::new();
-        let here = |o: &&Opt| self.is_of_use(o) && !self.left_out(o) && self.holds(g, o);
+        let here = |o: &&Opt| self.is_of_use(o) && !self.left_out(o) && !is_quiet(o) && self.holds(g, o);
         for (part, keys) in &g.first {
             let mut of = Vec::new();
             for key in keys {

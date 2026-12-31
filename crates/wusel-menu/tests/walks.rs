@@ -1964,7 +1964,7 @@ fn with_the_table() -> World {
 }
 
 /// Nothing is gone because no page shows it: the search finds every option of the program by its name. The pages are short,
-/// and none of them has anything twice.
+/// and none of them has anything twice, or what nobody is asked for (`QUIET`).
 #[test]
 fn every_option_can_be_reached() {
     use wusel_options::{GROUPS, OPTIONS};
@@ -1984,6 +1984,7 @@ fn every_option_can_be_reached() {
         assert!((1..=9).contains(&lines), "{lines} lines in {}: {:?}", g.name, entries(&d));
         let here = keys(&d);
         assert!(here.iter().enumerate().all(|(n, k)| !here[..n].contains(k)), "{}: something stands there twice: {here:?}", g.name);
+        assert!(!here.iter().any(|k| wusel_options::QUIET.contains(&k.as_str())), "{}: {here:?}", g.name);
     }
     for language in ["en", "de"] {
         let path = format!("{}/../wusel-engine/i18n/{language}.ftl", env!("CARGO_MANIFEST_DIR"));
