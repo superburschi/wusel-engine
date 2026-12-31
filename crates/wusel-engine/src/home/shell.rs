@@ -522,7 +522,8 @@ impl Shell {
         let Some(center) = s.places.last().map(|p| p.seen(s.way(), window, size, zoom)) else { return false };
         options::as_it_comes(s.own, || match &mut s.stage {
             Stage::Four(scene) => {
-                (scene.camera.center, scene.camera.zoom) = (center, zoom);
+                let land = scene.session.running().s4().map(|g| (g.world.w, g.world.h));
+                (scene.camera.center, scene.camera.zoom) = (land.map_or(center, |l| inside(center, size, zoom, l)), zoom);
                 scene.render(&self.gpu, target, size.0, size.1);
             }
             Stage::Other(other) => other.render(&self.gpu, target, view, center),
@@ -702,6 +703,20 @@ fn homes(game: &Game) -> Vec<[f32; 2]> {
     all.map(|e| landscape::point_pos(e.pos.x as u32, e.pos.y as u32, game.world.height[game.world.idx(e.pos)])).collect()
 }
 
+/// The middle of the picture, moved as far as needed for nothing to be seen but land: a map of Settlers IV (so many points wide and
+/// high) ends at its edge, and black is behind it. Every line of it begins half a point further left than the one above.
+fn inside(center: [f32; 2], size: (u32, u32), zoom: f32, (w, h): (i32, i32)) -> [f32; 2] {
+    // (the edge itself is not even)
+    const EDGE: f32 = 3.0 * landscape::TILE_W;
+    let (half_w, half_h) = (size.0 as f32 / zoom / 2.0, size.1 as f32 / zoom / 2.0);
+    // (a map that is too small is seen from its middle)
+    let between = |v: f32, least: f32, most: f32| if least > most { (least + most) / 2.0 } else { v.clamp(least, most) };
+    let begins = |y: f32| -y / landscape::TILE_H * 0.5 * landscape::TILE_W;
+    let (wide, high) = ((w - 1) as f32 * landscape::TILE_W, (h - 1) as f32 * landscape::TILE_H);
+    let y = between(center[1], half_h + EDGE, high - half_h - EDGE);
+    [between(center[0], begins(y - half_h) + half_w + EDGE, begins(y + half_h) + wide - half_w - EDGE), y]
+}
+
 /// Where a match will be seen, for the thread that makes it.
 struct On<'a> {
     gpu: &'a Gpu,
@@ -782,13 +797,13 @@ fn load(&On { gpu, format, view: on, window, stop }: &On, game: Match, ground: u
         })?;
         return Ok(Ready { what: Made::Other(Box::new(other)), places, ground, seconds, green });
     };
-    let homes = homes(s4);
+    let (homes, land) = (homes(s4), (s4.world.w, s4.world.h));
     let mut parts = Parts::of_match(gpu, format, &game, PLAYER, ground, None, None)?;
     parts.seen_at(zoom);
     let mut scene = Scene::of_parts(parts, Session::local(game, PLAYER), None, zoom);
     scene.watch_only();
     let (places, green) = choose(homes, &mut |center, seconds| {
-        scene.camera.center = center;
+        scene.camera.center = inside(center, size, zoom, land);
         scene.go_on_alone(seconds * 1000.0);
         scene.render(gpu, &target, size.0, size.1);
     })?;
@@ -1093,6 +1108,26 @@ mod tests {
         // nothing on it, or only what fills it
         assert_eq!(roomiest([].into_iter(), (100.0, 100.0)), None);
         assert_eq!(roomiest([Rect::new(0.0, 0.0, 100.0, 100.0)].into_iter(), (100.0, 100.0)), None);
+    }
+
+    /// Nobody sees beyond the edge of the land, wherever a town lies; elsewhere the view stays where it is.
+    #[test]
+    fn the_view_stays_on_the_land() {
+        let (size, zoom, land) = ((1920, 1080), 1.2, (256, 256));
+        let (half_w, half_h) = (800.0, 450.0);
+        let of = |x: i32, y: i32| landscape::point_pos(x as u32, y as u32, 0);
+        assert_eq!(inside(of(128, 128), size, zoom, land), of(128, 128));
+        for (x, y) in [(0, 0), (255, 0), (0, 255), (255, 255), (2, 128), (253, 128), (128, 1), (128, 254)] {
+            let c = inside(of(x, y), size, zoom, land);
+            for (dx, dy) in [(-half_w, -half_h), (half_w, -half_h), (-half_w, half_h), (half_w, half_h)] {
+                // which point of the map is in this corner
+                let line = (c[1] + dy) / landscape::TILE_H;
+                let point = (c[0] + dx) / landscape::TILE_W + line * 0.5;
+                assert!((1.0..254.0).contains(&line) && (1.0..254.0).contains(&point), "{x}, {y}: {point}, {line}");
+            }
+        }
+        let small = inside(of(5, 5), size, zoom, (32, 32));
+        assert!(small.iter().all(|v| v.is_finite()));
     }
 
     #[test]
